@@ -1,0 +1,264 @@
+/* MEDUZA · /api/accessi — il pannello Accessi (D-072). Solo livello 1.
+ *
+ *   GET                                   utenti, catalogo dei permessi, matrice per livello
+ *   POST {azione:"crea", username, nome, livello, password}
+ *   POST {azione:"modifica", username, nome?, livello?, attivo?, nuovo_username?, password?}
+ *   POST {azione:"password", username, password}
+ *   POST {azione:"permessi", livello, permessi:{id: bool}}
+ * Ogni POST risponde con lo stato riletto dal database, non con cio' che il browser ha
+ * mandato: il pannello si ridisegna da quello che c'e' davvero.
+ *
+ * REGOLE CHE STANNO QUI E NON NELL'INTERFACCIA:
+ * - nessuno cambia il PROPRIO livello e nessuno disattiva se stesso: e' l'unico modo di
+ *   chiudersi fuori con un clic (l'account di emergenza riapre, ma serve Walter);
+ * - lo username dell'account di emergenza non si puo' registrare nella tabella: il login
+ *   lo prova per primo, e un omonimo nel database sarebbe un utente che non entra mai;
+ * - password di almeno 10 caratteri: il freno ai tentativi del gate e' per istanza e
+ *   best effort (vedi gate.js), quindi la difesa vera resta una password non indovinabile.
+ * - nessuno cambia il PROPRIO username: e' una sessione che si chiude sotto le mani, e il
+ *   cookie da riemettere col nome nuovo non vale la complicazione (lo fa un altro LV1);
+ * - le password in chiaro (D-073) le riceve SOLO l'account di emergenza: il LV1 del
+ *   database vede il pannello di sempre, senza colonna Password.
+ * Nessuna cancellazione di utenti: si disattivano. Il nome resta scritto nelle schede di
+ * tracciabilita' che ha compilato (`preparazione.chi`), e un utente sparito lascerebbe
+ * schede firmate da nessuno.
+ *
+ * Content-Type JSON obbligatorio sui POST: un form di un altro sito non puo' mandarlo
+ * senza un preflight CORS che qui non passa. Col cookie SameSite=Lax e' una seconda
+ * cintura, non la prima.
+ */
+"use strict";
+const A = require("./_lib/auth.js");
+const P = require("./_lib/permessi.js");
+const U = require("./_lib/utenti.js");
+const DB = require("./_lib/db.js");
+const AUD = require("./_lib/audit.js");
+
+const MIN_PASS = 10, MAX_PASS = 200, MAX_NOME = 60;
+
+async function stato(p, tenant, io, cfg) {
+  const utenti = await U.lista(p, tenant);
+  if (io.fonte === "env") {
+    const seg = new Map((await U.segreti(p, tenant)).map(r => [r.username, r.segreto]));
+    for (const u of utenti) u.password = A.leggiPassword(seg.get(u.username), cfg.secret);
+  }
+  const righe = await U.righePermessi(p, tenant);
+  const livelli = {};
+  for (const l of P.LIVELLI_STAFF) livelli[l] = { salvati: {}, dettagli: {} };
+  for (const r of righe) {
+    const l = livelli[r.livello];
+    if (!l || !P.IDS.has(r.permesso)) continue;
+    l.salvati[r.permesso] = r.concesso;
+    l.dettagli[r.permesso] = { aggiornato: r.aggiornato, da: r.aggiornato_da };
+  }
+  for (const l of P.LIVELLI_STAFF) livelli[l].effettivi = P.effettivi(l, livelli[l].salvati);
+  return {
+    io: { utente: io.utente, nome: io.nome, livello: io.livello, fonte: io.fonte },
+    utenti,
+    catalogo: P.CATALOGO,
+    default: P.DEFAULT,
+    livelli,
+    min_password: MIN_PASS,
+  };
+}
+
+function leggiBody(req) {
+  return new Promise((ok, ko) => {
+    if (req.body != null) return ok(typeof req.body === "string" ? req.body : JSON.stringify(req.body));
+    let d = "", troppo = false;
+    req.on("data", c => { d += c; if (d.length > 16384) { troppo = true; req.destroy(); } });
+    req.on("end", () => troppo ? ko(new Error("body troppo grande")) : ok(d));
+    req.on("error", ko);
+  });
+}
+
+module.exports = async function accessi(req, res) {
+  A.headerBase(res);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  const male = (codice, msg) => {
+    res.statusCode = codice;
+    return res.end(JSON.stringify({ errore: msg }));
+  };
+
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
+    return male(405, "metodo non consentito");
+  }
+
+  const cfg = A.config(process.env);
+  const acc = await A.accesso(req, cfg, "accessi");
+  if (!acc.sess) return male(acc.codice, acc.errore);
+  const io = acc.sess;
+
+  const p = DB.pool();
+  if (!p) return male(503, "database non configurato: manca DATABASE_URL");
+  const tenant = A.tenant();
+  const chi = io.fonte === "env" ? io.utente + " (emergenza)" : io.utente;
+
+  if (req.method === "GET") {
+    try {
+      const s = await stato(p, tenant, io, cfg);
+      res.statusCode = 200;
+      return res.end(JSON.stringify(s));
+    } catch (e) {
+      console.error("accessi GET:", e && e.message);
+      return male(502, "database non raggiungibile");
+    }
+  }
+
+  /* ---------------------------------------------------------------- POST */
+  if (!/^application\/json\b/i.test(String(req.headers["content-type"] || "")))
+    return male(415, "serve Content-Type: application/json");
+  let d;
+  try { d = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido"); }
+  if (!d || typeof d !== "object" || Array.isArray(d)) return male(400, "body non valido");
+
+  const username = typeof d.username === "string" ? d.username.trim().toLowerCase() : "";
+  const nome = typeof d.nome === "string" ? d.nome.trim() : null;
+  const controllaNome = () => nome && nome.length <= MAX_NOME ? null
+    : `nome obbligatorio, al massimo ${MAX_NOME} caratteri`;
+  const controllaPass = pw => typeof pw === "string" && pw.length >= MIN_PASS && pw.length <= MAX_PASS ? null
+    : `password di almeno ${MIN_PASS} caratteri`;
+  const livelloOk = l => l === 1 || l === 2 || l === 3;
+  const controllaUsername = u => !A.USERNAME.test(u)
+    ? "username: 3-32 caratteri fra lettere minuscole, cifre, punto, trattino, trattino basso"
+    : u === String(cfg.utente).toLowerCase() ? "questo username e' riservato all'account di emergenza" : null;
+  const segreto = pw => A.cifraPassword(pw, cfg.secret);
+  const stessoUtente = io.fonte === "db" && username === io.utente;
+
+  let nuovaSessione = null;
+  try {
+    if (d.azione === "crea") {
+      const e = controllaUsername(username) || controllaNome() || controllaPass(d.password);
+      if (e) return male(400, e);
+      if (!livelloOk(d.livello)) return male(400, "livello: 1, 2 o 3");
+      /* In transazione con la sua traccia (D-074): un utente che appare senza che si sappia
+         chi l'ha creato e' il buco piu' grosso possibile in un registro accessi. */
+      const r = await DB.transazione(p, async cli => {
+        const x = await U.crea(cli, tenant, { username, nome, hash: A.hashPassword(d.password),
+          segreto: segreto(d.password), livello: d.livello }, chi);
+        if (!x) throw new DB.Rifiuto(409, `l'utente "${username}" esiste gia'`);
+        await AUD.scrivi(cli, tenant, io, { azione: "crea", entita: "utente",
+          chiave: username, etichetta: nome,
+          campi: { nome: { da: null, a: nome }, livello: { da: null, a: d.livello },
+            password: { da: "***", a: "***" } } });
+        return x;
+      });
+      if (!r) return male(409, `l'utente "${username}" esiste gia'`);
+
+    } else if (d.azione === "modifica") {
+      const c = {};
+      if (d.nome !== undefined) { const e = controllaNome(); if (e) return male(400, e); c.nome = nome; }
+      if (d.livello !== undefined) { if (!livelloOk(d.livello)) return male(400, "livello: 1, 2 o 3"); c.livello = d.livello; }
+      if (d.attivo !== undefined) { if (typeof d.attivo !== "boolean") return male(400, "attivo: true o false"); c.attivo = d.attivo; }
+      let nuovo = null;
+      if (d.nuovo_username !== undefined) {
+        nuovo = typeof d.nuovo_username === "string" ? d.nuovo_username.trim().toLowerCase() : "";
+        const e = nuovo === username ? null : controllaUsername(nuovo);
+        if (e) return male(400, e);
+        if (nuovo === username) nuovo = null;
+      }
+      if (d.password !== undefined) { const e = controllaPass(d.password); if (e) return male(400, e); }
+      if (!Object.keys(c).length && !nuovo && d.password === undefined) return male(400, "niente da modificare");
+      if (stessoUtente && ((c.livello !== undefined && c.livello !== io.livello) || c.attivo === false))
+        return male(400, "non puoi cambiare il tuo livello ne' disattivarti: chiedilo a un altro livello 1");
+      if (stessoUtente && nuovo)
+        return male(400, "non puoi cambiare il tuo username: chiedilo a un altro livello 1");
+      /* Tutto o niente: nome, password e username nuovi insieme, o nessuno. Lo username per
+         ultimo, perche' le frasi prima cercano l'utente col nome di adesso. */
+      nuovaSessione = await DB.transazione(p, async cli => {
+        let v = null;
+        /* Stato di prima, letto DENTRO la transazione: il delta e' fra cio' che c'era e cio'
+           che resta, non fra cio' che il browser ha inviato e cio' che credeva ci fosse. */
+        const prima = await U.uno(cli, tenant, username);
+        if (!prima) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        if (Object.keys(c).length && !(await U.modifica(cli, tenant, username, c, chi)))
+          throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        if (d.password !== undefined) {
+          v = await U.impostaPassword(cli, tenant, username, A.hashPassword(d.password), segreto(d.password), chi);
+          if (v == null) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        }
+        if (nuovo) {
+          const r = await U.rinomina(cli, tenant, username, nuovo, chi);
+          if (r === false) throw new DB.Rifiuto(409, `l'utente "${nuovo}" esiste gia'`);
+          if (!r) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        }
+        const dopo = Object.assign({}, c);
+        if (d.password !== undefined) dopo.password = "***";
+        if (nuovo) dopo.username = nuovo;
+        const diff = AUD.delta(prima, dopo);
+        if (diff)
+          await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "utente",
+            chiave: username, etichetta: c.nome || prima.nome, campi: diff });
+        return stessoUtente ? v : null;
+      });
+
+    } else if (d.azione === "password") {
+      const e = controllaPass(d.password);
+      if (e) return male(400, e);
+      const v = await DB.transazione(p, async cli => {
+        const x = await U.impostaPassword(cli, tenant, username, A.hashPassword(d.password), segreto(d.password), chi);
+        if (x == null) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        /* Nell'audit finisce CHE la password e' cambiata, mai il valore ne' l'hash. */
+        await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "utente",
+          chiave: username, etichetta: username, campi: { password: { da: "***", a: "***" } } });
+        return x;
+      });
+      if (v == null) return male(404, `utente "${username}" non trovato`);
+      if (stessoUtente) nuovaSessione = v;
+
+    } else if (d.azione === "permessi") {
+      if (!P.LIVELLI_STAFF.includes(d.livello))
+        return male(400, "i permessi si assegnano ai livelli 2 e 3: il livello 1 ha sempre tutto");
+      const m = d.permessi;
+      if (!m || typeof m !== "object" || Array.isArray(m) || !Object.keys(m).length)
+        return male(400, "permessi: oggetto {permesso: true|false}");
+      for (const [k, v] of Object.entries(m)) {
+        if (!P.IDS.has(k)) return male(400, `permesso sconosciuto: ${k}`);
+        if (typeof v !== "boolean") return male(400, `valore non valido per ${k}`);
+      }
+      await DB.transazione(p, async cli => {
+        /* Lo stato di prima dei soli permessi toccati: `impostaPermesso` non scrive se il
+           valore non cambia, e l'audit deve dire la stessa cosa (nessuna riga per un clic
+           che non ha cambiato niente). */
+        const righe = await U.righePermessi(cli, tenant);
+        const era = {};
+        for (const r of righe) if (r.livello === d.livello) era[r.permesso] = r.concesso;
+        const diff = {};
+        for (const [k, v] of Object.entries(m)) {
+          await U.impostaPermesso(cli, tenant, d.livello, k, v, chi);
+          const prima = Object.prototype.hasOwnProperty.call(era, k) ? era[k]
+            : !!(P.DEFAULT[d.livello] && P.DEFAULT[d.livello][k]);
+          if (prima !== v) diff[k] = { da: prima, a: v };
+        }
+        if (Object.keys(diff).length)
+          await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "permesso",
+            chiave: "livello:" + d.livello, etichetta: "Livello " + d.livello, campi: diff });
+      });
+
+    } else {
+      return male(400, "azione sconosciuta");
+    }
+  } catch (e) {
+    if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+    console.error("accessi POST:", e && e.message);
+    return male(502, "salvataggio non riuscito: il database non ha confermato");
+  }
+
+  /* Chi ha cambiato la PROPRIA password ha appena invalidato il proprio cookie: se ne
+     emette uno nuovo, altrimenti il clic dopo lo manderebbe al login. */
+  if (nuovaSessione != null) {
+    const https = (req.headers["x-forwarded-proto"] || "http") === "https";
+    A.setCookie(res, A.creaCookie(io.utente, cfg.secret, { s: "db", v: nuovaSessione }), https);
+  }
+
+  try {
+    const s = await stato(p, tenant, io, cfg);
+    res.statusCode = 200;
+    return res.end(JSON.stringify(Object.assign({ ok: true }, s)));
+  } catch (e) {
+    console.error("accessi POST (rilettura):", e && e.message);
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, rilettura_fallita: true }));
+  }
+};

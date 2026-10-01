@@ -1,0 +1,31 @@
+# ── Fine riga: normalizzati LF nel repo, sempre ─────────────────────────────
+# Il Pi (Linux) e VS Code (Windows) scrivono sugli stessi 121 file. Senza questa
+# riga Windows committa CRLF e ogni file risulta "modificato per intero" al primo
+# salvataggio: diff illeggibili e conflitti su codice che nessuno ha toccato.
+* text=auto eol=lf
+
+# Script eseguiti dal Pi: CRLF li romperebbe (`bash\r: not found`).
+*.sh   text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.cjs  text eol=lf
+*.json text eol=lf
+*.sql  text eol=lf
+*.md   text eol=lf
+*.py   text eol=lf
+*.html text eol=lf
+*.css  text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+
+# ── Binari: mai toccare i byte ──────────────────────────────────────────────
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.pdf  binary
+*.zip  binary
+*.docx binary
+*.xlsx binary
+*.p7m  binary

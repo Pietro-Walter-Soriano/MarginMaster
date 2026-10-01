@@ -1,0 +1,40 @@
+{
+  "versione": 1,
+  "aggiornato": "2026-09-13",
+  "nota": "ATTRIBUZIONE DELLA FATTURA A UN CENTRO FISICO. Serve perche' Meduza e Lido Tuka sono due esercizi con la STESSA partita IVA (SERTOURIST SRL, IT08411150728): la fattura elettronica non li distingue per legge, quindi non esiste un campo 'centro' da leggere. Si attribuisce per SEGNALI, in cascata dal piu' forte al piu' debole, e la fattura porta con se' QUALE segnale l'ha deciso. Un'attribuzione senza prova non e' un'attribuzione: chi non aggancia resta 'non attribuito', si conta e si dichiara. Sommare Meduza e Tuka e' un errore di perimetro invisibile a valle; attribuire a caso e' peggio, perche' sembra vero.",
+
+  "regola_di_cascata": [
+    "1. cessionario_nome  — il fornitore ha scritto 'LIDO TUKA' nell'intestazione: e' il segnale piu' forte, lo ha dichiarato chi emette",
+    "2. indirizzo_resa    — dove la merce e' stata CONSEGNATA (DatiTrasporto/IndirizzoResa): il luogo fisico del consumo",
+    "3. causale           — testo libero del documento",
+    "4. descrizione_riga  — ultimo appiglio, il piu' fragile",
+    "nessun match -> non_attribuito, con motivo esplicito"
+  ],
+
+  "centri": [
+    {
+      "id": "tuka",
+      "nome": "Lido Tuka",
+      "token_nome": ["TUKA"],
+      "token_resa": ["TUKA", "SICILIANI"],
+      "token_causale": ["TUKA"],
+      "token_descrizione": ["TUKA"],
+      "nota_indirizzo": "Il lido sta in via Vito Siciliani a Bisceglie. 'SICILIANI' nell'indirizzo di resa vale come Tuka anche senza la parola TUKA: 945 fatture su 8000 si attribuiscono solo cosi'."
+    },
+    {
+      "id": "meduza",
+      "nome": "Meduza Pizza Grill & Club",
+      "token_nome": ["MEDUZA"],
+      "token_resa": ["MEDUZA", "DI LEO", "DILEO"],
+      "token_causale": ["MEDUZA"],
+      "token_descrizione": ["MEDUZA"],
+      "nota_indirizzo": "Sede legale e locale in via Sacerdote G. Di Leo 89. ATTENZIONE: e' anche la sede legale della societa', quindi 'DI LEO' come indirizzo di RESA vale come Meduza, ma la SEDE del cessionario no: sarebbe vera su tutte le 8000 fatture e attribuirebbe a Meduza anche la merce consegnata al lido. Per questo la sede legale NON e' un segnale."
+    }
+  ],
+
+  "non_attribuito": {
+    "id": "non_attribuito",
+    "nome": "Non attribuito",
+    "nota": "La fattura non dice dove e' stata consumata. NON e' un errore del software: e' un limite del documento. Si riduce solo chiedendo al fornitore di indicare il luogo di resa, oppure con una regola per fornitore quando il fornitore serve UN SOLO centro (da confermare col cliente, non da indovinare)."
+  }
+}

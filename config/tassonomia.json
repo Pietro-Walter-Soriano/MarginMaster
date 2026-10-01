@@ -1,0 +1,326 @@
+{
+  "versione": 1,
+  "aggiornato": "2026-08-22",
+  "nota": "Tassonomia merceologica a 3 livelli: categoria > sottocategoria > referenza canonica. NON esiste nel tracciato FatturaPA: e' anagrafica NOSTRA, mantenuta dal cliente. Ogni referenza porta gli alias con cui i fornitori la scrivono in fattura (testo libero) e le conversioni verso l'unita' canonica. Vedi D-011.",
+  "campi": {
+    "codice": "chiave stabile, non cambia mai. Le viste aggregano su questo, non sul nome.",
+    "um_canonica": "unita' in cui il gestionale ragiona per questa referenza",
+    "conv": "unita' come scritta in fattura -> quantita' in um_canonica. 'CT' = collo/cassa/cartone.",
+    "densita_kg_lt": "presente solo se la conversione a peso e' lecita. Assente => prezzo/kg = n/d, non stimato.",
+    "alias": "forme testuali osservate. Match esatto dopo normalizzazione.",
+    "token_obbligatori": "token che DEVONO comparire per accettare un match fuzzy. Evita che 'FILETTO DI BRANZINO' finisca su 'Branzino intero'.",
+    "token_esclusi": "se presenti, il match e' rifiutato anche con score alto."
+  },
+  "referenze": [
+    {
+      "codice": "PSC-CRO-GAMBERO-ROSSO",
+      "nome": "Gambero rosso di Gallipoli",
+      "categoria": "Pesce",
+      "sottocategoria": "Crostacei",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 5, "CASSA": 5 },
+      "alias": [
+        "GAMBERO ROSSO DI GALLIPOLI", "GAMBERO ROSSO GALLIPOLI", "GAMBERI ROSSI GALLIPOLI",
+        "GAMBERO ROSSO KG", "GAMB.ROSSO GALLIPOLI CT", "GAMBERI ROSSI DI GALLIPOLI CASSA 5KG"
+      ],
+      "token_obbligatori": ["GAMBER"],
+      "token_esclusi": ["MAZZANCOLLA", "SGUSCIAT", "COTTO"]
+    },
+    {
+      "codice": "PSC-CEF-POLPO",
+      "nome": "Polpo fresco",
+      "categoria": "Pesce",
+      "sottocategoria": "Molluschi cefalopodi",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 6 },
+      "alias": [
+        "POLPO FRESCO", "POLPO", "POLPO FRESCO KG", "POLPO NOSTRANO",
+        "POLIPO FRESCO", "POLPO FR.CT/6", "POLPO PULITO FRESCO"
+      ],
+      "token_obbligatori": ["POLP", "POLIP"],
+      "token_esclusi": ["CONGELAT", "SURGELAT", "MOSCARDIN"]
+    },
+    {
+      "codice": "PSC-BIV-COZZE-NERE",
+      "nome": "Cozze nere",
+      "categoria": "Pesce",
+      "sottocategoria": "Molluschi bivalvi",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 10, "SACCO": 10, "NR": null },
+      "alias": [
+        "COZZE NERE", "COZZE NERE KG", "COZZA NERA", "MITILI", "MITILI NERI",
+        "MOLL.BIV.VIVI CT/10", "COZZE NERE SACCO 10KG", "COZZE NERE PULITE"
+      ],
+      "token_obbligatori": ["COZZ", "MITIL", "BIV"],
+      "token_esclusi": ["SGUSCIAT", "SURGELAT"]
+    },
+    {
+      "codice": "PSC-FRE-BRANZINO",
+      "nome": "Branzino",
+      "categoria": "Pesce",
+      "sottocategoria": "Pesce fresco intero",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 5 },
+      "alias": [
+        "BRANZINO", "BRANZINO KG", "BRANZINI", "SPIGOLA", "SPIGOLA ALLEVAMENTO",
+        "BRANZINO ALLEV.CT 5KG", "BRANZINO FRESCO ALLEVAMENTO"
+      ],
+      "token_obbligatori": ["BRANZIN", "SPIGOL"],
+      "token_esclusi": ["FILETT", "SFILETTAT", "SURGELAT"]
+    },
+    {
+      "codice": "LAT-FIL-MOZZARELLA",
+      "nome": "Mozzarella fiordilatte",
+      "categoria": "Latticini",
+      "sottocategoria": "Paste filate",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 3, "PZ": 0.125 },
+      "alias": [
+        "MOZZARELLA FIORDILATTE", "MOZZARELLA FIOR DI LATTE", "FIORDILATTE",
+        "MOZZARELLA KG", "MOZZ.FIORDILATTE KG", "MOZZARELLA F.LATTE 3KG", "FIOR DI LATTE PIZZERIA"
+      ],
+      "token_obbligatori": ["MOZZAREL", "FIORDILATT", "FIOR DI LATT"],
+      "token_esclusi": ["BUFALA", "AFFUMICAT"]
+    },
+    {
+      "codice": "LAT-FIL-BURRATA",
+      "nome": "Burrata di Andria",
+      "categoria": "Latticini",
+      "sottocategoria": "Paste filate",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "PZ": 0.3, "NR": 0.3, "CT": 3 },
+      "alias": [
+        "BURRATA DI ANDRIA", "BURRATA ANDRIA IGP", "BURRATA", "BURRATA GR.300",
+        "BURRATA ANDRIA PZ 300G", "BURRATE ANDRIA NR"
+      ],
+      "token_obbligatori": ["BURRAT"],
+      "token_esclusi": ["STRACCIATELL"]
+    },
+    {
+      "codice": "LAT-STA-PARMIGIANO",
+      "nome": "Parmigiano 24 mesi",
+      "categoria": "Latticini",
+      "sottocategoria": "Formaggi stagionati",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "PZ": 1.0 },
+      "alias": [
+        "PARMIGIANO 24 MESI", "PARMIGIANO REGGIANO 24 MESI", "PARMIGIANO REGGIANO DOP 24M",
+        "PARMIGIANO 24M KG", "PARM.REGG.24 MESI", "GRANA 24 MESI"
+      ],
+      "token_obbligatori": ["PARMIGIAN", "GRANA"],
+      "token_esclusi": ["GRATTUGIAT", "12 MESI", "30 MESI", "36 MESI"]
+    },
+    {
+      "codice": "FAR-TEN-FARINA00-W300",
+      "nome": "Farina 00 W300",
+      "categoria": "Farine",
+      "sottocategoria": "Farine di grano tenero",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "SACCO": 25, "CT": 25, "PZ": 25 },
+      "alias": [
+        "FARINA 00 W300", "FARINA 00 W 300", "FARINA TIPO 00 W300",
+        "FARINA 00 PIZZERIA W300", "FAR.00 W300 SACCO 25KG", "FARINA 00 W300 SACCHI"
+      ],
+      "token_obbligatori": ["FARINA", "FAR."],
+      "token_esclusi": ["SEMOL", "INTEGRAL", "MANITOB"]
+    },
+    {
+      "codice": "FAR-DUR-SEMOLA",
+      "nome": "Semola rimacinata",
+      "categoria": "Farine",
+      "sottocategoria": "Semole di grano duro",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "SACCO": 25, "CT": 25, "PZ": 25 },
+      "alias": [
+        "SEMOLA RIMACINATA", "SEMOLA RIMACINATA DI GRANO DURO", "SEMOLA RIMAC.",
+        "SEMOLA RIMACINATA SACCO 25KG", "SEM.RIMACINATA GRANO DURO"
+      ],
+      "token_obbligatori": ["SEMOL"],
+      "token_esclusi": ["FARINA 00"]
+    },
+    {
+      "codice": "ORT-FRU-DATTERINO",
+      "nome": "Pomodorino datterino",
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortaggi da frutto",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 5, "CASSA": 5 },
+      "alias": [
+        "POMODORINO DATTERINO", "POMODORINI DATTERINI", "DATTERINO",
+        "POM.DATTERINO CT 5KG", "POMODORINO DATTERINO KG", "DATTERINI ROSSI"
+      ],
+      "token_obbligatori": ["DATTERIN"],
+      "token_esclusi": ["PELAT", "CONSERV", "GIALL"]
+    },
+    {
+      "codice": "ORT-FRU-ZUCCHINE",
+      "nome": "Zucchine",
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortaggi da frutto",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 8, "CASSA": 8 },
+      "alias": [
+        "ZUCCHINE", "ZUCCHINE KG", "ZUCCHINA", "ZUCCHINE CHIARE",
+        "ZUCCHINE CT 8KG", "ZUCCHINE SCURE NOSTRANE"
+      ],
+      "token_obbligatori": ["ZUCCHIN"],
+      "token_esclusi": ["FIORI", "SURGELAT", "TROMBETT"]
+    },
+    {
+      "codice": "ORT-FOG-INSALATA",
+      "nome": "Insalata mista",
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortaggi da foglia",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 4, "BUSTA": 0.5 },
+      "alias": [
+        "INSALATA MISTA", "INSALATA MISTA KG", "MISTICANZA", "INSALATA IV GAMMA",
+        "INSAL.MISTA BUSTE", "MISTICANZA CT 4KG"
+      ],
+      "token_obbligatori": ["INSALAT", "MISTICANZ"],
+      "token_esclusi": ["RUCOL", "ICEBERG"]
+    },
+    {
+      "codice": "GRA-OLI-EVO-CORATINA",
+      "nome": "Olio EVO Coratina",
+      "categoria": "Grassi e oli",
+      "sottocategoria": "Oli di oliva",
+      "um_canonica": "lt",
+      "conv": { "LT": 1, "L": 1, "PZ": 5, "LATTA": 5, "CT": 20 },
+      "densita_kg_lt": 0.916,
+      "alias": [
+        "OLIO EVO CORATINA", "OLIO EXTRAVERGINE CORATINA", "OLIO E.V.O. CORATINA",
+        "OLIO EVO CORATINA LT", "OLIO EVO CORATINA LATTA 5LT", "OLIO EXTRAV.OLIVA CORATINA"
+      ],
+      "token_obbligatori": ["OLIO"],
+      "token_esclusi": ["SEMI", "GIRASOL", "FRITTUR"],
+      "nota_mappatura": "In fattura arriva dal fornitore di ortofrutta con categoria 'Ortofrutta'. La categoria del FORNITORE non e' la categoria del PRODOTTO: qui la tassonomia corregge la fonte."
+    },
+    {
+      "codice": "CAR-BOV-SCOTTONA",
+      "nome": "Manzo scottona",
+      "categoria": "Carne",
+      "sottocategoria": "Bovino",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 10 },
+      "alias": [
+        "MANZO SCOTTONA", "SCOTTONA", "SCOTTONA KG", "CARNE SCOTTONA",
+        "MANZO SCOTTONA IRLANDESE", "SCOTTONA F.QUARTO"
+      ],
+      "token_obbligatori": ["SCOTTON", "MANZO"],
+      "token_esclusi": ["MACINAT", "HAMBURGER", "VITELL"]
+    },
+    {
+      "codice": "CAR-AVI-POLLO",
+      "nome": "Pollo a busto",
+      "categoria": "Carne",
+      "sottocategoria": "Avicolo",
+      "um_canonica": "kg",
+      "conv": { "KG": 1, "CT": 10, "NR": 1.6 },
+      "alias": [
+        "POLLO A BUSTO", "POLLO BUSTO", "POLLO A BUSTO KG", "POLLI A BUSTO",
+        "POLLO BUSTO CT 10KG", "POLLO INTERO BUSTO"
+      ],
+      "token_obbligatori": ["POLL"],
+      "token_esclusi": ["PETTO", "ALI", "COSCE", "FUSELL"]
+    },
+    {
+      "codice": "BEV-BIR-ARTIGIANALE33",
+      "nome": "Birra artigianale 33cl",
+      "categoria": "Bevande",
+      "sottocategoria": "Birre",
+      "um_canonica": "pz",
+      "conv": { "PZ": 1, "NR": 1, "CT": 24, "CARTONE": 24 },
+      "alias": [
+        "BIRRA ARTIGIANALE 33CL", "BIRRA ARTIG.33 CL", "BIRRA ARTIGIANALE CL33",
+        "BIRRA ARTIGIANALE 33CL CT/24", "BIRRA ART.33CL BOTT."
+      ],
+      "token_obbligatori": ["BIRRA"],
+      "token_esclusi": ["FUSTO", "SPINA", "75CL", "ANALCOLIC"]
+    },
+    {
+      "codice": "BEV-ACQ-1LT-VETRO",
+      "nome": "Acqua 1lt vetro",
+      "categoria": "Bevande",
+      "sottocategoria": "Acque minerali",
+      "um_canonica": "pz",
+      "conv": { "PZ": 1, "NR": 1, "CT": 12, "CARTONE": 12 },
+      "alias": [
+        "ACQUA 1LT VETRO", "ACQUA LT 1 VETRO", "ACQUA MINERALE 1LT VETRO",
+        "ACQUA NAT.1LT VETRO CT/12", "ACQUA 1L VETRO A RENDERE"
+      ],
+      "token_obbligatori": ["ACQUA"],
+      "token_esclusi": ["PET", "0,5", "50CL", "FRIZZANTE 0"]
+    },
+    {
+      "codice": "BEV-BIB-COCACOLA20",
+      "nome": "Coca Cola 20cl",
+      "categoria": "Bevande",
+      "sottocategoria": "Bibite",
+      "um_canonica": "pz",
+      "conv": { "PZ": 1, "NR": 1, "CT": 24 },
+      "alias": [
+        "COCA COLA 20CL", "COCA-COLA 20 CL", "COCACOLA CL20 VETRO",
+        "COCA COLA 20CL VETRO CT/24", "COCA COLA CL 20"
+      ],
+      "token_obbligatori": ["COCA"],
+      "token_esclusi": ["ZERO", "33CL", "LATTINA"]
+    },
+    {
+      "codice": "VIN-ROS-PRIMITIVO",
+      "nome": "Primitivo DOC bottiglia",
+      "categoria": "Vini",
+      "sottocategoria": "Vini rossi",
+      "um_canonica": "pz",
+      "conv": { "PZ": 1, "NR": 1, "BOT": 1, "CT": 6, "CARTONE": 6 },
+      "alias": [
+        "PRIMITIVO DOC BOTTIGLIA", "PRIMITIVO DOC", "PRIMITIVO DI MANDURIA DOC",
+        "PRIMITIVO DOC 0,75 CT/6", "PRIMITIVO DOC BOT.750ML"
+      ],
+      "token_obbligatori": ["PRIMITIV"],
+      "token_esclusi": ["RISERVA", "MAGNUM", "SFUSO"]
+    },
+    {
+      "codice": "VIN-BIA-VERDECA",
+      "nome": "Verdeca IGP bottiglia",
+      "categoria": "Vini",
+      "sottocategoria": "Vini bianchi",
+      "um_canonica": "pz",
+      "conv": { "PZ": 1, "NR": 1, "BOT": 1, "CT": 6 },
+      "alias": [
+        "VERDECA IGP BOTTIGLIA", "VERDECA IGP", "VERDECA SALENTO IGP",
+        "VERDECA IGP 0,75 CT/6", "VERDECA IGP BOT.750ML"
+      ],
+      "token_obbligatori": ["VERDEC"],
+      "token_esclusi": ["MAGNUM", "SFUSO"]
+    },
+    {
+      "codice": "NFD-DET-PROFESSIONALE",
+      "nome": "Detergente professionale",
+      "categoria": "Non food",
+      "sottocategoria": "Detergenza",
+      "um_canonica": "lt",
+      "conv": { "LT": 1, "L": 1, "PZ": 5, "TANICA": 5, "CT": 20 },
+      "alias": [
+        "DETERGENTE PROFESSIONALE", "DETERG.PROFESSIONALE", "DETERGENTE PROF.TANICA 5LT",
+        "DETERGENTE PROFESSIONALE LT", "DET.PROFESSIONALE PAVIMENTI"
+      ],
+      "token_obbligatori": ["DETERG", "DET."],
+      "token_esclusi": ["PIATTI", "LAVASTOVIGLIE", "BRILLANTANT"]
+    },
+    {
+      "codice": "NFD-MON-TOVAGLIATO",
+      "nome": "Tovagliato monouso",
+      "categoria": "Non food",
+      "sottocategoria": "Monouso",
+      "um_canonica": "pz",
+      "conv": { "PZ": 1, "NR": 1, "CT": 500, "CARTONE": 500 },
+      "alias": [
+        "TOVAGLIATO MONOUSO", "TOVAGLIETTE MONOUSO", "TOVAGLIATO MONOUSO CT/500",
+        "TOVAGLIETTA MONOUSO PZ", "TOVAGLIATO TNT MONOUSO"
+      ],
+      "token_obbligatori": ["TOVAGLI"],
+      "token_esclusi": ["TOVAGLIOL"]
+    }
+  ]
+}

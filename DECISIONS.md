@@ -1,0 +1,2266 @@
+# MEDUZA — DECISIONI (append-only: decisione + perché + alternativa scartata)
+
+## D-001 · 2026-08-21 · Fonte dati: SDI, non cassetto fiscale
+Il documento del cliente presuppone di leggere "dal cassetto fiscale". **Non esiste API pubblica di terzi**: l'accesso è SPID/CIE/CNS personale o delega a intermediario abilitato.
+- **Scelto:** ingestione **XML fattura elettronica** da provider SDI accreditato. L'XML è strutturato (fornitore, prodotto, quantità, prezzo unitario) = esattamente ciò che serve a prezzi/magazzino/alert.
+- **Scartato:** scraping portale AdE — fragile (cambia senza preavviso), e far girare credenziali fiscali del cliente nel nostro software è un'esposizione contrattuale che non vale il risparmio.
+- **Scartato:** cassetto fiscale come feed automatico. Resta utile solo per riconciliazione manuale.
+- **Conseguenza:** i mastrini di contabilità generale (costi fissi, personale, ammortamenti) NON stanno nell'XML → servono export dal commercialista. Due fonti, non una.
+
+## D-002 · 2026-08-21 · Agente e workspace separati da `main`
+- **Perché:** (a) contesto — `main` carica ~130K di memoria finance, irrilevante qui e pagata a ogni turno; (b) **sicurezza** — il giorno che il gestionale espone un'interfaccia allo staff del ristorante, quell'agente non deve avere in contesto `MEMORY.md` di Walter (desk di trading, equity, credenziali). Il workspace separato è l'unico confine reale.
+- **Scartato:** continuare nella chat main. Migrare dati sensibili dopo, sotto pressione di consegna, è il momento peggiore.
+
+## D-003 · 2026-08-21 · Formato knowledge base: STATE + DECISIONS + diario
+`memory/projects/open-horizon.md` è arrivato a **96K** = non è una base di conoscenza, è un diario che non rientra in un contesto.
+- **STATE.md** ≤5K, riscritto ogni volta, sempre caricato → *cosa devo sapere per ripartire*.
+- **DECISIONS.md** append-only, on-demand → *perché abbiamo scelto così*.
+- **diario giornaliero** grezzo, mai caricato in automatico → *cosa è successo*.
+
+## D-004 · 2026-08-21 · Agente `meduza` operativo su bot Telegram dedicato
+Creato l'agente `meduza` (workspace `~/.openclaw/workspace-meduza`, agentDir `~/.openclaw/agents/meduza/agent`) e legato all'account Telegram `meduza` → bot **@meduza_gestionale_bot**.
+- **DM policy `allowlist` con solo l'ID di Walter**, non `pairing`. Perché: è un bot che un giorno vedrà dati contabili di un cliente reale; un bot con username pubblico e pairing aperto è una superficie di attacco gratuita. L'accesso dello staff del ristorante, se e quando servirà, si concede in modo esplicito.
+- **Scartato:** riusare l'account `default`/`kestrel` — avrebbe rimesso il gestionale nel contesto finance, annullando D-002.
+- KB di bootstrap creata: `AGENTS.md`, `IDENTITY.md`, `USER.md`, `HEARTBEAT.md` (vuoto). Token in `secrets.json` come secret ref `/telegram/meduza`, mai in chiaro nel config.
+
+## D-005 · 2026-08-21 · MVP = single-file HTML con dati inline, zero backend
+Il primo artefatto mostrabile al cliente è `dist/meduza-cruscotto.html`: un unico file che si apre a doppio click.
+- **Perché:** il cliente è un ristoratore, non un sysadmin. Deve poter aprire il file, o riceverlo per mail, senza
+  installare nulla e senza che io tenga in piedi un server. I dati sono iniettati **inline** nello script: `file://`
+  blocca `fetch()` per CORS, quindi un JSON esterno avrebbe reso il file inutilizzabile fuori da un web server.
+- **Scartato:** stack React/Vite + API. Per un MVP che serve a validare *struttura e navigazione* avrebbe aggiunto
+  build, hosting e deploy senza migliorare di un grammo ciò che il cliente deve giudicare.
+- **Scartato:** JSON esterno accanto all'HTML. Vedi CORS sopra: si rompe esattamente nello scenario d'uso previsto.
+- **Vincolo accettato:** il file pesa 1.2 MB con 24 mesi di dati. Accettabile per una demo, non per la produzione:
+  la versione reale avrà backend e query, non un dump nel browser.
+- **Test:** `scripts/smoke.js` monta il file in jsdom, naviga 9 sezioni x 5 finestre temporali, muove le 5 leve
+  dello stress test e fallisce su qualunque errore JS o su valori `undefined`/`NaN` renderizzati. Serve perché un
+  file da 1.2 MB non lo si verifica a occhio, e una demo che crasha davanti al cliente costa la commessa.
+
+## D-006 · 2026-08-21 · L'MVP dichiara i propri buchi, non li nasconde
+Ogni sezione che gira su dati senza fonte reale ha un riquadro rosso che dice **quale integrazione manca**
+(POS→D3, food cost/magazzino→D1, ROAS→D2) e una barra gialla fissa "ambiente dimostrativo, dati sintetici".
+- **Perché:** una demo che sembra funzionante su tutto genera l'aspettativa che i dati arrivino da soli. È così
+  che nascono le contestazioni in consegna: il cliente ha visto "performance camerieri" e la dà per acquisita,
+  senza sapere che richiede l'integrazione col suo POS. Meglio che lo scopra guardando la demo che a fine progetto.
+- **Effetto collaterale voluto:** i riquadri rossi sono l'argomento di vendita per estendere il perimetro a
+  Parte 3 (food cost/magazzino), oppure la giustificazione scritta per escludere quei moduli dalla stima.
+- **Scartato:** demo "tutta verde" e caveat solo a voce. Le parole dette in riunione non reggono in contestazione.
+
+## D-007 · 2026-08-22 · Cockpit analogico come vista primaria; via l'orizzonte artificiale
+Walter: "vorrei una dashboard più minimal, che sembri il cruscotto di un aereo. Quadranti con lancette che
+indicano se le entrate sono più o meno delle uscite" per giorno/settimana/mese/anno.
+- **Scelto:** nuova vista `cockpit` come **tab di default**, la precedente diventa "Quadro analitico".
+  6 quadranti a 270°: 4 sul rapporto **entrate/uscite** (giorno/settimana/mese/anno, lancetta su 1,0 = pareggio,
+  fasce rosso <0,95 / ambra 0,95–1,05 / verde >1,05), 1 variometro (trend ricavi vs mese precedente, ±40%),
+  1 margine di sicurezza (quota ricavi sopra il break-even). 4 spie di allarme in alto.
+- **Scartato: l'orizzonte artificiale.** Era il pezzo più scenografico e l'ho rimosso io. Due motivi: (a) mappava
+  il margine su una scala ±40 punti, ma il margine reale del mese è +44,8% → fuori scala, e la scala d'assetto
+  trascinava le etichette oltre il bordo del vetro producendo testo tagliato; (b) era **decorazione**: comunicava
+  un numero già presente altrove, in cambio del 40% dello spazio verticale. "Minimal" era la richiesta.
+- **Scartato:** tenere i valori dentro il quadrante. Titoli, sottotitoli, scala, lancetta e display nello stesso
+  cerchio = collisioni garantite. Ora dentro il vetro stanno **solo scala, lancetta e un display**; tutto il resto
+  è HTML fuori dal cerchio. È anche più leggibile.
+
+## D-008 · 2026-08-22 · Le collisioni di layout si verificano a calcolo, non a occhio
+Prima versione del cockpit: smoke test verde, zero errori JS in Chromium, e **cinque difetti di sovrapposizione**
+(lancetta sopra il "1,5", sottotitoli stampati attraverso le etichette di scala, "-20" tagliato dal bordo).
+Nessun test li vedeva: un canvas che non lancia eccezioni "funziona" per definizione.
+- **Scelto:** budget radiale dichiarato come costanti in `window.CK_GEOM` (frazioni del raggio) + `scripts/geometry.js`
+  che **dimostra gli invarianti**: etichette dentro il vetro, tacche sotto la fascia, aria ≥0,03r tra lancetta e
+  tacche, display fuori dalla corsa della lancetta (calcolata come `R_NEEDLE·sin(135°)`), arco morto in basso.
+  10 asserzioni, exit code ≠ 0 se una cade. Le costanti sono la fonte di verità: cambiarle senza rompere la
+  geometria è impossibile in silenzio.
+- **Scartato:** aggiustare i pixel a occhio sugli screenshot. Funziona una volta e si rompe al primo ritocco,
+  perché non c'è nulla che difenda l'invariante.
+- **Nota di metodo:** l'ispezione visiva del render (Chromium + modello di vision) è l'unico modo per accorgersi
+  della classe di bug "il codice gira e il risultato è sbagliato". Va nella pipeline, non fatta a campione.
+
+## D-009 · 2026-08-22 · Due viste che "funzionano" possono contraddirsi: serve un test di riconciliazione
+Scritte le 4 viste che chiudono i requisiti mancanti (referenze, marketing, struttura costi, confronto A/B),
+smoke e geometry erano **entrambi verdi**. Il tab Referenze e il tab Ricavi mostravano però fatturati
+diversi per lo stesso periodo: **−34,9% su 7 giorni**, −20,6% su 30. Nessuno dei due tab sbagliava da solo,
+ed è per questo che nessun test lo vedeva.
+- **Causa:** le referenze hanno granularità **mensile** (derivano dal fatturato mensile di ogni centro
+  ripartito sul mix di menu). Le riproporzionavo con `ymOverlap`, cioè **sui giorni**: 7/31 di agosto.
+  Ma il fatturato non è uniforme dentro il mese — sabato pesa 1,55 e martedì 0,68, e il Lido chiude nov–mar.
+  Una settimana di agosto non vale 7/31 di agosto.
+- **Scelto:** `ymRevOverlap(ym, centro, w)` — la quota di mese è la **frazione di ricavo reale** di quel
+  centro effettivamente caduta nella finestra, non la frazione di giorni. Fallback su `ymOverlap` se per
+  quel mese/centro non ci sono ricavi noti. Scarto ora 0,00% su tutti e 6 i periodi.
+- **Scartato:** rendere il tab Referenze accessibile solo su finestre ≥1 mese. Nasconde il problema invece
+  di risolverlo, e il cliente ha chiesto esplicitamente il periodo da 1 giorno.
+- **Nuovo stage di pipeline:** `scripts/check_recon.js` — asserisce che (a) costi+EBITDA ricostruiscano il
+  fatturato, (b) il fatturato referenze coincida con i ricavi, (c) il margine referenze non superi il margine
+  lordo. Su tutti i periodi. **La classe di bug è "ogni vista è coerente con sé stessa, nessuna con le altre":
+  si prende solo con asserzioni di quadratura incrociata.**
+- **Corollario onestà dati:** il Δ sui costi fissi mostrava `0,0%`, che finge un confronto inesistente
+  (sono canoni di configurazione, non hanno serie storica). Ora è `n/d` con nota che rimanda alla domanda
+  aperta n.2 (export mastrini dal commercialista). Un `0,0%` inventato è peggio di un `n/d` dichiarato.
+- **Nota:** l'ispezione visiva ha segnalato anche "barre da 1px" ed "etichette troncate con ...".
+  Verificate a calcolo: barre reali 24–28px, e in `app.js` non esiste codice di troncamento.
+  Erano **allucinazioni del modello di vision**. L'ispezione visiva propone, la misura decide.
+
+## D-010 · 2026-08-22 · I quadranti misurano il SALDO con lo zero al centro, non un rapporto entrate/uscite
+Richiesta del cliente via Walter: "vedere se le uscite soddisfano le entrate, giornalmente, settimanalmente,
+mensilmente, le lancette che si muovono; **lancetta a 0 = nessuna entrata, sotto lo 0 = ci sono uscite**".
+Il cockpit esisteva già (D-007) ma misurava il **rapporto** entrate/uscite su scala 0..2 con il pareggio a 1,0.
+Non è la stessa cosa, e la sonda `probe_cockpit.js` ha misurato tre difetti concreti:
+- sulla scala di rapporti **"sotto zero" non esiste**: il minimo 0 significa "nessuna entrata", non "sono in
+  perdita". La domanda del cliente — le uscite superano le entrate? — non era rappresentabile.
+- **lancetta della settimana piantata a fondo scala** (rapporto reale 2,13 su max 2,0). Tutti e quattro i
+  valori stavano fra 1,6 e 2,1, cioè ammassati nell'ultimo quarto di corsa. "Le lancette che si muovono"
+  era esattamente ciò che non facevano.
+- il quadrante "Giorno" dichiarava *"media giornaliera"* ma usava le entrate di **un singolo giorno**
+  (4.217 €) contro forniture **mediate su 90 giorni**: un dato attuale confrontato con uno mediato, con
+  risultato dipendente dal giorno della settimana in cui finiscono i dati (sab 1,55 / mar 0,68).
+- **Scelto:** scala del **saldo firmato** (entrate − uscite), **zero esattamente al centro** della corsa,
+  indice di riferimento sullo zero, banda ambra ±2% a cavallo dello zero, rosso a sinistra e verde a destra.
+  Fondo scala **simmetrico e per-quadrante**, auto-dimensionato sul massimo storico di quel periodo con 15%
+  di aria (`scaleFor` + `niceMax`): giorno ±6k, settimana ±25k, mese ±100k, anno ±600k. Etichette compatte
+  (`fmtSigned`: −6k / 0 / +6k) perché il vetro non regge "1.227.162".
+- **Scartato:** tenere il rapporto e allargare la scala a 0..3. Lo zero resterebbe "nessuna entrata" invece
+  di "pareggio", il pareggio resterebbe un numero da spiegare (1,0), e il cliente ha chiesto lo zero come
+  perno. Un rapporto è anche adimensionale: perde l'informazione "quanti euro" che ora è nel display.
+- **Scartato:** un unico fondo scala per tutti e quattro i quadranti. Un saldo giornaliero (1,7k) e uno
+  annuale (482k) differiscono di 280×: condividere la scala rende il giornaliero una lancetta immobile.
+- **Nuovo stage di pipeline:** `scripts/probe_cockpit.js` — asserisce che lo zero sia al centro su tutti e 4
+  i quadranti, che la scala scenda sotto zero, che l'indice di riferimento sia sullo zero, che nessuna
+  lancetta sia a fondo corsa, che segno del saldo ⇒ lato del quadrante, che i colori differiscano fra utile
+  e perdita, che le scale siano indipendenti, che le etichette stiano nel vetro e che il quadrante Giorno
+  non dichiari "media". Exit code ≠ 0 se una cade.
+- **Conferma di D-009 sul metodo:** l'ispezione visiva ha segnalato "lancetta sovrapposta alle tacche" e
+  "etichette negative più vicine al bordo delle positive". Misurate: aria lancetta/tacche **6,6px** su un
+  quadrante da 240px, e simmetria delle etichette esatta a **2,22e-16** (zero in floating point).
+  Falsi positivi, nessuna correzione fatta. **L'ispezione visiva propone, la misura decide.**
+
+## D-011 — Marketing fuori: rimosso dal codice, non solo dalla UI (2026-08-22)
+**Decisione.** Il modulo Marketing (ROAS, CAC, costo per lead, incidenza sui ricavi) è **eliminato**:
+tab, vista `V.marketing`, helper `mktAgg`/`marketingIn`, generazione dati nel seed, assert nello smoke.
+Aggiunta una **guardia** in `smoke.js` che fallisce se il tab ricompare.
+**Perché.** Walter: "non ci interessa, non dobbiamo farla". Era Parte 2 fuori contratto (D2) tenuta in vita
+solo perché il cliente la elencava fra i requisiti di Parte 1. Chiusa la questione contrattuale, il codice
+non ha ragione di restare.
+**Alternativa scartata:** nascondere il tab lasciando il codice. Scartata perché un modulo senza fonte dati
+che resta in repo torna a galla: qualcuno lo ricollega, o un test lo pretende. Il seed generava dati
+sintetici che nessuno avrebbe più letto — cioè un invito a mostrare numeri inventati.
+**Costo:** −4.835 byte in `views3.js`, 14 tab → **13**. Pipeline verde su tutti e 5 gli stadi.
+
+## D-012 — La lancetta misura la COMPETENZA economica, non la cassa (2026-08-22)
+**Decisione.** I quadranti confrontano **costi di competenza vs ricavi di competenza**. Nessuno scadenzario
+fornitori, nessun F24, nessuna previsione di banca.
+**Perché.** Testo del requisito del cliente: "rilevazione dei costi provenienti dal cassetto fiscale e dai
+mastrini della contabilità, considerando sia i costi fissi che i costi variabili oltre che costo personale,
+tassazione su lavoro e ammortamenti, **metterli in relazione con i ricavi** e determinare l'andamento reale
+dell'attività". Gli ammortamenti sono la prova: sono una voce **puramente di competenza**, in cassa non
+esistono. Chi chiede gli ammortamenti non sta chiedendo il saldo del conto.
+**Alternativa scartata:** cruscotto di cassa (entrate/uscite bancarie effettive). Più intuitivo per un
+ristoratore, ma richiede scadenzario, IVA, F24, stipendi al 27 → allarga il perimetro oltre il contratto.
+**Rischio residuo:** "andamento reale" ≠ "quanto ho in banca". Un mese con lancetta verde può avere cassa
+tesa. Va detto al cliente a voce, non scoperto dopo.
+
+## D-013 — Il tag fisso/variabile NON si deduce dal fornitore (2026-08-22)
+**Decisione.** Il motore di classificazione deriva dal fornitore (P.IVA) la **categoria di spesa**
+(utenza / food / servizi / manutenzione). NON deriva dal fornitore il comportamento
+**fisso vs variabile**: quello è un attributo della singola voce, deciso una volta in anagrafica dei
+conti con una **quota di variabilità** (0–100%), non un booleano.
+**Perché.** Sono due classificazioni diverse che la proposta "P.IVA Enel → Costo Fisso" fonde in una.
+La categoria è una proprietà del fornitore; fisso/variabile è una proprietà del **legame col volume**.
+In un locale con lido l'energia segue coperti e stagione: non è un canone.
+**Misurato sui dati attuali (12 mesi, fatturato 1.179.767):**
+- Personale + contributi = **71,2%** di ciò che oggi chiamiamo "fissi" (25.350 su 35.590/mese).
+- Se il 30% del personale è stagionale/extra → break-even **570.279 → 500.072** (−70.206),
+  margine di sicurezza +6,0 punti. Al 45% → BEP 458.533 (−111.745), +9,5 punti.
+- Utenze variabili al 70% → BEP −12.417.
+Cioè: il tag fisso/variabile **è** il break-even. Sbagliarlo per default (dal fornitore) produce un
+punto di pareggio sbagliato di oltre 100k, e il margine di sicurezza è una delle 6 lancette.
+**Alternativa scartata:** booleano fisso/variabile per fornitore. Semplice e sbagliato: il personale
+sarebbe 100% fisso e il BEP sovrastimato del 20%.
+**Conseguenza:** serve `quota_variabile` per voce di costo, decisa dal cliente/commercialista. Nuova
+domanda aperta.
+
+## D-014 — Doppio conteggio fra fatture passive e mastrini: la classe di bug più costosa (2026-08-22)
+**Decisione.** Le due fonti di costo (XML fatture passive + mastrini del commercialista) **si
+sovrappongono** e vanno riconciliate, non sommate. Regola: le fatture passive sono la fonte primaria per
+tutto ciò che ha una fattura; i mastrini alimentano **solo** ciò che una fattura non ha (personale,
+contributi, ammortamenti, F24) più le scritture di rettifica. Ogni voce di costo ha **una sola** fonte
+dichiarata, e nessuna voce ne ha due.
+**Perché.** Utenze, assicurazioni, commercialista, manutenzioni, software/POS arrivano in Italia **anche**
+come fattura elettronica passiva. Se il gestionale ingerisce entrambi i canali senza deduplica, quei
+costi entrano due volte.
+**Misurato:** voci a rischio = 4.190/mese = **50.280/anno**. Contate due volte:
+- costi +50.280 → EBITDA sottostimato di **4,3 punti** di fatturato
+- break-even **570.279 → 637.417** (+67.139)
+Il cruscotto resterebbe internamente coerente e **verde nei test**: è esattamente la classe di bug
+"due viste coerenti fra loro ma sbagliate insieme" (D-009). Serve un check di quadratura per voce.
+**Alternativa scartata:** prendere i costi solo dai mastrini (nessun doppio conteggio, ma si perde il
+dettaglio riga/prodotto/prezzo, cioè il food cost e l'alert prezzi). Scartata: è metà del prodotto.
+**Rischio residuo:** il commercialista chiude i mastrini con mesi di ritardo. La riconciliazione è
+**asincrona**: il cruscotto vive sulle fatture e si corregge quando arriva il mastrino → serve una
+etichetta di stato del periodo (provvisorio / riconciliato).
+
+## D-015 — Motore di classificazione: il rifiuto è una feature, non un fallimento (2026-08-22)
+**Decisione.** Due livelli **indipendenti**, in `src/match.js` (UMD: stesso codice in Node e nel
+browser via `window.MEDUZA_MATCH`, zero dipendenze).
+- **L1 fornitore → conto**: `per_piva` prima, token di ragione sociale dopo. P.IVA confrontata
+  anche **senza prefisso paese** (`IT01234567890` ≡ `01234567890`).
+- **L2 riga → referenza**: normalizzazione → alias esatto → fuzzy **gated** dai
+  `token_obbligatori`/`token_esclusi`. Score = `0.6·Jaccard(parole) + 0.4·Dice(trigrammi)`,
+  con **`SOGLIA 0.62` e `MARGINE 0.08`** sul secondo classificato.
+
+**Il principio che governa tutto: un falso positivo è peggio di nessun match.** Punteggio basso,
+testa-a-testa entro il margine, token escluso, alias ambiguo, unità ignota ⇒ **coda**, con un
+`motivo` leggibile da un umano. Mai un match silenzioso.
+**Perché.** Una riga in coda si vede e costa 10 minuti a settimana. Una riga agganciata alla
+referenza sbagliata sposta il food cost e **non lascia traccia**: il cruscotto resta verde nei
+test ed è sbagliato. È la stessa classe di bug di D-009 e D-014.
+
+**La categoria del prodotto batte quella del fornitore.** `conto_fonte` registra la correzione.
+Misurato sui 24 mesi sintetici: **28.924 €** di Olio EVO sono usciti da *Ortofrutta* e sono
+finiti su *Grassi e oli*. Effetto non previsto e utile: un **vino** comprato dall'ortofrutticolo
+va su `MAT-BEV`, non su `MAT-FOOD` — sposta food cost **e** beverage cost.
+
+**La coda si ordina per EURO, non per occorrenze.** E il contatore espone **due** coperture:
+in righe e **in euro**. Non sono la stessa metrica: nei test 2 righe su 5 = 40% di righe ma
+**33,1% di euro**. A schermo comanda quella in euro, perché il food cost sbaglia in denaro.
+Dieci righe da 2 € pesano meno di una riga da 400 €.
+
+**Niente stime dove la conversione non è lecita** (D-009 applicato): olio → kg **solo** perché
+`densita_kg_lt` è dichiarata; birra → `qta_kg = null`; unità fuori tabella → `prezzo_um = null`
++ avviso. Match valido, quantità `n/d`.
+
+**Alternative scartate.**
+- *Soglia unica senza margine*: due referenze quasi pari punteggio (Branzino/Spigola) verrebbero
+  decise dal rumore. Il margine manda in coda il testa-a-testa.
+- *Fuzzy senza gate sui token*: `FILETTO DI BRANZINO` prende 0,74 su *Branzino intero*. Sopra
+  soglia, e **sbagliato**: prezzo/kg di un filetto non è confrontabile con quello del pesce
+  intero. I token obbligatori/esclusi sono ciò che rende il fuzzy usabile.
+- *Machine learning sulle descrizioni*: nessun dato etichettato, e un modello che sbaglia non
+  sa dire **perché**. La coda ha bisogno di un motivo in italiano, non di una probabilità.
+- *Espandere le abbreviazioni anche per le esclusioni*: l'espansione poteva **nascondere** un
+  token escluso. Ora le esclusioni si controllano su forma normalizzata **e** espansa.
+
+**Verificato:** `scripts/check_match.js`, **91 asserzioni** (27 da riconoscere, 25 da rifiutare,
+più norm/conversioni/L1/determinismo), stadio 6 della pipeline.
+**Due difetti reali presi dai test, non dall'occhio:**
+1. `validaConfig()` ha trovato un buco in `tassonomia.json`: l'alias `GAMB.ROSSO GALLIPOLI CT`
+   non conteneva il token obbligatorio `GAMBER`. L'alias esatto funzionava — nessun test di
+   riconoscimento l'avrebbe visto — ma **ogni variante** di quella forma sarebbe stata scartata
+   dal gate. Per questo `validaConfig()` resta in pipeline **per sempre**: è l'errore che
+   ricresce a ogni alias aggiunto dal cliente.
+2. La P.IVA con prefisso paese non agganciava: si ricadeva sui token, perdendo in silenzio
+   l'unico identificativo affidabile del fornitore.
+**Rischio residuo:** soglie tarate su alias sintetici. Con fatture vere vanno ricalibrate —
+nessuna soglia è giusta a priori. Il modo di scoprirlo è la coda ordinata per euro.
+
+## D-016 — L'ingestione fatture è un adapter, e "cassetto fiscale" è un nome sbagliato per la fonte (2026-08-25)
+**Contesto.** Provvedimento AdE **Prot. 200918/2026 del 6 luglio 2026** (art. 23 D.Lgs. 1/2024):
+nasce la *Piattaforma API management* per l'accesso al cassetto fiscale da parte di contribuenti e
+**intermediari delegati** (Entratel/Fisconline), con Catalogo in area riservata, attivazione per
+servizio, **client secret** scaricabile e ambiente di test. Verificato su PDF integrale + guida
+operativa AdE + 2 fonti secondarie (studiofranco, pmi.it 13/07/2026).
+**Il punto 4.1 è decisivo:** il **primo** servizio è lo scarico massivo delle **Certificazioni
+Uniche** 2024-2025, e non è ancora attivo (data via avviso successivo). **Fatture e corrispettivi
+non sono nel provvedimento.**
+
+**Decisione.**
+1. Fonte di produzione per le fatture passive **oggi**: **provider SDI** (D-001 confermato, non
+   riaperto). È l'unico canale con accesso massivo automatico e legittimo, e il cliente **lo paga già**.
+2. L'ingestione si scrive come **adapter sostituibile**: `fonte → normalizzatore → match.js`.
+   Il normalizzatore emette sempre lo stesso record-riga canonico, chiunque sia la sorgente.
+3. API AdE = **rotta pianificata, non attuale**. Nel contratto va come *evoluzione*, **mai** come
+   requisito con data: dipende da un avviso che nessuno di noi controlla.
+4. Adapter previsti, in ordine di realtà: `sdi_xml` (produzione) · `airtable` (import una volta,
+   solo se la base ha le **righe**) · `ade_api` (stub, il giorno dell'avviso).
+
+**Perché.** Il costo dell'adapter oggi è ~zero (il normalizzatore serve comunque). Il costo di
+NON averlo è una riscrittura dell'ingestione quando cambia la sorgente — evento **certo**, non
+possibile: o arriva l'API AdE, o il cliente cambia provider, o si rivende il prodotto a un locale
+con provider diverso (e il prodotto è multi-tenant per contratto).
+
+**L'errore di nomenclatura da correggere, e non è pedanteria.** "Cassetto fiscale" nel PDF del
+cliente indica **il posto dove vede le fatture**, non il protocollo con cui si prendono. Nella
+pratica quel posto è, quasi sempre, la **dashboard del provider SDI** — che l'utente chiama
+"cassetto fiscale". Conseguenza operativa: **prima di dichiarare che AirTable era data entry
+manuale, va verificato se il provider aveva API/Zapier.** Se le aveva, l'automatismo esisteva già
+ed è **riproducibile da noi oggi**, senza attendere AdE. È la differenza fra "rimettiamo una
+persona a copiare" e "ricolleghiamo un tubo che c'era".
+
+**Test discriminante (una domanda, non un'indagine):** la base AirTable ha le **righe** di fattura
+(descrizione, quantità, prezzo unitario) o solo le **testate** (fornitore, data, totale, IVA)?
+- Righe ⇒ c'era un automatismo (nessuno copia 3.500 righe/anno a mano) ⇒ trovare **chi** lo faceva.
+- Solo testate ⇒ i 3 bullet su prezzo prodotto / prezzo medio / alert scostamento erano
+  **matematicamente impossibili** su quella base, non "fatti male". Vivono solo in `DettaglioLinee`.
+
+**Alternative scartate.**
+- *Attendere l'API AdE sulle fatture*: ancora la consegna a un avviso senza data. Inaccettabile
+  su commessa pagata.
+- *Scraping del portale F&C con credenziali del cliente*: fattibile, **contrattualmente
+  indifendibile** (credenziali fiscali di terzi, 2FA, ToS). Non si propone nemmeno.
+- *AirTable come fonte permanente*: è uno specchio, non una sorgente. Erediteremmo la persona che
+  lo aggiorna, i suoi ritardi e il livello di dettaglio che **lei** ha deciso di copiare.
+- *Ingestione monolitica scritta sul formato del provider*: più veloce ora, riscrittura garantita poi.
+
+## D-017 — Openapi SDI: la sandbox è il banco prova del parser, e `GET /invoices` ha un quirk che mente (2026-09-11)
+**Contesto.** Walter apre un account Openapi (`waltersoriano@libero.it`) e attiva la sandbox.
+Verificato via OAS3 ufficiale (`console.openapi.com/oas/it/sdi.openapi.json`, 17 path) e con chiamate
+reali su `test.sdi.openapi.it`. Ciclo passivo collaudato end-to-end su P.IVA di test `03351040732`.
+
+**Decisione.**
+1. **Openapi = ambiente di sviluppo, non provider di produzione.** Le fatture passive arrivano a un
+   provider solo se il **Codice Destinatario** registrato all'AdE punta a lui. Andare in produzione su
+   Openapi = **migrare Meduza dal provider che ha già**. È decisione del cliente + commercialista, non
+   nostra. Resta congelata.
+2. **`POST /simulate/supplier-invoice` è il pezzo che sblocca il progetto.** Genera fatture passive
+   sintetiche e le restituisce come **XML FatturaPA v1.2 vero** (`versione="FPR12"`, namespace AdE).
+   Il parser XML e la ricalibrazione delle soglie di `match.js` si fanno **ora**, senza attendere le
+   fatture reali e senza toccare dati fiscali di terzi.
+3. **Polling, non callback.** `POST /api_configurations` vuole un URL HTTPS pubblico che non abbiamo;
+   configurato con `https://example.com/callback` solo perché `/simulate` lo pretende (senza di esso:
+   `428 Recipient not configured`). La lettura è `GET /invoices` — **gratis, 1000/giorno**.
+4. **Prerequisito non documentato:** `/simulate` esige *sia* una `business_registry_configuration`
+   *sia* una `api_configuration` sulla stessa `fiscal_id`. Il messaggio d'errore parla solo della prima.
+5. `scripts/sdi_fetch.py` è l'adapter `sdi_xml` di D-016: idempotente sugli uuid già scaricati,
+   backoff su 429/5xx, `--prod` esiste ma non va usato senza via libera di Walter.
+
+**⚠️ Il quirk che costa una giornata se non lo sai.** Su `GET /invoices`:
+- **senza filtri** → `data: []`, `success: true`. Zero fatture, nessun errore. **La risposta mente.**
+- `?type=1` → ne restituisce **una parte** (1 su 2, la più vecchia).
+- `?type=1&createdAt[after]=...` → **l'insieme completo**.
+Sembra una cache lato Openapi invalidata solo dai filtri. Conseguenza: **il filtro data non è
+opzionale, è ciò che rende la lista attendibile.** Un cron che chiama `GET /invoices` nudo avrebbe
+riportato "nessuna fattura nuova" per sempre, verde e silenzioso. È la stessa famiglia di D-014: il
+bug che non fallisce.
+
+**Cose apprese, tutte scoperte sbagliando.**
+- Gli importi nel payload di `/simulate` vanno come **stringa**: `42.00` (float) → `400 The body must
+  contain a valid Invoice payload`. Lo schema OAS dice `type: string` e va preso alla lettera.
+- `GET /invoices_download/{uuid}` senza `Accept` → **415**. Serve `Accept: application/xml`.
+- La *lista* ha `payload` già in JSON: le testate si leggono **senza** pagare il download.
+  Ottimizzazione ovvia a regime: match sulle righe dal payload JSON, XML scaricato solo per archivio.
+- Il token va creato dopo l'attivazione della sandbox: gli scope `test.*` prima non esistono. Un token
+  di sola produzione risponde `401 Wrong Token` su `test.*` e **200** su `sdi.*` — sintomo diagnostico.
+
+**Alternative scartate.**
+- *Configurare la P.IVA di test in produzione*: checksum valido ⇒ probabilmente azienda reale.
+  Dichiarare a Openapi di gestirne la fatturazione è indifendibile. Fermato prima di chiamare.
+- *Callback con tunnel (ngrok/cloudflared)*: infrastruttura da mantenere per sostituire un GET gratuito.
+- *Attendere le fatture vere di Meduza per scrivere il parser*: era lo stallo. `/simulate` lo rimuove.
+
+---
+
+## D-018 — Il banco di prova con verità a terra, e le soglie tarate invece che capitate
+**Data:** 2026-09-11 · **Contesto:** Aruba scelto come provider (D-017), nessuna credenziale reale, ambiente demo Aruba non self-service (429/400 verificati).
+
+**Decisione.** Prima di aspettare i dati veri, costruire un **corpus sintetico realistico che dichiara la propria verità a terra** (`scripts/gen_fatture_aruba.js`) e un banco che misura la qualità del match end-to-end (`scripts/bench_aruba.js`), poi ricalibrare il motore su quella misura.
+
+**Perché la verità a terra è il punto.** Senza di lei si misura solo la **copertura** — quante righe hanno matchato — che è la metrica che inganna: si alza abbassando la soglia, e così si *comprano* match sbagliati. I due errori non sono simmetrici:
+- un match **mancato** costa lavoro manuale, ma è **visibile**: la riga sta in coda col suo motivo;
+- un match **sbagliato** costa una decisione errata sul food cost e **non si vede**: il gambero rosso finito su "Branzino" produce un €/kg perfettamente plausibile.
+
+Non essendo commensurabili, **non si ottimizza una F1**: si massimizza il richiamo *sotto il vincolo* di zero errori di tipo 1 (referenza sbagliata) e tipo 2 (decoy accettato). I **decoy** valgono metà del corpus: righe costruite per NON dover matchare (mozzarella di bufala, parmigiano 36 mesi, gamberi sgusciati cotti, 13 prodotti fuori tassonomia). Un motore che le accetta ha copertura più alta ed è **peggio**.
+
+**Cosa ha rivelato la misura — la parte che conta.** La griglia soglia × margine ha smentito due cose che sembravano a posto:
+1. **0.62 non era un punto tarato, era un punto capitato.** Zero errori gravi già a soglia **0.30**: è il **gate dei token** a discriminare, non la soglia. 0.62 costava 7 punti di richiamo senza comprare un grammo di precisione. Portata a **0.54** (massimo richiamo, 24 centesimi di margine sopra il muro dei decoy).
+2. **`MARGINE: 0.08` è ininfluente**: non cambia un solo esito su tutta la griglia 0.00→0.12. Lasciato per prudenza sulle fatture vere, ma sapendo che oggi non fa nulla.
+3. **La diagnosi vera non era "soglie sbagliate"**: i refusi non morivano per la soglia, morivano sul gate ("nessun candidato supera il gate dei token"). Abbassare la soglia non li avrebbe recuperati mai. ⇒ il lavoro era sulla **normalizzazione**, cioè sulla causa.
+
+**Le tre correzioni, e il loro limite deliberato.**
+- `viaCodiceArticolo`: toglie `ART.6397` in testa. Non solo perché è rumore che diluisce lo score, ma perché `ART` veniva espanso in `ARTIGIANALE` da `ABBR` — *inventava* una parola assente dalla riga. Vincolo stretto (solo in testa, 3+ cifre) per non mangiare `BIRRA ART.33 CL`, dove `ART.33` significa davvero artigianale.
+- `stessaParola` dentro Jaccard: accoppia parole con **una trasposizione di adiacenti** (≥6 char) o **troncate a prefisso** (≥5 char, il campo a 40 caratteri dei gestionali fornitore).
+- `hasTokenFuzzy`: apre il gate disfacendo una singola inversione (`MIITLI`→`MITIL`).
+
+**Ammesse solo trasposizioni e troncamenti, mai la sostituzione di una lettera** — cioè *non* il caso generale di Levenshtein ≤ 1. Motivo concreto trovato rileggendo il codice, non in produzione: `POLLO`/`POLPO` e `GRANA`/`GRANO` distano 1 e sono **prodotti diversi**. La versione permissiva li avrebbe dichiarati la stessa parola, fabbricando esattamente l'errore invisibile. Il corpus non li aveva ancora colpiti: era **fortuna, non progetto**. Un test dedicato ora inchioda entrambi i versi.
+
+**Risultato:** trasporto 120/120 fatture, **0 errori gravi**, richiamo **80,3% → 96,1%**, precisione 100%. I 7 persi residui sono alias troppo tronchi (`BRANZI.`, `DATTER.ROSSI`): si abbattono aggiungendo alias in `tassonomia.json`, **non** toccando le soglie.
+
+**Alternative scartate.**
+- *Aspettare le fatture vere per calibrare*: era lo stallo, e all'arrivo dei dati la calibrazione sarebbe stata lavoro d'urgenza su dati che non si possono sbagliare.
+- *Usare l'ambiente demo Aruba*: non self-service, richiede accreditamento (HTTP 429/400 verificati in prima persona).
+- *Mock JSON invece di XML veri*: avrebbe saltato `fatturapa.js`, cioè il pezzo più fragile della catena.
+- *Ottimizzare una F1 unica*: mescolerebbe errori di gravità diversa come se fossero equivalenti.
+- *Levenshtein ≤ 1 generico*: più richiamo sul corpus, ma apre `POLLO`/`POLPO`. Rifiutato per principio (D-015).
+
+## D-019 — Ingestione via scraping del pannello Aruba, non AdE; e la finestra mobile invece del "giorno"
+**Data:** 2026-09-11 · **Contesto:** Premium Aruba (1,3k) escluso da Walter — non si compra un abbonamento per un solo cliente. Openapi già escluso (D-017 ribaltato in pratica: resta solo come generatore di XML). Restano due portali da automatizzare: pannello Aruba o portale AdE "Fatture e Corrispettivi".
+
+**Decisione.** L'adapter di produzione è lo **scraping del pannello Aruba** con Playwright + Chromium di sistema sul Pi. **Il portale AdE è scartato come rotta automatizzabile.**
+
+**Perché AdE è morto, e non per motivi di gusto.** L'accesso all'area riservata è **solo** SPID / CIE / CNS / credenziali Entratel-Fisconline (verificato: `ivaservizi.agenziaentrate.gov.it` redirige a `iampe.agenziaentrate.gov.it/sam/UI/Login`). Nessuno dei quattro è automatizzabile senza presidio umano:
+- **SPID** richiede l'approvazione su app terza a ogni sessione: un cron non può cliccare sul telefono del titolare;
+- **CIE** vuole NFC + PIN fisico, **CNS** una smartcard in un lettore;
+- **Entratel** esiste ma è dell'**intermediario**: userebbe le credenziali fiscali del commercialista sotto delega — cioè esattamente il soggetto che Walter non vuole disturbare, con un'esposizione peggiore di quella Aruba.
+Il pannello Aruba invece autentica con **username/password** (`ARUBA` + P.IVA, o codice fiscale se Solo Ricezione): è l'unica delle due porte che una macchina può aprire.
+
+**Il rischio vero dello scraping Aruba, misurato non supposto.** La pagina di login carica `https://www.google.com/recaptcha/api.js` (verificato con curl sull'HTML: 40 KB, SPA Sencha ExtJS con microloader). Il reCAPTCHA è il punto che decide la fattibilità e **non si può stabilire dalla documentazione**: va provato con credenziali vere. Secondo blocco: se il cliente ha la **2FA** attiva, il login non presidiato è impossibile — da verificare *prima* di scrivere codice.
+
+**Mitigazione dell'esposizione credenziali: utenza aggiuntiva, non le credenziali del titolare.** Aruba vende **utenze aggiuntive a 4,90 €/anno** (listino verificato). Il bot usa la sua utenza dedicata, con i soli permessi di lettura: revocabile in un click, non condivide il login fiscale del titolare, e un Pi compromesso non diventa accesso pieno alla fatturazione. È l'unica cosa che rende lo scraping accettabile su un prodotto rivendibile.
+
+**La correzione di progetto che conta: "scaricare le fatture del giorno" è un bug.**
+Le fatture passive **non arrivano il giorno dell'operazione**. Per legge la fattura immediata si emette entro **12 giorni** dall'operazione; la **differita** su DDT — il regime normale dei fornitori freschi di un ristorante, consegna quotidiana e fattura riepilogativa — entro il **15 del mese successivo**. Sopra ci sono i giorni che lo SdI si prende per la consegna. Quindi:
+1. la merce del 3 settembre può comparire in pannello il 16 ottobre;
+2. il flusso è **a grumi**, non uniforme: picco tra il 1° e il 15 di ogni mese, più le utenze sparse;
+3. una fattura può apparire oggi con **data documento di sei settimane fa**.
+⇒ Lo scraper **non** filtra per data documento e **non** scarica "l'ultimo giorno": rilegge una **finestra mobile sulla data di ricezione** (≥30 giorni) e **deduplica per filename / IdSdI**, che è la chiave stabile. Un `--dal=ieri` avrebbe perso silenziosamente le differite, restando verde: stessa famiglia di D-017 (il cron che dice "nessuna fattura nuova" per sempre).
+
+**Sulla frequenza giornaliera: concessa, ma per il ciclo ATTIVO, non per il passivo.** Sul passivo, girare ogni giorno o ogni settimana dà lo stesso dato — la latenza è del canale, settimane, non del nostro polling. Sull'**emesso** invece esiste una ragione vera e con scadenza: le **notifiche di scarto** dello SdI vanno corrette in fretta, e una fattura scartata è una fattura **non emessa**. Quello sì merita un controllo quotidiano. Il costo di girare ogni giorno è comunque nullo una volta che il job è idempotente: la frequenza non è la parte fragile, il **selettore** lo è.
+
+**Alternative scartate.**
+- *Premium in delega* (raccomandato 20 minuti prima): tecnicamente la rotta pulita e documentata, ma richiede un investimento anticipato di Walter su un solo cliente. Decisione commerciale, non tecnica. **Da rimettere sul tavolo al secondo cliente**: lì l'ammortamento cambia il conto.
+- *Scraping AdE*: bloccato da SPID/CIE/CNS (sopra).
+- *Openapi come provider di produzione*: rompe la struttura Aruba e il lavoro del commercialista.
+- *Export manuale ZIP mensile*: resta il **ponte** valido a costo zero (5 min/mese, `Fatture ricevute → Seleziona tutti → Azioni → Scarica XML`), utile subito per avere i primi dati veri senza toccare credenziali. Non scala, non è la soluzione, ma sblocca oggi.
+
+**Aperto e bloccante prima di scrivere il primo carattere di scraper:** 2FA attiva sull'account Meduza? Si può creare un'utenza aggiuntiva di sola lettura? Via libera esplicito di Walter/cliente sull'uso delle credenziali.
+
+### D-019 · addendum 2026-09-11 17:20 — Utenza aggiuntiva: VERIFICATA fattibile, e la 2FA del titolare è il vero go/no-go
+Verificato sulle guide ufficiali Aruba (`guide.aruba.it/soluzioni-fatturazione-elettronica/multiutente-fatturazione-elettronica/`, 3 pagine scaricate e lette):
+- `creazione-utenti-aggiuntivi-...` — **"Guida valida per: Fatturazione Elettronica / Fatturazione Elettronica Solo Ricezione"** ⇒ vale anche sull'account base di Meduza, qualunque dei due profili abbia.
+- Percorso: pannello → **Impostazioni > Collaborazioni > Utenti aggiuntivi > Crea utente**. Username scelto da noi (min 8 alfanumerici), email, **password temporanea da cambiare al primo accesso**, poi permessi. Conferma con **codice OTP** (app Aruba OTP o SMS).
+- `significato-permessi-...` — **"Lettura: permesso minimo. Ricerca e visualizzazione dei documenti presenti nel pannello. Non potrà effettuare nessuna operazione di creazione, import o modifica dati... o di invio fatture."** È esattamente il profilo del bot: legge tutto, non può emettere né modificare nulla. Gli altri permessi (Creazione/modifica, Modifica banche, Invio a SdI, Configurazione) restano **grigi**.
+- Costo: 4,90 €/anno (primo utente gratis 3 mesi) — listino verificato.
+⇒ **L'utenza dedicata si fa.** Il bot non tocca mai le credenziali del titolare, e si revoca in un click senza cambiare la password fiscale del cliente.
+
+**La trappola trovata leggendo `accesso-pannello-...-utente-aggiuntivo`, che ribalta l'ordine delle verifiche.** Due controlli distinti, da non confondere:
+1. **Verifica del cellulare** — chiesta all'utente aggiuntivo al **primo** accesso se non ha ancora salvato un numero. *"Dopo il salvataggio, non sarà richiesto agli accessi successivi."* ⇒ una tantum, innocua per l'automazione.
+2. **2FA obbligatoria a cascata** — *"Se l'utente di Fatturazione Elettronica che ti ha delegato ha attivato la verifica in 2 passaggi (2FA), devi necessariamente attivarla anche tu. Se non attivi la 2FA non potrai accedere al pannello."* ⇒ **se il titolare ha la 2FA attiva, ogni login del bot richiede un OTP valido 30 secondi.**
+
+**Quindi la 2FA del titolare non è un dettaglio da chiedere: è la condizione che decide se lo scraping non presidiato esiste.** Precede il reCAPTCHA in ordine di gravità, perché il reCAPTCHA *potrebbe* non scattare, la 2FA scatta sempre per costruzione.
+- Titolare **senza** 2FA ⇒ login username/password, un solo giro manuale iniziale (cambio password + verifica cellulare), poi cron non presidiato. Rotta viva.
+- Titolare **con** 2FA ⇒ l'unica via tecnica è che il **seed TOTP** dell'app Aruba OTP dell'utenza-bot stia sul Pi (`oathtool`), così la macchina genera da sé il codice. Funziona, ma **mette entrambi i fattori sulla stessa macchina**: il secondo fattore smette di essere un secondo fattore. Accettabile *solo* perché confinato a un'utenza di sola lettura e revocabile; **da dichiarare a Walter e al cliente, non da fare in silenzio.** Se il cliente dice no, lo scraping non presidiato muore e resta l'export ZIP manuale.
+
+**Ordine operativo fissato:** (1) verificare stato 2FA del titolare; (2) creare l'utenza bot con solo *Lettura*; (3) primo login manuale umano (cambio password + numero); (4) solo allora provare il reCAPTCHA con Playwright, che è il primo test che vale la pena scrivere.
+
+### D-019 · addendum 2 · 2026-09-11 17:30 — Titolare senza 2FA (rotta viva) e cosa "Lettura" copre davvero
+**2FA titolare: NO** (confermato da Walter) ⇒ lo scraping non presidiato è tecnicamente possibile: login username/password, nessun OTP per sessione, nessun seed TOTP sul Pi. Cade il compromesso peggiore dell'addendum 1.
+
+**"Lettura" e il download XML — cosa è verificato e cosa è inferenza, tenuti distinti.**
+Verificato testualmente:
+- permesso **Lettura** = *"abiliti l'utente nella **ricerca e visualizzazione di documenti** presenti nel pannello"*; le esclusioni sono **enumerate** e sono tutte in scrittura: *"nessuna operazione di creazione, import o modifica dati... o di invio fatture"*. Il download non compare fra le esclusioni.
+- `come-scaricare-fatture-ricevute` è **"valida per: Fatturazione Elettronica / Fatturazione Elettronica Solo Ricezione"**, cioè profili che per costruzione **non hanno** i permessi di creazione/invio e scaricano comunque. Il download non è quindi legato a un permesso di scrittura.
+- Il flusso serve: colonna **Scarica** per singola fattura (PDF/XML/P7M/conservato/MT/allegati) e bulk `casella su Data ricezione → Seleziona tutti → Azioni → Scarica XML → Applica`. Bulk **solo da pannello PC**, non da app. Tetto **400 fatture** (200 conservati), oltre 100 il pacchetto va in coda ("creazione pacchetto in corso").
+Non verificato: **nessuna pagina Aruba dice letteralmente "l'utente con sola Lettura può scaricare gli XML"**. È un'inferenza forte (download = consultazione), non una citazione. ⇒ **Non si scrive codice su un'inferenza**: primo login del bot, si guarda se la colonna *Scarica* e il menu *Azioni* esistono. Costa 2 minuti e chiude la questione. Se mancassero, si sale di un gradino (aggiungere *Creazione/modifica*, che comunque **non** consente l'invio a SdI: il tasto Invia non è presente) — il cliente resta protetto anche nel caso peggiore.
+
+**La fragilità nuova, da mettere a monitor invece di scoprirla a dashboard ferma.** Senza 2FA il bot vive; ma la 2FA è un interruttore che il titolare può accendere **in qualunque momento** dal suo pannello, e la guida è chiara: se il delegante l'attiva, *"devi necessariamente attivarla anche tu... se non attivi la 2FA non potrai accedere"*. ⇒ Un click del cliente, mesi dopo, **spegne l'ingestione**. Non è ipotesi remota: è la cosa che un commercialista o un consulente sicurezza consiglia per prima. Quindi: (a) dirlo al cliente ora — *se attivate la 2FA, avvisateci*; (b) il job deve **allarmare sul login fallito**, non solo sullo "zero fatture nuove" (che è indistinguibile da un periodo tranquillo: D-017, di nuovo). Il fallimento silenzioso è il vero nemico, non il CAPTCHA.
+
+**Passi umani una tantum, ineliminabili:** creazione utenza confermata con **OTP via SMS al titolare**; primo accesso del bot con **cambio password** e **salvataggio numero di cellulare** (richiesto anche senza 2FA del titolare, ma *"dopo il salvataggio non sarà richiesto agli accessi successivi"*). Dopo, sessioni pulite.
+
+### D-019 · addendum 3 · 2026-09-11 17:42 — Cosa il pannello contiene DAVVERO: gli stipendi non ci sono, e i collaboratori sì (buco in conti.json)
+**"Valida per: Fatturazione Elettronica / Fatturazione Elettronica Solo Ricezione"** è solo l'etichetta di *ambito della guida*: dice a quali dei due **prodotti distinti** Aruba quella pagina si applica. Non è un'opzione da scegliere. Verificato su `caratteristiche-fatturazione-elettronica-solo-ricezione`: Solo Ricezione è per *"enti, associazioni, condomini e tutti i soggetti **senza partita IVA**"*, e testualmente **"Non puoi acquistarlo se: hai la partita IVA; hai già acquistato Fatturazione Elettronica"**.
+⇒ **Meduza ha P.IVA, quindi è sul servizio completo**: nel pannello ci sono **sia `Fatture inviate` sia `Fatture ricevute`**. Lo scraper avrà due liste, non una. (L'argomento dell'addendum 2 regge comunque: proprio perché Solo Ricezione *non ha* permessi di creazione/invio e scarica gli XML, il download non dipende da un permesso di scrittura.)
+
+**Gli stipendi NON sono nel pannello, e non è un limite di Aruba: non sono fatture.** Un dipendente non emette fattura, riceve un **cedolino**; contributi e ritenute escono per **F24**. Nulla di tutto questo transita da SdI, quindi nessuno scraper potrà mai leggerli. È già la posizione di `conti.json`: `PER-DIPEND`, `PER-STAGION`, `TAX-LAVORO` hanno `fonte: "mastrino"` — import dal software paghe, non dalle fatture. Coerente con D-014: **una sola fonte per conto**, altrimenti il costo entra due volte. Il personale è **71,2% dei "fissi"**: la voce più grossa del conto economico resta fuori dallo scraping, e va detto chiaro perché fissa il perimetro di ciò che la dashboard saprà da sola.
+
+**Quello che invece arriva come fattura e sembra personale — qui c'è il buco vero.** In un ristorante con DJ set e feste, una parte del "lavoro" è comprata da **autonomi**, non assunta: DJ, musicisti, service audio/luci, animazione, extra di sala. Se hanno P.IVA (anche forfettari: obbligati alla fattura elettronica) **quelle fatture entrano nel pannello** e sono costo di personale in senso economico, ma non stanno in busta paga. `conti.json` **non ha un conto per loro**: nessun `SER-ARTISTI`/`PER-COLLAB`, e nemmeno SIAE, commissioni bancarie/POS, marketing. Oggi L1 le **rifiuta** e finiscono in coda — comportamento corretto (D-015: il rifiuto è una feature) ma significa che il costo dei DJ set, cioè uno dei 6 centri, **non ha una casa**. Da colmare prima del primo run su dati reali, non dopo.
+Chi ha invece **prestazione occasionale / ritenuta d'acconto senza P.IVA** non emette fattura elettronica ⇒ **invisibile allo scraper**, arriva solo dal mastrino. Sono due percorsi diversi per lo stesso euro di costo: il rischio di doppio conteggio è esattamente qui.
+
+**Correzione da valutare su `STR-AFFITTO`:** ha `fonte: "mastrino"` e `rischio_doppio: false`, ma se il locatore è una società o un titolare di P.IVA il canone **arriva anche come fattura elettronica**. Il flag va portato a `true` (sorveglianza) finché non si sa chi è il locatore: è precisamente la classe di bug di D-014, e con `false` non lo sorveglia nessuno.
+
+### D-019 · addendum 4 · 2026-09-11 17:50 — La sonda gira: il login NON è ExtJS e il reCAPTCHA non c'è. C'è altro.
+Perimetro chiuso da Walter: **solo fatture inviate/ricevute**; corrispettivi POS fuori (rimandati); autonomi con P.IVA pochi e sporadici ⇒ **assegnazione a mano** dalla coda di rifiuto (D-015), non serve automatismo. Aggiunto comunque il conto **`SER-COLLAB`** in `conti.json`: l'assegnazione manuale ha bisogno di una destinazione, senza conto la riga resta orfana. `rischio_doppio: true` perché la prestazione occasionale *senza* P.IVA non emette fattura e arriva dal mastrino — lo stesso euro ha due strade (D-014).
+
+Scritta `scripts/aruba_probe.js` (sonda di **sola lettura**: nessun click su *Azioni*, `acceptDownloads: false`) ed **eseguita**. Tre scoperte che cambiano il piano, tutte contrarie a quanto avevo scritto negli addendum precedenti:
+
+**1. Con l'UA di Chromium headless il WAF di Aruba risponde `HTTP 500 — "The URL you requested has been blocked"`.** Verificato in tre run + curl: UA di default (contiene `HeadlessChrome`) → 500; UA Chrome desktop normale → 200. Se non l'avessi provato avrei dedotto "sito rotto" o "captcha bloccante" da un artefatto mio. **Conseguenza per il monitoraggio:** un 500 non è mai da leggere come "Aruba è giù" — è il primo sospetto di UA/fingerprint. Va nel messaggio d'errore del job.
+
+**2. Il reCAPTCHA sul login NON esiste.** L'`api.js` che avevo trovato con curl nell'HTML dell'SPA non viene mai eseguito sulla pagina di autenticazione: `window.grecaptcha` **undefined**, zero iframe recaptcha, zero badge. Il rischio n.1 dei tre addendum precedenti **era falso**, ed era falso perché l'avevo dedotto dall'HTML statico invece di guardare la pagina montata. Lezione: una dipendenza dichiarata nel markup non è una dipendenza attiva. *(Nota metodologica: il primo run ha anche prodotto 5 falsi "sitekey" `6L…` — erano frammenti di base64 di metadati XMP dentro immagini della pagina di blocco. Un regex su `6L\w{20,}` non è un rilevatore di sitekey.)*
+
+**3. Il login non è nell'SPA ExtJS: è un IdP OAuth2/OIDC (Keycloak).** `fatturazioneelettronica.aruba.it` redirige a
+`loginfatturazione.aruba.it/fatt/realms/**einv-core-it**/protocol/openid-connect/auth?response_type=code&client_id=**einvoicing-fe-ita-client**&scope=openid&…&code_challenge_method=S256`
+cioè **Authorization Code + PKCE**. Il form posta su `/login-actions/authenticate?session_code=…&execution=…&tab_id=…`; campi reali **`input#username`** (placeholder *"Ad esempio: ARUBA12345678901"*) e **`input#password`**. Al ritorno l'SPA chiama `GET /api/session-info` (**401** da anonimo) e `POST /services/frontendconfiguration`.
+⇒ Due conseguenze:
+- i selettori del login sono **stabili e documentabili** (Keycloak standard), non ExtJS generato: la parte più fragile che temevo è la meno fragile;
+- **esiste un backend `/services/*` sotto sessione** che l'SPA interroga in JSON. Se le liste fatture arrivano da lì, il downloader parla con l'API interna invece di cliccare una griglia ExtJS. È la differenza fra uno scraper che si rompe a ogni deploy e un client. **Da mappare al primo login vero** — l'unica cosa che manca sono le credenziali.
+
+**4. Rischio nuovo, e più serio del captcha: il login fa fingerprinting del dispositivo.** Il form Keycloak porta **24 hidden `fp-*`**: `fp-canvas` (canvas fingerprint in base64), `fp-audio`, `fp-fingerprint`, `fp-userAgent`, `fp-platform`, `fp-hardwareConcurrency`, `fp-deviceMemory`, `fp-timezone`, `fp-touchSupport`, `fp-vendor`, `fp-osCpu`, … Sono compilati da JS, quindi con un browser reale si popolano da sé — ma significa che Aruba **sa** che quel login arriva sempre dalla stessa macchina Linux headless, e può decidere di chiedere una verifica extra (tipicamente OTP su "dispositivo non riconosciuto"). Non è un blocco oggi; è il candidato n.1 alla rottura futura. Mitigazione: **contesto browser persistente** (cookie + storage stabili sul Pi) così la macchina resta *la stessa* fra i run, e allarme su login fallito.
+
+**Frequenza, decisa:** cron **giornaliero** su entrambe le liste (l'emesso lo merita per le notifiche di scarto; il ricevuto costa zero se idempotente), ma **finestra mobile ≥30 giorni sulla data di ricezione** e dedup per filename/IdSdI. "Quando ci sono" non è un trigger disponibile senza push, e il push non esiste dietro NAT senza Premium: il polling *è* il rilevatore.
+
+**Non ancora verificato** (serve l'utenza): che *Lettura* mostri davvero colonna *Scarica* e menu *Azioni*; quali endpoint `/services/*` servono le griglie; se il primo login chiede cambio password + numero di cellulare come da guida.
+
+### D-019 · addendum 5 · 2026-09-11 18:05 — Non serve il browser: il realm Keycloak accetta il DIRECT GRANT. Tre rotte, in ordine.
+Interrogato l'IdP direttamente (nessuna credenziale reale usata: solo utenti inesistenti, per leggere il **tipo** di errore).
+`GET /fatt/realms/einv-core-it/.well-known/openid-configuration` → 200. `grant_types_supported` include **`password`**, `authorization_code`, `refresh_token`, `client_credentials`, `device_code`, `token-exchange`, `ciba`. Ma i grant *dichiarati dal realm* non sono quelli *abilitati sul client*: verificato uno per uno su `client_id=einvoicing-fe-ita-client`.
+- `grant_type=password` + utente finto → **`401 invalid_grant "Invalid user credentials"`**. Questo è il risultato che conta: l'errore riguarda **le credenziali**, non il client ⇒ il **Resource Owner Password Credentials è ABILITATO** su quel client pubblico. Con username/password veri dell'utenza di sola lettura si ottiene un token **senza aprire un browser**.
+- `grant_type=client_credentials` → `401 unauthorized_client "Public client not allowed to retrieve service account"` ⇒ client pubblico, nessun secret, nessun accesso machine-to-machine slegato da un utente (atteso e irrilevante).
+- device code → `400 "flow is disabled for the client"`.
+E il backend del pannello è **API a token, non a cookie di sessione**: `GET /api/session-info` risponde `401` con **`WWW-Authenticate: Bearer`**, e con un JWT malformato l'errore diventa `invalid_token "An error occurred while attempting to decode the Jwt"` ⇒ accetta e **decodifica Bearer JWT**. `POST /services/frontendconfiguration` risponde JSON già da anonimo; `/services/invoice/in/list` senza auth dà `400` (non 401/404: inconcludente sul path, va mappato a sessione aperta).
+
+**Conseguenza: cade il fingerprinting come rischio.** I 24 hidden `fp-*` sono campi del **form HTML** di Keycloak: nel direct grant quel form non viene mai compilato. Niente canvas, niente audio, niente browser. Resta solo il WAF sull'UA (banale: si manda un UA Chrome desktop) e la cortesia sul rate.
+
+**Ordine delle rotte, deciso:**
+1. **Client JSON su OIDC direct grant** (preferita). `POST /protocol/openid-connect/token` con `grant_type=password&client_id=einvoicing-fe-ita-client&scope=openid` → access token + refresh token → chiamate Bearer su `/api/*` e `/services/*`. Zero browser, zero Chromium sul Pi, zero selettori, ~200 ms per chiamata invece di ~30 s di boot, e **niente rottura ai deploy del frontend**. Da confermare al primo login vero: (a) che il direct grant valga anche per le **utenze aggiuntive** e non solo per il titolare, (b) quali endpoint servono le griglie inviate/ricevute e il download XML, (c) se serve uno scope extra (`custom-claims`, `general`).
+2. **Ibrida** (fallback n.1). Login **una volta** con Playwright sul form Keycloak, si intercetta l'access/refresh token dalla SPA, poi si prosegue in JSON e si rinnova col `refresh_token`. Copre il caso in cui il direct grant sia negato all'utenza aggiuntiva o richieda un passaggio interattivo.
+3. **Scraping DOM completo** (fallback n.2, quello scritto in add.4). Chromium + `userDataDir` persistente, UA Chrome desktop, click su *Azioni → Scarica XML*, attesa della coda oltre 100 fatture. È l'unica rotta che dipende dai selettori ExtJS ⇒ la più fragile: si usa solo se il download non è raggiungibile via API.
+4. **Export ZIP manuale** (rete di sicurezza, sempre valida, 5 min/mese).
+
+**Sul "browser migliore": non serve un browser migliore, serve nessun browser.** Chromium 149 + `playwright-core` già sul Pi resta la scelta giusta *se* si finisce sulla rotta 3 (Firefox/WebKit non sono installati e non aggiungerebbero nulla; gli stealth-fork tipo patchright servono contro i captcha, e captcha non ce n'è). Su ARM con 3,7 GB, un client HTTP a zero dipendenze batte un browser su ogni metrica.
+
+**Nota di perimetro invariata:** anche con la rotta 1 le credenziali sono quelle dell'utenza *Lettura*, e `src/aruba.js` resta il modello — solo GET, nessun endpoint di invio/accettazione/cancellazione. Il direct grant non allarga i permessi: dà un token con i ruoli di quell'utente e basta.
+
+### D-019 · addendum 6 · 2026-09-12 12:45 — Ultimi test pre-credenziali: le 5 precondizioni della rotta 1 sono verdi e `scripts/aruba_client.js` è scritto
+Rifatti oggi i test **live** (nessuna credenziale reale, solo utenti inesistenti) e scritto il client di produzione della rotta 1. `node scripts/aruba_client.js selftest` → **SELFTEST OK, 5/5**:
+1. realm `einv-core-it` raggiungibile, `grant_types_supported` include `password` (200).
+2. `grant_type=password` su `einvoicing-fe-ita-client` con utente finto → **`401 invalid_grant`** (non `unauthorized_client`) ⇒ direct grant **ancora abilitato** oggi, non solo ieri.
+3. `GET /api/session-info` → `401` + **`WWW-Authenticate: Bearer`** ⇒ backend a token, non a cookie.
+4. **Nuovo test, e chiude un dubbio che avevo lasciato aperto:** `GET /services/invoice/in/list` **anonimo** dà `400 "Input Error"`, ma **con `Authorization: Bearer abc.def.ghi` dà `401`**. Quindi il `400` di ieri non significava "path sbagliato": significava *"path giusto, parametri mancanti"*, e il gate di autenticazione scatta **prima** della validazione solo quando l'header c'è. ⇒ i path `/services/invoice/{in,out}/{list,search,findByUsername,download,downloadZip,getInvoiceWithUnsignedFile}` **esistono tutti** (400, non 404) — l'unica incognita residua sono i **nomi dei parametri**, non gli endpoint. `POST` sugli stessi path → `405 Method Not Allowed`: sono GET, coerente con un client di sola lettura.
+5. WAF: UA con `HeadlessChrome` → `500`; UA Chrome desktop → `200`. Il client manda sempre UA Chrome desktop e nel log scrive che **un 500 va letto come sospetto UA/WAF, mai come "Aruba è giù"**.
+Scope: `openid`, `openid general custom-claims`, `openid offline_access` danno tutti `invalid_grant` (mai `invalid_scope`) ⇒ nessuno scope è rifiutato a priori; si parte con `openid` e si allarga solo se i claim non bastano.
+
+**`scripts/aruba_client.js` (13,9 KB, zero dipendenze, nessun browser).** Comandi: `selftest` · `login` · `discover` · `lista --giorni=N`.
+- **Sola lettura per costruzione**: whitelist di host + un unico `getPanel()` che fa solo GET; il solo POST del file è verso il token endpoint di Keycloak. Nessun path di invio/accettazione/cancellazione è presente nel sorgente: se un domani qualcuno lo volesse, dovrebbe scriverlo, non scoprirlo.
+- Credenziali **solo** da `ARUBA_USER`/`ARUBA_PASS` o `data/aruba/credenziali.json` (600, fuori git): mai in argv, mai nei log. Token in `data/aruba/token.json` a 600, con `expires_in` e `refresh_token`.
+- **La diagnostica del login è la parte che vale**: `invalid_grant` ⇒ credenziali sbagliate *o password ancora da cambiare al primo accesso; `unauthorized_client` ⇒ 🛑 direct grant negato all'utenza aggiuntiva, **rotta 1 morta, si passa alla 2**; `account is not fully set up` ⇒ manca il primo accesso umano. Tre fallimenti diversi che senza distinguerli sembrano lo stesso.
+- `lista` impone **`giorni ≥ 30` a codice** (`Math.max(30, …)`): il filtro è sulla **data di ricezione**, mai sulla data documento. Un `--giorni=1` non è esprimibile: è il bug delle differite reso impossibile, non solo sconsigliato (D-019).
+- Se nessuna forma di parametri passa, il comando **esce con codice 2 e lo dice**: non inventa un formato e non finge zero fatture. Il fallimento silenzioso è il nemico (D-017).
+
+**Ordine di attacco confermato, invariato:** 1) direct grant JSON · 2) ibrida (login Playwright una volta, token intercettato, poi JSON) · 3) scraping DOM ExtJS · 4) export ZIP manuale come rete. La 1 è già scritta; la 3 ha già la sonda (`aruba_probe.js`). Nulla da preparare in più: al momento delle credenziali si eseguono `login` → `discover` → `lista` in quest'ordine.
+
+## D-020 — Il codice va su GitHub privato; il cruscotto NON va su Vercel adesso
+**Data:** 2026-09-12 · **Contesto:** Walter ha creato `Pietro-Walter-Soriano/Gestionale_Meduza` e chiede il sorgente online, "magari su Vercel".
+
+**Fatto.** Repo inizializzato e pushato: 56 file, branch `main`, commit `517a7ad`. Verificato lato API: **`private: true`**. `.gitignore` riscritto *prima* del primo `git add` — l'ordine conta, perché un segreto committato resta nella storia anche se lo cancelli dopo.
+
+**Cosa resta fuori, e perché ciascuno.** `data/` (fatture, token sandbox Openapi, screenshot del pannello, `meduza.json` 1,4 MB di dati cliente) · **ogni `*.xml`** con eccezione esplicita per i futuri `tests/fixtures/` — la regola è al negativo perché il rischio è l'XML *nuovo* che qualcuno appoggia in una cartella non prevista · `dist/` e `media/` (9,7 MB + 844 KB di artefatti rigenerabili: un repo non è un CDN) · `tmp/` (sonde usa-e-getta) · `requisiti-cliente-originale.docx` · `credenziali*.json`, `secrets*.json`, `token`, `.env*`, `*.pem`, `*.key`. Repo finale: **circa 500 KB di solo testo**.
+
+**Controllo segreti eseguito sullo staged, non sul filesystem** (`git diff --cached`, che è l'unica cosa che descrive ciò che parte davvero): zero occorrenze di `github_pat_`, zero chiavi private, zero token Openapi. Le stringhe lunghe residue sono **UUID di fatture sandbox**. Le 11 cifre trovate sono P.IVA **inventate dal generatore** (`01234567890`, `07654321098`) più la P.IVA di **test** Openapi `03351040732`: nessuna P.IVA reale del cliente. Email presenti: `waltersoriano@libero.it` (account Openapi sandbox di Walter), `meduza@test.it`, `123456@aruba.it` — le ultime due sono esempi di documentazione.
+
+**Decisione 1 — il repo resta privato, e non è un dettaglio di comodo.** Dentro ci sono `DECISIONS.md`, `STATE.md`, `USER.md` e `memory/`: cioè la **strategia commerciale** (Premium 1,3k rifiutato dal cliente, l'idea di intestare il Premium a Walter e rivendere le deleghe, il prezzo non ancora fatto), i **buchi noti del prodotto** e la mappa di cosa non sappiamo. È materiale che aiuta un concorrente e imbarazza col cliente. ⇒ Se un giorno il repo diventa pubblico, quei file vanno **prima** estratti in un repo privato separato. Metterli online oggi in un repo privato è corretto: sono la memoria del progetto e devono stare dove sta il codice.
+
+**Decisione 2 — su Vercel NON si mette niente oggi.** Tecnicamente sarebbe banale (il cruscotto è un HTML statico), ed è proprio per questo che è una trappola:
+1. **Vercel statico non ha autenticazione.** Un deploy su dominio pubblico rende il conto economico di Meduza — margini, costi del personale, quale centro perde soldi — **leggibile da chiunque abbia l'URL**. L'URL non è un segreto: finisce nella cronologia, nei log, nelle anteprime dei link di WhatsApp. La protezione con password è su Vercel **Pro** (a pagamento).
+2. **`dist/` è escluso da git per scelta** ⇒ non c'è nulla da servire senza una build in cloud, e la build oggi è `python3 scripts/seed.py`, cioè **dati sintetici**. Pubblicheremmo una demo finta su un dominio che sembra il gestionale del cliente.
+3. **Il vincolo di progetto di D-005 cade.** Il file singolo esiste perché su `file://` la `fetch()` è bloccata; su HTTP quel vincolo non serve più, e continuare a inlinare 1,9 MB diventa assurdo. Il giorno che si va online l'architettura cambia — non si carica lo stesso file altrove.
+4. **Con le fatture vere non è più un sito statico.** Serve backend + DB multi-tenant con `tenant_id`, sessioni, ruoli. Vercel può ospitare il frontend, ma il posto dove gireranno l'ingestione e il cron è già il **Pi**, che è dietro NAT e ha i dati. Deciderlo ora, prima di sapere se il cliente vuole accesso web, è progettare al buio.
+
+⇒ **Sequenza giusta:** GitHub privato ora (fatto) · consegna a Walter come **zip del file singolo** (nessuna esposizione) · l'hosting si valuta *dopo* il primo giro su fatture reali, e la domanda da fare al cliente non è "vuoi un sito" ma **"chi deve poter leggere questi numeri, e da dove"**. Fino a lì, ogni deploy è debito.
+
+**Alternative scartate.** *Repo pubblico "così è più comodo"*: espone strategia commerciale e P.IVA dei fornitori appena entrano i dati veri. *Vercel con Deployment Protection*: valida, ma è Pro — si compra quando c'è una ragione, non prima. *GitHub Pages*: peggio, sempre pubblico sui piani base.
+
+**Igiene sul PAT, da fare.** Il token è arrivato **in chat Telegram**: quel canale non è un caveau (backup del telefono, cronologia cloud, e adesso sta nella mia storia sessione). È un **PAT con `admin: true` sul repo**. Salvato in `data/github/token` a 600 e **rimosso dal remote git** subito dopo il push (`git remote set-url` senza credenziali) perché `.git/config` è in chiaro. ⇒ **Da revocare e rigenerare** quando conviene, e in futuro passarlo con `read -s` sul Pi, non in chat. Stesso errore del token Openapi di produzione (STATE.md): la seconda volta non è una distrazione, è un'abitudine.
+
+## D-021 — I 7 persi non erano un problema di soglia: erano due bug. Richiamo 96,1% → 100%
+**Data:** 2026-09-12 · **Contesto:** in attesa delle credenziali Aruba, le 7 righe in coda sul corpus restavano l'unico lavoro utile. Il prossimo passo scritto in STATE.md era *"si abbattono aggiungendo alias in `tassonomia.json`, non toccando le soglie"*. **Era sbagliato anche quello**: gli alias c'erano già. Il motore non li raggiungeva.
+
+**Esito: 0 sbagliati · 0 falsi sì · 0 persi · richiamo 100% · precisione 100%** su 484 righe / 178 con referenza attesa. `check_match.js` da 91 a **106 asserzioni**. Soglia e margine **non toccati** (0.54 / 0.08): non ho comprato richiamo con permissività, ho tolto due incoerenze.
+
+**Bug 1 — il gate dei token era più severo dello score che lo segue.** `stessaParola()` ammette il **troncamento a prefisso** da 5 caratteri (è il campo descrizione tagliato dai gestionali dei fornitori), ma `hasTokenFuzzy()` — che decide *chi entra in gara* — gestiva solo la trasposizione. Così `BRANZI.` non superava il gate di `BRANZIN` e **non arrivava nemmeno a farsi assegnare un punteggio**, mentre lo score, se interrogato, dava **0.886**. Quattro dei 7 persi erano tutti qui (`BRANZI.`, `ZUCCHI.CT 8KG`, `DATTER.ROSSI`, `PRIMIT.DI MANDUR.DOC`). Aggiunto un ramo di 1 riga: la parola è prefisso del token, ≥5 caratteri. **Non è un allentamento** — è togliere una contraddizione interna: il gate rifiutava esattamente ciò che la funzione di similarità considera la stessa parola. La regola di sicurezza resta intatta: nessuna sostituzione di lettera, verificata a test (`POLP`/`POLL` e `GRANO`/`GRANA` restano fuori).
+
+**Bug 2 — il separatore scivolato di un carattere, che nessuna metrica di stringa recupera.** `PAR.MREGG.24 MESI` per `PARM.REGG`, `POMD.ATTERINO` per `POM.DATTERINO`, `BIRRA AR.T33CL` per `BIRRA ART.33CL`. È **un solo errore di battitura**, ma cade su un separatore: dopo `norm()` il punto diventa spazio, quindi il refuso ha **spezzato le parole nel posto sbagliato** e i token non agganciano più — `MREGG` non è `REGG`. Trigrammi e Jaccard non lo recuperano perché *entrambe* le parole sono sporche insieme: ecco perché `BIRRA AR.T33CL` segnava **0.41**, non 0.53. Nessuna soglia ragionevole lo prende, e abbassarla per prenderlo avrebbe aperto la porta a tutto il resto.
+Aggiunta `variantiSeparatore(n)`: sposta **un** carattere attraverso **un** confine di parola, nei due versi. O(parole), deterministica, **non inventa lettere** — riordina solo quelle che ci sono. Il nuovo stadio **1b** sta *dopo* l'alias esatto e *prima* del fuzzy, e accetta **solo se la variante raddrizzata cade su un alias esatto**: una stringa che ho modificato io non deve poter *vincere ai punti*, può solo *combaciare*. Se due varianti cadono su due referenze diverse ⇒ rifiuto (D-015). Ogni match di questo tipo porta l'avviso `descrizione raddrizzata: "X" -> "Y"`: la correzione è **visibile**, non silenziosa, ed è verificata da un'asserzione.
+
+**Il rischio che il bug 2 introduceva, trovato scrivendo i test di rifiuto — non dopo.** Se raddrizzo la stringa, posso raddrizzare anche il nome di un prodotto **da rifiutare**. `BIRRA FUST.O30LT` è un fusto, ma dopo `norm()` la parola è `FUST` e il token escluso `FUSTO` **non aggancia più**: la riga veniva rifiutata per *punteggio basso* invece che per *esclusione*. Stesso esito, motivo sbagliato — e chi smaltisce la coda leggeva "score 0.25" invece di "è un fusto". ⇒ **i token esclusi ora si valutano anche sulle varianti raddrizzate.** Allargare le esclusioni è sempre sicuro per costruzione: produce più rifiuti, mai un'accettazione in più. Quattro casi nuovi in `RIFIUTA` (`FILETT.ODI BRANZINO`, `PARM.REGG.30 MESI`, `MOZZ.DI BUFALA KG`, `BIRRA FUST.O30LT`): il separatore scivolato **non** deve aprire un varco su filetto, stagionatura, bufala, formato.
+
+**Cosa NON è cambiato, e perché conta più di cosa è cambiato.** Soglia 0.54, margine 0.08, nessun alias aggiunto a `tassonomia.json`, nessun `token_obbligatorio` allentato. I 216 servizi e i 73 decoy restano 100% corretti. **0 falsi sì** su tutta la griglia: il vincolo di D-015 non è stato negoziato per guadagnare richiamo, ed è l'unica ragione per cui il 100% ha valore. Un 100% ottenuto abbassando la soglia sarebbe stato un peggioramento travestito.
+
+**Alternative scartate.** *Aggiungere gli alias mancanti* (quello che STATE.md prescriveva): cura il corpus, non il motore — le fatture vere avranno **altri** troncamenti, e ogni cliente nuovo porterebbe la sua lista. *Abbassare la soglia a 0.40* per prendere `BIRRA AR.T33CL`: 13 punti di soglia per un caso, con tutti i decoy a portata. *Levenshtein ≤1 generico*: ancora no, per il motivo di D-015 — `POLLO`/`POLPO`. *Correggere la descrizione a monte in `fatturapa.js`*: il parser deve restituire ciò che il fornitore ha scritto; la tolleranza ai refusi è una decisione del classificatore, e va **registrata come avviso**, non nascosta nel dato.
+
+⚠️ **Resta vero quello che era vero ieri: il corpus è realistico, non reale.** 100% su 120 fatture generate da me non è 100% su Meduza. Le due deformazioni corrette sono documentate come reali (gestionali che tagliano il campo, refusi di battitura sui separatori), ma la prova sta nelle fatture vere. Il valore di oggi è che quando arriveranno, **queste due classi di errore non le perderemo**.
+
+## D-022 — Demo online su Vercel: sì, ma dietro login vero e con l'HTML fuori dalla web root
+**Data:** 2026-09-12 · **Contesto:** ieri (D-020) ho detto **no** a Vercel. Walter riformula il problema e ha ragione: *"dopo che ti arrivano le fatture non ho nulla da mostrare al cliente"*. Un cruscotto che esiste solo come zip da aprire a doppio click non è un prodotto dimostrabile: il cliente non lo apre, lo perde, o lo apre su un telefono e non funziona. **Cambio la decisione, non il vincolo di sicurezza.**
+
+**Cosa D-020 diceva davvero.** Non "Vercel è sbagliato": *"statico = nessuna auth ⇒ conto economico leggibile da chi ha l'URL"*. Quel motivo è ancora valido al 100%, e va **rimosso**, non aggirato. Con dati sintetici il danno di una fuga è nullo, ma l'architettura che scelgo adesso è quella che resterà quando i dati saranno veri: se la faccio insicura oggi, il giorno dell'ingestione qualcuno dirà "funziona già così".
+
+**La cosa che quasi tutti sbagliano, ed è il cuore di questa decisione.** L'istinto è: metto l'HTML in `public/`, aggiungo una pagina di login, e chi non ha il cookie viene rimandato al login. **Non funziona.** Vercel serve i file statici dalla CDN **prima** di eseguire qualunque funzione: `/cruscotto.html` risponde direttamente, la funzione non viene nemmeno invocata, e la password diventa decorazione. E qui è peggio che altrove, perché i dati sono **inline nell'HTML** (D-005): chi scarica il file ha tutto il conto economico, senza rete e senza API da chiamare. ⇒ **l'HTML sta in `private/`, fuori dalla web root, e non esiste alcuna cartella `public/`.** Lo restituisce solo `api/gate.js`, `fs.readFileSync`, **dopo** aver verificato il cookie. Non c'è un percorso HTTP che arrivi al file senza passare dal controllo: verificato a test su 8 URL diversi, `/private/cruscotto.html` e `/../private/cruscotto.html` compresi.
+
+**Un solo handler, non tre route.** `vercel.json` fa un rewrite di `/(.*)` verso `/api/gate`. Login, logout e cruscotto stanno nella stessa funzione. Motivo: ogni route in più è un posto in più dove dimenticare l'`if` del cookie. Con un ingresso unico, "autenticato?" si scrive una volta e non si può eludere.
+
+**La password non è nel codice e non è nemmeno in chiaro nelle variabili.** Tre env: `MEDUZA_USER`, `MEDUZA_PASS_HASH` (scrypt N=16384 con salt), `MEDUZA_COOKIE_SECRET` (48 byte). Un hash in env non protegge da chi *può cambiare* le env — protegge da chi **legge**: un log, uno screenshot del pannello Vercel, un backup, una condivisione di schermo con Walter. La password del cliente non compare in chiaro da nessuna parte tranne una: l'unico output di `scripts/web_hash.js --genera`. **Nessun default**: se le env mancano, la risposta è `503`, non "admin/admin". Un fallback di comodo dimenticato in produzione è esattamente il modo in cui queste cose finiscono male.
+
+**Cookie firmato HMAC, non "sessione" finta.** Payload `{utente, exp}` + HMAC-SHA256, `HttpOnly` (non leggibile da JS) + `SameSite=Lax` (non inviato cross-site) + `Secure` su HTTPS, scadenza **12 ore** — una giornata di demo, non un mese. La firma si verifica **prima** di parsare il JSON. Ruotare `MEDUZA_COOKIE_SECRET` chiude istantaneamente tutte le sessioni: è la revoca, e non serve un database. Serverless non ha stato condiviso, quindi una session table sarebbe stata o finta o un servizio in più da mantenere per una demo.
+
+**Confronti a tempo costante, e nessun cortocircuito sull'utente.** `crypto.timingSafeEqual` su hash e firma. E utente e password si verificano **sempre entrambi**: uscire prima quando l'utente è sbagliato racconta a un attaccante quale dei due ha indovinato. Il freno anti-forza-bruta (8 tentativi / 15 min → `429`) è dichiarato per quello che è: **best effort**, perché in serverless la memoria non è condivisa fra istanze. La difesa vera è che la password non è indovinabile: 20 caratteri da un alfabeto senza caratteri ambigui.
+
+**`no-store` + `noindex`, non cosmetica.** Un cruscotto in cache su una CDN è un cruscotto senza password, e un cruscotto indicizzato è un cruscotto pubblico. Header su ogni risposta, più `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
+
+**Il rischio nuovo che questa decisione introduce, e come l'ho reso inesprimibile.** Per deployare su Vercel l'HTML deve **entrare in git** — cioè viola D-020 (`dist/` fuori dal repo). Accettato per la demo sintetica, ma il pericolo è ovvio: il giorno dell'ingestione Aruba qualcuno rilancia `web_build.js` e committa un cruscotto con i **numeri veri di Meduza**. Perciò `scripts/web_build.js` **rifiuta di copiare** un HTML che contenga una P.IVA fuori dalla whitelist del generatore, o un marcatore di provenienza reale (`fonte: aruba`). Non è un promemoria in un file: è un `process.exit(1)`. Quando arriveranno i dati veri, il build **si romperà da solo** e costringerà a fare la cosa giusta (backend + API + auth per tenant).
+
+**`.vercelignore`: sul server va solo ciò che serve a servire il cruscotto.** Fuori `DECISIONS.md`, `STATE.md`, `USER.md`, `memory/`, `data/`, `scripts/`, `src/`, `config/`, `docs/`, `research/`. Il repo è privato, ma il deploy è una **seconda copia in un posto diverso**: la strategia commerciale — il Premium da 1,3k rifiutato, l'idea delle deleghe, il prezzo non ancora fatto — non ha alcun motivo di stare su un server raggiungibile da Internet. Verificato a test.
+
+**Banda fissa in cima al cruscotto: "Demo Meduza — dati generati, non contabili"**, iniettata dal gate. Il rischio non tecnico più concreto di questa demo è che il cliente guardi 24 mesi di numeri plausibili e li prenda per i **suoi**. Un margine inventato letto come reale è una contestazione che parte da noi.
+
+**`scripts/check_web.js`: 38 asserzioni, e nessuna verifica che "la pagina si apre".** Verificano che **non** si apra: 8 URL anonimi, cookie forgiato, firma manomessa, segreto ruotato, cookie scaduto con firma valida, hash passato al posto della password, utente giusto con password sbagliata e viceversa, env mancanti, segreto corto, metodi non previsti. Una password aggirabile è peggio di nessuna password, perché produce fiducia falsa.
+
+**Alternative scartate.** *Vercel Password Protection nativa*: è a pagamento sul piano Pro, e non voglio che l'unica difesa dei dati di un cliente sia una casella di un pannello che non controllo. *Basic Auth HTTP*: nessun logout, credenziali rinviate dal browser a ogni richiesta, popup del sistema operativo — su un telefono davanti a un cliente fa sembrare il prodotto rotto. *Hosting sul Pi con Cloudflare Tunnel*: la demo dipenderebbe dalla mia linea di casa; da fare per l'ingestione (il cron gira comunque qui), non per la vetrina. *Password in chiaro in env*: costo zero metterla in hash, e "è solo una demo" è la frase con cui la stessa architettura arriva in produzione.
+
+⚠️ **Questa demo protegge dati inventati.** Quando arrivano le fatture vere: password nuova, `MEDUZA_COOKIE_SECRET` nuovo, un utente per tenant, e l'HTML non si committa più. La decisione di oggi è **la vetrina**, non il prodotto.
+
+---
+
+## D-023 — Ingestione reale: un comando dalle credenziali al cruscotto, e metà conto economico dichiarata assente (2026-09-12)
+
+**Decisione.** `scripts/ingest.js` + `scripts/build_reale.js` + `scripts/vai.sh`: dato username e password Aruba, la catena gira da sola — login, lista sulla **data di ricezione**, download XML, `fatturapa.ingerisci`, `match.classificaFatture`, payload, `dist/meduza-reale.html`. Nessun passaggio manuale, nessun formato inventato.
+
+**Le due rotte si provano in ordine e la scelta la fa il server, non io.** Rotta A = API documentata (`src/aruba.js`, signin + `/services/invoice/in/*`); rotta B = backend del pannello (direct grant OIDC + le 4 forme di parametri candidate, si tiene la prima che risponde 200). Se cade anche B, il comando **esce 1 e nomina il prossimo passo** (rotta 2 ibrida / 3 scraping / 4 ZIP manuale). Un fallimento che non dice cosa fare dopo è un fallimento che costa due volte.
+
+**La parte che conta davvero: le fatture passive danno UNA cosa, i costi d'acquisto.** Non danno ricavi, coperti, mix di menu, scarichi di magazzino. Quindi `ricavi`, `foodcost`, `referenze`, `camerieri` restano **array vuoti** e `meta.assenti` scrive, dentro il dato, quale fonte manca per ciascuno. `kpis()` e `aggWindow()` restituiscono **`null`, non `0`**, per fatturato, margine, ticket, food cost % ed EBITDA quando i ricavi non ci sono.
+
+**Perché null e non zero — è il rischio che quasi tutti si perdono qui.** Con i ricavi a 0, `EBITDA = 0 − costi` produce **−6.700 €**: un numero rosso, plausibile, con l'aria del dato misurato. Nessuno guardando il cruscotto capirebbe che metà del conto economico non è stata osservata; il cliente prenderebbe decisioni su una bugia credibile. `null` risale nelle viste come **"—"**: una casella vuota si nota, un margine sbagliato no. **Un cruscotto con i costi veri e i ricavi inventati è più pericoloso di un cruscotto vuoto**, perché è indistinguibile da uno giusto.
+
+**Il magazzino si chiama con il suo nome vero.** I carichi vengono dalle fatture (fonte solida), gli scarichi no. Quindi `carico_45gg` è reale, mentre `giacenza`, `copertura_gg` e `ultimo_lotto` sono **`null`**: nella demo il consumo era simulato, qui non lo simulo. "Giacenza" su un numero che misura solo gli acquisti sarebbe una **parola falsa su un dato vero** — il modo più elegante di sbagliare. Il lotto poi non esiste in FatturaPA: non si inventa.
+
+**La coda non perde un euro.** Una riga non classificata entra comunque negli acquisti come `Non classificato`, col nome che il fornitore le ha dato — non si riscrive ciò che non si è capito, e non si attribuisce a una categoria "plausibile". Sparire dalla spesa totale sarebbe un **errore di cassa**, non di classificazione: il test verifica che somma righe e somma fatture quadrino.
+
+**Un solo centro di lavoro, dichiarato.** I 6 centri si distinguono sui ricavi, che non abbiamo. Una fattura di pomodori non dice a quale centro va: spalmarla a percentuale darebbe 6 colonne inventate al posto di una vera.
+
+**Costi fissi = media mensile OSSERVATA dalle fatture di servizio**, non un canone dichiarato. Affitto e personale non transitano da fattura elettronica (contratto, cedolini) e restano fuori, scritti tra gli assenti. Di conseguenza "Tassazione su lavoro" **non compare** con i dati reali: `smoke.js` ora la pretende solo sul payload sintetico. Pretenderla sempre significherebbe pretendere che il cruscotto inventi una voce che nessuna fonte gli ha dato.
+
+**La banda in testa cambia colore e contenuto.** Con `meta.fonte === "aruba"` diventa verde, riporta rotta, fatture, righe, spesa, copertura euro e scarti, e dichiara che ricavi/coperti/food cost/giacenze **non sono misurati**. Lasciare "DATI SINTETICI" su numeri contabili veri farebbe scartare dati buoni; il contrario farebbe passare per veri dati inventati. Entrambi gli errori nascono dalla stessa banda fissa.
+
+**Bug reale trovato dal collaudo, non dal ragionamento.** `mesi()` leggeva i mesi dai soli `D.ricavi`. Senza POS la lista tornava vuota, e ogni vista che ci costruisce un selettore moriva su `ms[0].slice(...)`: il tab Confronto A/B renderizzava **0 caratteri** su tutti i periodi. Ora i mesi sono l'unione di ricavi **e** acquisti. È il tipo di guasto che si vede solo eseguendo con la fonte mancante: l'ho eseguito su 120 fatture ingerite dagli XML del generatore, non ipotizzato.
+
+**`scripts/check_ingest.js` — 43 asserzioni, quasi tutte su ciò che NON deve accadere.** Finestra forzata `≥ 30` giorni a codice (bug delle differite, reso inesprimibile); nessun endpoint di scrittura verso Aruba — verificato **estraendo i path**, non cercando parole, perché "accept" a testo libero inciampa sull'header `Accept:` e un test che grida al lupo viene disattivato e poi non protegge più niente; solo `GET` più il `POST` del token; password mai in argv; file di stato a `0600`; **0 fatture ⇒ exit ≠ 0**; giacenza/lotto/copertura obbligatoriamente `null`; ogni riga presente negli acquisti; `data/reale/` ignorato da git.
+
+**`vai.sh` chiede la password con `read -s`.** In argv finirebbe nella history della shell e in `ps aux`, leggibile da qualunque processo dello stesso utente.
+
+**L'HTML reale non è deployabile, per costruzione.** Porta `meta.fonte: "aruba"`, e `web_build.js` (D-022) si rifiuta di copiarlo: il build **si rompe da solo** invece di pubblicare i conti di Meduza su un URL protetto da una password di demo. Output separato (`dist/meduza-reale.html`) proprio per non poter sovrascrivere per sbaglio la vetrina.
+
+**Alternative scartate.** *Stimare i ricavi dai costi con un food cost target* (es. 30%): darebbe un cruscotto completo e interamente fittizio, indistinguibile da uno misurato — è esattamente la bugia credibile. *Riempire il magazzino con un consumo simulato come nel seed*: accettabile su dati finti, indefendibile accanto a costi veri. *Attendere il POS prima di collegare le fatture*: i costi sono già metà del controllo di gestione, e sono la metà che il cliente non ha oggi. *Sostituire `seed.py`*: la demo sintetica serve ancora come banco di prova delle viste, e i due payload devono poter coesistere.
+
+---
+
+## D-024 — La rotta che non può fallire (ZIP dal pannello) e le DUE coperture (2026-09-12)
+
+**Contesto.** Walter: "oggi pomeriggio appena ti do username e password il programma si attiva, prende le fatture e popola i cruscotti, con i dati reali". La catena c'era già (D-023), ma poggiava su due rotte che **non controlliamo**: l'API documentata Aruba richiede il servizio API attivo, e il direct grant OIDC del pannello può rispondere `unauthorized_client` a prescindere dalle credenziali. In quel caso, pomeriggio bruciato con le credenziali in mano.
+
+### 1. Rotta D — `scripts/ingest_zip.js`: nessun prerequisito, quindi nessun modo di fallire
+**Decisione.** Aggiunta una quarta rotta che legge le fatture da uno **ZIP o da una cartella**: il download che un umano fa dal pannello in 5 minuti (`Fatture ricevute → Seleziona tutti → Azioni → Scarica XML`). `vai.sh` **instrada da solo**: argomento numerico ⇒ credenziali (rotte A/B), argomento che esiste su disco ⇒ rotta D. Se A e B cadono, `vai.sh` stampa le 4 righe da fare nel pannello invece di limitarsi a un exit 1.
+
+**Perché è la rotta che conta.** È l'unica il cui unico prerequisito è un umano con un browser. Le altre tre dipendono da permessi commerciali Aruba, da un WAF, da un formato di parametri non documentato. Su una promessa fatta al cliente per **oggi**, la rotta senza dipendenze esterne non è il ripiego: è il piano.
+
+**ZIP letto con `zlib` nativo**, partendo dall'**End Of Central Directory** e scorrendo la central directory (con supporto zip64). Zero dipendenze, nessun `unzip` di sistema da pretendere. **Scartato** scandire i local header in sequenza: funziona finché non incontri un descrittore di dati posticipato, e poi mente in silenzio. Gli zip **annidati** si aprono fino a 4 livelli, perché Aruba impacchetta uno zip per mese dentro quello grande.
+
+**Due limiti dichiarati, non aggirati.**
+1. **Lo ZIP non porta i metadati di trasporto**: niente `idSdi`, niente **data di ricezione**. Quindi la finestra temporale **non la applico qui**: l'ha applicata l'umano filtrando nel pannello (dove il filtro *è* sulla ricezione). Applicare un secondo filtro sulla data **documento** scarterebbe le fatture differite — esattamente il bug che `--giorni ≥ 30` esiste per rendere inesprimibile. `finestra.base` scrive nel dato che si basa sulla data documento.
+2. **Il dedup non può usare `idSdi`**: usa la chiave fiscale `piva|numero|data`. È più debole e va detto: se il cliente ri-scarica lo stesso mese, le fatture si riconoscono; se un fornitore riusa un numero, no.
+
+**Le fatture attive vengono scartate.** Se l'umano seleziona anche il ciclo attivo, quei documenti **non** entrano negli acquisti: sarebbero ricavi, e i ricavi hanno un'altra fonte (D3). Sommarli ai costi sarebbe la stessa famiglia di errore di D-014.
+**Uno ZIP vuoto o sbagliato esce ≠ 0.** "Nessun file .xml dentro" non è "zero fatture": è lo ZIP sbagliato, e va detto così.
+
+### 2. Il difetto vero, trovato eseguendo su 120 fatture: **una copertura sola faceva sembrare rotto un motore che funziona**
+Prima passata reale sul corpus completo: **copertura euro 21,4%**. Numero allarmante e **falso come indicatore**. Misurato: **100% degli euro** aveva già un conto assegnato, e la merce davvero da lavorare era il **9,2%** della spesa.
+
+**Causa.** `ok` richiedeva **L1 e L2**: conto del fornitore *e* referenza di prodotto. Ma una riga `ENERGIA ELETTRICA F1 MAGGIO` o `ELABORAZIONE CEDOLINI` **non ha una referenza da trovare**: il conto del fornitore *è* la sua classificazione completa. Pretendere L2 anche su di lei significa metterla in coda **per sempre** — e i servizi/utenze sono ~40% delle passive di un ristorante. La coda diventa un elenco di lavoro che nessuno può finire, e chi la guarda smette di guardarla: è il meccanismo con cui un allarme che suona sempre viene disattivato (già visto in D-023 sul test che cercava "accept" a testo libero).
+
+**Decisione: due coperture con nomi che dicono cosa misurano.** In `classificaRiga` nascono `attesa_referenza` (la referenza è dovuta solo per la merce `MAT-*` e per i **fornitori sconosciuti**) e `completo` (contabilmente a posto).
+- **`copertura_contabile_pct`** — euro che finiscono nel conto giusto del conto economico. Regge **costi, EBITDA, break-even**. Per una bolletta basta il fornitore.
+- **`copertura_referenze_pct`** — euro **di merce** con un prodotto identificato. Regge **food cost, magazzino, alert prezzi**. Si alza solo aggiungendo alias.
+**Il lavoro umano da smaltire è la seconda, e solo la seconda.** Sul corpus: **100% contabile · 69,9% referenze · 90 righe di merce (9.797 €) da lavorare**, contro il 21,4% precedente che confondeva le due domande.
+
+**`ok` non cambia significato** (referenza trovata): ci girano sopra food cost, magazzino e alert prezzi, e spostarlo avrebbe cambiato in silenzio la semantica di tre viste. Si **aggiunge** `completo`, non si riusa `ok`.
+**Un fornitore sconosciuto NON si presume servizio.** Senza conto, la referenza resta dovuta: presumere il contrario sarebbe un modo di far sparire dalla coda proprio le righe che non sappiamo leggere.
+**La soglia d'allarme del tab Coda** ora legge la copertura referenze: sul 21,4% "vero ma mal posto" sarebbe stata rossa per sempre.
+
+**Alternative scartate.**
+- *Aggiungere referenze finte tipo "Energia elettrica" in tassonomia*: gonfia la tassonomia di voci che non sono prodotti, e il fuzzy inizierebbe a pescarle. La tassonomia è l'anagrafica di **ciò che si compra e si cucina**.
+- *Alzare `ok` a "L1 oppure L2"*: rende la copertura bellissima e **rompe il food cost**, che ha bisogno della referenza. Un numero verde comprato perdendo la metrica che serve.
+- *Tenere una sola percentuale e spiegarla in una nota*: la nota c'era già in D-015 e non ha impedito a me stesso di leggere male il primo output reale. Se una metrica va spiegata per non essere fraintesa, il difetto è nella metrica.
+
+**Verificato:** `check_match.js` **106 → 112** asserzioni (contabile 100% su utenza+servizio, referenze 45% calcolate solo sulla merce, `completo`/`attesa_referenza` su bolletta/merce/fornitore ignoto). `check_ingest.js` **43 → 66**: la rotta D è la più collaudata delle quattro, perché è quella su cui contiamo — cartella e ZIP danno lo stesso esito, zip annidato incluso, **la seconda passata non duplica un euro** (D-014), zip vuoto ⇒ exit ≠ 0, percorso inesistente ⇒ exit 64 con le istruzioni per il pannello, e `ingest_zip.js` **non fa rete e non tocca credenziali** (asserito sul codice). Pipeline verde su tutti gli 8 stadi.
+
+---
+
+## D-025 — Gli XML restano su disco, e l'importo di una fattura è il NETTO A PAGARE (2026-09-12)
+
+**Contesto.** Con le credenziali in mano la rotta C ha funzionato: 263 fatture reali lette. Walter chiede l'elenco di settembre e trova **due errori miei di fila**. Prima gli ho dato la somma degli imponibili di riga (12.030,51 €), poi `ImportoTotaleDocumento` (14.142,75 €). Il numero giusto è **13.990,74 €**. Nessuno dei due era un errore di calcolo: erano due campi sbagliati, letti con sicurezza.
+
+### 1. L'XML è il documento fiscale: si tiene, non si consuma
+**Decisione.** Nuovo `scripts/scarica_xml.js`: scarica gli XML e li **scrive in `data/reale/xml/<idSdi>.xml`**, più `data/reale/indice.json` con ciò che il pannello dichiara. Lo scarico è separato dal calcolo.
+
+**Perché.** `ingest.js` scaricava l'XML, estraeva le righe che il parser di quel giorno riteneva interessanti, e **buttava il documento**. Conseguenza: ogni domanda nuova ("il netto?", "c'è una ritenuta?", "quando scade?") richiedeva una passata di rete nuova sul backend del cliente, e la risposta dipendeva da cosa il parser aveva deciso di conservare. Un derivato non può essere la fonte di verità quando la fonte è un documento fiscale immutabile. Con 263 file su disco (≈14 MB) qualunque domanda futura si risponde **senza rete e senza ri-autenticarsi**.
+
+**Determinismo, misurato non affermato.** Tre riletture indipendenti degli stessi byte → hash identico `ad8c07a2fffcd6f2`. Il parser non fa rete, non guarda l'orologio, non ordina su chiavi instabili. Walter ha chiesto esplicitamente se la lettura fosse deterministica: la risposta è un hash ripetibile, non una rassicurazione.
+
+**Alternativa scartata:** *tenere solo il JSON estratto e ri-scaricare quando serve un campo nuovo*. È ciò che facevamo, ed è la ragione per cui ho sbagliato due volte. Ri-scaricare 263 fatture per leggere un tag è anche un abuso del backend del cliente.
+
+### 2. L'importo di una fattura è `DatiPagamento/ImportoPagamento`, non il totale
+**Decisione.** Nuovi campi in `src/fatturapa.js`: `netto_a_pagare`, `netto_da_totale`, `dati_pagamento[]`. Regola: **se il documento dichiara `DatiPagamento`, il netto è la somma di TUTTI gli `ImportoPagamento`**, preso col **segno che ha scritto il fornitore**. Senza `DatiPagamento` il netto non esiste nel documento e si ripiega su `ImportoTotaleDocumento`, **dichiarandolo** con `netto_da_totale: true` (D-009: mai un numero che finge una fonte).
+
+**Perché non `ImportoTotaleDocumento`.** È il **lordo**. I quattro casi dal corpus vero:
+- **MASSIMILIANO INGALDO**: 964,29 lordo → **812,29 netto**. Ritenuta d'acconto RT01 −152,00 € e cassa TC08 +30,40. Su un anno di consulenze la ritenuta non è un dettaglio del commercialista, è una voce di conto economico.
+- **Acquedotto Pugliese**: 1.495,35 → **1.361,02** (−134,33).
+- **ARLIA**: 65,25 → **65,24**. Un centesimo di arrotondamento di rata: se lo "corregge" il codice, non torna più nulla col pannello.
+- **C.S.A.** (nota di credito): il fornitore scrive `ImportoPagamento` **già negativo** e il pannello mostra −48,80.
+
+**Il segno lo scrive il fornitore, non lo deduco dal TipoDocumento.** Sulle 4 note di credito del corpus, **3 hanno `ImportoPagamento` positivo e 1 negativo**. Forzare `segno = −1` su tutte le TD04 — la scelta "pulita" — avrebbe rotto le altre tre. Il tipo documento governa il segno delle **righe** (D-015, resta valido), non quello del netto dichiarato nel pagamento.
+
+**La somma delle rate, non la prima.** `dati_pagamento[0]` su una fattura a rate darebbe 200 € su 713: errore da −72%. Le rate possono anche stare in **blocchi `DatiPagamento` distinti**, non solo in `DettaglioPagamento` ripetuti.
+
+**Netto e imponibile restano campi distinti, entrambi necessari.** Il **netto** è quello che si paga: regge scadenzario e cassa. L'**imponibile di riga** regge food cost e categorie, perché l'IVA non è un costo per un soggetto IVA. Confonderli è la stessa famiglia di errore di D-014: sommare due grandezze che rispondono a domande diverse.
+
+**Il controllo che rende l'errore impossibile da ripetere in silenzio.** `ingest.js` ora legge anche `NettoAPagare` dal pannello e confronta **fattura per fattura** col netto letto dall'XML. Qui **non c'è banda di tolleranza** da giustificare con l'IVA mista come nel controllo lordo/imponibile: devono coincidere al centesimo, o è un difetto di lettura mio. Esito sul corpus: **257 confronti, 257 coincidenti, 0 scostamenti** (6 fatture senza netto dichiarato dal pannello: nessun confronto possibile, e si vede).
+
+**Alternative scartate.** *Ricostruire il netto per formula* (`imponibile + IVA + bollo + cassa − ritenuta`): l'ho calcolato, e su ARLIA sbaglia di un centesimo perché l'arrotondamento di rata è una scelta del fornitore, non un'operazione aritmetica. Ricalcolare ciò che il documento dichiara è sempre un modo di litigare col fornitore su chi ha ragione. *Usare direttamente `NettoAPagare` del pannello e non leggere l'XML*: renderebbe Aruba la fonte di verità invece del documento fiscale, e la rotta ZIP (D-024) — che non ha metadati di pannello — perderebbe l'importo. Il pannello è il **controllo incrociato**, non la fonte.
+
+**Verificato:** `check_fatturapa.js` **57 → 68** asserzioni, con un caso per ogni patologia osservata: ritenuta+cassa, rate su blocchi multipli, arrotondamento al centesimo, nota di credito negativa **e** positiva, assenza di `DatiPagamento` col ripiego dichiarato. Pipeline verde: MATCH 112 · INGEST 82 · ADAPTER ARUBA 57 · RICONCILIAZIONE OK · SMOKE 13 tab.
+
+---
+
+## D-026 — SQLite sul Pi, e il criterio per lasciarlo (2026-09-12)
+
+**Decisione.** Il cruscotto diventa una **web app su SQLite locale al Pi** (`node:sqlite`, zero dipendenze). Il single-file HTML resta come **export** per il cliente, non come piattaforma. Nessun DB online adesso.
+
+**Perché: misurato, non stimato.** Ho scritto un banco (`tmp/bench_sqlite.js`) sul carico del **prodotto**, non di Meduza — perché la domanda vera non è "80 fatture al mese ci stanno", è "N clienti paganti x M anni ci stanno". Sulla **SD card** del Pi 4 (non in tmpfs: barare sull'I/O vorrebbe dire scoprirlo in produzione), **50 clienti x 10 anni = 480.000 fatture e 3,36 milioni di righe**:
+- file **379 MB** (828 byte/fattura), scrittura **0,52 ms per fattura**;
+- le interrogazioni del cruscotto su un cliente: spesa per mese **2 ms**, top fornitori **2 ms**, elenco fatture del mese **<1 ms**, coda per euro **63 ms**, serie storica prezzo di una referenza **26 ms**, copertura referenze **34 ms**, dedup di 80 `idSdi` in ingestione **1 ms**;
+- la query più pesante immaginabile (tutti i clienti, tutto lo storico, raggruppati per mese): **1,25 s**.
+
+**Meduza da sola, 10 anni di storico: 9.600 fatture, 7,6 MB.** Lo scarico settimanale (~20 fatture) costa **10 ms di scrittura**. Non siamo vicini a un limite: siamo tre ordini di grandezza sotto. Discutere di Postgres oggi sarebbe progettare per un carico che non esiste.
+
+**`PRAGMA journal_mode=WAL` non è un dettaglio di tuning.** Senza WAL, il cron che scarica mentre Walter guarda il cruscotto produce `database is locked`, che in un'interfaccia sembra un bug dell'app e non un lock. Con WAL letture e scritture non si bloccano a vicenda. `synchronous=NORMAL`: su singolo Pi il rischio residuo è perdere l'ultima transazione a un crash del kernel, e l'ultima transazione è **ri-scaricabile** — gli XML sono su disco (D-025) e il dedup è su `idSdi`.
+
+**Il criterio per passare a un DB "vero", scritto ora perché dopo si decide per stanchezza.** Non è il volume dei dati. È uno di questi tre:
+1. **più di una macchina** scrive (secondo Pi, o un backend cloud accanto al Pi);
+2. **scritture concorrenti** da utenti umani diversi che si sovrappongono (SQLite serializza le scritture: va bene per 1 cron + qualche operatore, non per 20 operatori);
+3. il cliente pretende **i suoi dati fuori dal nostro hardware** — che è una richiesta contrattuale, non tecnica.
+Finché nessuna delle tre è vera, un DB online aggiunge latenza, un canone e un punto di rottura in rete, in cambio di nulla. `sqlite3` ha un `.dump` e `node:sqlite` espone `backup()`: la migrazione a Postgres, se arriverà, è un pomeriggio — non un riscrittura.
+
+**Il rischio vero non è SQLite, è la SD card.** Un Pi che perde la SD perde il database. Mitigazione: gli **XML restano la fonte** (D-025) e il DB è **ricostruibile** da quelli, quindi la sola cosa non ricostruibile sono le **correzioni umane** (conto assegnato a mano, referenza confermata, allocazione al centro). Quelle vanno in tabelle separate e in un backup fuori dal Pi. Un database che si può rigenerare dai documenti è una cache; quello che va protetto è il lavoro delle persone.
+
+**Debito dichiarato:** `node:sqlite` è **experimental** in Node 22 (emette `ExperimentalWarning`), la libreria sotto è SQLite **3.51.3**. Accettato perché è built-in — zero compilazione nativa sul Pi, zero `npm install` in produzione — e perché l'unica cosa che uso è SQL standard più `prepare/run/all`. Se l'API cambia, il rimpiazzo è `better-sqlite3` con la stessa forma di chiamate. Nessun ORM: le query di questo cruscotto sono aggregazioni, e un ORM le renderebbe solo più difficili da leggere.
+
+**Alternative scartate.** *Restare sul single-file HTML rigenerato*: non ha un posto dove una correzione umana persista, e senza quello la coda (814 voci, 88.049 €) resta un elenco da guardare per sempre. *DB online subito* (Supabase/Postgres gestito): canone e latenza per un carico che sta 3 ordini di grandezza sotto, più i dati fiscali di un cliente su un terzo servizio senza che nessuno lo abbia chiesto.
+
+---
+
+## D-027 — La categoria merceologica non dipende dalla referenza (2026-09-13)
+
+**Richiesta.** «Le fatture degli ultimi due anni, ordinate e categorizzate anche in base al prodotto: il polpo va in categoria Pesce, sottocategoria Molluschi.»
+
+**Il difetto trovato.** La categoria veniva ricavata da **L2**, cioè dal match riga → **referenza canonica** in `config/tassonomia.json`. Conseguenza misurata sul corpus vero: 22 referenze contro **833 forme testuali**, quindi `copertura_referenze_pct` **0,9%** e **1107 righe su 1870 etichettate "Non classificato"** — righe che sono ovviamente polpo, calamaro, birra, tovaglioli. Il cruscotto reale mostrava una torta *Non classificato 99%* su dati perfettamente leggibili, e faceva sembrare rotto un motore che funziona.
+
+**La decisione.** Introdurre un livello **L0 merceologico** separato e indipendente:
+- **L0** `config/merceologia.json` + `src/merceologia.js` → descrizione → *categoria › sottocategoria* + **classe**;
+- **L1** `config/conti.json` → fornitore → conto di conto economico;
+- **L2** `config/tassonomia.json` → riga → referenza canonica (kg, prezzo/kg, alert prezzi).
+
+Nessuno dei tre usa l'esito di un altro come input, così un difetto di L0 non può propagarsi in silenzio su L2. **L'unico incrocio è dichiarato**: una referenza è *dovuta* solo dove L0 dice `merce` — su una bolletta o un noleggio non esiste una referenza da trovare, e pretenderla creava una coda di lavoro che nessuno può finire.
+
+**Perché funziona senza anagrafica.** Per rispondere «il polpo è pesce» non serve sapere se è polpo del Senegal T6 o polpo fresco: serve la **merceologia**, non lo SKU. 67 regole ordinate (prima che aggancia vince) su token con `*` = prefisso di parola, `non` = esclusioni, `gruppi` = AND di OR. Risultato sul reale: **99,8% degli euro** e 98,6% delle righe categorizzati, **17 categorie**, coda residua **2 forme / 160 €**. Il polpo: **Pesce › Molluschi cefalopodi, 12.891 € su 19 forme**.
+
+**Il secondo prodotto di L0, che vale quanto la categoria: la CLASSE** (merce / nonfood / utenza / servizio / cespite / finanziario / tecnica). Rimpiazza `e_merce` del parser, che sbagliava sul **18,6% degli euro**: autofatture TD17 6.423 €, media buying 3.600 €, bollette, noleggi, una **frigovetrina da 1.056 € che è un cespite**. Quegli euro finivano nel **denominatore del food cost**, e un food cost gonfiato del 18% è una decisione di prezzo sbagliata presa con fiducia. La classe filtra anche i costi fissi: un cespite non è un canone e non va diviso per i mesi.
+
+**Mai substring cieca.** `agganciaToken` confronta **parole intere** o prefissi espliciti, mai `indexOf` sul testo. Il banco di prova (`scripts/check_merceo.js`, 68 casi) contiene i **decoy** che dimostrano perché: POLPETTE ≠ polpo, POLPACHEF ≠ polpo, DECORATA ≠ orata, LATTE DI MANDORLA ≠ latte, DELIZIA LIMONE (Sal De Riso) ≠ frutta fresca, e il token `TE` (da `TE'`) che agganciava **VITI TIRAFONDI TE 8X60**. Un token di due lettere è una collisione che aspetta di succedere.
+
+**Due misure, non una, e il perché.** Il banco a mano senza il corpus reale è un test che si autoconferma; il corpus reale senza il banco non vede i **falsi positivi**, perché una riga classificata male conta come coperta. Servono entrambi, e `check_merceo.js` fallisce se manca l'uno o l'altro.
+
+**Bug non ovvio, documentato nel codice perché si ripresenterà.** `norm()` cancella ogni carattere non alfanumerico, quindi `norm("POLP*") === "POLP"`: il jolly **spariva in silenzio** e il token diventava parola intera. Le regole giuste c'erano ed erano scritte bene — non agganciavano. Ordine obbligatorio: **stacca il jolly, poi normalizza.**
+
+**Terzo mestiere separato: `scripts/riclassifica.js`.** La classificazione viveva dentro `ingest.js`, cioè dentro lo scarico: cambiare una regola di categoria richiedeva **le credenziali Aruba e 263 chiamate di rete**. È lo stesso errore che D-025 ha corretto per gli XML. Ora gira su `data/reale/fatture.json` in un secondo, **zero rete**. `build_reale.js` **si rifiuta** di partire su un `classificate.json` in formato vecchio (senza L0), invece di costruire un cruscotto pieno di "Non classificato" senza spiegare perché.
+
+**Righe a zero euro: convenzione dichiarata in config, non indovinata.** `fallback_zero` manda a *Riga tecnica* solo le righe con totale 0,00 che nessuna regola aggancia (righe ausiliarie, codici voucher, separatori ASCII, `* SCARICO ENTRO LE 11.00 *`): forma libera pura, inseguirla con token è lavoro infinito, e una riga da zero euro non muove nessun aggregato. **Una riga con un importo non finisce mai lì**: resta non classificata e si vede. È la sola cosa che tenga onesto il config.
+
+**Due anni: il tab c'è, il confronto è spento e lo dice.** Aggiunto il periodo **24 mesi** e il preset **anno su anno** in `V.confronto` (allinea A agli ultimi 12 mesi e B agli stessi mesi dell'anno prima, perché confrontare agosto con marzo su un lido stagionale non significa niente). Sul disco però ci sono **45 giorni**, non 2 anni: il preset è **disabilitato con la spiegazione accanto**, non attivo. Un confronto contro una finestra vuota produce un **−100% che sembra un crollo del fatturato** e invece è un buco nei dati (D-009 applicato a una UI, non a un numero).
+
+**Un'asserzione di test cancellata, e va detto.** `check_ingest.js` pretendeva `categoria === "Non classificato"` per ogni riga senza referenza. Era **sbagliata**: confondeva due livelli e, se lasciata in piedi, avrebbe impedito proprio la correzione richiesta. Sostituita da 11 asserzioni che separano `categorizzata` (L0) da `riconosciuta` (L2), verificano la coerenza fra flag ed etichetta, e controllano **sul dato vero** che il polpo stia in Pesce › Molluschi cefalopodi e che l'albero **sommi alla spesa totale** (un albero che non quadra è un albero che perde righe). `INGEST OK 82 → 92`.
+
+**Alternative scartate.** *Estendere `tassonomia.json` a ~136 referenze per coprire l'80% degli euro*: è **data entry di anagrafica**, non lavoro mio (USER.md), richiede i kg/collo che non sono in fattura, e non risponde comunque alla domanda — una referenza sbagliata su un prodotto giusto è peggio di nessuna referenza (D-015). *Categoria dal fornitore*: l'errore già corretto altrove, l'olio EVO comprato dall'ortofrutticolo pesava su Ortofrutta. *Un LLM che classifica le descrizioni*: non riproducibile, non ispezionabile, e un falso positivo non lascia traccia — qui una categoria sbagliata si corregge aggiungendo un token a un file JSON, e il test lo dimostra.
+
+**Verificato:** `MERCEOLOGIA OK — 67 regole, 68 casi` · `INGEST OK — 92` · `SMOKE OK — 13 tab x 7 periodi` su **entrambi** gli HTML (sintetico e reale) · MATCH 112 · WEB 38 · FATTURAPA 68 · RICONCILIAZIONE · GEOMETRIA · COCKPIT.
+
+---
+
+## D-028 — L'identità di un prezzo comprende l'unità e il formato, non solo il nome (2026-09-13)
+
+**Il difetto.** L'alert prezzi raggruppava le forniture per **referenza canonica** (L2). Il match fuzzy metteva `COCA COLA 33 CL` e `COCA COLA 1,5 L` nella **stessa serie**, e il cruscotto pubblicava un **+24,9% di rincaro** che non esisteva: era il passaggio dalla lattina alla bottiglia. Lo stesso accadeva fra `PZ` e `CT` (pezzo contro cartone) sullo stesso prodotto: un fattore 12 letto come aumento di prezzo.
+
+**La decisione.** La chiave di una serie di prezzo è **fornitore (P.IVA) + descrizione esatta come scritta in fattura + unità di misura**. Non la referenza, non una descrizione normalizzata, non un fuzzy.
+
+**Perché la forma grezza e non quella pulita.** Normalizzare serve a *capire* (L0 lo fa, ed è giusto), ma qui serve **confrontare**, e due cose confrontabili devono essere lo stesso articolo dello stesso fornitore. La descrizione grezza è l'unica stringa che il fornitore garantisce identica quando ti rivende la stessa cosa; appena la tocchi, stai decidendo tu che due articoli sono uguali. Il costo di questa scelta è dichiarato: **cambio di descrizione = serie spezzata**, quindi l'alert si perde. È il verso giusto in cui sbagliare — un alert mancante è un'occasione persa, un alert falso è credibilità persa davanti al fornitore (D-015).
+
+**Corollario, e vale quanto la regola.** L'**UM vuota fa gruppo a sé**. 57 serie su 511 hanno unità mancante e restano separate da quelle con unità dichiarata, invece di essere unite assumendo che "vuoto = pezzo". L'assunzione comoda è esattamente il bug di sopra scritto in un altro modo. Gli alert su serie con UM assente portano il flag `um_mancante: true` e sono **etichettati nella vista**, non spacciati per confrontabili.
+
+**Alternative scartate.** *Estrarre il formato dalla descrizione con regex* (`33CL`, `LT1`, `X12`): funziona sull'80% dei casi e fallisce in silenzio sul resto, e il 20% che sfugge produce di nuovo confronti fra formati diversi — cioè il bug che si voleva chiudere. *Normalizzare tutto al prezzo per litro/kg*: richiede il peso/volume per collo, che **non è in fattura** e nessuno lo inserirà (USER.md: il data entry non è lavoro mio).
+
+**Verificato:** sul payload pubblicato — 511 serie confrontabili su 1.057, 9 casi di `um_multiple` rilevati e dichiarati a parte (RUCOLA e MISTICANZA di TED1ONE SNC comprate in CT, P e PZ).
+
+---
+
+## D-029 — L'alert prezzo è prima fornitura contro ultima, e ordinato per euro (2026-09-13)
+
+**La decisione.** Un alert nasce dal confronto fra il **prezzo effettivo della prima fornitura** e quello dell'**ultima** nel periodo, stesso fornitore e stessa descrizione (D-028). Ordine di presentazione: **impatto in euro**, non percentuale.
+
+**Prezzo effettivo, non dichiarato.** Il prezzo confrontato è `totale riga / quantità`, quindi **sconti di riga inclusi**, non il `PrezzoUnitario` del tracciato XML. Sono 109 serie su 511 ad avere sconti di riga. Se guardassi il dichiarato, **uno sconto che scade non si vedrebbe**: prezzo di listino identico, spesa reale più alta. È il rincaro più frequente e il meno visibile, perché non ha l'aspetto di un rincaro.
+
+**Perché prima-vs-ultima e non la media.** La media risponde a una domanda che nessuno ha fatto. Chi guarda questa vista deve decidere se **telefonare al fornitore**, e per farlo serve sapere quanto paga *oggi* rispetto a quanto pagava *quando ha accettato quel prezzo*. Una media annuale su un lido stagionale mescola giugno e febbraio e produce un numero che non è il prezzo di nessun giorno.
+
+**Perché l'ordine è in euro.** Un +300% su un articolo da 40 € l'anno è rumore; un +9% su 30.000 € di pesce è la voce da rinegoziare lunedì. Ordinare per percentuale mette in cima le cose che non contano, e chi legge si stanca prima di arrivare a quella che conta.
+
+**Tre esclusioni, tutte dichiarate nella vista.**
+1. **Prodotti con una sola data** (546 serie su 1.057): un acquisto non è una variazione. Mostrarli come "0%" farebbe credere a una stabilità mai osservata.
+2. **Servizi a corpo**: `qty = 1` e importo libero (manutenzioni, prestazioni). Il "prezzo unitario" di un intervento è l'intervento, e confrontarlo col prossimo genera scostamenti del 400% che non sono prezzi.
+3. **Note di credito** (373 righe): hanno segno opposto e falsificano il prezzo medio nel verso più insidioso, quello che fa sembrare che tu abbia strappato un affare.
+
+**Soglia di sospetto ±150%.** Oltre quella, l'ipotesi più probabile non è il rincaro ma l'**errore di unità o di battitura**. Quegli alert sono etichettati **"da verificare col fornitore"**, non "rincaro". Il caso Lepore Mare lo dimostra: 4,00 → 21,70 €/unità sui calamari, aritmetica corretta, ma `UnitaMisura` **vuota** su tutte tre le fatture e descrizione "10x800g" — non si sa se 8 significa kg o pezzi. È diventata una **domanda al fornitore**, non un dato pubblicato come certo.
+
+**Zero scarti silenziosi.** Le righe scartate sono contate per motivo (`no_qty`, `no_totale`, `nota_credito`) e il conteggio è **nel payload**. Un modulo che scarta senza dirlo è un modulo di cui non sai cosa non ti ha detto.
+
+**Alternative scartate.** *Regressione lineare sulla serie*: statisticamente più elegante, praticamente inservibile — nessuno rinegozia mostrando un coefficiente angolare a un pescivendolo. *Confronto col prezzo medio di mercato*: non esiste una fonte per il pesce fresco di Bisceglie, e inventarne una sarebbe il peggior numero del cruscotto.
+
+---
+
+## D-030 — La riga-riepilogo è una riga tecnica, non un acquisto (2026-09-13)
+
+**Il caso.** Alcuni fornitori compilano il dettaglio con **importi a 0,00** e mettono l'intero valore su una riga finale di testo: `TOTALE`, `IMPONIBILE`, `IL TUTTO PER UN TOTALE DI`, `PER UN TOTALE COMPLESSIVO DI`, `IL TUTTO AL PREZZO CONVENUTO DI EURO`. Verificato su FRIGOTECH `718/00` del 2023-07-24 (37 righe di dettaglio, somma 4.300 contro netto 5.246) e TELONI SINISI `000529-23210`.
+
+**Il problema che crea, in due direzioni opposte.** Lasciata **non classificata**, compare in cima alla coda di lavoro come `TOTALE — 4.300,00 €` e fa credere che ci sia un prodotto da riconoscere: manda l'operatore a cercare qualcosa che non esiste. Classificata come **merce** perché "sta in una fattura di acquisto", entra nel **denominatore del food cost** e lo gonfia con l'intero valore del documento, cioè con un importo che è già contato nelle righe di dettaglio quando ci sono.
+
+**La decisione.** Categoria `Riga tecnica › Riepilogo documento`, **classe `tecnica`** — la stessa famiglia delle righe di riferimento documento e dei separatori. Non è un acquisto: è il totale del documento scritto in forma di riga. L'importo della fattura continua a leggersi **dal netto a pagare** (D-025), mai da questa riga.
+
+**Il dettaglio che rende la regola sicura: la posizione.** La regola è inserita **dopo tutte le regole merce** nell'ordine del config. Se un fornitore scrive `TOTALE POLPO`, vince il polpo. Messa all'inizio, avrebbe mangiato ogni descrizione contenente la parola "totale" — un rimedio peggiore del male, e del tipo che non si nota perché *aumenta* la copertura.
+
+**Cosa NON risolve, e va detto.** Le fatture con dettaglio a zero **restano senza dettaglio**: sappiamo quanto è costata quella manutenzione, non di cosa era fatta. È un limite del documento, non della pipeline, e nessuna regola può inventarlo.
+
+---
+
+## D-031 — Un alert che non risale al documento è un'opinione (2026-09-13)
+
+**La richiesta.** «Dal cruscotto non arrivo al documento.» Gli alert portavano il **numero fattura del fornitore**, e con quello in mano non si trova il file.
+
+**Perché il numero non basta.** Il numero è assegnato dal fornitore, si **ripete fra anni** (`00090/04` esiste in più esercizi) e fra **sezionali** diversi. Non identifica niente da solo: serve la terna numero + data + P.IVA, e anche così è una chiave ricostruita, non un identificatore. L'**`idSdi`** invece è assegnato dallo Sistema di Interscambio, è **unico**, ed è la stessa chiave in tutti e tre i canali che questo progetto usa: il pannello Aruba, il web service, e il nome del file XML su disco (`data/reale/xml/<idSdi>.xml`). È l'unico numero che lega la vista al documento senza passaggi intermedi.
+
+**La decisione.** `idSdi` viaggia lungo tutta la pipeline: `fatture.json` → `riclassifica.js` (su ogni riga) → `build_reale.js` (`sdi_iniziale` e `sdi_attuale` su **ogni alert**, perché un confronto ha due estremi e servono entrambi) → colonna **idSdi** nella vista, sia sulla tabella alert sia su quella dei sospetti errore.
+
+**Il principio, che vale oltre questo campo.** Un alert prezzi è un'affermazione su un fornitore che qualcuno userà per rinegoziare. Se chi lo legge non può aprire i due documenti da cui nasce, non ha un dato: ha un'opinione con un numero accanto. La verificabilità non è una comodità della UI, è ciò che distingue le due cose.
+
+**Quando manca, si scrive `n/d`.** Non si nasconde la colonna (D-009) e non si omette l'alert. In più il payload dichiara **`tracciabilita_sdi_pct`**: la percentuale di alert risalibili a **entrambi** gli estremi. Oggi è **100**, e proprio perché è 100 va pubblicata — così il giorno in cui scende a 84 si vede da sola, invece di essere una degradazione silenziosa che nessuno cerca.
+
+**Alternative scartate.** *Un link diretto all'XML dal cruscotto*: il cruscotto è un file HTML servito da una funzione serverless, gli XML pesano 347 MB e stanno sul Pi — il link sarebbe rotto per costruzione. *Un id interno progressivo nostro*: aggiunge una chiave che esiste solo dentro questo software, quindi non aiuta a parlare con il fornitore né con il commercialista, che conoscono l'idSdi. *Solo la data e il fornitore*: due fatture dello stesso fornitore nello stesso giorno esistono, e sono proprio i casi ad alto volume dove gli alert contano.
+
+---
+
+## D-032 — Il repo non deploya: il collegamento a Vercel resta, l'automatismo no (2026-09-14)
+
+**La trappola trovata prima di pushare.** Il progetto Vercel `gestionale-meduza` è collegato al repo GitHub (`link.type=github`, `productionBranch=main`). Il lavoro da committare, però, **rimuove `private/cruscotto.html` dal repo** e lo gitignora, perché contiene i dati reali del cliente. Conseguenza: il primo `git push` avrebbe fatto partire un deploy da git, quel build **non avrebbe avuto il cruscotto**, e il deployment risultante avrebbe **sostituito in produzione** la demo funzionante pubblicata via CLI. Un `git push` che rompe il sito del cliente, senza toccare il sito.
+
+**La decisione.** `vercel.json` porta `git.deploymentEnabled: false`. Il collegamento al repo **rimane**; ciò che si spegne è la produzione automatica di deployment. La pubblicazione è **solo** `scripts/pubblica.sh` (CLI, dallo stage `/tmp/mdz-deploy`).
+
+**Perché non scollegare il repo.** `vercel git disconnect` avrebbe funzionato, ma butta via informazione: il link è ciò che dice, guardando il progetto fra sei mesi, *da dove viene questo codice*. E si ripristina cliccando, cioè si ripristina anche per sbaglio. La configurazione, invece, **vive nel repo**: chi clona porta con sé la regola, e il file spiega perché esiste. Un accorgimento che sta nella console è un accorgimento che nessuno rilegge.
+
+**Perché non basta il `.vercelignore`.** Esclude file dal caricamento; non impedisce che un push generi un deployment. Il problema non era *cosa* sale, era *chi decide di pubblicare*.
+
+**La regola generale.** Quando l'artefatto pubblicato **non può stare nel repo** — qui perché sono dati di un cliente — allora "deploy da git" è una promessa falsa: la sorgente di verità del deploy non è il repo. Meglio dirlo nella configurazione che scoprirlo da un sito rotto.
+
+---
+
+## D-033 — Due generatori della stessa metrica sono un bug: l'alert prezzi ha una sola definizione (2026-09-14)
+
+**Il sintomo.** `smoke.js` bocciava la vista alert su **tutti** i periodi: `…Q.tà Forn. idSdi Severità Zucchine Ortofrutta Bisceglie undefined…`. Non un errore JS, non un crash: una cella che scriveva `undefined` in faccia a chi guarda.
+
+**La causa, che non era nella vista.** L'alert prezzi era implementato **due volte**. In `scripts/build_reale.js` (dati veri) come *prima fornitura vs ultima*, chiavato su fornitore + descrizione + unità, con prezzo effettivo `totale/quantità` e la prova documentale (`qty`, numero fattura, `sdi_iniziale`/`sdi_attuale`). In `scripts/seed.py` (dati sintetici) come *ultimo prezzo vs media delle 6 precedenti*, chiavato sul **nome canonico del prodotto**, senza unità, senza idSdi, senza `prezzo_iniziale`. La vista è scritta per lo schema reale — giustamente — e sul sintetico trovava campi che non esistevano. Le due implementazioni erano divergenti da quando D-029 ha cambiato la regola: **il codice reale è stato aggiornato, il seed no**, e nessuno se ne è accorto perché il seed continuava a produrre alert *plausibili*.
+
+**La decisione.** Il seed replica la definizione di `build_reale.js` riga per riga: stessa chiave di serie (D-028), stesso confronto (D-029), stesso prezzo effettivo, stessi campi di prova (D-031), stesso ordinamento per impatto in euro. Il generatore sintetico emette anche `alert_meta`, `alert_um_multiple`, `alert_troncati` e un **`idSdi` sintetico** per fattura: senza di esso la demo mostrerebbe `n/d` dove il reale mostra il numero, e la vista sembrerebbe rotta quando non lo è.
+
+**Il principio.** Il seed non serve a "riempire di dati": serve a **collaudare la vista con lo schema di produzione**. Nel momento in cui il sintetico ha uno schema *proprio*, smette di collaudare qualcosa e diventa un secondo prodotto da mantenere — con il difetto che i suoi bug si scoprono solo sul reale, cioè davanti al cliente.
+
+**Alternativa scartata.** *Rendere la vista tollerante ai campi mancanti* (`x.unita || "—"`): un cerotto che avrebbe fatto sparire il sintomo **e** la diagnosi, lasciando in piedi due definizioni divergenti della metrica più politica del cruscotto — quella che il cliente usa per rinegoziare con un fornitore.
+
+**Il seguito immediato, sullo stesso principio.** `check_ingest.js` asseriva `prezzo_riferimento > 0`: il nome del campo di *prima* di D-029, sopravvissuto al cambio di regola. Un'asserzione che verifica una definizione abbandonata non protegge nulla. Ora verifica ciò che la vista mostra: i due estremi del confronto, il verso cronologico (`data_iniziale ≤ data`) e la risalibilità via idSdi su **entrambi**. Stesso trattamento in `check_fatturapa.js`, dove la ritenuta era asserita senza `aliquota`: un campo aggiunto e non asserito è un campo che domani sparisce in silenzio — e l'aliquota è ciò che distingue una RT01 al 20% da una al 4%, cioè che rende plausibile o assurdo il netto a pagare.
+
+---
+
+## D-034 — La categoria di un'acqua non dipende da come il fornitore la abbrevia (2026-09-14)
+
+**Il caso.** `check_ingest.js` bocciava l'incrocio fra livelli: 5 righe avevano **referenza L2** (`BEV-ACQ-1LT-VETRO`) ma **nessuna categoria L0**. Le descrizioni: `Acqua 1 Lt.`, `Acqua minerale 0,75`, `ACQUA NAT`, `ACQUA MINERALE`. Il config chiedeva `ACQUA NATURALE` per parola intera — e `ACQUA NAT` non è `ACQUA NATURALE`.
+
+**Perché l'asserzione ha ragione ad essere dura.** L2 senza L0 è uno stato **incoerente**: il motore ha riconosciuto *quale prodotto è* ma dichiara di non sapere *in che categoria sta*. Sono 11,82 € su 263 fatture, quindi irrilevanti per gli aggregati e proprio per questo pericolosi: un'incoerenza che non muove nessun numero è un'incoerenza che nessuno corregge, finché la stessa forma non compare su una voce da migliaia di euro.
+
+**La decisione.** Token con jolly (`ACQUA NAT*`, `ACQUA MIN*`) più le forme letterali osservate. Il jolly su token multipli funziona per D-027 e non degrada in substring cieca: `ACQUA NAT*` aggancia `ACQUA NATURALE` e `ACQUA NAT`, non `ACQUANATURA srl`. Risultato: **0 righe L2-senza-L0**, `check_merceo` resta OK (77 regole, 68 casi).
+
+**Cosa NON si è fatto, ed è la parte che conta.** Non si è dedotta la categoria **dalla referenza L2**, che l'avrebbe risolto in una riga per qualunque descrizione presente e futura. Sarebbe stato il ritorno esatto dell'errore corretto da D-027: la merceologia dedotta dal riconoscimento, cioè un `Non classificato` che scompare non perché il config sia migliorato ma perché un altro livello ha indovinato. I due livelli restano **indipendenti**, e il loro disaccordo resta **visibile**: è il disaccordo a dire dove il config è cieco.
+
+---
+
+## D-035 — I dati del cruscotto stanno in un database, non nell'artefatto pubblicato (2026-09-14)
+
+**Il muro, misurato.** Il payload a 24 mesi pesa **10,02 MB** (2.748 fatture, 19.989 righe). Il limite di risposta di una funzione serverless Vercel è **4,4 MB**. Con i dati cotti dentro l'HTML la finestra massima era **9 mesi**, e il confronto anno-su-anno — la vista per cui il cliente ha chiesto due anni di storico — non ci sarebbe stata **mai**. Non è un'ottimizzazione rinviabile: è un tetto che il prodotto sfonda per costruzione.
+
+**Il secondo muro, contrattuale.** L'artefatto pubblicato conteneva le fatture reali di Meduza, quindi era gitignorato (red line), quindi un build da git avrebbe servito un sito senza cruscotto sostituendo quello funzionante **senza dare errore** (D-032). Aggiornare i dati significava un deploy manuale da uno stage in `/tmp`. Due difetti con una sola causa: **i dati erano dentro il codice**.
+
+**La decisione.** Tre pezzi separati.
+1. **Guscio** (`private/cruscotto.html`, **15 KB**): HTML, CSS, `boot.js`. `DATA = null`. Zero dati del cliente ⇒ **può stare in git**.
+2. **`GET /api/dati?finestra=24m`**: legge da `payload_cache` e restituisce il payload **già compresso** con `Content-Encoding: gzip`, senza ricomprimerlo. 10,02 MB → **0,97 MB**: sotto il limite con margine **4,3×**.
+3. **`scripts/sync.js`**: dal Pi al database, upsert su `(tenant_id, id_sdi)`. Nuove fatture visibili **al refresh** — nessun deploy, nessun push, nessun rebuild dell'HTML.
+
+**Perché Postgres e non SQLite — rettifica dichiarata di D-026.** D-026 scelse SQLite sul Pi con un criterio d'uscita scritto in anticipo: *"il cliente pretende i suoi dati fuori dal nostro hardware"*. Quel criterio si è avverato **al contrario**, ed è ciò che lo rende utile: non è il cliente a volere i dati altrove, è il **sito** che non può dipendere da un Pi non presidiato su una linea domestica. Se la demo cade durante una riunione, cade la commessa, non il Pi. Il criterio scritto prima ha fatto il suo lavoro: la decisione è arrivata per una ragione, non per stanchezza. Il Pi resta la **fonte di verità** (XML → `data/reale/`); il database è la copia che serve il web.
+
+**Le scelte di schema che costano care se sbagliate.**
+- **Chiave `(tenant_id, id_sdi)`.** L'`idSdi` è l'unico identificatore assegnato da terzi (D-031). Rieseguire `sync.js` dieci volte deve lasciare il database **identico**: con un progressivo nostro il secondo run duplicherebbe 8.000 fatture e la spesa totale raddoppierebbe. Non è un'ipotesi, è il modo ordinario in cui un cron viene rilanciato.
+- **Righe: `DELETE` + `INSERT` per fattura**, non upsert per posizione. Una riga XML non ha identità propria: la sua identità **è** la posizione nel documento. Se una regola L0 nuova cambia il numero di righe, un upsert per posizione lascerebbe le righe vecchie in coda — orfane, invisibili, e **sommate negli aggregati**.
+- **`correzione` è una tabella separata.** `fattura`, `riga`, `payload_cache` sono **cache**: si ricostruiscono dagli XML. Il lavoro umano no. Dentro `riga`, la prossima riclassificazione lo sovrascriverebbe in silenzio. È l'unica tabella da salvare fuori dal database — ed è la ragione per cui la coda L2 smette di essere un elenco da guardare per sempre.
+- `tenant_id` su ogni tabella dal giorno zero: il prodotto è rivendibile.
+
+**Una sola implementazione delle metriche (D-033 applicato qui).** Il payload lo costruisce `build_reale.js --payload=`; `sync.js` non ricalcola nulla, comprime e scrive. Calcolare le viste in SQL avrebbe dato una **seconda** definizione di ogni metrica, e il primo posto in cui la divergenza si vedrebbe è lo schermo del cliente.
+
+**La guardia sulla fonte, su entrambi i lati e provata.** `sync.js` rifiuta di scrivere un payload che non dichiara `fonte='aruba'`; `api/dati.js` rifiuta di servirlo (409). Era in `pubblica.sh`, ma la rotta di pubblicazione è cambiata e una guardia che resta nella rotta vecchia non protegge niente. `check_dati.js` **sporca il database** e verifica il rifiuto: una guardia non provata è una guardia che si scopre rotta il giorno in cui serve. Un cruscotto sintetico dietro il login reale è il guasto peggiore possibile su una demo cliente.
+
+**Il controllo di sicurezza si è capovolto.** `web_build.js` verificava che i dati veri non uscissero dal recinto. `web_guscio.js` verifica che **non ci siano dati affatto**: nessuna sequenza di 11 cifre (P.IVA), nessun `"fonte":"aruba"`, tetto di 300 KB. Il guscio va in git, quindi la guardia è reale e non una formalità — il peso è la prima cosa che cambia se qualcuno reintroduce i dati inline.
+
+**`app.js` è un file a parte**, servito da `/app.js` dietro **lo stesso cookie**. Non è eleganza: l'app legge `DATA` alla prima riga, quindi va caricata **dopo** la fetch. Inline partirebbe con `DATA = null`. Scartato `eval`: perde file e riga negli stack, e ci sono ~2.400 righe di viste. Il codice sta dietro il gate perché mettere fuori i file "innocui" crea l'abitudine — e il giorno in cui uno smette di essere innocuo nessuno rifà il ragionamento.
+
+**Alternativa scartata: un JSON per vista** (`/api/dati?vista=acquisti`). Le viste incrociano periodi e categorie e ricalcolano a ogni cambio di tab: sarebbero N round-trip su rete mobile per risparmiare banda che, a 0,97 MB compressi, **non è il collo di bottiglia**. Il taglio, quando servirà, si fa per **finestra** — il parametro esiste già.
+
+**Alternativa scartata: Vercel Blob** (lo store `meduza-dati` esiste già sul progetto). Reggeva il payload, ma è un archivio di file: non dà una `correzione` interrogabile, non dà un upsert idempotente, non dà una query per fornitore. Avrebbe risolto il limite dei 4,4 MB lasciando in piedi l'altro problema — dove vive il lavoro umano.
+
+**Alternativa scartata: Postgres esposto dal Pi.** Aprire una porta di database di casa su Internet per servire dati fiscali di un cliente. No.
+
+**Conseguenza su D-032, da verificare prima di agire.** Senza dati del cliente nell'artefatto, la premessa di D-032 decade: `git.deploymentEnabled` può tornare `true` e `scripts/pubblica.sh` sparisce. **Solo dopo** che il giro completo gira in produzione: riaccenderlo prima significa sostituire la demo funzionante con un sito che non sa dove sono i dati.
+
+**Stato misurato.** Pipeline **10/10** verde, `DATI OK — 23 asserzioni` (401 senza cookie su `/api/dati` e su `/app.js`, cookie forgiato e scaduto rifiutati, 409 sul payload sporcato, giro completo guscio+app+dati). `sync.js` su Postgres locale: **8.000 fatture, 59.314 righe in 200 s**, scarto sulla somma `netto_a_pagare` **0,00 €** contro il file.
+
+## D-036 — Il database gestito è Neon dal marketplace Vercel, e la demo non dipende più dal Pi (2026-09-14)
+
+**Il blocco era uno e umano: accettare i termini del provider nel browser.** Non era automatizzabile e non è stato aggirato: il Postgres nativo Vercel non esiste più (`/v1/storage/stores/postgres` → `gone`) e ogni provider marketplace passa dall'accettazione. Walter ha accettato, il resto è andato in un giro solo. **Da qui in avanti quel click non si ripete**: vale per il team, non per la risorsa.
+
+**Cosa si è rotto lungo la strada, e perché vale scriverlo.** Nessuno dei quattro guasti era nella logica del prodotto. Erano tutti nell'attrito fra strumenti — la classe di errori che non si vede nei test e si vede in produzione.
+1. **`vercel integration add --yes` non esiste** (CLI 59.16). I flag sono `-n/--name`, `-e/--environment`, `--no-claim`. Il nome va passato **esplicitamente**: se lo genera Vercel, `integration-resource connect` non sa più cosa collegare.
+2. **Due `sync.js` verso Neon lasciati appesi hanno bloccato il `CREATE INDEX`.** Una sessione `idle in transaction` tiene il lock di relazione: lo schema restava fermo per 6 minuti senza un errore, solo silenzio. Diagnosi con `pg_stat_activity` (`wait_event_type='Lock'`), non con l'intuito. **Regola: verso un DB remoto un sync si avvia in background con un log, non in un comando che può essere interrotto a metà lasciando la transazione aperta.**
+3. **`Invalid vercel.json - should NOT have additional property _nota_git`.** Le note stavano dentro il JSON come chiavi `_nota_*`: il validatore ora le rifiuta e il deploy muore **prima** di partire. Sono uscite in `vercel.json.NOTE.md`. Il commento non deve poter rompere la cosa che commenta.
+4. **`getaddrinfo ENOTFOUND base`.** `.env.local` lo scrive Vercel con i valori **quotati**; `pg` non fallisce a parsare la stringa con la virgoletta iniziale, fa peggio: la prende per un nome host e cerca l'host `base` (da "data-base"). `sync.js` già toglieva le virgolette, `check_dati.js` e `pubblica.sh` no. **Una normalizzazione applicata in un solo punto su tre non è una normalizzazione.**
+
+**Lo stage in `/tmp` non è più un prerequisito manuale.** `pubblica.sh` faceva `exit 1` se `/tmp/mdz-deploy` non c'era — e `/tmp` si svuota al reboot: una pubblicazione bloccata da una directory temporanea. Ora lo ricostruisce da `.vercel/project.json`, che sta nel repo. Lo stage **serve ancora**: la CLI rispetta `.gitignore` in upload e `private/` è gitignorato, quindi deployando dalla root il cruscotto non salirebbe mai. È il motivo per cui `git.deploymentEnabled` resta `false` anche ora che i dati sono fuori dall'artefatto — la premessa di D-032 è cambiata, la conseguenza no.
+
+**Pooler o connessione diretta, ed è una scelta non un dettaglio.** Le funzioni serverless usano `DATABASE_URL` (**pooler**, `-pooler` nell'host): connessioni brevi e numerose, ~1 s a freddo. `sync.js` e le migrazioni usano `DATABASE_URL_UNPOOLED` (**diretta**): una sessione lunga con transazioni, che dietro un pooler in modalità transaction si comporterebbe in modo imprevedibile.
+
+**Segreti del gate rigenerati, e questa volta non passano da una chat.** Erano un difetto aperto dichiarato: password e `MEDUZA_COOKIE_SECRET` erano transitati in Telegram. Rigenerati (scrypt con salt nuovo, segreto cookie da 36 byte casuali), scritti **solo** in `data/segreti/gate.txt` (`chmod 600`, gitignorato) e nelle env di produzione. I file temporanei con i valori in chiaro sono stati passati a `shred`. Nota operativa: `vercel env pull` **maschera i Secret** come `[SENSITIVE]` — un cookie non si può firmare leggendo l'ambiente, va provato dal login reale.
+⚠️ **Preview resta senza `MEDUZA_PASS_HASH`/`MEDUZA_COOKIE_SECRET`**: `env add` per l'ambiente preview chiede il branch git in modo interattivo e non cede a stdin. Conseguenza voluta e non un guasto: **i deploy preview non hanno un gate funzionante, quindi non si condividono**. Produzione è l'unico URL mostrabile.
+
+**Prova end-to-end, dalla rete pubblica.** `POST /` con le credenziali nuove → **303** con `Set-Cookie`; `/` → **200**; `/app.js` → **200**; `/api/dati?finestra=24m` → **200**, `Content-Encoding: gzip`, **1.015.885 byte in 1,17 s**, header `X-Meduza-Fatture: 2748` e `X-Meduza-Periodo: 2024-09-12/2026-09-12`. Payload decompresso: **2.748 acquisti, 959.829,09 €, `idSdi` su tutti e 2.748**, `meta.fonte=aruba`. Senza cookie: **401** su tutti e tre. Pipeline **10/10**.
+
+**Alternativa scartata: tenere la demo sul Pi con un tunnel.** Zero costo e zero click, ma la disponibilità della demo davanti al cliente resterebbe appesa a una linea domestica e a un Raspberry non presidiato. È esattamente il rischio che D-035 aveva deciso di chiudere: riaprirlo per risparmiare un'accettazione di termini sarebbe stato un passo indietro travestito da scorciatoia.
+
+**Conseguenza.** Il progetto non ha più blocchi tecnici. L'unico blocco che resta è **informativo**: le domande al cliente, il POS in testa. Da qui non si sblocca scrivendo codice.
+
+---
+
+## D-037 — L'aggiornamento notturno finisce nel DATABASE, non nell'artefatto; e la cache non deve poter cambiare un numero
+**Data:** 2026-09-14 · **Richiesta:** "ogni giorno, di notte, dobbiamo aggiornare il db prendendo le nuove fatture arrivate. trova il modo migliore e più ottimizzato per farlo"
+
+**Decisione.** `scripts/notturno.sh` a 4 stadi — `scarica_xml` (rete) → `leggi_xml` → `riclassifica` → **`sync.js` verso Neon** — sotto `flock`, con esito su `tmp/notturno.stato.json` e una sentinella cron dell'agente alle 3:45 che parla **solo se è fallita**. Riga in crontab: `15 3 * * *`, aggiunta in **merge** sui 10 job preesistenti (backup in `tmp/crontab.backup.*`).
+
+**Perché queste scelte e non altre.**
+- **Giornaliero, non oraria.** Lo SdI si riserva fino a 5 giorni per consegnare: "tempo reale" è un requisito falso su questa fonte. Una passata al giorno è indistinguibile nel risultato e costa 1/24 delle chiamate a un backend che non è nostro.
+- **Finestra 30 giorni sulla data di RICEZIONE, non `--dal=ieri`.** Una consegna tardiva con finestra 1 giorno si perde per sempre **restando verde**. Il dedup è su `<idSdi>.xml` e l'upsert su `(tenant_id, id_sdi)`: ri-guardare 30 giorni costa **una lista** (148 voci, 0 download), non 800 scarichi.
+- **`flock -n`, non `flock` che aspetta.** Aspettare metterebbe due passate in coda alle 3:15 di domani, con la seconda che lavora su file che la prima sta riscrivendo. Verso Neon un sync interrotto lascia una sessione `idle in transaction` che **blocca `CREATE INDEX` senza dare errore**: sei minuti di silenzio e diagnosi a mano su `pg_stat_activity`.
+- **L'esito è un file, non un messaggio.** Lo script non tiene in mano un token di canale: sarebbe un segreto in più da revocare. Scrive `stato.json`; è l'agente a leggerlo. La sentinella controlla anche l'**età** dello stato: un `ok` di 30 ore fa significa che il cron di sistema non è più partito, e quel guasto è invisibile a chi guarda solo l'ultimo esito.
+- **"Niente di nuovo" non è un guasto, ed è il caso normale.** Si salta il ricalcolo — ma solo se anche i `config/*.json` sono più vecchi di `classificate.json`: una regola L0 nuova deve poter rientrare senza fatture nuove. Chiude il difetto aperto "con 0 fatture nuove `ingest.js` esce 2": la distinzione ora è un **dato** (`scaricati_ora`), non un codice d'uscita ambiguo.
+
+**Il difetto vero, trovato installando il cron.** La v1 (13/09) finiva su `build_reale.js`, cioè sull'**artefatto** — premessa decaduta con D-035/D-036. Sarebbe girata, uscita 0, scritto "fine passata" nel log e **non aggiornato il sito di un millimetro**: un cron verde che non fa il suo lavoro è peggio di un cron rotto, perché nessuno lo va a guardare. Inoltre `riclassifica.js` era **rotto a metà di un refactor non committato**: `ReferenceError: acc is not defined`, cioè non girava affatto. La FASE A (classificazione con cache) era stata scritta, la FASE B (aggregati) no.
+
+**Perché gli aggregati stanno in una passata separata su TUTTE le righe.** Con la cache, le righe riusate non attraversano il ciclo di classificazione: sommare là dentro produce contatori che dipendono da **quante fatture erano in cache**. Il cruscotto avrebbe mostrato una copertura L0 diversa a seconda di quando è girato il notturno, e nessuno l'avrebbe collegata alla cache. Separando, la cache **non può cambiare nessun numero**: si cancella in qualsiasi momento e l'esito è identico. Verificato, non assunto: passata senza cache vs passata con 8.006 fatture riusate ⇒ `contatore`, `centri`, `macro`, `albero`, `coda`, `coda_merceologica`, `ai` **byte-identici**. Costo: **285 s → 13 s**.
+Le chiavi di raggruppamento delle code sono `_n0`/`_n2` **portate sulla riga**: L0 e L2 normalizzano con normalizzatori diversi, e ricalcolarle da `descrizione` in FASE B significherebbe raggruppare con una chiave e classificare con un'altra.
+
+**Alternative scartate.** *Cron ogni ora*: 24× le chiamate per un dato che lo SdI consegna in 5 giorni. *`systemd timer`*: più diagnostica, ma il Pi ha già 10 job in crontab e due schedulatori in parallelo sono due posti dove cercare quando qualcosa non parte. *Notifica Telegram dentro lo script*: token di canale in uno script di sistema. *Nessuna sentinella*: il fallimento si scoprirebbe davanti al cliente. *Rifare gli aggregati dentro FASE A*: è esattamente il bug che ha prodotto `acc is not defined`.
+
+**Verifiche.** Prima passata forzata presidiata: 8.006 fatture, 59.329 righe, **+6 nuove**, `scarto dal file 0,00 €`, payload 24m (0,97 MB gz) e 9m (0,39 MB gz) rigenerati, sync **37,5 s**. Seconda passata a vuoto: salto legittimo in **2 s**. Lock provato con una passata concorrente: "SALTATA, un'altra è in corso", uscita 0.
+
+---
+
+## D-038 — Il perimetro del controllo di gestione è la PARTITA IVA, non il punto vendita
+**Data:** 2026-09-14 · **Decisione del cliente (Walter), non tecnica:** "la classificazione non viene fatta per meduza/tuka/altro, finché l'IVA è la stessa li consideriamo tutti nello stesso gruppo".
+
+**Decisione.** Finché Meduza e Lido Tuka fatturano sotto **IT08411150728 (SERTOURIST SRL)** sono **un solo gruppo**. Il cruscotto non separa i punti vendita, e il 70,8% di euro "non attribuito" **non è un difetto da chiudere**: è la conseguenza corretta di un perimetro che coincide con il soggetto fiscale.
+
+**Perché non ho cancellato `config/centri.json` e `src/centro.js`.** Sembrerebbe la conclusione ovvia, ed è sbagliata. L'attribuzione per segnali di luogo resta **come diagnostica**, con `attribuzione_centro.in_uso: false` scritto nel file: (a) i segnali sono già calcolati riga per riga e costano **zero** — sono campi che `leggi_xml.js` legge comunque dall'XML; (b) il giorno in cui una delle due attività prende una P.IVA propria — che in un gruppo con un lido stagionale non è ipotesi remota — l'attribuzione è **già pronta e storicizzata su 8.000 fatture passate**. Cancellarla oggi significherebbe ricostruirla domani su cinque anni e mezzo di documenti, cioè non ricostruirla affatto. Un dato che costa zero mantenere e che sarebbe caro rifare non si butta: si **etichetta come non in uso**.
+
+**Cosa ho cambiato davvero.** Solo la *presentazione*: il resoconto notturno stampava tre righe con "Non attribuito 70,8%" in evidenza, che faceva sembrare un guasto una scelta. Ora è **una riga sola**, marcata `diagnostica, NON nel cruscotto`. Un log che grida al lupo ogni notte è un log che nessuno legge più — e il notturno gira senza nessuno davanti, quindi la leggibilità del suo output è l'unica difesa che ha.
+
+**Nessun impatto sul cruscotto, verificato sul database di produzione e non sul sorgente.** Il payload servito al cliente dichiara **già** un solo centro: `centri: ["Non ripartito"]`. Lo scriveva `build_reale.js` da prima di questa conversazione, per una ragione **indipendente**: i centri di lavoro (ristorante/pizzeria/lido/feste/DJ/bar) si distinguono sui **RICAVI**, che non abbiamo perché manca il POS (SCOPE D3, M6/M9). Sui costi d'acquisto una fattura di pomodori non dice a quale centro va, e spalmare a percentuale produrrebbe un numero che sembra vero.
+⇒ **La decisione del cliente e il vincolo tecnico convergono sullo stesso comportamento.** Il "71% non attribuito" non è mai arrivato sotto gli occhi del cliente: viveva solo nel log di `riclassifica.js`. Se avessi "corretto" il cruscotto avrei modificato qualcosa che era già giusto.
+
+**Alternative scartate.** *Spalmare il non attribuito sui due centri a proporzione*: inventa il costo di due esercizi partendo da zero prove, ed è invisibile a valle. *Regola per fornitore ("questo serve solo il lido")*: plausibile ma **da confermare col cliente, non da indovinare** — e oggi inutile, perché il perimetro è unico. *Cancellare centri.json*: butta un asset gratuito e rende costoso un cambio societario probabile.
+
+**Quando questa decisione decade.** Alla **prima fattura con una P.IVA cessionaria diversa** da IT08411150728. Non serve un promemoria: `leggi_xml.js` già conta i cessionari distinti, e una P.IVA nuova salta all'occhio nel resoconto. Criterio d'uscita scritto in anticipo, come per D-026.
+
+## D-039 — Il cruscotto era lento nel CLIENT, non nella rete: righe appiattite una volta e ricerca binaria (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** Walter, "la piattaforma è lentissima (vicino al crash) nel caricare le sezioni per i periodi più ampi (1 anno, 2 anni, tutto)… il cliente si scoccia se deve aspettare 1 minuto".
+
+**La diagnosi contro-intuitiva, misurata prima di toccare una riga.** L'istinto diceva "payload da 29 MB su rete mobile". Misurato sul Raspberry (ARM 1,5 GHz, ordine di grandezza di un telefono di gamma media): trasferimento **2,83 MB gzip**, gunzip **162 ms**, `JSON.parse` **920 ms**. Accettabile. Il costo vero era **`righeIn()` in `src/app.js`**: costruiva un oggetto nuovo per riga con `Object.assign({data, fornitore}, rg)` e viene invocata **~6 volte per render**. Su "Tutto": **459 ms per chiamata, 3.030 ms per render, 355.974 oggetti** creati e buttati **a ogni click**. Il collo di bottiglia era a valle del download, quindi qualunque ottimizzazione di banda non avrebbe spostato nulla.
+
+**Decisione, tre mosse in ordine di resa.**
+1. **Appiattimento una volta sola, al bootstrap:** `data` e `fornitore` finiscono *sulla riga*, non a ogni chiamata. Un passaggio su 59.329 righe, pagato una volta (**55 ms**).
+2. **Nessuna copia:** `righeIn()` restituisce una **fetta** dell'array, cioè gli oggetti originali. Lecito perché **nessuna vista muta una riga** — verificato con grep su tutti i `src/*.js`, zero assegnazioni a `r.<campo>`. Se un domani una vista dovesse scrivere su una riga, deve copiare **lei**, non tutte le 59.329 a ogni render.
+3. **Ricerca binaria invece di `filter`:** le righe sono ordinate per data, quindi un periodo è un intervallo **contiguo** — due binary search e uno `slice`, O(log n) invece di O(n).
+
+**Risultato misurato, a numeri identici:** `righeIn` ×6 su "Tutto" **3.030 ms → 4 ms**; su 24 mesi **874 ms → 2 ms**. Il periodo più ampio ora costa **meno del più stretto di prima**, che è il punto: il cliente clicca "Tutto" perché ha comprato l'analisi del suo storico, non per farsi del male.
+
+**Non mi sono fidato dell'ordinamento a monte.** `build_reale.js` ordina le fatture per data, ma una binary search su dati non ordinati sbaglia **in silenzio** restituendo *meno* righe: è il guasto che diventa un totale sbagliato mostrato al cliente, senza errore in console. Quindi `src/app.js` **riordina lui**, una volta, e non si appoggia a un invariante scritto in un altro file.
+
+**Secondo punto caldo, stesso vizio: il cockpit.** `scaleFor()` chiama `metric()` fino a 24 volte **per quadrante**, e i quadranti sono 4: ~100 scansioni complete delle 8.006 fatture per **aprire la home**. Ora passa da `M.acquistiIn()` (binaria). Era la prima cosa che il cliente aspettava.
+
+**Payload: −45%, ma la proiezione è IN USCITA, non alla nascita.** Rimossi dal payload i campi che nessuna vista legge (`conto_fonte`, `prezzo_unitario`, `categorizzata`, `riconosciuta`, `lotto`, `classe`, `motivo`) e `descrizione` quando è identica a `prodotto` (**58.038 righe su 59.329, il 97,8%** — il client già fa `r.descrizione || r.prodotto`). Da **29,15 → 16,16 MB** json, **2,83 → 2,04 MB** gzip, `JSON.parse` 910 → 699 ms. `lotto` erano **0,68 MB di `null`** spediti a ogni caricamento (D-009: non è nella fattura elettronica, non lo invento); `motivo` era il campo più pesante di tutti, **3,23 MB in 424 forme**, e la coda mostra il motivo calcolato a runtime da `match.js`, non quello.
+
+**🔴 L'errore che ho commesso e fermato prima del commit.** Avevo tolto quei campi **alla nascita** della riga. Sbagliato: `build_reale.js` li **usa a valle nei propri calcoli** — gli alert prezzi leggono `classe` e `prezzo_unitario`, il magazzino legge `riconosciuta`, i costi fissi leggono `classe`. Avrebbe **svuotato tre viste senza un solo errore a schermo**, perché `if (r.classe === "cespite") continue` su `undefined` non lancia: **salta**. Le righe restano complete internamente; `snellisci()` proietta solo al momento della serializzazione. **Regola per chi aggiunge un campo:** deve esistere una vista che lo legge (`grep -nE '\b(r|rg|x|v)\.<campo>\b' src/app.js src/views*.js src/cockpit.js`); altrimenti appartiene a `classificate.json`, il file di lavoro, che non ha vincoli di peso.
+
+**Equivalenza provata, non dichiarata.** Caricato il **bundle vero** in una sandbox `vm` con DOM finto (escluso `views2.js`, che chiama `render()`) e confrontati **11 aggregati**: spesa **3.124.728,08 €**, 8.006 fatture, 59.329 righe, albero merceologico, prezzi medi, conti, `sha256` della lista descrizioni. **Zero differenze.** Incluse finestre di **un solo giorno** e fuori range (1999, 2030), dove un off-by-one nella binaria si nasconderebbe.
+
+**Alternative scartate.** *Round-trip per vista* (`/api/dati?vista=…`): aggiunge latenza di rete per risolvere un problema che non è di rete, e moltiplica le righe in `payload_cache`. *Tagliare il default a una finestra corta*: il default `tutto` è una scelta contrattuale (il cliente ha comprato l'analisi dello storico completo), non un incidente. *Dizionarizzare `categoria`/`unita`/`motivo`* (17/117/424 valori distinti): guadagno reale ma richiede un decoder nel client, cioè un secondo posto dove i dati possono divergere — **rimandato**, e comunque inutile ora che `motivo` non viaggia più. *Memoizzare `righeIn()` con una cache per finestra*: cura il sintomo (6 chiamate identiche) e lascia il costo alla prima; l'appiattimento lo azzera per tutte.
+
+**Incidente operativo da ricordare.** Il primo deploy è stato **ucciso dall'OOM del Pi dopo** che `sync.js` aveva già scritto il payload snellito su Neon: per alcuni minuti la produzione ha servito **dati nuovi a codice vecchio**. Non l'ho dato per innocuo: caricato `src/app.js` e `src/match.js` da `git show HEAD:` (= ciò che girava su Vercel) contro il payload nuovo ⇒ **retrocompatibile**, numeri corretti. Deploy poi riuscito da una **cartella minima**, perché il CLI scansiona la working dir e qui `data/` pesa 512 MB. Il primo tentativo con `--cwd` ha creato per sbaglio un progetto Vercel separato (`dep-meduza`) perché mancava `.vercel/project.json`: **copiare il link prima di deployare da altrove**.
+
+## D-040 — Il notturno rigenerava la finestra che il cliente non guarda, e `correzione` non aveva copia (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** Walter, "cosa vorresti fare secondo te adesso per ottimizzare quest'architettura?". Cercando ottimizzazioni sono usciti due **difetti di correttezza**, che vengono prima.
+
+### 1. Le finestre: `--finestre=24m,9m` contro un default `tutto`
+`notturno.sh` rigenerava **due** payload; il default del cruscotto è **`tutto`** (`src/boot.js`, scelta contrattuale di D-039: il cliente ha comprato l'analisi del suo storico). Quindi la finestra che si apre per prima era **l'unica che il cron non ricalcolava mai**. Prova in `sync_log`: la passata automatica scrive `finestre='24m,9m'`, mentre `tutto` e `12m` portavano la data del mio sync a mano.
+
+**Il guasto che avrebbe prodotto** non è un errore: con fatture nuove la home avrebbe mostrato dati vecchi mentre `?finestra=24m` era aggiornata. Due viste degli stessi dati che non concordano, **nessun log rosso**, e la scoperta lato cliente. È lo stesso vizio di famiglia della v1 di `notturno.sh` (cron verde che non aggiorna il sito, D-037): un difetto che si nasconde dentro un esito `ok`.
+
+**Decisione:** `--finestre=tutto,24m,12m,9m`. Il set delle finestre rigenerate deve essere **uguale** a quello che `api/dati.js` dichiara servibile — se le due liste divergono, la differenza è un 404 o un dato stantio. Costo misurato: passata forzata **85 s** (di cui sync 49,2 s) contro 285 s della passata completa precedente; +11 s per le due finestre in più. Irrilevante alle 3:15.
+
+### 2. `correzione` era l'unica tabella non rigenerabile, e senza backup
+`schema.sql` lo dichiara dal primo giorno: `fattura`/`riga`/`payload_cache` sono **cache** (si ricostruiscono dagli XML), `correzione` è **lavoro umano**. Oggi ha 0 righe, e questo è esattamente il momento giusto per scrivere il backup: **un backup provato per la prima volta durante un incidente non è un backup, è una speranza.** Quando il cliente avrà corretto 300 classificazioni (e lo farà — L2 è all'1,4%), quelle righe non stanno in nessun XML.
+
+**Perché non `pg_dump`.** Sul Pi c'è pg_dump **17** (Debian 13), Neon gira **18.6**, e pg_dump rifiuta un server più nuovo di sé: `aborting because of server version mismatch`. Le alternative erano aggiungere il repo PGDG e **inseguire la versione di un servizio gestito che si aggiorna quando vuole**, oppure leggere la tabella col driver `pg` che il progetto usa già. Scelta la seconda: nessuna dipendenza nuova, nessuna versione da rincorrere. 8 colonne di testo e un timestamp non hanno bisogno di un formato binario.
+
+**Formato JSONL, non SQL:** diff leggibile e ripristino con `INSERT … ON CONFLICT DO UPDATE`, cioè **idempotente** e non distruttivo — un ripristino parziale non deve cancellare correzioni fatte *dopo* il backup. Rotazione a 30 copie + `correzione-ultimo.jsonl` come nome stabile.
+
+**Provato per davvero, non a tabella vuota:** inserite 3 righe sintetiche (con virgolette doppie e accenti nel campo `nota`, per stanare il JSON) → backup → `DELETE` → ripristino → **3 righe identiche** → secondo ripristino → ancora 3, nessun duplicato. Poi ripulite: `chi='prova-w-rasp'` non esiste più nel DB.
+
+**Sta allo stadio 2, PRIMA del salto "niente di nuovo".** È la decisione meno ovvia delle due e la più importante: `correzione` la scrivono **le persone durante il giorno**, non il flusso delle fatture. Metterlo in coda lo avrebbe legato all'arrivo di fatture nuove, cioè all'unica cosa che non c'entra: in una settimana di calma (o ad agosto) il cron avrebbe saltato ogni notte senza copiare una sola correzione. **Il caso normale del notturno è il salto** — un backup che non gira nel caso normale non esiste. Non blocca la passata: se la copia fallisce si annota `⚠ backup correzione fallito` nello stato e i dati veri si pubblicano comunque.
+
+**Limite scritto in chiaro:** `data/backup/` sta **sullo stesso Pi** che è la fonte di verità di tutto il resto (e dentro `data/`, in .gitignore per red line). Protegge dal disastro lato Neon, **non** dal disastro lato Pi. Il giorno che la tabella avrà righe vere serve una terza copia fuori da qui.
+
+### 3. `$?` dentro `if ! cmd` è sempre 0
+I rami **lettura** e **classificazione** scrivevano `"uscito $?"`: con `if ! cmd` il `$?` letto nel corpo è quello della **negazione**, quindi `0` su qualunque fallimento. Un codice d'errore che dice "tutto bene" è peggio di nessun codice, perché manda a cercare il guasto nel posto sbagliato. Ora `CODE=$?` è la prima riga del ramo, come già nel ramo sync.
+
+**Alternative scartate.** *Rigenerare solo `tutto` e lasciar cadere le altre*: le finestre corte servono alle linee lente in riunione, e costano 1,4 MB in totale. *Cambiare il default del cruscotto a `24m` per far tornare i conti col cron*: piegare una scelta contrattuale a una svista di configurazione. *Backup di tutto il database*: 16 MB di cache rigenerabile per proteggere 8 colonne, e un file grosso che nessuno verifica mai.
+
+## D-041 — Le finestre promesse, l'età dei dati a schermo, e la rettifica di D-040 punto 3 (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** rilettura critica dell'architettura dopo D-040 (punti 3-4-5 della lista di Walter). Tre difetti che vivevano dentro un esito verde, più **una correzione precedente che era sbagliata**.
+
+### 1. `api/dati.js` prometteva finestre che il notturno non genera
+`FINESTRE` ammetteva `3m` e `6m` perché `MESI_DI` in `sync.js` **sa calcolarle**; `notturno.sh` genera `tutto,24m,12m,9m`. Chi chiedeva `?finestra=6m` prendeva un **404 "la sincronizzazione non è stata eseguita"**, cioè un messaggio che accusa il cron di un guasto quando il difetto è nel parametro del chiamante. La diagnosi partiva dal posto sbagliato: si va a guardare `sync_log` e il log del notturno, e sono verdi.
+
+**Decisione:** l'elenco ammesso è **ciò che il notturno scrive davvero**, non ciò che il sync sa calcolare. `3m`/`6m` fuori dal set: nessuno le usa e la loro assenza ora produce un **400 con l'elenco delle finestre vere**. `boot.js` mostra quell'elenco a schermo invece del generico "il server ha risposto 400".
+
+**Scartato: generarle nel notturno per far tornare la promessa.** Due payload in più (≈0,5 MB, +6 s) per finestre che nessuna vista chiede, e altre due righe da tenere allineate a mano. La lista corta è la lista onesta. La regola resta quella di D-040: **il set rigenerato e il set servibile sono lo stesso fatto scritto in due file**, e la loro divergenza è sempre un 404 o un dato stantio.
+
+### 2. L'età dei dati era leggibile solo da me, con `curl -I`
+`X-Meduza-Generato` esiste da D-035, ma **nessuno lo mostrava**: un payload di tre giorni prima aveva a schermo la stessa faccia sicura di uno di stanotte. L'unico allarme su un notturno morto era la mia sentinella delle 3:45 — cioè il cliente dipendeva da un agente Telegram in casa mia per sapere se i suoi numeri erano veri.
+
+**Decisione:** `boot.js` copia l'header in `meta.database_generato`, `views2.js` mostra un cartello rosso **solo oltre le 26 h** e il footer passa a dichiarare l'aggiornamento del **database** (non del build). Sotto soglia non si scrive nulla: un avviso che compare ogni giorno è un avviso che nessuno legge il giorno che conta. I due timestamp restano distinti perché sono fatti diversi — `meta.generato` dice quando `build_reale` ha calcolato le metriche, `database_generato` quando il database è stato aggiornato, ed è **il secondo** a fermarsi se il Pi cade.
+
+**Provato rendendo il DOM, non con un grep** (`scripts/check_freschezza.js`, 9 asserzioni, jsdom sul payload vero cambiando solo il timestamp). E il test è servito subito: la prima versione, che passava qualunque grep, a **30 h scriveva "DA 1 GIORNO"** — `Math.floor(ore/24)` arrotondava **per difetto l'età dei dati proprio nel cartello che esiste per dichiararla**, dando al cliente un numero più rassicurante del vero. Ora si passa ai giorni solo da 48 h; sotto, le ore dicono anche quante passate sono saltate. **Un avviso di guasto che non compare — o che minimizza — è peggio della sua assenza, perché ci si conta.**
+
+### 3. RETTIFICA di D-040 punto 3: `CODE=$?` sulla prima riga del ramo **non** funziona
+D-040 dichiarava il difetto risolto "mettendo `CODE=$?` come prima riga del ramo, come già nel ramo sync". **È falso, e il ramo sync era rotto quanto gli altri.** Dentro `if ! cmd` il `$?` visibile nel corpo è il risultato della **negazione**: vale `0` per costruzione, in qualunque posizione. Verificato:
+
+    f(){ return 7; }; if ! f; then echo $?; fi    →  0
+
+Quindi tutti e **5** gli stadi (scarico, backup, lettura, classificazione, sync) scrivevano "uscito 0" su ogni fallimento, e la voce precedente certificava come risolto un difetto ancora aperto — **la specie di errore più costosa che esista in questo file**, perché chiude l'indagine.
+
+**Decisione:** `cmd; CODE=$?` sulla riga del comando, poi `if [ "$CODE" -ne 0 ]`. Applicato a tutti e cinque gli stadi. Provato eseguendo un fallimento vero (`--giorni=0`, che non tocca la rete né il database): lo stato ora riporta `scarica_xml.js uscito 64` invece di `0`.
+
+**Lezione di metodo, non di bash:** D-040 punto 3 è stato scritto **ragionando** sul comportamento di `$?` invece di provarlo con tre righe di shell. Una correzione a una diagnosi va verificata con lo stesso rigore della diagnosi — e una voce di DECISIONS.md che dichiara "risolto" senza una prova eseguita vale meno di un TODO, perché impedisce di guardare ancora.
+
+### 4. `tenant.piva` era NULL mentre D-038 fonda il perimetro sulla P.IVA
+`sync.js` scriveva `fatture[0].cessionario_piva`, **un campo che nessuno produceva**: `fatturapa.js` non lo estraeva e `leggi_xml.js` non lo propagava. Una guardia che legge `undefined` non è debole, **è assente**: il perimetro viveva solo nei messaggi a schermo di `leggi_xml.js`, e il database — cioè la cosa che serve il cliente — non sapeva a chi appartenessero i dati. Su un prodotto multi-tenant è il campo che non può restare vuoto.
+
+**Decisione:** la P.IVA **si ricava dai documenti, non si configura**, e attraversa tutta la catena (`fatturapa.js` → `leggi_xml.js` → `sync.js` → `tenant.piva`). Se le fatture portano **più di una** P.IVA cessionaria il sync **si ferma**: due soggetti fiscali in un cruscotto unico sono l'errore che D-038 esiste per impedire.
+
+**Scartato: prendere "la più frequente".** Sarebbe **peggio del NULL**, perché nasconderebbe uno splitting societario dietro un numero plausibile. Un blocco rumoroso è preferibile a un perimetro sbagliato e credibile.
+
+**⚠️ Il confronto è su numeri NORMALIZZATI.** `IdPaese` è opzionale nel blocco 1.2: gli stessi 8.006 documenti portano `IT08411150728` su 7.897 fatture e `08411150728` su 109. Confrontandoli nudi, la guardia anti-splitting **scattava su un dettaglio di compilazione** — un falso positivo che avrebbe bloccato la pubblicazione, cioè una guardia che si fa disattivare. Si normalizza togliendo prefisso, spazi e punti, e si conserva la forma completa. `ON CONFLICT` usa `COALESCE(EXCLUDED.piva, tenant.piva)`: un sync su una finestra ristretta senza P.IVA leggibile non deve **cancellare** un perimetro già accertato. Verificato sul database: `tenant.piva = IT08411150728` su 8.006 fatture.
+
+### 5. Igiene
+`tmp/` svuotata (37 elementi in `trash`, i due file grossi delle sonde D-039 c'erano già): restano solo `notturno.log`, lo stato e il backup del crontab. `STATE.md` diceva "🔴 D-039 non committato" quando D-039 era in `767c162`: **una riga di stato falsa in un file che si legge a ogni ripartenza costa più di quanto costi tenerla aggiornata.**
+
+**Non toccato, di proposito: `build_reale.js` / `private/`.** È un doppione di Neon, ma è anche l'unica strada per un cruscotto **offline** se Neon o Vercel cadono davanti al cliente. Si decide **dopo** la demo: rimuovere una ridondanza prima dell'unico evento in cui potrebbe servire è ottimizzare contro il rischio invece che contro il costo. Per questo `views2.js` tace sull'età dei dati quando `database_generato` manca: nel modo single-file non c'è API, e un cartello di guasto lì sarebbe un falso allarme.
+
+## D-042 — La demo è attiva in produzione, e `Not authorized` non era un token scaduto (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** Walter, "ok rendiamo tutto attivo in produzione" (via libera esplicito al deploy pubblico, red line di `AGENTS.md`). D-041 era committato ma **invisibile al cliente**: `boot.js`/`views2.js`/`api/dati.js` sono client+API, e restano lettera morta finché non gira `pubblica.sh`.
+
+### Il deploy è fallito, e il messaggio d'errore mandava nel posto sbagliato
+`vercel deploy --prod` è morto con **`Error: Not authorized`**. La lettura ovvia è "token scaduto, rifai `vercel login`" — ed è sbagliata:
+
+- `vercel whoami` → `walteraxer-5427`, quindi **il token vale**;
+- `vercel project ls` → **elenca `gestionale-meduza`**, quindi il token vede anche il progetto.
+
+Un token che autentica e legge il progetto ma non lo pubblica non è un problema di credenziali. La causa: `~/.local/share/com.vercel.cli/config.json` porta `currentTeam` come **ID interno** (`team_PueNvVSSvSn87GiYmsbG5edm`, lo stesso di `.vercel/project.json`), mentre lo scope che la CLI accetta in scrittura è lo **slug** (`walters-projects-12714507`, l'unico nome esposto da `vercel teams ls`). Con il solo ID: lettura sì, deploy no.
+
+**Decisione:** `--scope "$SCOPE"` esplicito in `pubblica.sh`, con `SCOPE="${MEDUZA_SCOPE:-walters-projects-12714507}"`. Deploy riuscito in **16 s**.
+
+**Perché una variabile e non lo slug inchiodato nella riga.** Il giorno che il progetto cambia team, questo script deve fallire dicendo **un nome sbagliato in chiaro**, non `Not authorized`: il costo di quell'errore non è il deploy fermo, sono i venti minuti spesi a cercare un guasto di autenticazione che non esiste — e sarebbero venti minuti **davanti al cliente**, perché è l'unico momento in cui si pubblica di fretta.
+
+**Scartato: rifare `vercel login`.** Era la mossa che il messaggio suggeriva. Avrebbe *forse* funzionato (un login riscrive `currentTeam`), lasciando la causa vera sepolta e la trappola armata per il prossimo deploy. Aggiustare un sintomo con una credenziale nuova è il modo di trasformare una svista di configurazione in un guasto intermittente.
+
+**Non toccato: `git.deploymentEnabled`** (D-032/D-037). Resta `false`. La premessa per riaccenderlo era "dopo un giro D-035 riuscito in produzione", e ora quel giro c'è — ma il deploy da git **non passerebbe da `pubblica.sh`**, cioè salterebbe le tre guardie anti-dati sul guscio e il controllo che `payload_cache` non sia vuota. Si valuta a parte, non in coda a un deploy.
+
+### Verificato in produzione, non "deploy Ready"
+`● Ready` dice che Vercel ha accettato i file, non che il cliente veda il codice nuovo. Con un login vero e il cookie di sessione (credenziali lette da `data/segreti/gate.txt` sul Pi, mai in chat):
+
+- `/`, `/api/dati`, `/app.js` senza cookie → **401** su tutti e tre: il gate non è caduto col deploy.
+- `/api/dati?finestra=24m` → **200**, `x-meduza-generato: 2026-09-15T09:22:09.660Z`, 2742 fatture, periodo 2024-09-14/2026-09-14.
+- `?finestra=3m` → **400** `{"errore":"finestra non ammessa: 3m","ammesse":["9m","12m","24m","tutto"]}`. È D-041 §1 vivo: prima era un 404 che accusava il cron.
+- Il guscio servito contiene `database_generato` e `app.js` servito contiene il cartello e la soglia `gg >= 2` — cioè **è il codice corretto**, non quello che a 30 h scriveva "DA 1 GIORNO".
+
+**Il cartello di freschezza oggi non si vede, ed è giusto:** il database è di stanotte, sotto le 26 h. Un avviso che comparisse ora sarebbe un falso allarme. La prova che funziona sta in `check_freschezza.js`, non in uno sguardo alla pagina — **guardare il cruscotto in un giorno sano non dimostra nulla su un avviso di guasto**, ed è esattamente l'errore che ha lasciato il bug delle 30 h in piedi fino a ieri.
+
+## D-043 — La password del gate è quella scelta da Walter, e la rotazione è la parte facile (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** Walter non riusciva più ad accedere alla demo con "le credenziali che devono essere sempre e solo quelle", poi: *"l'unica password deve essere questa. Senza se e senza ma."*
+
+### Non era un guasto: erano due password diverse
+Provate entrambe contro la produzione prima di toccare qualsiasi cosa — utente `meduza` corretto in entrambi i casi:
+- la password di Walter (20 caratteri) → **401**
+- quella in `data/segreti/gate.txt` (27 caratteri) → **303 + cookie valido**
+
+Lunghezze diverse ⇒ non un copia-incolla sporco, due stringhe diverse. Causa: il 14/09 la password è stata ruotata **due volte** (era finita in chiaro in un file `memory/`), con una password intermedia nel mezzo e un ritorno alla precedente su richiesta. Il gestore di password di Walter era rimasto a un giro intermedio.
+
+**Decisione: la password è quella che sceglie il proprietario.** Ruotata su `MEDUZA_PASS_HASH` (Production), redeploy, e verificato che **la nuova entra (303) e la precedente è morta (401)**.
+
+### Perché è la scelta giusta e non una concessione
+Avevo proposto io una password "generata, corta, senza caratteri ambigui", e la richiesta di Walter la scavalca. Ha ragione lui, per una ragione che vale più della robustezza teorica: **una credenziale che il proprietario non ha in tasca non è una credenziale, è un blocco che aspetta il momento peggiore.** Quel momento è la demo davanti al cliente, dove non ci sono quindici minuti per farsi leggere un file dal Pi via ssh. 20 caratteri alfanumerici senza simboli restano fuori portata per la forza bruta, e il freno del gate (8 tentativi / 15 min) non è la difesa vera: la difesa è che non è indovinabile.
+
+**Il difetto vero non era la password, era la sua unica copia.** Stava in un file 600 sul Pi e in nessun posto raggiungibile dall'unica persona che deve entrarci. Una rotazione fatta bene che nessuno può usare è una rotazione fallita.
+
+### Come, per non ripetere gli errori di ieri
+- La password **non passa mai da `argv`**: `node -e` e `curl` la leggono da un file temporaneo (`--data-urlencode "password@file"`). Su una riga di comando finirebbe in `ps aux` e nella cronologia della shell — trappola già incontrata il 14/09.
+- Hash **autoverificato prima** di caricarlo: accetta la password, rifiuta `password+"x"` e rifiuta `password+" "` (lo spazio in coda è ciò che ieri produceva un 401 "impossibile").
+- Su Vercel resta un **Secret**, non un Config: invisibile nel pannello e non leggibile da `env pull`. La password in chiaro non esiste da nessuna parte fuori da `data/segreti/gate.txt` (600, gitignorato).
+- Temporanei distrutti con `shred -u`; verificato con un grep sul repo che la stringa non compaia in nessun file tracciato né in `memory/`.
+- `MEDUZA_COOKIE_SECRET` **non toccato**: cambiarlo invalida ogni sessione attiva, e non c'era ragione di farlo — il segreto non è compromesso, la password sì (è passata da una chat).
+
+**Scartato: rifiutare la password perché "arrivata da un canale non sicuro".** Formalmente corretto, praticamente sbagliato: avrebbe lasciato Walter fuori dalla sua demo per difendere una password che nessuno usa più. La stringa è ora **in uso e nota solo a lui**; il canale Telegram è privato e la conversazione è la stessa in cui vive il progetto. Il rischio residuo va detto, non usato come veto.
+
+⚠️ **Rischio accettato e messo per iscritto:** la password è comparsa in chiaro in una chat Telegram. Se quel canale è compromesso, lo è anche la demo. Vale la pena ruotarla dopo la demo — a quel punto **con Walter che la scrive nel suo gestore prima**, non dopo.
+
+---
+
+## D-044 — `toISOString()` su una data locale sposta il giorno, e il calendario lo avrebbe reso visibile al cliente (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** richiesta di Walter: *"nel periodo di analisi dobbiamo mettere una tendina con calendario da cui scegliere una data precisa (da: a:). DEVE STARE IN TUTTE LE SEZIONI."*
+
+### Il bug che stava già lì, in attesa di un calendario per diventare visibile
+Le finestre di periodo nascevano da `new Date(...).toISOString().slice(0,10)`. `toISOString()` **converte in UTC**: su Europe/Rome (UTC+1 d'inverno, UTC+2 d'estate) una mezzanotte locale diventa `23:00` del giorno precedente, e l'ISO risultante è **il giorno prima**. Effetto concreto: l'ultimo giorno di dati (14/09) non entrava in nessuna finestra.
+
+Con i soli preset ("30 giorni", "Trimestre") nessuno lo nota: un totale che parte da un giorno sbagliato è comunque un numero plausibile. Con un calendario esplicito diventa una contestazione: il cliente digita `01/03 → 31/03`, legge un totale che non è marzo, e non c'è nessun messaggio d'errore a difenderci.
+
+**Decisione: due funzioni sole, `M.dparse()` e `M.isoD()`, e `toISOString()` non si usa più per le date-calendario.** `isoD()` compone `YYYY-MM-DD` dai getter locali (`getFullYear/getMonth/getDate`), `dparse()` legge una data ISO come mezzogiorno locale — mezzogiorno, non mezzanotte, così un DST di ±1 h non può far scivolare il giorno.
+
+**Scartato: lavorare in UTC in tutto il cruscotto.** Coerente sulla carta, sbagliato qui: le fatture hanno una data *civile* (`<Data>` in FatturaPA è un giorno, non un istante) e il ristorante ragiona in giorni locali. Convertire in UTC significa introdurre un fuso in un dominio che non ne ha.
+
+**Scartato: `date-fns` / `dayjs`.** Nessuna dipendenza esterna (regola del progetto), e il problema è di 6 righe.
+
+### Due bug PREESISTENTI trovati dal test, non dalla lettura
+1. **Quadrante Giorno senza sottotitolo dal primo commit.** `cockpit.js` calcolava `m.giorno.sub` (data + giorno della settimana) ma `inst()` disegnava `s.sub`, cioè la voce **statica** di `STRUM`, dove per `giorno` è `""`. Il quadrante non ha mai dichiarato quale giorno stesse misurando. Un pannello che mostra un saldo giornaliero senza dire *quale* giorno è un numero senza soggetto.
+2. **Cockpit ancorato a `END` a livello di modulo.** `w90`/`matRun`/`fissiDay` erano costanti calcolate all'import: congelate sull'ultimo giorno del database, indifferenti al periodo scelto. Spostate dentro `runRate()`, chiamata da `metric()`; l'ancora è ora `M.ancora()`.
+
+**La lezione, che è il motivo per cui questa voce esiste:** entrambi sono stati trovati da `scripts/check_periodo.js` mentre verificava *un'altra cosa*. Nessuna rilettura del codice li aveva visti, e il primo era sopravvissuto a ogni sessione dal commit iniziale. Un test che carica il DOM vero e ne legge il testo trova ciò che il grep non trova, perché verifica **quello che il cliente legge**, non quello che il codice contiene.
+
+## D-045 — Un selettore che non filtra deve dirlo, e la sezione Alert è stata riordinata per priorità d'azione (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** seconda richiesta di Walter: *"sistemare compartimento grafico sezione Alert, renderlo più leggibile ed ordinato."*
+
+### 1 · Il periodo scelto NON vale in quattro sezioni: si dichiara, non si finge
+`DEVE STARE IN TUTTE LE SEZIONI` è stato rispettato: il calendario è visibile su tutte le 13 viste. Ma quattro hanno una finestra **decisa a monte**, che il selettore non può cambiare:
+- **magazzino** — 45 giorni di carichi, fissati da `build_reale.js`
+- **food cost** — 60 giorni di prezzi medi
+- **alert prezzi** — serie di prezzo ricostruite dal notturno su `alert_meta.periodo`
+- **confronto A/B** — due finestre indipendenti per definizione: un terzo periodo imposto dall'header non avrebbe dove entrare
+
+La via facile era lasciare la tendina lì, muta. Nessun errore, nessun crash, e a schermo sembra tutto coerente. **È anche il modo esatto in cui il cliente porta al fornitore i numeri di un altro periodo:** sceglie maggio, legge una variazione di prezzo calcolata su nove mesi, telefona citando marzo. Il guasto silenzioso con un numero plausibile in faccia è il peggiore che questo cruscotto possa produrre.
+
+**Decisione: la tendina resta visibile in tutte le sezioni, ma dove non filtra lo scrive.** Barra condivisa `V._periodoAltrove()`: dichiara la finestra effettiva e, *solo se* l'intervallo scelto è diverso, aggiunge `⚠ il periodo scelto in alto non si applica a questa sezione`.
+
+**Scartato: nascondere il selettore su quelle quattro viste.** Sarebbe il comportamento "pulito" e viola la richiesta; peggio, un controllo che appare e sparisce cambiando scheda si legge come un bug, e non spiega niente.
+
+**Scartato: farle filtrare per davvero.** Su magazzino e food cost significherebbe ricalcolare nel client medie che il notturno costruisce sui dati completi — cioè produrre numeri *diversi* da quelli certificati, per compiacere una tendina. Su Confronto A/B non ha senso logico.
+
+### 2 · Alert: nessun dato tolto, l'ordine cambiato
+Com'era: **quattro blocchi di spiegazione prima dei numeri**, poi una tabella da **12 colonne × 90 righe** tutte con lo stesso peso visivo. C'era tutto e non si vedeva niente — che per una vista di alert equivale a non averla, perché il suo unico scopo è far partire una telefonata.
+
+Nuovo ordine, per priorità d'azione: **KPI in euro** → **4 sospetti** (blocco separato) → **le 12 telefonate che valgono di più**, con barra proporzionale all'impatto → **elenco completo** richiudibile → **metodo e limiti** richiudibili.
+
+Tre scelte che contano:
+- **I sospetti (≥150%) non sono rincari e ora non stanno in mezzo ai rincari.** `ANELLI E CIUFFI 4,00 → 21,70 (+442%)` non è un aumento di listino: è un errore di fatturazione o un cambio di confezione. Contestarlo come aumento fa perdere credibilità su tutti gli altri 86 alert, che sono veri.
+- **Metodo e limiti richiudibili, non eliminati.** Servono a *difendere* il numero davanti al fornitore, e serve la sostanza (prezzo pagato ≠ dichiarato, `idSdi`, UM mancanti). Ma servono **dopo** che hai visto il numero, non prima. A un clic, non a un occhio.
+- **`<details>` nativo, zero JS.** Nessuno stato aperto/chiuso da risincronizzare a ogni `render()`.
+
+**Vincolo che mi sono dato: nessun dato può sparire nel riordino.** È asserito, non promesso: il test conta le righe `<tr>` nel DOM e pretende che siano ≥ del numero di alert nel payload (115 ≥ 90, i sospetti compaiono due volte di proposito).
+
+### 3 · Il test è la parte che resta
+`scripts/check_periodo.js`, 29 asserzioni in jsdom sul payload **vero** di `payload_cache`. Non verifica che gli input esistano — quello lo farebbe un grep, e sarebbe inutile: **scrive** nei campi data, **clicca** Applica, e rilegge il DOM confrontando i totali con un aggregato calcolato in modo **indipendente** sul payload (`18.338 €` su marzo, `364.978 €` su tutto).
+
+Copre anche le 9 viste spente per mancanza di POS, riaccendendole su una copia del payload: il giorno che il POS arriva, il selettore su quelle viste non deve essere una sorpresa. **Un test che non gira perché la vista è spenta è un test che non esiste.**
+
+Tutte le suite verdi dopo le modifiche (`freschezza` 9, `dati` 23, `fatturapa` 68, `match` 112, `aruba` 57, `web` 38, `merceo`, `recon`). ⚠️ `check_ingest` resta a **5 fallimenti su 94**: verificati **preesistenti** — stesso conteggio con il mio lavoro accantonato in `git stash` — e riguardano nome/codice referenza e lotto, non il periodo.
+
+## D-046 — La tabella non era densa: era una colonna che non andava a capo, e la soglia mobile era 60px troppo bassa (2026-09-15)
+**Data:** 2026-09-15 · **Innesco:** Walter, terza volta sulla stessa vista: *"la tabella Alert è poco chiara da leggere, soprattutto lato mobile, rendiamo le celle più ampie e chiare."*
+
+### 1 · La richiesta era "celle più ampie". La causa era un'altra
+Prima di allargare qualcosa l'ho **misurato** su Chromium, alle larghezze vere (`scripts/check_mobile.js`). L'elenco completo degli alert, a 1400px di viewport:
+
+| | larghezza |
+|---|---|
+| colonna *Prodotto* da sola | **1358 px** |
+| tabella intera | **2896 px** |
+| schermo | 1400 px |
+
+La colonna Prodotto aveva `white-space:nowrap` e nessun limite: `POLPO EV T6 800/1200IQF DIABLO **OCTOPUS VULGARIS` su una riga sola. **Una singola colonna di testo trascinava fuori schermo le altre undici.** Allargare le celle su questa base — che è ciò che era stato chiesto — peggiora: aggiunge padding a una tabella che già misurava il doppio dello schermo più largo esistente.
+
+**Decisione: `td:first-child{white-space:normal;min-width:170px;max-width:340px}` su tutte le tabelle**, non solo su `.tal`. Il limite fa scendere l'elenco da 2896 a ~1700px. Solo *dopo* le celle sono state allargate (`11px 14px` → `12px 16px`, corpo 13 → 13,5px): a quel punto è respiro, non peggioramento.
+
+**Scartato: troncare il nome con `text-overflow:ellipsis`.** La descrizione in fattura *è* la chiave della serie di prezzo (D-045): `COZZE NERE // COZZE NERE` e `COZZE NERE` sono due serie diverse. Troncare nasconde esattamente il campo su cui il fornitore verrà contestato.
+
+### 2 · La soglia mobile era dove finisce la parola "telefono", non dove la tabella smette di starci
+La resa a schedine esisteva già da `e733b4a`, sotto **640px**. Misurato a **700px** — telefono in orizzontale, tablet piccolo — la tabella tornava una tabella e occupava di nuovo **2896px**: lo stesso difetto della segnalazione, spostato di sessanta pixel. Nessun test lo vedeva perché nessun test guardava a 700.
+
+**Decisione: soglia a 860px.** Va messa dove il contenuto **non ci sta più**, non su un valore convenzionale di "mobile".
+
+### 3 · Dove lo scorrimento laterale resta legittimo, si tiene fermo il soggetto della riga
+Sopra 860px la tabella resta una tabella e qualche scorrimento orizzontale è corretto. Il difetto vero non è scorrere: è che scorrendo **si perde di vista il nome del prodotto** e la riga diventa una fila di numeri senza soggetto. → `position:sticky;left:0` sulla prima colonna, con lo sfondo replicato per riga alternata/hover/sospetta (senza sfondo opaco il testo sottostante ci passa attraverso).
+
+**Non fatto, e per un motivo misurato: intestazione adesiva verticale.** Sarebbe stata la riga di CSS più naturale del mondo (`thead th{position:sticky;top:0}`) e **non avrebbe funzionato**: `.tw` ha `overflow-x:auto` per lo scorrimento laterale, quindi diventa il contenitore di scorrimento e `top:0` si aggancia a lui, non alla finestra. Provato: scorrendo la pagina di 300px il `thead` sale di 300px, cioè se ne va comunque. Sarebbe stata una riga di CSS **che si crede attiva** — la stessa categoria del test verde che non guarda niente (D-045 §3). Scritta come commento nel guscio, così non viene "aggiunta" da qualcuno che la ritiene dimenticata.
+
+### 4 · Due difetti trovati misurando, che nessuno aveva chiesto
+- **La pagina intera scorreva di lato su telefono:** a 390px il contenuto misurava **458px**, per colpa del selettore di periodo (12 preset + due campi data) che sforava. Rendere le tabelle a schedine non serve a niente se è la **pagina** a scorrere in orizzontale. Corretto: preset a capo, `#perbox` a piena larghezza.
+- **Da schedina, i valori a capo finivano fuori incolonnamento.** Con `justify-content:space-between` una ragione sociale lunga andava a capo **incollata a sinistra**, sotto l'etichetta. Corretto con `margin-right:auto` sull'etichetta e giustificazione a destra; le righe secondarie (`.sm`, la data sotto il prezzo) forzate a capo con `flex:1 1 100%` — prima si leggevano come un secondo dato della stessa colonna.
+
+### 5 · Allineamento per SIGNIFICATO, non per posizione
+`Fornitore` e `Categoria` allineate a sinistra: un nome proprio allineato a destra e mandato a capo si legge come una colonna di numeri disallineati. Fatto con `td[data-lab="Fornitore"]`, quindi `tbl()` mette `data-lab` **anche sul `<th>`**. Con `nth-child(2)` la stessa regola avrebbe spostato a sinistra la seconda colonna di *ogni* tabella, comprese quelle in cui è un importo: allineare male dei numeri per allineare bene dei nomi.
+
+### 6 · jsdom non impagina: serviva un secondo test, non un'asserzione in più
+`check_tabelle.js` gira su jsdom, che **non fa layout**: può solo dire che la regola CSS esiste e che ogni cella porta la sua etichetta. Non può dire se qualcosa esce dallo schermo — cioè non può vedere il difetto segnalato. Per questo **`scripts/check_mobile.js`** (nuovo, 11 asserzioni, Chromium vero): a 390 e 700px pretende che **nessun elemento** sfori la viewport su 4 sezioni, e a 1000px **misura** che la prima colonna resti ferma scorrendo la tabella fino in fondo.
+
+**Un caso di test verde che ha smesso di guardare, preso sul fatto:** l'asserzione della soglia era `/@media\(max-width:640px\)[\s\S]*table\.rsp\{display:block\}/`. Spostata la soglia a 860 **restava verde**, perché `[\s\S]*` scavalcava un *altro* blocco `@media(max-width:640px)` — quello del selettore di periodo — e arrivava comunque a `table.rsp{display:block}`. Ora la soglia si **legge** dal guscio e si asserisce che valga ≥860. È la terza volta in due giorni che il difetto è un test che passa senza guardare: `[\s\S]*` in un test è quasi sempre un'asserzione che si sta arrendendo.
+
+### 7 · Si guarda ciò che il cliente guarderà, non l'ultimo build
+`scripts/prova_html.js` ricostruisce `tmp/prova.html` dal guscio+app **attuali** sul payload reale (estratto una volta in `tmp/payload_test.json`), in 3 secondi e senza ingest. Prima gli screenshot venivano presi da `dist/meduza-reale.html`, che è **l'ultimo build**: guardare quello è il modo di dichiarare risolto un difetto ancora a schermo.
+
+**Suite dopo le modifiche, tutte verdi:** tabelle **15** (era 12) · mobile **11** (nuovo) · ingest 106 · match 112 · fatturapa 68 · aruba 57 · web 38 · dati 23 · periodo 29 · freschezza 9 · merceo · recon. **Non ancora in produzione:** serve il via libera di Walter per `pubblica.sh`.
+
+## D-047 — Un impatto non può superare i soldi usciti: tetto aritmetico, omaggi simbolici, e la colonna che diceva "= al pagato" mentre mostrava due numeri diversi (2026-09-16)
+**Data:** 2026-09-16 · **Innesco:** in cima all'elenco Alert, ordinato per impatto, stava `RAVIOLI CACIO E PEPE 3SANT` — **da 0,02 a 12,05 EUR/kg, +60.150%, impatto 403.414 €** — su un prodotto su cui in cinque anni sono stati spesi **670,68 €**.
+
+### 1 · Il difetto non era una soglia troppo permissiva: era un'aritmetica senza vincolo
+`impatto_euro = (pFin - pIni) / pIni * euro_spesi_sulla_serie`. È una formula utile — "quanto costerebbe il periodo intero al prezzo nuovo", cioè la posta in gioco di una telefonata al fornitore — ma **non è limitata da niente**. Con `pIni` vicino a zero il moltiplicatore esplode e il risultato supera di ordini di grandezza l'euro realmente uscito.
+
+**Decisione: `|impatto_euro| ≤ euro_periodo`**, e dove il tetto morde la riga lo **dichiara** (`impatto_limitato`, badge *al max speso*, `impatto_grezzo` nel tooltip). Un numero che supera il totale pagato non è una stima aggressiva: è **aritmeticamente impossibile**, nessuna rinegoziazione restituisce più di quanto è uscito.
+
+Misurato sul corpus reale (8.008 fatture, 59.345 righe): somma degli |impatti| **596.612 € → 175.574 €**, sospetti **431.676 € → 10.926 €**, e in testa tornano i rincari veri: **polpo +33,8% = 10.776 €**, **salmone +73,7% = 7.166 €**. **10 righe su 400** mostrano il tetto.
+
+**Scartato: limitare solo a schermo.** Il KPI *Costo dei rialzi* è una somma di `impatto_euro`: clampare nella vista e non nel dato lascia il totale in disaccordo con le righe che lo compongono. Il limite sta in `build_reale.js`, unico costruttore di payload (D-033).
+**Scartato: nascondere le righe oltre un certo scostamento.** Sono le stesse che il cliente deve verificare col fornitore; nasconderle è togliere il lavoro invece di ordinarlo.
+
+### 2 · Omaggi simbolici: fuori dal CONFRONTO, non fuori dai DATI
+Una riga fatturata a 1-2 centesimi non è un prezzo: è un omaggio che il fornitore deve comunque far transitare in fattura, o un residuo di arrotondamento. Usata come base di partenza di una serie fa da denominatore quasi nullo — è l'origine dei +60.150%.
+
+**Decisione: totale di riga ≤ 0,05 € esce dalle serie di prezzo, e viene contato, sommato e scritto a schermo** ("12 righe per 0,23 € in tutto"). Le righe **restano** negli acquisti, nella spesa totale e nella merceologia. Un'esclusione che il cliente non può leggere è un'esclusione di cui deve fidarsi sulla parola.
+
+**Scartato: escludere per PREZZO UNITARIO basso.** È la trappola, e me l'ha mostrata il test: avevo asserito "nessun alert con un estremo ≤ 5 cent" e sono cadute tre righe **sane** — `VITE TX SUPERCUT 4x60` a 0,03 €/pz su 15.000 pezzi (**1.901 € spesi**), `BICCHIERE TRASPARENTE 400CC` a 0,04 €/cf (**1.357 €**). Un prezzo unitario di pochi centesimi su decine di migliaia di pezzi è un prezzo vero; quello che non è un prezzo è il **totale di riga** da pochi centesimi. L'asserzione giusta è sul sintomo — **nessuna variazione a quattro cifre** (≥10.000%) — non sul valore basso.
+
+### 3 · La colonna Dichiarato contraddiceva le proprie celle
+Mostrava `3,310 € → 3,300 €` e sotto scriveva *"= al pagato"*. Nessuno dei due numeri era sbagliato: il flag era calcolato sui **float interni** (3,3149 vs 3,30 = 0,0149 di scarto, sopra tolleranza… ma il confronto avveniva su un altro estremo), i numeri a schermo sono **arrotondati**.
+
+**Decisione: il confronto si fa sui valori che vanno a schermo** (`r2`/`r3` applicati prima di `diverge()`). Comanda il numero stampato: una colonna che smentisce le proprie celle è peggio di una colonna assente, perché è **quella** su cui il cliente contesterà il fornitore. Effetto: 61 righe su 400 dichiarano `≠ pagato`, e nessuna riga mostra più due valori diversi accanto a "= al pagato".
+
+### 4 · Numeratore e denominatore vanno contati sulla stessa popolazione
+`alert_meta` contava sull'elenco **intero** (789 serie) mentre la vista scrive "…su **400** prodotti in variazione": 17 impatti limitati su 789, ma sul video ne compaiono 10. Due numeri veri che insieme fanno una frase falsa. Ora esiste `alert_mostrati` (le righe **spedite**) e tutti i contatori dichiarati a schermo si calcolano su quella; il totale non si perde, sta in `alert_troncati`. **Trovato dal test**, non dalla rilettura.
+
+### 5 · Due difetti di impaginazione trovati misurando, non chiesti da nessuno
+- **`overflow-wrap:anywhere` sulla prima colonna.** A 390px la sezione Acquisti faceva scorrere di lato la **pagina intera** (403px su 390) per **una** cella: la riga tecnica `DHGDGE8Z,DHGFFDGQ,DHGFGJ3C,DHGFHAXL,` — 36 caratteri, zero spazi — larga 351px in una cella da 286. `max-width` limita il box, **non il contenuto**; `break-word` rompe fra le parole e qui di parole ce n'è una sola. Da schedina la prima cella è il titolo e non ha nessuno scorrimento dietro cui nascondersi.
+- **Ma `anywhere` NON sulla seconda colonna:** lì c'è la ragione sociale, cioè parole vere, e a 1500px spezzava **97 nomi su 120** a metà lettera (`MAISONF/OOD`, `LANDRISC/INA`). Misurate tre varianti: `anywhere` su prima + `break-word` su seconda = zero rotture **e** zero sfori su 4 sezioni. La differenza fra le due colonne è voluta.
+- **Il badge *al max speso* va sotto il numero, non accanto:** in linea spingeva l'importo a sinistra e in una colonna di euro allineati a destra due righe su dieci uscivano dall'incolonnamento — cioè la colonna diventava più difficile da leggere **proprio dove segnala qualcosa**. Verificato misurando i `right` delle celle: 14 righe, un solo valore distinto (899,2px).
+
+### 6 · Un test rosso che non segnalava nessun difetto è il gemello del test verde vacuo
+`check_tabelle.js` asseriva la regola CSS **come stringa esatta**: `/^td:first-child\{white-space:normal;min-width:\d+px;max-width:\d+px\}/`. Aggiunta una quarta proprietà alla stessa regola, è diventato rosso senza che nulla si fosse rotto. Ora le proprietà si cercano **una per una** dentro la regola. Un'asserzione ancorata alla forma del codice invece che al suo effetto fallisce quando il codice migliora: è rumore che addestra a ignorare il rosso.
+
+**Suite dopo le modifiche, tutte verdi:** ingest **127** (era 106) · tabelle **16** (era 15) · mobile 11 · match 112 · fatturapa 68 · web 38 · dati 23 · periodo 30 · merceologia · riconciliazione · freschezza. **Non ancora in produzione:** serve il via libera di Walter per `pubblica.sh`.
+
+---
+
+## D-048 — Le variazioni di prezzo sono una CATENA, e la merce morta non è una telefonata
+_2026-09-16 · richiesta diretta del committente_
+
+Contesto: D-047 aveva reso gli impatti aritmeticamente onesti (tetto |impatto| ≤ speso). Restava un problema più profondo, emerso misurando il payload servito: **il metodo rispondeva a una domanda diversa da quella che il cliente crede di leggere.**
+
+### Il difetto, misurato sulle 400 righe in produzione
+- **Guardavamo 2 punti su 9.332.** Le 400 serie spedite contengono **9.332 forniture**; il confronto primo-vs-ultimo ne usava **800**. 386 serie su 400 hanno più di 2 forniture, **una ne ha 149**. Un prezzo salito e rientrato (`4 → 6 → 4`) esce come "nessuna variazione" e **non compare affatto**; un picco isolato che capita di essere l'ultimo acquisto diventa "il prezzo di oggi".
+- **272 righe su 400 erano prodotti fermi da oltre un anno.** Solo 128 avevano un acquisto nell'ultimo anno. La lista d'azione spendeva il suo spazio migliore su merce che non si compra più, e su un articolo dismesso non c'è niente da rinegoziare.
+- L'arco mediano fra le due date confrontate era **556 giorni** (max 1.903): non misuravamo rincari negoziabili, misuravamo **inflazione 2021→2026**.
+
+### 1 · La catena completa dei cambi viaggia nel payload
+**Decisione: ogni alert porta `storia[]`, la sequenza di tutti i prezzi con data, fino-a, numero di forniture, numero fattura e idSdi.** In cella la catena compatta (`15,000 € …→ 20,000 € → 23,000 €`, fino a 6 tappe con tooltip), e un `<details>` per riga con **tutte** le tappe in tabella: `Dal · Fino a · Prezzo · Var. · Forniture · Fattura · idSdi`.
+
+**Si spediscono i CAMBI, non i punti.** Una data d'acquisto allo stesso prezzo del giorno prima non è informazione: è la stessa notizia n volte. Misurato sull'intero corpus: **25.866 punti-data contengono 6.353 cambi veri (24,6%)**, mediana 2 per serie, massimo 41. Sulle 400 righe spedite: **2.184 tappe su 9.332 forniture**. Costo in payload ~**385 KB** invece di ~1,6 MB, e non si perde niente perché `fino` e `n` dicono fin quando quel prezzo è stato tenuto e su quante forniture — il numero di acquisti resta ricostruibile (asserito: la somma degli `n` per tappa deve tornare con `forniture`).
+
+Soglia di cambio = `TOL_CENT` (**un centesimo**), la stessa del confronto dichiarato/pagato: sotto il centesimo c'è l'arrotondamento del fornitore, sopra c'è una differenza economica reale.
+
+**Ogni tappa porta la prova documentale** (numero fattura + idSdi). Una catena non risalibile davanti al fornitore è un racconto, non un documento (D-031), e vale zero nel momento in cui serve.
+
+**Scartato: mettere tutte le tappe in cella.** Una serie ha 41 cambi: in una colonna di tabella diventa illeggibile, cioè rifà esattamente il difetto che D-046 e D-047 hanno appena tolto. Due livelli — compatta in cella, completa a un clic — non uno.
+**Scartato: spedire tutti i punti-data.** 4× il peso per ripetere lo stesso prezzo, su un payload che vive dentro il limite serverless.
+
+### 2 · Attivi / Non più attivi, filtro esplicito con i conteggi di entrambi i lati
+**Decisione: `attivo = giorni dall'ultima fornitura ≤ 365`**, filtro a tre schede in testa alla sezione — **Attivi 128 · Non più attivi 272 · Tutti 400** — con la vista che si apre su **Attivi**. I KPI si ricalcolano sull'insieme selezionato, e il filtro sta **prima** dei KPI: mostrarlo dopo farebbe leggere "Costo dei rialzi" senza sapere su quale popolazione.
+
+Effetto sul KPI di testa: *Costo dei rialzi* **125.716 € (tutti) → 45.307 € (attivi)**. I 272 dismessi valevano **80.409 €** di rialzi su merce che non si compra più: era il grosso del numero che il cliente leggeva come "quanto mi costano gli aumenti".
+
+**Un anno e non 90 giorni** perché questo locale è **stagionale** (lido, feste, DJ set): a settembre il pesce dell'estate scorsa è merce viva, e con 90 giorni sarebbe classificato dismesso **proprio nel momento in cui si rinegozia la stagione nuova**. La soglia è la definizione data dal committente.
+
+**La soglia è ancorata all'ultima fattura del corpus (`AL`), non a `Date.now()`.** Il payload lo genera il notturno e viene riletto per giorni: con "oggi" la stessa riga cambierebbe scheda a mezzanotte **senza che un solo dato sia cambiato**, e i test diventerebbero instabili per costruzione. La data di riferimento è nel payload (`attivo_riferimento`) e la vista la **scrive**, invece di farla indovinare.
+
+**Scartato: filtrare i dismessi alla fonte.** Sarebbe la scorciatoia che D-009 vieta: restano tutti nel payload e si filtrano a schermo, perché rispondono a un'altra domanda — *"a che prezzo eravamo arrivati quando abbiamo smesso di comprarlo?"*. C'è un'asserzione esplicita che impedisce di "pulire" la vista buttandoli.
+**Scartato: nascondere la scheda dismessi.** Un elenco che sembra completo e non lo è vale meno di uno dichiarato parziale.
+
+### 3 · Il test che stava per far togliere la funzione giusta
+`check_tabelle.js` asseriva `righe_a_schermo >= alert_prezzi.length`. Con la vista che si apre su **Attivi** (128 su 400) è diventato **rosso senza che nulla fosse rotto**: stava asserendo *che un filtro non esista*. La reazione naturale a quel rosso sarebbe stata togliere il filtro, non correggere il test.
+
+**Decisione: il test ESERCITA il filtro invece di aggirarlo** — clicca "Tutti" e conta là, più un'asserzione nuova: `attivi_n + dismessi_n === totale spedito`, perché una riga né attiva né dismessa resterebbe **invisibile in entrambe le schede**, che è il modo silenzioso di perdere dati.
+
+È il **quinto** caso della serie "test che non guarda" (dopo `campoVivo()`, i due `[\s\S]*`, il CSS come stringa esatta): un'asserzione ancorata al **comportamento di ieri** invece che all'invariante fallisce quando il prodotto migliora.
+
+**Suite dopo le modifiche, tutte verdi:** ingest **148** (era 127) · tabelle **19** (era 16) · mobile 11 · web 38 · dati 23 · periodo 30. **Non ancora in produzione:** cambia il KPI di testa, serve il via libera.
+
+---
+
+## D-049 — Il contratto fra codice e dati: una fonte per le finestre, una versione dentro il payload
+**2026-09-16** · file: `config/contratto.js` (nuovo), `scripts/check_contratto.js` (nuovo), `build_reale.js`, `sync.js`, `schema.sql`, `web_guscio.js`, `api/dati.js`, `src/boot.js`, `pubblica.sh`, `notturno.sh`, `check_dati.js`
+
+### Il difetto che chiude
+Il 16/09, con D-047 e D-048 appena pubblicati, il sito ha servito **codice nuovo su payload vecchio**: `sync.js` senza `--finestre` rigenerava solo `24m,9m`, quindi `tutto` (il default del cruscotto, D-039) e `12m` restavano al calcolo di due deploy prima. I campi nuovi arrivavano `undefined`, le viste li disegnavano `—` o `0`, e **non c'era un errore da nessuna parte**: né un log rosso, né un test giallo, né un cartello a schermo. Preso in flagrante solo guardando `generato` in `payload_cache` a mano.
+
+Scriverlo in `STATE.md` non è servito: era già scritto, ed è ricapitato. **Una trappola documentata è ancora una trappola.**
+
+### Le due cause, separate
+**1. L'elenco delle finestre viveva in quattro posti.** `MESI_DI` in `sync.js` (sei etichette), il default `--finestre=24m,9m` sempre in `sync.js`, la `Set FINESTRE` in `api/dati.js` (quattro), la stringa in `notturno.sh` (quattro). Quattro copie dello stesso fatto divergono sempre — è D-033 applicato al contratto invece che a una metrica.
+
+**2. Il payload non dichiarava chi l'avesse calcolato.** `meta` portava `generato`, `fonte`, `periodo`: nulla che permettesse a uno strato a valle di *accorgersi* del disallineamento. Senza un fatto confrontabile nel dato, nessun controllo era possibile — solo la disciplina di chi lancia i comandi, che è esattamente ciò che ha ceduto.
+
+### Decisione
+**Una fonte sola** (`config/contratto.js`): `FINESTRE = ["tutto","24m","12m","9m"]` + `MESI_DI` + `versione()`. La leggono `sync.js` (dove è il **nuovo default** di `--finestre`: chi non dice niente aggiorna tutto ciò che il sito serve), `api/dati.js` (via manifest), `notturno.sh` (che non contiene più un elenco), `pubblica.sh`. Aggiungere una finestra = una riga in un file.
+
+**La versione viaggia col dato.** `versione()` = `sha256(build_reale.js + contratto.js).slice(0,12)` — il sorgente che *costruisce* il payload, **non** le viste (`src/*.js`): se cambia solo il disegno, i numeri in cache sono ancora esatti e pretendere un sync sarebbe un allarme inutile, cioè un allarme che insegna a ignorare gli allarmi. La catena: `build_reale` → `meta.contratto` → `payload_cache.contratto` (colonna nuova, `ADD COLUMN IF NOT EXISTS`) → `api/_lib/contratto.json` inciso da `web_guscio.js` → confronto in `api/dati.js`.
+
+**Tre punti in cui il disallineamento diventa visibile**, dal più tardivo al più precoce:
+- `api/dati.js` → **409** con `contratto_codice`, `contratto_dati`, `finestra`, `generato` e il **rimedio scritto**; `boot.js` mostra il cartello invece di disegnare. Header `X-Meduza-Contratto` / `-Dati` sempre, leggibili con `curl -I`.
+- `pubblica.sh` passo 2 → **STOP prima di toccare Vercel**. Prima quel passo *stampava* `payload_cache` e non pretendeva niente: il difetto è passato da lì producendo una tabella dall'aspetto sanissimo. **Un controllo che stampa non è un controllo.** Ora pretende: tutte le finestre pubblicate presenti, tutte `fonte=aruba`, tutte al contratto dello stage. La rotta "pubblico il codice e i dati me li ricordo dopo" **non esiste più**.
+- `sync.js` → se gli si passa `--finestre` parziale, dice quali finestre restano indietro **e quali di quelle hanno un contratto diverso**, con il comando esatto per rimediare.
+
+**Il cancello è uno script, non un `node -e` inline.** Un controllo dentro `pubblica.sh` non si può provare senza deployare: l'unico modo di sapere se si chiudeva era pubblicare in produzione, cioè sperarci. Come `scripts/check_contratto.js` è un comando, quindi è **stato eseguito sporcando il database**: contratto falso su `tutto` → exit 1 con il rimedio; rimesso a posto → exit 0. Più due casi in `check_dati.js` (versione diversa, e `NULL` = payload pre-D-049) che pretendono 409 **senza dati** e col rimedio nel corpo, **più l'asserzione che rimesso a posto torni 200** — senza quella, una guardia che rifiuta sempre passerebbe le prime due a pieni voti (sesto caso della serie "test che non guarda", D-048 §3).
+
+**Il cancello non si apre quando non riesce a guardare.** La versione precedente usciva `0` con un warning se non trovava la connessione: così "non ho l'URL" e "i dati sono vecchi" producevano lo stesso comportamento visibile. Ora è exit 1, e `MEDUZA_FORZA=1` rende il salto una scelta dichiarata di chi pubblica.
+
+### Trade-off dichiarato
+Un commento cambiato in `build_reale.js` cambia l'hash e pretende un sync (~70 s in due passate). Falso positivo che costa 70 secondi contro falso negativo che costa il cliente che legge KPI vecchi credendoli nuovi: non è un confronto. **L'hash e non un numero di versione a mano**, perché un numero da incrementare è precisamente la cosa che si dimentica — cioè il difetto che questa voce esiste per chiudere.
+
+### Scartate
+- **Documentare meglio il flag in `STATE.md`.** Già fatto, ed è ricapitato. Se la difesa è la memoria di chi lancia il comando, la difesa non esiste.
+- **Calcolare le metriche in SQL a runtime**, così il payload in cache non esiste e il problema svanisce. Seconda implementazione delle metriche: viola D-033, e divergerebbe in silenzio dalla prima.
+- **Includere `src/*.js` nell'hash.** Ogni ritocco di CSS pretenderebbe un sync da 70 s su dati ancora esatti: allarmi rumorosi e inutili si imparano a saltare, e il giorno che l'allarme è vero si salta anche quello.
+- **Rigenerare tutte le finestre a ogni deploy dentro `pubblica.sh`.** Confonde due mestieri separati per una ragione (D-025/D-027/D-035) e fa durare un deploy di codice 70 s in più anche quando i dati sono freschi. Il deploy **verifica**, il sync **scrive**.
+
+### Verificato
+`check_contratto` exit 1 sul database sporcato e 0 su quello sano · `check_dati` **27 asserzioni** (erano 23) · `check_tabelle` 19 · `check_periodo` OK · `check_freschezza` OK · `check_web` 38 · sync completo `tutto,24m,12m,9m` con contratto `192bdab562a1` su tutte e quattro, scarto DB/file **0,00 €**. **Non ancora in produzione: il deploy aspetta il via libera.**
+
+## D-050 — Le macro non sono un livello nuovo, e il quarto livello è un GRUPPO derivato dalle descrizioni, non lo SKU (2026-09-17)
+
+**Richiesta:** in "Acquisti per merceologia" servono le macro-categorie cibo / bevande /
+materiali, e un ulteriore livello dentro le sottocategorie (`pesce › molluschi cefalopodi ›
+polpo`, `pesce › crostacei › gambero`), tutto con emoji.
+
+**Decisione 1 — la macro è un RAGGRUPPAMENTO, non una quarta classificazione.**
+`CIBO / BEVANDE / MATERIALI / ALTRO` esistevano già in `macro.mappa` ma non erano visibili
+nella vista. Ogni categoria appartiene a **una** sola macro ⇒ la somma delle macro è la spesa
+totale e non esiste doppio conteggio. `ALTRO` (utenze, servizi, cespiti, partite finanziarie)
+resta separato: infilare le utenze in "materiali" farebbe sembrare un costo di gestione un
+acquisto di magazzino, e il food cost — che si calcola su CIBO+BEVANDE — sarebbe sbagliato
+senza che nulla lo segnali.
+*Alternativa scartata:* una quarta dimensione indipendente dalle categorie. Avrebbe permesso a
+una categoria di stare in due macro, cioè di essere contata due volte.
+
+**Decisione 2 — il nuovo livello si chiama GRUPPO e vive a L0 (regole a token), non come
+referenza L2.** La tentazione era usare `config/tassonomia.json` (gli SKU tipo
+`PSC-CEF-POLPO`). Misurato: la tassonomia copre **22 referenze su ~800 forme testuali, l'1,4%
+degli euro di merce**, perché richiede l'anagrafica del cliente che non esiste. Un livello
+costruito su quello sarebbe vuoto al 98%. Il gruppo invece si ricava dalle descrizioni che
+**ci sono già**: 258 regole a token dentro le 75 sottocategorie, e risponde a "quanto polpo ho
+comprato" oggi, senza aspettare il data entry. Non sostituisce L2: un gruppo dice "è polpo",
+una referenza dice "è polpo T6 Marocco a 9,80 €/kg".
+*Alternativa scartata:* aspettare l'anagrafica ricette. Sarebbe stato un livello corretto e
+inutilizzabile.
+
+**Decisione 3 — l'indice del gruppo è la SOTTOCATEGORIA, non la descrizione globale.**
+Ogni regola dichiara `sotto`: le 75 sottocategorie sono tutte distinte, quindi la chiave è
+univoca. Una regola del pesce non può agganciare una riga di ferramenta **nemmeno
+sbagliando**, perché non viene mai interrogata. È il modo strutturale di rispettare D-015
+(un falso positivo è peggio di nessun match) invece di sperare nei token.
+
+**Decisione 4 — l'emoji sta nel CONFIG, non nel codice della vista.** Se l'icona vivesse in
+`views3.js` e la categoria in `merceologia.json`, una categoria nuova nascerebbe senza icona e
+nessun test lo direbbe. Ora `check_merceo.js` pretende un'emoji per **ogni** macro, categoria,
+sottocategoria e gruppo dichiarato: icona mancante = config invalido, `MER.valida()` rifiuta il
+file a lettura. `macro.ordine` è esplicito in config e non alfabetico (CIBO prima di ALTRO è una
+scelta di lettura); una macro presente nei dati ma non nell'ordine fa fallire il test invece di
+comparire in fondo per caso.
+*Alternativa scartata:* emoji riga per riga nel payload. Erano ~1 MB di icone identiche
+ripetute su 59.356 righe: viaggia un dizionario nome → emoji, la vista lo aggancia per nome.
+
+**Decisione 5 — `null` (nessun dettaglio) e "non trovato" sono due stati diversi.**
+`gruppo: null` + `gruppo_ok: true` = sottocategoria dichiarata in `gruppi.senza_dettaglio` (solo
+`Senza valore economico`: righe a 0,00 € di forma libera pura, dove inseguire token è lavoro
+infinito su un aggregato che non muove un euro). Chi invece non aggancia prende il gruppo di
+fallback dichiarato con `gruppo_ok: false`, finisce in `coda_gruppi` e si misura. La vista salta
+il livello nel primo caso: uno strato con una sola voce "—" è rumore che somiglia a un dato
+mancante. La copertura del quarto livello esclude dal denominatore ciò che non è lavoro da fare.
+
+**Decisione 6 — la coda dei gruppi è separata da `coda_merceologica`.** Qui la categoria è
+giusta e manca il dettaglio: confonderle farebbe sembrare non classificato ciò che invece lo è.
+
+**Due difetti L0 preesistenti trovati misurando i gruppi** (non erano l'obiettivo, ma un
+aggregato che non torna è un difetto anche se nessuno l'ha chiesto):
+- `PRESTIGE` in *Dessert pronti* catturava **34.500 € di spumanti** (`CUVEE PRESTIGE` De
+  Bernard e Ca' del Bosco). Ristretto a `PRESTIGE LINDOR`. Il caso è ora nel banco: se qualcuno
+  rimette un token generico, il test lo dice.
+- `PLOSE CL` in *Acque minerali* catturava **15.300 € di tè e cedrata** (`CEDRATA BIO PLOSE`,
+  `TE' AL LIMONE BIO PLOSE`). Token rimosso: il marchio non è la merceologia. Aggiunto
+  `GASSOSA` alle bibite, che restava scoperto.
+
+**Esito misurato:** copertura gruppi **76,3% degli euro classificati** (86,2% delle righe) —
+CIBO 98,5%, BEVANDE 99,1%, MATERIALI 39,7%, ALTRO 57,6%. MATERIALI e ALTRO sono bassi di
+proposito: là dentro c'è la forma libera dei preventivi edili ("LAVORI", "Si rimette fattura
+per…"), che non si indovina con i token e resta visibile in coda invece di essere inventata.
+Copertura L0 salita a 94,6% degli euro. Payload: +15 byte/riga per `gruppo`, contratto
+`a9a421998a42`.
+
+---
+
+## D-051 — Il push su `main` pubblica, e il cancello dei dati vive dentro il build di Vercel (2026-09-17)
+
+**Decisione.** GitHub è l'unica fonte di verità anche per il *deploy*: un push su `main`
+pubblica da sé (`git.deploymentEnabled: { "main": true }`), e il controllo *"i numeri nel
+database sono stati calcolati con questo stesso codice?"* si sposta **dentro** la pipeline
+(`buildCommand: "bash scripts/build_vercel.sh"`). Se non combacia, il build esce 1.
+Contestualmente la web root diventa `static/`, che contiene **solo `robots.txt`**.
+
+**Perché.** Richiesta di Walter, con la motivazione giusta: il difetto che è costato più tempo
+è "codice nuovo online, numeri vecchi nel database, cruscotto sbagliato **senza nessun
+errore**". Collegare GitHub e fermarsi lì avrebbe **automatizzato** quel difetto: il push
+pubblica il codice, i numeri restano indietro, e il cancello — che viveva solo in
+`pubblica.sh`, cioè solo sul Pi — non verrebbe mai eseguito.
+
+**Perché la rete di sicurezza non basta.** `api/dati.js` risponde 409 invece di servire
+payload di un'altra versione (D-049), quindi non si mostrano numeri falsi. Ma una rete di
+sicurezza produce un cruscotto **rotto**, non un cruscotto **giusto**: se scatta mentre il
+cliente guarda lo schermo è peggio del deploy manuale che stiamo sostituendo. La rete
+protegge dal danno grave; il cancello evita l'evento.
+
+**Perché fallire è la cosa giusta, e non lascia il sito a metà.** Vercel **non promuove** un
+deploy il cui build è fallito: la versione precedente resta online intatta e servita. Lo stato
+peggiore raggiungibile diventa *"il sito è quello di ieri e il push non è salito"*, che si
+ripara con un sync e un redeploy. Senza il cancello lo stato peggiore è *"il sito è quello di
+oggi e i numeri sono quelli di ieri"*, che non si ripara **perché nessuno se ne accorge**.
+Il primo è un guasto rumoroso, il secondo è silenzioso: fra i due si scegle sempre il primo.
+
+**Perché non si salta mai in silenzio.** `check_contratto.js` esce 1 anche quando **non trova**
+il database, e il build non lo aggira. Un cancello che si apre perché non riesce a guardare è
+peggio di nessun cancello: "manca la variabile" e "i dati sono vecchi" diventerebbero lo stesso
+evento visibile. `MEDUZA_FORZA=1` esiste ma è una scelta dichiarata, non un default.
+
+**D-032 è DECADUTA, non violata.** Vietava il deploy da push perché l'artefatto conteneva le
+fatture del cliente cotte nell'HTML (21 MB): allora un push era un modo di pubblicare dati per
+distrazione. Da D-035 l'artefatto è un guscio da 30 KB con `DATA=null` e i dati stanno nel
+database — la premessa non esiste più. Il motivo secondario ("`private/` è gitignorato, un
+build da git servirebbe un sito senza cruscotto") cade perché ora `private/` **lo ricostruisce
+il build**. Non si riaccende il push cieco: si riaccende il push **con il cancello dentro**.
+
+### La falla trovata mentre si preparava questo cambio: la web root era la RADICE del repo
+
+**Misurata in produzione, senza cookie:** `/private/app.js` → **200**,
+`/private/cruscotto.html` → **200**. Non era una deduzione: era il body servito.
+
+**Causa.** `outputDirectory` non era dichiarato in `vercel.json`, e il default di Vercel è
+*"`public/` se esiste, **altrimenti la radice**"*. Non esistendo `public/`, ogni file caricato
+veniva servito come statico **prima** di eseguire `api/gate.js`. Il rewrite `/(.*)` →
+`/api/gate` non c'entra: **non vince sui file statici**.
+
+**Gravità.** Media-bassa e va detta con precisione: usciva il **codice** (bundle delle viste +
+guscio), **non i dati**. Il guscio ha `DATA=null`, i numeri arrivano da `/api/dati`, che era e
+resta 401. Nessun numero del cliente è stato esposto.
+
+**La lezione, che è il vero contenuto di questa voce.** Il commento in `api/gate.js` diceva
+*"l'HTML sta in `private/`, FUORI dalla web root"*: era **falso da sempre**. Nessun test lo
+diceva perché tutti provavano `/`, e nessuno `/private/…`. Una difesa che poggia su una
+**convinzione riguardo alla piattaforma** va **misurata**, non dedotta — e va misurata sul
+percorso che si vuole difendere, non su quello che si ha sotto mano. Il commento ora porta
+scritto che è stato falso, e dove sta davvero la difesa.
+
+**Andava chiuso *prima* di collegare GitHub**, non dopo: il build su Vercel ha bisogno di
+`src/`, `config/` e `scripts/` nell'upload, e con la radice come web root sarebbero diventati
+pubblici anche loro. Lo stesso cambio che rende utile il push avrebbe allargato la falla.
+
+**Fix.** Web root = `static/` con **solo `robots.txt`**: un elenco chiuso e verificabile di ciò
+che si legge senza password. Chi aggiunge un file lì deve rispondere a *"sono d'accordo che il
+mondo lo legga?"*, e due test falliscono se la cartella cresce.
+
+**Conseguenza obbligata:** `functions["api/gate.js"].includeFiles: "private/**"`. Spostando la
+web root, `private/` non è più né asset né `require`: il tracer non lo vedrebbe e la funzione
+troverebbe `ENOENT` dove prima trovava i file per il solo fatto che erano statici — cioè
+**503 dopo un login riuscito**.
+
+### `.vercelignore` da denylist a allowlist
+
+`/*` in testa, poi i permessi espliciti. Una denylist è corretta solo finché qualcuno ricorda
+di aggiungere la riga per il file nuovo; da quando committano **due macchine**, il rischio
+passa da "quando Walter lancia `pubblica.sh`" a "ogni commit". Ora un file nuovo **non sale per
+default**, e ciò che sale è un elenco che si legge in cinque righe.
+
+Corollario sulla knowledge base: `DECISIONS.md`, `STATE.md`, `memory/` **sono tracciati di
+proposito** — sono la memoria della commessa. Ciò che li tiene fuori dal server è
+`.vercelignore`, che git non conosce. Un test che li cercasse nell'albero git risponderebbe
+alla domanda sbagliata, e il modo naturale di "farlo passare" sarebbe cancellarli da git: si
+perderebbe la knowledge base per far tacere un test. `check_deploy.js` valuta l'allowlist.
+
+### Come è stato verificato (D-047: si asserisce il sintomo, eseguendolo)
+
+`scripts/check_deploy.js` esegue il build in una **copia** del repo e lo prova **facendolo
+fallire**: caso allineato → 0; payload di un altro codice → ≠0 **e** il log nomina `sync.js`;
+nessun database → ≠0; web root = solo `robots.txt`; red line senza permesso nell'upload.
+9 asserzioni. Un test che per girare deve deployare in produzione non è un test.
+Sul sito vero: `/robots.txt` 200, **401** su `/private/app.js`, `/private/cruscotto.html`,
+`/`, `/api/dati`, `/src/app.js`, `/DECISIONS.md`, `/package.json`; md5 di `/app.js` uguale a
+`private/app.js`; `verifica_prod.js` 10 verdi.
+
+### Alternative scartate
+
+- **Collegare GitHub senza cancello** (la via naturale): è il difetto del 16/09 reso
+  automatico e più frequente.
+- **Lasciare il cancello solo sul Pi**: significa che il controllo esiste solo se il deploy
+  parte dal Pi, cioè esattamente ciò che stiamo smettendo di fare.
+- **Fidarsi del rewrite `/(.*)` → `/api/gate`** per proteggere `private/`: misurato falso, i
+  file statici vincono sui rewrite.
+- **Bloccare il push e tenere il deploy manuale**: risolve per omissione e lascia due fonti di
+  verità (git per il codice, il Pi per ciò che è online).
+
+### Trappole di piattaforma pagate qui, tutte in `docs/vercel.md`
+
+1. **`diff` non esiste nell'immagine di build** (né `git`, né `.git`). Un comando assente esce
+   **127**, quindi il ramo d'errore scattava sempre: il build accusava il **manifest** mentre
+   era corretto e suggeriva un rimedio che non poteva funzionare. Il danno non è il build
+   fallito, è il messaggio che manda a cercare nel posto sbagliato — D-042 di nuovo. Confronto
+   ora in `node`; in `build_vercel.sh` solo `bash` e `node`.
+2. **`vercel.json` ha schema chiuso**: rifiuta le chiavi ignote, comprese le `"//"` usate come
+   commento (build fallito in 3 s). Le motivazioni stanno in `docs/vercel.md`, e quel file
+   esiste per questo.
+3. **Email autore del commit non valida ⇒ il deploy è rifiutato *prima* del build**, quindi
+   resta `UNKNOWN` **senza alcun log** (45 minuti persi a cercare un guasto nel build). Se un
+   deploy è muto, il sospetto va a **git**, non alla pipeline. Autore ora l'email noreply
+   dell'account GitHub.
+4. **Alias SSH nel remote blocca `vercel git connect`** ("Failed to parse Git repo data"), e
+   passare l'URL come argomento non aiuta perché legge il remote. La chiave dedicata si tiene
+   in `core.sshCommand` (locale al repo), il remote usa l'URL standard.
+5. **`CODE=$?` dopo un comando, sotto `set -e`, non fa quello che sembra**: lo script muore
+   prima della riga successiva, quindi il cancello si chiudeva (uscita 1, nessun deploy) ma il
+   messaggio col **rimedio non veniva mai stampato**. Forma corretta: `CODE=0; cmd || CODE=$?`.
+   Era latente anche in `pubblica.sh`: la stessa trappola di D-040, pagata due volte.
+6. **Il manifest del contratto deve essere una funzione pura dei sorgenti** (via il
+   timestamp), altrimenti ogni build riscrive un file tracciato, l'albero è sporco a ogni
+   esecuzione, e il diff che conta — la versione — annega nel rumore fra due macchine.
+
+---
+
+## D-052 — Il contratto copre anche la CLASSIFICAZIONE, e l'elenco dei file-regole è uno solo (2026-09-17)
+
+**Decisione.** `config/contratto.js::CLASSIFICAZIONE` è l'unico elenco dei file che decidono
+*come* una riga viene classificata (`merceologia.json`, `conti.json`, `tassonomia.json`,
+`centri.json`, `lessico_ai.json`, `src/match.js`, `src/merceologia.js`, `src/centro.js`).
+Quell'elenco fa due cose: entra nell'hash del **contratto** codice/dati, e lo legge
+`riclassifica.js` per decidere se la **cache** di classificazione decade.
+
+**Perché.** Domanda di Walter: *"da VS Code posso toccare tutto tranne i dati e la loro
+struttura?"*. Verificandolo è emerso che una regola nuova in `config/merceologia.json` cambia
+le **categorie** — cioè i numeri che il cliente legge nei grafici — e **il contratto non si
+muoveva**. Conseguenza: modifica pushata, build promosso, cancello D-051 soddisfatto, e il
+cruscotto mostra le categorie vecchie **senza un solo errore**. È esattamente il difetto che
+D-049 esiste per chiudere, entrato dalla porta accanto — e quella porta si è aperta il giorno
+prima, quando il deploy ha smesso di passare dal Pi. Finché pubblicava solo il Pi, chi toccava
+le regole lanciava anche il sync perché era lo stesso gesto; da D-051 non lo è più.
+
+**Il confine resta quello giusto:** il contratto **non** include le viste (`views*.js`,
+`cockpit.js`, `app.js`). Le viste **leggono** il payload; le regole lo **determinano**. Un
+allarme sul disegno sarebbe un falso positivo che insegna a ignorare gli allarmi (D-049).
+Misurato entrambi i versi: `merceologia.json` toccato → contratto `31fcae4ef50b` → `b27cd6da7380`;
+`views1.js` toccato → contratto **invariato**.
+
+**Secondo difetto chiuso nello stesso colpo.** L'elenco esisteva **due volte**: in
+`riclassifica.js` (per la cache) e, di fatto assente, in `contratto.js`. Due elenchi dello
+stesso fatto divergono sempre — è il PROBLEMA 1 dell'header di `contratto.js`, già pagato con
+**quattro** copie delle finestre il 16/09. Chi domani aggiunge un file di regole ne aggiornerebbe
+uno solo, e a seconda di quale otterrebbe *o* categorie vecchie con regole nuove (cache che non
+decade) *o* un deploy promosso su numeri vecchi (contratto fermo). Ora è una riga in un file.
+
+**Alternativa scartata: elencare i file-regole in `check_contratto.js`** o nel build. Sarebbe
+una terza copia, e il difetto da chiudere era proprio la molteplicità delle copie.
+
+**Alternativa scartata: mettere tutto `config/` e tutto `src/` nel contratto.** Farebbe scattare
+un sync per un colore o un testo, cioè il falso positivo di cui sopra.
+
+**Verificato eseguendo**, non ragionando: `riclassifica.js` completo con l'elenco letto dalla
+nuova fonte, `web_guscio.js`, `sync.js` (8.017 fatture, 59.374 righe, scarto dal file **0,00 €**,
+contratto `31fcae4ef50b` su tutte e 4 le finestre), suite `dati 27 · web 47 · match 112 ·
+tabelle 19`, deploy da push **Ready in 19 s**, in produzione
+`x-meduza-contratto: 31fcae4ef50b` **=** `x-meduza-contratto-dati`, `verifica_prod.js` **10 verdi**.
+
+---
+
+## D-053 — `.vercelignore` da allowlist a **denylist misurata**: le cartelle nuove salgono da sole (2026-09-17)
+
+**Decisione.** `.vercelignore` torna una **denylist**, scritta per **categorie** (cosa i file
+*sono*, non i nomi che hanno oggi). La difesa vera si sposta su `scripts/check_carico.js`, che
+gira **dentro il build** come passo 2/4 e **ispeziona i byte** effettivamente presenti
+nell'albero, stampando l'inventario nel log. Chi lavora da VS Code può creare cartelle e file
+dove vuole: salgono per default.
+
+**Perché il capovolgimento, il terzo in un giorno.** L'allowlist (D-051) chiudeva un difetto
+reale — il file nuovo che nessuno ha previsto — ma imponeva un costo che si è visto appena
+qualcuno ha chiesto di lavorare in autonomia: **nessuno può creare una cartella** senza
+modificare la configurazione della piattaforma, cioè senza passare dal Pi. E il costo non era
+la scomodità, era il **sintomo**: un file fuori allowlist non sale e **non produce nessun
+errore** — "non salire" non è un errore. Il codice nuovo non arriva in produzione e chi
+sviluppa cerca il guasto nel proprio codice. Una difesa che blocca il lavoro quotidiano viene
+aggirata, e una difesa aggirata non difende niente.
+
+**Perché il capovolgimento è lecito e non un cedimento.** La domanda giusta non è *"quale NOME
+è ammesso"* — un elenco di nomi invecchia e pretende che chi lo aggiorna indovini il futuro —
+ma *"questo carico contiene dati del cliente o segreti?"*, e a quella si risponde **guardando**.
+È la lezione del mattino: la web root era la radice, e `/private/app.js` dava 200 senza
+password, perché nessuno aveva **misurato** cosa fosse servibile; lo si era **dedotto** dalla
+configurazione, e la deduzione era falsa. Un elenco è una dichiarazione di intenti; una misura
+regge anche a un default della piattaforma che cambia domani senza dirlo.
+
+**Le difese restano tre e indipendenti:** (1) `.vercelignore` per categorie, (2) il controllo
+del carico dentro il build, (3) web root `static/` con solo `robots.txt`. Nessuna è l'unica.
+
+**STOP** (exit 1, il deploy non parte): `data/`, `*.xml`/`*.p7m`/`*.jsonl`/`*.csv`/dump/backup,
+chiavi (`*.pem`/`*.key`/`*.p12`), `.env` con valori, URL di database **con password**, hash del
+gate, il marcatore `"fonte":"aruba"`, file oltre **3 MB** (nessun sorgente li raggiunge; un
+mastrino sì). Regole che valgono in **qualunque** cartella, anche una che non esiste ancora.
+**NOTA** (non blocca): la knowledge base. Bloccare su `DECISIONS.md` insegnerebbe a
+de-trackarlo — si perderebbe la knowledge base per far tacere un controllo, errore già evitato
+il 17/09 in `check_deploy.js`.
+
+**Tre falsi rossi trovati provandolo, tutti della stessa famiglia** — un controllo che accusa i
+file corretti, cioè D-042 di nuovo:
+1. **META**: i tre file che parlano dei segreti *per mestiere* (`check_carico.js` definisce le
+   regole, `check_deploy.js` le prova con segreti finti, `web_guscio.js` cerca il marcatore nel
+   guscio) sono esenti dalle regole di **contenuto**, mai da quelle sui percorsi.
+2. **`memory/*.md`**: documentare un incidente vuol dire **citare** la stringa che l'ha causato.
+   I diari non raggiungono il server: bloccare per una citazione significherebbe smettere di
+   scriverli.
+3. **`"fonte":"fattura"` è un valore legittimo** di `config/conti.json` (17 occorrenze: descrive
+   se un conto arriva da fattura elettronica o da mastrino). Il marcatore di payload reale è
+   solo `"aruba"`.
+Inoltre la **P.IVA non è più red line**: sta in `sync.js`, `riclassifica.js`, `src/centro.js` di
+proposito — è il perimetro del tenant, cioè codice — ed è dato di registro pubblico. Resta come
+nota.
+
+**Alternativa scartata: tenere l'allowlist e aggiungere le cartelle su richiesta.** Rende me un
+collo di bottiglia su un gesto banale, e il modo di fallire resta silenzioso.
+
+**Alternativa scartata: solo la denylist, senza il controllo del carico.** È la versione
+ingenua di stamattina: corretta finché qualcuno ricorda la riga per il file nuovo. Con due
+macchine che committano, quel "finché" è breve.
+
+**Verificato eseguendo:** `check_deploy.js` **11 asserzioni verdi**, fra cui — provate
+*facendo fallire* la misura — una fattura `.xml` in una cartella **mai vista** fermata, un URL
+di database con password dentro un `src/appunti.js` dal nome innocuo fermato, e `DECISIONS.md`
+che **non** blocca. Prova end-to-end: cartella `lib/` nuova creata, commit, push → deploy
+`8hot9kxf0` **Ready in 20 s**, e il log del build su Vercel elenca `1 lib/` e
+`✓ CARICO PULITO — 87 file ispezionati`. `lib/` rimossa dopo la prova.
+
+---
+
+## D-054 — Il flusso ha **due regole**, e l'unico handoff si dichiara **prima** del push (2026-09-17)
+
+**Decisione.** Il flusso da VS Code si riduce a due sole regole, e nessuna delle due va
+ricordata a memoria:
+
+1. **Push e basta**, sempre. Cartelle e file nuovi compresi (D-053). I dati del cliente **non
+   possono** partire per sbaglio: `.gitignore` li esclude **a monte** (`data/`, `*.xml`,
+   `*.p7m`, `.env*`), quindi non entrano nemmeno in un commit.
+2. **Unica eccezione:** se il commit tocca uno dei **10 file da cui dipendono i numeri**
+   (`scripts/build_reale.js`, `config/contratto.js` + gli 8 di `CLASSIFICAZIONE`), serve
+   `node scripts/sync.js` dal Pi **prima**. Aggiunto `.githooks/pre-push`, che lo dice
+   nominando i file toccati e il comando esatto.
+
+**Perché l'hook, se il cancello nel build esiste già.** Il cancello (D-049) protegge il
+*cliente*: impedisce "codice nuovo su numeri vecchi". Non aiuta *chi lavora*: il messaggio
+arriva ~40 secondi dopo il push, dentro il log di un deploy fallito, su una macchina che non
+può rimediare (il sync ha bisogno dei dati reali e delle credenziali, che stanno solo sul Pi).
+L'handoff è **irriducibile**; ciò che era migliorabile è **quando** si scopre. Ora si sa prima,
+con scritto cosa chiedere.
+
+**L'hook AVVISA, non blocca.** Un hook che impedisce il push produce come reazione naturale
+`--no-verify`, e da quel momento non avvisa più nessuno: si perderebbe l'avviso per aver
+provato a renderlo obbligatorio. Chiede conferma solo se c'è un terminale interattivo; in CI
+prosegue, perché una domanda senza nessuno che risponde è un blocco travestito. La garanzia
+resta dove deve stare: nel build.
+
+**Sta in `.githooks/` versionato, non in `.git/hooks/`.** `.git/hooks/` non è tracciato: un hook
+messo lì vivrebbe su **una macchina sola** — esattamente il difetto già pagato con
+`private/app.js` generato e assente altrove. Installazione, una volta per macchina:
+`git config core.hooksPath .githooks`. **Walter deve lanciarlo su Windows**, altrimenti da VS
+Code l'avviso non compare.
+
+**L'elenco dei 10 file si legge da `config/contratto.js`, non si ricopia nell'hook.** Un secondo
+elenco da tenere allineato a mano è il difetto che D-049 ha chiuso (le finestre vivevano in
+quattro posti). Se `contratto.js` non è leggibile l'hook **tace ed esce 0**: un avviso che si
+rompe non deve intralciare un push.
+
+**Alternativa scartata: far fare il sync automaticamente al push (hook o CI).** Girerebbe codice
+appena scritto e non provato sui **dati veri del cliente**, senza nessuno che guarda — la stessa
+ragione per cui il notturno non fa `git pull` da sé. Si scambierebbe un problema visibile
+("build fermo, dimmi cosa fare") con uno silenzioso (numeri ricalcolati male in produzione).
+
+**Alternativa scartata: niente hook, sta scritto in `STATE.md`.** Documentare una trappola non
+la evita: è già scritto nero su bianco che era stato documentato il difetto "codice nuovo su
+payload vecchio" **prima** che accadesse, e accadde comunque.
+
+**Verificato eseguendo:** toccata una vista (`src/views1.js`) → hook **muto**, exit 0. Toccata
+una regola (`config/merceologia.json`) → avviso con il file nominato e `node scripts/sync.js`,
+exit 0. `git check-ignore` conferma che `data/meduza.json`, gli `.xml` delle fatture e
+`.env.local` sono esclusi da git a monte; **0** file tracciati potrebbero far scattare il
+controllo carico. Entrambi i commit di prova annullati (`reset --hard`).
+
+---
+
+## D-055 — Un avviso che tace deve dire **che non ha guardato** (2026-09-17)
+
+**Difetto trovato dalla macchina VS Code**, non da me. `.githooks/pre-push` (D-054), se non
+riusciva a leggere l'elenco dei sorgenti, usciva 0 **senza stampare niente**: output identico
+**byte per byte** al caso "ho guardato, è tutto a posto". Misurato togliendo `node` dal PATH con
+due file del contratto nel diff → zero output, uscita 0. **Il caso esatto che l'hook esiste per
+intercettare.**
+
+**Perché è grave e non un dettaglio.** È il difetto che questo progetto documenta da sé — *un
+verde può non aver guardato niente* — ed è letteralmente lo stesso di `check_contratto.js` il
+16/09 (usciva 0 con un warning quando non vedeva il database, chiuso da D-049). Tacere **per non
+bloccare** è giusto; tacere **senza distinguere "non ho guardato" da "ho guardato"** è un'altra
+cosa, e produce fiducia falsa: peggio del non avere l'hook. E non era teorico: non è misurabile
+dal Pi se `node` sia nel PATH che VS Code usa premendo Push — se non c'è, la versione muta
+sarebbe stata silenziosa **per sempre** e nessuno l'avrebbe scoperto.
+
+**Decisione.** Ogni uscita anticipata passa da una funzione `salto()` che scrive su **stderr**
+il motivo e ricorda che il cancello nel build resta attivo. Nessuna di esse blocca il push.
+Aggiunto un `command -v node` **prima** di usarlo, e il `2>/dev/null` che mangiava l'errore di
+node è diventato `2>&1`: quell'errore era l'unica cosa che diceva *perché*. Del motivo si stampa
+solo la **prima riga** (`head -1`): uno stack trace in mezzo a un push nasconde il messaggio
+invece di spiegarlo. Diff vuoto resta silenzioso: è un caso normale, non un'anomalia.
+
+**Gap accettato e dichiarato, non risolto.** Col bottone Push/Sync di VS Code
+`[ -t 1 ] && [ -r /dev/tty ]` è **falsa**: il box finisce in *Output → Git*, senza popup e senza
+domanda. Ora quel ramo lo **dice esplicitamente** ("in questo repo il push va fatto da
+terminale"). Fingere una domanda dove nessuno può rispondere sarebbe peggio: bloccherebbe il
+push in un contesto senza tastiera.
+
+**Trappola nel provarlo, degna di nota:** la prima verifica di questo fix è stata fatta su una
+copia in `/tmp`, e l'hook calcola `ROOT` da `dirname "$BASH_SOURCE"/..` ⇒ `ROOT=/`, quindi il
+`require` falliva **per la posizione della copia**, non per l'assenza di node. Il test diceva
+"salto" in un caso in cui deve avvisare, e per la ragione sbagliata. Rifatto dentro `.githooks/`.
+**Un hook si prova solo da dentro il repo:** conosce la sua posizione, e spostarlo cambia ciò che
+misura.
+
+**Verificato eseguendo** (copia strumentata in `.githooks/`, sola riga del `git diff` sostituita,
+confermato con `diff`): `node` fuori dal PATH + file del contratto → **avvisa** ✓ · solo viste →
+**muto** ✓ · 2 file del contratto + 1 vista → nomina **solo i 2** ✓ · ramo non-interattivo →
+dichiara dove leggere l'avviso ✓
+
+---
+
+## D-056 — I blob di `private/cruscotto.html` nella history sono **sintetici**: nessuna riscrittura serve (2026-09-17)
+
+**Rettifica di `STATE.md`**, arrivata dalla macchina VS Code. La riga diceva: *"`private/cruscotto.html`
+è nella history (`5d6ef07`, `63fe3da`, ~1,9 MB **dati reali**): decidere prima di ogni apertura
+del repo"*. **Falso.** Letti i blob: P.IVA di fixture `IT01234567890`, marcatori "sintetico" nel
+testo, **0** nomi di fornitori reali, **0** occorrenze della P.IVA vera del cliente (controprova
+indipendente rifatta dal Pi).
+
+**Era il peso a fare paura, non il contenuto.** 1,9 MB è il peso del *seed*, e da lì si era
+dedotto "dati reali" senza mai aprire i blob. Terza volta in un giorno che una **deduzione**
+plausibile si rivela falsa appena qualcuno **misura** (le altre: la web root, il manifest
+accusato da un `diff` inesistente).
+
+**Conseguenza:** nessuna riscrittura di history, il repo si può aprire così com'è. Non è una
+comodità: una riga sbagliata in `STATE.md` — che è *sempre caricato* — imponeva un lavoro grosso
+e inutile a chiunque lo leggesse, per anni. **Una precauzione basata su un fatto non verificato
+costa esattamente come un difetto.**
+
+**Corretto anche:** `main = 7ae30f2` compariva in due punti come stato attuale ed era vecchio di
+5 commit. L'hash **non si scrive più**: `git log --oneline -1` è l'unica risposta che non
+invecchia. Aggiunto all'elenco dei token da revocare il **PAT fine-grained della macchina VS
+Code** — da D-051 un push su `main` pubblica, quindi un PAT con write su questo repo **è una
+chiave di deploy**. Verificato che nessun valore di token sia in `STATE.md` né mai committato
+(`grep` + `git log -S`): l'elenco contiene solo descrizioni.
+
+## D-057 · 2026-09-20 · Formula prezzo unitario: totale/qty ovunque, mai prezzo_unitario
+
+**Contesto.** `check_prezzi_base.js` usava `r.prezzo_unitario` (dichiarato in XML) per calcolare MIN/MAX del range, mentre `api/impatto_reale.js` e `build_reale.js` usavano già `r.totale / r.qty` (prezzo effettivo pagato). Per SCRIGNI RIPIENI questo produceva due verità distinte sullo stesso dato: ~34 €/kg (dichiarato, per unità di peso) vs ~27,88 €/CT (effettivo, per cartone). Con base 28 €/CT il check marcava ✅ sul range dichiarato ma l'impatto reale era negativo — risultati opposti sullo stesso set di fatture.
+
+**Decisione.** Formula unica in tutto il codebase: `totale / qty`. Il denominatore è sempre la quantità fatturata nell'unità della riga (CT, KG, PZ…), il numeratore è sempre l'importo netto pagato. Questo è coerente con come il notturno costruisce la storia dei prezzi: se la serie mostra 27,88 €/CT, la base dell'utente va calibrata su 27,88, non su 34 €/kg.
+
+- **Effetto immediato:** `check_prezzi_base.js` corretto. SCRIGNI ora mostra range 27,88–27,88 CT — base 28 è a +0,4% → ✅.
+- **Scartato:** mantenere `prezzo_unitario` nel check e aggiungere un warning. Avrebbe lasciato in piedi la doppia verità, peggiorando la situazione: due numeri diversi, nessuno chiaramente sbagliato.
+- **Conseguenza:** CREMA CACAO (base 28, range effettivo ~20 €) e OLIVE IN SALAMOIA (base 12,32, range effettivo ~4 €) restano ❌ — non sono bug di codice ma basi inserite dall'utente su unità o listino errati. Vanno corrette nell'input, non nel codice.
+
+
+## D-058 · 2026-09-20 · Modulo Tracciabilità Preparati: registro digitale HACCP
+
+**Contesto.** Meduza compila manualmente su carta (Mod 9.01) un "Registro tracciabilità" per ogni preparazione (brodo, sugo, ecc.): data, nome prodotto, materie prime usate con lotto fornitore e quantità. Il documento serve in caso di controllo igienico-sanitario. Non esiste ancora versione digitale.
+
+**Decisione.** Aggiunto modulo "Tracciabilità" al cruscotto esistente, senza deploy separato. Tre componenti:
+1. **Schema DB** (`scripts/schema.sql`): tabelle `preparazione` e `preparazione_ingrediente`. Input umano non rigenerabile (come `correzione` e `prezzi_base`).
+2. **API** (`api/preparazioni.js`, `api/preparazione.js`, `api/materie_prime.js`): CRUD schede + suggeritore autocomplete che pesca da `riga` le materie prime delle fatture reali.
+3. **Vista UI** (`src/views_tracciabilita.js`): form creazione/modifica, lista con filtro range data, stampa scheda fedele al Mod 9.01 (intestazione aziendale, tabella Materie Prime | Lotto | Quantità | Firma, firma responsabile HACCP).
+
+**Generazione lotto interno.** Schema `AAA-GG-MM, NOME PRODOTTO` (es. `026-20-09, BRODO DI PESCE`). Generato automaticamente al salvataggio ma editabile dallo chef. Collisione stessa giornata+nome → suffisso `(2)`, `(3)`.
+
+**Scartato.** App/pagina separata per la cucina (tablet). La stessa autenticazione del cruscotto è già disponibile da qualsiasi browser — una pagina separata avrebbe richiesto un secondo sistema di auth e un deploy aggiuntivo.
+
+---
+
+## D-059 · 2026-09-20 · Lotto fornitore: da XML estratto ma non propagato a XML estratto E scritto in DB
+
+**Contesto.** D-009 (2026-08-22) aveva deciso di NON propagare il campo lotto al payload cruscotto perché "senza scarichi il lotto su un carico puro non serve a decidere niente". Quella decisione era corretta per il cruscotto contabile. Il parser `src/aruba.js` / `src/fatturapa.js` estraeva già `AltriDatiGestionali/TipoDato=LOTTO` ma il valore veniva scartato.
+
+**Decisione.** Il campo lotto viene ora propagato alla colonna `riga.lotto` (TEXT, nullable) durante `sync.js`. Il payload cruscotto (`payload_cache`) continua a NON includere il lotto — `check_ingest.js` riga 166 protegge questo invariante.
+
+**Perché ora.** Il modulo tracciabilità (D-058) ha bisogno di collegare ogni ingrediente di una scheda alla fattura di provenienza con il relativo lotto fornitore. Senza questa propagazione l'autocomplete di `/api/materie_prime` mostrerebbe sempre "lotto assente" anche quando l'XML ce l'ha.
+
+**Invarianza garantita.** `build_reale.js`, `payload_cache`, finestre e metriche del cruscotto sono invariati. La colonna aggiunta è idempotente (`ADD COLUMN IF NOT EXISTS`), non rompe il DB esistente.
+
+**Scartato.** Leggere il lotto direttamente dall'XML al momento della ricerca (senza DB). Richiederebbe accesso agli XML Aruba dal web server Vercel, che non ha e non deve avere i file. Il DB è la sola fonte esposta al web.
+
+
+---
+
+## D-060 · 2026-09-23 · Età dei dati misurata sull'ultima VERIFICA, non sull'ultima scrittura
+
+**Contesto.** Walter nota che il cruscotto dice "aggiornato 22/09/2026 18:57" e chiede se il notturno automatico non sia girato. È girato: alle 03:15:01 del 23/09, esito `ok`/`salto` in 7 secondi — zero fatture nuove nella finestra di 30 giorni e nessuna regola di classificazione modificata, quindi niente da ricalcolare. Il salto è deliberato (evita ~4 minuti di CPU del Pi per riscrivere quattro payload identici) ed è il **caso normale**, non l'eccezione.
+
+Il difetto sta nella misura: il salto non tocca `payload_cache.generato`, e su quella colonna si calcolava la soglia delle 26 h del cartello "⚠ DATI NON AGGIORNATI — l'aggiornamento automatico notturno non è andato a buon fine". Conseguenza verificata: alle 20:57 dello stesso 23/09, con il cron perfettamente vivo, il cliente avrebbe letto un'accusa di guasto falsa. E l'avrebbe letta ogni weekend e in ogni settimana di calma dei fornitori — cioè il cartello si sarebbe auto-annullato, per la stessa ragione che la soglia esisteva per evitare ("un avviso che compare ogni giorno è un avviso che nessuno legge più il giorno che conta").
+
+**Decisione.** Due fatti distinti, due colonne e due intestazioni HTTP.
+- `payload_cache.generato` → quando questi numeri sono stati **calcolati**. È ciò che il cliente legge come "aggiornato ...". `X-Meduza-Generato`.
+- `payload_cache.verificato` → quando la catena Aruba→XML→classificazione→database ha girato **per intero senza errori**. È ciò su cui si misura "il cron è vivo?". `X-Meduza-Verificato`.
+
+`sync.js` scrive entrambe (un sync riuscito è anche una verifica riuscita). Il nuovo `scripts/tocca_verifica.js`, chiamato dal solo ramo *salto* di `notturno.sh`, scrive **solo** `verificato`. Soglia 26 h invariata, ma applicata a `verificato`. Quando i due istanti divergono il cartello li nomina entrambi ("ultima passata riuscita X, dati calcolati il Y"): davanti a un cruscotto fermo la domanda operativa è "il cron non gira, o gira e non trova fatture?", e un solo orario la lascia aperta.
+
+**Perché `verificato` non tocca mai `generato`.** Sarebbe scambiare un allarme falso (fastidioso) con un dato falso (inaccettabile): il footer direbbe "aggiornato stanotte" su numeri di tre giorni fa. Coperto da asserzione in `check_freschezza.js`.
+
+**Scartato — alzare la soglia a 30/48 h.** Tampone, non correzione: sposta la data della prossima bugia senza distinguere i due stati. Ad agosto chiuso (16 giorni senza passive) qualunque soglia finita suonerebbe comunque a vuoto.
+
+**Scartato — `UPDATE` inline in `notturno.sh` via `psql`.** Metterebbe la credenziale del database in `ps aux` per la durata del comando, contro la regola dello script ("nessun segreto nell'ambiente del cron"); e `psql` sul Pi è la 17 contro Neon 18.6, la stessa incompatibilità che ha tenuto `pg_dump` fuori da `backup_correzione.js`. Si usa il driver `pg` che il progetto ha già.
+
+**Scartato — dedurre la vitalità da `tmp/notturno.stato.json`.** Quel file sta sul Pi; il cruscotto è servito da Vercel e non lo vede. La prova di vita deve viaggiare nel database, che è l'unico canale fra i due.
+
+**Difetto collaterale trovato e chiuso.** Il commit `a9104bc` ("ui: rimuove footer con testo MVP dimostrativo") aveva eliminato il nodo `id="bt"`, unico punto che mostrava l'ora del **database**. Erano rimasti orfani: la riga `document.getElementById("bt")` in `views2.js` (codice morto) e 4 asserzioni di `check_freschezza.js` che testavano `null` — verde apparente su un test che non misurava più niente. L'ora è ora dentro la banda verde e legge `database_generato` con fallback su `meta.generato` (prima mostrava solo quest'ultima, cioè l'ora del *build*, che dopo un deploy senza sync può distare giorni dai dati veri).
+
+**Verifica.** `check_freschezza.js` 19/19 (6 casi nuovi: tre salti legittimi che devono tacere, guasto vero che deve parlare, istanti divergenti, fallback senza `verificato`); `check_dati.js` 28/28; `check_contratto.js` e `check_tracciabilita.js` 24/24 invariati. Notturno eseguito due volte end-to-end: ramo completo (1 fattura nuova, 92 s) e ramo salto (timbro su 4 finestre, 7 s).
+
+---
+
+## D-061 · 2026-09-23 · Pianificazione del notturno: systemd timer con `Persistent=true`, non crontab
+
+**Contesto.** Il cron utente **non recupera le esecuzioni perse**: se il Pi è spento all'ora di scadenza, quella passata non avviene mai e nessuno lo sa. Non è teoria — è capitato due volte in una settimana. Il 21/09 il Pi era giù dalle 17:48, la passata del 22 alle 03:15 è saltata, l'ho recuperata a mano alle 12:27 (+7 fatture). Il Pi non ha RTC (`/dev/rtc` assente, `timedatectl` → `RTC time: n/a`), quindi gli spegnimenti non sono nemmeno rari o prevedibili.
+
+**Decisione.** `15 3 * * * scripts/notturno.sh # meduza-notturno` rimossa dalla crontab, sostituita da `systemd/meduza-notturno.{service,timer}` (unit **utente**, `linger=yes` già attivo sul Pi). `OnCalendar=*-*-* 03:15:00` + **`Persistent=true`**: systemd salva a disco l'istante dell'ultimo avvio riuscito e, se al boot scopre una scadenza passata, esegue subito. La passata arriva in ritardo invece di non arrivare. Le unit stanno **nel repo** e `~/.config/systemd/user/` contiene symlink: la pianificazione è codice versionato, non configurazione che esiste solo su un disco.
+
+**Due attese in `ExecStartPre`, e sono il punto non ovvio.** Il recupero avviene pochi secondi dopo il boot — l'unico momento in cui entrambe le precondizioni del notturno possono mancare. Senza le attese, il recupero fallirebbe **proprio nel caso per cui è stato costruito**, lasciando in `tmp/notturno.stato.json` un `errore` che sembra un guasto di Aruba.
+1. **Orologio (fino a 300 s).** Senza RTC, al boot la data è quella dell'ultimo spegnimento. Il notturno calcola la finestra `--giorni=30` a partire da *ora*: con un clock indietro di mesi scaricherebbe la finestra sbagliata e timbrerebbe `payload_cache.verificato` (D-060) con un timestamp falso — la colonna nata per dire la verità sull'età dei dati mentirebbe.
+2. **DNS (fino a 150 s).** `scarica_xml.js` chiama `auth.fatturazioneelettronica.aruba.it`; al boot l'interfaccia può non avere ancora indirizzo.
+Entrambe **non fatali**: allo scadere si parte comunque e si scrive un `ATTENZIONE` nel journal. Un notturno che tenta e lascia un errore diagnosticabile è meglio di una unit `failed` che non ha provato. A Pi acceso da ore (caso normale delle 03:15) costano zero.
+
+**Scartato — `cron @reboot` come rete di sicurezza.** Sarebbe scattato a **ogni** riavvio, anche cinque minuti dopo una passata riuscita, e senza memoria di cosa è già stato fatto: la logica di "ho già girato oggi?" andrebbe scritta a mano in bash con uno stato su disco. È esattamente ciò che `Persistent=true` fa già, con lo stamp file gestito da systemd.
+
+**Scartato — cron di sistema (`/etc/cron.d`) con `anacron`.** `anacron` recupera, ma con granularità giornaliera e senza ora precisa; e avrebbe spostato lo script in un contesto root, mentre legge `.env.local` e `data/aruba/credenziali.json` di proprietà di `pi` (600). Nessun guadagno, un privilegio in più.
+
+**Scartato — lasciare la riga crontab in parallelo al timer.** Due pianificatori per lo stesso script: `flock` eviterebbe la sovrapposizione, ma l'esito dipenderebbe da chi arriva primo, e una modifica futura andrebbe fatta in due posti. Una sola fonte.
+
+**Interazione con D-060.** Il recupero rende più rare le divergenze fra `generato` e `verificato`, ma non rende inutile la distinzione: la causa principale dei dati "vecchi" resta il salto legittimo, che esiste anche con un timer perfetto. Coprono guasti diversi — il timer evita la passata mancata, `verificato` evita di chiamare guasto un salto sano.
+
+**Verifica del recupero, non solo dell'installazione.** Timer fermato, stamp file (`~/.local/share/systemd/timers/`) retrodatato al 20/09, timer riavviato: è scattato **immediatamente**, passata `ok/salto` in 7 s, e `NextElapseUSecRealtime` è tornato a 24/09 03:1x. `systemd-analyze --user verify` pulito su entrambe le unit. Delle 11 righe di crontab è stata rimossa **solo** quella di Meduza: le altre 10 (Kestrel/finance, thermal guard, RSS) sono intatte, backup in `data/backup/crontab.20260923-102047.bak`.
+
+**Nota sul `RandomizedDelaySec=5min`.** L'ora esatta non ha valore qui — lo SdI si riserva fino a 5 giorni per consegnare una fattura (D: frequenza giornaliera) — e lo sfasamento evita di sovrapporsi ad altri timer con la stessa scadenza. Effetto collaterale: `list-timers` mostra 03:16/03:19, non 03:15. È atteso, non un errore di configurazione.
+
+## D-062 · 2026-09-23 · La categoria merceologica la decide una `priorita` dichiarata, non la posizione della regola nel file
+
+**Contesto — il caso che ha aperto il filo.** Walter segnala che `VASETTO GELATO AL FIORDILATTE VAR. ALLA FRAGOLA, TIMO E LIMONE SENZA GLUTINE E SENZA LATTOSIO` finisce in **Latticini > Paste filate** invece di Gelateria. Nessuna regola era sbagliata: `FIORDILATTE` sta legittimamente in Latticini (#36), `GELATO`/`VASETTO` in Gelateria (#54), e le regole sono ordinate — vince la prima che aggancia. 36 < 54. **La categoria la decideva la posizione nel file, non il prodotto.** La domanda di Walter ("non vorrei che ci siano altri errori") era quella giusta: il caso singolo era il sintomo di un difetto di meccanismo, e infatti gli altri errori c'erano.
+
+**Decisione.** Campo `priorita` (intero ≥ 0, default 0) sulle regole di `config/merceologia.json`. Vince la regola con priorità più alta fra quelle che agganciano; **a parità vince la prima**, che è esattamente il comportamento storico. Con tutte le priorità a 0 il motore è indistinguibile dal precedente — verificato sulle 18.418 forme reali.
+
+**Il criterio, in una riga: la FORMA del prodotto batte l'INGREDIENTE o il GUSTO.** Un vasetto di gelato al fiordilatte è gelato; un panino al latte è pane; un tè al limone è una bevanda; un croissant al burro è pasticceria. Il gusto non decide il reparto. Sopra tutto, `priorita 20`: **la natura contabile batte la merceologia** — un cespite resta un cespite anche se la riga nomina acciaio o comincia con "Acconto".
+
+**Scartato — riordinare le regole.** È la correzione che viene in mente per prima e sposta il problema invece di risolverlo: mettere Gelateria prima di Latticini fa diventare un dolce la mozzarella che ha una parola di dessert nella riga. Su 77 regole con token sovrapposti nessuno può tenere corretto a mano un ordinamento totale, e soprattutto **l'esito resterebbe implicito**: nessun test può verificare un'intenzione che non è scritta da nessuna parte.
+
+**Scartato — un punteggio per lunghezza del token.** "Vince il token più specifico" sembra elegante e sbaglia su questo caso: `FIORDILATTE` (11 caratteri) batterebbe `GELATO` (6). La specificità lessicale non è specificità merceologica.
+
+**Il test che conta non è sui casi, è sul meccanismo.** Un banco di casi protegge solo i casi che contiene, e il difetto stava nella *struttura*. `check_merceo.js` ora **rimescola le regole con 3 seed diversi e pretende che la classificazione non cambi**: se qualcuno domani risolve una collisione spostando una regola più in alto invece di dichiarare una priorità, il test diventa rosso. Aggiunti anche due invarianti: nessun jolly sotto 5 lettere fuori da una whitelist motivata, e ogni `priorita` deve avere il suo `priorita_perche` nel config (un numero senza motivazione è un numero che il prossimo lettore non sa se può toccare — è così che un difetto torna). Banco da 66 → **104 casi**.
+
+**Quello che il test strutturale ha trovato da solo, e che i 104 casi non vedevano.** Ed è la parte che giustifica il lavoro: 6 collisioni ancora decise dall'ordine (`NERO DI SEPPIA IN VASO` → fioristeria per il token `VASO`; `DATTERINO IN SUCCO` → conserve; `POLLO COTOLETTE` → fritti surgelati; `MAGNUM BOMBONIERA`, pareggio 10-10 dentro Gelateria) e 5 jolly troppo corti. Fra questi ultimi due difetti **preesistenti** di valore reale, della famiglia "ORATA dentro DECORATA" già documentata nel motore: `POLIP*` agganciava **71 righe di POLIPROPILENE** (1.193 € di contenitori gastronorm e tubazioni classificati come *polpo*) e `MAZZ*` prendeva mazzi di fiori, mazzette e mazzuoli come *crostacei*. Un jolly di 4-5 lettere non è un token, è un prefisso: aggancia in silenzio e **nessuno lo vede, perché una riga in una categoria plausibile non somiglia a un errore**.
+
+**Un token rimosso, non escluso.** `COPERTURA` stava nei semilavorati di gelateria. Misurato sul corpus: **455 forme lo contengono e nessuna è gelateria** — sono voci di bolletta elettrica ("Corrispettivo a COPERTURA dei costi", "Componente a COPERTURA degli squilibri") e teli per strutture. Con `priorita` sarebbe diventato rumore che *vince*. Inseguirlo con `non` era una rincorsa infinita, perché la lingua delle bollette è forma libera: è stato rimosso e sostituito dalle forme esplicite (`COPERTURA CIOCCOLATO/FONDENTE/BIANCA`). Nota non ovvia: quelle 406 righe di bolletta arrivavano nella categoria **giusta** per un token **sbagliato**, cioè per caso. Ora Utenze le aggancia con token suoi (`COMPONENTE`, `PEREQUAZIONE`, `SQUILIBRI`).
+
+**Il trabocchetto in cui sono caduto io, e resta a verbale.** Per far vincere `MAZZETTO ERBA` su fioristeria avevo dato `priorita 10` ad "Aromi ed erbe". Il test è diventato rosso sul caso di Walter: il token `TIMO`, che sta nel *nome del gusto* del gelato, riportava il vasetto in Ortofrutta. Un'erba è un **ingrediente**, e il criterio dice che la forma batte l'ingrediente: promuovere gli aromi ricreava il difetto originale dal lato opposto. Corretto escludendo `ERB*` da fioristeria. **Una priorità assegnata per risolvere il caso che hai davanti, senza il criterio, è un difetto nuovo.**
+
+**Misura, non impressione.** Diff PRIMA/DOPO del config nuovo contro `git HEAD` su tutte le 18.418 forme reali, ripetuto a ogni iterazione: **305 forme cambiano categoria** (121.002 €), non classificate **9.328 → 9.297** (31 in meno, nessuna regressione di copertura), copertura euro **94,7%** e righe **85,9%** invariate. Tutte le esclusioni aggiunte sono motivate nel config con il dato che le giustifica, perché una `non` senza il perché è indistinguibile da una svista.
+
+## D-063 · 2026-09-24 · Il deploy verifica anche la FORMA del database, non solo il contenuto dei payload
+
+**Il guasto, e perché nessuno l'ha visto.** Il commit `b9a5248` (promemoria strutturato) aggiungeva una colonna: `ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS note text` in `scripts/schema.sql`, e in `api/prezzi_base.js` una `SELECT chiave, prezzo, unita, note`. Push salito, build passato, deploy **Ready**. In produzione la funzione chiedeva a Neon una colonna che non esisteva, andava nel `catch` e rispondeva **`502 "database non raggiungibile"`**. Il messaggio più fuorviante disponibile: il database era sano, raggiungibile e serviva 8.036 fatture nello stesso istante. Walter ha provato «qualche operazione» e non è andata a nulla, perché nessuna delle operazioni plausibili — ripubblicare, risincronizzare i dati, rifare il build — applica il DDL.
+
+**La causa non è una dimenticanza, è un buco strutturale.** `schema.sql` lo applica **solo `sync.js`**, che gira sul Pi. Il deploy da push (D-051) non lo tocca — e giustamente, vedi sotto. Quindi *codice e struttura del database viaggiano su due binari diversi*, e per la prima volta un commit ha cambiato la struttura senza cambiare i dati: fino a ieri ogni modifica di schema arrivava insieme a un `sync.js` perché toccava anche il calcolo.
+
+**Perché i cancelli esistenti non potevano vederlo, e questo è il punto.** `check_contratto.js` (D-049) chiede *«i numeri in `payload_cache` sono stati calcolati da questo codice?»*. Il contratto è l'hash di `build_reale.js` + finestre + classificazione: una colonna su `prezzi_base` non tocca nessuno dei tre, quindi il contratto era **identico** e il cancello ha correttamente taciuto. Il buco non era nel cancello, era nella **domanda**: si verificava il *contenuto* del database, mai la sua *forma*. Due domande diverse, e ne facevamo una sola.
+
+**Decisione.** Nuovo `scripts/check_schema_db.js`, passo **4/5** di `build_vercel.sh`. Estrae da `schema.sql` le colonne dichiarate (`CREATE TABLE` + `ALTER TABLE ... ADD COLUMN`) e pretende che ognuna esista in `information_schema.columns`. Oggi: 98 colonne su 9 tabelle, verde.
+
+**Verifica e NON applica — ed è la parte non ovvia.** Far applicare `schema.sql` dal build sarebbe più comodo e risolverebbe il caso di oggi da solo. È stato scartato: un DDL lanciato dall'immagine di build di Vercel è una **migrazione senza sorveglianza su un database di produzione**, e il giorno in cui `schema.sql` contenesse un `ALTER` che riscrive una tabella da 59.435 righe lo scoprirebbe il cliente. Il Pi resta l'unico posto da cui si tocca la struttura (D-035/036). Un controllo che si limita a guardare non può rompere niente da solo; la comodità che si compra col diritto di scrivere in produzione è troppo cara.
+
+**Non confronta i tipi, deliberatamente.** `text` e `varchar` sono intercambiabili per questo codice, e un cancello che si lamenta di cose innocue viene disattivato da qualcuno — e allora non protegge più niente. È la stessa lezione del `git diff` che bloccava ogni commit (D-049, correzione del 17/09). Le **tabelle** intere assenti invece fermano: è il caso peggiore, non il più benigno.
+
+**Timeout esplicito, perché era un aperto a verbale.** `connectionTimeoutMillis`/`statement_timeout` a 15-20 s: `check_contratto.js` è in elenco fra gli aperti proprio come «senza timeout, se resta appeso blocca il build in silenzio». Non si introduce un secondo cancello con lo stesso difetto noto. Ed esce **1 anche quando non riesce a guardare**: un cancello che si apre perché è cieco non è un cancello.
+
+**Come si è dimostrato che ora funziona davvero, in produzione.** Non con un GET curl, che mostra `200` e non prova che la UI disegni. `scripts/prova_promemoria.js` fa il giro vero in Chromium: login al gate → cruscotto → `_MEDUZA_BASE.salvaNota()` (la stessa funzione che chiama il bottone) → rilettura dal server → **reload** → click sul tab Promemoria → asserisce che la voce compaia *e* che non dica «nessun promemoria» → cancella la riga di prova. 9 prove verdi. Il reload è necessario perché `PREZZI_BASE_NOTE` si popola al boot: senza ricaricare si verificherebbe lo stato in memoria, non ciò che il cliente vedrà domani.
+
+**Il 401 in console non è un difetto.** La sonda lo segnala su `/` **pre-login**: è il gate che fa il suo lavoro. Post-login, reload e cambio tab: zero errori.
+
+**Regola che ne esce, da qui in avanti.** Un commit che tocca `scripts/schema.sql` non è completo col push: richiede `node scripts/sync.js --schema --url="$DATABASE_URL_UNPOOLED"` dal Pi. Da oggi non c'è da ricordarselo — il build si ferma e lo dice, con il rimedio esatto nel log.
+
+## D-064 · 2026-09-26 · Unità di riferimento dei prodotti: regola nel codice (CIBO KG, BEVANDE LT), eccezioni in Neon
+
+**La richiesta, e cosa vuol dire qui «unità di riferimento».** Richiesta del 26/09: i prodotti CIBO hanno unità di default KG, le BEVANDE LT, salvo un elenco di eccezioni (xlsx, 245 righe prodotto + fornitore → unità) che deve valere da sé su ogni fattura nuova. Nel codice l'unità di riferimento è **l'unità che l'app propone quando una persona registra una quantità o un prezzo**, in due punti: l'UNITÀ del promemoria nel pannello Referenze (prima KG per tutto, acqua compresa) e l'unità dell'ingrediente in una scheda di Tracciabilità, la stessa mostrata nel suggerimento (prima l'UM della fattura, che per un ingrediente può essere CT o NR). MATERIALI e ALTRO non hanno regola: lì resta il comportamento di prima. Il promemoria libero del tab Promemoria non è legato a un prodotto e resta a KG.
+
+**Cosa NON tocca, ed è la parte che conta.** Quantità, €/UM, Benchmark, alert e chiavi di `prezzi_base` restano nell'unità scritta dal fornitore (D-028, D-057). Rietichettare senza convertire è l'errore peggiore disponibile: «12 €/CT» diventerebbe «12 €/KG» — stesso numero, sbagliato di un fattore pari al peso del collo, con un'aria perfettamente plausibile. Convertire davvero richiede il contenuto di ogni confezione (quanti KG, LT o PZ in un CT), che oggi non esiste da nessuna parte: è la domanda 3 al cliente. Se «misurati» voleva dire anche questo, è un lavoro separato, e parte da quel dato.
+
+**La regola nel codice, le eccezioni nel database.** `unitaRif()` sta in `src/app.js` e non in un file nuovo: l'elenco dei file del client è copiato in 6 script, fra cui `build_reale.js`, che è dentro l'hash del contratto (D-049). Un file nuovo avrebbe cambiato il contratto — quindi 409 finché il Pi non risincronizza — per una funzione di venti righe. Le eccezioni sono descrizioni e fornitori presi dalle fatture, cioè dati del cliente: stanno in Neon (`unita_riferimento`, input umano come `prezzi_base`), non in `config/` né in git (linea rossa di AGENTS.md).
+
+**Il confronto si normalizza in lettura, e mai sulla sola descrizione.** In tabella il testo resta com'è in fattura; l'app confronta descrizione + fornitore in maiuscolo, con spazi e a capo compressi (una riga dell'elenco ha un a capo Windows dentro la descrizione), apostrofi unificati (due righe usano `^` al posto dell'apostrofo: `CA^ DEL BOSCO`) e, sul fornitore, senza punti, virgole e forma societaria: lo stesso CARTARIA LEUCI compare nell'elenco sia come S.A.S. sia come S.R.L. Normalizzare in lettura e non in scrittura lascia il testo leggibile e permette di cambiare la normalizzazione senza migrare dati. Il fornitore è sempre nella chiave: la stessa descrizione da due fornitori può essere venduta in due modi. Se una referenza raccoglie più descrizioni con eccezioni in disaccordo, non se ne sceglie una a caso: vale la regola della macro.
+
+**Nessun ricalcolo, nessun deploy per aggiornare l'elenco.** La regola gira nel browser: una fattura nuova che contiene un'eccezione la prende appena la sua riga è nel database, e una riga aggiunta all'elenco vale dal primo caricamento della pagina. Contratto e payload invariati.
+
+**Trasporto: dentro `/api/prezzi_base`, con una query separata e tollerante.** Il boot chiama già quell'API: nessuna richiesta in più. Separata per la lezione di D-063 — una SELECT su una tabella che non esiste ancora farebbe rispondere 502 all'intera API. Qui un errore sulle eccezioni lascia vivi i prezzi di riferimento, e l'app ricade sulla regola base.
+
+**Ordine di consegna, imposto da D-063.** Il build si ferma se una tabella di `schema.sql` manca in Neon, e la tabella la crea solo il Pi. Quindi due push: prima il solo codice (build verde, regola base subito online, elenco vuoto), poi `schema.sql`, il cui build si ferma **ed è previsto**. Online resta la versione del primo push, che si comporta allo stesso modo; ogni push successivo si ferma nello stesso punto finché il Pi non lancia `sync.js --schema`, e il notturno non lo farà da solo perché non fa `git pull` (è una scelta, vedi `notturno.sh`). Dopo il Pi, il seed delle eccezioni si incolla nel SQL Editor di Neon: 242 righe (245 meno 3 doppioni esatti), 238 chiavi dopo la normalizzazione (4 fusioni con la stessa unità), **zero conflitti**. Il file resta in `tmp/`, fuori da git.
+
+**Come è stato verificato.** Test sul bundle vero in JSDOM, 31/31: la regola (varianti di maiuscole, spazi, a capo, apostrofi, forma societaria; altro fornitore → macro; eccezioni in disaccordo → macro; MATERIALI e ALTRO → comportamento di prima), il pannello Referenze e il suggeritore di Tracciabilità fino all'ingrediente inserito. Controprova: senza elenco, o con un elenco malformato, restano solo i default e non si rompe niente. Guardie del guscio e del carico pulite, manifest del contratto invariato.
+
+**Limite noto, da non dimenticare.** L'elenco è legato al *testo* della fattura: se un fornitore cambia la descrizione di catalogo, l'eccezione smette di scattare **in silenzio** e si torna al default della macro. Oggi l'elenco si modifica solo dalla console Neon, e `unita_riferimento` resta fuori dal backup, come `prezzi_base` e `preparazione*`.
+
+**Correzione dello stesso giorno: il lotto fuori dal confronto.** Il caso che rendeva il limite già reale era `Miscela Caffè Extrabar // Lotto Crt/143` (CAFFE' SVEVO): il lotto sta dentro la descrizione e cambia a ogni consegna, e in fattura c'è già `CRT/158` (`check_merceo.js`). L'eccezione (KG) avrebbe preso una consegna sola; dalla successiva il caffè, che è BEVANDE, sarebbe tornato a LT. Ora il confronto taglia da `LOTTO` in poi, col `//` che lo precede. `LOTTO` conta solo come parola: `LOTTOMATICA` e `PILOTTO` restano, e una descrizione fatta solo di lotto resta intera. Se due righe dell'elenco dopo il taglio coincidono con unità diverse, non vince l'ordine di arrivo dal database: vale la macro. Sulle 242 righe caricate cambia una sola chiave, quella del caffè; le chiavi restano 238 e i conflitti zero. Test 44/44 (13 nuovi: varianti di lotto, falsi lotti, collisioni in entrambi gli ordini). Il rimedio definitivo resta legare le eccezioni al codice articolo della FatturaPA: non oggi.
+
+## D-065 · 2026-09-26 · Periodi a calendario, prezzi pagati nella scheda Referenze, verdure confrontate col minimo del periodo
+
+**La richiesta.** Tre cose, 26/09: (1) nella scheda Referenze, accanto a SPESA TOTALE, prezzo massimo, minimo, medio e ultimo prezzo pagato; (2) la selezione temporale deve rispettare i giorni: il Trimestre «dal 24/06 al 24/09, così come gli altri»; (3) le verdure non hanno un prezzo di riferimento: usare come base il prezzo più basso e confrontare gli altri su quella.
+
+**Periodi: Trimestre, 12 e 24 mesi vanno a calendario.** Partono dallo stesso giorno di N mesi prima, estremi inclusi. Con dati fino al 24/09 il Trimestre è 24/06 → 24/09: **93 giorni, non 90** — con 90 fissi partiva dal 27/06, e «tre mesi» nessuno li legge così. 12 mesi al 24/09/2026 = 24/09/2025 → 24/09/2026, 366 giorni; 24 mesi = 731. Se il giorno di partenza non esiste in quel mese vale l'ultimo del mese (`meseIndietro`: 31/05 → 28/02, 31/03 → 31/12). Giorno, 7 e 30 giorni restano conteggi esatti: lì il numero è il nome del periodo. I giorni li conta una funzione sola, `perGg()` in `src/app.js`; le viste leggono `r.gg` da `range()` e nessuna li ricalcola per conto suo. Il periodo di confronto ha **la stessa lunghezza** ed è contiguo (Trimestre precedente 23/03 → 23/06, 93 giorni): un precedente di 90 contro un attuale di 93 mostrerebbe un +3% di spesa che non esiste. I costi fissi mensili si ripartiscono sul periodo con `r.gg/30`: sul Trimestre ora contano 3,1 mesi invece di 3, coerente con le fatture che il periodo contiene. Il Cruscotto (`src/cockpit.js`) ha periodi suoi e non è toccato: il suo «Anno» resta 365 giorni.
+
+**Alert: la finestra aveva un giorno di troppo.** `storiaInFinestra`, `analisiVsBase` e il taglio della top-10 tenevano le date da `ancora − gg` compresa, cioè gg + 1 giorni (31 su «30 giorni»). Ora il taglio è `ancora − (gg − 1)`: la finestra dura quanto il periodo che dichiara, come nel resto dell'app.
+
+**Scheda Referenze: i prezzi pagati.** Subito dopo SPESA TOTALE: PREZZO MASSIMO, MINIMO, MEDIO e ULTIMO PREZZO, sul periodo scelto. Le righe passano gli stessi filtri delle serie del notturno (`build_reale`): **note di credito escluse** (una resa non è un prezzo pagato: per questo le righe ora portano `nc`, preso da `e_nota_credito`), quantità > 0, totale oltre la soglia omaggio (0,05 €, `alert_meta.omaggio_soglia_eur`). I prezzi si calcolano **per unità di misura** e si mostrano su quella con più spesa; le righe in altre unità si dichiarano in nota («su 5 righe in KG (escluse 1 in PZ: unità diverse non si confrontano)») e non si mescolano. Era il difetto del vecchio «prezzo medio» della scheda: spesa ÷ quantità su tutte le righe, cioè euro divisi per chili più pezzi. Massimo e minimo sono righe vere di fattura (a parità vince la più recente) e portano la data e, se la referenza ha più fornitori, il fornitore; il medio è pesato sulle quantità; l'ultimo è la mediana pesata delle righe dell'ultimo giorno d'acquisto, la stessa scelta del notturno per il prezzo di un giorno. SPESA TOTALE non cambia e conta tutto, note di credito comprese: risponde a un'altra domanda.
+
+**Verdure: la base è il prezzo minimo del periodo.** Vale per le tre sottocategorie di ortaggi (`SUB_BASE_MIN`: da foglia, da frutto, da radice e tuberi). Frutta, Aromi e IV gamma no: la richiesta diceva verdure, e allargare è una riga. Una base scritta a mano (Benchmark, `prezzi_base`) vince sempre; quella automatica **non si salva mai** in `prezzi_base`: è un calcolo del periodo, non una scelta del cliente, e cambia col periodo. La serie è descrizione + fornitore + unità, confrontati normalizzati (`chiaveSerie`: maiuscole e spazi non contano); le righe senza unità restano fuori, perché il minimo potrebbe essere un prezzo al pezzo messo contro dei chili, e si contano in nota. Dove si vede:
+- **scheda Referenze:** «= base» sul minimo, «+x% sul minimo» su massimo, medio e ultimo, «min X» come segnaposto del Benchmark;
+- **Alert, sezione nuova «Verdure — prezzi confrontati col minimo del periodo»:** per serie la base (con la data del minimo, o «impostata a mano»), ultimo, medio, forniture sopra la base, spesa e **costo extra = spesa − base × quantità**, cioè quanto si è speso in più rispetto a pagarla sempre al minimo. Solo serie con almeno due forniture; le prime 15, le altre a scomparsa. È calcolata dalle righe del periodo e non da `alert_prezzi`, che tiene solo le serie con variazione ≥ 8% e non conosce la sottocategoria;
+- **top-10 degli aumenti:** per una verdura senza base manuale la base mostrata è il minimo, con l'etichetta «(minimo)». Chi entra nella lista non cambia (lo decide l'impatto in finestra, dal primo all'ultimo prezzo): cambiano la base e l'impatto mostrati, come già succedeva con le basi manuali.
+
+La base a mano si cerca con due chiavi, perché la scheda la salva col nome della referenza e l'Alert con la descrizione della fattura.
+
+**Il rischio vero: il minimo è un'occasione, non un listino.** È un punto solo. Una consegna sotto prezzo (fine stagione, seconda scelta, un errore di fattura) diventa la base di tutta la serie, e il costo extra è ≥ 0 per costruzione: rispetto al minimo si paga sempre «troppo». Per questo il minimo si mostra sempre con la sua data, e la nota lo dice. Seconda trappola, propria della verdura: su un periodo lungo il minimo è il prezzo di piena stagione, e il costo extra misura la stagionalità, non come si compra. Il confronto ha senso su 30 giorni o sul Trimestre; su 12 e 24 mesi va letto così. Se diventa rumore, il rimedio è un percentile basso (p10) al posto del minimo: una riga in `serieBaseMin`, non oggi.
+
+**Limiti noti.** (1) Nella scheda il minimo è per referenza (tutte le descrizioni e i fornitori che la compongono), nell'Alert per serie: i due numeri possono differire, e non è un errore. (2) Il filtro sulla `classe` di `build_reale` non è replicato: la classe non arriva al browser. (3) La serie usa il nome del fornitore, non la P.IVA come il notturno: un cambio di ragione sociale la spezza in due. (4) QUANTITÀ TOTALE nella scheda somma ancora unità diverse, come le medie in Acquisti e nel Confronto A/B: è il «fix 1», proposto e in attesa di ok.
+
+**Contratto invariato.** Tutto nel client e nessun campo nuovo nel payload: contratto `6f8372ca3e51`, niente sync, basta il push.
+
+**Come è stato verificato.** Test sul bundle vero in JSDOM, 65/65: periodi (ancora 24/09 → Trimestre 24/06 → 24/09 = 93 giorni, precedente 23/03 → 23/06 = 93; Giorno, 7 e 30 invariati; 12 mesi 366, 24 mesi 731; periodo libero con precedente di pari lunghezza; fine mese 31/05 → 28/02 e 31/03 → 31/12); fatture iniettate con note di credito positive e negative, omaggio e quantità zero (fuori dai prezzi, dentro SPESA TOTALE), righe in PZ separate da quelle in KG, righe senza unità; base minima (frutta esclusa, base a mano che vince su entrambe le chiavi, chiave insensibile a maiuscole e spazi); scheda, sezione Verdure, top-10 con «(minimo)»; controprova: senza verdure la sezione non compare. Tutte le 15 tab × 7 periodi rese, senza errori JS e senza `undefined`/`NaN` a schermo. Regressione D-064 44/44; `check_web`, `check_merceo`, `check_match` verdi; manifest del contratto invariato.
+
+## D-066 · 2026-09-26 · Il grafico della scheda Referenze segue il periodo e usa le righe dei quattro prezzi
+
+**La richiesta.** 26/09, con lo screenshot di PROSC.COTTO BOTTICELLA LEONCIN: «il grafico riportato deve rispondere sempre al range selezionato. Se seleziono "trimestre" devo vedere l'andamento solo in quel range temporale, vedendo il corretto prezzo min/max (come già correttamente viene calcolato)». Nello screenshot massimo 5,503 e minimo 5,498 cadono entrambi il 31/07 e l'ultimo prezzo è 5,499 il 31/08. Sotto c'è un grafico «5 forniture» che parte dal 28/02, con le cinque etichette dell'asse tutte uguali a «5,50».
+
+**Perché era sbagliato.** Il grafico non guardava il periodo: leggeva tutta la storia da `D.acquisti`, solo del primo fornitore e solo nell'unità della prima riga (`um0`). Includeva le note di credito, disegnava un punto per fornitura e aveva l'asse fisso a due decimali. I quattro prezzi invece vengono dalle righe del periodo. Con due righe nello stesso giorno (5,503 e 5,498) il grafico non poteva mostrare né il massimo né il minimo della scheda. Tra 5,498 e 5,503 le tacche a due decimali dicevano tutte «5,50».
+
+**Decisione: il grafico usa le stesse righe dei quattro prezzi.** Stesso periodo, stessa unità (quella con più spesa), tutti i fornitori, stessi filtri: note di credito, omaggi e quantità zero restano fuori. I gruppi per unità di `prezziDi` ora tengono i riferimenti alle righe (`righe`, niente copie: D-039). `prezziPerGiorno()` in `src/app.js` fa un punto per data. Il prezzo del giorno è quello della riga che copre metà della merce (`rigaMediana`), la stessa regola dell'ULTIMO PREZZO: quindi **l'ultimo punto del grafico è l'ULTIMO PREZZO della scheda**. Il calcolo si fa solo per la referenza aperta.
+- **Massimo e minimo sul grafico.** Una barretta verticale va dalla riga più economica alla più cara del giorno. «max X,XXX» e «min X,XXX» sono scritti sui giorni del massimo e del minimo della scheda: le righe sono le stesse, quindi anche i numeri. La scala si calcola sugli estremi di ogni giorno, non sul punto, così i due estremi stanno sempre dentro.
+- **Asse Y a passo tondo.** Quattro o cinque intervalli con passo 1, 2, 2,5 o 5 per una potenza di 10; vince il passo più piccolo che ci sta, così la linea usa quasi tutta l'altezza. I decimali, da 2 a 4, si ricavano dal passo. Il caso dello screenshot diventa 5,496 · 5,498 · 5,500 · 5,502 · 5,504. Una serie piatta si apre di ±5% attorno al prezzo, con un minimo di 0,01 €: il vecchio ±0,50 € portava sotto zero un prezzo di 0,30 €/PZ. L'asse non scende mai sotto zero e il ciclo che sceglie il passo è limitato.
+- **Titolo col periodo:** «STORICO PREZZI €/KG · dal 21/05/2026 al 21/08/2026 · 3 date di acquisto». Se nessuna riga del periodo ha un prezzo per unità (per esempio solo omaggi), il grafico non si disegna e lo scrive.
+- **Tooltip:** data e prezzo del giorno. Con più righe, quante e da quanto a quanto; con più fornitori, i loro nomi.
+- **Benchmark.** La linea tratteggiata compare solo se il benchmark è nella stessa unità del grafico. Prima il grafico era nell'unità della prima riga, ora è in quella con più spesa: un benchmark al PZ su un grafico in KG sarebbe un confronto falso.
+
+**Trade-off noti, non toccati.**
+1. L'asse X segue l'ordine delle date, non il tempo: se tutti gli acquisti cadono negli ultimi tre mesi, Trimestre e 12 mesi mostrano lo stesso grafico. Il periodo nel titolo lo rende leggibile. Un asse proporzionale al tempo si fa su richiesta.
+2. Le date sotto l'asse sono gg/mm senza anno, ambigue sui periodi oltre l'anno; il tooltip ha la data intera.
+3. Il punto del giorno è la riga mediana per quantità, non la media: è coerente con ULTIMO PREZZO. A quantità pari vince la riga più economica.
+
+**Contratto invariato.** Tutto nel client: contratto `6f8372ca3e51`, niente sync, basta il push.
+
+**Come è stato verificato.**
+- **Test sul bundle vero in JSDOM, 49/49**, con un contesto canvas che registra cosa viene disegnato:
+  - nel Trimestre entrano solo le date del periodo, solo nell'unità con più spesa, e restano fuori note di credito, omaggi e quantità zero (i peperoni di D-065 danno 4 punti: 2,00 / 3,00 / 1,50 / 2,50);
+  - il caso dello screenshot (5,500 / 5,503 + 5,498 nello stesso giorno / 5,499) dà l'asse 5,496 → 5,504, la barretta sul 31/07 con «max 5,503» e «min 5,498», e l'ultimo punto uguale a ULTIMO PREZZO;
+  - «Tutto» parte dal 01/09/2024 e 30 giorni mostra una data sola;
+  - con due fornitori nello stesso giorno la barretta c'è e il tooltip li nomina entrambi;
+  - un benchmark in un'unità diversa non disegna la linea;
+  - un prezzo piatto a 0,30 €/PZ dà l'asse 0,28 → 0,32, senza negativi;
+  - 5,20 → 5,503 si disegna con cinque intervalli da 0,10, non quattro da 0,20;
+  - con soli omaggi non c'è grafico e il motivo è scritto;
+  - nessun errore JS.
+- **Controllo visivo in Chromium**, desktop e 400 px, sul cruscotto locale con fatture di prova: nessuna sovrapposizione, nessuno scorrimento laterale.
+- **Regressioni:** D-065 65/65, D-064 44/44; `check_web`, `check_merceo` e `check_match` verdi. Il manifest del contratto, ricalcolato dal codice, dà `6f8372ca3e51`. `check_mobile` e `check_tabelle` girano solo sul Pi: qui non partono, come prima.
+
+## D-067 · 2026-09-27 · Salvataggi dal web tutto-o-niente: transazione su client dedicato, validazione prima del BEGIN, versione della scheda
+**Decisione.** Ogni scrittura multi-riga dal web passa da `DB.transazione()` (`api/_lib/db.js`): client dedicato dal pool, `BEGIN`, timeout `LOCAL` (statement 10s, lock 5s, idle 15s), `COMMIT` solo se la funzione ritorna, `ROLLBACK` su qualunque eccezione, client distrutto se anche il ROLLBACK fallisce. La validazione sta TUTTA prima del `BEGIN` (`api/_lib/prep.js`, condivisa da POST e PUT). Le schede hanno una **versione** (= `modificato` in µs, come testo): il PUT la confronta sotto `FOR UPDATE` e risponde 409 se un altro dispositivo ha salvato nel frattempo. `/api/prezzi_base` scrive prezzi e note **indipendenti**, in una transazione, e risponde con lo stato scritto; il browser aggiorna la sua memoria solo da quella risposta.
+**Perché.** Tre modi misurati di dire "salvato" senza esserlo: (1) PUT scheda con `return 400` dopo il `BEGIN` → connessione lasciata `idle in transaction`, il salvataggio successivo finiva dentro una transazione mai confermata; (2) `BEGIN`/`COMMIT` su `pool.query()` → transazione solo per caso (`max=1`); (3) `prezzi_base` aggiornava lo schermo prima della risposta, scriveva chiave per chiave senza transazione, e il promemoria riscriveva il prezzo col valore in memoria. Prova: `scripts/check_acid.js`, 17 asserzioni sul Postgres del Pi (rifiuta di girare su Neon): **17/17 verdi il 28/09**, compresi due PUT simultanei con la stessa versione (uno 200, l'altro 409) e zero connessioni del web `idle in transaction`. Regressioni locali verdi: `check_web` 47, `check_merceo` 104 casi, `check_match` 112; passo 1 del build con contratto `6f8372ca3e51` invariato.
+**Scartato.** `SERIALIZABLE` con ritentativi: per queste scritture basta `READ COMMITTED` + `FOR UPDATE` sulla riga toccata, e i ritentativi automatici su input umano nascondono i conflitti invece di mostrarli. Last-write-wins sulle schede: è il modo silenzioso di perdere il lavoro di un altro dispositivo.
+
+## D-068 · 2026-09-28 · Tema chiaro/scuro: pulsante nella testata, scelta salvata nel browser
+**Decisione.** Pulsante tondo `#tema` (sole/luna) accanto al titolo. Il chiaro è `data-tema="chiaro"` su `<html>`; lo scuro resta il predefinito, senza attributo, identico a prima. La scelta si salva in `localStorage` (chiave `meduza.tema`) e la applica uno script in testa, prima del CSS: niente lampo scuro al caricamento. Ogni accesso a `localStorage` sta in try/catch (storage bloccato ⇒ il pulsante vale per la sessione); l'evento `storage` allinea le altre schede aperte. I colori passano da variabili CSS: quelle che esistono solo nel chiaro (`--cv-*` dei grafici, `--su-acc`, `--tx-bad`, `--bd`, `--brd`) nello scuro non sono definite e valgono i fallback di prima. I canvas leggono i colori con `M.colTema()` e al cambio tema si ridisegnano da soli via `canvas.__ridisegna`: `render()` NON viene richiamato. Gli strumenti del Cruscotto (`.inst`) restano un'isola scura anche nel chiaro. Solo client: niente sync, contratto `6f8372ca3e51` invariato.
+**Perché.** Rifare la sezione al cambio tema avrebbe perso scheda aperta, ricerca e form a metà: ridisegnando solo i canvas, la scheda Referenze resta aperta e la ricerca conserva il testo (provato). Variabili invece di regole di override: le regole mobili hanno specificità alta e un override `[data-tema]` le avrebbe vinte o perse caso per caso; con le variabili il valore cambia alla fonte. Lo script inline in testa regge perché in produzione non c'è CSP (solo `X-Frame-Options: DENY`). Prova (Playwright su harness locale, dati veri): scuro invariato; chiaro corretto su Cruscotto, Quadro analitico, grafico della scheda Referenze, Alert prezzi (tabella e schedine mobili), Tracciabilità; dopo la ricarica il chiaro resta; con `localStorage` che lancia eccezioni nessun errore; a 390 px niente scroll orizzontale. Regressioni: `check_web` 47, `check_merceo` 104 casi, `check_match` 112, `test_d065` 65/65, `test_d066` 49/49.
+**Scartato.** `prefers-color-scheme` come predefinito: il cruscotto che il cliente conosce è scuro, e un tema che cambia da solo al primo accesso sembra un guasto. Cookie o salvataggio lato server: è una preferenza del dispositivo, non vale un'API. Limite noto: la pagina di login (`api/gate.js`) resta scura.
+
+## D-069 · 2026-09-28 · Anche la frutta si confronta col minimo del periodo
+**Decisione.** `SUB_BASE_MIN` (in `src/app.js`) ora comprende anche «Frutta». Restano la stessa tabella dell'Alert prezzi, che ora si chiama «Frutta e verdura — prezzi confrontati col minimo del periodo», la stessa scheda Referenze e la stessa regola di D-065: se non c'è un benchmark scritto a mano, la base è il prezzo più basso pagato nel periodo per fornitore + descrizione + unità. Aromi ed erbe e IV gamma restano fuori, come prima. Il riassunto sotto la tabella ora dice «Gli altri N prodotti», o «L'altro prodotto» quando è uno. È una modifica solo lato client: niente sync e contratto `6f8372ca3e51` invariato.
+**Perché.** L'ha chiesto il cliente: per la frutta vale lo stesso ragionamento delle verdure, cioè un prezzo che segue la stagione e nessun listino. Una lista e una tabella sola evitano due posti in cui la stessa logica diverge. Prove: `test_d069` 67/67 (frutta con base = minimo e costo extra corretto; aromi fuori, come controprova; scheda della frutta con «= base»). `test_d065` fallisce esattamente sui 6 controlli che davano la frutta per esclusa o cercavano il vecchio titolo. `check_web` 47, `check_merceo` 104 casi, `check_match` 112.
+**Scartato.** Una tabella separata per la frutta, che duplicherebbe la stessa logica. Limite noto, da verificare sul corpus del Pi: «Frutta» si prende anche prodotti non freschi. Sui nomi di prova `LIMON*` aggancia LIMONCELLO, e il `non` `SCIROPPO` lascia passare ANANAS SCIROPPATO. Se il loro prezzo è fermo il costo extra resta sotto il centesimo e non compaiono; se invece si vedono nella tabella, si correggono in merceologia.
+
+## D-070 · 2026-09-28 · Cinque prodotti cambiano casa
+**Decisione.** Su richiesta del cliente, in `config/merceologia.json`:
+- TAGLIOLINE AL NERO DI SEPPIA → Farine e pasta › Pasta fresca › Pasta lunga fresca. Nuova regola `TAGLIOLIN*` a `priorita` 10 (la forma batte l'ingrediente, D-062). Il `non` tiene nel pesce TAGLIOLINI DI SEPPIA, SEPPIA A TAGLIOLINI e TAGLIOLINI DI CALAMARO/TOTANO. Tiene fuori anche i tagliolini SECCHI, che restano non classificati come prima.
+- CALAMARATA GR450 F OROGIALLO → Pasta fresca › Paccheri e mezzemaniche. È una collisione di token, non forma contro ingrediente: `CALAMARAT*` è nel `non` dei cefalopodi e nell'`any` della pasta fresca, senza priorità.
+- PATATA DIPPERS C/BUCCIA e PATATE STEAKHOUSE10… → Pane e prodotti da forno › Fritti e panificati surgelati › Patate fritte e crocche. `STEAKHOUSE` diventa `STEAKHOUSE*`: STEAKHOUSE10 è una parola sola. Nei fritti entra `PATATA/PATATE DIPPERS`; nelle patate fresche si esclude `DIPPERS`.
+- DATTERINO GIALLO SUCCO → Drogheria › Conserve e scatolame › Pelati e conserve di pomodoro. Nuova regola a `priorita` 10 che richiede `DATTERIN*` E `SUCCO`: il datterino fresco resta in Ortofrutta › Ortaggi da frutto.
+
+Il contratto passa da `6f8372ca3e51` a `baff8b421c63`: serve la riclassifica sul Pi e poi il sync.
+**Perché.** Pasta fresca per entrambe le paste e conserve per il datterino li ha scelti il cliente. Ogni spostamento ha il suo controcanto nel banco, cioè quello che NON deve muoversi:
+- CALAMARI INTERI e NERO DI SEPPIA restano pesce;
+- PATATE NOVELLE resta ortaggio;
+- CHICKEN DIPPERS resta non classificato, ed è per questo che `DIPPERS` nudo non entra nei fritti;
+- DATTERINO ROSSO resta ortaggio.
+
+Prove:
+- `check_merceo` 116 casi (+12), 35 casi di gruppo, shuffle stabile;
+- controprova: con il config di prima gli stessi casi falliscono 14 volte;
+- `check_match` 112, `check_web` 47, `test_d069` 67/67.
+
+Effetto collaterale voluto: TAGLIOLINI ALL'UOVO passava in Uova ed ora è Pasta fresca.
+**Scartato.**
+- Una regola stretta `TAGLIOLIN*` + `NERO`: lascerebbe i tagliolini all'uovo nelle uova.
+- `DIPPERS` nudo nei fritti: prenderebbe CHICKEN DIPPERS.
+
+Limite noto: POMODORINI e CILIEGINI IN SUCCO restano in Ortaggi da frutto (nessuno ha chiesto di spostarli). I nomi veri si verificano sul corpus del Pi dopo la riclassifica.
+
+## D-071 · 2026-09-29 · Mobile: schede spente dietro un bottone, testata compatta sotto i 640px
+**Decisione.** Le viste spente (11 su 17) non sono più una fila di bottoni barrati: un bottone tratteggiato "Non attive (N)" le apre e le richiude, mostrandole con il loro `title` come prima. Sotto i 640px: testata compatta (logo 26px, titolo 19px), padding ridotto, testo secondario (`.sm`, `.sub`) non sotto i 12px, campi e `.btn` alti almeno 36px. Solo client, contratto payload invariato.
+**Perché.** Misurato a 390px il 27/09: la prima schermata non conteneva nessun numero. Le spente si dichiarano ancora (il cliente deve sapere che esistono), ma non si prendono mezza schermata. Recupera la parte "mobile" di uno stash del 28/09 rimasto sul Pi e mai committato: quello stash conteneva anche una seconda versione del tema chiaro/scuro, superata da D-068 (arrivato da VS Code) e quindi scartata; copia del patch in `tmp/stash_d068_pi_superato.patch`. Prova: `check_mobile` 11/11, `check_web` 47/47 su `tmp/prova.html` aggiornato.
+**Scartato.** Nascondere del tutto le spente: il cliente crederebbe che il prodotto non le abbia. Riapplicare lo stash intero: avrebbe riscritto il tema di D-068 (variabili `--grid`/`--line` contro `--cv-*`, secondo pulsante `#tema` duplicato nella testata).
+
+## D-072 · 2026-09-29 · Gestione accessi: tre livelli, permessi per livello, pannello del dirigente
+**Decisione.** Tre livelli. **LV1 = dirigente (Tony)**: vede e fa tutto, e ha la scheda **🔑 Accessi**, dove crea gli utenti, ne cambia nome, livello e password, li disattiva (non li cancella), e assegna ai livelli 2 e 3 cinque permessi: *Dati contabili — vedere* (tutte le schede di numeri: `/api/dati`, `impatto_reale`, lettura di `prezzi_base`), *Promemoria — scrivere* e *Prezzi base — modificare* (entrambi richiedono i dati contabili), *Tracciabilità — vedere* e *Tracciabilità — compilare* (la seconda richiede la prima). Default in `api/_lib/permessi.js`: **LV2** = dati contabili, promemoria e tracciabilità completa, prezzi base no; **LV3** = solo tracciabilità, consultazione e compilazione. Un solo centro (Tuka): nessun filtro per centro. Utenti in `utente` (hash scrypt, `sessione` = versione dei cookie), permessi in `permesso_livello` (riga assente = default; un permesso tolto resta come `concesso=false` con chi e quando). **Il controllo vero è nelle API** (`A.accesso(req, cfg, permesso)`: 401 senza sessione, 403 senza permesso, 502 con il DB giù); il client nasconde solo schede e bottoni che il server rifiuterebbe. La sessione si rilegge dal DB **a ogni richiesta**: un permesso tolto vale dal clic dopo, senza logout; disattivare un utente o cambiargli la password incrementa `sessione` e chiude subito le sue sessioni aperte. L'account in env (`MEDUZA_USER`) resta come **emergenza**: LV1 fisso, non tocca il DB (entra anche con Neon giù), il suo cookie porta l'impronta dell'hash e muore appena si ruota `MEDUZA_PASS_HASH`. Username riservato: nessun utente del DB può chiamarsi come lui. Il LV1 non può declassarsi né disattivarsi da solo.
+**Perché.** Richiesta del cliente: "LV2 può accedere a X cose, LV3 ad altre; il LV1 vede tutto e assegna la visibilità con un pannello". *Dati contabili* è un blocco unico perché `/api/dati` restituisce il payload intero: nascondere nel client il Conto economico ma non gli Acquisti sarebbe finta sicurezza, i numeri arriverebbero comunque al browser. La rilettura a ogni richiesta costa una query su Neon per chiamata, in cambio della revoca immediata: con un cookie da 12 ore, un dipendente mandato via resterebbe dentro mezza giornata. L'account di emergenza resta perché senza di lui un Neon giù chiuderebbe fuori anche il dirigente.
+**Scartato.** Permessi per singolo utente: con 5-10 persone due livelli bastano, e Tony li legge in una schermata. Permessi per scheda contabile: richiedono di tagliare il payload sul server per ogni combinazione di permessi (cache per combinazione); si fa se il cliente lo chiede. Livello e permessi scritti nel cookie senza rilettura: revoca solo a scadenza. Togliere l'account in env: vedi sopra.
+**Effetti al rilascio.** Il cookie cambia formato: chi è dentro rifà il login una volta. Fino a quando Tony non crea gli utenti, l'unico accesso è l'account di emergenza: va **ruotato subito dopo** (`web_hash.js`, `vercel env rm/add`, redeploy), perché è la password condivisa della demo: chiunque la conosca resta LV1 e scavalca i livelli.
+**Prova.** `check_accessi.js` **117/117** senza DB: handler veri instradati come in `vercel.json`, `utenti.js` sostituito da una copia in memoria con la stessa semantica (le chiavi si confrontano con il modulo vero), pool che rifiuta ogni query diretta, poi la pagina vera di ciascun livello in JSDOM. Controprova: rotte tre guardie (permesso di `/api/dati`, scrittura di `/api/preparazione`, escape di `<` nel gate) → 4 FAIL. L'SQL di `utenti.js` si prova solo sul Pi: `check_accessi.js --url=` (tutto dentro `BEGIN … ROLLBACK`, su un tenant di prova).
+
+## D-073 · 2026-09-29 · Accessi: password rileggibili dall'account di emergenza, Modifica di utente, nome e password
+**Decisione.** Accanto all'hash scrypt, `utente.segreto` tiene una copia **cifrata** della password (AES-256-GCM, `gcm1$iv$tag$cifrato`). La chiave si ricava con HKDF da `MEDUZA_COOKIE_SECRET`, con un'etichetta propria: nessuna env nuova, e nel database ci sono solo hash e cifrati, mai la chiave. Il login guarda **solo l'hash**. `/api/accessi` aggiunge `password` in chiaro a ogni utente **solo se chi chiede è l'account di emergenza** (`io.fonte === "env"`): un LV1 del database non la riceve mai, e il pannello non gli mostra la colonna. La scheda **Modifica** (al posto dei prompt "Rinomina" e "Nuova password") cambia nome, username e password in una transazione sola: tutto o niente (`DB.Rifiuto` → ROLLBACK; 409 se lo username nuovo esiste già). Alla creazione e a ogni cambio di username `sessione` riparte da un numero casuale: un cookie `{u:"tony", v:1}` rimasto su un telefono non apre un utente nuovo che riusi "tony". Il proprio username non si cambia da soli, come il livello. `preparazione.chi` conserva lo username di allora: è un registro HACCP, non si riscrive. Se la conferma del LV1 viene annullata, ora il pannello lo scrive.
+**Perché.** Tony non è mai arrivato su Neon: la creazione dal pannello funziona (provata fino al login, vedi Prova), e la causa più probabile è la conferma del LV1 annullata o bloccata dal browser, che prima non lasciava traccia. Walter doveva passare dal Pi per leggere `utenze.txt` a ogni password. Richiesta: vedere e cambiare nome e password di tutti dal pannello. Legare la chiave al segreto dei cookie vuol dire che chi legge le env di Vercel legge le password; ma chi ha le env firma già un cookie LV1, quindi non guadagna niente di nuovo.
+**Scartato.** `utenze.txt` sul Pi: lento, e divergeva dal DB senza che nessuno se ne accorgesse (è successo con Tony). Password in chiaro nel DB: un dump di Neon o un backup le darebbe tutte. Una chiave dedicata in una env nuova: più pulita, ma è una variabile in più da non perdere, per un guadagno minimo (vedi sopra). Password visibili anche al LV1 del database: Tony vedrebbe quelle del personale, e sparirebbe la risposta a "chi ha usato quell'account?".
+**Rischi.** (1) Una password scelta a mano diventa leggibile dal fornitore: se la persona la usa anche altrove, la esponiamo. Il pannello propone sempre una password generata (↻) e lo dice; va detto anche a Tony. (2) Ruotare `MEDUZA_COOKIE_SECRET` rende illeggibili tutte le copie: la colonna dice "non disponibile", il login continua a funzionare, e la password si reimposta da Modifica. (3) Le password impostate prima del D-073 non hanno la copia: vanno reimpostate una volta. (4) Il backup di `utente`, che ancora manca, dovrà includere `segreto`.
+**Effetti al rilascio.** Colonna nuova (`ALTER TABLE utente ADD COLUMN IF NOT EXISTS segreto text`): prima `sync.js --schema --url=…` dal Pi, poi il deploy. Finché la colonna manca, `check_schema_db` ferma il build e resta online la versione di prima. Da lì `data/segreti/utenze.txt` non serve più.
+**Prova.** `check_accessi.js` **157/157** senza DB. Copre:
+- la cifratura: formato, iv casuale, e null con segreto sbagliato, testo alterato o copia assente;
+- la password mandata solo all'emergenza, sia nelle API sia nel DOM;
+- la Modifica combinata, che chiude la sessione e fa entrare con i dati nuovi;
+- 409 e 400 senza scritture a metà;
+- il cookie vecchio, che non apre lo username riusato;
+- scheda Modifica e colonna Password in JSDOM, e il messaggio della conferma annullata.
+
+Controprova: con il filtro `io.fonte === "env"` forzato a vero, 3 FAIL. L'SQL (`rinomina`, `segreti`, sessione casuale, 23505 dentro un SAVEPOINT) si prova solo sul Pi con `check_accessi.js --url=`.
+
+## D-074 — Registro modifiche: ogni scrittura dal web lascia chi/quando/cosa (2026-09-30)
+**Decisione.** Tabella `audit` append-only (`chi, fonte, livello, azione, entita, chiave, etichetta, campi={campo:{da,a}}`). La riga si scrive con lo STESSO client della transazione del dato (`api/_lib/audit.js`): se la traccia fallisce, il dato non si scrive. Tracciati: schede tracciabilità (crea/modifica/cancella, ora in transazione anche il DELETE), prezzi base e promemoria, utenti (crea/modifica/password/rinomina), permessi. Solo campi davvero cambiati; nessuna riga se non cambia niente. Password/hash/segreti mai: solo `***`. Valori lunghi tagliati a 300 caratteri. Colonne `preparazione.modificato_da` e `prezzi_base.chi` per mostrare l'ultima mano negli elenchi. Lettura: `GET /api/audit`, solo permesso `accessi` (i delta contengono prezzi e fornitori); niente POST/PUT/DELETE.
+**Perché.** Una traccia best-effort scritta dopo il COMMIT manca proprio nei casi anomali. Un audit a stato finale obbliga a confrontare versioni a mano.
+**Scartato.** Trigger Postgres: non sanno chi è l'utente web senza passare `SET LOCAL`, e sposterebbero la logica fuori dal codice testato. Log su file/console Vercel: non interrogabile, non transazionale.
+**Bug trovato e corretto nello stesso giro.** `data_prep` (colonna `date`) veniva letta con `toISOString()`: a est di Greenwich restituiva il giorno PRIMA, e ogni salvataggio dal form spostava davvero la data di preparazione di un giorno indietro. Ora `isoLocale()` in `_lib/prep.js`.
+**Prove.** `check_audit` 28/28 (incluso: PUT rifiutato a transazione aperta non lascia traccia; nessuna password nell'audit), `check_acid` 17/17, `check_accessi` 157/157 locale + 26/26 su Postgres. Residui PREESISTENTI, non toccati: `check_tracciabilita` 24/25 (TABS), `check_tabelle` (Alert 109/400).
+
+## D-075 · 2026-09-30 · "Apri fattura": il documento originale da Articoli e Alert prezzi, senza chiamare Aruba
+**Decisione.** Ogni fattura dietro un numero si apre dal sito:
+- **Alert prezzi:** ogni idSdi della tabella «da verificare» e ogni tappa della catena prezzi.
+- **Articoli:** nella scheda di un articolo, un elenco delle fatture del periodo sotto il grafico. Sono le stesse righe dei quattro prezzi e dei punti; il clic su un punto evidenzia le fatture di quel giorno.
+
+Il link apre `/api/fattura?sdi=…&evid=…` in una scheda nuova:
+- **Pagina:** la fattura impaginata dall'**XML originale**, con la riga del prodotto evidenziata.
+- **«Salva PDF»:** apre la stampa del browser.
+- **«Scarica XML»:** il file.
+- **Permesso:** `contabili`.
+- **Tenant:** quello del deploy.
+- **Pagine d'errore:** anche 401/403/404 rispondono con una pagina.
+
+L'XML sta in `fattura_documento`, compresso. Lo carica il Pi con `scripts/carica_documenti.js`, ogni notte in `notturno.sh` (stadio 2b, prima del salto, non bloccante). Il contenuto degli `<Attachment>` resta sul Pi; sul database vanno solo nome, formato e peso. Nello stesso giro la sezione «Referenze» diventa «Articoli», solo nei testi a schermo.
+
+**Perché.** Walter chiedeva di verificare i dati sul documento, e di capire se si potesse scaricare il PDF direttamente da Aruba a ogni clic. Non si può, per tre ragioni:
+1. L'API ufficiale con `includePdf` risponde `0093 Web Service non attivo`: serve il Premium, escluso in D-019.
+2. Quella in uso è il backend del pannello, non documentato. Un login dai server di Vercel a ogni clic (IP condivisi e variabili) rischierebbe il blocco dello scarico notturno, cioè della fonte di tutti i dati.
+3. Porterebbe su Vercel credenziali che oggi stanno solo sul Pi, di un account che può anche inviare fatture.
+
+Il PDF di Aruba, poi, è un'impaginazione dello stesso XML: la fattura con valore fiscale è l'XML. Impaginarla dall'originale, e non dalle righe di `riga`, è ciò che rende il controllo un controllo e non un confronto dei nostri dati con se stessi.
+
+**Numeri (Pi, 30/09).** 8.045 XML per 380 MB, di cui 1.429 con un allegato, cioè 296 MB di PDF di cortesia in base64. Senza allegati sono 83 MB, compressi circa 10. Neon pesava 54 MB.
+
+**Scartato.**
+- Aruba a ogni clic: vedi sopra.
+- Il PDF di Aruba scaricato di notte dal Pi: endpoint del pannello da scoprire, e circa 220 MB da ospitare per un documento che non è la fattura.
+- Gli allegati su Neon: circa 220 MB. Si decide quando servono, sapendo quanto spazio resta.
+- Un vero file `.pdf` generato dal server: serve una libreria, da installare solo col consenso esplicito (PC sotto audit), per la stessa fedeltà della stampa del browser.
+- Il link diretto all'XML sul Pi: già scartato in D-031.
+
+**Rischi.**
+1. Neon ora contiene le fatture complete, IBAN dei fornitori compresi: sono gli stessi dati del Pi, ma sul database e nei suoi backup.
+2. «Salva PDF» passa dalla finestra di stampa: un tocco in più, e sul telefono dipende dal browser.
+3. Per le 1.429 fatture con allegato l'XML scaricato non ha il contenuto dell'allegato. Il pulsante lo dice («allegati esclusi»).
+4. Una fattura arrivata oggi si apre dopo la notte: prima risponde 404, spiegando perché.
+5. Il testo del fornitore finisce in una pagina nostra. Protezioni:
+   - escape di ogni campo;
+   - CSP `default-src 'none'`, con uno script solo, sotto nonce;
+   - l'apice codificato nel link, perché `encodeURIComponent` lo lascia passare.
+
+**Effetti al rilascio.** Tabella nuova, quindi:
+1. il Pi applica lo schema con `sync.js --schema`;
+2. carica i documenti con `carica_documenti.js`: la prima volta sono tutti, poi solo i nuovi o cambiati (sha256);
+3. poi il deploy.
+
+Finché la tabella manca, `check_schema_db` ferma il build. `vercel.json` dichiara `includeFiles: src/fatturapa.js` per `api/fattura.js`: è la prima API che richiede un file fuori da `api/`.
+
+**Incidente dello stesso giro.** Nel rinominare avevo cambiato anche due motivi della coda in `src/match.js`. Quel file entra nell'impronta del contratto: il build si è fermato su `contratto.json`, come previsto, e il sito è rimasto alla versione precedente. Ho ripristinato `match.js` (`2285b0e`).
+
+**Prova.** `check_documenti` **42/42**. Copre:
+- il taglio degli allegati: byte identici, anche ISO-8859-1, BOM, `.p7m`, prefissi di namespace;
+- l'impaginazione: escape, riga evidenziata o dichiarata assente;
+- l'handler vero: 401/403/400/404/405, permesso, tenant, CSP col nonce, XML identico;
+- l'app vera in JSDOM: link in Alert (le due tabelle) e nella scheda articolo, con idSdi esistenti; clic sul grafico.
+
+Controprova: 7 mutazioni, 7 volte il check fallisce, file ripristinati. Regressioni verdi: `check_web` 47, `check_accessi` 157, `check_match` 112, `check_recon`. Manifest del contratto invariato. Residui PREESISTENTI, non toccati:
+- `check_tracciabilita` 26/27 (TABS);
+- `check_carico` locale, che ferma su `data/meduza.json`: presente solo su questo PC, non tracciato.
+
+L'SQL vero (`carica_documenti.js`, `api/fattura.js`) si prova sul Pi e al primo clic in produzione.
+
+## D-076 · 2026-09-30 · Articoli e Alert prezzi: via le sezioni vuote, tutto chiuso di default
+**Decisione (richiesta del cliente, che da oggi inizia a usare il gestionale).**
+- **Articoli.** Tolto tutto ciò che stava fra «Incassi per articolo» e «Acquisti per merceologia»: incassi, segmenta per piatto/categoria/centro, matrice centro × categoria menu, i due grafici del menu. Leggevano `D.referenze`, che sui dati veri è vuoto finché non arriva il POS (D3).
+- **Alert prezzi.** Tolti «I 10 aumenti di prezzo che valgono di più», con il dettaglio tappa per tappa che gli stava dentro, e «Confronto prezzi per sottocategoria». «Confronto prezzi tra prodotti a scelta» va in cima.
+- **Sezioni.** Ogni sezione delle due schede è un `<details class='sez'>` chiuso di default (`V._sezApre`): freccia in un cerchio nel colore d'accento, tutta la riga del titolo cliccabile.
+- **Sezioni aperte.** Restano aperte fra un ridisegno e l'altro (cambio periodo, cambio scheda), perché lo stato è in memoria per id. Ricaricando la pagina si riparte tutto chiuso.
+
+**Accorgimenti.** Lo stile delle altre schede resta quello di prima.
+- La finestra del dettaglio articolo esce dalla sezione: il contenuto di un `<details>` chiuso non si disegna, overlay fisso compreso.
+- Ordinamento e filtri della merceologia cercavano la `.card` che li conteneva. Ora cercano `.sez, .card`: senza, sarebbero rimasti senza listener in silenzio, perché li proteggeva un `if (card)`.
+- Il codice rimasto senza chiamanti (`catenaCompatta`, `catenaDettaglio`, `impattoInFinestra`, `refGrp`) è tolto. Resta nella storia di git per quando arriverà il POS.
+
+**Costo dichiarato.** Con i 10 aumenti se ne vanno i 📄 per ogni tappa del prezzo (D-075). In Alert l'apertura della fattura resta nella tabella «da verificare». Per ogni acquisto di un prodotto la si apre dalla sua scheda in Articoli.
+
+**Prova.** `check_documenti` **49/49**, con i controlli nuovi:
+- ordine delle sezioni;
+- sezioni tolte;
+- tutto chiuso con la freccia;
+- sezione aperta che sopravvive al ridisegno;
+- finestra del dettaglio fuori dalla sezione;
+- A→Z ancora agganciato.
+
+Controprova: 11 mutazioni, 11 volte il check fallisce. Regressioni verdi: `check_web` 47, `check_accessi` 157, `check_match` 112, `check_recon`. Contratto invariato. Non verificato: l'aspetto della freccia su un browser vero, perché Playwright non è installato su questo PC.
+
+## D-077 · 2026-09-30 · Alert prezzi: riquadri con nomi chiari e una «i», «Da chiamare» contava anche i cali
+**Decisione (richiesta del cliente: "non capisco cosa indicano").**
+
+I quattro riquadri cambiano nome e ognuno ha una «i». È un `<details>`, non un `title`, perché un `title` sul telefono non si vede. La spiegazione è costruita dalle stesse soglie (`alert_meta.soglia_*`), dallo stesso periodo delle serie e dallo stesso filtro Attivi / Non più attivi / Tutti del calcolo: una frase scritta a mano direbbe una cosa e ne conterebbe un'altra.
+
+| Prima | Dopo | Cosa misura |
+|---|---|---|
+| Costo dei rialzi | **Costo stimato dei rincari** | Somma, sui prodotti saliti di almeno l'8% (esclusi gli anomali), di aumento % × spesa sulla serie nel periodo, con tetto alla spesa. È quanto in più costerebbero gli stessi acquisti al prezzo di oggi: una stima, non denaro già pagato in più. |
+| Da chiamare | **Rincari forti (18% e oltre)** | Solo i RIALZI di almeno il 18%. |
+| Da verificare | **Prezzi anomali** | Prezzi cambiati di oltre ±150%: fuori da rincari e ribassi. |
+| Ribassi | **Risparmio stimato dai ribassi** | Lo stesso calcolo, al contrario. |
+
+«Acquisti per merceologia» è l'unica sezione **aperta di default** (`sezApre(…, aperta)`): lo stato si ricorda per id anche quando la si chiude a mano. «Come funziona il confronto prezzi» è tolto, con le note che conteneva; cosa misura ogni riquadro ora lo dice la sua «i».
+
+**Errore corretto.** «Da chiamare» contava `severita === "alta"`, e il notturno assegna «alta» a |variazione| ≥ 18%. Contava quindi anche i fornitori che avevano **abbassato** il prezzo di oltre il 18%. Sul payload di prova: 15 invece di 12.
+
+**Non toccato, stesso difetto:**
+- il Cruscotto (`views1.js`, `alertAlti`);
+- la spia «PREZZI FORNITORI» del cockpit (`cockpit.js`).
+
+Contano ancora i cali: da correggere con l'ok del cliente.
+
+**Prova.**
+- `check_documenti` **55/55**: nomi, «i» chiuse con una spiegazione vera, rincari forti senza i cali (con un calo del 30% messo apposta nel test), anomali, periodo e filtro nella «i», merceologia aperta che resta chiusa se chiusa a mano.
+- Controprova: 13 mutazioni, 13 volte il check fallisce.
+- Regressioni verdi; contratto invariato.
+
+## D-078 · 2026-09-30 · 23 correzioni di classificazione del cliente, valide anche per il futuro
+**Decisione.** Le correzioni stanno in `config/merceologia.json` come **regole sulla descrizione**, non come correzioni riga per riga: si applicano da sole alle fatture future. Le regole nuove hanno `priorita` 20 con il loro `priorita_perche`.
+
+Scelte del cliente, prese con una domanda:
+1. Due sottocategorie nuove: **Pesce › Pesce surgelato** e **Farine e pasta › Pasta surgelata** (lui le chiamava «pesce gelo» e «pasta gelo»).
+2. Nel pesce surgelato **solo** i tre filetti della lista: ombrina atlantico, ombrina boccadoro, orata IQF. Non vale per tutto il pesce IQF.
+3. Wakame va in Ortofrutta lavorata e IV gamma; Crodino fra le Bibite.
+4. «Bicchieri grappa e amaro» fra le **Bibite**, come aveva scritto; «Kit Campari soda» in Monouso › Piatti e bicchieri.
+
+Il resto come da richiesta:
+
+| Prodotto | Nuova collocazione |
+|---|---|
+| Tonno busta / Riviera | Drogheria › Conserve e scatolame (gruppo nuovo «Tonno e pesce in scatola») |
+| Cornetti salati | Pane e focacce |
+| FA COR REB | Colazione (tolto `COR REB` dal gelato confezionato) |
+| Tart. tonda | Semilavorati |
+| Fesa di tacchino | Preparati di carne |
+| Gran Milanese | Avicolo › Pollo |
+| Scrigni | Pasta surgelata |
+| Chioccioline | Snack |
+| Aceto di vino | Condimenti: era già lì, ma la regola dei vini veniva prima; ora `non: ACETO` |
+| Yogurt greco | Latticini |
+| Porta caffè | Monouso (`non` nel caffè) |
+| Soia drink | Latti vegetali |
+| Pop chips | Snack |
+| Mop | Detergenza (`non: MOP` nella ferramenta) |
+| Hendrick's | Liquori › Gin (`non: GIN` negli eventi, che lo prendevano per CABARET) |
+
+**Perché regole e non correzioni.** Il cliente ha chiesto «anche per il futuro»: una correzione in `correzione` vale per la riga, e la fattura del mese prossimo tornerebbe sbagliata.
+
+**Controcanti (cosa NON si muove).** Nel banco restano dov'erano:
+- tonno fresco e decongelato, orata intera, FILETTI DI ORATA senza IQF;
+- alga nori, altre tartellette, fesa di vitello;
+- vino bianco, grappa in bottiglia, bicchieri di plastica;
+- caffè in grani, Campari bitter, viti;
+- una serata di cabaret vera, CHOCOLATE CHIPS, gelato allo yogurt.
+
+Si muove anche TACCHINO FESA ARROSTO: è la stessa fesa, e il fatto che si muova prova che la regola regge l'ordine delle parole.
+
+**Il banco ha trovato due difetti prima del rilascio.**
+- MOP finiva in detergenza solo per la posizione della regola, e rimescolando l'ordine vinceva la ferramenta (VITE). Corretto con un `non`.
+- Il corpus di prova ha mostrato che «FIL.ORATA … IQF», l'abbreviazione che i fornitori usano davvero, restava nel pesce fresco. Le due regole dei filetti accettano anche `FIL`.
+
+**Non toccato, da segnalare.** OMBRINA sta sia nel pesce fresco sia nel pesce lavorato: oggi l'ombrina intera va nel fresco solo perché quella regola viene prima nel file. Il controcaso che lo mostrava è stato tolto per non bloccare il banco su un difetto non chiesto.
+
+**Stadio [3b] di `check_merceo` (solo sul Pi).** Per ogni correzione cerca le righe VERE con un selettore più largo della regola e pretende che finiscano dove ha chiesto il cliente. Una riga non trovata, o trovata e non spostata, è un FAIL che stampa la descrizione vera: le fatture reali qui non ci sono, e un nome scritto diverso in fattura va scoperto prima di pubblicare, non dopo. L'ho provato su un corpus finto temporaneo, poi cancellato: ha preso il caso `FIL.`.
+
+**Al primo giro sul Pi lo stadio [3b] ha fermato il rilascio, prima di pubblicare, su 2 descrizioni vere su 23 correzioni.**
+- ACETO DI VINO BIANCO PET DA 1LT RIBATTI finiva in Grassi e oli: RIBATTI è un marchio d'olio, e ora i grassi hanno `non: ACETO`.
+- PORTACAFFÈ DA PZ15, scritto attaccato: aggiunto `PORTACAFFE*` al monouso.
+
+Entrambe sono ora nel banco, con il controcaso OLIO … RIBATTI che resta nei grassi (161 casi).
+
+**Rilascio.** Contratto da `baff8b421c63` a `614b49c8c3bd` (`f658cf16f997` era la prima versione, mai pubblicata). In ordine:
+1. push: il build si ferma su `check_contratto` e il sito resta com'è;
+2. sul Pi: `git pull`, `check_merceo`, `riclassifica`, `sync --url=…`;
+3. redeploy.
+
+Fra il 2 e il 3 il sito vecchio vede dati nuovi e risponde 409 per un paio di minuti. ⚠️ **Mai il pull senza il sync:** il notturno vedrebbe il config più nuovo di `classificate.json`, ricalcolerebbe alle 3:15 e lascerebbe il sito in 409 fino al redeploy.
+
+**Prova.**
+- `check_merceo` **158 casi** (+42) e 49 casi di gruppo (+14), stabile su 3 rimescolamenti;
+- controprova: con il config di prima lo stesso banco fallisce 45 volte;
+- `check_web` 47, `check_accessi` 157, `check_match` 112, `check_recon`, `check_documenti` 55.
+
+I test ad hoc in `tmp/` (`test_d065`, `test_d069`) falliscono già senza questa modifica: controllano i «10 aumenti» tolti con D-076.

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "static",
+  "buildCommand": "bash scripts/build_vercel.sh",
+  "installCommand": "npm install --omit=dev",
+  "git": {
+    "deploymentEnabled": { "main": true }
+  },
+  "functions": {
+    "api/gate.js": {
+      "maxDuration": 15,
+      "includeFiles": "private/**"
+    },
+    "api/dati.js": {
+      "maxDuration": 20
+    },
+    "api/fattura.js": {
+      "maxDuration": 15,
+      "includeFiles": "src/fatturapa.js"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/(.*)", "destination": "/api/gate" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
+        { "key": "Cache-Control", "value": "no-store, private" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000" }
+      ]
+    }
+  ]
+}

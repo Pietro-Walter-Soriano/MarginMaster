@@ -1,0 +1,60 @@
+# ── DATI CLIENTE E SEGRETI — mai in git (red line di AGENTS.md) ────────────
+data/
+*.p7m
+*.pem
+*.key
+credenziali*.json
+secrets*.json
+token
+token.json
+.env
+.env.*
+
+# ── Fatture reali: qualunque XML fuori dai fixture di test ─────────────────
+*.xml
+!tests/fixtures/**/*.xml
+
+# ── Dipendenze e build ─────────────────────────────────────────────────────
+node_modules/
+__pycache__/
+*.pyc
+dist/
+*.zip
+
+# ── Scratch: sonde usa-e-getta, screenshot di debug, PDF generati ──────────
+tmp/
+media/
+*.log
+
+# ── OS / editor ────────────────────────────────────────────────────────────
+.DS_Store
+*.swp
+*~
+*.bak
+*.bak.*
+
+# ── Stato locale dell'agente ───────────────────────────────────────────────
+openclaw-workspace-state.json*
+
+# ── Documenti originali del cliente (contengono dati identificativi) ───────
+requisiti-cliente-originale.docx
+
+# ── Cruscotto con DATI REALI: va su Vercel via CLI, mai in git (D-022) ─────
+private/cruscotto.html
+.vercel
+.env*
+
+# ── UNICA eccezione ai pattern .env sopra: il manifest dei NOMI delle chiavi ─
+# `.env.example` contiene solo `CHIAVE=` senza valori, e va tracciato: serve a
+# far accorgere il Pi (e VS Code) di una variabile aggiunta dall'altra macchina
+# dal diff, invece che da un deploy fallito. Deve stare DOPO `.env*` per vincere.
+!.env.example
+
+# ── Artefatti generati da web_guscio.js: si ricostruiscono, non si versionano ─
+# `private/app.js` e' il bundle di src/*.js (142 KB rigenerati a ogni build):
+# in git sarebbe un diff illeggibile a ogni deploy e due verita' sullo stesso
+# codice. Il deploy CLI lo copia da qui, non da git.
+private/app.js
+
+# ── Skill vendorizzate dell'agente: non sono codice del gestionale ──────────
+.agents/

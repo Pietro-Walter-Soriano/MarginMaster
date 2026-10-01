@@ -1,0 +1,82 @@
+/* MEDUZA · cosa puo' fare ciascun livello (D-072).
+ *
+ * Tre livelli. LV1 e' il dirigente: vede e fa tutto, e solo lui gestisce gli accessi —
+ * non e' un permesso assegnabile, e' il livello. LV2 e LV3 sono il personale: partono dai
+ * DEFAULT qui sotto, e il LV1 li cambia dal pannello Accessi (tabella `permesso_livello`).
+ *
+ * PERCHE' "DATI CONTABILI" E' UN BLOCCO UNICO E NON UN PERMESSO PER SCHEDA. Le schede
+ * contabili (Cruscotto, Quadro analitico, Referenze, Alert, Confronto, Promemoria, ...)
+ * leggono tutte LO STESSO payload da /api/dati: fatturato, costi, margini, prezzi dei
+ * fornitori, in un colpo solo. Un permesso "vede solo il Cruscotto" sarebbe una scheda
+ * nascosta con i numeri di tutte le altre gia' dentro il browser, a un F12 di distanza.
+ * Si promette solo cio' che il server sa mantenere: chi ne vede una, li riceve tutti, e
+ * il pannello lo dice in chiaro. Separare davvero le schede vorrebbe dire tagliare il
+ * payload per vista lato server — possibile, ma e' un altro lavoro.
+ *
+ * LE DIPENDENZE SI APPLICANO QUI, NON NELL'INTERFACCIA. "Scrivere promemoria" senza
+ * "Dati contabili" non ha senso (il promemoria vive dentro le schede contabili): il
+ * permesso effettivo e' concesso E dipendenza concessa. Cosi' una combinazione assurda
+ * salvata nel database non apre niente per sbaglio.
+ */
+"use strict";
+
+const CATALOGO = [
+  { id: "contabili", nome: "Dati contabili — vedere",
+    desc: "Cruscotto, Quadro analitico, Articoli, Alert prezzi, Confronto A/B, Promemoria, "
+      + "Acquisti, Struttura costi. Sono un blocco unico: chi ne vede una riceve tutti i numeri "
+      + "contabili (fatturato, costi, margini, prezzi dei fornitori).",
+    dipende: null },
+  { id: "promemoria", nome: "Promemoria — scrivere",
+    desc: "Aggiungere, modificare e cancellare i promemoria.",
+    dipende: "contabili" },
+  { id: "prezzi_base", nome: "Prezzi base — modificare",
+    desc: "Impostare prezzo di riferimento e unità negli Alert prezzi.",
+    dipende: "contabili" },
+  { id: "tracciabilita", nome: "Tracciabilità — vedere",
+    desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",
+    dipende: null },
+  { id: "tracciabilita_modifica", nome: "Tracciabilità — compilare",
+    desc: "Creare, modificare e cancellare schede di preparazione.",
+    dipende: "tracciabilita" },
+];
+const IDS = new Set(CATALOGO.map(p => p.id));
+const LIVELLI_STAFF = [2, 3];
+
+/* Default decisi il 29/09 (D-072): il LV2 e' chi lavora in ufficio/sala e legge i numeri,
+ * ma i prezzi base — che cambiano gli alert per tutti — restano al dirigente. Il LV3 e' la
+ * cucina: tracciabilita' completa, niente contabilita'. */
+const DEFAULT = {
+  2: { contabili: true, promemoria: true, prezzi_base: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, promemoria: false, prezzi_base: false, tracciabilita: true, tracciabilita_modifica: true },
+};
+
+function tutti() {
+  const o = {};
+  for (const p of CATALOGO) o[p.id] = true;
+  o.accessi = true;
+  return o;
+}
+
+/** Permessi effettivi di un livello. `salvati` = { permesso: bool } dal database
+ *  (possono mancare, o contenere id che il codice non conosce piu': si ignorano). */
+function effettivi(livello, salvati) {
+  if (livello === 1) return tutti();
+  const base = DEFAULT[livello];
+  if (!base) return {};                         // livello sconosciuto: niente, non "come LV3"
+  const grezzo = {};
+  for (const p of CATALOGO) {
+    const v = salvati && Object.prototype.hasOwnProperty.call(salvati, p.id) ? salvati[p.id] : base[p.id];
+    grezzo[p.id] = v === true;
+  }
+  const out = {};
+  for (const p of CATALOGO) out[p.id] = grezzo[p.id] && (!p.dipende || grezzo[p.dipende]);
+  out.accessi = false;
+  return out;
+}
+
+/** La sessione puo' `permesso`? Una sessione senza permessi non puo' niente. */
+function puo(sess, permesso) {
+  return !!(sess && sess.permessi && sess.permessi[permesso] === true);
+}
+
+module.exports = { CATALOGO, IDS, LIVELLI_STAFF, DEFAULT, tutti, effettivi, puo };

@@ -1,0 +1,46 @@
+[Unit]
+Description=Meduza: pianifica la passata notturna alle 03:15, recuperandola se il Pi era spento
+Documentation=file:///home/pi/.openclaw/workspace-meduza/scripts/notturno.sh
+
+[Timer]
+# 03:15 come la riga di crontab che questo timer sostituisce (# meduza-notturno).
+# Ora locale: Europe/Rome e' il fuso del Pi e del cliente, e il cambio ora legale non deve
+# spostare la passata.
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+
+# ─────────────────────────── PERCHE' ESISTE QUESTO TIMER ───────────────────────────
+# Sostituisce `15 3 * * * scripts/notturno.sh` in crontab. Il cron dell'utente NON recupera
+# le esecuzioni perse: se il Pi e' spento alle 03:15, quella passata non avviene mai e
+# nessuno lo sa. Non e' teoria — e' capitato due volte in una settimana (il 21/09 il Pi era
+# giu' dalle 17:48 e la passata del 22 alle 03:15 e' saltata; l'ho recuperata a mano alle
+# 12:27, +7 fatture).
+#
+# `Persistent=true` e' l'unica riga che conta: systemd salva a disco l'istante dell'ultimo
+# avvio riuscito e, se al boot scopre che una scadenza e' passata, esegue subito. La passata
+# arriva in ritardo invece di non arrivare.
+#
+# NOTA SULL'INTERAZIONE CON D-060. Il recupero rende piu' rare le divergenze fra
+# `payload_cache.generato` e `verificato`, ma NON rende quella distinzione inutile: la causa
+# principale dei dati "vecchi" resta il salto legittimo (zero fatture nuove), che c'e' anche
+# con un timer perfetto. Le due cose coprono guasti diversi: il timer evita la passata
+# mancata, `verificato` evita di chiamare guasto un salto sano.
+
+# Se il Pi ha appena acceso, il recupero non deve partire nello stesso istante in cui
+# systemd sta ancora avviando il resto (gateway OpenClaw incluso) su 4 core condivisi.
+OnBootSec=3min
+
+# Il notturno non ha bisogno di precisione al secondo: 1 minuto di tolleranza permette a
+# systemd di raggruppare i risvegli. Il default (1 min) e' scritto per non farlo dipendere
+# da una versione futura.
+AccuracySec=1min
+
+# Nessuno aspetta questa passata a un'ora precisa, e alle 03:15 parte comunque in un momento
+# in cui tutti gli altri cron del Pi dormono. Lo sfasamento evita di sovrapporsi a eventuali
+# altri timer che condividano la stessa scadenza.
+RandomizedDelaySec=5min
+
+Unit=meduza-notturno.service
+
+[Install]
+WantedBy=timers.target

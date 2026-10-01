@@ -1,0 +1,112 @@
+{
+ "versione": 1,
+ "aggiornato": "2026-09-13",
+ "nota": "LESSICO A CORRISPONDENZA ESATTA prodotto da scripts/ai_categorizza.js. Non sono regole a token: la chiave e' la descrizione NORMALIZZATA (src/merceologia.js norm) e aggancia solo se identica. Scelta voluta: un token generalizza anche a cio' che non ho mai visto e produce falsi positivi silenziosi (D-015). Qui un errore si corregge cancellando una chiave, e nulla si propaga. Ogni voce porta `perche`, `confidenza` e `modello`: su 536.000 € voglio poter chiedere conto di ogni euro. Le CLASSI restano le 7 di merceologia.json (struttura contabile); le CATEGORIE possono essere nuove (vocabolario descrittivo). Si applica DOPO le regole a token, mai prima: il lavoro umano ha la precedenza.",
+ "modello": "claude-opus-5",
+ "confidenza_minima": 0.6,
+ "conteggio": {
+  "voci": 9,
+  "dubbi_non_applicati": 3
+ },
+ "voci": {
+  "CUVEE BLANCHE REGUTA CL 75": {
+   "categoria": "Bevande",
+   "sottocategoria": "Vini e spumanti",
+   "classe": "merce",
+   "macro": "BEVANDE",
+   "confidenza": 0.95,
+   "perche": "Reguta cl.75 = spumante da ingrosso bevande",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.012Z",
+   "descrizione_vista": "CUVEE BLANCHE  REGUTA cl. 75"
+  },
+  "PACK NA 30 AZIONI FINALIZZATE 4 DILAZIONI MARKETI PACK NA 30 AZIONI FINALIZZATE 4 DILAZIONI OMAGGIO 4 AZIONI": {
+   "categoria": "Servizi",
+   "sottocategoria": "Marketing e pubblicita",
+   "classe": "servizio",
+   "macro": "ALTRO",
+   "confidenza": 0.93,
+   "perche": "pack azioni promozionali digitali",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "Pack nÂ°30 Azioni finalizzate 4 dilazioni -Marketi - Pack nÂ° 30 Azioni finalizzate 4 dilazioni (Omaggio 4 Azioni  )"
+  },
+  "SUBLINE 118SA WHITE": {
+   "categoria": "Cespiti",
+   "sottocategoria": "Opere e migliorie",
+   "classe": "cespite",
+   "macro": "MATERIALI",
+   "confidenza": 0.75,
+   "perche": "Subline 118SA = lavabo, impianto idrico installato",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "Subline 118SA White"
+  },
+  "L MEDITERRANEO VERDE PASTELLO BIANCO": {
+   "categoria": "Non food",
+   "sottocategoria": "Materiali edili e metalli",
+   "classe": "nonfood",
+   "macro": "MATERIALI",
+   "confidenza": 0.6,
+   "perche": "L-Mediterraneo in tinta = pittura/finitura",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "L-Mediterraneo (Verde Pastello bianco)"
+  },
+  "APEROL BARBIERI LT 1": {
+   "categoria": "Bevande",
+   "sottocategoria": "Liquori e distillati",
+   "classe": "merce",
+   "macro": "BEVANDE",
+   "confidenza": 0.96,
+   "perche": "Aperol Barbieri lt.1 = aperitivo alcolico",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "APEROL BARBIERI Lt.1"
+  },
+  "SALATINI PI GUSTO GR 17 24": {
+   "categoria": "Drogheria",
+   "sottocategoria": "Snack e frutta secca",
+   "classe": "merce",
+   "macro": "CIBO",
+   "confidenza": 0.85,
+   "perche": "salatini confezionati monoporzione da aperitivo",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "SALATINI PI' GUSTO GR.17/24"
+  },
+  "FORNITURA DI TELI BAGNO MIS 100X180 COL VERDE IDH CON LOGO PERSONALIZZATO": {
+   "categoria": "Non food",
+   "sottocategoria": "Tessile e lavanderia",
+   "classe": "nonfood",
+   "macro": "MATERIALI",
+   "confidenza": 0.92,
+   "perche": "teli bagno personalizzati per lido",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "FORNITURA DI TELI BAGNO MIS. 100X180 COL.VERDE IDH CON LOGO PERSONALIZZATO"
+  },
+  "TOTALE": {
+   "categoria": "Riga tecnica",
+   "sottocategoria": "Riferimenti documento",
+   "classe": "tecnica",
+   "macro": "ALTRO",
+   "confidenza": 0.9,
+   "perche": "riga di totale documento, nessun bene",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "TOTALE"
+  },
+  "VI RIMETTIAMO FATTURA PER MANUTENZIONE ORDINARIA DELL IMPIANTO ELETTRICO ESEGUITA PRESSO LA VOSTRA SEDE SITA IN VIA VITO SICILIANI SNC BISCEGLIE BT": {
+   "categoria": "Servizi",
+   "sottocategoria": "Manutenzioni e assistenza",
+   "classe": "servizio",
+   "macro": "ALTRO",
+   "confidenza": 0.95,
+   "perche": "manutenzione ordinaria impianto elettrico",
+   "modello": "claude-opus-5",
+   "quando": "2026-09-13T17:11:15.014Z",
+   "descrizione_vista": "Vi rimettiamo fattura per manutenzione ordinaria dell'impianto elettrico, eseguita presso la Vostra sede sita in via Vito Siciliani snc, Bisceglie (BT)"
+  }
+ }
+}

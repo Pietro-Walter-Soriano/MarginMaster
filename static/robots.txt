@@ -1,0 +1,11 @@
+# Il cruscotto Meduza e' una demo cliente dietro password: non va indicizzata.
+# Gli header mandano gia' `X-Robots-Tag: noindex` su ogni risposta; questo file
+# e' la stessa cosa detta ai crawler che leggono robots prima di chiedere.
+#
+# QUESTO FILE E' L'UNICA COSA SERVITA STATICAMENTE DAL SITO, ed e' voluto: la
+# cartella che lo contiene e' `outputDirectory` in vercel.json, cioe' l'elenco
+# chiuso di cio' che Vercel puo' consegnare SENZA passare dal gate. Tutto il
+# resto — guscio, app.js, API — arriva da /api/gate dopo il controllo del cookie.
+# Non aggiungere file qui senza chiedersi: "sono d'accordo che il mondo lo legga?"
+User-agent: *
+Disallow: /

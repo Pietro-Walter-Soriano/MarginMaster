@@ -1,0 +1,447 @@
+{
+ "versione": 2,
+ "aggiornato": "2026-09-12",
+ "nota": "Piano dei conti di costo. Due attributi INDIPENDENTI, che non vanno confusi (D-013): la CATEGORIA (cosa e', si deduce dal fornitore) e la QUOTA_VARIABILE (quanto segue i volumi, NON si deduce dal fornitore). Ogni conto dichiara UNA SOLA fonte (D-014): se e' 'fattura' non deve arrivare anche dal mastrino, altrimenti il costo entra due volte.",
+ "campi": {
+  "conto": "chiave stabile su cui aggregano le viste",
+  "categoria": "Materie prime / Utenze / Servizi / Struttura / Personale / Tassazione su lavoro / Ammortamenti / Non food",
+  "quota_variabile": "0..1 = frazione del costo che segue i volumi. 0 = canone puro, 1 = interamente variabile. DA VALIDARE dal cliente: e' l'input che determina il break-even.",
+  "quota_fonte": "'default' = ipotesi nostra, non validata. 'cliente' = confermata. Solo 'cliente' e' affidabile.",
+  "fonte": "'fattura' = fattura elettronica passiva. 'mastrino' = export contabile. Mai entrambe.",
+  "rischio_doppio": "true se questo conto in Italia arriva ANCHE come fattura elettronica: e' il candidato al doppio conteggio, va sorvegliato."
+ },
+ "conti": [
+  {
+   "conto": "MAT-FOOD",
+   "nome": "Materie prime food",
+   "categoria": "Materie prime",
+   "quota_variabile": 1.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": false
+  },
+  {
+   "conto": "MAT-BEV",
+   "nome": "Bevande e vini",
+   "categoria": "Materie prime",
+   "quota_variabile": 1.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": false
+  },
+  {
+   "conto": "MAT-NONFOOD",
+   "nome": "Non food e consumabili",
+   "categoria": "Non food",
+   "quota_variabile": 0.7,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": false
+  },
+  {
+   "conto": "UTE-ENERGIA",
+   "nome": "Energia elettrica",
+   "categoria": "Utenze",
+   "quota_variabile": 0.55,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true
+  },
+  {
+   "conto": "UTE-GAS",
+   "nome": "Gas",
+   "categoria": "Utenze",
+   "quota_variabile": 0.6,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true
+  },
+  {
+   "conto": "UTE-ACQUA",
+   "nome": "Acqua",
+   "categoria": "Utenze",
+   "quota_variabile": 0.4,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true
+  },
+  {
+   "conto": "SER-MANUT",
+   "nome": "Manutenzioni",
+   "categoria": "Servizi",
+   "quota_variabile": 0.3,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true
+  },
+  {
+   "conto": "SER-COMMERC",
+   "nome": "Commercialista",
+   "categoria": "Servizi",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true
+  },
+  {
+   "conto": "SER-SOFTWARE",
+   "nome": "Software e POS",
+   "categoria": "Servizi",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true
+  },
+  {
+   "conto": "SER-COLLAB",
+   "nome": "Collaboratori autonomi con P.IVA (DJ, service, extra)",
+   "categoria": "Servizi",
+   "quota_variabile": 0.9,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true,
+   "nota": "D-019 add.4: Walter 11/09 - pochi e sporadici, assegnati A MANO dalla coda di rifiuto (D-015). Il conto esiste perche' l'assegnazione manuale ha bisogno di una destinazione: senza, la riga resta orfana. rischio_doppio=true perche' chi lavora in prestazione occasionale SENZA P.IVA non emette fattura e arriva dal mastrino: lo stesso euro ha due strade."
+  },
+  {
+   "conto": "STR-AFFITTO",
+   "nome": "Affitto",
+   "categoria": "Struttura",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "mastrino",
+   "rischio_doppio": true,
+   "nota_rischio": "D-019 add.3: se il locatore ha P.IVA il canone arriva ANCHE come fattura elettronica. Flag a true finche' non si accerta chi e' il locatore."
+  },
+  {
+   "conto": "STR-ASSIC",
+   "nome": "Assicurazioni",
+   "categoria": "Struttura",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true
+  },
+  {
+   "conto": "PER-DIPEND",
+   "nome": "Personale dipendente",
+   "categoria": "Personale",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "mastrino",
+   "rischio_doppio": false
+  },
+  {
+   "conto": "PER-STAGION",
+   "nome": "Personale stagionale",
+   "categoria": "Personale",
+   "quota_variabile": 1.0,
+   "quota_fonte": "default",
+   "fonte": "mastrino",
+   "rischio_doppio": false
+  },
+  {
+   "conto": "TAX-LAVORO",
+   "nome": "Contributi e IRAP",
+   "categoria": "Tassazione su lavoro",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "mastrino",
+   "rischio_doppio": false
+  },
+  {
+   "conto": "AMM-CESPITI",
+   "nome": "Ammortamenti",
+   "categoria": "Ammortamenti",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "mastrino",
+   "rischio_doppio": false
+  },
+  {
+   "conto": "SER-MARKETING",
+   "nome": "Marketing e pubblicita'",
+   "categoria": "Servizi",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true,
+   "nota": "Meta/Google Ads, media buying, commissioni su coupon. Non segue i coperti: e' una scelta, non un consumo."
+  },
+  {
+   "conto": "SER-NOLEGGIO",
+   "nome": "Noleggi e leasing",
+   "categoria": "Servizi",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true,
+   "nota": "Canone: non varia con i volumi."
+  },
+  {
+   "conto": "SER-TELCO",
+   "nome": "Telefonia e connettivita'",
+   "categoria": "Servizi",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true,
+   "nota": "Canone."
+  },
+  {
+   "conto": "SER-DIRITTI",
+   "nome": "SIAE e diritti d'autore",
+   "categoria": "Servizi",
+   "quota_variabile": 1.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true,
+   "nota": "Si paga per evento/festa: segue i volumi quasi 1:1."
+  },
+  {
+   "conto": "SER-INTRATT",
+   "nome": "Service audio-luci e intrattenimento",
+   "categoria": "Servizi",
+   "quota_variabile": 1.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true,
+   "nota": "DJ set, service, assistenza impianto per serata: per evento."
+  },
+  {
+   "conto": "SER-SICUREZZA",
+   "nome": "Vigilanza e sicurezza",
+   "categoria": "Servizi",
+   "quota_variabile": 0.0,
+   "quota_fonte": "default",
+   "fonte": "fattura",
+   "rischio_doppio": true,
+   "nota": "Canone di pronto intervento."
+  }
+ ],
+ "regole_fornitore": {
+  "nota": "Livello 1 del motore: dal fornitore si ricava il CONTO, quindi la categoria. NON si ricava fisso/variabile (D-013). Il match e' su P.IVA quando c'e', altrimenti su token della ragione sociale. La P.IVA e' l'unico identificativo affidabile: la ragione sociale in fattura cambia forma.",
+  "per_piva": {
+   "IT01698060744": "MAT-FOOD",
+   "IT06328620726": "MAT-BEV",
+   "IT03038290171": "MAT-FOOD",
+   "IT02393780644": "MAT-FOOD",
+   "IT05623210720": "MAT-NONFOOD",
+   "IEIE9692928F": "SER-MARKETING",
+   "IT08051290727": "SER-MARKETING",
+   "IT00440600229": "MAT-FOOD",
+   "IT03310530724": "MAT-FOOD",
+   "IT06574730724": "MAT-FOOD",
+   "IT15844561009": "UTE-ENERGIA",
+   "IT06864990723": "MAT-FOOD",
+   "IEIE6388047V": "SER-MARKETING",
+   "IT07521970728": "MAT-FOOD",
+   "IT08823790723": "MAT-BEV",
+   "IT06839310726": "SER-INTRATT",
+   "IT00484200779": "MAT-FOOD",
+   "IT01924961004": "SER-NOLEGGIO",
+   "IT00347000721": "UTE-ACQUA",
+   "IT08931990728": "MAT-NONFOOD",
+   "IT05224460724": "MAT-FOOD",
+   "IT05567270722": "SER-MANUT",
+   "IT07886200729": "MAT-FOOD",
+   "IT12300020158": "UTE-GAS",
+   "IT00262948888": "SER-COMMERC",
+   "IT07180280724": "MAT-FOOD",
+   "IT00987061009": "SER-DIRITTI",
+   "IT08581990721": "MAT-FOOD",
+   "IT07768140720": "MAT-FOOD",
+   "IT05971400659": "MAT-FOOD",
+   "IT08528190724": "MAT-FOOD",
+   "IT08891240726": "MAT-FOOD",
+   "SM18057": "SER-SOFTWARE",
+   "IT03957900487": "MAT-FOOD",
+   "IT00726380348": "MAT-FOOD",
+   "IT04030970968": "MAT-FOOD",
+   "IT08642460722": "MAT-FOOD",
+   "IT04695230724": "MAT-FOOD",
+   "IT08119030727": "SER-MANUT",
+   "IT08194140722": "MAT-NONFOOD",
+   "IT04161600723": "MAT-NONFOOD",
+   "IT08259660721": "MAT-FOOD",
+   "IT06997850638": "MAT-FOOD",
+   "IT07363210720": "MAT-FOOD",
+   "IT17139311009": "SER-SICUREZZA",
+   "IT08416970724": "UTE-GAS",
+   "IT02149670727": "MAT-FOOD",
+   "IT01883060491": "MAT-NONFOOD",
+   "IT07253340728": "SER-MARKETING",
+   "IT03289070785": "SER-MANUT",
+   "IT07390770720": "MAT-FOOD",
+   "IT04172800155": "MAT-FOOD",
+   "IT00488410010": "SER-TELCO",
+   "IT02708430737": "MAT-NONFOOD"
+  },
+  "per_token": [
+   {
+    "token": [
+     "ITTICA",
+     "PESCHERIA",
+     "MARE"
+    ],
+    "conto": "MAT-FOOD"
+   },
+   {
+    "token": [
+     "CASEIFICIO",
+     "LATTERIA"
+    ],
+    "conto": "MAT-FOOD"
+   },
+   {
+    "token": [
+     "MOLINO",
+     "MULINO"
+    ],
+    "conto": "MAT-FOOD"
+   },
+   {
+    "token": [
+     "ORTOFRUTTA",
+     "ORTOMERCATO"
+    ],
+    "conto": "MAT-FOOD"
+   },
+   {
+    "token": [
+     "CARNI",
+     "MACELLERIA",
+     "SALUMI"
+    ],
+    "conto": "MAT-FOOD"
+   },
+   {
+    "token": [
+     "BEVERAGE",
+     "BIBITE",
+     "BIRR"
+    ],
+    "conto": "MAT-BEV"
+   },
+   {
+    "token": [
+     "CANTINE",
+     "CANTINA",
+     "ENOTECA",
+     "VINI"
+    ],
+    "conto": "MAT-BEV"
+   },
+   {
+    "token": [
+     "PULIMAX",
+     "DETERG",
+     "IGIENE",
+     "FORNITURE"
+    ],
+    "conto": "MAT-NONFOOD"
+   },
+   {
+    "token": [
+     "ENEL",
+     "ENERGIA",
+     "EDISON",
+     "IREN",
+     "A2A"
+    ],
+    "conto": "UTE-ENERGIA"
+   },
+   {
+    "token": [
+     "GAS",
+     "ITALGAS"
+    ],
+    "conto": "UTE-GAS"
+   },
+   {
+    "token": [
+     "ACQUEDOTTO",
+     "ACQUA"
+    ],
+    "conto": "UTE-ACQUA"
+   },
+   {
+    "token": [
+     "ASSICURA",
+     "ALLIANZ",
+     "GENERALI",
+     "UNIPOL"
+    ],
+    "conto": "STR-ASSIC"
+   },
+   {
+    "token": [
+     "STUDIO",
+     "COMMERCIALISTA",
+     "TRIBUTAR"
+    ],
+    "conto": "SER-COMMERC"
+   },
+   {
+    "token": [
+     "SOFTWARE",
+     "INFORMATIC",
+     "REGISTRATOR"
+    ],
+    "conto": "SER-SOFTWARE"
+   },
+   {
+    "token": [
+     "IMPIANT",
+     "MANUTENZ",
+     "FRIGO",
+     "CALDAI"
+    ],
+    "conto": "SER-MANUT"
+   }
+  ],
+  "nota_per_piva": "55 fornitori REALI di Meduza, letti dalle 263 fatture ricevute negli ultimi 45 giorni (rotta C, 2026-09-12). Il conto e' dedotto dalle descrizioni delle righe di quel fornitore, non dal nome: 'LEPORE MARE' e 'BREZZA MARINA' vendono pesce, 'MFC DIV. FOOD & BEVERAGE' vende solo food. La P.IVA e' la chiave perche' la ragione sociale in fattura cambia forma (maiuscole, S.p.A./SPA, punti). Aggiornare qui quando compare un fornitore nuovo: e' il lavoro di manutenzione previsto, 10 minuti a settimana."
+ },
+ "fonti_ingestione": {
+  "nota": "Mappatura fonte -> metodo di acquisizione, da schema Walter 22/08. Corretta la riga AdE: il catalogo interoperabilita' NON espone fatture passive ne' corrispettivi (verificato su catalogo + provv. 200918/2026 + guida operativa 2026).",
+  "ricavi_scontrini": {
+   "fonte": "POS/registratore telematico",
+   "metodo": "chiusure giornaliere",
+   "stato": "DA DEFINIRE: quale POS, che export/API",
+   "nota": "80-90% degli incassi. NON e' nel provider SDI ne' in AdE. E' il blocco n.1."
+  },
+  "ricavi_fatture": {
+   "fonte": "provider SDI (fatture attive)",
+   "metodo": "API provider",
+   "stato": "disponibile",
+   "nota": "solo 10-20% degli incassi: cene aziendali, feste."
+  },
+  "costi_merci_utenze": {
+   "fonte": "provider SDI intermediario accreditato (fatture passive XML)",
+   "metodo": "API provider",
+   "stato": "il cliente ha provider + key",
+   "nota": "NON via API AdE: quel servizio non esiste a catalogo."
+  },
+  "personale": {
+   "fonte": "software paghe del commercialista / consulente del lavoro",
+   "metodo": "import CSV/Excel",
+   "stato": "DA DEFINIRE: quale software",
+   "alternativa": "costo orario standard x turni inseriti nel gestionale",
+   "vincolo_alternativa": "utilizzabile per il cruscotto quotidiano SOLO se riconciliato col dato paghe a fine mese; senza riconciliazione diverge senza che nessuno lo veda (stessa famiglia di D-014)."
+  },
+  "ammortamenti": {
+   "fonte": "registro cespiti del commercialista (mastrini)",
+   "metodo": "dato annuale/mensile inserito a mano, imputato pro-quota",
+   "stato": "DA DEFINIRE: chi lo fornisce e quando",
+   "nota": "voce puramente di competenza: e' la prova che il cliente chiede competenza, non cassa (D-012)."
+  }
+ },
+ "fornitori_da_chiarire": [
+  {
+   "piva": "IT06771630727",
+   "nome": "C.S.A. S.R.L.",
+   "visto": "nota di credito -40 EUR, riga 'AUMENTO ISTAT 1% N.332 DEL 17.03.2026'",
+   "perche_non_classificato": "L'adeguamento ISTAT su un contratto numerato sa di LOCAZIONE, e l'affitto secondo D-023 non passa da fattura elettronica. Se fosse affitto, cambierebbe una delle affermazioni su cui poggia il conto economico: troppo per dedurlo da una riga da -40 EUR. Resta in coda, visibile, finche' Walter non chiede al cliente che contratto e'.",
+   "conto_sospetto": "STR-AFFITTO"
+  }
+ ]
+}

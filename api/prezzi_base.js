@@ -1,0 +1,220 @@
+/* MEDUZA · /api/prezzi_base — lettura e aggiornamento dei prezzi di riferimento utente.
+ *
+ * GET  → restituisce { prezzi: { "<prodotto>|<fornitore>": <numero>, … }, unita, note,
+ *         unita_rif: [[descrizione, fornitore, unita], …] }  (eccezioni D-064)
+ * POST → body JSON { prezzi?: {chiave: n|null}, note?: {chiave: testo|null}, unita?: {…} }
+ *         Prezzi e note si scrivono SOLO se presenti (indipendenti). Prezzo null/0 = tolto;
+ *         la riga sparisce quando non restano ne' prezzo ne' nota. Tutto in una
+ *         transazione: o passa tutta la richiesta o niente (D-067).
+ *         → { ok, aggiornati, scritto: { chiave: {prezzo, unita, nota} } }
+ *
+ * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
+ * eseguire a mano, il deploy e' autosufficiente.
+ *
+ * Autenticazione: STESSO cookie HMAC di /api/dati — qualunque allentamento qui sarebbe
+ * un buco perche' la chiave identifica un prodotto+fornitore del cliente.
+ */
+const A = require("./_lib/auth.js");
+const P = require("./_lib/permessi.js");
+const DB = require("./_lib/db.js");
+const AUD = require("./_lib/audit.js");
+
+const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
+
+/* Nessun DDL qui: prezzi_base e' definita in scripts/schema.sql (D-051 §2c:
+ * il DB non si scrive dal web, la struttura resta al Pi). */
+
+module.exports = async function prezzi_base(req, res) {
+  A.headerBase(res);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+
+  const male = (codice, msg) => {
+    res.statusCode = codice;
+    return res.end(JSON.stringify({ errore: msg }));
+  };
+
+  if (req.method !== "GET" && req.method !== "POST" && req.method !== "HEAD") {
+    res.setHeader("Allow", "GET, HEAD, POST");
+    return male(405, "metodo non consentito");
+  }
+
+  const cfg = A.config(process.env);
+  if (cfg.errore) return male(503, cfg.errore);
+  const acc = await A.accesso(req, cfg, "contabili");
+  if (!acc.sess) return male(acc.codice, acc.errore);
+
+  const p = DB.pool();
+  if (!p) return male(503, "database non configurato: manca DATABASE_URL");
+
+  const tenant = new URL(req.url, "http://x").searchParams.get("tenant") || TENANT_DEFAULT;
+
+  /* ---- GET ---- */
+  if (req.method === "GET" || req.method === "HEAD") {
+    let rows;
+    try {
+      const r = await p.query(
+        "SELECT chiave, prezzo, unita, note, chi, aggiornato FROM prezzi_base WHERE tenant_id=$1 ORDER BY chiave",
+        [tenant]);
+      rows = r.rows;
+    } catch (e) {
+      console.error("prezzi_base GET:", e && e.message);
+      return male(502, "database non raggiungibile");
+    }
+    const prezzi = {};
+    const unita  = {};
+    const note   = {};
+    /* Chi ha toccato per ultimo questa chiave e quando (D-074): sta accanto al valore,
+       cosi' il pannello lo mostra senza una seconda richiesta per riga. */
+    const firma  = {};
+    rows.forEach(r => {
+      prezzi[r.chiave] = Number(r.prezzo);
+      if (r.unita) unita[r.chiave] = r.unita;
+      if (r.note) note[r.chiave]   = r.note;
+      if (r.chi || r.aggiornato) firma[r.chiave] = { chi: r.chi || null, quando: r.aggiornato || null };
+    });
+    /* Eccezioni dell'unita' di riferimento (D-064), righe [descrizione, fornitore, unita].
+     * Viaggiano qui perche' il boot chiama gia' questa API: zero richieste in piu'.
+     * Query a parte e tollerante: finche' il Pi non applica lo schema la tabella non
+     * esiste, e un'aggiunta non deve spegnere i prezzi di riferimento. */
+    let unita_rif = [];
+    try {
+      const r = await p.query(
+        "SELECT descrizione, fornitore, unita FROM unita_riferimento WHERE tenant_id=$1",
+        [tenant]);
+      unita_rif = r.rows.map(x => [x.descrizione, x.fornitore, x.unita]);
+    } catch (e) {
+      console.error("prezzi_base GET unita_riferimento:", e && e.message);
+    }
+    res.statusCode = 200;
+    if (req.method === "HEAD") return res.end();
+    return res.end(JSON.stringify({ prezzi, unita, note, firma, unita_rif }));
+  }
+
+  /* ---- POST ---- */
+  let body;
+  try {
+    body = await leggiBody(req);
+  } catch {
+    return male(400, "body illeggibile");
+  }
+
+  let data;
+  try { data = JSON.parse(body); } catch { return male(400, "JSON non valido"); }
+
+  /* ---- POST: ACID (D-067) ----
+   * Prima: una query per chiave FUORI da qualunque transazione (a meta' errore = meta'
+   * scritto), e il salvataggio di un promemoria rispediva anche il prezzo che il browser
+   * aveva in memoria, riscrivendo il benchmark cambiato da un altro dispositivo.
+   * Ora: `prezzi` e `note` sono INDIPENDENTI (si scrive solo cio' che arriva), tutto sta
+   * in UNA transazione su client dedicato, e la risposta riporta lo stato SCRITTO di ogni
+   * chiave, cosi' il browser si allinea al database e non a cio' che sperava di scrivere. */
+  if (!data || typeof data !== "object" || Array.isArray(data)) return male(400, "body non valido");
+  const oggetto = v => v && typeof v === "object" && !Array.isArray(v);
+  if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
+  if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
+  if (data.unita  != null && !oggetto(data.unita))  return male(400, "campo 'unita' non valido");
+  const prezzi = data.prezzi || {}, noteIn = data.note || {}, unitaIn = data.unita || {};
+
+  /* Due diritti diversi sullo stesso endpoint (D-072): il prezzo base cambia gli alert di
+     tutti, il promemoria e' un appunto. Si controlla cio' che la richiesta CONTIENE, non
+     cio' che dice di voler fare: il client salva gia' prezzi e note con richieste separate. */
+  if ((Object.keys(prezzi).length || Object.keys(unitaIn).length) && !P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' modificare i prezzi base");
+  if (Object.keys(noteIn).length && !P.puo(acc.sess, "promemoria"))
+    return male(403, "non autorizzato: il tuo livello non puo' scrivere promemoria");
+
+  /* Validazione completa PRIMA del BEGIN: un valore storto rifiuta tutta la richiesta,
+     non la scrive a meta'. */
+  const chiavi = [...new Set([...Object.keys(prezzi), ...Object.keys(noteIn)])];
+  if (!chiavi.length) return male(400, "niente da salvare: servono 'prezzi' o 'note'");
+  if (chiavi.length > 2000) return male(400, "troppi valori in una sola richiesta");
+  const op = [];
+  for (const chiave of chiavi) {
+    if (!chiave || chiave.length > 500) return male(400, "chiave non valida");
+    const o = { chiave, prezzo: undefined, nota: undefined, unita: unitaIn[chiave] || null };
+    if (Object.prototype.hasOwnProperty.call(prezzi, chiave)) {
+      const v = prezzi[chiave];
+      if (v === null || v === 0 || v === "" || v === "0") o.prezzo = null;       // rimosso
+      else {
+        const n = Number(typeof v === "string" ? v.replace(",", ".") : v);
+        if (!isFinite(n) || n <= 0 || n >= 1e8) return male(400, `prezzo non valido per "${chiave}"`);
+        o.prezzo = n;
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(noteIn, chiave)) {
+      const t = noteIn[chiave];
+      if (t != null && typeof t !== "string") return male(400, `nota non valida per "${chiave}"`);
+      if (t && t.length > 20000) return male(400, `nota troppo lunga per "${chiave}"`);
+      o.nota = t || null;
+    }
+    if (o.unita != null && (typeof o.unita !== "string" || o.unita.length > 20))
+      return male(400, `unità non valida per "${chiave}"`);
+    op.push(o);
+  }
+
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = {};
+      for (const o of op) {
+        /* FOR UPDATE: fra lettura e scrittura nessun altro tocca la riga, e prezzo e nota
+           non si pestano i piedi fra due richieste concorrenti sulla stessa chiave. */
+        const cur = await cli.query(
+          "SELECT prezzo, unita, note FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2 FOR UPDATE",
+          [tenant, o.chiave]);
+        const vecchio = cur.rows[0] || null;
+        const prezzo = o.prezzo !== undefined ? o.prezzo : (vecchio && Number(vecchio.prezzo) > 0 ? Number(vecchio.prezzo) : null);
+        const nota   = o.nota   !== undefined ? o.nota   : (vecchio ? vecchio.note : null);
+        const unita  = o.prezzo !== undefined && o.unita ? o.unita : (vecchio ? vecchio.unita : o.unita);
+        /* Stato di prima per il delta dell'audit (D-074). `prezzo` e' numeric: arriva come
+           stringa da pg, quindi si normalizza a numero da entrambi i lati o ogni salvataggio
+           sembrerebbe un cambio di prezzo. */
+        const pPrima = vecchio && Number(vecchio.prezzo) > 0 ? Number(vecchio.prezzo) : null;
+        if (prezzo == null && !nota) {
+          /* niente prezzo e niente nota: la riga non ha piu' ragione di esistere */
+          await cli.query("DELETE FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2", [tenant, o.chiave]);
+          out[o.chiave] = { prezzo: null, unita: null, nota: null };
+          if (vecchio)
+            await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "prezzi_base",
+              chiave: o.chiave, etichetta: o.chiave,
+              campi: { prezzo: { da: pPrima, a: null }, nota: { da: vecchio.note || null, a: null } } });
+        } else {
+          const r = await cli.query(
+            `INSERT INTO prezzi_base (tenant_id, chiave, prezzo, unita, note, aggiornato, chi)
+               VALUES ($1, $2, $3, $4, $5, now(), $6)
+             ON CONFLICT (tenant_id, chiave) DO UPDATE
+               SET prezzo=EXCLUDED.prezzo, unita=EXCLUDED.unita, note=EXCLUDED.note,
+                   aggiornato=now(), chi=EXCLUDED.chi
+             RETURNING prezzo, unita, note`,
+            [tenant, o.chiave, prezzo || 0, unita || null, nota || null, acc.sess.utente]);
+          const w = r.rows[0];
+          out[o.chiave] = { prezzo: Number(w.prezzo) > 0 ? Number(w.prezzo) : null, unita: w.unita, nota: w.note };
+          const diff = AUD.delta(
+            { prezzo: pPrima, unita: vecchio ? vecchio.unita : null, nota: vecchio ? vecchio.note : null },
+            { prezzo: out[o.chiave].prezzo, unita: w.unita, nota: w.note });
+          if (diff)
+            await AUD.scrivi(cli, tenant, acc.sess,
+              { azione: vecchio ? "modifica" : "crea", entita: "prezzi_base",
+                chiave: o.chiave, etichetta: o.chiave, campi: diff });
+        }
+      }
+      return out;
+    });
+  } catch (e) {
+    console.error("prezzi_base POST:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessun valore è stato scritto");
+  }
+
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, aggiornati: op.length, scritto }));
+};
+
+function leggiBody(req) {
+  return new Promise((ok, ko) => {
+    if (req.body != null) return ok(typeof req.body === "string" ? req.body : JSON.stringify(req.body));
+    let d = "", troppo = false;
+    req.on("data", c => { d += c; if (d.length > 65536) { troppo = true; req.destroy(); } });
+    req.on("end", () => troppo ? ko(new Error("body troppo grande")) : ok(d));
+    req.on("error", ko);
+  });
+}

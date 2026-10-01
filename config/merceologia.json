@@ -1,0 +1,5741 @@
+{
+  "versione": 1,
+  "aggiornato": "2026-09-30",
+  "nota": "LIVELLO 0 della classificazione: dalla descrizione in fattura a CATEGORIA > SOTTOCATEGORIA e a una CLASSE contabile. Non e' la tassonomia delle referenze (config/tassonomia.json, livello SKU con alias/conversioni/kg): quella serve a food cost e alert prezzi e richiede anagrafica del cliente. Questa serve a rispondere alla domanda 'il polpo e' Pesce > Molluschi cefalopodi' su TUTTE le righe reali, senza inventare una referenza che non esiste. Regole ORDINATE: a parita' di priorita' vince la prima che aggancia, ma il campo `priorita` (intero >=0, default 0) batte l'ordine: vince la regola con priorita' PIU' ALTA fra quelle che agganciano. Vedi `nota_priorita` e D-062. Token con '*' = prefisso di parola; senza '*' = parola intera. 'non' = se presente, la regola non si applica.",
+  "classi": {
+    "merce": "bene acquistato per la produzione/vendita: entra nel food cost e nel magazzino",
+    "nonfood": "consumo operativo non alimentare: monouso, detergenza, allestimento, ferramenta",
+    "utenza": "energia, gas, acqua, telefonia: costo periodico, nessuna referenza da trovare",
+    "servizio": "prestazioni: assistenza, consulenza, marketing, noleggi, diritti",
+    "cespite": "bene ammortizzabile: NON e' costo del periodo, va a cespite",
+    "finanziario": "sconti, bonus, interessi, contributi, autofatture di integrazione",
+    "tecnica": "riga senza valore economico: lotti, DDT, note, righe ausiliarie"
+  },
+  "macro": {
+    "_nota": "MACRO CATEGORIE per la lettura a colpo d'occhio: CIBO, BEVANDE, MATERIALI. Sono un raggruppamento delle categorie di L0, non un quarto livello: una categoria appartiene a una sola macro, quindi la somma delle macro e' esattamente la spesa totale e non c'e' doppio conteggio possibile. ALTRO esiste perche' utenze, servizi, partite finanziarie e cespiti NON sono ne' cibo ne' bevande ne' materiali di consumo: infilarli a forza in 'materiali' farebbe sembrare un costo di gestione un acquisto di magazzino. Il food cost si calcola su CIBO + BEVANDE, mai su ALTRO.",
+    "mappa": {
+      "Pesce": "CIBO",
+      "Carne": "CIBO",
+      "Latticini": "CIBO",
+      "Uova": "CIBO",
+      "Ortofrutta": "CIBO",
+      "Farine e pasta": "CIBO",
+      "Pane e prodotti da forno": "CIBO",
+      "Gelateria e dessert": "CIBO",
+      "Drogheria": "CIBO",
+      "Bevande": "BEVANDE",
+      "Non food": "MATERIALI",
+      "Cespiti": "MATERIALI",
+      "Utenze": "ALTRO",
+      "Servizi": "ALTRO",
+      "Partite finanziarie": "ALTRO",
+      "Riga tecnica": "ALTRO"
+    },
+    "ordine": [
+      "CIBO",
+      "BEVANDE",
+      "MATERIALI",
+      "ALTRO",
+      "NON CLASSIFICATO"
+    ],
+    "non_classificato": "NON CLASSIFICATO"
+  },
+  "emoji": {
+    "_nota": "Emoji per macro, categoria, sottocategoria. Sta in CONFIG e non nel codice della vista per la ragione di D-033: se l'emoji del pesce vivesse in views3.js e la categoria in config, una categoria nuova nascerebbe senza icona e nessun test lo direbbe. `check_merceo.js` pretende un'emoji per OGNI macro, categoria e sottocategoria dichiarata nelle regole: un'icona mancante e' un errore di config, non un dettaglio estetico. L'emoji NON viaggia riga per riga nel payload (sarebbe 1 MB di icone ripetute): viaggia come dizionario e la vista la aggancia per nome.",
+    "macro": {
+      "CIBO": "🍽️",
+      "BEVANDE": "🥤",
+      "MATERIALI": "🧰",
+      "ALTRO": "🧾",
+      "NON CLASSIFICATO": "❓"
+    },
+    "categorie": {
+      "Pesce": "🐟",
+      "Carne": "🥩",
+      "Latticini": "🧀",
+      "Uova": "🥚",
+      "Ortofrutta": "🥬",
+      "Farine e pasta": "🍝",
+      "Pane e prodotti da forno": "🥖",
+      "Gelateria e dessert": "🍨",
+      "Drogheria": "🫙",
+      "Bevande": "🍷",
+      "Non food": "🧽",
+      "Cespiti": "🏗️",
+      "Utenze": "⚡",
+      "Servizi": "💼",
+      "Partite finanziarie": "💳",
+      "Riga tecnica": "📄",
+      "Non classificato": "❓"
+    },
+    "sottocategorie": {
+      "Molluschi cefalopodi": "🦑",
+      "Molluschi bivalvi": "🦪",
+      "Crostacei": "🦐",
+      "Pesce fresco": "🐟",
+      "Pesce lavorato e filetti": "🐠",
+      "Conserve e specialita ittiche": "🫙",
+      "Bovino": "🐄",
+      "Avicolo": "🍗",
+      "Salumi e suino": "🥓",
+      "Preparati di carne": "🍖",
+      "Paste filate": "🧀",
+      "Formaggi stagionati": "🟡",
+      "Formaggi freschi e spalmabili": "🥣",
+      "Latte, panna e burro": "🥛",
+      "Uova fresche": "🥚",
+      "Ortaggi da foglia": "🥬",
+      "Ortaggi da frutto": "🍅",
+      "Ortaggi da radice e tuberi": "🥕",
+      "Aromi ed erbe": "🌿",
+      "Frutta": "🍉",
+      "Ortofrutta lavorata e IV gamma": "🫒",
+      "Farine e semole": "🌾",
+      "Pasta fresca": "🍝",
+      "Pasta secca e riso": "🍚",
+      "Pane e focacce": "🥖",
+      "Fritti e panificati surgelati": "🍟",
+      "Colazione e pasticceria da forno": "🥐",
+      "Gelato confezionato": "🍦",
+      "Dessert pronti": "🍰",
+      "Semilavorati e decorazioni": "🎂",
+      "Acque minerali": "💧",
+      "Bibite e soft drink": "🥤",
+      "Succhi, te e latti vegetali": "🧃",
+      "Caffe": "☕",
+      "Birre": "🍺",
+      "Vini e spumanti": "🍷",
+      "Liquori e distillati": "🥃",
+      "Grassi e oli": "🫗",
+      "Condimenti e salse": "🥫",
+      "Sale, zucchero e spezie": "🧂",
+      "Snack e frutta secca": "🥜",
+      "Conserve e scatolame": "🥫",
+      "Monouso e packaging": "🥡",
+      "Detergenza e igiene": "🧼",
+      "Tessile e lavanderia": "🧺",
+      "Allestimento e fioristeria": "💐",
+      "Ferramenta e manutenzione": "🔧",
+      "Materiali edili e metalli": "🧱",
+      "Sicurezza e medicale": "⛑️",
+      "Audio, luci e ricambi tecnici": "🔊",
+      "Legname e strutture": "🪵",
+      "Arredo e attrezzature di spiaggia": "⛱️",
+      "Informatica e POS": "🖥️",
+      "Attrezzature": "🛠️",
+      "Opere e migliorie": "🧱",
+      "Energia elettrica": "⚡",
+      "Gas": "🔥",
+      "Acqua e fognatura": "🚰",
+      "Telefonia e connettivita": "📶",
+      "Marketing e pubblicita": "📣",
+      "Consulenze e paghe": "🧾",
+      "Noleggi": "🔑",
+      "Manutenzioni e assistenza": "🔧",
+      "Diritti e quote associative": "📜",
+      "Vigilanza": "🛡️",
+      "Onorari e prestazioni professionali": "💼",
+      "Software e abbonamenti": "💻",
+      "Eventi e spettacolo": "🎤",
+      "Autofattura integrazione": "🧾",
+      "Sconti e bonus": "🏷️",
+      "Interessi e contributi": "📉",
+      "Spese accessorie": "➕",
+      "Acconti e anticipi": "💰",
+      "Riferimenti documento": "📄",
+      "Riepilogo documento": "🧾",
+      "Senza valore economico": "⬜",
+      "Pesce surgelato": "🧊",
+      "Pasta surgelata": "❄️"
+    }
+  },
+  "gruppi": {
+    "_nota": "QUARTO LIVELLO di lettura: dentre una sottocategoria, il GRUPPO di prodotto (Pesce > Molluschi cefalopodi > Polpo). Non e' una nuova classificazione e non sostituisce L2 (la referenza/SKU con kg, alias e prezzo/kg, che richiede l'anagrafica del cliente): e' un raggruppamento delle DESCRIZIONI dentro la sottocategoria che L0 ha gia' deciso. Serve a rispondere \"quanto polpo ho comprato\" senza aspettare l'anagrafica ricette. Ogni regola vive dentro UNA sottocategoria (`sotto`): sono 75 e nessun nome e' ripetuto fra categorie, quindi la chiave e' univoca. Ordine = priorita': vince la prima che aggancia, come in `regole`. Chi non aggancia NON viene indovinato: finisce nel gruppo di fallback e resta visibile, misurato da `check_merceo.js`. L'emoji sta sulla regola perche' gruppo ed emoji nascono insieme: separarli farebbe nascere gruppi senza icona.",
+    "fallback": {
+      "gruppo": "Altri articoli",
+      "emoji": "➕"
+    },
+    "senza_dettaglio": [
+      "Senza valore economico"
+    ],
+    "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
+    "regole": [
+      {
+        "sotto": "Molluschi cefalopodi",
+        "gruppo": "Polpo",
+        "emoji": "🐙",
+        "any": [
+          "POLP*",
+          "POLIP*",
+          "OCTOPUS",
+          "OCC",
+          "MOSCARDIN*"
+        ],
+        "non": [
+          "POLPETT*",
+          "POLPA"
+        ]
+      },
+      {
+        "sotto": "Molluschi cefalopodi",
+        "gruppo": "Calamaro e totano",
+        "emoji": "🦑",
+        "any": [
+          "CALAMAR*",
+          "CALAM U",
+          "CALAM PUL*",
+          "TOTAN*",
+          "UROTEUTHIS",
+          "UROTETHIS",
+          "SEPIOTEUTHIS",
+          "OJD"
+        ]
+      },
+      {
+        "sotto": "Molluschi cefalopodi",
+        "gruppo": "Seppia",
+        "emoji": "🖤",
+        "any": [
+          "SEPPI*",
+          "SEPIA",
+          "NERO DI SEPPIA"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Cozze e mitili",
+        "emoji": "🫙",
+        "any": [
+          "COZZ*",
+          "MITIL*",
+          "MSM"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Vongole e lupini",
+        "emoji": "🐚",
+        "any": [
+          "VONGOL*",
+          "LUPINO",
+          "SVE"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Ostriche",
+        "emoji": "🦪",
+        "any": [
+          "OSTRIC*",
+          "CRASSOSTREA",
+          "BOUZIGUES",
+          "FRENCH KYS"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Capesante",
+        "emoji": "🐚",
+        "any": [
+          "CAPESANT*",
+          "CAPPESANT*"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Fasolari, telline e cannolicchi",
+        "emoji": "🐚",
+        "any": [
+          "FASOLAR*",
+          "TELLIN*",
+          "CANNOLICCH*",
+          "NOCE BIANCA",
+          "VENUS",
+          "TARTUFO DI MARE",
+          "CUORE DI MARE",
+          "MODIOLUS"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Gambero",
+        "emoji": "🦐",
+        "any": [
+          "GAMBER*",
+          "GAMB",
+          "ARISTAEOMORPHA",
+          "ARISTOMORPHA",
+          "PLEOTICUS",
+          "PARAPENEUS"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Mazzancolla",
+        "emoji": "🦐",
+        "any": [
+          "MAZZANCOLL*",
+          "MAZZ*",
+          "LITOPENAEUS",
+          "LITOPENAEUR",
+          "PENAEUS",
+          "VANNAMEI"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Scampi",
+        "emoji": "🦞",
+        "any": [
+          "SCAMPI",
+          "SCAMPO",
+          "NEPHROPS"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Astice e aragosta",
+        "emoji": "🦞",
+        "any": [
+          "ASTICE",
+          "ARAGOSTA",
+          "HOMARUS",
+          "MAGNOSA"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Granchi e paguri",
+        "emoji": "🦀",
+        "any": [
+          "GRANCHIO",
+          "GRANCIPORRO",
+          "PAGURO",
+          "CANCER PAGURUS"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Canocchie e cicale",
+        "emoji": "🦐",
+        "any": [
+          "PANNOCCHI*",
+          "CANOCCHI*",
+          "MAXICANNOCCHIA",
+          "CICALA DI MARE"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Spigola e branzino",
+        "emoji": "🐟",
+        "any": [
+          "SPIGOLA",
+          "BRANZIN*",
+          "DICENTRARCHUS"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Orata",
+        "emoji": "🐠",
+        "any": [
+          "ORATA",
+          "SPARUS"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Ombrina",
+        "emoji": "🐟",
+        "any": [
+          "OMBRIN*",
+          "ARGYROSOMUS",
+          "SCIAENOPS",
+          "CORBA ROSSA"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Rombo",
+        "emoji": "🐟",
+        "any": [
+          "ROMBO",
+          "TUR"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Triglie, alici e paranza",
+        "emoji": "🐟",
+        "any": [
+          "TRIGLI*",
+          "ALICI",
+          "SARDE",
+          "SGOMBR*",
+          "PARANZA",
+          "ZUPPETTA",
+          "MULLUS"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Dentice, sarago e pezzogna",
+        "emoji": "🐟",
+        "any": [
+          "DENTICE",
+          "PAGELLO",
+          "PEZZOGNA",
+          "SARAGO",
+          "MORMORA",
+          "SPINAROLO"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Nasello e merluzzi",
+        "emoji": "🐟",
+        "any": [
+          "NASELLO",
+          "MERLUZZ*",
+          "MERLUCCIUS",
+          "HKE"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Salmone",
+        "emoji": "🍣",
+        "any": [
+          "SALMONE",
+          "SALMO SALAR"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Tonno",
+        "emoji": "🐟",
+        "any": [
+          "TONNO",
+          "THUNNUS",
+          "YFT",
+          "BONTONNO"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Pesce spada",
+        "emoji": "🗡️",
+        "any": [
+          "PESCE SPADA",
+          "SPADA",
+          "XIPHIAS"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Merluzzo e baccala",
+        "emoji": "🐟",
+        "any": [
+          "MERLUZZ*",
+          "BACCALA*",
+          "GADUS",
+          "LOMO",
+          "JEKA",
+          "FIORE DI MERLUZZO"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Rana pescatrice",
+        "emoji": "🐸",
+        "any": [
+          "RANA PESCATRICE",
+          "CODE DI RANA",
+          "CODE RANA",
+          "LOPHIUS"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Platessa, pangasio e persico",
+        "emoji": "🐟",
+        "any": [
+          "PLATESSA",
+          "HALIBUT",
+          "PANGASIO",
+          "PERSICO"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Ricciola, cernia e scorfano",
+        "emoji": "🐟",
+        "any": [
+          "RICCIOLA",
+          "SERIOLA",
+          "CERNIA",
+          "SCORFANO"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Frittura e misti",
+        "emoji": "🍤",
+        "any": [
+          "FRITTURA MISTA",
+          "MISTO",
+          "FILETT*",
+          "FIL",
+          "FILONE",
+          "FILONI",
+          "TRANCI"
+        ]
+      },
+      {
+        "sotto": "Conserve e specialita ittiche",
+        "gruppo": "Riccio di mare",
+        "emoji": "🦔",
+        "any": [
+          "RICCIO DI MARE",
+          "POLPA RICCIO",
+          "PARACENTROTUS"
+        ]
+      },
+      {
+        "sotto": "Conserve e specialita ittiche",
+        "gruppo": "Acciughe",
+        "emoji": "🐟",
+        "any": [
+          "ACCIUGHE"
+        ]
+      },
+      {
+        "sotto": "Conserve e specialita ittiche",
+        "gruppo": "Bottarga e caviale",
+        "emoji": "🥫",
+        "any": [
+          "BOTTARGA",
+          "CAVIALE"
+        ]
+      },
+      {
+        "sotto": "Conserve e specialita ittiche",
+        "gruppo": "Alghe",
+        "emoji": "🌿",
+        "any": [
+          "ALGA",
+          "ALGHE",
+          "WAKAME"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Scottona e Black Angus",
+        "emoji": "🥩",
+        "any": [
+          "SCOTTONA",
+          "BLACK ANGUS",
+          "B A",
+          "ANGUS",
+          "CHIANINA"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Cube roll ed entrecote",
+        "emoji": "🥩",
+        "any": [
+          "CUBE ROLL",
+          "CUBEROLL",
+          "ENTRECOTE",
+          "RIBEYE",
+          "CHUCK ROLL"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Fesa e roastbeef",
+        "emoji": "🥩",
+        "any": [
+          "FESA",
+          "ROASTBEEF",
+          "ROAST BEEF",
+          "SCAMONE",
+          "REALE"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Hamburger di manzo",
+        "emoji": "🍔",
+        "any": [
+          "HAMBURGER",
+          "BURGER"
+        ]
+      },
+      {
+        "sotto": "Avicolo",
+        "gruppo": "Pollo",
+        "emoji": "🍗",
+        "any": [
+          "POLLO",
+          "GRAN MILANESE",
+          "GRAND MILANESE"
+        ]
+      },
+      {
+        "sotto": "Avicolo",
+        "gruppo": "Tacchino",
+        "emoji": "🦃",
+        "any": [
+          "TACCHINO",
+          "TACCH",
+          "TARKY"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Prosciutto crudo",
+        "emoji": "🥓",
+        "any": [
+          "PROSCIUTTO CRUDO",
+          "PROSC CRUDO",
+          "PARMA",
+          "PROS DIS",
+          "PROSCIUTTO DI PARMA",
+          "PROSCIUTTO PARMA",
+          "GRAN RISERVA"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Prosciutto cotto",
+        "emoji": "🍖",
+        "any": [
+          "PROSCIUTTO COTTO",
+          "PROSC COTTO",
+          "COTTO",
+          "PRAGA",
+          "BOTTICELLA"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Capocollo e coppa",
+        "emoji": "🥓",
+        "any": [
+          "CAPOCOLLO",
+          "COPPA"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Guanciale e pancetta",
+        "emoji": "🥓",
+        "any": [
+          "GUANCIALE",
+          "GUANCIA",
+          "PANCETTA",
+          "LARDO"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Salame e speck",
+        "emoji": "🌭",
+        "any": [
+          "SALAME",
+          "SPECK",
+          "SALSICC*",
+          "SOPPRESSAT*"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Tagli di suino",
+        "emoji": "🐖",
+        "any": [
+          "SUINO",
+          "LONZA",
+          "PORCHETTA"
+        ]
+      },
+      {
+        "sotto": "Preparati di carne",
+        "gruppo": "Polpette",
+        "emoji": "🧆",
+        "any": [
+          "POLPETT*"
+        ]
+      },
+      {
+        "sotto": "Preparati di carne",
+        "gruppo": "Hamburger e panini",
+        "emoji": "🍔",
+        "any": [
+          "HAMBURGER",
+          "BURGER",
+          "PANINO",
+          "PANE MAXI"
+        ]
+      },
+      {
+        "sotto": "Preparati di carne",
+        "gruppo": "Spiedini",
+        "emoji": "🍢",
+        "any": [
+          "SPIEDIN*"
+        ]
+      },
+      {
+        "sotto": "Preparati di carne",
+        "gruppo": "Wurstel",
+        "emoji": "🌭",
+        "any": [
+          "WURSTEL"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Mozzarella e fiordilatte",
+        "emoji": "🧀",
+        "any": [
+          "MOZZARELL*",
+          "MOZZ*",
+          "FIORDILATTE",
+          "FIOR DI LATTE"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Burrata e stracciatella",
+        "emoji": "🧀",
+        "any": [
+          "BURRAT*",
+          "STRACCIATELL*",
+          "NODINI",
+          "BOCCONCIN*"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Provola e scamorza",
+        "emoji": "🧀",
+        "any": [
+          "PROVOLA",
+          "SCAMORZ*",
+          "CACIOCAVALL*"
+        ]
+      },
+      {
+        "sotto": "Formaggi stagionati",
+        "gruppo": "Grana e parmigiano",
+        "emoji": "🟡",
+        "any": [
+          "GRANA",
+          "PARMIGIAN*",
+          "GRANBIRAGHI",
+          "PETALI",
+          "BRICIOLO"
+        ]
+      },
+      {
+        "sotto": "Formaggi stagionati",
+        "gruppo": "Pecorino",
+        "emoji": "🐑",
+        "any": [
+          "PECORINO"
+        ]
+      },
+      {
+        "sotto": "Formaggi stagionati",
+        "gruppo": "Caciocavallo e provolone",
+        "emoji": "🧀",
+        "any": [
+          "CACIOCAVALL*",
+          "PROVOLON*",
+          "FIASCHETTO"
+        ]
+      },
+      {
+        "sotto": "Formaggi freschi e spalmabili",
+        "gruppo": "Ricotta",
+        "emoji": "🥣",
+        "any": [
+          "RICOTT*"
+        ]
+      },
+      {
+        "sotto": "Formaggi freschi e spalmabili",
+        "gruppo": "Spalmabili e mascarpone",
+        "emoji": "🥄",
+        "any": [
+          "MASCARPONE",
+          "PHILADELPHIA",
+          "STRACCHINO",
+          "SPALMABIL*",
+          "CREMA DI FORMAGGIO"
+        ]
+      },
+      {
+        "sotto": "Formaggi freschi e spalmabili",
+        "gruppo": "Feta e caprini",
+        "emoji": "🧀",
+        "any": [
+          "FETA",
+          "CAPRINO",
+          "CHEVRE"
+        ]
+      },
+      {
+        "sotto": "Latte, panna e burro",
+        "gruppo": "Latte",
+        "emoji": "🥛",
+        "any": [
+          "LATTE"
+        ],
+        "non": [
+          "LATTE DI MANDORLA",
+          "FIOR DI LATTE"
+        ]
+      },
+      {
+        "sotto": "Latte, panna e burro",
+        "gruppo": "Panna",
+        "emoji": "🍶",
+        "any": [
+          "PANNA",
+          "DEBIC"
+        ]
+      },
+      {
+        "sotto": "Latte, panna e burro",
+        "gruppo": "Burro",
+        "emoji": "🧈",
+        "any": [
+          "BURRO"
+        ]
+      },
+      {
+        "sotto": "Latte, panna e burro",
+        "gruppo": "Yogurt",
+        "emoji": "🥛",
+        "any": [
+          "YOGURT",
+          "YOGHURT"
+        ]
+      },
+      {
+        "sotto": "Uova fresche",
+        "gruppo": "Uova intere",
+        "emoji": "🥚",
+        "any": [
+          "UOVA",
+          "UOVO"
+        ],
+        "non": [
+          "TUORLO",
+          "ALBUME"
+        ]
+      },
+      {
+        "sotto": "Uova fresche",
+        "gruppo": "Tuorlo e albume",
+        "emoji": "🍳",
+        "any": [
+          "TUORLO",
+          "ALBUME"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Insalate e lattughe",
+        "emoji": "🥬",
+        "any": [
+          "INSALAT*",
+          "LATTUG*",
+          "SCAROL*",
+          "INDIVIA",
+          "SONGINO",
+          "VALERIAN*",
+          "MISTICANZ*",
+          "RADICCHI*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Rucola",
+        "emoji": "🌿",
+        "any": [
+          "RUCOLA",
+          "RUGHETT*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Cavoli, broccoli e cime",
+        "emoji": "🥦",
+        "any": [
+          "CAVOL*",
+          "BROCCOL*",
+          "CIME DI RAPA",
+          "RAPE",
+          "VERZ*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Spinaci e bieta",
+        "emoji": "🥬",
+        "any": [
+          "SPINAC*",
+          "BIETA",
+          "BIETOL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Pomodori",
+        "emoji": "🍅",
+        "any": [
+          "POMODOR*",
+          "DATTERIN*",
+          "CILIEGIN*",
+          "PACHINO",
+          "PISANELL*",
+          "PASSATA"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Zucchine",
+        "emoji": "🥒",
+        "any": [
+          "ZUCCHIN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Melanzane",
+        "emoji": "🍆",
+        "any": [
+          "MELANZAN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Peperoni",
+        "emoji": "🫑",
+        "any": [
+          "PEPERON*"
+        ],
+        "non": [
+          "PEPERONCIN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Cetrioli",
+        "emoji": "🥒",
+        "any": [
+          "CETRIOL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Funghi",
+        "emoji": "🍄",
+        "any": [
+          "FUNGH*",
+          "CARDONCELL*",
+          "PORCIN*",
+          "CHAMPIGNON"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Zucca",
+        "emoji": "🎃",
+        "any": [
+          "ZUCCA",
+          "ZUCCHE"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Patate",
+        "emoji": "🥔",
+        "any": [
+          "PATAT*",
+          "PURE"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Carote",
+        "emoji": "🥕",
+        "any": [
+          "CAROT*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Cipolle e aglio",
+        "emoji": "🧅",
+        "any": [
+          "CIPOLL*",
+          "AGLIO",
+          "SCALOGN*",
+          "PORRO",
+          "PORRI"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Sedano e finocchi",
+        "emoji": "🥬",
+        "any": [
+          "SEDANO",
+          "FINOCCH*"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Basilico",
+        "emoji": "🌿",
+        "any": [
+          "BASILICO"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Prezzemolo e menta",
+        "emoji": "🌿",
+        "any": [
+          "PREZZEMOL*",
+          "MENTA"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Rosmarino, salvia e timo",
+        "emoji": "🌿",
+        "any": [
+          "ROSMARIN*",
+          "SALVIA",
+          "TIMO",
+          "ORIGAN*",
+          "ALLORO"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Peperoncino",
+        "emoji": "🌶️",
+        "any": [
+          "PEPERONCIN*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Agrumi",
+        "emoji": "🍋",
+        "any": [
+          "LIMON*",
+          "ARANC*",
+          "LIME",
+          "MANDARIN*",
+          "POMPELM*",
+          "CLEMENTIN*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Meloni e angurie",
+        "emoji": "🍉",
+        "any": [
+          "MELONE",
+          "MELONI",
+          "ANGURIA",
+          "COCOMER*",
+          "CANTALUPO"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Ananas",
+        "emoji": "🍍",
+        "any": [
+          "ANANAS"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Frutti di bosco e fragole",
+        "emoji": "🍓",
+        "any": [
+          "FRAGOL*",
+          "MIRTILL*",
+          "LAMPON*",
+          "MORE",
+          "FRUTTI DI BOSCO",
+          "RIBES"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Frutta tropicale",
+        "emoji": "🥭",
+        "any": [
+          "MANGO",
+          "AVOCADO",
+          "PAPAYA",
+          "COCCO",
+          "BANAN*",
+          "MARACUJA",
+          "FRUTTO DELLA PASSIONE"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Mele, pere e kiwi",
+        "emoji": "🍎",
+        "any": [
+          "MELE",
+          "MELA",
+          "PERE",
+          "PERA",
+          "KIWI"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Pesche, albicocche e susine",
+        "emoji": "🍑",
+        "any": [
+          "PESCHE",
+          "PESCA",
+          "ALBICOCC*",
+          "SUSIN*",
+          "PRUGN*",
+          "NETTARIN*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Uva, fichi e frutta secca fresca",
+        "emoji": "🍇",
+        "any": [
+          "UVA",
+          "FICHI",
+          "FICO",
+          "MELAGRAN*",
+          "CACHI"
+        ]
+      },
+      {
+        "sotto": "Ortofrutta lavorata e IV gamma",
+        "gruppo": "Olive",
+        "emoji": "🫒",
+        "any": [
+          "OLIV*"
+        ]
+      },
+      {
+        "sotto": "Ortofrutta lavorata e IV gamma",
+        "gruppo": "Verdure grigliate e sottoli",
+        "emoji": "🫙",
+        "any": [
+          "GRIGLIAT*",
+          "SOTTOLIO",
+          "SOTT OLIO",
+          "CARCIOF*",
+          "SALAMOIA"
+        ]
+      },
+      {
+        "sotto": "Ortofrutta lavorata e IV gamma",
+        "gruppo": "Insalate e verdure pronte",
+        "emoji": "🥗",
+        "any": [
+          "IV GAMMA",
+          "LAVAT*",
+          "PRONT*",
+          "MONDAT*"
+        ]
+      },
+      {
+        "sotto": "Farine e semole",
+        "gruppo": "Semola",
+        "emoji": "🌾",
+        "any": [
+          "SEMOL*"
+        ]
+      },
+      {
+        "sotto": "Farine e semole",
+        "gruppo": "Farina 00 e grano tenero",
+        "emoji": "🌾",
+        "any": [
+          "FARINA 00",
+          "FARINA T 00",
+          "FARINA DI GRANO TENERO",
+          "GRANO TENERO",
+          "FARINA"
+        ]
+      },
+      {
+        "sotto": "Farine e semole",
+        "gruppo": "Farine speciali e senza glutine",
+        "emoji": "🌾",
+        "any": [
+          "FARINA DI RISO",
+          "GRANO ARSO",
+          "S GLUTINE",
+          "SENZA GLUTINE",
+          "MANITOBA"
+        ]
+      },
+      {
+        "sotto": "Farine e semole",
+        "gruppo": "Lievito",
+        "emoji": "🫧",
+        "any": [
+          "LIEVIT*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Orecchiette e cavatelli",
+        "emoji": "🍝",
+        "any": [
+          "ORECCHIETT*",
+          "CAVATELL*",
+          "STRASCINAT*",
+          "TROCCOL*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Paccheri e mezzemaniche",
+        "emoji": "🍝",
+        "any": [
+          "PACCHER*",
+          "MEZZEMANICHE",
+          "MEZZE MANICHE",
+          "RIGATON*",
+          "FUSILLON*",
+          "CHIOCCIOLIN*",
+          "CHIOCCIOLE",
+          "CALAMARAT*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Pasta ripiena",
+        "emoji": "🥟",
+        "any": [
+          "RAVIOL*",
+          "TORTELL*",
+          "AGNOLOTT*",
+          "PANZEROTT*",
+          "GNOCCH*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Pasta lunga fresca",
+        "emoji": "🍜",
+        "any": [
+          "TAGLIATELL*",
+          "TAGLIOLIN*",
+          "FETTUCCIN*",
+          "LINGUIN*",
+          "SPAGHETT*"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Riso",
+        "emoji": "🍚",
+        "any": [
+          "RISO",
+          "CARNAROLI",
+          "VENERE",
+          "SUSHI"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Pasta secca",
+        "emoji": "🍝",
+        "any": [
+          "PENNE",
+          "RIGATON*",
+          "SPAGHETT*",
+          "LINGUIN*",
+          "FUSILL*",
+          "PASTA",
+          "DE CECCO",
+          "MOLISANA"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Farro e cereali",
+        "emoji": "🌾",
+        "any": [
+          "FARRO",
+          "ORZO",
+          "QUINOA",
+          "COUS COUS",
+          "CEREAL*"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Pane",
+        "emoji": "🍞",
+        "any": [
+          "PANE",
+          "PELATONE",
+          "FILONCINO",
+          "TRAMEZZONE"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Panini e baguette",
+        "emoji": "🥖",
+        "any": [
+          "PANIN*",
+          "BAGUETTE",
+          "CIABATTIN*",
+          "CIABATT*",
+          "ROSETTE",
+          "TARTARUGHE",
+          "MAGGIOLIN*",
+          "SEMINO",
+          "MINI MIX",
+          "SANDWICH",
+          "PANPIZZA"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Focacce e schiacciate",
+        "emoji": "🫓",
+        "any": [
+          "FOCACC*",
+          "SCHIACCIAT*",
+          "PIADIN*",
+          "PUCCIA",
+          "PANFOCACCIA"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Bruschette e crostini",
+        "emoji": "🥖",
+        "any": [
+          "BRUSCHETT*",
+          "CROSTIN*",
+          "FETTE BISCOTTATE"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Taralli",
+        "emoji": "🥨",
+        "any": [
+          "TARALL*"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Panzerotti",
+        "emoji": "🥟",
+        "any": [
+          "PANZEROTT*"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Patate fritte e crocche",
+        "emoji": "🍟",
+        "any": [
+          "PATAT*",
+          "CROCCHE*",
+          "CROCCHETT*",
+          "AVIKO",
+          "STEAKHOUSE*",
+          "GRIP N DIP",
+          "PURE"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Salatini e mix aperitivo",
+        "emoji": "🥨",
+        "any": [
+          "SALATIN*",
+          "MIX APERITIVO",
+          "APERITIVO MIX",
+          "RUSTICI",
+          "BOCCONCIN*",
+          "CORNETTIN*",
+          "RIFILATO"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Frittelle e pettole",
+        "emoji": "🍩",
+        "any": [
+          "FRITTELL*",
+          "PETTOL*",
+          "FRITTATIN*"
+        ]
+      },
+      {
+        "sotto": "Colazione e pasticceria da forno",
+        "gruppo": "Cornetti e croissant",
+        "emoji": "🥐",
+        "any": [
+          "CORNETT*",
+          "CROISSANT",
+          "CORNARET*",
+          "BRIOCHE",
+          "COR REB"
+        ]
+      },
+      {
+        "sotto": "Colazione e pasticceria da forno",
+        "gruppo": "Trecce e paste dolci",
+        "emoji": "🥮",
+        "any": [
+          "TRECCI*",
+          "TRECCINA",
+          "PECAN",
+          "TOSCANELL*",
+          "MONACHINA",
+          "SFOGLI*"
+        ]
+      },
+      {
+        "sotto": "Colazione e pasticceria da forno",
+        "gruppo": "Tartellette e basi",
+        "emoji": "🧁",
+        "any": [
+          "TARTEL*",
+          "BASE VUOTA"
+        ]
+      },
+      {
+        "sotto": "Gelato confezionato",
+        "gruppo": "Stecchi e Magnum",
+        "emoji": "🍫",
+        "any": [
+          "MAGNUM",
+          "BIKINI",
+          "STECCH*",
+          "WONDER"
+        ]
+      },
+      {
+        "sotto": "Gelato confezionato",
+        "gruppo": "Sorbetti",
+        "emoji": "🍧",
+        "any": [
+          "SORBETT*"
+        ]
+      },
+      {
+        "sotto": "Gelato confezionato",
+        "gruppo": "Coni e cuccioloni",
+        "emoji": "🍦",
+        "any": [
+          "CONO",
+          "CONI",
+          "CUCCIOLONE",
+          "CORNETTO ALGIDA",
+          "FREDDOLONE"
+        ]
+      },
+      {
+        "sotto": "Gelato confezionato",
+        "gruppo": "Ghiaccioli",
+        "emoji": "🧊",
+        "any": [
+          "GHIACCIOL*",
+          "CALIPPO"
+        ]
+      },
+      {
+        "sotto": "Gelato confezionato",
+        "gruppo": "Monoporzioni e torte gelato",
+        "emoji": "🍰",
+        "any": [
+          "MONOPORZION*",
+          "TORTINO",
+          "CASSATIN*",
+          "GELATO"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Delizie e babà",
+        "emoji": "🍋",
+        "any": [
+          "DELIZI*",
+          "BABA"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Cheesecake",
+        "emoji": "🍰",
+        "any": [
+          "CHEESE CAKE",
+          "CHEESECAKE"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Tiramisu",
+        "emoji": "🍮",
+        "any": [
+          "TIRAMISU"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Pasticciotti e mignon",
+        "emoji": "🧁",
+        "any": [
+          "PASTICCIOTT*",
+          "PASTICC",
+          "MIGNON",
+          "MORETTO",
+          "CHICCO"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Creme e mousse",
+        "emoji": "🥄",
+        "any": [
+          "CREMA",
+          "MOUSSE",
+          "PANNA COTTA"
+        ]
+      },
+      {
+        "sotto": "Semilavorati e decorazioni",
+        "gruppo": "Creme e paste per gelato",
+        "emoji": "🥣",
+        "any": [
+          "CREMA",
+          "ESPRESSINO",
+          "RICARICA",
+          "CUOR DI",
+          "NUTKAO",
+          "CACAO"
+        ]
+      },
+      {
+        "sotto": "Semilavorati e decorazioni",
+        "gruppo": "Sciroppi",
+        "emoji": "🍯",
+        "any": [
+          "SCIROPP*",
+          "ZULIGE",
+          "ABACA"
+        ]
+      },
+      {
+        "sotto": "Semilavorati e decorazioni",
+        "gruppo": "Puree di frutta",
+        "emoji": "🍑",
+        "any": [
+          "PUREA",
+          "BOIRON"
+        ]
+      },
+      {
+        "sotto": "Semilavorati e decorazioni",
+        "gruppo": "Granite e neutri",
+        "emoji": "🧊",
+        "any": [
+          "GRANITA",
+          "NEUTRO"
+        ]
+      },
+      {
+        "sotto": "Acque minerali",
+        "gruppo": "Acqua naturale",
+        "emoji": "💧",
+        "any": [
+          "ACQUA NATURALE",
+          "ACQUA NAT*",
+          "ACQUA MINERALE",
+          "ACQUA MIN*"
+        ]
+      },
+      {
+        "sotto": "Acque minerali",
+        "gruppo": "Acqua frizzante",
+        "emoji": "🫧",
+        "any": [
+          "ACQUA FRIZZANTE",
+          "ACQUA FRIZZ*",
+          "ACQUA LEG*",
+          "ACLFREVA75"
+        ]
+      },
+      {
+        "sotto": "Acque minerali",
+        "gruppo": "Sifoni e soda",
+        "emoji": "🥤",
+        "any": [
+          "SIFONE",
+          "SIFO",
+          "SODA",
+          "SISO*"
+        ]
+      },
+      {
+        "sotto": "Bibite e soft drink",
+        "gruppo": "Cola",
+        "emoji": "🥤",
+        "any": [
+          "COCA COLA",
+          "COCO33",
+          "COCO1 5",
+          "COZEVA33",
+          "PEPSI",
+          "COLA"
+        ]
+      },
+      {
+        "sotto": "Bibite e soft drink",
+        "gruppo": "Tonica e bitter lemon",
+        "emoji": "🍸",
+        "any": [
+          "TONIC",
+          "TONICA",
+          "TOSC1",
+          "TOSCLE1",
+          "KINLEY",
+          "SCHWEPPES",
+          "TOWAINAL",
+          "TOWAITAL",
+          "BITTER LEMON"
+        ]
+      },
+      {
+        "sotto": "Bibite e soft drink",
+        "gruppo": "Energy drink",
+        "emoji": "⚡",
+        "any": [
+          "RED BULL",
+          "REBU",
+          "ENERGY DRINK",
+          "GATORADE",
+          "POWERADE"
+        ]
+      },
+      {
+        "sotto": "Bibite e soft drink",
+        "gruppo": "Aranciate e agrumi",
+        "emoji": "🍊",
+        "any": [
+          "ARANCIATA",
+          "FANTA",
+          "CHINOTTO",
+          "CEDRATA",
+          "LEMONSODA",
+          "ORANSODA",
+          "GAZZOSA",
+          "SPUMA",
+          "TASSONI",
+          "SPRITE"
+        ]
+      },
+      {
+        "sotto": "Bibite e soft drink",
+        "gruppo": "Ginger e cocktail pronti",
+        "emoji": "🍹",
+        "any": [
+          "GINGER",
+          "COCTAIL",
+          "COCKTAIL",
+          "MOJITO",
+          "SPRITZ",
+          "HUGO",
+          "CAMPARI SODA",
+          "EXPLOSIVO"
+        ]
+      },
+      {
+        "sotto": "Succhi, te e latti vegetali",
+        "gruppo": "Succhi di frutta",
+        "emoji": "🧃",
+        "any": [
+          "SUCCO",
+          "SUCCHI",
+          "SU*"
+        ]
+      },
+      {
+        "sotto": "Succhi, te e latti vegetali",
+        "gruppo": "Te freddo e infusi",
+        "emoji": "🧊",
+        "any": [
+          "THE",
+          "TE ALLA",
+          "TE AL",
+          "TE LIMONE",
+          "TE VERDE",
+          "TE PESCA",
+          "INFUSO",
+          "TELIPL20",
+          "TEPEPL20"
+        ]
+      },
+      {
+        "sotto": "Succhi, te e latti vegetali",
+        "gruppo": "Latti vegetali",
+        "emoji": "🥛",
+        "any": [
+          "LATTE DI MANDORLA",
+          "LAMA1",
+          "LATTE DI SOIA",
+          "LATTE DI RISO",
+          "LABADIA",
+          "SOIA"
+        ]
+      },
+      {
+        "sotto": "Caffe",
+        "gruppo": "Caffe in grani e miscela",
+        "emoji": "☕",
+        "any": [
+          "CAFFE",
+          "MISCELA",
+          "EXTRABAR"
+        ],
+        "non": [
+          "CIALDE",
+          "CAPSUL*",
+          "DECAFFEINATO",
+          "DEK"
+        ]
+      },
+      {
+        "sotto": "Caffe",
+        "gruppo": "Cialde e capsule",
+        "emoji": "🫘",
+        "any": [
+          "CIALDE",
+          "CAPSUL*"
+        ]
+      },
+      {
+        "sotto": "Caffe",
+        "gruppo": "Decaffeinato",
+        "emoji": "☕",
+        "any": [
+          "DECAFFEINATO",
+          "DEK"
+        ]
+      },
+      {
+        "sotto": "Birre",
+        "gruppo": "Birra in bottiglia",
+        "emoji": "🍺",
+        "any": [
+          "BIRRA",
+          "BISAMI*",
+          "BITE",
+          "BIAL*",
+          "BIESDA1",
+          "BICO33",
+          "SAN MIGUEL",
+          "TENNENT",
+          "ALHAMBRA",
+          "CORONA",
+          "HEINEKEN",
+          "PERONI",
+          "NASTRO AZZURRO",
+          "ESTRELLA",
+          "45 DIAS"
+        ],
+        "non": [
+          "FUSTO"
+        ]
+      },
+      {
+        "sotto": "Birre",
+        "gruppo": "Fusti alla spina",
+        "emoji": "🛢️",
+        "any": [
+          "FUSTO",
+          "FUSTI",
+          "SPINA"
+        ]
+      },
+      {
+        "sotto": "Birre",
+        "gruppo": "Birre speciali e artigianali",
+        "emoji": "🍻",
+        "any": [
+          "IPA",
+          "WEISS",
+          "STOUT",
+          "DOPPIO MALTO",
+          "PILSNER",
+          "ALE",
+          "LAGER",
+          "RESERVE"
+        ]
+      },
+      {
+        "sotto": "Vini e spumanti",
+        "gruppo": "Spumanti e champagne",
+        "emoji": "🍾",
+        "any": [
+          "SPUMANTE",
+          "PROSECCO",
+          "CHAMPAGNE",
+          "CUVEE",
+          "BRUT",
+          "EXTRA DRY",
+          "FRANCIACORTA",
+          "SATEN",
+          "METODO CLASSICO",
+          "MOET",
+          "CHANDON",
+          "PERIGNON",
+          "MUMM",
+          "CLICQUOT",
+          "FERRARI",
+          "SERENELLO",
+          "ARAPRI",
+          "REGUTA",
+          "VILLE D ARFANTA",
+          "COL SANDAGO",
+          "FRIZZANTE"
+        ]
+      },
+      {
+        "sotto": "Vini e spumanti",
+        "gruppo": "Vino rosato",
+        "emoji": "🌸",
+        "any": [
+          "ROSATO",
+          "ROSE",
+          "TRAMARI",
+          "MORSO ROSA",
+          "AMAI",
+          "PIZZICA ROSATO",
+          "CERASUOLO"
+        ]
+      },
+      {
+        "sotto": "Vini e spumanti",
+        "gruppo": "Vino bianco",
+        "emoji": "🥂",
+        "any": [
+          "BIANCO",
+          "CHARDONNAY",
+          "VERDECA",
+          "FIANO",
+          "FALANGHINA",
+          "GRECO",
+          "VERMENTINO",
+          "SAUVIGNON",
+          "PECORINO",
+          "GEWURZTRAMINER",
+          "RIESLING",
+          "PINOT",
+          "MALVASIA",
+          "RIBOLLA",
+          "TREBBIANO",
+          "BOMBINO",
+          "SELIDA",
+          "BLANC"
+        ]
+      },
+      {
+        "sotto": "Vini e spumanti",
+        "gruppo": "Vino rosso",
+        "emoji": "🍷",
+        "any": [
+          "ROSSO",
+          "PRIMITIVO",
+          "NEGROAMARO",
+          "MONTEPULCIANO",
+          "AGLIANICO",
+          "NEBBIOLO",
+          "SANGIOVESE",
+          "SYRAH",
+          "MERLOT",
+          "CABERNET",
+          "SUSUMANIELLO",
+          "SUSUMA",
+          "NERO D AVOLA",
+          "LAMBRUSCO",
+          "DOMODO",
+          "TALO",
+          "PUMO"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Gin",
+        "emoji": "🍸",
+        "any": [
+          "GIN",
+          "GIBE1",
+          "GIMA70",
+          "GIMARO70",
+          "GIRO70",
+          "GITA7",
+          "HENDRICK*",
+          "HEGI70",
+          "BEEFEATER",
+          "TANQUERAY",
+          "MALFY",
+          "ROKU",
+          "GUNPOWDER",
+          "NGIN"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Vodka",
+        "emoji": "🍸",
+        "any": [
+          "VODKA",
+          "WOWY",
+          "WIBOROWA",
+          "BELVEDERE"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Rum",
+        "emoji": "🥃",
+        "any": [
+          "RUM",
+          "HAVANA",
+          "HA31",
+          "MALIBU"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Whisky, cognac e brandy",
+        "emoji": "🥃",
+        "any": [
+          "WHISKY",
+          "BOURBON",
+          "COGNAC",
+          "VECCHIA ROMAGNA",
+          "BRANDY"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Aperitivi e bitter",
+        "emoji": "🍹",
+        "any": [
+          "APERITIVO",
+          "APGA1",
+          "APEROL",
+          "BITTER",
+          "BIGA1",
+          "CAMPARI",
+          "SELECT",
+          "CRODINO",
+          "SPRITZ"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Amari e vermouth",
+        "emoji": "🌿",
+        "any": [
+          "AMARO",
+          "AMARI",
+          "VERMOUTH",
+          "MARTINI",
+          "FERNET",
+          "MONTENEGRO",
+          "BRANCA",
+          "CENTERBE",
+          "GAMONDI"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Liquori dolci e creme",
+        "emoji": "🍶",
+        "any": [
+          "LIQUORE",
+          "LIMONCELL*",
+          "SAMBUCA",
+          "SAMBUCO",
+          "BAILEYS",
+          "DISARONNO",
+          "MIRTO",
+          "NOCINO",
+          "PASSOA",
+          "FIORENTE",
+          "TRIPLE SEC",
+          "CURACAO",
+          "LIMONETO"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Tequila e mezcal",
+        "emoji": "🌵",
+        "any": [
+          "TEQUILA",
+          "MEZCAL"
+        ]
+      },
+      {
+        "sotto": "Liquori e distillati",
+        "gruppo": "Grappa",
+        "emoji": "🥃",
+        "any": [
+          "GRAPPA",
+          "FRANCOLI"
+        ]
+      },
+      {
+        "sotto": "Grassi e oli",
+        "gruppo": "Olio extravergine",
+        "emoji": "🫒",
+        "any": [
+          "EXTRA VERG*",
+          "EXTRAVERG*",
+          "EXTRA VERGINE",
+          "EVO",
+          "E V O",
+          "EX VERG*"
+        ]
+      },
+      {
+        "sotto": "Grassi e oli",
+        "gruppo": "Olio di semi",
+        "emoji": "🌻",
+        "any": [
+          "SEMI DI GIRASOLE",
+          "SEMI GIRASOLE",
+          "OLIO DI SEMI",
+          "ALTOLEICO"
+        ]
+      },
+      {
+        "sotto": "Grassi e oli",
+        "gruppo": "Margarine e strutto",
+        "emoji": "🧈",
+        "any": [
+          "MARGARINA",
+          "STRUTTO"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Maionese",
+        "emoji": "🥚",
+        "any": [
+          "MAIONESE",
+          "MAIO"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Ketchup",
+        "emoji": "🍅",
+        "any": [
+          "KETCHUP"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Pomodoro e passate",
+        "emoji": "🍅",
+        "any": [
+          "PASSATA",
+          "POMODORO",
+          "PELAT*",
+          "POMI"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Salsa di soia e orientali",
+        "emoji": "🍜",
+        "any": [
+          "SOIA",
+          "TERIYAKI",
+          "KIKKOMAN",
+          "WOK SAUCE"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Pesto",
+        "emoji": "🌿",
+        "any": [
+          "PESTO"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Dressing e salse fredde",
+        "emoji": "🥗",
+        "any": [
+          "DRESSING",
+          "TARTARA",
+          "CAESAR",
+          "GUACAMOLE",
+          "SALSA",
+          "SENAPE",
+          "ACETO"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Zucchero",
+        "emoji": "🍬",
+        "any": [
+          "ZUCCHERO",
+          "SUICRA",
+          "ERIDANIA"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Sale",
+        "emoji": "🧂",
+        "any": [
+          "SALE"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Pepe",
+        "emoji": "⚫",
+        "any": [
+          "PEPE"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Spezie e zafferano",
+        "emoji": "🌿",
+        "any": [
+          "ZAFFERANO",
+          "CURCUMA",
+          "PAPRIKA",
+          "CANNELLA",
+          "SPEZI*",
+          "PEPERONCIN*",
+          "NOCE MOSCATA"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Frutta secca",
+        "emoji": "🥜",
+        "any": [
+          "ANACARDI",
+          "ARACHID*",
+          "MANDORL*",
+          "NOCI",
+          "NOCCIOL*",
+          "PISTACCHI*",
+          "PECAN",
+          "GRANELLA"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Patatine e chips",
+        "emoji": "🥔",
+        "any": [
+          "CHIPS",
+          "PATATINE",
+          "CLASSICA PARTY",
+          "CLASSICA GR",
+          "POPCHIPS",
+          "CHIOCCIOLINE"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Crackers e taco",
+        "emoji": "🍘",
+        "any": [
+          "CRACKERS",
+          "TACO",
+          "TARALLIN*",
+          "GRISSIN*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Legumi",
+        "emoji": "🫘",
+        "any": [
+          "LEGUM*",
+          "CECI",
+          "FAGIOL*",
+          "LENTICCH*",
+          "PISELL*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Pelati e conserve di pomodoro",
+        "emoji": "🥫",
+        "any": [
+          "PELAT*",
+          "POLPA DI POMODORO",
+          "CONCENTRATO",
+          "DATTERIN*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Sottoli e sottaceti",
+        "emoji": "🫙",
+        "any": [
+          "SOTTOLIO",
+          "SOTTACET*",
+          "CAPPER*",
+          "CARCIOF*"
+        ]
+      },
+      {
+        "sotto": "Monouso e packaging",
+        "gruppo": "Piatti e bicchieri",
+        "emoji": "🍽️",
+        "any": [
+          "PIATT*",
+          "BICCHIER*",
+          "CALICE",
+          "COPPETT*",
+          "VASCHETT*",
+          "KIT CAMPARI"
+        ]
+      },
+      {
+        "sotto": "Monouso e packaging",
+        "gruppo": "Posate e cannucce",
+        "emoji": "🍴",
+        "any": [
+          "POSAT*",
+          "FORCHETT*",
+          "CUCCHIA*",
+          "COLTELL*",
+          "CANNUCC*",
+          "PALETTIN*",
+          "STUZZICADENT*"
+        ]
+      },
+      {
+        "sotto": "Monouso e packaging",
+        "gruppo": "Tovaglioli e tovagliato",
+        "emoji": "🧻",
+        "any": [
+          "TOVAGLIOL*",
+          "TOVAGLIA",
+          "TOVAGLIET*",
+          "COPRITAVOL*",
+          "SALVIETT*"
+        ]
+      },
+      {
+        "sotto": "Monouso e packaging",
+        "gruppo": "Sacchetti e film",
+        "emoji": "🛍️",
+        "any": [
+          "SACCHETT*",
+          "SACCH*",
+          "BUSTE",
+          "FILM",
+          "PELLICOL*",
+          "ALLUMINIO",
+          "CARTA FORNO"
+        ]
+      },
+      {
+        "sotto": "Monouso e packaging",
+        "gruppo": "Contenitori da asporto",
+        "emoji": "📦",
+        "any": [
+          "ASPORT*",
+          "CONTENITOR*",
+          "SCATOL*",
+          "CARTON*",
+          "PIZZA BOX",
+          "PORTA CAFFE",
+          "PORTACAFFE*"
+        ]
+      },
+      {
+        "sotto": "Detergenza e igiene",
+        "gruppo": "Detersivi e lavastoviglie",
+        "emoji": "🧼",
+        "any": [
+          "DETERSIV*",
+          "LAVAPIATTI",
+          "LAVASTOVIGL*",
+          "BRILLANT*",
+          "SGRASSAT*",
+          "SMAC",
+          "DETERGENT*"
+        ]
+      },
+      {
+        "sotto": "Detergenza e igiene",
+        "gruppo": "Carta igienica e asciugamani",
+        "emoji": "🧻",
+        "any": [
+          "CARTA IGIENICA",
+          "ASCIUGAMAN*",
+          "BOBIN*",
+          "ROTOL*"
+        ]
+      },
+      {
+        "sotto": "Detergenza e igiene",
+        "gruppo": "Guanti e monouso igienico",
+        "emoji": "🧤",
+        "any": [
+          "GUANT*",
+          "CUFFI*",
+          "MASCHERIN*"
+        ]
+      },
+      {
+        "sotto": "Detergenza e igiene",
+        "gruppo": "Disinfettanti e sanificanti",
+        "emoji": "🧴",
+        "any": [
+          "DISINFETTANT*",
+          "SANIFICANT*",
+          "AMUCHINA",
+          "ALCOOL",
+          "ALCOL",
+          "IGIENIZZANT*"
+        ]
+      },
+      {
+        "sotto": "Tessile e lavanderia",
+        "gruppo": "Lavaggio tovagliato",
+        "emoji": "🧺",
+        "any": [
+          "LAVAGGIO",
+          "NOLEGGIO",
+          "LAVANDERI*",
+          "STIRATUR*"
+        ]
+      },
+      {
+        "sotto": "Tessile e lavanderia",
+        "gruppo": "Divise e abbigliamento",
+        "emoji": "👕",
+        "any": [
+          "DIVIS*",
+          "GREMBIUL*",
+          "MAGLIETT*",
+          "POLO",
+          "PANTALON*",
+          "GIACC*"
+        ]
+      },
+      {
+        "sotto": "Tessile e lavanderia",
+        "gruppo": "Teli e biancheria",
+        "emoji": "🛏️",
+        "any": [
+          "TELO",
+          "TELI",
+          "LENZUOL*",
+          "ASCIUGAMAN*",
+          "TOVAGLI*"
+        ]
+      },
+      {
+        "sotto": "Allestimento e fioristeria",
+        "gruppo": "Fiori e piante",
+        "emoji": "💐",
+        "any": [
+          "FIOR*",
+          "PIANT*",
+          "COMPOSIZION*",
+          "PHORMIUM",
+          "ROSE",
+          "ORCHIDE*"
+        ]
+      },
+      {
+        "sotto": "Allestimento e fioristeria",
+        "gruppo": "Addobbi ed eventi",
+        "emoji": "🎈",
+        "any": [
+          "ADDOBB*",
+          "PALLONCIN*",
+          "ALLESTIMENT*",
+          "DECORAZION*",
+          "CANDEL*",
+          "BOMBONIER*"
+        ]
+      },
+      {
+        "sotto": "Ferramenta e manutenzione",
+        "gruppo": "Viteria e minuteria",
+        "emoji": "🔩",
+        "any": [
+          "VITE",
+          "VITI",
+          "BULLON*",
+          "DADO",
+          "DADI",
+          "RONDELL*",
+          "TASSELL*",
+          "CHIOD*"
+        ]
+      },
+      {
+        "sotto": "Ferramenta e manutenzione",
+        "gruppo": "Utensili",
+        "emoji": "🔧",
+        "any": [
+          "UTENSIL*",
+          "CHIAVE",
+          "PINZA",
+          "TRAPANO",
+          "MARTELL*",
+          "SEGA",
+          "DISCO",
+          "PUNTA"
+        ]
+      },
+      {
+        "sotto": "Ferramenta e manutenzione",
+        "gruppo": "Idraulica",
+        "emoji": "🚰",
+        "any": [
+          "RACCORD*",
+          "TUBO",
+          "TUBI",
+          "GUARNIZION*",
+          "RUBINETT*",
+          "SIFONE",
+          "VALVOL*"
+        ]
+      },
+      {
+        "sotto": "Materiali edili e metalli",
+        "gruppo": "Cemento e malte",
+        "emoji": "🧱",
+        "any": [
+          "CEMENT*",
+          "MALTA",
+          "CALCE",
+          "SABBI*",
+          "MASSETT*",
+          "COLLANT*"
+        ]
+      },
+      {
+        "sotto": "Materiali edili e metalli",
+        "gruppo": "Ferro e alluminio",
+        "emoji": "🔗",
+        "any": [
+          "FERRO",
+          "ALLUMINI*",
+          "ACCIAIO",
+          "INOX",
+          "PROFIL*",
+          "LAMIER*",
+          "TUBOLAR*"
+        ]
+      },
+      {
+        "sotto": "Materiali edili e metalli",
+        "gruppo": "Piastrelle e rivestimenti",
+        "emoji": "🟫",
+        "any": [
+          "PIASTRELL*",
+          "GRES",
+          "RIVESTIMENT*",
+          "PAVIMENT*"
+        ]
+      },
+      {
+        "sotto": "Materiali edili e metalli",
+        "gruppo": "Vernici e isolanti",
+        "emoji": "🎨",
+        "any": [
+          "VERNIC*",
+          "PITTUR*",
+          "SMALT*",
+          "IMPERMEABILIZZANT*",
+          "ISOLANT*",
+          "SILICON*"
+        ]
+      },
+      {
+        "sotto": "Sicurezza e medicale",
+        "gruppo": "DPI",
+        "emoji": "⛑️",
+        "any": [
+          "DPI",
+          "CASCO",
+          "SCARPE ANTINFORT*",
+          "IMBRAG*",
+          "OCCHIAL*"
+        ]
+      },
+      {
+        "sotto": "Sicurezza e medicale",
+        "gruppo": "Primo soccorso",
+        "emoji": "🩹",
+        "any": [
+          "CASSETTA",
+          "MEDICAZION*",
+          "CEROTT*",
+          "GARZA",
+          "DEFIBRILLATOR*",
+          "FARMAC*"
+        ]
+      },
+      {
+        "sotto": "Sicurezza e medicale",
+        "gruppo": "Antincendio",
+        "emoji": "🧯",
+        "any": [
+          "ESTINTOR*",
+          "ANTINCENDIO",
+          "IDRANT*"
+        ]
+      },
+      {
+        "sotto": "Audio, luci e ricambi tecnici",
+        "gruppo": "Illuminazione",
+        "emoji": "💡",
+        "any": [
+          "LAMPAD*",
+          "LED",
+          "FARO",
+          "FARI",
+          "PLAFONIER*",
+          "ILLUMINAZION*",
+          "PROIETTOR*"
+        ]
+      },
+      {
+        "sotto": "Audio, luci e ricambi tecnici",
+        "gruppo": "Audio e microfoni",
+        "emoji": "🔊",
+        "any": [
+          "CASS*",
+          "AMPLIFICATOR*",
+          "MIXER",
+          "MICROFON*",
+          "SUBWOOFER",
+          "DIFFUSOR*"
+        ]
+      },
+      {
+        "sotto": "Audio, luci e ricambi tecnici",
+        "gruppo": "Cavi e ricambi elettrici",
+        "emoji": "🔌",
+        "any": [
+          "CAVO",
+          "CAVI",
+          "SPINA",
+          "PRESA",
+          "INTERRUTTOR*",
+          "MAGNETOTERMIC*",
+          "RICAMBI*",
+          "MOTORE",
+          "VENTOL*",
+          "COMPRESSOR*"
+        ]
+      },
+      {
+        "sotto": "Legname e strutture",
+        "gruppo": "Legname",
+        "emoji": "🪵",
+        "any": [
+          "LEGN*",
+          "TAVOL*",
+          "PERLIN*",
+          "TRAV*",
+          "LISTELL*",
+          "COMPENSAT*",
+          "MULTISTRAT*"
+        ]
+      },
+      {
+        "sotto": "Legname e strutture",
+        "gruppo": "Pedane e strutture",
+        "emoji": "🏗️",
+        "any": [
+          "PEDAN*",
+          "STRUTTUR*",
+          "GAZEBO",
+          "PERGOL*",
+          "COPERTUR*",
+          "PALO",
+          "PALI"
+        ]
+      },
+      {
+        "sotto": "Arredo e attrezzature di spiaggia",
+        "gruppo": "Ombrelloni",
+        "emoji": "⛱️",
+        "any": [
+          "OMBRELLON*",
+          "OMBRELL*"
+        ]
+      },
+      {
+        "sotto": "Arredo e attrezzature di spiaggia",
+        "gruppo": "Lettini e sdraio",
+        "emoji": "🛋️",
+        "any": [
+          "LETTIN*",
+          "SDRAI*",
+          "SEDIA",
+          "SEDIE",
+          "POLTRON*",
+          "DIVAN*",
+          "SGABELL*"
+        ]
+      },
+      {
+        "sotto": "Arredo e attrezzature di spiaggia",
+        "gruppo": "Tavoli e complementi",
+        "emoji": "🪑",
+        "any": [
+          "TAVOL*",
+          "TAVOLIN*",
+          "PANCHIN*",
+          "FIORIER*",
+          "CUSCIN*"
+        ]
+      },
+      {
+        "sotto": "Attrezzature",
+        "gruppo": "Refrigerazione",
+        "emoji": "❄️",
+        "any": [
+          "FRIGO*",
+          "ARMADIO FRIG*",
+          "ABBATTITOR*",
+          "CONGELATOR*",
+          "VETRIN*",
+          "CELLA"
+        ]
+      },
+      {
+        "sotto": "Attrezzature",
+        "gruppo": "Cottura",
+        "emoji": "🔥",
+        "any": [
+          "FORNO",
+          "FORNI",
+          "CUCIN*",
+          "FRIGGITRIC*",
+          "PIASTR*",
+          "PENTOL*",
+          "GRIGLI*"
+        ]
+      },
+      {
+        "sotto": "Attrezzature",
+        "gruppo": "Lavaggio e preparazione",
+        "emoji": "🚿",
+        "any": [
+          "LAVASTOVIGL*",
+          "LAVELL*",
+          "IMPASTATRIC*",
+          "AFFETTATRIC*",
+          "PLANETARI*",
+          "TRITACARNE"
+        ]
+      },
+      {
+        "sotto": "Attrezzature",
+        "gruppo": "Macchine bar",
+        "emoji": "☕",
+        "any": [
+          "MACCHINA CAFFE",
+          "MACINADOSATOR*",
+          "SPILLATOR*",
+          "GRANITOR*",
+          "FRULLATOR*"
+        ]
+      },
+      {
+        "sotto": "Informatica e POS",
+        "gruppo": "Registratori e POS",
+        "emoji": "🖥️",
+        "any": [
+          "POS",
+          "REGISTRATOR*",
+          "CASSA",
+          "STAMPANT*",
+          "SCONTRIN*"
+        ]
+      },
+      {
+        "sotto": "Informatica e POS",
+        "gruppo": "Computer e tablet",
+        "emoji": "💻",
+        "any": [
+          "PC",
+          "COMPUTER",
+          "TABLET",
+          "NOTEBOOK",
+          "MONITOR",
+          "SMARTPHONE"
+        ]
+      },
+      {
+        "sotto": "Informatica e POS",
+        "gruppo": "Rete e telefonia",
+        "emoji": "📶",
+        "any": [
+          "ROUTER",
+          "SWITCH",
+          "ACCESS POINT",
+          "TELEFON*",
+          "CENTRALIN*"
+        ]
+      },
+      {
+        "sotto": "Opere e migliorie",
+        "gruppo": "Opere murarie",
+        "emoji": "🧱",
+        "any": [
+          "MURATUR*",
+          "OPERE",
+          "RISTRUTTURAZION*",
+          "DEMOLIZION*",
+          "SCAVO"
+        ]
+      },
+      {
+        "sotto": "Opere e migliorie",
+        "gruppo": "Impianti",
+        "emoji": "⚙️",
+        "any": [
+          "IMPIANT*",
+          "ELETTRIC*",
+          "IDRAULIC*",
+          "CLIMATIZZAZION*",
+          "CONDIZIONAT*"
+        ]
+      },
+      {
+        "sotto": "Energia elettrica",
+        "gruppo": "Fornitura energia",
+        "emoji": "⚡",
+        "any": [
+          "ENERGIA",
+          "ELETTRIC*",
+          "KWH",
+          "F1",
+          "F2",
+          "F3",
+          "DISPACCIAMENT*"
+        ]
+      },
+      {
+        "sotto": "Energia elettrica",
+        "gruppo": "Oneri e trasporto",
+        "emoji": "🧾",
+        "any": [
+          "ONER*",
+          "TRASPORT*",
+          "DISPONIBILIT*",
+          "POTENZA",
+          "ACCISE",
+          "IMPOSTA"
+        ]
+      },
+      {
+        "sotto": "Gas",
+        "gruppo": "Fornitura gas",
+        "emoji": "🔥",
+        "any": [
+          "GAS",
+          "METANO",
+          "SMC"
+        ]
+      },
+      {
+        "sotto": "Gas",
+        "gruppo": "GPL e bombole",
+        "emoji": "🛢️",
+        "any": [
+          "GPL",
+          "BOMBOL*",
+          "PROPANO"
+        ]
+      },
+      {
+        "sotto": "Acqua e fognatura",
+        "gruppo": "Consumo acqua",
+        "emoji": "🚰",
+        "any": [
+          "ACQUA",
+          "CONSUMO",
+          "MC"
+        ]
+      },
+      {
+        "sotto": "Acqua e fognatura",
+        "gruppo": "Fognatura e depurazione",
+        "emoji": "🚱",
+        "any": [
+          "FOGNAT*",
+          "DEPURAZION*",
+          "SCARICO"
+        ]
+      },
+      {
+        "sotto": "Telefonia e connettivita",
+        "gruppo": "Telefonia",
+        "emoji": "📞",
+        "any": [
+          "TELEFON*",
+          "MOBILE",
+          "SIM",
+          "TRAFFIC*"
+        ]
+      },
+      {
+        "sotto": "Telefonia e connettivita",
+        "gruppo": "Internet e fibra",
+        "emoji": "🌐",
+        "any": [
+          "INTERNET",
+          "FIBRA",
+          "ADSL",
+          "CONNETTIVIT*",
+          "BANDA"
+        ]
+      },
+      {
+        "sotto": "Marketing e pubblicita",
+        "gruppo": "Social e media buying",
+        "emoji": "📱",
+        "any": [
+          "FACEBOOK",
+          "META",
+          "GOOGLE",
+          "INSTAGRAM",
+          "SOCIAL",
+          "ADS",
+          "SPONSORIZZAZION*",
+          "MEDIA BUYING"
+        ]
+      },
+      {
+        "sotto": "Marketing e pubblicita",
+        "gruppo": "Grafica e stampa",
+        "emoji": "🖨️",
+        "any": [
+          "GRAFIC*",
+          "STAMPA",
+          "VOLANTIN*",
+          "BROCHURE",
+          "INSEGN*",
+          "MENU"
+        ]
+      },
+      {
+        "sotto": "Marketing e pubblicita",
+        "gruppo": "Fotografia e video",
+        "emoji": "📷",
+        "any": [
+          "FOTO*",
+          "VIDEO",
+          "RIPRES*",
+          "SHOOTING",
+          "DRONE"
+        ]
+      },
+      {
+        "sotto": "Consulenze e paghe",
+        "gruppo": "Paghe e personale",
+        "emoji": "🧾",
+        "any": [
+          "PAGH*",
+          "CEDOLIN*",
+          "BUSTE PAGA",
+          "CONSULENZA DEL LAVORO",
+          "LIBRO UNICO"
+        ]
+      },
+      {
+        "sotto": "Consulenze e paghe",
+        "gruppo": "Commercialista e fiscale",
+        "emoji": "📊",
+        "any": [
+          "COMMERCIALIST*",
+          "CONTABIL*",
+          "FISCAL*",
+          "DICHIARAZION*",
+          "BILANCIO",
+          "MODELLO"
+        ]
+      },
+      {
+        "sotto": "Consulenze e paghe",
+        "gruppo": "Consulenze tecniche",
+        "emoji": "📐",
+        "any": [
+          "CONSULENZ*",
+          "PERIZI*",
+          "PROGETT*",
+          "HACCP",
+          "SICUREZZA",
+          "RSPP"
+        ]
+      },
+      {
+        "sotto": "Noleggi",
+        "gruppo": "Noleggio attrezzature",
+        "emoji": "🔑",
+        "any": [
+          "NOLEGGIO ATTREZZ*",
+          "NOLEGGIO",
+          "NOLO",
+          "LOCAZION*"
+        ]
+      },
+      {
+        "sotto": "Noleggi",
+        "gruppo": "Noleggio automezzi",
+        "emoji": "🚚",
+        "any": [
+          "AUTO",
+          "AUTOMEZZ*",
+          "FURGON*",
+          "VEICOL*",
+          "LEASING"
+        ]
+      },
+      {
+        "sotto": "Manutenzioni e assistenza",
+        "gruppo": "Assistenza tecnica",
+        "emoji": "🛠️",
+        "any": [
+          "ASSISTENZ*",
+          "INTERVENT*",
+          "CHIAMAT*",
+          "MANODOPER*",
+          "USCITA"
+        ]
+      },
+      {
+        "sotto": "Manutenzioni e assistenza",
+        "gruppo": "Manutenzione impianti",
+        "emoji": "⚙️",
+        "any": [
+          "MANUTENZION*",
+          "IMPIANT*",
+          "CLIMA",
+          "CALDAI*",
+          "ESTINTOR*",
+          "REVISION*"
+        ]
+      },
+      {
+        "sotto": "Manutenzioni e assistenza",
+        "gruppo": "Pulizie e disinfestazione",
+        "emoji": "🧹",
+        "any": [
+          "PULIZI*",
+          "DISINFESTAZION*",
+          "DERATTIZZAZION*",
+          "SANIFICAZION*"
+        ]
+      },
+      {
+        "sotto": "Diritti e quote associative",
+        "gruppo": "SIAE e diritti musicali",
+        "emoji": "🎼",
+        "any": [
+          "SIAE",
+          "SCF",
+          "DIRITT*",
+          "MUSICAL*"
+        ]
+      },
+      {
+        "sotto": "Diritti e quote associative",
+        "gruppo": "Quote e associazioni",
+        "emoji": "📜",
+        "any": [
+          "QUOTA",
+          "QUOTE",
+          "ASSOCIATIV*",
+          "ISCRIZION*",
+          "CAMERA DI COMMERCIO",
+          "CONSORZI*"
+        ]
+      },
+      {
+        "sotto": "Vigilanza",
+        "gruppo": "Vigilanza e allarmi",
+        "emoji": "🛡️",
+        "any": [
+          "VIGILANZ*",
+          "ALLARM*",
+          "GUARDIA",
+          "TELESORVEGLIANZ*",
+          "PIANTONAMENT*"
+        ]
+      },
+      {
+        "sotto": "Onorari e prestazioni professionali",
+        "gruppo": "Prestazioni professionali",
+        "emoji": "💼",
+        "any": [
+          "ONORAR*",
+          "PRESTAZION*",
+          "COMPENS*",
+          "PARCELL*",
+          "AVVOCAT*",
+          "NOTAI*",
+          "INGEGNER*",
+          "ARCHITETT*"
+        ]
+      },
+      {
+        "sotto": "Software e abbonamenti",
+        "gruppo": "Software e licenze",
+        "emoji": "💻",
+        "any": [
+          "SOFTWARE",
+          "LICENZ*",
+          "CANONE",
+          "ABBONAMENT*",
+          "GESTIONAL*",
+          "CLOUD",
+          "HOSTING",
+          "DOMINIO"
+        ]
+      },
+      {
+        "sotto": "Eventi e spettacolo",
+        "gruppo": "Artisti e DJ",
+        "emoji": "🎤",
+        "any": [
+          "DJ",
+          "ARTIST*",
+          "CACHET",
+          "ESIBIZION*",
+          "MUSICIST*",
+          "BAND",
+          "SPETTACOL*",
+          "ANIMAZION*"
+        ]
+      },
+      {
+        "sotto": "Eventi e spettacolo",
+        "gruppo": "Service e allestimento eventi",
+        "emoji": "🎛️",
+        "any": [
+          "SERVICE",
+          "AUDIO",
+          "LUCI",
+          "PALCO",
+          "IMPIANTO AUDIO"
+        ]
+      },
+      {
+        "sotto": "Autofattura integrazione",
+        "gruppo": "Reverse charge e TD17",
+        "emoji": "🧾",
+        "any": [
+          "TD17",
+          "TD18",
+          "TD19",
+          "REVERSE",
+          "INTEGRAZION*",
+          "AUTOFATTUR*"
+        ]
+      },
+      {
+        "sotto": "Sconti e bonus",
+        "gruppo": "Sconti commerciali",
+        "emoji": "🏷️",
+        "any": [
+          "SCONT*",
+          "ABBUON*",
+          "STORN*"
+        ]
+      },
+      {
+        "sotto": "Sconti e bonus",
+        "gruppo": "Premi e bonus",
+        "emoji": "🎁",
+        "any": [
+          "BONUS",
+          "PREMI*",
+          "RIMBORS*",
+          "CONTRIBUT*"
+        ]
+      },
+      {
+        "sotto": "Interessi e contributi",
+        "gruppo": "Interessi e oneri finanziari",
+        "emoji": "📉",
+        "any": [
+          "INTERESS*",
+          "MORA",
+          "COMMISSION*",
+          "ONERI FINANZIAR*"
+        ]
+      },
+      {
+        "sotto": "Interessi e contributi",
+        "gruppo": "Contributi e imposte",
+        "emoji": "🏛️",
+        "any": [
+          "CONTRIBUT*",
+          "IMPOST*",
+          "BOLLO",
+          "TASS*",
+          "TRIBUT*"
+        ]
+      },
+      {
+        "sotto": "Spese accessorie",
+        "gruppo": "Trasporto e spedizione",
+        "emoji": "🚚",
+        "any": [
+          "TRASPORT*",
+          "SPEDIZION*",
+          "CORRIER*",
+          "PORTO",
+          "CONSEGN*"
+        ]
+      },
+      {
+        "sotto": "Spese accessorie",
+        "gruppo": "Spese amministrative",
+        "emoji": "➕",
+        "any": [
+          "SPESE",
+          "INCASS*",
+          "BOLL*",
+          "AMMINISTRATIV*",
+          "GESTION*"
+        ]
+      },
+      {
+        "sotto": "Acconti e anticipi",
+        "gruppo": "Acconti",
+        "emoji": "💰",
+        "any": [
+          "ACCONT*",
+          "ANTICIP*",
+          "CAPARR*",
+          "DEPOSIT*",
+          "PROFORMA",
+          "SALDO"
+        ]
+      },
+      {
+        "sotto": "Riferimenti documento",
+        "gruppo": "Lotti e scadenze",
+        "emoji": "🏷️",
+        "any": [
+          "LOTTO",
+          "SCAD*",
+          "SCADENZ*"
+        ]
+      },
+      {
+        "sotto": "Riferimenti documento",
+        "gruppo": "DDT e documenti",
+        "emoji": "📄",
+        "any": [
+          "DDT",
+          "DOC",
+          "RIF",
+          "RIFERIMENT*",
+          "PROFORMA",
+          "SCONTRINO",
+          "COD"
+        ]
+      },
+      {
+        "sotto": "Riferimenti documento",
+        "gruppo": "Note e diciture",
+        "emoji": "🗒️",
+        "any": [
+          "OMAGGIO",
+          "ASSOLVE",
+          "MODIFICAZIONI",
+          "DURATA",
+          "SOCIETA",
+          "NOTA",
+          "NOTE"
+        ]
+      },
+      {
+        "sotto": "Riepilogo documento",
+        "gruppo": "Totali e riepiloghi",
+        "emoji": "🧾",
+        "any": [
+          "TOTALE",
+          "RIEPILOG*",
+          "IMPONIBIL*",
+          "IVA",
+          "NETTO A PAGARE"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Tonno e pesce in scatola",
+        "emoji": "🥫",
+        "any": [
+          "TONNO"
+        ]
+      },
+      {
+        "sotto": "Pesce surgelato",
+        "gruppo": "Ombrina",
+        "emoji": "🐟",
+        "any": [
+          "OMBRIN*",
+          "ARGYROSOMUS"
+        ]
+      },
+      {
+        "sotto": "Pesce surgelato",
+        "gruppo": "Orata",
+        "emoji": "🐠",
+        "any": [
+          "ORATA",
+          "ORARA",
+          "SPARUS"
+        ]
+      },
+      {
+        "sotto": "Ortofrutta lavorata e IV gamma",
+        "gruppo": "Alghe",
+        "emoji": "🌿",
+        "any": [
+          "WAKAME"
+        ]
+      },
+      {
+        "sotto": "Semilavorati e decorazioni",
+        "gruppo": "Tartellette e basi",
+        "emoji": "🧁",
+        "any": [
+          "TART",
+          "TARTEL*"
+        ]
+      },
+      {
+        "sotto": "Pasta surgelata",
+        "gruppo": "Pasta ripiena",
+        "emoji": "🥟",
+        "any": [
+          "SCRIGN*"
+        ]
+      }
+    ]
+  },
+  "fallback_zero": {
+    "categoria": "Riga tecnica",
+    "sottocategoria": "Senza valore economico",
+    "classe": "tecnica",
+    "nota": "Applicato SOLO a righe con totale 0,00 che nessuna regola aggancia: righe ausiliarie, note di cortesia, codici voucher, separatori ASCII. Sono forma libera pura e inseguirle con token e' lavoro infinito. Non falsa nessun aggregato: una riga da zero euro non muove ne' spesa ne' food cost. Una riga con importo NON finisce mai qui: resta non classificata e visibile."
+  },
+  "regole": [
+    {
+      "categoria": "Riga tecnica",
+      "sottocategoria": "Riferimenti documento",
+      "classe": "tecnica",
+      "any": [
+        "LOTTO",
+        "DDT",
+        "DOC",
+        "SCONTRINO",
+        "PROFORMA",
+        "RIF",
+        "RIFERIMENTO",
+        "OMAGGIO",
+        "ASSOLVE",
+        "MODIFICAZIONI",
+        "DURATA",
+        "SOCIETA",
+        "COD",
+        "NS",
+        "DETTAGLIO",
+        "SI",
+        "CHE",
+        "PER",
+        "NUOVO",
+        "AUSILIARIA",
+        "SCARICO",
+        "CONVERTITO",
+        "CAPITALE"
+      ],
+      "solo_se_zero": true
+    },
+    {
+      "categoria": "Partite finanziarie",
+      "sottocategoria": "Autofattura integrazione",
+      "classe": "finanziario",
+      "any": [
+        "AUTOFATTURA",
+        "INTEGRAZIONE"
+      ]
+    },
+    {
+      "categoria": "Partite finanziarie",
+      "sottocategoria": "Sconti e bonus",
+      "classe": "finanziario",
+      "any": [
+        "BONUS",
+        "SCONTI",
+        "SCONTO",
+        "ABBUONO",
+        "AUMENTO"
+      ]
+    },
+    {
+      "categoria": "Partite finanziarie",
+      "sottocategoria": "Interessi e contributi",
+      "classe": "finanziario",
+      "any": [
+        "INTERESSI",
+        "CONOE",
+        "CONTRIBUTO",
+        "COMPENSO"
+      ]
+    },
+    {
+      "categoria": "Partite finanziarie",
+      "sottocategoria": "Spese accessorie",
+      "classe": "finanziario",
+      "any": [
+        "COSTO DOC",
+        "SPESE ACCESSORIE",
+        "SPESE DI TRASPORTO",
+        "SPESE TRASPORTO",
+        "SPESE ISTRUTTORIA",
+        "DIRITTI AMMINISTRATIVI",
+        "SPESE DI SPEDIZIONE",
+        "COSTI DI SPEDIZIONE",
+        "SP INCASSO",
+        "TRASPORTO BELLUNO",
+        "SERVIZIO DI PRODUZIONE E INVIO FATTURA",
+        "CONAI",
+        "CST",
+        "RESO IMBALLI",
+        "DIRITTI CAMERALI",
+        "DEPOSITO BILANCIO",
+        "CCIAA",
+        "BIGLIETTO AEREO",
+        "RIVALSA SPESE",
+        "LOZZO DI CADORE",
+        "BISCEGLIE SERTOURIST"
+      ]
+    },
+    {
+      "categoria": "Utenze",
+      "sottocategoria": "Energia elettrica",
+      "classe": "utenza",
+      "any": [
+        "ENERGIA",
+        "ACCISA",
+        "ONERI GENERALI",
+        "RETE ELETTRICA",
+        "QUOTA POTENZA",
+        "POD",
+        "SERVIZIO DI TRASMISSIONE",
+        "SERVIZIO DI DISTRIBUZIONE",
+        "IMPOSTA ERARIALE",
+        "IEAU",
+        "QUOTA FISSA",
+        "CORRISPETTIVO",
+        "COMPONENTE",
+        "PEREQUAZIONE",
+        "SQUILIBRI",
+        "DISPACCIAMENTO",
+        "SBILANCIAMENTO"
+      ],
+      "nota": "'COMPONENTE'/'PEREQUAZIONE'/'SQUILIBRI' sono voci di bolletta elettrica. Fino al 23/09 finivano in Gelateria > Semilavorati perche' quella regola aggancia 'COPERTURA' ('Componente a COPERTURA degli squilibri...'): la categoria giusta arrivava da un token sbagliato, cioe' per caso. 406 forme, ~1.400 EUR."
+    },
+    {
+      "categoria": "Utenze",
+      "sottocategoria": "Gas",
+      "classe": "utenza",
+      "any": [
+        "FORNITURA GAS",
+        "GAS METANO"
+      ]
+    },
+    {
+      "categoria": "Utenze",
+      "sottocategoria": "Acqua e fognatura",
+      "classe": "utenza",
+      "any": [
+        "DEPURAZIONE",
+        "DEPUR*",
+        "FOGNA*",
+        "IDRICO",
+        "QUOTA VARIABILE ACQUA",
+        "QUOTA FISSA ACQUA",
+        "TERREMOTATI"
+      ]
+    },
+    {
+      "categoria": "Utenze",
+      "sottocategoria": "Telefonia e connettivita",
+      "classe": "utenza",
+      "any": [
+        "XDSL",
+        "MEGA",
+        "SAFE WEB",
+        "TIMXTE",
+        "FIBRA",
+        "TRAFFICO TELEFONICO"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Marketing e pubblicita",
+      "classe": "servizio",
+      "any": [
+        "MEDIA BUYING",
+        "WEB MARKETING",
+        "CAMPAGNA",
+        "ADVERTISING",
+        "SPONSORIZZ*",
+        "ESPOSIZIONE BANNER",
+        "ESPOSIZIONE NR",
+        "BANNER",
+        "PROMO PUBBLICITAR*",
+        "SERVIZI PROMO",
+        "AZIONI FINALIZZATE",
+        "PACK N",
+        "TYVEK BAND",
+        "STAGIONE SPORTIVA"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Consulenze e paghe",
+      "classe": "servizio",
+      "any": [
+        "CEDOLINI",
+        "ELABORAZIONE",
+        "CONSULENZA",
+        "ANAGRAFICA CLIENTE",
+        "CORSO DI FORMAZIONE",
+        "FORMAZIONE GENERALE",
+        "FORMAZIONE DEI LAVORATORI"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Noleggi",
+      "classe": "servizio",
+      "any": [
+        "NOLEGGIO",
+        "CANONE",
+        "ADDEBITO CANONE"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Manutenzioni e assistenza",
+      "classe": "servizio",
+      "any": [
+        "ASSISTENZA",
+        "MANODOPERA",
+        "PRONTO INTERVENTO",
+        "SOSTITUZIONE",
+        "RIPRISTINO",
+        "MONTAGGIO",
+        "CONTROLLO",
+        "LAVORO",
+        "SCHEDA",
+        "MANUTENZIONE ORDINARIA",
+        "RIPARAZIONI VARIE",
+        "IMPIANTO ELETTR*",
+        "TAGLIO PACCHI",
+        "TAGLIO A MISURA",
+        "MESSA A TERRA",
+        "VERIFICA PERIODICA",
+        "TARATURA"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Diritti e quote associative",
+      "classe": "servizio",
+      "any": [
+        "BALLO",
+        "DIRITTI CONN",
+        "QUOTA ASSOCIATIVA",
+        "SIAE",
+        "INTRATTENIMENTO"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Vigilanza",
+      "classe": "servizio",
+      "any": [
+        "METRONOTTE",
+        "VIGILANZA",
+        "ALLARME",
+        "SERVIZIO DI SICUREZZA",
+        "SERIVIZIO DI SICUREZZA",
+        "SORVEGLIANZA",
+        "PRESIDIO"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Onorari e prestazioni professionali",
+      "classe": "servizio",
+      "_nota": "PRIMA degli acconti: 'SALDO ONORARIO PER LA TENUTA DELLE VS SCRITTURE CONTABILI' e' un onorario, non un acconto generico. L'ordine delle regole e' l'unica cosa che lo decide.",
+      "any": [
+        "ONORAR*",
+        "SCRITTURE CONTABILI",
+        "PARCELLA",
+        "COMPETENZE PROFESSIONALI",
+        "INCARICO PROFESSIONALE",
+        "PERIZIA",
+        "SCRITTI DIFENSIVI",
+        "GIUDIZIO",
+        "PREVENZIONE INCENDI",
+        "AUTORIZZAZIONE PAESAGGISTICA",
+        "COMPUTO",
+        "DIREZIONE LAVORI",
+        "COLLAUDO",
+        "VISURA",
+        "NOTAIO",
+        "NOTARILE",
+        "VALUTAZIONE DEI RISCHI",
+        "DVR",
+        "D LGS 81",
+        "SICUREZZA ALIMENTARE",
+        "HACCP",
+        "ISO 9001",
+        "9001",
+        "ATTESTATI",
+        "PACCHETTO SICUREZZA",
+        "RECUPERO SPESE LEGALI",
+        "SPESE LEGALI",
+        "VISITE",
+        "PRESTAZIONI ESEGUITE"
+      ]
+    },
+    {
+      "categoria": "Partite finanziarie",
+      "sottocategoria": "Acconti e anticipi",
+      "classe": "finanziario",
+      "_nota": "Un acconto NON dice cosa si sta comprando: 'Acconto su fornitura da effettuare di attrezzature' e' un anticipo, e sommarlo alle attrezzature raddoppierebbe il cespite quando arrivera' la fattura a saldo. Resta partita finanziaria fino a prova contraria. Fuori dal food cost per costruzione. 65k+ di euro su 5 anni: e' la voce che il commercialista deve riconciliare, non il motore.",
+      "any": [
+        "ACCONTO",
+        "ACCONTI",
+        "ANTICIP*",
+        "CAUZION*",
+        "CAPARRA",
+        "SALDO FATTURA",
+        "PAGAMENTO ANTICIPATO",
+        "SECONDO ACCONTO",
+        "FATTURA D ACCONTO"
+      ]
+    },
+    {
+      "categoria": "Cespiti",
+      "sottocategoria": "Legname e strutture",
+      "classe": "cespite",
+      "_nota": "2021-2022 = costruzione del lido. 116k di legname che senza questa regola era 'Non classificato' e, peggio, che con `e_merce` del parser finiva nel DENOMINATORE del food cost: travi lamellari contate come cibo.",
+      "any": [
+        "TRAVI",
+        "TRAVE",
+        "MORALI",
+        "MORALE",
+        "LISTON*",
+        "MULTISTR*",
+        "DECKING",
+        "LARICE",
+        "ABETE",
+        "OKOUME*",
+        "LAMELLAR*",
+        "FENOLICO",
+        "PERLINE",
+        "BILAM*",
+        "ISOTEGOLA",
+        "TAVOLE",
+        "PANNELLO OSB",
+        "COMPENSATO",
+        "LISABETE",
+        "LEGNO ITALIA"
+      ],
+      "non": [
+        "TAVOLE CALDE"
+      ]
+    },
+    {
+      "categoria": "Cespiti",
+      "sottocategoria": "Arredo e attrezzature di spiaggia",
+      "classe": "cespite",
+      "_nota_galleggiante": "GALLEGGIANTE da solo non basta: una CANDELA GALLEGGIANTE da 5 euro e una PASSERELLA GALLEGGIANTE da 11.233 euro condividono il token e non la natura. Il decoy sta in check_merceo per questo. Le candele sono allestimento (Non food), non un cespite da ammortizzare: escluse qui, agganciate dalla regola candele.",
+      "any": [
+        "LETTINO",
+        "LETTINI",
+        "LETT ALL",
+        "OMBRELLONE",
+        "OMBRELLONI",
+        "SDRAIO",
+        "SGABELLO",
+        "SEDIE",
+        "SEDIA",
+        "POLTRON*",
+        "GAZEBO",
+        "GALLEGGIANTE",
+        "GALLEGGIANTI",
+        "PASSERELLA",
+        "CASSONETTI",
+        "PARAPETTO",
+        "COCKTAIL STATION",
+        "POSTAZIONE COCKTAIL",
+        "PEDANA",
+        "CABIN* SPOGLIATOIO",
+        "SPOGLIATOIO",
+        "TORRETTA",
+        "PONTILE",
+        "TAVOLO SKY SNACK",
+        "PIANO PIEGHEVOLE",
+        "SEPARE",
+        "BALAUSTRE",
+        "PISC RETT",
+        "PISCINA",
+        "SEDUTE",
+        "TAVOLO SKY",
+        "TAVOLO CATERING",
+        "PARASOLE",
+        "BASE DA APPOGGIO",
+        "TOSCANA PLUS",
+        "P TU69",
+        "L MEDITERRANEO",
+        "VERDE PASTELLO",
+        "0 9MM PVC",
+        "TELO PVC",
+        "TELI PVC",
+        "APRIBILI TRAMITE CERNIERE"
+      ],
+      "non": [
+        "NOLEGGIO",
+        "CANDELA",
+        "CANDELE",
+        "CIMA",
+        "GAL113"
+      ],
+      "priorita": 20,
+      "priorita_perche": "Ombrelloni, torrette, lettini: cespite, non materiale edile ne ricambio tecnico"
+    },
+    {
+      "categoria": "Cespiti",
+      "sottocategoria": "Informatica e POS",
+      "classe": "cespite",
+      "_nota": "'P.C. BEST POS TOUCH 15\"' e' hardware di cassa. Nota per il progetto: dice che un POS ESISTE, non che abbia un export. La domanda 1 al cliente resta aperta.",
+      "any": [
+        "POS TOUCH",
+        "REGISTRATORE DI CASSA",
+        "MISURATORE FISCALE",
+        "STAMPANTE FISCALE",
+        "MONITOR",
+        "NOTEBOOK",
+        "TABLET",
+        "SERVER",
+        "EPSON FP",
+        "DIGITAL SIGNAGE",
+        "ACCESS POINT",
+        "IPHONE",
+        "IPAD",
+        "SAMSUNG QH",
+        "QH65B",
+        "EPSON FP81*",
+        "FP81*",
+        "ZETACASH",
+        "BCT"
+      ]
+    },
+    {
+      "categoria": "Cespiti",
+      "sottocategoria": "Attrezzature",
+      "classe": "cespite",
+      "any": [
+        "FRIGOVETRINA",
+        "ABBATTITORE",
+        "LAVASTOVIGLIE",
+        "FORNO RATIONAL",
+        "CELLA FRIGO",
+        "MATR",
+        "VETRINA",
+        "ARMADIO FRIG*",
+        "BANCO REFRIGERATO",
+        "BANCO POSTAZIONE",
+        "TAVOLO REFR*",
+        "TAVOLO REFRIG*",
+        "CUOCIPASTA",
+        "FRIGGITRICE",
+        "IMPASTATRICE",
+        "PIANO COTTURA",
+        "PRODUTTORE GHIACCIO",
+        "CENTRALINA",
+        "FORNO ICOMBI",
+        "DROP IN",
+        "ACQUABAR",
+        "CAPPA",
+        "TUBAZIONE ACCIAIO",
+        "SPILLATORE",
+        "PRODUTTORE DI GHIACCIO",
+        "BREMA",
+        "IMPIANTO FRIGORIFERO",
+        "UNITA CONDENSATRICE",
+        "GRIGLIA A GAS",
+        "PIETRALAVICA",
+        "BIMBY",
+        "XDJ",
+        "MIXER",
+        "CONSOLE DJ",
+        "AFFETTATRICE",
+        "VETRINETTA REFRIGERATA",
+        "VETRINETTA",
+        "STUFA A GAS",
+        "LAVELLO",
+        "TAVOLO ARMADIATO",
+        "TAVOLO A GIORNO",
+        "LAVELLO ARMADIATO",
+        "MOBILE CASSA",
+        "MOBILI DA BAGNO",
+        "INTERFACCIA TOUCH",
+        "NOAW",
+        "RIZZI",
+        "FIMAR"
+      ],
+      "non": [
+        "NOLEGGIO",
+        "ASSISTENZA",
+        "RIPARAZIONE",
+        "MANUTENZIONE",
+        "RICAMBIO",
+        "RICAMBI"
+      ],
+      "priorita": 20,
+      "priorita_perche": "BANCO REFRIGERATO: resta un cespite anche se la riga nomina acciaio o griglie"
+    },
+    {
+      "categoria": "Cespiti",
+      "sottocategoria": "Opere e migliorie",
+      "classe": "cespite",
+      "_nota": "⚠️ AMBIGUO PER NATURA, e lo dichiaro invece di nasconderlo. 'LAVORI' (62k su 13 righe) non dice se e' manutenzione ordinaria (costo del periodo) o miglioria su bene di terzi (da ammortizzare): lo decide il commercialista, non un token. Lo tengo in `cespite` perche' cosi' NON entra nel food cost ne' nei costi correnti del mese in cui e' stato pagato, che e' l'errore piu' costoso dei due. Da riconciliare: e' la domanda 5 al cliente.",
+      "any": [
+        "LAVORI",
+        "POSA IN OPERA",
+        "MANUTENZIONE STRAORDINARIA",
+        "REALIZZAZIONE MANUFATTI",
+        "OPERE MURARIE",
+        "MASSETTO",
+        "INTONACO",
+        "RISTRUTTUR*",
+        "A CORPO",
+        "MANUFATTI IN FERRO",
+        "SCALE ZINCATE",
+        "SPESA RIPORTATA IN FATTURA",
+        "RELATIVA ALL INVESTIMENTO",
+        "FATTURA DI SALDO",
+        "SUBLINE",
+        "PAVIMENTO VINILICO"
+      ],
+      "non": [
+        "MANUTENZIONE ORDINARIA",
+        "RIPARAZIONE"
+      ],
+      "priorita": 20,
+      "priorita_perche": "Opera su immobile: va a cespite anche se la riga dice acconto, verniciatura o acciaio"
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Software e abbonamenti",
+      "classe": "servizio",
+      "any": [
+        "LICENZA",
+        "ABBONAMENTO",
+        "RINNOVO",
+        "HOSTING",
+        "DOMINIO",
+        "SVILUPPO WEB",
+        "APP PERSONALIZZATA",
+        "PIENISSIMO",
+        "WEBAPP",
+        "WEB APP",
+        "IPRATICO",
+        "ACCOUNT IPRATICO",
+        "PLAYAGEST",
+        "CAFEGEST",
+        "RISTOGEST",
+        "TEG RETAIL",
+        "CATEGORIZZAZIONE SPESE",
+        "SETUP SISTEMA"
+      ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Eventi e spettacolo",
+      "classe": "servizio",
+      "_nota": "Il centro di lavoro 'Feste' e 'DJ set' compra qui. Nota di perimetro: molte di queste righe citano 'TUKA BEACH', che e' un centro diverso da Meduza (vedi domanda 7).",
+      "any": [
+        "CENA SPETTACOLO",
+        "SERVIZI TECNICI PER EVENTI",
+        "SERVICE AUDIO",
+        "ANIMAZIONE",
+        "ARTISTA",
+        "CACHET",
+        "ESIBIZIONE",
+        "SHOW",
+        "MUSICA D AMBIENTE",
+        "SALDO EVENTO",
+        "APPAR RIPROD AUDIO",
+        "DJ SET",
+        "SPETTACOLO MUSICALE",
+        "DAL VIVO",
+        "TUTELATO",
+        "MUSICA IN ARTE",
+        "CABARET",
+        "SIAE",
+        "SERVIZIO FOTOGRAFICO",
+        "FOTOGRAFICO"
+      ],
+      "non": [
+        "GIN",
+        "HENDRICK*"
+      ]
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Molluschi cefalopodi",
+      "classe": "merce",
+      "any": [
+        "POLP*",
+        "CALAMAR*",
+        "SEPPI*",
+        "SEPPIE",
+        "MOSCARDIN*",
+        "TOTAN*",
+        "NERO DI SEPPIA",
+        "UROTEUTHIS",
+        "UROTETHIS",
+        "OCTOPUS",
+        "SEPIA",
+        "CALAM U",
+        "CALAM PUL*",
+        "PACIFICO IQF",
+        "TOTANI",
+        "POLIPO",
+        "POLIPI",
+        "POLIPETT*"
+      ],
+      "non": [
+        "POLPETT*",
+        "POLPACHEF",
+        "POLPA",
+        "CALAMARAT*"
+      ],
+      "nota": "'POLIP*' RIMOSSO il 23/09 (D-062): sul corpus aggancia 71 righe di POLIPROPILENE (coperchi e contenitori gastronorm, tubazioni) per 1.193 EUR contro UNA sola riga ittica. Sostituito da POLIPO/POLIPI/POLIPETT*. Stessa famiglia del difetto 'ORATA dentro DECORATA' documentato in src/merceologia.js: un jolly di 5 lettere non e' un token, e' un prefisso.",
+      "non_perche": "'CALAMAR*' aggancia 'CALAMARATA GR450 F OROGIALLO', che e' un formato di pasta (richiesta del cliente, 28/09, D-070): stessa famiglia di 'ORATA dentro DECORATA'."
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Molluschi bivalvi",
+      "classe": "merce",
+      "any": [
+        "COZZ*",
+        "MITIL*",
+        "VONGOL*",
+        "LUPINO",
+        "OSTRIC*",
+        "CAPESANT*",
+        "TARTUFO DI MARE",
+        "VENUS",
+        "MODIOLUS",
+        "CRASSOSTREA",
+        "NOCE BIANCA",
+        "BOUZIGUES",
+        "FRENCH KYS",
+        "FDC",
+        "BIV",
+        "BIVALV*",
+        "FASOLAR*",
+        "CANNOLICCH*",
+        "TELLIN*",
+        "CUORE DI MARE"
+      ]
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Crostacei",
+      "classe": "merce",
+      "any": [
+        "GAMBER*",
+        "GAMB",
+        "MAZZANCOLL*",
+        "SCAMPI",
+        "SCAMPO",
+        "ASTICE",
+        "GRANCIPORRO",
+        "GRANCHIO",
+        "ARAGOSTA",
+        "PANNOCCHI*",
+        "CANOCCHI*",
+        "NEPHROPS",
+        "LITOPENAEUS",
+        "PARAPENEUS",
+        "HOMARUS",
+        "CANCER PAGURUS",
+        "MAGNOSA",
+        "MAXICANNOCCHIA",
+        "CICALA DI MARE",
+        "PAGURO",
+        "MAZZANC*",
+        "MAZZ TROP"
+      ],
+      "nota": "'MAZZ*' RIMOSSO il 23/09 (D-062): agganciava MAZZO FIORI SECCHI, MAZZETTA CON MANICO, MAZZUOLO 1000G e MAZZETTO ERBA. Sostituito da MAZZANCOLL*/MAZZANC*/'MAZZ TROP' (quest'ultima copre l'abbreviazione reale 'MAZZ.TROP.C/T10/15', 3.384 EUR)."
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Pesce fresco",
+      "classe": "merce",
+      "any": [
+        "SPIGOLA",
+        "ORATA",
+        "BRANZIN*",
+        "ROMBO",
+        "OMBRINA",
+        "NASELLO",
+        "DENTICE",
+        "PAGELLO",
+        "PEZZOGNA",
+        "SPINAROLO",
+        "PARANZA",
+        "ZUPPETTA",
+        "SARAGO",
+        "TRIGLI*",
+        "MORMORA",
+        "SGOMBR*",
+        "ALICI",
+        "SARDE"
+      ],
+      "non": [
+        "FILETTI DI ORATA",
+        "FILETTI IQF"
+      ]
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Pesce lavorato e filetti",
+      "classe": "merce",
+      "any": [
+        "SALMONE",
+        "SALMO SALAR",
+        "TONNO",
+        "PESCE SPADA",
+        "BACCALA*",
+        "RANA PESCATRICE",
+        "FILETTO DI OMBRINA",
+        "FILETTI DI ORATA",
+        "FIL",
+        "FILONE",
+        "TRANCI",
+        "YFT",
+        "SPARUS",
+        "MERLUZZO",
+        "GADUS",
+        "LOMO",
+        "JEKA",
+        "FIORE DI MERLUZZO",
+        "PLATESSA",
+        "HALIBUT",
+        "PANGASIO",
+        "PERSICO",
+        "NASELLO",
+        "FRITTURA MISTA",
+        "CODE DI RANA",
+        "CODE RANA",
+        "RICCIOLA",
+        "SERIOLA",
+        "SCORFANO",
+        "OMBRINA",
+        "CERNIA",
+        "PEZZOGNA"
+      ]
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Conserve e specialita ittiche",
+      "classe": "merce",
+      "any": [
+        "ACCIUGHE",
+        "CAVIALE",
+        "ALGA",
+        "WAKAME",
+        "BOTTARGA",
+        "RICCIO DI MARE",
+        "POLPA RICCIO",
+        "PARACENTROTUS"
+      ]
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Bovino",
+      "classe": "merce",
+      "any": [
+        "BOVIN*",
+        "SCOTTONA",
+        "MANZO",
+        "ROASTBEEF",
+        "REALE BOV",
+        "CHUCK ROLL",
+        "BLACK ANGUS",
+        "FESA",
+        "TAGLIATA",
+        "COSTATA",
+        "FILETTO BOV",
+        "ENTRECOTE",
+        "CUBEROLL",
+        "MAZURY",
+        "FEM DE",
+        "CHIANINA",
+        "PRIME KG",
+        "TOMAHAWK",
+        "PICANHA"
+      ]
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Bovino",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "MACINATO",
+          "MACINAT*"
+        ],
+        [
+          "BOV",
+          "BOV*",
+          "SCOTTONA",
+          "MANZO",
+          "VITELL*"
+        ]
+      ]
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Avicolo",
+      "classe": "merce",
+      "any": [
+        "POLLO",
+        "TACCHINO",
+        "PETTO DI POLLO",
+        "COTOLETT*"
+      ],
+      "non": [
+        "BOVIN*",
+        "CECI",
+        "MELANZAN*",
+        "MERLUZZ*",
+        "PESCE",
+        "SOIA",
+        "SUINO",
+        "VEGAN*",
+        "VEGETAL*",
+        "VERDUR*",
+        "VITELLO",
+        "ZUCCHIN*"
+      ],
+      "non_perche": "'COTOLETT*' e' un metodo di preparazione, non una specie: aggancia 'COTOLETTE DI MELANZANE SURG' e le cotolette di vitello o di merluzzo. Il token resta perche' 'POLLO COTOLETTE MILANES' esiste davvero, ma li' e' POLLO a decidere."
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Salumi e suino",
+      "classe": "merce",
+      "any": [
+        "SUINO",
+        "COPPA",
+        "CAPOCOLLO",
+        "LONZA",
+        "GUANCIALE",
+        "SPECK",
+        "SALAME",
+        "MORTAD*",
+        "PROSC*",
+        "CRUDO NAZIONALE",
+        "PANCETTA",
+        "IRPINIA SALUMI",
+        "BRESAOLA",
+        "PROS DIS",
+        "PARM STAMPATO",
+        "VERITAS",
+        "CULATELLO",
+        "CRUDO PARMA",
+        "JAMON",
+        "PORCHETT*"
+      ]
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Preparati di carne",
+      "classe": "merce",
+      "any": [
+        "POLPETT*",
+        "HAMBURGER",
+        "WURSTEL",
+        "SPIEDIN*"
+      ]
+    },
+    {
+      "categoria": "Latticini",
+      "sottocategoria": "Paste filate",
+      "classe": "merce",
+      "any": [
+        "MOZZAREL*",
+        "FIOR DI LATTE",
+        "FIORDILATTE",
+        "BURRATA",
+        "SCAMORZA",
+        "STRACCIATELLA",
+        "NODINI",
+        "TRECCIA DI LATTE",
+        "SCRIGNI BURRATA"
+      ]
+    },
+    {
+      "categoria": "Latticini",
+      "sottocategoria": "Formaggi stagionati",
+      "classe": "merce",
+      "any": [
+        "GRANA PADANO",
+        "PARMIGIAN*",
+        "GRATTUGGIATO",
+        "GRATTUGIATO",
+        "PECORINO ROMANO",
+        "GRANBIRAGHI",
+        "PROVOLONE",
+        "CACIOCAVALLO",
+        "PECORINO",
+        "PADANO"
+      ],
+      "non": [
+        "CL 75",
+        "CL75",
+        "WINE",
+        "VIGNA QUADRA"
+      ],
+      "non_perche": "'PECORINO' e' anche un VITIGNO: sul corpus 3 forme su 25 sono vino (PECORINO PATCH WINE ORSOGNA CL. 75, 1.383 EUR + 976 EUR + IAVA PECORINO BIO CL. 75). Senza queste guardie il token portava 2.448 EUR di vino nei formaggi. Le guardie sono state misurate: non escludono NESSUN formaggio stagionato gia' classificato."
+    },
+    {
+      "categoria": "Latticini",
+      "sottocategoria": "Formaggi freschi e spalmabili",
+      "classe": "merce",
+      "any": [
+        "RICOTTA",
+        "ALPIGIANA",
+        "SPALMABILE",
+        "LATTICINO",
+        "FORMAGGIO FRESCO",
+        "FORM",
+        "FORMAG*",
+        "GALBANI",
+        "BAYERLAND"
+      ]
+    },
+    {
+      "categoria": "Latticini",
+      "sottocategoria": "Latte, panna e burro",
+      "classe": "merce",
+      "any": [
+        "BURRO",
+        "PANNA",
+        "LATTE",
+        "UHT",
+        "HOPLA",
+        "SOYADRINK",
+        "ZYM"
+      ],
+      "non": [
+        "LATTE DI MANDORLA",
+        "FIOR DI LATTE",
+        "MOZZAREL*",
+        "TRECCIA DI LATTE",
+        "CANDELA",
+        "TOVAGLIA",
+        "NASTRO",
+        "PLEATED"
+      ]
+    },
+    {
+      "categoria": "Uova",
+      "sottocategoria": "Uova fresche",
+      "classe": "merce",
+      "any": [
+        "UOVA",
+        "UOVO",
+        "ALBUME",
+        "TUORLO"
+      ]
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortaggi da foglia",
+      "classe": "merce",
+      "any": [
+        "INSALATA",
+        "MISTICANZA",
+        "RUCOLA",
+        "ICEBERG",
+        "CRESCIONE",
+        "GERMOGLI",
+        "SPINACI",
+        "CICORIA",
+        "CIME DI RAPA",
+        "LATTUGA"
+      ]
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortaggi da frutto",
+      "classe": "merce",
+      "any": [
+        "POMODOR*",
+        "DATTERIN*",
+        "CILIEGIN*",
+        "ZUCCHIN*",
+        "MELANZAN*",
+        "PEPERON*",
+        "CETRIOL*",
+        "FUNGHI",
+        "ASPARAG*"
+      ],
+      "non": [
+        "PEPERONCINO",
+        "PASSATA DI POMODORO",
+        "PUREA"
+      ],
+      "nota": "DATTERIN*/CILIEGIN* con jolly: in fattura arrivano al plurale ('DATTERINI GIALLI SUCCO 12X400GR'). Col token singolare restavano non classificati, oppure — peggio — li agganciava la regola dei succhi e diventavano una bevanda."
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortaggi da radice e tuberi",
+      "classe": "merce",
+      "any": [
+        "PATATE",
+        "CAROTE",
+        "CIPOLLA",
+        "AGLIO",
+        "PORRO",
+        "SEDANO",
+        "RAVANELLI",
+        "BARBABIETOL*",
+        "FINOCCHI",
+        "FINOCCHIO",
+        "RAPANELL*",
+        "SEDANO RAPA"
+      ],
+      "non": [
+        "FIOCCO DI PATATE",
+        "AVIKO",
+        "STEAKHOUSE*",
+        "CROCCHETTE",
+        "DIPPERS"
+      ],
+      "non_perche": "Patate fritte surgelate, non ortaggi (richiesta del cliente, 28/09, D-070). 'STEAKHOUSE*' col jolly: in fattura arriva attaccato al calibro ('PATATE STEAKHOUSE10MM') e norm() ne fa una parola sola, che il token intero STEAKHOUSE non vedeva. 'DIPPERS' = spicchi con buccia surgelati: qui si esclude largo, nei fritti entra solo PATATA/PATATE DIPPERS (DIPPERS nudo prenderebbe anche un CHICKEN DIPPERS)."
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Aromi ed erbe",
+      "classe": "merce",
+      "any": [
+        "PREZZEMOLO",
+        "BASILICO",
+        "MENTA",
+        "ANETO",
+        "ROSMARINO",
+        "SALVIA",
+        "ORIGANO",
+        "TIMO",
+        "MAZZETTO ERBA",
+        "ERBE AROMATICHE",
+        "ERBETTE"
+      ],
+      "non": [
+        "LABADIA",
+        "DE KUYPER",
+        "BRANDY",
+        "SCIROPPO",
+        "LIQUORE",
+        "CL 70",
+        "BIANCA DE"
+      ],
+      "non_perche": "LABADIA e DE KUYPER sono marchi di sciroppi/liquori: 'MENTA LABADIA ml. 1000' e' uno sciroppo da bar (44 EUR), non l'erba aromatica ('MENTA IN VASO', 519 EUR). La priorita 10 messa per far vincere 'MAZZETTO ERBA' su Allestimento se lo sarebbe portato dietro.",
+      "nota": "NIENTE `priorita` qui, e non e' una dimenticanza (23/09, D-062): un'erba e' un INGREDIENTE, e il criterio delle priorita' e' che la FORMA del prodotto batte l'ingrediente. Con priorita 10 il token TIMO riportava 'VASETTO GELATO AL FIORDILATTE VAR. ALLA FRAGOLA, TIMO E LIMONE' in Ortofrutta > Aromi ed erbe: lo stesso difetto che le priorita' devono chiudere, ricreato dal lato opposto. 'MAZZETTO ERBA' si risolve escludendo ERB* da Allestimento."
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Frutta",
+      "classe": "merce",
+      "_nota_arancione": "ARANC* prende anche ARANCIONE, che e un COLORE: una cima d ormeggio arancione e una penna a sfera arancione finivano in Ortofrutta > Frutta. Stessa famiglia del decoy DECORATA/ORATA, e stesso rimedio: si esclude la forma-colore, non si accorcia il jolly (servono ARANCE, ARANCIA, ARANCINI no - quelli hanno regola propria).",
+      "any": [
+        "LIMON*",
+        "LIME",
+        "ANANAS",
+        "ANGURIA",
+        "MELONE",
+        "ARANC*",
+        "MELE",
+        "PERE",
+        "FRAGOL*",
+        "UVA",
+        "PESCHE",
+        "BANANE",
+        "FICHI",
+        "MIRTILL*",
+        "AVOCADO",
+        "MANGO",
+        "KIWI",
+        "PAPAYA",
+        "MARACUJA",
+        "FRUTTO DELLA PASSIONE",
+        "COCCO"
+      ],
+      "non": [
+        "SUCCO",
+        "TE",
+        "PUREA",
+        "SCIROPPO",
+        "GELATO",
+        "SORBETTO",
+        "VASETTO",
+        "MONOPORZIONE",
+        "CORNETTO",
+        "DELIZIA",
+        "TORTIN*",
+        "CHEESECAKE",
+        "FRUTTINI",
+        "CUOR DI"
+      ]
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortofrutta lavorata e IV gamma",
+      "classe": "merce",
+      "any": [
+        "OLIVE"
+      ],
+      "non": [
+        "OLIO"
+      ]
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortofrutta lavorata e IV gamma",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "RONDELLE",
+          "GRIGL*",
+          "LAVAT*",
+          "PULIT*",
+          "FETTE",
+          "CUBETT*",
+          "BUSTA"
+        ],
+        [
+          "ZUCCHIN*",
+          "CAROTE",
+          "MELANZAN*",
+          "PEPERON*",
+          "RUCOLA",
+          "MISTICANZA",
+          "INSALATA",
+          "POMODOR*",
+          "PATATE",
+          "CIPOLL*",
+          "SPINACI",
+          "FUNGHI"
+        ]
+      ],
+      "non": [
+        "OLIO"
+      ]
+    },
+    {
+      "categoria": "Farine e pasta",
+      "sottocategoria": "Farine e semole",
+      "classe": "merce",
+      "any": [
+        "FARINA",
+        "SEMOLA",
+        "SEMOLINO",
+        "FRUMENTA",
+        "LIEVITO"
+      ]
+    },
+    {
+      "categoria": "Farine e pasta",
+      "sottocategoria": "Pasta fresca",
+      "classe": "merce",
+      "any": [
+        "FUSILLONE",
+        "MEZZEMANICHE",
+        "ORECCHIETTE",
+        "CAVATELLI",
+        "TROCCOLI",
+        "SCIALATIELLI",
+        "TUBETTONE",
+        "PACCHERI",
+        "TORTELL*",
+        "FUSILLONI",
+        "CAPPELLETT*",
+        "PANZOTT*",
+        "CALAMARAT*"
+      ]
+    },
+    {
+      "categoria": "Farine e pasta",
+      "sottocategoria": "Pasta fresca",
+      "classe": "merce",
+      "any": [
+        "TAGLIOLIN*"
+      ],
+      "non": [
+        "TAGLIOLINI DI SEPPI*",
+        "TAGLIOLINE DI SEPPI*",
+        "TAGLIOLINI DI CALAMAR*",
+        "TAGLIOLINI DI TOTAN*",
+        "A TAGLIOLIN*",
+        "SECCH*"
+      ],
+      "non_perche": "Il pesce tagliato a striscioline si vende anche come 'TAGLIOLINI DI SEPPIA' o 'SEPPIA A TAGLIOLINI': li' tagliolini e' il taglio, il prodotto e' pesce e resta nei cefalopodi. 'SECCH*': un tagliolino secco non e' pasta fresca; resta non classificato come prima.",
+      "priorita": 10,
+      "priorita_perche": "TAGLIOLINE AL NERO DI SEPPIA KG. 1.5: il nero di seppia e' il condimento, il prodotto e' pasta fresca (richiesta del cliente, 28/09, D-070). Senza priorita' lo prendeva Pesce > Molluschi cefalopodi con SEPPI* / NERO DI SEPPIA."
+    },
+    {
+      "categoria": "Farine e pasta",
+      "sottocategoria": "Pasta secca e riso",
+      "classe": "merce",
+      "any": [
+        "SPAGHETT*",
+        "PENNE",
+        "FUSILLI",
+        "RIGATE",
+        "MOLISA",
+        "RISO",
+        "CARNAROLI",
+        "FARRO PERLATO",
+        "FARRO",
+        "ORZO PERLATO",
+        "COUS COUS",
+        "QUINOA",
+        "LINGUINE",
+        "CENTONI",
+        "PACCHERI",
+        "ORECCHIETTE",
+        "RIGATONI"
+      ],
+      "non": [
+        "SAL DE RISO",
+        "DELIZIA",
+        "RISO NERO GELATO"
+      ]
+    },
+    {
+      "categoria": "Pane e prodotti da forno",
+      "sottocategoria": "Pane e focacce",
+      "classe": "merce",
+      "any": [
+        "PANE",
+        "FOCACCIA",
+        "PUCCE",
+        "BAGUETTE",
+        "PANINETTI",
+        "PANPIZZA",
+        "SCHIACCIATA",
+        "PIADIN*",
+        "CROSTINI",
+        "TARALL*",
+        "PANCARRE",
+        "PANINI",
+        "PANINO",
+        "CIABATTIN*",
+        "CIABATTA",
+        "TARTARUGHE",
+        "MAGGIOLINI",
+        "ROSETTE",
+        "SANDWICH",
+        "TRAMEZZINO",
+        "TRAMEZZONE",
+        "BRUSCHETTE",
+        "SEMINO",
+        "MINI MIX SOFFICI",
+        "SOFFICI QUADRATI",
+        "MICHETTE",
+        "PANE CARASAU"
+      ],
+      "priorita": 10,
+      "priorita_perche": "PANINETTI AL LATTE: il latte e' un ingrediente, il prodotto e' pane"
+    },
+    {
+      "categoria": "Pane e prodotti da forno",
+      "sottocategoria": "Fritti e panificati surgelati",
+      "classe": "merce",
+      "any": [
+        "PANZEROTT*",
+        "CROCCHETT*",
+        "RIFILATO",
+        "FRITTELLE",
+        "AVIKO",
+        "STEAKHOUSE*",
+        "PATATE STEAKHOUSE",
+        "MCCAIN",
+        "FIOCCO DI PATATE",
+        "MIX APERITIVO",
+        "SALATINI",
+        "CROCCHE",
+        "RUSTICI",
+        "CORNETTINI SALATI",
+        "PIZZETTE",
+        "ARANCINI",
+        "SUPPLI",
+        "OLIVE ASCOLANE",
+        "MOZZARELLINE",
+        "ANELLI DI CIPOLLA",
+        "NUGGETS",
+        "GRAN BURGER",
+        "BURGER AMADORI",
+        "COTOLETTE",
+        "PETTOLE",
+        "MIX BOCCONCINI",
+        "BOCCONCINI NATURE",
+        "SFOGLIATINE",
+        "GIRELLE SALATE",
+        "PATATA DIPPERS",
+        "PATATE DIPPERS"
+      ],
+      "non": [
+        "BOVIN*",
+        "POLLO",
+        "SUINO",
+        "TACCHINO"
+      ],
+      "non_perche": "'COTOLETTE' e 'GRAND MILANESE' agganciano 'POLLO COTOLETTE MILANES GR200', che e' carne avicola. La specie batte il metodo di cottura: una cotoletta di pollo resta pollo."
+    },
+    {
+      "categoria": "Pane e prodotti da forno",
+      "sottocategoria": "Colazione e pasticceria da forno",
+      "classe": "merce",
+      "any": [
+        "CROISSANT",
+        "CORNETTO",
+        "TRECCIA",
+        "SFOGLIA",
+        "BRIOCHE",
+        "DORAMI",
+        "CREMA GRAN CROISSANT",
+        "PRONTOFORNO",
+        "TARTEL*",
+        "CORN VEGAN",
+        "CORNARET*",
+        "PQV",
+        "PRIMA COLAZIONE",
+        "PLUMCAKE",
+        "MUFFIN",
+        "DONUT",
+        "CROIS*",
+        "BISCOTT*"
+      ],
+      "priorita": 10,
+      "priorita_perche": "CROISSANT ALLA CREMA / BRIOCHE AL LATTE: forma da forno, non latticino",
+      "non": [
+        "CIMA",
+        "CORDA",
+        "COZZE",
+        "GAMBER*",
+        "LATTE DI MANDORLA",
+        "MITILI",
+        "MSM",
+        "NYLON",
+        "POLIPROPILEN",
+        "POLPO",
+        "SEPPI*",
+        "VONGOL*"
+      ],
+      "non_perche": "'TRECCIA' descrive anche il confezionamento delle COZZE ('(MSM) (Treccia)') e la treccia di mozzarella. Con priorita 10 i mitili diventavano pasticceria da forno.",
+      "nota": "'CROIS*' spostato qui dalla regola del gelato confezionato il 23/09 (D-062): sul corpus reale aggancia 4 forme, tutte croissant da forno ('FA CROIS. MELANGE VUOTO', 'MG CROIS. BURRO VUOTO'), zero gelati. Era in Gelateria per una svista che nessuno vedeva perche' la riga finiva comunque in una categoria plausibile."
+    },
+    {
+      "categoria": "Gelateria e dessert",
+      "sottocategoria": "Gelato confezionato",
+      "classe": "merce",
+      "any": [
+        "GELATO",
+        "MAGNUM",
+        "CUCCIOLONE",
+        "FREDDOLONE",
+        "BIKINI",
+        "LEMONISSIMO",
+        "SORBETTO",
+        "FRUTTINI",
+        "VASETTO",
+        "MONOPORZIONE",
+        "GHIACCIOLI",
+        "GHIACCIOLO",
+        "EQUILIBRA X"
+      ],
+      "priorita": 12,
+      "priorita_perche": "12 e non 10 per battere 'Dessert pronti' a parita: 'MAGNUM BOMBONIERA X 28' aggancia MAGNUM qui e BOMBONIERA la', e con due 10 vinceva chi stava prima nel file. Un Magnum confezionato in bomboniera resta gelato: BOMBONIERA descrive il confezionamento, non il prodotto.",
+      "non": [
+        "BOVINO",
+        "COZZE",
+        "GAMBER*",
+        "MAZZANCOLL*",
+        "MITILI",
+        "POLLO",
+        "SEPPI*",
+        "SUINO"
+      ],
+      "non_perche": "'BIKINI' e' un gelato Algida ma anche un formato di MAZZANCOLLE ('MAZZANCOLLA TROPICALE ECUADOR BIKINI 20/30'). Con priorita 10 il crostaceo diventava gelato."
+    },
+    {
+      "categoria": "Gelateria e dessert",
+      "sottocategoria": "Dessert pronti",
+      "classe": "merce",
+      "any": [
+        "CHEESECAKE",
+        "TIRAMISU*",
+        "DELIZIA",
+        "MOUSSE",
+        "PASTICCIOTTO",
+        "PASTICC*",
+        "TORTIN*",
+        "BOMBONIERA",
+        "MORETTO",
+        "SAL DE RISO",
+        "ACQUAVIVA",
+        "QUADRIFOGLIO",
+        "PRESTIGE LINDOR",
+        "MOUSSE INFINITY"
+      ],
+      "priorita": 10,
+      "priorita_perche": "CHEESECAKE/TIRAMISU citano formaggio, panna, caffe: sono dessert",
+      "non": [
+        "BACCALA",
+        "CAROT*",
+        "FIORI",
+        "GRATIN",
+        "MAZZETTO",
+        "MELANZAN*",
+        "PATAT*",
+        "PIUME",
+        "POLIPROPILEN",
+        "RAMO",
+        "SALAT*",
+        "SPINAC*",
+        "VERDUR*",
+        "ZUCCHIN*"
+      ],
+      "non_perche": "'TORTIN*' aggancia 'TORTINO PATATE GRATIN' e 'TORTINA CAROTE VEGANA', che sono contorni salati surgelati. Con priorita 10 diventavano dessert. La forma 'tortino' non implica dolce."
+    },
+    {
+      "categoria": "Gelateria e dessert",
+      "sottocategoria": "Semilavorati e decorazioni",
+      "classe": "merce",
+      "any": [
+        "PUREA",
+        "PERLE",
+        "CUOR DI",
+        "RICARICA",
+        "VARIEGAT*",
+        "CREMA",
+        "GLASSA",
+        "SCIROPPO",
+        "NEUTRO POLVERE",
+        "GRANITA BST",
+        "BASE GELATO",
+        "PASTA AROMATIZZANTE",
+        "COPERTURA CIOCCOLATO",
+        "COPERTURA FONDENTE",
+        "COPERTURA BIANCA",
+        "CIOCCOLATO EXTRA FOND*"
+      ],
+      "priorita": 10,
+      "priorita_perche": "CREMA CAFFE per gelateria: e' un semilavorato, non caffe da bar",
+      "non": [
+        "ABBUONO",
+        "ASSISTENZA",
+        "BURRATA",
+        "CACIOCAVALLO",
+        "CANONE",
+        "COMPONENTE",
+        "CORRISPETTIVO",
+        "COSTI",
+        "CUOR DI PALMA",
+        "DETERG*",
+        "ENEL",
+        "FARO",
+        "FORNITURA",
+        "MOCIO",
+        "MONTAGGIO",
+        "MOZZAREL*",
+        "ONERI",
+        "PALMA",
+        "PEREQUAZIONE",
+        "PVC",
+        "QUOTA",
+        "RAPPORTO",
+        "RICOTTA",
+        "SCAMORZA",
+        "SCONTO",
+        "SCOPA",
+        "SQUILIBRI",
+        "STRACCIATELLA",
+        "TELI",
+        "TELO",
+        "UHT",
+        "VEGETOP",
+        "VILEDA"
+      ],
+      "non_perche": "'CUOR DI' e 'CREMA' sono token di FORMA generica: agganciano CUOR DI BURRATA (402 righe, 10.704 EUR di latticino) e CUORE DI PALMA. Con priorita 10 scavalcherebbero Latticini e Ortofrutta. I token restano perche CUOR DI PISTACCHIO e' semilavorato vero. | 'COPERTURA' aggancia la bolletta elettrica ('Corrispettivo a COPERTURA dei costi delle unita' essenziali'): 406 forme di UTENZA. Con priorita 10 scavalcavano Utenze. Una parola di gelateria dentro una frase contabile non fa un semilavorato.",
+      "nota": "TOKEN 'COPERTURA' RIMOSSO il 23/09 (D-062), sostituito dalle forme esplicite 'COPERTURA CIOCCOLATO/FONDENTE/BIANCA'. Misurato sul corpus reale: su 59.435 righe, 455 forme contengono la parola 'copertura' e NESSUNA e' un prodotto di gelateria — sono voci di bolletta elettrica ('Corrispettivo a COPERTURA dei costi', 'Componente a COPERTURA degli squilibri') e teli di copertura per strutture. Un token che su tutto lo storico non ha mai agganciato il prodotto giusto non e' un token: e' rumore, e con `priorita` diventava rumore che VINCE. Inseguirlo con `non` era una rincorsa infinita: la lingua delle bollette e' forma libera."
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Acque minerali",
+      "classe": "merce",
+      "any": [
+        "ACQUA NATURALE",
+        "ACQUA NAT*",
+        "ACQUA MINERALE",
+        "ACQUA MIN*",
+        "ACQUA 1 LT",
+        "ACQUA LT",
+        "ACQUA FRIZZANTE",
+        "ACQUA LILIA",
+        "RECOARO",
+        "ACQUA CL",
+        "GOCCIA BLU",
+        "ACQUA LEGG"
+      ],
+      "non": [
+        "ACQUA OSSIGENATA"
+      ]
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Bibite e soft drink",
+      "classe": "merce",
+      "any": [
+        "COCA COLA",
+        "FANTA",
+        "SPRITE",
+        "KINLEY",
+        "TONIC",
+        "SODA",
+        "SPRITZ",
+        "HUGO",
+        "GINGER",
+        "CEDRATA",
+        "ARANCIATA",
+        "CHINOTTO",
+        "THREE CENT",
+        "SIFONE",
+        "EXPLOSIVO",
+        "RED BULL",
+        "REBU",
+        "SCHWEPPES",
+        "TOSC1",
+        "TOSCLE1",
+        "COCTAIL SAN PELLEGRINO",
+        "COSP",
+        "ENERGY DRINK",
+        "GAZZOSA",
+        "GASSOSA",
+        "SPUMA",
+        "MOJITO ANALCOLICO",
+        "LEMONSODA",
+        "ORANSODA",
+        "TASSONI",
+        "GATORADE",
+        "POWERADE",
+        "CRODINO"
+      ]
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Succhi, te e latti vegetali",
+      "classe": "merce",
+      "any": [
+        "SUCCO",
+        "THE",
+        "TE ALLA",
+        "TE AL",
+        "TE LIMONE",
+        "TE VERDE",
+        "TE PESCA",
+        "INFUSO",
+        "LATTE DI MANDORLA",
+        "BELTION",
+        "LABADIA",
+        "CORTESE ML"
+      ],
+      "nota": "NON usare il token nudo \"TE\": in fattura arriva come TE' e norm() lo riduce a parola intera \"TE\", che aggancia \"VITI TIRAFONDI TE 8X60\". Un token di due lettere e' una collisione che aspetta di succedere.",
+      "priorita": 10,
+      "priorita_perche": "THE AL LIMONE: il limone non lo rende ortofrutta",
+      "non": [
+        "ANGUS",
+        "BOVINO",
+        "CARRE",
+        "CILIEGIN*",
+        "DATTERIN*",
+        "FILETT*",
+        "MAIS",
+        "MANZO",
+        "PASSATA",
+        "PELATI",
+        "PISELL*",
+        "POLLO",
+        "POMODOR*",
+        "RIBEYE",
+        "SUINO",
+        "TAGLIAT*",
+        "TONNO"
+      ],
+      "non_perche": "'SUCCO' descrive anche il liquido di GOVERNO di una conserva: 'DATTERINO GIALLO IN SUCCO 800G' (13.898 EUR) e' un pomodoro in scatola (Drogheria > Conserve dal 28/09, D-070), non una bevanda. Senza questa esclusione la priorita 10 lo spostava a Bevande. | 'THE' aggancia i nomi commerciali inglesi della carne ('RIBEYE BOVINO URUGUAY THE BLACK'). Con priorita 10 il bovino diventava una bevanda. Vedi la nota sul token 'TE' di due lettere: stessa famiglia di collisione."
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Caffe",
+      "classe": "merce",
+      "any": [
+        "CAFFE",
+        "MISCELA",
+        "DECAFFEINATO",
+        "DEK",
+        "EXTRABAR",
+        "CIALDE",
+        "GINSENG CARAMELLO*"
+      ],
+      "non": [
+        "PORTA CAFFE",
+        "PORTACAFFE*"
+      ]
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Birre",
+      "classe": "merce",
+      "any": [
+        "BIRRA",
+        "ALHAMBRA",
+        "ESTRELLA",
+        "TENNENT",
+        "PERONI",
+        "HEINEKEN",
+        "45 DIAS",
+        "LAGER",
+        "MEXICAN",
+        "FUSTO",
+        "DOPPIO MALTO",
+        "IPA",
+        "WEISS",
+        "PILSNER",
+        "STOUT",
+        "ALE"
+      ]
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Vini e spumanti",
+      "classe": "merce",
+      "any": [
+        "VINO",
+        "ROSATO",
+        "ROSE",
+        "CHARDONNAY",
+        "PRIMITIVO",
+        "VERDECA",
+        "FIANO",
+        "PROSECCO",
+        "SPUMANTE",
+        "NEGROAMARO",
+        "CERASUOLO",
+        "MONTEPULCIANO",
+        "TRAMARI",
+        "DOMODO",
+        "SAN MARZANO",
+        "TALO",
+        "IAVA",
+        "PUMO",
+        "LIBOLL",
+        "SERENELLO",
+        "ARAPRI",
+        "AMAI",
+        "DE BERNARD",
+        "EXTRA DRY",
+        "GRAN CUVEE",
+        "DOCG",
+        "IGP PUGLIA",
+        "CUVEE",
+        "REGUTA",
+        "MORSO ROSA",
+        "TENUTA VIGLIONE",
+        "FALANGHINA",
+        "MAIOLICHE",
+        "GEWURZTRAMINER",
+        "SELIDA",
+        "TRAMIN",
+        "PECORINO PATCH",
+        "PATCH WINE",
+        "ORSOGNA",
+        "FERRARI MAXIMUM",
+        "FERRARI BLANC",
+        "BLANC DE BLANC",
+        "MOET",
+        "CHANDON",
+        "DOM PERIGNON",
+        "PERIGNON",
+        "SAUVIGNON",
+        "GRECO",
+        "VERMENTINO",
+        "SUSUMANIELLO",
+        "SUSUMA",
+        "BOMBINO",
+        "MALVASIA",
+        "NERO D AVOLA",
+        "LAMBRUSCO",
+        "FRANCIACORTA",
+        "BRUT",
+        "SATEN",
+        "METODO CLASSICO",
+        "PINOT",
+        "RIESLING",
+        "SYRAH",
+        "MERLOT",
+        "CABERNET",
+        "AGLIANICO",
+        "NEBBIOLO",
+        "SANGIOVESE",
+        "TREBBIANO",
+        "RIBOLLA",
+        "CHAMPAGNE",
+        "MUMM",
+        "VEUVE CLICQUOT",
+        "CLICQUOT",
+        "PRIVILEGE",
+        "SCIAIA",
+        "CANTINE RISVEGLIO",
+        "CB SAUVIGNON",
+        "BLANC"
+      ],
+      "non": [
+        "ACETO"
+      ]
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Liquori e distillati",
+      "classe": "merce",
+      "any": [
+        "GIN",
+        "VODKA",
+        "RUM",
+        "WHISKY",
+        "AMARO",
+        "APERITIVO",
+        "BITTER",
+        "MARTINI",
+        "GAMONDI",
+        "HENDRICK",
+        "VANZAN",
+        "GUNPOWDER",
+        "BEEFEATER",
+        "LIQUORE",
+        "GRAPPA",
+        "APEROL",
+        "HAVANA CLUB",
+        "HAVANA",
+        "JAGERMAISTER",
+        "JAGERMEISTER",
+        "FIORENTE",
+        "FRANCOLI",
+        "SAMBUCO",
+        "LIMONCELL*",
+        "TEQUILA",
+        "MEZCAL",
+        "COGNAC",
+        "BOURBON",
+        "TRIPLE SEC",
+        "CURACAO",
+        "MALIBU",
+        "BAILEYS",
+        "SAMBUCA",
+        "MIRTO",
+        "NOCINO",
+        "CENTERBE",
+        "FERNET",
+        "CAMPARI",
+        "SELECT",
+        "VECCHIA ROMAGNA",
+        "MONTENEGRO",
+        "BRANCA",
+        "PASSOA",
+        "ARCHETTI",
+        "DISARONNO"
+      ],
+      "non": [
+        "BICCHIERE",
+        "CALICE"
+      ]
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Grassi e oli",
+      "classe": "merce",
+      "any": [
+        "OLIO",
+        "EVO",
+        "EXTRA VERG*",
+        "BAG IN BOX",
+        "ITOLIVA",
+        "RIBATTI"
+      ],
+      "non": [
+        "ACETO"
+      ]
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Condimenti e salse",
+      "classe": "merce",
+      "any": [
+        "MAIONESE",
+        "KETCHUP",
+        "SENAPE",
+        "SALSA",
+        "PESTO",
+        "PASSATA",
+        "POLPACHEF",
+        "ACETO",
+        "DRESSING",
+        "TERIYAKI",
+        "BARBECUE",
+        "WIBER",
+        "PREP",
+        "CAPPERI",
+        "MAIO ",
+        "GAIA SECCHIO",
+        "MAIO GOURMET",
+        "GUACAMOLE"
+      ]
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Sale, zucchero e spezie",
+      "classe": "merce",
+      "any": [
+        "SALE",
+        "ZUCCHERO",
+        "PEPE",
+        "PAPRIKA",
+        "PEPERONCINO",
+        "CANNELLA",
+        "CURRY",
+        "ITALDROGHE",
+        "WIBERG",
+        "CURCUMA",
+        "NOCE MOSCATA",
+        "ZAFFERANO"
+      ]
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Snack e frutta secca",
+      "classe": "merce",
+      "any": [
+        "ANACARDI",
+        "ARACHIDI",
+        "MANDORLE",
+        "NOCI",
+        "PISTACCHI*",
+        "RICE CRACKERS",
+        "PATATINE",
+        "CLASSICA PARTY",
+        "PIUGUSTO",
+        "SAN CARLO",
+        "PI GUSTO",
+        "TACO SHELLS",
+        "TORTILLA CHIPS",
+        "POPCORN",
+        "CHIPS VERDURE",
+        "CLASSICA GR",
+        "SFIZI",
+        "CHIOCCIOLINE"
+      ]
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Conserve e scatolame",
+      "classe": "merce",
+      "any": [
+        "IN SUCCO",
+        "SUCCO 800",
+        "PELATI",
+        "TONNO RIVIERA",
+        "SOTT",
+        "GIARDINIERA",
+        "MAIS",
+        "CECI",
+        "FAGIOLI"
+      ],
+      "non": [
+        "CILIEGIN*",
+        "DATTERIN*",
+        "POMODORIN*"
+      ],
+      "non_perche": "'IN SUCCO' agganciava 'DATTERINO GIALLO IN SUCCO 800G' quando stava in Ortofrutta > Ortaggi da frutto. Dal 28/09 (D-070) il datterino in succo e' una conserva, ma ci arriva dalla regola dedicata a priorita 10. CILIEGIN*/POMODORIN* restano esclusi come prima: nessuno ha chiesto di spostarli."
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Conserve e scatolame",
+      "classe": "merce",
+      "any": [
+        "DATTERIN*"
+      ],
+      "gruppi": [
+        [
+          "SUCCO"
+        ]
+      ],
+      "priorita": 10,
+      "priorita_perche": "DATTERINO GIALLO IN SUCCO 800G: e' pomodoro in scatola, la conserva batte l'ortaggio (richiesta del cliente, 28/09, D-070). Servono DATTERIN* E SUCCO: il datterino fresco resta in Ortofrutta > Ortaggi da frutto."
+    },
+    {
+      "categoria": "Riga tecnica",
+      "sottocategoria": "Riepilogo documento",
+      "classe": "tecnica",
+      "_nota": "Alcuni fornitori (FRIGOTECH 718/00, TELONI SINISI 000529-23210) mettono il dettaglio a 0,00 e l'intero importo su una riga-riepilogo tipo 'TOTALE' o 'IL TUTTO PER UN TOTALE DI'. Quella riga non descrive un acquisto: e' il totale del documento scritto come riga. Classificarla come merce gonfierebbe il food cost; lasciarla in coda fa credere che ci sia un prodotto da riconoscere. Resta classe tecnica: l'importo della fattura si legge dal netto a pagare (D-025), non da questa riga.",
+      "any": [
+        "TOTALE",
+        "IMPONIBILE",
+        "IL TUTTO PER UN TOTALE DI",
+        "PER UN TOTALE COMPLESSIVO DI",
+        "IL TUTTO AL PREZZO CONVENUTO DI EURO",
+        "TOTALE COMPLESSIVO",
+        "IL TUTTO PER"
+      ],
+      "non": [
+        "TOTALE DOCUMENTO SCONTO"
+      ]
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Monouso e packaging",
+      "classe": "nonfood",
+      "any": [
+        "BICCHIERE",
+        "BICCHIERI",
+        "PIATTO",
+        "COPPETTA",
+        "COPPA STELLA",
+        "COPERCHIO",
+        "POSATE",
+        "FORCHETTINA",
+        "PALETTINA",
+        "CANNUCCIA",
+        "BUSTA",
+        "SHOPPERS",
+        "VASCHETTA",
+        "INSALATIERA",
+        "ASTUCCIO",
+        "SOFFIETTO",
+        "TOVAGLIOLO",
+        "CARTA DA FORNO",
+        "PELLICOLA",
+        "ROTOLO",
+        "ETICHETTA",
+        "STUZZICADENTE",
+        "SPILLONE",
+        "PAGODA",
+        "PORTA CAFFE",
+        "BOBINA",
+        "CALICE",
+        "FLUTE",
+        "SOTTOVUOTO",
+        "PAI CHIPS",
+        "TOVAGLIA PAGLIA",
+        "BIS POSATE",
+        "SDG",
+        "KRAFT",
+        "DOME PET",
+        "BICCH*",
+        "CANNUCCE",
+        "MAJOR",
+        "TOVAGLIOLI",
+        "TOVAGLIETTA",
+        "N U ",
+        "SACCHI NERI",
+        "CRIST 400K",
+        "PIATTI ASSORTITI",
+        "PORTAPOSATE",
+        "STRETCH BAND",
+        "RFID",
+        "BRACCIALET*",
+        "PORTAPILASTRO",
+        "POLIPROP*",
+        "GASTRONORM",
+        "DISTANZIATORE",
+        "BACINELLA",
+        "PORTACAFFE*"
+      ],
+      "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera."
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Detergenza e igiene",
+      "classe": "nonfood",
+      "any": [
+        "CIF",
+        "CANDEGGINA",
+        "LAVAPIATTI",
+        "SAPONE",
+        "DISINFETTANTE",
+        "OPTIMAX",
+        "VETRIL",
+        "SMACCHIATORE",
+        "SPUGNA",
+        "MOCIO",
+        "SCOPA",
+        "MANICO",
+        "RETINA",
+        "GUANTO",
+        "PANNO",
+        "ASCIUGATUTTO",
+        "CARTA IGIENICA",
+        "SALVIETTINA",
+        "INSETTICIDA",
+        "BRILLANTANTE",
+        "DETERGENTE",
+        "SGRASSATORE",
+        "ANTIBACT*",
+        "MULTI ACTIV",
+        "LUXOR",
+        "VILEDA",
+        "NETTI",
+        "MOP"
+      ]
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Tessile e lavanderia",
+      "classe": "nonfood",
+      "any": [
+        "TOVAGLIA",
+        "COPRIMACCHIA",
+        "STROFINACCIO",
+        "TOVAGLIATO",
+        "GREMBIULE",
+        "TELI BAGNO",
+        "TELO BAGNO",
+        "TELI MARE",
+        "ASCIUGAMANI",
+        "COPRILETTINO",
+        "POUF SACCO",
+        "POLIESTERE VUOTO"
+      ]
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Allestimento e fioristeria",
+      "classe": "nonfood",
+      "any": [
+        "CANDELA",
+        "RAMO",
+        "LAGURUS",
+        "ORTENSIE",
+        "NASTRO",
+        "CILINDRO",
+        "MOCCOLO",
+        "ANAO",
+        "PLEATED",
+        "CORDA JUTA",
+        "MAZZO LUCI",
+        "BUSH",
+        "GISOFILA",
+        "FLORDECOR",
+        "TOPINI",
+        "CANDELE",
+        "PIANTE ORNAMENTALI",
+        "PIANTUMAZIONE",
+        "MANUTENZIONE PIANTE",
+        "CESTI NATALIZI",
+        "FIORI",
+        "COMPOSIZIONE FLOREALE",
+        "STRELITZIA",
+        "PACCHI NATALIZI",
+        "CONFEZIONI CESTI",
+        "PIANTE",
+        "VASO",
+        "TERRICCIO",
+        "MAZZO",
+        "MAZZETTO",
+        "MAZZETTA",
+        "EUCALIPTUS",
+        "PIUME"
+      ],
+      "non": [
+        "ACCIUGH*",
+        "AROMATICHE",
+        "BASILICO",
+        "CARCIOF*",
+        "CREMA",
+        "ERBA",
+        "ERBE",
+        "ERBETTE",
+        "MAZZANCOLL*",
+        "MAZZETTO ERBA",
+        "MENTA",
+        "MIELE",
+        "OLIVE",
+        "PESTO",
+        "POLP*",
+        "PREZZEMOLO",
+        "ROSMARINO",
+        "SEPPI*",
+        "SUGO",
+        "TONNO"
+      ],
+      "nota": "MAZZO/MAZZETTO aggiunti il 23/09 (D-062): mazzi di fiori, rami e luci finivano in Pesce > Crostacei per il jolly 'MAZZ*' della regola delle mazzancolle. 'MAZZETTO ERBA' resta escluso: quello e' ortofrutta, non allestimento.",
+      "non_perche": "MAZZO/MAZZETTO agganciano i mazzi di fiori, ma 'MAZZETTO ERBA' e' ortofrutta. Si esclude qui invece di dare priorita' alla regola degli aromi: quella promozione faceva vincere il token TIMO sul 'VASETTO GELATO ... TIMO E LIMONE'. | 'VASO' e 'PIANTE' sono contenitore e forma, non categoria: 'NERO DI SEPPIA IN VASO' e 'MENTA IN VASO' sono alimenti. Senza queste esclusioni l'esito dipendeva da quale regola veniva prima nel file."
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Ferramenta e manutenzione",
+      "classe": "nonfood",
+      "any": [
+        "VITI",
+        "VITE",
+        "PUNTE",
+        "PUNTA",
+        "PERNI",
+        "RONDELLE",
+        "DILUENTE",
+        "ISOLANTE",
+        "SILOSSANIC*",
+        "SILOFIX",
+        "ITALIANCOLOR",
+        "KALEIDE",
+        "FERMAPORTE",
+        "RITIENE",
+        "CLORO",
+        "PLACCA",
+        "BRUCIATORE",
+        "MISURATORE",
+        "BOMBOLA",
+        "TIRAFONDI",
+        "TRUCIOLARI",
+        "BORCHIE",
+        "NITRO",
+        "BOSTIK",
+        "POLY MAX",
+        "POLYMAX",
+        "BTK",
+        "SIGILLANTE",
+        "MASTICE",
+        "CASSETTA VALSIR",
+        "VALSIR",
+        "STAZ SOLLEVAM",
+        "STAZIONE DI SOLLEVAMENTO",
+        "SANITRIT",
+        "SANISWIFT",
+        "RUBINETTO"
+      ],
+      "non": [
+        "MOP"
+      ]
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Materiali edili e metalli",
+      "classe": "nonfood",
+      "_nota": "Consumo di cantiere sotto la soglia del cespite: qui NON per valore, ma perche' la descrizione non identifica un bene autonomo. Il confine cespite/consumo lo fissa il commercialista con la soglia, non io.",
+      "any": [
+        "ZINCAT*",
+        "ACCIAIO",
+        "ALLUMINIO",
+        "TUBAZION*",
+        "LAMIERA",
+        "PROFILATO",
+        "STAFFA",
+        "STAFFE",
+        "IMPREGNAN*",
+        "IMPR ACQ*",
+        "VERNIC*",
+        "SMALTO",
+        "PITTURA",
+        "FONDO",
+        "STUCCO",
+        "GUAINA",
+        "SILICONE",
+        "CEMENTO",
+        "MALTA",
+        "IMPR ALL ACQUA",
+        "IMPR FINIT",
+        "MON BIANCA",
+        "SCOSSALINA",
+        "PANN PREC",
+        "PAN ECOL",
+        "FIBERMET",
+        "LITHOS",
+        "TUBOLARE",
+        "PIASTRA ANGOL",
+        "PANNELLO DA INTERNO",
+        "BIANCO SATINATO",
+        "BASI TAVOLINO",
+        "SP 5",
+        "GRONDAIA",
+        "EVOLUTION EKO",
+        "SOTTOFONDO ACCOPPIATO",
+        "TAGLIO LASER",
+        "MQ",
+        "CM 680X600",
+        "VARIE METRATURE",
+        "COMPLESSIVA MQ",
+        "COMPLESSIVO DI MQ",
+        "TELI DI COPERTURA",
+        "TELO DI COPERTURA",
+        "TELI",
+        "TELONE"
+      ],
+      "nota": "TELI/TELONE aggiunti il 23/09 (D-062): i teli di copertura per strutture finivano in Gelateria > Semilavorati per il token 'COPERTURA', poi rimosso."
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Sicurezza e medicale",
+      "classe": "nonfood",
+      "any": [
+        "PIASTRE",
+        "CEROTTI",
+        "SIRINGHE",
+        "ACQUA OSSIGENATA",
+        "IAED",
+        "SALVELOX",
+        "DEFIBRILL*"
+      ]
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Audio, luci e ricambi tecnici",
+      "classe": "nonfood",
+      "any": [
+        "XLR",
+        "CONNETTORE",
+        "FLAT PRO",
+        "POWERZONE",
+        "DMF",
+        "NC3*",
+        "NP3*",
+        "KIT",
+        "P220",
+        "CXM3",
+        "JACK",
+        "CAVO",
+        "LED ST800",
+        "STRINGA FLASHING",
+        "LAMPADA LED",
+        "GU10",
+        "FARETTO",
+        "PROIETTORE LED",
+        "STRISCIA LED",
+        "LAMPADINA LED",
+        "LED IC228",
+        "EFFETTO GHIACCIO",
+        "FILAMENTO 4W",
+        "LAMPADA RADIANTE",
+        "INFRAROSSI",
+        "RGBNW",
+        "5050 60LED"
+      ]
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Conserve e scatolame",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "TONNO"
+        ],
+        [
+          "BUSTA",
+          "OLIO",
+          "SCATOL*",
+          "LATTA",
+          "LATTIN*",
+          "SOTT OLIO",
+          "SCUDO",
+          "RIVIERA",
+          "RIO MARE",
+          "CALLIPO",
+          "NOSTROMO",
+          "ASDOMAR",
+          "MAREBLU"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il tonno in busta, in olio o in scatola e' drogheria, non pesce lavorato. Il tonno fresco o decongelato (FIL.TONNO A PINNE GIALLE, YFT) non porta nessuno di questi segni e resta nel pesce."
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Pesce surgelato",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "OMBRIN*"
+        ],
+        [
+          "FILETT*",
+          "FIL"
+        ],
+        [
+          "ATLANTIC*",
+          "BOCCAD*",
+          "ARGYROSOMUS"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova. Il cliente ha scelto di spostarci SOLO i filetti della sua lista (ombrina atlantico, ombrina boccadoro), non tutto il pesce IQF: l'ombrina intera resta Pesce fresco."
+    },
+    {
+      "categoria": "Pesce",
+      "sottocategoria": "Pesce surgelato",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "ORATA",
+          "ORARA"
+        ],
+        [
+          "FILETT*",
+          "FIL"
+        ],
+        [
+          "IQF"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): filetto di orata IQF (ORARA com'e' scritto nella richiesta). L'orata intera e i FILETTI DI ORATA senza IQF restano dove erano."
+    },
+    {
+      "categoria": "Ortofrutta",
+      "sottocategoria": "Ortofrutta lavorata e IV gamma",
+      "classe": "merce",
+      "any": [
+        "WAKAME"
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): l'alga wakame (insalata di alghe pronta) non e' una conserva ittica. ALGA da sola resta nelle conserve."
+    },
+    {
+      "categoria": "Pane e prodotti da forno",
+      "sottocategoria": "Pane e focacce",
+      "classe": "merce",
+      "any": [
+        "CORNETTI SALATI",
+        "CORNETTO SALATO"
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): i cornetti salati sono pane, non fritti surgelati. Priorita' 20 perche' CORNETTO porta la colazione a 10. CORNETTINI SALATI non e' stato chiesto e resta nei fritti."
+    },
+    {
+      "categoria": "Pane e prodotti da forno",
+      "sottocategoria": "Colazione e pasticceria da forno",
+      "classe": "merce",
+      "any": [
+        "COR REB"
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): FA COR REB CEREALI VUOTO e' un cornetto, non un gelato: COR REB tolto dal gelato confezionato."
+    },
+    {
+      "categoria": "Gelateria e dessert",
+      "sottocategoria": "Semilavorati e decorazioni",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "TART",
+          "TARTEL*"
+        ],
+        [
+          "TONDA",
+          "TONDE"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la tartelletta tonda e' un semilavorato, non colazione. Le altre tartellette restano in colazione."
+    },
+    {
+      "categoria": "Farine e pasta",
+      "sottocategoria": "Pasta surgelata",
+      "classe": "merce",
+      "any": [
+        "SCRIGN*"
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova: gli scrigni (di burrata) sono pasta surgelata, non fresca."
+    },
+    {
+      "categoria": "Drogheria",
+      "sottocategoria": "Snack e frutta secca",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "CHIPS",
+          "POPCHIPS"
+        ],
+        [
+          "POP",
+          "POI",
+          "CIUFFO",
+          "TRASPARENT*",
+          "POPCHIPS"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): le pop chips sono snack. CHIPS da solo non basta: le gocce di cioccolato (CHOCOLATE CHIPS) non sono snack."
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Preparati di carne",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "FESA"
+        ],
+        [
+          "TACCHIN*"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la fesa di tacchino e' un preparato di carne, non bovino: FESA da sola resta nel bovino."
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Avicolo",
+      "classe": "merce",
+      "any": [
+        "GRAN MILANESE",
+        "GRAND MILANESE"
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la Gran Milanese e' pollo impanato: va nel pollo, non nei fritti."
+    },
+    {
+      "categoria": "Latticini",
+      "sottocategoria": "Latte, panna e burro",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "YOGURT",
+          "YOGHURT"
+        ],
+        [
+          "GRECO"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): lo yogurt greco finiva nei vini per GRECO e BIANCO. Ristretto allo yogurt greco: YOGURT nudo compare anche nei gelati e nei semilavorati, che non vanno spostati."
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Bibite e soft drink",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "BICCHIER*"
+        ],
+        [
+          "GRAPPA",
+          "AMARO",
+          "AMARI"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): i bicchieri grappa e amaro vanno fra le bibite, per scelta esplicita del cliente (domanda del 30/09): la grappa e l'amaro in bottiglia restano liquori, i bicchieri di plastica restano monouso."
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Succhi, te e latti vegetali",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "SOIA",
+          "SOY*"
+        ],
+        [
+          "DRINK",
+          "BEVANDA"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la bevanda di soia e' un latte vegetale."
+    },
+    {
+      "categoria": "Non food",
+      "sottocategoria": "Monouso e packaging",
+      "classe": "nonfood",
+      "gruppi": [
+        [
+          "KIT"
+        ],
+        [
+          "CAMPARI"
+        ]
+      ],
+      "priorita": 20,
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il kit Campari soda sono bicchieri, non una bibita: SODA la mandava fra le bibite."
+    }
+  ],
+  "nota_priorita": "PERCHE' ESISTE `priorita` (23/09, D-062). 'Vince la prima che aggancia' fa decidere la categoria alla POSIZIONE NEL FILE invece che al prodotto. Caso reale: 'VASETTO GELATO AL FIORDILATTE VAR. ALLA FRAGOLA...' finiva in Latticini > Paste filate, perche' FIORDILATTE sta nella regola dei latticini e GELATO/VASETTO in quella della gelateria, che viene dopo. Nessuna delle due regole era sbagliata. IL CRITERIO, IN UNA RIGA: la FORMA del prodotto batte l'INGREDIENTE o il GUSTO. Un vasetto di gelato al fiordilatte e' gelato; un panino al latte e' pane; un te al limone e' una bevanda; una crema al caffe' per gelateria e' un semilavorato, non caffe'. Il gusto non decide il reparto. SCALA USATA: 0 = regola normale (la quasi totalita'). 10 = forma/formato del prodotto finito che deve battere l'ingrediente citato nella descrizione. 20 = natura contabile che deve battere la merceologia (un cespite resta un cespite anche se la riga nomina acciaio). NON si riordinano le regole per ottenere lo stesso effetto: spostare Gelateria prima di Latticini farebbe diventare dessert una mozzarella con una parola di dolce nella riga, e l'esito dipenderebbe da un ordinamento che nessuno puo' tenere corretto a mano su 77 regole. La priorita' e' dichiarata, leggibile e testata caso per caso in scripts/check_merceo.js."
+}

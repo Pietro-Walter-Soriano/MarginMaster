@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@vercel/blob": "^2.8.0",
+    "jsdom": "^30.0.1",
+    "pg": "^8.23.0"
+  },
+  "devDependencies": {
+    "vercel": "^59.16.0"
+  }
+}

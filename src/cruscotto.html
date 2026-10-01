@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meduza · Cruscotto di controllo</title>
+<script>
+/* TEMA CHIARO / SCURO, scelto dall'utente e ricordato dal browser (localStorage: vale per
+   quel browser su quel dispositivo, non segue l'utente sul telefono).
+   Sta QUI, prima del CSS e del body: letto piu' tardi, la pagina si dipingerebbe scura e
+   poi cambierebbe sotto gli occhi. Senza una scelta salvata resta lo scuro, cioe' il
+   cruscotto come il cliente lo conosce.
+   try/catch ovunque: in navigazione privata o con i dati del sito bloccati localStorage
+   lancia, e un tema che non si salva non deve impedire al cruscotto di partire. */
+(function () {
+"use strict";
+var K = "meduza.tema", R = document.documentElement;
+var leggi = function () {
+  try { return localStorage.getItem(K) === "chiaro" ? "chiaro" : "scuro"; } catch (e) { return "scuro"; }
+};
+var etichetta = function () {
+  var b = document.getElementById("tema");
+  if (!b) return;
+  var t = R.getAttribute("data-tema") === "chiaro" ? "Passa al tema scuro" : "Passa al tema chiaro";
+  b.title = t; b.setAttribute("aria-label", t);
+};
+var applica = function (tema) {
+  if (tema === "chiaro") R.setAttribute("data-tema", "chiaro"); else R.removeAttribute("data-tema");
+  etichetta();
+  /* Il CSS cambia da solo; i grafici no, sono pixel gia' dipinti. Si ridisegnano SOLO loro:
+     un render() intero rifarebbe la vista e perderebbe una scheda di Tracciabilita'
+     compilata a meta'. `__ridisegna` lo appende chi disegna (chart() e il grafico Referenze). */
+  var cv = document.querySelectorAll("canvas");
+  for (var i = 0; i < cv.length; i++)
+    if (typeof cv[i].__ridisegna === "function") try { cv[i].__ridisegna(); } catch (e) {}
+};
+applica(leggi());
+document.addEventListener("DOMContentLoaded", function () {
+  etichetta();
+  var b = document.getElementById("tema");
+  if (b) b.onclick = function () {
+    var nuovo = R.getAttribute("data-tema") === "chiaro" ? "scuro" : "chiaro";
+    try { localStorage.setItem(K, nuovo); } catch (e) {}
+    applica(nuovo);
+  };
+});
+/* cambiato in un'altra scheda dello stesso browser: si allinea anche questa */
+window.addEventListener("storage", function (e) {
+  if (e.key === K) applica(e.newValue === "chiaro" ? "chiaro" : "scuro");
+});
+})();
+</script>
+<style>
+:root{
+  --bg:#0d1117; --panel:#151b23; --panel2:#1b232d; --line:#28313d;
+  --tx:#e6edf3; --tx2:#9aa7b4; --tx3:#6b7885;
+  --ok:#3fb950; --warn:#d29922; --bad:#f85149; --acc:#58a6ff; --acc2:#bc8cff;
+  --r:10px;
+  /* Superfici delle tabelle e delle barre. Erano colori scritti nelle regole: diventano
+     variabili con lo STESSO valore, cosi' lo scuro resta identico al pixel e il tema chiaro
+     cambia solo queste righe (vedi in fondo), senza duplicare le regole delle schedine. */
+  --riga:#1e2631; --hov:#1a222c; --pari:#12181f; --traccia:#232c37; --bordo-h:#3d4a5a;
+  --sosp:#2a1a0a; --sosp-h:#33220c; --sosp-b:#4a1f24;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{padding:0 0 60px}
+.wrap{max-width:1400px;margin:0 auto;padding:0 18px}
+
+.demo{background:linear-gradient(90deg,#3d2b00,#4a3300);border-bottom:1px solid #6b4c00;
+  color:#ffd479;text-align:center;padding:7px 12px;font-size:12.5px}
+.demo b{color:#ffe9b0}
+.demo.reale{background:linear-gradient(90deg,#052e16,#04361b);border-bottom-color:#1a7f37}
+.demo.reale b{color:#7ee787}
+/* `hidden` deve vincere su qualunque display dichiarato dalle classi qui sopra: la banda
+   nasce nascosta e la scopre l'app quando SA cosa scriverci (vedi il commento sul <div>). */
+[hidden]{display:none!important}
+
+/* Cerchietto di caricamento. Sostituisce la frase "Carico i dati…": un riquadro con del
+   testo, in cima alla pagina e per un secondo, si legge come un avviso e fa sembrare il
+   prodotto in avaria. Una rotella dice la stessa cosa ("sto lavorando") senza affermare
+   niente. I MESSAGGI DI ERRORE restano testo: quelli vanno letti. */
+.spinner{width:24px;height:24px;border:2px solid var(--line);border-top-color:var(--acc);
+  border-radius:50%;animation:rot .8s linear infinite;margin:0 auto}
+@keyframes rot{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+
+header{padding:22px 0 14px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.hrow{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;justify-content:space-between}
+h1{margin:0;font-size:26px;letter-spacing:-.4px;display:flex;align-items:center;gap:10px}
+h1 .dot{width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+/* il logo e' nero su trasparente: nello scuro va reso bianco, nel chiaro resta com'e' */
+.logo{height:38px;filter:brightness(0) invert(1);vertical-align:middle;margin-right:10px}
+.trow{display:flex;align-items:center;gap:14px}
+/* sul telefono il bottone toglie 46 px al titolo: "Cruscotto di controllo" scende sotto il
+   logo in una riga sola, invece di spezzarsi in tre accanto al logo */
+@media(max-width:620px){.trow{align-items:flex-start}.trow h1{flex-wrap:wrap;row-gap:2px}.trow .tema{margin-top:3px}}
+/* Bottone del tema. L'icona la sceglie il CSS dall'attributo su <html>, non il JS: cosi'
+   e' gia' giusta al primo disegno. Il sole nello scuro ("accendi la luce"), la luna nel chiaro. */
+.tema{flex:none;width:32px;height:32px;border-radius:50%;padding:0;cursor:pointer;
+  background:var(--panel);border:1px solid var(--line);color:var(--tx2);
+  display:inline-flex;align-items:center;justify-content:center}
+.tema:hover{border-color:var(--acc);color:var(--tx)}
+.tema:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tema svg{width:16px;height:16px}
+.tema .luna{display:none}
+.sub{color:var(--tx3);font-size:12.5px;margin-top:4px}
+
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg button{background:none;border:0;color:var(--tx2);padding:9px 14px;font:inherit;font-size:12.5px;
+  cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button:hover{background:var(--panel2);color:var(--tx)}
+.seg button.on{background:var(--acc);color:var(--su-acc,#06101d);font-weight:600}
+.seg button.off{opacity:.45}
+
+/* Periodo a calendario. Sta accanto ai preset e non al loro posto: i preset sono la
+   risposta a "come va adesso", il calendario a "com'e' andato agosto". */
+.perrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cal{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--r);padding:5px 8px}
+.cal.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.cal label{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.cal input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+  border-radius:6px;padding:5px 7px;font:inherit;font-size:12.5px;color-scheme:dark}
+.cal input[type=date]:focus{outline:none;border-color:var(--acc)}
+.cal button{background:var(--panel2);border:1px solid var(--line);color:var(--tx2);border-radius:6px;
+  padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+.cal button:hover{border-color:var(--acc);color:var(--tx)}
+.cal button.ghost{padding:5px 8px;color:var(--tx3)}
+#pernota{margin-top:5px;font-size:11.5px;color:var(--warn);min-height:0}
+#pernota:empty{display:none}
+/* Sotto i 640px il selettore di periodo sforava la viewport (misurato: 458px di contenuto
+   su 390px di schermo) e faceva scorrere IN ORIZZONTALE l'intera pagina. Una tabella resa
+   a schedine non serve a niente se e' la pagina intera a scorrere di lato. */
+@media(max-width:640px){.cal{width:100%;justify-content:space-between}
+  .cal input[type=date]{flex:1;min-width:0}
+  #perbox{width:100%}
+  .seg{flex-wrap:wrap}
+  .seg button{flex:1 1 auto;min-width:32%}
+  .perrow{width:100%}}
+
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 24px}
+nav button{background:var(--panel);border:1px solid var(--line);color:var(--tx2);border-radius:99px;
+  padding:7px 15px;font:inherit;font-size:12.5px;cursor:pointer}
+nav button:hover{border-color:var(--bordo-h);color:var(--tx)}
+nav button.on{background:var(--tx);color:var(--bg);border-color:var(--tx);font-weight:600}
+nav button.spente{border-style:dashed;color:var(--tx3)}
+nav .spente-l{display:contents}
+nav .spente-l[hidden]{display:none!important}
+
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1080px){.g4{grid-template-columns:repeat(2,1fr)}.g3,.g2{grid-template-columns:1fr}}
+@media(max-width:640px){.g4{grid-template-columns:1fr}}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.card h3{margin:0 0 2px;font-size:13px;font-weight:600;color:var(--tx2)}
+.card .hint{color:var(--tx3);font-size:11.5px;margin-bottom:12px}
+
+.kpi .lab{color:var(--tx3);font-size:11.5px;text-transform:uppercase;letter-spacing:.6px}
+.kpi .val{font-size:27px;font-weight:650;letter-spacing:-.7px;margin:6px 0 2px;
+  font-variant-numeric:tabular-nums}
+.kpi .dl{font-size:12px;color:var(--tx3)}
+.up{color:var(--ok)}.dn{color:var(--bad)}.fl{color:var(--tx3)}
+
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:right;color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.5px;
+  font-weight:600;padding:0 14px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+/* Celle piu' ampie. Prima era `padding:8px 0`: zero respiro ORIZZONTALE, quindi su una
+ * tabella da 12 colonne i numeri di due colonne adiacenti si toccavano e l'occhio non
+ * capiva dove finiva un valore e dove iniziava il successivo. Il problema non era la
+ * densita' verticale, era la mancanza di gutter. */
+td{padding:12px 16px;border-bottom:1px solid var(--riga);text-align:right;font-size:13.5px;
+  white-space:nowrap;line-height:1.5}
+/* I bordi esterni non devono rientrare: la prima e l'ultima colonna restano a filo card. */
+th:first-child,td:first-child{padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:var(--hov)}
+td.p{color:var(--tx2)}
+/* Righe alternate: su elenchi lunghi (90+ alert) e' cio' che tiene l'occhio sulla riga
+ * giusta mentre si scorre in orizzontale. */
+tbody tr:nth-child(even) td{background:var(--pari)}
+tbody tr:nth-child(even):hover td{background:var(--hov)}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+/* Prima colonna a capo e LIMITATA su OGNI tabella, non solo su `.tal`.
+   Misurato sull'elenco completo degli alert a 1400px di viewport: con `white-space:nowrap`
+   la sola colonna Prodotto prendeva 1358px e la tabella arrivava a 2896px, il doppio dello
+   schermo piu' largo. Il difetto non era la densita' delle celle: era una singola colonna
+   di testo che non andava mai a capo e trascinava tutte le altre fuori dallo schermo. */
+td:first-child{white-space:normal;min-width:170px;max-width:340px;overflow-wrap:anywhere}
+th:first-child{white-space:normal}
+/* `overflow-wrap:anywhere` e non `break-word`: `break-word` manda a capo fra le PAROLE, e
+   una stringa senza spazi resta un blocco unico. Trovato misurando a 390px sulla sezione
+   Acquisti: la riga tecnica `DHGDGE8Z,DHGFFDGQ,DHGFGJ3C,DHGFHAXL,` (36 caratteri, zero
+   spazi) e' larga 351px in una cella da 286 e da sola faceva scorrere di lato la PAGINA
+   INTERA (403px su 390). Il `max-width` non basta: limita il box, non il contenuto.
+   Vale anche da schedina, dove la prima cella e' il titolo e non ha nessuno scorrimento
+   dietro cui nascondersi. Un codice fornitore, un idSdi o un IBAN sono esattamente questo
+   caso, quindi la regola sta qui e non in una vista. */
+/* Anche la ragione sociale e' testo lungo: a capo, ma piu' stretta del prodotto.
+   Allineata a SINISTRA, e per significato (`data-lab`) e non per posizione: un nome proprio
+   allineato a destra e mandato a capo si legge come una colonna di numeri disallineati.
+   Con `nth-child(2)` la regola avrebbe colpito anche le tabelle in cui la seconda colonna
+   e' un importo, spostando a sinistra dei numeri che devono restare incolonnati. */
+td:nth-child(2){white-space:normal;max-width:210px;overflow-wrap:break-word}
+/* Seconda colonna: `break-word`, NON `anywhere`. Qui il contenuto e' una ragione sociale,
+   cioe' parole vere: misurato a 1500px, con `anywhere` 97 nomi su 120 venivano spezzati a
+   meta' lettera (`MAISONF/OOD`, `LANDRISC/INA`) perche' la regola rompe appena conviene,
+   non solo quando serve; con `break-word` zero rotture e nessuno sforo a 390px (misurato su
+   4 sezioni). La differenza fra le due colonne e' voluta: nella prima possono arrivare
+   codici senza spazi che `break-word` non spezzerebbe affatto. */
+th[data-lab="Fornitore"],td[data-lab="Fornitore"],
+th[data-lab="Categoria"],td[data-lab="Categoria"]{text-align:left}
+
+/* Prima colonna e intestazione ADESIVE, solo sopra la soglia delle schedine.
+   Dove resta scorrimento orizzontale il problema vero non e' scorrere: e' che scorrendo si
+   perde di vista IL NOME DEL PRODOTTO e la riga diventa una fila di numeri senza soggetto
+   — esattamente cio' che rende illeggibile una tabella da 12 colonne. Con la prima colonna
+   ferma a sinistra e l'intestazione ferma in alto, ogni numero conserva riga e colonna.
+   Nessun JS, nessuno stato da risincronizzare a ogni render. */
+@media(min-width:861px){
+  table.rsp th:first-child,table.rsp td:first-child{position:sticky;left:0;z-index:1;
+    background:var(--panel)}
+  table.rsp tbody tr:nth-child(even) td:first-child{background:var(--pari)}
+  table.rsp tbody tr:hover td:first-child{background:var(--hov)}
+  table.rsp tbody tr.rw td:first-child{background:var(--sosp)}
+}
+/* NON si aggiunge un'intestazione adesiva verticale: misurato, non funzionerebbe. `.tw` ha
+   `overflow-x:auto` per lo scorrimento laterale, quindi diventa il contenitore di
+   scorrimento del `sticky` e `top:0` si aggancia a lui, non alla finestra: scorrendo la
+   PAGINA il thead se ne va comunque (provato: sale di 300px su 300 di scroll). Sarebbe una
+   riga di CSS che si crede attiva — la stessa categoria del test verde che non guarda
+   niente. Su mobile il problema non esiste: l'etichetta e' dentro ogni cella. */
+
+.mini{height:5px;background:var(--traccia);border-radius:3px;overflow:hidden;min-width:60px}
+.mini i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.2px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600}
+.pill.a{background:#3d1518;color:#ff9b95}
+.pill.m{background:#3a2d05;color:#ffd479}
+.pill.g{background:#0f2e17;color:#7ee394}
+
+canvas{display:block;width:100%}
+.lg{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--tx2)}
+.lg span{display:flex;align-items:center;gap:6px}
+.lg i{width:9px;height:9px;border-radius:2px}
+
+section{display:none}
+section.on{display:block}
+.sh{font-size:17px;font-weight:600;margin:26px 0 4px;letter-spacing:-.2px}
+.sh:first-child{margin-top:0}
+.sd{color:var(--tx3);font-size:12.5px;margin-bottom:14px}
+.mod{display:inline-block;background:var(--panel2);border:1px solid var(--line);color:var(--tx3);
+  font-size:10.5px;padding:1px 7px;border-radius:5px;margin-left:8px;vertical-align:middle;font-weight:600}
+
+select,input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+  border-radius:7px;padding:7px 10px;font:inherit;font-size:12.5px}
+label.fl2{display:block;color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.sl{margin-bottom:16px}
+.sl .r{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px}
+.sl .r b{font-variant-numeric:tabular-nums}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--tx);border-radius:7px;
+  padding:8px 14px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn:hover{border-color:var(--bordo-h)}
+
+.ce tr.tot td{font-weight:700;color:var(--tx);border-top:1px solid var(--line);border-bottom:0;font-size:14px}
+.ce tr.ind td:first-child{padding-left:18px;color:var(--tx3);font-size:12.5px}
+
+.note{background:#1a1408;border:1px solid #4a3a08;border-left:3px solid var(--warn);
+  border-radius:8px;padding:12px 14px;font-size:12.5px;color:#e8d5a8;margin-bottom:14px}
+.note b{color:#ffd479}
+
+/* ---------------------------------------------------- ALERT: leggibilita' (D-045)
+   Niente colori nuovi: si riusa la palette. Cio' che cambia e' la GERARCHIA. */
+.sm{font-size:10.5px;line-height:1.35}
+td .sm{margin-top:1px}
+/* barra d'impatto: rende confrontabile a colpo d'occhio cio' che una colonna di euro
+   incolonnati non rende. La larghezza e' proporzionale, non simbolica. */
+.ibar{width:88px;height:7px;background:var(--riga);border-radius:99px;overflow:hidden;display:inline-block;
+  vertical-align:middle}
+.ibar span{display:block;height:100%;border-radius:99px}
+/* riga di contesto sul periodo: informativa, non un allarme (per quello c'e' .note) */
+.pbar{background:var(--panel);border:1px solid var(--line);border-left:2px solid var(--acc);
+  border-radius:8px;padding:8px 12px;font-size:12px;color:var(--tx3)}
+.pbar b{color:var(--tx2)}
+.pbar .wr{color:var(--warn)}
+.cardw{border-left:3px solid var(--warn)}
+/* riga evidenziata in tabella: i sospetti restano riconoscibili anche nell'elenco lungo */
+tbody tr.rw td{background:var(--sosp)}
+tbody tr.rw:hover td{background:var(--sosp-h)}
+/* prima colonna a capo: i nomi prodotto in fattura sono lunghi e con nowrap la tabella
+   scrollava in orizzontale su ogni riga, che e' il motivo per cui non si leggeva. */
+table.tal td:first-child{min-width:190px;max-width:330px}
+
+/* ============ TABELLE SU MOBILE (Alert, 12 colonne) ============================
+ * Il difetto segnalato da Walter: su telefono la tabella Alert non si legge. Allargare
+ * le celle non basta e da solo peggiora — 12 colonne larghe su 380px di schermo sono
+ * 12 colonne che stanno FUORI dallo schermo, con lo scroll orizzontale come unico modo
+ * di leggere una riga: si perde di vista il nome del prodotto appena si cerca il prezzo,
+ * cioe' esattamente l'informazione che serve accanto al numero.
+ *
+ * Quindi sotto i 640px la tabella smette di essere una tabella e ogni riga diventa una
+ * schedina: intestazione a sinistra (dall'attributo `data-lab` che mette `tbl()`), valore
+ * a destra. Niente scroll orizzontale, ogni numero resta accanto alla sua etichetta.
+ *
+ * Perche' `data-lab` e non JS: l'attributo si scrive una volta in `tbl()` e il CSS lo
+ * mostra solo dove serve. Un layout ricostruito in JS andrebbe risincronizzato a ogni
+ * render() e a ogni cambio di periodo (D-045: gli stessi motivi per cui gli approfondimenti
+ * usano <details> nativo). Su desktop `data-lab` e' inerte e non costa niente.
+ *
+ * Soglia a 860px e non a 640: misurato a 700px (telefono in orizzontale, tablet piccolo)
+ * la tabella restava una tabella e occupava 2896px, cioe' lo stesso difetto della
+ * segnalazione originale spostato di sessanta pixel. La soglia va messa dove la tabella
+ * smette di STARCI, non dove finisce la definizione di "telefono". */
+@media(max-width:860px){
+  table.rsp{display:block}
+  table.rsp thead{display:none}                 /* le etichette sono nelle celle */
+  table.rsp tbody,table.rsp tr,table.rsp td{display:block;width:auto}
+  table.rsp tr{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;margin-bottom:12px}
+  table.rsp tbody tr:nth-child(even) td,table.rsp tbody tr:hover td{background:none}
+  table.rsp td{padding:8px 0;border-bottom:1px solid var(--riga);text-align:right;font-size:14px;
+    white-space:normal;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;
+    justify-content:flex-end;min-width:0;max-width:none}
+  /* La riga secondaria (la data sotto un prezzo) va A CAPO, non accanto al valore: da
+     schedina finiva sulla stessa riga spinta a destra e si leggeva come un secondo dato
+     della colonna. Su desktop resta un <div> sotto il numero, come e' sempre stata. */
+  table.rsp td .sm{flex:1 1 100%;text-align:right;color:var(--tx3)}
+  table.rsp td:last-child{border-bottom:0}
+  /* l'etichetta della colonna, ripetuta su ogni riga: e' cio' che rende la scheda leggibile.
+     `margin-right:auto` invece di `justify-content:space-between`: quando il valore e' lungo
+     (una ragione sociale, un idSdi) va a capo, e con space-between la riga a capo restava
+     incollata a SINISTRA, cioe' sotto l'etichetta e fuori dall'incolonnamento dei valori.
+     Con etichetta spinta a sinistra e giustificazione a destra ogni valore, anche a capo,
+     resta allineato alla colonna dei valori. */
+  table.rsp td::before{content:attr(data-lab);color:var(--tx3);font-size:11px;
+    text-transform:uppercase;letter-spacing:.5px;font-weight:600;text-align:left;
+    flex:0 1 auto;max-width:40%;margin-right:auto;white-space:normal;line-height:1.35}
+  table.rsp td[data-lab=""]::before{display:none}
+  /* prima cella = titolo della scheda: nome prodotto a piena larghezza, senza etichetta */
+  table.rsp td:first-child{display:block;font-size:15px;font-weight:600;line-height:1.35;
+    padding:0 0 9px;margin-bottom:3px;text-align:left;max-width:none;min-width:0;
+    border-bottom:1px solid var(--line);position:static}
+  table.rsp td:first-child::before{display:none}
+  /* la riga sospetta resta riconoscibile anche da schedina */
+  table.rsp tbody tr.rw{background:var(--sosp);border-color:var(--sosp-b)}
+  table.rsp tbody tr.rw td{background:none}
+  .tw{overflow-x:visible}
+  /* le barre proporzionali non hanno senso strette 8px in una schedina */
+  table.rsp .ibar{min-width:120px;flex:1 1 auto}
+  .dtb{padding:12px 12px 14px}
+}
+
+/* blocchi richiudibili: il metodo serve a DIFENDERE il numero dopo averlo visto, non
+   a precederlo. <details> nativo = nessuno stato JS da risincronizzare a ogni render. */
+.dt{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-top:12px}
+.dt summary{cursor:pointer;padding:12px 16px;font-size:12.5px;color:var(--tx2);font-weight:600;
+  list-style:none;display:flex;align-items:center;gap:8px}
+.dt summary::-webkit-details-marker{display:none}
+.dt summary::before{content:"▸";color:var(--tx3);font-size:11px;transition:transform .12s}
+.dt[open] summary::before{transform:rotate(90deg)}
+.dt summary:hover{color:var(--tx)}
+.dt[open] summary{border-bottom:1px solid var(--line)}
+.dtb{padding:14px 16px 16px}
+.dtb .sd:last-of-type{margin-bottom:0}
+/* Sezioni richiudibili di Articoli e Alert prezzi (30/09): chiuse di default, freccia grande
+   nel colore d'accento, tutta la riga del titolo e' cliccabile. */
+.sez{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-top:14px}
+.sez>summary{cursor:pointer;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;
+  padding:14px 16px;font-size:15px;font-weight:700;color:var(--tx);border-radius:var(--r)}
+.sez>summary::-webkit-details-marker{display:none}
+.sez>summary:hover{background:var(--panel2)}
+.sez[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r) var(--r) 0 0}
+.sez-f{flex:0 0 28px;height:28px;border-radius:50%;background:var(--acc);display:inline-flex;
+  align-items:center;justify-content:center}
+.sez-f::before{content:"";width:8px;height:8px;border-right:2.5px solid var(--su-acc,#06101d);
+  border-bottom:2.5px solid var(--su-acc,#06101d);transform:translateX(-2px) rotate(-45deg);transition:transform .15s}
+.sez[open]>summary .sez-f::before{transform:translateY(-2px) rotate(45deg)}
+.sez-t{flex:1 1 auto;min-width:0}
+.sez-m{font-size:12px;font-weight:400;color:var(--tx2)}
+.sez-b{padding:14px 16px 16px}
+/* «i» dei riquadri (30/09): tocco o clic apre la spiegazione dentro la card. */
+.kpi-i{position:relative}
+.kpi-i .lab{padding-right:30px}
+.kinfo>summary{position:absolute;top:10px;right:10px;width:24px;height:24px;border-radius:50%;
+  border:1.5px solid var(--acc);color:var(--acc);font:italic 700 14px/21px Georgia,'Times New Roman',serif;
+  text-align:center;cursor:pointer;list-style:none;user-select:none}
+.kinfo>summary::-webkit-details-marker{display:none}
+.kinfo>summary:hover,.kinfo[open]>summary{background:var(--acc);color:var(--su-acc,#06101d)}
+.kinfo-t{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--tx2)}
+.gapb{background:#1c1114;border:1px solid #4a1f24;border-left:3px solid var(--bad);
+  border-radius:8px;padding:12px 14px;font-size:12.5px;color:#f0c8c5;margin-bottom:14px}
+.gapb b{color:#ff9b95}
+footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
+  color:var(--tx3);font-size:11.5px;text-align:center}
+
+/* ---------------------------------------------------------- COCKPIT */
+.ck-top{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;
+  flex-wrap:wrap;margin-bottom:22px}
+.ck-t{font-size:19px;font-weight:600;letter-spacing:-.2px}
+.ck-s{color:var(--tx3);font-size:12.5px;margin-top:3px;font-variant-numeric:tabular-nums}
+.ck-lights{display:flex;gap:7px;flex-wrap:wrap}
+.ck-lamp{font:600 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.7px;padding:7px 10px;
+  border-radius:4px;background:#0c1015;border:1px solid #1e2631;color:#38424e}
+.ck-lamp.on.red{background:#2a0c0c;border-color:#8c2420;color:#ff8b85;
+  box-shadow:0 0 12px rgba(240,74,69,.4),inset 0 0 8px rgba(240,74,69,.15);
+  animation:blink 1.6s ease-in-out infinite}
+.ck-lamp.on.amb{background:#2a1f05;border-color:#8c6a12;color:#ffcf6b;
+  box-shadow:0 0 12px rgba(224,160,32,.3),inset 0 0 8px rgba(224,160,32,.12)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.5}}
+
+.ck-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ck-sec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
+@media(max-width:1040px){.ck-row,.ck-sec{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.ck-row,.ck-sec{grid-template-columns:1fr}}
+
+.inst{background:linear-gradient(165deg,#151c24,#0c1116);border:1px solid #202932;
+  border-radius:14px;padding:13px 14px 12px;
+  box-shadow:0 6px 20px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.035)}
+.inst canvas{display:block;width:100%}
+.i-h{margin-bottom:9px;position:relative;padding-right:26px}
+.i-t{display:block;font-size:13px;font-weight:600;color:var(--tx);letter-spacing:-.1px}
+.i-s{display:block;color:#55616d;font-size:10.5px;margin-top:1px}
+/* pulsante info: sta nell'intestazione HTML, MAI dentro il vetro del quadrante (D-008) */
+.i-i{position:absolute;top:0;right:0;width:19px;height:19px;border-radius:50%;
+  background:#1b232c;border:1px solid #2c3742;color:#8e9daa;font:600 11px/1 ui-monospace,Menlo,monospace;
+  cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}
+.i-i:hover{background:var(--acc);border-color:var(--acc);color:#06101d}
+.i-i.on{background:var(--acc);border-color:var(--acc);color:#06101d}
+.i-x{display:none;margin:0 0 10px;padding:9px 11px;background:#0b1015;border:1px solid #263039;
+  border-left:2px solid var(--acc);border-radius:6px;color:#93a3b1;font-size:11.5px;line-height:1.55}
+.i-x.on{display:block}
+.i-x b{color:var(--tx)}
+.i-x .w{color:#e0a020}
+.i-b{margin-top:11px;padding-top:9px;border-top:1px solid #1a222b}
+.i-n{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px}
+.i-n span{color:var(--tx3);font-size:11px}
+.i-n b{font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+.i-n.sm{opacity:.58;margin-bottom:2px}
+.i-n.sm span,.i-n.sm b{font-size:10.5px;font-weight:500}
+.i-r{margin-top:7px;padding-top:6px;border-top:1px solid #161d25;color:#55616d;font-size:10.5px;
+  text-align:right}
+.i-r b{color:var(--tx2);font-variant-numeric:tabular-nums;font-size:11.5px}
+
+.ck-foot{margin-top:18px;padding:13px 15px;background:#0c1015;border:1px solid #1e2631;
+  border-radius:10px;color:var(--tx2);font-size:12.5px;line-height:1.6}
+.ck-foot b{color:var(--tx);font-variant-numeric:tabular-nums}
+.ck-note{margin-top:8px;padding-top:8px;border-top:1px solid #1a222c;color:#5c6875;font-size:11.5px}
+.ck-note b{color:#8b949e}
+
+/* ============================================================ TEMA CHIARO
+   Lo scuro e' il default e non ha attributo: tutto quello che sta sopra resta com'era.
+   Il chiaro ridefinisce le variabili e poche regole con colori scritti a mano. Le variabili
+   "solo chiaro" (--bd, --brd, --su-acc, --tx-bad, --cv-*) nello scuro NON esistono: li'
+   valgono i fallback gia' scritti nelle viste, cioe' l'aspetto di oggi. */
+:root[data-tema="chiaro"]{
+  --bg:#f6f8fa; --panel:#ffffff; --panel2:#f0f3f6; --line:#d0d7de;
+  --tx:#1f2328; --tx2:#57606a; --tx3:#656d76;
+  --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; --acc:#0969da; --acc2:#8250df;
+  --riga:#e4e8ec; --hov:#eef2f6; --pari:#f6f8fa; --traccia:#e4e8ec; --bordo-h:#8c959f;
+  --sosp:#fff1e0; --sosp-h:#ffe6c7; --sosp-b:#f2c7a0;
+  --bd:#d0d7de; --brd:#d0d7de; --su-acc:#ffffff; --tx-bad:#cf222e;
+  --cv-griglia:#e1e5ea; --cv-testo:#57606a; --cv-anello:#ffffff; --cv-arancio-tx:#bc4c00;
+  color-scheme:light}
+:root[data-tema="chiaro"] .logo{filter:none}
+:root[data-tema="chiaro"] .tema .sole{display:none}
+:root[data-tema="chiaro"] .tema .luna{display:inline}
+:root[data-tema="chiaro"] .demo{background:linear-gradient(90deg,#fff4d1,#fff8e1);border-bottom-color:#e3c25a;color:#6b4c00}
+:root[data-tema="chiaro"] .demo b{color:#4a3300}
+:root[data-tema="chiaro"] .demo.reale{background:linear-gradient(90deg,#dafbe1,#e6fbe9);border-bottom-color:#8fd19e;color:#1a4d2a}
+:root[data-tema="chiaro"] .demo.reale b{color:#116329}
+:root[data-tema="chiaro"] .pill.a{background:#ffebe9;color:#a40e26}
+:root[data-tema="chiaro"] .pill.m{background:#fff8c5;color:#7d4e00}
+:root[data-tema="chiaro"] .pill.g{background:#dafbe1;color:#116329}
+:root[data-tema="chiaro"] .note{background:#fff8e6;border:1px solid #f0d58a;border-left:3px solid var(--warn);color:#4d3b00}
+:root[data-tema="chiaro"] .note b{color:#7d4e00}
+:root[data-tema="chiaro"] .gapb{background:#fff0ef;border:1px solid #f5c2c0;border-left:3px solid var(--bad);color:#5c1a17}
+:root[data-tema="chiaro"] .gapb b{color:#a40e26}
+:root[data-tema="chiaro"] .cal input[type=date]{color-scheme:light}
+/* Spie del Cruscotto: la regola base prima, le accese dopo (stessa specificita' fra le due
+   accese e la base chiara: vince l'ultima scritta). */
+:root[data-tema="chiaro"] .ck-lamp{background:#eef1f4;border-color:#d0d7de;color:#8c959f}
+:root[data-tema="chiaro"] .ck-lamp.on.red{background:#ffebe9;border-color:#cf222e;color:#a40e26}
+:root[data-tema="chiaro"] .ck-lamp.on.amb{background:#fff8c5;border-color:#9a6700;color:#7d4e00}
+:root[data-tema="chiaro"] .ck-foot{background:var(--panel2);border-color:var(--line)}
+:root[data-tema="chiaro"] .ck-note{border-top-color:var(--line);color:var(--tx3)}
+:root[data-tema="chiaro"] .ck-note b{color:var(--tx2)}
+/* Gli strumenti del Cruscotto restano quadranti di vetro scuro anche nel chiaro: sono
+   disegnati come un cruscotto d'auto e i loro canvas hanno colori pensati sul nero. Qui
+   dentro si rimettono le variabili dello scuro. */
+:root[data-tema="chiaro"] .inst{
+  --tx:#e6edf3; --tx2:#9aa7b4; --tx3:#6b7885; --acc:#58a6ff;
+  --ok:#3fb950; --warn:#d29922; --bad:#f85149; --line:#28313d; --panel:#151b23; --panel2:#1b232d;
+  color:var(--tx)}
+/* ---------------------------------------------------------- MOBILE (D-071)
+   Misurato a 390px il 27/09: la prima schermata non conteneva NESSUN numero. Logo grande,
+   titolo su piu' righe, 17 schede di cui 11 spente e barrate. Qui: testata compatta, schede
+   spente raccolte in un solo bottone (views2.js), testo secondario mai sotto i 12px,
+   campi e bottoni da toccare di almeno 36px. */
+@media(max-width:640px){
+  .wrap{padding:0 12px}
+  header{padding:12px 0 10px;margin-bottom:12px}
+  h1{font-size:19px}
+  .logo{height:26px;margin-right:4px}
+  nav{margin:12px 0 16px}
+  nav button{padding:9px 13px;font-size:13px}
+  .sm,.sub{font-size:12px}
+  .card{padding:14px}
+  .kpi .val{font-size:24px}
+  .sh{font-size:16px;margin-top:20px}
+  section input[type=text],section input[type=number],section input[type=date],section select,.btn{min-height:36px}
+}
+</style>
+</head>
+<body>
+
+<!-- LA BANDA NASCE VUOTA E NASCOSTA, e la riempie l'app leggendo `meta.fonte`.
+     Prima l'HTML statico portava gia' scritto "AMBIENTE DIMOSTRATIVO — dati sintetici":
+     era il ramo prudente scelto quando il cruscotto ERA sintetico, ma nel modo servito
+     da database quel testo e' il PRIMO che il cliente vede a ogni caricamento, per il
+     secondo che passa fra l'HTML e la risposta di /api/dati. Su dati veri e' una bugia
+     con la faccia di un allarme: chi entra legge "nessun dato reale del locale" sopra i
+     propri numeri. Nascosta, l'unico testo possibile e' quello che l'app ha verificato.
+     Il ramo demo continua a dichiararsi, ma lo fa DOPO aver letto il payload. -->
+<div class="demo" id="banda" hidden></div>
+
+<!-- Stato del caricamento nel modo servito da DB. Vive nell'HTML e non lo crea il JS:
+     se il JS non parte affatto (rete, CSP, errore di sintassi) il cliente deve leggere
+     una frase, non trovare una pagina bianca. Nascosto nel modo single-file. -->
+<div id="boot" hidden></div>
+<style>
+/* Due stati, due vesti. ATTESA: solo la rotella, nessun riquadro — un pannello con bordo
+   e sfondo e' un oggetto che chiede di essere letto, e per un secondo di attesa non c'e'
+   niente da leggere. MESSAGGIO (`.msg`): il riquadro torna, perche' lo si legge davvero. */
+#boot{max-width:640px;margin:60px auto}
+#boot.msg{padding:16px 18px;background:var(--panel);border:1px solid var(--line);
+  border-left:2px solid var(--acc);border-radius:10px;color:var(--tx2);font-size:13px;line-height:1.6}
+#boot b{color:var(--tx);font-size:14px}#boot .bd{margin-top:7px;color:var(--tx3);font-size:12px}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="hrow">
+    <div>
+      <div class="trow">
+        <h1><span class="dot"></span><img src="/logo-tuka.png" alt="Tuka" class="logo"> <span style="color:var(--tx3);font-weight:400">· Cruscotto di controllo</span></h1>
+        <button type="button" id="tema" class="tema" title="Passa al tema chiaro" aria-label="Passa al tema chiaro"><svg class="sole" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="luna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      </div>
+      <div class="sub" id="hsub">—</div>
+    </div>
+    <div id="perbox">
+      <label class="fl2">Periodo di analisi</label>
+      <div class="perrow">
+        <div class="seg" id="per"></div>
+        <div class="cal" id="cal">
+          <label for="d-da">Da</label>
+          <input type="date" id="d-da">
+          <label for="d-a">a</label>
+          <input type="date" id="d-a">
+          <button id="d-go" title="Applica l'intervallo scelto">Applica</button>
+          <button id="d-clr" class="ghost" title="Torna ai periodi predefiniti">✕</button>
+        </div>
+      </div>
+      <div id="pernota"></div>
+    </div>
+  </div>
+  <div id="al-att-box" style="display:none;padding:6px 0 2px">
+    <label class="fl2">Prodotti</label>
+    <div class="seg" id="al-att"></div>
+    <div id="al-att-nota" class="sd" style="margin-top:6px"></div>
+  </div>
+  <nav id="nav"></nav>
+</header>
+
+<section id="s-cockpit" class="on"></section>
+<section id="s-overview"></section>
+<section id="s-ce"></section>
+<section id="s-ricavi"></section>
+<section id="s-referenze"></section>
+<section id="s-promemoria"></section>
+<section id="s-acquisti"></section>
+<section id="s-alert"></section>
+<section id="s-magazzino"></section>
+<section id="s-foodcost"></section>
+<section id="s-sala"></section>
+<section id="s-costi"></section>
+<section id="s-confronto"></section>
+<section id="s-budget"></section>
+<section id="s-stress"></section>
+<section id="s-tracciabilita"></section>
+<section id="s-accessi"></section>
+
+</div>
+
+<script>
+/* `var` e non `const`: nel modo SERVITO DA DB il guscio arriva con DATA=null e lo
+   riempie dopo il fetch (D-035). Con `const` quella riassegnazione e' un TypeError,
+   e l'unico posto in cui si vedrebbe e' la pagina bianca del cliente. Nel modo
+   single-file il valore e' iniettato qui e non viene toccato da nessuno. */
+var DATA = /*__DATA__*/null;
+</script>
+<script>
+/*__BOOT__*/
+</script>
+<script>
+/*__APP__*/
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+[Unit]
+Description=Meduza: passata notturna Aruba -> XML -> classificazione -> database
+Documentation=file:///home/pi/.openclaw/workspace-meduza/scripts/notturno.sh
+# `network-online.target` nella sessione UTENTE non garantisce quasi niente (systemd-networkd-
+# wait-online e' un servizio di sistema), quindi la rete si aspetta davvero in ExecStartPre.
+# Qui resta come suggerimento di ordinamento, non come garanzia.
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/pi/.openclaw/workspace-meduza
+
+# ─────────────────────── PERCHE' DUE ATTESE PRIMA DI PARTIRE ───────────────────────
+# Questa unit esiste per recuperare le passate perse a Pi spento (Persistent=true nel
+# timer). Ma il recupero avviene POCHI SECONDI DOPO IL BOOT, ed e' l'unico momento in cui
+# entrambe le precondizioni del notturno possono mancare. Senza queste due attese il
+# recupero fallirebbe proprio nel caso per cui e' stato costruito, lasciando in
+# `tmp/notturno.stato.json` un `errore` che sembra un guasto di Aruba.
+#
+# 1. OROLOGIO. Il Pi NON HA RTC (`/dev/rtc` assente, `timedatectl` dice `RTC time: n/a`):
+#    all'avvio la data e' quella dell'ultimo spegnimento o un default di fabbrica. Il
+#    notturno sceglie la finestra di ingestione su `--giorni=30` a partire da ORA: con un
+#    clock indietro di mesi scaricherebbe la finestra sbagliata, e `payload_cache.verificato`
+#    (D-060) verrebbe timbrato con un timestamp falso — cioe' la colonna nata per dire la
+#    verita' sull'eta' dei dati mentirebbe. Si aspetta NTP, fino a 5 minuti.
+# 2. DNS/RETE. `scarica_xml.js` parla con auth.fatturazioneelettronica.aruba.it. Al boot
+#    l'interfaccia puo' non avere ancora un indirizzo. Si aspetta che il nome risolva.
+#
+# Entrambe non-fatali: allo scadere si parte comunque. Un notturno che TENTA e scrive un
+# errore diagnosticabile e' meglio di una unit che resta `failed` senza aver provato — e se
+# il Pi e' acceso da ore (caso normale delle 03:15) queste attese costano zero.
+ExecStartPre=/usr/bin/env bash -c 'for i in $(seq 1 60); do [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ] && exit 0; sleep 5; done; echo "ATTENZIONE: orologio non sincronizzato dopo 300s, parto comunque" >&2'
+ExecStartPre=/usr/bin/env bash -c 'for i in $(seq 1 30); do getent hosts auth.fatturazioneelettronica.aruba.it >/dev/null 2>&1 && exit 0; sleep 5; done; echo "ATTENZIONE: aruba non risolve dopo 150s, parto comunque" >&2'
+
+ExecStart=/usr/bin/env bash /home/pi/.openclaw/workspace-meduza/scripts/notturno.sh
+
+# La passata piena misurata sta sotto i 2 minuti (92s il 23/09) e il solo `sync.js` ne usa
+# 54. Il tetto e' largo perche' il collo di bottiglia e' Aruba, non il Pi: dopo giorni di
+# spegnimento la finestra di 30 giorni puo' contenere centinaia di XML da scaricare.
+# Serve comunque un tetto: lo script ha `flock` e una passata appesa terrebbe il lock,
+# facendo saltare in silenzio tutte le successive.
+TimeoutStartSec=30min
+
+# Il Pi fa anche altro (gateway OpenClaw, cron Kestrel del workspace finance). Il notturno
+# non ha nessuna urgenza: gira alle 3 di notte e nessuno lo aspetta. Stessa scelta di
+# cruscotto.service.
+Nice=10
+CPUWeight=20
+IOWeight=20

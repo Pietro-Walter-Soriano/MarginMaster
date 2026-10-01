@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# MEDUZA · L'UNICO HANDOFF, DETTO PRIMA DEL PUSH E NON DOPO.
+#
+# ============================ PERCHE' ESISTE ============================
+# Nel flusso da VS Code esiste **un solo** caso in cui il push non basta: se cambiano i file
+# che il CONTRATTO misura (le regole con cui si calcolano i numeri), i payload nel database
+# restano quelli calcolati dal codice di prima, e il build su Vercel si ferma — giustamente,
+# perche' l'alternativa e' un cruscotto con codice nuovo e numeri vecchi davanti al cliente.
+# Sbloccarlo richiede `node scripts/sync.js`, che gira SOLO sul Pi: ha i dati reali e le
+# credenziali, e quelli non attraversano la rete.
+#
+# Quel handoff e' irriducibile. Cio' che NON e' irriducibile e' **quando** lo si scopre.
+# Senza questo hook lo si scopre ~40 secondi dopo il push, dentro il log di un deploy
+# fallito, su una macchina che non puo' rimediare. Con questo hook lo si sa **prima**, con
+# scritto esattamente cosa chiedere al Pi.
+#
+# NON BLOCCA. Chiede conferma se il terminale e' interattivo, altrimenti avvisa e prosegue:
+# un hook che impedisce il push produrrebbe la reazione `--no-verify`, e da quel momento non
+# avviserebbe piu' nessuno. Il cancello vero sta nel build (D-049), qui c'e' solo l'avviso —
+# e un avviso che blocca smette di essere letto.
+#
+# ============================ MA TACERE NON E' MAI MUTO (corretto il 17/09) ============================
+# Prima versione: se non riusciva a leggere l'elenco dei sorgenti usciva 0 **senza stampare
+# niente**, cioe' byte per byte identico sul terminale al caso "ho guardato, e' tutto ok".
+# Misurato dalla macchina VS Code togliendo `node` dal PATH con due file del contratto nel
+# diff: zero output, uscita 0 — il caso esatto che questo hook esiste per intercettare.
+# E' il difetto che questo progetto documenta da se': **un verde puo' non aver guardato niente**
+# (identico a `check_contratto.js`, che il 16/09 usciva 0 con un warning quando non vedeva il
+# database). Tacere per non bloccare e' giusto; tacere senza distinguere "non ho guardato" da
+# "ho guardato" e' un'altra cosa, e la seconda e' peggio del non avere l'hook: dà fiducia falsa.
+# Ora ogni uscita anticipata **lo dichiara su stderr**, e nessuna di esse blocca il push.
+# Non e' teorico: non e' misurabile da qui se `node` sia nel PATH che VS Code usa quando si
+# premé Push. Se non c'e', la versione muta sarebbe stata silenziosa per sempre e nessuno lo
+# avrebbe scoperto.
+#
+# ============================ INSTALLAZIONE (una volta per macchina) ============================
+#   git config core.hooksPath .githooks
+# `.git/hooks/` non e' tracciato da git, quindi un hook messo la' vivrebbe su una macchina
+# sola: e' esattamente il difetto che questo progetto ha gia' pagato con `private/app.js`.
+# Qui l'hook e' **nel repo**, versionato, uguale sulle due macchine.
+
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 0
+
+# Ogni uscita anticipata passa da qui: dice PERCHE' non ha guardato, e non blocca. La riga
+# comincia con "pre-push:" perche' nel pannello Output → Git di VS Code i messaggi degli hook
+# si mescolano a quelli di git, e senza un prefisso non si capisce chi parla.
+salto() {
+  # Solo la PRIMA riga del motivo: uno stack trace di node in mezzo a un push nasconde il
+  # messaggio invece di spiegarlo, e qui serve una riga che si legga di sfuggita.
+  echo "  pre-push: controllo del contratto SALTATO — $(printf '%s' "$1" | head -1)" >&2
+  echo "  pre-push: (il cancello nel build resta attivo: se i numeri non combaciano, il" >&2
+  echo "            deploy si fermera' e il sito online restera' quello di adesso)" >&2
+  exit 0
+}
+
+# `node` serve per leggere l'elenco dei sorgenti. Si controlla PRIMA di usarlo: e' la
+# condizione che rendeva l'hook muto per sempre su una macchina senza node nel PATH.
+command -v node >/dev/null 2>&1 || salto "'node' non e' nel PATH di questo hook"
+
+# I file che il contratto misura. Si leggono da `config/contratto.js`, non si ricopiano qui:
+# un secondo elenco da tenere allineato a mano e' il difetto che D-049 ha chiuso (l'elenco
+# delle finestre viveva in quattro posti).
+# `2>&1` e non `2>/dev/null`: l'errore di node e' l'unica cosa che dice PERCHE' non si e'
+# potuto leggere il contratto, e mangiarlo era metà del difetto.
+SORGENTI="$(node -e '
+const C = require("./config/contratto.js");
+if (!Array.isArray(C.CLASSIFICAZIONE)) throw new Error("CLASSIFICAZIONE non e un array");
+console.log(["scripts/build_reale.js", "config/contratto.js"].concat(C.CLASSIFICAZIONE).join("\n"));
+' 2>&1)"
+if [ $? -ne 0 ] || [ -z "$SORGENTI" ]; then
+  salto "config/contratto.js non leggibile: ${SORGENTI:-nessun output}"
+fi
+
+# Cosa sta per essere spinto. `@{u}` e' cio' che il remoto ha già: se non c'e' upstream
+# (primo push di un branch) si guarda l'ultimo commit e basta.
+if git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
+  RANGE="@{u}..HEAD"
+else
+  RANGE="HEAD~1..HEAD"
+fi
+CAMBIATI="$(git diff --name-only "$RANGE" 2>&1)" || salto "git diff $RANGE non eseguibile: $CAMBIATI"
+# Diff vuoto e' un caso NORMALE (push senza commit nuovi), non un'anomalia: si esce zitti.
+[ -z "$CAMBIATI" ] && exit 0
+
+TOCCATI=""
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  if printf '%s\n' "$CAMBIATI" | grep -Fxq "$f"; then
+    TOCCATI="${TOCCATI}  · ${f}
+"
+  fi
+done <<< "$SORGENTI"
+
+[ -z "$TOCCATI" ] && exit 0
+
+echo
+echo "  ┌─────────────────────────────────────────────────────────────────────────┐"
+echo "  │  ATTENZIONE: questo push cambia il CONTRATTO dei numeri                  │"
+echo "  └─────────────────────────────────────────────────────────────────────────┘"
+echo
+echo "  Hai modificato file da cui dipendono i numeri a schermo:"
+printf '%s' "$TOCCATI"
+echo
+echo "  Quindi i payload nel database sono stati calcolati dal codice di PRIMA, e il"
+echo "  build su Vercel si fermera' (non pubblica: il sito resta quello di adesso, intatto)."
+echo
+echo "  COSA FARE: chiedi al Pi di lanciare"
+echo "      node scripts/sync.js"
+echo "  Serve il database e i dati reali, che stanno solo la'. Dopo il sync, il tuo push"
+echo "  di adesso pubblica da se': non serve rifarlo."
+echo
+
+# Conferma solo se c'e' un umano davanti. In CI o in un push automatico non si chiede niente:
+# una domanda senza nessuno che risponde e' un blocco travestito.
+# Col bottone Push/Sync di VS Code questa guardia e' FALSA: il box qui sopra finisce in
+# Output → Git, senza popup e senza domanda. Misurato dalla macchina Windows il 17/09. E'
+# accettato e scritto in AGENTS.md: in questo repo il push si fa da terminale, altrimenti
+# l'avviso c'e' ma va cercato. Fingere una domanda dove nessuno puo' rispondere sarebbe
+# peggio: bloccherebbe il push in un contesto senza tastiera.
+if [ -t 1 ] && [ -r /dev/tty ]; then
+  printf "  Pusho comunque? [S/n] "
+  read -r risposta </dev/tty || risposta="s"
+  case "${risposta:-s}" in
+    [nN]*) echo "  Push annullato. Nulla e' cambiato."; exit 1 ;;
+  esac
+else
+  echo "  (nessun terminale interattivo: non chiedo conferma. Se hai premuto Push da VS Code," >&2
+  echo "   questo avviso e' in Output → Git — in questo repo il push va fatto da terminale.)" >&2
+fi
+
+echo "  → push in corso. Ricordati del sync, o il deploy si fermera' al cancello."
+echo
+exit 0

@@ -1,0 +1,1899 @@
+/* MEDUZA — viste 3: referenze, costi per categoria, confronto A/B.
+   Queste 4 viste chiudono i requisiti espliciti del cliente che l'MVP non mostrava:
+   - segmentazione incassi per categoria/singola referenza con margine per centro
+   - suddivisione costi per categoria, % sui costi totali, % incidenza sui ricavi
+   - due finestre di ricerca distinte per confronto con gli anni precedenti */
+(function () {
+"use strict";
+const M = window.MEDUZA, D = M.D;
+const { eur, num, pct, kEur, esc, sum, byDesc, delta, dlHtml, chart, legend, bar, dIT } = M;
+const V = window.VIEWS = window.VIEWS || {};
+const card = V._card, canvasCard = V._canvasCard, tbl = V._tbl;
+/* Permessi di scrittura (D-072). Il LV2 di default vede i numeri ma non imposta i prezzi
+ * base, che spostano gli alert di tutti: il campo resta visibile, in sola lettura. Il
+ * divieto vero e' in /api/prezzi_base; qui si evita un campo che sembra salvare e non salva. */
+const PUO_BASE = M.puo ? M.puo("prezzi_base") : true;
+const PUO_PRM = M.puo ? M.puo("promemoria") : true;
+const RO_BASE = PUO_BASE ? "" : " readonly";
+const RO_PRM = PUO_PRM ? "" : " readonly";
+
+/* ============================================================ ARTICOLI */
+/* 30/09: via "Incassi per articolo", il segmenta per piatto/categoria/centro, la matrice
+   centro x categoria menu e i due grafici del menu, su richiesta del cliente. Leggevano
+   D.referenze, che sui dati veri e' vuoto finche' non arriva il POS (D3): erano sezioni
+   vuote. Quando il POS ci sara', il codice e' nella storia di git prima di questo commit. */
+V.referenze = function () {
+  const r = M.range(0);
+  const mb = merceoBlock(r);
+  const h = (mb.html || "") + codaBlock(r);
+
+  /* Esponi l'indice piatto globalmente: V.promemoria lo usa per recuperare cat/sub */
+  window._MEDUZA_INDICE = mb.indice;
+
+  return { html: h, after: function () {
+    const mba = merceoAfter(mb);
+    /* Aggancia salvataggio base + click dettaglio su tutti gli elementi della card merceologia */
+    const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
+    if (merceoCard) {
+      merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
+      agganciaBaseInputs(merceoCard);
+      if (mba && mba.apriDettaglio) {
+        agganciaRefClick(merceoCard, mb.indice, mba.apriDettaglio);
+      }
+    }
+  }};
+};
+
+/* ============================================ MERCEOLOGIA (4 livelli + macro) */
+/* Gerarchia MACRO › categoria › sottocategoria › gruppo › referenza sugli ACQUISTI.
+   Prima esisteva un solo livello piatto e la categoria era quella del fornitore:
+   l'Olio EVO comprato dall'ortofrutticolo veniva contato come Ortofrutta e ne
+   gonfiava il costo. Qui la categoria e' quella del PRODOTTO.
+
+   La MACRO non e' una classificazione nuova: e' un raggruppamento delle categorie,
+   e ogni categoria sta in UNA sola macro ⇒ la somma delle macro e' la spesa totale.
+   Serve a due cose concrete: leggere "quanto spendo di cibo" senza sommare 9 voci a
+   mente, e tenere ALTRO (utenze, servizi, cespiti, partite finanziarie) FUORI dal
+   food cost — e' l'errore che farebbe sembrare un costo di gestione un acquisto di
+   magazzino.
+
+   Il GRUPPO e' il quarto livello dentro la sottocategoria (Pesce › Molluschi
+   cefalopodi › Polpo) e arriva calcolato dal server sulla riga. Dove la
+   sottocategoria non ha dettaglio si salta il livello: uno strato con una sola voce
+   "—" e' rumore che assomiglia a un dato mancante.
+
+   Le EMOJI vengono dal dizionario in `config/merceologia.json` (D-033), non da un
+   `switch` qui: se vivessero nella vista, una categoria nuova nascerebbe senza icona
+   e nessun test lo direbbe. Qui si chiedono per nome e basta. */
+function merceoBlock(r) {
+  const cats = M.merceoAgg(r);
+  const tot = sum(cats, c => c.tot);
+  if (!cats.length) return "";
+  const macro = M.merceoPerMacro(cats);
+
+  /* Indice piatto di tutte le referenze con posizione gerarchica + emoji */
+  const indice = [];
+  for (const m of macro) {
+    for (const c of m.cats) {
+      for (const s of c.subs) {
+        const refs = s.grps.length === 1 && s.grps[0].k == null
+          ? s.refs
+          : s.grps.reduce((a, g) => a.concat(g.refs), []);
+        for (const rf of refs) {
+          /* La riga di tabella porta questa posizione come `data-i`: filtro fornitore e
+             A→Z leggono nome e fornitori dal dato, non da attributi di testo. */
+          rf._i = indice.length;
+          indice.push({
+            nome: rf.k,
+            fornitori: rf.fornitori || [],
+            descForn: rf.descForn || null,
+            macro: m.k,  emoMacro: M.emoMacro(m.k) || "",
+            cat:  c.k,   emoCat:   M.emoCat(c.k)   || "",
+            sub:  s.k,   emoSub:   M.emoSub(s.k)   || "",
+            qty: rf.qty,
+            unita: rf.unita || "",
+            tot: rf.tot,
+            prezzi: rf.prezzi || [],
+          });
+        }
+      }
+    }
+  }
+
+  const sid   = "merc-srch-" + (Math.random() * 1e9 | 0);
+  const sugId = sid + "-sug";
+  const resId = sid + "-res";
+  const catId = sid + "-cat";
+
+  /* Lista categorie + sottocategorie per il filtro laterale */
+  const catList = [];
+  for (const m of macro) {
+    for (const c of m.cats) {
+      const subs = c.subs.map(s => ({ k: s.k, emo: M.emoSub(s.k) || "" }));
+      catList.push({ k: c.k, macro: m.k, emo: M.emoCat(c.k) || "", subs });
+    }
+  }
+
+  let h = V._sezApre("Acquisti per merceologia · macro › categoria › sottocategoria › gruppo", "", "ar-merc", true)
+    + "<div style='display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center'>"
+    /* Ordina referenze */
+    + "<div style='display:flex;align-items:center;gap:4px;font-size:12px;color:var(--tx2)'>"
+    + "Ordina:"
+    + "<button data-merc-sort='nome' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
+    + "color:var(--tx);cursor:pointer' title='Ordine alfabetico'>A→Z</button>"
+    + "<div style='position:relative;display:inline-block'>"
+    + "<button id='merc-forn-btn' data-merc-sort='fornitore' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
+    + "color:var(--tx);cursor:pointer' title='Scegli fornitore'>Fornitore ▾</button>"
+    + "<div id='merc-forn-pop' style='display:none;position:absolute;top:100%;left:0;margin-top:4px;"
+    + "background:var(--panel2,#151b23);border:1px solid var(--bd,#e5e7eb);border-radius:6px;"
+    + "box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:9999;width:240px;padding:6px;box-sizing:border-box'>"
+    + "<input id='merc-forn-inp' type='text' autocomplete='off' placeholder='Cerca fornitore\u2026'"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;border:1px solid var(--bd,#30363d);"
+    + "border-radius:4px;padding:4px 8px;background:var(--panel,#0d1117);color:var(--tx);margin-bottom:6px'>"
+    + "<div id='merc-forn-list' style='max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:2px'></div>"
+    + "</div>"
+    + "</div>"
+    + "</div>"
+    /* Barra ricerca — occupa tutta la larghezza disponibile */
+    + "<div style='position:relative;flex:1;min-width:220px'>"
+    + "<input id='" + sid + "' type='text' autocomplete='off'"
+    + " placeholder='Cerca prodotto, fornitore o categoria\u2026'"
+    + " style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--bd,#e5e7eb);"
+    + "border-radius:6px;padding:7px 32px 7px 10px;background:var(--panel,#0d1117);color:var(--tx)'>"
+    + "<button id='" + sid + "-clr' title='Cancella'"
+    + " style='position:absolute;right:6px;top:50%;transform:translateY(-50%);font:inherit;"
+    + "border:none;background:none;color:var(--tx2);cursor:pointer;padding:2px 4px;font-size:14px'>\u2715</button>"
+    /* Dropdown suggerimenti — sotto il campo */
+    + "<div id='" + sugId + "' style='display:none;position:absolute;top:100%;left:0;right:0;"
+    + "margin-top:2px;background:var(--panel2,#151b23);border:1px solid var(--bd,#e5e7eb);"
+    + "border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:9999;"
+    + "max-height:320px;overflow-y:auto'></div>"
+    + "</div>"
+    /* Select filtro categoria › sottocategoria */
+    + "<select id='" + catId + "' style='font:inherit;border:1px solid var(--bd,#e5e7eb);"
+    + "border-radius:6px;padding:7px 10px;background:var(--panel,#0d1117);color:var(--tx);cursor:pointer'>"
+    + "<option value=''>Tutte le categorie</option>"
+    + catList.map(c => {
+        const emoC = c.emo ? c.emo + " " : "";
+        const optCat = "<option value='cat:" + esc(c.k) + "'>" + emoC + esc(c.k) + "</option>";
+        const optSubs = c.subs.map(s =>
+          "<option value='sub:" + esc(c.k) + ":" + esc(s.k) + "'>"
+          + "\u00a0\u00a0\u00a0" + (s.emo ? s.emo + " " : "") + esc(s.k) + "</option>"
+        ).join("");
+        return optCat + optSubs;
+      }).join("")
+    + "</select>"
+    + "</div>";
+  /* Modale dettaglio prodotto: overlay fisso a tutto schermo. FUORI dalla sezione (30/09): il
+     contenuto di un <details> chiuso non si disegna, overlay fisso compreso, e un'apertura
+     da fuori sembrerebbe un clic andato a vuoto. */
+  const modale = "<div id='" + resId + "' style='display:none;position:fixed;inset:0;z-index:9000;"
+    + "background:rgba(0,0,0,0.72);overflow-y:auto'>"
+    + "<div id='" + resId + "-inner' style='position:relative;margin:48px auto 48px;"
+    + "max-width:760px;width:calc(100% - 32px);padding:28px 28px 24px;"
+    + "background:var(--panel2,#151b23);border:1px solid var(--acc,#58a6ff);"
+    + "border-radius:10px'></div>"
+    + "</div>";
+
+  for (const m of macro) {
+    const ncM = m.k === M.MACRO_NC;
+    h += "<details style='margin-top:12px'>"
+      + "<summary style='cursor:pointer;display:flex;justify-content:space-between;gap:12px;"
+      + "font-size:15px;padding:6px 0;border-bottom:1px solid var(--bd)'>"
+      + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
+      + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b>"
+      + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + m.cats.length
+      + " categorie · " + num(m.n) + " righe</span></span>"
+      + "<span><b>" + eur(m.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
+      + pct(tot ? m.tot / tot * 100 : null) + "</span></span></summary>";
+
+    for (const c of m.cats) {
+      const nc = c.k === "Non classificato";
+      const col = nc ? "var(--bad)" : "var(--acc)";
+      h += "<details data-cat='" + esc(c.k) + "' style='margin:10px 0 0 8px;border-left:2px solid " + col + ";padding-left:10px'>"
+        + "<summary style='cursor:pointer;display:flex;justify-content:space-between;gap:12px'>"
+        + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
+        + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b>"
+        + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + c.subs.length
+        + " sottocat. · " + num(c.n) + " righe</span></span>"
+        + "<span><b>" + eur(c.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
+        + pct(m.tot ? c.tot / m.tot * 100 : null) + " della macro</span></span></summary>";
+
+      for (const s of c.subs) {
+        h += "<details data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "' style='margin:8px 0 0 6px'>"
+          + "<summary style='cursor:pointer;display:flex;justify-content:space-between;"
+          + "font-size:13px;opacity:.85;list-style:none'>"
+          + "<span>⤷ " + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span>"
+          + "<span>" + eur(s.tot) + " · "
+          + pct(c.tot ? s.tot / c.tot * 100 : null) + " della categoria</span></summary>";
+
+        /* Sottocategoria senza dettaglio (`grps` = un solo gruppo con `k === null`):
+           tabella referenze diretta, senza livello gruppo. */
+        const senzaDett = s.grps.length === 1 && s.grps[0].k == null;
+        if (senzaDett) { h += refTbl(s.refs) + "</details>"; continue; }
+
+        for (const g of s.grps) {
+          const nome = g.k == null ? "(senza gruppo)" : g.k;
+          const em = g.k == null ? "❓" : M.emoGrp(g.k);
+          h += "<details style='margin:6px 0 0 14px'>"
+            + "<summary style='cursor:pointer;display:flex;justify-content:space-between;"
+            + "gap:10px;font-size:12.5px;opacity:.9'>"
+            + "<span>" + esc((em ? em + " " : "") + nome)
+            + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
+            + num(g.n) + " righe</span></span>"
+            + "<span>" + eur(g.tot) + " · "
+            + pct(s.tot ? g.tot / s.tot * 100 : null) + "</span></summary>"
+            + refTbl(g.refs) + "</details>";
+        }
+        h += "</details>";
+      }
+      h += "</details>";
+    }
+    h += "</details>";
+  }
+
+  /* Riepilogo macro in fondo */
+  h += "<div style='margin-top:18px;border-top:1px solid var(--bd,#e5e7eb);padding-top:14px'>";
+  h += "<div class='hint' style='margin-bottom:10px'>Le macro sono un raggruppamento delle categorie: ognuna sta in una "
+    + "sola macro, quindi la loro somma è la spesa totale. Il <b>food cost</b> si legge su "
+    + emoMacroLab("CIBO") + " + " + emoMacroLab("BEVANDE") + ", mai su "
+    + emoMacroLab("ALTRO") + " (utenze, servizi, cespiti). "
+    + "La categoria è quella del <b>prodotto</b>, non del fornitore: l'Olio EVO arriva "
+    + "dall'ortofrutticolo ma pesa su <i>Grassi e oli</i>.</div>";
+  h += tbl(["Macro", "Categorie", "Righe", "Spesa", "% sul totale"],
+    macro.map(m => ({ c: [
+      "<b>" + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b>",
+      num(m.cats.length), num(m.n), eur(m.tot), pct(tot ? m.tot / tot * 100 : null),
+    ] })));
+  h += "</div>";
+
+  return { html: h + V._sezChiude + modale, indice, catList, sid, sugId, resId, catId };
+}
+
+/* Aggancia la logica autocomplete dopo che il DOM è nel documento.
+   Separato dall'HTML perché innerHTML non esegue <script>. */
+function merceoAfter(mb) {
+  const inp = document.getElementById(mb.sid);
+  const sug = document.getElementById(mb.sugId);
+  const res     = document.getElementById(mb.resId);
+  const resInner = document.getElementById(mb.resId + "-inner") || res;
+  const clr = document.getElementById(mb.sid + "-clr");
+  const catSel = document.getElementById(mb.catId);
+  if (!inp || !sug || !res) return;
+  /* In cima, prima di chiunque la legga: il blocco sort qui sotto costruisce la lista
+     fornitori da `idx`. Una `const` letta sopra la sua riga non vale undefined, lancia
+     ReferenceError (TDZ): merceoAfter moriva li' e ricerca, filtro categoria, A→Z e
+     click sulle referenze restavano senza listener (24/09, commit dc53bf2). */
+  const idx = mb.indice;
+
+  /* ---- A→Z e filtro fornitore referenze ---- */
+  const card = inp.closest(".sez, .card");
+  if (card) {
+    const fornBtn = document.getElementById("merc-forn-btn");
+    const fornPop = document.getElementById("merc-forn-pop");
+    const fornInp = document.getElementById("merc-forn-inp");
+    const fornListEl = document.getElementById("merc-forn-list");
+    let fornitoreScelto = "";
+    let azAttivo = false;
+
+    /* Estrai lista univoca di tutti i fornitori ordinati */
+    const fornSet = new Set();
+    idx.forEach(x => { (x.fornitori || []).forEach(f => { if (f) fornSet.add(f); }); });
+    const tuttiFornitori = Array.from(fornSet).sort((a, b) => a.localeCompare(b));
+
+    /* Righe e rami fotografati adesso, prima di qualunque riordino: l'ordine di render
+       (spesa decrescente) e' il default a cui A→Z spento deve tornare esatto. Il modale
+       di dettaglio sta dentro la card ma non e' albero: resta fuori dal filtro. */
+    const righe = Array.from(card.querySelectorAll("tr[data-i]"));
+    const tbodies = Array.from(new Set(righe.map(tr => tr.parentElement)));
+    tbodies.forEach(tb => { tb._righeDefault = Array.from(tb.querySelectorAll("tr[data-i]")); });
+    const albero = Array.from(card.querySelectorAll("details")).filter(d => !res.contains(d));
+    const apertiDalFiltro = new Set();
+
+    function coloraBtn(btn, attivo) {
+      if (!btn) return;
+      btn.style.background = attivo ? "var(--acc,#58a6ff)" : "var(--panel2,#151b23)";
+      btn.style.color = attivo ? "var(--su-acc,#0d1117)" : "var(--tx)";
+      btn.style.borderColor = attivo ? "var(--acc,#58a6ff)" : "var(--bd,#30363d)";
+    }
+
+    const nomeDi = tr => { const x = idx[+tr.dataset.i]; return x ? String(x.nome).toUpperCase() : ""; };
+    function ordinaRighe() {
+      tbodies.forEach(tb => {
+        const ord = tb._righeDefault.slice();
+        if (azAttivo) ord.sort((a, b) => nomeDi(a).localeCompare(nomeDi(b)));
+        ord.forEach(tr => { tb.appendChild(tr); });
+      });
+    }
+
+    /* Filtro, non ordinamento: con un fornitore scelto restano SOLO i suoi prodotti, nella
+       loro gerarchia; i rami senza sue righe spariscono, quelli con righe si aprono.
+       Il confronto e' su TUTTI i fornitori della referenza, non sul primo che la tabella
+       mostra: un prodotto comprato anche da altri sparirebbe senza avvisi.
+       `hidden` e non `style.display`, che e' del filtro categoria: cosi' i due si sommano. */
+    function filtraFornitore() {
+      const F = fornitoreScelto.toUpperCase();
+      const conRighe = new Set();
+      righe.forEach(tr => {
+        const x = idx[+tr.dataset.i];
+        tr.hidden = !!F && !(x && (x.fornitori || []).some(f => String(f).toUpperCase() === F));
+        if (!F || tr.hidden) return;
+        for (let p = tr.parentElement; p && p !== card; p = p.parentElement)
+          if (p.tagName === "DETAILS") conRighe.add(p);
+      });
+      albero.forEach(d => {
+        d.hidden = !!F && !conRighe.has(d);
+        if (F && !d.hidden && !d.open) { d.open = true; apertiDalFiltro.add(d); }
+      });
+      /* Tolto il filtro si richiude solo cio' che il filtro aveva aperto. */
+      if (!F) { apertiDalFiltro.forEach(d => { d.open = false; }); apertiDalFiltro.clear(); }
+    }
+
+    function renderFornList(filtro) {
+      if (!fornListEl) return;
+      const fl = (filtro || "").trim().toLowerCase();
+      /* data-forn-i = posizione in tuttiFornitori, non il nome: un nome con l'apostrofo,
+         dentro un attributo tra apici, arriverebbe troncato e il filtro non troverebbe nulla. */
+      const matchForn = tuttiFornitori
+        .map((f, i) => ({ f, i }))
+        .filter(o => !fl || o.f.toLowerCase().includes(fl));
+      let itemsHtml = "<div data-forn-i='-1' style='padding:4px 8px;font-size:12px;cursor:pointer;border-radius:4px;"
+        + (!fornitoreScelto ? "background:var(--panel,#0d1117);font-weight:600;" : "")
+        + "color:var(--tx)'>Tutti i fornitori</div>";
+      itemsHtml += matchForn.map(o => {
+        const sel = fornitoreScelto && fornitoreScelto.toUpperCase() === o.f.toUpperCase();
+        return "<div data-forn-i='" + o.i + "' style='padding:4px 8px;font-size:12px;cursor:pointer;border-radius:4px;"
+          + (sel ? "background:var(--acc,#58a6ff);color:var(--su-acc,#0d1117);font-weight:600;" : "color:var(--tx);")
+          + "' onmouseover='if(!this.dataset.sel)this.style.background=\"var(--panel,#0d1117)\"' "
+          + "onmouseout='if(!this.dataset.sel)this.style.background=\"\"' "
+          + (sel ? "data-sel='1'" : "") + ">" + esc(o.f) + "</div>";
+      }).join("");
+      if (!matchForn.length && fl) {
+        itemsHtml += "<div style='padding:6px 8px;font-size:11px;color:var(--tx2)'>Nessun fornitore trovato</div>";
+      }
+      fornListEl.innerHTML = itemsHtml;
+      fornListEl.querySelectorAll("[data-forn-i]").forEach(function (el) {
+        el.onmousedown = function (e) {
+          e.preventDefault();
+          const i = +el.dataset.fornI;
+          const val = i >= 0 ? tuttiFornitori[i] || "" : "";
+          fornitoreScelto = val;
+          if (fornBtn) {
+            fornBtn.textContent = val ? "Fornitore: " + val + " ▾" : "Fornitore ▾";
+          }
+          coloraBtn(fornBtn, !!val);
+          filtraFornitore();
+          if (fornPop) fornPop.style.display = "none";
+        };
+      });
+    }
+
+    /* A→Z e' un interruttore: il secondo click torna all'ordine di default. Non azzera
+       il fornitore: i prodotti di un fornitore si leggono anche in ordine alfabetico. */
+    const sortNomeBtn = card.querySelector("[data-merc-sort='nome']");
+    if (sortNomeBtn) {
+      sortNomeBtn.addEventListener("click", function () {
+        azAttivo = !azAttivo;
+        coloraBtn(sortNomeBtn, azAttivo);
+        sortNomeBtn.title = azAttivo ? "Torna all'ordine di default (spesa)" : "Ordine alfabetico";
+        ordinaRighe();
+      });
+    }
+
+    if (fornBtn && fornPop) {
+      fornBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const isOpen = fornPop.style.display === "block";
+        if (isOpen) {
+          fornPop.style.display = "none";
+        } else {
+          fornPop.style.display = "block";
+          if (fornInp) {
+            fornInp.value = "";
+            renderFornList("");
+            fornInp.focus();
+          }
+        }
+      });
+
+      if (fornInp) {
+        fornInp.addEventListener("input", function () {
+          renderFornList(fornInp.value);
+        });
+      }
+
+      /* merceoAfter gira a ogni render della tab: un listener su document che non si
+         stacca si somma a ogni re-render e tiene in vita la card vecchia intera. */
+      document.addEventListener("click", function chiudiPop(e) {
+        if (!fornPop.isConnected) { document.removeEventListener("click", chiudiPop); return; }
+        if (!fornPop.contains(e.target) && e.target !== fornBtn) {
+          fornPop.style.display = "none";
+        }
+      });
+    }
+  }
+
+  function breadcrumb(x) {
+    const pm = (e, t) => (e ? e + "\u00a0" : "") + esc(t);
+    return "<span style='font-size:12px;color:var(--tx2)'>"
+      + pm(x.emoMacro, x.macro) + " \u203a "
+      + pm(x.emoCat, x.cat) + " \u203a "
+      + pm(x.emoSub, x.sub) + "</span>";
+  }
+
+  /* Pannello dettaglio referenza: usato sia dalla ricerca autocomplete sia dal click
+     sulle righe della tabella. Accetta un oggetto x dall'indice merceo. */
+  function mostra(x) {
+    sug.style.display = "none";
+    inp.value = x.nome;
+    _mostraPannello(x);
+  }
+
+  function _mostraPannello(x) {
+    const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
+    const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
+    const um0   = x.unita || "";
+    const totStr = x.tot.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
+    const qtyStr = x.qty.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + (um0 ? "\u00a0" + um0 : "");
+
+    /* Prezzi pagati nel periodo (D-065), sull'unita' con la spesa piu' alta e con i filtri
+       delle serie del notturno (resi, omaggi e righe senza quantita' fuori). */
+    const PX = x.prezzi || [];
+    const px = PX[0] || null;
+    /* Storico prezzi (D-066): le STESSE righe dei quattro prezzi, quindi il periodo scelto,
+       la stessa unita' e tutti i fornitori della referenza. Prima leggeva tutta la storia da
+       D.acquisti, del solo primo fornitore e con le note di credito dentro: il grafico non
+       seguiva il periodo e i suoi estremi non erano il massimo e il minimo della scheda. */
+    const serie = px ? M.prezziPerGiorno(px.righe || []) : [];
+    const R = M.range(0);
+
+    /* Benchmark e promemoria strutturato */
+    const B = window._MEDUZA_BASE;
+    const baseK    = x.nome + "|" + forn0 + "|" + um0;
+    const baseVal  = B ? B.get(baseK)    : "";
+    const notaArr  = B ? B.getNota(baseK): [];
+    const baseNum  = baseVal ? parseFloat(baseVal.replace(",", ".")) : null;
+    /* I quattro prezzi (D-065) stanno su `px`, calcolato sopra. Il vecchio "prezzo medio"
+       era spesa ÷ quantita' su TUTTE le righe: con righe in KG e in PZ divideva per chili
+       piu' pezzi. Qui le altre unita' si dichiarano, non si mescolano.
+       Frutta e verdura senza benchmark: la base e' il minimo, e gli altri prezzi ci si confrontano.
+       Non si salva in prezzi_base: e' un calcolo del periodo, non una scelta del cliente. */
+    /* senza unita' il minimo puo' essere un prezzo al pezzo contro dei chili: niente base */
+    const baseMin = px && px.unita !== M.UM_ND && !(baseNum > 0) && M.SUB_BASE_MIN && M.SUB_BASE_MIN.has(x.sub)
+      ? px.min.p : null;
+    const piuForn = x.fornitori && x.fornitori.length > 1;
+    const umPx = px ? "/" + (px.unita === M.UM_ND ? "UM n.d." : esc(px.unita)) : "";
+    /* il benchmark e' scritto nell'unita' della referenza: sul grafico solo se e' quella dei prezzi */
+    const baseGraf = baseNum > 0 && px && M.umNorm(um0) === px.unita ? baseNum : null;
+    const sulMin = p => (baseMin && p - baseMin > 0.005
+      ? " <span class='dn' style='font-size:11px'>+" + num((p - baseMin) / baseMin * 100, 1) + "% sul minimo</span>" : "");
+    const quando = pt => "<div style='font-size:11px;color:var(--tx2)'>" + esc(dIT(pt.d))
+      + (piuForn ? " · " + esc(pt.f) : "") + "</div>";
+    const pxHtml = !px
+      ? lbl("PREZZI PAGATI", "<span style='color:var(--tx2)'>n/d</span>")
+      : lbl("PREZZO MASSIMO €" + umPx, "<b>" + eur(px.max.p, 3) + "</b>" + sulMin(px.max.p) + quando(px.max))
+        + lbl("PREZZO MINIMO €" + umPx, "<b>" + eur(px.min.p, 3) + "</b>"
+          + (baseMin ? " <span style='font-size:11px;color:var(--tx2)'>= base</span>" : "") + quando(px.min))
+        + lbl("PREZZO MEDIO €" + umPx, eur(px.medio, 3) + sulMin(px.medio))
+        + lbl("ULTIMO PREZZO €" + umPx, "<b>" + eur(px.ult.p, 3) + "</b>" + sulMin(px.ult.p) + quando(px.ult));
+    const pxNota = !px ? "" : "<div style='font-size:11px;color:var(--tx2);margin:-6px 0 12px'>"
+      + "Prezzi pagati nel periodo scelto, su " + num(px.n) + " rig" + (px.n === 1 ? "a" : "he")
+      + (px.unita === M.UM_ND ? " senza unità di misura" : " in " + esc(px.unita))
+      + (PX.length > 1 ? " (escluse " + PX.slice(1).map(b => num(b.n) + " in "
+          + (b.unita === M.UM_ND ? "UM n.d." : esc(b.unita))).join(", ") + ": unità diverse non si confrontano)" : "")
+      + "." + (baseMin ? " Frutta e verdura senza benchmark: la base è il prezzo minimo del periodo. "
+          + "Se scrivi un benchmark vale quello." : "")
+      + "</div>";
+    const inpId2   = "rpan-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
+    const notaIdPfx = "rpan-nota-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 72);
+    /* Unita' proposta al promemoria (D-064): quella di riferimento del prodotto (CIBO KG,
+       BEVANDE LT, eccezioni del cliente), non piu' KG per tutti. Il Benchmark qui sopra
+       resta sull'UM della fattura, perche' si confronta con quei prezzi. */
+    const umRif = (M.unitaRif && M.unitaRif((x.descForn && x.descForn[forn0]) || x.nome, forn0, x.macro)) || "KG";
+    /* Data di default: oggi in formato gg/mm/aaaa */
+    const oggi = (function () {
+      const d = new Date(); const z = n => String(n).padStart(2, "0");
+      return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear();
+    }());
+    const canId    = "merc-det-" + (Math.random() * 1e9 | 0);
+
+    res.style.display = "block";
+    document.body.style.overflow = "hidden";
+    /* Click sul backdrop chiude la modale */
+    res.onclick = function (e) { if (e.target === res) chiudiModale(); };
+    /* ESC chiude */
+    res._escHandler = function (e) { if (e.key === "Escape") chiudiModale(); };
+    document.addEventListener("keydown", res._escHandler);
+
+    function chiudiModale() { chiudiOverlay(); }
+
+    resInner.innerHTML =
+      "<div style='display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px'>"
+      + "<div><div style='margin-bottom:4px'>" + breadcrumb(x) + "</div>"
+      + "<div style='font-weight:700;font-size:16px'>" + esc(x.nome) + "</div></div>"
+      + "<button id='" + mb.resId + "-close'"
+      + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;"
+      + "font-size:22px;padding:0;line-height:1;flex-shrink:0'>✕</button>"
+      + "</div>"
+      + "<div style='display:flex;flex-wrap:wrap;gap:16px;font-size:13px;margin-bottom:14px'>"
+      + lbl("FORNITORE", "<b>" + esc(forn) + "</b>")
+      + lbl("QUANTIT\u00c0 TOTALE ACQUISTATA", qtyStr)
+      + lbl("SPESA TOTALE", "<b>" + totStr + "</b>")
+      + pxHtml
+      + lbl("BENCHMARK \u20ac" + (um0 ? "/" + esc(um0) : ""),
+          "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
+          + (PUO_BASE ? "" : " title='Sola lettura per il tuo livello'")
+          + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "'"
+          + " placeholder='" + (baseMin ? "min " + num(baseMin, 3) : "es. 3,50") + "'"
+          + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"
+          + "border-radius:4px;font-size:12px;text-align:right;"
+          + "background:var(--panel,#0d1117);color:var(--tx)'>"
+          + "<span id='" + inpId2 + "-st' style='margin-left:4px;font-size:11px;color:var(--tx2)'></span>")
+      + "</div>"
+      + pxNota
+      /* Promemoria: header + pulsante + storico collassabile */
+      + "<div style='margin-bottom:12px;border:1px solid var(--bd,#30363d);"
+      + "border-radius:6px;background:var(--panel2,#151b23);overflow:hidden'>"
+      /* Header con + Aggiungi */
+      + "<div style='display:flex;align-items:center;justify-content:space-between;"
+      + "padding:8px 12px;border-bottom:1px solid var(--bd,#30363d)'>"
+      + "<span style='font-size:11px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
+      + "\uD83D\uDCCB PROMEMORIA"
+      + (notaArr.length ? " <span style='font-weight:400'>(" + notaArr.length + ")</span>" : "")
+      + "</span>"
+      + (PUO_PRM ? "<button id='" + notaIdPfx + "-add'"
+      + " style='font:inherit;font-size:12px;font-weight:600;padding:3px 10px;"
+      + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>&#43; Aggiungi</button>" : "")
+      + "</div>"
+      /* Form nuovo (nascosto) */
+      + "<div id='" + notaIdPfx + "-form' style='display:none;padding:10px 12px;"
+      + "border-bottom:1px solid var(--bd,#30363d);background:var(--panel,#0d1117)'>"
+      + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
+      + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
+      + "<input id='" + notaIdPfx + "-p' type='text' inputmode='decimal' placeholder='es. 2,80'"
+      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+      + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
+      + "<input id='" + notaIdPfx + "-u' type='text' placeholder='" + esc(umRif) + "' value='" + esc(umRif) + "'"
+      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+      + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
+      + "<input id='" + notaIdPfx + "-f' type='text' placeholder='es. Rossi Forniture Srl'"
+      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+      + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+      + "<input id='" + notaIdPfx + "-d' type='text' value='" + esc(oggi) + "'"
+      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+      + "</div>"
+      + "<div style='display:flex;gap:8px;align-items:center'>"
+      + "<button id='" + notaIdPfx + "-save'"
+      + " style='font:inherit;font-size:12px;padding:3px 12px;"
+      + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
+      + "<button id='" + notaIdPfx + "-cancel'"
+      + " style='font:inherit;font-size:12px;padding:3px 10px;"
+      + "border:1px solid var(--bd,#30363d);border-radius:4px;"
+      + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
+      + "<span id='" + notaIdPfx + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+      + "</div></div>"
+      /* Storico: lista collassabile, chiusa di default */
+      + (notaArr.length
+        ? "<details style='margin:0'>"
+          + "<summary style='cursor:pointer;list-style:none;padding:7px 12px;"
+          + "font-size:12px;color:var(--tx2)'>&#9656; Storico ("
+          + notaArr.length + " voc" + (notaArr.length === 1 ? "e" : "i") + ")</summary>"
+          + "<div style='padding:0 12px 10px'>"
+          + notaArr.map(function(v, i) {
+              const rid = notaIdPfx + "-r" + i;
+              const rie = [
+                v.prezzo ? v.prezzo + "\u00a0\u20ac/" + (v.unita || "KG") : "",
+                v.fornitore || "", v.data || "",
+              ].filter(Boolean).join(" \u00b7 ");
+              return "<details style='border:1px solid var(--bd,#30363d);border-radius:5px;"
+                + "margin-top:6px;overflow:hidden'>"
+                + "<summary style='cursor:pointer;list-style:none;display:flex;"
+                + "align-items:center;justify-content:space-between;"
+                + "padding:6px 10px;font-size:12px'>"
+                + "<span>" + esc(rie || "(vuoto)") + "</span>"
+                + "</summary>"
+                + "<div style='padding:8px 10px;border-top:1px solid var(--bd,#30363d);"
+                + "background:var(--panel,#0d1117)'>"
+                + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px'>"
+                + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
+                + "<input" + RO_PRM + " id='" + rid + "-p' value='" + esc(v.prezzo||"") + "' type='text'"
+                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+                + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
+                + "<input" + RO_PRM + " id='" + rid + "-u' value='" + esc(v.unita||"KG") + "' type='text'"
+                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+                + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
+                + "<input" + RO_PRM + " id='" + rid + "-f' value='" + esc(v.fornitore||"") + "' type='text'"
+                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+                + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+                + "<input" + RO_PRM + " id='" + rid + "-d' value='" + esc(v.data||"") + "' type='text'"
+                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+                + "</div>"
+                + "<div style='display:flex;gap:8px;align-items:center'>"
+                + (PUO_PRM ? "<button data-nota-save='" + i + "'"
+                + " style='font:inherit;font-size:12px;padding:2px 10px;"
+                + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
+                + "<button data-nota-del='" + i + "'"
+                + " style='font:inherit;font-size:12px;padding:2px 10px;"
+                + "border:1px solid var(--bad,#f85149);border-radius:4px;"
+                + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
+                + "<span id='" + rid + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+                + "</div></div></details>";
+            }).join("")
+          + "</div></details>"
+        : "")
+      + "</div>"
+      + "<div style='margin-bottom:10px'>"
+      + "<button data-alert-prod='" + esc(x.nome) + "' data-alert-forn='" + esc(forn0) + "'"
+      + " style='font:inherit;font-size:12px;padding:4px 12px;border:1px solid var(--acc,#58a6ff);"
+      + "border-radius:5px;background:none;color:var(--acc,#58a6ff);cursor:pointer'>"
+      + "\u2197 Vedi in Alert prezzi</button>"
+      + "</div>"
+      + "<div style='margin-bottom:6px;font-size:12px;font-weight:600;color:var(--tx2)'>"
+      + "STORICO PREZZI" + (px ? " €" + umPx : "") + " · dal " + esc(dIT(R.from)) + " al " + esc(dIT(R.to))
+      + (serie.length ? " · " + serie.length + (serie.length === 1 ? " data" : " date") + " di acquisto" : "")
+      + "</div>"
+      + (serie.length
+          ? "<div style='position:relative'>"
+            + "<canvas id='" + canId + "' style='width:100%;display:block'></canvas>"
+            + "<div id='" + canId + "-tt' style='display:none;position:absolute;pointer-events:none;"
+            + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
+            + "border-radius:6px;padding:5px 10px;font-size:12px;white-space:nowrap;z-index:10'></div>"
+            + "</div>"
+            + (serie.some(s => s.hi - s.lo > 1e-9)
+                ? "<div style='font-size:11px;color:var(--tx2);margin-top:4px'>Un punto per data. Con più righe "
+                  + "nello stesso giorno il punto è la riga che copre metà della merce, come per l’ultimo prezzo; "
+                  + "la barretta va dalla riga più economica alla più cara.</div>"
+                : "")
+          : "<div class='sd' style='margin:0'>⚠️ Nel periodo scelto nessuna riga di questo prodotto ha un "
+            + "prezzo per unità (quantità mancante, note di credito od omaggi): il grafico non si disegna. "
+            + "La spesa totale è comunque corretta.</div>")
+      + fattureArticolo(px, umPx, canId);
+
+    /* Bottone ✕ */
+    const btnClose = document.getElementById(mb.resId + "-close");
+    if (btnClose) btnClose.onclick = chiudiModale;
+
+    /* Click "Vedi in Alert prezzi" */
+    const btnAlert = resInner.querySelector("[data-alert-prod]");
+    if (btnAlert) {
+      btnAlert.onclick = function () {
+        chiudiModale();
+        const prod = btnAlert.dataset.alertProd;
+        if (window.MEDUZA_NAV) window.MEDUZA_NAV("alert", { evidenzia: prod });
+      };
+    }
+
+    /* Aggancia input base nel pannello */
+    if (B) {
+      const el2 = document.getElementById(inpId2);
+      if (el2 && !el2._baseHooked && !el2.readOnly) {
+        el2._baseHooked = true;
+        const st2 = document.getElementById(inpId2 + "-st");
+        el2.addEventListener("blur", function () {
+          const v = el2.value.trim().replace(".", ",");
+          if (st2) st2.textContent = "\u231b";
+          B.salva(baseK, v, function (ok) {
+            if (st2) {
+              st2.textContent = ok ? "\u2713" : "\u26a0";
+              if (ok) setTimeout(function () { if (st2) st2.textContent = ""; }, 2000);
+            }
+            const tblInp = document.querySelector("[data-base-k='" + CSS.escape(baseK) + "']");
+            if (tblInp && tblInp !== el2) tblInp.value = el2.value;
+          });
+        });
+        el2.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); el2.blur(); } });
+      }
+      /* Promemoria: toggle form + Aggiungi */
+      const btnAdd    = document.getElementById(notaIdPfx + "-add");
+      const formNota  = document.getElementById(notaIdPfx + "-form");
+      const btnCancel = document.getElementById(notaIdPfx + "-cancel");
+      if (btnAdd && formNota && !btnAdd._hooked) {
+        btnAdd._hooked = true;
+        btnAdd.addEventListener("click", function () {
+          formNota.style.display = formNota.style.display === "none" ? "" : "none";
+        });
+      }
+      if (btnCancel && formNota) {
+        btnCancel.addEventListener("click", function () { formNota.style.display = "none"; });
+      }
+      /* Salva nuovo promemoria (aggiunge all'array) */
+      const btnSaveNota = document.getElementById(notaIdPfx + "-save");
+      if (btnSaveNota && !btnSaveNota._notaHooked) {
+        btnSaveNota._notaHooked = true;
+        const stNota = document.getElementById(notaIdPfx + "-st");
+        btnSaveNota.addEventListener("click", function () {
+          const obj = {
+            prezzo:    (document.getElementById(notaIdPfx + "-p") || {}).value.trim(),
+            unita:     (document.getElementById(notaIdPfx + "-u") || {}).value.trim() || umRif,
+            fornitore: (document.getElementById(notaIdPfx + "-f") || {}).value.trim(),
+            data:      (document.getElementById(notaIdPfx + "-d") || {}).value.trim(),
+          };
+          if (stNota) stNota.textContent = "\u231b";
+          B.aggiungiNota(baseK, obj, function (ok) {
+            if (stNota) {
+              stNota.textContent = ok ? "\u2713 salvato" : "\u26a0 errore";
+              if (ok) setTimeout(function () {
+                if (stNota) stNota.textContent = "";
+                /* Riapri pannello aggiornato */
+                _mostraPannello(x);
+              }, 600);
+            }
+          });
+        });
+      }
+      /* Salva/elimina voci storico esistenti */
+      const inner = resInner;
+      inner.querySelectorAll("[data-nota-save]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const i   = parseInt(btn.dataset.notaSave, 10);
+          const rid = notaIdPfx + "-r" + i;
+          const obj = {
+            prezzo:    (document.getElementById(rid + "-p") || {}).value.trim(),
+            unita:     (document.getElementById(rid + "-u") || {}).value.trim() || "KG",
+            fornitore: (document.getElementById(rid + "-f") || {}).value.trim(),
+            data:      (document.getElementById(rid + "-d") || {}).value.trim(),
+          };
+          const st = document.getElementById(rid + "-st");
+          if (st) st.textContent = "\u231b";
+          B.aggiornaNota(baseK, i, obj, function (ok) {
+            if (st) {
+              st.textContent = ok ? "\u2713" : "\u26a0";
+              if (ok) setTimeout(function () { if (st) st.textContent = ""; }, 2000);
+            }
+          });
+        });
+      });
+      inner.querySelectorAll("[data-nota-del]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const i = parseInt(btn.dataset.notaDel, 10);
+          if (!confirm("Eliminare questa voce?")) return;
+          B.rimuoviNota(baseK, i, function (ok) {
+            if (ok) _mostraPannello(x);
+          });
+        });
+      });
+    }
+
+    /* Grafico custom con puntini e tooltip */
+    if (serie.length) {
+      requestAnimationFrame(function () {
+        const canvas = document.getElementById(canId);
+        const tt     = document.getElementById(canId + "-tt");
+        if (!canvas) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const W   = canvas.clientWidth || 600;
+        const H   = 180;
+        const c = canvas.getContext("2d");
+
+        const pl = 56, pr = 12, pt = 12, pb = 28;
+        const iw = W - pl - pr, ih = H - pt - pb;
+        const n  = serie.length;
+
+        /* Scala sugli estremi di ogni giorno, non sul punto: cosi' il massimo e il minimo
+           della scheda stanno dentro il grafico anche quando non sono il punto del giorno. */
+        let vmin = Infinity, vmax = -Infinity;
+        for (const s of serie) { if (s.lo < vmin) vmin = s.lo; if (s.hi > vmax) vmax = s.hi; }
+        if (baseGraf) { vmin = Math.min(vmin, baseGraf); vmax = Math.max(vmax, baseGraf); }
+        /* serie (quasi) piatta: ±5% attorno al prezzo. Il vecchio ±0,50 € portava l'asse
+           sotto zero su un prezzo di 0,30 €/PZ */
+        if (vmax - vmin < 0.0004) {
+          const c0 = (vmax + vmin) / 2, dd = Math.max(Math.abs(c0) * 0.05, 0.01);
+          vmin = c0 - dd; vmax = c0 + dd;
+        }
+        /* Quattro o cinque intervalli a passo "tondo" (1, 2, 2,5 o 5 per una potenza di 10): con
+           tacche equidistanti fra estremi qualsiasi, le etichette arrotondate andavano a salti
+           irregolari (5,497 · 5,499 · 5,501 · 5,502). Vince il passo piu' piccolo che ci sta,
+           cosi' la linea usa quasi tutta l'altezza. Il margine del 5% tiene i punti lontani dal
+           bordo; il resto lo aggiunge l'arrotondamento. Ciclo limitato: non si pianta mai. */
+        const pad = (vmax - vmin) * 0.05;
+        const lo0 = Math.max(0, vmin - pad), hi0 = vmax + pad;
+        let passo = 0, tacche = 4, dec = 2;
+        for (let e = Math.floor(Math.log10((hi0 - lo0) / 5)), k = 0; !passo && k < 12; e++, k++) {
+          for (const m of [1, 2, 2.5, 5]) {
+            const s = m * Math.pow(10, e), a = Math.floor(lo0 / s + 1e-9) * s;
+            const q = a + 4 * s >= hi0 - 1e-12 ? 4 : a + 5 * s >= hi0 - 1e-12 ? 5 : 0;
+            if (q) {
+              passo = s; tacche = q; vmin = a;
+              /* decimali dal passo: con prezzi tra 5,498 e 5,503 le cinque etichette a due
+                 decimali dicevano tutte "5,50" */
+              dec = Math.min(4, Math.max(2, -e + (m === 2.5 ? 1 : 0)));
+              break;
+            }
+          }
+        }
+        if (!passo) { passo = (hi0 - lo0) / 4; vmin = lo0; }
+        vmax = vmin + tacche * passo;
+
+        const X = i => pl + (n === 1 ? iw / 2 : i * iw / (n - 1));
+        const Y = v => pt + ih - (v - vmin) / (vmax - vmin) * ih;
+
+        const f3 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+        /* Tutto il disegno sta in dipingi(): al cambio di tema la testata richiama
+           canvas.__ridisegna e il grafico riprende i colori nuovi senza rifare la scheda.
+           Scala, X/Y e tooltip non dipendono dal tema e restano fuori. Assegnare la
+           larghezza svuota il canvas e azzera la scala: per questo si rifanno qui. */
+        const dipingi = function () {
+          canvas.width  = W * dpr;
+          canvas.height = H * dpr;
+          canvas.style.height = H + "px";
+          c.scale(dpr, dpr);
+
+          /* Griglia */
+          c.strokeStyle = M.colTema("--cv-griglia", "#232c37"); c.fillStyle = M.colTema("--cv-testo", "#6b7885");
+          c.font = "10px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
+          for (let g = 0; g <= tacche; g++) {
+            const v = vmin + passo * g;
+            const y = Math.round(Y(v)) + .5;
+            c.beginPath(); c.moveTo(pl, y); c.lineTo(W - pr, y); c.stroke();
+            c.textAlign = "right"; c.textBaseline = "middle";
+            c.fillText(v.toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec }), pl - 6, y);
+          }
+
+          /* Etichette asse X: data gg/mm */
+          c.textAlign = "center"; c.textBaseline = "top";
+          const stepX = Math.max(1, Math.ceil(n / 8));
+          serie.forEach(function (s, i) {
+            if (i % stepX !== 0 && i !== n - 1) return;
+            const d = s.d; /* "aaaa-mm-gg" */
+            const lab = d.slice(8, 10) + "/" + d.slice(5, 7);
+            c.fillText(lab, X(i), pt + ih + 7);
+          });
+
+          /* Linea base tratteggiata */
+          if (baseGraf) {
+            c.beginPath(); c.strokeStyle = "rgba(59,130,212,0.55)"; c.lineWidth = 1.5;
+            c.setLineDash([5, 4]);
+            c.moveTo(pl, Y(baseGraf)); c.lineTo(W - pr, Y(baseGraf));
+            c.stroke(); c.setLineDash([]);
+            c.fillStyle = "rgba(59,130,212,0.8)"; c.textAlign = "left"; c.textBaseline = "bottom";
+            c.fillText("benchmark", pl + 3, Y(baseGraf) - 2);
+          }
+
+          /* Linea serie */
+          c.beginPath(); c.strokeStyle = "#f0883e"; c.lineWidth = 2; c.setLineDash([]);
+          serie.forEach(function (s, i) { i ? c.lineTo(X(i), Y(s.p)) : c.moveTo(X(i), Y(s.p)); });
+          c.stroke();
+
+          /* Barretta del giorno: dalla riga piu' economica alla piu' cara */
+          c.strokeStyle = "rgba(240,136,62,0.55)"; c.lineWidth = 1.5;
+          serie.forEach(function (s, i) {
+            if (s.hi - s.lo < 1e-9) return;
+            const cx = X(i), y1 = Y(s.hi), y2 = Y(s.lo);
+            c.beginPath();
+            c.moveTo(cx, y1); c.lineTo(cx, y2);
+            c.moveTo(cx - 4, y1); c.lineTo(cx + 4, y1);
+            c.moveTo(cx - 4, y2); c.lineTo(cx + 4, y2);
+            c.stroke();
+          });
+
+          /* Massimo e minimo scritti sul grafico: gli stessi dei riquadri, stessa riga e stessa data */
+          if (px && px.max.p - px.min.p > 1e-9) {
+            c.fillStyle = M.colTema("--cv-arancio-tx", "#f0883e");
+            const scrivi = function (pt0, testo, sopra) {
+              const i = serie.findIndex(s => s.d === pt0.d);
+              if (i < 0) return;
+              const t = testo + " " + f3(pt0.p), meta = c.measureText(t).width / 2;
+              let y = Y(pt0.p) + (sopra ? -6 : 6);
+              /* sotto non c'e' posto (asse fermo a zero): si scrive sopra il punto */
+              if (!sopra && y + 11 > pt + ih + 6) { sopra = true; y = Y(pt0.p) - 6; }
+              c.textAlign = "center"; c.textBaseline = sopra ? "bottom" : "top";
+              c.fillText(t, Math.min(W - pr - meta, Math.max(pl + meta, X(i))), y);
+            };
+            scrivi(px.max, "max", true);
+            scrivi(px.min, "min", false);
+          }
+
+          /* Puntini per ogni data */
+          const R_PT = 4;
+          serie.forEach(function (s, i) {
+            const cx = X(i), cy = Y(s.p);
+            c.beginPath();
+            c.arc(cx, cy, R_PT, 0, Math.PI * 2);
+            c.fillStyle = "#f0883e"; c.fill();
+            c.strokeStyle = M.colTema("--cv-anello", "#0d1117"); c.lineWidth = 1.5; c.stroke();
+          });
+        };
+        dipingi();
+        canvas.__ridisegna = function () { if (canvas.isConnected && canvas.clientWidth) dipingi(); };
+
+        /* Il punto piu' vicino in X al puntatore, entro 40 px; -1 se non ce n'e'. */
+        const vicino = function (e) {
+          const mx = e.clientX - canvas.getBoundingClientRect().left;
+          let best = -1, bestDist = Infinity;
+          serie.forEach(function (s, i) {
+            const d = Math.abs(X(i) - mx);
+            if (d < bestDist) { bestDist = d; best = i; }
+          });
+          return bestDist > 40 ? -1 : best;
+        };
+
+        /* Clic su un punto (D-075): apre l'elenco delle fatture sotto il grafico ed evidenzia
+           quelle di quel giorno. Sul telefono il tocco e' l'unico modo di arrivarci. */
+        canvas.style.cursor = "pointer";
+        canvas.addEventListener("click", function (e) {
+          const i = vicino(e), box = document.getElementById(canId + "-ff");
+          if (i < 0 || !box) return;
+          box.open = true;
+          let primo = null;
+          box.querySelectorAll("[data-ff-d]").forEach(function (tr) {
+            const si = tr.getAttribute("data-ff-d") === serie[i].d;
+            tr.style.background = si ? "rgba(240,136,62,0.16)" : "";
+            if (si && !primo) primo = tr;
+          });
+          if (primo && primo.scrollIntoView) primo.scrollIntoView({ block: "nearest" });
+        });
+
+        /* Tooltip al mousemove */
+        if (tt) {
+          canvas.addEventListener("mousemove", function (e) {
+            const best = vicino(e);
+            if (best < 0) { tt.style.display = "none"; return; }
+            const s = serie[best];
+            tt.innerHTML = "<b>" + esc(dIT(s.d)) + "</b> · " + f3(s.p) + "\u00a0€" + umPx
+              + (s.n > 1 ? "<br>" + s.n + " righe" + (s.hi - s.lo > 1e-9
+                  ? ": da " + f3(s.lo) + " a " + f3(s.hi) + "\u00a0€" : ", stesso prezzo") : "")
+              + (piuForn ? "<br>" + s.forn.map(esc).join(", ") : "")
+              + "<br><span style='color:var(--tx2)'>clic: le fatture del giorno</span>";
+            tt.style.display = "block";
+            /* Posiziona il tooltip sopra la barretta del giorno, evitando il bordo destro */
+            const cx = X(best), py = Y(s.hi);
+            const ttW = tt.offsetWidth || 140;
+            const left = Math.min(cx - ttW / 2, W - pr - ttW);
+            tt.style.left = Math.max(pl, left) + "px";
+            tt.style.top  = Math.max(2, py - (tt.offsetHeight || 28) - 8) + "px";
+          });
+          canvas.addEventListener("mouseleave", function () { tt.style.display = "none"; });
+        }
+      });
+    }
+  }
+
+  function lbl(title, val) {
+    return "<div><div style='font-size:10px;font-weight:600;color:var(--tx2);"
+      + "letter-spacing:.06em;margin-bottom:2px'>" + title + "</div><div>" + val + "</div></div>";
+  }
+
+  /* hits: tutti i risultati che matchano, senza limite.
+     selVal = valore grezzo del select ("", "cat:X", "sub:X:Y") */
+  function calcHits(q, selVal) {
+    const ql = q ? q.toLowerCase() : "";
+    return idx.filter(x => {
+      const matchQ = !ql
+        || x.nome.toLowerCase().includes(ql)
+        || (x.fornitori && x.fornitori.some(f => f.toLowerCase().includes(ql)))
+        || x.cat.toLowerCase().includes(ql)
+        || x.sub.toLowerCase().includes(ql);
+      let matchSel = true;
+      if (selVal && selVal.startsWith("cat:")) {
+        matchSel = x.cat === selVal.slice(4);
+      } else if (selVal && selVal.startsWith("sub:")) {
+        const parts = selVal.slice(4).split(":");
+        matchSel = x.cat === parts[0] && x.sub === parts[1];
+      }
+      return matchQ && matchSel;
+    });
+  }
+
+  function aggiornaSug(q) {
+    const selVal = catSel ? catSel.value : "";
+    if (!q) { sug.style.display = "none"; return; }
+    const hits = calcHits(q, selVal);
+    if (!hits.length) { sug.style.display = "none"; return; }
+    sug.innerHTML = hits.map((x, i) =>
+      "<div data-i='" + i + "' style='padding:8px 12px;cursor:pointer;"
+      + "border-bottom:1px solid var(--bd,#e5e7eb)'>"
+      + "<div style='font-weight:600;font-size:13px'>" + esc(x.nome) + "</div>"
+      + "<div style='margin-top:2px'>" + breadcrumb(x)
+      + (x.fornitori.length ? "<span style='font-size:11px;color:var(--tx2)'> \u00b7 " + esc(x.fornitori[0]) + "</span>" : "")
+      + "</div></div>"
+    ).join("");
+    sug.style.display = "block";
+    /* Salva hits correnti sul nodo per il click */
+    sug._hits = hits;
+    sug.querySelectorAll("[data-i]").forEach(el => {
+      el.onmousedown = e => { e.preventDefault(); mostra(sug._hits[+el.dataset.i]); };
+    });
+  }
+
+  /* Filtra la gerarchia visibile in base alla selezione categoria/sottocategoria.
+     Non tocca il dropdown di ricerca — sono due controlli indipendenti. */
+  function applicaFiltroGerarchia(val) {
+    const card = inp.closest(".sez, .card");
+    if (!card) return;
+    if (!val) {
+      card.querySelectorAll("[data-cat]").forEach(el => { el.style.display = ""; });
+      card.querySelectorAll("[data-sub]").forEach(el => { el.style.display = ""; });
+      return;
+    }
+    /* Apre la macro parent di un [data-cat]: risale l'albero DOM fino al primo <details>
+       che non ha data-cat (cioè è il <details> della macro). */
+    function apriMacroParent(catEl) {
+      let p = catEl.parentElement;
+      while (p && p !== card) {
+        if (p.tagName === "DETAILS" && !p.hasAttribute("data-cat")) { p.open = true; return; }
+        p = p.parentElement;
+      }
+    }
+    if (val.startsWith("cat:")) {
+      const cat = val.slice(4);
+      card.querySelectorAll("[data-cat]").forEach(el => {
+        if (el.dataset.cat === cat) {
+          el.style.display = "";
+          el.open = true;
+          apriMacroParent(el);
+        } else {
+          el.style.display = "none";
+        }
+      });
+      card.querySelectorAll("[data-sub]").forEach(el => { el.style.display = ""; });
+    } else if (val.startsWith("sub:")) {
+      const parts = val.slice(4).split(":");
+      const cat = parts[0], sub = parts[1];
+      card.querySelectorAll("[data-cat]").forEach(el => {
+        if (el.dataset.cat === cat) {
+          el.style.display = "";
+          el.open = true;
+          apriMacroParent(el);
+        } else {
+          el.style.display = "none";
+        }
+      });
+      card.querySelectorAll("[data-sub]").forEach(el => {
+        if (el.dataset.subCat === cat && el.dataset.sub === sub) {
+          el.style.display = "";
+          el.open = true;
+        } else {
+          el.style.display = "none";
+        }
+      });
+    }
+  }
+
+  function chiudiOverlay() {
+    res.style.display = "none";
+    document.body.style.overflow = "";
+    if (res._escHandler) {
+      document.removeEventListener("keydown", res._escHandler);
+      res._escHandler = null;
+    }
+  }
+
+  inp.oninput = () => { chiudiOverlay(); aggiornaSug(inp.value); };
+  inp.onblur  = () => { setTimeout(() => { sug.style.display = "none"; }, 150); };
+  inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
+  if (clr) clr.onclick = () => {
+    inp.value = "";
+    if (catSel) { catSel.value = ""; applicaFiltroGerarchia(""); }
+    sug.style.display = "none";
+    chiudiOverlay();
+  };
+  if (catSel) catSel.onchange = () => { applicaFiltroGerarchia(catSel.value); };
+  return { apriDettaglio: _mostraPannello };
+}
+
+/* Le fatture dietro il grafico di un articolo (D-075): una riga per acquisto, le STESSE righe
+   dei quattro prezzi e dei punti (stesso periodo, stessa unita', resi e omaggi fuori). Ogni riga
+   apre la fattura originale con la descrizione evidenziata: e' il modo di verificare un numero
+   del cruscotto sul documento, non sulla nostra copia. Richiusa di default, come gli altri
+   dettagli: un articolo comprato ogni settimana per cinque anni sono centinaia di righe. */
+function fattureArticolo(px, umPx, canId) {
+  const rr = px && px.righe ? px.righe.slice() : [];
+  if (!rr.length) return "";
+  rr.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0)
+    || String(a.fornitore).localeCompare(String(b.fornitore)));
+  const nFatt = new Set(rr.map(r => r.sdi || r.num || r.data + r.fornitore)).size;
+  const f3 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "");
+  return "<details id='" + canId + "-ff' class='dt' style='margin-top:10px'>"
+    + "<summary>Fatture di questo articolo nel periodo · " + num(rr.length)
+    + (rr.length === 1 ? " acquisto" : " acquisti") + " su " + num(nFatt) + (nFatt === 1 ? " fattura" : " fatture")
+    + "</summary><div class='dtb'>"
+    + "<div class='sd' style='margin:0 0 6px'>📄 apre la fattura originale in una scheda nuova, con la riga "
+    + "evidenziata; da lì la salvi in PDF. Un clic su un punto del grafico evidenzia le fatture di quel giorno.</div>"
+    + tbl(["Data", "Fornitore", "Fattura", "Q.tà", "Prezzo €" + umPx, ""],
+        rr.map(r => ({
+          rowAttr: "data-ff-d='" + esc(String(r.data)) + "'",
+          c: [
+            "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
+            "<span class='p'>" + esc(r.fornitore || "") + "</span>",
+            "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
+            num(r.qty, 2),
+            "<b>" + f3(r.totale / r.qty) + "</b>",
+            apri(r)] })))
+    + "</div></details>";
+}
+
+/* Tabella referenze compatta: solo Referenza + Base €.
+   Qtà, Spesa e Prezzo medio compaiono nel pannello di dettaglio aperto al click.
+   Il data-ref-k viene usato da agganciaRefClick per aprire il pannello. */
+function refTbl(refs) {
+  const B = window._MEDUZA_BASE;
+  /* data-sort-nome / data-sort-forn / data-sort-spesa su ogni <tr>
+     consentono il riordinamento lato client senza ricostruire l'HTML */
+  const rows = refs.map(x => {
+    const forn  = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
+    const um    = x.unita || "";
+    const k     = x.k + "|" + forn + "|" + um;
+    const val   = B ? B.get(k) : "";
+    const inpId = "rb-" + k.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
+    const baseInp = "<input type='text' inputmode='decimal' id='" + inpId + "'" + RO_BASE
+      + " data-base-k='" + esc(k) + "' value='" + esc(val) + "' placeholder='" + (PUO_BASE ? "es. 3,50" : "") + "'"
+      + " title='" + (PUO_BASE ? "Prezzo unitario di riferimento (\u20ac). Salvato automaticamente."
+        : "Prezzo unitario di riferimento (\u20ac). Sola lettura per il tuo livello.") + "'"
+      + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"
+      + "border-radius:4px;font-size:12px;text-align:right;background:var(--panel,#0d1117);"
+      + "color:var(--tx)'>"
+      + "<span class='p sm' id='" + inpId + "-st' style='margin-left:4px;font-size:11px'></span>";
+    return {
+      rowAttr: "data-sort-nome='" + esc(x.k.toUpperCase()) + "'"
+        + " data-sort-forn='" + esc(forn.toUpperCase()) + "'"
+        + " data-sort-spesa='" + (x.tot || 0) + "'"
+        + (x._i != null ? " data-i='" + x._i + "'" : ""),
+      c: [
+        "<span data-ref-k='" + esc(k) + "' style='cursor:pointer;text-decoration:underline "
+        + "dotted var(--tx2);text-underline-offset:3px' title='Clicca per i dettagli'>"
+        + esc(x.k) + "</span>",
+        forn ? "<span class='p' style='font-size:12px'>" + esc(forn) + "</span>"
+             : "<span class='fl'>n/d</span>",
+        baseInp,
+      ],
+    };
+  });
+  return tbl(["Articolo", "Fornitore", "Benchmark \u20ac"], rows);
+}
+
+/* Aggancia il click sulle referenze [data-ref-k] nel container: apre il pannello
+   di dettaglio cercando il match nell'indice passato e chiamando openFn(x). */
+function agganciaRefClick(container, indice, openFn) {
+  container.addEventListener("click", function (e) {
+    const span = e.target.closest("[data-ref-k]");
+    if (!span) return;
+    e.stopPropagation();
+    const k = span.dataset.refK;
+    /* k = "prodotto|fornitore|unita" — cerchiamo per nome + fornitore nell'indice */
+    const parti = k.split("|");
+    const nome = parti[0];
+    const forn = parti[1] || "";
+    const um   = parti[2] || "";
+    const x = indice.find(function (r) {
+      return r.nome === nome
+        && (r.fornitori || []).indexOf(forn) !== -1
+        && (r.unita || "") === um;
+    }) || indice.find(function (r) { return r.nome === nome; });
+    if (x) openFn(x);
+  });
+}
+
+/* Aggancia il salvataggio automatico al blur per tutti gli input [data-base-k]
+   presenti nel container passato. Chiamare dopo ogni refTbl inserita nel DOM. */
+function agganciaBaseInputs(container) {
+  const B = window._MEDUZA_BASE;
+  if (!B) return;
+  container.querySelectorAll("input[data-base-k]").forEach(el => {
+    if (el._baseHooked || el.readOnly) return;
+    el._baseHooked = true;
+    el.addEventListener("blur", function () {
+      const k  = el.dataset.baseK;
+      const v  = el.value.trim().replace(".", ",");
+      const st = document.getElementById(el.id + "-st");
+      if (st) st.textContent = "\u231b";
+      B.salva(k, v, function (ok) {
+        if (!st) return;
+        st.textContent = ok ? "\u2713" : "\u26a0";
+        if (ok) setTimeout(function () { if (st) st.textContent = ""; }, 2000);
+      });
+    });
+    /* Salva anche su Enter senza perdere il focus */
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); el.blur(); }
+    });
+  });
+}
+
+function emoMacroLab(k) {
+  const e = M.emoMacro(k);
+  return "<i>" + esc((e ? e + " " : "") + k.toLowerCase()) + "</i>";
+}
+
+/* ======================================== CODA RIGHE NON RICONOSCIUTE */
+/* Il motore (src/match.js) gira davvero sulle descrizioni in fattura. Le righe
+   che non agganciano una referenza NON vengono indovinate: finiscono qui con il
+   motivo. Un falso positivo sbaglia il food cost in silenzio, una riga in coda
+   si vede. Ordinata per euro: chi la smaltisce parte da dove costa di piu'. */
+function codaBlock(r) {
+  const { voci, contatore: ct } = M.codaIn(r);
+  if (!ct) return "";
+
+  /* La soglia va letta sulla copertura REFERENZE (solo merce), non su quella
+     calcolata su tutti gli euro: utenze e servizi non hanno una referenza da
+     trovare, e includerli farebbe suonare un allarme permanente. */
+  const copRef = ct.copertura_referenze_pct != null ? ct.copertura_referenze_pct : ct.copertura_euro_pct;
+  const grave = copRef != null && copRef < 95;
+  const soloMerce = ct.euro_merce != null && ct.euro_totali && ct.euro_merce < ct.euro_totali - 0.01;
+
+  let h = V._sezApre("Coda righe non riconosciute", "motore di classificazione", "ar-coda")
+    + "<div class='hint' style='margin-top:8px'>Righe di <b>merce</b> la cui descrizione non aggancia un articolo "
+    + "in tassonomia. Non vengono indovinate: restano qui finché qualcuno aggiunge l'alias. "
+    + "Utenze e servizi non compaiono: sono già classificati dal fornitore e non hanno "
+    + "un articolo da trovare.</div>";
+
+  h += "<div class='grid g4' style='margin-top:12px'>"
+    + card("Righe di merce in coda", num(ct.righe_merce_in_coda != null ? ct.righe_merce_in_coda : ct.non_riconosciute),
+        "", "su " + num(ct.righe_merce != null ? ct.righe_merce : ct.righe_totali) + " righe di merce")
+    + card("Valore da classificare", eur(ct.euro_merce_in_coda != null ? ct.euro_merce_in_coda : ct.euro_non_riconosciuti),
+        "", "su " + eur(ct.euro_merce != null ? ct.euro_merce : ct.euro_totali) + " di merce")
+    + card("Copertura articoli", pct(copRef),
+        grave ? "<span class='dn'>sotto il 95%</span>" : "<span class='up'>ok</span>",
+        "← food cost e alert prezzi")
+    + card("Copertura contabile", pct(ct.copertura_contabile_pct),
+        "", "euro con un conto assegnato")
+    + "</div>";
+
+  h += "<div class='note' style='margin-top:12px'><b>Perché due coperture, e non una.</b> "
+    + "La <b>contabile</b> dice quanti euro finiscono nel conto giusto del conto economico: "
+    + "è quella che regge costi, EBITDA e break-even, e per una bolletta basta il fornitore. "
+    + "Quella <b>articoli</b> dice quanti euro di merce hanno un prodotto identificato: è quella "
+    + "che regge food cost, magazzino e alert prezzi, e si alza solo aggiungendo alias. "
+    + "Il lavoro umano da fare è la seconda."
+    + (soloMerce ? " In questo periodo " + eur(ct.euro_totali - ct.euro_merce)
+        + " sono utenze e servizi: fuori dalla coda per costruzione, non per svista." : "")
+    + "</div>";
+
+  if (!voci.length) {
+    h += "<div class='hint' style='margin-top:12px'>Nessuna riga in coda nel periodo.</div>";
+    return h + V._sezChiude;
+  }
+
+  const maxE = voci[0].euro;
+  h += tbl(["Descrizione in fattura", "Occorr.", "Valore", "Perché rifiutata", "Periodo", ""],
+      voci.slice(0, 25).map(v => ({ c: [
+        "<b>" + esc(v.descrizione) + "</b>"
+          + (v.fornitori.length ? "<div class='hint' style='margin:0'>"
+              + esc(v.fornitori.slice(0, 2).join(", "))
+              + (v.fornitori.length > 2 ? " +" + (v.fornitori.length - 2) : "") + "</div>" : ""),
+        num(v.n),
+        "<b>" + eur(v.euro) + "</b>",
+        "<span class='hint' style='margin:0'>" + esc(v.motivo) + "</span>",
+        "<span class='hint' style='margin:0'>" + esc(v.prima ? dIT(v.prima) : "") + " → "
+          + esc(v.ultima ? dIT(v.ultima) : "") + "</span>",
+        bar(v.euro, maxE, "var(--bad)"),
+      ] })));
+
+  if (voci.length > 25)
+    h += "<div class='hint'>Mostrate le prime 25 di " + num(voci.length)
+      + " per valore.</div>";
+
+  return h + V._sezChiude;
+}
+
+/* ================================================================ COSTI */
+/* "Suddivisione dei costi per categoria e relativa percentuale sui costi totali e
+    percentuale di incidenza su ricavi. Relazione tra i ricavi ed i costi della stessa
+    categoria e contribuzione al fatturato per ciascuna categoria." */
+V.costi = function () {
+  const r = M.range(0), rP = M.range(1);
+  const list = M.costiCat(r), listP = M.costiCat(rP);
+  const a = M.aggWindow(r), aP = M.aggWindow(rP);
+  const prevIdx = {}; for (const x of listP) prevIdx[x.cat] = x;
+  const tot = sum(list, x => x.importo), totP = sum(listP, x => x.importo);
+  const maxI = list.length ? list[0].importo : 1;
+
+  /* aggregazione per natura: variabile / personale / tassazione / ammortamenti / fisso */
+  const nat = {};
+  for (const x of list) (nat[x.natura] = nat[x.natura] || { natura: x.natura, importo: 0, n: 0 }),
+    nat[x.natura].importo += x.importo, nat[x.natura].n++;
+  const natL = Object.values(nat).sort(byDesc(x => x.importo));
+  const NAT_COL = { "Variabile": "#f778ba", "Personale": "#d29922",
+    "Tassazione su lavoro": "#f85149", "Ammortamenti": "#8b949e",
+    "Fisso": "#58a6ff", "Servizi": "#39c5cf", "Struttura": "#bc8cff" };
+
+  let h = "<div class='sh'>Struttura dei costi<span class='mod'>M2 · M5</span></div>"
+    + "<div class='sd'>" + dIT(r.from) + " → " + dIT(r.to) + " · " + num(list.length)
+    + " voci di costo · confronto con i " + rP.gg + " gg precedenti</div>";
+
+  h += "<div class='grid g4'>"
+    + card("Costi totali", eur(tot), dlHtml(delta(tot, totP)))
+    + card("Incidenza sui ricavi", pct(a.fatt ? tot / a.fatt * 100 : null),
+        dlHtml(delta(a.fatt ? tot / a.fatt * 100 : null, aP.fatt ? totP / aP.fatt * 100 : null)))
+    + card("Costi variabili", pct(tot ? (nat["Variabile"] ? nat["Variabile"].importo : 0) / tot * 100 : null),
+        "", "materie prime / costi totali")
+    + card("EBITDA", eur(a.ebitda), "", pct(a.ebitdaPct) + " sul fatturato")
+    + "</div>";
+
+  h += "<div class='card' style='margin-top:14px'><h3>Costi per natura</h3>"
+    + "<div class='hint'>Come li chiede il cliente: fissi, variabili, personale, tassazione su lavoro, ammortamenti</div>";
+  const nmax = natL.length ? natL[0].importo : 1;
+  h += natL.map(x => "<div class='sl'><div class='r'><span>" + esc(x.natura)
+    + " <span class='fl'>(" + x.n + (x.n === 1 ? " voce" : " voci") + ")</span></span><b>"
+    + eur(x.importo) + " · " + pct(tot ? x.importo / tot * 100 : null)
+    + " tot · " + pct(a.fatt ? x.importo / a.fatt * 100 : null) + " ricavi</b></div>"
+    + bar(x.importo, nmax, NAT_COL[x.natura] || "var(--acc)") + "</div>").join("") + "</div>";
+
+  h += "<div class='card' style='margin-top:14px'><h3>Dettaglio per categoria di costo</h3>"
+    + "<div class='hint'>Percentuale sui costi totali e incidenza sui ricavi del periodo</div>"
+    + tbl(["Categoria", "Natura", "Importo", "% costi tot.", "% su ricavi", "Δ vs prec.", ""],
+        list.map(x => ({ c: [
+          "<b>" + esc(x.cat) + "</b>",
+          "<span class='pill " + (x.natura === "Variabile" ? "m" : "g") + "'>" + esc(x.natura) + "</span>",
+          eur(x.importo), pct(tot ? x.importo / tot * 100 : null),
+          pct(a.fatt ? x.importo / a.fatt * 100 : null),
+          /* Solo i costi variabili hanno una fonte con data (le fatture). I fissi sono
+             canoni di configurazione: un Delta 0,0% fingerebbe un confronto che non esiste
+             finche' non arriva l'export dei mastrini dal commercialista. */
+          x.natura === "Variabile"
+            ? dlHtml(delta(x.importo, prevIdx[x.cat] ? prevIdx[x.cat].importo : null))
+            : "<span class='fl'>n/d</span>",
+          bar(x.importo, maxI, NAT_COL[x.natura] || "var(--acc)")] })))
+    + "<div class='hint' style='margin-top:10px'>Il Δ è calcolato solo sui <b>costi variabili</b>, "
+    + "che hanno una data certa dalle fatture. I costi fissi sono canoni di configurazione: "
+    + "avranno una serie storica solo con l'export dei mastrini (domanda aperta n.2 al cliente).</div>"
+    + "</div>";
+
+  /* relazione ricavi/costi della stessa categoria + contribuzione al fatturato */
+  const ref = M.refAgg(r);
+  const cm = {};
+  for (const x of ref) {
+    const o = cm[x.cat_menu] || (cm[x.cat_menu] = { cat: x.cat_menu, fatt: 0, marg: 0 });
+    o.fatt += x.fatturato; o.marg += x.margine;
+  }
+  const cmL = Object.values(cm).sort(byDesc(x => x.fatt));
+  const tFatt = sum(cmL, x => x.fatt);
+
+  h += "<div class='card' style='margin-top:14px'>"
+    + "<h3>Relazione ricavi ↔ costi per categoria<span class='mod'>dip. D3</span></h3>"
+    + "<div class='hint'>Contribuzione di ogni categoria al fatturato e costo materie della stessa categoria</div>"
+    + tbl(["Categoria menu", "Ricavi", "Costo materie", "Margine", "Margine %",
+        "Contrib. al fatturato", ""],
+        cmL.map(x => {
+          const costo = x.fatt - x.marg;
+          return { c: [esc(x.cat), eur(x.fatt), eur(costo), eur(x.marg),
+            pct(x.fatt ? x.marg / x.fatt * 100 : null),
+            pct(tFatt ? x.fatt / tFatt * 100 : null),
+            bar(x.fatt, cmL.length ? cmL[0].fatt : 1, "#3fb950")] };
+        }))
+    + "</div>";
+
+  h += "<div class='grid g2' style='margin-top:14px'>"
+    + canvasCard("Top 10 categorie di costo", "Importo nel periodo", "c-co1")
+    + canvasCard("Incidenza costi sui ricavi", "Serie mensile, ultimi 14 mesi", "c-co2")
+    + "</div>";
+
+  return { html: h, after: function () {
+    const top = list.slice(0, 10);
+    const s1 = [{ lab: "Costo", v: top.map(x => x.importo), c: "#f85149" }];
+    chart(document.getElementById("c-co1"), s1, { labels: top.map(x => x.cat), bars: 1 });
+    document.getElementById("c-co1-lg").innerHTML = legend(s1);
+    const s = M.serieMese(14);
+    const incid = s.fatt.map((f, i) => f ? (s.mat[i] + s.fissi[i]) / f * 100 : 0);
+    const s2 = [{ lab: "Costi / ricavi %", v: incid, c: "#d29922", fill: 1 }];
+    chart(document.getElementById("c-co2"), s2, { labels: s.labels, fmt: v => num(v, 0) + "%" });
+    document.getElementById("c-co2-lg").innerHTML = legend(s2)
+      + "<div class='hint' style='margin-top:8px'>Sopra il 100% l'attività brucia cassa. "
+      + "La stagionalità del Lido rende i mesi invernali strutturalmente negativi.</div>";
+  }};
+};
+
+/* ============================================================= CONFRONTO */
+/* "Mettere questi dati in relazione agli anni precedenti attraverso 2 finestre di
+    ricerca distinte" + "prezzo medio con 2 sezioni di ricerca distinte per periodo" */
+let CF = null;
+
+function cfInit() {
+  const ms = M.mesi();
+  const n = ms.length;
+  const half = Math.max(1, Math.floor(n / 2));
+  CF = { aDa: ms[n - half] || ms[0], aA: ms[n - 1],
+         bDa: ms[0], bA: ms[Math.max(0, n - half - 1)] || ms[0] };
+}
+
+function cfSel(id, val) {
+  return "<select id='" + id + "'>" + M.mesi().map(m =>
+    "<option value='" + m + "'" + (m === val ? " selected" : "") + ">"
+      + M.ymLabel(m) + "</option>").join("") + "</select>";
+}
+
+/* -------------------------------------------------- preset anno su anno */
+/* "Le fatture degli ultimi due anni, o anche tra esse": il confronto utile e'
+   stesso periodo, anno precedente. Con due select di mesi si puo' fare a mano,
+   ma nessuno lo fa e chi lo fa sbaglia l'allineamento dei mesi (confrontare
+   agosto con marzo su un lido stagionale non significa niente).
+
+   Il preset si calcola sui mesi REALMENTE presenti nei dati e si spegne se
+   l'anno precedente non c'e'. */
+function annoPrec(ym) { return (+ym.slice(0, 4) - 1) + ym.slice(4); }
+
+function cfPreset() {
+  const ms = M.mesi();
+  if (!ms.length) return null;
+  const aA = ms[ms.length - 1];
+  const aDa = ms.find(m => m >= annoPrec(aA)) || ms[0];    // ultimi 12 mesi disponibili
+  const bDa = annoPrec(aDa), bA = annoPrec(aA);
+  return { aDa, aA, bDa, bA,
+    dispo: ms.some(m => m >= bDa && m <= bA),
+    /* mesi dell'anno precedente effettivamente coperti: e' l'unica misura che
+       dice se il confronto e' leggibile o e' un artefatto della finestra */
+    mesiB: ms.filter(m => m >= bDa && m <= bA).length,
+    mesiA: ms.filter(m => m >= aDa && m <= aA).length };
+}
+
+function prezziAgg(w) {
+  const o = {};
+  for (const x of M.righeIn(w)) {
+    const a = o[x.prodotto] || (o[x.prodotto] = { prodotto: x.prodotto, unita: x.unita,
+      categoria: x.categoria, qty: 0, tot: 0, n: 0 });
+    a.qty += x.qty; a.tot += x.totale; a.n++;
+  }
+  for (const k in o) o[k].pm = o[k].qty ? o[k].tot / o[k].qty : null;
+  return o;
+}
+
+V.confronto = function () {
+  if (!CF) cfInit();
+  const wA = M.ymWindow(CF.aDa, CF.aA), wB = M.ymWindow(CF.bDa, CF.bA);
+  const A = M.aggWindow(wA), B = M.aggWindow(wB);
+  const rA = M.refAgg(wA), rB = M.refAgg(wB);
+
+  const PR = cfPreset();
+
+  let h = "<div class='sh'>Confronto tra due periodi<span class='mod'>M1 · M2 · M6</span></div>"
+    + "<div class='sd'>Due finestre di ricerca indipendenti: si scelgono qui sotto.</div>"
+    /* Qui il selettore in alto non può valere per costruzione: la vista confronta DUE
+       periodi, e un terzo imposto dall'header non avrebbe posto dove entrare. Era già
+       scritto, ma in mezzo alla descrizione; ora usa la barra condivisa così il messaggio
+       è lo stesso delle altre viste a finestra propria (D-044). */
+    + V._periodoAltrove("Finestre scelte in questa sezione", wA.from, wB.to);
+
+  /* Scorciatoia anno su anno, col suo limite scritto accanto invece che scoperto
+     dopo: se l'anno precedente non e' sul disco il pulsante e' spento e dice
+     perche'. Un confronto contro una finestra vuota produce un −100% che sembra
+     un crollo del fatturato e invece e' un buco nei dati. */
+  if (PR) {
+    h += "<div class='card' style='margin-top:12px'>"
+      + "<h3>Anno su anno<span class='mod'>due anni di fatture</span></h3>"
+      + "<div class='hint'>Allinea A agli ultimi 12 mesi e B agli stessi mesi dell'anno prima. "
+      + "Sul disco: <b>" + num(PR.mesiA) + "</b> mesi nel periodo recente, <b>"
+      + num(PR.mesiB) + "</b> nell'anno precedente.</div>"
+      + (PR.dispo
+        ? "<button id='cf-yoy' style='margin-top:8px;background:var(--panel2);"
+          + "border:1px solid var(--acc);color:var(--tx);border-radius:99px;padding:7px 15px;"
+          + "font:inherit;font-size:12.5px;cursor:pointer'>⇄ "
+          + M.ymLabel(PR.aDa) + "–" + M.ymLabel(PR.aA) + "  contro  "
+          + M.ymLabel(PR.bDa) + "–" + M.ymLabel(PR.bA) + "</button>"
+        : "<div class='note' style='margin-top:8px'><b>Non disponibile.</b> I dati coprono "
+          + "un solo periodo (" + M.ymLabel(M.mesi()[0]) + " → " + M.ymLabel(PR.aA) + "): "
+          + "l'anno precedente non è ancora stato scaricato. Si sblocca con "
+          + "<code>node scripts/ingest.js --giorni=730</code>, poi "
+          + "<code>node scripts/riclassifica.js</code>.</div>")
+      + "</div>";
+  }
+
+  h += "<div class='grid g2'>"
+    + "<div class='card'><h3 style='color:var(--acc)'>Finestra A</h3>"
+    + "<div class='hint'>" + dIT(wA.from) + " → " + dIT(wA.to) + " · " + num(wA.gg) + " giorni</div>"
+    + "<div style='display:flex;gap:10px;align-items:flex-end'>"
+    + "<div><label class='fl2'>Da</label>" + cfSel("cf-ada", CF.aDa) + "</div>"
+    + "<div><label class='fl2'>A</label>" + cfSel("cf-aa", CF.aA) + "</div></div></div>"
+    + "<div class='card'><h3 style='color:var(--warn)'>Finestra B</h3>"
+    + "<div class='hint'>" + dIT(wB.from) + " → " + dIT(wB.to) + " · " + num(wB.gg) + " giorni</div>"
+    + "<div style='display:flex;gap:10px;align-items:flex-end'>"
+    + "<div><label class='fl2'>Da</label>" + cfSel("cf-bda", CF.bDa) + "</div>"
+    + "<div><label class='fl2'>A</label>" + cfSel("cf-ba", CF.bA) + "</div></div></div>"
+    + "</div>";
+
+  if (wA.gg !== wB.gg) {
+    h += "<div class='note' style='margin-top:14px'><b>Finestre di ampiezza diversa</b> ("
+      + num(wA.gg) + " gg contro " + num(wB.gg) + " gg). I totali non sono confrontabili "
+      + "direttamente: guarda le colonne normalizzate al giorno e le percentuali.</div>";
+  }
+
+  const met = [
+    ["Fatturato", A.fatt, B.fatt, eur, 1],
+    ["Materie prime", A.materie, B.materie, eur, 1],
+    ["Costi fissi", A.fissi, B.fissi, eur, 1],
+    ["Margine lordo", A.ml, B.ml, eur, 1],
+    ["EBITDA", A.ebitda, B.ebitda, eur, 1],
+    ["Coperti", A.coperti, B.coperti, v => num(v, 0), 1],
+    ["Ticket medio", A.ticket, B.ticket, v => eur(v, 2), 0],
+    ["Food cost %", A.foodPct, B.foodPct, v => pct(v), 0],
+    ["Margine lordo %", A.mlPct, B.mlPct, v => pct(v), 0],
+    ["EBITDA %", A.ebitdaPct, B.ebitdaPct, v => pct(v), 0],
+    ["Fatture acquisto", A.nFatture, B.nFatture, v => num(v, 0), 1],
+    ["Margine articoli", sum(rA, x => x.margine), sum(rB, x => x.margine), eur, 1],
+  ];
+
+  h += "<div class='card' style='margin-top:14px'><h3>Metriche a confronto</h3>"
+    + "<div class='hint'>Δ% sul valore assoluto; la colonna /giorno normalizza le ampiezze diverse</div>"
+    + tbl(["Metrica", "A", "B", "Δ A vs B", "A /giorno", "B /giorno"],
+        met.map(([lab, va, vb, fmt, perDay]) => ({ c: [
+          "<b>" + esc(lab) + "</b>", fmt(va), fmt(vb), dlHtml(delta(va, vb)),
+          perDay && wA.gg ? fmt(va / wA.gg) : "<span class='fl'>—</span>",
+          perDay && wB.gg ? fmt(vb / wB.gg) : "<span class='fl'>—</span>"] })))
+    + "</div>";
+
+  /* prezzi medi d'acquisto: il cliente lo chiede esplicitamente con 2 sezioni di ricerca */
+  const pA = prezziAgg(wA), pB = prezziAgg(wB);
+  const keys = [...new Set(Object.keys(pA).concat(Object.keys(pB)))]
+    .sort((x, y) => ((pA[y] ? pA[y].tot : 0) - (pA[x] ? pA[x].tot : 0)));
+
+  h += "<div class='card' style='margin-top:14px'>"
+    + "<h3>Prezzo medio d'acquisto · A contro B<span class='mod'>M3</span></h3>"
+    + "<div class='hint'>Confronto diretto del prezzo unitario medio pagato nelle due finestre. "
+    + "Verde = prezzo sceso, rosso = prezzo salito.</div>"
+    + tbl(["Prodotto", "Categoria", "Prezzo medio A", "Prezzo medio B", "Δ prezzo", "Spesa A", "Spesa B"],
+        keys.slice(0, 40).map(k => {
+          const xa = pA[k], xb = pB[k];
+          const d = (xa && xb && xa.pm != null && xb.pm != null) ? delta(xa.pm, xb.pm) : null;
+          const cls = d == null ? "fl" : d > 0.5 ? "dn" : d < -0.5 ? "up" : "fl";
+          const arrow = d == null ? "n/d" : (d > 0 ? "▲ " : d < 0 ? "▼ " : "· ") + pct(Math.abs(d));
+          return { c: [
+            "<b>" + esc(k) + "</b> <span class='fl'>" + esc((xa || xb).unita) + "</span>",
+            esc((xa || xb).categoria),
+            xa && xa.pm != null ? eur(xa.pm, 3) : "<span class='fl'>—</span>",
+            xb && xb.pm != null ? eur(xb.pm, 3) : "<span class='fl'>—</span>",
+            "<span class='" + cls + "'>" + arrow + "</span>",
+            xa ? eur(xa.tot) : "<span class='fl'>—</span>",
+            xb ? eur(xb.tot) : "<span class='fl'>—</span>"] };
+        }))
+    + "</div>";
+
+  h += "<div class='grid g2' style='margin-top:14px'>"
+    + canvasCard("Conto economico A vs B", "Valori assoluti nelle due finestre", "c-cf1")
+    + canvasCard("Fatturato per centro · A vs B", "Dove è cambiato il mix", "c-cf2")
+    + "</div>";
+
+  return { html: h, after: function () {
+    const bind = (id, key) => {
+      const el = document.getElementById(id);
+      if (el) el.onchange = () => { CF[key] = el.value; window.MEDUZA_RENDER(); };
+    };
+    bind("cf-ada", "aDa"); bind("cf-aa", "aA"); bind("cf-bda", "bDa"); bind("cf-ba", "bA");
+
+    const yoy = document.getElementById("cf-yoy");
+    if (yoy) yoy.onclick = () => {
+      CF = { aDa: PR.aDa, aA: PR.aA, bDa: PR.bDa, bA: PR.bA };
+      window.MEDUZA_RENDER();
+    };
+
+    const s1 = [
+      { lab: "A", v: [A.fatt, A.materie, A.fissi, A.ebitda], c: "#58a6ff" },
+      { lab: "B", v: [B.fatt, B.materie, B.fissi, B.ebitda], c: "#d29922" }];
+    chart(document.getElementById("c-cf1"), s1,
+      { labels: ["Fatturato", "Materie", "Fissi", "EBITDA"], bars: 1 });
+    document.getElementById("c-cf1-lg").innerHTML = legend(s1);
+
+    const perCentro = w => {
+      const o = {};
+      for (const x of M.ricaviIn(w)) o[x.centro] = (o[x.centro] || 0) + x.imponibile;
+      return o;
+    };
+    const ca = perCentro(wA), cb = perCentro(wB);
+    const cs = D.centri.filter(c => ca[c] || cb[c]);
+    const s2 = [
+      { lab: "A", v: cs.map(c => ca[c] || 0), c: "#58a6ff" },
+      { lab: "B", v: cs.map(c => cb[c] || 0), c: "#d29922" }];
+    chart(document.getElementById("c-cf2"), s2, { labels: cs, bars: 1 });
+    document.getElementById("c-cf2-lg").innerHTML = legend(s2);
+  }};
+};
+
+/* ============================================================= PROMEMORIA */
+/* Vista dedicata: pulsante + verde in cima, lista collassabile per
+   categoria → sottocategoria → prodotto, chiusa di default. */
+V.promemoria = function () {
+  const B = window._MEDUZA_BASE;
+  const note = B ? B.getTutteNote() : {};
+  const keys = Object.keys(note);
+
+  /* Raggruppa per categoria → sottocategoria (note[chiave] è array) */
+  const cats = {};
+  keys.forEach(function (chiave) {
+    const parti = chiave.split("|");
+    const nome  = parti[0] || chiave;
+    const forn  = parti[1] || "";
+    const arr   = note[chiave]; /* array [{prezzo,unita,fornitore,data}] */
+    let cat = "\u2014", sub = "\u2014";
+    if (window._MEDUZA_INDICE) {
+      const match = window._MEDUZA_INDICE.find(function (r) {
+        return r.nome.toUpperCase() === nome.toUpperCase();
+      });
+      if (match) { cat = match.cat || "\u2014"; sub = match.sub || "\u2014"; }
+    }
+    if (!cats[cat]) cats[cat] = {};
+    if (!cats[cat][sub]) cats[cat][sub] = [];
+    cats[cat][sub].push({ chiave, nome, forn, arr });
+  });
+
+  /* Header: titolo + sort + pulsante + verde */
+  let h = "<div class='card' style='margin-top:14px'>"
+    + "<div style='display:flex;align-items:center;justify-content:space-between;"
+    + "flex-wrap:wrap;gap:8px;margin-bottom:14px'>"
+    + "<h3 style='margin:0'>Promemoria \uD83D\uDCCB"
+    + (keys.length ? " <span class='mod'>" + keys.length + " voc" + (keys.length === 1 ? "e" : "i") + "</span>" : "")
+    + "</h3>"
+    + "<div style='display:flex;align-items:center;gap:6px'>"
+    + "<span style='font-size:12px;color:var(--tx2)'>Ordina:</span>"
+    + "<button id='prm-sort-nome' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--acc,#58a6ff);"
+    + "color:var(--su-acc,#0d1117);cursor:pointer'>A→Z</button>"
+    + "<button id='prm-sort-forn' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
+    + "color:var(--tx);cursor:pointer'>Fornitore</button>"
+    + "<button id='prm-sort-data' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
+    + "color:var(--tx);cursor:pointer'>Data ↓</button>"
+    + (PUO_PRM ? "<button id='prm-add-btn'"
+    + " style='font:inherit;font-size:13px;font-weight:600;padding:6px 16px;"
+    + "border:none;border-radius:6px;background:#238636;color:#fff;cursor:pointer;"
+    + "margin-left:8px'>&#43; Aggiungi</button>" : "")
+    + "</div>"
+    + "</div>"
+    /* Form nascosto per nuovo promemoria manuale */
+    + "<div id='prm-new-form' style='display:none;margin-bottom:16px;padding:12px;"
+    + "border:1px solid #238636;border-radius:6px;background:var(--panel2,#151b23)'>"
+    + "<div style='font-size:11px;font-weight:600;color:var(--tx2);margin-bottom:8px'>NUOVO PROMEMORIA</div>"
+    + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
+    + _prmField("prm-new-prod",  "PRODOTTO",   "", false, "es. Polpo, Taralli…")
+    + _prmField("prm-new-p",     "PREZZO \u20ac", "", false, "es. 2,80")
+    + _prmField("prm-new-u",     "UNIT\u00c0",   "KG", false)
+    + _prmField("prm-new-f",     "FORNITORE",    "", false, "es. Rossi Forniture")
+    + "<div style='grid-column:1/-1'>"
+    + "<label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+    + "<input id='prm-new-d' type='text' value='" + (function(){const d=new Date();const z=n=>String(n).padStart(2,"0");return z(d.getDate())+"/"+z(d.getMonth()+1)+"/"+d.getFullYear();}()) + "'"
+    + " style='width:140px;font:inherit;font-size:12px;padding:4px 7px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:var(--panel,#0d1117);color:var(--tx)'>"
+    + "</div>"
+    + "</div>"
+    + "<div style='display:flex;gap:8px;align-items:center'>"
+    + "<button id='prm-new-save'"
+    + " style='font:inherit;font-size:12px;padding:4px 14px;"
+    + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
+    + "<button id='prm-new-cancel'"
+    + " style='font:inherit;font-size:12px;padding:4px 14px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
+    + "<span id='prm-new-st' style='font-size:11px;color:var(--tx2)'></span>"
+    + "</div></div>";
+
+  if (!keys.length) {
+    h += "<div class='sd'>Nessun promemoria ancora. Clicca <b>+ Aggiungi</b> oppure apri "
+      + "un prodotto dalla sezione <b>Articoli</b> e compila il riquadro \uD83D\uDCCB PROMEMORIA.</div>";
+  } else {
+    /* Lista collassabile per categoria, chiusa di default */
+    Object.keys(cats).sort().forEach(function (cat) {
+      const nCat = Object.values(cats[cat]).reduce(function (s, v) { return s + v.length; }, 0);
+      const emoCat = (window._MEDUZA_INDICE && M && M.emoCat) ? (M.emoCat(cat) || "") : "";
+      h += "<details style='margin-bottom:8px'>"
+        + "<summary style='cursor:pointer;list-style:none;display:flex;align-items:center;"
+        + "justify-content:space-between;padding:8px 10px;border-radius:6px;"
+        + "background:var(--panel2,#151b23);font-weight:600;font-size:13px'>"
+        + "<span>" + (emoCat ? emoCat + "\u00a0" : "") + esc(cat) + "</span>"
+        + "<span style='font-size:11px;font-weight:400;color:var(--tx2)'>"
+        + nCat + " promemori" + (nCat === 1 ? "o" : "") + "</span>"
+        + "</summary>";
+
+      Object.keys(cats[cat]).sort().forEach(function (sub) {
+        const voci = cats[cat][sub];
+        const emoSub = (M && M.emoSub) ? (M.emoSub(sub) || "") : "";
+        h += "<details style='margin:6px 0 0 12px'>"
+          + "<summary style='cursor:pointer;list-style:none;font-size:12px;"
+          + "color:var(--tx2);padding:4px 6px'>"
+          + "\u21b3 " + (emoSub ? emoSub + "\u00a0" : "") + esc(sub)
+          + " <span style='font-size:11px'>(" + voci.length + ")</span>"
+          + "</summary>"
+          + "<div id='prm-sub-" + (cat+"|"+sub).replace(/[^a-zA-Z0-9]/g,"_").slice(0,60)
+          + "' style='margin-top:8px;display:flex;flex-direction:column;gap:8px;padding:0 4px'>";
+
+        voci.sort(function (a, b) { return a.nome.localeCompare(b.nome); }).forEach(function (v) {
+          const pid = "prm-" + v.chiave.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 70);
+          const ultima = v.arr.length ? v.arr[v.arr.length - 1] : {};
+          /* Riga prodotto: mostra ultima voce nel summary, storico espandibile */
+          const riepilogo = [
+            ultima.prezzo ? ultima.prezzo + "\u00a0\u20ac/" + (ultima.unita || "KG") : "",
+            ultima.fornitore || "", ultima.data || "",
+          ].filter(Boolean).join(" \u00b7 ");
+          /* data-sort-* per il riordinamento lato client */
+          h += "<details data-sort-nome='" + esc(v.nome.toUpperCase()) + "'"
+            + " data-sort-forn='" + esc((ultima.fornitore||"").toUpperCase()) + "'"
+            + " data-sort-data='" + esc(ultima.data||"") + "'"
+            + " style='border:1px solid var(--bd,#30363d);border-radius:6px;"
+            + "background:var(--panel2,#151b23);overflow:hidden'>"
+            + "<summary style='cursor:pointer;list-style:none;display:flex;align-items:center;"
+            + "justify-content:space-between;padding:8px 12px;gap:12px'>"
+            + "<span style='font-weight:600;font-size:13px'>" + esc(v.nome) + "</span>"
+            + "<span style='font-size:12px;color:var(--tx2);white-space:nowrap'>"
+            + esc(riepilogo || "\u2014")
+            + (v.arr.length > 1 ? " <span style='font-size:11px'>+" + (v.arr.length-1) + " altre</span>" : "")
+            + "</span>"
+            + "</summary>"
+            /* Storico voci nell'espanso */
+            + "<div style='padding:8px 12px;border-top:1px solid var(--bd,#30363d)'>"
+            + v.arr.map(function(entry, i) {
+                const eid = pid + "-e" + i;
+                const er = [
+                  entry.prezzo ? entry.prezzo + "\u00a0\u20ac/" + (entry.unita||"KG") : "",
+                  entry.fornitore||"", entry.data||"",
+                ].filter(Boolean).join(" \u00b7 ");
+                return "<details style='border:1px solid var(--bd,#30363d);border-radius:5px;"
+                  + "margin-bottom:6px;overflow:hidden'>"
+                  + "<summary style='cursor:pointer;list-style:none;padding:6px 10px;"
+                  + "font-size:12px;display:flex;justify-content:space-between'>"
+                  + "<span>" + esc(er || "(vuoto)") + "</span>"
+                  + "</summary>"
+                  + "<div style='padding:8px 10px;border-top:1px solid var(--bd,#30363d)'>"
+                  + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px'>"
+                  + _prmField(eid+"-p","PREZZO \u20ac", entry.prezzo||"")
+                  + _prmField(eid+"-u","UNIT\u00c0",    entry.unita||"KG")
+                  + _prmField(eid+"-f","FORNITORE",     entry.fornitore||"", true)
+                  + _prmField(eid+"-d","DATA",          entry.data||"")
+                  + "</div>"
+                  + "<div style='display:flex;gap:8px;align-items:center'>"
+                  + (PUO_PRM ? "<button data-prm-save='" + esc(v.chiave) + "' data-prm-idx='" + i + "'"
+                  + " style='font:inherit;font-size:12px;padding:2px 10px;"
+                  + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
+                  + "<button data-prm-del='" + esc(v.chiave) + "' data-prm-idx='" + i + "'"
+                  + " style='font:inherit;font-size:12px;padding:2px 10px;"
+                  + "border:1px solid var(--bad,#f85149);border-radius:4px;"
+                  + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
+                  + "<span id='" + eid + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+                  + "</div></div></details>";
+              }).join("")
+            + "</div></details>";
+        });
+
+        h += "</div></details>";
+      });
+      h += "</details>";
+    });
+  }
+
+  h += "</div>";
+
+  return { html: h, after: function () {
+    const sec = document.getElementById("s-promemoria");
+    if (!sec || !B) return;
+
+    /* Toggle form nuovo */
+    const addBtn    = document.getElementById("prm-add-btn");
+    const newForm   = document.getElementById("prm-new-form");
+    const cancelBtn = document.getElementById("prm-new-cancel");
+    const saveNew   = document.getElementById("prm-new-save");
+    if (addBtn && newForm) {
+      addBtn.addEventListener("click", function () {
+        newForm.style.display = newForm.style.display === "none" ? "" : "none";
+      });
+    }
+    if (cancelBtn && newForm) {
+      cancelBtn.addEventListener("click", function () { newForm.style.display = "none"; });
+    }
+    /* Salva nuovo promemoria manuale: usa il campo PRODOTTO come chiave */
+    if (saveNew) {
+      saveNew.addEventListener("click", function () {
+        const prod = (document.getElementById("prm-new-prod") || {}).value.trim();
+        if (!prod) { alert("Inserisci il nome del prodotto."); return; }
+        const obj = {
+          prezzo:    (document.getElementById("prm-new-p") || {}).value.trim(),
+          unita:     (document.getElementById("prm-new-u") || {}).value.trim() || "KG",
+          fornitore: (document.getElementById("prm-new-f") || {}).value.trim(),
+          data:      (document.getElementById("prm-new-d") || {}).value.trim(),
+        };
+        const st = document.getElementById("prm-new-st");
+        /* Chiave sintetica senza fornitore acquisti: prodotto||unita */
+        const k = prod + "||" + (obj.unita || "KG");
+        if (st) st.textContent = "\u231b";
+        B.aggiungiNota(k, obj, function (ok) {
+          if (st) st.textContent = ok ? "\u2713" : "\u26a0 errore";
+          if (ok) setTimeout(function () { window.MEDUZA_RENDER(); }, 600);
+        });
+      });
+    }
+
+    /* Salva voce esistente (con indice) */
+    sec.querySelectorAll("[data-prm-save]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const k   = btn.dataset.prmSave;
+        const i   = parseInt(btn.dataset.prmIdx, 10);
+        const pid = "prm-" + k.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 70);
+        const eid = pid + "-e" + i;
+        const obj = {
+          prezzo:    (document.getElementById(eid + "-p") || {}).value || "",
+          unita:     (document.getElementById(eid + "-u") || {}).value || "KG",
+          fornitore: (document.getElementById(eid + "-f") || {}).value || "",
+          data:      (document.getElementById(eid + "-d") || {}).value || "",
+        };
+        const st = document.getElementById(eid + "-st");
+        if (st) st.textContent = "\u231b";
+        B.aggiornaNota(k, i, obj, function (ok) {
+          if (st) {
+            st.textContent = ok ? "\u2713 salvato" : "\u26a0 errore";
+            if (ok) setTimeout(function () { if (st) st.textContent = ""; }, 2000);
+          }
+        });
+      });
+    });
+
+    /* Elimina voce (con indice) */
+    sec.querySelectorAll("[data-prm-del]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const k = btn.dataset.prmDel;
+        const i = parseInt(btn.dataset.prmIdx, 10);
+        if (!confirm("Eliminare questa voce?")) return;
+        B.rimuoviNota(k, i, function (ok) {
+          if (ok) window.MEDUZA_RENDER();
+        });
+      });
+    });
+
+    /* Sort bottoni: Nome / Fornitore / Data */
+    ["nome", "forn", "data"].forEach(function (tipo) {
+      const btn = document.getElementById("prm-sort-" + tipo);
+      if (!btn) return;
+      btn.addEventListener("click", function () {
+        /* Evidenzia attivo */
+        ["nome", "forn", "data"].forEach(function (t) {
+          const b = document.getElementById("prm-sort-" + t);
+          if (b) {
+            b.style.background   = "var(--panel2,#151b23)";
+            b.style.color        = "var(--tx)";
+            b.style.borderColor  = "var(--bd,#30363d)";
+          }
+        });
+        btn.style.background  = "var(--acc,#58a6ff)";
+        btn.style.color       = "var(--su-acc,#0d1117)";
+        btn.style.borderColor = "var(--acc,#58a6ff)";
+        /* Riordina ogni contenitore di voci */
+        sec.querySelectorAll("div[id^='prm-sub-']").forEach(function (container) {
+          const items = Array.from(container.querySelectorAll("details[data-sort-nome]"));
+          items.sort(function (a, b) {
+            if (tipo === "nome") {
+              return (a.dataset.sortNome || "").localeCompare(b.dataset.sortNome || "");
+            }
+            if (tipo === "forn") {
+              const fc = (a.dataset.sortForn || "").localeCompare(b.dataset.sortForn || "");
+              return fc || (a.dataset.sortNome || "").localeCompare(b.dataset.sortNome || "");
+            }
+            /* data: gg/mm/aaaa → aaaammgg per ordinare, recente prima */
+            const da = (a.dataset.sortData || "").split("/").reverse().join("");
+            const db = (b.dataset.sortData || "").split("/").reverse().join("");
+            return db.localeCompare(da);
+          });
+          items.forEach(function (el) { container.appendChild(el); });
+        });
+      });
+    });
+  }};
+};
+
+/* Campo helper per la griglia promemoria */
+function _prmField(id, label, val, full, ph) {
+  return "<div" + (full ? " style='grid-column:1/-1'" : "") + ">"
+    + "<label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>"
+    + label + "</label>"
+    + "<input id='" + id + "' type='text' value='" + esc(val) + "'" + RO_PRM
+    + (ph ? " placeholder='" + esc(ph) + "'" : "")
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:var(--panel,#0d1117);color:var(--tx)'>"
+    + "</div>";
+}
+
+})();

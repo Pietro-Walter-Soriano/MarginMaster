@@ -1,0 +1,69 @@
+/* MEDUZA · /api/audit — il registro delle modifiche (D-074).
+ *
+ *   GET /api/audit                        ultime 100 scritture del tenant
+ *   GET /api/audit?entita=preparazione    filtrate per tipo di cosa
+ *   GET /api/audit?chi=mario.rossi        filtrate per persona
+ *   GET /api/audit?entita=X&chiave=Y      storia di UNA cosa (la scheda 42, un prezzo)
+ *
+ * SOLA LETTURA, E NON PER CASO: non esiste POST, PUT o DELETE. Un registro da cui si
+ * possono togliere righe non e' un registro, e' un promemoria. Le righe le scrive solo
+ * `_lib/audit.js`, dentro la transazione del dato.
+ *
+ * CHI PUO' LEGGERLO. Serve il permesso `accessi`, cioe' il livello 1 (e l'account di
+ * emergenza). Non e' pudore organizzativo: l'audit contiene i prezzi di riferimento e i
+ * nomi dei fornitori nei campi `da`/`a`, quindi darlo a chi non ha i dati contabili
+ * aggirerebbe il permesso `contabili` passando dalla finestra. Se un giorno serve al
+ * livello 2, la strada e' filtrare le entita' per permesso, non allargare questa.
+ */
+"use strict";
+const A = require("./_lib/auth.js");
+const DB = require("./_lib/db.js");
+const AUD = require("./_lib/audit.js");
+
+module.exports = async function audit(req, res) {
+  A.headerBase(res);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  const male = (codice, msg) => {
+    res.statusCode = codice;
+    return res.end(JSON.stringify({ errore: msg }));
+  };
+
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.setHeader("Allow", "GET, HEAD");
+    return male(405, "metodo non consentito");
+  }
+
+  const cfg = A.config(process.env);
+  if (cfg.errore) return male(503, cfg.errore);
+  const acc = await A.accesso(req, cfg, "accessi");
+  if (!acc.sess) return male(acc.codice, acc.errore);
+
+  const p = DB.pool();
+  if (!p) return male(503, "database non configurato: manca DATABASE_URL");
+  const tenant = A.tenant();
+
+  const u = new URL(req.url, "http://x");
+  const entita = u.searchParams.get("entita") || null;
+  const chiave = u.searchParams.get("chiave") || null;
+  const chi = u.searchParams.get("chi") || null;
+  const limite = u.searchParams.get("limite");
+  /* Lista chiusa: `entita` finisce in una WHERE parametrizzata, ma un valore libero qui
+     vorrebbe dire anche una vista che mostra categorie inventate da chi scrive l'URL. */
+  const ENTITA = new Set(["preparazione", "prezzi_base", "utente", "permesso"]);
+  if (entita && !ENTITA.has(entita)) return male(400, "entita sconosciuta");
+  if (chiave && !entita) return male(400, "con 'chiave' serve anche 'entita'");
+
+  let righe;
+  try {
+    righe = chiave
+      ? await AUD.storico(p, tenant, entita, chiave, limite || 50)
+      : await AUD.ultime(p, tenant, { limite, entita, chi });
+  } catch (e) {
+    console.error("audit GET:", e && e.message);
+    return male(502, "database non raggiungibile");
+  }
+
+  res.statusCode = 200;
+  if (req.method === "HEAD") return res.end();
+  return res.end(JSON.stringify({ righe }));
+};

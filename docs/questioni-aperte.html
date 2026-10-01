@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<title>Meduza — Questioni aperte da definire</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm 18mm 18mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 10.5pt/1.5 "DejaVu Serif", Georgia, serif; color: #1a1a1a; margin: 0; }
+  h1, h2, h3, .lbl, .fr th, .box-t, .meta, .foot { font-family: "DejaVu Sans", Arial, sans-serif; }
+
+  /* ---- intestazione ---- */
+  .hd { border-bottom: 2.2pt solid #0f2e4a; padding-bottom: 7pt; margin-bottom: 16pt; }
+  .hd .r { display: flex; justify-content: space-between; align-items: flex-end; }
+  .cli { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 15.5pt; font-weight: 700;
+         color: #0f2e4a; letter-spacing: -.2pt; }
+  .cli span { font-weight: 400; color: #5a6672; font-size: 10.5pt; }
+  .meta { font-size: 7.8pt; color: #5a6672; text-align: right; line-height: 1.45; }
+  h1 { font-size: 13pt; margin: 13pt 0 3pt; color: #0f2e4a; letter-spacing: -.2pt; }
+  .sub { font-size: 9.3pt; color: #48545f; margin-bottom: 2pt; }
+
+  h2 { font-size: 11pt; margin: 17pt 0 7pt; padding-bottom: 3pt; color: #0f2e4a;
+       border-bottom: .6pt solid #b9c4cf; }
+  h2 .n { color: #8b97a3; font-weight: 400; }
+  p { margin: 0 0 6pt; text-align: justify; }
+  .lead { font-size: 10pt; color: #33404b; }
+
+  /* ---- riquadro premessa ---- */
+  .box { border: .6pt solid #c3ccd6; border-left: 2.4pt solid #0f2e4a; background: #f6f8fa;
+         padding: 8pt 10pt; margin: 0 0 12pt; }
+  .box-t { font-size: 8.4pt; font-weight: 700; text-transform: uppercase; letter-spacing: .7pt;
+           color: #0f2e4a; margin-bottom: 3pt; }
+  .box p { margin: 0 0 4pt; font-size: 9.4pt; }
+  .box p:last-child { margin: 0; }
+
+  /* ---- domande ---- */
+  .q { margin: 0 0 11pt; page-break-inside: avoid; }
+  .q-h { display: flex; gap: 7pt; align-items: baseline; margin-bottom: 3pt; }
+  .q-n { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 9.6pt; font-weight: 700;
+         color: #fff; background: #0f2e4a; min-width: 16pt; height: 16pt; border-radius: 2pt;
+         text-align: center; line-height: 16pt; flex: 0 0 auto; }
+  .q-t { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10.3pt; font-weight: 700;
+         color: #12212e; }
+  .q-b { padding-left: 23pt; }
+  .q-b p { font-size: 9.7pt; margin: 0 0 4pt; }
+  .lbl { display: inline-block; font-size: 7.4pt; font-weight: 700; text-transform: uppercase;
+         letter-spacing: .55pt; padding: 1.2pt 4.5pt; border-radius: 2pt; vertical-align: 1.2pt; }
+  .l-blk { background: #a4231f; color: #fff; }
+  .l-hi  { background: #c76a12; color: #fff; }
+  .l-fut { background: #e7ecf1; color: #33404b; border: .5pt solid #b9c4cf; }
+  .imp { font-size: 9.2pt; color: #3d4954; border-left: 1.6pt solid #c3ccd6;
+         padding: 1pt 0 1pt 7pt; margin: 0 0 4pt; }
+  .imp b { color: #12212e; }
+  .ask { font-size: 9.4pt; background: #eef2f6; border: .5pt solid #cfd8e1; padding: 5pt 7pt;
+         margin-top: 4pt; }
+  .ask-t { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 7.6pt; font-weight: 700;
+           text-transform: uppercase; letter-spacing: .55pt; color: #0f2e4a; display: block;
+           margin-bottom: 1.5pt; }
+  ul { margin: 3pt 0 5pt; padding-left: 15pt; }
+  li { font-size: 9.5pt; margin-bottom: 2.2pt; }
+
+  /* ---- tabelle ---- */
+  table { width: 100%; border-collapse: collapse; margin: 5pt 0 9pt; font-size: 8.9pt; }
+  /* mai una riga orfana a cavallo di pagina, e intestazione ripetuta se una tabella
+     deve comunque spezzarsi */
+  tr { page-break-inside: avoid; }
+  thead { display: table-header-group; }
+  .keep { page-break-inside: avoid; }
+  /* la nota conclusiva non deve mai spezzarsi lasciando una frase orfana da sola in ultima pagina */
+  .box { page-break-inside: avoid; }
+  th, td { border: .5pt solid #c3ccd6; padding: 3.6pt 5pt; text-align: left; vertical-align: top; }
+  th { background: #0f2e4a; color: #fff; font-family: "DejaVu Sans", Arial, sans-serif;
+       font-weight: 700; font-size: 8.2pt; }
+  tbody tr:nth-child(even) { background: #f6f8fa; }
+  td.c { text-align: center; }
+  .fr td:first-child { font-weight: 700; }
+  .pb { page-break-before: always; }
+
+  .ok { color: #1c6b3a; font-weight: 700; }
+</style></head><body>
+
+<div class="hd"><div class="r">
+  <div class="cli">Meduza <span>· Bisceglie</span></div>
+  <div class="meta">
+    <b>Cruscotto di controllo di gestione</b><br>
+    Documento: questioni aperte · Revisione 2<br>
+    22 agosto 2026
+  </div>
+</div></div>
+
+<h1>Questioni da definire con il cliente</h1>
+<div class="sub">Informazioni e decisioni necessarie per completare il sistema e formulare
+l'offerta economica.</div>
+
+<div class="box">
+  <div class="box-t">Premessa</div>
+  <p>Il prototipo del cruscotto è funzionante e navigabile. Opera attualmente su
+  <b>dati dimostrativi generati artificialmente</b>, non su dati reali del locale: serve a validare
+  la struttura degli indicatori e la loro leggibilità, non a fornire misure gestionali.</p>
+  <p>Il documento è diviso in due parti. Le <b>questioni da definire</b> (punti 1–4) sono necessarie
+  per completare il sistema: il livello di dettaglio richiesto al primo punto determina quali
+  funzioni sono effettivamente realizzabili. I
+  <b>problemi futuri</b> (punti 5–6) non richiedono una risposta immediata, ma vanno pianificati
+  prima dell'avvio in esercizio, perché riguardano attività ricorrenti a carico del locale.</p>
+  <p>I valori numerici citati come esempio derivano dai dati dimostrativi e servono a quantificare
+  l'ordine di grandezza dell'effetto, non a descrivere la situazione economica reale del locale.</p>
+</div>
+
+<h2><span class="n">Parte I —</span> Fonti dei dati</h2>
+
+<div class="q">
+  <div class="q-h"><div class="q-n">1</div>
+    <div class="q-t">Livello di dettaglio dell'esportazione dei dati di vendita
+      <span class="lbl l-blk">bloccante</span></div></div>
+  <div class="q-b">
+    <p>Le fatture elettroniche di acquisto coprono integralmente le <i>uscite</i>. I <i>ricavi</i> e i
+    dati di vendita provengono dal gestionale in uso presso il locale, dal quale vengono attualmente
+    estratti mediante <b>scaricamento manuale di un file in formato Excel</b>; il gestionale non
+    mette a disposizione un'interfaccia per il prelievo automatico dei dati. La disponibilità del
+    dato è quindi accertata: restano da definire il suo <b>livello di dettaglio</b> e la
+    <b>periodicità</b> con cui viene reso disponibile.</p>
+    <ul>
+      <li><b>Il dettaglio del file determina quali funzioni sono realizzabili.</b> Un'esportazione
+      con i soli totali giornalieri è sufficiente per il conto economico e per il saldo tra entrate e
+      uscite. Il numero di coperti, lo scontrino medio, l'analisi dei prodotti venduti e lo scarico
+      automatico di magazzino richiedono il dettaglio per <b>singolo articolo venduto</b>.</li>
+      <li><b>L'aggiornamento non può essere più frequente dello scaricamento.</b> Gli indicatori
+      giornalieri riportano la situazione alla data dell'ultima esportazione effettuata, non quella
+      del momento. Il sistema indicherà a schermo la data dell'ultimo aggiornamento, per evitare che
+      un dato non aggiornato venga interpretato come attuale.</li>
+    </ul>
+    <p class="imp"><b>Attenzione:</b> trattandosi di un'operazione manuale, l'aggiornamento dipende
+    dalla sua esecuzione regolare. Occorre pertanto individuare un incaricato e una periodicità
+    sostenibile. Va inoltre concordato che il <b>tracciato del file</b> resti invariato: una modifica
+    dell'ordine o della denominazione delle colonne interrompe l'importazione automatica.</p>
+    <div class="ask"><span class="ask-t">Cosa serve</span>
+    Un <b>file di esempio</b> esportato nel formato consueto, relativo a un periodo di piena
+    attività; elenco delle esportazioni disponibili nel gestionale, con indicazione di quelle che
+    riportano il dettaglio per singolo articolo venduto; periodicità di scaricamento sostenibile e
+    nominativo dell'incaricato.</div>
+  </div>
+</div>
+
+<div class="q">
+  <div class="q-h"><div class="q-n">2</div>
+    <div class="q-t">Fatture di acquisto di esempio per i primi test
+      <span class="lbl l-blk">bloccante</span></div></div>
+  <div class="q-b">
+    <p>Il sistema associa automaticamente ogni riga di fattura al prodotto e alla voce di costo
+    corrispondenti, riconoscendo le descrizioni utilizzate dai fornitori. Tali descrizioni non sono
+    standardizzate: variano per abbreviazioni, unità di misura e modalità di indicazione delle
+    quantità. Il riconoscimento va pertanto messo a punto sulle fatture effettivamente ricevute dal
+    locale.</p>
+    <p class="imp"><b>Finché non sono disponibili:</b> il riconoscimento resta tarato su descrizioni
+    ricostruite in laboratorio, e la percentuale di righe associate correttamente non costituisce una
+    misura attendibile. È l'unica verifica che consente di quantificare il lavoro manuale residuo
+    richiesto al personale del locale.</p>
+    <div class="ask"><span class="ask-t">Cosa serve</span>
+    Un campione di fatture elettroniche di acquisto nel formato originale (file XML come ricevuti
+    dal canale di fatturazione elettronica), relative a un mese rappresentativo di piena attività e
+    comprendenti tutti i principali fornitori. Indicativamente 20–30 documenti sono sufficienti.</div>
+  </div>
+</div>
+
+<div class="q">
+  <div class="q-h"><div class="q-n">3</div>
+    <div class="q-t">Elenco dei dati di input con fonte e formato</div></div>
+  <div class="q-b">
+    <p>Alcune voci di costo non sono documentate da fattura elettronica — retribuzioni, contributi,
+    ammortamenti, versamenti fiscali. Per ciascuna occorre stabilire da dove il dato arriva e in
+    quale forma viene consegnato al sistema.</p>
+    <p class="imp"><b>Se il dato non è disponibile:</b> non è ricostruibile la serie storica dei
+    costi di struttura; i confronti con i periodi precedenti su tali voci restano non calcolabili.</p>
+    <div class="ask"><span class="ask-t">Cosa serve</span>
+    Elenco preciso dei dati di input, specificando per ciascuno la fonte e il formato.</div>
+  </div>
+</div>
+
+<h2><span class="n">Parte II —</span> Decisione di metodo che incide sui numeri</h2>
+
+<div class="q">
+  <div class="q-h"><div class="q-n">4</div>
+    <div class="q-t">Criterio di attribuzione dei costi comuni ai centri di lavoro
+      <span class="lbl l-hi">incide sui risultati</span></div></div>
+  <div class="q-b">
+    <p>Sei centri di lavoro (ristorante, pizzeria, stabilimento, eventi, intrattenimento musicale,
+    bar) condividono utenze, personale e canoni di locazione. L'attribuzione richiede un criterio
+    esplicito: in proporzione ai ricavi, ai coperti, alla superficie occupata, oppure criteri
+    differenziati per singola voce.</p>
+    <p class="imp"><b>Perché è rilevante:</b> il criterio determina <b>quale centro di lavoro
+    risulta in perdita</b>. Una decisione gestionale sulla continuità di un'attività non deve
+    dipendere da una convenzione scelta da chi realizza il sistema. La scelta è pertanto rimessa al
+    cliente e viene documentata nel sistema.</p>
+    <div class="ask"><span class="ask-t">Cosa serve</span>
+    Indicazione del criterio preferito, anche differenziato per voce. In alternativa, superficie in
+    metri quadrati per centro e numero di addetti dedicati, sulla base dei quali proporremo un
+    criterio da approvare.</div>
+  </div>
+</div>
+
+<h2><span class="n">Parte III —</span> Problemi futuri</h2>
+<p class="lead">I due punti seguenti non richiedono una decisione immediata e non condizionano la
+prosecuzione dei lavori. Sono riportati perché riguardano attività ricorrenti a carico del locale,
+da pianificare prima dell'avvio in esercizio.</p>
+
+<div class="q">
+  <div class="q-h"><div class="q-n">5</div>
+    <div class="q-t">Referenti per l'inserimento delle ricette e per la gestione ordinaria
+      <span class="lbl l-fut">da pianificare</span></div></div>
+  <div class="q-b">
+    <p>Il costo per singolo piatto richiede la distinta degli ingredienti di ciascuna preparazione.
+    Si tratta di un'attività di competenza del locale, che nessun sistema può dedurre
+    automaticamente. Sono previste due attività distinte:</p>
+    <ul>
+      <li><b>Attività iniziale, una volta sola.</b> Inserimento delle ricette (indicativamente
+      80–150 preparazioni): ingredienti e quantità per porzione.</li>
+      <li><b>Attività ricorrente, circa dieci minuti a settimana.</b> Verifica delle righe di
+      fattura che il sistema non ha saputo associare automaticamente a un prodotto e loro
+      assegnazione.</li>
+    </ul>
+    <p class="imp"><b>Se non viene assegnato un referente:</b> l'attendibilità del costo dei piatti
+    si riduce progressivamente senza produrre alcun segnale di errore. È il modo più frequente in cui
+    questi sistemi cessano di essere utilizzati.</p>
+    <div class="ask"><span class="ask-t">Da definire prima dell'avvio</span>
+    Un nominativo per ciascuna delle due attività. Possono coincidere, ma devono essere
+    esplicitamente assegnate.</div>
+  </div>
+</div>
+
+<div class="q">
+  <div class="q-h"><div class="q-n">6</div>
+    <div class="q-t">Modalità di rilevazione delle giacenze di magazzino
+      <span class="lbl l-fut">da pianificare</span></div></div>
+  <div class="q-b">
+    <p>I carichi di magazzino sono ricostruibili dalle fatture di acquisto. Gli <b>scarichi</b> —
+    ciò che viene consumato — non hanno una fonte documentale e possono essere determinati in due
+    soli modi:</p>
+    <ul>
+      <li>scarico automatico calcolato dalle ricette sulla base dei piatti venduti, che richiede
+      quanto indicato ai punti 1 e 5;</li>
+      <li>rilevazione periodica manuale dell'inventario.</li>
+    </ul>
+    <p class="imp"><b>Perché è rilevante:</b> la giacenza aggiornata in tempo reale è realizzabile
+    unicamente nella prima modalità. Senza una delle due, il dato di magazzino non è
+    rappresentabile.</p>
+    <div class="ask"><span class="ask-t">Da definire prima dell'avvio</span>
+    Indicazione della modalità preferita e, nel caso di rilevazione manuale, della periodicità
+    sostenibile.</div>
+  </div>
+</div>
+
+<h2 class="pb"><span class="n">Parte IV —</span> Riepilogo delle dipendenze</h2>
+<p class="lead">Corrispondenza tra funzioni richieste e informazioni necessarie alla loro
+realizzazione. Per le funzioni che dipendono dal punto 1, lo stato indicato è quello che si
+verifica se l'esportazione dal gestionale riporta i soli totali e non il dettaglio per articolo.</p>
+
+<table class="keep">
+  <thead><tr><th style="width:34%">Funzione</th><th class="c" style="width:15%">Dipende dai punti</th>
+  <th>Stato in assenza dell'informazione</th></tr></thead>
+  <tbody>
+    <tr><td>Saldo giornaliero entrate/uscite</td><td class="c">1</td>
+      <td class="ok">Sufficienti i totali giornalieri; aggiornato all'ultima esportazione</td></tr>
+    <tr><td>Coperti e scontrino medio</td><td class="c">1</td>
+      <td>Richiede il numero degli scontrini nell'esportazione</td></tr>
+    <tr><td>Analisi dei prodotti venduti</td><td class="c">1</td>
+      <td>Richiede il dettaglio per singolo articolo venduto</td></tr>
+    <tr><td>Rendimento del personale di sala</td><td class="c">1, 5</td>
+      <td>Richiede l'indicazione dell'operatore nell'esportazione</td></tr>
+    <tr><td>Costo per piatto</td><td class="c">1, 2, 5</td>
+      <td>Richiede il dettaglio per singolo articolo venduto</td></tr>
+    <tr><td>Giacenze di magazzino</td><td class="c">1, 2, 5, 6</td>
+      <td>Senza dettaglio per articolo: solo carichi, giacenza non aggiornata</td></tr>
+    <tr><td>Redditività per centro di lavoro</td><td class="c">4</td>
+      <td>Calcolata su criterio provvisorio</td></tr>
+    <tr><td>Analisi dei costi di struttura</td><td class="c">3</td>
+      <td>Nessun confronto storico</td></tr>
+    <tr><td>Punto di pareggio e margine di sicurezza</td><td class="c">—</td>
+      <td>Calcolato applicando ipotesi convenzionali sulla quota variabile dei costi, segnalate
+      come tali nel sistema</td></tr>
+    <tr><td>Costo unitario per chilogrammo</td><td class="c">—</td>
+      <td>Non disponibile per i prodotti fatturati a collo, il cui peso non è indicato in
+      fattura</td></tr>
+    <tr><td>Conto economico mensile e annuale</td><td class="c">—</td>
+      <td class="ok">Realizzabile con le fatture</td></tr>
+    <tr><td>Analisi acquisti e fornitori</td><td class="c">2</td>
+      <td class="ok">Realizzabile con le fatture; il punto 2 serve alla messa a punto</td></tr>
+    <tr><td>Segnalazione variazioni di prezzo</td><td class="c">2</td>
+      <td class="ok">Realizzabile con le fatture; il punto 2 serve alla messa a punto</td></tr>
+    <tr><td>Bilancio di previsione e analisi di scenario</td><td class="c">—</td>
+      <td class="ok">Realizzabile con le fatture</td></tr>
+  </tbody>
+</table>
+
+<div class="box" style="margin-top:13pt">
+  <div class="box-t">Nota conclusiva</div>
+  <p>Il punto <b>1</b> condiziona da solo sei delle funzioni previste ed è pertanto quello su cui si
+  richiede riscontro prioritario: non per accertare la disponibilità del dato, già verificata, ma per
+  stabilirne il livello di dettaglio. È sufficiente un file di esempio.</p>
+  <p>I punti <b>1</b> e <b>2</b> sono i primi materialmente utilizzabili: un'esportazione delle
+  vendite e un campione di fatture consentono di avviare immediatamente le verifiche sui dati reali,
+  mentre le altre questioni sono in corso di definizione.</p>
+  <p>Fino alla definizione dei punti 1–4 non è possibile formulare una valutazione attendibile di
+  tempi e costi: ogni stima formulata in loro assenza sarebbe soggetta a revisione.</p>
+</div>
+
+</body></html>

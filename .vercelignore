@@ -1,0 +1,99 @@
+# MEDUZA · COSA SALE SU VERCEL. Riscritto il 17/09 (secondo giro) da ALLOWLIST a DENYLIST
+# MISURATA, e il capovolgimento non e' un ripensamento: e' il prezzo dell'allowlist che si e'
+# rivelato troppo alto appena una seconda persona ha iniziato a scrivere codice.
+#
+# ============================ STORIA IN TRE PASSI, PERCHE' SERVE ============================
+# 1. DENYLIST INGENUA (fino al 17/09 mattina): si elencava cio' che non deve uscire dal Pi.
+#    Difetto strutturale: e' corretta solo finche' qualcuno ricorda di aggiungere la riga per
+#    il file nuovo. Con due macchine che committano, quel "finche'" e' breve.
+# 2. ALLOWLIST (17/09 pomeriggio): `/*` + `!api !src !config …`. Chiudeva il difetto, ma ne
+#    apriva uno peggiore: **nessuno puo' creare una cartella** senza modificare questo file.
+#    Il sintomo di sbagliare e' il piu' insidioso che esista: `lib/util.js` non sale, il
+#    codice nuovo non arriva in produzione, e **non c'e' nessun errore** — perche' "non
+#    salire" non e' un errore. Chi sviluppa da VS Code cerca il guasto nel proprio codice.
+#    Difesa che costa un blocco quotidiano a chi lavora: viene aggirata, e allora non difende.
+# 3. DENYLIST + MISURA (adesso): qui si elencano le red line **per categoria** (cio' che sono,
+#    non i nomi che hanno oggi), e la difesa vera e' `scripts/check_carico.js`, che gira
+#    DENTRO il build e **guarda i byte** effettivamente arrivati. Se un dato del cliente o un
+#    segreto entra nel carico da una strada che nessuno aveva previsto, il deploy si ferma.
+#
+# ============================ PERCHE' LA MISURA BATTE L'ELENCO ============================
+# La domanda giusta non e' "quale NOME e' ammesso" — un elenco di nomi invecchia e chi lo
+# aggiorna deve indovinare il futuro. E' "questo carico contiene dati del cliente o segreti?",
+# e a quella si risponde GUARDANDO. E' la lezione del 17/09: la web root era la radice
+# (e /private/app.js dava 200 senza password) perche' nessuno aveva MISURATO cosa fosse
+# servibile — lo si era dedotto dalla configurazione, e la deduzione era falsa.
+#
+# ============================ E COMUNQUE SALIRE != ESSERE SERVITO ============================
+# `outputDirectory: "static"` (vercel.json) contiene SOLO robots.txt: tutto il resto passa dal
+# gate, anche cio' che sale. Le difese sono TRE e indipendenti: (1) queste righe, (2) il
+# controllo del carico dentro il build, (3) la web root chiusa. Nessuna e' l'unica.
+
+# ── red line di AGENTS.md: roba del CLIENTE. Per categoria, non per nome ──────
+# `data/` e' tutto: fatture, XML, mastrini, cache di classificazione, credenziali Aruba,
+# token. Le estensioni valgono in QUALUNQUE cartella, anche una nuova che non esiste ancora:
+# e' il punto dell'averle scritte cosi'.
+data/
+*.p7m
+*.xml
+*.zip
+*.csv
+*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.bak
+
+# ── segreti ──────────────────────────────────────────────────────────────────
+# `.env.example` (solo NOMI, zero valori) e' tracciato di proposito e resta ammesso: e' il
+# contratto fra le due macchine su quali variabili servono (AGENTS.md, regola 5).
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+segreti/
+**/segreti/
+id_rsa*
+*_token
+*.token
+
+# ── knowledge base di commessa: documenti NOSTRI, non del cliente ────────────
+# Non sono un pericolo (nessun dato reale) e non sono servibili (web root = static/), ma non
+# hanno niente da fare su un server web. Restano tracciati in git: `check_carico.js` li
+# segnala come NOTA e non blocca, perche' un test che blocca su questi insegnerebbe a
+# de-trackarli — si perderebbe la knowledge base per far tacere un controllo.
+DECISIONS.md
+STATE.md
+USER.md
+IDENTITY.md
+SCOPE.md
+SOUL.md
+AGENTS.md
+TOOLS.md
+HEARTBEAT.md
+memory/
+research/
+docs/
+
+# ── rumore e roba rigenerabile ───────────────────────────────────────────────
+# `node_modules` lo installa Vercel da package-lock.json; `tmp/` e `dist/` sono usa e getta.
+node_modules/
+tmp/
+dist/
+media/
+*.log
+.git/
+.vercel/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ── NIENTE ALTRO VA AGGIUNTO QUI PER "FAR SALIRE" UN FILE ────────────────────
+# Sale tutto cio' che non e' escluso sopra. Cartelle nuove (`lib/`, `componenti/`, `test/`…)
+# salgono da sole: e' esattamente il vincolo che questo file non impone piu'.

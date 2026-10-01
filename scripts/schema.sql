@@ -1,0 +1,389 @@
+-- MEDUZA · schema Postgres. Multi-tenant dal giorno zero (AGENTS.md): ogni tabella
+-- nasce con tenant_id, nessuna scorciatoia "poi lo generalizziamo".
+--
+-- COSA E' RIGENERABILE E COSA NO. Distinzione che governa i backup (D-026):
+--   fattura, riga, payload_cache  = CACHE. Si ricostruiscono dagli XML sul Pi.
+--   fattura_documento             = CACHE anch'essa: e' l'XML stesso (D-075).
+--   correzione                    = LAVORO UMANO. Non si ricostruisce da nulla.
+-- Se questo database sparisce, si riesegue ingest+riclassifica+sync e torna identico,
+-- tranne `correzione`. Quella tabella e' l'unica cosa da salvare fuori dal DB.
+--
+-- Perche' Postgres e non SQLite (rettifica dichiarata di D-026): il criterio 3 di D-026
+-- ("il cliente pretende i suoi dati fuori dal nostro hardware") si e' realizzato al
+-- contrario — e' il SITO che deve stare fuori dal Pi, perche' una demo cliente non puo'
+-- dipendere da un Pi non presidiato e da una linea domestica. Il criterio scritto in
+-- anticipo ha fatto il suo lavoro: la decisione non e' stata presa per stanchezza.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS tenant (
+  tenant_id   text PRIMARY KEY,
+  nome        text NOT NULL,
+  piva        text,
+  creato      timestamptz NOT NULL DEFAULT now()
+);
+
+-- Testata di fattura. Chiave (tenant_id, id_sdi): l'idSdi e' l'unico identificatore
+-- assegnato da terzi e non ricostruito (D-031). Il numero fornitore si ripete fra anni
+-- e fra sezionali, quindi come chiave sarebbe una collisione che aspetta.
+CREATE TABLE IF NOT EXISTS fattura (
+  tenant_id        text NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id_sdi           text NOT NULL,
+  data             date NOT NULL,
+  data_ricezione   date,
+  numero           text,
+  tipo_documento   text,
+  fornitore        text,
+  piva             text,
+  e_nota_credito   boolean NOT NULL DEFAULT false,
+  -- Il totale della fattura E' il netto a pagare (D-025), validato al centesimo su 257
+  -- confronti col pannello. `importo_totale` resta accanto perche' quando i due
+  -- divergono la divergenza e' un'informazione, non un errore da nascondere.
+  netto_a_pagare   numeric(14,2) NOT NULL,
+  importo_totale   numeric(14,2),
+  ritenuta         numeric(14,2) NOT NULL DEFAULT 0,
+  cessionario_nome text,
+  causale          text,
+  scadenza         date,
+  agg              timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id_sdi)
+);
+CREATE INDEX IF NOT EXISTS fattura_data_idx ON fattura (tenant_id, data);
+CREATE INDEX IF NOT EXISTS fattura_forn_idx ON fattura (tenant_id, piva, data);
+
+-- Riga di dettaglio con i tre livelli di classificazione ACCANTO, non fusi (D-027):
+-- L0 categoria/sottocategoria/classe · L1 conto · L2 referenza. Colonne separate
+-- perche' il loro disaccordo e' cio' che dice dove il config e' cieco.
+CREATE TABLE IF NOT EXISTS riga (
+  tenant_id      text NOT NULL,
+  id_sdi         text NOT NULL,
+  n              int  NOT NULL,                -- posizione nel documento: rende la riga citabile
+  descrizione    text NOT NULL,
+  unita          text,                          -- vuota fa gruppo a se' negli alert (D-028)
+  qty            numeric(14,4),
+  totale         numeric(14,2) NOT NULL,
+  prezzo_unitario numeric(16,6),
+  codice_articolo text,
+  aliquota_iva   numeric(6,2),
+  -- L0
+  categoria      text,
+  sottocategoria text,
+  classe         text,
+  l0_fonte       text,
+  -- L1
+  conto          text,
+  conto_fonte    text,
+  -- L2
+  ref_codice     text,
+  ref_nome       text,
+  ref_metodo     text,
+  prezzo_kg      numeric(16,6),
+  -- centro di lavoro: oggi "non_attribuito" su quasi tutto, e resta visibile
+  centro         text,
+  PRIMARY KEY (tenant_id, id_sdi, n),
+  FOREIGN KEY (tenant_id, id_sdi) REFERENCES fattura (tenant_id, id_sdi) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS riga_cat_idx  ON riga (tenant_id, categoria);
+CREATE INDEX IF NOT EXISTS riga_serie_idx ON riga (tenant_id, id_sdi);
+
+-- Lotto fornitore estratto dall'XML (AltriDatiGestionali/TipoDato=LOTTO).
+-- Non propagato fino a D-059 perche' senza scarichi era inutile. Ora serve
+-- al modulo tracciabilita' preparati per collegare ingrediente → fattura.
+-- NULL = lotto assente nell'XML (non stringa vuota).
+ALTER TABLE riga ADD COLUMN IF NOT EXISTS lotto text;
+
+-- IL LAVORO UMANO. Separato dalle righe di proposito: se stesse dentro `riga`, la
+-- prossima riclassificazione lo sovrascriverebbe in silenzio. Qui una correzione
+-- sopravvive a un ricarico completo, che e' l'unica ragione per cui questo DB esiste
+-- invece del solito HTML rigenerato.
+CREATE TABLE IF NOT EXISTS correzione (
+  tenant_id  text NOT NULL,
+  id_sdi     text NOT NULL,
+  n          int  NOT NULL,
+  campo      text NOT NULL,       -- categoria | conto | ref_codice | centro
+  valore     text,
+  chi        text NOT NULL,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  nota       text,
+  PRIMARY KEY (tenant_id, id_sdi, n, campo)
+);
+
+-- Payload del cruscotto per finestra temporale. E' una CACHE, e va detto perche'
+-- esiste invece di calcolare le viste in SQL: il payload lo costruisce
+-- `scripts/build_reale.js`, che e' l'UNICA implementazione delle metriche (D-033).
+-- Una seconda implementazione in SQL divergerebbe dalla prima in silenzio, e il
+-- primo posto in cui la divergenza si vedrebbe e' lo schermo del cliente.
+-- Si conserva GIA' COMPRESSO: la funzione lo rimanda con Content-Encoding: gzip
+-- senza toccarlo, quindi il limite di risposta serverless si misura sul gzip
+-- (0,98 MB a 24 mesi) e non sui 10 MB del JSON.
+CREATE TABLE IF NOT EXISTS payload_cache (
+  tenant_id  text NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  finestra   text NOT NULL,                    -- '24m', '9m', 'tutto'
+  generato   timestamptz NOT NULL DEFAULT now(),
+  dal        date NOT NULL,
+  al         date NOT NULL,
+  fonte      text NOT NULL,                    -- 'aruba' = fatture vere; guardia lato API
+  fatture    int  NOT NULL,
+  righe      int  NOT NULL,
+  byte_json  int  NOT NULL,
+  -- VERSIONE DEL CONTRATTO che ha calcolato questo payload (D-049, config/contratto.js).
+  -- Senza questa colonna, "il payload e' aggiornato?" si poteva rispondere solo guardando
+  -- `generato` a occhio e confrontandolo con l'ora di un deploy: il 16/09 due finestre su
+  -- quattro sono rimaste indietro e il sito ha servito codice nuovo su payload vecchio
+  -- senza un errore da nessuna parte. Con la versione nel dato, api/dati.js risponde 409
+  -- e pubblica.sh si rifiuta di deployare. Nullable per non rompere un database esistente
+  -- al primo `schema.sql`: NULL significa "prodotto prima di D-049", e per i confronti
+  -- vale come diverso da qualunque versione, quindi il primo sync lo sistema.
+  contratto  text,
+  -- ULTIMA VERIFICA RIUSCITA, che NON e' la stessa cosa di `generato` (23/09).
+  -- `generato` e' quando questo payload e' stato SCRITTO. Ma il caso NORMALE del notturno
+  -- e' il salto: zero fatture nuove in 30 giorni e nessuna regola cambiata, quindi niente
+  -- da riscrivere e `generato` resta fermo. Misurare l'eta' dei dati su `generato`
+  -- significa allora accusare di guasto un cron perfettamente vivo: il 23/09 il notturno
+  -- e' girato alle 03:15 con esito ok/salto, e il cartello "DATI NON AGGIORNATI --
+  -- l'aggiornamento automatico notturno non e' andato a buon fine" sarebbe comparso al
+  -- cliente alle 20:57 dello stesso giorno. Un allarme che suona nei weekend e nelle
+  -- settimane di calma dei fornitori e' un allarme che si impara a ignorare, e lo si
+  -- ignorera' anche la notte in cui il cron e' morto davvero.
+  -- Due fatti, due colonne: `generato` = eta' dei DATI, `verificato` = ultima volta che la
+  -- catena Aruba->classificazione->database ha girato fino in fondo senza errori.
+  -- La soglia delle 26 h sta su QUESTA. Nullable: NULL = riga prodotta prima della
+  -- colonna, e chi legge ricade su `generato` (comportamento vecchio, mai un crash).
+  verificato timestamptz,
+  gz         bytea NOT NULL,
+  PRIMARY KEY (tenant_id, finestra)
+);
+
+-- Le colonne sono nate dopo la tabella: `CREATE TABLE IF NOT EXISTS` non le aggiunge a un
+-- database che esiste gia', e il sync morirebbe con "column contratto does not exist".
+-- Idempotente, quindi restano qui per sempre invece di essere migrazioni da ricordare.
+ALTER TABLE payload_cache ADD COLUMN IF NOT EXISTS contratto text;
+ALTER TABLE payload_cache ADD COLUMN IF NOT EXISTS verificato timestamptz;
+
+-- Riempimento all'indietro: su un database che esiste gia' le righe hanno `verificato`
+-- NULL, e senza questo backfill il cruscotto ricadrebbe su `generato` fino al primo sync
+-- utile -- cioe' proprio nei giorni di salto, che sono il caso che la colonna risolve.
+-- L'unico valore onesto per una riga preesistente e' il momento in cui e' stata scritta.
+UPDATE payload_cache SET verificato = generato WHERE verificato IS NULL;
+
+-- Prezzi di riferimento inseriti dall'utente per gli alert variazioni.
+-- NON E' UNA CACHE: e' input umano, non si rigenera dagli XML.
+-- chiave = "<descrizione>|<fornitore>" — stessa chiave di alert_prezzi nel payload.
+-- unita: unita di misura letta dal payload al momento del salvataggio; serve per
+-- garantire che il confronto avvenga sulla stessa unita dei prezzi in fattura.
+CREATE TABLE IF NOT EXISTS prezzi_base (
+  tenant_id  text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  chiave     text          NOT NULL,
+  prezzo     numeric(12,4) NOT NULL,
+  unita      text,
+  aggiornato timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, chiave)
+);
+-- Colonne aggiunte dopo la prima versione della tabella: idempotenti.
+ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS unita text;
+-- Promemoria libero: "trovato a €X da Fornitore Y il gg/mm/aaaa"
+ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS note text;
+
+-- ECCEZIONI dell'unita' di riferimento dei prodotti (D-064).
+-- NON E' UNA CACHE: e' l'elenco scritto dal cliente, non si rigenera dagli XML.
+-- La regola base non sta qui ma nel codice (src/app.js, `unitaRif`): CIBO -> KG,
+-- BEVANDE -> LT. Qui solo cio' che fa eccezione, una riga per (descrizione, fornitore)
+-- COME SCRITTI IN FATTURA: il confronto normalizzato (maiuscole, spazi, apostrofi, forma
+-- societaria) lo fa l'app alla lettura, cosi' il testo resta leggibile e la
+-- normalizzazione puo' cambiare senza migrare i dati. Non tocca i fatti della fattura:
+-- quantita' e prezzi restano nell'unita' del fornitore (D-028).
+CREATE TABLE IF NOT EXISTS unita_riferimento (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  unita       text        NOT NULL,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore)
+);
+
+-- Traccia delle sincronizzazioni: senza, "il sito e' aggiornato?" e' un'opinione.
+CREATE TABLE IF NOT EXISTS sync_log (
+  id         bigserial PRIMARY KEY,
+  tenant_id  text NOT NULL,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  fatture_in int NOT NULL DEFAULT 0,
+  fatture_nuove int NOT NULL DEFAULT 0,
+  righe_in   int NOT NULL DEFAULT 0,
+  finestre   text,
+  ms         int,
+  esito      text NOT NULL
+);
+
+-- ---------------------------------------------------------------------------
+-- MODULO TRACCIABILITA' PREPARATI (D-059)
+-- Schede digitali HACCP: ogni preparazione (brodo, sugo, ecc.) genera un
+-- numero di lotto interno e traccia le materie prime usate con relativo
+-- lotto fornitore. Sostituisce il registro cartaceo Mod 9.01.
+-- NON E' UNA CACHE: e' input umano, non si rigenera dagli XML.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS preparazione (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          bigserial   NOT NULL,
+  -- Lotto interno generato automaticamente (es. "026-20-09, BRODO DI PESCE"),
+  -- editabile dallo chef dopo la creazione.
+  lotto_interno text      NOT NULL,
+  nome        text        NOT NULL,   -- nome descrittivo del preparato
+  data_prep   date        NOT NULL,   -- data di preparazione
+  note        text,
+  chi         text        NOT NULL,   -- utente che ha creato la scheda
+  creato      timestamptz NOT NULL DEFAULT now(),
+  modificato  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS preparazione_data_idx ON preparazione (tenant_id, data_prep);
+CREATE INDEX IF NOT EXISTS preparazione_lotto_idx ON preparazione (tenant_id, lotto_interno);
+
+CREATE TABLE IF NOT EXISTS preparazione_ingrediente (
+  tenant_id         text        NOT NULL,
+  preparazione_id   bigint      NOT NULL,
+  n                 int         NOT NULL,   -- posizione nella scheda (1, 2, 3...)
+  descrizione       text        NOT NULL,   -- nome materia prima
+  qty               numeric(14,4),
+  unita             text,
+  -- Collegamento opzionale alla riga di fattura da cui proviene la materia prima.
+  -- NULL se inserito manualmente (materia prima senza fattura in DB o lotto da etichetta).
+  id_sdi            text,
+  n_riga            int,
+  -- Lotto fornitore: copiato da riga.lotto se disponibile, altrimenti inserito
+  -- manualmente dal cuoco dall'etichetta fisica del prodotto.
+  lotto_fornitore   text,
+  note              text,
+  PRIMARY KEY (tenant_id, preparazione_id, n),
+  FOREIGN KEY (tenant_id, preparazione_id) REFERENCES preparazione (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS prep_ing_prep_idx ON preparazione_ingrediente (tenant_id, preparazione_id);
+
+-- Allergeni del piatto finito (Reg. UE 1169/2011, 14 sostanze).
+-- Array di codici stringa (es. '{"pesce","sedano","glutine"}').
+-- NULL = non ancora compilato; array vuoto = nessun allergene dichiarato.
+ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS allergeni text[];
+
+-- Modalità di conservazione del preparato: '+2' (+2°C refrigerato) o '-18' (-18°C congelato).
+-- Default '+2'. Se '-18', la scheda riporta l'avviso di scongelamento a temperatura controllata.
+ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS conservazione text DEFAULT '+2';
+
+-- Lotto interno unico per tenant: e' il numero stampato su etichetta e registro HACCP, e due
+-- schede con lo stesso lotto rendono ambiguo un richiamo. Lo fa rispettare l'INSERT di
+-- /api/preparazioni (ON CONFLICT DO NOTHING + nuovo tentativo), non il SELECT che lo precede.
+-- Blocco con EXCEPTION e non un CREATE UNIQUE INDEX secco: questo file lo applica sync.js a
+-- OGNI giro, notturna compresa, prima delle fatture. Con lotti gia' duplicati in tabella
+-- (input umano: da qui non si cancella niente) un indice secco fallirebbe ogni notte e
+-- fermerebbe la sync delle fatture. Cosi' resta un WARNING, e l'indice nasce al primo giro
+-- dopo che i duplicati sono stati sistemati a mano. ATTENZIONE: sync.js non stampa i WARNING.
+-- Verifica: SELECT indexname FROM pg_indexes WHERE indexname = 'preparazione_lotto_uq';
+DO $$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS preparazione_lotto_uq ON preparazione (tenant_id, lotto_interno);
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'indice preparazione_lotto_uq NON creato (%): %', SQLSTATE, SQLERRM;
+END
+$$;
+
+-- ---------------------------------------------------------------- accessi (D-072)
+-- Utenti del gestionale con il loro livello: 1 = dirigente (vede tutto, gestisce gli
+-- accessi), 2 e 3 = personale, con i permessi di `permesso_livello`.
+-- NON E' UNA CACHE: e' input umano, lo scrive il pannello Accessi. Va nei backup.
+-- L'account di emergenza (MEDUZA_USER / MEDUZA_PASS_HASH nell'ambiente Vercel) NON sta
+-- qui: e' LV1 fisso e funziona anche col database giu', per non restare chiusi fuori.
+-- `sessione` e' la versione delle sessioni: il cookie la porta con se', e cambiare
+-- password o disattivare l'utente la incrementa, cosi' i cookie gia' emessi muoiono subito
+-- invece che alla scadenza delle 12 ore.
+CREATE TABLE IF NOT EXISTS utente (
+  tenant_id       text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  username        text        NOT NULL,
+  nome            text        NOT NULL,
+  hash            text        NOT NULL,
+  livello         smallint    NOT NULL CHECK (livello IN (1, 2, 3)),
+  attivo          boolean     NOT NULL DEFAULT true,
+  sessione        int         NOT NULL DEFAULT 1,
+  creato          timestamptz NOT NULL DEFAULT now(),
+  creato_da       text,
+  aggiornato      timestamptz NOT NULL DEFAULT now(),
+  aggiornato_da   text,
+  ultimo_accesso  timestamptz,
+  PRIMARY KEY (tenant_id, username)
+);
+-- Copia CIFRATA della password (D-073), accanto all'hash: il login usa solo l'hash, la
+-- copia serve a far RILEGGERE le password all'account di emergenza dal pannello. AES-GCM
+-- con una chiave ricavata da MEDUZA_COOKIE_SECRET, che sta solo nell'ambiente Vercel: chi
+-- copia il database ha hash e cifrati, non le password. NULL = password impostata prima
+-- del D-073: la si reimposta dal pannello.
+ALTER TABLE utente ADD COLUMN IF NOT EXISTS segreto text;
+
+-- Cosa puo' fare ciascun livello di personale. Una riga per (livello, permesso); una riga
+-- assente vale il default scritto in api/_lib/permessi.js. Le righe non si cancellano: un
+-- permesso tolto resta come `concesso = false`, cosi' si sa chi l'ha tolto e quando.
+-- NON E' UNA CACHE: e' input umano. Il livello 1 non compare: vede e fa tutto, sempre.
+CREATE TABLE IF NOT EXISTS permesso_livello (
+  tenant_id      text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  livello        smallint    NOT NULL CHECK (livello IN (2, 3)),
+  permesso       text        NOT NULL,
+  concesso       boolean     NOT NULL,
+  aggiornato     timestamptz NOT NULL DEFAULT now(),
+  aggiornato_da  text,
+  PRIMARY KEY (tenant_id, livello, permesso)
+);
+
+
+-- ------------------------------------------------------------- audit (D-074)
+-- CHI HA SCRITTO COSA, SEMPRE. Ogni scrittura che arriva dal web lascia una riga qui,
+-- dentro LA STESSA transazione del dato: se la traccia non si scrive, il dato non si
+-- scrive. Una traccia "best effort" scritta dopo il COMMIT e' esattamente la traccia che
+-- manca il giorno in cui serve (errore + traccia persa = nessuno sa cosa e' cambiato).
+-- NON E' UNA CACHE ed e' APPEND-ONLY: non si aggiorna e non si cancella. E' l'unica
+-- tabella, oltre a `correzione` e agli input umani, che non si puo' ricostruire da nulla.
+--
+-- `campi` = {campo: {da: ..., a: ...}} dei soli campi CAMBIATI: "cosa ha cambiato" deve
+-- leggersi senza confrontare due righe a mano. Le password non entrano mai (ne' in chiaro
+-- ne' in hash): si registra che sono state cambiate, non il valore.
+-- `chiave` identifica la cosa toccata (id della scheda, chiave del prezzo, username):
+-- testo e non FK, perche' un audit con una FK muore insieme alla riga che deve ricordare.
+CREATE TABLE IF NOT EXISTS audit (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id        bigserial   NOT NULL,
+  quando    timestamptz NOT NULL DEFAULT clock_timestamp(),
+  chi       text        NOT NULL,   -- username (o account di emergenza)
+  fonte     text        NOT NULL,   -- db | env
+  livello   smallint,
+  azione    text        NOT NULL,   -- crea | modifica | cancella
+  entita    text        NOT NULL,   -- preparazione | prezzi_base | utente | permesso
+  chiave    text        NOT NULL,
+  etichetta text,                   -- nome leggibile della cosa toccata
+  campi     jsonb,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS audit_quando_idx ON audit (tenant_id, quando DESC);
+CREATE INDEX IF NOT EXISTS audit_cosa_idx   ON audit (tenant_id, entita, chiave, quando DESC);
+
+-- Chi ha modificato per ultimo, sulla riga stessa: l'audit dice tutta la storia, ma
+-- "ultima modifica di chi" si deve leggere senza una seconda query per ogni riga di elenco.
+ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS modificato_da text;
+ALTER TABLE prezzi_base  ADD COLUMN IF NOT EXISTS chi text;
+
+-- Documento ORIGINALE di ogni fattura (D-075): l'XML ricevuto via SdI, com'e' sul Pi in
+-- data/reale/xml/<idSdi>.xml, compresso. Serve ad "Apri fattura" in Articoli e Alert
+-- prezzi: la pagina si impagina da QUESTO file e non dalle nostre righe, altrimenti
+-- "verificare i dati" vorrebbe dire confrontarli con se stessi. Il contenuto degli
+-- allegati (i PDF di cortesia dei fornitori, ~220 MB su 8.000 fatture) resta sul Pi: qui
+-- solo nome, formato e peso, in `allegati`. E' CACHE come fattura e riga: la ricarica
+-- scripts/carica_documenti.js. Niente FK verso `fattura`: un documento non deve sparire
+-- per un DELETE fatto altrove, e il Pi puo' caricarlo prima che sync.js scriva la testata.
+CREATE TABLE IF NOT EXISTS fattura_documento (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id_sdi     text        NOT NULL,
+  xml_gz     bytea       NOT NULL,   -- l'XML senza il contenuto degli allegati, gzip
+  sha256     text        NOT NULL,   -- del file sul Pi: uguale = non si ricarica
+  byte_file  integer     NOT NULL,   -- peso del file sul Pi, allegati compresi
+  allegati   jsonb       NOT NULL DEFAULT '[]',
+  caricato   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id_sdi)
+);
+
+COMMIT;
