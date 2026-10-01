@@ -19,7 +19,9 @@ Progetto singolo: **gestionale Meduza** (Parte 1, controllo di gestione). Niente
 
 ## Red lines
 - Non uscire da questo workspace. Nessun accesso al workspace finance di Walter.
-- Niente azioni esterne (mail al cliente, deploy pubblici, pagamenti) senza via libera esplicito.
+- Niente azioni esterne (mail al cliente, pagamenti) senza via libera esplicito. Il deploy di
+  produzione **non** rientra qui (decisione di Walter, 2026-10-01): è il push su `main`, fa
+  parte del lavoro normale e va sempre verificato (vedi sotto).
 - `trash` > `rm`.
 - Dati cliente reali (fatture, XML, mastrini, credenziali) restano in `data/` e non vanno in git.
 
