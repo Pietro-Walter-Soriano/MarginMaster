@@ -26,15 +26,26 @@ Progetto singolo: **gestionale Meduza** (Parte 1, controllo di gestione). Niente
 ## 🔀 DUE MACCHINE, UN SOLO SORGENTE (regola dura, 2026-09-16)
 
 Da oggi il codice si scrive **anche** da VS Code (Windows) con Claude Code. GitHub
-(`git@github-meduza:Pietro-Walter-Soriano/Gestionale_Meduza.git`, branch `main`) è l'unico
-punto di verità del codice. Il Pi **non è più l'unico scrittore**: se lo tratti come tale,
-sovrascrivi lavoro fatto altrove.
+(`Pietro-Walter-Soriano/MarginMaster`, branch `main`) è l'unico punto di verità del codice e
+l'unico repo collegato a Vercel (dal 2026-10-01). `Gestionale_Meduza` è **congelato** a
+`fcb3f1e` (30/09): archivio con la storia, non ci si pusha più. Il Pi **non è più l'unico
+scrittore**: se lo tratti come tale, sovrascrivi lavoro fatto altrove.
 
 **Divisione del lavoro — la decide chi ha i dati, non chi è più veloce:**
-- **VS Code**: logica pura. `src/`, `api/`, `scripts/`, UI, refactor, test.
+- **VS Code**: logica pura. `src/`, `api/`, `scripts/`, UI, refactor, test. Commit, push su
+  `main` e **verifica del deploy** (esito del build, log, sonda del sito) con `VERCEL_TOKEN`.
 - **Pi (tu)**: tutto ciò che tocca dati reali o segreti — `sync.js`, `build_reale.js`,
-  `verifica_prod`, scarico Aruba — e **il deploy, che parte SOLO da qui** (D-022/D-035).
-  `data/` e `.env.local` non attraversano mai la rete.
+  `riclassifica.js`, `verifica_prod`, scarico Aruba. `data/` e `.env.local` non attraversano
+  mai la rete.
+
+**Deploy = push su `main`, da QUALUNQUE delle due macchine (D-051).** Il vecchio "il deploy
+parte solo dal Pi" (D-022/D-035) è superato da quando Vercel costruisce da git: il cancello
+non è più chi pusha ma `scripts/build_vercel.sh`, che ferma il build se il codice non combacia
+coi payload su Neon (D-049) o con lo schema (D-063). Se si ferma, online resta la versione di
+prima. Unico handoff verso il Pi: un push che cambia il **contratto** (classificazione,
+`build_reale.js`, `config/contratto.js`) o lo **schema** si ferma al cancello finché dal Pi non
+si fa `pull` + `riclassifica`/`sync.js --schema` + `sync.js --url=…`; poi redeploy.
+`pubblica.sh` (deploy CLI dal Pi) è rotto e non si usa.
 
 **Protocollo git, non negoziabile:**
 1. **`git pull --rebase origin main` PRIMA di leggere o toccare qualunque file.** Il sorgente
@@ -49,10 +60,11 @@ sovrascrivi lavoro fatto altrove.
    da un altro autore.
 5. **Env nuova → riga in `.env.example` nello STESSO commit.** `.env.example` è tracciato e
    contiene **solo nomi, zero valori**; `.env.local` non entra in git mai. Senza questo, una
-   variabile aggiunta su VS Code fa fallire il deploy dal Pi e sembra un bug del codice.
-6. **`src/*.js` modificato altrove → RIFAI IL BUILD prima di `pubblica.sh`.** `private/app.js`
-   è generato e gitignorato: se pubblichi senza rigenerarlo, deployi il vecchio bundle e il
-   codice nuovo non arriva mai in produzione.
+   variabile aggiunta su una macchina fa fallire il deploy o il notturno e sembra un bug del codice.
+6. **Push fatto → deploy verificato.** Il lavoro non è finito al push: si guarda che il build
+   su Vercel sia READY (o perché si è fermato) e si sonda il sito. `private/app.js` è generato e
+   gitignorato: lo rigenera il build su Vercel (`web_guscio.js` dentro `build_vercel.sh`), non
+   va committato né rigenerato a mano per pubblicare.
 7. **`.gitattributes` impone LF.** Non disattivarlo: Windows committerebbe CRLF e ogni file
    risulterebbe riscritto per intero.
 
