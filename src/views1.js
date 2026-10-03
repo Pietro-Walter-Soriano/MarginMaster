@@ -760,8 +760,13 @@ V.alert = function () {
   const cfrId  = "al-cfr-" + (Math.random() * 1e9 | 0);
   h += sezApre("Confronto prezzi tra prodotti a scelta", "serie storiche", "al-cfr")
     + "<div class='sd'>Cerca per nome, fornitore o categoria fra <b>tutti gli articoli acquistati nel "
-    + "periodo scelto in alto</b> e affianca le loro serie di prezzo. La scelta resta quando cambi periodo; "
+    + "periodo scelto in alto</b> e affianca le loro serie di prezzo. La <b>prima scelta</b> è il riferimento: "
+    + "le differenze, in verde e rosso, si leggono contro di lei e solo nella stessa unità. La scelta resta quando cambi periodo; "
     + "un articolo senza acquisti nel periodo nuovo resta fra le scelte, segnato.</div>"
+    /* Barra di ricerca e scelte FISSE in alto mentre si scorre la tabella (03/10): con 40 date
+       sotto, scorrendo non si vedeva piu' cosa si stava confrontando. */
+    + "<div id='" + cfrId + "-top' style='position:sticky;top:0;z-index:30;background:var(--panel);"
+    + "padding:8px 0 2px;margin-top:-8px'>"
     + "<div id='" + cfrId + "-wrap' style='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:flex-start'>"
     + "<div style='position:relative;flex:1;min-width:220px'>"
     + "<input id='" + cfrId + "-inp' type='text' autocomplete='off'"
@@ -780,6 +785,7 @@ V.alert = function () {
     + "cursor:pointer'>Svuota</button>"
     + "</div>"
     + "<div id='" + cfrId + "-tags' style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px'></div>"
+    + "</div>"
     + "<div id='" + cfrId + "-res'></div>"
     + SEZ_CHIUDE;
 
@@ -1042,16 +1048,24 @@ V.alert = function () {
 
       const idx = indiceConfronto(M2.range(0));
       const scelto = k => CFR_SEL.some(s => s.k === k);
+      /* Il RIFERIMENTO e' la prima scelta: le differenze si leggono contro di lui, e solo
+         nella sua stessa unita' (2 €/PZ contro 8 €/KG non e' una differenza di prezzo). */
+      const rif = () => CFR_SEL[0] || null;
+      const stessaUm = s => { const r = rif(); return !!r && s.unita === r.unita && r.unita !== M2.UM_ND; };
+      const ROSSO = "rgba(220,53,53,0.16)", VERDE = "rgba(40,167,80,0.16)";
 
       function aggiornaTags() {
         tags.innerHTML = CFR_SEL.map((s, i) => {
-          const x = idx.get(s.k), assente = !x || !x.righe.length;
+          const x = idx.get(s.k), assente = !x || !x.righe.length, altraUm = i > 0 && !stessaUm(s);
           return "<span style='display:inline-flex;align-items:center;gap:4px;padding:3px 8px;"
-            + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
+            + "background:var(--panel2,#151b23);border:1px solid " + (altraUm ? "var(--bad)" : i === 0 ? "var(--acc)" : "var(--brd,#e5e7eb)") + ";"
             + "border-radius:14px;font-size:12px" + (assente ? ";opacity:.6" : "") + "'"
             + (assente ? " title='Nessun acquisto con prezzo nel periodo scelto: resta fra le scelte'" : "") + ">"
+            + (i === 0 ? "<span class='pill' style='background:var(--acc);color:var(--su-acc,#06101d);font-size:10px'>riferimento</span>" : "")
             + "<b>" + esc(s.prodotto) + "</b>"
-            + "<span class='p' style='font-size:11px'>" + esc(s.fornitore) + " · " + esc(s.unita) + "</span>"
+            + "<span class='p' style='font-size:11px'>" + esc(s.fornitore) + " · </span>"
+            + "<span style='font-size:11px" + (altraUm ? ";color:var(--bad);font-weight:700" : ";color:var(--tx3)") + "'>"
+            + (altraUm ? "⚠ " : "") + "€/" + esc(s.unita) + "</span>"
             + (assente ? "<span class='pill m' style='font-size:10px'>nessun acquisto nel periodo</span>" : "")
             + "<button data-ri='" + i + "' title='Togli dal confronto' style='border:none;background:none;cursor:pointer;"
             + "color:var(--tx2);font-size:13px;padding:0 0 0 4px;line-height:1'>✕</button></span>";
@@ -1061,48 +1075,111 @@ V.alert = function () {
         });
       }
 
+      /* Differenza contro il riferimento: rosso = costa di piu', verde = costa di meno. */
+      function diffRif(p, pr) {
+        const d = p - pr;
+        if (Math.abs(d) < 0.0005) return { cls: "", bg: "", txt: "= riferimento" };
+        const piu = d > 0;
+        return { cls: piu ? "dn" : "up", bg: piu ? ROSSO : VERDE,
+          txt: (piu ? "+" : "−") + eur(Math.abs(d), 3) + " (" + (piu ? "+" : "−") + num(Math.abs(d / pr * 100), 1) + "%) vs rif." };
+      }
+
       /* Una colonna per articolo scelto, una riga per ogni data in cui almeno uno cambia prezzo.
          Basta UN articolo per vedere la sua serie: la prima scelta non resta nascosta in
          attesa della seconda. */
       function aggiornaRis() {
         if (!CFR_SEL.length) { res.innerHTML = ""; return; }
+        const r0 = rif();
         const storie = CFR_SEL.map(s => tappeConfronto(idx.get(s.k)));
         const date = [...new Set([].concat(...storie.map(st => st.map(t => t.d))))].sort();
+        /* data -> { p, nuova, prima }: `nuova` = quel giorno il prezzo e' cambiato (o e' il primo);
+           negli altri giorni vale l'ultimo prezzo pagato, mostrato in grigio. */
         const idxP = storie.map(st => {
           const m = {};
-          st.forEach(t => { m[t.d] = t.p; });
-          let last = null;   // l'ultimo prezzo noto vale finche' non cambia
-          date.forEach(d => { if (m[d] != null) last = m[d]; else if (last != null) m[d] = last; });
+          st.forEach((t, j) => { m[t.d] = { p: t.p, nuova: true, prima: j ? st[j - 1].p : null }; });
+          let last = null;
+          date.forEach(d => { if (m[d]) last = m[d].p; else if (last != null) m[d] = { p: last, nuova: false, prima: null }; });
           return m;
         });
-        const th = "<th>Data</th>" + CFR_SEL.map((s, i) =>
-          "<th>" + esc(s.prodotto) + "<div class='p sm'>" + esc(s.fornitore) + " · € / " + esc(s.unita)
-          + (storie[i].length ? "" : " · <span class='wr'>nessun acquisto nel periodo</span>") + "</div></th>").join("");
-        const trs = date.map((d, di) => "<tr><td data-lab='Data'><span class='p'>" + esc(dIT(d)) + "</span></td>"
+        const altre = CFR_SEL.filter((s, i) => i > 0 && !stessaUm(s));
+        let h = "";
+        if (altre.length || (r0.unita === M2.UM_ND && CFR_SEL.length > 1))
+          h += "<div class='gapb' style='margin-bottom:10px'>⚠ <b>Unità diverse: queste differenze non si calcolano.</b> "
+            + (r0.unita === M2.UM_ND
+              ? "Il riferimento <b>" + esc(r0.prodotto) + "</b> non ha un'unità di misura in fattura."
+              : "Il riferimento <b>" + esc(r0.prodotto) + "</b> è in <b>€/" + esc(r0.unita) + "</b>; "
+                + altre.map(s => "<b>" + esc(s.prodotto) + "</b> in <b>€/" + esc(s.unita) + "</b>").join(", ") + ".")
+            + " Un prezzo al pezzo e uno al chilo non sono confrontabili.</div>";
+        if (CFR_SEL.length === 1)
+          h += "<div class='sd'>Aggiungi un altro articolo: le differenze si leggono contro questo, il riferimento.</div>";
+        if (!date.length)
+          return void (res.innerHTML = h + "<div class='sd'>Nel periodo scelto gli articoli selezionati non hanno acquisti con un prezzo.</div>");
+
+        const th = "<th>Data</th>" + CFR_SEL.map((s, i) => {
+          const altraUm = i > 0 && !stessaUm(s);
+          return "<th" + (altraUm ? " style='color:var(--bad)'" : "") + ">" + esc(s.prodotto)
+            + "<div class='p sm'" + (altraUm ? " style='color:var(--bad);font-weight:700'" : "") + ">" + esc(s.fornitore)
+            + " · " + (altraUm ? "⚠ " : "") + "€/" + esc(s.unita)
+            + (i === 0 ? " · riferimento" : altraUm ? " · unità diversa dal riferimento" : "")
+            + (storie[i].length ? "" : " · nessun acquisto nel periodo") + "</div></th>";
+        }).join("");
+        const trs = date.map(d => "<tr><td data-lab='Data'><span class='p'>" + esc(dIT(d)) + "</span></td>"
           + idxP.map((m, i) => {
             const lab = " data-lab='" + esc(CFR_SEL[i].prodotto) + "'";
-            if (m[d] == null) return "<td" + lab + "><span class='p'>—</span></td>";
-            let prev = null;
-            for (let j = di - 1; j >= 0; j--) { const v = m[date[j]]; if (v != null && v !== m[d]) { prev = v; break; } }
-            const cls = prev == null ? "" : (m[d] > prev ? "dn" : m[d] < prev ? "up" : "");
-            return "<td" + lab + "><b class='" + cls + "'>" + eur(m[d], 3) + "</b></td>";
+            const c = m[d];
+            if (!c) return "<td" + lab + "><span class='p'>—</span></td>";
+            /* la freccia: rispetto al prezzo precedente dello STESSO articolo */
+            let freccia = "";
+            if (c.nuova && c.prima != null && Math.abs(c.p - c.prima) >= 0.0005) {
+              const su = c.p > c.prima;
+              freccia = " <span class='" + (su ? "dn" : "up") + "' title='rispetto al prezzo precedente: "
+                + (su ? "+" : "−") + num(Math.abs((c.p - c.prima) / c.prima * 100), 1) + "%'>" + (su ? "▲" : "▼") + "</span>";
+            }
+            let sotto = "", bg = "";
+            const cr = idxP[0][d];
+            if (i > 0 && stessaUm(CFR_SEL[i]) && cr) {
+              const x = diffRif(c.p, cr.p);
+              sotto = "<div class='sm" + (x.cls ? " " + x.cls : "") + "' style='font-weight:600'>" + x.txt + "</div>";
+              bg = x.bg;
+            }
+            return "<td" + lab + (bg ? " style='background:" + bg + "'" : "") + ">"
+              + (c.nuova ? "<b>" + eur(c.p, 3) + "</b>" : "<span class='p' title='nessun acquisto quel giorno: vale l’ultimo prezzo pagato'>"
+                + eur(c.p, 3) + "</span>") + freccia + sotto + "</td>";
           }).join("") + "</tr>").join("");
-        res.innerHTML = (CFR_SEL.length === 1
-            ? "<div class='sd'>Aggiungi un altro articolo per affiancarli.</div>" : "")
-          + (date.length
-            ? "<div class='tw'><table class='rsp'><thead><tr>" + th + "</tr></thead><tbody>" + trs + "</tbody></table></div>"
-            : "<div class='sd'>Nel periodo scelto gli articoli selezionati non hanno acquisti con un prezzo.</div>");
+        /* in fondo: il prezzo medio del periodo (spesa / quantita'), anche lui contro il riferimento */
+        const medio = s => { const x = idx.get(s.k); if (!x || !x.righe.length) return null;
+          let t = 0, q = 0; for (const r of x.righe) { t += r.totale; q += r.qty; } return q ? t / q : null; };
+        const m0 = medio(r0);
+        const tf = "<tr><td data-lab=''><b>Prezzo medio nel periodo</b></td>" + CFR_SEL.map((s, i) => {
+          const p = medio(s), lab = " data-lab='" + esc(s.prodotto) + "'";
+          if (p == null) return "<td" + lab + "><span class='p'>—</span></td>";
+          let sotto = "", bg = "";
+          if (i > 0 && stessaUm(s) && m0 != null) {
+            const x = diffRif(p, m0);
+            sotto = "<div class='sm" + (x.cls ? " " + x.cls : "") + "' style='font-weight:600'>" + x.txt + "</div>";
+            bg = x.bg;
+          }
+          return "<td" + lab + (bg ? " style='background:" + bg + "'" : "") + "><b>" + eur(p, 3) + "</b>" + sotto + "</td>";
+        }).join("") + "</tr>";
+        res.innerHTML = h + "<div class='tw'><table class='rsp'><thead><tr>" + th + "</tr></thead><tbody>" + trs
+          + "</tbody><tfoot>" + tf + "</tfoot></table></div>"
+          + "<div class='sd sm' style='margin-top:6px'><span class='dn'>■ Rosso</span> = costa di più, "
+          + "<span class='up'>■ verde</span> = costa di meno. Colore della cella: rispetto al <b>riferimento</b> "
+          + "(la prima scelta), solo nella stessa unità. Freccia <span class='dn'>▲</span><span class='up'>▼</span>: "
+          + "rispetto al prezzo precedente dello stesso articolo. In grigio: nessun acquisto quel giorno, vale "
+          + "l'ultimo prezzo pagato.</div>";
       }
 
       /* La lista sotto la barra: TUTTI gli articoli che corrispondono, a blocchi di CFR_PAGINA
-         che si aggiungono scorrendo (nessuno si perde, il telefono non disegna 3.000 righe). */
+         che si aggiungono scorrendo (nessuno si perde, il telefono non disegna 3.000 righe).
+         Le scelte gia' fatte stanno in cima, segnate. */
       let hits = [], mostrati = 0;
       function riga(x, i) {
         const gia = scelto(x.k);
         return "<div data-i='" + i + "' style='padding:7px 12px;cursor:pointer;"
-          + "border-bottom:1px solid var(--brd,#e5e7eb)" + (gia ? ";opacity:.55" : "") + "'>"
+          + "border-bottom:1px solid var(--brd,#e5e7eb)" + (gia ? ";background:var(--panel);opacity:.7" : "") + "'>"
           + "<div style='font-weight:600;font-size:13px'>" + (gia ? "✓ " : "") + esc(x.prodotto) + "</div>"
-          + "<div class='p sm'>" + esc(x.fornitore) + " · " + esc(x.unita)
+          + "<div class='p sm'>" + (gia ? "già nel confronto · " : "") + esc(x.fornitore) + " · €/" + esc(x.unita)
           + (x.categoria ? " · " + esc(x.categoria) + (x.sottocategoria ? " › " + esc(x.sottocategoria) : "") : "")
           + " · " + num(x.n) + (x.n === 1 ? " acquisto" : " acquisti") + ", " + eur(x.tot) + "</div></div>";
       }
@@ -1112,7 +1189,8 @@ V.alert = function () {
         mostrati = fine;
       }
       function aggiornaSug(q) {
-        hits = cercaConfronto(idx, q);
+        const tutti = cercaConfronto(idx, q);
+        hits = tutti.filter(x => scelto(x.k)).concat(tutti.filter(x => !scelto(x.k)));
         mostrati = 0;
         if (!String(q || "").trim()) { sug.style.display = "none"; return; }
         sug.innerHTML = "<div class='p sm' style='padding:6px 12px;border-bottom:1px solid var(--brd,#e5e7eb)'>"

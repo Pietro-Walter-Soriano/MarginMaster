@@ -59,7 +59,7 @@ window.addEventListener("storage", function (e) {
   /* Superfici delle tabelle e delle barre. Erano colori scritti nelle regole: diventano
      variabili con lo STESSO valore, cosi' lo scuro resta identico al pixel e il tema chiaro
      cambia solo queste righe (vedi in fondo), senza duplicare le regole delle schedine. */
-  --riga:#1e2631; --hov:#1a222c; --pari:#12181f; --traccia:#232c37; --bordo-h:#3d4a5a;
+  --riga:#1e2631; --hov:#1a222c; --pari:#12181f; --zebra:#1f2833; --traccia:#232c37; --bordo-h:#3d4a5a;
   --sosp:#2a1a0a; --sosp-h:#33220c; --sosp-b:#4a1f24;
 }
 *{box-sizing:border-box}
@@ -363,20 +363,18 @@ table.tal td:first-child{min-width:190px;max-width:330px}
 /* blocchi richiudibili: il metodo serve a DIFENDERE il numero dopo averlo visto, non
    a precederlo. <details> nativo = nessuno stato JS da risincronizzare a ogni render. */
 .dt{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-top:12px}
-/* Albero della merceologia (Articoli): una riga per voce, ben separata. Etichetta e importo
-   stanno ai due capi della riga: su uno schermo largo, senza bordo e senza un filo che li
-   unisca, l'occhio saltava alla riga sotto (03/10, richiesta del cliente). */
+/* Albero della merceologia (Articoli): una riga per voce, a COLORI ALTERNI sulle righe che si
+   vedono (la classe z1 la mette zebraAlbero in views3.js). Etichetta e importo stanno ai due capi
+   della riga: il colore della riga li tiene insieme (03/10, richiesta del cliente). */
 .mt{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px;padding:8px 10px;
   border-bottom:1px solid var(--riga);border-radius:6px 6px 0 0}
 .mt::-webkit-details-marker{display:none}
 .mt::before{content:"▸";color:var(--tx3);font-size:11px;flex:0 0 auto;transition:transform .12s}
 details[open]>.mt::before{transform:rotate(90deg)}
-.mt>span:first-child{flex:0 1 auto;min-width:0}
-.mt>.mt-l{flex:1 1 24px;min-width:24px;align-self:center;border-bottom:1px dotted var(--bordo-h);opacity:.6}
+.mt>span:first-child{flex:1 1 auto;min-width:0}
 .mt>span:last-child{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
-.mt:hover{background:var(--hov)}
-details:nth-of-type(even)>.mt-s,details:nth-of-type(even)>.mt-g{background:var(--pari)}
-details[open]>.mt,details[open]>.mt:hover{background:var(--panel2)}
+.mt.z1{background:var(--zebra)}
+.mt:hover{box-shadow:inset 3px 0 0 var(--acc)}
 .dt summary{cursor:pointer;padding:12px 16px;font-size:12.5px;color:var(--tx2);font-weight:600;
   list-style:none;display:flex;align-items:center;gap:8px}
 .dt summary::-webkit-details-marker{display:none}
@@ -480,7 +478,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
   --bg:#f6f8fa; --panel:#ffffff; --panel2:#f0f3f6; --line:#d0d7de;
   --tx:#1f2328; --tx2:#57606a; --tx3:#656d76;
   --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; --acc:#0969da; --acc2:#8250df;
-  --riga:#e4e8ec; --hov:#eef2f6; --pari:#f6f8fa; --traccia:#e4e8ec; --bordo-h:#8c959f;
+  --riga:#e4e8ec; --hov:#eef2f6; --pari:#f6f8fa; --zebra:#eef1f5; --traccia:#e4e8ec; --bordo-h:#8c959f;
   --sosp:#fff1e0; --sosp-h:#ffe6c7; --sosp-b:#f2c7a0;
   --bd:#d0d7de; --brd:#d0d7de; --su-acc:#ffffff; --tx-bad:#cf222e;
   --cv-griglia:#e1e5ea; --cv-testo:#57606a; --cv-anello:#ffffff; --cv-arancio-tx:#bc4c00;

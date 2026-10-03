@@ -36,6 +36,7 @@ V.referenze = function () {
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
     if (merceoCard) {
       merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
+      agganciaZebra(merceoCard);
       agganciaBaseInputs(merceoCard);
       if (mba && mba.apriDettaglio) {
         agganciaRefClick(merceoCard, mb.indice, mba.apriDettaglio);
@@ -181,15 +182,14 @@ function merceoBlock(r) {
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
-       della riga e, su uno schermo largo, l'occhio saltava di riga: ora ogni riga ha il suo
-       bordo, le sottocategorie sono a righe alterne e un filo tratteggiato lega la voce al
-       suo numero (03/10, richiesta del cliente). */
+       della riga e, su uno schermo largo, l'occhio saltava di riga: ogni riga ha il suo bordo e
+       le righe VISIBILI hanno colori alterni (zebraAlbero, 03/10, richiesta del cliente). */
     h += "<details style='margin-top:12px'>"
       + "<summary class='mt mt-m' style='font-size:15px'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b>"
       + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + m.cats.length
-      + " categorie · " + num(m.n) + " righe</span></span><i class='mt-l'></i>"
+      + " categorie · " + num(m.n) + " righe</span></span>"
       + "<span><b>" + eur(m.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
       + pct(tot ? m.tot / tot * 100 : null) + "</span></span></summary>";
 
@@ -201,14 +201,14 @@ function merceoBlock(r) {
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b>"
         + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + c.subs.length
-        + " sottocat. · " + num(c.n) + " righe</span></span><i class='mt-l'></i>"
+        + " sottocat. · " + num(c.n) + " righe</span></span>"
         + "<span><b>" + eur(c.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
         + pct(m.tot ? c.tot / m.tot * 100 : null) + " della macro</span></span></summary>";
 
       for (const s of c.subs) {
         h += "<details data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "' style='margin:8px 0 0 6px'>"
           + "<summary class='mt mt-s' style='font-size:13px'>"
-          + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span><i class='mt-l'></i>"
+          + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span>"
           + "<span><b>" + eur(s.tot) + "</b> · "
           + pct(c.tot ? s.tot / c.tot * 100 : null) + " della categoria</span></summary>";
 
@@ -224,7 +224,7 @@ function merceoBlock(r) {
             + "<summary class='mt mt-g' style='font-size:12.5px'>"
             + "<span>" + esc((em ? em + " " : "") + nome)
             + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
-            + num(g.n) + " righe</span></span><i class='mt-l'></i>"
+            + num(g.n) + " righe</span></span>"
             + "<span>" + eur(g.tot) + " · "
             + pct(s.tot ? g.tot / s.tot * 100 : null) + "</span></summary>"
             + refTbl(g.refs) + "</details>";
@@ -253,6 +253,27 @@ function merceoBlock(r) {
   h += "</div>";
 
   return { html: h + V._sezChiude + modale, indice, catList, sid, sugId, resId, catId };
+}
+
+/* Colori alterni sulle righe dell'albero che SI VEDONO, in ordine dall'alto (03/10). Una regola
+   CSS sui fratelli sbaglierebbe appena si apre un ramo: la macro e la sua prima categoria
+   finirebbero dello stesso colore. Quindi si ricalcola a ogni apertura, chiusura o filtro. */
+function zebraAlbero(card) {
+  let n = 0;
+  card.querySelectorAll("summary.mt").forEach(s => {
+    let vis = true;
+    for (let p = s.parentElement; p && p !== card; p = p.parentElement) {
+      if (p.hidden || (p.style && p.style.display === "none")) { vis = false; break; }
+      if (p !== s.parentElement && p.tagName === "DETAILS" && !p.open) { vis = false; break; }
+    }
+    s.classList.toggle("z1", vis && n++ % 2 === 1);
+  });
+}
+function agganciaZebra(card) {
+  let t = 0;
+  const rifai = () => { clearTimeout(t); t = setTimeout(() => zebraAlbero(card), 0); };
+  ["toggle", "change", "input", "click"].forEach(ev => card.addEventListener(ev, rifai, true));
+  zebraAlbero(card);
 }
 
 /* Aggancia la logica autocomplete dopo che il DOM è nel documento.
