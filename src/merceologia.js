@@ -129,6 +129,7 @@
     if (!cfg || !Array.isArray(cfg.regole) || !cfg.regole.length)
       return ["config senza `regole`"];
     err.push(...validaGruppi(cfg));
+    err.push(...validaFornitori(cfg));
     const classi = cfg.classi || {};
     cfg.regole.forEach((R, i) => {
       const dove = "regola #" + (i + 1) + " (" + (R.categoria || "?") + ")";
@@ -147,6 +148,15 @@
         const p = R.priorita;
         if (typeof p !== "number" || !isFinite(p) || p < 0 || p !== Math.floor(p))
           err.push(dove + ": `priorita` deve essere un intero >= 0, non " + JSON.stringify(p));
+      }
+      /* `blocca_fornitore` (D-079): la coerenza col fornitore non sposta una riga decisa da
+       * questa regola. Si usa per le richieste esplicite del cliente, e il perche' e' dovuto
+       * come per la priorita': un blocco muto e' un'eccezione che nessuno sa se puo' togliere. */
+      if ("blocca_fornitore" in R) {
+        if (typeof R.blocca_fornitore !== "boolean")
+          err.push(dove + ": `blocca_fornitore` deve essere true o false");
+        else if (R.blocca_fornitore && !String(R.blocca_fornitore_perche || "").trim())
+          err.push(dove + ": `blocca_fornitore` senza `blocca_fornitore_perche`");
       }
       if (!(R.any && R.any.length) && !(R.gruppi && R.gruppi.length))
         err.push(dove + ": nessun token (`any` o `gruppi`)");
@@ -276,9 +286,14 @@
     if (!n) return Object.assign({}, VUOTO, { norm: "", motivo: "descrizione vuota" });
     const parole = n.split(" ");
     const zero = o.totale == null ? false : Math.abs(Number(o.totale)) < 0.005;
+    /* `filtro(R)` = la regola puo' essere presa in considerazione. Serve solo alla coerenza
+     * col fornitore (D-079), che riclassifica una riga cercando SOLO fra le regole della
+     * famiglia del fornitore. Senza filtro il comportamento e' quello di sempre. */
+    const filtro = typeof o.filtro === "function" ? o.filtro : null;
 
     for (let i = 0; i < idx.regole.length; i++) {
       const R = idx.regole[i];
+      if (filtro && !filtro(R)) continue;
       if (agganciaRegola(n, parole, R, zero)) {
         /* Priorita' 0 (il caso di gran lunga piu' comune): nessuna regola
          * successiva puo' battere questa, perche' le priorita' negative non
@@ -295,6 +310,7 @@
         for (let k = i + 1; k < idx.regole.length; k++) {
           const S = idx.regole[k];
           if (priorita(S) <= bestP) continue;      // non puo' vincere: niente match da provare
+          if (filtro && !filtro(S)) continue;
           if (agganciaRegola(n, parole, S, zero)) { best = S; bestI = k; bestP = priorita(S); }
         }
         return { ok: true, norm: n,
@@ -357,6 +373,193 @@
       coda: [...koGrp.values()].map(g => Object.assign(g, { euro: +g.euro.toFixed(2) }))
         .sort((a, b) => b.euro - a.euro),
     };
+  }
+
+  /* ======================================== COERENZA COL FORNITORE (D-079) */
+  /** Richiesta del cliente, 03/10: «CARTARIA non puo' mai fornire cibo: se un fornitore ha
+   *  solo prodotti FOOD & BEVERAGE, un suo prodotto non puo' finire altrove, nemmeno per
+   *  sbaglio». Il caso che l'ha aperta: ricotta e pecora salata finite nei cespiti.
+   *
+   *  Le regole a token leggono UNA riga e non sanno chi la vende. Qui, dopo le regole, si
+   *  guarda il fornitore, in tre passi:
+   *
+   *  1. PROFILO. Per ogni fornitore (P.IVA, o il nome se manca) si contano le righe con un
+   *     importo che regole o lessico hanno messo in merce, non food o cespite. Se almeno
+   *     `soglia_famiglia` di quelle righe E dei loro euro sta in UNA famiglia di macro
+   *     (FOOD & BEVERAGE = CIBO + BEVANDE; ATTREZZATURE E MATERIALI), il fornitore e' di
+   *     quella famiglia. Sotto `min_righe` righe non c'e' profilo: poche fatture non dicono
+   *     che mestiere fa un fornitore.
+   *  2. RIGA FUORI FAMIGLIA. Una riga di quel fornitore finita nell'altra famiglia si
+   *     riclassifica cercando SOLO fra le regole della famiglia del fornitore. Se una aggancia,
+   *     vince lei: la ricotta del caseificio torna nei Latticini. Se non ne aggancia nessuna,
+   *     la riga resta dov'era: i bicchieri del grossista di bevande sono bicchieri davvero.
+   *     Il profilo SCEGLIE fra due letture che la descrizione permette gia'; non ne inventa
+   *     una che nessuna regola vede (D-015: un falso positivo e' peggio di nessun match).
+   *  3. RIGA NON CLASSIFICATA. Se il fornitore e' anche di UNA sola sottocategoria
+   *     (`soglia_sotto` di righe ed euro), la riga senza regola prende quella, dichiarata
+   *     come dedotta: chi vende solo pane non manda un prodotto ignoto di ferramenta.
+   *
+   *  COSA NON TOCCA. Utenze, servizi, partite finanziarie, righe tecniche: trasporto,
+   *  contributo pubblicitario o noleggio della vetrina li fattura anche il caseificio, e
+   *  stanno bene dove sono. Le righe a zero euro. Le regole con `blocca_fornitore`, cioe' le
+   *  richieste esplicite del cliente: il kit Campari soda resta monouso anche se lo vende il
+   *  grossista di bevande, perche' l'ha deciso lui (D-078).
+   *
+   *  Ogni riga cambiata qui porta `l0_fonte: "fornitore"` e il motivo: si conta, si elenca
+   *  nel resoconto di riclassifica.js e si separa sempre da cio' che ha deciso una regola. */
+  const FORN_DEF = { classi: ["merce", "nonfood", "cespite"], min_righe: 10,
+    soglia_famiglia: 0.85, soglia_sotto: 0.85 };
+
+  /** Il blocco `fornitori` e' opzionale (senza, la coerenza non gira), ma se c'e' va
+   *  rifiutato a lettura quando e' incoerente. Le soglie stanno sopra 0,5 per costruzione:
+   *  cosi' un fornitore non puo' essere "in maggioranza" in due famiglie a pari merito, e
+   *  la famiglia dominante e' sempre una sola. */
+  function validaFornitori(cfg) {
+    const F = cfg && cfg.fornitori;
+    if (!F) return [];
+    const err = [];
+    const mac = new Set(Object.values((cfg.macro && cfg.macro.mappa) || {}));
+    const fam = F.famiglie && typeof F.famiglie === "object" ? F.famiglie : null;
+    const nomi = fam ? Object.keys(fam).filter(k => k[0] !== "_") : [];
+    if (!nomi.length) err.push("fornitori: manca `famiglie`");
+    const viste = new Map();
+    for (const k of nomi) {
+      const lista = fam[k];
+      if (!Array.isArray(lista) || !lista.length) { err.push('fornitori: famiglia "' + k + '" senza macro'); continue; }
+      for (const m of lista) {
+        if (!mac.has(m)) err.push('fornitori: la famiglia "' + k + '" cita la macro "' + m + '", assente da `macro.mappa`');
+        if (viste.has(m)) err.push('fornitori: la macro "' + m + '" sta in due famiglie ("' + viste.get(m) + '", "' + k + '")');
+        viste.set(m, k);
+      }
+    }
+    const classi = Object.keys(cfg.classi || {});
+    for (const c of F.classi || [])
+      if (classi.length && classi.indexOf(c) < 0) err.push('fornitori: classe "' + c + '" non dichiarata in `classi`');
+    for (const k of ["soglia_famiglia", "soglia_sotto"])
+      if (k in F && !(typeof F[k] === "number" && F[k] > 0.5 && F[k] <= 1))
+        err.push("fornitori: `" + k + "` deve stare fra 0,5 (escluso) e 1, non " + JSON.stringify(F[k]));
+    if ("min_righe" in F && !(Number.isInteger(F.min_righe) && F.min_righe >= 1))
+      err.push("fornitori: `min_righe` deve essere un intero >= 1, non " + JSON.stringify(F.min_righe));
+    return err;
+  }
+
+  function cfgFornitori(cfg) {
+    const F = cfg && cfg.fornitori;
+    if (!F) return null;
+    const famDi = new Map();
+    for (const k of Object.keys(F.famiglie || {}))
+      if (k[0] !== "_") for (const m of F.famiglie[k]) famDi.set(m, k);
+    const mappa = (cfg.macro && cfg.macro.mappa) || {};
+    return {
+      famigliaDi: categoria => famDi.get(mappa[categoria]) || null,
+      classi: new Set(F.classi || FORN_DEF.classi),
+      min: F.min_righe || FORN_DEF.min_righe,
+      sf: F.soglia_famiglia || FORN_DEF.soglia_famiglia,
+      ss: F.soglia_sotto || FORN_DEF.soglia_sotto,
+    };
+  }
+
+  /** Chi e' il fornitore: la P.IVA senza prefisso paese (IT0123… e 0123… sono lo stesso,
+   *  come in `pivaNorm` di match.js); senza P.IVA, il nome normalizzato. */
+  function chiaveFornitore(r) {
+    const s = String((r && r.piva) || "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+    if (s) { const m = s.match(/^[A-Z]{2}(\d{6,})$/); return "P:" + (m ? m[1] : s); }
+    const n = norm(r && r.fornitore);
+    return n ? "N:" + n : null;
+  }
+
+  const quota = x => Math.round(x * 100) + "%";
+
+  /** Il profilo di ogni fornitore, dalle righe GIA' classificate da regole o lessico.
+   *  Riga = { descrizione, totale, fornitore, piva, categoria, sottocategoria, classe,
+   *  regola, fonte } con `fonte` = "regola" | "ai" | "fallback" | null.
+   *  Ritorna Map chiave -> { chiave, nome, righe, euro, famiglia, quota_famiglia, sotto }. */
+  function profiliFornitori(righe, cfg) {
+    const F = cfgFornitori(cfg);
+    const out = new Map();
+    if (!F) return out;
+    for (const r of righe || []) {
+      if (!r || !r.categoria || (r.fonte !== "regola" && r.fonte !== "ai") || !F.classi.has(r.classe)) continue;
+      const eur = Math.abs(Number(r.totale) || 0);
+      if (eur < 0.005) continue;
+      const k = chiaveFornitore(r);
+      if (!k) continue;
+      let p = out.get(k);
+      if (!p) out.set(k, p = { chiave: k, nome: r.fornitore || null, righe: 0, euro: 0, _fam: new Map(), _sub: new Map() });
+      p.righe++; p.euro += eur;
+      const f = F.famigliaDi(r.categoria) || "";
+      const a = p._fam.get(f) || { n: 0, euro: 0 };
+      a.n++; a.euro += eur; p._fam.set(f, a);
+      const ks = r.categoria + "\u0000" + r.sottocategoria + "\u0000" + r.classe;
+      const b = p._sub.get(ks) || { n: 0, euro: 0, categoria: r.categoria, sottocategoria: r.sottocategoria, classe: r.classe };
+      b.n++; b.euro += eur; p._sub.set(ks, b);
+    }
+    for (const p of out.values()) {
+      p.famiglia = null; p.quota_famiglia = null; p.sotto = null;
+      if (p.righe >= F.min) {
+        for (const [f, a] of p._fam)
+          if (f && a.n / p.righe >= F.sf && a.euro / p.euro >= F.sf) {
+            p.famiglia = f; p.quota_famiglia = Math.min(a.n / p.righe, a.euro / p.euro);
+          }
+        if (p.famiglia)
+          for (const b of p._sub.values())
+            if (b.n / p.righe >= F.ss && b.euro / p.euro >= F.ss)
+              p.sotto = { categoria: b.categoria, sottocategoria: b.sottocategoria, classe: b.classe,
+                quota: Math.min(b.n / p.righe, b.euro / p.euro) };
+      }
+      p.euro = Math.round(p.euro * 100) / 100;
+      delete p._fam; delete p._sub;
+    }
+    return out;
+  }
+
+  /** La coerenza col fornitore su un insieme di righe (stesso formato di `profiliFornitori`).
+   *  NON scrive sulle righe: ritorna gli ESITI, uno per riga da cambiare, e chi chiama li
+   *  applica (riclassifica.js ricalcola gruppo, macro e cio' che ne dipende). `idx` =
+   *  `costruisci(cfg)`. Esito = { i, tipo: "famiglia" | "dedotta", categoria, sottocategoria,
+   *  classe, regola, da, motivo }. */
+  function coerenzaFornitori(righe, idx, cfg) {
+    const F = cfgFornitori(cfg);
+    const profili = profiliFornitori(righe, cfg);
+    const esiti = [];
+    if (!F) return { profili, esiti };
+    const memo = new Map();
+    const lista = righe || [];
+    for (let i = 0; i < lista.length; i++) {
+      const r = lista[i];
+      if (!r) continue;
+      const k = chiaveFornitore(r), P = k ? profili.get(k) : null;
+      if (!P || !P.famiglia) continue;
+      const tot = Number(r.totale) || 0;
+      if (Math.abs(tot) < 0.005) continue;
+      const chi = P.nome || k.slice(2);
+      if (r.categoria) {
+        if ((r.fonte !== "regola" && r.fonte !== "ai") || !F.classi.has(r.classe)) continue;
+        const fam = F.famigliaDi(r.categoria);
+        if (!fam || fam === P.famiglia) continue;
+        const R0 = r.regola ? idx.regole[r.regola - 1] : null;
+        if (R0 && R0.blocca_fornitore) continue;
+        const mk = P.famiglia + "\u0000" + r.descrizione;
+        let e = memo.get(mk);
+        if (e === undefined) {
+          e = classifica(r.descrizione, idx, { totale: tot,
+            filtro: R => F.classi.has(R.classe) && F.famigliaDi(R.categoria) === P.famiglia });
+          memo.set(mk, e);
+        }
+        if (!e.ok) continue;
+        esiti.push({ i, tipo: "famiglia", categoria: e.categoria, sottocategoria: e.sottocategoria,
+          classe: e.classe, regola: e.regola,
+          da: { categoria: r.categoria, sottocategoria: r.sottocategoria, classe: r.classe },
+          motivo: chi + " vende " + P.famiglia + " (" + quota(P.quota_famiglia) + " delle sue righe): "
+            + r.categoria + " › " + r.sottocategoria + " non e' coerente" });
+      } else if (r.fonte == null && P.sotto) {
+        esiti.push({ i, tipo: "dedotta", categoria: P.sotto.categoria, sottocategoria: P.sotto.sottocategoria,
+          classe: P.sotto.classe, regola: null, da: null,
+          motivo: "nessuna regola aggancia; " + chi + " vende quasi solo " + P.sotto.categoria + " › "
+            + P.sotto.sottocategoria + " (" + quota(P.sotto.quota) + ")" });
+      }
+    }
+    return { profili, esiti };
   }
 
   /* ================================================ QUARTO LIVELLO: il GRUPPO */
@@ -437,5 +640,6 @@
 
   return { norm, agganciaToken, agganciaRegola, priorita, valida, validaGruppi, costruisci,
     classifica, classificatore, copertura,
+    validaFornitori, chiaveFornitore, profiliFornitori, coerenzaFornitori,
     costruisciGruppi, classificaGruppo, classificatoreGruppi };
 });

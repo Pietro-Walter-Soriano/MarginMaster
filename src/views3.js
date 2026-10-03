@@ -53,7 +53,8 @@ V.referenze = function () {
    La MACRO non e' una classificazione nuova: e' un raggruppamento delle categorie,
    e ogni categoria sta in UNA sola macro ⇒ la somma delle macro e' la spesa totale.
    Serve a due cose concrete: leggere "quanto spendo di cibo" senza sommare 9 voci a
-   mente, e tenere ALTRO (utenze, servizi, cespiti, partite finanziarie) FUORI dal
+   mente, e tenere tutto cio' che non e' cibo o bevanda (attrezzature, materiali, marketing,
+   utenze, servizi, partite finanziarie) FUORI dal
    food cost — e' l'errore che farebbe sembrare un costo di gestione un acquisto di
    magazzino.
 
@@ -239,7 +240,8 @@ function merceoBlock(r) {
   h += "<div class='hint' style='margin-bottom:10px'>Le macro sono un raggruppamento delle categorie: ognuna sta in una "
     + "sola macro, quindi la loro somma è la spesa totale. Il <b>food cost</b> si legge su "
     + emoMacroLab("CIBO") + " + " + emoMacroLab("BEVANDE") + ", mai su "
-    + emoMacroLab("ALTRO") + " (utenze, servizi, cespiti). "
+    + emoMacroLab("ATTREZZATURE E MATERIALI") + ", " + emoMacroLab("MARKETING E COMUNICAZIONE")
+    + " o " + emoMacroLab("ALTRO") + " (utenze, servizi). "
     + "La categoria è quella del <b>prodotto</b>, non del fornitore: l'Olio EVO arriva "
     + "dall'ortofrutticolo ma pesa su <i>Grassi e oli</i>.</div>";
   h += tbl(["Macro", "Categorie", "Righe", "Spesa", "% sul totale"],

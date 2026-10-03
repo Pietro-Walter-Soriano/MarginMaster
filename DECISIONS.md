@@ -2264,3 +2264,37 @@ Fra il 2 e il 3 il sito vecchio vede dati nuovi e risponde 409 per un paio di mi
 - `check_web` 47, `check_accessi` 157, `check_match` 112, `check_recon`, `check_documenti` 55.
 
 I test ad hoc in `tmp/` (`test_d065`, `test_d069`) falliscono già senza questa modifica: controllano i «10 aumenti» tolti con D-076.
+
+## D-079 · 2026-10-03 · Semestre, Registro modifiche cercabile, macro ATTREZZATURE E MATERIALI e MARKETING E COMUNICAZIONE, Materiale di consumo, coerenza col fornitore
+Cinque richieste del cliente del 03/10. Le prime due sono solo interfaccia e sono online da `bb52a83` (contratto invariato); le altre tre cambiano la classificazione e passano dal Pi.
+
+**1. Periodo «Semestre».** Preset `180` fra Trimestre e 12 mesi, a calendario come il Trimestre (`mesi: 6`, D-065): i giorni li conta `perGg()`, il periodo precedente dura gli stessi giorni.
+
+**2. Registro modifiche (Accessi).** Ricerca libera (senza accenti, su chi, cosa, voce e valori di prima e di dopo; più parole = tutte presenti), filtri per tipo e per persona, ordine da intestazione e da tendina (le intestazioni su telefono non si vedono), pagine da 50, azione colorata, valore di prima barrato, numeri all'italiana, «oggi»/«ieri». Si scaricano le ultime 500 (il massimo di `/api/audit`); tutto il resto lavora sulle righe già scaricate: l'API resta quella in sola lettura di D-074. Mentre si scrive si ridisegna solo `#acc-reg-corpo`, non la sezione, altrimenti il campo perde il cursore. Banco: `scripts/check_registro.js` (27, JSDOM sul modulo vero, escape compreso).
+
+**3. Tassonomia.**
+- Macro `MATERIALI` → **ATTREZZATURE E MATERIALI**, con due categorie: **Attrezzature** (ex Cespiti) e **Materiali** (ex Non food). La sottocategoria «Attrezzature» diventa **Cucina, bar e impianti** (Attrezzature › Attrezzature non si legge).
+- Macro nuova **MARKETING E COMUNICAZIONE**, categoria *Marketing e comunicazione*: *Marketing e pubblicita* (era nei Servizi; + social, ads, pubblicità) e *Grafica e stampa* (nuova: volantini, locandine, biglietti da visita, roll up). I servizi fotografici restano negli Eventi: la foto a una festa privata è un costo dell'evento.
+- *Detergenza e igiene* → **Materiale di consumo** (carta igienica, detersivi, scope, panni, sacchi per i rifiuti; SACCHI NERI viene dal monouso). Regola a priorità **25** (gradino nuovo, scritto in `nota_priorita`) per detersivo, brillantante e sale **per la lavastoviglie**: finivano nei cespiti (LAVASTOVIGLIE, 20) o in drogheria (SALE). `non` su dosatori e pompe tiene fuori la macchina vera.
+- Spiaggia tutta in *Arredo e attrezzature di spiaggia*: più token sugli arredi (sdraie, portaombrellone, daybed, baldacchino, salvagente, pattino, pedalò, boe, docce solari); teli mare, coprilettini, pouf e stuoie arrivano da Tessile ma con classe **nonfood**: non si ammortizzano.
+- Ricotta e pecora salata: `non: RICOTTA*, PECORA` su tutte le regole delle Attrezzature, `PECORA SALATA` nei formaggi freschi (la ricotta salata con `MATR.` in descrizione finiva fra le attrezzature). Già che c'ero: `MOZZAREL*` fuori dal legname (PERLINE sono anche le perline di mozzarella) e i teli bagno fuori dai materiali edili, che dipendevano dall'ordine delle regole.
+
+La macro è lettura, la classe è contabilità: un ombrellone resta `cespite`. Nessun numero contabile (costi fissi, food cost) cambia per le rinomine: leggono la classe.
+
+**4. Coerenza col fornitore** (`src/merceologia.js` · `coerenzaFornitori`; config `fornitori`; `riclassifica.js` FASE A2). Il cliente: «CARTARIA non può mai fornire cibo». Dopo regole e lessico:
+- *profilo*: un fornitore (P.IVA senza prefisso, o nome) con ≥10 righe con importo in merce/non food/cespite è di una **famiglia** se ≥85% delle righe **e** degli euro ci stanno (FOOD & BEVERAGE = CIBO+BEVANDE; ATTREZZATURE E MATERIALI);
+- *riga fuori famiglia*: si rilegge con le sole regole della famiglia del fornitore; se una aggancia vince lei (olio per friggitrice dal grossista: da cespite a Grassi e oli), altrimenti resta dov'era;
+- *riga senza regola*: se il fornitore è per ≥85% di una sola sottocategoria, prende quella, come «dedotta».
+- Non si toccano servizi, utenze, partite finanziarie, righe tecniche, righe a zero, e le regole con `blocca_fornitore` (le 15 richieste del 30/09, D-078: il kit Campari soda resta monouso anche dal grossista di bevande).
+- Ogni riga cambiata porta `l0_fonte:"fornitore"` e `l0_fornitore {tipo, da, perche}`; `classificate.json` ha il blocco `coerenza_fornitori` con i 300 casi più pesanti, e `riclassifica` stampa la riga «FORNITORE (D-079)».
+- La cache non cambia l'esito: chi sposta salva la riga di base in `l0_base`, e a ogni passata la riga riusata torna com'era prima della coerenza. Provato: due passate (la seconda tutta da cache) danno righe identiche.
+
+**Alternative scartate.**
+- *Coerenza «forte»* (portare comunque la riga nella famiglia del fornitore, alla sua sottocategoria dominante, anche senza una regola che legga la descrizione): i bicchieri del grossista di bevande e il noleggio della vetrina del caseificio diventerebbero cibo. Il profilo sceglie fra due letture che la descrizione già permette; non ne inventa una (D-015).
+- *Correzioni riga per riga* in `correzione` per ricotta e pecora: come in D-078, non valgono per le fatture future.
+- *Tenere «Detergenza e igiene» accanto a «Materiale di consumo»*: due cassetti per la stessa carta igienica; gli esempi del cliente sono esattamente la detergenza.
+- *Teli e coprilettini come cespiti*, per tenerli con gli ombrelloni: cambierebbe la classe contabile di articoli di consumo. Stanno nella stessa sottocategoria con un'altra classe.
+
+**Rilascio.** Contratto `614b49c8c3bd` → `1287005bda8a`. Come D-078: push (il build si ferma al cancello 5/5 e online resta `bb52a83`) → sul Pi `git pull`, `check_merceo` ([3b] pecora salata sulle descrizioni vere, [3c] niente ricotta/pecora/detersivi fra le Attrezzature, [3d] resoconto della coerenza col fornitore, non bloccante), `riclassifica`, `sync --url=…` → redeploy. ⚠️ Mai il pull senza il sync (vedi D-078).
+
+**Prova.** `check_merceo` 188 casi (+30) e 49 di gruppo, stabile su 200 rimescolamenti (lo stadio ne usa 3; l'unico caso instabile trovato era un mio controcanto con `MQ`, corretto), [2d] coerenza col fornitore su 8 fornitori finti con i controcanti; [3b]-[3d] provati su un corpus finto, poi tolto. `check_registro` 27, `check_web` 47, `check_accessi` 157, `check_match` 112, `check_recon`, `check_documenti` 55, `check_fatturapa` 68. `riclassifica` + `build_reale` su corpus finto: payload con le macro nuove, vista Articoli resa in JSDOM senza errori. Rossi già prima e per gli stessi motivi: `smoke.js` (aspetta 13 schede e i selettori degli incassi tolti con D-076), `check_tracciabilita` (escape), `check_ingest` (vuole `data/`).

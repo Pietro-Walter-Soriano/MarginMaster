@@ -21,10 +21,10 @@
    "descrizione_vista": "CUVEE BLANCHE  REGUTA cl. 75"
   },
   "PACK NA 30 AZIONI FINALIZZATE 4 DILAZIONI MARKETI PACK NA 30 AZIONI FINALIZZATE 4 DILAZIONI OMAGGIO 4 AZIONI": {
-   "categoria": "Servizi",
+   "categoria": "Marketing e comunicazione",
    "sottocategoria": "Marketing e pubblicita",
    "classe": "servizio",
-   "macro": "ALTRO",
+   "macro": "MARKETING E COMUNICAZIONE",
    "confidenza": 0.93,
    "perche": "pack azioni promozionali digitali",
    "modello": "claude-opus-5",
@@ -32,10 +32,10 @@
    "descrizione_vista": "Pack nÂ°30 Azioni finalizzate 4 dilazioni -Marketi - Pack nÂ° 30 Azioni finalizzate 4 dilazioni (Omaggio 4 Azioni  )"
   },
   "SUBLINE 118SA WHITE": {
-   "categoria": "Cespiti",
+   "categoria": "Attrezzature",
    "sottocategoria": "Opere e migliorie",
    "classe": "cespite",
-   "macro": "MATERIALI",
+   "macro": "ATTREZZATURE E MATERIALI",
    "confidenza": 0.75,
    "perche": "Subline 118SA = lavabo, impianto idrico installato",
    "modello": "claude-opus-5",
@@ -43,10 +43,10 @@
    "descrizione_vista": "Subline 118SA White"
   },
   "L MEDITERRANEO VERDE PASTELLO BIANCO": {
-   "categoria": "Non food",
+   "categoria": "Materiali",
    "sottocategoria": "Materiali edili e metalli",
    "classe": "nonfood",
-   "macro": "MATERIALI",
+   "macro": "ATTREZZATURE E MATERIALI",
    "confidenza": 0.6,
    "perche": "L-Mediterraneo in tinta = pittura/finitura",
    "modello": "claude-opus-5",
@@ -76,10 +76,10 @@
    "descrizione_vista": "SALATINI PI' GUSTO GR.17/24"
   },
   "FORNITURA DI TELI BAGNO MIS 100X180 COL VERDE IDH CON LOGO PERSONALIZZATO": {
-   "categoria": "Non food",
+   "categoria": "Materiali",
    "sottocategoria": "Tessile e lavanderia",
    "classe": "nonfood",
-   "macro": "MATERIALI",
+   "macro": "ATTREZZATURE E MATERIALI",
    "confidenza": 0.92,
    "perche": "teli bagno personalizzati per lido",
    "modello": "claude-opus-5",

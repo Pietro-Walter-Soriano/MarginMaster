@@ -489,7 +489,8 @@ function refAgg(w) {
    acquisto. La categoria e' quella del PRODOTTO (tassonomia), non del fornitore:
    e' la correzione che tira l'Olio EVO fuori da "Ortofrutta".
 
-   MACRO (CIBO/BEVANDE/MATERIALI/ALTRO) non e' un livello nuovo di classificazione:
+   MACRO (CIBO/BEVANDE/ATTREZZATURE E MATERIALI/MARKETING E COMUNICAZIONE/ALTRO, D-079)
+   non e' un livello nuovo di classificazione:
    e' un RAGGRUPPAMENTO delle categorie, e ogni categoria appartiene a UNA macro.
    Per questo la somma delle macro e' la spesa totale e non c'e' doppio conteggio.
    Serve perche' "quanto spendo di cibo" oggi richiede di sommare a mente 9 voci,

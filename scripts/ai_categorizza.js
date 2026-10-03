@@ -133,7 +133,12 @@ function estraiJson(t) {
 /* ---------------------------------------------------------------- inventario L0 */
 const merceo = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "merceologia.json"), "utf8"));
 const CLASSI = Object.keys(merceo.classi);
-const MACRO_VAL = ["CIBO", "BEVANDE", "MATERIALI", "ALTRO"];
+/* Le macro ammesse sono quelle del config (D-079: ATTREZZATURE E MATERIALI, MARKETING E
+ * COMUNICAZIONE), non un elenco scritto qui: un elenco a parte resterebbe indietro al primo
+ * cambio, e il modello proporrebbe una macro che il cruscotto non conosce. */
+const MACRO_NC = (merceo.macro && merceo.macro.non_classificato) || "NON CLASSIFICATO";
+const MACRO_VAL = ((merceo.macro && merceo.macro.ordine) || ["CIBO", "BEVANDE", "ALTRO"]).filter(m => m !== MACRO_NC);
+const MAC_AM = "ATTREZZATURE E MATERIALI", MAC_MK = "MARKETING E COMUNICAZIONE";
 
 /* Inventario di cio' che ESISTE GIA'. Va passato al modello per intero: senza questo
  * creerebbe "Prodotti ittici" accanto a "Pesce" e spaccherebbe l'aggregato in due
@@ -172,7 +177,8 @@ const SISTEMA = [
   "   - finanziario= acconti, sconti, bonus, interessi, contributi, note di credito, bolli",
   "   - tecnica    = riga senza valore economico proprio (lotti, DDT, note, totali)",
   "3. La MACRO va scelta fra: " + MACRO_VAL.join(", ") + ".",
-  "   CIBO e BEVANDE solo per classe merce. MATERIALI per nonfood e cespite.",
+  "   CIBO e BEVANDE solo per classe merce. " + MAC_AM + " per nonfood e cespite.",
+  "   " + MAC_MK + " per pubblicita', grafica, social, sponsorizzazioni (classe servizio).",
   "   ALTRO per utenza, servizio, finanziario, tecnica.",
   "4. Se NON sei sicuro di cosa sia il prodotto, dichiaralo: confidenza bassa e categoria",
   "   'Non classificato'. Meglio un dubbio dichiarato che una categoria sbagliata: a valle",
@@ -288,8 +294,12 @@ if (!daFare.length) { console.log("\n✓ niente da fare: la cache copre tutta la
       }
       /* Coerenza classe↔macro: il food cost si calcola su CIBO+BEVANDE, quindi una
          bolletta etichettata CIBO non e' un dettaglio estetico. La correggo. */
-      const attesa = (classe === "merce") ? (macro === "BEVANDE" ? "BEVANDE" : "CIBO")
-        : (classe === "nonfood" || classe === "cespite") ? "MATERIALI" : "ALTRO";
+      /* Una categoria che esiste gia' ha la SUA macro, quella del config: vince su cio' che
+         dice il modello. Per una categoria nuova la macro segue la classe. */
+      const attesa = MACRO_MAPPA[cat] ? MACRO_MAPPA[cat]
+        : (classe === "merce") ? (macro === "BEVANDE" ? "BEVANDE" : "CIBO")
+        : (classe === "nonfood" || classe === "cespite") ? MAC_AM
+        : (classe === "servizio" && macro === MAC_MK) ? MAC_MK : "ALTRO";
       if (macro !== attesa) macro = attesa;
 
       const nuova = !CAT_NOTE.has(cat);

@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato": "2026-09-30",
+  "aggiornato": "2026-10-03",
   "nota": "LIVELLO 0 della classificazione: dalla descrizione in fattura a CATEGORIA > SOTTOCATEGORIA e a una CLASSE contabile. Non e' la tassonomia delle referenze (config/tassonomia.json, livello SKU con alias/conversioni/kg): quella serve a food cost e alert prezzi e richiede anagrafica del cliente. Questa serve a rispondere alla domanda 'il polpo e' Pesce > Molluschi cefalopodi' su TUTTE le righe reali, senza inventare una referenza che non esiste. Regole ORDINATE: a parita' di priorita' vince la prima che aggancia, ma il campo `priorita` (intero >=0, default 0) batte l'ordine: vince la regola con priorita' PIU' ALTA fra quelle che agganciano. Vedi `nota_priorita` e D-062. Token con '*' = prefisso di parola; senza '*' = parola intera. 'non' = se presente, la regola non si applica.",
   "classi": {
     "merce": "bene acquistato per la produzione/vendita: entra nel food cost e nel magazzino",
@@ -12,7 +12,7 @@
     "tecnica": "riga senza valore economico: lotti, DDT, note, righe ausiliarie"
   },
   "macro": {
-    "_nota": "MACRO CATEGORIE per la lettura a colpo d'occhio: CIBO, BEVANDE, MATERIALI. Sono un raggruppamento delle categorie di L0, non un quarto livello: una categoria appartiene a una sola macro, quindi la somma delle macro e' esattamente la spesa totale e non c'e' doppio conteggio possibile. ALTRO esiste perche' utenze, servizi, partite finanziarie e cespiti NON sono ne' cibo ne' bevande ne' materiali di consumo: infilarli a forza in 'materiali' farebbe sembrare un costo di gestione un acquisto di magazzino. Il food cost si calcola su CIBO + BEVANDE, mai su ALTRO.",
+    "_nota": "MACRO CATEGORIE per la lettura a colpo d'occhio: CIBO, BEVANDE, ATTREZZATURE E MATERIALI, MARKETING E COMUNICAZIONE, ALTRO. Sono un raggruppamento delle categorie di L0, non un quarto livello: una categoria appartiene a una sola macro, quindi la somma delle macro e' esattamente la spesa totale e non c'e' doppio conteggio possibile. ATTREZZATURE E MATERIALI (03/10, D-079, era MATERIALI) tiene insieme le Attrezzature (ex Cespiti: spiaggia, cucina e bar, informatica, strutture, opere) e i Materiali (ex Non food: monouso, materiale di consumo, ferramenta...). MARKETING E COMUNICAZIONE (03/10) e' la pubblicita' e la grafica, che prima stavano nei Servizi. ALTRO esiste perche' utenze, servizi e partite finanziarie NON sono ne' cibo ne' bevande ne' materiali: infilarli a forza altrove farebbe sembrare un costo di gestione un acquisto di magazzino. La macro e' lettura: la natura contabile la decide la CLASSE della regola (un ombrellone resta `cespite` anche se ora sta in Attrezzature). Il food cost si calcola su CIBO + BEVANDE, mai sulle altre.",
     "mappa": {
       "Pesce": "CIBO",
       "Carne": "CIBO",
@@ -24,8 +24,9 @@
       "Gelateria e dessert": "CIBO",
       "Drogheria": "CIBO",
       "Bevande": "BEVANDE",
-      "Non food": "MATERIALI",
-      "Cespiti": "MATERIALI",
+      "Attrezzature": "ATTREZZATURE E MATERIALI",
+      "Materiali": "ATTREZZATURE E MATERIALI",
+      "Marketing e comunicazione": "MARKETING E COMUNICAZIONE",
       "Utenze": "ALTRO",
       "Servizi": "ALTRO",
       "Partite finanziarie": "ALTRO",
@@ -34,7 +35,8 @@
     "ordine": [
       "CIBO",
       "BEVANDE",
-      "MATERIALI",
+      "ATTREZZATURE E MATERIALI",
+      "MARKETING E COMUNICAZIONE",
       "ALTRO",
       "NON CLASSIFICATO"
     ],
@@ -45,7 +47,8 @@
     "macro": {
       "CIBO": "🍽️",
       "BEVANDE": "🥤",
-      "MATERIALI": "🧰",
+      "ATTREZZATURE E MATERIALI": "🧰",
+      "MARKETING E COMUNICAZIONE": "📣",
       "ALTRO": "🧾",
       "NON CLASSIFICATO": "❓"
     },
@@ -60,8 +63,9 @@
       "Gelateria e dessert": "🍨",
       "Drogheria": "🫙",
       "Bevande": "🍷",
-      "Non food": "🧽",
-      "Cespiti": "🏗️",
+      "Materiali": "🧽",
+      "Attrezzature": "🛠️",
+      "Marketing e comunicazione": "📢",
       "Utenze": "⚡",
       "Servizi": "💼",
       "Partite finanziarie": "💳",
@@ -112,7 +116,7 @@
       "Snack e frutta secca": "🥜",
       "Conserve e scatolame": "🥫",
       "Monouso e packaging": "🥡",
-      "Detergenza e igiene": "🧼",
+      "Materiale di consumo": "🧻",
       "Tessile e lavanderia": "🧺",
       "Allestimento e fioristeria": "💐",
       "Ferramenta e manutenzione": "🔧",
@@ -122,13 +126,14 @@
       "Legname e strutture": "🪵",
       "Arredo e attrezzature di spiaggia": "⛱️",
       "Informatica e POS": "🖥️",
-      "Attrezzature": "🛠️",
+      "Cucina, bar e impianti": "🍳",
       "Opere e migliorie": "🧱",
       "Energia elettrica": "⚡",
       "Gas": "🔥",
       "Acqua e fognatura": "🚰",
       "Telefonia e connettivita": "📶",
       "Marketing e pubblicita": "📣",
+      "Grafica e stampa": "🖨️",
       "Consulenze e paghe": "🧾",
       "Noleggi": "🔑",
       "Manutenzioni e assistenza": "🔧",
@@ -156,7 +161,8 @@
       "emoji": "➕"
     },
     "senza_dettaglio": [
-      "Senza valore economico"
+      "Senza valore economico",
+      "Grafica e stampa"
     ],
     "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
     "regole": [
@@ -2292,7 +2298,7 @@
         ]
       },
       {
-        "sotto": "Detergenza e igiene",
+        "sotto": "Materiale di consumo",
         "gruppo": "Detersivi e lavastoviglie",
         "emoji": "🧼",
         "any": [
@@ -2306,7 +2312,7 @@
         ]
       },
       {
-        "sotto": "Detergenza e igiene",
+        "sotto": "Materiale di consumo",
         "gruppo": "Carta igienica e asciugamani",
         "emoji": "🧻",
         "any": [
@@ -2317,7 +2323,7 @@
         ]
       },
       {
-        "sotto": "Detergenza e igiene",
+        "sotto": "Materiale di consumo",
         "gruppo": "Guanti e monouso igienico",
         "emoji": "🧤",
         "any": [
@@ -2327,7 +2333,7 @@
         ]
       },
       {
-        "sotto": "Detergenza e igiene",
+        "sotto": "Materiale di consumo",
         "gruppo": "Disinfettanti e sanificanti",
         "emoji": "🧴",
         "any": [
@@ -2337,6 +2343,34 @@
           "ALCOOL",
           "ALCOL",
           "IGIENIZZANT*"
+        ]
+      },
+      {
+        "sotto": "Materiale di consumo",
+        "gruppo": "Scope, panni e spugne",
+        "emoji": "🧹",
+        "any": [
+          "SCOPA",
+          "SCOPE",
+          "SCOPINO",
+          "MOCIO",
+          "MOP",
+          "SPUGN*",
+          "PANNO",
+          "PANNI",
+          "STRACC*",
+          "SPAZZOL*",
+          "STRIZZATOR*",
+          "VILEDA"
+        ]
+      },
+      {
+        "sotto": "Materiale di consumo",
+        "gruppo": "Sacchi per i rifiuti",
+        "emoji": "🗑️",
+        "any": [
+          "SACCHI",
+          "SACCH*"
         ]
       },
       {
@@ -2639,7 +2673,21 @@
         ]
       },
       {
-        "sotto": "Attrezzature",
+        "sotto": "Arredo e attrezzature di spiaggia",
+        "gruppo": "Teli, coprilettini e pouf",
+        "emoji": "🏖️",
+        "any": [
+          "COPRILETTIN*",
+          "TELI MARE",
+          "TELO MARE",
+          "TELI DA MARE",
+          "TELO DA MARE",
+          "POUF",
+          "STUOI*"
+        ]
+      },
+      {
+        "sotto": "Cucina, bar e impianti",
         "gruppo": "Refrigerazione",
         "emoji": "❄️",
         "any": [
@@ -2652,7 +2700,7 @@
         ]
       },
       {
-        "sotto": "Attrezzature",
+        "sotto": "Cucina, bar e impianti",
         "gruppo": "Cottura",
         "emoji": "🔥",
         "any": [
@@ -2666,7 +2714,7 @@
         ]
       },
       {
-        "sotto": "Attrezzature",
+        "sotto": "Cucina, bar e impianti",
         "gruppo": "Lavaggio e preparazione",
         "emoji": "🚿",
         "any": [
@@ -2679,7 +2727,7 @@
         ]
       },
       {
-        "sotto": "Attrezzature",
+        "sotto": "Cucina, bar e impianti",
         "gruppo": "Macchine bar",
         "emoji": "☕",
         "any": [
@@ -3275,6 +3323,26 @@
     "classe": "tecnica",
     "nota": "Applicato SOLO a righe con totale 0,00 che nessuna regola aggancia: righe ausiliarie, note di cortesia, codici voucher, separatori ASCII. Sono forma libera pura e inseguirle con token e' lavoro infinito. Non falsa nessun aggregato: una riga da zero euro non muove ne' spesa ne' food cost. Una riga con importo NON finisce mai qui: resta non classificata e visibile."
   },
+  "fornitori": {
+    "_nota": "COERENZA COL FORNITORE (03/10, D-079, richiesta del cliente: «CARTARIA non puo' mai fornire cibo»). Dopo le regole, ogni fornitore con almeno `min_righe` righe classificate (merce, non food, cespite, con un importo) ha un profilo: se `soglia_famiglia` delle sue righe E dei suoi euro sta in una famiglia, e' di quella famiglia. Una sua riga finita nell'ALTRA famiglia si riclassifica cercando solo fra le regole della sua: se una aggancia vince lei, altrimenti la riga resta dov'era (non si inventa una lettura che nessuna regola vede). Una sua riga non classificata, se il fornitore vende per `soglia_sotto` una sola sottocategoria, prende quella. Utenze, servizi, partite finanziarie e righe tecniche non si toccano; nemmeno le regole con `blocca_fornitore` (richieste esplicite del cliente). Ogni riga cambiata cosi' porta l0_fonte='fornitore' e il motivo. Codice: src/merceologia.js, coerenzaFornitori.",
+    "famiglie": {
+      "FOOD & BEVERAGE": [
+        "CIBO",
+        "BEVANDE"
+      ],
+      "ATTREZZATURE E MATERIALI": [
+        "ATTREZZATURE E MATERIALI"
+      ]
+    },
+    "classi": [
+      "merce",
+      "nonfood",
+      "cespite"
+    ],
+    "min_righe": 10,
+    "soglia_famiglia": 0.85,
+    "soglia_sotto": 0.85
+  },
   "regole": [
     {
       "categoria": "Riga tecnica",
@@ -3429,7 +3497,7 @@
       ]
     },
     {
-      "categoria": "Servizi",
+      "categoria": "Marketing e comunicazione",
       "sottocategoria": "Marketing e pubblicita",
       "classe": "servizio",
       "any": [
@@ -3446,7 +3514,38 @@
         "AZIONI FINALIZZATE",
         "PACK N",
         "TYVEK BAND",
-        "STAGIONE SPORTIVA"
+        "STAGIONE SPORTIVA",
+        "SOCIAL MEDIA",
+        "GESTIONE SOCIAL",
+        "GESTIONE PAGINE SOCIAL",
+        "INFLUENCER",
+        "GOOGLE ADS",
+        "FACEBOOK ADS",
+        "META ADS",
+        "PUBBLICITA",
+        "PUBBLICITARI*"
+      ]
+    },
+    {
+      "categoria": "Marketing e comunicazione",
+      "sottocategoria": "Grafica e stampa",
+      "classe": "servizio",
+      "_nota": "Richiesta del cliente, 03/10 (D-079): macro Marketing e comunicazione. Volantini, locandine, biglietti da visita, roll up: comunicazione stampata. Token lunghi o a piu' parole: STAMPA da sola prenderebbe le stampanti fiscali e la stampa dei menu.",
+      "any": [
+        "VOLANTIN*",
+        "LOCANDIN*",
+        "BROCHURE",
+        "BIGLIETTI DA VISITA",
+        "BIGLIETTI VISITA",
+        "ROLL UP",
+        "ROLLUP",
+        "PROGETTAZIONE GRAFICA",
+        "IDEAZIONE GRAFICA",
+        "GRAFICA PUBBLICITARIA",
+        "STAMPA DIGITALE",
+        "MANIFESTI",
+        "CARTELLONISTICA",
+        "AFFISSION*"
       ]
     },
     {
@@ -3578,7 +3677,7 @@
       ]
     },
     {
-      "categoria": "Cespiti",
+      "categoria": "Attrezzature",
       "sottocategoria": "Legname e strutture",
       "classe": "cespite",
       "_nota": "2021-2022 = costruzione del lido. 116k di legname che senza questa regola era 'Non classificato' e, peggio, che con `e_merce` del parser finiva nel DENOMINATORE del food cost: travi lamellari contate come cibo.",
@@ -3605,11 +3704,15 @@
         "LEGNO ITALIA"
       ],
       "non": [
-        "TAVOLE CALDE"
-      ]
+        "TAVOLE CALDE",
+        "RICOTTA*",
+        "PECORA",
+        "MOZZAREL*"
+      ],
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora. | MOZZAREL*: PERLINE sono anche le perline di mozzarella; nessun legname nomina la mozzarella."
     },
     {
-      "categoria": "Cespiti",
+      "categoria": "Attrezzature",
       "sottocategoria": "Arredo e attrezzature di spiaggia",
       "classe": "cespite",
       "_nota_galleggiante": "GALLEGGIANTE da solo non basta: una CANDELA GALLEGGIANTE da 5 euro e una PASSERELLA GALLEGGIANTE da 11.233 euro condividono il token e non la natura. Il decoy sta in check_merceo per questo. Le candele sono allestimento (Non food), non un cespite da ammortizzare: escluse qui, agganciate dalla regola candele.",
@@ -3655,20 +3758,64 @@
         "0 9MM PVC",
         "TELO PVC",
         "TELI PVC",
-        "APRIBILI TRAMITE CERNIERE"
+        "APRIBILI TRAMITE CERNIERE",
+        "SDRAIE",
+        "SDRAIA",
+        "SDRAIETT*",
+        "PORTAOMBREL*",
+        "CHAISE LONGUE",
+        "DAYBED",
+        "DAY BED",
+        "BALDACCHIN*",
+        "SALVAGENT*",
+        "PATTINO",
+        "PATTINI",
+        "PEDALO",
+        "BOE",
+        "GAVITELL*",
+        "DOCCIA SOLARE",
+        "DOCCE SOLARI",
+        "DOCCIA DA ESTERNO",
+        "DOCCIA ESTERNA",
+        "ARREDO SPIAGGIA",
+        "ARREDI SPIAGGIA",
+        "ARREDO DA SPIAGGIA",
+        "ARREDI DA SPIAGGIA"
       ],
       "non": [
         "NOLEGGIO",
         "CANDELA",
         "CANDELE",
         "CIMA",
-        "GAL113"
+        "GAL113",
+        "RICOTTA*",
+        "PECORA",
+        "COPRILETTIN*"
       ],
       "priorita": 20,
-      "priorita_perche": "Ombrelloni, torrette, lettini: cespite, non materiale edile ne ricambio tecnico"
+      "priorita_perche": "Ombrelloni, torrette, lettini: cespite, non materiale edile ne ricambio tecnico",
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora."
     },
     {
-      "categoria": "Cespiti",
+      "categoria": "Attrezzature",
+      "sottocategoria": "Arredo e attrezzature di spiaggia",
+      "classe": "nonfood",
+      "_nota": "Richiesta del cliente, 03/10 (D-079): tutta l'attrezzatura da spiaggia in un posto solo. Questi sono gli articoli di consumo del lido (teli mare, coprilettini, pouf, stuoie): stessa sottocategoria degli ombrelloni, ma classe `nonfood` e non `cespite`, perche' non si ammortizzano. La CATEGORIA e' una scelta di lettura, la CLASSE una regola contabile: restano separate. Erano in Tessile e lavanderia.",
+      "any": [
+        "COPRILETTIN*",
+        "TELI MARE",
+        "TELO MARE",
+        "TELI DA MARE",
+        "TELO DA MARE",
+        "POUF",
+        "STUOIA",
+        "STUOIE"
+      ],
+      "priorita": 10,
+      "priorita_perche": "COPRILETTINO IN SPUGNA, TELI MARE: la forma (articolo da spiaggia) batte il materiale. SPUGNA sta nel materiale di consumo, TELI nei materiali edili: senza priorita decideva la posizione della regola."
+    },
+    {
+      "categoria": "Attrezzature",
       "sottocategoria": "Informatica e POS",
       "classe": "cespite",
       "_nota": "'P.C. BEST POS TOUCH 15\"' e' hardware di cassa. Nota per il progetto: dice che un POS ESISTE, non che abbia un export. La domanda 1 al cliente resta aperta.",
@@ -3692,11 +3839,16 @@
         "FP81*",
         "ZETACASH",
         "BCT"
-      ]
+      ],
+      "non": [
+        "RICOTTA*",
+        "PECORA"
+      ],
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora."
     },
     {
-      "categoria": "Cespiti",
-      "sottocategoria": "Attrezzature",
+      "categoria": "Attrezzature",
+      "sottocategoria": "Cucina, bar e impianti",
       "classe": "cespite",
       "any": [
         "FRIGOVETRINA",
@@ -3754,13 +3906,16 @@
         "RIPARAZIONE",
         "MANUTENZIONE",
         "RICAMBIO",
-        "RICAMBI"
+        "RICAMBI",
+        "RICOTTA*",
+        "PECORA"
       ],
       "priorita": 20,
-      "priorita_perche": "BANCO REFRIGERATO: resta un cespite anche se la riga nomina acciaio o griglie"
+      "priorita_perche": "BANCO REFRIGERATO: resta un cespite anche se la riga nomina acciaio o griglie",
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora."
     },
     {
-      "categoria": "Cespiti",
+      "categoria": "Attrezzature",
       "sottocategoria": "Opere e migliorie",
       "classe": "cespite",
       "_nota": "⚠️ AMBIGUO PER NATURA, e lo dichiaro invece di nasconderlo. 'LAVORI' (62k su 13 righe) non dice se e' manutenzione ordinaria (costo del periodo) o miglioria su bene di terzi (da ammortizzare): lo decide il commercialista, non un token. Lo tengo in `cespite` perche' cosi' NON entra nel food cost ne' nei costi correnti del mese in cui e' stato pagato, che e' l'errore piu' costoso dei due. Da riconciliare: e' la domanda 5 al cliente.",
@@ -3784,10 +3939,13 @@
       ],
       "non": [
         "MANUTENZIONE ORDINARIA",
-        "RIPARAZIONE"
+        "RIPARAZIONE",
+        "RICOTTA*",
+        "PECORA"
       ],
       "priorita": 20,
-      "priorita_perche": "Opera su immobile: va a cespite anche se la riga dice acconto, verniciatura o acciaio"
+      "priorita_perche": "Opera su immobile: va a cespite anche se la riga dice acconto, verniciatura o acciaio",
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora."
     },
     {
       "categoria": "Servizi",
@@ -4180,7 +4338,8 @@
         "FORM",
         "FORMAG*",
         "GALBANI",
-        "BAYERLAND"
+        "BAYERLAND",
+        "PECORA SALATA"
       ]
     },
     {
@@ -5171,7 +5330,7 @@
       ]
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
       "sottocategoria": "Monouso e packaging",
       "classe": "nonfood",
       "any": [
@@ -5216,7 +5375,6 @@
         "TOVAGLIOLI",
         "TOVAGLIETTA",
         "N U ",
-        "SACCHI NERI",
         "CRIST 400K",
         "PIATTI ASSORTITI",
         "PORTAPOSATE",
@@ -5233,8 +5391,8 @@
       "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera."
     },
     {
-      "categoria": "Non food",
-      "sottocategoria": "Detergenza e igiene",
+      "categoria": "Materiali",
+      "sottocategoria": "Materiale di consumo",
       "classe": "nonfood",
       "any": [
         "CIF",
@@ -5264,11 +5422,79 @@
         "LUXOR",
         "VILEDA",
         "NETTI",
-        "MOP"
-      ]
+        "MOP",
+        "DETERSIV*",
+        "AMMORBIDENT*",
+        "ANTICALCARE",
+        "LAVAPAVIMENT*",
+        "LAVAVETR*",
+        "VARECHINA",
+        "IGIENIZZANT*",
+        "SANIFICANT*",
+        "DEODORANT*",
+        "AMUCHINA",
+        "SPAZZOL*",
+        "SCOPE",
+        "SCOPINO",
+        "STRACCIO",
+        "STRACCI",
+        "PANNI",
+        "ROTOLONE",
+        "ROTOLONI",
+        "CARTA MANI",
+        "STRIZZATOR*",
+        "SACCHI NERI",
+        "SACCHI SPAZZATURA",
+        "SACCHI IMMONDIZIA",
+        "SACCHI RIFIUTI",
+        "SACCHETTI SPAZZATURA"
+      ],
+      "nota": "Richiesta del cliente, 03/10 (D-079): «Detergenza e igiene» diventa «Materiale di consumo» (carta igienica, detersivo, scopa…). Aggiunti detersivi, scope, panni, sacchi per i rifiuti (SACCHI NERI era nel monouso)."
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
+      "sottocategoria": "Materiale di consumo",
+      "classe": "nonfood",
+      "gruppi": [
+        [
+          "LAVASTOVIGL*",
+          "LAVAPIATTI",
+          "LAVATAZZ*",
+          "LAVABICCHIER*"
+        ],
+        [
+          "DETERSIV*",
+          "DETERGENT*",
+          "BRILLANT*",
+          "SALE",
+          "ANTICALCARE",
+          "DISINCROSTANT*",
+          "SGRASSAT*",
+          "PASTIGLI*",
+          "TABS",
+          "DECALCIFICANT*"
+        ]
+      ],
+      "non": [
+        "DOSATOR*",
+        "POMPA",
+        "POMPE",
+        "MATR",
+        "CAPOTTA",
+        "CESTELLO",
+        "TRIFASE",
+        "MONOFASE",
+        "NOLEGGIO",
+        "ASSISTENZA",
+        "RIPARAZIONE",
+        "MANUTENZIONE"
+      ],
+      "_nota": "Il detersivo, il brillantante e il sale PER la lavastoviglie: LAVASTOVIGLIE sta nei cespiti con priorita 20 e SALE nella drogheria, quindi senza questa regola il detersivo diventava un'attrezzatura da ammortizzare e il sale un ingrediente. `non` tiene fuori la macchina vera, che nella scheda nomina dosatori e pompe del detersivo.",
+      "priorita": 25,
+      "priorita_perche": "DETERSIVO LAVASTOVIGLIE / SALE PER LAVASTOVIGLIE: e' consumo, non la macchina (cespite, 20) ne' sale da cucina. 25 perche' deve battere la natura contabile del cespite: un consumabile non si ammortizza."
+    },
+    {
+      "categoria": "Materiali",
       "sottocategoria": "Tessile e lavanderia",
       "classe": "nonfood",
       "any": [
@@ -5279,15 +5505,12 @@
         "GREMBIULE",
         "TELI BAGNO",
         "TELO BAGNO",
-        "TELI MARE",
         "ASCIUGAMANI",
-        "COPRILETTINO",
-        "POUF SACCO",
         "POLIESTERE VUOTO"
       ]
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
       "sottocategoria": "Allestimento e fioristeria",
       "classe": "nonfood",
       "any": [
@@ -5351,7 +5574,7 @@
       "non_perche": "MAZZO/MAZZETTO agganciano i mazzi di fiori, ma 'MAZZETTO ERBA' e' ortofrutta. Si esclude qui invece di dare priorita' alla regola degli aromi: quella promozione faceva vincere il token TIMO sul 'VASETTO GELATO ... TIMO E LIMONE'. | 'VASO' e 'PIANTE' sono contenitore e forma, non categoria: 'NERO DI SEPPIA IN VASO' e 'MENTA IN VASO' sono alimenti. Senza queste esclusioni l'esito dipendeva da quale regola veniva prima nel file."
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
       "sottocategoria": "Ferramenta e manutenzione",
       "classe": "nonfood",
       "any": [
@@ -5397,7 +5620,7 @@
       ]
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
       "sottocategoria": "Materiali edili e metalli",
       "classe": "nonfood",
       "_nota": "Consumo di cantiere sotto la soglia del cespite: qui NON per valore, ma perche' la descrizione non identifica un bene autonomo. Il confine cespite/consumo lo fissa il commercialista con la soglia, non io.",
@@ -5449,10 +5672,15 @@
         "TELI",
         "TELONE"
       ],
-      "nota": "TELI/TELONE aggiunti il 23/09 (D-062): i teli di copertura per strutture finivano in Gelateria > Semilavorati per il token 'COPERTURA', poi rimosso."
+      "nota": "TELI/TELONE aggiunti il 23/09 (D-062): i teli di copertura per strutture finivano in Gelateria > Semilavorati per il token 'COPERTURA', poi rimosso.",
+      "non": [
+        "TELI BAGNO",
+        "TELO BAGNO"
+      ],
+      "non_perche": "TELI BAGNO (03/10, D-079): i teli bagno sono biancheria (Tessile e lavanderia), non teli di copertura. Prima li separava solo la posizione della regola nel file."
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
       "sottocategoria": "Sicurezza e medicale",
       "classe": "nonfood",
       "any": [
@@ -5466,7 +5694,7 @@
       ]
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
       "sottocategoria": "Audio, luci e ricambi tecnici",
       "classe": "nonfood",
       "any": [
@@ -5524,7 +5752,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il tonno in busta, in olio o in scatola e' drogheria, non pesce lavorato. Il tonno fresco o decongelato (FIL.TONNO A PINNE GIALLE, YFT) non porta nessuno di questi segni e resta nel pesce."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il tonno in busta, in olio o in scatola e' drogheria, non pesce lavorato. Il tonno fresco o decongelato (FIL.TONNO A PINNE GIALLE, YFT) non porta nessuno di questi segni e resta nel pesce.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Pesce",
@@ -5545,7 +5775,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova. Il cliente ha scelto di spostarci SOLO i filetti della sua lista (ombrina atlantico, ombrina boccadoro), non tutto il pesce IQF: l'ombrina intera resta Pesce fresco."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova. Il cliente ha scelto di spostarci SOLO i filetti della sua lista (ombrina atlantico, ombrina boccadoro), non tutto il pesce IQF: l'ombrina intera resta Pesce fresco.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Pesce",
@@ -5565,7 +5797,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): filetto di orata IQF (ORARA com'e' scritto nella richiesta). L'orata intera e i FILETTI DI ORATA senza IQF restano dove erano."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): filetto di orata IQF (ORARA com'e' scritto nella richiesta). L'orata intera e i FILETTI DI ORATA senza IQF restano dove erano.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Ortofrutta",
@@ -5575,7 +5809,9 @@
         "WAKAME"
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): l'alga wakame (insalata di alghe pronta) non e' una conserva ittica. ALGA da sola resta nelle conserve."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): l'alga wakame (insalata di alghe pronta) non e' una conserva ittica. ALGA da sola resta nelle conserve.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Pane e prodotti da forno",
@@ -5586,7 +5822,9 @@
         "CORNETTO SALATO"
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): i cornetti salati sono pane, non fritti surgelati. Priorita' 20 perche' CORNETTO porta la colazione a 10. CORNETTINI SALATI non e' stato chiesto e resta nei fritti."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): i cornetti salati sono pane, non fritti surgelati. Priorita' 20 perche' CORNETTO porta la colazione a 10. CORNETTINI SALATI non e' stato chiesto e resta nei fritti.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Pane e prodotti da forno",
@@ -5596,7 +5834,9 @@
         "COR REB"
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): FA COR REB CEREALI VUOTO e' un cornetto, non un gelato: COR REB tolto dal gelato confezionato."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): FA COR REB CEREALI VUOTO e' un cornetto, non un gelato: COR REB tolto dal gelato confezionato.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Gelateria e dessert",
@@ -5613,7 +5853,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la tartelletta tonda e' un semilavorato, non colazione. Le altre tartellette restano in colazione."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la tartelletta tonda e' un semilavorato, non colazione. Le altre tartellette restano in colazione.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Farine e pasta",
@@ -5623,7 +5865,9 @@
         "SCRIGN*"
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova: gli scrigni (di burrata) sono pasta surgelata, non fresca."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova: gli scrigni (di burrata) sono pasta surgelata, non fresca.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Drogheria",
@@ -5643,7 +5887,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): le pop chips sono snack. CHIPS da solo non basta: le gocce di cioccolato (CHOCOLATE CHIPS) non sono snack."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): le pop chips sono snack. CHIPS da solo non basta: le gocce di cioccolato (CHOCOLATE CHIPS) non sono snack.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Carne",
@@ -5658,7 +5904,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la fesa di tacchino e' un preparato di carne, non bovino: FESA da sola resta nel bovino."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la fesa di tacchino e' un preparato di carne, non bovino: FESA da sola resta nel bovino.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Carne",
@@ -5669,7 +5917,9 @@
         "GRAND MILANESE"
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la Gran Milanese e' pollo impanato: va nel pollo, non nei fritti."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la Gran Milanese e' pollo impanato: va nel pollo, non nei fritti.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Latticini",
@@ -5685,7 +5935,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): lo yogurt greco finiva nei vini per GRECO e BIANCO. Ristretto allo yogurt greco: YOGURT nudo compare anche nei gelati e nei semilavorati, che non vanno spostati."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): lo yogurt greco finiva nei vini per GRECO e BIANCO. Ristretto allo yogurt greco: YOGURT nudo compare anche nei gelati e nei semilavorati, che non vanno spostati.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Bevande",
@@ -5702,7 +5954,9 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): i bicchieri grappa e amaro vanno fra le bibite, per scelta esplicita del cliente (domanda del 30/09): la grappa e l'amaro in bottiglia restano liquori, i bicchieri di plastica restano monouso."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): i bicchieri grappa e amaro vanno fra le bibite, per scelta esplicita del cliente (domanda del 30/09): la grappa e l'amaro in bottiglia restano liquori, i bicchieri di plastica restano monouso.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
       "categoria": "Bevande",
@@ -5719,10 +5973,12 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la bevanda di soia e' un latte vegetale."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): la bevanda di soia e' un latte vegetale.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
     {
-      "categoria": "Non food",
+      "categoria": "Materiali",
       "sottocategoria": "Monouso e packaging",
       "classe": "nonfood",
       "gruppi": [
@@ -5734,8 +5990,10 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il kit Campari soda sono bicchieri, non una bibita: SODA la mandava fra le bibite."
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il kit Campari soda sono bicchieri, non una bibita: SODA la mandava fra le bibite.",
+      "blocca_fornitore": true,
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     }
   ],
-  "nota_priorita": "PERCHE' ESISTE `priorita` (23/09, D-062). 'Vince la prima che aggancia' fa decidere la categoria alla POSIZIONE NEL FILE invece che al prodotto. Caso reale: 'VASETTO GELATO AL FIORDILATTE VAR. ALLA FRAGOLA...' finiva in Latticini > Paste filate, perche' FIORDILATTE sta nella regola dei latticini e GELATO/VASETTO in quella della gelateria, che viene dopo. Nessuna delle due regole era sbagliata. IL CRITERIO, IN UNA RIGA: la FORMA del prodotto batte l'INGREDIENTE o il GUSTO. Un vasetto di gelato al fiordilatte e' gelato; un panino al latte e' pane; un te al limone e' una bevanda; una crema al caffe' per gelateria e' un semilavorato, non caffe'. Il gusto non decide il reparto. SCALA USATA: 0 = regola normale (la quasi totalita'). 10 = forma/formato del prodotto finito che deve battere l'ingrediente citato nella descrizione. 20 = natura contabile che deve battere la merceologia (un cespite resta un cespite anche se la riga nomina acciaio). NON si riordinano le regole per ottenere lo stesso effetto: spostare Gelateria prima di Latticini farebbe diventare dessert una mozzarella con una parola di dolce nella riga, e l'esito dipenderebbe da un ordinamento che nessuno puo' tenere corretto a mano su 77 regole. La priorita' e' dichiarata, leggibile e testata caso per caso in scripts/check_merceo.js."
+  "nota_priorita": "PERCHE' ESISTE `priorita` (23/09, D-062). 'Vince la prima che aggancia' fa decidere la categoria alla POSIZIONE NEL FILE invece che al prodotto. Caso reale: 'VASETTO GELATO AL FIORDILATTE VAR. ALLA FRAGOLA...' finiva in Latticini > Paste filate, perche' FIORDILATTE sta nella regola dei latticini e GELATO/VASETTO in quella della gelateria, che viene dopo. Nessuna delle due regole era sbagliata. IL CRITERIO, IN UNA RIGA: la FORMA del prodotto batte l'INGREDIENTE o il GUSTO. Un vasetto di gelato al fiordilatte e' gelato; un panino al latte e' pane; un te al limone e' una bevanda; una crema al caffe' per gelateria e' un semilavorato, non caffe'. Il gusto non decide il reparto. SCALA USATA: 0 = regola normale (la quasi totalita'). 10 = forma/formato del prodotto finito che deve battere l'ingrediente citato nella descrizione. 20 = natura contabile che deve battere la merceologia (un cespite resta un cespite anche se la riga nomina acciaio). 25 = un CONSUMO che nomina la macchina a cui serve (detersivo, brillantante e sale per la lavastoviglie): deve battere il 20 del cespite, perche' un consumabile non si ammortizza (D-079). NON si riordinano le regole per ottenere lo stesso effetto: spostare Gelateria prima di Latticini farebbe diventare dessert una mozzarella con una parola di dolce nella riga, e l'esito dipenderebbe da un ordinamento che nessuno puo' tenere corretto a mano su 77 regole. La priorita' e' dichiarata, leggibile e testata caso per caso in scripts/check_merceo.js."
 }

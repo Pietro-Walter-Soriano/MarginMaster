@@ -109,23 +109,23 @@ const CASI = [
   ["MAIONESE GASTRONOMICA 5KG HEIN", "Drogheria", "Condimenti e salse", "merce"],
   ["PEPE NERO MACINATO BS GR500 ITALDROGHE", "Drogheria", "Sale, zucchero e spezie", "merce"],
 
-  ["TOVAGLIOLO 25X25 NERO PZ.100", "Non food", "Monouso e packaging", "nonfood"],
-  ["CANDEGGINA PROF. PIU' LT.4", "Non food", "Detergenza e igiene", "nonfood"],
-  ["TOVAGLIA ROTONDA DIAM. 300", "Non food", "Tessile e lavanderia", "nonfood"],
-  ["CANDELA GALLEGGIANTE CM4.5 PZ20 PANNA", "Non food", "Allestimento e fioristeria", "nonfood"],
-  ["VITI TIRAFONDI TE 8X60 + RONDELLE", "Non food", "Ferramenta e manutenzione", "nonfood"],
-  ["NC3MXX-BAG CONNETTORE XLR3 MASCHIO - NERO", "Non food", "Audio, luci e ricambi tecnici", "nonfood"],
+  ["TOVAGLIOLO 25X25 NERO PZ.100", "Materiali", "Monouso e packaging", "nonfood"],
+  ["CANDEGGINA PROF. PIU' LT.4", "Materiali", "Materiale di consumo", "nonfood"],
+  ["TOVAGLIA ROTONDA DIAM. 300", "Materiali", "Tessile e lavanderia", "nonfood"],
+  ["CANDELA GALLEGGIANTE CM4.5 PZ20 PANNA", "Materiali", "Allestimento e fioristeria", "nonfood"],
+  ["VITI TIRAFONDI TE 8X60 + RONDELLE", "Materiali", "Ferramenta e manutenzione", "nonfood"],
+  ["NC3MXX-BAG CONNETTORE XLR3 MASCHIO - NERO", "Materiali", "Audio, luci e ricambi tecnici", "nonfood"],
 
   // i 4 difetti misurati sul reale: qui devono NON essere merce
   ["SPESA PER LA VENDITA DI ENERGIA ELETTRICA - ENERGIA FASCIA F1", "Utenze", "Energia elettrica", "utenza"],
   ["FORNITURA GAS - IMPORTO ALIQUOTA ORDINARIA 22%", "Utenze", "Gas", "utenza"],
   ["QUOTA VARIABILE DEPURAZIONE", "Utenze", "Acqua e fognatura", "utenza"],
   ["TIM SENZA LIMITI XDSL 200MEGA 01/07/26 - 31/07/26", "Utenze", "Telefonia e connettivita", "utenza"],
-  ["MEDIA BUYING // MEDIA BUYING ATTIVITÀ DI WEB MARKETING PER T", "Servizi", "Marketing e pubblicita", "servizio"],
+  ["MEDIA BUYING // MEDIA BUYING ATTIVITÀ DI WEB MARKETING PER T", "Marketing e comunicazione", "Marketing e pubblicita", "servizio"],
   ["ELABORAZIONE CEDOLINI LUGLIO 2026", "Servizi", "Consulenze e paghe", "servizio"],
   ["CANONE DI NOLEGGIO HE541JB ALFA ROMEO JUNIOR 1.2 145CV", "Servizi", "Noleggi", "servizio"],
   ["BALLO SM FESTE PRIVATE E CIRCOLI", "Servizi", "Diritti e quote associative", "servizio"],
-  ["FRIGOVETRINA KLIMAITALIA EKG 390 VG BLACK MATR. 02032026103", "Cespiti", "Attrezzature", "cespite"],
+  ["FRIGOVETRINA KLIMAITALIA EKG 390 VG BLACK MATR. 02032026103", "Attrezzature", "Cucina, bar e impianti", "cespite"],
   ["INTEGRAZIONE/AUTOFATTURA TD17 ACQUISTO SERVIZI UE. CEDENTE", "Partite finanziarie", "Autofattura integrazione", "finanziario"],
   ["OMESSI SCONTI", "Partite finanziarie", "Sconti e bonus", "finanziario"],
   ["Costo Doc", "Partite finanziarie", "Spese accessorie", "finanziario"],
@@ -168,9 +168,9 @@ const CASI = [
    * anche se la riga nomina acciaio, verniciatura o un acconto. Contava 36.436 € di opere
    * che finivano in Partite finanziarie perche' la descrizione comincia con "Acconto". */
   ["KIT DI MONTAGGIO PER OMBRELLONE DI PAGLIA DIAMETRO CM 210",
-    "Cespiti", "Arredo e attrezzature di spiaggia", "cespite"],
+    "Attrezzature", "Arredo e attrezzature di spiaggia", "cespite"],
   ["BANCO REFRIGERATO A 3 ANTE L.150X75X75H CIAM\nCOMPLETO DI GRIGLIE DI FONDO",
-    "Cespiti", "Attrezzature", "cespite"],
+    "Attrezzature", "Cucina, bar e impianti", "cespite"],
 
   /* ═════ JOLLY TROPPO CORTI: la famiglia "ORATA dentro DECORATA" (23/09) ═════
    * Difetti PREESISTENTI trovati mentre misuravo `priorita`, non causati da lei: `POLIP*`
@@ -178,15 +178,15 @@ const CASI = [
    * come polpo) e `MAZZ*` prendeva mazzi di fiori, mazzette e mazzuoli. Un jolly di 4-5
    * lettere non e' un token, e' un prefisso: aggancia in silenzio e nessuno lo vede,
    * perche' una riga in categoria plausibile non somiglia a un errore. */
-  ["SAM\\ POLIPROP. BACINELLA GASTRONORM 1/1 CM.53X32,5X20", "Non food", "Monouso e packaging", "nonfood"],
-  ["SAM\\ ANELLO DISTANZIATORE POLIPROPILENE ART. 47605-23", "Non food", "Monouso e packaging", "nonfood"],
+  ["SAM\\ POLIPROP. BACINELLA GASTRONORM 1/1 CM.53X32,5X20", "Materiali", "Monouso e packaging", "nonfood"],
+  ["SAM\\ ANELLO DISTANZIATORE POLIPROPILENE ART. 47605-23", "Materiali", "Monouso e packaging", "nonfood"],
   /* Non e' packaging (e' una cima nautica) ma nemmeno un polpo, che e' dove finiva prima:
      `POLIPROP*` resta un po' largo su questa riga da 1 € in tutto lo storico. Lo dichiaro
      invece di inseguirlo: restringerlo ulteriormente costerebbe un token per una riga,
      e la classe `nonfood` e' comunque quella giusta. */
-  ["TRECCIA POLIPROPILEN", "Non food", "Monouso e packaging", "nonfood"],
-  ["MAZZO ORTENSIA X5 CM43", "Non food", "Allestimento e fioristeria", "nonfood"],
-  ["MAZZO LUMINOSO C/720 LUCI CM290 (IM6)", "Non food", "Allestimento e fioristeria", "nonfood"],
+  ["TRECCIA POLIPROPILEN", "Materiali", "Monouso e packaging", "nonfood"],
+  ["MAZZO ORTENSIA X5 CM43", "Materiali", "Allestimento e fioristeria", "nonfood"],
+  ["MAZZO LUMINOSO C/720 LUCI CM290 (IM6)", "Materiali", "Allestimento e fioristeria", "nonfood"],
   ["MAZZETTO ERBA", "Ortofrutta", "Aromi ed erbe", "merce"],
   ["MAZZ.TROP.C/T10/15SELVAG G700X12SG **LITOPENAEUS V", "Pesce", "Crostacei", "merce"],
 
@@ -201,8 +201,8 @@ const CASI = [
   ["Corrispettivo a copertura dei costi delle unita' essenziali per la sicurezza",
     "Utenze", "Energia elettrica", "utenza"],
   ["COPERTURA CIOCCOLATO FONDENTE KG 5", "Gelateria e dessert", "Semilavorati e decorazioni", "merce"],
-  ["N. 15 TELI DI COPERTURA PER VS STRUTTURE", "Non food", "Materiali edili e metalli", "nonfood"],
-  ["VILEDA mocio ricarica", "Non food", "Detergenza e igiene", "nonfood"],
+  ["N. 15 TELI DI COPERTURA PER VS STRUTTURE", "Materiali", "Materiali edili e metalli", "nonfood"],
+  ["VILEDA mocio ricarica", "Materiali", "Materiale di consumo", "nonfood"],
   /* D-070 (28/09): cinque prodotti cambiano casa su richiesta del cliente. Ogni spostamento
    * ha accanto il suo controcanto: quello che NON deve muoversi con lui. */
   ["TAGLIOLINE AL NERO DI SEPPIA KG. 1.5", "Farine e pasta", "Pasta fresca", "merce"],
@@ -242,12 +242,12 @@ const CASI = [
   ["KIONAS YOGURT GRECO CORATO CENTRO BIANCO 0% 15 GR", "Latticini", "Latte, panna e burro", "merce"],
   ["CRODINO", "Bevande", "Bibite e soft drink", "merce"],
   ["BICCHIERI GRAPPA E AMARO", "Bevande", "Bibite e soft drink", "merce"],
-  ["PORTA CAFFE' IN CARTONCINO", "Non food", "Monouso e packaging", "nonfood"],
-  ["PORTACAFFÈ DA PZ15", "Non food", "Monouso e packaging", "nonfood"],
-  ["KIT CAMPARI SODA", "Non food", "Monouso e packaging", "nonfood"],
+  ["PORTA CAFFE' IN CARTONCINO", "Materiali", "Monouso e packaging", "nonfood"],
+  ["PORTACAFFÈ DA PZ15", "Materiali", "Monouso e packaging", "nonfood"],
+  ["KIT CAMPARI SODA", "Materiali", "Monouso e packaging", "nonfood"],
   ["SOIA DRINK", "Bevande", "Succhi, te e latti vegetali", "merce"],
   ["POP CHIPS TRASPARENTI CIUFFO GR 50", "Drogheria", "Snack e frutta secca", "merce"],
-  ["MOP ATTACCO VITE", "Non food", "Detergenza e igiene", "nonfood"],
+  ["MOP ATTACCO VITE", "Materiali", "Materiale di consumo", "nonfood"],
   ["HENDRICK'S GIN GRAN CABARET CL 70", "Bevande", "Liquori e distillati", "merce"],
   ["FIL.TONNO A PINNE GIALLE DECONGELATO ATP", "Pesce", "Pesce lavorato e filetti", "merce"],
   ["TONNO ROSSO FRESCO TRANCIO", "Pesce", "Pesce lavorato e filetti", "merce"],
@@ -258,13 +258,44 @@ const CASI = [
   ["FESA DI VITELLO", "Carne", "Bovino", "merce"],
   ["VINO BIANCO FALANGHINA IGT 75CL", "Bevande", "Vini e spumanti", "merce"],
   ["GRAPPA BIANCA NONINO 70CL", "Bevande", "Liquori e distillati", "merce"],
-  ["BICCHIERI PLASTICA 200CC 50PZ", "Non food", "Monouso e packaging", "nonfood"],
+  ["BICCHIERI PLASTICA 200CC 50PZ", "Materiali", "Monouso e packaging", "nonfood"],
   ["CAFFE IN GRANI 1KG", "Bevande", "Caffe", "merce"],
   ["CAMPARI BITTER 1LT", "Bevande", "Liquori e distillati", "merce"],
-  ["VITE AUTOFILETTANTE 4X40", "Non food", "Ferramenta e manutenzione", "nonfood"],
+  ["VITE AUTOFILETTANTE 4X40", "Materiali", "Ferramenta e manutenzione", "nonfood"],
   ["SERATA CABARET 12/08", "Servizi", "Eventi e spettacolo", "servizio"],
   ["GOCCE DI CIOCCOLATO CHOCOLATE CHIPS", null, null, null],
   ["GELATO ALLO YOGURT 2,5KG", "Gelateria e dessert", "Gelato confezionato", "merce"],
+  /* D-079 (03/10): richieste del cliente. Macro ATTREZZATURE E MATERIALI (Attrezzature = ex
+   * Cespiti, Materiali = ex Non food), macro MARKETING E COMUNICAZIONE, sottocategoria
+   * Materiale di consumo, la spiaggia tutta in un posto, ricotta e pecora salata fuori dai
+   * cespiti. Accanto a ogni spostamento il suo controcanto. */
+  ["RICOTTA SALATA DI PECORA KG 1,5 MATR", "Latticini", "Formaggi freschi e spalmabili", "merce"],
+  ["PECORA SALATA", "Latticini", "Formaggi freschi e spalmabili", "merce"],
+  ["RICOTTA DI PECORA", "Latticini", "Formaggi freschi e spalmabili", "merce"],
+  ["MOZZARELLA PERLINE 1KG", "Latticini", "Paste filate", "merce"],
+  ["PERLINE ABETE 12X95", "Attrezzature", "Legname e strutture", "cespite"],
+  ["CARNE DI PECORA KG 2", null, null, null],
+  ["DETERSIVO PAVIMENTI LT 5", "Materiali", "Materiale di consumo", "nonfood"],
+  ["CARTA IGIENICA 10 ROTOLI", "Materiali", "Materiale di consumo", "nonfood"],
+  ["SCOPA CON MANICO", "Materiali", "Materiale di consumo", "nonfood"],
+  ["SACCHI NERI 70X110", "Materiali", "Materiale di consumo", "nonfood"],
+  ["DETERSIVO LAVASTOVIGLIE LT 5", "Materiali", "Materiale di consumo", "nonfood"],
+  ["SALE PER LAVASTOVIGLIE KG 10", "Materiali", "Materiale di consumo", "nonfood"],
+  ["BRILLANTANTE LAVASTOVIGLIE TANICA 10 KG", "Materiali", "Materiale di consumo", "nonfood"],
+  ["LAVASTOVIGLIE A CAPOTTA CON DOSATORE DETERSIVO MATR. 2210", "Attrezzature", "Cucina, bar e impianti", "cespite"],
+  ["SALE FINO IODATO KG 1", "Drogheria", "Sale, zucchero e spezie", "merce"],
+  ["SACCHETTI SOTTOVUOTO 20X30", "Materiali", "Monouso e packaging", "nonfood"],
+  ["TELI MARE 100X180 BLU", "Attrezzature", "Arredo e attrezzature di spiaggia", "nonfood"],
+  ["COPRILETTINO IN SPUGNA", "Attrezzature", "Arredo e attrezzature di spiaggia", "nonfood"],
+  ["POUF SACCO POLIESTERE", "Attrezzature", "Arredo e attrezzature di spiaggia", "nonfood"],
+  ["SDRAIE IN ALLUMINIO", "Attrezzature", "Arredo e attrezzature di spiaggia", "cespite"],
+  ["PORTAOMBRELLONE ZINCATO", "Attrezzature", "Arredo e attrezzature di spiaggia", "cespite"],
+  ["NOLEGGIO OMBRELLONI STAGIONE", "Servizi", "Noleggi", "servizio"],
+  ["TELI BAGNO 70X140", "Materiali", "Tessile e lavanderia", "nonfood"],
+  ["N. 4 TELI DI COPERTURA PVC", "Materiali", "Materiali edili e metalli", "nonfood"],
+  ["VOLANTINI A5 FRONTE RETRO 1000 PZ", "Marketing e comunicazione", "Grafica e stampa", "servizio"],
+  ["GESTIONE SOCIAL MEDIA AGOSTO", "Marketing e comunicazione", "Marketing e pubblicita", "servizio"],
+  ["STAMPANTE FISCALE EPSON FP81", "Attrezzature", "Informatica e POS", "cespite"],
 ];
 
 console.log("\n[2] banco merceologico (" + CASI.length + " casi, decoy inclusi)");
@@ -469,6 +500,119 @@ console.log("\n[2c] proprieta strutturali del motore");
   else ok(CFG.regole.filter(r => r.priorita).length + " regole con priorita, tutte motivate nel config");
 }
 
+/* --------------------------- 2d. COERENZA COL FORNITORE (03/10, D-079) */
+/* Il cliente: «CARTARIA non puo' mai fornire cibo; se un fornitore ha solo prodotti FOOD &
+ * BEVERAGE, un suo prodotto non puo' finire altrove». Qui il meccanismo, su fornitori finti
+ * con descrizioni vere: cosa sposta, cosa NON sposta, e quando non ha abbastanza prove per
+ * decidere. Il resoconto sul corpus vero e' lo stadio [3d]. */
+console.log("\n[2d] coerenza col fornitore");
+{
+  const riga = (forn, piva, desc, tot) => {
+    const e = C.classifica(desc, { totale: tot });
+    return { descrizione: desc, totale: tot, fornitore: forn, piva,
+      categoria: e.ok ? e.categoria : null, sottocategoria: e.ok ? e.sottocategoria : null,
+      classe: e.ok ? e.classe : null, regola: e.regola || null, fonte: e.ok ? "regola" : null };
+  };
+  const tante = (n, forn, piva, desc, tot) => Array.from({ length: n }, () => riga(forn, piva, desc, tot));
+  const R = [];
+  const segna = (nome, r) => { r._caso = nome; R.push(r); return r; };
+  /* caseificio: solo latticini, una sola sottocategoria */
+  R.push(...tante(10, "CASEIFICIO DI PROVA SRL", "IT01111111111", "MOZZARELLA FIORDILATTE KG 1", 30));
+  R.push(...tante(3, "CASEIFICIO DI PROVA SRL", "IT01111111111", "NODINI DI GIOIA", 12));
+  segna("caseificio · trasporto", riga("CASEIFICIO DI PROVA SRL", "IT01111111111", "SPESE DI TRASPORTO", 15));
+  segna("caseificio · senza regola, zero euro", riga("CASEIFICIO DI PROVA SRL", "IT01111111111", "FRESELLA INTEGRALE", 0));
+  segna("caseificio · senza regola", riga("CASEIFICIO DI PROVA SRL", "IT01111111111", "FRESELLA INTEGRALE", 8));
+  /* grossista alimentare: F&B, piu' sottocategorie */
+  for (const d of ["GRANA PADANO 1/8 (PESO 4/5KG)", "OLIO EXTRAVERGINE DI OLIVA RIBATTI 5LT", "PASTA DI SEMOLA KG 1",
+    "COCA COLA LT 1.5", "CACIOCAVALLO PODOLICO", "TARALLI ALL OLIO"])
+    R.push(...tante(2, "INGROSSO ALIMENTARI DI PROVA", "03333333333", d, 20));
+  segna("grossista · olio per friggitrice", riga("INGROSSO ALIMENTARI DI PROVA", "03333333333", "OLIO PER FRIGGITRICE LT 10", 25));
+  segna("grossista · senza regola", riga("INGROSSO ALIMENTARI DI PROVA", "03333333333", "FRESELLA INTEGRALE", 8));
+  /* cartaria: solo materiali, con la P.IVA scritta nei due modi */
+  R.push(...tante(10, "CARTARIA DI PROVA SRL", "02222222222", "TOVAGLIOLI 33X33 BIANCHI", 10));
+  R.push(...tante(10, "CARTARIA DI PROVA SRL", "IT02222222222", "TOVAGLIOLI 33X33 BIANCHI", 10));
+  segna("cartaria · busta zucchero", riga("CARTARIA DI PROVA SRL", "02222222222", "BUSTA ZUCCHERO 1KG", 4));
+  segna("cartaria · zucchero in bustine", riga("CARTARIA DI PROVA SRL", "02222222222", "ZUCCHERO BUSTINE 5G", 4));
+  segna("cartaria · bicchieri grappa (D-078)", riga("CARTARIA DI PROVA SRL", "02222222222", "BICCHIERI GRAPPA E AMARO", 4));
+  segna("cartaria · senza regola", riga("CARTARIA DI PROVA SRL", "02222222222", "PIATTI PIANI CARTA 100PZ", 6));
+  /* distributore di bevande: F&B */
+  R.push(...tante(12, "BEVANDE DI PROVA SRL", "04444444444", "COCA COLA LT 1.5", 18));
+  segna("bevande · kit Campari soda (D-078)", riga("BEVANDE DI PROVA SRL", "04444444444", "KIT CAMPARI SODA", 9));
+  segna("bevande · bicchieri di plastica", riga("BEVANDE DI PROVA SRL", "04444444444", "BICCHIERI PLASTICA 200CC 50PZ", 9));
+  /* misto: meta' e meta', nessun profilo */
+  R.push(...tante(6, "CASH AND CARRY DI PROVA", "05555555555", "COCA COLA LT 1.5", 18));
+  R.push(...tante(6, "CASH AND CARRY DI PROVA", "05555555555", "TOVAGLIOLI 33X33 BIANCHI", 10));
+  segna("misto · olio per friggitrice", riga("CASH AND CARRY DI PROVA", "05555555555", "OLIO PER FRIGGITRICE LT 10", 25));
+  /* poche righe: nessun profilo */
+  R.push(...tante(5, "PICCOLO FORNITORE DI PROVA", "06666666666", "MOZZARELLA FIORDILATTE KG 1", 30));
+  segna("piccolo · olio per friggitrice", riga("PICCOLO FORNITORE DI PROVA", "06666666666", "OLIO PER FRIGGITRICE LT 10", 25));
+  /* senza P.IVA: vale il nome */
+  R.push(...tante(12, "Panificio  di Prova", null, "PANE DI MONTAGNA", 5));
+  segna("panificio senza P.IVA · senza regola", riga("PANIFICIO DI PROVA", "", "FRESELLA INTEGRALE", 3));
+
+  const copia = JSON.stringify(R);
+  const idx = C.idx;
+  const { profili, esiti } = MER.coerenzaFornitori(R, idx, CFG);
+  if (JSON.stringify(R) !== copia) fallito("coerenzaFornitori ha scritto sulle righe: deve solo restituire esiti");
+  const P = k => profili.get(k) || {};
+  const per = new Map(esiti.map(e => [R[e.i], e]));
+  const caso = nome => R.find(r => r._caso === nome);
+  const esito = nome => per.get(caso(nome)) || null;
+  let k2 = 0;
+  const atteso = (cond, msg) => { if (cond) return; fallito(msg); k2++; };
+
+  atteso(P("P:01111111111").famiglia === "FOOD & BEVERAGE" && P("P:01111111111").sotto
+    && P("P:01111111111").sotto.sottocategoria === "Paste filate",
+    "profilo del caseificio: FOOD & BEVERAGE, quasi solo Paste filate (" + JSON.stringify(P("P:01111111111")) + ")");
+  atteso(P("P:02222222222").famiglia === "ATTREZZATURE E MATERIALI" && P("P:02222222222").righe === 23,
+    "la cartaria e' una sola anche con la P.IVA scritta IT02222222222 e 02222222222 (" + P("P:02222222222").righe + " righe)");
+  atteso(P("P:05555555555").famiglia === null, "il cash and carry che vende meta' e meta' non ha profilo");
+  atteso(P("P:06666666666").famiglia === null, "6 righe non bastano per un profilo (min_righe)");
+  atteso(P("N:PANIFICIO DI PROVA").famiglia === "FOOD & BEVERAGE", "senza P.IVA vale il nome, normalizzato");
+
+  let e = esito("grossista · olio per friggitrice");
+  atteso(e && e.tipo === "famiglia" && e.categoria === "Drogheria" && e.sottocategoria === "Grassi e oli" && e.classe === "merce"
+    && e.da.classe === "cespite",
+    "OLIO PER FRIGGITRICE dal grossista alimentare: da cespite (FRIGGITRICE) a Drogheria › Grassi e oli (" + JSON.stringify(e) + ")");
+  e = esito("cartaria · busta zucchero");
+  atteso(e && e.categoria === "Materiali" && e.sottocategoria === "Monouso e packaging",
+    "BUSTA ZUCCHERO dalla cartaria: la cartaria non vende cibo, la busta e' monouso (" + JSON.stringify(e) + ")");
+  atteso(!esito("cartaria · zucchero in bustine"),
+    "ZUCCHERO BUSTINE dalla cartaria resta drogheria: nessuna regola dei materiali lo legge, il profilo non inventa");
+  atteso(!esito("cartaria · bicchieri grappa (D-078)"), "BICCHIERI GRAPPA E AMARO resta fra le bibite: e' una richiesta del cliente (blocca_fornitore)");
+  atteso(!esito("bevande · kit Campari soda (D-078)"), "KIT CAMPARI SODA dal distributore di bevande resta monouso (blocca_fornitore)");
+  atteso(!esito("bevande · bicchieri di plastica"), "i bicchieri di plastica del distributore di bevande restano monouso");
+  atteso(!esito("caseificio · trasporto"), "le spese di trasporto del caseificio non si toccano (partita finanziaria)");
+  atteso(!esito("misto · olio per friggitrice") && !esito("piccolo · olio per friggitrice"),
+    "senza profilo (misto, o troppo poche righe) non si sposta niente");
+  e = esito("caseificio · senza regola");
+  atteso(e && e.tipo === "dedotta" && e.sottocategoria === "Paste filate",
+    "una riga senza regola dal caseificio prende Paste filate, dichiarata dedotta (" + JSON.stringify(e) + ")");
+  atteso(!esito("caseificio · senza regola, zero euro"), "una riga a zero euro non si deduce (va fra le righe tecniche)");
+  atteso(!esito("grossista · senza regola"), "dal grossista con tante sottocategorie una riga senza regola resta non classificata");
+  e = esito("cartaria · senza regola");
+  atteso(e && e.categoria === "Materiali" && e.sottocategoria === "Monouso e packaging",
+    "PIATTI PIANI CARTA dalla cartaria: dedotto monouso");
+  e = esito("panificio senza P.IVA · senza regola");
+  atteso(e && e.sottocategoria === "Pane e focacce", "il panificio senza P.IVA deduce Pane e focacce");
+  atteso(esiti.every(x => x.motivo && x.motivo.length > 20), "ogni esito porta il suo motivo leggibile");
+  atteso(esiti.length === 5, "5 esiti in tutto, nessuno in piu' (" + esiti.length + ")");
+
+  /* senza blocco `fornitori` nel config la coerenza non gira */
+  const senza = JSON.parse(JSON.stringify(CFG)); delete senza.fornitori;
+  atteso(!MER.coerenzaFornitori(R, MER.costruisci(senza), senza).esiti.length, "senza `fornitori` in config: nessun esito");
+  /* config incoerente: rifiutato a lettura */
+  const rotto = JSON.parse(JSON.stringify(CFG));
+  rotto.fornitori.soglia_famiglia = 0.5; rotto.fornitori.famiglie.X = ["CIBO", "MACRO FANTASMA"];
+  const ev = MER.valida(rotto).join(" | ");
+  atteso(/soglia_famiglia/.test(ev) && /MACRO FANTASMA/.test(ev) && /due famiglie/.test(ev),
+    "config `fornitori` incoerente rifiutato: soglia 0,5, macro inesistente, macro in due famiglie (" + ev.slice(0, 160) + ")");
+  /* le richieste del cliente del 30/09 portano tutte il blocco */
+  const senzaBlocco = CFG.regole.filter(r => /D-078/.test(r.priorita_perche || "") && r.blocca_fornitore !== true);
+  atteso(!senzaBlocco.length, "ogni regola D-078 ha blocca_fornitore (" + senzaBlocco.map(r => r.sottocategoria).join(", ") + ")");
+  if (!k2) ok("coerenza col fornitore: " + esiti.length + " esiti attesi su " + R.length + " righe di 8 fornitori, controcanti compresi");
+}
+
 /* --------------------------- 3. corpus reale: copertura in euro e in righe */
 console.log("\n[3] corpus reale");
 const fReale = path.join(ROOT, "data", "reale", "fatture.json");
@@ -526,12 +670,14 @@ if (!fs.existsSync(fReale)) {
     ["yogurt greco", [["YOGURT", "YOGHURT"], ["GRECO"]], "Latticini", "Latte, panna e burro"],
     ["Crodino", [["CRODINO"]], "Bevande", "Bibite e soft drink"],
     ["bicchieri grappa e amaro", [["BICCHIER*"], ["GRAPPA", "AMARO", "AMARI"]], "Bevande", "Bibite e soft drink"],
-    ["porta caffe", [["PORTA CAFFE", "PORTACAFFE*"]], "Non food", "Monouso e packaging"],
-    ["kit Campari soda", [["KIT"], ["CAMPARI"]], "Non food", "Monouso e packaging"],
+    ["porta caffe", [["PORTA CAFFE", "PORTACAFFE*"]], "Materiali", "Monouso e packaging"],
+    ["kit Campari soda", [["KIT"], ["CAMPARI"]], "Materiali", "Monouso e packaging"],
     ["soia drink", [["SOIA", "SOY*"], ["DRINK", "BEVANDA"]], "Bevande", "Succhi, te e latti vegetali"],
     ["pop chips", [["CHIPS", "POPCHIPS"], ["POP", "POI", "CIUFFO", "TRASPARENT*", "POPCHIPS"]], "Drogheria", "Snack e frutta secca"],
-    ["mop", [["MOP"]], "Non food", "Detergenza e igiene"],
+    ["mop", [["MOP"]], "Materiali", "Materiale di consumo"],
     ["Hendrick's", [["HENDRICK*"]], "Bevande", "Liquori e distillati"],
+    /* D-079 (03/10) */
+    ["pecora salata (D-079)", [["PECORA"], ["SALATA", "SALATE"]], "Latticini", "Formaggi freschi e spalmabili"],
   ];
   /* Una voce per descrizione e per "totale a zero": le regole solo_se_zero la trattano diversa. */
   const viste = new Map();
@@ -559,6 +705,60 @@ if (!fs.existsSync(fReale)) {
     for (const [r, e] of male.slice(0, 8))
       console.log("      " + String(r.descrizione).slice(0, 62) + "  → " + (e.categoria || "non classificato")
         + (e.sottocategoria ? " › " + e.sottocategoria : ""));
+  }
+
+  /* [3c] D-079: cio' che NON deve piu' stare in un posto, sulle descrizioni vere. Il cliente
+   * ha visto ricotta e pecora salata fra i cespiti; il detersivo per la lavastoviglie ci
+   * finiva per la parola LAVASTOVIGLIE. Qui non si chiede DOVE vadano (quello lo dice il
+   * banco), ma che nessuna riga vera resti dove il cliente l'ha trovata sbagliata. */
+  console.log("\n[3c] dove il cliente ha trovato righe fuori posto (D-079), sulle descrizioni reali");
+  const VIETATI = [
+    ["ricotta e pecora fra le Attrezzature", [["RICOTTA*", "PECORA"]], [], "Attrezzature"],
+    ["detersivi fra le Attrezzature", [["DETERSIV*", "DETERGENT*", "BRILLANTANT*"]],
+      ["DOSATOR*", "POMPA", "POMPE", "MATR"], "Attrezzature"],
+  ];
+  for (const [nome, sel, salvo, cat] of VIETATI) {
+    const fuori = [...viste.values()].filter(r => {
+      const n = MER.norm(r.descrizione), p = n ? n.split(" ") : [];
+      return sel.every(g => g.some(t => MER.agganciaToken(n, p, t))) && !salvo.some(t => MER.agganciaToken(n, p, t));
+    }).map(r => [r, C.classifica(r.descrizione, { totale: r.totale })]).filter(([, e]) => e.categoria === cat);
+    if (!fuori.length) { ok(nome + ": nessuna"); continue; }
+    fallito(nome + ": " + fuori.length + " descrizioni vere ancora in " + cat);
+    for (const [r, e] of fuori.slice(0, 8))
+      console.log("      " + String(r.descrizione).slice(0, 62) + "  → " + e.categoria + " › " + e.sottocategoria);
+  }
+
+  /* [3d] D-079: cosa farebbe la coerenza col fornitore su queste fatture. SOLO RESOCONTO, non
+   * blocca: e' la lista da far guardare al cliente prima di pubblicare (gli stessi numeri li
+   * stampa riclassifica.js, che e' chi li applica davvero, lessico AI compreso). */
+  console.log("\n[3d] coerenza col fornitore sul corpus reale (resoconto, non blocca)");
+  const base = [];
+  for (const f of ING.fatture || []) for (const r of f.righe || []) {
+    const e = C.classifica(r.descrizione, { totale: r.totale });
+    base.push({ descrizione: r.descrizione, totale: r.totale, fornitore: f.fornitore, piva: f.piva,
+      categoria: e.ok ? e.categoria : null, sottocategoria: e.ok ? e.sottocategoria : null,
+      classe: e.ok ? e.classe : null, regola: e.regola || null, fonte: e.ok ? "regola" : null });
+  }
+  const co = MER.coerenzaFornitori(base, C.idx, CFG);
+  const fam = {};
+  for (const p of co.profili.values()) if (p.famiglia) fam[p.famiglia] = (fam[p.famiglia] || 0) + 1;
+  console.log("  fornitori con un profilo: " + (Object.entries(fam).map(([k, v]) => v + " " + k).join(" · ") || "nessuno")
+    + " (su " + co.profili.size + ")");
+  for (const tipo of ["famiglia", "dedotta"]) {
+    const es = co.esiti.filter(x => x.tipo === tipo);
+    const eur = es.reduce((t, x) => t + (Number(base[x.i].totale) || 0), 0);
+    console.log("  " + (tipo === "famiglia" ? "spostate di famiglia" : "dedotte dal fornitore") + ": " + es.length
+      + " righe, " + eur.toFixed(2) + " €");
+    const g = new Map();
+    for (const x of es) {
+      const r = base[x.i], k = r.descrizione + "\u0000" + x.categoria + "\u0000" + x.sottocategoria;
+      const a = g.get(k) || { r, x, n: 0, eur: 0 }; a.n++; a.eur += Number(r.totale) || 0; g.set(k, a);
+    }
+    for (const a of [...g.values()].sort((p, q) => Math.abs(q.eur) - Math.abs(p.eur)).slice(0, 15))
+      console.log("    " + a.eur.toFixed(2).padStart(10) + " € x" + String(a.n).padStart(3) + "  "
+        + String(a.r.descrizione).slice(0, 44).padEnd(44) + " "
+        + (a.x.da ? a.x.da.categoria + " → " : "→ ") + a.x.categoria + " › " + a.x.sottocategoria
+        + "  (" + String(a.r.fornitore || "").slice(0, 24) + ")");
   }
 }
 

@@ -64,7 +64,8 @@ let CENTRO;
 try { CENTRO = CEN.attributore(centri); }
 catch (e) { morte(e.message); }
 
-/* MACRO: CIBO / BEVANDE / MATERIALI / ALTRO. Raggruppa le categorie di L0, non
+/* MACRO: CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / ALTRO
+ * (D-079). Raggruppa le categorie di L0, non
  * le sostituisce. La mappa sta in config perche' e' una scelta di lettura, non
  * una regola di parsing. Una categoria non mappata NON diventa ALTRO in
  * silenzio: si dichiara, altrimenti una categoria nuova sparirebbe dentro un
@@ -95,6 +96,42 @@ const FB0 = merceo.fallback_zero || null;
 let GRP;
 try { GRP = MER.classificatoreGruppi(merceo); }
 catch (e) { morte(e.message); }
+
+/* ======================== COERENZA COL FORNITORE (D-079, 03/10) ========================
+ * Dopo le regole e il lessico, il FORNITORE: una riga del caseificio finita fra le
+ * attrezzature si rilegge con le sole regole del cibo (il motore e le sue ragioni stanno in
+ * `src/merceologia.js`, coerenzaFornitori). E' una passata su TUTTE le righe, non riga per
+ * riga, perche' il profilo di un fornitore si conosce solo guardandole tutte.
+ *
+ * La CACHE non deve poter cambiare l'esito. Il profilo dipende anche dalle fatture arrivate
+ * stanotte, quindi una riga spostata ieri non e' detto che lo sia oggi: chi la sposta salva
+ * su `l0_base` com'era, e a ogni passata la riga riusata torna com'era PRIMA della coerenza.
+ * Cosi' la coerenza si rifa' sempre da capo, sulle stesse righe di base, con o senza cache. */
+const L0_CAMPI = ["macro", "categoria", "sottocategoria", "gruppo", "gruppo_ok", "gruppo_regola", "gruppo_motivo",
+  "classe", "l0_regola", "l0_fallback", "l0_fonte", "l0_ai_confidenza", "l0_ai_perche", "l0_motivo",
+  "attesa_referenza", "completo", "categorizzato"];
+function ripristinaBase(r) {
+  if (!r.l0_base) return;
+  Object.assign(r, r.l0_base);
+  delete r.l0_base; delete r.l0_fornitore;
+}
+function applicaFornitore(r, e) {
+  const base = {};
+  for (const k of L0_CAMPI) base[k] = r[k] === undefined ? null : r[k];
+  r.l0_base = base;
+  const eg = GRP.classifica(r.descrizione, e.sottocategoria);
+  r.macro = macroDi(e.categoria);
+  r.categoria = e.categoria; r.sottocategoria = e.sottocategoria;
+  r.gruppo = eg.gruppo; r.gruppo_ok = !!eg.ok; r.gruppo_regola = eg.regola || null;
+  r.gruppo_motivo = eg.ok ? null : eg.motivo;
+  r.classe = e.classe; r.l0_regola = e.regola || null; r.l0_fallback = false;
+  r.l0_fonte = "fornitore"; r.l0_ai_confidenza = null; r.l0_ai_perche = null; r.l0_motivo = null;
+  r.l0_fornitore = { tipo: e.tipo, da: e.da ? e.da.categoria + " › " + e.da.sottocategoria : null, perche: e.motivo };
+  /* le stesse due regole di FASE A: la referenza e' dovuta solo sulla merce */
+  r.attesa_referenza = e.classe === "merce";
+  r.completo = !!(r.conto && (r.ref_ok || !r.attesa_referenza));
+  r.categorizzato = true;
+}
 
 /* ============================ CACHE INCREMENTALE (per il notturno) ============================
  * Il problema misurato, non supposto: classificare 59.314 righe costa **207 s** sul Pi
@@ -197,6 +234,7 @@ for (const f of ING.fatture) {
   const c0 = cache && cache.get(k);
   if (c0 && c0.fp === fp) {
     for (const r of c0.righe) {
+      ripristinaBase(r);          // la coerenza col fornitore si rifa' da capo (D-079)
       r.centro = cen.centro; r.centro_nome = cen.nome;
       r.centro_segnale = cen.segnale; r.centro_prova = cen.prova;
       righe.push(r);
@@ -281,7 +319,7 @@ for (const f of ING.fatture) {
       /* CENTRO — separa Meduza da Tuka, con la prova dell'attribuzione */
       centro: cen.centro, centro_nome: cen.nome,
       centro_segnale: cen.segnale, centro_prova: cen.prova,
-      /* MACRO — CIBO / BEVANDE / MATERIALI / ALTRO */
+      /* MACRO — CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / ALTRO */
       macro,
       /* L0 — la categoria che si vede a colpo d'occhio nel cruscotto */
       categoria: e0.ok ? e0.categoria : null,
@@ -332,6 +370,32 @@ for (const f of ING.fatture) {
     });
   }
 }
+
+/* ------------------------------------------ FASE A2: coerenza col fornitore (D-079) */
+const COER = MER.coerenzaFornitori(righe.map(r => ({ descrizione: r.descrizione, totale: r.totale,
+  fornitore: r.fornitore, piva: r.piva, categoria: r.categoria, sottocategoria: r.sottocategoria,
+  classe: r.classe, regola: r.l0_regola, fonte: r.l0_fonte })), L0.idx, merceo);
+for (const e of COER.esiti) applicaFornitore(righe[e.i], e);
+const coerOut = (() => {
+  const fam = {};
+  for (const p of COER.profili.values()) if (p.famiglia) fam[p.famiglia] = (fam[p.famiglia] || 0) + 1;
+  const somma = tipo => {
+    const es = COER.esiti.filter(e => e.tipo === tipo);
+    return { righe: es.length, euro: r2(es.reduce((t, e) => t + (Number(righe[e.i].totale) || 0), 0)) };
+  };
+  const g = new Map();
+  for (const e of COER.esiti) {
+    const r = righe[e.i], k = e.tipo + "|" + r.fornitore + "|" + r.descrizione + "|" + r.categoria + "|" + r.sottocategoria;
+    const a = g.get(k) || { tipo: e.tipo, descrizione: r.descrizione, fornitore: r.fornitore,
+      da: r.l0_fornitore.da, a: r.categoria + " › " + r.sottocategoria, classe: r.classe,
+      perche: e.motivo, n: 0, euro: 0 };
+    a.n++; a.euro = r2(a.euro + (Number(r.totale) || 0));
+    g.set(k, a);
+  }
+  return { fornitori_con_profilo: fam, fornitori_visti: COER.profili.size,
+    spostate: somma("famiglia"), dedotte: somma("dedotta"),
+    esempi: [...g.values()].sort((a, b) => Math.abs(b.euro) - Math.abs(a.euro)).slice(0, 300) };
+})();
 
 /* ------------------------------------------------- FASE B: aggregati su TUTTE le righe */
 /* Questa passata e' il completamento del refactor annunciato sopra: FASE A classifica,
@@ -609,7 +673,7 @@ const out = {
   },
   macro: {
     fonte: "config/merceologia.json · macro.mappa",
-    nota: "CIBO / BEVANDE / MATERIALI / ALTRO. Ogni categoria appartiene a UNA macro, " +
+    nota: "CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / ALTRO. Ogni categoria appartiene a UNA macro, " +
       "quindi la somma delle macro e' la spesa totale. Il food cost si calcola su " +
       "CIBO + BEVANDE, mai su ALTRO (utenze, servizi, cespiti, partite finanziarie).",
     totale: macroTot,
@@ -629,6 +693,14 @@ const out = {
     righe_riusate: riusate, righe_calcolate: calcolate,
     fatture_riusate: fattRiusate, fatture_calcolate: fattCalcolate,
   },
+  /* D-079: cosa ha deciso il FORNITORE e non una regola. Ogni riga porta anche lei
+     `l0_fonte:"fornitore"` e `l0_fornitore` (da dove veniva e perche'). */
+  coerenza_fornitori: Object.assign({
+    fonte: "config/merceologia.json · fornitori — src/merceologia.js, coerenzaFornitori",
+    nota: "Riga di un fornitore di una sola famiglia finita nell'altra: riletta con le sole regole " +
+      "della sua famiglia (spostate). Riga senza regola di un fornitore di una sola sottocategoria: " +
+      "presa quella (dedotte). Servizi, utenze, partite finanziarie e richieste del cliente non si toccano.",
+  }, coerOut),
   coda_merceologica: smaltisci(coda0),
   /* Coda del QUARTO LIVELLO: righe che L0 ha classificato ma nessuna regola di
      gruppo aggancia. Sta accanto alle altre code e non dentro `coda_merceologica`
@@ -672,6 +744,17 @@ if (out.coda_merceologica.length) {
   console.log("     → si correggono aggiungendo un token in config/merceologia.json, non nel codice");
 }
 
+{
+  const cf = coerOut;
+  console.log("\n  FORNITORE (D-079) " + (Object.entries(cf.fornitori_con_profilo).map(([k, v]) => v + " " + k).join(" · ") || "nessun profilo")
+    + " su " + cf.fornitori_visti + " fornitori  ·  spostate " + cf.spostate.righe + " righe (" + E(cf.spostate.euro)
+    + ")  ·  dedotte " + cf.dedotte.righe + " righe (" + E(cf.dedotte.euro) + ")");
+  for (const x of cf.esempi.slice(0, 12))
+    console.log("     " + E(x.euro).padStart(12) + " x" + String(x.n).padStart(3) + "  " + String(x.descrizione).slice(0, 40).padEnd(40)
+      + "  " + (x.da ? x.da + " → " : "→ ") + x.a + "  (" + String(x.fornitore || "").slice(0, 22) + ")");
+  if (cf.esempi.length) console.log("     → elenco completo in classificate.json · coerenza_fornitori.esempi");
+}
+
 if (LESS_N)
   console.log("\n  AI LESSICO       " + LESS_N + " voci  ·  " + aiRighe + " righe, "
     + E(r2(aiEuro)) + " classificati da modello (l0_fonte='ai')");
@@ -695,7 +778,7 @@ else
 console.log("\n  MACRO:");
 for (const m of macroTot) {
   const q = c.euro_totali ? (100 * m.euro / c.euro_totali).toFixed(1) + "%" : "n/d";
-  console.log("     " + String(m.macro).padEnd(18) + String(m.righe).padStart(6) + " righe  "
+  console.log("     " + String(m.macro).padEnd(26) + String(m.righe).padStart(6) + " righe  "
     + E(m.euro).padStart(14) + "  " + q.padStart(6));
 }
 if (macroIgnote.size)
