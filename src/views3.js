@@ -180,13 +180,16 @@ function merceoBlock(r) {
 
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
+    /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
+       della riga e, su uno schermo largo, l'occhio saltava di riga: ora ogni riga ha il suo
+       bordo, le sottocategorie sono a righe alterne e un filo tratteggiato lega la voce al
+       suo numero (03/10, richiesta del cliente). */
     h += "<details style='margin-top:12px'>"
-      + "<summary style='cursor:pointer;display:flex;justify-content:space-between;gap:12px;"
-      + "font-size:15px;padding:6px 0;border-bottom:1px solid var(--bd)'>"
+      + "<summary class='mt mt-m' style='font-size:15px'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b>"
       + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + m.cats.length
-      + " categorie · " + num(m.n) + " righe</span></span>"
+      + " categorie · " + num(m.n) + " righe</span></span><i class='mt-l'></i>"
       + "<span><b>" + eur(m.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
       + pct(tot ? m.tot / tot * 100 : null) + "</span></span></summary>";
 
@@ -194,20 +197,19 @@ function merceoBlock(r) {
       const nc = c.k === "Non classificato";
       const col = nc ? "var(--bad)" : "var(--acc)";
       h += "<details data-cat='" + esc(c.k) + "' style='margin:10px 0 0 8px;border-left:2px solid " + col + ";padding-left:10px'>"
-        + "<summary style='cursor:pointer;display:flex;justify-content:space-between;gap:12px'>"
+        + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b>"
         + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + c.subs.length
-        + " sottocat. · " + num(c.n) + " righe</span></span>"
+        + " sottocat. · " + num(c.n) + " righe</span></span><i class='mt-l'></i>"
         + "<span><b>" + eur(c.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
         + pct(m.tot ? c.tot / m.tot * 100 : null) + " della macro</span></span></summary>";
 
       for (const s of c.subs) {
         h += "<details data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "' style='margin:8px 0 0 6px'>"
-          + "<summary style='cursor:pointer;display:flex;justify-content:space-between;"
-          + "font-size:13px;opacity:.85;list-style:none'>"
-          + "<span>⤷ " + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span>"
-          + "<span>" + eur(s.tot) + " · "
+          + "<summary class='mt mt-s' style='font-size:13px'>"
+          + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span><i class='mt-l'></i>"
+          + "<span><b>" + eur(s.tot) + "</b> · "
           + pct(c.tot ? s.tot / c.tot * 100 : null) + " della categoria</span></summary>";
 
         /* Sottocategoria senza dettaglio (`grps` = un solo gruppo con `k === null`):
@@ -219,11 +221,10 @@ function merceoBlock(r) {
           const nome = g.k == null ? "(senza gruppo)" : g.k;
           const em = g.k == null ? "❓" : M.emoGrp(g.k);
           h += "<details style='margin:6px 0 0 14px'>"
-            + "<summary style='cursor:pointer;display:flex;justify-content:space-between;"
-            + "gap:10px;font-size:12.5px;opacity:.9'>"
+            + "<summary class='mt mt-g' style='font-size:12.5px'>"
             + "<span>" + esc((em ? em + " " : "") + nome)
             + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
-            + num(g.n) + " righe</span></span>"
+            + num(g.n) + " righe</span></span><i class='mt-l'></i>"
             + "<span>" + eur(g.tot) + " · "
             + pct(s.tot ? g.tot / s.tot * 100 : null) + "</span></summary>"
             + refTbl(g.refs) + "</details>";

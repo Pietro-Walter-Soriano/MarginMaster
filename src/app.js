@@ -880,7 +880,7 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, codaIn, matchDesc, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, unitaRif, urChiave, UNITA_MACRO,
-  SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno,
+  SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),

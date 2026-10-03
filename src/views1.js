@@ -383,38 +383,6 @@ function dichCell(x) {
  * difetto che D-046/D-047 hanno appena tolto.
  * Il verso della freccia colora la tappa: sale = rosso, scende = verde. Un elenco di
  * numeri neri non si legge, si conta. */
-/* Estrae le tappe di storia appartenenti alla finestra temporale (filtro in alto). */
-/* `ancora` = data ISO "aaaa-mm-gg" dell'ultimo giorno di dati (per.a).
- * Se omessa usa oggi — ma DEVE essere passata: usare oggi sposta il cutoff
- * di N giorni avanti rispetto ai dati, tagliando tappe che dovrebbero essere incluse. */
-function storiaInFinestra(st, gg, ancora) {
-  if (!st || !st.length) return [];
-  if (!gg || gg >= 9999) return st;
-  const ref = ancora ? new Date(ancora) : new Date();
-  /* gg - 1: la finestra conta gli estremi (range() in app.js). Con `gg` pieno entrava
-     un giorno in piu': Trimestre al 24/09 partiva dal 23/06 invece che dal 24/06. */
-  const cutoff = new Date(ref.getTime() - (gg - 1) * 864e5);
-  const parsa = s => {
-    if (!s || s.length < 10) return null;
-    const d = new Date(s.slice(0, 10));
-    return isNaN(d.getTime()) ? null : d;
-  };
-  const res = [];
-  for (let i = 0; i < st.length; i++) {
-    const t = st[i];
-    const dal = parsa(t.d);
-    if (!dal) continue;
-    /* Includi la tappa se ha avuto almeno un acquisto nella finestra:
-     * - inizia dopo il cutoff (acquisto nella finestra), oppure
-     * - inizia prima ma t.fino >= cutoff (l'ultimo acquisto a quel prezzo è nella finestra).
-     * Caso 28/07/2025 con t.fino=28/07/2025: finisce prima del cutoff → esclusa. */
-    const fino = parsa(t.fino) || (i < st.length - 1 ? parsa(st[i + 1].d) : ref);
-    if (fino < cutoff) continue;
-    res.push(t);
-  }
-  return res;
-}
-
 /* ------------------------------------------------------------- ALERT: impaginazione
  * Com'era: quattro blocchi di spiegazione PRIMA dei dati e una tabella da 12 colonne
  * con 90 righe tutte allo stesso peso visivo. Il risultato e' che l'occhio non trova
@@ -497,6 +465,71 @@ function ambPill(x) {
 /* stato del filtro ATTIVI/DISMESSI (D-048). Vive fuori da V.alert perche' il render
  * ricostruisce la vista da zero a ogni clic: una variabile locale si azzererebbe. */
 let AL_ATT = "attivi";
+
+/* ================= CONFRONTO PREZZI TRA PRODOTTI A SCELTA (03/10) =================
+ * Tre richieste del cliente, e il difetto che stava sotto ciascuna:
+ *  1. «Se cambio data non deve cambiare la scelta»: la scelta viveva DENTRO il render, e il
+ *     render ricostruisce la scheda a ogni cambio di periodo. Ora vive qui, come AL_ATT.
+ *  2. «Nel periodo devono uscire solo i prodotti che esistono in quel periodo, senza nascondere
+ *     la scelta fatta»: l'elenco della ricerca si costruisce dalle righe del periodo scelto; un
+ *     prodotto gia' scelto che nel periodo nuovo non ha acquisti resta fra le scelte, dichiarato.
+ *  3. «Alcuni articoli non uscivano nella ricerca»: l'elenco era `alert_prezzi`, cioe' solo i
+ *     prodotti saliti o scesi dell'8%. Un articolo comprato una volta, o sempre allo stesso
+ *     prezzo, non c'era; e la lista si fermava a 40. Ora c'e' ogni articolo della scheda
+ *     Articoli, uno per fornitore e unita' di misura, e la lista non tronca niente.
+ * La chiave (nome dell'articolo, fornitore, unita') non dipende dal periodo: e' quella che
+ * tiene ferma la scelta mentre le date cambiano. */
+const CFR_SEL = [];          // [{ k, prodotto, fornitore, unita }] nell'ordine in cui li hai scelti
+const CFR_PAGINA = 200;      // la lista dei suggerimenti si allunga scorrendo, non si tronca
+
+const piegaCfr = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const chiaveCfr = (nome, fornitore, um) => String(nome).toUpperCase() + "|" + (fornitore || "") + "|" + um;
+
+/* Gli articoli del periodo, dalle stesse righe della scheda Articoli (stesso nome: `prodotto`). */
+function indiceConfronto(w) {
+  const m = new Map();
+  for (const r of M2.righeIn(w)) {
+    const nome = r.prodotto || r.descrizione;
+    if (!nome) continue;
+    const um = M2.umNorm(r.unita);
+    const k = chiaveCfr(nome, r.fornitore, um);
+    let x = m.get(k);
+    if (!x) m.set(k, x = { k, prodotto: nome, fornitore: r.fornitore || "", unita: um,
+      categoria: r.categoria || null, sottocategoria: r.sottocategoria || null, tot: 0, n: 0, righe: [], _t: null });
+    x.tot += r.totale; x.n++;
+    /* per il prezzo valgono gli stessi filtri della scheda Articoli: niente rese, omaggi, qty 0 */
+    if (M2.prezzoRiga(r) != null) x.righe.push(r);
+  }
+  return m;
+}
+
+/* Le tappe di prezzo di un articolo nel periodo: giorni consecutivi allo stesso prezzo diventano
+   una tappa sola, come le serie degli alert. Il prezzo del giorno e' quello della scheda
+   Articoli (prezziPerGiorno). */
+function tappeConfronto(x) {
+  const out = [];
+  if (!x) return out;
+  for (const q of M2.prezziPerGiorno(x.righe)) {
+    const u = out[out.length - 1];
+    if (u && Math.abs(u.p - q.p) < 0.0005) { u.fino = q.d; u.n += q.n; }
+    else out.push({ d: q.d, fino: q.d, p: q.p, n: q.n });
+  }
+  return out;
+}
+
+/* Tutti gli articoli che contengono OGNI parola cercata (nome, fornitore, categoria), senza
+   accenti. Prima chi comincia con la prima parola, poi per spesa nel periodo. */
+function cercaConfronto(idx, q) {
+  const parole = piegaCfr(q).split(/\s+/).filter(Boolean);
+  if (!parole.length) return [];
+  const out = [];
+  for (const x of idx.values()) {
+    const t = x._t || (x._t = piegaCfr(x.prodotto + " " + x.fornitore + " " + (x.categoria || "") + " " + (x.sottocategoria || "")));
+    if (parole.every(p => t.indexOf(p) >= 0)) out.push(x);
+  }
+  const p0 = parole[0], inizia = x => piegaCfr(x.prodotto).indexOf(p0) === 0 ? 1 : 0;
+  return out.sort((a, b) => (inizia(b) - inizia(a)) || (b.tot - a.tot));
+}
 
 /* Prezzi-base inseriti dall'utente: chiave = prodotto + "|" + fornitore + "|" + unita, valore =
  * stringa dell'input (normalizzata in float al momento del calcolo).
@@ -628,7 +661,7 @@ function analisiVsBase(x, base, gg, ancora) {
   const st = x.storia || [];
   if (!st.length || !(base > 0)) return null;
   const ref = ancora ? new Date(ancora) : new Date();
-  const cutoff = new Date(ref.getTime() - ((gg || 365) - 1) * 864e5);   // estremi inclusi, come storiaInFinestra
+  const cutoff = new Date(ref.getTime() - ((gg || 365) - 1) * 864e5);   // estremi inclusi, come range() in app.js
   const parsa = s => {
     if (!s || s.length < 10) return null;
     const d = new Date(s.slice(0, 10));
@@ -657,7 +690,6 @@ V.alert = function () {
   const M = D.alert_meta || {};
   const per = M.periodo || (D.meta && D.meta.periodo) || {};
   const sel = M2.getCustom ? M2.getCustom() : null;
-  const ggFin = M2.perGg ? M2.perGg() : 9999;
   /* Ancora = ultima data dei dati, non oggi. Usare oggi sposta il cutoff di N giorni
    * avanti rispetto all'ultimo dato, tagliando tappe che dovrebbero essere incluse.
    * Con periodo custom usa to; con preset usa per.a (ultima data nel payload). */
@@ -721,18 +753,19 @@ V.alert = function () {
   /* ===================================================================
    * SEZIONE C — Confronto libero tra N prodotti. IN ALTO dal 30/09 (richiesta del cliente):
    * "questo contro quello" e' la prima domanda, non un approfondimento in fondo alla pagina.
-   * L'utente sceglie 2 o piu' prodotti dalla lista alert_prezzi e vede le loro serie di
-   * prezzo affiancate (una riga per tappa per prodotto). Il confronto per sottocategoria
-   * che stava sotto e' stato tolto lo stesso giorno, su richiesta.
+   * L'utente sceglie uno o piu' articoli fra quelli acquistati nel periodo scelto e vede le
+   * loro serie di prezzo affiancate (una riga per tappa). Dal 03/10 l'elenco viene dalle righe
+   * del periodo e non da alert_prezzi, e la scelta sopravvive al render: vedi CFR_SEL.
    * ================================================================ */
   const cfrId  = "al-cfr-" + (Math.random() * 1e9 | 0);
   h += sezApre("Confronto prezzi tra prodotti a scelta", "serie storiche", "al-cfr")
-    + "<div class='sd'>Seleziona 2 o pi\u00f9 prodotti per confrontare le loro serie di prezzo "
-    + "affiancate. I prodotti vengono cercati per nome o fornitore.</div>"
+    + "<div class='sd'>Cerca per nome, fornitore o categoria fra <b>tutti gli articoli acquistati nel "
+    + "periodo scelto in alto</b> e affianca le loro serie di prezzo. La scelta resta quando cambi periodo; "
+    + "un articolo senza acquisti nel periodo nuovo resta fra le scelte, segnato.</div>"
     + "<div id='" + cfrId + "-wrap' style='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:flex-start'>"
     + "<div style='position:relative;flex:1;min-width:220px'>"
     + "<input id='" + cfrId + "-inp' type='text' autocomplete='off'"
-    + " placeholder='Cerca prodotto o fornitore\u2026'"
+    + " placeholder='Cerca articolo, fornitore o categoria\u2026'"
     + " style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--brd,#e5e7eb);"
     + "border-radius:6px;padding:7px 32px 7px 10px;background:var(--panel,#0d1117);color:var(--tx)'>"
     + "<button id='" + cfrId + "-clr' title='Cancella' style='position:absolute;right:6px;top:50%;"
@@ -997,7 +1030,7 @@ V.alert = function () {
         + "cambia scheda a mezzanotte senza che un dato sia cambiato.";
     }
 
-    /* ---- logica confronto libero ---- */
+    /* ---- logica confronto libero (03/10: vedi CFR_SEL in testa al modulo) ---- */
     (function () {
       const inp    = document.getElementById(cfrId + "-inp");
       const sug    = document.getElementById(cfrId + "-sug");
@@ -1007,111 +1040,111 @@ V.alert = function () {
       const reset  = document.getElementById(cfrId + "-reset");
       if (!inp || !sug || !tags || !res) return;
 
-      /* Stato: lista prodotti selezionati (riferimenti agli oggetti in tutte) */
-      const sel = [];
-
-      function chiave(x) {
-        return x.prodotto + "|" + x.fornitore + "|" + (x.unita || "");
-      }
+      const idx = indiceConfronto(M2.range(0));
+      const scelto = k => CFR_SEL.some(s => s.k === k);
 
       function aggiornaTags() {
-        tags.innerHTML = sel.map((x, i) =>
-          "<span style='display:inline-flex;align-items:center;gap:4px;padding:3px 8px;"
-          + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
-          + "border-radius:14px;font-size:12px'>"
-          + "<b>" + esc(x.prodotto) + "</b>"
-          + "<span class='p' style='font-size:11px'>" + esc(x.fornitore) + "</span>"
-          + "<button data-ri='" + i + "' style='border:none;background:none;cursor:pointer;"
-          + "color:var(--tx2);font-size:13px;padding:0 0 0 4px;line-height:1'>✕</button></span>"
-        ).join("");
+        tags.innerHTML = CFR_SEL.map((s, i) => {
+          const x = idx.get(s.k), assente = !x || !x.righe.length;
+          return "<span style='display:inline-flex;align-items:center;gap:4px;padding:3px 8px;"
+            + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
+            + "border-radius:14px;font-size:12px" + (assente ? ";opacity:.6" : "") + "'"
+            + (assente ? " title='Nessun acquisto con prezzo nel periodo scelto: resta fra le scelte'" : "") + ">"
+            + "<b>" + esc(s.prodotto) + "</b>"
+            + "<span class='p' style='font-size:11px'>" + esc(s.fornitore) + " · " + esc(s.unita) + "</span>"
+            + (assente ? "<span class='pill m' style='font-size:10px'>nessun acquisto nel periodo</span>" : "")
+            + "<button data-ri='" + i + "' title='Togli dal confronto' style='border:none;background:none;cursor:pointer;"
+            + "color:var(--tx2);font-size:13px;padding:0 0 0 4px;line-height:1'>✕</button></span>";
+        }).join("");
         tags.querySelectorAll("button[data-ri]").forEach(b => {
-          b.onclick = () => { sel.splice(+b.dataset.ri, 1); aggiornaTags(); aggiornaRis(); };
+          b.onclick = () => { CFR_SEL.splice(+b.dataset.ri, 1); aggiornaTags(); aggiornaRis(); };
         });
       }
 
+      /* Una colonna per articolo scelto, una riga per ogni data in cui almeno uno cambia prezzo.
+         Basta UN articolo per vedere la sua serie: la prima scelta non resta nascosta in
+         attesa della seconda. */
       function aggiornaRis() {
-        if (sel.length < 2) {
-          res.innerHTML = sel.length === 1
-            ? "<div class='sd'>Seleziona almeno un altro prodotto per confrontare.</div>"
-            : "";
-          return;
-        }
-        /* Tabella: una colonna per prodotto, una riga per ogni data-tappa presente
-         * in almeno uno dei prodotti selezionati. */
-        const storie = sel.map(x => storiaInFinestra(x.storia || [], ggFin, ancoraData));
-        /* Unione date */
-        const dateSet = new Set();
-        storie.forEach(st => st.forEach(t => dateSet.add(t.d)));
-        const date = [...dateSet].sort();
-
-        /* Per ogni prodotto costruiamo un indice data→prezzo */
-        const idx = storie.map(st => {
+        if (!CFR_SEL.length) { res.innerHTML = ""; return; }
+        const storie = CFR_SEL.map(s => tappeConfronto(idx.get(s.k)));
+        const date = [...new Set([].concat(...storie.map(st => st.map(t => t.d))))].sort();
+        const idxP = storie.map(st => {
           const m = {};
           st.forEach(t => { m[t.d] = t.p; });
-          /* riempi i buchi: propaga l'ultimo prezzo noto in avanti */
-          let last = null;
-          date.forEach(d => { if (m[d] != null) { last = m[d]; } else if (last != null) { m[d] = last; } });
+          let last = null;   // l'ultimo prezzo noto vale finche' non cambia
+          date.forEach(d => { if (m[d] != null) last = m[d]; else if (last != null) m[d] = last; });
           return m;
         });
-
-        let th = "<th>Data</th>" + sel.map(x =>
-          "<th>" + esc(x.prodotto) + "<div class='p sm'>" + esc(x.fornitore) + "</div></th>"
-        ).join("");
-        let trs = date.map(d => {
-          const cells = idx.map((m, i) => {
-            if (m[d] == null) return "<td><span class='p'>\u2014</span></td>";
-            const prev = date.slice(0, date.indexOf(d)).reverse()
-              .map(pd => idx[i][pd]).find(v => v != null && v !== m[d]);
+        const th = "<th>Data</th>" + CFR_SEL.map((s, i) =>
+          "<th>" + esc(s.prodotto) + "<div class='p sm'>" + esc(s.fornitore) + " · € / " + esc(s.unita)
+          + (storie[i].length ? "" : " · <span class='wr'>nessun acquisto nel periodo</span>") + "</div></th>").join("");
+        const trs = date.map((d, di) => "<tr><td data-lab='Data'><span class='p'>" + esc(dIT(d)) + "</span></td>"
+          + idxP.map((m, i) => {
+            const lab = " data-lab='" + esc(CFR_SEL[i].prodotto) + "'";
+            if (m[d] == null) return "<td" + lab + "><span class='p'>—</span></td>";
+            let prev = null;
+            for (let j = di - 1; j >= 0; j--) { const v = m[date[j]]; if (v != null && v !== m[d]) { prev = v; break; } }
             const cls = prev == null ? "" : (m[d] > prev ? "dn" : m[d] < prev ? "up" : "");
-            return "<td><b class='" + cls + "'>" + eur(m[d], 3) + "</b></td>";
-          }).join("");
-          return "<tr><td><span class='p'>" + esc(dIT(d)) + "</span></td>" + cells + "</tr>";
-        }).join("");
-
-        res.innerHTML = "<div class='tw'><table class='rsp'><thead><tr>"
-          + th + "</tr></thead><tbody>" + trs + "</tbody></table></div>";
+            return "<td" + lab + "><b class='" + cls + "'>" + eur(m[d], 3) + "</b></td>";
+          }).join("") + "</tr>").join("");
+        res.innerHTML = (CFR_SEL.length === 1
+            ? "<div class='sd'>Aggiungi un altro articolo per affiancarli.</div>" : "")
+          + (date.length
+            ? "<div class='tw'><table class='rsp'><thead><tr>" + th + "</tr></thead><tbody>" + trs + "</tbody></table></div>"
+            : "<div class='sd'>Nel periodo scelto gli articoli selezionati non hanno acquisti con un prezzo.</div>");
       }
 
+      /* La lista sotto la barra: TUTTI gli articoli che corrispondono, a blocchi di CFR_PAGINA
+         che si aggiungono scorrendo (nessuno si perde, il telefono non disegna 3.000 righe). */
+      let hits = [], mostrati = 0;
+      function riga(x, i) {
+        const gia = scelto(x.k);
+        return "<div data-i='" + i + "' style='padding:7px 12px;cursor:pointer;"
+          + "border-bottom:1px solid var(--brd,#e5e7eb)" + (gia ? ";opacity:.55" : "") + "'>"
+          + "<div style='font-weight:600;font-size:13px'>" + (gia ? "✓ " : "") + esc(x.prodotto) + "</div>"
+          + "<div class='p sm'>" + esc(x.fornitore) + " · " + esc(x.unita)
+          + (x.categoria ? " · " + esc(x.categoria) + (x.sottocategoria ? " › " + esc(x.sottocategoria) : "") : "")
+          + " · " + num(x.n) + (x.n === 1 ? " acquisto" : " acquisti") + ", " + eur(x.tot) + "</div></div>";
+      }
+      function altri() {
+        const fine = Math.min(hits.length, mostrati + CFR_PAGINA);
+        sug.insertAdjacentHTML("beforeend", hits.slice(mostrati, fine).map((x, j) => riga(x, mostrati + j)).join(""));
+        mostrati = fine;
+      }
       function aggiornaSug(q) {
-        if (!q) { sug.style.display = "none"; return; }
-        const ql = q.toLowerCase();
-        const hits = tutte.filter(x =>
-          x.prodotto.toLowerCase().includes(ql)
-          || (x.fornitore || "").toLowerCase().includes(ql)
-        ).slice(0, 40);
-        if (!hits.length) { sug.style.display = "none"; return; }
-        sug.innerHTML = hits.map((x, i) =>
-          "<div data-i='" + i + "' style='padding:7px 12px;cursor:pointer;"
-          + "border-bottom:1px solid var(--brd,#e5e7eb)'>"
-          + "<div style='font-weight:600;font-size:13px'>" + esc(x.prodotto) + "</div>"
-          + "<div class='p sm'>" + esc(x.fornitore)
-          + (x.unita ? " \u00b7 " + esc(x.unita) : "")
-          + (x.categoria ? " \u00b7 " + esc(x.categoria) : "") + "</div>"
-          + "</div>"
-        ).join("");
+        hits = cercaConfronto(idx, q);
+        mostrati = 0;
+        if (!String(q || "").trim()) { sug.style.display = "none"; return; }
+        sug.innerHTML = "<div class='p sm' style='padding:6px 12px;border-bottom:1px solid var(--brd,#e5e7eb)'>"
+          + (hits.length ? num(hits.length) + (hits.length === 1 ? " articolo" : " articoli") + " nel periodo scelto"
+            : "Nessun articolo acquistato nel periodo scelto corrisponde") + "</div>";
+        altri();
+        sug.scrollTop = 0;
         sug.style.display = "block";
-        sug._hits = hits;
-        sug.querySelectorAll("[data-i]").forEach(el => {
-          el.onmousedown = e => {
-            e.preventDefault();
-            const x = sug._hits[+el.dataset.i];
-            const k = chiave(x);
-            if (!sel.find(s => chiave(s) === k)) { sel.push(x); }
-            inp.value = "";
-            sug.style.display = "none";
-            aggiornaTags();
-            aggiornaRis();
-          };
-        });
       }
+      sug.onscroll = () => { if (mostrati < hits.length && sug.scrollTop + sug.clientHeight >= sug.scrollHeight - 40) altri(); };
+      sug.onmousedown = e => {
+        const el = e.target.closest ? e.target.closest("[data-i]") : null;
+        if (!el) return;
+        e.preventDefault();
+        const x = hits[+el.dataset.i];
+        if (x && !scelto(x.k)) CFR_SEL.push({ k: x.k, prodotto: x.prodotto, fornitore: x.fornitore, unita: x.unita });
+        inp.value = "";
+        sug.style.display = "none";
+        aggiornaTags();
+        aggiornaRis();
+      };
 
       inp.oninput = () => aggiornaSug(inp.value);
       inp.onblur  = () => setTimeout(() => { sug.style.display = "none"; }, 150);
       inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
       if (clr) clr.onclick = () => { inp.value = ""; sug.style.display = "none"; };
       if (reset) reset.onclick = () => {
-        sel.length = 0; aggiornaTags(); aggiornaRis(); inp.value = "";
+        CFR_SEL.length = 0; aggiornaTags(); aggiornaRis(); inp.value = "";
       };
+      /* la scelta di prima, ridisegnata sul periodo nuovo */
+      aggiornaTags();
+      aggiornaRis();
     }());
 
     /* Calcola e aggiorna l'impatto per ogni prodotto con base in AL_BASE. */
