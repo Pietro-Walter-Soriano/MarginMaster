@@ -296,6 +296,21 @@ const CASI = [
   ["VOLANTINI A5 FRONTE RETRO 1000 PZ", "Marketing e comunicazione", "Grafica e stampa", "servizio"],
   ["GESTIONE SOCIAL MEDIA AGOSTO", "Marketing e comunicazione", "Marketing e pubblicita", "servizio"],
   ["STAMPANTE FISCALE EPSON FP81", "Attrezzature", "Informatica e POS", "cespite"],
+  /* D-080 (03/10): dal resoconto della coerenza col fornitore sul reale. Righe senza regola che
+   * il fornitore deduceva male, e utensili che finivano fra vini, gelati e materiali edili. */
+  ["SPESE BANCARIE", "Partite finanziarie", "Spese accessorie", "finanziario"],
+  ["COMMISIONE SOLLECITI", "Partite finanziarie", "Spese accessorie", "finanziario"],
+  ["Oneri di istruttoria integrati", "Partite finanziarie", "Spese accessorie", "finanziario"],
+  ["CACIOTTA DOLCEROSA", "Latticini", "Formaggi freschi e spalmabili", "merce"],
+  ["CACIORICOTTA G", "Latticini", "Formaggi freschi e spalmabili", "merce"],
+  ["DISPENCER PLASTICO CREAMI", "Attrezzature", "Utensili e piccola attrezzatura", "nonfood"],
+  ["STA\\ SECCHIELLO CHAMPAGNE IN ACCIAIO H. 21 AR", "Attrezzature", "Utensili e piccola attrezzatura", "nonfood"],
+  ["ILS\\ PORZIONATORE GELATO D44 ACCIAIO INOX ART", "Attrezzature", "Utensili e piccola attrezzatura", "nonfood"],
+  ["FJJA\\ FRUSTA X PASTICCERIA INH SILICONE CM.6X", "Attrezzature", "Utensili e piccola attrezzatura", "nonfood"],
+  ["ABE\\ MOLLA INSALATA LONG. CM. 27 ACCIAIO INOX", "Attrezzature", "Utensili e piccola attrezzatura", "nonfood"],
+  ["PENTOLA CUOCIPASTA 40 LT", "Attrezzature", "Cucina, bar e impianti", "cespite"],
+  ["CHAMPAGNE MOET BRUT 75CL", "Bevande", "Vini e spumanti", "merce"],
+  ["CAFFE SHAKERATO", "Bevande", "Caffe", "merce"],
 ];
 
 console.log("\n[2] banco merceologico (" + CASI.length + " casi, decoy inclusi)");
@@ -545,6 +560,12 @@ console.log("\n[2d] coerenza col fornitore");
   segna("misto · olio per friggitrice", riga("CASH AND CARRY DI PROVA", "05555555555", "OLIO PER FRIGGITRICE LT 10", 25));
   /* poche righe: nessun profilo */
   R.push(...tante(5, "PICCOLO FORNITORE DI PROVA", "06666666666", "MOZZARELLA FIORDILATTE KG 1", 30));
+  /* D-080: un'utenza con tre righe lette male come materiale non e' un fornitore di materiali.
+     Utenze e servizi stanno nel denominatore; trasporto e sconti (classi neutre) no. */
+  R.push(...tante(30, "ACQUEDOTTO DI PROVA SPA", "08888888888", "QUOTA FISSA ACQUA", 15));
+  R.push(...tante(10, "ACQUEDOTTO DI PROVA SPA", "08888888888", "TUBAZIONE ZINCATA DN 50", 15));
+  segna("acquedotto · senza regola", riga("ACQUEDOTTO DI PROVA SPA", "08888888888", "RECUPERO MOROSITA PRATICA", 9));
+  R.push(...tante(15, "CASEIFICIO DI PROVA SRL", "IT01111111111", "SPESE DI TRASPORTO", 5));
   segna("piccolo · olio per friggitrice", riga("PICCOLO FORNITORE DI PROVA", "06666666666", "OLIO PER FRIGGITRICE LT 10", 25));
   /* senza P.IVA: vale il nome */
   R.push(...tante(12, "Panificio  di Prova", null, "PANE DI MONTAGNA", 5));
@@ -568,6 +589,19 @@ console.log("\n[2d] coerenza col fornitore");
     "la cartaria e' una sola anche con la P.IVA scritta IT02222222222 e 02222222222 (" + P("P:02222222222").righe + " righe)");
   atteso(P("P:05555555555").famiglia === null, "il cash and carry che vende meta' e meta' non ha profilo");
   atteso(P("P:06666666666").famiglia === null, "6 righe non bastano per un profilo (min_righe)");
+  atteso(P("P:08888888888").famiglia === null && !esito("acquedotto · senza regola"),
+    "l'acquedotto con 10 righe di materiale su 40 non ha profilo e non deduce niente (D-080)");
+  {
+    /* controprova: utenze e servizi fuori dal denominatore = il comportamento del primo giro */
+    const vecchio = JSON.parse(JSON.stringify(CFG));
+    vecchio.fornitori.classi_neutre = ["finanziario", "tecnica", "utenza", "servizio"];
+    const v = MER.coerenzaFornitori(R, MER.costruisci(vecchio), vecchio);
+    atteso(v.profili.get("P:08888888888").famiglia === "ATTREZZATURE E MATERIALI"
+      && v.esiti.some(x => R[x.i] === caso("acquedotto · senza regola")),
+      "controprova: contando solo merce e materiali l'acquedotto risulterebbe di materiali e dedurrebbe la riga ignota");
+  }
+  atteso(P("P:01111111111").famiglia === "FOOD & BEVERAGE" && P("P:01111111111").righe === 13,
+    "le 16 righe di trasporto del caseificio non contano: classe neutra (righe nel denominatore: " + P("P:01111111111").righe + ")");
   atteso(P("N:PANIFICIO DI PROVA").famiglia === "FOOD & BEVERAGE", "senza P.IVA vale il nome, normalizzato");
 
   let e = esito("grossista · olio per friggitrice");
@@ -610,7 +644,7 @@ console.log("\n[2d] coerenza col fornitore");
   /* le richieste del cliente del 30/09 portano tutte il blocco */
   const senzaBlocco = CFG.regole.filter(r => /D-078/.test(r.priorita_perche || "") && r.blocca_fornitore !== true);
   atteso(!senzaBlocco.length, "ogni regola D-078 ha blocca_fornitore (" + senzaBlocco.map(r => r.sottocategoria).join(", ") + ")");
-  if (!k2) ok("coerenza col fornitore: " + esiti.length + " esiti attesi su " + R.length + " righe di 8 fornitori, controcanti compresi");
+  if (!k2) ok("coerenza col fornitore: " + esiti.length + " esiti attesi su " + R.length + " righe di 9 fornitori, controcanti compresi");
 }
 
 /* --------------------------- 3. corpus reale: copertura in euro e in righe */

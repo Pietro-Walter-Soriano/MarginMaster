@@ -383,12 +383,17 @@
    *  Le regole a token leggono UNA riga e non sanno chi la vende. Qui, dopo le regole, si
    *  guarda il fornitore, in tre passi:
    *
-   *  1. PROFILO. Per ogni fornitore (P.IVA, o il nome se manca) si contano le righe con un
-   *     importo che regole o lessico hanno messo in merce, non food o cespite. Se almeno
-   *     `soglia_famiglia` di quelle righe E dei loro euro sta in UNA famiglia di macro
+   *  1. PROFILO. Per ogni fornitore (P.IVA, o il nome se manca) si contano TUTTE le righe
+   *     con un importo che regole o lessico hanno classificato, tranne le `classi_neutre`
+   *     (partite finanziarie, righe tecniche: trasporto e sconti li fattura chiunque). Se
+   *     almeno `soglia_famiglia` di quelle righe E dei loro euro sta in UNA famiglia di macro
    *     (FOOD & BEVERAGE = CIBO + BEVANDE; ATTREZZATURE E MATERIALI), il fornitore e' di
    *     quella famiglia. Sotto `min_righe` righe non c'e' profilo: poche fatture non dicono
    *     che mestiere fa un fornitore.
+   *     Utenze e servizi STANNO nel denominatore (D-080, primo giro sul reale): contando solo
+   *     merce e materiali, l'Acquedotto Pugliese risultava «fornitore di materiali» per le
+   *     poche righe di bolletta che una regola aveva letto male, e ogni sua riga ignota
+   *     (solleciti, oneri di istruttoria) veniva dedotta come materiale edile.
    *  2. RIGA FUORI FAMIGLIA. Una riga di quel fornitore finita nell'altra famiglia si
    *     riclassifica cercando SOLO fra le regole della famiglia del fornitore. Se una aggancia,
    *     vince lei: la ricotta del caseificio torna nei Latticini. Se non ne aggancia nessuna,
@@ -407,8 +412,8 @@
    *
    *  Ogni riga cambiata qui porta `l0_fonte: "fornitore"` e il motivo: si conta, si elenca
    *  nel resoconto di riclassifica.js e si separa sempre da cio' che ha deciso una regola. */
-  const FORN_DEF = { classi: ["merce", "nonfood", "cespite"], min_righe: 10,
-    soglia_famiglia: 0.85, soglia_sotto: 0.85 };
+  const FORN_DEF = { classi: ["merce", "nonfood", "cespite"], classi_neutre: ["finanziario", "tecnica"],
+    min_righe: 10, soglia_famiglia: 0.85, soglia_sotto: 0.85 };
 
   /** Il blocco `fornitori` e' opzionale (senza, la coerenza non gira), ma se c'e' va
    *  rifiutato a lettura quando e' incoerente. Le soglie stanno sopra 0,5 per costruzione:
@@ -433,8 +438,11 @@
       }
     }
     const classi = Object.keys(cfg.classi || {});
-    for (const c of F.classi || [])
+    for (const c of [].concat(F.classi || [], F.classi_neutre || []))
       if (classi.length && classi.indexOf(c) < 0) err.push('fornitori: classe "' + c + '" non dichiarata in `classi`');
+    for (const c of F.classi_neutre || [])
+      if ((F.classi || FORN_DEF.classi).indexOf(c) >= 0)
+        err.push("fornitori: la classe \"" + c + "\" non puo' essere sia spostabile sia neutra");
     for (const k of ["soglia_famiglia", "soglia_sotto"])
       if (k in F && !(typeof F[k] === "number" && F[k] > 0.5 && F[k] <= 1))
         err.push("fornitori: `" + k + "` deve stare fra 0,5 (escluso) e 1, non " + JSON.stringify(F[k]));
@@ -453,6 +461,7 @@
     return {
       famigliaDi: categoria => famDi.get(mappa[categoria]) || null,
       classi: new Set(F.classi || FORN_DEF.classi),
+      neutre: new Set(F.classi_neutre || FORN_DEF.classi_neutre),
       min: F.min_righe || FORN_DEF.min_righe,
       sf: F.soglia_famiglia || FORN_DEF.soglia_famiglia,
       ss: F.soglia_sotto || FORN_DEF.soglia_sotto,
@@ -473,13 +482,15 @@
   /** Il profilo di ogni fornitore, dalle righe GIA' classificate da regole o lessico.
    *  Riga = { descrizione, totale, fornitore, piva, categoria, sottocategoria, classe,
    *  regola, fonte } con `fonte` = "regola" | "ai" | "fallback" | null.
+   *  `righe`/`euro` = il denominatore (tutto tranne le classi neutre); famiglie e
+   *  sottocategorie si contano solo sulle classi spostabili.
    *  Ritorna Map chiave -> { chiave, nome, righe, euro, famiglia, quota_famiglia, sotto }. */
   function profiliFornitori(righe, cfg) {
     const F = cfgFornitori(cfg);
     const out = new Map();
     if (!F) return out;
     for (const r of righe || []) {
-      if (!r || !r.categoria || (r.fonte !== "regola" && r.fonte !== "ai") || !F.classi.has(r.classe)) continue;
+      if (!r || !r.categoria || (r.fonte !== "regola" && r.fonte !== "ai") || F.neutre.has(r.classe)) continue;
       const eur = Math.abs(Number(r.totale) || 0);
       if (eur < 0.005) continue;
       const k = chiaveFornitore(r);
@@ -487,6 +498,7 @@
       let p = out.get(k);
       if (!p) out.set(k, p = { chiave: k, nome: r.fornitore || null, righe: 0, euro: 0, _fam: new Map(), _sub: new Map() });
       p.righe++; p.euro += eur;
+      if (!F.classi.has(r.classe)) continue;        // utenza, servizio: contano, ma non hanno famiglia
       const f = F.famigliaDi(r.categoria) || "";
       const a = p._fam.get(f) || { n: 0, euro: 0 };
       a.n++; a.euro += eur; p._fam.set(f, a);

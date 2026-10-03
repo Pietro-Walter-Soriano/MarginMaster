@@ -151,7 +151,8 @@
       "Riepilogo documento": "🧾",
       "Senza valore economico": "⬜",
       "Pesce surgelato": "🧊",
-      "Pasta surgelata": "❄️"
+      "Pasta surgelata": "❄️",
+      "Utensili e piccola attrezzatura": "🥄"
     }
   },
   "gruppi": {
@@ -162,7 +163,8 @@
     },
     "senza_dettaglio": [
       "Senza valore economico",
-      "Grafica e stampa"
+      "Grafica e stampa",
+      "Utensili e piccola attrezzatura"
     ],
     "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
     "regole": [
@@ -3324,7 +3326,7 @@
     "nota": "Applicato SOLO a righe con totale 0,00 che nessuna regola aggancia: righe ausiliarie, note di cortesia, codici voucher, separatori ASCII. Sono forma libera pura e inseguirle con token e' lavoro infinito. Non falsa nessun aggregato: una riga da zero euro non muove ne' spesa ne' food cost. Una riga con importo NON finisce mai qui: resta non classificata e visibile."
   },
   "fornitori": {
-    "_nota": "COERENZA COL FORNITORE (03/10, D-079, richiesta del cliente: «CARTARIA non puo' mai fornire cibo»). Dopo le regole, ogni fornitore con almeno `min_righe` righe classificate (merce, non food, cespite, con un importo) ha un profilo: se `soglia_famiglia` delle sue righe E dei suoi euro sta in una famiglia, e' di quella famiglia. Una sua riga finita nell'ALTRA famiglia si riclassifica cercando solo fra le regole della sua: se una aggancia vince lei, altrimenti la riga resta dov'era (non si inventa una lettura che nessuna regola vede). Una sua riga non classificata, se il fornitore vende per `soglia_sotto` una sola sottocategoria, prende quella. Utenze, servizi, partite finanziarie e righe tecniche non si toccano; nemmeno le regole con `blocca_fornitore` (richieste esplicite del cliente). Ogni riga cambiata cosi' porta l0_fonte='fornitore' e il motivo. Codice: src/merceologia.js, coerenzaFornitori.",
+    "_nota": "COERENZA COL FORNITORE (03/10, D-079, richiesta del cliente: «CARTARIA non puo' mai fornire cibo»). Dopo le regole, ogni fornitore con almeno `min_righe` righe classificate con un importo (tutte, tranne le `classi_neutre`: trasporto, sconti e righe tecniche li fattura chiunque) ha un profilo: se `soglia_famiglia` di quelle righe E dei loro euro sta in una famiglia, e' di quella famiglia. Utenze e servizi contano nel denominatore (D-080): l'Acquedotto non e' un fornitore di materiali solo perche' una regola ha letto male tre righe di bolletta. Una sua riga finita nell'ALTRA famiglia si riclassifica cercando solo fra le regole della sua: se una aggancia vince lei, altrimenti la riga resta dov'era (non si inventa una lettura che nessuna regola vede). Una sua riga non classificata, se il fornitore vende per `soglia_sotto` una sola sottocategoria, prende quella. Utenze, servizi, partite finanziarie e righe tecniche non si toccano; nemmeno le regole con `blocca_fornitore` (richieste esplicite del cliente). Ogni riga cambiata cosi' porta l0_fonte='fornitore' e il motivo. Codice: src/merceologia.js, coerenzaFornitori.",
     "famiglie": {
       "FOOD & BEVERAGE": [
         "CIBO",
@@ -3338,6 +3340,10 @@
       "merce",
       "nonfood",
       "cespite"
+    ],
+    "classi_neutre": [
+      "finanziario",
+      "tecnica"
     ],
     "min_righe": 10,
     "soglia_famiglia": 0.85,
@@ -3432,8 +3438,17 @@
         "BIGLIETTO AEREO",
         "RIVALSA SPESE",
         "LOZZO DI CADORE",
-        "BISCEGLIE SERTOURIST"
-      ]
+        "BISCEGLIE SERTOURIST",
+        "SPESE BANCARIE",
+        "SPESE BANCA",
+        "COMMISSIONI BANCARIE",
+        "COMMISSIONE BANCARIA",
+        "SPESE INCASSO",
+        "SPESE DI INCASSO",
+        "ONERI DI ISTRUTTORIA",
+        "SOLLECIT*"
+      ],
+      "nota": "SPESE BANCARIE, SOLLECITI, ONERI DI ISTRUTTORIA aggiunti il 03/10 (D-080): senza regola, la coerenza col fornitore li deduceva come legname (Legno Italia) o materiale edile (Acquedotto Pugliese)."
     },
     {
       "categoria": "Utenze",
@@ -3916,6 +3931,44 @@
     },
     {
       "categoria": "Attrezzature",
+      "sottocategoria": "Utensili e piccola attrezzatura",
+      "classe": "nonfood",
+      "_nota": "D-080 (03/10): la piccola attrezzatura di cucina e sala (dispenser, secchielli, porzionatori, fruste, molle, mestoli, pentole). Prima finiva nei materiali edili per ACCIAIO o SILICONE, fra i vini per CHAMPAGNE, nel gelato per GELATO, o veniva dedotta come cibo dal fornitore (DISPENCER PLASTICO da Bugi). Classe nonfood: non si ammortizza; le macchine restano in Cucina, bar e impianti.",
+      "any": [
+        "DISPENSER",
+        "DISPENCER",
+        "SECCHIELLO",
+        "SECCHIELLI",
+        "PORZIONATORE",
+        "PORZIONATORI",
+        "FRUSTA",
+        "FRUSTE",
+        "MOLLA INSALATA",
+        "MOLLA GHIACCIO",
+        "MOLLA PANE",
+        "MESTOLO",
+        "MESTOLI",
+        "SCHIUMAROLA",
+        "TAGLIERE",
+        "TAGLIERI",
+        "SHAKER",
+        "JIGGER",
+        "COLINO",
+        "PASSINO",
+        "CAVATAPPI",
+        "APRIBOTTIGLIE",
+        "SPREMIAGRUMI",
+        "CASSERUOLA",
+        "PENTOLA",
+        "PENTOLE",
+        "PADELLA",
+        "PADELLE"
+      ],
+      "priorita": 15,
+      "priorita_perche": "SECCHIELLO CHAMPAGNE IN ACCIAIO, PORZIONATORE GELATO ACCIAIO INOX: l'utensile nomina il cibo che serve e il materiale di cui e' fatto, ma resta un utensile. 15 perche' batte le forme di cibo (gelato confezionato e' 12) e perde contro il cespite (20): una PENTOLA CUOCIPASTA e' una macchina."
+    },
+    {
+      "categoria": "Attrezzature",
       "sottocategoria": "Opere e migliorie",
       "classe": "cespite",
       "_nota": "⚠️ AMBIGUO PER NATURA, e lo dichiaro invece di nasconderlo. 'LAVORI' (62k su 13 righe) non dice se e' manutenzione ordinaria (costo del periodo) o miglioria su bene di terzi (da ammortizzare): lo decide il commercialista, non un token. Lo tengo in `cespite` perche' cosi' NON entra nel food cost ne' nei costi correnti del mese in cui e' stato pagato, che e' l'errore piu' costoso dei due. Da riconciliare: e' la domanda 5 al cliente.",
@@ -4339,7 +4392,9 @@
         "FORMAG*",
         "GALBANI",
         "BAYERLAND",
-        "PECORA SALATA"
+        "PECORA SALATA",
+        "CACIOTT*",
+        "CACIORICOTT*"
       ]
     },
     {
@@ -5995,5 +6050,5 @@
       "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     }
   ],
-  "nota_priorita": "PERCHE' ESISTE `priorita` (23/09, D-062). 'Vince la prima che aggancia' fa decidere la categoria alla POSIZIONE NEL FILE invece che al prodotto. Caso reale: 'VASETTO GELATO AL FIORDILATTE VAR. ALLA FRAGOLA...' finiva in Latticini > Paste filate, perche' FIORDILATTE sta nella regola dei latticini e GELATO/VASETTO in quella della gelateria, che viene dopo. Nessuna delle due regole era sbagliata. IL CRITERIO, IN UNA RIGA: la FORMA del prodotto batte l'INGREDIENTE o il GUSTO. Un vasetto di gelato al fiordilatte e' gelato; un panino al latte e' pane; un te al limone e' una bevanda; una crema al caffe' per gelateria e' un semilavorato, non caffe'. Il gusto non decide il reparto. SCALA USATA: 0 = regola normale (la quasi totalita'). 10 = forma/formato del prodotto finito che deve battere l'ingrediente citato nella descrizione. 20 = natura contabile che deve battere la merceologia (un cespite resta un cespite anche se la riga nomina acciaio). 25 = un CONSUMO che nomina la macchina a cui serve (detersivo, brillantante e sale per la lavastoviglie): deve battere il 20 del cespite, perche' un consumabile non si ammortizza (D-079). NON si riordinano le regole per ottenere lo stesso effetto: spostare Gelateria prima di Latticini farebbe diventare dessert una mozzarella con una parola di dolce nella riga, e l'esito dipenderebbe da un ordinamento che nessuno puo' tenere corretto a mano su 77 regole. La priorita' e' dichiarata, leggibile e testata caso per caso in scripts/check_merceo.js."
+  "nota_priorita": "PERCHE' ESISTE `priorita` (23/09, D-062). 'Vince la prima che aggancia' fa decidere la categoria alla POSIZIONE NEL FILE invece che al prodotto. Caso reale: 'VASETTO GELATO AL FIORDILATTE VAR. ALLA FRAGOLA...' finiva in Latticini > Paste filate, perche' FIORDILATTE sta nella regola dei latticini e GELATO/VASETTO in quella della gelateria, che viene dopo. Nessuna delle due regole era sbagliata. IL CRITERIO, IN UNA RIGA: la FORMA del prodotto batte l'INGREDIENTE o il GUSTO. Un vasetto di gelato al fiordilatte e' gelato; un panino al latte e' pane; un te al limone e' una bevanda; una crema al caffe' per gelateria e' un semilavorato, non caffe'. Il gusto non decide il reparto. SCALA USATA: 0 = regola normale (la quasi totalita'). 10 = forma/formato del prodotto finito che deve battere l'ingrediente citato nella descrizione. 15 = un UTENSILE che nomina il cibo che serve (porzionatore gelato, secchiello champagne): batte le forme di cibo, perde contro il cespite (D-080). 20 = natura contabile che deve battere la merceologia (un cespite resta un cespite anche se la riga nomina acciaio). 25 = un CONSUMO che nomina la macchina a cui serve (detersivo, brillantante e sale per la lavastoviglie): deve battere il 20 del cespite, perche' un consumabile non si ammortizza (D-079). NON si riordinano le regole per ottenere lo stesso effetto: spostare Gelateria prima di Latticini farebbe diventare dessert una mozzarella con una parola di dolce nella riga, e l'esito dipenderebbe da un ordinamento che nessuno puo' tenere corretto a mano su 77 regole. La priorita' e' dichiarata, leggibile e testata caso per caso in scripts/check_merceo.js."
 }
