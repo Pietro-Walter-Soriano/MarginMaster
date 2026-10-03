@@ -112,6 +112,9 @@ const PERIODI = [
      con 90 giorni fissi partiva dal 27/06, e "tre mesi" nessuno li legge cosi'.
      Qui `gg` e' solo l'ordine di grandezza: i giorni veri li conta `perGg()`. */
   { k: "90", lab: "Trimestre", gg: 90, mesi: 3 },
+  /* Semestre (03/10, richiesta del cliente): sei mesi a calendario, stessa regola del
+     Trimestre. Il periodo precedente dura gli stessi giorni (vedi perGg). */
+  { k: "180", lab: "Semestre", gg: 180, mesi: 6 },
   { k: "365", lab: "12 mesi", gg: 365, mesi: 12 },
   /* 24 mesi serve al confronto anno su anno sugli acquisti: il periodo precedente
      cade sui 24 mesi prima, quindi "quest'anno vs l'anno prima" si legge senza

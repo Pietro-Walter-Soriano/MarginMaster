@@ -56,7 +56,8 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   }
   if (tabs.some(b => b.dataset.t === "marketing")) fail("il tab marketing e' fuori contratto: non deve esistere");
   const periodi = [...doc.querySelectorAll("#per button")];
-  if (periodi.length !== 7) fail("attesi 7 periodi, trovati " + periodi.length);
+  if (periodi.length !== 8) fail("attesi 8 periodi, trovati " + periodi.length);
+  if (!periodi.some(b => b.dataset.k === "180" && b.textContent === "Semestre")) fail("manca il Semestre fra i periodi");
   /* 24 mesi non e' un periodo in piu' per simmetria: e' la finestra che il
      committente ha chiesto ("le fatture degli ultimi due anni"), e serve al
      confronto anno su anno, che con 12 mesi non e' esprimibile. */
@@ -115,7 +116,7 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
     fail("'Cabina di pilotaggio' e' stato rinominato in 'Cruscotto': la vecchia etichetta non deve ricomparire");
 
   // ogni tab x ogni periodo
-  for (const pk of ["1", "7", "30", "90", "365", "all"]) {
+  for (const pk of ["1", "7", "30", "90", "180", "365", "all"]) {
     doc.querySelector("#per button[data-k='" + pk + "']").click();
     for (const t of [...doc.querySelectorAll("#nav button")].map(b => b.dataset.t)) {
       doc.querySelector("#nav button[data-t='" + t + "']").click();

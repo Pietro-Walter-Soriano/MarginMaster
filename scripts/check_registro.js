@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+/* MEDUZA · check_registro.js — il Registro modifiche del pannello Accessi (D-074, D-079).
+ *
+ *   node scripts/check_registro.js        (nessun database, nessuna rete)
+ *
+ * Carica `src/views_accessi.js` VERO in un DOM (JSDOM) con /api/accessi e /api/audit finti,
+ * apre il registro e prova le tre cose chieste dal cliente il 03/10: si legge (azione, valore
+ * di prima e di dopo, password mai in chiaro), si ordina (intestazioni e tendina), si cerca
+ * (il campo filtra senza perdere il cursore). Il server non c'entra: l'API e' quella di D-074,
+ * provata da check_audit.js sul database.
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { JSDOM } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+let n = 0, ko = 0;
+const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; console.error("FAIL " + m); } };
+
+/* Quattro righe come le scrive _lib/audit.js: in ordine dal piu' recente, `quando` in UTC. */
+const ora = Date.now();
+const iso = ms => new Date(ms).toISOString();
+const RIGHE = [
+  { quando: iso(ora - 60e3), chi: "tony", fonte: "db", livello: 1, azione: "modifica", entita: "prezzi_base",
+    chiave: "MOZZARELLA|CASEIFICIO|KG", etichetta: "MOZZARELLA FIORDILATTE · Caseificio Rossi",
+    campi: { prezzo: { da: 7.5, a: 8.2 } } },
+  { quando: iso(ora - 3600e3), chi: "meduza", fonte: "env", livello: 1, azione: "modifica", entita: "utente",
+    chiave: "anna.rossi", etichetta: "Anna Rossi", campi: { password: { da: "***", a: "***" } } },
+  { quando: iso(ora - 86400e3 * 3), chi: "anna.rossi", fonte: "db", livello: 3, azione: "crea", entita: "preparazione",
+    chiave: "42", etichetta: "Ragù di polpo", campi: null },
+  { quando: iso(ora - 86400e3 * 9), chi: "anna.rossi", fonte: "db", livello: 3, azione: "modifica", entita: "preparazione",
+    chiave: "41", etichetta: "Crema pasticcera", campi: { note: { da: "", a: "senza lattosio" }, allergeni: { da: ["uova"], a: ["uova", "latte"] } } },
+];
+/* 120 righe in piu' per la paginazione: stessa persona, stesso tipo. */
+for (let i = 0; i < 120; i++) RIGHE.push({ quando: iso(ora - 86400e3 * (10 + i)), chi: "zeno", fonte: "db", livello: 2,
+  azione: "modifica", entita: "prezzi_base", chiave: "P" + i, etichetta: "Prodotto " + i, campi: { prezzo: { da: i, a: i + 1 } } });
+
+const dom = new JSDOM("<!doctype html><body><section id='s-accessi' class='on'></section></body>",
+  { runScripts: "outside-only", url: "http://127.0.0.1/" });
+const w = dom.window;
+const chiamate = [];
+const risposta = corpo => Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(corpo))) });
+w.fetch = url => {
+  chiamate.push(String(url));
+  if (String(url).startsWith("/api/audit")) return risposta({ righe: RIGHE });
+  return risposta({ io: { fonte: "db", utente: "tony", livello: 1 }, utenti: [], catalogo: [], matrice: {}, min_password: 10 });
+};
+w.confirm = () => true;
+/* dtIT come in app.js: ora italiana, "gg/mm/aaaa hh:mm" */
+const FMT = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit",
+  year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+w.MEDUZA = { dtIT: s => FMT.format(new Date(s)).replace(",", "") };
+w.eval(fs.readFileSync(path.join(ROOT, "src", "views_accessi.js"), "utf8"));
+
+const D = w.document, sez = D.getElementById("s-accessi");
+const attendi = async cond => { for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 10)); return !!cond(); };
+const righe = () => [...sez.querySelectorAll("#acc-reg-corpo tbody tr")];
+const testo = tr => tr.textContent.replace(/\s+/g, " ");
+const scrivi = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("input")); };
+const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")); };
+
+(async () => {
+  const v = w.VIEWS.accessi();
+  sez.innerHTML = v.html; v.after();
+  await attendi(() => D.getElementById("acc-reg-t"));
+  ok(!chiamate.some(c => c.startsWith("/api/audit")), "il registro non si scarica finche' non lo si apre");
+  D.getElementById("acc-reg-t").click();
+  await attendi(() => righe().length);
+  ok(chiamate.some(c => c === "/api/audit?limite=500"), "aperto, chiede le ultime 500 modifiche (" + chiamate.filter(c => c.startsWith("/api/audit")).join(",") + ")");
+  ok(righe().length === 50, "una pagina da 50 righe, non 124 tutte insieme (" + righe().length + ")");
+
+  /* ---- leggibile ---- */
+  const r0 = testo(righe()[0]);
+  ok(/oggi/.test(r0) && /tony/.test(r0) && /modificato/.test(r0) && /MOZZARELLA FIORDILATTE/.test(r0),
+    "la prima riga dice quando (oggi), chi, cosa e su quale voce: " + r0.slice(0, 120));
+  const del = righe()[0].querySelector("[style*='line-through']");
+  ok(del && del.textContent === "7,50 €" && righe()[0].querySelector("td:last-child b").textContent === "8,20 €",
+    "il prezzo di prima e' barrato, quello nuovo in grassetto, all'italiana: 7,50 € → 8,20 €");
+  const r1 = testo(righe()[1]);
+  ok(/Password cambiata/.test(r1) && !/\*\*\*/.test(r1) && /assistenza/.test(r1),
+    "la password dice solo 'cambiata', mai il valore; l'account di emergenza e' segnato come assistenza");
+  const r3 = testo(righe()[3]);
+  ok(/Note senza lattosio/.test(r3) && !/\(vuoto\)/.test(r3), "un campo che prima era vuoto mostra solo il valore nuovo");
+  ok(/creato/.test(testo(righe()[2])) && /voce nuova/.test(testo(righe()[2])), "una creazione senza campi dice 'voce nuova'");
+
+  /* ---- ricerca ---- */
+  const q = D.getElementById("acc-reg-q");
+  q.focus();
+  scrivi(q, "ragu");
+  ok(righe().length === 1 && /Ragù di polpo/.test(testo(righe()[0])), "cercare 'ragu' (senza accento) trova 'Ragù di polpo'");
+  ok(D.activeElement === D.getElementById("acc-reg-q"), "mentre si scrive il cursore resta nel campo di ricerca");
+  ok(/1 di 124 modifiche/.test(sez.textContent), "il conteggio dice quante righe su quante");
+  scrivi(q, "anna lattosio");
+  ok(righe().length === 1 && /Crema pasticcera/.test(testo(righe()[0])), "piu' parole = tutte presenti: 'anna lattosio' → Crema pasticcera");
+  scrivi(q, "senza lattosio uova");
+  ok(righe().length === 1, "si cerca anche nei valori di prima e di dopo");
+  scrivi(q, "nessunacorrispondenza");
+  ok(!righe().length && /Nessuna modifica corrisponde/.test(sez.textContent), "nessun risultato: lo dice");
+  D.getElementById("acc-reg-azzera").click();
+  ok(righe().length === 50 && D.getElementById("acc-reg-q").value === "", "'Togli i filtri' torna all'elenco intero");
+
+  /* ---- filtri ---- */
+  scegli(D.getElementById("acc-reg-tipo"), "preparazione");
+  ok(righe().length === 2 && righe().every(tr => /Scheda di tracciabilità/.test(testo(tr))), "filtro per tipo: solo le schede di tracciabilita'");
+  scegli(D.getElementById("acc-reg-chi"), "tony");
+  ok(!righe().length, "i filtri si sommano: schede fatte da tony = nessuna");
+  scegli(D.getElementById("acc-reg-tipo"), "");
+  ok(righe().length === 1 && /tony/.test(testo(righe()[0])), "solo persona: tony ha 1 modifica");
+  scegli(D.getElementById("acc-reg-chi"), "");
+
+  /* ---- ordine ---- */
+  const prima = () => testo(righe()[0]);
+  sez.querySelector("[data-acc-reg-ord='quando']").click();
+  ok(/Prodotto 119/.test(prima()), "clic su Quando: si inverte, dal meno recente (" + prima().slice(0, 60) + ")");
+  ok(D.getElementById("acc-reg-ord").value === "quando:1", "la tendina segue l'intestazione");
+  sez.querySelector("[data-acc-reg-ord='chi']").click();
+  ok(/anna\.rossi/.test(prima()), "clic su Chi: persona A→Z, anna.rossi per prima");
+  sez.querySelector("[data-acc-reg-ord='chi']").click();
+  ok(/zeno/.test(prima()), "secondo clic su Chi: Z→A, zeno per primo");
+  scegli(D.getElementById("acc-reg-ord"), "cosa:1");
+  ok(/Permessi|Prezzo di riferimento/.test(prima()) && /▲/.test(sez.querySelector("[data-acc-reg-ord='cosa']").textContent),
+    "dalla tendina: Cosa A→Z, e l'intestazione lo segna");
+  scegli(D.getElementById("acc-reg-ord"), "quando:-1");
+  ok(/MOZZARELLA/.test(prima()), "di nuovo dal piu' recente");
+
+  /* ---- paginazione ---- */
+  D.getElementById("acc-reg-altre").click();
+  ok(righe().length === 100, "'Mostra altre' aggiunge 50 righe (" + righe().length + ")");
+  D.getElementById("acc-reg-altre").click();
+  ok(righe().length === 124 && !D.getElementById("acc-reg-altre"), "all'ultima pagina il bottone sparisce");
+
+  /* ---- escape ---- */
+  RIGHE.unshift({ quando: iso(ora), chi: "x'><img src=x onerror=alert(1)>", fonte: "db", livello: 2, azione: "modifica",
+    entita: "prezzi_base", chiave: "k", etichetta: "<b>evil</b>", campi: { nota: { da: "<script>", a: "'\"" } } });
+  D.getElementById("acc-reg-agg").click();
+  await attendi(() => righe().length && /evil/.test(testo(righe()[0])));
+  ok(!sez.querySelector("#acc-reg-corpo img") && !sez.querySelector("#acc-reg-corpo script")
+    && [...sez.querySelectorAll("#acc-reg-chi option")].some(o => o.value === "x'><img src=x onerror=alert(1)>"),
+    "testo libero nel registro e nelle tendine: escape completo, apici compresi");
+
+  console.log(ko ? "\nREGISTRO KO — " + ko + "/" + n : "\nREGISTRO OK — " + n + " asserzioni");
+  process.exit(ko ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -28,7 +28,9 @@ const S = {
   form: { nome: "", username: "", livello: "3", password: "", usernameAMano: false },
   edit: null,                // la scheda "Modifica" aperta: { username, nome, nuovo, password, pwOrig }
   vedi: {},                  // username -> true: password mostrata in chiaro (solo account di emergenza)
-  reg: { aperto: false, righe: null, caricando: false, errore: null },   // registro modifiche (D-074)
+  /* registro modifiche (D-074): ricerca, filtri e ordine restano mentre si naviga nel pannello */
+  reg: { aperto: false, righe: null, caricando: false, errore: null,
+    q: "", tipo: "", chi: "", ord: "quando", dir: -1, mostra: 50 },
 };
 
 /* ------------------------------------------------------------------ helper */
@@ -289,15 +291,21 @@ function matricePermessi(d) {
   return h + "</tbody></table></div></div>";
 }
 
-/* ------------------------------------------------- registro modifiche (D-074)
+/* ------------------------------------------------- registro modifiche (D-074, D-079)
  * Ogni scrittura che arriva dal gestionale lascia una riga, e qui si legge. Sta nel pannello
  * Accessi e non in una scheda a se': i campi `da`/`a` contengono prezzi e fornitori, quindi
  * chi legge il registro sta leggendo dati contabili. Metterlo altrove vorrebbe dire aggirare
  * il permesso «Dati contabili» passando dalla finestra.
  *
- * Si carica SOLO all'apertura del riquadro: sono le ultime 100 scritture del tenant, e
- * chiederle a ogni ridisegno del pannello sarebbe una richiesta in piu' per una tabella che
- * si consulta quando serve. */
+ * Si carica SOLO all'apertura del riquadro: sono le ultime 500 scritture del tenant (il
+ * massimo che /api/audit concede), e chiederle a ogni ridisegno del pannello sarebbe una
+ * richiesta in piu' per una tabella che si consulta quando serve.
+ *
+ * RICERCA, FILTRI E ORDINE (03/10, richiesta del cliente) lavorano sulle righe gia' scaricate:
+ * nessuna richiesta nuova, l'API resta quella in sola lettura di D-074. Mentre si scrive nel
+ * campo di ricerca si ridisegna solo l'elenco (`#acc-reg-corpo`), non la sezione: ridisegnarla
+ * intera a ogni tasto toglierebbe il cursore dal campo. */
+const REG_LIMITE = 500, REG_PAGINA = 50;
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Prezzo di riferimento",
   utente: "Utente", permesso: "Permessi di un livello",
@@ -311,13 +319,145 @@ const CAMPI_IT = {
   tracciabilita: "Tracciabilità — vedere", tracciabilita_modifica: "Tracciabilità — compilare",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };
+/* Etichetta e colore dell'azione: verde chi aggiunge, rosso chi toglie, neutro chi cambia. */
+const AZ_PILL = { crea: ["creato", "g"], modifica: ["modificato", ""], cancella: ["cancellato", "a"] };
+const ORDINI = [
+  { v: "quando:-1", lab: "Più recenti prima" }, { v: "quando:1", lab: "Meno recenti prima" },
+  { v: "chi:1", lab: "Persona A→Z" }, { v: "chi:-1", lab: "Persona Z→A" },
+  { v: "cosa:1", lab: "Cosa A→Z" }, { v: "cosa:-1", lab: "Cosa Z→A" },
+];
 
-function valAudit(v) {
+/* I numeri all'italiana (7,50 e non 7.5); un prezzo con due decimali e il simbolo dell'euro. */
+function valAudit(v, campo) {
   if (v === null || v === undefined || v === "") return "<i style='color:var(--tx3)'>(vuoto)</i>";
   if (Array.isArray(v)) return v.length ? esc(v.join(", ")) : "<i style='color:var(--tx3)'>(nessuno)</i>";
   if (v === true) return "sì";
   if (v === false) return "no";
+  if (typeof v === "number" && isFinite(v))
+    return campo === "prezzo"
+      ? esc(v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 4 })) + " €"
+      : esc(v.toLocaleString("it-IT", { maximumFractionDigits: 4 }));
   return esc(String(v));
+}
+const vuoto = v => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
+
+/* Minuscolo e senza accenti: «qualita» trova «qualità», «MARIO» trova «Mario». */
+const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/* Il testo in cui cerca il campo di ricerca: tutto cio' che la riga mostra, compresi i valori
+   di prima e di dopo (un prezzo, un nome di fornitore, un lotto). Calcolato una volta per riga. */
+function testoReg(x) {
+  if (x._t != null) return x._t;
+  const parti = [dtIT(String(x.quando)), x.chi, x.fonte === "env" ? "assistenza" : "",
+    AZIONI[x.azione] || x.azione, (AZ_PILL[x.azione] || [])[0], NOMI_ENT[x.entita] || x.entita,
+    x.etichetta, x.chiave];
+  const c = x.campi && typeof x.campi === "object" ? x.campi : {};
+  for (const k of Object.keys(c)) {
+    parti.push(CAMPI_IT[k] || k);
+    for (const v of [c[k] && c[k].da, c[k] && c[k].a])
+      parti.push(Array.isArray(v) ? v.join(" ") : v === true ? "sì" : v === false ? "no" : v);
+  }
+  return (x._t = piega(parti.filter(p => p != null && p !== "").join(" ")));
+}
+
+/* Le righe che passano ricerca e filtri, nell'ordine scelto. Ogni parola cercata deve
+   comparire (in qualunque campo): «mario prezzo» = le modifiche di Mario ai prezzi.
+   `quando` e' ISO in UTC, quindi l'ordine di stringa e' l'ordine nel tempo. A parita' di
+   chiave resta l'ordine del server (dal piu' recente): il sort di JS e' stabile. */
+function regVisibili() {
+  const R = S.reg, parole = piega(R.q).split(/\s+/).filter(Boolean);
+  const out = (R.righe || []).filter(x => (!R.tipo || x.entita === R.tipo) && (!R.chi || x.chi === R.chi)
+    && parole.every(p => testoReg(x).indexOf(p) >= 0));
+  const chiave = R.ord === "chi" ? (x => piega(x.chi))
+    : R.ord === "cosa" ? (x => piega((NOMI_ENT[x.entita] || x.entita) + " " + (x.etichetta || "")))
+    : (x => String(x.quando));
+  return out.sort((a, b) => { const ka = chiave(a), kb = chiave(b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * R.dir; });
+}
+
+/* "oggi" / "ieri" in ora italiana: e' il modo in cui si cerca una modifica appena fatta. */
+function giornoRel(g) {
+  const oggi = dtIT(new Date().toISOString()).slice(0, 10);
+  const ieri = dtIT(new Date(Date.now() - 864e5).toISOString()).slice(0, 10);
+  return g === oggi ? "oggi" : g === ieri ? "ieri" : "";
+}
+function cellaQuando(q) {
+  const t = dtIT(String(q)), g = t.slice(0, 10), o = t.slice(11), rel = giornoRel(g);
+  return "<b>" + esc(rel || g) + "</b>"
+    + (o || rel ? "<div class='sm' style='color:var(--tx3)'>" + esc(o) + (rel ? " · " + esc(g) : "") + "</div>" : "");
+}
+
+/* Una riga del registro. «Che cosa è cambiato» si legge campo per campo: il valore di prima
+   barrato, quello nuovo in grassetto. Un valore che prima non c'era non si barra: si scrive
+   solo quello nuovo. Una password resta mascherata dal server: qui si dice solo che e' cambiata. */
+function rigaReg(x) {
+  const c = x.campi && typeof x.campi === "object" ? x.campi : {};
+  const det = Object.keys(c).map(k => {
+    const v = c[k] || {};
+    const lab = "<span style='color:var(--tx3)'>" + esc(CAMPI_IT[k] || k) + "</span> ";
+    if (v.da === "***" && v.a === "***") return "<div style='margin:2px 0'>" + lab + "<b>cambiata</b></div>";
+    return "<div style='margin:2px 0'>" + lab
+      + (vuoto(v.da) ? "" : "<span style='color:var(--tx3);text-decoration:line-through'>" + valAudit(v.da, k) + "</span>"
+        + " <span style='color:var(--tx3)'>→</span> ")
+      + "<b>" + valAudit(v.a, k) + "</b></div>";
+  }).join("") || "<span style='color:var(--tx3)'>"
+    + (x.azione === "crea" ? "voce nuova" : x.azione === "cancella" ? "voce eliminata" : "—") + "</span>";
+  const az = AZ_PILL[x.azione];
+  const pill = az ? "<span class='pill" + (az[1] ? " " + az[1] + "'" : "' style='background:var(--panel2);color:var(--tx2);"
+    + "border:1px solid var(--line)'") + ">" + az[0] + "</span> " : esc(x.azione) + " · ";
+  return "<tr><td data-lab='Quando' style='white-space:nowrap;min-width:110px'>" + cellaQuando(x.quando) + "</td>"
+    + "<td data-lab='Chi'>" + esc(x.chi) + (x.fonte === "env" ? " <span class='mod'>assistenza</span>" : "")
+    + (x.livello ? "<div class='sm' style='color:var(--tx3)'>livello " + esc(x.livello) + "</div>" : "") + "</td>"
+    + "<td data-lab='Cosa'>" + pill + esc(NOMI_ENT[x.entita] || x.entita)
+    + (x.etichetta ? "<div style='margin-top:3px;font-weight:600'>" + esc(x.etichetta) + "</div>" : "") + "</td>"
+    + "<td data-lab='Che cosa è cambiato' style='font-size:12.5px;line-height:1.45;text-align:left'>" + det + "</td></tr>";
+}
+
+/* Intestazione cliccabile: un clic ordina, il secondo inverte. Su telefono le intestazioni non
+   si vedono (schedine), per questo l'ordine si sceglie anche dalla tendina. */
+function thOrd(k, lab) {
+  const R = S.reg, on = R.ord === k;
+  return "<th data-acc-reg-ord='" + k + "' style='cursor:pointer;user-select:none;white-space:nowrap'"
+    + " title='Ordina per " + esc(lab.toLowerCase()) + "'>" + esc(lab) + " <span style='color:"
+    + (on ? "var(--acc)" : "var(--tx3)") + "'>" + (on ? (R.dir < 0 ? "▼" : "▲") : "↕") + "</span></th>";
+}
+
+function regBarra(righe) {
+  const R = S.reg;
+  const conta = f => { const m = new Map(); for (const x of righe) { const k = f(x); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const opt = (v, lab, sel) => "<option value='" + esc(v) + "'" + (sel ? " selected" : "") + ">" + esc(lab) + "</option>";
+  const tipi = [...conta(x => x.entita)].sort((a, b) => b[1] - a[1]);
+  const chi = [...conta(x => x.chi)].sort((a, b) => piega(a[0]) < piega(b[0]) ? -1 : 1);
+  return "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px'>"
+    + "<input type='text' id='acc-reg-q' autocomplete='off' spellcheck='false' value='" + esc(R.q) + "'"
+    + " placeholder='Cerca: persona, scheda, prodotto, valore, data…' aria-label='Cerca nel registro'"
+    + " style='flex:1 1 260px;min-width:0'>"
+    + "<select id='acc-reg-tipo' aria-label='Tipo di modifica'>" + opt("", "Tutti i tipi", !R.tipo)
+    + tipi.map(([k, n]) => opt(k, (NOMI_ENT[k] || k) + " (" + n + ")", R.tipo === k)).join("") + "</select>"
+    + "<select id='acc-reg-chi' aria-label='Chi ha fatto la modifica'>" + opt("", "Tutte le persone", !R.chi)
+    + chi.map(([k, n]) => opt(k, k + " (" + n + ")", R.chi === k)).join("") + "</select>"
+    + "<select id='acc-reg-ord' aria-label='Ordine'>"
+    + ORDINI.map(o => opt(o.v, o.lab, o.v === R.ord + ":" + R.dir)).join("") + "</select>"
+    + "<button class='btn' id='acc-reg-agg' title='Rileggi il registro dal server'>↻ Aggiorna</button>"
+    + "</div>";
+}
+
+function regCorpo() {
+  const R = S.reg, tutte = R.righe || [], vis = regVisibili();
+  const filtri = !!(R.q.trim() || R.tipo || R.chi);
+  let h = "<div style='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 6px;font-size:12px;color:var(--tx3)'>"
+    + "<span>" + (filtri ? "<b style='color:var(--tx2)'>" + vis.length + "</b> di " : "") + tutte.length
+    + (tutte.length === 1 ? " modifica" : " modifiche")
+    + (tutte.length >= REG_LIMITE ? " (le ultime " + REG_LIMITE + " registrate)" : "") + "</span>"
+    + (filtri ? "<button class='btn' id='acc-reg-azzera' style='padding:3px 10px;font-size:11.5px'>Togli i filtri</button>" : "")
+    + "</div>";
+  if (!vis.length) return h + "<div style='padding:14px 0;color:var(--tx3)'>Nessuna modifica corrisponde alla ricerca.</div>";
+  const pag = vis.slice(0, R.mostra);
+  h += "<div class='tw'><table class='rsp'><thead><tr>" + thOrd("quando", "Quando") + thOrd("chi", "Chi")
+    + thOrd("cosa", "Cosa") + "<th style='text-align:left'>Che cosa è cambiato</th></tr></thead><tbody>"
+    + pag.map(rigaReg).join("") + "</tbody></table></div>";
+  const resto = vis.length - pag.length;
+  if (resto > 0) h += "<div style='margin-top:10px'><button class='btn' id='acc-reg-altre'>Mostra altre "
+    + Math.min(REG_PAGINA, resto) + " · ne restano " + resto + "</button></div>";
+  return h;
 }
 
 function registro() {
@@ -325,37 +465,59 @@ function registro() {
     + "<div class='sd'>Ogni salvataggio fatto dal gestionale, con chi l'ha fatto e cosa ha "
     + "cambiato. Non si può correggere né cancellare: è un registro, non un promemoria.</div>";
   const aperto = S.reg.aperto;
-  h += "<div class='card'><button class='btn' id='acc-reg-t'>"
+  h += "<div class='card' id='acc-reg'><button class='btn' id='acc-reg-t'>"
     + (aperto ? "Nascondi" : "Mostra le ultime modifiche") + "</button>";
   if (!aperto) return h + "</div>";
   if (S.reg.caricando && !S.reg.righe) return h + "<div style='padding:14px 0'>Carico…</div>";
   if (S.reg.errore) return h + "<div style='padding:14px 0;color:var(--bad)'>" + esc(S.reg.errore) + "</div>";
   const r = S.reg.righe || [];
   if (!r.length) return h + "<div style='padding:14px 0;color:var(--tx3)'>Nessuna modifica registrata.</div>";
-  h += "<div class='tw' style='margin-top:12px'><table class='rsp'><thead><tr>"
-    + "<th>Quando</th><th>Chi</th><th>Cosa</th><th>Che cosa è cambiato</th>"
-    + "</tr></thead><tbody>";
-  for (const x of r) {
-    const campi = x.campi && typeof x.campi === "object" ? Object.keys(x.campi) : [];
-    const det = campi.length
-      ? campi.map(k => "<div>" + esc(CAMPI_IT[k] || k) + ": " + valAudit(x.campi[k].da)
-          + " <span style='color:var(--tx3)'>→</span> <b>" + valAudit(x.campi[k].a) + "</b></div>").join("")
-      : "<span style='color:var(--tx3)'>—</span>";
-    h += "<tr><td data-lab='Quando' style='white-space:nowrap'>" + esc(dtIT(String(x.quando))) + "</td>"
-      + "<td data-lab='Chi'>" + esc(x.chi)
-      + (x.fonte === "env" ? " <span class='mod'>assistenza</span>" : "") + "</td>"
-      + "<td data-lab='Cosa'>" + esc(AZIONI[x.azione] || x.azione) + " · "
-      + esc(NOMI_ENT[x.entita] || x.entita)
-      + (x.etichetta ? "<div class='sm' style='color:var(--tx3)'>" + esc(x.etichetta) + "</div>" : "")
-      + "</td>"
-      + "<td data-lab='Che cosa è cambiato' class='sm'>" + det + "</td></tr>";
-  }
-  return h + "</tbody></table></div></div>";
+  return h + regBarra(r) + "<div id='acc-reg-corpo'>" + regCorpo() + "</div></div>";
+}
+
+/* Ridisegna solo l'elenco: il campo di ricerca resta quello di prima, col cursore dentro. */
+function ridisegnaReg() {
+  const c = document.getElementById("acc-reg-corpo");
+  if (!c) return dipingi();
+  c.innerHTML = regCorpo();
+  agganciaCorpoReg();
+}
+function agganciaRegistro() {
+  const R = S.reg;
+  const q = document.getElementById("acc-reg-q");
+  if (q) q.oninput = () => { R.q = q.value; R.mostra = REG_PAGINA; ridisegnaReg(); };
+  const sel = (id, f) => {
+    const el = document.getElementById(id);
+    if (el) el.onchange = () => { f(el.value); R.mostra = REG_PAGINA; ridisegnaReg(); };
+  };
+  sel("acc-reg-tipo", v => { R.tipo = v; });
+  sel("acc-reg-chi", v => { R.chi = v; });
+  sel("acc-reg-ord", v => { const p = v.split(":"); R.ord = p[0]; R.dir = +p[1] < 0 ? -1 : 1; });
+  const agg = document.getElementById("acc-reg-agg");
+  if (agg) agg.onclick = () => { R.righe = null; dipingi(); caricaRegistro(); };
+  agganciaCorpoReg();
+}
+function agganciaCorpoReg() {
+  const c = document.getElementById("acc-reg-corpo");
+  if (!c) return;
+  const R = S.reg;
+  c.querySelectorAll("[data-acc-reg-ord]").forEach(th => th.onclick = () => {
+    const k = th.dataset.accRegOrd;
+    if (R.ord === k) R.dir = -R.dir;
+    else { R.ord = k; R.dir = k === "quando" ? -1 : 1; }
+    const o = document.getElementById("acc-reg-ord");
+    if (o) o.value = R.ord + ":" + R.dir;
+    ridisegnaReg();
+  });
+  const altre = document.getElementById("acc-reg-altre");
+  if (altre) altre.onclick = () => { R.mostra += REG_PAGINA; ridisegnaReg(); };
+  const azz = document.getElementById("acc-reg-azzera");
+  if (azz) azz.onclick = () => { R.q = ""; R.tipo = ""; R.chi = ""; R.mostra = REG_PAGINA; dipingi(); };
 }
 
 function caricaRegistro() {
   S.reg.caricando = true;
-  fetch("/api/audit?limite=100", { credentials: "same-origin" })
+  fetch("/api/audit?limite=" + REG_LIMITE, { credentials: "same-origin" })
     .then(r => {
       if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
       return r.json().catch(() => ({})).then(j => {
@@ -388,9 +550,10 @@ function aggancia() {
     S.reg.aperto = !S.reg.aperto;
     /* Si ricarica ogni volta che si apre, non solo la prima: un registro mostrato dalla
        cache di dieci minuti prima nasconderebbe proprio la modifica che si sta cercando. */
-    if (S.reg.aperto) { S.reg.righe = null; dipingi(); caricaRegistro(); }
+    if (S.reg.aperto) { S.reg.righe = null; S.reg.mostra = REG_PAGINA; dipingi(); caricaRegistro(); }
     else dipingi();
   };
+  agganciaRegistro();
 
   const rip = document.getElementById("acc-riprova");
   if (rip) rip.onclick = () => { S.errore = null; carica(); dipingi(); };

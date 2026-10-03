@@ -186,7 +186,7 @@ V.tracciabilita = function () {
   if (!_stato.vistaForm) {
     var _WM = window.MEDUZA;
     if (_WM) {
-      /* Se l'utente seleziona un preset (Giorno, 7 gg, 30 gg, Trimestre, 12 mesi, Tutto)
+      /* Se l'utente seleziona un preset (Giorno, 7 gg, 30 gg, Trimestre, Semestre, 12 mesi, Tutto)
          oppure imposta un intervallo personalizzato Da/A nel pannello date superiore,
          la tracciabilità filtra e mostra solo i preparati compresi nel range. */
       var custRng = _WM.getCustom && _WM.getCustom();
