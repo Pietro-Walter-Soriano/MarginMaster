@@ -5,7 +5,7 @@
 
 ## Stato (2026-10-03)
 1. **D-079 + D-080 in produzione dal 03/10 19:37** (`2ca27b3`, contratto **`112ca64e68e8`**, payload 17:29): Semestre, Registro modifiche cercabile, macro ATTREZZATURE E MATERIALI (Attrezzature = ex Cespiti, Materiali = ex Non food) e MARKETING E COMUNICAZIONE, Materiale di consumo, Utensili e piccola attrezzatura, spiaggia unificata, ricotta/pecora fuori dai cespiti, **coerenza col fornitore** (profilo su tutte le righe tranne finanziarie e tecniche): 87 profili su 361 fornitori (62 F&B, 25 materiali), 118 righe spostate (2.759 €), 353 dedotte (9.049 €), Non classificato 4,6% (era 5,3%). Elenco in `classificate.json` · `coerenza_fornitori.esempi`.
-1b. **🔶 D-083 pushato, build FERMO al cancello 4/5 (schema):** colonna `prezzi_base.massimo` (prezzo massimo d'acquisto di frutta e verdura). **Sul Pi:** `pull` → `sync.js --schema --url="$DATABASE_URL_UNPOOLED"` → `sync.js --schema` (locale) → `check_acid.js` → redeploy. Contratto invariato.
+1b. **D-083 in produzione dal 04/10 12:56** (`654d5d5`): prezzo massimo d'acquisto di frutta e verdura, colonna `prezzi_base.massimo` su Neon e sul locale del Pi, `check_acid` 22/22 sul Pi.
 2. **Dati:** 8.054 fatture su Neon, payload delle 4 finestre del 03/10 17:29 al contratto `112ca64e68e8`.
 3. **Accessi (D-072/073/074):** LV1 dirigente, LV2/LV3 con 5 permessi. **Walter entra sempre con `meduza`** (LV1 fisso, fuori dal pannello). **Tony NON è ancora su Neon:** Walter lo crea dal pannello. Registro modifiche append-only (`audit`, stessa transazione del dato), dal 03/10 con ricerca, filtri e ordine. ⚠️ Schede di tracciabilità salvate prima del 30/09: date forse spostate di un giorno (fix `isoLocale`), da far verificare.
 4. **In produzione dal 30/09:** «Apri fattura» dall'XML originale (D-075, `fattura_documento`, allegati restano sul Pi), Articoli e Alert snelliti (D-076), riquadri Alert con «i» e «Da chiamare» corretto (D-077; stesso difetto ancora in `alertAlti` del Cruscotto e nella spia del cockpit, da correggere con ok), 23 correzioni del cliente come regole (D-078).
@@ -19,6 +19,7 @@ git push origin main                                  # codice: pubblica da sé 
 ```
 - **Classificazione / contratto:** push (build fermo al 5/5) → Pi: `pull` + `check_merceo` + `riclassifica` + `sync --url` → redeploy (API Vercel). `api/_lib/contratto.json` si rigenera con `web_guscio.js` e si committa insieme.
 - **Tabelle nuove in `schema.sql`:** prima `sync.js --schema --url=…`, poi il push (altrimenti `check_schema_db` ferma il deploy).
+- **⚠️ Con `.env.local` caricato nell'ambiente (`set -a; . ./.env.local`) `sync.js` senza `--url` va su `DATABASE_URL`, cioè Neon (pooler), non sul locale** (`url()` in sync.js guarda prima l'ambiente). Sul Pi si passa sempre `--url="$DATABASE_URL_LOCAL"` o `--url="$DATABASE_URL_UNPOOLED"`. Il notturno lo fa già.
 - `DATABASE_URL` = pooler · `DATABASE_URL_UNPOOLED` = diretta. Sonda: `bash scripts/sonda_prod.sh 2 24m` (Pi).
 - VS Code non ha `data/` né credenziali DB: i check sul reale (`check_merceo` [3], `check_carico`, `check_ingest`) girano solo sul Pi.
 
