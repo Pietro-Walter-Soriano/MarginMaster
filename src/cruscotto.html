@@ -363,6 +363,9 @@ table.tal td:first-child{min-width:190px;max-width:330px}
 /* blocchi richiudibili: il metodo serve a DIFENDERE il numero dopo averlo visto, non
    a precederlo. <details> nativo = nessuno stato JS da risincronizzare a ogni render. */
 .dt{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-top:12px}
+/* Righe nascoste da un filtro (`hidden`): sotto i 640px le tabelle diventano schedine con
+   `tr{display:block}`, che vincerebbe sul [hidden] del browser e le farebbe ricomparire. */
+tr[hidden],[data-fq][hidden],[data-filtro-vuoto][hidden]{display:none!important}
 /* Albero della merceologia (Articoli): una riga per voce, a COLORI ALTERNI sulle righe che si
    vedono (la classe z1 la mette zebraAlbero in views3.js). Etichetta e importo stanno ai due capi
    della riga: il colore della riga li tiene insieme (03/10, richiesta del cliente). */

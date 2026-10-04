@@ -481,6 +481,7 @@ let AL_ATT = "attivi";
  * tiene ferma la scelta mentre le date cambiano. */
 const CFR_SEL = [];          // [{ k, prodotto, fornitore, unita }] nell'ordine in cui li hai scelti
 const CFR_PAGINA = 200;      // la lista dei suggerimenti si allunga scorrendo, non si tronca
+let CFR_CAT = "";            // categoria o sottocategoria della ricerca (04/10), come AL_FILTRI
 
 const piegaCfr = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const chiaveCfr = (nome, fornitore, um) => String(nome).toUpperCase() + "|" + (fornitore || "") + "|" + um;
@@ -517,17 +518,115 @@ function tappeConfronto(x) {
   return out;
 }
 
+/* ============ RICERCA IN OGNI SEZIONE DI ALERT PREZZI (04/10, richiesta del cliente) ============
+ * Una barra per sezione: un campo unico per prodotto o fornitore, e una tendina categoria ›
+ * sottocategoria fatta SOLO di quelle presenti nella sezione (una voce che non trova niente non
+ * si offre). Filtra le righe gia' disegnate (attributi data-fq/fc/fs), senza ridisegnare: il
+ * cursore resta nel campo. Lo stato vive qui, come AL_ATT: cambiando periodo la ricerca resta. */
+/* id sezione -> { q, cat }, con cat = "" | "c:<cat>" | "s:<cat>|<sub>". Separatore "|" e non un
+   carattere NUL: in un attributo HTML il NUL diventa U+FFFD e la scelta non tornerebbe uguale. */
+const AL_FILTRI = {};
+let _catRighe = null;
+/* Categoria e sottocategoria di una serie degli alert (descrizione in fattura + fornitore), dalle
+   righe di acquisto: il payload degli alert porta al piu' la categoria. Una volta per sessione. */
+function catDiRiga(desc, forn) {
+  if (!_catRighe) {
+    _catRighe = new Map();
+    for (const r of M2.righeIn({ from: "0000-01-01", to: "9999-12-31" })) {
+      const k = String(r.descrizione || r.prodotto || "").toUpperCase() + "|" + (r.fornitore || "");
+      if (!_catRighe.has(k)) _catRighe.set(k, { cat: r.categoria || "Non classificato", sub: r.sottocategoria || null });
+    }
+  }
+  return _catRighe.get(String(desc || "").toUpperCase() + "|" + (forn || "")) || { cat: null, sub: null };
+}
+function attrFiltro(prodotto, fornitore, cat, sub, altro) {
+  return "data-fq='" + escA(piegaCfr([prodotto, fornitore, altro].filter(Boolean).join(" "))) + "'"
+    + " data-fc='" + escA(cat || "") + "' data-fs='" + escA(sub || "") + "'";
+}
+/* La tendina: categorie con le loro sottocategorie, nell'ordine di quante righe hanno. */
+function opzioniCategorie(voci, scelta, tutte) {
+  const cats = new Map();
+  for (const x of voci) {
+    if (!x.cat) continue;
+    const c = cats.get(x.cat) || { n: 0, subs: new Map() };
+    c.n++;
+    if (x.sub) c.subs.set(x.sub, (c.subs.get(x.sub) || 0) + 1);
+    cats.set(x.cat, c);
+  }
+  const opt = (val, lab) => "<option value='" + escA(val) + "'" + (val === scelta ? " selected" : "") + ">" + esc(lab) + "</option>";
+  let h = opt("", tutte || "Tutte le categorie");
+  for (const [c, x] of [...cats].sort((a, b) => b[1].n - a[1].n)) {
+    const e = M2.emoCat ? M2.emoCat(c) : "";
+    h += opt("c:" + c, (e ? e + " " : "") + c + " (" + x.n + ")");
+    for (const [s, n] of [...x.subs].sort((a, b) => b[1] - a[1])) {
+      const es = M2.emoSub ? M2.emoSub(s) : "";
+      h += opt("s:" + c + "|" + s, "\u00a0\u00a0\u00a0\u21b3 " + (es ? es + " " : "") + s + " (" + n + ")");
+    }
+  }
+  return h;
+}
+function barraFiltro(id, voci) {
+  const st = AL_FILTRI[id] || {};
+  return "<div class='al-filtro' data-filtro='" + escA(id) + "' style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px'>"
+    + "<input type='text' data-filtro-q autocomplete='off' spellcheck='false' value='" + escA(st.q || "") + "'"
+    + " placeholder='Cerca prodotto o fornitore\u2026' aria-label='Cerca prodotto o fornitore' style='flex:1 1 240px;min-width:0'>"
+    + "<select data-filtro-cat aria-label='Categoria o sottocategoria'>" + opzioniCategorie(voci, st.cat || "") + "</select>"
+    + "<span class='p sm' data-filtro-n></span></div>"
+    + "<div class='sd' data-filtro-vuoto hidden>Nessun prodotto della sezione corrisponde alla ricerca.</div>";
+}
+/* Le righe della sezione che passano: ogni parola nel nome o nel fornitore, e la categoria. Se il
+   filtro e' attivo e una riga che passa sta in un riquadro chiuso («gli altri prodotti»), si apre. */
+function applicaFiltro(box) {
+  const id = box.dataset.filtro, st = AL_FILTRI[id] || { q: "", cat: "" };
+  const sez = box.closest(".sez") || box.parentElement;
+  const parole = piegaCfr(st.q).split(/\s+/).filter(Boolean);
+  const cat = st.cat || "";
+  const c = cat.startsWith("c:") ? cat.slice(2) : cat.startsWith("s:") ? cat.slice(2).split("|")[0] : "";
+  const s = cat.startsWith("s:") ? cat.slice(2).split("|")[1] : "";
+  const attivo = !!(parole.length || c);
+  let tot = 0, vis = 0;
+  sez.querySelectorAll("[data-fq]").forEach(el => {
+    tot++;
+    const ok = parole.every(p => el.dataset.fq.indexOf(p) >= 0) && (!c || el.dataset.fc === c) && (!s || el.dataset.fs === s);
+    el.hidden = !ok;
+    if (ok) vis++;
+  });
+  if (attivo) sez.querySelectorAll("details.dt").forEach(d => { if (d.querySelector("[data-fq]:not([hidden])")) d.open = true; });
+  const n = box.querySelector("[data-filtro-n]");
+  if (n) n.textContent = attivo ? vis + " di " + tot : "";
+  const vuoto = box.nextElementSibling;
+  if (vuoto && vuoto.hasAttribute("data-filtro-vuoto")) vuoto.hidden = !(attivo && !vis);
+}
+function agganciaFiltri() {
+  document.querySelectorAll(".al-filtro").forEach(box => {
+    const id = box.dataset.filtro;
+    const st = AL_FILTRI[id] || (AL_FILTRI[id] = { q: "", cat: "" });
+    const q = box.querySelector("[data-filtro-q]"), sel = box.querySelector("[data-filtro-cat]");
+    if (q) q.oninput = () => { st.q = q.value; applicaFiltro(box); };
+    if (sel) sel.onchange = () => { st.cat = sel.value; applicaFiltro(box); };
+    /* una categoria scelta che nel periodo nuovo non c'e' piu' torna «tutte» */
+    if (sel && st.cat && sel.value !== st.cat) st.cat = "";
+    applicaFiltro(box);
+  });
+}
+
 /* Tutti gli articoli che contengono OGNI parola cercata (nome, fornitore, categoria), senza
-   accenti. Prima chi comincia con la prima parola, poi per spesa nel periodo. */
-function cercaConfronto(idx, q) {
+   accenti. Prima chi comincia con la prima parola, poi per spesa nel periodo. Con `cat` (stessa
+   forma di AL_FILTRI) solo gli articoli di quella categoria o sottocategoria; con la sola
+   categoria e nessuna parola, tutti i suoi articoli. */
+function cercaConfronto(idx, q, cat) {
   const parole = piegaCfr(q).split(/\s+/).filter(Boolean);
-  if (!parole.length) return [];
+  const c = cat && cat.startsWith("c:") ? cat.slice(2) : cat && cat.startsWith("s:") ? cat.slice(2).split("|")[0] : "";
+  const s = cat && cat.startsWith("s:") ? cat.slice(2).split("|")[1] : "";
+  if (!parole.length && !c) return [];
   const out = [];
   for (const x of idx.values()) {
+    if (c && (x.categoria || "Non classificato") !== c) continue;
+    if (s && x.sottocategoria !== s) continue;
     const t = x._t || (x._t = piegaCfr(x.prodotto + " " + x.fornitore + " " + (x.categoria || "") + " " + (x.sottocategoria || "")));
     if (parole.every(p => t.indexOf(p) >= 0)) out.push(x);
   }
-  const p0 = parole[0], inizia = x => piegaCfr(x.prodotto).indexOf(p0) === 0 ? 1 : 0;
+  const p0 = parole[0] || "", inizia = x => p0 && piegaCfr(x.prodotto).indexOf(p0) === 0 ? 1 : 0;
   return out.sort((a, b) => (inizia(b) - inizia(a)) || (b.tot - a.tot));
 }
 
@@ -804,6 +903,7 @@ V.alert = function () {
     + "<button id='" + cfrId + "-reset' style='padding:6px 14px;font:inherit;font-size:13px;"
     + "border:1px solid var(--brd,#e5e7eb);border-radius:6px;background:none;color:var(--tx2);"
     + "cursor:pointer'>Svuota</button>"
+    + "<select id='" + cfrId + "-cat' aria-label='Categoria o sottocategoria' title='Cerca solo in una categoria o sottocategoria'></select>"
     + "</div>"
     + "<div id='" + cfrId + "-tags' style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px'></div>"
     + "</div>"
@@ -834,7 +934,8 @@ V.alert = function () {
     h += sezApre("Variazioni rispetto al prezzo-base — " + esc(labFinestra),
         num(conBase.length) + " prodott" + (conBase.length === 1 ? "o" : "i"), "al-base")
       + "<div class='sd'>I prezzi di riferimento si impostano nella sezione "
-      + "<b>Acquisti per merceologia</b>, colonna <i>Base \u20ac</i> di ogni articolo.</div>";
+      + "<b>Acquisti per merceologia</b>, colonna <i>Base \u20ac</i> di ogni articolo.</div>"
+      + barraFiltro("al-base", conBase.map(x => catDiRiga(x.prodotto, x.fornitore)));
 
     conBase.forEach((x, xi) => {
       const k = x.prodotto + "|" + x.fornitore + "|" + (x.unita || "");
@@ -853,7 +954,8 @@ V.alert = function () {
       const impattoR = base > 0 ? (prezzoAttuale - base) / base * euroFinestra : 0;
 
       const sep = xi > 0 ? "border-top:1px solid var(--brd,#e5e7eb);margin-top:18px;padding-top:14px;" : "margin-top:10px;";
-      h += "<div style='" + sep + "'>"
+      const cb = catDiRiga(x.prodotto, x.fornitore);
+      h += "<div style='" + sep + "' " + attrFiltro(x.prodotto, x.fornitore, cb.cat, cb.sub) + ">"
         + "<div style='display:flex;align-items:baseline;gap:8px;margin-bottom:4px'>"
         + "<span style='font-weight:600;font-size:13.5px'>" + esc(x.prodotto) + "</span>"
         + "<span class='p' style='font-size:12px'>" + esc(x.fornitore) + "</span>"
@@ -972,7 +1074,9 @@ V.alert = function () {
     };
     const fuoriMax = verdVis.filter(s => s.max && s.ult.p - s.max > 0.005);
     const oltreMaxTot = verdVis.reduce((t, s) => t + (s.max ? s.extraMax : 0), 0);
-    const rigaV = (s, i) => ({ _cls: s.max && s.ult.p - s.max > 0.005 ? "rw" : "", c: [
+    const catV = s => catDiRiga(s.prodotto, s.fornitore).cat || "Ortofrutta";
+    const rigaV = (s, i) => ({ _cls: s.max && s.ult.p - s.max > 0.005 ? "rw" : "",
+      rowAttr: attrFiltro(s.prodotto, s.fornitore, catV(s), s.sub, s.nome), c: [
       "<b>" + esc(s.prodotto) + "</b> <span class='p'>" + esc(s.unita) + "</span>",
       "<span class='p'>" + esc(s.fornitore) + "</span>",
       "<b>" + eur(s.base, 3) + "</b><div class='p sm'>"
@@ -1005,6 +1109,7 @@ V.alert = function () {
             + (oltreMaxTot > 0.005 ? " · nel periodo hai pagato <b>" + eur(oltreMaxTot, 2) + "</b> oltre i massimi fissati" : "")
             + (fuoriMax.length ? ": " + fuoriMax.slice(0, 6).map(s => esc(s.prodotto)).join(", ") + (fuoriMax.length > 6 ? "…" : "") : "")
             + "</div>" : "")
+      + barraFiltro("al-verd", verdVis.map(s => ({ cat: catV(s), sub: s.sub })))
       + tbl(headV, verdVis.slice(0, TOPV).map(rigaV), "tal")
       + (verdVis.length > TOPV
           ? "<details class='dt' style='margin-top:10px'><summary>"
@@ -1064,8 +1169,9 @@ V.alert = function () {
       + "probabile un <b>errore di fatturazione</b>, un <b>cambio di confezione non dichiarato</b> o un "
       + "<b>articolo diverso con la stessa descrizione</b>. Da chiedere citando i numeri di fattura, "
       + "non da contestare come aumento.</div>"
+      + barraFiltro("al-sosp", sosp.map(x => catDiRiga(x.prodotto, x.fornitore)))
       + tbl(["Prodotto", "Fornitore", "Da", "A", "Var.", "Q.t\u00e0", "Fatture", "idSdi"],
-          sosp.map(x => ({ c: [
+          sosp.map(x => { const cs = catDiRiga(x.prodotto, x.fornitore); return { rowAttr: attrFiltro(x.prodotto, x.fornitore, cs.cat, cs.sub), c: [
             "<b>" + esc(x.prodotto) + "</b>" + (x.um_mancante ? "" : " <span class='p'>" + esc(x.unita) + "</span>") + ambPill(x),
             "<span class='p'>" + esc(x.fornitore) + "</span>",
             eur(x.prezzo_iniziale, 3) + "<div class='p sm'>" + esc(x.data_iniziale ? dIT(x.data_iniziale) : "") + "</div>",
@@ -1073,7 +1179,7 @@ V.alert = function () {
             "<b class='dn'>" + (x.scostamento_pct > 0 ? "+" : "") + num(x.scostamento_pct, 1) + "%</b>",
             "<span class='p'>" + num(x.qty_iniziale, 2) + " \u2192 " + num(x.qty_attuale, 2) + "</span>",
             "<span class='p sm'>" + esc(x.fattura_iniziale || "n/d") + " \u2192 " + esc(x.fattura_attuale || "n/d") + "</span>",
-            sdiCell(x)] })))
+            sdiCell(x)] }; }))
       + SEZ_CHIUDE;
   }
 
@@ -1108,6 +1214,9 @@ V.alert = function () {
         + " La soglia \u00e8 ancorata all'<b>ultima fattura</b>, non a oggi: cos\u00ec la stessa riga non "
         + "cambia scheda a mezzanotte senza che un dato sia cambiato.";
     }
+
+    /* ---- ricerca in ogni sezione (04/10) ---- */
+    agganciaFiltri();
 
     /* ---- prezzo massimo di frutta e verdura (D-083): si salva lasciando il campo o con Invio ---- */
     document.querySelectorAll("input[data-max-k]").forEach(el => {
@@ -1283,11 +1392,18 @@ V.alert = function () {
         sug.insertAdjacentHTML("beforeend", hits.slice(mostrati, fine).map((x, j) => riga(x, mostrati + j)).join(""));
         mostrati = fine;
       }
+      const selCat = document.getElementById(cfrId + "-cat");
+      if (selCat) {
+        selCat.innerHTML = opzioniCategorie([...idx.values()].map(x => ({ cat: x.categoria || "Non classificato", sub: x.sottocategoria })),
+          CFR_CAT, "Tutte le categorie");
+        if (selCat.value !== CFR_CAT) CFR_CAT = "";
+        selCat.onchange = () => { CFR_CAT = selCat.value; aggiornaSug(inp.value); if (CFR_CAT) inp.focus(); };
+      }
       function aggiornaSug(q) {
-        const tutti = cercaConfronto(idx, q);
+        const tutti = cercaConfronto(idx, q, CFR_CAT);
         hits = tutti.filter(x => scelto(x.k)).concat(tutti.filter(x => !scelto(x.k)));
         mostrati = 0;
-        if (!String(q || "").trim()) { sug.style.display = "none"; return; }
+        if (!String(q || "").trim() && !CFR_CAT) { sug.style.display = "none"; return; }
         sug.innerHTML = "<div class='p sm' style='padding:6px 12px;border-bottom:1px solid var(--brd,#e5e7eb)'>"
           + (hits.length ? num(hits.length) + (hits.length === 1 ? " articolo" : " articoli") + " nel periodo scelto"
             : "Nessun articolo acquistato nel periodo scelto corrisponde") + "</div>";
@@ -1310,7 +1426,7 @@ V.alert = function () {
 
       inp.oninput = () => aggiornaSug(inp.value);
       inp.onblur  = () => setTimeout(() => { sug.style.display = "none"; }, 150);
-      inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
+      inp.onfocus = () => { if (inp.value || CFR_CAT) aggiornaSug(inp.value); };
       if (clr) clr.onclick = () => { inp.value = ""; sug.style.display = "none"; };
       if (reset) reset.onclick = () => {
         CFR_SEL.length = 0; aggiornaTags(); aggiornaRis(); inp.value = "";

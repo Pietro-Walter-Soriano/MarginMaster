@@ -1,7 +1,7 @@
 
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (83 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (84 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-03)
 1. **D-079 + D-080 in produzione dal 03/10 19:37** (`2ca27b3`, contratto **`112ca64e68e8`**, payload 17:29): Semestre, Registro modifiche cercabile, macro ATTREZZATURE E MATERIALI (Attrezzature = ex Cespiti, Materiali = ex Non food) e MARKETING E COMUNICAZIONE, Materiale di consumo, Utensili e piccola attrezzatura, spiaggia unificata, ricotta/pecora fuori dai cespiti, **coerenza col fornitore** (profilo su tutte le righe tranne finanziarie e tecniche): 87 profili su 361 fornitori (62 F&B, 25 materiali), 118 righe spostate (2.759 €), 353 dedotte (9.049 €), Non classificato 4,6% (era 5,3%). Elenco in `classificate.json` · `coerenza_fornitori.esempi`.
