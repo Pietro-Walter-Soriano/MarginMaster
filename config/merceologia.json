@@ -21,6 +21,7 @@
       "Ortofrutta": "CIBO",
       "Farine e pasta": "CIBO",
       "Pane e prodotti da forno": "CIBO",
+      "Piatti pronti": "CIBO",
       "Gelateria e dessert": "CIBO",
       "Drogheria": "CIBO",
       "Bevande": "BEVANDE",
@@ -60,6 +61,7 @@
       "Ortofrutta": "🥬",
       "Farine e pasta": "🍝",
       "Pane e prodotti da forno": "🥖",
+      "Piatti pronti": "🍕",
       "Gelateria e dessert": "🍨",
       "Drogheria": "🫙",
       "Bevande": "🍷",
@@ -152,7 +154,10 @@
       "Senza valore economico": "⬜",
       "Pesce surgelato": "🧊",
       "Pasta surgelata": "❄️",
-      "Utensili e piccola attrezzatura": "🥄"
+      "Utensili e piccola attrezzatura": "🥄",
+      "Pizze e piatti pronti": "🍕",
+      "Agnello e altre carni": "🐑",
+      "Pasti e ristorazione": "🍴"
     }
   },
   "gruppi": {
@@ -164,7 +169,10 @@
     "senza_dettaglio": [
       "Senza valore economico",
       "Grafica e stampa",
-      "Utensili e piccola attrezzatura"
+      "Utensili e piccola attrezzatura",
+      "Pizze e piatti pronti",
+      "Agnello e altre carni",
+      "Pasti e ristorazione"
     ],
     "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
     "regole": [
@@ -3363,6 +3371,66 @@
         "sottocategoria": "Ortaggi da foglia",
         "classe": "merce",
         "perche": "cime di rapa; CIME come parola prenderebbe anche le cime (corde) del lido"
+      },
+      "FRIZZANTE": {
+        "categoria": "Bevande",
+        "sottocategoria": "Acque minerali",
+        "classe": "merce",
+        "perche": "acqua frizzante di Simple srl; FRIZZANTE come parola prenderebbe anche i vini frizzanti"
+      },
+      "NATURALE": {
+        "categoria": "Bevande",
+        "sottocategoria": "Acque minerali",
+        "classe": "merce",
+        "perche": "acqua naturale di Simple srl; NATURALE come parola e' ovunque"
+      },
+      "DIAVOLA": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "perche": "pizza «DIAVOLA» di Simple srl; come parola DIAVOLA prenderebbe anche altro"
+      },
+      "DISINVOLTA": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "perche": "pizza «DISINVOLTA» di Simple srl; come parola DISINVOLTA prenderebbe anche altro"
+      },
+      "MARGHERITA": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "perche": "pizza «MARGHERITA» di Simple srl; come parola MARGHERITA prenderebbe anche altro"
+      },
+      "REGINA MARGH": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "perche": "pizza «REGINA MARGH» di Simple srl; come parola REGINA MARGH prenderebbe anche altro"
+      },
+      "TRANESE": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "perche": "pizza «TRANESE» di Simple srl; come parola TRANESE prenderebbe anche altro"
+      },
+      "FLACO BURGER": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "perche": "panino di Simple srl"
+      },
+      "DOCI": {
+        "categoria": "Gelateria e dessert",
+        "sottocategoria": "Dessert pronti",
+        "classe": "merce",
+        "perche": "«doci» = dolci, de I Masanielli; DOCI come parola non si sa cosa prenderebbe"
+      },
+      "BROOKLYN": {
+        "categoria": "Drogheria",
+        "sottocategoria": "Snack e frutta secca",
+        "classe": "merce",
+        "perche": "chewing gum Brooklyn (Panda Italia); BROOKLYN come parola e' anche un nome di locale o di menu"
       }
     }
   },
@@ -4075,6 +4143,22 @@
       ]
     },
     {
+      "categoria": "Servizi",
+      "sottocategoria": "Pasti e ristorazione",
+      "classe": "servizio",
+      "any": [
+        "CENA AZIENDALE",
+        "MENU FISSO",
+        "MENU FAVOLOSO",
+        "MENU PRANZO",
+        "COPERTI",
+        "PASTI",
+        "PRIMO CHEF",
+        "ANTIPASTI DI STAGIONE"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Sottocategoria nuova: pranzi e cene pagati a un ristorante (menu, coperti, pasti). Sono un servizio, non merce: nessuno li mette in magazzino."
+    },
+    {
       "categoria": "Pesce",
       "sottocategoria": "Molluschi cefalopodi",
       "classe": "merce",
@@ -4208,13 +4292,14 @@
         "SARDE",
         "PAGRO",
         "SGALLINELLA",
-        "GALLINELLA"
+        "GALLINELLA",
+        "LATTERINI"
       ],
       "non": [
         "FILETTI DI ORATA",
         "FILETTI IQF"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PAGRO, SGALLINELLA, GALLINELLA."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PAGRO, SGALLINELLA, GALLINELLA. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: LATTERINI."
     },
     {
       "categoria": "Pesce",
@@ -4253,9 +4338,11 @@
         "OMBRINA",
         "CERNIA",
         "PEZZOGNA",
-        "SUSHI"
+        "SUSHI",
+        "SALM",
+        "SOCKEYE"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: SUSHI."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: SUSHI. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: SALM, SOCKEYE."
     },
     {
       "categoria": "Pesce",
@@ -4298,8 +4385,13 @@
         "CHIANINA",
         "PRIME KG",
         "TOMAHAWK",
-        "PICANHA"
-      ]
+        "PICANHA",
+        "ASADO",
+        "BRISKET",
+        "RIBEYE",
+        "RIB EYE"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: ASADO, BRISKET, RIBEYE, RIB EYE."
     },
     {
       "categoria": "Carne",
@@ -4406,9 +4498,15 @@
         "SPIANATA DOLCE",
         "SPIANATA PICCANTE",
         "SPIANATA ROMANA",
-        "SPIANATA CALABRA"
+        "SPIANATA CALABRA",
+        "MAIALIN*",
+        "MAIALE",
+        "SUIN",
+        "PR CRUDO",
+        "CRUDO DOLCE",
+        "FERRARINI"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: BACON, COTECHIN*, ZAMPONE, MARTINESE, SPIANATA DOLCE, SPIANATA PICCANTE, SPIANATA ROMANA, SPIANATA CALABRA."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: BACON, COTECHIN*, ZAMPONE, MARTINESE, SPIANATA DOLCE, SPIANATA PICCANTE, SPIANATA ROMANA, SPIANATA CALABRA. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: MAIALIN*, MAIALE, SUIN, PR CRUDO, CRUDO DOLCE, FERRARINI."
     },
     {
       "categoria": "Carne",
@@ -4423,6 +4521,19 @@
         "ZAMPINA"
       ],
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: SALSICC*, ZAMPINA."
+    },
+    {
+      "categoria": "Carne",
+      "sottocategoria": "Agnello e altre carni",
+      "classe": "merce",
+      "any": [
+        "AGNELL*",
+        "CAPRETT*",
+        "CONIGLI*",
+        "OVINO",
+        "OVINI"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Sottocategoria nuova: agnello, capretto, coniglio non sono bovino, avicolo o suino."
     },
     {
       "categoria": "Latticini",
@@ -4455,7 +4566,9 @@
         "CACIOCAVALLO",
         "PECORINO",
         "PADANO",
-        "CACIO CAVALLO"
+        "CACIO CAVALLO",
+        "GRANA PAD",
+        "GRANA"
       ],
       "non": [
         "CL 75",
@@ -4464,7 +4577,7 @@
         "VIGNA QUADRA"
       ],
       "non_perche": "'PECORINO' e' anche un VITIGNO: sul corpus 3 forme su 25 sono vino (PECORINO PATCH WINE ORSOGNA CL. 75, 1.383 EUR + 976 EUR + IAVA PECORINO BIO CL. 75). Senza queste guardie il token portava 2.448 EUR di vino nei formaggi. Le guardie sono state misurate: non escludono NESSUN formaggio stagionato gia' classificato.",
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: CACIO CAVALLO."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: CACIO CAVALLO. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: GRANA PAD, GRANA."
     },
     {
       "categoria": "Latticini",
@@ -4483,9 +4596,10 @@
         "PECORA SALATA",
         "CACIOTT*",
         "CACIORICOTT*",
-        "MASCARPONE"
+        "MASCARPONE",
+        "PHILADELPHIA"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: MASCARPONE."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: MASCARPONE. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: PHILADELPHIA."
     },
     {
       "categoria": "Latticini",
@@ -4542,9 +4656,13 @@
         "BIETOL*",
         "CICORIE",
         "PUNTARELL*",
-        "RAPE"
+        "RAPE",
+        "RADICCHI*",
+        "VALERIANELLA",
+        "VALERIANA",
+        "SALICORNIA"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: BIETOL*, CICORIE, PUNTARELL*, RAPE.",
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: BIETOL*, CICORIE, PUNTARELL*, RAPE. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: RADICCHI*, VALERIANELLA, VALERIANA, SALICORNIA.",
       "non": [
         "RAPE ROSSE"
       ],
@@ -4568,17 +4686,19 @@
         "FAVE",
         "ZUCCA",
         "CARCIOF*",
-        "CAVOLFIOR*"
+        "CAVOLFIOR*",
+        "PANOCCHIA"
       ],
       "non": [
         "PEPERONCINO",
         "PASSATA DI POMODORO",
         "PUREA",
         "SOTT",
-        "FAVE SECCHE"
+        "FAVE SECCHE",
+        "CONCENTRAT*"
       ],
-      "nota": "DATTERIN*/CILIEGIN* con jolly: in fattura arrivano al plurale ('DATTERINI GIALLI SUCCO 12X400GR'). Col token singolare restavano non classificati, oppure — peggio — li agganciava la regola dei succhi e diventavano una bevanda. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FAGIOLIN*, FAVE, ZUCCA, CARCIOF*, CAVOLFIOR*.",
-      "non_perche": "SOTT (04/10, D-085): carciofi, funghi o pomodori SOTT'OLIO sono conserve, non ortaggi freschi. | FAVE SECCHE (04/10, D-085): legume secco, sta con ceci e lenticchie."
+      "nota": "DATTERIN*/CILIEGIN* con jolly: in fattura arrivano al plurale ('DATTERINI GIALLI SUCCO 12X400GR'). Col token singolare restavano non classificati, oppure — peggio — li agganciava la regola dei succhi e diventavano una bevanda. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FAGIOLIN*, FAVE, ZUCCA, CARCIOF*, CAVOLFIOR*. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: PANOCCHIA.",
+      "non_perche": "SOTT (04/10, D-085): carciofi, funghi o pomodori SOTT'OLIO sono conserve, non ortaggi freschi. | FAVE SECCHE (04/10, D-085): legume secco, sta con ceci e lenticchie. | CONCENTRAT* (04/10, D-086): il concentrato di pomodoro e' una conserva."
     },
     {
       "categoria": "Ortofrutta",
@@ -4599,7 +4719,9 @@
         "SEDANO RAPA",
         "TOPINAMBUR",
         "SPONSALI",
-        "RAPE ROSSE"
+        "RAPE ROSSE",
+        "CIPOLLE",
+        "TROPEA"
       ],
       "non": [
         "FIOCCO DI PATATE",
@@ -4609,7 +4731,7 @@
         "DIPPERS"
       ],
       "non_perche": "Patate fritte surgelate, non ortaggi (richiesta del cliente, 28/09, D-070). 'STEAKHOUSE*' col jolly: in fattura arriva attaccato al calibro ('PATATE STEAKHOUSE10MM') e norm() ne fa una parola sola, che il token intero STEAKHOUSE non vedeva. 'DIPPERS' = spicchi con buccia surgelati: qui si esclude largo, nei fritti entra solo PATATA/PATATE DIPPERS (DIPPERS nudo prenderebbe anche un CHICKEN DIPPERS).",
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: TOPINAMBUR, SPONSALI."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: TOPINAMBUR, SPONSALI. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: CIPOLLE, TROPEA."
     },
     {
       "categoria": "Ortofrutta",
@@ -4678,7 +4800,13 @@
         "FRUTTI BOSCO",
         "MISTO BOSCO",
         "LAMPONI",
-        "ALBICOCC*"
+        "ALBICOCC*",
+        "CILIEGIE",
+        "CILIEGIA",
+        "LAMPONE",
+        "LOTI",
+        "PASSION FRUIT",
+        "POMPELM*"
       ],
       "non": [
         "SUCCO",
@@ -4696,7 +4824,7 @@
         "FRUTTINI",
         "CUOR DI"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: CACHI, CACO, CASTAGNE, CLEMENTIN*, PRUGN*, FRUTTI DI BOSCO, FRUTTI BOSCO, MISTO BOSCO, LAMPONI, ALBICOCC*."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: CACHI, CACO, CASTAGNE, CLEMENTIN*, PRUGN*, FRUTTI DI BOSCO, FRUTTI BOSCO, MISTO BOSCO, LAMPONI, ALBICOCC*. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: CILIEGIE, CILIEGIA, LAMPONE, LOTI, PASSION FRUIT, POMPELM*."
     },
     {
       "categoria": "Ortofrutta",
@@ -4704,12 +4832,14 @@
       "classe": "merce",
       "any": [
         "OLIVE",
-        "PISELL*"
+        "PISELL*",
+        "VERDURE GRIGLIATE",
+        "MINESTRONE"
       ],
       "non": [
         "OLIO"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PISELL*."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PISELL*. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: VERDURE GRIGLIATE, MINESTRONE."
     },
     {
       "categoria": "Ortofrutta",
@@ -4753,8 +4883,12 @@
         "SEMOLA",
         "SEMOLINO",
         "FRUMENTA",
-        "LIEVITO"
-      ]
+        "LIEVITO",
+        "PANATURA",
+        "PANKO",
+        "PANGRATTATO"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: PANATURA, PANKO, PANGRATTATO."
     },
     {
       "categoria": "Farine e pasta",
@@ -4773,8 +4907,15 @@
         "FUSILLONI",
         "CAPPELLETT*",
         "PANZOTT*",
-        "CALAMARAT*"
-      ]
+        "CALAMARAT*",
+        "MAFFEI",
+        "CAPPELLONI",
+        "STROZZAPRETI",
+        "SCIALATELLI",
+        "ORECCHIET*",
+        "FETTUCC*"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: MAFFEI, CAPPELLONI, STROZZAPRETI, SCIALATELLI, ORECCHIET*, FETTUCC*."
     },
     {
       "categoria": "Farine e pasta",
@@ -4866,11 +5007,12 @@
         "BLINIS",
         "MINI SOFFICI",
         "SOFFICI TONDI",
-        "MINI DIAMANTI"
+        "MINI DIAMANTI",
+        "MINI CUBI"
       ],
       "priorita": 10,
       "priorita_perche": "PANINETTI AL LATTE: il latte e' un ingrediente, il prodotto e' pane",
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PUCCIA, BLINIS, MINI SOFFICI, SOFFICI TONDI, MINI DIAMANTI."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PUCCIA, BLINIS, MINI SOFFICI, SOFFICI TONDI, MINI DIAMANTI. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: MINI CUBI."
     },
     {
       "categoria": "Pane e prodotti da forno",
@@ -4909,7 +5051,12 @@
         "PATATA DIPPERS",
         "PATATE DIPPERS",
         "DORATELLE",
-        "PFANNI"
+        "PFANNI",
+        "PATATA DIP",
+        "HOT DOG",
+        "MINI TRENDY",
+        "PRANZOTT*",
+        "RUSTICO"
       ],
       "non": [
         "BOVIN*",
@@ -4918,7 +5065,18 @@
         "TACCHINO"
       ],
       "non_perche": "'COTOLETTE' e 'GRAND MILANESE' agganciano 'POLLO COTOLETTE MILANES GR200', che e' carne avicola. La specie batte il metodo di cottura: una cotoletta di pollo resta pollo.",
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: DORATELLE, PFANNI."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: DORATELLE, PFANNI. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: PATATA DIP, HOT DOG, MINI TRENDY, PRANZOTT*, RUSTICO."
+    },
+    {
+      "categoria": "Piatti pronti",
+      "sottocategoria": "Pizze e piatti pronti",
+      "classe": "merce",
+      "any": [
+        "CALZONE",
+        "FRITTATINA",
+        "FRITTATINE"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Categoria nuova: pizze, panini e fritti comprati gia' pronti (le pizze di Simple sono descrizioni esatte)."
     },
     {
       "categoria": "Pane e prodotti da forno",
@@ -4952,7 +5110,10 @@
         "MCVITIES",
         "BISC",
         "VINTERSAGA",
-        "FA COR"
+        "FA COR",
+        "COLOMBA",
+        "COR CER",
+        "COR VEG"
       ],
       "priorita": 10,
       "priorita_perche": "CROISSANT ALLA CREMA / BRIOCHE AL LATTE: forma da forno, non latticino",
@@ -4971,7 +5132,7 @@
         "VONGOL*"
       ],
       "non_perche": "'TRECCIA' descrive anche il confezionamento delle COZZE ('(MSM) (Treccia)') e la treccia di mozzarella. Con priorita 10 i mitili diventavano pasticceria da forno.",
-      "nota": "'CROIS*' spostato qui dalla regola del gelato confezionato il 23/09 (D-062): sul corpus reale aggancia 4 forme, tutte croissant da forno ('FA CROIS. MELANGE VUOTO', 'MG CROIS. BURRO VUOTO'), zero gelati. Era in Gelateria per una svista che nessuno vedeva perche' la riga finiva comunque in una categoria plausibile. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PANDORO, PANETTON*, SAVOIARD*, FAGOTTIN*, SAVARE, DIGESTIVE, MCVITIES, BISC, VINTERSAGA, FA COR."
+      "nota": "'CROIS*' spostato qui dalla regola del gelato confezionato il 23/09 (D-062): sul corpus reale aggancia 4 forme, tutte croissant da forno ('FA CROIS. MELANGE VUOTO', 'MG CROIS. BURRO VUOTO'), zero gelati. Era in Gelateria per una svista che nessuno vedeva perche' la riga finiva comunque in una categoria plausibile. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PANDORO, PANETTON*, SAVOIARD*, FAGOTTIN*, SAVARE, DIGESTIVE, MCVITIES, BISC, VINTERSAGA, FA COR. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: COLOMBA, COR CER, COR VEG."
     },
     {
       "categoria": "Gelateria e dessert",
@@ -4990,7 +5151,12 @@
         "MONOPORZIONE",
         "GHIACCIOLI",
         "GHIACCIOLO",
-        "EQUILIBRA X"
+        "EQUILIBRA X",
+        "SOLERO",
+        "CHAPEAU",
+        "BOCCACCIO",
+        "CROCCANTE ALL AMARENA",
+        "CROCCANTE AMARENA"
       ],
       "priorita": 12,
       "priorita_perche": "12 e non 10 per battere 'Dessert pronti' a parita: 'MAGNUM BOMBONIERA X 28' aggancia MAGNUM qui e BOMBONIERA la', e con due 10 vinceva chi stava prima nel file. Un Magnum confezionato in bomboniera resta gelato: BOMBONIERA descrive il confezionamento, non il prodotto.",
@@ -5006,7 +5172,8 @@
         "CONFETTUR*",
         "MARMELLAT*"
       ],
-      "non_perche": "'BIKINI' e' un gelato Algida ma anche un formato di MAZZANCOLLE ('MAZZANCOLLA TROPICALE ECUADOR BIKINI 20/30'). Con priorita 10 il crostaceo diventava gelato. | CONFETTUR*/MARMELLAT* (04/10, D-085): la marmellata MONOPORZIONE e' marmellata, non gelato."
+      "non_perche": "'BIKINI' e' un gelato Algida ma anche un formato di MAZZANCOLLE ('MAZZANCOLLA TROPICALE ECUADOR BIKINI 20/30'). Con priorita 10 il crostaceo diventava gelato. | CONFETTUR*/MARMELLAT* (04/10, D-085): la marmellata MONOPORZIONE e' marmellata, non gelato.",
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: SOLERO, CHAPEAU, BOCCACCIO, CROCCANTE ALL AMARENA, CROCCANTE AMARENA."
     },
     {
       "categoria": "Gelateria e dessert",
@@ -5027,7 +5194,8 @@
         "QUADRIFOGLIO",
         "PRESTIGE LINDOR",
         "MOUSSE INFINITY",
-        "DOLCE MONACA"
+        "DOLCE MONACA",
+        "CHEES"
       ],
       "priorita": 10,
       "priorita_perche": "CHEESECAKE/TIRAMISU citano formaggio, panna, caffe: sono dessert",
@@ -5048,7 +5216,18 @@
         "ZUCCHIN*"
       ],
       "non_perche": "'TORTIN*' aggancia 'TORTINO PATATE GRATIN' e 'TORTINA CAROTE VEGANA', che sono contorni salati surgelati. Con priorita 10 diventavano dessert. La forma 'tortino' non implica dolce.",
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: DOLCE MONACA."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: DOLCE MONACA. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: CHEES."
+    },
+    {
+      "categoria": "Gelateria e dessert",
+      "sottocategoria": "Dessert pronti",
+      "classe": "merce",
+      "any": [
+        "LINGOTT*"
+      ],
+      "priorita": 10,
+      "priorita_perche": "LINGOTTO AL CIOCCOLATO E CARAMELLO SALATO: dessert monoporzione; regola a parte perche la regola dei dessert esclude SALAT* (i tortini salati) e il caramello salato e un gusto.",
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi."
     },
     {
       "categoria": "Gelateria e dessert",
@@ -5091,7 +5270,14 @@
         "CHOCOLATE CHUNKS",
         "DARK CHOCOLATE",
         "GOCCE CIOC*",
-        "GOCCE DI CIOCCOLATO"
+        "GOCCE DI CIOCCOLATO",
+        "FROLLIDEA",
+        "BISQUISIT",
+        "CUKICREAM",
+        "GELATINA",
+        "COLLA PESCE",
+        "COLLA DI PESCE",
+        "CONCERTO FOND*"
       ],
       "priorita": 10,
       "priorita_perche": "CREMA CAFFE per gelateria: e' un semilavorato, non caffe da bar",
@@ -5131,7 +5317,21 @@
         "VILEDA"
       ],
       "non_perche": "'CUOR DI' e 'CREMA' sono token di FORMA generica: agganciano CUOR DI BURRATA (402 righe, 10.704 EUR di latticino) e CUORE DI PALMA. Con priorita 10 scavalcherebbero Latticini e Ortofrutta. I token restano perche CUOR DI PISTACCHIO e' semilavorato vero. | 'COPERTURA' aggancia la bolletta elettrica ('Corrispettivo a COPERTURA dei costi delle unita' essenziali'): 406 forme di UTENZA. Con priorita 10 scavalcavano Utenze. Una parola di gelateria dentro una frase contabile non fa un semilavorato.",
-      "nota": "TOKEN 'COPERTURA' RIMOSSO il 23/09 (D-062), sostituito dalle forme esplicite 'COPERTURA CIOCCOLATO/FONDENTE/BIANCA'. Misurato sul corpus reale: su 59.435 righe, 455 forme contengono la parola 'copertura' e NESSUNA e' un prodotto di gelateria — sono voci di bolletta elettrica ('Corrispettivo a COPERTURA dei costi', 'Componente a COPERTURA degli squilibri') e teli di copertura per strutture. Un token che su tutto lo storico non ha mai agganciato il prodotto giusto non e' un token: e' rumore, e con `priorita` diventava rumore che VINCE. Inseguirlo con `non` era una rincorsa infinita: la lingua delle bollette e' forma libera. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: semilavorati di pasticceria: cioccolato, coloranti, confetture, addensanti, basi."
+      "nota": "TOKEN 'COPERTURA' RIMOSSO il 23/09 (D-062), sostituito dalle forme esplicite 'COPERTURA CIOCCOLATO/FONDENTE/BIANCA'. Misurato sul corpus reale: su 59.435 righe, 455 forme contengono la parola 'copertura' e NESSUNA e' un prodotto di gelateria — sono voci di bolletta elettrica ('Corrispettivo a COPERTURA dei costi', 'Componente a COPERTURA degli squilibri') e teli di copertura per strutture. Un token che su tutto lo storico non ha mai agganciato il prodotto giusto non e' un token: e' rumore, e con `priorita` diventava rumore che VINCE. Inseguirlo con `non` era una rincorsa infinita: la lingua delle bollette e' forma libera. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: semilavorati di pasticceria: cioccolato, coloranti, confetture, addensanti, basi. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: FROLLIDEA, BISQUISIT, CUKICREAM, GELATINA, COLLA PESCE, COLLA DI PESCE, CONCERTO FOND*."
+    },
+    {
+      "categoria": "Gelateria e dessert",
+      "sottocategoria": "Semilavorati e decorazioni",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "BLITZ"
+        ],
+        [
+          "KG"
+        ]
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. BLITZ KG.6 (Sinedi), base per gelateria."
     },
     {
       "categoria": "Gelateria e dessert",
@@ -5150,7 +5350,9 @@
           "ARANCIA",
           "RHUM",
           "RUM",
-          "MANDORLA"
+          "MANDORLA",
+          "VANIG",
+          "BACCA"
         ]
       ],
       "priorita": 10,
@@ -5226,6 +5428,41 @@
       "classe": "merce",
       "gruppi": [
         [
+          "ACQUA"
+        ],
+        [
+          "1L",
+          "1LT",
+          "75CL",
+          "50CL",
+          "33CL",
+          "NATURALE",
+          "FRIZZANTE",
+          "GASSATA",
+          "LISCIA",
+          "ORSINI"
+        ]
+      ],
+      "non": [
+        "OSSIGENATA",
+        "DEPURAZ*",
+        "FOGNA*",
+        "QUOTA",
+        "CONSUMO",
+        "CONSUMI",
+        "IDRIC*",
+        "SERVIZIO",
+        "CONTATORE",
+        "FORNITURA"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. ACQUA + un formato o NATURALE/FRIZZANTE: l'acqua in bottiglia. ACQUA da sola no: e' anche la bolletta."
+    },
+    {
+      "categoria": "Bevande",
+      "sottocategoria": "Acque minerali",
+      "classe": "merce",
+      "gruppi": [
+        [
           "PLOSE"
         ],
         [
@@ -5278,9 +5515,10 @@
         "CRODINO",
         "COCKTAIL SAN PELLEGRINO",
         "ALPEX",
-        "SANBITTER"
+        "SANBITTER",
+        "THOMAS HENRY"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: COCKTAIL SAN PELLEGRINO, ALPEX, SANBITTER."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: COCKTAIL SAN PELLEGRINO, ALPEX, SANBITTER. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: THOMAS HENRY."
     },
     {
       "categoria": "Bevande",
@@ -5301,9 +5539,12 @@
         "CORTESE ML",
         "20 FILTRI",
         "FILTRI TE",
-        "TE IN FILTRI"
+        "TE IN FILTRI",
+        "INFUSI",
+        "TISANA",
+        "TISANE"
       ],
-      "nota": "NON usare il token nudo \"TE\": in fattura arriva come TE' e norm() lo riduce a parola intera \"TE\", che aggancia \"VITI TIRAFONDI TE 8X60\". Un token di due lettere e' una collisione che aspetta di succedere. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: 20 FILTRI, FILTRI TE, TE IN FILTRI.",
+      "nota": "NON usare il token nudo \"TE\": in fattura arriva come TE' e norm() lo riduce a parola intera \"TE\", che aggancia \"VITI TIRAFONDI TE 8X60\". Un token di due lettere e' una collisione che aspetta di succedere. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: 20 FILTRI, FILTRI TE, TE IN FILTRI. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: INFUSI, TISANA, TISANE.",
       "priorita": 10,
       "priorita_perche": "THE AL LIMONE: il limone non lo rende ortofrutta",
       "non": [
@@ -5366,6 +5607,29 @@
     },
     {
       "categoria": "Bevande",
+      "sottocategoria": "Caffe",
+      "classe": "merce",
+      "gruppi": [
+        [
+          "ORZO"
+        ],
+        [
+          "BST",
+          "BUSTINE",
+          "SOLUBILE",
+          "SOLUB*",
+          "CAPSUL*",
+          "CIALD*",
+          "TAZZA",
+          "BIO"
+        ]
+      ],
+      "priorita": 10,
+      "priorita_perche": "ORZO BIO BST: l'orzo in bustine del bar e' una bevanda, non l'orzo perlato della pasta e riso.",
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi."
+    },
+    {
+      "categoria": "Bevande",
       "sottocategoria": "Birre",
       "classe": "merce",
       "any": [
@@ -5385,9 +5649,13 @@
         "PILSNER",
         "STOUT",
         "ALE",
-        "AERO GRANDA"
+        "AERO GRANDA",
+        "BIANCA DEL GARGANO",
+        "BJORNE",
+        "OKTOBERFEST",
+        "PRIMUS"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: AERO GRANDA."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: AERO GRANDA. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: BIANCA DEL GARGANO, BJORNE, OKTOBERFEST, PRIMUS."
     },
     {
       "categoria": "Bevande",
@@ -5475,12 +5743,16 @@
         "FELLINE",
         "WINES",
         "SORSI DI PIZZICA",
-        "GRAN COLLEZIONE CINZANO"
+        "GRAN COLLEZIONE CINZANO",
+        "CHABLIS",
+        "PORTO TAYLOR",
+        "PORTO RUBY",
+        "PORTO TAWNY"
       ],
       "non": [
         "ACETO"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FELLINE, WINES, SORSI DI PIZZICA, GRAN COLLEZIONE CINZANO."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FELLINE, WINES, SORSI DI PIZZICA, GRAN COLLEZIONE CINZANO. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: CHABLIS, PORTO TAYLOR, PORTO RUBY, PORTO TAWNY."
     },
     {
       "categoria": "Bevande",
@@ -5533,13 +5805,23 @@
         "ARCHETTI",
         "DISARONNO",
         "ALCHERMES",
-        "DIESUS"
+        "DIESUS",
+        "AMARETTO",
+        "CACHACA",
+        "SAGATIBA",
+        "CHAMBORD",
+        "LIQUEUR",
+        "COINTREAU",
+        "DE KUYPER",
+        "KUYPER",
+        "MIDORI",
+        "BRANDY"
       ],
       "non": [
         "BICCHIERE",
         "CALICE"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: ALCHERMES, DIESUS."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: ALCHERMES, DIESUS. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: AMARETTO, CACHACA, SAGATIBA, CHAMBORD, LIQUEUR, COINTREAU, DE KUYPER, KUYPER, MIDORI, BRANDY."
     },
     {
       "categoria": "Drogheria",
@@ -5586,9 +5868,11 @@
         "GAIA SECCHIO",
         "MAIO GOURMET",
         "GUACAMOLE",
-        "FRUTTI DEL CAPPERO"
+        "FRUTTI DEL CAPPERO",
+        "BRODO",
+        "KNORR"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FRUTTI DEL CAPPERO."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FRUTTI DEL CAPPERO. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: BRODO, KNORR."
     },
     {
       "categoria": "Drogheria",
@@ -5608,9 +5892,12 @@
         "NOCE MOSCATA",
         "ZAFFERANO",
         "FUMO IN POLVERE",
-        "SMOKE POWDER"
+        "SMOKE POWDER",
+        "DOLCIFICANT*",
+        "DIETOR",
+        "MIELE"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FUMO IN POLVERE, SMOKE POWDER."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FUMO IN POLVERE, SMOKE POWDER. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: DOLCIFICANT*, DIETOR, MIELE."
     },
     {
       "categoria": "Drogheria",
@@ -5636,9 +5923,11 @@
         "SFIZI",
         "CHIOCCIOLINE",
         "PINOLI",
-        "APERIMIX"
+        "APERIMIX",
+        "NOCCIOLE",
+        "PERUGINA"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PINOLI, APERIMIX."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PINOLI, APERIMIX. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: NOCCIOLE, PERUGINA."
     },
     {
       "categoria": "Drogheria",
@@ -5657,7 +5946,10 @@
         "LENTICCHI*",
         "CONDIRISO",
         "FAVE SECCHE",
-        "LEGUMI SECCHI"
+        "LEGUMI SECCHI",
+        "TONNETTO",
+        "DOPPIO CONCENTR*",
+        "CONCENTRATO DI POMODORO"
       ],
       "non": [
         "CILIEGIN*",
@@ -5665,7 +5957,7 @@
         "POMODORIN*"
       ],
       "non_perche": "'IN SUCCO' agganciava 'DATTERINO GIALLO IN SUCCO 800G' quando stava in Ortofrutta > Ortaggi da frutto. Dal 28/09 (D-070) il datterino in succo e' una conserva, ma ci arriva dalla regola dedicata a priorita 10. CILIEGIN*/POMODORIN* restano esclusi come prima: nessuno ha chiesto di spostarli.",
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: LENTICCHI*, CONDIRISO."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: LENTICCHI*, CONDIRISO. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: TONNETTO, DOPPIO CONCENTR*, CONCENTRATO DI POMODORO."
     },
     {
       "categoria": "Drogheria",
@@ -6244,12 +6536,15 @@
       "sottocategoria": "Pasta surgelata",
       "classe": "merce",
       "any": [
-        "SCRIGN*"
+        "SCRIGN*",
+        "3SSANTI",
+        "QUADRI ALLA BRACIOLA"
       ],
       "priorita": 20,
       "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova: gli scrigni (di burrata) sono pasta surgelata, non fresca.",
       "blocca_fornitore": true,
-      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
+      "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079).",
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: 3SSANTI, QUADRI ALLA BRACIOLA."
     },
     {
       "categoria": "Drogheria",
