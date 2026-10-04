@@ -331,9 +331,10 @@ for (const f of ING.fatture) {
       gruppo: eg.gruppo, gruppo_ok: !!eg.ok, gruppo_regola: eg.regola || null,
       gruppo_motivo: eg.ok ? null : eg.motivo,
       classe, l0_regola: e0.regola || null, l0_fallback: fallback0,
-      /* provenienza della classificazione: "regola" (config a mano), "ai" (lessico),
-         "fallback" (riga a zero euro), null (non classificata) */
-      l0_fonte: daAI ? "ai" : (fallback0 ? "fallback" : (e0.ok ? "regola" : null)),
+      /* provenienza della classificazione: "regola" (config a mano), "cliente" (descrizione
+         esatta indicata dal cliente, D-085), "ai" (lessico), "fallback" (riga a zero euro),
+         "fornitore" (coerenza col fornitore, D-079), null (non classificata) */
+      l0_fonte: daAI ? "ai" : (fallback0 ? "fallback" : (e0.esatta ? "cliente" : (e0.ok ? "regola" : null))),
       l0_ai_confidenza: daAI ? daAI.confidenza : null,
       l0_ai_perche: daAI ? daAI.perche : null,
       l0_motivo: e0.ok ? null : e0.motivo,

@@ -130,6 +130,7 @@
       return ["config senza `regole`"];
     err.push(...validaGruppi(cfg));
     err.push(...validaFornitori(cfg));
+    err.push(...validaEsatte(cfg));
     const classi = cfg.classi || {};
     cfg.regole.forEach((R, i) => {
       const dove = "regola #" + (i + 1) + " (" + (R.categoria || "?") + ")";
@@ -245,7 +246,14 @@
     /* `haPriorita` e' una scorciatoia di costo: se nessuna regola dichiara una
      * priorita', `classifica` puo' uscire al primo match come faceva prima e non
      * paga nulla per un meccanismo che non sta usando. */
-    return { cfg, regole: cfg.regole, classi: cfg.classi || {},
+    /* Descrizioni ESATTE (D-085): poche righe che una parola non puo' leggere senza sbagliare
+     * altrove. «PLOSE» da solo e' l'acqua, ma PLOSE e' anche la cedrata e il te di quel marchio;
+     * «CIME» sono le cime di rapa, ma anche le cime (corde) del lido. La chiave e' la
+     * descrizione normalizzata, come nel lessico: aggancia solo se identica. */
+    const esatte = new Map();
+    const E = cfg.esatte && cfg.esatte.voci;
+    if (E) for (const k of Object.keys(E)) esatte.set(norm(k), E[k]);
+    return { cfg, regole: cfg.regole, classi: cfg.classi || {}, esatte,
       haPriorita: cfg.regole.some(R => priorita(R) !== 0) };
   }
 
@@ -284,6 +292,12 @@
     const o = opts || {};
     const n = norm(descrizione);
     if (!n) return Object.assign({}, VUOTO, { norm: "", motivo: "descrizione vuota" });
+    /* Una descrizione dichiarata ESATTA dal cliente vince su ogni regola: e' la cosa piu'
+     * specifica che esista. Non vale nella rilettura per famiglia (`filtro`), che non la
+     * riguarda: una riga esatta non si sposta col fornitore. */
+    const ex = !o.filtro && idx.esatte ? idx.esatte.get(n) : null;
+    if (ex) return { ok: true, norm: n, categoria: ex.categoria, sottocategoria: ex.sottocategoria,
+      classe: ex.classe, regola: null, motivo: null, esatta: true };
     const parole = n.split(" ");
     const zero = o.totale == null ? false : Math.abs(Number(o.totale)) < 0.005;
     /* `filtro(R)` = la regola puo' essere presa in considerazione. Serve solo alla coerenza
@@ -451,6 +465,28 @@
     return err;
   }
 
+  /** Le descrizioni esatte (D-085) devono cadere in una categoria e sottocategoria che le
+   *  regole conoscono gia': altrimenti nascerebbe una voce senza emoji, senza macro e senza
+   *  gruppi, cioe' proprio il buco che validaGruppi chiude per le regole. */
+  function validaEsatte(cfg) {
+    const E = cfg && cfg.esatte && cfg.esatte.voci;
+    if (!E) return [];
+    const err = [];
+    const coppie = new Set((cfg.regole || []).map(R => R.categoria + "\u0000" + R.sottocategoria));
+    const classi = Object.keys(cfg.classi || {});
+    for (const k of Object.keys(E)) {
+      const v = E[k] || {};
+      const dove = 'esatte: "' + k + '"';
+      if (!norm(k)) err.push(dove + ": descrizione vuota");
+      if (!v.categoria || !v.sottocategoria || !v.classe) { err.push(dove + ": servono categoria, sottocategoria e classe"); continue; }
+      if (!coppie.has(v.categoria + "\u0000" + v.sottocategoria))
+        err.push(dove + ": " + v.categoria + " › " + v.sottocategoria + " non e' una sottocategoria delle regole");
+      if (classi.length && classi.indexOf(v.classe) < 0) err.push(dove + ': classe "' + v.classe + '" non dichiarata');
+      if (!String(v.perche || "").trim()) err.push(dove + ": manca `perche`");
+    }
+    return err;
+  }
+
   function cfgFornitori(cfg) {
     const F = cfg && cfg.fornitori;
     if (!F) return null;
@@ -481,7 +517,8 @@
 
   /** Il profilo di ogni fornitore, dalle righe GIA' classificate da regole o lessico.
    *  Riga = { descrizione, totale, fornitore, piva, categoria, sottocategoria, classe,
-   *  regola, fonte } con `fonte` = "regola" | "ai" | "fallback" | null.
+   *  regola, fonte } con `fonte` = "regola" | "ai" | "cliente" | "fallback" | null.
+   *  Le righe "cliente" (descrizioni esatte, D-085) contano nel profilo ma non si spostano.
    *  `righe`/`euro` = il denominatore (tutto tranne le classi neutre); famiglie e
    *  sottocategorie si contano solo sulle classi spostabili.
    *  Ritorna Map chiave -> { chiave, nome, righe, euro, famiglia, quota_famiglia, sotto }. */
@@ -490,7 +527,7 @@
     const out = new Map();
     if (!F) return out;
     for (const r of righe || []) {
-      if (!r || !r.categoria || (r.fonte !== "regola" && r.fonte !== "ai") || F.neutre.has(r.classe)) continue;
+      if (!r || !r.categoria || (r.fonte !== "regola" && r.fonte !== "ai" && r.fonte !== "cliente") || F.neutre.has(r.classe)) continue;
       const eur = Math.abs(Number(r.totale) || 0);
       if (eur < 0.005) continue;
       const k = chiaveFornitore(r);
@@ -650,7 +687,7 @@
     };
   }
 
-  return { norm, agganciaToken, agganciaRegola, priorita, valida, validaGruppi, costruisci,
+  return { norm, agganciaToken, agganciaRegola, priorita, valida, validaGruppi, validaEsatte, costruisci,
     classifica, classificatore, copertura,
     validaFornitori, chiaveFornitore, profiliFornitori, coerenzaFornitori,
     costruisciGruppi, classificaGruppo, classificatoreGruppi };
