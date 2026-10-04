@@ -3,7 +3,7 @@
 "use strict";
 const M = window.MEDUZA, D = M.D;
 const M2 = M;                       // in V.alert `M` e' l'alert_meta del payload: alias per il modulo
-const { eur, num, pct, kEur, esc, sum, byDesc, delta, dlHtml, chart, legend, bar, dIT } = M;
+const { eur, num, pct, kEur, esc, escA, sum, byDesc, delta, dlHtml, chart, legend, bar, dIT } = M;
 const V = window.VIEWS = window.VIEWS || {};
 
 function card(lab, val, dl, hint) {
@@ -550,6 +550,13 @@ let AL_BASE_UM = (function () {
   const db = window.PREZZI_BASE_UM;
   return (db && typeof db === "object") ? Object.assign({}, db) : {};
 }());
+/* Prezzi MASSIMI d'acquisto (D-083), stessa chiave dei prezzi base: popolati da boot.js. */
+let AL_MAX = (function () {
+  const db = window.PREZZI_BASE_MAX;
+  const o = {};
+  if (db && typeof db === "object") Object.keys(db).forEach(k => { if (db[k] > 0) o[k] = Number(db[k]); });
+  return o;
+}());
 /* Note/promemoria salvate nel DB per ogni chiave. */
 let AL_BASE_NOTE = (function () {
   const db = window.PREZZI_BASE_NOTE;
@@ -607,6 +614,7 @@ window._MEDUZA_BASE = {
           if (w.prezzo > 0) AL_BASE[k] = String(w.prezzo).replace(".", ","); else delete AL_BASE[k];
           if (w.unita) AL_BASE_UM[k] = w.unita; else delete AL_BASE_UM[k];
           if (w.nota) AL_BASE_NOTE[k] = w.nota; else delete AL_BASE_NOTE[k];
+          if (w.massimo > 0) AL_MAX[k] = w.massimo; else delete AL_MAX[k];
         });
       }
       if (onDone) onDone(!!x.ok, x.j && x.j.errore);
@@ -621,6 +629,19 @@ window._MEDUZA_BASE = {
     const parti = k.split("|");
     const um = parti.length >= 3 ? parti[parti.length - 1] : "";
     window._MEDUZA_BASE._posta({ prezzi: { [k]: n }, unita: um ? { [k]: um } : {} }, function (ok, err) {
+      if (onDone) onDone(ok, err);
+      window.MEDUZA_RENDER();
+    });
+  },
+  /* Prezzo massimo d'acquisto (D-083): si manda SOLO il massimo, prezzo base e nota restano. */
+  getMax: function (k) { return AL_MAX[k] || null; },
+  salvaMax: function (k, v, onDone) {
+    if (!M.puo("prezzi_base")) { if (onDone) onDone(false, "il tuo livello non puo' modificare i prezzi"); return; }
+    const n = v ? parseFloat(String(v).replace(",", ".")) : null;
+    if (v && !(n > 0)) { if (onDone) onDone(false, "prezzo non valido"); return; }
+    const parti = k.split("|");
+    const um = parti.length >= 3 ? parti[parti.length - 1] : "";
+    window._MEDUZA_BASE._posta({ massimi: { [k]: n }, unita: um ? { [k]: um } : {} }, function (ok, err) {
       if (onDone) onDone(ok, err);
       window.MEDUZA_RENDER();
     });
@@ -895,11 +916,22 @@ V.alert = function () {
     if (v > 0 && pz.length >= 3)
       baseMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), v);
   }
+  /* Prezzo MASSIMO d'acquisto (D-083), cercato come la base: a meno di maiuscole e spazi. Si
+     salva con la chiave della serie (descrizione in fattura | fornitore | unita'). */
+  const maxMan = new Map();
+  for (const k of Object.keys(AL_MAX)) {
+    const pz = k.split("|");
+    if (AL_MAX[k] > 0 && pz.length >= 3)
+      maxMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), AL_MAX[k]);
+  }
+  const chiaveMax = s => s.prodotto + "|" + s.fornitore + "|" + s.unita;
   const verd = M2.serieBaseMin(M2.range(0), s =>
-    baseMan.get(s.k) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null);
+    baseMan.get(s.k) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null,
+    s => maxMan.get(s.k) || maxMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null);
   const verdIdx = new Map(verd.map(s => [s.k, s]));
-  /* Una sola fornitura, o sempre allo stesso prezzo: niente da confrontare. */
-  const verdVis = verd.filter(s => s.n >= 2 && Math.abs(s.extra) >= 0.01).sort((a, b) => b.extra - a.extra);
+  /* Una sola fornitura, o sempre allo stesso prezzo: niente da confrontare. Chi ha un massimo
+     resta comunque: anche una fornitura sola puo' averlo superato. */
+  const verdVis = verd.filter(s => s.max || (s.n >= 2 && Math.abs(s.extra) >= 0.01)).sort((a, b) => b.extra - a.extra);
   if (verdVis.length) {
     const labFin = M2.getCustom()
       ? (M2.getCustom().from + " → " + M2.getCustom().to)
@@ -911,17 +943,49 @@ V.alert = function () {
       return Math.abs(p - base) <= 0.005 ? " <span class='p sm'>= base</span>"
         : " <span class='p sm'><b class='" + (d > 0 ? "dn" : "up") + "'>" + (d > 0 ? "+" : "") + num(d, 1) + "%</b></span>";
     };
-    const rigaV = s => ({ c: [
+    /* La cella del prezzo massimo (D-083): un campo libero, nella stessa unita' della serie. Vuoto,
+       propone il prezzo medio pagato nel periodo (arrotondato al centesimo in su) e un bottone per
+       usarlo; pieno, dice quante forniture l'hanno superato e quanto si e' pagato oltre. */
+    const PUO_MAX = M2.puo ? M2.puo("prezzi_base") : true;
+    const sugg = s => Math.ceil(s.medio * 100 - 1e-9) / 100;
+    const cellaMax = (s, i) => {
+      const k = chiaveMax(s), id = "al-max-" + i;
+      const val = s.max ? String(s.max).replace(".", ",") : "";
+      let h = "<span style='display:inline-flex;align-items:center;gap:4px;white-space:nowrap'>"
+        + "<input id='" + id + "' data-max-k='" + escA(k) + "' type='text' inputmode='decimal' autocomplete='off' value='" + escA(val) + "'"
+        + " placeholder='" + escA(num(sugg(s), 2)) + "' title='Prezzo massimo per " + escA(s.unita) + ": un acquisto non dovrebbe superarlo"
+        + (s.max ? "" : ". Suggerito: il prezzo medio pagato nel periodo") + "'"
+        + (PUO_MAX ? "" : " readonly")
+        + " style='width:74px;font:inherit;font-size:12.5px;padding:4px 6px;border-radius:5px;text-align:right;"
+        + "border:1px solid " + (s.max && s.ult.p - s.max > 0.005 ? "var(--bad)" : "var(--line)") + ";background:var(--panel2);color:var(--tx)'>"
+        + "<span class='p sm'>€/" + esc(s.unita) + "</span><span id='" + id + "-st' class='sm'></span></span>";
+      if (s.max) {
+        h += s.sopraMax
+          ? "<div class='sm dn' style='font-weight:600'>" + num(s.sopraMax) + " su " + num(s.n) + " sopra · +" + eur(s.extraMax, 2) + "</div>"
+          : "<div class='sm up'>mai superato</div>";
+      } else if (PUO_MAX) {
+        h += "<div class='sm'><button data-max-usa='" + escA(k) + "' data-v='" + escA(num(sugg(s), 2)) + "'"
+          + " style='font:inherit;font-size:11px;border:none;background:none;color:var(--acc);cursor:pointer;padding:0'"
+          + " title='Usa come prezzo massimo il prezzo medio pagato nel periodo'>usa " + esc(num(sugg(s), 2)) + " (media)</button></div>";
+      }
+      return h;
+    };
+    const fuoriMax = verdVis.filter(s => s.max && s.ult.p - s.max > 0.005);
+    const oltreMaxTot = verdVis.reduce((t, s) => t + (s.max ? s.extraMax : 0), 0);
+    const rigaV = (s, i) => ({ _cls: s.max && s.ult.p - s.max > 0.005 ? "rw" : "", c: [
       "<b>" + esc(s.prodotto) + "</b> <span class='p'>" + esc(s.unita) + "</span>",
       "<span class='p'>" + esc(s.fornitore) + "</span>",
       "<b>" + eur(s.base, 3) + "</b><div class='p sm'>"
         + (s.manuale ? "impostata a mano" : "minimo del " + esc(dIT(s.min.d))) + "</div>",
-      eur(s.ult.p, 3) + vsB(s.ult.p, s.base) + "<div class='p sm'>" + esc(dIT(s.ult.d)) + "</div>",
+      cellaMax(s, i),
+      eur(s.ult.p, 3) + vsB(s.ult.p, s.base)
+        + (s.max && s.ult.p - s.max > 0.005 ? " <span class='pill a' title='oltre il prezzo massimo che hai fissato'>⚠ sopra il massimo</span>" : "")
+        + "<div class='p sm'>" + esc(dIT(s.ult.d)) + "</div>",
       eur(s.medio, 3) + vsB(s.medio, s.base),
       num(s.sopra) + " su " + num(s.n),
       eur(s.tot),
       "<b class='" + (s.extra > 0 ? "dn" : "up") + "'>" + (s.extra > 0 ? "+" : "") + eur(s.extra) + "</b>"] });
-    const headV = ["Prodotto", "Fornitore", "Base", "Ultimo", "Medio", "Forniture sopra", "Spesa", "Costo extra"];
+    const headV = ["Prodotto", "Fornitore", "Base", "Prezzo massimo", "Ultimo", "Medio", "Forniture sopra la base", "Spesa", "Costo extra"];
     const TOPV = 15;
     h += sezApre("Frutta e verdura — prezzi confrontati col minimo del periodo — " + esc(labFin),
         num(verdVis.length) + " prodott" + (verdVis.length === 1 ? "o" : "i"), "al-verd")
@@ -931,13 +995,22 @@ V.alert = function () {
       + "<b class='dn'>" + eur(extraTot) + "</b> su " + eur(spesaTot) + " di spesa. "
       + "Il minimo è un'occasione, non un listino: una sola consegna sotto prezzo (fine stagione, "
       + "seconda scelta) alza tutti gli scarti, per questo accanto c'è la sua data. "
-      + "Se nella scheda dell'articolo scrivi un benchmark, vale quello.</div>"
+      + "Se nella scheda dell'articolo scrivi un benchmark, vale quello. "
+      + "<b>Prezzo massimo</b>: scrivi il prezzo oltre il quale non vuoi comprare (nella stessa unità del "
+      + "prodotto); vuoto, ti suggerisce il prezzo medio del periodo. Le forniture oltre il massimo si "
+      + "contano e si sommano, e una riga il cui ultimo prezzo lo supera si accende.</div>"
+      + (fuoriMax.length || oltreMaxTot > 0.005
+          ? "<div class='gapb' style='margin-bottom:10px'>⚠ <b>" + num(fuoriMax.length)
+            + (fuoriMax.length === 1 ? " prodotto ha" : " prodotti hanno") + " l'ultimo prezzo sopra il massimo</b>"
+            + (oltreMaxTot > 0.005 ? " · nel periodo hai pagato <b>" + eur(oltreMaxTot, 2) + "</b> oltre i massimi fissati" : "")
+            + (fuoriMax.length ? ": " + fuoriMax.slice(0, 6).map(s => esc(s.prodotto)).join(", ") + (fuoriMax.length > 6 ? "…" : "") : "")
+            + "</div>" : "")
       + tbl(headV, verdVis.slice(0, TOPV).map(rigaV), "tal")
       + (verdVis.length > TOPV
           ? "<details class='dt' style='margin-top:10px'><summary>"
             + (verdVis.length - TOPV === 1 ? "L'altro prodotto" : "Gli altri " + num(verdVis.length - TOPV) + " prodotti")
             + ", con costo extra minore</summary><div class='dtb'>"
-            + tbl(headV, verdVis.slice(TOPV).map(rigaV), "tal") + "</div></details>" : "")
+            + tbl(headV, verdVis.slice(TOPV).map((s, i) => rigaV(s, TOPV + i)), "tal") + "</div></details>" : "")
       + (verd.senzaUm
           ? "<div class='sd sm' style='margin-top:8px'>" + num(verd.senzaUm) + " righe di frutta e verdura senza "
             + "unità di misura sono escluse: senza unità il minimo può essere un prezzo al pezzo messo "
@@ -1035,6 +1108,28 @@ V.alert = function () {
         + " La soglia \u00e8 ancorata all'<b>ultima fattura</b>, non a oggi: cos\u00ec la stessa riga non "
         + "cambia scheda a mezzanotte senza che un dato sia cambiato.";
     }
+
+    /* ---- prezzo massimo di frutta e verdura (D-083): si salva lasciando il campo o con Invio ---- */
+    document.querySelectorAll("input[data-max-k]").forEach(el => {
+      if (el.readOnly) return;
+      const salva = v => {
+        const st = document.getElementById(el.id + "-st");
+        if (st) st.textContent = "\u231b";
+        window._MEDUZA_BASE.salvaMax(el.dataset.maxK, v, ok => {
+          const st2 = document.getElementById(el.id + "-st");
+          if (st2) st2.textContent = ok ? "\u2713" : "\u26a0";
+        });
+      };
+      el.addEventListener("blur", () => {
+        const v = el.value.trim();
+        const prima = AL_MAX[el.dataset.maxK] ? String(AL_MAX[el.dataset.maxK]).replace(".", ",") : "";
+        if (v.replace(".", ",") !== prima) salva(v);
+      });
+      el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } });
+    });
+    document.querySelectorAll("button[data-max-usa]").forEach(b => {
+      b.onclick = () => window._MEDUZA_BASE.salvaMax(b.dataset.maxUsa, b.dataset.v, () => {});
+    });
 
     /* ---- logica confronto libero (03/10: vedi CFR_SEL in testa al modulo) ---- */
     (function () {

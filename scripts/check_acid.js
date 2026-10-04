@@ -14,6 +14,7 @@
  *   5. prezzi_base: una richiesta con un valore storto non scrive NIENTE; salvare un
  *      promemoria non tocca il prezzo; la risposta riporta cio' che e' scritto.
  *   6. Due PUT concorrenti con la stessa versione: uno passa, l'altro 409.
+ *   7. prezzi_base, prezzo massimo (D-083): indipendente da prezzo e nota, validato, letto.
  *
  * Uso: set -a && . ./.env.local && set +a && node scripts/check_acid.js
  */
@@ -150,6 +151,23 @@ function chiama(fn, method, url, body) {
     await chiama(apiPb, "POST", "/api/prezzi_base", { note: { [K1]: null } });
     const r7 = (await occhio.query("SELECT 1 FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2", [T, K1])).rowCount;
     ok(r7 === 0, "senza prezzo e senza nota la riga sparisce");
+    /* D-083: il prezzo massimo, indipendente da prezzo e nota */
+    const m0 = await chiama(apiPb, "POST", "/api/prezzi_base", { massimi: { [K1]: "2,40", [K2]: -1 } });
+    const cm0 = (await occhio.query("SELECT count(*)::int c FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2", [T, K1])).rows[0].c;
+    ok(m0.s === 400 && cm0 === 0, "massimo storto (negativo) rifiuta tutta la richiesta");
+    const m1 = await chiama(apiPb, "POST", "/api/prezzi_base", { massimi: { [K1]: "2,40" }, unita: { [K1]: "KG" } });
+    const rm1 = (await occhio.query("SELECT prezzo, massimo, unita FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2", [T, K1])).rows[0];
+    ok(m1.s === 200 && m1.j.scritto[K1].massimo === 2.4 && rm1 && Number(rm1.massimo) === 2.4 && Number(rm1.prezzo) === 0
+      && rm1.unita === "KG", "un massimo da solo crea la riga (prezzo 0, unita' della chiave)");
+    await chiama(apiPb, "POST", "/api/prezzi_base", { prezzi: { [K1]: 2 } });
+    const rm2 = (await occhio.query("SELECT prezzo, massimo FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2", [T, K1])).rows[0];
+    ok(Number(rm2.prezzo) === 2 && Number(rm2.massimo) === 2.4, "salvare il prezzo base NON tocca il massimo");
+    const g1 = await chiama(apiPb, "GET", "/api/prezzi_base");
+    ok(g1.s === 200 && g1.j.massimi && g1.j.massimi[K1] === 2.4, "GET restituisce i massimi");
+    await chiama(apiPb, "POST", "/api/prezzi_base", { prezzi: { [K1]: null } });
+    await chiama(apiPb, "POST", "/api/prezzi_base", { massimi: { [K1]: null } });
+    const rm3 = (await occhio.query("SELECT 1 FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2", [T, K1])).rowCount;
+    ok(rm3 === 0, "tolti prezzo e massimo (nota gia' vuota) la riga sparisce");
   } finally {
     await pulisci();
     await occhio.end();

@@ -208,9 +208,11 @@ w.addEventListener("load", async () => {
   const cat = macro.querySelector("summary.mt-c").parentElement;
   cat.open = true;
   macro.dispatchEvent(new w.Event("toggle"));
-  await new Promise(r => setTimeout(r, 20));
+  /* il ricalcolo e' rimandato di un giro (setTimeout 0): si aspetta che arrivi, fino a 1 s */
+  for (let i = 0; i < 50 && !(visibili().length > 4 && alterne()); i++) await new Promise(r => setTimeout(r, 20));
+  const stato = visibili().map(x => (x.classList.contains("z1") ? "1" : "0")).join("");
   ok(visibili().length > 4 && alterne(), "aperta una macro e una categoria: i colori si ricalcolano e restano alterni ("
-    + visibili().length + " righe visibili)");
+    + visibili().length + " righe visibili: " + stato + ")");
 
   ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   console.log(ko ? "\nCONFRONTO KO — " + ko + "/" + n : "\nCONFRONTO OK — " + n + " asserzioni");

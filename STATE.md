@@ -1,10 +1,11 @@
 
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (82 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (83 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-03)
 1. **D-079 + D-080 in produzione dal 03/10 19:37** (`2ca27b3`, contratto **`112ca64e68e8`**, payload 17:29): Semestre, Registro modifiche cercabile, macro ATTREZZATURE E MATERIALI (Attrezzature = ex Cespiti, Materiali = ex Non food) e MARKETING E COMUNICAZIONE, Materiale di consumo, Utensili e piccola attrezzatura, spiaggia unificata, ricotta/pecora fuori dai cespiti, **coerenza col fornitore** (profilo su tutte le righe tranne finanziarie e tecniche): 87 profili su 361 fornitori (62 F&B, 25 materiali), 118 righe spostate (2.759 €), 353 dedotte (9.049 €), Non classificato 4,6% (era 5,3%). Elenco in `classificate.json` · `coerenza_fornitori.esempi`.
+1b. **🔶 D-083 pushato, build FERMO al cancello 4/5 (schema):** colonna `prezzi_base.massimo` (prezzo massimo d'acquisto di frutta e verdura). **Sul Pi:** `pull` → `sync.js --schema --url="$DATABASE_URL_UNPOOLED"` → `sync.js --schema` (locale) → `check_acid.js` → redeploy. Contratto invariato.
 2. **Dati:** 8.054 fatture su Neon, payload delle 4 finestre del 03/10 17:29 al contratto `112ca64e68e8`.
 3. **Accessi (D-072/073/074):** LV1 dirigente, LV2/LV3 con 5 permessi. **Walter entra sempre con `meduza`** (LV1 fisso, fuori dal pannello). **Tony NON è ancora su Neon:** Walter lo crea dal pannello. Registro modifiche append-only (`audit`, stessa transazione del dato), dal 03/10 con ricerca, filtri e ordine. ⚠️ Schede di tracciabilità salvate prima del 30/09: date forse spostate di un giorno (fix `isoLocale`), da far verificare.
 4. **In produzione dal 30/09:** «Apri fattura» dall'XML originale (D-075, `fattura_documento`, allegati restano sul Pi), Articoli e Alert snelliti (D-076), riquadri Alert con «i» e «Da chiamare» corretto (D-077; stesso difetto ancora in `alertAlti` del Cruscotto e nella spia del cockpit, da correggere con ok), 23 correzioni del cliente come regole (D-078).

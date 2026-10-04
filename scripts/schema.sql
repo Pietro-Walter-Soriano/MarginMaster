@@ -183,6 +183,11 @@ CREATE TABLE IF NOT EXISTS prezzi_base (
 ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS unita text;
 -- Promemoria libero: "trovato a €X da Fornitore Y il gg/mm/aaaa"
 ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS note text;
+-- PREZZO MASSIMO d'acquisto (D-083, 03/10): il limite che il cliente fissa a mano, "questo
+-- prodotto di questo fornitore non deve costare piu' di". Input umano come il prezzo di
+-- riferimento e con la stessa chiave (che porta l'unita'): il massimo vale sempre nella
+-- stessa unita' dei prezzi in fattura. Una riga puo' avere solo il massimo (prezzo = 0).
+ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS massimo numeric(12,4);
 
 -- ECCEZIONI dell'unita' di riferimento dei prodotti (D-064).
 -- NON E' UNA CACHE: e' l'elenco scritto dal cliente, non si rigenera dagli XML.

@@ -703,7 +703,11 @@ function merceoAgg(w) {
 const SUB_BASE_MIN = new Set(["Ortaggi da foglia", "Ortaggi da frutto", "Ortaggi da radice e tuberi", "Frutta"]);
 const _normD = s => String(s == null ? "" : s).toUpperCase().replace(/\s+/g, " ").trim();
 const chiaveSerie = (desc, forn, um) => _normD(forn) + "|" + _normD(desc) + "|" + umNorm(um);
-function serieBaseMin(w, baseManuale) {
+/* `massimo(serie)` (D-083, facoltativo): il prezzo massimo d'acquisto fissato a mano. Se c'e',
+   ogni serie dice quante forniture lo hanno superato e quanto si e' pagato OLTRE il massimo
+   (somma di (prezzo - massimo) x quantita' sulle sole forniture sopra). Stessa unita' per
+   costruzione: la serie e' gia' per unita' e la chiave del massimo la contiene. */
+function serieBaseMin(w, baseManuale, massimo) {
   const S = new Map();
   let senzaUm = 0;
   for (const r of righeIn(w)) {
@@ -730,12 +734,19 @@ function serieBaseMin(w, baseManuale) {
     let sopra = 0;
     for (const r of R) if (r.totale / r.qty - base > 0.005) sopra++;
     const ultD = R[R.length - 1].data;
+    const mx = massimo ? massimo(s) : null;
+    let sopraMax = 0, extraMax = 0;
+    if (mx > 0) for (const r of R) {
+      const d = r.totale / r.qty - mx;
+      if (d > 0.005) { sopraMax++; extraMax += d * r.qty; }
+    }
     return { k: s.k, prodotto: s.prodotto, nome: s.nome, fornitore: s.fornitore, unita: s.unita,
       sub: s.sub, base, manuale: man > 0, min: _pxPunto(min),
       ult: _pxPunto(rigaMediana(R.filter(r => r.data === ultD))),
       medio: tot / qty, tot, qty, n: R.length, sopra,
       /* quanto hai speso in piu' rispetto a pagare sempre la base */
-      extra: tot - base * qty };
+      extra: tot - base * qty,
+      max: mx > 0 ? mx : null, sopraMax, extraMax };
   });
   out.senzaUm = senzaUm;
   return out;

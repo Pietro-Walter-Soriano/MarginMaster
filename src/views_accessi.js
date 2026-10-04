@@ -314,7 +314,7 @@ const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
   allergeni: "Allergeni", conservazione: "Conservazione", ingredienti: "Numero di ingredienti",
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
-  prezzo: "Prezzo", unita: "Unità", nota: "Promemoria",
+  prezzo: "Prezzo", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo",
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Prezzi base",
   tracciabilita: "Tracciabilità — vedere", tracciabilita_modifica: "Tracciabilità — compilare",
 };

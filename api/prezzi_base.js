@@ -1,12 +1,15 @@
 /* MEDUZA · /api/prezzi_base — lettura e aggiornamento dei prezzi di riferimento utente.
  *
- * GET  → restituisce { prezzi: { "<prodotto>|<fornitore>": <numero>, … }, unita, note,
+ * GET  → restituisce { prezzi: { "<prodotto>|<fornitore>": <numero>, … }, unita, note, massimi,
  *         unita_rif: [[descrizione, fornitore, unita], …] }  (eccezioni D-064)
- * POST → body JSON { prezzi?: {chiave: n|null}, note?: {chiave: testo|null}, unita?: {…} }
- *         Prezzi e note si scrivono SOLO se presenti (indipendenti). Prezzo null/0 = tolto;
- *         la riga sparisce quando non restano ne' prezzo ne' nota. Tutto in una
- *         transazione: o passa tutta la richiesta o niente (D-067).
- *         → { ok, aggiornati, scritto: { chiave: {prezzo, unita, nota} } }
+ * POST → body JSON { prezzi?: {chiave: n|null}, note?: {chiave: testo|null},
+ *         massimi?: {chiave: n|null}, unita?: {…} }
+ *         Prezzi, note e massimi si scrivono SOLO se presenti (indipendenti). Valore null/0 =
+ *         tolto; la riga sparisce quando non restano ne' prezzo ne' nota ne' massimo. Tutto in
+ *         una transazione: o passa tutta la richiesta o niente (D-067).
+ *         → { ok, aggiornati, scritto: { chiave: {prezzo, unita, nota, massimo} } }
+ *         Il MASSIMO (D-083) e' il prezzo che un acquisto non deve superare: lo fissa chi ha
+ *         il permesso dei prezzi base, perche' come loro accende gli avvisi di tutti.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
  * eseguire a mano, il deploy e' autosufficiente.
@@ -53,7 +56,7 @@ module.exports = async function prezzi_base(req, res) {
     let rows;
     try {
       const r = await p.query(
-        "SELECT chiave, prezzo, unita, note, chi, aggiornato FROM prezzi_base WHERE tenant_id=$1 ORDER BY chiave",
+        "SELECT chiave, prezzo, unita, note, massimo, chi, aggiornato FROM prezzi_base WHERE tenant_id=$1 ORDER BY chiave",
         [tenant]);
       rows = r.rows;
     } catch (e) {
@@ -63,6 +66,7 @@ module.exports = async function prezzi_base(req, res) {
     const prezzi = {};
     const unita  = {};
     const note   = {};
+    const massimi = {};
     /* Chi ha toccato per ultimo questa chiave e quando (D-074): sta accanto al valore,
        cosi' il pannello lo mostra senza una seconda richiesta per riga. */
     const firma  = {};
@@ -70,6 +74,7 @@ module.exports = async function prezzi_base(req, res) {
       prezzi[r.chiave] = Number(r.prezzo);
       if (r.unita) unita[r.chiave] = r.unita;
       if (r.note) note[r.chiave]   = r.note;
+      if (Number(r.massimo) > 0) massimi[r.chiave] = Number(r.massimo);
       if (r.chi || r.aggiornato) firma[r.chiave] = { chi: r.chi || null, quando: r.aggiornato || null };
     });
     /* Eccezioni dell'unita' di riferimento (D-064), righe [descrizione, fornitore, unita].
@@ -87,7 +92,7 @@ module.exports = async function prezzi_base(req, res) {
     }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, firma, unita_rif }));
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif }));
   }
 
   /* ---- POST ---- */
@@ -113,33 +118,41 @@ module.exports = async function prezzi_base(req, res) {
   if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
   if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
   if (data.unita  != null && !oggetto(data.unita))  return male(400, "campo 'unita' non valido");
+  if (data.massimi != null && !oggetto(data.massimi)) return male(400, "campo 'massimi' non valido");
   const prezzi = data.prezzi || {}, noteIn = data.note || {}, unitaIn = data.unita || {};
+  const massimiIn = data.massimi || {};
 
   /* Due diritti diversi sullo stesso endpoint (D-072): il prezzo base cambia gli alert di
      tutti, il promemoria e' un appunto. Si controlla cio' che la richiesta CONTIENE, non
      cio' che dice di voler fare: il client salva gia' prezzi e note con richieste separate. */
-  if ((Object.keys(prezzi).length || Object.keys(unitaIn).length) && !P.puo(acc.sess, "prezzi_base"))
+  if ((Object.keys(prezzi).length || Object.keys(unitaIn).length || Object.keys(massimiIn).length)
+      && !P.puo(acc.sess, "prezzi_base"))
     return male(403, "non autorizzato: il tuo livello non puo' modificare i prezzi base");
   if (Object.keys(noteIn).length && !P.puo(acc.sess, "promemoria"))
     return male(403, "non autorizzato: il tuo livello non puo' scrivere promemoria");
 
   /* Validazione completa PRIMA del BEGIN: un valore storto rifiuta tutta la richiesta,
      non la scrive a meta'. */
-  const chiavi = [...new Set([...Object.keys(prezzi), ...Object.keys(noteIn)])];
-  if (!chiavi.length) return male(400, "niente da salvare: servono 'prezzi' o 'note'");
+  const chiavi = [...new Set([...Object.keys(prezzi), ...Object.keys(noteIn), ...Object.keys(massimiIn)])];
+  if (!chiavi.length) return male(400, "niente da salvare: servono 'prezzi', 'note' o 'massimi'");
   if (chiavi.length > 2000) return male(400, "troppi valori in una sola richiesta");
   const op = [];
   for (const chiave of chiavi) {
     if (!chiave || chiave.length > 500) return male(400, "chiave non valida");
-    const o = { chiave, prezzo: undefined, nota: undefined, unita: unitaIn[chiave] || null };
+    const o = { chiave, prezzo: undefined, nota: undefined, massimo: undefined, unita: unitaIn[chiave] || null };
+    /* null, 0 o vuoto = tolto; altrimenti un numero positivo (virgola ammessa) */
+    const leggiPrezzo = v => {
+      if (v === null || v === 0 || v === "" || v === "0") return null;
+      const n = Number(typeof v === "string" ? v.replace(",", ".") : v);
+      return isFinite(n) && n > 0 && n < 1e8 ? n : NaN;
+    };
     if (Object.prototype.hasOwnProperty.call(prezzi, chiave)) {
-      const v = prezzi[chiave];
-      if (v === null || v === 0 || v === "" || v === "0") o.prezzo = null;       // rimosso
-      else {
-        const n = Number(typeof v === "string" ? v.replace(",", ".") : v);
-        if (!isFinite(n) || n <= 0 || n >= 1e8) return male(400, `prezzo non valido per "${chiave}"`);
-        o.prezzo = n;
-      }
+      o.prezzo = leggiPrezzo(prezzi[chiave]);
+      if (Number.isNaN(o.prezzo)) return male(400, `prezzo non valido per "${chiave}"`);
+    }
+    if (Object.prototype.hasOwnProperty.call(massimiIn, chiave)) {
+      o.massimo = leggiPrezzo(massimiIn[chiave]);
+      if (Number.isNaN(o.massimo)) return male(400, `prezzo massimo non valido per "${chiave}"`);
     }
     if (Object.prototype.hasOwnProperty.call(noteIn, chiave)) {
       const t = noteIn[chiave];
@@ -160,38 +173,43 @@ module.exports = async function prezzi_base(req, res) {
         /* FOR UPDATE: fra lettura e scrittura nessun altro tocca la riga, e prezzo e nota
            non si pestano i piedi fra due richieste concorrenti sulla stessa chiave. */
         const cur = await cli.query(
-          "SELECT prezzo, unita, note FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2 FOR UPDATE",
+          "SELECT prezzo, unita, note, massimo FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2 FOR UPDATE",
           [tenant, o.chiave]);
         const vecchio = cur.rows[0] || null;
         const prezzo = o.prezzo !== undefined ? o.prezzo : (vecchio && Number(vecchio.prezzo) > 0 ? Number(vecchio.prezzo) : null);
         const nota   = o.nota   !== undefined ? o.nota   : (vecchio ? vecchio.note : null);
-        const unita  = o.prezzo !== undefined && o.unita ? o.unita : (vecchio ? vecchio.unita : o.unita);
+        const massimo = o.massimo !== undefined ? o.massimo
+          : (vecchio && Number(vecchio.massimo) > 0 ? Number(vecchio.massimo) : null);
+        const unita  = (o.prezzo !== undefined || o.massimo !== undefined) && o.unita ? o.unita : (vecchio ? vecchio.unita : o.unita);
         /* Stato di prima per il delta dell'audit (D-074). `prezzo` e' numeric: arriva come
            stringa da pg, quindi si normalizza a numero da entrambi i lati o ogni salvataggio
            sembrerebbe un cambio di prezzo. */
         const pPrima = vecchio && Number(vecchio.prezzo) > 0 ? Number(vecchio.prezzo) : null;
-        if (prezzo == null && !nota) {
-          /* niente prezzo e niente nota: la riga non ha piu' ragione di esistere */
+        const mPrima = vecchio && Number(vecchio.massimo) > 0 ? Number(vecchio.massimo) : null;
+        if (prezzo == null && !nota && massimo == null) {
+          /* niente prezzo, niente nota, niente massimo: la riga non ha piu' ragione di esistere */
           await cli.query("DELETE FROM prezzi_base WHERE tenant_id=$1 AND chiave=$2", [tenant, o.chiave]);
-          out[o.chiave] = { prezzo: null, unita: null, nota: null };
+          out[o.chiave] = { prezzo: null, unita: null, nota: null, massimo: null };
           if (vecchio)
             await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "prezzi_base",
               chiave: o.chiave, etichetta: o.chiave,
-              campi: { prezzo: { da: pPrima, a: null }, nota: { da: vecchio.note || null, a: null } } });
+              campi: Object.assign({ prezzo: { da: pPrima, a: null }, nota: { da: vecchio.note || null, a: null } },
+                mPrima != null ? { massimo: { da: mPrima, a: null } } : {}) });
         } else {
           const r = await cli.query(
-            `INSERT INTO prezzi_base (tenant_id, chiave, prezzo, unita, note, aggiornato, chi)
-               VALUES ($1, $2, $3, $4, $5, now(), $6)
+            `INSERT INTO prezzi_base (tenant_id, chiave, prezzo, unita, note, massimo, aggiornato, chi)
+               VALUES ($1, $2, $3, $4, $5, $6, now(), $7)
              ON CONFLICT (tenant_id, chiave) DO UPDATE
                SET prezzo=EXCLUDED.prezzo, unita=EXCLUDED.unita, note=EXCLUDED.note,
-                   aggiornato=now(), chi=EXCLUDED.chi
-             RETURNING prezzo, unita, note`,
-            [tenant, o.chiave, prezzo || 0, unita || null, nota || null, acc.sess.utente]);
+                   massimo=EXCLUDED.massimo, aggiornato=now(), chi=EXCLUDED.chi
+             RETURNING prezzo, unita, note, massimo`,
+            [tenant, o.chiave, prezzo || 0, unita || null, nota || null, massimo, acc.sess.utente]);
           const w = r.rows[0];
-          out[o.chiave] = { prezzo: Number(w.prezzo) > 0 ? Number(w.prezzo) : null, unita: w.unita, nota: w.note };
+          out[o.chiave] = { prezzo: Number(w.prezzo) > 0 ? Number(w.prezzo) : null, unita: w.unita, nota: w.note,
+            massimo: Number(w.massimo) > 0 ? Number(w.massimo) : null };
           const diff = AUD.delta(
-            { prezzo: pPrima, unita: vecchio ? vecchio.unita : null, nota: vecchio ? vecchio.note : null },
-            { prezzo: out[o.chiave].prezzo, unita: w.unita, nota: w.note });
+            { prezzo: pPrima, unita: vecchio ? vecchio.unita : null, nota: vecchio ? vecchio.note : null, massimo: mPrima },
+            { prezzo: out[o.chiave].prezzo, unita: w.unita, nota: w.note, massimo: out[o.chiave].massimo });
           if (diff)
             await AUD.scrivi(cli, tenant, acc.sess,
               { azione: vecchio ? "modifica" : "crea", entita: "prezzi_base",
