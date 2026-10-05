@@ -1653,6 +1653,15 @@ V.promemoria = function () {
     + "<h3 style='margin:0'>Promemoria \uD83D\uDCCB"
     + (keys.length ? " <span class='mod'>" + keys.length + " voc" + (keys.length === 1 ? "e" : "i") + "</span>" : "")
     + "</h3>"
+    + "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:8px'>"
+    + "<div style='position:relative;display:inline-flex;align-items:center'>"
+    + "<span style='position:absolute;left:8px;font-size:13px;color:var(--tx2);pointer-events:none' aria-hidden='true'>\uD83D\uDD0D</span>"
+    + "<input id='prm-search-q' type='text' placeholder='Cerca promemoria\u2026' autocomplete='off'"
+    + " style='font:inherit;font-size:12px;padding:4px 24px 4px 28px;border:1px solid var(--bd,#30363d);"
+    + "border-radius:99px;background:var(--panel,#0d1117);color:var(--tx);width:170px'>"
+    + "<button id='prm-search-clr' title='Cancella' style='display:none;position:absolute;right:6px;"
+    + "background:none;border:none;color:var(--tx2);font-size:13px;cursor:pointer;padding:0 2px'>\u00d7</button>"
+    + "</div>"
     + "<div style='display:flex;align-items:center;gap:6px'>"
     + "<span style='font-size:12px;color:var(--tx2)'>Ordina:</span>"
     + "<button id='prm-sort-nome' style='font:inherit;font-size:12px;padding:3px 8px;"
@@ -1667,7 +1676,8 @@ V.promemoria = function () {
     + (PUO_PRM ? "<button id='prm-add-btn'"
     + " style='font:inherit;font-size:13px;font-weight:600;padding:6px 16px;"
     + "border:none;border-radius:6px;background:#238636;color:#fff;cursor:pointer;"
-    + "margin-left:8px'>&#43; Aggiungi</button>" : "")
+    + "margin-left:4px'>&#43; Aggiungi</button>" : "")
+    + "</div>"
     + "</div>"
     + "</div>"
     /* Form nascosto per nuovo promemoria manuale */
@@ -1735,10 +1745,14 @@ V.promemoria = function () {
             ultima.prezzo ? ultima.prezzo + "\u00a0\u20ac/" + (ultima.unita || "KG") : "",
             ultima.fornitore || "", ultima.data || "",
           ].filter(Boolean).join(" \u00b7 ");
-          /* data-sort-* per il riordinamento lato client */
+          /* data-sort-* e data-prm-q per riordinamento e ricerca */
+          const qTesto = (v.nome + " " + cat + " " + sub + " " + (ultima.fornitore || "") + " "
+            + v.arr.map(function(e){ return (e.fornitore||"") + " " + (e.prezzo||"") + " " + (e.data||""); }).join(" "))
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
           h += "<details data-sort-nome='" + esc(v.nome.toUpperCase()) + "'"
             + " data-sort-forn='" + esc((ultima.fornitore||"").toUpperCase()) + "'"
             + " data-sort-data='" + esc(ultima.data||"") + "'"
+            + " data-prm-q='" + esc(qTesto) + "'"
             + " style='border:1px solid var(--bd,#30363d);border-radius:6px;"
             + "background:var(--panel2,#151b23);overflow:hidden'>"
             + "<summary style='cursor:pointer;list-style:none;display:flex;align-items:center;"
@@ -1866,6 +1880,74 @@ V.promemoria = function () {
         });
       });
     });
+
+    /* Ricerca testo con lente */
+    const searchInp = document.getElementById("prm-search-q");
+    const searchClr = document.getElementById("prm-search-clr");
+    function filtraPromemoria(val) {
+      const q = String(val || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (searchClr) searchClr.style.display = q ? "" : "none";
+      const catDetails = sec.querySelectorAll("details:not([data-sort-nome])");
+      if (!q) {
+        /* Ripristina visibilità e chiudi dettagli automatici */
+        sec.querySelectorAll("details[data-sort-nome]").forEach(function (d) { d.style.display = ""; });
+        catDetails.forEach(function (d) {
+          d.style.display = "";
+          if (d.dataset.prmAutoOpened) {
+            d.open = false;
+            delete d.dataset.prmAutoOpened;
+          }
+        });
+        return;
+      }
+      const parole = q.split(/\s+/).filter(Boolean);
+      /* Filtra ogni card prodotto */
+      sec.querySelectorAll("details[data-sort-nome]").forEach(function (d) {
+        const text = d.dataset.prmQ || "";
+        const match = parole.every(function (w) { return text.indexOf(w) >= 0; });
+        d.style.display = match ? "" : "none";
+      });
+      /* Aggiorna visibilità ed espansione per sottocategorie e categorie */
+      sec.querySelectorAll("div[id^='prm-sub-']").forEach(function (subDiv) {
+        const subDetails = subDiv.closest("details");
+        const visibleInSub = subDiv.querySelectorAll("details[data-sort-nome]:not([style*='display: none'])").length;
+        if (subDetails) {
+          subDetails.style.display = visibleInSub > 0 ? "" : "none";
+          if (visibleInSub > 0 && !subDetails.open) {
+            subDetails.open = true;
+            subDetails.dataset.prmAutoOpened = "1";
+          }
+        }
+      });
+      catDetails.forEach(function (catD) {
+        if (!catD.querySelector("div[id^='prm-sub-']")) return;
+        const visibleInCat = catD.querySelectorAll("details[data-sort-nome]:not([style*='display: none'])").length;
+        catD.style.display = visibleInCat > 0 ? "" : "none";
+        if (visibleInCat > 0 && !catD.open) {
+          catD.open = true;
+          catD.dataset.prmAutoOpened = "1";
+        }
+      });
+    }
+
+    if (searchInp) {
+      searchInp.addEventListener("input", function () { filtraPromemoria(searchInp.value); });
+      searchInp.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+          searchInp.value = "";
+          filtraPromemoria("");
+        }
+      });
+    }
+    if (searchClr) {
+      searchClr.addEventListener("click", function () {
+        if (searchInp) {
+          searchInp.value = "";
+          searchInp.focus();
+        }
+        filtraPromemoria("");
+      });
+    }
 
     /* Sort bottoni: Nome / Fornitore / Data */
     ["nome", "forn", "data"].forEach(function (tipo) {

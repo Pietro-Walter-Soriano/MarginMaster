@@ -218,6 +218,8 @@ td:nth-child(2){white-space:normal;max-width:210px;overflow-wrap:break-word}
    codici senza spazi che `break-word` non spezzerebbe affatto. */
 th[data-lab="Fornitore"],td[data-lab="Fornitore"],
 th[data-lab="Categoria"],td[data-lab="Categoria"]{text-align:left}
+th[data-lab="Forniture"],td[data-lab="Forniture"],
+th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
 
 /* Prima colonna e intestazione ADESIVE, solo sopra la soglia delle schedine.
    Dove resta scorrimento orizzontale il problema vero non e' scorrere: e' che scorrendo si
@@ -226,18 +228,16 @@ th[data-lab="Categoria"],td[data-lab="Categoria"]{text-align:left}
    ferma a sinistra e l'intestazione ferma in alto, ogni numero conserva riga e colonna.
    Nessun JS, nessuno stato da risincronizzare a ogni render. */
 @media(min-width:861px){
+  table.rsp thead th{position:sticky;top:0;z-index:3;background:var(--panel)}
   table.rsp th:first-child,table.rsp td:first-child{position:sticky;left:0;z-index:1;
     background:var(--panel)}
+  table.rsp thead th:first-child{z-index:4}
   table.rsp tbody tr:nth-child(even) td:first-child{background:var(--pari)}
   table.rsp tbody tr:hover td:first-child{background:var(--hov)}
   table.rsp tbody tr.rw td:first-child{background:var(--sosp)}
 }
-/* NON si aggiunge un'intestazione adesiva verticale: misurato, non funzionerebbe. `.tw` ha
-   `overflow-x:auto` per lo scorrimento laterale, quindi diventa il contenitore di
-   scorrimento del `sticky` e `top:0` si aggancia a lui, non alla finestra: scorrendo la
-   PAGINA il thead se ne va comunque (provato: sale di 300px su 300 di scroll). Sarebbe una
-   riga di CSS che si crede attiva — la stessa categoria del test verde che non guarda
-   niente. Su mobile il problema non esiste: l'etichetta e' dentro ogni cella. */
+.sez>summary{position:sticky;top:0;z-index:10;background:var(--panel)}
+.sez[open]>summary{background:var(--panel2)}
 
 .mini{height:5px;background:var(--traccia);border-radius:3px;overflow:hidden;min-width:60px}
 .mini i{display:block;height:100%;border-radius:3px;background:var(--acc)}

@@ -986,18 +986,25 @@ V.alert = function () {
       const sep = xi > 0 ? "border-top:1px solid var(--brd,#e5e7eb);margin-top:18px;padding-top:14px;" : "margin-top:10px;";
       const cb = catDiRiga(x.prodotto, x.fornitore);
       h += "<div style='" + sep + "' " + attrFiltro(x.prodotto, x.fornitore, cb.cat, cb.sub) + ">"
-        + "<div style='display:flex;align-items:baseline;gap:8px;margin-bottom:4px'>"
+        + "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px'>"
         + "<span style='font-weight:600;font-size:13.5px'>" + esc(x.prodotto) + "</span>"
         + "<span class='p' style='font-size:12px'>" + esc(x.fornitore) + "</span>"
-        + "<span class='p' style='font-size:12px'>\u00b7 base " + eur(base, 3) + "</span>"
+        + "<span style='display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;"
+        + "font-size:11.5px;font-weight:600;background:var(--panel2,#151b23);border:1px solid var(--acc,#58a6ff);color:var(--acc,#58a6ff)'>"
+        + "\u00b7 benchmark " + eur(base, 3) + "</span>"
         + "</div>"
         + "<div class='sd sm' style='margin-bottom:6px'>"
-        + "Sopra il base: <b class='dn'>" + num(ggSopra) + " gg</b>"
+        + "Sopra il benchmark: <b class='dn'>" + num(ggSopra) + " gg</b>"
         + " \u00b7 Sotto: <b class='up'>" + num(ggSotto) + " gg</b>"
         + (ggPari ? " \u00b7 Pari: <b>" + num(ggPari) + " gg</b>" : "")
         + "</div>"
         + "<div class='tw'><table class='rsp'><thead><tr>"
-        + "<th>Dal</th><th>Fino a</th><th>Prezzo pagato</th><th>vs Base</th><th>Giorni</th><th>Forniture</th>"
+        + "<th data-lab='Dal'>Dal <details class='kinfo' style='display:inline-block;vertical-align:middle;margin-left:2px'><summary style='position:static;display:inline-block;width:16px;height:16px;font-size:11px;line-height:14px;vertical-align:middle' title='Cosa indica DAL / FINO A'>i</summary><div class='kinfo-t' style='position:absolute;z-index:50;width:240px;background:var(--panel2,#151b23);padding:8px 10px;border:1px solid var(--bd,#30363d);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.3);text-align:left;font-weight:400;white-space:normal'><b>Arco temporale (Dal → Fino a)</b><br><b>Dal:</b> data della prima fattura in cui è stato applicato questo prezzo.<br><b>Fino a:</b> data dell'ultimo acquisto registrato a questo prezzo (oppure <i>oggi</i> se è il prezzo ancora in vigore).</div></details></th>"
+        + "<th data-lab='Fino a'>Fino a</th>"
+        + "<th data-lab='Prezzo pagato'>Prezzo pagato</th>"
+        + "<th data-lab='vs Benchmark'>vs Benchmark</th>"
+        + "<th data-lab='Giorni'>Giorni</th>"
+        + "<th data-lab='Forniture'>Forniture</th>"
         + "</tr></thead><tbody>"
         + tappe.map(t => {
             const pari = Math.abs(t.diff) < 0.01;
@@ -1012,7 +1019,7 @@ V.alert = function () {
               + td("Dal", "<span class='p'>" + esc(M2.dIT(t.dal)) + "</span>")
               + td("Fino a", "<span class='p'>" + (t.fino === "oggi" ? "oggi" : esc(M2.dIT(t.fino))) + "</span>")
               + td("Prezzo pagato", "<b>" + eur(t.p, 3) + "</b>")
-              + td("vs Base", vsBase)
+              + td("vs Benchmark", vsBase)
               + td("Giorni", "<span class='p'>" + num(t.gg) + "</span>")
               + td("Forniture", "<span class='p'>" + num(t.n) + "</span>")
               + "</tr>";
