@@ -662,6 +662,36 @@ let AL_BASE_NOTE = (function () {
   return (db && typeof db === "object") ? Object.assign({}, db) : {};
 }());
 
+/* UN FORNITORE, UN NOME (D-087). Nel payload ogni fornitore ha ormai un nome solo
+ * (src/fornitore.js), ma prezzi base, massimi e promemoria salvati prima portano nella chiave
+ * il nome com'era scritto su quella fattura («UNIVERSALAB SRLS» invece di «UNIVERSALAB S.R.L.S.»).
+ * Si riportano al nome del payload, confrontando lettere e cifre: vale la chiave gia' giusta se
+ * c'e', altrimenti quella vecchia. Il database non si tocca: al prossimo salvataggio la chiave
+ * scritta sara' quella nuova. */
+(function () {
+  const chiaveF = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const nomi = new Map();
+  for (const f of D.acquisti || []) if (f.fornitore && !nomi.has(chiaveF(f.fornitore))) nomi.set(chiaveF(f.fornitore), f.fornitore);
+  if (!nomi.size) return;
+  const giusta = k => {
+    const p = String(k).split("|");
+    if (p.length < 3) return k;
+    const c = nomi.get(chiaveF(p[p.length - 2]));
+    if (!c || c === p[p.length - 2]) return k;
+    p[p.length - 2] = c;
+    return p.join("|");
+  };
+  for (const o of [AL_BASE, AL_BASE_UM, AL_BASE_NOTE, AL_MAX]) {
+    for (const k of Object.keys(o)) {
+      const g = giusta(k);
+      if (g === k) continue;
+      if (!(g in o)) o[g] = o[k];
+      delete o[k];
+    }
+  }
+}());
+
 /* Esponi AL_BASE e la logica di salvataggio su window: views3.js (merceologia)
  * le usa per leggere/scrivere benchmark e note direttamente dalla tabella referenze. */
 window._MEDUZA_BASE = {

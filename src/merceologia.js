@@ -250,10 +250,13 @@
      * altrove. «PLOSE» da solo e' l'acqua, ma PLOSE e' anche la cedrata e il te di quel marchio;
      * «CIME» sono le cime di rapa, ma anche le cime (corde) del lido. La chiave e' la
      * descrizione normalizzata, come nel lessico: aggancia solo se identica. */
-    const esatte = new Map();
+    const esatte = new Map(), esatteFornitore = new Set();
     const E = cfg.esatte && cfg.esatte.voci;
-    if (E) for (const k of Object.keys(E)) esatte.set(norm(k), E[k]);
-    return { cfg, regole: cfg.regole, classi: cfg.classi || {}, esatte,
+    if (E) for (const k of Object.keys(E)) {
+      esatte.set(norm(k), E[k]);
+      if (E[k] && E[k].fornitore) esatteFornitore.add(norm(k));
+    }
+    return { cfg, regole: cfg.regole, classi: cfg.classi || {}, esatte, esatteFornitore,
       haPriorita: cfg.regole.some(R => priorita(R) !== 0) };
   }
 
@@ -295,7 +298,11 @@
     /* Una descrizione dichiarata ESATTA dal cliente vince su ogni regola: e' la cosa piu'
      * specifica che esista. Non vale nella rilettura per famiglia (`filtro`), che non la
      * riguarda: una riga esatta non si sposta col fornitore. */
-    const ex = !o.filtro && idx.esatte ? idx.esatte.get(n) : null;
+    let ex = !o.filtro && idx.esatte ? idx.esatte.get(n) : null;
+    /* Un'esatta col suo `fornitore` vale solo per lui (D-087): «DOC» di una pizzeria e' la pizza
+       DOC, la stessa parola da un altro fornitore no. Il confronto e' sulla chiave del nome
+       (lettere e cifre), quindi i punti e le maiuscole non contano. */
+    if (ex && ex.fornitore && chiaveNome(o.fornitore).indexOf(chiaveNome(ex.fornitore)) < 0) ex = null;
     if (ex) return { ok: true, norm: n, categoria: ex.categoria, sottocategoria: ex.sottocategoria,
       classe: ex.classe, regola: null, motivo: null, esatta: true };
     const parole = n.split(" ");
@@ -340,6 +347,9 @@
 
   /** Memoizzata: sul corpus reale 1870 righe si riducono a ~800 forme testuali,
    *  e su 2 anni il rapporto migliora ancora. */
+  /** Lettere e cifre di un nome, maiuscole: la stessa chiave di src/fornitore.js. */
+  function chiaveNome(s) { return norm(s).replace(/ /g, ""); }
+
   function classificatore(cfg) {
     const idx = costruisci(cfg);
     const cache = new Map();
@@ -347,7 +357,10 @@
       idx,
       classifica(descrizione, opts) {
         const zero = opts && opts.totale != null && Math.abs(Number(opts.totale)) < 0.005;
-        const k = (zero ? "0|" : "1|") + descrizione;
+        let k = (zero ? "0|" : "1|") + descrizione;
+        /* una descrizione con un'esatta per fornitore si ricorda per fornitore */
+        if (idx.esatteFornitore.size && idx.esatteFornitore.has(norm(descrizione)))
+          k += "|" + chiaveNome(opts && opts.fornitore);
         let e = cache.get(k);
         if (e === undefined) { e = classifica(descrizione, idx, opts); cache.set(k, e); }
         return e;
@@ -483,6 +496,7 @@
         err.push(dove + ": " + v.categoria + " › " + v.sottocategoria + " non e' una sottocategoria delle regole");
       if (classi.length && classi.indexOf(v.classe) < 0) err.push(dove + ': classe "' + v.classe + '" non dichiarata');
       if (!String(v.perche || "").trim()) err.push(dove + ": manca `perche`");
+      if ("fornitore" in v && !chiaveNome(v.fornitore)) err.push(dove + ": `fornitore` vuoto");
     }
     return err;
   }

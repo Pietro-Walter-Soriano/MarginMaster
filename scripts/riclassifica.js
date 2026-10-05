@@ -41,6 +41,11 @@ if (!fs.existsSync(fFat))
 const ING = JSON.parse(fs.readFileSync(fFat, "utf8"));
 if (!ING.fatture || !ING.fatture.length) morte("data/reale/fatture.json non contiene fatture");
 
+/* UN FORNITORE, UN NOME (D-087): i modi di scrivere lo stesso fornitore che differiscono solo
+ * per punti, spazi o maiuscole diventano uno, PRIMA di tutto il resto. build_reale.js e sync.js
+ * fanno lo stesso sullo stesso file, quindi arrivano allo stesso nome (src/fornitore.js). */
+const FORNITORI_ACCORPATI = require(path.join(ROOT, "src", "fornitore.js")).accorpa(ING.fatture);
+
 const tass = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "tassonomia.json"), "utf8"));
 const conti = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "conti.json"), "utf8"));
 const merceo = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "merceologia.json"), "utf8"));
@@ -250,7 +255,7 @@ for (const f of ING.fatture) {
     const desc = rg.descrizione != null ? rg.descrizione : rg.prodotto;
 
     /* ---- L0 merceologia ---- */
-    let e0 = L0.classifica(desc, { totale: rg.totale });
+    let e0 = L0.classifica(desc, { totale: rg.totale, fornitore: f.fornitore });
     let fallback0 = false;
     /* Le righe a ZERO euro che nessuna regola aggancia sono note di cortesia,
      * codici voucher, separatori ASCII: forma libera pura. Le mando a "Riga
@@ -696,6 +701,8 @@ const out = {
   },
   /* D-079: cosa ha deciso il FORNITORE e non una regola. Ogni riga porta anche lei
      `l0_fonte:"fornitore"` e `l0_fornitore` (da dove veniva e perche'). */
+  /* D-087: i fornitori scritti in piu' modi, e il nome scelto per ciascuno */
+  fornitori_accorpati: FORNITORI_ACCORPATI,
   coerenza_fornitori: Object.assign({
     fonte: "config/merceologia.json · fornitori — src/merceologia.js, coerenzaFornitori",
     nota: "Riga di un fornitore di una sola famiglia finita nell'altra: riletta con le sole regole " +
@@ -745,6 +752,14 @@ if (out.coda_merceologica.length) {
   console.log("     → si correggono aggiungendo un token in config/merceologia.json, non nel codice");
 }
 
+if (FORNITORI_ACCORPATI.length) {
+  const n = FORNITORI_ACCORPATI.reduce((t, g) => t + g.varianti.length, 0);
+  console.log("\n  FORNITORI (D-087) " + n + " modi di scrivere accorpati in " + FORNITORI_ACCORPATI.length
+    + " fornitori (cambiavano solo punti, spazi o maiuscole)");
+  for (const g of FORNITORI_ACCORPATI.slice(0, 10))
+    console.log("     " + String(g.canonico).slice(0, 40).padEnd(40) + " ← "
+      + g.varianti.slice(1).map(v => v.nome + " (" + v.n + ")").join(", ").slice(0, 80));
+}
 {
   const cf = coerOut;
   console.log("\n  FORNITORE (D-079) " + (Object.entries(cf.fornitori_con_profilo).map(([k, v]) => v + " " + k).join(" · ") || "nessun profilo")

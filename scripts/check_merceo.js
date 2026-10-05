@@ -456,11 +456,11 @@ const CASI = [
   ["CHGRRE CHABLIS GRAND REGNARD cl. 75", "Bevande", "Vini e spumanti", "merce"],
   ["CHLI50 CHAMBORD LIQUEUR cl. 50", "Bevande", "Liquori e distillati", "merce"],
   ["CO1 COINTREAU Lt.1", "Bevande", "Liquori e distillati", "merce"],
-  ["FRIZZANTE", "Bevande", "Acque minerali", "merce"],
+  ["FRIZZANTE", "Bevande", "Acque minerali", "merce", "SIMPLE SRL"],
   ["HB 0,25 OKTOBERFEST", "Bevande", "Birre", "merce"],
   ["MEBIDE MENTA BIANCA DE KUYPER cl 70", "Bevande", "Liquori e distillati", "merce"],
   ["MIME1 MIDORI MELON Lt 1", "Bevande", "Liquori e distillati", "merce"],
-  ["NATURALE", "Bevande", "Acque minerali", "merce"],
+  ["NATURALE", "Bevande", "Acque minerali", "merce", "SIMPLE SRL"],
   ["ORBRQU70 ORANGE BRANDY QUAGLIA cl. 70", "Bevande", "Liquori e distillati", "merce"],
   ["ORZO BIO BST*200G CT*10", "Bevande", "Caffe", "merce"],
   ["ORZO BIO BST*300G CT*30", "Bevande", "Caffe", "merce"],
@@ -505,12 +505,12 @@ const CASI = [
   ["CALZONE FRITTO", "Piatti pronti", "Pizze e piatti pronti", "merce"],
   ["CAPPELLONI N°37 IL PASTAIO 450 G", "Farine e pasta", "Pasta fresca", "merce"],
   ["CENA AZIENDALE", "Servizi", "Pasti e ristorazione", "servizio"],
-  ["DIAVOLA", "Piatti pronti", "Pizze e piatti pronti", "merce"],
-  ["DISINVOLTA", "Piatti pronti", "Pizze e piatti pronti", "merce"],
-  ["FLACO BURGER", "Piatti pronti", "Pizze e piatti pronti", "merce"],
+  ["DIAVOLA", "Piatti pronti", "Pizze e piatti pronti", "merce", "SIMPLE SRL"],
+  ["DISINVOLTA", "Piatti pronti", "Pizze e piatti pronti", "merce", "SIMPLE SRL"],
+  ["FLACO BURGER", "Piatti pronti", "Pizze e piatti pronti", "merce", "SIMPLE SRL"],
   ["FRITTATINA AUTUNNO", "Piatti pronti", "Pizze e piatti pronti", "merce"],
   ["MAFFEI CAPPELLONI 100%ITA G450", "Farine e pasta", "Pasta fresca", "merce"],
-  ["MARGHERITA", "Piatti pronti", "Pizze e piatti pronti", "merce"],
+  ["MARGHERITA", "Piatti pronti", "Pizze e piatti pronti", "merce", "SIMPLE SRL"],
   ["MENU FAVOLOSO", "Servizi", "Pasti e ristorazione", "servizio"],
   ["MENU FISSO", "Servizi", "Pasti e ristorazione", "servizio"],
   ["MENU' PRANZO 2 COPERTI", "Servizi", "Pasti e ristorazione", "servizio"],
@@ -518,19 +518,19 @@ const CASI = [
   ["PATATA DIP", "Pane e prodotti da forno", "Fritti e panificati surgelati", "merce"],
   ["PRIMO CHEF", "Servizi", "Pasti e ristorazione", "servizio"],
   ["RANA FETTUCCI.SFOGLIAGRE.GR250", "Farine e pasta", "Pasta fresca", "merce"],
-  ["REGINA MARGH", "Piatti pronti", "Pizze e piatti pronti", "merce"],
+  ["REGINA MARGH", "Piatti pronti", "Pizze e piatti pronti", "merce", "SIMPLE SRL"],
   ["SCIALATELLI MAFFEI 700G SELEZ. CHEF", "Farine e pasta", "Pasta fresca", "merce"],
   ["STROZZAPRETI MAFFEI 900G SELEZ.CHEF", "Farine e pasta", "Pasta fresca", "merce"],
-  ["TRANESE", "Piatti pronti", "Pizze e piatti pronti", "merce"],
+  ["TRANESE", "Piatti pronti", "Pizze e piatti pronti", "merce", "SIMPLE SRL"],
   ["BACI CARAMELLATO G100 PERUGINA", "Drogheria", "Snack e frutta secca", "merce"],
   ["BOCCACCIO CROCCANTE AMARENA 10PZ 130GR ANNUNZIATA", "Gelateria e dessert", "Gelato confezionato", "merce"],
-  ["BROOKLYN", "Drogheria", "Snack e frutta secca", "merce"],
+  ["BROOKLYN", "Drogheria", "Snack e frutta secca", "merce", "PANDA ITALIA SRL"],
   ["CHAPEAU SEMPLICE X50", "Gelateria e dessert", "Gelato confezionato", "merce"],
   ["CHEES F BOSCO", "Gelateria e dessert", "Dessert pronti", "merce"],
   ["COLOMBA BALOCCO 750G GOC/C.MIL/INT.LATTA", "Pane e prodotti da forno", "Colazione e pasticceria da forno", "merce"],
   ["COR CER FICO/MAND VEG G80P40 MB FDA", "Pane e prodotti da forno", "Colazione e pasticceria da forno", "merce"],
   ["CROCCANTE ALL'AMARENA SENZA GLUTINE E SENZA LATTOSIO", "Gelateria e dessert", "Gelato confezionato", "merce"],
-  ["DOCI", "Gelateria e dessert", "Dessert pronti", "merce"],
+  ["DOCI", "Piatti pronti", "Pizze e piatti pronti", "merce", "I MASANIELLI SRLS"],
   ["FROLLIDEA 10 CF X 1 KG", "Gelateria e dessert", "Semilavorati e decorazioni", "merce"],
   ["LINGOTTO AL CIOCCOLATO E CARAMELLO SALATO (10 PZ X 3 CF)", "Gelateria e dessert", "Dessert pronti", "merce"],
   ["MINI CUBI ASSORTITI GR. 30 PZ 90", "Pane e prodotti da forno", "Pane e focacce", "merce"],
@@ -564,6 +564,16 @@ const CASI = [
   ["VINO FRIZZANTE", "Bevande", "Vini e spumanti", "merce"],
   ["CENA SPETTACOLO", "Servizi", "Eventi e spettacolo", "servizio"],
   ["CAPRETTO INTERO", "Carne", "Agnello e altre carni", "merce"],
+  /* D-087 (05/10): «DOC» della pizzeria I Masanielli e' la pizza DOC (esatta valida solo per lei,
+   * comunque si scriva il nome); la stessa parola da un altro fornitore no. Le pizze di Simple
+   * valgono solo per Simple: MARGHERITA dal fioraio non e' una pizza. QUOTA FISSA ACQUA e' l'acqua. */
+  ["DOC", "Piatti pronti", "Pizze e piatti pronti", "merce", "I MASANIELLI SRLS"],
+  ["DOC", "Piatti pronti", "Pizze e piatti pronti", "merce", "I Masanielli S.r.l.s."],
+  ["DOC", null, null, null, "ENOTECA ROSSI SRL"],
+  ["MARGHERITA", null, null, null, "FIORAIO BIANCHI"],
+  ["MARGHERITA", "Piatti pronti", "Pizze e piatti pronti", "merce", "Simple S.r.l."],
+  ["QUOTA FISSA ACQUA", "Utenze", "Acqua e fognatura", "utenza"],
+  ["QUOTA FISSA", "Utenze", "Energia elettrica", "utenza"],
   /* D-080 (03/10): dal resoconto della coerenza col fornitore sul reale. Righe senza regola che
    * il fornitore deduceva male, e utensili che finivano fra vini, gelati e materiali edili. */
   ["SPESE BANCARIE", "Partite finanziarie", "Spese accessorie", "finanziario"],
@@ -583,8 +593,8 @@ const CASI = [
 
 console.log("\n[2] banco merceologico (" + CASI.length + " casi, decoy inclusi)");
 let casiKo = 0;
-for (const [desc, cat, sub, cls] of CASI) {
-  const e = C.classifica(desc, { totale: 10 });
+for (const [desc, cat, sub, cls, forn] of CASI) {
+  const e = C.classifica(desc, { totale: 10, fornitore: forn });
   if (cat === null) {
     if (e.ok) { fallito('"' + desc.slice(0, 44) + '" dovrebbe restare non classificato, invece → ' + e.categoria); casiKo++; }
     continue;
@@ -741,9 +751,9 @@ console.log("\n[2c] proprieta strutturali del motore");
     cfgMix.regole = fisse.concat(mobili);
     let Cmix = null;
     try { Cmix = MER.classificatore(cfgMix); } catch (e) { fallito("config non compilabile dopo shuffle: " + e.message); break; }
-    for (const [desc, cat, sub] of CASI) {
+    for (const [desc, cat, sub, , forn] of CASI) {
       if (cat === null) continue;
-      const a = C.classifica(desc, { totale: 10 }), b = Cmix.classifica(desc, { totale: 10 });
+      const a = C.classifica(desc, { totale: 10, fornitore: forn }), b = Cmix.classifica(desc, { totale: 10, fornitore: forn });
       if (a.categoria !== b.categoria || a.sottocategoria !== b.sottocategoria) {
         if (instabili < 6) fallito('ordine-dipendente (seed ' + seed + '): "' + desc.slice(0, 40)
           + '" → ' + b.categoria + " > " + b.sottocategoria + " invece di " + cat + " > " + sub
@@ -1055,7 +1065,7 @@ if (!fs.existsSync(fReale)) {
   console.log("\n[3d] coerenza col fornitore sul corpus reale (resoconto, non blocca)");
   const base = [];
   for (const f of ING.fatture || []) for (const r of f.righe || []) {
-    const e = C.classifica(r.descrizione, { totale: r.totale });
+    const e = C.classifica(r.descrizione, { totale: r.totale, fornitore: f.fornitore });
     base.push({ descrizione: r.descrizione, totale: r.totale, fornitore: f.fornitore, piva: f.piva,
       categoria: e.ok ? e.categoria : null, sottocategoria: e.ok ? e.sottocategoria : null,
       classe: e.ok ? e.classe : null, regola: e.regola || null, fonte: e.ok ? "regola" : null });

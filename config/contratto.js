@@ -87,6 +87,8 @@ const CLASSIFICAZIONE = [
   "config/merceologia.json", "config/conti.json", "config/tassonomia.json",
   "config/centri.json", "config/lessico_ai.json",
   "src/match.js", "src/merceologia.js", "src/centro.js",
+  /* D-087: il nome di ogni fornitore nel payload (UNIVERSALAB SRLS = UNIVERSALAB S.R.L.S.) */
+  "src/fornitore.js",
 ];
 
 /* I sorgenti che determinano la FORMA e i NUMERI del payload. Ordine fisso: l'hash di un

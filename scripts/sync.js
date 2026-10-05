@@ -135,6 +135,9 @@ const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(
   const CLS = JSON.parse(fs.readFileSync(path.join(REALE, "classificate.json"), "utf8"));
   const fatture = ING.fatture || [];
   if (!fatture.length) morte("fatture.json non contiene fatture");
+  /* Un fornitore, un nome (D-087): nel database lo stesso nome del payload, cosi' le API che
+     cercano per fornitore (impatto dei prezzi base, materie prime) trovano tutte le fatture. */
+  require(path.join(ROOT, "src", "fornitore.js")).accorpa(fatture);
 
   /* Le righe classificate si indicizzano per idSdi mantenendo l'ORDINE del file: e'
      quell'ordine a definire `n`, cioe' la posizione nel documento. Un Map preserva

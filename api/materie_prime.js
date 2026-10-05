@@ -87,7 +87,7 @@ module.exports = async function materie_prime(req, res) {
            f.id_sdi,
            r.n           AS n_riga,
            ROW_NUMBER() OVER (
-             PARTITION BY upper(r.descrizione), upper(f.fornitore)
+             PARTITION BY upper(r.descrizione), regexp_replace(upper(f.fornitore), '[^A-Z0-9]', '', 'g')
              ORDER BY f.data DESC
            ) AS rn
          FROM riga r

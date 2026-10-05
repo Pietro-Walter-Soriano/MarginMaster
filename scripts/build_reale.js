@@ -49,6 +49,9 @@ const USCITA = opz("out") || "meduza-reale.html";
 
 const ING = JSON.parse(fs.readFileSync(path.join(REALE, "fatture.json"), "utf8"));
 const CLS = JSON.parse(fs.readFileSync(path.join(REALE, "classificate.json"), "utf8"));
+/* Un fornitore, un nome (D-087), sull'archivio INTERO e prima della finestra: riclassifica.js
+ * ha scelto i nomi sullo stesso file, e le righe classificate si agganciano per fornitore. */
+require(path.join(ROOT, "src", "fornitore.js")).accorpa(ING.fatture);
 
 if (MESI_IND) {
   /* Ancorata all'ULTIMA fattura presente, non a `oggi`: se l'archivio finisce a settembre

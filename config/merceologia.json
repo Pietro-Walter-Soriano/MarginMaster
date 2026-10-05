@@ -3358,7 +3358,7 @@
     "soglia_sotto": 0.85
   },
   "esatte": {
-    "_nota": "D-085 (04/10): descrizioni che il cliente ha indicato una per una e che una PAROLA non puo' leggere senza sbagliare altrove. Agganciano solo se la descrizione normalizzata e' identica, vincono su ogni regola e non si spostano col fornitore (l0_fonte='cliente'). Categoria e sottocategoria devono esistere gia' nelle regole (validaEsatte).",
+    "_nota": "D-085 (04/10): descrizioni che il cliente ha indicato una per una e che una PAROLA non puo' leggere senza sbagliare altrove. Agganciano solo se la descrizione normalizzata e' identica, vincono su ogni regola e non si spostano col fornitore (l0_fonte='cliente'). Categoria e sottocategoria devono esistere gia' nelle regole (validaEsatte). Dal 05/10 (D-087) un'esatta puo' avere `fornitore`: vale solo per le fatture di quel fornitore (chiave del nome: lettere e cifre, quindi punti e maiuscole non contano). Cosi' MARGHERITA e' la pizza solo se la vende Simple, non il mazzo di margherite del fioraio.",
     "voci": {
       "PLOSE": {
         "categoria": "Bevande",
@@ -3376,61 +3376,78 @@
         "categoria": "Bevande",
         "sottocategoria": "Acque minerali",
         "classe": "merce",
-        "perche": "acqua frizzante di Simple srl; FRIZZANTE come parola prenderebbe anche i vini frizzanti"
+        "perche": "acqua frizzante di Simple srl; FRIZZANTE come parola prenderebbe anche i vini frizzanti",
+        "fornitore": "SIMPLE"
       },
       "NATURALE": {
         "categoria": "Bevande",
         "sottocategoria": "Acque minerali",
         "classe": "merce",
-        "perche": "acqua naturale di Simple srl; NATURALE come parola e' ovunque"
+        "perche": "acqua naturale di Simple srl; NATURALE come parola e' ovunque",
+        "fornitore": "SIMPLE"
       },
       "DIAVOLA": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «DIAVOLA» di Simple srl; come parola DIAVOLA prenderebbe anche altro"
+        "perche": "pizza «DIAVOLA» di Simple srl; come parola DIAVOLA prenderebbe anche altro",
+        "fornitore": "SIMPLE"
       },
       "DISINVOLTA": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «DISINVOLTA» di Simple srl; come parola DISINVOLTA prenderebbe anche altro"
+        "perche": "pizza «DISINVOLTA» di Simple srl; come parola DISINVOLTA prenderebbe anche altro",
+        "fornitore": "SIMPLE"
       },
       "MARGHERITA": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «MARGHERITA» di Simple srl; come parola MARGHERITA prenderebbe anche altro"
+        "perche": "pizza «MARGHERITA» di Simple srl; come parola MARGHERITA prenderebbe anche altro",
+        "fornitore": "SIMPLE"
       },
       "REGINA MARGH": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «REGINA MARGH» di Simple srl; come parola REGINA MARGH prenderebbe anche altro"
+        "perche": "pizza «REGINA MARGH» di Simple srl; come parola REGINA MARGH prenderebbe anche altro",
+        "fornitore": "SIMPLE"
       },
       "TRANESE": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «TRANESE» di Simple srl; come parola TRANESE prenderebbe anche altro"
+        "perche": "pizza «TRANESE» di Simple srl; come parola TRANESE prenderebbe anche altro",
+        "fornitore": "SIMPLE"
       },
       "FLACO BURGER": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "panino di Simple srl"
-      },
-      "DOCI": {
-        "categoria": "Gelateria e dessert",
-        "sottocategoria": "Dessert pronti",
-        "classe": "merce",
-        "perche": "«doci» = dolci, de I Masanielli; DOCI come parola non si sa cosa prenderebbe"
+        "perche": "panino di Simple srl",
+        "fornitore": "SIMPLE"
       },
       "BROOKLYN": {
         "categoria": "Drogheria",
         "sottocategoria": "Snack e frutta secca",
         "classe": "merce",
-        "perche": "chewing gum Brooklyn (Panda Italia); BROOKLYN come parola e' anche un nome di locale o di menu"
+        "perche": "chewing gum Brooklyn (Panda Italia); BROOKLYN come parola e' anche un nome di locale o di menu",
+        "fornitore": "PANDA ITALIA"
+      },
+      "DOC": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "fornitore": "I MASANIELLI",
+        "perche": "«DOC» della pizzeria I Masanielli e' la pizza DOC (Margherita DOC), non un dolce: indicato dal cliente il 04/10"
+      },
+      "DOCI": {
+        "categoria": "Piatti pronti",
+        "sottocategoria": "Pizze e piatti pronti",
+        "classe": "merce",
+        "fornitore": "I MASANIELLI",
+        "perche": "«DOCI» della pizzeria I Masanielli e' la pizza DOC (Margherita DOC), non un dolce: indicato dal cliente il 04/10"
       }
     }
   },
@@ -3558,7 +3575,14 @@
         "DISPACCIAMENTO",
         "SBILANCIAMENTO"
       ],
-      "nota": "'COMPONENTE'/'PEREQUAZIONE'/'SQUILIBRI' sono voci di bolletta elettrica. Fino al 23/09 finivano in Gelateria > Semilavorati perche' quella regola aggancia 'COPERTURA' ('Componente a COPERTURA degli squilibri...'): la categoria giusta arrivava da un token sbagliato, cioe' per caso. 406 forme, ~1.400 EUR."
+      "nota": "'COMPONENTE'/'PEREQUAZIONE'/'SQUILIBRI' sono voci di bolletta elettrica. Fino al 23/09 finivano in Gelateria > Semilavorati perche' quella regola aggancia 'COPERTURA' ('Componente a COPERTURA degli squilibri...'): la categoria giusta arrivava da un token sbagliato, cioe' per caso. 406 forme, ~1.400 EUR.",
+      "non": [
+        "ACQUA",
+        "IDRIC*",
+        "FOGNA*",
+        "DEPURAZ*"
+      ],
+      "non_perche": "ACQUA (05/10, D-087): QUOTA FISSA e' anche della bolletta dell'acqua; prima QUOTA FISSA ACQUA finiva qui solo per la posizione della regola."
     },
     {
       "categoria": "Utenze",
