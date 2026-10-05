@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato": "2026-10-04",
+  "aggiornato": "2026-10-05",
   "nota": "LIVELLO 0 della classificazione: dalla descrizione in fattura a CATEGORIA > SOTTOCATEGORIA e a una CLASSE contabile. Non e' la tassonomia delle referenze (config/tassonomia.json, livello SKU con alias/conversioni/kg): quella serve a food cost e alert prezzi e richiede anagrafica del cliente. Questa serve a rispondere alla domanda 'il polpo e' Pesce > Molluschi cefalopodi' su TUTTE le righe reali, senza inventare una referenza che non esiste. Regole ORDINATE: a parita' di priorita' vince la prima che aggancia, ma il campo `priorita` (intero >=0, default 0) batte l'ordine: vince la regola con priorita' PIU' ALTA fra quelle che agganciano. Vedi `nota_priorita` e D-062. Token con '*' = prefisso di parola; senza '*' = parola intera. 'non' = se presente, la regola non si applica.",
   "classi": {
     "merce": "bene acquistato per la produzione/vendita: entra nel food cost e nel magazzino",
@@ -119,6 +119,7 @@
       "Conserve e scatolame": "🥫",
       "Monouso e packaging": "🥡",
       "Materiale di consumo": "🧻",
+      "Cancelleria e ufficio": "📎",
       "Tessile e lavanderia": "🧺",
       "Allestimento e fioristeria": "💐",
       "Ferramenta e manutenzione": "🔧",
@@ -127,6 +128,7 @@
       "Audio, luci e ricambi tecnici": "🔊",
       "Legname e strutture": "🪵",
       "Arredo e attrezzature di spiaggia": "⛱️",
+      "Arredo e complementi": "🪑",
       "Informatica e POS": "🖥️",
       "Cucina, bar e impianti": "🍳",
       "Opere e migliorie": "🧱",
@@ -136,6 +138,7 @@
       "Telefonia e connettivita": "📶",
       "Marketing e pubblicita": "📣",
       "Grafica e stampa": "🖨️",
+      "Insegne e segnaletica": "🪧",
       "Consulenze e paghe": "🧾",
       "Noleggi": "🔑",
       "Manutenzioni e assistenza": "🔧",
@@ -148,6 +151,7 @@
       "Sconti e bonus": "🏷️",
       "Interessi e contributi": "📉",
       "Spese accessorie": "➕",
+      "Imposte, tasse e bolli": "🏛️",
       "Acconti e anticipi": "💰",
       "Riferimenti documento": "📄",
       "Riepilogo documento": "🧾",
@@ -172,7 +176,11 @@
       "Utensili e piccola attrezzatura",
       "Pizze e piatti pronti",
       "Agnello e altre carni",
-      "Pasti e ristorazione"
+      "Pasti e ristorazione",
+      "Arredo e complementi",
+      "Cancelleria e ufficio",
+      "Imposte, tasse e bolli",
+      "Insegne e segnaletica"
     ],
     "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
     "regole": [
@@ -3358,7 +3366,7 @@
     "soglia_sotto": 0.85
   },
   "esatte": {
-    "_nota": "D-085 (04/10): descrizioni che il cliente ha indicato una per una e che una PAROLA non puo' leggere senza sbagliare altrove. Agganciano solo se la descrizione normalizzata e' identica, vincono su ogni regola e non si spostano col fornitore (l0_fonte='cliente'). Categoria e sottocategoria devono esistere gia' nelle regole (validaEsatte). Dal 05/10 (D-087) un'esatta puo' avere `fornitore`: vale solo per le fatture di quel fornitore (chiave del nome: lettere e cifre, quindi punti e maiuscole non contano). Cosi' MARGHERITA e' la pizza solo se la vende Simple, non il mazzo di margherite del fioraio.",
+    "_nota": "D-085 (04/10): descrizioni che il cliente ha indicato una per una e che una PAROLA non puo' leggere senza sbagliare altrove. Agganciano solo se la descrizione normalizzata e' identica, vincono su ogni regola e non si spostano col fornitore (l0_fonte='cliente'). Categoria e sottocategoria devono esistere gia' nelle regole (validaEsatte). Dal 05/10 (D-087) un'esatta puo' avere `fornitore`: vale solo per le fatture di quel fornitore (chiave del nome: lettere e cifre, quindi punti e maiuscole non contano). Cosi' MARGHERITA e' la pizza solo se la vende Simple, non il mazzo di margherite del fioraio. Dal 05/10 (D-088) `fornitore` puo' essere un elenco: le pizze valgono per le tre pizzerie (Simple, Fuscos, I Masanielli), non solo per Simple.",
     "voci": {
       "PLOSE": {
         "categoria": "Bevande",
@@ -3390,36 +3398,56 @@
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «DIAVOLA» di Simple srl; come parola DIAVOLA prenderebbe anche altro",
-        "fornitore": "SIMPLE"
+        "perche": "pizza «DIAVOLA» delle pizzerie (Simple, Fuscos, I Masanielli); come parola DIAVOLA prenderebbe anche altro",
+        "fornitore": [
+          "SIMPLE",
+          "FUSCOS",
+          "I MASANIELLI"
+        ]
       },
       "DISINVOLTA": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «DISINVOLTA» di Simple srl; come parola DISINVOLTA prenderebbe anche altro",
-        "fornitore": "SIMPLE"
+        "perche": "pizza «DISINVOLTA» delle pizzerie (Simple, Fuscos, I Masanielli); come parola DISINVOLTA prenderebbe anche altro",
+        "fornitore": [
+          "SIMPLE",
+          "FUSCOS",
+          "I MASANIELLI"
+        ]
       },
       "MARGHERITA": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «MARGHERITA» di Simple srl; come parola MARGHERITA prenderebbe anche altro",
-        "fornitore": "SIMPLE"
+        "perche": "pizza «MARGHERITA» delle pizzerie (Simple, Fuscos, I Masanielli); come parola MARGHERITA prenderebbe anche altro",
+        "fornitore": [
+          "SIMPLE",
+          "FUSCOS",
+          "I MASANIELLI"
+        ]
       },
       "REGINA MARGH": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «REGINA MARGH» di Simple srl; come parola REGINA MARGH prenderebbe anche altro",
-        "fornitore": "SIMPLE"
+        "perche": "pizza «REGINA MARGH» delle pizzerie (Simple, Fuscos, I Masanielli); come parola REGINA MARGH prenderebbe anche altro",
+        "fornitore": [
+          "SIMPLE",
+          "FUSCOS",
+          "I MASANIELLI"
+        ]
       },
       "TRANESE": {
         "categoria": "Piatti pronti",
         "sottocategoria": "Pizze e piatti pronti",
         "classe": "merce",
-        "perche": "pizza «TRANESE» di Simple srl; come parola TRANESE prenderebbe anche altro",
-        "fornitore": "SIMPLE"
+        "perche": "pizza «TRANESE» delle pizzerie (Simple, Fuscos, I Masanielli); come parola TRANESE prenderebbe anche altro",
+        "fornitore": [
+          "SIMPLE",
+          "FUSCOS",
+          "I MASANIELLI"
+        ]
       },
       "FLACO BURGER": {
         "categoria": "Piatti pronti",
@@ -3548,9 +3576,48 @@
         "SPESE INCASSO",
         "SPESE DI INCASSO",
         "ONERI DI ISTRUTTORIA",
-        "SOLLECIT*"
+        "SOLLECIT*",
+        "C C I A A",
+        "SUMUP",
+        "SUM UP",
+        "RYANAIR",
+        "PARCHEGG*",
+        "AEROPORTO",
+        "PEDAGGI*",
+        "AUTOSTRAD*"
       ],
-      "nota": "SPESE BANCARIE, SOLLECITI, ONERI DI ISTRUTTORIA aggiunti il 03/10 (D-080): senza regola, la coerenza col fornitore li deduceva come legname (Legno Italia) o materiale edile (Acquedotto Pugliese)."
+      "nota": "SPESE BANCARIE, SOLLECITI, ONERI DI ISTRUTTORIA aggiunti il 03/10 (D-080): senza regola, la coerenza col fornitore li deduceva come legname (Legno Italia) o materiale edile (Acquedotto Pugliese). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: C C I A A, SUMUP, SUM UP, RYANAIR, PARCHEGG*, AEROPORTO, PEDAGGI*, AUTOSTRAD*."
+    },
+    {
+      "categoria": "Partite finanziarie",
+      "sottocategoria": "Imposte, tasse e bolli",
+      "classe": "finanziario",
+      "any": [
+        "IMPOSTA DI REGISTRO",
+        "IMPOSTA DI BOLLO",
+        "TASSA",
+        "TASSE",
+        "MARCA DA BOLLO",
+        "MARCHE DA BOLLO",
+        "BOLLO VIRTUALE",
+        "BOLLO",
+        "BOLLI",
+        "SCIA",
+        "CITY TAX",
+        "TASSA DI SOGGIORNO",
+        "IMPOSTA DI SOGGIORNO",
+        "SANZION*",
+        "MULTA",
+        "MULTE",
+        "CONTRAVVENZION*",
+        "DIRITTI DI SEGRETERIA",
+        "TRIBUT*"
+      ],
+      "non": [
+        "SUMUP",
+        "SUM UP"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Sottocategoria nuova: imposte, tasse, bolli, pratiche (SCIA), city tax, sanzioni. Partita finanziaria: non e' un acquisto. Le commissioni SumUp restano spese accessorie anche quando la riga dice «tasse di servizio»."
     },
     {
       "categoria": "Utenze",
@@ -3617,8 +3684,11 @@
         "SAFE WEB",
         "TIMXTE",
         "FIBRA",
-        "TRAFFICO TELEFONICO"
-      ]
+        "TRAFFICO TELEFONICO",
+        "ELENCHI TELEFONICI",
+        "ELENCO TELEFONICO"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: ELENCHI TELEFONICI, ELENCO TELEFONICO."
     },
     {
       "categoria": "Marketing e comunicazione",
@@ -3669,8 +3739,43 @@
         "STAMPA DIGITALE",
         "MANIFESTI",
         "CARTELLONISTICA",
-        "AFFISSION*"
-      ]
+        "AFFISSION*",
+        "STAMPA MENU",
+        "MENU PERSONALIZZAT*",
+        "MENU COMUNIONE",
+        "ADESIVI PROMOZIONALI",
+        "ADESIVI PVC",
+        "ADESIVI IN PVC",
+        "ADESIVO PROMOZIONALE"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: STAMPA MENU, MENU PERSONALIZZAT*, MENU COMUNIONE, ADESIVI PROMOZIONALI, ADESIVI PVC, ADESIVI IN PVC, ADESIVO PROMOZIONALE."
+    },
+    {
+      "categoria": "Marketing e comunicazione",
+      "sottocategoria": "Insegne e segnaletica",
+      "classe": "servizio",
+      "any": [
+        "FOREX",
+        "SEGNALETIC*",
+        "SEGNALI",
+        "SEGNALE",
+        "CARTELLO",
+        "CARTELLI",
+        "TARGA",
+        "TARGHE",
+        "TARGHETT*",
+        "INSEGNA",
+        "INSEGNE",
+        "PANNELLI SEGNALETICI",
+        "SOTTO TENSIONE",
+        "BAGNO DONNA",
+        "BAGNO UOMO",
+        "BAGNO DONNE",
+        "BAGNO UOMINI"
+      ],
+      "priorita": 10,
+      "priorita_perche": "ADESIVI QUADRO ELETTRICO SOTTO TENSIONE e SEGNALI ADESIVI INOX BAGNO DONNA sono segnaletica, non adesivi promozionali ne' inox da cantiere.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Sottocategoria nuova: pannelli in forex, cartelli, targhe, segnaletica (il cliente li ha messi nel marketing)."
     },
     {
       "categoria": "Servizi",
@@ -3683,8 +3788,15 @@
         "ANAGRAFICA CLIENTE",
         "CORSO DI FORMAZIONE",
         "FORMAZIONE GENERALE",
-        "FORMAZIONE DEI LAVORATORI"
-      ]
+        "FORMAZIONE DEI LAVORATORI",
+        "DICHIARAZIONE DEI REDDITI",
+        "DICHIARAZIONE REDDITI",
+        "DICHIARAZIONE IVA",
+        "INVII TELEMATICI",
+        "INVIO TELEMATICO",
+        "TELEMATIC*"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: DICHIARAZIONE DEI REDDITI, DICHIARAZIONE REDDITI, DICHIARAZIONE IVA, INVII TELEMATICI, INVIO TELEMATICO, TELEMATIC*."
     },
     {
       "categoria": "Servizi",
@@ -3693,8 +3805,19 @@
       "any": [
         "NOLEGGIO",
         "CANONE",
-        "ADDEBITO CANONE"
-      ]
+        "ADDEBITO CANONE",
+        "LOCAZION*"
+      ],
+      "non": [
+        "PEC",
+        "DOMINI*",
+        "HOSTING",
+        "SOFTWARE",
+        "FATTURAZIONE ELETTRONICA",
+        "ARUBA"
+      ],
+      "non_perche": "(05/10, D-088) CANONE PEC ARUBA e' un abbonamento software, non un noleggio.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: LOCAZION*."
     },
     {
       "categoria": "Servizi",
@@ -3717,8 +3840,27 @@
         "TAGLIO A MISURA",
         "MESSA A TERRA",
         "VERIFICA PERIODICA",
-        "TARATURA"
-      ]
+        "TARATURA",
+        "REVISIONE",
+        "REVISIONI",
+        "MANUTENZIONE ESTINTOR*",
+        "STRAORDINARIA ESTINTOR*",
+        "RICARICA ESTINTOR*",
+        "DERATTIZZAZION*",
+        "DISINFESTAZION*",
+        "DISINFESTA",
+        "DUPLICATO CHIAVI",
+        "DUPLICATI CHIAVI",
+        "DUPLICAZIONE CHIAVI",
+        "ANALISI DI LABORATORIO",
+        "ANALISI MICROBIOLOGIC*",
+        "ROUTINE CHIMICA",
+        "FILTRI ACQUA",
+        "FILTRO ACQUA",
+        "FILTRI D ACQUA",
+        "TECNOFONTE"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: REVISIONE, REVISIONI, MANUTENZIONE ESTINTOR*, STRAORDINARIA ESTINTOR*, RICARICA ESTINTOR*, DERATTIZZAZION*, DISINFESTAZION*, DISINFESTA, DUPLICATO CHIAVI, DUPLICATI CHIAVI, DUPLICAZIONE CHIAVI, ANALISI DI LABORATORIO, ANALISI MICROBIOLOGIC*, ROUTINE CHIMICA, FILTRI ACQUA, FILTRO ACQUA, FILTRI D ACQUA, TECNOFONTE."
     },
     {
       "categoria": "Servizi",
@@ -3729,8 +3871,12 @@
         "DIRITTI CONN",
         "QUOTA ASSOCIATIVA",
         "SIAE",
-        "INTRATTENIMENTO"
-      ]
+        "INTRATTENIMENTO",
+        "FIPE",
+        "MUSICHE DI SCENA",
+        "INCASSI COMPLEMENTARI"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: FIPE, MUSICHE DI SCENA, INCASSI COMPLEMENTARI."
     },
     {
       "categoria": "Servizi",
@@ -3940,6 +4086,41 @@
     },
     {
       "categoria": "Attrezzature",
+      "sottocategoria": "Arredo e complementi",
+      "classe": "nonfood",
+      "any": [
+        "TAVOLO BIRRERIA",
+        "TAVOLI BIRRERIA",
+        "SET BIRRERIA",
+        "TAVOLO PIEGHEVOLE",
+        "TAVOLI PIEGHEVOLI",
+        "SCAFFAL*",
+        "SEGGIOLON*",
+        "BASTONE PER TENDE",
+        "BASTONE TENDE",
+        "BASTONI PER TENDE",
+        "SUPPORTI PER TENDE",
+        "SUPPORTO PER TENDE",
+        "TERMINALE PER BASTONE",
+        "TERMINALI PER BASTONE",
+        "GRUCC*",
+        "APPENDIABIT*",
+        "ATTACCAPANN*",
+        "ZERBIN*",
+        "MENSOL*",
+        "HUGAD",
+        "BETYDLIG",
+        "RAFFIG",
+        "SPRUTTIG",
+        "TRAMPA",
+        "ANTILOP"
+      ],
+      "priorita": 15,
+      "priorita_perche": "SCAFFALE IN ACCIAIO e' un arredo, non un metallo da cantiere.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Sottocategoria nuova: arredo e complementi d'interni (tavoli pieghevoli, scaffali, seggioloni, bastoni per tende, grucce, zerbini; i nomi IKEA della lista). Classe nonfood come gli utensili: oggetti piccoli, non si ammortizzano. L'arredo da spiaggia resta dov'era (cespite)."
+    },
+    {
+      "categoria": "Attrezzature",
       "sottocategoria": "Informatica e POS",
       "classe": "cespite",
       "_nota": "'P.C. BEST POS TOUCH 15\"' e' hardware di cassa. Nota per il progetto: dice che un POS ESISTE, non che abbia un export. La domanda 1 al cliente resta aperta.",
@@ -4022,7 +4203,9 @@
         "INTERFACCIA TOUCH",
         "NOAW",
         "RIZZI",
-        "FIMAR"
+        "FIMAR",
+        "PLANETARI*",
+        "PLANET"
       ],
       "non": [
         "NOLEGGIO",
@@ -4036,7 +4219,8 @@
       ],
       "priorita": 20,
       "priorita_perche": "BANCO REFRIGERATO: resta un cespite anche se la riga nomina acciaio o griglie",
-      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora."
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PLANETARI*, PLANET."
     },
     {
       "categoria": "Attrezzature",
@@ -4071,10 +4255,66 @@
         "PENTOLA",
         "PENTOLE",
         "PADELLA",
-        "PADELLE"
+        "PADELLE",
+        "PALA FORATA",
+        "FORCHETTONE",
+        "PINZA PER CROSTACEI",
+        "PINZA CROSTACEI",
+        "PINZE CROSTACEI",
+        "ROMPINOCI",
+        "SCHIACCIANOCI",
+        "LEVALISCHE",
+        "SQUAMAPESCE",
+        "SQUAMA PESCE",
+        "AFFETTATARTUF*",
+        "TAGLIATARTUF*",
+        "ANTIPASTIERA",
+        "ANTIPASTIERE",
+        "OLIERA",
+        "OLIERE",
+        "AFFILACOLTELL*",
+        "TIERRA",
+        "MELAMINA"
       ],
       "priorita": 15,
-      "priorita_perche": "SECCHIELLO CHAMPAGNE IN ACCIAIO, PORZIONATORE GELATO ACCIAIO INOX: l'utensile nomina il cibo che serve e il materiale di cui e' fatto, ma resta un utensile. 15 perche' batte le forme di cibo (gelato confezionato e' 12) e perde contro il cespite (20): una PENTOLA CUOCIPASTA e' una macchina."
+      "priorita_perche": "SECCHIELLO CHAMPAGNE IN ACCIAIO, PORZIONATORE GELATO ACCIAIO INOX: l'utensile nomina il cibo che serve e il materiale di cui e' fatto, ma resta un utensile. 15 perche' batte le forme di cibo (gelato confezionato e' 12) e perde contro il cespite (20): una PENTOLA CUOCIPASTA e' una macchina.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PALA FORATA, FORCHETTONE, PINZA PER CROSTACEI, PINZA CROSTACEI, PINZE CROSTACEI, ROMPINOCI, SCHIACCIANOCI, LEVALISCHE, SQUAMAPESCE, SQUAMA PESCE, AFFETTATARTUF*, TAGLIATARTUF*, ANTIPASTIERA, ANTIPASTIERE, OLIERA, OLIERE, AFFILACOLTELL*, TIERRA, MELAMINA."
+    },
+    {
+      "categoria": "Attrezzature",
+      "sottocategoria": "Utensili e piccola attrezzatura",
+      "classe": "nonfood",
+      "any": [
+        "COLTELLO DA TAVOLA",
+        "COLTELLI DA TAVOLA",
+        "FORCHETTINE DOLCE",
+        "FORCHETTINA DOLCE",
+        "FORCHETTE DOLCE",
+        "FORCHETTA DOLCE",
+        "FORCHETTA DA DOLCE",
+        "FORCHETTE DA DOLCE",
+        "CUCCHIAINI MOKA",
+        "CUCCHIAINO MOKA",
+        "ABERT",
+        "SAMBONET",
+        "PINTINOX"
+      ],
+      "non": [
+        "MONOUSO",
+        "PLASTICA",
+        "PS",
+        "PLA",
+        "CPLA",
+        "BIODEGRADABIL*",
+        "COMPOSTABIL*",
+        "LEGNO",
+        "BAMBOO",
+        "BAMBU",
+        "ECO"
+      ],
+      "priorita": 15,
+      "priorita_perche": "le posate da tavola (acciaio, si lavano) battono il monouso che legge FORCHETTINA; le posate usa e getta (plastica, legno, eco) restano nel monouso.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Posate da tavola: regola a parte perche' FORCHETTINA e CUCCHIAINO da soli sono quasi sempre monouso."
     },
     {
       "categoria": "Attrezzature",
@@ -4103,11 +4343,12 @@
         "MANUTENZIONE ORDINARIA",
         "RIPARAZIONE",
         "RICOTTA*",
-        "PECORA"
+        "PECORA",
+        "ESTINTOR*"
       ],
       "priorita": 20,
       "priorita_perche": "Opera su immobile: va a cespite anche se la riga dice acconto, verniciatura o acciaio",
-      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora."
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora. | (05/10, D-088) MANUTENZIONE STRAORDINARIA ESTINTORI e' il servizio del manutentore, non un'opera sull'immobile."
     },
     {
       "categoria": "Servizi",
@@ -4131,8 +4372,19 @@
         "RISTOGEST",
         "TEG RETAIL",
         "CATEGORIZZAZIONE SPESE",
-        "SETUP SISTEMA"
-      ]
+        "SETUP SISTEMA",
+        "PEC",
+        "ARUBA",
+        "FATTURAZIONE ELETTRONICA",
+        "WORDPRESS",
+        "DOMINI"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PEC, ARUBA, FATTURAZIONE ELETTRONICA, WORDPRESS, DOMINI.",
+      "non": [
+        "CCIAA",
+        "C C I A A"
+      ],
+      "non_perche": "(05/10, D-088) COMUNICAZIONE PEC C.C.I.A.A. e' un diritto camerale (spese accessorie), non l'abbonamento PEC."
     },
     {
       "categoria": "Servizi",
@@ -4544,7 +4796,13 @@
         "SALSICC*",
         "ZAMPINA"
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: SALSICC*, ZAMPINA."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: SALSICC*, ZAMPINA.",
+      "non": [
+        "LEGNO",
+        "BAMBOO",
+        "BAMBU"
+      ],
+      "non_perche": "(05/10, D-088) SPIEDINI IN LEGNO sono gli stecchi, monouso."
     },
     {
       "categoria": "Carne",
@@ -4598,9 +4856,11 @@
         "CL 75",
         "CL75",
         "WINE",
-        "VIGNA QUADRA"
+        "VIGNA QUADRA",
+        "VETRATA",
+        "ABRASIV*"
       ],
-      "non_perche": "'PECORINO' e' anche un VITIGNO: sul corpus 3 forme su 25 sono vino (PECORINO PATCH WINE ORSOGNA CL. 75, 1.383 EUR + 976 EUR + IAVA PECORINO BIO CL. 75). Senza queste guardie il token portava 2.448 EUR di vino nei formaggi. Le guardie sono state misurate: non escludono NESSUN formaggio stagionato gia' classificato.",
+      "non_perche": "'PECORINO' e' anche un VITIGNO: sul corpus 3 forme su 25 sono vino (PECORINO PATCH WINE ORSOGNA CL. 75, 1.383 EUR + 976 EUR + IAVA PECORINO BIO CL. 75). Senza queste guardie il token portava 2.448 EUR di vino nei formaggi. Le guardie sono state misurate: non escludono NESSUN formaggio stagionato gia' classificato. | (05/10, D-088) CARTA VETRATA GRANA 60 e' ferramenta, non grana.",
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: CACIO CAVALLO. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: GRANA PAD, GRANA."
     },
     {
@@ -5153,9 +5413,12 @@
         "POLIPROPILEN",
         "POLPO",
         "SEPPI*",
-        "VONGOL*"
+        "VONGOL*",
+        "STAMPO",
+        "STAMPI",
+        "PIROTTIN*"
       ],
-      "non_perche": "'TRECCIA' descrive anche il confezionamento delle COZZE ('(MSM) (Treccia)') e la treccia di mozzarella. Con priorita 10 i mitili diventavano pasticceria da forno.",
+      "non_perche": "'TRECCIA' descrive anche il confezionamento delle COZZE ('(MSM) (Treccia)') e la treccia di mozzarella. Con priorita 10 i mitili diventavano pasticceria da forno. | (05/10, D-088) STAMPO PANETTONE e' il pirottino di carta, monouso.",
       "nota": "'CROIS*' spostato qui dalla regola del gelato confezionato il 23/09 (D-062): sul corpus reale aggancia 4 forme, tutte croissant da forno ('FA CROIS. MELANGE VUOTO', 'MG CROIS. BURRO VUOTO'), zero gelati. Era in Gelateria per una svista che nessuno vedeva perche' la riga finiva comunque in una categoria plausibile. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PANDORO, PANETTON*, SAVOIARD*, FAGOTTIN*, SAVARE, DIGESTIVE, MCVITIES, BISC, VINTERSAGA, FA COR. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: COLOMBA, COR CER, COR VEG."
     },
     {
@@ -5338,9 +5601,12 @@
         "TELO",
         "UHT",
         "VEGETOP",
-        "VILEDA"
+        "VILEDA",
+        "ESTINTOR*",
+        "TRAUMALENE",
+        "FISIOCREM"
       ],
-      "non_perche": "'CUOR DI' e 'CREMA' sono token di FORMA generica: agganciano CUOR DI BURRATA (402 righe, 10.704 EUR di latticino) e CUORE DI PALMA. Con priorita 10 scavalcherebbero Latticini e Ortofrutta. I token restano perche CUOR DI PISTACCHIO e' semilavorato vero. | 'COPERTURA' aggancia la bolletta elettrica ('Corrispettivo a COPERTURA dei costi delle unita' essenziali'): 406 forme di UTENZA. Con priorita 10 scavalcavano Utenze. Una parola di gelateria dentro una frase contabile non fa un semilavorato.",
+      "non_perche": "'CUOR DI' e 'CREMA' sono token di FORMA generica: agganciano CUOR DI BURRATA (402 righe, 10.704 EUR di latticino) e CUORE DI PALMA. Con priorita 10 scavalcherebbero Latticini e Ortofrutta. I token restano perche CUOR DI PISTACCHIO e' semilavorato vero. | 'COPERTURA' aggancia la bolletta elettrica ('Corrispettivo a COPERTURA dei costi delle unita' essenziali'): 406 forme di UTENZA. Con priorita 10 scavalcavano Utenze. Una parola di gelateria dentro una frase contabile non fa un semilavorato. | (05/10, D-088) RICARICA ESTINTORE non e' una ricarica di gelateria; CREMA TRAUMALENE e' una pomata.",
       "nota": "TOKEN 'COPERTURA' RIMOSSO il 23/09 (D-062), sostituito dalle forme esplicite 'COPERTURA CIOCCOLATO/FONDENTE/BIANCA'. Misurato sul corpus reale: su 59.435 righe, 455 forme contengono la parola 'copertura' e NESSUNA e' un prodotto di gelateria — sono voci di bolletta elettrica ('Corrispettivo a COPERTURA dei costi', 'Componente a COPERTURA degli squilibri') e teli di copertura per strutture. Un token che su tutto lo storico non ha mai agganciato il prodotto giusto non e' un token: e' rumore, e con `priorita` diventava rumore che VINCE. Inseguirlo con `non` era una rincorsa infinita: la lingua delle bollette e' forma libera. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: semilavorati di pasticceria: cioccolato, coloranti, confetture, addensanti, basi. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: FROLLIDEA, BISQUISIT, CUKICREAM, GELATINA, COLLA PESCE, COLLA DI PESCE, CONCERTO FOND*."
     },
     {
@@ -6073,9 +6339,40 @@
         "GASTRONORM",
         "DISTANZIATORE",
         "BACINELLA",
-        "PORTACAFFE*"
+        "PORTACAFFE*",
+        "PIROTTIN*",
+        "CARTA GIORNALE",
+        "NEWSPAPER",
+        "FOGLI HD",
+        "FOGLIO HD",
+        "VASCHETTE",
+        "STAMPO",
+        "STAMPI",
+        "CARTA MERLETTATA",
+        "MERLETT*",
+        "CUCCHIAINI",
+        "CUCCHIAINO",
+        "VASSOI ROTONDI",
+        "VASSOIO ROTONDO",
+        "VASSOI CARTONE",
+        "VASSOIO CARTONE",
+        "VASSOI ORO",
+        "VASSOIO ORO",
+        "GOGO",
+        "STELLINO",
+        "MEDORO",
+        "SPIEDINI IN LEGNO",
+        "SPIEDINI LEGNO",
+        "SPIEDINI BAMBOO",
+        "SPADA BAMBOO",
+        "SPADE BAMBOO",
+        "STECCHI BAMBOO",
+        "SPAGO",
+        "SHOPPER",
+        "BIOCOMPOSTABIL*",
+        "COMPOSTABIL*"
       ],
-      "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera."
+      "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PIROTTIN*, CARTA GIORNALE, NEWSPAPER, FOGLI HD, FOGLIO HD, VASCHETTE, STAMPO, STAMPI, CARTA MERLETTATA, MERLETT*, CUCCHIAINI, CUCCHIAINO, VASSOI ROTONDI, VASSOIO ROTONDO, VASSOI CARTONE, VASSOIO CARTONE, VASSOI ORO, VASSOIO ORO, GOGO, STELLINO, MEDORO, SPIEDINI IN LEGNO, SPIEDINI LEGNO, SPIEDINI BAMBOO, SPADA BAMBOO, SPADE BAMBOO, STECCHI BAMBOO, SPAGO, SHOPPER, BIOCOMPOSTABIL*, COMPOSTABIL*."
     },
     {
       "categoria": "Materiali",
@@ -6134,9 +6431,57 @@
         "SACCHI SPAZZATURA",
         "SACCHI IMMONDIZIA",
         "SACCHI RIFIUTI",
-        "SACCHETTI SPAZZATURA"
+        "SACCHETTI SPAZZATURA",
+        "SUPERFOAM",
+        "ULTRAKILL",
+        "GOMMA MAGICA",
+        "PALETTA",
+        "BIDONI",
+        "BIDONE INDUSTRIALE",
+        "BIDONE NERO",
+        "PATTUMIER*",
+        "STURALAVANDIN*",
+        "STURA LAVANDINI",
+        "DISGORGANT*",
+        "RIMUOVI ODORI",
+        "FRESCO BUCATO"
       ],
-      "nota": "Richiesta del cliente, 03/10 (D-079): «Detergenza e igiene» diventa «Materiale di consumo» (carta igienica, detersivo, scopa…). Aggiunti detersivi, scope, panni, sacchi per i rifiuti (SACCHI NERI era nel monouso)."
+      "nota": "Richiesta del cliente, 03/10 (D-079): «Detergenza e igiene» diventa «Materiale di consumo» (carta igienica, detersivo, scopa…). Aggiunti detersivi, scope, panni, sacchi per i rifiuti (SACCHI NERI era nel monouso). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SUPERFOAM, ULTRAKILL, GOMMA MAGICA, PALETTA, BIDONI, BIDONE INDUSTRIALE, BIDONE NERO, PATTUMIER*, STURALAVANDIN*, STURA LAVANDINI, DISGORGANT*, RIMUOVI ODORI, FRESCO BUCATO."
+    },
+    {
+      "categoria": "Materiali",
+      "sottocategoria": "Cancelleria e ufficio",
+      "classe": "nonfood",
+      "any": [
+        "TONER",
+        "CARTUCCIA TONER",
+        "CARTUCCE TONER",
+        "CARTUCCIA COMPATIBILE",
+        "CARTUCCE COMPATIBILI",
+        "LIBRO GIORNALE",
+        "BUSTE ARGENTO",
+        "BUSTE CON FORATURA",
+        "BUSTE FORATE",
+        "BUSTE A4",
+        "RACCOGLITOR*",
+        "BLOCCO BUONI",
+        "BLOCCHI BUONI",
+        "BLOCCO RICEVUTE",
+        "CARTA PER STAMPANTE",
+        "CARTA A4",
+        "CARTA FOTOCOPIE",
+        "RISMA",
+        "RISME",
+        "PORTADOCUMENT*",
+        "MATITE",
+        "MATITA",
+        "EVIDENZIATOR*",
+        "CANCELLERIA",
+        "CUCITRICE",
+        "PUNTI METALLICI",
+        "POST IT"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Sottocategoria nuova: cancelleria e materiale da ufficio (toner, registri, buste, raccoglitori, blocchi, carta per stampante)."
     },
     {
       "categoria": "Materiali",
@@ -6233,7 +6578,52 @@
         "MAZZETTO",
         "MAZZETTA",
         "EUCALIPTUS",
-        "PIUME"
+        "PIUME",
+        "IMPERATA",
+        "TRACHELOSPERMUM",
+        "LANTANA",
+        "ABELIA",
+        "AGAPANTHUS",
+        "ESCALLONIA",
+        "WESTRINGIA",
+        "CHAMAEROPS",
+        "FIORIER*",
+        "SOTTOFIORIER*",
+        "SOTTOVAS*",
+        "VASI",
+        "CANNICCI*",
+        "ARELLA",
+        "ARELLE",
+        "LANTERN*",
+        "PORTACANDEL*",
+        "CANDELINE",
+        "CANDELINA",
+        "HOSTAGILLE",
+        "FENOMEN",
+        "GLIMMA",
+        "PAMPAS",
+        "FEATHERS",
+        "LONG PALM",
+        "PALM SPEAR",
+        "MITSUMATA",
+        "FELCI",
+        "FELCE",
+        "GHIRLAND*",
+        "CESTI IN LEGNO",
+        "CESTO IN LEGNO",
+        "POLICOTONE",
+        "POTICHE",
+        "SALVADANAI*",
+        "CAMPANELLIN*",
+        "FIORI ARTIFICIALI",
+        "PIANTE ARTIFICIALI",
+        "FIORI ESSICCATI",
+        "PIANTE ESSICCATE",
+        "STELLE FILANTI",
+        "LANCIA STELLE",
+        "CORIANDOLI",
+        "NASTRI DI RASO",
+        "NASTRI"
       ],
       "non": [
         "ACCIUGH*",
@@ -6258,7 +6648,7 @@
         "TONNO",
         "ZUCCA"
       ],
-      "nota": "MAZZO/MAZZETTO aggiunti il 23/09 (D-062): mazzi di fiori, rami e luci finivano in Pesce > Crostacei per il jolly 'MAZZ*' della regola delle mazzancolle. 'MAZZETTO ERBA' resta escluso: quello e' ortofrutta, non allestimento.",
+      "nota": "MAZZO/MAZZETTO aggiunti il 23/09 (D-062): mazzi di fiori, rami e luci finivano in Pesce > Crostacei per il jolly 'MAZZ*' della regola delle mazzancolle. 'MAZZETTO ERBA' resta escluso: quello e' ortofrutta, non allestimento. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: IMPERATA, TRACHELOSPERMUM, LANTANA, ABELIA, AGAPANTHUS, ESCALLONIA, WESTRINGIA, CHAMAEROPS, FIORIER*, SOTTOFIORIER*, SOTTOVAS*, VASI, CANNICCI*, ARELLA, ARELLE, LANTERN*, PORTACANDEL*, CANDELINE, CANDELINA, HOSTAGILLE, FENOMEN, GLIMMA, PAMPAS, FEATHERS, LONG PALM, PALM SPEAR, MITSUMATA, FELCI, FELCE, GHIRLAND*, CESTI IN LEGNO, CESTO IN LEGNO, POLICOTONE, POTICHE, SALVADANAI*, CAMPANELLIN*, FIORI ARTIFICIALI, PIANTE ARTIFICIALI, FIORI ESSICCATI, PIANTE ESSICCATE, STELLE FILANTI, LANCIA STELLE, CORIANDOLI, NASTRI DI RASO, NASTRI.",
       "non_perche": "MAZZO/MAZZETTO agganciano i mazzi di fiori, ma 'MAZZETTO ERBA' e' ortofrutta. Si esclude qui invece di dare priorita' alla regola degli aromi: quella promozione faceva vincere il token TIMO sul 'VASETTO GELATO ... TIMO E LIMONE'. | 'VASO' e 'PIANTE' sono contenitore e forma, non categoria: 'NERO DI SEPPIA IN VASO' e 'MENTA IN VASO' sono alimenti. Senza queste esclusioni l'esito dipendeva da quale regola veniva prima nel file. | ZUCCA (04/10, D-085): i FIORI DI ZUCCA sono un ortaggio."
     },
     {
@@ -6301,11 +6691,92 @@
         "STAZIONE DI SOLLEVAMENTO",
         "SANITRIT",
         "SANISWIFT",
-        "RUBINETTO"
+        "RUBINETTO",
+        "SMERIGLIATRIC*",
+        "LEVIGATRIC*",
+        "TRAPANO",
+        "AVVITATOR*",
+        "SEGA CIRCOLARE",
+        "LAME PER SEGA",
+        "LAMA PER SEGA",
+        "CUTTER",
+        "CLEVACHIOD*",
+        "CAVACHIOD*",
+        "LEVACHIOD*",
+        "FORBICI",
+        "CHIAVI INGLESI",
+        "CHIAVE INGLESE",
+        "PORTAINSERT*",
+        "INSERTI TORX",
+        "INSERTO TORX",
+        "INSERTI ESAGONALI",
+        "TORX",
+        "DISCHI ABRASIVI",
+        "DISCO ABRASIVO",
+        "DISCHI DA TAGLIO",
+        "DISCO DA TAGLIO",
+        "DISCHI PER FERRO",
+        "DISCO PER FERRO",
+        "VELCRO",
+        "RHYNOGRIP",
+        "CARTA VETRATA",
+        "CARTA ABRASIVA",
+        "COPRIPAVIMENT*",
+        "MANIGLIA",
+        "MANIGLIE",
+        "TASSELL*",
+        "BULLON*",
+        "COLLARI",
+        "COLLARE",
+        "PIASTRA METALLICA",
+        "REGOLATOR*",
+        "RUOTE PIVOTTANTI",
+        "RUOTA PIVOTTANTE",
+        "RUOTE FISSE",
+        "RUOTA FISSA",
+        "RUOTE GIREVOLI",
+        "RUOTE IN GOMMA",
+        "PIVOTTANT*",
+        "GIREVOL*",
+        "GANCI",
+        "GANCIO",
+        "FERMAPERSIAN*",
+        "TENDITOR*",
+        "FASCETT*",
+        "CLIP",
+        "LUCCHETT*",
+        "FERMAPORTA",
+        "RADIATORE",
+        "RADIATORI",
+        "CATENE DA NEVE",
+        "TALLONETT*",
+        "VALVOLA",
+        "VALVOLE",
+        "GUARNIZION*",
+        "MANOMETR*",
+        "WD40",
+        "WD 40",
+        "SVITOL",
+        "DISOSSIDANT*",
+        "ANTIRUGGIN*",
+        "ACQUARAGIA",
+        "SCHIUMA POLIURETANICA",
+        "POLIURETANIC*",
+        "TYTAN",
+        "POLIMAX",
+        "FIX ALL",
+        "HIGH TACK",
+        "PENNELL*",
+        "RULLI",
+        "RULLO",
+        "AREXONS"
       ],
       "non": [
-        "MOP"
-      ]
+        "MOP",
+        "OSSIGENO"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SMERIGLIATRIC*, LEVIGATRIC*, TRAPANO, AVVITATOR*, SEGA CIRCOLARE, LAME PER SEGA, LAMA PER SEGA, CUTTER, CLEVACHIOD*, CAVACHIOD*, LEVACHIOD*, FORBICI, CHIAVI INGLESI, CHIAVE INGLESE, PORTAINSERT*, INSERTI TORX, INSERTO TORX, INSERTI ESAGONALI, TORX, DISCHI ABRASIVI, DISCO ABRASIVO, DISCHI DA TAGLIO, DISCO DA TAGLIO, DISCHI PER FERRO, DISCO PER FERRO, VELCRO, RHYNOGRIP, CARTA VETRATA, CARTA ABRASIVA, COPRIPAVIMENT*, MANIGLIA, MANIGLIE, TASSELL*, BULLON*, COLLARI, COLLARE, PIASTRA METALLICA, REGOLATOR*, RUOTE PIVOTTANTI, RUOTA PIVOTTANTE, RUOTE FISSE, RUOTA FISSA, RUOTE GIREVOLI, RUOTE IN GOMMA, PIVOTTANT*, GIREVOL*, GANCI, GANCIO, FERMAPERSIAN*, TENDITOR*, FASCETT*, CLIP, LUCCHETT*, FERMAPORTA, RADIATORE, RADIATORI, CATENE DA NEVE, TALLONETT*, VALVOLA, VALVOLE, GUARNIZION*, MANOMETR*, WD40, WD 40, SVITOL, DISOSSIDANT*, ANTIRUGGIN*, ACQUARAGIA, SCHIUMA POLIURETANICA, POLIURETANIC*, TYTAN, POLIMAX, FIX ALL, HIGH TACK, PENNELL*, RULLI, RULLO, AREXONS.",
+      "non_perche": "OSSIGENO (05/10, D-088): la bombola d'ossigeno e' un presidio sanitario, non ferramenta."
     },
     {
       "categoria": "Materiali",
@@ -6358,14 +6829,30 @@
         "TELI DI COPERTURA",
         "TELO DI COPERTURA",
         "TELI",
-        "TELONE"
+        "TELONE",
+        "TELONI",
+        "TELO IMPERMEABILE",
+        "TELI IMPERMEABILI",
+        "TELONE IMPERMEABILE",
+        "DYACRISIL",
+        "UNIVER",
+        "ARD SHIP",
+        "TITAN SPRAY"
       ],
-      "nota": "TELI/TELONE aggiunti il 23/09 (D-062): i teli di copertura per strutture finivano in Gelateria > Semilavorati per il token 'COPERTURA', poi rimosso.",
+      "nota": "TELI/TELONE aggiunti il 23/09 (D-062): i teli di copertura per strutture finivano in Gelateria > Semilavorati per il token 'COPERTURA', poi rimosso. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: TELONI, TELO IMPERMEABILE, TELI IMPERMEABILI, TELONE IMPERMEABILE, DYACRISIL, UNIVER, ARD SHIP, TITAN SPRAY.",
       "non": [
         "TELI BAGNO",
-        "TELO BAGNO"
+        "TELO BAGNO",
+        "RETE TUBOLARE",
+        "VASCHETT*",
+        "MANIGLI*",
+        "BULLON*",
+        "VITI",
+        "VITE",
+        "TASSELL*",
+        "RONDELL*"
       ],
-      "non_perche": "TELI BAGNO (03/10, D-079): i teli bagno sono biancheria (Tessile e lavanderia), non teli di copertura. Prima li separava solo la posizione della regola nel file."
+      "non_perche": "TELI BAGNO (03/10, D-079): i teli bagno sono biancheria (Tessile e lavanderia), non teli di copertura. Prima li separava solo la posizione della regola nel file. | (05/10, D-088) RETE TUBOLARE da polso e' una medicazione; VASCHETTE ALLUMINIO sono monouso; MANIGLIA IN ALLUMINIO, BULLONI e VITI ZINCATE sono ferramenta."
     },
     {
       "categoria": "Materiali",
@@ -6378,8 +6865,37 @@
         "ACQUA OSSIGENATA",
         "IAED",
         "SALVELOX",
-        "DEFIBRILL*"
-      ]
+        "DEFIBRILL*",
+        "ESTINTOR*",
+        "PIANTANA PORTA ESTINTORI",
+        "OSSIGENO",
+        "PULSOSSIMETR*",
+        "SATURIMETR*",
+        "AMBU",
+        "RIANIMAZION*",
+        "BIDISTILLATA",
+        "MEDIPRESTERIL",
+        "BENDA",
+        "BENDE",
+        "GARZA",
+        "GARZE",
+        "RETE TUBOLARE",
+        "GHIACCIO ISTANTANEO",
+        "COTONE IDROFILO",
+        "TRAUMALENE",
+        "FISIOCREM",
+        "PRONTO SOCCORSO"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: ESTINTOR*, PIANTANA PORTA ESTINTORI, OSSIGENO, PULSOSSIMETR*, SATURIMETR*, AMBU, RIANIMAZION*, BIDISTILLATA, MEDIPRESTERIL, BENDA, BENDE, GARZA, GARZE, RETE TUBOLARE, GHIACCIO ISTANTANEO, COTONE IDROFILO, TRAUMALENE, FISIOCREM, PRONTO SOCCORSO.",
+      "non": [
+        "REVISION*",
+        "MANUTENZION*",
+        "RICARICA",
+        "COLLAUDO",
+        "INTERVENT*",
+        "VERIFICA"
+      ],
+      "non_perche": "(05/10, D-088) REVISIONE ESTINTORI e' il servizio del manutentore, non l'estintore."
     },
     {
       "categoria": "Materiali",
@@ -6412,8 +6928,39 @@
         "LAMPADA RADIANTE",
         "INFRAROSSI",
         "RGBNW",
-        "5050 60LED"
-      ]
+        "5050 60LED",
+        "CAVO ELETTRICO",
+        "H05VV",
+        "H05VVF",
+        "H07RN",
+        "PRESA SESTUPLA",
+        "PRESA MULTIPLA",
+        "PRESE",
+        "MULTIPRES*",
+        "ADATTATOR*",
+        "SPINA",
+        "SPINE",
+        "GETTONIER*",
+        "MOSTRINA",
+        "PULSANTI",
+        "PULSANTE",
+        "PULSANTIER*",
+        "RETROILLUMINAT*",
+        "MOUSE",
+        "TASTIERA",
+        "BATTERIE",
+        "PILE",
+        "VARTA",
+        "DURACELL",
+        "ZINCO CARBONIO",
+        "LAMPADA",
+        "LAMPADE",
+        "LUCI LED",
+        "LUCI DA ESTERNO",
+        "SERIE DI LUCI",
+        "CATENA LUMINOSA"
+      ],
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: CAVO ELETTRICO, H05VV, H05VVF, H07RN, PRESA SESTUPLA, PRESA MULTIPLA, PRESE, MULTIPRES*, ADATTATOR*, SPINA, SPINE, GETTONIER*, MOSTRINA, PULSANTI, PULSANTE, PULSANTIER*, RETROILLUMINAT*, MOUSE, TASTIERA, BATTERIE, PILE, VARTA, DURACELL, ZINCO CARBONIO, LAMPADA, LAMPADE, LUCI LED, LUCI DA ESTERNO, SERIE DI LUCI, CATENA LUMINOSA."
     },
     {
       "categoria": "Drogheria",

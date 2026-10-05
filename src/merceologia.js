@@ -301,8 +301,12 @@
     let ex = !o.filtro && idx.esatte ? idx.esatte.get(n) : null;
     /* Un'esatta col suo `fornitore` vale solo per lui (D-087): «DOC» di una pizzeria e' la pizza
        DOC, la stessa parola da un altro fornitore no. Il confronto e' sulla chiave del nome
-       (lettere e cifre), quindi i punti e le maiuscole non contano. */
-    if (ex && ex.fornitore && chiaveNome(o.fornitore).indexOf(chiaveNome(ex.fornitore)) < 0) ex = null;
+       (lettere e cifre), quindi i punti e le maiuscole non contano. Dal 05/10 (D-088) puo'
+       essere un elenco: le pizze valgono per tutte e tre le pizzerie. */
+    if (ex && ex.fornitore) {
+      const chi = chiaveNome(o.fornitore);
+      if (!fornitoriEsatta(ex).some(f => chi.indexOf(chiaveNome(f)) >= 0)) ex = null;
+    }
     if (ex) return { ok: true, norm: n, categoria: ex.categoria, sottocategoria: ex.sottocategoria,
       classe: ex.classe, regola: null, motivo: null, esatta: true };
     const parole = n.split(" ");
@@ -349,6 +353,8 @@
    *  e su 2 anni il rapporto migliora ancora. */
   /** Lettere e cifre di un nome, maiuscole: la stessa chiave di src/fornitore.js. */
   function chiaveNome(s) { return norm(s).replace(/ /g, ""); }
+  /** Il `fornitore` di un'esatta: un nome o un elenco di nomi. */
+  function fornitoriEsatta(v) { return [].concat(v && v.fornitore != null ? v.fornitore : []); }
 
   function classificatore(cfg) {
     const idx = costruisci(cfg);
@@ -496,7 +502,11 @@
         err.push(dove + ": " + v.categoria + " › " + v.sottocategoria + " non e' una sottocategoria delle regole");
       if (classi.length && classi.indexOf(v.classe) < 0) err.push(dove + ': classe "' + v.classe + '" non dichiarata');
       if (!String(v.perche || "").trim()) err.push(dove + ": manca `perche`");
-      if ("fornitore" in v && !chiaveNome(v.fornitore)) err.push(dove + ": `fornitore` vuoto");
+      if ("fornitore" in v) {
+        const fs = fornitoriEsatta(v);
+        if (!fs.length || fs.some(f => typeof f !== "string" || !chiaveNome(f)))
+          err.push(dove + ": `fornitore` vuoto (un nome o un elenco di nomi)");
+      }
     }
     return err;
   }
