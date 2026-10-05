@@ -229,12 +229,40 @@
         if (!norm(g.endsWith("*") ? g.slice(0, -1) : g))
           err.push(dove + ": token vuoto/illeggibile " + JSON.stringify(t));
       });
+      if ("zone" in R) err.push(...validaZone(R, dove, G));
     });
     /* Ogni sottocategoria ha gruppi o e' dichiarata senza dettaglio: e' l'unico modo
      * di accorgersi di una sottocategoria NUOVA che nasce con un quarto livello vuoto. */
     for (const s of sub)
       if (!viste.has(s) && !senza.has(s))
         err.push('gruppi: sottocategoria "' + s + '" senza regole e non in `senza_dettaglio`');
+    return err;
+  }
+
+  /** Le ZONE di un gruppo (D-089). Stessa severita' dei gruppi: una zona senza token non
+   *  aggancia mai niente e non da' errore, e una zona che si chiama come il fallback
+   *  confonderebbe "Senegal" con "non lo so". Il fallback si pretende appena una zona esiste. */
+  function validaZone(R, dove, G) {
+    const err = [];
+    const Z = R.zone;
+    if (!Array.isArray(Z) || !Z.length) return [dove + ": `zone` deve essere un elenco non vuoto"];
+    const fb = String((G && G.zona_fallback) || "").trim();
+    if (!fb) err.push(dove + ": ha `zone` ma manca `gruppi.zona_fallback`");
+    if (!String(R.zone_perche || "").trim()) err.push(dove + ": `zone` senza `zone_perche`");
+    const nomi = new Set();
+    Z.forEach((z, j) => {
+      const dz = dove + " zona #" + (j + 1) + " (" + ((z && z.zona) || "?") + ")";
+      if (!z || !String(z.zona || "").trim()) { err.push(dz + ": manca `zona`"); return; }
+      if (nomi.has(z.zona)) err.push(dz + ": nome ripetuto nello stesso gruppo");
+      nomi.add(z.zona);
+      if (fb && z.zona === fb) err.push(dz + ": si chiama come `zona_fallback`");
+      if (!(z.any && z.any.length)) err.push(dz + ": nessun token `any`");
+      [].concat(z.any || [], z.non || []).forEach(t => {
+        const g = String(t == null ? "" : t).trim();
+        if (!norm(g.endsWith("*") ? g.slice(0, -1) : g))
+          err.push(dz + ": token vuoto/illeggibile " + JSON.stringify(t));
+      });
+    });
     return err;
   }
 
@@ -661,34 +689,56 @@
     return {
       per,
       fallback: (G && G.fallback) || { gruppo: "Altri articoli", emoji: "➕" },
+      zonaFallback: (G && G.zona_fallback) || null,
       senza: new Set((G && G.senza_dettaglio) || []),
       emoji: (cfg && cfg.emoji) || {},
       n: G ? G.regole.length : 0,
     };
   }
 
+  /* ================================================ QUINTO LIVELLO: la ZONA */
+  /** Dentro `Polpo`, la descrizione dice Senegal, Mauritania o Marocco (D-089). Come il gruppo
+   *  vive dentro la sottocategoria, la zona vive dentro la regola del gruppo che ha agganciato
+   *  la riga: le zone del polpo non vengono mai interrogate su un calamaro.
+   *
+   *  Vale UNA zona sola. Una descrizione che ne nomina due ("MAROCCO/MAURITANIA") non dice da
+   *  dove viene quel polpo, e la prima in elenco vincerebbe per posizione: e' il difetto che
+   *  `priorita` ha tolto alle regole (D-062). Finisce nel fallback con il motivo, come quella
+   *  che non ne nomina nessuna. `zona:null` = il gruppo non ha un quinto livello. */
+  function zonaDi(n, parole, R, fb) {
+    if (!R || !R.zone) return { zona: null, zona_ok: true, zona_motivo: null };
+    const hit = R.zone.filter(z => !(z.non && z.non.some(t => agganciaToken(n, parole, t)))
+      && z.any.some(t => agganciaToken(n, parole, t)));
+    if (hit.length === 1) return { zona: hit[0].zona, zona_ok: true, zona_motivo: null };
+    return { zona: fb, zona_ok: false, zona_motivo: hit.length
+      ? "piu' zone nella descrizione: " + hit.map(z => z.zona).join(", ")
+      : "nessuna zona nella descrizione" };
+  }
+
   /** `sottocategoria` e' quella decisa da L0 sulla STESSA riga: passarla e'
    *  obbligatorio, perche' e' l'indice. Senza, il gruppo non esiste. */
   function classificaGruppo(descrizione, sottocategoria, idx) {
     const F = idx.fallback;
-    if (!sottocategoria) return { ok: false, gruppo: null, emoji: null, regola: null,
-      motivo: "nessuna sottocategoria: il gruppo vive dentro la sottocategoria" };
+    const nz = { zona: null, zona_ok: true, zona_motivo: null };
+    if (!sottocategoria) return Object.assign({ ok: false, gruppo: null, emoji: null, regola: null,
+      motivo: "nessuna sottocategoria: il gruppo vive dentro la sottocategoria" }, nz);
     if (idx.senza.has(sottocategoria))
-      return { ok: true, gruppo: null, emoji: null, regola: null,
-        motivo: null, senza_dettaglio: true };
+      return Object.assign({ ok: true, gruppo: null, emoji: null, regola: null,
+        motivo: null, senza_dettaglio: true }, nz);
     const lista = idx.per.get(sottocategoria);
-    if (!lista) return { ok: false, gruppo: F.gruppo, emoji: F.emoji, regola: null,
-      motivo: 'nessun gruppo definito per "' + sottocategoria + '"' };
+    if (!lista) return Object.assign({ ok: false, gruppo: F.gruppo, emoji: F.emoji, regola: null,
+      motivo: 'nessun gruppo definito per "' + sottocategoria + '"' }, nz);
     const n = norm(descrizione);
     const parole = n ? n.split(" ") : [];
     for (let i = 0; i < lista.length; i++) {
       const R = lista[i];
       if (R.non && R.non.some(t => agganciaToken(n, parole, t))) continue;
       if (R.any.some(t => agganciaToken(n, parole, t)))
-        return { ok: true, gruppo: R.gruppo, emoji: R.emoji, regola: i + 1, motivo: null };
+        return Object.assign({ ok: true, gruppo: R.gruppo, emoji: R.emoji, regola: i + 1, motivo: null },
+          zonaDi(n, parole, R, idx.zonaFallback));
     }
-    return { ok: false, gruppo: F.gruppo, emoji: F.emoji, regola: null,
-      motivo: "nessun gruppo aggancia la descrizione dentro " + sottocategoria };
+    return Object.assign({ ok: false, gruppo: F.gruppo, emoji: F.emoji, regola: null,
+      motivo: "nessun gruppo aggancia la descrizione dentro " + sottocategoria }, nz);
   }
 
   /** Memoizzato su (sottocategoria, descrizione): 59.356 righe si riducono a
@@ -711,7 +761,7 @@
     };
   }
 
-  return { norm, agganciaToken, agganciaRegola, priorita, valida, validaGruppi, validaEsatte, costruisci,
+  return { norm, agganciaToken, agganciaRegola, priorita, valida, validaGruppi, validaZone, validaEsatte, costruisci,
     classifica, classificatore, copertura,
     validaFornitori, chiaveFornitore, profiliFornitori, coerenzaFornitori,
     costruisciGruppi, classificaGruppo, classificatoreGruppi };

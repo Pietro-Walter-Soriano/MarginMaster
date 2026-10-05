@@ -1197,6 +1197,58 @@ console.log("\n[2e] descrizioni esatte (config `esatte`)");
   if (!k3) ok(Object.keys(CFG.esatte.voci).length + " descrizioni esatte: vincono, sono normalizzate, non entrano nella coerenza, si validano");
 }
 
+/* --------------------------------------- 2f. QUINTO LIVELLO: banco delle ZONE (D-089) */
+/* `[desc, gruppo, zona]`, con la zona di fallback dove la descrizione non basta. Il gruppo si
+ * controlla prima della zona per la stessa ragione di [2b]: una zona giusta dentro un gruppo
+ * sbagliato e' un caso fallito, non un verde. I decoy: Mauritius non e' Mauritania, due paesi
+ * nella stessa riga non sono una zona, un calamaro non ha zone finche' nessuno gliele da'. */
+if (G) {
+  const ZF = CFG.gruppi.zona_fallback;
+  const CASI_Z = [
+    ["POLPO SENEGAL T6(0.8/1.2)EL DIABL S **OCTOPUS VULGARIS", "Polpo", "Senegal"],
+    ["POLPO CONGELATO IQF T6 MAURITANIA (OCC) - 12KG", "Polpo", "Mauritania"],
+    ["POLPO T6 MAROCCO", "Polpo", "Marocco"],
+    ["POLPO DEL MAROCCO T7 KG 10", "Polpo", "Marocco"],
+    ["OCTOPUS VULGARIS MOROCCO T5", "Polpo", "Marocco"],
+    ["POLPO FR.CT/6", "Polpo", ZF],
+    ["POLPO NOSTRANO", "Polpo", ZF],
+    ["POLPO MAURITIUS T5", "Polpo", ZF],
+    ["POLPO MAROCCO/MAURITANIA T6", "Polpo", ZF],
+    ["CALAMARO PUL INDIA U/10 IQF GR800SG **UROTEUTHIS DUVACELI", "Calamaro e totano", null],
+  ];
+  console.log("\n[2f] banco delle ZONE (" + CASI_Z.length + " casi)");
+  let zKo = 0;
+  for (const [desc, grp, zona] of CASI_Z) {
+    const e0 = C.classifica(desc, { totale: 10 });
+    const eg = e0.ok ? G.classifica(desc, e0.sottocategoria) : null;
+    if (!eg || eg.gruppo !== grp) {
+      fallito('"' + desc.slice(0, 40) + '" → gruppo ' + (eg ? eg.gruppo : "nessuno") + ", atteso " + grp
+        + " (la zona non è verificabile)"); zKo++; continue;
+    }
+    if (eg.zona !== zona) {
+      fallito('"' + desc.slice(0, 40) + '" → zona ' + eg.zona + ", attesa " + zona); zKo++; continue;
+    }
+    if ((zona === ZF) === eg.zona_ok) {
+      fallito('"' + desc.slice(0, 40) + '" zona_ok=' + eg.zona_ok + " con zona " + eg.zona); zKo++;
+    }
+  }
+  if (!zKo) ok(CASI_Z.length + " casi corretti su zona, dentro il gruppo atteso");
+
+  /* Il config delle zone si rifiuta a lettura, come quello dei gruppi. */
+  const rotto = JSON.parse(JSON.stringify(CFG));
+  const Rp = rotto.gruppi.regole.find(R => R.zone);
+  Rp.zone.push({ zona: ZF, any: ["NOSTRANO"] }, { zona: "Senegal", any: [] });
+  delete Rp.zone_perche;
+  const ez = MER.validaGruppi(rotto).join(" | ");
+  if (/come `zona_fallback`/.test(ez) && /nome ripetuto/.test(ez) && /nessun token/.test(ez) && /zone_perche/.test(ez))
+    ok("zone incoerenti rifiutate a lettura (fallback come zona, nome ripetuto, zona senza token, senza perche')");
+  else fallito("validaGruppi non rifiuta zone incoerenti: " + (ez || "nessun errore"));
+  const senzaFb = JSON.parse(JSON.stringify(CFG));
+  delete senzaFb.gruppi.zona_fallback;
+  if (/zona_fallback/.test(MER.validaGruppi(senzaFb).join(" | "))) ok("zone senza `gruppi.zona_fallback` rifiutate");
+  else fallito("zone accettate senza `gruppi.zona_fallback`");
+}
+
 /* --------------------------- 3. corpus reale: copertura in euro e in righe */
 console.log("\n[3] corpus reale");
 const fReale = path.join(ROOT, "data", "reale", "fatture.json");
@@ -1344,6 +1396,47 @@ if (!fs.existsSync(fReale)) {
         + (a.x.da ? a.x.da.categoria + " → " : "→ ") + a.x.categoria + " › " + a.x.sottocategoria
         + "  (" + String(a.r.fornitore || "").slice(0, 24) + ")");
   }
+
+  /* [3e] D-089: le ZONE sulle descrizioni vere. Blocca su una cosa sola: una riga del gruppo che
+   * nomina un paese (selettore piu' largo delle regole: SENEG*, MAURIT*, MAROC*, MOROC*) e non
+   * ne prende la zona. Il resto e' il resoconto da leggere prima di pubblicare: quanto pesa
+   * ogni zona e quali descrizioni restano senza, cioe' i token che mancano. Le descrizioni di
+   * polpo finite fuori dal gruppo Polpo si elencano: «quanti polpi» deve contarle tutte. */
+  console.log("\n[3e] zone sulle descrizioni reali (D-089)");
+  const ZF = CFG.gruppi.zona_fallback;
+  /* [selettore largo, eccezioni]: MAURITIUS e' un'altra origine, non una Mauritania abbreviata */
+  const LARGO = { Senegal: [["SENEG*"], []], Mauritania: [["MAURIT*"], ["MAURITIUS"]],
+    Marocco: [["MAROC*", "MOROC*"], []] };
+  const perZ = new Map(), senza = new Map(), fuori = new Map();
+  let zFail = 0;
+  for (const r of viste.values()) {
+    const n = MER.norm(r.descrizione), p = n ? n.split(" ") : [];
+    const e = C.classifica(r.descrizione, { totale: r.totale });
+    const eg = e.ok && G ? G.classifica(r.descrizione, e.sottocategoria) : null;
+    const polpo = ["POLP*", "POLIPO", "POLIPI", "POLIPETT*", "OCTOPUS"].some(t => MER.agganciaToken(n, p, t))
+      && !["POLPETT*", "POLPA", "POLIPROP*"].some(t => MER.agganciaToken(n, p, t));
+    if (polpo && (!eg || eg.gruppo !== "Polpo")) fuori.set(r.descrizione, e.ok
+      ? e.categoria + " › " + e.sottocategoria + (eg && eg.gruppo ? " › " + eg.gruppo : "") : "non classificato");
+    if (!eg || eg.zona == null) continue;
+    const a = perZ.get(eg.zona) || { n: 0 }; a.n++; perZ.set(eg.zona, a);
+    if (eg.zona === ZF) senza.set(r.descrizione, eg.zona_motivo);
+    for (const [z, [sel, salvo]] of Object.entries(LARGO))
+      if (sel.some(t => MER.agganciaToken(n, p, t)) && !salvo.some(t => MER.agganciaToken(n, p, t))
+        && eg.zona !== z && !/piu' zone/.test(eg.zona_motivo || "")) {
+        fallito('"' + String(r.descrizione).slice(0, 60) + '" nomina ' + z + " ma va in " + eg.zona); zFail++;
+      }
+  }
+  if (!perZ.size) fallito("nessuna riga reale con una zona: il quinto livello non aggancia niente");
+  else console.log("  descrizioni distinte per zona: " + [...perZ].map(([z, a]) => z + " " + a.n).join(" · "));
+  if (!zFail && perZ.size) ok("ogni descrizione che nomina un paese ne prende la zona");
+  if (senza.size) {
+    console.log("  in «" + ZF + "» (" + senza.size + " descrizioni, prime 25):");
+    for (const [d, m] of [...senza].slice(0, 25)) console.log("    " + String(d).slice(0, 64) + "  · " + m);
+  }
+  if (fuori.size) {
+    console.log("  descrizioni di polpo FUORI dal gruppo Polpo (" + fuori.size + ", non contano nei polpi):");
+    for (const [d, dove] of [...fuori].slice(0, 25)) console.log("    " + String(d).slice(0, 56).padEnd(56) + " → " + dove);
+  } else ok("tutte le descrizioni di polpo stanno nel gruppo Polpo");
 }
 
 console.log("");

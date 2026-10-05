@@ -113,7 +113,7 @@ catch (e) { morte(e.message); }
  * su `l0_base` com'era, e a ogni passata la riga riusata torna com'era PRIMA della coerenza.
  * Cosi' la coerenza si rifa' sempre da capo, sulle stesse righe di base, con o senza cache. */
 const L0_CAMPI = ["macro", "categoria", "sottocategoria", "gruppo", "gruppo_ok", "gruppo_regola", "gruppo_motivo",
-  "classe", "l0_regola", "l0_fallback", "l0_fonte", "l0_ai_confidenza", "l0_ai_perche", "l0_motivo",
+  "zona", "zona_ok", "zona_motivo", "classe", "l0_regola", "l0_fallback", "l0_fonte", "l0_ai_confidenza", "l0_ai_perche", "l0_motivo",
   "attesa_referenza", "completo", "categorizzato"];
 function ripristinaBase(r) {
   if (!r.l0_base) return;
@@ -129,6 +129,7 @@ function applicaFornitore(r, e) {
   r.categoria = e.categoria; r.sottocategoria = e.sottocategoria;
   r.gruppo = eg.gruppo; r.gruppo_ok = !!eg.ok; r.gruppo_regola = eg.regola || null;
   r.gruppo_motivo = eg.ok ? null : eg.motivo;
+  r.zona = eg.zona; r.zona_ok = eg.zona_ok; r.zona_motivo = eg.zona_motivo;
   r.classe = e.classe; r.l0_regola = e.regola || null; r.l0_fallback = false;
   r.l0_fonte = "fornitore"; r.l0_ai_confidenza = null; r.l0_ai_perche = null; r.l0_motivo = null;
   r.l0_fornitore = { tipo: e.tipo, da: e.da ? e.da.categoria + " › " + e.da.sottocategoria : null, perche: e.motivo };
@@ -335,6 +336,11 @@ for (const f of ING.fatture) {
          letture diverse della copertura. */
       gruppo: eg.gruppo, gruppo_ok: !!eg.ok, gruppo_regola: eg.regola || null,
       gruppo_motivo: eg.ok ? null : eg.motivo,
+      /* ZONA — quinto livello, dentro il gruppo (D-089, Polpo > Senegal). `null` = il gruppo
+         non ha zone. Il fallback ("Zona non indicata") porta `zona_ok:false` e il motivo:
+         nessuna zona o piu' d'una nella descrizione. */
+      zona: eg.zona == null ? null : eg.zona, zona_ok: eg.zona_ok !== false,
+      zona_motivo: eg.zona_motivo || null,
       classe, l0_regola: e0.regola || null, l0_fallback: fallback0,
       /* provenienza della classificazione: "regola" (config a mano), "cliente" (descrizione
          esatta indicata dal cliente, D-085), "ai" (lessico), "fallback" (riga a zero euro),
@@ -419,6 +425,11 @@ const coerOut = (() => {
 const coda0 = new Map();              // non classificate da L0, per euro
 const codaGrp = new Map();            // classificate da L0 ma senza GRUPPO, per euro
 const codaRef = new Map();            // merce senza referenza L2, per euro
+/* QUINTO LIVELLO (D-089): per ogni gruppo con zone, righe, euro e QUANTITA' per zona, e le
+   descrizioni finite in "Zona non indicata". La quantita' si tiene per unita' di misura e non
+   si somma mai fra unita' diverse: 10 KG e 2 CT non fanno 12 di niente. */
+const perZona = new Map();            // gruppo -> Map(zona -> { righe, euro, qty: { UM: n } })
+const codaZone = new Map();           // righe di un gruppo con zone, senza zona, per euro
 const acc = {
   righe: 0, euro: 0,
   l0_ko_righe: 0, l0_ko_euro: 0,
@@ -490,6 +501,21 @@ for (const r of righe) {
         g.n++; g.euro += eur; g.fornitori.add(r.fornitore);
         codaGrp.set(kg, g);
       }
+    }
+  }
+
+  if (r.zona != null) {
+    const zg = perZona.get(r.gruppo) || new Map();
+    const z = zg.get(r.zona) || { zona: r.zona, zona_ok: r.zona_ok !== false, righe: 0, euro: 0, qty: {} };
+    const um = String(r.unita || "").trim().toUpperCase() || "(non indicata)";
+    z.righe++; z.euro += eur; z.qty[um] = r2((z.qty[um] || 0) + (Number(r.qty) || 0));
+    zg.set(r.zona, z); perZona.set(r.gruppo, zg);
+    if (r.zona_ok === false) {
+      const kz = r.gruppo + "\u0000" + (r._n0 || MER.norm(r.descrizione || ""));
+      const g = codaZone.get(kz) || { descrizione: r.descrizione, gruppo: r.gruppo,
+        motivo: r.zona_motivo, n: 0, euro: 0, fornitori: new Set() };
+      g.n++; g.euro += eur; g.fornitori.add(r.fornitore);
+      codaZone.set(kz, g);
     }
   }
 
@@ -715,6 +741,13 @@ const out = {
      perche' e' un lavoro diverso: qui la categoria e' giusta, manca il dettaglio.
      Confonderle vorrebbe dire far sembrare non classificato cio' che invece lo e'. */
   coda_gruppi: smaltisci(codaGrp),
+  /* QUINTO LIVELLO (D-089): la zona dentro i gruppi che ne hanno (Polpo). `zone` risponde a
+     "quanti polpi ho comprato e da dove" su tutto il corpus; `coda_zone` e' cio' che nessuna
+     zona legge, ed e' la lista da guardare prima di aggiungere un token. */
+  zone: [...perZona].map(([gruppo, zg]) => ({ gruppo,
+    zone: [...zg.values()].map(z => Object.assign({}, z, { euro: r2(z.euro) }))
+      .sort((a, b) => (a.zona_ok === false) - (b.zona_ok === false) || b.euro - a.euro) })),
+  coda_zone: smaltisci(codaZone),
   coda: smaltisci(codaRef),
   righe,
 };
@@ -737,6 +770,19 @@ console.log("  L0b GRUPPI       " + c.copertura_gruppi_pct + "% degli euro class
   + c.copertura_gruppi_righe_pct + "% delle righe  ·  " + GRP.idx.n + " regole");
 console.log("     " + c.righe_senza_gruppo + " righe senza gruppo (" + E(c.euro_senza_gruppo)
   + ")  ·  " + c.righe_senza_dettaglio + " righe in sottocategorie senza dettaglio");
+for (const g of out.zone) {
+  const qta = q => Object.entries(q).map(([u, n]) => n.toLocaleString("it-IT") + " " + u).join(" + ");
+  console.log("  L0c ZONE         " + g.gruppo + " (D-089)");
+  for (const z of g.zone)
+    console.log("     " + String(z.zona).padEnd(20) + String(z.righe).padStart(5) + " righe  "
+      + E(z.euro).padStart(14) + "  " + qta(z.qty));
+}
+if (out.coda_zone.length) {
+  console.log("     senza zona, per euro (prime 10 di " + out.coda_zone.length + " descrizioni):");
+  for (const g of out.coda_zone.slice(0, 10))
+    console.log("     " + E(g.euro).padStart(12) + " x" + String(g.n).padStart(3) + "  "
+      + String(g.descrizione).slice(0, 62));
+}
 console.log("\n  L1 CONTABILE     " + c.copertura_contabile_pct + "%  (" + c.righe_senza_conto + " righe senza conto)");
 console.log("  L2 REFERENZE     " + c.copertura_referenze_pct + "% della MERCE  ("
   + c.righe_merce_in_coda + " righe, " + E(c.euro_merce_in_coda) + " da smaltire)");

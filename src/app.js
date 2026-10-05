@@ -625,6 +625,16 @@ function prezziDi(px) {
   })).sort((a, b) => (a.unita === UM_ND) - (b.unita === UM_ND) || b.tot - a.tot);
 }
 
+/* Il nome della zona "non lo so" (D-089), dal payload: la vista la mette in fondo e la segna. */
+const ZONA_ND = (D.merceologia && D.merceologia.zona_fallback) || null;
+/* Quantita' per unita' di misura, la piu' grande per prima, "(non indicata)" in fondo. Un
+   elenco e non un numero: sommare KG e CT darebbe una cifra che non e' niente. */
+function qtaDi(qum) {
+  return Object.entries(qum).filter(([, n]) => Math.abs(n) > 1e-9)
+    .map(([unita, n]) => ({ unita, n }))
+    .sort((a, b) => (a.unita === UM_ND) - (b.unita === UM_ND) || b.n - a.n);
+}
+
 function merceoAgg(w) {
   const cats = {};
   for (const r of righeIn(w)) {
@@ -638,13 +648,27 @@ function merceoAgg(w) {
        dal gruppo di fallback ("Altri articoli"), che invece e' lavoro da smaltire. */
     const gk = r.gruppo == null ? "\u0000" : r.gruppo;
     const g = s.grps[gk] || (s.grps[gk] =
-      { k: r.gruppo == null ? null : r.gruppo, tot: 0, n: 0, refs: {} });
+      { k: r.gruppo == null ? null : r.gruppo, tot: 0, n: 0, qum: {}, zone: {}, refs: {} });
     g.tot += r.totale; g.n++;
+    /* QUANTITA' del gruppo (D-089): «quanti polpi ho comprato in questo periodo» chiede chili,
+       non euro. Per unita' di misura e mai sommate fra unita' diverse (10 KG e 2 CT non fanno
+       12 di niente); le note di credito arrivano col segno meno e la tolgono. */
+    const um = umNorm(r.unita), q = Number(r.qty) || 0;
+    g.qum[um] = (g.qum[um] || 0) + q;
+    /* ZONA (D-089): quinto livello, dentro il gruppo (Polpo › Senegal). Arriva dal server sulla
+       riga come il gruppo; dove manca, il gruppo non ha zone e la vista salta il livello. */
+    if (r.zona != null) {
+      const z = g.zone[r.zona] || (g.zone[r.zona] = { k: r.zona, tot: 0, n: 0, qum: {} });
+      z.tot += r.totale; z.n++; z.qum[um] = (z.qum[um] || 0) + q;
+    }
     /* Chiave case-insensitive: "TARALLI" e "taralli" dello stesso fornitore
-       sono lo stesso prodotto. Il nome visualizzato è il primo incontrato. */
-    const rk = (r.prodotto || "").toUpperCase();
+       sono lo stesso prodotto. Il nome visualizzato è il primo incontrato.
+       Dentro un gruppo con zone la chiave porta anche la zona: una referenza L2 che raccoglie
+       polpo del Senegal e della Mauritania diventa due voci, una sotto ciascuna zona. */
+    const rk = (r.zona != null ? r.zona + "\u0000" : "") + (r.prodotto || "").toUpperCase();
     const rf = g.refs[rk] || (g.refs[rk] =
-      { k: r.prodotto, codice: r.codice || null, tot: 0, qty: 0, unita: r.unita, n: 0, _forn: new Set(), _desc: new Map(), _px: {} });
+      { k: r.prodotto, codice: r.codice || null, zona: r.zona == null ? null : r.zona,
+        tot: 0, qty: 0, unita: r.unita, n: 0, _forn: new Set(), _desc: new Map(), _px: {} });
     rf.tot += r.totale; rf.qty += r.qty; rf.n++;
     /* Massimo, minimo, medio e ultimo prezzo della scheda (D-065). Si tengono le RIGHE,
        non copie: nessun oggetto nuovo per riga (D-039). A parita' di prezzo vale la
@@ -674,15 +698,19 @@ function merceoAgg(w) {
   return Object.values(cats).map(c => ({
     k: c.k, macro: c.macro, tot: c.tot, n: c.n,
     subs: Object.values(c.subs).map(s => {
-      const grps = Object.values(s.grps).map(g => ({
-        k: g.k, tot: g.tot, n: g.n,
-        refs: Object.values(g.refs).map(rf => ({
+      const grps = Object.values(s.grps).map(g => {
+        const refs = Object.values(g.refs).map(rf => ({
           ...rf,
           fornitori: [...rf._forn],
           descForn: Object.fromEntries([...rf._desc.entries()].map(([k, v]) => [k, [...v]])),
           prezzi: prezziDi(rf._px),
-        })).sort((a, b) => b.tot - a.tot),
-      })).sort((a, b) => b.tot - a.tot);
+        })).sort((a, b) => b.tot - a.tot);
+        return { k: g.k, tot: g.tot, n: g.n, qta: qtaDi(g.qum), refs,
+          /* zone in ordine di spesa, "Zona non indicata" sempre in fondo: e' lavoro, non origine */
+          zone: Object.values(g.zone).map(z => ({ k: z.k, tot: z.tot, n: z.n, qta: qtaDi(z.qum),
+            nd: z.k === ZONA_ND, refs: refs.filter(rf => rf.zona === z.k) }))
+            .sort((a, b) => a.nd - b.nd || b.tot - a.tot) };
+      }).sort((a, b) => b.tot - a.tot);
       return { k: s.k, tot: s.tot, n: s.n, grps,
         /* `refs` piatte restano disponibili: le sottocategorie senza dettaglio
            si disegnano identiche a prima, e nessun numero cambia per il solo
@@ -890,7 +918,7 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, codaIn, matchDesc, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, unitaRif, urChiave, UNITA_MACRO,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, unitaRif, urChiave, UNITA_MACRO,
   SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },

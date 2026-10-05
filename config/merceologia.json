@@ -183,6 +183,8 @@
       "Insegne e segnaletica"
     ],
     "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
+    "_nota_zone": "QUINTO LIVELLO (D-089, 05/10): la ZONA di provenienza dentro un gruppo (Pesce > Molluschi cefalopodi > Polpo > Senegal). Richiesta del cliente: «quanti polpi ho acquistato in questo periodo», e da dove. Il gruppo resta la somma di tutte le sue zone; la zona si legge solo dalla descrizione, dentro la regola del gruppo che l'ha agganciata (`zone`). Un gruppo senza `zone` non ha quinto livello. Se la descrizione non nomina nessuna zona, o ne nomina piu' di una, la riga va in `zona_fallback`: si vede e si conta, non si indovina (D-015). Niente FAO: la zona 34 copre Senegal, Mauritania e Marocco insieme, quindi non distingue.",
+    "zona_fallback": "Zona non indicata",
     "regole": [
       {
         "sotto": "Molluschi cefalopodi",
@@ -198,7 +200,29 @@
         "non": [
           "POLPETT*",
           "POLPA"
-        ]
+        ],
+        "zone": [
+          {
+            "zona": "Senegal",
+            "any": [
+              "SENEGAL*"
+            ]
+          },
+          {
+            "zona": "Mauritania",
+            "any": [
+              "MAURITAN*"
+            ]
+          },
+          {
+            "zona": "Marocco",
+            "any": [
+              "MAROC*",
+              "MOROCC*"
+            ]
+          }
+        ],
+        "zone_perche": "Richiesta del cliente, 05/10 (D-089): i polpi divisi per zona. MAURITAN* e non MAURIT*: MAURITIUS (Mauritius) e' un'altra origine. MAROC* prende MAROCCO, MAROC, MAROCCHINO; MOROCC* la grafia inglese."
       },
       {
         "sotto": "Molluschi cefalopodi",

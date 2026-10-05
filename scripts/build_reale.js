@@ -228,6 +228,12 @@ for (const f of ING.fatture) {
       descrizione: rg.descrizione,
       categoria: cat ? c.categoria : "Non classificato",
       sottocategoria: cat ? c.sottocategoria : null,
+      /* GRUPPO e ZONA (D-050, D-089): quarto e quinto livello, decisi da riclassifica.js.
+       * Il gruppo stava in CAMPI_CLIENT dal 17/09 ma non su questa riga: arrivava `undefined`
+       * al client, e l'albero di Articoli saltava il livello su TUTTE le sottocategorie —
+       * il polpo restava una lista di articoli dentro Molluschi cefalopodi (scoperto il 05/10). */
+      gruppo: cat && c.gruppo != null ? c.gruppo : null,
+      zona: cat && c.zona != null ? c.zona : null,
       classe: c ? c.classe : null,
       codice: ok ? c.codice : null,
       conto: c ? c.conto : null,
@@ -706,12 +712,16 @@ const spesaTot = r2(sum(acquisti, f => f.totale));
  *     in `views3` mostra il motivo calcolato a runtime da `match.js`, non questo. */
 /* `gruppo` viaggia riga per riga perche' la vista di periodo riaggrega dalle righe
    (le finestre temporali sono sue): senza il campo, il quarto livello esisterebbe
-   solo nell'albero "tutto" e sparirebbe scegliendo 12m. Costa ~15 byte/riga.
+   solo nell'albero "tutto" e sparirebbe scegliendo 12m. Costa ~25 byte/riga.
    L'EMOJI invece NON e' qui: ripetuta su 59.000 righe sarebbe ~1 MB di icone
    identiche. Viaggia una volta sola come dizionario (`emoji` nel payload) e la
-   vista la aggancia per nome. */
-const CAMPI_CLIENT = ["prodotto", "categoria", "sottocategoria", "gruppo", "codice", "conto",
+   vista la aggancia per nome. Gruppo e zona (D-089) stanno in CAMPI_CLIENT_SE_PRESENTI. */
+const CAMPI_CLIENT = ["prodotto", "categoria", "sottocategoria", "codice", "conto",
   "unita", "qty", "totale"];
+/* Campi che viaggiano SOLO quando hanno un valore: `null` e assenza il client li legge allo
+ * stesso modo (`r.gruppo == null` = sottocategoria senza dettaglio), e su 59.000 righe un
+ * `"zona":null` ripetuto e' quasi un megabyte di niente. */
+const CAMPI_CLIENT_SE_PRESENTI = ["gruppo", "zona"];
 
 function snellisci(fatture) {
   let omesse = 0;
@@ -726,6 +736,9 @@ function snellisci(fatture) {
        * Non e' compressione furba: e' smettere di spedire due volte la stessa cosa. */
       if (r.descrizione !== r.prodotto) o.descrizione = r.descrizione;
       else omesse++;
+      /* GRUPPO e ZONA (D-050, D-089): la zona sta solo sulle righe di un gruppo che ha zone,
+       * poche centinaia su 59.000; il gruppo manca dove la sottocategoria non ha dettaglio. */
+      for (const k of CAMPI_CLIENT_SE_PRESENTI) if (r[k] != null) o[k] = r[k];
       return o;
     });
     return { idSdi: f.idSdi, numero: f.numero, data: f.data, fornitore: f.fornitore,
@@ -849,6 +862,9 @@ const payload = {
         return { macro: E.macro || {}, categorie: E.categorie || {},
           sottocategorie: E.sottocategorie || {}, gruppi };
       })(),
+      /* Il nome della zona "non lo so" (D-089): la vista la mette in fondo e la segna come
+         lavoro da fare, invece di leggerla come una provenienza. */
+      zona_fallback: (M.gruppi && M.gruppi.zona_fallback) || null,
     };
   })(),
   tassonomia, conti: CONTI,

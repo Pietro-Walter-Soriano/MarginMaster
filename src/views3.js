@@ -78,10 +78,9 @@ function merceoBlock(r) {
   for (const m of macro) {
     for (const c of m.cats) {
       for (const s of c.subs) {
-        const refs = s.grps.length === 1 && s.grps[0].k == null
-          ? s.refs
-          : s.grps.reduce((a, g) => a.concat(g.refs), []);
-        for (const rf of refs) {
+        /* Per gruppo, cosi' ogni referenza sa in che gruppo (e zona, D-089) sta: il dettaglio
+           la mostra nel percorso e il filtro "sotto-sotto-categoria" la ritrova. */
+        for (const g of s.grps) for (const rf of g.refs) {
           /* La riga di tabella porta questa posizione come `data-i`: filtro fornitore e
              A→Z leggono nome e fornitori dal dato, non da attributi di testo. */
           rf._i = indice.length;
@@ -92,6 +91,8 @@ function merceoBlock(r) {
             macro: m.k,  emoMacro: M.emoMacro(m.k) || "",
             cat:  c.k,   emoCat:   M.emoCat(c.k)   || "",
             sub:  s.k,   emoSub:   M.emoSub(s.k)   || "",
+            grp:  g.k,   emoGrp:   g.k == null ? "" : (M.emoGrp(g.k) || ""),
+            zona: rf.zona == null ? null : rf.zona,
             qty: rf.qty,
             unita: rf.unita || "",
             tot: rf.tot,
@@ -107,11 +108,13 @@ function merceoBlock(r) {
   const resId = sid + "-res";
   const catId = sid + "-cat";
 
-  /* Lista categorie + sottocategorie per il filtro laterale */
+  /* Lista categorie › sottocategorie › gruppi per il filtro laterale. Il gruppo e' la
+     sotto-sotto-categoria (D-089): «🐙 Polpo» si sceglie da qui come «Molluschi cefalopodi». */
   const catList = [];
   for (const m of macro) {
     for (const c of m.cats) {
-      const subs = c.subs.map(s => ({ k: s.k, emo: M.emoSub(s.k) || "" }));
+      const subs = c.subs.map(s => ({ k: s.k, emo: M.emoSub(s.k) || "",
+        grps: s.grps.filter(g => g.k != null).map(g => ({ k: g.k, emo: M.emoGrp(g.k) || "" })) }));
       catList.push({ k: c.k, macro: m.k, emo: M.emoCat(c.k) || "", subs });
     }
   }
@@ -163,6 +166,8 @@ function merceoBlock(r) {
         const optSubs = c.subs.map(s =>
           "<option value='sub:" + esc(c.k) + ":" + esc(s.k) + "'>"
           + "\u00a0\u00a0\u00a0" + (s.emo ? s.emo + " " : "") + esc(s.k) + "</option>"
+          + s.grps.map(g => "<option value='grp:" + esc(c.k) + ":" + esc(s.k) + ":" + esc(g.k) + "'>"
+            + "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0" + (g.emo ? g.emo + " " : "") + esc(g.k) + "</option>").join("")
         ).join("");
         return optCat + optSubs;
       }).join("")
@@ -220,14 +225,28 @@ function merceoBlock(r) {
         for (const g of s.grps) {
           const nome = g.k == null ? "(senza gruppo)" : g.k;
           const em = g.k == null ? "❓" : M.emoGrp(g.k);
-          h += "<details style='margin:6px 0 0 14px'>"
+          h += "<details data-grp='" + esc(nome) + "' data-grp-sub='" + esc(s.k) + "' data-grp-cat='" + esc(c.k) + "'"
+            + " style='margin:6px 0 0 14px'>"
             + "<summary class='mt mt-g' style='font-size:12.5px'>"
             + "<span>" + esc((em ? em + " " : "") + nome)
             + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
-            + num(g.n) + " righe</span></span>"
+            + qtaTxt(g.qta) + num(g.n) + " righe</span></span>"
             + "<span>" + eur(g.tot) + " · "
-            + pct(s.tot ? g.tot / s.tot * 100 : null) + "</span></summary>"
-            + refTbl(g.refs) + "</details>";
+            + pct(s.tot ? g.tot / s.tot * 100 : null) + "</span></summary>";
+          /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
+             gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
+          if (!g.zone.length) { h += refTbl(g.refs) + "</details>"; continue; }
+          for (const z of g.zone) {
+            h += "<details style='margin:6px 0 0 14px'>"
+              + "<summary class='mt mt-z' style='font-size:12px'>"
+              + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : "📍 ") + esc(z.k)
+              + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
+              + qtaTxt(z.qta) + num(z.n) + " righe</span></span>"
+              + "<span>" + eur(z.tot) + " · "
+              + pct(g.tot ? z.tot / g.tot * 100 : null) + " del gruppo</span></summary>"
+              + refTbl(z.refs) + "</details>";
+          }
+          h += "</details>";
         }
         h += "</details>";
       }
@@ -444,7 +463,9 @@ function merceoAfter(mb) {
     return "<span style='font-size:12px;color:var(--tx2)'>"
       + pm(x.emoMacro, x.macro) + " \u203a "
       + pm(x.emoCat, x.cat) + " \u203a "
-      + pm(x.emoSub, x.sub) + "</span>";
+      + pm(x.emoSub, x.sub)
+      + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.grp) : "")
+      + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
   }
 
   /* Pannello dettaglio referenza: usato sia dalla ricerca autocomplete sia dal click
@@ -1005,13 +1026,18 @@ function merceoAfter(mb) {
         || x.nome.toLowerCase().includes(ql)
         || (x.fornitori && x.fornitori.some(f => f.toLowerCase().includes(ql)))
         || x.cat.toLowerCase().includes(ql)
-        || x.sub.toLowerCase().includes(ql);
+        || x.sub.toLowerCase().includes(ql)
+        || (x.grp != null && x.grp.toLowerCase().includes(ql))
+        || (x.zona != null && x.zona.toLowerCase().includes(ql));
       let matchSel = true;
       if (selVal && selVal.startsWith("cat:")) {
         matchSel = x.cat === selVal.slice(4);
       } else if (selVal && selVal.startsWith("sub:")) {
         const parts = selVal.slice(4).split(":");
         matchSel = x.cat === parts[0] && x.sub === parts[1];
+      } else if (selVal && selVal.startsWith("grp:")) {
+        const parts = selVal.slice(4).split(":");
+        matchSel = x.cat === parts[0] && x.sub === parts[1] && x.grp === parts.slice(2).join(":");
       }
       return matchQ && matchSel;
     });
@@ -1043,6 +1069,7 @@ function merceoAfter(mb) {
   function applicaFiltroGerarchia(val) {
     const card = inp.closest(".sez, .card");
     if (!card) return;
+    card.querySelectorAll("[data-grp]").forEach(el => { el.style.display = ""; });
     if (!val) {
       card.querySelectorAll("[data-cat]").forEach(el => { el.style.display = ""; });
       card.querySelectorAll("[data-sub]").forEach(el => { el.style.display = ""; });
@@ -1069,9 +1096,19 @@ function merceoAfter(mb) {
         }
       });
       card.querySelectorAll("[data-sub]").forEach(el => { el.style.display = ""; });
-    } else if (val.startsWith("sub:")) {
+    } else if (val.startsWith("sub:") || val.startsWith("grp:")) {
+      /* `grp:` = la sotto-sotto-categoria (D-089): stessa apertura della sottocategoria, poi
+         dentro di lei resta visibile e aperto il solo gruppo scelto, con le sue zone. */
       const parts = val.slice(4).split(":");
       const cat = parts[0], sub = parts[1];
+      if (val.startsWith("grp:")) {
+        const grp = parts.slice(2).join(":");
+        card.querySelectorAll("[data-grp]").forEach(el => {
+          const mio = el.dataset.grpCat === cat && el.dataset.grpSub === sub;
+          if (mio && el.dataset.grp === grp) { el.style.display = ""; el.open = true; }
+          else if (mio) el.style.display = "none";
+        });
+      }
       card.querySelectorAll("[data-cat]").forEach(el => {
         if (el.dataset.cat === cat) {
           el.style.display = "";
@@ -1144,6 +1181,16 @@ function fattureArticolo(px, umPx, canId) {
             "<b>" + f3(r.totale / r.qty) + "</b>",
             apri(r)] })))
     + "</div></details>";
+}
+
+/* Quantita' di un gruppo o di una zona (D-089): «quanti polpi ho comprato» e' una quantita'.
+   Per unita' di misura, mai sommate fra loro; oltre tre unita' si dice che ce ne sono altre,
+   invece di tacerle. Stringa vuota se la riga non ha quantita'. */
+function qtaTxt(qta) {
+  if (!qta || !qta.length) return "";
+  const f = q => q.n.toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " "
+    + (q.unita === M.UM_ND ? "senza unità" : q.unita.toLowerCase());
+  return esc(qta.slice(0, 3).map(f).join(" + ") + (qta.length > 3 ? " + altre unità" : "")) + " · ";
 }
 
 /* Tabella referenze compatta: solo Referenza + Base €.
