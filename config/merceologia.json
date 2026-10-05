@@ -3476,6 +3476,34 @@
         "classe": "merce",
         "fornitore": "I MASANIELLI",
         "perche": "«DOCI» della pizzeria I Masanielli e' la pizza DOC (Margherita DOC), non un dolce: indicato dal cliente il 04/10"
+      },
+      "2.50.": {
+        "categoria": "Attrezzature",
+        "sottocategoria": "Arredo e attrezzature di spiaggia",
+        "classe": "cespite",
+        "perche": "riga spezzata di una fattura di Teloni Sinisi (teli su misura del lido): una misura senza descrizione",
+        "fornitore": "TELONI SINISI"
+      },
+      "CA MISURA MT. 7.60 X 7.12": {
+        "categoria": "Attrezzature",
+        "sottocategoria": "Arredo e attrezzature di spiaggia",
+        "classe": "cespite",
+        "perche": "riga spezzata di una fattura di Teloni Sinisi (teli su misura del lido): «…ca misura mt. 7.60 x 7.12»",
+        "fornitore": "TELONI SINISI"
+      },
+      "RANTE MT. 9.64 X 2.635": {
+        "categoria": "Attrezzature",
+        "sottocategoria": "Arredo e attrezzature di spiaggia",
+        "classe": "cespite",
+        "perche": "riga spezzata di una fattura di Teloni Sinisi (teli su misura del lido): «…rante mt. 9.64 x 2.635»",
+        "fornitore": "TELONI SINISI"
+      },
+      "NI CM (L)255 X (H)243 CADAUNO;": {
+        "categoria": "Attrezzature",
+        "sottocategoria": "Arredo e attrezzature di spiaggia",
+        "classe": "cespite",
+        "perche": "riga spezzata di una fattura di Teloni Sinisi (teli su misura del lido): «…ni cm (L)255 x (H)243 cadauno», i teloni 255x243 della lista del cliente",
+        "fornitore": "TELONI SINISI"
       }
     }
   },
@@ -3584,9 +3612,10 @@
         "PARCHEGG*",
         "AEROPORTO",
         "PEDAGGI*",
-        "AUTOSTRAD*"
+        "AUTOSTRAD*",
+        "SPESE VARIE"
       ],
-      "nota": "SPESE BANCARIE, SOLLECITI, ONERI DI ISTRUTTORIA aggiunti il 03/10 (D-080): senza regola, la coerenza col fornitore li deduceva come legname (Legno Italia) o materiale edile (Acquedotto Pugliese). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: C C I A A, SUMUP, SUM UP, RYANAIR, PARCHEGG*, AEROPORTO, PEDAGGI*, AUTOSTRAD*."
+      "nota": "SPESE BANCARIE, SOLLECITI, ONERI DI ISTRUTTORIA aggiunti il 03/10 (D-080): senza regola, la coerenza col fornitore li deduceva come legname (Legno Italia) o materiale edile (Acquedotto Pugliese). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: C C I A A, SUMUP, SUM UP, RYANAIR, PARCHEGG*, AEROPORTO, PEDAGGI*, AUTOSTRAD*. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: SPESE VARIE."
     },
     {
       "categoria": "Partite finanziarie",
@@ -3761,8 +3790,6 @@
         "SEGNALE",
         "CARTELLO",
         "CARTELLI",
-        "TARGA",
-        "TARGHE",
         "TARGHETT*",
         "INSEGNA",
         "INSEGNE",
@@ -3771,11 +3798,16 @@
         "BAGNO DONNA",
         "BAGNO UOMO",
         "BAGNO DONNE",
-        "BAGNO UOMINI"
+        "BAGNO UOMINI",
+        "TARGA IN PLEXIGLASS",
+        "TARGHE IN PLEXIGLASS",
+        "TARGA IN OTTONE",
+        "TARGA PERSONALIZZATA",
+        "POLIONDA"
       ],
       "priorita": 10,
       "priorita_perche": "ADESIVI QUADRO ELETTRICO SOTTO TENSIONE e SEGNALI ADESIVI INOX BAGNO DONNA sono segnaletica, non adesivi promozionali ne' inox da cantiere.",
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Sottocategoria nuova: pannelli in forex, cartelli, targhe, segnaletica (il cliente li ha messi nel marketing)."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Sottocategoria nuova: pannelli in forex, cartelli, targhe, segnaletica (il cliente li ha messi nel marketing). | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: TARGA IN PLEXIGLASS, TARGHE IN PLEXIGLASS, TARGA IN OTTONE, TARGA PERSONALIZZATA, POLIONDA. TARGA e TARGHE tolte: prendevano la targa dell'auto a noleggio."
     },
     {
       "categoria": "Servizi",
@@ -3794,9 +3826,11 @@
         "DICHIARAZIONE IVA",
         "INVII TELEMATICI",
         "INVIO TELEMATICO",
-        "TELEMATIC*"
+        "TELEMATIC*",
+        "DICHIARAZIONI DEI REDDITI",
+        "DICHIARAZIONI REDDITI"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: DICHIARAZIONE DEI REDDITI, DICHIARAZIONE REDDITI, DICHIARAZIONE IVA, INVII TELEMATICI, INVIO TELEMATICO, TELEMATIC*."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: DICHIARAZIONE DEI REDDITI, DICHIARAZIONE REDDITI, DICHIARAZIONE IVA, INVII TELEMATICI, INVIO TELEMATICO, TELEMATIC*. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: DICHIARAZIONI DEI REDDITI, DICHIARAZIONI REDDITI."
     },
     {
       "categoria": "Servizi",
@@ -3806,7 +3840,9 @@
         "NOLEGGIO",
         "CANONE",
         "ADDEBITO CANONE",
-        "LOCAZION*"
+        "LOCAZION*",
+        "CONDUCENTE",
+        "GRUPPO RICHIESTO"
       ],
       "non": [
         "PEC",
@@ -3817,7 +3853,7 @@
         "ARUBA"
       ],
       "non_perche": "(05/10, D-088) CANONE PEC ARUBA e' un abbonamento software, non un noleggio.",
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: LOCAZION*."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: LOCAZION*. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: CONDUCENTE, GRUPPO RICHIESTO."
     },
     {
       "categoria": "Servizi",
@@ -3858,9 +3894,10 @@
         "FILTRI ACQUA",
         "FILTRO ACQUA",
         "FILTRI D ACQUA",
-        "TECNOFONTE"
+        "TECNOFONTE",
+        "ROUTINE"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: REVISIONE, REVISIONI, MANUTENZIONE ESTINTOR*, STRAORDINARIA ESTINTOR*, RICARICA ESTINTOR*, DERATTIZZAZION*, DISINFESTAZION*, DISINFESTA, DUPLICATO CHIAVI, DUPLICATI CHIAVI, DUPLICAZIONE CHIAVI, ANALISI DI LABORATORIO, ANALISI MICROBIOLOGIC*, ROUTINE CHIMICA, FILTRI ACQUA, FILTRO ACQUA, FILTRI D ACQUA, TECNOFONTE."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: REVISIONE, REVISIONI, MANUTENZIONE ESTINTOR*, STRAORDINARIA ESTINTOR*, RICARICA ESTINTOR*, DERATTIZZAZION*, DISINFESTAZION*, DISINFESTA, DUPLICATO CHIAVI, DUPLICATI CHIAVI, DUPLICAZIONE CHIAVI, ANALISI DI LABORATORIO, ANALISI MICROBIOLOGIC*, ROUTINE CHIMICA, FILTRI ACQUA, FILTRO ACQUA, FILTRI D ACQUA, TECNOFONTE. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: ROUTINE."
     },
     {
       "categoria": "Servizi",
@@ -4121,6 +4158,72 @@
     },
     {
       "categoria": "Attrezzature",
+      "sottocategoria": "Arredo e complementi",
+      "classe": "cespite",
+      "any": [
+        "MOBILE BANCO",
+        "BANCHI DA COCKTAIL",
+        "BANCO DA COCKTAIL",
+        "TAVOLINETT*"
+      ],
+      "non": [
+        "MOBILE CASSA",
+        "MOBILI DA BAGNO",
+        "LAVORI",
+        "MANUFATTI",
+        "OPERE",
+        "APP",
+        "SOFTWARE",
+        "WEB",
+        "SITO",
+        "NOLEGGIO"
+      ],
+      "priorita": 20,
+      "priorita_perche": "arredo fatto o montato su misura (EBA Design, Arte ferro): bene da ammortizzare, batte l'arredo minuto (15) e i metalli da cantiere.",
+      "nota": "D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Arredo fatto su misura (mobile banco, banchi da cocktail, tavolinetti): cespite. Lo scaffale in kit da 80 € resta nonfood."
+    },
+    {
+      "categoria": "Attrezzature",
+      "sottocategoria": "Arredo e complementi",
+      "classe": "cespite",
+      "gruppi": [
+        [
+          "FORNITURA E MONTAGGIO",
+          "REALIZZAZIONE",
+          "REALIZZATI",
+          "REALIZZATO",
+          "SU MISURA"
+        ],
+        [
+          "SCAFFAL*",
+          "MENSOL*",
+          "MOBILE",
+          "MOBILI",
+          "TAVOLINETT*",
+          "TAVOLINI",
+          "BANCO",
+          "BANCHI",
+          "PORTA BICCHIERI"
+        ]
+      ],
+      "non": [
+        "MOBILE CASSA",
+        "MOBILI DA BAGNO",
+        "LAVORI",
+        "MANUFATTI",
+        "OPERE",
+        "APP",
+        "SOFTWARE",
+        "WEB",
+        "SITO",
+        "NOLEGGIO"
+      ],
+      "priorita": 20,
+      "priorita_perche": "arredo fatto o montato su misura (EBA Design, Arte ferro): bene da ammortizzare, batte l'arredo minuto (15) e i metalli da cantiere.",
+      "nota": "D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. REALIZZAZIONE / FORNITURA E MONTAGGIO + un mobile: «fornitura e montaggio di moduli porta bicchieri con mensole» (Arte ferro, 4.200 €), «realizzazione mobile postazione DJ» (EBA Design)."
+    },
+    {
+      "categoria": "Attrezzature",
       "sottocategoria": "Informatica e POS",
       "classe": "cespite",
       "_nota": "'P.C. BEST POS TOUCH 15\"' e' hardware di cassa. Nota per il progetto: dice che un POS ESISTE, non che abbia un export. La domanda 1 al cliente resta aperta.",
@@ -4205,7 +4308,19 @@
         "RIZZI",
         "FIMAR",
         "PLANETARI*",
-        "PLANET"
+        "PLANET",
+        "CLA406",
+        "VXS8W",
+        "VXS5W",
+        "XMV",
+        "XMV 4280",
+        "SUB 8003",
+        "8003 AS",
+        "ART 935",
+        "ART 912A",
+        "ART 912 A",
+        "ART 932A",
+        "ART 945A"
       ],
       "non": [
         "NOLEGGIO",
@@ -4220,7 +4335,7 @@
       "priorita": 20,
       "priorita_perche": "BANCO REFRIGERATO: resta un cespite anche se la riga nomina acciaio o griglie",
       "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora.",
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PLANETARI*, PLANET."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PLANETARI*, PLANET. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: CLA406, VXS8W, VXS5W, XMV, XMV 4280, SUB 8003, 8003 AS, ART 935, ART 912A, ART 912 A, ART 932A, ART 945A."
     },
     {
       "categoria": "Attrezzature",
@@ -4297,7 +4412,13 @@
         "CUCCHIAINO MOKA",
         "ABERT",
         "SAMBONET",
-        "PINTINOX"
+        "PINTINOX",
+        "COLTELLO TAVOLA",
+        "COLTELLI TAVOLA",
+        "FORCHETTA TAVOLA",
+        "FORCHETTE TAVOLA",
+        "CUCCHIAIO TAVOLA",
+        "CUCCHIAI TAVOLA"
       ],
       "non": [
         "MONOUSO",
@@ -4314,7 +4435,7 @@
       ],
       "priorita": 15,
       "priorita_perche": "le posate da tavola (acciaio, si lavano) battono il monouso che legge FORCHETTINA; le posate usa e getta (plastica, legno, eco) restano nel monouso.",
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Posate da tavola: regola a parte perche' FORCHETTINA e CUCCHIAINO da soli sono quasi sempre monouso."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Posate da tavola: regola a parte perche' FORCHETTINA e CUCCHIAINO da soli sono quasi sempre monouso. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: COLTELLO TAVOLA, COLTELLI TAVOLA, FORCHETTA TAVOLA, FORCHETTE TAVOLA, CUCCHIAIO TAVOLA, CUCCHIAI TAVOLA."
     },
     {
       "categoria": "Attrezzature",
@@ -4377,9 +4498,10 @@
         "ARUBA",
         "FATTURAZIONE ELETTRONICA",
         "WORDPRESS",
-        "DOMINI"
+        "DOMINI",
+        "INSTALLAZIONE E FORMAZIONE"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PEC, ARUBA, FATTURAZIONE ELETTRONICA, WORDPRESS, DOMINI.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PEC, ARUBA, FATTURAZIONE ELETTRONICA, WORDPRESS, DOMINI. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: INSTALLAZIONE E FORMAZIONE.",
       "non": [
         "CCIAA",
         "C C I A A"
@@ -4411,12 +4533,14 @@
         "CABARET",
         "SIAE",
         "SERVIZIO FOTOGRAFICO",
-        "FOTOGRAFICO"
+        "FOTOGRAFICO",
+        "DIREZIONE ARTISTICA"
       ],
       "non": [
         "GIN",
         "HENDRICK*"
-      ]
+      ],
+      "nota": "D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: DIREZIONE ARTISTICA."
     },
     {
       "categoria": "Servizi",
@@ -6444,9 +6568,13 @@
         "STURA LAVANDINI",
         "DISGORGANT*",
         "RIMUOVI ODORI",
-        "FRESCO BUCATO"
+        "FRESCO BUCATO",
+        "RINSE N SHINE",
+        "SALVIETT",
+        "SALVIETTE",
+        "IMBEVUTE"
       ],
-      "nota": "Richiesta del cliente, 03/10 (D-079): «Detergenza e igiene» diventa «Materiale di consumo» (carta igienica, detersivo, scopa…). Aggiunti detersivi, scope, panni, sacchi per i rifiuti (SACCHI NERI era nel monouso). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SUPERFOAM, ULTRAKILL, GOMMA MAGICA, PALETTA, BIDONI, BIDONE INDUSTRIALE, BIDONE NERO, PATTUMIER*, STURALAVANDIN*, STURA LAVANDINI, DISGORGANT*, RIMUOVI ODORI, FRESCO BUCATO."
+      "nota": "Richiesta del cliente, 03/10 (D-079): «Detergenza e igiene» diventa «Materiale di consumo» (carta igienica, detersivo, scopa…). Aggiunti detersivi, scope, panni, sacchi per i rifiuti (SACCHI NERI era nel monouso). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SUPERFOAM, ULTRAKILL, GOMMA MAGICA, PALETTA, BIDONI, BIDONE INDUSTRIALE, BIDONE NERO, PATTUMIER*, STURALAVANDIN*, STURA LAVANDINI, DISGORGANT*, RIMUOVI ODORI, FRESCO BUCATO. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: RINSE N SHINE, SALVIETT, SALVIETTE, IMBEVUTE."
     },
     {
       "categoria": "Materiali",
@@ -6769,13 +6897,15 @@
         "PENNELL*",
         "RULLI",
         "RULLO",
-        "AREXONS"
+        "AREXONS",
+        "LUBRINOX",
+        "LEGNOLI"
       ],
       "non": [
         "MOP",
         "OSSIGENO"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SMERIGLIATRIC*, LEVIGATRIC*, TRAPANO, AVVITATOR*, SEGA CIRCOLARE, LAME PER SEGA, LAMA PER SEGA, CUTTER, CLEVACHIOD*, CAVACHIOD*, LEVACHIOD*, FORBICI, CHIAVI INGLESI, CHIAVE INGLESE, PORTAINSERT*, INSERTI TORX, INSERTO TORX, INSERTI ESAGONALI, TORX, DISCHI ABRASIVI, DISCO ABRASIVO, DISCHI DA TAGLIO, DISCO DA TAGLIO, DISCHI PER FERRO, DISCO PER FERRO, VELCRO, RHYNOGRIP, CARTA VETRATA, CARTA ABRASIVA, COPRIPAVIMENT*, MANIGLIA, MANIGLIE, TASSELL*, BULLON*, COLLARI, COLLARE, PIASTRA METALLICA, REGOLATOR*, RUOTE PIVOTTANTI, RUOTA PIVOTTANTE, RUOTE FISSE, RUOTA FISSA, RUOTE GIREVOLI, RUOTE IN GOMMA, PIVOTTANT*, GIREVOL*, GANCI, GANCIO, FERMAPERSIAN*, TENDITOR*, FASCETT*, CLIP, LUCCHETT*, FERMAPORTA, RADIATORE, RADIATORI, CATENE DA NEVE, TALLONETT*, VALVOLA, VALVOLE, GUARNIZION*, MANOMETR*, WD40, WD 40, SVITOL, DISOSSIDANT*, ANTIRUGGIN*, ACQUARAGIA, SCHIUMA POLIURETANICA, POLIURETANIC*, TYTAN, POLIMAX, FIX ALL, HIGH TACK, PENNELL*, RULLI, RULLO, AREXONS.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SMERIGLIATRIC*, LEVIGATRIC*, TRAPANO, AVVITATOR*, SEGA CIRCOLARE, LAME PER SEGA, LAMA PER SEGA, CUTTER, CLEVACHIOD*, CAVACHIOD*, LEVACHIOD*, FORBICI, CHIAVI INGLESI, CHIAVE INGLESE, PORTAINSERT*, INSERTI TORX, INSERTO TORX, INSERTI ESAGONALI, TORX, DISCHI ABRASIVI, DISCO ABRASIVO, DISCHI DA TAGLIO, DISCO DA TAGLIO, DISCHI PER FERRO, DISCO PER FERRO, VELCRO, RHYNOGRIP, CARTA VETRATA, CARTA ABRASIVA, COPRIPAVIMENT*, MANIGLIA, MANIGLIE, TASSELL*, BULLON*, COLLARI, COLLARE, PIASTRA METALLICA, REGOLATOR*, RUOTE PIVOTTANTI, RUOTA PIVOTTANTE, RUOTE FISSE, RUOTA FISSA, RUOTE GIREVOLI, RUOTE IN GOMMA, PIVOTTANT*, GIREVOL*, GANCI, GANCIO, FERMAPERSIAN*, TENDITOR*, FASCETT*, CLIP, LUCCHETT*, FERMAPORTA, RADIATORE, RADIATORI, CATENE DA NEVE, TALLONETT*, VALVOLA, VALVOLE, GUARNIZION*, MANOMETR*, WD40, WD 40, SVITOL, DISOSSIDANT*, ANTIRUGGIN*, ACQUARAGIA, SCHIUMA POLIURETANICA, POLIURETANIC*, TYTAN, POLIMAX, FIX ALL, HIGH TACK, PENNELL*, RULLI, RULLO, AREXONS. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: LUBRINOX, LEGNOLI.",
       "non_perche": "OSSIGENO (05/10, D-088): la bombola d'ossigeno e' un presidio sanitario, non ferramenta."
     },
     {
@@ -6958,9 +7088,10 @@
         "LUCI LED",
         "LUCI DA ESTERNO",
         "SERIE DI LUCI",
-        "CATENA LUMINOSA"
+        "CATENA LUMINOSA",
+        "LAMPADAR*"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: CAVO ELETTRICO, H05VV, H05VVF, H07RN, PRESA SESTUPLA, PRESA MULTIPLA, PRESE, MULTIPRES*, ADATTATOR*, SPINA, SPINE, GETTONIER*, MOSTRINA, PULSANTI, PULSANTE, PULSANTIER*, RETROILLUMINAT*, MOUSE, TASTIERA, BATTERIE, PILE, VARTA, DURACELL, ZINCO CARBONIO, LAMPADA, LAMPADE, LUCI LED, LUCI DA ESTERNO, SERIE DI LUCI, CATENA LUMINOSA."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: CAVO ELETTRICO, H05VV, H05VVF, H07RN, PRESA SESTUPLA, PRESA MULTIPLA, PRESE, MULTIPRES*, ADATTATOR*, SPINA, SPINE, GETTONIER*, MOSTRINA, PULSANTI, PULSANTE, PULSANTIER*, RETROILLUMINAT*, MOUSE, TASTIERA, BATTERIE, PILE, VARTA, DURACELL, ZINCO CARBONIO, LAMPADA, LAMPADE, LUCI LED, LUCI DA ESTERNO, SERIE DI LUCI, CATENA LUMINOSA. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: LAMPADAR*."
     },
     {
       "categoria": "Drogheria",
