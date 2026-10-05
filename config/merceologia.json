@@ -3820,17 +3820,9 @@
         "ANAGRAFICA CLIENTE",
         "CORSO DI FORMAZIONE",
         "FORMAZIONE GENERALE",
-        "FORMAZIONE DEI LAVORATORI",
-        "DICHIARAZIONE DEI REDDITI",
-        "DICHIARAZIONE REDDITI",
-        "DICHIARAZIONE IVA",
-        "INVII TELEMATICI",
-        "INVIO TELEMATICO",
-        "TELEMATIC*",
-        "DICHIARAZIONI DEI REDDITI",
-        "DICHIARAZIONI REDDITI"
+        "FORMAZIONE DEI LAVORATORI"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: DICHIARAZIONE DEI REDDITI, DICHIARAZIONE REDDITI, DICHIARAZIONE IVA, INVII TELEMATICI, INVIO TELEMATICO, TELEMATIC*. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: DICHIARAZIONI DEI REDDITI, DICHIARAZIONI REDDITI."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: DICHIARAZIONE DEI REDDITI, DICHIARAZIONE REDDITI, DICHIARAZIONE IVA, INVII TELEMATICI, INVIO TELEMATICO, TELEMATIC*. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: DICHIARAZIONI DEI REDDITI, DICHIARAZIONI REDDITI. | D-088 (05/10, terzo giro): dal diff_merceo sul reale. Tolti: DICHIARAZIONE DEI REDDITI, DICHIARAZIONE REDDITI, DICHIARAZIONE IVA, INVII TELEMATICI, INVIO TELEMATICO, TELEMATIC*, DICHIARAZIONI DEI REDDITI, DICHIARAZIONI REDDITI (spostati in Onorari e prestazioni professionali)."
     },
     {
       "categoria": "Servizi",
@@ -3965,6 +3957,28 @@
         "VISITE",
         "PRESTAZIONI ESEGUITE"
       ]
+    },
+    {
+      "categoria": "Servizi",
+      "sottocategoria": "Onorari e prestazioni professionali",
+      "classe": "servizio",
+      "any": [
+        "DICHIARAZIONE DEI REDDITI",
+        "DICHIARAZIONE REDDITI",
+        "DICHIARAZIONE IVA",
+        "INVII TELEMATICI",
+        "INVIO TELEMATICO",
+        "TELEMATIC*",
+        "DICHIARAZIONI DEI REDDITI",
+        "DICHIARAZIONI REDDITI"
+      ],
+      "non": [
+        "ACCONTO",
+        "ACCONTI",
+        "ANTICIP*"
+      ],
+      "non_perche": "PRIMO ACCONTO INVII TELEMATICI resta un acconto, come prima.",
+      "nota": "D-088 (05/10, terzo giro): dal diff_merceo sul reale. Dichiarazioni dei redditi e invii telematici del commercialista: onorari, come la tenuta delle scritture."
     },
     {
       "categoria": "Partite finanziarie",
@@ -4178,8 +4192,8 @@
         "SITO",
         "NOLEGGIO"
       ],
-      "priorita": 20,
-      "priorita_perche": "arredo fatto o montato su misura (EBA Design, Arte ferro): bene da ammortizzare, batte l'arredo minuto (15) e i metalli da cantiere.",
+      "priorita": 18,
+      "priorita_perche": "arredo fatto o montato su misura: batte l'arredo minuto (15) e i metalli da cantiere, perde con opere, cucina e spiaggia (20), che restano dove erano.",
       "nota": "D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Arredo fatto su misura (mobile banco, banchi da cocktail, tavolinetti): cespite. Lo scaffale in kit da 80 € resta nonfood."
     },
     {
@@ -4218,8 +4232,8 @@
         "SITO",
         "NOLEGGIO"
       ],
-      "priorita": 20,
-      "priorita_perche": "arredo fatto o montato su misura (EBA Design, Arte ferro): bene da ammortizzare, batte l'arredo minuto (15) e i metalli da cantiere.",
+      "priorita": 18,
+      "priorita_perche": "arredo fatto o montato su misura: batte l'arredo minuto (15) e i metalli da cantiere, perde con opere, cucina e spiaggia (20), che restano dove erano.",
       "nota": "D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. REALIZZAZIONE / FORNITURA E MONTAGGIO + un mobile: «fornitura e montaggio di moduli porta bicchieri con mensole» (Arte ferro, 4.200 €), «realizzazione mobile postazione DJ» (EBA Design)."
     },
     {
@@ -6494,9 +6508,16 @@
         "SPAGO",
         "SHOPPER",
         "BIOCOMPOSTABIL*",
-        "COMPOSTABIL*"
+        "COMPOSTABIL*",
+        "SPIEDINO BANDIERA",
+        "SPIEDINI BANDIERA",
+        "SPIEDINO BAMBU",
+        "SPIEDINI BAMBU",
+        "SPIEDINO BAMBOO",
+        "SPIEDINO IN LEGNO",
+        "SPIEDINO LEGNO"
       ],
-      "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PIROTTIN*, CARTA GIORNALE, NEWSPAPER, FOGLI HD, FOGLIO HD, VASCHETTE, STAMPO, STAMPI, CARTA MERLETTATA, MERLETT*, CUCCHIAINI, CUCCHIAINO, VASSOI ROTONDI, VASSOIO ROTONDO, VASSOI CARTONE, VASSOIO CARTONE, VASSOI ORO, VASSOIO ORO, GOGO, STELLINO, MEDORO, SPIEDINI IN LEGNO, SPIEDINI LEGNO, SPIEDINI BAMBOO, SPADA BAMBOO, SPADE BAMBOO, STECCHI BAMBOO, SPAGO, SHOPPER, BIOCOMPOSTABIL*, COMPOSTABIL*."
+      "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PIROTTIN*, CARTA GIORNALE, NEWSPAPER, FOGLI HD, FOGLIO HD, VASCHETTE, STAMPO, STAMPI, CARTA MERLETTATA, MERLETT*, CUCCHIAINI, CUCCHIAINO, VASSOI ROTONDI, VASSOIO ROTONDO, VASSOI CARTONE, VASSOIO CARTONE, VASSOI ORO, VASSOIO ORO, GOGO, STELLINO, MEDORO, SPIEDINI IN LEGNO, SPIEDINI LEGNO, SPIEDINI BAMBOO, SPADA BAMBOO, SPADE BAMBOO, STECCHI BAMBOO, SPAGO, SHOPPER, BIOCOMPOSTABIL*, COMPOSTABIL*. | D-088 (05/10, terzo giro): dal diff_merceo sul reale. Aggiunti: SPIEDINO BANDIERA, SPIEDINI BANDIERA, SPIEDINO BAMBU, SPIEDINI BAMBU, SPIEDINO BAMBOO, SPIEDINO IN LEGNO, SPIEDINO LEGNO."
     },
     {
       "categoria": "Materiali",
@@ -6886,26 +6907,18 @@
         "WD 40",
         "SVITOL",
         "DISOSSIDANT*",
-        "ANTIRUGGIN*",
-        "ACQUARAGIA",
-        "SCHIUMA POLIURETANICA",
-        "POLIURETANIC*",
-        "TYTAN",
         "POLIMAX",
         "FIX ALL",
         "HIGH TACK",
-        "PENNELL*",
-        "RULLI",
-        "RULLO",
-        "AREXONS",
         "LUBRINOX",
-        "LEGNOLI"
+        "LEGNOLI",
+        "RONDELL*"
       ],
       "non": [
         "MOP",
         "OSSIGENO"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SMERIGLIATRIC*, LEVIGATRIC*, TRAPANO, AVVITATOR*, SEGA CIRCOLARE, LAME PER SEGA, LAMA PER SEGA, CUTTER, CLEVACHIOD*, CAVACHIOD*, LEVACHIOD*, FORBICI, CHIAVI INGLESI, CHIAVE INGLESE, PORTAINSERT*, INSERTI TORX, INSERTO TORX, INSERTI ESAGONALI, TORX, DISCHI ABRASIVI, DISCO ABRASIVO, DISCHI DA TAGLIO, DISCO DA TAGLIO, DISCHI PER FERRO, DISCO PER FERRO, VELCRO, RHYNOGRIP, CARTA VETRATA, CARTA ABRASIVA, COPRIPAVIMENT*, MANIGLIA, MANIGLIE, TASSELL*, BULLON*, COLLARI, COLLARE, PIASTRA METALLICA, REGOLATOR*, RUOTE PIVOTTANTI, RUOTA PIVOTTANTE, RUOTE FISSE, RUOTA FISSA, RUOTE GIREVOLI, RUOTE IN GOMMA, PIVOTTANT*, GIREVOL*, GANCI, GANCIO, FERMAPERSIAN*, TENDITOR*, FASCETT*, CLIP, LUCCHETT*, FERMAPORTA, RADIATORE, RADIATORI, CATENE DA NEVE, TALLONETT*, VALVOLA, VALVOLE, GUARNIZION*, MANOMETR*, WD40, WD 40, SVITOL, DISOSSIDANT*, ANTIRUGGIN*, ACQUARAGIA, SCHIUMA POLIURETANICA, POLIURETANIC*, TYTAN, POLIMAX, FIX ALL, HIGH TACK, PENNELL*, RULLI, RULLO, AREXONS. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: LUBRINOX, LEGNOLI.",
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SMERIGLIATRIC*, LEVIGATRIC*, TRAPANO, AVVITATOR*, SEGA CIRCOLARE, LAME PER SEGA, LAMA PER SEGA, CUTTER, CLEVACHIOD*, CAVACHIOD*, LEVACHIOD*, FORBICI, CHIAVI INGLESI, CHIAVE INGLESE, PORTAINSERT*, INSERTI TORX, INSERTO TORX, INSERTI ESAGONALI, TORX, DISCHI ABRASIVI, DISCO ABRASIVO, DISCHI DA TAGLIO, DISCO DA TAGLIO, DISCHI PER FERRO, DISCO PER FERRO, VELCRO, RHYNOGRIP, CARTA VETRATA, CARTA ABRASIVA, COPRIPAVIMENT*, MANIGLIA, MANIGLIE, TASSELL*, BULLON*, COLLARI, COLLARE, PIASTRA METALLICA, REGOLATOR*, RUOTE PIVOTTANTI, RUOTA PIVOTTANTE, RUOTE FISSE, RUOTA FISSA, RUOTE GIREVOLI, RUOTE IN GOMMA, PIVOTTANT*, GIREVOL*, GANCI, GANCIO, FERMAPERSIAN*, TENDITOR*, FASCETT*, CLIP, LUCCHETT*, FERMAPORTA, RADIATORE, RADIATORI, CATENE DA NEVE, TALLONETT*, VALVOLA, VALVOLE, GUARNIZION*, MANOMETR*, WD40, WD 40, SVITOL, DISOSSIDANT*, ANTIRUGGIN*, ACQUARAGIA, SCHIUMA POLIURETANICA, POLIURETANIC*, TYTAN, POLIMAX, FIX ALL, HIGH TACK, PENNELL*, RULLI, RULLO, AREXONS. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: LUBRINOX, LEGNOLI. | D-088 (05/10, terzo giro): dal diff_merceo sul reale. Tolti: ANTIRUGGIN*, ACQUARAGIA, SCHIUMA POLIURETANICA, POLIURETANIC*, TYTAN, PENNELL*, RULLI, RULLO, AREXONS (vernici e pennelli restano con le vernici). | D-088 (05/10, terzo giro): dal diff_merceo sul reale. Aggiunti: RONDELL*.",
       "non_perche": "OSSIGENO (05/10, D-088): la bombola d'ossigeno e' un presidio sanitario, non ferramenta."
     },
     {
@@ -6967,9 +6980,17 @@
         "DYACRISIL",
         "UNIVER",
         "ARD SHIP",
-        "TITAN SPRAY"
+        "TITAN SPRAY",
+        "ANTIRUGGIN*",
+        "ACQUARAGIA",
+        "SCHIUMA POLIURETANICA",
+        "POLIURETANIC*",
+        "TYTAN",
+        "PENNELL*",
+        "RULLI",
+        "RULLO"
       ],
-      "nota": "TELI/TELONE aggiunti il 23/09 (D-062): i teli di copertura per strutture finivano in Gelateria > Semilavorati per il token 'COPERTURA', poi rimosso. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: TELONI, TELO IMPERMEABILE, TELI IMPERMEABILI, TELONE IMPERMEABILE, DYACRISIL, UNIVER, ARD SHIP, TITAN SPRAY.",
+      "nota": "TELI/TELONE aggiunti il 23/09 (D-062): i teli di copertura per strutture finivano in Gelateria > Semilavorati per il token 'COPERTURA', poi rimosso. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: TELONI, TELO IMPERMEABILE, TELI IMPERMEABILI, TELONE IMPERMEABILE, DYACRISIL, UNIVER, ARD SHIP, TITAN SPRAY. | D-088 (05/10, terzo giro): dal diff_merceo sul reale. Aggiunti: ANTIRUGGIN*, ACQUARAGIA, SCHIUMA POLIURETANICA, POLIURETANIC*, TYTAN, PENNELL*, RULLI, RULLO.",
       "non": [
         "TELI BAGNO",
         "TELO BAGNO",
@@ -6980,9 +7001,23 @@
         "VITI",
         "VITE",
         "TASSELL*",
-        "RONDELL*"
+        "RONDELL*",
+        "GANCI",
+        "GANCIO",
+        "FASCETT*",
+        "FORBICI",
+        "VALVOL*",
+        "CLIP",
+        "LUCCHETT*",
+        "COLLARI",
+        "COLLARE",
+        "TENDITOR*",
+        "CUTTER",
+        "CHIAVI INGLESI",
+        "CHIAVE INGLESE",
+        "FERMAPERSIAN*"
       ],
-      "non_perche": "TELI BAGNO (03/10, D-079): i teli bagno sono biancheria (Tessile e lavanderia), non teli di copertura. Prima li separava solo la posizione della regola nel file. | (05/10, D-088) RETE TUBOLARE da polso e' una medicazione; VASCHETTE ALLUMINIO sono monouso; MANIGLIA IN ALLUMINIO, BULLONI e VITI ZINCATE sono ferramenta."
+      "non_perche": "TELI BAGNO (03/10, D-079): i teli bagno sono biancheria (Tessile e lavanderia), non teli di copertura. Prima li separava solo la posizione della regola nel file. | (05/10, D-088) RETE TUBOLARE da polso e' una medicazione; VASCHETTE ALLUMINIO sono monouso; MANIGLIA IN ALLUMINIO, BULLONI e VITI ZINCATE sono ferramenta. | (05/10, D-088) GANCIO A MURO ZINCATO, FASCETTA ACCIAIO, FORBICI ACCIAIO, FILTRO PER VALVOLA DI FONDO: ferramenta, non metallo da cantiere."
     },
     {
       "categoria": "Materiali",
