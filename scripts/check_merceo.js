@@ -1215,6 +1215,19 @@ if (G) {
     ["POLPO MAURITIUS T5", "Polpo", ZF],
     ["POLPO MAROCCO/MAURITANIA T6", "Polpo", ZF],
     ["CALAMARO PUL INDIA U/10 IQF GR800SG **UROTEUTHIS DUVACELI", "Calamaro e totano", null],
+    /* D-090 (05/10): le descrizioni vere del Pi rimaste senza zona al primo giro */
+    ["POLPO T7(500/800) SENEG EL DIABLO S **OCTOPUS VULGARIS", "Polpo", "Senegal"],
+    ["POLPO T6 MA IQF 500/800 (octopus vulgaris)  Fao 34", "Polpo", "Marocco"],
+    ["POLPO T6 MA ELPATRON 800/1200 IQF KG12 CONG", "Polpo", "Marocco"],
+    ["POLPO BKN MIX MA VASC KG7,5 C", "Polpo", "Marocco"],
+    ["POLPO TUNISIA T6 IQF", "Polpo", "Tunisia"],
+    ["POLPO RICCIO GAMBIA T6 KG. 8", "Polpo", "Gambia"],
+    ["POLPO INDOPACIFICO 40/60 (octopus vulgaris)", "Polpo", "Indopacifico"],
+    ["PEPITE DI POLPO CONGELATE OCTOPUS VULGARIS OCC PESC FAO 37.2.2 M", "Polpo", "Mediterraneo"],
+    /* la marca non decide (Walter, 05/10): El Diablo senza paese resta da assegnare a mano */
+    ["POLPO EL DIABLO (0,8/1,2KG)VASCH SG **OCTOPUS VULGARIS", "Polpo", ZF],
+    /* FAO 34 copre Senegal, Mauritania e Marocco insieme: non e' una zona */
+    ["POLPO FAO34 800/1200 IQF 1X10KG OCTOPUS VULGARIS (OCC)", "Polpo", ZF],
   ];
   console.log("\n[2f] banco delle ZONE (" + CASI_Z.length + " casi)");
   let zKo = 0;
@@ -1406,7 +1419,8 @@ if (!fs.existsSync(fReale)) {
   const ZF = CFG.gruppi.zona_fallback;
   /* [selettore largo, eccezioni]: MAURITIUS e' un'altra origine, non una Mauritania abbreviata */
   const LARGO = { Senegal: [["SENEG*"], []], Mauritania: [["MAURIT*"], ["MAURITIUS"]],
-    Marocco: [["MAROC*", "MOROC*"], []] };
+    Marocco: [["MAROC*", "MOROC*"], []], Tunisia: [["TUNIS*"], []], Gambia: [["GAMBI*"], []],
+    Indopacifico: [["INDOPAC*"], []], Mediterraneo: [["MEDITERR*"], []] };
   const perZ = new Map(), senza = new Map(), fuori = new Map();
   let zFail = 0;
   for (const r of viste.values()) {
@@ -1414,7 +1428,7 @@ if (!fs.existsSync(fReale)) {
     const e = C.classifica(r.descrizione, { totale: r.totale });
     const eg = e.ok && G ? G.classifica(r.descrizione, e.sottocategoria) : null;
     const polpo = ["POLP*", "POLIPO", "POLIPI", "POLIPETT*", "OCTOPUS"].some(t => MER.agganciaToken(n, p, t))
-      && !["POLPETT*", "POLPA", "POLIPROP*"].some(t => MER.agganciaToken(n, p, t));
+      && !["POLPETT*", "POLPA", "POLPACHEF", "POLIPROP*"].some(t => MER.agganciaToken(n, p, t));
     if (polpo && (!eg || eg.gruppo !== "Polpo")) fuori.set(r.descrizione, e.ok
       ? e.categoria + " › " + e.sottocategoria + (eg && eg.gruppo ? " › " + eg.gruppo : "") : "non classificato");
     if (!eg || eg.zona == null) continue;

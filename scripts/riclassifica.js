@@ -774,7 +774,7 @@ for (const g of out.zone) {
   const qta = q => Object.entries(q).map(([u, n]) => n.toLocaleString("it-IT") + " " + u).join(" + ");
   console.log("  L0c ZONE         " + g.gruppo + " (D-089)");
   for (const z of g.zone)
-    console.log("     " + String(z.zona).padEnd(20) + String(z.righe).padStart(5) + " righe  "
+    console.log("     " + String(z.zona).padEnd(28) + String(z.righe).padStart(5) + " righe  "
       + E(z.euro).padStart(14) + "  " + qta(z.qty));
 }
 if (out.coda_zone.length) {

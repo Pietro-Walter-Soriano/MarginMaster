@@ -10,6 +10,8 @@
  *         → { ok, aggiornati, scritto: { chiave: {prezzo, unita, nota, massimo} } }
  *         Il MASSIMO (D-083) e' il prezzo che un acquisto non deve superare: lo fissa chi ha
  *         il permesso dei prezzi base, perche' come loro accende gli avvisi di tutti.
+ * GET porta anche `zone_man: [[gruppo, descrizione, fornitore, zona], …]`, e POST con
+ *         { zone: [...] } le scrive (D-090): vedi `salvaZone` in fondo al file.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
  * eseguire a mano, il deploy e' autosufficiente.
@@ -90,9 +92,20 @@ module.exports = async function prezzi_base(req, res) {
     } catch (e) {
       console.error("prezzi_base GET unita_riferimento:", e && e.message);
     }
+    /* Zone assegnate a mano (D-090), righe [gruppo, descrizione, fornitore, zona]. Stessa
+     * tolleranza: prima che il Pi applichi lo schema la tabella non c'e'. */
+    let zone_man = [];
+    try {
+      const r = await p.query(
+        "SELECT gruppo, descrizione, fornitore, zona FROM zona_manuale WHERE tenant_id=$1",
+        [tenant]);
+      zone_man = r.rows.map(x => [x.gruppo, x.descrizione, x.fornitore, x.zona]);
+    } catch (e) {
+      console.error("prezzi_base GET zona_manuale:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif }));
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man }));
   }
 
   /* ---- POST ---- */
@@ -114,6 +127,8 @@ module.exports = async function prezzi_base(req, res) {
    * in UNA transazione su client dedicato, e la risposta riporta lo stato SCRITTO di ogni
    * chiave, cosi' il browser si allinea al database e non a cio' che sperava di scrivere. */
   if (!data || typeof data !== "object" || Array.isArray(data)) return male(400, "body non valido");
+  /* ZONE (D-090): richiesta a parte, mai mescolata ai prezzi (il client le manda da sole). */
+  if (data.zone != null) return salvaZone(data.zone, acc, tenant, p, male, res);
   const oggetto = v => v && typeof v === "object" && !Array.isArray(v);
   if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
   if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
@@ -226,6 +241,79 @@ module.exports = async function prezzi_base(req, res) {
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, aggiornati: op.length, scritto }));
 };
+
+/* ---- POST zone: la zona di un prodotto che la fattura non dice (D-090) ----
+ * body { zone: [{ gruppo, descrizione, fornitore, zona | null }] }. `null` = tolta: la riga
+ * torna in «Categoria non riconosciuta». La zona deve essere una di quelle che il gruppo
+ * dichiara in config/merceologia.json: una zona inventata qui sarebbe una voce che nessuna
+ * regola conosce e che la vista non saprebbe dove mettere. Stesso permesso dei prezzi base:
+ * come loro, cambia cio' che vedono tutti. Tutto in una transazione, audit compreso.
+ * → { ok, scritto: [[gruppo, descrizione, fornitore, zona | null], …] } */
+let ZONE_CFG;
+function zoneDelGruppo(gruppo) {
+  if (ZONE_CFG === undefined) {
+    ZONE_CFG = null;
+    try {
+      const M = require("../config/merceologia.json");
+      ZONE_CFG = new Map();
+      for (const R of (M.gruppi && M.gruppi.regole) || [])
+        if (Array.isArray(R.zone)) ZONE_CFG.set(R.gruppo, new Set(R.zone.map(z => z.zona)));
+    } catch (e) { console.error("prezzi_base zone: config illeggibile:", e && e.message); }
+  }
+  return ZONE_CFG ? ZONE_CFG.get(gruppo) || null : undefined;
+}
+
+async function salvaZone(zone, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' assegnare le zone");
+  if (!Array.isArray(zone) || !zone.length) return male(400, "campo 'zone' non valido");
+  if (zone.length > 500) return male(400, "troppe zone in una sola richiesta");
+  const op = [];
+  for (const z of zone) {
+    if (!z || typeof z !== "object") return male(400, "zona non valida");
+    const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+    if (!testo(z.gruppo, 80) || !testo(z.descrizione, 500) || !testo(z.fornitore, 300))
+      return male(400, "zona senza gruppo, descrizione o fornitore");
+    const ammesse = zoneDelGruppo(z.gruppo);
+    if (ammesse === undefined) return male(503, "configurazione delle zone non disponibile");
+    if (!ammesse) return male(400, `il gruppo "${z.gruppo}" non ha zone`);
+    if (z.zona != null && !ammesse.has(z.zona)) return male(400, `zona "${z.zona}" non prevista per ${z.gruppo}`);
+    op.push({ gruppo: z.gruppo, descrizione: z.descrizione, fornitore: z.fornitore, zona: z.zona == null ? null : z.zona });
+  }
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.gruppo, o.descrizione, o.fornitore];
+        const cur = await cli.query(
+          "SELECT zona FROM zona_manuale WHERE tenant_id=$1 AND gruppo=$2 AND descrizione=$3 AND fornitore=$4 FOR UPDATE", k);
+        const prima = cur.rows[0] ? cur.rows[0].zona : null;
+        if (o.zona == null)
+          await cli.query("DELETE FROM zona_manuale WHERE tenant_id=$1 AND gruppo=$2 AND descrizione=$3 AND fornitore=$4", k);
+        else
+          await cli.query(
+            `INSERT INTO zona_manuale (tenant_id, gruppo, descrizione, fornitore, zona, chi, quando)
+               VALUES ($1, $2, $3, $4, $5, $6, now())
+             ON CONFLICT (tenant_id, gruppo, descrizione, fornitore) DO UPDATE
+               SET zona=EXCLUDED.zona, chi=EXCLUDED.chi, quando=now()`, k.concat([o.zona, acc.sess.utente]));
+        if (prima !== o.zona)
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: prima == null ? "crea" : (o.zona == null ? "cancella" : "modifica"), entita: "zona_manuale",
+            chiave: o.gruppo + "|" + o.descrizione + "|" + o.fornitore,
+            etichetta: o.gruppo + " · " + o.descrizione + " (" + o.fornitore + ")",
+            campi: { zona: { da: prima, a: o.zona } } });
+        out.push([o.gruppo, o.descrizione, o.fornitore, o.zona]);
+      }
+      return out;
+    });
+  } catch (e) {
+    console.error("prezzi_base POST zone:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna zona è stata scritta");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
 
 function leggiBody(req) {
   return new Promise((ok, ko) => {

@@ -1,10 +1,10 @@
 
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (89 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (90 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-05 sera)
-1. **⏳ D-089 pushato, build FERMO al 5/5 finché il Pi non riclassifica** (contratto `05871504e321` → **`8706c77564d4`**). Elemento base: Pesce › Molluschi cefalopodi › **Polpo › Senegal / Mauritania / Marocco / Zona non indicata**, con kg del periodo per unità di misura. Scoperto e corretto: il **gruppo (D-050) non era mai arrivato nel payload** (`build_reale.js` non lo copiava sulla riga) ⇒ in produzione l'albero di Articoli non ha mai mostrato il quarto livello. Dopo il rilascio compare in tutte le sottocategorie. Sul Pi: guardare [3e] di `check_merceo` e «L0c ZONE» di `riclassifica` (descrizioni senza zona = token mancanti). Prossimi elementi base: calamaro e gli altri, da definire con Walter.
+1. **⏳ D-089 + D-090 pushati, build FERMO finché il Pi non fa `sync --schema` + riclassifica + sync** (contratto `05871504e321` → **`47b48007bd25`**, tabella nuova `zona_manuale`). Elemento base: Pesce › Molluschi cefalopodi › **Polpo › Senegal / Mauritania / Marocco / Tunisia / Gambia / Indopacifico / Mediterraneo / Categoria non riconosciuta**, con kg del periodo per unità di misura. In «Categoria non riconosciuta» la zona si assegna a mano (descrizione + fornitore, ricordata per le fatture nuove, permesso prezzi base). Scoperto e corretto: il **gruppo (D-050) non era mai arrivato nel payload** ⇒ dopo il rilascio il quarto livello compare in tutte le sottocategorie. Primo giro sul Pi: 35 descrizioni senza zona, diff_merceo 0 righe cambiate di voce. Prossimi elementi base: calamaro e gli altri, criterio da chiedere a Walter.
 2. **In produzione** fino a D-088 (`203ea2e` + UI `82f54c8` del 05/10 20:36, payload 16:37): Non classificato **2,2%** (69.038 €, 4.170 righe); coerenza col fornitore (D-079), esatte del cliente anche per fornitore (D-085/087/088), un fornitore un nome (D-087), prezzo massimo frutta e verdura (D-083). Da confermare col cliente: Brooklyn (gomma o gelato?), pizze di Simple (merce o pasti del personale?), TORRENTE LOCONE «CONF. 12 BOTTIGLIE DA 0.50 LT», Teloni Sinisi cespite.
 3. **Dati:** 8.059 fatture su Neon, 4 finestre.
 4. **Accessi (D-072/073/074):** LV1 dirigente, LV2/LV3 con 5 permessi. **Walter entra sempre con `meduza`**. **Tony NON è ancora su Neon:** Walter lo crea dal pannello. Registro modifiche append-only (`audit`). ⚠️ Schede di tracciabilità salvate prima del 30/09: date forse spostate di un giorno (fix `isoLocale`), da far verificare.
@@ -24,13 +24,13 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web (D-035/036).
-- **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `unita_riferimento`, `preparazione*`, `utente`, `permesso_livello`, `audit`.**
+- **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `unita_riferimento`, `zona_manuale`, `preparazione*`, `utente`, `permesso_livello`, `audit`.**
 - Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto.
 - Periodi: i giorni li conta solo `perGg()` in `src/app.js`.
 
 ## Classificazione
 - Livelli: macro › categoria › sottocategoria (L0) › **gruppo** (dentro la sottocategoria) › **zona** (dentro la regola del gruppo, D-089) › referenza. Gruppo e zona si decidono in `riclassifica.js` e viaggiano sulla riga solo se non nulli.
-- Decide `priorita`, **mai la posizione**; `check_merceo` rimescola le regole. Due zone nella stessa descrizione ⇒ «Zona non indicata».
+- Decide `priorita`, **mai la posizione**; `check_merceo` rimescola le regole. Due zone nella stessa descrizione ⇒ «Categoria non riconosciuta»; la marca non decide la zona. La zona a mano (`zona_manuale`) si applica alla lettura in `app.js` e vince.
 - Macro = lettura, **classe = contabilità**. Coerenza col fornitore: profilo ≥85% su ≥10 righe.
 - Niente jolly sotto 5 lettere fuori whitelist; misurare un token sul corpus prima di aggiungerlo.
 

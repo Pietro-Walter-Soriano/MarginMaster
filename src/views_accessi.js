@@ -308,13 +308,13 @@ function matricePermessi(d) {
 const REG_LIMITE = 500, REG_PAGINA = 50;
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Prezzo di riferimento",
-  utente: "Utente", permesso: "Permessi di un livello",
+  utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
   allergeni: "Allergeni", conservazione: "Conservazione", ingredienti: "Numero di ingredienti",
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
-  prezzo: "Prezzo", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo",
+  prezzo: "Prezzo", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona",
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Prezzi base",
   tracciabilita: "Tracciabilità — vedere", tracciabilita_modifica: "Tracciabilità — compilare",
 };

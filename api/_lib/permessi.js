@@ -30,7 +30,8 @@ const CATALOGO = [
     desc: "Aggiungere, modificare e cancellare i promemoria.",
     dipende: "contabili" },
   { id: "prezzi_base", nome: "Prezzi base — modificare",
-    desc: "Impostare prezzo di riferimento e unità negli Alert prezzi.",
+    desc: "Impostare prezzo di riferimento e unità negli Alert prezzi, e la zona dei prodotti "
+      + "che la fattura non dice (Articoli).",
     dipende: "contabili" },
   { id: "tracciabilita", nome: "Tracciabilità — vedere",
     desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",

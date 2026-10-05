@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* MEDUZA · check_zone.js — il quinto livello a schermo: Polpo › Senegal (D-089, 05/10).
+/* MEDUZA · check_zone.js — il quinto livello a schermo: Polpo › Senegal (D-089, D-090, 05/10).
  *
  *   python scripts/seed.py && node scripts/check_zone.js     (dati sintetici, nessun DB)
  *
@@ -7,13 +7,18 @@
  * Articoli › Acquisti per merceologia risponda senza fare somme a mente:
  *   1. il gruppo Polpo porta la QUANTITA' del periodo, per unita' di misura (kg e cartoni non
  *      si sommano), e la spesa: entrambe nette delle note di credito;
- *   2. sotto il gruppo, una voce per zona (Senegal, Mauritania, Marocco), che sommano al
- *      gruppo, e «Zona non indicata» in fondo;
+ *   2. sotto il gruppo, una voce per zona, e «Categoria non riconosciuta» in fondo;
  *   3. la referenza sta sotto la sua zona, e il suo dettaglio dice la zona nel percorso;
- *   4. «Polpo» si sceglie nella tendina delle categorie come sotto-sotto-categoria, e lascia
- *      aperto solo lui;
+ *   4. «Polpo» si sceglie nella tendina delle categorie come sotto-sotto-categoria;
  *   5. un gruppo senza zone (Calamaro) si disegna come prima: niente livello in piu'.
- * Le righe sono inventate qui sopra il seed: non c'e' nessun dato del cliente.
+ * E l'assegnazione a mano (D-090):
+ *   6. in «Categoria non riconosciuta» ogni descrizione + fornitore ha una tendina con le sole
+ *      zone del gruppo; sceglierne una manda la richiesta giusta, sposta la riga e i suoi kg,
+ *      riapre il ramo; nella zona nuova la riga si puo' togliere e torna indietro;
+ *   7. la scelta vale per descrizione e fornitore normalizzati (la fattura nuova la prende), e
+ *      una zona che il gruppo non ha non vale;
+ *   8. l'API: permesso, zona ammessa, transazione con audit, cancellazione con null.
+ * Le righe sono inventate qui: non c'e' nessun dato del cliente.
  */
 "use strict";
 const fs = require("fs");
@@ -26,7 +31,10 @@ if (!fs.existsSync(file)) { console.error("manca dist/meduza-cruscotto.html: pyt
 let n = 0, ko = 0;
 const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; console.error("FAIL " + m); } };
 
-const ZF = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "merceologia.json"), "utf8")).gruppi.zona_fallback;
+const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "merceologia.json"), "utf8"));
+const ZF = CFG.gruppi.zona_fallback;
+const ZONE_POLPO = CFG.gruppi.regole.find(R => R.gruppo === "Polpo").zone.map(z => z.zona);
+const FORN = "ITTICA PROVA SRL";
 let html = fs.readFileSync(file, "utf8");
 html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   const DATA = JSON.parse(j);
@@ -35,7 +43,7 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   /* via ogni riga del seed nei cefalopodi: i conti qui sotto devono essere solo i nostri */
   for (const f of DATA.acquisti) f.righe = f.righe.filter(r => r.sottocategoria !== "Molluschi cefalopodi");
   const compra = (g, desc, gruppo, zona, unita, qty, tot, nc) => DATA.acquisti.push({ numero: desc + g, data: giorno(g),
-    idSdi: "SDI-" + desc + "-" + g, fornitore: "ITTICA PROVA SRL", totale: tot, e_nota_credito: !!nc,
+    idSdi: "SDI-" + desc + "-" + g, fornitore: FORN, totale: tot, e_nota_credito: !!nc,
     righe: [Object.assign({ prodotto: desc, categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo,
       unita, qty, totale: tot }, zona == null ? {} : { zona })] });
   compra(10, "POLPO SENEGAL T6", "Polpo", "Senegal", "KG", 100, 1300);
@@ -46,14 +54,14 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(3, "POLPO FR.CT/6", "Polpo", ZF, "CT", 2, 180);
   compra(7, "CALAMARO PATAGONIA", "Calamaro e totano", null, "KG", 20, 240);
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
-  /* il seed non porta il dizionario delle emoji: quelle dei due gruppi le mettiamo noi */
+  /* il seed non porta il dizionario delle emoji ne' le zone: le mettiamo noi, come build_reale */
   const M0 = DATA.merceologia || {}, E0 = M0.emoji || {};
-  DATA.merceologia = Object.assign({}, M0, { zona_fallback: ZF,
+  DATA.merceologia = Object.assign({}, M0, { zona_fallback: ZF, zone: { Polpo: ZONE_POLPO },
     emoji: Object.assign({}, E0, { gruppi: Object.assign({}, E0.gruppi, { Polpo: "🐙", "Calamaro e totano": "🦑" }) }) });
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
 
-const errori = [];
+const errori = [], inviati = [];
 const vc = new VirtualConsole();
 vc.on("jsdomError", e => errori.push(e.message));
 const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
@@ -61,16 +69,28 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
     const noop = () => {};
     w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) =>
       k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
-    w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
+    /* il server finto: risponde a POST zone con cio' che gli si chiede, come fa quello vero */
+    w.fetch = (url, o) => {
+      if (o && o.method === "POST") {
+        const b = JSON.parse(o.body); inviati.push(b);
+        const scritto = (b.zone || []).map(z => [z.gruppo, z.descrizione, z.fornitore, z.zona]);
+        return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, scritto }) });
+      }
+      return Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
+    };
   } });
 const w = dom.window;
+const dopo = ms => new Promise(r => setTimeout(r, ms));
 
-w.addEventListener("load", () => {
+w.addEventListener("load", async () => {
   const D = w.document;
   D.querySelector("#per button[data-k='90']").click();
   D.querySelector("#nav button[data-t='referenze']").click();
   const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
-  const grp = D.querySelector("details[data-grp='Polpo'][data-grp-sub='Molluschi cefalopodi']");
+  const polpo = () => D.querySelector("details[data-grp='Polpo'][data-grp-sub='Molluschi cefalopodi']");
+  const zone = () => [...polpo().querySelectorAll(":scope > details > summary.mt-z")].map(txt);
+  const zonaEl = k => polpo().querySelector(":scope > details[data-zona='" + k + "']");
+  const grp = polpo();
   ok(!!grp, "il gruppo Polpo e' un ramo dell'albero dentro Molluschi cefalopodi");
   if (!grp) return fine();
   const testa = txt(grp.querySelector(":scope > summary"));
@@ -79,31 +99,28 @@ w.addEventListener("load", () => {
   /* it-IT non separa le migliaia sotto le 5 cifre (3050 €): e' il formato vero del browser */
   ok(/3\.?050 €/.test(testa), "Polpo dice la spesa netta del periodo: 3.050 € (" + testa + ")");
 
-  const zone = [...grp.querySelectorAll(":scope > details > summary.mt-z")].map(txt);
-  ok(zone.length === 4, "quattro zone sotto Polpo: " + zone.map(z => z.split(" ").slice(0, 3).join(" ")).join(" | "));
-  ok(/Senegal/.test(zone[0]) && /140 kg/.test(zone[0]) && /1\.?820 €/.test(zone[0]),
-    "Senegal per primo, 140 kg e 1.820 € (" + zone[0] + ")");
-  ok(/Mauritania/.test(zone[1]) && /60 kg/.test(zone[1]) && /Marocco/.test(zone[2]) && /30 kg/.test(zone[2]),
+  const z0 = zone();
+  ok(z0.length === 4, "quattro zone sotto Polpo: " + z0.map(z => z.split(" ").slice(0, 3).join(" ")).join(" | "));
+  ok(/Senegal/.test(z0[0]) && /140 kg/.test(z0[0]) && /1\.?820 €/.test(z0[0]),
+    "Senegal per primo, 140 kg e 1.820 € (" + z0[0] + ")");
+  ok(/Mauritania/.test(z0[1]) && /60 kg/.test(z0[1]) && /Marocco/.test(z0[2]) && /30 kg/.test(z0[2]),
     "poi Mauritania 60 kg e Marocco 30 kg, in ordine di spesa");
-  ok(new RegExp(ZF).test(zone[3]) && /2 ct/.test(zone[3]) && /❔/.test(zone[3]),
-    "«" + ZF + "» in fondo, segnata come lavoro e non come origine (" + zone[3] + ")");
+  ok(new RegExp(ZF).test(z0[3]) && /2 ct/.test(z0[3]) && /❔/.test(z0[3]),
+    "«" + ZF + "» in fondo, segnata come lavoro e non come origine (" + z0[3] + ")");
 
   const sen = grp.querySelector(":scope > details");
   const refSen = [...sen.querySelectorAll("[data-ref-k]")].map(txt);
   ok(refSen.length === 1 && /POLPO SENEGAL T6/.test(refSen[0]), "sotto Senegal c'e' la sua referenza e solo lei");
+  ok(!sen.querySelector("select[data-zi]"), "nelle zone lette dalla fattura non c'e' niente da assegnare");
 
-  /* il dettaglio della referenza dice gruppo e zona nel percorso */
   sen.querySelector("[data-ref-k]").click();
   const modale = [...D.querySelectorAll("[id$='-res-inner']")].map(txt).join(" ");
-  ok(/Molluschi cefalopodi › 🐙 Polpo › 📍 Senegal/.test(modale),
-    "il dettaglio della referenza dice il percorso fino alla zona");
+  ok(/Molluschi cefalopodi › 🐙 Polpo › 📍 Senegal/.test(modale), "il dettaglio della referenza dice il percorso fino alla zona");
 
-  /* Calamaro: nessun quinto livello */
   const cal = D.querySelector("details[data-grp='Calamaro e totano']");
   ok(cal && !cal.querySelector("summary.mt-z") && /20 kg/.test(txt(cal.querySelector(":scope > summary"))),
     "Calamaro e totano senza zone: si disegna come prima, con la sua quantita'");
 
-  /* la tendina delle categorie: Polpo come sotto-sotto-categoria */
   const sel = [...D.querySelectorAll("select")].find(s => [...s.options].some(o => o.value.startsWith("grp:")));
   const opt = sel && [...sel.options].find(o => o.value === "grp:Pesce:Molluschi cefalopodi:Polpo");
   ok(!!opt && /🐙 Polpo/.test(opt.textContent), "la tendina offre «🐙 Polpo» sotto Molluschi cefalopodi");
@@ -117,8 +134,95 @@ w.addEventListener("load", () => {
     sel.value = ""; sel.dispatchEvent(new w.Event("change"));
     ok(vis(cal) && vis(grp), "tolto il filtro, tornano tutti");
   }
+
+  /* ---------------------------------------------- 6. assegnazione a mano (D-090) */
+  const nd = zonaEl(ZF);
+  const tend = nd && nd.querySelector("select[data-zi]");
+  ok(!!tend && [...tend.options].map(o => o.value).slice(1).join("|") === ZONE_POLPO.join("|"),
+    "in «" + ZF + "» la riga ha una tendina con le sole zone del Polpo, nell'ordine del config");
+  const riga = tend && tend.closest("tr");
+  ok(riga && /POLPO FR\.CT\/6/.test(txt(riga)) && txt(riga).indexOf(FORN) >= 0 && /2 ct/.test(txt(riga)),
+    "la tendina sta sulla descrizione in fattura, col suo fornitore e la sua quantita'");
+  if (tend) {
+    tend.value = "Mauritania"; tend.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await dopo(60);
+    const b = inviati[0] && inviati[0].zone && inviati[0].zone[0];
+    ok(b && b.gruppo === "Polpo" && b.descrizione === "POLPO FR.CT/6" && b.fornitore === FORN && b.zona === "Mauritania"
+      && Object.keys(inviati[0]).join() === "zone", "scelta Mauritania: parte UNA richiesta con gruppo, descrizione, fornitore e zona, e nient'altro");
+    const z1 = zone();
+    ok(z1.length === 3 && !z1.some(z => new RegExp(ZF).test(z)), "la riga lascia «" + ZF + "», che sparisce perche' vuota");
+    ok(/60 kg \+ 2 ct/.test(z1.find(z => /Mauritania/.test(z)) || ""), "Mauritania prende i suoi 2 ct: 60 kg + 2 ct");
+    const mau = zonaEl("Mauritania");
+    ok(mau && mau.open && polpo().open, "il ramo su cui si lavorava si riapre da solo dopo il salvataggio");
+    const t2 = mau && mau.querySelector("select[data-zi]");
+    ok(t2 && t2.value === "Mauritania" && [...t2.options].some(o => /Togli/.test(o.textContent)) && /✋/.test(txt(mau)),
+      "in Mauritania la riga e' segnata «assegnata a mano» e si puo' cambiare o togliere");
+    ok(w.MEDUZA.zonaManuale("Polpo", "  polpo fr.ct/6", "Ittica Prova S.R.L.") === "Mauritania",
+      "la scelta vale per descrizione e fornitore normalizzati: la prossima fattura la prende");
+    if (t2) {
+      t2.value = "__togli__"; t2.dispatchEvent(new w.Event("change", { bubbles: true }));
+      await dopo(60);
+      ok(inviati[1] && inviati[1].zone[0].zona === null && zone().length === 4 && /2 ct/.test(zone()[3]),
+        "«Togli» manda zona null e la riga torna in «" + ZF + "»");
+    }
+  }
+  w.MEDUZA.zonaManualeScritta([["Polpo", "POLPO T6 MAROCCO", FORN, "Atlantide"]]);
+  ok(w.MEDUZA.zonaManuale("Polpo", "POLPO T6 MAROCCO", FORN) === null, "una zona che il gruppo non ha non vale");
+  await api();
   fine();
 });
+
+/* ------------------------------------------------------------- 8. l'API, con un database finto */
+async function api() {
+  const lib = p => path.join(ROOT, "api", "_lib", p);
+  const finto = (f, exp) => { require.cache[f] = { id: f, filename: f, loaded: true, exports: exp }; };
+  const query = [], audit = [];
+  let sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  let attuale = null;
+  const cli = { query: async (sql, v) => {
+    query.push([sql.replace(/\s+/g, " ").trim(), v]);
+    if (/^SELECT zona FROM zona_manuale/.test(sql)) return { rows: attuale ? [{ zona: attuale }] : [] };
+    if (/^SELECT gruppo, descrizione, fornitore, zona/.test(sql)) return { rows: [{ gruppo: "Polpo", descrizione: "D", fornitore: "F", zona: "Senegal" }] };
+    return { rows: [] };
+  } };
+  finto(lib("auth.js"), Object.assign({}, require(lib("auth.js")), {
+    config: () => ({ errore: null }), accesso: async () => ({ sess }) }));
+  finto(lib("db.js"), { pool: () => cli, transazione: async (p, fn) => fn(cli) });
+  finto(lib("audit.js"), Object.assign({}, require(lib("audit.js")), { scrivi: async (c, t, s, a) => audit.push(a) }));
+  delete require.cache[path.join(ROOT, "api", "prezzi_base.js")];
+  const H = require(path.join(ROOT, "api", "prezzi_base.js"));
+  const chiama = async (method, body) => {
+    const res = { statusCode: 0, h: {}, setHeader(k, v) { this.h[k] = v; }, end(b) { this.body = b; } };
+    await H({ method, url: "/api/prezzi_base", headers: {}, body: body == null ? undefined : JSON.stringify(body) }, res);
+    return { code: res.statusCode, j: res.body ? JSON.parse(res.body) : null };
+  };
+  const zona = (z, g) => ({ zone: [{ gruppo: g || "Polpo", descrizione: "POLPO T6 IQF", fornitore: FORN, zona: z }] });
+
+  let r = await chiama("GET");
+  ok(r.code === 200 && JSON.stringify(r.j.zone_man) === JSON.stringify([["Polpo", "D", "F", "Senegal"]]),
+    "API GET: le zone assegnate arrivano come [gruppo, descrizione, fornitore, zona]");
+  r = await chiama("POST", zona("Atlantide"));
+  ok(r.code === 400 && /non prevista/.test(r.j.errore), "API: una zona che il gruppo non ha si rifiuta (400)");
+  r = await chiama("POST", zona("Senegal", "Calamaro e totano"));
+  ok(r.code === 400 && /non ha zone/.test(r.j.errore), "API: un gruppo senza zone si rifiuta (400)");
+  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: false } };
+  r = await chiama("POST", zona("Senegal"));
+  ok(r.code === 403, "API: senza il permesso dei prezzi base si rifiuta (403)");
+  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  query.length = 0;
+  r = await chiama("POST", zona("Senegal"));
+  ok(r.code === 200 && r.j.scritto[0][3] === "Senegal" && query.some(q => /^INSERT INTO zona_manuale/.test(q[0]))
+    && query.find(q => /^INSERT/.test(q[0]))[1].join("|") === ["meduza", "Polpo", "POLPO T6 IQF", FORN, "Senegal", "prova"].join("|"),
+    "API: la zona si scrive con tenant, gruppo, descrizione, fornitore, zona e chi");
+  ok(audit.length === 1 && audit[0].entita === "zona_manuale" && audit[0].azione === "crea"
+    && audit[0].campi.zona.da === null && audit[0].campi.zona.a === "Senegal", "API: il registro modifiche dice chi, cosa e da→a");
+  attuale = "Senegal"; query.length = 0;
+  r = await chiama("POST", zona(null));
+  ok(r.code === 200 && query.some(q => /^DELETE FROM zona_manuale/.test(q[0])) && audit[1] && audit[1].azione === "cancella",
+    "API: zona null cancella la riga e lo registra");
+  r = await chiama("POST", zona("Senegal"));
+  ok(audit.length === 2, "API: riscrivere la stessa zona non sporca il registro");
+}
 
 function fine() {
   ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));

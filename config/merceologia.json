@@ -184,7 +184,8 @@
     ],
     "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
     "_nota_zone": "QUINTO LIVELLO (D-089, 05/10): la ZONA di provenienza dentro un gruppo (Pesce > Molluschi cefalopodi > Polpo > Senegal). Richiesta del cliente: «quanti polpi ho acquistato in questo periodo», e da dove. Il gruppo resta la somma di tutte le sue zone; la zona si legge solo dalla descrizione, dentro la regola del gruppo che l'ha agganciata (`zone`). Un gruppo senza `zone` non ha quinto livello. Se la descrizione non nomina nessuna zona, o ne nomina piu' di una, la riga va in `zona_fallback`: si vede e si conta, non si indovina (D-015). Niente FAO: la zona 34 copre Senegal, Mauritania e Marocco insieme, quindi non distingue.",
-    "zona_fallback": "Zona non indicata",
+    "zona_fallback": "Categoria non riconosciuta",
+    "_nota_zona_fallback": "Nome scelto dal cliente (05/10, D-090). La riga che non dice da dove viene finisce qui e si assegna a mano da Articoli: la scelta si salva su Neon (`zona_manuale`, descrizione + fornitore) e vale anche per le fatture che arriveranno. La marca non decide la zona (El Diablo senza paese resta qui).",
     "regole": [
       {
         "sotto": "Molluschi cefalopodi",
@@ -205,7 +206,7 @@
           {
             "zona": "Senegal",
             "any": [
-              "SENEGAL*"
+              "SENEG*"
             ]
           },
           {
@@ -218,11 +219,39 @@
             "zona": "Marocco",
             "any": [
               "MAROC*",
-              "MOROCC*"
+              "MOROCC*",
+              "MA"
+            ]
+          },
+          {
+            "zona": "Tunisia",
+            "any": [
+              "TUNISI*"
+            ]
+          },
+          {
+            "zona": "Gambia",
+            "any": [
+              "GAMBIA"
+            ]
+          },
+          {
+            "zona": "Indopacifico",
+            "any": [
+              "INDOPACIFIC*",
+              "INDO PACIFIC*"
+            ]
+          },
+          {
+            "zona": "Mediterraneo",
+            "any": [
+              "MEDITERRANE*",
+              "FAO 37",
+              "FAO37*"
             ]
           }
         ],
-        "zone_perche": "Richiesta del cliente, 05/10 (D-089): i polpi divisi per zona. MAURITAN* e non MAURIT*: MAURITIUS (Mauritius) e' un'altra origine. MAROC* prende MAROCCO, MAROC, MAROCCHINO; MOROCC* la grafia inglese."
+        "zone_perche": "Richiesta del cliente, 05/10 (D-089): i polpi divisi per zona. MAURITAN* e non MAURIT*: MAURITIUS (Mauritius) e' un'altra origine. MAROC* prende MAROCCO, MAROC, MAROCCHINO; MOROCC* la grafia inglese. | D-090 (05/10, dal Pi): SENEG* per «SENEG EL DIABLO»; «MA» dopo la taglia (POLPO T6 MA IQF) e' il Marocco, confermato da Walter; Tunisia, Gambia, Indopacifico e Mediterraneo (FAO 37) sono zone proprie perche' le fatture le nominano. FAO 34 non e' una zona: copre Senegal, Mauritania e Marocco insieme."
       },
       {
         "sotto": "Molluschi cefalopodi",

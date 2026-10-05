@@ -865,6 +865,10 @@ const payload = {
       /* Il nome della zona "non lo so" (D-089): la vista la mette in fondo e la segna come
          lavoro da fare, invece di leggerla come una provenienza. */
       zona_fallback: (M.gruppi && M.gruppi.zona_fallback) || null,
+      /* Le zone di ogni gruppo che ne ha (D-090): la tendina dell'assegnazione a mano offre
+         solo queste, nello stesso ordine del config. */
+      zone: Object.fromEntries(((M.gruppi && M.gruppi.regole) || []).filter(R => Array.isArray(R.zone))
+        .map(R => [R.gruppo, R.zone.map(z => z.zona)])),
     };
   })(),
   tassonomia, conti: CONTI,

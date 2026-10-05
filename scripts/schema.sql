@@ -207,6 +207,24 @@ CREATE TABLE IF NOT EXISTS unita_riferimento (
   PRIMARY KEY (tenant_id, descrizione, fornitore)
 );
 
+-- ZONA ASSEGNATA A MANO (D-090): la provenienza di un prodotto che la fattura non dice
+-- (Polpo › «Categoria non riconosciuta» → Senegal). NON E' UNA CACHE: e' la scelta del
+-- cliente, non si rigenera dagli XML. Una riga per (gruppo, descrizione, fornitore) COME
+-- SCRITTI IN FATTURA, come `unita_riferimento`: il confronto normalizzato lo fa l'app alla
+-- lettura, cosi' la fattura nuova con la stessa descrizione dello stesso fornitore prende la
+-- zona da sola. Mai sulla sola descrizione: «POLPO T6 IQF» di due fornitori puo' venire da
+-- due mari diversi. La zona deve essere una di quelle del gruppo in config/merceologia.json.
+CREATE TABLE IF NOT EXISTS zona_manuale (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  gruppo      text        NOT NULL,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  zona        text        NOT NULL,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, gruppo, descrizione, fornitore)
+);
+
 -- Traccia delle sincronizzazioni: senza, "il sito e' aggiornato?" e' un'opinione.
 CREATE TABLE IF NOT EXISTS sync_log (
   id         bigserial PRIMARY KEY,

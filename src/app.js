@@ -627,6 +627,43 @@ function prezziDi(px) {
 
 /* Il nome della zona "non lo so" (D-089), dal payload: la vista la mette in fondo e la segna. */
 const ZONA_ND = (D.merceologia && D.merceologia.zona_fallback) || null;
+/* Le zone di ogni gruppo che ne ha, nell'ordine del config: la tendina offre solo queste. */
+const ZONE_GRP = (D.merceologia && D.merceologia.zone) || {};
+
+/* ZONA ASSEGNATA A MANO (D-090). La riga che non dice da dove viene finisce in «Categoria non
+   riconosciuta»; il cliente la assegna da Articoli e la scelta vale anche per le fatture che
+   arriveranno. Sta su Neon (`zona_manuale`) come le eccezioni dell'unita' di riferimento, e
+   come loro si applica ALLA LETTURA, con la stessa chiave (descrizione + fornitore
+   normalizzati, `urChiave`): la fattura nuova la prende senza passare dal Pi. La scelta
+   umana vince sulla zona letta dalla descrizione. Una zona che il gruppo non ha piu' in
+   config non vale; due righe che dopo la normalizzazione coincidono con zone diverse non
+   decidono niente (vale la zona automatica), come in `unitaRif`. */
+let _zmIdx = null;
+function zonaManuale(gruppo, desc, forn) {
+  if (!_zmIdx) {
+    _zmIdx = new Map();
+    for (const e of (Array.isArray(window.ZONE_MAN_DB) ? window.ZONE_MAN_DB : [])) {
+      if (!(e && e[0] && e[1] && e[3])) continue;
+      const k = e[0] + "\u0000" + urChiave(e[1], e[2]);
+      _zmIdx.set(k, _zmIdx.has(k) && _zmIdx.get(k) !== e[3] ? "" : e[3]);
+    }
+  }
+  const z = _zmIdx.get(gruppo + "\u0000" + urChiave(desc, forn));
+  return z && (ZONE_GRP[gruppo] || []).indexOf(z) >= 0 ? z : null;
+}
+/* Dopo un salvataggio la memoria del browser segue cio' che il server dice di aver scritto
+   (`scritto`, righe [gruppo, descrizione, fornitore, zona|null]), mai cio' che sperava. */
+function zonaManualeScritta(righe) {
+  if (!Array.isArray(window.ZONE_MAN_DB)) window.ZONE_MAN_DB = [];
+  const db = window.ZONE_MAN_DB;
+  for (const [g, d, f, z] of righe || []) {
+    const k = g + "\u0000" + urChiave(d, f);
+    for (let i = db.length - 1; i >= 0; i--)
+      if (db[i][0] + "\u0000" + urChiave(db[i][1], db[i][2]) === k) db.splice(i, 1);
+    if (z) db.push([g, d, f, z]);
+  }
+  _zmIdx = null;
+}
 /* Quantita' per unita' di misura, la piu' grande per prima, "(non indicata)" in fondo. Un
    elenco e non un numero: sommare KG e CT darebbe una cifra che non e' niente. */
 function qtaDi(qum) {
@@ -656,18 +693,28 @@ function merceoAgg(w) {
     const um = umNorm(r.unita), q = Number(r.qty) || 0;
     g.qum[um] = (g.qum[um] || 0) + q;
     /* ZONA (D-089): quinto livello, dentro il gruppo (Polpo › Senegal). Arriva dal server sulla
-       riga come il gruppo; dove manca, il gruppo non ha zone e la vista salta il livello. */
-    if (r.zona != null) {
-      const z = g.zone[r.zona] || (g.zone[r.zona] = { k: r.zona, tot: 0, n: 0, qum: {} });
+       riga come il gruppo; dove manca, il gruppo non ha zone e la vista salta il livello.
+       Quella assegnata a mano (D-090) vince. Per zona si tengono anche le coppie descrizione
+       + fornitore: sono l'unita' che il cliente assegna, perche' e' l'unita' che si ricorda. */
+    let zona = r.zona == null ? null : r.zona, zman = false;
+    if (zona != null) {
+      const desc = r.descrizione || r.prodotto;
+      const zm = zonaManuale(r.gruppo, desc, r.fornitore);
+      if (zm) { zona = zm; zman = true; }
+      const z = g.zone[zona] || (g.zone[zona] = { k: zona, tot: 0, n: 0, qum: {}, cop: new Map() });
       z.tot += r.totale; z.n++; z.qum[um] = (z.qum[um] || 0) + q;
+      const ck = urChiave(desc, r.fornitore);
+      const c = z.cop.get(ck) || { descrizione: desc, fornitore: r.fornitore, man: zman, tot: 0, n: 0, qum: {} };
+      c.tot += r.totale; c.n++; c.qum[um] = (c.qum[um] || 0) + q;
+      z.cop.set(ck, c);
     }
     /* Chiave case-insensitive: "TARALLI" e "taralli" dello stesso fornitore
        sono lo stesso prodotto. Il nome visualizzato è il primo incontrato.
        Dentro un gruppo con zone la chiave porta anche la zona: una referenza L2 che raccoglie
        polpo del Senegal e della Mauritania diventa due voci, una sotto ciascuna zona. */
-    const rk = (r.zona != null ? r.zona + "\u0000" : "") + (r.prodotto || "").toUpperCase();
+    const rk = (zona != null ? zona + "\u0000" : "") + (r.prodotto || "").toUpperCase();
     const rf = g.refs[rk] || (g.refs[rk] =
-      { k: r.prodotto, codice: r.codice || null, zona: r.zona == null ? null : r.zona,
+      { k: r.prodotto, codice: r.codice || null, zona,
         tot: 0, qty: 0, unita: r.unita, n: 0, _forn: new Set(), _desc: new Map(), _px: {} });
     rf.tot += r.totale; rf.qty += r.qty; rf.n++;
     /* Massimo, minimo, medio e ultimo prezzo della scheda (D-065). Si tengono le RIGHE,
@@ -708,8 +755,12 @@ function merceoAgg(w) {
         return { k: g.k, tot: g.tot, n: g.n, qta: qtaDi(g.qum), refs,
           /* zone in ordine di spesa, "Zona non indicata" sempre in fondo: e' lavoro, non origine */
           zone: Object.values(g.zone).map(z => ({ k: z.k, tot: z.tot, n: z.n, qta: qtaDi(z.qum),
-            nd: z.k === ZONA_ND, refs: refs.filter(rf => rf.zona === z.k) }))
-            .sort((a, b) => a.nd - b.nd || b.tot - a.tot) };
+            nd: z.k === ZONA_ND, refs: refs.filter(rf => rf.zona === z.k),
+            coppie: [...z.cop.values()].map(c => ({ descrizione: c.descrizione, fornitore: c.fornitore,
+              man: c.man, tot: c.tot, n: c.n, qta: qtaDi(c.qum) })).sort((a, b) => b.tot - a.tot) }))
+            .sort((a, b) => a.nd - b.nd || b.tot - a.tot),
+          /* le zone che si possono scegliere a mano per questo gruppo */
+          zoneAmmesse: ZONE_GRP[g.k] || [] };
       }).sort((a, b) => b.tot - a.tot);
       return { k: s.k, tot: s.tot, n: s.n, grps,
         /* `refs` piatte restano disponibili: le sottocategorie senza dettaglio
@@ -918,7 +969,8 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, codaIn, matchDesc, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, unitaRif, urChiave, UNITA_MACRO,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
+  unitaRif, urChiave, UNITA_MACRO,
   SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },

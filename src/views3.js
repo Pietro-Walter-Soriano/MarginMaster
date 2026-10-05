@@ -36,14 +36,92 @@ V.referenze = function () {
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
     if (merceoCard) {
       merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
+      riapriZona(merceoCard);
       agganciaZebra(merceoCard);
       agganciaBaseInputs(merceoCard);
+      agganciaZone(merceoCard, mb.coppieZona);
       if (mba && mba.apriDettaglio) {
         agganciaRefClick(merceoCard, mb.indice, mba.apriDettaglio);
       }
     }
   }};
 };
+
+/* ======================================== ZONA ASSEGNATA A MANO (D-090) */
+/* Una tendina per ogni descrizione + fornitore di «Categoria non riconosciuta» (e per quelle gia'
+   assegnate a mano, per cambiarle o toglierle). Il salvataggio passa da /api/prezzi_base, che
+   controlla permesso e zona; la memoria del browser segue `scritto`. Dopo il salvataggio la
+   pagina si ridisegna (la riga cambia zona, i totali si spostano) e il ramo su cui si stava
+   lavorando si riapre: assegnarne venti non deve voler dire riaprire l'albero venti volte. */
+const ZONA_TOGLI = "__togli__";       // nessuna zona del config si chiama cosi'
+function agganciaZone(card, coppie) {
+  card.addEventListener("change", function (e) {
+    const sel = e.target.closest && e.target.closest("select[data-zi]");
+    if (!sel || !sel.value) return;
+    const x = coppie[+sel.dataset.zi];
+    const st = sel.parentElement.querySelector("[data-zi-st]");
+    if (!x) return;
+    if (!PUO_BASE) { if (st) st.textContent = "sola lettura per il tuo livello"; return; }
+    const zona = sel.value === ZONA_TOGLI ? null : sel.value;
+    sel.disabled = true;
+    if (st) st.textContent = "salvo…";
+    fetch("/api/prezzi_base", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ zone: [{ gruppo: x.gruppo, descrizione: x.descrizione, fornitore: x.fornitore, zona }] }),
+    }).then(function (r) {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+    }).then(function (esito) {
+      if (!esito.ok) throw new Error((esito.j && esito.j.errore) || "salvataggio non riuscito");
+      M.zonaManualeScritta(esito.j.scritto);
+      /* si riaprono la zona da cui si lavorava (se resta qualcosa da assegnare) e quella in
+         cui la riga e' andata: si continua, e si vede dove e' finita */
+      window._MEDUZA_RIAPRI = { cat: x.cat, sub: x.sub, grp: x.gruppo, zone: [x.zona, zona || M.ZONA_ND] };
+      window.MEDUZA_RENDER();
+    }).catch(function (err) {
+      sel.disabled = false; sel.value = "";
+      if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
+    });
+  });
+}
+function riapriZona(card) {
+  const R = window._MEDUZA_RIAPRI;
+  if (!R) return;
+  window._MEDUZA_RIAPRI = null;
+  const g = [...card.querySelectorAll("details[data-grp]")].find(d =>
+    d.dataset.grp === R.grp && d.dataset.grpSub === R.sub && d.dataset.grpCat === R.cat);
+  if (!g) return;
+  const zs = [...g.querySelectorAll(":scope > details[data-zona]")].filter(d => R.zone.indexOf(d.dataset.zona) >= 0);
+  for (const z of zs.length ? zs : [g])
+    for (let p = z; p; p = p.parentElement) {
+      if (p.tagName === "DETAILS") p.open = true;
+      if (p === card) break;
+    }
+}
+/* Le righe assegnabili di una zona: tutte in «Categoria non riconosciuta», solo quelle messe a
+   mano nelle altre. Ogni tendina porta l'indice della sua coppia in `coppie`, non il testo:
+   descrizioni con apostrofi e virgolette non passano da un attributo. */
+function tabZone(z, g, s, c, coppie) {
+  const righe = z.nd ? z.coppie : z.coppie.filter(x => x.man);
+  if (!righe.length || !g.zoneAmmesse.length) return "";
+  const titolo = z.nd
+    ? "Assegna la zona a mano: la scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore"
+    : "✋ Assegnate a mano: si possono cambiare o togliere";
+  return "<div class='hint' style='margin:10px 0 4px'>" + esc(titolo) + "</div>"
+    + tbl(["Descrizione in fattura", "Fornitore", "Quantità e spesa", "Zona"], righe.map(x => {
+      const i = coppie.length;
+      coppie.push({ gruppo: g.k, descrizione: x.descrizione, fornitore: x.fornitore, cat: c.k, sub: s.k, zona: z.k });
+      const opz = (z.nd ? "<option value=''>— scegli —</option>" : "")
+        + g.zoneAmmesse.map(k => "<option value='" + esc(k) + "'" + (!z.nd && k === z.k ? " selected" : "") + ">"
+          + esc(k) + "</option>").join("")
+        + (z.nd ? "" : "<option value='" + ZONA_TOGLI + "'>Togli: torna in «" + esc(M.ZONA_ND || "") + "»</option>");
+      return { c: [esc(x.descrizione), esc(x.fornitore || "n/d"),
+        qtaTxt(x.qta) + eur(x.tot),
+        "<select data-zi='" + i + "'" + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
+          + " style='font:inherit;font-size:12px'>" + opz + "</select>"
+          + " <span class='p sm' data-zi-st></span>"] };
+    }));
+}
 
 /* ============================================ MERCEOLOGIA (4 livelli + macro) */
 /* Gerarchia MACRO › categoria › sottocategoria › gruppo › referenza sugli ACQUISTI.
@@ -75,6 +153,8 @@ function merceoBlock(r) {
 
   /* Indice piatto di tutte le referenze con posizione gerarchica + emoji */
   const indice = [];
+  /* Le coppie descrizione + fornitore con una tendina di zona (D-090), per indice */
+  const coppieZona = [];
   for (const m of macro) {
     for (const c of m.cats) {
       for (const s of c.subs) {
@@ -237,14 +317,14 @@ function merceoBlock(r) {
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
           if (!g.zone.length) { h += refTbl(g.refs) + "</details>"; continue; }
           for (const z of g.zone) {
-            h += "<details style='margin:6px 0 0 14px'>"
+            h += "<details data-zona='" + esc(z.k) + "' style='margin:6px 0 0 14px'>"
               + "<summary class='mt mt-z' style='font-size:12px'>"
               + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : "📍 ") + esc(z.k)
               + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
               + qtaTxt(z.qta) + num(z.n) + " righe</span></span>"
               + "<span>" + eur(z.tot) + " · "
               + pct(g.tot ? z.tot / g.tot * 100 : null) + " del gruppo</span></summary>"
-              + refTbl(z.refs) + "</details>";
+              + refTbl(z.refs) + tabZone(z, g, s, c, coppieZona) + "</details>";
           }
           h += "</details>";
         }
@@ -271,7 +351,7 @@ function merceoBlock(r) {
     ] })));
   h += "</div>";
 
-  return { html: h + V._sezChiude + modale, indice, catList, sid, sugId, resId, catId };
+  return { html: h + V._sezChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona };
 }
 
 /* Colori alterni sulle righe dell'albero che SI VEDONO, in ordine dall'alto (03/10). Una regola
