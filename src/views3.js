@@ -199,7 +199,8 @@ function merceoBlock(r) {
     }
   }
 
-  let h = V._sezApre("Acquisti per merceologia · macro › categoria › sottocategoria › gruppo", "", "ar-merc", true)
+  /* Unica sezione della scheda: sempre aperta, senza freccia (06/10, richiesta del cliente) */
+  let h = V._sezFissa("Acquisti per merceologia · macro › categoria › sottocategoria › gruppo", "", "ar-merc")
     + "<div style='display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center'>"
     /* Ordina referenze */
     + "<div style='display:flex;align-items:center;gap:4px;font-size:12px;color:var(--tx2)'>"
@@ -335,23 +336,9 @@ function merceoBlock(r) {
     h += "</details>";
   }
 
-  /* Riepilogo macro in fondo */
-  h += "<div style='margin-top:18px;border-top:1px solid var(--bd,#e5e7eb);padding-top:14px'>";
-  h += "<div class='hint' style='margin-bottom:10px'>Le macro sono un raggruppamento delle categorie: ognuna sta in una "
-    + "sola macro, quindi la loro somma è la spesa totale. Il <b>food cost</b> si legge su "
-    + emoMacroLab("CIBO") + " + " + emoMacroLab("BEVANDE") + ", mai su "
-    + emoMacroLab("ATTREZZATURE E MATERIALI") + ", " + emoMacroLab("MARKETING E COMUNICAZIONE")
-    + " o " + emoMacroLab("ALTRO") + " (utenze, servizi). "
-    + "La categoria è quella del <b>prodotto</b>, non del fornitore: l'Olio EVO arriva "
-    + "dall'ortofrutticolo ma pesa su <i>Grassi e oli</i>.</div>";
-  h += tbl(["Macro", "Categorie", "Righe", "Spesa", "% sul totale"],
-    macro.map(m => ({ c: [
-      "<b>" + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b>",
-      num(m.cats.length), num(m.n), eur(m.tot), pct(tot ? m.tot / tot * 100 : null),
-    ] })));
-  h += "</div>";
-
-  return { html: h + V._sezChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona };
+  /* Il riepilogo per macro che stava qui in fondo e' stato tolto il 06/10: ripeteva le righe
+     delle macro dell'albero qui sopra, con gli stessi numeri. */
+  return { html: h + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona };
 }
 
 /* Colori alterni sulle righe dell'albero che SI VEDONO, in ordine dall'alto (03/10). Una regola
@@ -1451,10 +1438,6 @@ function agganciaBaseInputs(container) {
   });
 }
 
-function emoMacroLab(k) {
-  const e = M.emoMacro(k);
-  return "<i>" + esc((e ? e + " " : "") + k.toLowerCase()) + "</i>";
-}
 
 /* ================================================================ COSTI */
 /* "Suddivisione dei costi per categoria e relativa percentuale sui costi totali e

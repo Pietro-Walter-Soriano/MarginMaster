@@ -403,6 +403,11 @@ details[open]>.mt::before{transform:rotate(90deg)}
 .sez>summary::-webkit-details-marker{display:none}
 .sez>summary:hover{background:var(--panel2)}
 .sez[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r) var(--r) 0 0}
+/* Sezione FISSA (06/10): quando una scheda ne ha una sola (Articoli) non si chiude, quindi
+   niente freccia e niente clic. Stesso titolo delle richiudibili, sempre aperto. */
+.sez>.sez-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:14px 16px;font-size:15px;
+  font-weight:700;color:var(--tx);border-bottom:1px solid var(--line);border-radius:var(--r) var(--r) 0 0;
+  position:sticky;top:var(--mdz-barra,0px);z-index:10;background:var(--panel2)}
 .sez-f{flex:0 0 28px;height:28px;border-radius:50%;background:var(--acc);display:inline-flex;
   align-items:center;justify-content:center}
 .sez-f::before{content:"";width:8px;height:8px;border-right:2.5px solid var(--su-acc,#06101d);

@@ -313,17 +313,15 @@ async function provaDom() {
   vai("referenze");
   await attendi(() => D.querySelector("#s-referenze [data-ref-k]"), 2000);
   const testoR = D.getElementById("s-referenze").textContent;
-  const sezR = [...D.querySelectorAll("#s-referenze details.sez")];
+  const sezR = [...D.querySelectorAll("#s-referenze .sez")];
   ok(!/Incassi per articolo/.test(testoR) && !/Margine per centro di lavoro/.test(testoR) && !D.getElementById("c-rf1"),
     "Articoli: tolte le sezioni vuote (incassi, matrice centro × categoria, grafici del menu)");
-  ok(sezR.length === 1 && sezR[0].id === "ar-merc" && /Acquisti per merceologia/.test(sezR[0].textContent)
-    && sezR[0].open && !D.getElementById("ar-coda"),
-    "Articoli: merceologia APERTA di default, niente più coda delle referenze (tolta il 06/10)");
-  sezR[0].open = false; sezR[0].dispatchEvent(new w.Event("toggle"));
-  vai("cockpit"); vai("referenze");
-  await attendi(() => D.getElementById("ar-merc"), 1000);
-  ok(D.getElementById("ar-merc") && !D.getElementById("ar-merc").open, "chiusa a mano, la merceologia resta chiusa al ridisegno");
-  D.getElementById("ar-merc").open = true; D.getElementById("ar-merc").dispatchEvent(new w.Event("toggle"));
+  /* 06/10: un'unica sezione, e quindi non si chiude: niente <details>, niente freccia. Via anche
+     la coda delle referenze e il riepilogo per macro in fondo (ripeteva le macro dell'albero). */
+  ok(sezR.length === 1 && sezR[0].id === "ar-merc" && sezR[0].tagName === "DIV" && /Acquisti per merceologia/.test(sezR[0].textContent)
+    && !sezR[0].querySelector(":scope > summary, .sez-f") && !D.getElementById("ar-coda"),
+    "Articoli: merceologia sempre aperta e senza freccia, niente coda delle referenze");
+  ok(!/Le macro sono un raggruppamento delle categorie/.test(testoR), "Articoli: niente riepilogo per macro in fondo");
   const modaleR = D.querySelector("#s-referenze [id$='-res'][style*='position:fixed']");
   ok(modaleR && !modaleR.closest("details"), "la finestra del dettaglio articolo sta FUORI dalla sezione chiusa");
   const az = D.querySelector("#s-referenze [data-merc-sort='nome']");

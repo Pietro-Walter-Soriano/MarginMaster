@@ -73,7 +73,16 @@ function sezApre(titolo, meta, id, aperta) {
     + (meta ? "<span class='sez-m'>" + meta + "</span>" : "") + "</summary><div class='sez-b'>";
 }
 const SEZ_CHIUDE = "</div></details>";
+/* La sezione che non si chiude (06/10): per la scheda che ne ha una sola, dove chiuderla
+   lascerebbe la pagina vuota. Stesse classi, cosi' ricerca e intestazioni ferme la trattano
+   come una sezione aperta. */
+function sezFissa(titolo, meta, id) {
+  return "<div class='sez sez-fissa'" + (id ? " id='" + id + "'" : "") + "><div class='sez-h'>"
+    + "<span class='sez-t'>" + titolo + "</span>"
+    + (meta ? "<span class='sez-m'>" + meta + "</span>" : "") + "</div><div class='sez-b'>";
+}
 V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
+V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
 
 /* Intestazioni delle tabelle FERME sotto le barre in alto (06/10), solo sopra la soglia delle
  * schedine. In CSS non si puo': `.tw` ha `overflow-x:auto`, diventa lui il contenitore dello
@@ -96,9 +105,9 @@ V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
   /* Linea sotto cio' che resta fermo sopra la tabella, per lo `sticky` vero: misure di
      altezza, non di posizione, perche' `top` vale per tutto lo scorrimento. */
   function lineaFissa(t, barra) {
-    const sez = t.closest(".sez[open]");
+    const sez = t.closest(".sez[open], .sez-fissa");
     if (!sez) return barra;
-    const sm = sez.querySelector(":scope>summary"), f = sez.querySelector("[data-fisso]");
+    const sm = sez.querySelector(":scope>summary, :scope>.sez-h"), f = sez.querySelector("[data-fisso]");
     return barra + (sm ? sm.offsetHeight : 0) + (f && !f.contains(t) ? f.offsetHeight : 0);
   }
   function aggiorna() {
@@ -108,8 +117,8 @@ V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
     const px = Math.max(0, barra) + "px";
     if (document.documentElement.style.getPropertyValue("--mdz-barra") !== px)
       document.documentElement.style.setProperty("--mdz-barra", px);
-    for (const f of document.querySelectorAll(".sez[open] [data-fisso]")) {
-      const sm = f.closest(".sez").querySelector(":scope>summary");
+    for (const f of document.querySelectorAll(".sez[open] [data-fisso], .sez-fissa [data-fisso]")) {
+      const sm = f.closest(".sez").querySelector(":scope>summary, :scope>.sez-h");
       const top = (Math.max(0, barra) + (sm ? sm.offsetHeight : 0)) + "px";
       if (f.style.top !== top) f.style.top = top;
     }
@@ -132,9 +141,9 @@ V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
       const r = t.getBoundingClientRect();
       if (!largo.matches || r.bottom < 0 || r.top > vh || !r.height) { giu(t, 0); continue; }
       let linea = barra;
-      const sez = t.closest(".sez[open]");
+      const sez = t.closest(".sez[open], .sez-fissa");
       if (sez) {
-        const sm = sez.querySelector(":scope>summary");
+        const sm = sez.querySelector(":scope>summary, :scope>.sez-h");
         if (sm) linea = Math.max(linea, sm.getBoundingClientRect().bottom);
         const f = sez.querySelector("[data-fisso]");
         if (f && !f.contains(t)) linea = Math.max(linea, f.getBoundingClientRect().bottom);
@@ -602,6 +611,25 @@ function tappeConfronto(x) {
 /* id sezione -> { q, cat }, con cat = "" | "c:<cat>" | "s:<cat>|<sub>". Separatore "|" e non un
    carattere NUL: in un attributo HTML il NUL diventa U+FFFD e la scelta non tornerebbe uguale. */
 const AL_FILTRI = {};
+/* Ordinamento della tabella frutta e verdura (06/10, richiesta del cliente): tutte le righe in
+   una tabella sola, ordinabile da ogni colonna. Default: AUMENTO dell'ultimo prezzo sulla base,
+   dal piu' alto. Le colonne di prezzo con la percentuale accanto si ordinano per quella
+   percentuale, che e' cio' che la colonna fa leggere. Lo stato vive qui: cambiando periodo
+   l'ordine scelto resta. Valori mancanti (prezzo massimo non fissato) sempre in fondo. */
+const VERD_COL = [
+  [s => s.prodotto, "txt"], [s => s.fornitore, "txt"], [s => s.base], [s => s.max || null],
+  [s => (s.ult.p - s.base) / s.base], [s => (s.medio - s.base) / s.base],
+  [s => s.n ? s.sopra / s.n : 0], [s => s.tot], [s => s.extra]];
+const VERD_ORD = { i: 4, dir: -1 };
+function ordinaVerd(lista) {
+  const [f, tipo] = VERD_COL[VERD_ORD.i], d = VERD_ORD.dir;
+  return lista.map((s, j) => ({ s, j, v: f(s) })).sort((a, b) => {
+    const na = a.v == null || (tipo !== "txt" && !isFinite(a.v)), nb = b.v == null || (tipo !== "txt" && !isFinite(b.v));
+    if (na !== nb) return na ? 1 : -1;
+    const c = na ? 0 : tipo === "txt" ? String(a.v).localeCompare(String(b.v), "it") : a.v - b.v;
+    return c * d || a.j - b.j;
+  }).map(o => o.s);
+}
 let _catRighe = null;
 /* Categoria e sottocategoria di una serie degli alert (descrizione in fattura + fornitore), dalle
    righe di acquisto: il payload degli alert porta al piu' la categoria. Una volta per sessione. */
@@ -1146,7 +1174,7 @@ V.alert = function () {
   const verdIdx = new Map(verd.map(s => [s.k, s]));
   /* Una sola fornitura, o sempre allo stesso prezzo: niente da confrontare. Chi ha un massimo
      resta comunque: anche una fornitura sola puo' averlo superato. */
-  const verdVis = verd.filter(s => s.max || (s.n >= 2 && Math.abs(s.extra) >= 0.01)).sort((a, b) => b.extra - a.extra);
+  const verdVis = ordinaVerd(verd.filter(s => s.max || (s.n >= 2 && Math.abs(s.extra) >= 0.01)));
   if (verdVis.length) {
     const labFin = M2.getCustom()
       ? (M2.getCustom().from + " → " + M2.getCustom().to)
@@ -1189,7 +1217,7 @@ V.alert = function () {
     const oltreMaxTot = verdVis.reduce((t, s) => t + (s.max ? s.extraMax : 0), 0);
     const catV = s => catDiRiga(s.prodotto, s.fornitore).cat || "Ortofrutta";
     const rigaV = (s, i) => ({ _cls: s.max && s.ult.p - s.max > 0.005 ? "rw" : "",
-      rowAttr: attrFiltro(s.prodotto, s.fornitore, catV(s), s.sub, s.nome), c: [
+      rowAttr: attrFiltro(s.prodotto, s.fornitore, catV(s), s.sub, s.nome) + " data-vi='" + i + "'", c: [
       "<b>" + esc(s.prodotto) + "</b> <span class='p'>" + esc(s.unita) + "</span>",
       "<span class='p'>" + esc(s.fornitore) + "</span>",
       "<b>" + eur(s.base, 3) + "</b><div class='p sm'>"
@@ -1202,8 +1230,9 @@ V.alert = function () {
       num(s.sopra) + " su " + num(s.n),
       eur(s.tot),
       "<b class='" + (s.extra > 0 ? "dn" : "up") + "'>" + (s.extra > 0 ? "+" : "") + eur(s.extra) + "</b>"] });
+    /* le frecce d'ordinamento le aggiunge after(): nel testo dell'intestazione finirebbero anche
+       in `data-lab`, cioe' nell'etichetta delle schedine su telefono */
     const headV = ["Prodotto", "Fornitore", "Base", "Prezzo massimo", "Ultimo", "Medio", "Forniture sopra la base", "Spesa", "Costo extra"];
-    const TOPV = 15;
     h += sezApre("Frutta e verdura — prezzi confrontati col minimo del periodo — " + esc(labFin),
         num(verdVis.length) + " prodott" + (verdVis.length === 1 ? "o" : "i"), "al-verd")
       + "<div class='sd'>Per frutta e verdura non c'è un prezzo di riferimento: la base è il <b>prezzo più "
@@ -1223,12 +1252,8 @@ V.alert = function () {
             + (fuoriMax.length ? ": " + fuoriMax.slice(0, 6).map(s => esc(s.prodotto)).join(", ") + (fuoriMax.length > 6 ? "…" : "") : "")
             + "</div>" : "")
       + barraFiltro("al-verd", verdVis.map(s => ({ cat: catV(s), sub: s.sub })))
-      + tbl(headV, verdVis.slice(0, TOPV).map(rigaV), "tal")
-      + (verdVis.length > TOPV
-          ? "<details class='dt' style='margin-top:10px'><summary>"
-            + (verdVis.length - TOPV === 1 ? "L'altro prodotto" : "Gli altri " + num(verdVis.length - TOPV) + " prodotti")
-            + ", con costo extra minore</summary><div class='dtb'>"
-            + tbl(headV, verdVis.slice(TOPV).map((s, i) => rigaV(s, TOPV + i)), "tal") + "</div></details>" : "")
+      + "<div class='sd sm' style='margin:0 0 6px'>Clic sul nome di una colonna per ordinare; di nuovo per invertire.</div>"
+      + tbl(headV, verdVis.map(rigaV), "tal al-verd-t")
       + (verd.senzaUm
           ? "<div class='sd sm' style='margin-top:8px'>" + num(verd.senzaUm) + " righe di frutta e verdura senza "
             + "unità di misura sono escluse: senza unità il minimo può essere un prezzo al pezzo messo "
@@ -1330,6 +1355,33 @@ V.alert = function () {
 
     /* ---- ricerca in ogni sezione (04/10) ---- */
     agganciaFiltri();
+
+    /* ---- frutta e verdura: ordinabile da ogni colonna (06/10). Le righe si SPOSTANO, non si
+       ridisegnano: campi del prezzo massimo, filtro di ricerca e scorrimento restano dove sono. */
+    const tv = document.querySelector("table.al-verd-t");
+    if (tv && tv.tHead && tv.tBodies[0]) {
+      const ths = [...tv.tHead.rows[0].cells];
+      const segna = () => ths.forEach((th, i) => {
+        let sp = th.querySelector("[data-vo]");
+        if (!sp) { sp = document.createElement("span"); sp.dataset.vo = i; th.appendChild(sp); }
+        const on = VERD_ORD.i === i;
+        sp.textContent = on ? (VERD_ORD.dir > 0 ? " ▲" : " ▼") : " ⇅";
+        sp.style.cssText = "font-size:10px;" + (on ? "color:var(--acc)" : "opacity:.4");
+      });
+      ths.forEach((th, i) => {
+        th.style.cursor = "pointer"; th.style.userSelect = "none"; th.title = "Ordina per questa colonna";
+        th.onclick = () => {
+          if (VERD_ORD.i === i) VERD_ORD.dir = -VERD_ORD.dir;
+          else { VERD_ORD.i = i; VERD_ORD.dir = VERD_COL[i][1] === "txt" ? 1 : -1; }
+          const tb = tv.tBodies[0];
+          const per = new Map([...tb.rows].map(tr => [tr.dataset.vi, tr]));
+          const pos = new Map(verdVis.map((s, j) => [s, String(j)]));
+          for (const s of ordinaVerd(verdVis)) { const tr = per.get(pos.get(s)); if (tr) tb.appendChild(tr); }
+          segna();
+        };
+      });
+      segna();
+    }
 
     /* ---- prezzo massimo di frutta e verdura (D-083): si salva lasciando il campo o con Invio ---- */
     document.querySelectorAll("input[data-max-k]").forEach(el => {
