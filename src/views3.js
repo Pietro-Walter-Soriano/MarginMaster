@@ -269,7 +269,7 @@ function merceoBlock(r) {
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
        della riga e, su uno schermo largo, l'occhio saltava di riga: ogni riga ha il suo bordo e
        le righe VISIBILI hanno colori alterni (zebraAlbero, 03/10, richiesta del cliente). */
-    h += "<details style='margin-top:12px'>"
+    h += "<details data-macro='" + esc(m.k) + "' style='margin-top:12px'>"
       + "<summary class='mt mt-m' style='font-size:15px'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b>"
@@ -1097,18 +1097,90 @@ function merceoAfter(mb) {
       + "letter-spacing:.06em;margin-bottom:2px'>" + title + "</div><div>" + val + "</div></div>";
   }
 
+  /* Confronto senza maiuscole ne' accenti: "caffe" deve trovare «Caffè». */
+  const nrm = v => String(v == null ? "" : v).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  /* Quanto bene un nome risponde alla ricerca: 0 identico, 1 comincia cosi', 2 una sua parola
+     comincia cosi', 3 la contiene da qualche parte, -1 no. */
+  function voto(nome, q) {
+    const n = nrm(nome);
+    if (!q || !n) return -1;
+    if (n === q) return 0;
+    if (n.startsWith(q)) return 1;
+    if ((" " + n).indexOf(" " + q) >= 0) return 2;
+    return n.indexOf(q) >= 0 ? 3 : -1;
+  }
+
+  /* I LIVELLI della merceologia come risultati di ricerca (06/10, richiesta del cliente):
+     cercando "burrata" la prima voce e' la sottocategoria «Burrata e stracciatella», non uno
+     dei suoi articoli. Macro, categoria, sottocategoria e gruppo, con quanti articoli e quanta
+     spesa ci stanno sotto (contati sull'indice, cioe' sul periodo scelto). */
+  const livelli = [];
+  {
+    const visti = new Map();
+    for (const x of idx) {
+      const voci = [
+        { liv: "macro", et: "macro", nome: x.macro, emo: x.emoMacro, k: "m\u0000" + x.macro, path: [] },
+        { liv: "cat", et: "categoria", nome: x.cat, emo: x.emoCat, k: "c\u0000" + x.cat,
+          val: "cat:" + x.cat, path: [x.macro] },
+        { liv: "sub", et: "sottocategoria", nome: x.sub, emo: x.emoSub, k: "s\u0000" + x.cat + "\u0000" + x.sub,
+          val: "sub:" + x.cat + ":" + x.sub, path: [x.macro, x.cat] },
+      ];
+      if (x.grp != null) voci.push({ liv: "grp", et: "gruppo", nome: x.grp, emo: x.emoGrp,
+        k: "g\u0000" + x.cat + "\u0000" + x.sub + "\u0000" + x.grp,
+        val: "grp:" + x.cat + ":" + x.sub + ":" + x.grp, path: [x.macro, x.cat, x.sub] });
+      for (const v of voci) {
+        if (v.nome == null || v.nome === "" || v.nome === "—") continue;
+        let w = visti.get(v.k);
+        if (!w) {
+          w = Object.assign(v, { cat: x.cat, sub: x.sub, cnt: { n: 0, tot: 0 } });
+          visti.set(v.k, w);
+          livelli.push(w);
+        }
+        w.cnt.n++; w.cnt.tot += x.tot || 0;
+      }
+    }
+  }
+  const ORD_LIV = { macro: 0, cat: 1, sub: 2, grp: 3 };
+  function calcLivelli(q) {
+    const ql = nrm(q).trim();
+    if (!ql) return [];
+    return livelli.map(v => ({ v, s: voto(v.nome, ql) })).filter(o => o.s >= 0)
+      .sort((a, b) => a.s - b.s || ORD_LIV[a.v.liv] - ORD_LIV[b.v.liv] || b.v.cnt.tot - a.v.cnt.tot)
+      .slice(0, 8).map(o => o.v);
+  }
+  /* Scelto un livello: lo filtra la tendina categoria (che si allinea, cosi' si vede quale
+     filtro e' attivo e lo si toglie da li'), poi il ramo si apre e viene a schermo. La macro
+     nella tendina non c'e': si toglie il filtro e si apre lei. */
+  function vaiALivello(v) {
+    const card = inp.closest(".sez, .card");
+    sug.style.display = "none";
+    inp.value = "";
+    const val = v.liv === "macro" ? "" : v.val;
+    if (catSel) catSel.value = val;
+    applicaFiltroGerarchia(val);
+    if (!card) return;
+    const el = [...card.querySelectorAll("details")].find(d =>
+      v.liv === "macro" ? d.dataset.macro === v.nome
+      : v.liv === "cat" ? d.dataset.cat === v.nome
+      : v.liv === "sub" ? d.dataset.sub === v.nome && d.dataset.subCat === v.cat
+      : d.dataset.grp === v.nome && d.dataset.grpSub === v.sub && d.dataset.grpCat === v.cat);
+    if (!el) return;
+    for (let p = el; p && p !== card; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+    el.scrollIntoView({ block: "center" });
+  }
+
   /* hits: tutti i risultati che matchano, senza limite.
      selVal = valore grezzo del select ("", "cat:X", "sub:X:Y") */
   function calcHits(q, selVal) {
-    const ql = q ? q.toLowerCase() : "";
-    return idx.filter(x => {
+    const ql = nrm(q);
+    const hits = idx.filter(x => {
       const matchQ = !ql
-        || x.nome.toLowerCase().includes(ql)
-        || (x.fornitori && x.fornitori.some(f => f.toLowerCase().includes(ql)))
-        || x.cat.toLowerCase().includes(ql)
-        || x.sub.toLowerCase().includes(ql)
-        || (x.grp != null && x.grp.toLowerCase().includes(ql))
-        || (x.zona != null && x.zona.toLowerCase().includes(ql));
+        || nrm(x.nome).includes(ql)
+        || (x.fornitori && x.fornitori.some(f => nrm(f).includes(ql)))
+        || nrm(x.cat).includes(ql)
+        || nrm(x.sub).includes(ql)
+        || (x.grp != null && nrm(x.grp).includes(ql))
+        || (x.zona != null && nrm(x.zona).includes(ql));
       let matchSel = true;
       if (selVal && selVal.startsWith("cat:")) {
         matchSel = x.cat === selVal.slice(4);
@@ -1121,14 +1193,28 @@ function merceoAfter(mb) {
       }
       return matchQ && matchSel;
     });
+    /* prima gli articoli il cui NOME risponde meglio; a pari voto resta l'ordine di spesa */
+    const vn = x => { const v = voto(x.nome, ql); return v < 0 ? 9 : v; };
+    return hits.map((x, i) => ({ x, i, v: vn(x) })).sort((a, b) => a.v - b.v || a.i - b.i).map(o => o.x);
   }
 
   function aggiornaSug(q) {
     const selVal = catSel ? catSel.value : "";
     if (!q) { sug.style.display = "none"; return; }
     const hits = calcHits(q, selVal);
-    if (!hits.length) { sug.style.display = "none"; return; }
-    sug.innerHTML = hits.map((x, i) =>
+    const liv = calcLivelli(q);
+    if (!hits.length && !liv.length) { sug.style.display = "none"; return; }
+    const pm = (e, t) => (e ? e + " " : "") + esc(t);
+    sug.innerHTML = liv.map((v, i) =>
+      "<div data-l='" + i + "' style='padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--bd,#e5e7eb);"
+      + "border-left:3px solid var(--acc,#58a6ff);background:var(--panel,#0d1117)'>"
+      + "<div style='font-weight:700;font-size:13px'>" + pm(v.emo, v.nome)
+      + " <span style='font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;"
+      + "color:var(--acc,#58a6ff);margin-left:4px'>" + v.et + "</span></div>"
+      + "<div style='font-size:12px;color:var(--tx2);margin-top:2px'>"
+      + (v.path.length ? v.path.map(esc).join(" › ") + " · " : "")
+      + num(v.cnt.n) + (v.cnt.n === 1 ? " articolo" : " articoli") + " · " + eur(v.cnt.tot) + "</div></div>"
+    ).join("") + hits.map((x, i) =>
       "<div data-i='" + i + "' style='padding:8px 12px;cursor:pointer;"
       + "border-bottom:1px solid var(--bd,#e5e7eb)'>"
       + "<div style='font-weight:600;font-size:13px'>" + esc(x.nome) + "</div>"
@@ -1137,10 +1223,15 @@ function merceoAfter(mb) {
       + "</div></div>"
     ).join("");
     sug.style.display = "block";
+    sug.scrollTop = 0;
     /* Salva hits correnti sul nodo per il click */
     sug._hits = hits;
+    sug._liv = liv;
     sug.querySelectorAll("[data-i]").forEach(el => {
       el.onmousedown = e => { e.preventDefault(); mostra(sug._hits[+el.dataset.i]); };
+    });
+    sug.querySelectorAll("[data-l]").forEach(el => {
+      el.onmousedown = e => { e.preventDefault(); vaiALivello(sug._liv[+el.dataset.l]); };
     });
   }
 
