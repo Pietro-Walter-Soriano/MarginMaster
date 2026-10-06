@@ -40,7 +40,7 @@ git push origin main                                  # codice: pubblica da sé 
 - **Backup:** `backup_correzione.js` salva solo `correzione`; il resto dell'input umano no, e `data/backup/` è sullo stesso Pi.
 - Accessi: LV2/LV3 non cambiano da soli la password; `?tenant=` accettato da alcune API.
 - **In attesa di ok:** medie con UM miste (Acquisti, Confronto A/B, quantità Referenze); fix `check_periodo.js`.
-- Check rossi già prima: `check_tabelle`, `check_tracciabilita` (TABS con `00e0`), `smoke.js` (13 schede, incassi tolti con D-076): da riallineare.
+- Check rossi già prima: `check_tabelle`, `check_tracciabilita` (cerca «Tracciabilità» ma `views2.js` la scrive con l'escape à), `smoke.js` (13 schede, incassi tolti con D-076): da riallineare.
 - OMBRINA in due regole: decide la posizione. Base frutta e verdura = minimo (fragile → p10); L2 1,4% match sbagliati; `check_contratto.js` senza timeout.
 
 ## Credenziali e note a Walter
