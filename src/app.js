@@ -922,6 +922,27 @@ function codaIn(w) {
   } };
 }
 
+/* La cache del motore scaldata A FETTE, fra un frame e l'altro (06/10). Una forma testuale
+   costa ~0,4 ms e sui dati veri le forme sono migliaia: fatte tutte in un colpo dentro il
+   render, bloccavano l'apertura di Articoli per secondi (misurato su dati gonfiati: 291 ms
+   su 312 del render se ne andavano qui, con sole 675 forme). `fatto` arriva quando ogni
+   forma del periodo ha il suo esito: da li' codaIn e' solo una somma. */
+function codaScalda(w, fatto) {
+  if (!_mm || !_mmIdx) return false;
+  const da = [], visti = new Set();
+  for (const r of righeIn(w)) {
+    const desc = r.descrizione || r.prodotto, key = desc + "|" + r.unita;
+    if (!_mmCache.has(key) && !visti.has(key)) { visti.add(key); da.push([desc, r.unita]); }
+  }
+  let i = 0;
+  (function fetta() {
+    const t = Date.now();
+    while (i < da.length && Date.now() - t < 12) { matchDesc(da[i][0], da[i][1]); i++; }
+    if (i < da.length) setTimeout(fetta, 0); else if (fatto) fatto();
+  })();
+  return true;
+}
+
 /* costi del periodo riclassificati come li chiede il cliente:
    materie prime per categoria + fissi/personale/tassazione/ammortamenti */
 function costiCat(w) {
@@ -968,7 +989,7 @@ function serieMese(nMax) {
 window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
   range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
-  refAgg, costiCat, START, merceoAgg, merceoPerMacro, codaIn, matchDesc, ASSENTI, manca, haRicavi,
+  refAgg, costiCat, START, merceoAgg, merceoPerMacro, codaIn, codaScalda, matchDesc, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
   unitaRif, urChiave, UNITA_MACRO,
   SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,

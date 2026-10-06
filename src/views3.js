@@ -25,12 +25,13 @@ const RO_PRM = PUO_PRM ? "" : " readonly";
 V.referenze = function () {
   const r = M.range(0);
   const mb = merceoBlock(r);
-  const h = (mb.html || "") + codaBlock(r);
+  const h = (mb.html || "") + codaBlock();
 
   /* Esponi l'indice piatto globalmente: V.promemoria lo usa per recuperare cat/sub */
   window._MEDUZA_INDICE = mb.indice;
 
   return { html: h, after: function () {
+    codaAfter(r);
     const mba = merceoAfter(mb);
     /* Aggancia salvataggio base + click dettaglio su tutti gli elementi della card merceologia */
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
@@ -1370,7 +1371,31 @@ function emoMacroLab(k) {
    che non agganciano una referenza NON vengono indovinate: finiscono qui con il
    motivo. Un falso positivo sbaglia il food cost in silenzio, una riga in coda
    si vede. Ordinata per euro: chi la smaltisce parte da dove costa di piu'. */
-function codaBlock(r) {
+/* La coda si disegna VUOTA e si riempie dopo (06/10). Per contarla il motore deve leggere
+   ogni descrizione del periodo, e farlo dentro il render teneva ferma tutta la scheda
+   Articoli anche per chi la coda non la apre mai (e' chiusa di default). Ora la cache si
+   scalda a fette subito dopo il render (M.codaScalda) e il corpo si scrive quando la
+   sezione e' aperta E il motore ha finito: chi la apre subito vede "analizzo…" per poco. */
+function codaBlock() {
+  if (!M.codaScalda || !M.codaIn({ from: "9999-12-31", to: "9999-12-31" }).contatore) return "";
+  return V._sezApre("Coda righe non riconosciute", "motore di classificazione", "ar-coda")
+    + "<div data-coda-corpo><div class='hint' style='margin-top:8px'>Analizzo le descrizioni del periodo…</div></div>"
+    + V._sezChiude;
+}
+function codaAfter(r) {
+  const sez = document.getElementById("ar-coda");
+  const host = sez && sez.querySelector("[data-coda-corpo]");
+  if (!host) return;
+  let pronto = false;
+  const riempi = () => {
+    if (!pronto || !sez.open || !host.isConnected || host.dataset.pieno) return;
+    host.dataset.pieno = "1";
+    host.innerHTML = codaCorpo(r);
+  };
+  sez.addEventListener("toggle", riempi);
+  M.codaScalda(r, () => { pronto = true; riempi(); });
+}
+function codaCorpo(r) {
   const { voci, contatore: ct } = M.codaIn(r);
   if (!ct) return "";
 
@@ -1381,8 +1406,7 @@ function codaBlock(r) {
   const grave = copRef != null && copRef < 95;
   const soloMerce = ct.euro_merce != null && ct.euro_totali && ct.euro_merce < ct.euro_totali - 0.01;
 
-  let h = V._sezApre("Coda righe non riconosciute", "motore di classificazione", "ar-coda")
-    + "<div class='hint' style='margin-top:8px'>Righe di <b>merce</b> la cui descrizione non aggancia un articolo "
+  let h = "<div class='hint' style='margin-top:8px'>Righe di <b>merce</b> la cui descrizione non aggancia un articolo "
     + "in tassonomia. Non vengono indovinate: restano qui finché qualcuno aggiunge l'alias. "
     + "Utenze e servizi non compaiono: sono già classificati dal fornitore e non hanno "
     + "un articolo da trovare.</div>";
@@ -1411,7 +1435,7 @@ function codaBlock(r) {
 
   if (!voci.length) {
     h += "<div class='hint' style='margin-top:12px'>Nessuna riga in coda nel periodo.</div>";
-    return h + V._sezChiude;
+    return h;
   }
 
   const maxE = voci[0].euro;
@@ -1433,7 +1457,7 @@ function codaBlock(r) {
     h += "<div class='hint'>Mostrate le prime 25 di " + num(voci.length)
       + " per valore.</div>";
 
-  return h + V._sezChiude;
+  return h;
 }
 
 /* ================================================================ COSTI */

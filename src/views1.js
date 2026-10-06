@@ -84,13 +84,22 @@ V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
  * blocco `[data-fisso]` della sezione (la ricerca del Confronto prezzi). Mai oltre il fondo
  * della tabella. La stessa misura posiziona titoli e blocchi fissi sotto la barra. */
 (function () {
-  const largo = window.matchMedia("(min-width:861px)");
+  /* senza matchMedia (jsdom dei check) si resta fermi: nessun errore che fermi le viste */
+  const largo = window.matchMedia ? window.matchMedia("(min-width:861px)") : { matches: false };
   let inCoda = false;
   function giu(el, px) {                      // px dal bordo alto della finestra, o 0
     const v = px ? "translateY(" + px + "px)" : "";
     if (el._dy === px) return;
     el._dy = px;
     for (const th of el.tHead.querySelectorAll("th")) th.style.transform = v;
+  }
+  /* Linea sotto cio' che resta fermo sopra la tabella, per lo `sticky` vero: misure di
+     altezza, non di posizione, perche' `top` vale per tutto lo scorrimento. */
+  function lineaFissa(t, barra) {
+    const sez = t.closest(".sez[open]");
+    if (!sez) return barra;
+    const sm = sez.querySelector(":scope>summary"), f = sez.querySelector("[data-fisso]");
+    return barra + (sm ? sm.offsetHeight : 0) + (f && !f.contains(t) ? f.offsetHeight : 0);
   }
   function aggiorna() {
     inCoda = false;
@@ -107,6 +116,19 @@ V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
     const vh = window.innerHeight;
     for (const t of document.querySelectorAll("table.rsp")) {
       if (!t.tHead) continue;
+      /* Tabella che sta nella sua larghezza (06/10): lo scorrimento laterale non serve, `.tw`
+         torna `overflow:visible` e l'intestazione e' `sticky` vera, mossa dal browser senza
+         il frame di ritardo del translateY (che "laggava"). Il translateY resta solo per le
+         tabelle piu' larghe dello schermo, dove `.tw` deve scorrere di lato. */
+      const tw = t.parentElement && t.parentElement.closest(".tw");
+      const ferma = !!(largo.matches && tw && t.offsetWidth <= tw.clientWidth + 1);
+      if (tw && tw.classList.contains("tw-ferma") !== ferma) tw.classList.toggle("tw-ferma", ferma);
+      if (ferma) {
+        giu(t, 0);
+        const top = lineaFissa(t, Math.max(0, barra)) + "px";
+        if (t.style.getPropertyValue("--th-top") !== top) t.style.setProperty("--th-top", top);
+        continue;
+      }
       const r = t.getBoundingClientRect();
       if (!largo.matches || r.bottom < 0 || r.top > vh || !r.height) { giu(t, 0); continue; }
       let linea = barra;
