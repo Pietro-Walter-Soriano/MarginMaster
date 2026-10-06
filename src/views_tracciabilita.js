@@ -141,6 +141,39 @@ function mostraWarn(messaggio, onForza) {
 /* Formatta data YYYY-MM-DD → gg/mm/aaaa per display */
 function fData(s) { return dIT(s); }
 
+/* Modalità di conservazione e abbattimento di una scheda (06/10). Tre modalità: +2, -18 e
+ * temperatura ambiente ("amb"). L'abbattimento è una scelta per il +2, obbligato per il -18,
+ * escluso a temperatura ambiente — la stessa regola di normConservazione nelle API, che resta
+ * l'ultima parola. Le API mandano `abbattimento` già risolto anche per le schede vecchie. */
+function consDi(sc) {
+  var c = sc && sc.conservazione;
+  var cons = c === "-18" ? "-18" : c === "amb" ? "amb" : "+2";
+  var abb = cons === "-18" ? true : cons === "amb" ? false : !!(sc && sc.abbattimento);
+  return { cons: cons, abb: abb };
+}
+var CONS_TESTO = { "+2": "+2°C", "-18": "-18°C", "amb": "T. ambiente" };
+/* Bottone della modalità nel form, scelto o no */
+function stileCons(on) {
+  return "display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;"
+    + "font-size:13px;font-weight:600;user-select:none;transition:border .1s;"
+    + (on ? "border:2px solid var(--acc);background:rgba(88,166,255,.13);color:var(--tx)"
+          : "border:2px solid var(--line);background:var(--panel);color:var(--tx2)");
+}
+function notaAbb(cons) {
+  return cons === "-18" ? "(obbligatorio a -18°C: si abbatte prima di congelare)"
+    : cons === "amb" ? "(non previsto a temperatura ambiente)"
+    : "(scegli se il preparato a +2°C passa dall'abbattitore)";
+}
+function consPill(sc) {
+  var k = consDi(sc);
+  var col = k.cons === "-18" ? ["rgba(88,166,255,.15)", "var(--acc)", "rgba(88,166,255,.3)"]
+    : k.cons === "amb" ? ["rgba(210,153,34,.15)", "var(--warn)", "rgba(210,153,34,.3)"]
+    : ["rgba(63,185,80,.15)", "var(--ok)", "rgba(63,185,80,.3)"];
+  return "<span style='display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;"
+    + "background:" + col[0] + ";color:" + col[1] + ";border:1px solid " + col[2] + "'>" + CONS_TESTO[k.cons] + "</span>"
+    + (k.abb ? "<div style='font-size:11px;color:var(--tx2);margin-top:2px;white-space:nowrap'>abbattuto</div>" : "");
+}
+
 /* Calcola il prossimo identificativo di lotto disponibile per un dato nome e data.
  * Se non ci sono lotti per quella data/nome restituisce "026-23-09, NOME".
  * Se ci sono già N lotti per quella stessa data (es. base, (2), (3)... (7)), restituisce "(8)". */
@@ -225,6 +258,7 @@ V.tracciabilita = function () {
       + "<input type='text' id='tr-q' value='" + esc(s.q) + "' placeholder='es. Brodo' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'></div>";
     h += "<div style='display:flex;gap:6px;padding-bottom:1px'>"
       + "<button id='tr-cerca' style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 14px;background:var(--panel2);color:var(--tx);cursor:pointer'>Cerca</button>"
+      + "<button id='tr-abbatt' title='Scheda di controllo prodotti abbattuti e stoccati, da stampare' style='font:inherit;border:1px solid var(--acc);border-radius:6px;padding:6px 14px;background:rgba(88,166,255,.08);color:var(--acc);cursor:pointer'>🧊 Scheda abbattimento</button>"
       + (SCRIVE ? "<button id='tr-nuova' style='font:inherit;border:0;border-radius:6px;padding:6px 14px;background:var(--acc);color:var(--su-acc,#06101d);font-weight:600;cursor:pointer'>+ Nuova scheda</button>" : "")
       + "</div>";
     h += "</div>";
@@ -267,9 +301,6 @@ V.tracciabilita = function () {
             + sc.allergeni.map(function(k) { return allergPill(k, 20); }).join("")
             + "</div></details>"
           : "<span class='p' style='font-size:12px'>—</span>";
-        var consPill = sc.conservazione === "-18"
-          ? "<span style='display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:rgba(88,166,255,.15);color:var(--acc);border:1px solid rgba(88,166,255,.3)'>-18°C</span>"
-          : "<span style='display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:rgba(63,185,80,.15);color:var(--ok);border:1px solid rgba(63,185,80,.3)'>+2°C</span>";
         var tdS = "padding:10px 14px;vertical-align:middle";
         var trStyle = "border-bottom:1px solid var(--line);cursor:pointer";
 
@@ -277,7 +308,7 @@ V.tracciabilita = function () {
           + "<td data-lab='Prodotto' style='" + tdS + ";font-weight:600'>" + esc(sc.nome) + "</td>"
           + "<td data-lab='Ultimo lotto' style='" + tdS + "'><code style='font-size:12px'>" + esc(sc.lotto_interno) + "</code></td>"
           + "<td data-lab='Data prep.' style='" + tdS + ";white-space:nowrap'>" + fData(sc.data_prep) + "</td>"
-          + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill + "</td>"
+          + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill(sc) + "</td>"
           + "<td data-lab='Allergeni' style='" + tdS + "'>" + all + "</td>"
           + "<td data-lab='Ingredienti' style='" + tdS + ";text-align:center'>" + (sc.num_ingredienti || 0) + "</td>"
           + "<td data-lab='Azioni' style='" + tdS + ";white-space:nowrap'>"
@@ -356,15 +387,12 @@ V.tracciabilita = function () {
               + sc.allergeni.map(function(k) { return allergPill(k, 20); }).join("")
               + "</div></details>"
             : "<span style='font-size:12px;color:var(--tx2)'>—</span>";
-          var consPill = sc.conservazione === "-18"
-            ? "<span style='display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:rgba(88,166,255,.15);color:var(--acc);border:1px solid rgba(88,166,255,.3)'>-18°C</span>"
-            : "<span style='display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:rgba(63,185,80,.15);color:var(--ok);border:1px solid rgba(63,185,80,.3)'>+2°C</span>";
           var tdS = "padding:10px 14px;vertical-align:middle";
           return "<tr data-tr-apri='" + sc.id + "' style='border-bottom:1px solid var(--line);cursor:pointer'>"
             + "<td data-lab='Lotto' style='" + tdS + "'><code style='font-size:12px'>" + esc(sc.lotto_interno) + "</code></td>"
             + "<td data-lab='Prodotto' style='" + tdS + ";font-weight:600'>" + esc(sc.nome) + "</td>"
             + "<td data-lab='Data' style='" + tdS + ";white-space:nowrap'>" + fData(sc.data_prep) + "</td>"
-            + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill + "</td>"
+            + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill(sc) + "</td>"
             + "<td data-lab='Allergeni' style='" + tdS + "'>" + allCell + "</td>"
             + "<td data-lab='Ingredienti' style='" + tdS + ";text-align:center'>" + (sc.num_ingredienti || 0) + "</td>"
             + "<td data-lab='Ultima modifica' style='" + tdS + ";white-space:nowrap;font-size:12px'>"
@@ -473,6 +501,11 @@ V.tracciabilita = function () {
         var btnCerca = document.getElementById("tr-cerca");
         if (btnCerca) btnCerca.onclick = cerca;
 
+        /* Il foglio parte dagli ultimi 7 giorni: è un registro di cucina, non un archivio.
+           Il periodo si cambia nel foglio stesso. */
+        var btnAbb = document.getElementById("tr-abbatt");
+        if (btnAbb) btnAbb.onclick = function() { stampaAbbattimento(); };
+
         var btnNuova = document.getElementById("tr-nuova");
         if (btnNuova) btnNuova.onclick = function() { apriForm(null); };
 
@@ -561,7 +594,8 @@ function formScheda(id) {
   var nome        = sc ? sc.nome         : "";
   var dataPrep    = sc ? sc.data_prep    : isoD(new Date());
   var lotto       = sc ? sc.lotto_interno : "";
-  var consSc      = sc && sc.conservazione === "-18" ? "-18" : "+2";
+  var consK       = consDi(sc);
+  var consSc      = consK.cons;
   var note        = sc ? (sc.note || "")  : "";
   var allergeniSc = sc ? (sc.allergeni || []) : [];
   var ingredienti = sc ? (sc.ingredienti || []) : [];
@@ -584,21 +618,22 @@ function formScheda(id) {
     + "<input id='tr-lotto' type='text' value='" + esc(lotto) + "' placeholder='026-20-09, NOME PRODOTTO' "
     + "style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);color:var(--tx);font-family:monospace'></div>";
   h += "</div>";
-  /* Conservazione (+2°C o -18°C) */
-  var stileConsSel = "border:2px solid var(--acc);background:rgba(88,166,255,.13);color:var(--tx)";
-  var stileConsOff = "border:2px solid var(--line);background:var(--panel);color:var(--tx2)";
+  /* Conservazione (+2°C, -18°C, temperatura ambiente) e abbattimento (06/10): l'abbattimento
+     non è più solo del -18. Per il +2 si sceglie; per il -18 è obbligato, per l'ambiente
+     escluso — la casella lo mostra spuntata o spenta, e le API applicano comunque la regola. */
   h += "<div style='margin-bottom:14px'>"
     + "<label style='font-size:12px;color:var(--tx2);display:block;margin-bottom:6px'>Modalità di conservazione *</label>"
     + "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center'>"
-    + "<label id='tr-lbl-cons-p2' style='display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;user-select:none;transition:border .1s;"
-    + (consSc === "+2" ? stileConsSel : stileConsOff) + "'>"
-    + "<input type='radio' name='tr-cons' id='tr-cons-p2' value='+2'" + (consSc === "+2" ? " checked" : "") + " style='display:none'>"
-    + "❄️ a +2°C</label>"
-    + "<label id='tr-lbl-cons-m18' style='display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;user-select:none;transition:border .1s;"
-    + (consSc === "-18" ? stileConsSel : stileConsOff) + "'>"
-    + "<input type='radio' name='tr-cons' id='tr-cons-m18' value='-18'" + (consSc === "-18" ? " checked" : "") + " style='display:none'>"
-    + "🧊 a -18°C (abbattimento)</label>"
+    + [["+2", "p2", "❄️ a +2°C"], ["-18", "m18", "🧊 a -18°C"], ["amb", "amb", "🌡️ a temperatura ambiente"]].map(function(o) {
+        return "<label id='tr-lbl-cons-" + o[1] + "' data-cons='" + o[0] + "' style='" + stileCons(consSc === o[0]) + "'>"
+          + "<input type='radio' name='tr-cons' id='tr-cons-" + o[1] + "' value='" + o[0] + "'" + (consSc === o[0] ? " checked" : "")
+          + " style='display:none'>" + o[2] + "</label>";
+      }).join("")
     + "</div>"
+    + "<label id='tr-lbl-abb' style='display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;cursor:pointer'>"
+    + "<input type='checkbox' id='tr-abb'" + (consK.abb ? " checked" : "") + (consSc !== "+2" ? " disabled" : "") + ">"
+    + "<span>Passa dall'abbattimento</span>"
+    + "<span id='tr-abb-nota' style='font-size:12px;color:var(--tx2)'>" + notaAbb(consSc) + "</span></label>"
     + "</div>";
 
   h += "<div style='margin-bottom:14px'><label style='font-size:12px;color:var(--tx2)'>Note</label><br>"
@@ -714,7 +749,7 @@ function firmaScheda(sc) {
  * schermo e' gergo nostro, non italiano. */
 var CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno",
-  note: "Note", allergeni: "Allergeni", conservazione: "Conservazione",
+  note: "Note", allergeni: "Allergeni", conservazione: "Conservazione", abbattimento: "Abbattimento",
   ingredienti: "Numero di ingredienti", password: "Password", livello: "Livello",
   attivo: "Attivo", username: "Utente", prezzo: "Prezzo", unita: "Unità", nota: "Promemoria",
 };
@@ -852,27 +887,26 @@ function agganciForm(apriForm) {
     }
   }
 
-  /* Toggle conservazione */
-  var radP2 = document.getElementById("tr-cons-p2");
-  var radM18 = document.getElementById("tr-cons-m18");
-  var lblP2 = document.getElementById("tr-lbl-cons-p2");
-  var lblM18 = document.getElementById("tr-lbl-cons-m18");
-
+  /* Toggle conservazione: la casella dell'abbattimento segue la modalità. Tornando al +2 si
+     riparte da "no": la spunta obbligata del -18 non deve restare come scelta fatta. */
+  var cbAbb = document.getElementById("tr-abb");
+  var notaAbbEl = document.getElementById("tr-abb-nota");
   function impostaCons(val) {
-    var stileConsSel = "border:2px solid var(--acc);background:rgba(88,166,255,.13);color:var(--tx)";
-    var stileConsOff = "border:2px solid var(--line);background:var(--panel);color:var(--tx2)";
-    if (val === "-18") {
-      if (radM18) radM18.checked = true;
-      if (lblM18) lblM18.style.cssText = "display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;user-select:none;transition:border .1s;" + stileConsSel;
-      if (lblP2)  lblP2.style.cssText  = "display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;user-select:none;transition:border .1s;" + stileConsOff;
-    } else {
-      if (radP2) radP2.checked = true;
-      if (lblP2)  lblP2.style.cssText  = "display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;user-select:none;transition:border .1s;" + stileConsSel;
-      if (lblM18) lblM18.style.cssText = "display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;user-select:none;transition:border .1s;" + stileConsOff;
+    document.querySelectorAll("label[data-cons]").forEach(function(l) {
+      var on = l.dataset.cons === val;
+      l.style.cssText = stileCons(on);
+      var r = l.querySelector("input"); if (r) r.checked = on;
+    });
+    if (cbAbb) {
+      if (val === "-18") cbAbb.checked = true;
+      else if (val === "amb" || cbAbb.disabled) cbAbb.checked = false;
+      cbAbb.disabled = val !== "+2";
     }
+    if (notaAbbEl) notaAbbEl.textContent = notaAbb(val);
   }
-  if (lblP2) lblP2.onclick = function() { impostaCons("+2"); };
-  if (lblM18) lblM18.onclick = function() { impostaCons("-18"); };
+  document.querySelectorAll("label[data-cons]").forEach(function(l) {
+    l.onclick = function(e) { e.preventDefault(); impostaCons(l.dataset.cons); };
+  });
 
   sec.querySelectorAll(".tr-allerg").forEach(function(cb) {
     var lbl = cb.parentElement;
@@ -1126,13 +1160,16 @@ function agganciForm(apriForm) {
       sec.querySelectorAll(".tr-allerg:checked").forEach(function(cb) {
         allergeni.push(cb.value);
       });
-      var radConsM18 = document.getElementById("tr-cons-m18");
-      var conservazione = (radConsM18 && radConsM18.checked) ? "-18" : "+2";
+      var radCons = sec.querySelector("input[name='tr-cons']:checked");
+      var conservazione = radCons ? radCons.value : "+2";
+      var cbAbbS = document.getElementById("tr-abb");
+      var abbattimento = conservazione === "-18" || (conservazione === "+2" && !!(cbAbbS && cbAbbS.checked));
       salvaBtn.disabled = true;
       salvaBtn.textContent = "Salvo…";
       var idCorr = s.idForm;
       var body = { nome: nome, data_prep: dataPrep, note: note || null,
-                   ingredienti: ingredienti, allergeni: allergeni, conservazione: conservazione };
+                   ingredienti: ingredienti, allergeni: allergeni, conservazione: conservazione,
+                   abbattimento: abbattimento };
       if (lotto) body.lotto_interno = lotto;
       /* Versione letta all'apertura (D-067): se un altro dispositivo ha salvato nel
          frattempo il server risponde 409 invece di sovrascrivere il suo lavoro. */
@@ -1347,10 +1384,11 @@ function stampaScheda(id) {
         + "<tr><td><b>Prodotto:</b></td><td>" + esc(sc.nome) + "</td></tr>"
         + "<tr><td><b>Lotto interno:</b></td><td style='font-family:monospace'>" + esc(sc.lotto_interno) + "</td></tr>"
         + "<tr><td><b>Conservazione:</b></td><td>"
-        + (sc.conservazione === "-18"
+        + (consDi(sc).cons === "-18"
             ? "da conservare a -18°C e decongelare a temperature controllata"
-            : "+2°C")
+            : consDi(sc).cons === "amb" ? "a temperatura ambiente" : "+2°C")
         + "</td></tr>"
+        + "<tr><td><b>Abbattimento:</b></td><td>" + (consDi(sc).abb ? "sì" : "no") + "</td></tr>"
         + (sc.note ? "<tr><td><b>Note:</b></td><td>" + esc(sc.note) + "</td></tr>" : "")
         + "</tbody></table>"
         + "<table>"
@@ -1391,13 +1429,157 @@ function stampaScheda(id) {
     .catch(function(e) { alert("Errore caricamento scheda: " + e.message); });
 }
 
+/* ================================================= SCHEDA ABBATTIMENTO (06/10) */
+/* «Scheda di controllo prodotti abbattuti e stoccati», come il modulo cartaceo del cliente:
+ * una riga per ogni preparato del periodo che passa dall'abbattimento. Dalla scheda del
+ * preparato vengono nome, lotto e materie prime, data di abbattimento (= preparazione) e
+ * scadenza; restano VUOTI, da scrivere a mano, numero di pezzi, ora di inizio, data e ora di
+ * fine abbattimento. La FASE 2 (surgelamento) si compila solo per i -18; per gli altri la
+ * cella è barrata. Scadenze con le stesse regole proposte dall'etichetta (GIORNI_SCADENZA). */
+function stampaAbbattimento(dal0, al0) {
+  var win = window.open("", "_blank", "width=1200,height=760");
+  if (!win) { alert("Abilita i popup per stampare la scheda di abbattimento."); return; }
+  var oggi = isoD(new Date());
+  var dal = dal0 || sommaGiorni(oggi, -6), al = al0 || oggi;
+  var doc = win.document;
+  doc.open();
+  doc.write("<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'>"
+    + "<title>Scheda di controllo prodotti abbattuti e stoccati</title><style>"
+    + "@page{size:A4 landscape;margin:8mm}"
+    + "*{box-sizing:border-box}"
+    + "body{margin:0;padding:14px;font-family:'Times New Roman',Times,serif;color:#000;background:#fff}"
+    + ".barra{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:10px 0 14px;font-family:Arial,sans-serif;font-size:13px}"
+    + ".barra label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#555}"
+    + ".barra input{font:inherit;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:4px}"
+    + ".barra button{font:inherit;padding:7px 14px;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer}"
+    + ".barra .primario{background:#111;border-color:#111;color:#fff;font-weight:600}"
+    + ".barra .stato{font-size:12px;color:#666}"
+    + "table{width:100%;border-collapse:collapse}"
+    + ".testa td{border:1.5px solid #000;height:22mm}"
+    + ".testa .tit{text-align:center;font-size:24pt;font-weight:bold;font-style:italic}"
+    + ".testa .lat{width:15%;text-align:center;font-family:Arial,sans-serif;font-size:9pt}"
+    + ".testa .pic{width:8%;text-align:center;font-family:Arial,sans-serif;font-size:8.5pt}"
+    + ".periodo{margin:8px 0 6px;font-family:Arial,sans-serif;font-size:10pt}"
+    + ".reg th,.reg td{border:1px solid #000;padding:4px 5px;vertical-align:middle}"
+    + ".reg th{background:#d9e1f2;font-weight:normal;font-size:8.5pt;text-transform:uppercase;text-align:center;line-height:1.2}"
+    + ".reg th.fase{background:#4472c4;color:#fff;font-weight:bold;font-size:12pt;padding:2px}"
+    + ".reg td{font-size:10pt;height:13mm;text-align:center}"
+    + ".reg td.prod{text-align:left;font-weight:bold}"
+    + ".reg td.id{text-align:left;font-size:8.5pt;line-height:1.25}"
+    + ".reg td.na{background:#f0f0f0;color:#888}"
+    + "@media print{body{padding:0}.barra{display:none}}"
+    + "</style></head><body>"
+    + "<div class='barra'>"
+    + "<label>Dal<input type='date' id='ab-dal' value='" + esc(dal) + "'></label>"
+    + "<label>Al<input type='date' id='ab-al' value='" + esc(al) + "'></label>"
+    + "<button id='ab-agg'>Aggiorna</button>"
+    + "<button id='ab-stampa' class='primario'>Stampa</button>"
+    + "<button id='ab-chiudi'>Chiudi</button>"
+    + "<span class='stato' id='ab-stato'></span>"
+    + "</div><div id='ab-foglio'></div></body></html>");
+  doc.close();
+
+  var stato = doc.getElementById("ab-stato"), foglio = doc.getElementById("ab-foglio");
+  doc.getElementById("ab-stampa").onclick = function() { win.print(); };
+  doc.getElementById("ab-chiudi").onclick = function() { win.close(); };
+  doc.getElementById("ab-agg").onclick = function() {
+    carica(doc.getElementById("ab-dal").value, doc.getElementById("ab-al").value);
+  };
+
+  /* Tutte le pagine dell'elenco nel periodo (l'API ne dà 50 per volta), poi il dettaglio delle
+     sole schede abbattute: le materie prime con i loro lotti stanno solo lì. */
+  function elenco(d, a, pagina, acc) {
+    var url = "/api/preparazioni?pagina=" + pagina + (d ? "&dal=" + encodeURIComponent(d) : "")
+      + (a ? "&al=" + encodeURIComponent(a) : "");
+    return apiFetch(url).then(function(r) {
+      var tutte = acc.concat(r.schede || []);
+      var per = r.per_pagina || 50;
+      return (r.schede || []).length === per && tutte.length < (r.totale || 0)
+        ? elenco(d, a, pagina + 1, tutte) : tutte;
+    });
+  }
+  function carica(d, a) {
+    if (d && a && d > a) { stato.textContent = "La data «Dal» viene dopo «Al»."; return; }
+    stato.textContent = "Carico le schede…";
+    elenco(d, a, 1, [])
+      .then(function(schede) {
+        var abb = schede.filter(function(sc) { return consDi(sc).abb; });
+        return Promise.all(abb.map(function(sc) {
+          return apiFetch("/api/preparazione?id=" + sc.id).then(function(x) { return x.scheda; });
+        }));
+      })
+      .then(function(det) {
+        if (win.closed) return;
+        det.sort(function(x, y) {
+          return x.data_prep < y.data_prep ? -1 : x.data_prep > y.data_prep ? 1
+            : String(x.creato || "") < String(y.creato || "") ? -1 : 1;
+        });
+        foglio.innerHTML = foglioAbbattimento(det, d, a);
+        stato.textContent = det.length
+          ? det.length + (det.length === 1 ? " preparato abbattuto" : " preparati abbattuti") + " nel periodo"
+          : "Nessun preparato con abbattimento nel periodo: il foglio resta da compilare a mano.";
+      })
+      .catch(function(e) { stato.textContent = "Errore: " + e.message; });
+  }
+  carica(dal, al);
+  win.focus();
+}
+
+function foglioAbbattimento(schede, dal, al) {
+  var VUOTE = 4;                         // righe in bianco in fondo, per ciò che si aggiunge a mano
+  var riga = function(sc) {
+    var k = consDi(sc), prep = String(sc.data_prep || "").slice(0, 10);
+    var mp = (sc.ingredienti || []).map(function(i) {
+      return esc(i.descrizione || "") + (i.lotto_fornitore ? " — lotto " + esc(i.lotto_fornitore) : "");
+    });
+    var f2 = k.cons === "-18";
+    return "<tr>"
+      + "<td class='prod'>" + esc(sc.nome || "") + "</td>"
+      + "<td class='id'>Lotto interno <b>" + esc(sc.lotto_interno || "") + "</b>"
+      + (mp.length ? "<br>" + mp.join("<br>") : "") + "</td>"
+      + "<td></td>"
+      + "<td>" + esc(fData(sommaGiorni(prep, GIORNI_SCADENZA["+2"]))) + "</td>"
+      + "<td>" + esc(fData(prep)) + "</td>"
+      + "<td></td><td></td>"
+      + (f2 ? "<td>" + esc(fData(prep)) + "</td><td>" + esc(fData(sommaGiorni(prep, GIORNI_SCADENZA["-18"]))) + "</td>"
+            : "<td class='na'>—</td><td class='na'>—</td>")
+      + "</tr>";
+  };
+  var vuota = "<tr>" + new Array(10).join("<td></td>") + "</tr>";
+  return "<table class='testa'><tr>"
+    + "<td class='lat'>SERTOURIST SRL<br>TUKA BEACH</td>"
+    + "<td class='tit'>Scheda di controllo prodotti abbattuti e stoccati</td>"
+    + "<td class='pic'>Ed. 01<br>Rev. 00</td>"
+    + "<td class='pic'>Stampata il<br>" + esc(fData(isoD(new Date()))) + "</td>"
+    + "</tr></table>"
+    + "<div class='periodo'>Periodo: " + (dal ? "dal " + esc(fData(dal)) + " " : "") + (al ? "al " + esc(fData(al)) : "")
+    + " &nbsp;·&nbsp; la FASE 2 si compila solo per i prodotti a -18°C</div>"
+    + "<table class='reg'><thead>"
+    + "<tr><th class='fase' style='width:13%'>FASE 1</th>"
+    + "<th rowspan='2' style='width:19%'>Identificazione del prodotto abbattuto tramite fattura o documento di trasporto</th>"
+    + "<th rowspan='2' style='width:8%'>N° pezzi (o peso complessivo) del prodotto abbattuto</th>"
+    + "<th rowspan='2' style='width:9%'>Data scadenza del prodotto abbattuto</th>"
+    + "<th rowspan='2' style='width:9%'>Data abbattimento</th>"
+    + "<th rowspan='2' style='width:9%'>Ora inizio abbattimento</th>"
+    + "<th rowspan='2' style='width:10%'>Data e ora fine abbattimento</th>"
+    + "<th class='fase' style='width:12%'>FASE 2</th>"
+    + "<th rowspan='2' style='width:11%'>Data di scadenza del prodotto surgelato</th></tr>"
+    + "<tr><th>Tipo di prodotto abbattuto</th>"
+    + "<th>Data del surgelamento del prodotto nel congelatore a -20°C</th></tr>"
+    + "</thead><tbody>"
+    + schede.map(riga).join("") + new Array(VUOTE + 1).join(vuota)
+    + "</tbody></table>";
+}
+
 /* ============================================================ STAMPA ETICHETTA */
 /* Etichetta da applicare al contenitore: non il Mod 9.01, solo i dati che servono in
  * cella/frigo. Formato 62×100 mm (Brother QL: rotolo continuo 62 mm o fustellate
  * DK-11202): se cambia l'etichettatrice si tocca solo ETICHETTA_MM, il testo si adatta. */
 var ETICHETTA_MM = { w: 62, h: 100 };
-/* Scadenza proposta: giorni dalla data di preparazione, per modalità di conservazione */
-var GIORNI_SCADENZA = { "+2": 3, "-18": 12 };
+/* Scadenza proposta: giorni dalla data di preparazione, per modalità di conservazione.
+ * Temperatura ambiente: nessuna regola data dal cliente, si propone come il +2 e si corregge
+ * a mano sull'etichetta. */
+var GIORNI_SCADENZA = { "+2": 3, "-18": 12, "amb": 3 };
 
 /* Somma giorni a una data YYYY-MM-DD in UTC: niente slittamenti di fuso o ora legale */
 function sommaGiorni(iso, n) {
@@ -1420,9 +1602,9 @@ function stampaEtichetta(id) {
 }
 
 function scriviEtichetta(win, sc) {
-  var m18 = sc.conservazione === "-18";
+  var ck = consDi(sc), m18 = ck.cons === "-18";
   var prep = String(sc.data_prep || "").slice(0, 10);
-  var giorni = GIORNI_SCADENZA[m18 ? "-18" : "+2"];
+  var giorni = GIORNI_SCADENZA[ck.cons];
   var W = ETICHETTA_MM.w, H = ETICHETTA_MM.h;
   /* Chiave sconosciuta stampata com'è: un allergene non si scarta mai in silenzio */
   var allergeni = (sc.allergeni || []).map(function(k) { return ALLERG_MAP[k] ? ALLERG_MAP[k].lab : k; });
@@ -1461,12 +1643,15 @@ function scriviEtichetta(win, sc) {
     + "@media print{body{background:#fff}.barra{display:none}.et{margin:0;box-shadow:none}}"
     + "</style></head><body>"
     + "<div class='barra'>"
-    + "<label>Data abbattimento<input type='date' id='in-abb' value='" + esc(prep) + "' min='" + esc(prep) + "'></label>"
+    /* Senza abbattimento la data resta, vuota e nascosta: l'etichetta non stampa la riga */
+    + "<label" + (ck.abb ? "" : " hidden") + ">Data abbattimento<input type='date' id='in-abb' value='" + (ck.abb ? esc(prep) : "")
+    + "' min='" + esc(prep) + "'></label>"
     + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
     + "<button id='b-stampa' class='primario'>Stampa etichetta</button>"
     + "<button id='b-chiudi'>Chiudi</button>"
     + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
-    + (m18 ? " (conservazione a -18°C)" : "") + ". Le due date si possono correggere prima di stampare.</div>"
+    + (m18 ? " (conservazione a -18°C)" : ck.cons === "amb" ? " (temperatura ambiente: verifica la data)" : "")
+    + ". Le date si possono correggere prima di stampare.</div>"
     + "<div class='avviso' id='avviso' hidden>Il testo non entra nell'etichetta nemmeno al carattere minimo: controlla l'anteprima prima di stampare.</div>"
     + "</div>"
     + "<div class='et' id='et'>"
@@ -1474,7 +1659,7 @@ function scriviEtichetta(win, sc) {
     + "<div class='lotto'>Lotto: <b>" + esc(sc.lotto_interno || "") + "</b></div>"
     + "<table class='date'><tbody>"
     + "<tr><td>Preparazione</td><td>" + esc(fData(prep)) + "</td></tr>"
-    + "<tr><td>Abbattimento</td><td id='v-abb'></td></tr>"
+    + (ck.abb ? "<tr><td>Abbattimento</td><td id='v-abb'></td></tr>" : "")
     + "<tr class='scad'><td>Scadenza</td><td id='v-scad'></td></tr>"
     + "</tbody></table>"
     + "<div class='sez'>Allergeni: " + (allergeni.length
@@ -1482,7 +1667,7 @@ function scriviEtichetta(win, sc) {
         : "nessuno dichiarato") + "</div>"
     + "<div class='sez cons'>" + (m18
         ? "Conservare a -18°C, una volta decongelato conservare a +2°C per max 24 ore"
-        : "Conservare a +2°C") + "</div>"
+        : ck.cons === "amb" ? "Conservare a temperatura ambiente" : "Conservare a +2°C") + "</div>"
     + (m18 ? "<div class='dec'>Data decongelamento:<span></span></div>" : "")
     + "</div>"
     + "</body></html>");
@@ -1493,7 +1678,8 @@ function scriviEtichetta(win, sc) {
   /* Data svuotata = riga da compilare a mano, non un trattino */
   function dataEt(v) { return v ? esc(fData(v)) : "<span class='vuoto'></span>"; }
   function aggiorna() {
-    doc.getElementById("v-abb").innerHTML = dataEt(inAbb.value);
+    var vAbb = doc.getElementById("v-abb");
+    if (vAbb) vAbb.innerHTML = dataEt(inAbb.value);
     doc.getElementById("v-scad").innerHTML = dataEt(inScad.value);
     /* Il testo scende finché ci sta tutto: un allergene tagliato in fondo non si deve stampare */
     for (var pt = 11; pt >= 6; pt -= 0.5) {

@@ -20,7 +20,8 @@
 const A = require("./_lib/auth.js");
 const DB = require("./_lib/db.js");
 const AUD = require("./_lib/audit.js");
-const { VERSIONE_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti } = require("./_lib/prep.js");
+const { VERSIONE_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti,
+  normConservazione } = require("./_lib/prep.js");
 
 const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 
@@ -82,13 +83,14 @@ module.exports = async function preparazioni(req, res) {
       const res2 = await p.query(
         `SELECT p.id, p.lotto_interno, p.nome, p.data_prep, p.note, p.chi, p.creato,
                 p.modificato, p.modificato_da, p.allergeni, p.conservazione,
+                COALESCE(p.abbattimento, p.conservazione = '-18') AS abbattimento,   -- vedi ABBATTIMENTO_SQL
                 count(i.n)::int AS num_ingredienti
          FROM preparazione p
          LEFT JOIN preparazione_ingrediente i
            ON (i.tenant_id = p.tenant_id AND i.preparazione_id = p.id)
          WHERE p.tenant_id=$1${where}
          GROUP BY p.id, p.lotto_interno, p.nome, p.data_prep, p.note, p.chi, p.creato,
-                  p.modificato, p.modificato_da, p.allergeni, p.conservazione
+                  p.modificato, p.modificato_da, p.allergeni, p.conservazione, p.abbattimento
          ORDER BY p.data_prep DESC, p.creato DESC
          LIMIT $${params.length - 1} OFFSET $${params.length}`,
         params
@@ -122,7 +124,7 @@ module.exports = async function preparazioni(req, res) {
   const allergeni = Array.isArray(data.allergeni)
     ? data.allergeni.filter(x => typeof x === "string" && AMM_ALL.has(x))
     : null;
-  const conservazione = (data.conservazione === "-18" || data.conservazione === "-18°C" || data.conservazione === "-18 C") ? "-18" : "+2";
+  const { conservazione, abbattimento } = normConservazione(data.conservazione, data.abbattimento);
 
   /* Tutta la validazione PRIMA della transazione (D-067): dentro la transazione si
      esce solo con COMMIT o con ROLLBACK, mai con un return a meta'. */
@@ -154,11 +156,12 @@ module.exports = async function preparazioni(req, res) {
         if (tentativo > 5) throw new DB.Rifiuto(409, "lotto interno conteso da altri salvataggi: riprova");
         lotto = libero;
         const insRes = await cli.query(
-          `INSERT INTO preparazione (tenant_id, lotto_interno, nome, data_prep, note, chi, allergeni, conservazione, modificato, modificato_da)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp(), $9)
+          `INSERT INTO preparazione (tenant_id, lotto_interno, nome, data_prep, note, chi, allergeni, conservazione,
+                                     abbattimento, modificato, modificato_da)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp(), $10)
            ON CONFLICT DO NOTHING
            RETURNING id, ${VERSIONE_SQL} AS versione`,
-          [tenant, lotto, nome, data_prep, note || null, utente, allergeni, conservazione, utente]);
+          [tenant, lotto, nome, data_prep, note || null, utente, allergeni, conservazione, abbattimento, utente]);
         if (insRes.rows.length) { idNuovo = insRes.rows[0].id; versione = insRes.rows[0].versione; }
       }
       await inserisciIngredienti(cli, tenant, idNuovo, ri.lista);

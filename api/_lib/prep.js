@@ -84,4 +84,19 @@ async function inserisciIngredienti(cli, tenant, prepId, lista) {
      VALUES ${righe.join(",")}`, vals);
 }
 
-module.exports = { VERSIONE_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti, MAX_ING };
+/* Conservazione e abbattimento (06/10). Tre modalita': '+2' frigo, '-18' congelato, 'amb'
+ * temperatura ambiente. L'abbattimento non e' piu' sinonimo di -18: per il +2 lo sceglie lo
+ * chef, per il -18 e' obbligato (si abbatte prima di congelare), a temperatura ambiente no.
+ * La regola sta QUI, non nel form: un client vecchio o un body scritto a mano non deve poter
+ * salvare un -18 non abbattuto. Valori sconosciuti ricadono sul +2, come prima del 06/10. */
+function normConservazione(c, abb) {
+  const s = String(c == null ? "" : c).trim().toLowerCase();
+  const conservazione = /^-\s*18/.test(s) ? "-18" : /^amb/.test(s) ? "amb" : "+2";
+  const abbattimento = conservazione === "-18" ? true : conservazione === "amb" ? false : abb === true;
+  return { conservazione, abbattimento };
+}
+/* Le schede nate prima della colonna hanno abbattimento NULL: valgono come allora (solo il -18). */
+const ABBATTIMENTO_SQL = "COALESCE(abbattimento, conservazione = '-18')";
+
+module.exports = { VERSIONE_SQL, ABBATTIMENTO_SQL, isoLocale, dataValida, normalizzaIngredienti,
+  inserisciIngredienti, normConservazione, MAX_ING };

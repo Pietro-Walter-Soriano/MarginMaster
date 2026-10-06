@@ -291,6 +291,11 @@ ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS allergeni text[];
 -- Modalità di conservazione del preparato: '+2' (+2°C refrigerato) o '-18' (-18°C congelato).
 -- Default '+2'. Se '-18', la scheda riporta l'avviso di scongelamento a temperatura controllata.
 ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS conservazione text DEFAULT '+2';
+-- Dal 06/10 anche 'amb' (temperatura ambiente). L'ABBATTIMENTO non coincide piu' col -18:
+-- e' una scelta per il +2, obbligato per il -18 (si abbatte prima di congelare), escluso per
+-- 'amb'. NULL = scheda nata prima della colonna: le API la leggono come (conservazione='-18'),
+-- cioe' come si comportava allora, senza riscrivere righe di un registro HACCP.
+ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS abbattimento boolean;
 
 -- Lotto interno unico per tenant: e' il numero stampato su etichetta e registro HACCP, e due
 -- schede con lo stesso lotto rendono ambiguo un richiamo. Lo fa rispettare l'INSERT di

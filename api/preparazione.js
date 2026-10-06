@@ -14,7 +14,8 @@
 const A = require("./_lib/auth.js");
 const DB = require("./_lib/db.js");
 const AUD = require("./_lib/audit.js");
-const { VERSIONE_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti } = require("./_lib/prep.js");
+const { VERSIONE_SQL, ABBATTIMENTO_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti,
+  normConservazione } = require("./_lib/prep.js");
 
 const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 
@@ -54,7 +55,7 @@ module.exports = async function preparazione(req, res) {
     try {
       const rScheda = await p.query(
         `SELECT id, lotto_interno, nome, data_prep, note, chi, creato, modificato, modificato_da, allergeni, conservazione,
-                ${VERSIONE_SQL} AS versione
+                ${ABBATTIMENTO_SQL} AS abbattimento, ${VERSIONE_SQL} AS versione
          FROM preparazione
          WHERE tenant_id=$1 AND id=$2`,
         [tenant, id]
@@ -136,7 +137,7 @@ module.exports = async function preparazione(req, res) {
     if (!dataValida(data.data_prep)) return male(400, "data_prep deve essere una data YYYY-MM-DD");
     vals.push(data.data_prep); campi.push(`data_prep=$${vals.length}`);
   }
-  let lottoNuovo = null, allergeniNuovi, consNuova;
+  let lottoNuovo = null, allergeniNuovi, consNuova, abbNuovo;
   if (data.lotto_interno !== undefined) {
     lottoNuovo = (data.lotto_interno || "").trim();
     if (!lottoNuovo) return male(400, "lotto_interno non può essere vuoto");
@@ -154,10 +155,14 @@ module.exports = async function preparazione(req, res) {
     allergeniNuovi = arr;
     vals.push(arr); campi.push(`allergeni=$${vals.length}`);
   }
+  /* Conservazione e abbattimento viaggiano INSIEME: l'abbattimento dipende dalla modalita'
+     (normConservazione). Un body con il solo abbattimento non si applica: senza la modalita'
+     non si sa se e' ammesso. */
   if (data.conservazione !== undefined) {
-    const cVal = (data.conservazione === "-18" || data.conservazione === "-18°C" || data.conservazione === "-18 C") ? "-18" : "+2";
-    consNuova = cVal;
-    vals.push(cVal); campi.push(`conservazione=$${vals.length}`);
+    const nc = normConservazione(data.conservazione, data.abbattimento);
+    consNuova = nc.conservazione; abbNuovo = nc.abbattimento;
+    vals.push(consNuova); campi.push(`conservazione=$${vals.length}`);
+    vals.push(abbNuovo); campi.push(`abbattimento=$${vals.length}`);
   }
   let ingredienti = null;
   if (data.ingredienti !== undefined) {
@@ -176,7 +181,7 @@ module.exports = async function preparazione(req, res) {
          scrittura, non quello che il browser credeva di avere davanti. */
       const cur = await cli.query(
         `SELECT lotto_interno, nome, data_prep, note, allergeni, conservazione,
-                ${VERSIONE_SQL} AS versione
+                ${ABBATTIMENTO_SQL} AS abbattimento, ${VERSIONE_SQL} AS versione
            FROM preparazione WHERE tenant_id=$1 AND id=$2 FOR UPDATE`,
         [tenant, id]);
       if (!cur.rowCount) throw new DB.Rifiuto(404, "scheda non trovata");
@@ -227,7 +232,7 @@ module.exports = async function preparazione(req, res) {
       if (lottoNuovo) dopo.lotto_interno = lottoNuovo;
       if (data.note !== undefined) dopo.note = data.note || null;
       if (data.allergeni !== undefined) dopo.allergeni = allergeniNuovi;
-      if (data.conservazione !== undefined) dopo.conservazione = consNuova;
+      if (data.conservazione !== undefined) { dopo.conservazione = consNuova; dopo.abbattimento = abbNuovo; }
       /* `data_prep` e' una colonna `date`: si confronta come "aaaa-mm-gg" da entrambi i
          lati (isoLocale), altrimenti il fuso farebbe comparire una modifica che non c'e'. */
       const prima = Object.assign({}, cur.rows[0], { data_prep: isoLocale(cur.rows[0].data_prep) });
