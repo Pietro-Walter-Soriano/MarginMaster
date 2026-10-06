@@ -32,10 +32,10 @@
    "descrizione_vista": "Pack nÂ°30 Azioni finalizzate 4 dilazioni -Marketi - Pack nÂ° 30 Azioni finalizzate 4 dilazioni (Omaggio 4 Azioni  )"
   },
   "SUBLINE 118SA WHITE": {
-   "categoria": "Attrezzature",
+   "categoria": "Manutenzioni",
    "sottocategoria": "Opere e migliorie",
    "classe": "cespite",
-   "macro": "ATTREZZATURE E MATERIALI",
+   "macro": "MANUTENZIONI",
    "confidenza": 0.75,
    "perche": "Subline 118SA = lavabo, impianto idrico installato",
    "modello": "claude-opus-5",
@@ -90,7 +90,7 @@
    "categoria": "Riga tecnica",
    "sottocategoria": "Riferimenti documento",
    "classe": "tecnica",
-   "macro": "ALTRO",
+   "macro": "FORNITURE GENERALI",
    "confidenza": 0.9,
    "perche": "riga di totale documento, nessun bene",
    "modello": "claude-opus-5",
@@ -98,10 +98,10 @@
    "descrizione_vista": "TOTALE"
   },
   "VI RIMETTIAMO FATTURA PER MANUTENZIONE ORDINARIA DELL IMPIANTO ELETTRICO ESEGUITA PRESSO LA VOSTRA SEDE SITA IN VIA VITO SICILIANI SNC BISCEGLIE BT": {
-   "categoria": "Servizi",
+   "categoria": "Manutenzioni",
    "sottocategoria": "Manutenzioni e assistenza",
    "classe": "servizio",
-   "macro": "ALTRO",
+   "macro": "MANUTENZIONI",
    "confidenza": 0.95,
    "perche": "manutenzione ordinaria impianto elettrico",
    "modello": "claude-opus-5",

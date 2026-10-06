@@ -489,7 +489,8 @@ function refAgg(w) {
    acquisto. La categoria e' quella del PRODOTTO (tassonomia), non del fornitore:
    e' la correzione che tira l'Olio EVO fuori da "Ortofrutta".
 
-   MACRO (CIBO/BEVANDE/ATTREZZATURE E MATERIALI/MARKETING E COMUNICAZIONE/ALTRO, D-079)
+   MACRO (CIBO/BEVANDE/ATTREZZATURE E MATERIALI/MARKETING E COMUNICAZIONE/MANUTENZIONI/UTENZE/
+   FORNITURE GENERALI, D-079 e D-092)
    non e' un livello nuovo di classificazione:
    e' un RAGGRUPPAMENTO delle categorie, e ogni categoria appartiene a UNA macro.
    Per questo la somma delle macro e' la spesa totale e non c'e' doppio conteggio.
@@ -512,7 +513,7 @@ const emoMacro = k => (EMO.macro || {})[k] || "";
 const emoCat = k => (EMO.categorie || {})[k] || "";
 const emoSub = k => (EMO.sottocategorie || {})[k] || "";
 const emoGrp = k => (EMO.gruppi || {})[k] || "";
-const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC : (MACRO_MAPPA[c] || "ALTRO");
+const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC : (MACRO_MAPPA[c] || "FORNITURE GENERALI");
 
 /* UNITA' DI RIFERIMENTO di un prodotto (D-064): l'unita' in cui una PERSONA registra
    quantita' e prezzi di quel prodotto. La propone il promemoria del pannello Referenze e
@@ -832,7 +833,7 @@ function serieBaseMin(w, baseManuale, massimo) {
 }
 
 /* Raggruppa il risultato di `merceoAgg` per MACRO, nell'ordine dichiarato in
-   config (non alfabetico: CIBO prima di ALTRO e' una scelta di lettura). Le macro
+   config (non alfabetico: CIBO prima di FORNITURE GENERALI e' una scelta di lettura). Le macro
    dichiarate ma vuote nel periodo non si mostrano: una voce a 0,00 € somiglia a un
    dato mancante. */
 function merceoPerMacro(cats) {

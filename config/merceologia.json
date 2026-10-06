@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato": "2026-10-05",
+  "aggiornato": "2026-10-06",
   "nota": "LIVELLO 0 della classificazione: dalla descrizione in fattura a CATEGORIA > SOTTOCATEGORIA e a una CLASSE contabile. Non e' la tassonomia delle referenze (config/tassonomia.json, livello SKU con alias/conversioni/kg): quella serve a food cost e alert prezzi e richiede anagrafica del cliente. Questa serve a rispondere alla domanda 'il polpo e' Pesce > Molluschi cefalopodi' su TUTTE le righe reali, senza inventare una referenza che non esiste. Regole ORDINATE: a parita' di priorita' vince la prima che aggancia, ma il campo `priorita` (intero >=0, default 0) batte l'ordine: vince la regola con priorita' PIU' ALTA fra quelle che agganciano. Vedi `nota_priorita` e D-062. Token con '*' = prefisso di parola; senza '*' = parola intera. 'non' = se presente, la regola non si applica.",
   "classi": {
     "merce": "bene acquistato per la produzione/vendita: entra nel food cost e nel magazzino",
@@ -12,7 +12,7 @@
     "tecnica": "riga senza valore economico: lotti, DDT, note, righe ausiliarie"
   },
   "macro": {
-    "_nota": "MACRO CATEGORIE per la lettura a colpo d'occhio: CIBO, BEVANDE, ATTREZZATURE E MATERIALI, MARKETING E COMUNICAZIONE, ALTRO. Sono un raggruppamento delle categorie di L0, non un quarto livello: una categoria appartiene a una sola macro, quindi la somma delle macro e' esattamente la spesa totale e non c'e' doppio conteggio possibile. ATTREZZATURE E MATERIALI (03/10, D-079, era MATERIALI) tiene insieme le Attrezzature (ex Cespiti: spiaggia, cucina e bar, informatica, strutture, opere) e i Materiali (ex Non food: monouso, materiale di consumo, ferramenta...). MARKETING E COMUNICAZIONE (03/10) e' la pubblicita' e la grafica, che prima stavano nei Servizi. ALTRO esiste perche' utenze, servizi e partite finanziarie NON sono ne' cibo ne' bevande ne' materiali: infilarli a forza altrove farebbe sembrare un costo di gestione un acquisto di magazzino. La macro e' lettura: la natura contabile la decide la CLASSE della regola (un ombrellone resta `cespite` anche se ora sta in Attrezzature). Il food cost si calcola su CIBO + BEVANDE, mai sulle altre.",
+    "_nota": "MACRO CATEGORIE per la lettura a colpo d'occhio: CIBO, BEVANDE, ATTREZZATURE E MATERIALI, MARKETING E COMUNICAZIONE, MANUTENZIONI, UTENZE, FORNITURE GENERALI (06/10, D-092: prima l'ultima si chiamava ALTRO e teneva anche utenze e manutenzioni). Sono un raggruppamento delle categorie di L0, non un quarto livello: una categoria appartiene a una sola macro, quindi la somma delle macro e' esattamente la spesa totale e non c'e' doppio conteggio possibile. ATTREZZATURE E MATERIALI (03/10, D-079, era MATERIALI) tiene insieme le Attrezzature (ex Cespiti: spiaggia, cucina e bar, informatica, strutture, opere) e i Materiali (ex Non food: monouso, materiale di consumo, ferramenta...). MARKETING E COMUNICAZIONE (03/10) e' la pubblicita' e la grafica, che prima stavano nei Servizi. FORNITURE GENERALI (ex ALTRO) esiste perche' servizi e partite finanziarie NON sono ne' cibo ne' bevande ne' materiali ne' manutenzioni ne' utenze: infilarli a forza altrove farebbe sembrare un costo di gestione un acquisto di magazzino. La macro e' lettura: la natura contabile la decide la CLASSE della regola (un ombrellone resta `cespite` anche se ora sta in Attrezzature). Il food cost si calcola su CIBO + BEVANDE, mai sulle altre.",
     "mappa": {
       "Pesce": "CIBO",
       "Carne": "CIBO",
@@ -28,17 +28,20 @@
       "Attrezzature": "ATTREZZATURE E MATERIALI",
       "Materiali": "ATTREZZATURE E MATERIALI",
       "Marketing e comunicazione": "MARKETING E COMUNICAZIONE",
-      "Utenze": "ALTRO",
-      "Servizi": "ALTRO",
-      "Partite finanziarie": "ALTRO",
-      "Riga tecnica": "ALTRO"
+      "Manutenzioni": "MANUTENZIONI",
+      "Utenze": "UTENZE",
+      "Servizi": "FORNITURE GENERALI",
+      "Partite finanziarie": "FORNITURE GENERALI",
+      "Riga tecnica": "FORNITURE GENERALI"
     },
     "ordine": [
       "CIBO",
       "BEVANDE",
       "ATTREZZATURE E MATERIALI",
       "MARKETING E COMUNICAZIONE",
-      "ALTRO",
+      "MANUTENZIONI",
+      "UTENZE",
+      "FORNITURE GENERALI",
       "NON CLASSIFICATO"
     ],
     "non_classificato": "NON CLASSIFICATO"
@@ -50,7 +53,9 @@
       "BEVANDE": "🥤",
       "ATTREZZATURE E MATERIALI": "🧰",
       "MARKETING E COMUNICAZIONE": "📣",
-      "ALTRO": "🧾",
+      "MANUTENZIONI": "🔧",
+      "UTENZE": "💡",
+      "FORNITURE GENERALI": "🧾",
       "NON CLASSIFICATO": "❓"
     },
     "categorie": {
@@ -68,6 +73,7 @@
       "Materiali": "🧽",
       "Attrezzature": "🛠️",
       "Marketing e comunicazione": "📢",
+      "Manutenzioni": "🪛",
       "Utenze": "⚡",
       "Servizi": "💼",
       "Partite finanziarie": "💳",
@@ -142,6 +148,7 @@
       "Consulenze e paghe": "🧾",
       "Noleggi": "🔑",
       "Manutenzioni e assistenza": "🔧",
+      "Pulizie e disinfestazione": "🧹",
       "Diritti e quote associative": "📜",
       "Vigilanza": "🛡️",
       "Onorari e prestazioni professionali": "💼",
@@ -180,7 +187,8 @@
       "Arredo e complementi",
       "Cancelleria e ufficio",
       "Imposte, tasse e bolli",
-      "Insegne e segnaletica"
+      "Insegne e segnaletica",
+      "Pulizie e disinfestazione"
     ],
     "_nota_senza": "Sottocategorie in cui il quarto livello non si applica: si mostra la sottocategoria e basta. Dichiararle qui rende visibile a `check_merceo.js` una sottocategoria nuova rimasta senza gruppi, invece di lasciarla scivolare nel fallback.",
     "_nota_zone": "QUINTO LIVELLO (D-089, 05/10): la ZONA di provenienza dentro un gruppo (Pesce > Molluschi cefalopodi > Polpo > Senegal). Richiesta del cliente: «quanti polpi ho acquistato in questo periodo», e da dove. Il gruppo resta la somma di tutte le sue zone; la zona si legge solo dalla descrizione, dentro la regola del gruppo che l'ha agganciata (`zone`). Un gruppo senza `zone` non ha quinto livello. Se la descrizione non nomina nessuna zona, o ne nomina piu' di una, la riga va in `zona_fallback`: si vede e si conta, non si indovina (D-015). Niente FAO: la zona 34 copre Senegal, Mauritania e Marocco insieme, quindi non distingue.",
@@ -3087,17 +3095,6 @@
         ]
       },
       {
-        "sotto": "Manutenzioni e assistenza",
-        "gruppo": "Pulizie e disinfestazione",
-        "emoji": "🧹",
-        "any": [
-          "PULIZI*",
-          "DISINFESTAZION*",
-          "DERATTIZZAZION*",
-          "SANIFICAZION*"
-        ]
-      },
-      {
         "sotto": "Diritti e quote associative",
         "gruppo": "SIAE e diritti musicali",
         "emoji": "🎼",
@@ -3902,6 +3899,17 @@
     },
     {
       "categoria": "Servizi",
+      "sottocategoria": "Pulizie e disinfestazione",
+      "classe": "servizio",
+      "any": [
+        "DERATTIZZAZION*",
+        "DISINFESTAZION*",
+        "DISINFESTA"
+      ],
+      "nota": "06/10 (D-092): da Servizi › Manutenzioni e assistenza, quando le manutenzioni sono diventate una categoria a se': pulizie e disinfestazione restano un servizio (scelta del cliente)."
+    },
+    {
+      "categoria": "Manutenzioni",
       "sottocategoria": "Manutenzioni e assistenza",
       "classe": "servizio",
       "any": [
@@ -3927,9 +3935,6 @@
         "MANUTENZIONE ESTINTOR*",
         "STRAORDINARIA ESTINTOR*",
         "RICARICA ESTINTOR*",
-        "DERATTIZZAZION*",
-        "DISINFESTAZION*",
-        "DISINFESTA",
         "DUPLICATO CHIAVI",
         "DUPLICATI CHIAVI",
         "DUPLICAZIONE CHIAVI",
@@ -3942,7 +3947,7 @@
         "TECNOFONTE",
         "ROUTINE"
       ],
-      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: REVISIONE, REVISIONI, MANUTENZIONE ESTINTOR*, STRAORDINARIA ESTINTOR*, RICARICA ESTINTOR*, DERATTIZZAZION*, DISINFESTAZION*, DISINFESTA, DUPLICATO CHIAVI, DUPLICATI CHIAVI, DUPLICAZIONE CHIAVI, ANALISI DI LABORATORIO, ANALISI MICROBIOLOGIC*, ROUTINE CHIMICA, FILTRI ACQUA, FILTRO ACQUA, FILTRI D ACQUA, TECNOFONTE. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: ROUTINE."
+      "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: REVISIONE, REVISIONI, MANUTENZIONE ESTINTOR*, STRAORDINARIA ESTINTOR*, RICARICA ESTINTOR*, DERATTIZZAZION*, DISINFESTAZION*, DISINFESTA, DUPLICATO CHIAVI, DUPLICATI CHIAVI, DUPLICAZIONE CHIAVI, ANALISI DI LABORATORIO, ANALISI MICROBIOLOGIC*, ROUTINE CHIMICA, FILTRI ACQUA, FILTRO ACQUA, FILTRI D ACQUA, TECNOFONTE. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: ROUTINE. | 06/10 (D-092): categoria Manutenzioni (era Servizi); DERATTIZZAZION*, DISINFESTAZION*, DISINFESTA passati a Servizi › Pulizie e disinfestazione."
     },
     {
       "categoria": "Servizi",
@@ -4505,7 +4510,7 @@
       "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Posate da tavola: regola a parte perche' FORCHETTINA e CUCCHIAINO da soli sono quasi sempre monouso. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: COLTELLO TAVOLA, COLTELLI TAVOLA, FORCHETTA TAVOLA, FORCHETTE TAVOLA, CUCCHIAIO TAVOLA, CUCCHIAI TAVOLA."
     },
     {
-      "categoria": "Attrezzature",
+      "categoria": "Manutenzioni",
       "sottocategoria": "Opere e migliorie",
       "classe": "cespite",
       "_nota": "⚠️ AMBIGUO PER NATURA, e lo dichiaro invece di nasconderlo. 'LAVORI' (62k su 13 righe) non dice se e' manutenzione ordinaria (costo del periodo) o miglioria su bene di terzi (da ammortizzare): lo decide il commercialista, non un token. Lo tengo in `cespite` perche' cosi' NON entra nel food cost ne' nei costi correnti del mese in cui e' stato pagato, che e' l'errore piu' costoso dei due. Da riconciliare: e' la domanda 5 al cliente.",
@@ -4536,7 +4541,8 @@
       ],
       "priorita": 20,
       "priorita_perche": "Opera su immobile: va a cespite anche se la riga dice acconto, verniciatura o acciaio",
-      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora. | (05/10, D-088) MANUTENZIONE STRAORDINARIA ESTINTORI e' il servizio del manutentore, non un'opera sull'immobile."
+      "non_perche": "RICOTTA*/PECORA (03/10, D-079): ricotta e pecora salata finivano nei cespiti. Nessuna attrezzatura nomina la ricotta o la pecora. | (05/10, D-088) MANUTENZIONE STRAORDINARIA ESTINTORI e' il servizio del manutentore, non un'opera sull'immobile.",
+      "nota": "06/10 (D-092): categoria Manutenzioni (era Attrezzature); resta cespite."
     },
     {
       "categoria": "Servizi",

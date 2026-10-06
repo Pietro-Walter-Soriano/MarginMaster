@@ -69,10 +69,10 @@ let CENTRO;
 try { CENTRO = CEN.attributore(centri); }
 catch (e) { morte(e.message); }
 
-/* MACRO: CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / ALTRO
- * (D-079). Raggruppa le categorie di L0, non
+/* MACRO: CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / MANUTENZIONI / UTENZE / FORNITURE GENERALI
+ * (D-079, D-092). Raggruppa le categorie di L0, non
  * le sostituisce. La mappa sta in config perche' e' una scelta di lettura, non
- * una regola di parsing. Una categoria non mappata NON diventa ALTRO in
+ * una regola di parsing. Una categoria non mappata NON diventa FORNITURE GENERALI in
  * silenzio: si dichiara, altrimenti una categoria nuova sparirebbe dentro un
  * aggregato senza che nessuno se ne accorga. */
 const MACRO = (merceo.macro && merceo.macro.mappa) || {};
@@ -83,7 +83,7 @@ function macroDi(categoria) {
   const m = MACRO[categoria];
   if (m) return m;
   macroIgnote.set(categoria, (macroIgnote.get(categoria) || 0) + 1);
-  return "ALTRO";
+  return "FORNITURE GENERALI";
 }
 
 const ctx = { indice: M.costruisci(tass), tassonomia: tass, conti };
@@ -325,7 +325,7 @@ for (const f of ING.fatture) {
       /* CENTRO — separa Meduza da Tuka, con la prova dell'attribuzione */
       centro: cen.centro, centro_nome: cen.nome,
       centro_segnale: cen.segnale, centro_prova: cen.prova,
-      /* MACRO — CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / ALTRO */
+      /* MACRO — CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / MANUTENZIONI / UTENZE / FORNITURE GENERALI */
       macro,
       /* L0 — la categoria che si vede a colpo d'occhio nel cruscotto */
       categoria: e0.ok ? e0.categoria : null,
@@ -705,9 +705,9 @@ const out = {
   },
   macro: {
     fonte: "config/merceologia.json · macro.mappa",
-    nota: "CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / ALTRO. Ogni categoria appartiene a UNA macro, " +
+    nota: "CIBO / BEVANDE / ATTREZZATURE E MATERIALI / MARKETING E COMUNICAZIONE / MANUTENZIONI / UTENZE / FORNITURE GENERALI. Ogni categoria appartiene a UNA macro, " +
       "quindi la somma delle macro e' la spesa totale. Il food cost si calcola su " +
-      "CIBO + BEVANDE, mai su ALTRO (utenze, servizi, cespiti, partite finanziarie).",
+      "CIBO + BEVANDE, mai sulle altre macro (manutenzioni, utenze, servizi, cespiti, partite finanziarie).",
     totale: macroTot,
     categorie_non_mappate: [...macroIgnote.keys()],
   },

@@ -187,7 +187,7 @@
     const cats = new Set((cfg.regole || []).map(R => R.categoria).filter(Boolean));
     if (cfg.fallback_zero && cfg.fallback_zero.categoria) cats.add(cfg.fallback_zero.categoria);
 
-    /* MACRO: una categoria non mappata diventerebbe "ALTRO" in silenzio, e un costo
+    /* MACRO: una categoria non mappata diventerebbe "FORNITURE GENERALI" in silenzio, e un costo
      * di gestione finirebbe a somigliare a un acquisto di magazzino. */
     const mappa = (cfg.macro && cfg.macro.mappa) || {};
     if (Object.keys(mappa).length)

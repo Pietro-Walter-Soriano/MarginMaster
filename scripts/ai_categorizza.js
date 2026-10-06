@@ -137,7 +137,7 @@ const CLASSI = Object.keys(merceo.classi);
  * COMUNICAZIONE), non un elenco scritto qui: un elenco a parte resterebbe indietro al primo
  * cambio, e il modello proporrebbe una macro che il cruscotto non conosce. */
 const MACRO_NC = (merceo.macro && merceo.macro.non_classificato) || "NON CLASSIFICATO";
-const MACRO_VAL = ((merceo.macro && merceo.macro.ordine) || ["CIBO", "BEVANDE", "ALTRO"]).filter(m => m !== MACRO_NC);
+const MACRO_VAL = ((merceo.macro && merceo.macro.ordine) || ["CIBO", "BEVANDE", "FORNITURE GENERALI"]).filter(m => m !== MACRO_NC);
 const MAC_AM = "ATTREZZATURE E MATERIALI", MAC_MK = "MARKETING E COMUNICAZIONE";
 
 /* Inventario di cio' che ESISTE GIA'. Va passato al modello per intero: senza questo
@@ -179,7 +179,8 @@ const SISTEMA = [
   "3. La MACRO va scelta fra: " + MACRO_VAL.join(", ") + ".",
   "   CIBO e BEVANDE solo per classe merce. " + MAC_AM + " per nonfood e cespite.",
   "   " + MAC_MK + " per pubblicita', grafica, social, sponsorizzazioni (classe servizio).",
-  "   ALTRO per utenza, servizio, finanziario, tecnica.",
+  "   MANUTENZIONI per manutenzioni, riparazioni e opere sull'immobile; UTENZE per classe utenza;",
+  "   FORNITURE GENERALI per gli altri servizi, finanziario, tecnica.",
   "4. Se NON sei sicuro di cosa sia il prodotto, dichiaralo: confidenza bassa e categoria",
   "   'Non classificato'. Meglio un dubbio dichiarato che una categoria sbagliata: a valle",
   "   questi numeri diventano food cost e decisioni di prezzo.",
@@ -299,7 +300,10 @@ if (!daFare.length) { console.log("\n✓ niente da fare: la cache copre tutta la
       const attesa = MACRO_MAPPA[cat] ? MACRO_MAPPA[cat]
         : (classe === "merce") ? (macro === "BEVANDE" ? "BEVANDE" : "CIBO")
         : (classe === "nonfood" || classe === "cespite") ? MAC_AM
-        : (classe === "servizio" && macro === MAC_MK) ? MAC_MK : "ALTRO";
+        : (classe === "servizio" && macro === MAC_MK) ? MAC_MK
+        : (classe === "utenza") ? "UTENZE"
+        : (classe === "servizio" && macro === "MANUTENZIONI") ? "MANUTENZIONI"
+        : "FORNITURE GENERALI";
       if (macro !== attesa) macro = attesa;
 
       const nuova = !CAT_NOTE.has(cat);
@@ -359,7 +363,7 @@ if (!daFare.length) { console.log("\n✓ niente da fare: la cache copre tutta la
     JSON.stringify(lessico, null, 1), { mode: 0o644 });
 
   /* Le categorie nuove vanno dichiarate anche nella mappa macro, o l'aggregato le
-     manderebbe in ALTRO senza dirlo. */
+     manderebbe in FORNITURE GENERALI senza dirlo. */
   const nuoveDaMappare = [...nuoveCat.values()].filter(c => !MACRO_MAPPA[c.categoria]);
   if (nuoveDaMappare.length) {
     for (const c of nuoveDaMappare) MACRO_MAPPA[c.categoria] = c.macro;
