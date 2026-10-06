@@ -316,8 +316,9 @@ async function provaDom() {
   const sezR = [...D.querySelectorAll("#s-referenze details.sez")];
   ok(!/Incassi per articolo/.test(testoR) && !/Margine per centro di lavoro/.test(testoR) && !D.getElementById("c-rf1"),
     "Articoli: tolte le sezioni vuote (incassi, matrice centro × categoria, grafici del menu)");
-  ok(sezR.length === 2 && sezR[0].id === "ar-merc" && /Acquisti per merceologia/.test(sezR[0].textContent)
-    && sezR[1].id === "ar-coda" && sezR[0].open && !sezR[1].open, "Articoli: merceologia APERTA di default, coda chiusa");
+  ok(sezR.length === 1 && sezR[0].id === "ar-merc" && /Acquisti per merceologia/.test(sezR[0].textContent)
+    && sezR[0].open && !D.getElementById("ar-coda"),
+    "Articoli: merceologia APERTA di default, niente più coda delle referenze (tolta il 06/10)");
   sezR[0].open = false; sezR[0].dispatchEvent(new w.Event("toggle"));
   vai("cockpit"); vai("referenze");
   await attendi(() => D.getElementById("ar-merc"), 1000);

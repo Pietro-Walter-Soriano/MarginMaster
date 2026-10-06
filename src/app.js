@@ -850,98 +850,11 @@ function merceoPerMacro(cats) {
   return out;
 }
 
-/* --------------------------------------------------- coda non riconosciute */
-/* Fa girare il motore VERO (src/match.js) sulle descrizioni delle righe.
-   Memoizzato per descrizione: le righe sono migliaia, le forme testuali decine. */
-const _mm = window.MEDUZA_MATCH || null;
-const _mmIdx = _mm && D.tassonomia ? _mm.costruisci(D.tassonomia) : null;
-const _mmCache = new Map();
-function matchDesc(desc, unita, qty, totale) {
-  if (!_mm || !_mmIdx) return null;
-  const key = desc + "|" + unita;
-  let e = _mmCache.get(key);
-  if (e === undefined) {
-    e = _mm.matchRiga(desc, { indice: _mmIdx, unita, qty: 1, totale: 1 });
-    _mmCache.set(key, e);
-  }
-  return e;
-}
-
-/* Coda del periodo: righe la cui descrizione in fattura non aggancia una
-   referenza. Ordinata per EURO, non per occorrenze: chi la smaltisce deve
-   vedere per prima la riga che costa di piu'. */
-/* Una bolletta della luce non ha una referenza da trovare: il conto del
-   fornitore la classifica per intero. Se la si conta come "da smaltire", la coda
-   diventa un elenco infinito e la copertura in euro crolla a numeri che fanno
-   sembrare rotto un motore che funziona (misurato: 21,4% apparente contro 9,2%
-   di merce reale da lavorare). Quindi la coda di LAVORO e' solo la merce. */
-const attesaRef = r => !r.conto || /^MAT-/.test(r.conto);
-
-function codaIn(w) {
-  if (!_mm || !_mmIdx) return { voci: [], contatore: null };
-  const g = new Map();
-  let righe = 0, righeTot = 0, euro = 0, euroTot = 0;
-  let righeConto = 0, euroConto = 0, righeMerce = 0, euroMerce = 0, righeMerceKo = 0, euroMerceKo = 0;
-  for (const r of righeIn(w)) {
-    const desc = r.descrizione || r.prodotto;
-    righeTot++; euroTot += r.totale;
-    const merce = attesaRef(r);
-    if (r.conto) { righeConto++; euroConto += r.totale; }
-    if (merce) { righeMerce++; euroMerce += r.totale; }
-    const e = matchDesc(desc, r.unita, r.qty, r.totale);
-    if (e && e.ok) continue;
-    if (merce) { righeMerceKo++; euroMerceKo += r.totale; }
-    righe++; euro += r.totale;
-    const k = e ? e.norm : desc;
-    let v = g.get(k);
-    if (!v) {
-      v = { chiave: k, descrizione: desc, motivo: e ? e.motivo : "motore non disponibile",
-        n: 0, euro: 0, fornitori: new Set(), prima: null, ultima: null };
-      g.set(k, v);
-    }
-    v.n++; v.euro += r.totale;
-    if (r.fornitore) v.fornitori.add(r.fornitore);
-    if (!v.prima || r.data < v.prima) v.prima = r.data;
-    if (!v.ultima || r.data > v.ultima) v.ultima = r.data;
-  }
-  const voci = [...g.values()]
-    .map(v => Object.assign({}, v, { fornitori: [...v.fornitori] }))
-    .sort((a, b) => b.euro - a.euro || b.n - a.n);
-  return { voci, contatore: {
-    non_riconosciute: righe, righe_totali: righeTot, distinte: voci.length,
-    euro_non_riconosciuti: euro, euro_totali: euroTot,
-    copertura_righe_pct: righeTot ? 100 * (1 - righe / righeTot) : null,
-    // la percentuale che conta: il food cost sbaglia in euro, non in righe
-    copertura_euro_pct: euroTot ? 100 * (1 - euro / euroTot) : null,
-    // contabile (basta il conto) vs referenze (solo sulla merce): due domande diverse
-    righe_con_conto: righeConto, euro_con_conto: euroConto,
-    copertura_contabile_pct: euroTot ? 100 * euroConto / euroTot : null,
-    righe_merce: righeMerce, euro_merce: euroMerce,
-    righe_merce_in_coda: righeMerceKo, euro_merce_in_coda: euroMerceKo,
-    copertura_referenze_pct: euroMerce ? 100 * (1 - euroMerceKo / euroMerce) : null,
-  } };
-}
-
-/* La cache del motore scaldata A FETTE, fra un frame e l'altro (06/10). Una forma testuale
-   costa ~0,4 ms e sui dati veri le forme sono migliaia: fatte tutte in un colpo dentro il
-   render, bloccavano l'apertura di Articoli per secondi (misurato su dati gonfiati: 291 ms
-   su 312 del render se ne andavano qui, con sole 675 forme). `fatto` arriva quando ogni
-   forma del periodo ha il suo esito: da li' codaIn e' solo una somma. */
-function codaScalda(w, fatto) {
-  if (!_mm || !_mmIdx) return false;
-  const da = [], visti = new Set();
-  for (const r of righeIn(w)) {
-    const desc = r.descrizione || r.prodotto, key = desc + "|" + r.unita;
-    if (!_mmCache.has(key) && !visti.has(key)) { visti.add(key); da.push([desc, r.unita]); }
-  }
-  let i = 0;
-  (function fetta() {
-    const t = Date.now();
-    while (i < da.length && Date.now() - t < 12) { matchDesc(da[i][0], da[i][1]); i++; }
-    if (i < da.length) setTimeout(fetta, 0); else if (fatto) fatto();
-  })();
-  return true;
-}
+/* La "Coda righe non riconosciute" (motore match.js nel browser, codaIn) e' stata tolta il
+   06/10 su richiesta del cliente: misurava la REFERENZA canonica (L2, config/tassonomia.json),
+   che oggi ha le sole 22 voci dell'MVP, quindi in coda finiva quasi tutta la merce, anche
+   quella gia' nella categoria giusta. Le righe senza categoria restano in «Non classificato».
+   Il codice e' nella storia di git prima di questo commit. */
 
 /* costi del periodo riclassificati come li chiede il cliente:
    materie prime per categoria + fissi/personale/tassazione/ammortamenti */
@@ -989,7 +902,7 @@ function serieMese(nMax) {
 window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
   range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
-  refAgg, costiCat, START, merceoAgg, merceoPerMacro, codaIn, codaScalda, matchDesc, ASSENTI, manca, haRicavi,
+  refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
   unitaRif, urChiave, UNITA_MACRO,
   SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,

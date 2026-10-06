@@ -25,13 +25,12 @@ const RO_PRM = PUO_PRM ? "" : " readonly";
 V.referenze = function () {
   const r = M.range(0);
   const mb = merceoBlock(r);
-  const h = (mb.html || "") + codaBlock();
+  const h = mb.html || "";
 
   /* Esponi l'indice piatto globalmente: V.promemoria lo usa per recuperare cat/sub */
   window._MEDUZA_INDICE = mb.indice;
 
   return { html: h, after: function () {
-    codaAfter(r);
     const mba = merceoAfter(mb);
     /* Aggancia salvataggio base + click dettaglio su tutti gli elementi della card merceologia */
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
@@ -1364,100 +1363,6 @@ function agganciaBaseInputs(container) {
 function emoMacroLab(k) {
   const e = M.emoMacro(k);
   return "<i>" + esc((e ? e + " " : "") + k.toLowerCase()) + "</i>";
-}
-
-/* ======================================== CODA RIGHE NON RICONOSCIUTE */
-/* Il motore (src/match.js) gira davvero sulle descrizioni in fattura. Le righe
-   che non agganciano una referenza NON vengono indovinate: finiscono qui con il
-   motivo. Un falso positivo sbaglia il food cost in silenzio, una riga in coda
-   si vede. Ordinata per euro: chi la smaltisce parte da dove costa di piu'. */
-/* La coda si disegna VUOTA e si riempie dopo (06/10). Per contarla il motore deve leggere
-   ogni descrizione del periodo, e farlo dentro il render teneva ferma tutta la scheda
-   Articoli anche per chi la coda non la apre mai (e' chiusa di default). Ora la cache si
-   scalda a fette subito dopo il render (M.codaScalda) e il corpo si scrive quando la
-   sezione e' aperta E il motore ha finito: chi la apre subito vede "analizzo…" per poco. */
-function codaBlock() {
-  if (!M.codaScalda || !M.codaIn({ from: "9999-12-31", to: "9999-12-31" }).contatore) return "";
-  return V._sezApre("Coda righe non riconosciute", "motore di classificazione", "ar-coda")
-    + "<div data-coda-corpo><div class='hint' style='margin-top:8px'>Analizzo le descrizioni del periodo…</div></div>"
-    + V._sezChiude;
-}
-function codaAfter(r) {
-  const sez = document.getElementById("ar-coda");
-  const host = sez && sez.querySelector("[data-coda-corpo]");
-  if (!host) return;
-  let pronto = false;
-  const riempi = () => {
-    if (!pronto || !sez.open || !host.isConnected || host.dataset.pieno) return;
-    host.dataset.pieno = "1";
-    host.innerHTML = codaCorpo(r);
-  };
-  sez.addEventListener("toggle", riempi);
-  M.codaScalda(r, () => { pronto = true; riempi(); });
-}
-function codaCorpo(r) {
-  const { voci, contatore: ct } = M.codaIn(r);
-  if (!ct) return "";
-
-  /* La soglia va letta sulla copertura REFERENZE (solo merce), non su quella
-     calcolata su tutti gli euro: utenze e servizi non hanno una referenza da
-     trovare, e includerli farebbe suonare un allarme permanente. */
-  const copRef = ct.copertura_referenze_pct != null ? ct.copertura_referenze_pct : ct.copertura_euro_pct;
-  const grave = copRef != null && copRef < 95;
-  const soloMerce = ct.euro_merce != null && ct.euro_totali && ct.euro_merce < ct.euro_totali - 0.01;
-
-  let h = "<div class='hint' style='margin-top:8px'>Righe di <b>merce</b> la cui descrizione non aggancia un articolo "
-    + "in tassonomia. Non vengono indovinate: restano qui finché qualcuno aggiunge l'alias. "
-    + "Utenze e servizi non compaiono: sono già classificati dal fornitore e non hanno "
-    + "un articolo da trovare.</div>";
-
-  h += "<div class='grid g4' style='margin-top:12px'>"
-    + card("Righe di merce in coda", num(ct.righe_merce_in_coda != null ? ct.righe_merce_in_coda : ct.non_riconosciute),
-        "", "su " + num(ct.righe_merce != null ? ct.righe_merce : ct.righe_totali) + " righe di merce")
-    + card("Valore da classificare", eur(ct.euro_merce_in_coda != null ? ct.euro_merce_in_coda : ct.euro_non_riconosciuti),
-        "", "su " + eur(ct.euro_merce != null ? ct.euro_merce : ct.euro_totali) + " di merce")
-    + card("Copertura articoli", pct(copRef),
-        grave ? "<span class='dn'>sotto il 95%</span>" : "<span class='up'>ok</span>",
-        "← food cost e alert prezzi")
-    + card("Copertura contabile", pct(ct.copertura_contabile_pct),
-        "", "euro con un conto assegnato")
-    + "</div>";
-
-  h += "<div class='note' style='margin-top:12px'><b>Perché due coperture, e non una.</b> "
-    + "La <b>contabile</b> dice quanti euro finiscono nel conto giusto del conto economico: "
-    + "è quella che regge costi, EBITDA e break-even, e per una bolletta basta il fornitore. "
-    + "Quella <b>articoli</b> dice quanti euro di merce hanno un prodotto identificato: è quella "
-    + "che regge food cost, magazzino e alert prezzi, e si alza solo aggiungendo alias. "
-    + "Il lavoro umano da fare è la seconda."
-    + (soloMerce ? " In questo periodo " + eur(ct.euro_totali - ct.euro_merce)
-        + " sono utenze e servizi: fuori dalla coda per costruzione, non per svista." : "")
-    + "</div>";
-
-  if (!voci.length) {
-    h += "<div class='hint' style='margin-top:12px'>Nessuna riga in coda nel periodo.</div>";
-    return h;
-  }
-
-  const maxE = voci[0].euro;
-  h += tbl(["Descrizione in fattura", "Occorr.", "Valore", "Perché rifiutata", "Periodo", ""],
-      voci.slice(0, 25).map(v => ({ c: [
-        "<b>" + esc(v.descrizione) + "</b>"
-          + (v.fornitori.length ? "<div class='hint' style='margin:0'>"
-              + esc(v.fornitori.slice(0, 2).join(", "))
-              + (v.fornitori.length > 2 ? " +" + (v.fornitori.length - 2) : "") + "</div>" : ""),
-        num(v.n),
-        "<b>" + eur(v.euro) + "</b>",
-        "<span class='hint' style='margin:0'>" + esc(v.motivo) + "</span>",
-        "<span class='hint' style='margin:0'>" + esc(v.prima ? dIT(v.prima) : "") + " → "
-          + esc(v.ultima ? dIT(v.ultima) : "") + "</span>",
-        bar(v.euro, maxE, "var(--bad)"),
-      ] })));
-
-  if (voci.length > 25)
-    h += "<div class='hint'>Mostrate le prime 25 di " + num(voci.length)
-      + " per valore.</div>";
-
-  return h;
 }
 
 /* ================================================================ COSTI */
