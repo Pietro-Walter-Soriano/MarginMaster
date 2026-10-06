@@ -228,7 +228,8 @@ th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
    ferma a sinistra e l'intestazione ferma in alto, ogni numero conserva riga e colonna.
    Nessun JS, nessuno stato da risincronizzare a ogni render. */
 @media(min-width:861px){
-  table.rsp thead th{position:sticky;top:0;z-index:3;background:var(--panel)}
+  /* in alto la tiene ferma JS (views1.js, translateY): `sticky` qui si aggancerebbe a `.tw` */
+  table.rsp thead th{position:relative;z-index:3;background:var(--panel)}
   table.rsp th:first-child,table.rsp td:first-child{position:sticky;left:0;z-index:1;
     background:var(--panel)}
   table.rsp thead th:first-child{z-index:4}
@@ -236,7 +237,7 @@ th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
   table.rsp tbody tr:hover td:first-child{background:var(--hov)}
   table.rsp tbody tr.rw td:first-child{background:var(--sosp)}
 }
-.sez>summary{position:sticky;top:0;z-index:10;background:var(--panel)}
+.sez>summary{position:sticky;top:var(--mdz-barra,0px);z-index:10;background:var(--panel)}
 .sez[open]>summary{background:var(--panel2)}
 
 .mini{height:5px;background:var(--traccia);border-radius:3px;overflow:hidden;min-width:60px}

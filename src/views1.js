@@ -75,6 +75,60 @@ function sezApre(titolo, meta, id, aperta) {
 const SEZ_CHIUDE = "</div></details>";
 V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
 
+/* Intestazioni delle tabelle FERME sotto le barre in alto (06/10), solo sopra la soglia delle
+ * schedine. In CSS non si puo': `.tw` ha `overflow-x:auto`, diventa lui il contenitore dello
+ * `sticky` e `top:0` si aggancia a lui, non alla finestra — scorrendo la pagina il thead se ne
+ * andava comunque (e la barra di sessione, adesiva anche lei, copriva il titolo di sezione).
+ * Qui si sposta il thead con un translateY fino alla linea sotto cio' che e' gia' fermo in alto:
+ * barra di sessione (#mdz-barra, la mette gate.js), titolo della sezione aperta, ed eventuale
+ * blocco `[data-fisso]` della sezione (la ricerca del Confronto prezzi). Mai oltre il fondo
+ * della tabella. La stessa misura posiziona titoli e blocchi fissi sotto la barra. */
+(function () {
+  const largo = window.matchMedia("(min-width:861px)");
+  let inCoda = false;
+  function giu(el, px) {                      // px dal bordo alto della finestra, o 0
+    const v = px ? "translateY(" + px + "px)" : "";
+    if (el._dy === px) return;
+    el._dy = px;
+    for (const th of el.tHead.querySelectorAll("th")) th.style.transform = v;
+  }
+  function aggiorna() {
+    inCoda = false;
+    const b = document.getElementById("mdz-barra");
+    const barra = b ? b.getBoundingClientRect().bottom : 0;
+    const px = Math.max(0, barra) + "px";
+    if (document.documentElement.style.getPropertyValue("--mdz-barra") !== px)
+      document.documentElement.style.setProperty("--mdz-barra", px);
+    for (const f of document.querySelectorAll(".sez[open] [data-fisso]")) {
+      const sm = f.closest(".sez").querySelector(":scope>summary");
+      const top = (Math.max(0, barra) + (sm ? sm.offsetHeight : 0)) + "px";
+      if (f.style.top !== top) f.style.top = top;
+    }
+    const vh = window.innerHeight;
+    for (const t of document.querySelectorAll("table.rsp")) {
+      if (!t.tHead) continue;
+      const r = t.getBoundingClientRect();
+      if (!largo.matches || r.bottom < 0 || r.top > vh || !r.height) { giu(t, 0); continue; }
+      let linea = barra;
+      const sez = t.closest(".sez[open]");
+      if (sez) {
+        const sm = sez.querySelector(":scope>summary");
+        if (sm) linea = Math.max(linea, sm.getBoundingClientRect().bottom);
+        const f = sez.querySelector("[data-fisso]");
+        if (f && !f.contains(t)) linea = Math.max(linea, f.getBoundingClientRect().bottom);
+      }
+      giu(t, Math.round(Math.max(0, Math.min(linea - r.top, r.height - t.tHead.offsetHeight))));
+    }
+  }
+  function coda() { if (!inCoda) { inCoda = true; requestAnimationFrame(aggiorna); } }
+  window.addEventListener("scroll", coda, { passive: true });
+  window.addEventListener("resize", coda);
+  document.addEventListener("toggle", coda, true);
+  /* dopo ogni render: i thead nuovi partono da fermi, quelli vecchi possono essere spariti */
+  new MutationObserver(coda).observe(document.documentElement, { childList: true, subtree: true });
+  coda();
+})();
+
 /* =============================================================== OVERVIEW */
 V.overview = function () {
   const k = M.kpis(0), p = M.kpis(1);
@@ -915,7 +969,7 @@ V.alert = function () {
     + "un articolo senza acquisti nel periodo nuovo resta fra le scelte, segnato.</div>"
     /* Barra di ricerca e scelte FISSE in alto mentre si scorre la tabella (03/10): con 40 date
        sotto, scorrendo non si vedeva piu' cosa si stava confrontando. */
-    + "<div id='" + cfrId + "-top' style='position:sticky;top:0;z-index:30;background:var(--panel);"
+    + "<div id='" + cfrId + "-top' data-fisso style='position:sticky;top:0;z-index:30;background:var(--panel);"
     + "padding:8px 0 2px;margin-top:-8px'>"
     + "<div id='" + cfrId + "-wrap' style='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:flex-start'>"
     + "<div style='position:relative;flex:1;min-width:220px'>"
@@ -1418,7 +1472,7 @@ V.alert = function () {
       function riga(x, i) {
         const gia = scelto(x.k);
         return "<div data-i='" + i + "' style='padding:7px 12px;cursor:pointer;"
-          + "border-bottom:1px solid var(--brd,#e5e7eb)" + (gia ? ";background:var(--panel);opacity:.7" : "") + "'>"
+          + "border-bottom:1px solid var(--brd,#e5e7eb)" + (gia ? ";background:var(--panel);color:var(--tx2)" : "") + "'>"
           + "<div style='font-weight:600;font-size:13px'>" + (gia ? "✓ " : "") + esc(x.prodotto) + "</div>"
           + "<div class='p sm'>" + (gia ? "già nel confronto · " : "") + esc(x.fornitore) + " · €/" + esc(x.unita)
           + (x.categoria ? " · " + esc(x.categoria) + (x.sottocategoria ? " › " + esc(x.sottocategoria) : "") : "")
@@ -1438,12 +1492,22 @@ V.alert = function () {
       }
       function aggiornaSug(q) {
         const tutti = cercaConfronto(idx, q, CFR_CAT);
-        hits = tutti.filter(x => scelto(x.k)).concat(tutti.filter(x => !scelto(x.k)));
-        mostrati = 0;
+        const gia = tutti.filter(x => scelto(x.k));
+        hits = gia.concat(tutti.filter(x => !scelto(x.k)));
         if (!String(q || "").trim() && !CFR_CAT) { sug.style.display = "none"; return; }
-        sug.innerHTML = "<div class='p sm' style='padding:6px 12px;border-bottom:1px solid var(--brd,#e5e7eb)'>"
+        /* Conteggio e scelte gia' fatte FERMI in cima alla lista (06/10): scorrendo gli altri
+           articoli resta sotto gli occhi cosa si sta gia' confrontando. Bordo viola per
+           staccarle dai risultati; un tetto d'altezza, altrimenti con molte scelte il blocco
+           fermo riempirebbe la tendina e non si scorrerebbe piu' niente. Sono il prefisso di
+           `hits`, quindi i data-i restano quelli giusti e la paginazione riparte dopo di loro. */
+        sug.innerHTML = "<div style='position:sticky;top:0;z-index:1;background:var(--panel2,#151b23)'>"
+          + "<div class='p sm' style='padding:6px 12px;border-bottom:1px solid var(--brd,#e5e7eb)'>"
           + (hits.length ? num(hits.length) + (hits.length === 1 ? " articolo" : " articoli") + " nel periodo scelto"
-            : "Nessun articolo acquistato nel periodo scelto corrisponde") + "</div>";
+            : "Nessun articolo acquistato nel periodo scelto corrisponde") + "</div>"
+          + (gia.length ? "<div style='margin:6px 8px;border:2px solid var(--acc2,#bc8cff);border-radius:6px;"
+            + "max-height:120px;overflow-y:auto'>" + gia.map((x, i) => riga(x, i)).join("") + "</div>" : "")
+          + "</div>";
+        mostrati = gia.length;
         altri();
         sug.scrollTop = 0;
         sug.style.display = "block";

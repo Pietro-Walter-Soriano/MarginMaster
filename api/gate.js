@@ -290,7 +290,7 @@ module.exports = async function gate(req, res) {
   const chi = sess.fonte === "env"
     ? `${sess.utente} · account di emergenza (livello 1)`
     : `${sess.nome} · livello ${sess.livello}`;
-  const barra = `<div style="position:sticky;top:0;z-index:9999;display:flex;gap:12px;align-items:center;
+  const barra = `<div id="mdz-barra" style="position:sticky;top:0;z-index:9999;display:flex;gap:12px;align-items:center;
 justify-content:space-between;padding:6px 14px;background:#1b232d;border-bottom:1px solid #28313d;
 font:12.5px -apple-system,system-ui,sans-serif;color:#9aa7b4">
 ${ETICHETTA.barra ? `<span>${esc(ETICHETTA.barra)}</span>` : "<span></span>"}
