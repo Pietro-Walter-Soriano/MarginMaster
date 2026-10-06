@@ -37,9 +37,11 @@ V.referenze = function () {
     if (merceoCard) {
       merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
       riapriZona(merceoCard);
+      riapriUnita(merceoCard);
       agganciaZebra(merceoCard);
       agganciaBaseInputs(merceoCard);
       agganciaZone(merceoCard, mb.coppieZona);
+      agganciaUnita(merceoCard, mb.coppieUnita);
       if (mba && mba.apriDettaglio) {
         agganciaRefClick(merceoCard, mb.indice, mba.apriDettaglio);
       }
@@ -123,6 +125,87 @@ function tabZone(z, g, s, c, coppie) {
     }));
 }
 
+/* ================================= UNITA' DI MISURA ASSEGNATA A MANO (D-093) */
+/* Sottocategoria di lavoro dentro Non classificato: i prodotti la cui fattura non dice l'unita'
+   (UM vuota o «N/D»), su tutte le fatture. Non e' una categoria merceologica: le righe restano
+   contate nella loro categoria, e qui la spesa si mostra ma non si somma (la macro e la
+   categoria Non classificato tengono i loro totali). Una tendina per descrizione + fornitore,
+   come le zone (D-090); il salvataggio passa da /api/prezzi_base. */
+const SUB_UM = "Unità di misura mancante";
+const UM_TOGLI = "__togli__";
+function agganciaUnita(card, coppie) {
+  card.addEventListener("change", function (e) {
+    const sel = e.target.closest && e.target.closest("select[data-ui]");
+    if (!sel || !sel.value) return;
+    const x = coppie[+sel.dataset.ui];
+    const st = sel.parentElement.querySelector("[data-ui-st]");
+    if (!x) return;
+    if (!PUO_BASE) { if (st) st.textContent = "sola lettura per il tuo livello"; return; }
+    const unita = sel.value === UM_TOGLI ? null : sel.value;
+    sel.disabled = true;
+    if (st) st.textContent = "salvo…";
+    fetch("/api/prezzi_base", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ unita_man: [{ descrizione: x.descrizione, fornitore: x.fornitore, unita }] }),
+    }).then(function (r) {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+    }).then(function (esito) {
+      if (!esito.ok) throw new Error((esito.j && esito.j.errore) || "salvataggio non riuscito");
+      M.unitaManualeScritta(esito.j.scritto);
+      window._MEDUZA_RIAPRI_UM = true;
+      window.MEDUZA_RENDER();
+    }).catch(function (err) {
+      sel.disabled = false; sel.value = "";
+      if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
+    });
+  });
+}
+/* Dopo il salvataggio si riapre l'elenco: sceglierne venti non vuol dire riaprire l'albero venti volte. */
+function riapriUnita(card) {
+  if (!window._MEDUZA_RIAPRI_UM) return;
+  window._MEDUZA_RIAPRI_UM = false;
+  const d = card.querySelector("details[data-sub-um]");
+  for (let p = d; p && p !== card; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+}
+function blocUnita(lista, coppie) {
+  if (!lista.length) return "";
+  const scelte = M.unitaScelte();
+  const daFare = lista.filter(x => x.unita == null), fatte = lista.filter(x => x.unita != null);
+  const riga = x => {
+    const i = coppie.length;
+    coppie.push({ descrizione: x.descrizione, fornitore: x.fornitore });
+    const opz = (x.unita == null ? "<option value=''>— scegli —</option>" : "")
+      + scelte.concat(x.unita != null && scelte.indexOf(x.unita) < 0 ? [x.unita] : [])
+        .map(u => "<option value='" + esc(u) + "'" + (u === x.unita ? " selected" : "") + ">" + esc(u) + "</option>").join("")
+      + (x.unita == null ? "" : "<option value='" + UM_TOGLI + "'>Togli: torna senza unità</option>");
+    return { c: [esc(x.descrizione), esc(x.fornitore || "n/d"),
+      "<span class='p sm'>" + esc((M.emoCat(x.categoria) ? M.emoCat(x.categoria) + " " : "") + x.categoria
+        + (x.sottocategoria ? " › " + x.sottocategoria : "")) + "</span>",
+      num(x.n) + " rig" + (x.n === 1 ? "a" : "he") + " · qtà " + x.qty.toLocaleString("it-IT", { maximumFractionDigits: 2 })
+        + " · " + eur(x.tot) + "<div class='p sm'>ultima " + esc(dIT(x.ultima)) + "</div>",
+      "<select data-ui='" + i + "'" + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
+        + " style='font:inherit;font-size:12px'>" + opz + "</select>"
+        + " <span class='p sm' data-ui-st></span>"] };
+  };
+  const testa = ["Descrizione in fattura", "Fornitore", "Categoria", "Righe · quantità · spesa", "Unità"];
+  return "<details data-sub='" + esc(SUB_UM) + "' data-sub-cat='Non classificato' data-sub-um style='margin:8px 0 0 6px'>"
+    + "<summary class='mt mt-s' style='font-size:13px'>"
+    + "<span>📏 " + esc(SUB_UM) + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
+    + num(daFare.length) + " da scegliere" + (fatte.length ? " · " + num(fatte.length) + " assegnate a mano" : "")
+    + "</span></span>"
+    + "<span class='hint' style='display:inline;margin:0'>" + eur(lista.reduce((t, x) => t + x.tot, 0))
+    + " · già contati nelle loro categorie</span></summary>"
+    + "<div class='hint' style='margin:10px 0 4px'>Prodotti la cui fattura non dice l'unità di misura (vuota o «N/D»), "
+    + "su tutte le fatture. Scegli in che cosa è contata la quantità: la scelta vale anche per le prossime fatture "
+    + "con la stessa descrizione dello stesso fornitore, e i prezzi di quelle righe diventano €/unità scelta. "
+    + "Le righe che un'unità ce l'hanno non si toccano.</div>"
+    + (daFare.length ? tbl(testa, daFare.map(riga)) : "<div class='hint'>Nessuna da scegliere.</div>")
+    + (fatte.length ? "<div class='hint' style='margin:12px 0 4px'>✋ Assegnate a mano: si possono cambiare o togliere</div>"
+      + tbl(testa, fatte.map(riga)) : "")
+    + "</details>";
+}
+
 /* ============================================ MERCEOLOGIA (4 livelli + macro) */
 /* Gerarchia MACRO › categoria › sottocategoria › gruppo › referenza sugli ACQUISTI.
    Prima esisteva un solo livello piatto e la categoria era quella del fornitore:
@@ -155,6 +238,9 @@ function merceoBlock(r) {
   const indice = [];
   /* Le coppie descrizione + fornitore con una tendina di zona (D-090), per indice */
   const coppieZona = [];
+  /* ...e quelle con una tendina dell'unita' di misura (D-093) */
+  const coppieUnita = [];
+  const senzaUm = M.senzaUnita ? M.senzaUnita() : [];
   for (const m of macro) {
     for (const c of m.cats) {
       for (const s of c.subs) {
@@ -197,6 +283,12 @@ function merceoBlock(r) {
         grps: s.grps.filter(g => g.k != null).map(g => ({ k: g.k, emo: M.emoGrp(g.k) || "" })) }));
       catList.push({ k: c.k, macro: m.k, emo: M.emoCat(c.k) || "", subs });
     }
+  }
+  /* «Unità di misura mancante» si sceglie dalla tendina come le altre sottocategorie */
+  if (senzaUm.length) {
+    let nc = catList.find(c => c.k === "Non classificato");
+    if (!nc) catList.push(nc = { k: "Non classificato", macro: M.MACRO_NC, emo: M.emoCat("Non classificato") || "", subs: [] });
+    nc.subs.push({ k: SUB_UM, emo: "📏", grps: [] });
   }
 
   /* Unica sezione della scheda: sempre aperta, senza freccia (06/10, richiesta del cliente) */
@@ -265,6 +357,7 @@ function merceoBlock(r) {
     + "border-radius:10px'></div>"
     + "</div>";
 
+  let ncFatto = false;
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
@@ -331,14 +424,25 @@ function merceoBlock(r) {
         }
         h += "</details>";
       }
+      if (nc) { h += blocUnita(senzaUm, coppieUnita); ncFatto = true; }
       h += "</details>";
     }
     h += "</details>";
   }
+  /* Nessuna riga Non classificato nel periodo, ma prodotti senza unita' si': la categoria si
+     apre lo stesso, con la sola sottocategoria di lavoro e nessun importo da sommare. */
+  if (!ncFatto && senzaUm.length)
+    h += "<details data-macro='" + esc(M.MACRO_NC) + "' style='margin-top:12px'>"
+      + "<summary class='mt mt-m' style='font-size:15px'><span><b style='color:var(--bad)'>"
+      + esc((M.emoMacro(M.MACRO_NC) ? M.emoMacro(M.MACRO_NC) + " " : "") + M.MACRO_NC) + "</b></span><span></span></summary>"
+      + "<details data-cat='Non classificato' style='margin:10px 0 0 8px;border-left:2px solid var(--bad);padding-left:10px'>"
+      + "<summary class='mt mt-c'><span><b style='color:var(--bad)'>"
+      + esc((M.emoCat("Non classificato") ? M.emoCat("Non classificato") + " " : "") + "Non classificato")
+      + "</b></span><span></span></summary>" + blocUnita(senzaUm, coppieUnita) + "</details></details>";
 
   /* Il riepilogo per macro che stava qui in fondo e' stato tolto il 06/10: ripeteva le righe
      delle macro dell'albero qui sopra, con gli stessi numeri. */
-  return { html: h + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona };
+  return { html: h + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona, coppieUnita };
 }
 
 /* Colori alterni sulle righe dell'albero che SI VEDONO, in ordine dall'alto (03/10). Una regola

@@ -225,6 +225,22 @@ CREATE TABLE IF NOT EXISTS zona_manuale (
   PRIMARY KEY (tenant_id, gruppo, descrizione, fornitore)
 );
 
+-- UNITA' DI MISURA ASSEGNATA A MANO (D-093): l'unita' delle righe che in fattura non ce
+-- l'hanno (UM vuota o «N/D»). NON E' UNA CACHE: e' la scelta del cliente, non si rigenera
+-- dagli XML. Una riga per (descrizione, fornitore) COME SCRITTI IN FATTURA, come
+-- `zona_manuale`: il confronto normalizzato lo fa l'app alla lettura, e vale anche per le
+-- fatture che arriveranno. Riempie un buco e basta: una riga che un'unita' ce l'ha la
+-- tiene, perche' rietichettarla senza convertire sbaglierebbe il prezzo (D-064).
+CREATE TABLE IF NOT EXISTS unita_manuale (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  unita       text        NOT NULL,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore)
+);
+
 -- Traccia delle sincronizzazioni: senza, "il sito e' aggiornato?" e' un'opinione.
 CREATE TABLE IF NOT EXISTS sync_log (
   id         bigserial PRIMARY KEY,

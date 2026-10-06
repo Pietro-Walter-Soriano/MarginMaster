@@ -164,6 +164,8 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       if (pb && Array.isArray(pb.unita_rif)) window.UNITA_RIF_DB = pb.unita_rif;
       /* zone assegnate a mano (D-090), lette da app.js `zonaManuale` */
       if (pb && Array.isArray(pb.zone_man)) window.ZONE_MAN_DB = pb.zone_man;
+      /* unita' di misura assegnate a mano (D-093), lette da app.js `unitaManuale` */
+      if (pb && Array.isArray(pb.unita_man)) window.UNITA_MAN_DB = pb.unita_man;
       avviaApp();
     });
 }).catch(function (e) {

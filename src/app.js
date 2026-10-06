@@ -218,7 +218,8 @@ const inR = (d, r) => d >= r.from && d <= r.to;
  * l'analisi del suo storico, non per farsi del male. */
 function ricaviIn(r) { return D.ricavi.filter(x => inR(x.data, r)); }
 
-/* Righe appiattite UNA volta, ordinate per data. `_RIGHE` non va mutato da nessuno. */
+/* Righe appiattite UNA volta, ordinate per data. `_RIGHE` non va mutato da nessuno, salvo
+   l'unita' di misura assegnata a mano (D-093, `applicaUnitaMan` piu' sotto). */
 const _RIGHE = (function () {
   const out = [];
   for (const f of D.acquisti || []) {
@@ -665,6 +666,87 @@ function zonaManualeScritta(righe) {
   }
   _zmIdx = null;
 }
+/* UNITA' DI MISURA ASSEGNATA A MANO (D-093). La riga con UM vuota o «N/D» non dice in che cosa
+   e' contata la sua quantita': i suoi prezzi finivano in «UM n.d.», fuori da ogni confronto, e
+   frutta e verdura la scartavano. Il cliente la sceglie da Articoli › Non classificato › «Unità
+   di misura mancante», per descrizione + fornitore (`urChiave`, come zona e unita' di
+   riferimento), e la scelta vale anche per le fatture che arriveranno. Sta su Neon
+   (`unita_manuale`) e si applica qui, UNA volta sulle righe: cosi' la vedono tutte le viste che
+   leggono `r.unita` (prezzi, quantita', confronto, frutta e verdura) senza che ciascuna debba
+   ricordarsene. Riempie un buco e basta: una riga che un'unita' ce l'ha la tiene, perche'
+   rietichettarla senza convertire sbaglierebbe il prezzo di un fattore (D-064). L'unita' scritta
+   in fattura resta su `r.umFatt`. Non tocca cio' che calcola il notturno (alert, benchmark del
+   payload): li' la riga resta senza unita' finche' build_reale.js non legge questa tabella. */
+let _umIdx = null;
+function unitaManuale(desc, forn) {
+  if (!_umIdx) {
+    _umIdx = new Map();
+    for (const e of (Array.isArray(window.UNITA_MAN_DB) ? window.UNITA_MAN_DB : [])) {
+      if (!(e && e[0] && e[2])) continue;
+      const k = urChiave(e[0], e[1]), u = _urTesto(e[2]);
+      /* due righe che dopo la normalizzazione coincidono con unita' diverse: non decide nessuna */
+      _umIdx.set(k, _umIdx.has(k) && _umIdx.get(k) !== u ? "" : u);
+    }
+  }
+  return _umIdx.get(urChiave(desc, forn)) || null;
+}
+function applicaUnitaMan() {
+  for (const r of _RIGHE) {
+    if (r.umFatt === undefined) {
+      if (umNorm(r.unita) !== UM_ND) continue;       // la fattura un'unita' ce l'ha: non si tocca
+      r.umFatt = r.unita == null ? null : r.unita;
+    }
+    const u = unitaManuale(r.descrizione || r.prodotto, r.fornitore);
+    r.unita = u || r.umFatt;
+    if (u) r.umMan = true; else delete r.umMan;
+  }
+}
+applicaUnitaMan();
+/* Dopo un salvataggio: la memoria segue `scritto` ([descrizione, fornitore, unita|null]). */
+function unitaManualeScritta(righe) {
+  if (!Array.isArray(window.UNITA_MAN_DB)) window.UNITA_MAN_DB = [];
+  const db = window.UNITA_MAN_DB;
+  for (const [d, f, u] of righe || []) {
+    const k = urChiave(d, f);
+    for (let i = db.length - 1; i >= 0; i--) if (urChiave(db[i][0], db[i][1]) === k) db.splice(i, 1);
+    if (u) db.push([d, f, u]);
+  }
+  _umIdx = null;
+  applicaUnitaMan();
+}
+/* I prodotti senza unita' in fattura, su TUTTE le fatture e non sul periodo: e' un elenco di
+   lavoro, e una riga dell'anno scorso senza unita' sporca i prezzi tanto quanto una di ieri.
+   Una voce per descrizione + fornitore; prima quelle ancora da scegliere, poi per spesa. */
+function senzaUnita() {
+  const m = new Map();
+  for (const r of _RIGHE) {
+    if (r.umFatt === undefined) continue;
+    const desc = r.descrizione || r.prodotto;
+    if (!desc) continue;
+    const k = urChiave(desc, r.fornitore);
+    let x = m.get(k);
+    if (!x) m.set(k, x = { descrizione: desc, fornitore: r.fornitore || "", prodotto: r.prodotto || desc,
+      categoria: r.categoria || "Non classificato", sottocategoria: r.sottocategoria || null,
+      unita: r.umMan ? r.unita : null, tot: 0, qty: 0, n: 0, ultima: r.data });
+    x.tot += r.totale; x.qty += Number(r.qty) || 0; x.n++;
+    if (r.data > x.ultima) x.ultima = r.data;
+  }
+  return [...m.values()].sort((a, b) => (a.unita != null) - (b.unita != null) || b.tot - a.tot);
+}
+/* Le unita' che la tendina offre: le cinque di tutti i giorni e poi quelle che le fatture usano
+   gia', per numero di righe. Mai un testo libero: «Kg» e «KG.» sarebbero due unita' diverse. */
+const UNITA_BASE = ["KG", "LT", "PZ", "NR", "CT"];
+let _umScelte = null;
+function unitaScelte() {
+  if (_umScelte) return _umScelte;
+  const c = new Map();
+  for (const r of _RIGHE) {
+    if (r.umFatt !== undefined) continue;
+    const u = umNorm(r.unita);
+    if (/^[A-Z]{1,6}$/.test(u) && UNITA_BASE.indexOf(u) < 0) c.set(u, (c.get(u) || 0) + 1);
+  }
+  return (_umScelte = UNITA_BASE.concat([...c.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0])));
+}
 /* Quantita' per unita' di misura, la piu' grande per prima, "(non indicata)" in fondo. Un
    elenco e non un numero: sommare KG e CT darebbe una cifra che non e' niente. */
 function qtaDi(qum) {
@@ -905,6 +987,7 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
+  unitaManuale, unitaManualeScritta, senzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO,
   SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,

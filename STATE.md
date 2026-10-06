@@ -1,9 +1,10 @@
 
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (92 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (93 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-06 sera)
+0. **D-093 pushato, ⛔ build fermo al 4/5 (atteso):** tabella nuova `unita_manuale`. Serve dal Pi `git pull` + `sync.js --schema --url="$DATABASE_URL_UNPOOLED"`, poi redeploy. Articoli › Non classificato › «📏 Unità di misura mancante»: prodotti con UM vuota/N/D su tutte le fatture, tendina KG/LT/PZ/NR/CT/…; la scelta riempie `r.unita` alla lettura (fattura in `r.umFatt`), solo dove l'UM manca. Alert/benchmark del notturno non la vedono.
 1. **D-092 in produzione** (`779609f`, contratto **`85e9d9d10889`**, payload 15:57): macro CIBO, BEVANDE, ATTREZZATURE E MATERIALI, MARKETING E COMUNICAZIONE, **MANUTENZIONI** (categoria Manutenzioni = Manutenzioni e assistenza + Opere e migliorie, resta cespite), **UTENZE**, **FORNITURE GENERALI** (ex ALTRO). Pulizie e disinfestazione = sottocategoria di Servizi. diff_merceo: 210 righe spostate, 0 da/verso Non classificato. Nel diff, classificate male già da prima: «Sviluppo Web» Paparella e banchi inox Zingrillo in Manutenzioni e assistenza, «manutenzione piante» e sostituzioni pompe Zingrillo in Opere e migliorie.
 2. **D-091 in produzione** (`edd5292`, colonna `preparazione.abbattimento` su Neon): conservazione +2 / -18 / ambiente; abbattimento a scelta per il +2, sempre per il -18. Stampa «Scheda di controllo prodotti abbattuti e stoccati» dal registro di Tracciabilità.
 3. **UI 06/10:** Articoli = sezione unica fissa, ricerca anche per macro/categoria/sottocategoria/gruppo, via la «Coda righe non riconosciute» e il riepilogo per macro; intestazioni tabelle `sticky` vere sotto la barra; frutta e verdura tutta visibile e ordinabile (default aumento ultimo prezzo); tendina del Confronto con le scelte fisse in cima.
@@ -25,7 +26,7 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web (D-035/036).
-- **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `unita_riferimento`, `zona_manuale`, `preparazione*`, `utente`, `permesso_livello`, `audit`.**
+- **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `preparazione*`, `utente`, `permesso_livello`, `audit`.**
 - Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto.
 - Periodi: i giorni li conta solo `perGg()` in `src/app.js`.
 

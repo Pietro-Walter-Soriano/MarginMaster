@@ -309,6 +309,7 @@ const REG_LIMITE = 500, REG_PAGINA = 50;
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Prezzo di riferimento",
   utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
+  unita_manuale: "Unità di misura di un prodotto",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",

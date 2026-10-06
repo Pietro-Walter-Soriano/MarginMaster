@@ -12,6 +12,8 @@
  *         il permesso dei prezzi base, perche' come loro accende gli avvisi di tutti.
  * GET porta anche `zone_man: [[gruppo, descrizione, fornitore, zona], …]`, e POST con
  *         { zone: [...] } le scrive (D-090): vedi `salvaZone` in fondo al file.
+ * GET porta anche `unita_man: [[descrizione, fornitore, unita], …]`, e POST con
+ *         { unita_man: [...] } le scrive (D-093): vedi `salvaUnitaMan` in fondo al file.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
  * eseguire a mano, il deploy e' autosufficiente.
@@ -103,9 +105,20 @@ module.exports = async function prezzi_base(req, res) {
     } catch (e) {
       console.error("prezzi_base GET zona_manuale:", e && e.message);
     }
+    /* Unita' di misura assegnate a mano (D-093), righe [descrizione, fornitore, unita].
+     * Stessa tolleranza delle due query sopra. */
+    let unita_man = [];
+    try {
+      const r = await p.query(
+        "SELECT descrizione, fornitore, unita FROM unita_manuale WHERE tenant_id=$1",
+        [tenant]);
+      unita_man = r.rows.map(x => [x.descrizione, x.fornitore, x.unita]);
+    } catch (e) {
+      console.error("prezzi_base GET unita_manuale:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man }));
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, unita_man }));
   }
 
   /* ---- POST ---- */
@@ -129,6 +142,8 @@ module.exports = async function prezzi_base(req, res) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return male(400, "body non valido");
   /* ZONE (D-090): richiesta a parte, mai mescolata ai prezzi (il client le manda da sole). */
   if (data.zone != null) return salvaZone(data.zone, acc, tenant, p, male, res);
+  /* UNITA' A MANO (D-093): idem, richiesta a parte. */
+  if (data.unita_man != null) return salvaUnitaMan(data.unita_man, acc, tenant, p, male, res);
   const oggetto = v => v && typeof v === "object" && !Array.isArray(v);
   if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
   if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
@@ -310,6 +325,65 @@ async function salvaZone(zone, acc, tenant, p, male, res) {
   } catch (e) {
     console.error("prezzi_base POST zone:", e && e.message);
     return male(502, "salvataggio non riuscito: nessuna zona è stata scritta");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST unita_man: l'unita' di misura di un prodotto che la fattura non dice (D-093) ----
+ * body { unita_man: [{ descrizione, fornitore, unita | null }] }. `null` = tolta: le righe
+ * tornano «senza unità». La tendina offre le unita' che le fatture usano gia' (KG, LT, PZ, NR,
+ * CT e le altre che compaiono nei dati), cosi' la riga completata si confronta con le altre;
+ * qui si pretende solo la forma di un'unita' scritta come la scrive il payload: maiuscole,
+ * niente punti, niente «N/D». Un testo libero produrrebbe «Kg», «kg.» e «KILI» come tre unita'
+ * che nessun prezzo confronta. Stesso permesso dei prezzi base: cambia i prezzi che vedono tutti.
+ * Tutto in una transazione, audit compreso.
+ * → { ok, scritto: [[descrizione, fornitore, unita | null], …] } */
+const unitaAmmessa = u => typeof u === "string" && /^[A-Z]{1,6}$/.test(u) && u !== "ND";
+async function salvaUnitaMan(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' assegnare le unità di misura");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'unita_man' non valido");
+  if (lista.length > 500) return male(400, "troppe unità in una sola richiesta");
+  const op = [];
+  for (const u of lista) {
+    if (!u || typeof u !== "object") return male(400, "unità non valida");
+    const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+    if (!testo(u.descrizione, 500) || !testo(u.fornitore, 300))
+      return male(400, "unità senza descrizione o fornitore");
+    if (u.unita != null && !unitaAmmessa(u.unita)) return male(400, `unità "${u.unita}" non prevista`);
+    op.push({ descrizione: u.descrizione, fornitore: u.fornitore, unita: u.unita == null ? null : u.unita });
+  }
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.descrizione, o.fornitore];
+        const cur = await cli.query(
+          "SELECT unita FROM unita_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 FOR UPDATE", k);
+        const prima = cur.rows[0] ? cur.rows[0].unita : null;
+        if (o.unita == null)
+          await cli.query("DELETE FROM unita_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3", k);
+        else
+          await cli.query(
+            `INSERT INTO unita_manuale (tenant_id, descrizione, fornitore, unita, chi, quando)
+               VALUES ($1, $2, $3, $4, $5, now())
+             ON CONFLICT (tenant_id, descrizione, fornitore) DO UPDATE
+               SET unita=EXCLUDED.unita, chi=EXCLUDED.chi, quando=now()`, k.concat([o.unita, acc.sess.utente]));
+        if (prima !== o.unita)
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: prima == null ? "crea" : (o.unita == null ? "cancella" : "modifica"), entita: "unita_manuale",
+            chiave: o.descrizione + "|" + o.fornitore,
+            etichetta: o.descrizione + " (" + o.fornitore + ")",
+            campi: { unita: { da: prima, a: o.unita } } });
+        out.push([o.descrizione, o.fornitore, o.unita]);
+      }
+      return out;
+    });
+  } catch (e) {
+    console.error("prezzi_base POST unita_man:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna unità è stata scritta");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));
