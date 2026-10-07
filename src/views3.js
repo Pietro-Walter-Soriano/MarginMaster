@@ -36,6 +36,7 @@ V.referenze = function () {
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
     if (merceoCard) {
       merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
+      if (mba && mba.ripristina) mba.ripristina();
       riapriZona(merceoCard);
       riapriUnita(merceoCard, mb.coppieUnita);
       agganciaZebra(merceoCard);
@@ -490,6 +491,10 @@ function agganciaZebra(card) {
 
 /* Aggancia la logica autocomplete dopo che il DOM è nel documento.
    Separato dall'HTML perché innerHTML non esegue <script>. */
+/* I filtri di Articoli sopravvivono al ridisegno (07/10, richiesta del cliente): cambiare il
+   periodo rifa' la vista da capo, e prima ricerca, categoria, fornitore e A→Z tornavano vuoti.
+   Vivono qui, fuori dalla vista, finche' la pagina non si ricarica (come AL_FILTRI e CFR_SEL). */
+const MERC_STATO = { q: "", cat: "", forn: "", az: false };
 function merceoAfter(mb) {
   const inp = document.getElementById(mb.sid);
   const sug = document.getElementById(mb.sugId);
@@ -503,6 +508,7 @@ function merceoAfter(mb) {
      ReferenceError (TDZ): merceoAfter moriva li' e ricerca, filtro categoria, A→Z e
      click sulle referenze restavano senza listener (24/09, commit dc53bf2). */
   const idx = mb.indice;
+  let ripristinaBarra = null;
 
   /* ---- A→Z e filtro fornitore referenze ---- */
   const card = inp.closest(".sez, .card");
@@ -511,8 +517,6 @@ function merceoAfter(mb) {
     const fornPop = document.getElementById("merc-forn-pop");
     const fornInp = document.getElementById("merc-forn-inp");
     const fornListEl = document.getElementById("merc-forn-list");
-    let fornitoreScelto = "";
-    let azAttivo = false;
 
     /* Estrai lista univoca di tutti i fornitori ordinati */
     const fornSet = new Set();
@@ -539,7 +543,7 @@ function merceoAfter(mb) {
     function ordinaRighe() {
       tbodies.forEach(tb => {
         const ord = tb._righeDefault.slice();
-        if (azAttivo) ord.sort((a, b) => nomeDi(a).localeCompare(nomeDi(b)));
+        if (MERC_STATO.az) ord.sort((a, b) => nomeDi(a).localeCompare(nomeDi(b)));
         ord.forEach(tr => { tb.appendChild(tr); });
       });
     }
@@ -550,7 +554,7 @@ function merceoAfter(mb) {
        mostra: un prodotto comprato anche da altri sparirebbe senza avvisi.
        `hidden` e non `style.display`, che e' del filtro categoria: cosi' i due si sommano. */
     function filtraFornitore() {
-      const F = fornitoreScelto.toUpperCase();
+      const F = MERC_STATO.forn.toUpperCase();
       const conRighe = new Set();
       righe.forEach(tr => {
         const x = idx[+tr.dataset.i];
@@ -576,10 +580,10 @@ function merceoAfter(mb) {
         .map((f, i) => ({ f, i }))
         .filter(o => !fl || o.f.toLowerCase().includes(fl));
       let itemsHtml = "<div data-forn-i='-1' style='padding:4px 8px;font-size:12px;cursor:pointer;border-radius:4px;"
-        + (!fornitoreScelto ? "background:var(--panel,#0d1117);font-weight:600;" : "")
+        + (!MERC_STATO.forn ? "background:var(--panel,#0d1117);font-weight:600;" : "")
         + "color:var(--tx)'>Tutti i fornitori</div>";
       itemsHtml += matchForn.map(o => {
-        const sel = fornitoreScelto && fornitoreScelto.toUpperCase() === o.f.toUpperCase();
+        const sel = MERC_STATO.forn && MERC_STATO.forn.toUpperCase() === o.f.toUpperCase();
         return "<div data-forn-i='" + o.i + "' style='padding:4px 8px;font-size:12px;cursor:pointer;border-radius:4px;"
           + (sel ? "background:var(--acc,#58a6ff);color:var(--su-acc,#0d1117);font-weight:600;" : "color:var(--tx);")
           + "' onmouseover='if(!this.dataset.sel)this.style.background=\"var(--panel,#0d1117)\"' "
@@ -595,7 +599,7 @@ function merceoAfter(mb) {
           e.preventDefault();
           const i = +el.dataset.fornI;
           const val = i >= 0 ? tuttiFornitori[i] || "" : "";
-          fornitoreScelto = val;
+          MERC_STATO.forn = val;
           if (fornBtn) {
             fornBtn.textContent = val ? "Fornitore: " + val + " ▾" : "Fornitore ▾";
           }
@@ -611,9 +615,9 @@ function merceoAfter(mb) {
     const sortNomeBtn = card.querySelector("[data-merc-sort='nome']");
     if (sortNomeBtn) {
       sortNomeBtn.addEventListener("click", function () {
-        azAttivo = !azAttivo;
-        coloraBtn(sortNomeBtn, azAttivo);
-        sortNomeBtn.title = azAttivo ? "Torna all'ordine di default (spesa)" : "Ordine alfabetico";
+        MERC_STATO.az = !MERC_STATO.az;
+        coloraBtn(sortNomeBtn, MERC_STATO.az);
+        sortNomeBtn.title = MERC_STATO.az ? "Torna all'ordine di default (spesa)" : "Ordine alfabetico";
         ordinaRighe();
       });
     }
@@ -649,6 +653,21 @@ function merceoAfter(mb) {
         }
       });
     }
+    /* Dopo il ridisegno: fornitore e A→Z come li si era lasciati. Un fornitore che nel periodo
+       nuovo non ha articoli si toglie, invece di lasciare un albero vuoto senza spiegazione. */
+    ripristinaBarra = function () {
+      if (MERC_STATO.forn && !tuttiFornitori.some(f => f.toUpperCase() === MERC_STATO.forn.toUpperCase())) MERC_STATO.forn = "";
+      if (MERC_STATO.forn) {
+        if (fornBtn) fornBtn.textContent = "Fornitore: " + MERC_STATO.forn + " ▾";
+        coloraBtn(fornBtn, true);
+        filtraFornitore();
+      }
+      if (MERC_STATO.az && sortNomeBtn) {
+        coloraBtn(sortNomeBtn, true);
+        sortNomeBtn.title = "Torna all'ordine di default (spesa)";
+        ordinaRighe();
+      }
+    };
   }
 
   function breadcrumb(x) {
@@ -665,7 +684,7 @@ function merceoAfter(mb) {
      sulle righe della tabella. Accetta un oggetto x dall'indice merceo. */
   function mostra(x) {
     sug.style.display = "none";
-    inp.value = x.nome;
+    inp.value = MERC_STATO.q = x.nome;
     _mostraPannello(x);
   }
 
@@ -1227,10 +1246,18 @@ function merceoAfter(mb) {
      cercando "burrata" la prima voce e' la sottocategoria «Burrata e stracciatella», non uno
      dei suoi articoli. Macro, categoria, sottocategoria e gruppo, con quanti articoli e quanta
      spesa ci stanno sotto (contati sull'indice, cioe' sul periodo scelto). */
-  const livelli = [];
-  {
+  /* Con un fornitore scelto (07/10) contano solo i suoi articoli: un livello in cui lui non
+     vende niente non si propone, e i conteggi sono i suoi. */
+  const delForn = x => !MERC_STATO.forn
+    || (x.fornitori || []).some(f => String(f).toUpperCase() === MERC_STATO.forn.toUpperCase());
+  const _livelliDi = new Map();
+  function livelliDi() {
+    const kf = MERC_STATO.forn.toUpperCase();
+    if (_livelliDi.has(kf)) return _livelliDi.get(kf);
+    const livelli = [];
     const visti = new Map();
     for (const x of idx) {
+      if (!delForn(x)) continue;
       const voci = [
         { liv: "macro", et: "macro", nome: x.macro, emo: x.emoMacro, k: "m\u0000" + x.macro, path: [] },
         { liv: "cat", et: "categoria", nome: x.cat, emo: x.emoCat, k: "c\u0000" + x.cat,
@@ -1252,12 +1279,14 @@ function merceoAfter(mb) {
         w.cnt.n++; w.cnt.tot += x.tot || 0;
       }
     }
+    _livelliDi.set(kf, livelli);
+    return livelli;
   }
   const ORD_LIV = { macro: 0, cat: 1, sub: 2, grp: 3 };
   function calcLivelli(q) {
     const ql = nrm(q).trim();
     if (!ql) return [];
-    return livelli.map(v => ({ v, s: voto(v.nome, ql) })).filter(o => o.s >= 0)
+    return livelliDi().map(v => ({ v, s: voto(v.nome, ql) })).filter(o => o.s >= 0)
       .sort((a, b) => a.s - b.s || ORD_LIV[a.v.liv] - ORD_LIV[b.v.liv] || b.v.cnt.tot - a.v.cnt.tot)
       .slice(0, 8).map(o => o.v);
   }
@@ -1267,9 +1296,10 @@ function merceoAfter(mb) {
   function vaiALivello(v) {
     const card = inp.closest(".sez, .card");
     sug.style.display = "none";
-    inp.value = "";
+    inp.value = MERC_STATO.q = "";
     const val = v.liv === "macro" ? "" : v.val;
     if (catSel) catSel.value = val;
+    MERC_STATO.cat = val;
     applicaFiltroGerarchia(val);
     if (!card) return;
     const el = [...card.querySelectorAll("details")].find(d =>
@@ -1283,10 +1313,13 @@ function merceoAfter(mb) {
   }
 
   /* hits: tutti i risultati che matchano, senza limite.
-     selVal = valore grezzo del select ("", "cat:X", "sub:X:Y") */
+     selVal = valore grezzo del select ("", "cat:X", "sub:X:Y")
+     Con un fornitore scelto si cerca SOLO fra i suoi articoli (07/10, richiesta del cliente):
+     la barra e il fornitore sono un filtro solo, non due che si contraddicono. */
   function calcHits(q, selVal) {
     const ql = nrm(q);
     const hits = idx.filter(x => {
+      if (!delForn(x)) return false;
       const matchQ = !ql
         || nrm(x.nome).includes(ql)
         || (x.fornitori && x.fornitori.some(f => nrm(f).includes(ql)))
@@ -1422,17 +1455,29 @@ function merceoAfter(mb) {
     }
   }
 
-  inp.oninput = () => { chiudiOverlay(); aggiornaSug(inp.value); };
+  inp.oninput = () => { MERC_STATO.q = inp.value; chiudiOverlay(); aggiornaSug(inp.value); };
   inp.onblur  = () => { setTimeout(() => { sug.style.display = "none"; }, 150); };
   inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
   if (clr) clr.onclick = () => {
-    inp.value = "";
-    if (catSel) { catSel.value = ""; applicaFiltroGerarchia(""); }
+    inp.value = MERC_STATO.q = "";
+    if (catSel) { catSel.value = MERC_STATO.cat = ""; applicaFiltroGerarchia(""); }
     sug.style.display = "none";
     chiudiOverlay();
   };
-  if (catSel) catSel.onchange = () => { applicaFiltroGerarchia(catSel.value); };
-  return { apriDettaglio: _mostraPannello };
+  if (catSel) catSel.onchange = () => { MERC_STATO.cat = catSel.value; applicaFiltroGerarchia(catSel.value); };
+  /* Si chiama DOPO che la vista ha richiuso l'albero: prima, la chiusura disferebbe le aperture
+     del filtro. La ricerca torna scritta ma senza tendina aperta: nessuno l'ha chiesta. Una
+     categoria che nel periodo nuovo non c'e' si toglie. */
+  function ripristina() {
+    inp.value = MERC_STATO.q;
+    if (catSel && MERC_STATO.cat) {
+      catSel.value = MERC_STATO.cat;
+      if (catSel.value !== MERC_STATO.cat) MERC_STATO.cat = catSel.value = "";
+      else applicaFiltroGerarchia(MERC_STATO.cat);
+    }
+    if (ripristinaBarra) ripristinaBarra();
+  }
+  return { apriDettaglio: _mostraPannello, ripristina };
 }
 
 /* Le fatture dietro il grafico di un articolo (D-075): una riga per acquisto, le STESSE righe
@@ -1878,6 +1923,8 @@ V.confronto = function () {
 /* ============================================================= PROMEMORIA */
 /* Vista dedicata: pulsante + verde in cima, lista collassabile per
    categoria → sottocategoria → prodotto, chiusa di default. */
+/* Ricerca e ordine dei Promemoria: sopravvivono al ridisegno (07/10), come MERC_STATO. */
+const PRM_STATO = { q: "", sort: "" };
 V.promemoria = function () {
   const B = window._MEDUZA_BASE;
   const note = B ? B.getTutteNote() : {};
@@ -2138,6 +2185,7 @@ V.promemoria = function () {
     });
 
     /* Ricerca testo con lente */
+    /* ricerca e ordine sopravvivono al ridisegno, come i filtri di Articoli (MERC_STATO) */
     const searchInp = document.getElementById("prm-search-q");
     const searchClr = document.getElementById("prm-search-clr");
     function filtraPromemoria(val) {
@@ -2187,10 +2235,10 @@ V.promemoria = function () {
     }
 
     if (searchInp) {
-      searchInp.addEventListener("input", function () { filtraPromemoria(searchInp.value); });
+      searchInp.addEventListener("input", function () { PRM_STATO.q = searchInp.value; filtraPromemoria(searchInp.value); });
       searchInp.addEventListener("keydown", function (e) {
         if (e.key === "Escape") {
-          searchInp.value = "";
+          searchInp.value = PRM_STATO.q = "";
           filtraPromemoria("");
         }
       });
@@ -2198,7 +2246,7 @@ V.promemoria = function () {
     if (searchClr) {
       searchClr.addEventListener("click", function () {
         if (searchInp) {
-          searchInp.value = "";
+          searchInp.value = PRM_STATO.q = "";
           searchInp.focus();
         }
         filtraPromemoria("");
@@ -2210,6 +2258,7 @@ V.promemoria = function () {
       const btn = document.getElementById("prm-sort-" + tipo);
       if (!btn) return;
       btn.addEventListener("click", function () {
+        PRM_STATO.sort = tipo;
         /* Evidenzia attivo */
         ["nome", "forn", "data"].forEach(function (t) {
           const b = document.getElementById("prm-sort-" + t);
@@ -2242,6 +2291,8 @@ V.promemoria = function () {
         });
       });
     });
+    if (PRM_STATO.sort) { const b = document.getElementById("prm-sort-" + PRM_STATO.sort); if (b) b.click(); }
+    if (searchInp && PRM_STATO.q) { searchInp.value = PRM_STATO.q; filtraPromemoria(PRM_STATO.q); }
   }};
 };
 

@@ -51,6 +51,8 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(3, "MELE GOLDEN", "KG", 15, 33);                            // ha l'unita': non si tocca
   compra(6, "BICCHIERI CARTA", "N/D", 100, 12, null, "Materiali");   // non e' food & beverage
   compra(7, "RIGA MISTERIOSA", "N/D", 1, 9, null, "Non classificato");
+  compra(8, "POLPO VERACE", "N/D", 5, 60, null, "Pesce");            // polpo: KG da solo (07/10)
+  DATA.acquisti[DATA.acquisti.length - 1].righe[0].gruppo = "Polpo";
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
@@ -96,6 +98,9 @@ w.addEventListener("load", async () => {
   ok(r0.some(t => /MELE GOLDEN/.test(t) && /2 righe/.test(t)), "le mele scritte in due modi sono UNA voce con 2 righe");
   ok(r0.some(t => /ARANCE TAROCCO/.test(t)), "anche la fattura fuori dal periodo: l'elenco e' su tutte le fatture");
   ok(!r0.some(t => /BICCHIERI|MISTERIOSA/.test(t)), "solo food & beverage: fuori i materiali e i non classificati");
+  const polpo = w.MEDUZA.righeIn({ from: "0000-01-01", to: "9999-12-31" }).find(r => r.prodotto === "POLPO VERACE");
+  ok(polpo && polpo.unita === "KG" && polpo.umFatt === "N/D" && !polpo.umMan && !r0.some(t => /POLPO/.test(t)),
+    "il polpo senza unita' e' in KG da solo, e non sta nell'elenco da scegliere");
   ok(/3 da scegliere/.test(txt(s0.querySelector("summary"))), "il titolo dice quante ne restano da scegliere");
   const tend = righe()[0].querySelector("select[data-ui]");
   const opz = [...tend.options].map(o => o.value);

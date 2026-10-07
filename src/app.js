@@ -692,6 +692,10 @@ function unitaManuale(desc, forn) {
   }
   return _umIdx.get(urChiave(desc, forn)) || null;
 }
+/* Gruppi che si comprano sempre a peso (07/10, richiesta del cliente: «polpi e calamari unità
+   sempre in Kg»): senza unita' in fattura prendono KG da soli, senza passare dall'elenco. La
+   scelta a mano, se c'e', vince. Come sopra, una riga che un'unita' ce l'ha la tiene. */
+const UNITA_GRUPPO = { "Polpo": "KG", "Calamaro e totano": "KG" };
 function applicaUnitaMan() {
   for (const r of _RIGHE) {
     if (r.umFatt === undefined) {
@@ -699,8 +703,10 @@ function applicaUnitaMan() {
       r.umFatt = r.unita == null ? null : r.unita;
     }
     const u = unitaManuale(r.descrizione || r.prodotto, r.fornitore);
-    r.unita = u || r.umFatt;
+    const g = u ? null : (UNITA_GRUPPO[r.gruppo] || null);
+    r.unita = u || g || r.umFatt;
     if (u) r.umMan = true; else delete r.umMan;
+    if (g) r.umGruppo = true; else delete r.umGruppo;
   }
 }
 applicaUnitaMan();
@@ -723,7 +729,7 @@ function unitaManualeScritta(righe) {
    fornitore; prima quelle ancora da scegliere, poi per spesa. Costa una passata su tutte le
    righe: la vista la chiede solo quando si apre la sottocategoria, e per decidere se mostrarla
    le basta `haSenzaUnita`, che si ferma alla prima. */
-const _umDaElencare = r => r.umFatt !== undefined && !!(r.descrizione || r.prodotto)
+const _umDaElencare = r => r.umFatt !== undefined && !r.umGruppo && !!(r.descrizione || r.prodotto)
   && MACRO_FB.indexOf(macroDiCat(r.categoria)) >= 0;
 function haSenzaUnita() {
   for (const r of _RIGHE) if (_umDaElencare(r)) return true;
@@ -999,7 +1005,7 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
-  unitaRif, urChiave, UNITA_MACRO, MACRO_FB,
+  unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,
   SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },

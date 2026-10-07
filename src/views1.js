@@ -567,6 +567,7 @@ let AL_ATT = "attivi";
 const CFR_SEL = [];          // [{ k, prodotto, fornitore, unita }] nell'ordine in cui li hai scelti
 const CFR_PAGINA = 200;      // la lista dei suggerimenti si allunga scorrendo, non si tronca
 let CFR_CAT = "";            // categoria o sottocategoria della ricerca (04/10), come AL_FILTRI
+let CFR_Q = "";              // il testo della barra (07/10): cambiare periodo non lo cancella
 
 const piegaCfr = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const chiaveCfr = (nome, fornitore, um) => String(nome).toUpperCase() + "|" + (fornitore || "") + "|" + um;
@@ -1593,19 +1594,20 @@ V.alert = function () {
         e.preventDefault();
         const x = hits[+el.dataset.i];
         if (x && !scelto(x.k)) CFR_SEL.push({ k: x.k, prodotto: x.prodotto, fornitore: x.fornitore, unita: x.unita });
-        inp.value = "";
+        inp.value = CFR_Q = "";
         sug.style.display = "none";
         aggiornaTags();
         aggiornaRis();
       };
 
-      inp.oninput = () => aggiornaSug(inp.value);
+      inp.oninput = () => { CFR_Q = inp.value; aggiornaSug(inp.value); };
       inp.onblur  = () => setTimeout(() => { sug.style.display = "none"; }, 150);
       inp.onfocus = () => { if (inp.value || CFR_CAT) aggiornaSug(inp.value); };
-      if (clr) clr.onclick = () => { inp.value = ""; sug.style.display = "none"; };
+      if (clr) clr.onclick = () => { inp.value = CFR_Q = ""; sug.style.display = "none"; };
       if (reset) reset.onclick = () => {
-        CFR_SEL.length = 0; aggiornaTags(); aggiornaRis(); inp.value = "";
+        CFR_SEL.length = 0; aggiornaTags(); aggiornaRis(); inp.value = CFR_Q = "";
       };
+      inp.value = CFR_Q;
       /* la scelta di prima, ridisegnata sul periodo nuovo */
       aggiornaTags();
       aggiornaRis();
