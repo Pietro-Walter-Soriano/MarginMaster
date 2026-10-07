@@ -532,6 +532,8 @@ const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC : (MACRO_MAP
    societaria: nel suo elenco il cliente ha lo stesso fornitore sia S.A.S. sia S.R.L.), MAI
    sulla sola descrizione: "BASILICO" a pezzi da un fornitore puo' essere a KG da un altro. */
 const UNITA_MACRO = { CIBO: "KG", BEVANDE: "LT" };
+/* Le macro del food & beverage: le sole che hanno un'unita' di riferimento */
+const MACRO_FB = Object.keys(UNITA_MACRO);
 const _urTesto = s => String(s == null ? "" : s).toUpperCase()
   .replace(/[\u2018\u2019\u0060\u00b4^]/g, "'").replace(/\s+/g, " ").trim();
 const _urForn = s => _urTesto(String(s == null ? "" : s).replace(/\./g, ""))
@@ -716,13 +718,22 @@ function unitaManualeScritta(righe) {
 }
 /* I prodotti senza unita' in fattura, su TUTTE le fatture e non sul periodo: e' un elenco di
    lavoro, e una riga dell'anno scorso senza unita' sporca i prezzi tanto quanto una di ieri.
-   Una voce per descrizione + fornitore; prima quelle ancora da scegliere, poi per spesa. */
+   Solo food & beverage (07/10, richiesta del cliente): e' li' che l'unita' decide il prezzo,
+   e l'elenco di tutte le macro era lungo migliaia di voci. Una voce per descrizione +
+   fornitore; prima quelle ancora da scegliere, poi per spesa. Costa una passata su tutte le
+   righe: la vista la chiede solo quando si apre la sottocategoria, e per decidere se mostrarla
+   le basta `haSenzaUnita`, che si ferma alla prima. */
+const _umDaElencare = r => r.umFatt !== undefined && !!(r.descrizione || r.prodotto)
+  && MACRO_FB.indexOf(macroDiCat(r.categoria)) >= 0;
+function haSenzaUnita() {
+  for (const r of _RIGHE) if (_umDaElencare(r)) return true;
+  return false;
+}
 function senzaUnita() {
   const m = new Map();
   for (const r of _RIGHE) {
-    if (r.umFatt === undefined) continue;
+    if (!_umDaElencare(r)) continue;
     const desc = r.descrizione || r.prodotto;
-    if (!desc) continue;
     const k = urChiave(desc, r.fornitore);
     let x = m.get(k);
     if (!x) m.set(k, x = { descrizione: desc, fornitore: r.fornitore || "", prodotto: r.prodotto || desc,
@@ -987,8 +998,8 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
-  unitaManuale, unitaManualeScritta, senzaUnita, unitaScelte,
-  unitaRif, urChiave, UNITA_MACRO,
+  unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
+  unitaRif, urChiave, UNITA_MACRO, MACRO_FB,
   SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },

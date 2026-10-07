@@ -6,8 +6,9 @@
  * Richiesta del cliente: «mostrare tutti i prodotti che non hanno un'unità (N/D o vuota) e
  * permetterne la scelta», come sottocategoria di Non classificato. Si pretende che:
  *   1. Articoli › Non classificato abbia «📏 Unità di misura mancante» con una voce per
- *      descrizione + fornitore delle righe senza unita' (vuota, «N/D», «ND»), su TUTTE le
- *      fatture, e nessuna delle righe che un'unita' ce l'hanno;
+ *      descrizione + fornitore delle righe food & beverage senza unita' (vuota, «N/D», «ND»),
+ *      su TUTTE le fatture, e nessuna delle righe che un'unita' ce l'hanno ne' delle altre
+ *      macro (07/10); l'elenco si disegna solo all'apertura;
  *   2. la sottocategoria NON sposti i totali: macro e categoria restano quelle di prima;
  *   3. scegliere un'unita' mandi UNA richiesta { unita_man: [...] }, e le righe di quel
  *      prodotto (anche di un'altra fattura, scritto in un altro modo) diventino in quell'unita',
@@ -31,18 +32,25 @@ const FORN = "PROVA UNITA SRL";
 let html = fs.readFileSync(file, "utf8");
 html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   const DATA = JSON.parse(j);
+  /* il seed non porta le macro: senza, ogni categoria finirebbe in FORNITURE GENERALI e
+     nessuna riga sarebbe food & beverage. Si prendono dal config, come fa build_reale.js */
+  const MC = require(path.join(ROOT, "config", "merceologia.json")).macro;
+  DATA.merceologia = Object.assign({}, DATA.merceologia,
+    { macro: { mappa: MC.mappa, ordine: MC.ordine, non_classificato: MC.non_classificato } });
   const fine = DATA.meta.periodo.a;
   const giorno = g => { const d = new Date(fine + "T12:00:00"); d.setDate(d.getDate() - g); return d.toISOString().slice(0, 10); };
   /* via ogni riga del seed senza unita': l'elenco deve contenere solo le nostre */
   for (const f of DATA.acquisti) f.righe = f.righe.filter(r => !/^(|N\/?D)$/i.test(String(r.unita == null ? "" : r.unita).trim()));
-  const compra = (g, desc, unita, qty, tot, forn) => DATA.acquisti.push({ numero: desc + g, data: giorno(g),
+  const compra = (g, desc, unita, qty, tot, forn, cat) => DATA.acquisti.push({ numero: desc + g, data: giorno(g),
     idSdi: "SDI-" + desc + "-" + g, fornitore: forn || FORN, totale: tot,
-    righe: [{ prodotto: desc, categoria: "Ortofrutta", sottocategoria: "Frutta", unita, qty, totale: tot }] });
+    righe: [{ prodotto: desc, categoria: cat || "Ortofrutta", sottocategoria: cat ? null : "Frutta", unita, qty, totale: tot }] });
   compra(10, "MELE GOLDEN", "N/D", 20, 40);
   compra(5, "mele  golden", "", 10, 22, "Prova Unita S.R.L.");   // stessa voce, scritta in un altro modo
   compra(4, "PERE ABATE", "ND", 6, 18);
   compra(800, "ARANCE TAROCCO", null, 30, 45);                       // fuori da qualunque periodo breve
   compra(3, "MELE GOLDEN", "KG", 15, 33);                            // ha l'unita': non si tocca
+  compra(6, "BICCHIERI CARTA", "N/D", 100, 12, null, "Materiali");   // non e' food & beverage
+  compra(7, "RIGA MISTERIOSA", "N/D", 1, 9, null, "Non classificato");
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
@@ -79,10 +87,15 @@ w.addEventListener("load", async () => {
   const s0 = sub();
   ok(!!s0 && s0.closest("details[data-cat='Non classificato']"), "«Unità di misura mancante» sta dentro Non classificato");
   if (!s0) return fine();
+  ok(!s0.querySelector("select[data-ui]") && /si carica all'apertura/.test(txt(s0.querySelector("summary"))),
+    "chiusa, l'elenco non e' ancora disegnato");
+  s0.open = true;
+  await dopo(30);
   const r0 = righe().map(txt);
   ok(r0.length === 3, "tre voci: mele (due scritture, una voce), pere, arance (" + r0.length + ")");
   ok(r0.some(t => /MELE GOLDEN/.test(t) && /2 righe/.test(t)), "le mele scritte in due modi sono UNA voce con 2 righe");
   ok(r0.some(t => /ARANCE TAROCCO/.test(t)), "anche la fattura fuori dal periodo: l'elenco e' su tutte le fatture");
+  ok(!r0.some(t => /BICCHIERI|MISTERIOSA/.test(t)), "solo food & beverage: fuori i materiali e i non classificati");
   ok(/3 da scegliere/.test(txt(s0.querySelector("summary"))), "il titolo dice quante ne restano da scegliere");
   const tend = righe()[0].querySelector("select[data-ui]");
   const opz = [...tend.options].map(o => o.value);

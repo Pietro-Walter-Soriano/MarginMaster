@@ -37,7 +37,7 @@ V.referenze = function () {
     if (merceoCard) {
       merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
       riapriZona(merceoCard);
-      riapriUnita(merceoCard);
+      riapriUnita(merceoCard, mb.coppieUnita);
       agganciaZebra(merceoCard);
       agganciaBaseInputs(merceoCard);
       agganciaZone(merceoCard, mb.coppieZona);
@@ -126,14 +126,22 @@ function tabZone(z, g, s, c, coppie) {
 }
 
 /* ================================= UNITA' DI MISURA ASSEGNATA A MANO (D-093) */
-/* Sottocategoria di lavoro dentro Non classificato: i prodotti la cui fattura non dice l'unita'
-   (UM vuota o «N/D»), su tutte le fatture. Non e' una categoria merceologica: le righe restano
+/* Sottocategoria di lavoro dentro Non classificato: i prodotti food & beverage la cui fattura
+   non dice l'unita' (UM vuota o «N/D»), su tutte le fatture. Non e' una categoria merceologica: le righe restano
    contate nella loro categoria, e qui la spesa si mostra ma non si somma (la macro e la
    categoria Non classificato tengono i loro totali). Una tendina per descrizione + fornitore,
-   come le zone (D-090); il salvataggio passa da /api/prezzi_base. */
+   come le zone (D-090); il salvataggio passa da /api/prezzi_base.
+   L'elenco si calcola e si disegna solo all'apertura (07/10): migliaia di righe con una tendina
+   ciascuna, costruite a ogni ridisegno di Articoli, rallentavano tutta la pagina per una
+   sottocategoria che resta quasi sempre chiusa. */
 const SUB_UM = "Unità di misura mancante";
 const UM_TOGLI = "__togli__";
 function agganciaUnita(card, coppie) {
+  /* "toggle" non risale: si ascolta in cattura. Copre anche l'apertura dalla tendina delle categorie. */
+  card.addEventListener("toggle", function (e) {
+    const d = e.target;
+    if (d && d.open && d.matches && d.matches("details[data-sub-um]")) caricaUnita(card, coppie);
+  }, true);
   card.addEventListener("change", function (e) {
     const sel = e.target.closest && e.target.closest("select[data-ui]");
     if (!sel || !sel.value) return;
@@ -162,14 +170,32 @@ function agganciaUnita(card, coppie) {
   });
 }
 /* Dopo il salvataggio si riapre l'elenco: sceglierne venti non vuol dire riaprire l'albero venti volte. */
-function riapriUnita(card) {
+function riapriUnita(card, coppie) {
   if (!window._MEDUZA_RIAPRI_UM) return;
   window._MEDUZA_RIAPRI_UM = false;
   const d = card.querySelector("details[data-sub-um]");
   for (let p = d; p && p !== card; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+  caricaUnita(card, coppie);
 }
-function blocUnita(lista, coppie) {
-  if (!lista.length) return "";
+/* Solo il titolo: conteggi, spesa e tabelle arrivano con `caricaUnita`, alla prima apertura. */
+function blocUnita(c) {
+  if (!c) return "";
+  return "<details data-sub='" + esc(SUB_UM) + "' data-sub-cat='Non classificato' data-sub-um style='margin:8px 0 0 6px'>"
+    + "<summary class='mt mt-s' style='font-size:13px'>"
+    + "<span>📏 " + esc(SUB_UM) + "<span class='hint' data-um-conto style='margin:0 0 0 8px;display:inline'>"
+    + "food &amp; beverage · si carica all'apertura</span></span>"
+    + "<span class='hint' data-um-spesa style='display:inline;margin:0'></span></summary>"
+    + "<div data-um-corpo></div></details>";
+}
+/* Calcola l'elenco e lo disegna nel corpo, una volta per disegno della vista: dopo un
+   salvataggio la vista si rifa' da capo e il corpo torna vuoto. */
+function caricaUnita(card, coppie) {
+  const d = card.querySelector("details[data-sub-um]");
+  const corpo = d && d.querySelector("[data-um-corpo]");
+  if (!corpo || corpo.dataset.fatto) return;
+  corpo.dataset.fatto = "1";
+  coppie.length = 0;
+  const lista = M.senzaUnita();
   const scelte = M.unitaScelte();
   const daFare = lista.filter(x => x.unita == null), fatte = lista.filter(x => x.unita != null);
   const riga = x => {
@@ -189,21 +215,17 @@ function blocUnita(lista, coppie) {
         + " <span class='p sm' data-ui-st></span>"] };
   };
   const testa = ["Descrizione in fattura", "Fornitore", "Categoria", "Righe · quantità · spesa", "Unità"];
-  return "<details data-sub='" + esc(SUB_UM) + "' data-sub-cat='Non classificato' data-sub-um style='margin:8px 0 0 6px'>"
-    + "<summary class='mt mt-s' style='font-size:13px'>"
-    + "<span>📏 " + esc(SUB_UM) + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
-    + num(daFare.length) + " da scegliere" + (fatte.length ? " · " + num(fatte.length) + " assegnate a mano" : "")
-    + "</span></span>"
-    + "<span class='hint' style='display:inline;margin:0'>" + eur(lista.reduce((t, x) => t + x.tot, 0))
-    + " · già contati nelle loro categorie</span></summary>"
-    + "<div class='hint' style='margin:10px 0 4px'>Prodotti la cui fattura non dice l'unità di misura (vuota o «N/D»), "
-    + "su tutte le fatture. Scegli in che cosa è contata la quantità: la scelta vale anche per le prossime fatture "
-    + "con la stessa descrizione dello stesso fornitore, e i prezzi di quelle righe diventano €/unità scelta. "
-    + "Le righe che un'unità ce l'hanno non si toccano.</div>"
+  d.querySelector("[data-um-conto]").textContent = "food & beverage · " + num(daFare.length) + " da scegliere"
+    + (fatte.length ? " · " + num(fatte.length) + " assegnate a mano" : "");
+  d.querySelector("[data-um-spesa]").textContent = eur(lista.reduce((t, x) => t + x.tot, 0))
+    + " · già contati nelle loro categorie";
+  corpo.innerHTML = "<div class='hint' style='margin:10px 0 4px'>Prodotti food &amp; beverage la cui fattura non dice "
+    + "l'unità di misura (vuota o «N/D»), su tutte le fatture. Scegli in che cosa è contata la quantità: la scelta "
+    + "vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore, e i prezzi di quelle "
+    + "righe diventano €/unità scelta. Le righe che un'unità ce l'hanno non si toccano.</div>"
     + (daFare.length ? tbl(testa, daFare.map(riga)) : "<div class='hint'>Nessuna da scegliere.</div>")
     + (fatte.length ? "<div class='hint' style='margin:12px 0 4px'>✋ Assegnate a mano: si possono cambiare o togliere</div>"
-      + tbl(testa, fatte.map(riga)) : "")
-    + "</details>";
+      + tbl(testa, fatte.map(riga)) : "");
 }
 
 /* ============================================ MERCEOLOGIA (4 livelli + macro) */
@@ -240,7 +262,7 @@ function merceoBlock(r) {
   const coppieZona = [];
   /* ...e quelle con una tendina dell'unita' di misura (D-093) */
   const coppieUnita = [];
-  const senzaUm = M.senzaUnita ? M.senzaUnita() : [];
+  const senzaUm = M.haSenzaUnita ? M.haSenzaUnita() : false;
   for (const m of macro) {
     for (const c of m.cats) {
       for (const s of c.subs) {
@@ -285,7 +307,7 @@ function merceoBlock(r) {
     }
   }
   /* «Unità di misura mancante» si sceglie dalla tendina come le altre sottocategorie */
-  if (senzaUm.length) {
+  if (senzaUm) {
     let nc = catList.find(c => c.k === "Non classificato");
     if (!nc) catList.push(nc = { k: "Non classificato", macro: M.MACRO_NC, emo: M.emoCat("Non classificato") || "", subs: [] });
     nc.subs.push({ k: SUB_UM, emo: "📏", grps: [] });
@@ -424,21 +446,21 @@ function merceoBlock(r) {
         }
         h += "</details>";
       }
-      if (nc) { h += blocUnita(senzaUm, coppieUnita); ncFatto = true; }
+      if (nc) { h += blocUnita(senzaUm); ncFatto = true; }
       h += "</details>";
     }
     h += "</details>";
   }
   /* Nessuna riga Non classificato nel periodo, ma prodotti senza unita' si': la categoria si
      apre lo stesso, con la sola sottocategoria di lavoro e nessun importo da sommare. */
-  if (!ncFatto && senzaUm.length)
+  if (!ncFatto && senzaUm)
     h += "<details data-macro='" + esc(M.MACRO_NC) + "' style='margin-top:12px'>"
       + "<summary class='mt mt-m' style='font-size:15px'><span><b style='color:var(--bad)'>"
       + esc((M.emoMacro(M.MACRO_NC) ? M.emoMacro(M.MACRO_NC) + " " : "") + M.MACRO_NC) + "</b></span><span></span></summary>"
       + "<details data-cat='Non classificato' style='margin:10px 0 0 8px;border-left:2px solid var(--bad);padding-left:10px'>"
       + "<summary class='mt mt-c'><span><b style='color:var(--bad)'>"
       + esc((M.emoCat("Non classificato") ? M.emoCat("Non classificato") + " " : "") + "Non classificato")
-      + "</b></span><span></span></summary>" + blocUnita(senzaUm, coppieUnita) + "</details></details>";
+      + "</b></span><span></span></summary>" + blocUnita(senzaUm) + "</details></details>";
 
   /* Il riepilogo per macro che stava qui in fondo e' stato tolto il 06/10: ripeteva le righe
      delle macro dell'albero qui sopra, con gli stessi numeri. */
