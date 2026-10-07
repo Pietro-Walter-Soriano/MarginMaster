@@ -59,6 +59,12 @@ const env = (chiave) => {
 };
 
 function url() {
+  /* `--url=` VUOTO (07/10): `--url="$DATABASE_URL_UNPOOLED"` lanciato senza aver caricato
+   * .env.local nella shell arriva qui come stringa vuota, e il ripiego qui sotto scriveva sul
+   * database del Pi in silenzio: sync «riuscito», Neon fermo, build fermo al 5/5. Chi passa
+   * --url vuole un database preciso: se e' vuoto si muore, non si indovina. */
+  if (argv.some(x => x.startsWith("--url=")) && !opz("url"))
+    morte("--url= e' vuoto: la variabile non e' nella shell. Prima: set -a && . ./.env.local && set +a");
   const esplicito = opz("url");
   if (esplicito) return esplicito.replace(/^["']|["']$/g, "");
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL.replace(/^["']|["']$/g, "");

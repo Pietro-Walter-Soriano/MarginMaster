@@ -131,7 +131,7 @@ const TENANT = opz("tenant") || process.env.MEDUZA_TENANT || "meduza";
     ko = 1;
   }
   if (ko) {
-    console.error(`\n   Rimedio (dati, nessun deploy):  node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"\n`);
+    console.error(`\n   Rimedio (dati, nessun deploy), dal Pi:\n     set -a && . ./.env.local && set +a\n     node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"\n`);
     return process.exit(1);
   }
   console.log(`   ✓ ${ATTESE.length} finestre pubblicate, tutte reali, tutte al contratto ${V}`);

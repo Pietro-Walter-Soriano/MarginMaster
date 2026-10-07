@@ -17,7 +17,9 @@
 
 ## Come si tocca la produzione
 ```
-node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"   # dati (~50s). SENZA --url va sul DB del Pi!
+cd /home/pi/.openclaw/workspace-meduza
+set -a && . ./.env.local && set +a                    # SENZA, $DATABASE_URL_UNPOOLED e' vuota
+node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"   # dati (~50s). --url vuoto ora muore (prima: DB del Pi)
 git push origin main                                  # codice: pubblica da sé (D-051)
 ```
 - **Classificazione / contratto:** push (build fermo al 5/5) → Pi: `pull` + `check_merceo` + `riclassifica` + `diff_merceo.js <commit di prima>` + `sync --url` → redeploy (API Vercel). `api/_lib/contratto.json` si rigenera con `web_guscio.js` e si committa insieme.
