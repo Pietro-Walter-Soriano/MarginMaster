@@ -1168,7 +1168,7 @@ console.log("\n[2d] coerenza col fornitore");
   atteso(!MER.coerenzaFornitori(R, MER.costruisci(senza), senza).esiti.length, "senza `fornitori` in config: nessun esito");
   /* config incoerente: rifiutato a lettura */
   const rotto = JSON.parse(JSON.stringify(CFG));
-  rotto.fornitori.soglia_famiglia = 0.5; rotto.fornitori.famiglie.X = ["CIBO", "MACRO FANTASMA"];
+  rotto.fornitori.soglia_famiglia = 0.5; rotto.fornitori.famiglie.X = ["FOOD", "MACRO FANTASMA"];
   const ev = MER.valida(rotto).join(" | ");
   atteso(/soglia_famiglia/.test(ev) && /MACRO FANTASMA/.test(ev) && /due famiglie/.test(ev),
     "config `fornitori` incoerente rifiutato: soglia 0,5, macro inesistente, macro in due famiglie (" + ev.slice(0, 160) + ")");

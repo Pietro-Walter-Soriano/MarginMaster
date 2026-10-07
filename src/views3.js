@@ -726,8 +726,8 @@ function merceoAfter(mb) {
       + "</div>";
     const inpId2   = "rpan-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
     const notaIdPfx = "rpan-nota-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 72);
-    /* Unita' proposta al promemoria (D-064): quella di riferimento del prodotto (CIBO KG,
-       BEVANDE LT, eccezioni del cliente), non piu' KG per tutti. Il Benchmark qui sopra
+    /* Unita' proposta al promemoria (D-064): quella di riferimento del prodotto (FOOD KG,
+       BEVERAGE LT, eccezioni del cliente), non piu' KG per tutti. Il Benchmark qui sopra
        resta sull'UM della fattura, perche' si confronta con quei prezzi. */
     const umRif = (M.unitaRif && M.unitaRif((x.descForn && x.descForn[forn0]) || x.nome, forn0, x.macro)) || "KG";
     /* Data di default: oggi in formato gg/mm/aaaa */

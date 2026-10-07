@@ -490,7 +490,7 @@ function refAgg(w) {
    acquisto. La categoria e' quella del PRODOTTO (tassonomia), non del fornitore:
    e' la correzione che tira l'Olio EVO fuori da "Ortofrutta".
 
-   MACRO (CIBO/BEVANDE/ATTREZZATURE E MATERIALI/MARKETING E COMUNICAZIONE/MANUTENZIONI/UTENZE/
+   MACRO (FOOD/BEVERAGE/ATTREZZATURE E MATERIALI/MARKETING E COMUNICAZIONE/MANUTENZIONI/UTENZE/
    FORNITURE GENERALI, D-079 e D-092)
    non e' un livello nuovo di classificazione:
    e' un RAGGRUPPAMENTO delle categorie, e ogni categoria appartiene a UNA macro.
@@ -520,7 +520,7 @@ const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC : (MACRO_MAP
    quantita' e prezzi di quel prodotto. La propone il promemoria del pannello Referenze e
    la precompila l'ingrediente di una scheda di Tracciabilita'.
    Regola: eccezione del cliente per (descrizione, fornitore) -> la sua unita'; altrimenti
-   CIBO -> KG, BEVANDE -> LT; altrimenti null, e chi chiama tiene il comportamento di prima.
+   FOOD -> KG, BEVERAGE -> LT; altrimenti null, e chi chiama tiene il comportamento di prima.
    NON tocca i fatti della fattura: quantita', EUR/UM, Benchmark e alert restano nell'unita'
    scritta dal fornitore (D-028, D-057). Rietichettare senza convertire trasformerebbe un
    EUR/CT in EUR/KG lasciando lo stesso numero: un errore grande quanto il peso del collo.
@@ -531,7 +531,7 @@ const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC : (MACRO_MAP
    Confronto normalizzato (maiuscole, spazi e a capo, apostrofi, lotto nel testo, forma
    societaria: nel suo elenco il cliente ha lo stesso fornitore sia S.A.S. sia S.R.L.), MAI
    sulla sola descrizione: "BASILICO" a pezzi da un fornitore puo' essere a KG da un altro. */
-const UNITA_MACRO = { CIBO: "KG", BEVANDE: "LT" };
+const UNITA_MACRO = { FOOD: "KG", BEVERAGE: "LT" };
 /* Le macro del food & beverage: le sole che hanno un'unita' di riferimento */
 const MACRO_FB = Object.keys(UNITA_MACRO);
 const _urTesto = s => String(s == null ? "" : s).toUpperCase()
@@ -926,7 +926,7 @@ function serieBaseMin(w, baseManuale, massimo) {
 }
 
 /* Raggruppa il risultato di `merceoAgg` per MACRO, nell'ordine dichiarato in
-   config (non alfabetico: CIBO prima di FORNITURE GENERALI e' una scelta di lettura). Le macro
+   config (non alfabetico: FOOD prima di FORNITURE GENERALI e' una scelta di lettura). Le macro
    dichiarate ma vuote nel periodo non si mostrano: una voce a 0,00 € somiglia a un
    dato mancante. */
 function merceoPerMacro(cats) {

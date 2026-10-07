@@ -1019,7 +1019,7 @@ function agganciForm(apriForm) {
             return;
           }
           /* Unita' dell'ingrediente = unita' di riferimento del prodotto (D-064: eccezioni
-             del cliente, poi CIBO KG / BEVANDE LT), non piu' l'UM scritta in fattura, che
+             del cliente, poi FOOD KG / BEVERAGE LT), non piu' l'UM scritta in fattura, che
              per un ingrediente puo' essere CT o NR. Senza regola resta l'UM della fattura.
              La stessa unita' si mostra nel suggerimento: si vede cio' che verra' inserito. */
           righe.forEach(function(r) {

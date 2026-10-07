@@ -12,19 +12,19 @@
     "tecnica": "riga senza valore economico: lotti, DDT, note, righe ausiliarie"
   },
   "macro": {
-    "_nota": "MACRO CATEGORIE per la lettura a colpo d'occhio: CIBO, BEVANDE, ATTREZZATURE E MATERIALI, MARKETING E COMUNICAZIONE, MANUTENZIONI, UTENZE, FORNITURE GENERALI (06/10, D-092: prima l'ultima si chiamava ALTRO e teneva anche utenze e manutenzioni). Sono un raggruppamento delle categorie di L0, non un quarto livello: una categoria appartiene a una sola macro, quindi la somma delle macro e' esattamente la spesa totale e non c'e' doppio conteggio possibile. ATTREZZATURE E MATERIALI (03/10, D-079, era MATERIALI) tiene insieme le Attrezzature (ex Cespiti: spiaggia, cucina e bar, informatica, strutture, opere) e i Materiali (ex Non food: monouso, materiale di consumo, ferramenta...). MARKETING E COMUNICAZIONE (03/10) e' la pubblicita' e la grafica, che prima stavano nei Servizi. FORNITURE GENERALI (ex ALTRO) esiste perche' servizi e partite finanziarie NON sono ne' cibo ne' bevande ne' materiali ne' manutenzioni ne' utenze: infilarli a forza altrove farebbe sembrare un costo di gestione un acquisto di magazzino. La macro e' lettura: la natura contabile la decide la CLASSE della regola (un ombrellone resta `cespite` anche se ora sta in Attrezzature). Il food cost si calcola su CIBO + BEVANDE, mai sulle altre.",
+    "_nota": "MACRO CATEGORIE per la lettura a colpo d'occhio: FOOD, BEVERAGE, ATTREZZATURE E MATERIALI, MARKETING E COMUNICAZIONE, MANUTENZIONI, UTENZE, FORNITURE GENERALI (07/10, D-095: FOOD e BEVERAGE si chiamavano CIBO e BEVANDE; 06/10, D-092: prima l'ultima si chiamava ALTRO e teneva anche utenze e manutenzioni). Sono un raggruppamento delle categorie di L0, non un quarto livello: una categoria appartiene a una sola macro, quindi la somma delle macro e' esattamente la spesa totale e non c'e' doppio conteggio possibile. ATTREZZATURE E MATERIALI (03/10, D-079, era MATERIALI) tiene insieme le Attrezzature (ex Cespiti: spiaggia, cucina e bar, informatica, strutture, opere) e i Materiali (ex Non food: monouso, materiale di consumo, ferramenta...). MARKETING E COMUNICAZIONE (03/10) e' la pubblicita' e la grafica, che prima stavano nei Servizi. FORNITURE GENERALI (ex ALTRO) esiste perche' servizi e partite finanziarie NON sono ne' cibo ne' bevande ne' materiali ne' manutenzioni ne' utenze: infilarli a forza altrove farebbe sembrare un costo di gestione un acquisto di magazzino. La macro e' lettura: la natura contabile la decide la CLASSE della regola (un ombrellone resta `cespite` anche se ora sta in Attrezzature). Il food cost si calcola su FOOD + BEVERAGE, mai sulle altre.",
     "mappa": {
-      "Pesce": "CIBO",
-      "Carne": "CIBO",
-      "Latticini": "CIBO",
-      "Uova": "CIBO",
-      "Ortofrutta": "CIBO",
-      "Farine e pasta": "CIBO",
-      "Pane e prodotti da forno": "CIBO",
-      "Piatti pronti": "CIBO",
-      "Gelateria e dessert": "CIBO",
-      "Drogheria": "CIBO",
-      "Bevande": "BEVANDE",
+      "Pesce": "FOOD",
+      "Carne": "FOOD",
+      "Latticini": "FOOD",
+      "Uova": "FOOD",
+      "Ortofrutta": "FOOD",
+      "Farine e pasta": "FOOD",
+      "Pane e prodotti da forno": "FOOD",
+      "Piatti pronti": "FOOD",
+      "Gelateria e dessert": "FOOD",
+      "Drogheria": "FOOD",
+      "Bevande": "BEVERAGE",
       "Attrezzature": "ATTREZZATURE E MATERIALI",
       "Materiali": "ATTREZZATURE E MATERIALI",
       "Marketing e comunicazione": "MARKETING E COMUNICAZIONE",
@@ -35,8 +35,8 @@
       "Riga tecnica": "FORNITURE GENERALI"
     },
     "ordine": [
-      "CIBO",
-      "BEVANDE",
+      "FOOD",
+      "BEVERAGE",
       "ATTREZZATURE E MATERIALI",
       "MARKETING E COMUNICAZIONE",
       "MANUTENZIONI",
@@ -49,8 +49,8 @@
   "emoji": {
     "_nota": "Emoji per macro, categoria, sottocategoria. Sta in CONFIG e non nel codice della vista per la ragione di D-033: se l'emoji del pesce vivesse in views3.js e la categoria in config, una categoria nuova nascerebbe senza icona e nessun test lo direbbe. `check_merceo.js` pretende un'emoji per OGNI macro, categoria e sottocategoria dichiarata nelle regole: un'icona mancante e' un errore di config, non un dettaglio estetico. L'emoji NON viaggia riga per riga nel payload (sarebbe 1 MB di icone ripetute): viaggia come dizionario e la vista la aggancia per nome.",
     "macro": {
-      "CIBO": "🍽️",
-      "BEVANDE": "🥤",
+      "FOOD": "🍽️",
+      "BEVERAGE": "🥤",
       "ATTREZZATURE E MATERIALI": "🧰",
       "MARKETING E COMUNICAZIONE": "📣",
       "MANUTENZIONI": "🔧",
@@ -3395,8 +3395,8 @@
     "_nota": "COERENZA COL FORNITORE (03/10, D-079, richiesta del cliente: «CARTARIA non puo' mai fornire cibo»). Dopo le regole, ogni fornitore con almeno `min_righe` righe classificate con un importo (tutte, tranne le `classi_neutre`: trasporto, sconti e righe tecniche li fattura chiunque) ha un profilo: se `soglia_famiglia` di quelle righe E dei loro euro sta in una famiglia, e' di quella famiglia. Utenze e servizi contano nel denominatore (D-080): l'Acquedotto non e' un fornitore di materiali solo perche' una regola ha letto male tre righe di bolletta. Una sua riga finita nell'ALTRA famiglia si riclassifica cercando solo fra le regole della sua: se una aggancia vince lei, altrimenti la riga resta dov'era (non si inventa una lettura che nessuna regola vede). Una sua riga non classificata, se il fornitore vende per `soglia_sotto` una sola sottocategoria, prende quella. Utenze, servizi, partite finanziarie e righe tecniche non si toccano; nemmeno le regole con `blocca_fornitore` (richieste esplicite del cliente). Ogni riga cambiata cosi' porta l0_fonte='fornitore' e il motivo. Codice: src/merceologia.js, coerenzaFornitori.",
     "famiglie": {
       "FOOD & BEVERAGE": [
-        "CIBO",
-        "BEVANDE"
+        "FOOD",
+        "BEVERAGE"
       ],
       "ATTREZZATURE E MATERIALI": [
         "ATTREZZATURE E MATERIALI"

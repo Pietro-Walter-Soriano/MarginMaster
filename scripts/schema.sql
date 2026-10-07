@@ -191,8 +191,8 @@ ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS massimo numeric(12,4);
 
 -- ECCEZIONI dell'unita' di riferimento dei prodotti (D-064).
 -- NON E' UNA CACHE: e' l'elenco scritto dal cliente, non si rigenera dagli XML.
--- La regola base non sta qui ma nel codice (src/app.js, `unitaRif`): CIBO -> KG,
--- BEVANDE -> LT. Qui solo cio' che fa eccezione, una riga per (descrizione, fornitore)
+-- La regola base non sta qui ma nel codice (src/app.js, `unitaRif`): FOOD -> KG,
+-- BEVERAGE -> LT. Qui solo cio' che fa eccezione, una riga per (descrizione, fornitore)
 -- COME SCRITTI IN FATTURA: il confronto normalizzato (maiuscole, spazi, apostrofi, forma
 -- societaria) lo fa l'app alla lettura, cosi' il testo resta leggibile e la
 -- normalizzazione puo' cambiare senza migrare i dati. Non tocca i fatti della fattura:

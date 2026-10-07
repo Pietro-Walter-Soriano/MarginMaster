@@ -137,7 +137,7 @@ const CLASSI = Object.keys(merceo.classi);
  * COMUNICAZIONE), non un elenco scritto qui: un elenco a parte resterebbe indietro al primo
  * cambio, e il modello proporrebbe una macro che il cruscotto non conosce. */
 const MACRO_NC = (merceo.macro && merceo.macro.non_classificato) || "NON CLASSIFICATO";
-const MACRO_VAL = ((merceo.macro && merceo.macro.ordine) || ["CIBO", "BEVANDE", "FORNITURE GENERALI"]).filter(m => m !== MACRO_NC);
+const MACRO_VAL = ((merceo.macro && merceo.macro.ordine) || ["FOOD", "BEVERAGE", "FORNITURE GENERALI"]).filter(m => m !== MACRO_NC);
 const MAC_AM = "ATTREZZATURE E MATERIALI", MAC_MK = "MARKETING E COMUNICAZIONE";
 
 /* Inventario di cio' che ESISTE GIA'. Va passato al modello per intero: senza questo
@@ -177,7 +177,7 @@ const SISTEMA = [
   "   - finanziario= acconti, sconti, bonus, interessi, contributi, note di credito, bolli",
   "   - tecnica    = riga senza valore economico proprio (lotti, DDT, note, totali)",
   "3. La MACRO va scelta fra: " + MACRO_VAL.join(", ") + ".",
-  "   CIBO e BEVANDE solo per classe merce. " + MAC_AM + " per nonfood e cespite.",
+  "   FOOD e BEVERAGE solo per classe merce. " + MAC_AM + " per nonfood e cespite.",
   "   " + MAC_MK + " per pubblicita', grafica, social, sponsorizzazioni (classe servizio).",
   "   MANUTENZIONI per manutenzioni, riparazioni e opere sull'immobile; UTENZE per classe utenza;",
   "   FORNITURE GENERALI per gli altri servizi, finanziario, tecnica.",
@@ -195,7 +195,7 @@ const SISTEMA = [
   "FORMATO DELLA RISPOSTA: solo un array JSON, nessuna prosa, nessun markdown.",
   'Un oggetto per riga ricevuta, nello stesso ordine, con esattamente queste chiavi:',
   '[{"i":1,"categoria":"Bevande","sottocategoria":"Vini e spumanti","classe":"merce",',
-  ' "macro":"BEVANDE","nuova":false,"confidenza":0.95,"perche":"cuvee cl.75 = spumante"}]',
+  ' "macro":"BEVERAGE","nuova":false,"confidenza":0.95,"perche":"cuvee cl.75 = spumante"}]',
   '"nuova" = true solo se la categoria non e\' nell\'elenco sopra.',
   '"confidenza" = da 0 a 1. "perche" = massimo 90 caratteri, in italiano.',
 ].join("\n");
@@ -293,12 +293,12 @@ if (!daFare.length) { console.log("\n✓ niente da fare: la cache copre tutta la
           modello: MODELLO, quando: new Date().toISOString() };
         continue;
       }
-      /* Coerenza classe↔macro: il food cost si calcola su CIBO+BEVANDE, quindi una
-         bolletta etichettata CIBO non e' un dettaglio estetico. La correggo. */
+      /* Coerenza classe↔macro: il food cost si calcola su FOOD+BEVERAGE, quindi una
+         bolletta etichettata FOOD non e' un dettaglio estetico. La correggo. */
       /* Una categoria che esiste gia' ha la SUA macro, quella del config: vince su cio' che
          dice il modello. Per una categoria nuova la macro segue la classe. */
       const attesa = MACRO_MAPPA[cat] ? MACRO_MAPPA[cat]
-        : (classe === "merce") ? (macro === "BEVANDE" ? "BEVANDE" : "CIBO")
+        : (classe === "merce") ? (macro === "BEVERAGE" ? "BEVERAGE" : "FOOD")
         : (classe === "nonfood" || classe === "cespite") ? MAC_AM
         : (classe === "servizio" && macro === MAC_MK) ? MAC_MK
         : (classe === "utenza") ? "UTENZE"

@@ -448,7 +448,7 @@
    *     con un importo che regole o lessico hanno classificato, tranne le `classi_neutre`
    *     (partite finanziarie, righe tecniche: trasporto e sconti li fattura chiunque). Se
    *     almeno `soglia_famiglia` di quelle righe E dei loro euro sta in UNA famiglia di macro
-   *     (FOOD & BEVERAGE = CIBO + BEVANDE; ATTREZZATURE E MATERIALI), il fornitore e' di
+   *     (FOOD & BEVERAGE = FOOD + BEVERAGE; ATTREZZATURE E MATERIALI), il fornitore e' di
    *     quella famiglia. Sotto `min_righe` righe non c'e' profilo: poche fatture non dicono
    *     che mestiere fa un fornitore.
    *     Utenze e servizi STANNO nel denominatore (D-080, primo giro sul reale): contando solo

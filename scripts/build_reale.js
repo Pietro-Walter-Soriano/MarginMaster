@@ -845,7 +845,7 @@ const payload = {
     return {
       classi: M.classi || {},
       /* MACRO: mappa categoria -> macro e ORDINE esplicito. L'ordine sta in config e
-         non nel codice della vista perche' e' una scelta di lettura (CIBO prima di
+         non nel codice della vista perche' e' una scelta di lettura (FOOD prima di
          FORNITURE GENERALI, non alfabetico): in `views3.js` sarebbe invisibile a chi apre il config. */
       macro: M.macro ? { mappa: M.macro.mappa || {}, ordine: M.macro.ordine || [],
         non_classificato: M.macro.non_classificato || "NON CLASSIFICATO" } : null,
