@@ -2474,3 +2474,10 @@ Il primo `riclassifica` sul reale (D-079): 93 fornitori con profilo su 286, 121 
 *Alternativa scartata:* fotografare e rimettere in automatico tutti gli input di una sezione nel `render()`, rilanciando gli eventi. Fra quegli input ci sono campi che salvano al cambio (prezzi base, zone, unità): rilanciarne gli eventi avrebbe scritto su Neon a ogni cambio di periodo.
 **Limite noto.** Lo stato vive finché la pagina non si ricarica. Il testo dentro la tendina dei fornitori (che serve solo a cercare nell'elenco) non si tiene.
 **Prova.** `check_filtri_periodo.js` 13/13 (nuovo). `check_unita` 33 (polpo senza unità → KG, fuori dall'elenco), `check_zone` 34, `check_web` 47, `check_confronto` 30, `check_registro` 27, `check_prezzo_max` 15, `check_fornitori` 13; `check_alert_filtri` 1 rosso come prima.
+
+## D-096 · 2026-10-07 · Spada in bamboo nel monouso, «deter» nel detersivo
+**Richiesta.** Walter: «spada in bamboo …» va in Monouso e packaging; «cartuccia deter.green» va nel detersivo, e in generale «quando vedi deter va in detersivo».
+**Decisione.** Materiali › Monouso e packaging: + `SPADA IN BAMBOO`, `SPADE IN BAMBOO`, `SPADA IN BAMBU`, `SPADE IN BAMBU` (la frase `SPADA BAMBOO` c'era, ma è a parole consecutive e la «IN» la spezzava: la riga restava non classificata). Materiali › Materiale di consumo, e dentro il gruppo *Detersivi e lavastoviglie*: + `DETER` come **parola intera** («DETER.GREEN» si normalizza in «DETER GREEN»). PESCE SPADA resta pesce.
+*Alternativa scartata:* `DETER*` (prefisso). Prenderebbe anche DETERMINA, DETERRENTE e simili, cioè righe che non sono detersivo; DETERSIV* e DETERGENT* c'erano già.
+**Rilascio.** Contratto `c15daebb927e` (era `3e807e9a9be8`): il build si ferma al 5/5 finché il Pi non fa `pull` + `check_merceo` + `riclassifica` + `diff_merceo.js 60cdbc5` + `sync --url` (con `.env.local` caricato); poi redeploy.
+**Prova.** `check_merceo` 122 regole, 715 casi (+3: SPADA IN BAMBOO, SPADE IN BAMBOO, CARTUCCIA DETER.GREEN).

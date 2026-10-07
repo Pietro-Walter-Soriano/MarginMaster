@@ -2382,6 +2382,7 @@
         "emoji": "🧼",
         "any": [
           "DETERSIV*",
+          "DETER",
           "LAVAPIATTI",
           "LAVASTOVIGL*",
           "BRILLANT*",
@@ -6563,6 +6564,10 @@
         "SPIEDINI BAMBOO",
         "SPADA BAMBOO",
         "SPADE BAMBOO",
+        "SPADA IN BAMBOO",
+        "SPADE IN BAMBOO",
+        "SPADA IN BAMBU",
+        "SPADE IN BAMBU",
         "STECCHI BAMBOO",
         "SPAGO",
         "SHOPPER",
@@ -6576,7 +6581,7 @@
         "SPIEDINO IN LEGNO",
         "SPIEDINO LEGNO"
       ],
-      "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PIROTTIN*, CARTA GIORNALE, NEWSPAPER, FOGLI HD, FOGLIO HD, VASCHETTE, STAMPO, STAMPI, CARTA MERLETTATA, MERLETT*, CUCCHIAINI, CUCCHIAINO, VASSOI ROTONDI, VASSOIO ROTONDO, VASSOI CARTONE, VASSOIO CARTONE, VASSOI ORO, VASSOIO ORO, GOGO, STELLINO, MEDORO, SPIEDINI IN LEGNO, SPIEDINI LEGNO, SPIEDINI BAMBOO, SPADA BAMBOO, SPADE BAMBOO, STECCHI BAMBOO, SPAGO, SHOPPER, BIOCOMPOSTABIL*, COMPOSTABIL*. | D-088 (05/10, terzo giro): dal diff_merceo sul reale. Aggiunti: SPIEDINO BANDIERA, SPIEDINI BANDIERA, SPIEDINO BAMBU, SPIEDINI BAMBU, SPIEDINO BAMBOO, SPIEDINO IN LEGNO, SPIEDINO LEGNO."
+      "nota": "POLIPROP*/GASTRONORM aggiunti il 23/09 (D-062): 31 forme (757 EUR) di contenitori e coperchi in polipropilene finivano in Pesce > Molluschi cefalopodi perche' il token 'POLIP*' della regola dei polpi agganciava 'POLIPROPILENE'. Togliendo quel jolly restavano non classificate: qui hanno la categoria vera. | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: PIROTTIN*, CARTA GIORNALE, NEWSPAPER, FOGLI HD, FOGLIO HD, VASCHETTE, STAMPO, STAMPI, CARTA MERLETTATA, MERLETT*, CUCCHIAINI, CUCCHIAINO, VASSOI ROTONDI, VASSOIO ROTONDO, VASSOI CARTONE, VASSOIO CARTONE, VASSOI ORO, VASSOIO ORO, GOGO, STELLINO, MEDORO, SPIEDINI IN LEGNO, SPIEDINI LEGNO, SPIEDINI BAMBOO, SPADA BAMBOO, SPADE BAMBOO, STECCHI BAMBOO, SPAGO, SHOPPER, BIOCOMPOSTABIL*, COMPOSTABIL*. | D-088 (05/10, terzo giro): dal diff_merceo sul reale. Aggiunti: SPIEDINO BANDIERA, SPIEDINI BANDIERA, SPIEDINO BAMBU, SPIEDINI BAMBU, SPIEDINO BAMBOO, SPIEDINO IN LEGNO, SPIEDINO LEGNO. | D-096 (07/10, richiesta del cliente): SPADA IN BAMBOO e varianti; prima restava non classificata perche' SPADA BAMBOO e' una frase di parole consecutive e la IN la spezzava."
     },
     {
       "categoria": "Materiali",
@@ -6612,6 +6617,7 @@
         "NETTI",
         "MOP",
         "DETERSIV*",
+        "DETER",
         "AMMORBIDENT*",
         "ANTICALCARE",
         "LAVAPAVIMENT*",
@@ -6654,7 +6660,7 @@
         "SALVIETTE",
         "IMBEVUTE"
       ],
-      "nota": "Richiesta del cliente, 03/10 (D-079): «Detergenza e igiene» diventa «Materiale di consumo» (carta igienica, detersivo, scopa…). Aggiunti detersivi, scope, panni, sacchi per i rifiuti (SACCHI NERI era nel monouso). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SUPERFOAM, ULTRAKILL, GOMMA MAGICA, PALETTA, BIDONI, BIDONE INDUSTRIALE, BIDONE NERO, PATTUMIER*, STURALAVANDIN*, STURA LAVANDINI, DISGORGANT*, RIMUOVI ODORI, FRESCO BUCATO. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: RINSE N SHINE, SALVIETT, SALVIETTE, IMBEVUTE."
+      "nota": "Richiesta del cliente, 03/10 (D-079): «Detergenza e igiene» diventa «Materiale di consumo» (carta igienica, detersivo, scopa…). Aggiunti detersivi, scope, panni, sacchi per i rifiuti (SACCHI NERI era nel monouso). | D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: SUPERFOAM, ULTRAKILL, GOMMA MAGICA, PALETTA, BIDONI, BIDONE INDUSTRIALE, BIDONE NERO, PATTUMIER*, STURALAVANDIN*, STURA LAVANDINI, DISGORGANT*, RIMUOVI ODORI, FRESCO BUCATO. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: RINSE N SHINE, SALVIETT, SALVIETTE, IMBEVUTE. | D-096 (07/10, richiesta del cliente: «quando vedi deter va in detersivo»): DETER come parola intera (CARTUCCIA DETER.GREEN). Non DETER*: prenderebbe anche DETERMINA e simili."
     },
     {
       "categoria": "Materiali",

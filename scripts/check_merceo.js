@@ -732,6 +732,10 @@ const CASI = [
   ["MINI MEDORO 9,5 CM", "Materiali", "Monouso e packaging", "nonfood"],
   ["SPIEDINI IN LEGNO 100 PZ", "Materiali", "Monouso e packaging", "nonfood"],
   ["SPADA BAMBOO 100 PZ", "Materiali", "Monouso e packaging", "nonfood"],
+  /* D-096 (07/10): richieste del cliente */
+  ["SPADA IN BAMBOO 12 CM", "Materiali", "Monouso e packaging", "nonfood"],
+  ["SPADE IN BAMBOO CF.100", "Materiali", "Monouso e packaging", "nonfood"],
+  ["CARTUCCIA DETER.GREEN", "Materiali", "Materiale di consumo", "nonfood"],
   ["SPAGO DA COTTURA BIANCO 1 KG", "Materiali", "Monouso e packaging", "nonfood"],
   ["SACCHETTI SHOPPER BIOCOMPOSTABILI 35X65 500 PZ", "Materiali", "Monouso e packaging", "nonfood"],
   ["SPAGO IN CANAPA 500 G", "Materiali", "Monouso e packaging", "nonfood"],
