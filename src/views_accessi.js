@@ -146,9 +146,9 @@ function tabellaUtenti(d, io) {
   }
   const dis = S.occupato ? " disabled" : "";
   const env = io.fonte === "env";
-  h += "<div class='card'><div class='tw'><table class='rsp'><thead><tr>"
-    + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
-    + "<th>Livello</th><th>Stato</th><th>Ultimo accesso</th><th>Ultima modifica</th><th></th>"
+  h += "<div class='card access-table-card'><div class='tw data-table-wrap'><table class='rsp data-table'><caption class='visually-hidden'>Utenti, livelli e stato degli accessi</caption><thead><tr>"
+    + "<th scope='col'>Nome</th><th scope='col'>Utente</th>" + (env ? "<th scope='col'>Password</th>" : "")
+    + "<th scope='col'>Livello</th><th scope='col'>Stato</th><th scope='col'>Ultimo accesso</th><th scope='col'>Ultima modifica</th><th scope='col' aria-label='Azioni'></th>"
     + "</tr></thead><tbody>";
   for (const u of ut) {
     const io_ = io.fonte === "db" && u.username === io.utente;
@@ -261,10 +261,10 @@ function matricePermessi(d) {
   let h = "<div class='sh'>Cosa vede ogni livello</div>"
     + "<div class='sd'>Il livello 1 ha sempre tutto e non si può limitare. Le caselle dei livelli 2 e 3 "
     + "si salvano al clic.</div>"
-    + "<div class='card'><div class='tw'><table class='rsp'><thead><tr><th>Permesso</th>"
-    + "<th style='text-align:center'>Livello 1</th>"
-    + "<th style='text-align:center'>Livello 2 <span class='sm'>(" + quanti(2) + " attivi)</span></th>"
-    + "<th style='text-align:center'>Livello 3 <span class='sm'>(" + quanti(3) + " attivi)</span></th>"
+  + "<div class='card access-matrix-card'><div class='tw data-table-wrap'><table class='rsp data-table'><caption class='visually-hidden'>Matrice delle autorizzazioni per livello</caption><thead><tr><th scope='col'>Permesso</th>"
+  + "<th scope='col' style='text-align:center'>Livello 1</th>"
+  + "<th scope='col' style='text-align:center'>Livello 2 <span class='sm'>(" + quanti(2) + " attivi)</span></th>"
+  + "<th scope='col' style='text-align:center'>Livello 3 <span class='sm'>(" + quanti(3) + " attivi)</span></th>"
     + "</tr></thead><tbody>";
   for (const p of cat) {
     h += "<tr><td data-lab=''><b>" + esc(p.nome) + "</b><div class='sm' style='color:var(--tx3);margin-top:3px'>"

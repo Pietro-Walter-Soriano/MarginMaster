@@ -20,7 +20,7 @@
 (function () {
 "use strict";
 const M = window.MEDUZA, D = M.D;
-const { eur, num, pct, esc, sum, delta, dLabel, dIT } = M;
+const { eur, num, pct, esc, sum, delta, dLabel, dIT, dlHtml } = M;
 const V = window.VIEWS;
 
 const G = window.CK_GEOM = {
@@ -218,6 +218,14 @@ function drawDial(cv, cfg, val, shown, disp, dispCol) {
 /* =============================================================== VISTA */
 V.cockpit = function () {
   const m = {};
+  const k = M.kpis(0), prev = M.kpis(1);
+  const sourceReason = (key, fallback) => String(M.manca(key) || fallback);
+  const hasRicavi = !!M.haRicavi && !M.manca("ricavi");
+  const hasAcquisti = !M.manca("acquisti");
+  const hasFissi = !M.manca("costi_fissi");
+  const hasMargine = hasRicavi && hasAcquisti;
+  const hasEbitda = hasMargine && hasFissi;
+  const hasSaldo = hasEbitda;
   for (const s of STRUM) { m[s.k] = metric(s.gg, 0, s.smooth); Object.assign(m[s.k], s); }
   /* una scala per quadrante, dimensionata sul suo storico: un saldo mensile e uno
      giornaliero non possono condividere il fondo scala */
@@ -235,11 +243,17 @@ V.cockpit = function () {
   const sicurezza = bep && m.mese.entrate > 0
     ? Math.max(0, Math.min(100, (m.mese.entrate - bep) / m.mese.entrate * 100)) : 0;
 
+  const periodiNegativi = STRUM.filter(s => m[s.k].saldo < 0).map(s => s.lab.toLowerCase());
+  const alertPrezziAlti = D.alert_prezzi.filter(a => a.severita === "alta").length;
   const spie = [
-    { on: STRUM.some(s => m[s.k].saldo < 0), lab: "SALDO NEGATIVO", col: "red" },
-    { on: sicurezza < 15, lab: "MARGINE BASSO", col: "amb" },
-    { on: D.alert_prezzi.some(a => a.severita === "alta"), lab: "PREZZI FORNITORI", col: "amb" },
-    { on: trend < -10, lab: "RICAVI IN CALO", col: "amb" },
+    { on: periodiNegativi.length > 0, ready: hasSaldo, lab: "Saldo negativo", col: "red",
+      detail: hasSaldo ? (periodiNegativi.length ? "Sotto lo zero: " + periodiNegativi.join(", ") : "Nessun saldo negativo sui quattro orizzonti.") : sourceReason("ricavi", "Fonte ricavi non disponibile.") },
+    { on: sicurezza < 15, ready: hasSaldo, lab: "Margine di sicurezza basso", col: "amb",
+      detail: hasSaldo ? num(sicurezza, 1) + "% · soglia di attenzione 15%" : sourceReason("costi_fissi", "Servono ricavi, acquisti e costi fissi.") },
+    { on: alertPrezziAlti > 0, ready: hasAcquisti, lab: "Alert prezzi fornitori", col: "amb",
+      detail: hasAcquisti ? (alertPrezziAlti ? alertPrezziAlti + " alert ad alta severità." : "Nessun alert ad alta severità.") : sourceReason("acquisti", "Fonte acquisti non disponibile.") },
+    { on: trend < -10, ready: hasRicavi, lab: "Ricavi in calo", col: "amb",
+      detail: hasRicavi ? (trend > 0 ? "+" : "") + num(trend, 1) + "% vs 30 giorni precedenti" : sourceReason("ricavi", "Fonte ricavi non disponibile.") },
   ];
 
   /* `info` (HTML, opzionale): pannello richiudibile sotto l'intestazione. Il bottone sta
@@ -256,28 +270,46 @@ V.cockpit = function () {
     + (info ? "<div class='i-x' id='x-" + id + "'>" + info + "</div>" : "")
     + "<canvas id='" + id + "'></canvas>" + (body || "") + "</div>";
 
-  let h = "<div class='ck-top'>"
-    + "<div><div class='ck-t'>Cruscotto</div>"
-    + "<div class='ck-s'>Entrate contro uscite · al " + dIT(m.mese.w.to) + "</div></div>"
-    + "<div class='ck-lights'>" + spie.map(s =>
-        "<div class='ck-lamp " + (s.on ? "on " + s.col : "") + "'>" + esc(s.lab) + "</div>").join("")
-    + "</div></div>";
+  const serieMesi = M.serieMese(14);
+  const ebitdaMesi = serieMesi.fatt.map((fatt, i) => fatt - serieMesi.mat[i] - serieMesi.fissi[i]);
+  const serieAndamento = [];
+  if (hasRicavi) serieAndamento.push({ lab: "Fatturato", v: serieMesi.fatt, c: M.colTema("--acc", "#76bc97"), fill: 1 });
+  if (hasAcquisti) serieAndamento.push({ lab: "Materie prime", v: serieMesi.mat, c: M.colTema("--acc2", "#d1a76c") });
+  const trendTitle = hasRicavi && hasAcquisti ? "Fatturato vs materie prime"
+    : hasRicavi ? "Fatturato mensile" : hasAcquisti ? "Acquisti mensili" : "Andamento mensile";
+  const trendHint = ["Ultimi 14 mesi · valori mensili in euro"]
+    .concat(!hasRicavi ? ["Ricavi: " + sourceReason("ricavi", "fonte non disponibile")] : [])
+    .concat(!hasAcquisti ? ["Acquisti: " + sourceReason("acquisti", "fonte non disponibile")] : []).join(" · ");
+  const missingChart = (title, reason) => "<div class='card ck-chart-missing' role='status'><div class='missing-title'>"
+    + esc(title) + "</div><div class='missing-copy'>" + esc(reason) + "</div></div>";
+  const cardAndamento = serieAndamento.length
+    ? V._canvasCard(trendTitle, trendHint, "ck-trend", null, "ck-chart-card")
+    : missingChart(trendTitle, trendHint);
+  const ebitdaReason = !hasRicavi ? sourceReason("ricavi", "Fonte ricavi non disponibile.")
+    : !hasAcquisti ? sourceReason("acquisti", "Fonte acquisti non disponibile.")
+    : sourceReason("costi_fissi", "Fonte costi fissi non disponibile.");
+  const cardEbitda = hasEbitda
+    ? V._canvasCard("EBITDA stimato", "Fatturato − materie prime − costi fissi · ultimi 14 mesi", "ck-ebitda", null, "ck-chart-card")
+    : missingChart("EBITDA stimato", ebitdaReason);
 
-  h += "<div class='ck-row'>" + STRUM.map(s => {
-    const x = m[s.k];
-    /* `x.sub`, non `s.sub`: `s` e' la voce STATICA di STRUM, dove `sub` del Giorno e' "".
-     * Poco sopra si calcola `m.giorno.sub` con data e giorno della settimana, ma finiva
-     * in un oggetto che nessuno leggeva: il quadrante Giorno e' sempre stato SENZA
-     * sottotitolo, dal primo commit. Bug preesistente, trovato da check_periodo.js
-     * mentre verificava che quella data seguisse l'intervallo scelto (D-044). */
-    return inst("g-" + s.k, s.lab, x.sub,
-      "<div class='i-b'>"
-      + "<div class='i-n'><span>Entrate</span><b class='up'>" + eur(x.entrate) + "</b></div>"
-      + "<div class='i-n'><span>Uscite</span><b class='dn'>" + eur(x.uscite) + "</b></div>"
-      + "<div class='i-n sm'><span>forniture</span><b>" + eur(x.mat) + "</b></div>"
-      + "<div class='i-n sm'><span>costi fissi</span><b>" + eur(x.fissi) + "</b></div>"
-      + "</div>");
-  }).join("") + "</div>";
+  let h = "<div class='ck-top'><div><div class='ck-t'>Performance del periodo</div>"
+    + "<div class='ck-s'>" + dIT(k.r.from) + " → " + dIT(k.r.to) + " · " + k.r.gg + " giorni · confronto con il periodo precedente</div></div></div>";
+
+  const deltaView = (cur, old, ready, label) => ready
+    ? dlHtml(delta(cur, old), label) : "<span class='fl'>Fonte non disponibile</span>";
+  const sourceMargine = hasMargine ? pct(k.mlPct) + " sui ricavi" : "Richiede ricavi e acquisti disponibili";
+  const sourceEbitda = hasEbitda ? "Stima · costi fissi del periodo" : "Richiede ricavi, acquisti e costi fissi";
+  h += "<div class='ck-module-head'><div><h2>Indicatori chiave</h2><p>Valori del periodo selezionato · delta sul periodo precedente</p></div></div>"
+    + "<div class='ck-kpis' role='group' aria-label='Indicatori economici'>"
+    + V._card("Fatturato", hasRicavi ? eur(k.fatt) : "—", deltaView(k.fatt, prev.fatt, hasRicavi, "vs prec."),
+        hasRicavi ? "Ricavi registrati" : sourceReason("ricavi", "Fonte ricavi non disponibile"))
+    + V._card("Acquisti / materie", hasAcquisti ? eur(k.materie) : "—", deltaView(k.materie, prev.materie, hasAcquisti, "vs prec."),
+        hasAcquisti ? (hasMargine ? pct(k.foodPct) + " del fatturato" : "Costo delle materie nel periodo") : sourceReason("acquisti", "Fonte acquisti non disponibile"))
+    + V._card("Margine lordo", hasMargine ? eur(k.ml) : "—", deltaView(k.mlPct, prev.mlPct, hasMargine, "punti margine"), sourceMargine)
+    + V._card("EBITDA stimato", hasEbitda ? eur(k.ebitda) : "—", deltaView(k.ebitda, prev.ebitda, hasEbitda, "vs prec."), sourceEbitda)
+    + "</div>"
+    + "<div class='ck-module-head'><div><h2>Andamento mensile</h2><p>Serie economiche · importi in euro</p></div></div>"
+    + "<div class='grid g2 ck-charts'>" + cardAndamento + cardEbitda + "</div>";
 
   /* Questi due strumenti NON sono stati chiesti dal cliente: li ho aggiunti io (D-007).
      I 4 quadranti saldo rispondono a una domanda esplicita del cliente; variometro e
@@ -314,17 +346,57 @@ V.cockpit = function () {
     + "non confermata dal cliente</b> (domanda aperta n.4)."
     + "<br><b>Non richiesto dal cliente</b>: aggiunta nostra, si toglie in un minuto.";
 
-  h += "<div class='ck-sec'>"
-    + inst("g-vario", "Variometro", "ricavi vs mese precedente",
+  const signalLabel = s => !s.ready ? "Non disponibile" : s.on ? "Da seguire" : "Regolare";
+  const signalText = s => !s.ready ? "N/D" : signalLabel(s);
+  const signalClass = s => !s.ready ? "is-na" : s.on ? "on " + s.col : "is-ok";
+  h += "<div class='card ck-attention' aria-labelledby='ck-attention-title'>"
+    + "<div class='ck-attention-head'><div><h2 id='ck-attention-title'>Segnali operativi</h2>"
+    + "<p>Soglie di attenzione applicate ai dati disponibili</p></div></div>"
+    + "<div class='ck-signal-grid'>" + spie.map(s => "<div class='ck-signal'>"
+      + "<div class='ck-signal-copy'><span class='ck-signal-title'>" + esc(s.lab) + "</span>"
+      + "<span class='ck-signal-detail'>" + esc(s.detail) + "</span></div>"
+      + "<span class='ck-lamp " + signalClass(s) + "' aria-label='Stato: " + esc(signalLabel(s)) + "'>"
+      + esc(signalText(s)) + "</span></div>").join("") + "</div></div>";
+
+  h += "<div class='ck-module-head'><div><h2>Saldo per orizzonte</h2><p>Entrate meno uscite · lo zero coincide con il pareggio</p></div></div>";
+  if (hasSaldo) {
+    h += "<div class='ck-row'>" + STRUM.map(s => {
+      const x = m[s.k];
+      /* `x.sub`, non `s.sub`: `s` e' la voce STATICA di STRUM, dove `sub` del Giorno e' "".
+       * Poco sopra si calcola `m.giorno.sub` con data e giorno della settimana, ma finiva
+       * in un oggetto che nessuno leggeva: il quadrante Giorno e' sempre stato SENZA
+       * sottotitolo, dal primo commit. Bug preesistente, trovato da check_periodo.js
+       * mentre verificava che quella data seguisse l'intervallo scelto (D-044). */
+      return inst("g-" + s.k, s.lab, x.sub,
+        "<div class='i-b'>"
+        + "<div class='i-n'><span>Entrate</span><b class='up'>" + eur(x.entrate) + "</b></div>"
+        + "<div class='i-n'><span>Uscite</span><b class='dn'>" + eur(x.uscite) + "</b></div>"
+        + "<div class='i-n sm'><span>forniture</span><b>" + eur(x.mat) + "</b></div>"
+        + "<div class='i-n sm'><span>costi fissi</span><b>" + eur(x.fissi) + "</b></div>"
+        + "</div>");
+    }).join("") + "</div>";
+  } else {
+    h += missingChart("Quadranti non disponibili", [
+      !hasRicavi ? sourceReason("ricavi", "Fonte ricavi non disponibile.") : "",
+      !hasAcquisti ? sourceReason("acquisti", "Fonte acquisti non disponibile.") : "",
+      !hasFissi ? sourceReason("costi_fissi", "Fonte costi fissi non disponibile.") : "",
+    ].filter(Boolean).join(" · "));
+  }
+
+  const missingInstrument = (title, reason) => "<div class='inst ck-instrument-missing' role='status'>"
+    + "<div class='i-h'>" + esc(title) + "</div><div class='missing-copy'>" + esc(reason) + "</div></div>";
+  h += "<div class='ck-module-head'><div><h2>Indicatori di supporto</h2><p>Approfondimenti e ipotesi di lettura</p></div></div>"
+    + "<div class='ck-sec'>"
+    + (hasRicavi ? inst("g-vario", "Variometro", "ricavi vs mese precedente",
         "<div class='i-b'><div class='i-n'><span>Variazione</span><b class='"
         + (trend >= 0 ? "up" : "dn") + "'>" + (trend >= 0 ? "+" : "−") + num(Math.abs(trend), 1) + "%</b></div>"
-        + "<div class='i-n sm'><span>mese precedente</span><b>" + eur(mesePrev.entrate) + "</b></div></div>",
-        infoVario)
-    + inst("g-fuel", "Margine di sicurezza", "quota ricavi sopra il pareggio",
+        + "<div class='i-n sm'><span>mese precedente</span><b>" + eur(mesePrev.entrate) + "</b></div></div>", infoVario)
+      : missingInstrument("Variometro", sourceReason("ricavi", "Fonte ricavi non disponibile.")))
+    + (hasSaldo ? inst("g-fuel", "Margine di sicurezza", "quota ricavi sopra il pareggio",
         "<div class='i-b'><div class='i-n'><span>Autonomia</span><b class='"
         + (sicurezza < 15 ? "dn" : "up") + "'>" + num(sicurezza, 1) + "%</b></div>"
-        + "<div class='i-n sm'><span>pareggio mensile</span><b>" + (bep ? eur(bep) : "—") + "</b></div></div>",
-        infoFuel)
+        + "<div class='i-n sm'><span>pareggio mensile</span><b>" + (bep ? eur(bep) : "—") + "</b></div></div>", infoFuel)
+      : missingInstrument("Margine di sicurezza", sourceReason("costi_fissi", "Servono ricavi, acquisti e costi fissi.")))
     + "</div>";
 
   h += "<div class='ck-foot'>"
@@ -353,6 +425,19 @@ V.cockpit = function () {
   window.CK_STATE = { m, trend, sicurezza, bep, SC, cfgVario, cfgFuel };
 
   return { html: h, after: function () {
+    const trendChart = document.getElementById("ck-trend");
+    if (trendChart && serieAndamento.length) {
+      M.chart(trendChart, serieAndamento, { labels: serieMesi.labels });
+      const trendLegend = document.getElementById("ck-trend-lg");
+      if (trendLegend) trendLegend.innerHTML = M.legend(serieAndamento);
+    }
+    const ebitdaChart = document.getElementById("ck-ebitda");
+    if (ebitdaChart && hasEbitda) {
+      const ebitdaData = [{ lab: "EBITDA stimato", v: ebitdaMesi, c: M.colTema("--ok", "#5ab58a") }];
+      M.chart(ebitdaChart, ebitdaData, { labels: serieMesi.labels, bars: 1 });
+      const ebitdaLegend = document.getElementById("ck-ebitda-lg");
+      if (ebitdaLegend) ebitdaLegend.innerHTML = M.legend(ebitdaData);
+    }
     const T = 900, t0 = performance.now();
     const ease = x => 1 - Math.pow(1 - x, 3);
     const el = {};

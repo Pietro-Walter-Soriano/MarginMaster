@@ -253,13 +253,13 @@ V.tracciabilita = function () {
     h += "<div class='sd'>Schede di preparazione con materie prime e lotti fornitore.</div>";
 
     /* Barra filtri — Dal/Al rimossi: il range viene dal selettore globale di periodo */
-    h += "<div class='card' style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>";
+    h += "<div class='card tr-filterbar' style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>";
     h += "<div style='flex:1;min-width:160px'><label style='font-size:12px;color:var(--tx2)'>Cerca prodotto</label><br>"
       + "<input type='text' id='tr-q' value='" + esc(s.q) + "' placeholder='es. Brodo' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'></div>";
-    h += "<div style='display:flex;gap:6px;padding-bottom:1px'>"
-      + "<button id='tr-cerca' style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 14px;background:var(--panel2);color:var(--tx);cursor:pointer'>Cerca</button>"
-      + "<button id='tr-abbatt' title='Scheda di controllo prodotti abbattuti e stoccati, da stampare' style='font:inherit;border:1px solid var(--acc);border-radius:6px;padding:6px 14px;background:rgba(88,166,255,.08);color:var(--acc);cursor:pointer'>🧊 Scheda abbattimento</button>"
-      + (SCRIVE ? "<button id='tr-nuova' style='font:inherit;border:0;border-radius:6px;padding:6px 14px;background:var(--acc);color:var(--su-acc,#06101d);font-weight:600;cursor:pointer'>+ Nuova scheda</button>" : "")
+    h += "<div class='tr-filter-actions'>"
+      + "<button id='tr-cerca' class='btn btn-secondary'>Cerca</button>"
+      + "<button id='tr-abbatt' class='btn btn-outline' title='Scheda di controllo prodotti abbattuti e stoccati, da stampare'>Scheda abbattimento</button>"
+      + (SCRIVE ? "<button id='tr-nuova' class='btn btn-primary'>+ Nuova scheda</button>" : "")
       + "</div>";
     h += "</div>";
 
@@ -272,7 +272,7 @@ V.tracciabilita = function () {
         ? "Usa i filtri e clicca Cerca, oppure clicca <b>Nuova scheda</b> per iniziare."
         : "Usa i filtri e clicca Cerca.") + "</div>";
     } else if (!s.schede.length) {
-      h += "<div class='p' style='padding:24px;text-align:center'>Nessuna scheda trovata. " + (SCRIVE ? "<button id='tr-nuova2' style='font:inherit;border:0;border-radius:6px;padding:5px 12px;background:var(--acc);color:var(--su-acc,#06101d);font-weight:600;cursor:pointer'>Crea la prima scheda</button>" : "") + "</div>";
+      h += "<div class='card tr-empty-state' role='status'><p>Nessuna scheda trovata.</p>" + (SCRIVE ? "<button id='tr-nuova2' class='btn btn-primary'>Crea la prima scheda</button>" : "") + "</div>";
     } else {
       /* Separa:
          1. PRO-FORMA / RICETTARIO (l'ultima versione di ogni prodotto univoco per nome)
@@ -312,28 +312,28 @@ V.tracciabilita = function () {
           + "<td data-lab='Allergeni' style='" + tdS + "'>" + all + "</td>"
           + "<td data-lab='Ingredienti' style='" + tdS + ";text-align:center'>" + (sc.num_ingredienti || 0) + "</td>"
           + "<td data-lab='Azioni' style='" + tdS + ";white-space:nowrap'>"
-          + (SCRIVE ? "<button data-tr-replica='" + sc.id + "' title='Prepara di nuovo aggiornando data e lotto' style='font:inherit;border:1px solid var(--acc);border-radius:5px;padding:4px 12px;background:rgba(88,166,255,.12);color:var(--acc);font-weight:600;cursor:pointer;margin-right:6px' onclick='event.stopPropagation()'>+ Rifai preparato</button>" : "")
-          + "<button data-tr-stampa='" + sc.id + "' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:4px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Stampa</button>"
-          + "<button data-tr-etichetta='" + sc.id + "' title='Etichetta da applicare sul contenitore' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:4px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Etichetta</button>"
-          + (SCRIVE ? "<button data-tr-elimina-id='" + sc.id + "' title='Elimina questa scheda' style='font:inherit;border:1px solid var(--bad);border-radius:5px;padding:4px 8px;background:none;color:var(--bad);cursor:pointer' onclick='event.stopPropagation()'>🗑</button>" : "")
+          + (SCRIVE ? "<button class='btn btn-outline' data-tr-replica='" + sc.id + "' title='Prepara di nuovo aggiornando data e lotto' onclick='event.stopPropagation()'>+ Rifai preparato</button>" : "")
+          + "<button class='btn btn-secondary' data-tr-stampa='" + sc.id + "' onclick='event.stopPropagation()'>Stampa</button>"
+          + "<button class='btn btn-secondary' data-tr-etichetta='" + sc.id + "' title='Etichetta da applicare sul contenitore' onclick='event.stopPropagation()'>Etichetta</button>"
+          + (SCRIVE ? "<button class='btn btn-danger' data-tr-elimina-id='" + sc.id + "' title='Elimina questa scheda' onclick='event.stopPropagation()'>Elimina</button>" : "")
           + "</td></tr>";
       }
 
       /* SEZIONE 1: PRO-FORMA / RICETTE PRINCIPALI */
       var thStatic = "padding:12px 14px;font-size:12px;letter-spacing:.05em;color:var(--tx2)";
-      h += "<div style='margin-top:14px;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--tx);display:flex;align-items:center;gap:6px'>"
-        + "📋 <span>RICETTARIO BASE (" + proFormaList.length + ")</span>"
-        + "<span style='font-weight:400;font-size:12px;color:var(--tx2)'>— Clicca su \"+ Rifai preparato\" per creare un nuovo lotto con data aggiornata</span>"
+      h += "<div class='tr-section-heading'>"
+        + "<span>Ricettario base</span><span class='mod'>" + proFormaList.length + " preparati</span>"
+        + "<span class='tr-section-help'>Clicca su \"Rifai preparato\" per creare un nuovo lotto con data aggiornata</span>"
         + "</div>";
 
-      h += "<div class='tw'><table class='rsp' style='border-collapse:collapse'><thead><tr style='border-bottom:2px solid var(--line)'>"
-        + "<th style='" + thStatic + "'>Nome preparato</th>"
-        + "<th style='" + thStatic + "'>Ultimo lotto generato</th>"
-        + "<th style='" + thStatic + "'>Ultima preparazione</th>"
-        + "<th style='" + thStatic + "'>Conserv.</th>"
-        + "<th style='" + thStatic + "'>Allergeni</th>"
-        + "<th style='" + thStatic + "'>Ingredienti</th>"
-        + "<th style='" + thStatic + "'></th>"
+      h += "<div class='tw data-table-wrap tr-table-wrap'><table class='rsp data-table' style='border-collapse:collapse'><caption class='visually-hidden'>Ricettario base: preparazioni e lotti recenti</caption><thead><tr style='border-bottom:2px solid var(--line)'>"
+        + "<th scope='col' style='" + thStatic + "'>Nome preparato</th>"
+        + "<th scope='col' style='" + thStatic + "'>Ultimo lotto generato</th>"
+        + "<th scope='col' style='" + thStatic + "'>Ultima preparazione</th>"
+        + "<th scope='col' style='" + thStatic + "'>Conserv.</th>"
+        + "<th scope='col' style='" + thStatic + "'>Allergeni</th>"
+        + "<th scope='col' style='" + thStatic + "'>Ingredienti</th>"
+        + "<th scope='col' aria-label='Azioni' style='" + thStatic + "'></th>"
         + "</tr></thead><tbody>"
         + proFormaList.map(function(sc) { return renderRigaScheda(sc, true); }).join("")
         + "</tbody></table></div>";
@@ -360,12 +360,12 @@ V.tracciabilita = function () {
           + lab + "<span style='font-size:11px;margin-left:4px;opacity:" + (attivo ? "1" : ".35") + ";color:" + (attivo ? "var(--acc)" : "inherit") + "'>" + freccia + "</span></th>";
       }
 
-      h += "<details open style='margin-top:24px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:10px 14px'>"
-        + "<summary style='cursor:pointer;font-weight:600;font-size:13px;color:var(--tx);user-select:none'>"
-        + "🗄️ Storico completo di tutti i lotti preparati (" + s.schede.length + " schede salvate)"
-        + "</summary>"
-        + "<div style='margin-top:12px;overflow-x:auto'>"
-        + "<table class='rsp' style='border-collapse:collapse;width:100%'><thead><tr style='border-bottom:2px solid var(--line)'>"
+  h += "<details open class='tr-history'>"
+    + "<summary class='tr-history-title'>"
+    + "Storico completo dei lotti preparati (" + s.schede.length + " schede salvate)"
+    + "</summary>"
+    + "<div class='tr-history-table data-table-wrap'>"
+    + "<table class='rsp data-table' style='border-collapse:collapse;width:100%'><caption class='visually-hidden'>Storico completo delle schede di tracciabilità</caption><thead><tr style='border-bottom:2px solid var(--line)'>"
         + thSort("lotto", "Lotto interno")
         + thSort("nome",  "Prodotto")
         + thSort("data",  "Data prep.")
@@ -401,9 +401,9 @@ V.tracciabilita = function () {
                   + esc(sc.modificato ? dtIT(String(sc.modificato)) : "") + "</span>"
                 : "<span style='color:var(--tx2)'>—</span>") + "</td>"
             + "<td data-lab='Azioni' style='" + tdS + ";white-space:nowrap'>"
-            + "<button data-tr-stampa='" + sc.id + "' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Stampa</button>"
-            + "<button data-tr-etichetta='" + sc.id + "' title='Etichetta da applicare sul contenitore' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Etichetta</button>"
-            + (SCRIVE ? "<button data-tr-elimina-id='" + sc.id + "' title='Elimina questa scheda' style='font:inherit;border:1px solid var(--bad);border-radius:5px;padding:3px 8px;background:none;color:var(--bad);cursor:pointer' onclick='event.stopPropagation()'>🗑</button>" : "")
+            + "<button class='btn btn-secondary' data-tr-stampa='" + sc.id + "' onclick='event.stopPropagation()'>Stampa</button>"
+            + "<button class='btn btn-secondary' data-tr-etichetta='" + sc.id + "' title='Etichetta da applicare sul contenitore' onclick='event.stopPropagation()'>Etichetta</button>"
+            + (SCRIVE ? "<button class='btn btn-danger' data-tr-elimina-id='" + sc.id + "' title='Elimina questa scheda' onclick='event.stopPropagation()'>Elimina</button>" : "")
             + "</td></tr>";
         }).join("")
         + "</tbody></table></div></details>";

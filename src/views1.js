@@ -7,20 +7,22 @@ const { eur, num, pct, kEur, esc, escA, sum, byDesc, delta, dlHtml, chart, legen
 const V = window.VIEWS = window.VIEWS || {};
 
 function card(lab, val, dl, hint) {
-  return "<div class='card kpi'><div class='lab'>" + esc(lab) + "</div><div class='val'>" + val
-    + "</div><div class='dl'>" + (dl || "") + (hint ? " <span class='fl'>" + esc(hint) + "</span>" : "") + "</div></div>";
+  return "<article class='card kpi'><div class='lab'>" + esc(lab) + "</div><div class='val'>" + val
+    + "</div><div class='dl'>" + (dl || "") + (hint ? " <span class='fl'>" + esc(hint) + "</span>" : "") + "</div></article>";
 }
 /* Card con una «i» che spiega cosa misura (30/09, "non capisco cosa indicano"). Un <details>
  * e non un title: sul telefono un title non si vede. La «i» sta in alto a destra, il testo
  * scende dentro la card. `info` e' HTML: l'escape lo fa chi chiama. */
 function cardInfo(lab, val, dl, hint, info) {
-  return "<div class='card kpi kpi-i'><div class='lab'>" + esc(lab) + "</div><div class='val'>" + val
+  return "<article class='card kpi kpi-i'><div class='lab'>" + esc(lab) + "</div><div class='val'>" + val
     + "</div><div class='dl'>" + (dl || "") + (hint ? " <span class='fl'>" + esc(hint) + "</span>" : "") + "</div>"
-    + "<details class='kinfo'><summary title='Cosa indica'>i</summary><div class='kinfo-t'>" + info + "</div></details></div>";
+    + "<details class='kinfo'><summary title='Cosa indica'>i</summary><div class='kinfo-t'>" + info + "</div></details></article>";
 }
-function canvasCard(title, hint, id, mod) {
-  return "<div class='card'><h3>" + esc(title) + (mod ? "<span class='mod'>" + mod + "</span>" : "")
-    + "</h3><div class='hint'>" + esc(hint) + "</div><canvas id='" + id + "'></canvas><div id='" + id + "-lg'></div></div>";
+function canvasCard(title, hint, id, mod, extraCls) {
+  return "<article class='card chart-card" + (extraCls ? " " + extraCls : "") + "'><h3>" + esc(title)
+    + (mod ? "<span class='mod'>" + mod + "</span>" : "")
+    + "</h3><div class='hint'>" + esc(hint) + "</div><canvas id='" + id + "' role='img' aria-label=\""
+    + escA(title + ". " + hint) + "\"></canvas><div id='" + id + "-lg' class='chart-legend' aria-live='polite'></div></article>";
 }
 /* L'intestazione puo' contenere markup (<span class='mod'>...</span>): come etichetta
  * ripetuta accanto al valore serve il solo testo. */
@@ -39,8 +41,10 @@ function tbl(head, rows, cls) {
   /* `rsp` su TUTTE le tabelle: la resa a schedine sotto i 640px non e' un caso speciale
    * degli alert, e' il comportamento giusto per qualunque tabella su telefono. Passando
    * da qui vale per tutte (23 nel cruscotto) senza toccarle una a una. */
-  return "<div class='tw'><table class='rsp " + (cls || "") + "'><thead><tr>"
-    + head.map(h => "<th data-lab=\"" + etich(h) + "\">" + h + "</th>").join("") + "</tr></thead><tbody>"
+  const caption = head.map(h => etich(h || "")).filter(Boolean).join(", ");
+  return "<div class='tw data-table-wrap'><table class='rsp data-table " + (cls || "") + "'>"
+    + "<caption class='visually-hidden'>Colonne: " + caption + "</caption><thead><tr>"
+    + head.map(h => "<th scope='col' data-lab=\"" + etich(h) + "\">" + h + "</th>").join("") + "</tr></thead><tbody>"
     + (rows.length ? rows.map(r => "<tr"
         + (r._cls    ? " class='" + r._cls + "'"  : "")
         + (r.rowAttr ? " " + r.rowAttr            : "")
@@ -226,11 +230,11 @@ V.overview = function () {
     + "Qui sono popolati con dati sintetici per validare la struttura.</div>";
 
   return { html: h, after: function () {
-    const s1 = [{ lab: "Fatturato", v: s.fatt, c: "#58a6ff", fill: 1 },
-                { lab: "Materie prime", v: s.mat, c: "#f778ba" }];
+    const s1 = [{ lab: "Fatturato", v: s.fatt, c: M.colTema("--acc", "#76bc97"), fill: 1 },
+                { lab: "Materie prime", v: s.mat, c: M.colTema("--acc2", "#d1a76c") }];
     chart(document.getElementById("c-ov1"), s1, { labels: s.labels });
     document.getElementById("c-ov1-lg").innerHTML = legend(s1);
-    const s2 = [{ lab: "EBITDA", v: ebitdaSerie, c: "#3fb950" }];
+    const s2 = [{ lab: "EBITDA", v: ebitdaSerie, c: M.colTema("--ok", "#5ab58a") }];
     chart(document.getElementById("c-ov2"), s2, { labels: s.labels, bars: 1 });
     document.getElementById("c-ov2-lg").innerHTML = legend(s2);
   }};
@@ -280,9 +284,9 @@ V.ce = function () {
     + "<canvas id='c-ce1'></canvas><div id='c-ce1-lg'></div></div>";
 
   return { html: h, after: function () {
-    const ss = [{ lab: "Ricavi", v: s.fatt, c: "#58a6ff" },
-                { lab: "Materie", v: s.mat, c: "#f778ba" },
-                { lab: "Costi fissi", v: s.fissi, c: "#d29922", dash: 1 }];
+    const ss = [{ lab: "Ricavi", v: s.fatt, c: M.colTema("--acc", "#76bc97") },
+                { lab: "Materie", v: s.mat, c: M.colTema("--acc2", "#d1a76c") },
+                { lab: "Costi fissi", v: s.fissi, c: M.colTema("--warn", "#e4b04f"), dash: 1 }];
     chart(document.getElementById("c-ce1"), ss, { labels: s.labels, h: 220 });
     document.getElementById("c-ce1-lg").innerHTML = legend(ss);
   }};
@@ -339,10 +343,10 @@ V.ricavi = function () {
 
   return { html: h, after: function () {
     const lab = days.map(x => M.dLabel(x.d));
-    const s1 = [{ lab: "Fatturato/gg", v: days.map(x => x.f), c: "#58a6ff", fill: 1 }];
+    const s1 = [{ lab: "Fatturato/gg", v: days.map(x => x.f), c: M.colTema("--acc", "#76bc97"), fill: 1 }];
     chart(document.getElementById("c-rv1"), s1, { labels: lab });
     document.getElementById("c-rv1-lg").innerHTML = legend(s1);
-    const s2 = [{ lab: "Coperti/gg", v: days.map(x => x.c), c: "#bc8cff" }];
+    const s2 = [{ lab: "Coperti/gg", v: days.map(x => x.c), c: M.colTema("--tx2", "#adb9b0") }];
     chart(document.getElementById("c-rv2"), s2, { labels: lab, fmt: v => num(v) });
     document.getElementById("c-rv2-lg").innerHTML = legend(s2);
   }};
@@ -399,7 +403,7 @@ V.acquisti = function () {
     document.querySelectorAll("#a-mode button").forEach(b => b.onclick = () => {
       A_MODE = b.dataset.m; window.MEDUZA_RENDER();
     });
-    const ss = [{ lab: "Acquisti", v: s.mat, c: "#f778ba" }];
+    const ss = [{ lab: "Acquisti", v: s.mat, c: M.colTema("--acc2", "#d1a76c") }];
     chart(document.getElementById("c-ac1"), ss, { labels: s.labels, bars: 1 });
     const inc = s.mat.map((m, i) => s.fatt[i] ? m / s.fatt[i] * 100 : 0);
     document.getElementById("c-ac1-lg").innerHTML = legend(ss)

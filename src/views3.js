@@ -2016,36 +2016,22 @@ V.promemoria = function () {
   });
 
   /* Header: titolo + sort + pulsante + verde */
-  let h = "<div class='card' style='margin-top:14px'>"
-    + "<div style='display:flex;align-items:center;justify-content:space-between;"
-    + "flex-wrap:wrap;gap:8px;margin-bottom:14px'>"
-    + "<h3 style='margin:0'>Promemoria \uD83D\uDCCB"
+  let h = "<div class='card prm-panel' style='margin-top:14px'>"
+    + "<div class='prm-toolbar'>"
+    + "<h3 class='prm-title'>Promemoria"
     + (keys.length ? " <span class='mod'>" + keys.length + " voc" + (keys.length === 1 ? "e" : "i") + "</span>" : "")
     + "</h3>"
-    + "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:8px'>"
-    + "<div style='position:relative;display:inline-flex;align-items:center'>"
-    + "<span style='position:absolute;left:8px;font-size:13px;color:var(--tx2);pointer-events:none' aria-hidden='true'>\uD83D\uDD0D</span>"
-    + "<input id='prm-search-q' type='text' placeholder='Cerca promemoria\u2026' autocomplete='off'"
-    + " style='font:inherit;font-size:12px;padding:4px 24px 4px 28px;border:1px solid var(--bd,#30363d);"
-    + "border-radius:99px;background:var(--panel,#0d1117);color:var(--tx);width:170px'>"
-    + "<button id='prm-search-clr' title='Cancella' style='display:none;position:absolute;right:6px;"
-    + "background:none;border:none;color:var(--tx2);font-size:13px;cursor:pointer;padding:0 2px'>\u00d7</button>"
+    + "<div class='prm-tools'>"
+    + "<div class='prm-search'>"
+    + "<input id='prm-search-q' class='prm-search-input' type='text' placeholder='Cerca promemoria\u2026' autocomplete='off'>"
+    + "<button id='prm-search-clr' class='prm-clear' type='button' aria-label='Cancella ricerca' title='Cancella' style='display:none'>\u00d7</button>"
     + "</div>"
-    + "<div style='display:flex;align-items:center;gap:6px'>"
+    + "<div class='prm-sort'>"
     + "<span style='font-size:12px;color:var(--tx2)'>Ordina:</span>"
-    + "<button id='prm-sort-nome' style='font:inherit;font-size:12px;padding:3px 8px;"
-    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--acc,#58a6ff);"
-    + "color:var(--su-acc,#0d1117);cursor:pointer'>A→Z</button>"
-    + "<button id='prm-sort-forn' style='font:inherit;font-size:12px;padding:3px 8px;"
-    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
-    + "color:var(--tx);cursor:pointer'>Fornitore</button>"
-    + "<button id='prm-sort-data' style='font:inherit;font-size:12px;padding:3px 8px;"
-    + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
-    + "color:var(--tx);cursor:pointer'>Data ↓</button>"
-    + (PUO_PRM ? "<button id='prm-add-btn'"
-    + " style='font:inherit;font-size:13px;font-weight:600;padding:6px 16px;"
-    + "border:none;border-radius:6px;background:#238636;color:#fff;cursor:pointer;"
-    + "margin-left:4px'>&#43; Aggiungi</button>" : "")
+    + "<button id='prm-sort-nome' class='btn btn-sm " + (!PRM_STATO.sort || PRM_STATO.sort === "nome" ? "btn-primary" : "btn-secondary") + "'>A→Z</button>"
+    + "<button id='prm-sort-forn' class='btn btn-sm " + (PRM_STATO.sort === "forn" ? "btn-primary" : "btn-secondary") + "'>Fornitore</button>"
+    + "<button id='prm-sort-data' class='btn btn-sm " + (PRM_STATO.sort === "data" ? "btn-primary" : "btn-secondary") + "'>Data ↓</button>"
+    + (PUO_PRM ? "<button id='prm-add-btn' class='btn btn-primary'>+ Aggiungi</button>" : "")
     + "</div>"
     + "</div>"
     + "</div>"
@@ -2067,41 +2053,31 @@ V.promemoria = function () {
     + "</div>"
     + "</div>"
     + "<div style='display:flex;gap:8px;align-items:center'>"
-    + "<button id='prm-new-save'"
-    + " style='font:inherit;font-size:12px;padding:4px 14px;"
-    + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
-    + "<button id='prm-new-cancel'"
-    + " style='font:inherit;font-size:12px;padding:4px 14px;"
-    + "border:1px solid var(--bd,#30363d);border-radius:4px;"
-    + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
+    + "<button id='prm-new-save' class='btn btn-primary'>Salva</button>"
+    + "<button id='prm-new-cancel' class='btn btn-secondary'>Annulla</button>"
     + "<span id='prm-new-st' style='font-size:11px;color:var(--tx2)'></span>"
     + "</div></div>";
 
   if (!keys.length) {
     h += "<div class='sd'>Nessun promemoria ancora. Clicca <b>+ Aggiungi</b> oppure apri "
-      + "un prodotto dalla sezione <b>Articoli</b> e compila il riquadro \uD83D\uDCCB PROMEMORIA.</div>";
+      + "un prodotto dalla sezione <b>Articoli</b> e compila il riquadro <b>Promemoria</b>.</div>";
   } else {
     /* Lista collassabile per categoria, chiusa di default */
     Object.keys(cats).sort().forEach(function (cat) {
       const nCat = Object.values(cats[cat]).reduce(function (s, v) { return s + v.length; }, 0);
-      const emoCat = (window._MEDUZA_INDICE && M && M.emoCat) ? (M.emoCat(cat) || "") : "";
-      h += "<details style='margin-bottom:8px'>"
-        + "<summary style='cursor:pointer;list-style:none;display:flex;align-items:center;"
-        + "justify-content:space-between;padding:8px 10px;border-radius:6px;"
-        + "background:var(--panel2,#151b23);font-weight:600;font-size:13px'>"
-        + "<span>" + (emoCat ? emoCat + "\u00a0" : "") + esc(cat) + "</span>"
+      h += "<details class='prm-category'>"
+        + "<summary class='prm-category-summary'>"
+        + "<span>" + esc(cat) + "</span>"
         + "<span style='font-size:11px;font-weight:400;color:var(--tx2)'>"
         + nCat + " promemori" + (nCat === 1 ? "o" : "") + "</span>"
         + "</summary>";
 
       Object.keys(cats[cat]).sort().forEach(function (sub) {
         const voci = cats[cat][sub];
-        const emoSub = (M && M.emoSub) ? (M.emoSub(sub) || "") : "";
-        h += "<details style='margin:6px 0 0 12px'>"
-          + "<summary style='cursor:pointer;list-style:none;font-size:12px;"
-          + "color:var(--tx2);padding:4px 6px'>"
-          + "\u21b3 " + (emoSub ? emoSub + "\u00a0" : "") + esc(sub)
-          + " <span style='font-size:11px'>(" + voci.length + ")</span>"
+        h += "<details class='prm-subcategory'>"
+          + "<summary class='prm-subcategory-summary'>"
+          + esc(sub)
+          + " <span>(" + voci.length + ")</span>"
           + "</summary>"
           + "<div id='prm-sub-" + (cat+"|"+sub).replace(/[^a-zA-Z0-9]/g,"_").slice(0,60)
           + "' style='margin-top:8px;display:flex;flex-direction:column;gap:8px;padding:0 4px'>";
@@ -2153,7 +2129,7 @@ V.promemoria = function () {
                   + _prmField(eid+"-f","FORNITORE",     entry.fornitore||"", true)
                   + _prmField(eid+"-d","DATA",          entry.data||"")
                   + "</div>"
-                  + "<div style='display:flex;gap:8px;align-items:center'>"
++ "<div class='prm-new-actions'>"
                   + (PUO_PRM ? "<button data-prm-save='" + esc(v.chiave) + "' data-prm-idx='" + i + "'"
                   + " style='font:inherit;font-size:12px;padding:2px 10px;"
                   + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"

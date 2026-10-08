@@ -231,25 +231,24 @@ V.stress = function () {
 
 /* =================================================================== APP */
 const TABS = [
-  ["cockpit", "Cruscotto", "s-cockpit"],
-  ["overview", "Quadro analitico", "s-overview"],
-  ["ce", "Conto economico", "s-ce"],
-  ["ricavi", "Ricavi e sala", "s-ricavi"],
-  ["referenze", "Articoli", "s-referenze"],
-  ["promemoria", "\uD83D\uDCCB Promemoria", "s-promemoria"],
-  ["alert", "Alert prezzi", "s-alert"],
-  ["magazzino", "Magazzino", "s-magazzino"],
-  ["foodcost", "Food cost", "s-foodcost"],
-  ["confronto", "Confronto A/B", "s-confronto"],
-  ["budget", "Budget", "s-budget"],
-  ["stress", "Stress test", "s-stress"],
+  ["cockpit", "Cruscotto", "s-cockpit", "Panoramica"],
+  ["overview", "Quadro analitico", "s-overview", "Panoramica"],
+  ["ce", "Conto economico", "s-ce", "Controllo"],
+  ["ricavi", "Ricavi e sala", "s-ricavi", "Controllo"],
+  ["confronto", "Confronto A/B", "s-confronto", "Controllo"],
+  ["budget", "Budget", "s-budget", "Controllo"],
+  ["stress", "Stress test", "s-stress", "Controllo"],
+  ["costi", "Struttura costi", "s-costi", "Controllo", true],
+  ["referenze", "Articoli", "s-referenze", "Acquisti e prodotti"],
+  ["alert", "Alert prezzi", "s-alert", "Acquisti e prodotti"],
+  ["acquisti", "Acquisti", "s-acquisti", "Acquisti e prodotti", true],
+  ["magazzino", "Magazzino", "s-magazzino", "Acquisti e prodotti"],
+  ["foodcost", "Food cost", "s-foodcost", "Acquisti e prodotti"],
   /* Tracciabilità: non dipende dal payload contabile, gestisce i propri dati via API. */
-  ["tracciabilita", "Tracciabilit\u00e0", "s-tracciabilita"],
-  /* Sezioni in lavorazione: spostate alla fine */
-  ["acquisti", "\uD83D\uDEA7 Acquisti \u2014 WIP", "s-acquisti"],
-  ["costi", "\uD83D\uDEA7 Struttura costi \u2014 WIP", "s-costi"],
+  ["tracciabilita", "Tracciabilità", "s-tracciabilita", "Operatività"],
+  ["promemoria", "Promemoria", "s-promemoria", "Operatività"],
   /* Gestione accessi (D-072): la vede solo il livello 1. */
-  ["accessi", "\uD83D\uDD11 Accessi", "s-accessi"],
+  ["accessi", "Accessi", "s-accessi", "Amministrazione"],
 ];
 /* ------------------------------------------------------- schede per permesso (D-072)
  * Una scheda che il livello non puo' aprire NON si mostra, nemmeno fra le spente: "spenta"
@@ -306,7 +305,7 @@ function dipingiPeriodo() {
   }
   const nota = document.getElementById("pernota");
   if (nota) {
-    nota.innerHTML = NOTA ? "⚠ " + esc(NOTA)
+    nota.innerHTML = NOTA ? "<span class='period-warning'>" + esc(NOTA) + "</span>"
       : (cust ? "<span style='color:var(--tx3)'>Intervallo scelto: <b style='color:var(--tx2)'>"
           + esc(dIT(cust.from)) + " \u2192 " + esc(dIT(cust.to)) + "</b> \u00b7 " + cust.gg
           + " giorni \u00b7 vale per tutte le sezioni</span>" : "");
@@ -321,6 +320,29 @@ function applicaCal() {
   render();
 }
 
+function setNavOpen(open, restoreFocus) {
+  const shell = document.getElementById("app-shell");
+  const toggle = document.getElementById("nav-toggle");
+  const backdrop = document.getElementById("nav-backdrop");
+  if (!shell || !toggle || !backdrop) return;
+  shell.classList.toggle("nav-open", open);
+  document.body.classList.toggle("menu-open", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-label", open ? "Chiudi navigazione" : "Apri navigazione");
+  const srLabel = toggle.querySelector(".sr-only");
+  if (srLabel) srLabel.textContent = open ? "Chiudi navigazione" : "Apri navigazione";
+  backdrop.hidden = !open;
+  if (open) {
+    requestAnimationFrame(() => {
+      const current = document.querySelector("#nav [aria-current='page']")
+        || document.querySelector("#nav .nav-item:not([disabled])");
+      if (current) current.focus({ preventScroll: true });
+    });
+  } else if (restoreFocus) {
+    toggle.focus({ preventScroll: true });
+  }
+}
+
 function render() {
   dipingiPeriodo();
 
@@ -332,23 +354,42 @@ function render() {
   const pbox = document.getElementById("perbox");
   if (pbox) pbox.style.display = "";
 
-  document.getElementById("nav").innerHTML = TABS_ON.map(([k, lab]) =>
-    "<button data-t='" + k + "'" + (TAB === k ? " class='on'" : "") + ">" + lab + "</button>").join("")
-    /* Le spente si dichiarano, non si nascondono: se sparissero, il cliente crederebbe
-       che il prodotto non le abbia. Sono bottoni disabilitati che dicono cosa manca. */
-    /* ...ma raccolte dietro UN bottone (D-071): a 390px le spente, barrate, occupavano
-       mezza prima schermata e spingevano i numeri sotto la piega. Il bottone dice quante
-       sono; aperto, le mostra con il loro perche' come prima. */
-    + (SPENTE_N ? "<button type='button' class='spente' id='nav-spente' aria-expanded='" + (NAV_SPENTE ? "true" : "false")
-      + "'>" + (NAV_SPENTE ? "Nascondi non attive" : "Non attive (" + SPENTE_N + ")") + "</button>"
-      + "<span class='spente-l'" + (NAV_SPENTE ? "" : " hidden") + ">"
-      + TABS_OK.filter(t => SPENTE[t[0]]).map(([k, lab]) =>
-        "<button disabled title=\"" + esc(SPENTE[k]) + "\" style=\"opacity:.45;cursor:not-allowed;"
-        + "text-decoration:line-through\">" + lab + "</button>").join("") + "</span>" : "");
+  const gruppi = [...new Set(TABS_ON.map(t => t[3]))];
+  document.getElementById("nav").innerHTML = gruppi.map(gruppo =>
+    "<div class='nav-group'><div class='nav-group-label'>" + esc(gruppo) + "</div><div class='nav-links'>"
+    + TABS_ON.filter(t => t[3] === gruppo).map(([k, lab, id, _gruppo, wip]) =>
+      "<button type='button' data-t='" + k + "' aria-controls='" + id + "'"
+      + (TAB === k ? " class='nav-item on' aria-current='page'" : " class='nav-item'") + ">"
+      + "<span class='nav-item-copy'><span>" + esc(lab) + "</span></span>"
+      + (wip ? "<span class='nav-badge' aria-label='In lavorazione'>WIP</span>" : "")
+      + "</button>").join("") + "</div></div>").join("")
+    /* Le sezioni senza fonte restano dichiarate ma raccolte: ogni voce espone anche il
+       motivo, senza confonderlo con un problema di permessi. */
+    + (SPENTE_N ? "<div class='nav-disabled'><button type='button' class='nav-disabled-toggle' id='nav-spente'"
+      + " aria-expanded='" + (NAV_SPENTE ? "true" : "false") + "' aria-controls='nav-spente-list'>"
+      + "<span>Sezioni non disponibili</span><span class='nav-disabled-count'>" + SPENTE_N + "</span></button>"
+      + "<div class='nav-disabled-list' id='nav-spente-list'" + (NAV_SPENTE ? "" : " hidden") + ">"
+      + TABS_OK.filter(t => SPENTE[t[0]]).map(([k, lab]) => {
+        const motivo = String(SPENTE[k] || "Fonte dati non disponibile.");
+        return "<button type='button' class='nav-item nav-item-disabled' disabled aria-label=\""
+          + M.escA(lab + ". Non disponibile: " + motivo) + "\" title=\"" + M.escA(motivo) + "\">"
+          + "<span class='nav-item-copy'><span>" + esc(lab) + "</span><small>" + esc(motivo) + "</small></span>"
+          + "<span class='nav-badge'>Fonte</span></button>";
+      }).join("") + "</div></div>" : "");
   document.querySelectorAll("#nav button[data-t]:not([disabled])").forEach(b =>
-    b.onclick = () => { TAB = b.dataset.t; render(); });
+    b.onclick = () => {
+      const mobile = window.matchMedia ? window.matchMedia("(max-width:860px)").matches : window.innerWidth <= 860;
+      TAB = b.dataset.t;
+      if (mobile) setNavOpen(false, false);
+      render();
+      if (mobile) document.getElementById("page-title").focus();
+    });
   const bSp = document.getElementById("nav-spente");
-  if (bSp) bSp.onclick = () => { NAV_SPENTE = !NAV_SPENTE; render(); };
+  if (bSp) bSp.onclick = () => {
+    NAV_SPENTE = !NAV_SPENTE;
+    render();
+    document.getElementById("nav-spente")?.focus();
+  };
 
   document.querySelectorAll("section").forEach(s => s.className = "");
   /* Nessuna scheda per questo livello: lo si dice, invece di aprire una pagina vuota che
@@ -359,12 +400,18 @@ function render() {
     s0.innerHTML = "<div class='card' style='padding:28px;text-align:center'>Il tuo livello non ha ancora "
       + "accesso a nessuna sezione.<br><span style='color:var(--tx3)'>Chiedi al dirigente di "
       + "assegnarti i permessi dal pannello Accessi.</span></div>";
+    const pageTitle = document.getElementById("page-title");
+    if (pageTitle) pageTitle.textContent = "Accesso non configurato";
+    document.title = "Accesso non configurato · Meduza";
     return;
   }
   /* Una navigazione verso una scheda non permessa (link da un'altra vista, MEDUZA_NAV)
      ripiega sulla prima permessa invece di aprirla. */
   let tab = TABS_ON.find(t => t[0] === TAB) || TABS_OK.find(t => t[0] === TAB);
   if (!tab) { tab = TABS_ON[0]; TAB = tab[0]; }
+  const pageTitle = document.getElementById("page-title");
+  if (pageTitle) pageTitle.textContent = tab[1];
+  document.title = tab[1] + " · Meduza";
   const sec = document.getElementById(tab[2]);
   sec.className = "on";
   const out = V[TAB]();
@@ -377,6 +424,26 @@ function render() {
   if (out.after) out.after();
 }
 window.MEDUZA_RENDER = render;
+(function bindNavDrawer() {
+  const shell = document.getElementById("app-shell");
+  const toggle = document.getElementById("nav-toggle");
+  const close = document.getElementById("nav-close");
+  const backdrop = document.getElementById("nav-backdrop");
+  if (toggle) toggle.addEventListener("click", () => {
+    setNavOpen(!shell.classList.contains("nav-open"), false);
+  });
+  if (close) close.addEventListener("click", () => setNavOpen(false, true));
+  if (backdrop) backdrop.addEventListener("click", () => setNavOpen(false, true));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && shell.classList.contains("nav-open")) {
+      event.preventDefault();
+      setNavOpen(false, true);
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 860 && shell.classList.contains("nav-open")) setNavOpen(false, false);
+  });
+})();
 /* Navigazione programmatica: cambia tab e ri-renderizza.
    opts.evidenzia = nome prodotto da cercare nell'input filtro alert (opzionale). */
 window.MEDUZA_NAV = function (tab, opts) {
@@ -450,7 +517,7 @@ if (SENZA_CONTABILI) {
      due istanti distano minuti, ma dopo un deploy senza sync possono distare giorni, e il
      numero giusto da mostrare qui e' sempre quello del database. */
   const quandoDati = D.meta.database_generato || D.meta.generato;
-  banda.innerHTML = "✅ <b>DATI REALI</b>"
+  banda.innerHTML = "<b>DATI REALI</b>"
     + " · " + num(D.acquisti.length) + " fatture"
     + " · " + eur(cp.spesa_totale) + " acquisti"
     + " · aggiornato <span id='bt'>" + esc(M.dtIT(String(quandoDati))) + "</span>"
@@ -462,7 +529,7 @@ if (SENZA_CONTABILI) {
      che /api/dati rispondesse. Scriverlo da qui costa una riga e lo rende impossibile:
      l'avviso esiste solo se il payload e' davvero sintetico. */
   banda.className = "demo";
-  banda.innerHTML = "\u26a0\ufe0f <b>AMBIENTE DIMOSTRATIVO</b> — dati sintetici generati per validare "
+  banda.innerHTML = "<b>AMBIENTE DIMOSTRATIVO</b> — dati sintetici generati per validare "
     + "struttura e navigazione. Nessun dato reale del locale. <b>"
     + num(D.ricavi.length) + " righe ricavo · " + num(D.acquisti.length) + " fatture acquisto</b>";
 }
@@ -504,8 +571,8 @@ banda.hidden = SENZA_CONTABILI;
   const gg = Math.floor(ore / 24);
   const quando = gg >= 2 ? gg + " giorni" : Math.round(ore) + " ore";
   const av = document.createElement("div");
-  av.className = "demo";
-  av.style.cssText = "border-left:3px solid #f85149";
+  av.className = "demo stale";
+  av.setAttribute("role", "alert");
   /* Si nominano ENTRAMBI gli istanti quando differiscono. Un cartello che dice solo
      "ultimo aggiornamento del database <data>" davanti a un guasto lascia aperta la
      domanda che serve per capirlo: il notturno non gira, o gira e non trova fatture?
@@ -514,7 +581,7 @@ banda.hidden = SENZA_CONTABILI;
     ? "ultima passata riuscita " + esc(M.dtIT(String(v)))
       + ", dati calcolati il " + esc(M.dtIT(String(g)))
     : "ultimo aggiornamento del database " + esc(M.dtIT(String(v)));
-  av.innerHTML = "\u26a0 <b>DATI NON AGGIORNATI DA " + esc(quando.toUpperCase()) + "</b> \u2014 "
+  av.innerHTML = "<b>DATI NON AGGIORNATI DA " + esc(quando.toUpperCase()) + "</b> \u2014 "
     + dettaglio
     + ". L'aggiornamento automatico notturno non \u00e8 andato a buon fine: "
     + "i numeri qui sotto sono veri ma <b>vecchi</b>, e non comprendono le fatture arrivate dopo.";
