@@ -10,7 +10,10 @@
  * viene dopo) e si stampano:
  *   1. le righe uscite da Non classificato, per voce d'arrivo (il lavoro voluto);
  *   2. le righe passate da una voce all'altra (da guardare una per una);
- *   3. le righe tornate Non classificate (quasi sempre un errore).
+ *   3. le righe tornate Non classificate (quasi sempre un errore);
+ *   4. le righe che, nella STESSA sottocategoria, cambiano micro-categoria (gruppo) o zona. Aggiunto
+ *      l'08/10 (D-099): una modifica ai soli gruppi lasciava 1-3 a zero righe e non diceva niente
+ *      di cio' che si era davvero spostato.
  * Non scrive niente.
  */
 "use strict";
@@ -34,27 +37,37 @@ const fLess = path.join(ROOT, "config", "lessico_ai.json");
 const LESSICO = fs.existsSync(fLess) ? (JSON.parse(fs.readFileSync(fLess, "utf8")).voci || {}) : {};
 
 const A = MER.classificatore(vecchio), B = MER.classificatore(nuovo);
-const voce = (C, desc, opts) => {
-  let e = C.classifica(desc, opts);
-  if (!e.ok && LESSICO[e.norm]) e = Object.assign({}, LESSICO[e.norm], { ok: true });
-  return e.ok ? e.categoria + " › " + e.sottocategoria + " [" + e.classe + "]" : null;
+const GA = MER.classificatoreGruppi(vecchio), GB = MER.classificatoreGruppi(nuovo);
+const esito = (C, desc, opts) => {
+  const e = C.classifica(desc, opts);
+  return !e.ok && LESSICO[e.norm] ? Object.assign({}, LESSICO[e.norm], { ok: true }) : e;
 };
+const nomeVoce = e => e.ok ? e.categoria + " › " + e.sottocategoria + " [" + e.classe + "]" : null;
+const nomeGruppo = g => (g.gruppo == null ? "(nessun gruppo)" : g.gruppo) + (g.zona != null ? " › " + g.zona : "");
 
 const ING = JSON.parse(fs.readFileSync(fFat, "utf8"));
 FORN.accorpa(ING.fatture);
 const r2 = n => Math.round(n * 100) / 100;
 const eu = n => n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 let tot = 0;
-const usciti = new Map(), spostate = [], tornati = [];
+const usciti = new Map(), spostate = [], tornati = [], gruppi = [];
 for (const f of ING.fatture) for (const rg of f.righe || []) {
   const euro = Number(rg.totale) || 0;
   if (Math.abs(euro) < 0.005) continue;
   tot++;
   const desc = rg.descrizione != null ? rg.descrizione : rg.prodotto;
   const opts = { totale: rg.totale, fornitore: f.fornitore };
-  const a = voce(A, desc, opts), b = voce(B, desc, opts);
-  if (a === b) continue;
+  const eA = esito(A, desc, opts), eB = esito(B, desc, opts);
+  const a = nomeVoce(eA), b = nomeVoce(eB);
   const riga = { desc: String(desc || "").replace(/\s+/g, " ").slice(0, 70), forn: f.fornitore, euro, a, b };
+  if (a === b) {
+    /* stessa voce: cambia la micro-categoria dentro la sottocategoria? */
+    if (b && eB.sottocategoria) {
+      const ga = nomeGruppo(GA.classifica(desc, eB.sottocategoria)), gb = nomeGruppo(GB.classifica(desc, eB.sottocategoria));
+      if (ga !== gb) gruppi.push(Object.assign(riga, { a: eB.sottocategoria + " › " + ga, b: gb }));
+    }
+    continue;
+  }
   if (!a) { const u = usciti.get(b) || { righe: 0, euro: 0 }; u.righe++; u.euro += euro; usciti.set(b, u); }
   else if (!b) tornati.push(riga);
   else spostate.push(riga);
@@ -80,3 +93,11 @@ const elenca = (titolo, xs, quante) => {
 };
 elenca("2. SPOSTATE DA UNA VOCE ALL'ALTRA (da guardare)", spostate, 60);
 elenca("3. TORNATE NON CLASSIFICATE", tornati, 20);
+
+/* 4. Micro-categorie: prima il riepilogo per passaggio, poi le descrizioni da guardare */
+console.log("\n4. CAMBIANO MICRO-CATEGORIA (stessa sottocategoria): " + gruppi.length + " righe, " + eu(r2(somma(gruppi))));
+const pass = new Map();
+for (const x of gruppi) { const k = x.a + " → " + x.b; const v = pass.get(k) || { n: 0, euro: 0 }; v.n++; v.euro += x.euro; pass.set(k, v); }
+[...pass].sort((x, y) => y[1].euro - x[1].euro)
+  .forEach(([k, v]) => console.log("   " + eu(r2(v.euro)).padStart(13) + "  " + String(v.n).padStart(4) + "  " + k));
+if (gruppi.length) elenca("   dettaglio", gruppi, 80);
