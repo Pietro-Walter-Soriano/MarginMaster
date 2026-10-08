@@ -6,12 +6,17 @@ Genera 24 mesi di dati verosimili per un locale multi-centro a Bisceglie
 poi inietta i dati INLINE nell'HTML (niente fetch: file:// blocca CORS,
 il cliente deve poter aprire il file con doppio click).
 
+Uso:
+  python3 scripts/seed.py          -> dist/meduza-cruscotto.html + data/meduza.json
+  python3 scripts/seed.py --preview -> private/preview.html, senza file in data/ o dist/
+
 Deterministico: seed fisso -> stessa demo ogni volta.
 """
 import json, math, random, datetime as dt, pathlib, subprocess, sys
 
 random.seed(20260821)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+ANTEPRIMA = "--preview" in sys.argv
 
 # ---------------------------------------------------------------- encoding
 # OGNI lettura e scrittura di questo file passa `encoding="utf-8"`, e non e' pedanteria.
@@ -548,10 +553,6 @@ payload = {
     "conti": CONTI,
 }
 
-(ROOT / "data").mkdir(exist_ok=True)
-out_json = ROOT / "data" / "meduza.json"
-out_json.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), **UTF8_OUT)
-
 # ---- build HTML: dati INLINE (file:// blocca fetch, deve aprirsi a doppio click)
 tpl = (ROOT / "src" / "cruscotto.html").read_text(**UTF8)
 html = tpl.replace("/*__DATA__*/null", json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
@@ -567,9 +568,34 @@ app_js = subprocess.run(
 if "/*__APP__*/" not in html:
     sys.exit("ERRORE: placeholder /*__APP__*/ assente in src/cruscotto.html")
 html = html.replace("/*__APP__*/", app_js)
-(ROOT / "dist").mkdir(exist_ok=True)
-out_html = ROOT / "dist" / "meduza-cruscotto.html"
-out_html.write_text(html, **UTF8_OUT)
+if ANTEPRIMA:
+    if "/*__BOOT__*/" not in html:
+        sys.exit("ERRORE: placeholder /*__BOOT__*/ assente in src/cruscotto.html")
+    html = html.replace("/*__BOOT__*/", r"""
+window.MEDUZA_DESIGN_PREVIEW = true;
+(function () {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init = {}) {
+    const requestUrl = typeof input === "string" ? input : (input && input.url) || String(input);
+    if (!new URL(requestUrl, window.location.href).pathname.startsWith("/api/"))
+      return nativeFetch(input, init);
+    const method = String(init.method || (input && input.method) || "GET").toUpperCase();
+    const inLettura = method === "GET" || method === "HEAD";
+    const dati = inLettura
+      ? { schede: [], totale: 0, righe: [] }
+      : { errore: "API disattivate nell'anteprima di design." };
+    const testo = JSON.stringify(dati);
+    return {
+      ok: inLettura,
+      status: inLettura ? 200 : 503,
+      headers: { get: nome => nome.toLowerCase() === "content-type" ? "application/json; charset=utf-8" : null },
+      json: async () => dati,
+      text: async () => testo,
+      clone() { return this; },
+    };
+  };
+})();
+""")
 
 print(f"ricavi........ {len(ricavi):>6} righe")
 print(f"fatture....... {len(acquisti):>6}")
@@ -577,5 +603,21 @@ print(f"righe acquisto {sum(len(f['righe']) for f in acquisti):>6}")
 print(f"alert prezzi.. {len(alert):>6} (mostrati {len(payload['alert_prezzi'])})")
 print(f"food cost..... {len(foodcost):>6} piatti")
 print(f"magazzino..... {len(magazzino):>6} referenze")
-print(f"JSON.......... {out_json.stat().st_size/1024:.0f} KB")
-print(f"HTML.......... {out_html.stat().st_size/1024:.0f} KB  -> {out_html}")
+
+if ANTEPRIMA:
+    out_html = ROOT / "private" / "preview.html"
+    peso = len(html.encode("utf-8"))
+    if peso > 4.4 * 1024 * 1024:
+        sys.exit(f"ANTEPRIMA troppo grande per la risposta serverless: {peso / 1048576:.2f} MB")
+    out_html.parent.mkdir(parents=True, exist_ok=True)
+    out_html.write_text(html, **UTF8_OUT)
+    print(f"ANTEPRIMA HTML {peso / 1024:.0f} KB  -> {out_html} (dati sintetici)")
+else:
+    (ROOT / "data").mkdir(exist_ok=True)
+    out_json = ROOT / "data" / "meduza.json"
+    out_json.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), **UTF8_OUT)
+    (ROOT / "dist").mkdir(exist_ok=True)
+    out_html = ROOT / "dist" / "meduza-cruscotto.html"
+    out_html.write_text(html, **UTF8_OUT)
+    print(f"JSON.......... {out_json.stat().st_size/1024:.0f} KB")
+    print(f"HTML.......... {out_html.stat().st_size/1024:.0f} KB  -> {out_html}")

@@ -165,6 +165,10 @@ function config(env) {
 
 /* ------------------------------------------------------------ sessione (D-072) */
 
+function isDesignPreview() {
+  return process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "development";
+}
+
 /** Tenant degli utenti: quello del deploy, MAI il `?tenant=` della richiesta. Chi puo'
  *  scegliere il tenant nella query sceglierebbe anche in quale tabella utenti cercarsi. */
 const tenant = () => process.env.MEDUZA_TENANT || "meduza";
@@ -197,8 +201,11 @@ async function sessione(req, cfg) {
 
 /** Il cancello delle API: {sess} se la richiesta passa, altrimenti {codice, errore}.
  *  `permesso` null = basta essere autenticati. Un 403 e non un 401: la sessione e' buona,
- *  e' la porta che non e' sua — rimandarlo al login lo farebbe rientrare nello stesso muro. */
+ *  e' la porta che non e' sua — rimandarlo al login lo farebbe rientrare nello stesso muro.
+ *  Preview e Development chiudono tutte le API prima di leggere la sessione o aprire il DB. */
 async function accesso(req, cfg, permesso) {
+  if (isDesignPreview())
+    return { codice: 503, errore: "API disattivate nell'anteprima di design." };
   if (cfg.errore) return { codice: 503, errore: cfg.errore };
   let sess;
   try { sess = await sessione(req, cfg); }
@@ -229,5 +236,5 @@ function headerBase(res) {
 module.exports = {
   COOKIE, DURATA_MS, hashPassword, verificaPassword, eqSicuro, cifraPassword, leggiPassword,
   creaCookie, leggiPayload, leggiCookie, impronta, cookieEnv, parseCookies, config,
-  tenant, USERNAME, sessione, accesso, setCookie, headerBase,
+  tenant, USERNAME, sessione, accesso, isDesignPreview, setCookie, headerBase,
 };

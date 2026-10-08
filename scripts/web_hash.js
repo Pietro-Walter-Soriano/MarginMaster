@@ -8,8 +8,9 @@
  * La password NON si passa come argomento: finirebbe nella cronologia della shell
  * e in `ps`. Se serve automatizzare, si legge da stdin.
  *
- * Stampa le tre variabili da incollare nel pannello Vercel. L'hash e' scrypt con
- * salt: nel pannello, nei log e negli screenshot la password non compare mai in chiaro.
+ * Stampa le tre variabili per l'accesso reale in Production. L'anteprima di design
+ * Preview/Development usa dati sintetici e non richiede queste credenziali.
+ * L'hash e' scrypt con salt: nei log e negli screenshot la password non compare mai in chiaro.
  */
 const crypto = require("crypto");
 const path = require("path");
@@ -75,8 +76,8 @@ function chiediPassword(prompt) {
 
   console.log(`
 ──────────────────────────────────────────────────────────────────
- Variabili d'ambiente per Vercel
- (Settings → Environment Variables → Production + Preview)
+ Variabili d'ambiente per Vercel Production
+ (Settings → Environment Variables → Production)
 ──────────────────────────────────────────────────────────────────
 MEDUZA_USER=${utente}
 MEDUZA_PASS_HASH=${hash}

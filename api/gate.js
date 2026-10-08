@@ -1,13 +1,11 @@
-/* MEDUZA · demo online — unico ingresso. Login, logout e cruscotto passano da qui.
+/* MEDUZA · ingresso online. In Production login, logout e cruscotto passano da qui.
+ * In Preview/Development si serve soltanto un HTML statico con dati sintetici; le API
+ * sono disattivate in auth.js. Il cruscotto reale resta sempre dietro il cookie.
  *
- * Perche' UNA sola funzione invece di piu' route: cosi' non esiste alcun percorso
- * verso l'HTML che non passi dal controllo del cookie. Ogni route in piu' e' un
- * modo in piu' di dimenticare l'`if`.
- *
- * L'HTML sta in `private/`, FUORI dalla web root. Se stesse in `public/`,
- * Vercel lo servirebbe come file statico prima di eseguire qualunque codice: la
- * password sarebbe decorazione, perche' i dati sono inline nel file.
+ * L'HTML sta in `private/`, FUORI dalla web root. Se stesse in `public/`, Vercel lo
+ * servirebbe come file statico prima di eseguire qualunque codice.
  */
+
 const fs = require("fs");
 const path = require("path");
 const A = require("./_lib/auth.js");
@@ -23,6 +21,8 @@ const hashFinto = () => HASH_FINTO || (HASH_FINTO = A.hashPassword("utente-inesi
 const PRIV = path.join(process.cwd(), "private");
 const HTML = path.join(PRIV, "cruscotto.html");
 const APP = path.join(PRIV, "app.js");
+const PREVIEW_HTML = path.join(PRIV, "preview.html");
+const BARRA_ANTEPRIMA = `<aside id="mdz-preview-banner" role="note" aria-label="Anteprima di design" style="display:flex;align-items:center;gap:8px;padding:7px 14px;background:#111922;color:#e6edf3;border-bottom:1px solid #344252;font:12px/1.4 -apple-system,system-ui,sans-serif"><strong>Anteprima di design</strong><span>· Sessione temporanea, nessuna modifica viene salvata.</span></aside>`;
 
 /* ETICHETTA DELL'AMBIENTE. Scritta una volta e usata sia sul login sia sulla barra:
  * fino a oggi diceva "dati generati, non contabili" in due punti diversi, giusto finche'
@@ -137,6 +137,37 @@ function campi(body) {
 
 module.exports = async function gate(req, res) {
   A.headerBase(res);
+  const url = String(req.url || "/").split("?")[0];
+
+  if (A.isDesignPreview()) {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.statusCode = 405;
+      res.setHeader("Allow", "GET, HEAD");
+      return res.end("metodo non consentito nell'anteprima di design");
+    }
+    if (url === "/logout") {
+      res.statusCode = 302;
+      res.setHeader("Location", "/");
+      return res.end();
+    }
+    if (url !== "/" && url !== "/index.html") {
+      res.statusCode = 404;
+      return res.end("non trovato");
+    }
+    let previewHtml;
+    try { previewHtml = fs.readFileSync(PREVIEW_HTML, "utf8"); }
+    catch {
+      res.statusCode = 503;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.end("<!doctype html><html lang=\"it\"><meta charset=\"utf-8\"><title>Anteprima non pronta</title><body><main><h1>Anteprima non pronta</h1><p>Il pacchetto sintetico non è stato generato. Riavvia il comando dev o il build Preview.</p></main></body></html>");
+    }
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store, private");
+    if (req.method === "HEAD") return res.end();
+    return res.end(previewHtml.replace("<body>", () => "<body>" + BARRA_ANTEPRIMA));
+  }
+
   const cfg = A.config(process.env);
   const https = (req.headers["x-forwarded-proto"] || "http") === "https";
 
@@ -145,8 +176,6 @@ module.exports = async function gate(req, res) {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.end(paginaErrore(cfg.errore));
   }
-
-  const url = String(req.url || "/").split("?")[0];
 
   if (url === "/logout" || url === "/api/logout") {
     A.setCookie(res, "", https);

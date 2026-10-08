@@ -183,3 +183,10 @@ fi
 
 echo
 echo "✓ build pronto: guscio senza dati, carico pulito, manifest allineato, schema del database allineato, payload al contratto giusto"
+
+if [ "${VERCEL_ENV:-}" = "preview" ]; then
+  echo
+  echo "== anteprima grafica: fixture sintetica isolata (nessun dato reale)"
+  python3 scripts/seed.py --preview
+  node scripts/check_preview.js
+fi

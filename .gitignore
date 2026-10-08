@@ -50,11 +50,11 @@ private/cruscotto.html
 # dal diff, invece che da un deploy fallito. Deve stare DOPO `.env*` per vincere.
 !.env.example
 
-# ── Artefatti generati da web_guscio.js: si ricostruiscono, non si versionano ─
-# `private/app.js` e' il bundle di src/*.js (142 KB rigenerati a ogni build):
-# in git sarebbe un diff illeggibile a ogni deploy e due verita' sullo stesso
-# codice. Il deploy CLI lo copia da qui, non da git.
+# ── Artefatti privati generati: si ricostruiscono, non si versionano ───────
+# `private/app.js` e' il bundle di src/*.js; `preview.html` contiene solo il seed
+# sintetico usato in Preview/Development, mai dati del tenant.
 private/app.js
+private/preview.html
 
 # ── Skill vendorizzate dell'agente: non sono codice del gestionale ──────────
 .agents/

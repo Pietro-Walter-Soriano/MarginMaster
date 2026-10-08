@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "dev": "node scripts/dev_preview.js"
+  },
   "dependencies": {
     "@vercel/blob": "^2.8.0",
     "jsdom": "^30.0.1",
