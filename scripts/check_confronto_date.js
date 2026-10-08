@@ -120,7 +120,9 @@ w.addEventListener("load", () => {
     if (cv.style.cursor === "pointer") trovato = [x, y];
   }
   const gtt = res().querySelector("[id$='-gtt']");
-  ok(trovato && /📄 fattura .* clic per aprirla/.test(gtt.textContent), "sopra un punto del grafico: cursore a mano e «📄 fattura … clic per aprirla»");
+  ok(trovato && /^\d\d\/\d\d\/\d{4} · \d+,\d{3} €\/KG📄 Fattura - clic per aprire$/.test(gtt.textContent.trim())
+    && !/TOTANO|MARE/.test(gtt.textContent),
+    "sopra un punto del grafico: cursore a mano, solo colore, data e prezzo, e «📄 Fattura - clic per aprire» (" + gtt.textContent.trim() + ")");
   if (trovato) cv.dispatchEvent(new w.MouseEvent("click", { clientX: trovato[0], clientY: trovato[1] }));
   const ap = (w.__aperte || [])[0];
   ok(ap && /^\/api\/fattura\?sdi=SDI-C-\d+&evid=TOTANO%20(ALFA|BETA)$/.test(ap[0]) && ap[1] === "_blank",

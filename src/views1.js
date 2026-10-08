@@ -1939,9 +1939,9 @@ V.alert = function () {
           if (!tt) return;
           if (!best) { tt.style.display = "none"; return; }
           const s = CFR_SEL[best.o.i];
-          tt.innerHTML = puntoCfr(best.o.i) + "<b>" + esc(dIT(best.q.d)) + "</b> · " + esc(s.prodotto)
-            + " · <b>" + eur(best.q.p, 3) + "</b>/" + esc(s.unita) + " <span class='p'>" + esc(s.fornitore) + "</span>"
-            + (best.q.r && best.q.r.sdi ? "<div class='p sm'>📄 fattura " + esc(best.q.r.num || best.q.r.sdi) + " · clic per aprirla</div>" : "");
+          /* 08/10: solo colore, data e prezzo; il nome lo dice il colore, con la legenda sotto */
+          tt.innerHTML = puntoCfr(best.o.i) + "<b>" + esc(dIT(best.q.d)) + " · " + eur(best.q.p, 3) + "/" + esc(s.unita) + "</b>"
+            + (best.q.r && best.q.r.sdi ? "<div class='p sm'>📄 Fattura - clic per aprire</div>" : "");
           tt.style.display = "block";
           tt.style.left = Math.min(Math.max(0, X(best.q.d) - 60), Math.max(0, W - 260)) + "px";
           tt.style.top = Math.max(0, Y(best.q.p) - 34) + "px";
