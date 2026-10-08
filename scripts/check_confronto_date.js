@@ -10,7 +10,9 @@
  *  - una riga per OGNI giorno d'acquisto (anche quelli allo stesso prezzo), non per cambio di prezzo;
  *  - il prezzo sta solo sotto l'articolo comprato quel giorno, le altre celle sono vuote;
  *  - la differenza col riferimento usa il suo prezzo di quel giorno o l'ultimo prima, con la data;
- *  - sotto, il grafico con la legenda; clic sul nome = la scheda dell'articolo, come in Articoli.
+ *  - sotto, il grafico con la legenda; clic sul nome = la scheda dell'articolo, come in Articoli;
+ *  - D-103: clic su un prezzo o su un punto del grafico = la fattura di quel giorno, in una scheda
+ *    nuova; con due fatture lo stesso giorno, la seconda ha il suo 📄.
  */
 "use strict";
 const fs = require("fs");
@@ -38,6 +40,8 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(30, "MARE ALFA SRL", "TOTANO ALFA", 10, 10);
   compra(20, "MARE ALFA SRL", "TOTANO ALFA", 10, 10);
   compra(10, "MARE ALFA SRL", "TOTANO ALFA", 12, 10);
+  /* lo stesso giorno, una seconda fattura piu' piccola a un altro prezzo: il prezzo del giorno resta 12 */
+  compra(10, "MARE ALFA SRL", "TOTANO ALFA", 12.4, 2);
   compra(25, "MARE BETA SRL", "TOTANO BETA", 11, 10);
   compra(10, "MARE BETA SRL", "TOTANO BETA", 11.5, 10);
   compra(5, "MARE BETA SRL", "TOTANO BETA", 11.5, 10);
@@ -57,6 +61,7 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
         : k === "arc" ? () => { disegni++; w.__punti = disegni; } : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
     };
     w.Element.prototype.scrollIntoView = noop;
+    w.open = (url, dove) => { (w.__aperte = w.__aperte || []).push([url, dove]); return null; };
     w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
   } });
 const w = dom.window;
@@ -98,6 +103,28 @@ w.addEventListener("load", () => {
   ok(!!cv && typeof cv.__ridisegna === "function" && w.__punti >= 6, "sotto la tabella c'è il grafico: un punto per acquisto (" + w.__punti + ")");
   ok(/ANDAMENTO DEI PREZZI/.test(res().textContent) && res().querySelectorAll("a[data-cfr-apri]").length >= 4,
     "titolo del grafico e legenda con i due articoli, cliccabili");
+
+  /* D-103: la fattura di ogni prezzo */
+  const fa = cella(25, 1) && cella(25, 1).querySelector("a[data-cfr-fatt]");
+  ok(fa && fa.getAttribute("href") === "/api/fattura?sdi=SDI-C-5&evid=TOTANO%20BETA" && fa.target === "_blank"
+    && /noopener/.test(fa.rel) && /11,000/.test(fa.textContent),
+    "il prezzo del " + dIT(G[25]) + " è il link alla sua fattura, con la riga evidenziata, in una scheda nuova (" + (fa && fa.getAttribute("href")) + ")");
+  const fA = cella(10, 0) ? [...cella(10, 0).querySelectorAll("a[data-cfr-fatt]")] : [];
+  ok(fA.length === 2 && /12,000/.test(fA[0].textContent) && fA[0].getAttribute("href").indexOf("sdi=SDI-C-3&") > 0
+    && fA[1].getAttribute("href").indexOf("sdi=SDI-C-4&") > 0 && /12,400/.test(fA[1].title),
+    "due fatture lo stesso giorno: il prezzo apre quella del prezzo mostrato, il 📄 accanto l'altra (col suo prezzo nel titolo)");
+  /* il grafico: si cerca col puntatore un punto (cursore a mano), e il clic apre la sua fattura */
+  let trovato = null;
+  for (let y = 0; y <= 240 && !trovato; y += 2) for (let x = 0; x <= 600 && !trovato; x += 2) {
+    cv.dispatchEvent(new w.MouseEvent("mousemove", { clientX: x, clientY: y }));
+    if (cv.style.cursor === "pointer") trovato = [x, y];
+  }
+  const gtt = res().querySelector("[id$='-gtt']");
+  ok(trovato && /📄 fattura .* clic per aprirla/.test(gtt.textContent), "sopra un punto del grafico: cursore a mano e «📄 fattura … clic per aprirla»");
+  if (trovato) cv.dispatchEvent(new w.MouseEvent("click", { clientX: trovato[0], clientY: trovato[1] }));
+  const ap = (w.__aperte || [])[0];
+  ok(ap && /^\/api\/fattura\?sdi=SDI-C-\d+&evid=TOTANO%20(ALFA|BETA)$/.test(ap[0]) && ap[1] === "_blank",
+    "clic sul punto: si apre la fattura di quel giorno in una scheda nuova (" + (ap && ap[0]) + ")");
 
   /* clic sul nome: la scheda dell'articolo, la stessa di Articoli */
   res().querySelector("th a[data-cfr-apri='1']").click();

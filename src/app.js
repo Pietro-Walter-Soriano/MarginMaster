@@ -616,7 +616,9 @@ function prezziPerGiorno(righe) {
     const rr = g.get(d), m = rigaMediana(rr);
     let lo = Infinity, hi = -Infinity;
     for (const r of rr) { const p = r.totale / r.qty; if (p < lo) lo = p; if (p > hi) hi = p; }
-    return { d, p: m.totale / m.qty, lo, hi, n: rr.length, forn: [...new Set(rr.map(r => r.fornitore))] };
+    /* \`r\` = la riga del prezzo mostrato, \`righe\` = quelle del giorno (riferimenti, non copie, D-039):
+       portano idSdi e numero, cioe' la fattura da aprire (Confronto prezzi, D-103) */
+    return { d, p: m.totale / m.qty, lo, hi, n: rr.length, forn: [...new Set(rr.map(r => r.fornitore))], r: m, righe: rr };
   });
 }
 /* Un gruppo per unita' di misura: prezzi al KG e al PZ non stanno nella stessa scala.

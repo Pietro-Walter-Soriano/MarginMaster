@@ -1673,6 +1673,30 @@ V.alert = function () {
       const coloreCfr = i => COL_CFR[i % COL_CFR.length];
       const puntoCfr = i => "<span style='display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;"
         + "vertical-align:baseline;background:" + coloreCfr(i) + "'></span>";
+      /* LA FATTURA DI UN PREZZO (D-103): il prezzo mostrato e' quello di una riga vera (rigaMediana), e
+         la riga porta idSdi e numero. Clic = la fattura impaginata dall'XML, in una scheda nuova, con
+         la riga evidenziata: la stessa di «📄 Apri» nella scheda di Articoli. Se quel giorno le fatture
+         dello stesso articolo sono piu' d'una, le altre hanno un 📄 piccolo accanto, col loro prezzo. */
+      const fatturaCfr = (q, s, testo) => {
+        const r = q.r;
+        if (!r || !r.sdi) return testo;
+        return "<a href='" + escA(M2.urlFattura(r.sdi, r.descrizione || r.prodotto)) + "' target='_blank' rel='noopener noreferrer'"
+          + " data-cfr-fatt title='" + escA("Apri la fattura del " + dIT(q.d) + (r.num ? " (n. " + r.num + ")" : "")
+            + ": " + s.prodotto + ", " + s.fornitore) + "'"
+          + " style='color:inherit;text-decoration:underline dotted;text-underline-offset:3px;white-space:nowrap'>" + testo + "</a>";
+      };
+      const altreFattureCfr = q => {
+        const viste = new Set([q.r && q.r.sdi]);
+        let h = "";
+        for (const r of q.righe || []) {
+          if (!r.sdi || viste.has(r.sdi)) continue;
+          viste.add(r.sdi);
+          h += " <a href='" + escA(M2.urlFattura(r.sdi, r.descrizione || r.prodotto)) + "' target='_blank' rel='noopener noreferrer'"
+            + " data-cfr-fatt class='sm' title='" + escA("Altra fattura dello stesso giorno" + (r.num ? " (n. " + r.num + ")" : "")
+              + ": " + eur(r.totale / r.qty, 3)) + "' style='text-decoration:none'>📄</a>";
+        }
+        return h;
+      };
       /* clic sul nome di un articolo (scelte, tabella, legenda): la sua scheda, la stessa di Articoli */
       const apriCfr = e => {
         const a = e.target.closest && e.target.closest("[data-cfr-apri]");
@@ -1789,7 +1813,7 @@ V.alert = function () {
               bg = x.bg;
             }
             return "<td" + lab + " style='border-left:3px solid " + coloreCfr(i) + (bg ? ";background:" + bg : "") + "'>"
-              + "<b>" + eur(c.q.p, 3) + "</b>" + freccia
+              + fatturaCfr(c.q, CFR_SEL[i], "<b>" + eur(c.q.p, 3) + "</b> 📄") + altreFattureCfr(c.q) + freccia
               + (c.q.n > 1 ? " <span class='p sm' title='più righe quel giorno: vale la riga che copre metà della merce'>(" + c.q.n + " righe)</span>" : "")
               + sotto + "</td>";
           }).join("") + "</tr>").join("");
@@ -1817,7 +1841,7 @@ V.alert = function () {
           + "<span class='up'>■ verde</span> = costa di meno, rispetto al <b>riferimento</b> (la prima scelta) quel giorno "
           + "o, se quel giorno non è stato comprato, al suo ultimo prezzo prima (scritto fra parentesi); solo nella stessa "
           + "unità. Freccia <span class='dn'>▲</span><span class='up'>▼</span>: rispetto all'acquisto precedente dello "
-          + "stesso articolo.</div>"
+          + "stesso articolo. Clic su un prezzo (📄): si apre la fattura di quel giorno, con la riga evidenziata.</div>"
           + "<div style='margin:16px 0 4px;font-size:12px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
           + "ANDAMENTO DEI PREZZI · €/" + esc(r0.unita === M2.UM_ND ? "UM n.d." : r0.unita) + "</div>"
           + "<div style='position:relative'><canvas id='" + cfrId + "-graf' style='width:100%;display:block'></canvas>"
@@ -1831,7 +1855,8 @@ V.alert = function () {
           + (fuori.length ? "<div class='sd sm' style='margin-top:4px'>Fuori dal grafico perché in un'altra unità: "
             + fuori.map(s => "<b>" + esc(s.prodotto) + "</b> (€/" + esc(s.unita) + ")").join(", ") + ".</div>" : "")
           + "<div class='sd sm' style='margin-top:4px'>Un punto per ogni giorno d'acquisto, alla sua data vera: la "
-          + "distanza fra due punti è il tempo passato. Passa sopra un punto per data, prezzo e fornitore.</div>";
+          + "distanza fra due punti è il tempo passato. Passa sopra un punto per data, prezzo e fornitore; "
+          + "clic sul punto per aprire la fattura di quel giorno.</div>";
         graficoCfr(punti, inGraf);
       }
 
@@ -1894,18 +1919,29 @@ V.alert = function () {
         dipingi();
         cv.__ridisegna = dipingi;
         /* il punto piu' vicino al puntatore (entro 14 px): data, articolo, prezzo, fornitore */
-        cv.onmousemove = e => {
-          if (!tt) return;
+        const vicino = e => {
           const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
           let best = null, bd = 14 * 14;
           for (const o of serie) for (const q of o.pp) {
             const dx = X(q.d) - mx, dy = Y(q.p) - my, dd = dx * dx + dy * dy;
             if (dd < bd) { bd = dd; best = { o, q }; }
           }
+          return best;
+        };
+        /* clic su un punto: la fattura di quel giorno, in una scheda nuova (D-103) */
+        cv.onclick = e => {
+          const best = vicino(e), sdi = best && best.q.r && best.q.r.sdi;
+          if (sdi) window.open(M2.urlFattura(sdi, best.q.r.descrizione || best.q.r.prodotto), "_blank", "noopener");
+        };
+        cv.onmousemove = e => {
+          const best = vicino(e);
+          cv.style.cursor = best && best.q.r && best.q.r.sdi ? "pointer" : "";
+          if (!tt) return;
           if (!best) { tt.style.display = "none"; return; }
           const s = CFR_SEL[best.o.i];
           tt.innerHTML = puntoCfr(best.o.i) + "<b>" + esc(dIT(best.q.d)) + "</b> · " + esc(s.prodotto)
-            + " · <b>" + eur(best.q.p, 3) + "</b>/" + esc(s.unita) + " <span class='p'>" + esc(s.fornitore) + "</span>";
+            + " · <b>" + eur(best.q.p, 3) + "</b>/" + esc(s.unita) + " <span class='p'>" + esc(s.fornitore) + "</span>"
+            + (best.q.r && best.q.r.sdi ? "<div class='p sm'>📄 fattura " + esc(best.q.r.num || best.q.r.sdi) + " · clic per aprirla</div>" : "");
           tt.style.display = "block";
           tt.style.left = Math.min(Math.max(0, X(best.q.d) - 60), Math.max(0, W - 260)) + "px";
           tt.style.top = Math.max(0, Y(best.q.p) - 34) + "px";
