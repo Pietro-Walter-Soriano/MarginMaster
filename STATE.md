@@ -1,9 +1,10 @@
 
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (100 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (101 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-08)
+00000. **D-101** (solo client, contratto `7701f60175bd`): «Variazioni rispetto al prezzo-base» parte dai benchmark scritti a mano (ricerca a meno di maiuscole/spazi, prodotti anche mai variati, quelli senza acquisti elencati); «Prezzi confrontati con il loro valore più basso» usa sempre il minimo fra i fornitori; vista per livelli (macro › categoria › sottocategoria › micro-categoria › zona) lì e in «Tutte le variazioni».
 000. **D-100 in produzione** (`d2acb48`, contratto **`7701f60175bd`**, payload 08/10 10:48, deploy READY): Alert senza soglie — esce ogni serie cambiata di almeno un centesimo, niente «da verificare» oltre il 150%; sezione «Tutte le variazioni di prezzo» (ordinabile, 150 righe alla volta); ricerca unica in cima (prodotto, categoria, fornitore) e categoria cercabile in ogni barra. Peso «tutto» 2,83 MB gzip (era 2,73; limite 4,4).
 0000. **D-099 in produzione** (`f44f84d`, contratto `1e38c5d40942`, payload 08/10 10:26): micro-categorie *Jamon iberico* (senza serrano), *Mortadella*, *Prosciutto crudo* + CRUDO/SAN DANIELE/SERRANO; mortadella come ripieno → Fritti e panificati / Preparati di carne. `diff_merceo.js` ha la sezione 4 (micro-categorie).
 00. **D-098 in produzione** (`2500fc2`, solo client, deploy READY 08/10): Alert › «Prezzi confrontati col benchmark» su tutta la merce (era solo frutta e verdura). Benchmark = scritto a mano, altrimenti il **minimo del periodo fra tutti i fornitori**: micro-categoria + zona per FOOD a KG/LT, stesso articolo per il resto, stessa UM. Oltre +150% «da verificare». Articoli propone «min X» nel campo vuoto; «Vedi in Alert prezzi» apre la tabella già cercata. 150 righe disegnate, il resto su ricerca/ordina/«Mostra tutti».

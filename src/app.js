@@ -967,7 +967,10 @@ const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.desc
   serie: chiaveSerie(b.r.descrizione || b.r.prodotto, b.r.fornitore, b.r.unita),
   gruppo: b.gruppo, nome: b.nome, nForn: b.forn.size, nArt: b.desc.size });
 /* Ogni serie del periodo (fornitore + descrizione + unita', come il notturno) contro il suo
-   benchmark. `massimo(serie)` (D-083, facoltativo): il prezzo massimo d'acquisto fissato a mano.
+   VALORE PIU' BASSO fra i fornitori (D-101: prima il benchmark scritto a mano lo sostituiva; ora ha
+   la sua sezione, «Variazioni rispetto al prezzo-base», e qui viaggia solo come `man`, accanto).
+   Ogni serie porta macro, micro-categoria e zona per la vista per livelli, e le sue righe (sono
+   riferimenti, non copie: D-039) per chi ne ricostruisce le tappe. `massimo(serie)` (D-083, facoltativo): il prezzo massimo d'acquisto fissato a mano.
    Se c'e', ogni serie dice quante forniture lo hanno superato e quanto si e' pagato OLTRE il
    massimo (somma di (prezzo - massimo) x quantita' sulle sole forniture sopra). Stessa unita' per
    costruzione: la serie e' gia' per unita' e la chiave del massimo la contiene. */
@@ -982,7 +985,9 @@ function serieBench(w, baseManuale, massimo) {
     const k = chiaveSerie(desc, r.fornitore, r.unita);
     let s = S.get(k);
     if (!s) S.set(k, s = { k, prodotto: desc, nome: r.prodotto, fornitore: r.fornitore,
-      unita: umNorm(r.unita), cat: r.categoria, sub: r.sottocategoria, bk: chiaveBench(r), righe: [] });
+      unita: umNorm(r.unita), macro: macroDiCat(r.categoria), cat: r.categoria, sub: r.sottocategoria,
+      grp: r.gruppo || null, zona: r.zona == null ? null
+        : (zonaManuale(r.gruppo, desc, r.fornitore) || r.zona), bk: chiaveBench(r), righe: [] });
     s.righe.push(r);
   }
   const out = [...S.values()].map(s => {
@@ -995,7 +1000,7 @@ function serieBench(w, baseManuale, massimo) {
     const b = s.bk == null ? null : idx.get(s.bk);
     const auto = b ? benchPunto(b) : null;
     const man = baseManuale ? baseManuale(s) : null;
-    const base = man > 0 ? man : auto ? auto.p : min.totale / min.qty;
+    const base = auto ? auto.p : min.totale / min.qty;
     /* mezzo centesimo: sotto e' arrotondamento della fattura, non un prezzo diverso */
     let sopra = 0;
     for (const r of R) if (r.totale / r.qty - base > 0.005) sopra++;
@@ -1008,11 +1013,12 @@ function serieBench(w, baseManuale, massimo) {
       if (d > 0.005) { sopraMax++; extraMax += d * r.qty; }
     }
     return { k: s.k, prodotto: s.prodotto, nome: s.nome, fornitore: s.fornitore, unita: s.unita,
-      cat: s.cat, sub: s.sub, base, manuale: man > 0, auto, min: _pxPunto(min), ult,
+      macro: s.macro, cat: s.cat, sub: s.sub, grp: s.grp, zona: s.zona,
+      base, manuale: man > 0, man: man > 0 ? man : null, auto, min: _pxPunto(min), ult, righe: R,
       /* il minimo e' di questa stessa serie: «il tuo minimo», non un altro fornitore */
       propria: !!auto && auto.serie === s.k,
       medio: tot / qty, tot, qty, n: R.length, sopra,
-      /* quanto hai speso in piu' rispetto a pagare sempre la base */
+      /* quanto hai speso in piu' rispetto a pagarlo sempre al valore piu' basso */
       extra: tot - base * qty,
       max: mx > 0 ? mx : null, sopraMax, extraMax };
   });

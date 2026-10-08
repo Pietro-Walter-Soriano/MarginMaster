@@ -3,7 +3,8 @@
  *
  *   python scripts/seed.py && node scripts/check_benchmark.js     (dati sintetici, nessun DB)
  *
- * Sull'app vera in JSDOM, Alert prezzi › «Prezzi confrontati col benchmark» e Articoli:
+ * Sull'app vera in JSDOM, Alert prezzi › «Prezzi confrontati con il loro valore più basso»,
+ * «Variazioni rispetto al prezzo-base» (i benchmark scritti a mano, D-101) e Articoli:
  *  - il caso che l'ha aperto: bicchieri di un solo fornitore da 0,39 a 0,54 escono (+38,5%);
  *  - cibo a peso: il benchmark e' il piu' basso della micro-categoria e della zona, fra tutti i
  *    fornitori (Polpo › Senegal, Prosciutto crudo); la Mauritania non fa da benchmark al Senegal;
@@ -86,7 +87,10 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
     w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) =>
       k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
     w.Element.prototype.scrollIntoView = noop;
-    w.PREZZI_BASE_DB = { "PROSCIUTTO CRUDO PARMA 18 MESI|NORD SALUMI SRL|KG": 15 };
+    /* benchmark a mano: la Parma; il gin comprato una volta, salvato da Articoli con l'unita' scritta
+       in minuscolo; un articolo che nel periodo non si e' comprato */
+    w.PREZZI_BASE_DB = { "PROSCIUTTO CRUDO PARMA 18 MESI|NORD SALUMI SRL|KG": 15, "GIN HENDRICKS CL70|BEVANDE SPA|pz": 28,
+      "ARTICOLO MAI COMPRATO|NESSUNO SRL|KG": 5 };
     w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
   } });
 const w = dom.window;
@@ -96,8 +100,8 @@ w.addEventListener("load", async () => {
   D.querySelector("#per button[data-k='90']").click();
   D.querySelector("#nav button[data-t='alert']").click();
   const sez = D.getElementById("al-bench");
-  ok(!!sez && /Prezzi confrontati col benchmark/.test(sez.querySelector("summary").textContent),
-    "Alert prezzi ha la sezione «Prezzi confrontati col benchmark»");
+  ok(!!sez && /Prezzi confrontati con il loro valore più basso/.test(sez.querySelector("summary").textContent),
+    "Alert prezzi ha la sezione «Prezzi confrontati con il loro valore più basso»");
   ok(!D.getElementById("al-verd"), "la vecchia «Frutta e verdura» non c'e' piu': e' dentro questa");
   const righe = () => [...sez.querySelectorAll("tbody tr[data-fq]")];
   const riga = (desc, forn) => righe().find(tr => tr.cells[0].textContent.indexOf(desc) === 0
@@ -130,11 +134,24 @@ w.addEventListener("load", async () => {
     "la Mauritania (7,00) ha il suo benchmark e non abbassa quello del Senegal");
   ok(!riga("POLPO EL DIABLO"), "zona non riconosciuta: si confronta solo con se stesso (sempre 12,00, niente da dire)");
 
-  /* 3. prosciutto crudo, con il benchmark a mano sulla Parma */
+  /* 3. prosciutto crudo: qui il valore piu' basso anche se c'e' un benchmark a mano (D-101) */
   const pr = riga("PROSCIUTTO CRUDO PARMA 18 MESI");
-  ok(pr && /^15,000 €/.test(celle(pr)[2]) && /impostato a mano · automatico 9,800/.test(celle(pr)[2]),
-    "Parma: vale il benchmark scritto a mano (15), l'automatico del crudo nazionale (9,80) resta scritto accanto");
-  ok(pr && /\+9,3%/.test(celle(pr)[4]), "e l'ultimo prezzo si legge contro quello a mano: 16,40 = +9,3%");
+  ok(pr && /^9,800 €/.test(celle(pr)[2]) && /SALUMI DEL SUD/.test(celle(pr)[2]) && /benchmark a mano 15,000/.test(celle(pr)[2]),
+    "Parma: qui vale il valore più basso (9,80 del crudo nazionale); il benchmark a mano (15) è scritto accanto");
+  ok(pr && /\+67,3%/.test(celle(pr)[4]), "e l'ultimo prezzo si legge contro il valore più basso: 16,40 = +67,3%");
+
+  /* 3-bis. Variazioni rispetto al prezzo-base: ogni benchmark scritto a mano esce (D-101) */
+  const sb = D.getElementById("al-base");
+  const blocco = nome => sb && [...sb.querySelectorAll("[data-fq]")].find(el => el.textContent.indexOf(nome) >= 0);
+  const bP = blocco("PROSCIUTTO CRUDO PARMA 18 MESI"), bG = blocco("GIN HENDRICKS CL70");
+  ok(bP && /benchmark 15,000 €\/KG/.test(bP.textContent) && /\+9,3%/.test(bP.textContent) && /\+11,20 €/.test(bP.textContent),
+    "prezzo-base: la Parma contro i suoi 15 €/KG, 16,40 = +9,3% e costo extra +11,20 € ((16,40−15)×8)");
+  ok(bG && /benchmark 28,000 €\/PZ/.test(bG.textContent) && /\+12,00 €/.test(bG.textContent),
+    "prezzo-base: anche il gin comprato una volta sola, salvato con l'unità in minuscolo («pz»): +12,00 € ((30−28)×6)");
+  ok(sb && /senza acquisti nel periodo scelto/.test(sb.textContent) && /ARTICOLO MAI COMPRATO/.test(sb.textContent),
+    "prezzo-base: il benchmark senza acquisti nel periodo è elencato, non sparisce");
+  ok(sb && /2 prodotti · 1 senza acquisti/.test(sb.querySelector("summary").textContent), "e il titolo li conta: «"
+    + (sb && sb.querySelector(".sez-m").textContent) + "»");
 
   /* 4. gin */
   ok(!riga("GIN HENDRICKS CL70"), "il gin piu' caro non prende come benchmark un altro gin");
@@ -177,6 +194,19 @@ w.addEventListener("load", async () => {
   const vis = righe().filter(tr => !tr.hidden).map(tr => tr.cells[0].querySelector("b").textContent);
   ok(vis.length === 150 && vis[0] <= vis[1], "ordinato per nome: le 150 visibili sono le prime in ordine alfabetico");
 
+  /* 6-bis. vista per livelli: micro-categoria e zona (dopo le righe disegnate a richiesta: scegliere
+     un livello le disegna tutte) */
+  const lv = k => sez.querySelector("select[data-liv='" + k + "']");
+  const sc = (k, v) => { lv(k).value = v; lv(k).dispatchEvent(new w.Event("change")); };
+  const visB = () => righe().filter(tr => !tr.hidden).map(tr => tr.cells[0].querySelector("b").textContent);
+  sc("grp", "Polpo");
+  ok(visB().length >= 1 && visB().every(t => /POLPO/.test(t)) && [...lv("zona").options].some(o => /Senegal/.test(o.textContent)),
+    "vista: micro-categoria Polpo, solo polpi, e la zona offre Senegal (" + visB().join(", ") + ")");
+  sc("zona", "Mauritania");
+  ok(visB().length === 1 && visB()[0] === "POLPO MAURITANIA T6" && /Polpo › .*Mauritania/.test(sez.querySelector("[data-vista-path]").textContent),
+    "vista: Polpo › Mauritania, una riga, e il percorso è scritto in chiaro");
+  sez.querySelector("[data-vista-reset]").click();
+
   /* 7. Articoli: il campo Benchmark vuoto propone il minimo fra i fornitori */
   D.querySelector("#nav button[data-t='referenze']").click();
   const inp = D.querySelector("input[data-base-k='POLPO VERACE SENEGAL T5|PESCA BLU SPA|KG']");
@@ -200,7 +230,7 @@ w.addEventListener("load", async () => {
   const visA = sezA ? [...sezA.querySelectorAll("tbody tr[data-fq]")].filter(tr => !tr.hidden) : [];
   ok(sezA && sezA.open && sezA.querySelector("[data-filtro-q]").value === "POLPO VERACE SENEGAL T5"
     && visA.length === 1 && /POLPO VERACE SENEGAL T5/.test(visA[0].textContent),
-    "«Vedi in Alert prezzi» apre «Prezzi confrontati col benchmark» con l'articolo gia' cercato");
+    "«Vedi in Alert prezzi» apre «Prezzi confrontati con il loro valore più basso» con l'articolo gia' cercato");
 
   ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   console.log(ko ? "\nBENCHMARK KO — " + ko + "/" + n : "\nBENCHMARK OK — " + n + " asserzioni");

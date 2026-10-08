@@ -655,7 +655,8 @@ const VAR_COL = [
    per sezione: cambiando periodo restano. */
 const LUNGA_LIM = 150;
 const LUNGA = { "al-bench": { i: 4, dir: -1, tutti: false }, "al-var": { i: 8, dir: -1, tutti: false } };
-const filtroAttivo = id => !!(AL_FILTRI[id] && (AL_FILTRI[id].q || AL_FILTRI[id].cat));
+const filtroAttivo = id => { const st = AL_FILTRI[id];
+  return !!(st && (st.q || st.cat || (st.liv && LIVELLI.some(l => st.liv[l[0]])))); };
 function ordinaLunga(lista, col, st) {
   const [f, tipo] = col[st.i], d = st.dir;
   if (!f) return lista.slice();
@@ -694,6 +695,7 @@ function agganciaLunga(L, dopo) {
     if (dopo) dopo(nuove);
   };
   if (box) {
+    box._prima = resto;          // la vista per livelli lo chiama prima di filtrare
     const q = box.querySelector("[data-filtro-q]"), c = box.querySelector("[data-filtro-cat]");
     const qi = q && q.oninput, ci = c && c.onchange;
     if (qi) q.oninput = () => { resto(); qi(); };
@@ -747,11 +749,13 @@ function catDiRiga(desc, forn) {
     _catRighe = new Map();
     for (const r of M2.righeIn({ from: "0000-01-01", to: "9999-12-31" })) {
       const k = String(r.descrizione || r.prodotto || "").toUpperCase() + "|" + (r.fornitore || "");
-      if (!_catRighe.has(k)) _catRighe.set(k, { cat: r.categoria || "Non classificato", sub: r.sottocategoria || null,
-        grp: r.gruppo || null });
+      if (!_catRighe.has(k)) _catRighe.set(k, { macro: M2.macroDiCat(r.categoria), cat: r.categoria || "Non classificato",
+        sub: r.sottocategoria || null, grp: r.gruppo || null, zona: r.zona == null ? null
+          : (M2.zonaManuale(r.gruppo, r.descrizione || r.prodotto, r.fornitore) || r.zona) });
     }
   }
-  return _catRighe.get(String(desc || "").toUpperCase() + "|" + (forn || "")) || { cat: null, sub: null, grp: null };
+  return _catRighe.get(String(desc || "").toUpperCase() + "|" + (forn || ""))
+    || { macro: null, cat: null, sub: null, grp: null, zona: null };
 }
 /* Il testo cercabile di una riga: nome, fornitore, e anche categoria e sottocategoria (08/10,
    D-100: «in Alert bisogna sempre poter cercare per nome, categoria, fornitore»). `altro`: la
@@ -782,6 +786,66 @@ function opzioniCategorie(voci, scelta, tutte) {
   }
   return h;
 }
+/* ================= VISTA PER LIVELLI (D-101, 08/10, richiesta del cliente) =================
+ * «Poter selezionare la vista di tutte le categorie, macro e micro-categorie, in modo chiaro e ben
+ * visibile.» Cinque tendine in fila — macro › categoria › sottocategoria › micro-categoria › zona —
+ * ognuna fatta SOLO delle voci presenti sotto le scelte di sinistra, con quante righe ha. Cambiare un
+ * livello azzera quelli a destra. Sopra, in chiaro, il percorso scelto e quante righe lo
+ * compongono, con spesa e costo extra (o impatto) della vista. La ricerca per parola resta sotto, e
+ * la ricerca unica in cima ad Alert ci scrive come nelle altre barre. Lo stato vive in AL_FILTRI:
+ * cambiando periodo resta, e una voce che nel periodo nuovo non c'e' piu' torna «tutte». */
+const LIVELLI = [["macro", "fm", "Macro"], ["cat", "fc", "Categoria"], ["sub", "fs", "Sottocategoria"],
+  ["grp", "fg", "Micro-categoria"], ["zona", "fz", "Zona"]];
+const VISTE = {};              // id sezione -> voci del render corrente: [{ macro, cat, sub, grp, zona }]
+const emoLiv = (k, v) => k === "macro" ? M2.emoMacro(v) : k === "cat" ? M2.emoCat(v) : k === "sub" ? M2.emoSub(v)
+  : k === "grp" ? M2.emoGrp(v) : "📍";
+/* sulla riga: macro, micro-categoria e zona (categoria e sottocategoria le scrive gia' attrFiltro) */
+const attrVista = v => " data-fm='" + escA(v.macro || "") + "' data-fg='" + escA(v.grp || "") + "' data-fz='" + escA(v.zona || "") + "'";
+function selectsVista(id) {
+  const voci = VISTE[id] || [], st = AL_FILTRI[id], liv = st.liv;
+  let h = "", sotto = voci;
+  for (const [k, , lab] of LIVELLI) {
+    const c = new Map();
+    for (const v of sotto) if (v[k]) c.set(v[k], (c.get(v[k]) || 0) + 1);
+    if (liv[k] && !c.has(liv[k])) delete liv[k];          // non c'e' piu' nel periodo: torna «tutte»
+    const op = [...c].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "it"));
+    h += "<label style='display:flex;flex-direction:column;gap:2px;flex:1 1 150px;min-width:0;font-size:11px;"
+      + "font-weight:600;color:var(--tx2);letter-spacing:.03em'>" + lab.toUpperCase()
+      + "<select data-liv='" + k + "' aria-label='" + escA(lab) + "'" + (op.length ? "" : " disabled")
+      + " style='font:inherit;font-size:13px;font-weight:400;padding:5px 6px;border-radius:6px;min-width:0;"
+      + "border:1px solid " + (liv[k] ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>"
+      + "<option value=''>" + (op.length ? "Tutte (" + num(sotto.length) + ")" : "—") + "</option>"
+      + op.map(([v, n]) => { const e = emoLiv(k, v);
+          return "<option value='" + escA(v) + "'" + (liv[k] === v ? " selected" : "") + ">"
+            + esc((e ? e + " " : "") + v + " (" + n + ")") + "</option>"; }).join("")
+      + "</select></label>";
+    if (liv[k]) sotto = sotto.filter(v => v[k] === liv[k]);
+  }
+  return h;
+}
+function percorsoVista(st) {
+  const scelte = LIVELLI.map(l => st.liv[l[0]] ? (emoLiv(l[0], st.liv[l[0]]) ? emoLiv(l[0], st.liv[l[0]]) + " " : "") + st.liv[l[0]] : null).filter(Boolean);
+  return scelte.length ? scelte.map(esc).join(" › ") : "tutte le macro e le categorie";
+}
+/* `somma`: l'etichetta della seconda cifra della vista («costo extra», «impatto»), letta da data-ex */
+function barraVista(id, voci, somma) {
+  VISTE[id] = voci;
+  const st = AL_FILTRI[id] || (AL_FILTRI[id] = { q: "", cat: "" });
+  st.liv = st.liv || {};
+  const sel = selectsVista(id);
+  return "<div class='al-filtro al-vista' data-filtro='" + escA(id) + "' data-som='" + escA(somma || "") + "'"
+    + " style='border:1px solid var(--acc);border-radius:8px;padding:10px 12px;margin:6px 0 12px;background:var(--panel2)'>"
+    + "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;margin-bottom:8px'>"
+    + "<b style='font-size:13.5px'>🔎 Vista:</b> <span data-vista-path style='font-size:13.5px;font-weight:600'>"
+    + percorsoVista(st) + "</span><span class='p sm' data-filtro-n></span><span class='sm' data-vista-som></span>"
+    + "<button type='button' data-vista-reset style='margin-left:auto;font:inherit;font-size:12px;padding:3px 10px;"
+    + "border:1px solid var(--line);border-radius:5px;background:none;color:var(--tx2);cursor:pointer'>✕ Tutto</button></div>"
+    + "<div data-vista-sel style='display:flex;gap:8px;flex-wrap:wrap'>" + sel + "</div>"
+    + "<input type='text' data-filtro-q autocomplete='off' spellcheck='false' value='" + escA(st.q || "") + "'"
+    + " placeholder='Cerca prodotto, categoria o fornitore\u2026' aria-label='Cerca prodotto, categoria o fornitore'"
+    + " style='width:100%;box-sizing:border-box;margin-top:8px'></div>"
+    + "<div class='sd' data-filtro-vuoto hidden>Nessun prodotto della sezione corrisponde alla vista scelta.</div>";
+}
 function barraFiltro(id, voci) {
   const st = AL_FILTRI[id] || {};
   return "<div class='al-filtro' data-filtro='" + escA(id) + "' style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px'>"
@@ -800,16 +864,22 @@ function applicaFiltro(box) {
   const cat = st.cat || "";
   const c = cat.startsWith("c:") ? cat.slice(2) : cat.startsWith("s:") ? cat.slice(2).split("|")[0] : "";
   const s = cat.startsWith("s:") ? cat.slice(2).split("|")[1] : "";
-  const attivo = !!(parole.length || c);
-  let tot = 0, vis = 0;
+  const liv = st.liv || {}, livSc = LIVELLI.filter(l => liv[l[0]]);
+  const attivo = !!(parole.length || c || livSc.length);
+  let tot = 0, vis = 0, somT = 0, somE = 0;
   /* righe oltre le prime (data-oltre, tabella del benchmark): nascoste solo senza ricerca */
   const tutte = attivo || sez.hasAttribute("data-tutti");
   sez.querySelectorAll("[data-fq]").forEach(el => {
     tot++;
-    const ok = parole.every(p => el.dataset.fq.indexOf(p) >= 0) && (!c || el.dataset.fc === c) && (!s || el.dataset.fs === s);
+    const ok = parole.every(p => el.dataset.fq.indexOf(p) >= 0) && (!c || el.dataset.fc === c) && (!s || el.dataset.fs === s)
+      && livSc.every(([k, a]) => el.dataset[a] === liv[k]);
     el.hidden = !ok || (!tutte && el.hasAttribute("data-oltre"));
-    if (ok) vis++;
+    if (ok) { vis++; somT += +el.dataset.tot || 0; somE += +el.dataset.ex || 0; }
   });
+  const som = box.querySelector("[data-vista-som]");
+  if (som) som.innerHTML = attivo && vis ? "· spesa <b>" + eur(somT) + "</b>"
+    + (box.dataset.som ? " · " + esc(box.dataset.som) + " <b class='" + (somE > 0 ? "dn" : "up") + "'>"
+      + (somE > 0 ? "+" : "") + eur(somE) + "</b>" : "") : "";
   if (attivo) sez.querySelectorAll("details.dt").forEach(d => { if (d.querySelector("[data-fq]:not([hidden])")) d.open = true; });
   const n = box.querySelector("[data-filtro-n]");
   if (n) n.textContent = attivo ? vis + " di " + tot : "";
@@ -825,6 +895,27 @@ function agganciaFiltri() {
     if (sel) sel.onchange = () => { st.cat = sel.value; applicaFiltro(box); };
     /* una categoria scelta che nel periodo nuovo non c'e' piu' torna «tutte» */
     if (sel && st.cat && sel.value !== st.cat) st.cat = "";
+    const vs = box.querySelector("[data-vista-sel]");
+    if (vs) {
+      const path = box.querySelector("[data-vista-path]");
+      const scegli = () => {
+        vs.innerHTML = selectsVista(id);
+        if (path) path.innerHTML = percorsoVista(st);
+        vs.querySelectorAll("select[data-liv]").forEach(se => se.onchange = () => {
+          /* si puo' scegliere un livello qualunque (anche solo la micro-categoria); cambiarne uno
+             azzera quelli alla sua destra, che dipendono da lui */
+          const i = LIVELLI.findIndex(l => l[0] === se.dataset.liv);
+          for (const [k2] of LIVELLI.slice(i + 1)) delete st.liv[k2];
+          st.liv[se.dataset.liv] = se.value;
+          scegli();
+          if (box._prima) box._prima();
+          applicaFiltro(box);
+        });
+      };
+      scegli();
+      const az = box.querySelector("[data-vista-reset]");
+      if (az) az.onclick = () => { st.liv = {}; scegli(); applicaFiltro(box); };
+    }
     applicaFiltro(box);
   });
 }
@@ -1024,45 +1115,10 @@ window._MEDUZA_BASE = {
     self.salvaNota(k, arr, onDone);
   },
 };
-/* `ancora` = data ISO "aaaa-mm-gg" dell'ultimo giorno di dati (per.a).
- * `gg` = numero di giorni della finestra. */
-function analisiVsBase(x, base, gg, ancora) {
-  const st = x.storia || [];
-  if (!st.length || !(base > 0)) return null;
-  const ref = ancora ? new Date(ancora) : new Date();
-  const cutoff = new Date(ref.getTime() - ((gg || 365) - 1) * 864e5);   // estremi inclusi, come range() in app.js
-  const parsa = s => {
-    if (!s || s.length < 10) return null;
-    const d = new Date(s.slice(0, 10));
-    return isNaN(d.getTime()) ? null : d;
-  };
-  const tappe = [];
-  for (let i = 0; i < st.length; i++) {
-    const t = st[i];
-    const dal = parsa(t.d);
-    if (!dal) continue;
-    /* effFino = data dell'ultimo acquisto a questo prezzo.
-     * Se t.fino === t.d è una tappa monodata: l'ultimo acquisto è t.d stesso.
-     * NON si usa la data della tappa successiva: quella è quando è cambiato il prezzo,
-     * non quando c'è stato l'ultimo acquisto a questo prezzo.
-     * Tappa 28/07/2025 monodata: effFino = 28/07/2025 < cutoff 18/09/2025 → esclusa. */
-    const effFino = t.fino ? parsa(t.fino) : parsa(t.d);
-    if (!effFino || effFino < cutoff) continue;
-    const gg_t = Math.max(1, Math.round((effFino - dal) / 86400000));
-    const scost = (t.p - base) / base * 100;
-    tappe.push({ p: t.p, scost, diff: t.p - base, gg: gg_t, dal: t.d, fino: t.fino || "oggi", n: t.n });
-  }
-  return tappe.length ? tappe : null;
-}
 V.alert = function () {
   const tutte = D.alert_prezzi;
   const M = D.alert_meta || {};
   const per = M.periodo || (D.meta && D.meta.periodo) || {};
-  const sel = M2.getCustom ? M2.getCustom() : null;
-  /* Ancora = ultima data dei dati, non oggi. Usare oggi sposta il cutoff di N giorni
-   * avanti rispetto all'ultimo dato, tagliando tappe che dovrebbero essere incluse.
-   * Con periodo custom usa to; con preset usa per.a (ultima data nel payload). */
-  const ancoraData = sel ? sel.to : (per.a || null);
 
   /* ============ D-048 · ATTIVI / NON PIU' ATTIVI ============
    * Misurato prima del filtro: 272 righe su 400 erano prodotti fermi da oltre un anno.
@@ -1170,14 +1226,53 @@ V.alert = function () {
     + "<div id='" + cfrId + "-res'></div>"
     + SEZ_CHIUDE;
 
-  /* ===================================================================
-   * SEZIONE B — Analisi vs base (i prezzi base si inseriscono dalla Merceologia)
-   * ================================================================ */
-  const conBase = a.filter(x => {
-    const k = x.prodotto + "|" + x.fornitore + "|" + (x.unita || "");
+  /* Benchmark a mano, cercati a meno di maiuscole e spazi: la scheda della referenza li salva col
+     nome della referenza, la serie ha la descrizione della fattura. Vale su tutte e due. Ogni voce
+     ricorda se ha trovato una serie: quelle che non la trovano si elencano, non spariscono. */
+  const baseMan = new Map();
+  for (const k of Object.keys(AL_BASE)) {
     const v = parseFloat((AL_BASE[k] || "").replace(",", "."));
-    return v > 0;
-  });
+    const pz = k.split("|");
+    if (v > 0 && pz.length >= 3)
+      baseMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), { v, k, usata: false });
+  }
+  const manDi = s => {
+    const b = baseMan.get(s.k) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita));
+    if (!b) return null;
+    b.usata = true;
+    return b.v;
+  };
+  /* Prezzo MASSIMO d'acquisto (D-083), cercato come la base: a meno di maiuscole e spazi. Si
+     salva con la chiave della serie (descrizione in fattura | fornitore | unita'). */
+  const maxMan = new Map();
+  for (const k of Object.keys(AL_MAX)) {
+    const pz = k.split("|");
+    if (AL_MAX[k] > 0 && pz.length >= 3)
+      maxMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), AL_MAX[k]);
+  }
+  const chiaveMax = s => s.prodotto + "|" + s.fornitore + "|" + s.unita;
+  /* Le serie del periodo, una passata sola per le due sezioni: ognuna col suo valore piu' basso
+     fra i fornitori (B-bis) e, se c'e', il benchmark scritto a mano (B). */
+  const bench = M2.serieBench(M2.range(0), manDi,
+    s => maxMan.get(s.k) || maxMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null);
+  const labFinestra = M2.getCustom()
+    ? (M2.getCustom().from + " \u2192 " + M2.getCustom().to)
+    : M2.PERIODI.find(p => p.k === M2.getPer()).lab;
+
+  /* ===================================================================
+   * SEZIONE B — Variazioni rispetto al prezzo-base: i benchmark scritti a mano (D-101).
+   * Com'era: un prodotto entrava solo se la sua serie stava fra quelle del notturno (cambiata di
+   * prezzo, attiva) e se la chiave del benchmark coincideva lettera per lettera con descrizione,
+   * fornitore e unita' della serie. Il benchmark scritto in Articoli porta il nome della referenza e
+   * l'unita' come la scrive la prima riga («Kg»): Walter, 08/10, «se inserisco il benchmark a mano
+   * deve uscirmi qui», e non usciva. Ora si parte dai benchmark: ogni serie del periodo che ne ha
+   * uno, con le tappe di prezzo ricostruite dalle sue righe (come il Confronto), e quelli senza
+   * acquisti nel periodo elencati sotto, invece di sparire.
+   * ================================================================ */
+  const conMan = bench.filter(s => s.manuale)
+    .map(s => Object.assign(s, { extraMan: s.tot - s.man * s.qty }))
+    .sort((x, y) => y.extraMan - x.extraMan);
+  const orfani = [...baseMan.values()].filter(b => !b.usata);
 
   /* Colore fisso di riga: rosso se sopra base, verde se sotto o pari. */
   function gradRiga(scost) {
@@ -1186,42 +1281,34 @@ V.alert = function () {
     return " style='background:" + c + "'";
   }
 
-  if (conBase.length) {
-    const ggFinestra = M2.perGg();
-    const labFinestra = M2.getCustom()
-      ? (M2.getCustom().from + " \u2192 " + M2.getCustom().to)
-      : M2.PERIODI.find(p => p.k === M2.getPer()).lab;
+  if (conMan.length || orfani.length) {
     h += sezApre("Variazioni rispetto al prezzo-base — " + esc(labFinestra),
-        num(conBase.length) + " prodott" + (conBase.length === 1 ? "o" : "i"), "al-base")
-      + "<div class='sd'>I prezzi di riferimento si impostano nella sezione "
-      + "<b>Acquisti per merceologia</b>, colonna <i>Base \u20ac</i> di ogni articolo.</div>"
-      + barraFiltro("al-base", conBase.map(x => catDiRiga(x.prodotto, x.fornitore)));
+        num(conMan.length) + " prodott" + (conMan.length === 1 ? "o" : "i")
+        + (orfani.length ? " · " + num(orfani.length) + " senza acquisti" : ""), "al-base")
+      + "<div class='sd'>I <b>benchmark scritti a mano</b> in <b>Articoli</b> (colonna <i>Benchmark \u20ac</i> o scheda "
+      + "dell'articolo): per ognuno, i prezzi pagati nel periodo scelto, tappa per tappa, contro il benchmark. "
+      + "<b>Costo extra</b> = quanto hai speso in più rispetto a pagarlo sempre al benchmark.</div>"
+      + barraFiltro("al-base", conMan.map(x => ({ cat: x.cat || "Non classificato", sub: x.sub })));
 
-    conBase.forEach((x, xi) => {
-      const k = x.prodotto + "|" + x.fornitore + "|" + (x.unita || "");
-      const base = parseFloat((AL_BASE[k] || "").replace(",", "."));
-      const tappe = analisiVsBase(x, base, ggFinestra, ancoraData);
-      if (!tappe) return;
-      const ggSopra = tappe.filter(t => t.scost > 0).reduce((s, t) => s + t.gg, 0);
-      const ggSotto = tappe.filter(t => t.scost < 0).reduce((s, t) => s + t.gg, 0);
-      const ggPari  = tappe.filter(t => t.scost === 0).reduce((s, t) => s + t.gg, 0);
-
-      const nStoriaTot = (x.storia || []).reduce((s, t) => s + (t.n || 1), 0) || 1;
-      const euroPeriodo = x.euro_periodo || 0;
-      const nFinestra = tappe.reduce((s, t) => s + (t.n || 1), 0);
-      const euroFinestra = euroPeriodo * (nFinestra / nStoriaTot);
-      const prezzoAttuale = tappe[tappe.length - 1].p;
-      const impattoR = base > 0 ? (prezzoAttuale - base) / base * euroFinestra : 0;
+    conMan.forEach((x, xi) => {
+      const base = x.man;
+      const tappe = tappeConfronto(x).map(t => ({ p: t.p, dal: t.d, fino: t.fino, n: t.n,
+        gg: Math.max(1, Math.round((new Date(t.fino) - new Date(t.d)) / 864e5)),
+        diff: t.p - base, scost: (t.p - base) / base * 100 }));
+      const ggSopra = tappe.filter(t => t.diff > 0.005).reduce((s, t) => s + t.gg, 0);
+      const ggSotto = tappe.filter(t => t.diff < -0.005).reduce((s, t) => s + t.gg, 0);
+      const ggPari  = tappe.filter(t => Math.abs(t.diff) <= 0.005).reduce((s, t) => s + t.gg, 0);
 
       const sep = xi > 0 ? "border-top:1px solid var(--brd,#e5e7eb);margin-top:18px;padding-top:14px;" : "margin-top:10px;";
-      const cb = catDiRiga(x.prodotto, x.fornitore);
-      h += "<div style='" + sep + "' " + attrFiltro(x.prodotto, x.fornitore, cb.cat, cb.sub) + ">"
+      h += "<div style='" + sep + "' " + attrFiltro(x.prodotto, x.fornitore, x.cat || "Non classificato", x.sub,
+          [x.nome, x.grp].filter(Boolean).join(" ")) + ">"
         + "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px'>"
         + "<span style='font-weight:600;font-size:13.5px'>" + esc(x.prodotto) + "</span>"
         + "<span class='p' style='font-size:12px'>" + esc(x.fornitore) + "</span>"
         + "<span style='display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;"
         + "font-size:11.5px;font-weight:600;background:var(--panel2,#151b23);border:1px solid var(--acc,#58a6ff);color:var(--acc,#58a6ff)'>"
-        + "\u00b7 benchmark " + eur(base, 3) + "</span>"
+        + "\u00b7 benchmark " + eur(base, 3) + "/" + esc(x.unita) + "</span>"
+        + (x.auto ? "<span class='p sm'>valore più basso " + eur(x.auto.p, 3) + " (" + esc(x.auto.f) + ")</span>" : "")
         + "</div>"
         + "<div class='sd sm' style='margin-bottom:6px'>"
         + "Sopra il benchmark: <b class='dn'>" + num(ggSopra) + " gg</b>"
@@ -1229,7 +1316,7 @@ V.alert = function () {
         + (ggPari ? " \u00b7 Pari: <b>" + num(ggPari) + " gg</b>" : "")
         + "</div>"
         + "<div class='tw'><table class='rsp'><thead><tr>"
-        + "<th data-lab='Dal'>Dal <details class='kinfo' style='display:inline-block;vertical-align:middle;margin-left:2px'><summary style='position:static;display:inline-block;width:16px;height:16px;font-size:11px;line-height:14px;vertical-align:middle' title='Cosa indica DAL / FINO A'>i</summary><div class='kinfo-t' style='position:absolute;z-index:50;width:240px;background:var(--panel2,#151b23);padding:8px 10px;border:1px solid var(--bd,#30363d);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.3);text-align:left;font-weight:400;white-space:normal'><b>Arco temporale (Dal → Fino a)</b><br><b>Dal:</b> data della prima fattura in cui è stato applicato questo prezzo.<br><b>Fino a:</b> data dell'ultimo acquisto registrato a questo prezzo (oppure <i>oggi</i> se è il prezzo ancora in vigore).</div></details></th>"
+        + "<th data-lab='Dal'>Dal <details class='kinfo' style='display:inline-block;vertical-align:middle;margin-left:2px'><summary style='position:static;display:inline-block;width:16px;height:16px;font-size:11px;line-height:14px;vertical-align:middle' title='Cosa indica DAL / FINO A'>i</summary><div class='kinfo-t' style='position:absolute;z-index:50;width:240px;background:var(--panel2,#151b23);padding:8px 10px;border:1px solid var(--bd,#30363d);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.3);text-align:left;font-weight:400;white-space:normal'><b>Arco temporale (Dal → Fino a)</b><br><b>Dal:</b> data della prima fattura del periodo con questo prezzo.<br><b>Fino a:</b> data dell'ultimo acquisto a questo prezzo.</div></details></th>"
         + "<th data-lab='Fino a'>Fino a</th>"
         + "<th data-lab='Prezzo pagato'>Prezzo pagato</th>"
         + "<th data-lab='vs Benchmark'>vs Benchmark</th>"
@@ -1237,7 +1324,7 @@ V.alert = function () {
         + "<th data-lab='Forniture'>Forniture</th>"
         + "</tr></thead><tbody>"
         + tappe.map(t => {
-            const pari = Math.abs(t.diff) < 0.01;
+            const pari = Math.abs(t.diff) <= 0.005;
             const cls = t.diff > 0 ? "dn" : "up";
             const pctStr = pari ? "0%" : (t.diff > 0 ? "+" : "") + num(t.scost, 1) + "%";
             const eur2 = (t.diff > 0 ? "+" : "") + num(t.diff, 2) + "\u00a0\u20ac";
@@ -1247,7 +1334,7 @@ V.alert = function () {
             const td = (lab, content) => "<td data-lab='" + lab + "'" + bg + ">" + content + "</td>";
             return "<tr>"
               + td("Dal", "<span class='p'>" + esc(M2.dIT(t.dal)) + "</span>")
-              + td("Fino a", "<span class='p'>" + (t.fino === "oggi" ? "oggi" : esc(M2.dIT(t.fino))) + "</span>")
+              + td("Fino a", "<span class='p'>" + esc(M2.dIT(t.fino)) + "</span>")
               + td("Prezzo pagato", "<b>" + eur(t.p, 3) + "</b>")
               + td("vs Benchmark", vsBase)
               + td("Giorni", "<span class='p'>" + num(t.gg) + "</span>")
@@ -1258,20 +1345,30 @@ V.alert = function () {
 
       h += "<div style='margin-top:6px;padding:6px 10px;border-radius:5px;"
         + "border:1px solid var(--brd,#e5e7eb);display:inline-flex;align-items:baseline;"
-        + "gap:10px;flex-wrap:wrap'>"
-        + "<span style='font-size:12px;color:var(--tx2,#57606a)'>Costo extra vs base</span>"
-        + "<b style='font-size:14px' data-impatto-chiave=\"" + esc(k) + "\""
-        + " title='Calcolo in corso\u2026'>\u2026</b>"
+        + "gap:10px;flex-wrap:wrap' title='spesa " + escA(eur(x.tot)) + " − benchmark × " + escA(num(x.qty, 2)) + " " + escA(x.unita) + "'>"
+        + "<span style='font-size:12px;color:var(--tx2,#57606a)'>Costo extra vs benchmark</span>"
+        + "<b style='font-size:14px' class='" + (x.extraMan > 0.005 ? "dn" : "up") + "'>"
+        + (x.extraMan > 0.005 ? "+" : "") + eur(x.extraMan, 2) + "</b>"
+        + "<span class='p sm'>su " + eur(x.tot) + " di spesa</span>"
         + "</div>";
 
       h += "</div>"; /* chiude blocco prodotto */
     });
 
+    if (orfani.length)
+      h += "<div class='sd sm' style='margin-top:14px'>Benchmark scritti a mano <b>senza acquisti nel periodo scelto</b> "
+        + "(o in un'altra unità di misura): " + orfani.map(b => {
+          const pz = b.k.split("|");
+          return "<b>" + esc(pz.slice(0, -2).join("|")) + "</b> · " + esc(pz[pz.length - 2]) + " · "
+            + eur(b.v, 3) + "/" + esc(pz[pz.length - 1]);
+        }).join("; ") + ". Allarga il periodo in alto per vederli.</div>";
+
     h += SEZ_CHIUDE;
   }
 
   /* ===================================================================
-   * SEZIONE B-bis — Ogni prodotto contro il suo benchmark (D-098; fino al 07/10 solo frutta e
+   * SEZIONE B-bis — Ogni prodotto contro il suo VALORE PIU' BASSO (D-101: il nome lo ha scelto Walter;
+   * il benchmark scritto a mano non entra piu' qui, ha la sezione B) (D-098; fino al 07/10 solo frutta e
    * verdura contro il minimo della stessa serie, D-065, D-069). Il benchmark e' quello scritto a
    * mano o il prezzo piu' basso pagato nel periodo per lo stesso prodotto fra tutti i fornitori:
    * cosa vuol dire «lo stesso prodotto» sta in `serieBench` (app.js).
@@ -1280,35 +1377,10 @@ V.alert = function () {
    * su un articolo che anni fa costava gia' come oggi non usciva da nessuna parte. E' il caso che
    * ha aperto la questione (08/10): bicchieri Cartaria Leuci da 0,39 a 0,54, nessun alert.
    * ================================================================ */
-  /* Base a mano, cercata a meno di maiuscole e spazi: la scheda della referenza la salva
-     col nome della referenza, qui la serie ha la descrizione della fattura. Vale su tutte e due. */
-  const baseMan = new Map();
-  for (const k of Object.keys(AL_BASE)) {
-    const v = parseFloat((AL_BASE[k] || "").replace(",", "."));
-    const pz = k.split("|");
-    if (v > 0 && pz.length >= 3)
-      baseMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), v);
-  }
-  /* Prezzo MASSIMO d'acquisto (D-083), cercato come la base: a meno di maiuscole e spazi. Si
-     salva con la chiave della serie (descrizione in fattura | fornitore | unita'). */
-  const maxMan = new Map();
-  for (const k of Object.keys(AL_MAX)) {
-    const pz = k.split("|");
-    if (AL_MAX[k] > 0 && pz.length >= 3)
-      maxMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), AL_MAX[k]);
-  }
-  const chiaveMax = s => s.prodotto + "|" + s.fornitore + "|" + s.unita;
-  const bench = M2.serieBench(M2.range(0), s =>
-    baseMan.get(s.k) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null,
-    s => maxMan.get(s.k) || maxMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null);
-  /* Pagato sempre al benchmark: niente da dire. Chi ha un massimo resta comunque: anche una
-     fornitura sola puo' averlo superato. */
   const stB = LUNGA["al-bench"];
   const benchVis = ordinaLunga(bench.filter(s => s.max || Math.abs(s.extra) >= 0.01), BENCH_COL, stB);
   if (benchVis.length) {
-    const labFin = M2.getCustom()
-      ? (M2.getCustom().from + " → " + M2.getCustom().to)
-      : M2.PERIODI.find(p => p.k === M2.getPer()).lab;
+    const labFin = labFinestra;
     const extraTot = benchVis.reduce((t, s) => t + s.extra, 0);
     const spesaTot = benchVis.reduce((t, s) => t + s.tot, 0);
     const vsB = (p, base) => {
@@ -1348,10 +1420,11 @@ V.alert = function () {
     const plur = (n, s, p) => num(n) + " " + (n === 1 ? s : p);
     const cellaBench = s => {
       const a = s.auto;
-      const sotto = s.manuale ? "impostato a mano" + (a ? " · automatico " + esc(num(a.p, 3)) : "")
-        : !a ? "minimo del " + esc(dIT(s.min.d))
+      const sotto = (!a ? "minimo del " + esc(dIT(s.min.d))
         : s.propria ? "il tuo minimo del " + esc(dIT(a.d))
-        : "<b>" + esc(a.f) + "</b> · " + esc(dIT(a.d));
+        : "<b>" + esc(a.f) + "</b> · " + esc(dIT(a.d)))
+        + (s.manuale ? "<div class='sm' title='Il benchmark scritto a mano si legge in «Variazioni rispetto al prezzo-base»'>"
+          + "benchmark a mano " + esc(num(s.man, 3)) + "</div>" : "");
       const tit = a ? "Il prezzo più basso pagato nel periodo " + (a.gruppo ? "in «" + a.nome + "»" : "per questo articolo")
         + " fra " + plur(a.nForn, "fornitore", "fornitori") + (a.gruppo ? " e " + plur(a.nArt, "articolo", "articoli") : "")
         + ": " + a.desc + " di " + a.f + " il " + dIT(a.d) + "." : "";
@@ -1365,8 +1438,8 @@ V.alert = function () {
     const oltreMaxTot = benchVis.reduce((t, s) => t + (s.max ? s.extraMax : 0), 0);
     const catB = s => s.cat || "Non classificato";
     const rigaB = (s, i) => ({ _cls: s.max && s.ult.p - s.max > 0.005 ? "rw" : "",
-      rowAttr: attrFiltro(s.prodotto, s.fornitore, catB(s), s.sub, [s.nome, s.auto && s.auto.nome].filter(Boolean).join(" "))
-        + attrLunga(i, stB), c: [
+      rowAttr: attrFiltro(s.prodotto, s.fornitore, catB(s), s.sub, [s.nome, s.grp, s.zona, s.auto && s.auto.nome].filter(Boolean).join(" "))
+        + attrVista(s) + " data-tot='" + s.tot + "' data-ex='" + s.extra + "'" + attrLunga(i, stB), c: [
       "<b>" + esc(s.prodotto) + "</b> <span class='p'>" + esc(s.unita) + "</span>" + conChi(s),
       "<span class='p'>" + esc(s.fornitore) + "</span>",
       cellaBench(s),
@@ -1380,20 +1453,20 @@ V.alert = function () {
       "<b class='" + (s.extra > 0 ? "dn" : "up") + "'>" + (s.extra > 0 ? "+" : "") + eur(s.extra) + "</b>"] });
     /* le frecce d'ordinamento le aggiunge after(): nel testo dell'intestazione finirebbero anche
        in `data-lab`, cioe' nell'etichetta delle schedine su telefono */
-    const headB = ["Prodotto", "Fornitore", "Benchmark", "Prezzo massimo", "Ultimo", "Medio", "Forniture sopra il benchmark", "Spesa", "Costo extra"];
+    const headB = ["Prodotto", "Fornitore", "Valore più basso", "Prezzo massimo", "Ultimo", "Medio", "Forniture sopra il valore più basso", "Spesa", "Costo extra"];
     const primeB = stB.tutti || filtroAttivo("al-bench") ? benchVis.length : Math.min(LUNGA_LIM, benchVis.length);
     LUNGHE.push({ id: "al-bench", lista: benchVis, col: BENCH_COL, riga: rigaB, head: headB, cls: "al-bench-t" });
-    h += sezApre("Prezzi confrontati col benchmark — " + esc(labFin),
+    h += sezApre("Prezzi confrontati con il loro valore più basso — " + esc(labFin),
         num(benchVis.length) + " prodott" + (benchVis.length === 1 ? "o" : "i"), "al-bench")
-      + "<div class='sd'>Ogni prodotto comprato nel periodo contro il suo <b>benchmark</b>: quello che scrivi "
-      + "nella scheda dell'articolo (in Articoli) o, se non c'è, il <b>prezzo più basso pagato nel periodo per lo "
-      + "stesso prodotto, fra tutti i fornitori che lo vendono</b>. Per il cibo a peso o a volume (KG, LT) lo stesso "
+      + "<div class='sd'>Ogni prodotto comprato nel periodo contro il suo <b>valore più basso</b>: il <b>prezzo più basso "
+      + "pagato nel periodo per lo stesso prodotto, fra tutti i fornitori che lo vendono</b>. Per il cibo a peso o a volume (KG, LT) lo stesso "
       + "prodotto è la <b>micro-categoria</b>, e la zona dove c'è: tutti i polpi del Senegal, tutti i prosciutti "
       + "crudi, tutta la pasta secca. Per bevande, materiali e prodotti a pezzo o a cartone è lo <b>stesso "
       + "articolo</b>: un bicchiere da 200 cc e uno da 400 cc non sono lo stesso prodotto. Sempre nella stessa unità. "
-      + "Sotto il benchmark c'è chi l'ha fatturato e quando: è un'occasione, non un listino, e una sola consegna "
-      + "sotto prezzo lo sposta. <b>Costo extra</b> = quanto hai speso in più rispetto a pagarlo sempre al "
-      + "benchmark: <b class='dn'>" + eur(extraTot) + "</b> su " + eur(spesaTot) + " di spesa. "
+      + "Sotto il valore più basso c'è chi l'ha fatturato e quando: è un'occasione, non un listino, e una sola consegna "
+      + "sotto prezzo lo sposta. Il benchmark che scrivi a mano non cambia questa tabella: si legge in «Variazioni "
+      + "rispetto al prezzo-base». <b>Costo extra</b> = quanto hai speso in più rispetto a pagarlo sempre al "
+      + "valore più basso: <b class='dn'>" + eur(extraTot) + "</b> su " + eur(spesaTot) + " di spesa. "
       + "<b>Prezzo massimo</b>: scrivi il prezzo oltre il quale non vuoi comprare (nella stessa unità del "
       + "prodotto); vuoto, ti suggerisce il prezzo medio del periodo. Le forniture oltre il massimo si "
       + "contano e si sommano, e una riga il cui ultimo prezzo lo supera si accende.</div>"
@@ -1403,7 +1476,7 @@ V.alert = function () {
             + (oltreMaxTot > 0.005 ? " · nel periodo hai pagato <b>" + eur(oltreMaxTot, 2) + "</b> oltre i massimi fissati" : "")
             + (fuoriMax.length ? ": " + fuoriMax.slice(0, 6).map(s => esc(s.prodotto)).join(", ") + (fuoriMax.length > 6 ? "…" : "") : "")
             + "</div>" : "")
-      + barraFiltro("al-bench", benchVis.map(s => ({ cat: catB(s), sub: s.sub })))
+      + barraVista("al-bench", benchVis.map(s => ({ macro: s.macro, cat: catB(s), sub: s.sub, grp: s.grp, zona: s.zona })), "costo extra")
       + "<div class='sd sm' style='margin:0 0 6px'>Clic sul nome di una colonna per ordinare; di nuovo per invertire.</div>"
       + tbl(headB, benchVis.slice(0, primeB).map(rigaB), "tal al-bench-t")
       + bottoneTutti(stB, benchVis.length)
@@ -1463,7 +1536,8 @@ V.alert = function () {
     const primeV = stV.tutti || filtroAttivo("al-var") ? varVis.length : Math.min(LUNGA_LIM, varVis.length);
     const rigaV = (x, i) => {
       const cs = catDiRiga(x.prodotto, x.fornitore), v = x.scostamento_pct;
-      return { rowAttr: attrFiltro(x.prodotto, x.fornitore, cs.cat, cs.sub, cs.grp) + attrLunga(i, stV), c: [
+      return { rowAttr: attrFiltro(x.prodotto, x.fornitore, cs.cat, cs.sub, [cs.grp, cs.zona].filter(Boolean).join(" "))
+        + attrVista(cs) + " data-tot='" + (x.euro_periodo || 0) + "' data-ex='" + (x.impatto_euro || 0) + "'" + attrLunga(i, stV), c: [
         "<b>" + esc(x.prodotto) + "</b>" + (x.um_mancante
           ? " <span class='pill m' title='unità di misura non indicata in fattura'>UM n.d.</span>"
           : " <span class='p'>" + esc(x.unita) + "</span>") + ambPill(x)
@@ -1486,7 +1560,7 @@ V.alert = function () {
       + "fatture) e le fatture dei due estremi. Nessuna soglia e nessuna esclusione. "
       + "<b>Impatto</b> = variazione in % × quanto ci hai speso, mai più della spesa. Ordinati per impatto: clic sul "
       + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div>"
-      + barraFiltro("al-var", a.map(x => catDiRiga(x.prodotto, x.fornitore)))
+      + barraVista("al-var", a.map(x => catDiRiga(x.prodotto, x.fornitore)), "impatto")
       + tbl(headV, varVis.slice(0, primeV).map(rigaV), "tal al-var-t")
       + bottoneTutti(stV, varVis.length)
       + SEZ_CHIUDE;
@@ -1784,81 +1858,6 @@ V.alert = function () {
       aggiornaRis();
     }());
 
-    /* Calcola e aggiorna l'impatto per ogni prodotto con base in AL_BASE. */
-    function calcolaImpatti() {
-      const per2 = (D.alert_meta && D.alert_meta.periodo) || (D.meta && D.meta.periodo) || {};
-      const cust2 = M2.getCustom ? M2.getCustom() : null;
-      let dalD, alD;
-      if (cust2) {
-        dalD = cust2.from;
-        alD  = cust2.to;
-      } else {
-        const ggFin2 = M2.perGg ? M2.perGg() : 99999;
-        alD = per2.a || new Date().toISOString().slice(0, 10);
-        if (ggFin2 >= 9999) {
-          dalD = per2.da || "2000-01-01";
-        } else {
-          const dal2 = new Date(alD);
-          dal2.setDate(dal2.getDate() - ggFin2 + 1);
-          dalD = dal2.toISOString().slice(0, 10);
-        }
-      }
-
-      Object.keys(AL_BASE).forEach(k => {
-        const n = parseFloat(AL_BASE[k].replace(",", "."));
-        if (!(n > 0)) return;
-        /* Chiave = prodotto|fornitore|unita (3 parti).
-         * prodotto può contenere "|" solo se il nome lo contiene — non succede in pratica,
-         * ma usiamo split con limite per sicurezza: le ultime due parti sono fornitore e UM. */
-        const parti = k.split("|");
-        if (parti.length < 2) return;
-        const prodotto  = parti[0];
-        const fornitore = parti[1];
-        const unita     = parti.length >= 3 ? parti[2] : "";
-        const url = "/api/impatto_reale?prodotto=" + encodeURIComponent(prodotto)
-          + "&fornitore=" + encodeURIComponent(fornitore)
-          + (unita ? "&unita=" + encodeURIComponent(unita) : "")
-          + "&base=" + n
-          + "&dal=" + dalD + "&al=" + alD;
-        fetch(url, { credentials: "same-origin" })
-          .then(r => r.json().then(d => ({ ok: r.ok, status: r.status, d })))
-          .then(({ ok, status, d }) => {
-            const nodi = document.querySelectorAll("[data-impatto-chiave='" + CSS.escape(k) + "']");
-            if (!ok) {
-              console.warn("impatto_reale " + status + ":", d && d.errore, url);
-              /* 422 = unità miste in fattura: messaggio leggibile, non un codice */
-              const testo = status === 422 ? "UM miste" : ("err " + status);
-              nodi.forEach(el => { el.textContent = testo; el.title = (d && d.errore) || ("errore " + status); el.className = ""; });
-              return;
-            }
-            nodi.forEach(el => {
-              if (d.impatto === null) {
-                el.textContent = "n/d";
-                el.title = d.nota || "nessuna riga nel periodo";
-                el.className = "";
-              } else {
-                const segno = d.impatto > 0 ? "+" : "";
-                const val = segno + d.impatto.toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2}) + " \u20ac";
-                if (d.base_errata) {
-                  el.innerHTML = "\u26a0\ufe0f " + val;
-                  el.title = "Base in unit\u00e0 diversa da " + d.unita + ": l'impatto supera la spesa totale";
-                  el.className = "dn";
-                } else {
-                  el.textContent = val;
-                  el.title = d.righe + " righe \u00b7 spesa " + d.spesa.toLocaleString("it-IT", {minimumFractionDigits:2}) + " \u20ac";
-                  el.className = d.impatto > 0 ? "dn" : "up";
-                }
-              }
-            });
-          }).catch(err => {
-            console.error("impatto_reale network:", String(err), url);
-            document.querySelectorAll("[data-impatto-chiave='" + CSS.escape(k) + "']")
-              .forEach(el => { el.textContent = "err"; el.title = String(err); el.className = ""; });
-          });
-      });
-    }
-    /* Calcolo automatico al render: l'utente vede subito l'impatto senza dover cliccare */
-    calcolaImpatti();
   }};
 };
 })();
