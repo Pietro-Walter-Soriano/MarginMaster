@@ -667,6 +667,7 @@ function zonaManualeScritta(righe) {
     if (z) db.push([g, d, f, z]);
   }
   _zmIdx = null;
+  _biVer++;                      // la zona sposta la riga in un altro confronto (D-098)
 }
 /* UNITA' DI MISURA ASSEGNATA A MANO (D-093). La riga con UM vuota o «N/D» non dice in che cosa
    e' contata la sua quantita': i suoi prezzi finivano in «UM n.d.», fuori da ogni confronto, e
@@ -721,6 +722,7 @@ function unitaManualeScritta(righe) {
   }
   _umIdx = null;
   applicaUnitaMan();
+  _biVer++;                      // e l'unita' anche
 }
 /* I prodotti senza unita' in fattura, su TUTTE le fatture e non sul periodo: e' un elenco di
    lavoro, e una riga dell'anno scorso senza unita' sporca i prezzi tanto quanto una di ieri.
@@ -871,33 +873,116 @@ function merceoAgg(w) {
   })).sort((a, b) => b.tot - a.tot);
 }
 
-/* ------------------------------- frutta e verdura: base = minimo (D-065, D-069) */
-/* Frutta e verdura non hanno un prezzo di riferimento: cambiano con la stagione e nessuno
-   fissa loro una base a mano. La base diventa il prezzo PIU' BASSO pagato nel periodo scelto,
-   sulla stessa serie del notturno: fornitore + descrizione in fattura + unita'. I tre gruppi
-   di ortaggi e la frutta (D-069); aromi e IV gamma restano fuori.
-   Una base messa a mano vince sempre: `baseManuale(serie)` la passa la vista, che sa
-   dove sono salvate. Il minimo e' fragile per costruzione (una sola consegna sotto
-   prezzo alza tutti gli scarti): per questo ogni base porta con se' data e fornitore. */
-const SUB_BASE_MIN = new Set(["Ortaggi da foglia", "Ortaggi da frutto", "Ortaggi da radice e tuberi", "Frutta"]);
+/* ------------- benchmark automatico: il prezzo piu' basso fra i fornitori (D-098) */
+/* Richiesta del cliente (08/10): «inserire in automatico nel benchmark il prezzo piu' basso di
+   acquisto del singolo prodotto tra tutti i fornitori che lo forniscono: tra tutti i polpi del
+   Senegal, tra tutti i prosciutti della stessa micro-categoria». Prima valeva solo per frutta e
+   verdura, e solo sulla stessa serie (D-065, D-069): la stessa descrizione dello stesso fornitore.
+   COSA E' «LO STESSO PRODOTTO» — e' la scelta che decide se l'alert e' vero:
+    · CIBO COMPRATO A PESO O A VOLUME (FOOD in KG o LT) dentro una micro-categoria vera: la
+      micro-categoria (gruppo), e la zona dove il gruppo ne ha (Polpo › Senegal). Un chilo di crudo
+      e' un chilo di crudo, qualunque fornitore lo fatturi: e' il confronto che il cliente chiede.
+    · TUTTO IL RESTO — bevande, materiali, cibo a pezzo o a cartone, «Altri articoli», zona non
+      riconosciuta: lo STESSO ARTICOLO (stessa descrizione in fattura) fra tutti i fornitori che lo
+      vendono. Un bicchiere da 200 cc e uno da 400 cc stanno nella stessa micro-categoria e non sono
+      lo stesso prodotto; due gin nemmeno; un PZ di mozzarella da 125 g e uno da 1 kg neppure, e il
+      peso del collo non lo sappiamo (domanda 3 al cliente). Messi nello stesso confronto, il
+      benchmark sarebbe il piatto piu' economico del catalogo e ogni bicchiere un rincaro falso.
+   Sempre nella stessa unita': senza unita' niente benchmark (un prezzo al pezzo contro dei chili).
+   Solo le macro della merce (cibo, bevande, attrezzature e materiali): un canone o una bolletta
+   non hanno «un fornitore piu' economico» nello stesso senso.
+   Il minimo e' quello del PERIODO scelto, ed e' una riga vera di fattura (prezzoRiga: resi, omaggi
+   e righe senza quantita' fuori) che porta con se' fornitore, descrizione e data: un benchmark che
+   non dice da dove viene e' un'opinione (D-031). E' fragile per costruzione (una consegna sotto
+   prezzo sposta tutto), per questo si vede sempre da dove viene. Non si salva mai in prezzi_base:
+   e' un calcolo del periodo, non una scelta del cliente. Un benchmark scritto a mano vince sempre:
+   `baseManuale(serie)` lo passa la vista, che sa dove sono salvati. */
+const MACRO_BENCH = new Set(["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI"]);
+const GRUPPO_ND = "Altri articoli";           // il gruppo di fallback (config: gruppi.fallback)
+const UM_MISURA = new Set(["KG", "LT"]);
 const _normD = s => String(s == null ? "" : s).toUpperCase().replace(/\s+/g, " ").trim();
 const chiaveSerie = (desc, forn, um) => _normD(forn) + "|" + _normD(desc) + "|" + umNorm(um);
-/* `massimo(serie)` (D-083, facoltativo): il prezzo massimo d'acquisto fissato a mano. Se c'e',
-   ogni serie dice quante forniture lo hanno superato e quanto si e' pagato OLTRE il massimo
-   (somma di (prezzo - massimo) x quantita' sulle sole forniture sopra). Stessa unita' per
+/* Con chi si confronta una riga: "G" = micro-categoria (e zona), "A" = stesso articolo. null =
+   nessun benchmark automatico (senza unita', o fuori dalle macro della merce). Ricordata per riga
+   (Articoli la chiede per ogni referenza a ogni ridisegno) in una WeakMap, non sulla riga: il
+   payload non si sporca. Si butta quando una zona o un'unita' scritte a mano cambiano. */
+let _biVer = 0, _biCache = null, _bkVer = 0, _bk = new WeakMap();
+function chiaveBench(r) {
+  if (_bkVer !== _biVer) { _bk = new WeakMap(); _bkVer = _biVer; }
+  let k = _bk.get(r);
+  if (k !== undefined) return k;
+  k = null;
+  const um = umNorm(r.unita), mc = macroDiCat(r.categoria);
+  if (um !== UM_ND && MACRO_BENCH.has(mc)) {
+    let z = r.zona == null ? null : r.zona;
+    if (z != null) { const zm = zonaManuale(r.gruppo, r.descrizione || r.prodotto, r.fornitore); if (zm) z = zm; }
+    k = mc === "FOOD" && UM_MISURA.has(um) && r.gruppo && r.gruppo !== GRUPPO_ND && !(z != null && z === ZONA_ND)
+      ? "G\u0000" + r.sottocategoria + "\u0000" + r.gruppo + "\u0000" + (z == null ? "" : z) + "\u0000" + um
+      : "A\u0000" + _normD(r.descrizione || r.prodotto) + "\u0000" + um;
+  }
+  _bk.set(r, k);
+  return k;
+}
+/* Il minimo di ogni confronto nel periodo. Una passata sulle righe, ricordata finche' non cambiano
+   periodo, zona o unita' scritte a mano: Alert e Articoli la chiedono nello stesso ridisegno. */
+function benchIdx(w) {
+  const ck = w.from + "|" + w.to + "|" + _biVer;
+  if (_biCache && _biCache.ck === ck) return _biCache.idx;
+  const idx = new Map();
+  for (const r of righeIn(w)) {
+    const p = prezzoRiga(r);
+    if (p == null) continue;
+    const k = chiaveBench(r);
+    if (k == null) continue;
+    let b = idx.get(k);
+    if (!b) {
+      const pz = k.split("\u0000");
+      idx.set(k, b = { k, gruppo: pz[0] === "G", unita: pz[pz.length - 1],
+        nome: pz[0] === "G" ? pz[2] + (pz[3] ? " › " + pz[3] : "") : null,
+        p, r, forn: new Set(), desc: new Set() });
+    }
+    if (p <= b.p) { b.p = p; b.r = r; }                       // a parita', il piu' recente
+    b.forn.add(r.fornitore);
+    b.desc.add(_normD(r.descrizione || r.prodotto));
+  }
+  _biCache = { ck, idx };
+  return idx;
+}
+/* Il benchmark automatico di un insieme di righe nella stessa unita' (la referenza aperta in
+   Articoli, che puo' avere piu' descrizioni): il piu' basso dei loro confronti. */
+function benchDi(righe, w) {
+  const idx = benchIdx(w), viste = new Set();
+  let best = null;
+  for (const r of righe || []) {
+    const k = chiaveBench(r);
+    if (k == null || viste.has(k)) continue;
+    viste.add(k);
+    const b = idx.get(k);
+    if (b && (!best || b.p < best.p)) best = b;
+  }
+  return best && benchPunto(best);
+}
+/* Cio' che la vista scrive accanto al benchmark: quanto, da chi, quando, e contro quanti. */
+const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.descrizione || b.r.prodotto,
+  serie: chiaveSerie(b.r.descrizione || b.r.prodotto, b.r.fornitore, b.r.unita),
+  gruppo: b.gruppo, nome: b.nome, nForn: b.forn.size, nArt: b.desc.size });
+/* Ogni serie del periodo (fornitore + descrizione + unita', come il notturno) contro il suo
+   benchmark. `massimo(serie)` (D-083, facoltativo): il prezzo massimo d'acquisto fissato a mano.
+   Se c'e', ogni serie dice quante forniture lo hanno superato e quanto si e' pagato OLTRE il
+   massimo (somma di (prezzo - massimo) x quantita' sulle sole forniture sopra). Stessa unita' per
    costruzione: la serie e' gia' per unita' e la chiave del massimo la contiene. */
-function serieBaseMin(w, baseManuale, massimo) {
+function serieBench(w, baseManuale, massimo) {
+  const idx = benchIdx(w);
   const S = new Map();
   let senzaUm = 0;
   for (const r of righeIn(w)) {
-    if (!SUB_BASE_MIN.has(r.sottocategoria) || prezzoRiga(r) == null) continue;
-    /* senza unita' il minimo puo' essere un prezzo al pezzo messo contro dei chili */
+    if (prezzoRiga(r) == null || !MACRO_BENCH.has(macroDiCat(r.categoria))) continue;
     if (umNorm(r.unita) === UM_ND) { senzaUm++; continue; }
     const desc = r.descrizione || r.prodotto || "";
     const k = chiaveSerie(desc, r.fornitore, r.unita);
     let s = S.get(k);
     if (!s) S.set(k, s = { k, prodotto: desc, nome: r.prodotto, fornitore: r.fornitore,
-      unita: umNorm(r.unita), sub: r.sottocategoria, righe: [] });
+      unita: umNorm(r.unita), cat: r.categoria, sub: r.sottocategoria, bk: chiaveBench(r), righe: [] });
     s.righe.push(r);
   }
   const out = [...S.values()].map(s => {
@@ -907,12 +992,15 @@ function serieBaseMin(w, baseManuale, massimo) {
       tot += r.totale; qty += r.qty;
       if (r.totale / r.qty <= min.totale / min.qty) min = r;   // a parita', il piu' recente
     }
+    const b = s.bk == null ? null : idx.get(s.bk);
+    const auto = b ? benchPunto(b) : null;
     const man = baseManuale ? baseManuale(s) : null;
-    const base = man > 0 ? man : min.totale / min.qty;
+    const base = man > 0 ? man : auto ? auto.p : min.totale / min.qty;
     /* mezzo centesimo: sotto e' arrotondamento della fattura, non un prezzo diverso */
     let sopra = 0;
     for (const r of R) if (r.totale / r.qty - base > 0.005) sopra++;
     const ultD = R[R.length - 1].data;
+    const ult = _pxPunto(rigaMediana(R.filter(r => r.data === ultD)));
     const mx = massimo ? massimo(s) : null;
     let sopraMax = 0, extraMax = 0;
     if (mx > 0) for (const r of R) {
@@ -920,11 +1008,15 @@ function serieBaseMin(w, baseManuale, massimo) {
       if (d > 0.005) { sopraMax++; extraMax += d * r.qty; }
     }
     return { k: s.k, prodotto: s.prodotto, nome: s.nome, fornitore: s.fornitore, unita: s.unita,
-      sub: s.sub, base, manuale: man > 0, min: _pxPunto(min),
-      ult: _pxPunto(rigaMediana(R.filter(r => r.data === ultD))),
+      cat: s.cat, sub: s.sub, base, manuale: man > 0, auto, min: _pxPunto(min), ult,
+      /* il minimo e' di questa stessa serie: «il tuo minimo», non un altro fornitore */
+      propria: !!auto && auto.serie === s.k,
       medio: tot / qty, tot, qty, n: R.length, sopra,
       /* quanto hai speso in piu' rispetto a pagare sempre la base */
       extra: tot - base * qty,
+      /* oltre +150% sulla base (la soglia del sospetto del notturno, D-029) non e' un prezzo piu'
+         alto: e' un'unita' o un articolo diversi. Si dice, e non entra nel totale. */
+      sospetto: ult.p >= base * 2.5,
       max: mx > 0 ? mx : null, sopraMax, extraMax };
   });
   out.senzaUm = senzaUm;
@@ -1006,7 +1098,7 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,
-  SUB_BASE_MIN, serieBaseMin, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
+  serieBench, benchDi, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),

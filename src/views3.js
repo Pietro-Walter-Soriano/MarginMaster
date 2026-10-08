@@ -6,7 +6,7 @@
 (function () {
 "use strict";
 const M = window.MEDUZA, D = M.D;
-const { eur, num, pct, kEur, esc, sum, byDesc, delta, dlHtml, chart, legend, bar, dIT } = M;
+const { eur, num, pct, kEur, esc, escA, sum, byDesc, delta, dlHtml, chart, legend, bar, dIT } = M;
 const V = window.VIEWS = window.VIEWS || {};
 const card = V._card, canvasCard = V._canvasCard, tbl = V._tbl;
 /* Permessi di scrittura (D-072). Il LV2 di default vede i numeri ma non imposta i prezzi
@@ -715,33 +715,49 @@ function merceoAfter(mb) {
     /* I quattro prezzi (D-065) stanno su `px`, calcolato sopra. Il vecchio "prezzo medio"
        era spesa ÷ quantita' su TUTTE le righe: con righe in KG e in PZ divideva per chili
        piu' pezzi. Qui le altre unita' si dichiarano, non si mescolano.
-       Frutta e verdura senza benchmark: la base e' il minimo, e gli altri prezzi ci si confrontano.
-       Non si salva in prezzi_base: e' un calcolo del periodo, non una scelta del cliente. */
-    /* senza unita' il minimo puo' essere un prezzo al pezzo contro dei chili: niente base */
-    const baseMin = px && px.unita !== M.UM_ND && !(baseNum > 0) && M.SUB_BASE_MIN && M.SUB_BASE_MIN.has(x.sub)
-      ? px.min.p : null;
+       BENCHMARK AUTOMATICO (D-098, prima solo frutta e verdura): il prezzo piu' basso pagato nel
+       periodo per lo stesso prodotto fra tutti i fornitori — micro-categoria e zona per il cibo a
+       peso o a volume, stesso articolo per il resto (`serieBench` in app.js). Sta nel campo come
+       proposta e i prezzi ci si confrontano; non si salva in prezzi_base: e' un calcolo del periodo,
+       non una scelta del cliente. Quello scritto a mano vince. Senza unita' niente benchmark: il
+       minimo potrebbe essere un prezzo al pezzo contro dei chili. */
+    const auto = px && px.unita !== M.UM_ND && M.benchDi ? M.benchDi(px.righe || [], R) : null;
     const piuForn = x.fornitori && x.fornitori.length > 1;
     const umPx = px ? "/" + (px.unita === M.UM_ND ? "UM n.d." : esc(px.unita)) : "";
-    /* il benchmark e' scritto nell'unita' della referenza: sul grafico solo se e' quella dei prezzi */
+    /* il benchmark e' scritto nell'unita' della referenza: vale sui prezzi solo se e' quella dei prezzi */
     const baseGraf = baseNum > 0 && px && M.umNorm(um0) === px.unita ? baseNum : null;
-    const sulMin = p => (baseMin && p - baseMin > 0.005
-      ? " <span class='dn' style='font-size:11px'>+" + num((p - baseMin) / baseMin * 100, 1) + "% sul minimo</span>" : "");
+    /* quello con cui si confrontano i quattro prezzi: il tuo, o l'automatico se non ne hai scritto uno */
+    const baseRif = baseGraf || (baseNum > 0 ? null : auto ? auto.p : null);
+    const autoInp = auto && !(baseNum > 0) && M.umNorm(um0) === px.unita ? auto : null;
+    const sulB = p => {
+      if (!baseRif || Math.abs(p - baseRif) <= 0.005) return "";
+      const d = (p - baseRif) / baseRif * 100;
+      return " <span class='" + (d > 0 ? "dn" : "up") + "' style='font-size:11px'>" + (d > 0 ? "+" : "−")
+        + num(Math.abs(d), 1) + "% sul benchmark</span>";
+    };
     const quando = pt => "<div style='font-size:11px;color:var(--tx2)'>" + esc(dIT(pt.d))
       + (piuForn ? " · " + esc(pt.f) : "") + "</div>";
     const pxHtml = !px
       ? lbl("PREZZI PAGATI", "<span style='color:var(--tx2)'>n/d</span>")
-      : lbl("PREZZO MASSIMO €" + umPx, "<b>" + eur(px.max.p, 3) + "</b>" + sulMin(px.max.p) + quando(px.max))
+      : lbl("PREZZO MASSIMO €" + umPx, "<b>" + eur(px.max.p, 3) + "</b>" + sulB(px.max.p) + quando(px.max))
         + lbl("PREZZO MINIMO €" + umPx, "<b>" + eur(px.min.p, 3) + "</b>"
-          + (baseMin ? " <span style='font-size:11px;color:var(--tx2)'>= base</span>" : "") + quando(px.min))
-        + lbl("PREZZO MEDIO €" + umPx, eur(px.medio, 3) + sulMin(px.medio))
-        + lbl("ULTIMO PREZZO €" + umPx, "<b>" + eur(px.ult.p, 3) + "</b>" + sulMin(px.ult.p) + quando(px.ult));
+          + (baseRif && Math.abs(px.min.p - baseRif) <= 0.005 ? " <span style='font-size:11px;color:var(--tx2)'>= benchmark</span>"
+            : sulB(px.min.p)) + quando(px.min))
+        + lbl("PREZZO MEDIO €" + umPx, eur(px.medio, 3) + sulB(px.medio))
+        + lbl("ULTIMO PREZZO €" + umPx, "<b>" + eur(px.ult.p, 3) + "</b>" + sulB(px.ult.p) + quando(px.ult));
+    /* Da dove viene l'automatico: chi l'ha fatturato, quando, e contro quanti fornitori */
+    const nF = n => num(n) + (n === 1 ? " fornitore" : " fornitori");
+    const autoNota = !auto ? "" : " Benchmark automatico <b>" + eur(auto.p, 3) + umPx + "</b>: il prezzo più basso "
+      + "pagato nel periodo " + (auto.gruppo ? "in «" + esc(auto.nome) + "» fra " + nF(auto.nForn)
+        : "per questo articolo" + (auto.nForn > 1 ? " fra " + nF(auto.nForn) : ""))
+      + " (" + esc(auto.desc) + ", " + esc(auto.f) + ", " + esc(dIT(auto.d)) + ")."
+      + (baseNum > 0 ? " Vale il benchmark che hai scritto." : " Se scrivi un benchmark vale quello.");
     const pxNota = !px ? "" : "<div style='font-size:11px;color:var(--tx2);margin:-6px 0 12px'>"
       + "Prezzi pagati nel periodo scelto, su " + num(px.n) + " rig" + (px.n === 1 ? "a" : "he")
       + (px.unita === M.UM_ND ? " senza unità di misura" : " in " + esc(px.unita))
       + (PX.length > 1 ? " (escluse " + PX.slice(1).map(b => num(b.n) + " in "
           + (b.unita === M.UM_ND ? "UM n.d." : esc(b.unita))).join(", ") + ": unità diverse non si confrontano)" : "")
-      + "." + (baseMin ? " Frutta e verdura senza benchmark: la base è il prezzo minimo del periodo. "
-          + "Se scrivi un benchmark vale quello." : "")
+      + "." + autoNota
       + "</div>";
     const inpId2   = "rpan-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
     const notaIdPfx = "rpan-nota-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 72);
@@ -783,7 +799,8 @@ function merceoAfter(mb) {
           "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
           + (PUO_BASE ? "" : " title='Sola lettura per il tuo livello'")
           + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "'"
-          + " placeholder='" + (baseMin ? "min " + num(baseMin, 3) : "es. 3,50") + "'"
+          + " placeholder='" + (autoInp ? "min " + num(autoInp.p, 3) : "es. 3,50") + "'"
+          + (autoInp ? " title='Vuoto vale l’automatico: il prezzo più basso fra i fornitori nel periodo. Scrivi un prezzo per cambiarlo.'" : "")
           + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"
           + "border-radius:4px;font-size:12px;text-align:right;"
           + "background:var(--panel,#0d1117);color:var(--tx)'>"
@@ -1049,7 +1066,7 @@ function merceoAfter(mb) {
            della scheda stanno dentro il grafico anche quando non sono il punto del giorno. */
         let vmin = Infinity, vmax = -Infinity;
         for (const s of serie) { if (s.lo < vmin) vmin = s.lo; if (s.hi > vmax) vmax = s.hi; }
-        if (baseGraf) { vmin = Math.min(vmin, baseGraf); vmax = Math.max(vmax, baseGraf); }
+        if (baseRif) { vmin = Math.min(vmin, baseRif); vmax = Math.max(vmax, baseRif); }
         /* serie (quasi) piatta: ±5% attorno al prezzo. Il vecchio ±0,50 € portava l'asse
            sotto zero su un prezzo di 0,30 €/PZ */
         if (vmax - vmin < 0.0004) {
@@ -1116,13 +1133,13 @@ function merceoAfter(mb) {
           });
 
           /* Linea base tratteggiata */
-          if (baseGraf) {
+          if (baseRif) {
             c.beginPath(); c.strokeStyle = "rgba(59,130,212,0.55)"; c.lineWidth = 1.5;
             c.setLineDash([5, 4]);
-            c.moveTo(pl, Y(baseGraf)); c.lineTo(W - pr, Y(baseGraf));
+            c.moveTo(pl, Y(baseRif)); c.lineTo(W - pr, Y(baseRif));
             c.stroke(); c.setLineDash([]);
             c.fillStyle = "rgba(59,130,212,0.8)"; c.textAlign = "left"; c.textBaseline = "bottom";
-            c.fillText("benchmark", pl + 3, Y(baseGraf) - 2);
+            c.fillText(baseGraf ? "benchmark" : "benchmark (min fra i fornitori)", pl + 3, Y(baseRif) - 2);
           }
 
           /* Linea serie */
@@ -1527,6 +1544,7 @@ function qtaTxt(qta) {
    Il data-ref-k viene usato da agganciaRefClick per aprire il pannello. */
 function refTbl(refs) {
   const B = window._MEDUZA_BASE;
+  const R = M.range(0);
   /* data-sort-nome / data-sort-forn / data-sort-spesa su ogni <tr>
      consentono il riordinamento lato client senza ricostruire l'HTML */
   const rows = refs.map(x => {
@@ -1535,10 +1553,18 @@ function refTbl(refs) {
     const k     = x.k + "|" + forn + "|" + um;
     const val   = B ? B.get(k) : "";
     const inpId = "rb-" + k.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
+    /* Vuoto, il campo propone il benchmark automatico (D-098): il prezzo piu' basso fra i
+       fornitori nel periodo, nella stessa unita' del campo. Non si salva: e' una proposta. */
+    const px = x.prezzi && x.prezzi[0];
+    const auto = !val && px && px.unita !== M.UM_ND && M.umNorm(um) === px.unita && M.benchDi
+      ? M.benchDi(px.righe, R) : null;
     const baseInp = "<input type='text' inputmode='decimal' id='" + inpId + "'" + RO_BASE
-      + " data-base-k='" + esc(k) + "' value='" + esc(val) + "' placeholder='" + (PUO_BASE ? "es. 3,50" : "") + "'"
+      + " data-base-k='" + esc(k) + "' value='" + esc(val) + "' placeholder='"
+      + (auto ? "min " + num(auto.p, 3) : PUO_BASE ? "es. 3,50" : "") + "'"
       + " title='" + (PUO_BASE ? "Prezzo unitario di riferimento (\u20ac). Salvato automaticamente."
-        : "Prezzo unitario di riferimento (\u20ac). Sola lettura per il tuo livello.") + "'"
+        : "Prezzo unitario di riferimento (\u20ac). Sola lettura per il tuo livello.")
+      + (auto ? " Vuoto vale l\u2019automatico: il prezzo pi\u00f9 basso pagato nel periodo fra i fornitori ("
+        + escA(auto.f) + ", " + escA(dIT(auto.d)) + ")." : "") + "'"
       + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"
       + "border-radius:4px;font-size:12px;text-align:right;background:var(--panel,#0d1117);"
       + "color:var(--tx)'>"

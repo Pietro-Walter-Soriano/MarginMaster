@@ -612,18 +612,27 @@ function tappeConfronto(x) {
 /* id sezione -> { q, cat }, con cat = "" | "c:<cat>" | "s:<cat>|<sub>". Separatore "|" e non un
    carattere NUL: in un attributo HTML il NUL diventa U+FFFD e la scelta non tornerebbe uguale. */
 const AL_FILTRI = {};
-/* Ordinamento della tabella frutta e verdura (06/10, richiesta del cliente): tutte le righe in
-   una tabella sola, ordinabile da ogni colonna. Default: AUMENTO dell'ultimo prezzo sulla base,
-   dal piu' alto. Le colonne di prezzo con la percentuale accanto si ordinano per quella
-   percentuale, che e' cio' che la colonna fa leggere. Lo stato vive qui: cambiando periodo
-   l'ordine scelto resta. Valori mancanti (prezzo massimo non fissato) sempre in fondo. */
-const VERD_COL = [
+/* Ordinamento della tabella del benchmark (06/10 per frutta e verdura, richiesta del cliente;
+   dall'08/10 tutti i prodotti, D-098): tutte le righe in una tabella sola, ordinabile da ogni
+   colonna. Default: AUMENTO dell'ultimo prezzo sul benchmark, dal piu' alto. Le colonne di prezzo
+   con la percentuale accanto si ordinano per quella percentuale, che e' cio' che la colonna fa
+   leggere. Lo stato vive qui: cambiando periodo l'ordine scelto resta. Valori mancanti (prezzo
+   massimo non fissato) sempre in fondo. */
+const BENCH_COL = [
   [s => s.prodotto, "txt"], [s => s.fornitore, "txt"], [s => s.base], [s => s.max || null],
   [s => (s.ult.p - s.base) / s.base], [s => (s.medio - s.base) / s.base],
   [s => s.n ? s.sopra / s.n : 0], [s => s.tot], [s => s.extra]];
-const VERD_ORD = { i: 4, dir: -1 };
-function ordinaVerd(lista) {
-  const [f, tipo] = VERD_COL[VERD_ORD.i], d = VERD_ORD.dir;
+const BENCH_ORD = { i: 4, dir: -1 };
+/* Con tutti i prodotti le righe sono migliaia: se ne DISEGNANO le prime BENCH_LIM nell'ordine
+   scelto, e il resto solo quando serve — la prima ricerca, «Mostra tutti», un ordinamento — poi
+   resta nella tabella, nascosto (data-oltre) finche' non lo si cerca o apre. Misurato: con tutte
+   le righe disegnate subito l'HTML della scheda passava da ~60 KB a ~1,8 KB per riga in piu', e il
+   ridisegno di Alert si moltiplicava per dieci a ogni cambio di periodo. */
+const BENCH_LIM = 150;
+let BENCH_TUTTI = false;
+const filtroAttivo = id => !!(AL_FILTRI[id] && (AL_FILTRI[id].q || AL_FILTRI[id].cat));
+function ordinaBench(lista) {
+  const [f, tipo] = BENCH_COL[BENCH_ORD.i], d = BENCH_ORD.dir;
   return lista.map((s, j) => ({ s, j, v: f(s) })).sort((a, b) => {
     const na = a.v == null || (tipo !== "txt" && !isFinite(a.v)), nb = b.v == null || (tipo !== "txt" && !isFinite(b.v));
     if (na !== nb) return na ? 1 : -1;
@@ -690,10 +699,12 @@ function applicaFiltro(box) {
   const s = cat.startsWith("s:") ? cat.slice(2).split("|")[1] : "";
   const attivo = !!(parole.length || c);
   let tot = 0, vis = 0;
+  /* righe oltre le prime (data-oltre, tabella del benchmark): nascoste solo senza ricerca */
+  const tutte = attivo || sez.hasAttribute("data-tutti");
   sez.querySelectorAll("[data-fq]").forEach(el => {
     tot++;
     const ok = parole.every(p => el.dataset.fq.indexOf(p) >= 0) && (!c || el.dataset.fc === c) && (!s || el.dataset.fs === s);
-    el.hidden = !ok;
+    el.hidden = !ok || (!tutte && el.hasAttribute("data-oltre"));
     if (ok) vis++;
   });
   if (attivo) sez.querySelectorAll("details.dt").forEach(d => { if (d.querySelector("[data-fq]:not([hidden])")) d.open = true; });
@@ -1146,10 +1157,14 @@ V.alert = function () {
   }
 
   /* ===================================================================
-   * SEZIONE B-bis — Frutta e verdura: base = prezzo minimo del periodo (D-065, D-069)
-   * Calcolata dalle righe del periodo scelto, non da alert_prezzi: il notturno spedisce
-   * solo le serie con almeno l'8% fra prima e ultima fornitura, e un prodotto che oscilla
-   * senza chiudere in rialzo non ci sarebbe mai.
+   * SEZIONE B-bis — Ogni prodotto contro il suo benchmark (D-098; fino al 07/10 solo frutta e
+   * verdura contro il minimo della stessa serie, D-065, D-069). Il benchmark e' quello scritto a
+   * mano o il prezzo piu' basso pagato nel periodo per lo stesso prodotto fra tutti i fornitori:
+   * cosa vuol dire «lo stesso prodotto» sta in `serieBench` (app.js).
+   * Calcolata dalle righe del periodo scelto, non da alert_prezzi: il notturno spedisce solo le
+   * serie con almeno l'8% fra la PRIMA fornitura di sempre e l'ultima, quindi un rincaro recente
+   * su un articolo che anni fa costava gia' come oggi non usciva da nessuna parte. E' il caso che
+   * ha aperto la questione (08/10): bicchieri Cartaria Leuci da 0,39 a 0,54, nessun alert.
    * ================================================================ */
   /* Base a mano, cercata a meno di maiuscole e spazi: la scheda della referenza la salva
      col nome della referenza, qui la serie ha la descrizione della fattura. Vale su tutte e due. */
@@ -1169,22 +1184,24 @@ V.alert = function () {
       maxMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), AL_MAX[k]);
   }
   const chiaveMax = s => s.prodotto + "|" + s.fornitore + "|" + s.unita;
-  const verd = M2.serieBaseMin(M2.range(0), s =>
+  const bench = M2.serieBench(M2.range(0), s =>
     baseMan.get(s.k) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null,
     s => maxMan.get(s.k) || maxMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)) || null);
-  const verdIdx = new Map(verd.map(s => [s.k, s]));
-  /* Una sola fornitura, o sempre allo stesso prezzo: niente da confrontare. Chi ha un massimo
-     resta comunque: anche una fornitura sola puo' averlo superato. */
-  const verdVis = ordinaVerd(verd.filter(s => s.max || (s.n >= 2 && Math.abs(s.extra) >= 0.01)));
-  if (verdVis.length) {
+  /* Pagato sempre al benchmark: niente da dire. Chi ha un massimo resta comunque: anche una
+     fornitura sola puo' averlo superato. */
+  const benchVis = ordinaBench(bench.filter(s => s.max || Math.abs(s.extra) >= 0.01));
+  /* disegna nella tabella le righe non ancora disegnate e le restituisce; null = sono gia' tutte */
+  let benchResto = null;
+  if (benchVis.length) {
     const labFin = M2.getCustom()
       ? (M2.getCustom().from + " → " + M2.getCustom().to)
       : M2.PERIODI.find(p => p.k === M2.getPer()).lab;
-    const extraTot = verdVis.reduce((s, x) => s + x.extra, 0);
-    const spesaTot = verdVis.reduce((s, x) => s + x.tot, 0);
+    const nSosp = benchVis.filter(s => s.sospetto).length;
+    const extraTot = benchVis.reduce((t, s) => t + (s.sospetto ? 0 : s.extra), 0);
+    const spesaTot = benchVis.reduce((t, s) => t + s.tot, 0);
     const vsB = (p, base) => {
       const d = (p - base) / base * 100;
-      return Math.abs(p - base) <= 0.005 ? " <span class='p sm'>= base</span>"
+      return Math.abs(p - base) <= 0.005 ? " <span class='p sm'>= benchmark</span>"
         : " <span class='p sm'><b class='" + (d > 0 ? "dn" : "up") + "'>" + (d > 0 ? "+" : "") + num(d, 1) + "%</b></span>";
     };
     /* La cella del prezzo massimo (D-083): un campo libero, nella stessa unita' della serie. Vuoto,
@@ -1214,17 +1231,36 @@ V.alert = function () {
       }
       return h;
     };
-    const fuoriMax = verdVis.filter(s => s.max && s.ult.p - s.max > 0.005);
-    const oltreMaxTot = verdVis.reduce((t, s) => t + (s.max ? s.extraMax : 0), 0);
-    const catV = s => catDiRiga(s.prodotto, s.fornitore).cat || "Ortofrutta";
-    const rigaV = (s, i) => ({ _cls: s.max && s.ult.p - s.max > 0.005 ? "rw" : "",
-      rowAttr: attrFiltro(s.prodotto, s.fornitore, catV(s), s.sub, s.nome) + " data-vi='" + i + "'", c: [
-      "<b>" + esc(s.prodotto) + "</b> <span class='p'>" + esc(s.unita) + "</span>",
+    /* Da dove viene il benchmark: a mano, il tuo minimo, o chi l'ha fatturato piu' basso e quando.
+       Quale articolo e contro quanti fornitori sta nel tooltip, per non allargare la colonna. */
+    const plur = (n, s, p) => num(n) + " " + (n === 1 ? s : p);
+    const cellaBench = s => {
+      const a = s.auto;
+      const sotto = s.manuale ? "impostato a mano" + (a ? " · automatico " + esc(num(a.p, 3)) : "")
+        : !a ? "minimo del " + esc(dIT(s.min.d))
+        : s.propria ? "il tuo minimo del " + esc(dIT(a.d))
+        : "<b>" + esc(a.f) + "</b> · " + esc(dIT(a.d));
+      const tit = a ? "Il prezzo più basso pagato nel periodo " + (a.gruppo ? "in «" + a.nome + "»" : "per questo articolo")
+        + " fra " + plur(a.nForn, "fornitore", "fornitori") + (a.gruppo ? " e " + plur(a.nArt, "articolo", "articoli") : "")
+        + ": " + a.desc + " di " + a.f + " il " + dIT(a.d) + "." : "";
+      return "<b>" + eur(s.base, 3) + "</b><div class='p sm'" + (tit ? " title='" + escA(tit) + "'" : "") + ">" + sotto + "</div>";
+    };
+    /* Con che cosa si confronta: la micro-categoria (e la zona), o lo stesso articolo da piu' fornitori */
+    const conChi = s => !s.auto ? ""
+      : s.auto.gruppo ? "<div class='p sm'>📍 " + esc(s.auto.nome) + " · " + plur(s.auto.nForn, "fornitore", "fornitori") + "</div>"
+      : s.auto.nForn > 1 ? "<div class='p sm'>stesso articolo da " + num(s.auto.nForn) + " fornitori</div>" : "";
+    const fuoriMax = benchVis.filter(s => s.max && s.ult.p - s.max > 0.005);
+    const oltreMaxTot = benchVis.reduce((t, s) => t + (s.max ? s.extraMax : 0), 0);
+    const catB = s => s.cat || "Non classificato";
+    const rigaB = (s, i) => ({ _cls: s.max && s.ult.p - s.max > 0.005 ? "rw" : "",
+      rowAttr: attrFiltro(s.prodotto, s.fornitore, catB(s), s.sub, [s.nome, s.auto && s.auto.nome].filter(Boolean).join(" "))
+        + " data-vi='" + i + "'" + (i >= BENCH_LIM ? " data-oltre" + (BENCH_TUTTI ? "" : " hidden") : ""), c: [
+      "<b>" + esc(s.prodotto) + "</b> <span class='p'>" + esc(s.unita) + "</span>" + conChi(s),
       "<span class='p'>" + esc(s.fornitore) + "</span>",
-      "<b>" + eur(s.base, 3) + "</b><div class='p sm'>"
-        + (s.manuale ? "impostata a mano" : "minimo del " + esc(dIT(s.min.d))) + "</div>",
+      cellaBench(s),
       cellaMax(s, i),
       eur(s.ult.p, 3) + vsB(s.ult.p, s.base)
+        + (s.sospetto ? " <span class='pill m' title='Oltre +150% sul benchmark: quasi sempre è un’unità diversa (cartone contro pezzo) o un articolo diverso. Da verificare in fattura; non entra nel costo extra totale.'>da verificare</span>" : "")
         + (s.max && s.ult.p - s.max > 0.005 ? " <span class='pill a' title='oltre il prezzo massimo che hai fissato'>⚠ sopra il massimo</span>" : "")
         + "<div class='p sm'>" + esc(dIT(s.ult.d)) + "</div>",
       eur(s.medio, 3) + vsB(s.medio, s.base),
@@ -1233,16 +1269,29 @@ V.alert = function () {
       "<b class='" + (s.extra > 0 ? "dn" : "up") + "'>" + (s.extra > 0 ? "+" : "") + eur(s.extra) + "</b>"] });
     /* le frecce d'ordinamento le aggiunge after(): nel testo dell'intestazione finirebbero anche
        in `data-lab`, cioe' nell'etichetta delle schedine su telefono */
-    const headV = ["Prodotto", "Fornitore", "Base", "Prezzo massimo", "Ultimo", "Medio", "Forniture sopra la base", "Spesa", "Costo extra"];
-    h += sezApre("Frutta e verdura — prezzi confrontati col minimo del periodo — " + esc(labFin),
-        num(verdVis.length) + " prodott" + (verdVis.length === 1 ? "o" : "i"), "al-verd")
-      + "<div class='sd'>Per frutta e verdura non c'è un prezzo di riferimento: la base è il <b>prezzo più "
-      + "basso pagato nel periodo</b>, per lo stesso prodotto dello stesso fornitore e nella stessa unità. "
-      + "<b>Costo extra</b> = quanto hai speso in più rispetto a pagarlo sempre a quel prezzo: "
-      + "<b class='dn'>" + eur(extraTot) + "</b> su " + eur(spesaTot) + " di spesa. "
-      + "Il minimo è un'occasione, non un listino: una sola consegna sotto prezzo (fine stagione, "
-      + "seconda scelta) alza tutti gli scarti, per questo accanto c'è la sua data. "
-      + "Se nella scheda dell'articolo scrivi un benchmark, vale quello. "
+    const headB = ["Prodotto", "Fornitore", "Benchmark", "Prezzo massimo", "Ultimo", "Medio", "Forniture sopra il benchmark", "Spesa", "Costo extra"];
+    const primeB = BENCH_TUTTI || filtroAttivo("al-bench") ? benchVis.length : Math.min(BENCH_LIM, benchVis.length);
+    if (primeB < benchVis.length) benchResto = function () {
+      const tb = document.querySelector("table.al-bench-t tbody");
+      if (!tb || tb.rows.length >= benchVis.length) return [];
+      const da = tb.rows.length, tpl = document.createElement("template");
+      tpl.innerHTML = tbl(headB, benchVis.slice(da).map((s, j) => rigaB(s, da + j)));
+      const nuove = [...tpl.content.querySelectorAll("tbody tr")];
+      for (const tr of nuove) tb.appendChild(tr);
+      return nuove;
+    };
+    h += sezApre("Prezzi confrontati col benchmark — " + esc(labFin),
+        num(benchVis.length) + " prodott" + (benchVis.length === 1 ? "o" : "i"), "al-bench")
+      + "<div class='sd'>Ogni prodotto comprato nel periodo contro il suo <b>benchmark</b>: quello che scrivi "
+      + "nella scheda dell'articolo (in Articoli) o, se non c'è, il <b>prezzo più basso pagato nel periodo per lo "
+      + "stesso prodotto, fra tutti i fornitori che lo vendono</b>. Per il cibo a peso o a volume (KG, LT) lo stesso "
+      + "prodotto è la <b>micro-categoria</b>, e la zona dove c'è: tutti i polpi del Senegal, tutti i prosciutti "
+      + "crudi, tutta la pasta secca. Per bevande, materiali e prodotti a pezzo o a cartone è lo <b>stesso "
+      + "articolo</b>: un bicchiere da 200 cc e uno da 400 cc non sono lo stesso prodotto. Sempre nella stessa unità. "
+      + "Sotto il benchmark c'è chi l'ha fatturato e quando: è un'occasione, non un listino, e una sola consegna "
+      + "sotto prezzo lo sposta. <b>Costo extra</b> = quanto hai speso in più rispetto a pagarlo sempre al "
+      + "benchmark: <b class='dn'>" + eur(extraTot) + "</b> su " + eur(spesaTot) + " di spesa"
+      + (nSosp ? " (esclusi i " + num(nSosp) + " da verificare)" : "") + ". "
       + "<b>Prezzo massimo</b>: scrivi il prezzo oltre il quale non vuoi comprare (nella stessa unità del "
       + "prodotto); vuoto, ti suggerisce il prezzo medio del periodo. Le forniture oltre il massimo si "
       + "contano e si sommano, e una riga il cui ultimo prezzo lo supera si accende.</div>"
@@ -1252,13 +1301,23 @@ V.alert = function () {
             + (oltreMaxTot > 0.005 ? " · nel periodo hai pagato <b>" + eur(oltreMaxTot, 2) + "</b> oltre i massimi fissati" : "")
             + (fuoriMax.length ? ": " + fuoriMax.slice(0, 6).map(s => esc(s.prodotto)).join(", ") + (fuoriMax.length > 6 ? "…" : "") : "")
             + "</div>" : "")
-      + barraFiltro("al-verd", verdVis.map(s => ({ cat: catV(s), sub: s.sub })))
+      + (nSosp
+          ? "<div class='sd sm' style='margin-bottom:8px'>⚠ " + plur(nSosp, "prodotto ha", "prodotti hanno")
+            + " l'ultimo prezzo oltre <b>+150%</b> sul benchmark: quasi sempre è un'unità diversa (cartone contro "
+            + "pezzo) o un articolo diverso nella stessa micro-categoria. Sono segnati «da verificare»: se è un "
+            + "prodotto diverso, scrivi il suo benchmark nella scheda dell'articolo.</div>" : "")
+      + barraFiltro("al-bench", benchVis.map(s => ({ cat: catB(s), sub: s.sub })))
       + "<div class='sd sm' style='margin:0 0 6px'>Clic sul nome di una colonna per ordinare; di nuovo per invertire.</div>"
-      + tbl(headV, verdVis.map(rigaV), "tal al-verd-t")
-      + (verd.senzaUm
-          ? "<div class='sd sm' style='margin-top:8px'>" + num(verd.senzaUm) + " righe di frutta e verdura senza "
-            + "unità di misura sono escluse: senza unità il minimo può essere un prezzo al pezzo messo "
-            + "contro dei chili.</div>" : "")
+      + tbl(headB, benchVis.slice(0, primeB).map(rigaB), "tal al-bench-t")
+      + (benchVis.length > BENCH_LIM
+          ? "<div class='sd sm' style='margin-top:8px'><button data-bench-tutti style='font:inherit;font-size:12px;"
+            + "padding:4px 12px;border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer'>"
+            + (BENCH_TUTTI ? "Mostra solo i primi " + num(BENCH_LIM) : "Mostra tutti i " + num(benchVis.length) + " prodotti")
+            + "</button> Senza ricerca si vedono i primi " + num(BENCH_LIM) + " nell'ordine scelto; la ricerca li trova tutti.</div>" : "")
+      + (bench.senzaUm
+          ? "<div class='sd sm' style='margin-top:8px'>" + num(bench.senzaUm) + " righe senza unità di misura sono "
+            + "escluse: senza unità il benchmark può essere un prezzo al pezzo messo contro dei chili. L'unità si "
+            + "assegna in Articoli › Non classificato › Unità di misura mancante.</div>" : "")
       + "</div></details>";
   }
 
@@ -1354,38 +1413,68 @@ V.alert = function () {
         + "cambia scheda a mezzanotte senza che un dato sia cambiato.";
     }
 
-    /* ---- ricerca in ogni sezione (04/10) ---- */
+    /* ---- ricerca in ogni sezione (04/10). Prima: le righe del benchmark oltre le prime restano
+       nascoste solo se non si e' chiesto di vederle tutte ---- */
+    const sezB = document.getElementById("al-bench");
+    if (sezB) sezB.toggleAttribute("data-tutti", BENCH_TUTTI);
     agganciaFiltri();
+    const boxB = sezB && sezB.querySelector(".al-filtro");
+    const btnB = sezB && sezB.querySelector("button[data-bench-tutti]");
+    const restoB = () => { const nuove = benchResto ? benchResto() : []; if (nuove.length) agganciaMax(nuove); };
+    if (boxB && benchResto) {
+      const qB = boxB.querySelector("[data-filtro-q]"), cB = boxB.querySelector("[data-filtro-cat]");
+      const qi = qB && qB.oninput, ci = cB && cB.onchange;
+      if (qi) qB.oninput = () => { restoB(); qi(); };
+      if (ci) cB.onchange = () => { restoB(); ci(); };
+    }
+    if (btnB) btnB.onclick = () => {
+      restoB();
+      BENCH_TUTTI = !BENCH_TUTTI;
+      sezB.toggleAttribute("data-tutti", BENCH_TUTTI);
+      btnB.textContent = BENCH_TUTTI ? "Mostra solo i primi " + num(BENCH_LIM) : "Mostra tutti i " + num(benchVis.length) + " prodotti";
+      if (boxB) applicaFiltro(boxB);
+    };
 
-    /* ---- frutta e verdura: ordinabile da ogni colonna (06/10). Le righe si SPOSTANO, non si
-       ridisegnano: campi del prezzo massimo, filtro di ricerca e scorrimento restano dove sono. */
-    const tv = document.querySelector("table.al-verd-t");
+    /* ---- benchmark: ordinabile da ogni colonna (06/10). Le righe si SPOSTANO, non si
+       ridisegnano: campi del prezzo massimo, filtro di ricerca e scorrimento restano dove sono.
+       Dopo lo spostamento «le prime» sono quelle del nuovo ordine. */
+    const tv = document.querySelector("table.al-bench-t");
     if (tv && tv.tHead && tv.tBodies[0]) {
       const ths = [...tv.tHead.rows[0].cells];
       const segna = () => ths.forEach((th, i) => {
         let sp = th.querySelector("[data-vo]");
         if (!sp) { sp = document.createElement("span"); sp.dataset.vo = i; th.appendChild(sp); }
-        const on = VERD_ORD.i === i;
-        sp.textContent = on ? (VERD_ORD.dir > 0 ? " ▲" : " ▼") : " ⇅";
+        const on = BENCH_ORD.i === i;
+        sp.textContent = on ? (BENCH_ORD.dir > 0 ? " ▲" : " ▼") : " ⇅";
         sp.style.cssText = "font-size:10px;" + (on ? "color:var(--acc)" : "opacity:.4");
       });
       ths.forEach((th, i) => {
         th.style.cursor = "pointer"; th.style.userSelect = "none"; th.title = "Ordina per questa colonna";
         th.onclick = () => {
-          if (VERD_ORD.i === i) VERD_ORD.dir = -VERD_ORD.dir;
-          else { VERD_ORD.i = i; VERD_ORD.dir = VERD_COL[i][1] === "txt" ? 1 : -1; }
+          restoB();
+          if (BENCH_ORD.i === i) BENCH_ORD.dir = -BENCH_ORD.dir;
+          else { BENCH_ORD.i = i; BENCH_ORD.dir = BENCH_COL[i][1] === "txt" ? 1 : -1; }
           const tb = tv.tBodies[0];
           const per = new Map([...tb.rows].map(tr => [tr.dataset.vi, tr]));
-          const pos = new Map(verdVis.map((s, j) => [s, String(j)]));
-          for (const s of ordinaVerd(verdVis)) { const tr = per.get(pos.get(s)); if (tr) tb.appendChild(tr); }
+          const pos = new Map(benchVis.map((s, j) => [s, String(j)]));
+          let j = 0;
+          for (const s of ordinaBench(benchVis)) {
+            const tr = per.get(pos.get(s));
+            if (!tr) continue;
+            tr.toggleAttribute("data-oltre", j++ >= BENCH_LIM);
+            tb.appendChild(tr);
+          }
+          if (boxB) applicaFiltro(boxB);
           segna();
         };
       });
       segna();
     }
 
-    /* ---- prezzo massimo di frutta e verdura (D-083): si salva lasciando il campo o con Invio ---- */
-    document.querySelectorAll("input[data-max-k]").forEach(el => {
+    /* ---- prezzo massimo (D-083, dall'08/10 su ogni prodotto): si salva lasciando il campo o con Invio.
+       `radici`: dove cercare i campi — la scheda intera, o le righe del benchmark disegnate dopo. ---- */
+    function agganciaMax(radici) {
+    for (const rd of radici) rd.querySelectorAll("input[data-max-k]").forEach(el => {
       if (el.readOnly) return;
       const salva = v => {
         const st = document.getElementById(el.id + "-st");
@@ -1402,9 +1491,11 @@ V.alert = function () {
       });
       el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } });
     });
-    document.querySelectorAll("button[data-max-usa]").forEach(b => {
+    for (const rd of radici) rd.querySelectorAll("button[data-max-usa]").forEach(b => {
       b.onclick = () => window._MEDUZA_BASE.salvaMax(b.dataset.maxUsa, b.dataset.v, () => {});
     });
+    }
+    agganciaMax([document]);
 
     /* ---- logica confronto libero (03/10: vedi CFR_SEL in testa al modulo) ---- */
     (function () {

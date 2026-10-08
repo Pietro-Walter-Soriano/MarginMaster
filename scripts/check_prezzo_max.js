@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/* MEDUZA · check_prezzo_max.js — prezzo massimo d'acquisto di frutta e verdura (D-083).
+/* MEDUZA · check_prezzo_max.js — prezzo massimo d'acquisto (D-083; dall'08/10 su ogni prodotto, D-098).
  *
  *   python scripts/seed.py && node scripts/check_prezzo_max.js     (dati sintetici, nessun DB)
  *
- * Sull'app vera in JSDOM, sezione «Frutta e verdura» di Alert prezzi:
+ * Sull'app vera in JSDOM, sezione «Prezzi confrontati col benchmark» di Alert prezzi:
  *  - la colonna «Prezzo massimo» c'e', vuota propone il prezzo medio del periodo;
  *  - scrivere un massimo lo spedisce a /api/prezzi_base (solo `massimi`, con l'unita');
  *  - con un massimo, la riga conta le forniture sopra e quanto si e' pagato oltre, e si
@@ -33,6 +33,9 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
     idSdi: "SDI-MELE-" + i, fornitore: "ORTOFRUTTA DI PROVA", totale: p * 10,
     righe: [{ prodotto: "MELE GOLDEN", descrizione: "MELE GOLDEN", categoria: "Ortofrutta", sottocategoria: "Frutta",
       unita: "KG", qty: 10, prezzo_unitario: p, totale: p * 10 }] }));
+  /* le macro arrivano col payload vero; senza, il benchmark (D-098) non sa che cosa e' merce */
+  DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: { mappa: { Ortofrutta: "FOOD" },
+    ordine: [], non_classificato: "NON CLASSIFICATO" } });
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
@@ -68,10 +71,10 @@ w.addEventListener("load", async () => {
   const D = w.document;
   D.querySelector("#per button[data-k='90']").click();
   D.querySelector("#nav button[data-t='alert']").click();
-  const sez = () => D.getElementById("al-verd");
+  const sez = () => D.getElementById("al-bench");
   const input = () => D.querySelector("input[data-max-k='" + K + "']");
   const riga = () => input() && input().closest("tr");
-  ok(!!sez() && /Prezzo massimo/.test(sez().querySelector("thead").textContent), "Frutta e verdura: c'e' la colonna «Prezzo massimo»");
+  ok(!!sez() && /Prezzo massimo/.test(sez().querySelector("thead").textContent), "Prezzi confrontati col benchmark: c'e' la colonna «Prezzo massimo»");
   ok(!!input(), "la riga delle MELE GOLDEN ha il suo campo");
   /* medio = (15 + 18 + 22) / 30 = 1,8333 -> suggerito 1,84 */
   ok(input().placeholder === "1,84" && /usa 1,84 \(media\)/.test(riga().textContent),

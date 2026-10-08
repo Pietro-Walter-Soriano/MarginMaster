@@ -386,14 +386,18 @@ window.MEDUZA_NAV = function (tab, opts) {
     /* Dopo il render imposta il filtro attivi/dismessi su "tutti" e popola il filtro
        testuale se esiste un campo apposito, oppure scrolla alla sezione. */
     requestAnimationFrame(function () {
-      /* Se la tab alert ha un campo di ricerca prodotto, lo compila */
-      const cercaInp = document.getElementById("al-cerca-prod");
+      /* Il prodotto si cerca nella tabella del benchmark (D-098), che ha tutti i prodotti del
+         periodo: la sezione si apre e la ricerca si compila. «al-cerca-prod» non esiste piu'
+         dal 30/09 (era la lista dei rialzi): senza questa, il bottone apriva Alert e basta. */
+      const sezB = document.getElementById("al-bench");
+      const cercaInp = sezB && sezB.querySelector(".al-filtro [data-filtro-q]");
       if (cercaInp) {
+        sezB.open = true;
         cercaInp.value = opts.evidenzia;
         cercaInp.dispatchEvent(new Event("input"));
       }
-      /* Scrolla la sezione in cima */
-      const sec = document.querySelector("section.on");
+      /* Scrolla alla sezione del benchmark, o in cima alla scheda */
+      const sec = sezB || document.querySelector("section.on");
       if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }

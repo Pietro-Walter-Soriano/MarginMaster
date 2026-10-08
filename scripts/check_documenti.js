@@ -205,6 +205,10 @@ async function provaDom() {
   const { appJs } = require(path.join(ROOT, "scripts", "bundle.js"));
   const DATA = JSON.parse(fs.readFileSync(distF, "utf8").match(/var DATA = (\{.*\});\s*$/m)[1]);
   DATA.meta.fonte = DATA.meta.fonte || "sintetico";
+  /* le macro arrivano col payload vero; il seed non le ha, e senza macro il benchmark (D-098,
+     la sezione fra il Confronto e i «Da verificare») non sa che cosa e' merce */
+  DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: { mappa: { Ortofrutta: "FOOD",
+    Pesce: "FOOD", Carne: "FOOD", Latticini: "FOOD", Bevande: "BEVERAGE" }, ordine: [], non_classificato: "NON CLASSIFICATO" } });
   /* Un alert "da verificare" e un rialzo con la sua catena di prezzi, costruiti qui: il
      payload sintetico non ha la storia, e senza queste due tabelle i link di Alert non
      comparirebbero, cioe' il test passerebbe senza provare niente. */
