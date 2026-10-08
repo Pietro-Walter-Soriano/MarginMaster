@@ -209,7 +209,7 @@ async function provaDom() {
      la sezione fra il Confronto e i «Da verificare») non sa che cosa e' merce */
   DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: { mappa: { Ortofrutta: "FOOD",
     Pesce: "FOOD", Carne: "FOOD", Latticini: "FOOD", Bevande: "BEVERAGE" }, ordine: [], non_classificato: "NON CLASSIFICATO" } });
-  /* Un alert "da verificare" e un rialzo con la sua catena di prezzi, costruiti qui: il
+  /* Un rialzo enorme (+275%: fino al 07/10 era «da verificare», D-100) e un rialzo con la sua catena di prezzi, costruiti qui: il
      payload sintetico non ha la storia, e senza queste due tabelle i link di Alert non
      comparirebbero, cioe' il test passerebbe senza provare niente. */
   const ult = DATA.acquisti[DATA.acquisti.length - 1].data;
@@ -217,12 +217,12 @@ async function provaDom() {
     data_iniziale: ult, data: ult, prezzo_iniziale: 8, prezzo_attuale: 30, qty_iniziale: 1, qty_attuale: 1,
     fattura_iniziale: "1/A", fattura_attuale: "2/A", euro_periodo: 900, impatto_euro: 700, cambi: 1, righe: 2 };
   DATA.alert_prezzi = [
-    Object.assign({}, base, { prodotto: "OLIO D'OLIVA <b>X</b>", sospetto_errore: true, scostamento_pct: 275, severita: "da verificare",
+    Object.assign({}, base, { prodotto: "OLIO D'OLIVA <b>X</b>", scostamento_pct: 275, severita: "alta",
       sdi_iniziale: "40000083", sdi_attuale: "40001693", storia: [] }),
     /* un CALO del 30%: severita' "alta" come nel notturno, e non deve contare fra i rincari forti */
-    Object.assign({}, base, { prodotto: "SALE GROSSO", sospetto_errore: false, scostamento_pct: -30, severita: "alta",
+    Object.assign({}, base, { prodotto: "SALE GROSSO", scostamento_pct: -30, severita: "alta",
       prezzo_iniziale: 1, prezzo_attuale: 0.7, impatto_euro: -200, sdi_iniziale: "70000003", sdi_attuale: "70000004", storia: [] }),
-    Object.assign({}, base, { prodotto: "FARINA 00", sospetto_errore: false, scostamento_pct: 25, severita: "alta",
+    Object.assign({}, base, { prodotto: "FARINA 00", scostamento_pct: 25, severita: "alta",
       prezzo_iniziale: 1, prezzo_attuale: 1.25, sdi_iniziale: "70000001", sdi_attuale: "70000002",
       storia: [{ d: ult, p: 1, fino: ult, n: 1, num: "1/A", sdi: "70000001" }, { d: ult, p: 1.25, fino: ult, n: 1, num: "2/A", sdi: "70000002" }] }),
   ].concat(DATA.alert_prezzi || []);
@@ -269,11 +269,12 @@ async function provaDom() {
   vai("alert");
   await attendi(() => linkIn("#s-alert").length, 2000);
   const la = linkIn("#s-alert");
-  const sosp = la.find(a => a.getAttribute("href").startsWith("/api/fattura?sdi=40000083"));
+  /* il seed ha anche lui un idSdi 40000083 (POLPO FRESCO): si cerca la riga dell'olio */
+  const sosp = la.find(a => a.getAttribute("href").startsWith("/api/fattura?sdi=40000083&evid=OLIO"));
   ok(sosp && sosp.getAttribute("href") === "/api/fattura?sdi=40000083&evid=OLIO%20D%27OLIVA%20%3Cb%3EX%3C%2Fb%3E"
     && sosp.getAttribute("target") === "_blank" && /noopener/.test(sosp.getAttribute("rel") || ""),
-    "Alert «da verificare»: idSdi cliccabile, apice e tag codificati nell'URL, scheda nuova con noopener");
-  ok(la.some(a => a.getAttribute("href").startsWith("/api/fattura?sdi=40001693")), "Alert «da verificare»: anche la fattura attuale");
+    "Alert, tutte le variazioni: idSdi cliccabile, apice e tag codificati nell'URL, scheda nuova con noopener");
+  ok(la.some(a => a.getAttribute("href").startsWith("/api/fattura?sdi=40001693")), "Alert, tutte le variazioni: anche la fattura attuale");
   ok(![...D.querySelectorAll("#s-alert b")].some(b => b.textContent === "X" && b.closest("a")), "nessun tag del fornitore diventa HTML dentro il link");
 
   /* 30/09, richiesta del cliente: sezioni chiuse di default, Confronto a scelta in alto, via
@@ -290,19 +291,21 @@ async function provaDom() {
      non conta piu' i cali (il vecchio "Da chiamare" contava ogni severita' "alta"). */
   const kpi = [...D.querySelectorAll("#s-alert .kpi-i")];
   const labK = kpi.map(k => k.querySelector(".lab").textContent);
-  ok(labK.join("|") === "Costo stimato dei rincari|Rincari forti (18% e oltre)|Prezzi anomali|Risparmio stimato dai ribassi",
+  ok(labK.join("|") === "Costo stimato dei rincari|Rincari forti (18% e oltre)|Variazioni di prezzo|Risparmio stimato dai ribassi",
     "Alert: i quattro riquadri con i nomi nuovi (" + labK.join(" | ") + ")");
   ok(kpi.length === 4 && kpi.every(k => { const s = k.querySelector("details.kinfo > summary");
       return s && s.textContent === "i" && !k.querySelector("details.kinfo").open && k.querySelector(".kinfo-t").textContent.length > 150; }),
     "ogni riquadro ha la sua «i», chiusa, con una spiegazione vera");
   const attiviK = DATA.alert_prezzi.filter(x => x.attivo !== false);
-  const attesi = attiviK.filter(x => !x.sospetto_errore && x.scostamento_pct >= 18).length;
+  const attesi = attiviK.filter(x => x.scostamento_pct >= 18).length;
   const vecchi = attiviK.filter(x => x.severita === "alta").length;
   const valF = kpi[1] ? kpi[1].querySelector(".val").textContent.trim() : "";
   ok(valF === String(attesi) && attesi < vecchi,
     "Rincari forti = solo i rialzi di almeno il 18% (" + valF + "; il vecchio conteggio, cali compresi, dava " + vecchi + ")");
   const valA = kpi[2] ? kpi[2].querySelector(".val").textContent.trim() : "";
-  ok(valA === String(attiviK.filter(x => x.sospetto_errore).length), "Prezzi anomali = i sospetti oltre ±150% (" + valA + ")");
+  ok(valA === String(attiviK.length), "Variazioni di prezzo = tutte le serie attive, nessuna soglia (" + valA + ")");
+  ok(!/Da verificare col fornitore/.test(testoA) && !/Prezzi anomali/.test(testoA),
+    "Alert: niente piu' «Da verificare» e «Prezzi anomali» (D-100: nessun limite del 150%)");
   const info0 = kpi[0] ? kpi[0].querySelector(".kinfo-t").textContent : "";
   ok(/dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(info0) && /ultimo acquisto negli ultimi 365 giorni/.test(info0),
     "la «i» scrive il periodo vero delle serie e il filtro in uso");
@@ -311,7 +314,7 @@ async function provaDom() {
   sezA[0].open = true; sezA[0].dispatchEvent(new w.Event("toggle"));
   vai("cockpit"); vai("alert");
   await attendi(() => D.getElementById("al-cfr"), 1000);
-  ok(D.getElementById("al-cfr") && D.getElementById("al-cfr").open && !D.getElementById("al-sosp").open,
+  ok(D.getElementById("al-cfr") && D.getElementById("al-cfr").open && !D.getElementById("al-var").open,
     "una sezione aperta resta aperta quando la vista si ridisegna, le altre restano chiuse");
 
   vai("referenze");

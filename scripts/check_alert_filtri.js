@@ -3,7 +3,7 @@
  *
  *   python scripts/seed.py && node scripts/check_alert_filtri.js     (dati sintetici, nessun DB)
  *
- * Ogni sezione con un elenco (Variazioni rispetto al prezzo-base, Prezzi confrontati col benchmark, Da verificare)
+ * Ogni sezione con un elenco (Variazioni rispetto al prezzo-base, Prezzi confrontati col benchmark, Tutte le variazioni)
  * ha un campo unico per prodotto o fornitore e una tendina categoria › sottocategoria fatta solo
  * delle voci presenti. Filtra le righe senza ridisegnare, apre «gli altri prodotti» se una riga
  * che passa sta li', dice quante ne restano, e resta impostata cambiando periodo. Il Confronto a
@@ -42,10 +42,10 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(20, "DOLCI SPA", "CREMA PROVA", "Gelateria e dessert", "Semilavorati e decorazioni", "KG", 3, 2);
   const serie = (prodotto, fornitore, unita, extra) => Object.assign({ prodotto, fornitore, unita,
     prezzo_iniziale: 8, prezzo_attuale: 9, data_iniziale: giorno(20), data: giorno(3), forniture: 2, euro_periodo: 85,
-    impatto_euro: 5, scostamento_pct: 12.5, severita: "media", sospetto_errore: false, attivo: true,
+    impatto_euro: 5, scostamento_pct: 12.5, severita: "media", attivo: true,
     storia: [{ d: giorno(20), fino: giorno(10), p: 8, n: 1 }, { d: giorno(3), fino: giorno(3), p: 9, n: 1 }] }, extra || {});
   DATA.alert_prezzi.push(serie("OLIO PROVA", "OLEIFICIO PROVA", "LT"), serie("VINO PROVA", "CANTINA PROVA", "PZ"),
-    serie("CREMA PROVA", "DOLCI SPA", "KG", { sospetto_errore: true, scostamento_pct: 320, prezzo_iniziale: 3, prezzo_attuale: 12.6 }));
+    serie("CREMA PROVA", "DOLCI SPA", "KG", { scostamento_pct: 320, severita: "alta", prezzo_iniziale: 3, prezzo_attuale: 12.6 }));
   /* le macro arrivano col payload vero (config/merceologia.json); il seed non le ha, e senza
      macro il benchmark (D-098) non sa che cosa e' merce */
   DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: { mappa: { Ortofrutta: "FOOD",
@@ -79,9 +79,9 @@ w.addEventListener("load", () => {
   const visibili = id => [...D.getElementById(id).querySelectorAll("[data-fq]")].filter(el => !el.hidden);
   const nomi = id => visibili(id).map(el => el.textContent);
 
-  ok(["al-base", "al-bench", "al-sosp"].every(id => barra(id) && q(id) && sel(id)),
-    "ogni sezione con un elenco ha la sua barra: Variazioni rispetto al prezzo-base, Prezzi confrontati col benchmark, Da verificare");
-  ok(/Cerca prodotto o fornitore/.test(q("al-bench").placeholder), "un campo unico per prodotto o fornitore");
+  ok(["al-base", "al-bench", "al-var"].every(id => barra(id) && q(id) && sel(id)),
+    "ogni sezione con un elenco ha la sua barra: Variazioni rispetto al prezzo-base, Prezzi confrontati col benchmark, Tutte le variazioni");
+  ok(/Cerca prodotto, categoria o fornitore/.test(q("al-bench").placeholder), "un campo unico per prodotto, categoria o fornitore");
   const opts = [...sel("al-bench").options].map(o => o.textContent);
   /* le serie sintetiche del seed si aggiungono alle nostre 20: i conti sono relativi al totale */
   const tutteB = [...D.getElementById("al-bench").querySelectorAll("[data-fq]")];
@@ -129,12 +129,33 @@ w.addEventListener("load", () => {
   ok(visibili("al-base").length === 1 && /VINO PROVA/.test(nomi("al-base")[0]), "prezzo-base: categoria Bevande, solo il vino");
   scegli("al-base", "");
 
-  /* Da verificare */
-  ok([...sel("al-sosp").options].some(o => /Gelateria e dessert/.test(o.textContent)), "da verificare: la tendina ha la categoria del prodotto anomalo");
-  scrivi("al-sosp", "dolci");
-  ok(visibili("al-sosp").some(el => /CREMA PROVA/.test(el.textContent)) && visibili("al-sosp").every(el => /DOLCI SPA/.test(el.textContent)),
-    "da verificare: cercando il fornitore resta la sua riga");
-  scrivi("al-sosp", "");
+  /* Tutte le variazioni (D-100): anche il +320% e' una riga come le altre, e si cerca per categoria */
+  ok([...sel("al-var").options].some(o => /Gelateria e dessert/.test(o.textContent)), "tutte le variazioni: la tendina ha la categoria del +320%");
+  scrivi("al-var", "dolci");
+  ok(visibili("al-var").some(el => /CREMA PROVA/.test(el.textContent)) && visibili("al-var").every(el => /DOLCI SPA/.test(el.textContent)),
+    "tutte le variazioni: cercando il fornitore resta la sua riga");
+  scrivi("al-var", "gelateria");
+  ok(visibili("al-var").length >= 1 && visibili("al-var").every(el => el.dataset.fc === "Gelateria e dessert"),
+    "tutte le variazioni: si cerca anche scrivendo la categoria («gelateria»)");
+  scrivi("al-var", "");
+  ok(!D.getElementById("al-sosp") && !/Prezzi anomali/.test(D.getElementById("s-alert").textContent),
+    "niente piu' «Da verificare» ne' «Prezzi anomali»: nessun limite del 150%");
+
+  /* Ricerca unica in cima: la stessa parola in ogni sezione, si aprono quelle che trovano */
+  const gq = D.getElementById("al-cerca");
+  ok(!!gq && /prodotto, categoria o fornitore/.test(gq.placeholder), "in cima c'e' la ricerca unica di Alert prezzi");
+  gq.value = "oleificio"; gq.dispatchEvent(new w.Event("input"));
+  ok(q("al-base").value === "oleificio" && q("al-var").value === "oleificio" && q("al-bench").value === "oleificio",
+    "la parola arriva nella barra di ogni sezione");
+  ok(visibili("al-var").length === 1 && /OLIO PROVA/.test(nomi("al-var")[0]) && D.getElementById("al-var").open
+    && D.getElementById("al-base").open, "le sezioni che trovano qualcosa si aprono, con le sole righe giuste");
+  ok(/\d+ righe? in \d+ sezion/.test(D.getElementById("al-cerca-n").textContent), "e dice quante righe in quante sezioni: «"
+    + D.getElementById("al-cerca-n").textContent + "»");
+  D.querySelector("#per button[data-k='180']").click();
+  ok(D.getElementById("al-cerca").value === "oleificio" && visibili("al-var").length === 1, "cambiando periodo la ricerca unica resta");
+  const gq2 = D.getElementById("al-cerca");
+  gq2.value = ""; gq2.dispatchEvent(new w.Event("input"));
+  ok(q("al-var").value === "" && D.getElementById("al-cerca-n").textContent === "", "svuotata, si svuotano tutte");
 
   /* Confronto a scelta: tendina di categoria */
   const cfrSel = D.querySelector("[id^='al-cfr-'][id$='-cat']");

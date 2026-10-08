@@ -280,19 +280,17 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
     tab(w, "Alert prezzi");
     const t = sezione(w);
     const A = base.alert_prezzi || [];
-    const sosp = A.filter(x => x.sospetto_errore);
     const alti = A.filter(x => x.severita === "alta");
 
-    // nessun dato perso: i blocchi richiudibili contengono l'elenco completo
-    const righeTab = w.document.querySelectorAll("#s-alert table tbody tr").length;
-    righeTab >= A.length
-      ? ok("Alert: tutte le " + A.length + " variazioni restano nel DOM (" + righeTab + " righe totali): riordinate, non tolte")
-      : ko("Alert: solo " + righeTab + " righe nel DOM su " + A.length + " variazioni \u2192 dati persi nel riordino");
-
-    // i sospetti hanno un blocco proprio: non sono rincari e non vanno contestati come tali
-    sosp.length === 0 || /Da verificare col fornitore/.test(t)
-      ? ok("Alert: i " + sosp.length + " sospetti hanno un blocco separato da chiamarli 'da verificare', non 'rincari'")
-      : ko("Alert: i sospetti non sono separati dai rincari");
+    // nessun dato perso (D-100): «Tutte le variazioni di prezzo» conta ogni serie attiva, senza soglie
+    const nAtt = A.filter(x => x.attivo !== false).length;
+    const sv = w.document.querySelector("#al-var .sez-m");
+    sv && sv.textContent.replace(/\D/g, "") === String(nAtt)
+      ? ok("Alert: «Tutte le variazioni di prezzo» elenca tutte le " + nAtt + " serie attive")
+      : ko("Alert: «Tutte le variazioni di prezzo» dice " + (sv ? sv.textContent : "niente") + ", attese " + nAtt);
+    !/Da verificare col fornitore/.test(t)
+      ? ok("Alert: nessun blocco «Da verificare» (D-100: nessun limite del 150%)")
+      : ko("Alert: c'e' ancora il blocco «Da verificare»");
 
     // la lista d'azione esiste e mostra la barra proporzionale
     const barre = w.document.querySelectorAll("#s-alert .ibar").length;
@@ -307,7 +305,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
       : ko("Alert: " + det + " blocchi richiudibili, attesi \u22652");
 
     // il KPI in euro deve essere il costo dei rialzi calcolato indipendentemente
-    const costo = A.filter(x => x.scostamento_pct > 0 && !x.sospetto_errore)
+    const costo = A.filter(x => x.attivo !== false && x.scostamento_pct > 0)
       .reduce((s, x) => s + (x.impatto_euro || 0), 0);
     t.includes(eur(costo))
       ? ok("Alert: 'Costo dei rialzi' a schermo = " + eur(costo) + " \u20ac (somma indipendente)")

@@ -398,10 +398,13 @@ for S in serie_s.values():
     if not p_ini or not p_fin:
         continue
     delta = (p_fin - p_ini) / p_ini * 100
-    if abs(delta) < 8:
+    # D-100: nessuna soglia, come build_reale.js: esce ogni serie il cui prezzo e' cambiato
+    # almeno di un centesimo in una qualunque data (anche 4 -> 6 -> 4), niente «da verificare».
+    prezzi = [media(dd) for dd in date]
+    prezzi = [p for p in prezzi if p]
+    if max(prezzi) - min(prezzi) < 0.01:
         continue
     p_in, p_fi = S["punti"][d_ini], S["punti"][d_fin]
-    sospetto = abs(delta) >= 150
     alert.append({
         "prodotto": S["desc"], "fornitore": S["forn"], "unita": S["um"],
         "prezzo_iniziale": round(p_ini, 3), "prezzo_attuale": round(p_fin, 3),
@@ -409,8 +412,7 @@ for S in serie_s.values():
         "forniture": len(date), "euro_periodo": round(S["euro"], 2),
         "impatto_euro": round((p_fin - p_ini) / p_ini * S["euro"], 2),
         "scostamento_pct": round(delta, 1),
-        "severita": "da verificare" if sospetto else ("alta" if abs(delta) >= 18 else "media"),
-        "sospetto_errore": sospetto,
+        "severita": "alta" if abs(delta) >= 18 else "media",
         "righe": S["righe"],
         "qty_iniziale": p_in[0]["qty"], "qty_attuale": p_fi[0]["qty"],
         "fattura_iniziale": p_in[0]["num"], "fattura_attuale": p_fi[0]["num"],
@@ -443,7 +445,7 @@ alert_meta = {
     "serie_con_sconti": len([S for S in serie_ok if S["scontate"] > 0]),
     "serie_um_mancante": len([S for S in serie_ok if S["um"] == "(non indicata)"]),
     "um_multiple": len(alert_um_multiple),
-    "soglia_pct": 8, "soglia_alta_pct": 18, "soglia_sospetto_pct": 150,
+    "soglia_cambio_eur": 0.01, "soglia_alta_pct": 18,
     "periodo": {"da": START.isoformat(), "a": END.isoformat()},
     "tracciabilita_sdi_pct": (round(1000 * len([a for a in alert[:MOSTRATI_ALERT]
                                                 if a["sdi_iniziale"] and a["sdi_attuale"]])

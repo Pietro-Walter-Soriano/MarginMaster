@@ -410,7 +410,12 @@ for (const S of serie.values()) {
   const pIni = rIni.eff, pFin = rFin.eff;
   if (!pIni || !pFin) continue;
   const d = (pFin - pIni) / pIni * 100;
-  if (Math.abs(d) < 8) continue;                       // sotto soglia: non e' notizia
+  /* D-100 (08/10): NESSUNA SOGLIA. Fino al 07/10 una serie usciva solo con almeno l'8% fra
+   * prima e ultima fornitura, e oltre il 150% diventava «da verificare» invece di un rincaro.
+   * Walter: «eliminare il limite dell'8% e del 150%, l'alert e' su ogni centesimo, l'utente deve
+   * poter vedere tutto». Ora esce ogni serie il cui prezzo e' cambiato almeno una volta di un
+   * centesimo (la storia qui sotto ha due tappe o piu'), anche se l'ultimo prezzo e' tornato
+   * uguale al primo (4 -> 6 -> 4). Sotto il centesimo e' l'arrotondamento della fattura. */
 
   /* ============ D-048/1 · LA STORIA COMPLETA, NON SOLO I DUE ESTREMI ============
    * Richiesta del committente: "tutte le variazioni che ci sono state, separate da
@@ -444,6 +449,7 @@ for (const S of serie.values()) {
     storia.push({ d: dd, p, fino: dd, n: 1,
                   num: rp.num || null, sdi: rp.sdi || null });
   }
+  if (storia.length < 2) continue;                     // mai cambiato, nemmeno di un centesimo
 
   /* ============ D-048/2 · ATTIVO vs NON PIU' ATTIVO ============
    * Misurato: 272 righe su 400 sono prodotti fermi da oltre un anno. La lista d'azione
@@ -456,13 +462,6 @@ for (const S of serie.values()) {
    * cosi' la vista puo' scriverla invece di farla indovinare. */
   const gg_da_ultimo = Math.round((new Date(AL) - new Date(dFin)) / 86400000);
   const attivo = gg_da_ultimo <= GG_ATTIVO;
-  /* PLAUSIBILITA'. Oltre +/-150% non e' un rincaro di listino: e' un errore di
-   * fatturazione, un cambio di confezione non dichiarato o un articolo diverso con
-   * la stessa descrizione. Chiamarlo "rincaro" manda il cliente a litigare col
-   * fornitore sulla cosa sbagliata: si dichiara "da verificare" e si mostra la prova.
-   * Caso reale: ANELLI E CIUFFI Lepore 4,00 -> 21,70 (+442%) con qty 8 identica e
-   * il calamaro intero dello stesso fornitore fermo a 11,50 EUR/kg. */
-  const sospetto = Math.abs(d) >= 150;
   /* Il confronto dichiarato/pagato si fa sui VALORI CHE VANNO A SCHERMO, cioe' dopo
    * l'arrotondamento, non sui float interni. Misurato: pagato 3,3149 e dichiarato 3,30
    * distano 0,0149 internamente ma a schermo diventano "3,310 -> 3,300", cioe' un
@@ -504,8 +503,9 @@ for (const S of serie.values()) {
     impatto_limitato: limitato,
     impatto_grezzo: limitato ? r2(impGrezzo) : null,
     scostamento_pct: Math.round(d * 10) / 10,
-    severita: sospetto ? "da verificare" : (Math.abs(d) >= 18 ? "alta" : "media"),
-    sospetto_errore: sospetto,
+    /* D-100: niente piu' «da verificare» oltre il 150% (era D-029): un +442% e' un rincaro come
+       gli altri, e la prova (fatture e idSdi dei due estremi) e' sulla riga. Resta «alta» dal 18%. */
+    severita: Math.abs(d) >= 18 ? "alta" : "media",
     righe: S.righe,
     // prova documentale: quantita' e numero fattura dei due estremi del confronto
     /* La quantita' NON entra nel prezzo (vedi `rappr`): viaggia solo come prova
@@ -562,7 +562,8 @@ const alert_meta = {
   serie_um_mancante: serieOK.filter(s => s.um === "(non indicata)").length,
   um_multiple: alert_um_multiple.length,
   righe_scartate: scarti,
-  soglia_pct: 8, soglia_alta_pct: 18, soglia_sospetto_pct: 150,
+  /* D-100: nessuna soglia di variazione; un cambio conta da un centesimo (TOL_CENT) */
+  soglia_cambio_eur: TOL_CENT, soglia_alta_pct: 18,
   /* dichiarata perche' la vista la scrive a schermo: una soglia che il cliente non
    * puo' leggere e' una soglia di cui deve fidarsi sulla parola. */
   tolleranza_dichiarato_eur: TOL_CENT,

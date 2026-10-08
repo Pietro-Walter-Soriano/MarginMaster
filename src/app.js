@@ -1014,9 +1014,6 @@ function serieBench(w, baseManuale, massimo) {
       medio: tot / qty, tot, qty, n: R.length, sopra,
       /* quanto hai speso in piu' rispetto a pagare sempre la base */
       extra: tot - base * qty,
-      /* oltre +150% sulla base (la soglia del sospetto del notturno, D-029) non e' un prezzo piu'
-         alto: e' un'unita' o un articolo diversi. Si dice, e non entra nel totale. */
-      sospetto: ult.p >= base * 2.5,
       max: mx > 0 ? mx : null, sopraMax, extraMax };
   });
   out.senzaUm = senzaUm;

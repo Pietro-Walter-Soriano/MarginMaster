@@ -10,7 +10,7 @@
  *  - tutto il resto: lo stesso articolo (un bicchiere da 200 cc non fa da benchmark a uno da 400,
  *    un gin a un altro gin), ma lo stesso articolo da due fornitori si confronta;
  *  - il benchmark scritto a mano vince e l'automatico resta scritto accanto;
- *  - oltre +150% «da verificare», fuori dal costo extra totale;
+ *  - nessun limite: anche un +2900% e' una riga come le altre, e conta nel costo extra (D-100);
  *  - oltre le prime righe: nascoste, ma la ricerca le trova e «Mostra tutti» le apre;
  *  - in Articoli il campo Benchmark vuoto propone il minimo fra i fornitori.
  */
@@ -144,9 +144,10 @@ w.addEventListener("load", async () => {
 
   /* 5. prezzo anomalo */
   const tv = riga("TOVAGLIOLO 33X33");
-  ok(tv && /da verificare/.test(celle(tv)[4]), "0,02 -> 0,60 (+2900%): «da verificare»");
+  ok(tv && /\+2\.?900,0%/.test(celle(tv)[4]) && !/da verificare/.test(sez.textContent),
+    "0,02 -> 0,60 (+2900%): una riga come le altre, niente «da verificare» (" + (tv && celle(tv)[4]) + ")");
   const desc = sez.querySelector(".sd").textContent;
-  ok(/esclusi i 1 da verificare/.test(desc) || /esclusi i \d+ da verificare/.test(desc), "e il totale del costo extra lo esclude, dicendolo");
+  ok(!/esclusi/.test(desc), "e il costo extra totale la comprende");
 
   /* 6. oltre le prime righe: disegnate solo quando servono */
   const totale = +sez.querySelector(".sez-m").textContent.replace(/\D/g, "");
@@ -165,7 +166,7 @@ w.addEventListener("load", async () => {
   const nasc = righe().filter(tr => tr.hidden);
   ok(trU && trU.hidden && nasc.length === totale - 150 && nasc.every(tr => tr.hasAttribute("data-oltre")),
     "tolta la ricerca, le " + nasc.length + " oltre le prime tornano nascoste");
-  const btn = sez.querySelector("button[data-bench-tutti]");
+  const btn = sez.querySelector("button[data-lunga-tutti]");
   btn.click();
   ok(righe().every(tr => !tr.hidden) && /Mostra solo i primi 150/.test(btn.textContent), "«Mostra tutti» le apre tutte");
   btn.click();
