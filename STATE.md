@@ -1,9 +1,9 @@
-
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
 > Il *perché* sta in `DECISIONS.md` (103 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-08)
+- **UI refresh, feature branch `v0/marginmaster-ui-redesign-a746a491` (non in produzione):** piano `prime-implementation` approvato; shell, token, navigazione drawer accessibile, cruscotto e viste operative/accessi/tracciabilità rinnovati. Nessuna modifica a schema, contratto o logica dati. Seed demo ora usa il bundle canonico; smoke riallineato ai tab e filtri Articoli attuali. Passano `web_guscio`, `smoke`, `check_accessi`, `check_tracciabilita`, `check_confronto`, `check_alert_filtri`; artefatti sintetici rimossi e nessun dato reale toccato. Verifica browser bloccata: preview locale/file non raggiungibile, Playwright assente; nessun server avviato.
 000000. **D-102** (solo client): in Articoli la zona si sceglie accanto al nome dell'articolo (via la lista «Assegna la zona a mano»); Confronto prezzi con una riga per ogni giorno d'acquisto, prezzo solo sotto l'articolo comprato, «vs rif. del …», grafico a tempo vero sotto; clic sul nome = scheda di Articoli (`MEDUZA_APRI_ARTICOLO`). **D-103**: ogni prezzo e ogni punto del grafico apre la sua fattura (scheda nuova, riga evidenziata).
 00000. **D-101** (solo client, contratto `7701f60175bd`): «Variazioni rispetto al prezzo-base» parte dai benchmark scritti a mano (ricerca a meno di maiuscole/spazi, prodotti anche mai variati, quelli senza acquisti elencati); «Prezzi confrontati con il loro valore più basso» usa sempre il minimo fra i fornitori; vista per livelli (macro › categoria › sottocategoria › micro-categoria › zona) lì e in «Tutte le variazioni».
 000. **D-100 in produzione** (`d2acb48`, contratto **`7701f60175bd`**, payload 08/10 10:48, deploy READY): Alert senza soglie — esce ogni serie cambiata di almeno un centesimo, niente «da verificare» oltre il 150%; sezione «Tutte le variazioni di prezzo» (ordinabile, 150 righe alla volta); ricerca unica in cima (prodotto, categoria, fornitore) e categoria cercabile in ogni barra. Peso «tutto» 2,83 MB gzip (era 2,73; limite 4,4).
@@ -49,7 +49,7 @@ git push origin main                                  # codice: pubblica da sé 
 - Accessi: LV2/LV3 non cambiano da soli la password; `?tenant=` accettato da alcune API.
 - **Benchmark (D-098):** «Pasta secca» è una micro-categoria sola (fusilli/penne/spaghetti insieme): spezzarla in formati se il cliente vuole i fusilli contro i fusilli. Il minimo è una riga sola (fragile → p10?).
 - **In attesa di ok:** medie con UM miste (Acquisti, Confronto A/B, quantità Referenze); fix `check_periodo.js`.
-- Check rossi già prima: `check_tabelle`, `check_tracciabilita` (cerca «Tracciabilità» ma `views2.js` la scrive con l'escape à), `smoke.js` (13 schede, incassi tolti con D-076): da riallineare.
+- Check rossi preesistenti: `check_tabelle`; restano in attesa `check_periodo.js` e `check_contratto.js` (timeout). `smoke.js` e `check_tracciabilita.js` riallineati e passano su sintetici.
 - OMBRINA in due regole: decide la posizione. L2 1,4% match sbagliati; `check_contratto.js` senza timeout.
 
 ## Credenziali e note a Walter
@@ -62,4 +62,3 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Domande al cliente — blocco unico
 1. **POS: quale, con che export/API?** ⛔ Senza: niente food cost. 2. **Chi compila le ricette** e la coda L2? 3. **Kg per collo** delle `CT` (serve anche ai kg di polpo). 4. Quota di variabilità (D-013). 5-6. Mastrini e commercialista. 7. Costi condivisi. 8. Scadenza attesa.
-**Trovato nei dati:** Paparella n.54/55 del 07/09, 900 € l'una, stesso proforma n.38 — doppio addebito o rate non dichiarate.

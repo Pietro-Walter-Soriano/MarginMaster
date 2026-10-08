@@ -160,7 +160,7 @@ function mockReqRes(method, url, body) {
 
   /* Verifica TABS in views2.js */
   const v2Src = fs.readFileSync(path.join(ROOT, "src", "views2.js"), "utf8");
-  ok(v2Src.includes('["tracciabilita", "Tracciabilità", "s-tracciabilita"]'), "TABS in views2.js include la tab 'tracciabilita'");
+  ok(/\[\s*"tracciabilita"\s*,\s*"Tracciabilità"\s*,\s*"s-tracciabilita"/.test(v2Src), "TABS in views2.js include la tab 'tracciabilita'");
 
   /* Verifica web_guscio rigenerabile */
   const { appJs } = require(path.join(ROOT, "scripts", "bundle.js"));

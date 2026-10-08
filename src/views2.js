@@ -322,24 +322,41 @@ function applicaCal() {
 
 function setNavOpen(open, restoreFocus) {
   const shell = document.getElementById("app-shell");
+  const sidebar = document.getElementById("app-sidebar");
+  const main = document.querySelector(".app-main");
   const toggle = document.getElementById("nav-toggle");
   const backdrop = document.getElementById("nav-backdrop");
-  if (!shell || !toggle || !backdrop) return;
-  shell.classList.toggle("nav-open", open);
-  document.body.classList.toggle("menu-open", open);
-  toggle.setAttribute("aria-expanded", String(open));
-  toggle.setAttribute("aria-label", open ? "Chiudi navigazione" : "Apri navigazione");
+  if (!shell || !sidebar || !main || !toggle || !backdrop) return;
+  const mobile = window.matchMedia ? window.matchMedia("(max-width:860px)").matches : window.innerWidth <= 860;
+  const drawerOpen = mobile && open;
+  shell.classList.toggle("nav-open", drawerOpen);
+  document.body.classList.toggle("menu-open", drawerOpen);
+  toggle.setAttribute("aria-expanded", String(drawerOpen));
+  toggle.setAttribute("aria-label", drawerOpen ? "Chiudi navigazione" : "Apri navigazione");
   const srLabel = toggle.querySelector(".sr-only");
-  if (srLabel) srLabel.textContent = open ? "Chiudi navigazione" : "Apri navigazione";
-  backdrop.hidden = !open;
-  if (open) {
-    requestAnimationFrame(() => {
-      const current = document.querySelector("#nav [aria-current='page']")
-        || document.querySelector("#nav .nav-item:not([disabled])");
-      if (current) current.focus({ preventScroll: true });
-    });
-  } else if (restoreFocus) {
-    toggle.focus({ preventScroll: true });
+  if (srLabel) srLabel.textContent = drawerOpen ? "Chiudi navigazione" : "Apri navigazione";
+  backdrop.hidden = !drawerOpen;
+  if (drawerOpen) {
+    sidebar.inert = false;
+    sidebar.removeAttribute("aria-hidden");
+    sidebar.setAttribute("role", "dialog");
+    sidebar.setAttribute("aria-modal", "true");
+    const current = sidebar.querySelector("#nav [aria-current='page']")
+      || sidebar.querySelector("#nav .nav-item:not([disabled])")
+      || document.getElementById("nav-close");
+    if (current) current.focus({ preventScroll: true });
+    main.inert = true;
+    main.setAttribute("aria-hidden", "true");
+  } else {
+    main.inert = false;
+    main.removeAttribute("aria-hidden");
+    if (restoreFocus === "page-title") document.getElementById("page-title")?.focus({ preventScroll: true });
+    else if (restoreFocus) toggle.focus({ preventScroll: true });
+    sidebar.inert = mobile;
+    sidebar.removeAttribute("role");
+    sidebar.removeAttribute("aria-modal");
+    if (mobile) sidebar.setAttribute("aria-hidden", "true");
+    else sidebar.removeAttribute("aria-hidden");
   }
 }
 
@@ -380,9 +397,8 @@ function render() {
     b.onclick = () => {
       const mobile = window.matchMedia ? window.matchMedia("(max-width:860px)").matches : window.innerWidth <= 860;
       TAB = b.dataset.t;
-      if (mobile) setNavOpen(false, false);
       render();
-      if (mobile) document.getElementById("page-title").focus();
+      if (mobile) setNavOpen(false, "page-title");
     });
   const bSp = document.getElementById("nav-spente");
   if (bSp) bSp.onclick = () => {
@@ -426,22 +442,44 @@ function render() {
 window.MEDUZA_RENDER = render;
 (function bindNavDrawer() {
   const shell = document.getElementById("app-shell");
+  const sidebar = document.getElementById("app-sidebar");
   const toggle = document.getElementById("nav-toggle");
   const close = document.getElementById("nav-close");
   const backdrop = document.getElementById("nav-backdrop");
-  if (toggle) toggle.addEventListener("click", () => {
+  if (!shell || !sidebar || !toggle || !backdrop) return;
+  setNavOpen(false, false);
+  toggle.addEventListener("click", () => {
     setNavOpen(!shell.classList.contains("nav-open"), false);
   });
   if (close) close.addEventListener("click", () => setNavOpen(false, true));
   if (backdrop) backdrop.addEventListener("click", () => setNavOpen(false, true));
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && shell.classList.contains("nav-open")) {
+    if (!shell.classList.contains("nav-open")) return;
+    if (event.key === "Escape") {
       event.preventDefault();
       setNavOpen(false, true);
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = [...sidebar.querySelectorAll("a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])")]
+      .filter(el => !el.closest("[hidden]") && el.getClientRects().length > 0);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first) {
+      event.preventDefault();
+      close?.focus({ preventScroll: true });
+    } else if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
     }
   });
   window.addEventListener("resize", () => {
-    if (window.innerWidth > 860 && shell.classList.contains("nav-open")) setNavOpen(false, false);
+    const mobile = window.matchMedia ? window.matchMedia("(max-width:860px)").matches : window.innerWidth <= 860;
+    const open = shell.classList.contains("nav-open");
+    setNavOpen(open, mobile && !open && sidebar.contains(document.activeElement));
   });
 })();
 /* Navigazione programmatica: cambia tab e ri-renderizza.

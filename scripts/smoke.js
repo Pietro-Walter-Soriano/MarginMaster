@@ -13,7 +13,18 @@ vc.on("jsdomError", e => errors.push("jsdomError: " + (e.stack || e.message)));
 vc.on("error", (...a) => errors.push("console.error: " + a.join(" ")));
 
 // canvas non è implementato in jsdom: stub minimo di 2d context
-const dom = new JSDOM(html, { runScripts: "dangerously", virtualConsole: vc, pretendToBeVisual: true });
+const dom = new JSDOM(html, {
+  runScripts: "dangerously",
+  virtualConsole: vc,
+  pretendToBeVisual: true,
+  beforeParse(window) {
+    window.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ schede: [], totale: 0, righe: [] }),
+    });
+  },
+});
 const w = dom.window;
 
 function fail(msg) { console.error("FAIL " + msg); process.exitCode = 1; }
@@ -47,11 +58,13 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   w.MEDUZA_RENDER();
 
   const doc = w.document;
-  const tabs = [...doc.querySelectorAll("#nav button")];
-  if (tabs.length !== 13) fail("attesi 13 tab, trovati " + tabs.length);
-  if (tabs[0].dataset.t !== "cockpit") fail("il primo tab deve essere il cockpit, trovato " + tabs[0].dataset.t);
-  // le 4 viste che chiudono la gap analysis sui requisiti del cliente
-  for (const t of ["referenze", "costi", "confronto"]) {
+  const tabs = [...doc.querySelectorAll("#nav button[data-t]")];
+  const tabIds = tabs.map(button => button.dataset.t);
+  if (new Set(tabIds).size !== tabIds.length) fail("ID tab duplicati: " + tabIds.join(", "));
+  if (!tabs.length) fail("nessun tab disponibile");
+  else if (tabs[0].dataset.t !== "cockpit") fail("il primo tab deve essere il cockpit, trovato " + tabs[0].dataset.t);
+  // Le schede core e la tracciabilità restano presenti anche con navigazione raggruppata.
+  for (const t of ["cockpit", "referenze", "costi", "confronto", "tracciabilita"]) {
     if (!tabs.some(b => b.dataset.t === t)) fail("manca il tab '" + t + "'");
   }
   if (tabs.some(b => b.dataset.t === "marketing")) fail("il tab marketing e' fuori contratto: non deve esistere");
@@ -106,7 +119,7 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
     vaiA("cockpit");
 
     const senza = [];
-    for (const t of [...doc.querySelectorAll("#nav button")].map(b => b.dataset.t)) {
+    for (const t of [...doc.querySelectorAll("#nav button[data-t]")].map(b => b.dataset.t)) {
       vaiA(t);
       if (perbox.style.display === "none") senza.push(t);
     }
@@ -118,7 +131,7 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   // ogni tab x ogni periodo
   for (const pk of ["1", "7", "30", "90", "180", "365", "all"]) {
     doc.querySelector("#per button[data-k='" + pk + "']").click();
-    for (const t of [...doc.querySelectorAll("#nav button")].map(b => b.dataset.t)) {
+    for (const t of [...doc.querySelectorAll("#nav button[data-t]")].map(b => b.dataset.t)) {
       doc.querySelector("#nav button[data-t='" + t + "']").click();
       const sec = doc.querySelector("section.on");
       if (!sec) { fail("nessuna section attiva su tab=" + t + " per=" + pk); continue; }
@@ -204,13 +217,14 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   if (/Lancetta su <b>1,0<\/b>/.test(doc.querySelector("#s-cockpit").innerHTML))
     fail("cockpit: legenda ancora sulla vecchia scala di rapporti 0..2");
 
-  // referenze: i 3 livelli di segmentazione chiesti dal cliente
+  // Articoli: ricerca, filtro tassonomico e albero merceologico.
   doc.querySelector("#nav button[data-t='referenze']").click();
-  for (const m of ["categoria", "centro", "piatto"]) {
-    const b = doc.querySelector("#r-mode button[data-m='" + m + "']");
-    if (!b) { fail("manca il selettore referenze mode=" + m); continue; }
-    b.click();
-  }
+  const artSearch = doc.querySelector("#s-referenze input[placeholder^='Cerca prodotto']");
+  const artCategory = doc.querySelector("#s-referenze select[id^='merc-srch-'][id$='-cat']");
+  if (!artSearch) fail("Articoli senza ricerca per prodotto/fornitore/categoria");
+  if (!artCategory || ![...artCategory.options].some(option => option.value.startsWith("cat:")))
+    fail("Articoli senza filtro categoria");
+  if (!doc.querySelector("#s-referenze details[data-macro]")) fail("Articoli senza albero merceologico");
 
   // confronto A/B: 2 finestre di ricerca indipendenti, devono reagire al cambio mese
   doc.querySelector("#nav button[data-t='confronto']").click();
@@ -249,5 +263,5 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
     fail("costi senza la voce 'Tassazione su lavoro' (payload sintetico)");
 
   if (errors.length) fail("errori JS runtime:\n" + errors.join("\n"));
-  if (!process.exitCode) console.log("SMOKE OK — 13 tab x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 3 raggruppamenti acquisti, 3 segmentazioni referenze, 2 finestre A/B, 5 leve, 0 errori JS");
+  if (!process.exitCode) console.log("SMOKE OK — " + tabs.length + " tab navigabili x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 3 raggruppamenti acquisti, ricerca e filtro tassonomico articoli, 2 finestre A/B, 5 leve, 0 errori JS");
 })();

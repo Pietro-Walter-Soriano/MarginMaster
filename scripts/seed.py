@@ -8,7 +8,7 @@ il cliente deve poter aprire il file con doppio click).
 
 Deterministico: seed fisso -> stessa demo ogni volta.
 """
-import json, math, random, datetime as dt, pathlib, sys
+import json, math, random, datetime as dt, pathlib, subprocess, sys
 
 random.seed(20260821)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -556,11 +556,14 @@ out_json.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"
 tpl = (ROOT / "src" / "cruscotto.html").read_text(**UTF8)
 html = tpl.replace("/*__DATA__*/null", json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
-# app layer: app.js (utils+chart) -> views1.js -> views2.js (viste + bootstrap)
-# match.js prima delle viste: espone MEDUZA_MATCH, che le viste usano per la coda.
-app_js = "\n".join((ROOT / "src" / f).read_text(**UTF8)
-                   for f in ("match.js", "app.js", "views1.js", "views3.js",
-                             "cockpit.js", "views2.js"))
+# Usa l'ordine canonico del client condiviso con il guscio autenticato.
+app_js = subprocess.run(
+    ["node", "-e", "const { appJs } = require('./scripts/bundle.js'); process.stdout.write(appJs(process.cwd()));"],
+    cwd=ROOT,
+    check=True,
+    capture_output=True,
+    encoding="utf-8",
+).stdout
 if "/*__APP__*/" not in html:
     sys.exit("ERRORE: placeholder /*__APP__*/ assente in src/cruscotto.html")
 html = html.replace("/*__APP__*/", app_js)

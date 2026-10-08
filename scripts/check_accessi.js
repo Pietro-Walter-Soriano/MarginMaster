@@ -623,6 +623,8 @@ async function modoLocale() {
       const dom = new JSDOM(pag.testo, { runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
         url: "http://127.0.0.1:" + PORTA + "/",
         beforeParse(w) {
+          w.requestAnimationFrame = () => 0;
+          w.cancelAnimationFrame = () => {};
           w.HTMLCanvasElement.prototype.getContext = () => ({
             scale() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {},
             fillText() {}, createLinearGradient: () => ({ addColorStop() {} }), fillRect() {},

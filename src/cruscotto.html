@@ -1562,7 +1562,7 @@ tr.tot td { color: var(--tx); font-weight: 700; background: var(--panel2); }
 </style>
 
 <div class="app-shell" id="app-shell">
-  <aside class="app-sidebar" id="app-sidebar" aria-label="Navigazione del gestionale">
+  <aside class="app-sidebar" id="app-sidebar" aria-label="Navigazione del gestionale" aria-hidden="true" inert>
     <div class="sidebar-brand">
       <img src="/logo-tuka.png" alt="Tuka" class="sidebar-logo">
       <div class="sidebar-brand-copy"><strong>Meduza</strong><span>CONTROLLO DI GESTIONE</span></div>
@@ -1577,7 +1577,7 @@ tr.tot td { color: var(--tx); font-weight: 700; background: var(--panel2); }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
   </aside>
-  <button type="button" id="nav-backdrop" class="nav-backdrop" aria-label="Chiudi navigazione" hidden></button>
+  <div id="nav-backdrop" class="nav-backdrop" aria-hidden="true" hidden></div>
 
   <div class="app-main">
     <div class="wrap">
