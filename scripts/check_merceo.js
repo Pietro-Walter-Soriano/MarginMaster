@@ -474,6 +474,11 @@ const CASI = [
   ["FILETTO SUIN NAZ G450/550 P5 SV", "Carne", "Salumi e suino", "merce"],
   ["LATTERINI IQF BLU MARES 1 KG", "Pesce", "Pesce fresco", "merce"],
   ["PR.CRUDO DOLCE RISERVA FERRARINI ADD.S/O", "Carne", "Salumi e suino", "merce"],
+  /* D-099 (08/10): la mortadella come ripieno non fa salume (trovati nel diff dei gruppi sul reale) */
+  ["CROCCHE' MORTADELLA E PROVOLA PF 25GR 2.5KG DERADO FS", "Pane e prodotti da forno", "Fritti e panificati surgelati", "merce"],
+  ["PANZEROTTINI PREFRIT. ART. KG5 ALLA MORTADELLA RIP.MORTADELLA GR.30", "Pane e prodotti da forno", "Fritti e panificati surgelati", "merce"],
+  ["SPIEDINI MISTI // CARNE VITELLO, MAIALE ,MORTADELLA E WURSTEL", "Carne", "Preparati di carne", "merce"],
+  ["MORTAD.BOL.IGP BEDESCHI 1/2 K3 S/V", "Carne", "Salumi e suino", "merce"],
   ["QUADRI ALLA BRACIOLA 3SSANTI KG0,5X8 CONG.", "Farine e pasta", "Pasta surgelata", "merce"],
   ["RIBEYE ARGENTINA FRIMSA S/V", "Carne", "Bovino", "merce"],
   ["RIBEYE ARGENTINA S/V", "Carne", "Bovino", "merce"],
@@ -941,6 +946,12 @@ const CASI_G = [
   ["MORTADELLA BOLOGNA IGP GRAN RISERVA", "Salumi e suino", "Mortadella"],
   ["MORTADELLA C/PISTACCHIO KG 6", "Salumi e suino", "Mortadella"],
   ["PROSCIUTTO COTTO ALTA QUALITA", "Salumi e suino", "Prosciutto cotto"],
+  /* il serrano e' un crudo, non un iberico: farebbe da benchmark all'iberico */
+  ["JAMON SERRANO G.RISERVA", "Salumi e suino", "Prosciutto crudo"],
+  ["JAMON CEBO DE CAMPO IBERICO G100SV", "Salumi e suino", "Jamon iberico"],
+  ["MORTAD.BOL.IGP BEDESCHI 1/2 K3 S/V", "Salumi e suino", "Mortadella"],
+  ["CROCCHE' MORTADELLA E PROVOLA PF 25GR 2.5KG DERADO FS", "Fritti e panificati surgelati", "Patate fritte e crocche"],
+  ["PANZEROTTINI ROMAGNOLA-MORTADELLA P/FRN GR. 400", "Fritti e panificati surgelati", "Panzerotti"],
 ];
 
 let G = null;
