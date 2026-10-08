@@ -681,17 +681,43 @@
       },
       {
         "sotto": "Salumi e suino",
+        "gruppo": "Jamon iberico",
+        "emoji": "🦵",
+        "any": [
+          "JAMON",
+          "PATA NEGRA",
+          "BELLOTA",
+          "PROSCIUTTO IBERICO",
+          "PROSC IBERICO",
+          "CRUDO IBERICO"
+        ],
+        "nota": "D-098 (08/10): micro-categoria chiesta dal cliente. Sta PRIMA di Prosciutto crudo: un «PROSCIUTTO CRUDO IBERICO» e' un jamon, e con l'ordine inverso lo prenderebbe il crudo. IBERICO da solo no: «SECRETO IBERICO» e «PRESA IBERICA» sono tagli freschi, non prosciutto."
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Mortadella",
+        "emoji": "🥪",
+        "any": [
+          "MORTAD*"
+        ],
+        "nota": "D-098 (08/10): micro-categoria chiesta dal cliente. PRIMA di Prosciutto crudo, che ha il token GRAN RISERVA: «MORTADELLA GRAN RISERVA» finirebbe fra i crudi."
+      },
+      {
+        "sotto": "Salumi e suino",
         "gruppo": "Prosciutto crudo",
         "emoji": "🥓",
         "any": [
           "PROSCIUTTO CRUDO",
           "PROSC CRUDO",
+          "CRUDO",
           "PARMA",
           "PROS DIS",
           "PROSCIUTTO DI PARMA",
           "PROSCIUTTO PARMA",
+          "SAN DANIELE",
           "GRAN RISERVA"
-        ]
+        ],
+        "nota": "D-098 (08/10): il cliente vuole il crudo nazionale qui. «CRUDO NAZIONALE», «PR.CRUDO DOLCE», «CRUDO PARMA» non dicevano PROSCIUTTO CRUDO per intero e finivano in «Altri articoli»: CRUDO da solo (parola intera) li prende tutti. Dentro Salumi e suino CRUDO e' sempre prosciutto; il crudo iberico lo prende prima Jamon iberico."
       },
       {
         "sotto": "Salumi e suino",

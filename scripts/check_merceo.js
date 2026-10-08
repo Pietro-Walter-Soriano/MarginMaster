@@ -930,6 +930,17 @@ const CASI_G = [
   ["KIT CAMPARI SODA", "Monouso e packaging", "Piatti e bicchieri"],
   ["PORTA CAFFE' IN CARTONCINO", "Monouso e packaging", "Contenitori da asporto"],
   ["HENDRICK'S GIN GRAN CABARET CL 70", "Liquori e distillati", "Gin"],
+  /* D-098 (08/10): micro-categorie dei salumi chieste dal cliente. Il crudo nazionale sta nel
+     crudo; il jamon e la mortadella prima del crudo, che altrimenti li prenderebbe (CRUDO,
+     GRAN RISERVA). Il cotto resta cotto. */
+  ["CRUDO NAZIONALE S/O", "Salumi e suino", "Prosciutto crudo"],
+  ["PR.CRUDO DOLCE RISERVA FERRARINI ADD.S/O", "Salumi e suino", "Prosciutto crudo"],
+  ["PROSCIUTTO CRUDO DI PARMA 18 MESI", "Salumi e suino", "Prosciutto crudo"],
+  ["JAMON IBERICO DE BELLOTA", "Salumi e suino", "Jamon iberico"],
+  ["PROSCIUTTO CRUDO IBERICO PATA NEGRA", "Salumi e suino", "Jamon iberico"],
+  ["MORTADELLA BOLOGNA IGP GRAN RISERVA", "Salumi e suino", "Mortadella"],
+  ["MORTADELLA C/PISTACCHIO KG 6", "Salumi e suino", "Mortadella"],
+  ["PROSCIUTTO COTTO ALTA QUALITA", "Salumi e suino", "Prosciutto cotto"],
 ];
 
 let G = null;
