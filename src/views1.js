@@ -1668,6 +1668,23 @@ V.alert = function () {
       const rif = () => CFR_SEL[0] || null;
       const stessaUm = s => { const r = rif(); return !!r && s.unita === r.unita && r.unita !== M2.UM_ND; };
       const ROSSO = "rgba(220,53,53,0.16)", VERDE = "rgba(40,167,80,0.16)";
+      /* un colore per articolo scelto, lo stesso nelle scelte, nella tabella e nel grafico */
+      const COL_CFR = ["#58a6ff", "#f0883e", "#3fb950", "#d2a8ff", "#ff7b72", "#e3b341", "#39c5cf", "#f778ba"];
+      const coloreCfr = i => COL_CFR[i % COL_CFR.length];
+      const puntoCfr = i => "<span style='display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;"
+        + "vertical-align:baseline;background:" + coloreCfr(i) + "'></span>";
+      /* clic sul nome di un articolo (scelte, tabella, legenda): la sua scheda, la stessa di Articoli */
+      const apriCfr = e => {
+        const a = e.target.closest && e.target.closest("[data-cfr-apri]");
+        if (!a) return;
+        e.preventDefault();
+        const s = CFR_SEL[+a.dataset.cfrApri];
+        if (s && window.MEDUZA_APRI_ARTICOLO
+            && !window.MEDUZA_APRI_ARTICOLO({ prodotto: s.prodotto, fornitore: s.fornitore, unita: s.unita }))
+          a.title = "Nel periodo scelto questo articolo non ha acquisti: la scheda non si apre";
+      };
+      res.onclick = apriCfr;
+      tags.onclick = apriCfr;
 
       function aggiornaTags() {
         tags.innerHTML = CFR_SEL.map((s, i) => {
@@ -1677,7 +1694,8 @@ V.alert = function () {
             + "border-radius:14px;font-size:12px" + (assente ? ";opacity:.6" : "") + "'"
             + (assente ? " title='Nessun acquisto con prezzo nel periodo scelto: resta fra le scelte'" : "") + ">"
             + (i === 0 ? "<span class='pill' style='background:var(--acc);color:var(--su-acc,#06101d);font-size:10px'>riferimento</span>" : "")
-            + "<b>" + esc(s.prodotto) + "</b>"
+            + puntoCfr(i) + "<b data-cfr-apri='" + i + "' title='Apri la scheda dell’articolo' style='cursor:pointer;"
+            + "text-decoration:underline dotted;text-underline-offset:3px'>" + esc(s.prodotto) + "</b>"
             + "<span class='p' style='font-size:11px'>" + esc(s.fornitore) + " · </span>"
             + "<span style='font-size:11px" + (altraUm ? ";color:var(--bad);font-weight:700" : ";color:var(--tx3)") + "'>"
             + (altraUm ? "⚠ " : "") + "€/" + esc(s.unita) + "</span>"
@@ -1699,23 +1717,26 @@ V.alert = function () {
           txt: (piu ? "+" : "−") + eur(Math.abs(d), 3) + " (" + (piu ? "+" : "−") + num(Math.abs(d / pr * 100), 1) + "%) vs rif." };
       }
 
-      /* Una colonna per articolo scelto, una riga per ogni data in cui almeno uno cambia prezzo.
-         Basta UN articolo per vedere la sua serie: la prima scelta non resta nascosta in
-         attesa della seconda. */
+      /* ============ IL CONFRONTO, UNA RIGA PER OGNI DATA D'ACQUISTO (08/10, D-102) ============
+         Com'era: una riga per ogni data in cui ALMENO UN articolo cambiava prezzo, e negli altri
+         giorni il prezzo dell'articolo restava scritto (in grigio) accanto: con due articoli si
+         leggeva una data sola con due prezzi, cioe' due fatture lo stesso giorno che non c'erano, e
+         gli acquisti allo stesso prezzo sparivano dentro la tappa. Il cliente: «mostrare tutte le
+         date del periodo, facendo risaltare a quale data appartiene quel prezzo».
+         Ora: una riga per OGNI giorno in cui almeno uno degli articoli e' stato comprato; il
+         prezzo sta solo nella colonna dell'articolo comprato quel giorno (col suo colore), le altre
+         celle restano vuote. Il confronto col riferimento usa il suo prezzo di quel giorno o,
+         se quel giorno non e' stato comprato, l'ultimo pagato prima, e lo dice con la data.
+         Sotto, il grafico: le stesse date, in scala di tempo vera. */
       function aggiornaRis() {
         if (!CFR_SEL.length) { res.innerHTML = ""; return; }
         const r0 = rif();
-        const storie = CFR_SEL.map(s => tappeConfronto(idx.get(s.k)));
-        const date = [...new Set([].concat(...storie.map(st => st.map(t => t.d))))].sort();
-        /* data -> { p, nuova, prima }: `nuova` = quel giorno il prezzo e' cambiato (o e' il primo);
-           negli altri giorni vale l'ultimo prezzo pagato, mostrato in grigio. */
-        const idxP = storie.map(st => {
-          const m = {};
-          st.forEach((t, j) => { m[t.d] = { p: t.p, nuova: true, prima: j ? st[j - 1].p : null }; });
-          let last = null;
-          date.forEach(d => { if (m[d]) last = m[d].p; else if (last != null) m[d] = { p: last, nuova: false, prima: null }; });
-          return m;
-        });
+        /* un punto per giorno d'acquisto, come il grafico di Articoli (prezziPerGiorno) */
+        const punti = CFR_SEL.map(s => { const x = idx.get(s.k); return x && x.righe.length ? M2.prezziPerGiorno(x.righe) : []; });
+        const date = [...new Set([].concat(...punti.map(pp => pp.map(q => q.d))))].sort();
+        const perData = punti.map(pp => new Map(pp.map((q, j) => [q.d, { q, prima: j ? pp[j - 1] : null }])));
+        /* il prezzo del riferimento a una data: quel giorno, o l'ultimo prima */
+        const rifA = d => { let u = null; for (const q of punti[0]) { if (q.d > d) break; u = q; } return u; };
         const altre = CFR_SEL.filter((s, i) => i > 0 && !stessaUm(s));
         let h = "";
         if (altre.length || (r0.unita === M2.UM_ND && CFR_SEL.length > 1))
@@ -1730,36 +1751,47 @@ V.alert = function () {
         if (!date.length)
           return void (res.innerHTML = h + "<div class='sd'>Nel periodo scelto gli articoli selezionati non hanno acquisti con un prezzo.</div>");
 
+        h += "<div class='sd sm' style='margin-bottom:6px'><b>" + num(date.length) + (date.length === 1 ? " data" : " date")
+          + " d'acquisto</b> dal " + esc(dIT(date[0])) + " al " + esc(dIT(date[date.length - 1]))
+          + ". In ogni riga il prezzo c'è solo sotto l'articolo comprato quel giorno; le celle vuote sono giorni "
+          + "in cui quell'articolo non è stato comprato. Clic sul nome di un articolo per aprirne la scheda.</div>";
+
         const th = "<th>Data</th>" + CFR_SEL.map((s, i) => {
           const altraUm = i > 0 && !stessaUm(s);
-          return "<th" + (altraUm ? " style='color:var(--bad)'" : "") + ">" + esc(s.prodotto)
+          return "<th" + (altraUm ? " style='color:var(--bad)'" : "") + ">" + puntoCfr(i)
+            + "<a href='#' data-cfr-apri='" + i + "' title='Apri la scheda dell’articolo' style='color:inherit;"
+            + "text-decoration:underline dotted;text-underline-offset:3px'>" + esc(s.prodotto) + "</a>"
             + "<div class='p sm'" + (altraUm ? " style='color:var(--bad);font-weight:700'" : "") + ">" + esc(s.fornitore)
             + " · " + (altraUm ? "⚠ " : "") + "€/" + esc(s.unita)
             + (i === 0 ? " · riferimento" : altraUm ? " · unità diversa dal riferimento" : "")
-            + (storie[i].length ? "" : " · nessun acquisto nel periodo") + "</div></th>";
+            + " · " + (punti[i].length ? num(punti[i].length) + (punti[i].length === 1 ? " acquisto" : " acquisti")
+              : "nessun acquisto nel periodo") + "</div></th>";
         }).join("");
-        const trs = date.map(d => "<tr><td data-lab='Data'><span class='p'>" + esc(dIT(d)) + "</span></td>"
-          + idxP.map((m, i) => {
+        const trs = date.map((d, ri) => "<tr" + (ri % 2 ? " style='background:var(--panel)'" : "") + ">"
+          + "<td data-lab='Data' style='white-space:nowrap'><b>" + esc(dIT(d)) + "</b></td>"
+          + perData.map((m, i) => {
             const lab = " data-lab='" + esc(CFR_SEL[i].prodotto) + "'";
-            const c = m[d];
-            if (!c) return "<td" + lab + "><span class='p'>—</span></td>";
-            /* la freccia: rispetto al prezzo precedente dello STESSO articolo */
+            const c = m.get(d);
+            if (!c) return "<td" + lab + " data-cfr-vuota><span class='p' style='opacity:.3'>·</span></td>";
+            /* la freccia: rispetto all'acquisto precedente dello STESSO articolo */
             let freccia = "";
-            if (c.nuova && c.prima != null && Math.abs(c.p - c.prima) >= 0.0005) {
-              const su = c.p > c.prima;
-              freccia = " <span class='" + (su ? "dn" : "up") + "' title='rispetto al prezzo precedente: "
-                + (su ? "+" : "−") + num(Math.abs((c.p - c.prima) / c.prima * 100), 1) + "%'>" + (su ? "▲" : "▼") + "</span>";
+            if (c.prima && Math.abs(c.q.p - c.prima.p) >= 0.0005) {
+              const su = c.q.p > c.prima.p;
+              freccia = " <span class='" + (su ? "dn" : "up") + "' title='rispetto all’acquisto del " + esc(dIT(c.prima.d)) + ": "
+                + (su ? "+" : "−") + num(Math.abs((c.q.p - c.prima.p) / c.prima.p * 100), 1) + "%'>" + (su ? "▲" : "▼") + "</span>";
             }
             let sotto = "", bg = "";
-            const cr = idxP[0][d];
-            if (i > 0 && stessaUm(CFR_SEL[i]) && cr) {
-              const x = diffRif(c.p, cr.p);
-              sotto = "<div class='sm" + (x.cls ? " " + x.cls : "") + "' style='font-weight:600'>" + x.txt + "</div>";
+            const cr = i > 0 && stessaUm(CFR_SEL[i]) ? rifA(d) : null;
+            if (cr) {
+              const x = diffRif(c.q.p, cr.p);
+              sotto = "<div class='sm" + (x.cls ? " " + x.cls : "") + "' style='font-weight:600'>" + x.txt
+                + (cr.d !== d ? " <span class='p' style='font-weight:400'>del " + esc(dIT(cr.d)) + "</span>" : "") + "</div>";
               bg = x.bg;
             }
-            return "<td" + lab + (bg ? " style='background:" + bg + "'" : "") + ">"
-              + (c.nuova ? "<b>" + eur(c.p, 3) + "</b>" : "<span class='p' title='nessun acquisto quel giorno: vale l’ultimo prezzo pagato'>"
-                + eur(c.p, 3) + "</span>") + freccia + sotto + "</td>";
+            return "<td" + lab + " style='border-left:3px solid " + coloreCfr(i) + (bg ? ";background:" + bg : "") + "'>"
+              + "<b>" + eur(c.q.p, 3) + "</b>" + freccia
+              + (c.q.n > 1 ? " <span class='p sm' title='più righe quel giorno: vale la riga che copre metà della merce'>(" + c.q.n + " righe)</span>" : "")
+              + sotto + "</td>";
           }).join("") + "</tr>").join("");
         /* in fondo: il prezzo medio del periodo (spesa / quantita'), anche lui contro il riferimento */
         const medio = s => { const x = idx.get(s.k); if (!x || !x.righe.length) return null;
@@ -1776,13 +1808,109 @@ V.alert = function () {
           }
           return "<td" + lab + (bg ? " style='background:" + bg + "'" : "") + "><b>" + eur(p, 3) + "</b>" + sotto + "</td>";
         }).join("") + "</tr>";
-        res.innerHTML = h + "<div class='tw'><table class='rsp'><thead><tr>" + th + "</tr></thead><tbody>" + trs
+        /* il grafico: solo gli articoli nell'unita' del riferimento (un €/PZ su una scala di €/KG mente) */
+        const inGraf = CFR_SEL.map((s, i) => i === 0 || stessaUm(s));
+        const fuori = CFR_SEL.filter((s, i) => !inGraf[i]);
+        res.innerHTML = h + "<div class='tw'><table class='rsp cfr-t'><thead><tr>" + th + "</tr></thead><tbody>" + trs
           + "</tbody><tfoot>" + tf + "</tfoot></table></div>"
           + "<div class='sd sm' style='margin-top:6px'><span class='dn'>■ Rosso</span> = costa di più, "
-          + "<span class='up'>■ verde</span> = costa di meno. Colore della cella: rispetto al <b>riferimento</b> "
-          + "(la prima scelta), solo nella stessa unità. Freccia <span class='dn'>▲</span><span class='up'>▼</span>: "
-          + "rispetto al prezzo precedente dello stesso articolo. In grigio: nessun acquisto quel giorno, vale "
-          + "l'ultimo prezzo pagato.</div>";
+          + "<span class='up'>■ verde</span> = costa di meno, rispetto al <b>riferimento</b> (la prima scelta) quel giorno "
+          + "o, se quel giorno non è stato comprato, al suo ultimo prezzo prima (scritto fra parentesi); solo nella stessa "
+          + "unità. Freccia <span class='dn'>▲</span><span class='up'>▼</span>: rispetto all'acquisto precedente dello "
+          + "stesso articolo.</div>"
+          + "<div style='margin:16px 0 4px;font-size:12px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
+          + "ANDAMENTO DEI PREZZI · €/" + esc(r0.unita === M2.UM_ND ? "UM n.d." : r0.unita) + "</div>"
+          + "<div style='position:relative'><canvas id='" + cfrId + "-graf' style='width:100%;display:block'></canvas>"
+          + "<div id='" + cfrId + "-gtt' style='display:none;position:absolute;pointer-events:none;"
+          + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);border-radius:6px;padding:5px 10px;"
+          + "font-size:12px;white-space:nowrap;z-index:10'></div></div>"
+          + "<div style='display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12px'>"
+          + CFR_SEL.map((s, i) => inGraf[i] && punti[i].length ? "<span>" + puntoCfr(i)
+            + "<a href='#' data-cfr-apri='" + i + "' style='color:inherit;text-decoration:underline dotted;text-underline-offset:3px'>"
+            + esc(s.prodotto) + "</a> <span class='p'>" + esc(s.fornitore) + "</span></span>" : "").join("") + "</div>"
+          + (fuori.length ? "<div class='sd sm' style='margin-top:4px'>Fuori dal grafico perché in un'altra unità: "
+            + fuori.map(s => "<b>" + esc(s.prodotto) + "</b> (€/" + esc(s.unita) + ")").join(", ") + ".</div>" : "")
+          + "<div class='sd sm' style='margin-top:4px'>Un punto per ogni giorno d'acquisto, alla sua data vera: la "
+          + "distanza fra due punti è il tempo passato. Passa sopra un punto per data, prezzo e fornitore.</div>";
+        graficoCfr(punti, inGraf);
+      }
+
+      /* Il grafico del confronto: tempo in ascissa (in scala vera), prezzo in ordinata; un colore per
+         articolo, lo stesso della tabella. Si ridisegna da solo al cambio di tema (__ridisegna). */
+      function graficoCfr(punti, inGraf) {
+        const cv = document.getElementById(cfrId + "-graf"), tt = document.getElementById(cfrId + "-gtt");
+        if (!cv) return;
+        const serie = punti.map((pp, i) => ({ i, pp })).filter(o => inGraf[o.i] && o.pp.length);
+        if (!serie.length) return;
+        const tm = d => new Date(d + "T12:00:00").getTime();
+        let t0 = Infinity, t1 = -Infinity, vmin = Infinity, vmax = -Infinity;
+        for (const o of serie) for (const q of o.pp) {
+          const x = tm(q.d);
+          if (x < t0) t0 = x; if (x > t1) t1 = x;
+          if (q.p < vmin) vmin = q.p; if (q.p > vmax) vmax = q.p;
+        }
+        if (t1 - t0 < 864e5) { t0 -= 3 * 864e5; t1 += 3 * 864e5; }
+        if (vmax - vmin < 1e-9) { const d = Math.max(vmax * 0.05, 0.01); vmin -= d; vmax += d; }
+        /* passo "tondo" (1, 2, 2,5, 5 per una potenza di 10) e quattro o cinque tacche, come Articoli */
+        const pad = (vmax - vmin) * 0.08, lo0 = Math.max(0, vmin - pad), hi0 = vmax + pad;
+        let passo = 0, tacche = 4, dec = 2, lo = lo0;
+        for (let e = Math.floor(Math.log10((hi0 - lo0) / 5)), k = 0; !passo && k < 12; e++, k++)
+          for (const m of [1, 2, 2.5, 5]) {
+            const st = m * Math.pow(10, e), a = Math.floor(lo0 / st + 1e-9) * st;
+            const q = a + 4 * st >= hi0 - 1e-12 ? 4 : a + 5 * st >= hi0 - 1e-12 ? 5 : 0;
+            if (q) { passo = st; tacche = q; lo = a; dec = Math.min(4, Math.max(2, -e + (m === 2.5 ? 1 : 0))); break; }
+          }
+        if (!passo) { passo = (hi0 - lo0) / 4; lo = lo0; }
+        const hi = lo + tacche * passo;
+        const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 600, H = 240;
+        const pl = 58, pr = 14, pt = 12, pb = 30, iw = W - pl - pr, ih = H - pt - pb;
+        const X = d => pl + (tm(d) - t0) / (t1 - t0) * iw, Y = v => pt + ih - (v - lo) / (hi - lo) * ih;
+        const c = cv.getContext("2d");
+        const dipingi = function () {
+          cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px"; c.scale(dpr, dpr);
+          c.strokeStyle = M2.colTema("--cv-griglia", "#232c37"); c.fillStyle = M2.colTema("--cv-testo", "#6b7885");
+          c.font = "10px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
+          for (let g = 0; g <= tacche; g++) {
+            const v = lo + passo * g, y = Math.round(Y(v)) + .5;
+            c.beginPath(); c.moveTo(pl, y); c.lineTo(W - pr, y); c.stroke();
+            c.textAlign = "right"; c.textBaseline = "middle";
+            c.fillText(v.toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec }), pl - 6, y);
+          }
+          /* sei date in ascissa, in scala di tempo */
+          c.textAlign = "center"; c.textBaseline = "top";
+          for (let k = 0; k <= 5; k++) {
+            const x = pl + iw * k / 5, d = new Date(t0 + (t1 - t0) * k / 5);
+            const z = n => String(n).padStart(2, "0");
+            c.fillText(z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + String(d.getFullYear()).slice(2), x, pt + ih + 8);
+          }
+          for (const o of serie) {
+            c.strokeStyle = coloreCfr(o.i); c.fillStyle = coloreCfr(o.i); c.lineWidth = o.i === 0 ? 2.5 : 2;
+            c.beginPath();
+            o.pp.forEach((q, j) => j ? c.lineTo(X(q.d), Y(q.p)) : c.moveTo(X(q.d), Y(q.p)));
+            c.stroke();
+            for (const q of o.pp) { c.beginPath(); c.arc(X(q.d), Y(q.p), 3.5, 0, Math.PI * 2); c.fill(); }
+          }
+        };
+        dipingi();
+        cv.__ridisegna = dipingi;
+        /* il punto piu' vicino al puntatore (entro 14 px): data, articolo, prezzo, fornitore */
+        cv.onmousemove = e => {
+          if (!tt) return;
+          const b = cv.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+          let best = null, bd = 14 * 14;
+          for (const o of serie) for (const q of o.pp) {
+            const dx = X(q.d) - mx, dy = Y(q.p) - my, dd = dx * dx + dy * dy;
+            if (dd < bd) { bd = dd; best = { o, q }; }
+          }
+          if (!best) { tt.style.display = "none"; return; }
+          const s = CFR_SEL[best.o.i];
+          tt.innerHTML = puntoCfr(best.o.i) + "<b>" + esc(dIT(best.q.d)) + "</b> · " + esc(s.prodotto)
+            + " · <b>" + eur(best.q.p, 3) + "</b>/" + esc(s.unita) + " <span class='p'>" + esc(s.fornitore) + "</span>";
+          tt.style.display = "block";
+          tt.style.left = Math.min(Math.max(0, X(best.q.d) - 60), Math.max(0, W - 260)) + "px";
+          tt.style.top = Math.max(0, Y(best.q.p) - 34) + "px";
+        };
+        cv.onmouseleave = () => { if (tt) tt.style.display = "none"; };
       }
 
       /* La lista sotto la barra: TUTTI gli articoli che corrispondono, a blocchi di CFR_PAGINA

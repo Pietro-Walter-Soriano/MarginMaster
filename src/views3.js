@@ -22,6 +22,33 @@ const RO_PRM = PUO_PRM ? "" : " readonly";
    centro x categoria menu e i due grafici del menu, su richiesta del cliente. Leggevano
    D.referenze, che sui dati veri e' vuoto finche' non arriva il POS (D3): erano sezioni
    vuote. Quando il POS ci sara', il codice e' nella storia di git prima di questo commit. */
+/* Indice piatto delle referenze del periodo, con il loro posto nell'albero: lo usano Articoli e la
+   scheda aperta da fuori (MEDUZA_APRI_ARTICOLO). Ogni referenza ricorda la sua posizione (`_i`):
+   filtro fornitore e A→Z leggono nome e fornitori dal dato, non da attributi di testo. */
+function indiceArticoli(macro) {
+  const indice = [];
+  for (const m of macro) for (const c of m.cats) for (const s of c.subs)
+    /* Per gruppo, cosi' ogni referenza sa in che gruppo (e zona, D-089) sta: il dettaglio la
+       mostra nel percorso e il filtro "sotto-sotto-categoria" la ritrova. */
+    for (const g of s.grps) for (const rf of g.refs) {
+      rf._i = indice.length;
+      indice.push({
+        nome: rf.k,
+        fornitori: rf.fornitori || [],
+        descForn: rf.descForn || null,
+        macro: m.k,  emoMacro: M.emoMacro(m.k) || "",
+        cat:  c.k,   emoCat:   M.emoCat(c.k)   || "",
+        sub:  s.k,   emoSub:   M.emoSub(s.k)   || "",
+        grp:  g.k,   emoGrp:   g.k == null ? "" : (M.emoGrp(g.k) || ""),
+        zona: rf.zona == null ? null : rf.zona,
+        qty: rf.qty,
+        unita: rf.unita || "",
+        tot: rf.tot,
+        prezzi: rf.prezzi || [],
+      });
+    }
+  return indice;
+}
 V.referenze = function () {
   const r = M.range(0);
   const mb = merceoBlock(r);
@@ -50,9 +77,11 @@ V.referenze = function () {
   }};
 };
 
-/* ======================================== ZONA ASSEGNATA A MANO (D-090) */
-/* Una tendina per ogni descrizione + fornitore di «Categoria non riconosciuta» (e per quelle gia'
-   assegnate a mano, per cambiarle o toglierle). Il salvataggio passa da /api/prezzi_base, che
+/* ======================================== ZONA ASSEGNATA A MANO (D-090, D-102) */
+/* Una tendina accanto al nome di ogni articolo di «Categoria non riconosciuta» (e di quelli gia'
+   assegnati a mano, per cambiarli o toglierli): dall'08/10 non c'e' piu' la lista ripetuta sotto,
+   «Assegna la zona a mano» (richiesta del cliente). Un articolo puo' raccogliere piu' descrizioni
+   e fornitori: la scelta li assegna tutti insieme. Il salvataggio passa da /api/prezzi_base, che
    controlla permesso e zona; la memoria del browser segue `scritto`. Dopo il salvataggio la
    pagina si ridisegna (la riga cambia zona, i totali si spostano) e il ramo su cui si stava
    lavorando si riapre: assegnarne venti non deve voler dire riaprire l'albero venti volte. */
@@ -70,7 +99,7 @@ function agganciaZone(card, coppie) {
     if (st) st.textContent = "salvo…";
     fetch("/api/prezzi_base", {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ zone: [{ gruppo: x.gruppo, descrizione: x.descrizione, fornitore: x.fornitore, zona }] }),
+      body: JSON.stringify({ zone: x.righe.map(c => ({ gruppo: x.gruppo, descrizione: c.descrizione, fornitore: c.fornitore, zona })) }),
     }).then(function (r) {
       if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
       return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
@@ -101,31 +130,6 @@ function riapriZona(card) {
       if (p === card) break;
     }
 }
-/* Le righe assegnabili di una zona: tutte in «Categoria non riconosciuta», solo quelle messe a
-   mano nelle altre. Ogni tendina porta l'indice della sua coppia in `coppie`, non il testo:
-   descrizioni con apostrofi e virgolette non passano da un attributo. */
-function tabZone(z, g, s, c, coppie) {
-  const righe = z.nd ? z.coppie : z.coppie.filter(x => x.man);
-  if (!righe.length || !g.zoneAmmesse.length) return "";
-  const titolo = z.nd
-    ? "Assegna la zona a mano: la scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore"
-    : "✋ Assegnate a mano: si possono cambiare o togliere";
-  return "<div class='hint' style='margin:10px 0 4px'>" + esc(titolo) + "</div>"
-    + tbl(["Descrizione in fattura", "Fornitore", "Quantità e spesa", "Zona"], righe.map(x => {
-      const i = coppie.length;
-      coppie.push({ gruppo: g.k, descrizione: x.descrizione, fornitore: x.fornitore, cat: c.k, sub: s.k, zona: z.k });
-      const opz = (z.nd ? "<option value=''>— scegli —</option>" : "")
-        + g.zoneAmmesse.map(k => "<option value='" + esc(k) + "'" + (!z.nd && k === z.k ? " selected" : "") + ">"
-          + esc(k) + "</option>").join("")
-        + (z.nd ? "" : "<option value='" + ZONA_TOGLI + "'>Togli: torna in «" + esc(M.ZONA_ND || "") + "»</option>");
-      return { c: [esc(x.descrizione), esc(x.fornitore || "n/d"),
-        qtaTxt(x.qta) + eur(x.tot),
-        "<select data-zi='" + i + "'" + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
-          + " style='font:inherit;font-size:12px'>" + opz + "</select>"
-          + " <span class='p sm' data-zi-st></span>"] };
-    }));
-}
-
 /* ================================= UNITA' DI MISURA ASSEGNATA A MANO (D-093) */
 /* Sottocategoria di lavoro dentro Non classificato: i prodotti food & beverage la cui fattura
    non dice l'unita' (UM vuota o «N/D»), su tutte le fatture. Non e' una categoria merceologica: le righe restano
@@ -258,39 +262,12 @@ function merceoBlock(r) {
   const macro = M.merceoPerMacro(cats);
 
   /* Indice piatto di tutte le referenze con posizione gerarchica + emoji */
-  const indice = [];
+  const indice = indiceArticoli(macro);
   /* Le coppie descrizione + fornitore con una tendina di zona (D-090), per indice */
   const coppieZona = [];
   /* ...e quelle con una tendina dell'unita' di misura (D-093) */
   const coppieUnita = [];
   const senzaUm = M.haSenzaUnita ? M.haSenzaUnita() : false;
-  for (const m of macro) {
-    for (const c of m.cats) {
-      for (const s of c.subs) {
-        /* Per gruppo, cosi' ogni referenza sa in che gruppo (e zona, D-089) sta: il dettaglio
-           la mostra nel percorso e il filtro "sotto-sotto-categoria" la ritrova. */
-        for (const g of s.grps) for (const rf of g.refs) {
-          /* La riga di tabella porta questa posizione come `data-i`: filtro fornitore e
-             A→Z leggono nome e fornitori dal dato, non da attributi di testo. */
-          rf._i = indice.length;
-          indice.push({
-            nome: rf.k,
-            fornitori: rf.fornitori || [],
-            descForn: rf.descForn || null,
-            macro: m.k,  emoMacro: M.emoMacro(m.k) || "",
-            cat:  c.k,   emoCat:   M.emoCat(c.k)   || "",
-            sub:  s.k,   emoSub:   M.emoSub(s.k)   || "",
-            grp:  g.k,   emoGrp:   g.k == null ? "" : (M.emoGrp(g.k) || ""),
-            zona: rf.zona == null ? null : rf.zona,
-            qty: rf.qty,
-            unita: rf.unita || "",
-            tot: rf.tot,
-            prezzi: rf.prezzi || [],
-          });
-        }
-      }
-    }
-  }
 
   const sid   = "merc-srch-" + (Math.random() * 1e9 | 0);
   const sugId = sid + "-sug";
@@ -372,13 +349,7 @@ function merceoBlock(r) {
   /* Modale dettaglio prodotto: overlay fisso a tutto schermo. FUORI dalla sezione (30/09): il
      contenuto di un <details> chiuso non si disegna, overlay fisso compreso, e un'apertura
      da fuori sembrerebbe un clic andato a vuoto. */
-  const modale = "<div id='" + resId + "' style='display:none;position:fixed;inset:0;z-index:9000;"
-    + "background:rgba(0,0,0,0.72);overflow-y:auto'>"
-    + "<div id='" + resId + "-inner' style='position:relative;margin:48px auto 48px;"
-    + "max-width:760px;width:calc(100% - 32px);padding:28px 28px 24px;"
-    + "background:var(--panel2,#151b23);border:1px solid var(--acc,#58a6ff);"
-    + "border-radius:10px'></div>"
-    + "</div>";
+  const modale = modaleScheda(resId);
 
   let ncFatto = false;
   for (const m of macro) {
@@ -441,7 +412,7 @@ function merceoBlock(r) {
               + qtaTxt(z.qta) + num(z.n) + " righe</span></span>"
               + "<span>" + eur(z.tot) + " · "
               + pct(g.tot ? z.tot / g.tot * 100 : null) + " del gruppo</span></summary>"
-              + refTbl(z.refs) + tabZone(z, g, s, c, coppieZona) + "</details>";
+              + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
           }
           h += "</details>";
         }
@@ -670,16 +641,6 @@ function merceoAfter(mb) {
     };
   }
 
-  function breadcrumb(x) {
-    const pm = (e, t) => (e ? e + "\u00a0" : "") + esc(t);
-    return "<span style='font-size:12px;color:var(--tx2)'>"
-      + pm(x.emoMacro, x.macro) + " \u203a "
-      + pm(x.emoCat, x.cat) + " \u203a "
-      + pm(x.emoSub, x.sub)
-      + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.grp) : "")
-      + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
-  }
-
   /* Pannello dettaglio referenza: usato sia dalla ricerca autocomplete sia dal click
      sulle righe della tabella. Accetta un oggetto x dall'indice merceo. */
   function mostra(x) {
@@ -688,563 +649,9 @@ function merceoAfter(mb) {
     _mostraPannello(x);
   }
 
-  function _mostraPannello(x) {
-    const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
-    const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
-    const um0   = x.unita || "";
-    const totStr = x.tot.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
-    const qtyStr = x.qty.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + (um0 ? "\u00a0" + um0 : "");
+  /* la scheda vive fuori (schedaArticolo): qui le si passa il contenitore di Articoli */
+  function _mostraPannello(x) { schedaArticolo(x, { res, inner: resInner, id: mb.resId, chiudi: chiudiOverlay }); }
 
-    /* Prezzi pagati nel periodo (D-065), sull'unita' con la spesa piu' alta e con i filtri
-       delle serie del notturno (resi, omaggi e righe senza quantita' fuori). */
-    const PX = x.prezzi || [];
-    const px = PX[0] || null;
-    /* Storico prezzi (D-066): le STESSE righe dei quattro prezzi, quindi il periodo scelto,
-       la stessa unita' e tutti i fornitori della referenza. Prima leggeva tutta la storia da
-       D.acquisti, del solo primo fornitore e con le note di credito dentro: il grafico non
-       seguiva il periodo e i suoi estremi non erano il massimo e il minimo della scheda. */
-    const serie = px ? M.prezziPerGiorno(px.righe || []) : [];
-    const R = M.range(0);
-
-    /* Benchmark e promemoria strutturato */
-    const B = window._MEDUZA_BASE;
-    const baseK    = x.nome + "|" + forn0 + "|" + um0;
-    const baseVal  = B ? B.get(baseK)    : "";
-    const notaArr  = B ? B.getNota(baseK): [];
-    const baseNum  = baseVal ? parseFloat(baseVal.replace(",", ".")) : null;
-    /* I quattro prezzi (D-065) stanno su `px`, calcolato sopra. Il vecchio "prezzo medio"
-       era spesa ÷ quantita' su TUTTE le righe: con righe in KG e in PZ divideva per chili
-       piu' pezzi. Qui le altre unita' si dichiarano, non si mescolano.
-       BENCHMARK AUTOMATICO (D-098, prima solo frutta e verdura): il prezzo piu' basso pagato nel
-       periodo per lo stesso prodotto fra tutti i fornitori — micro-categoria e zona per il cibo a
-       peso o a volume, stesso articolo per il resto (`serieBench` in app.js). Sta nel campo come
-       proposta e i prezzi ci si confrontano; non si salva in prezzi_base: e' un calcolo del periodo,
-       non una scelta del cliente. Quello scritto a mano vince. Senza unita' niente benchmark: il
-       minimo potrebbe essere un prezzo al pezzo contro dei chili. */
-    const auto = px && px.unita !== M.UM_ND && M.benchDi ? M.benchDi(px.righe || [], R) : null;
-    const piuForn = x.fornitori && x.fornitori.length > 1;
-    const umPx = px ? "/" + (px.unita === M.UM_ND ? "UM n.d." : esc(px.unita)) : "";
-    /* il benchmark e' scritto nell'unita' della referenza: vale sui prezzi solo se e' quella dei prezzi */
-    const baseGraf = baseNum > 0 && px && M.umNorm(um0) === px.unita ? baseNum : null;
-    /* quello con cui si confrontano i quattro prezzi: il tuo, o l'automatico se non ne hai scritto uno */
-    const baseRif = baseGraf || (baseNum > 0 ? null : auto ? auto.p : null);
-    const autoInp = auto && !(baseNum > 0) && M.umNorm(um0) === px.unita ? auto : null;
-    const sulB = p => {
-      if (!baseRif || Math.abs(p - baseRif) <= 0.005) return "";
-      const d = (p - baseRif) / baseRif * 100;
-      return " <span class='" + (d > 0 ? "dn" : "up") + "' style='font-size:11px'>" + (d > 0 ? "+" : "−")
-        + num(Math.abs(d), 1) + "% sul benchmark</span>";
-    };
-    const quando = pt => "<div style='font-size:11px;color:var(--tx2)'>" + esc(dIT(pt.d))
-      + (piuForn ? " · " + esc(pt.f) : "") + "</div>";
-    const pxHtml = !px
-      ? lbl("PREZZI PAGATI", "<span style='color:var(--tx2)'>n/d</span>")
-      : lbl("PREZZO MASSIMO €" + umPx, "<b>" + eur(px.max.p, 3) + "</b>" + sulB(px.max.p) + quando(px.max))
-        + lbl("PREZZO MINIMO €" + umPx, "<b>" + eur(px.min.p, 3) + "</b>"
-          + (baseRif && Math.abs(px.min.p - baseRif) <= 0.005 ? " <span style='font-size:11px;color:var(--tx2)'>= benchmark</span>"
-            : sulB(px.min.p)) + quando(px.min))
-        + lbl("PREZZO MEDIO €" + umPx, eur(px.medio, 3) + sulB(px.medio))
-        + lbl("ULTIMO PREZZO €" + umPx, "<b>" + eur(px.ult.p, 3) + "</b>" + sulB(px.ult.p) + quando(px.ult));
-    /* Da dove viene l'automatico: chi l'ha fatturato, quando, e contro quanti fornitori */
-    const nF = n => num(n) + (n === 1 ? " fornitore" : " fornitori");
-    const autoNota = !auto ? "" : " Benchmark automatico <b>" + eur(auto.p, 3) + umPx + "</b>: il prezzo più basso "
-      + "pagato nel periodo " + (auto.gruppo ? "in «" + esc(auto.nome) + "» fra " + nF(auto.nForn)
-        : "per questo articolo" + (auto.nForn > 1 ? " fra " + nF(auto.nForn) : ""))
-      + " (" + esc(auto.desc) + ", " + esc(auto.f) + ", " + esc(dIT(auto.d)) + ")."
-      + (baseNum > 0 ? " Vale il benchmark che hai scritto." : " Se scrivi un benchmark vale quello.");
-    const pxNota = !px ? "" : "<div style='font-size:11px;color:var(--tx2);margin:-6px 0 12px'>"
-      + "Prezzi pagati nel periodo scelto, su " + num(px.n) + " rig" + (px.n === 1 ? "a" : "he")
-      + (px.unita === M.UM_ND ? " senza unità di misura" : " in " + esc(px.unita))
-      + (PX.length > 1 ? " (escluse " + PX.slice(1).map(b => num(b.n) + " in "
-          + (b.unita === M.UM_ND ? "UM n.d." : esc(b.unita))).join(", ") + ": unità diverse non si confrontano)" : "")
-      + "." + autoNota
-      + "</div>";
-    const inpId2   = "rpan-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
-    const notaIdPfx = "rpan-nota-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 72);
-    /* Unita' proposta al promemoria (D-064): quella di riferimento del prodotto (FOOD KG,
-       BEVERAGE LT, eccezioni del cliente), non piu' KG per tutti. Il Benchmark qui sopra
-       resta sull'UM della fattura, perche' si confronta con quei prezzi. */
-    const umRif = (M.unitaRif && M.unitaRif((x.descForn && x.descForn[forn0]) || x.nome, forn0, x.macro)) || "KG";
-    /* Data di default: oggi in formato gg/mm/aaaa */
-    const oggi = (function () {
-      const d = new Date(); const z = n => String(n).padStart(2, "0");
-      return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear();
-    }());
-    const canId    = "merc-det-" + (Math.random() * 1e9 | 0);
-
-    res.style.display = "block";
-    document.body.style.overflow = "hidden";
-    /* Click sul backdrop chiude la modale */
-    res.onclick = function (e) { if (e.target === res) chiudiModale(); };
-    /* ESC chiude */
-    res._escHandler = function (e) { if (e.key === "Escape") chiudiModale(); };
-    document.addEventListener("keydown", res._escHandler);
-
-    function chiudiModale() { chiudiOverlay(); }
-
-    resInner.innerHTML =
-      "<div style='display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px'>"
-      + "<div><div style='margin-bottom:4px'>" + breadcrumb(x) + "</div>"
-      + "<div style='font-weight:700;font-size:16px'>" + esc(x.nome) + "</div></div>"
-      + "<button id='" + mb.resId + "-close'"
-      + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;"
-      + "font-size:22px;padding:0;line-height:1;flex-shrink:0'>✕</button>"
-      + "</div>"
-      + "<div style='display:flex;flex-wrap:wrap;gap:16px;font-size:13px;margin-bottom:14px'>"
-      + lbl("FORNITORE", "<b>" + esc(forn) + "</b>")
-      + lbl("QUANTIT\u00c0 TOTALE ACQUISTATA", qtyStr)
-      + lbl("SPESA TOTALE", "<b>" + totStr + "</b>")
-      + pxHtml
-      + lbl("BENCHMARK \u20ac" + (um0 ? "/" + esc(um0) : ""),
-          "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
-          + (PUO_BASE ? "" : " title='Sola lettura per il tuo livello'")
-          + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "'"
-          + " placeholder='" + (autoInp ? "min " + num(autoInp.p, 3) : "es. 3,50") + "'"
-          + (autoInp ? " title='Vuoto vale l’automatico: il prezzo più basso fra i fornitori nel periodo. Scrivi un prezzo per cambiarlo.'" : "")
-          + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"
-          + "border-radius:4px;font-size:12px;text-align:right;"
-          + "background:var(--panel,#0d1117);color:var(--tx)'>"
-          + "<span id='" + inpId2 + "-st' style='margin-left:4px;font-size:11px;color:var(--tx2)'></span>")
-      + "</div>"
-      + pxNota
-      /* Promemoria: header + pulsante + storico collassabile */
-      + "<div style='margin-bottom:12px;border:1px solid var(--bd,#30363d);"
-      + "border-radius:6px;background:var(--panel2,#151b23);overflow:hidden'>"
-      /* Header con + Aggiungi */
-      + "<div style='display:flex;align-items:center;justify-content:space-between;"
-      + "padding:8px 12px;border-bottom:1px solid var(--bd,#30363d)'>"
-      + "<span style='font-size:11px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
-      + "\uD83D\uDCCB PROMEMORIA"
-      + (notaArr.length ? " <span style='font-weight:400'>(" + notaArr.length + ")</span>" : "")
-      + "</span>"
-      + (PUO_PRM ? "<button id='" + notaIdPfx + "-add'"
-      + " style='font:inherit;font-size:12px;font-weight:600;padding:3px 10px;"
-      + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>&#43; Aggiungi</button>" : "")
-      + "</div>"
-      /* Form nuovo (nascosto) */
-      + "<div id='" + notaIdPfx + "-form' style='display:none;padding:10px 12px;"
-      + "border-bottom:1px solid var(--bd,#30363d);background:var(--panel,#0d1117)'>"
-      + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
-      + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
-      + "<input id='" + notaIdPfx + "-p' type='text' inputmode='decimal' placeholder='es. 2,80'"
-      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-      + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
-      + "<input id='" + notaIdPfx + "-u' type='text' placeholder='" + esc(umRif) + "' value='" + esc(umRif) + "'"
-      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-      + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
-      + "<input id='" + notaIdPfx + "-f' type='text' placeholder='es. Rossi Forniture Srl'"
-      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-      + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
-      + "<input id='" + notaIdPfx + "-d' type='text' value='" + esc(oggi) + "'"
-      + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-      + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-      + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-      + "</div>"
-      + "<div style='display:flex;gap:8px;align-items:center'>"
-      + "<button id='" + notaIdPfx + "-save'"
-      + " style='font:inherit;font-size:12px;padding:3px 12px;"
-      + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
-      + "<button id='" + notaIdPfx + "-cancel'"
-      + " style='font:inherit;font-size:12px;padding:3px 10px;"
-      + "border:1px solid var(--bd,#30363d);border-radius:4px;"
-      + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
-      + "<span id='" + notaIdPfx + "-st' style='font-size:11px;color:var(--tx2)'></span>"
-      + "</div></div>"
-      /* Storico: lista collassabile, chiusa di default */
-      + (notaArr.length
-        ? "<details style='margin:0'>"
-          + "<summary style='cursor:pointer;list-style:none;padding:7px 12px;"
-          + "font-size:12px;color:var(--tx2)'>&#9656; Storico ("
-          + notaArr.length + " voc" + (notaArr.length === 1 ? "e" : "i") + ")</summary>"
-          + "<div style='padding:0 12px 10px'>"
-          + notaArr.map(function(v, i) {
-              const rid = notaIdPfx + "-r" + i;
-              const rie = [
-                v.prezzo ? v.prezzo + "\u00a0\u20ac/" + (v.unita || "KG") : "",
-                v.fornitore || "", v.data || "",
-              ].filter(Boolean).join(" \u00b7 ");
-              return "<details style='border:1px solid var(--bd,#30363d);border-radius:5px;"
-                + "margin-top:6px;overflow:hidden'>"
-                + "<summary style='cursor:pointer;list-style:none;display:flex;"
-                + "align-items:center;justify-content:space-between;"
-                + "padding:6px 10px;font-size:12px'>"
-                + "<span>" + esc(rie || "(vuoto)") + "</span>"
-                + "</summary>"
-                + "<div style='padding:8px 10px;border-top:1px solid var(--bd,#30363d);"
-                + "background:var(--panel,#0d1117)'>"
-                + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px'>"
-                + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
-                + "<input" + RO_PRM + " id='" + rid + "-p' value='" + esc(v.prezzo||"") + "' type='text'"
-                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-                + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
-                + "<input" + RO_PRM + " id='" + rid + "-u' value='" + esc(v.unita||"KG") + "' type='text'"
-                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-                + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
-                + "<input" + RO_PRM + " id='" + rid + "-f' value='" + esc(v.fornitore||"") + "' type='text'"
-                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-                + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
-                + "<input" + RO_PRM + " id='" + rid + "-d' value='" + esc(v.data||"") + "' type='text'"
-                + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
-                + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
-                + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
-                + "</div>"
-                + "<div style='display:flex;gap:8px;align-items:center'>"
-                + (PUO_PRM ? "<button data-nota-save='" + i + "'"
-                + " style='font:inherit;font-size:12px;padding:2px 10px;"
-                + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
-                + "<button data-nota-del='" + i + "'"
-                + " style='font:inherit;font-size:12px;padding:2px 10px;"
-                + "border:1px solid var(--bad,#f85149);border-radius:4px;"
-                + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
-                + "<span id='" + rid + "-st' style='font-size:11px;color:var(--tx2)'></span>"
-                + "</div></div></details>";
-            }).join("")
-          + "</div></details>"
-        : "")
-      + "</div>"
-      + "<div style='margin-bottom:10px'>"
-      + "<button data-alert-prod='" + esc(x.nome) + "' data-alert-forn='" + esc(forn0) + "'"
-      + " style='font:inherit;font-size:12px;padding:4px 12px;border:1px solid var(--acc,#58a6ff);"
-      + "border-radius:5px;background:none;color:var(--acc,#58a6ff);cursor:pointer'>"
-      + "\u2197 Vedi in Alert prezzi</button>"
-      + "</div>"
-      + "<div style='margin-bottom:6px;font-size:12px;font-weight:600;color:var(--tx2)'>"
-      + "STORICO PREZZI" + (px ? " €" + umPx : "") + " · dal " + esc(dIT(R.from)) + " al " + esc(dIT(R.to))
-      + (serie.length ? " · " + serie.length + (serie.length === 1 ? " data" : " date") + " di acquisto" : "")
-      + "</div>"
-      + (serie.length
-          ? "<div style='position:relative'>"
-            + "<canvas id='" + canId + "' style='width:100%;display:block'></canvas>"
-            + "<div id='" + canId + "-tt' style='display:none;position:absolute;pointer-events:none;"
-            + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
-            + "border-radius:6px;padding:5px 10px;font-size:12px;white-space:nowrap;z-index:10'></div>"
-            + "</div>"
-            + (serie.some(s => s.hi - s.lo > 1e-9)
-                ? "<div style='font-size:11px;color:var(--tx2);margin-top:4px'>Un punto per data. Con più righe "
-                  + "nello stesso giorno il punto è la riga che copre metà della merce, come per l’ultimo prezzo; "
-                  + "la barretta va dalla riga più economica alla più cara.</div>"
-                : "")
-          : "<div class='sd' style='margin:0'>⚠️ Nel periodo scelto nessuna riga di questo prodotto ha un "
-            + "prezzo per unità (quantità mancante, note di credito od omaggi): il grafico non si disegna. "
-            + "La spesa totale è comunque corretta.</div>")
-      + fattureArticolo(px, umPx, canId);
-
-    /* Bottone ✕ */
-    const btnClose = document.getElementById(mb.resId + "-close");
-    if (btnClose) btnClose.onclick = chiudiModale;
-
-    /* Click "Vedi in Alert prezzi" */
-    const btnAlert = resInner.querySelector("[data-alert-prod]");
-    if (btnAlert) {
-      btnAlert.onclick = function () {
-        chiudiModale();
-        const prod = btnAlert.dataset.alertProd;
-        if (window.MEDUZA_NAV) window.MEDUZA_NAV("alert", { evidenzia: prod });
-      };
-    }
-
-    /* Aggancia input base nel pannello */
-    if (B) {
-      const el2 = document.getElementById(inpId2);
-      if (el2 && !el2._baseHooked && !el2.readOnly) {
-        el2._baseHooked = true;
-        const st2 = document.getElementById(inpId2 + "-st");
-        el2.addEventListener("blur", function () {
-          const v = el2.value.trim().replace(".", ",");
-          if (st2) st2.textContent = "\u231b";
-          B.salva(baseK, v, function (ok) {
-            if (st2) {
-              st2.textContent = ok ? "\u2713" : "\u26a0";
-              if (ok) setTimeout(function () { if (st2) st2.textContent = ""; }, 2000);
-            }
-            const tblInp = document.querySelector("[data-base-k='" + CSS.escape(baseK) + "']");
-            if (tblInp && tblInp !== el2) tblInp.value = el2.value;
-          });
-        });
-        el2.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); el2.blur(); } });
-      }
-      /* Promemoria: toggle form + Aggiungi */
-      const btnAdd    = document.getElementById(notaIdPfx + "-add");
-      const formNota  = document.getElementById(notaIdPfx + "-form");
-      const btnCancel = document.getElementById(notaIdPfx + "-cancel");
-      if (btnAdd && formNota && !btnAdd._hooked) {
-        btnAdd._hooked = true;
-        btnAdd.addEventListener("click", function () {
-          formNota.style.display = formNota.style.display === "none" ? "" : "none";
-        });
-      }
-      if (btnCancel && formNota) {
-        btnCancel.addEventListener("click", function () { formNota.style.display = "none"; });
-      }
-      /* Salva nuovo promemoria (aggiunge all'array) */
-      const btnSaveNota = document.getElementById(notaIdPfx + "-save");
-      if (btnSaveNota && !btnSaveNota._notaHooked) {
-        btnSaveNota._notaHooked = true;
-        const stNota = document.getElementById(notaIdPfx + "-st");
-        btnSaveNota.addEventListener("click", function () {
-          const obj = {
-            prezzo:    (document.getElementById(notaIdPfx + "-p") || {}).value.trim(),
-            unita:     (document.getElementById(notaIdPfx + "-u") || {}).value.trim() || umRif,
-            fornitore: (document.getElementById(notaIdPfx + "-f") || {}).value.trim(),
-            data:      (document.getElementById(notaIdPfx + "-d") || {}).value.trim(),
-          };
-          if (stNota) stNota.textContent = "\u231b";
-          B.aggiungiNota(baseK, obj, function (ok) {
-            if (stNota) {
-              stNota.textContent = ok ? "\u2713 salvato" : "\u26a0 errore";
-              if (ok) setTimeout(function () {
-                if (stNota) stNota.textContent = "";
-                /* Riapri pannello aggiornato */
-                _mostraPannello(x);
-              }, 600);
-            }
-          });
-        });
-      }
-      /* Salva/elimina voci storico esistenti */
-      const inner = resInner;
-      inner.querySelectorAll("[data-nota-save]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          const i   = parseInt(btn.dataset.notaSave, 10);
-          const rid = notaIdPfx + "-r" + i;
-          const obj = {
-            prezzo:    (document.getElementById(rid + "-p") || {}).value.trim(),
-            unita:     (document.getElementById(rid + "-u") || {}).value.trim() || "KG",
-            fornitore: (document.getElementById(rid + "-f") || {}).value.trim(),
-            data:      (document.getElementById(rid + "-d") || {}).value.trim(),
-          };
-          const st = document.getElementById(rid + "-st");
-          if (st) st.textContent = "\u231b";
-          B.aggiornaNota(baseK, i, obj, function (ok) {
-            if (st) {
-              st.textContent = ok ? "\u2713" : "\u26a0";
-              if (ok) setTimeout(function () { if (st) st.textContent = ""; }, 2000);
-            }
-          });
-        });
-      });
-      inner.querySelectorAll("[data-nota-del]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          const i = parseInt(btn.dataset.notaDel, 10);
-          if (!confirm("Eliminare questa voce?")) return;
-          B.rimuoviNota(baseK, i, function (ok) {
-            if (ok) _mostraPannello(x);
-          });
-        });
-      });
-    }
-
-    /* Grafico custom con puntini e tooltip */
-    if (serie.length) {
-      requestAnimationFrame(function () {
-        const canvas = document.getElementById(canId);
-        const tt     = document.getElementById(canId + "-tt");
-        if (!canvas) return;
-
-        const dpr = window.devicePixelRatio || 1;
-        const W   = canvas.clientWidth || 600;
-        const H   = 180;
-        const c = canvas.getContext("2d");
-
-        const pl = 56, pr = 12, pt = 12, pb = 28;
-        const iw = W - pl - pr, ih = H - pt - pb;
-        const n  = serie.length;
-
-        /* Scala sugli estremi di ogni giorno, non sul punto: cosi' il massimo e il minimo
-           della scheda stanno dentro il grafico anche quando non sono il punto del giorno. */
-        let vmin = Infinity, vmax = -Infinity;
-        for (const s of serie) { if (s.lo < vmin) vmin = s.lo; if (s.hi > vmax) vmax = s.hi; }
-        if (baseRif) { vmin = Math.min(vmin, baseRif); vmax = Math.max(vmax, baseRif); }
-        /* serie (quasi) piatta: ±5% attorno al prezzo. Il vecchio ±0,50 € portava l'asse
-           sotto zero su un prezzo di 0,30 €/PZ */
-        if (vmax - vmin < 0.0004) {
-          const c0 = (vmax + vmin) / 2, dd = Math.max(Math.abs(c0) * 0.05, 0.01);
-          vmin = c0 - dd; vmax = c0 + dd;
-        }
-        /* Quattro o cinque intervalli a passo "tondo" (1, 2, 2,5 o 5 per una potenza di 10): con
-           tacche equidistanti fra estremi qualsiasi, le etichette arrotondate andavano a salti
-           irregolari (5,497 · 5,499 · 5,501 · 5,502). Vince il passo piu' piccolo che ci sta,
-           cosi' la linea usa quasi tutta l'altezza. Il margine del 5% tiene i punti lontani dal
-           bordo; il resto lo aggiunge l'arrotondamento. Ciclo limitato: non si pianta mai. */
-        const pad = (vmax - vmin) * 0.05;
-        const lo0 = Math.max(0, vmin - pad), hi0 = vmax + pad;
-        let passo = 0, tacche = 4, dec = 2;
-        for (let e = Math.floor(Math.log10((hi0 - lo0) / 5)), k = 0; !passo && k < 12; e++, k++) {
-          for (const m of [1, 2, 2.5, 5]) {
-            const s = m * Math.pow(10, e), a = Math.floor(lo0 / s + 1e-9) * s;
-            const q = a + 4 * s >= hi0 - 1e-12 ? 4 : a + 5 * s >= hi0 - 1e-12 ? 5 : 0;
-            if (q) {
-              passo = s; tacche = q; vmin = a;
-              /* decimali dal passo: con prezzi tra 5,498 e 5,503 le cinque etichette a due
-                 decimali dicevano tutte "5,50" */
-              dec = Math.min(4, Math.max(2, -e + (m === 2.5 ? 1 : 0)));
-              break;
-            }
-          }
-        }
-        if (!passo) { passo = (hi0 - lo0) / 4; vmin = lo0; }
-        vmax = vmin + tacche * passo;
-
-        const X = i => pl + (n === 1 ? iw / 2 : i * iw / (n - 1));
-        const Y = v => pt + ih - (v - vmin) / (vmax - vmin) * ih;
-
-        const f3 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-        /* Tutto il disegno sta in dipingi(): al cambio di tema la testata richiama
-           canvas.__ridisegna e il grafico riprende i colori nuovi senza rifare la scheda.
-           Scala, X/Y e tooltip non dipendono dal tema e restano fuori. Assegnare la
-           larghezza svuota il canvas e azzera la scala: per questo si rifanno qui. */
-        const dipingi = function () {
-          canvas.width  = W * dpr;
-          canvas.height = H * dpr;
-          canvas.style.height = H + "px";
-          c.scale(dpr, dpr);
-
-          /* Griglia */
-          c.strokeStyle = M.colTema("--cv-griglia", "#232c37"); c.fillStyle = M.colTema("--cv-testo", "#6b7885");
-          c.font = "10px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
-          for (let g = 0; g <= tacche; g++) {
-            const v = vmin + passo * g;
-            const y = Math.round(Y(v)) + .5;
-            c.beginPath(); c.moveTo(pl, y); c.lineTo(W - pr, y); c.stroke();
-            c.textAlign = "right"; c.textBaseline = "middle";
-            c.fillText(v.toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec }), pl - 6, y);
-          }
-
-          /* Etichette asse X: data gg/mm */
-          c.textAlign = "center"; c.textBaseline = "top";
-          const stepX = Math.max(1, Math.ceil(n / 8));
-          serie.forEach(function (s, i) {
-            if (i % stepX !== 0 && i !== n - 1) return;
-            const d = s.d; /* "aaaa-mm-gg" */
-            const lab = d.slice(8, 10) + "/" + d.slice(5, 7);
-            c.fillText(lab, X(i), pt + ih + 7);
-          });
-
-          /* Linea base tratteggiata */
-          if (baseRif) {
-            c.beginPath(); c.strokeStyle = "rgba(59,130,212,0.55)"; c.lineWidth = 1.5;
-            c.setLineDash([5, 4]);
-            c.moveTo(pl, Y(baseRif)); c.lineTo(W - pr, Y(baseRif));
-            c.stroke(); c.setLineDash([]);
-            c.fillStyle = "rgba(59,130,212,0.8)"; c.textAlign = "left"; c.textBaseline = "bottom";
-            c.fillText(baseGraf ? "benchmark" : "benchmark (min fra i fornitori)", pl + 3, Y(baseRif) - 2);
-          }
-
-          /* Linea serie */
-          c.beginPath(); c.strokeStyle = "#f0883e"; c.lineWidth = 2; c.setLineDash([]);
-          serie.forEach(function (s, i) { i ? c.lineTo(X(i), Y(s.p)) : c.moveTo(X(i), Y(s.p)); });
-          c.stroke();
-
-          /* Barretta del giorno: dalla riga piu' economica alla piu' cara */
-          c.strokeStyle = "rgba(240,136,62,0.55)"; c.lineWidth = 1.5;
-          serie.forEach(function (s, i) {
-            if (s.hi - s.lo < 1e-9) return;
-            const cx = X(i), y1 = Y(s.hi), y2 = Y(s.lo);
-            c.beginPath();
-            c.moveTo(cx, y1); c.lineTo(cx, y2);
-            c.moveTo(cx - 4, y1); c.lineTo(cx + 4, y1);
-            c.moveTo(cx - 4, y2); c.lineTo(cx + 4, y2);
-            c.stroke();
-          });
-
-          /* Massimo e minimo scritti sul grafico: gli stessi dei riquadri, stessa riga e stessa data */
-          if (px && px.max.p - px.min.p > 1e-9) {
-            c.fillStyle = M.colTema("--cv-arancio-tx", "#f0883e");
-            const scrivi = function (pt0, testo, sopra) {
-              const i = serie.findIndex(s => s.d === pt0.d);
-              if (i < 0) return;
-              const t = testo + " " + f3(pt0.p), meta = c.measureText(t).width / 2;
-              let y = Y(pt0.p) + (sopra ? -6 : 6);
-              /* sotto non c'e' posto (asse fermo a zero): si scrive sopra il punto */
-              if (!sopra && y + 11 > pt + ih + 6) { sopra = true; y = Y(pt0.p) - 6; }
-              c.textAlign = "center"; c.textBaseline = sopra ? "bottom" : "top";
-              c.fillText(t, Math.min(W - pr - meta, Math.max(pl + meta, X(i))), y);
-            };
-            scrivi(px.max, "max", true);
-            scrivi(px.min, "min", false);
-          }
-
-          /* Puntini per ogni data */
-          const R_PT = 4;
-          serie.forEach(function (s, i) {
-            const cx = X(i), cy = Y(s.p);
-            c.beginPath();
-            c.arc(cx, cy, R_PT, 0, Math.PI * 2);
-            c.fillStyle = "#f0883e"; c.fill();
-            c.strokeStyle = M.colTema("--cv-anello", "#0d1117"); c.lineWidth = 1.5; c.stroke();
-          });
-        };
-        dipingi();
-        canvas.__ridisegna = function () { if (canvas.isConnected && canvas.clientWidth) dipingi(); };
-
-        /* Il punto piu' vicino in X al puntatore, entro 40 px; -1 se non ce n'e'. */
-        const vicino = function (e) {
-          const mx = e.clientX - canvas.getBoundingClientRect().left;
-          let best = -1, bestDist = Infinity;
-          serie.forEach(function (s, i) {
-            const d = Math.abs(X(i) - mx);
-            if (d < bestDist) { bestDist = d; best = i; }
-          });
-          return bestDist > 40 ? -1 : best;
-        };
-
-        /* Clic su un punto (D-075): apre l'elenco delle fatture sotto il grafico ed evidenzia
-           quelle di quel giorno. Sul telefono il tocco e' l'unico modo di arrivarci. */
-        canvas.style.cursor = "pointer";
-        canvas.addEventListener("click", function (e) {
-          const i = vicino(e), box = document.getElementById(canId + "-ff");
-          if (i < 0 || !box) return;
-          box.open = true;
-          let primo = null;
-          box.querySelectorAll("[data-ff-d]").forEach(function (tr) {
-            const si = tr.getAttribute("data-ff-d") === serie[i].d;
-            tr.style.background = si ? "rgba(240,136,62,0.16)" : "";
-            if (si && !primo) primo = tr;
-          });
-          if (primo && primo.scrollIntoView) primo.scrollIntoView({ block: "nearest" });
-        });
-
-        /* Tooltip al mousemove */
-        if (tt) {
-          canvas.addEventListener("mousemove", function (e) {
-            const best = vicino(e);
-            if (best < 0) { tt.style.display = "none"; return; }
-            const s = serie[best];
-            tt.innerHTML = "<b>" + esc(dIT(s.d)) + "</b> · " + f3(s.p) + "\u00a0€" + umPx
-              + (s.n > 1 ? "<br>" + s.n + " righe" + (s.hi - s.lo > 1e-9
-                  ? ": da " + f3(s.lo) + " a " + f3(s.hi) + "\u00a0€" : ", stesso prezzo") : "")
-              + (piuForn ? "<br>" + s.forn.map(esc).join(", ") : "")
-              + "<br><span style='color:var(--tx2)'>clic: le fatture del giorno</span>";
-            tt.style.display = "block";
-            /* Posiziona il tooltip sopra la barretta del giorno, evitando il bordo destro */
-            const cx = X(best), py = Y(s.hi);
-            const ttW = tt.offsetWidth || 140;
-            const left = Math.min(cx - ttW / 2, W - pr - ttW);
-            tt.style.left = Math.max(pl, left) + "px";
-            tt.style.top  = Math.max(2, py - (tt.offsetHeight || 28) - 8) + "px";
-          });
-          canvas.addEventListener("mouseleave", function () { tt.style.display = "none"; });
-        }
-      });
-    }
-  }
-
-  function lbl(title, val) {
-    return "<div><div style='font-size:10px;font-weight:600;color:var(--tx2);"
-      + "letter-spacing:.06em;margin-bottom:2px'>" + title + "</div><div>" + val + "</div></div>";
-  }
 
   /* Confronto senza maiuscole ne' accenti: "caffe" deve trovare «Caffè». */
   const nrm = v => String(v == null ? "" : v).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -1497,6 +904,612 @@ function merceoAfter(mb) {
   return { apriDettaglio: _mostraPannello, ripristina };
 }
 
+/* =========================================================== SCHEDA DELL'ARTICOLO
+ * Fuori da merceoAfter dall'08/10 (D-102): la stessa scheda si apre da Articoli e dal Confronto di
+ * Alert prezzi («ogni prodotto si puo' cliccare e aprire ottenendo la stessa vista che appare col
+ * clic in Articoli»). K = il contenitore: { res: overlay, inner: pannello, id, chiudi() }. */
+function lbl(title, val) {
+  return "<div><div style='font-size:10px;font-weight:600;color:var(--tx2);"
+    + "letter-spacing:.06em;margin-bottom:2px'>" + title + "</div><div>" + val + "</div></div>";
+}
+function breadcrumb(x) {
+  const pm = (e, t) => (e ? e + "\u00a0" : "") + esc(t);
+  return "<span style='font-size:12px;color:var(--tx2)'>"
+    + pm(x.emoMacro, x.macro) + " \u203a "
+    + pm(x.emoCat, x.cat) + " \u203a "
+    + pm(x.emoSub, x.sub)
+    + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.grp) : "")
+    + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
+}
+function schedaArticolo(x, K) {
+  const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
+  const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
+  const um0   = x.unita || "";
+  const totStr = x.tot.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
+  const qtyStr = x.qty.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + (um0 ? "\u00a0" + um0 : "");
+
+  /* Prezzi pagati nel periodo (D-065), sull'unita' con la spesa piu' alta e con i filtri
+     delle serie del notturno (resi, omaggi e righe senza quantita' fuori). */
+  const PX = x.prezzi || [];
+  const px = PX[0] || null;
+  /* Storico prezzi (D-066): le STESSE righe dei quattro prezzi, quindi il periodo scelto,
+     la stessa unita' e tutti i fornitori della referenza. Prima leggeva tutta la storia da
+     D.acquisti, del solo primo fornitore e con le note di credito dentro: il grafico non
+     seguiva il periodo e i suoi estremi non erano il massimo e il minimo della scheda. */
+  const serie = px ? M.prezziPerGiorno(px.righe || []) : [];
+  const R = M.range(0);
+
+  /* Benchmark e promemoria strutturato */
+  const B = window._MEDUZA_BASE;
+  const baseK    = x.nome + "|" + forn0 + "|" + um0;
+  const baseVal  = B ? B.get(baseK)    : "";
+  const notaArr  = B ? B.getNota(baseK): [];
+  const baseNum  = baseVal ? parseFloat(baseVal.replace(",", ".")) : null;
+  /* I quattro prezzi (D-065) stanno su `px`, calcolato sopra. Il vecchio "prezzo medio"
+     era spesa ÷ quantita' su TUTTE le righe: con righe in KG e in PZ divideva per chili
+     piu' pezzi. Qui le altre unita' si dichiarano, non si mescolano.
+     BENCHMARK AUTOMATICO (D-098, prima solo frutta e verdura): il prezzo piu' basso pagato nel
+     periodo per lo stesso prodotto fra tutti i fornitori — micro-categoria e zona per il cibo a
+     peso o a volume, stesso articolo per il resto (`serieBench` in app.js). Sta nel campo come
+     proposta e i prezzi ci si confrontano; non si salva in prezzi_base: e' un calcolo del periodo,
+     non una scelta del cliente. Quello scritto a mano vince. Senza unita' niente benchmark: il
+     minimo potrebbe essere un prezzo al pezzo contro dei chili. */
+  const auto = px && px.unita !== M.UM_ND && M.benchDi ? M.benchDi(px.righe || [], R) : null;
+  const piuForn = x.fornitori && x.fornitori.length > 1;
+  const umPx = px ? "/" + (px.unita === M.UM_ND ? "UM n.d." : esc(px.unita)) : "";
+  /* il benchmark e' scritto nell'unita' della referenza: vale sui prezzi solo se e' quella dei prezzi */
+  const baseGraf = baseNum > 0 && px && M.umNorm(um0) === px.unita ? baseNum : null;
+  /* quello con cui si confrontano i quattro prezzi: il tuo, o l'automatico se non ne hai scritto uno */
+  const baseRif = baseGraf || (baseNum > 0 ? null : auto ? auto.p : null);
+  const autoInp = auto && !(baseNum > 0) && M.umNorm(um0) === px.unita ? auto : null;
+  const sulB = p => {
+    if (!baseRif || Math.abs(p - baseRif) <= 0.005) return "";
+    const d = (p - baseRif) / baseRif * 100;
+    return " <span class='" + (d > 0 ? "dn" : "up") + "' style='font-size:11px'>" + (d > 0 ? "+" : "−")
+      + num(Math.abs(d), 1) + "% sul benchmark</span>";
+  };
+  const quando = pt => "<div style='font-size:11px;color:var(--tx2)'>" + esc(dIT(pt.d))
+    + (piuForn ? " · " + esc(pt.f) : "") + "</div>";
+  const pxHtml = !px
+    ? lbl("PREZZI PAGATI", "<span style='color:var(--tx2)'>n/d</span>")
+    : lbl("PREZZO MASSIMO €" + umPx, "<b>" + eur(px.max.p, 3) + "</b>" + sulB(px.max.p) + quando(px.max))
+      + lbl("PREZZO MINIMO €" + umPx, "<b>" + eur(px.min.p, 3) + "</b>"
+        + (baseRif && Math.abs(px.min.p - baseRif) <= 0.005 ? " <span style='font-size:11px;color:var(--tx2)'>= benchmark</span>"
+          : sulB(px.min.p)) + quando(px.min))
+      + lbl("PREZZO MEDIO €" + umPx, eur(px.medio, 3) + sulB(px.medio))
+      + lbl("ULTIMO PREZZO €" + umPx, "<b>" + eur(px.ult.p, 3) + "</b>" + sulB(px.ult.p) + quando(px.ult));
+  /* Da dove viene l'automatico: chi l'ha fatturato, quando, e contro quanti fornitori */
+  const nF = n => num(n) + (n === 1 ? " fornitore" : " fornitori");
+  const autoNota = !auto ? "" : " Benchmark automatico <b>" + eur(auto.p, 3) + umPx + "</b>: il prezzo più basso "
+    + "pagato nel periodo " + (auto.gruppo ? "in «" + esc(auto.nome) + "» fra " + nF(auto.nForn)
+      : "per questo articolo" + (auto.nForn > 1 ? " fra " + nF(auto.nForn) : ""))
+    + " (" + esc(auto.desc) + ", " + esc(auto.f) + ", " + esc(dIT(auto.d)) + ")."
+    + (baseNum > 0 ? " Vale il benchmark che hai scritto." : " Se scrivi un benchmark vale quello.");
+  const pxNota = !px ? "" : "<div style='font-size:11px;color:var(--tx2);margin:-6px 0 12px'>"
+    + "Prezzi pagati nel periodo scelto, su " + num(px.n) + " rig" + (px.n === 1 ? "a" : "he")
+    + (px.unita === M.UM_ND ? " senza unità di misura" : " in " + esc(px.unita))
+    + (PX.length > 1 ? " (escluse " + PX.slice(1).map(b => num(b.n) + " in "
+        + (b.unita === M.UM_ND ? "UM n.d." : esc(b.unita))).join(", ") + ": unità diverse non si confrontano)" : "")
+    + "." + autoNota
+    + "</div>";
+  const inpId2   = "rpan-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
+  const notaIdPfx = "rpan-nota-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 72);
+  /* Unita' proposta al promemoria (D-064): quella di riferimento del prodotto (FOOD KG,
+     BEVERAGE LT, eccezioni del cliente), non piu' KG per tutti. Il Benchmark qui sopra
+     resta sull'UM della fattura, perche' si confronta con quei prezzi. */
+  const umRif = (M.unitaRif && M.unitaRif((x.descForn && x.descForn[forn0]) || x.nome, forn0, x.macro)) || "KG";
+  /* Data di default: oggi in formato gg/mm/aaaa */
+  const oggi = (function () {
+    const d = new Date(); const z = n => String(n).padStart(2, "0");
+    return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear();
+  }());
+  const canId    = "merc-det-" + (Math.random() * 1e9 | 0);
+
+  K.res.style.display = "block";
+  document.body.style.overflow = "hidden";
+  /* Click sul backdrop chiude la modale */
+  K.res.onclick = function (e) { if (e.target === K.res) chiudiModale(); };
+  /* ESC chiude */
+  K.res._escHandler = function (e) { if (e.key === "Escape") chiudiModale(); };
+  document.addEventListener("keydown", K.res._escHandler);
+
+  function chiudiModale() { K.chiudi(); }
+
+  K.inner.innerHTML =
+    "<div style='display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px'>"
+    + "<div><div style='margin-bottom:4px'>" + breadcrumb(x) + "</div>"
+    + "<div style='font-weight:700;font-size:16px'>" + esc(x.nome) + "</div></div>"
+    + "<button id='" + K.id + "-close'"
+    + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;"
+    + "font-size:22px;padding:0;line-height:1;flex-shrink:0'>✕</button>"
+    + "</div>"
+    + "<div style='display:flex;flex-wrap:wrap;gap:16px;font-size:13px;margin-bottom:14px'>"
+    + lbl("FORNITORE", "<b>" + esc(forn) + "</b>")
+    + lbl("QUANTIT\u00c0 TOTALE ACQUISTATA", qtyStr)
+    + lbl("SPESA TOTALE", "<b>" + totStr + "</b>")
+    + pxHtml
+    + lbl("BENCHMARK \u20ac" + (um0 ? "/" + esc(um0) : ""),
+        "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
+        + (PUO_BASE ? "" : " title='Sola lettura per il tuo livello'")
+        + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "'"
+        + " placeholder='" + (autoInp ? "min " + num(autoInp.p, 3) : "es. 3,50") + "'"
+        + (autoInp ? " title='Vuoto vale l’automatico: il prezzo più basso fra i fornitori nel periodo. Scrivi un prezzo per cambiarlo.'" : "")
+        + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"
+        + "border-radius:4px;font-size:12px;text-align:right;"
+        + "background:var(--panel,#0d1117);color:var(--tx)'>"
+        + "<span id='" + inpId2 + "-st' style='margin-left:4px;font-size:11px;color:var(--tx2)'></span>")
+    + "</div>"
+    + pxNota
+    /* Promemoria: header + pulsante + storico collassabile */
+    + "<div style='margin-bottom:12px;border:1px solid var(--bd,#30363d);"
+    + "border-radius:6px;background:var(--panel2,#151b23);overflow:hidden'>"
+    /* Header con + Aggiungi */
+    + "<div style='display:flex;align-items:center;justify-content:space-between;"
+    + "padding:8px 12px;border-bottom:1px solid var(--bd,#30363d)'>"
+    + "<span style='font-size:11px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
+    + "\uD83D\uDCCB PROMEMORIA"
+    + (notaArr.length ? " <span style='font-weight:400'>(" + notaArr.length + ")</span>" : "")
+    + "</span>"
+    + (PUO_PRM ? "<button id='" + notaIdPfx + "-add'"
+    + " style='font:inherit;font-size:12px;font-weight:600;padding:3px 10px;"
+    + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>&#43; Aggiungi</button>" : "")
+    + "</div>"
+    /* Form nuovo (nascosto) */
+    + "<div id='" + notaIdPfx + "-form' style='display:none;padding:10px 12px;"
+    + "border-bottom:1px solid var(--bd,#30363d);background:var(--panel,#0d1117)'>"
+    + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
+    + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
+    + "<input id='" + notaIdPfx + "-p' type='text' inputmode='decimal' placeholder='es. 2,80'"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+    + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
+    + "<input id='" + notaIdPfx + "-u' type='text' placeholder='" + esc(umRif) + "' value='" + esc(umRif) + "'"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+    + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
+    + "<input id='" + notaIdPfx + "-f' type='text' placeholder='es. Rossi Forniture Srl'"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+    + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+    + "<input id='" + notaIdPfx + "-d' type='text' value='" + esc(oggi) + "'"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+    + "</div>"
+    + "<div style='display:flex;gap:8px;align-items:center'>"
+    + "<button id='" + notaIdPfx + "-save'"
+    + " style='font:inherit;font-size:12px;padding:3px 12px;"
+    + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
+    + "<button id='" + notaIdPfx + "-cancel'"
+    + " style='font:inherit;font-size:12px;padding:3px 10px;"
+    + "border:1px solid var(--bd,#30363d);border-radius:4px;"
+    + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
+    + "<span id='" + notaIdPfx + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+    + "</div></div>"
+    /* Storico: lista collassabile, chiusa di default */
+    + (notaArr.length
+      ? "<details style='margin:0'>"
+        + "<summary style='cursor:pointer;list-style:none;padding:7px 12px;"
+        + "font-size:12px;color:var(--tx2)'>&#9656; Storico ("
+        + notaArr.length + " voc" + (notaArr.length === 1 ? "e" : "i") + ")</summary>"
+        + "<div style='padding:0 12px 10px'>"
+        + notaArr.map(function(v, i) {
+            const rid = notaIdPfx + "-r" + i;
+            const rie = [
+              v.prezzo ? v.prezzo + "\u00a0\u20ac/" + (v.unita || "KG") : "",
+              v.fornitore || "", v.data || "",
+            ].filter(Boolean).join(" \u00b7 ");
+            return "<details style='border:1px solid var(--bd,#30363d);border-radius:5px;"
+              + "margin-top:6px;overflow:hidden'>"
+              + "<summary style='cursor:pointer;list-style:none;display:flex;"
+              + "align-items:center;justify-content:space-between;"
+              + "padding:6px 10px;font-size:12px'>"
+              + "<span>" + esc(rie || "(vuoto)") + "</span>"
+              + "</summary>"
+              + "<div style='padding:8px 10px;border-top:1px solid var(--bd,#30363d);"
+              + "background:var(--panel,#0d1117)'>"
+              + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px'>"
+              + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
+              + "<input" + RO_PRM + " id='" + rid + "-p' value='" + esc(v.prezzo||"") + "' type='text'"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+              + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+              + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
+              + "<input" + RO_PRM + " id='" + rid + "-u' value='" + esc(v.unita||"KG") + "' type='text'"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+              + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+              + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
+              + "<input" + RO_PRM + " id='" + rid + "-f' value='" + esc(v.fornitore||"") + "' type='text'"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+              + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+              + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+              + "<input" + RO_PRM + " id='" + rid + "-d' value='" + esc(v.data||"") + "' type='text'"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + "padding:3px 6px;border:1px solid var(--bd,#30363d);border-radius:4px;"
+              + "background:var(--panel2,#151b23);color:var(--tx)'></div>"
+              + "</div>"
+              + "<div style='display:flex;gap:8px;align-items:center'>"
+              + (PUO_PRM ? "<button data-nota-save='" + i + "'"
+              + " style='font:inherit;font-size:12px;padding:2px 10px;"
+              + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
+              + "<button data-nota-del='" + i + "'"
+              + " style='font:inherit;font-size:12px;padding:2px 10px;"
+              + "border:1px solid var(--bad,#f85149);border-radius:4px;"
+              + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
+              + "<span id='" + rid + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+              + "</div></div></details>";
+          }).join("")
+        + "</div></details>"
+      : "")
+    + "</div>"
+    + "<div style='margin-bottom:10px'>"
+    + "<button data-alert-prod='" + esc(x.nome) + "' data-alert-forn='" + esc(forn0) + "'"
+    + " style='font:inherit;font-size:12px;padding:4px 12px;border:1px solid var(--acc,#58a6ff);"
+    + "border-radius:5px;background:none;color:var(--acc,#58a6ff);cursor:pointer'>"
+    + "\u2197 Vedi in Alert prezzi</button>"
+    + "</div>"
+    + "<div style='margin-bottom:6px;font-size:12px;font-weight:600;color:var(--tx2)'>"
+    + "STORICO PREZZI" + (px ? " €" + umPx : "") + " · dal " + esc(dIT(R.from)) + " al " + esc(dIT(R.to))
+    + (serie.length ? " · " + serie.length + (serie.length === 1 ? " data" : " date") + " di acquisto" : "")
+    + "</div>"
+    + (serie.length
+        ? "<div style='position:relative'>"
+          + "<canvas id='" + canId + "' style='width:100%;display:block'></canvas>"
+          + "<div id='" + canId + "-tt' style='display:none;position:absolute;pointer-events:none;"
+          + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
+          + "border-radius:6px;padding:5px 10px;font-size:12px;white-space:nowrap;z-index:10'></div>"
+          + "</div>"
+          + (serie.some(s => s.hi - s.lo > 1e-9)
+              ? "<div style='font-size:11px;color:var(--tx2);margin-top:4px'>Un punto per data. Con più righe "
+                + "nello stesso giorno il punto è la riga che copre metà della merce, come per l’ultimo prezzo; "
+                + "la barretta va dalla riga più economica alla più cara.</div>"
+              : "")
+        : "<div class='sd' style='margin:0'>⚠️ Nel periodo scelto nessuna riga di questo prodotto ha un "
+          + "prezzo per unità (quantità mancante, note di credito od omaggi): il grafico non si disegna. "
+          + "La spesa totale è comunque corretta.</div>")
+    + fattureArticolo(px, umPx, canId);
+
+  /* Bottone ✕ */
+  const btnClose = document.getElementById(K.id + "-close");
+  if (btnClose) btnClose.onclick = chiudiModale;
+
+  /* Click "Vedi in Alert prezzi" */
+  const btnAlert = K.inner.querySelector("[data-alert-prod]");
+  if (btnAlert) {
+    btnAlert.onclick = function () {
+      chiudiModale();
+      const prod = btnAlert.dataset.alertProd;
+      if (window.MEDUZA_NAV) window.MEDUZA_NAV("alert", { evidenzia: prod });
+    };
+  }
+
+  /* Aggancia input base nel pannello */
+  if (B) {
+    const el2 = document.getElementById(inpId2);
+    if (el2 && !el2._baseHooked && !el2.readOnly) {
+      el2._baseHooked = true;
+      const st2 = document.getElementById(inpId2 + "-st");
+      el2.addEventListener("blur", function () {
+        const v = el2.value.trim().replace(".", ",");
+        if (st2) st2.textContent = "\u231b";
+        B.salva(baseK, v, function (ok) {
+          if (st2) {
+            st2.textContent = ok ? "\u2713" : "\u26a0";
+            if (ok) setTimeout(function () { if (st2) st2.textContent = ""; }, 2000);
+          }
+          const tblInp = document.querySelector("[data-base-k='" + CSS.escape(baseK) + "']");
+          if (tblInp && tblInp !== el2) tblInp.value = el2.value;
+        });
+      });
+      el2.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); el2.blur(); } });
+    }
+    /* Promemoria: toggle form + Aggiungi */
+    const btnAdd    = document.getElementById(notaIdPfx + "-add");
+    const formNota  = document.getElementById(notaIdPfx + "-form");
+    const btnCancel = document.getElementById(notaIdPfx + "-cancel");
+    if (btnAdd && formNota && !btnAdd._hooked) {
+      btnAdd._hooked = true;
+      btnAdd.addEventListener("click", function () {
+        formNota.style.display = formNota.style.display === "none" ? "" : "none";
+      });
+    }
+    if (btnCancel && formNota) {
+      btnCancel.addEventListener("click", function () { formNota.style.display = "none"; });
+    }
+    /* Salva nuovo promemoria (aggiunge all'array) */
+    const btnSaveNota = document.getElementById(notaIdPfx + "-save");
+    if (btnSaveNota && !btnSaveNota._notaHooked) {
+      btnSaveNota._notaHooked = true;
+      const stNota = document.getElementById(notaIdPfx + "-st");
+      btnSaveNota.addEventListener("click", function () {
+        const obj = {
+          prezzo:    (document.getElementById(notaIdPfx + "-p") || {}).value.trim(),
+          unita:     (document.getElementById(notaIdPfx + "-u") || {}).value.trim() || umRif,
+          fornitore: (document.getElementById(notaIdPfx + "-f") || {}).value.trim(),
+          data:      (document.getElementById(notaIdPfx + "-d") || {}).value.trim(),
+        };
+        if (stNota) stNota.textContent = "\u231b";
+        B.aggiungiNota(baseK, obj, function (ok) {
+          if (stNota) {
+            stNota.textContent = ok ? "\u2713 salvato" : "\u26a0 errore";
+            if (ok) setTimeout(function () {
+              if (stNota) stNota.textContent = "";
+              /* Riapri pannello aggiornato */
+              schedaArticolo(x, K);
+            }, 600);
+          }
+        });
+      });
+    }
+    /* Salva/elimina voci storico esistenti */
+    const inner = K.inner;
+    inner.querySelectorAll("[data-nota-save]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const i   = parseInt(btn.dataset.notaSave, 10);
+        const rid = notaIdPfx + "-r" + i;
+        const obj = {
+          prezzo:    (document.getElementById(rid + "-p") || {}).value.trim(),
+          unita:     (document.getElementById(rid + "-u") || {}).value.trim() || "KG",
+          fornitore: (document.getElementById(rid + "-f") || {}).value.trim(),
+          data:      (document.getElementById(rid + "-d") || {}).value.trim(),
+        };
+        const st = document.getElementById(rid + "-st");
+        if (st) st.textContent = "\u231b";
+        B.aggiornaNota(baseK, i, obj, function (ok) {
+          if (st) {
+            st.textContent = ok ? "\u2713" : "\u26a0";
+            if (ok) setTimeout(function () { if (st) st.textContent = ""; }, 2000);
+          }
+        });
+      });
+    });
+    inner.querySelectorAll("[data-nota-del]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const i = parseInt(btn.dataset.notaDel, 10);
+        if (!confirm("Eliminare questa voce?")) return;
+        B.rimuoviNota(baseK, i, function (ok) {
+          if (ok) schedaArticolo(x, K);
+        });
+      });
+    });
+  }
+
+  /* Grafico custom con puntini e tooltip */
+  if (serie.length) {
+    requestAnimationFrame(function () {
+      const canvas = document.getElementById(canId);
+      const tt     = document.getElementById(canId + "-tt");
+      if (!canvas) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const W   = canvas.clientWidth || 600;
+      const H   = 180;
+      const c = canvas.getContext("2d");
+
+      const pl = 56, pr = 12, pt = 12, pb = 28;
+      const iw = W - pl - pr, ih = H - pt - pb;
+      const n  = serie.length;
+
+      /* Scala sugli estremi di ogni giorno, non sul punto: cosi' il massimo e il minimo
+         della scheda stanno dentro il grafico anche quando non sono il punto del giorno. */
+      let vmin = Infinity, vmax = -Infinity;
+      for (const s of serie) { if (s.lo < vmin) vmin = s.lo; if (s.hi > vmax) vmax = s.hi; }
+      if (baseRif) { vmin = Math.min(vmin, baseRif); vmax = Math.max(vmax, baseRif); }
+      /* serie (quasi) piatta: ±5% attorno al prezzo. Il vecchio ±0,50 € portava l'asse
+         sotto zero su un prezzo di 0,30 €/PZ */
+      if (vmax - vmin < 0.0004) {
+        const c0 = (vmax + vmin) / 2, dd = Math.max(Math.abs(c0) * 0.05, 0.01);
+        vmin = c0 - dd; vmax = c0 + dd;
+      }
+      /* Quattro o cinque intervalli a passo "tondo" (1, 2, 2,5 o 5 per una potenza di 10): con
+         tacche equidistanti fra estremi qualsiasi, le etichette arrotondate andavano a salti
+         irregolari (5,497 · 5,499 · 5,501 · 5,502). Vince il passo piu' piccolo che ci sta,
+         cosi' la linea usa quasi tutta l'altezza. Il margine del 5% tiene i punti lontani dal
+         bordo; il resto lo aggiunge l'arrotondamento. Ciclo limitato: non si pianta mai. */
+      const pad = (vmax - vmin) * 0.05;
+      const lo0 = Math.max(0, vmin - pad), hi0 = vmax + pad;
+      let passo = 0, tacche = 4, dec = 2;
+      for (let e = Math.floor(Math.log10((hi0 - lo0) / 5)), k = 0; !passo && k < 12; e++, k++) {
+        for (const m of [1, 2, 2.5, 5]) {
+          const s = m * Math.pow(10, e), a = Math.floor(lo0 / s + 1e-9) * s;
+          const q = a + 4 * s >= hi0 - 1e-12 ? 4 : a + 5 * s >= hi0 - 1e-12 ? 5 : 0;
+          if (q) {
+            passo = s; tacche = q; vmin = a;
+            /* decimali dal passo: con prezzi tra 5,498 e 5,503 le cinque etichette a due
+               decimali dicevano tutte "5,50" */
+            dec = Math.min(4, Math.max(2, -e + (m === 2.5 ? 1 : 0)));
+            break;
+          }
+        }
+      }
+      if (!passo) { passo = (hi0 - lo0) / 4; vmin = lo0; }
+      vmax = vmin + tacche * passo;
+
+      const X = i => pl + (n === 1 ? iw / 2 : i * iw / (n - 1));
+      const Y = v => pt + ih - (v - vmin) / (vmax - vmin) * ih;
+
+      const f3 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+      /* Tutto il disegno sta in dipingi(): al cambio di tema la testata richiama
+         canvas.__ridisegna e il grafico riprende i colori nuovi senza rifare la scheda.
+         Scala, X/Y e tooltip non dipendono dal tema e restano fuori. Assegnare la
+         larghezza svuota il canvas e azzera la scala: per questo si rifanno qui. */
+      const dipingi = function () {
+        canvas.width  = W * dpr;
+        canvas.height = H * dpr;
+        canvas.style.height = H + "px";
+        c.scale(dpr, dpr);
+
+        /* Griglia */
+        c.strokeStyle = M.colTema("--cv-griglia", "#232c37"); c.fillStyle = M.colTema("--cv-testo", "#6b7885");
+        c.font = "10px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
+        for (let g = 0; g <= tacche; g++) {
+          const v = vmin + passo * g;
+          const y = Math.round(Y(v)) + .5;
+          c.beginPath(); c.moveTo(pl, y); c.lineTo(W - pr, y); c.stroke();
+          c.textAlign = "right"; c.textBaseline = "middle";
+          c.fillText(v.toLocaleString("it-IT", { minimumFractionDigits: dec, maximumFractionDigits: dec }), pl - 6, y);
+        }
+
+        /* Etichette asse X: data gg/mm */
+        c.textAlign = "center"; c.textBaseline = "top";
+        const stepX = Math.max(1, Math.ceil(n / 8));
+        serie.forEach(function (s, i) {
+          if (i % stepX !== 0 && i !== n - 1) return;
+          const d = s.d; /* "aaaa-mm-gg" */
+          const lab = d.slice(8, 10) + "/" + d.slice(5, 7);
+          c.fillText(lab, X(i), pt + ih + 7);
+        });
+
+        /* Linea base tratteggiata */
+        if (baseRif) {
+          c.beginPath(); c.strokeStyle = "rgba(59,130,212,0.55)"; c.lineWidth = 1.5;
+          c.setLineDash([5, 4]);
+          c.moveTo(pl, Y(baseRif)); c.lineTo(W - pr, Y(baseRif));
+          c.stroke(); c.setLineDash([]);
+          c.fillStyle = "rgba(59,130,212,0.8)"; c.textAlign = "left"; c.textBaseline = "bottom";
+          c.fillText(baseGraf ? "benchmark" : "benchmark (min fra i fornitori)", pl + 3, Y(baseRif) - 2);
+        }
+
+        /* Linea serie */
+        c.beginPath(); c.strokeStyle = "#f0883e"; c.lineWidth = 2; c.setLineDash([]);
+        serie.forEach(function (s, i) { i ? c.lineTo(X(i), Y(s.p)) : c.moveTo(X(i), Y(s.p)); });
+        c.stroke();
+
+        /* Barretta del giorno: dalla riga piu' economica alla piu' cara */
+        c.strokeStyle = "rgba(240,136,62,0.55)"; c.lineWidth = 1.5;
+        serie.forEach(function (s, i) {
+          if (s.hi - s.lo < 1e-9) return;
+          const cx = X(i), y1 = Y(s.hi), y2 = Y(s.lo);
+          c.beginPath();
+          c.moveTo(cx, y1); c.lineTo(cx, y2);
+          c.moveTo(cx - 4, y1); c.lineTo(cx + 4, y1);
+          c.moveTo(cx - 4, y2); c.lineTo(cx + 4, y2);
+          c.stroke();
+        });
+
+        /* Massimo e minimo scritti sul grafico: gli stessi dei riquadri, stessa riga e stessa data */
+        if (px && px.max.p - px.min.p > 1e-9) {
+          c.fillStyle = M.colTema("--cv-arancio-tx", "#f0883e");
+          const scrivi = function (pt0, testo, sopra) {
+            const i = serie.findIndex(s => s.d === pt0.d);
+            if (i < 0) return;
+            const t = testo + " " + f3(pt0.p), meta = c.measureText(t).width / 2;
+            let y = Y(pt0.p) + (sopra ? -6 : 6);
+            /* sotto non c'e' posto (asse fermo a zero): si scrive sopra il punto */
+            if (!sopra && y + 11 > pt + ih + 6) { sopra = true; y = Y(pt0.p) - 6; }
+            c.textAlign = "center"; c.textBaseline = sopra ? "bottom" : "top";
+            c.fillText(t, Math.min(W - pr - meta, Math.max(pl + meta, X(i))), y);
+          };
+          scrivi(px.max, "max", true);
+          scrivi(px.min, "min", false);
+        }
+
+        /* Puntini per ogni data */
+        const R_PT = 4;
+        serie.forEach(function (s, i) {
+          const cx = X(i), cy = Y(s.p);
+          c.beginPath();
+          c.arc(cx, cy, R_PT, 0, Math.PI * 2);
+          c.fillStyle = "#f0883e"; c.fill();
+          c.strokeStyle = M.colTema("--cv-anello", "#0d1117"); c.lineWidth = 1.5; c.stroke();
+        });
+      };
+      dipingi();
+      canvas.__ridisegna = function () { if (canvas.isConnected && canvas.clientWidth) dipingi(); };
+
+      /* Il punto piu' vicino in X al puntatore, entro 40 px; -1 se non ce n'e'. */
+      const vicino = function (e) {
+        const mx = e.clientX - canvas.getBoundingClientRect().left;
+        let best = -1, bestDist = Infinity;
+        serie.forEach(function (s, i) {
+          const d = Math.abs(X(i) - mx);
+          if (d < bestDist) { bestDist = d; best = i; }
+        });
+        return bestDist > 40 ? -1 : best;
+      };
+
+      /* Clic su un punto (D-075): apre l'elenco delle fatture sotto il grafico ed evidenzia
+         quelle di quel giorno. Sul telefono il tocco e' l'unico modo di arrivarci. */
+      canvas.style.cursor = "pointer";
+      canvas.addEventListener("click", function (e) {
+        const i = vicino(e), box = document.getElementById(canId + "-ff");
+        if (i < 0 || !box) return;
+        box.open = true;
+        let primo = null;
+        box.querySelectorAll("[data-ff-d]").forEach(function (tr) {
+          const si = tr.getAttribute("data-ff-d") === serie[i].d;
+          tr.style.background = si ? "rgba(240,136,62,0.16)" : "";
+          if (si && !primo) primo = tr;
+        });
+        if (primo && primo.scrollIntoView) primo.scrollIntoView({ block: "nearest" });
+      });
+
+      /* Tooltip al mousemove */
+      if (tt) {
+        canvas.addEventListener("mousemove", function (e) {
+          const best = vicino(e);
+          if (best < 0) { tt.style.display = "none"; return; }
+          const s = serie[best];
+          tt.innerHTML = "<b>" + esc(dIT(s.d)) + "</b> · " + f3(s.p) + "\u00a0€" + umPx
+            + (s.n > 1 ? "<br>" + s.n + " righe" + (s.hi - s.lo > 1e-9
+                ? ": da " + f3(s.lo) + " a " + f3(s.hi) + "\u00a0€" : ", stesso prezzo") : "")
+            + (piuForn ? "<br>" + s.forn.map(esc).join(", ") : "")
+            + "<br><span style='color:var(--tx2)'>clic: le fatture del giorno</span>";
+          tt.style.display = "block";
+          /* Posiziona il tooltip sopra la barretta del giorno, evitando il bordo destro */
+          const cx = X(best), py = Y(s.hi);
+          const ttW = tt.offsetWidth || 140;
+          const left = Math.min(cx - ttW / 2, W - pr - ttW);
+          tt.style.left = Math.max(pl, left) + "px";
+          tt.style.top  = Math.max(2, py - (tt.offsetHeight || 28) - 8) + "px";
+        });
+        canvas.addEventListener("mouseleave", function () { tt.style.display = "none"; });
+      }
+    });
+  }
+}
+/* L'overlay della scheda: lo stesso markup in Articoli e fuori. */
+const modaleScheda = id => "<div id='" + id + "' style='display:none;position:fixed;inset:0;z-index:9000;"
+  + "background:rgba(0,0,0,0.72);overflow-y:auto'>"
+  + "<div id='" + id + "-inner' style='position:relative;margin:48px auto 48px;"
+  + "max-width:760px;width:calc(100% - 32px);padding:28px 28px 24px;"
+  + "background:var(--panel2,#151b23);border:1px solid var(--acc,#58a6ff);"
+  + "border-radius:10px'></div>"
+  + "</div>";
+/* Fuori da Articoli la scheda ha un overlay suo, attaccato al body una volta sola. */
+let _ctxScheda = null;
+function contestoScheda() {
+  if (_ctxScheda && _ctxScheda.res.isConnected) return _ctxScheda;
+  const id = "mdz-scheda-art";
+  document.body.insertAdjacentHTML("beforeend", modaleScheda(id));
+  const res = document.getElementById(id);
+  const chiudi = function () {
+    res.style.display = "none";
+    document.body.style.overflow = "";
+    if (res._escHandler) { document.removeEventListener("keydown", res._escHandler); res._escHandler = null; }
+  };
+  return (_ctxScheda = { res, inner: document.getElementById(id + "-inner"), id, chiudi });
+}
+/* Apre la scheda di un articolo da fuori: { prodotto, fornitore, unita } (il nome e' quello della
+   referenza, come in Articoli). L'indice si rifa' sul periodo scelto a ogni apertura: una sola
+   passata, e segue zone e unita' scritte a mano. false = l'articolo nel periodo non c'e'. */
+window.MEDUZA_APRI_ARTICOLO = function (q) {
+  const ind = indiceArticoli(M.merceoPerMacro(M.merceoAgg(M.range(0))));
+  const N = v => String(v == null ? "" : v).toUpperCase();
+  const del = r => (r.fornitori || []).indexOf(q.fornitore) >= 0;
+  const x = ind.find(r => N(r.nome) === N(q.prodotto) && del(r) && M.umNorm(r.unita) === M.umNorm(q.unita))
+    || ind.find(r => N(r.nome) === N(q.prodotto) && del(r))
+    || ind.find(r => N(r.nome) === N(q.prodotto));
+  if (!x) return false;
+  schedaArticolo(x, contestoScheda());
+  return true;
+};
+
 /* Le fatture dietro il grafico di un articolo (D-075): una riga per acquisto, le STESSE righe
    dei quattro prezzi e dei punti (stesso periodo, stessa unita', resi e omaggi fuori). Ogni riga
    apre la fattura originale con la descrizione evidenziata: e' il modo di verificare un numero
@@ -1542,7 +1555,34 @@ function qtaTxt(qta) {
 /* Tabella referenze compatta: solo Referenza + Base €.
    Qtà, Spesa e Prezzo medio compaiono nel pannello di dettaglio aperto al click.
    Il data-ref-k viene usato da agganciaRefClick per aprire il pannello. */
-function refTbl(refs) {
+/* \`zc\` (facoltativo, D-102): la zona in cui la tabella sta, { z, g, s, c, coppie }. In «Categoria non
+   riconosciuta» ogni articolo ha accanto al nome la tendina delle zone del gruppo; nelle altre zone
+   ce l'hanno solo gli articoli assegnati a mano, per cambiarla o toglierla. Ogni tendina porta
+   l'indice della sua voce in \`coppie\`, non il testo: descrizioni con apostrofi non passano da un
+   attributo. */
+function selZona(x, zc) {
+  if (!zc || !zc.g.zoneAmmesse.length) return "";
+  const { z, g, s, c, coppie } = zc;
+  const righe = [];
+  for (const [forn, descs] of Object.entries(x.descForn || {})) for (const d of descs) righe.push({ descrizione: d, fornitore: forn });
+  if (!righe.length) return "";
+  const aMano = righe.some(r => M.zonaManuale(g.k, r.descrizione, r.fornitore));
+  if (!z.nd && !aMano) return "";
+  const i = coppie.length;
+  coppie.push({ gruppo: g.k, righe, cat: c.k, sub: s.k, zona: z.k });
+  const opz = (z.nd ? "<option value=''>📍 Assegna la zona…</option>" : "")
+    + g.zoneAmmesse.map(k => "<option value='" + escA(k) + "'" + (!z.nd && k === z.k ? " selected" : "") + ">"
+      + esc(k) + "</option>").join("")
+    + (z.nd ? "" : "<option value='" + ZONA_TOGLI + "'>Togli: torna in «" + esc(M.ZONA_ND || "") + "»</option>");
+  return " <span style='white-space:nowrap'><select data-zi='" + i + "'"
+    + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
+    + " title='" + escA(z.nd ? "La scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore"
+      : "Zona assegnata a mano: si può cambiare o togliere") + (righe.length > 1 ? " (" + righe.length + " descrizioni)" : "") + "'"
+    + " style='font:inherit;font-size:12px;padding:2px 4px;border-radius:5px;border:1px solid "
+    + (z.nd ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>" + opz + "</select>"
+    + " <span class='p sm' data-zi-st></span></span>";
+}
+function refTbl(refs, zc) {
   const B = window._MEDUZA_BASE;
   const R = M.range(0);
   /* data-sort-nome / data-sort-forn / data-sort-spesa su ogni <tr>
@@ -1577,7 +1617,7 @@ function refTbl(refs) {
       c: [
         "<span data-ref-k='" + esc(k) + "' style='cursor:pointer;text-decoration:underline "
         + "dotted var(--tx2);text-underline-offset:3px' title='Clicca per i dettagli'>"
-        + esc(x.k) + "</span>",
+        + esc(x.k) + "</span>" + selZona(x, zc),
         forn ? "<span class='p' style='font-size:12px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",
         baseInp,

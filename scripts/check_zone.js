@@ -140,9 +140,12 @@ w.addEventListener("load", async () => {
   const tend = nd && nd.querySelector("select[data-zi]");
   ok(!!tend && [...tend.options].map(o => o.value).slice(1).join("|") === ZONE_POLPO.join("|"),
     "in «" + ZF + "» la riga ha una tendina con le sole zone del Polpo, nell'ordine del config");
+  /* D-102: la tendina sta ACCANTO AL NOME dell'articolo, nella sua riga; la lista ripetuta sotto,
+     «Assegna la zona a mano», non c'e' piu' */
   const riga = tend && tend.closest("tr");
-  ok(riga && /POLPO FR\.CT\/6/.test(txt(riga)) && txt(riga).indexOf(FORN) >= 0 && /2 ct/.test(txt(riga)),
-    "la tendina sta sulla descrizione in fattura, col suo fornitore e la sua quantita'");
+  ok(riga && tend.closest("td") === riga.cells[0] && /POLPO FR\.CT\/6/.test(txt(riga.cells[0])) && txt(riga).indexOf(FORN) >= 0
+    && !/Assegna la zona a mano/.test(txt(nd)) && nd.querySelectorAll("select[data-zi]").length === nd.querySelectorAll("tbody tr").length,
+    "la tendina sta accanto al nome dell'articolo, col suo fornitore, e sotto non si ripete la lista");
   if (tend) {
     tend.value = "Mauritania"; tend.dispatchEvent(new w.Event("change", { bubbles: true }));
     await dopo(60);
@@ -155,7 +158,7 @@ w.addEventListener("load", async () => {
     const mau = zonaEl("Mauritania");
     ok(mau && mau.open && polpo().open, "il ramo su cui si lavorava si riapre da solo dopo il salvataggio");
     const t2 = mau && mau.querySelector("select[data-zi]");
-    ok(t2 && t2.value === "Mauritania" && [...t2.options].some(o => /Togli/.test(o.textContent)) && /✋/.test(txt(mau)),
+    ok(t2 && t2.value === "Mauritania" && [...t2.options].some(o => /Togli/.test(o.textContent)) && /assegnata a mano/.test(t2.title),
       "in Mauritania la riga e' segnata «assegnata a mano» e si puo' cambiare o togliere");
     ok(w.MEDUZA.zonaManuale("Polpo", "  polpo fr.ct/6", "Ittica Prova S.R.L.") === "Mauritania",
       "la scelta vale per descrizione e fornitore normalizzati: la prossima fattura la prende");
