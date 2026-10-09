@@ -474,6 +474,9 @@ async function modoLocale() {
       ["GET", "/api/preparazione?id=1", undefined, "tracciabilita"],
       ["PUT", "/api/preparazione?id=1", { note: "x" }, "tracciabilita_modifica"],
       ["DELETE", "/api/preparazione?id=1", undefined, "tracciabilita_modifica"],
+      ["GET", "/api/abbattimento?dal=2026-10-01&al=2026-10-09", undefined, "tracciabilita"],
+      ["POST", "/api/abbattimento", { prep: 1, campo: "pezzi", valore: "3 kg" }, "tracciabilita_modifica"],
+      ["DELETE", "/api/abbattimento?riga=1", undefined, "tracciabilita_modifica"],
       ["GET", "/api/accessi", undefined, "accessi"],
     ];
     async function matrice(chi, cookie, perm) {
@@ -633,6 +636,12 @@ async function modoLocale() {
           w.confirm = () => true;
           w.prompt = () => null;
           w.scrollTo = () => {};
+          /* requestAnimationFrame sui timer della finestra (09/10): quello di jsdom gira su un timer
+             suo che close() non ferma, e un frame chiesto prima di chiudere scattava a finestra
+             chiusa (TypeError su `_location`) e ammazzava il check a meta', prima delle prove DOM
+             di LV1 e LV2. I timer della finestra close() li ferma. */
+          w.requestAnimationFrame = cb => w.setTimeout(() => cb(Date.now()), 16);
+          w.cancelAnimationFrame = id => w.clearTimeout(id);
           /* /api/dati e il GET di prezzi_base li serve il payload locale (il DB qui non c'e');
              tutto il resto va agli handler veri, col cookie di chi ha aperto la pagina */
           w.fetch = (url, o) => {

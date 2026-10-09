@@ -313,6 +313,29 @@ ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS conservazione text DEFAULT '+2
 -- cioe' come si comportava allora, senza riscrivere righe di un registro HACCP.
 ALTER TABLE preparazione ADD COLUMN IF NOT EXISTS abbattimento boolean;
 
+-- Scheda di controllo prodotti abbattuti e stoccati (D-106): cio' che si scrive sul foglio prima
+-- di stamparlo (D-105) — pezzi o peso, ora di inizio, data e ora di fine abbattimento, e le
+-- correzioni ai dati che il foglio ricava dalla scheda del preparato. Si salva una cella alla
+-- volta, appena si esce dalla cella (/api/abbattimento). Una riga per preparato
+-- (`preparazione_id`) o per riga aggiunta a mano sul foglio (`preparazione_id` NULL).
+-- `campi` = {colonna: valore} con le chiavi di ABB_COL in views_tracciabilita.js (tipo, ident,
+-- pezzi, scad, abb, ini, fine, surg, scad2), valori stringa: "" = svuotata a mano, che non e'
+-- «mai scritta» (la chiave assente lascia il valore che il gestionale ricava).
+-- INPUT UMANO NON RIGENERABILE, come `preparazione`.
+CREATE TABLE IF NOT EXISTS abbattimento_riga (
+  tenant_id       text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id              bigserial   NOT NULL,
+  preparazione_id bigint,
+  campi           jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  creato          timestamptz NOT NULL DEFAULT now(),
+  modificato      timestamptz NOT NULL DEFAULT now(),
+  modificato_da   text,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, preparazione_id) REFERENCES preparazione (tenant_id, id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS abbattimento_riga_prep_uq
+  ON abbattimento_riga (tenant_id, preparazione_id) WHERE preparazione_id IS NOT NULL;
+
 -- Lotto interno unico per tenant: e' il numero stampato su etichetta e registro HACCP, e due
 -- schede con lo stesso lotto rendono ambiguo un richiamo. Lo fa rispettare l'INSERT di
 -- /api/preparazioni (ON CONFLICT DO NOTHING + nuovo tentativo), non il SELECT che lo precede.

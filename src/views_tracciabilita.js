@@ -1435,19 +1435,23 @@ function stampaScheda(id) {
  * preparato vengono nome, lotto e materie prime, data di abbattimento (= preparazione) e
  * scadenze, con le stesse regole proposte dall'etichetta (GIORNI_SCADENZA). La FASE 2
  * (surgelamento) è dei soli -18; per gli altri la cella è barrata.
- * NIENTE A PENNA (09/10, Walter: «mai nulla deve essere scritto a penna, al massimo modificabile
+ * NIENTE A PENNA (D-105, Walter: «mai nulla deve essere scritto a penna, al massimo modificabile
  * prima della stampa con un clic»). Ogni cella si scrive o si corregge con un clic (editaInLinea).
  * Quelle che il gestionale non conosce — pezzi o peso, ora di inizio, data e ora di fine
  * abbattimento — partono vuote e segnate, e finché ne resta una vuota il foglio non si stampa.
  * Nessun orario proposto: un registro HACCP con un'ora inventata è peggio di uno vuoto, e un
  * «inizio + 90 minuti» uguale su ogni riga lo riconosce chiunque lo controlli. Le righe in bianco
  * in fondo non ci sono più: «+ Aggiungi riga» ne aggiunge una, da scrivere allo stesso modo.
- * Quanto si scrive resta finché la finestra è aperta, anche cambiando periodo, ma non si salva
- * nella scheda del preparato. */
+ * SI SALVA DA SOLO (D-106): ogni cella va su /api/abbattimento appena se ne esce, con ✓ o ✗
+ * accanto; la ✗ si riprova con un clic, e chiudendo (Chiudi o la ✕ della finestra) si riprova
+ * tutto cio' che non e' andato, dicendo cosa non si e' salvato. Il periodo si ricarica da solo
+ * cambiando le date. */
 var ABB_COL = [
-  { k: "tipo", t: "text" }, { k: "ident", t: "righe" }, { k: "pezzi", t: "text" },
-  { k: "scad", t: "date" }, { k: "abb", t: "date" }, { k: "ini", t: "time" },
-  { k: "fine", t: "datetime-local" }, { k: "surg", t: "date", f2: true }, { k: "scad2", t: "date", f2: true }
+  { k: "tipo", t: "text", lab: "Tipo di prodotto" }, { k: "ident", t: "righe", lab: "Identificazione" },
+  { k: "pezzi", t: "text", lab: "N° pezzi o peso" }, { k: "scad", t: "date", lab: "Scadenza" },
+  { k: "abb", t: "date", lab: "Data abbattimento" }, { k: "ini", t: "time", lab: "Ora inizio" },
+  { k: "fine", t: "datetime-local", lab: "Data e ora fine" },
+  { k: "surg", t: "date", f2: true, lab: "Data surgelamento" }, { k: "scad2", t: "date", f2: true, lab: "Scadenza surgelato" }
 ];
 /* Un valore com'è salvato ("2026-10-09", "14:30", "2026-10-09T14:30", testo) com'è stampato */
 function valStampa(t, v) {
@@ -1486,6 +1490,25 @@ function editaInLinea(doc, el, tipo, val, fatto) {
   try { if (tipo !== "righe" && tipo !== "text" && inp.showPicker) inp.showPicker(); } catch (e) {}
 }
 
+/* Una richiesta a /api/abbattimento. Non apiFetch: un 401 qui non deve portare via la pagina
+   (si perderebbe cio' che non e' salvato), e un errore deve dire una frase, non «Unexpected
+   token». Gira nella finestra del gestionale, non in quella della scheda: una richiesta partita
+   mentre la scheda si chiude arriva lo stesso (keepalive se la chiude anche il gestionale). */
+function inviaAbb(metodo, url, corpo, keepalive) {
+  return fetch(url, { method: metodo, credentials: "same-origin", keepalive: !!keepalive,
+    headers: corpo ? { "Content-Type": "application/json" } : {}, body: corpo ? JSON.stringify(corpo) : undefined })
+    .then(function(r) {
+      return r.text().then(function(t) {
+        var j = null;
+        try { j = JSON.parse(t); } catch (e) {}
+        if (r.ok && j) return j;
+        throw new Error(r.status === 401 ? "sessione scaduta: rientra nel gestionale"
+          : r.status === 403 ? "il tuo livello non può modificare la scheda"
+          : j && j.errore ? j.errore : "il server ha risposto " + r.status);
+      });
+    }, function() { throw new Error("rete non raggiungibile"); });
+}
+
 function stampaAbbattimento(dal0, al0) {
   var win = window.open("", "_blank", "width=1200,height=760");
   if (!win) { alert("Abilita i popup per stampare la scheda di abbattimento."); return; }
@@ -1519,39 +1542,55 @@ function stampaAbbattimento(dal0, al0) {
     + ".reg td.prod{text-align:left;font-weight:bold}"
     + ".reg td.id{text-align:left;font-size:8.5pt;line-height:1.25}"
     + ".reg td.na{background:#f0f0f0;color:#888}"
-    /* solo a schermo: cosa si tocca, cosa manca, il campo che si sta scrivendo */
+    /* solo a schermo: cosa si tocca, cosa manca, il campo che si sta scrivendo, il salvataggio */
     + ".reg td.ed{cursor:pointer}"
     + ".reg td.ed:hover{outline:2px solid #4472c4;outline-offset:-2px}"
     + ".reg td.manca{background:#fdecec}"
     + ".reg td.manca::after{content:'clic per scrivere';color:#b42318;font:italic 8pt Arial,sans-serif}"
     + ".reg td.segna{outline:2px solid #b42318;outline-offset:-2px}"
     + ".reg .del{float:left;margin-right:5px;font:9pt Arial,sans-serif;border:1px solid #bbb;border-radius:4px;background:#fff;cursor:pointer}"
+    + ".reg .mk{display:inline-block;margin-left:4px;font:bold 10pt Arial,sans-serif;vertical-align:middle}"
+    + ".reg .mk.ok{color:#1a7f37}.reg .mk.ko{color:#b42318;cursor:pointer;border:1px solid #b42318;border-radius:3px;padding:0 3px}"
+    + ".reg .mk.at{color:#888;font-weight:normal}"
     + ".ed-inp{width:100%;min-width:24mm;font:10pt Arial,sans-serif;padding:2px 3px;border:1px solid #4472c4;border-radius:3px;background:#fff}"
     + "textarea.ed-inp{min-height:16mm;resize:vertical}"
-    + "@media print{body{padding:0}.barra{display:none}.del{display:none}"
+    + "@media print{body{padding:0}.barra{display:none}.del{display:none}.reg .mk{display:none}"
     + ".reg td.manca{background:none}.reg td.manca::after{content:none}.reg td.ed:hover,.reg td.segna{outline:none}}"
     + "</style></head><body>"
     + "<div class='barra'>"
     + "<label>Dal<input type='date' id='ab-dal' value='" + esc(dal) + "'></label>"
     + "<label>Al<input type='date' id='ab-al' value='" + esc(al) + "'></label>"
-    + "<button id='ab-agg'>Aggiorna</button>"
     + "<button id='ab-riga'>+ Aggiungi riga</button>"
     + "<button id='ab-stampa' class='primario'>Stampa</button>"
     + "<button id='ab-chiudi'>Chiudi</button>"
     + "<span class='stato' id='ab-stato'></span>"
     + "<div class='nota'>Clic su una cella per scriverla o correggerla. Pezzi o peso, ora di inizio e data e ora di fine "
     + "abbattimento il gestionale non li ha: si scrivono qui, e finché ne manca uno il foglio non si stampa. "
-    + "Sulla carta non resta niente da compilare a penna; «—» dove un dato non si applica.</div>"
+    + "Sulla carta non resta niente da compilare a penna; «—» dove un dato non si applica. "
+    + (SCRIVE ? "Ogni cella si salva da sola appena ne esci: <b style='color:#1a7f37'>✓</b> salvata, "
+      + "<b style='color:#b42318'>✗</b> non salvata (clic sulla ✗ per riprovare). Chiudendo, si riprova quello che non è andato."
+      : "Sola lettura per il tuo livello: quello che scrivi vale per questa stampa e non si salva.") + "</div>"
     + "</div><div id='ab-foglio'></div></body></html>");
   doc.close();
 
   var stato = doc.getElementById("ab-stato"), foglio = doc.getElementById("ab-foglio");
-  var righe = [], extra = [], nExtra = 0, segna = false;
-  /* Cio' che si e' scritto per scheda (id -> { colonna: valore }): resta se si cambia periodo */
-  var scritto = {};
+  var inDal = doc.getElementById("ab-dal"), inAl = doc.getElementById("ab-al");
+  /* Le righe vivono per tutta la finestra, anche cambiando periodo: una cella non salvata resta
+     con la sua ✗ e si riprova alla chiusura anche se non e' piu' a schermo. */
+  var perPrep = {}, perRiga = {}, nuove = [], nLoc = 0;
+  var righe = [], extra = [], segna = false, chiudendo = false, errLettura = "";
   var per = { dal: dal, al: al };
   function tutte() { return righe.concat(extra); }
-  function disegna() { foglio.innerHTML = foglioAbbattimento(tutte(), per.dal, per.al, segna); }
+  function tutteSempre() {
+    var o = [], k;
+    for (k in perPrep) o.push(perPrep[k]);
+    for (k in perRiga) o.push(perRiga[k]);
+    return o.concat(nuove.filter(function(r) { return !r.id; }));
+  }
+  function disegna() {
+    tutte().forEach(function(r, i) { r.i = i; });
+    foglio.innerHTML = foglioAbbattimento(tutte(), per.dal, per.al, segna);
+  }
   /* Le celle da scrivere prima di stampare. Righe aggiunte: la FASE 2 vuota vale «—». */
   function mancanti() {
     var n = 0;
@@ -1560,21 +1599,113 @@ function stampaAbbattimento(dal0, al0) {
     });
     return n;
   }
+  /* cio' che non e' (ancora) sul database: in corso o andato male */
+  function nonSalvate(anche) {
+    var o = [];
+    tutteSempre().forEach(function(r) {
+      for (var k in r.st) if (r.st[k].s === "ko" || (anche && r.st[k].s === "at")) o.push({ r: r, k: k, err: r.st[k].err });
+    });
+    return o;
+  }
+  function nomeCella(x) {
+    var c = ABB_COL.filter(function(c) { return c.k === x.k; })[0];
+    return (x.r.v.tipo || "riga aggiunta") + " · " + (c ? c.lab : x.k);
+  }
   function dillo() {
-    var n = mancanti(), t = tutte().length;
-    stato.className = "stato" + (segna && n ? " ko" : "");
-    stato.textContent = !t ? "Nessun preparato con abbattimento nel periodo: «+ Aggiungi riga» per scriverne uno."
+    if (win.closed) return;
+    var n = mancanti(), t = tutte().length, ko = nonSalvate().length;
+    var ok = 0, at = 0;
+    tutteSempre().forEach(function(r) { for (var k in r.st) { if (r.st[k].s === "ok") ok++; if (r.st[k].s === "at") at++; } });
+    stato.className = "stato" + ((segna && n) || ko || errLettura ? " ko" : "");
+    stato.textContent = (errLettura ? errLettura + " · " : "")
+      + (!t ? "Nessun preparato con abbattimento nel periodo: «+ Aggiungi riga» per scriverne uno."
       : righe.length + (righe.length === 1 ? " preparato abbattuto" : " preparati abbattuti") + " nel periodo"
         + (extra.length ? " + " + extra.length + (extra.length === 1 ? " riga aggiunta" : " righe aggiunte") : "")
-        + (n ? " · " + n + (n === 1 ? " dato da scrivere" : " dati da scrivere") + " (celle in rosso)" : " · pronta da stampare");
+        + (n ? " · " + n + (n === 1 ? " dato da scrivere" : " dati da scrivere") + " (celle in rosso)" : " · pronta da stampare"))
+      + (at ? " · salvo…" : "") + (ok ? " · " + ok + " ✓ salvat" + (ok === 1 ? "a" : "e") : "")
+      + (ko ? " · " + ko + " ✗ non salvat" + (ko === 1 ? "a" : "e") + " (clic sulla ✗ per riprovare)" : "");
+  }
+  /* Riscrive una cella sola: ridisegnare il foglio sotto il mouse perderebbe il clic sulla cella
+     successiva, e una cella che si sta scrivendo non si tocca. */
+  function aggiornaCella(r, k) {
+    if (win.closed || r.i == null || tutte()[r.i] !== r) return;
+    var j = ABB_COL.map(function(c) { return c.k; }).indexOf(k);
+    var td = foglio.querySelector("td[data-r='" + r.i + "'][data-c='" + j + "']");
+    if (!td || td.querySelector(".ed-inp")) return;
+    var x = cellaAbb(r, r.i, j, segna);
+    td.className = x.cls; td.innerHTML = x.html;
+  }
+  /* Dopo la chiusura un errore si dice nella finestra del gestionale, una volta sola. */
+  var avvisoDopo = 0;
+  function avvisaDopoChiusura() {
+    clearTimeout(avvisoDopo);
+    avvisoDopo = setTimeout(function() {
+      var ko = nonSalvate();
+      if (!ko.length || !win.closed) return;
+      alert("Scheda di abbattimento chiusa con " + ko.length + (ko.length === 1 ? " modifica NON salvata" : " modifiche NON salvate")
+        + ":\n" + ko.slice(0, 8).map(function(x) { return "· " + nomeCella(x) + " — " + x.err; }).join("\n")
+        + (ko.length > 8 ? "\n…" : "") + "\n\nRiapri la scheda e riscrivile.");
+    }, 300);
+  }
+  /* Salva UNA cella. Le richieste di una riga vanno in fila (la riga aggiunta nasce alla prima, e
+     le altre devono sapere il suo numero); se nel frattempo la cella e' stata riscritta, l'esito
+     vecchio non tocca il segno di quella nuova. */
+  function salva(r, k, keepalive) {
+    if (!SCRIVE) return Promise.resolve();
+    var cella = r.st[k] = { s: "at", v: r.v[k] || "" };
+    aggiornaCella(r, k); dillo();
+    r.coda = (r.coda || Promise.resolve()).then(function() {
+      if (r.tolta) return;
+      var corpo = { campo: k, valore: cella.v };
+      if (r.prep) corpo.prep = r.id; else if (r.id) corpo.riga = r.id;
+      return inviaAbb("POST", "/api/abbattimento", corpo, keepalive).then(function(j) {
+        if (!r.prep && !r.id) { r.id = j.riga; perRiga[j.riga] = r; }
+        if (r.st[k] === cella) { cella.s = "ok"; cella.err = ""; }
+      }, function(e) {
+        if (r.st[k] === cella) { cella.s = "ko"; cella.err = e.message; }
+      });
+    }).then(function() {
+      aggiornaCella(r, k); dillo();
+      if (win.closed && cella.s === "ko") avvisaDopoChiusura();
+    });
+    return r.coda;
+  }
+  /* Riprova tutto cio' che non e' andato e aspetta anche quello in corso: risolve con cio' che
+     resta non salvato. */
+  function riprova(keepalive) {
+    nonSalvate().forEach(function(x) { salva(x.r, x.k, keepalive); });
+    return Promise.all(tutteSempre().map(function(r) { return r.coda || null; }))
+      .then(function() { return nonSalvate(); });
   }
 
   foglio.onclick = function(e) {
+    var rip = e.target.closest("[data-riprova]");
+    if (rip) {
+      e.stopPropagation();
+      var rr = tutte()[+rip.getAttribute("data-r")];
+      if (rr) salva(rr, rip.getAttribute("data-riprova"));
+      return;
+    }
     var del = e.target.closest("[data-del]");
     if (del) {
       var r0 = tutte()[+del.getAttribute("data-del")];
-      extra = extra.filter(function(x) { return x !== r0; });
-      disegna(); dillo();
+      if (!r0) return;
+      var pieno = ABB_COL.some(function(c) { return r0.v[c.k]; });
+      if (pieno && !win.confirm("Togliere la riga «" + (r0.v.tipo || "senza nome") + "» dalla scheda?")) return;
+      var via = function() {
+        r0.tolta = true;
+        extra = extra.filter(function(x) { return x !== r0; });
+        nuove = nuove.filter(function(x) { return x !== r0; });
+        if (r0.id) delete perRiga[r0.id];
+        disegna(); dillo();
+      };
+      /* dopo le sue richieste in corso: una riga che sta nascendo si toglie appena ha un numero */
+      (r0.coda || Promise.resolve()).then(function() {
+        if (!r0.id || !SCRIVE) return via();
+        return inviaAbb("DELETE", "/api/abbattimento?riga=" + r0.id).then(via, function(err) {
+          win.alert("Non riesco a togliere la riga: " + err.message + ". È ancora salvata: riprova.");
+        });
+      });
       return;
     }
     var td = e.target.closest("td.ed");
@@ -1582,25 +1713,28 @@ function stampaAbbattimento(dal0, al0) {
     var i = +td.getAttribute("data-r"), j = +td.getAttribute("data-c"), r = tutte()[i], c = ABB_COL[j];
     if (!r || !c) return;
     editaInLinea(doc, td, c.t, r.v[c.k], function(v) {
+      var prima = r.v[c.k] || "";
       r.v[c.k] = v;
-      if (!r.extra) (scritto[r.id] = scritto[r.id] || {})[c.k] = v;
       var x = cellaAbb(r, i, j, segna);
       td.className = x.cls; td.innerHTML = x.html;
-      dillo();
+      if (v !== prima) salva(r, c.k); else dillo();
     });
   };
   doc.getElementById("ab-riga").onclick = function() {
-    extra.push({ id: "x" + (++nExtra), extra: true, f2: true, v: {} });
+    var r = { lid: "n" + (++nLoc), extra: true, f2: true, v: {}, st: {} };
+    nuove.push(r); extra.push(r);
     disegna(); dillo();
   };
   doc.getElementById("ab-stampa").onclick = function() {
     /* una riga aggiunta e lasciata vuota non e' niente: si toglie, non si stampa */
-    extra = extra.filter(function(r) { return ABB_COL.some(function(c) { return r.v[c.k]; }); });
+    extra = extra.filter(function(r) { return r.id || ABB_COL.some(function(c) { return r.v[c.k]; }); });
+    nuove = nuove.filter(function(r) { return extra.indexOf(r) >= 0 || r.id; });
     segna = true;
     disegna(); dillo();
     if (!tutte().length) { stato.className = "stato ko"; stato.textContent = "Niente da stampare: il foglio non ha righe."; return; }
     var n = mancanti();
     if (n) {
+      stato.className = "stato ko";
       stato.textContent = "Mancano " + n + (n === 1 ? " dato" : " dati") + ": clic sulle celle in rosso per scriverli, poi Stampa.";
       var p = foglio.querySelector("td.manca");
       if (p && p.scrollIntoView) p.scrollIntoView({ block: "center" });
@@ -1608,10 +1742,36 @@ function stampaAbbattimento(dal0, al0) {
     }
     win.print();
   };
-  doc.getElementById("ab-chiudi").onclick = function() { win.close(); };
-  doc.getElementById("ab-agg").onclick = function() {
-    carica(doc.getElementById("ab-dal").value, doc.getElementById("ab-al").value);
+  /* Chiudi: prima si riprova cio' che non e' salvato; se resta qualcosa, si dice cosa. */
+  doc.getElementById("ab-chiudi").onclick = function() {
+    if (!SCRIVE) { chiudendo = true; win.close(); return; }
+    stato.className = "stato"; stato.textContent = "Salvo le modifiche rimaste…";
+    riprova().then(function(ko) {
+      if (win.closed) return;
+      if (!ko.length) { chiudendo = true; win.close(); return; }
+      dillo();
+      if (win.confirm(ko.length + (ko.length === 1 ? " modifica non si è salvata" : " modifiche non si sono salvate") + ":\n"
+          + ko.slice(0, 8).map(function(x) { return "· " + nomeCella(x) + " — " + x.err; }).join("\n")
+          + (ko.length > 8 ? "\n…" : "") + "\n\nChiudere comunque? Andranno perse.")) { chiudendo = true; win.close(); }
+    });
   };
+  /* La ✕ della finestra: si riprova da qui (le richieste partono dal gestionale e arrivano anche
+     a finestra chiusa) e il browser chiede conferma; se poi non riesce, lo dice il gestionale. */
+  win.addEventListener("beforeunload", function(e) {
+    if (chiudendo || !SCRIVE || !nonSalvate(true).length) return;
+    riprova(true).then(function(ko) { if (ko.length) avvisaDopoChiusura(); });
+    e.preventDefault();
+    e.returnValue = "Ci sono modifiche non salvate.";
+    return e.returnValue;
+  });
+  /* ...e quando la finestra va via davvero: il tentativo di prima puo' essere gia' fallito mentre
+     il browser chiedeva conferma, e a quel punto nessuno vedrebbe piu' la ✗ */
+  win.addEventListener("pagehide", function() {
+    if (chiudendo || !SCRIVE || !nonSalvate(true).length) return;
+    riprova(true).then(function(ko) { if (ko.length) avvisaDopoChiusura(); });
+  });
+  /* Il periodo si ricarica da solo, appena una data e' scelta */
+  inDal.onchange = inAl.onchange = function() { carica(inDal.value, inAl.value); };
 
   /* Tutte le pagine dell'elenco nel periodo (l'API ne dà 50 per volta), poi il dettaglio delle
      sole schede abbattute: le materie prime con i loro lotti stanno solo lì. */
@@ -1619,60 +1779,85 @@ function stampaAbbattimento(dal0, al0) {
     var url = "/api/preparazioni?pagina=" + pagina + (d ? "&dal=" + encodeURIComponent(d) : "")
       + (a ? "&al=" + encodeURIComponent(a) : "");
     return apiFetch(url).then(function(r) {
-      var tutte = acc.concat(r.schede || []);
+      var lista = acc.concat(r.schede || []);
       var pp = r.per_pagina || 50;
-      return (r.schede || []).length === pp && tutte.length < (r.totale || 0)
-        ? elenco(d, a, pagina + 1, tutte) : tutte;
+      return (r.schede || []).length === pp && lista.length < (r.totale || 0)
+        ? elenco(d, a, pagina + 1, lista) : lista;
     });
   }
-  /* La riga di un preparato: quello che il gestionale sa, poi quello che si e' scritto a mano */
-  function rigaDi(sc) {
+  /* I valori di una riga: quello che il gestionale ricava, poi quello che e' salvato, poi le celle
+     scritte qui che sul database non ci sono ancora (in corso o con la ✗). */
+  function componi(r, base, salvati) {
+    var v = {}, k;
+    for (k in base) v[k] = base[k];
+    for (k in salvati || {}) v[k] = salvati[k];
+    for (k in r.st) if (r.st[k].s !== "ok") v[k] = r.st[k].v;
+    r.v = v;
+    return r;
+  }
+  function rigaDi(sc, salvati) {
     var k = consDi(sc), prep = String(sc.data_prep || "").slice(0, 10), f2 = k.cons === "-18";
     var mp = (sc.ingredienti || []).map(function(i) {
       return (i.descrizione || "") + (i.lotto_fornitore ? " — lotto " + i.lotto_fornitore : "");
     });
-    var v = { tipo: sc.nome || "", ident: ["Lotto interno " + (sc.lotto_interno || "")].concat(mp).join("\n"),
+    var base = { tipo: sc.nome || "", ident: ["Lotto interno " + (sc.lotto_interno || "")].concat(mp).join("\n"),
       pezzi: "", scad: sommaGiorni(prep, GIORNI_SCADENZA["+2"]), abb: prep, ini: "", fine: "",
       surg: f2 ? prep : "", scad2: f2 ? sommaGiorni(prep, GIORNI_SCADENZA["-18"]) : "" };
-    var s = scritto[sc.id] || {};
-    for (var c in s) v[c] = s[c];
-    return { id: sc.id, f2: f2, v: v };
+    var r = perPrep[sc.id] || (perPrep[sc.id] = { prep: true, id: sc.id, st: {} });
+    r.f2 = f2;
+    return componi(r, base, salvati);
   }
+  var giro = 0;
   function carica(d, a) {
-    if (d && a && d > a) { stato.textContent = "La data «Dal» viene dopo «Al»."; return; }
+    if (d && a && d > a) { stato.className = "stato ko"; stato.textContent = "La data «Dal» viene dopo «Al»."; return; }
+    var mio = ++giro;
     stato.className = "stato";
     stato.textContent = "Carico le schede…";
-    elenco(d, a, 1, [])
+    var scritto = inviaAbb("GET", "/api/abbattimento?dal=" + encodeURIComponent(d || "") + "&al=" + encodeURIComponent(a || ""))
+      .then(function(j) { return { j: j }; }, function(e) { return { err: e.message }; });
+    var schede = elenco(d, a, 1, [])
       .then(function(schede) {
         var abb = schede.filter(function(sc) { return consDi(sc).abb; });
         return Promise.all(abb.map(function(sc) {
           return apiFetch("/api/preparazione?id=" + sc.id).then(function(x) { return x.scheda; });
         }));
-      })
-      .then(function(det) {
-        if (win.closed) return;
+      });
+    Promise.all([schede, scritto])
+      .then(function(res) {
+        if (win.closed || mio !== giro) return;
+        var det = res[0], sv = res[1].j || { prep: {}, righe: [] };
+        /* Senza quanto gia' scritto il foglio si mostra lo stesso, ma lo dice: riscrivere sopra
+           a dati che non si vedono e' il modo di perderli */
+        errLettura = res[1].err ? "⚠ Non riesco a leggere quanto già scritto (" + res[1].err + ")" : "";
         det.sort(function(x, y) {
           return x.data_prep < y.data_prep ? -1 : x.data_prep > y.data_prep ? 1
             : String(x.creato || "") < String(y.creato || "") ? -1 : 1;
         });
         per = { dal: d, al: a };
-        righe = det.map(rigaDi);
+        righe = det.map(function(sc) { return rigaDi(sc, (sv.prep[sc.id] || {}).campi); });
+        extra = (sv.righe || []).map(function(x) {
+          var r = perRiga[x.id] || (perRiga[x.id] = { extra: true, f2: true, id: x.id, st: {} });
+          return componi(r, {}, x.campi);
+        }).concat(nuove.filter(function(r) { return !r.id; }));
         disegna(); dillo();
       })
-      .catch(function(e) { stato.textContent = "Errore: " + e.message; });
+      .catch(function(e) { if (mio === giro) { stato.className = "stato ko"; stato.textContent = "Errore: " + e.message; } });
   }
   carica(dal, al);
   win.focus();
 }
 
-/* Classe e contenuto di una cella scrivibile: servono al foglio intero e alla sola cella appena
-   scritta, che si aggiorna sul posto (ridisegnare il foglio sotto il mouse perderebbe il clic
-   sulla cella successiva). */
+/* Classe e contenuto di una cella scrivibile, col segno del salvataggio: servono al foglio intero
+   e alla sola cella appena scritta, che si aggiorna sul posto. */
 function cellaAbb(r, i, j, segna) {
-  var c = ABB_COL[j], v = r.v[c.k] || "", opz = c.f2 && r.extra;
+  var c = ABB_COL[j], v = r.v[c.k] || "", opz = c.f2 && r.extra, st = r.st && r.st[c.k];
+  var mk = !st ? "" : st.s === "ok" ? "<span class='mk ok' title='Salvato'>✓</span>"
+    : st.s === "ko" ? "<span class='mk ko' data-riprova='" + c.k + "' data-r='" + i + "' title='Non salvato: "
+      + esc(st.err || "errore") + ". Clic per riprovare'>✗</span>"
+    : "<span class='mk at' title='Salvo…'>…</span>";
   return { cls: (j === 0 ? "prod " : j === 1 ? "id " : "") + "ed" + (!v && !opz ? " manca" + (segna ? " segna" : "") : ""),
     html: (j === 0 && r.extra ? "<button class='del' data-del='" + i + "' title='Togli questa riga'>✕</button>" : "")
-      + (v ? valStampa(c.t, v) : opz ? "—" : "") };
+      + (v ? valStampa(c.t, v) : opz ? "—" : "") + mk };
 }
 function foglioAbbattimento(righe, dal, al, segna) {
   var riga = function(r, i) {
