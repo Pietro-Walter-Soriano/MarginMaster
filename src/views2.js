@@ -236,7 +236,6 @@ const TABS = [
   ["ce", "Conto economico", "s-ce"],
   ["ricavi", "Ricavi e sala", "s-ricavi"],
   ["referenze", "Articoli", "s-referenze"],
-  ["promemoria", "\uD83D\uDCCB Promemoria", "s-promemoria"],
   ["alert", "Alert prezzi", "s-alert"],
   /* Preventivi (D-108): richieste di prezzo ad altri fornitori, con un permesso proprio. */
   ["preventivi", "Preventivi", "s-preventivi"],
@@ -247,6 +246,8 @@ const TABS = [
   ["stress", "Stress test", "s-stress"],
   /* Tracciabilità: non dipende dal payload contabile, gestisce i propri dati via API. */
   ["tracciabilita", "Tracciabilit\u00e0", "s-tracciabilita"],
+  /* Promemoria (09/10, richiesta del cliente): dopo Tracciabilita', senza emoji nel nome. */
+  ["promemoria", "Promemoria", "s-promemoria"],
   /* Sezioni in lavorazione: spostate alla fine */
   ["acquisti", "\uD83D\uDEA7 Acquisti \u2014 WIP", "s-acquisti"],
   ["costi", "\uD83D\uDEA7 Struttura costi \u2014 WIP", "s-costi"],

@@ -17,7 +17,9 @@
  *    giusti (numeri all'italiana col 39), invii in fila sulla stessa richiesta, lista cambiata =
  *    richiesta nuova, errore del server mostrato, bozza ricordata dal browser, storico che riprende
  *    una lista, «+ Preventivo» dalla scheda di Articoli, scheda nascosta senza il permesso; aperto =
- *    «non inviata», «Segna come inviata» e ritorno, spunta non salvata che non cambia.
+ *    «non inviata», «Segna come inviata» e ritorno, spunta non salvata che non cambia; scelta di
+ *    macro/categorie/sottocategorie/micro-categorie/zone da una barra (D-110), anche piu' d'una;
+ *    Promemoria dopo Tracciabilita', senza emoji.
  */
 "use strict";
 const fs = require("fs");
@@ -218,7 +220,16 @@ function apriDom(opz) {
     { id: 3, nome: "Pesce Fresco", whatsapp: "080 1234567", email: null, note: null }],
     richieste: [], prossimaR: 10, prossimoI: 100, giu: false, viste: [] };
   const aperti = [], copiati = [];
-  const dom = new JSDOM(fs.readFileSync(file, "utf8"), { url: "https://meduza.test/", runScripts: "dangerously",
+  /* il sintetico non ha micro-categorie ne' zone (D-089): due righe di polpo, Senegal e Mauritania */
+  const html = fs.readFileSync(file, "utf8").replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
+    const DATA = JSON.parse(j), fine = DATA.meta.periodo.a;
+    const polpo = (zona, qty, totale) => ({ prodotto: "POLPO VERACE T4 " + zona.toUpperCase(), descrizione: "POLPO VERACE T4",
+      categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo: "Polpo", zona, unita: "KG", qty, prezzo_unitario: totale / qty, totale });
+    DATA.acquisti.push({ numero: "POLPI", data: fine, idSdi: "SDI-POLPI", fornitore: "PESCHERIA DI PROVA", totale: 230,
+      righe: [polpo("Senegal", 10, 120), polpo("Mauritania", 10, 110)] });
+    return "var DATA = " + JSON.stringify(DATA) + ";\n";
+  });
+  const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerously",
     pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       const noop = () => {};
@@ -291,6 +302,9 @@ async function provaVista() {
   const bottone = (az, f) => $("[data-pv='" + az + "']" + (f != null ? "[data-f='" + f + "']" : ""));
 
   ok(!!$("#nav button[data-t='preventivi']"), "nel menu c'e' la scheda Preventivi");
+  const ordine = $$("#nav button[data-t]").map(b => b.dataset.t);
+  ok(ordine.indexOf("promemoria") === ordine.indexOf("tracciabilita") + 1 && txt($("#nav button[data-t='promemoria']")) === "Promemoria",
+    "Promemoria sta subito dopo Tracciabilita', e il nome non ha l'emoji");
   vai("preventivi");
   await attendi(30);
   ok(!!$("#pv-root") && /Preventivi/.test(txt($("#s-preventivi .sh"))), "la scheda si apre");
@@ -321,6 +335,92 @@ async function provaVista() {
     "con una ricerca attiva c'e' «Aggiungi tutti i … trovati»");
   scrivi($("#pv-q"), "");
   ok(!/Aggiungi tutti i/.test(txt($("#pv-trovati"))), "senza ricerca niente «Aggiungi tutti» (sarebbe tutto il periodo)");
+
+  /* --- categorie da una barra (D-110) --- */
+  ok(!$("#pv-macro") && !!$("#pv-cat-q"), "la tendina delle sole macro non c'e' piu': c'e' la barra delle categorie");
+  /* i nodi attesi, calcolati dall'indice: ogni livello presente, col suo percorso */
+  const LIV = ["macro", "cat", "sub", "grp", "zona"], attesi = new Map();
+  for (const x of tutte) {
+    const via = [];
+    for (const l of LIV) { if (x[l] == null || x[l] === "" || x[l] === "—") continue; via.push(x[l]); const k = l + "|" + via.join("\u203a"); attesi.set(k, (attesi.get(k) || 0) + 1); }
+  }
+  const cq = $("#pv-cat-q"), sug = () => $("#pv-cat-sug");
+  cq.dispatchEvent(new w.FocusEvent("focusin", { bubbles: true }));
+  const nodi = () => $$("#pv-cat-sug [data-nodo]");
+  ok(!sug().hidden && nodi().length === Math.min(80, attesi.size) && nodi().every(n => attesi.has(n.dataset.nodo)),
+    "entrando nella barra si apre l'albero intero (" + attesi.size + " nodi su " + new Set([...attesi.keys()].map(k => k.split("|")[0])).size + " livelli)");
+  const livelli = new Set(nodi().map(n => n.dataset.nodo.split("|")[0]));
+  ok(livelli.has("macro") && livelli.has("cat") && livelli.has("sub"), "ci sono macro, categorie e sottocategorie (" + [...livelli].join(", ") + ")");
+  /* una sottocategoria con piu' articoli, cercata per nome */
+  const kSub = [...attesi].filter(([k, n]) => k.indexOf("sub|") === 0 && n >= 2).sort((a, b) => b[1] - a[1])[0][0];
+  const nomeSub = kSub.split("\u203a").pop();
+  scrivi(cq, nomeSub.toLowerCase().slice(0, 6));
+  ok(nodi().some(n => n.dataset.nodo === kSub), "scrivendo «" + nomeSub.toLowerCase().slice(0, 6) + "» esce la sottocategoria «" + nomeSub + "»");
+  scrivi(cq, nomeSub.toLowerCase());
+  ok(nodi()[0] && nodi()[0].dataset.nodo === kSub, "col nome intero e' la prima proposta");
+  cq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  const nSub = attesi.get(kSub);
+  ok($$("#pv-cat-sel .pv-chip").length === 1 && /Sottocategoria/.test(txt($("#pv-cat-sel"))) && cq.value === ""
+    && $$(".pv-art").length === Math.min(50, nSub) && new RegExp(nSub + " articol[oi] trovat").test(txt($("#pv-trovati"))),
+    "Invio: la sottocategoria e' scelta (chip) e restano i suoi " + nSub + " articoli");
+  ok(/Aggiungi tutti i/.test(txt($("#pv-trovati"))) || $$(".pv-art input:not(:checked)").length === 0,
+    "con la sola categoria scelta c'e' «Aggiungi tutti i … trovati»");
+  /* una seconda scelta, di un altro ramo, col mouse: si sommano */
+  const kCat = [...attesi.keys()].find(k => k.indexOf("cat|") === 0 && kSub.indexOf(k.slice(4)) < 0);
+  scrivi(cq, kCat.split("\u203a").pop().toLowerCase());
+  const nodoCat = nodi().find(n => n.dataset.nodo === kCat);
+  nodoCat.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true }));
+  const nUnione = tutte.filter(x => { const v = [x.macro, x.cat, x.sub].filter(Boolean); return v.join("\u203a").indexOf(kSub.slice(4)) === 0 || v.slice(0, 2).join("\u203a") === kCat.slice(4); }).length;
+  ok($$("#pv-cat-sel .pv-chip").length === 2 && new RegExp(nUnione + " articol[oi] trovat").test(txt($("#pv-trovati"))),
+    "seconda scelta col mouse (una categoria di un altro ramo): passano gli articoli dell'una O dell'altra (" + nUnione + ")");
+  ok(!nodi().some(n => n.dataset.nodo === kCat || n.dataset.nodo === kSub), "le categorie gia' scelte non si propongono di nuovo");
+  /* ricerca prodotto + categoria: si combinano */
+  const unoSub = tutte.find(x => x.sub === nomeSub);
+  scrivi($("#pv-q"), unoSub.nome.toLowerCase());
+  ok($$(".pv-art").some(l => txt(l.querySelector("b")).indexOf(unoSub.nome) === 0) && $$(".pv-art").length <= nUnione,
+    "la ricerca del prodotto vale dentro le categorie scelte");
+  scrivi($("#pv-q"), "");
+  /* togliere: ✕ e Backspace */
+  $("#pv-cat-sel [data-pv='cat-x']").click();
+  ok($$("#pv-cat-sel .pv-chip").length === 1, "✕ toglie una scelta");
+  cq.value = "";
+  cq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+  ok(!$$("#pv-cat-sel .pv-chip").length && $$(".pv-art").length === Math.min(50, nArt), "Backspace nel campo vuoto toglie l'ultima: di nuovo tutti gli articoli");
+  /* frecce ed Esc */
+  scrivi(cq, "");
+  cq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  ok($$("#pv-cat-sug .pv-nodo")[1] && $$("#pv-cat-sug .pv-nodo")[1].classList.contains("on"), "freccia giu' sposta la proposta evidenziata");
+  cq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  ok(sug().hidden, "Esc chiude la lista");
+  /* micro-categoria e zona (D-089), il cuore della richiesta */
+  scrivi(cq, "polpo");
+  const kMicro = nodi().map(n => n.dataset.nodo).find(k => k.indexOf("grp|") === 0 && /\u203aPolpo$/.test(k));
+  const kZona = nodi().map(n => n.dataset.nodo).find(k => k.indexOf("zona|") === 0 && /Polpo\u203aSenegal$/.test(k));
+  ok(kMicro && kZona && /Micro-categoria/.test(txt(nodi().find(n => n.dataset.nodo === kMicro))),
+    "«polpo» propone la micro-categoria Polpo e le sue zone, col percorso (Pesce › Molluschi cefalopodi)");
+  scrivi(cq, "micro");
+  ok(nodi().length > 0 && nodi().every(n => n.dataset.nodo.indexOf("grp|") === 0), "«micro» elenca solo le micro-categorie");
+  scrivi(cq, "polpo");
+  nodi().find(n => n.dataset.nodo === kMicro).dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true }));
+  ok($$(".pv-art").length === 2 && $$(".pv-art").every(l => /POLPO VERACE T4/.test(txt(l))) && /Micro-categoria Polpo \(2\)/.test(txt($("#pv-cat-sel"))),
+    "scelta la micro-categoria Polpo: i due polpi, Senegal e Mauritania");
+  $("#pv-cat-sel [data-pv='cat-x']").click();
+  scrivi(cq, "senegal");
+  nodi().find(n => n.dataset.nodo === kZona).dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true }));
+  ok($$(".pv-art").length === 1 && /Senegal/.test(txt($(".pv-art"))) && /Zona Senegal \(1\)/.test(txt($("#pv-cat-sel"))),
+    "scelta la zona Senegal: solo il polpo del Senegal");
+  $("#pv-cat-sel [data-pv='cat-x']").click();
+
+  /* la scelta resta al cambio di periodo */
+  scrivi(cq, nomeSub.toLowerCase());
+  cq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  $("#per button[data-k='365']").click();
+  await attendi(20);
+  ok($$("#pv-cat-sel .pv-chip").length === 1 && /Sottocategoria/.test(txt($("#pv-cat-sel"))), "cambiando periodo la categoria scelta resta");
+  $("#per button[data-k='90']").click();
+  await attendi(20);
+  $("#pv-cat-sel [data-pv='cat-x']").click();
+  cq.dispatchEvent(new w.FocusEvent("focusout", { bubbles: true }));
 
   /* riga a mano + campi */
   bottone("a-mano").click();

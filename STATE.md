@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (109 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (110 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-09)
+- **D-110** (solo client): nei Preventivi tutte le categorie (macro › categoria › sottocategoria › micro-categoria › zona) si scelgono da una barra cercabile, più d'una insieme; Promemoria dopo Tracciabilità, senza emoji.
 - **D-109 in produzione** (`9e9a53f`, schema applicato dal Pi, deploy `dpl_2HjbN…` READY 09/10, 5/5, 193 colonne su 20 tabelle): «inviata» si segna a mano, default «non inviata» (colonne `inviata`, `segnata`, `segnata_da` su `preventivo_invio`). `M.esc` escapa gli apici: prima un apostrofo nel nome («OLIO D'OLIVA») troncava le chiavi di prezzi base e promemoria salvati dall'elenco di Articoli. Cercate sul Pi le chiavi troncate in `prezzi_base` (meno di due «|»): **0**, niente da riscrivere.
 - **D-108 Preventivi in produzione** (deploy `dpl_7Gu24…` READY 09/10): prodotti del periodo → lista (q.tà, unità, nota) → rubrica fornitori → WhatsApp (`wa.me`) / e-mail (`mailto:`) dal dispositivo di chi invia; storico; «+ Preventivo» nella scheda articolo. Prezzo e fornitore di oggi mai nel messaggio. Permesso `preventivi` (LV2 sì, LV3 no). Prossimo passo proposto: registrare le offerte ricevute e confrontarle col prezzo pagato.
 - **D-107:** una sola funzione Vercel (`api/gate.js`), handler in `api/_rotte/`. Rotta nuova = file in `_rotte/` + riga in `ROTTE` (`check_rotte.js`).

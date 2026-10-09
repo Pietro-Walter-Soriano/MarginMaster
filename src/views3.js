@@ -2058,7 +2058,7 @@ V.promemoria = function () {
   let h = "<div class='card' style='margin-top:14px'>"
     + "<div style='display:flex;align-items:center;justify-content:space-between;"
     + "flex-wrap:wrap;gap:8px;margin-bottom:14px'>"
-    + "<h3 style='margin:0'>Promemoria \uD83D\uDCCB"
+    + "<h3 style='margin:0'>Promemoria"
     + (keys.length ? " <span class='mod'>" + keys.length + " voc" + (keys.length === 1 ? "e" : "i") + "</span>" : "")
     + "</h3>"
     + "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:8px'>"

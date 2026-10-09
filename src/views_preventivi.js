@@ -43,7 +43,10 @@ const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/
 /* ------------------------------------------------------------------ stato */
 const S = {
   bozza: leggiBozza(),
-  q: "", macro: "", mostra: PAGINA,
+  q: "", mostra: PAGINA,
+  /* le categorie scelte (D-110): chiavi di nodo «livello|percorso», un articolo passa se sta in
+     ALMENO UNA. Restano al cambio di periodo; una che nel periodo nuovo non ha articoli lo dice. */
+  cats: [], catQ: "", catAperto: false, catEv: 0,
   ind: null,                 // { chiave, voci } articoli del periodo, rifatti quando cambia il periodo
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
   form: null,                // voce di rubrica aperta: { id, nome, whatsapp, email, note, errore, salvo }
@@ -154,13 +157,40 @@ function articoli() {
   const ch = r.from + "|" + r.to;
   if (!S.ind || S.ind.chiave !== ch) {
     const voci = V._indiceArticoli ? V._indiceArticoli(M.merceoPerMacro(M.merceoAgg(r))) : [];
+    const nodi = new Map();
     for (const x of voci) {
       x._k = chiaveArt(x);
       x._q = piega([x.nome, x.macro, x.cat, x.sub, x.grp, x.zona].concat(x.fornitori || []).filter(Boolean).join(" "));
+      /* i nodi dell'albero in cui sta l'articolo, dalla macro alla zona: la chiave porta tutto il
+         percorso, perche' lo stesso nome puo' stare sotto due genitori */
+      x._nodi = new Set();
+      const via = [];
+      for (const [liv, , lab] of LIVELLI) {
+        const v = x[liv];
+        /* «—» e' il segnaposto di merceoAgg per la riga senza sottocategoria: non e' una categoria
+           da scegliere, e l'articolo si trova dalla sua categoria */
+        if (v == null || v === "" || v === "—") continue;
+        via.push(v);
+        const k = liv + "|" + via.join("\u203a");
+        x._nodi.add(k);
+        const nd = nodi.get(k) || { k, liv, lab, nome: String(v), via: via.slice(0, -1), n: 0 };
+        nd.n++;
+        nodi.set(k, nd);
+      }
     }
     voci.sort((a, b) => b.tot - a.tot);
     voci.forEach((x, i) => { x._n = i; });
-    S.ind = { chiave: ch, voci, r };
+    /* nell'ordine dell'albero: ogni genitore prima dei suoi figli, i fratelli A→Z */
+    const albero = [...nodi.values()].sort((a, b) => {
+      const pa = a.via.concat(a.nome), pb = b.via.concat(b.nome);
+      for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+        const c = pa[i].localeCompare(pb[i], "it");
+        if (c) return c;
+      }
+      return pa.length - pb.length;
+    });
+    for (const nd of albero) nd._q = piega(nd.via.concat(nd.nome).join(" ") + " " + nd.lab);
+    S.ind = { chiave: ch, voci, r, nodi, albero };
   }
   return S.ind;
 }
@@ -201,7 +231,72 @@ function togli(k) {
 function trovati() {
   const I = articoli();
   const parole = piega(S.q).split(/\s+/).filter(Boolean);
-  return I.voci.filter(x => (!S.macro || x.macro === S.macro) && parole.every(p => x._q.indexOf(p) >= 0));
+  return I.voci.filter(x => (!S.cats.length || S.cats.some(k => x._nodi.has(k))) && parole.every(p => x._q.indexOf(p) >= 0));
+}
+const filtrato = () => !!(S.q.trim() || S.cats.length);
+
+/* ------------------------------------------------- categorie (D-110) */
+/* I livelli di Alert prezzi (D-101): macro › categoria › sottocategoria › micro-categoria › zona. */
+const LIVELLI = [["macro", "m", "Macro"], ["cat", "c", "Categoria"], ["sub", "s", "Sottocategoria"],
+  ["grp", "g", "Micro-categoria"], ["zona", "z", "Zona"]];
+const emoNodo = nd => (nd.liv === "macro" ? M.emoMacro(nd.nome) : nd.liv === "cat" ? M.emoCat(nd.nome)
+  : nd.liv === "sub" ? M.emoSub(nd.nome) : nd.liv === "grp" ? M.emoGrp(nd.nome) : "\ud83d\udccd") || "";
+const SUG_MAX = 80;
+/* I nodi che la barra propone: ogni parola nel nome, nel percorso o nel livello («micro» = tutte le
+   micro-categorie). Senza parole, tutto l'albero in ordine. Con le parole, prima i nomi che cominciano
+   con la prima parola, poi quelli che la contengono, poi i figli trovati dal percorso. Gia' scelti fuori. */
+function nodiProposti() {
+  const I = articoli();
+  const parole = piega(S.catQ).split(/\s+/).filter(Boolean);
+  const scelti = new Set(S.cats);
+  const tt = I.albero.filter(nd => !scelti.has(nd.k) && parole.every(p => nd._q.indexOf(p) >= 0));
+  if (!parole.length) return tt;
+  const rango = nd => { const n = piega(nd.nome); return n.indexOf(parole[0]) === 0 ? 0 : n.indexOf(parole[0]) >= 0 ? 1 : 2; };
+  return tt.map((nd, i) => [rango(nd), i, nd]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(z => z[2]);
+}
+function scegliCat(k) {
+  if (!k || S.cats.indexOf(k) >= 0) return;
+  S.cats.push(k);
+  S.catQ = ""; S.catEv = 0; S.mostra = PAGINA;
+  const q = el("pv-cat-q");
+  if (q) q.value = "";
+  dipingiCatSel(); dipingiCatSug(); dipingiTrovati();
+}
+function dipingiCatSel() {
+  const box = el("pv-cat-sel");
+  if (!box) return;
+  const I = articoli();
+  box.innerHTML = S.cats.map(k => {
+    const nd = I.nodi.get(k);
+    const liv = LIVELLI.find(l => l[0] === k.split("|")[0]);
+    const via = k.slice(k.indexOf("|") + 1).split("\u203a");
+    const nome = nd ? nd.nome : via[via.length - 1];
+    return "<span class='pv-chip" + (nd ? "" : " pv-chip-vuoto") + "' title='" + esc(via.join(" \u203a ")) + "'>"
+      + "<span class='pv-sub' style='display:inline'>" + esc(liv ? liv[2] : "") + "</span> "
+      + esc(nome) + (nd ? " <span class='pv-sub' style='display:inline'>(" + nd.n + ")</span>" : " <span class='pv-sub' style='display:inline'>nessun articolo nel periodo</span>")
+      + "<button type='button' class='pv-chip-x' data-pv='cat-x' data-k='" + esc(k) + "' aria-label='Togli " + esc(nome) + "'>\u2715</button></span>";
+  }).join("")
+    + (S.cats.length > 1 ? "<button type='button' class='btn pv-mini' data-pv='cat-tutte'>Togli tutte</button>" : "");
+}
+function dipingiCatSug() {
+  const box = el("pv-cat-sug"), q = el("pv-cat-q");
+  if (!box) return;
+  if (q) q.setAttribute("aria-expanded", S.catAperto ? "true" : "false");
+  if (!S.catAperto) { box.hidden = true; box.innerHTML = ""; return; }
+  const tt = nodiProposti();
+  if (S.catEv >= Math.min(tt.length, SUG_MAX)) S.catEv = 0;
+  const cerca = !!S.catQ.trim();
+  box.hidden = false;
+  box.innerHTML = (tt.length ? tt.slice(0, SUG_MAX).map((nd, i) =>
+    "<div class='pv-nodo" + (i === S.catEv ? " on" : "") + "' role='option' data-nodo='" + esc(nd.k) + "'"
+    + (cerca ? "" : " style='padding-left:" + (10 + 16 * LIVELLI.findIndex(l => l[0] === nd.liv)) + "px'") + ">"
+    + "<span>" + (emoNodo(nd) ? emoNodo(nd) + " " : "") + "<b>" + esc(nd.nome) + "</b>"
+    + (cerca && nd.via.length ? " <span class='pv-sub' style='display:inline'>" + esc(nd.via.join(" \u203a ")) + "</span>" : "") + "</span>"
+    + "<span class='pv-sub' style='display:inline;white-space:nowrap'>" + esc(nd.lab) + " \u00b7 " + nd.n + "</span></div>").join("")
+    : "<div class='pv-sub' style='padding:8px 10px'>Nessuna categoria corrisponde.</div>")
+    + (tt.length > SUG_MAX ? "<div class='pv-sub' style='padding:6px 10px'>Altre " + (tt.length - SUG_MAX) + ": scrivi per restringere.</div>" : "");
+  const on = box.querySelector(".pv-nodo.on");
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
 }
 
 /* ------------------------------------------------------------------ messaggio */
@@ -310,7 +405,6 @@ function registra(f, canale) {
 V.preventivi = function () {
   if (!PUO) return { html: "<div class='card' style='padding:24px'>Il tuo livello non ha il permesso «Preventivi».</div>" };
   const I = articoli();
-  const macro = [...new Set(I.voci.map(x => x.macro))];
   const h = "<div id='pv-root'>"
     + "<div class='sh'>Preventivi<span class='mod'>richieste di prezzo ai fornitori</span></div>"
     + "<div class='sd'>Scegli i prodotti, scegli a chi chiedere e manda la lista via WhatsApp o e-mail. "
@@ -323,10 +417,13 @@ V.preventivi = function () {
     + " (il periodo in alto), dal più acquistato. Un prodotto che non c'è si aggiunge a mano.</div>"
     + "<div class='pv-barra'>"
     + "<input type='text' id='pv-q' placeholder='Cerca prodotto, categoria o fornitore…' autocomplete='off' value='" + esc(S.q) + "'>"
-    + "<select id='pv-macro'><option value=''>Tutte le macro</option>"
-    + macro.map(m => "<option value='" + esc(m) + "'" + (S.macro === m ? " selected" : "") + ">"
-        + esc((M.emoMacro(m) ? M.emoMacro(m) + " " : "") + m) + "</option>").join("") + "</select>"
+    /* la scelta delle categorie (D-110): tutti i livelli dell'albero, cercabili */
+    + "<div class='pv-cat'><input type='text' id='pv-cat-q' role='combobox' aria-autocomplete='list' aria-expanded='false'"
+    + " aria-controls='pv-cat-sug' autocomplete='off' spellcheck='false' value='" + esc(S.catQ) + "'"
+    + " placeholder='Scegli macro, categoria, sottocategoria, micro-categoria…'>"
+    + "<div id='pv-cat-sug' class='pv-cat-sug' role='listbox' hidden></div></div>"
     + "</div>"
+    + "<div id='pv-cat-sel' class='pv-chips'></div>"
     + "<div id='pv-trovati'></div>"
     + "<div class='pv-lista-t'><b>La lista</b><span class='pv-az'>"
     + "<button type='button' class='btn' data-pv='a-mano'>+ Prodotto non in elenco</button>"
@@ -380,7 +477,7 @@ function nomiNoti() {
 }
 
 function dipingiTutto() {
-  dipingiTrovati(); dipingiLista(); dipingiRubrica(); dipingiInvio(); dipingiStorico();
+  dipingiCatSel(); dipingiCatSug(); dipingiTrovati(); dipingiLista(); dipingiRubrica(); dipingiInvio(); dipingiStorico();
 }
 const el = id => document.getElementById(id);
 const eur3 = (p, u) => M.eur(p, p < 10 ? 3 : 2) + (u ? "/" + esc(u) : "");
@@ -398,8 +495,8 @@ function dipingiTrovati() {
   const vis = tt.slice(0, S.mostra);
   const nuovi = tt.filter(x => !inLista(x._k)).length;
   box.innerHTML = "<div class='pv-trovati-t'><span>" + M.num(tt.length) + (tt.length === 1 ? " articolo" : " articoli")
-    + (S.q || S.macro ? " trovati" : " nel periodo") + "</span>"
-    + (nuovi && (S.q || S.macro)
+    + (filtrato() ? " trovati" : " nel periodo") + "</span>"
+    + (nuovi && filtrato()
       ? "<button type='button' class='btn pv-mini' data-pv='tutti'>Aggiungi tutti i " + M.num(nuovi) + " trovati</button>" : "")
     + "</div>"
     + "<div class='pv-trovati'>" + vis.map(x => {
@@ -574,6 +671,7 @@ function aggancia(root) {
   root.addEventListener("input", function (e) {
     const t = e.target;
     if (t.id === "pv-q") { S.q = t.value; S.mostra = PAGINA; dipingiTrovati(); return; }
+    if (t.id === "pv-cat-q") { S.catQ = t.value; S.catAperto = true; S.catEv = 0; dipingiCatSug(); return; }
     if (t.id === "pv-intro") { S.bozza.intro = t.value; listaCambiata(); dipingiInvio(); return; }
     if (t.id === "pv-chiusura") { S.bozza.chiusura = t.value; listaCambiata(); dipingiInvio(); return; }
     if (t.dataset.ff && S.form) { S.form[t.dataset.ff] = t.value; return; }
@@ -589,7 +687,6 @@ function aggancia(root) {
   });
   root.addEventListener("change", function (e) {
     const t = e.target;
-    if (t.id === "pv-macro") { S.macro = t.value; S.mostra = PAGINA; dipingiTrovati(); return; }
     if (t.dataset.art != null) {
       const x = articoli().voci[+t.dataset.art];
       if (!x) return;
@@ -608,6 +705,38 @@ function aggancia(root) {
   root.addEventListener("keydown", function (e) {
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.ff) { e.preventDefault(); salvaFornitore(); }
     if (e.key === "Escape" && e.target.id === "pv-q") { e.target.value = S.q = ""; dipingiTrovati(); }
+    if (e.target.id === "pv-cat-q") {
+      const n = Math.min(nodiProposti().length, SUG_MAX);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!S.catAperto) S.catAperto = true;
+        else if (n) S.catEv = (S.catEv + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        dipingiCatSug();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const nd = S.catAperto ? nodiProposti()[S.catEv] : null;
+        if (nd) scegliCat(nd.k);
+      } else if (e.key === "Escape") {
+        if (S.catAperto) { S.catAperto = false; dipingiCatSug(); }
+        else { e.target.value = S.catQ = ""; }
+      } else if (e.key === "Backspace" && !e.target.value && S.cats.length) {
+        S.cats.pop(); S.mostra = PAGINA; dipingiCatSel(); dipingiCatSug(); dipingiTrovati();
+      }
+    }
+  });
+  /* la lista delle categorie si apre entrando nel campo e si chiude uscendo; la scelta avviene al
+     mousedown, prima che il campo perda il fuoco */
+  root.addEventListener("focusin", function (e) {
+    if (e.target.id === "pv-cat-q" && !S.catAperto) { S.catAperto = true; S.catEv = 0; dipingiCatSug(); }
+  });
+  root.addEventListener("focusout", function (e) {
+    if (e.target.id === "pv-cat-q" && S.catAperto) { S.catAperto = false; dipingiCatSug(); }
+  });
+  root.addEventListener("mousedown", function (e) {
+    const nd = e.target.closest && e.target.closest("[data-nodo]");
+    if (!nd) return;
+    e.preventDefault();
+    scegliCat(nd.dataset.nodo);
   });
   root.addEventListener("click", function (e) {
     const b = e.target.closest("[data-pv]");
@@ -615,6 +744,11 @@ function aggancia(root) {
     const az = b.dataset.pv, idF = b.dataset.f != null ? +b.dataset.f : null, idR = b.dataset.r != null ? +b.dataset.r : null;
     if (az === "segna") { segna(+b.dataset.i, b.dataset.v === "1"); return; }
     if (az === "altri") { S.mostra += PAGINA; dipingiTrovati(); }
+    else if (az === "cat-x") {
+      S.cats = S.cats.filter(k => k !== b.dataset.k); S.mostra = PAGINA;
+      dipingiCatSel(); dipingiCatSug(); dipingiTrovati();
+    }
+    else if (az === "cat-tutte") { S.cats = []; S.mostra = PAGINA; dipingiCatSel(); dipingiCatSug(); dipingiTrovati(); }
     else if (az === "tutti") {
       const tt = trovati().filter(x => !inLista(x._k));
       const posto = MAX_RIGHE - S.bozza.righe.length;
