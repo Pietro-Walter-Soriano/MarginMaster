@@ -1,9 +1,10 @@
 
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (103 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (104 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
-## Stato (2026-10-08)
+## Stato (2026-10-09)
+0000000. **D-104** (solo client): righe dell'albero di Articoli con sole quantità/unità, spesa e % del livello sopra, in colonne a destra; «Elenco categorie» con ✕; clic su un punto del grafico della scheda = TUTTE le righe del giorno evidenziate (prima le pari no); «i» chiuse dallo sfondo/Esc; prezzo-base con differenze in più/in meno per tappa, prodotto e periodo; etichetta -18 con data e ora di decongelamento (non salvate).
 000000. **D-102** (solo client): in Articoli la zona si sceglie accanto al nome dell'articolo (via la lista «Assegna la zona a mano»); Confronto prezzi con una riga per ogni giorno d'acquisto, prezzo solo sotto l'articolo comprato, «vs rif. del …», grafico a tempo vero sotto; clic sul nome = scheda di Articoli (`MEDUZA_APRI_ARTICOLO`). **D-103**: ogni prezzo e ogni punto del grafico apre la sua fattura (scheda nuova, riga evidenziata).
 00000. **D-101** (solo client, contratto `7701f60175bd`): «Variazioni rispetto al prezzo-base» parte dai benchmark scritti a mano (ricerca a meno di maiuscole/spazi, prodotti anche mai variati, quelli senza acquisti elencati); «Prezzi confrontati con il loro valore più basso» usa sempre il minimo fra i fornitori; vista per livelli (macro › categoria › sottocategoria › micro-categoria › zona) lì e in «Tutte le variazioni».
 000. **D-100 in produzione** (`d2acb48`, contratto **`7701f60175bd`**, payload 08/10 10:48, deploy READY): Alert senza soglie — esce ogni serie cambiata di almeno un centesimo, niente «da verificare» oltre il 150%; sezione «Tutte le variazioni di prezzo» (ordinabile, 150 righe alla volta); ricerca unica in cima (prodotto, categoria, fornitore) e categoria cercabile in ogni barra. Peso «tutto» 2,83 MB gzip (era 2,73; limite 4,4).
@@ -50,6 +51,7 @@ git push origin main                                  # codice: pubblica da sé 
 - **Benchmark (D-098):** «Pasta secca» è una micro-categoria sola (fusilli/penne/spaghetti insieme): spezzarla in formati se il cliente vuole i fusilli contro i fusilli. Il minimo è una riga sola (fragile → p10?).
 - **In attesa di ok:** medie con UM miste (Acquisti, Confronto A/B, quantità Referenze); fix `check_periodo.js`.
 - Check rossi già prima: `check_tabelle`, `check_tracciabilita` (cerca «Tracciabilità» ma `views2.js` la scrive con l'escape à), `smoke.js` (13 schede, incassi tolti con D-076): da riallineare.
+- **Decongelamento:** fatto sull'etichetta -18. Se Walter intendeva la *Scheda abbattimento* (ora inizio, data/ora fine a penna), è un lavoro a parte.
 - OMBRINA in due regole: decide la posizione. L2 1,4% match sbagliati; `check_contratto.js` senza timeout.
 
 ## Credenziali e note a Walter

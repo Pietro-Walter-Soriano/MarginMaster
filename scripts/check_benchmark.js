@@ -13,7 +13,9 @@
  *  - il benchmark scritto a mano vince e l'automatico resta scritto accanto;
  *  - nessun limite: anche un +2900% e' una riga come le altre, e conta nel costo extra (D-100);
  *  - oltre le prime righe: nascoste, ma la ricerca le trova e «Mostra tutti» le apre;
- *  - in Articoli il campo Benchmark vuoto propone il minimo fra i fornitori.
+ *  - in Articoli il campo Benchmark vuoto propone il minimo fra i fornitori;
+ *  - prezzo-base (09/10): le differenze dal benchmark in piu' e in meno, per tappa, per prodotto e
+ *    in totale, e il totale segue la ricerca.
  */
 "use strict";
 const fs = require("fs");
@@ -64,6 +66,9 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   /* 5. benchmark scritto a mano sulla Parma; 6. prezzo anomalo nello stesso articolo */
   compra(18, "CARTARIA LEUCI SRL", "TOVAGLIOLO 33X33", MAT[0], MAT[1], "PZ", 0.02, 5000, { gruppo: "Tovaglioli e tovagliato" });
   compra(2, "CARTARIA LEUCI SRL", "TOVAGLIOLO 33X33", MAT[0], MAT[1], "PZ", 0.6, 100, { gruppo: "Tovaglioli e tovagliato" });
+  /* 6-bis. benchmark a mano con forniture sopra e sotto (09/10): le differenze in piu' e in meno */
+  compra(12, "PESCA BLU SPA", "ORATA FRESCA 400/600", "Pesce", "Pesce fresco", "KG", 11, 20, { gruppo: "Orata" });
+  compra(4, "PESCA BLU SPA", "ORATA FRESCA 400/600", "Pesce", "Pesce fresco", "KG", 11.5, 20, { gruppo: "Orata" });
   /* 7. tanti articoli in salita leggera: le righe oltre le prime si nascondono */
   for (let i = 1; i <= 160; i++) {
     compra(30, "MONOUSO TANTI SRL", "PALETTA N." + i, ...MAT, "PZ", 1, 10, { gruppo: "Posate" });
@@ -90,7 +95,9 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
     /* benchmark a mano: la Parma; il gin comprato una volta, salvato da Articoli con l'unita' scritta
        in minuscolo; un articolo che nel periodo non si e' comprato */
     w.PREZZI_BASE_DB = { "PROSCIUTTO CRUDO PARMA 18 MESI|NORD SALUMI SRL|KG": 15, "GIN HENDRICKS CL70|BEVANDE SPA|pz": 28,
-      "ARTICOLO MAI COMPRATO|NESSUNO SRL|KG": 5 };
+      "ARTICOLO MAI COMPRATO|NESSUNO SRL|KG": 5,
+      /* comprata una volta sotto (11 × 20 kg) e una sopra (11,50 × 20 kg) il suo benchmark */
+      "ORATA FRESCA 400/600|PESCA BLU SPA|KG": 11.2 };
     w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
   } });
 const w = dom.window;
@@ -150,8 +157,25 @@ w.addEventListener("load", async () => {
     "prezzo-base: anche il gin comprato una volta sola, salvato con l'unità in minuscolo («pz»): +12,00 € ((30−28)×6)");
   ok(sb && /senza acquisti nel periodo scelto/.test(sb.textContent) && /ARTICOLO MAI COMPRATO/.test(sb.textContent),
     "prezzo-base: il benchmark senza acquisti nel periodo è elencato, non sparisce");
-  ok(sb && /2 prodotti · 1 senza acquisti/.test(sb.querySelector("summary").textContent), "e il titolo li conta: «"
-    + (sb && sb.querySelector(".sez-m").textContent) + "»");
+  ok(sb && /3 prodotti · \+29,20 € \/ −4,00 € · 1 senza acquisti/.test(sb.querySelector("summary").textContent), "e il titolo li conta, "
+    + "con il totale in più e in meno: «" + (sb && sb.querySelector(".sez-m").textContent) + "»");
+
+  /* 3-ter. differenze dal benchmark in piu' e in meno (09/10) */
+  const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  const bS = blocco("ORATA FRESCA 400/600");
+  ok(bS && /In più del benchmark\s*\+6,00 €\s*· in meno\s*−4,00 €\s*· saldo \(costo extra\)\s*\+2,00 €/.test(tx(bS)),
+    "orata contro 11,20: in più +6,00 € ((11,50−11,20)×20), in meno −4,00 € ((11−11,20)×20), saldo +2,00 €");
+  const difT = bS ? [...bS.querySelectorAll("td[data-lab='Differenza']")].map(tx) : [];
+  ok(difT.join(" | ") === "−4,00 € | +6,00 €", "la tabella delle tappe ha la differenza in euro di ogni tappa: " + difT.join(" | "));
+  const dTot = sb && sb.querySelector("[data-diff-tot]");
+  ok(dTot && /in più del benchmark \+29,20 € · in meno −4,00 € · saldo \+25,20 € su 761,20 € di spesa/.test(tx(dTot)),
+    "in cima alla sezione il totale del periodo: in più +29,20, in meno −4,00, saldo +25,20 su 761,20 € (" + tx(dTot) + ")");
+  const qB = sb && sb.querySelector(".al-filtro[data-filtro='al-base'] [data-filtro-q]");
+  if (qB) { qB.value = "orata"; qB.dispatchEvent(new w.Event("input")); }
+  ok(dTot && /per la ricerca \(1 prodotto\): pagato in più del benchmark \+6,00 € · in meno −4,00 € · saldo \+2,00 € su 450,00 €/.test(tx(dTot)),
+    "con la ricerca «orata» il totale è solo dell'orata (" + tx(dTot) + ")");
+  if (qB) { qB.value = ""; qB.dispatchEvent(new w.Event("input")); }
+  ok(dTot && /^Nel periodo scelto: pagato in più del benchmark \+29,20 €/.test(tx(dTot)), "tolta la ricerca torna il totale di tutti");
 
   /* 4. gin */
   ok(!riga("GIN HENDRICKS CL70"), "il gin piu' caro non prende come benchmark un altro gin");

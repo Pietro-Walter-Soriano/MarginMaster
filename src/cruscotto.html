@@ -305,6 +305,10 @@ td .sm{margin-top:1px}
 /* riga evidenziata in tabella: i sospetti restano riconoscibili anche nell'elenco lungo */
 tbody tr.rw td{background:var(--sosp)}
 tbody tr.rw:hover td{background:var(--sosp-h)}
+/* fatture del giorno cliccato sul grafico della scheda (09/10): sulle CELLE, come le righe pari,
+   altrimenti lo sfondo delle pari copre quello della riga e se ne accende una si' e una no */
+tbody tr.ff-evid td,tbody tr.ff-evid:hover td{background:rgba(240,136,62,.2)!important}
+tbody tr.ff-evid td:first-child{box-shadow:inset 3px 0 0 #f0883e}
 /* prima colonna a capo: i nomi prodotto in fattura sono lunghi e con nowrap la tabella
    scrollava in orizzontale su ogni riga, che e' il motivo per cui non si leggeva. */
 table.tal td:first-child{min-width:190px;max-width:330px}
@@ -362,6 +366,8 @@ table.tal td:first-child{min-width:190px;max-width:330px}
   /* la riga sospetta resta riconoscibile anche da schedina */
   table.rsp tbody tr.rw{background:var(--sosp);border-color:var(--sosp-b)}
   table.rsp tbody tr.rw td{background:none}
+  table.rsp tbody tr.ff-evid{background:rgba(240,136,62,.2);border-color:#f0883e}
+  table.rsp tbody tr.ff-evid td{background:none!important;box-shadow:none}
   .tw{overflow-x:visible}
   /* le barre proporzionali non hanno senso strette 8px in una schedina */
   table.rsp .ibar{min-width:120px;flex:1 1 auto}
@@ -384,6 +390,19 @@ tr[hidden],[data-fq][hidden],[data-filtro-vuoto][hidden]{display:none!important}
 details[open]>.mt::before{transform:rotate(90deg)}
 .mt>span:first-child{flex:1 1 auto;min-width:0}
 .mt>span:last-child{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+/* Le cifre della riga tutte insieme in fondo (09/10, richiesta del cliente): quantita', spesa,
+   percentuale del livello sopra. Larghezze in px e non in em: ogni livello ha il suo corpo di
+   carattere, e in em le colonne di livelli diversi non si allineerebbero. */
+.mt-v{display:flex;flex:0 0 auto;gap:0 14px;justify-content:flex-end;align-items:baseline}
+.mt-v>span{display:inline-block;text-align:right}
+.mt-q{min-width:120px;font-size:12px;color:var(--tx2)}
+.mt-e{min-width:130px}
+.mt-p{min-width:180px;font-size:12px;color:var(--tx2)}
+@media(max-width:720px){
+  .mt{flex-wrap:wrap}
+  .mt>span.mt-v{flex:1 1 100%;justify-content:flex-start;flex-wrap:wrap;gap:2px 12px;padding-left:20px;white-space:normal;text-align:left}
+  .mt-v>span{min-width:0;text-align:left}
+}
 .mt.z1{background:var(--zebra)}
 .mt:hover{box-shadow:inset 3px 0 0 var(--acc)}
 .dt summary{cursor:pointer;padding:12px 16px;font-size:12.5px;color:var(--tx2);font-weight:600;

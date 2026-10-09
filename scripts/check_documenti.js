@@ -350,8 +350,12 @@ async function provaDom() {
      da sinistra a destra finche' un clic ne prende uno. */
   for (let x = 0; can && !box.open && x <= 600; x += 10)
     can.dispatchEvent(new w.MouseEvent("click", { bubbles: true, clientX: x }));
-  const accese = box ? [...box.querySelectorAll("[data-ff-d]")].filter(tr => tr.style.background) : [];
+  const accese = box ? [...box.querySelectorAll("[data-ff-d]")].filter(tr => tr.classList.contains("ff-evid")) : [];
   ok(can && box.open && accese.length > 0, "clic su un punto del grafico: apre l'elenco ed evidenzia le fatture di quel giorno");
+  /* tutte le righe di quel giorno e solo quelle (09/10: prima le righe pari restavano spente) */
+  const giorno = accese.length ? accese[0].getAttribute("data-ff-d") : "";
+  ok(accese.length && [...box.querySelectorAll("[data-ff-d]")].every(tr => tr.classList.contains("ff-evid") === (tr.getAttribute("data-ff-d") === giorno)),
+    "evidenziate tutte le righe del giorno e nessun'altra (" + accese.length + ")");
   ok(!errori.length, "nessun errore JavaScript" + (errori.length ? " — " + errori.slice(0, 3).join(" | ") : ""));
   w.close();
 }

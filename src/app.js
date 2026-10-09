@@ -780,10 +780,10 @@ function merceoAgg(w) {
   const cats = {};
   for (const r of righeIn(w)) {
     const ck = r.categoria || "Non classificato";
-    const c = cats[ck] || (cats[ck] = { k: ck, macro: macroDiCat(r.categoria), tot: 0, n: 0, subs: {} });
+    const c = cats[ck] || (cats[ck] = { k: ck, macro: macroDiCat(r.categoria), tot: 0, n: 0, qum: {}, subs: {} });
     c.tot += r.totale; c.n++;
     const sk = r.sottocategoria || "—";
-    const s = c.subs[sk] || (c.subs[sk] = { k: sk, tot: 0, n: 0, grps: {} });
+    const s = c.subs[sk] || (c.subs[sk] = { k: sk, tot: 0, n: 0, qum: {}, grps: {} });
     s.tot += r.totale; s.n++;
     /* Chiave "\u0000" = nessun gruppo previsto per questa sottocategoria. Distinta
        dal gruppo di fallback ("Altri articoli"), che invece e' lavoro da smaltire. */
@@ -796,6 +796,9 @@ function merceoAgg(w) {
        12 di niente); le note di credito arrivano col segno meno e la tolgono. */
     const um = umNorm(r.unita), q = Number(r.qty) || 0;
     g.qum[um] = (g.qum[um] || 0) + q;
+    /* ...e quella di sottocategoria e categoria: ogni riga dell'albero dice quanto (09/10) */
+    s.qum[um] = (s.qum[um] || 0) + q;
+    c.qum[um] = (c.qum[um] || 0) + q;
     /* ZONA (D-089): quinto livello, dentro il gruppo (Polpo › Senegal). Arriva dal server sulla
        riga come il gruppo; dove manca, il gruppo non ha zone e la vista salta il livello.
        Quella assegnata a mano (D-090) vince. Per zona si tengono anche le coppie descrizione
@@ -847,7 +850,7 @@ function merceoAgg(w) {
     }
   }
   return Object.values(cats).map(c => ({
-    k: c.k, macro: c.macro, tot: c.tot, n: c.n,
+    k: c.k, macro: c.macro, tot: c.tot, n: c.n, qum: c.qum, qta: qtaDi(c.qum),
     subs: Object.values(c.subs).map(s => {
       const grps = Object.values(s.grps).map(g => {
         const refs = Object.values(g.refs).map(rf => ({
@@ -866,7 +869,7 @@ function merceoAgg(w) {
           /* le zone che si possono scegliere a mano per questo gruppo */
           zoneAmmesse: ZONE_GRP[g.k] || [] };
       }).sort((a, b) => b.tot - a.tot);
-      return { k: s.k, tot: s.tot, n: s.n, grps,
+      return { k: s.k, tot: s.tot, n: s.n, qta: qtaDi(s.qum), grps,
         /* `refs` piatte restano disponibili: le sottocategorie senza dettaglio
            si disegnano identiche a prima, e nessun numero cambia per il solo
            fatto di aver aggiunto un livello di lettura. */
@@ -1035,9 +1038,11 @@ function serieBench(w, baseManuale, massimo) {
 function merceoPerMacro(cats) {
   const byM = {};
   for (const c of cats) {
-    const m = byM[c.macro] || (byM[c.macro] = { k: c.macro, tot: 0, n: 0, cats: [] });
+    const m = byM[c.macro] || (byM[c.macro] = { k: c.macro, tot: 0, n: 0, qum: {}, cats: [] });
     m.tot += c.tot; m.n += c.n; m.cats.push(c);
+    for (const u in c.qum || {}) m.qum[u] = (m.qum[u] || 0) + c.qum[u];
   }
+  for (const k in byM) byM[k].qta = qtaDi(byM[k].qum);
   const ord = MACRO_ORDINE.length ? MACRO_ORDINE : Object.keys(byM).sort();
   const out = [];
   for (const k of ord) if (byM[k]) { out.push(byM[k]); delete byM[k]; }

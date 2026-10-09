@@ -79,6 +79,10 @@ w.addEventListener("load", () => {
     if (el) el.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true }));
     return !!el;
   };
+  /* 09/10: la frase in cima dice come si legge un articolo senza acquisti nel periodo nuovo */
+  const sdC = D.querySelector("#al-cfr .sd");
+  ok(sdC && /La scelta resta quando cambi periodo; un articolo senza acquisti nel periodo nuovo resta fra le scelte, venendo indicato con «nessun acquisto nel periodo»\./.test(sdC.textContent),
+    "in cima al Confronto: «… venendo indicato con «nessun acquisto nel periodo»»");
   ok(scegli("TOTANO ALFA") && scegli("TOTANO BETA"), "si scelgono i due articoli");
   const dIT = d => M.dIT(d);
   const righe = [...res().querySelectorAll("tbody tr")];

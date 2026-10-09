@@ -329,10 +329,12 @@ function merceoBlock(r) {
     + "border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:9999;"
     + "max-height:320px;overflow-y:auto'></div>"
     + "</div>"
-    /* Select filtro categoria › sottocategoria */
-    + "<select id='" + catId + "' style='font:inherit;border:1px solid var(--bd,#e5e7eb);"
-    + "border-radius:6px;padding:7px 10px;background:var(--panel,#0d1117);color:var(--tx);cursor:pointer'>"
-    + "<option value=''>Tutte le categorie</option>"
+    /* Select filtro categoria › sottocategoria, con la ✕ che la azzera (09/10): compare solo con
+       una scelta fatta, come quella della ricerca serve solo con del testo scritto */
+    + "<div style='display:flex;align-items:center;gap:2px;max-width:100%'>"
+    + "<select id='" + catId + "' aria-label='Elenco categorie' style='font:inherit;border:1px solid var(--bd,#e5e7eb);"
+    + "border-radius:6px;padding:7px 10px;background:var(--panel,#0d1117);color:var(--tx);cursor:pointer;max-width:100%'>"
+    + "<option value=''>Elenco categorie</option>"
     + catList.map(c => {
         const emoC = c.emo ? c.emo + " " : "";
         const optCat = "<option value='cat:" + esc(c.k) + "'>" + emoC + esc(c.k) + "</option>";
@@ -345,6 +347,9 @@ function merceoBlock(r) {
         return optCat + optSubs;
       }).join("")
     + "</select>"
+    + "<button id='" + catId + "-clr' type='button' hidden title='Togli la categoria scelta' aria-label='Togli la categoria scelta'"
+    + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;padding:4px 6px;font-size:14px'>\u2715</button>"
+    + "</div>"
     + "</div>";
   /* Modale dettaglio prodotto: overlay fisso a tutto schermo. FUORI dalla sezione (30/09): il
      contenuto di un <details> chiuso non si disegna, overlay fisso compreso, e un'apertura
@@ -360,11 +365,8 @@ function merceoBlock(r) {
     h += "<details data-macro='" + esc(m.k) + "' style='margin-top:12px'>"
       + "<summary class='mt mt-m' style='font-size:15px'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
-      + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b>"
-      + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + m.cats.length
-      + " categorie · " + num(m.n) + " righe</span></span>"
-      + "<span><b>" + eur(m.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
-      + pct(tot ? m.tot / tot * 100 : null) + "</span></span></summary>";
+      + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b></span>"
+      + cifreMt(m.qta, m.tot, tot, "del totale") + "</summary>";
 
     for (const c of m.cats) {
       const nc = c.k === "Non classificato";
@@ -372,18 +374,14 @@ function merceoBlock(r) {
       h += "<details data-cat='" + esc(c.k) + "' style='margin:10px 0 0 8px;border-left:2px solid " + col + ";padding-left:10px'>"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
-        + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b>"
-        + "<span class='hint' style='margin:0 0 0 8px;display:inline'>" + c.subs.length
-        + " sottocat. · " + num(c.n) + " righe</span></span>"
-        + "<span><b>" + eur(c.tot) + "</b> <span class='hint' style='display:inline;margin:0'>"
-        + pct(m.tot ? c.tot / m.tot * 100 : null) + " della macro</span></span></summary>";
+        + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b></span>"
+        + cifreMt(c.qta, c.tot, m.tot, "della macro") + "</summary>";
 
       for (const s of c.subs) {
         h += "<details data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "' style='margin:8px 0 0 6px'>"
           + "<summary class='mt mt-s' style='font-size:13px'>"
           + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span>"
-          + "<span><b>" + eur(s.tot) + "</b> · "
-          + pct(c.tot ? s.tot / c.tot * 100 : null) + " della categoria</span></summary>";
+          + cifreMt(s.qta, s.tot, c.tot, "della categoria") + "</summary>";
 
         /* Sottocategoria senza dettaglio (`grps` = un solo gruppo con `k === null`):
            tabella referenze diretta, senza livello gruppo. */
@@ -396,22 +394,16 @@ function merceoBlock(r) {
           h += "<details data-grp='" + esc(nome) + "' data-grp-sub='" + esc(s.k) + "' data-grp-cat='" + esc(c.k) + "'"
             + " style='margin:6px 0 0 14px'>"
             + "<summary class='mt mt-g' style='font-size:12.5px'>"
-            + "<span>" + esc((em ? em + " " : "") + nome)
-            + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
-            + qtaTxt(g.qta) + num(g.n) + " righe</span></span>"
-            + "<span>" + eur(g.tot) + " · "
-            + pct(s.tot ? g.tot / s.tot * 100 : null) + "</span></summary>";
+            + "<span>" + esc((em ? em + " " : "") + nome) + "</span>"
+            + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
           if (!g.zone.length) { h += refTbl(g.refs) + "</details>"; continue; }
           for (const z of g.zone) {
             h += "<details data-zona='" + esc(z.k) + "' style='margin:6px 0 0 14px'>"
               + "<summary class='mt mt-z' style='font-size:12px'>"
-              + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : "📍 ") + esc(z.k)
-              + "<span class='hint' style='margin:0 0 0 8px;display:inline'>"
-              + qtaTxt(z.qta) + num(z.n) + " righe</span></span>"
-              + "<span>" + eur(z.tot) + " · "
-              + pct(g.tot ? z.tot / g.tot * 100 : null) + " del gruppo</span></summary>"
+              + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : "📍 ") + esc(z.k) + "</span>"
+              + cifreMt(z.qta, z.tot, g.tot, "del gruppo") + "</summary>"
               + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
           }
           h += "</details>";
@@ -473,6 +465,7 @@ function merceoAfter(mb) {
   const resInner = document.getElementById(mb.resId + "-inner") || res;
   const clr = document.getElementById(mb.sid + "-clr");
   const catSel = document.getElementById(mb.catId);
+  const catClr = document.getElementById(mb.catId + "-clr");
   if (!inp || !sug || !res) return;
   /* In cima, prima di chiunque la legga: il blocco sort qui sotto costruisce la lista
      fornitori da `idx`. Una `const` letta sopra la sua riga non vale undefined, lancia
@@ -725,6 +718,7 @@ function merceoAfter(mb) {
     if (catSel) catSel.value = val;
     MERC_STATO.cat = val;
     applicaFiltroGerarchia(val);
+    segnaCat();
     if (!card) return;
     const el = [...card.querySelectorAll("details")].find(d =>
       v.liv === "macro" ? d.dataset.macro === v.nome
@@ -882,13 +876,16 @@ function merceoAfter(mb) {
   inp.oninput = () => { MERC_STATO.q = inp.value; chiudiOverlay(); aggiornaSug(inp.value); };
   inp.onblur  = () => { setTimeout(() => { sug.style.display = "none"; }, 150); };
   inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
+  /* La ✕ della categoria si vede solo con una categoria scelta */
+  const segnaCat = () => { if (catClr) catClr.hidden = !(catSel && catSel.value); };
   if (clr) clr.onclick = () => {
     inp.value = MERC_STATO.q = "";
-    if (catSel) { catSel.value = MERC_STATO.cat = ""; applicaFiltroGerarchia(""); }
+    if (catSel) { catSel.value = MERC_STATO.cat = ""; applicaFiltroGerarchia(""); segnaCat(); }
     sug.style.display = "none";
     chiudiOverlay();
   };
-  if (catSel) catSel.onchange = () => { MERC_STATO.cat = catSel.value; applicaFiltroGerarchia(catSel.value); };
+  if (catSel) catSel.onchange = () => { MERC_STATO.cat = catSel.value; applicaFiltroGerarchia(catSel.value); segnaCat(); };
+  if (catClr && catSel) catClr.onclick = () => { catSel.value = MERC_STATO.cat = ""; applicaFiltroGerarchia(""); segnaCat(); };
   /* Si chiama DOPO che la vista ha richiuso l'albero: prima, la chiusura disferebbe le aperture
      del filtro. La ricerca torna scritta ma senza tendina aperta: nessuno l'ha chiesta. Una
      categoria che nel periodo nuovo non c'e' si toglie. */
@@ -899,6 +896,7 @@ function merceoAfter(mb) {
       if (catSel.value !== MERC_STATO.cat) MERC_STATO.cat = catSel.value = "";
       else applicaFiltroGerarchia(MERC_STATO.cat);
     }
+    segnaCat();
     if (ripristinaBarra) ripristinaBarra();
   }
   return { apriDettaglio: _mostraPannello, ripristina };
@@ -1434,7 +1432,10 @@ function schedaArticolo(x, K) {
       };
 
       /* Clic su un punto (D-075): apre l'elenco delle fatture sotto il grafico ed evidenzia
-         quelle di quel giorno. Sul telefono il tocco e' l'unico modo di arrivarci. */
+         quelle di quel giorno. Sul telefono il tocco e' l'unico modo di arrivarci.
+         Una classe e non lo sfondo della riga (09/10, «evidenziare sempre tutte le righe»): le
+         righe pari hanno lo sfondo sulle celle, che copriva quello della riga, e se ne
+         accendeva una si' e una no. */
       canvas.style.cursor = "pointer";
       canvas.addEventListener("click", function (e) {
         const i = vicino(e), box = document.getElementById(canId + "-ff");
@@ -1443,7 +1444,7 @@ function schedaArticolo(x, K) {
         let primo = null;
         box.querySelectorAll("[data-ff-d]").forEach(function (tr) {
           const si = tr.getAttribute("data-ff-d") === serie[i].d;
-          tr.style.background = si ? "rgba(240,136,62,0.16)" : "";
+          tr.classList.toggle("ff-evid", si);
           if (si && !primo) primo = tr;
         });
         if (primo && primo.scrollIntoView) primo.scrollIntoView({ block: "nearest" });
@@ -1542,14 +1543,25 @@ function fattureArticolo(px, umPx, canId) {
     + "</div></details>";
 }
 
-/* Quantita' di un gruppo o di una zona (D-089): «quanti polpi ho comprato» e' una quantita'.
+/* Quantita' di una riga dell'albero (D-089): «quanti polpi ho comprato» e' una quantita'.
    Per unita' di misura, mai sommate fra loro; oltre tre unita' si dice che ce ne sono altre,
    invece di tacerle. Stringa vuota se la riga non ha quantita'. */
 function qtaTxt(qta) {
   if (!qta || !qta.length) return "";
   const f = q => q.n.toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " "
     + (q.unita === M.UM_ND ? "senza unità" : q.unita.toLowerCase());
-  return esc(qta.slice(0, 3).map(f).join(" + ") + (qta.length > 3 ? " + altre unità" : "")) + " · ";
+  return esc(qta.slice(0, 3).map(f).join(" + ") + (qta.length > 3 ? " + altre unità" : ""));
+}
+/* Le cifre di una riga dell'albero, tutte insieme in fondo alla riga (09/10, richiesta del
+   cliente): quantita' per unita', spesa del periodo, percentuale del livello in cui la voce sta.
+   Prima la quantita' stava a sinistra accanto al nome e spesa e percentuale a destra, con il
+   numero di righe di fattura e di sottocategorie, che non servivano. Colonne di larghezza fissa
+   (cruscotto.html, .mt-v): i bordi destri dei livelli coincidono, quindi le cifre si leggono in
+   colonna anche fra livelli diversi. */
+function cifreMt(qta, tot, parte, di) {
+  return "<span class='mt-v'><span class='mt-q'>" + qtaTxt(qta) + "</span>"
+    + "<span class='mt-e'><b>" + eur(tot) + "</b></span>"
+    + "<span class='mt-p'>" + pct(parte ? tot / parte * 100 : null) + " " + di + "</span></span>";
 }
 
 /* Tabella referenze compatta: solo Referenza + Base €.

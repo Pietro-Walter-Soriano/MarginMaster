@@ -1,0 +1,147 @@
+#!/usr/bin/env node
+/* MEDUZA · check_albero.js — le righe dell'albero di Articoli, la tendina «Elenco categorie» e le «i»
+ * che si chiudono toccando fuori (09/10, richiesta del cliente).
+ *
+ *   python scripts/seed.py && node scripts/check_albero.js     (dati sintetici, nessun DB)
+ *
+ * Sull'app vera in JSDOM:
+ *  - ogni riga dell'albero (macro, categoria, sottocategoria, gruppo, zona) dice solo quantita' per
+ *    unita', spesa del periodo e percentuale del livello sopra, tutte insieme in fondo alla riga;
+ *    niente piu' «N righe», «N categorie», «N sottocat.»;
+ *  - la tendina delle categorie si chiama «Elenco categorie» e ha la ✕ che la azzera, visibile solo
+ *    con una scelta fatta (anche dopo un cambio di periodo);
+ *  - una «i» aperta si chiude con un clic sullo sfondo o con Esc, non con un clic dentro il testo;
+ *    aprirne un'altra chiude la prima; vale anche per le «i» del Cruscotto.
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+const file = path.join(ROOT, "dist", "meduza-cruscotto.html");
+if (!fs.existsSync(file)) { console.error("manca dist/meduza-cruscotto.html: python scripts/seed.py"); process.exit(1); }
+let n = 0, ko = 0;
+const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; console.error("FAIL " + m); } };
+
+/* Il seed non ha gruppi ne' zone: un ramo di cefalopodi fatto qui, con conti noti */
+let html = fs.readFileSync(file, "utf8");
+html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
+  const DATA = JSON.parse(j);
+  const fine = DATA.meta.periodo.a;
+  const giorno = g => { const d = new Date(fine + "T12:00:00"); d.setDate(d.getDate() - g); return d.toISOString().slice(0, 10); };
+  for (const f of DATA.acquisti) f.righe = f.righe.filter(r => r.sottocategoria !== "Molluschi cefalopodi");
+  const compra = (g, desc, gruppo, zona, unita, qty, tot) => DATA.acquisti.push({ numero: desc + g, data: giorno(g),
+    idSdi: "SDI-A-" + g, fornitore: "ITTICA PROVA SRL", totale: tot,
+    righe: [Object.assign({ prodotto: desc, categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo,
+      unita, qty, totale: tot }, zona == null ? {} : { zona })] });
+  compra(10, "POLPO SENEGAL T6", "Polpo", "Senegal", "KG", 100, 1300);
+  compra(8, "POLPO MAURITANIA T6", "Polpo", "Mauritania", "KG", 50, 600);
+  compra(7, "CALAMARO PATAGONIA", "Calamaro e totano", null, "KG", 20, 240);
+  DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
+  DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { zone: { Polpo: ["Senegal", "Mauritania"] } });
+  return "var DATA = " + JSON.stringify(DATA) + ";\n";
+});
+
+const errori = [];
+const vc = new VirtualConsole();
+vc.on("jsdomError", e => errori.push(e.message));
+const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+  beforeParse(w) {
+    const noop = () => {};
+    w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) =>
+      k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
+    w.Element.prototype.scrollIntoView = noop;
+    w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
+  } });
+const w = dom.window;
+const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+const clic = el => el.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
+
+w.addEventListener("load", () => {
+  const D = w.document;
+  D.querySelector("#per button[data-k='90']").click();
+  D.querySelector("#nav button[data-t='referenze']").click();
+
+  /* --- righe dell'albero --- */
+  const mt = [...D.querySelectorAll("#s-referenze summary.mt")].filter(s => !s.closest("[data-sub-um]") && s.querySelector(".mt-v"));
+  const livelli = ["mt-m", "mt-c", "mt-s", "mt-g", "mt-z"].filter(c => mt.some(s => s.classList.contains(c)));
+  ok(mt.length > 10 && livelli.length >= 4, "l'albero ha le righe di ogni livello (" + mt.length + " righe, livelli " + livelli.join(" ") + ")");
+  ok(mt.every(s => /\bmt-v\b/.test(s.lastElementChild.className) && s.children.length === 2),
+    "ogni riga: il nome a sinistra e un solo blocco di cifre in fondo, nient'altro");
+  ok(mt.every(s => { const v = s.querySelector(".mt-v");
+      return v.children.length === 3 && v.querySelector(".mt-q") && /\d €/.test(txt(v.querySelector(".mt-e"))) && /%/.test(txt(v.querySelector(".mt-p"))); }),
+    "il blocco ha quantità, spesa e percentuale, in quest'ordine");
+  ok(mt.every(s => !/\brighe\b|\bsottocat\.|\bcategorie\b/.test(txt(s))), "niente più «N righe», «N categorie», «N sottocat.»");
+  ok(mt.every(s => !txt(s.firstElementChild).match(/\d+(,\d+)? (kg|pz|lt|ct)\b/)), "la quantità non sta più accanto al nome");
+  const di = cl => mt.filter(s => s.classList.contains(cl)).map(s => txt(s.querySelector(".mt-p")));
+  ok(di("mt-m").every(t => /del totale$/.test(t)) && di("mt-c").every(t => /della macro$/.test(t))
+    && di("mt-s").every(t => /della categoria$/.test(t)) && di("mt-g").every(t => /della sottocategoria$/.test(t))
+    && di("mt-z").every(t => /del gruppo$/.test(t)),
+    "la percentuale dice di cosa è: del totale, della macro, della categoria, della sottocategoria, del gruppo");
+  const conQ = mt.filter(s => /\d (kg|pz|lt|ct|nr)/.test(txt(s.querySelector(".mt-q"))));
+  ok(conQ.some(s => s.classList.contains("mt-c")) && conQ.some(s => s.classList.contains("mt-s")),
+    "anche categorie e sottocategorie dicono quanto (" + conQ.length + " righe con quantità)");
+  /* somma della macro = somma delle sue categorie, per unita' */
+  const M = w.MEDUZA, macro = M.merceoPerMacro(M.merceoAgg(M.range(0)));
+  const m0 = macro[0], somKg = m0.cats.reduce((t, c) => t + ((c.qta.find(q => q.unita === "KG") || {}).n || 0), 0);
+  const kgM = (m0.qta.find(q => q.unita === "KG") || {}).n || 0;
+  ok(Math.abs(kgM - somKg) < 1e-6, "i KG della macro " + m0.k + " sono la somma di quelli delle sue categorie (" + kgM.toFixed(1) + ")");
+  const polpo = D.querySelector("details[data-grp='Polpo'] > summary"), sen = D.querySelector("details[data-grp='Polpo'] > details[data-zona='Senegal'] > summary");
+  const cel = (s, c) => s ? txt(s.querySelector(c)) : "";
+  ok(cel(polpo, ".mt-q") === "150 kg" && /^1\.?900 €$/.test(cel(polpo, ".mt-e")) && /^\d+,\d% della sottocategoria$/.test(cel(polpo, ".mt-p")),
+    "Polpo: 150 kg · 1.900 € · % della sottocategoria (" + txt(polpo) + ")");
+  ok(cel(sen, ".mt-q") === "100 kg" && /^1\.?300 €$/.test(cel(sen, ".mt-e")) && cel(sen, ".mt-p") === "68,4% del gruppo",
+    "Senegal: 100 kg · 1.300 € · 68,4% del gruppo (" + txt(sen) + ")");
+
+  /* --- tendina «Elenco categorie» con la ✕ --- */
+  const sel = D.querySelector("#s-referenze select[id^='merc-srch-'][id$='-cat']");
+  const x = sel && D.getElementById(sel.id + "-clr");
+  ok(sel && sel.options[0].textContent === "Elenco categorie" && sel.options[0].value === "", "la tendina si chiama «Elenco categorie»");
+  ok(x && x.hidden, "senza una categoria scelta la ✕ non c'è");
+  const opt = sel && [...sel.options].find(o => o.value.startsWith("cat:"));
+  sel.value = opt.value; sel.dispatchEvent(new w.Event("change"));
+  const cats = () => [...D.querySelectorAll("#s-referenze details[data-cat]")];
+  ok(!x.hidden && cats().filter(d => d.style.display !== "none").length === 1, "scelta «" + opt.value.slice(4) + "»: compare la ✕ e resta solo lei");
+  D.querySelector("#per button[data-k='30']").click();
+  const sel2 = D.querySelector("#s-referenze select[id^='merc-srch-'][id$='-cat']"), x2 = sel2 && D.getElementById(sel2.id + "-clr");
+  ok(sel2 && sel2.value === opt.value && x2 && !x2.hidden, "cambiando periodo la categoria resta scelta e la ✕ resta");
+  clic(x2);
+  ok(sel2.value === "" && x2.hidden && cats().every(d => d.style.display !== "none"), "la ✕ toglie la categoria: tornano tutte e la ✕ sparisce");
+
+  /* --- le «i»: si chiudono toccando lo sfondo --- */
+  D.querySelector("#nav button[data-t='alert']").click();
+  const ki = [...D.querySelectorAll("#s-alert .kpi-i details.kinfo")];
+  ok(ki.length >= 2, "Alert ha le card con la «i» (" + ki.length + ")");
+  clic(ki[0].querySelector("summary"));
+  ok(ki[0].open, "clic sulla «i»: si apre");
+  clic(ki[0].querySelector(".kinfo-t"));
+  ok(ki[0].open, "clic dentro il testo: resta aperta");
+  clic(D.querySelector("#s-alert .kpi .lab"));
+  ok(!ki[0].open, "clic sullo sfondo (fuori dalla «i»): si chiude");
+  clic(ki[0].querySelector("summary"));
+  clic(ki[1].querySelector("summary"));
+  ok(!ki[0].open && ki[1].open, "aprendo un'altra «i» la prima si chiude");
+  clic(ki[1].querySelector("summary"));
+  ok(!ki[1].open, "ritoccando la «i» si chiude come prima");
+  clic(ki[1].querySelector("summary"));
+  D.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  ok(!ki[1].open, "Esc la chiude");
+
+  D.querySelector("#nav button[data-t='cockpit']").click();
+  const b = D.querySelector("#s-cockpit .i-i"), box = b && D.getElementById("x-" + b.dataset.info);
+  ok(b && box, "il Cruscotto ha la sua «i»");
+  if (b && box) {
+    clic(b);
+    ok(box.classList.contains("on") && b.classList.contains("on"), "Cruscotto: clic sulla «i», si apre");
+    clic(box);
+    ok(box.classList.contains("on"), "Cruscotto: clic dentro il testo, resta aperta");
+    clic(D.querySelector("#s-cockpit .ck-t") || D.body);
+    ok(!box.classList.contains("on") && !b.classList.contains("on") && b.getAttribute("aria-expanded") === "false",
+      "Cruscotto: clic sullo sfondo, si chiude");
+  }
+
+  ok(!errori.length, "nessun errore JavaScript" + (errori.length ? " — " + errori.slice(0, 3).join(" | ") : ""));
+  console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
+  process.exit(ko ? 1 : 0);
+});

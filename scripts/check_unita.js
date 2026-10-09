@@ -84,8 +84,11 @@ w.addEventListener("load", async () => {
   const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   const sub = () => D.querySelector("details[data-sub-um]");
   const righe = () => [...sub().querySelectorAll("tr")].filter(tr => tr.querySelector("select[data-ui]"));
-  const testaMacro = () => txt(D.querySelector("details[data-macro='" + w.MEDUZA.MACRO_NC + "'] > summary"));
-  const testaFrutta = () => txt(D.querySelector("details[data-cat='Ortofrutta'] > summary"));
+  /* spesa e percentuale della riga (09/10 la riga dice anche le quantita', che con un'unita' scelta
+     passano giustamente da «senza unità» a «kg») */
+  const cifre = el => el ? txt(el.querySelector(".mt-e")) + " " + txt(el.querySelector(".mt-p")) : "";
+  const testaMacro = () => cifre(D.querySelector("details[data-macro='" + w.MEDUZA.MACRO_NC + "'] > summary"));
+  const testaFrutta = () => cifre(D.querySelector("details[data-cat='Ortofrutta'] > summary"));
   const s0 = sub();
   ok(!!s0 && s0.closest("details[data-cat='Non classificato']"), "«Unità di misura mancante» sta dentro Non classificato");
   if (!s0) return fine();

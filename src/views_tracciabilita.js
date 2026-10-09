@@ -1639,6 +1639,8 @@ function scriviEtichetta(win, sc) {
     /* Righe da scrivere a penna in mm, non in em: l'auto-fit rimpicciolisce il testo, non lo spazio per scrivere */
     + ".dec{margin-top:2.5mm}"
     + ".dec span{display:block;height:7mm;border-bottom:.35mm solid #000}"
+    /* scritta dal gestionale (09/10): il testo al posto della riga da compilare a penna */
+    + ".dec span.pieno{height:auto;border-bottom:0;padding-top:.8mm;font-weight:700}"
     + ".vuoto{display:inline-block;width:28mm;height:5mm;border-bottom:.35mm solid #000}"
     + "@media print{body{background:#fff}.barra{display:none}.et{margin:0;box-shadow:none}}"
     + "</style></head><body>"
@@ -1647,11 +1649,17 @@ function scriviEtichetta(win, sc) {
     + "<label" + (ck.abb ? "" : " hidden") + ">Data abbattimento<input type='date' id='in-abb' value='" + (ck.abb ? esc(prep) : "")
     + "' min='" + esc(prep) + "'></label>"
     + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
+    /* Decongelamento (09/10, richiesta del cliente): il gestionale non lo sa, quindi resta vuoto e
+       sull'etichetta c'e' la riga da scrivere a penna; chi ristampa l'etichetta quando decongela lo
+       scrive qui, con l'ora: il limite sull'etichetta e' di 24 ore. Non si salva nella scheda. */
+    + (m18 ? "<label>Data e ora decongelamento<input type='datetime-local' id='in-dec' min='" + esc(prep) + "T00:00'></label>"
+      + "<button id='b-dec-ora' type='button' title='Scrive data e ora di adesso'>Adesso</button>" : "")
     + "<button id='b-stampa' class='primario'>Stampa etichetta</button>"
     + "<button id='b-chiudi'>Chiudi</button>"
     + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
     + (m18 ? " (conservazione a -18°C)" : ck.cons === "amb" ? " (temperatura ambiente: verifica la data)" : "")
-    + ". Le date si possono correggere prima di stampare.</div>"
+    + ". Le date si possono correggere prima di stampare."
+    + (m18 ? " Data e ora di decongelamento vuote: sull'etichetta resta la riga da compilare a mano." : "") + "</div>"
     + "<div class='avviso' id='avviso' hidden>Il testo non entra nell'etichetta nemmeno al carattere minimo: controlla l'anteprima prima di stampare.</div>"
     + "</div>"
     + "<div class='et' id='et'>"
@@ -1668,19 +1676,26 @@ function scriviEtichetta(win, sc) {
     + "<div class='sez cons'>" + (m18
         ? "Conservare a -18°C, una volta decongelato conservare a +2°C per max 24 ore"
         : ck.cons === "amb" ? "Conservare a temperatura ambiente" : "Conservare a +2°C") + "</div>"
-    + (m18 ? "<div class='dec'>Data decongelamento:<span></span></div>" : "")
+    + (m18 ? "<div class='dec'>Data e ora decongelamento:<span id='v-dec'></span></div>" : "")
     + "</div>"
     + "</body></html>");
   doc.close();
 
   var et = doc.getElementById("et"), avviso = doc.getElementById("avviso");
-  var inAbb = doc.getElementById("in-abb"), inScad = doc.getElementById("in-scad");
+  var inAbb = doc.getElementById("in-abb"), inScad = doc.getElementById("in-scad"), inDec = doc.getElementById("in-dec");
   /* Data svuotata = riga da compilare a mano, non un trattino */
   function dataEt(v) { return v ? esc(fData(v)) : "<span class='vuoto'></span>"; }
   function aggiorna() {
     var vAbb = doc.getElementById("v-abb");
     if (vAbb) vAbb.innerHTML = dataEt(inAbb.value);
     doc.getElementById("v-scad").innerHTML = dataEt(inScad.value);
+    /* "2026-10-09T14:30" -> "09/10/2026 ore 14:30"; vuoto = la riga a penna */
+    var vDec = doc.getElementById("v-dec");
+    if (vDec) {
+      var dv = inDec && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(inDec.value) ? inDec.value : "";
+      vDec.className = dv ? "pieno" : "";
+      vDec.innerHTML = dv ? esc(fData(dv.slice(0, 10))) + " ore " + esc(dv.slice(11, 16)) : "";
+    }
     /* Il testo scende finché ci sta tutto: un allergene tagliato in fondo non si deve stampare */
     for (var pt = 11; pt >= 6; pt -= 0.5) {
       et.style.fontSize = pt + "pt";
@@ -1690,6 +1705,14 @@ function scriviEtichetta(win, sc) {
   }
   inAbb.oninput = inAbb.onchange = aggiorna;
   inScad.oninput = inScad.onchange = aggiorna;
+  if (inDec) {
+    inDec.oninput = inDec.onchange = aggiorna;
+    doc.getElementById("b-dec-ora").onclick = function() {
+      var n = new Date();
+      inDec.value = isoD(n) + "T" + String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0");
+      aggiorna();
+    };
+  }
   doc.getElementById("b-stampa").onclick = function() { win.print(); };
   doc.getElementById("b-chiudi").onclick = function() { win.close(); };
   aggiorna();

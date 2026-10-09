@@ -18,6 +18,23 @@ function cardInfo(lab, val, dl, hint, info) {
     + "</div><div class='dl'>" + (dl || "") + (hint ? " <span class='fl'>" + esc(hint) + "</span>" : "") + "</div>"
     + "<details class='kinfo'><summary title='Cosa indica'>i</summary><div class='kinfo-t'>" + info + "</div></details></div>";
 }
+/* Una «i» aperta si chiude anche toccando lo sfondo, cioe' fuori da lei (09/10, richiesta del
+ * cliente: prima solo ritoccando la «i»), o con Esc. Vale per le «i» delle card e delle
+ * intestazioni (details.kinfo) e per quelle del Cruscotto (.i-i apre .i-x). Un tocco dentro il
+ * testo lo lascia aperto: lo si sta leggendo. Un ascoltatore solo, sul documento: le viste si
+ * ridisegnano e non devono riagganciare niente. Il clic su un'altra «i» chiude questa e apre
+ * quella: il details si apre dopo l'evento, il pulsante del Cruscotto prima (e qui si salta). */
+function chiudiInfo(dentro) {
+  document.querySelectorAll("details.kinfo[open]").forEach(d => { if (!dentro || !d.contains(dentro)) d.open = false; });
+  document.querySelectorAll(".i-x.on").forEach(x => {
+    const b = document.querySelector(".i-i[data-info='" + x.id.slice(2) + "']");
+    if (dentro && (x.contains(dentro) || (b && b.contains(dentro)))) return;
+    x.classList.remove("on");
+    if (b) { b.classList.remove("on"); b.setAttribute("aria-expanded", "false"); }
+  });
+}
+document.addEventListener("click", e => chiudiInfo(e.target));
+document.addEventListener("keydown", e => { if (e.key === "Escape") chiudiInfo(null); });
 function canvasCard(title, hint, id, mod) {
   return "<div class='card'><h3>" + esc(title) + (mod ? "<span class='mod'>" + mod + "</span>" : "")
     + "</h3><div class='hint'>" + esc(hint) + "</div><canvas id='" + id + "'></canvas><div id='" + id + "-lg'></div></div>";
@@ -615,11 +632,25 @@ function tappeConfronto(x) {
   const out = [];
   if (!x) return out;
   for (const q of M2.prezziPerGiorno(x.righe)) {
+    /* spesa e quantita' vere delle righe della tappa: la differenza in euro dal benchmark (09/10) */
+    let tot = 0, qty = 0;
+    for (const r of q.righe) { tot += r.totale; qty += r.qty; }
     const u = out[out.length - 1];
-    if (u && Math.abs(u.p - q.p) < 0.0005) { u.fino = q.d; u.n += q.n; }
-    else out.push({ d: q.d, fino: q.d, p: q.p, n: q.n });
+    if (u && Math.abs(u.p - q.p) < 0.0005) { u.fino = q.d; u.n += q.n; u.tot += tot; u.qty += qty; }
+    else out.push({ d: q.d, fino: q.d, p: q.p, n: q.n, tot, qty });
   }
   return out;
+}
+/* Una differenza in euro col suo segno: + in rosso (pagato di piu'), − in verde (pagato di meno) */
+const eurSegno = v => "<b class='" + (v > 0.005 ? "dn" : "up") + "'>"
+  + (v > 0.005 ? "+" : v < -0.005 ? "\u2212" : "") + eur(Math.abs(v), 2) + "</b>";
+/* Il riepilogo delle differenze dal benchmark scritto a mano (09/10, richiesta del cliente: «il
+   totale delle differenze di prezzo sia in negativo che positivo»). `n` = quanti prodotti, quando
+   la ricerca ne lascia solo una parte; null = tutti. */
+function testoDiffBase(piu, meno, spesa, n) {
+  return "Nel periodo scelto" + (n != null ? ", per la ricerca (<b>" + num(n) + "</b> prodott" + (n === 1 ? "o" : "i") + ")" : "")
+    + ": pagato <b>in più</b> del benchmark " + eurSegno(piu) + " · <b>in meno</b> " + eurSegno(meno)
+    + " · <b>saldo</b> " + eurSegno(piu + meno) + " <span class='p sm'>su " + eur(spesa, 2) + " di spesa</span>";
 }
 
 /* ============ RICERCA IN OGNI SEZIONE DI ALERT PREZZI (04/10, richiesta del cliente) ============
@@ -866,7 +897,7 @@ function applicaFiltro(box) {
   const s = cat.startsWith("s:") ? cat.slice(2).split("|")[1] : "";
   const liv = st.liv || {}, livSc = LIVELLI.filter(l => liv[l[0]]);
   const attivo = !!(parole.length || c || livSc.length);
-  let tot = 0, vis = 0, somT = 0, somE = 0;
+  let tot = 0, vis = 0, somT = 0, somE = 0, somP = 0, somM = 0;
   /* righe oltre le prime (data-oltre, tabella del benchmark): nascoste solo senza ricerca */
   const tutte = attivo || sez.hasAttribute("data-tutti");
   sez.querySelectorAll("[data-fq]").forEach(el => {
@@ -874,8 +905,11 @@ function applicaFiltro(box) {
     const ok = parole.every(p => el.dataset.fq.indexOf(p) >= 0) && (!c || el.dataset.fc === c) && (!s || el.dataset.fs === s)
       && livSc.every(([k, a]) => el.dataset[a] === liv[k]);
     el.hidden = !ok || (!tutte && el.hasAttribute("data-oltre"));
-    if (ok) { vis++; somT += +el.dataset.tot || 0; somE += +el.dataset.ex || 0; }
+    if (ok) { vis++; somT += +el.dataset.tot || 0; somE += +el.dataset.ex || 0; somP += +el.dataset.piu || 0; somM += +el.dataset.meno || 0; }
   });
+  /* il riepilogo in piu' / in meno del prezzo-base segue la ricerca */
+  const dt = sez.querySelector("[data-diff-tot]");
+  if (dt) dt.innerHTML = testoDiffBase(somP, somM, somT, attivo ? vis : null);
   const som = box.querySelector("[data-vista-som]");
   if (som) som.innerHTML = attivo && vis ? "· spesa <b>" + eur(somT) + "</b>"
     + (box.dataset.som ? " · " + esc(box.dataset.som) + " <b class='" + (somE > 0 ? "dn" : "up") + "'>"
@@ -1198,7 +1232,7 @@ V.alert = function () {
     + "<div class='sd'>Cerca per nome, fornitore o categoria fra <b>tutti gli articoli acquistati nel "
     + "periodo scelto in alto</b> e affianca le loro serie di prezzo. La <b>prima scelta</b> è il riferimento: "
     + "le differenze, in verde e rosso, si leggono contro di lei e solo nella stessa unità. La scelta resta quando cambi periodo; "
-    + "un articolo senza acquisti nel periodo nuovo resta fra le scelte, segnato.</div>"
+    + "un articolo senza acquisti nel periodo nuovo resta fra le scelte, venendo indicato con «nessun acquisto nel periodo».</div>"
     /* Barra di ricerca e scelte FISSE in alto mentre si scorre la tabella (03/10): con 40 date
        sotto, scorrendo non si vedeva piu' cosa si stava confrontando. */
     + "<div id='" + cfrId + "-top' data-fisso style='position:sticky;top:0;z-index:30;background:var(--panel);"
@@ -1269,9 +1303,17 @@ V.alert = function () {
    * uno, con le tappe di prezzo ricostruite dalle sue righe (come il Confronto), e quelli senza
    * acquisti nel periodo elencati sotto, invece di sparire.
    * ================================================================ */
+  /* `piuMan` e `menoMan`: le differenze dal benchmark fattura per fattura, (prezzo − benchmark) ×
+     quantita', sommate a parte quelle sopra e quelle sotto; il saldo e' il costo extra. */
   const conMan = bench.filter(s => s.manuale)
-    .map(s => Object.assign(s, { extraMan: s.tot - s.man * s.qty }))
+    .map(s => {
+      let piu = 0, meno = 0;
+      for (const r of s.righe) { const d = r.totale - s.man * r.qty; if (d > 0) piu += d; else meno += d; }
+      return Object.assign(s, { extraMan: s.tot - s.man * s.qty, piuMan: piu, menoMan: meno });
+    })
     .sort((x, y) => y.extraMan - x.extraMan);
+  const totMan = conMan.reduce((t, x) => ({ piu: t.piu + x.piuMan, meno: t.meno + x.menoMan, spesa: t.spesa + x.tot }),
+    { piu: 0, meno: 0, spesa: 0 });
   const orfani = [...baseMan.values()].filter(b => !b.usata);
 
   /* Colore fisso di riga: rosso se sopra base, verde se sotto o pari. */
@@ -1284,15 +1326,20 @@ V.alert = function () {
   if (conMan.length || orfani.length) {
     h += sezApre("Variazioni rispetto al prezzo-base — " + esc(labFinestra),
         num(conMan.length) + " prodott" + (conMan.length === 1 ? "o" : "i")
+        + (conMan.length ? " · " + eurSegno(totMan.piu) + " / " + eurSegno(totMan.meno) : "")
         + (orfani.length ? " · " + num(orfani.length) + " senza acquisti" : ""), "al-base")
       + "<div class='sd'>I <b>benchmark scritti a mano</b> in <b>Articoli</b> (colonna <i>Benchmark \u20ac</i> o scheda "
       + "dell'articolo): per ognuno, i prezzi pagati nel periodo scelto, tappa per tappa, contro il benchmark. "
-      + "<b>Costo extra</b> = quanto hai speso in più rispetto a pagarlo sempre al benchmark.</div>"
+      + "Ogni fornitura conta (prezzo pagato − benchmark) × quantità: <b>in più</b> somma quelle sopra il benchmark, "
+      + "<b>in meno</b> quelle sotto, il <b>saldo</b> (costo extra) è quanto hai speso in più rispetto a pagarlo sempre al benchmark.</div>"
+      + (conMan.length ? "<div data-diff-tot style='margin:8px 0 10px;padding:8px 12px;border:1px solid var(--acc);"
+        + "border-radius:8px;background:var(--panel2);font-size:13px'>"
+        + testoDiffBase(totMan.piu, totMan.meno, totMan.spesa, null) + "</div>" : "")
       + barraFiltro("al-base", conMan.map(x => ({ cat: x.cat || "Non classificato", sub: x.sub })));
 
     conMan.forEach((x, xi) => {
       const base = x.man;
-      const tappe = tappeConfronto(x).map(t => ({ p: t.p, dal: t.d, fino: t.fino, n: t.n,
+      const tappe = tappeConfronto(x).map(t => ({ p: t.p, dal: t.d, fino: t.fino, n: t.n, eu: t.tot - base * t.qty,
         gg: Math.max(1, Math.round((new Date(t.fino) - new Date(t.d)) / 864e5)),
         diff: t.p - base, scost: (t.p - base) / base * 100 }));
       const ggSopra = tappe.filter(t => t.diff > 0.005).reduce((s, t) => s + t.gg, 0);
@@ -1301,7 +1348,8 @@ V.alert = function () {
 
       const sep = xi > 0 ? "border-top:1px solid var(--brd,#e5e7eb);margin-top:18px;padding-top:14px;" : "margin-top:10px;";
       h += "<div style='" + sep + "' " + attrFiltro(x.prodotto, x.fornitore, x.cat || "Non classificato", x.sub,
-          [x.nome, x.grp].filter(Boolean).join(" ")) + ">"
+          [x.nome, x.grp].filter(Boolean).join(" "))
+        + " data-tot='" + x.tot + "' data-piu='" + x.piuMan + "' data-meno='" + x.menoMan + "'>"
         + "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px'>"
         + "<span style='font-weight:600;font-size:13.5px'>" + esc(x.prodotto) + "</span>"
         + "<span class='p' style='font-size:12px'>" + esc(x.fornitore) + "</span>"
@@ -1320,6 +1368,7 @@ V.alert = function () {
         + "<th data-lab='Fino a'>Fino a</th>"
         + "<th data-lab='Prezzo pagato'>Prezzo pagato</th>"
         + "<th data-lab='vs Benchmark'>vs Benchmark</th>"
+        + "<th data-lab='Differenza' title='(prezzo pagato − benchmark) × quantità delle forniture della tappa'>Differenza</th>"
         + "<th data-lab='Giorni'>Giorni</th>"
         + "<th data-lab='Forniture'>Forniture</th>"
         + "</tr></thead><tbody>"
@@ -1337,6 +1386,7 @@ V.alert = function () {
               + td("Fino a", "<span class='p'>" + esc(M2.dIT(t.fino)) + "</span>")
               + td("Prezzo pagato", "<b>" + eur(t.p, 3) + "</b>")
               + td("vs Benchmark", vsBase)
+              + td("Differenza", eurSegno(t.eu))
               + td("Giorni", "<span class='p'>" + num(t.gg) + "</span>")
               + td("Forniture", "<span class='p'>" + num(t.n) + "</span>")
               + "</tr>";
@@ -1346,9 +1396,10 @@ V.alert = function () {
       h += "<div style='margin-top:6px;padding:6px 10px;border-radius:5px;"
         + "border:1px solid var(--brd,#e5e7eb);display:inline-flex;align-items:baseline;"
         + "gap:10px;flex-wrap:wrap' title='spesa " + escA(eur(x.tot)) + " − benchmark × " + escA(num(x.qty, 2)) + " " + escA(x.unita) + "'>"
-        + "<span style='font-size:12px;color:var(--tx2,#57606a)'>Costo extra vs benchmark</span>"
-        + "<b style='font-size:14px' class='" + (x.extraMan > 0.005 ? "dn" : "up") + "'>"
-        + (x.extraMan > 0.005 ? "+" : "") + eur(x.extraMan, 2) + "</b>"
+        + "<span style='font-size:12px;color:var(--tx2,#57606a)'>In più del benchmark</span>" + eurSegno(x.piuMan)
+        + "<span style='font-size:12px;color:var(--tx2,#57606a)'>· in meno</span>" + eurSegno(x.menoMan)
+        + "<span style='font-size:12px;color:var(--tx2,#57606a)'>· saldo (costo extra)</span>"
+        + "<span style='font-size:14px'>" + eurSegno(x.extraMan) + "</span>"
         + "<span class='p sm'>su " + eur(x.tot) + " di spesa</span>"
         + "</div>";
 
