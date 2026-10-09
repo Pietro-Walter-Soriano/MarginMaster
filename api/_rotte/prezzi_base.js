@@ -21,10 +21,10 @@
  * Autenticazione: STESSO cookie HMAC di /api/dati — qualunque allentamento qui sarebbe
  * un buco perche' la chiave identifica un prodotto+fornitore del cliente.
  */
-const A = require("./_lib/auth.js");
-const P = require("./_lib/permessi.js");
-const DB = require("./_lib/db.js");
-const AUD = require("./_lib/audit.js");
+const A = require("../_lib/auth.js");
+const P = require("../_lib/permessi.js");
+const DB = require("../_lib/db.js");
+const AUD = require("../_lib/audit.js");
 
 const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 
@@ -269,7 +269,7 @@ function zoneDelGruppo(gruppo) {
   if (ZONE_CFG === undefined) {
     ZONE_CFG = null;
     try {
-      const M = require("../config/merceologia.json");
+      const M = require("../../config/merceologia.json");
       ZONE_CFG = new Map();
       for (const R of (M.gruppi && M.gruppi.regole) || [])
         if (Array.isArray(R.zone)) ZONE_CFG.set(R.gruppo, new Set(R.zone.map(z => z.zona)));

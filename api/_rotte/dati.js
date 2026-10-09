@@ -30,8 +30,8 @@
  *    su entrambi i lati — chi scrive puo' essere una versione futura di un altro script.
  */
 const zlib = require("zlib");
-const A = require("./_lib/auth.js");
-const DB = require("./_lib/db.js");
+const A = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
 
 /* Il manifest lo incide `scripts/web_guscio.js` al build (D-049). Se manca, l'artefatto
  * e' stato assemblato fuori dalla rotta ufficiale: il controllo non si puo' fare, e lo si
@@ -39,7 +39,7 @@ const DB = require("./_lib/db.js");
  * assente non e' un dato sbagliato — ma non si tace. */
 let MANIFEST = null;
 try {
-  MANIFEST = require("./_lib/contratto.json");
+  MANIFEST = require("../_lib/contratto.json");
 } catch (e) {
   console.error("api/_lib/contratto.json assente: il controllo di versione del payload e' DISATTIVO");
 }

@@ -5,7 +5,7 @@
  * girare tutte dentro un BEGIN ... ROLLBACK senza lasciare traccia.
  *
  * Le regole (chi puo' cosa, niente auto-declassamento, formato di username e password)
- * stanno in api/accessi.js e in permessi.js, non qui: una funzione SQL che decide anche
+ * stanno in api/_rotte/accessi.js e in permessi.js, non qui: una funzione SQL che decide anche
  * le regole e' una funzione che un giorno qualcuno chiama da un altro posto saltandole.
  *
  * I parametri hanno il tipo esplicito (`$4::smallint`): quando uno stesso parametro

@@ -7,7 +7,7 @@
  *
  * OGNI CAMPO PASSA DA esc(), senza eccezioni: tutto il testo viene dal fornitore, e una
  * descrizione con "<script>" dentro e' un dato legittimo del tracciato che non deve
- * diventare codice nella pagina. La CSP di api/fattura.js e' la seconda cintura, non la prima.
+ * diventare codice nella pagina. La CSP di api/_rotte/fattura.js e' la seconda cintura, non la prima.
  */
 "use strict";
 

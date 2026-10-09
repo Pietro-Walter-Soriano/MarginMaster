@@ -16,9 +16,9 @@
  * livello 2, la strada e' filtrare le entita' per permesso, non allargare questa.
  */
 "use strict";
-const A = require("./_lib/auth.js");
-const DB = require("./_lib/db.js");
-const AUD = require("./_lib/audit.js");
+const A = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
+const AUD = require("../_lib/audit.js");
 
 module.exports = async function audit(req, res) {
   A.headerBase(res);

@@ -18,10 +18,10 @@
  * del deploy, mai la query.
  */
 "use strict";
-const A = require("./_lib/auth.js");
-const DB = require("./_lib/db.js");
-const AUD = require("./_lib/audit.js");
-const { dataValida } = require("./_lib/prep.js");
+const A = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
+const AUD = require("../_lib/audit.js");
+const { dataValida } = require("../_lib/prep.js");
 
 /* Le colonne del foglio (ABB_COL in src/views_tracciabilita.js) e cosa ammettono. Lista chiusa:
    una chiave che non e' qui non entra nel database. "" e' sempre ammesso (svuotata a mano). */

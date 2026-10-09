@@ -28,11 +28,11 @@
  * cintura, non la prima.
  */
 "use strict";
-const A = require("./_lib/auth.js");
-const P = require("./_lib/permessi.js");
-const U = require("./_lib/utenti.js");
-const DB = require("./_lib/db.js");
-const AUD = require("./_lib/audit.js");
+const A = require("../_lib/auth.js");
+const P = require("../_lib/permessi.js");
+const U = require("../_lib/utenti.js");
+const DB = require("../_lib/db.js");
+const AUD = require("../_lib/audit.js");
 
 const MIN_PASS = 10, MAX_PASS = 200, MAX_NOME = 60;
 

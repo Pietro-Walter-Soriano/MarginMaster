@@ -31,9 +31,9 @@ console.log("=== TEST MODULO TRACCIABILITÀ PREPARATI (D-058/D-059) ===\n");
 
 /* ------------------------------------------------------------------ 1. FILE & SINTASSI */
 const files = [
-  "api/preparazioni.js",
-  "api/preparazione.js",
-  "api/materie_prime.js",
+  "api/_rotte/preparazioni.js",
+  "api/_rotte/preparazione.js",
+  "api/_rotte/materie_prime.js",
   "src/views_tracciabilita.js",
   "scripts/schema.sql"
 ];
@@ -52,9 +52,9 @@ ok(sql.includes("REFERENCES preparazione (tenant_id, id) ON DELETE CASCADE"), "S
 ok(sql.includes("conservazione text"), "Schema SQL contiene colonna conservazione");
 
 /* ------------------------------------------------------------------ 3. API MODULES & HANDLERS */
-const apiPrep = require(path.join(ROOT, "api", "preparazioni.js"));
-const apiSingola = require(path.join(ROOT, "api", "preparazione.js"));
-const apiMat = require(path.join(ROOT, "api", "materie_prime.js"));
+const apiPrep = require(path.join(ROOT, "api", "_rotte", "preparazioni.js"));
+const apiSingola = require(path.join(ROOT, "api", "_rotte", "preparazione.js"));
+const apiMat = require(path.join(ROOT, "api", "_rotte", "materie_prime.js"));
 
 ok(typeof apiPrep === "function", "api/preparazioni esporta una funzione");
 ok(typeof apiSingola === "function", "api/preparazione esporta una funzione");
@@ -97,7 +97,7 @@ function mockReqRes(method, url, body) {
   ok(s3.statusCode === 401 || s3.statusCode === 503, "api/preparazioni protetta da auth (401 o 503 se senza env)");
 
   /* ------------------------------------------------------------------ 4. LOGICA LOTTO INTERNO */
-  const apiPrepSrc = fs.readFileSync(path.join(ROOT, "api", "preparazioni.js"), "utf8");
+  const apiPrepSrc = fs.readFileSync(path.join(ROOT, "api", "_rotte", "preparazioni.js"), "utf8");
   ok(apiPrepSrc.includes("generaLotto"), "api/preparazioni implementa generaLotto");
   ok(apiPrepSrc.includes("slice(1, 4)"), "api/preparazioni calcola AAA dalle ultime 3 cifre anno (es. 2026 -> 026)");
 

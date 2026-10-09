@@ -8,8 +8,8 @@
  * durante la digitazione del nome — così eventuali collisioni con schede fuori
  * dal range corrente vengono rilevate prima del salvataggio.
  */
-const A  = require("./_lib/auth.js");
-const DB = require("./_lib/db.js");
+const A  = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
 
 const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 

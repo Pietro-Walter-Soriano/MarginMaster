@@ -16,10 +16,10 @@
  */
 const zlib = require("zlib");
 const crypto = require("crypto");
-const A = require("./_lib/auth.js");
-const DB = require("./_lib/db.js");
-const FPA = require("../src/fatturapa.js");
-const H = require("./_lib/fattura_html.js");
+const A = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
+const FPA = require("../../src/fatturapa.js");
+const H = require("../_lib/fattura_html.js");
 
 /* Il nome del file sul Pi: idSdi numerico, o "id…" quando lo SdI non l'ha dato (scarica_xml). */
 const SDI = /^[A-Za-z0-9_.-]{1,64}$/;

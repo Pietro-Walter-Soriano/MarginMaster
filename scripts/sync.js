@@ -89,7 +89,7 @@ const TENANT_NOME = opz("tenant-nome") || "Meduza — Bisceglie";
  * Un `--finestre=9m` esplicito resta ammesso per una sonda, ma allora e' un gesto voluto.
  *
  * L'elenco e le traduzioni in mesi NON stanno piu' qui: stanno in config/contratto.js,
- * insieme a cio' che leggono api/dati.js, notturno.sh e pubblica.sh. Quattro copie dello
+ * insieme a cio' che leggono api/_rotte/dati.js, notturno.sh e pubblica.sh. Quattro copie dello
  * stesso fatto divergono sempre. */
 const CONTRATTO = require(path.join(ROOT, "config", "contratto.js"));
 const FINESTRE = (opz("finestre") || CONTRATTO.FINESTRE.join(","))
@@ -380,7 +380,7 @@ const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(
        processo ha calcolato. Se non coincide, build_reale.js e' cambiato sotto i piedi
        (o e' un vecchio file rimasto in tmp/): scrivere comunque significherebbe mettere
        in cache un payload che dichiara una versione che non e' la sua, cioe' disarmare
-       proprio il controllo che api/dati.js fara' a valle. */
+       proprio il controllo che api/_rotte/dati.js fara' a valle. */
     if (p.meta.contratto !== VERSIONE)
       morte(`il payload ${fin} dichiara contratto="${p.meta.contratto}" ma questo processo ` +
         `calcola "${VERSIONE}": non lo scrivo (build_reale.js cambiato durante il sync?)`);

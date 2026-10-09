@@ -54,11 +54,11 @@ process.env.MEDUZA_COOKIE_SECRET = SEGRETO;
 process.env.MEDUZA_TENANT = "meduza";
 const COOKIE = A.COOKIE + "=" + A.cookieEnv(A.config(process.env));
 
-const apiPut = require(path.join(ROOT, "api", "preparazione.js"));
-const apiPost = require(path.join(ROOT, "api", "preparazioni.js"));
-const apiPb = require(path.join(ROOT, "api", "prezzi_base.js"));
-const apiAcc = require(path.join(ROOT, "api", "accessi.js"));
-const apiAudit = require(path.join(ROOT, "api", "audit.js"));
+const apiPut = require(path.join(ROOT, "api", "_rotte", "preparazione.js"));
+const apiPost = require(path.join(ROOT, "api", "_rotte", "preparazioni.js"));
+const apiPb = require(path.join(ROOT, "api", "_rotte", "prezzi_base.js"));
+const apiAcc = require(path.join(ROOT, "api", "_rotte", "accessi.js"));
+const apiAudit = require(path.join(ROOT, "api", "_rotte", "audit.js"));
 
 let n = 0, ko = 0;
 const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; console.error("FAIL " + m); } };

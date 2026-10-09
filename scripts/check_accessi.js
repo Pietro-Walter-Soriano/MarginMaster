@@ -292,10 +292,10 @@ async function modoLocale() {
 
   const H = {};
   for (const f of fs.readdirSync(path.join(ROOT, "api"))) if (f.endsWith(".js")) H["/api/" + f.slice(0, -3)] = require(path.join(ROOT, "api", f));
-  /* instradamento di vercel.json: /api/<nome> alla sua funzione, tutto il resto al gate */
+  /* instradamento di vercel.json (D-107): una rewrite sola, tutto al gate, che smista anche /api/<nome>
+     alle sue rotte. Cosi' la matrice qui sotto prova anche lo smistamento vero. */
   const srv = http.createServer((req, res) => {
-    const u = String(req.url || "/").split("?")[0];
-    const h = u.startsWith("/api/") ? H[u] : H["/api/gate"];
+    const h = H["/api/gate"];
     if (!h) { res.statusCode = 404; return res.end(); }
     Promise.resolve(h(req, res)).catch(e => { res.statusCode = 500; res.end("errore: " + e.message); });
   });

@@ -17,11 +17,11 @@
  *   L'unicita' la garantisce l'indice unico preparazione_lotto_uq (schema.sql): il lotto
  *   definitivo lo decide l'INSERT, non il SELECT che lo precede.
  */
-const A = require("./_lib/auth.js");
-const DB = require("./_lib/db.js");
-const AUD = require("./_lib/audit.js");
+const A = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
+const AUD = require("../_lib/audit.js");
 const { VERSIONE_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti,
-  normConservazione } = require("./_lib/prep.js");
+  normConservazione } = require("../_lib/prep.js");
 
 const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 

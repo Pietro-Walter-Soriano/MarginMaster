@@ -192,8 +192,8 @@ async function api() {
     config: () => ({ errore: null }), accesso: async () => ({ sess }) }));
   finto(lib("db.js"), { pool: () => cli, transazione: async (p, fn) => fn(cli) });
   finto(lib("audit.js"), Object.assign({}, require(lib("audit.js")), { scrivi: async (c, t, s, a) => audit.push(a) }));
-  delete require.cache[path.join(ROOT, "api", "prezzi_base.js")];
-  const H = require(path.join(ROOT, "api", "prezzi_base.js"));
+  delete require.cache[path.join(ROOT, "api", "_rotte", "prezzi_base.js")];
+  const H = require(path.join(ROOT, "api", "_rotte", "prezzi_base.js"));
   const chiama = async (method, body) => {
     const res = { statusCode: 0, h: {}, setHeader(k, v) { this.h[k] = v; }, end(b) { this.body = b; } };
     await H({ method, url: "/api/prezzi_base", headers: {}, body: body == null ? undefined : JSON.stringify(body) }, res);

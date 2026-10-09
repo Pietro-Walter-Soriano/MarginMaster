@@ -3,7 +3,7 @@
  * Il difetto che questo file chiude, misurato il 24/09 e costato una mattina a Walter.
  * Il commit `b9a5248` aggiungeva il promemoria: una riga in `scripts/schema.sql`
  * (`ALTER TABLE prezzi_base ADD COLUMN IF NOT EXISTS note text`) e una `SELECT ... note`
- * in `api/prezzi_base.js`. Il push e' salito, il build e' passato, il deploy e' andato
+ * in `api/_rotte/prezzi_base.js`. Il push e' salito, il build e' passato, il deploy e' andato
  * Ready. Ma **nessuno applica schema.sql a Neon quando si pubblica**: lo fa `sync.js`,
  * che gira sul Pi. Quindi in produzione il codice chiedeva una colonna inesistente e la
  * funzione rispondeva `502 "database non raggiungibile"` — un messaggio che manda a

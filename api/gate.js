@@ -20,6 +20,51 @@ const U = require("./_lib/utenti.js");
 let HASH_FINTO = null;
 const hashFinto = () => HASH_FINTO || (HASH_FINTO = A.hashPassword("utente-inesistente", "00".repeat(16)));
 
+/* LE API PASSANO DA QUI (D-107). Senza framework Vercel fa di ogni file in api/ una funzione, e sul
+ * piano Hobby le funzioni per deploy sono al massimo 12
+ * (vercel.com/docs/functions/runtimes#functions-created-per-deployment): con /api/abbattimento
+ * eravamo a 12 su 12. Ora la funzione e' una sola, questa: /api/<nome> va al suo handler in
+ * api/_rotte/ (i file che cominciano per _ non diventano funzioni), gli handler sono quelli di
+ * prima, invariati. Una funzione sola resta calda per tutte le richieste (Fluid compute: piu'
+ * richieste nella stessa istanza) invece di dodici che partono a freddo ognuna per conto suo.
+ * Ogni handler si carica alla sua prima richiesta: un errore dentro uno di loro rompe quella rotta,
+ * non il login ne' le altre. I require sono scritti per esteso, uno per riga: il bundler di Vercel
+ * segue solo i nomi scritti, e un nome calcolato non salirebbe nel pacchetto della funzione.
+ * Rotta nuova = un file in api/_rotte/ e una riga qui (check_rotte.js lo pretende). */
+const ROTTE = {
+  abbattimento:    () => require("./_rotte/abbattimento.js"),
+  accessi:         () => require("./_rotte/accessi.js"),
+  audit:           () => require("./_rotte/audit.js"),
+  dati:            () => require("./_rotte/dati.js"),
+  fattura:         () => require("./_rotte/fattura.js"),
+  impatto_reale:   () => require("./_rotte/impatto_reale.js"),
+  "lotto-check":   () => require("./_rotte/lotto-check.js"),
+  materie_prime:   () => require("./_rotte/materie_prime.js"),
+  preparazione:    () => require("./_rotte/preparazione.js"),
+  preparazioni:    () => require("./_rotte/preparazioni.js"),
+  prezzi_base:     () => require("./_rotte/prezzi_base.js"),
+};
+/* /api/<nome> -> il suo handler, o una risposta JSON se non c'e' o non si carica. `logout` e `gate`
+   restano del gate, come prima. Null = non e' una rotta API: prosegue il gate. */
+function smista(req, res, url) {
+  if (!url.startsWith("/api/") || url === "/api/logout" || url === "/api/gate") return null;
+  const nome = url.slice(5).replace(/\/$/, "");
+  const json = (codice, errore) => {
+    A.headerBase(res);
+    res.statusCode = codice;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.end(JSON.stringify({ errore }));
+  };
+  const carica = Object.prototype.hasOwnProperty.call(ROTTE, nome) ? ROTTE[nome] : null;
+  if (!carica) return json(404, "API sconosciuta");
+  let h;
+  try { h = carica(); } catch (e) {
+    console.error("rotta " + nome + ": non si carica:", e && e.message);
+    return json(500, "API non disponibile: errore di caricamento");
+  }
+  return h(req, res);
+}
+
 const PRIV = path.join(process.cwd(), "private");
 const HTML = path.join(PRIV, "cruscotto.html");
 const APP = path.join(PRIV, "app.js");
@@ -136,6 +181,9 @@ function campi(body) {
 /* ------------------------------------------------------------------ handler */
 
 module.exports = async function gate(req, res) {
+  /* prima di tutto: un handler API fa da se' intestazioni, configurazione e permessi */
+  const api = smista(req, res, String(req.url || "/").split("?")[0]);
+  if (api !== null) return api;
   A.headerBase(res);
   const cfg = A.config(process.env);
   const https = (req.headers["x-forwarded-proto"] || "http") === "https";
@@ -311,3 +359,5 @@ ${ETICHETTA.barra ? `<span>${esc(ETICHETTA.barra)}</span>` : "<span></span>"}
      `$'` sono comandi, e un nome utente che li contiene incollerebbe pezzi della pagina. */
   return res.end(html.replace("<body>", () => "<body>" + barra + script));
 };
+
+module.exports.ROTTE = ROTTE;

@@ -13,7 +13,7 @@
 # a mano dal Pi, era sufficiente. Collegare GitHub senza spostarlo avrebbe prodotto
 # esattamente il difetto del 16/09, ma automatico e piu' frequente: un push pubblica il
 # codice nuovo, i numeri nel database restano vecchi, e il cruscotto si rompe da solo.
-# C'e' la rete di sicurezza (api/dati.js risponde 409 invece di servire dati sbagliati),
+# C'e' la rete di sicurezza (api/_rotte/dati.js risponde 409 invece di servire dati sbagliati),
 # ma una rete di sicurezza produce un cruscotto ROTTO, non un cruscotto giusto: se scatta
 # mentre il cliente guarda lo schermo, e' peggio del deploy manuale che stiamo sostituendo.
 #
@@ -29,7 +29,7 @@
 # un cancello che si apre da solo perche' non riesce a guardare e' peggio di nessun cancello,
 # perche' "manca la variabile" e "i dati sono vecchi" diventano lo stesso evento visibile.
 # Serve DATABASE_URL fra le Environment Variables del progetto (Production), che c'e' gia'
-# perche' e' la stessa che usa `api/dati.js` per servire i payload. Se un giorno sparisce,
+# perche' e' la stessa che usa `api/_rotte/dati.js` per servire i payload. Se un giorno sparisce,
 # il build fallisce dicendolo — non pubblica sperando.
 set -euo pipefail
 

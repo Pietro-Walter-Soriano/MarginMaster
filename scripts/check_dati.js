@@ -39,7 +39,7 @@ process.env.MEDUZA_PASS_HASH = A.hashPassword(PASS);
 process.env.MEDUZA_COOKIE_SECRET = "x".repeat(48);
 
 const gate = require(path.join(ROOT, "api", "gate.js"));
-const dati = require(path.join(ROOT, "api", "dati.js"));
+const dati = require(path.join(ROOT, "api", "_rotte", "dati.js"));
 const DB = require(path.join(ROOT, "api", "_lib", "db.js"));
 
 for (const f of ["cruscotto.html", "app.js"])

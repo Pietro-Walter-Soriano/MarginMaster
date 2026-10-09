@@ -9,19 +9,11 @@
   },
   "functions": {
     "api/gate.js": {
-      "maxDuration": 15,
-      "includeFiles": "private/**"
-    },
-    "api/dati.js": {
-      "maxDuration": 20
-    },
-    "api/fattura.js": {
-      "maxDuration": 15,
-      "includeFiles": "src/fatturapa.js"
+      "maxDuration": 20,
+      "includeFiles": "{private/**,src/fatturapa.js}"
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/api/gate" }
   ],
   "headers": [

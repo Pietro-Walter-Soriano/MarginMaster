@@ -11,11 +11,11 @@
  *
  * Autenticazione: STESSO cookie HMAC di /api/dati.
  */
-const A = require("./_lib/auth.js");
-const DB = require("./_lib/db.js");
-const AUD = require("./_lib/audit.js");
+const A = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
+const AUD = require("../_lib/audit.js");
 const { VERSIONE_SQL, ABBATTIMENTO_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti,
-  normConservazione } = require("./_lib/prep.js");
+  normConservazione } = require("../_lib/prep.js");
 
 const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 

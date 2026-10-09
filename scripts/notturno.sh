@@ -259,7 +259,7 @@ fi
 
 # NESSUN ELENCO DI FINESTRE SCRITTO QUI (D-049). Prima c'era `--finestre=tutto,24m,12m,9m`,
 # ed era la quarta copia dello stesso fatto: il default di sync.js, `MESI_DI`, la `Set` in
-# api/dati.js e questa riga. Quattro copie divergono sempre, e il 16/09 sono divergute.
+# api/_rotte/dati.js e questa riga. Quattro copie divergono sempre, e il 16/09 sono divergute.
 # Ora l'elenco vive in `config/contratto.js` ed e' il DEFAULT di sync.js: chiamarlo senza
 # `--finestre` aggiorna tutto cio' che il sito puo' servire. Aggiungere una finestra e' una
 # riga in un file, e questo script non va toccato.

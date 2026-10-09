@@ -5,7 +5,7 @@
  *      senza allegati esce identico byte per byte, anche in ISO-8859-1 con le accentate.
  *   2. fattura_html: impagina dall'XML, esegue l'escape di ogni campo del fornitore,
  *      evidenzia la riga chiesta e dice quando non la trova.
- *   3. api/fattura.js, handler vero con il database finto: 401/403/400/404 come pagine,
+ *   3. api/_rotte/fattura.js, handler vero con il database finto: 401/403/400/404 come pagine,
  *      permesso "contabili", tenant del deploy e non della query, CSP col nonce, XML da
  *      scaricare identico a quello salvato.
  *   4. L'app vera in JSDOM (pagina dal gate, bundle ricostruito dai sorgenti): i link
@@ -116,7 +116,7 @@ const H = require(path.join(ROOT, "api", "_lib", "fattura_html.js"));
   ok(disp === 'attachment; filename="Fattura_77_A_CAFFE_C._2026-09-12.xml"', "nome del file scaricato: solo ASCII (" + disp + ")");
 }
 
-/* ============================================================ 3. api/fattura.js */
+/* ============================================================ 3. api/_rotte/fattura.js */
 const PASS = crypto.randomBytes(12).toString("hex");
 const A = require(path.join(ROOT, "api", "_lib", "auth.js"));
 process.env.MEDUZA_USER = "meduza";
@@ -136,7 +136,7 @@ DB.pool = () => ({ query: async (sql, par) => {
   return { rows: d ? [{ xml_gz: zlib.gzipSync(d.xml), allegati: d.allegati, fornitore: "OLEIFICIO", numero: "77/A",
     data: "2026-09-12", data_ricezione: "2026-09-13" }] : [] };
 } });
-const api = require(path.join(ROOT, "api", "fattura.js"));
+const api = require(path.join(ROOT, "api", "_rotte", "fattura.js"));
 const cookieEnv = "mdz=" + A.cookieEnv(A.config(process.env));
 
 async function chiamaApi(url, cookie, metodo) {
