@@ -504,6 +504,83 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ck-note{margin-top:8px;padding-top:8px;border-top:1px solid #1a222c;color:#5c6875;font-size:11.5px}
 .ck-note b{color:#8b949e}
 
+/* ---------------------------------------------------------- PREVENTIVI (D-108)
+   Solo variabili: valgono uguali nello scuro e nel chiaro. Sotto i 640px ogni riga della lista
+   va a capo (prodotto a piena larghezza, poi quantita' e unita', poi la nota). */
+.pv-blocco{margin-top:14px}
+.pv-blocco h3{font-size:14px;color:var(--tx);margin-bottom:4px}
+.pv-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.pv-barra input{flex:1 1 260px;min-width:0}
+.pv-sub{display:block;font-size:11.5px;color:var(--tx3);line-height:1.4;font-weight:400}
+.pv-az{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pv-mini{padding:5px 10px;font-size:12px}
+.pv-rosso{color:var(--bad)}
+.pv-verde{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
+.pv-wa{border-color:#25d366}
+.pv-mail{border-color:var(--acc)}
+#pv-root .btn:disabled{opacity:.45;cursor:not-allowed}
+.pv-msg{margin:8px 0;font-size:12.5px}
+.pv-trovati-t{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+  font-size:12px;color:var(--tx2);margin:4px 0 6px}
+.pv-trovati{max-height:340px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.pv-art{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid var(--riga);cursor:pointer}
+.pv-art:last-child{border-bottom:0}
+.pv-art:hover{background:var(--hov)}
+.pv-art.on{background:var(--panel2)}
+.pv-art input{margin-top:3px;flex:none;accent-color:var(--acc)}
+.pv-art-n{flex:1 1 auto;min-width:0;font-size:13px}
+.pv-art-d{flex:0 0 auto;text-align:right;font-size:12px;color:var(--tx2);max-width:42%}
+.pv-lista-t{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+  margin:14px 0 6px;font-size:13px}
+.pv-righe{display:flex;flex-direction:column;gap:6px}
+.pv-riga{display:grid;grid-template-columns:26px minmax(160px,2.2fr) 90px 80px minmax(140px,2fr) 32px;
+  gap:6px;align-items:center}
+.pv-riga input{width:100%;min-width:0;padding:6px 8px}
+.pv-riga input.pv-vuoto{border-color:var(--bad)}
+.pv-num{color:var(--tx3);font-size:12px;text-align:right}
+.pv-x{background:none;border:1px solid var(--line);color:var(--tx3);border-radius:6px;height:30px;cursor:pointer}
+.pv-x:hover{color:var(--bad);border-color:var(--bad)}
+.pv-rif{grid-column:2/-1;font-size:11px;color:var(--tx3);margin:-2px 0 4px}
+.pv-rub{display:flex;flex-direction:column;gap:6px}
+.pv-forn{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.pv-forn.on{border-color:var(--acc);background:var(--panel2)}
+.pv-forn-n{display:flex;gap:10px;align-items:flex-start;cursor:pointer;flex:1 1 260px;min-width:0}
+.pv-forn-n input{margin-top:3px;accent-color:var(--acc)}
+.pv-form{margin-top:10px;padding:12px;border:1px solid var(--acc);border-radius:8px;background:var(--panel2)}
+.pv-form-t{font-size:12px;font-weight:600;color:var(--tx2);margin-bottom:8px}
+.pv-form-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.pv-form-g input{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--tx);
+  border-radius:7px;padding:7px 10px;font:inherit;font-size:12.5px}
+.pv-testi{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.pv-testi textarea{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+  border-radius:7px;padding:7px 10px;font:inherit;font-size:12.5px;resize:vertical;margin-bottom:6px}
+.pv-testi .pv-mini{align-self:flex-start}
+.pv-ante-t{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--tx3);font-weight:600;margin-bottom:4px}
+.pv-ante{white-space:pre-wrap;word-break:break-word;background:var(--panel2);border:1px solid var(--line);
+  border-radius:8px;padding:10px 12px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--tx);
+  max-height:320px;overflow-y:auto;margin:0}
+.pv-dests{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.pv-dest{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.pv-dest-n{flex:1 1 220px;min-width:0}
+.pv-rich{padding:10px 0;border-bottom:1px solid var(--riga)}
+.pv-rich:last-child{border-bottom:0}
+.pv-rich-t{font-size:13px;margin-bottom:2px}
+.pv-rich-p{margin:6px 0}
+.pv-rich-p summary{cursor:pointer;font-size:12px;color:var(--acc)}
+.pv-rich-p ol{margin:6px 0 0;padding-left:22px;font-size:12.5px}
+@media(max-width:640px){
+  .pv-riga{grid-template-columns:22px 1fr 1fr 32px;padding:8px 0;border-bottom:1px solid var(--riga)}
+  .pv-riga input[data-campo="prodotto"]{grid-column:2/4}
+  .pv-riga .pv-x{grid-column:4;grid-row:1}
+  .pv-riga input[data-campo="qta"]{grid-column:2}
+  .pv-riga input[data-campo="unita"]{grid-column:3}
+  .pv-riga input[data-campo="nota"]{grid-column:2/-1}
+  .pv-art-d{max-width:38%}
+  .pv-dest .pv-az .btn{flex:1 1 auto;min-height:38px}
+}
+
 /* ============================================================ TEMA CHIARO
    Lo scuro e' il default e non ha attributo: tutto quello che sta sopra resta com'era.
    Il chiaro ridefinisce le variabili e poche regole con colori scritti a mano. Le variabili
@@ -636,6 +713,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 <section id="s-promemoria"></section>
 <section id="s-acquisti"></section>
 <section id="s-alert"></section>
+<section id="s-preventivi"></section>
 <section id="s-magazzino"></section>
 <section id="s-foodcost"></section>
 <section id="s-sala"></section>

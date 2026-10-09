@@ -14,7 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const ORDINE = ["match.js", "app.js", "views1.js", "views3.js", "cockpit.js", "views_tracciabilita.js", "views_accessi.js", "views2.js"];
+const ORDINE = ["match.js", "app.js", "views1.js", "views3.js", "cockpit.js", "views_tracciabilita.js", "views_accessi.js", "views_preventivi.js", "views2.js"];
 
 function appJs(root) {
   return ORDINE.map(f => fs.readFileSync(path.join(root, "src", f), "utf8")).join("\n");

@@ -33,6 +33,10 @@ const CATALOGO = [
     desc: "Impostare prezzo di riferimento e unità negli Alert prezzi, e la zona dei prodotti "
       + "che la fattura non dice (Articoli).",
     dipende: "contabili" },
+  { id: "preventivi", nome: "Preventivi — chiedere ai fornitori",
+    desc: "Rubrica dei fornitori a cui chiedere un prezzo e invio della lista dei prodotti via "
+      + "WhatsApp o e-mail (Preventivi, e «+ Preventivo» nella scheda di un articolo).",
+    dipende: "contabili" },
   { id: "tracciabilita", nome: "Tracciabilità — vedere",
     desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",
     dipende: null },
@@ -45,10 +49,11 @@ const LIVELLI_STAFF = [2, 3];
 
 /* Default decisi il 29/09 (D-072): il LV2 e' chi lavora in ufficio/sala e legge i numeri,
  * ma i prezzi base — che cambiano gli alert per tutti — restano al dirigente. Il LV3 e' la
- * cucina: tracciabilita' completa, niente contabilita'. */
+ * cucina: tracciabilita' completa, niente contabilita'. I preventivi (D-108) vanno con chi fa
+ * gli acquisti in ufficio: il LV2 si', la cucina no. */
 const DEFAULT = {
-  2: { contabili: true, promemoria: true, prezzi_base: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, promemoria: false, prezzi_base: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, promemoria: true, prezzi_base: false, preventivi: true, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, promemoria: false, prezzi_base: false, preventivi: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 function tutti() {

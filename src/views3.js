@@ -49,6 +49,8 @@ function indiceArticoli(macro) {
     }
   return indice;
 }
+/* lo stesso indice per la scelta dei prodotti di Preventivi (D-108) */
+V._indiceArticoli = indiceArticoli;
 V.referenze = function () {
   const r = M.range(0);
   const mb = merceoBlock(r);
@@ -920,6 +922,7 @@ function breadcrumb(x) {
     + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
 }
 function schedaArticolo(x, K) {
+  const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
   const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
   const um0   = x.unita || "";
@@ -1145,11 +1148,19 @@ function schedaArticolo(x, K) {
         + "</div></details>"
       : "")
     + "</div>"
-    + "<div style='margin-bottom:10px'>"
+    + "<div style='margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap'>"
     + "<button data-alert-prod='" + esc(x.nome) + "' data-alert-forn='" + esc(forn0) + "'"
     + " style='font:inherit;font-size:12px;padding:4px 12px;border:1px solid var(--acc,#58a6ff);"
     + "border-radius:5px;background:none;color:var(--acc,#58a6ff);cursor:pointer'>"
     + "\u2197 Vedi in Alert prezzi</button>"
+    /* «+ Preventivo» (D-108): l'articolo va nella lista da far quotare ad altri fornitori, senza
+       lasciare la scheda. Solo per chi ha il permesso Preventivi. */
+    + (PV ? "<button type='button' data-prev-add style='font:inherit;font-size:12px;padding:4px 12px;"
+      + "border:1px solid var(--ok,#3fb950);border-radius:5px;background:none;color:var(--ok,#3fb950);cursor:pointer'>"
+      + (PV.ha(x) ? "\u2713 Nella lista dei preventivi" : "+ Preventivo") + "</button>"
+      + "<button type='button' data-prev-apri" + (PV.ha(x) ? "" : " hidden")
+      + " style='font:inherit;font-size:12px;padding:4px 12px;border:1px solid var(--line,#28313d);"
+      + "border-radius:5px;background:none;color:var(--tx2);cursor:pointer'>\u2197 Apri Preventivi</button>" : "")
     + "</div>"
     + "<div style='margin-bottom:6px;font-size:12px;font-weight:600;color:var(--tx2)'>"
     + "STORICO PREZZI" + (px ? " €" + umPx : "") + " · dal " + esc(dIT(R.from)) + " al " + esc(dIT(R.to))
@@ -1175,6 +1186,22 @@ function schedaArticolo(x, K) {
   /* Bottone ✕ */
   const btnClose = document.getElementById(K.id + "-close");
   if (btnClose) btnClose.onclick = chiudiModale;
+
+  /* «+ Preventivo»: un clic la mette nella lista, un altro la toglie; «Apri Preventivi» porta alla scheda */
+  const btnPrev = K.inner.querySelector("[data-prev-add]"), btnPrevApri = K.inner.querySelector("[data-prev-apri]");
+  if (btnPrev && PV) {
+    btnPrev.onclick = function () {
+      if (PV.ha(x)) PV.togli(x);
+      else if (!PV.aggiungi(x)) { btnPrev.textContent = "Lista piena (300 prodotti)"; return; }
+      const dentro = PV.ha(x);
+      btnPrev.textContent = dentro ? "✓ Nella lista dei preventivi (" + PV.n() + ")" : "+ Preventivo";
+      if (btnPrevApri) btnPrevApri.hidden = !dentro;
+    };
+  }
+  if (btnPrevApri) btnPrevApri.onclick = function () {
+    chiudiModale();
+    if (window.MEDUZA_NAV) window.MEDUZA_NAV("preventivi");
+  };
 
   /* Click "Vedi in Alert prezzi" */
   const btnAlert = K.inner.querySelector("[data-alert-prod]");

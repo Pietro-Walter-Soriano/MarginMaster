@@ -238,6 +238,8 @@ const TABS = [
   ["referenze", "Articoli", "s-referenze"],
   ["promemoria", "\uD83D\uDCCB Promemoria", "s-promemoria"],
   ["alert", "Alert prezzi", "s-alert"],
+  /* Preventivi (D-108): richieste di prezzo ad altri fornitori, con un permesso proprio. */
+  ["preventivi", "Preventivi", "s-preventivi"],
   ["magazzino", "Magazzino", "s-magazzino"],
   ["foodcost", "Food cost", "s-foodcost"],
   ["confronto", "Confronto A/B", "s-confronto"],
@@ -254,10 +256,11 @@ const TABS = [
 /* ------------------------------------------------------- schede per permesso (D-072)
  * Una scheda che il livello non puo' aprire NON si mostra, nemmeno fra le spente: "spenta"
  * qui vuol dire "manca la fonte", e chi non ha il permesso ci leggerebbe un guasto.
- * Tracciabilita' e Accessi hanno un permesso proprio; tutte le altre leggono lo stesso
+ * Tracciabilita', Accessi e Preventivi hanno un permesso proprio (quello dei Preventivi vale
+ * solo con i contabili: lo decide il server); tutte le altre leggono lo stesso
  * payload contabile, quindi un permesso solo. Il controllo vero e' nelle API: qui si evita
  * soltanto di disegnare cio' che il server rifiuterebbe. */
-const permessoDi = k => (k === "tracciabilita" || k === "accessi") ? k : "contabili";
+const permessoDi = k => (k === "tracciabilita" || k === "accessi" || k === "preventivi") ? k : "contabili";
 const TABS_OK = TABS.filter(t => M.puo(permessoDi(t[0])));
 /* payload vuoto di boot.js per chi non ha i dati contabili: niente banda. Il selettore di
    periodo invece resta: e' lui che filtra le schede della Tracciabilita'. */

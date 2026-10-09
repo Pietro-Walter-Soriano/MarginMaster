@@ -453,4 +453,64 @@ CREATE TABLE IF NOT EXISTS fattura_documento (
   PRIMARY KEY (tenant_id, id_sdi)
 );
 
+-- ---------------------------------------------------------------- preventivi (D-108)
+-- Richieste di prezzo ad altri fornitori: si scelgono i prodotti, si sceglie a chi chiedere,
+-- la lista parte via WhatsApp o e-mail dal telefono o dal PC di chi la manda (/api/preventivi).
+-- Il gestionale non spedisce niente da se': apre WhatsApp o il programma di posta col testo
+-- pronto e registra a chi e quando l'ha aperto.
+-- La rubrica: i fornitori a cui chiedere, anche quelli da cui non si e' mai comprato (non
+-- stanno nelle fatture). Almeno un recapito, lo pretende l'API. Il nome e' unico nel tenant a
+-- meno di maiuscole: due «Rossi» nella rubrica sono la stessa persona scritta due volte.
+-- INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS preventivo_fornitore (
+  tenant_id     text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id            bigserial   NOT NULL,
+  nome          text        NOT NULL,
+  whatsapp      text,                    -- come l'ha scritto chi l'ha inserito; il link lo normalizza
+  email         text,
+  note          text,
+  creato        timestamptz NOT NULL DEFAULT now(),
+  modificato    timestamptz NOT NULL DEFAULT now(),
+  modificato_da text,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS preventivo_fornitore_nome_uq ON preventivo_fornitore (tenant_id, lower(nome));
+
+-- Una richiesta = UNA lista di prodotti con il suo testo. Nasce al primo invio; gli invii dopo,
+-- con la stessa lista, si appendono a lei. `righe` = [{k, prodotto, qta, unita, nota, rif}]:
+-- `rif` e' il prezzo pagato all'ultimo acquisto quando il prodotto e' entrato nella lista
+-- (p, u, f, d) e NON va mai nel messaggio: serve a confrontare le offerte che arriveranno.
+-- `intro` e `chiusura` sono il testo prima e dopo la lista, come scritto quel giorno.
+-- INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS preventivo_richiesta (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          bigserial   NOT NULL,
+  righe       jsonb       NOT NULL,
+  intro       text        NOT NULL DEFAULT '',
+  chiusura    text        NOT NULL DEFAULT '',
+  creato      timestamptz NOT NULL DEFAULT now(),
+  creato_da   text,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS preventivo_richiesta_creato_idx ON preventivo_richiesta (tenant_id, creato DESC);
+
+-- Ogni volta che una richiesta e' stata aperta in WhatsApp o nella posta per un fornitore.
+-- Nome e recapito si COPIANO: cancellato o cambiato il fornitore in rubrica, resta scritto a
+-- chi e a quale numero era partita. Per questo `fornitore_id` non ha FK.
+CREATE TABLE IF NOT EXISTS preventivo_invio (
+  tenant_id     text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id            bigserial   NOT NULL,
+  richiesta_id  bigint      NOT NULL,
+  fornitore_id  bigint,
+  fornitore     text        NOT NULL,
+  canale        text        NOT NULL,   -- whatsapp | email
+  recapito      text        NOT NULL,
+  inviato       timestamptz NOT NULL DEFAULT now(),
+  inviato_da    text,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, richiesta_id) REFERENCES preventivo_richiesta (tenant_id, id) ON DELETE CASCADE,
+  CHECK (canale IN ('whatsapp', 'email'))
+);
+CREATE INDEX IF NOT EXISTS preventivo_invio_rich_idx ON preventivo_invio (tenant_id, richiesta_id);
+
 COMMIT;

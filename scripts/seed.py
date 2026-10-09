@@ -560,7 +560,7 @@ html = tpl.replace("/*__DATA__*/null", json.dumps(payload, ensure_ascii=False, s
 # match.js prima delle viste: espone MEDUZA_MATCH, che le viste usano per la coda.
 app_js = "\n".join((ROOT / "src" / f).read_text(**UTF8)
                    for f in ("match.js", "app.js", "views1.js", "views3.js",
-                             "cockpit.js", "views2.js"))
+                             "cockpit.js", "views_preventivi.js", "views2.js"))
 if "/*__APP__*/" not in html:
     sys.exit("ERRORE: placeholder /*__APP__*/ assente in src/cruscotto.html")
 html = html.replace("/*__APP__*/", app_js)

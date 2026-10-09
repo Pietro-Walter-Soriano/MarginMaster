@@ -310,6 +310,7 @@ const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Prezzo di riferimento",
   utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
   unita_manuale: "Unità di misura di un prodotto", abbattimento: "Scheda di abbattimento",
+  preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
@@ -322,6 +323,9 @@ const CAMPI_IT = {
   ab_tipo: "Tipo di prodotto", ab_ident: "Identificazione", ab_pezzi: "N° pezzi o peso",
   ab_scad: "Scadenza del prodotto abbattuto", ab_abb: "Data abbattimento", ab_ini: "Ora inizio abbattimento",
   ab_fine: "Data e ora fine abbattimento", ab_surg: "Data del surgelamento", ab_scad2: "Scadenza del surgelato",
+  /* preventivi (D-108): la rubrica e gli invii */
+  preventivi: "Preventivi", whatsapp: "WhatsApp", email: "E-mail", fornitore: "Fornitore",
+  canale: "Canale", recapito: "Recapito", prodotti: "Prodotti",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };
 /* Etichetta e colore dell'azione: verde chi aggiunge, rosso chi toglie, neutro chi cambia. */

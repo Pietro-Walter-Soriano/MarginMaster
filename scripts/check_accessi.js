@@ -477,6 +477,9 @@ async function modoLocale() {
       ["GET", "/api/abbattimento?dal=2026-10-01&al=2026-10-09", undefined, "tracciabilita"],
       ["POST", "/api/abbattimento", { prep: 1, campo: "pezzi", valore: "3 kg" }, "tracciabilita_modifica"],
       ["DELETE", "/api/abbattimento?riga=1", undefined, "tracciabilita_modifica"],
+      ["GET", "/api/preventivi", undefined, "preventivi"],
+      ["POST", "/api/preventivi", { azione: "fornitore", nome: "Rossi", email: "o@rossi.it" }, "preventivi"],
+      ["DELETE", "/api/preventivi?fornitore=1", undefined, "preventivi"],
       ["GET", "/api/accessi", undefined, "accessi"],
     ];
     async function matrice(chi, cookie, perm) {
