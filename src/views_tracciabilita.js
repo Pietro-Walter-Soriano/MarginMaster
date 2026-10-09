@@ -1433,9 +1433,59 @@ function stampaScheda(id) {
 /* «Scheda di controllo prodotti abbattuti e stoccati», come il modulo cartaceo del cliente:
  * una riga per ogni preparato del periodo che passa dall'abbattimento. Dalla scheda del
  * preparato vengono nome, lotto e materie prime, data di abbattimento (= preparazione) e
- * scadenza; restano VUOTI, da scrivere a mano, numero di pezzi, ora di inizio, data e ora di
- * fine abbattimento. La FASE 2 (surgelamento) si compila solo per i -18; per gli altri la
- * cella è barrata. Scadenze con le stesse regole proposte dall'etichetta (GIORNI_SCADENZA). */
+ * scadenze, con le stesse regole proposte dall'etichetta (GIORNI_SCADENZA). La FASE 2
+ * (surgelamento) è dei soli -18; per gli altri la cella è barrata.
+ * NIENTE A PENNA (09/10, Walter: «mai nulla deve essere scritto a penna, al massimo modificabile
+ * prima della stampa con un clic»). Ogni cella si scrive o si corregge con un clic (editaInLinea).
+ * Quelle che il gestionale non conosce — pezzi o peso, ora di inizio, data e ora di fine
+ * abbattimento — partono vuote e segnate, e finché ne resta una vuota il foglio non si stampa.
+ * Nessun orario proposto: un registro HACCP con un'ora inventata è peggio di uno vuoto, e un
+ * «inizio + 90 minuti» uguale su ogni riga lo riconosce chiunque lo controlli. Le righe in bianco
+ * in fondo non ci sono più: «+ Aggiungi riga» ne aggiunge una, da scrivere allo stesso modo.
+ * Quanto si scrive resta finché la finestra è aperta, anche cambiando periodo, ma non si salva
+ * nella scheda del preparato. */
+var ABB_COL = [
+  { k: "tipo", t: "text" }, { k: "ident", t: "righe" }, { k: "pezzi", t: "text" },
+  { k: "scad", t: "date" }, { k: "abb", t: "date" }, { k: "ini", t: "time" },
+  { k: "fine", t: "datetime-local" }, { k: "surg", t: "date", f2: true }, { k: "scad2", t: "date", f2: true }
+];
+/* Un valore com'è salvato ("2026-10-09", "14:30", "2026-10-09T14:30", testo) com'è stampato */
+function valStampa(t, v) {
+  if (!v) return "";
+  if (t === "date") return esc(fData(v));
+  if (t === "datetime-local") return esc(fData(v.slice(0, 10))) + " ore " + esc(v.slice(11, 16));
+  return esc(v).replace(/\n/g, "<br>");
+}
+/* Modifica sul posto: il clic su un valore lo trasforma nel campo giusto (data, ora, testo); Invio
+ * o un clic fuori salva, Esc annulla. `fatto(valore)` riscrive la cella. Serve a scheda di
+ * abbattimento ed etichetta, ognuna nella sua finestra: per questo riceve il documento. */
+function editaInLinea(doc, el, tipo, val, fatto) {
+  if (el.querySelector(".ed-inp")) return;
+  var inp = doc.createElement(tipo === "righe" ? "textarea" : "input");
+  if (tipo !== "righe") inp.type = tipo;
+  inp.className = "ed-inp";
+  inp.value = val || "";
+  var prima = el.innerHTML, chiuso = false;
+  el.innerHTML = "";
+  el.appendChild(inp);
+  function chiudi(salva) {
+    if (chiuso) return;
+    chiuso = true;
+    if (!salva) { el.innerHTML = prima; return; }
+    fatto(tipo === "righe" ? inp.value.split("\n").map(function(s) { return s.trim(); }).filter(Boolean).join("\n")
+      : inp.value.trim());
+  }
+  inp.onkeydown = function(e) {
+    if (e.key === "Escape") { e.preventDefault(); chiudi(false); }
+    else if (e.key === "Enter" && !(tipo === "righe" && e.shiftKey)) { e.preventDefault(); chiudi(true); }
+  };
+  inp.onblur = function() { chiudi(true); };
+  inp.onclick = function(e) { e.stopPropagation(); };
+  inp.focus();
+  /* il calendario si apre subito: e' quello che si voleva toccando la data */
+  try { if (tipo !== "righe" && tipo !== "text" && inp.showPicker) inp.showPicker(); } catch (e) {}
+}
+
 function stampaAbbattimento(dal0, al0) {
   var win = window.open("", "_blank", "width=1200,height=760");
   if (!win) { alert("Abilita i popup per stampare la scheda di abbattimento."); return; }
@@ -1454,6 +1504,8 @@ function stampaAbbattimento(dal0, al0) {
     + ".barra button{font:inherit;padding:7px 14px;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer}"
     + ".barra .primario{background:#111;border-color:#111;color:#fff;font-weight:600}"
     + ".barra .stato{font-size:12px;color:#666}"
+    + ".barra .stato.ko{color:#b42318;font-weight:600}"
+    + ".barra .nota{flex-basis:100%;font-size:11px;color:#666}"
     + "table{width:100%;border-collapse:collapse}"
     + ".testa td{border:1.5px solid #000;height:22mm}"
     + ".testa .tit{text-align:center;font-size:24pt;font-weight:bold;font-style:italic}"
@@ -1467,20 +1519,95 @@ function stampaAbbattimento(dal0, al0) {
     + ".reg td.prod{text-align:left;font-weight:bold}"
     + ".reg td.id{text-align:left;font-size:8.5pt;line-height:1.25}"
     + ".reg td.na{background:#f0f0f0;color:#888}"
-    + "@media print{body{padding:0}.barra{display:none}}"
+    /* solo a schermo: cosa si tocca, cosa manca, il campo che si sta scrivendo */
+    + ".reg td.ed{cursor:pointer}"
+    + ".reg td.ed:hover{outline:2px solid #4472c4;outline-offset:-2px}"
+    + ".reg td.manca{background:#fdecec}"
+    + ".reg td.manca::after{content:'clic per scrivere';color:#b42318;font:italic 8pt Arial,sans-serif}"
+    + ".reg td.segna{outline:2px solid #b42318;outline-offset:-2px}"
+    + ".reg .del{float:left;margin-right:5px;font:9pt Arial,sans-serif;border:1px solid #bbb;border-radius:4px;background:#fff;cursor:pointer}"
+    + ".ed-inp{width:100%;min-width:24mm;font:10pt Arial,sans-serif;padding:2px 3px;border:1px solid #4472c4;border-radius:3px;background:#fff}"
+    + "textarea.ed-inp{min-height:16mm;resize:vertical}"
+    + "@media print{body{padding:0}.barra{display:none}.del{display:none}"
+    + ".reg td.manca{background:none}.reg td.manca::after{content:none}.reg td.ed:hover,.reg td.segna{outline:none}}"
     + "</style></head><body>"
     + "<div class='barra'>"
     + "<label>Dal<input type='date' id='ab-dal' value='" + esc(dal) + "'></label>"
     + "<label>Al<input type='date' id='ab-al' value='" + esc(al) + "'></label>"
     + "<button id='ab-agg'>Aggiorna</button>"
+    + "<button id='ab-riga'>+ Aggiungi riga</button>"
     + "<button id='ab-stampa' class='primario'>Stampa</button>"
     + "<button id='ab-chiudi'>Chiudi</button>"
     + "<span class='stato' id='ab-stato'></span>"
+    + "<div class='nota'>Clic su una cella per scriverla o correggerla. Pezzi o peso, ora di inizio e data e ora di fine "
+    + "abbattimento il gestionale non li ha: si scrivono qui, e finché ne manca uno il foglio non si stampa. "
+    + "Sulla carta non resta niente da compilare a penna; «—» dove un dato non si applica.</div>"
     + "</div><div id='ab-foglio'></div></body></html>");
   doc.close();
 
   var stato = doc.getElementById("ab-stato"), foglio = doc.getElementById("ab-foglio");
-  doc.getElementById("ab-stampa").onclick = function() { win.print(); };
+  var righe = [], extra = [], nExtra = 0, segna = false;
+  /* Cio' che si e' scritto per scheda (id -> { colonna: valore }): resta se si cambia periodo */
+  var scritto = {};
+  var per = { dal: dal, al: al };
+  function tutte() { return righe.concat(extra); }
+  function disegna() { foglio.innerHTML = foglioAbbattimento(tutte(), per.dal, per.al, segna); }
+  /* Le celle da scrivere prima di stampare. Righe aggiunte: la FASE 2 vuota vale «—». */
+  function mancanti() {
+    var n = 0;
+    tutte().forEach(function(r) {
+      ABB_COL.forEach(function(c) { if (!(c.f2 && (!r.f2 || r.extra)) && !r.v[c.k]) n++; });
+    });
+    return n;
+  }
+  function dillo() {
+    var n = mancanti(), t = tutte().length;
+    stato.className = "stato" + (segna && n ? " ko" : "");
+    stato.textContent = !t ? "Nessun preparato con abbattimento nel periodo: «+ Aggiungi riga» per scriverne uno."
+      : righe.length + (righe.length === 1 ? " preparato abbattuto" : " preparati abbattuti") + " nel periodo"
+        + (extra.length ? " + " + extra.length + (extra.length === 1 ? " riga aggiunta" : " righe aggiunte") : "")
+        + (n ? " · " + n + (n === 1 ? " dato da scrivere" : " dati da scrivere") + " (celle in rosso)" : " · pronta da stampare");
+  }
+
+  foglio.onclick = function(e) {
+    var del = e.target.closest("[data-del]");
+    if (del) {
+      var r0 = tutte()[+del.getAttribute("data-del")];
+      extra = extra.filter(function(x) { return x !== r0; });
+      disegna(); dillo();
+      return;
+    }
+    var td = e.target.closest("td.ed");
+    if (!td) return;
+    var i = +td.getAttribute("data-r"), j = +td.getAttribute("data-c"), r = tutte()[i], c = ABB_COL[j];
+    if (!r || !c) return;
+    editaInLinea(doc, td, c.t, r.v[c.k], function(v) {
+      r.v[c.k] = v;
+      if (!r.extra) (scritto[r.id] = scritto[r.id] || {})[c.k] = v;
+      var x = cellaAbb(r, i, j, segna);
+      td.className = x.cls; td.innerHTML = x.html;
+      dillo();
+    });
+  };
+  doc.getElementById("ab-riga").onclick = function() {
+    extra.push({ id: "x" + (++nExtra), extra: true, f2: true, v: {} });
+    disegna(); dillo();
+  };
+  doc.getElementById("ab-stampa").onclick = function() {
+    /* una riga aggiunta e lasciata vuota non e' niente: si toglie, non si stampa */
+    extra = extra.filter(function(r) { return ABB_COL.some(function(c) { return r.v[c.k]; }); });
+    segna = true;
+    disegna(); dillo();
+    if (!tutte().length) { stato.className = "stato ko"; stato.textContent = "Niente da stampare: il foglio non ha righe."; return; }
+    var n = mancanti();
+    if (n) {
+      stato.textContent = "Mancano " + n + (n === 1 ? " dato" : " dati") + ": clic sulle celle in rosso per scriverli, poi Stampa.";
+      var p = foglio.querySelector("td.manca");
+      if (p && p.scrollIntoView) p.scrollIntoView({ block: "center" });
+      return;
+    }
+    win.print();
+  };
   doc.getElementById("ab-chiudi").onclick = function() { win.close(); };
   doc.getElementById("ab-agg").onclick = function() {
     carica(doc.getElementById("ab-dal").value, doc.getElementById("ab-al").value);
@@ -1493,13 +1620,27 @@ function stampaAbbattimento(dal0, al0) {
       + (a ? "&al=" + encodeURIComponent(a) : "");
     return apiFetch(url).then(function(r) {
       var tutte = acc.concat(r.schede || []);
-      var per = r.per_pagina || 50;
-      return (r.schede || []).length === per && tutte.length < (r.totale || 0)
+      var pp = r.per_pagina || 50;
+      return (r.schede || []).length === pp && tutte.length < (r.totale || 0)
         ? elenco(d, a, pagina + 1, tutte) : tutte;
     });
   }
+  /* La riga di un preparato: quello che il gestionale sa, poi quello che si e' scritto a mano */
+  function rigaDi(sc) {
+    var k = consDi(sc), prep = String(sc.data_prep || "").slice(0, 10), f2 = k.cons === "-18";
+    var mp = (sc.ingredienti || []).map(function(i) {
+      return (i.descrizione || "") + (i.lotto_fornitore ? " — lotto " + i.lotto_fornitore : "");
+    });
+    var v = { tipo: sc.nome || "", ident: ["Lotto interno " + (sc.lotto_interno || "")].concat(mp).join("\n"),
+      pezzi: "", scad: sommaGiorni(prep, GIORNI_SCADENZA["+2"]), abb: prep, ini: "", fine: "",
+      surg: f2 ? prep : "", scad2: f2 ? sommaGiorni(prep, GIORNI_SCADENZA["-18"]) : "" };
+    var s = scritto[sc.id] || {};
+    for (var c in s) v[c] = s[c];
+    return { id: sc.id, f2: f2, v: v };
+  }
   function carica(d, a) {
     if (d && a && d > a) { stato.textContent = "La data «Dal» viene dopo «Al»."; return; }
+    stato.className = "stato";
     stato.textContent = "Carico le schede…";
     elenco(d, a, 1, [])
       .then(function(schede) {
@@ -1514,10 +1655,9 @@ function stampaAbbattimento(dal0, al0) {
           return x.data_prep < y.data_prep ? -1 : x.data_prep > y.data_prep ? 1
             : String(x.creato || "") < String(y.creato || "") ? -1 : 1;
         });
-        foglio.innerHTML = foglioAbbattimento(det, d, a);
-        stato.textContent = det.length
-          ? det.length + (det.length === 1 ? " preparato abbattuto" : " preparati abbattuti") + " nel periodo"
-          : "Nessun preparato con abbattimento nel periodo: il foglio resta da compilare a mano.";
+        per = { dal: d, al: a };
+        righe = det.map(rigaDi);
+        disegna(); dillo();
       })
       .catch(function(e) { stato.textContent = "Errore: " + e.message; });
   }
@@ -1525,27 +1665,24 @@ function stampaAbbattimento(dal0, al0) {
   win.focus();
 }
 
-function foglioAbbattimento(schede, dal, al) {
-  var VUOTE = 4;                         // righe in bianco in fondo, per ciò che si aggiunge a mano
-  var riga = function(sc) {
-    var k = consDi(sc), prep = String(sc.data_prep || "").slice(0, 10);
-    var mp = (sc.ingredienti || []).map(function(i) {
-      return esc(i.descrizione || "") + (i.lotto_fornitore ? " — lotto " + esc(i.lotto_fornitore) : "");
-    });
-    var f2 = k.cons === "-18";
-    return "<tr>"
-      + "<td class='prod'>" + esc(sc.nome || "") + "</td>"
-      + "<td class='id'>Lotto interno <b>" + esc(sc.lotto_interno || "") + "</b>"
-      + (mp.length ? "<br>" + mp.join("<br>") : "") + "</td>"
-      + "<td></td>"
-      + "<td>" + esc(fData(sommaGiorni(prep, GIORNI_SCADENZA["+2"]))) + "</td>"
-      + "<td>" + esc(fData(prep)) + "</td>"
-      + "<td></td><td></td>"
-      + (f2 ? "<td>" + esc(fData(prep)) + "</td><td>" + esc(fData(sommaGiorni(prep, GIORNI_SCADENZA["-18"]))) + "</td>"
-            : "<td class='na'>—</td><td class='na'>—</td>")
-      + "</tr>";
+/* Classe e contenuto di una cella scrivibile: servono al foglio intero e alla sola cella appena
+   scritta, che si aggiorna sul posto (ridisegnare il foglio sotto il mouse perderebbe il clic
+   sulla cella successiva). */
+function cellaAbb(r, i, j, segna) {
+  var c = ABB_COL[j], v = r.v[c.k] || "", opz = c.f2 && r.extra;
+  return { cls: (j === 0 ? "prod " : j === 1 ? "id " : "") + "ed" + (!v && !opz ? " manca" + (segna ? " segna" : "") : ""),
+    html: (j === 0 && r.extra ? "<button class='del' data-del='" + i + "' title='Togli questa riga'>✕</button>" : "")
+      + (v ? valStampa(c.t, v) : opz ? "—" : "") };
+}
+function foglioAbbattimento(righe, dal, al, segna) {
+  var riga = function(r, i) {
+    return "<tr>" + ABB_COL.map(function(c, j) {
+      /* FASE 2 di un preparato che non va a -18: non si applica, barrata e ferma */
+      if (c.f2 && !r.f2) return "<td class='na'>—</td>";
+      var x = cellaAbb(r, i, j, segna);
+      return "<td class='" + x.cls + "' data-r='" + i + "' data-c='" + j + "' title='Clic per scrivere o correggere'>" + x.html + "</td>";
+    }).join("") + "</tr>";
   };
-  var vuota = "<tr>" + new Array(10).join("<td></td>") + "</tr>";
   return "<table class='testa'><tr>"
     + "<td class='lat'>SERTOURIST SRL<br>TUKA BEACH</td>"
     + "<td class='tit'>Scheda di controllo prodotti abbattuti e stoccati</td>"
@@ -1567,7 +1704,7 @@ function foglioAbbattimento(schede, dal, al) {
     + "<tr><th>Tipo di prodotto abbattuto</th>"
     + "<th>Data del surgelamento del prodotto nel congelatore a -20°C</th></tr>"
     + "</thead><tbody>"
-    + schede.map(riga).join("") + new Array(VUOTE + 1).join(vuota)
+    + righe.map(riga).join("")
     + "</tbody></table>";
 }
 
@@ -1636,30 +1773,33 @@ function scriviEtichetta(win, sc) {
     + ".sez{border-top:.35mm solid #000;padding-top:1.2mm}"
     + ".all{font-weight:700;text-transform:uppercase}"
     + ".cons{margin-top:auto;font-weight:700}"
-    /* Righe da scrivere a penna in mm, non in em: l'auto-fit rimpicciolisce il testo, non lo spazio per scrivere */
-    + ".dec{margin-top:2.5mm}"
-    + ".dec span{display:block;height:7mm;border-bottom:.35mm solid #000}"
-    /* scritta dal gestionale (09/10): il testo al posto della riga da compilare a penna */
-    + ".dec span.pieno{height:auto;border-bottom:0;padding-top:.8mm;font-weight:700}"
-    + ".vuoto{display:inline-block;width:28mm;height:5mm;border-bottom:.35mm solid #000}"
-    + "@media print{body{background:#fff}.barra{display:none}.et{margin:0;box-shadow:none}}"
+    + ".dec{margin-top:2mm}"
+    + ".dec b{white-space:nowrap}"
+    /* solo a schermo (09/10, «mai nulla a penna»): le date si toccano per correggerle; una data che
+       manca si dice, e la stampa non parte; il decongelamento vuoto non si stampa proprio */
+    + ".ed{cursor:pointer;border-radius:1mm}"
+    + ".ed:hover{outline:.5mm solid #4472c4}"
+    + ".manca{color:#b42318;font-weight:400;font-style:italic;font-size:.85em}"
+    + ".ed-inp{font:inherit;font-size:10pt;max-width:100%;padding:1px 2px;border:1px solid #4472c4;border-radius:3px}"
+    + "@media print{body{background:#fff}.barra{display:none}.et{margin:0;box-shadow:none}.ed:hover{outline:none}.dec.vuota{display:none}}"
     + "</style></head><body>"
     + "<div class='barra'>"
     /* Senza abbattimento la data resta, vuota e nascosta: l'etichetta non stampa la riga */
     + "<label" + (ck.abb ? "" : " hidden") + ">Data abbattimento<input type='date' id='in-abb' value='" + (ck.abb ? esc(prep) : "")
     + "' min='" + esc(prep) + "'></label>"
     + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
-    /* Decongelamento (09/10, richiesta del cliente): il gestionale non lo sa, quindi resta vuoto e
-       sull'etichetta c'e' la riga da scrivere a penna; chi ristampa l'etichetta quando decongela lo
-       scrive qui, con l'ora: il limite sull'etichetta e' di 24 ore. Non si salva nella scheda. */
+    /* Decongelamento (09/10, richiesta del cliente): il gestionale non lo sa. Chi stampa l'etichetta
+       quando decongela lo scrive qui o sull'etichetta, con l'ora (il limite e' di 24 ore); vuoto non
+       si stampa, perche' sulla carta non si scrive a penna. Non si salva nella scheda. */
     + (m18 ? "<label>Data e ora decongelamento<input type='datetime-local' id='in-dec' min='" + esc(prep) + "T00:00'></label>"
       + "<button id='b-dec-ora' type='button' title='Scrive data e ora di adesso'>Adesso</button>" : "")
     + "<button id='b-stampa' class='primario'>Stampa etichetta</button>"
     + "<button id='b-chiudi'>Chiudi</button>"
     + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
     + (m18 ? " (conservazione a -18°C)" : ck.cons === "amb" ? " (temperatura ambiente: verifica la data)" : "")
-    + ". Le date si possono correggere prima di stampare."
-    + (m18 ? " Data e ora di decongelamento vuote: sull'etichetta resta la riga da compilare a mano." : "") + "</div>"
+    + ". Clic su una data dell'etichetta, o qui sopra, per correggerla prima di stampare."
+    + (m18 ? " Data e ora di decongelamento: vuote, la riga non si stampa." : "") + "</div>"
+    + "<div class='avviso' id='manca' hidden></div>"
     + "<div class='avviso' id='avviso' hidden>Il testo non entra nell'etichetta nemmeno al carattere minimo: controlla l'anteprima prima di stampare.</div>"
     + "</div>"
     + "<div class='et' id='et'>"
@@ -1667,8 +1807,8 @@ function scriviEtichetta(win, sc) {
     + "<div class='lotto'>Lotto: <b>" + esc(sc.lotto_interno || "") + "</b></div>"
     + "<table class='date'><tbody>"
     + "<tr><td>Preparazione</td><td>" + esc(fData(prep)) + "</td></tr>"
-    + (ck.abb ? "<tr><td>Abbattimento</td><td id='v-abb'></td></tr>" : "")
-    + "<tr class='scad'><td>Scadenza</td><td id='v-scad'></td></tr>"
+    + (ck.abb ? "<tr><td>Abbattimento</td><td id='v-abb' class='ed' data-ed='in-abb' title='Clic per correggere'></td></tr>" : "")
+    + "<tr class='scad'><td>Scadenza</td><td id='v-scad' class='ed' data-ed='in-scad' title='Clic per correggere'></td></tr>"
     + "</tbody></table>"
     + "<div class='sez'>Allergeni: " + (allergeni.length
         ? "<span class='all'>" + esc(allergeni.join(", ")) + "</span>"
@@ -1676,25 +1816,25 @@ function scriviEtichetta(win, sc) {
     + "<div class='sez cons'>" + (m18
         ? "Conservare a -18°C, una volta decongelato conservare a +2°C per max 24 ore"
         : ck.cons === "amb" ? "Conservare a temperatura ambiente" : "Conservare a +2°C") + "</div>"
-    + (m18 ? "<div class='dec'>Data e ora decongelamento:<span id='v-dec'></span></div>" : "")
+    + (m18 ? "<div class='dec' id='dec'>Decongelato il: <b id='v-dec' class='ed' data-ed='in-dec' title='Clic per scrivere'></b></div>" : "")
     + "</div>"
     + "</body></html>");
   doc.close();
 
-  var et = doc.getElementById("et"), avviso = doc.getElementById("avviso");
+  var et = doc.getElementById("et"), avviso = doc.getElementById("avviso"), manca = doc.getElementById("manca");
   var inAbb = doc.getElementById("in-abb"), inScad = doc.getElementById("in-scad"), inDec = doc.getElementById("in-dec");
-  /* Data svuotata = riga da compilare a mano, non un trattino */
-  function dataEt(v) { return v ? esc(fData(v)) : "<span class='vuoto'></span>"; }
+  /* Data svuotata: a schermo si dice che manca, e la stampa non parte finche' non c'e' */
+  function dataEt(v) { return v ? esc(fData(v)) : "<span class='manca'>manca: clic per scriverla</span>"; }
   function aggiorna() {
     var vAbb = doc.getElementById("v-abb");
     if (vAbb) vAbb.innerHTML = dataEt(inAbb.value);
     doc.getElementById("v-scad").innerHTML = dataEt(inScad.value);
-    /* "2026-10-09T14:30" -> "09/10/2026 ore 14:30"; vuoto = la riga a penna */
+    /* "2026-10-09T14:30" -> "09/10/2026 ore 14:30"; vuoto = la riga non si stampa */
     var vDec = doc.getElementById("v-dec");
     if (vDec) {
       var dv = inDec && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(inDec.value) ? inDec.value : "";
-      vDec.className = dv ? "pieno" : "";
-      vDec.innerHTML = dv ? esc(fData(dv.slice(0, 10))) + " ore " + esc(dv.slice(11, 16)) : "";
+      doc.getElementById("dec").className = "dec" + (dv ? "" : " vuota");
+      vDec.innerHTML = dv ? valStampa("datetime-local", dv) : "<span class='manca'>clic per scriverla · vuota non si stampa</span>";
     }
     /* Il testo scende finché ci sta tutto: un allergene tagliato in fondo non si deve stampare */
     for (var pt = 11; pt >= 6; pt -= 0.5) {
@@ -1702,6 +1842,7 @@ function scriviEtichetta(win, sc) {
       if (et.scrollHeight <= et.clientHeight) break;
     }
     avviso.hidden = et.scrollHeight <= et.clientHeight;
+    if (!manca.hidden && inScad.value && (!ck.abb || inAbb.value)) manca.hidden = true;
   }
   inAbb.oninput = inAbb.onchange = aggiorna;
   inScad.oninput = inScad.onchange = aggiorna;
@@ -1713,7 +1854,22 @@ function scriviEtichetta(win, sc) {
       aggiorna();
     };
   }
-  doc.getElementById("b-stampa").onclick = function() { win.print(); };
+  /* Clic su una data dell'etichetta: si corregge li', e il campo della barra la segue */
+  et.onclick = function(e) {
+    var el = e.target.closest("[data-ed]");
+    var inp = el && doc.getElementById(el.getAttribute("data-ed"));
+    if (!inp) return;
+    editaInLinea(doc, el, inp.type, inp.value, function(v) { inp.value = v; aggiorna(); });
+  };
+  /* Nessuna data da scrivere a penna: senza scadenza (o abbattimento, se c'e') non si stampa */
+  doc.getElementById("b-stampa").onclick = function() {
+    var vuote = [];
+    if (ck.abb && !inAbb.value) vuote.push("la data di abbattimento");
+    if (!inScad.value) vuote.push("la data di scadenza");
+    manca.hidden = !vuote.length;
+    if (vuote.length) { manca.textContent = "Manca " + vuote.join(" e ") + ": clic sull'etichetta per scriverla, poi Stampa."; return; }
+    win.print();
+  };
   doc.getElementById("b-chiudi").onclick = function() { win.close(); };
   aggiorna();
   win.focus();
