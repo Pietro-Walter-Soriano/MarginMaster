@@ -1,9 +1,11 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (108 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (109 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-09)
-- 🔴 **D-108 Preventivi — pushato, build FERMO al cancello 4/5 finché dal Pi non si applica lo schema** (3 tabelle nuove `preventivo_fornitore`, `preventivo_richiesta`, `preventivo_invio`). Poi redeploy da VS Code. Scheda «Preventivi»: prodotti del periodo → lista (q.tà, unità, nota) → rubrica fornitori → WhatsApp (`wa.me`) / e-mail (`mailto:`) dal dispositivo di chi invia; storico richieste; «+ Preventivo» nella scheda articolo. Prezzo e fornitore di oggi mai nel messaggio. Permesso nuovo `preventivi` (LV2 sì, LV3 no). Prossimo passo proposto: registrare le offerte ricevute e confrontarle col prezzo pagato.
+- 🔴 **D-109 pushato, build FERMO al cancello 4/5 finché dal Pi non si applica lo schema** (3 colonne nuove su `preventivo_invio`: `inviata`, `segnata`, `segnata_da`). Poi redeploy da VS Code. «Inviata» si segna a mano, default «non inviata». `M.esc` ora escapa gli apici: prima un apostrofo nel nome («OLIO D'OLIVA») troncava le chiavi di prezzi base e promemoria salvati dall'elenco di Articoli.
+- ⚠️ **Chiavi troncate da cercare in `prezzi_base`** (sola lettura, Pi): `SELECT chiave, prezzo, massimo, left(note,80), chi, aggiornato FROM prezzi_base WHERE tenant_id='meduza' AND length(chiave)-length(replace(chiave,'|',''))<2`. Quelle che escono sono valori scritti su un prodotto con apostrofo: si riscrivono sull'articolo giusto, poi si decide se cancellarle.
+- **D-108 Preventivi in produzione** (deploy `dpl_7Gu24…` READY 09/10, 190 colonne su 20 tabelle): prodotti del periodo → lista (q.tà, unità, nota) → rubrica fornitori → WhatsApp (`wa.me`) / e-mail (`mailto:`) dal dispositivo di chi invia; storico; «+ Preventivo» nella scheda articolo. Prezzo e fornitore di oggi mai nel messaggio. Permesso `preventivi` (LV2 sì, LV3 no). Prossimo passo proposto: registrare le offerte ricevute e confrontarle col prezzo pagato.
 - **D-107:** una sola funzione Vercel (`api/gate.js`), handler in `api/_rotte/`. Rotta nuova = file in `_rotte/` + riga in `ROTTE` (`check_rotte.js`).
 - **D-106** scheda abbattimento che salva ogni cella (✓/✗), tabella `abbattimento_riga`. **D-105:** nessun foglio stampato si compila a penna.
 - **D-098…D-104 in produzione** (contratto **`7701f60175bd`**): benchmark automatico = minimo fra i fornitori; Alert senza soglie; zona accanto al nome; Confronto per data d'acquisto col grafico e la fattura da ogni punto; Articoli più pulito.
@@ -41,7 +43,7 @@ git push origin main                                  # codice: pubblica da sé 
 - ⚠️ **Vercel Hobby = solo uso non commerciale**: serve Pro (20 $/mese + IVA). Decide Walter.
 - Accessi: LV2/LV3 non cambiano da soli la password; `?tenant=` accettato da alcune API.
 - Benchmark: «Pasta secca» una micro-categoria sola; il minimo è una riga sola (fragile → p10?).
-- In attesa di ok: medie con UM miste; fix `check_periodo.js`. Check rossi già prima: `check_tabelle`, `check_tracciabilita` (1), `smoke.js`; `check_mobile`/`check_peso_payload` girano solo sul Pi.
+- In attesa di ok: medie con UM miste; fix `check_periodo.js`. Check rossi già prima: `check_tabelle`, `check_tracciabilita` (1), `check_fornitori` (2/13, massimo su fornitore accorpato), `smoke.js`; `check_mobile`/`check_peso_payload` girano solo sul Pi.
 - Mod 9.01 «Firma addetto operazione» vuota (decide il cliente). OMBRINA in due regole. `check_contratto.js` senza timeout.
 
 ## Credenziali e note a Walter

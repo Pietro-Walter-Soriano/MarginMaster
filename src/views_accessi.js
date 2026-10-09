@@ -325,7 +325,7 @@ const CAMPI_IT = {
   ab_fine: "Data e ora fine abbattimento", ab_surg: "Data del surgelamento", ab_scad2: "Scadenza del surgelato",
   /* preventivi (D-108): la rubrica e gli invii */
   preventivi: "Preventivi", whatsapp: "WhatsApp", email: "E-mail", fornitore: "Fornitore",
-  canale: "Canale", recapito: "Recapito", prodotti: "Prodotti",
+  canale: "Canale", recapito: "Recapito", prodotti: "Prodotti", inviata: "Inviata (segnata a mano)",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };
 /* Etichetta e colore dell'azione: verde chi aggiunge, rosso chi toglie, neutro chi cambia. */

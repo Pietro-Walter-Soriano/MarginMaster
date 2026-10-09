@@ -9,7 +9,8 @@
  * posta (mailto:) di chi lo preme, col testo gia' scritto: il messaggio parte dal suo telefono o dal
  * suo indirizzo, e lo manda lui. Cosi' nessuna credenziale di posta o di WhatsApp sta sul server e
  * il fornitore risponde a una persona vera. Il server tiene la rubrica e registra a chi e quando la
- * lista e' stata aperta (/api/preventivi).
+ * lista e' stata aperta (/api/preventivi). Aperta non vuol dire spedita: ogni invio nasce «non
+ * inviata», e «inviata» la segna a mano chi l'ha mandato davvero (D-109).
  *
  * COSA NON ESCE MAI NEL MESSAGGIO: il prezzo pagato oggi e il nome del fornitore attuale. Si
  * vedono accanto a ogni riga, per chi chiede, e si salvano con la richiesta per confrontare le
@@ -48,7 +49,8 @@ const S = {
   form: null,                // voce di rubrica aperta: { id, nome, whatsapp, email, note, errore, salvo }
   esiti: {},                 // id fornitore -> { stato: "corso" | "ok" | "ko", canale, msg }
   coda: Promise.resolve(),   // gli invii in fila: il secondo usa la richiesta nata col primo
-  occupato: {},              // "f:<id>" | "r:<id>" -> cancellazione in corso
+  occupato: {},              // "f:<id>" | "r:<id>" -> cancellazione in corso, "i:<id>" -> spunta «inviata» in corso
+  errSegna: {},              // id invio -> perche' la spunta «inviata» non si e' salvata
   msg: null,                 // { ok, testo } esito dell'ultima azione su rubrica o storico
 };
 
@@ -123,8 +125,25 @@ const richDi = id => (S.srv.dati ? S.srv.dati.richieste.find(x => x.id === id) :
 function ultimoInvio(idF) {
   let u = null;
   for (const r of S.srv.dati ? S.srv.dati.richieste : [])
-    for (const x of r.invii) if (x.fornitore_id === idF && (!u || x.inviato > u.inviato)) u = x;
+    for (const x of r.invii) if (x.fornitore_id === idF && (!u || x.aperto > u.aperto)) u = x;
   return u;
+}
+function invioDi(id) {
+  for (const r of S.srv.dati ? S.srv.dati.richieste : []) for (const x of r.invii) if (x.id === id) return x;
+  return null;
+}
+/* Un invio: quando si e' aperto WhatsApp o la posta, e se il messaggio e' partito davvero. «Inviata»
+   la segna a mano chi l'ha mandato (D-109): di default no. */
+function rigaInvio(x, conNome) {
+  return "<span class='pv-inv'>"
+    + (conNome ? "<b>" + esc(x.fornitore) + "</b> — " : "")
+    + esc(CANALE[x.canale] || x.canale) + " aperto il " + esc(dtIT(String(x.aperto)))
+    + " <span class='pill " + (x.inviata ? "g'>inviata" : "m'>non inviata") + "</span> "
+    + "<button type='button' class='btn pv-mini' data-pv='segna' data-i='" + x.id + "' data-v='" + (x.inviata ? "0" : "1") + "'"
+    + (S.occupato["i:" + x.id] ? " disabled" : "") + ">" + (x.inviata ? "Segna come non inviata" : "Segna come inviata") + "</button>"
+    + (x.inviata && x.segnata ? "<span class='pv-sub'>segnata da " + esc(x.segnata_da || "?") + " il " + esc(dtIT(String(x.segnata))) + "</span>" : "")
+    + (S.errSegna[x.id] ? "<span class='pv-sub dn'>✗ " + esc(S.errSegna[x.id]) + "</span>" : "")
+    + "</span>";
 }
 
 /* ------------------------------------------------------------------ articoli */
@@ -339,7 +358,7 @@ V.preventivi = function () {
     + "</div>"
 
     /* storico */
-    + "<details class='dt' id='pv-storico-d'><summary id='pv-storico-t'>Richieste inviate</summary>"
+    + "<details class='dt' id='pv-storico-d'><summary id='pv-storico-t'>Storico delle richieste</summary>"
     + "<div class='dtb' id='pv-storico'></div></details>"
     + "</div>";
 
@@ -446,7 +465,8 @@ function dipingiRubrica() {
       + "<span class='pv-sub'>" + [f.whatsapp ? "📱 " + esc(f.whatsapp) : "", f.email ? "✉ " + esc(f.email) : ""].filter(Boolean).join(" · ")
       + "</span>"
       + (f.note ? "<span class='pv-sub'>" + esc(f.note) + "</span>" : "")
-      + (u ? "<span class='pv-sub'>ultima richiesta il " + esc(dtIT(String(u.inviato))) + " via " + esc(CANALE[u.canale] || u.canale) + "</span>" : "")
+      + (u ? "<span class='pv-sub'>ultima richiesta il " + esc(dtIT(String(u.aperto))) + " via " + esc(CANALE[u.canale] || u.canale)
+        + " · " + (u.inviata ? "inviata" : "non inviata") + "</span>" : "")
       + "</span></label>"
       + "<span class='pv-az'>"
       + "<button type='button' class='btn pv-mini' data-pv='modifica' data-f='" + f.id + "'>Modifica</button>"
@@ -501,8 +521,7 @@ function dipingiInvio() {
     const no = !rr.length;
     return "<div class='pv-dest'>"
       + "<div class='pv-dest-n'><b>" + esc(f.nome) + "</b>"
-      + (fatti.length ? "<span class='pv-sub up'>✓ " + fatti.map(x => esc(CANALE[x.canale] || x.canale) + " "
-          + esc(dtIT(String(x.inviato)))).join(" · ") + "</span>" : "")
+      + fatti.map(x => rigaInvio(x, false)).join("")
       + (es && es.stato === "corso" ? "<span class='pv-sub'>registro l'invio…</span>" : "")
       + (es && es.stato === "ko" ? "<span class='pv-sub dn'>✗ invio non registrato: " + esc(es.msg)
           + " (il messaggio è stato aperto lo stesso)</span>" : "")
@@ -515,8 +534,8 @@ function dipingiInvio() {
       + "<button type='button' class='btn' data-pv='copia' data-f='" + f.id + "'" + (no ? " disabled" : "") + ">Copia testo</button>"
       + "</div></div>";
   }).join("") + "</div>"
-    + "<div class='pv-sub' style='margin-top:8px'>L'invio si registra quando apri WhatsApp o la posta: "
-    + "il messaggio lo mandi tu, da lì.</div>";
+    + "<div class='pv-sub' style='margin-top:8px'>Aprire WhatsApp o la posta registra la richiesta come «non inviata»: "
+    + "il messaggio lo mandi tu, da lì, e quando è partito davvero premi «Segna come inviata».</div>";
   box.innerHTML = h;
 }
 
@@ -525,17 +544,17 @@ function dipingiStorico() {
   if (!box) return;
   const R = S.srv.dati;
   const RR = R ? R.richieste : [];
-  if (t) t.textContent = "Richieste inviate" + (R ? " (" + RR.length + (RR.length >= 50 ? ", le ultime 50" : "") + ")" : "");
+  if (t) t.textContent = "Storico delle richieste" + (R ? " (" + RR.length + (RR.length >= 50 ? ", le ultime 50" : "") + ")" : "");
   if (!R) { box.innerHTML = "<div class='sd'>" + (S.srv.errore ? "Storico non disponibile." : "Carico…") + "</div>"; return; }
-  if (!RR.length) { box.innerHTML = "<div class='sd'>Nessuna richiesta inviata finora.</div>"; return; }
+  if (!RR.length) { box.innerHTML = "<div class='sd'>Nessuna richiesta finora.</div>"; return; }
   box.innerHTML = RR.map(x => {
-    const n = x.righe.length;
+    const n = x.righe.length, nInv = x.invii.filter(v => v.inviata).length;
     return "<div class='pv-rich'>"
       + "<div class='pv-rich-t'><b>n. " + x.id + "</b> · " + esc(dtIT(String(x.creato)))
       + (x.creato_da ? " · " + esc(x.creato_da) : "") + " · " + n + (n === 1 ? " prodotto" : " prodotti")
+      + (x.invii.length ? " · " + nInv + (nInv === 1 ? " inviata" : " inviate") + " su " + x.invii.length : "")
       + (S.bozza.rid === x.id ? " <span class='pill g'>in lista ora</span>" : "") + "</div>"
-      + "<div class='pv-sub'>" + (x.invii.length ? x.invii.map(v => esc(v.fornitore) + " — " + esc(CANALE[v.canale] || v.canale)
-          + " " + esc(dtIT(String(v.inviato)))).join(" · ") : "nessun invio") + "</div>"
+      + (x.invii.length ? x.invii.map(v => rigaInvio(v, true)).join("") : "<div class='pv-sub'>nessun invio</div>")
       + "<details class='pv-rich-p'><summary>I prodotti</summary><ol>" + x.righe.map(r => "<li>" + esc(rigaMsg({
           prodotto: r.prodotto || "", qta: r.qta || "", unita: r.unita || "", nota: r.nota || "" }))
           + (r.rif ? " <span class='pv-sub' style='display:inline'>· pagato " + eur3(r.rif.p, r.rif.u)
@@ -594,6 +613,7 @@ function aggancia(root) {
     const b = e.target.closest("[data-pv]");
     if (!b || b.disabled) return;
     const az = b.dataset.pv, idF = b.dataset.f != null ? +b.dataset.f : null, idR = b.dataset.r != null ? +b.dataset.r : null;
+    if (az === "segna") { segna(+b.dataset.i, b.dataset.v === "1"); return; }
     if (az === "altri") { S.mostra += PAGINA; dipingiTrovati(); }
     else if (az === "tutti") {
       const tt = trovati().filter(x => !inLista(x._k));
@@ -696,6 +716,17 @@ function eliminaFornitore(id) {
     S.msg = { ok: true, testo: f.nome + " tolto dalla rubrica." };
   }).catch(e => { S.msg = { ok: false, testo: "Non tolto: " + (e.message || e) }; })
     .then(() => { delete S.occupato["f:" + id]; dipingiRubrica(); dipingiInvio(); });
+}
+/* La spunta «inviata»: si ridisegna dalla risposta del server, non dal clic (come Accessi): una spunta
+   che il database non ha sarebbe una richiesta che si crede partita e non lo e'. */
+function segna(id, v) {
+  const x = invioDi(id);
+  if (!x || S.occupato["i:" + id]) return;
+  S.occupato["i:" + id] = true; delete S.errSegna[id];
+  dipingiInvio(); dipingiStorico();
+  api("POST", "", { azione: "segna", invio: id, inviata: v }).then(j => { Object.assign(x, j.invio); })
+    .catch(e => { S.errSegna[id] = "non salvato: " + (e.message || e); })
+    .then(() => { delete S.occupato["i:" + id]; dipingiInvio(); dipingiStorico(); dipingiRubrica(); });
 }
 function riprendi(id) {
   const x = richDi(id);

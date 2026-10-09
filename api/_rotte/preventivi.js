@@ -2,14 +2,18 @@
  *
  * GET    → { locale, fornitori: [ {id, nome, whatsapp, email, note, modificato, modificato_da} ],
  *            richieste: [ {id, creato, creato_da, righe, intro, chiusura,
- *                          invii: [ {id, fornitore_id, fornitore, canale, recapito, inviato, inviato_da} ]} ] }
+ *                          invii: [ {id, fornitore_id, fornitore, canale, recapito, aperto, aperto_da,
+ *                                    inviata, segnata, segnata_da} ]} ] }
  *        la rubrica intera e le ultime 50 richieste, piu' recenti prima.
  * POST   body { azione: "fornitore", id?, nome, whatsapp, email, note }   → { ok, fornitore }
  *        crea (senza id) o modifica una voce della rubrica.
  * POST   body { azione: "invio", fornitore, canale, richiesta? | righe + intro + chiusura }
  *        → { ok, richiesta, invio }
- *        registra che la lista e' stata aperta in WhatsApp o nella posta per quel fornitore. Senza
- *        `richiesta` la richiesta nasce qui, con le sue righe; con `richiesta` l'invio si appende.
+ *        registra che la lista e' stata aperta in WhatsApp o nella posta per quel fornitore, come
+ *        «non inviata». Senza `richiesta` la richiesta nasce qui, con le sue righe; con `richiesta`
+ *        l'invio si appende.
+ * POST   body { azione: "segna", invio, inviata: true|false }   → { ok, invio }
+ *        «inviata» la segna a mano chi ha mandato davvero il messaggio (D-109).
  * DELETE ?fornitore=<id>  → { ok }   toglie una voce della rubrica (gli invii fatti restano).
  * DELETE ?richiesta=<id>  → { ok }   toglie una richiesta dallo storico, coi suoi invii.
  *
@@ -109,9 +113,13 @@ function testoLungo(v, nome) {
 const idDi = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const fornOut = x => ({ id: Number(x.id), nome: x.nome, whatsapp: x.whatsapp, email: x.email, note: x.note,
   modificato: x.modificato, modificato_da: x.modificato_da });
+/* `aperto` e' la colonna `inviato` (nome del 09/10): quando si e' aperto WhatsApp o la posta. Se il
+   messaggio e' partito lo dice `inviata`, che si segna a mano (D-109). */
+const COL_INVIO = "id, richiesta_id, fornitore_id, fornitore, canale, recapito, inviato, inviato_da, inviata, segnata, segnata_da";
 const invioOut = x => ({ id: Number(x.id), richiesta_id: Number(x.richiesta_id),
   fornitore_id: x.fornitore_id == null ? null : Number(x.fornitore_id), fornitore: x.fornitore,
-  canale: x.canale, recapito: x.recapito, inviato: x.inviato, inviato_da: x.inviato_da });
+  canale: x.canale, recapito: x.recapito, aperto: x.inviato, aperto_da: x.inviato_da,
+  inviata: x.inviata === true, segnata: x.segnata || null, segnata_da: x.segnata_da || null });
 const richOut = x => ({ id: Number(x.id), creato: x.creato, creato_da: x.creato_da, righe: x.righe,
   intro: x.intro, chiusura: x.chiusura, invii: [] });
 /* L'elenco dei prodotti nell'audit: leggibile da una riga, tagliato da AUD se lungo. */
@@ -151,7 +159,7 @@ module.exports = async function preventivi(req, res) {
       if (fuori.richieste.length) {
         const per = new Map(fuori.richieste.map(x => [x.id, x]));
         const ri = await p.query(
-          `SELECT id, richiesta_id, fornitore_id, fornitore, canale, recapito, inviato, inviato_da
+          `SELECT ${COL_INVIO}
              FROM preventivo_invio WHERE tenant_id = $1 AND richiesta_id = ANY($2::bigint[])
             ORDER BY inviato, id`, [tenant, [...per.keys()]]);
         for (const x of ri.rows) { const r = per.get(Number(x.richiesta_id)); if (r) r.invii.push(invioOut(x)); }
@@ -299,7 +307,7 @@ module.exports = async function preventivi(req, res) {
         const inv = (await cli.query(
           `INSERT INTO preventivo_invio (tenant_id, richiesta_id, fornitore_id, fornitore, canale, recapito, inviato_da)
            VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING id, richiesta_id, fornitore_id, fornitore, canale, recapito, inviato, inviato_da`,
+           RETURNING ${COL_INVIO}`,
           [tenant, rich.id, idF, forn.nome, corpo.canale, recapito, acc.sess.utente])).rows[0];
         await AUD.scrivi(cli, tenant, acc.sess, { azione: "crea", entita: "preventivo",
           chiave: "richiesta:" + rich.id,
@@ -316,7 +324,37 @@ module.exports = async function preventivi(req, res) {
     return res.end(JSON.stringify({ ok: true, richiesta: richOut(esito.rich), invio: invioOut(esito.inv) }));
   }
 
-  return male(400, "azione sconosciuta: fornitore o invio");
+  if (corpo.azione === "segna") {
+    const idI = idDi(corpo.invio);
+    if (!idI) return male(400, "'invio' obbligatorio (un id)");
+    if (typeof corpo.inviata !== "boolean") return male(400, "'inviata' deve essere true o false");
+    let x;
+    try {
+      x = await DB.transazione(p, async (cli) => {
+        const cur = await cli.query(`SELECT ${COL_INVIO} FROM preventivo_invio WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [tenant, idI]);
+        if (!cur.rowCount) throw new DB.Rifiuto(404, "invio non trovato: forse la richiesta è stata tolta da un altro dispositivo");
+        const prima = cur.rows[0];
+        /* uguale a com'e': niente da scrivere, ne' nella riga ne' nell'audit */
+        if (prima.inviata === corpo.inviata) return prima;
+        const dopo = (await cli.query(
+          `UPDATE preventivo_invio SET inviata=$3, segnata=clock_timestamp(), segnata_da=$4
+            WHERE tenant_id=$1 AND id=$2 RETURNING ${COL_INVIO}`, [tenant, idI, corpo.inviata, acc.sess.utente])).rows[0];
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: "modifica", entita: "preventivo",
+          chiave: "richiesta:" + prima.richiesta_id,
+          etichetta: "Richiesta di preventivo n. " + prima.richiesta_id + " a " + prima.fornitore + " via " + (CANALI[prima.canale] || prima.canale),
+          campi: AUD.delta({ inviata: prima.inviata }, { inviata: corpo.inviata }) });
+        return dopo;
+      });
+    } catch (e) {
+      if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+      console.error("preventivi POST segna:", e && e.message);
+      return male(502, "non salvato: il database non ha risposto");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, invio: invioOut(x) }));
+  }
+
+  return male(400, "azione sconosciuta: fornitore, invio o segna");
 };
 
 function leggiBody(req) {

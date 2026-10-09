@@ -512,5 +512,11 @@ CREATE TABLE IF NOT EXISTS preventivo_invio (
   CHECK (canale IN ('whatsapp', 'email'))
 );
 CREATE INDEX IF NOT EXISTS preventivo_invio_rich_idx ON preventivo_invio (tenant_id, richiesta_id);
+-- «INVIATA» LA SEGNA A MANO chi ha mandato il messaggio (D-109): aprire WhatsApp o la posta non vuol
+-- dire averlo spedito. Ogni invio nasce «non inviata»; `inviato`/`inviato_da` (nomi del 09/10)
+-- dicono quando e chi l'ha APERTO, `segnata`/`segnata_da` chi ha cambiato la spunta per ultimo.
+ALTER TABLE preventivo_invio ADD COLUMN IF NOT EXISTS inviata boolean NOT NULL DEFAULT false;
+ALTER TABLE preventivo_invio ADD COLUMN IF NOT EXISTS segnata timestamptz;
+ALTER TABLE preventivo_invio ADD COLUMN IF NOT EXISTS segnata_da text;
 
 COMMIT;

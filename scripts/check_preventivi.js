@@ -10,12 +10,14 @@
  *    Senza PGlite questa parte si salta e lo dice: npm i --prefix tmp/pglite @electric-sql/pglite@0.2.17
  *    schema.sql applicato due volte; rubrica con validazioni, nome unico, audit del solo cambiato;
  *    invio che crea la richiesta e quelli dopo che si appendono; recapito preso dal database e non
- *    dal client; chiavi sconosciute che non entrano; cancellazioni; altro tenant invisibile.
+ *    dal client; chiavi sconosciute che non entrano; cancellazioni; altro tenant invisibile; ogni
+ *    invio nasce «non inviata» e «inviata» si segna a mano (D-109), con audit solo se cambia.
  * 2. La vista vera in JSDOM, con un server finto: scelta dei prodotti dal periodo, lista con righe a
  *    mano, rubrica, anteprima senza il prezzo di oggi ne' il fornitore di oggi, link wa.me e mailto
  *    giusti (numeri all'italiana col 39), invii in fila sulla stessa richiesta, lista cambiata =
  *    richiesta nuova, errore del server mostrato, bozza ricordata dal browser, storico che riprende
- *    una lista, «+ Preventivo» dalla scheda di Articoli, scheda nascosta senza il permesso.
+ *    una lista, «+ Preventivo» dalla scheda di Articoli, scheda nascosta senza il permesso; aperto =
+ *    «non inviata», «Segna come inviata» e ritorno, spunta non salvata che non cambia.
  */
 "use strict";
 const fs = require("fs");
@@ -134,8 +136,10 @@ async function provaApi() {
     intro: "vorremmo un'offerta.", chiusura: "Grazie" });
   const RICH = r.json && r.json.richiesta && r.json.richiesta.id;
   ok(r.status === 200 && RICH > 0 && r.json.invio.recapito === "+39 333 123 4567" && r.json.invio.fornitore === "Ortofrutta Rossi"
-    && r.json.invio.canale === "whatsapp" && r.json.invio.inviato_da === "meduza",
+    && r.json.invio.canale === "whatsapp" && r.json.invio.aperto_da === "meduza" && r.json.invio.aperto,
     "primo invio: la richiesta nasce, recapito e nome copiati dalla rubrica");
+  ok(r.json.invio.inviata === false && r.json.invio.segnata === null, "l'invio nasce «non inviata» (D-109)");
+  const INV1 = r.json.invio.id;
   const salvata = (await pg.query("SELECT righe, intro, chiusura FROM preventivo_richiesta WHERE id=$1", [RICH])).rows[0];
   ok(salvata.righe.length === 2 && salvata.righe[0].rif.p === 12.5 && !("cattivo" in salvata.righe[0])
     && !("qta" in salvata.righe[1]) && salvata.intro === "vorremmo un'offerta.",
@@ -153,16 +157,36 @@ async function provaApi() {
     && au.some(x => /a Bianchi Ittica via e-mail$/.test(x.etichetta) && x.campi.recapito.a === "ordini@bianchi.it"),
     "audit: la richiesta coi prodotti, e un rigo per invio con fornitore, canale e recapito");
 
+  /* --- «inviata» a mano (D-109) --- */
+  await errore({ azione: "segna", inviata: true }, 400, "segna senza invio");
+  await errore({ azione: "segna", invio: INV1, inviata: "si" }, 400, "segna con inviata non booleano");
+  await errore({ azione: "segna", invio: 99999, inviata: true }, 404, "segna un invio che non c'e'");
+  const nAud2 = (await audit()).length;
+  r = await chiama("POST", "/api/preventivi", { azione: "segna", invio: INV1, inviata: true });
+  au = await audit();
+  ok(r.status === 200 && r.json.invio.inviata === true && r.json.invio.segnata_da === "meduza" && r.json.invio.segnata
+    && au.length === nAud2 + 1 && au[au.length - 1].azione === "modifica" && au[au.length - 1].campi.inviata.da === false
+    && au[au.length - 1].campi.inviata.a === true && /a Ortofrutta Rossi via WhatsApp$/.test(au[au.length - 1].etichetta),
+    "«Segna come inviata»: salvata con chi e quando, audit da false a true");
+  r = await chiama("POST", "/api/preventivi", { azione: "segna", invio: INV1, inviata: true });
+  ok(r.status === 200 && r.json.invio.inviata === true && (await audit()).length === nAud2 + 1, "risegnarla uguale non scrive audit");
+  r = await chiama("POST", "/api/preventivi", { azione: "segna", invio: INV1, inviata: false });
+  ok(r.status === 200 && r.json.invio.inviata === false && (await audit()).length === nAud2 + 2, "e si toglie: torna «non inviata», con la sua riga di audit");
+  await chiama("POST", "/api/preventivi", { azione: "segna", invio: INV1, inviata: true });
+
   /* --- un altro tenant non si vede --- */
   await pg.query("INSERT INTO preventivo_fornitore (tenant_id, nome, email) VALUES ('altro', 'Segreto Srl', 's@s.it')");
   const idAltro = Number((await pg.query("SELECT id FROM preventivo_fornitore WHERE tenant_id='altro'")).rows[0].id);
   r = await chiama("GET", "/api/preventivi");
   ok(r.status === 200 && r.json.fornitori.map(f => f.nome).join("|") === "Bianchi Ittica|Ortofrutta Rossi"
-    && r.json.richieste.length === 1 && r.json.richieste[0].invii.map(x => x.canale).join() === "whatsapp,email",
-    "GET: rubrica in ordine alfabetico, la richiesta coi suoi due invii in ordine, niente dell'altro tenant");
+    && r.json.richieste.length === 1 && r.json.richieste[0].invii.map(x => x.canale + ":" + x.inviata).join() === "whatsapp:true,email:false",
+    "GET: rubrica in ordine alfabetico, la richiesta coi suoi due invii in ordine (con la spunta), niente dell'altro tenant");
   ok(typeof r.json.richieste[0].id === "number" && typeof r.json.fornitori[0].id === "number", "gli id arrivano come numeri");
   await errore({ azione: "invio", fornitore: idAltro, canale: "email", righe }, 404, "invio a un fornitore di un altro tenant");
   ok((await chiama("DELETE", "/api/preventivi?fornitore=" + idAltro)).status === 404, "cancellare un fornitore di un altro tenant: 404");
+  const ra = (await pg.query("INSERT INTO preventivo_richiesta (tenant_id, righe) VALUES ('altro', '[]') RETURNING id")).rows[0].id;
+  const ia = (await pg.query("INSERT INTO preventivo_invio (tenant_id, richiesta_id, fornitore, canale, recapito) VALUES ('altro', $1, 'Segreto Srl', 'email', 's@s.it') RETURNING id", [ra])).rows[0].id;
+  await errore({ azione: "segna", invio: Number(ia), inviata: true }, 404, "segnare un invio di un altro tenant");
 
   /* --- cancellazioni --- */
   ok((await chiama("DELETE", "/api/preventivi")).status === 400 && (await chiama("DELETE", "/api/preventivi?fornitore=1&richiesta=1")).status === 400,
@@ -174,7 +198,7 @@ async function provaApi() {
   ok((await chiama("DELETE", "/api/preventivi?fornitore=" + ROSSI)).status === 404, "cancellarlo di nuovo: 404");
   r = await chiama("DELETE", "/api/preventivi?richiesta=" + RICH);
   au = await audit();
-  ok(r.status === 200 && await conta("preventivo_richiesta") === 0 && await conta("preventivo_invio") === 0
+  ok(r.status === 200 && await conta("preventivo_richiesta", "tenant_id='meduza'") === 0 && await conta("preventivo_invio", "tenant_id='meduza'") === 0
     && au[au.length - 1].azione === "cancella" && au[au.length - 1].chiave === "richiesta:" + RICH,
     "tolta la richiesta: vanno anche i suoi invii (CASCADE), audit «cancella»");
   r = await chiama("POST", "/api/preventivi", "{\"azione\":\"invio\",\"righe\":\"" + "x".repeat(300000) + "\"}");
@@ -222,6 +246,13 @@ function apriDom(opz) {
           if (idR) SRV.richieste = SRV.richieste.filter(x => x.id !== +idR[1]);
           return risp(200, { ok: true });
         }
+        if (corpo.azione === "segna") {
+          for (const x of SRV.richieste) for (const v of x.invii) if (v.id === corpo.invio) {
+            if (v.inviata !== corpo.inviata) { v.inviata = corpo.inviata; v.segnata = "2026-10-09T13:20:00Z"; v.segnata_da = "meduza"; }
+            return risp(200, { ok: true, invio: JSON.parse(JSON.stringify(v)) });
+          }
+          return risp(404, { errore: "invio non trovato" });
+        }
         if (corpo.azione === "fornitore") {
           const f = { id: corpo.id || 50 + SRV.fornitori.length, nome: corpo.nome.trim(), whatsapp: corpo.whatsapp || null,
             email: corpo.email || null, note: corpo.note || null };
@@ -236,7 +267,8 @@ function apriDom(opz) {
         }
         const f = SRV.fornitori.find(x => x.id === corpo.fornitore);
         const inv = { id: SRV.prossimoI++, richiesta_id: rich.id, fornitore_id: f.id, fornitore: f.nome, canale: corpo.canale,
-          recapito: corpo.canale === "whatsapp" ? f.whatsapp : f.email, inviato: "2026-10-09T13:05:00Z", inviato_da: "meduza" };
+          recapito: corpo.canale === "whatsapp" ? f.whatsapp : f.email, aperto: "2026-10-09T13:05:00Z", aperto_da: "meduza",
+          inviata: false, segnata: null, segnata_da: null };
         rich.invii.push(inv);
         const fuori = JSON.parse(JSON.stringify(rich)); fuori.invii = [];
         return risp(200, { ok: true, richiesta: fuori, invio: inv });
@@ -351,11 +383,33 @@ async function provaVista() {
   ok(invii.length === 2 && invii[0].corpo.righe && invii[0].corpo.righe.length === 2 && invii[0].corpo.righe[0].rif
     && invii[1].corpo.richiesta === 10 && !invii[1].corpo.righe,
     "due invii in fila: il primo crea la richiesta (righe col riferimento), il secondo si appende alla n. 10");
-  ok(B().rid === 10 && /richiesta n\. 10/.test(txt($("#pv-invio"))) && /✓ WhatsApp/.test(txt(dest(1))) && /✓ e-mail/.test(txt(dest(2))),
-    "la lista ora e' la richiesta n. 10; accanto a Rossi e Bianchi il ✓ col canale");
-  ok(/Ortofrutta Rossi — WhatsApp/.test(txt($("#pv-storico"))) && /Richieste inviate \(1\)/.test(txt($("#pv-storico-t"))),
-    "nello storico la richiesta con i suoi invii");
-  ok(/ultima richiesta il/.test(txt($$(".pv-forn").find(f => /Ortofrutta Rossi/.test(f.textContent)))), "in rubrica: «ultima richiesta il …»");
+  ok(B().rid === 10 && /richiesta n\. 10/.test(txt($("#pv-invio"))) && /WhatsApp aperto il .* non inviata Segna come inviata/.test(txt(dest(1)))
+    && /e-mail aperto il .* non inviata/.test(txt(dest(2))),
+    "la lista ora e' la richiesta n. 10; accanto a Rossi e Bianchi «aperto il …», «non inviata» di default (D-109)");
+  ok(/Ortofrutta Rossi — WhatsApp aperto il/.test(txt($("#pv-storico"))) && /Storico delle richieste \(1\)/.test(txt($("#pv-storico-t")))
+    && /0 inviate su 2/.test(txt($("#pv-storico"))),
+    "nello storico la richiesta con i suoi invii, 0 inviate su 2");
+  ok(/ultima richiesta il .* · non inviata/.test(txt($$(".pv-forn").find(f => /Ortofrutta Rossi/.test(f.textContent)))),
+    "in rubrica: «ultima richiesta il … · non inviata»");
+  /* la spunta a mano */
+  const segnaDi = d => d.querySelector("[data-pv='segna']");
+  const idInvRossi = +segnaDi(dest(1)).dataset.i;
+  segnaDi(dest(1)).click();
+  await attendi(20);
+  const vSegna = SRV.viste.filter(v => v.corpo && v.corpo.azione === "segna").pop();
+  ok(vSegna && vSegna.corpo.invio === idInvRossi && vSegna.corpo.inviata === true
+    && /WhatsApp aperto il .* inviata Segna come non inviata/.test(txt(dest(1))) && /segnata da meduza/.test(txt(dest(1)))
+    && /1 inviata su 2/.test(txt($("#pv-storico"))) && /· inviata/.test(txt($$(".pv-forn").find(f => /Ortofrutta Rossi/.test(f.textContent)))),
+    "«Segna come inviata»: la spunta va al server e torna ovunque (invio, storico, rubrica), con chi l'ha segnata");
+  SRV.giu = true;
+  segnaDi(dest(1)).click();
+  await attendi(20);
+  ok(/inviata Segna come non inviata/.test(txt(dest(1))) && /✗ non salvato/.test(txt(dest(1))),
+    "server giu': la spunta resta com'era nel database, e la ✗ dice che non si e' salvata");
+  SRV.giu = false;
+  segnaDi(dest(1)).click();
+  await attendi(20);
+  ok(/non inviata Segna come inviata/.test(txt(dest(1))) && !/✗/.test(txt(dest(1))), "«Segna come non inviata» la toglie");
 
   /* numeri: +44 resta com'e', 080 diventa 39080 */
   bottone("wa", 2).click(); bottone("wa", 3).click();
@@ -365,7 +419,7 @@ async function provaVista() {
 
   /* la lista cambia: richiesta nuova */
   scrivi($$(".pv-riga")[1].querySelector("[data-campo='qta']"), "1000");
-  ok(B().rid === null && !/✓ WhatsApp/.test(txt(dest(1))), "cambiata una quantita': la lista non e' piu' la richiesta n. 10, i ✓ spariscono");
+  ok(B().rid === null && !dest(1).querySelector(".pv-inv"), "cambiata una quantita': la lista non e' piu' la richiesta n. 10, gli invii di prima non si mostrano qui");
   bottone("wa", 1).click();
   await attendi(30);
   const ult = SRV.viste.filter(v => v.corpo && v.corpo.azione === "invio").pop();

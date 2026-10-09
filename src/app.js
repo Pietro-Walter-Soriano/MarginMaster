@@ -18,11 +18,17 @@ const num = (n, dec) => (n == null || isNaN(n) ? "—" :
   n.toLocaleString("it-IT", { minimumFractionDigits: dec ?? 0, maximumFractionDigits: dec ?? 0 }));
 const pct = (n, dec) => (n == null || isNaN(n) ? "—" : num(n, dec ?? 1) + "%");
 const kEur = n => Math.abs(n) >= 1000 ? num(n / 1000, 1) + "k €" : eur(n);
-const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+/* Escape anche degli apici (09/10, D-109). Prima toccava solo & < >, ma le viste lo usano anche DENTRO
+ * attributi fra apici singoli (data-alert-prod='…', value='…', le chiavi dei promemoria e dei prezzi
+ * base): «OLIO D'OLIVA» chiudeva l'attributo, «Vedi in Alert prezzi» cercava «OLIO D» e il promemoria
+ * si salvava sotto una chiave troncata. Nel testo &#39; si legge «'», quindi a schermo non cambia
+ * niente. `String(s)` come prima: null resta «null», nessuna vista cambia faccia. */
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /* "Apri fattura" (D-075): la fattura originale, impaginata da /api/fattura dall'XML che il Pi
  * carica ogni notte. Il link finisce DENTRO un attributo e porta una descrizione scritta dal
- * fornitore: `esc` qui sopra non tocca gli apici, e encodeURIComponent lascia passare «'»
- * ("OLIO D'OLIVA" chiuderebbe l'attributo). Quindi escape completo, e l'apice si codifica.
+ * fornitore: encodeURIComponent lascia passare «'» ("OLIO D'OLIVA" chiuderebbe l'attributo).
+ * Quindi escape completo, e l'apice si codifica.
  * Scheda nuova con noopener: la pagina della fattura non raggiunge il gestionale. */
 const escA = s => String(s == null ? "" : s).replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
