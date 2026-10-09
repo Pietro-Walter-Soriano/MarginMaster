@@ -36,6 +36,7 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web (D-035/036).
+- **Regioni (09/10):** Neon `us-east-1` (ep-damp-hall…c-12) e funzioni Vercel `iad1`: stesso datacenter. Non spostare le funzioni in `fra1` da sole: ogni query attraverserebbe l'Atlantico. In Europa solo spostando entrambi (Neon = progetto nuovo + migrazione).
 - **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `preparazione*`, `utente`, `permesso_livello`, `audit`.**
 - Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto.
 - Periodi: i giorni li conta solo `perGg()` in `src/app.js`.
@@ -53,6 +54,7 @@ git push origin main                                  # codice: pubblica da sé 
 - **Benchmark (D-098):** «Pasta secca» è una micro-categoria sola (fusilli/penne/spaghetti insieme): spezzarla in formati se il cliente vuole i fusilli contro i fusilli. Il minimo è una riga sola (fragile → p10?).
 - **In attesa di ok:** medie con UM miste (Acquisti, Confronto A/B, quantità Referenze); fix `check_periodo.js`.
 - Check rossi già prima: `check_tabelle`, `check_tracciabilita` (cerca «Tracciabilità» ma `views2.js` la scrive con l'escape à), `smoke.js` (13 schede, incassi tolti con D-076): da riallineare.
+- ⚠️ **Vercel Hobby = solo uso non commerciale** (vercel.com/docs/limits/fair-use-guidelines, «Commercial usage»): il gestionale è commerciale, serve Pro (20 $/mese + IVA, 1 seat che pubblica, 20 $ di credito; funzioni illimitate). Decide Walter.
 - **Vercel Hobby: 12 funzioni su 12** con `/api/abbattimento` (D-106): senza framework ogni file in `api/` è una funzione, e Hobby ne ammette 12 per deploy (vercel.com/docs/functions/runtimes#functions-created-per-deployment; piano verificato via API: hobby). La prossima API va accorpata a una esistente, o piano Pro.
 - Mod 9.01: «Firma addetto operazione» ancora vuota, decide il cliente.
 - OMBRINA in due regole: decide la posizione. L2 1,4% match sbagliati; `check_contratto.js` senza timeout.
