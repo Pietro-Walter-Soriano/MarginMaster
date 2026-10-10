@@ -772,6 +772,70 @@ tbody tr td{transition:background .15s}
 *{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.3) transparent}
 
 @media(max-width:640px){.kpi .val{font-size:27px}.sh{font-size:18px}nav button{padding:8px 12px}}
+
+/* ================================================== STRUTTURA A DUE COLONNE (10/10, D-111)
+   Menu laterale per aree a sinistra, pagina a destra con titolo e domanda. Sotto gli 860px il
+   menu sale sopra la pagina, sempre diviso per area, e va a capo: niente righe che sforano. */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);gap:26px;align-items:start}
+#nav{display:block;position:sticky;top:calc(var(--mdz-barra,0px) + 14px);margin:0;padding:10px;
+  width:auto;max-width:none;border-radius:18px;max-height:calc(100vh - var(--mdz-barra,0px) - 28px);overflow:auto}
+#nav .ng{padding:4px 0 8px}
+#nav .ng+.ng{border-top:1px solid var(--line);padding-top:10px}
+#nav .ng-t{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);padding:4px 10px 6px}
+#nav button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;text-align:left;
+  border-radius:10px;padding:8px 10px;margin:1px 0;font-size:13.5px;color:var(--tx2)}
+#nav button.on{color:#fff}
+#nav .spente-l{display:block}
+#nav .spente-l[hidden]{display:none!important}
+#nav button.spente{justify-content:center;font-size:12.5px;margin-top:4px}
+.nb{flex:none;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 6px;
+  border-radius:999px;background:rgba(251,191,36,.14);color:var(--warn);border:1px solid rgba(251,191,36,.3)}
+h2 .nb{vertical-align:middle;font-size:10.5px}
+#pagina{min-width:0}
+#phead{padding:4px 0 16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+#phead .ph-a{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;
+  background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block}
+#phead h2{margin:2px 0 4px;font-size:28px;font-weight:750;letter-spacing:-.7px}
+#phead p{margin:0;color:var(--tx2);font-size:14px}
+#phead:empty{display:none}
+/* il titolo che ogni vista si porta dietro diventa il titolo del primo blocco, non un secondo h1 */
+section.on>.sh:first-child{font-size:15px;font-weight:700;color:var(--tx2);margin-top:0}
+.mod{display:none}
+/* filtro Attivi / Non piu' attivi di Alert: ora sta sotto il titolo della pagina, in un riquadro */
+#al-att-box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 18px}
+#al-att-box .seg{display:inline-flex}
+header{padding-bottom:18px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+/* Articoli: i livelli dell'albero si distinguono a vista. Macro = fascia piena, categoria = riga
+   marcata, il resto rientra. */
+.mt.mt-m{background:var(--panel2);border:1px solid var(--line);border-left:4px solid transparent;
+  border-image:var(--grad) 1;border-radius:10px;padding:12px 14px;font-weight:700}
+details[open]>.mt.mt-m{border-bottom-color:transparent}
+.mt.mt-c{font-weight:600;padding:10px 12px}
+.mt.mt-s,.mt.mt-g,.mt.mt-z{color:var(--tx2)}
+.nav-apri{display:none}
+@media(max-width:860px){
+  .nav-apri{display:flex!important;width:100%;justify-content:space-between;align-items:center;
+    background:var(--glass,rgba(15,23,42,.6))!important;color:var(--tx)!important;font-size:15px!important;
+    padding:14px 18px!important;border:1px solid var(--line)!important;border-radius:16px!important;
+    backdrop-filter:blur(14px);margin:0 0 10px;font-weight:600;cursor:pointer}
+  #nav:not(.aperto){display:none!important}
+  .nav-apri b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .nav-fr{width:8px;height:8px;border-right:2px solid var(--tx2);border-bottom:2px solid var(--tx2);
+    transform:rotate(45deg);transition:transform .15s;margin:0 4px 4px 0}
+  .nav-apri.aperto .nav-fr{transform:rotate(-135deg);margin:4px 4px 0 0}
+  #nav .nav-c{display:none;padding:4px 4px 2px}
+  #nav.aperto .nav-c{display:block}
+  .app{grid-template-columns:1fr;gap:14px}
+  #nav{position:static;max-height:none;overflow:visible;padding:8px}
+  #nav .ng{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px 0 6px}
+  #nav .ng+.ng{padding-top:8px}
+  #nav .ng-t{flex:1 1 100%;padding:2px 6px 2px}
+  #nav button{width:auto;flex:0 1 auto;padding:8px 12px;font-size:13px;background:var(--panel2)}
+  #nav button.on{background:var(--grad)}
+  #nav .spente-l{display:contents}
+  #phead h2{font-size:22px}
+  #phead{padding:0 0 12px;margin-bottom:14px}
+}
 @media (prefers-reduced-motion:reduce){
   section.on,section.on .grid>.card,.mini i,.ibar span,h1 .dot{animation:none!important}
   .card,.kpi{transition:none}.kpi:hover{transform:none}}
@@ -829,13 +893,20 @@ tbody tr td{transition:background .15s}
       <div id="pernota"></div>
     </div>
   </div>
-  <div id="al-att-box" style="display:none;padding:6px 0 2px">
-    <label class="fl2">Prodotti</label>
+</header>
+
+<!-- STRUTTURA (10/10, D-111): menu a sinistra raggruppato per area, a destra la pagina con il
+     suo titolo e la domanda a cui risponde. Prima: 17 schede in fila nella testata, nessun
+     raggruppamento, e il filtro di Alert in mezzo alla testata. -->
+<div class="app">
+<nav id="nav" aria-label="Sezioni"></nav>
+<main id="pagina">
+  <div id="phead"></div>
+  <div id="al-att-box" style="display:none">
+    <label class="fl2">Quali prodotti</label>
     <div class="seg" id="al-att"></div>
     <div id="al-att-nota" class="sd" style="margin-top:6px"></div>
   </div>
-  <nav id="nav"></nav>
-</header>
 
 <section id="s-cockpit" class="on"></section>
 <section id="s-overview"></section>
@@ -855,6 +926,8 @@ tbody tr td{transition:background .15s}
 <section id="s-stress"></section>
 <section id="s-tracciabilita"></section>
 <section id="s-accessi"></section>
+</main>
+</div>
 
 </div>
 

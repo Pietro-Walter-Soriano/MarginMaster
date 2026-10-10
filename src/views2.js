@@ -261,6 +261,38 @@ const TABS = [
  * solo con i contabili: lo decide il server); tutte le altre leggono lo stesso
  * payload contabile, quindi un permesso solo. Il controllo vero e' nelle API: qui si evita
  * soltanto di disegnare cio' che il server rifiuterebbe. */
+/* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
+const GRUPPI = [
+  ["Panoramica", ["cockpit", "overview", "ce", "ricavi"]],
+  ["Acquisti e prezzi", ["referenze", "alert", "preventivi", "acquisti", "costi"]],
+  ["Cucina e magazzino", ["magazzino", "foodcost"]],
+  ["Analisi", ["confronto", "budget", "stress"]],
+  ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
+  ["Amministrazione", ["accessi"]],
+];
+const WIP = { acquisti: 1, costi: 1 };
+/* La domanda a cui risponde ogni pagina: sta sotto il titolo, cosi' chi entra sa cosa guarda. */
+const DOMANDA = {
+  cockpit: "Come sta andando adesso: incassi, costi e margine a colpo d'occhio.",
+  overview: "Ricavi, costi e margine per centro di lavoro.",
+  ce: "Il conto economico del periodo scelto.",
+  ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
+  referenze: "Cosa compri e quanto spendi, dalla macro-categoria al singolo articolo.",
+  alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",
+  preventivi: "Chiedi prezzi ad altri fornitori e confrontali con quelli che paghi.",
+  acquisti: "Spesa per prodotto, fornitore e categoria, contro il periodo precedente.",
+  costi: "Come si divide la spesa e quanto pesa ogni voce.",
+  magazzino: "Giacenze e rotazione della merce.",
+  foodcost: "Quanto costa ogni piatto rispetto al prezzo di vendita.",
+  confronto: "Due periodi a confronto, voce per voce.",
+  budget: "Obiettivi contro risultato.",
+  stress: "Cosa succede al margine se cambiano prezzi o volumi.",
+  tracciabilita: "Registro HACCP della merce in arrivo.",
+  promemoria: "I prezzi che hai annotato, prodotto per prodotto.",
+  accessi: "Chi entra e cosa pu\u00f2 vedere.",
+};
+/* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
+const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
 const permessoDi = k => (k === "tracciabilita" || k === "accessi" || k === "preventivi") ? k : "contabili";
 const TABS_OK = TABS.filter(t => M.puo(permessoDi(t[0])));
 /* payload vuoto di boot.js per chi non ha i dati contabili: niente banda. Il selettore di
@@ -277,6 +309,7 @@ const SPENTE = (D.meta && D.meta.viste_spente) || {};
 const TABS_ON = TABS_OK.filter(t => !SPENTE[t[0]]);
 const SPENTE_N = TABS_OK.length - TABS_ON.length;
 let NAV_SPENTE = false;
+let NAV_APERTO = false;           // menu a tendina sul telefono (D-111)
 let TAB = TABS_ON.length ? TABS_ON[0][0] : "cockpit";
 
 /* ------------------------------------------------- selettore periodo (preset + calendario)
@@ -336,21 +369,59 @@ function render() {
   const pbox = document.getElementById("perbox");
   if (pbox) pbox.style.display = "";
 
-  document.getElementById("nav").innerHTML = TABS_ON.map(([k, lab]) =>
-    "<button data-t='" + k + "'" + (TAB === k ? " class='on'" : "") + ">" + lab + "</button>").join("")
+  /* MENU PER AREE (10/10, D-111): le schede non stanno piu' in fila nella testata ma in un
+     menu laterale diviso per area, cosi' si capisce a colpo d'occhio dove sta cosa. Il testo
+     del bottone e' il nome pulito (niente emoji, che sul Pi diventano quadratini); "WIP"
+     diventa un'etichetta "in lavorazione". */
+  const voce = (k, lab) => "<button data-t='" + k + "'" + (TAB === k ? " class='on' aria-current='page'" : "") + ">"
+    + esc(pulito(lab)) + (WIP[k] ? "<span class='nb'>in lavorazione</span>" : "") + "</button>";
+  const visti = new Set();
+  let navH = "";
+  for (const [nome, chiavi] of GRUPPI) {
+    const qui = TABS_ON.filter(t => chiavi.includes(t[0]));
+    qui.forEach(t => visti.add(t[0]));
+    if (qui.length) navH += "<div class='ng'><div class='ng-t'>" + nome + "</div>" + qui.map(t => voce(t[0], t[1])).join("") + "</div>";
+  }
+  const altre = TABS_ON.filter(t => !visti.has(t[0]));
+  if (altre.length) navH += "<div class='ng'><div class='ng-t'>Altro</div>" + altre.map(t => voce(t[0], t[1])).join("") + "</div>";
+  /* Sul telefono il menu sta chiuso dietro un bottone che dice dove sei: aperto, occupava
+     mezza schermata prima del primo numero. */
+  const corrente = TABS_ON.find(t => t[0] === TAB) || TABS_ON[0];
+  /* Il bottone sta FUORI da #nav: dentro #nav ogni <button> e' una scheda (lo assumono i test
+     e MEDUZA_NAV). */
+  const navEl = document.getElementById("nav");
+  let apri = document.getElementById("nav-apri");
+  if (!apri) {
+    apri = document.createElement("button");
+    apri.type = "button"; apri.id = "nav-apri"; apri.className = "nav-apri";
+    navEl.parentNode.insertBefore(apri, navEl);
+  }
+  apri.setAttribute("aria-expanded", NAV_APERTO ? "true" : "false");
+  apri.innerHTML = "<span>Sezione: <b>" + esc(corrente ? pulito(corrente[1]) : "") + "</b></span><span class='nav-fr' aria-hidden='true'></span>";
+  apri.classList.toggle("aperto", NAV_APERTO);
+  navH = "<div class='nav-c'>" + navH;
+  navEl.className = NAV_APERTO ? "aperto" : "";
+  document.getElementById("nav").innerHTML = navH
     /* Le spente si dichiarano, non si nascondono: se sparissero, il cliente crederebbe
        che il prodotto non le abbia. Sono bottoni disabilitati che dicono cosa manca. */
     /* ...ma raccolte dietro UN bottone (D-071): a 390px le spente, barrate, occupavano
        mezza prima schermata e spingevano i numeri sotto la piega. Il bottone dice quante
        sono; aperto, le mostra con il loro perche' come prima. */
-    + (SPENTE_N ? "<button type='button' class='spente' id='nav-spente' aria-expanded='" + (NAV_SPENTE ? "true" : "false")
+    + (SPENTE_N ? "<div class='ng ng-off'><button type='button' class='spente' id='nav-spente' aria-expanded='" + (NAV_SPENTE ? "true" : "false")
       + "'>" + (NAV_SPENTE ? "Nascondi non attive" : "Non attive (" + SPENTE_N + ")") + "</button>"
       + "<span class='spente-l'" + (NAV_SPENTE ? "" : " hidden") + ">"
       + TABS_OK.filter(t => SPENTE[t[0]]).map(([k, lab]) =>
         "<button disabled title=\"" + esc(SPENTE[k]) + "\" style=\"opacity:.45;cursor:not-allowed;"
-        + "text-decoration:line-through\">" + lab + "</button>").join("") + "</span>" : "");
+        + "text-decoration:line-through\">" + esc(pulito(lab)) + "</button>").join("") + "</span></div>" : "") + "</div>";
   document.querySelectorAll("#nav button[data-t]:not([disabled])").forEach(b =>
-    b.onclick = () => { TAB = b.dataset.t; render(); });
+    b.onclick = () => {
+      TAB = b.dataset.t; NAV_APERTO = false; render();
+      /* sul telefono il menu sta sopra la pagina: dopo la scelta si va al titolo della pagina */
+      const ph = document.getElementById("phead");
+      if (ph && window.innerWidth <= 860 && typeof ph.scrollIntoView === "function") ph.scrollIntoView({ block: "start" });
+    });
+  const bAp = document.getElementById("nav-apri");
+  if (bAp) bAp.onclick = () => { NAV_APERTO = !NAV_APERTO; render(); };
   const bSp = document.getElementById("nav-spente");
   if (bSp) bSp.onclick = () => { NAV_SPENTE = !NAV_SPENTE; render(); };
 
@@ -371,6 +442,14 @@ function render() {
   if (!tab) { tab = TABS_ON[0]; TAB = tab[0]; }
   const sec = document.getElementById(tab[2]);
   sec.className = "on";
+  /* Testata della pagina: area, nome, e la domanda a cui la pagina risponde (D-111). */
+  const ph = document.getElementById("phead");
+  if (ph) {
+    const g = GRUPPI.find(x => x[1].includes(tab[0]));
+    ph.innerHTML = "<div class='ph-a'>" + (g ? g[0] : "") + "</div><h2>" + esc(pulito(tab[1]))
+      + (WIP[tab[0]] ? " <span class='nb'>in lavorazione</span>" : "") + "</h2>"
+      + (DOMANDA[tab[0]] ? "<p>" + DOMANDA[tab[0]] + "</p>" : "");
+  }
   const out = V[TAB]();
   sec.innerHTML = out.html;
 

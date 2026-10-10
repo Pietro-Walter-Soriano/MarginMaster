@@ -1182,7 +1182,41 @@ V.alert = function () {
   const risparmio = ribassi.reduce((s, x) => s + (x.impatto_euro || 0), 0);
   const GG = M.attivo_giorni || 365;
 
-  let h = "<div class='sh'>Variazioni di prezzo per prodotto<span class='mod'>M3</span></div>"
+  /* RIQUADRI IN CIMA (10/10, D-111): la risposta prima della spiegazione. Erano sotto la ricerca
+   * e il Confronto, cioe' fuori dalla prima schermata. */
+  /* I quattro riquadri: nomi e «i» del 30/09 (il cliente: "non capisco cosa indicano"). Le
+   * spiegazioni si costruiscono dalle STESSE soglie, dallo stesso periodo e dallo stesso filtro
+   * del calcolo: una spiegazione scritta a mano direbbe una cosa e ne conterebbe un'altra. */
+  const pr = n => num(n) + (n === 1 ? " prodotto" : " prodotti");
+  const S18 = num(M.soglia_alta_pct || 18);
+  const dalAl = per.da && per.a ? " dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) : " nel periodo delle serie";
+  const quali = AL_ATT === "tutti" ? "tutti i prodotti, anche quelli non più acquistati"
+    : AL_ATT === "dismessi" ? "solo i prodotti non più acquistati da oltre " + num(GG) + " giorni"
+    : "solo i prodotti ancora acquistati (ultimo acquisto negli ultimi " + num(GG) + " giorni)";
+  const filtro = "<br><br>Conta " + quali + ": si cambia col filtro Attivi / Non più attivi / Tutti in alto.";
+  const kpiH = "<div class='grid g4 al-kpi'>"
+    + cardInfo("Costo stimato dei rincari", eur(costoRialzi), "<span class='dn'>" + pr(rialzi.length) + " saliti</span>", "",
+        "Per ogni prodotto il cui prezzo è salito fra il primo e l'ultimo acquisto, anche di un centesimo: "
+        + "aumento in % × quanto ci hai speso" + dalAl + ". È quanto in più costerebbero gli stessi acquisti "
+        + "al prezzo di oggi rispetto al primo prezzo: <b>una stima, non denaro già pagato in più</b>. Per nessun "
+        + "prodotto supera la spesa." + filtro)
+    + cardInfo("Rincari forti (" + S18 + "% e oltre)", num(forti.length),
+        "<span class='dn'>da discutere col fornitore</span>", "su " + pr(rialzi.length) + " saliti",
+        "Prodotti saliti del " + S18 + "% o più fra il primo e l'ultimo acquisto: i rincari da discutere col fornitore. "
+        + "Sono compresi nei " + pr(rialzi.length) + " di «Costo stimato dei rincari». Non contano i cali di prezzo." + filtro)
+    + cardInfo("Variazioni di prezzo", num(a.length),
+        "<span class='dn'>" + num(rialzi.length) + " saliti</span> · <span class='up'>" + num(ribassi.length) + " scesi</span>",
+        tornati ? num(tornati) + " tornati al primo prezzo" : "",
+        "Tutti i prodotti il cui prezzo è cambiato almeno una volta, anche di un centesimo, fra il primo e l'ultimo "
+        + "acquisto" + dalAl + ". Nessuna soglia: le variazioni grandi (un cartone fatturato come un pezzo, un "
+        + "articolo diverso sotto lo stesso nome) ci sono come le piccole, e la riga porta le fatture per "
+        + "controllarle. L'elenco completo è in «Tutte le variazioni di prezzo», qui sotto." + filtro)
+    + cardInfo("Risparmio stimato dai ribassi", eur(Math.abs(risparmio)), "<span class='up'>" + pr(ribassi.length) + " scesi</span>", "",
+        "Lo stesso calcolo dei rincari, al contrario: per ogni prodotto sceso, anche di un centesimo, calo in % × "
+        + "quanto ci hai speso" + dalAl + ". È quanto in meno costerebbero gli stessi acquisti al prezzo di oggi: "
+        + "<b>una stima, non denaro già risparmiato</b>." + filtro)
+    + "</div>";
+  let h = kpiH + "<div class='sh'>Variazioni di prezzo per prodotto<span class='mod'>M3</span></div>"
     + "<div class='sd'>Prezzo alla <b>prima</b> fornitura contro la <b>pi\u00f9 recente</b>, per ogni prodotto "
     + "di ogni fornitore, con <b>tutte le tappe intermedie</b>. <b>Ogni variazione</b>, da un centesimo; severit\u00e0 alta \u226518%. "
     + "Ordinati per <b>impatto in euro</b>: un +60% su 30 \u20ac non merita una telefonata, un +9% su "
@@ -1542,38 +1576,6 @@ V.alert = function () {
    * Viene popolato nel after() cosi' sopravvive ai render successivi senza
    * doverlo rimettere dentro l'HTML della sezione. */
 
-  /* I quattro riquadri: nomi e «i» del 30/09 (il cliente: "non capisco cosa indicano"). Le
-   * spiegazioni si costruiscono dalle STESSE soglie, dallo stesso periodo e dallo stesso filtro
-   * del calcolo: una spiegazione scritta a mano direbbe una cosa e ne conterebbe un'altra. */
-  const pr = n => num(n) + (n === 1 ? " prodotto" : " prodotti");
-  const S18 = num(M.soglia_alta_pct || 18);
-  const dalAl = per.da && per.a ? " dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) : " nel periodo delle serie";
-  const quali = AL_ATT === "tutti" ? "tutti i prodotti, anche quelli non più acquistati"
-    : AL_ATT === "dismessi" ? "solo i prodotti non più acquistati da oltre " + num(GG) + " giorni"
-    : "solo i prodotti ancora acquistati (ultimo acquisto negli ultimi " + num(GG) + " giorni)";
-  const filtro = "<br><br>Conta " + quali + ": si cambia col filtro Attivi / Non più attivi / Tutti in alto.";
-  h += "<div class='grid g4' style='margin-top:14px'>"
-    + cardInfo("Costo stimato dei rincari", eur(costoRialzi), "<span class='dn'>" + pr(rialzi.length) + " saliti</span>", "",
-        "Per ogni prodotto il cui prezzo è salito fra il primo e l'ultimo acquisto, anche di un centesimo: "
-        + "aumento in % × quanto ci hai speso" + dalAl + ". È quanto in più costerebbero gli stessi acquisti "
-        + "al prezzo di oggi rispetto al primo prezzo: <b>una stima, non denaro già pagato in più</b>. Per nessun "
-        + "prodotto supera la spesa." + filtro)
-    + cardInfo("Rincari forti (" + S18 + "% e oltre)", num(forti.length),
-        "<span class='dn'>da discutere col fornitore</span>", "su " + pr(rialzi.length) + " saliti",
-        "Prodotti saliti del " + S18 + "% o più fra il primo e l'ultimo acquisto: i rincari da discutere col fornitore. "
-        + "Sono compresi nei " + pr(rialzi.length) + " di «Costo stimato dei rincari». Non contano i cali di prezzo." + filtro)
-    + cardInfo("Variazioni di prezzo", num(a.length),
-        "<span class='dn'>" + num(rialzi.length) + " saliti</span> · <span class='up'>" + num(ribassi.length) + " scesi</span>",
-        tornati ? num(tornati) + " tornati al primo prezzo" : "",
-        "Tutti i prodotti il cui prezzo è cambiato almeno una volta, anche di un centesimo, fra il primo e l'ultimo "
-        + "acquisto" + dalAl + ". Nessuna soglia: le variazioni grandi (un cartone fatturato come un pezzo, un "
-        + "articolo diverso sotto lo stesso nome) ci sono come le piccole, e la riga porta le fatture per "
-        + "controllarle. L'elenco completo è in «Tutte le variazioni di prezzo», qui sotto." + filtro)
-    + cardInfo("Risparmio stimato dai ribassi", eur(Math.abs(risparmio)), "<span class='up'>" + pr(ribassi.length) + " scesi</span>", "",
-        "Lo stesso calcolo dei rincari, al contrario: per ogni prodotto sceso, anche di un centesimo, calo in % × "
-        + "quanto ci hai speso" + dalAl + ". È quanto in meno costerebbero gli stessi acquisti al prezzo di oggi: "
-        + "<b>una stima, non denaro già risparmiato</b>." + filtro)
-    + "</div>";
 
   /* ===================================================================
    * SEZIONE D — Tutte le variazioni di prezzo (D-100). Dal 30/09 non c'era piu' un elenco: un
