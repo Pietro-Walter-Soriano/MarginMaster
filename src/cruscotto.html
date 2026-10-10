@@ -661,6 +661,120 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
   .sh{font-size:16px;margin-top:20px}
   section input[type=text],section input[type=number],section input[type=date],section select,.btn{min-height:36px}
 }
+
+/* ============================================================ DESIGN 2026 (ramo `design`)
+   Strato visivo sopra le regole di prima: stessi selettori, nessuna classe nuova richiesta
+   alle viste. Se non piace si torna a main e questo blocco sparisce intero.
+   Idea: mare di notte (Meduza) — fondo blu profondo con bagliori, superfici di vetro,
+   accento ciano->viola, numeri grandi con gradiente, ingressi morbidi. */
+:root:not([data-tema="chiaro"]){
+  --bg:#070b14; --panel:rgba(17,24,39,.72); --panel2:rgba(30,41,59,.72); --line:rgba(148,163,184,.14);
+  --tx:#f1f5f9; --tx2:#a5b4c8; --tx3:#7286a0;
+  --acc:#38bdf8; --acc2:#a78bfa; --ok:#34d399; --warn:#fbbf24; --bad:#fb7185;
+  --riga:rgba(148,163,184,.09); --hov:rgba(56,189,248,.07); --pari:rgba(148,163,184,.03);
+  --zebra:rgba(148,163,184,.05); --traccia:rgba(148,163,184,.12); --bordo-h:rgba(56,189,248,.45);
+  --cv-griglia:rgba(148,163,184,.12); --cv-testo:#7286a0;
+}
+:root{--r:16px; --grad:linear-gradient(135deg,#22d3ee 0%,#818cf8 55%,#c084fc 100%);
+  --ombra:0 1px 0 rgba(255,255,255,.04) inset,0 10px 30px -12px rgba(0,0,0,.55)}
+:root[data-tema="chiaro"]{--grad:linear-gradient(135deg,#0891b2 0%,#4f46e5 60%,#9333ea 100%);
+  --ombra:0 1px 2px rgba(15,23,42,.06),0 12px 28px -14px rgba(15,23,42,.18)}
+html,body{font-family:"Inter var","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss01"}
+:root:not([data-tema="chiaro"]) body{background:
+  radial-gradient(1100px 600px at 12% -8%,rgba(56,189,248,.16),transparent 60%),
+  radial-gradient(900px 520px at 100% 0%,rgba(167,139,250,.14),transparent 60%),
+  radial-gradient(800px 700px at 50% 115%,rgba(34,211,238,.07),transparent 60%),#070b14;
+  background-attachment:fixed}
+:root[data-tema="chiaro"] body{background:
+  radial-gradient(1000px 520px at 10% -10%,rgba(14,165,233,.10),transparent 60%),
+  radial-gradient(900px 500px at 100% 0%,rgba(139,92,246,.08),transparent 60%),#f6f8fb;
+  background-attachment:fixed}
+
+/* testata: titolo con gradiente, nav a capsule di vetro */
+header{border-bottom:0;margin-bottom:8px}
+h1 .dot{background:var(--grad);box-shadow:0 0 0 4px rgba(56,189,248,.12),0 0 18px rgba(56,189,248,.6);
+  animation:dz-pulse 2.8s ease-in-out infinite}
+@keyframes dz-pulse{50%{box-shadow:0 0 0 7px rgba(56,189,248,.04),0 0 26px rgba(129,140,248,.7)}}
+nav{gap:8px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;
+  width:max-content;max-width:100%;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--ombra)}
+nav button{border:0;background:transparent;padding:9px 16px;font-weight:550;transition:background .2s,color .2s,transform .2s}
+nav button:hover{background:var(--hov);color:var(--tx)}
+nav button.on{background:var(--grad);color:#fff;border:0;box-shadow:0 6px 18px -6px rgba(99,102,241,.75)}
+nav button.spente{border:1px dashed var(--line)}
+@media(max-width:860px){nav{border-radius:18px;width:auto}}
+
+/* selettori segmentati: pastiglia piena col gradiente */
+.seg{border-radius:12px;padding:3px;gap:2px;background:var(--panel);backdrop-filter:blur(12px)}
+.seg button{border:0;border-radius:9px;transition:background .2s,color .2s}
+.seg button.on{background:var(--grad);color:#fff;box-shadow:0 4px 14px -6px rgba(99,102,241,.8)}
+.cal{border-radius:12px;backdrop-filter:blur(12px)}
+.cal button,.btn{border-radius:10px;transition:border-color .2s,box-shadow .2s,transform .15s}
+.btn:hover,.cal button:hover{box-shadow:0 0 0 3px rgba(56,189,248,.14)}
+.btn:active{transform:translateY(1px)}
+select,input[type=text],input[type=number],input[type=date]{border-radius:10px!important}
+select:focus,input:focus{outline:none;border-color:var(--acc)!important;box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+
+/* superfici di vetro */
+.card,.sez,.dt,.pbar{border-radius:var(--r);box-shadow:var(--ombra);
+  backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%)}
+.card{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s}
+.card:hover{border-color:rgba(56,189,248,.28);box-shadow:var(--ombra),0 0 0 1px rgba(56,189,248,.08),0 18px 40px -20px rgba(56,189,248,.35)}
+.card h3{font-size:13.5px;color:var(--tx);letter-spacing:-.1px}
+
+/* KPI: filo di luce in alto, numero grande col gradiente, ingresso a cascata */
+.kpi{position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--grad);opacity:.9}
+.kpi::after{content:"";position:absolute;right:-40px;top:-40px;width:120px;height:120px;border-radius:50%;
+  background:radial-gradient(circle,rgba(129,140,248,.22),transparent 70%);pointer-events:none}
+.kpi .lab{font-weight:600;letter-spacing:.8px;font-size:11px}
+.kpi .val{font-size:32px;font-weight:750;letter-spacing:-1.2px;background:var(--grad);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.kpi .val .dn,.kpi .val .up{-webkit-text-fill-color:currentColor}
+.kpi:hover{transform:translateY(-3px)}
+@keyframes dz-su{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes dz-in{from{opacity:0}to{opacity:1}}
+section.on{animation:dz-in .35s ease-out both}
+section.on .grid>.card{animation:dz-su .55s cubic-bezier(.2,.8,.2,1) both}
+section.on .grid>.card:nth-child(2){animation-delay:.06s}
+section.on .grid>.card:nth-child(3){animation-delay:.12s}
+section.on .grid>.card:nth-child(4){animation-delay:.18s}
+.up{color:var(--ok)}.dn{color:var(--bad)}
+
+/* titoli di sezione */
+.sh{font-size:21px;font-weight:750;letter-spacing:-.5px}
+.mod{background:rgba(56,189,248,.1);border-color:rgba(56,189,248,.25);color:var(--acc);border-radius:999px}
+.sez>summary{border-radius:var(--r)}
+.sez[open]>summary{border-radius:var(--r) var(--r) 0 0}
+.sez-f{background:var(--grad);box-shadow:0 4px 14px -4px rgba(99,102,241,.7)}
+.sez-f::before{border-color:#fff}
+
+/* tabelle: righe ariose, intestazione con filo gradiente */
+@media(min-width:861px){table.rsp thead th{box-shadow:inset 0 -2px 0 rgba(56,189,248,.55)}}
+tbody tr td{transition:background .15s}
+.pill{border-radius:999px;padding:3px 10px;letter-spacing:.2px}
+
+/* barre: volume "3D" (luce in alto, ombra sotto, riflesso che scorre) */
+.mini,.ibar{height:8px;border-radius:999px;background:var(--traccia);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.mini i,.ibar span{position:relative;overflow:hidden;border-radius:999px;
+  background-image:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0) 55%,rgba(0,0,0,.25))!important;
+  box-shadow:0 2px 8px -2px currentColor;animation:dz-cresce .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
+.mini i:not([style*="background:#"]):not([style*="background: #"]){background-color:var(--acc)}
+@keyframes dz-cresce{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* bande e avvisi */
+.demo.reale{background:linear-gradient(90deg,rgba(16,185,129,.16),rgba(56,189,248,.12));
+  border-bottom:1px solid rgba(52,211,153,.25);backdrop-filter:blur(10px)}
+.note,.gapb{border-radius:14px}
+.tema{backdrop-filter:blur(10px)}
+
+/* barre di scorrimento sottili */
+*{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.3) transparent}
+
+@media(max-width:640px){.kpi .val{font-size:27px}.sh{font-size:18px}nav button{padding:8px 12px}}
+@media (prefers-reduced-motion:reduce){
+  section.on,section.on .grid>.card,.mini i,.ibar span,h1 .dot{animation:none!important}
+  .card,.kpi{transition:none}.kpi:hover{transform:none}}
 </style>
 </head>
 <body>
