@@ -805,13 +805,64 @@ section.on>.sh:first-child{font-size:15px;font-weight:700;color:var(--tx2);margi
 #al-att-box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 18px}
 #al-att-box .seg{display:inline-flex}
 header{padding-bottom:18px;margin-bottom:22px;border-bottom:1px solid var(--line)}
-/* Articoli: i livelli dell'albero si distinguono a vista. Macro = fascia piena, categoria = riga
-   marcata, il resto rientra. */
-.mt.mt-m{background:var(--panel2);border:1px solid var(--line);border-left:4px solid transparent;
-  border-image:var(--grad) 1;border-radius:10px;padding:12px 14px;font-weight:700}
-details[open]>.mt.mt-m{border-bottom-color:transparent}
-.mt.mt-c{font-weight:600;padding:10px 12px}
-.mt.mt-s,.mt.mt-g,.mt.mt-z{color:var(--tx2)}
+/* ALBERO MERCEOLOGICO (D-112, Gestalt). Ogni livello ha UN aspetto solo (somiglianza):
+   - macro = riquadro chiuso e pieno (regione comune): tutto cio' che gli appartiene sta dentro;
+   - categoria = riquadro piu' chiaro dentro la macro, con pallino colore;
+   - sottocategoria / gruppo / zona = righe rientrate su una linea guida verticale (continuita').
+   Lo spazio fra due macro e' molto piu' grande di quello fra le righe di una macro (vicinanza).
+   Le cifre stanno tutte a 24px dal bordo destro, a ogni livello: la colonna degli euro e' una. */
+details.lv-m{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-top:18px;
+  overflow:hidden;box-shadow:0 6px 22px rgba(0,0,0,.18)}
+details.lv-m[open]{padding-bottom:12px}
+details.lv-m>summary.mt-m{position:relative;padding:16px 24px 16px 22px;font-size:16px;font-weight:700;
+  border:0;border-radius:0;background:linear-gradient(90deg,rgba(56,189,248,.10),rgba(168,85,247,.06) 60%,transparent)}
+details.lv-m>summary.mt-m::after{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--grad)}
+details.lv-m[open]>summary.mt-m{border-bottom:1px solid var(--line)}
+details.lv-m.lv-nc>summary.mt-m{background:linear-gradient(90deg,rgba(248,81,73,.12),transparent 60%)}
+details.lv-m.lv-nc>summary.mt-m::after{background:var(--bad)}
+details.lv-m>summary.mt-m .mt-e{font-size:17px}
+
+details.lv-c{margin:10px 10px 0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+details.lv-c[open]{padding-bottom:8px}
+details.lv-c>summary.mt-c{padding:12px 14px 12px 14px;font-size:14.5px;font-weight:600;border:0;border-radius:0}
+details.lv-c[open]>summary.mt-c{border-bottom:1px dashed var(--line)}
+details.lv-c>summary.mt-c>span:first-child::after{content:none}
+details.lv-c>summary.mt-c>span:first-child b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;
+  background:var(--grad);margin-right:9px;vertical-align:1px}
+details.lv-c.lv-nc>summary.mt-c>span:first-child b::before{background:var(--bad)}
+
+details.lv-s,details.lv-g,details.lv-z{margin:0;border-left:2px solid var(--line)}
+details.lv-c>details.lv-s{margin:6px 0 0 22px}
+details.lv-s>details.lv-g,details.lv-g>details.lv-z{margin:2px 0 0 18px}
+details.lv-s[open],details.lv-g[open]{border-left-color:var(--bordo-h)}
+summary.mt-s,summary.mt-g,summary.mt-z{border:0;border-radius:0 8px 8px 0;padding:8px 14px 8px 12px}
+summary.mt-s{font-size:13.5px;font-weight:600;color:var(--tx)}
+summary.mt-g{font-size:13px;color:var(--tx2)}
+summary.mt-z{font-size:12.5px;color:var(--tx2)}
+/* etichetta del livello davanti al nome: si legge DOVE si e' senza contare i rientri */
+.mt>span:first-child::after{font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--tx3);margin-left:10px;vertical-align:1px}
+.mt-m>span:first-child::after{content:"macro"}
+.mt-s>span:first-child::after{content:"sottocategoria"}
+.mt-g>span:first-child::after{content:"gruppo"}
+.mt-z>span:first-child::after{content:"zona"}
+details.lv-c>summary.mt-c>span:first-child::after{content:"categoria";font-size:9.5px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--tx3);margin-left:10px}
+/* zebra solo sulle righe dei livelli bassi: macro e categoria hanno gia' la loro superficie */
+.mt.mt-m.z1,.mt.mt-c.z1{background:inherit}
+details.lv-m>summary.mt-m.z1{background:linear-gradient(90deg,rgba(56,189,248,.10),rgba(168,85,247,.06) 60%,transparent)}
+details.lv-c>summary.mt-c.z1{background:transparent}
+summary.mt-s:hover,summary.mt-g:hover,summary.mt-z:hover,details.lv-c>summary.mt-c:hover{background:var(--hov);box-shadow:none}
+details.lv-m>summary.mt-m:hover{box-shadow:none;filter:brightness(1.08)}
+.lv table{margin:6px 14px 8px 12px;width:calc(100% - 26px)}
+@media(max-width:720px){
+  details.lv-m>summary.mt-m{padding:14px 16px 14px 18px}
+  details.lv-c{margin:8px 6px 0}
+  details.lv-c>details.lv-s{margin-left:12px}
+  details.lv-s>details.lv-g,details.lv-g>details.lv-z{margin-left:10px}
+  .mt>span:first-child::after,details.lv-c>summary.mt-c>span:first-child::after{display:block;margin:2px 0 0}
+  .lv table{margin:6px 6px 8px 6px;width:calc(100% - 12px)}
+}
 .nav-apri{display:none}
 @media(max-width:860px){
   .nav-apri{display:flex!important;width:100%;justify-content:space-between;align-items:center;

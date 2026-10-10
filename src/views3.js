@@ -364,24 +364,23 @@ function merceoBlock(r) {
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
        della riga e, su uno schermo largo, l'occhio saltava di riga: ogni riga ha il suo bordo e
        le righe VISIBILI hanno colori alterni (zebraAlbero, 03/10, richiesta del cliente). */
-    h += "<details data-macro='" + esc(m.k) + "' style='margin-top:12px'>"
-      + "<summary class='mt mt-m' style='font-size:15px'>"
+    h += "<details class='lv lv-m" + (ncM ? " lv-nc" : "") + "' data-macro='" + esc(m.k) + "'>"
+      + "<summary class='mt mt-m'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b></span>"
       + cifreMt(m.qta, m.tot, tot, "del totale") + "</summary>";
 
     for (const c of m.cats) {
       const nc = c.k === "Non classificato";
-      const col = nc ? "var(--bad)" : "var(--acc)";
-      h += "<details data-cat='" + esc(c.k) + "' style='margin:10px 0 0 8px;border-left:2px solid " + col + ";padding-left:10px'>"
+      h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + "' data-cat='" + esc(c.k) + "'>"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b></span>"
         + cifreMt(c.qta, c.tot, m.tot, "della macro") + "</summary>";
 
       for (const s of c.subs) {
-        h += "<details data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "' style='margin:8px 0 0 6px'>"
-          + "<summary class='mt mt-s' style='font-size:13px'>"
+        h += "<details class='lv lv-s' data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "'>"
+          + "<summary class='mt mt-s'>"
           + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span>"
           + cifreMt(s.qta, s.tot, c.tot, "della categoria") + "</summary>";
 
@@ -394,16 +393,16 @@ function merceoBlock(r) {
           const nome = g.k == null ? "(senza gruppo)" : g.k;
           const em = g.k == null ? "❓" : M.emoGrp(g.k);
           h += "<details data-grp='" + esc(nome) + "' data-grp-sub='" + esc(s.k) + "' data-grp-cat='" + esc(c.k) + "'"
-            + " style='margin:6px 0 0 14px'>"
-            + "<summary class='mt mt-g' style='font-size:12.5px'>"
+            + " class='lv lv-g'>"
+            + "<summary class='mt mt-g'>"
             + "<span>" + esc((em ? em + " " : "") + nome) + "</span>"
             + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
           if (!g.zone.length) { h += refTbl(g.refs) + "</details>"; continue; }
           for (const z of g.zone) {
-            h += "<details data-zona='" + esc(z.k) + "' style='margin:6px 0 0 14px'>"
-              + "<summary class='mt mt-z' style='font-size:12px'>"
+            h += "<details class='lv lv-z' data-zona='" + esc(z.k) + "'>"
+              + "<summary class='mt mt-z'>"
               + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : "📍 ") + esc(z.k) + "</span>"
               + cifreMt(z.qta, z.tot, g.tot, "del gruppo") + "</summary>"
               + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
@@ -420,10 +419,10 @@ function merceoBlock(r) {
   /* Nessuna riga Non classificato nel periodo, ma prodotti senza unita' si': la categoria si
      apre lo stesso, con la sola sottocategoria di lavoro e nessun importo da sommare. */
   if (!ncFatto && senzaUm)
-    h += "<details data-macro='" + esc(M.MACRO_NC) + "' style='margin-top:12px'>"
-      + "<summary class='mt mt-m' style='font-size:15px'><span><b style='color:var(--bad)'>"
+    h += "<details class='lv lv-m lv-nc' data-macro='" + esc(M.MACRO_NC) + "'>"
+      + "<summary class='mt mt-m'><span><b style='color:var(--bad)'>"
       + esc((M.emoMacro(M.MACRO_NC) ? M.emoMacro(M.MACRO_NC) + " " : "") + M.MACRO_NC) + "</b></span><span></span></summary>"
-      + "<details data-cat='Non classificato' style='margin:10px 0 0 8px;border-left:2px solid var(--bad);padding-left:10px'>"
+      + "<details class='lv lv-c lv-nc' data-cat='Non classificato'>"
       + "<summary class='mt mt-c'><span><b style='color:var(--bad)'>"
       + esc((M.emoCat("Non classificato") ? M.emoCat("Non classificato") + " " : "") + "Non classificato")
       + "</b></span><span></span></summary>" + blocUnita(senzaUm) + "</details></details>";
