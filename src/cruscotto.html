@@ -563,6 +563,12 @@ table.bn-t tr.bn-grp td{background:var(--panel);font-size:12.5px;padding-top:12p
 table.bn-t tr.bn-tappe>td{background:var(--panel);padding:8px 12px 12px}
 table.bn-t tr.bn-piu td{background:var(--panel);font-size:12px}
 .pill.bn-mano{background:var(--acc);color:var(--su-acc,#06101d)}
+/* D-116: Articoli, colonna Benchmark. Erano stili in linea ripetuti su ogni riga (un terzo dell'HTML
+   dell'albero); il selettore e' piu' specifico di input[type=text] perche' l'aspetto resti quello */
+input.rb-inp[type=text]{width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);border-radius:4px;
+  font-size:12px;text-align:right;background:var(--panel,#0d1117);color:var(--tx)}
+.p.rb-st{margin-left:4px;font-size:11px}
+.rb-nome{cursor:pointer;text-decoration:underline dotted var(--tx2);text-underline-offset:3px}
 /* D-114: come si conta il cibo (scheda dell'articolo e «Peso da scegliere») */
 .pk{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .pk-h{font-size:11px;font-weight:600;color:var(--tx2);letter-spacing:.04em;margin-bottom:2px}

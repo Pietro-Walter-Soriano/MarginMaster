@@ -2693,3 +2693,95 @@ Poi `_carica` aggancia la barra solo in questa sezione (`agganciaFiltri(dove)`) 
 - Invariati: `check_benchmark` 54, `check_web` 47, `check_peso` 76, `check_unita` 33, `check_confronto` 30, `check_confronto_date` 19, `check_zone` 34, `check_registro` 27, `check_prezzo_max` 10, `check_fornitori` 13, `check_filtri_periodo` 13, `check_albero` 27, `check_preventivi` 121, `check_accessi` 157, `check_apici` 11, `check_rotte` 16, `check_abbattimento` 33, `check_etichetta` 14, `check_match` 112, `check_merceo` 719.
 
 Solo client: contratto `7701f60175bd` e schema invariati, niente da fare sul Pi.
+
+## D-116 · 2026-10-11 · Velocità: meno lavoro ripetuto e meno righe in pagina, nessuna informazione tolta
+**Richiesta.** Walter: «dobbiamo migliorare l'esperienza utente per quanto riguarda la velocità: migliora i punti più pesanti permettendo di ottenere caricamenti più efficienti, senza lag, senza lunghe attese o blocchi. Ovviamente MAI omettere o perdere le informazioni, solo ottimizzarne il caricamento in memoria ove necessario.»
+
+**Come si è misurato, prima di toccare niente.** Banco di prova in `tmp/perf/`, fuori dal repo:
+- guscio e `app.js` serviti come in produzione, `/api/dati` gzip;
+- payload sintetico dimensionato sul reale: 60.435 righe, ~7.000 descrizioni, ~100 fornitori, 1.960 serie del notturno, 23 MB di JSON (2,25 MB gzip);
+- Chrome vero pilotato via DevTools, con profilo CPU e traccia del thread principale, a CPU piena e rallentata 4× (un telefono medio);
+- vecchio e nuovo affiancati in giri alternati, mediana di ogni misura. La macchina è rumorosa: lo stesso trasferimento locale andava da 0,09 a 1,25 s.
+
+**Dove andava il tempo.** Lo dicono profilo e traccia, non ipotesi.
+1. **Intestazioni ferme delle tabelle** (`aggiorna`, views1). A ogni disegno passava tutte le tabelle del documento, anche quelle delle schede nascoste e dei rami chiusi, alternando una misura a una scrittura di stile: il browser rifaceva l'impaginazione a ogni tabella. Costava 1,8 s ad aprire Articoli e da 3,7 a 9 s alla prima ricerca di Alert.
+2. **Troppe righe in pagina.** La ricerca di Alert disegnava tutte le ~2.000 righe di Variazioni e apriva tutte le categorie del Benchmark; Acquisti metteva in tabella tutti i prodotti. Nella traccia erano secondi di Layout e di Recalculate Style, non di JavaScript.
+3. **Formattazione dei numeri.** `toLocaleString` costruiva un formattatore a ogni chiamata: 1,8 s di soli euro nella ricerca.
+4. **Quadranti del Cruscotto.** A ogni fotogramma dell'animazione, per sei quadranti, la tela si riallocava e si rileggeva la sua misura, e cornice, tacche e numeri si ridisegnavano da capo: 0,9 s di fotogrammi proprio all'apertura.
+5. **Avvio.** `/api/dati`, poi `/api/prezzi_base`, poi `/app.js`, in fila.
+6. **Ricalcoli ripetuti.** L'albero di Articoli si rifaceva a ogni ridisegno, a ogni apertura della scheda e per i Preventivi; il nome di ogni fornitore si normalizzava due volte per fattura.
+
+**Decisione.** Ogni punto cambia quanto si calcola e quando, mai cosa si legge. I totali, i conteggi e le ricerche contano sempre tutto, e ogni riga che non è subito in pagina si raggiunge con un clic che dice quante ne mancano.
+- **`aggiorna`.** Guarda solo le tabelle della scheda aperta fuori dai rami chiusi; quando un ramo si apre, il `toggle` lo rimette in coda. Lavora in quattro passate: si misura, si scrive, si rimisura dove serve, si scrive. Al più due impaginazioni per passata invece di una per tabella.
+- **Numeri.** Un `Intl.NumberFormat` per numero di decimali, riusato (`nfmt` in app.js; `eur` e `num` passano da lì). È lo stesso Intl con le stesse opzioni, quindi lo stesso testo carattere per carattere (provato); un valore che non è un numero passa dalla strada di prima. Anche le etichette delle colonne si ripuliscono una volta per tabella, non una per cella (`righeTbl`).
+- **Tutte le variazioni.** La ricerca sceglie sui dati (`agganciaLunga`, `meta` per voce: testo, livelli, somme). Nel tbody vanno le prime 150 che passano, nell'ordine scelto, o tutte con «Mostra tutti i N trovati». Conteggio («300 di 400»), spesa e impatto della vista sommano tutte quelle che passano, e la ricerca unica le conta tutte (`_conta`). Prima alla prima ricerca si disegnavano tutte e poi se ne nascondeva la maggior parte. L'ordinamento riordina fra tutte le trovate.
+- **Benchmark.**
+  - Ogni micro-categoria resta sempre elencata con prodotti, spesa e saldo. In una categoria aperta si disegnano al più 200 righe (`BN_CAT_RIGHE`), per spesa; le micro-categorie oltre il tetto hanno «Mostra i N prodotti».
+  - Con la ricerca si aprono da sole le categorie che trovano qualcosa, nell'ordine, finché le righe restano sotto 300 (`BN_APRI_RIGHE`; la prima sempre). Le altre restano chiuse col loro «N di M prodotti», contate nel totale, e un avviso dice quante sono («Trovati in 5 categorie: 1 aperta, le altre 4 si aprono con un clic»).
+  - Le categorie aperte da chi legge restano aperte.
+- **Acquisti.** Le prime 150 righe per spesa e «Mostra tutti i N»; totali e percentuali sopra restano su tutte.
+- **Ricerche digitate.** Partono 180 ms dopo l'ultima lettera (ricerca unica di Alert, barra del Benchmark: `dopoLaDigitazione`), solo quando la digitazione è vera (`isTrusted`). Una ricerca scritta dal codice parte subito: la ricerca unica che riempie le barre, «Vedi in Alert prezzi», i check. La lista sotto la barra del Benchmark segue ogni lettera.
+- **Quadranti.** La misura della tela si fissa una volta per tela, la tela nasce a ogni disegno della vista. Il fondo (cornice, fasce, tacche, numeri, display) si disegna una volta su una tela fuori schermo e si ricopia; a ogni fotogramma si disegnano solo lancetta e riflesso. Il risultato a schermo è identico.
+- **Avvio.** `/app.js` e `/api/prezzi_base` partono insieme a `/api/dati`. Il testo di `/app.js` aspetta in memoria e, quando i dati ci sono, diventa uno `<script>` col nome `/app.js` (sourceURL): negli errori file e righe restano leggibili. Se la richiesta anticipata non va, si torna allo `<script src>` di prima.
+- **Memoria dell'albero.** `merceoAgg` si ricorda per periodo e `_biVer`, quindi si rifà quando cambia una zona, un'unità o un peso scritti a mano. I nomi dei fornitori si normalizzano una volta per nome. Lo stile dei campi Benchmark di Articoli passa dalla riga a una classe (`input.rb-inp[type=text]`, più specifica di `input[type=text]`, quindi stesso aspetto): era un terzo dell'HTML dell'albero.
+
+**Misurato**, vecchio → nuovo, mediana dei giri alternati.
+
+A CPU piena:
+
+| Gesto | Prima | Dopo |
+|---|---|---|
+| Acquisti | 2,1 s | 0,24 s |
+| Ricerca unica di Alert («a») | 2,7 s | 0,39 s |
+| Articoli, prima apertura | 2,3 s | 1,0 s |
+| Articoli, riapertura | 1,4 s | 0,19 s |
+| Scheda dell'articolo | 1,07 s | 0,13 s |
+| Preventivi | 0,93 s | 0,20 s |
+| Conto economico | 0,67 s | 0,13 s |
+| Peso da scegliere | 0,35 s | 0,10 s |
+| Categoria del Benchmark | 0,63 s | 0,43 s |
+
+A CPU 4× (telefono medio):
+
+| Gesto | Prima | Dopo |
+|---|---|---|
+| Ricerca di Alert | 6,2 s | 0,64 s |
+| Articoli | 2,7 s | 0,93 s |
+| Acquisti | 2,6 s | 0,33 s |
+| Categoria del Benchmark | 2,4 s | 0,65 s |
+| Variazioni | 1,5 s | 0,52 s |
+| Scheda dell'articolo | 1,3 s | 0,37 s |
+| Preventivi | 0,51 s | 0,16 s |
+
+Avvio con 300 ms di rete per risposta (Vercel è negli Stati Uniti): da 2,5 a 1,9 s.
+
+**Alternative scartate.**
+1. **Leggere il payload in un Web Worker.** L'oggetto tornerebbe al thread principale per copia strutturata, e la si pagherebbe lì.
+2. **Una finestra più corta all'avvio.** Nasconde metà dello storico, che è ciò che il cliente ha comprato (boot.js).
+3. **Scorrimento virtuale delle tabelle.** Cambia la tabella, la stampa e la ricerca del browser; 150 righe con «Mostra tutti» e il conteggio esatto fanno lo stesso lavoro senza toccarle.
+4. **Mettere `/app.js` nella cache del browser.** Il `no-store` è una scelta di sicurezza del gate e resta.
+5. **Disegnare i rami di Articoli solo all'apertura, adesso.** È il guadagno che resta, ma ordinamento A→Z, filtro per fornitore, filtro per categoria, ricerca per livelli e le liste di zone, unità e pesi lavorano sull'albero intero: è un passo a sé, da fare con calma.
+
+**Limiti noti.**
+1. Articoli alla prima apertura costruisce ancora l'albero intero, rami chiusi compresi: 0,9 s su un telefono medio.
+2. «Mostra tutti» mette in pagina tutte le righe: lo chiede chi legge.
+3. Una tabella in un ramo chiuso si rimisura quando il ramo si apre.
+4. Allargare la finestra durante gli 0,9 s dell'animazione dei quadranti lascia la misura iniziale fino al prossimo disegno, come già accadeva finita l'animazione.
+5. Misurato su dati sintetici dimensionati sul reale, non sul payload vero (VS Code non lo ha).
+
+**Prova.**
+- `check_veloce.js` 25/25 (nuovo):
+  - numeri uguali a `toLocaleString`;
+  - albero ricordato e rifatto dopo una scelta;
+  - Acquisti 150 righe e tutte, totali fermi;
+  - Variazioni: 150 righe, «300 di 400», spesa esatta, «Mostra tutti i 300 trovati», ordinamento fra tutte, ricerca unica che conta 300;
+  - Benchmark: 8 micro-categorie elencate, 200 righe, 3 «Mostra i 40 prodotti», ricerca larga con una categoria aperta, l'avviso e 520 contate;
+  - ricerca digitata che aspetta;
+  - quadranti: 6 misure per 6 tele e il fondo ricopiato;
+  - intestazioni ferme che misurano solo le tabelle viste;
+  - avvio in parallelo, col ritorno allo `<script src>`.
+- `check_accessi` 157: il finto canvas del test ha `drawImage`.
+- Invariati: `check_alert_filtri` 38, `check_documenti` 57, `check_benchmark` 54, `check_web` 47, `check_peso` 76, `check_unita` 33, `check_fornitori` 13, `check_prezzo_max` 10, `check_confronto` 30, `check_confronto_date` 19, `check_zone` 34, `check_registro` 27, `check_filtri_periodo` 13, `check_albero` 27, `check_preventivi` 121, `check_apici` 11, `check_rotte` 16, `check_abbattimento` 33, `check_etichetta` 14, `check_match` 112, `check_merceo` 719.
+- Screenshot in Chrome di Acquisti, Variazioni, Benchmark, ricerca larga, Articoli e Cruscotto.
+
+Solo client: contratto `7701f60175bd` e schema invariati, niente da fare sul Pi.

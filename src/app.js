@@ -12,10 +12,21 @@ const SESS = window.MEDUZA_SESSIONE || null;
 const puo = p => SESS ? !!(SESS.permessi && SESS.permessi[p] === true) : p !== "accessi";
 
 /* ---------------------------------------------------------------- utils */
-const eur = (n, dec) => (n == null || isNaN(n) ? "—" :
-  n.toLocaleString("it-IT", { minimumFractionDigits: dec ?? 0, maximumFractionDigits: dec ?? 0 }) + " €");
-const num = (n, dec) => (n == null || isNaN(n) ? "—" :
-  n.toLocaleString("it-IT", { minimumFractionDigits: dec ?? 0, maximumFractionDigits: dec ?? 0 }));
+/* UN FORMATTATORE PER NUMERO DI DECIMALI, RIUSATO. `toLocaleString(locale, opzioni)` ne costruisce uno
+   nuovo a ogni chiamata: misurato in Chrome su 60.000 righe, la ricerca in Alert passava 1,8 s solo a
+   scrivere euro e numeri. Stesso Intl.NumberFormat, stesse opzioni: stessa stringa, carattere per
+   carattere. Un valore che non e' un numero (una stringa) passa dalla strada di prima, che lo lascia
+   com'e'. */
+const _nf = new Map();
+function nfmt(n, min, max) {
+  if (typeof n !== "number") return n.toLocaleString("it-IT", { minimumFractionDigits: min, maximumFractionDigits: max });
+  const k = min * 100 + max;
+  let f = _nf.get(k);
+  if (!f) _nf.set(k, f = new Intl.NumberFormat("it-IT", { minimumFractionDigits: min, maximumFractionDigits: max }));
+  return f.format(n);
+}
+const eur = (n, dec) => (n == null || isNaN(n) ? "—" : nfmt(n, dec ?? 0, dec ?? 0) + " €");
+const num = (n, dec) => (n == null || isNaN(n) ? "—" : nfmt(n, dec ?? 0, dec ?? 0));
 const pct = (n, dec) => (n == null || isNaN(n) ? "—" : num(n, dec ?? 1) + "%");
 const kEur = n => Math.abs(n) >= 1000 ? num(n / 1000, 1) + "k €" : eur(n);
 /* Escape anche degli apici (09/10, D-109). Prima toccava solo & < >, ma le viste lo usano anche DENTRO
@@ -1190,7 +1201,20 @@ function qtaDi(qum) {
     .sort((a, b) => (a.unita === UM_ND) - (b.unita === UM_ND) || b.n - a.n);
 }
 
+/* L'albero del periodo si calcola una volta e si ricorda finche' non cambiano il periodo o una zona,
+   un'unita' o un peso scritti a mano (`_biVer`, D-116): lo chiedono Articoli a ogni ridisegno (ogni
+   benchmark salvato ridisegna), la scheda dell'articolo per ritrovarlo e i Preventivi, e misurato
+   in Chrome su 60.000 righe costava 150 ms a volta. Chi lo legge non lo modifica: `indiceArticoli`
+   riscrive solo la posizione `_i`, sempre la stessa per lo stesso albero. */
+let _maCache = null;
 function merceoAgg(w) {
+  const ck = w.from + "|" + w.to + "|" + _biVer;
+  if (_maCache && _maCache.ck === ck) return _maCache.v;
+  const v = merceoAggCalcola(w);
+  _maCache = { ck, v };
+  return v;
+}
+function merceoAggCalcola(w) {
   const cats = {};
   for (const r of righeIn(w)) {
     const ck = r.categoria || "Non classificato";
@@ -1519,7 +1543,7 @@ function serieMese(nMax) {
   return { ms, labels: ms.map(ymLabel), fatt, mat, cop, fissi: ms.map(() => fissiTot) };
 }
 
-window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
+window.MEDUZA = { D, SESS, puo, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
   range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,

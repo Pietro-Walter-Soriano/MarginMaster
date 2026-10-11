@@ -217,7 +217,7 @@ function caricaUnita(card, coppie) {
     return { c: [esc(x.descrizione), esc(x.fornitore || "n/d"),
       "<span class='p sm'>" + esc((M.emoCat(x.categoria) ? M.emoCat(x.categoria) + " " : "") + x.categoria
         + (x.sottocategoria ? " › " + x.sottocategoria : "")) + "</span>",
-      num(x.n) + " rig" + (x.n === 1 ? "a" : "he") + " · qtà " + x.qty.toLocaleString("it-IT", { maximumFractionDigits: 2 })
+      num(x.n) + " rig" + (x.n === 1 ? "a" : "he") + " · qtà " + M.nfmt(x.qty, 0, 2)
         + " · " + eur(x.tot) + "<div class='p sm'>ultima " + esc(dIT(x.ultima)) + "</div>",
       "<select data-ui='" + i + "'" + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
         + " style='font:inherit;font-size:12px'>" + opz + "</select>"
@@ -1566,7 +1566,7 @@ function schedaArticolo(x, K) {
       const X = i => pl + (n === 1 ? iw / 2 : i * iw / (n - 1));
       const Y = v => pt + ih - (v - vmin) / (vmax - vmin) * ih;
 
-      const f3 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+      const f3 = v => M.nfmt(v, 3, 3);
       /* Tutto il disegno sta in dipingi(): al cambio di tema la testata richiama
          canvas.__ridisegna e il grafico riprende i colori nuovi senza rifare la scheda.
          Scala, X/Y e tooltip non dipendono dal tema e restano fuori. Assegnare la
@@ -1732,8 +1732,9 @@ function contestoScheda() {
   return (_ctxScheda = { res, inner: document.getElementById(id + "-inner"), id, chiudi });
 }
 /* Apre la scheda di un articolo da fuori: { prodotto, fornitore, unita } (il nome e' quello della
-   referenza, come in Articoli). L'indice si rifa' sul periodo scelto a ogni apertura: una sola
-   passata, e segue zone e unita' scritte a mano. false = l'articolo nel periodo non c'e'. */
+   referenza, come in Articoli). L'albero del periodo viene dalla memoria di merceoAgg (D-116), che
+   segue zone, unita' e pesi scritti a mano; l'indice e' una passata sulle referenze. false =
+   l'articolo nel periodo non c'e'. */
 window.MEDUZA_APRI_ARTICOLO = function (q) {
   const ind = indiceArticoli(M.merceoPerMacro(M.merceoAgg(M.range(0))));
   const N = v => String(v == null ? "" : v).toUpperCase();
@@ -1757,7 +1758,7 @@ function fattureArticolo(px, umPx, canId) {
   rr.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0)
     || String(a.fornitore).localeCompare(String(b.fornitore)));
   const nFatt = new Set(rr.map(r => r.sdi || r.num || r.data + r.fornitore)).size;
-  const f3 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const f3 = v => M.nfmt(v, 3, 3);
   const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "");
   return "<details id='" + canId + "-ff' class='dt' style='margin-top:10px'>"
     + "<summary>Fatture di questo articolo nel periodo · " + num(rr.length)
@@ -1785,7 +1786,7 @@ function fattureArticolo(px, umPx, canId) {
    invece di tacerle. Stringa vuota se la riga non ha quantita'. */
 function qtaTxt(qta) {
   if (!qta || !qta.length) return "";
-  const f = q => q.n.toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " "
+  const f = q => M.nfmt(q.n, 0, 1) + " "
     + (q.unita === M.UM_ND ? "senza unità" : q.unita.toLowerCase());
   return esc(qta.slice(0, 3).map(f).join(" + ") + (qta.length > 3 ? " + altre unità" : ""));
 }
@@ -1854,18 +1855,17 @@ function refTbl(refs, zc) {
         : "Benchmark: prezzo unitario (\u20ac) scritto a mano. Sola lettura per il tuo livello.")
       + (auto ? " Vuoto vale l\u2019automatico: il prezzo pi\u00f9 basso pagato nel periodo fra i fornitori ("
         + escA(auto.f) + ", " + escA(dIT(auto.d)) + ")." : "") + "'"
-      + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"
-      + "border-radius:4px;font-size:12px;text-align:right;background:var(--panel,#0d1117);"
-      + "color:var(--tx)'>"
-      + "<span class='p sm' id='" + inpId + "-st' style='margin-left:4px;font-size:11px'></span>";
+      /* lo stile sta nella classe (cruscotto.html, .rb-inp): ripetuto in linea su migliaia di righe era
+         un terzo dell'HTML di Articoli da leggere a ogni apertura (D-116) */
+      + " class='rb-inp'>"
+      + "<span class='p sm rb-st' id='" + inpId + "-st'></span>";
     return {
       rowAttr: "data-sort-nome='" + esc(x.k.toUpperCase()) + "'"
         + " data-sort-forn='" + esc(forn.toUpperCase()) + "'"
         + " data-sort-spesa='" + (x.tot || 0) + "'"
         + (x._i != null ? " data-i='" + x._i + "'" : ""),
       c: [
-        "<span data-ref-k='" + esc(k) + "' style='cursor:pointer;text-decoration:underline "
-        + "dotted var(--tx2);text-underline-offset:3px' title='Clicca per i dettagli'>"
+        "<span data-ref-k='" + esc(k) + "' class='rb-nome' title='Clicca per i dettagli'>"
         + esc(x.k) + "</span>" + selZona(x, zc),
         forn ? "<span class='p' style='font-size:12px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",

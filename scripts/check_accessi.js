@@ -635,6 +635,7 @@ async function modoLocale() {
             closePath() {}, save() {}, restore() {}, translate() {}, rotate() {},
             measureText: () => ({ width: 10 }), setLineDash() {}, roundRect() {},
             setTransform() {}, clearRect() {}, createRadialGradient: () => ({ addColorStop() {} }),
+            drawImage() {},           // il fondo dei quadranti si ricopia da una tela fuori schermo (D-116)
           });
           w.confirm = () => true;
           w.prompt = () => null;

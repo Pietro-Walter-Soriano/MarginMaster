@@ -58,14 +58,19 @@ function tbl(head, rows, cls) {
    * da qui vale per tutte (23 nel cruscotto) senza toccarle una a una. */
   return "<div class='tw'><table class='rsp " + (cls || "") + "'><thead><tr>"
     + head.map(h => "<th data-lab=\"" + etich(h) + "\">" + h + "</th>").join("") + "</tr></thead><tbody>"
-    + (rows.length ? rows.map(r => "<tr"
-        + (r._cls    ? " class='" + r._cls + "'"  : "")
-        + (r.rowAttr ? " " + r.rowAttr            : "")
-        + ">"
-        + r.c.map((c, i) => "<td data-lab=\"" + etich(head[i] == null ? "" : head[i]) + "\">"
-            + c + "</td>").join("") + "</tr>").join("")
+    + (rows.length ? righeTbl(head, rows)
       : "<tr><td colspan='" + head.length + "' class='p'>Nessun dato nel periodo</td></tr>")
     + "</tbody></table></div>";
+}
+/* Le sole righe, per chi le ridisegna dentro un tbody gia' in pagina (le tabelle lunghe di Alert). Le
+   etichette delle colonne si ripuliscono una volta per tabella, non una per cella (D-116). */
+function righeTbl(head, rows) {
+  const lab = head.map(h => etich(h == null ? "" : h));
+  return rows.map(r => "<tr"
+    + (r._cls    ? " class='" + r._cls + "'"  : "")
+    + (r.rowAttr ? " " + r.rowAttr            : "")
+    + ">"
+    + r.c.map((c, i) => "<td data-lab=\"" + (lab[i] == null ? "" : lab[i]) + "\">" + c + "</td>").join("") + "</tr>").join("");
 }
 V._card = card; V._canvasCard = canvasCard; V._tbl = tbl;
 
@@ -127,36 +132,54 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
     const sm = sez.querySelector(":scope>summary, :scope>.sez-h"), f = sez.querySelector("[data-fisso]");
     return barra + (sm ? sm.offsetHeight : 0) + (f && !f.contains(t) ? f.offsetHeight : 0);
   }
+  /* SOLO CIO' CHE SI VEDE, E PRIMA TUTTE LE LETTURE POI TUTTE LE SCRITTURE (11/10, D-116). Prima si
+     passavano tutte le tabelle del documento — anche quelle delle schede nascoste e dei rami chiusi di
+     Articoli, centinaia — e per ognuna si alternava una misura (offsetWidth, getBoundingClientRect) a
+     una scrittura di stile: ogni misura dopo una scrittura obbliga il browser a rifare l'impaginazione.
+     Misurato in Chrome con «Tutto»: 1,8 s ad aprire Articoli, 3,7 s alla prima ricerca di Alert. Ora
+     le tabelle sono quelle della scheda aperta fuori dai <details> chiusi (una tabella nascosta non ha
+     niente da tenere fermo; quando si apre, il "toggle" rimette in coda la passata), e le passate sono
+     quattro: si misura, si scrive, si rimisura dove serve, si scrive. Al piu' due impaginazioni. */
+  const visibile = el => !el.closest("details:not([open])");
   function aggiorna() {
     inCoda = false;
     const b = document.getElementById("mdz-barra");
     const barra = b ? b.getBoundingClientRect().bottom : 0;
-    const px = Math.max(0, barra) + "px";
-    if (document.documentElement.style.getPropertyValue("--mdz-barra") !== px)
-      document.documentElement.style.setProperty("--mdz-barra", px);
-    for (const f of document.querySelectorAll(".sez[open] [data-fisso], .sez-fissa [data-fisso]")) {
-      const sm = f.closest(".sez").querySelector(":scope>summary, :scope>.sez-h");
-      const top = (Math.max(0, barra) + (sm ? sm.offsetHeight : 0)) + "px";
-      if (f.style.top !== top) f.style.top = top;
-    }
-    const vh = window.innerHeight;
-    for (const t of document.querySelectorAll("table.rsp")) {
-      if (!t.tHead) continue;
+    const bar0 = Math.max(0, barra);
+    const qui = document.querySelector("section.on") || document;
+    const fissi = [...qui.querySelectorAll(".sez[open] [data-fisso], .sez-fissa [data-fisso]")].filter(visibile)
+      .map(f => { const sm = f.closest(".sez").querySelector(":scope>summary, :scope>.sez-h");
+        return [f, (bar0 + (sm ? sm.offsetHeight : 0)) + "px"]; });
+    /* 1. misure di larghezza: la tabella sta nella sua colonna? */
+    const tab = [];
+    for (const t of qui.querySelectorAll("table.rsp")) {
+      if (!t.tHead || !visibile(t)) continue;
       /* Tabella che sta nella sua larghezza (06/10): lo scorrimento laterale non serve, `.tw`
          torna `overflow:visible` e l'intestazione e' `sticky` vera, mossa dal browser senza
          il frame di ritardo del translateY (che "laggava"). Il translateY resta solo per le
          tabelle piu' larghe dello schermo, dove `.tw` deve scorrere di lato. */
       const tw = t.parentElement && t.parentElement.closest(".tw");
       const ferma = !!(largo.matches && tw && t.offsetWidth <= tw.clientWidth + 1);
-      if (tw && tw.classList.contains("tw-ferma") !== ferma) tw.classList.toggle("tw-ferma", ferma);
-      if (ferma) {
-        giu(t, 0);
-        const top = lineaFissa(t, Math.max(0, barra)) + "px";
-        if (t.style.getPropertyValue("--th-top") !== top) t.style.setProperty("--th-top", top);
-        continue;
+      tab.push({ t, tw, ferma, top: ferma ? lineaFissa(t, bar0) + "px" : null });
+    }
+    /* 2. scritture */
+    const px = bar0 + "px";
+    if (document.documentElement.style.getPropertyValue("--mdz-barra") !== px)
+      document.documentElement.style.setProperty("--mdz-barra", px);
+    for (const [f, top] of fissi) if (f.style.top !== top) f.style.top = top;
+    for (const x of tab) {
+      if (x.tw && x.tw.classList.contains("tw-ferma") !== x.ferma) x.tw.classList.toggle("tw-ferma", x.ferma);
+      if (x.ferma) {
+        giu(x.t, 0);
+        if (x.t.style.getPropertyValue("--th-top") !== x.top) x.t.style.setProperty("--th-top", x.top);
       }
-      const r = t.getBoundingClientRect();
-      if (!largo.matches || r.bottom < 0 || r.top > vh || !r.height) { giu(t, 0); continue; }
+    }
+    /* 3. le tabelle larghe: dove sono rispetto a cio' che resta fermo in alto */
+    const vh = window.innerHeight, sposta = [];
+    for (const x of tab) {
+      if (x.ferma) continue;
+      const t = x.t, r = t.getBoundingClientRect();
+      if (!largo.matches || r.bottom < 0 || r.top > vh || !r.height) { sposta.push([t, 0]); continue; }
       let linea = barra;
       const sez = t.closest(".sez[open], .sez-fissa");
       if (sez) {
@@ -165,8 +188,10 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
         const f = sez.querySelector("[data-fisso]");
         if (f && !f.contains(t)) linea = Math.max(linea, f.getBoundingClientRect().bottom);
       }
-      giu(t, Math.round(Math.max(0, Math.min(linea - r.top, r.height - t.tHead.offsetHeight))));
+      sposta.push([t, Math.round(Math.max(0, Math.min(linea - r.top, r.height - t.tHead.offsetHeight)))]);
     }
+    /* 4. scritture */
+    for (const [t, dy] of sposta) giu(t, dy);
   }
   function coda() { if (!inCoda) { inCoda = true; requestAnimationFrame(aggiorna); } }
   window.addEventListener("scroll", coda, { passive: true });
@@ -367,6 +392,7 @@ V.ricavi = function () {
 
 /* ============================================================== ACQUISTI */
 let A_MODE = "prodotto";
+let A_TUTTI = false;           // Acquisti: tutte le righe o le prime LUNGA_LIM (D-116)
 V.acquisti = function () {
   const k = M.kpis(0), p = M.kpis(1);
   const rg = M.righeIn(k.r), rgP = M.righeIn(p.r);
@@ -394,9 +420,13 @@ V.acquisti = function () {
       "<button data-m='" + m + "'" + (A_MODE === m ? " class='on'" : "") + ">" + m + "</button>").join("")
     + "</div></div>";
 
+  /* Le prime LUNGA_LIM per spesa, tutte con «Mostra tutti» (D-116): raggruppate per prodotto sono
+     migliaia, e la tabella intera pesava in Chrome 4 s ad aprire la scheda. Totali e percentuali sopra
+     restano su tutte. */
+  const visA = A_TUTTI ? list : list.slice(0, LUNGA_LIM);
   h += "<div class='card'>"
     + tbl([A_MODE, "Spesa", "% tot", "Quantità", "Prezzo medio", "Δ prezzo", "Δ spesa", ""],
-        list.map(x => {
+        visA.map(x => {
           const pm = x.qty ? x.tot / x.qty : 0;
           const pv = aggP[x.k], pmP = pv && pv.qty ? pv.tot / pv.qty : null;
           return { c: [esc(x.k), eur(x.tot), pct(tot ? x.tot / tot * 100 : 0),
@@ -405,6 +435,11 @@ V.acquisti = function () {
             A_MODE === "prodotto" ? dlHtml(delta(pm, pmP)) : "<span class='fl'>—</span>",
             dlHtml(delta(x.tot, pv ? pv.tot : null)), bar(x.tot, maxT)] };
         }))
+    + (list.length > LUNGA_LIM ? "<div class='sd sm' style='margin-top:8px'><button id='a-tutti' style='font:inherit;font-size:12px;"
+      + "padding:4px 12px;border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer'>"
+      + (A_TUTTI ? "Mostra solo i primi " + num(LUNGA_LIM) : "Mostra tutti i " + num(list.length)) + "</button> "
+      + (A_TUTTI ? "Si vedono tutti i " + num(list.length) + "." : "Se ne vedono i primi " + num(LUNGA_LIM) + " per spesa, su "
+        + num(list.length) + ".") + "</div>" : "")
     + "</div>";
 
   const s = M.serieMese(14);
@@ -416,6 +451,8 @@ V.acquisti = function () {
     document.querySelectorAll("#a-mode button").forEach(b => b.onclick = () => {
       A_MODE = b.dataset.m; window.MEDUZA_RENDER();
     });
+    const at = document.getElementById("a-tutti");
+    if (at) at.onclick = () => { A_TUTTI = !A_TUTTI; window.MEDUZA_RENDER(); };
     const ss = [{ lab: "Acquisti", v: s.mat, c: "#f778ba" }];
     chart(document.getElementById("c-ac1"), ss, { labels: s.labels, bars: 1 });
     const inc = s.mat.map((m, i) => s.fatt[i] ? m / s.fatt[i] * 100 : 0);
@@ -678,16 +715,13 @@ const VAR_COL = [
   [x => x.prodotto, "txt"], [x => x.fornitore, "txt"], [x => x.prezzo_iniziale], [x => x.prezzo_attuale],
   [x => x.scostamento_pct], [x => (x.storia || []).length || null], [x => x.forniture], [x => x.euro_periodo],
   [x => x.impatto_euro], [null, "no"]];
-/* TABELLE LUNGHE di Alert. Con tutti i prodotti le righe sono migliaia: se ne DISEGNANO le prime
-   LUNGA_LIM nell'ordine scelto, e il resto solo quando serve — la prima ricerca, «Mostra tutti», un
-   ordinamento — poi resta nella tabella, nascosto (data-oltre) finche' non lo si cerca o apre.
-   Misurato: con tutte le righe disegnate subito ogni riga pesava ~1,8 KB di HTML e il ridisegno di
-   Alert si moltiplicava per dieci a ogni cambio di periodo. Ordine e «Mostra tutti» vivono qui,
-   per sezione: cambiando periodo restano. */
+/* TABELLE LUNGHE di Alert. Con tutti i prodotti le righe sono migliaia: in pagina vanno le prime
+   LUNGA_LIM nell'ordine scelto fra quelle che passano la ricerca, tutte con «Mostra tutti», e la
+   ricerca sceglie sui dati (agganciaLunga, D-116). Misurato: con tutte le righe disegnate ogni riga
+   pesava ~1,8 KB di HTML e il ridisegno di Alert si moltiplicava per dieci a ogni cambio di
+   periodo. Ordine e «Mostra tutti» vivono qui, per sezione: cambiando periodo restano. */
 const LUNGA_LIM = 150;
 const LUNGA = { "al-var": { i: 8, dir: -1, tutti: false } };
-const filtroAttivo = id => { const st = AL_FILTRI[id];
-  return !!(st && (st.q || st.cat || (st.liv && LIVELLI.some(l => st.liv[l[0]])))); };
 function ordinaLunga(lista, col, st) {
   const [f, tipo] = col[st.i], d = st.dir;
   if (!f) return lista.slice();
@@ -698,45 +732,66 @@ function ordinaLunga(lista, col, st) {
     return c * d || a.j - b.j;
   }).map(o => o.s);
 }
-/* attributi di riga: la posizione nell'elenco (per riordinare) e «oltre le prime» */
-const attrLunga = (i, st) => " data-vi='" + i + "'" + (i >= LUNGA_LIM ? " data-oltre" + (st.tutti ? "" : " hidden") : "");
-const testoTutti = (st, n) => st.tutti ? "Mostra solo i primi " + num(LUNGA_LIM) : "Mostra tutti i " + num(n) + " prodotti";
-const bottoneTutti = (st, n) => n > LUNGA_LIM
+/* «Mostra tutti»: quante righe ci sono e quante se ne vedono, sempre dette */
+const testoTutti = (st, n, attivo) => st.tutti ? "Mostra solo i primi " + num(LUNGA_LIM)
+  : "Mostra tutti i " + num(n) + (attivo ? " trovati" : " prodotti");
+const bottoneTutti = (st, n, attivo) => n > LUNGA_LIM
   ? "<div class='sd sm' style='margin-top:8px'><button data-lunga-tutti style='font:inherit;font-size:12px;"
     + "padding:4px 12px;border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer'>"
-    + testoTutti(st, n) + "</button> Senza ricerca si vedono i primi " + num(LUNGA_LIM)
-    + " nell'ordine scelto; la ricerca li trova tutti.</div>" : "";
-/* Dopo il render: ricerca, «Mostra tutti» e ordinamento. L = { id, lista, col, riga, head, cls }.
-   Va chiamata DOPO agganciaFiltri(): ne avvolge i gestori. Le righe si SPOSTANO, non si
-   ridisegnano: ricerca e scorrimento restano dove sono. */
+    + testoTutti(st, n, attivo) + "</button> "
+    + (st.tutti ? "Si vedono tutti i " + num(n) + (attivo ? " trovati" : "") + "."
+      : "Se ne vedono i primi " + num(LUNGA_LIM) + " nell'ordine scelto, su " + num(n) + (attivo ? " trovati" : "") + ".")
+    + "</div>" : "";
+/* Dopo il render: ricerca, «Mostra tutti» e ordinamento, SUI DATI (11/10, D-116).
+   L = { id, lista, col, riga, head, cls, meta }; `meta` da' per ogni voce i campi della ricerca
+   (fq testo, fc/fs categoria e sottocategoria, fm/fg/fz macro, micro-categoria e zona, tot/ex le
+   somme). Prima alla prima ricerca si disegnavano TUTTE le righe (fino a 2.000) e poi si
+   nascondevano quelle che non passavano: la pagina restava con migliaia di righe da impaginare,
+   misurato in Chrome 4 s a ogni lettera. Ora la ricerca sceglie fra i dati e nel tbody vanno le
+   prime LUNGA_LIM che passano nell'ordine scelto, o tutte con «Mostra tutti». Conteggio, spesa e
+   impatto della vista contano sempre TUTTE quelle che passano, e la ricerca unica legge `_conta`.
+   Va chiamata DOPO agganciaFiltri(): `applicaFiltro` passa da `box._dati`. */
 function agganciaLunga(L) {
   const sez = document.getElementById(L.id);
   const tab = sez && sez.querySelector("table." + L.cls);
   if (!tab || !tab.tHead || !tab.tBodies[0]) return;
   const st = LUNGA[L.id], tb = tab.tBodies[0];
-  sez.toggleAttribute("data-tutti", st.tutti);
-  const box = sez.querySelector(".al-filtro");
-  const resto = () => {
-    if (tb.rows.length >= L.lista.length) return;
-    const da = tb.rows.length, tpl = document.createElement("template");
-    tpl.innerHTML = tbl(L.head, L.lista.slice(da).map((s, j) => L.riga(s, da + j)));
-    const nuove = [...tpl.content.querySelectorAll("tbody tr")];
-    for (const tr of nuove) tb.appendChild(tr);
+  const box = sez.querySelector(".al-filtro"), piu = sez.querySelector("[data-lunga-piu]");
+  let trovate = L.lista;
+  const disegna = () => {
+    const fs = AL_FILTRI[L.id] || { q: "", cat: "" };
+    const parole = piegaCfr(fs.q).split(/\s+/).filter(Boolean);
+    const cat = fs.cat || "";
+    const c = cat.startsWith("c:") ? cat.slice(2) : cat.startsWith("s:") ? cat.slice(2).split("|")[0] : "";
+    const s = cat.startsWith("s:") ? cat.slice(2).split("|")[1] : "";
+    const liv = fs.liv || {}, livSc = LIVELLI.filter(l => liv[l[0]]);
+    const attivo = !!(parole.length || c || livSc.length);
+    let somT = 0, somE = 0;
+    trovate = L.lista.filter(x => {
+      const m = L.meta.get(x);
+      const ok = parole.every(p => m.fq.indexOf(p) >= 0) && (!c || m.fc === c) && (!s || m.fs === s)
+        && livSc.every(([k, a]) => m[a] === liv[k]);
+      if (ok) { somT += m.tot; somE += m.ex; }
+      return ok;
+    });
+    tb.innerHTML = righeTbl(L.head, (st.tutti ? trovate : trovate.slice(0, LUNGA_LIM)).map(L.riga));
+    if (box) {
+      const som = box.querySelector("[data-vista-som]");
+      if (som) som.innerHTML = attivo && trovate.length ? "· spesa <b>" + eur(somT) + "</b>"
+        + (box.dataset.som ? " · " + esc(box.dataset.som) + " <b class='" + (somE > 0 ? "dn" : "up") + "'>"
+          + (somE > 0 ? "+" : "") + eur(somE) + "</b>" : "") : "";
+      const n = box.querySelector("[data-filtro-n]");
+      if (n) n.textContent = attivo ? trovate.length + " di " + L.lista.length : "";
+      const vuoto = box.nextElementSibling;
+      if (vuoto && vuoto.hasAttribute("data-filtro-vuoto")) vuoto.hidden = !(attivo && !trovate.length);
+    }
+    if (piu) piu.innerHTML = bottoneTutti(st, trovate.length, attivo);
   };
-  if (box) {
-    box._prima = resto;          // la vista per livelli lo chiama prima di filtrare
-    const q = box.querySelector("[data-filtro-q]"), c = box.querySelector("[data-filtro-cat]");
-    const qi = q && q.oninput, ci = c && c.onchange;
-    if (qi) q.oninput = () => { resto(); qi(); };
-    if (ci) c.onchange = () => { resto(); ci(); };
-  }
-  const btn = sez.querySelector("button[data-lunga-tutti]");
-  if (btn) btn.onclick = () => {
-    resto();
+  if (box) { box._dati = disegna; box._conta = () => trovate.length; }
+  if (piu) piu.onclick = e => {
+    if (!e.target.closest || !e.target.closest("button[data-lunga-tutti]")) return;
     st.tutti = !st.tutti;
-    sez.toggleAttribute("data-tutti", st.tutti);
-    btn.textContent = testoTutti(st, L.lista.length);
-    if (box) applicaFiltro(box);
+    disegna();
   };
   const ths = [...tab.tHead.rows[0].cells];
   const segna = () => ths.forEach((th, i) => {
@@ -751,23 +806,15 @@ function agganciaLunga(L) {
     if (L.col[i][1] === "no") return;
     th.style.cursor = "pointer"; th.style.userSelect = "none"; th.title = "Ordina per questa colonna";
     th.onclick = () => {
-      resto();
       if (st.i === i) st.dir = -st.dir;
       else { st.i = i; st.dir = L.col[i][1] === "txt" ? 1 : -1; }
-      const per = new Map([...tb.rows].map(tr => [tr.dataset.vi, tr]));
-      const pos = new Map(L.lista.map((s, j) => [s, String(j)]));
-      let j = 0;
-      for (const s of ordinaLunga(L.lista, L.col, st)) {
-        const tr = per.get(pos.get(s));
-        if (!tr) continue;
-        tr.toggleAttribute("data-oltre", j++ >= LUNGA_LIM);
-        tb.appendChild(tr);
-      }
-      if (box) applicaFiltro(box);
+      L.lista = ordinaLunga(L.lista, L.col, st);
+      disegna();
       segna();
     };
   });
   segna();
+  disegna();
 }
 let _catRighe = null;
 /* Categoria, sottocategoria e micro-categoria di una serie degli alert (descrizione in fattura +
@@ -878,6 +925,7 @@ function barraVista(id, voci, somma) {
 /* Le righe della sezione che passano: ogni parola nel nome o nel fornitore, e la categoria. Se il
    filtro e' attivo e una riga che passa sta in un riquadro chiuso («gli altri prodotti»), si apre. */
 function applicaFiltro(box) {
+  if (box._dati) return box._dati();         // tabella lunga: si filtra sui dati (agganciaLunga)
   const id = box.dataset.filtro, st = AL_FILTRI[id] || { q: "", cat: "" };
   const sez = box.closest(".sez") || box.parentElement;
   const parole = piegaCfr(st.q).split(/\s+/).filter(Boolean);
@@ -930,7 +978,6 @@ function agganciaFiltri(dove) {
           for (const [k2] of LIVELLI.slice(i + 1)) delete st.liv[k2];
           st.liv[se.dataset.liv] = se.value;
           scegli();
-          if (box._prima) box._prima();
           applicaFiltro(box);
         });
       };
@@ -996,8 +1043,15 @@ let AL_BASE_NOTE = (function () {
 (function () {
   const chiaveF = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const nomi = new Map();
-  for (const f of D.acquisti || []) if (f.fornitore && !nomi.has(chiaveF(f.fornitore))) nomi.set(chiaveF(f.fornitore), f.fornitore);
+  /* una normalizzazione per nome di fornitore, non due per fattura (D-116): le fatture sono migliaia,
+     i fornitori poche centinaia. Vince il primo nome incontrato, come prima. */
+  const nomi = new Map(), visti = new Set();
+  for (const f of D.acquisti || []) {
+    if (!f.fornitore || visti.has(f.fornitore)) continue;
+    visti.add(f.fornitore);
+    const k = chiaveF(f.fornitore);
+    if (!nomi.has(k)) nomi.set(k, f.fornitore);
+  }
   if (!nomi.size) return;
   const giusta = k => {
     const p = String(k).split("|");
@@ -1138,7 +1192,21 @@ window._MEDUZA_BASE = {
 const BN = { q: "", cats: [], aperto: false, ev: -1, i: 4, dir: -1,
   aperte: new Set(), tutte: new Set(), tappe: new Set() };
 const BN_LIM = 50;           // righe per micro-categoria prima di «Mostra tutti»
+const BN_APRI_RIGHE = 300;   // righe che una ricerca puo' far disegnare aprendo da sola le categorie (D-116)
 const BN_SUG_MAX = 400;      // voci della lista sotto la barra: l'albero intero ci sta
+/* RICERCHE CHE PARTONO QUANDO SI SMETTE DI SCRIVERE (D-116). Ogni lettera rifaceva la ricerca su tutte
+   le sezioni: scrivendo «olio» si pagavano quattro ricerche, tre delle quali gia' vecchie. Solo per la
+   digitazione vera (`isTrusted`): una ricerca scritta dal codice — la ricerca unica che riempie le
+   barre, «Vedi in Alert prezzi», i check — parte subito, perche' chi la scrive legge subito l'esito. */
+const ATTESA_RICERCA = 180;
+const dopoLaDigitazione = fn => {
+  let t = 0;
+  return e => {
+    clearTimeout(t);
+    if (e && e.isTrusted) t = setTimeout(fn, ATTESA_RICERCA);
+    else fn();
+  };
+};
 let BN_D = null;             // il render corrente: righe, nodi, fornitori, categorie trovate
 const BN_HEAD = ["Prodotto", "Fornitore", "Benchmark", "Massimo", "Ultimo", "Medio",
   "Forniture sopra il benchmark", "Spesa", "Costo extra"];
@@ -1335,6 +1403,11 @@ function bnRiga(s) {
 }
 /* Il contenuto di una categoria aperta: le sue micro-categorie (per spesa), e dentro i prodotti
    nell'ordine scelto, al piu' BN_LIM per micro-categoria finche' non si chiedono tutti. */
+/* Righe disegnate al piu' per categoria aperta (D-116): ogni micro-categoria resta sempre in elenco con
+   prodotti, spesa e saldo, ma oltre questo numero le sue righe arrivano col tasto. Prima una categoria
+   con trenta micro-categorie disegnava fino a 1.500 righe in un colpo: misurato in Chrome un secondo
+   di blocco ad aprirla. Le micro-categorie vanno per spesa, quindi a schermo c'e' prima cio' che pesa. */
+const BN_CAT_RIGHE = 200;
 function bnCorpoCat(g) {
   const st = { i: BN.i, dir: BN.dir }, mm = new Map(), n = BN_HEAD.length;
   for (const s of g.righe) {
@@ -1343,16 +1416,19 @@ function bnCorpoCat(g) {
     if (!m) mm.set(k, m = { lab: k, righe: [], tot: 0, piu: 0, meno: 0 });
     m.righe.push(s); m.tot += s.tot; m.piu += s.piu; m.meno += s.meno;
   }
-  let h = "";
+  let h = "", resto = BN_CAT_RIGHE;
   for (const m of [...mm.values()].sort((a, b) => b.tot - a.tot)) {
     const kt = g.k + " | " + m.lab;
-    const qui = ordinaLunga(m.righe, BENCH_COL, st).slice(0, BN.tutte.has(kt) ? Infinity : BN_LIM);
+    const lim = BN.tutte.has(kt) ? Infinity : Math.min(BN_LIM, Math.max(0, resto));
+    const qui = lim ? ordinaLunga(m.righe, BENCH_COL, st).slice(0, lim) : [];
+    resto -= qui.length;
     h += "<tr class='bn-grp'><td colspan='" + n + "' data-lab=''>📍 <b>" + esc(m.lab || "Senza micro-categoria") + "</b>"
       + " <span class='p sm'>· " + bnPr(m.righe.length) + " · spesa " + eur(m.tot) + " · saldo " + eurSegno(m.piu + m.meno) + "</span></td></tr>"
       + qui.map(bnRiga).join("")
       + (qui.length < m.righe.length ? "<tr class='bn-piu'><td colspan='" + n + "' data-lab=''><button type='button' class='bn-btn'"
-        + " data-bn-tutte='" + escA(kt) + "'>Mostra tutti i " + num(m.righe.length) + " prodotti</button> <span class='p sm'>se ne vedono "
-        + num(BN_LIM) + " nell'ordine scelto; la ricerca li trova tutti</span></td></tr>" : "");
+        + " data-bn-tutte='" + escA(kt) + "'>" + (qui.length ? "Mostra tutti i " : "Mostra i ") + num(m.righe.length) + " prodotti</button>"
+        + " <span class='p sm'>" + (qui.length ? "se ne vedono " + num(qui.length) + " nell'ordine scelto"
+          : "la categoria è lunga: per non bloccare la pagina queste righe arrivano col tasto") + "; la ricerca li trova tutti</span></td></tr>" : "");
   }
   const th = BN_HEAD.map((t, i) => "<th data-lab=\"" + esc(t) + "\" data-bn-ord='" + i + "' title='Ordina per questa colonna'"
     + " style='cursor:pointer;user-select:none'>" + esc(t) + "<span style='font-size:10px;"
@@ -1398,7 +1474,27 @@ function bnDipingi() {
   const rs = sez.querySelector("[data-bn-reset]");
   if (rs) rs.hidden = !attivo;
   const gs = [...G.values()].sort((a, b) => posMacro(a.macro) - posMacro(b.macro) || b.tot - a.tot);
-  corpo.innerHTML = gs.length ? gs.map(g => bnCategoria(g, attivo)).join("")
+  /* Con la ricerca si aprono da sole le categorie che trovano qualcosa, nell'ordine, finche' le righe
+     da disegnare restano poche (BN_APRI_RIGHE, D-116); la prima sempre. Una ricerca larghissima («a»)
+     apriva tutte le categorie: migliaia di righe in pagina, misurato in Chrome 4 s di blocco a ogni
+     lettera. Le altre restano chiuse col loro «N di M prodotti», contate nel totale: un clic e si aprono. */
+  const apri = new Set();
+  if (attivo) {
+    let righe = 0;
+    for (const g of gs) {
+      const stima = Math.min(BN_CAT_RIGHE, g.righe.length);
+      if (apri.size && righe + stima > BN_APRI_RIGHE) break;
+      apri.add(g.k); righe += stima;
+    }
+  }
+  /* restano aperte anche quelle che chi legge aveva aperto: l'avviso conta solo le chiuse */
+  const aperte = gs.filter(g => apri.has(g.k) || BN.aperte.has(g.k)).length;
+  const chiuse = attivo ? gs.length - aperte : 0;
+  corpo.innerHTML = gs.length ? (chiuse ? "<div class='sd sm' data-bn-chiuse>Trovati in " + num(gs.length) + " categorie: "
+      + num(aperte) + (aperte === 1 ? " aperta, " : " aperte, ")
+      + (chiuse === 1 ? "l'altra si apre" : "le altre " + num(chiuse) + " si aprono")
+      + " con un clic (i prodotti sono già contati sopra).</div>" : "")
+      + gs.map(g => bnCategoria(g, apri.has(g.k))).join("")
     : "<div class='sd' data-filtro-vuoto>" + (attivo ? "Nessun prodotto corrisponde alla ricerca." : "Nessun acquisto di merce nel periodo scelto.") + "</div>";
   /* l'apertura disegnata qui non e' una scelta di chi legge: il toggle che ne segue si ignora */
   corpo.querySelectorAll("details.bn-cat").forEach(d => { d._reso = d.open; });
@@ -1475,11 +1571,13 @@ function bnAggancia() {
   /* la ricerca unica in cima ad Alert conta le righe trovate qui: le categorie chiuse non le disegnano */
   if (box) box._conta = () => BN_D ? BN_D.vis : 0;
   if (q) {
-    q.oninput = () => {
+    /* la lista sotto la barra segue ogni lettera; le righe quando si smette di scrivere (D-116) */
+    const righeDopo = dopoLaDigitazione(bnDipingi);
+    q.oninput = e => {
       BN.q = q.value; BN.ev = -1;
       /* scritta dalla ricerca unica o da «Vedi in Alert prezzi» la lista sotto non si apre */
       if (document.activeElement === q) BN.aperto = true;
-      bnDipingiSug(); bnDipingi();
+      bnDipingiSug(); righeDopo(e);
     };
     /* la lista si apre entrando nel campo e si chiude uscendo; la scelta avviene al mousedown,
        prima che il campo perda il fuoco */
@@ -1762,11 +1860,19 @@ V.alert = function () {
   const corpoVar = () => {
     const stV = LUNGA["al-var"];
     const varVis = ordinaLunga(a, VAR_COL, stV);
-    const primeV = stV.tutti || filtroAttivo("al-var") ? varVis.length : Math.min(LUNGA_LIM, varVis.length);
-    const rigaV = (x, i) => {
-      const cs = catDiRiga(x.prodotto, x.fornitore), v = x.scostamento_pct;
+    /* i campi della ricerca di ogni voce, una volta per disegno: la ricerca sceglie sui dati (D-116) */
+    const meta = new Map(), cats = [];
+    for (const x of a) {
+      const cs = catDiRiga(x.prodotto, x.fornitore);
+      cats.push(cs);
+      meta.set(x, { cs, fq: piegaCfr([x.prodotto, x.fornitore, cs.cat, cs.sub, [cs.grp, cs.zona].filter(Boolean).join(" ")]
+          .filter(Boolean).join(" ")), fc: cs.cat || "", fs: cs.sub || "", fm: cs.macro || "", fg: cs.grp || "", fz: cs.zona || "",
+        tot: x.euro_periodo || 0, ex: x.impatto_euro || 0 });
+    }
+    const rigaV = x => {
+      const cs = meta.get(x).cs, v = x.scostamento_pct;
       return { rowAttr: attrFiltro(x.prodotto, x.fornitore, cs.cat, cs.sub, [cs.grp, cs.zona].filter(Boolean).join(" "))
-        + attrVista(cs) + " data-tot='" + (x.euro_periodo || 0) + "' data-ex='" + (x.impatto_euro || 0) + "'" + attrLunga(i, stV), c: [
+        + attrVista(cs) + " data-tot='" + (x.euro_periodo || 0) + "' data-ex='" + (x.impatto_euro || 0) + "'", c: [
         "<b>" + esc(x.prodotto) + "</b>" + (x.um_mancante
           ? " <span class='pill m' title='unità di misura non indicata in fattura'>UM n.d.</span>"
           : " <span class='p'>" + esc(x.unita) + "</span>" + M2.pesoNota(x)) + ambPill(x)
@@ -1782,15 +1888,15 @@ V.alert = function () {
         sdiCell(x)] };
     };
     const headV = ["Prodotto", "Fornitore", "Primo prezzo", "Ultimo prezzo", "Var.", "Tappe", "Forniture", "Spesa", "Impatto", "idSdi"];
-    return { lunga: { id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t" },
+    return { lunga: { id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t", meta },
       html: "<div class='sd'>Ogni prodotto di ogni fornitore il cui prezzo è cambiato almeno una volta, <b>anche di un "
       + "centesimo</b>: primo prezzo contro l'ultimo" + dalAl + ", con le tappe in mezzo (passa sopra per date e "
       + "fatture) e le fatture dei due estremi. Nessuna soglia e nessuna esclusione. "
       + "<b>Impatto</b> = variazione in % × quanto ci hai speso, mai più della spesa. Ordinati per impatto: clic sul "
       + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div>"
-      + barraVista("al-var", a.map(x => catDiRiga(x.prodotto, x.fornitore)), "impatto")
-      + tbl(headV, varVis.slice(0, primeV).map(rigaV), "tal al-var-t")
-      + bottoneTutti(stV, varVis.length) };
+      + barraVista("al-var", cats, "impatto")
+      /* le righe le mette agganciaLunga: le prime che passano la ricerca, o tutte */
+      + tbl(headV, [], "tal al-var-t") + "<div data-lunga-piu></div>" };
   };
   const nVar = num(a.length) + " prodott" + (a.length === 1 ? "o" : "i");
   if (a.length)
@@ -1876,7 +1982,7 @@ V.alert = function () {
         if (gn) gn.textContent = !pieno ? "" : n ? num(n) + (n === 1 ? " riga" : " righe") + " in " + num(ns)
           + (ns === 1 ? " sezione" : " sezioni") : "nessun risultato";
       };
-      gq.oninput = () => cerca(true);
+      gq.oninput = dopoLaDigitazione(() => cerca(true));      // D-116: quando si smette di scrivere
       if (AL_CERCA) cerca(false);
     }
 

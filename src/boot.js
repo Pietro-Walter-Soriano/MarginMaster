@@ -54,13 +54,30 @@ const dillo = (titolo, dettaglio) => {
   stato.hidden = false;
 };
 
+/* IL CODICE SI SCARICA SUBITO, IN PARALLELO AI DATI; SI ESEGUE SOLO QUANDO DATA E' PRONTO (D-116).
+ * Prima le tre richieste andavano in fila: /api/dati, poi /api/prezzi_base, poi /app.js, ognuna con
+ * la sua attesa di rete (misurato in Chrome: /app.js partiva 1,9 s dopo l'apertura). Ora /app.js si
+ * chiede appena la pagina parte e il suo testo aspetta in memoria; quando i dati ci sono, diventa
+ * uno <script> col nome `/app.js` (sourceURL): negli errori file e righe restano leggibili come con
+ * src. Se la richiesta anticipata non va, si torna alla strada di prima (<script src>), che dice
+ * l'errore se /app.js non risponde. */
+const testoApp = fetch("/app.js", { credentials: "same-origin" })
+  .then(function (r) { return r.ok ? r.text() : null; })
+  .catch(function () { return null; });
 /* L'app si aggiunge al DOM solo quando DATA e' pronto (vedi sopra). */
 function avviaApp() {
   if (stato) stato.hidden = true;
-  const s = document.createElement("script");
-  s.src = "/app.js";
-  s.onerror = function () { dillo("Non riesco a caricare l'applicazione.", "/app.js non risponde."); };
-  document.body.appendChild(s);
+  testoApp.then(function (js) {
+    const s = document.createElement("script");
+    if (js) {
+      s.textContent = js + "\n//# sourceURL=" + location.origin + "/app.js";
+      document.body.appendChild(s);
+      return;
+    }
+    s.src = "/app.js";
+    s.onerror = function () { dillo("Non riesco a caricare l'applicazione.", "/app.js non risponde."); };
+    document.body.appendChild(s);
+  });
 }
 
 /* LIVELLO SENZA DATI CONTABILI (D-072). Il gate scrive i permessi nella pagina
@@ -89,6 +106,12 @@ if (SESS && !(SESS.permessi && SESS.permessi.contabili === true)) {
 }
 
 rotella();
+
+/* I benchmark salvati dall'utente partono insieme ai dati (D-116): non dipendono da loro, e in fila
+   costavano un'altra attesa di rete prima di poter disegnare. Si leggono quando i dati sono arrivati. */
+const prezziBase = fetch("/api/prezzi_base", { credentials: "same-origin" })
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .catch(function () { return null; });
 
 fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
   credentials: "same-origin",
@@ -146,14 +169,12 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
   if (GEN) d.meta.database_generato = GEN;
   if (VER) d.meta.database_verificato = VER;
   DATA = d;
-  /* Carica i benchmark salvati dall'utente, poi avvia l'app. Il fallback silenzioso
-   * (catch senza throw) e' intenzionale: se l'endpoint non risponde (prima deploy,
+  /* I benchmark salvati dall'utente (chiesti in parallelo, sopra), poi l'app. Il fallback
+   * silenzioso (catch senza throw) e' intenzionale: se l'endpoint non risponde (prima deploy,
    * rete), il cruscotto si apre comunque senza benchmark — meglio di un blocco totale.
    * Il risultato viene messo su `window.PREZZI_BASE_DB` che views1.js legge al primo
    * render per popolare AL_BASE. */
-  return fetch("/api/prezzi_base", { credentials: "same-origin" })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .catch(function () { return null; })
+  return prezziBase
     .then(function (pb) {
       if (pb && pb.prezzi && typeof pb.prezzi === "object") window.PREZZI_BASE_DB   = pb.prezzi;
       if (pb && pb.unita  && typeof pb.unita  === "object") window.PREZZI_BASE_UM   = pb.unita;

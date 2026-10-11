@@ -121,11 +121,20 @@ const TAU = Math.PI * 2;
 const COL = { red: "#f04a45", amb: "#e0a020", grn: "#35c05a",
               nd: "#eef4f8", tx: "#93a3b1", dim: "#57636f" };
 
+/* La misura della tela si legge e si fissa UNA volta per tela (D-116). Prima a ogni fotogramma
+   dell'animazione, per ognuno dei sei quadranti: rileggere clientWidth subito dopo aver scritto
+   l'altezza del quadrante precedente obbligava il browser a rifare l'impaginazione, e riassegnare
+   width/height riallocava la tela. Misurato all'avvio in Chrome: 0,9 s di fotogrammi. La tela nasce
+   a ogni disegno della vista, quindi la misura vale per la vista corrente. */
 function setup(cv) {
   const dpr = window.devicePixelRatio || 1;
-  const W = cv.clientWidth || 240, H = W;
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  cv.style.height = H + "px";
+  if (!cv._W || cv._dpr !== dpr) {
+    const W0 = cv.clientWidth || 240;
+    cv.width = Math.round(W0 * dpr); cv.height = Math.round(W0 * dpr);
+    cv.style.height = W0 + "px";
+    cv._W = W0; cv._dpr = dpr; cv._fondo = null;
+  }
+  const W = cv._W, H = W;
   const c = cv.getContext("2d");
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
@@ -159,10 +168,37 @@ function needle(c, cx, cy, r, a, col) {
   c.beginPath(); c.arc(cx, cy, r * 0.024, 0, TAU); c.fillStyle = "#070a0d"; c.fill();
 }
 
-/* Quadrante a 270°. cfg: {min,max,minor,major,fmt,bands,ref,needle} */
+/* Quadrante a 270°. cfg: {min,max,minor,major,fmt,bands,ref,needle}
+   Cio' che non si muove — cornice, fasce, tacche, numeri, display — si disegna una volta su una tela
+   fuori schermo e a ogni fotogramma si ricopia: cambia solo la lancetta (D-116). Il fondo si rifa'
+   se cambiano la scala, il display o la misura della tela. */
 function drawDial(cv, cfg, val, shown, disp, dispCol) {
   const { c, W, H } = setup(cv);
   const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 1;
+  const chiave = disp + "\u0000" + dispCol;
+  if (!cv._fondo || cv._fondoCfg !== cfg || cv._fondoK !== chiave) {
+    const f = document.createElement("canvas");
+    f.width = cv.width; f.height = cv.height;
+    const fc = f.getContext("2d");
+    fc.setTransform(cv._dpr, 0, 0, cv._dpr, 0, 0);
+    cv._r = fondoDial(fc, cfg, cx, cy, R, disp, dispCol);
+    cv._fondo = f; cv._fondoCfg = cfg; cv._fondoK = chiave;
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(cv._fondo, 0, 0);
+  c.setTransform(cv._dpr, 0, 0, cv._dpr, 0, 0);
+  const r = cv._r;
+  const t = v => Math.max(0, Math.min(1, (v - cfg.min) / (cfg.max - cfg.min)));
+  const ang = v => G.A0 + t(v) * G.SW;
+
+  needle(c, cx, cy, r, ang(shown), cfg.needle ? cfg.needle(val) : COL.nd);
+
+  const gl = c.createLinearGradient(cx - r, cy - r, cx + r * 0.35, cy + r);
+  gl.addColorStop(0, "rgba(255,255,255,.065)"); gl.addColorStop(0.45, "rgba(255,255,255,0)");
+  c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fillStyle = gl; c.fill();
+}
+/* Il fondo del quadrante: tutto tranne lancetta e riflesso. Restituisce il raggio interno. */
+function fondoDial(c, cfg, cx, cy, R, disp, dispCol) {
   const r = bezel(c, cx, cy, R);
   const t = v => Math.max(0, Math.min(1, (v - cfg.min) / (cfg.max - cfg.min)));
   const ang = v => G.A0 + t(v) * G.SW;
@@ -207,12 +243,7 @@ function drawDial(cv, cfg, val, shown, disp, dispCol) {
     c.font = "700 " + (r * G.F_DISP).toFixed(1) + "px ui-monospace,Menlo,monospace";
     c.fillText(disp, cx, cy + r * G.Y_DISP);
   }
-
-  needle(c, cx, cy, r, ang(shown), cfg.needle ? cfg.needle(val) : COL.nd);
-
-  const gl = c.createLinearGradient(cx - r, cy - r, cx + r * 0.35, cy + r);
-  gl.addColorStop(0, "rgba(255,255,255,.065)"); gl.addColorStop(0.45, "rgba(255,255,255,0)");
-  c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fillStyle = gl; c.fill();
+  return r;
 }
 
 /* =============================================================== VISTA */
