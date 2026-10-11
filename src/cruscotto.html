@@ -847,6 +847,34 @@ tbody tr td{transition:background .15s}
   border-radius:999px;background:rgba(251,191,36,.14);color:var(--warn);border:1px solid rgba(251,191,36,.3)}
 h2 .nb{vertical-align:middle;font-size:10.5px}
 #pagina{min-width:0}
+/* MENU CHE SI STRINGE (11/10, richiesta del cliente). Il bottoncino sta nell'angolo del menu, nella
+   stessa cella della griglia (sopra il menu, non dentro: in #nav ogni <button> e' una scheda) e ne
+   segue il bordo destro mentre la colonna si stringe a 40px. Chiuso, la pagina ha a destra lo
+   stesso spazio che il bottone occupa a sinistra (40 + 12 = 52px): resta centrata. L'animazione
+   c'e' solo con `.anima`, che il JS mette al clic e toglie a fine corsa. Solo da computer: sotto
+   gli 860px il menu e' la tendina di nav-apri. */
+.nav-lato{display:none}
+@media(min-width:861px){
+  .app>#nav{grid-column:1;grid-row:1}
+  .app>#pagina{grid-column:2;grid-row:1}
+  .nav-lato{display:flex;grid-column:1;grid-row:1;justify-self:end;align-self:start;position:sticky;
+    top:calc(var(--mdz-barra,0px) + 22px);z-index:3;margin:8px 8px 0 0;width:24px;height:24px;padding:0;
+    align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--tx2);cursor:pointer;transition:color .2s,border-color .2s}
+  .nav-lato:hover{color:var(--tx);border-color:var(--acc)}
+  .nav-lato svg{width:14px;height:14px;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+  .app.chiuso{grid-template-columns:40px minmax(0,1fr);column-gap:12px}
+  .app.chiuso>#pagina{padding-right:52px}
+  .app.chiuso>#nav{opacity:0;visibility:hidden;pointer-events:none}
+  .app.chiuso>.nav-lato svg{transform:rotate(180deg)}
+  .app.anima{transition:grid-template-columns .3s cubic-bezier(.2,.8,.2,1),column-gap .3s cubic-bezier(.2,.8,.2,1)}
+  .app.anima>#pagina{transition:padding-right .3s cubic-bezier(.2,.8,.2,1)}
+  /* il menu sparisce prima che la colonna si stringa e ricompare quando e' quasi larga: le voci
+     non si vedono andare a capo */
+  .app.anima>#nav{transition:opacity .15s,visibility .15s}
+  .app.anima:not(.chiuso)>#nav{transition-delay:.15s}
+}
+@media(prefers-reduced-motion:reduce){.app.anima,.app.anima>#pagina,.app.anima>#nav,.nav-lato,.nav-lato svg{transition:none!important}}
 #phead{padding:4px 0 16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
 #phead .ph-a{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;
   background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block}

@@ -2785,3 +2785,20 @@ Avvio con 300 ms di rete per risposta (Vercel è negli Stati Uniti): da 2,5 a 1,
 - Screenshot in Chrome di Acquisti, Variazioni, Benchmark, ricerca larga, Articoli e Cruscotto.
 
 Solo client: contratto `7701f60175bd` e schema invariati, niente da fare sul Pi.
+
+---
+
+## D-117 · 2026-10-11 · All'apertura «12 mesi» in tutte le sezioni; il menu laterale si chiude e si riapre
+
+**1 · Periodo di partenza = 12 mesi** (richiesta del cliente). `PER` in `app.js` parte da `"365"`, non più dal Trimestre. Il selettore è uno solo (D-044), quindi vale per tutte le sezioni senza toccarle una per una. Non cambia la finestra scaricata: il payload resta `tutto` (boot.js, D-039), si sceglie solo cosa mostrare all'apertura.
+**Scartato: un periodo di partenza per sezione.** Sono gli stati paralleli che D-044 ha tolto: due schede aperte con due periodi diversi, letti come lo stesso.
+
+**2 · Menu laterale che si stringe** (richiesta del cliente). Bottoncino nell'angolo del menu: chiuso, la colonna passa da 232 a 40 px, il menu sfuma e la pagina prende la larghezza con a destra lo stesso spazio del bottone a sinistra (52 px), cioè resta centrata. L'animazione (0,3 s) c'è solo al clic: alla riapertura della pagina il menu è già com'era. La scelta la ricorda il browser (`meduza.menu`), come il tema. Finita la corsa i grafici si ridisegnano sulla larghezza nuova; i quadranti del Cruscotto, che fissano la misura della tela alla nascita (D-116), rifanno la vista. Solo da computer: sotto gli 860 px resta la tendina «Sezione: …».
+**Scartato: il bottone dentro `#nav`.** Lì ogni `<button>` è una scheda per i test e per `MEDUZA_NAV`.
+**Scartato: colonna a 0 px con un bottone che galleggia.** Starebbe sopra il contenuto della pagina.
+
+**3 · «Quali prodotti» (Attivi / Non più attivi / Tutti) resta.** Non è un doppione del periodo: i quattro riquadri e «Tutte le variazioni di prezzo» sono calcolati su tutto lo storico delle fatture (D-048) e il selettore del periodo non li tocca, solo Confronto e Benchmark lo seguono. E anche se lo seguissero, le domande sono diverse: «Attivi» = ultimo acquisto entro un anno, con il primo prezzo che può essere del 2021; «12 mesi» = primo e ultimo prezzo dentro l'anno.
+
+**Prova.** Su `seed.py`: `check_albero` 27, `check_alert_filtri` 38, `check_apici` 11, `check_benchmark` 54, `check_confronto` 30, `check_confronto_date` 19, `check_documenti` 57, `check_filtri_periodo` 13, `check_fornitori` 13, `check_prezzo_max` 10, `check_recon`, `check_unita` 33, `check_veloce` 25, `check_web` 47, `check_zone` 34, come prima. `check_tracciabilita` (1 rosso) e `smoke` (finto canvas senza `drawImage`) erano già rossi prima di questa modifica. Screenshot in Chrome: menu aperto, chiuso, chiuso alla riapertura, telefono.
+
+Solo client: contratto e schema invariati, niente da fare sul Pi.

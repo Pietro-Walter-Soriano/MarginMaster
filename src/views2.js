@@ -310,6 +310,12 @@ const TABS_ON = TABS_OK.filter(t => !SPENTE[t[0]]);
 const SPENTE_N = TABS_OK.length - TABS_ON.length;
 let NAV_SPENTE = false;
 let NAV_APERTO = false;           // menu a tendina sul telefono (D-111)
+/* Menu laterale chiuso (11/10, richiesta del cliente): sul computer si stringe e si riapre col
+   bottoncino, e la pagina si allarga restando centrata. La scelta la ricorda il browser, come il
+   tema: try/catch perche' in navigazione privata localStorage lancia. */
+const K_LATO = "meduza.menu";
+let LATO_CHIUSO = (() => { try { return localStorage.getItem(K_LATO) === "chiuso"; } catch (e) { return false; } })();
+let LATO_T = null;
 let TAB = TABS_ON.length ? TABS_ON[0][0] : "cockpit";
 
 /* ------------------------------------------------- selettore periodo (preset + calendario)
@@ -358,6 +364,32 @@ function applicaCal() {
   render();
 }
 
+function dipingiLato() {
+  const app = document.querySelector(".app"), b = document.getElementById("nav-lato");
+  if (app) app.classList.toggle("chiuso", LATO_CHIUSO);
+  if (!b) return;
+  const t = LATO_CHIUSO ? "Mostra il menu" : "Nascondi il menu";
+  b.title = t; b.setAttribute("aria-label", t);
+  b.setAttribute("aria-expanded", LATO_CHIUSO ? "false" : "true");
+}
+/* L'animazione c'e' solo al clic (classe `anima`). Finita, i grafici si ridisegnano sulla larghezza
+   nuova come al cambio di tema, senza rifare la vista; i quadranti del Cruscotto non hanno
+   __ridisegna e fissano la misura della tela alla nascita (D-116), quindi per loro si rifa' la vista. */
+function latoCambia(chiuso) {
+  LATO_CHIUSO = chiuso;
+  try { localStorage.setItem(K_LATO, chiuso ? "chiuso" : "aperto"); } catch (e) {}
+  const app = document.querySelector(".app");
+  if (app) app.classList.add("anima");
+  dipingiLato();
+  clearTimeout(LATO_T);
+  LATO_T = setTimeout(() => {
+    if (app) app.classList.remove("anima");
+    const cv = [...document.querySelectorAll("section.on canvas")];
+    if (cv.some(c => typeof c.__ridisegna !== "function")) { render(); return; }
+    for (const c of cv) try { c.__ridisegna(); } catch (e) {}
+  }, 340);
+}
+
 function render() {
   dipingiPeriodo();
 
@@ -396,6 +428,20 @@ function render() {
     apri.type = "button"; apri.id = "nav-apri"; apri.className = "nav-apri";
     navEl.parentNode.insertBefore(apri, navEl);
   }
+  /* Il bottoncino del menu laterale, fuori da #nav per lo stesso motivo. Si crea una volta e la
+     classe `chiuso` si mette senza animazione: all'apertura della pagina il menu non si chiude
+     sotto gli occhi. */
+  let lato = document.getElementById("nav-lato");
+  if (!lato) {
+    lato = document.createElement("button");
+    lato.type = "button"; lato.id = "nav-lato"; lato.className = "nav-lato";
+    lato.setAttribute("aria-controls", "nav");
+    lato.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'"
+      + " stroke-linejoin='round' aria-hidden='true'><path d='M15 6l-6 6 6 6'/></svg>";
+    navEl.parentNode.insertBefore(lato, navEl);
+    lato.onclick = () => latoCambia(!LATO_CHIUSO);
+  }
+  dipingiLato();
   apri.setAttribute("aria-expanded", NAV_APERTO ? "true" : "false");
   apri.innerHTML = "<span>Sezione: <b>" + esc(corrente ? pulito(corrente[1]) : "") + "</b></span><span class='nav-fr' aria-hidden='true'></span>";
   apri.classList.toggle("aperto", NAV_APERTO);

@@ -140,7 +140,8 @@ const PERIODI = [
   { k: "730", lab: "24 mesi", gg: 730, mesi: 24 },
   { k: "all", lab: "Tutto", gg: 99999 },
 ];
-let PER = "90";
+/* All'apertura 12 mesi, in tutte le sezioni (11/10, richiesta del cliente): era il Trimestre. */
+let PER = "365";
 
 /* ------------------------------------------------- periodo a calendario (da/a)
  * I preset restano, ma non bastano: "30 giorni" risponde a "come va adesso", non a

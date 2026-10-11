@@ -91,7 +91,7 @@ const SESS = window.MEDUZA_SESSIONE || null;
 if (SESS && !(SESS.permessi && SESS.permessi.contabili === true)) {
   /* Il periodo qui non descrive dati (non ce ne sono): e' il dominio del selettore di
      periodo, che per questo livello filtra solo le schede di Tracciabilita'. Con da = a = oggi
-     il Trimestre di default si ridurrebbe a "solo oggi", e le schede di ieri sparirebbero.
+     il periodo di default (12 mesi) si ridurrebbe a "solo oggi", e le schede di ieri sparirebbero.
      Data LOCALE, non toISOString(): fra mezzanotte e le 2 quella e' ancora ieri. */
   const n = new Date();
   const oggi = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-"

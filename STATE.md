@@ -1,11 +1,11 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (116 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (117 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-11)
 - **D-114:** cibo in KG col peso letto nella descrizione; più pesi → si sceglie; senza peso «KG 🔒». Scheda › «⚖️ Unità di misura», Non classificato › «⚖️ Peso da scegliere». Tutto attivo (tabella `peso_manuale` creata l'11/10). Da guardare sul sito: quanti da scegliere, quanti senza peso.
-- **D-115:** «Tutte le variazioni di prezzo» si carica al clic (o con la ricerca in cima ad Alert).
-- **D-116 velocità:** intestazioni ferme solo sulle tabelle visibili; liste lunghe di Alert e Acquisti a 150 righe con «Mostra tutti» e conteggi su tutto; Benchmark a 200 righe per categoria (ogni micro-categoria elencata); ricerche dopo la digitazione; quadranti col fondo disegnato una volta; avvio in parallelo; albero di Articoli in memoria. Banco e misure in `tmp/perf/`. Resta: rami di Articoli disegnati all'apertura (0,9 s su telefono).
+- **D-117:** all'apertura il periodo è **12 mesi** in tutte le sezioni (era Trimestre); menu laterale che si chiude e riapre col bottoncino (solo computer, lo ricorda il browser).
+- **D-115/D-116 velocità:** «Tutte le variazioni» al clic; intestazioni ferme solo sulle tabelle visibili; liste lunghe di Alert e Acquisti a 150 righe con «Mostra tutti» e conteggi su tutto; Benchmark a 200 righe per categoria (ogni micro-categoria elencata); ricerche dopo la digitazione; quadranti col fondo disegnato una volta; avvio in parallelo; albero di Articoli in memoria. Banco e misure in `tmp/perf/`. Resta: rami di Articoli disegnati all'apertura (0,9 s su telefono).
 - **D-113:** Alert › «Benchmark» unico per categoria › micro-categoria; massimi a mano **da cancellare sul Pi** con `cancella_massimi.js`.
 - **D-108…D-110:** Preventivi online. **D-107:** rotta API nuova = file in `api/_rotte/` + riga in `ROTTE`.
 - ⚠️ **Bicchieri Cartaria Leuci (0,39→0,54) da verificare sul Pi.** Non classificato 2,2%; da confermare: Brooklyn, pizze di Simple, TORRENTE LOCONE, Teloni Sinisi.
