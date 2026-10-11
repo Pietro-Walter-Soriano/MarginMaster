@@ -3,7 +3,7 @@
 > Il *perché* sta in `DECISIONS.md` (113 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-11)
-- **D-113** (solo client): in Alert una sezione sola **«Benchmark»** (a mano + valore più basso) per categoria › micro-categoria › zona, barra con albero e fornitori come chip. **Massimo = prezzo reale più alto del periodo**; il massimo a mano (D-083) non si legge più (resta nel DB). «Benchmark» in ogni testo; identificatori `prezzi_base` invariati. Da guardare sul sito con «Tutto» (migliaia di serie).
+- **D-113** (solo client): in Alert una sezione sola **«Benchmark»** (a mano + valore più basso) per categoria › micro-categoria › zona, barra con albero e fornitori come chip. **Massimo = prezzo reale più alto del periodo**; il massimo a mano (D-083) non si legge più: **da cancellare sul Pi** con `cancella_massimi.js` (prova, poi `--applica`; copia in `data/backup/`). «Benchmark» in ogni testo; identificatori `prezzi_base` invariati. Da guardare sul sito con «Tutto» (migliaia di serie).
 - **D-111/D-112** (design): menu laterale per aree, KPI di Alert in cima, albero a livelli. `--panel` è semitrasparente.
 - **D-108…D-110 in produzione**: Preventivi. Prossimo passo proposto: registrare le offerte ricevute e confrontarle col prezzo pagato.
 - **D-107:** una sola funzione Vercel (`api/gate.js`); rotta nuova = file in `api/_rotte/` + riga in `ROTTE`.
