@@ -67,8 +67,9 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
   } });
 const w = dom.window;
 
-w.addEventListener("load", () => {
+w.addEventListener("load", async () => {
   const D = w.document;
+  const pausa = ms => new Promise(r => setTimeout(r, ms));
   D.querySelector("#per button[data-k='90']").click();
   D.querySelector("#nav button[data-t='alert']").click();
   const barra = id => D.querySelector(".al-filtro[data-filtro='" + id + "']");
@@ -83,6 +84,18 @@ w.addEventListener("load", () => {
   const opz = (id, k) => [...liv(id, k).options].map(o => o.textContent);
   const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
 
+  /* «Tutte le variazioni di prezzo» si carica all'apertura (11/10, richiesta del cliente): aprendo Alert
+     c'e' il titolo col conteggio, nient'altro; al clic arrivano righe e barra */
+  const sezVar = () => D.getElementById("al-var");
+  ok(sezVar() && !sezVar().open && !barra("al-var") && !sezVar().querySelector("[data-fq]")
+    && /^\d+ prodott[oi] · si carica all'apertura$/.test(tx(sezVar().querySelector(".sez-m"))),
+    "aprendo Alert, «Tutte le variazioni di prezzo» ha solo il titolo: nessuna riga, nessuna barra, «si carica all'apertura»");
+  sezVar().querySelector("summary").click();
+  if (!sezVar().open) sezVar().open = true;
+  await pausa(30);
+  ok(sezVar().open && barra("al-var") && sezVar().querySelectorAll("[data-fq]").length > 0
+    && /^\d+ prodott[oi]$/.test(tx(sezVar().querySelector(".sez-m"))),
+    "al clic si apre e si carica: righe, barra, e nel titolo resta il conteggio");
   ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
     "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");
   ok(/Cerca categoria, micro-categoria, prodotto o fornitore/.test(q("al-bench").placeholder),
@@ -190,7 +203,15 @@ w.addEventListener("load", () => {
   ok(!D.getElementById("al-sosp") && !/Prezzi anomali/.test(D.getElementById("s-alert").textContent),
     "niente piu' «Da verificare» ne' «Prezzi anomali»: nessun limite del 150%");
 
-  /* Ricerca unica in cima: la stessa parola in ogni sezione, si aprono quelle che trovano */
+  /* richiusa, e ridisegnata da un cambio di periodo: torna da caricare */
+  sezVar().open = false;
+  await pausa(30);
+  D.querySelector("#per button[data-k='90']").click();
+  ok(!sezVar().open && !barra("al-var") && !sezVar().querySelector("[data-fq]"),
+    "richiusa, al cambio di periodo «Tutte le variazioni» resta chiusa e non caricata");
+
+  /* Ricerca unica in cima: la stessa parola in ogni sezione, si aprono quelle che trovano. Una parola da
+     cercare carica anche «Tutte le variazioni»: senza, la ricerca la salterebbe senza dirlo */
   const gq = D.getElementById("al-cerca");
   ok(!!gq && /prodotto, categoria o fornitore/.test(gq.placeholder), "in cima c'e' la ricerca unica di Alert prezzi");
   gq.focus();

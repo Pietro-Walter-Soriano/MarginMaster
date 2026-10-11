@@ -1,9 +1,10 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (114 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (115 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-11)
-- **D-114: il cibo si conta in KG** col peso letto nella descrizione (`applicaUnita` in app.js): «PATATE STEAKHOUSE 2.5K» a 4,30/PZ = 1,72 €/kg. Più pesi → resta come in fattura e si sceglie; senza peso → «KG 🔒» con avviso. Scheda › «⚖️ Unità di misura», Non classificato › «⚖️ Peso da scegliere», bollino «⚖ da PZ». Codice online da `888a74c`. **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`** (tabella `peso_manuale`): finché non c'è, la scelta a mano è spenta e ogni push si ferma al 4/5 (previsto); poi redeploy. Da guardare sul sito: quanti in «Peso da scegliere», quanti senza peso.
+- **D-114: il cibo si conta in KG** col peso letto nella descrizione (`applicaUnita` in app.js): «PATATE STEAKHOUSE 2.5K» a 4,30/PZ = 1,72 €/kg. Più pesi → resta come in fattura e si sceglie; senza peso → «KG 🔒» con avviso. Scheda › «⚖️ Unità di misura», Non classificato › «⚖️ Peso da scegliere», bollino «⚖ da PZ». Tabella `peso_manuale` creata sul Pi l'11/10: tutto attivo. Da guardare sul sito: quanti in «Peso da scegliere», quanti senza peso.
+- **D-115:** «Tutte le variazioni di prezzo» si carica al clic sulla sezione (o con la ricerca in cima ad Alert), non all'apertura di Alert.
 - **D-113:** Alert › una sezione «Benchmark» per categoria › micro-categoria, massimo = prezzo reale più alto. Massimi a mano **da cancellare sul Pi** con `cancella_massimi.js` (prova, poi `--applica`).
 - **D-108…D-110:** Preventivi online (proposto: registrare le offerte ricevute). **D-107:** rotta API nuova = file in `api/_rotte/` + riga in `ROTTE`.
 - ⚠️ **Bicchieri Cartaria Leuci (0,39→0,54) da verificare sul Pi.** Non classificato 2,2%; da confermare: Brooklyn, pizze di Simple, TORRENTE LOCONE, Teloni Sinisi.

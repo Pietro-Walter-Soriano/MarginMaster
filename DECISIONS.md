@@ -2667,3 +2667,29 @@ Contratto ora `1e38c5d40942`. `check_merceo` 719 casi (+4), gruppi 62 (+5).
 **Prestazioni.** Su 60.435 righe in jsdom (sintetico ×17, metà del cibo a pezzi col peso): `applicaUnita` 17 ms per passata, merceoAgg su «Tutto» invariato (140 ms, prima 153), «Peso da scegliere» 40 ms all'apertura. Sulle righe si scrive `undefined`, non `delete`.
 **Rilascio.** Due push, come D-064: prima il codice (build verde: conversione automatica, scheda e bollini online; i tasti della scelta a mano spenti con «si attiva quando il database avrà la tabella nuova»), poi `schema.sql` con `peso_manuale`, il cui build si ferma al 4/5 **ed è previsto**, finché il Pi non fa `pull` + `sync.js --schema --url=…`; poi redeploy. Contratto invariato: niente `riclassifica`, niente `sync` dei dati.
 **Prova.** `check_peso.js` 69/69 (nuovo): lettura su 40 descrizioni del banco di check_merceo e sull'esempio del cliente; righe (patate 2 PZ = 5 kg a 1,72 €/kg, cartone 2,5 kg, 500 GR = 0,5 kg; farina, fior di latte e grana restano a pezzi; latte in LT, acqua e carta forno intatti); scheda (tasti, «2.5K», €/KG, benchmark 4,30 €/PZ = 1,72 €/KG, fatture «2,00 PZ × 2,5 kg», PZ ⇄ KG con UNA richiesta e ritorno all'automatico con kg null, serie del notturno rimessa esatta); KG 🔒 con avviso e nessuna richiesta; intervallo; «Peso da scegliere» (tre tasti, scelta 1 kg = 3 kg a 8 €/kg, «scelti a mano»); Benchmark al KG fra fornitori (+16,3%), bollini, niente orfani; senza tabella tasti spenti; API (GET, tabella assente, 7 richieste malformate 400, 403, INSERT, audit leggibile, «fattura» = NULL, cancella, nessun audit se non cambia). Invariati: `check_unita` 33, `check_benchmark` 54, `check_web` 47, `check_confronto` 30, `check_confronto_date` 19, `check_zone` 34, `check_registro` 27, `check_prezzo_max` 10, `check_fornitori` 13, `check_alert_filtri` 35, `check_filtri_periodo` 13, `check_documenti` 57, `check_albero` 27, `check_preventivi` 121, `check_accessi` 157, `check_apici` 11, `check_rotte` 16, `check_abbattimento` 33, `check_etichetta` 14, `check_match` 112, `check_merceo` 719; rosso già prima: `check_tracciabilita` 1 (TABS in views2). Screenshot in Chrome headless a 1400 px (tema scuro e chiaro) e a 375 px.
+
+## D-115 · 2026-10-11 · «Tutte le variazioni di prezzo» si carica al clic sulla sezione
+**Richiesta.** Walter: «"Tutte le variazioni di prezzo" si deve caricare in memoria solo dopo il clic sulla sezione, non direttamente appena viene aperto "Alert prezzi"».
+**Decisione.** Aprendo Alert la sezione disegna solo il titolo, col conteggio dei prodotti (che è gratis) e «si carica all'apertura». Al primo `toggle` aperto, `corpoVar` calcola e disegna:
+- l'ordinamento di tutte le serie;
+- l'indice delle categorie su tutte le righe d'acquisto (`catDiRiga`), una volta per sessione;
+- la vista per livelli e le prime 150 righe.
+
+Poi `_carica` aggancia la barra solo in questa sezione (`agganciaFiltri(dove)`) e le tabelle lunghe. Una volta per disegno della vista, come «Unità di misura mancante» (D-094). Si carica subito solo in due casi:
+- la sezione era già aperta (cambio di periodo o di filtro, `SEZ_STATO`): l'ha aperta qualcuno;
+- la ricerca unica in cima ad Alert ha una parola da cercare. Senza, la ricerca salterebbe la sezione senza dirlo (D-055).
+
+«Vedi in Alert prezzi» scrive solo nel Benchmark e non la carica.
+*Alternativa scartata:* caricare sempre e nascondere le righe finché la sezione è chiusa. È proprio ciò che la richiesta toglie: l'ordinamento e l'indice su 60.000 righe si pagherebbero comunque a ogni apertura e a ogni cambio di periodo.
+**Misurato** in jsdom, «Tutto», 60.435 righe e 238 serie:
+- prima apertura di Alert: da 1.170 a 576 ms;
+- ridisegno: da 496 a 324 ms (mediana di 5);
+- il clic sulla sezione la carica in 750 ms la prima volta (quasi tutto l'indice delle categorie, poi in cache).
+
+**Prova.**
+- `check_alert_filtri` 38 (+3): aprendo Alert la sezione non ha righe né barra e dice «si carica all'apertura»; al clic arrivano righe, barra e conteggio; richiusa, al cambio di periodo resta non caricata; la ricerca unica la carica, la apre e la conta («2 righe in 2 sezioni»).
+- `check_documenti` 57: apre la sezione prima di cercare le fatture, poi la richiude.
+- `check_periodo` (solo sul Pi): apre la sezione prima di contare le barre d'impatto.
+- Invariati: `check_benchmark` 54, `check_web` 47, `check_peso` 76, `check_unita` 33, `check_confronto` 30, `check_confronto_date` 19, `check_zone` 34, `check_registro` 27, `check_prezzo_max` 10, `check_fornitori` 13, `check_filtri_periodo` 13, `check_albero` 27, `check_preventivi` 121, `check_accessi` 157, `check_apici` 11, `check_rotte` 16, `check_abbattimento` 33, `check_etichetta` 14, `check_match` 112, `check_merceo` 719.
+
+Solo client: contratto `7701f60175bd` e schema invariati, niente da fare sul Pi.

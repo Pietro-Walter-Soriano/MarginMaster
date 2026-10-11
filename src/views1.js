@@ -906,8 +906,9 @@ function applicaFiltro(box) {
   const vuoto = box.nextElementSibling;
   if (vuoto && vuoto.hasAttribute("data-filtro-vuoto")) vuoto.hidden = !(attivo && !vis);
 }
-function agganciaFiltri() {
-  document.querySelectorAll(".al-filtro").forEach(box => {
+/* `dove`: solo le barre dentro quel nodo (una sezione caricata all'apertura); di default tutte */
+function agganciaFiltri(dove) {
+  (dove || document).querySelectorAll(".al-filtro").forEach(box => {
     if (box.hasAttribute("data-bn")) return;          // il benchmark ha la sua barra (D-113)
     const id = box.dataset.filtro;
     const st = AL_FILTRI[id] || (AL_FILTRI[id] = { q: "", cat: "" });
@@ -1749,8 +1750,16 @@ V.alert = function () {
    * prodotto compariva per nome solo con un benchmark a mano o oltre ±150% («Da verificare»), e il
    * resto stava nei riquadri come numero. Walter, 08/10: «l'utente deve poter vedere tutto». Una
    * riga per serie (fornitore + descrizione + unita'), col filtro Attivi / Non piu' attivi / Tutti.
+   * SI CARICA ALL'APERTURA (11/10, richiesta del cliente: «si deve caricare in memoria solo dopo il
+   * clic sulla sezione, non appena viene aperto Alert prezzi»). Prima, a ogni apertura di Alert e a
+   * ogni cambio di periodo o di filtro: l'ordinamento di tutte le serie, l'indice delle categorie su
+   * TUTTE le righe d'acquisto (catDiRiga) e l'HTML delle prime 150 righe, per una sezione che resta
+   * quasi sempre chiusa. Ora il titolo dice quanti prodotti (un conteggio, gratis) e il resto lo fa
+   * `corpoVar` al primo `toggle` aperto, come «Unità di misura mancante» (D-094). Si carica subito
+   * solo se la sezione era gia' aperta (cambio di periodo: SEZ_STATO) o se la ricerca in cima ad Alert
+   * ha una parola da cercare anche li'.
    * ================================================================ */
-  if (a.length) {
+  const corpoVar = () => {
     const stV = LUNGA["al-var"];
     const varVis = ordinaLunga(a, VAR_COL, stV);
     const primeV = stV.tutti || filtroAttivo("al-var") ? varVis.length : Math.min(LUNGA_LIM, varVis.length);
@@ -1773,18 +1782,20 @@ V.alert = function () {
         sdiCell(x)] };
     };
     const headV = ["Prodotto", "Fornitore", "Primo prezzo", "Ultimo prezzo", "Var.", "Tappe", "Forniture", "Spesa", "Impatto", "idSdi"];
-    LUNGHE.push({ id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t" });
-    h += sezApre("Tutte le variazioni di prezzo", num(a.length) + " prodott" + (a.length === 1 ? "o" : "i"), "al-var")
-      + "<div class='sd'>Ogni prodotto di ogni fornitore il cui prezzo è cambiato almeno una volta, <b>anche di un "
+    return { lunga: { id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t" },
+      html: "<div class='sd'>Ogni prodotto di ogni fornitore il cui prezzo è cambiato almeno una volta, <b>anche di un "
       + "centesimo</b>: primo prezzo contro l'ultimo" + dalAl + ", con le tappe in mezzo (passa sopra per date e "
       + "fatture) e le fatture dei due estremi. Nessuna soglia e nessuna esclusione. "
       + "<b>Impatto</b> = variazione in % × quanto ci hai speso, mai più della spesa. Ordinati per impatto: clic sul "
       + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div>"
       + barraVista("al-var", a.map(x => catDiRiga(x.prodotto, x.fornitore)), "impatto")
       + tbl(headV, varVis.slice(0, primeV).map(rigaV), "tal al-var-t")
-      + bottoneTutti(stV, varVis.length)
-      + SEZ_CHIUDE;
-  }
+      + bottoneTutti(stV, varVis.length) };
+  };
+  const nVar = num(a.length) + " prodott" + (a.length === 1 ? "o" : "i");
+  if (a.length)
+    h += sezApre("Tutte le variazioni di prezzo", nVar + " · si carica all'apertura", "al-var")
+      + "<div data-var-corpo><div class='sd'>Si carica all'apertura…</div></div>" + SEZ_CHIUDE;
 
   return { html: h, after: function () {
     /* Popola il filtro nell'header: label + bottoni con conteggio opaco + nota. */
@@ -1824,12 +1835,34 @@ V.alert = function () {
     for (const L of LUNGHE) agganciaLunga(L);
     bnAggancia();
 
+    /* ---- «Tutte le variazioni di prezzo» al primo toggle aperto: calcolo, righe e barra, una volta per
+       disegno della vista (dopo un cambio di periodo o di filtro la vista si rifa' da capo) ---- */
+    const sezV = document.getElementById("al-var");
+    if (sezV) {
+      const corpo = sezV.querySelector("[data-var-corpo]");
+      sezV._carica = () => {
+        if (!corpo || corpo.dataset.fatto) return;
+        corpo.dataset.fatto = "1";
+        const cv = corpoVar();
+        corpo.innerHTML = cv.html;
+        agganciaFiltri(sezV);
+        agganciaLunga(cv.lunga);
+        const m = sezV.querySelector(":scope > summary .sez-m");
+        if (m) m.textContent = nVar;
+      };
+      sezV.addEventListener("toggle", () => { if (sezV.open) sezV._carica(); });
+      if (sezV.open) sezV._carica();
+    }
+
     /* ---- ricerca unica (D-100): la stessa parola in ogni sezione; si aprono quelle che trovano ---- */
     const gq = document.getElementById("al-cerca"), gn = document.getElementById("al-cerca-n");
     if (gq) {
       const cerca = apri => {
         AL_CERCA = gq.value;
         const pieno = !!gq.value.trim();
+        /* una parola da cercare carica anche le sezioni che si caricano all'apertura: senza, la ricerca
+           salterebbe «Tutte le variazioni» senza dirlo */
+        if (pieno) document.querySelectorAll("#s-alert .sez").forEach(s => { if (s._carica) s._carica(); });
         let n = 0, ns = 0;
         for (const box of document.querySelectorAll("#s-alert .al-filtro")) {
           const q = box.querySelector("[data-filtro-q]");

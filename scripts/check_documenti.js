@@ -267,7 +267,11 @@ async function provaDom() {
     "menu: la sezione si chiama «Articoli» (chiave interna invariata)");
 
   vai("alert");
-  await attendi(() => linkIn("#s-alert").length, 2000);
+  /* «Tutte le variazioni di prezzo» si carica all'apertura (11/10): la si apre, come chi la legge, e
+     dopo i link la si richiude (sotto si prova che le sezioni nascono chiuse) */
+  await attendi(() => D.getElementById("al-var"), 2000);
+  D.getElementById("al-var").open = true;
+  await attendi(() => linkIn("#al-var").length, 2000);
   const la = linkIn("#s-alert");
   /* il seed ha anche lui un idSdi 40000083 (POLPO FRESCO): si cerca la riga dell'olio */
   const sosp = la.find(a => a.getAttribute("href").startsWith("/api/fattura?sdi=40000083&evid=OLIO"));
@@ -276,6 +280,10 @@ async function provaDom() {
     "Alert, tutte le variazioni: idSdi cliccabile, apice e tag codificati nell'URL, scheda nuova con noopener");
   ok(la.some(a => a.getAttribute("href").startsWith("/api/fattura?sdi=40001693")), "Alert, tutte le variazioni: anche la fattura attuale");
   ok(![...D.querySelectorAll("#s-alert b")].some(b => b.textContent === "X" && b.closest("a")), "nessun tag del fornitore diventa HTML dentro il link");
+  D.getElementById("al-var").open = false;
+  await new Promise(f => setTimeout(f, 60));
+  vai("alert");
+  await attendi(() => D.getElementById("al-var") && !D.getElementById("al-var").open, 2000);
 
   /* 30/09, richiesta del cliente: sezioni chiuse di default, Confronto a scelta in alto, via
      i 10 aumenti (con la catena tappa per tappa) e il Confronto per sottocategoria. */

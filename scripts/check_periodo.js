@@ -292,7 +292,10 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
       ? ok("Alert: nessun blocco «Da verificare» (D-100: nessun limite del 150%)")
       : ko("Alert: c'e' ancora il blocco «Da verificare»");
 
-    // la lista d'azione esiste e mostra la barra proporzionale
+    // la lista d'azione esiste e mostra la barra proporzionale. «Tutte le variazioni» si carica
+    // all'apertura (11/10): la si apre, come chi la legge
+    const svD = w.document.getElementById("al-var");
+    if (svD) { svD.open = true; await new Promise(f => setTimeout(f, 50)); }
     const barre = w.document.querySelectorAll("#s-alert .ibar").length;
     barre > 0
       ? ok("Alert: barra d'impatto proporzionale presente (" + barre + " barre): l'occhio trova la telefonata")
