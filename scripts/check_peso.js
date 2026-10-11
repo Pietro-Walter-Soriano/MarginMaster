@@ -256,9 +256,61 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     "senza la tabella su Neon i tasti sono spenti, e la scheda dice perche'");
   ok(!b.errori.length, "nessun errore JS senza la tabella");
 
+  await suPostgres();
   await api();
   fine();
 })().catch(e => { console.error(e); process.exit(1); });
+
+/* ------------------------------------------------------------- 8a. l'API su un Postgres vero (PGlite) */
+/* Come check_preventivi: PGlite sta in tmp/pglite, fuori dal repo. Senza, la parte si salta e lo dice. */
+async function suPostgres() {
+  const dirPg = path.join(ROOT, "tmp", "pglite", "node_modules", "@electric-sql", "pglite");
+  if (!fs.existsSync(dirPg)) { console.log("salto 8a: PGlite non installato (npm i --prefix tmp/pglite @electric-sql/pglite@0.2.17)"); return; }
+  const { PGlite } = require(dirPg);
+  const pg = new PGlite();
+  const q = async (t, p) => { const r = await pg.query(t, p || []); return { rows: r.rows, rowCount: r.affectedRows || r.rows.length }; };
+  globalThis.__meduza_pg__ = { query: q, connect: async () => ({ query: q, release() {} }) };
+  process.env.DATABASE_URL = "postgres://pglite/prove";
+  process.env.MEDUZA_TENANT = "meduza";
+  const A = require(path.join(ROOT, "api", "_lib", "auth.js"));
+  process.env.MEDUZA_USER = "meduza";
+  process.env.MEDUZA_PASS_HASH = A.hashPassword("una-password-lunga-per-le-prove");
+  process.env.MEDUZA_COOKIE_SECRET = "s".repeat(48);
+  const COOKIE = A.COOKIE + "=" + A.cookieEnv(A.config(process.env));
+  const schema = fs.readFileSync(path.join(ROOT, "scripts", "schema.sql"), "utf8");
+  await pg.exec(schema);
+  await pg.exec(schema);
+  ok(true, "PG: schema.sql (con peso_manuale) si applica due volte di seguito");
+  await pg.query("INSERT INTO tenant (tenant_id, nome) VALUES ('meduza', 'Meduza — Bisceglie')");
+  delete require.cache[path.join(ROOT, "api", "_rotte", "prezzi_base.js")];
+  const H = require(path.join(ROOT, "api", "_rotte", "prezzi_base.js"));
+  const chiama = async (method, body) => {
+    let fine; const fatto = new Promise(f => { fine = f; });
+    const res = { statusCode: 200, h: {}, setHeader(k, v) { this.h[k] = v; }, end(b) { fine(b || ""); } };
+    await H({ method, url: "/api/prezzi_base", headers: { cookie: COOKIE, "content-type": "application/json" },
+      body: body == null ? undefined : JSON.stringify(body) }, res);
+    const t = await fatto;
+    return { code: res.statusCode, j: t ? JSON.parse(t) : null };
+  };
+  const riga = async () => (await pg.query("SELECT kg, chi FROM peso_manuale WHERE tenant_id='meduza' AND descrizione=$1", [PAT])).rows;
+  let r = await chiama("GET");
+  ok(r.code === 200 && r.j.peso_man_ok === true && r.j.peso_man.length === 0, "PG: GET con la tabella, vuota: peso_man_ok true");
+  r = await chiama("POST", { peso_man: [{ descrizione: PAT, fornitore: F1, unita: "PZ", kg: 2.5 }] });
+  let x = await riga();
+  ok(r.code === 200 && x.length === 1 && Number(x[0].kg) === 2.5 && x[0].chi === "meduza", "PG: 2,5 kg scritti, con chi");
+  r = await chiama("POST", { peso_man: [{ descrizione: PAT, fornitore: F1, unita: "PZ", kg: "fattura" }] });
+  x = await riga();
+  ok(r.code === 200 && x.length === 1 && x[0].kg === null, "PG: «fattura» diventa kg NULL sulla stessa riga");
+  r = await chiama("GET");
+  ok(JSON.stringify(r.j.peso_man) === JSON.stringify([[PAT, F1, "PZ", "fattura"]]), "PG: GET la rilegge come «fattura»");
+  r = await chiama("POST", { peso_man: [{ descrizione: PAT, fornitore: F1, unita: "PZ", kg: null }] });
+  ok(r.code === 200 && !(await riga()).length, "PG: kg null cancella la riga: torna l'automatico");
+  const au = (await pg.query("SELECT azione, entita, campi FROM audit WHERE entita='peso_manuale' ORDER BY id")).rows;
+  ok(au.map(a => a.azione).join() === "crea,modifica,cancella"
+    && au[1].campi.kg.da === "2.5 kg per PZ" && au[1].campi.kg.a === "come in fattura (PZ)",
+    "PG: tre voci nel registro, nella stessa transazione: crea, modifica, cancella (" + au.map(a => a.azione).join() + ")");
+  delete require.cache[path.join(ROOT, "api", "_rotte", "prezzi_base.js")];
+}
 
 /* ------------------------------------------------------------- 8. l'API, con un database finto */
 async function api() {

@@ -241,6 +241,24 @@ CREATE TABLE IF NOT EXISTS unita_manuale (
   PRIMARY KEY (tenant_id, descrizione, fornitore)
 );
 
+-- PESO DI UN CIBO CONTATO A PEZZI (D-114): il cibo si misura in KG, e quanto pesa un'unita'
+-- della fattura (PZ, CT, buste...) lo dice la descrizione («PATATE STEAKHOUSE 2.5K»). L'app
+-- lo legge da sola; qui sta solo la scelta di una PERSONA: quale dei pesi letti vale quando
+-- la descrizione ne dice piu' d'uno (kg per unita'), oppure contare come in fattura (kg
+-- NULL). NON E' UNA CACHE: non si rigenera dagli XML. Una riga per (descrizione, fornitore,
+-- unita') COME SCRITTI IN FATTURA, come `unita_manuale`: il confronto normalizzato lo fa
+-- l'app alla lettura. L'unita' e' nella chiave: lo stesso articolo a PZ e a CT pesa diverso.
+CREATE TABLE IF NOT EXISTS peso_manuale (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  unita       text        NOT NULL,
+  kg          numeric,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore, unita)
+);
+
 -- Traccia delle sincronizzazioni: senza, "il sito e' aggiornato?" e' un'opinione.
 CREATE TABLE IF NOT EXISTS sync_log (
   id         bigserial PRIMARY KEY,
