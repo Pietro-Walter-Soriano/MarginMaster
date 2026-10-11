@@ -1639,8 +1639,8 @@ function refTbl(refs, zc) {
     const baseInp = "<input type='text' inputmode='decimal' id='" + inpId + "'" + RO_BASE
       + " data-base-k='" + esc(k) + "' value='" + esc(val) + "' placeholder='"
       + (auto ? "min " + num(auto.p, 3) : PUO_BASE ? "es. 3,50" : "") + "'"
-      + " title='" + (PUO_BASE ? "Prezzo unitario di riferimento (\u20ac). Salvato automaticamente."
-        : "Prezzo unitario di riferimento (\u20ac). Sola lettura per il tuo livello.")
+      + " title='" + (PUO_BASE ? "Benchmark: prezzo unitario (\u20ac) scritto a mano. Salvato automaticamente."
+        : "Benchmark: prezzo unitario (\u20ac) scritto a mano. Sola lettura per il tuo livello.")
       + (auto ? " Vuoto vale l\u2019automatico: il prezzo pi\u00f9 basso pagato nel periodo fra i fornitori ("
         + escA(auto.f) + ", " + escA(dIT(auto.d)) + ")." : "") + "'"
       + " style='width:80px;padding:3px 6px;border:1px solid var(--brd,#e5e7eb);"

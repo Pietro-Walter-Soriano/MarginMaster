@@ -978,14 +978,14 @@ const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.desc
   serie: chiaveSerie(b.r.descrizione || b.r.prodotto, b.r.fornitore, b.r.unita),
   gruppo: b.gruppo, nome: b.nome, nForn: b.forn.size, nArt: b.desc.size });
 /* Ogni serie del periodo (fornitore + descrizione + unita', come il notturno) contro il suo
-   VALORE PIU' BASSO fra i fornitori (D-101: prima il benchmark scritto a mano lo sostituiva; ora ha
-   la sua sezione, «Variazioni rispetto al prezzo-base», e qui viaggia solo come `man`, accanto).
-   Ogni serie porta macro, micro-categoria e zona per la vista per livelli, e le sue righe (sono
-   riferimenti, non copie: D-039) per chi ne ricostruisce le tappe. `massimo(serie)` (D-083, facoltativo): il prezzo massimo d'acquisto fissato a mano.
-   Se c'e', ogni serie dice quante forniture lo hanno superato e quanto si e' pagato OLTRE il
-   massimo (somma di (prezzo - massimo) x quantita' sulle sole forniture sopra). Stessa unita' per
-   costruzione: la serie e' gia' per unita' e la chiave del massimo la contiene. */
-function serieBench(w, baseManuale, massimo) {
+   BENCHMARK (D-113: una sezione sola): quello scritto a mano, se c'e' (`baseManuale(serie)`, lo passa
+   la vista), altrimenti il VALORE PIU' BASSO fra i fornitori (D-098). Il valore piu' basso viaggia
+   comunque (`auto`, `min`): accanto a un benchmark a mano si legge quanto si poteva spendere.
+   Ogni serie porta macro, micro-categoria e zona per la divisione per categoria, le sue righe (sono
+   riferimenti, non copie: D-039) per chi ne ricostruisce le tappe, e il prezzo MASSIMO pagato nel
+   periodo (`alto`, con la riga di fattura che lo porta): un prezzo vero, non una soglia scritta a
+   mano (D-113; il massimo a mano di D-083 non si legge piu'). */
+function serieBench(w, baseManuale) {
   const idx = benchIdx(w);
   const S = new Map();
   let senzaUm = 0;
@@ -1003,35 +1003,37 @@ function serieBench(w, baseManuale, massimo) {
   }
   const out = [...S.values()].map(s => {
     const R = s.righe;   // in ordine di data: righeIn() e' una fetta di _RIGHE
-    let tot = 0, qty = 0, min = R[0];
+    let tot = 0, qty = 0, min = R[0], max = R[0];
     for (const r of R) {
       tot += r.totale; qty += r.qty;
-      if (r.totale / r.qty <= min.totale / min.qty) min = r;   // a parita', il piu' recente
+      const p = r.totale / r.qty;
+      if (p <= min.totale / min.qty) min = r;   // a parita', il piu' recente
+      if (p >= max.totale / max.qty) max = r;
     }
     const b = s.bk == null ? null : idx.get(s.bk);
     const auto = b ? benchPunto(b) : null;
     const man = baseManuale ? baseManuale(s) : null;
-    const base = auto ? auto.p : min.totale / min.qty;
-    /* mezzo centesimo: sotto e' arrotondamento della fattura, non un prezzo diverso */
-    let sopra = 0;
-    for (const r of R) if (r.totale / r.qty - base > 0.005) sopra++;
+    const minimo = auto ? auto.p : min.totale / min.qty;
+    const base = man > 0 ? man : minimo;
+    /* mezzo centesimo: sotto e' arrotondamento della fattura, non un prezzo diverso. Le differenze
+       fattura per fattura, (prezzo - benchmark) x quantita': sopra e sotto sommate a parte. */
+    let sopra = 0, piu = 0, meno = 0;
+    for (const r of R) {
+      if (r.totale / r.qty - base > 0.005) sopra++;
+      const d = r.totale - base * r.qty;
+      if (d > 0) piu += d; else meno += d;
+    }
     const ultD = R[R.length - 1].data;
     const ult = _pxPunto(rigaMediana(R.filter(r => r.data === ultD)));
-    const mx = massimo ? massimo(s) : null;
-    let sopraMax = 0, extraMax = 0;
-    if (mx > 0) for (const r of R) {
-      const d = r.totale / r.qty - mx;
-      if (d > 0.005) { sopraMax++; extraMax += d * r.qty; }
-    }
     return { k: s.k, prodotto: s.prodotto, nome: s.nome, fornitore: s.fornitore, unita: s.unita,
       macro: s.macro, cat: s.cat, sub: s.sub, grp: s.grp, zona: s.zona,
-      base, manuale: man > 0, man: man > 0 ? man : null, auto, min: _pxPunto(min), ult, righe: R,
+      base, manuale: man > 0, man: man > 0 ? man : null, minimo, auto, min: _pxPunto(min), ult, righe: R,
+      alto: Object.assign(_pxPunto(max), { r: max }),
       /* il minimo e' di questa stessa serie: «il tuo minimo», non un altro fornitore */
       propria: !!auto && auto.serie === s.k,
-      medio: tot / qty, tot, qty, n: R.length, sopra,
-      /* quanto hai speso in piu' rispetto a pagarlo sempre al valore piu' basso */
-      extra: tot - base * qty,
-      max: mx > 0 ? mx : null, sopraMax, extraMax };
+      medio: tot / qty, tot, qty, n: R.length, sopra, piu, meno,
+      /* quanto hai speso in piu' rispetto a pagarlo sempre al benchmark (il saldo di piu' e meno) */
+      extra: tot - base * qty };
   });
   out.senzaUm = senzaUm;
   return out;

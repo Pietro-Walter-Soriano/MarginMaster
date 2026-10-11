@@ -119,8 +119,9 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   sez.querySelector("[data-acc-reg-ord='chi']").click();
   ok(/zeno/.test(prima()), "secondo clic su Chi: Z→A, zeno per primo");
   scegli(D.getElementById("acc-reg-ord"), "cosa:1");
-  ok(/Permessi|Prezzo di riferimento/.test(prima()) && /▲/.test(sez.querySelector("[data-acc-reg-ord='cosa']").textContent),
-    "dalla tendina: Cosa A→Z, e l'intestazione lo segna");
+  /* «Benchmark» (D-113: era «Prezzo di riferimento») viene prima di «Permessi» */
+  ok(/Benchmark/.test(prima()) && /▲/.test(sez.querySelector("[data-acc-reg-ord='cosa']").textContent),
+    "dalla tendina: Cosa A→Z, «Benchmark» per primo, e l'intestazione lo segna");
   scegli(D.getElementById("acc-reg-ord"), "quando:-1");
   ok(/MOZZARELLA/.test(prima()), "di nuovo dal piu' recente");
 

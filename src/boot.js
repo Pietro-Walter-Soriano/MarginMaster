@@ -146,9 +146,9 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
   if (GEN) d.meta.database_generato = GEN;
   if (VER) d.meta.database_verificato = VER;
   DATA = d;
-  /* Carica i prezzi-base salvati dall'utente, poi avvia l'app. Il fallback silenzioso
+  /* Carica i benchmark salvati dall'utente, poi avvia l'app. Il fallback silenzioso
    * (catch senza throw) e' intenzionale: se l'endpoint non risponde (prima deploy,
-   * rete), il cruscotto si apre comunque senza prezzi-base — meglio di un blocco totale.
+   * rete), il cruscotto si apre comunque senza benchmark — meglio di un blocco totale.
    * Il risultato viene messo su `window.PREZZI_BASE_DB` che views1.js legge al primo
    * render per popolare AL_BASE. */
   return fetch("/api/prezzi_base", { credentials: "same-origin" })
@@ -158,8 +158,6 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       if (pb && pb.prezzi && typeof pb.prezzi === "object") window.PREZZI_BASE_DB   = pb.prezzi;
       if (pb && pb.unita  && typeof pb.unita  === "object") window.PREZZI_BASE_UM   = pb.unita;
       if (pb && pb.note   && typeof pb.note   === "object") window.PREZZI_BASE_NOTE = pb.note;
-      /* prezzi massimi d'acquisto (D-083), letti da views1.js */
-      if (pb && pb.massimi && typeof pb.massimi === "object") window.PREZZI_BASE_MAX = pb.massimi;
       /* eccezioni dell'unita' di riferimento (D-064), lette da app.js `unitaRif` */
       if (pb && Array.isArray(pb.unita_rif)) window.UNITA_RIF_DB = pb.unita_rif;
       /* zone assegnate a mano (D-090), lette da app.js `zonaManuale` */

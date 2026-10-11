@@ -8,8 +8,9 @@
  * accorpati». Qui:
  *  1. src/fornitore.js: quali nomi si accorpano e quali no, e quale nome si sceglie;
  *  2. le esatte per fornitore (src/merceologia.js) non guardano punti e maiuscole;
- *  3. nel browser, un prezzo massimo salvato col nome com'era scritto prima si ritrova sul nome
- *     accorpato del payload (views1.js).
+ *  3. nel browser, un benchmark scritto a mano col nome com'era scritto prima si ritrova sul nome
+ *     accorpato del payload (views1.js). Fino al 10/10 lo provava col prezzo massimo a mano, che
+ *     non c'e' piu' (D-113): il massimo e' quello reale del periodo.
  * Il resto (righe classificate, payload e database con lo stesso nome) lo fanno riclassifica.js,
  * build_reale.js e sync.js chiamando lo stesso `accorpa` sullo stesso fatture.json.
  */
@@ -55,7 +56,7 @@ ok(doc("I MASANIELLI SRLS").sottocategoria === "Pizze e piatti pronti" && doc("i
   "«DOC» di I Masanielli e' la pizza DOC, comunque si scriva il nome del fornitore");
 ok(!doc("ENOTECA ROSSI").ok, "«DOC» da un altro fornitore non e' una pizza");
 
-/* ---- 3. nel browser: un massimo salvato col nome di prima ---- */
+/* ---- 3. nel browser: un benchmark salvato col nome di prima ---- */
 const file = path.join(ROOT, "dist", "meduza-cruscotto.html");
 if (!fs.existsSync(file)) { console.error("manca dist/meduza-cruscotto.html: python scripts/seed.py"); process.exit(1); }
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -68,6 +69,9 @@ let html = fs.readFileSync(file, "utf8").replace(/var DATA = (\{.*\});\s*$/m, (_
     fornitore: "ORTOFRUTTA DI PROVA S.R.L.", totale: p * 10,
     righe: [{ prodotto: "MELE GOLDEN", descrizione: "MELE GOLDEN", categoria: "Ortofrutta", sottocategoria: "Frutta",
       unita: "KG", qty: 10, prezzo_unitario: p, totale: p * 10 }] }));
+  /* le macro arrivano col payload vero; senza, il benchmark (D-098) non sa che cosa e' merce */
+  DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: { mappa: { Ortofrutta: "FOOD" },
+    ordine: [], non_classificato: "NON CLASSIFICATO" } });
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
@@ -80,7 +84,7 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
     w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) =>
       k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
     /* salvato quando la fattura diceva «Ortofrutta di Prova srl» */
-    w.PREZZI_BASE_MAX = { "MELE GOLDEN|Ortofrutta di Prova srl|KG": 2 };
+    w.PREZZI_BASE_DB = { "MELE GOLDEN|Ortofrutta di Prova srl|KG": 2 };
     w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({}) });
   } });
 const w = dom.window;
@@ -88,9 +92,14 @@ w.addEventListener("load", () => {
   const D = w.document;
   D.querySelector("#per button[data-k='90']").click();
   D.querySelector("#nav button[data-t='alert']").click();
-  const inp = D.querySelector("input[data-max-k='MELE GOLDEN|ORTOFRUTTA DI PROVA S.R.L.|KG']");
-  ok(!!inp && inp.value === "2", "il massimo salvato su «Ortofrutta di Prova srl» si ritrova sul fornitore accorpato «ORTOFRUTTA DI PROVA S.R.L.»");
-  ok(inp && /1 su 2 sopra/.test(inp.closest("tr").textContent), "e conta le forniture sopra il massimo come prima");
+  const q = D.getElementById("bn-q");
+  q.value = "mele golden"; q.dispatchEvent(new w.Event("input"));
+  const tr = D.querySelector("#al-bench tbody tr[data-fq]");
+  const t = i => tr ? tr.cells[i].textContent.replace(/\s+/g, " ").trim() : "";
+  ok(tr && t(1) === "ORTOFRUTTA DI PROVA S.R.L." && /^2,000 € a mano/.test(t(2)),
+    "il benchmark salvato su «Ortofrutta di Prova srl» si ritrova sul fornitore accorpato «ORTOFRUTTA DI PROVA S.R.L.» (" + t(2) + ")");
+  ok(tr && /1 su 2/.test(t(6)) && /in più \+2,00 € · in meno −5,00 €/.test(t(8)),
+    "e conta le forniture sopra il benchmark come prima: 1 su 2, +2,00 / −5,00 € (" + t(8) + ")");
   ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   console.log(ko ? "\nFORNITORI KO — " + ko + "/" + n : "\nFORNITORI OK — " + n + " asserzioni");
   process.exit(ko ? 1 : 0);

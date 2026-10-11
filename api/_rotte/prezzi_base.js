@@ -9,7 +9,7 @@
  *         una transazione: o passa tutta la richiesta o niente (D-067).
  *         → { ok, aggiornati, scritto: { chiave: {prezzo, unita, nota, massimo} } }
  *         Il MASSIMO (D-083) e' il prezzo che un acquisto non deve superare: lo fissa chi ha
- *         il permesso dei prezzi base, perche' come loro accende gli avvisi di tutti.
+ *         il permesso dei benchmark, perche' come loro accende gli avvisi di tutti.
  * GET porta anche `zone_man: [[gruppo, descrizione, fornitore, zona], …]`, e POST con
  *         { zone: [...] } le scrive (D-090): vedi `salvaZone` in fondo al file.
  * GET porta anche `unita_man: [[descrizione, fornitore, unita], …]`, e POST con
@@ -152,12 +152,12 @@ module.exports = async function prezzi_base(req, res) {
   const prezzi = data.prezzi || {}, noteIn = data.note || {}, unitaIn = data.unita || {};
   const massimiIn = data.massimi || {};
 
-  /* Due diritti diversi sullo stesso endpoint (D-072): il prezzo base cambia gli alert di
+  /* Due diritti diversi sullo stesso endpoint (D-072): il benchmark cambia gli alert di
      tutti, il promemoria e' un appunto. Si controlla cio' che la richiesta CONTIENE, non
      cio' che dice di voler fare: il client salva gia' prezzi e note con richieste separate. */
   if ((Object.keys(prezzi).length || Object.keys(unitaIn).length || Object.keys(massimiIn).length)
       && !P.puo(acc.sess, "prezzi_base"))
-    return male(403, "non autorizzato: il tuo livello non puo' modificare i prezzi base");
+    return male(403, "non autorizzato: il tuo livello non puo' modificare i benchmark");
   if (Object.keys(noteIn).length && !P.puo(acc.sess, "promemoria"))
     return male(403, "non autorizzato: il tuo livello non puo' scrivere promemoria");
 
@@ -261,7 +261,7 @@ module.exports = async function prezzi_base(req, res) {
  * body { zone: [{ gruppo, descrizione, fornitore, zona | null }] }. `null` = tolta: la riga
  * torna in «Categoria non riconosciuta». La zona deve essere una di quelle che il gruppo
  * dichiara in config/merceologia.json: una zona inventata qui sarebbe una voce che nessuna
- * regola conosce e che la vista non saprebbe dove mettere. Stesso permesso dei prezzi base:
+ * regola conosce e che la vista non saprebbe dove mettere. Stesso permesso dei benchmark:
  * come loro, cambia cio' che vedono tutti. Tutto in una transazione, audit compreso.
  * → { ok, scritto: [[gruppo, descrizione, fornitore, zona | null], …] } */
 let ZONE_CFG;
@@ -336,7 +336,7 @@ async function salvaZone(zone, acc, tenant, p, male, res) {
  * CT e le altre che compaiono nei dati), cosi' la riga completata si confronta con le altre;
  * qui si pretende solo la forma di un'unita' scritta come la scrive il payload: maiuscole,
  * niente punti, niente «N/D». Un testo libero produrrebbe «Kg», «kg.» e «KILI» come tre unita'
- * che nessun prezzo confronta. Stesso permesso dei prezzi base: cambia i prezzi che vedono tutti.
+ * che nessun prezzo confronta. Stesso permesso dei benchmark: cambia i prezzi che vedono tutti.
  * Tutto in una transazione, audit compreso.
  * → { ok, scritto: [[descrizione, fornitore, unita | null], …] } */
 const unitaAmmessa = u => typeof u === "string" && /^[A-Z]{1,6}$/.test(u) && u !== "ND";

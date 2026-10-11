@@ -307,7 +307,7 @@ function matricePermessi(d) {
  * intera a ogni tasto toglierebbe il cursore dal campo. */
 const REG_LIMITE = 500, REG_PAGINA = 50;
 const NOMI_ENT = {
-  preparazione: "Scheda di tracciabilità", prezzi_base: "Prezzo di riferimento",
+  preparazione: "Scheda di tracciabilità", prezzi_base: "Benchmark",
   utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
   unita_manuale: "Unità di misura di un prodotto", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
@@ -317,7 +317,7 @@ const CAMPI_IT = {
   allergeni: "Allergeni", conservazione: "Conservazione", ingredienti: "Numero di ingredienti",
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
   prezzo: "Prezzo", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona",
-  contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Prezzi base",
+  contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark",
   tracciabilita: "Tracciabilità — vedere", tracciabilita_modifica: "Tracciabilità — compilare",
   /* le celle della scheda di abbattimento (D-106) */
   ab_tipo: "Tipo di prodotto", ab_ident: "Identificazione", ab_pezzi: "N° pezzi o peso",

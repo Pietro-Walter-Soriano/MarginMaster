@@ -1,4 +1,4 @@
-/* MEDUZA · /api/impatto_reale — calcolo esatto dell'impatto vs prezzo-base.
+/* MEDUZA · /api/impatto_reale — calcolo esatto dell'impatto contro il benchmark scritto a mano.
  *
  * GET ?prodotto=…&fornitore=…&base=…&dal=aaaa-mm-gg&al=aaaa-mm-gg
  *
@@ -73,7 +73,7 @@ module.exports = async function impatto_reale(req, res) {
       JOIN fattura f ON f.tenant_id = r.tenant_id AND f.id_sdi = r.id_sdi
       WHERE r.tenant_id   = $1
         AND r.descrizione = $2
-        /* D-087: stesso fornitore anche se scritto con punti o maiuscole diverse (un prezzo base
+        /* D-087: stesso fornitore anche se scritto con punti o maiuscole diverse (un benchmark
            salvato prima dell'accorpamento porta il nome com'era) */
         AND regexp_replace(upper(f.fornitore), '[^A-Z0-9]', '', 'g') = regexp_replace(upper($3), '[^A-Z0-9]', '', 'g')
         AND f.data        BETWEEN $4 AND $5

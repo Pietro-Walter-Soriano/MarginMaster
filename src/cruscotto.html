@@ -515,7 +515,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .pv-cat{position:relative;flex:1 1 300px;min-width:0}
 .pv-cat input{width:100%}
 .pv-cat-sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;max-height:320px;overflow-y:auto;
-  background:var(--panel);border:1px solid var(--acc);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border:1px solid var(--acc);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .pv-nodo{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:7px 10px;font-size:12.5px;
   cursor:pointer;border-bottom:1px solid var(--riga)}
 .pv-nodo:last-child{border-bottom:0}
@@ -533,6 +533,41 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .pv-rosso{color:var(--bad)}
 .pv-verde{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
 .pv-wa{border-color:#25d366}
+
+/* ---------------------------------------------------------- BENCHMARK (D-113)
+   Una sezione sola in Alert prezzi: barra (le classi della scelta categorie dei Preventivi, D-110),
+   riepilogo, categorie richiudibili e dentro le micro-categorie come righe di intestazione. */
+.bn-barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
+.bn-barra .pv-cat{flex:1 1 320px}
+.bn-tot{margin:8px 0 10px;padding:8px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--panel2);font-size:13px}
+.bn-btn{font:inherit;font-size:12px;padding:4px 12px;border:1px solid var(--acc);border-radius:5px;background:none;
+  color:var(--acc);cursor:pointer}
+.bn-btn[hidden]{display:none}
+.bn-link{font:inherit;font-size:11.5px;border:0;background:none;color:var(--acc);cursor:pointer;padding:2px 0}
+.bn-nome{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.bn-sug-t{padding:6px 10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:10.5px;
+  border-bottom:1px solid var(--riga)}
+details.bn-cat{margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px}
+details.bn-cat>summary{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;justify-content:space-between;
+  padding:11px 14px;cursor:pointer;list-style:none;font-size:14.5px}
+details.bn-cat>summary::-webkit-details-marker{display:none}
+details.bn-cat>summary .bn-cat-t::before{content:"▸";display:inline-block;margin-right:8px;color:var(--acc);
+  transition:transform .12s}
+details.bn-cat[open]>summary .bn-cat-t::before{transform:rotate(90deg)}
+details.bn-cat[open]>summary{border-bottom:1px dashed var(--line)}
+.bn-cat-m{font-size:12px;color:var(--tx2)}
+.bn-liv{font-size:9.5px;font-weight:700;letter-spacing:.08em;color:var(--tx3);text-transform:uppercase;margin-left:8px}
+.bn-cat-b{padding:8px 10px 10px}
+.bn-cat-b:empty{display:none}
+table.bn-t tr.bn-grp td{background:var(--panel);font-size:12.5px;padding-top:12px;border-top:1px solid var(--line)}
+table.bn-t tr.bn-tappe>td{background:var(--panel);padding:8px 12px 12px}
+table.bn-t tr.bn-piu td{background:var(--panel);font-size:12px}
+.pill.bn-mano{background:var(--acc);color:var(--su-acc,#06101d)}
+@media(max-width:860px){
+  table.rsp tr.bn-grp,table.rsp tr.bn-piu{background:none;border:0;margin:10px 0 4px;padding:0}
+  table.rsp tr.bn-grp td,table.rsp tr.bn-piu td{text-align:left;border:0;font-size:13px}
+  table.rsp tr.bn-tappe{background:var(--panel)}
+}
 .pv-mail{border-color:var(--acc)}
 #pv-root .btn:disabled{opacity:.45;cursor:not-allowed}
 .pv-msg{margin:8px 0;font-size:12.5px}

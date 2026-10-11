@@ -3,11 +3,11 @@
  *
  *   python scripts/seed.py && node scripts/check_alert_filtri.js     (dati sintetici, nessun DB)
  *
- * Ogni sezione con un elenco (Variazioni rispetto al prezzo-base, Prezzi confrontati col benchmark, Tutte le variazioni)
- * ha un campo unico per prodotto o fornitore e una tendina categoria › sottocategoria fatta solo
- * delle voci presenti. Filtra le righe senza ridisegnare, apre «gli altri prodotti» se una riga
- * che passa sta li', dice quante ne restano, e resta impostata cambiando periodo. Il Confronto a
- * scelta ha la sua tendina di categoria accanto alla ricerca.
+ * Ogni sezione con un elenco ha la sua barra. Il Benchmark (D-113) una barra sola che cerca
+ * categoria, micro-categoria, prodotto e fornitore, e propone l'albero intero e i fornitori da
+ * scegliere come chip; Tutte le variazioni la vista per livelli (D-101). Dicono quante righe
+ * restano e restano impostate cambiando periodo. Il Confronto a scelta ha la sua tendina di
+ * categoria accanto alla ricerca.
  */
 "use strict";
 const fs = require("fs");
@@ -36,7 +36,7 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
     compra(12, "ORTO SUD SRL", "LATTUGA " + i, "Ortofrutta", "Ortaggi da foglia", "KG", 1, 10);
     compra(2, "ORTO SUD SRL", "LATTUGA " + i, "Ortofrutta", "Ortaggi da foglia", "KG", 1 + i / 100, 10);
   }
-  /* due serie con prezzo base, e un prezzo anomalo */
+  /* due serie con un benchmark scritto a mano, e un prezzo anomalo */
   compra(20, "OLEIFICIO PROVA", "OLIO PROVA", "Drogheria", "Grassi e oli", "LT", 8, 5);
   compra(20, "CANTINA PROVA", "VINO PROVA", "Bevande", "Vini e spumanti", "PZ", 5, 6);
   compra(20, "DOLCI SPA", "CREMA PROVA", "Gelateria e dessert", "Semilavorati e decorazioni", "KG", 3, 2);
@@ -80,79 +80,103 @@ w.addEventListener("load", () => {
   const nomi = id => visibili(id).map(el => el.textContent);
 
   const liv = (id, k) => barra(id).querySelector("select[data-liv='" + k + "']");
-  /* le tendine si ridisegnano a ogni scelta: si ricercano ogni volta */
-  const scegliLiv = (id, k, v) => { const s = liv(id, k); s.value = v; s.dispatchEvent(new w.Event("change")); };
   const opz = (id, k) => [...liv(id, k).options].map(o => o.textContent);
+  const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
 
-  ok(["al-base", "al-bench", "al-var"].every(id => barra(id) && q(id)) && !!sel("al-base"),
-    "ogni sezione con un elenco ha la sua barra: Variazioni rispetto al prezzo-base, valore più basso, Tutte le variazioni");
-  ok(/Cerca prodotto, categoria o fornitore/.test(q("al-bench").placeholder), "un campo unico per prodotto, categoria o fornitore");
-  /* D-101: la vista per livelli, in chiaro, nella tabella del valore piu' basso e in Tutte le variazioni */
-  ok(["al-bench", "al-var"].every(id => ["macro", "cat", "sub", "grp", "zona"].every(k => liv(id, k)))
-    && /MACRO.*CATEGORIA.*SOTTOCATEGORIA.*MICRO-CATEGORIA.*ZONA/.test(barra("al-bench").textContent)
-    && /Vista:\s*tutte le macro e le categorie/.test(barra("al-bench").textContent),
-    "vista per livelli: macro › categoria › sottocategoria › micro-categoria › zona, «tutte» in chiaro");
-  /* le serie sintetiche del seed si aggiungono alle nostre 20: i conti sono relativi al totale */
-  const tutteB = [...D.getElementById("al-bench").querySelectorAll("[data-fq]")];
-  const tot = tutteB.length, nOrto = tutteB.filter(el => el.dataset.fc === "Ortofrutta").length;
-  ok(opz("al-bench", "cat").some(t => t.indexOf("Ortofrutta (" + nOrto + ")") >= 0)
-    && opz("al-bench", "sub").some(t => /Frutta \(\d+\)/.test(t)) && opz("al-bench", "macro").some(t => /FOOD \(\d+\)/.test(t))
-    && opz("al-bench", "cat").slice(1).every(t => tutteB.some(el => t.indexOf(el.dataset.fc + " (") >= 0)),
-    "ogni tendina offre solo le voci della sezione, con quante righe: " + opz("al-bench", "cat").slice(0, 3).join(" · "));
+  ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
+    "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");
+  ok(/Cerca categoria, micro-categoria, prodotto o fornitore/.test(q("al-bench").placeholder),
+    "benchmark: una barra sola per categoria, micro-categoria, prodotto e fornitore");
 
-  /* Valore piu' basso: tutti i prodotti (D-098), frutta e verdura compresa. Le righe oltre le prime
-     sono nascoste e la ricerca le trova. */
-  ok(nOrto >= 20, "valore più basso: " + tot + " righe cercabili, " + nOrto + " di frutta e verdura");
+  /* BENCHMARK (D-113): tutti i prodotti del periodo, divisi per categoria. Le categorie sono
+     chiuse: le righe si contano dalla testata, e si disegnano aprendo o cercando. */
+  /* la sezione si ridisegna a ogni cambio di periodo: si ricerca ogni volta */
+  const sezB = () => D.getElementById("al-bench");
+  const totB = +tx(sezB().querySelector(".sez-m")).match(/^([\d.]+) prodott/)[1].replace(/\./g, "");
+  const catOrto = [...sezB().querySelectorAll("details.bn-cat")].find(d => tx(d.querySelector(".bn-cat-t b")) === "Ortofrutta");
+  const nOrto = catOrto ? +tx(catOrto.querySelector(".bn-cat-m")).match(/^(\d+) prodott/)[1] : 0;
+  ok(nOrto >= 20 && totB > nOrto && !sezB().querySelectorAll("tr[data-fq]").length,
+    "benchmark: " + totB + " prodotti, " + nOrto + " di frutta e verdura; categorie chiuse, nessuna riga disegnata");
+  /* la lista sotto la barra: l'albero intero e i fornitori */
+  const sugB = () => [...D.querySelectorAll("#bn-sug .pv-nodo")];
+  const nodo = (nome, lab) => sugB().find(el => tx(el.querySelector("b")) === nome && (!lab || tx(el).indexOf(lab + " ·") >= 0));
+  q("al-bench").focus();
+  const sOrto = nodo("Ortofrutta", "Categoria"), sFrutta = nodo("Frutta", "Sottocategoria");
+  ok(!D.getElementById("bn-sug").hidden && nodo("FOOD", "Macro") && sOrto && new RegExp("Categoria · " + nOrto + "$").test(tx(sOrto))
+    && sFrutta && /padding-left:42px/.test(sFrutta.getAttribute("style") || "") && nodo("ORTO NORD SRL", "Fornitore")
+    && /Fornitori/.test(tx(D.getElementById("bn-sug"))),
+    "entrando nella barra: l'albero intero rientrato per livello (FOOD › Ortofrutta (" + nOrto + ") › Frutta) e poi i fornitori");
+  const scegliNodo = (cerca, nome, lab) => {
+    q("al-bench").focus();
+    scrivi("al-bench", cerca);
+    const el = nodo(nome, lab);
+    if (el) el.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    return !!el;
+  };
+  const visB = () => [...sezB().querySelectorAll("tr[data-fq]")].filter(el => !el.hidden);
+  const nomiB = () => visB().map(el => el.textContent);
+  const conta = () => tx(barra("al-bench").querySelector("[data-filtro-n]"));
+
   scrivi("al-bench", "orto sud");
-  ok(visibili("al-bench").length === 10 && nomi("al-bench").every(t => /LATTUGA/.test(t)) && new RegExp("10 di " + tot).test(barra("al-bench").textContent),
-    "cercando il fornitore «orto sud»: le 10 lattughe, «10 di " + tot + "»");
+  ok(visB().length === 10 && nomiB().every(t => /LATTUGA/.test(t)) && conta() === "10 di " + totB,
+    "cercando il fornitore «orto sud»: le 10 lattughe, la categoria si apre da sola, «10 di " + totB + "» (" + conta() + ")");
   scrivi("al-bench", "lattugà 7");
-  ok(visibili("al-bench").length === 1 && /LATTUGA 7/.test(nomi("al-bench")[0]), "piu' parole, accenti ignorati: «lattugà 7» trova LATTUGA 7");
+  ok(visB().length === 1 && /LATTUGA 7/.test(nomiB()[0]), "piu' parole, accenti ignorati: «lattugà 7» trova LATTUGA 7");
+  scrivi("al-bench", "ortaggi da foglia");
+  ok(visB().length >= 10 && visB().every(el => el.dataset.fs === "Ortaggi da foglia"), "si cerca anche scrivendo la sottocategoria");
   scrivi("al-bench", "");
+  ok(scegliNodo("frutta", "Frutta", "Sottocategoria") && q("al-bench").value === ""
+    && /Sottocategoria Frutta/.test(tx(D.getElementById("bn-sel"))), "scelta dalla lista: la sottocategoria Frutta diventa un chip, il campo si svuota");
   scrivi("al-bench", "orto nord");
-  scegliLiv("al-bench", "sub", "Frutta");
-  ok(visibili("al-bench").length === 10 && nomi("al-bench").every(t => /MELE/.test(t)), "fornitore + sottocategoria Frutta: le mele");
-  ok(/Vista:\s*.*Frutta/.test(barra("al-bench").textContent) && /spesa/.test(barra("al-bench").querySelector("[data-vista-som]").textContent),
-    "la vista scrive il percorso scelto e la spesa delle righe che mostra: «"
-    + barra("al-bench").querySelector("[data-vista-path]").textContent + " " + barra("al-bench").querySelector("[data-vista-som]").textContent + "»");
-  scegliLiv("al-bench", "sub", "Ortaggi da foglia");
-  ok(!visibili("al-bench").length, "fornitore + una sottocategoria che lui non vende: nessuna riga");
+  ok(visB().length === 10 && nomiB().every(t => /MELE/.test(t)), "chip Frutta + «orto nord»: le mele");
   scrivi("al-bench", "");
-  scegliLiv("al-bench", "macro", "FOOD");
-  ok(!liv("al-bench", "sub").value && opz("al-bench", "cat").every(t => !/Bevande/.test(t)),
-    "scelta la macro FOOD: la sottocategoria si azzera e le categorie sono solo quelle del cibo");
-  scegliLiv("al-bench", "cat", "Ortofrutta");
-  ok(visibili("al-bench").length === nOrto && opz("al-bench", "sub").slice(1).every(t => /Frutta|Ortaggi/.test(t)),
-    "FOOD › Ortofrutta: tutte e " + nOrto + ", e le sottocategorie sono solo le sue");
-  /* cambiando periodo la vista resta */
+  sezB().querySelector("#bn-sel [data-bn-x]").click();
+  ok(scegliNodo("foglia", "Ortaggi da foglia", "Sottocategoria"), "chip Ortaggi da foglia");
+  scrivi("al-bench", "orto nord");
+  ok(!visB().length && /Nessun prodotto corrisponde/.test(tx(D.getElementById("bn-corpo"))),
+    "Ortaggi da foglia + un fornitore che non li vende: nessuna riga, e lo dice");
+  scrivi("al-bench", "");
+  ok(scegliNodo("frutta", "Frutta", "Sottocategoria") && visB().length >= 20
+    && visB().every(el => el.dataset.fs === "Frutta" || el.dataset.fs === "Ortaggi da foglia")
+    && visB().some(el => el.dataset.fs === "Frutta") && visB().some(el => el.dataset.fs === "Ortaggi da foglia"),
+    "due sottocategorie scelte = l'una o l'altra: frutta e ortaggi da foglia insieme (" + visB().length + ")");
+  ok(scegliNodo("orto sud", "ORTO SUD SRL", "Fornitore") && visB().length === 10 && nomiB().every(t => /LATTUGA/.test(t)),
+    "una categoria e un fornitore = tutte e due: le lattughe di ORTO SUD");
+  /* cambiando periodo le scelte restano */
   D.querySelector("#per button[data-k='180']").click();
-  ok(liv("al-bench", "macro").value === "FOOD" && liv("al-bench", "cat").value === "Ortofrutta"
-    && visibili("al-bench").every(el => el.dataset.fc === "Ortofrutta"), "cambiando periodo (Semestre) la vista resta impostata e applicata");
-  barra("al-bench").querySelector("[data-vista-reset]").click();
-  ok(!liv("al-bench", "macro").value && !liv("al-bench", "cat").value && /tutte le macro/.test(barra("al-bench").textContent),
-    "«✕ Tutto» torna a tutte le macro e le categorie");
+  ok(D.querySelectorAll("#bn-sel .pv-chip").length === 3 && visB().length === 10 && nomiB().every(t => /LATTUGA/.test(t)),
+    "cambiando periodo (Semestre) le scelte restano impostate e applicate");
+  D.querySelector("#al-bench [data-bn-reset]").click();
+  ok(!D.querySelectorAll("#bn-sel .pv-chip").length && !visB().length && conta() === "", "«✕ Tutto» toglie scelte e ricerca");
   D.querySelector("#per button[data-k='90']").click();
   scrivi("al-bench", "zzz");
-  const totB = D.getElementById("al-bench").querySelectorAll("[data-fq]").length;
-  ok(!visibili("al-bench").length && !D.querySelector("#al-bench [data-filtro-vuoto]").hidden && new RegExp("0 di " + totB).test(barra("al-bench").textContent),
+  ok(!visB().length && /Nessun prodotto corrisponde/.test(tx(D.getElementById("bn-corpo"))) && conta() === "0 di " + totB,
     "nessun risultato: lo dice, «0 di " + totB + "»");
-  ok(D.activeElement !== null, "(il campo non si ridisegna mentre si scrive)");
-
   /* la ricerca resta cambiando periodo */
   scrivi("al-bench", "orto nord");
   D.querySelector("#per button[data-k='180']").click();
-  ok(q("al-bench").value === "orto nord" && visibili("al-bench").length === 10 && nomi("al-bench").every(t => /MELE/.test(t)),
+  ok(q("al-bench").value === "orto nord" && visB().length === 10 && nomiB().every(t => /MELE/.test(t)),
     "cambiando periodo (Semestre) la ricerca resta impostata e applicata");
   scrivi("al-bench", "");
+  D.querySelector("#per button[data-k='90']").click();
 
-  /* Variazioni rispetto al prezzo-base: blocchi, non righe. D-101: ci sono i benchmark scritti a
-     mano anche su prodotti comprati una volta sola e sempre allo stesso prezzo (olio, vino). */
-  scrivi("al-base", "oleificio");
-  ok(visibili("al-base").length === 1 && /OLIO PROVA/.test(nomi("al-base")[0]), "prezzo-base: «oleificio» lascia solo il blocco dell'olio");
-  scrivi("al-base", "");
-  scegli("al-base", "c:Bevande");
-  ok(visibili("al-base").length === 1 && /VINO PROVA/.test(nomi("al-base")[0]), "prezzo-base: categoria Bevande, solo il vino");
-  scegli("al-base", "");
+  /* i benchmark scritti a mano sono nella stessa sezione (D-113), anche su prodotti comprati una
+     volta sola e sempre allo stesso prezzo (olio, vino) */
+  scrivi("al-bench", "oleificio");
+  ok(visB().length === 1 && /OLIO PROVA/.test(nomiB()[0]) && /8,000 €\s*a mano/.test(tx(visB()[0].cells[2])),
+    "benchmark a mano: «oleificio» trova l'olio, col suo benchmark 8,000 € «a mano»");
+  scrivi("al-bench", "");
+  const vino = () => visB().find(el => /VINO PROVA/.test(el.textContent));
+  ok(scegliNodo("bevande", "Bevande", "Categoria") && visB().length > 1 && visB().every(el => el.dataset.fc === "Bevande")
+    && vino() && /a mano/.test(tx(vino().cells[2])) && visB().filter(el => /a mano/.test(tx(el.cells[2]))).length === 1
+    && /1 a mano/.test(tx(D.querySelector("#al-bench details.bn-cat .bn-cat-m"))),
+    "categoria Bevande: tutte le bevande col loro benchmark, il vino «a mano» accanto agli altri, e la testata conta «1 a mano»");
+  D.querySelector("#al-bench [data-bn-reset]").click();
+
+  /* D-101: la vista per livelli resta in Tutte le variazioni */
+  ok(["macro", "cat", "sub", "grp", "zona"].every(k => liv("al-var", k))
+    && /MACRO.*CATEGORIA.*SOTTOCATEGORIA.*MICRO-CATEGORIA.*ZONA/.test(barra("al-var").textContent),
+    "tutte le variazioni: vista per livelli macro › categoria › sottocategoria › micro-categoria › zona");
 
   /* Tutte le variazioni (D-100): anche il +320% e' una riga come le altre, e si cerca per categoria */
   ok(opz("al-var", "cat").some(t => /Gelateria e dessert/.test(t)), "tutte le variazioni: la vista ha la categoria del +320%");
@@ -169,12 +193,13 @@ w.addEventListener("load", () => {
   /* Ricerca unica in cima: la stessa parola in ogni sezione, si aprono quelle che trovano */
   const gq = D.getElementById("al-cerca");
   ok(!!gq && /prodotto, categoria o fornitore/.test(gq.placeholder), "in cima c'e' la ricerca unica di Alert prezzi");
+  gq.focus();
   gq.value = "oleificio"; gq.dispatchEvent(new w.Event("input"));
-  ok(q("al-base").value === "oleificio" && q("al-var").value === "oleificio" && q("al-bench").value === "oleificio",
-    "la parola arriva nella barra di ogni sezione");
+  ok(q("al-var").value === "oleificio" && q("al-bench").value === "oleificio", "la parola arriva nella barra di ogni sezione");
   ok(visibili("al-var").length === 1 && /OLIO PROVA/.test(nomi("al-var")[0]) && D.getElementById("al-var").open
-    && D.getElementById("al-base").open, "le sezioni che trovano qualcosa si aprono, con le sole righe giuste");
-  ok(/\d+ righe? in \d+ sezion/.test(D.getElementById("al-cerca-n").textContent), "e dice quante righe in quante sezioni: «"
+    && D.getElementById("al-bench").open && visB().length === 1 && /OLIO PROVA/.test(nomiB()[0]) && D.getElementById("bn-sug").hidden,
+    "le sezioni che trovano qualcosa si aprono, con le sole righe giuste; la lista del benchmark resta chiusa");
+  ok(/^2 righe in 2 sezioni$/.test(D.getElementById("al-cerca-n").textContent), "e dice quante righe in quante sezioni: «"
     + D.getElementById("al-cerca-n").textContent + "»");
   D.querySelector("#per button[data-k='180']").click();
   ok(D.getElementById("al-cerca").value === "oleificio" && visibili("al-var").length === 1, "cambiando periodo la ricerca unica resta");

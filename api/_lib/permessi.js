@@ -29,9 +29,9 @@ const CATALOGO = [
   { id: "promemoria", nome: "Promemoria — scrivere",
     desc: "Aggiungere, modificare e cancellare i promemoria.",
     dipende: "contabili" },
-  { id: "prezzi_base", nome: "Prezzi base — modificare",
-    desc: "Impostare prezzo di riferimento e unità negli Alert prezzi, e la zona dei prodotti "
-      + "che la fattura non dice (Articoli).",
+  { id: "prezzi_base", nome: "Benchmark — modificare",
+    desc: "Scrivere a mano il benchmark e la sua unità (Articoli), e la zona dei prodotti "
+      + "che la fattura non dice.",
     dipende: "contabili" },
   { id: "preventivi", nome: "Preventivi — chiedere ai fornitori",
     desc: "Rubrica dei fornitori a cui chiedere un prezzo e invio della lista dei prodotti via "
@@ -48,7 +48,7 @@ const IDS = new Set(CATALOGO.map(p => p.id));
 const LIVELLI_STAFF = [2, 3];
 
 /* Default decisi il 29/09 (D-072): il LV2 e' chi lavora in ufficio/sala e legge i numeri,
- * ma i prezzi base — che cambiano gli alert per tutti — restano al dirigente. Il LV3 e' la
+ * ma i benchmark — che cambiano gli alert per tutti — restano al dirigente. Il LV3 e' la
  * cucina: tracciabilita' completa, niente contabilita'. I preventivi (D-108) vanno con chi fa
  * gli acquisti in ufficio: il LV2 si', la cucina no. */
 const DEFAULT = {
