@@ -164,6 +164,10 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       if (pb && Array.isArray(pb.zone_man)) window.ZONE_MAN_DB = pb.zone_man;
       /* unita' di misura assegnate a mano (D-093), lette da app.js `unitaManuale` */
       if (pb && Array.isArray(pb.unita_man)) window.UNITA_MAN_DB = pb.unita_man;
+      /* il peso di un cibo scelto a mano (D-114), letto da app.js `pesoManuale`; `peso_man_ok` false =
+         la tabella su Neon non c'e' ancora, e i tasti della scelta a mano restano spenti */
+      if (pb && Array.isArray(pb.peso_man)) window.PESO_MAN_DB = pb.peso_man;
+      if (pb && typeof pb.peso_man_ok === "boolean") window.PESO_MAN_OK = pb.peso_man_ok;
       avviaApp();
     });
 }).catch(function (e) {

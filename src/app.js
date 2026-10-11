@@ -225,7 +225,8 @@ const inR = (d, r) => d >= r.from && d <= r.to;
 function ricaviIn(r) { return D.ricavi.filter(x => inR(x.data, r)); }
 
 /* Righe appiattite UNA volta, ordinate per data. `_RIGHE` non va mutato da nessuno, salvo
-   l'unita' di misura assegnata a mano (D-093, `applicaUnitaMan` piu' sotto). */
+   l'unita' di misura: quella assegnata a mano (D-093) e il cibo portato in KG col peso letto
+   nella descrizione (D-114), tutti e due in `applicaUnita` piu' sotto. */
 const _RIGHE = (function () {
   const out = [];
   for (const f of D.acquisti || []) {
@@ -705,20 +706,345 @@ function unitaManuale(desc, forn) {
    sempre in Kg»): senza unita' in fattura prendono KG da soli, senza passare dall'elenco. La
    scelta a mano, se c'e', vince. Come sopra, una riga che un'unita' ce l'ha la tiene. */
 const UNITA_GRUPPO = { "Polpo": "KG", "Calamaro e totano": "KG" };
-function applicaUnitaMan() {
-  for (const r of _RIGHE) {
-    if (r.umFatt === undefined) {
-      if (umNorm(r.unita) !== UM_ND) continue;       // la fattura un'unita' ce l'ha: non si tocca
-      r.umFatt = r.unita == null ? null : r.unita;
+
+/* ================ IL CIBO SI MISURA IN KG: IL PESO LETTO NELLA DESCRIZIONE (D-114) ================
+   Richiesta del cliente (11/10): «tutti i cibi devono essere misurati in Kg; questo non vuol dire che se
+   l'unità è PZ la cambiamo in KG, bensì che bisogna sempre risalire al peso in ogni fornitura». Le patate
+   steakhouse da 2,5 kg pagate 4,30 al pezzo costano 1,72 €/kg, e il «2.5K» sta nella descrizione.
+   Quindi una riga FOOD contata a pezzi, cartoni, buste... passa in KG solo se la descrizione dice QUANTO
+   PESA UN'UNITA' DELLA FATTURA: quantita' x kg per unita', totale invariato, e il prezzo (totale/qty, D-057)
+   diventa €/kg. Rietichettare senza convertire resta vietato (D-064).
+   D-028 aveva scartato il formato letto dalla descrizione perche' «fallisce in silenzio sul resto». Qui non
+   tace: ogni riga convertita porta il testo da cui viene il peso (`pesoTesto`), la scheda dell'articolo lo
+   mostra e riporta all'unita' della fattura con un clic, e quando la lettura non e' univoca NON si converte:
+    · «certo»   un peso solo per quell'unita' → KG da solo;
+    · «ambiguo» piu' pesi («FIOR DI LATTE 167 G VASC.1KG») o un conteggio che non si sa se li moltiplica
+                («12 X 450 GR» contato a PZ, «12PZ 110GR»): resta come in fattura, e il peso lo sceglie una
+                persona fra quelli letti;
+    · «assente» nessun peso, un intervallo («PESO 4/5KG»), un volume («5LT»), o il peso di una busta contata
+                a cartoni («TONNO BUSTA 1KG» a CT): resta come in fattura e KG e' bloccato. Il peso che manca
+                non si inventa.
+   Nel dubbio l'automatico non prende mai il peso piu' grande: un peso troppo grande abbassa il €/kg, e quel
+   prezzo diventerebbe il benchmark (il minimo fra i fornitori, D-098) di tutta la micro-categoria, cioe'
+   rincari falsi per tutti gli altri. Un peso troppo piccolo alza il prezzo del solo prodotto, e oltre +150%
+   sul benchmark la riga e' gia' «da verificare».
+   Solo FOOD: le bevande hanno la loro unita' (LT, D-064) e un materiale non si compra al chilo. Le righe gia'
+   a peso in un'altra scrittura (GR, HG, KGM) passano in KG col loro fattore; quelle a volume (LT) restano a
+   volume: per i chili servirebbe la densita'. */
+const _PD_KG = { KG: 1, KGM: 1, KGS: 1, KGR: 1, KILO: 1, KILI: 1, KILOGRAMMI: 1, KILOGRAMMO: 1, CHILO: 1,
+  CHILI: 1, CHILOGRAMMI: 1, K: 1, G: 0.001, GR: 0.001, GRM: 0.001, GRAMMI: 0.001, GRAMMO: 0.001, HG: 0.1,
+  ETTO: 0.1, ETTI: 0.1 };
+const _PD_VOL = /^(LT|L|LTR|LITRI|LITRO|CL|ML|DL|HL)$/;
+/* Le unita' che contano pezzi, per famiglia: la fattura scrive «NR», la descrizione «10PZ X 1KG», ed e' la
+   stessa cosa. CT sono i contenitori grandi (cartone, collo, box): un CT contiene le unita' piccole. */
+const _PD_FAM = (function () {
+  const f = Object.create(null);
+  const metti = (k, l) => l.split(" ").forEach(x => { f[x] = k; });
+  metti("PZ", "PZ PEZZI PEZZO PCS NR N NUM NUMERO U UN");
+  metti("CF", "CF CONF CONFEZIONE CONFEZIONI CONFEZ PACCO PACCHI PAC PK PACK");
+  metti("BS", "BS BST BUSTA BUSTE BUSTINA BUSTINE SACCHETTO SACCHETTI");
+  metti("VS", "VS VASC VASCH VASCHETTA VASCHETTE");
+  metti("SC", "SC SCAT SCATOLA SCATOLE");
+  metti("BT", "BT BOTT BOTTIGLIA BOTTIGLIE");
+  metti("VA", "VASO VASI VASETTO VASETTI BARATTOLO BARATTOLI LATTA LATTINA");
+  metti("SE", "SECCHIO SECCHI SECCHIELLO TANICA TANICHE");
+  metti("SA", "SACCO SACCHI");
+  metti("MO", "MONO MONOPORZIONE MONOPORZIONI MONOPORZ MONODOSE MONODOSI PORZIONE PORZIONI");
+  metti("CT", "CT CRT CART CARTONE CARTONI CTN COLLO COLLI CS BOX FD FARDELLO IMB IMBALLO");
+  return f;
+}());
+/* Il contenitore al plurale davanti al peso («ZUCCHERO BUSTINE 5G»): 5 g e' una delle tante bustine, non
+   l'unita' che la fattura conta, se la fattura non conta proprio bustine. */
+const _PD_PLURALI = new Set(["BUSTINE", "BUSTE", "SACCHETTI", "VASCHETTE", "MONOPORZIONI", "MONODOSI",
+  "PORZIONI", "CONFEZIONI", "PACCHI", "SCATOLE", "BARATTOLI", "VASETTI", "BOTTIGLIE", "SECCHI", "PEZZI"]);
+const _PD_N = "(\\d+(?:\\.\\d+)?)", _PD_U = "(KILOGRAMMI|KILO|KILI|KGS|KGM|KG|GRAMMI|GRM|GR|HG|G|K)";
+const RE_PD_INT = new RegExp(_PD_N + "(?:\\s*(?:KG|GR|G))?(?:\\s*\\/\\s*|-)" + _PD_N + "(\\s*)" + _PD_U + "(?![A-Z0-9])", "g");
+const RE_PD_PESO = new RegExp(_PD_N + "(\\s*)" + _PD_U + "(?![A-Z0-9])", "g");
+const RE_PD_PRIMA = /(KGS|KG|GR)\.?\s*(\d+(?:\.\d+)?)/g;
+const RE_PD_VOLUME = /(\d+(?:\.\d+)?)\s*(LITRI|LITRO|LTR|LT|CL|ML|DL|L)(?![A-Z0-9])/g;
+const RE_PD_EST = /(CARTONE|CARTONI|CART|CRT|CTN|CT|COLLO|COLLI|BOX|FD|CS|CONFEZIONE|CONFEZIONI|CONF|CF|SC)\.?\s*[*X:]?\s*(?:DA\s*)?(\d+)(\s*(?:PEZZI|PEZZO|PZ|PCS|NR|BUSTINE|BUSTE|BST|BS|VASCHETTE|VASC|CONF|CF|BOTTIGLIE|BT)(?![A-Z]))?/g;
+const RE_PD_SCIOLTI = /(\d+)\s*(PEZZI|PEZZO|PZ|PCS|NR|BUSTINE|BUSTE|BST|VASCHETTE|VASC|MONOPORZIONI|MONOPORZ|MONO|PORZIONI|FETTE|CONFEZIONI|CONF|CF)(?![A-Z])/g;
+const _pdTond = kg => Math.round(kg * 1e6) / 1e6;
+/* Il valore di un peso scritto: «1.000 GR» col punto delle migliaia sono mille grammi, non uno. */
+const _pdKg = (v, unita) => {
+  const f = _PD_KG[unita];
+  if (f === 0.001 && /^\d{1,3}\.\d{3}$/.test(v)) v = v.replace(".", "");
+  const kg = parseFloat(v) * f;
+  /* sotto il grammo o sopra il quintale non e' il peso di una confezione */
+  return kg >= 0.001 && kg <= 100 ? _pdTond(kg) : null;
+};
+/* Cosa dice una descrizione, una volta per descrizione (sono migliaia, le righe 59.000): i pesi, con
+   l'eventuale «N X» davanti e il contenitore che li porta; i conteggi del cartone («CT*10»); i pezzi
+   sciolti («12PZ»); intervalli e volumi, per dire perche' un peso non c'e'. */
+const _pdLetture = new Map();
+function pesoLetto(desc) {
+  const chiave = String(desc == null ? "" : desc);
+  let L = _pdLetture.get(chiave);
+  if (L) return L;
+  /* stessa lunghezza del testo: le posizioni restano quelle della descrizione, e cio' che e' stato letto
+     si mostra com'e' scritto in fattura */
+  const T = chiave.toUpperCase().replace(/×/g, "X");
+  let s = T.replace(/(\d),(?=\d)/g, "$1.");
+  const via = (a, b) => { s = s.slice(0, a) + " ".repeat(b - a) + s.slice(b); };
+  const lettera = c => c >= "A" && c <= "Z", cifra = c => c >= "0" && c <= "9";
+  const tutte = re => { const o = []; let m; re.lastIndex = 0; while ((m = re.exec(s))) o.push(m); return o; };
+  L = { pesi: [], esterni: [], sciolti: [], volumi: [], intervalli: [] };
+  /* 1. Intervalli: «PESO 4/5KG», «(0,8/1,2KG)», «1/1,4KG» sono la pezzatura, non quanto pesa un'unita' */
+  for (const m of tutte(RE_PD_INT)) {
+    const i = m.index, c = s[i - 1] || " ";
+    if (lettera(c) || cifra(c) || c === "." || (m[4] === "K" && m[3])) continue;
+    L.intervalli.push(T.slice(i, i + m[0].length).trim());
+    via(i, i + m[0].length);
+  }
+  /* 2. Pesi scritti dopo il numero: «2,5KG», «2.5K», «500 GR», con «N X» davanti se c'e' */
+  for (const m of tutte(RE_PD_PESO)) {
+    const i = m.index, c = s[i - 1] || " ";
+    let fine = i + m[0].length;
+    if (s.slice(i, fine) !== m[0]) continue;            // gia' letto come conteggio del peso prima
+    if (m[3] === "K" && m[2]) continue;                 // «K» da sola solo attaccata: «2.5K», non «2 K»
+    if (cifra(c) || (lettera(c) && c !== "X")) continue;
+    const kg = _pdKg(m[1], m[3]);
+    if (kg == null) continue;
+    const prima = s.slice(0, i);
+    let n = null, tok = null, est = null, a = i, aT = i;   // a: da dove si cancella; aT: da dove si mostra
+    /* «12 X 450 GR», «10PZ X 1KG», «BOX*15BST*30G», «4X6X125G»: un conteggio che moltiplica il peso */
+    const mm = prima.match(/(\d+)\s*(?:([A-Z]{1,12})\.?\s*)?[X*]\s*$/);
+    if (mm) {
+      let a0 = prima.length - mm[0].length, resto = s.slice(0, a0), nn = parseInt(mm[1], 10), mc;
+      while ((mc = resto.match(/(\d+)\s*[X*]\s*$/))) {
+        nn *= parseInt(mc[1], 10); a0 -= mc[0].length; resto = s.slice(0, a0);
+      }
+      const c0 = s[a0 - 1] || " ";
+      const me = resto.match(/(?:^|[^A-Z])([A-Z]{2,12})\.?\s*[*X:]?\s*$/);
+      const cartone = !!me && _PD_FAM[me[1]] === "CT";
+      /* il conteggio sta da solo, o attaccato a un cartone («CT6X1KG»); «T6X1KG» non e' un conteggio */
+      if (!cifra(c0) && c0 !== "." && (!lettera(c0) || cartone) && nn >= 2 && nn <= 1000) {
+        n = nn; a = a0; aT = cartone ? resto.length - me[0].length + me[0].indexOf(me[1]) : a0;
+        tok = mm[2] && _PD_FAM[mm[2]] ? _PD_FAM[mm[2]] : null;
+        est = cartone ? "CT" : null;
+      }
     }
-    const u = unitaManuale(r.descrizione || r.prodotto, r.fornitore);
-    const g = u ? null : (UNITA_GRUPPO[r.gruppo] || null);
-    r.unita = u || g || r.umFatt;
-    if (u) r.umMan = true; else delete r.umMan;
-    if (g) r.umGruppo = true; else delete r.umGruppo;
+    /* «BUSTA DA 1 KG», «VASC.1KG», «BST*200G», «SECCHIO 1,5KG»: il contenitore che pesa tanto; e il
+       conteggio scritto dopo, «125G X 8» */
+    let plur = false;
+    if (n == null) {
+      const mt = prima.match(/(?:^|[^A-Z])([A-Z]{2,12})\.?\s*(?:DA\s*)?[*X]?\s*$/);
+      if (mt && _PD_FAM[mt[1]]) {
+        tok = _PD_FAM[mt[1]]; plur = _PD_PLURALI.has(mt[1]);
+        /* si mostra «VASC.1KG», non «1KG»; ma il «PZ» di «12PZ 110GR» e «180 PZ 4GR» e' del conteggio */
+        const ts = prima.length - mt[0].length + mt[0].indexOf(mt[1]);
+        if (!/\d\s*$/.test(s.slice(0, ts))) aT = ts;
+      }
+      const ms = s.slice(fine).match(/^\s*[X*]\s*(\d+)(?![\d.])(?!\s*(?:KILO|KGS|KGM|KG|GRAMMI|GR|G|K|HG|LITRI|LT|L|CL|ML)(?![A-Z]))/);
+      const nn = ms ? parseInt(ms[1], 10) : 0;
+      if (nn >= 2 && nn <= 1000) { n = nn; fine += ms[0].length; plur = false; }
+    }
+    L.pesi.push({ kg, n, tok, est, plur, testo: T.slice(aT, fine).trim() });
+    via(a, fine);
+  }
+  /* 3. Pesi scritti prima del numero: «KG 2,5», «KG.1», «GR 500». Non se dopo c'e' altro da leggere
+     («KG 20/30» e' una pezzatura, «KG 1 X 10» un conteggio). */
+  for (const m of tutte(RE_PD_PRIMA)) {
+    const i = m.index, fine = i + m[0].length, c = s[i - 1] || " ";
+    if (lettera(c) || cifra(c)) continue;
+    if (/^\s*(?:[\/X*%-]|\d|(?:KG|GR|G|K|HG|L|LT|CL|ML|PZ|CM|MM)(?![A-Z]))/.test(s.slice(fine))) continue;
+    const kg = _pdKg(m[2], m[1]);
+    if (kg == null) continue;
+    L.pesi.push({ kg, n: null, tok: null, est: null, testo: T.slice(i, fine).trim() });
+    via(i, fine);
+  }
+  /* 4. Volumi: non sono un peso, ma dicono perche' il peso non c'e' */
+  for (const m of tutte(RE_PD_VOLUME)) {
+    const c = s[m.index - 1] || " ";
+    if (!cifra(c) && (!lettera(c) || c === "X")) L.volumi.push(T.slice(m.index, m.index + m[0].length).trim());
+  }
+  /* 5. Il cartone e quante unita' contiene: «CT*10», «CT* 16 PZ», «CONF. DA 6». Non «CT 5KG», che e' un peso. */
+  for (const m of tutte(RE_PD_EST)) {
+    const i = m.index, fine = i + m[0].length, c = s[i - 1] || " ";
+    if (lettera(c)) continue;
+    if (/^\s*(?:[\/X*%]|\.\d|\d|(?:KG|GR|G|K|HG|L|LT|CL|ML|CM|MM)(?![A-Z]))/.test(s.slice(fine))) continue;
+    const n = parseInt(m[2], 10);
+    if (!(n >= 2 && n <= 1000)) continue;
+    L.esterni.push({ fam: _PD_FAM[m[1]], n, testo: T.slice(i, fine).trim() });
+    via(i, fine);
+  }
+  /* 6. Pezzi sciolti: «12PZ 110GR» non dice se 110 g e' il pezzo o la confezione */
+  for (const m of tutte(RE_PD_SCIOLTI)) {
+    const c = s[m.index - 1] || " ";
+    if (lettera(c) || cifra(c) || c === "." || c === "/") continue;
+    const n = parseInt(m[1], 10);
+    if (n >= 2 && n <= 5000) L.sciolti.push({ n, testo: T.slice(m.index, m.index + m[0].length).trim() });
+  }
+  _pdLetture.set(chiave, L);
+  return L;
+}
+/* Quanto pesa UN'UNITA' DELLA FATTURA (`um`) secondo la descrizione: { stato: "certo", kg, testo },
+   { stato: "ambiguo", cand: [{kg, testo}] } dal piu' leggero, { stato: "assente", motivo, testo },
+   oppure «volume»/«nd» per le unita' che non si convertono. In cache per descrizione + unita'. */
+const _pdPer = new Map();
+function pesoPer(desc, um) {
+  const u = umNorm(um), k = u + "\u0000" + String(desc == null ? "" : desc);
+  let P = _pdPer.get(k);
+  if (!P) _pdPer.set(k, P = _pdRisolvi(desc, u));
+  return P;
+}
+function _pdRisolvi(desc, u) {
+  if (u === UM_ND) return { stato: "nd" };
+  const uk = u.replace(/[^A-Z]/g, "");
+  /* l'unita' e' gia' un peso, scritto in un altro modo: GR, HG, KGM... */
+  if (_PD_KG[uk] != null && uk !== "K") return { stato: "certo", kg: _PD_KG[uk], testo: u, unita: true };
+  if (_PD_VOL.test(uk)) return { stato: "volume" };
+  const fam = _PD_FAM[uk] || null, cartone = fam === "CT";
+  const L = pesoLetto(desc), cand = [], suo = [];
+  let dubbio = false, interno = null;
+  const metti = (kg, testo) => {
+    kg = _pdTond(kg);
+    if (kg > 0 && !cand.some(c => Math.abs(c.kg - kg) < 1e-9)) cand.push({ kg, testo });
+  };
+  /* il peso del pezzo dentro una confezione moltiplicata («POLPETTE 15 GR … 3X1000 GR»): non e' l'unita' */
+  const pezzo = L.pesi.reduce((x, p) => p.n ? Math.max(x, p.kg) : x, 0);
+  for (const p of L.pesi) {
+    if (p.n) {
+      if (cartone) metti(p.kg * p.n, p.testo);                     // «12 X 450 GR» a CT: il cartone
+      else if (p.tok && p.tok === fam) metti(p.kg, p.testo);       // «10 CF X 1 KG» a CF: la confezione
+      else if (p.est) metti(p.kg, p.testo);                        // «CT 6X1KG» a PZ: il pezzo
+      else { metti(p.kg, p.testo); metti(p.kg * p.n, p.testo); dubbio = true; }
+      continue;
+    }
+    if (p.kg < pezzo) continue;
+    /* il contenitore davanti al peso e' proprio l'unita' della fattura («VASC.1KG» contato a VS) */
+    if (p.tok && p.tok === fam && !L.esterni.length && !L.sciolti.length) suo.push(p);
+    if (L.esterni.length) {
+      /* «BUSTA DA 1 KG CT* 16 PZ»: la busta pesa 1 kg, il cartone 16 */
+      const e = L.esterni[0];
+      if (L.esterni.length > 1) dubbio = true;
+      if (e.fam === fam || (cartone && e.fam === "CT")) metti(p.kg * e.n, p.testo + " · " + e.testo);
+      else if (cartone) interno = p.testo;
+      else metti(p.kg, p.testo);
+    } else if (p.plur && p.tok !== fam) interno = p.testo;        // «ZUCCHERO BUSTINE 5G»: una delle bustine
+    else if (cartone && p.tok && p.tok !== "CT") {
+      /* «DELIZIA … 12PZ 110GR» a CT: forse 12 x 110 g; «TONNO BUSTA 1KG» a CT: quante buste, non si sa */
+      if (L.sciolti.length) { metti(p.kg * L.sciolti[0].n, L.sciolti[0].testo + " · " + p.testo); dubbio = true; }
+      else interno = p.testo;
+    } else if (L.sciolti.length) {
+      const c = L.sciolti[0];
+      metti(p.kg, p.testo); metti(p.kg * c.n, c.testo + " · " + p.testo); dubbio = true;
+    } else {
+      metti(p.kg, p.testo);
+      if (!cartone && p.tok === "CT") dubbio = true;               // «CARTONE 10KG» contato a PZ
+    }
+  }
+  if (!cand.length) return { stato: "assente", testo: interno || L.intervalli[0] || L.volumi[0] || null,
+    motivo: interno ? "interno" : L.intervalli.length ? "intervallo" : L.volumi.length ? "volume" : "nessuno" };
+  cand.sort((a, b) => a.kg - b.kg);
+  if (cand.length === 1 && !dubbio) return { stato: "certo", kg: cand[0].kg, testo: cand[0].testo };
+  /* piu' pesi, ma uno solo e' scritto accanto all'unita' che la fattura conta: e' quello */
+  if (!dubbio && suo.length && suo.every(p => Math.abs(p.kg - suo[0].kg) < 1e-9))
+    return { stato: "certo", kg: _pdTond(suo[0].kg), testo: suo[0].testo };
+  return { stato: "ambiguo", cand };
+}
+/* LA SCELTA A MANO (D-114): per descrizione + fornitore + unita' della fattura, un peso (kg per unita', uno
+   di quelli letti) o «fattura» (contare come in fattura). Sta su Neon (`peso_manuale`, input umano) e arriva
+   con /api/prezzi_base (boot.js -> window.PESO_MAN_DB, righe [descrizione, fornitore, unita, kg|"fattura"]).
+   Stessa chiave normalizzata di zone e unita' (`urChiave`), piu' l'unita': lo stesso articolo a PZ e a CT
+   pesa diverso. Due righe che dopo la normalizzazione dicono cose diverse non decidono niente. */
+let _pmIdx = null;
+/* la chiave normalizzata costa sei espressioni regolari: si calcola una volta per descrizione + fornitore,
+   non una per riga (applicaUnita le passa tutte a ogni scelta) */
+const _pmChiavi = new Map();
+function pesoManuale(desc, forn, um) {
+  if (!_pmIdx) {
+    _pmIdx = new Map();
+    const doppie = new Set();
+    for (const e of (Array.isArray(window.PESO_MAN_DB) ? window.PESO_MAN_DB : [])) {
+      if (!(e && e[0] && e[2])) continue;
+      const v = e[3] === "fattura" ? "fattura" : Number(e[3]);
+      if (v !== "fattura" && !(v > 0)) continue;
+      const k = urChiave(e[0], e[1]) + "|" + umNorm(e[2]);
+      if (_pmIdx.has(k) && _pmIdx.get(k) !== v) doppie.add(k);
+      _pmIdx.set(k, v);
+    }
+    for (const k of doppie) _pmIdx.delete(k);
+  }
+  if (!_pmIdx.size) return undefined;
+  const kc = desc + "\u0000" + forn;
+  let c = _pmChiavi.get(kc);
+  if (c === undefined) _pmChiavi.set(kc, c = urChiave(desc, forn));
+  const k = c + "|" + umNorm(um);
+  return _pmIdx.has(k) ? _pmIdx.get(k) : undefined;
+}
+/* Come si conta una riga: { kg, man } per portarla in KG, false se una persona ha scelto «come in
+   fattura», null se resta com'e'. Vale per le righe e per le serie del notturno. */
+function convKg(r) {
+  if (macroDiCat(r.categoria) !== "FOOD") return null;
+  const um = umNorm(r.unita);
+  if (um === UM_ND || um === "KG") return null;
+  const desc = r.descrizione || r.prodotto;
+  const m = pesoManuale(desc, r.fornitore, um);
+  if (m === "fattura") return false;
+  if (m > 0) return { kg: m, man: true, testo: null };
+  const p = pesoPer(desc, um);
+  return p.stato === "certo" ? { kg: p.kg, man: false, testo: p.testo } : null;
+}
+/* UNA passata sulle righe per l'unita' di misura, rifatta da capo dopo ogni scelta a mano:
+   1. si torna ai fatti della fattura (quantita' e unita' di prima della conversione);
+   2. la riga senza unita' prende quella scelta a mano (D-093) o quella del suo gruppo (D-097);
+   3. il cibo con un peso per unita' passa in KG (D-114): `qtyFatt`, `umConv` e `kgU` dicono da dove. */
+function applicaUnita() {
+  for (const r of _RIGHE) {
+    /* undefined e non `delete`: la riga tiene la sua forma e il motore JS la legge veloce (D-039). Misurato
+       su 60.000 righe in jsdom: questa passata 17 ms, merceoAgg su «Tutto» invariato (140 ms, prima 153). */
+    if (r.qtyFatt !== undefined) {
+      r.qty = r.qtyFatt; r.unita = r.umConv;
+      r.qtyFatt = r.umConv = r.kgU = r.pesoTesto = undefined;
+    }
+    if (r.pesoMan) r.pesoMan = undefined;
+    if (r.umFatt !== undefined || umNorm(r.unita) === UM_ND) {
+      if (r.umFatt === undefined) r.umFatt = r.unita == null ? null : r.unita;
+      const u = unitaManuale(r.descrizione || r.prodotto, r.fornitore);
+      const g = u ? null : (UNITA_GRUPPO[r.gruppo] || null);
+      r.unita = u || g || r.umFatt;
+      if (u) r.umMan = true; else delete r.umMan;
+      if (g) r.umGruppo = true; else delete r.umGruppo;
+    }
+    const c = convKg(r);
+    if (c === false) r.pesoMan = true;
+    else if (c) {
+      r.qtyFatt = r.qty; r.umConv = r.unita; r.kgU = c.kg;
+      r.unita = "KG"; r.qty = r.qty * c.kg;
+      if (c.man) r.pesoMan = true; else if (c.testo) r.pesoTesto = c.testo;
+    }
+  }
+  applicaUnitaAlert();
+}
+/* Le serie del notturno («Tutte le variazioni di prezzo», D.alert_prezzi) arrivano dal Pi nell'unita' della
+   fattura: si portano in KG qui, con la stessa regola e la stessa scelta a mano delle righe, cosi' una serie
+   non e' in €/PZ in una sezione e in €/kg nell'altra. Percentuali, euro e date non cambiano: i prezzi si
+   dividono per il peso, le quantita' si moltiplicano. Gli originali restano su `_kg0`. */
+const _AL_PX = ["prezzo_iniziale", "prezzo_attuale", "dich_iniziale", "dich_attuale"];
+function applicaUnitaAlert() {
+  for (const a of D.alert_prezzi || []) {
+    if (a._kg0) {
+      Object.assign(a, a._kg0.v);
+      (a.storia || []).forEach((t, i) => { t.p = a._kg0.st[i]; });
+      delete a._kg0; delete a.umConv; delete a.kgU; delete a.pesoTesto;
+    }
+    delete a.pesoMan;
+    const c = convKg({ categoria: a.categoria, unita: a.unita, descrizione: a.prodotto, fornitore: a.fornitore });
+    if (c === false) { a.pesoMan = true; continue; }
+    if (!c) continue;
+    const v = { unita: a.unita, qty_iniziale: a.qty_iniziale, qty_attuale: a.qty_attuale };
+    for (const f of _AL_PX) v[f] = a[f];
+    a._kg0 = { v, st: (a.storia || []).map(t => t.p) };
+    for (const f of _AL_PX) if (a[f] != null) a[f] = a[f] / c.kg;
+    if (a.qty_iniziale != null) a.qty_iniziale *= c.kg;
+    if (a.qty_attuale != null) a.qty_attuale *= c.kg;
+    for (const t of a.storia || []) if (t.p != null) t.p = t.p / c.kg;
+    a.umConv = a.unita; a.kgU = c.kg; a.unita = "KG";
+    if (c.man) a.pesoMan = true; else if (c.testo) a.pesoTesto = c.testo;
   }
 }
-applicaUnitaMan();
+applicaUnita();
 /* Dopo un salvataggio: la memoria segue `scritto` ([descrizione, fornitore, unita|null]). */
 function unitaManualeScritta(righe) {
   if (!Array.isArray(window.UNITA_MAN_DB)) window.UNITA_MAN_DB = [];
@@ -729,8 +1055,89 @@ function unitaManualeScritta(righe) {
     if (u) db.push([d, f, u]);
   }
   _umIdx = null;
-  applicaUnitaMan();
+  applicaUnita();
   _biVer++;                      // e l'unita' anche
+}
+/* ...e dopo la scelta del peso (`scritto`: [descrizione, fornitore, unita, kg | "fattura" | null], dove null
+   = tolta, torna l'automatico). */
+function pesoManualeScritto(righe) {
+  if (!Array.isArray(window.PESO_MAN_DB)) window.PESO_MAN_DB = [];
+  const db = window.PESO_MAN_DB;
+  for (const [d, f, u, kg] of righe || []) {
+    const k = urChiave(d, f) + "|" + umNorm(u);
+    for (let i = db.length - 1; i >= 0; i--) if (urChiave(db[i][0], db[i][1]) + "|" + umNorm(db[i][2]) === k) db.splice(i, 1);
+    if (kg != null) db.push([d, f, u, kg]);
+  }
+  _pmIdx = null;
+  applicaUnita();
+  _biVer++;
+}
+/* Un peso da leggere: «2,5 kg», «167 g». */
+const kgTxt = kg => kg >= 1 || kg <= 0 ? num(kg, 3).replace(/,?0+$/, "") + " kg" : num(kg * 1000, kg * 1000 % 1 ? 1 : 0) + " g";
+/* Il bollino accanto all'unita' di cio' che e' passato in KG: da quale unita', con quale peso, letto dove.
+   `o` e' una riga, una serie del notturno o un elenco di righe; stringa vuota se niente e' convertito. */
+function pesoNota(o) {
+  const r = Array.isArray(o) ? o.find(x => x && x.umConv !== undefined) : o;
+  if (!r || r.umConv === undefined) return "";
+  const da = umNorm(r.umConv);
+  const t = "Contato in KG: " + kgTxt(r.kgU) + " per " + da + (r.pesoMan ? ", scelto a mano"
+    : r.pesoTesto && r.pesoTesto !== r.umConv ? ", letto nella descrizione («" + r.pesoTesto + "»)" : "")
+    + ". Si cambia dalla scheda dell’articolo.";
+  return " <span class='pill pk-kg' title='" + escA(t) + "'>⚖ da " + esc(da) + "</span>";
+}
+/* I prodotti food la cui descrizione dice piu' pesi possibili per un'unita' della fattura (da scegliere), e
+   quelli scelti a mano (da cambiare): una voce per descrizione + fornitore + unita', su TUTTE le fatture (e'
+   un elenco di lavoro, come «Unità di misura mancante»). `conti` dice quante voci food contate a pezzi sono
+   passate in KG da sole e quante restano come in fattura perche' il peso non c'e'. */
+const _pkDaContare = r => macroDiCat(r.categoria) === "FOOD" && !!(r.descrizione || r.prodotto);
+/* Basta sapere se ce n'e' uno, per disegnare la voce: si ferma al primo, e si ricorda finche' una scelta a
+   mano non cambia qualcosa (Articoli la chiede a ogni ridisegno). */
+let _hpk = null, _hpkVer = -1;
+function haPesoDaScegliere() {
+  if (_hpkVer === _biVer) return _hpk;
+  _hpkVer = _biVer; _hpk = false;
+  for (const r of _RIGHE) {
+    if (!_pkDaContare(r)) continue;
+    const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);
+    if (u === UM_ND || u === "KG") continue;
+    if (r.pesoMan || pesoPer(r.descrizione || r.prodotto, u).stato === "ambiguo") return (_hpk = true);
+  }
+  return _hpk;
+}
+/* Le righe di una serie in KG che vengono TUTTE dalla stessa unita' col peso uguale: un benchmark scritto
+   prima in quell'unita' (€/PZ) vale ancora, diviso per il peso. Altrimenti null. `grezza` e' l'unita' come
+   la scriveva la fattura: le chiavi di prezzi_base la portano cosi'. */
+function convUnica(righe) {
+  let da = null, grezza = null, kg = 0;
+  for (const r of righe || []) {
+    if (r.umConv === undefined) return null;
+    const u = umNorm(r.umConv);
+    if (da === null) { da = u; grezza = r.umConv; kg = r.kgU; }
+    else if (u !== da || Math.abs(r.kgU - kg) > 1e-9) return null;
+  }
+  return da === null ? null : { da, grezza, kg };
+}
+function pesoDaScegliere() {
+  const m = new Map(), conti = { auto: new Set(), assenti: new Set() };
+  for (const r of _RIGHE) {
+    if (!_pkDaContare(r)) continue;
+    const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);
+    if (u === UM_ND || u === "KG") continue;
+    const desc = r.descrizione || r.prodotto, k = urChiave(desc, r.fornitore) + "|" + u;
+    const man = pesoManuale(desc, r.fornitore, u), p = pesoPer(desc, u);
+    if (man === undefined && p.stato !== "ambiguo") {
+      if (p.stato === "certo") conti.auto.add(k); else if (p.stato === "assente") conti.assenti.add(k);
+      continue;
+    }
+    let x = m.get(k);
+    if (!x) m.set(k, x = { descrizione: desc, fornitore: r.fornitore || "", unita: u, categoria: r.categoria,
+      sottocategoria: r.sottocategoria || null, p, man, tot: 0, qty: 0, n: 0, ultima: r.data });
+    x.tot += r.totale; x.qty += Number(r.qtyFatt !== undefined ? r.qtyFatt : r.qty) || 0; x.n++;
+    if (r.data > x.ultima) x.ultima = r.data;
+  }
+  const out = [...m.values()].sort((a, b) => (a.man !== undefined) - (b.man !== undefined) || b.tot - a.tot);
+  out.conti = { auto: conti.auto.size, assenti: conti.assenti.size };
+  return out;
 }
 /* I prodotti senza unita' in fattura, su TUTTE le fatture e non sul periodo: e' un elenco di
    lavoro, e una riga dell'anno scorso senza unita' sporca i prezzi tanto quanto una di ieri.
@@ -752,10 +1159,11 @@ function senzaUnita() {
     const desc = r.descrizione || r.prodotto;
     const k = urChiave(desc, r.fornitore);
     let x = m.get(k);
+    /* l'unita' scelta e la quantita' in quell'unita', anche se il peso poi la porta in KG (D-114) */
     if (!x) m.set(k, x = { descrizione: desc, fornitore: r.fornitore || "", prodotto: r.prodotto || desc,
       categoria: r.categoria || "Non classificato", sottocategoria: r.sottocategoria || null,
-      unita: r.umMan ? r.unita : null, tot: 0, qty: 0, n: 0, ultima: r.data });
-    x.tot += r.totale; x.qty += Number(r.qty) || 0; x.n++;
+      unita: r.umMan ? (r.umConv !== undefined ? r.umConv : r.unita) : null, tot: 0, qty: 0, n: 0, ultima: r.data });
+    x.tot += r.totale; x.qty += Number(r.qtyFatt !== undefined ? r.qtyFatt : r.qty) || 0; x.n++;
     if (r.data > x.ultima) x.ultima = r.data;
   }
   return [...m.values()].sort((a, b) => (a.unita != null) - (b.unita != null) || b.tot - a.tot);
@@ -769,7 +1177,7 @@ function unitaScelte() {
   const c = new Map();
   for (const r of _RIGHE) {
     if (r.umFatt !== undefined) continue;
-    const u = umNorm(r.unita);
+    const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);   // quella della fattura, non il KG del peso
     if (/^[A-Z]{1,6}$/.test(u) && UNITA_BASE.indexOf(u) < 0) c.set(u, (c.get(u) || 0) + 1);
   }
   return (_umScelte = UNITA_BASE.concat([...c.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0])));
@@ -973,10 +1381,12 @@ function benchDi(righe, w) {
   }
   return best && benchPunto(best);
 }
-/* Cio' che la vista scrive accanto al benchmark: quanto, da chi, quando, e contro quanti. */
+/* Cio' che la vista scrive accanto al benchmark: quanto, da chi, quando, e contro quanti. `conv`: la riga
+   del minimo era contata in un'altra unita' e il peso l'ha portata in KG (D-114), quindi si dice con che peso. */
 const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.descrizione || b.r.prodotto,
   serie: chiaveSerie(b.r.descrizione || b.r.prodotto, b.r.fornitore, b.r.unita),
-  gruppo: b.gruppo, nome: b.nome, nForn: b.forn.size, nArt: b.desc.size });
+  gruppo: b.gruppo, nome: b.nome, nForn: b.forn.size, nArt: b.desc.size,
+  conv: b.r.umConv !== undefined ? { da: umNorm(b.r.umConv), kg: b.r.kgU } : null });
 /* Ogni serie del periodo (fornitore + descrizione + unita', come il notturno) contro il suo
    BENCHMARK (D-113: una sezione sola): quello scritto a mano, se c'e' (`baseManuale(serie)`, lo passa
    la vista), altrimenti il VALORE PIU' BASSO fra i fornitori (D-098). Il valore piu' basso viaggia
@@ -1116,6 +1526,8 @@ window.MEDUZA = { D, SESS, puo, eur, num, pct, kEur, esc, escA, urlFattura, link
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,
+  pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
+  convUnica,
   serieBench, benchDi, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },

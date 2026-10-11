@@ -563,6 +563,20 @@ table.bn-t tr.bn-grp td{background:var(--panel);font-size:12.5px;padding-top:12p
 table.bn-t tr.bn-tappe>td{background:var(--panel);padding:8px 12px 12px}
 table.bn-t tr.bn-piu td{background:var(--panel);font-size:12px}
 .pill.bn-mano{background:var(--acc);color:var(--su-acc,#06101d)}
+/* D-114: come si conta il cibo (scheda dell'articolo e «Peso da scegliere») */
+.pk{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.pk-h{font-size:11px;font-weight:600;color:var(--tx2);letter-spacing:.04em;margin-bottom:2px}
+.pk-r{padding:8px 0}
+.pk-r+.pk-r{border-top:1px dashed var(--line)}
+.pk-d{font-size:13px;margin-bottom:6px}
+.seg.pk-seg{display:inline-flex;flex-wrap:wrap;max-width:100%;vertical-align:middle}
+.seg.pk-seg button{padding:5px 10px;font-size:12px}
+.seg.pk-seg button.lock{opacity:.55;cursor:not-allowed}
+.seg.pk-seg button:disabled{cursor:default}
+.pk-st{margin-top:5px}
+.pk-avv{margin-top:6px;padding:6px 10px;border:1px solid var(--warn);border-left:3px solid var(--warn);border-radius:6px;
+  font-size:12px;color:var(--tx)}
+.pill.pk-kg{background:var(--panel2);color:var(--tx2);border:1px solid var(--line);font-weight:500;cursor:help}
 @media(max-width:860px){
   table.rsp tr.bn-grp,table.rsp tr.bn-piu{background:none;border:0;margin:10px 0 4px;padding:0}
   table.rsp tr.bn-grp td,table.rsp tr.bn-piu td{text-align:left;border:0;font-size:13px}

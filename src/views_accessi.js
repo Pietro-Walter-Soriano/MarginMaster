@@ -309,14 +309,14 @@ const REG_LIMITE = 500, REG_PAGINA = 50;
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Benchmark",
   utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
-  unita_manuale: "Unità di misura di un prodotto", abbattimento: "Scheda di abbattimento",
+  unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso di un prodotto (KG)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
   allergeni: "Allergeni", conservazione: "Conservazione", ingredienti: "Numero di ingredienti",
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
-  prezzo: "Prezzo", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona",
+  prezzo: "Prezzo", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona", kg: "Come si conta",
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark",
   tracciabilita: "Tracciabilità — vedere", tracciabilita_modifica: "Tracciabilità — compilare",
   /* le celle della scheda di abbattimento (D-106) */

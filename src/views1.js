@@ -1299,7 +1299,8 @@ function bnRiga(s) {
     : s.propria ? "il tuo minimo del " + esc(dIT(a.d)) : "<b>" + esc(a.f) + "</b> · " + esc(dIT(a.d));
   const tit = a ? " title='" + escA("Il prezzo più basso pagato nel periodo " + (a.gruppo ? "in «" + a.nome + "»" : "per questo articolo")
     + " fra " + plur(a.nForn, "fornitore", "fornitori") + (a.gruppo ? " e " + plur(a.nArt, "articolo", "articoli") : "")
-    + ": " + a.desc + " di " + a.f + " il " + dIT(a.d) + ".") + "'" : "";
+    + ": " + a.desc + " di " + a.f + " il " + dIT(a.d)
+    + (a.conv ? " (contato in KG: " + M2.kgTxt(a.conv.kg) + " per " + a.conv.da + ")" : "") + ".") + "'" : "";
   const cBench = "<b>" + eur(s.base, 3) + "</b>"
     + (s.manuale
       ? " <span class='pill bn-mano' title='Benchmark scritto a mano in Articoli'>a mano</span>"
@@ -1313,7 +1314,7 @@ function bnRiga(s) {
   const tp = BN.tappe.has(s.k);
   const c = [
     "<b data-bn-apri='" + escA(s.k) + "' class='bn-nome' title='Apri la scheda dell’articolo'>" + esc(s.prodotto) + "</b>"
-      + " <span class='p'>" + esc(s.unita) + "</span>" + conChi
+      + " <span class='p'>" + esc(s.unita) + "</span>" + M2.pesoNota(s.righe) + conChi
       + "<div><button type='button' class='bn-link' data-bn-tappe='" + escA(s.k) + "' aria-expanded='" + tp + "'>"
       + (tp ? "▾ chiudi le tappe" : "▸ tappe di prezzo") + "</button></div>",
     "<span class='p'>" + esc(s.fornitore) + "</span>",
@@ -1709,10 +1710,17 @@ V.alert = function () {
       baseMan.set(M2.chiaveSerie(pz.slice(0, -2).join("|"), pz[pz.length - 2], pz[pz.length - 1]), { v, k, usata: false });
   }
   const manDi = s => {
-    const b = baseMan.get(s.k) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita));
+    let b = baseMan.get(s.k) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, s.unita)), peso = 1;
+    /* D-114: la serie e' passata in KG col peso della descrizione. Il benchmark scritto prima nell'unita'
+       della fattura (€/PZ) vale ancora, diviso per il peso, e non finisce fra quelli senza serie. */
+    const cu = !b && M2.convUnica ? M2.convUnica(s.righe) : null;
+    if (cu) {
+      b = baseMan.get(M2.chiaveSerie(s.prodotto, s.fornitore, cu.da)) || baseMan.get(M2.chiaveSerie(s.nome, s.fornitore, cu.da));
+      peso = cu.kg;
+    }
     if (!b) return null;
     b.usata = true;
-    return b.v;
+    return b.v / peso;
   };
   const labFinestra = M2.getCustom()
     ? (M2.getCustom().from + " \u2192 " + M2.getCustom().to)
@@ -1752,7 +1760,7 @@ V.alert = function () {
         + attrVista(cs) + " data-tot='" + (x.euro_periodo || 0) + "' data-ex='" + (x.impatto_euro || 0) + "'" + attrLunga(i, stV), c: [
         "<b>" + esc(x.prodotto) + "</b>" + (x.um_mancante
           ? " <span class='pill m' title='unità di misura non indicata in fattura'>UM n.d.</span>"
-          : " <span class='p'>" + esc(x.unita) + "</span>") + ambPill(x)
+          : " <span class='p'>" + esc(x.unita) + "</span>" + M2.pesoNota(x)) + ambPill(x)
           + (x.attivo === false ? "<div class='p sm'>non più acquistato da " + num(x.giorni_da_ultimo) + " giorni</div>" : ""),
         "<span class='p'>" + esc(x.fornitore) + "</span>",
         eur(x.prezzo_iniziale, 3) + "<div class='p sm'>" + esc(x.data_iniziale ? dIT(x.data_iniziale) : "") + "</div>",

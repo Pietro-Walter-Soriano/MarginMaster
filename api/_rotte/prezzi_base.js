@@ -14,6 +14,8 @@
  *         { zone: [...] } le scrive (D-090): vedi `salvaZone` in fondo al file.
  * GET porta anche `unita_man: [[descrizione, fornitore, unita], …]`, e POST con
  *         { unita_man: [...] } le scrive (D-093): vedi `salvaUnitaMan` in fondo al file.
+ * GET porta anche `peso_man: [[descrizione, fornitore, unita, kg | "fattura"], …]` e `peso_man_ok`, e
+ *         POST con { peso_man: [...] } le scrive (D-114): vedi `salvaPesoMan` in fondo al file.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
  * eseguire a mano, il deploy e' autosufficiente.
@@ -116,9 +118,23 @@ module.exports = async function prezzi_base(req, res) {
     } catch (e) {
       console.error("prezzi_base GET unita_manuale:", e && e.message);
     }
+    /* Il peso di un cibo scelto a mano (D-114), righe [descrizione, fornitore, unita, kg | "fattura"].
+     * Stessa tolleranza; `peso_man_ok` dice al client se la tabella c'e' (prima che il Pi applichi lo
+     * schema non c'e', e i tasti della scelta restano spenti invece di fallire al clic). */
+    let peso_man = [], peso_man_ok = true;
+    try {
+      const r = await p.query(
+        "SELECT descrizione, fornitore, unita, kg FROM peso_manuale WHERE tenant_id=$1",
+        [tenant]);
+      peso_man = r.rows.map(x => [x.descrizione, x.fornitore, x.unita, x.kg == null ? "fattura" : Number(x.kg)]);
+    } catch (e) {
+      peso_man_ok = false;
+      console.error("prezzi_base GET peso_manuale:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, unita_man }));
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, unita_man,
+      peso_man, peso_man_ok }));
   }
 
   /* ---- POST ---- */
@@ -144,6 +160,8 @@ module.exports = async function prezzi_base(req, res) {
   if (data.zone != null) return salvaZone(data.zone, acc, tenant, p, male, res);
   /* UNITA' A MANO (D-093): idem, richiesta a parte. */
   if (data.unita_man != null) return salvaUnitaMan(data.unita_man, acc, tenant, p, male, res);
+  /* PESO DI UN CIBO (D-114): idem. */
+  if (data.peso_man != null) return salvaPesoMan(data.peso_man, acc, tenant, p, male, res);
   const oggetto = v => v && typeof v === "object" && !Array.isArray(v);
   if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
   if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
@@ -384,6 +402,73 @@ async function salvaUnitaMan(lista, acc, tenant, p, male, res) {
   } catch (e) {
     console.error("prezzi_base POST unita_man:", e && e.message);
     return male(502, "salvataggio non riuscito: nessuna unità è stata scritta");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST peso_man: come si conta un cibo comprato a pezzi (D-114) ----
+ * body { peso_man: [{ descrizione, fornitore, unita, kg }] }, per descrizione + fornitore + unita' della
+ * fattura. `kg` = un numero (kg per unita' della fattura: il client offre solo i pesi letti nella
+ * descrizione), "fattura" (contare come in fattura), null (togliere la scelta: torna l'automatico). Qui si
+ * pretende un peso sensato, oltre 0 e al piu' 1.000 kg per unita', e un'unita' com'e' scritta nel payload
+ * (maiuscole, niente «N/D»), mai KG: una riga gia' in KG non si converte. Stesso permesso dei benchmark:
+ * cambia i prezzi che vedono tutti. Tutto in una transazione, audit compreso.
+ * → { ok, scritto: [[descrizione, fornitore, unita, kg | "fattura" | null], …] } */
+const unitaFattura = u => typeof u === "string" && u.length <= 12 && /^[A-Z0-9][A-Z0-9.\/]*$/.test(u)
+  && u !== "ND" && u !== "N/D" && u !== "KG";
+async function salvaPesoMan(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' cambiare l'unità di misura dei prodotti");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'peso_man' non valido");
+  if (lista.length > 500) return male(400, "troppe scelte in una sola richiesta");
+  const op = [];
+  for (const x of lista) {
+    if (!x || typeof x !== "object") return male(400, "scelta non valida");
+    const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+    if (!testo(x.descrizione, 500) || !testo(x.fornitore, 300))
+      return male(400, "scelta senza descrizione o fornitore");
+    if (!unitaFattura(x.unita)) return male(400, `unità "${x.unita}" non prevista`);
+    let kg;                                   // undefined = togli, null = come in fattura, numero = kg
+    if (x.kg === null) kg = undefined;
+    else if (x.kg === "fattura") kg = null;
+    else if (typeof x.kg === "number" && isFinite(x.kg) && x.kg > 0 && x.kg <= 1000) kg = Math.round(x.kg * 1e6) / 1e6;
+    else return male(400, `peso non valido per "${x.descrizione}"`);
+    op.push({ descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, kg });
+  }
+  /* nel registro si legge com'e' contato, non un numero nudo */
+  const leggibile = (v, u) => v === undefined ? "automatico" : v === null ? "come in fattura (" + u + ")" : v + " kg per " + u;
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.descrizione, o.fornitore, o.unita];
+        const cur = await cli.query(
+          "SELECT kg FROM peso_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 AND unita=$4 FOR UPDATE", k);
+        /* undefined = nessuna scelta, null = come in fattura, numero = kg: lo stesso codice di `kg` */
+        const prima = !cur.rows[0] ? undefined : cur.rows[0].kg == null ? null : Number(cur.rows[0].kg);
+        if (o.kg === undefined)
+          await cli.query("DELETE FROM peso_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 AND unita=$4", k);
+        else
+          await cli.query(
+            `INSERT INTO peso_manuale (tenant_id, descrizione, fornitore, unita, kg, chi, quando)
+               VALUES ($1, $2, $3, $4, $5, $6, now())
+             ON CONFLICT (tenant_id, descrizione, fornitore, unita) DO UPDATE
+               SET kg=EXCLUDED.kg, chi=EXCLUDED.chi, quando=now()`, k.concat([o.kg, acc.sess.utente]));
+        if (prima !== o.kg)
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: prima === undefined ? "crea" : (o.kg === undefined ? "cancella" : "modifica"), entita: "peso_manuale",
+            chiave: o.descrizione + "|" + o.fornitore + "|" + o.unita,
+            etichetta: o.descrizione + " (" + o.fornitore + ") · " + o.unita,
+            campi: { kg: { da: leggibile(prima, o.unita), a: leggibile(o.kg, o.unita) } } });
+        out.push([o.descrizione, o.fornitore, o.unita, o.kg === undefined ? null : o.kg === null ? "fattura" : o.kg]);
+      }
+      return out;
+    });
+  } catch (e) {
+    console.error("prezzi_base POST peso_man:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna scelta è stata scritta");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));
