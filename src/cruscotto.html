@@ -764,7 +764,16 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 /* la cella resta una cella (colspan): l'impaginazione sta nel div dentro */
 .fc-grp-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 10px}
 .fc-grp-t b{font-size:14px}
-.fc-grp-t .fc-sub{display:inline;margin-left:8px}
+.fc-grp-t .fc-sub{display:inline;margin-left:2px}
+/* il titolo del gruppo e' il bottone che lo chiude e lo riapre (D-121) */
+button.fc-grp-t{background:none;border:0;padding:2px 0;font:inherit;color:var(--tx);cursor:pointer;display:inline-flex;
+  align-items:baseline;gap:8px;text-align:left;flex-wrap:wrap;min-width:0}
+button.fc-grp-t:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+.fc-chev{width:7px;height:7px;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(45deg);
+  flex:none;align-self:center;margin:0 3px 3px 1px;transition:transform .15s}
+.fc-chiuso .fc-chev{transform:rotate(-45deg);margin-bottom:0}
+.fc-dove{flex:0 1 230px}
+.fc-sugg b{color:var(--tx)}
 .fc-grp-az{display:inline-flex;gap:6px;flex:none}
 .fc-ico{background:none;border:1px solid var(--line);color:var(--tx3);border-radius:7px;width:32px;height:30px;
   display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}

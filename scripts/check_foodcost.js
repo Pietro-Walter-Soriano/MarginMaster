@@ -496,12 +496,13 @@ async function provaVista(DB) {
   $("#fc-imp-g").focus();
   scrivi($("#fc-imp-g"), "PIZZE");
   await attendi(300);
-  ok(txt($("#fc-imp-g-0")) === "PIZZE" && D.activeElement === $("#fc-imp-g"), "scritto il gruppo, l'anteprima lo mostra (e il campo non perde il cursore)");
+  ok(txt($("#fc-imp-g-0")) === "🍕 PIZZE" && D.activeElement === $("#fc-imp-g"),
+    "scritto il gruppo «PIZZE», l'anteprima lo mostra con la 🍕 di default (e il campo non perde il cursore)");
   fc("imp-vai").click();
   await attendi(80);
   const imp = F.stato().srv.lista.find(d => d.nome === "MARGHERITA");
   ok(imp && imp.righe.length === 5 && imp.righe.every(r => r.t === "man" && r.um === "KG" && r.u === "g") && imp.righe[2].scarto === 10 && imp.prezzo === 7
-    && imp.sezione === "PIZZE", "importata nel gruppo PIZZE: 5 ingredienti a mano al kg, in grammi, scarto e prezzo dal foglio");
+    && imp.sezione === "🍕 PIZZE", "importata nel gruppo «🍕 PIZZE»: 5 ingredienti a mano al kg, in grammi, scarto e prezzo dal foglio");
   ok(!$("#fc-imp .fc-imp") && /Importata 1 distinta/.test(txt($("#fc-root"))), "il pannello si chiude e dice quante");
   /* due piatti col prezzo: c'e' la media, ed e' lei la soglia */
   const mm = F.mediaMenu(), fcP = F.calcola(F.stato().srv.lista.find(d => d.nome === "Pizza margherita")).fc;
@@ -559,6 +560,63 @@ async function provaVista(DB) {
   fc("imp-vai").click();
   await attendi(80);
   ok(F.stato().srv.lista.find(d => d.nome === "MARINARA").sezione === "🍕 Pizze" && $$("#fc-lista tr.fc-grp").length === 1, "importata nel gruppo con l'emoji, un gruppo solo");
+  ok(!/da rivedere/.test(txt($$("#fc-root .grid .card")[2])), "«Sopra la media» senza la scritta «da rivedere: ricetta o prezzo»");
+
+  /* ---- 🍕 di default, solo per «pizz…» (D-121) ---- */
+  ok(F.gruppoCanonico("PIZZERIA") === "🍕 PIZZERIA" && F.gruppoCanonico("Le pizze bianche") === "🍕 Le pizze bianche"
+    && F.gruppoCanonico("Antipasti") === "Antipasti" && F.gruppoCanonico("🍔 Pizze burger") === "🍔 Pizze burger"
+    && F.gruppoCanonico("Spizzichi") === "Spizzichi", "🍕 a ogni gruppo nuovo con una parola «pizz…», a nessun altro; un'emoji scelta vince");
+
+  /* ---- ricerca in tutti i gruppi o in uno solo, gruppi che si chiudono (D-121) ---- */
+  const insalata = (await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome: "Insalata di mare", sezione: "Insalate", prezzo: 12,
+    righe: [{ t: "man", nome: "OLIO", um: "KG", p: 50, q: 10, u: "g" }] })).json.distinta;
+  F.stato().srv.lista.push(insalata);
+  w.MEDUZA_RENDER();
+  await attendi(30);
+  const nomi = () => $$("#fc-lista tr.fc-apri").map(t => txt(t.querySelector("td b")));
+  ok($$("#fc-dove option").map(o => txt(o)).join("|") === "In tutti i gruppi|Solo in Insalate|Solo in 🍕 Pizze", "«Dove cercare»: tutti i gruppi, o uno solo");
+  scrivi($("#fc-q"), "olio");
+  ok(nomi().sort().join("|") === "Insalata di mare|MARGHERITA|MARINARA", "«olio» in tutti i gruppi: Insalata, Margherita, Marinara");
+  cambia($("#fc-dove"), "g:insalate");
+  ok(nomi().join("|") === "Insalata di mare" && $$("#fc-lista tr.fc-grp").length === 1, "...solo nelle Insalate: l'Insalata");
+  cambia($("#fc-dove"), "*");
+  scrivi($("#fc-q"), "");
+  const grPizze = () => $$("#fc-lista tr.fc-grp").find(t => /Pizze/.test(txt(t)));
+  grPizze().querySelector("[data-fc='gruppo-apri']").click();
+  ok(grPizze().classList.contains("fc-chiuso") && grPizze().querySelector("[aria-expanded='false']") && nomi().join("|") === "Insalata di mare"
+    && JSON.parse(w.localStorage.getItem("meduza.foodcost.chiusi")).indexOf("pizze") >= 0, "il gruppo si chiude: resta l'intestazione, e lo ricorda il browser");
+  w.MEDUZA_RENDER();
+  await attendi(30);
+  ok(grPizze().classList.contains("fc-chiuso"), "...e resta chiuso tornando nella sezione");
+  scrivi($("#fc-q"), "marinara");
+  ok(nomi().join("|") === "MARINARA" && /1 trovata su 3/.test(txt(grPizze())), "con una ricerca il gruppo chiuso si apre e dice quante ne ha trovate");
+  scrivi($("#fc-q"), "");
+  ok(grPizze().classList.contains("fc-chiuso"), "finita la ricerca torna chiuso");
+  grPizze().querySelector("[data-fc='gruppo-apri']").click();
+  ok(!grPizze().classList.contains("fc-chiuso") && nomi().length === 4, "un altro clic lo riapre");
+
+  /* ---- il costo che manca, suggerito dal resto del gruppo (D-121) ---- */
+  fc("nuova").click();
+  scrivi($("#fc-nome"), "Capricciosa"); cambia($("#fc-nome"));
+  scrivi($("#fc-sez"), "pizze"); cambia($("#fc-sez"));
+  await attendi(40);
+  for (const nome of ["olio", "olio extravergine", "rucola"]) { scrivi($("#fc-cerca"), nome); fc("a-mano").click(); await attendi(30); }
+  ok(/manca il costo/.test(txt($("#fc-c-0"))) && /media del gruppo: 11,80 €\/kg/.test(txt($("#fc-c-0"))) && /OLIO · 2 distinte/.test(txt($("#fc-c-0"))),
+    "olio senza costo: suggerita la media dell'OLIO nel resto del gruppo (11,80 €/kg su 2 distinte), non quella delle Insalate (50 €/kg)");
+  ok(/simili: OLIO/.test(txt($("#fc-c-1"))) && /11,80/.test(txt($("#fc-c-1"))), "«olio extravergine»: nessuno con quel nome, si usano i simili (OLIO)");
+  ok(/manca il costo/.test(txt($("#fc-c-2"))) && !/media/.test(txt($("#fc-c-2"))), "rucola: nessuno nel gruppo, nessun suggerimento");
+  ok(F.stato().ed.righe.every(r => !r.p) && post()[post().length - 1].corpo.righe.every(r => r.p === undefined)
+    && post()[post().length - 1].corpo.sezione === "🍕 Pizze", "di default il costo resta vuoto (anche nel salvato), e «pizze» entra in «🍕 Pizze»");
+  $("#fc-c-0 [data-fc='usa-media']").click();
+  await attendi(40);
+  ok(F.stato().ed.righe[0].p === "11,8" && $("[data-fc-in='p'][data-r='0']").value === "11,8" && /mancano i grammi/.test(txt($("#fc-c-0")))
+    && post()[post().length - 1].corpo.righe[0].p === 11.8, "«usa»: il costo diventa 11,80 €/kg, nel campo e nel salvato (ora mancano solo i grammi)");
+  fc("elimina").click();
+  await attendi(60);
+  await DB.chiama("DELETE", "/api/foodcost?id=" + insalata.id);
+  F.stato().srv.lista = F.stato().srv.lista.filter(d => d.id !== insalata.id);
+  w.MEDUZA_RENDER();
+  await attendi(30);
   fc("importa").click();
   scrivi($("#fc-imp-t"), TSV);
   await attendi(300);

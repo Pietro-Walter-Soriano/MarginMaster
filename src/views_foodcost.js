@@ -50,6 +50,7 @@ const K_BOZZA = "meduza.foodcost.bozza";
    prezzo una media non c'e', e nessun colore giudica niente. */
 const MAX_RIGHE = 80;
 const K_ORD = "meduza.foodcost.ordine";
+const K_CHIUSI = "meduza.foodcost.chiusi";
 /* Le colonne dell'elenco, ordinabili tutte (D-120): chiave, titolo, valore. */
 const COLONNE = [["nome", "Distinta", x => x.d.nome], ["costo", "Costo ricetta", x => x.c.unita],
   ["prezzo", "Prezzo vendita", x => x.c.prezzo], ["molt", "Moltiplicatore", x => x.c.molt], ["fc", "Food cost %", x => x.c.fc]];
@@ -185,6 +186,14 @@ const S = {
   imp: null,                 // importazione dal foglio
   msg: null,                 // { ok, testo } esito dell'ultima azione sull'elenco
   rin: null,                 // il gruppo in cambio di nome/emoji: { da, nome, emoji, errore, corso }
+  /* dove si cerca (D-121): "*" in tutti i gruppi, o la chiave di un gruppo solo */
+  dove: "*",
+  chiusiQ: new Set(),        // i gruppi chiusi durante una ricerca: valgono finche' la ricerca non cambia
+  /* i gruppi chiusi (rimpiccioliti), per chiave: li ricorda il browser */
+  chiusi: (() => {
+    try { const a = JSON.parse(localStorage.getItem(K_CHIUSI) || "[]"); return new Set(Array.isArray(a) ? a.filter(x => typeof x === "string") : []); }
+    catch (e) { return new Set(); }
+  })(),
   /* l'ordine dell'elenco, dentro ogni gruppo: colonna e verso. Lo ricorda il browser. */
   ord: (() => {
     try {
@@ -384,9 +393,14 @@ function gruppoCanonico(s, tranneId) {
     const l = pulisciGruppo(d.sezione);
     conta.set(l, (conta.get(l) || 0) + 1);
   }
-  if (!conta.size) return pulisciGruppo(s).slice(0, 60);
-  return [...conta.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "it"))[0][0];
+  if (!conta.size) return conPizza(pulisciGruppo(s).slice(0, 60));
+  return conPizza([...conta.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "it"))[0][0]);
 }
+/* L'UNICA EMOJI DI DEFAULT (D-121). Walter, 12/10: «se nel nome del gruppo nota "pizz*" (e non altro)
+   come emoji default mette icona pizza». Un gruppo senza emoji con una parola che comincia per «pizz»
+   (PIZZE, Pizzeria, Pizze rosse) prende 🍕; nessun altro nome ne prende una da solo. Un'emoji scelta
+   vince sempre. */
+const conPizza = s => (!s || emojiDi(s) || !/(^|[^a-z])pizz/.test(piega(nomeGruppo(s))) ? s : "🍕 " + s);
 /* Le emoji da scegliere per un gruppo: cucina, pizzeria, bar. */
 const EMOJI = ["🍕", "🍝", "🥗", "🍔", "🥩", "🍗", "🐟", "🦐", "🐙", "🦪", "🍣", "🥟", "🍲", "🥘", "🍳", "🧀",
   "🥖", "🍞", "🥪", "🌮", "🍟", "🍰", "🍨", "🍮", "🧁", "🍓", "🍋", "☕", "🍹", "🍸", "🍷", "🍺", "🥤", "🧊"];
@@ -495,8 +509,7 @@ function htmlElenco() {
       + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 1),
         "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo: è il metro di paragone" : "nessun piatto col prezzo") + "</span>")
       + card("Sopra la media", mm.media == null ? "—" : M.num(sopra),
-        mm.media == null ? "<span class='fl'>servono almeno due piatti col prezzo</span>"
-        : sopra ? "<span class='dn'>da rivedere: ricetta o prezzo</span>" : "<span class='fl'>nessuna</span>")
+        mm.media == null ? "<span class='fl'>servono almeno due piatti col prezzo</span>" : "")
       + card("Da completare", M.num(daFare), daFare ? "<span class='dn'>manca un costo o i grammi</span>" : "<span class='fl'>tutte complete</span>")
       + "</div>";
   }
@@ -504,6 +517,11 @@ function htmlElenco() {
     + "<button type='button' class='btn fc-pri' data-fc='nuova'>+ Nuova distinta</button>"
     + "<button type='button' class='btn' data-fc='importa'>Importa dal foglio Excel</button>"
     + "<input type='text' id='fc-q' placeholder='Cerca piatto, gruppo o ingrediente…' autocomplete='off' value='" + esc(S.q) + "'>"
+    /* la ricerca vale in tutti i gruppi o in uno solo (D-121) */
+    + (gruppiElenco().length > 1 ? "<select id='fc-dove' class='fc-dove' aria-label='Dove cercare'>"
+      + "<option value='*'" + (S.dove === "*" ? " selected" : "") + ">In tutti i gruppi</option>"
+      + gruppiElenco().map(g => "<option value='g:" + esc(g.k) + "'" + (S.dove === g.k ? " selected" : "") + ">Solo in "
+        + esc(g.k ? g.nome : "Senza gruppo") + "</option>").join("") + "</select>" : "")
     /* sul telefono le intestazioni della tabella non si vedono: l'ordine si sceglie da qui */
     + "<select id='fc-ord-m' class='fc-ord-m' aria-label='Ordina per'>" + COLONNE.map(([k, lab]) =>
       [[k === "nome" ? 1 : -1], [k === "nome" ? -1 : 1]].map(([dir]) => "<option value='" + k + ":" + dir + "'"
@@ -513,6 +531,16 @@ function htmlElenco() {
   return h;
 }
 
+/* I gruppi che ci sono, A→Z per nome (senza emoji), «Senza gruppo» in fondo, ciascuno con la sua scrittura. */
+function gruppiElenco() {
+  const m = new Map();
+  for (const d of lista()) {
+    const k = chiaveGruppo(d.sezione);
+    if (!m.has(k)) m.set(k, { k, nome: gruppoCanonico(d.sezione) || "" });
+  }
+  return [...m.values()].sort((a, b) => (a.k === "") - (b.k === "") || a.k.localeCompare(b.k, "it"));
+}
+function salvaChiusi() { try { localStorage.setItem(K_CHIUSI, JSON.stringify([...S.chiusi])); } catch (e) {} }
 /* L'ordine dentro ogni gruppo: la colonna scelta, i vuoti sempre in fondo, a parita' A→Z. */
 function ordina(rr) {
   const col = COLONNE.find(c => c[0] === S.ord.k) || COLONNE[4], dir = S.ord.dir;
@@ -531,10 +559,16 @@ function dipingiLista() {
   if (!box) return;
   const parole = piega(S.q).split(/\s+/).filter(Boolean);
   const mm = mediaMenu();
-  const cc = lista().map(d => ({ d, c: calcola(d),
+  /* un gruppo scelto che non c'e' piu' (rinominato altrove, cancellato): si torna a tutti */
+  if (S.dove !== "*" && !lista().some(d => chiaveGruppo(d.sezione) === S.dove)) S.dove = "*";
+  /* mentre si cerca (o si guarda un gruppo solo) i gruppi si vedono aperti; chiuderne uno vale per questa
+     ricerca, e i chiusi di sempre tornano quando si smette */
+  const cercando = !!parole.length || S.dove !== "*";
+  const cc = lista().filter(d => S.dove === "*" || chiaveGruppo(d.sezione) === S.dove).map(d => ({ d, c: calcola(d),
     q: piega([d.nome, d.sezione].concat((d.righe || []).map(r => [r.nome, r.desc, r.forn].join(" "))).join(" ")) }))
     .filter(x => parole.every(p => x.q.indexOf(p) >= 0));
-  if (!cc.length) { box.innerHTML = lista().length ? "<div class='sd' style='margin:10px 0'>Nessuna distinta corrisponde alla ricerca.</div>" : ""; return; }
+  if (!cc.length) { box.innerHTML = lista().length ? "<div class='sd' style='margin:10px 0'>Nessuna distinta corrisponde alla ricerca"
+    + (S.dove !== "*" ? " in questo gruppo" : "") + ".</div>" : ""; return; }
   /* PER GRUPPO (D-120): il titolo del foglio Excel (PIZZE, ANTIPASTI…). Gruppi A→Z, «Senza gruppo» in
      fondo; il conto delle distinte e' sul gruppo intero, anche con una ricerca attiva: e' quello che il
      cestino cancella. */
@@ -558,18 +592,24 @@ function dipingiLista() {
   for (const g of gg) {
     const fcG = g.rr.map(x => x.c.fc).filter(v => v != null);
     const n = tutti.get(g.k) || g.rr.length;
-    const titolo = g.k ? g.nome : "Senza gruppo";
+    const titolo = g.k ? conPizza(g.nome) : "Senza gruppo";
     const inCambio = S.rin && chiaveGruppo(S.rin.da) === g.k;
-    corpo += "<tr class='fc-grp'><td colspan='" + COLONNE.length + "' data-lab=''><div class='fc-grp-r'>"
-      + (inCambio ? formGruppo() : "<span class='fc-grp-t'>"
-      + "<b>" + esc(titolo) + "</b><span class='fc-sub'>" + M.num(n) + (n === 1 ? " distinta" : " distinte")
-      + (fcG.length ? " · food cost medio " + M.pct(fcG.reduce((s, v) => s + v, 0) / fcG.length, 1) : "") + "</span></span>"
+    /* chiuso = solo l'intestazione (D-121); con una ricerca o con «Solo in» il gruppo si vede aperto, e
+       quando si smette torna com'era */
+    const chiuso = cercando ? S.chiusiQ.has(g.k) : S.chiusi.has(g.k);
+    corpo += "<tr class='fc-grp" + (chiuso ? " fc-chiuso" : "") + "'><td colspan='" + COLONNE.length + "' data-lab=''><div class='fc-grp-r'>"
+      + (inCambio ? formGruppo() : "<button type='button' class='fc-grp-t' data-fc='gruppo-apri' data-k='" + esc(g.k) + "'"
+      + " aria-expanded='" + (chiuso ? "false" : "true") + "' title='" + (chiuso ? "Apri" : "Chiudi") + " il gruppo'>"
+      + "<span class='fc-chev' aria-hidden='true'></span><b>" + esc(titolo) + "</b><span class='fc-sub'>"
+      + (parole.length ? M.num(g.rr.length) + (g.rr.length === 1 ? " trovata su " : " trovate su ") + M.num(n) : M.num(n) + (n === 1 ? " distinta" : " distinte"))
+      + (fcG.length ? " · food cost medio " + M.pct(fcG.reduce((s, v) => s + v, 0) / fcG.length, 1) : "") + "</span></button>"
       + "<span class='fc-grp-az'><button type='button' class='fc-ico' data-fc='rinomina-gruppo' data-g='" + esc(g.nome) + "'"
       + " title='" + (g.k ? "Cambia nome ed emoji del gruppo «" + esc(titolo) + "»" : "Dai un gruppo a queste distinte") + "'"
       + " aria-label='" + (g.k ? "Cambia nome ed emoji del gruppo " + esc(titolo) : "Dai un gruppo alle distinte senza gruppo") + "'>" + MATITA + "</button>"
       + "<button type='button' class='fc-ico fc-cestino' data-fc='elimina-gruppo' data-g='" + esc(g.nome) + "'"
       + " title='Elimina il gruppo «" + esc(titolo) + "» e le sue " + M.num(n) + " distinte'"
       + " aria-label='Elimina il gruppo " + esc(titolo) + "'>" + CESTINO + "</button></span>") + "</div></td></tr>";
+    if (chiuso) continue;
     for (const { d, c } of ordina(g.rr)) {
       corpo += "<tr data-fc='apri' data-id='" + d.id + "' class='fc-apri' tabindex='0'>"
         + "<td data-lab='Distinta'><b>" + esc(d.nome) + "</b>"
@@ -613,11 +653,15 @@ function salvaGruppo() {
   if (!R || R.corso) return;
   const nome = pulisciGruppo(R.nome).replace(RE_EMO, "");
   if (!nome) { R.errore = "il gruppo ha bisogno di un nome"; dipingiLista(); return; }
-  const a = (R.emoji ? R.emoji + " " : "") + nome;
+  const a = conPizza((R.emoji ? R.emoji + " " : "") + nome);
   R.corso = true; R.errore = null;
   dipingiLista();
   return api("POST", "", { azione: "gruppo", da: R.da, a }).then(j => {
     for (const d of j.distinte || []) aggiornaLista(d);
+    /* chiuso e «Solo in» seguono il gruppo col nome nuovo */
+    const k0 = chiaveGruppo(R.da), k1 = chiaveGruppo(a);
+    if (S.chiusi.delete(k0)) { S.chiusi.add(k1); salvaChiusi(); }
+    if (S.dove === k0) S.dove = k1;
     S.rin = null;
     S.msg = { ok: true, testo: "Gruppo «" + a + "» salvato." };
     dipingi();
@@ -632,6 +676,8 @@ function eliminaGruppo(nome) {
     + "? Non si torna indietro.")) return;
   return api("DELETE", "?gruppo=" + encodeURIComponent(k ? nome : "")).then(j => {
     S.srv.lista = lista().filter(d => chiaveGruppo(d.sezione) !== k);
+    if (S.chiusi.delete(k)) salvaChiusi();
+    if (S.dove === k) S.dove = "*";
     const n = j && j.cancellate != null ? j.cancellate : dd.length;
     S.msg = { ok: true, testo: "Gruppo " + etich + " eliminato: " + n + (n === 1 ? " distinta." : " distinte.") };
   }).catch(e => { S.msg = { ok: false, testo: "Gruppo " + etich + " non eliminato: " + e.message }; })
@@ -787,10 +833,54 @@ function dipingiCalcoli() {
   c.righe.forEach((x, i) => {
     const quota = x.costo != null && c.tot > 0 ? x.costo / c.tot * 100 : 0;
     set("fc-c-" + i, x.problema ? "<span class='fc-prob'>" + esc(x.problema) + "</span>"
+        + (x.problema === "manca il costo" ? suggerisciCosto(ed.righe[i], i) : "")
       : "<b>" + eur2(x.costo) + "</b><span class='fc-bar' title='" + M.pct(quota, 0) + " del costo'><i style='width:" + Math.min(100, quota).toFixed(1) + "%'></i></span>"
         + (x.avviso ? "<span class='fc-prob'>" + esc(x.avviso) + "</span>" : ""));
   });
   set("fc-tot", "<b>" + eur2(c.tot) + "</b>" + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
+}
+/* IL COSTO CHE MANCA, SUGGERITO DAL GRUPPO (D-121). Walter, 12/10: «se olio in una pizza manca, si vede
+   la media di quel nome prodotto (o similari) nel resto del gruppo e si suggerisce il valore, ma di default
+   deve mancare: e' solo un suggerimento che con un clic si applica». Si guardano le ALTRE distinte dello
+   stesso gruppo: prima gli ingredienti col nome uguale (a meno di maiuscole, accenti e parole come «di»),
+   e solo se non ce n'e' nessuno i simili, cioe' quelli in cui un nome sta tutto dentro l'altro (OLIO e
+   OLIO EVO). Ognuno col suo costo al kg com'e' oggi: a mano, dall'ultima fattura, o della distinta. Media
+   semplice; si dice su quante distinte e con quali nomi. Il costo resta vuoto finche' non si preme «usa». */
+const VUOTE = new Set(["di", "da", "e", "ed", "il", "la", "lo", "le", "gli", "i", "al", "alla", "allo", "del", "della",
+  "dello", "dei", "delle", "con", "in", "per", "a"]);
+const paroleNome = s => piega(s).replace(/[^a-z0-9]+/g, " ").split(" ").filter(w => w && !VUOTE.has(w));
+const dentro = (a, b) => a.length > 0 && a.every(w => b.indexOf(w) >= 0);
+function costoDalGruppo(rg) {
+  const ed = S.ed, mie = paroleNome(rg && rg.nome);
+  if (!ed || !mie.length) return null;
+  const k = chiaveGruppo(ed.sezione), io = mie.join(" ");
+  const uguali = [], simili = [];
+  for (const d of lista()) {
+    if (d.id === ed.id || chiaveGruppo(d.sezione) !== k) continue;
+    for (const r of d.righe || []) {
+      const nomi = [r.nome, r.t === "acq" ? r.desc : null].map(paroleNome).filter(n => n.length);
+      const ug = nomi.some(n => n.join(" ") === io);
+      if (!ug && !nomi.some(n => dentro(mie, n) || dentro(n, mie))) continue;
+      const c = costoRiga(r, new Set([d.id]));
+      if (c.p == null || !A_PESO(c.um)) continue;
+      (ug ? uguali : simili).push({ p: c.p, d: d.nome, nome: r.nome || r.desc });
+    }
+  }
+  const base = uguali.length ? uguali : simili;
+  if (!base.length) return null;
+  return { p: base.reduce((s, x) => s + x.p, 0) / base.length, simili: !uguali.length,
+    distinte: [...new Set(base.map(x => x.d))], nomi: [...new Set(base.map(x => String(x.nome).trim()))] };
+}
+function suggerisciCosto(rg, i) {
+  const s = costoDalGruppo(rg);
+  if (!s) return "";
+  const p = Math.round(s.p * 1000) / 1000, n = s.distinte.length, g = gruppoCanonico(S.ed.sezione);
+  return "<span class='fc-sugg' title='" + esc((g ? "Gruppo «" + g + "»" : "Distinte senza gruppo") + ": " + s.distinte.join(", ")) + "'>"
+    + (g ? "media del gruppo" : "media senza gruppo") + ": <b>" + eurU(p, "KG") + "</b>"
+    + " <span class='fl'>(" + (s.simili ? "simili: " : "") + esc(s.nomi.slice(0, 3).join(", ")) + (s.nomi.length > 3 ? "…" : "")
+    + " · " + M.num(n) + (n === 1 ? " distinta" : " distinte") + ")</span>"
+    + " <button type='button' class='fc-link' data-fc='usa-media' data-r='" + i + "' data-p='" + p + "'"
+    + " title='Scrive " + esc(inCampo(p)) + " €/kg come costo di questo ingrediente'>usa</button></span>";
 }
 function dipingiStato() {
   const box = el("fc-stato"), ed = S.ed;
@@ -1024,15 +1114,31 @@ function aggancia(root) {
     else if (az === "usa" && ed && ed.righe[i]) {
       const s = indice().per.get(b.dataset.k);
       if (s) { S.cerca.per = i; scegli({ tipo: "acq", s }); }
+    } else if (az === "usa-media" && ed && ed.righe[i] && ed.righe[i].t === "man") {
+      /* il suggerimento del gruppo diventa il costo della riga solo qui, col clic (D-121) */
+      const rg = ed.righe[i];
+      rg.p = inCampo(Number(b.dataset.p));
+      if (rg.um === "PZ") rg.um = "KG";
+      const inp = document.querySelector("[data-fc-in='p'][data-r='" + i + "']");
+      if (inp) inp.value = rg.p;
+      dipingiCalcoli();
+      cambiato(true);
     } else if (az === "usa-dis" && ed && ed.righe[i]) {
       const d = lista().find(x => x.id === Number(b.dataset.id));
       if (d) { S.cerca.per = i; scegli({ tipo: "dis", d }); }
     } else if (az === "a-mano") scegli({ tipo: "man", nome: S.cerca.q.trim() });
     else if (az === "imp-chiudi") { S.imp = null; dipingi(); }
     else if (az === "ordina") cambiaOrdine(b.dataset.k);
+    else if (az === "gruppo-apri") {
+      const k = b.dataset.k, cercando = !!S.q.trim() || S.dove !== "*";
+      const set = cercando ? S.chiusiQ : S.chiusi;
+      if (set.has(k)) set.delete(k); else set.add(k);
+      if (!cercando) salvaChiusi();
+      dipingiLista();
+    }
     else if (az === "elimina-gruppo") eliminaGruppo(b.dataset.g);
     else if (az === "rinomina-gruppo") {
-      S.rin = { da: b.dataset.g, nome: nomeGruppo(b.dataset.g), emoji: emojiDi(b.dataset.g), errore: null, corso: false };
+      S.rin = { da: b.dataset.g, nome: nomeGruppo(b.dataset.g), emoji: emojiDi(conPizza(b.dataset.g)), errore: null, corso: false };
       S.msg = null;
       dipingiLista();
       const n = el("fc-rin-n");
@@ -1070,7 +1176,7 @@ function aggancia(root) {
   root.addEventListener("mousedown", e => { if (e.target.closest(".fc-opt")) e.preventDefault(); });
   root.addEventListener("input", e => {
     const t = e.target, ed = S.ed;
-    if (t.id === "fc-q") { S.q = t.value; dipingiLista(); return; }
+    if (t.id === "fc-q") { S.q = t.value; S.chiusiQ = new Set(); dipingiLista(); return; }
     if (t.id === "fc-rin-n" && S.rin) { S.rin.nome = t.value; return; }
     if (t.id === "fc-imp-g" && S.imp) { S.imp.gruppo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(dipingiImportaGruppi, 250); return; }
     if (t.id === "fc-cerca") { S.cerca.q = t.value; S.cerca.aperto = true; S.cerca.ev = 0; dipingiSug(); return; }
@@ -1103,6 +1209,7 @@ function aggancia(root) {
     const t = e.target, ed = S.ed;
     if (t.id === "fc-imp-f") { leggiFile(t.files && t.files[0]); t.value = ""; return; }
     if (t.id === "fc-ord-m") { const [k, dir] = t.value.split(":"); cambiaOrdine(k, Number(dir)); return; }
+    if (t.id === "fc-dove") { S.dove = t.value === "*" ? "*" : t.value.slice(2); S.chiusiQ = new Set(); dipingiLista(); return; }
     if (t.dataset && t.dataset.imp != null && S.imp && S.imp.blocchi) { S.imp.blocchi[Number(t.dataset.imp)].scegli = t.checked; dipingiImporta(); return; }
     if (!ed) return;
     /* il valore si rilegge anche qui: il riempimento automatico del browser non sempre manda «input» */
@@ -1472,5 +1579,5 @@ function importa() {
 }
 
 /* per le prove (check_foodcost.js): i conti e la lettura del foglio, senza passare dallo schermo */
-V._foodcost = { numIt, calcola, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, mediaMenu, stato: () => S };
+V._foodcost = { numIt, calcola, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, stato: () => S };
 })();
