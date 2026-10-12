@@ -537,4 +537,34 @@ ALTER TABLE preventivo_invio ADD COLUMN IF NOT EXISTS inviata boolean NOT NULL D
 ALTER TABLE preventivo_invio ADD COLUMN IF NOT EXISTS segnata timestamptz;
 ALTER TABLE preventivo_invio ADD COLUMN IF NOT EXISTS segnata_da text;
 
+-- FOOD COST (D-118): la distinta base di un piatto (o di un semilavorato: impasto, sugo) come nel
+-- foglio Excel del cliente: ingrediente, costo al kg o al pezzo, scarto %, grammi per porzione;
+-- in fondo prezzo di vendita (IVA inclusa) e IVA, da cui prezzo netto, moltiplicatore e food cost %.
+-- `righe` = [{t, ...}]: «acq» = prodotto comprato (fornitore + descrizione come in fattura + unita'
+-- del prezzo: il PREZZO NON SI SALVA, lo legge il client dall'ultima fattura), «man» = prezzo
+-- scritto a mano, «dis» = un'altra distinta. `resa`/`resa_um` = per quanto e' la ricetta (1 porzione,
+-- 1 kg di impasto): il costo di una distinta usata come ingrediente e' costo / resa. `versione`
+-- cresce a ogni salvataggio: due dispositivi sulla stessa distinta non si sovrascrivono al buio.
+-- Nome unico a meno di maiuscole. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS distinta (
+  tenant_id     text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id            bigserial     NOT NULL,
+  nome          text          NOT NULL,
+  sezione       text,                      -- sezione del menu (Pizze, Antipasti…), facoltativa
+  prezzo        numeric(10,2),             -- prezzo di vendita IVA inclusa; null = semilavorato
+  iva           numeric(4,1)  NOT NULL DEFAULT 10,
+  resa          numeric(12,3) NOT NULL DEFAULT 1,
+  resa_um       text          NOT NULL DEFAULT 'PORZ',
+  righe         jsonb         NOT NULL DEFAULT '[]'::jsonb,
+  versione      integer       NOT NULL DEFAULT 1,
+  creato        timestamptz   NOT NULL DEFAULT now(),
+  creato_da     text,
+  modificato    timestamptz   NOT NULL DEFAULT now(),
+  modificato_da text,
+  PRIMARY KEY (tenant_id, id),
+  CHECK (resa > 0),
+  CHECK (resa_um IN ('PORZ', 'KG', 'LT'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS distinta_nome_uq ON distinta (tenant_id, lower(nome));
+
 COMMIT;

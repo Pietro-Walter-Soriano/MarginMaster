@@ -1,0 +1,572 @@
+#!/usr/bin/env node
+/* MEDUZA · check_foodcost.js — il modulo Food cost (D-118).
+ *
+ *   python scripts/seed.py && node scripts/check_foodcost.js     (dati sintetici, nessun DB del cliente)
+ *
+ * Walter, 12/10: «la distinta si inserisce [dal foglio] oppure si crea live: pizza margherita,
+ * inserisco il prodotto-fornitore, quantita' e il sistema calcola il food-cost», col foglio Excel della
+ * Margherita: IMPASTO 8 €/kg 30 g, POMODORO 6 €/kg 100 g, MOZZARELLA 7,10 €/kg scarto 10% 100 g,
+ * OLIO 11,80 €/kg 5 g, BASILICO 1,5 €/kg 5 g → costo ricetta 1,70, prezzo vendita 7, prezzo netto 6,36,
+ * moltiplicatore 4,13, food cost 26,64%. E' il caso di prova: i conti devono tornare uguali al foglio.
+ *
+ * 1. L'API /api/foodcost su un Postgres vero (PGlite in tmp/pglite, fuori dal repo; senza, 1 e 3 si
+ *    saltano e lo dicono): validazioni, nome unico, versione contro le sovrascritture al buio, audit
+ *    del solo cambiato, distinta usata come ingrediente che non si cancella, altro tenant invisibile,
+ *    tabella assente = `pronto: false` e 503 in scrittura.
+ * 2. I conti e la lettura del foglio: le celle incollate, un .xlsx e un .ods costruiti qui (zip vero,
+ *    deflate vero), scarto scritto come 10 o come 10%, piu' ricette in un foglio, IVA dal prezzo netto.
+ * 3. La vista vera in JSDOM, collegata alla stessa API su PGlite: le due strade a vuoto, la distinta
+ *    live (prodotto-fornitore dalla ricerca col prezzo dell'ultima fattura, grammi, scarto, prezzo,
+ *    riquadri), il salvataggio da solo, l'import incollato con «come nel foglio», una riga a mano
+ *    collegata alla fattura, la distinta come ingrediente e il giro escluso, server giu' con la bozza
+ *    che sopravvive al ricarico, tabella assente, versione salvata altrove, cancellazione, permesso.
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+let n = 0, ko = 0;
+const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; console.error("FAIL " + m); } };
+const attendi = ms => new Promise(f => setTimeout(f, ms));
+const vicino = (a, b, eps) => a != null && b != null && Math.abs(a - b) < (eps || 0.005);
+/* il costo esatto della Margherita del foglio (il foglio lo mostra arrotondato: 1,70) e il suo food cost */
+const TOT_M = 8 * 0.03 + 6 * 0.1 + 7.1 * 0.1 / 0.9 + 11.8 * 0.005 + 1.5 * 0.005;
+const FC_M = TOT_M / (7 / 1.1) * 100;
+
+/* --------------------------------------------------------------- il foglio della Margherita */
+const MARGHERITA = [
+  ["MARGHERITA", "", "", "COSTO RICETTA", "1.70"],
+  [],
+  ["INGREDIENTI", "COSTO / KG O PEZZO", "SCARTO %", "GRAMMI PER PORZIONE", "COSTO TOT. PER INGREDIENTE", "MOLTIPLICATORE", "PREZZO VENDITA", "PREZZO NETTO", "FOOD COST %"],
+  ["IMPASTO", "8.00 €", "0", "30", "0.24", "4.13", "7", "6.36", "26.64%"],
+  ["POMODORO", "6.00 €", "0", "100", "0.60"],
+  ["MOZZARELLA", "7.10 €", "10", "100", "0.79"],
+  ["OLIO", "11.80 €", "0", "5", "0.06"],
+  ["BASILICO", "1.5", "", "5", "0.01"],
+  ["", "", "", "", "0.00"], ["", "", "", "", "0.00"], ["", "", "", "", "0.00"],
+];
+const TSV = MARGHERITA.map(r => r.join("\t")).join("\n");
+
+/* Uno zip vero (deflate, indice centrale), come lo scrivono Excel e LibreOffice. */
+function zipDi(files) {
+  const parti = [], centrale = [];
+  let off = 0;
+  for (const [nome, txt] of Object.entries(files)) {
+    const dati = Buffer.from(txt, "utf8"), comp = zlib.deflateRawSync(dati), nb = Buffer.from(nome, "utf8");
+    const crc = typeof zlib.crc32 === "function" ? zlib.crc32(dati) >>> 0 : 0;
+    const loc = Buffer.alloc(30);
+    loc.writeUInt32LE(0x04034b50, 0); loc.writeUInt16LE(20, 4); loc.writeUInt16LE(8, 8);
+    loc.writeUInt32LE(crc, 14); loc.writeUInt32LE(comp.length, 18); loc.writeUInt32LE(dati.length, 22); loc.writeUInt16LE(nb.length, 26);
+    parti.push(loc, nb, comp);
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(20, 4); cen.writeUInt16LE(20, 6); cen.writeUInt16LE(8, 10);
+    cen.writeUInt32LE(crc, 16); cen.writeUInt32LE(comp.length, 20); cen.writeUInt32LE(dati.length, 24); cen.writeUInt16LE(nb.length, 28);
+    cen.writeUInt32LE(off, 42);
+    centrale.push(cen, nb);
+    off += 30 + nb.length + comp.length;
+  }
+  const cd = Buffer.concat(centrale), fine = Buffer.alloc(22);
+  const k = Object.keys(files).length;
+  fine.writeUInt32LE(0x06054b50, 0); fine.writeUInt16LE(k, 8); fine.writeUInt16LE(k, 10);
+  fine.writeUInt32LE(cd.length, 12); fine.writeUInt32LE(off, 16);
+  const b = Buffer.concat(parti.concat([cd, fine]));
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);   // come File.arrayBuffer()
+}
+const xe = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const COL = i => String.fromCharCode(65 + i);
+/* Un .xlsx: due fogli (Margherita con le formule e i valori in cache, Marinara con lo scarto in % = 0,1
+   e due ricette una sotto l'altra), stringhe condivise, numeri veri. */
+function xlsx() {
+  const ss = [], sIdx = s => { let i = ss.indexOf(s); if (i < 0) { ss.push(s); i = ss.length - 1; } return i; };
+  const cella = (r, c, v, f) => {
+    const ref = COL(c) + (r + 1);
+    if (v == null || v === "") return "";
+    if (typeof v === "number") return "<c r='" + ref + "'>" + (f ? "<f>" + xe(f) + "</f>" : "") + "<v>" + v + "</v></c>";
+    return "<c r='" + ref + "' t='s'><v>" + sIdx(v) + "</v></c>";
+  };
+  const foglio = righe => "<?xml version='1.0' encoding='UTF-8'?><worksheet xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'><sheetData>"
+    + righe.map((r, i) => "<row r='" + (i + 1) + "'>" + r.map((v, j) => Array.isArray(v) ? cella(i, j, v[0], v[1]) : cella(i, j, v)).join("") + "</row>").join("")
+    + "</sheetData></worksheet>";
+  const H = ["INGREDIENTI", "COSTO / KG O PEZZO", "SCARTO %", "GRAMMI PER PORZIONE", "COSTO TOT. PER INGREDIENTE", "MOLTIPLICATORE", "PREZZO VENDITA", "PREZZO NETTO", "FOOD COST %"];
+  const f1 = foglio([
+    ["MARGHERITA", "", "", "COSTO RICETTA", [1.6955, "SUM(E4:E15)"]], [], H,
+    ["IMPASTO", 8, 0, 30, [0.24, "B4*D4/1000/(1-C4/100)"], [4.128575, "G4/E1"], 7, [6.363636, "G4/1.1"], [0.26643, "E1/H4"]],
+    ["POMODORO", 6, 0, 100, [0.6, "B5*D5/1000"]],
+    ["MOZZARELLA", 7.1, 10, 100, [0.788889, "B6*D6/1000/(1-C6/100)"]],
+    ["OLIO", 11.8, 0, 5, [0.059, "B7*D7/1000"]],
+    ["BASILICO", 1.5, "", 5, [0.0075, "B8*D8/1000"]],
+  ]);
+  const f2 = foglio([
+    ["MARINARA", "", "", "COSTO RICETTA", 0.9], [], H,
+    ["IMPASTO", 8, 0, 30, 0.24, 0, 5, 4.545455, 0.198],
+    ["POMODORO", 6, 0, 100, 0.6],
+    ["AGLIO", 9, 0.1, 2, 0.02],                // scarto in percentuale: 10% scritto 0,1
+    ["ORIGANO", 20, 0, 2, 0.04],
+    [], [],
+    ["DIAVOLA", "", "", "COSTO RICETTA", 2.06], [], H,
+    ["IMPASTO", 8, 0, 30, 0.24, 0, 8, 7.272727, 0.283],
+    ["POMODORO", 6, 0, 100, 0.6],
+    ["MOZZARELLA", 7.1, 10, 100, 0.79],
+    ["SALAME PICCANTE", 14.3, 0, 30, 0.43],
+  ]);
+  return zipDi({
+    "[Content_Types].xml": "<?xml version='1.0'?><Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'/>",
+    "xl/workbook.xml": "<?xml version='1.0' encoding='UTF-8'?><workbook xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'"
+      + " xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets>"
+      + "<sheet name='Margherita' sheetId='1' r:id='rId1'/><sheet name='Rosse' sheetId='2' r:id='rId2'/></sheets></workbook>",
+    "xl/_rels/workbook.xml.rels": "<?xml version='1.0'?><Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'>"
+      + "<Relationship Id='rId1' Type='worksheet' Target='worksheets/sheet1.xml'/><Relationship Id='rId2' Type='worksheet' Target='/xl/worksheets/sheet2.xml'/></Relationships>",
+    "xl/worksheets/sheet1.xml": f1,
+    "xl/worksheets/sheet2.xml": f2,
+    "xl/sharedStrings.xml": "<?xml version='1.0' encoding='UTF-8'?><sst xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'>"
+      + ss.map(s => "<si><t>" + xe(s) + "</t></si>").join("") + "</sst>",
+  });
+}
+/* Un .ods (LibreOffice): celle ripetute, righe vuote ripetute, una percentuale vera. */
+function ods() {
+  const c = v => v == null || v === "" ? "<table:table-cell/>"
+    : typeof v === "number" ? "<table:table-cell office:value-type='float' office:value='" + v + "'><text:p>" + v + "</text:p></table:table-cell>"
+    : "<table:table-cell office:value-type='string'><text:p>" + xe(v) + "</text:p></table:table-cell>";
+  const r = cc => "<table:table-row>" + cc.map(c).join("") + "<table:table-cell table:number-columns-repeated='1000'/></table:table-row>";
+  const H = ["INGREDIENTI", "COSTO / KG O PEZZO", "SCARTO %", "GRAMMI PER PORZIONE", "COSTO TOT. PER INGREDIENTE", "MOLTIPLICATORE", "PREZZO VENDITA", "PREZZO NETTO", "FOOD COST %"];
+  const corpo = r(["MARGHERITA", null, null, "COSTO RICETTA", 1.6955])
+    + "<table:table-row table:number-rows-repeated='1'><table:table-cell table:number-columns-repeated='1024'/></table:table-row>"
+    + r(H)
+    + "<table:table-row>" + ["IMPASTO", 8, 0, 30, 0.24, 4.13, 7, 6.3636].map(c).join("")
+    + "<table:table-cell office:value-type='percentage' office:value='0.2664'><text:p>26.64%</text:p></table:table-cell></table:table-row>"
+    + r(["POMODORO", 6, 0, 100, 0.6]) + r(["MOZZARELLA", 7.1, 10, 100, 0.7889]) + r(["OLIO", 11.8, 0, 5, 0.059]) + r(["BASILICO", 1.5, null, 5, 0.0075])
+    + "<table:table-row table:number-rows-repeated='1048000'><table:table-cell table:number-columns-repeated='1024'/></table:table-row>";
+  return zipDi({
+    "mimetype": "application/vnd.oasis.opendocument.spreadsheet",
+    "content.xml": "<?xml version='1.0' encoding='UTF-8'?><office:document-content xmlns:office='urn:oasis:names:tc:opendocument:xmlns:office:1.0'"
+      + " xmlns:table='urn:oasis:names:tc:opendocument:xmlns:table:1.0' xmlns:text='urn:oasis:names:tc:opendocument:xmlns:text:1.0'>"
+      + "<office:body><office:spreadsheet><table:table table:name='Foglio1'>" + corpo + "</table:table></office:spreadsheet></office:body></office:document-content>",
+  });
+}
+
+/* ============================================================ PGlite e l'handler vero */
+async function apriDb() {
+  const dirPg = path.join(ROOT, "tmp", "pglite", "node_modules", "@electric-sql", "pglite");
+  if (!fs.existsSync(dirPg)) return null;
+  const { PGlite } = require(dirPg);
+  const pg = new PGlite();
+  const q = async (t, p) => { const r = await pg.query(t, p || []); return { rows: r.rows, rowCount: r.affectedRows || r.rows.length }; };
+  /* il pool che api/_lib/db.js tiene su globalThis: una sessione sola, le prove vanno in fila */
+  globalThis.__meduza_pg__ = { query: q, connect: async () => ({ query: q, release() {} }) };
+  process.env.DATABASE_URL = "postgres://pglite/prove";
+  process.env.MEDUZA_TENANT = "meduza";
+  const A = require(path.join(ROOT, "api", "_lib", "auth.js"));
+  process.env.MEDUZA_USER = "meduza";
+  process.env.MEDUZA_PASS_HASH = A.hashPassword("una-password-lunga-per-le-prove");
+  process.env.MEDUZA_COOKIE_SECRET = "s".repeat(48);
+  const CFG = A.config(process.env);
+  const COOKIE = A.COOKIE + "=" + A.cookieEnv(CFG);
+  const H = require(path.join(ROOT, "api", "_rotte", "foodcost.js"));
+  const schema = fs.readFileSync(path.join(ROOT, "scripts", "schema.sql"), "utf8");
+  await pg.exec(schema);
+  await pg.exec(schema);
+  await pg.query("INSERT INTO tenant (tenant_id, nome) VALUES ('meduza', 'Meduza — Bisceglie'), ('altro', 'Altro locale')");
+  async function chiama(metodo, url, corpo, opz) {
+    opz = opz || {};
+    const headers = { cookie: opz.senzaCookie ? "" : COOKIE };
+    if (corpo !== undefined) headers["content-type"] = opz.ct || "application/json";
+    const req = { method: metodo, url, headers, body: corpo === undefined ? undefined : (typeof corpo === "string" ? corpo : JSON.stringify(corpo)) };
+    let fine;
+    const fatto = new Promise(f => { fine = f; });
+    const res = { statusCode: 200, h: {}, setHeader(k, v) { this.h[k.toLowerCase()] = v; }, end(b) { fine(b || ""); } };
+    await H(req, res);
+    const testo = await fatto;
+    let json = null;
+    try { json = testo ? JSON.parse(testo) : null; } catch (e) { json = null; }
+    return { status: res.statusCode, json };
+  }
+  return { pg, chiama, schema };
+}
+
+/* ============================================================ 1. API */
+async function provaApi(DB) {
+  const { pg, chiama, schema } = DB;
+  ok(true, "schema.sql si applica due volte di seguito (idempotente)");
+  const audit = async () => (await pg.query("SELECT azione, entita, chiave, etichetta, campi FROM audit WHERE entita='distinta' ORDER BY id")).rows;
+  const errore = async (corpo, cod, m) => {
+    const x = await chiama("POST", "/api/foodcost", corpo);
+    ok(x.status === cod && x.json && typeof x.json.errore === "string", m + " → " + cod + (x.json && x.json.errore ? " («" + x.json.errore + "»)" : ""));
+  };
+  ok((await chiama("GET", "/api/foodcost", undefined, { senzaCookie: true })).status === 401, "senza cookie: 401");
+  ok((await chiama("PUT", "/api/foodcost", {})).status === 405, "PUT: 405");
+  let r = await chiama("GET", "/api/foodcost");
+  ok(r.status === 200 && r.json.pronto === true && Array.isArray(r.json.distinte) && !r.json.distinte.length, "GET a vuoto: pronto, nessuna distinta");
+  ok((await chiama("POST", "/api/foodcost", { azione: "salva", nome: "x" }, { ct: "text/plain" })).status === 415, "POST senza JSON: 415");
+  const S = (o) => Object.assign({ azione: "salva", nome: "Margherita", prezzo: 7, iva: 10, resa: 1, resa_um: "PORZ", righe: [] }, o);
+  await errore({ azione: "boh" }, 400, "azione sconosciuta");
+  await errore(S({ nome: "  " }), 400, "nome vuoto");
+  await errore(S({ nome: "x".repeat(121) }), 400, "nome oltre 120 caratteri");
+  await errore(S({ prezzo: "7" }), 400, "prezzo come testo");
+  await errore(S({ resa: 0 }), 400, "ricetta per 0");
+  await errore(S({ resa_um: "QB" }), 400, "unità della resa sconosciuta");
+  await errore(S({ righe: [{ t: "boh", nome: "x" }] }), 400, "ingrediente di tipo sconosciuto");
+  await errore(S({ righe: [{ t: "man", nome: "Olio", um: "KG", q: -1 }] }), 400, "quantità negativa");
+  await errore(S({ righe: [{ t: "man", nome: "Olio", um: "KG", q: 5, scarto: 100 }] }), 400, "scarto al 100%");
+  await errore(S({ righe: [{ t: "acq", desc: "MOZZARELLA", um: "KG", q: 100 }] }), 400, "prodotto comprato senza fornitore");
+  await errore(S({ righe: [{ t: "man", um: "KG", q: 5 }] }), 400, "riga a mano senza nome");
+  await errore(S({ righe: [{ t: "dis", id: "x", q: 5 }] }), 400, "distinta ingrediente senza id valido");
+  await errore(S({ righe: Array.from({ length: 81 }, (_, i) => ({ t: "man", nome: "x" + i, um: "KG" })) }), 400, "81 ingredienti");
+  ok(!(await pg.query("SELECT count(*)::int n FROM distinta")).rows[0].n, "...e nessuna distinta e' nata dai rifiuti");
+
+  const righe = [
+    { t: "man", nome: "IMPASTO", um: "KG", p: 8, q: 30, u: "g" },
+    { t: "acq", forn: "Caseificio Murgia", desc: "MOZZARELLA FIOR DI LATTE", um: "KG", q: 100, u: "g", scarto: 10, p: 99, cattivo: "<script>" },
+  ];
+  r = await chiama("POST", "/api/foodcost", S({ nome: "  Pizza   margherita ", sezione: " Pizze ", righe }));
+  const ID = r.json && r.json.distinta && r.json.distinta.id;
+  ok(r.status === 200 && ID > 0 && r.json.distinta.nome === "Pizza margherita" && r.json.distinta.sezione === "Pizze" && r.json.distinta.versione === 1,
+    "distinta nuova: nome e sezione ripuliti, versione 1");
+  const rr = r.json.distinta.righe;
+  ok(rr[1].p === undefined && rr[1].cattivo === undefined && rr[1].forn === "Caseificio Murgia" && rr[1].scarto === 10 && rr[0].p === 8,
+    "il prezzo di un prodotto comprato e le chiavi sconosciute non si salvano; il costo a mano si'");
+  ok(r.json.distinta.prezzo === 7 && r.json.distinta.iva === 10 && r.json.distinta.resa === 1, "prezzo, IVA e resa tornano come numeri");
+  let au = await audit();
+  ok(au.length === 1 && au[0].azione === "crea" && au[0].chiave === "distinta:" + ID && /MOZZARELLA FIOR DI LATTE 100 g \(scarto 10%\)/.test(au[0].campi.composizione.a),
+    "audit «crea» con la composizione leggibile");
+  await errore(S({ nome: "PIZZA MARGHERITA" }), 409, "stesso nome a meno di maiuscole");
+  r = await chiama("POST", "/api/foodcost", S({ id: ID, versione: 1, nome: "Pizza margherita", sezione: "Pizze", prezzo: 7.5, righe }));
+  au = await audit();
+  ok(r.status === 200 && r.json.distinta.versione === 2 && au.length === 2 && au[1].azione === "modifica"
+    && Object.keys(au[1].campi).join() === "prezzo" && au[1].campi.prezzo.da === 7 && au[1].campi.prezzo.a === 7.5,
+    "modifica: versione 2, nell'audit solo il prezzo (7 → 7,5)");
+  await errore(S({ id: ID, versione: 1, nome: "Pizza margherita", prezzo: 8, righe }), 409, "salvataggio con una versione vecchia (un altro l'ha salvata)");
+  r = await chiama("POST", "/api/foodcost", S({ id: ID, versione: 2, nome: "Pizza margherita", sezione: "Pizze", prezzo: 7.5, righe }));
+  ok(r.status === 200 && (await audit()).length === 2, "risalvare uguale non scrive audit");
+  await errore(S({ id: 99999, nome: "Fantasma" }), 404, "distinta che non c'e'");
+  await errore(S({ id: ID, nome: "Pizza margherita", righe: [{ t: "dis", id: ID, nome: "x", q: 1, u: "porz" }] }), 400, "distinta ingrediente di se stessa");
+
+  r = await chiama("POST", "/api/foodcost", S({ nome: "Impasto", prezzo: null, resa: 1, resa_um: "KG",
+    righe: [{ t: "man", nome: "Farina", um: "KG", p: 0.8, q: 600, u: "g" }] }));
+  const IMP = r.json.distinta.id;
+  ok(r.status === 200 && r.json.distinta.prezzo === null && r.json.distinta.resa_um === "KG", "semilavorato: senza prezzo, ricetta per 1 kg");
+  r = await chiama("POST", "/api/foodcost", S({ id: ID, nome: "Pizza margherita", sezione: "Pizze", prezzo: 7.5,
+    righe: righe.concat([{ t: "dis", id: IMP, nome: "Impasto", q: 250, u: "g" }]) }));
+  ok(r.status === 200 && r.json.distinta.righe[2].id === IMP, "l'impasto entra nella margherita come ingrediente");
+  r = await chiama("DELETE", "/api/foodcost?id=" + IMP);
+  ok(r.status === 409 && /Pizza margherita/.test(r.json.errore), "una distinta usata come ingrediente non si cancella, e si dice dove sta («" + (r.json && r.json.errore) + "»)");
+  ok((await chiama("DELETE", "/api/foodcost?id=abc")).status === 400, "DELETE senza id: 400");
+
+  /* altro tenant: invisibile e intoccabile */
+  await pg.query("INSERT INTO distinta (tenant_id, nome) VALUES ('altro', 'Pizza margherita')");
+  const ALT = Number((await pg.query("SELECT id FROM distinta WHERE tenant_id='altro'")).rows[0].id);
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.distinte.length === 2 && r.json.distinte.every(d => d.id !== ALT) && r.json.distinte[0].nome === "Impasto", "GET: solo il tenant del deploy, A→Z");
+  ok((await chiama("DELETE", "/api/foodcost?id=" + ALT)).status === 404, "la distinta di un altro tenant non si cancella (404)");
+  ok((await chiama("POST", "/api/foodcost", S({ id: ALT, nome: "Rubata" }))).status === 404, "...ne' si riscrive");
+
+  r = await chiama("DELETE", "/api/foodcost?id=" + ID);
+  au = await audit();
+  ok(r.status === 200 && au[au.length - 1].azione === "cancella" && au[au.length - 1].etichetta === "Pizza margherita", "cancellata, audit «cancella»");
+  ok((await chiama("DELETE", "/api/foodcost?id=" + IMP)).status === 200, "tolta la margherita, l'impasto si cancella");
+  r = await chiama("POST", "/api/foodcost", "{\"azione\":\"salva\",\"nome\":\"" + "x".repeat(300000) + "\"}");
+  ok(r.status === 400, "corpo oltre 256 KB: 400");
+
+  /* tabella assente: il Pi non ha ancora applicato lo schema */
+  await pg.exec("DROP TABLE distinta");
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.status === 200 && r.json.pronto === false && !r.json.distinte.length, "tabella assente: GET risponde pronto:false, non 502");
+  r = await chiama("POST", "/api/foodcost", S({ nome: "Prova" }));
+  ok(r.status === 503 && /tabella/.test(r.json.errore), "tabella assente: POST 503 che lo dice");
+  ok((await chiama("DELETE", "/api/foodcost?id=1")).status === 503, "tabella assente: DELETE 503");
+  await pg.exec(schema);
+  await pg.exec("DELETE FROM distinta");
+}
+
+/* ============================================================ 2. conti e foglio, 3. vista */
+function apriDom(DB, opz) {
+  opz = opz || {};
+  const file = path.join(ROOT, "dist", "meduza-cruscotto.html");
+  const errori = [];
+  const vc = new VirtualConsole();
+  vc.on("jsdomError", e => errori.push(e.message));
+  const RETE = { giu: false, viste: [] };
+  const dom = new JSDOM(fs.readFileSync(file, "utf8"), { url: "https://meduza.test/", runScripts: "dangerously",
+    pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      const noop = () => {};
+      w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) =>
+        k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
+      if (opz.sessione) w.MEDUZA_SESSIONE = opz.sessione;
+      if (opz.bozza) w.localStorage.setItem("meduza.foodcost.bozza", opz.bozza);
+      w.confirm = () => true;
+      w.alert = noop;
+      w.DecompressionStream = DecompressionStream;
+      w.TextDecoder = TextDecoder;
+      w.fetch = async (url, o) => {
+        o = o || {};
+        const m = o.method || "GET";
+        if (!/\/api\/foodcost/.test(url)) return { ok: false, status: 404, json: async () => ({ errore: "?" }) };
+        RETE.viste.push({ m, url, corpo: o.body ? JSON.parse(o.body) : null });
+        if (RETE.giu) return { ok: false, status: 502, json: async () => ({ errore: "database non raggiungibile" }) };
+        const r = await DB.chiama(m, url, o.body);
+        return { ok: r.status < 400, status: r.status, json: async () => r.json };
+      };
+    } });
+  return { dom, w: dom.window, RETE, errori };
+}
+const carico = x => new Promise(f => x.w.addEventListener("load", () => f(x)));
+
+const M2 = v => (Math.round(v * 100) / 100).toFixed(2);
+async function provaConti(F) {
+  ok(F.numIt("7,10") === 7.1 && F.numIt("8.00 €") === 8 && F.numIt("1.234,50") === 1234.5 && F.numIt("26.64%") === 26.64
+    && F.numIt("") === null && F.numIt("due") === null && F.numIt(0) === 0, "numeri come li scrive una persona o un foglio");
+  /* le celle incollate dal foglio */
+  const bb = F.blocchiDa(F.grigliaTesto(TSV), null);
+  ok(bb.length === 1 && bb[0].nome === "MARGHERITA" && bb[0].righe.length === 5 && bb[0].prezzo === 7 && bb[0].iva === 10 && bb[0].costoFile === 1.7,
+    "celle incollate: MARGHERITA, 5 ingredienti, prezzo 7, IVA 10% (dal prezzo netto), costo del foglio 1,70");
+  const c = F.calcola(F.daBlocco(bb[0]));
+  ok(vicino(c.tot, TOT_M, 1e-9) && M2(c.tot) === "1.70" && vicino(c.netto, 6.3636) && M2(c.molt) === "4.13" && M2(c.fc) === "26.64",
+    "i conti del foglio: costo 1,70 · netto 6,36 · moltiplicatore 4,13 · food cost 26,64% (" + c.fc.toFixed(3) + "%)");
+  ok(vicino(c.righe[2].costo, 0.7889, 1e-4) && c.righe[4].costo === 0.0075, "lo scarto divide: mozzarella 7,10 × 0,1 / 0,9 = 0,79; basilico 0,0075");
+  ok(vicino(c.minimo, 1.6955 / 0.3 * 1.1), "il prezzo minimo per il 30%: costo / 0,30 × IVA");
+  /* il file .xlsx */
+  const bx = await F.daFile(xlsx(), "ricette.xlsx");
+  ok(bx.length === 3 && bx.map(b => b.nome).join() === "MARGHERITA,MARINARA,DIAVOLA", ".xlsx: tre ricette da due fogli, una sotto l'altra nel secondo");
+  const cx = F.calcola(F.daBlocco(bx[0]));
+  ok(vicino(cx.tot, TOT_M, 1e-9) && vicino(bx[0].costoFile, 1.6955, 1e-9) && vicino(cx.fc, FC_M, 1e-9) && bx[0].iva === 10, ".xlsx: Margherita uguale al foglio (formule lette dal valore in cache)");
+  const ag = bx[1].righe.find(r => r.nome === "AGLIO");
+  ok(ag && ag.scarto === 10 && vicino(F.calcola(F.daBlocco(bx[1])).tot, 0.9, 0.006), ".xlsx: scarto scritto come 10% (0,1) letto come 10, costo della Marinara 0,90 come nel foglio");
+  ok(bx[2].righe.length === 4 && bx[2].prezzo === 8 && !bx[1].righe.some(r => r.nome === "DIAVOLA"), ".xlsx: il nome della ricetta sotto non diventa un ingrediente di quella sopra");
+  /* il file .ods */
+  const bo = await F.daFile(ods(), "ricette.ods");
+  ok(bo.length === 1 && bo[0].nome === "MARGHERITA" && bo[0].righe.length === 5 && vicino(F.calcola(F.daBlocco(bo[0])).fc, FC_M, 1e-9),
+    ".ods: celle e righe ripetute (un milione di righe vuote) senza bloccarsi, conti uguali");
+  let e1 = null;
+  try { await F.daFile(new Uint8Array([1, 2, 3, 4]).buffer, "x.xlsx"); } catch (e) { e1 = e.message; }
+  ok(/xlsx/.test(e1 || ""), "un file che non e' uno zip: errore che dice cosa fare («" + e1 + "»)");
+  let e2 = null;
+  try { await F.daFile(new Uint8Array([1]).buffer, "vecchio.xls"); } catch (e) { e2 = e.message; }
+  ok(/\.xls vecchio/.test(e2 || ""), ".xls vecchio: si chiede di salvarlo come .xlsx");
+  ok(!F.blocchiDa(F.grigliaTesto("mozzarella 100 g\nolio 5 ml"), null).length, "un testo senza la riga INGREDIENTI non inventa distinte");
+}
+
+async function provaVista(DB) {
+  const X = await carico(apriDom(DB));
+  const { w, RETE } = X, D = w.document, M = w.MEDUZA, F = w.VIEWS._foodcost;
+  const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  const $ = s => D.querySelector(s), $$ = s => [...D.querySelectorAll(s)];
+  const scrivi = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("input", { bubbles: true })); };
+  const cambia = (el, v) => { if (v != null) el.value = v; el.dispatchEvent(new w.Event("change", { bubbles: true })); };
+  const tasto = (el, k) => el.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, bubbles: true }));
+  const vai = t => $("#nav button[data-t='" + t + "']").click();
+  const fc = (az, extra) => $("[data-fc='" + az + "']" + (extra || ""));
+  const post = () => RETE.viste.filter(v => v.m === "POST");
+
+  await provaConti(F);
+
+  const bFc = $("#nav button[data-t='foodcost']");
+  ok(bFc && !bFc.disabled && /Cucina e magazzino/.test(txt(bFc.closest(".ng"))), "il Food cost e' una sezione attiva, in «Cucina e magazzino»");
+  vai("foodcost");
+  await attendi(30);
+  ok(RETE.viste.filter(v => v.m === "GET").length === 1, "entrando, le distinte si chiedono una volta al server");
+  ok(fc("importa") && fc("nuova") && /Importa dal foglio Excel/.test(txt($("#fc-root"))) && /Crea una distinta qui/.test(txt($("#fc-root"))),
+    "a vuoto: le due strade e nient'altro");
+  ok(/ultimo prezzo pagato/.test(txt($("#fc-root .sd"))), "si dice da dove viene il prezzo (l'ultimo pagato, non il periodo in alto)");
+
+  /* ---- la distinta live ---- */
+  fc("nuova").click();
+  ok(!!$("#fc-nome") && D.activeElement === $("#fc-nome") && /Scrivi il nome/.test(txt($("#fc-stato"))), "nuova distinta: il cursore sul nome, e si dice che senza nome non si salva");
+  scrivi($("#fc-nome"), "Pizza margherita");
+  cambia($("#fc-nome"));
+  await attendi(40);
+  ok(post().length === 1 && /✓ Salvata/.test(txt($("#fc-stato"))), "lasciato il nome, la distinta si salva da sola (✓ Salvata)");
+  const mozz = F.cercaProdotti("mozzarella fior", 1)[0];
+  scrivi($("#fc-cerca"), "mozzarella fior");
+  $("#fc-cerca").dispatchEvent(new w.FocusEvent("focusin", { bubbles: true }));
+  ok(/Prodotti comprati/.test(txt($("#fc-sug"))) && txt($("#fc-sug .fc-opt")).indexOf(mozz.desc) >= 0 && txt($("#fc-sug .fc-opt")).indexOf(mozz.forn) >= 0,
+    "la ricerca propone prodotto + fornitore col prezzo (" + mozz.desc + " · " + mozz.forn + ")");
+  tasto($("#fc-cerca"), "Enter");
+  await attendi(30);
+  const r0 = $(".fc-riga[data-r='0']");
+  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && $("[data-fc-in='u'][data-r='0']").value === "g"
+    && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità in grammi, il cursore sulla quantità");
+  const pxM = (() => { const b = mozz.px[mozz.umUlt]; const r = M.rigaMediana(b.righe); return r.totale / r.qty; })();
+  ok(txt(r0).indexOf(M.eur(pxM, pxM < 1 ? 3 : 2) + "/kg") >= 0 && /ultima fattura/.test(txt(r0)), "il prezzo e' quello dell'ultima fattura, con la data");
+  scrivi($("[data-fc-in='q'][data-r='0']"), "100");
+  scrivi($("[data-fc-in='scarto'][data-r='0']"), "10");
+  const atteso = pxM * 0.1 / 0.9;
+  ok(txt($("#fc-c-0")).indexOf(M.eur(atteso, 2)) === 0 && txt($("#fc-k-costo")) === M.eur(atteso, 2),
+    "100 g con lo scarto del 10%: " + M.eur(atteso, 2) + " nella riga e nel costo ricetta, subito");
+  /* l'olio, a litri */
+  scrivi($("#fc-cerca"), "olio evo");
+  tasto($("#fc-cerca"), "Enter");
+  await attendi(30);
+  const olio = F.stato().ed.righe[1];
+  ok(olio && olio.t === "acq" && olio.um === "LT" && $("[data-fc-in='u'][data-r='1']").value === "ml", "l'olio si compra a litri: la quantità in ml");
+  scrivi($("[data-fc-in='q'][data-r='1']"), "5");
+  /* il costo a mano */
+  scrivi($("#fc-cerca"), "basilico fresco");
+  fc("a-mano").click();
+  await attendi(30);
+  ok(F.stato().ed.righe[2].t === "man" && F.stato().ed.righe[2].nome === "basilico fresco" && D.activeElement === $("[data-fc-in='p'][data-r='2']"),
+    "«+ Ingrediente con costo a mano» prende il nome cercato, il cursore sul costo");
+  scrivi($("[data-fc-in='p'][data-r='2']"), "1,5");
+  scrivi($("[data-fc-in='q'][data-r='2']"), "5");
+  scrivi($("#fc-prezzo"), "7");
+  const c = F.calcola(F.stato().ed);
+  ok(txt($("#fc-k-netto")) === M.eur(7 / 1.1, 2) && txt($("#fc-k-molt")) === M.num(7 / c.unita, 2) && txt($("#fc-k-fc")) === M.pct(c.fc, 2),
+    "prezzo 7: netto " + txt($("#fc-k-netto")) + ", moltiplicatore " + txt($("#fc-k-molt")) + ", food cost " + txt($("#fc-k-fc")));
+  ok($("#fc-k-fc-c").className.indexOf("fc-" + (c.fc > 35 ? "a" : c.fc > 30 ? "m" : "g")) > 0, "il riquadro del food cost prende il colore della fascia");
+  await attendi(1000);
+  const ultimo = post()[post().length - 1].corpo;
+  ok(ultimo.prezzo === 7 && ultimo.righe.length === 3 && ultimo.righe[0].forn === mozz.forn && ultimo.righe[0].desc === mozz.desc
+    && ultimo.righe[0].p === undefined && ultimo.righe[0].q === 100 && ultimo.righe[0].scarto === 10 && ultimo.righe[2].p === 1.5,
+    "dopo una pausa si salva da sola: prodotto + fornitore + quantità, senza il prezzo di fattura; il costo a mano si'");
+  ok(/✓ Salvata/.test(txt($("#fc-stato"))) && !w.localStorage.getItem("meduza.foodcost.bozza"), "salvata: nessuna bozza resta nel browser");
+  /* togli una riga */
+  $("[data-fc='togli'][data-r='1']").click();
+  await attendi(40);
+  ok(F.stato().ed.righe.length === 2 && post()[post().length - 1].corpo.righe.length === 2, "✕ toglie l'olio e salva subito");
+  fc("indietro").click();
+  await attendi(30);
+  const riga = $$("#fc-lista tr.fc-apri")[0];
+  ok(riga && /Pizza margherita/.test(txt(riga)) && txt(riga).indexOf(M.pct(F.calcola(F.stato().srv.lista[0]).fc, 2)) >= 0,
+    "nell'elenco: la distinta col suo food cost");
+  ok(/Distinte/.test(txt($("#fc-root .grid"))) && /Food cost medio/.test(txt($("#fc-root .grid"))), "in cima i riquadri: distinte, food cost medio, sopra il 35%, da completare");
+
+  /* ---- l'import dal foglio, incollato ---- */
+  fc("importa").click();
+  scrivi($("#fc-imp-t"), TSV);
+  await attendi(300);
+  ok(/1 ricetta trovata/.test(txt($("#fc-imp"))) && /✓ come nel foglio/.test(txt($("#fc-imp"))) && /26,64%/.test(txt($("#fc-imp"))),
+    "incollate le celle: 1 ricetta trovata, costo «✓ come nel foglio», food cost 26,64%");
+  fc("imp-vai").click();
+  await attendi(80);
+  const imp = F.stato().srv.lista.find(d => d.nome === "MARGHERITA");
+  ok(imp && imp.righe.length === 5 && imp.righe.every(r => r.t === "man" && r.um === "KG" && r.u === "g") && imp.righe[2].scarto === 10 && imp.prezzo === 7,
+    "importata: 5 ingredienti a mano al kg, in grammi, scarto e prezzo dal foglio");
+  ok(!$("#fc-imp .fc-imp") && /Importata 1 distinta/.test(txt($("#fc-root"))), "il pannello si chiude e dice quante");
+  fc("importa").click();
+  scrivi($("#fc-imp-t"), TSV);
+  await attendi(300);
+  ok(!$("#fc-imp input[data-imp='0']").checked && /c'è già una distinta con questo nome/.test(txt($("#fc-imp"))), "riincollata: c'e' gia', non spuntata");
+  fc("imp-chiudi").click();
+
+  /* ---- la riga a mano si collega alla fattura ---- */
+  $$("#fc-lista tr.fc-apri").find(t => /MARGHERITA/.test(txt(t))).click();
+  await attendi(30);
+  ok(txt($("#fc-k-costo")) === M.eur(TOT_M, 2) && txt($("#fc-k-fc")) === "26,64%" && txt($("#fc-k-molt")) === "4,13" && txt($("#fc-k-netto")) === "6,36 €",
+    "la Margherita del foglio, aperta: costo ricetta 1,70 €, netto 6,36 €, moltiplicatore 4,13, food cost 26,64%");
+  const sug = $("#fc-s-2");
+  ok(sug && /nelle fatture/.test(txt(sug)) && /MOZZARELLA/.test(txt(sug)), "sotto MOZZARELLA (a mano) il prodotto comprato che le somiglia, col suo prezzo");
+  sug.querySelector("[data-fc='usa']").click();
+  await attendi(40);
+  const rgM = F.stato().ed.righe[2];
+  ok(rgM.t === "acq" && rgM.nome === "MOZZARELLA" && rgM.q === "100" && rgM.scarto === "10" && rgM.u === "g",
+    "«usa questo prezzo»: la riga segue la fattura, stessi 100 g e stesso scarto, il nome del foglio resta");
+
+  /* ---- la distinta come ingrediente, e il giro escluso ---- */
+  fc("indietro").click();
+  fc("nuova").click();
+  scrivi($("#fc-nome"), "IMPASTO"); cambia($("#fc-nome"));
+  cambia($("#fc-resa-um"), "KG");
+  scrivi($("#fc-cerca"), "farina 00"); tasto($("#fc-cerca"), "Enter");
+  await attendi(40);
+  scrivi($("[data-fc-in='q'][data-r='0']"), "600");
+  await attendi(1000);
+  const impasto = F.stato().srv.lista.find(d => d.nome === "IMPASTO");
+  ok(impasto && impasto.resa_um === "KG" && impasto.righe[0].q === 600, "IMPASTO: ricetta per 1 kg, farina 600 g, salvata");
+  fc("indietro").click();
+  $$("#fc-lista tr.fc-apri").find(t => /MARGHERITA/.test(txt(t))).click();
+  await attendi(30);
+  const sugI = $("#fc-s-0");
+  ok(sugI && /c'è la distinta IMPASTO/.test(txt(sugI)), "sotto IMPASTO (a mano) si propone la distinta IMPASTO");
+  sugI.querySelector("[data-fc='usa-dis']").click();
+  await attendi(40);
+  const cI = F.calcola(impasto).unita;
+  ok(F.stato().ed.righe[0].t === "dis" && vicino(F.calcola(F.stato().ed).righe[0].costo, cI * 0.03, 1e-9), "l'impasto entra al suo costo al kg × 30 g");
+  fc("indietro").click();
+  $$("#fc-lista tr.fc-apri").find(t => /IMPASTO/.test(txt(t))).click();
+  await attendi(30);
+  scrivi($("#fc-cerca"), "margh");
+  $("#fc-cerca").dispatchEvent(new w.FocusEvent("focusin", { bubbles: true }));
+  const propDis = $$("#fc-sug .fc-opt b").map(b => txt(b));
+  ok(propDis.indexOf("Pizza margherita") >= 0 && propDis.indexOf("MARGHERITA") < 0,
+    "nell'IMPASTO si propone «Pizza margherita» ma non la MARGHERITA che lo contiene (niente giri)");
+  scrivi($("#fc-cerca"), "");
+  fc("indietro").click();
+
+  /* ---- server giu': la bozza sopravvive, anche al ricarico ---- */
+  $$("#fc-lista tr.fc-apri").find(t => /Pizza margherita/.test(txt(t))).click();
+  await attendi(30);
+  RETE.giu = true;
+  scrivi($("#fc-prezzo"), "8");
+  await attendi(1000);
+  ok(/✗ Non salvata/.test(txt($("#fc-stato"))) && !!fc("riprova"), "server giu': «✗ Non salvata» col motivo e «Riprova»");
+  const bozza = w.localStorage.getItem("meduza.foodcost.bozza");
+  ok(bozza && JSON.parse(bozza).ed.prezzo === "8", "...e la distinta resta nel browser");
+  RETE.giu = false;
+  const Y = await carico(apriDom(DB, { bozza }));
+  Y.w.document.querySelector("#nav button[data-t='foodcost']").click();
+  await attendi(80);
+  const dY = (await DB.chiama("GET", "/api/foodcost")).json.distinte.find(d => d.nome === "Pizza margherita");
+  ok(Y.w.document.querySelector("#fc-prezzo") && Y.w.document.querySelector("#fc-prezzo").value === "8" && dY.prezzo === 8
+    && /✓ Salvata/.test(txt(Y.w.document.querySelector("#fc-stato"))), "ricaricata la pagina: la bozza si riapre e si salva appena il server risponde");
+
+  /* ---- salvata nel frattempo da un altro dispositivo ---- */
+  fc("riprova").click();
+  await attendi(40);
+  await DB.chiama("POST", "/api/foodcost", { azione: "salva", id: dY.id, versione: dY.versione, nome: "Pizza margherita", prezzo: 9, righe: dY.righe });
+  scrivi($("#fc-prezzo"), "8,5");
+  await attendi(1000);
+  ok(/l'ha salvata/.test(txt($("#fc-stato"))) && !!fc("rileggi"), "un altro dispositivo l'ha salvata: lo si dice, con «Prendi la versione salvata»");
+  fc("rileggi").click();
+  await attendi(60);
+  ok($("#fc-prezzo").value === "9" && /✓ Salvata/.test(txt($("#fc-stato"))), "...e la si prende (prezzo 9)");
+
+  /* ---- elimina ---- */
+  fc("elimina").click();
+  await attendi(60);
+  ok(!F.stato().srv.lista.some(d => d.nome === "Pizza margherita") && /eliminata/.test(txt($("#fc-root"))) && !!$("#fc-lista"), "«Elimina distinta»: tolta, si torna all'elenco e lo si dice");
+  $$("#fc-lista tr.fc-apri").find(t => /IMPASTO/.test(txt(t))).click();
+  await attendi(30);
+  fc("elimina").click();
+  await attendi(60);
+  ok(/è un ingrediente di: MARGHERITA/.test(txt($("#fc-stato"))), "l'IMPASTO usato nella MARGHERITA non si elimina, e si dice perché");
+  fc("indietro").click();
+
+  /* ---- tabella assente ---- */
+  await DB.pg.exec("DROP TABLE distinta");
+  const Z = await carico(apriDom(DB));
+  Z.w.document.querySelector("#nav button[data-t='foodcost']").click();
+  await attendi(60);
+  const zt = txt(Z.w.document.querySelector("#fc-root"));
+  ok(/Il salvataggio delle distinte si attiva/.test(zt) && !!Z.w.document.querySelector("[data-fc='nuova']"), "tabella assente: si dice, e si puo' calcolare lo stesso");
+  Z.w.document.querySelector("[data-fc='nuova']").click();
+  const zn = Z.w.document.querySelector("#fc-nome");
+  zn.value = "Prova"; zn.dispatchEvent(new Z.w.Event("change", { bubbles: true }));
+  await attendi(40);
+  ok(/il database va aggiornato/.test(txt(Z.w.document.querySelector("#fc-stato"))) && !Z.RETE.viste.some(v => v.m === "POST"),
+    "...e senza tabella non si prova nemmeno a salvare: la distinta resta nel browser (" + txt(Z.w.document.querySelector("#fc-stato")) + " · POST " + Z.RETE.viste.filter(v => v.m === "POST").length + ")");
+  await DB.pg.exec(DB.schema);
+
+  /* ---- permesso ---- */
+  const P = await carico(apriDom(DB, { sessione: { utente: "anna", nome: "Anna", livello: 2, fonte: "db",
+    permessi: { contabili: true, promemoria: true, prezzi_base: false, preventivi: true, foodcost: false, tracciabilita: true } } }));
+  ok(!P.w.document.querySelector("#nav button[data-t='foodcost']"), "senza il permesso «Food cost — distinte» la sezione non c'e'");
+  ok(!X.errori.length && !Y.errori.length && !Z.errori.length, "nessun errore JavaScript" + (X.errori.length ? ": " + X.errori.join(" | ") : ""));
+}
+
+(async () => {
+  if (!fs.existsSync(path.join(ROOT, "dist", "meduza-cruscotto.html"))) { console.error("manca dist/meduza-cruscotto.html: python scripts/seed.py"); process.exit(1); }
+  const DB = await apriDb();
+  if (!DB) {
+    console.log("salto 1 e 3: PGlite non installato (npm i --prefix tmp/pglite @electric-sql/pglite@0.2.17)");
+    const X = await carico(apriDom({ chiama: async () => ({ status: 200, json: { pronto: true, distinte: [] } }) }));
+    await provaConti(X.w.VIEWS._foodcost);
+  } else {
+    await provaApi(DB);
+    await provaVista(DB);
+    await DB.pg.close();
+  }
+  console.log("\n" + (n - ko) + "/" + n + (ko ? " — " + ko + " FALLITI" : " ok"));
+  process.exit(ko ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
