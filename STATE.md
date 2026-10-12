@@ -1,9 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (118 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (119 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-12)
-- **D-118 Food cost attivo:** distinte come nel foglio Excel del cliente (costo/kg · scarto % · grammi · prezzo vendita → netto, moltiplicatore, food cost %; lo scarto divide). Import `.xlsx`/`.ods`/celle incollate, oppure live col prodotto-fornitore e il prezzo dell'ultima fattura (mai salvato); distinte dentro distinte (impasto). API `/api/foodcost`, permesso `foodcost` (LV2 sì, LV3 no). **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`** (tabella `distinta`): finché non c'è, calcolo e import funzionano ma non si salva, e ogni push si ferma al 4/5 (previsto); poi redeploy. Da chiedere: il file Excel vero, per provarlo.
+- **D-118/D-119 Food cost attivo** (tabella `distinta` creata dal Pi il 12/10): distinte come nel foglio Excel del cliente (costo/kg · scarto % · **grammi, sempre** · prezzo vendita → netto, moltiplicatore, food cost %; lo scarto divide). Import `.xlsx`/`.ods`/celle incollate, o live col prodotto-fornitore e il prezzo dell'ultima fattura (mai salvato); distinte dentro distinte se «per 1 kg». Litri = 1 kg (scritto); pezzi senza peso non contano (da sistemare). Permesso `foodcost` (LV2 sì, LV3 no). Da fare: provare il file Excel vero.
 - **D-114:** cibo in KG col peso letto nella descrizione; Scheda › «⚖️ Unità di misura», Non classificato › «⚖️ Peso da scegliere».
 - **D-115…D-117:** velocità (banco in `tmp/perf/`; resta: rami di Articoli all'apertura, 0,9 s su telefono); periodo d'apertura 12 mesi; menu laterale richiudibile.
 - **D-113:** Benchmark unico; massimi a mano **da cancellare sul Pi** con `cancella_massimi.js`. **D-108…D-110:** Preventivi. **D-107:** rotta API nuova = file in `api/_rotte/` + riga in `ROTTE`.
@@ -36,7 +36,7 @@ git push origin main                                  # codice: pubblica da sé 
 - **Backup:** `backup_correzione.js` salva solo `correzione`; il resto dell'input umano no, e sta sullo stesso Pi.
 - ⚠️ **Vercel Hobby = solo uso non commerciale**: serve Pro (20 $/mese + IVA). Decide Walter.
 - Accessi: LV2/LV3 non cambiano da soli la password; `?tenant=` accettato da alcune API.
-- Benchmark: «Pasta secca» una micro-categoria sola; il minimo è una riga sola (fragile → p10?). Peso: magazzino e food cost restano nell'unità della fattura; LT non diventa KG.
+- Benchmark: «Pasta secca» una micro-categoria sola; il minimo è una riga sola (fragile → p10?). Peso: il magazzino resta nell'unità della fattura; LT non diventa KG (nel food cost 1 l = 1 kg).
 - Check rossi già prima: `check_tabelle`, `check_tracciabilita` (1), `smoke.js`; `check_mobile`/`check_peso_payload` solo sul Pi.
 
 ## Credenziali e note a Walter

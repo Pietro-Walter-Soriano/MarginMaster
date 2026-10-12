@@ -346,6 +346,9 @@ async function provaConti(F) {
   try { await F.daFile(new Uint8Array([1]).buffer, "vecchio.xls"); } catch (e) { e2 = e.message; }
   ok(/\.xls vecchio/.test(e2 || ""), ".xls vecchio: si chiede di salvarlo come .xlsx");
   ok(!F.blocchiDa(F.grigliaTesto("mozzarella 100 g\nolio 5 ml"), null).length, "un testo senza la riga INGREDIENTI non inventa distinte");
+  const inKg = F.blocchiDa(F.grigliaTesto(TSV.replace("\t30\t0.24", "\t0.03\t0.24").replace("\t100\t0.60", "\t0.1\t0.60")), null)[0];
+  ok(inKg.righe[0].q === 30 && inKg.righe[1].q === 100 && inKg.righe.every(r => r.u === "g"),
+    "un foglio con le quantità in kg (0,03) arriva in grammi (30 g): lo dice il suo COSTO TOT.");
 }
 
 async function provaVista(DB) {
@@ -386,8 +389,9 @@ async function provaVista(DB) {
   tasto($("#fc-cerca"), "Enter");
   await attendi(30);
   const r0 = $(".fc-riga[data-r='0']");
-  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && $("[data-fc-in='u'][data-r='0']").value === "g"
-    && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità in grammi, il cursore sulla quantità");
+  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && txt(r0.querySelector("[data-lab='Grammi'] .fc-u")) === "g" && !r0.querySelector("select")
+    && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità sempre in grammi (niente tendina), il cursore lì");
+  ok(txt($("#fc-th-q")) === "Grammi per porzione" && /Costo \/ kg/.test(txt($(".fc-th"))), "le colonne come nel foglio: «Costo / kg», «Grammi per porzione»");
   const pxM = (() => { const b = mozz.px[mozz.umUlt]; const r = M.rigaMediana(b.righe); return r.totale / r.qty; })();
   ok(txt(r0).indexOf(M.eur(pxM, pxM < 1 ? 3 : 2) + "/kg") >= 0 && /ultima fattura/.test(txt(r0)), "il prezzo e' quello dell'ultima fattura, con la data");
   scrivi($("[data-fc-in='q'][data-r='0']"), "100");
@@ -400,8 +404,22 @@ async function provaVista(DB) {
   tasto($("#fc-cerca"), "Enter");
   await attendi(30);
   const olio = F.stato().ed.righe[1];
-  ok(olio && olio.t === "acq" && olio.um === "LT" && $("[data-fc-in='u'][data-r='1']").value === "ml", "l'olio si compra a litri: la quantità in ml");
+  ok(olio && olio.t === "acq" && olio.um === "LT" && olio.u === "g" && /1 l contato come 1 kg/.test(txt($(".fc-riga[data-r='1']"))),
+    "l'olio si compra a litri: anche lui in grammi, e la riga dice «1 l contato come 1 kg»");
   scrivi($("[data-fc-in='q'][data-r='1']"), "5");
+  const pxO = F.calcola(F.stato().ed).righe[1];
+  ok(vicino(pxO.costo, pxO.p * 5 / 1000, 1e-12), "5 g d'olio = prezzo al litro × 0,005");
+  /* un prodotto comprato a pezzi, senza peso: a grammi non si conta, e lo si dice */
+  const pz = F.cercaProdotti("primitivo", 1)[0];
+  scrivi($("#fc-cerca"), "primitivo");
+  ok(pz && pz.umUlt !== "KG" && /senza peso: a grammi non si conta ancora/.test(txt($("#fc-sug"))), "nella ricerca, chi si compra a " + (pz && pz.umUlt) + " senza peso lo dice");
+  tasto($("#fc-cerca"), "Enter");
+  await attendi(30);
+  scrivi($("[data-fc-in='q'][data-r='2']"), "100");
+  ok(/senza peso: a grammi non si conta ancora/.test(txt($("#fc-c-2"))) && F.calcola(F.stato().ed).righe[2].costo === null,
+    "scelto lo stesso: la riga non conta e dice perché");
+  $("[data-fc='togli'][data-r='2']").click();
+  await attendi(30);
   /* il costo a mano */
   scrivi($("#fc-cerca"), "basilico fresco");
   fc("a-mano").click();
@@ -491,8 +509,23 @@ async function provaVista(DB) {
   const propDis = $$("#fc-sug .fc-opt b").map(b => txt(b));
   ok(propDis.indexOf("Pizza margherita") >= 0 && propDis.indexOf("MARGHERITA") < 0,
     "nell'IMPASTO si propone «Pizza margherita» ma non la MARGHERITA che lo contiene (niente giri)");
+  ok(/per porzioni: a grammi va scritta per 1 kg/.test(txt($("#fc-sug"))), "...e si dice che, essendo per porzioni, a grammi non si usa");
   scrivi($("#fc-cerca"), "");
   fc("indietro").click();
+
+  /* ---- una distinta salvata con D-118 in kg e ml si riapre in grammi ---- */
+  const vecchia = (await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome: "Vecchia", prezzo: 5, righe: [
+    { t: "man", nome: "Sale", um: "KG", p: 0.5, q: 0.01, u: "kg" }, { t: "man", nome: "Olio", um: "LT", p: 10, q: 5, u: "ml" },
+    { t: "man", nome: "Uovo", um: "PZ", p: 0.3, q: 1, u: "pz" }] })).json.distinta;
+  F.stato().srv.lista.push(vecchia);
+  w.MEDUZA_RENDER();
+  $$("#fc-lista tr.fc-apri").find(t => /Vecchia/.test(txt(t))).click();
+  await attendi(30);
+  ok($("[data-fc-in='q'][data-r='0']").value === "10" && $("[data-fc-in='q'][data-r='1']").value === "5"
+    && F.stato().ed.righe.slice(0, 2).every(r => r.u === "g"), "una distinta salvata in kg e ml si riapre in grammi (10 g, 5 g)");
+  ok(/riscrivila in grammi/.test(txt($("#fc-c-2"))), "una quantità scritta in pezzi chiede i grammi");
+  fc("elimina").click();
+  await attendi(60);
 
   /* ---- server giu': la bozza sopravvive, anche al ricarico ---- */
   $$("#fc-lista tr.fc-apri").find(t => /Pizza margherita/.test(txt(t))).click();
