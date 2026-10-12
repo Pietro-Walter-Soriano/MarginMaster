@@ -1,0 +1,269 @@
+/* MEDUZA · /api/foodcost — le distinte base del Food cost (D-118).
+ *
+ * GET    → { pronto, distinte: [ {id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione,
+ *                                 modificato, modificato_da} ] }
+ *        tutte le distinte del tenant, A→Z. `pronto: false` = la tabella non c'e' ancora (il Pi non
+ *        ha applicato lo schema): il client calcola lo stesso, ma non salva.
+ * POST   body { azione: "salva", id?, versione?, nome, sezione, prezzo, iva, resa, resa_um, righe }
+ *        → { ok, distinta }   crea (senza id) o riscrive una distinta. Con `versione` la riscrittura
+ *        vale solo se nessun altro l'ha salvata nel frattempo (409 altrimenti).
+ * DELETE ?id=<id>  → { ok }   toglie una distinta, se nessun'altra la usa come ingrediente.
+ *
+ * QUI NON SI SALVANO PREZZI DI FATTURA. Una riga «acq» dice QUALE prodotto (fornitore + descrizione
+ * come in fattura) e QUANTO; il prezzo lo legge il client dalle fatture a ogni apertura, cosi' il
+ * food cost segue l'ultimo prezzo pagato senza che nessuno lo riscriva. Il prezzo si salva solo per
+ * le righe «man», dove l'ha scritto una persona (ingrediente non comprato con fattura, o importato
+ * dal foglio Excel com'era).
+ *
+ * Righe ammesse (lista chiusa di chiavi, il resto non entra):
+ *   { t: "acq", forn, desc, um, nome?, q, u, scarto? }   prodotto comprato: prezzo dalle fatture
+ *   { t: "man", nome, um, p?, q, u, scarto? }             prezzo scritto a mano, per KG/LT/PZ
+ *   { t: "dis", id, nome, q, u, scarto? }                 un'altra distinta (impasto, sugo…)
+ * `q` e' la quantita' nell'unita' `u` (g, kg, ml, cl, l, pz…), `um` l'unita' del prezzo.
+ *
+ * Permesso (D-072): "foodcost" per leggere e scrivere (dipende da "contabili": il costo nasce dai
+ * prezzi pagati). Ogni scrittura lascia la sua riga di audit nella stessa transazione (D-074).
+ * Il tenant e' quello del deploy, mai la query.
+ */
+"use strict";
+const A = require("../_lib/auth.js");
+const DB = require("../_lib/db.js");
+const AUD = require("../_lib/audit.js");
+
+const MAX_RIGHE = 80;
+const CTRL = /[\u0000-\u001f\u007f]/;
+const TIPI = new Set(["acq", "man", "dis"]);
+const RESA_UM = new Set(["PORZ", "KG", "LT"]);
+/* Le colonne che escono: una sola lista, per GET e per le risposte di POST. */
+const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, modificato, modificato_da";
+/* 42P01 = tabella inesistente: lo schema nuovo non e' ancora stato applicato dal Pi (D-063). */
+const SENZA_TABELLA = e => e && e.code === "42P01";
+const MSG_SCHEMA = "le distinte non si salvano ancora: manca la tabella nel database "
+  + "(va creata dal Pi con sync.js --schema). Il calcolo funziona lo stesso.";
+
+/* Testo corto su una riga: obbligatorio o no, con il suo limite. Ritorna l'errore o null. */
+function testo(v, nome, max, obbl) {
+  if (v == null || v === "") return obbl ? nome + " obbligatorio" : null;
+  if (typeof v !== "string") return nome + ": deve essere un testo";
+  if (obbl && !v.trim()) return nome + " obbligatorio";
+  if (v.length > max) return nome + ": massimo " + max + " caratteri";
+  if (CTRL.test(v)) return nome + ": caratteri non ammessi";
+  return null;
+}
+/* Numero finito dentro [min, max], o null se vuoto. Ritorna { v } o { errore }. */
+function numero(v, nome, min, max, obbl) {
+  if (v == null || v === "") return obbl ? { errore: nome + " obbligatorio" } : { v: null };
+  if (typeof v !== "number" || !isFinite(v)) return { errore: nome + ": deve essere un numero" };
+  if (v < min || v > max) return { errore: nome + ": fuori dai limiti (" + min + "–" + max + ")" };
+  return { v };
+}
+
+/** Le righe ripulite, o { errore }. */
+function righeDa(rr) {
+  if (rr == null) return { righe: [] };
+  if (!Array.isArray(rr)) return { errore: "righe: deve essere un elenco" };
+  if (rr.length > MAX_RIGHE) return { errore: "troppi ingredienti in una distinta (massimo " + MAX_RIGHE + ")" };
+  const out = [];
+  for (let i = 0; i < rr.length; i++) {
+    const r = rr[i], n = "ingrediente " + (i + 1) + ": ";
+    if (!r || typeof r !== "object" || Array.isArray(r)) return { errore: n + "non valido" };
+    if (!TIPI.has(r.t)) return { errore: n + "tipo sconosciuto" };
+    const q = numero(r.q, "quantità", 0, 1e6, false);
+    const sc = numero(r.scarto, "scarto %", 0, 99, false);
+    const e = q.errore || sc.errore || testo(r.u, "unità della quantità", 10, false)
+      || testo(r.nome, "nome", 200, r.t !== "acq");
+    if (e) return { errore: n + e };
+    const x = { t: r.t };
+    if (r.nome && r.nome.trim()) x.nome = r.nome.trim();
+    if (r.t === "acq") {
+      const e2 = testo(r.forn, "fornitore", 200, true) || testo(r.desc, "descrizione", 300, true)
+        || testo(r.um, "unità del prezzo", 20, true);
+      if (e2) return { errore: n + e2 };
+      x.forn = r.forn; x.desc = r.desc; x.um = r.um;
+    } else if (r.t === "man") {
+      const p = numero(r.p, "prezzo", 0, 1e6, false);
+      const e2 = p.errore || testo(r.um, "unità del prezzo", 20, true);
+      if (e2) return { errore: n + e2 };
+      x.um = r.um;
+      if (p.v != null) x.p = p.v;
+    } else {
+      const id = idDi(r.id);
+      if (!id) return { errore: n + "distinta non valida" };
+      x.id = id;
+    }
+    if (q.v != null) x.q = q.v;
+    if (r.u) x.u = r.u;
+    if (sc.v) x.scarto = sc.v;
+    out.push(x);
+  }
+  return { righe: out };
+}
+
+/** La distinta ripulita, o { errore }. */
+function distintaDa(c) {
+  const nome = typeof c.nome === "string" ? c.nome.trim().replace(/\s+/g, " ") : c.nome;
+  const sezione = typeof c.sezione === "string" ? c.sezione.trim().replace(/\s+/g, " ") : c.sezione;
+  const e = testo(nome, "nome", 120, true) || testo(sezione, "sezione", 60, false);
+  if (e) return { errore: e };
+  const prezzo = numero(c.prezzo, "prezzo di vendita", 0, 100000, false);
+  const iva = numero(c.iva == null ? 10 : c.iva, "IVA %", 0, 50, true);
+  const resa = numero(c.resa == null ? 1 : c.resa, "ricetta per", 0.001, 1e6, true);
+  const e2 = prezzo.errore || iva.errore || resa.errore;
+  if (e2) return { errore: e2 };
+  const resa_um = c.resa_um == null ? "PORZ" : c.resa_um;
+  if (!RESA_UM.has(resa_um)) return { errore: "ricetta per: porzioni, kg o litri" };
+  const rr = righeDa(c.righe);
+  if (rr.errore) return { errore: rr.errore };
+  return { nome, sezione: sezione || null, prezzo: prezzo.v, iva: iva.v, resa: resa.v, resa_um, righe: rr.righe };
+}
+
+const idDi = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+const numOut = v => (v == null ? null : Number(v));
+const distOut = x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, prezzo: numOut(x.prezzo),
+  iva: numOut(x.iva), resa: numOut(x.resa), resa_um: x.resa_um, righe: Array.isArray(x.righe) ? x.righe : [],
+  versione: Number(x.versione), modificato: x.modificato, modificato_da: x.modificato_da });
+/* La composizione nell'audit: leggibile da una riga («MOZZARELLA 100 g, OLIO 5 ml»), tagliata da AUD
+   se lunga. Il prezzo di fattura non c'e' perche' non si salva. */
+const composizione = rr => rr.map(r => (r.nome || r.desc || "?") + (r.q != null ? " " + r.q + (r.u ? " " + r.u : "") : "")
+  + (r.scarto ? " (scarto " + r.scarto + "%)" : "") + (r.t === "man" && r.p != null ? " a " + r.p + " €/" + r.um : "")).join(", ");
+const perAudit = d => ({ nome: d.nome, sezione: d.sezione, prezzo: d.prezzo, iva: d.iva,
+  resa: d.resa + " " + d.resa_um, composizione: composizione(d.righe) });
+
+module.exports = async function foodcost(req, res) {
+  A.headerBase(res);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  const male = (codice, msg) => { res.statusCode = codice; return res.end(JSON.stringify({ errore: msg })); };
+
+  const metodi = ["GET", "HEAD", "POST", "DELETE"];
+  if (!metodi.includes(req.method)) { res.setHeader("Allow", metodi.join(", ")); return male(405, "metodo non consentito"); }
+  const cfg = A.config(process.env);
+  if (cfg.errore) return male(503, cfg.errore);
+  const acc = await A.accesso(req, cfg, "foodcost");
+  if (!acc.sess) return male(acc.codice, acc.errore);
+  const p = DB.pool();
+  if (!p) return male(503, "database non configurato: manca DATABASE_URL");
+  const tenant = A.tenant();
+  const u = new URL(req.url, "http://x");
+
+  /* ---- GET: tutte le distinte ---- */
+  if (req.method === "GET" || req.method === "HEAD") {
+    const fuori = { pronto: true, distinte: [] };
+    try {
+      const r = await p.query(`SELECT ${COL} FROM distinta WHERE tenant_id = $1 ORDER BY lower(nome), id`, [tenant]);
+      fuori.distinte = r.rows.map(distOut);
+    } catch (e) {
+      if (!SENZA_TABELLA(e)) {
+        console.error("foodcost GET:", e && e.message);
+        return male(502, "database non raggiungibile");
+      }
+      fuori.pronto = false;
+    }
+    res.statusCode = 200;
+    if (req.method === "HEAD") return res.end();
+    return res.end(JSON.stringify(fuori));
+  }
+
+  /* ---- DELETE: una distinta ---- */
+  if (req.method === "DELETE") {
+    const id = idDi(u.searchParams.get("id"));
+    if (!id) return male(400, "serve 'id' (un numero)");
+    try {
+      await DB.transazione(p, async (cli) => {
+        /* Usata come ingrediente da un'altra: cancellarla lascerebbe quella con un buco nel costo che
+           nessuno ha visto nascere. Si dice dove sta, e la si toglie prima da li'. */
+        const usa = await cli.query(
+          `SELECT nome FROM distinta WHERE tenant_id=$1 AND id <> $2 AND righe @> $3::jsonb ORDER BY lower(nome)`,
+          [tenant, id, JSON.stringify([{ t: "dis", id }])]);
+        if (usa.rowCount) throw new DB.Rifiuto(409, "è un ingrediente di: " + usa.rows.map(x => x.nome).join(", ")
+          + ". Toglila prima da lì.");
+        const r = await cli.query("DELETE FROM distinta WHERE tenant_id=$1 AND id=$2 RETURNING nome", [tenant, id]);
+        if (!r.rowCount) throw new DB.Rifiuto(404, "distinta non trovata: forse è stata tolta da un altro dispositivo");
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "distinta",
+          chiave: "distinta:" + id, etichetta: r.rows[0].nome, campi: null });
+      });
+    } catch (e) {
+      if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+      if (SENZA_TABELLA(e)) return male(503, MSG_SCHEMA);
+      console.error("foodcost DELETE:", e && e.message);
+      return male(502, "cancellazione non riuscita: è ancora lì");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true }));
+  }
+
+  /* ---- POST ---- */
+  /* JSON obbligatorio, come /api/preventivi: un form di un altro sito non puo' mandarlo senza un
+     preflight che il server non concede. */
+  if (!/^application\/json\b/i.test(String(req.headers["content-type"] || "")))
+    return male(415, "serve Content-Type: application/json");
+  let corpo;
+  try { corpo = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
+  if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) return male(400, "body non valido");
+  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva");
+
+  const id = corpo.id == null ? null : idDi(corpo.id);
+  if (corpo.id != null && !id) return male(400, "'id' non valido");
+  const versione = corpo.versione == null ? null : idDi(corpo.versione);
+  if (corpo.versione != null && !versione) return male(400, "'versione' non valida");
+  const d = distintaDa(corpo);
+  if (d.errore) return male(400, d.errore);
+  if (id && d.righe.some(r => r.t === "dis" && r.id === id)) return male(400, "una distinta non può essere ingrediente di sé stessa");
+
+  let riga;
+  try {
+    riga = await DB.transazione(p, async (cli) => {
+      const doppio = await cli.query(
+        "SELECT id FROM distinta WHERE tenant_id=$1 AND lower(nome)=lower($2) AND ($3::bigint IS NULL OR id <> $3)",
+        [tenant, d.nome, id]);
+      if (doppio.rowCount) throw new DB.Rifiuto(409, "c'è già una distinta che si chiama così");
+      const vals = [d.nome, d.sezione, d.prezzo, d.iva, d.resa, d.resa_um, JSON.stringify(d.righe), acc.sess.utente];
+      let prima = null, x;
+      if (id) {
+        const cur = await cli.query(`SELECT ${COL} FROM distinta WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [tenant, id]);
+        if (!cur.rowCount) throw new DB.Rifiuto(404, "distinta non trovata: forse è stata tolta da un altro dispositivo");
+        prima = distOut(cur.rows[0]);
+        if (versione && versione !== prima.versione)
+          throw new DB.Rifiuto(409, "nel frattempo l'ha salvata " + (prima.modificato_da || "un altro dispositivo")
+            + ": ricarica la distinta per vedere la versione salvata");
+        x = (await cli.query(
+          `UPDATE distinta SET nome=$3, sezione=$4, prezzo=$5, iva=$6, resa=$7, resa_um=$8, righe=$9::jsonb,
+                  versione=versione+1, modificato=clock_timestamp(), modificato_da=$10
+            WHERE tenant_id=$1 AND id=$2 RETURNING ${COL}`, [tenant, id].concat(vals))).rows[0];
+      } else {
+        x = (await cli.query(
+          `INSERT INTO distinta (tenant_id, nome, sezione, prezzo, iva, resa, resa_um, righe, creato_da, modificato_da)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9) RETURNING ${COL}`, [tenant].concat(vals))).rows[0];
+      }
+      const diff = AUD.delta(prima ? perAudit(prima) : null, perAudit(d));
+      if (diff || !id)
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: id ? "modifica" : "crea", entita: "distinta",
+          chiave: "distinta:" + x.id, etichetta: d.nome, campi: diff });
+      return x;
+    });
+  } catch (e) {
+    if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+    if (SENZA_TABELLA(e)) return male(503, MSG_SCHEMA);
+    /* due salvataggi dello stesso nome nello stesso istante: il controllo sopra non li vede,
+       l'indice unico si' */
+    if (e && e.code === "23505") return male(409, "c'è già una distinta che si chiama così");
+    console.error("foodcost POST:", e && e.message);
+    return male(502, "salvataggio non riuscito: la distinta salvata è quella di prima");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, distinta: distOut(riga) }));
+};
+
+function leggiBody(req) {
+  return new Promise((ok, ko) => {
+    if (req.body != null) return ok(typeof req.body === "string" ? req.body : JSON.stringify(req.body));
+    let d = "";
+    /* 80 righe con nomi lunghi stanno sotto i 60 KB. Oltre si risponde subito: dopo destroy()
+       «end» non arriva, e la promessa resterebbe appesa. */
+    req.on("data", c => { d += c; if (d.length > 262144) { req.destroy(); ko(new Error("body troppo grande")); } });
+    req.on("end", () => ok(d));
+    req.on("error", ko);
+  });
+}
+
+module.exports.distintaDa = distintaDa;
+module.exports.righeDa = righeDa;

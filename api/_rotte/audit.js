@@ -50,7 +50,7 @@ module.exports = async function audit(req, res) {
   /* Lista chiusa: `entita` finisce in una WHERE parametrizzata, ma un valore libero qui
      vorrebbe dire anche una vista che mostra categorie inventate da chi scrive l'URL. */
   const ENTITA = new Set(["preparazione", "prezzi_base", "utente", "permesso", "abbattimento",
-    "preventivo", "fornitore_preventivo"]);
+    "preventivo", "fornitore_preventivo", "distinta"]);
   if (entita && !ENTITA.has(entita)) return male(400, "entita sconosciuta");
   if (chiave && !entita) return male(400, "con 'chiave' serve anche 'entita'");
 

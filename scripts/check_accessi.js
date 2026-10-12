@@ -480,6 +480,9 @@ async function modoLocale() {
       ["GET", "/api/preventivi", undefined, "preventivi"],
       ["POST", "/api/preventivi", { azione: "fornitore", nome: "Rossi", email: "o@rossi.it" }, "preventivi"],
       ["DELETE", "/api/preventivi?fornitore=1", undefined, "preventivi"],
+      ["GET", "/api/foodcost", undefined, "foodcost"],
+      ["POST", "/api/foodcost", { azione: "salva", nome: "Margherita" }, "foodcost"],
+      ["DELETE", "/api/foodcost?id=1", undefined, "foodcost"],
       ["GET", "/api/accessi", undefined, "accessi"],
     ];
     async function matrice(chi, cookie, perm) {

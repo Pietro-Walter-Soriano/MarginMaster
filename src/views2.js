@@ -1,4 +1,4 @@
-/* MEDUZA — viste: magazzino, food cost, budget, stress test */
+/* MEDUZA — viste: magazzino, budget, stress test (il food cost sta in views_foodcost.js) */
 (function () {
 "use strict";
 const M = window.MEDUZA, D = M.D;
@@ -45,51 +45,8 @@ V.magazzino = function () {
 };
 
 /* ============================================================= FOOD COST */
-V.foodcost = function () {
-  const fc = [...D.foodcost].sort((a, b) => b.food_cost_pct - a.food_cost_pct);
-  const medio = sum(fc, x => x.food_cost_pct) / (fc.length || 1);
-  const peggiori = fc.filter(x => x.food_cost_pct > 35);
-
-  /* Come magazzino: finestra propria di 60 gg sui prezzi medi, non il selettore. */
-  let h = "<div class='sh'>Food cost e margine per articolo<span class='mod'>M6 · dip. D1</span></div>"
-    + "<div class='sd'>Costo materie da prezzo medio d'acquisto degli ultimi 60 giorni, applicato alle distinte base</div>"
-    + V._periodoAltrove("Prezzi medi degli ultimi 60 giorni, finestra fissa",
-        (D.meta.periodo && D.meta.periodo.a) ? M.isoD(new Date(M.dparse(D.meta.periodo.a) - 59 * 864e5)) : null,
-        D.meta.periodo && D.meta.periodo.a)
-    + "<div class='gapb'><b>Fuori perimetro contrattuale (D1).</b> Food cost e magazzino stanno formalmente in Parte 3, "
-    + "ma senza di essi \"margine per articolo\" e \"margine per cameriere\" di Parte 1 non esistono. "
-    + "Serve inoltre che qualcuno <b>lato cliente</b> compili l'anagrafica ricette: 10 piatti demo qui, un menu reale ne ha 80–150. "
-    + "Non è lavoro di sviluppo, è data entry, e va assegnato in contratto.</div>";
-
-  h += "<div class='grid g4'>"
-    + card("Food cost medio", pct(medio), medio > 32 ? "<span class='dn'>sopra soglia sana 28–32%</span>" : "<span class='up'>in target</span>")
-    + card("Piatti in distinta", num(fc.length), "<span class='fl'>su menu reale ~80–150</span>")
-    + card("Sopra il 35%", num(peggiori.length), peggiori.length ? "<span class='dn'>da riprezzare</span>" : "")
-    + card("Margine medio", eur(sum(fc, x => x.margine_eur) / (fc.length || 1), 2) + "/piatto")
-    + "</div>";
-
-  h += "<div class='card' style='margin-top:14px'>"
-    + tbl(["Piatto", "Centro", "Prezzo", "Costo materie", "Food cost %", "Margine €", "Margine %", ""],
-        fc.map(x => ({ c: [esc(x.piatto), "<span class='p' style='color:" + (M.CENTRO_COL[x.centro] || "#8b949e") + "'>"
-            + esc(x.centro) + "</span>", eur(x.prezzo_vendita, 2), eur(x.costo_materie, 2),
-          "<span class='pill " + (x.food_cost_pct > 35 ? "a" : x.food_cost_pct > 28 ? "m" : "g") + "'>"
-            + pct(x.food_cost_pct) + "</span>", eur(x.margine_eur, 2),
-          pct(x.margine_eur / x.prezzo_vendita * 100),
-          bar(x.food_cost_pct, 60, x.food_cost_pct > 35 ? "#f85149" : "#3fb950")] })))
-    + "</div>";
-
-  const worst = fc[0];
-  if (worst) {
-    h += "<div class='card' style='margin-top:14px'><h3>Distinta base — " + esc(worst.piatto) + "</h3>"
-      + "<div class='hint'>Il piatto con il food cost più alto: da qui si vede se il problema è la ricetta o il prezzo d'acquisto</div>"
-      + tbl(["Ingrediente", "Quantità", "Prezzo medio", "Costo"],
-          worst.ingredienti.map(i => ({ c: [esc(i.prodotto), num(i.qty, 3),
-            eur(i.prezzo_medio, 3), eur(i.costo, 2)] }))
-          .concat([{ _cls: "tot", c: ["<b>Totale materie</b>", "", "", "<b>" + eur(worst.costo_materie, 2) + "</b>"] }]))
-      + "</div>";
-  }
-  return { html: h };
-};
+/* In src/views_foodcost.js (D-118): distinte base, costo dai prezzi pagati, import dal foglio Excel.
+   Prima qui c'era la tabella dimostrativa sui piatti sintetici del seed. */
 
 /* ================================================================ BUDGET */
 V.budget = function () {
@@ -283,7 +240,7 @@ const DOMANDA = {
   acquisti: "Spesa per prodotto, fornitore e categoria, contro il periodo precedente.",
   costi: "Come si divide la spesa e quanto pesa ogni voce.",
   magazzino: "Giacenze e rotazione della merce.",
-  foodcost: "Quanto costa ogni piatto rispetto al prezzo di vendita.",
+  foodcost: "Quanto costa ogni piatto, dai prezzi che paghi, e quanto pesa sul prezzo di vendita.",
   confronto: "Due periodi a confronto, voce per voce.",
   budget: "Obiettivi contro risultato.",
   stress: "Cosa succede al margine se cambiano prezzi o volumi.",
@@ -293,7 +250,7 @@ const DOMANDA = {
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const permessoDi = k => (k === "tracciabilita" || k === "accessi" || k === "preventivi") ? k : "contabili";
+const permessoDi = k => (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost") ? k : "contabili";
 const TABS_OK = TABS.filter(t => M.puo(permessoDi(t[0])));
 /* payload vuoto di boot.js per chi non ha i dati contabili: niente banda. Il selettore di
    periodo invece resta: e' lui che filtra le schede della Tracciabilita'. */
@@ -305,7 +262,11 @@ const SENZA_CONTABILI = !!(D.meta && D.meta.senza_contabili);
  * Percio' le viste prive di fonte non si mostrano vuote, si SPENGONO, e il perche' resta
  * scritto in chiaro. La lista arriva dal payload (`meta.viste_spente`), non da qui: chi
  * decide cosa manca e' chi costruisce i dati, non chi li disegna. */
-const SPENTE = (D.meta && D.meta.viste_spente) || {};
+const SPENTE = Object.assign({}, (D.meta && D.meta.viste_spente) || {});
+/* ...tranne il Food cost (D-118), che da oggi ha una fonte sua: le distinte su /api/foodcost e i prezzi
+   delle fatture gia' nel payload. Il notturno (build_reale.js) la dichiara ancora spenta perche' non
+   calcola piatti, ed e' vero: non toccarlo vuol dire non cambiare il contratto dei dati. */
+delete SPENTE.foodcost;
 const TABS_ON = TABS_OK.filter(t => !SPENTE[t[0]]);
 const SPENTE_N = TABS_OK.length - TABS_ON.length;
 let NAV_SPENTE = false;

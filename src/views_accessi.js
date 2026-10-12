@@ -311,6 +311,7 @@ const NOMI_ENT = {
   utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
   unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso di un prodotto (KG)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
+  distinta: "Distinta del food cost",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
@@ -326,6 +327,9 @@ const CAMPI_IT = {
   /* preventivi (D-108): la rubrica e gli invii */
   preventivi: "Preventivi", whatsapp: "WhatsApp", email: "E-mail", fornitore: "Fornitore",
   canale: "Canale", recapito: "Recapito", prodotti: "Prodotti", inviata: "Inviata (segnata a mano)",
+  /* food cost (D-118): la distinta */
+  foodcost: "Food cost — distinte", sezione: "Sezione del menu", iva: "IVA %", resa: "Ricetta per",
+  composizione: "Ingredienti e dosi",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };
 /* Etichetta e colore dell'azione: verde chi aggiunge, rosso chi toglie, neutro chi cambia. */
