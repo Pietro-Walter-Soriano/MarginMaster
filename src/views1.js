@@ -111,7 +111,8 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
  * `sticky` e `top:0` si aggancia a lui, non alla finestra — scorrendo la pagina il thead se ne
  * andava comunque (e la barra di sessione, adesiva anche lei, copriva il titolo di sezione).
  * Qui si sposta il thead con un translateY fino alla linea sotto cio' che e' gia' fermo in alto:
- * barra di sessione (#mdz-barra, la mette gate.js), titolo della sezione aperta, ed eventuale
+ * barra di sessione (#mdz-barra: dal 12/10, D-122, non c'e' piu' e la sua linea vale 0; la
+ * misura resta per chi la rimettesse adesiva), titolo della sezione aperta, ed eventuale
  * blocco `[data-fisso]` della sezione (la ricerca del Confronto prezzi). Mai oltre il fondo
  * della tabella. La stessa misura posiziona titoli e blocchi fissi sotto la barra. */
 (function () {

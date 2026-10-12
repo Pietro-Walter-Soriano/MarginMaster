@@ -1,9 +1,10 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (121 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (122 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-12)
-- **D-118…D-121 Food cost attivo:** distinte come nel foglio Excel del cliente (costo/kg · scarto % · **grammi, sempre** · prezzo vendita → netto, moltiplicatore, food cost %; lo scarto divide). Import `.xlsx`/`.ods`/celle, o live col prodotto-fornitore e il prezzo dell'ultima fattura (mai salvato). **Gruppi** = titolo del file (o del foglio), emoji nel nome («🍕 Pizze», 🍕 da sola per «pizz…»), matita, cestino, si chiudono; ricerca in tutti o in uno; colonne ordinabili. **Soglia = food cost medio del menu**. Costo che manca: suggerita la media dello stesso ingrediente nel gruppo, applicata solo col clic. Litri = 1 kg; pezzi senza peso non contano. Da fare: provare il file Excel vero.
+- **D-122 Testata:** via barra di sessione e banda verde. In alto a destra avatar con le iniziali (menu nome/livello/«Esci», da `gate.js`) e spunta verde / X rossa (notturno fermo ≥26 h o fatture non lette), col clic il perche'.
+- **D-118…D-121 Food cost attivo:** distinte come il foglio Excel del cliente (costo/kg · scarto % · grammi · prezzo → food cost %). Import `.xlsx`/`.ods`/celle o live col prezzo dell'ultima fattura (mai salvato). Gruppi dal titolo del file, con emoji (🍕 da sola per «pizz…»), si chiudono; soglia = food cost medio del menu; costo che manca suggerito dalla media del gruppo, solo col clic. Da fare: provare il file Excel vero.
 - **D-114:** cibo in KG col peso letto nella descrizione; Scheda › «⚖️ Unità di misura», Non classificato › «⚖️ Peso da scegliere».
 - **D-115…D-117:** velocità (banco in `tmp/perf/`; resta: rami di Articoli all'apertura, 0,9 s su telefono); periodo d'apertura 12 mesi; menu laterale richiudibile.
 - **D-113:** Benchmark unico; massimi a mano **da cancellare sul Pi** con `cancella_massimi.js`. **D-108…D-110:** Preventivi. **D-107:** rotta API nuova = file in `api/_rotte/` + riga in `ROTTE`.

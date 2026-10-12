@@ -508,57 +508,31 @@ window.MEDUZA_NAV = function (tab, opts) {
   [da, a].forEach(el => el && el.addEventListener("change", () => { if (da.value && a.value) applicaCal(); }));
 })();
 
-/* hsub svuotato: il nome e il sottotitolo non servono, la banda verde dice tutto */
+/* hsub svuotato: il nome e il sottotitolo non servono */
 document.getElementById("hsub").innerHTML = "";
 
-/* La banda in testa dice CHE COSA si sta guardando. Con i dati reali diventa verde e
-   riporta i conteggi dell'ingestione: fatture lette, righe classificate, copertura in
-   euro. Deve dire anche cosa NON c'e' dentro, perche' un cruscotto con i costi veri e
-   i ricavi assenti e' leggibile solo se dichiara quale meta' manca. */
+/* La banda in testa resta SOLO per la demo, e dice che i numeri sono sintetici. Con i dati
+   reali la banda verde non c'e' piu' (12/10, D-122): cio' che diceva — fatture, spesa, ora
+   dei dati, scarti — sta nel riquadro della spunta in alto a destra (statoDati, sotto).
+   Il testo della demo vive QUI e non nell'HTML statico: prima il markup nasceva gia'
+   con "AMBIENTE DIMOSTRATIVO — dati sintetici" e lampeggiava in cima a ogni caricamento
+   anche con i dati reali, prima che /api/dati rispondesse. Scriverlo da qui lo rende
+   impossibile: l'avviso esiste solo se il payload e' davvero sintetico. */
 const banda = document.getElementById("banda");
-if (SENZA_CONTABILI) {
-  /* nessun numero contabile a schermo: la banda (reale o dimostrativa) non ha niente da
-     dichiarare, e "AMBIENTE DIMOSTRATIVO" sarebbe falso. Resta nascosta. */
-} else if (D.meta.fonte === "aruba") {
-  const cp = D.meta.copertura || {};
-  const cnt = D.meta.conteggi || {};
-  banda.className = "demo reale";
-  /* Diceva: "lette da A (API documentata) il <data>". Due parole nostre in una riga che
-     legge il cliente: `meta.rotta` e' il nome INTERNO della via di ingestione (serve a
-     noi nel diario, non a lui), e "lette ... il <meta.generato>" non era nemmeno vero —
-     `generato` e' quando build_reale ha CALCOLATO le metriche, non quando le fatture
-     sono state scaricate. Resta il fatto che conta: da dove vengono e a che ora sono
-     state ricalcolate. La rotta continua a viaggiare nel payload per noi. */
-  /* "dal provider di fatturazione elettronica" e non "dal cassetto fiscale": le fatture
-     passive arrivano dallo SDI via provider del cliente, l'Agenzia delle Entrate qui non
-     c'entra (README, "Ingestione fatture"). Scriverlo sbagliato sarebbe una fonte finta. */
-  /* `database_generato` PRIMA di `generato`, con quello come fallback (23/09). Questa e'
-     rimasta l'UNICA riga in cui il cliente legge l'eta' dei dati: il footer che la portava
-     (`#bt`) e' stato rimosso in a9104bc insieme al testo "MVP dimostrativo", e con lui e'
-     uscito di scena il solo punto che mostrava l'ora del DATABASE. `meta.generato` e'
-     quando build_reale ha calcolato le metriche — su un payload rigenerato dal notturno i
-     due istanti distano minuti, ma dopo un deploy senza sync possono distare giorni, e il
-     numero giusto da mostrare qui e' sempre quello del database. */
-  const quandoDati = D.meta.database_generato || D.meta.generato;
-  banda.innerHTML = "✅ <b>DATI REALI</b>"
-    + " · " + num(D.acquisti.length) + " fatture"
-    + " · " + eur(cp.spesa_totale) + " acquisti"
-    + " · aggiornato <span id='bt'>" + esc(M.dtIT(String(quandoDati))) + "</span>"
-    + (cnt.errori ? " · <b style='color:var(--tx-bad,#ffa198)'>" + num(cnt.errori) + " scarti</b>" : "");
-} else {
-  /* Il testo della demo vive QUI e non nell'HTML statico: prima il markup nasceva gia'
-     con "AMBIENTE DIMOSTRATIVO — dati sintetici" e questo ramo ci attaccava solo i
-     conteggi. Con i dati reali quel testo lampeggiava in cima a ogni caricamento, prima
-     che /api/dati rispondesse. Scriverlo da qui costa una riga e lo rende impossibile:
-     l'avviso esiste solo se il payload e' davvero sintetico. */
+if (!SENZA_CONTABILI && D.meta.fonte !== "aruba") {
+  /* SENZA_CONTABILI: nessun numero contabile a schermo, "AMBIENTE DIMOSTRATIVO" sarebbe falso */
   banda.className = "demo";
   banda.innerHTML = "\u26a0\ufe0f <b>AMBIENTE DIMOSTRATIVO</b> — dati sintetici generati per validare "
     + "struttura e navigazione. Nessun dato reale del locale. <b>"
     + num(D.ricavi.length) + " righe ricavo · " + num(D.acquisti.length) + " fatture acquisto</b>";
+  /* La banda nasce `hidden`: si mostra solo ora, che il testo e' quello verificato sul payload. */
+  banda.hidden = false;
 }
-/* La banda nasce `hidden`: si mostra solo ora, che il testo e' quello verificato sul payload. */
-banda.hidden = SENZA_CONTABILI;
-/* ETA' DEI DATI, a schermo e non solo in un'intestazione HTTP.
+
+/* STATO DEI DATI, accanto all'avatar (12/10, D-122): una spunta verde se i dati sono di oggi,
+   una X rossa se il notturno e' fermo o se l'ultimo scarico ha lasciato fatture non lette.
+   Col clic si apre il riquadro col perche'. Prende il posto della banda verde e del cartello
+   rosso "dati non aggiornati", e ne tiene i testi: check_freschezza.js li legge.
    `boot.js` copia due intestazioni distinte, e la distinzione e' il cuore di questo
    blocco (23/09):
      `meta.database_generato`   — quando il notturno ha SCRITTO questi numeri;
@@ -566,55 +540,81 @@ banda.hidden = SENZA_CONTABILI;
                                   girato per intero l'ultima volta senza errori.
    La soglia si misura sul SECONDO. Sul primo era un difetto: il caso normale del notturno
    e' il SALTO (zero fatture nuove nella finestra di 30 giorni → niente da ricalcolare →
-   `generato` fermo per costruzione). Il 23/09 il cron e' girato alle 03:15 con esito ok, e
-   alle 20:57 dello stesso giorno questo blocco avrebbe scritto al cliente "l'aggiornamento
-   automatico notturno non e' andato a buon fine". Un cartello rosso che compare ogni
-   weekend e in ogni settimana di calma dei fornitori e' esattamente l'avviso che nessuno
-   legge piu' il giorno che conta — la ragione per cui esiste la soglia, girata contro se
-   stessa.
-   Il notturno gira alle 3:15; oltre le 26 ore senza una passata riuscita qualcosa e'
-   fermo, e il cliente deve vederlo senza dipendere dalla mia sentinella su Telegram.
-   Sotto le 26 h non si scrive nulla. */
-(function eta() {
+   `generato` fermo per costruzione). Un allarme che compare ogni weekend e in ogni
+   settimana di calma dei fornitori e' esattamente l'avviso che nessuno legge piu' il
+   giorno che conta. Il notturno gira alle 3:15; oltre le 26 ore senza una passata riuscita
+   qualcosa e' fermo, e il cliente deve vederlo senza dipendere dalla mia sentinella su
+   Telegram. Sotto le 26 h e' una spunta. */
+(function statoDati() {
+  const st = document.getElementById("mdz-stato");
+  if (!st || SENZA_CONTABILI || D.meta.fonte !== "aruba") return;
+  const cp = D.meta.copertura || {}, cnt = D.meta.conteggi || {};
+  /* L'ora dei DATI e' quella del database, con `generato` come fallback: `meta.generato` e'
+     quando build_reale ha calcolato le metriche, e dopo un deploy senza sync i due istanti
+     possono distare giorni. Il numero giusto da mostrare e' sempre quello del database. */
+  const quandoDati = D.meta.database_generato || D.meta.generato;
   /* Fallback su `generato` quando `verificato` manca: payload servito da un'API vecchia o
-     riga scritta prima della colonna. Il comportamento vecchio (soglia su `generato`) e'
-     peggiore ma noto; l'alternativa — tacere in assenza del dato nuovo — spegnerebbe
-     l'avviso proprio nel caso in cui non si sa se il cron e' vivo, ed e' inaccettabile:
-     questo cartello esiste per il guasto silenzioso. */
+     riga scritta prima della colonna. Tacere in assenza del dato nuovo spegnerebbe l'avviso
+     proprio quando non si sa se il cron e' vivo. Senza nessuno dei due (modo single-file,
+     nessuna API) l'eta' non si giudica. */
   const g = D.meta.database_generato;
   const v = D.meta.database_verificato || g;
-  if (!v) return;                       // modo single-file: nessuna API, nessuna eta'
-  const ore = (Date.now() - new Date(v).getTime()) / 36e5;
-  if (!isFinite(ore) || ore < 26) return;
-  /* Si passa ai GIORNI solo da 48 h. `Math.floor(ore/24)` da 26 a 47 ore diceva
-     "1 giorno", cioe' arrotondava per DIFETTO l'eta' dei dati proprio nel cartello
-     che esiste per dichiararla: a 30 h di ritardo (notturno morto da una notte e
-     mezza) il cliente leggeva un numero piu' rassicurante del vero. Sotto le 48 h
-     le ore sono anche l'unita' utile: dicono se e' saltata una passata o due. */
-  const gg = Math.floor(ore / 24);
-  const quando = gg >= 2 ? gg + " giorni" : Math.round(ore) + " ore";
-  const av = document.createElement("div");
-  av.className = "demo";
-  av.style.cssText = "border-left:3px solid #f85149";
-  /* Si nominano ENTRAMBI gli istanti quando differiscono. Un cartello che dice solo
-     "ultimo aggiornamento del database <data>" davanti a un guasto lascia aperta la
-     domanda che serve per capirlo: il notturno non gira, o gira e non trova fatture?
-     Dirlo qui costa una riga e risparmia la telefonata. */
-  const dettaglio = (g && v && g !== v)
-    ? "ultima passata riuscita " + esc(M.dtIT(String(v)))
-      + ", dati calcolati il " + esc(M.dtIT(String(g)))
-    : "ultimo aggiornamento del database " + esc(M.dtIT(String(v)));
-  av.innerHTML = "\u26a0 <b>DATI NON AGGIORNATI DA " + esc(quando.toUpperCase()) + "</b> \u2014 "
-    + dettaglio
-    + ". L'aggiornamento automatico notturno non \u00e8 andato a buon fine: "
-    + "i numeri qui sotto sono veri ma <b>vecchi</b>, e non comprendono le fatture arrivate dopo.";
-  banda.parentNode.insertBefore(av, banda.nextSibling);
+  const ore = v ? (Date.now() - new Date(v).getTime()) / 36e5 : NaN;
+  const vecchi = isFinite(ore) && ore >= 26;
+  const scarti = +cnt.errori || 0;
+  const bt = "<b id='bt'>" + esc(M.dtIT(String(quandoDati))) + "</b>";
+  let testa, corpo = "", conBt = false;
+  if (vecchi) {
+    /* Si passa ai GIORNI solo da 48 h. `Math.floor(ore/24)` da 26 a 47 ore diceva
+       "1 giorno", cioe' arrotondava per DIFETTO l'eta' dei dati proprio nell'avviso che
+       esiste per dichiararla. Sotto le 48 h le ore dicono se e' saltata una passata o due. */
+    const gg = Math.floor(ore / 24);
+    const quando = gg >= 2 ? gg + " giorni" : Math.round(ore) + " ore";
+    /* Si nominano ENTRAMBI gli istanti quando differiscono: davanti a un guasto la domanda
+       e' "il notturno non gira, o gira e non trova fatture?". L'ora dei dati (#bt) sta dentro
+       la frase, per non ripeterla due volte nello stesso riquadro. */
+    let dettaglio;
+    if (g && v && g !== v) {
+      dettaglio = "Ultima passata riuscita " + esc(M.dtIT(String(v))) + ", dati calcolati il " + bt;
+      conBt = true;
+    } else if (v === quandoDati) {
+      dettaglio = "Ultimo aggiornamento del database " + bt;
+      conBt = true;
+    } else dettaglio = "Ultimo aggiornamento del database " + esc(M.dtIT(String(v)));
+    testa = "DATI NON AGGIORNATI DA " + quando.toUpperCase();
+    corpo += "<p>" + dettaglio + ". L'aggiornamento automatico notturno non \u00e8 andato a buon fine: "
+      + "i numeri del cruscotto sono veri ma <b>vecchi</b>, e non comprendono le fatture arrivate dopo.</p>";
+  } else testa = scarti ? "FATTURE NON LETTE" : "DATI AGGIORNATI";
+  if (scarti) corpo += "<p><b>" + num(scarti) + (scarti === 1 ? " fattura non letta" : " fatture non lette")
+    + "</b> nell'ultimo scarico: " + (scarti === 1 ? "non \u00e8" : "non sono") + " nei totali.</p>";
+  /* Notte senza fatture nuove: i dati restano quelli di ieri ma il controllo e' di stanotte.
+     Detto, perche' una spunta verde accanto a una data di due giorni fa sembra un errore. */
+  const salto = !vecchi && g && v && new Date(v) - new Date(g) > 36e5;
+  if (quandoDati && !conBt) corpo += "<p>Aggiornati il " + bt
+    + (salto ? "<br>ultimo controllo " + esc(M.dtIT(String(v))) + ", senza fatture nuove" : "") + "</p>";
+  corpo += "<p>" + num(D.acquisti.length) + " fatture · " + eur(cp.spesa_totale) + " acquisti</p>";
+  const ok = !vecchi && !scarti;
+  const titolo = ok ? "Dati aggiornati" : testa.charAt(0) + testa.slice(1).toLowerCase();
+  const icona = ok ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>';
+  st.className = "mdz-menu " + (ok ? "ok" : "ko");
+  st.innerHTML = '<summary title="' + esc(titolo) + '" aria-label="' + esc(titolo) + '">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" '
+    + 'stroke-linejoin="round" aria-hidden="true">' + icona + '</svg></summary>'
+    + '<div class="mdz-pop" role="status"><div class="mdz-ey">' + esc(testa) + '</div>' + corpo + '</div>';
+  st.hidden = false;
 })();
 
-/* `#bt` vive DENTRO la banda (vedi sopra), non piu' in un footer: quello con `id="bt"` e'
-   stato rimosso in a9104bc. La riga che lo cercava nel documento restava qui a non trovare
-   niente — codice morto che dava l'impressione che l'ora del database fosse ancora scritta
-   da qualche parte, mentre nessuno la mostrava piu'. Non serve piu' nulla qui. */
+/* I menu in alto a destra (stato e avatar) sono <details>: si aprono da soli. Qui solo la
+   chiusura col clic fuori e con Esc, cosi' ne resta aperto uno alla volta. */
+(function () {
+  const menu = () => document.querySelectorAll("#mdz-profilo details.mdz-menu[open]");
+  document.addEventListener("click", e => { for (const d of menu()) if (!d.contains(e.target)) d.open = false; });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    for (const d of menu()) { d.open = false; d.querySelector("summary").focus(); }
+  });
+})();
+
 render();
 let _lastWidth = window.innerWidth;
 window.addEventListener("resize", () => {

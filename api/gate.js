@@ -118,6 +118,14 @@ function segnaFallimento(k) {
 const esc = s => String(s).replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+/* Iniziali dell'avatar (D-122): prima lettera del primo e dell'ultimo nome, come i profili
+ * Google. "Tony D'Ambrosio" -> "TD" (l'apostrofo non e' una lettera), "meduza" -> "M". */
+function iniziali(nome) {
+  const p = String(nome || "").trim().split(/\s+/).filter(Boolean);
+  const l = s => (s.match(/[\p{L}\p{N}]/u) || [""])[0];
+  return ((p.length ? l(p[0]) : "") + (p.length > 1 ? l(p[p.length - 1]) : "")).toUpperCase() || "?";
+}
+
 function paginaLogin(avviso) {
   return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -331,21 +339,21 @@ module.exports = async function gate(req, res) {
     return res.end(paginaErrore("cruscotto non presente nel deploy: manca private/cruscotto.html (esegui: node scripts/web_guscio.js)"));
   }
 
-  /* La barra resta anche senza testo: ci vive `Esci`, che e' l'unico modo di chiudere la
-   * sessione. Con etichetta vuota si allinea a destra, senza lasciare uno span vuoto. */
   /* Chi e' entrato, detto a schermo (D-072): con piu' account sullo stesso telefono di
    * servizio, "perche' non vedo il Cruscotto?" ha quasi sempre come risposta "sei entrato
    * come qualcun altro". L'account di emergenza si dichiara come tale, perche' non deve
-   * diventare l'account di tutti i giorni. */
-  const chi = sess.fonte === "env"
-    ? `${sess.utente} · account di emergenza (livello 1)`
-    : `${sess.nome} · livello ${sess.livello}`;
-  const barra = `<div id="mdz-barra" style="position:sticky;top:0;z-index:9999;display:flex;gap:12px;align-items:center;
-justify-content:space-between;padding:6px 14px;background:#1b232d;border-bottom:1px solid #28313d;
-font:12.5px -apple-system,system-ui,sans-serif;color:#9aa7b4">
-${ETICHETTA.barra ? `<span>${esc(ETICHETTA.barra)}</span>` : "<span></span>"}
-<span style="display:flex;gap:14px;align-items:center"><span id="mdz-chi">${esc(chi)}</span>
-<a href="/logout" style="color:#58a6ff;text-decoration:none">Esci</a></span></div>`;
+   * diventare l'account di tutti i giorni.
+   * Dal 12/10 (D-122) non e' piu' una barra in cima: e' l'avatar con le iniziali in alto a
+   * destra, e nome, livello ed `Esci` stanno nel suo menu. Resta scritto QUI, sul server, e
+   * non da app.js: `Esci` e' l'unico modo di chiudere la sessione e deve esserci anche se le
+   * viste non partono. Il menu e' un <details>: si apre senza JS. */
+  const nome = sess.fonte === "env" ? sess.utente : sess.nome;
+  const chi = sess.fonte === "env" ? "account di emergenza (livello 1)" : `livello ${sess.livello}`;
+  const profilo = `<details class="mdz-menu" id="mdz-utente">`
+    + `<summary class="mdz-av" title="${esc(nome)} · ${esc(chi)}" aria-label="Account: ${esc(nome)}">${esc(iniziali(nome))}</summary>`
+    + `<div class="mdz-pop"><div class="mdz-chi"><b>${esc(nome)}</b><span id="mdz-chi">${esc(chi)}</span></div>`
+    + (ETICHETTA.barra ? `<div class="mdz-nota">${esc(ETICHETTA.barra)}</div>` : "")
+    + `<a class="mdz-esci" href="/logout">Esci</a></div></details>`;
   /* I permessi arrivano all'app qui, nella pagina, e non da una fetch in piu': boot.js
    * deve sapere PRIMA di chiedere /api/dati se ha diritto a chiederlo. Servono solo a
    * non disegnare cio' che il server rifiuterebbe: il controllo vero resta nelle API.
@@ -359,7 +367,7 @@ ${ETICHETTA.barra ? `<span>${esc(ETICHETTA.barra)}</span>` : "<span></span>"}
   if (req.method === "HEAD") return res.end();
   /* replace con una funzione e non con una stringa: nella stringa di sostituzione `$&` e
      `$'` sono comandi, e un nome utente che li contiene incollerebbe pezzi della pagina. */
-  return res.end(html.replace("<body>", () => "<body>" + barra + script));
+  return res.end(html.replace("<!--mdz-utente-->", () => profilo).replace("<body>", () => "<body>" + script));
 };
 
 module.exports.ROTTE = ROTTE;

@@ -120,7 +120,7 @@ function rendi(D,sel){
   D=JSON.parse(JSON.stringify(base));D.meta.database_generato=iso(30);
   const att=rendi(D,"#bt");
   t=rendi(D);
-  att&&t.includes("ultimo aggiornamento del database "+att)
+  att&&t.toLowerCase().includes("ultimo aggiornamento del database "+att)
     ?ok("cartello a 30 h: stessa ora del footer ('"+att+"'), non due orari diversi sulla stessa pagina")
     :ko("cartello a 30 h: l'ora nel cartello non coincide col footer ('"+att+"')");
 
@@ -163,7 +163,7 @@ function rendi(D,sel){
   D=JSON.parse(JSON.stringify(base));
   D.meta.database_generato=iso(120);D.meta.database_verificato=iso(40);
   t=rendi(D);
-  /NON AGGIORNATI DA 40 ORE/.test(t)&&/ultima passata riuscita/.test(t)&&/dati calcolati il/.test(t)
+  /NON AGGIORNATI DA 40 ORE/.test(t)&&/ultima passata riuscita/i.test(t)&&/dati calcolati il/.test(t)
     ?ok("guasto con istanti diversi: eta' sulla passata (40 h) e cartello che nomina passata E dati")
     :ko("guasto con istanti diversi: atteso 'DA 40 ORE' + entrambi gli orari, trovato: "+
         (t.match(/NON AGGIORNATI[^.]{0,140}/)||["niente"])[0]);

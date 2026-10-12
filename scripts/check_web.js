@@ -139,6 +139,11 @@ const CRUSCOTTO = "Cruscotto di controllo";
   dentro.status === 200 && dentro.body.includes(CRUSCOTTO)
     ? ok(`con cookie valido: 200 e cruscotto servito (${(dentro.body.length / 1024).toFixed(0)} KB)`)
     : fail(`con cookie valido -> ${dentro.status}, cruscotto ${dentro.body.includes(CRUSCOTTO)}`);
+  /* «Esci» lo scrive il gate al posto di un segnaposto dell'HTML (D-122): se il segnaposto
+     sparisse dal guscio, la sessione non si chiuderebbe piu' da nessuna parte. */
+  dentro.body.includes('href="/logout"') && !dentro.body.includes("<!--mdz-utente-->")
+    ? ok("avatar con «Esci» al posto del segnaposto: la sessione si chiude dal menu")
+    : fail("manca «Esci»: il segnaposto <!--mdz-utente--> non c'e' nel guscio o non e' stato sostituito");
   dentro.body.includes("dati generati, non contabili")
     ? ok("banda 'dati generati, non contabili' iniettata: il cliente non confonde la demo con la contabilita'")
     : fail("manca l'avviso sui dati dimostrativi");
