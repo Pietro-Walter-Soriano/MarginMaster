@@ -7,7 +7,16 @@
  * POST   body { azione: "salva", id?, versione?, nome, sezione, prezzo, iva, resa, resa_um, righe }
  *        → { ok, distinta }   crea (senza id) o riscrive una distinta. Con `versione` la riscrittura
  *        vale solo se nessun altro l'ha salvata nel frattempo (409 altrimenti).
+ * POST   body { azione: "gruppo", da, a }  → { ok, distinte }   rinomina un gruppo, emoji compresa
+ *        («PIZZE» → «🍕 Pizze»): tutte le distinte il cui gruppo ha la chiave di `da` passano ad `a` (D-120).
+ *        `da` vuoto = le distinte senza gruppo, che cosi' ne ricevono uno.
  * DELETE ?id=<id>  → { ok }   toglie una distinta, se nessun'altra la usa come ingrediente.
+ * DELETE ?gruppo=<nome> → { ok, cancellate }   toglie tutte le distinte del gruppo (vuoto = quelle senza
+ *        gruppo), se nessuna distinta FUORI dal gruppo ne usa una come ingrediente (D-120).
+ *
+ * IL GRUPPO e' il campo `sezione`: il titolo del foglio Excel, con davanti l'emoji se scelta. La chiave
+ * del gruppo e' il nome senza emoji, a meno di maiuscole e spazi — la stessa regola del client
+ * (src/views_foodcost.js), qui in `chiaveGruppo`.
  *
  * QUI NON SI SALVANO PREZZI DI FATTURA. Una riga «acq» dice QUALE prodotto (fornitore + descrizione
  * come in fattura) e QUANTO; il prezzo lo legge il client dalle fatture a ogni apertura, cosi' il
@@ -40,6 +49,18 @@ const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, mod
 const SENZA_TABELLA = e => e && e.code === "42P01";
 const MSG_SCHEMA = "le distinte non si salvano ancora: manca la tabella nel database "
   + "(va creata dal Pi con sync.js --schema). Il calcolo funziona lo stesso.";
+/* La chiave del gruppo: senza l'emoji davanti, spazi ripuliti, minuscolo. Identica a quella del client. */
+const RE_EMO = /^(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}‍️⃣]+\s*)+/u;
+const pulisciGruppo = s => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+const chiaveGruppo = s => pulisciGruppo(s).replace(RE_EMO, "").trim().toLowerCase();
+/* Le distinte di un gruppo, per chiave: poche centinaia per tenant, si filtrano qui e non in SQL, dove
+   togliere un'emoji sarebbe una seconda regola da tenere uguale alla prima. */
+async function delGruppo(cli, tenant, nome, perAggiornare) {
+  const k = chiaveGruppo(nome);
+  const r = await cli.query(`SELECT id, nome, sezione, righe FROM distinta WHERE tenant_id=$1${perAggiornare ? " FOR UPDATE" : ""}`, [tenant]);
+  const tutte = r.rows.map(x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, righe: Array.isArray(x.righe) ? x.righe : [] }));
+  return { k, tutte, dentro: tutte.filter(x => chiaveGruppo(x.sezione) === k) };
+}
 
 /* Testo corto su una riga: obbligatorio o no, con il suo limite. Ritorna l'errore o null. */
 function testo(v, nome, max, obbl) {
@@ -163,6 +184,37 @@ module.exports = async function foodcost(req, res) {
     return res.end(JSON.stringify(fuori));
   }
 
+  /* ---- DELETE: un gruppo intero (il cestino del gruppo, D-120) ---- */
+  if (req.method === "DELETE" && u.searchParams.has("gruppo")) {
+    const g = u.searchParams.get("gruppo") || "";
+    if (g.length > 60 || CTRL.test(g)) return male(400, "gruppo non valido");
+    let n = 0;
+    try {
+      await DB.transazione(p, async (cli) => {
+        const G = await delGruppo(cli, tenant, g, true);
+        if (!G.dentro.length) throw new DB.Rifiuto(404, "nel gruppo non c'è nessuna distinta: forse è già stato tolto");
+        /* una distinta del gruppo usata come ingrediente da una FUORI dal gruppo: cancellarla lascerebbe
+           quella con un buco nel costo. Dentro il gruppo no: se ne vanno insieme. */
+        const ids = new Set(G.dentro.map(x => x.id));
+        const fuori = G.tutte.filter(x => !ids.has(x.id) && x.righe.some(r => r && r.t === "dis" && ids.has(Number(r.id))));
+        if (fuori.length) throw new DB.Rifiuto(409, "alcune distinte del gruppo sono ingredienti di: "
+          + fuori.map(x => x.nome).sort((a, b) => a.localeCompare(b, "it")).join(", ") + ". Toglile prima da lì.");
+        await cli.query("DELETE FROM distinta WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, [...ids]]);
+        for (const x of G.dentro)
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "distinta", chiave: "distinta:" + x.id,
+            etichetta: x.nome + " (gruppo " + (pulisciGruppo(x.sezione) || "senza gruppo") + ")", campi: null });
+        n = G.dentro.length;
+      });
+    } catch (e) {
+      if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+      if (SENZA_TABELLA(e)) return male(503, MSG_SCHEMA);
+      console.error("foodcost DELETE gruppo:", e && e.message);
+      return male(502, "cancellazione non riuscita: il gruppo è ancora lì");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, cancellate: n }));
+  }
+
   /* ---- DELETE: una distinta ---- */
   if (req.method === "DELETE") {
     const id = idDi(u.searchParams.get("id"));
@@ -199,7 +251,44 @@ module.exports = async function foodcost(req, res) {
   let corpo;
   try { corpo = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
   if (!corpo || typeof corpo !== "object" || Array.isArray(corpo)) return male(400, "body non valido");
-  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva");
+
+  /* ---- POST gruppo: nome ed emoji del gruppo, su tutte le sue distinte (D-120) ---- */
+  if (corpo.azione === "gruppo") {
+    const da = typeof corpo.da === "string" ? corpo.da : corpo.da == null ? "" : null;
+    const a = typeof corpo.a === "string" ? pulisciGruppo(corpo.a) : null;
+    if (da == null || da.length > 60 || CTRL.test(da)) return male(400, "'da': il gruppo di partenza non è valido");
+    const e = testo(a, "nome del gruppo", 60, true);
+    if (e) return male(400, e);
+    if (!chiaveGruppo(a)) return male(400, "il gruppo ha bisogno di un nome, non solo dell'emoji");
+    let righe;
+    try {
+      righe = await DB.transazione(p, async (cli) => {
+        const G = await delGruppo(cli, tenant, da, true);
+        if (!G.dentro.length) throw new DB.Rifiuto(404, "nel gruppo non c'è nessuna distinta: forse è stato cambiato da un altro dispositivo");
+        const cambia = G.dentro.filter(x => pulisciGruppo(x.sezione) !== a);
+        if (!cambia.length) return [];
+        const r = await cli.query(
+          `UPDATE distinta SET sezione=$3, versione=versione+1, modificato=clock_timestamp(), modificato_da=$4
+            WHERE tenant_id=$1 AND id = ANY($2::bigint[]) RETURNING ${COL}`,
+          [tenant, cambia.map(x => x.id), a, acc.sess.utente]);
+        /* una riga sola nel registro: e' un gesto solo, su tutto il gruppo */
+        const prima = [...new Set(cambia.map(x => pulisciGruppo(x.sezione) || "(senza gruppo)"))].join(", ");
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: "modifica", entita: "distinta", chiave: "gruppo:" + chiaveGruppo(a),
+          etichetta: "Gruppo " + a + " · " + cambia.length + (cambia.length === 1 ? " distinta" : " distinte"),
+          campi: AUD.delta({ sezione: prima }, { sezione: a }) });
+        return r.rows;
+      });
+    } catch (err) {
+      if (err instanceof DB.Rifiuto) return male(err.codice, err.message);
+      if (SENZA_TABELLA(err)) return male(503, MSG_SCHEMA);
+      console.error("foodcost POST gruppo:", err && err.message);
+      return male(502, "non salvato: il gruppo è com'era");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, distinte: righe.map(distOut) }));
+  }
+
+  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva o gruppo");
 
   const id = corpo.id == null ? null : idDi(corpo.id);
   if (corpo.id != null && !id) return male(400, "'id' non valido");
@@ -267,3 +356,4 @@ function leggiBody(req) {
 
 module.exports.distintaDa = distintaDa;
 module.exports.righeDa = righeDa;
+module.exports.chiaveGruppo = chiaveGruppo;

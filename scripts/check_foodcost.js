@@ -254,6 +254,27 @@ async function provaApi(DB) {
   ok(r.status === 409 && /Pizza margherita/.test(r.json.errore), "una distinta usata come ingrediente non si cancella, e si dice dove sta («" + (r.json && r.json.errore) + "»)");
   ok((await chiama("DELETE", "/api/foodcost?id=abc")).status === 400, "DELETE senza id: 400");
 
+  /* gruppi (D-120): nome ed emoji su tutto il gruppo, cestino del gruppo */
+  await errore({ azione: "gruppo", da: "pizze", a: "🍕" }, 400, "gruppo con la sola emoji");
+  await errore({ azione: "gruppo", da: "pizze", a: "x".repeat(61) }, 400, "nome del gruppo oltre 60 caratteri");
+  await errore({ azione: "gruppo", da: "Nessuno", a: "Altro" }, 404, "gruppo che non c'e'");
+  const nAu = (await audit()).length;
+  r = await chiama("POST", "/api/foodcost", { azione: "gruppo", da: "PIZZE", a: "  🍕   Pizze " });
+  au = await audit();
+  ok(r.status === 200 && r.json.distinte.length === 1 && r.json.distinte[0].sezione === "🍕 Pizze" && r.json.distinte[0].versione === 5
+    && au.length === nAu + 1 && au[nAu].chiave === "gruppo:pizze" && au[nAu].campi.sezione.da === "Pizze" && au[nAu].campi.sezione.a === "🍕 Pizze",
+    "rinomina: «Pizze» (scritto PIZZE, a meno di maiuscole) → «🍕 Pizze», versione su, una riga sola nel registro");
+  r = await chiama("POST", "/api/foodcost", { azione: "gruppo", da: "pizze", a: "🍕 Pizze" });
+  ok(r.status === 200 && !r.json.distinte.length && (await audit()).length === nAu + 1, "la chiave non guarda l'emoji: rinominare uguale non cambia niente e non scrive");
+  r = await chiama("DELETE", "/api/foodcost?gruppo=");
+  ok(r.status === 409 && /Pizza margherita/.test(r.json.errore), "cestino di «senza gruppo»: l'Impasto e' ingrediente della margherita (fuori), non si cancella");
+  await chiama("POST", "/api/foodcost", S({ nome: "Spritz", sezione: "Bar", prezzo: 6 }));
+  r = await chiama("DELETE", "/api/foodcost?gruppo=" + encodeURIComponent("🍹 BAR"));
+  au = await audit();
+  ok(r.status === 200 && r.json.cancellate === 1 && au[au.length - 1].azione === "cancella" && au[au.length - 1].etichetta === "Spritz (gruppo Bar)",
+    "cestino del gruppo «Bar» (chiesto come «🍹 BAR»): 1 distinta cancellata, col gruppo nel registro");
+  ok((await chiama("DELETE", "/api/foodcost?gruppo=Bar")).status === 404, "il gruppo vuoto: 404");
+
   /* altro tenant: invisibile e intoccabile */
   await pg.query("INSERT INTO distinta (tenant_id, nome) VALUES ('altro', 'Pizza margherita')");
   const ALT = Number((await pg.query("SELECT id FROM distinta WHERE tenant_id='altro'")).rows[0].id);
@@ -326,7 +347,7 @@ async function provaConti(F) {
   ok(vicino(c.tot, TOT_M, 1e-9) && M2(c.tot) === "1.70" && vicino(c.netto, 6.3636) && M2(c.molt) === "4.13" && M2(c.fc) === "26.64",
     "i conti del foglio: costo 1,70 · netto 6,36 · moltiplicatore 4,13 · food cost 26,64% (" + c.fc.toFixed(3) + "%)");
   ok(vicino(c.righe[2].costo, 0.7889, 1e-4) && c.righe[4].costo === 0.0075, "lo scarto divide: mozzarella 7,10 × 0,1 / 0,9 = 0,79; basilico 0,0075");
-  ok(vicino(c.minimo, 1.6955 / 0.3 * 1.1), "il prezzo minimo per il 30%: costo / 0,30 × IVA");
+  ok(c.minimo === undefined, "nessun «prezzo minimo» legato a una soglia fissa: il metro e' la media del menu");
   /* il file .xlsx */
   const bx = await F.daFile(xlsx(), "ricette.xlsx");
   ok(bx.length === 3 && bx.map(b => b.nome).join() === "MARGHERITA,MARINARA,DIAVOLA", ".xlsx: tre ricette da due fogli, una sotto l'altra nel secondo");
@@ -335,6 +356,16 @@ async function provaConti(F) {
   const ag = bx[1].righe.find(r => r.nome === "AGLIO");
   ok(ag && ag.scarto === 10 && vicino(F.calcola(F.daBlocco(bx[1])).tot, 0.9, 0.006), ".xlsx: scarto scritto come 10% (0,1) letto come 10, costo della Marinara 0,90 come nel foglio");
   ok(bx[2].righe.length === 4 && bx[2].prezzo === 8 && !bx[1].righe.some(r => r.nome === "DIAVOLA"), ".xlsx: il nome della ricetta sotto non diventa un ingrediente di quella sopra");
+  /* il gruppo: il titolo del file, o il nome del foglio quando e' suo */
+  const bg = await F.daFile(xlsx(), "PIZZE.xlsx");
+  ok(bg[0].gruppo === "PIZZE" && bg[1].gruppo === "Rosse" && bg[2].gruppo === "Rosse",
+    "gruppo: il titolo del file («PIZZE.xlsx» → PIZZE) per il foglio che porta il nome della ricetta, «Rosse» per il foglio con due ricette");
+  ok((await F.daFile(ods(), "food_cost_antipasti.ods"))[0].gruppo === "food cost antipasti", "«Foglio1» non e' un gruppo: vale il titolo del file");
+  ok(F.chiaveGruppo("🍕 Pizze") === "pizze" && F.chiaveGruppo("  PIZZE ") === "pizze" && F.chiaveGruppo("🇮🇹 Pizze  bianche") === "pizze bianche"
+    && F.chiaveGruppo("2026 Menu") === "2026 menu", "chiave del gruppo: senza emoji, maiuscole e spazi (i numeri restano)");
+  const HS = require(path.join(ROOT, "api", "_rotte", "foodcost.js"));
+  const campioni = ["🍕 Pizze", "PIZZE", "  pizze ", "🍹🍸 Bar", "👨‍🍳 Cucina", "2026 Menu", "", "Senza emoji"];
+  ok(campioni.every(x => HS.chiaveGruppo(x) === F.chiaveGruppo(x)), "la chiave del gruppo e' la stessa nel client e nel server");
   /* il file .ods */
   const bo = await F.daFile(ods(), "ricette.ods");
   ok(bo.length === 1 && bo[0].nome === "MARGHERITA" && bo[0].righe.length === 5 && vicino(F.calcola(F.daBlocco(bo[0])).fc, FC_M, 1e-9),
@@ -432,7 +463,9 @@ async function provaVista(DB) {
   const c = F.calcola(F.stato().ed);
   ok(txt($("#fc-k-netto")) === M.eur(7 / 1.1, 2) && txt($("#fc-k-molt")) === M.num(7 / c.unita, 2) && txt($("#fc-k-fc")) === M.pct(c.fc, 2),
     "prezzo 7: netto " + txt($("#fc-k-netto")) + ", moltiplicatore " + txt($("#fc-k-molt")) + ", food cost " + txt($("#fc-k-fc")));
-  ok($("#fc-k-fc-c").className.indexOf("fc-" + (c.fc > 35 ? "a" : c.fc > 30 ? "m" : "g")) > 0, "il riquadro del food cost prende il colore della fascia");
+  ok(!/fc-[agm]\b/.test($("#fc-k-fc-c").className) && /la media del menu arriva con almeno due piatti/.test(txt($("#fc-k-fc-s")))
+    && !/30%|35%|obiettivo/.test(txt($("#fc-root"))),
+    "un piatto solo col prezzo: nessun colore e nessuna soglia inventata, si dice che la media arriva col secondo");
   await attendi(1000);
   const ultimo = post()[post().length - 1].corpo;
   ok(ultimo.prezzo === 7 && ultimo.righe.length === 3 && ultimo.righe[0].forn === mozz.forn && ultimo.righe[0].desc === mozz.desc
@@ -448,20 +481,84 @@ async function provaVista(DB) {
   const riga = $$("#fc-lista tr.fc-apri")[0];
   ok(riga && /Pizza margherita/.test(txt(riga)) && txt(riga).indexOf(M.pct(F.calcola(F.stato().srv.lista[0]).fc, 2)) >= 0,
     "nell'elenco: la distinta col suo food cost");
-  ok(/Distinte/.test(txt($("#fc-root .grid"))) && /Food cost medio/.test(txt($("#fc-root .grid"))), "in cima i riquadri: distinte, food cost medio, sopra il 35%, da completare");
+  const kpi = txt($("#fc-root .grid"));
+  ok(/Distinte/.test(kpi) && /Food cost medio/.test(kpi) && /Sopra la media/.test(kpi) && !/35/.test(kpi),
+    "in cima i riquadri: distinte, food cost medio, sopra la media (nessun 35%), da completare");
+  ok(/Senza gruppo/.test(txt($("#fc-lista tr.fc-grp"))), "una distinta senza gruppo sta sotto «Senza gruppo»");
 
-  /* ---- l'import dal foglio, incollato ---- */
+  /* ---- l'import dal foglio, incollato, nel gruppo scritto a mano ---- */
   fc("importa").click();
   scrivi($("#fc-imp-t"), TSV);
   await attendi(300);
   ok(/1 ricetta trovata/.test(txt($("#fc-imp"))) && /✓ come nel foglio/.test(txt($("#fc-imp"))) && /26,64%/.test(txt($("#fc-imp"))),
     "incollate le celle: 1 ricetta trovata, costo «✓ come nel foglio», food cost 26,64%");
+  ok(/senza gruppo/.test(txt($("#fc-imp-g-0"))), "incollate, non hanno un titolo di file: senza gruppo finche' non lo si scrive");
+  $("#fc-imp-g").focus();
+  scrivi($("#fc-imp-g"), "PIZZE");
+  await attendi(300);
+  ok(txt($("#fc-imp-g-0")) === "PIZZE" && D.activeElement === $("#fc-imp-g"), "scritto il gruppo, l'anteprima lo mostra (e il campo non perde il cursore)");
   fc("imp-vai").click();
   await attendi(80);
   const imp = F.stato().srv.lista.find(d => d.nome === "MARGHERITA");
-  ok(imp && imp.righe.length === 5 && imp.righe.every(r => r.t === "man" && r.um === "KG" && r.u === "g") && imp.righe[2].scarto === 10 && imp.prezzo === 7,
-    "importata: 5 ingredienti a mano al kg, in grammi, scarto e prezzo dal foglio");
+  ok(imp && imp.righe.length === 5 && imp.righe.every(r => r.t === "man" && r.um === "KG" && r.u === "g") && imp.righe[2].scarto === 10 && imp.prezzo === 7
+    && imp.sezione === "PIZZE", "importata nel gruppo PIZZE: 5 ingredienti a mano al kg, in grammi, scarto e prezzo dal foglio");
   ok(!$("#fc-imp .fc-imp") && /Importata 1 distinta/.test(txt($("#fc-root"))), "il pannello si chiude e dice quante");
+  /* due piatti col prezzo: c'e' la media, ed e' lei la soglia */
+  const mm = F.mediaMenu(), fcP = F.calcola(F.stato().srv.lista.find(d => d.nome === "Pizza margherita")).fc;
+  ok(vicino(mm.media, (fcP + FC_M) / 2, 1e-9) && txt($$("#fc-root .grid .card")[1].querySelector(".val")) === M.pct(mm.media, 1),
+    "food cost medio = media dei due piatti (" + M.pct(mm.media, 1) + ")");
+  const sopra = [fcP, FC_M].filter(v => v > mm.media).length;
+  ok(txt($$("#fc-root .grid .card")[2].querySelector(".val")) === String(sopra), "«Sopra la media»: " + sopra);
+  const pillM = $$("#fc-lista tr.fc-apri").find(t => /MARGHERITA/.test(txt(t))).querySelector(".pill:last-child");
+  ok(pillM && pillM.classList.contains(FC_M > mm.media ? "a" : "g"), "il colore del food cost dice sopra (rosso) o non sopra (verde) la media");
+  ok(/PIZZE/.test(txt($$("#fc-lista tr.fc-grp")[0])) && /Senza gruppo/.test(txt($$("#fc-lista tr.fc-grp")[1])), "gruppi A→Z, «Senza gruppo» in fondo");
+
+  /* ---- ordinamento per ogni colonna ---- */
+  const ordine = () => $$("#fc-lista tr.fc-apri").map(t => txt(t.querySelector("td b")));
+  for (const [k, lab] of [["nome", "Distinta"], ["costo", "Costo ricetta"], ["prezzo", "Prezzo vendita"], ["molt", "Moltiplicatore"], ["fc", "Food cost %"]]) {
+    const b = $("[data-fc='ordina'][data-k='" + k + "']");
+    ok(b && txt(b).indexOf(lab) === 0, "«" + lab + "» si ordina col clic");
+  }
+  /* metto le due nello stesso gruppo per vederle ordinate fra loro */
+  for (const d of (await DB.chiama("POST", "/api/foodcost", { azione: "gruppo", da: "", a: "PIZZE" })).json.distinte)
+    Object.assign(F.stato().srv.lista.find(x => x.id === d.id), d);
+  w.MEDUZA_RENDER();
+  await attendi(30);
+  $("[data-fc='ordina'][data-k='nome']").click();
+  ok(ordine().join("|") === "MARGHERITA|Pizza margherita" && $("th[aria-sort]") && $("th[aria-sort]").getAttribute("aria-sort") === "ascending",
+    "Distinta: A→Z al primo clic");
+  $("[data-fc='ordina'][data-k='nome']").click();
+  ok(ordine().join("|") === "Pizza margherita|MARGHERITA" && $("th[aria-sort]").getAttribute("aria-sort") === "descending", "...Z→A al secondo");
+  $("[data-fc='ordina'][data-k='costo']").click();
+  const costi = F.stato().srv.lista.filter(d => /argherita/i.test(d.nome)).map(d => [d.nome, F.calcola(d).unita]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  ok(ordine().join("|") === costi.join("|"), "Costo ricetta: dal più alto al primo clic");
+  $("[data-fc='ordina'][data-k='costo']").click();
+  ok(ordine().join("|") === costi.slice().reverse().join("|"), "...dal più basso al secondo");
+  ok(JSON.parse(w.localStorage.getItem("meduza.foodcost.ordine")).k === "costo", "l'ordine lo ricorda il browser");
+  cambia($("#fc-ord-m"), "fc:-1");
+  ok($("[data-fc='ordina'][data-k='fc']").classList.contains("on"), "sul telefono l'ordine si sceglie dalla tendina, con lo stesso effetto");
+
+  /* ---- nome ed emoji del gruppo ---- */
+  $("#fc-lista tr.fc-grp [data-fc='rinomina-gruppo']").click();
+  ok(!!$("#fc-rin-n") && $("#fc-rin-n").value === "PIZZE" && D.activeElement === $("#fc-rin-n"), "la matita apre nome ed emoji del gruppo, col cursore sul nome");
+  /* (il selettore di jsdom non regge le emoji dentro un attributo: si cerca dal dataset) */
+  $$("[data-fc='emoji']").find(b => b.dataset.e === "🍕").click();
+  ok($$("[data-fc='emoji']").find(b => b.dataset.e === "🍕").classList.contains("on") && txt($(".fc-rin-e")) === "🍕", "scelta l'emoji, si vede accanto al nome");
+  scrivi($("#fc-rin-n"), "Pizze");
+  tasto($("#fc-rin-n"), "Enter");
+  await attendi(80);
+  ok(F.stato().srv.lista.filter(d => /argherita/i.test(d.nome)).every(d => d.sezione === "🍕 Pizze") && /🍕 Pizze/.test(txt($("#fc-lista tr.fc-grp")))
+    && /Gruppo «🍕 Pizze» salvato/.test(txt($("#fc-root"))), "Invio: tutte le distinte del gruppo passano a «🍕 Pizze»");
+  /* un foglio nuovo che dice «pizze» entra nello stesso gruppo, con l'emoji */
+  fc("importa").click();
+  scrivi($("#fc-imp-t"), TSV.replace("MARGHERITA", "MARINARA"));
+  await attendi(300);
+  scrivi($("#fc-imp-g"), "pizze");
+  await attendi(300);
+  ok(txt($("#fc-imp-g-0")) === "🍕 Pizze", "un gruppo scritto «pizze» si riconosce: «🍕 Pizze», non un gruppo gemello");
+  fc("imp-vai").click();
+  await attendi(80);
+  ok(F.stato().srv.lista.find(d => d.nome === "MARINARA").sezione === "🍕 Pizze" && $$("#fc-lista tr.fc-grp").length === 1, "importata nel gruppo con l'emoji, un gruppo solo");
   fc("importa").click();
   scrivi($("#fc-imp-t"), TSV);
   await attendi(300);
@@ -565,6 +662,26 @@ async function provaVista(DB) {
   await attendi(60);
   ok(/è un ingrediente di: MARGHERITA/.test(txt($("#fc-stato"))), "l'IMPASTO usato nella MARGHERITA non si elimina, e si dice perché");
   fc("indietro").click();
+
+  /* ---- il cestino del gruppo ---- */
+  for (const nome of ["Spritz", "Negroni"])
+    F.stato().srv.lista.push((await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome, sezione: "🍹 Bar", prezzo: 8,
+      righe: [{ t: "man", nome: "Bitter", um: "LT", p: 15, q: 40, u: "g" }] })).json.distinta);
+  w.MEDUZA_RENDER();
+  await attendi(30);
+  const grBar = $$("#fc-lista tr.fc-grp").find(t => /🍹 Bar/.test(txt(t)));
+  ok(grBar && /2 distinte/.test(txt(grBar)) && grBar.querySelector("[data-fc='elimina-gruppo'] svg"), "il gruppo «🍹 Bar» ha il suo cestino");
+  /* l'IMPASTO (senza gruppo) e' un ingrediente della MARGHERITA (🍕 Pizze): il suo gruppo non si cancella */
+  $$("#fc-lista tr.fc-grp").find(t => /Senza gruppo/.test(txt(t))).querySelector("[data-fc='elimina-gruppo']").click();
+  await attendi(60);
+  ok(/non eliminato: alcune distinte del gruppo sono ingredienti di: MARGHERITA/.test(txt($("#fc-root")))
+    && F.stato().srv.lista.some(d => d.nome === "IMPASTO"), "un gruppo con un ingrediente usato fuori non si cancella, e si dice da chi");
+  $$("#fc-lista tr.fc-grp").find(t => /🍹 Bar/.test(txt(t))).querySelector("[data-fc='elimina-gruppo']").click();
+  await attendi(60);
+  const dopo = (await DB.chiama("GET", "/api/foodcost")).json.distinte;
+  ok(!dopo.some(d => /Bar/.test(d.sezione || "")) && !F.stato().srv.lista.some(d => d.nome === "Spritz")
+    && /Gruppo «🍹 Bar» eliminato: 2 distinte/.test(txt($("#fc-root"))) && !$$("#fc-lista tr.fc-grp").some(t => /Bar/.test(txt(t))),
+    "cestino: il gruppo e le sue 2 distinte se ne vanno, e lo si dice");
 
   /* ---- tabella assente ---- */
   await DB.pg.exec("DROP TABLE distinta");
