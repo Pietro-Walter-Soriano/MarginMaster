@@ -296,11 +296,24 @@ w.addEventListener("load", async () => {
   ok(!!sch, "clic sul nome: si apre la scheda dell'articolo");
 
   /* 9. la scheda dell'articolo: prezzi contro l'automatico, e «Vedi in Alert prezzi» */
-  const testoS = sch ? sch.closest("div").parentElement.textContent : "";
-  ok(/Benchmark automatico 9,000 €\/KG/.test(testoS) && /in «Polpo › Senegal» fra 2 fornitori/.test(testoS)
-    && /MARE NOSTRO SRL/.test(testoS), "scheda: «Benchmark automatico 9,000 €/KG … in «Polpo › Senegal» fra 2 fornitori», con chi e quando");
-  ok(/11,500 €\s*\+27,8% sul benchmark/.test(testoS), "scheda: l'ultimo prezzo 11,50 è +27,8% sul benchmark");
-  sch.click();
+  /* D-133: il benchmark sta nella sua striscia (campo vuoto = l'automatico), la riga del minimo e' un link */
+  const strisciaB = sch ? sch.closest(".sa-pan").querySelector(".sa-bn") : null;
+  const inpS = strisciaB && strisciaB.querySelector("input[data-base-k]");
+  const linkMin = strisciaB && strisciaB.querySelector("[data-sa-min]");
+  ok(inpS && inpS.placeholder === "9,000" && /auto/.test(strisciaB.textContent)
+    && /Minimo fra 2 fornitori in «Polpo › Senegal»/.test(strisciaB.textContent) && linkMin && /MARE NOSTRO SRL/.test(linkMin.textContent),
+    "scheda: benchmark automatico 9,000 €/KG, «minimo fra 2 fornitori in «Polpo › Senegal»», con chi e quando in un link");
+  const ultS = sch ? sch.closest(".sa-pan").querySelector("[data-sa-pt='ult']") : null;
+  ok(ultS && /11,500\s€\/KG/.test(ultS.textContent) && /\+27,8%/.test(ultS.textContent), "scheda: l'ultimo prezzo 11,50 è +27,8% sul benchmark");
+  /* la riga del minimo apre la sua scheda al posto di questa */
+  if (linkMin) linkMin.click();
+  await pausa(20);
+  const schMin = D.querySelector(".sa-pan [data-alert-prod]");
+  ok(schMin && schMin.dataset.alertProd !== "POLPO VERACE SENEGAL T5" && schMin.dataset.alertForn === "MARE NOSTRO SRL",
+    "clic sulla riga del minimo: si apre la scheda dell'articolo di MARE NOSTRO SRL (" + (schMin && schMin.dataset.alertProd) + ")");
+  riga("POLPO VERACE SENEGAL T5").querySelector("[data-bn-apri]").click();
+  await pausa(20);
+  D.querySelector("[data-alert-prod='POLPO VERACE SENEGAL T5']").click();
   await pausa(60);
   const visA = sez() ? [...sez().querySelectorAll("tbody tr[data-fq]")].filter(tr => !tr.hidden) : [];
   ok(sez() && sez().open && sez().querySelector("#bn-q").value === "POLPO VERACE SENEGAL T5"

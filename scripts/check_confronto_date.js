@@ -138,8 +138,8 @@ w.addEventListener("load", () => {
   /* clic sul nome: la scheda dell'articolo, la stessa di Articoli */
   res().querySelector("th a[data-cfr-apri='1']").click();
   const sch = D.getElementById("mdz-scheda-art");
-  ok(sch && sch.style.display === "block" && /TOTANO BETA/.test(sch.textContent) && /PREZZO MASSIMO/.test(sch.textContent)
-    && /STORICO PREZZI/.test(sch.textContent), "clic sul nome: si apre la scheda dell'articolo, come in Articoli");
+  ok(sch && sch.style.display === "block" && /TOTANO BETA/.test(sch.textContent) && /Massimo/.test(sch.textContent)
+    && /Storico prezzi/.test(sch.textContent), "clic sul nome: si apre la scheda dell'articolo, come in Articoli");
   const chiudi = sch && sch.querySelector("button[id$='-close']");
   if (chiudi) chiudi.click();
   ok(sch && sch.style.display === "none", "e si chiude");

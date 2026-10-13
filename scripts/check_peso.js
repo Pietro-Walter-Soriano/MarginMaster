@@ -157,9 +157,10 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(acceso() === "KG · 2,5 kg per PZ" && tasti().some(b => tx(b) === "PZ · come in fattura"),
     "acceso «KG · 2,5 kg per PZ», accanto «PZ · come in fattura» (" + acceso() + ")");
   ok(/«2\.5K» nella descrizione/.test(tx(box())), "dice da dove viene il peso: «2.5K» nella descrizione");
-  ok(/PREZZO MINIMO €\/KG/.test(tx(scheda())) && /1,720\s€/.test(tx(scheda())), "i prezzi della scheda sono in €/KG: minimo 1,720 €");
+  const tMin = tx(scheda().querySelector("[data-sa-pt='min']"));
+  ok(/Minimo/.test(tMin) && /1,720\s€\/KG/.test(tMin), "i prezzi della scheda sono in €/KG: minimo 1,720 €/KG (" + tMin + ")");
   const inpB = scheda().querySelector("input[data-base-k]");
-  ok(inpB && inpB.value === "1,72" && /avevi scritto in €\/PZ \(4,3\)/.test(tx(scheda())),
+  ok(inpB && inpB.value === "1,72" && /Avevi scritto in €\/PZ \(4,3\)/.test(tx(scheda())),
     "il benchmark scritto prima a 4,30 €/PZ vale 1,72 €/KG, e la scheda lo dice");
   const ff = tx(scheda().querySelector("[id$='-ff']"));
   ok(/5,00\s*2,00 PZ × 2,5 kg/.test(ff), "fra le fatture: 5 kg, e sotto «2,00 PZ × 2,5 kg»");

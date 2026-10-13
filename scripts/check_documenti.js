@@ -344,7 +344,7 @@ async function provaDom() {
     && !sezR[0].querySelector(":scope > summary, .sez-f") && !D.getElementById("ar-coda"),
     "Articoli: merceologia sempre aperta e senza freccia, niente coda delle referenze");
   ok(!/Le macro sono un raggruppamento delle categorie/.test(testoR), "Articoli: niente riepilogo per macro in fondo");
-  const modaleR = D.querySelector("#s-referenze [id$='-res'][style*='position:fixed']");
+  const modaleR = D.querySelector("#s-referenze [id$='-res'].sa-ov");
   ok(modaleR && !modaleR.closest("details"), "la finestra del dettaglio articolo sta FUORI dalla sezione chiusa");
   const az = D.querySelector("#s-referenze [data-merc-sort='nome']");
   if (az) az.click();
