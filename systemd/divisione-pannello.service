@@ -1,0 +1,16 @@
+[Unit]
+Description=Divisione gestionali: pannello dati d'impresa (D-127, stdlib, porta 8788)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/pi/.openclaw/workspace-meduza
+ExecStart=/usr/bin/python3 /home/pi/.openclaw/workspace-meduza/scripts/divisione_server.py --host 0.0.0.0 --port 8788
+Restart=on-failure
+RestartSec=5
+Nice=10
+CPUWeight=20
+MemoryMax=96M
+
+[Install]
+WantedBy=default.target

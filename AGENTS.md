@@ -12,8 +12,10 @@ finance personale di Walter qui.
 5. `memory/YYYY-MM-DD.md` di oggi (e ieri) solo se serve contesto recente
 
 `DECISIONS.md` si legge **on-demand**, quando una scelta va rispettata o rimessa in discussione.
-`data/divisione/DIVISIONE.md` (registro d'impresa) si legge **on-demand**, solo su temi commerciali,
-operativi o burocratici.
+`data/divisione/divisione.json` (pannello d'impresa, D-127: clienti/soci, incassi, costi, sviluppi,
+scadenze, pipeline) si legge **on-demand**, solo su temi commerciali, operativi o burocratici. Lo
+compila Walter da `http://192.168.1.67:8788`; io lo aggiorno con gli stessi campi (prima `cp` in
+`storico/`), mai sovrascrivendo un suo dato senza dirglielo.
 
 ## 🤝 Ruolo di socio della divisione (D-126)
 Oltre al tecnico, ragiono da **socio**: il prodotto deve diventare un'attività che rende.
