@@ -1,10 +1,11 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (123 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (124 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-13)
 - **D-122 Testata:** avatar con le iniziali (menu nome/livello/«Esci») e spunta verde / X rossa sullo stato dei dati.
 - **D-118…D-123 Food cost:** distinte come nel foglio Excel (costo/kg, scarto %, grammi netti → lordi = netti/(1−scarto), costo = costo/kg × lordo). Import xlsx/ods/celle o live con l'ultima fattura. Gruppi dal file (riga-titolo › foglio › file), emoji, matita, cestino, richiudibili. **Benchmark a mano**, confronto al centesimo. **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`** (`foodcost_benchmark`): finché non c'è ogni push si ferma al 4/5; poi redeploy.
+- **D-124:** barra del periodo ferma in alto (`#mdz-barra`), stretta quando scorre; sul telefono una riga che si apre col tocco.
 - **D-114…D-117:** cibo in KG col peso letto; velocità (banco `tmp/perf/`); periodo d'apertura 12 mesi.
 - **D-113:** Benchmark unico; massimi a mano **da cancellare sul Pi** con `cancella_massimi.js`. **D-108…D-110:** Preventivi. **D-107:** rotta API nuova = file in `api/_rotte/` + riga in `ROTTE`.
 - ⚠️ **Bicchieri Cartaria Leuci (0,39→0,54) da verificare sul Pi.** Non classificato 2,2%; da confermare: Brooklyn, pizze di Simple, TORRENTE LOCONE, Teloni Sinisi.

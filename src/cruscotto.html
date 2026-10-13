@@ -1194,6 +1194,39 @@ details.lv-m>summary.mt-m:hover{box-shadow:none;filter:brightness(1.08)}
 @media (prefers-reduced-motion:reduce){
   section.on,section.on .grid>.card,.mini i,.ibar span,h1 .dot{animation:none!important}
   .card,.kpi{transition:none}.kpi:hover{transform:none}}
+
+/* ---------------------------------------------------------- BARRA DEL PERIODO FERMA (D-124)
+   Una striscia sola sotto la testata, `sticky` in cima a tutte le sezioni. Ferma in alto (classe
+   `fisso`, la mette views2.js) perde l'etichetta e stringe bottoni e campi: resta una riga di ~44 px.
+   Sul telefono e' sempre una riga col periodo scelto; il tocco apre il selettore sotto, la scelta lo
+   richiude. Sfondo quasi pieno con sfocatura: le righe che passano sotto non si leggono attraverso. */
+header{margin-bottom:0;padding-bottom:12px}
+.perbar{position:sticky;top:0;z-index:40;margin:0 -18px 18px;padding:10px 18px;
+  background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);transition:padding .15s}
+.per-sint{display:none}
+.perbar.fisso{padding:6px 18px;box-shadow:0 8px 20px -14px rgba(0,0,0,.6)}
+.perbar.fisso .per-lab{display:none}
+.perbar.fisso .seg button{padding:6px 11px;font-size:12px}
+.perbar.fisso .cal{padding:3px 6px}
+.perbar.fisso .cal input[type=date]{padding:3px 6px;font-size:12px}
+.perbar.fisso .cal button{padding:3px 8px;font-size:11.5px}
+.perbar.fisso #pernota{margin-top:3px}
+@media(max-width:640px){.perbar,.perbar.fisso{margin:0 -12px 12px;padding:6px 12px}}
+@media(max-width:860px){
+  .perbar{padding-top:6px;padding-bottom:6px}
+  .per-sint{display:flex;align-items:center;gap:8px;width:100%;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:9px 12px;color:var(--tx);font:inherit;font-size:13.5px;cursor:pointer;text-align:left;min-height:40px}
+  .per-sint-l{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.5px;flex:none}
+  .per-sint b{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .per-sint-f{width:8px;height:8px;border-right:2px solid var(--tx2);border-bottom:2px solid var(--tx2);
+    transform:rotate(45deg);transition:transform .15s;margin:0 4px 4px 0;flex:none}
+  .perbar.aperto .per-sint-f{transform:rotate(-135deg);margin:4px 4px 0 0}
+  .per-corpo{display:none}
+  .perbar.aperto .per-corpo{display:block;padding-top:8px;max-height:calc(100vh - 80px);overflow:auto}
+  .per-lab{display:none}
+  .perbar .seg button{padding:8px 6px;font-size:12.5px}
+}
 </style>
 </head>
 <body>
@@ -1236,8 +1269,22 @@ details.lv-m>summary.mt-m:hover{box-shadow:none;filter:brightness(1.08)}
       </div>
       <div class="sub" id="hsub">—</div>
     </div>
-    <div id="perbox">
-      <label class="fl2">Periodo di analisi</label>
+  </div>
+</header>
+
+<!-- LA BARRA DEL PERIODO, FERMA IN ALTO IN OGNI SEZIONE (13/10, D-124). Fuori dalla testata: uno
+     `sticky` resta fermo solo dentro il suo contenitore, e la testata se ne va scorrendo. L'id
+     `mdz-barra` e' quello che views1.js misura per mettere sotto di lei intestazioni di tabella,
+     titoli di sezione e menu laterale (era la barra di sessione, tolta con D-122). Sul computer una
+     riga sola, che si stringe quando si scorre; sul telefono una riga col periodo scelto, che si apre
+     col tocco e si richiude dopo la scelta. -->
+<div id="mdz-barra" class="perbar">
+  <div id="perbox">
+    <button type="button" id="per-sint" class="per-sint" aria-expanded="false" aria-controls="per-corpo">
+      <span class="per-sint-l">Periodo</span><b id="per-sint-t">—</b><span class="per-sint-f" aria-hidden="true"></span>
+    </button>
+    <div id="per-corpo" class="per-corpo">
+      <label class="fl2 per-lab">Periodo di analisi</label>
       <div class="perrow">
         <div class="seg" id="per"></div>
         <div class="cal" id="cal">
@@ -1252,7 +1299,7 @@ details.lv-m>summary.mt-m:hover{box-shadow:none;filter:brightness(1.08)}
       <div id="pernota"></div>
     </div>
   </div>
-</header>
+</div>
 
 <!-- STRUTTURA (10/10, D-111): menu a sinistra raggruppato per area, a destra la pagina con il
      suo titolo e la domanda a cui risponde. Prima: 17 schede in fila nella testata, nessun

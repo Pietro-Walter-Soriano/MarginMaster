@@ -295,7 +295,7 @@ function dipingiPeriodo() {
        raccontare a un cruscotto. Si spengono e dichiarano chi comanda. */
     + (cust ? " class='off'" : (M.getPer() === p.k ? " class='on'" : "")) + ">" + p.lab + "</button>").join("");
   document.querySelectorAll("#per button").forEach(b => b.onclick = () => {
-    M.setCustom(null); NOTA = ""; M.setPer(b.dataset.k); render();
+    M.setCustom(null); NOTA = ""; M.setPer(b.dataset.k); perChiudi(); render();
   });
 
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
@@ -315,13 +315,27 @@ function dipingiPeriodo() {
           + esc(dIT(cust.from)) + " \u2192 " + esc(dIT(cust.to)) + "</b> \u00b7 " + cust.gg
           + " giorni \u00b7 vale per tutte le sezioni</span>" : "");
   }
+  /* la riga del telefono (D-124): il periodo scelto, in parole e date, e l'avviso se c'e' */
+  const sint = document.getElementById("per-sint-t");
+  if (sint) {
+    const r = cust || M.range(0), p = M.PERIODI.find(x => x.k === M.getPer());
+    sint.textContent = (NOTA ? "\u26a0 " : "") + (cust ? "dal " + dIT(cust.from) + " al " + dIT(cust.to)
+      : (p ? p.lab + " \u00b7 " : "") + dIT(r.from) + " \u2192 " + dIT(r.to));
+  }
+}
+/* Aperta/chiusa sul telefono (D-124): si apre col tocco sulla riga, si richiude dopo la scelta. */
+function perChiudi() {
+  const b = document.getElementById("mdz-barra"), s = document.getElementById("per-sint");
+  if (b) b.classList.remove("aperto");
+  if (s) s.setAttribute("aria-expanded", "false");
 }
 
-function applicaCal() {
+function applicaCal(chiudi) {
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
   if (!da || !a) return;
   const msg = M.setCustom({ from: da.value, to: a.value });
   NOTA = msg || "";
+  if (!msg && chiudi === true) perChiudi();
   render();
 }
 
@@ -498,14 +512,36 @@ window.MEDUZA_NAV = function (tab, opts) {
 (function () {
   const go = document.getElementById("d-go"), clr = document.getElementById("d-clr");
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
-  if (go) go.onclick = applicaCal;
-  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; render(); };
+  /* «Applica», Invio e ✕ richiudono la barra sul telefono (D-124); la data scelta dal calendario no:
+     dopo «Da» si sceglie ancora «a» */
+  if (go) go.onclick = () => applicaCal(true);
+  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; perChiudi(); render(); };
   /* Invio applica: chi scrive una data a mano si aspetta che Invio confermi, e senza
      questo il valore resta nell'input dando l'idea di un filtro attivo che non lo e'. */
-  [da, a].forEach(el => el && el.addEventListener("keydown", e => { if (e.key === "Enter") applicaCal(); }));
+  [da, a].forEach(el => el && el.addEventListener("keydown", e => { if (e.key === "Enter") applicaCal(true); }));
   /* `change` scatta quando si sceglie dal calendario nativo: applica solo se entrambe
      le date sono piene, altrimenti a metà selezione partirebbe un render inutile. */
-  [da, a].forEach(el => el && el.addEventListener("change", () => { if (da.value && a.value) applicaCal(); }));
+  [da, a].forEach(el => el && el.addEventListener("change", () => { if (da.value && a.value) applicaCal(false); }));
+
+  /* LA BARRA DEL PERIODO (D-124). Sul telefono la riga si apre e si chiude col tocco; un tocco fuori
+     la richiude. Ferma in alto prende la classe `fisso` e si stringe: si guarda dove sta rispetto alla
+     cima della finestra, una volta per fotogramma. */
+  const barra = document.getElementById("mdz-barra"), sint = document.getElementById("per-sint");
+  if (sint && barra) sint.onclick = () => {
+    const on = !barra.classList.contains("aperto");
+    barra.classList.toggle("aperto", on);
+    sint.setAttribute("aria-expanded", on ? "true" : "false");
+  };
+  document.addEventListener("click", e => { if (barra && barra.classList.contains("aperto") && !barra.contains(e.target)) perChiudi(); });
+  let inCoda = false;
+  const fermo = () => {
+    inCoda = false;
+    if (!barra) return;
+    const f = barra.getBoundingClientRect().top <= 0.5 && window.scrollY > 0;
+    if (barra.classList.contains("fisso") !== f) barra.classList.toggle("fisso", f);
+  };
+  window.addEventListener("scroll", () => { if (!inCoda) { inCoda = true; requestAnimationFrame(fermo); } }, { passive: true });
+  fermo();
 })();
 
 /* hsub svuotato: il nome e il sottotitolo non servono */
