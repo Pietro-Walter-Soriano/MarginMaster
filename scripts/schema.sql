@@ -566,6 +566,11 @@ CREATE TABLE IF NOT EXISTS distinta (
   CHECK (resa_um IN ('PORZ', 'KG', 'LT'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS distinta_nome_uq ON distinta (tenant_id, lower(nome));
+-- L'ARCHIVIO (D-125): una distinta si disattiva senza eliminarla. `archiviata` = quando (NULL = attiva),
+-- `archiviata_da` = chi. In archivio resta tutto (si apre, si riattiva, come ingrediente costa lo stesso),
+-- ma non conta nell'elenco, nei riquadri, nel food cost medio e nel confronto col benchmark.
+ALTER TABLE distinta ADD COLUMN IF NOT EXISTS archiviata timestamptz;
+ALTER TABLE distinta ADD COLUMN IF NOT EXISTS archiviata_da text;
 
 -- IL BENCHMARK DEL FOOD COST (D-123), scelto a mano: il food cost % con cui si confronta ogni piatto
 -- (sopra = rosso), a due decimali. `gruppo` = la chiave del gruppo (nome senza emoji, minuscolo) a cui

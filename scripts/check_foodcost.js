@@ -183,12 +183,12 @@ async function apriDb() {
     try { json = testo ? JSON.parse(testo) : null; } catch (e) { json = null; }
     return { status: res.statusCode, json };
   }
-  return { pg, chiama, schema };
+  return { pg, chiama, schema, H };
 }
 
 /* ============================================================ 1. API */
 async function provaApi(DB) {
-  const { pg, chiama, schema } = DB;
+  const { pg, chiama, schema, H } = DB;
   ok(true, "schema.sql si applica due volte di seguito (idempotente)");
   const audit = async () => (await pg.query("SELECT azione, entita, chiave, etichetta, campi FROM audit WHERE entita='distinta' ORDER BY id")).rows;
   const errore = async (corpo, cod, m) => {
@@ -274,6 +274,43 @@ async function provaApi(DB) {
   ok(r.status === 200 && r.json.cancellate === 1 && au[au.length - 1].azione === "cancella" && au[au.length - 1].etichetta === "Spritz (gruppo Bar)",
     "cestino del gruppo «Bar» (chiesto come «🍹 BAR»): 1 distinta cancellata, col gruppo nel registro");
   ok((await chiama("DELETE", "/api/foodcost?gruppo=Bar")).status === 404, "il gruppo vuoto: 404");
+
+  /* l'archivio (D-125) */
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.archivio_pronto === true && r.json.distinte.every(d => d.archiviata === null), "GET: archivio pronto, nessuna in archivio");
+  const pm = r.json.distinte.find(d => d.nome === "Pizza margherita");
+  await errore({ azione: "archivia", id: pm.id }, 400, "archivia senza true/false");
+  await errore({ azione: "archivia", id: 99999, archivia: true }, 404, "archivia una distinta che non c'è");
+  r = await chiama("POST", "/api/foodcost", { azione: "archivia", id: pm.id, archivia: true });
+  const auA = (await pg.query("SELECT campi FROM audit WHERE entita='distinta' AND chiave=$1 ORDER BY id DESC LIMIT 1", ["distinta:" + pm.id])).rows[0];
+  ok(r.status === 200 && r.json.distinta.archiviata && r.json.distinta.archiviata_da === "meduza" && auA.campi.attiva.da === true && auA.campi.attiva.a === false,
+    "in archivio: quando e chi, audit «attiva: sì → no»");
+  const nA = (await pg.query("SELECT count(*)::int n FROM audit")).rows[0].n;
+  await chiama("POST", "/api/foodcost", { azione: "archivia", id: pm.id, archivia: true });
+  ok((await pg.query("SELECT count(*)::int n FROM audit")).rows[0].n === nA, "rimetterla in archivio: niente da scrivere");
+  r = await chiama("POST", "/api/foodcost", S({ nome: "pizza MARGHERITA" }));
+  ok(r.status === 409 && /in archivio: riattivala o cambia nome/.test(r.json.errore), "il nome di una distinta in archivio è occupato, e lo si dice");
+  /* il cestino del gruppo lascia le distinte in archivio */
+  await chiama("POST", "/api/foodcost", S({ nome: "Diavola", sezione: "🍕 Pizze" }));
+  r = await chiama("DELETE", "/api/foodcost?gruppo=pizze");
+  const resto = (await chiama("GET", "/api/foodcost")).json.distinte;
+  ok(r.status === 200 && r.json.cancellate === 1 && resto.some(d => d.id === pm.id) && !resto.some(d => d.nome === "Diavola"),
+    "cestino di «Pizze»: via la Diavola, la margherita in archivio resta");
+  r = await chiama("POST", "/api/foodcost", { azione: "archivia", id: pm.id, archivia: false });
+  ok(r.status === 200 && r.json.distinta.archiviata === null && r.json.distinta.archiviata_da === null, "riattivata");
+  /* prima che il Pi aggiunga la colonna: tutto il resto funziona, l'archivio no */
+  await pg.exec("ALTER TABLE distinta DROP COLUMN archiviata; ALTER TABLE distinta DROP COLUMN archiviata_da");
+  H._azzeraArchivio();
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.status === 200 && r.json.archivio_pronto === false && r.json.distinte.length > 0 && r.json.distinte.every(d => d.archiviata === null),
+    "senza la colonna: il GET funziona e dice archivio_pronto:false");
+  ok((await chiama("POST", "/api/foodcost", S({ nome: "Senza archivio" }))).status === 200, "...e si salva lo stesso");
+  r = await chiama("POST", "/api/foodcost", { azione: "archivia", id: pm.id, archivia: true });
+  ok(r.status === 503 && /archivio non c'è ancora/.test(r.json.errore), "...ma non si archivia (503 che lo dice)");
+  await pg.exec(schema);
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.archivio_pronto === true, "aggiunta la colonna, l'archivio si accende da solo alla richiesta dopo");
+  await chiama("DELETE", "/api/foodcost?id=" + r.json.distinte.find(d => d.nome === "Senza archivio").id);
   r = await chiama("POST", "/api/foodcost", { azione: "gruppo", da: "pizze", a: "🍕 " + "P".repeat(110) });
   ok(r.status === 200 && r.json.distinte[0].sezione.length > 100, "un nome di gruppo lungo (110 lettere) si salva intero");
   await chiama("POST", "/api/foodcost", { azione: "gruppo", da: "P".repeat(110), a: "🍕 Pizze" });
@@ -697,7 +734,13 @@ async function provaVista(DB) {
   fc("importa").click();
   scrivi($("#fc-imp-t"), TSV);
   await attendi(300);
-  ok(!$("#fc-imp input[data-imp='0']").checked && /c'è già una distinta con questo nome/.test(txt($("#fc-imp"))), "riincollata: c'e' gia', non spuntata");
+  /* D-125: di base si aggiunge; col nome gia' usato l'avviso, e si sceglie */
+  ok($("#fc-imp input[data-imp='0']").checked && /1 ricetta ha un nome già usato/.test(txt($("#fc-imp")))
+    && /c'è già una distinta «MARGHERITA»: cosa faccio\?/.test(txt($("#fc-imp"))) && fc("imp-vai").disabled
+    && /Scegli per 1 ricetta col nome già usato/.test(txt(fc("imp-vai"))),
+    "riincollata: spuntata (si aggiunge), ma col nome già usato l'avviso e «Importa» aspetta la scelta");
+  ok($$("#fc-imp [data-scelta='0']").map(r => r.value).join() === "sostituisci,rinomina,salta"
+    && /Aggiungi come «MARGHERITA \(2\)»/.test(txt($("#fc-imp"))), "tre strade: sostituisci, aggiungi come «MARGHERITA (2)», non importarla");
   fc("imp-chiudi").click();
 
   /* ---- la riga a mano si collega alla fattura ---- */
@@ -817,6 +860,58 @@ async function provaVista(DB) {
   ok(!dopo.some(d => /Bar/.test(d.sezione || "")) && !F.stato().srv.lista.some(d => d.nome === "Spritz")
     && /Gruppo «🍹 Bar» eliminato: 2 distinte/.test(txt($("#fc-root"))) && !$$("#fc-lista tr.fc-grp").some(t => /Bar/.test(txt(t))),
     "cestino: il gruppo e le sue 2 distinte se ne vanno, e lo si dice");
+
+  /* ---- l'archivio: disattivare senza eliminare (D-125) ---- */
+  const prima = F.mediaMenu();
+  $$("#fc-lista tr.fc-apri").find(t => /MARINARA/.test(txt(t))).click();
+  await attendi(30);
+  fc("archivia").click();
+  await attendi(80);
+  const mar = F.stato().srv.lista.find(d => d.nome === "MARINARA");
+  ok(mar && mar.archiviata && !$$("#fc-lista tr.fc-apri").some(t => /MARINARA/.test(txt(t))) && /è in archivio: la ritrovi in fondo/.test(txt($("#fc-root"))),
+    "«Disattiva»: la MARINARA esce dall'elenco (non è cancellata) e si dice dove ritrovarla");
+  ok(/Archivio/.test(txt($("#fc-archivio"))) && /1 distinta disattivata/.test(txt($("#fc-archivio"))) && /MARINARA/.test(txt($("#fc-archivio"))),
+    "in fondo, «Archivio · 1 distinta disattivata» con la MARINARA");
+  ok(F.mediaMenu().n === prima.n - 1, "in archivio non conta nel food cost medio (" + prima.n + " → " + F.mediaMenu().n + " piatti)");
+  ok((await DB.chiama("GET", "/api/foodcost")).json.distinte.find(d => d.nome === "MARINARA").archiviata, "sul server è in archivio, non cancellata");
+  /* un foglio con lo stesso nome: c'e' gia', in archivio */
+  fc("importa").click();
+  scrivi($("#fc-imp-t"), TSV.replace("MARGHERITA", "MARINARA") + "\n\n" + TSV.replace("MARGHERITA", "NAPOLI") + "\n\n" + TSV.replace("MARGHERITA", "NAPOLI"));
+  await attendi(300);
+  ok(/c'è già una distinta «MARINARA», in archivio/.test(txt($("#fc-imp"))) && /torna attiva/.test(txt($("#fc-imp")))
+    && /il nome torna due volte nel file/.test(txt($("#fc-imp"))) && /2 ricette hanno un nome già usato/.test(txt($("#fc-imp"))),
+    "anche un nome in archivio è un nome già usato; e due NAPOLI nel file: avviso su entrambe le ripetute");
+  ok($$("#fc-imp [data-scelta='2']").map(r => r.value).join() === "rinomina,salta", "la NAPOLI ripetuta: aggiungerla con un altro nome o no (non c'è niente da sostituire)");
+  const sc = (i, v) => { const r = $$("#fc-imp [data-scelta='" + i + "']").find(x => x.value === v); r.checked = true; r.dispatchEvent(new w.Event("change", { bubbles: true })); };
+  sc(0, "sostituisci");
+  ok(fc("imp-vai").disabled, "una scelta su due: «Importa» aspetta ancora");
+  sc(2, "rinomina");
+  ok(!fc("imp-vai").disabled && /Importa 3 distinte/.test(txt(fc("imp-vai"))), "scelte tutte: «Importa 3 distinte»");
+  fc("imp-vai").click();
+  await attendi(150);
+  const L = F.stato().srv.lista;
+  ok(L.find(d => d.nome === "MARINARA" && d.id === mar.id && !d.archiviata) && L.some(d => d.nome === "NAPOLI") && L.some(d => d.nome === "NAPOLI (2)")
+    && /Importate 3 distinte \(1 sostituite, 1 con un nome nuovo\)/.test(txt($("#fc-root"))),
+    "la MARINARA sostituita (stessa distinta) torna attiva; NAPOLI e «NAPOLI (2)»; il messaggio dice com'è andata");
+  /* lasciare fuori */
+  fc("importa").click();
+  scrivi($("#fc-imp-t"), TSV.replace("MARGHERITA", "NAPOLI"));
+  await attendi(300);
+  sc(0, "salta");
+  fc("imp-vai").click();
+  await attendi(80);
+  ok(F.stato().srv.lista.filter(d => /^NAPOLI/.test(d.nome)).length === 2 && /Importate 0 distinte \(1 lasciate fuori\)/.test(txt($("#fc-root"))),
+    "«Non importarla»: niente di nuovo, e lo si dice");
+  /* riattivare dall'archivio, e il cestino del gruppo che lascia l'archivio */
+  $$("#fc-lista tr.fc-apri").find(t => /NAPOLI \(2\)/.test(txt(t))).click();
+  await attendi(30);
+  fc("archivia").click();
+  await attendi(80);
+  $("#fc-archivio details").open = true;
+  $("#fc-archivio [data-fc='riattiva-id']").click();
+  await attendi(80);
+  ok(!F.stato().srv.lista.find(d => d.nome === "NAPOLI (2)").archiviata && $$("#fc-lista tr.fc-apri").some(t => /NAPOLI \(2\)/.test(txt(t)))
+    && /di nuovo attiva/.test(txt($("#fc-root"))) && !txt($("#fc-archivio")), "«Riattiva» dall'archivio: torna nell'elenco, l'archivio vuoto sparisce");
 
   /* ---- tabella assente ---- */
   await DB.pg.exec("DROP TABLE distinta");
