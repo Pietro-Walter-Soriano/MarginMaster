@@ -123,14 +123,17 @@ const attendi = ms => new Promise(f => setTimeout(f, ms));
     "solo i preparati abbattuti, dalla scadenza più recente (09/10, 08/10, 06/10), più la riga aggiunta già salvata; nessuna riga in bianco");
   ok(valore(1, 1) === "Lotto 026-05-10, BRODO" && valore(0, 1) === "Lotto 026-06-10, RAGU" && dettagli === 0,
     "identificazione: solo il lotto del preparato, niente materie prime (e nessun dettaglio chiesto al server)");
-  ok(valore(0, 3) === "09/10/2026" && valore(0, 4) === "06/10/2026", "scadenza +3 e data di abbattimento = preparazione");
+  ok(valore(0, 3) === "06/10/2026" && valore(0, 4) === "09/10/2026", "prima la data di abbattimento (= preparazione), alla sua destra la scadenza +3 (D-130)");
+  const th = [...d.querySelectorAll(".reg thead th")].map(t => t.textContent);
+  ok(th.indexOf("Data abbattimento") >= 0 && th.indexOf("Data abbattimento") + 1 === th.indexOf("Data scadenza del prodotto abbattuto"),
+    "anche le intestazioni: «Data abbattimento», poi «Data scadenza del prodotto abbattuto»");
   ok(righe().every(tr => spunta(righe().indexOf(tr)).checked) && spuntaTutte() && spuntaTutte().checked,
     "ogni riga ha la sua spunta, accesa; in testa la spunta di tutte");
   ok(valore(0, 7) === "—" && cella(0, 7).classList.contains("na") && !cella(0, 7).classList.contains("ed"), "+2: FASE 2 barrata e ferma");
   ok(valore(1, 7) === "05/10/2026" && valore(1, 8) === "17/10/2026", "-18: surgelamento e scadenza del surgelato +12");
   ok([2, 5, 6].every(j => cella(0, j).classList.contains("manca") && !valore(0, j)), "Ragù: pezzi, ora di inizio, data e ora di fine vuoti e segnati, nessun orario inventato");
   ok(valore(1, 2) === "8 vaschette" && !segno(1, 2), "quanto già salvato torna sul foglio (Brodo: «8 vaschette»), senza segno");
-  ok(valore(2, 4) === "03/10/2026" && valore(2, 5) === "10:00", "la riga aggiunta salvata torna con le sue celle");
+  ok(valore(2, 3) === "03/10/2026" && valore(2, 5) === "10:00", "la riga aggiunta salvata torna con le sue celle");
 
   /* --- salvataggio di una cella --- */
   const n0 = post().length;

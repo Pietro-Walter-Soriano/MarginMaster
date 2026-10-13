@@ -1451,8 +1451,9 @@ function stampaScheda(id) {
  * cambiando le date. */
 var ABB_COL = [
   { k: "tipo", t: "text", lab: "Tipo di prodotto" }, { k: "ident", t: "righe", lab: "Identificazione" },
-  { k: "pezzi", t: "text", lab: "N° pezzi o peso" }, { k: "scad", t: "date", lab: "Scadenza" },
-  { k: "abb", t: "date", lab: "Data abbattimento" }, { k: "ini", t: "time", lab: "Ora inizio" },
+  /* D-130 (13/10, Walter): prima la data di abbattimento, alla sua destra la scadenza */
+  { k: "pezzi", t: "text", lab: "N° pezzi o peso" }, { k: "abb", t: "date", lab: "Data abbattimento" },
+  { k: "scad", t: "date", lab: "Scadenza" }, { k: "ini", t: "time", lab: "Ora inizio" },
   { k: "fine", t: "datetime-local", lab: "Data e ora fine" },
   { k: "surg", t: "date", f2: true, lab: "Data surgelamento" }, { k: "scad2", t: "date", f2: true, lab: "Scadenza surgelato" }
 ];
@@ -1920,8 +1921,8 @@ function foglioAbbattimento(righe, dal, al, segna) {
     + "<th class='fase' style='width:13%'>FASE 1</th>"
     + "<th rowspan='2' style='width:19%'>Identificazione del prodotto abbattuto tramite fattura o documento di trasporto</th>"
     + "<th rowspan='2' style='width:8%'>N° pezzi (o peso complessivo) del prodotto abbattuto</th>"
-    + "<th rowspan='2' style='width:9%'>Data scadenza del prodotto abbattuto</th>"
     + "<th rowspan='2' style='width:9%'>Data abbattimento</th>"
+    + "<th rowspan='2' style='width:9%'>Data scadenza del prodotto abbattuto</th>"
     + "<th rowspan='2' style='width:9%'>Ora inizio abbattimento</th>"
     + "<th rowspan='2' style='width:10%'>Data e ora fine abbattimento</th>"
     + "<th class='fase' style='width:12%'>FASE 2</th>"
