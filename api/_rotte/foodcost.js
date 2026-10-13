@@ -14,6 +14,9 @@
  *        (D-123): un numero fra 0 e 100 con due decimali, o null per toglierlo. Il GET lo porta in
  *        `benchmark` ({ fc, modificato, modificato_da } o null) e dice in `benchmark_pronto` se la sua
  *        tabella c'e'.
+ * POST   body { azione: "archivia", id, archivia: true|false }  → { ok, distinta }   disattiva una distinta
+ *        (la mette in archivio: resta, non conta nei confronti) o la riattiva (D-125). Il GET porta
+ *        `archiviata`/`archiviata_da` su ogni distinta e `archivio_pronto` (la colonna c'e').
  * DELETE ?id=<id>  → { ok }   toglie una distinta, se nessun'altra la usa come ingrediente.
  * DELETE ?gruppo=<nome> → { ok, cancellate }   toglie tutte le distinte del gruppo (vuoto = quelle senza
  *        gruppo), se nessuna distinta FUORI dal gruppo ne usa una come ingrediente (D-120).
@@ -51,20 +54,34 @@ const TIPI = new Set(["acq", "man", "dis"]);
 const RESA_UM = new Set(["PORZ", "KG", "LT"]);
 /* Le colonne che escono: una sola lista, per GET e per le risposte di POST. */
 const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, modificato, modificato_da";
+/* L'ARCHIVIO (D-125) e' una colonna nuova: finche' il Pi non applica lo schema non c'e', e tutto il resto
+   deve funzionare lo stesso. Si guarda una volta per istanza se c'e'; finche' non c'e' si riguarda a ogni
+   richiesta (il Pi puo' aggiungerla in qualunque momento). */
+let ARCH = false;
+async function haArchivio(db) {
+  if (ARCH) return true;
+  try {
+    const r = await db.query("SELECT 1 FROM information_schema.columns WHERE table_name='distinta' AND column_name='archiviata'");
+    ARCH = r.rows.length > 0;
+  } catch (e) { ARCH = false; }
+  return ARCH;
+}
+const colonne = arch => COL + (arch ? ", archiviata, archiviata_da" : "");
 /* 42P01 = tabella inesistente: lo schema nuovo non e' ancora stato applicato dal Pi (D-063). */
 const SENZA_TABELLA = e => e && e.code === "42P01";
 const MSG_SCHEMA = "le distinte non si salvano ancora: manca la tabella nel database "
   + "(va creata dal Pi con sync.js --schema). Il calcolo funziona lo stesso.";
 /* La chiave del gruppo: senza l'emoji davanti, spazi ripuliti, minuscolo. Identica a quella del client. */
-const RE_EMO = /^(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}‍️⃣]+\s*)+/u;
+const RE_EMO = /^(?:[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]+\s*)+/u;
 const pulisciGruppo = s => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
 const chiaveGruppo = s => pulisciGruppo(s).replace(RE_EMO, "").trim().toLowerCase();
 /* Le distinte di un gruppo, per chiave: poche centinaia per tenant, si filtrano qui e non in SQL, dove
    togliere un'emoji sarebbe una seconda regola da tenere uguale alla prima. */
-async function delGruppo(cli, tenant, nome, perAggiornare) {
+async function delGruppo(cli, tenant, nome, perAggiornare, arch) {
   const k = chiaveGruppo(nome);
-  const r = await cli.query(`SELECT id, nome, sezione, righe FROM distinta WHERE tenant_id=$1${perAggiornare ? " FOR UPDATE" : ""}`, [tenant]);
-  const tutte = r.rows.map(x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, righe: Array.isArray(x.righe) ? x.righe : [] }));
+  const r = await cli.query(`SELECT id, nome, sezione, righe${arch ? ", archiviata" : ""} FROM distinta WHERE tenant_id=$1${perAggiornare ? " FOR UPDATE" : ""}`, [tenant]);
+  const tutte = r.rows.map(x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, righe: Array.isArray(x.righe) ? x.righe : [],
+    archiviata: !!x.archiviata }));
   return { k, tutte, dentro: tutte.filter(x => chiaveGruppo(x.sezione) === k) };
 }
 
@@ -148,7 +165,8 @@ const idDi = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n
 const numOut = v => (v == null ? null : Number(v));
 const distOut = x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, prezzo: numOut(x.prezzo),
   iva: numOut(x.iva), resa: numOut(x.resa), resa_um: x.resa_um, righe: Array.isArray(x.righe) ? x.righe : [],
-  versione: Number(x.versione), modificato: x.modificato, modificato_da: x.modificato_da });
+  versione: Number(x.versione), modificato: x.modificato, modificato_da: x.modificato_da,
+  archiviata: x.archiviata || null, archiviata_da: x.archiviata_da || null });
 /* La composizione nell'audit: leggibile da una riga («MOZZARELLA 100 g, OLIO 5 ml»), tagliata da AUD
    se lunga. Il prezzo di fattura non c'e' perche' non si salva. */
 const composizione = rr => rr.map(r => (r.nome || r.desc || "?") + (r.q != null ? " " + r.q + (r.u ? " " + r.u : "") : "")
@@ -171,12 +189,14 @@ module.exports = async function foodcost(req, res) {
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = A.tenant();
   const u = new URL(req.url, "http://x");
+  const arch = await haArchivio(p);
+  const COLX = colonne(arch);
 
   /* ---- GET: tutte le distinte ---- */
   if (req.method === "GET" || req.method === "HEAD") {
-    const fuori = { pronto: true, distinte: [] };
+    const fuori = { pronto: true, distinte: [], archivio_pronto: arch };
     try {
-      const r = await p.query(`SELECT ${COL} FROM distinta WHERE tenant_id = $1 ORDER BY lower(nome), id`, [tenant]);
+      const r = await p.query(`SELECT ${COLX} FROM distinta WHERE tenant_id = $1 ORDER BY lower(nome), id`, [tenant]);
       fuori.distinte = r.rows.map(distOut);
     } catch (e) {
       if (!SENZA_TABELLA(e)) {
@@ -207,8 +227,10 @@ module.exports = async function foodcost(req, res) {
     let n = 0;
     try {
       await DB.transazione(p, async (cli) => {
-        const G = await delGruppo(cli, tenant, g, true);
-        if (!G.dentro.length) throw new DB.Rifiuto(404, "nel gruppo non c'è nessuna distinta: forse è già stato tolto");
+        const G = await delGruppo(cli, tenant, g, true, arch);
+        /* le distinte in archivio del gruppo restano (D-125): sono state messe da parte per tenerle */
+        G.dentro = G.dentro.filter(x => !x.archiviata);
+        if (!G.dentro.length) throw new DB.Rifiuto(404, "nel gruppo non c'è nessuna distinta attiva: forse è già stato tolto");
         /* una distinta del gruppo usata come ingrediente da una FUORI dal gruppo: cancellarla lascerebbe
            quella con un buco nel costo. Dentro il gruppo no: se ne vanno insieme. */
         const ids = new Set(G.dentro.map(x => x.id));
@@ -279,13 +301,13 @@ module.exports = async function foodcost(req, res) {
     let righe;
     try {
       righe = await DB.transazione(p, async (cli) => {
-        const G = await delGruppo(cli, tenant, da, true);
+        const G = await delGruppo(cli, tenant, da, true, arch);
         if (!G.dentro.length) throw new DB.Rifiuto(404, "nel gruppo non c'è nessuna distinta: forse è stato cambiato da un altro dispositivo");
         const cambia = G.dentro.filter(x => pulisciGruppo(x.sezione) !== a);
         if (!cambia.length) return [];
         const r = await cli.query(
           `UPDATE distinta SET sezione=$3, versione=versione+1, modificato=clock_timestamp(), modificato_da=$4
-            WHERE tenant_id=$1 AND id = ANY($2::bigint[]) RETURNING ${COL}`,
+            WHERE tenant_id=$1 AND id = ANY($2::bigint[]) RETURNING ${COLX}`,
           [tenant, cambia.map(x => x.id), a, acc.sess.utente]);
         /* una riga sola nel registro: e' un gesto solo, su tutto il gruppo */
         const prima = [...new Set(cambia.map(x => pulisciGruppo(x.sezione) || "(senza gruppo)"))].join(", ");
@@ -339,7 +361,37 @@ module.exports = async function foodcost(req, res) {
     return res.end(JSON.stringify({ ok: true, benchmark: b ? { fc: Number(b.fc), modificato: b.modificato, modificato_da: b.modificato_da } : null }));
   }
 
-  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva, gruppo o benchmark");
+  /* ---- POST archivia: disattivare senza eliminare (D-125) ---- */
+  if (corpo.azione === "archivia") {
+    const id = idDi(corpo.id);
+    if (!id) return male(400, "'id' obbligatorio (un numero)");
+    if (typeof corpo.archivia !== "boolean") return male(400, "'archivia' deve essere true o false");
+    if (!arch) return male(503, "l'archivio non c'è ancora: il database va aggiornato (dal Pi con sync.js --schema)");
+    let x;
+    try {
+      x = await DB.transazione(p, async (cli) => {
+        const cur = await cli.query(`SELECT ${COLX} FROM distinta WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [tenant, id]);
+        if (!cur.rowCount) throw new DB.Rifiuto(404, "distinta non trovata: forse è stata tolta da un altro dispositivo");
+        const prima = cur.rows[0];
+        if (!!prima.archiviata === corpo.archivia) return prima;
+        const dopo = (await cli.query(
+          `UPDATE distinta SET archiviata = CASE WHEN $3 THEN clock_timestamp() ELSE NULL END,
+                  archiviata_da = CASE WHEN $3 THEN $4 ELSE NULL END
+            WHERE tenant_id=$1 AND id=$2 RETURNING ${COLX}`, [tenant, id, corpo.archivia, acc.sess.utente])).rows[0];
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: "modifica", entita: "distinta", chiave: "distinta:" + id,
+          etichetta: prima.nome, campi: AUD.delta({ attiva: !prima.archiviata }, { attiva: !corpo.archivia }) });
+        return dopo;
+      });
+    } catch (e) {
+      if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+      console.error("foodcost POST archivia:", e && e.message);
+      return male(502, "non salvato: la distinta è com'era");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, distinta: distOut(x) }));
+  }
+
+  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva, gruppo, benchmark o archivia");
 
   const id = corpo.id == null ? null : idDi(corpo.id);
   if (corpo.id != null && !id) return male(400, "'id' non valido");
@@ -353,13 +405,14 @@ module.exports = async function foodcost(req, res) {
   try {
     riga = await DB.transazione(p, async (cli) => {
       const doppio = await cli.query(
-        "SELECT id FROM distinta WHERE tenant_id=$1 AND lower(nome)=lower($2) AND ($3::bigint IS NULL OR id <> $3)",
+        `SELECT id${arch ? ", archiviata" : ""} FROM distinta WHERE tenant_id=$1 AND lower(nome)=lower($2) AND ($3::bigint IS NULL OR id <> $3)`,
         [tenant, d.nome, id]);
-      if (doppio.rowCount) throw new DB.Rifiuto(409, "c'è già una distinta che si chiama così");
+      if (doppio.rowCount) throw new DB.Rifiuto(409, "c'è già una distinta che si chiama così"
+        + (doppio.rows[0].archiviata ? " (è in archivio: riattivala o cambia nome)" : ""));
       const vals = [d.nome, d.sezione, d.prezzo, d.iva, d.resa, d.resa_um, JSON.stringify(d.righe), acc.sess.utente];
       let prima = null, x;
       if (id) {
-        const cur = await cli.query(`SELECT ${COL} FROM distinta WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [tenant, id]);
+        const cur = await cli.query(`SELECT ${COLX} FROM distinta WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [tenant, id]);
         if (!cur.rowCount) throw new DB.Rifiuto(404, "distinta non trovata: forse è stata tolta da un altro dispositivo");
         prima = distOut(cur.rows[0]);
         if (versione && versione !== prima.versione)
@@ -368,11 +421,11 @@ module.exports = async function foodcost(req, res) {
         x = (await cli.query(
           `UPDATE distinta SET nome=$3, sezione=$4, prezzo=$5, iva=$6, resa=$7, resa_um=$8, righe=$9::jsonb,
                   versione=versione+1, modificato=clock_timestamp(), modificato_da=$10
-            WHERE tenant_id=$1 AND id=$2 RETURNING ${COL}`, [tenant, id].concat(vals))).rows[0];
+            WHERE tenant_id=$1 AND id=$2 RETURNING ${COLX}`, [tenant, id].concat(vals))).rows[0];
       } else {
         x = (await cli.query(
           `INSERT INTO distinta (tenant_id, nome, sezione, prezzo, iva, resa, resa_um, righe, creato_da, modificato_da)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9) RETURNING ${COL}`, [tenant].concat(vals))).rows[0];
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9) RETURNING ${COLX}`, [tenant].concat(vals))).rows[0];
       }
       const diff = AUD.delta(prima ? perAudit(prima) : null, perAudit(d));
       if (diff || !id)
@@ -408,3 +461,5 @@ function leggiBody(req) {
 module.exports.distintaDa = distintaDa;
 module.exports.righeDa = righeDa;
 module.exports.chiaveGruppo = chiaveGruppo;
+/* per le prove: si torna a «colonna dell'archivio non vista», come un'istanza appena partita */
+module.exports._azzeraArchivio = () => { ARCH = false; };

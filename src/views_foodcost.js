@@ -180,7 +180,7 @@ const vecchio = d => !!d && D.meta && D.meta.periodo && D.meta.periodo.a
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { lista: null, pronto: true, errore: null, caricando: false, quando: 0,
-    bench: null, benchPronto: true },   // il benchmark scelto a mano (D-123) e se la sua tabella c'e'
+    bench: null, benchPronto: true, archivioPronto: false },   // il benchmark scelto a mano (D-123) e se la sua tabella c'e'
   bed: null,                 // il benchmark in modifica: { testo, errore, corso }
   vista: "elenco",
   ed: null,                  // la distinta aperta: copia di lavoro, campi numerici come li scrive la persona
@@ -214,6 +214,7 @@ function inEditor(d) {
   return { id: d.id || null, versione: d.versione || null, nome: d.nome || "", sezione: d.sezione || "",
     prezzo: inCampo(d.prezzo), iva: d.iva == null ? 10 : Number(d.iva), resa: inCampo(d.resa == null ? 1 : d.resa),
     resa_um: d.resa_um || "PORZ", modificato: d.modificato || null, modificato_da: d.modificato_da || null,
+    archiviata: d.archiviata || null, archiviata_da: d.archiviata_da || null,
     righe: (d.righe || []).map(r => {
       /* in grammi anche cio' che era scritto in kg o in ml (D-118); pezzi e porzioni restano, e la riga
          chiede di riscriverli */
@@ -281,6 +282,7 @@ function carica(forza) {
     R.pronto = j.pronto !== false;
     R.bench = j.benchmark && j.benchmark.fc > 0 ? j.benchmark : null;
     R.benchPronto = j.benchmark_pronto !== false;
+    R.archivioPronto = j.archivio_pronto === true;
     R.quando = Date.now();
     /* la distinta aperta e non toccata, salvata nel frattempo altrove: si prende quella */
     const ed = S.ed;
@@ -297,6 +299,12 @@ function carica(forza) {
     });
 }
 const lista = () => S.srv.lista || [];
+/* L'ARCHIVIO (D-125). Walter, 13/10: «permettere di disattivare (NON eliminare) il preparato, che finira' in
+   archivio». Una distinta in archivio resta com'era (si apre, si modifica, si riattiva, e se e' ingrediente
+   di un'altra continua a darle il suo costo), ma non sta nell'elenco, nei riquadri, nel food cost medio, nel
+   confronto col benchmark, nei suggerimenti e nella ricerca degli ingredienti. */
+const attive = () => lista().filter(d => !d.archiviata);
+const inArchivio = () => lista().filter(d => d.archiviata);
 /* Una distinta per id: quella aperta e' la copia di lavoro (il costo segue cio' che si sta scrivendo),
    le altre come le ha il server. */
 function distintaDi(id) {
@@ -337,6 +345,7 @@ function costoRiga(rg, visti) {
       o.dist = d; o.um = umResa(d); o.p = c.unita;
       if (c.unita == null) o.problema = "la distinta non ha ancora un costo";
       else if (c.incompleta) o.avviso = "la distinta «" + d.nome + "» è incompleta";
+      else if (d.archiviata) o.avviso = "la distinta «" + d.nome + "» è in archivio: il suo costo conta lo stesso";
     }
   }
   const g = aGrammi(numIt(rg.q), rg.u), sc = numIt(rg.scarto) || 0;
@@ -380,7 +389,7 @@ function calcola(d, visti) {
    (e una proposta per il benchmark), non una soglia. */
 function mediaMenu() {
   let s = 0, n = 0;
-  for (const d of lista()) { const c = calcola(distintaDi(d.id)); if (c.fc != null) { s += c.fc; n++; } }
+  for (const d of attive()) { const c = calcola(distintaDi(d.id)); if (c.fc != null) { s += c.fc; n++; } }
   return { n, valore: n ? s / n : null };
 }
 /* IL BENCHMARK SI SCEGLIE A MANO (D-123). Walter, 13/10: «il benchmark del food cost si sceglie a mano con
@@ -495,12 +504,12 @@ function dipingi() {
   if (!root) return;
   root.innerHTML = S.vista === "distinta" && S.ed ? htmlEditor() : htmlElenco();
   if (S.vista === "distinta" && S.ed) { dipingiRighe(); dipingiCalcoli(); dipingiStato(); dipingiSug(); }
-  else { dipingiLista(); dipingiImporta(); }
+  else { dipingiLista(); dipingiImporta(); dipingiArchivio(); }
 }
 
 /* ------------------------------------------------------------------ elenco */
 function htmlElenco() {
-  const R = S.srv, dd = lista();
+  const R = S.srv, dd = attive();
   let h = "<div class='sd'>Il costo di ogni piatto dalla sua distinta, con i conti del tuo foglio: costo al kg × grammi, "
     + "più lo scarto. I prodotti presi dalle fatture usano <b>l'ultimo prezzo pagato</b> (il periodo in alto qui non conta).</div>";
   if (!R.pronto) h += "<div class='note'>Il salvataggio delle distinte si attiva con l'aggiornamento del database. "
@@ -518,7 +527,7 @@ function htmlElenco() {
       + "SCARTO %, GRAMMI PER PORZIONE e PREZZO VENDITA, come nel foglio.</span></button>"
       + "<button type='button' class='card fc-via' data-fc='nuova'><b>Crea una distinta qui</b>"
       + "<span>Scrivi il nome del piatto, aggiungi i prodotti che compri (prodotto e fornitore) con i grammi: "
-      + "il food cost si calcola mentre scrivi.</span></button></div>");
+      + "il food cost si calcola mentre scrivi.</span></button></div>") + "<div id='fc-archivio'></div>";
   }
 
   const cc = dd.map(d => ({ d, c: calcola(d) }));
@@ -552,7 +561,7 @@ function htmlElenco() {
       [[k === "nome" ? 1 : -1], [k === "nome" ? -1 : 1]].map(([dir]) => "<option value='" + k + ":" + dir + "'"
         + (S.ord.k === k && S.ord.dir === dir ? " selected" : "") + ">" + esc(lab) + (k === "nome" ? (dir === 1 ? " A→Z" : " Z→A")
         : dir === -1 ? " dal più alto" : " dal più basso") + "</option>").join("")).join("") + "</select>"
-    + "</div><div id='fc-imp'></div><div id='fc-lista'></div></div>";
+    + "</div><div id='fc-imp'></div><div id='fc-lista'></div></div><div id='fc-archivio'></div>";
   return h;
 }
 
@@ -600,7 +609,7 @@ function salvaBenchmark(valore) {
 /* I gruppi che ci sono, A→Z per nome (senza emoji), «Senza gruppo» in fondo, ciascuno con la sua scrittura. */
 function gruppiElenco() {
   const m = new Map();
-  for (const d of lista()) {
+  for (const d of attive()) {
     const k = chiaveGruppo(d.sezione);
     if (!m.has(k)) m.set(k, { k, nome: gruppoCanonico(d.sezione) || "" });
   }
@@ -626,20 +635,20 @@ function dipingiLista() {
   const parole = piega(S.q).split(/\s+/).filter(Boolean);
   const bm = benchmark();
   /* un gruppo scelto che non c'e' piu' (rinominato altrove, cancellato): si torna a tutti */
-  if (S.dove !== "*" && !lista().some(d => chiaveGruppo(d.sezione) === S.dove)) S.dove = "*";
+  if (S.dove !== "*" && !attive().some(d => chiaveGruppo(d.sezione) === S.dove)) S.dove = "*";
   /* mentre si cerca (o si guarda un gruppo solo) i gruppi si vedono aperti; chiuderne uno vale per questa
      ricerca, e i chiusi di sempre tornano quando si smette */
   const cercando = !!parole.length || S.dove !== "*";
-  const cc = lista().filter(d => S.dove === "*" || chiaveGruppo(d.sezione) === S.dove).map(d => ({ d, c: calcola(d),
+  const cc = attive().filter(d => S.dove === "*" || chiaveGruppo(d.sezione) === S.dove).map(d => ({ d, c: calcola(d),
     q: piega([d.nome, d.sezione].concat((d.righe || []).map(r => [r.nome, r.desc, r.forn].join(" "))).join(" ")) }))
     .filter(x => parole.every(p => x.q.indexOf(p) >= 0));
-  if (!cc.length) { box.innerHTML = lista().length ? "<div class='sd' style='margin:10px 0'>Nessuna distinta corrisponde alla ricerca"
+  if (!cc.length) { box.innerHTML = attive().length ? "<div class='sd' style='margin:10px 0'>Nessuna distinta corrisponde alla ricerca"
     + (S.dove !== "*" ? " in questo gruppo" : "") + ".</div>" : ""; return; }
   /* PER GRUPPO (D-120): il titolo del foglio Excel (PIZZE, ANTIPASTI…). Gruppi A→Z, «Senza gruppo» in
      fondo; il conto delle distinte e' sul gruppo intero, anche con una ricerca attiva: e' quello che il
      cestino cancella. */
   const tutti = new Map();
-  for (const d of lista()) { const k = chiaveGruppo(d.sezione); tutti.set(k, (tutti.get(k) || 0) + 1); }
+  for (const d of attive()) { const k = chiaveGruppo(d.sezione); tutti.set(k, (tutti.get(k) || 0) + 1); }
   const gruppi = new Map();
   for (const x of cc) {
     const k = chiaveGruppo(x.d.sezione);
@@ -735,13 +744,13 @@ function salvaGruppo() {
 }
 /* Il cestino del gruppo: tutte le sue distinte, in una volta sola, dopo averlo chiesto. */
 function eliminaGruppo(nome) {
-  const k = chiaveGruppo(nome), dd = lista().filter(d => chiaveGruppo(d.sezione) === k);
+  const k = chiaveGruppo(nome), dd = attive().filter(d => chiaveGruppo(d.sezione) === k);
   if (!dd.length) return;
   const etich = k ? "«" + nome + "»" : "«Senza gruppo»";
   if (!window.confirm("Eliminare il gruppo " + etich + " e le sue " + dd.length + (dd.length === 1 ? " distinta" : " distinte")
     + "? Non si torna indietro.")) return;
   return api("DELETE", "?gruppo=" + encodeURIComponent(k ? nome : "")).then(j => {
-    S.srv.lista = lista().filter(d => chiaveGruppo(d.sezione) !== k);
+    S.srv.lista = lista().filter(d => d.archiviata || chiaveGruppo(d.sezione) !== k);
     if (S.chiusi.delete(k)) salvaChiusi();
     if (S.dove === k) S.dove = "*";
     const n = j && j.cancellate != null ? j.cancellate : dd.length;
@@ -757,6 +766,8 @@ function htmlEditor() {
   const rUm = RESE.find(x => x[0] === ed.resa_um) || RESE[0];
   return "<div class='fc-nav'><button type='button' class='btn fc-mini' data-fc='indietro'>← Tutte le distinte</button>"
     + "<span id='fc-stato' class='fc-stato'></span></div>"
+    + (ed.archiviata ? "<div class='note fc-arch-n'>In archivio dal " + esc(dtIT(String(ed.archiviata))) + (ed.archiviata_da ? " (" + esc(ed.archiviata_da) + ")" : "")
+      + ": non conta nell'elenco, nei riquadri né nel confronto col benchmark. <button type='button' class='btn fc-mini fc-pri' data-fc='riattiva'>Riattiva</button></div>" : "")
     + "<div class='card fc-testa'>"
     + "<input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'>"
     + "<div class='fc-testa-r'>"
@@ -789,6 +800,8 @@ function htmlEditor() {
 
     + "<div class='fc-azioni'>"
     + "<button type='button' class='btn' data-fc='duplica'>Duplica</button>"
+    + (ed.id && !ed.archiviata ? "<button type='button' class='btn' data-fc='archivia'" + (S.srv.archivioPronto ? "" : " disabled title='Si attiva dopo l’aggiornamento del database'")
+      + " title='La distinta va in archivio: resta, si riattiva quando serve'>Disattiva (in archivio)</button>" : "")
     + "<button type='button' class='btn fc-rosso' data-fc='elimina'>Elimina distinta</button></div>";
 }
 function phCerca() {
@@ -860,7 +873,7 @@ function suggerimento(rg, i) {
   const nome = String(rg.nome || "").trim();
   if (nome.length < 3) return "";
   /* una distinta che si chiama come l'ingrediente (l'IMPASTO del foglio): e' lei, col suo costo */
-  const dis = lista().find(d => d.id !== S.ed.id && piega(d.nome) === piega(nome) && !(S.ed.id && contiene(d, S.ed.id)));
+  const dis = attive().find(d => d.id !== S.ed.id && piega(d.nome) === piega(nome) && !(S.ed.id && contiene(d, S.ed.id)));
   if (dis) {
     const c = calcola(dis);
     return "↳ c'è la distinta <b>" + esc(dis.nome) + "</b>" + (c.unita != null ? " · " + eurU(c.unita, umResa(dis)) : "")
@@ -928,7 +941,7 @@ function costoDalGruppo(rg) {
   if (!ed || !mie.length) return null;
   const k = chiaveGruppo(ed.sezione), io = mie.join(" ");
   const uguali = [], simili = [];
-  for (const d of lista()) {
+  for (const d of attive()) {
     if (d.id === ed.id || chiaveGruppo(d.sezione) !== k) continue;
     for (const r of d.righe || []) {
       const nomi = [r.nome, r.t === "acq" ? r.desc : null].map(paroleNome).filter(n => n.length);
@@ -977,7 +990,7 @@ function proposte() {
   if (q.length < 2) return [];
   const ed = S.ed, parole = piega(q).split(/\s+/).filter(Boolean);
   /* le altre distinte (semilavorati: impasto, sughi), tranne questa e quelle che la contengono */
-  const dis = lista().filter(d => d.id !== ed.id && !(ed.id && contiene(d, ed.id))
+  const dis = attive().filter(d => d.id !== ed.id && !(ed.id && contiene(d, ed.id))
     && parole.every(p => piega(d.nome + " " + (d.sezione || "")).indexOf(p) >= 0))
     .slice(0, 8).map(d => ({ tipo: "dis", d }));
   const prod = cercaProdotti(q, SUG_MAX).map(s => ({ tipo: "acq", s }));
@@ -1202,6 +1215,9 @@ function aggancia(root) {
     } else if (az === "a-mano") scegli({ tipo: "man", nome: S.cerca.q.trim() });
     else if (az === "imp-chiudi") { S.imp = null; dipingi(); }
     else if (az === "ordina") cambiaOrdine(b.dataset.k);
+    else if (az === "archivia" && ed && ed.id) archivia(ed, true);
+    else if (az === "riattiva" && ed && ed.id) archivia(ed, false);
+    else if (az === "riattiva-id") { const d = lista().find(x => x.id === Number(b.dataset.id)); if (d) archivia(d, false); }
     else if (az === "bench-apri") {
       const v = benchmark();
       S.bed = { testo: v == null ? "" : M.num(v, 2), errore: null, corso: false };
@@ -1267,7 +1283,7 @@ function aggancia(root) {
   root.addEventListener("mousedown", e => { if (e.target.closest(".fc-opt")) e.preventDefault(); });
   root.addEventListener("input", e => {
     const t = e.target, ed = S.ed;
-    if (t.id === "fc-q") { S.q = t.value; S.chiusiQ = new Set(); dipingiLista(); return; }
+    if (t.id === "fc-q") { S.q = t.value; S.chiusiQ = new Set(); dipingiLista(); dipingiArchivio(); return; }
     if (t.id === "fc-rin-n" && S.rin) { S.rin.nome = t.value; return; }
     if (t.id === "fc-bench-in" && S.bed) { S.bed.testo = t.value; return; }
     if (t.id === "fc-imp-g" && S.imp) { S.imp.gruppo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(dipingiImportaGruppi, 250); return; }
@@ -1302,6 +1318,7 @@ function aggancia(root) {
     if (t.id === "fc-imp-f") { leggiFile(t.files && t.files[0]); t.value = ""; return; }
     if (t.id === "fc-ord-m") { const [k, dir] = t.value.split(":"); cambiaOrdine(k, Number(dir)); return; }
     if (t.id === "fc-dove") { S.dove = t.value === "*" ? "*" : t.value.slice(2); S.chiusiQ = new Set(); dipingiLista(); return; }
+    if (t.dataset && t.dataset.scelta != null && S.imp && S.imp.blocchi) { S.imp.blocchi[Number(t.dataset.scelta)].scelta = t.value; dipingiImporta(); return; }
     if (t.dataset && t.dataset.imp != null && S.imp && S.imp.blocchi) { S.imp.blocchi[Number(t.dataset.imp)].scegli = t.checked; dipingiImporta(); return; }
     if (!ed) return;
     /* il valore si rilegge anche qui: il riempimento automatico del browser non sempre manda «input» */
@@ -1587,14 +1604,27 @@ function dipingiImportaGruppi() {
   if (!S.imp || !S.imp.blocchi) return;
   S.imp.blocchi.forEach((x, i) => { const g = el("fc-imp-g-" + i); if (g) g.textContent = gruppoImport(x) || "senza gruppo"; });
 }
+/* DI BASE SI AGGIUNGE TUTTO (D-125). Walter, 13/10: «di base ogni prodotto aggiunto con un file si aggiunge. E
+   se il nome e' uguale? Mandi l'alert, poi il cliente sceglie». Ogni ricetta del file e' spuntata. Se il nome
+   c'e' gia' (anche in archivio) o torna due volte nel file, la riga lo dice e chiede: sostituire quella che
+   c'e', aggiungerla con un nome nuovo («MARGHERITA (2)»), o lasciarla fuori. Finche' non si sceglie per
+   tutte, «Importa» aspetta: niente si sovrascrive ne' si scarta da solo. */
 function preparaBlocchi(bb) {
   const nomi = new Map(lista().map(d => [d.nome.toLowerCase(), d]));
+  const usati = new Set(lista().map(d => d.nome.toLowerCase()).concat(bb.map(bl => String(bl.nome).slice(0, 120).toLowerCase())));
   const visti = new Set();
   return bb.map(bl => {
-    const d = daBlocco(bl), esiste = nomi.get(d.nome.toLowerCase()) || null;
-    const doppio = visti.has(d.nome.toLowerCase());
-    visti.add(d.nome.toLowerCase());
-    return { bl, d, c: calcola(d), esiste, doppio, scegli: !esiste && !doppio && d.righe.length > 0, esito: null };
+    const d = daBlocco(bl), k = d.nome.toLowerCase(), esiste = nomi.get(k) || null, doppio = visti.has(k);
+    visti.add(k);
+    const conflitto = esiste ? "esiste" : doppio ? "doppio" : null;
+    let nomeNuovo = null;
+    if (conflitto) {
+      let i = 2;
+      while (usati.has((d.nome + " (" + i + ")").toLowerCase())) i++;
+      nomeNuovo = d.nome + " (" + i + ")";
+      usati.add(nomeNuovo.toLowerCase());
+    }
+    return { bl, d, c: calcola(d), esiste, doppio, conflitto, nomeNuovo, scelta: null, scegli: d.righe.length > 0, esito: null };
   });
 }
 function leggiTesto() {
@@ -1636,31 +1666,78 @@ function dipingiImporta() {
   if (I.errore) h += "<div class='fc-msg dn'>✗ " + esc(I.errore) + "</div>";
   if (I.blocchi) {
     const n = I.blocchi.filter(x => x.scegli && !x.esito).length, md = benchmark();
+    const conf = I.blocchi.filter(x => x.scegli && !x.esito && x.conflitto), mancano = conf.filter(x => !x.scelta).length;
     const gruppi = [...new Set(lista().map(d => gruppoCanonico(d.sezione)).filter(Boolean))];
     const dalFile = [...new Set(I.blocchi.map(x => x.bl.gruppo).filter(Boolean))];
     h += "<label class='fc-campo fc-imp-gr'><span>Gruppo</span><input type='text' id='fc-imp-g' list='fc-imp-gruppi' maxlength='120' autocomplete='off'"
       + " placeholder='" + esc(dalFile.length ? "dal file: " + dalFile.join(", ") : "es. Pizze") + "' value='" + esc(I.gruppo || "") + "'></label>"
       + "<datalist id='fc-imp-gruppi'>" + gruppi.map(g => "<option value='" + esc(g) + "'>").join("") + "</datalist>"
       + "<div class='fc-imp-t'>" + M.num(I.blocchi.length) + (I.blocchi.length === 1 ? " ricetta trovata" : " ricette trovate") + "</div>"
+      + (conf.length ? "<div class='note fc-imp-alert'>⚠ <b>" + M.num(conf.length) + (conf.length === 1 ? " ricetta ha" : " ricette hanno")
+        + " un nome già usato</b> (da una distinta che c'è già, anche in archivio, o due volte nel file): per ognuna scegli se sostituire, "
+        + "aggiungere con un altro nome o lasciare fuori. Le altre si aggiungono.</div>" : "")
       + "<div class='fc-imp-l'>" + I.blocchi.map((x, i) => {
         const c = x.c, ok = x.bl.costoFile != null && Math.abs(c.tot - x.bl.costoFile) < 0.006;
-        return "<label class='fc-imp-r" + (x.scegli ? " on" : "") + "'><input type='checkbox' data-imp='" + i + "'" + (x.scegli ? " checked" : "")
+        return "<div class='fc-imp-r" + (x.scegli ? " on" : "") + (x.conflitto && x.scegli && !x.esito ? " fc-imp-conf" : "") + "'>"
+          + "<input type='checkbox' data-imp='" + i + "' aria-label='Importa " + esc(x.d.nome) + "'" + (x.scegli ? " checked" : "")
           + (x.esito || I.corso || !x.d.righe.length ? " disabled" : "") + ">"
           + "<span class='fc-imp-n'><b>" + esc(x.d.nome) + "</b> <span class='fc-sez' id='fc-imp-g-" + i + "'>" + esc(gruppoImport(x) || "senza gruppo") + "</span>"
           + "<span class='fc-sub'>" + M.num(x.d.righe.length) + " ingredienti"
           + (x.d.righe.length ? ": " + esc(x.d.righe.map(r => r.nome).slice(0, 6).join(", ")) + (x.d.righe.length > 6 ? "…" : "") : "") + "</span>"
-          + (x.esiste && !x.esito ? "<span class='fc-sub dn'>c'è già una distinta con questo nome: spuntala per sostituirla con quella del foglio</span>" : "")
-          + (x.doppio ? "<span class='fc-sub dn'>nome ripetuto nel foglio: si importa solo la prima</span>" : "")
-          + (x.esito ? "<span class='fc-sub " + (x.esito.ok ? "up" : "dn") + "'>" + (x.esito.ok ? "✓ importata" : "✗ " + esc(x.esito.msg)) + "</span>" : "")
+          + (x.conflitto && x.scegli && !x.esito ? sceltaNome(x, i) : "")
+          + (x.esito ? "<span class='fc-sub " + (x.esito.ok ? "up" : "dn") + "'>" + (x.esito.ok ? "✓ " + esc(x.esito.testo || "importata") : "✗ " + esc(x.esito.msg)) + "</span>" : "")
           + "</span><span class='fc-imp-d'>costo " + eur2(c.unita)
           + (x.bl.costoFile != null ? "<span class='fc-sub " + (ok ? "up" : "dn") + "'>" + (ok ? "✓ come nel foglio" : "⚠ nel foglio " + eur2(x.bl.costoFile)) + "</span>" : "")
-          + "</span><span class='fc-imp-d'>" + (c.prezzo != null ? eur2(c.prezzo) + " · " : "") + pillFc(c.fc, md) + "</span></label>";
+          + "</span><span class='fc-imp-d'>" + (c.prezzo != null ? eur2(c.prezzo) + " · " : "") + pillFc(c.fc, md) + "</span></div>";
       }).join("") + "</div>"
-      + "<div class='fc-barra'><button type='button' class='btn fc-pri' data-fc='imp-vai'" + (n && !I.corso ? "" : " disabled") + ">"
-      + (I.corso ? "Importo…" : "Importa " + M.num(n) + (n === 1 ? " distinta" : " distinte")) + "</button>"
+      + "<div class='fc-barra'><button type='button' class='btn fc-pri' data-fc='imp-vai'" + (n && !I.corso && !mancano ? "" : " disabled") + ">"
+      + (I.corso ? "Importo…" : mancano ? "Scegli per " + M.num(mancano) + (mancano === 1 ? " ricetta" : " ricette") + " col nome già usato"
+        : "Importa " + M.num(n) + (n === 1 ? " distinta" : " distinte")) + "</button>"
       + "<button type='button' class='btn' data-fc='imp-chiudi'>" + (I.blocchi.some(x => x.esito && x.esito.ok) ? "Chiudi" : "Annulla") + "</button></div>";
   } else h += "<div class='fc-barra'><button type='button' class='btn' data-fc='imp-chiudi'>Annulla</button></div>";
   box.innerHTML = h + "</div>";
+}
+/* ------------------------------------------------------------------ archivio (D-125) */
+/* Disattiva o riattiva. Dall'editor: disattivata, si torna all'elenco e si dice dove ritrovarla. */
+function archivia(d, si) {
+  const ed = S.ed && S.ed.id === d.id ? S.ed : null;
+  if (ed) salva();
+  return S.coda.then(() => api("POST", "", { azione: "archivia", id: d.id, archivia: si })).then(j => {
+    aggiornaLista(j.distinta);
+    if (ed && S.ed === ed) { ed.archiviata = j.distinta.archiviata; ed.archiviata_da = j.distinta.archiviata_da; }
+    S.msg = { ok: true, testo: si ? "«" + d.nome + "» è in archivio: la ritrovi in fondo, in «Archivio»." : "«" + d.nome + "» è di nuovo attiva." };
+    if (si && ed && S.ed === ed) { togliBozza(); S.ed = null; S.vista = "elenco"; S.stato = { fase: "pulita" }; }
+  }).catch(e => { S.msg = { ok: false, testo: "«" + d.nome + "» non " + (si ? "disattivata" : "riattivata") + ": " + e.message }; })
+    .then(() => dipingi());
+}
+function dipingiArchivio() {
+  const box = el("fc-archivio");
+  if (!box) return;
+  const parole = piega(S.q).split(/\s+/).filter(Boolean);
+  const aa = inArchivio().filter(d => parole.every(p => piega(d.nome + " " + (d.sezione || "")).indexOf(p) >= 0))
+    .sort((a, b) => String(b.archiviata).localeCompare(String(a.archiviata)));
+  if (!inArchivio().length) { box.innerHTML = ""; return; }
+  box.innerHTML = "<details class='card fc-blocco fc-arch'" + (S.archAperto ? " open" : "") + "><summary><b>Archivio</b> <span class='fc-sub' style='display:inline'>"
+    + M.num(inArchivio().length) + (inArchivio().length === 1 ? " distinta disattivata" : " distinte disattivate")
+    + " · non contano nell'elenco né nei confronti</span></summary>"
+    + (aa.length ? "<div class='fc-arch-l'>" + aa.map(d => "<div class='fc-arch-r'>"
+      + "<button type='button' class='fc-link fc-arch-nome' data-fc='apri' data-id='" + d.id + "'><b>" + esc(d.nome) + "</b></button>"
+      + (d.sezione ? " <span class='fc-sez'>" + esc(gruppoCanonico(d.sezione)) + "</span>" : "")
+      + "<span class='fc-sub'>in archivio dal " + esc(dtIT(String(d.archiviata))) + (d.archiviata_da ? " · " + esc(d.archiviata_da) : "") + "</span>"
+      + "<button type='button' class='btn fc-mini' data-fc='riattiva-id' data-id='" + d.id + "'>Riattiva</button></div>").join("") + "</div>"
+      : "<div class='sd' style='margin:8px 0 0'>Nessuna distinta in archivio corrisponde alla ricerca.</div>")
+    + "</details>";
+  const det = box.querySelector("details");
+  if (det) det.addEventListener("toggle", () => { S.archAperto = det.open; });
+}
+/* La scelta per una ricetta col nome gia' usato (D-125). */
+function sceltaNome(x, i) {
+  const opz = (x.conflitto === "esiste" ? [["sostituisci", "Sostituisci quella che c'è" + (x.esiste.archiviata ? " (è in archivio: torna attiva)" : "")]] : [])
+    .concat([["rinomina", "Aggiungi come «" + x.nomeNuovo + "»"], ["salta", "Non importarla"]]);
+  return "<span class='fc-sub dn'>⚠ " + (x.conflitto === "esiste" ? "c'è già una distinta «" + esc(x.esiste.nome) + "»" + (x.esiste.archiviata ? ", in archivio" : "")
+    : "il nome torna due volte nel file") + ": cosa faccio?</span><span class='fc-scelte' role='radiogroup' aria-label='Nome già usato'>"
+    + opz.map(([v, lab]) => "<label class='fc-scelta'><input type='radio' name='fc-sc-" + i + "' data-scelta='" + i + "' value='" + v + "'"
+      + (x.scelta === v ? " checked" : "") + "> " + esc(lab) + "</label>").join("") + "</span>";
 }
 /* Una alla volta, in fila: chi c'era gia' (spuntato) si riscrive al suo id. */
 function importa() {
@@ -1669,17 +1746,30 @@ function importa() {
   if (!S.srv.pronto) { I.errore = "il salvataggio delle distinte non è ancora attivo: il database va aggiornato"; dipingiImporta(); return; }
   I.corso = true;
   dipingiImporta();
-  let fatte = 0;
+  if (I.blocchi.some(x => x.scegli && !x.esito && x.conflitto && !x.scelta)) { I.corso = false; dipingiImporta(); return; }
+  const conti = { nuove: 0, sostituite: 0, rinominate: 0, saltate: 0 };
   const giro = I.blocchi.filter(x => x.scegli && !x.esito).reduce((p, x) => p.then(() => {
+    if (x.conflitto && x.scelta === "salta") { x.esito = { ok: true, testo: "lasciata fuori" }; conti.saltate++; return; }
     x.d.sezione = gruppoImport(x);
     const corpo = perServer(inEditor(x.d));
-    if (x.esiste) { corpo.id = x.esiste.id; corpo.versione = x.esiste.versione; }
-    return api("POST", "", corpo).then(j => { aggiornaLista(j.distinta); x.esito = { ok: true }; fatte++; })
-      .catch(e => { x.esito = { ok: false, msg: e.message }; });
+    const sost = x.conflitto === "esiste" && x.scelta === "sostituisci", rin = x.conflitto && x.scelta === "rinomina";
+    if (sost) { corpo.id = x.esiste.id; corpo.versione = x.esiste.versione; }
+    if (rin) corpo.nome = x.nomeNuovo;
+    return api("POST", "", corpo).then(j => {
+      aggiornaLista(j.distinta);
+      /* sostituita una distinta in archivio: torna attiva, e' quella che si e' appena scelta */
+      if (sost && x.esiste.archiviata) return api("POST", "", { azione: "archivia", id: j.distinta.id, archivia: false }).then(k => aggiornaLista(k.distinta));
+    }).then(() => {
+      x.esito = { ok: true, testo: sost ? "sostituita" : rin ? "aggiunta come «" + x.nomeNuovo + "»" : "importata" };
+      if (sost) conti.sostituite++; else if (rin) conti.rinominate++; else conti.nuove++;
+    }).catch(e => { x.esito = { ok: false, msg: e.message }; });
   }), Promise.resolve());
   return giro.then(() => {
     I.corso = false;
-    S.msg = { ok: true, testo: fatte === 1 ? "Importata 1 distinta." : "Importate " + fatte + " distinte." };
+    const fatte = conti.nuove + conti.sostituite + conti.rinominate;
+    const dett = [conti.sostituite ? conti.sostituite + " sostituite" : "", conti.rinominate ? conti.rinominate + " con un nome nuovo" : "",
+      conti.saltate ? conti.saltate + " lasciate fuori" : ""].filter(Boolean).join(", ");
+    S.msg = { ok: true, testo: (fatte === 1 ? "Importata 1 distinta" : "Importate " + fatte + " distinte") + (dett ? " (" + dett + ")." : ".") };
     if (I.blocchi.every(x => !x.scegli || (x.esito && x.esito.ok))) S.imp = null;
     dipingi();
   });

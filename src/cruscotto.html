@@ -824,6 +824,22 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
 .fc-bench-az{display:flex;flex-wrap:wrap;gap:6px}
 .fc-link-t{color:var(--acc)}
 .fc-lordo b{font-variant-numeric:tabular-nums}
+/* archivio e nomi gia' usati all'import (D-125) */
+.fc-arch>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px}
+.fc-arch>summary::-webkit-details-marker{display:none}
+.fc-arch>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);
+  transform:rotate(-45deg);transition:transform .15s;align-self:center;margin-right:4px}
+.fc-arch[open]>summary::before{transform:rotate(45deg)}
+.fc-arch-l{display:flex;flex-direction:column;margin-top:10px}
+.fc-arch-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 0;border-top:1px solid var(--riga)}
+.fc-arch-r .fc-sub{display:inline;flex:1 1 200px}
+.fc-arch-nome{font-size:13.5px;color:var(--tx)}
+.fc-arch-n{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fc-imp-conf{background:var(--sosp);border-left:3px solid var(--warn)}
+.fc-scelte{display:flex;flex-direction:column;gap:3px;margin-top:5px}
+.fc-scelta{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--tx);cursor:pointer}
+.fc-scelta input{accent-color:var(--acc)}
+.fc-imp-alert{margin:6px 0 8px}
 .fc-grp-az{display:inline-flex;gap:6px;flex:none}
 .fc-ico{background:none;border:1px solid var(--line);color:var(--tx3);border-radius:7px;width:32px;height:30px;
   display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}

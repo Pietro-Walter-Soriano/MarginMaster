@@ -329,7 +329,7 @@ const CAMPI_IT = {
   canale: "Canale", recapito: "Recapito", prodotti: "Prodotti", inviata: "Inviata (segnata a mano)",
   /* food cost (D-118): la distinta */
   foodcost: "Food cost — distinte", sezione: "Sezione del menu", iva: "IVA %", resa: "Ricetta per",
-  composizione: "Ingredienti e dosi", benchmark: "Benchmark del food cost (%)",
+  composizione: "Ingredienti e dosi", benchmark: "Benchmark del food cost (%)", attiva: "Attiva (fuori dall'archivio)",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };
 /* Etichetta e colore dell'azione: verde chi aggiunge, rosso chi toglie, neutro chi cambia. */
