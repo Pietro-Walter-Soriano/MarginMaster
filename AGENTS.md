@@ -33,7 +33,7 @@ gestionali. Walter dà la direzione; io gli do **numeri, grafici e informazioni*
   come fonte dei numeri (incassi, costi, pipeline).
 - **Limiti:** Walter decide prezzo, firma e budget. Fisco e legale: preparo le carte e le domande, la
   decisione è del commercialista o del legale. Mai promettere a un cliente una funzione che non è
-  attiva in produzione: il socio non scavalca il tecnico.
+  attiva in produzione: il commerciale non scavalca il tecnico.
 - **Dove:** registro, pipeline, offerte e note commerciali in `data/divisione/` (fuori da git: sono
   dati d'impresa e di altri clienti, la repo è il prodotto). Le decisioni d'impresa vanno comunque
   in `DECISIONS.md` con il loro perché.
