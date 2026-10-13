@@ -1,12 +1,11 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (122 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (123 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
-## Stato (2026-10-12)
-- **D-122 Testata:** via barra di sessione e banda verde. In alto a destra avatar con le iniziali (menu nome/livello/«Esci», da `gate.js`) e spunta verde / X rossa (notturno fermo ≥26 h o fatture non lette), col clic il perche'.
-- **D-118…D-121 Food cost attivo:** distinte come il foglio Excel del cliente (costo/kg · scarto % · grammi · prezzo → food cost %). Import `.xlsx`/`.ods`/celle o live col prezzo dell'ultima fattura (mai salvato). Gruppi dal titolo del file, con emoji (🍕 da sola per «pizz…»), si chiudono; soglia = food cost medio del menu; costo che manca suggerito dalla media del gruppo, solo col clic. Da fare: provare il file Excel vero.
-- **D-114:** cibo in KG col peso letto nella descrizione; Scheda › «⚖️ Unità di misura», Non classificato › «⚖️ Peso da scegliere».
-- **D-115…D-117:** velocità (banco in `tmp/perf/`; resta: rami di Articoli all'apertura, 0,9 s su telefono); periodo d'apertura 12 mesi; menu laterale richiudibile.
+## Stato (2026-10-13)
+- **D-122 Testata:** avatar con le iniziali (menu nome/livello/«Esci») e spunta verde / X rossa sullo stato dei dati.
+- **D-118…D-123 Food cost:** distinte come nel foglio Excel (costo/kg, scarto %, grammi netti → lordi = netti/(1−scarto), costo = costo/kg × lordo). Import xlsx/ods/celle o live con l'ultima fattura. Gruppi dal file (riga-titolo › foglio › file), emoji, matita, cestino, richiudibili. **Benchmark a mano**, confronto al centesimo. **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`** (`foodcost_benchmark`): finché non c'è ogni push si ferma al 4/5; poi redeploy.
+- **D-114…D-117:** cibo in KG col peso letto; velocità (banco `tmp/perf/`); periodo d'apertura 12 mesi.
 - **D-113:** Benchmark unico; massimi a mano **da cancellare sul Pi** con `cancella_massimi.js`. **D-108…D-110:** Preventivi. **D-107:** rotta API nuova = file in `api/_rotte/` + riga in `ROTTE`.
 - ⚠️ **Bicchieri Cartaria Leuci (0,39→0,54) da verificare sul Pi.** Non classificato 2,2%; da confermare: Brooklyn, pizze di Simple, TORRENTE LOCONE, Teloni Sinisi.
 - **Accessi (D-072/073/074):** LV1 dirigente, LV2/LV3 con 7 permessi. **Walter entra con `meduza`**. **Tony NON è su Neon.** ⚠️ Schede di tracciabilità prima del 30/09: date forse spostate di un giorno.
@@ -27,7 +26,7 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web.
-- **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `audit`.**
+- **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `audit`.**
 - Unità della riga: fattura → a mano (D-093) / gruppo (D-097) → KG col peso (D-114), tutto alla lettura nel client; la fattura resta su `umFatt`/`qtyFatt`/`umConv`.
 - Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto. Periodi: i giorni li conta solo `perGg()`.
 - Classificazione: macro › categoria › sottocategoria › gruppo › zona › referenza. Decide `priorita`. Zona a mano vince.

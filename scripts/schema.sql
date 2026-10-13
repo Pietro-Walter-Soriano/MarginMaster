@@ -567,4 +567,18 @@ CREATE TABLE IF NOT EXISTS distinta (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS distinta_nome_uq ON distinta (tenant_id, lower(nome));
 
+-- IL BENCHMARK DEL FOOD COST (D-123), scelto a mano: il food cost % con cui si confronta ogni piatto
+-- (sopra = rosso), a due decimali. `gruppo` = la chiave del gruppo (nome senza emoji, minuscolo) a cui
+-- vale; '' = tutto il menu, l'unico usato oggi. Nessuna riga = nessun benchmark scelto: nessun colore.
+-- INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS foodcost_benchmark (
+  tenant_id     text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  gruppo        text          NOT NULL DEFAULT '',
+  fc            numeric(6,2)  NOT NULL,
+  modificato    timestamptz   NOT NULL DEFAULT now(),
+  modificato_da text,
+  PRIMARY KEY (tenant_id, gruppo),
+  CHECK (fc > 0 AND fc <= 100)
+);
+
 COMMIT;
