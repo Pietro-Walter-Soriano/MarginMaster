@@ -82,14 +82,17 @@ w.addEventListener("load", async () => {
   const cM = mele ? mele.cells[3] : null;
   ok(cM && !cM.querySelector("input") && !cM.querySelector("button") && !/usa|media/.test(tx(cM)),
     "niente da scrivere: nessun campo, nessun «usa (media)» (" + tx(cM) + ")");
-  ok(cM && new RegExp("^2,200 € \\+46,7% ?" + dIT(FINE)).test(tx(cM)),
-    "il massimo è il prezzo più alto pagato nel periodo: 2,200 €, +46,7% sul benchmark 1,500, il " + dIT(FINE));
+  /* D-131: la data non sta più nella cella, ma nel tooltip del 📄 della fattura */
+  const fM = cM && cM.querySelector("a[data-bn-fatt]");
+  ok(cM && /^2,200 € 📄\+46,7%$/.test(tx(cM)) && fM && fM.title.indexOf(dIT(FINE)) >= 0,
+    "il massimo è il prezzo più alto pagato nel periodo: 2,200 € col 📄 della fattura del " + dIT(FINE) + ", +46,7% sotto");
   const a = cM && cM.querySelector("a[data-bn-fatt]");
   ok(a && /sdi=SDI-MELE-2/.test(a.getAttribute("href")) && a.target === "_blank", "e la fattura di quel prezzo si apre a un clic");
   ok(mele && !mele.classList.contains("rw") && !/sopra il massimo/.test(tx(mele)) && !sez().querySelector(".gapb"),
     "il massimo scritto a mano prima (2,00) non si legge più: nessun «⚠ sopra il massimo», nessun avviso");
   const pere = riga("PERE ABATE");
-  ok(pere && new RegExp("^2,000 € \\+33,3% ?" + dIT(GIORNO(1))).test(tx(pere.cells[3])),
+  const fP = pere && pere.cells[3].querySelector("a[data-bn-fatt]");
+  ok(pere && /^2,000 € 📄\+33,3%$/.test(tx(pere.cells[3])) && fP && fP.title.indexOf(dIT(GIORNO(1))) >= 0,
     "a parità vale il più recente: PERE 2,00 il " + dIT(GIORNO(1)) + " (" + tx(pere && pere.cells[3]) + ")");
   /* ordinare per «Massimo»: per quanto sta sopra il benchmark */
   sez().querySelector("thead th[data-bn-ord='3']").click();

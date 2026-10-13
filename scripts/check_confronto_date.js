@@ -107,6 +107,9 @@ w.addEventListener("load", () => {
   ok(!!cv && typeof cv.__ridisegna === "function" && w.__punti >= 6, "sotto la tabella c'è il grafico: un punto per acquisto (" + w.__punti + ")");
   ok(/ANDAMENTO DEI PREZZI/.test(res().textContent) && res().querySelectorAll("a[data-cfr-apri]").length >= 4,
     "titolo del grafico e legenda con i due articoli, cliccabili");
+  const leg = res().querySelector("[data-cfr-leg]");
+  ok(leg && cv && (leg.compareDocumentPosition(cv) & w.Node.DOCUMENT_POSITION_FOLLOWING) && leg.querySelectorAll("a[data-cfr-apri]").length >= 2,
+    "la legenda sta SOPRA il grafico (D-131)");
 
   /* D-103: la fattura di ogni prezzo */
   const fa = cella(25, 1) && cella(25, 1).querySelector("a[data-cfr-fatt]");

@@ -1414,7 +1414,7 @@ function benchDi(righe, w) {
 }
 /* Cio' che la vista scrive accanto al benchmark: quanto, da chi, quando, e contro quanti. `conv`: la riga
    del minimo era contata in un'altra unita' e il peso l'ha portata in KG (D-114), quindi si dice con che peso. */
-const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.descrizione || b.r.prodotto,
+const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.descrizione || b.r.prodotto, r: b.r,
   serie: chiaveSerie(b.r.descrizione || b.r.prodotto, b.r.fornitore, b.r.unita),
   gruppo: b.gruppo, nome: b.nome, nForn: b.forn.size, nArt: b.desc.size,
   conv: b.r.umConv !== undefined ? { da: umNorm(b.r.umConv), kg: b.r.kgU } : null });
@@ -1468,7 +1468,7 @@ function serieBench(w, baseManuale) {
     const ult = _pxPunto(rigaMediana(R.filter(r => r.data === ultD)));
     return { k: s.k, prodotto: s.prodotto, nome: s.nome, fornitore: s.fornitore, unita: s.unita,
       macro: s.macro, cat: s.cat, sub: s.sub, grp: s.grp, zona: s.zona,
-      base, manuale: man > 0, man: man > 0 ? man : null, minimo, auto, min: _pxPunto(min), ult, righe: R,
+      base, manuale: man > 0, man: man > 0 ? man : null, minimo, auto, min: Object.assign(_pxPunto(min), { r: min }), ult, righe: R,
       alto: Object.assign(_pxPunto(max), { r: max }),
       /* il minimo e' di questa stessa serie: «il tuo minimo», non un altro fornitore */
       propria: !!auto && auto.serie === s.k,

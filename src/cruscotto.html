@@ -224,6 +224,14 @@ td.p{color:var(--tx2)}
 tbody tr:nth-child(even) td{background:var(--pari)}
 tbody tr:nth-child(even):hover td{background:var(--hov)}
 .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+/* D-131: la barra di scorrimento orizzontale ferma in fondo alla finestra (views1.js); con lei la
+   barra della tabella non serve */
+.tw-barra{position:sticky;bottom:0;z-index:6;overflow-x:auto;overflow-y:hidden;height:16px;margin-top:-1px;
+  background:var(--panel);border-top:1px solid var(--line)}
+.tw-barra>div{height:1px}
+.tw-barra[hidden]{display:none}
+.tw.tw-con-barra{scrollbar-width:none}
+.tw.tw-con-barra::-webkit-scrollbar{display:none}
 
 /* Prima colonna a capo e LIMITATA su OGNI tabella, non solo su `.tal`.
    Misurato sull'elenco completo degli alert a 1400px di viewport: con `white-space:nowrap`
@@ -602,6 +610,15 @@ details.bn-cat[open]>summary{border-bottom:1px dashed var(--line)}
 .bn-cat-b{padding:8px 10px 10px}
 .bn-cat-b:empty{display:none}
 table.bn-t tr.bn-grp td{background:var(--panel);font-size:12.5px;padding-top:12px;border-top:1px solid var(--line)}
+/* D-131: colonne strette. I nomi delle colonne vanno a capo (su piu' righe, allineati in basso), e
+   nelle celle di prezzo la percentuale sta sotto l'euro */
+@media(min-width:861px){
+  table.bn-t thead th{white-space:normal;max-width:96px;line-height:1.25;vertical-align:bottom}
+  table.bn-t thead th:first-child{max-width:none}
+  table.bn-t td{padding-left:10px;padding-right:10px}
+  table.bn-t td .bn-pct{white-space:nowrap}
+  table.bn-t td .bn-da{white-space:normal;min-width:150px;max-width:200px}
+}
 table.bn-t tr.bn-tappe>td{background:var(--panel);padding:8px 12px 12px}
 table.bn-t tr.bn-piu td{background:var(--panel);font-size:12px}
 .pill.bn-mano{background:var(--acc);color:var(--su-acc,#06101d)}

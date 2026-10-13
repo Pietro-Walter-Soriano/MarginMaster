@@ -203,6 +203,69 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
   coda();
 })();
 
+/* ============ BARRA DI SCORRIMENTO ORIZZONTALE FERMA IN BASSO (D-131, richiesta del cliente) ============
+ * Una tabella piu' larga dello schermo scorre di lato (`.tw`), ma la sua barra sta in fondo alla tabella:
+ * con cento righe era cinque schermate piu' giu', e la parte destra non si raggiungeva. Ora, solo dove
+ * serve (computer, tabella piu' larga della sua colonna, sezione aperta), sotto la tabella c'e' una barra
+ * `sticky` in fondo alla finestra, legata allo scorrimento della tabella; quella nativa si nasconde.
+ * Sul telefono le tabelle diventano schede e non scorrono di lato: niente barra. */
+(function () {
+  const largo = window.matchMedia ? window.matchMedia("(min-width:861px)") : { matches: false };
+  let inCoda = false;
+  let sistema = function () {
+    inCoda = false;
+    const qui = document.querySelector("section.on");
+    if (!qui) return;
+    const tws = [...qui.querySelectorAll(".tw")];
+    /* prima tutte le misure, poi le scritture */
+    const m = tws.map(tw => ({ tw, b: tw.nextElementSibling && tw.nextElementSibling.classList.contains("tw-barra") ? tw.nextElementSibling : null,
+      serve: largo.matches && !tw.closest("details:not([open])") && tw.scrollWidth > tw.clientWidth + 1,
+      w: tw.clientWidth, sw: tw.scrollWidth }));
+    for (const x of m) {
+      if (!x.serve) {
+        if (x.b && !x.b.hidden) { x.b.hidden = true; x.tw.classList.remove("tw-con-barra"); }
+        continue;
+      }
+      let b = x.b;
+      if (!b) {
+        b = document.createElement("div");
+        b.className = "tw-barra";
+        b.appendChild(document.createElement("div"));
+        x.tw.after(b);
+        const tw = x.tw;
+        b.addEventListener("scroll", () => { if (tw.scrollLeft !== b.scrollLeft) tw.scrollLeft = b.scrollLeft; }, { passive: true });
+        tw.addEventListener("scroll", () => { if (b.scrollLeft !== tw.scrollLeft) b.scrollLeft = tw.scrollLeft; }, { passive: true });
+      }
+      if (b.hidden) b.hidden = false;
+      x.tw.classList.add("tw-con-barra");
+      if (b.style.width !== x.w + "px") b.style.width = x.w + "px";
+      if (b.firstChild.style.width !== x.sw + "px") b.firstChild.style.width = x.sw + "px";
+      if (b.scrollLeft !== x.tw.scrollLeft) b.scrollLeft = x.tw.scrollLeft;
+    }
+  };
+  function coda() { if (!inCoda) { inCoda = true; requestAnimationFrame(sistema); } }
+  /* una tabella si allarga anche senza cambiare l'albero (caratteri e emoji che arrivano dopo, una
+     colonna che si riempie): ogni .tw vista si osserva anche nelle misure */
+  const ro = window.ResizeObserver ? new ResizeObserver(coda) : null, viste = new WeakSet();
+  const osserva = () => {
+    if (!ro) return;
+    const qui = document.querySelector("section.on");
+    if (qui) for (const tw of qui.querySelectorAll(".tw")) if (!viste.has(tw)) {
+      viste.add(tw); ro.observe(tw); if (tw.firstElementChild) ro.observe(tw.firstElementChild);
+    }
+  };
+  const sistema0 = sistema;
+  sistema = function () { osserva(); sistema0(); };
+  window.addEventListener("resize", coda);
+  document.addEventListener("toggle", coda, true);
+  /* i cambi di sola riga della barra non ritoccano l'albero: niente giri a vuoto */
+  new MutationObserver(ls => { if (ls.some(l => ![...l.addedNodes].every(n => n.classList && n.classList.contains("tw-barra")))) coda(); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  if (largo.addEventListener) largo.addEventListener("change", coda);
+  coda();
+  V._barreTw = () => sistema();  // per le prove
+})();
+
 /* =============================================================== OVERVIEW */
 V.overview = function () {
   const k = M.kpis(0), p = M.kpis(1);
@@ -1413,11 +1476,16 @@ function bnTappe(s) {
 }
 function bnRiga(s) {
   const a = s.auto, plur = (n, x, y) => num(n) + " " + (n === 1 ? x : y);
+  /* D-131: la percentuale SOTTO l'euro, non accanto: la colonna resta stretta */
   const vsB = p => {
     const d = (p - s.base) / s.base * 100;
-    return Math.abs(p - s.base) <= 0.005 ? " <span class='p sm'>= benchmark</span>"
-      : " <span class='p sm'><b class='" + (d > 0 ? "dn" : "up") + "'>" + (d > 0 ? "+" : "") + num(d, 1) + "%</b></span>";
+    return Math.abs(p - s.base) <= 0.005 ? "<div class='p sm bn-pct'>= benchmark</div>"
+      : "<div class='p sm bn-pct'><b class='" + (d > 0 ? "dn" : "up") + "'>" + (d > 0 ? "+" : "") + num(d, 1) + "%</b></div>";
   };
+  /* 📄 che apre la fattura di una riga (il prezzo massimo, il valore piu' basso) */
+  const fattDi = (r, cosa) => r && r.sdi && M2.urlFattura ? " <a href='" + escA(M2.urlFattura(r.sdi, r.descrizione || r.prodotto)) + "'"
+    + " target='_blank' rel='noopener noreferrer' data-bn-fatt title='" + escA("La fattura " + cosa + (r.num ? " (n. " + r.num + ")" : "")
+      + " del " + dIT(r.data)) + "' style='text-decoration:none'>📄</a>" : "";
   /* con che cosa si confronta il valore piu' basso: la micro-categoria (e la zona), o lo stesso
      articolo da piu' fornitori */
   const conChi = !a ? ""
@@ -1425,8 +1493,11 @@ function bnRiga(s) {
     : a.nForn > 1 ? "<div class='p sm'>stesso articolo da " + num(a.nForn) + " fornitori</div>" : "";
   /* da dove viene il valore piu' basso: chi l'ha fatturato e quando; quale articolo e contro quanti
      fornitori nel tooltip, per non allargare la colonna */
-  const daDove = !a ? "minimo del " + esc(dIT(s.min.d))
-    : s.propria ? "il tuo minimo del " + esc(dIT(a.d)) : "<b>" + esc(a.f) + "</b> · " + esc(dIT(a.d));
+  /* D-131: sempre cliccabile. Il nome di chi l'ha fatturato apre la scheda di quell'articolo, 📄 la fattura */
+  const fMin = a ? a.f : s.fornitore, rMin = a ? a.r : s.min.r;
+  const daDove = (a && !s.propria ? "" : "il tuo minimo · ")
+    + "<b data-bn-min='" + escA(s.k) + "' class='bn-nome' title='" + escA("Apri la scheda dell’articolo di " + fMin) + "'>" + esc(fMin) + "</b>"
+    + " · " + esc(dIT(a ? a.d : s.min.d)) + fattDi(rMin, "del valore più basso");
   const tit = a ? " title='" + escA("Il prezzo più basso pagato nel periodo " + (a.gruppo ? "in «" + a.nome + "»" : "per questo articolo")
     + " fra " + plur(a.nForn, "fornitore", "fornitori") + (a.gruppo ? " e " + plur(a.nArt, "articolo", "articoli") : "")
     + ": " + a.desc + " di " + a.f + " il " + dIT(a.d)
@@ -1434,13 +1505,10 @@ function bnRiga(s) {
   const cBench = "<b>" + eur(s.base, 3) + "</b>"
     + (s.manuale
       ? " <span class='pill bn-mano' title='Benchmark scritto a mano in Articoli'>a mano</span>"
-        + "<div class='p sm'" + tit + ">valore più basso " + eur(s.minimo, 3) + " · " + daDove + "</div>"
-      : "<div class='p sm'" + tit + ">valore più basso · " + daDove + "</div>");
-  const rm = s.alto.r;
-  const cMax = eur(s.alto.p, 3) + vsB(s.alto.p) + "<div class='p sm'>" + esc(dIT(s.alto.d))
-    + (rm && rm.sdi && M2.urlFattura ? " <a href='" + escA(M2.urlFattura(rm.sdi, rm.descrizione || rm.prodotto)) + "'"
-      + " target='_blank' rel='noopener noreferrer' data-bn-fatt title='" + escA("La fattura di questo prezzo" + (rm.num ? " (n. " + rm.num + ")" : ""))
-      + "' style='text-decoration:none'>📄</a>" : "") + "</div>";
+        + "<div class='p sm bn-da'" + tit + ">valore più basso " + eur(s.minimo, 3) + " · " + daDove + "</div>"
+      : "<div class='p sm bn-da'" + tit + ">valore più basso · " + daDove + "</div>");
+  /* D-131: niente data, solo 📄 accanto al prezzo (la data e' nel tooltip) */
+  const cMax = eur(s.alto.p, 3) + fattDi(s.alto.r, "del prezzo massimo") + vsB(s.alto.p);
   const tp = BN.tappe.has(s.k);
   const c = [
     "<b data-bn-apri='" + escA(s.k) + "' class='bn-nome' title='Apri la scheda dell’articolo'>" + esc(s.prodotto) + "</b>"
@@ -1701,6 +1769,16 @@ function bnAggancia() {
     }
     const tu = t.closest("[data-bn-tutte]");
     if (tu) { BN.tutte.add(tu.dataset.bnTutte); bnRidisegnaCat(tu); return; }
+    /* chi ha il valore piu' basso (D-131): la scheda di quell'articolo, di quel fornitore */
+    const mi = t.closest("[data-bn-min]");
+    const sm = mi && BN_D.perK.get(mi.dataset.bnMin);
+    if (sm && window.MEDUZA_APRI_ARTICOLO) {
+      const a = sm.auto, rr = a ? a.r : sm.min.r, f = a ? a.f : sm.fornitore;
+      const apri = p => p && window.MEDUZA_APRI_ARTICOLO({ prodotto: p, fornitore: f, unita: sm.unita });
+      if (!apri(rr && rr.prodotto) && !apri(rr && rr.descrizione) && !apri(sm.nome || sm.prodotto))
+        mi.title = "Questo articolo non si trova fra gli articoli del periodo: apri la fattura col 📄";
+      return;
+    }
     /* il nome: la scheda dell'articolo, la stessa di Articoli (D-102) */
     const ap = t.closest("[data-bn-apri]");
     const s = ap && BN_D.perK.get(ap.dataset.bnApri);
@@ -2253,14 +2331,15 @@ V.alert = function () {
           + "stesso articolo. Clic su un prezzo (📄): si apre la fattura di quel giorno, con la riga evidenziata.</div>"
           + "<div style='margin:16px 0 4px;font-size:12px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
           + "ANDAMENTO DEI PREZZI · €/" + esc(r0.unita === M2.UM_ND ? "UM n.d." : r0.unita) + "</div>"
+          /* la legenda SOPRA il grafico (D-131): si legge prima di guardare le linee */
+          + "<div data-cfr-leg style='display:flex;gap:14px;flex-wrap:wrap;margin:0 0 6px;font-size:12px'>"
+          + CFR_SEL.map((s, i) => inGraf[i] && punti[i].length ? "<span>" + puntoCfr(i)
+            + "<a href='#' data-cfr-apri='" + i + "' style='color:inherit;text-decoration:underline dotted;text-underline-offset:3px'>"
+            + esc(s.prodotto) + "</a> <span class='p'>" + esc(s.fornitore) + "</span></span>" : "").join("") + "</div>"
           + "<div style='position:relative'><canvas id='" + cfrId + "-graf' style='width:100%;display:block'></canvas>"
           + "<div id='" + cfrId + "-gtt' style='display:none;position:absolute;pointer-events:none;"
           + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);border-radius:6px;padding:5px 10px;"
           + "font-size:12px;white-space:nowrap;z-index:10'></div></div>"
-          + "<div style='display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12px'>"
-          + CFR_SEL.map((s, i) => inGraf[i] && punti[i].length ? "<span>" + puntoCfr(i)
-            + "<a href='#' data-cfr-apri='" + i + "' style='color:inherit;text-decoration:underline dotted;text-underline-offset:3px'>"
-            + esc(s.prodotto) + "</a> <span class='p'>" + esc(s.fornitore) + "</span></span>" : "").join("") + "</div>"
           + (fuori.length ? "<div class='sd sm' style='margin-top:4px'>Fuori dal grafico perché in un'altra unità: "
             + fuori.map(s => "<b>" + esc(s.prodotto) + "</b> (€/" + esc(s.unita) + ")").join(", ") + ".</div>" : "")
           + "<div class='sd sm' style='margin-top:4px'>Un punto per ogni giorno d'acquisto, alla sua data vera: la "

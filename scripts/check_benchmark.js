@@ -150,7 +150,12 @@ w.addEventListener("load", async () => {
   if (bic) {
     const c = celle(bic);
     ok(/^0,390 €/.test(c[2]) && /valore più basso · il tuo minimo/.test(c[2]), "bicchieri: benchmark 0,390, il loro minimo, non il 200 cc a 0,05 (" + c[2] + ")");
-    ok(/^0,540 € \+38,5%/.test(c[3]) && /\d\d\/\d\d\/\d{4}/.test(c[3]), "massimo REALE del periodo: 0,540 (+38,5%), con la data (" + c[3] + ")");
+    const fm = bic.cells[3].querySelector("a[data-bn-fatt]");
+    ok(/^0,540 € 📄\+38,5%$/.test(c[3]) && !/\d\d\/\d\d\/\d{4}/.test(c[3]) && fm && /\d\d\/\d\d\/\d{4}/.test(fm.title),
+      "massimo REALE del periodo: 0,540, il 📄 della fattura accanto e +38,5% sotto; la data solo nel tooltip del 📄 (D-131) (" + c[3] + ")");
+    ok(bic.cells[3].querySelector("div.p.sm") && /\+38,5%/.test(bic.cells[3].querySelector("div.p.sm").textContent), "la percentuale sta sotto l'euro, su una riga sua");
+    const mn = bic.cells[2].querySelector("[data-bn-min]");
+    ok(mn && bic.cells[2].querySelector("a[data-bn-fatt]"), "il valore più basso: chi l'ha fatturato è cliccabile (scheda dell'articolo) e ha il suo 📄");
     ok(!!bic.cells[3].querySelector("a[data-bn-fatt]"), "e la fattura di quel prezzo a un clic");
     ok(/0,540 €.*\+38,5%/.test(c[4]), "ultimo 0,540, +38,5% sul benchmark (" + c[4] + ")");
     ok(/^\+150\D/.test(c[8]), "costo extra +150 € ((0,54−0,39)×1000): " + c[8]);
@@ -161,7 +166,7 @@ w.addEventListener("load", async () => {
     "anche il bicchiere da 200 cc pagato sempre uguale ha il suo benchmark: «= benchmark», costo extra 0 (" + (b200 && celle(b200)[8]) + ")");
   /* 3. prezzo anomalo: una riga come le altre */
   const tv = riga("TOVAGLIOLO 33X33");
-  ok(tv && /\+2\.?900,0%/.test(celle(tv)[4]) && /^0,600 € \+2\.?900,0%/.test(celle(tv)[3]) && !/da verificare/.test(sez().textContent),
+  ok(tv && /\+2\.?900,0%/.test(celle(tv)[4]) && /^0,600 € 📄?\+2\.?900,0%/.test(celle(tv)[3]) && !/da verificare/.test(sez().textContent),
     "0,02 -> 0,60 (+2900%): una riga come le altre, il massimo è 0,600 (" + (tv && celle(tv)[3]) + ")");
   /* «Mostra tutti» della micro-categoria */
   mat.querySelector("[data-bn-tutte]").click();
@@ -180,7 +185,7 @@ w.addEventListener("load", async () => {
     const c = celle(pb);
     ok(/^9,000 €/.test(c[2]) && /MARE NOSTRO SRL/.test(c[2]), "polpo T5: benchmark 9,000 di MARE NOSTRO, il più basso del Senegal (" + c[2] + ")");
     ok(/Polpo › Senegal · 2 fornitori/.test(c[0]), "dice con cosa si confronta: «📍 Polpo › Senegal · 2 fornitori»");
-    ok(/^11,500 € \+27,8%/.test(c[3]) && /\+27,8%/.test(c[4]) && /^\+90\D/.test(c[8]),
+    ok(/^11,500 € 📄?\+27,8%/.test(c[3]) && /\+27,8%/.test(c[4]) && /^\+90\D/.test(c[8]),
       "massimo 11,500 (+27,8%), ultimo +27,8%; costo extra (11−9)×20 + (11,5−9)×20 = +90 €: " + c[8]);
   } else ok(false, "il polpo del Senegal più caro c'è");
   const p6 = riga("POLPO SENEGAL T6 IQF");
