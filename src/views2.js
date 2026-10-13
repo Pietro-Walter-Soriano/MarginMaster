@@ -479,6 +479,8 @@ function render() {
   if (attBox) attBox.style.display = TAB === "alert" ? "" : "none";
 
   if (out.after) out.after();
+  /* la scheda dell'articolo aperta si riapre coi dati nuovi (D-134, views3.js) */
+  if (window.MEDUZA_RIAPRI_SCHEDA) window.MEDUZA_RIAPRI_SCHEDA();
 }
 window.MEDUZA_RENDER = render;
 /* Navigazione programmatica: cambia tab e ri-renderizza.

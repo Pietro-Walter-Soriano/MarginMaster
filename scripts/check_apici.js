@@ -98,6 +98,56 @@ w.addEventListener("load", async () => {
   ok(viste.length === 1 && viste[0][0] === "alert" && viste[0][1] === PROD && $("section.on").id === "s-alert",
     "...e Alert prezzi si apre cercando «" + PROD + "», non «OLIO D» (" + (viste[0] && viste[0][1]) + ")");
 
+  /* D-134: la scheda si chiude solo con la ✕. Il benchmark scritto o cancellato e il periodo cambiato
+     rifanno la pagina: la scheda resta aperta sullo stesso articolo, coi numeri nuovi. */
+  vai("referenze");
+  w.MEDUZA_APRI_ARTICOLO({ prodotto: PROD, fornitore: FORN, unita: "LT" });
+  const pan = () => [...D.querySelectorAll(".sa-ov")].filter(o => o.style.display === "block").map(o => o.querySelector(".sa-pan"))[0];
+  const inS = () => pan() && pan().querySelector("input[data-base-k]");
+  pan().parentNode.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  ok(!!pan(), "un clic fuori dal pannello non chiude la scheda");
+  inS().value = "6,10";
+  inS().dispatchEvent(new w.Event("blur"));
+  await attendi(30);
+  ok(pan() && inS() && /^6,10?$/.test(inS().value) && /a mano/.test(txt(pan().querySelector(".sa-bn")))
+    && /salvato/.test(txt(pan().querySelector(".sa-bn-st"))) && pan().classList.contains("sa-fermo"),
+    "benchmark scritto a mano: la scheda resta aperta, ferma, col valore e «a mano» (" + txt(pan() && pan().querySelector(".sa-bn")) + ")");
+  inS().value = "";
+  inS().dispatchEvent(new w.Event("blur"));
+  await attendi(30);
+  const pz = post.filter(x => /prezzi_base/.test(x.url)).pop();
+  ok(pan() && inS().value === "" && !/a mano/.test(txt(pan().querySelector(".sa-bn"))) && pz && pz.corpo.prezzi[K] === null,
+    "benchmark cancellato: si cancella sul server, la scheda resta aperta e torna l'automatico");
+  const nP = post.length;
+  inS().dispatchEvent(new w.Event("blur"));
+  await attendi(10);
+  ok(post.length === nP, "uscire dal campo senza cambiarlo non salva niente");
+  const perOn = $("#per button.on"), per = $$("#per button").find(b => b !== perOn);
+  per.click();
+  await attendi(30);
+  ok(pan() && /OLIO D/.test(txt(pan().querySelector(".sa-nome"))), "cambiato il periodo («" + txt(per) + "») la scheda resta aperta sullo stesso articolo");
+  perOn.click();
+  await attendi(30);
+  pan().querySelector("button[id$='-close']").click();
+  ok(!pan(), "la ✕ la chiude");
+  per.click();
+  await attendi(30);
+  ok(!pan(), "chiusa, un ridisegno non la riapre");
+  perOn.click();
+  await attendi(30);
+  /* aperta dall'elenco di Articoli: la sua finestra sta nella sezione, che il ridisegno ricostruisce */
+  $$("span[data-ref-k]").find(s => s.dataset.refK === K).dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await attendi(20);
+  const daArt = pan() && pan().closest("#s-referenze");
+  per.click();
+  await attendi(30);
+  ok(daArt && pan() && /OLIO D/.test(txt(pan().querySelector(".sa-nome"))) && D.body.style.overflow === "hidden"
+    && [...D.querySelectorAll(".sa-ov")].filter(o => o.style.display === "block").length === 1,
+    "aperta da Articoli e cambiato il periodo: una scheda sola, ancora aperta sullo stesso articolo");
+  pan().querySelector("button[id$='-close']").click();
+  ok(!pan() && D.body.style.overflow === "", "la ✕ la chiude e la pagina torna a scorrere");
+  perOn.click();
+
   /* Promemoria */
   vai("promemoria");
   const bS = $("[data-prm-save]"), bD = $("[data-prm-del]");

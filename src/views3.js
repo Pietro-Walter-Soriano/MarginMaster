@@ -1092,7 +1092,7 @@ function breadcrumb(x) {
     + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.grp) : "")
     + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
 }
-function schedaArticolo(x, K) {
+function schedaArticolo(x, K, fermo) {
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
   const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
@@ -1121,11 +1121,12 @@ function schedaArticolo(x, K) {
   const cu = px && M.convUnica ? M.convUnica((px.righe || []).filter(r => r.fornitore === forn0)) : null;
   let baseDa = null;
   if (B && !baseVal && cu) {
-    const vDa = B.get(x.nome + "|" + forn0 + "|" + cu.grezza) || B.get(x.nome + "|" + forn0 + "|" + cu.da);
+    const kDa = [cu.grezza, cu.da].map(u => x.nome + "|" + forn0 + "|" + u).find(k => B.get(k));
+    const vDa = kDa ? B.get(kDa) : "";
     const nDa = vDa ? parseFloat(vDa.replace(",", ".")) : 0;
     if (nDa > 0) {
       baseVal = String(Math.round(nDa / cu.kg * 1000) / 1000).replace(".", ",");
-      baseDa = { v: vDa, u: cu.da };
+      baseDa = { v: vDa, u: cu.da, k: kDa };
     }
   }
   const notaK    = cu && B && !B.getNota(baseK).length && B.getNota(x.nome + "|" + forn0 + "|" + cu.grezza).length
@@ -1220,17 +1221,25 @@ function schedaArticolo(x, K) {
   }());
   const canId    = "merc-det-" + (Math.random() * 1e9 | 0);
 
+  /* `fermo` (D-134): la stessa scheda ridisegnata coi dati nuovi, senza animazioni d'ingresso */
+  K.inner.classList.toggle("sa-fermo", !!fermo);
   K.res.style.display = "block";
   document.body.style.overflow = "hidden";
-  /* Click sul backdrop chiude la modale */
-  K.res.onclick = function (e) { if (e.target === K.res) chiudiModale(); };
-  /* ESC chiude. La scheda si ridisegna nello stesso contenitore (promemoria salvato, riga del minimo
-     aperta): quello di prima si toglie, se no ne resterebbe uno per ogni ridisegno. */
+  /* Si chiude con la ✕ (D-134, richiesta del cliente): il clic fuori dal pannello non chiude piu'.
+     Esc chiude, ma non mentre si scrive in un campo. La scheda si ridisegna nello stesso contenitore
+     (promemoria salvato, riga del minimo, ridisegno della pagina): il gestore di prima si toglie, se
+     no se ne accumulerebbe uno per volta. */
+  K.res.onclick = null;
   if (K.res._escHandler) document.removeEventListener("keydown", K.res._escHandler);
-  K.res._escHandler = function (e) { if (e.key === "Escape") chiudiModale(); };
+  K.res._escHandler = function (e) {
+    if (e.key === "Escape" && !(e.target && e.target.closest && e.target.closest("input,textarea,select"))) chiudiModale();
+  };
   document.addEventListener("keydown", K.res._escHandler);
+  /* chi e' aperto e dove si era arrivati: lo riapre MEDUZA_RIAPRI_SCHEDA dopo ogni ridisegno */
+  const aperta = _aperta = { q: { prodotto: x.nome, fornitore: forn0, unita: um0 }, x, K, y: fermo && _aperta ? _aperta.y : 0 };
+  K.res.onscroll = function () { aperta.y = K.res.scrollTop; };
 
-  function chiudiModale() { K.chiudi(); }
+  function chiudiModale() { if (_aperta === aperta) _aperta = null; K.chiudi(); }
 
   /* D-133: testata (percorso, nome, fornitore · quantita' · spesa, azioni), poi i prezzi con il
      benchmark, il grafico e subito sotto le sue fatture (un clic su un punto le apre), infine
@@ -1373,11 +1382,7 @@ function schedaArticolo(x, K) {
   /* ⚖️ Unita' di misura (D-114): dopo una scelta i numeri cambiano dappertutto, quindi si ridisegna la
      pagina e la scheda si riapre sullo stesso articolo, coi prezzi nella nuova unita' */
   const pkBox = K.inner.querySelector("[data-pk-box]");
-  if (pkBox) agganciaPeso(pkBox, pk, function () {
-    chiudiModale();
-    window.MEDUZA_RENDER();
-    if (window.MEDUZA_APRI_ARTICOLO) window.MEDUZA_APRI_ARTICOLO({ prodotto: x.nome, fornitore: forn0 });
-  });
+  if (pkBox) agganciaPeso(pkBox, pk, function () { window.MEDUZA_RENDER(); });
 
   /* «+ Preventivo»: un clic la mette nella lista, un altro la toglie; «Apri Preventivi» porta alla scheda */
   const btnPrev = K.inner.querySelector("[data-prev-add]"), btnPrevApri = K.inner.querySelector("[data-prev-apri]");
@@ -1424,16 +1429,18 @@ function schedaArticolo(x, K) {
     if (el2 && !el2._baseHooked && !el2.readOnly) {
       el2._baseHooked = true;
       const st2 = document.getElementById(inpId2 + "-st");
+      /* Uscendo dal campo si salva, solo se il valore e' cambiato. Campo vuoto = benchmark a mano
+         cancellato: torna l'automatico, il piu' basso del periodo nel suo gruppo (D-098), ricalcolato.
+         Se il valore mostrato veniva da un benchmark scritto in un'altra unita' (D-114) si cancella
+         quello, se no ricomparirebbe. Il salvataggio rifa' la pagina e la scheda si riapre da sola
+         coi numeri nuovi (D-134); l'esito si scrive accanto al campo della scheda riaperta. */
       el2.addEventListener("blur", function () {
         const v = el2.value.trim().replace(".", ",");
-        if (st2) st2.textContent = "\u231b";
-        B.salva(baseK, v, function (ok) {
-          if (st2) {
-            st2.textContent = ok ? "\u2713" : "\u26a0";
-            if (ok) setTimeout(function () { if (st2) st2.textContent = ""; }, 2000);
-          }
-          const tblInp = document.querySelector("[data-base-k='" + CSS.escape(baseK) + "']");
-          if (tblInp && tblInp !== el2) tblInp.value = el2.value;
+        if (v === String(baseVal || "").replace(".", ",")) return;
+        if (st2) st2.textContent = "⌛";
+        B.salva(!v && baseDa ? baseDa.k : baseK, v, function (ok) {
+          aperta.msg = ok ? "✓ salvato" : "⚠ non salvato";
+          if (st2) st2.textContent = aperta.msg;   // senza ridisegno (prezzo non valido, sola lettura)
         });
       });
       el2.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); el2.blur(); } });
@@ -1470,7 +1477,7 @@ function schedaArticolo(x, K) {
             if (ok) setTimeout(function () {
               if (stNota) stNota.textContent = "";
               /* Riapri pannello aggiornato */
-              schedaArticolo(x, K);
+              schedaArticolo(x, K, true);
             }, 600);
           }
         });
@@ -1503,7 +1510,7 @@ function schedaArticolo(x, K) {
         const i = parseInt(btn.dataset.notaDel, 10);
         if (!confirm("Eliminare questa voce?")) return;
         B.rimuoviNota(notaK, i, function (ok) {
-          if (ok) schedaArticolo(x, K);
+          if (ok) schedaArticolo(x, K, true);
         });
       });
     });
@@ -1634,7 +1641,7 @@ function schedaArticolo(x, K) {
     const estremi = px && px.max.p - px.min.p > 1e-9
       ? [px.max, px.min].map(q => serie.findIndex(s => s.d === q.d)).filter(i => i >= 0) : [];
     const lento = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    let a = lento ? 1 : 0, h = -1;
+    let a = lento || fermo ? 1 : 0, h = -1;
 
     const dipingi = function () {
       const e = 1 - Math.pow(1 - a, 3);                         // ease-out
@@ -1854,6 +1861,29 @@ const modaleScheda = id => "<div id='" + id + "' class='sa-ov' style='display:no
   + "<div id='" + id + "-inner' class='sa-pan' role='dialog' aria-modal='true'></div></div>";
 /* Fuori da Articoli la scheda ha un overlay suo, attaccato al body una volta sola. */
 let _ctxScheda = null;
+/* LA SCHEDA RESTA APERTA (D-134). Salvare un benchmark, cambiare il periodo o l'unita' di misura rifa'
+   la pagina (render() in views2.js): Articoli si ricostruisce e con lei la sua finestra, che spariva
+   («la finestra si chiude»). Alla fine di ogni render() si riapre la scheda che era aperta, sullo
+   stesso articolo coi numeri del periodo nuovo, allo stesso punto e senza animazioni. Si chiude solo
+   con la ✕ (o con Esc). Se nel periodo nuovo l'articolo non e' stato comprato, la scheda resta, coi
+   prezzi vuoti e il benchmark: e' la risposta giusta, non un errore. */
+let _aperta = null;
+window.MEDUZA_RIAPRI_SCHEDA = function () {
+  const a = _aperta;
+  if (!a) return;
+  /* chiusa da un'altra strada (la ricerca di Articoli la chiude scrivendo): non si riapre */
+  if (a.K.res.style.display !== "block") { _aperta = null; return; }
+  const x2 = trovaArticolo(a.q) || Object.assign({}, a.x, { tot: 0, qty: 0, prezzi: [] });
+  let K2 = a.K;
+  if (!a.K.res.isConnected) { a.K.chiudi(); K2 = contestoScheda(); }
+  schedaArticolo(x2, K2, true);
+  K2.res.scrollTop = a.y;
+  const st = a.msg && K2.inner.querySelector(".sa-bn-st");
+  if (st) {
+    st.textContent = a.msg;
+    setTimeout(function () { if (st.textContent === a.msg) st.textContent = ""; }, 2500);
+  }
+};
 function contestoScheda() {
   if (_ctxScheda && _ctxScheda.res.isConnected) return _ctxScheda;
   const id = "mdz-scheda-art";
