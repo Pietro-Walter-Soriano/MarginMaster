@@ -49,6 +49,7 @@ const K_BOZZA = "meduza.foodcost.bozza";
    rosso, alla media o sotto verde, e il prezzo che servirebbe per tornarci. Con meno di due piatti col
    prezzo una media non c'e', e nessun colore giudica niente. */
 const MAX_RIGHE = 80;
+const MAX_GRUPPO = 120;      // il nome del gruppo: il titolo del file Excel intero (D-123)
 const K_ORD = "meduza.foodcost.ordine";
 const K_CHIUSI = "meduza.foodcost.chiusi";
 /* Le colonne dell'elenco, ordinabili tutte (D-120): chiave, titolo, valore. */
@@ -79,6 +80,8 @@ function numIt(v) {
 /* Il numero rimesso in un campo: virgola, al piu' tre decimali, niente separatore delle migliaia. */
 const inCampo = n => (n == null || !isFinite(n) ? "" : String(Math.round(n * 1000) / 1000).replace(".", ","));
 const eur2 = v => (v == null ? "—" : M.eur(v, v > 0 && v < 0.01 ? 3 : 2));
+/* grammi a schermo: interi se lo sono, se no un decimale («111,1 g») */
+const gTxt = g => M.num(g, Math.abs(g - Math.round(g)) < 0.05 ? 0 : 1) + " g";
 const umTxt = um => ({ KG: "kg", LT: "l", PORZ: "porzione" }[um] || String(um || "").toLowerCase());
 const eurU = (p, um) => (p == null ? "—" : M.eur(p, p < 1 ? 3 : 2) + "/" + esc(umTxt(um)));
 
@@ -176,7 +179,9 @@ const vecchio = d => !!d && D.meta && D.meta.periodo && D.meta.periodo.a
 
 /* ------------------------------------------------------------------ stato */
 const S = {
-  srv: { lista: null, pronto: true, errore: null, caricando: false, quando: 0 },
+  srv: { lista: null, pronto: true, errore: null, caricando: false, quando: 0,
+    bench: null, benchPronto: true },   // il benchmark scelto a mano (D-123) e se la sua tabella c'e'
+  bed: null,                 // il benchmark in modifica: { testo, errore, corso }
   vista: "elenco",
   ed: null,                  // la distinta aperta: copia di lavoro, campi numerici come li scrive la persona
   stato: { fase: "pulita" }, // pulita | sporca | salvo | ok | ko | nome | schema
@@ -274,6 +279,8 @@ function carica(forza) {
   api("GET").then(j => {
     R.lista = Array.isArray(j.distinte) ? j.distinte : [];
     R.pronto = j.pronto !== false;
+    R.bench = j.benchmark && j.benchmark.fc > 0 ? j.benchmark : null;
+    R.benchPronto = j.benchmark_pronto !== false;
     R.quando = Date.now();
     /* la distinta aperta e non toccata, salvata nel frattempo altrove: si prende quella */
     const ed = S.ed;
@@ -340,7 +347,14 @@ function costoRiga(rg, visti) {
     : rg.t === "man" ? "costo al pezzo: scrivi il costo al kg"
     : "si compra a " + umTxt(o.um) + " senza peso: a grammi non si conta ancora";
   if (!o.problema && (sc < 0 || sc >= 100)) o.problema = "lo scarto va da 0 a 99%";
-  if (!o.problema) o.costo = o.p * g / 1000 / (1 - sc / 100);
+  /* GRAMMI LORDI (D-123). Walter, 13/10: «aggiungere colonna dei grammi per porzione lordo (con scarto) e
+     aggiornare il costo ricetta sulla base del lordo: dal magazzino verra' meno il peso lordo». I grammi
+     scritti sono quelli che vanno nel piatto (netti, come «GRAMMI PER PORZIONE» del foglio); il lordo e'
+     netto / (1 − scarto): 100 g di mozzarella con lo scarto del 10% sono 111,1 g presi dal magazzino. Il
+     costo e' il costo al kg × il lordo — lo stesso numero del foglio (7,10 × 0,1 / 0,9 = 0,79), ora detto
+     da dove viene. */
+  if (g != null && sc >= 0 && sc < 100) { o.netto = g; o.lordo = g / (1 - sc / 100); }
+  if (!o.problema) o.costo = o.p * o.lordo / 1000;
   /* a litri: 1 l contato come 1 kg (D-119), scritto accanto al prezzo */
   o.litri = o.um === "LT";
   return o;
@@ -362,16 +376,27 @@ function calcola(d, visti) {
     margine: netto && unita != null ? netto - unita : null,
     incompleta: righe.some(c => c.problema || c.avviso && c.dist), problemi: righe.filter(c => c.problema).length };
 }
-/* Il food cost medio dei piatti col prezzo di vendita, la distinta aperta com'e' adesso. `media` e' null
-   con meno di due piatti: con uno solo sarebbe il piatto confrontato con se stesso. */
+/* Il food cost medio dei piatti col prezzo di vendita, la distinta aperta com'e' adesso: un'informazione
+   (e una proposta per il benchmark), non una soglia. */
 function mediaMenu() {
   let s = 0, n = 0;
   for (const d of lista()) { const c = calcola(distintaDi(d.id)); if (c.fc != null) { s += c.fc; n++; } }
-  return { n, valore: n ? s / n : null, media: n >= 2 ? s / n : null };
+  return { n, valore: n ? s / n : null };
 }
-const fascia = (fc, media) => (fc == null || media == null ? "" : fc > media + 1e-9 ? "a" : "g");
-const pillFc = (fc, media) => (fc == null ? "<span class='fl'>—</span>"
-  : "<span class='pill " + fascia(fc, media) + "'>" + M.pct(fc, 2) + "</span>");
+/* IL BENCHMARK SI SCEGLIE A MANO (D-123). Walter, 13/10: «il benchmark del food cost si sceglie a mano con
+   clic, non automaticamente la media delle distinte; fissare a 2 cifre decimali il confronto benchmark vs
+   food cost attuale». Finche' nessuno lo sceglie non c'e', e nessun colore giudica. Il confronto e' fra i
+   due numeri arrotondati al centesimo di punto: 28,00% contro 28,004% e' «uguale», non «sopra». */
+const r2 = v => Math.round(v * 100) / 100;
+const benchmark = () => (S.srv.bench && S.srv.bench.fc > 0 ? r2(S.srv.bench.fc) : null);
+const fascia = (fc, b) => (fc == null || b == null ? "" : r2(fc) > b ? "a" : "g");
+const pillFc = (fc, b) => (fc == null ? "<span class='fl'>—</span>"
+  : "<span class='pill " + fascia(fc, b) + "'>" + M.pct(fc, 2) + "</span>");
+/* la distanza dal benchmark, in punti, a due decimali: «+1,23 punti», «−0,50 punti», «uguale» */
+function distanza(fc, b) {
+  const d = r2(r2(fc) - b);
+  return d === 0 ? "uguale al benchmark" : M.num(Math.abs(d), 2) + (d > 0 ? " punti sopra il benchmark" : " punti sotto il benchmark");
+}
 /* Il prezzo di vendita (IVA inclusa) che porta il piatto a quel food cost. */
 const prezzoPer = (c, fc) => (c.unita > 0 && fc > 0 ? c.unita / (fc / 100) * (1 + c.iva / 100) : null);
 /* IL GRUPPO (D-120) e' il titolo del foglio Excel (PIZZE, ANTIPASTI…) con davanti, se si e' scelta, la sua
@@ -393,7 +418,7 @@ function gruppoCanonico(s, tranneId) {
     const l = pulisciGruppo(d.sezione);
     conta.set(l, (conta.get(l) || 0) + 1);
   }
-  if (!conta.size) return conPizza(pulisciGruppo(s).slice(0, 60));
+  if (!conta.size) return conPizza(pulisciGruppo(s).slice(0, MAX_GRUPPO));
   return conPizza([...conta.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "it"))[0][0]);
 }
 /* L'UNICA EMOJI DI DEFAULT (D-121). Walter, 12/10: «se nel nome del gruppo nota "pizz*" (e non altro)
@@ -498,18 +523,18 @@ function htmlElenco() {
 
   const cc = dd.map(d => ({ d, c: calcola(d) }));
   if (dd.length) {
-    const mm = mediaMenu();
-    const sopra = mm.media == null ? 0 : cc.filter(x => x.c.fc != null && x.c.fc > mm.media + 1e-9).length;
+    const mm = mediaMenu(), b = benchmark();
+    const sopra = b == null ? 0 : cc.filter(x => x.c.fc != null && r2(x.c.fc) > b).length;
     const daFare = cc.filter(x => x.c.incompleta || !x.d.righe.length).length;
     const nGr = new Set(dd.map(d => chiaveGruppo(d.sezione)).filter(Boolean)).size;
     const card = V._card;
-    h += "<div class='grid g4'>"
+    h += "<div class='grid fc-k5'>"
       + card("Distinte", M.num(dd.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
         + (nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
-      + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 1),
-        "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo: è il metro di paragone" : "nessun piatto col prezzo") + "</span>")
-      + card("Sopra la media", mm.media == null ? "—" : M.num(sopra),
-        mm.media == null ? "<span class='fl'>servono almeno due piatti col prezzo</span>" : "")
+      + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
+        "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo" : "nessun piatto col prezzo") + "</span>")
+      + cardBenchmark(mm)
+      + card("Sopra il benchmark", b == null ? "—" : M.num(sopra), b == null ? "<span class='fl'>scegli prima il benchmark</span>" : "")
       + card("Da completare", M.num(daFare), daFare ? "<span class='dn'>manca un costo o i grammi</span>" : "<span class='fl'>tutte complete</span>")
       + "</div>";
   }
@@ -531,6 +556,47 @@ function htmlElenco() {
   return h;
 }
 
+/* La scheda del benchmark (D-123): un clic la apre, si scrive il food cost di riferimento (o si prende la
+   media di oggi come proposta), «Salva». Vale per tutto il menu e per tutti i dispositivi. */
+function cardBenchmark(mm) {
+  const b = benchmark(), R = S.srv, E = S.bed;
+  if (E) return "<div class='card kpi fc-bench fc-bench-on'><div class='lab'>Benchmark</div>"
+    + "<div class='fc-bench-f'><input type='text' id='fc-bench-in' inputmode='decimal' autocomplete='off' placeholder='es. 28,00'"
+    + " aria-label='Benchmark del food cost, in percentuale' value='" + esc(E.testo) + "'> %</div>"
+    + "<div class='fc-bench-az'><button type='button' class='btn fc-pri fc-mini' data-fc='bench-salva'" + (E.corso ? " disabled" : "") + ">"
+    + (E.corso ? "Salvo…" : "Salva") + "</button>"
+    + (mm.valore != null ? "<button type='button' class='btn fc-mini' data-fc='bench-media' title='Scrive nel campo la media di oggi; si salva con «Salva»'>"
+      + "la media: " + M.pct(r2(mm.valore), 2) + "</button>" : "")
+    + (b != null ? "<button type='button' class='btn fc-mini' data-fc='bench-togli'>Togli</button>" : "")
+    + "<button type='button' class='btn fc-mini' data-fc='bench-annulla'>Annulla</button></div>"
+    + (E.errore ? "<div class='fc-sub dn'>✗ " + esc(E.errore) + "</div>" : "") + "</div>";
+  return "<button type='button' class='card kpi fc-bench' data-fc='bench-apri'" + (R.benchPronto ? "" : " disabled")
+    + " title='" + (b == null ? "Clic per scegliere il benchmark" : "Clic per cambiare il benchmark") + "'>"
+    + "<div class='lab'>Benchmark</div><div class='val'>" + (b == null ? "—" : M.pct(b, 2)) + "</div><div class='dl'>"
+    + (!R.benchPronto ? "<span class='fl'>si sceglie dopo l'aggiornamento del database</span>"
+      : b == null ? "<span class='fc-link-t'>non scelto: clic per sceglierlo</span>"
+      : "<span class='fl'>scelto" + (R.bench.modificato_da ? " da " + esc(R.bench.modificato_da) : "")
+        + (R.bench.modificato ? " il " + esc(dtIT(String(R.bench.modificato))) : "") + " · clic per cambiarlo</span>")
+    + "</div></button>";
+}
+function salvaBenchmark(valore) {
+  const E = S.bed;
+  if (!E || E.corso) return;
+  let fc = null;
+  if (valore !== null) {
+    const v = numIt(E.testo);
+    if (v == null || !(v > 0 && v <= 100)) { E.errore = "scrivi un food cost fra 0 e 100 (es. 28,50)"; dipingi(); return; }
+    fc = r2(v);
+  }
+  E.corso = true; E.errore = null;
+  dipingi();
+  return api("POST", "", { azione: "benchmark", fc }).then(j => {
+    S.srv.bench = j.benchmark && j.benchmark.fc > 0 ? j.benchmark : null;
+    S.bed = null;
+    S.msg = { ok: true, testo: fc == null ? "Benchmark tolto." : "Benchmark: " + M.pct(fc, 2) + "." };
+  }).catch(e => { if (S.bed === E) { E.corso = false; E.errore = e.message; } })
+    .then(() => dipingi());
+}
 /* I gruppi che ci sono, A→Z per nome (senza emoji), «Senza gruppo» in fondo, ciascuno con la sua scrittura. */
 function gruppiElenco() {
   const m = new Map();
@@ -558,7 +624,7 @@ function dipingiLista() {
   const box = el("fc-lista");
   if (!box) return;
   const parole = piega(S.q).split(/\s+/).filter(Boolean);
-  const mm = mediaMenu();
+  const bm = benchmark();
   /* un gruppo scelto che non c'e' piu' (rinominato altrove, cancellato): si torna a tutti */
   if (S.dove !== "*" && !lista().some(d => chiaveGruppo(d.sezione) === S.dove)) S.dove = "*";
   /* mentre si cerca (o si guarda un gruppo solo) i gruppi si vedono aperti; chiuderne uno vale per questa
@@ -619,7 +685,7 @@ function dipingiLista() {
         + "<td data-lab='Costo ricetta'>" + (c.unita == null ? "—" : eur2(c.unita) + (d.resa_um !== "PORZ" ? "/" + esc(umTxt(d.resa_um)) : "")) + "</td>"
         + "<td data-lab='Prezzo vendita'>" + (c.prezzo == null ? "<span class='fl'>—</span>" : eur2(c.prezzo)) + "</td>"
         + "<td data-lab='Moltiplicatore'>" + (c.molt == null ? "—" : M.num(c.molt, 2)) + "</td>"
-        + "<td data-lab='Food cost %'>" + pillFc(c.fc, mm.media) + "</td></tr>";
+        + "<td data-lab='Food cost %'>" + pillFc(c.fc, bm) + "</td></tr>";
     }
   }
   box.innerHTML = "<div class='tw'><table class='rsp fc-tab'><thead><tr>" + th + "</tr></thead><tbody>" + corpo + "</tbody></table></div>";
@@ -640,7 +706,7 @@ function formGruppo() {
   const R = S.rin;
   return "<div class='fc-rin'><div class='fc-rin-r'>"
     + "<span class='fc-rin-e' aria-hidden='true'>" + esc(R.emoji || "·") + "</span>"
-    + "<input type='text' id='fc-rin-n' maxlength='56' autocomplete='off' placeholder='Nome del gruppo (es. Pizze)' value='" + esc(R.nome) + "'>"
+    + "<input type='text' id='fc-rin-n' maxlength='118' autocomplete='off' placeholder='Nome del gruppo (es. Pizze)' value='" + esc(R.nome) + "'>"
     + "<button type='button' class='btn fc-pri fc-mini' data-fc='rin-salva'" + (R.corso ? " disabled" : "") + ">" + (R.corso ? "Salvo…" : "Salva") + "</button>"
     + "<button type='button' class='btn fc-mini' data-fc='rin-annulla'>Annulla</button></div>"
     + "<div class='fc-emo' role='group' aria-label='Emoji del gruppo'>"
@@ -694,7 +760,7 @@ function htmlEditor() {
     + "<div class='card fc-testa'>"
     + "<input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'>"
     + "<div class='fc-testa-r'>"
-    + "<label class='fc-campo'><span>Gruppo</span><input type='text' id='fc-sez' list='fc-sezioni' maxlength='60' autocomplete='off' placeholder='es. Pizze' value='" + esc(ed.sezione) + "'></label>"
+    + "<label class='fc-campo'><span>Gruppo</span><input type='text' id='fc-sez' list='fc-sezioni' maxlength='120' autocomplete='off' placeholder='es. Pizze' value='" + esc(ed.sezione) + "'></label>"
     + "<datalist id='fc-sezioni'>" + sezioni.map(s => "<option value='" + esc(s) + "'>").join("") + "</datalist>"
     + "<label class='fc-campo'><span>Ricetta per</span><span class='fc-in2'><input type='text' id='fc-resa' inputmode='decimal' value='" + esc(ed.resa) + "'>"
     + "<select id='fc-resa-um'>" + RESE.map(r => "<option value='" + r[0] + "'" + (r[0] === rUm[0] ? " selected" : "") + ">"
@@ -733,7 +799,7 @@ function phCerca() {
 /* L'etichetta della quantita', come la colonna del foglio: «Grammi per porzione». */
 function etichettaQ() {
   const ed = S.ed, resa = numIt(ed.resa) || 1;
-  return ed.resa_um === "PORZ" && resa === 1 ? "Grammi per porzione" : "Grammi per " + resaTxt(resa, ed.resa_um);
+  return ed.resa_um === "PORZ" && resa === 1 ? "Grammi netti per porzione" : "Grammi netti per " + resaTxt(resa, ed.resa_um);
 }
 
 function dipingiRighe() {
@@ -745,9 +811,10 @@ function dipingiRighe() {
     return;
   }
   box.innerHTML = "<div class='fc-riga fc-th'><span>Ingrediente</span><span>Costo / kg</span><span>Scarto %</span>"
-    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span>Costo tot.</span><span></span></div>"
+    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span title='Netti / (1 − scarto): il peso che esce dal magazzino'>Grammi lordi</span>"
+    + "<span>Costo tot.</span><span></span></div>"
     + ed.righe.map((rg, i) => rigaHtml(rg, i)).join("")
-    + "<div class='fc-riga fc-tot'><span>Costo ricetta</span><span></span><span></span><span></span><span id='fc-tot'></span><span></span></div>";
+    + "<div class='fc-riga fc-tot'><span>Costo ricetta</span><span></span><span></span><span></span><span id='fc-tot-l'></span><span id='fc-tot'></span><span></span></div>";
 }
 function rigaHtml(rg, i) {
   const c = costoRiga(rg, new Set(S.ed.id ? [S.ed.id] : []));
@@ -781,7 +848,8 @@ function rigaHtml(rg, i) {
     + "<span class='fc-c-nome' data-lab='Ingrediente'>" + nome + "</span>"
     + "<span data-lab='Costo / kg'>" + prezzo + "</span>"
     + "<span data-lab='Scarto %'><input type='text' data-fc-in='scarto'" + da + " inputmode='decimal' placeholder='0' value='" + esc(rg.scarto) + "'></span>"
-    + "<span data-lab='Grammi'>" + qta + "</span>"
+    + "<span data-lab='Grammi netti'>" + qta + "</span>"
+    + "<span data-lab='Grammi lordi' id='fc-l-" + i + "' class='fc-lordo'></span>"
     + "<span data-lab='Costo tot.' id='fc-c-" + i + "' class='fc-costo'></span>"
     + "<button type='button' class='fc-x' data-fc='togli'" + da + " aria-label='Togli " + esc(rg.nome || rg.desc || "ingrediente") + "' title='Togli'>✕</button>"
     + "</div>";
@@ -819,15 +887,15 @@ function dipingiCalcoli() {
   set("fc-k-netto", c.netto == null ? "—" : eur2(c.netto));
   set("fc-k-molt", c.molt == null ? "—" : M.num(c.molt, 2));
   set("fc-k-fc", c.fc == null ? "—" : M.pct(c.fc, 2));
-  /* il metro e' la media del menu (D-120), non una soglia scritta qui */
-  const mm = mediaMenu(), md = mm.media, mdT = md == null ? "" : M.pct(md, 1);
+  /* il metro e' il benchmark scelto a mano (D-123), confrontato al centesimo di punto */
+  const b = benchmark(), bT = b == null ? "" : M.pct(b, 2);
   set("fc-k-fc-s", c.fc == null
-    ? "scrivi il prezzo di vendita" + (md != null && c.unita > 0 ? " · per stare nella media del menu (" + mdT + ") almeno " + eur2(prezzoPer(c, md)) : "")
-    : md == null ? "margine " + eur2(c.margine) + " " + perU + " · la media del menu arriva con almeno due piatti col prezzo"
-    : c.fc > md + 1e-9 ? "sopra la media del menu (" + mdT + "): per tornarci il prezzo dovrebbe essere almeno " + eur2(prezzoPer(c, md))
-    : "nella media del menu (" + mdT + ") o sotto · margine " + eur2(c.margine) + " " + perU);
+    ? "scrivi il prezzo di vendita" + (b != null && c.unita > 0 ? " · per stare nel benchmark (" + bT + ") almeno " + eur2(prezzoPer(c, b)) : "")
+    : b == null ? "margine " + eur2(c.margine) + " " + perU + " · benchmark non scelto (si sceglie nell'elenco)"
+    : r2(c.fc) > b ? distanza(c.fc, b) + " (" + bT + "): per tornarci il prezzo dovrebbe essere almeno " + eur2(prezzoPer(c, b))
+    : distanza(c.fc, b) + " (" + bT + ") · margine " + eur2(c.margine) + " " + perU);
   const k = el("fc-k-fc-c");
-  const fa = fascia(c.fc, md);
+  const fa = fascia(c.fc, b);
   if (k) k.className = "card fc-k fc-k-fc" + (fa ? " fc-" + fa : "");
   set("fc-th-q", esc(etichettaQ()));
   c.righe.forEach((x, i) => {
@@ -836,8 +904,13 @@ function dipingiCalcoli() {
         + (x.problema === "manca il costo" ? suggerisciCosto(ed.righe[i], i) : "")
       : "<b>" + eur2(x.costo) + "</b><span class='fc-bar' title='" + M.pct(quota, 0) + " del costo'><i style='width:" + Math.min(100, quota).toFixed(1) + "%'></i></span>"
         + (x.avviso ? "<span class='fc-prob'>" + esc(x.avviso) + "</span>" : ""));
+    /* i grammi lordi (D-123): quello che esce dal magazzino, scarto compreso */
+    set("fc-l-" + i, x.lordo == null ? "<span class='fl'>—</span>" : "<b>" + esc(gTxt(x.lordo)) + "</b>"
+      + (numIt(ed.righe[i].scarto) ? "<span class='fc-sub'>scarto " + esc(gTxt(x.lordo - x.netto)) + "</span>" : ""));
   });
   set("fc-tot", "<b>" + eur2(c.tot) + "</b>" + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
+  const lordi = c.righe.filter(x => x.lordo != null);
+  set("fc-tot-l", lordi.length ? "<b>" + esc(gTxt(lordi.reduce((s, x) => s + x.lordo, 0))) + "</b><span class='fc-sub'>peso lordo</span>" : "");
 }
 /* IL COSTO CHE MANCA, SUGGERITO DAL GRUPPO (D-121). Walter, 12/10: «se olio in una pizza manca, si vede
    la media di quel nome prodotto (o similari) nel resto del gruppo e si suggerisce il valore, ma di default
@@ -1129,6 +1202,19 @@ function aggancia(root) {
     } else if (az === "a-mano") scegli({ tipo: "man", nome: S.cerca.q.trim() });
     else if (az === "imp-chiudi") { S.imp = null; dipingi(); }
     else if (az === "ordina") cambiaOrdine(b.dataset.k);
+    else if (az === "bench-apri") {
+      const v = benchmark();
+      S.bed = { testo: v == null ? "" : M.num(v, 2), errore: null, corso: false };
+      S.msg = null;
+      dipingi();
+      const inp = el("fc-bench-in");
+      if (inp) { inp.focus(); if (inp.select) inp.select(); }
+    } else if (az === "bench-media" && S.bed) {
+      const m = mediaMenu().valore;
+      if (m != null) { S.bed.testo = M.num(r2(m), 2); const inp = el("fc-bench-in"); if (inp) { inp.value = S.bed.testo; inp.focus(); } }
+    } else if (az === "bench-salva") salvaBenchmark();
+    else if (az === "bench-togli") salvaBenchmark(null);
+    else if (az === "bench-annulla") { S.bed = null; dipingi(); }
     else if (az === "gruppo-apri") {
       const k = b.dataset.k, cercando = !!S.q.trim() || S.dove !== "*";
       const set = cercando ? S.chiusiQ : S.chiusi;
@@ -1159,6 +1245,11 @@ function aggancia(root) {
       return;
     }
     if (e.key === "Enter" && e.target.id === "fc-nome") { e.target.blur(); const c = el("fc-cerca"); if (c) c.focus(); return; }
+    if (e.target.id === "fc-bench-in") {
+      if (e.key === "Enter") { e.preventDefault(); salvaBenchmark(); }
+      else if (e.key === "Escape") { S.bed = null; dipingi(); }
+      return;
+    }
     if (e.target.id === "fc-rin-n") {
       if (e.key === "Enter") { e.preventDefault(); salvaGruppo(); }
       else if (e.key === "Escape") { S.rin = null; dipingiLista(); }
@@ -1178,6 +1269,7 @@ function aggancia(root) {
     const t = e.target, ed = S.ed;
     if (t.id === "fc-q") { S.q = t.value; S.chiusiQ = new Set(); dipingiLista(); return; }
     if (t.id === "fc-rin-n" && S.rin) { S.rin.nome = t.value; return; }
+    if (t.id === "fc-bench-in" && S.bed) { S.bed.testo = t.value; return; }
     if (t.id === "fc-imp-g" && S.imp) { S.imp.gruppo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(dipingiImportaGruppi, 250); return; }
     if (t.id === "fc-cerca") { S.cerca.q = t.value; S.cerca.aperto = true; S.cerca.ev = 0; dipingiSug(); return; }
     if (t.id === "fc-imp-t") { S.imp.testo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(leggiTesto, 250); return; }
@@ -1261,11 +1353,12 @@ function blocchiDa(grid, nomeFoglio) {
     if (c.nome != null && c.costo != null && c.qta != null) teste.push([i, c]);
   }
   const out = [];
+  let fineDiPrima = -1, gruppoFoglio = null;
   teste.forEach(([h, c], b) => {
     const fine = b + 1 < teste.length ? teste[b + 1][0] : grid.length;
     const ingr = row => row && TC(row[c.nome]) && (numIt(row[c.costo]) != null || numIt(row[c.qta]) != null);
     /* il nome sta in una delle quattro righe sopra l'intestazione, e non e' un ingrediente del blocco prima */
-    let nome = null, costoFile = null;
+    let nome = null, costoFile = null, rigaNome = h;
     for (let i = h - 1; i >= Math.max(0, h - 4); i--) {
       const row = grid[i] || [];
       if (b > 0 && ingr(row)) break;
@@ -1273,9 +1366,20 @@ function blocchiDa(grid, nomeFoglio) {
         const t = TC(row[j]), p = PC(row[j]);
         if (!t) continue;
         if (/costo\s*ricetta/.test(p)) { if (costoFile == null) costoFile = numDopo(row, j); continue; }
-        if (nome == null && numIt(t) == null && !/(food\s*cost|costo|prezzo)/.test(p)) nome = t;
+        if (nome == null && numIt(t) == null && !/(food\s*cost|costo|prezzo)/.test(p)) { nome = t; rigaNome = i; }
       }
       if (nome) break;
+    }
+    /* IL GRUPPO SCRITTO NEL FOGLIO (D-123). Walter, 13/10: «il nome del gruppo deve prenderlo tutto
+       automaticamente dal file Excel». Una riga con un testo solo (niente numeri), fra la fine della ricetta
+       di prima e il nome di questa — «PIZZE» sopra MARGHERITA — e' il gruppo di questa ricetta e di quelle
+       che seguono, finche' non ne arriva un'altra. Senza, vale il foglio o il file (daFile). */
+    for (let i = rigaNome - 1; i > fineDiPrima; i--) {
+      const piene = (grid[i] || []).map(TC).filter(Boolean);
+      if (piene.length === 1 && numIt(piene[0]) == null && !/(ingredient|costo|prezzo|food\s*cost|scarto|gramm)/.test(piega(piene[0]))) {
+        gruppoFoglio = piene[0].replace(/\s+/g, " ").slice(0, MAX_GRUPPO);
+        break;
+      }
     }
     const righe = [];
     let prezzo = null, netto = null, fcFile = null;
@@ -1302,6 +1406,7 @@ function blocchiDa(grid, nomeFoglio) {
       }
       /* sempre in grammi (D-119): un foglio scritto in kg si moltiplica */
       righe.push({ nome: TC(row[c.nome]), p, q: q != null && u === "kg" ? q * 1000 : q, scarto: sc && sc > 0 && sc < 100 ? sc : null, u: "g", tot });
+      fineDiPrima = i;
     }
     let iva = 10;
     if (prezzo && netto && netto < prezzo) {
@@ -1311,12 +1416,13 @@ function blocchiDa(grid, nomeFoglio) {
     }
     if (costoFile == null && righe.length && righe.every(r => r.tot != null)) costoFile = righe.reduce((s, r) => s + r.tot, 0);
     out.push({ nome: nome || (teste.length === 1 && nomeFoglio ? nomeFoglio : "Distinta " + (out.length + 1)),
-      righe, prezzo, iva, costoFile, fcFile });
+      righe, prezzo, iva, costoFile, fcFile, gruppoFoglio });
+    fineDiPrima = Math.max(fineDiPrima, h);
   });
   return out;
 }
 /* Il blocco del foglio come distinta: ogni ingrediente col suo costo «a mano» al kg, come nel foglio. */
-const daBlocco = bl => ({ id: null, nome: String(bl.nome).slice(0, 120), sezione: bl.gruppo ? pulisciGruppo(bl.gruppo).slice(0, 60) : null,
+const daBlocco = bl => ({ id: null, nome: String(bl.nome).slice(0, 120), sezione: bl.gruppo ? pulisciGruppo(bl.gruppo).slice(0, MAX_GRUPPO) : null,
   prezzo: bl.prezzo, iva: bl.iva,
   resa: 1, resa_um: "PORZ", righe: bl.righe.slice(0, MAX_RIGHE).map(r => {
     const o = { t: "man", nome: r.nome.slice(0, 200), um: "KG", q: r.q, u: r.u };
@@ -1456,7 +1562,7 @@ async function fogliOds(z) {
 /* Un file intero: tutti i fogli, tutti i blocchi. */
 async function daFile(buf, nomeFile) {
   if (/\.(csv|txt|tsv)$/i.test(nomeFile || "")) return blocchiDa(grigliaTesto(new TextDecoder("utf-8").decode(buf)), null)
-    .map(bl => Object.assign(bl, { gruppo: titoloFile(nomeFile) }));
+    .map(bl => Object.assign(bl, { gruppo: bl.gruppoFoglio || titoloFile(nomeFile) }));
   if (/\.xls$/i.test(nomeFile || "")) throw new Error("il formato .xls vecchio non si legge: salva il file come .xlsx, o copia le celle e incollale qui sotto");
   const z = zip(buf);
   const fogli = z.ha("xl/workbook.xml") ? await fogliXlsx(z) : z.ha("content.xml") ? await fogliOds(z) : null;
@@ -1466,14 +1572,14 @@ async function daFile(buf, nomeFile) {
      PIZZE e ANTIPASTI da' due gruppi. */
   const titolo = titoloFile(nomeFile), out = [];
   for (const f of fogli) {
-    const bb = blocchiDa(f.grid, f.nome), fn = pulisciGruppo(f.nome).slice(0, 60);
+    const bb = blocchiDa(f.grid, f.nome), fn = pulisciGruppo(f.nome).slice(0, MAX_GRUPPO);
     const suo = !!fn && !/^(foglio|sheet|tabella|feuil|hoja|blatt)\s*\d*$/i.test(fn)
       && !bb.some(b => chiaveGruppo(b.nome) === chiaveGruppo(fn));
-    for (const bl of bb) { bl.gruppo = suo ? fn : titolo; out.push(bl); }
+    for (const bl of bb) { bl.gruppo = bl.gruppoFoglio || (suo ? fn : titolo); out.push(bl); }
   }
   return out;
 }
-const titoloFile = n => pulisciGruppo(String(n || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/_+/g, " ")).slice(0, 60) || null;
+const titoloFile = n => pulisciGruppo(String(n || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/_+/g, " ")).slice(0, MAX_GRUPPO) || null;
 /* Il gruppo con cui entra ogni ricetta: quello scritto nel campo, se no quello del file; nella scrittura
    che il gruppo ha gia' (con la sua emoji). */
 const gruppoImport = x => gruppoCanonico(S.imp && S.imp.gruppo && S.imp.gruppo.trim() ? S.imp.gruppo : x.bl.gruppo);
@@ -1497,6 +1603,7 @@ function leggiTesto() {
   I.file = null;
   if (!I.testo.trim()) { I.blocchi = null; I.errore = null; dipingiImporta(); return; }
   const bb = blocchiDa(grigliaTesto(I.testo), null);
+  for (const bl of bb) bl.gruppo = bl.gruppoFoglio || null;
   I.blocchi = bb.length ? preparaBlocchi(bb) : null;
   I.errore = bb.length ? null : "non trovo la riga INGREDIENTI · COSTO / KG O PEZZO · GRAMMI PER PORZIONE: copia anche l'intestazione del foglio";
   dipingiImporta();
@@ -1528,10 +1635,10 @@ function dipingiImporta() {
     + "<textarea id='fc-imp-t' rows='4' spellcheck='false' placeholder='MARGHERITA\t\tCOSTO RICETTA\t1.70&#10;INGREDIENTI\tCOSTO / KG O PEZZO\tSCARTO %\tGRAMMI PER PORZIONE …'>" + esc(I.testo) + "</textarea>";
   if (I.errore) h += "<div class='fc-msg dn'>✗ " + esc(I.errore) + "</div>";
   if (I.blocchi) {
-    const n = I.blocchi.filter(x => x.scegli && !x.esito).length, md = mediaMenu().media;
+    const n = I.blocchi.filter(x => x.scegli && !x.esito).length, md = benchmark();
     const gruppi = [...new Set(lista().map(d => gruppoCanonico(d.sezione)).filter(Boolean))];
     const dalFile = [...new Set(I.blocchi.map(x => x.bl.gruppo).filter(Boolean))];
-    h += "<label class='fc-campo fc-imp-gr'><span>Gruppo</span><input type='text' id='fc-imp-g' list='fc-imp-gruppi' maxlength='60' autocomplete='off'"
+    h += "<label class='fc-campo fc-imp-gr'><span>Gruppo</span><input type='text' id='fc-imp-g' list='fc-imp-gruppi' maxlength='120' autocomplete='off'"
       + " placeholder='" + esc(dalFile.length ? "dal file: " + dalFile.join(", ") : "es. Pizze") + "' value='" + esc(I.gruppo || "") + "'></label>"
       + "<datalist id='fc-imp-gruppi'>" + gruppi.map(g => "<option value='" + esc(g) + "'>").join("") + "</datalist>"
       + "<div class='fc-imp-t'>" + M.num(I.blocchi.length) + (I.blocchi.length === 1 ? " ricetta trovata" : " ricette trovate") + "</div>"

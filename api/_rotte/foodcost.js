@@ -10,6 +10,10 @@
  * POST   body { azione: "gruppo", da, a }  → { ok, distinte }   rinomina un gruppo, emoji compresa
  *        («PIZZE» → «🍕 Pizze»): tutte le distinte il cui gruppo ha la chiave di `da` passano ad `a` (D-120).
  *        `da` vuoto = le distinte senza gruppo, che cosi' ne ricevono uno.
+ * POST   body { azione: "benchmark", fc }  → { ok, benchmark }   il benchmark del food cost, scelto a mano
+ *        (D-123): un numero fra 0 e 100 con due decimali, o null per toglierlo. Il GET lo porta in
+ *        `benchmark` ({ fc, modificato, modificato_da } o null) e dice in `benchmark_pronto` se la sua
+ *        tabella c'e'.
  * DELETE ?id=<id>  → { ok }   toglie una distinta, se nessun'altra la usa come ingrediente.
  * DELETE ?gruppo=<nome> → { ok, cancellate }   toglie tutte le distinte del gruppo (vuoto = quelle senza
  *        gruppo), se nessuna distinta FUORI dal gruppo ne usa una come ingrediente (D-120).
@@ -40,6 +44,8 @@ const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
 
 const MAX_RIGHE = 80;
+/* il nome del gruppo e' il titolo del file Excel, intero (D-123): fino a 120 caratteri */
+const MAX_GRUPPO = 120;
 const CTRL = /[\u0000-\u001f\u007f]/;
 const TIPI = new Set(["acq", "man", "dis"]);
 const RESA_UM = new Set(["PORZ", "KG", "LT"]);
@@ -124,7 +130,7 @@ function righeDa(rr) {
 function distintaDa(c) {
   const nome = typeof c.nome === "string" ? c.nome.trim().replace(/\s+/g, " ") : c.nome;
   const sezione = typeof c.sezione === "string" ? c.sezione.trim().replace(/\s+/g, " ") : c.sezione;
-  const e = testo(nome, "nome", 120, true) || testo(sezione, "sezione", 60, false);
+  const e = testo(nome, "nome", 120, true) || testo(sezione, "gruppo", MAX_GRUPPO, false);
   if (e) return { errore: e };
   const prezzo = numero(c.prezzo, "prezzo di vendita", 0, 100000, false);
   const iva = numero(c.iva == null ? 10 : c.iva, "IVA %", 0, 50, true);
@@ -179,6 +185,16 @@ module.exports = async function foodcost(req, res) {
       }
       fuori.pronto = false;
     }
+    /* il benchmark (D-123) ha la sua tabella: prima che il Pi applichi lo schema non c'e', e la
+       sezione funziona lo stesso dicendo che non si puo' ancora scegliere */
+    fuori.benchmark = null; fuori.benchmark_pronto = true;
+    try {
+      const b = await p.query("SELECT fc, modificato, modificato_da FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=''", [tenant]);
+      if (b.rowCount) fuori.benchmark = { fc: Number(b.rows[0].fc), modificato: b.rows[0].modificato, modificato_da: b.rows[0].modificato_da };
+    } catch (e) {
+      if (!SENZA_TABELLA(e)) console.error("foodcost GET benchmark:", e && e.message);
+      fuori.benchmark_pronto = false;
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify(fuori));
@@ -187,7 +203,7 @@ module.exports = async function foodcost(req, res) {
   /* ---- DELETE: un gruppo intero (il cestino del gruppo, D-120) ---- */
   if (req.method === "DELETE" && u.searchParams.has("gruppo")) {
     const g = u.searchParams.get("gruppo") || "";
-    if (g.length > 60 || CTRL.test(g)) return male(400, "gruppo non valido");
+    if (g.length > MAX_GRUPPO || CTRL.test(g)) return male(400, "gruppo non valido");
     let n = 0;
     try {
       await DB.transazione(p, async (cli) => {
@@ -256,8 +272,8 @@ module.exports = async function foodcost(req, res) {
   if (corpo.azione === "gruppo") {
     const da = typeof corpo.da === "string" ? corpo.da : corpo.da == null ? "" : null;
     const a = typeof corpo.a === "string" ? pulisciGruppo(corpo.a) : null;
-    if (da == null || da.length > 60 || CTRL.test(da)) return male(400, "'da': il gruppo di partenza non è valido");
-    const e = testo(a, "nome del gruppo", 60, true);
+    if (da == null || da.length > MAX_GRUPPO || CTRL.test(da)) return male(400, "'da': il gruppo di partenza non è valido");
+    const e = testo(a, "nome del gruppo", MAX_GRUPPO, true);
     if (e) return male(400, e);
     if (!chiaveGruppo(a)) return male(400, "il gruppo ha bisogno di un nome, non solo dell'emoji");
     let righe;
@@ -288,7 +304,42 @@ module.exports = async function foodcost(req, res) {
     return res.end(JSON.stringify({ ok: true, distinte: righe.map(distOut) }));
   }
 
-  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva o gruppo");
+  /* ---- POST benchmark: il food cost di riferimento, scelto a mano (D-123) ---- */
+  if (corpo.azione === "benchmark") {
+    const v = corpo.fc;
+    if (v !== null && !(typeof v === "number" && isFinite(v) && v > 0 && v <= 100))
+      return male(400, "il benchmark è un food cost fra 0 e 100%, o vuoto per toglierlo");
+    const fc = v === null ? null : Math.round(v * 100) / 100;
+    let b = null;
+    try {
+      b = await DB.transazione(p, async (cli) => {
+        const cur = await cli.query("SELECT fc FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo='' FOR UPDATE", [tenant]);
+        const prima = cur.rowCount ? Number(cur.rows[0].fc) : null;
+        if (prima === fc) {
+          if (fc === null) return null;
+          return (await cli.query("SELECT fc, modificato, modificato_da FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=''", [tenant])).rows[0];
+        }
+        let x = null;
+        if (fc === null) await cli.query("DELETE FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=''", [tenant]);
+        else x = (await cli.query(
+          `INSERT INTO foodcost_benchmark (tenant_id, gruppo, fc, modificato_da) VALUES ($1, '', $2, $3)
+           ON CONFLICT (tenant_id, gruppo) DO UPDATE SET fc=EXCLUDED.fc, modificato=clock_timestamp(), modificato_da=EXCLUDED.modificato_da
+           RETURNING fc, modificato, modificato_da`, [tenant, fc, acc.sess.utente])).rows[0];
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: prima === null ? "crea" : fc === null ? "cancella" : "modifica",
+          entita: "foodcost_benchmark", chiave: "benchmark:menu", etichetta: "Benchmark del food cost",
+          campi: AUD.delta({ benchmark: prima }, { benchmark: fc }) });
+        return x;
+      });
+    } catch (e) {
+      if (SENZA_TABELLA(e)) return male(503, "il benchmark non si salva ancora: manca la tabella nel database (va creata dal Pi con sync.js --schema)");
+      console.error("foodcost POST benchmark:", e && e.message);
+      return male(502, "non salvato: il benchmark è quello di prima");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, benchmark: b ? { fc: Number(b.fc), modificato: b.modificato, modificato_da: b.modificato_da } : null }));
+  }
+
+  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva, gruppo o benchmark");
 
   const id = corpo.id == null ? null : idDi(corpo.id);
   if (corpo.id != null && !id) return male(400, "'id' non valido");
