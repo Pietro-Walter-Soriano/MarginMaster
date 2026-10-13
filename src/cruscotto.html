@@ -453,6 +453,10 @@ details[open]>.mt::before{transform:rotate(90deg)}
 /* Sezioni richiudibili di Articoli e Alert prezzi (30/09): chiuse di default, freccia grande
    nel colore d'accento, tutta la riga del titolo e' cliccabile. */
 .sez{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-top:14px}
+/* Ogni sezione e' un piano a se' (il vetro, `backdrop-filter`): una tendina che esce dal fondo — i
+   suggerimenti del Confronto prezzi — finiva SOTTO la sezione dopo, e le voci non si leggevano
+   (D-128). Quella in cui si sta scrivendo sale sopra le altre, sotto la barra del periodo (40). */
+.sez:focus-within{position:relative;z-index:35}
 .sez>summary{cursor:pointer;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;
   padding:14px 16px;font-size:15px;font-weight:700;color:var(--tx);border-radius:var(--r)}
 .sez>summary::-webkit-details-marker{display:none}

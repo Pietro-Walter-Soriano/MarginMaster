@@ -40,6 +40,11 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(20, "OLEIFICIO PROVA", "OLIO PROVA", "Drogheria", "Grassi e oli", "LT", 8, 5);
   compra(20, "CANTINA PROVA", "VINO PROVA", "Bevande", "Vini e spumanti", "PZ", 5, 6);
   compra(20, "DOLCI SPA", "CREMA PROVA", "Gelateria e dessert", "Semilavorati e decorazioni", "KG", 3, 2);
+  /* D-128: «Tutte le variazioni» si rifa' dalle righe del periodo, quindi le tre serie hanno anche
+     il loro secondo acquisto, al prezzo nuovo */
+  compra(3, "OLEIFICIO PROVA", "OLIO PROVA", "Drogheria", "Grassi e oli", "LT", 9, 5);
+  compra(3, "CANTINA PROVA", "VINO PROVA", "Bevande", "Vini e spumanti", "PZ", 5.5, 6);
+  compra(3, "DOLCI SPA", "CREMA PROVA", "Gelateria e dessert", "Semilavorati e decorazioni", "KG", 12.6, 2);
   const serie = (prodotto, fornitore, unita, extra) => Object.assign({ prodotto, fornitore, unita,
     prezzo_iniziale: 8, prezzo_attuale: 9, data_iniziale: giorno(20), data: giorno(3), forniture: 2, euro_periodo: 85,
     impatto_euro: 5, scostamento_pct: 12.5, severita: "media", attivo: true,
@@ -88,13 +93,13 @@ w.addEventListener("load", async () => {
      c'e' il titolo col conteggio, nient'altro; al clic arrivano righe e barra */
   const sezVar = () => D.getElementById("al-var");
   ok(sezVar() && !sezVar().open && !barra("al-var") && !sezVar().querySelector("[data-fq]")
-    && /^\d+ prodott[oi] · si carica all'apertura$/.test(tx(sezVar().querySelector(".sez-m"))),
+    && /^nel periodo scelto · si carica all'apertura$/.test(tx(sezVar().querySelector(".sez-m"))),
     "aprendo Alert, «Tutte le variazioni di prezzo» ha solo il titolo: nessuna riga, nessuna barra, «si carica all'apertura»");
   sezVar().querySelector("summary").click();
   if (!sezVar().open) sezVar().open = true;
   await pausa(30);
   ok(sezVar().open && barra("al-var") && sezVar().querySelectorAll("[data-fq]").length > 0
-    && /^\d+ prodott[oi]$/.test(tx(sezVar().querySelector(".sez-m"))),
+    && /^\d+ prodott[oi] nel periodo$/.test(tx(sezVar().querySelector(".sez-m"))),
     "al clic si apre e si carica: righe, barra, e nel titolo resta il conteggio");
   ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
     "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");
@@ -227,6 +232,27 @@ w.addEventListener("load", async () => {
   const gq2 = D.getElementById("al-cerca");
   gq2.value = ""; gq2.dispatchEvent(new w.Event("input"));
   ok(q("al-var").value === "" && D.getElementById("al-cerca-n").textContent === "", "svuotata, si svuotano tutte");
+
+  /* D-128: «Tutte le variazioni» segue il periodo scelto in alto. Negli ultimi 10 giorni l'olio ha un
+     acquisto solo (il secondo, a 9 €): nel periodo non e' cambiato, quindi non c'e'. Col periodo
+     largo torna, da 8 a 9. */
+  const giornoT = g => { const d = new Date(FINE + "T12:00:00"); d.setDate(d.getDate() - g); return d.toISOString().slice(0, 10); };
+  D.getElementById("d-da").value = giornoT(10); D.getElementById("d-a").value = FINE; D.getElementById("d-go").click();
+  await pausa(30);
+  sezVar().open = true;
+  await pausa(30);
+  const olio = () => [...sezVar().querySelectorAll("tbody tr")].find(tr => /OLIO PROVA/.test(tr.textContent));
+  ok(!olio() && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(tx(sezVar().querySelector(".sez-b .sd")))
+    && /^\d+ prodott[oi] nel periodo$/.test(tx(sezVar().querySelector(".sez-m"))),
+    "ultimi 10 giorni: l'olio (un acquisto solo nel periodo) non c'è, e la sezione dice il periodo");
+  D.querySelector("#per button[data-k='90']").click();
+  await pausa(30);
+  if (!sezVar().open) sezVar().open = true;
+  await pausa(30);
+  ok(olio() && /8,000/.test(olio().textContent) && /9,000/.test(olio().textContent) && /\+12,5%/.test(olio().textContent),
+    "90 giorni: l'olio torna, 8,000 → 9,000 (+12,5%), dalle righe del periodo");
+  sezVar().open = false;
+  await pausa(30);
 
   /* Confronto a scelta: tendina di categoria */
   const cfrSel = D.querySelector("[id^='al-cfr-'][id$='-cat']");

@@ -226,6 +226,13 @@ async function provaDom() {
       prezzo_iniziale: 1, prezzo_attuale: 1.25, sdi_iniziale: "70000001", sdi_attuale: "70000002",
       storia: [{ d: ult, p: 1, fino: ult, n: 1, num: "1/A", sdi: "70000001" }, { d: ult, p: 1.25, fino: ult, n: 1, num: "2/A", sdi: "70000002" }] }),
   ].concat(DATA.alert_prezzi || []);
+  /* D-128: «Tutte le variazioni» si rifà dalle righe del periodo scelto, quindi l'olio ha le sue due
+     fatture vere nel payload (8 → 30 €/LT), dieci giorni prima dell'ultima e l'ultima */
+  const dPrima = new Date(new Date(ult + "T12:00:00Z").getTime() - 10 * 864e5).toISOString().slice(0, 10);
+  const rigaOlio = p => ({ descrizione: "OLIO D'OLIVA <b>X</b>", prodotto: "OLIO D'OLIVA <b>X</b>", qty: 1, totale: p, unita: "LT", categoria: null });
+  DATA.acquisti.push(
+    { data: dPrima, fornitore: "OLEIFICIO", idSdi: "40000083", numero: "1/A", totale: 8, righe: [rigaOlio(8)] },
+    { data: ult, fornitore: "OLEIFICIO", idSdi: "40001693", numero: "2/A", totale: 30, righe: [rigaOlio(30)] });
 
   const gate = require(path.join(ROOT, "api", "gate.js"));
   const srv = http.createServer((q, s) => gate(q, s).catch(e => { s.statusCode = 500; s.end(String(e)); }));

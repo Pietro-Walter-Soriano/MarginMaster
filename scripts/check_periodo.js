@@ -282,12 +282,16 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
     const A = base.alert_prezzi || [];
     const alti = A.filter(x => x.severita === "alta");
 
-    // nessun dato perso (D-100): «Tutte le variazioni di prezzo» conta ogni serie attiva, senza soglie
+    // D-128: «Tutte le variazioni di prezzo» si rifa' sul periodo scelto (D-100: nessuna soglia). Aperta,
+    // conta le serie attive cambiate nel periodo: almeno una, mai piu' di quelle del notturno
     const nAtt = A.filter(x => x.attivo !== false).length;
+    const sz = w.document.getElementById("al-var");
+    if (sz && sz._carica) sz._carica();
     const sv = w.document.querySelector("#al-var .sez-m");
-    sv && sv.textContent.replace(/\D/g, "") === String(nAtt)
-      ? ok("Alert: «Tutte le variazioni di prezzo» elenca tutte le " + nAtt + " serie attive")
-      : ko("Alert: «Tutte le variazioni di prezzo» dice " + (sv ? sv.textContent : "niente") + ", attese " + nAtt);
+    const nP = sv ? +sv.textContent.replace(/\D/g, "") : NaN;
+    sv && / nel periodo$/.test(sv.textContent) && nP > 0 && nP <= nAtt
+      ? ok("Alert: «Tutte le variazioni di prezzo» nel periodo: " + nP + " serie su " + nAtt + " attive")
+      : ko("Alert: «Tutte le variazioni di prezzo» dice " + (sv ? sv.textContent : "niente") + ", attese fra 1 e " + nAtt);
     !/Da verificare col fornitore/.test(t)
       ? ok("Alert: nessun blocco «Da verificare» (D-100: nessun limite del 150%)")
       : ko("Alert: c'e' ancora il blocco «Da verificare»");

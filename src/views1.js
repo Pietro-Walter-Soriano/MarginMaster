@@ -642,6 +642,8 @@ const CFR_PAGINA = 200;      // la lista dei suggerimenti si allunga scorrendo, 
 let CFR_CAT = "";            // categoria o sottocategoria della ricerca (04/10), come AL_FILTRI
 let CFR_Q = "";              // il testo della barra (07/10): cambiare periodo non lo cancella
 
+/* fondo pieno delle tendine: il colore di --panel2 steso sul fondo della pagina (D-128) */
+const SUG_PIENO = "linear-gradient(var(--panel2,#151b23),var(--panel2,#151b23)),var(--bg,#0d1117)";
 const piegaCfr = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const chiaveCfr = (nome, fornitore, um) => String(nome).toUpperCase() + "|" + (fornitore || "") + "|" + um;
 
@@ -716,6 +718,55 @@ const VAR_COL = [
   [x => x.prodotto, "txt"], [x => x.fornitore, "txt"], [x => x.prezzo_iniziale], [x => x.prezzo_attuale],
   [x => x.scostamento_pct], [x => (x.storia || []).length || null], [x => x.forniture], [x => x.euro_periodo],
   [x => x.impatto_euro], [null, "no"]];
+/* «Tutte le variazioni di prezzo» NEL PERIODO SCELTO IN ALTO (D-128, 13/10, Walter: «attivare la
+   selezione del range»). Fino al 13/10 erano le serie del notturno su tutte le fatture, qualunque
+   periodo si scegliesse. Le serie restano quelle del notturno (fornitore + descrizione + unita' della
+   fattura, solo merce e non-food: la classe qui non arriva), ma prezzi, tappe, forniture, spesa e
+   impatto si rifanno dalle sole righe del periodo, con le regole di build_reale.js: il prezzo del
+   giorno e' la riga mediana, la tappa cambia dal centesimo (nell'unita' della fattura), l'impatto non
+   supera la spesa. Una serie che nel periodo non cambia prezzo, o ha un giorno d'acquisto solo, non
+   c'e'. Attivo/dismesso e «2 voci» restano quelli della serie intera: dicono del prodotto, non del
+   periodo. */
+/* l'unita' della chiave: quella della fattura, e il buco ("", "N/D", "(non indicata)") uno solo */
+const umChiaveVar = u => { const n = M2.umNorm(u); return n === M2.UM_ND || n === "(NON INDICATA)" ? "" : n; };
+function variazioniPeriodo(lista, w) {
+  const perK = new Map();
+  for (const x of lista)
+    perK.set(M2.chiaveSerie(x.prodotto, x.fornitore, umChiaveVar(x.umConv !== undefined ? x.umConv : x.unita)), { x, righe: [] });
+  for (const r of M2.righeIn(w)) {
+    if (M2.prezzoRiga(r) == null) continue;
+    const u = r.umFatt !== undefined ? r.umFatt : r.umConv !== undefined ? r.umConv : r.unita;
+    const s = perK.get(M2.chiaveSerie(r.descrizione || r.prodotto, r.fornitore, umChiaveVar(u)));
+    if (s) s.righe.push(r);
+  }
+  const out = [];
+  for (const { x, righe } of perK.values()) {
+    if (righe.length < 2) continue;
+    const gg = M2.prezziPerGiorno(righe);
+    if (gg.length < 2) continue;
+    const kg = righe[0].kgU || 1;
+    const storia = [];
+    for (const q of gg) {
+      const u = storia[storia.length - 1];
+      if (u && Math.abs(q.p - u.p) * kg < 0.01) { u.fino = q.d; u.n++; continue; }
+      storia.push({ d: q.d, p: q.p, fino: q.d, n: 1, num: q.r.num || null, sdi: q.r.sdi || null });
+    }
+    if (storia.length < 2) continue;
+    const g0 = gg[0], g1 = gg[gg.length - 1], pI = g0.p, pF = g1.p;
+    let euro = 0;
+    for (const r of righe) euro += r.totale;
+    const v = (pF - pI) / pI * 100, grezzo = (pF - pI) / pI * euro;
+    const lim = Math.abs(grezzo) > Math.abs(euro) + 0.005;
+    out.push(Object.assign({}, x, {
+      prezzo_iniziale: pI, prezzo_attuale: pF, data_iniziale: g0.d, data: g1.d,
+      forniture: gg.length, euro_periodo: euro, storia, cambi: storia.length,
+      impatto_euro: lim ? Math.sign(grezzo) * Math.abs(euro) : grezzo, impatto_limitato: lim, impatto_grezzo: lim ? grezzo : null,
+      scostamento_pct: Math.round(v * 10) / 10, severita: Math.abs(v) >= 18 ? "alta" : "media",
+      sdi_iniziale: g0.r.sdi || null, sdi_attuale: g1.r.sdi || null,
+      fattura_iniziale: g0.r.num || null, fattura_attuale: g1.r.num || null }));
+  }
+  return out;
+}
 /* TABELLE LUNGHE di Alert. Con tutti i prodotti le righe sono migliaia: in pagina vanno le prime
    LUNGA_LIM nell'ordine scelto fra quelle che passano la ricerca, tutte con «Mostra tutti», e la
    ricerca sceglie sui dati (agganciaLunga, D-116). Misurato: con tutte le righe disegnate ogni riga
@@ -1715,7 +1766,7 @@ V.alert = function () {
         "Tutti i prodotti il cui prezzo è cambiato almeno una volta, anche di un centesimo, fra il primo e l'ultimo "
         + "acquisto" + dalAl + ". Nessuna soglia: le variazioni grandi (un cartone fatturato come un pezzo, un "
         + "articolo diverso sotto lo stesso nome) ci sono come le piccole, e la riga porta le fatture per "
-        + "controllarle. L'elenco completo è in «Tutte le variazioni di prezzo», qui sotto." + filtro)
+        + "controllarle. L'elenco, rifatto sul periodo scelto in alto, è in «Tutte le variazioni di prezzo», qui sotto." + filtro)
     + cardInfo("Risparmio stimato dai ribassi", eur(Math.abs(risparmio)), "<span class='up'>" + pr(ribassi.length) + " scesi</span>", "",
         "Lo stesso calcolo dei rincari, al contrario: per ogni prodotto sceso, anche di un centesimo, calo in % × "
         + "quanto ci hai speso" + dalAl + ". È quanto in meno costerebbero gli stessi acquisti al prezzo di oggi: "
@@ -1786,8 +1837,10 @@ V.alert = function () {
     + "transform:translateY(-50%);font:inherit;border:none;background:none;"
     + "color:var(--tx2);cursor:pointer;padding:2px 4px;font-size:14px'>✕</button>"
     + "<div id='" + cfrId + "-sug' style='display:none;position:absolute;top:100%;left:0;right:0;"
-    + "margin-top:2px;background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
-    + "border-radius:6px;z-index:9999;max-height:280px;overflow-y:auto'></div>"
+    /* sfondo PIENO (D-128): col tema a vetro --panel2 e' trasparente al 72%, e sotto le voci si leggeva
+       il titolo della sezione dopo. Il colore di --panel2 sopra il fondo pieno della pagina. */
+    + "margin-top:2px;background:" + SUG_PIENO + ";border:1px solid var(--brd,#e5e7eb);"
+    + "border-radius:6px;z-index:9999;max-height:280px;overflow-y:auto;box-shadow:0 12px 28px -10px rgba(0,0,0,.6)'></div>"
     + "</div>"
     + "<button id='" + cfrId + "-reset' style='padding:6px 14px;font:inherit;font-size:13px;"
     + "border:1px solid var(--brd,#e5e7eb);border-radius:6px;background:none;color:var(--tx2);"
@@ -1858,12 +1911,18 @@ V.alert = function () {
    * solo se la sezione era gia' aperta (cambio di periodo: SEZ_STATO) o se la ricerca in cima ad Alert
    * ha una parola da cercare anche li'.
    * ================================================================ */
+  /* D-128: il periodo scelto in alto, non quello delle serie (variazioniPeriodo) */
+  const wVar = M2.range(0);
+  const dalAlV = " dal " + esc(dIT(wVar.from)) + " al " + esc(dIT(wVar.to));
+  let nVarP = null;
   const corpoVar = () => {
     const stV = LUNGA["al-var"];
-    const varVis = ordinaLunga(a, VAR_COL, stV);
+    const lista = variazioniPeriodo(a, wVar);
+    nVarP = lista.length;
+    const varVis = ordinaLunga(lista, VAR_COL, stV);
     /* i campi della ricerca di ogni voce, una volta per disegno: la ricerca sceglie sui dati (D-116) */
     const meta = new Map(), cats = [];
-    for (const x of a) {
+    for (const x of lista) {
       const cs = catDiRiga(x.prodotto, x.fornitore);
       cats.push(cs);
       meta.set(x, { cs, fq: piegaCfr([x.prodotto, x.fornitore, cs.cat, cs.sub, [cs.grp, cs.zona].filter(Boolean).join(" ")]
@@ -1891,17 +1950,20 @@ V.alert = function () {
     const headV = ["Prodotto", "Fornitore", "Primo prezzo", "Ultimo prezzo", "Var.", "Tappe", "Forniture", "Spesa", "Impatto", "idSdi"];
     return { lunga: { id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t", meta },
       html: "<div class='sd'>Ogni prodotto di ogni fornitore il cui prezzo è cambiato almeno una volta, <b>anche di un "
-      + "centesimo</b>: primo prezzo contro l'ultimo" + dalAl + ", con le tappe in mezzo (passa sopra per date e "
-      + "fatture) e le fatture dei due estremi. Nessuna soglia e nessuna esclusione. "
-      + "<b>Impatto</b> = variazione in % × quanto ci hai speso, mai più della spesa. Ordinati per impatto: clic sul "
+      + "centesimo</b>, <b>nel periodo scelto in alto</b>" + dalAlV + ": primo prezzo del periodo contro l'ultimo, con "
+      + "le tappe in mezzo (passa sopra per date e fatture) e le fatture dei due estremi. Nessuna soglia e nessuna "
+      + "esclusione; cambiando periodo l'elenco si rifà. "
+      + "<b>Impatto</b> = variazione in % × quanto ci hai speso nel periodo, mai più della spesa. Ordinati per impatto: clic sul "
       + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div>"
+      + (lista.length ? "" : "<div class='sd'><b>Nessun prezzo cambiato nel periodo scelto.</b> Allarga il periodo in alto "
+        + "per vedere le variazioni di prima.</div>")
       + barraVista("al-var", cats, "impatto")
       /* le righe le mette agganciaLunga: le prime che passano la ricerca, o tutte */
       + tbl(headV, [], "tal al-var-t") + "<div data-lunga-piu></div>" };
   };
-  const nVar = num(a.length) + " prodott" + (a.length === 1 ? "o" : "i");
+  const nVar = () => num(nVarP) + " prodott" + (nVarP === 1 ? "o" : "i") + " nel periodo";
   if (a.length)
-    h += sezApre("Tutte le variazioni di prezzo", nVar + " · si carica all'apertura", "al-var")
+    h += sezApre("Tutte le variazioni di prezzo", "nel periodo scelto · si carica all'apertura", "al-var")
       + "<div data-var-corpo><div class='sd'>Si carica all'apertura…</div></div>" + SEZ_CHIUDE;
 
   return { html: h, after: function () {
@@ -1955,7 +2017,7 @@ V.alert = function () {
         agganciaFiltri(sezV);
         agganciaLunga(cv.lunga);
         const m = sezV.querySelector(":scope > summary .sez-m");
-        if (m) m.textContent = nVar;
+        if (m) m.textContent = nVar();
       };
       sezV.addEventListener("toggle", () => { if (sezV.open) sezV._carica(); });
       if (sezV.open) sezV._carica();
@@ -2320,7 +2382,7 @@ V.alert = function () {
            staccarle dai risultati; un tetto d'altezza, altrimenti con molte scelte il blocco
            fermo riempirebbe la tendina e non si scorrerebbe piu' niente. Sono il prefisso di
            `hits`, quindi i data-i restano quelli giusti e la paginazione riparte dopo di loro. */
-        sug.innerHTML = "<div style='position:sticky;top:0;z-index:1;background:var(--panel2,#151b23)'>"
+        sug.innerHTML = "<div style='position:sticky;top:0;z-index:1;background:" + SUG_PIENO + "'>"
           + "<div class='p sm' style='padding:6px 12px;border-bottom:1px solid var(--brd,#e5e7eb)'>"
           + (hits.length ? num(hits.length) + (hits.length === 1 ? " articolo" : " articoli") + " nel periodo scelto"
             : "Nessun articolo acquistato nel periodo scelto corrisponde") + "</div>"

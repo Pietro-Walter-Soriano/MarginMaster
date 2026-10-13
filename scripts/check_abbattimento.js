@@ -17,6 +17,8 @@
  *  - la ✕ della finestra: riprova, chiede conferma al browser, e se fallisce lo dice il gestionale;
  *  - niente «Aggiorna»: cambiando le date il foglio si ricarica da solo;
  *  - la stampa resta bloccata finche' manca un dato; righe aggiunte vuote non si stampano, il ✕ le toglie.
+ * D-128 (13/10): accanto al nome solo il lotto (niente materie prime, niente dettaglio delle schede);
+ * righe dalla scadenza piu' recente; una spunta per riga sceglie cosa si stampa (e cosa blocca).
  */
 "use strict";
 const fs = require("fs");
@@ -29,14 +31,14 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
 
 const schede = [
   { id: 1, nome: "Brodo di pesce", data_prep: "2026-10-05", lotto_interno: "026-05-10, BRODO", conservazione: "-18", abbattimento: true, creato: "a" },
-  { id: 2, nome: "Ragù", data_prep: "2026-10-04", lotto_interno: "026-04-10, RAGU", conservazione: "+2", abbattimento: true, creato: "b" },
+  { id: 2, nome: "Ragù", data_prep: "2026-10-06", lotto_interno: "026-06-10, RAGU", conservazione: "+2", abbattimento: true, creato: "b" },
   { id: 3, nome: "Pane", data_prep: "2026-10-04", lotto_interno: "026-04-10, PANE", conservazione: "amb", abbattimento: false, creato: "c" },
 ];
 /* Il server finto: cio' che e' salvato, le richieste viste, e un interruttore per farlo cadere */
 const DBF = { prep: { 1: { pezzi: "8 vaschette" } }, righe: { 50: { tipo: "Crema pasticcera", ident: "Lotto interno 026-03-10, CREMA", pezzi: "3 kg",
   scad: "2026-10-06", abb: "2026-10-03", ini: "10:00", fine: "2026-10-03T11:30" } }, prossima: 51 };
 const viste = [];
-let giu = false;
+let giu = false, dettagli = 0;
 const risposta = (status, j) => ({ ok: status < 400, status, json: async () => j, text: async () => JSON.stringify(j) });
 
 const dom = new JSDOM("<!DOCTYPE html><body><section id='s-tracciabilita' class='on'></section></body>",
@@ -49,6 +51,7 @@ w.fetch = async (url, o) => {
   const m = o.method || "GET";
   if (/\/api\/preparazioni\?/.test(url)) return risposta(200, { schede, totale: schede.length, per_pagina: 50 });
   if (/\/api\/preparazione\?/.test(url)) {
+    dettagli++;
     const id = +(/id=(\d+)/.exec(url) || [])[1];
     return risposta(200, { scheda: Object.assign({ ingredienti: [{ descrizione: "Scorfano", lotto_fornitore: "L123" }] }, schede.find(s => s.id === id)) });
   }
@@ -93,7 +96,10 @@ const attendi = ms => new Promise(f => setTimeout(f, ms));
   }
   await apri();
   const righe = () => [...d.querySelectorAll(".reg tbody tr")];
-  const cella = (i, j) => righe()[i] && righe()[i].children[j];
+  /* la colonna 0 e' la spunta (solo a schermo): j conta le colonne del modulo */
+  const cella = (i, j) => righe()[i] && righe()[i].children[j + 1];
+  const spunta = i => righe()[i] && righe()[i].querySelector("input[data-sel]");
+  const spuntaTutte = () => d.querySelector("input[data-sel='tutte']");
   const valore = (i, j) => { const c = cella(i, j) && cella(i, j).cloneNode(true); if (!c) return "";
     c.querySelectorAll(".mk,.del").forEach(x => x.remove()); return txt(c); };
   const segno = (i, j) => { const m = cella(i, j) && cella(i, j).querySelector(".mk"); return m ? m.textContent : ""; };
@@ -114,9 +120,12 @@ const attendi = ms => new Promise(f => setTimeout(f, ms));
   /* --- il foglio --- */
   ok(!d.getElementById("ab-agg") && !/Aggiorna/.test(txt(d.querySelector(".barra"))), "niente tasto «Aggiorna»");
   ok(righe().length === 3 && valore(0, 0) === "Ragù" && valore(1, 0) === "Brodo di pesce" && valore(2, 0) === "Crema pasticcera",
-    "solo i preparati abbattuti, in ordine di data, più la riga aggiunta già salvata; nessuna riga in bianco");
-  ok(/Lotto interno 026-05-10, BRODO/.test(valore(1, 1)) && /Scorfano — lotto L123/.test(valore(1, 1)), "identificazione: lotto interno e lotti delle materie prime");
-  ok(valore(0, 3) === "07/10/2026" && valore(0, 4) === "04/10/2026", "scadenza +3 e data di abbattimento = preparazione");
+    "solo i preparati abbattuti, dalla scadenza più recente (09/10, 08/10, 06/10), più la riga aggiunta già salvata; nessuna riga in bianco");
+  ok(valore(1, 1) === "Lotto 026-05-10, BRODO" && valore(0, 1) === "Lotto 026-06-10, RAGU" && dettagli === 0,
+    "identificazione: solo il lotto del preparato, niente materie prime (e nessun dettaglio chiesto al server)");
+  ok(valore(0, 3) === "09/10/2026" && valore(0, 4) === "06/10/2026", "scadenza +3 e data di abbattimento = preparazione");
+  ok(righe().every(tr => spunta(righe().indexOf(tr)).checked) && spuntaTutte() && spuntaTutte().checked,
+    "ogni riga ha la sua spunta, accesa; in testa la spunta di tutte");
   ok(valore(0, 7) === "—" && cella(0, 7).classList.contains("na") && !cella(0, 7).classList.contains("ed"), "+2: FASE 2 barrata e ferma");
   ok(valore(1, 7) === "05/10/2026" && valore(1, 8) === "17/10/2026", "-18: surgelamento e scadenza del surgelato +12");
   ok([2, 5, 6].every(j => cella(0, j).classList.contains("manca") && !valore(0, j)), "Ragù: pezzi, ora di inizio, data e ora di fine vuoti e segnati, nessun orario inventato");
@@ -180,11 +189,26 @@ const attendi = ms => new Promise(f => setTimeout(f, ms));
   /* --- stampa --- */
   d.getElementById("ab-stampa").click();
   ok(finta.stampe === 0 && /Mancano/.test(stato()) && cella(1, 6).classList.contains("segna"), "con un dato mancante la stampa non parte");
+  /* --- le spunte (D-128) --- */
+  spunta(1).click();
+  ok(righe()[1].classList.contains("fuori") && !cella(1, 6).classList.contains("segna") && !spuntaTutte().checked
+    && /1 senza spunta, non si stampa/.test(stato()), "tolta la spunta al Brodo: riga spenta, il suo vuoto non si segna più: «" + stato() + "»");
+  d.getElementById("ab-stampa").click();
+  ok(finta.stampe === 1, "il dato che manca in una riga senza spunta non blocca la stampa");
+  ok(spuntaTutte().indeterminate, "con alcune righe spuntate, la spunta in testa è a metà");
+  spuntaTutte().click();
+  ok(righe().every(tr => !tr.classList.contains("fuori")) && spuntaTutte().checked, "a metà, un clic le spunta tutte");
+  spuntaTutte().click();
+  ok(righe().every(tr => tr.classList.contains("fuori")) && /nessuna riga scelta/.test(stato()), "un altro clic le toglie tutte");
+  d.getElementById("ab-stampa").click();
+  ok(finta.stampe === 1 && /spunta almeno una riga/.test(stato()), "senza righe spuntate non si stampa, e lo dice");
+  spuntaTutte().click();
+  ok(righe().every(tr => !tr.classList.contains("fuori")) && spuntaTutte().checked, "e le rimette tutte");
   scrivi(1, 6, "2026-10-05T19:00");
   await attendi(30);
   d.getElementById("ab-riga").click();
   d.getElementById("ab-stampa").click();
-  ok(finta.stampe === 1 && righe().length === 3, "completa: si stampa, e la riga aggiunta vuota non c'è");
+  ok(finta.stampe === 2 && righe().length === 3, "completa: si stampa, e la riga aggiunta vuota non c'è");
 
   /* --- Chiudi con modifiche non salvate --- */
   giu = true;
@@ -225,6 +249,8 @@ const attendi = ms => new Promise(f => setTimeout(f, ms));
   const pr2 = css.slice(css.lastIndexOf("@media print"));
   ok(/\.reg \.mk\{display:none\}/.test(pr2) && /\.reg td\.manca::after\{content:none\}/.test(pr2) && /\.del\{display:none\}/.test(pr2),
     "in stampa niente segni dello schermo: né ✓/✗, né «clic per scrivere», né ✕");
+  ok(/\.reg \.sel\{display:none\}/.test(pr2) && /\.reg tr\.fuori\{display:none\}/.test(pr2),
+    "in stampa né la colonna delle spunte né le righe senza spunta");
 
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);

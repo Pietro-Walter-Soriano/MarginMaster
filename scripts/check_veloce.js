@@ -62,6 +62,14 @@ const html = fs.readFileSync(file, "utf8").replace(/var DATA = (\{.*\});\s*$/m, 
     forniture: 2, euro_periodo: 100 + i, impatto_euro: 10 + i / 10, storia: [], cambi: 1, attivo: true, giorni_da_ultimo: 2,
     scostamento_pct: 10, severita: "media", qty_iniziale: 1, qty_attuale: 1, um_mancante: false });
   DATA.alert_prezzi = al;
+  /* D-128: «Tutte le variazioni» si rifa' dalle righe del periodo: ogni serie ha i suoi due acquisti,
+     1 → 1,1 €/KG, con le quantita' che danno la stessa spesa (100 + i) e lo stesso impatto (10%). Senza
+     categoria: fuori dal Benchmark, cosi' la ricerca unica le trova in una sezione sola, come prima */
+  for (const [g, p] of [[30, 1], [2, 1.1]]) {
+    const righe = al.map(x => { const q = x.euro_periodo / 2.1; return { prodotto: x.prodotto, categoria: null, unita: "KG", qty: q, totale: p * q }; });
+    DATA.acquisti.push({ numero: "V" + (++nf), data: giorno(g), idSdi: "SDI-V-" + nf, fornitore: "FORNITORE ALERT",
+      totale: righe.reduce((s, r) => s + r.totale, 0), righe });
+  }
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   DATA0 = DATA;
   return "var DATA = " + JSON.stringify(DATA) + ";\n";

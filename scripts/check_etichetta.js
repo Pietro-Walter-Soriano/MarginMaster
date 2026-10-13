@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-/* MEDUZA · check_etichetta.js — l'etichetta del preparato: niente da scrivere a penna (09/10).
+/* MEDUZA · check_etichetta.js — l'etichetta del preparato: niente da scrivere a penna (09/10), salvo il
+ * decongelamento (D-128, 13/10).
  *
  *   node scripts/check_etichetta.js     (nessun dato: schede inventate qui, API finte)
  *
  * Walter, 09/10: «mai nulla deve essere scritto a penna, al massimo modificabile prima della stampa
  * con un clic sull'etichetta incriminata». Sulla vista vera di Tracciabilita', in JSDOM:
- *  - -18: «Data e ora decongelamento» nella barra e sull'etichetta; vuota, la riga non si stampa
- *    (nessuna riga da compilare a mano); scritta, «Decongelato il: gg/mm/aaaa ore hh:mm»;
+ *  - -18: «Data decongelamento ____» esce sempre, con la riga vuota da scrivere a penna (Walter, 13/10:
+ *    «deve essere scritta manualmente a penna»); nella barra nessun campo e nessun «Adesso»;
  *  - un clic su una data dell'etichetta la apre in un campo sul posto: Invio salva (e la barra la
  *    segue), Esc annulla;
  *  - senza scadenza la stampa non parte e dice cosa manca; scritta, parte;
@@ -51,23 +52,18 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
 
 (async () => {
   const { fd, finta } = await apri(1), d = fd.document;
-  const inp = d.getElementById("in-dec"), v = d.getElementById("v-dec"), dec = d.getElementById("dec");
+  const dec = d.getElementById("dec");
   const css = [...d.querySelectorAll("style")].map(s => s.textContent).join("");
-  ok(inp && inp.type === "datetime-local" && inp.value === "" && /Data e ora decongelamento/.test(txt(inp.parentElement)),
-    "-18: nella barra c'è «Data e ora decongelamento», vuota");
-  ok(dec && dec.classList.contains("vuota") && css.indexOf(".dec.vuota{display:none}") > css.lastIndexOf("@media print"),
-    "vuota: la riga del decongelamento non si stampa");
-  ok(!d.querySelector(".vuoto") && !/height:7mm;border-bottom/.test(css), "sull'etichetta non c'è nessuna riga da compilare a penna");
-  inp.value = "2026-10-09T14:30"; inp.dispatchEvent(new fd.Event("input"));
-  ok(txt(dec) === "Decongelato il: 09/10/2026 ore 14:30" && !dec.classList.contains("vuota"),
-    "scritta nella barra: «" + txt(dec) + "», e si stampa");
+  const stampa = css.slice(css.lastIndexOf("@media print"));
+  ok(dec && txt(dec) === "Data decongelamento" && dec.querySelector("i") && /\.dec i\{[^}]*border-bottom/.test(css),
+    "-18: sull'etichetta «Data decongelamento» con la riga vuota da scrivere a penna");
+  ok(!/\.dec/.test(stampa) && !dec.classList.contains("vuota") && !dec.querySelector(".ed"),
+    "la riga si stampa sempre, e non è un campo da cliccare");
+  ok(!d.getElementById("in-dec") && !d.getElementById("b-dec-ora") && ![...d.querySelectorAll(".barra label, .barra button")].some(l => /decongel|adesso/i.test(txt(l))),
+    "nella barra niente campo né «Adesso» per il decongelamento");
+  ok(/«Data decongelamento» esce con la riga vuota: si scrive a penna/.test(txt(d.querySelector(".nota"))), "la nota lo dice");
 
   /* clic sull'etichetta */
-  v.dispatchEvent(new fd.MouseEvent("click", { bubbles: true }));
-  const ed = v.querySelector("input.ed-inp");
-  ok(ed && ed.type === "datetime-local" && ed.value === "2026-10-09T14:30", "clic sulla data dell'etichetta: si apre il campo sul posto, col valore");
-  ed.value = "2026-10-10T08:15"; tasto(fd, ed, "Enter");
-  ok(txt(dec) === "Decongelato il: 10/10/2026 ore 08:15" && inp.value === "2026-10-10T08:15", "Invio salva, e la barra segue");
   const vs = d.getElementById("v-scad"), scad0 = txt(vs);
   vs.dispatchEvent(new fd.MouseEvent("click", { bubbles: true }));
   const es = vs.querySelector("input.ed-inp");
@@ -87,10 +83,6 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   ok(d.getElementById("manca").hidden && txt(vs) === "17/10/2026", "scritta la scadenza, l'avviso sparisce");
   d.getElementById("b-stampa").click();
   ok(finta.stampe === 1, "e la stampa parte");
-  d.getElementById("b-dec-ora").click();
-  const hh = String(new Date().getHours()).padStart(2, "0");
-  ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(inp.value) && new RegExp("ore " + hh + ":\\d{2}$").test(txt(v)),
-    "«Adesso» scrive data e ora di adesso (" + txt(v) + ")");
 
   const { fd: fd2 } = await apri(2), d2 = fd2.document;
   ok(!d2.getElementById("in-dec") && !d2.getElementById("dec") && !/decongel/i.test(txt(d2.getElementById("et"))),
