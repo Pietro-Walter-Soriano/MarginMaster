@@ -1366,7 +1366,17 @@ function schedaArticolo(x, K) {
     + (serie.length ? " · " + serie.length + (serie.length === 1 ? " data" : " date") + " di acquisto" : "")
     + "</div>"
     + (serie.length
-        ? "<div style='position:relative'>"
+        /* D-132: la barra delle etichette SOPRA il grafico. Prima benchmark, massimo e minimo erano scritti
+           dentro il disegno, e il minimo finiva sulla scritta del benchmark e sull'asse delle date. */
+        ? "<div class='sa-leg' data-sa-leg>"
+          + "<span><i class='sa-sw sa-pt'></i>prezzo pagato</span>"
+          + (baseRif ? "<span><i class='sa-sw sa-bn'></i>" + (baseGraf ? "benchmark" : "benchmark (min fra i fornitori)")
+            + " <b>" + esc(M.nfmt(baseRif, 3, 3)) + "</b></span>" : "")
+          + (px && px.max.p - px.min.p > 1e-9
+            ? "<span><i class='sa-sw sa-mx'></i>max <b>" + esc(M.nfmt(px.max.p, 3, 3)) + "</b> " + esc(dIT(px.max.d)) + "</span>"
+              + "<span><i class='sa-sw sa-mx'></i>min <b>" + esc(M.nfmt(px.min.p, 3, 3)) + "</b> " + esc(dIT(px.min.d)) + "</span>" : "")
+          + "</div>"
+          + "<div style='position:relative'>"
           + "<canvas id='" + canId + "' style='width:100%;display:block'></canvas>"
           + "<div id='" + canId + "-tt' style='display:none;position:absolute;pointer-events:none;"
           + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);"
@@ -1604,8 +1614,6 @@ function schedaArticolo(x, K) {
           c.setLineDash([5, 4]);
           c.moveTo(pl, Y(baseRif)); c.lineTo(W - pr, Y(baseRif));
           c.stroke(); c.setLineDash([]);
-          c.fillStyle = "rgba(59,130,212,0.8)"; c.textAlign = "left"; c.textBaseline = "bottom";
-          c.fillText(baseGraf ? "benchmark" : "benchmark (min fra i fornitori)", pl + 3, Y(baseRif) - 2);
         }
 
         /* Linea serie */
@@ -1625,21 +1633,14 @@ function schedaArticolo(x, K) {
           c.stroke();
         });
 
-        /* Massimo e minimo scritti sul grafico: gli stessi dei riquadri, stessa riga e stessa data */
+        /* Massimo e minimo: un anello sul punto; il valore e la data stanno nella barra sopra (D-132) */
         if (px && px.max.p - px.min.p > 1e-9) {
-          c.fillStyle = M.colTema("--cv-arancio-tx", "#f0883e");
-          const scrivi = function (pt0, testo, sopra) {
+          c.strokeStyle = M.colTema("--cv-arancio-tx", "#f0883e"); c.lineWidth = 1.5;
+          for (const pt0 of [px.max, px.min]) {
             const i = serie.findIndex(s => s.d === pt0.d);
-            if (i < 0) return;
-            const t = testo + " " + f3(pt0.p), meta = c.measureText(t).width / 2;
-            let y = Y(pt0.p) + (sopra ? -6 : 6);
-            /* sotto non c'e' posto (asse fermo a zero): si scrive sopra il punto */
-            if (!sopra && y + 11 > pt + ih + 6) { sopra = true; y = Y(pt0.p) - 6; }
-            c.textAlign = "center"; c.textBaseline = sopra ? "bottom" : "top";
-            c.fillText(t, Math.min(W - pr - meta, Math.max(pl + meta, X(i))), y);
-          };
-          scrivi(px.max, "max", true);
-          scrivi(px.min, "min", false);
+            if (i < 0) continue;
+            c.beginPath(); c.arc(X(i), Y(pt0.p), 8, 0, Math.PI * 2); c.stroke();
+          }
         }
 
         /* Puntini per ogni data */

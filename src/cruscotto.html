@@ -442,6 +442,13 @@ details[open]>.mt::before{transform:rotate(90deg)}
 .mt-q{min-width:120px;font-size:12px;color:var(--tx2)}
 .mt-e{min-width:130px}
 /* totale per categoria nascosto per il livello (D-129) */
+/* D-132: le etichette del grafico della scheda articolo, sopra il disegno */
+.sa-leg{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 6px;font-size:11.5px;color:var(--tx2)}
+.sa-leg b{color:var(--tx);font-variant-numeric:tabular-nums}
+.sa-sw{display:inline-block;vertical-align:middle;margin-right:6px}
+.sa-sw.sa-pt{width:9px;height:9px;border-radius:50%;background:#f0883e}
+.sa-sw.sa-bn{width:18px;border-top:2px dashed rgba(59,130,212,.8)}
+.sa-sw.sa-mx{width:11px;height:11px;border-radius:50%;border:1.5px solid #f0883e}
 .tot-mask{color:var(--tx3,#7286a0);letter-spacing:2px;font-weight:700;cursor:help}
 .mt-p{min-width:180px;font-size:12px;color:var(--tx2)}
 @media(max-width:720px){
@@ -609,7 +616,12 @@ details.bn-cat[open]>summary{border-bottom:1px dashed var(--line)}
 .bn-liv{font-size:9.5px;font-weight:700;letter-spacing:.08em;color:var(--tx3);text-transform:uppercase;margin-left:8px}
 .bn-cat-b{padding:8px 10px 10px}
 .bn-cat-b:empty{display:none}
-table.bn-t tr.bn-grp td{background:var(--panel);font-size:12.5px;padding-top:12px;border-top:1px solid var(--line)}
+/* D-132: sottocategoria (riga piena, filo d'accento) › micro-categoria (rientrata) › prodotti */
+table.bn-t tr.bn-sub td{background:var(--panel2);font-size:13.5px;padding:12px 10px 8px;border-top:2px solid var(--acc);
+  border-left:3px solid var(--acc)}
+table.bn-t tr.bn-grp td{background:var(--panel);font-size:12.5px;padding:9px 10px 7px 26px;border-top:1px solid var(--line);
+  border-left:3px solid var(--line)}
+table.bn-t tr.bn-sub .bn-liv,table.bn-t tr.bn-grp .bn-liv{margin-right:4px}
 /* D-131: colonne strette. I nomi delle colonne vanno a capo (su piu' righe, allineati in basso), e
    nelle celle di prezzo la percentuale sta sotto l'euro */
 @media(min-width:861px){
@@ -618,6 +630,10 @@ table.bn-t tr.bn-grp td{background:var(--panel);font-size:12.5px;padding-top:12p
   table.bn-t td{padding-left:10px;padding-right:10px}
   table.bn-t td .bn-pct{white-space:nowrap}
   table.bn-t td .bn-da{white-space:normal;min-width:150px;max-width:200px}
+  /* D-132: la larghezza che avanza va al nome del prodotto, non alle ultime colonne: fra Spesa e Costo
+     extra restava un vuoto largo quanto mezzo schermo. Le colonne di numeri stanno alla loro misura. */
+  table.bn-t thead th:first-child,table.bn-t td:first-child{width:100%}
+  table.bn-t td .bn-ex{white-space:normal;min-width:120px;max-width:160px}
 }
 table.bn-t tr.bn-tappe>td{background:var(--panel);padding:8px 12px 12px}
 table.bn-t tr.bn-piu td{background:var(--panel);font-size:12px}
@@ -643,8 +659,10 @@ input.rb-inp[type=text]{width:80px;padding:3px 6px;border:1px solid var(--brd,#e
   font-size:12px;color:var(--tx)}
 .pill.pk-kg{background:var(--panel2);color:var(--tx2);border:1px solid var(--line);font-weight:500;cursor:help}
 @media(max-width:860px){
-  table.rsp tr.bn-grp,table.rsp tr.bn-piu{background:none;border:0;margin:10px 0 4px;padding:0}
-  table.rsp tr.bn-grp td,table.rsp tr.bn-piu td{text-align:left;border:0;font-size:13px}
+  table.rsp tr.bn-sub,table.rsp tr.bn-grp,table.rsp tr.bn-piu{background:none;border:0;margin:10px 0 4px;padding:0}
+  table.rsp tr.bn-sub td,table.rsp tr.bn-grp td,table.rsp tr.bn-piu td{text-align:left;border:0;font-size:13px}
+  table.rsp tr.bn-sub td{font-size:14px;border-left:3px solid var(--acc);padding-left:8px}
+  table.rsp tr.bn-grp td{padding-left:14px}
   table.rsp tr.bn-tappe{background:var(--panel)}
 }
 .pv-mail{border-color:var(--acc)}

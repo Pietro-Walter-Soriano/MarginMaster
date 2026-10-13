@@ -1522,7 +1522,7 @@ function bnRiga(s) {
     num(s.sopra) + " su " + num(s.n),
     eur(s.tot),
     "<b class='" + (s.extra > 0.005 ? "dn" : "up") + "'>" + (s.extra > 0.005 ? "+" : "") + eur(s.extra) + "</b>"
-      + (s.meno < -0.005 ? "<div class='p sm'>in più " + eurSegno(s.piu) + " · in meno " + eurSegno(s.meno) + "</div>" : "")];
+      + (s.meno < -0.005 ? "<div class='p sm bn-ex'>in più " + eurSegno(s.piu) + " · in meno " + eurSegno(s.meno) + "</div>" : "")];
   const attr = attrFiltro(s.prodotto, s.fornitore, s.cat || "Non classificato", s.sub,
     [s.nome, s.grp, s.zona, a && a.nome].filter(Boolean).join(" ")) + attrVista(s)
     + " data-tot='" + s.tot + "' data-ex='" + s.extra + "'";
@@ -1537,27 +1537,46 @@ function bnRiga(s) {
    con trenta micro-categorie disegnava fino a 1.500 righe in un colpo: misurato in Chrome un secondo
    di blocco ad aprirla. Le micro-categorie vanno per spesa, quindi a schermo c'e' prima cio' che pesa. */
 const BN_CAT_RIGHE = 200;
+/* «Mostra tutti» di una micro-categoria oltre il tetto di righe */
+const bnPiu = (qui, m, kt, n) => qui.length < m.righe.length ? "<tr class='bn-piu'><td colspan='" + n + "' data-lab=''><button type='button' class='bn-btn'"
+  + " data-bn-tutte='" + escA(kt) + "'>" + (qui.length ? "Mostra tutti i " : "Mostra i ") + num(m.righe.length) + " prodotti</button>"
+  + " <span class='p sm'>" + (qui.length ? "se ne vedono " + num(qui.length) + " nell'ordine scelto"
+    : "la categoria è lunga: per non bloccare la pagina queste righe arrivano col tasto") + "; la ricerca li trova tutti</span></td></tr>" : "";
 function bnCorpoCat(g) {
-  const st = { i: BN.i, dir: BN.dir }, mm = new Map(), n = BN_HEAD.length;
+  /* D-132, «non è chiara l'organizzazione dei prodotti»: due livelli dentro la categoria, ognuno
+     dichiarato. Prima la SOTTOCATEGORIA (riga piena, col suo nome e i suoi numeri), sotto le sue
+     MICRO-CATEGORIE (rientrate, con la zona), poi i prodotti. Prima era una riga sola
+     «sottocategoria › micro-categoria › zona» per combinazione, che si leggeva come un prodotto. */
+  const st = { i: BN.i, dir: BN.dir }, subs = new Map(), n = BN_HEAD.length;
   for (const s of g.righe) {
+    const sk = s.sub && s.sub !== "—" ? s.sub : "";
+    let su = subs.get(sk);
+    if (!su) subs.set(sk, su = { lab: sk, mm: new Map(), n: 0, tot: 0, piu: 0, meno: 0 });
     const k = bnGrpLab(s);
-    let m = mm.get(k);
-    if (!m) mm.set(k, m = { lab: k, righe: [], tot: 0, piu: 0, meno: 0 });
+    let m = su.mm.get(k);
+    if (!m) su.mm.set(k, m = { lab: k, mic: [s.grp, s.zona].filter(Boolean).join(" › "), grp: s.grp, righe: [], tot: 0, piu: 0, meno: 0 });
     m.righe.push(s); m.tot += s.tot; m.piu += s.piu; m.meno += s.meno;
+    su.n++; su.tot += s.tot; su.piu += s.piu; su.meno += s.meno;
   }
   let h = "", resto = BN_CAT_RIGHE;
-  for (const m of [...mm.values()].sort((a, b) => b.tot - a.tot)) {
-    const kt = g.k + " | " + m.lab;
-    const lim = BN.tutte.has(kt) ? Infinity : Math.min(BN_LIM, Math.max(0, resto));
-    const qui = lim ? ordinaLunga(m.righe, BENCH_COL, st).slice(0, lim) : [];
-    resto -= qui.length;
-    h += "<tr class='bn-grp'><td colspan='" + n + "' data-lab=''>📍 <b>" + esc(m.lab || "Senza micro-categoria") + "</b>"
-      + " <span class='p sm'>· " + bnPr(m.righe.length) + " · " + M2.totCat("spesa " + eur(m.tot) + " · saldo " + eurSegno(m.piu + m.meno)) + "</span></td></tr>"
-      + qui.map(bnRiga).join("")
-      + (qui.length < m.righe.length ? "<tr class='bn-piu'><td colspan='" + n + "' data-lab=''><button type='button' class='bn-btn'"
-        + " data-bn-tutte='" + escA(kt) + "'>" + (qui.length ? "Mostra tutti i " : "Mostra i ") + num(m.righe.length) + " prodotti</button>"
-        + " <span class='p sm'>" + (qui.length ? "se ne vedono " + num(qui.length) + " nell'ordine scelto"
-          : "la categoria è lunga: per non bloccare la pagina queste righe arrivano col tasto") + "; la ricerca li trova tutti</span></td></tr>" : "");
+  for (const su of [...subs.values()].sort((a, b) => b.tot - a.tot)) {
+    const es = su.lab && M2.emoSub ? M2.emoSub(su.lab) : "";
+    h += "<tr class='bn-sub'><td colspan='" + n + "' data-lab=''>" + (es ? es + " " : "") + "<b>" + esc(su.lab || "Senza sottocategoria") + "</b>"
+      + "<span class='bn-liv'>sottocategoria</span> <span class='p sm'>· " + bnPr(su.n) + " · "
+      + M2.totCat("spesa " + eur(su.tot) + " · saldo " + eurSegno(su.piu + su.meno)) + "</span></td></tr>";
+    for (const m of [...su.mm.values()].sort((a, b) => b.tot - a.tot)) {
+      const kt = g.k + " | " + m.lab;
+      const lim = BN.tutte.has(kt) ? Infinity : Math.min(BN_LIM, Math.max(0, resto));
+      const qui = lim ? ordinaLunga(m.righe, BENCH_COL, st).slice(0, lim) : [];
+      resto -= qui.length;
+      const eg = m.grp && M2.emoGrp ? M2.emoGrp(m.grp) : "";
+      /* una sottocategoria senza micro-categorie: la riga «Senza micro-categoria» non direbbe niente */
+      const solo = !m.mic && su.mm.size === 1;
+      h += solo ? qui.map(bnRiga).join("") + bnPiu(qui, m, kt, n) : "<tr class='bn-grp'><td colspan='" + n + "' data-lab=''>" + (eg || "📍") + " <b>" + esc(m.mic || "Senza micro-categoria") + "</b>"
+        + "<span class='bn-liv'>micro-categoria</span> <span class='p sm'>· " + bnPr(m.righe.length) + " · "
+        + M2.totCat("spesa " + eur(m.tot) + " · saldo " + eurSegno(m.piu + m.meno)) + "</span></td></tr>"
+        + qui.map(bnRiga).join("") + bnPiu(qui, m, kt, n);
+    }
   }
   const th = BN_HEAD.map((t, i) => "<th data-lab=\"" + esc(t) + "\" data-bn-ord='" + i + "' title='Ordina per questa colonna'"
     + " style='cursor:pointer;user-select:none'>" + esc(t) + "<span style='font-size:10px;"

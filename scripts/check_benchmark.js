@@ -139,9 +139,15 @@ w.addEventListener("load", async () => {
     && (!forn || tr.cells[1].textContent === forn));
   const celle = tr => [...tr.cells].map(td => tx(td));
   const grp = () => [...sez().querySelectorAll("tr.bn-grp")].map(tr => tx(tr));
-  ok(grp().some(t => /^📍 Monouso e packaging › Posate · 160 prodotti/.test(t)) && grp().some(t => /Monouso e packaging › Piatti e bicchieri · 2 prodotti/.test(t))
-    && grp().some(t => /Monouso e packaging › Tovaglioli e tovagliato · 1 prodotto/.test(t)),
-    "aperta Materiali: dentro, le micro-categorie con la sottocategoria davanti (" + grp().length + ")");
+  /* D-132: due livelli dichiarati, la sottocategoria e sotto le sue micro-categorie */
+  const subR = () => [...sez().querySelectorAll("tr.bn-sub")].map(tr => tx(tr));
+  ok(subR().some(t => /Monouso e packaging\s*sottocategoria · 163 prodotti/.test(t)),
+    "aperta Materiali: la sottocategoria «Monouso e packaging» ha la sua riga, coi suoi 163 prodotti (" + subR().join(" | ") + ")");
+  ok(grp().some(t => /Posate\s*micro-categoria · 160 prodotti/.test(t)) && grp().some(t => /Piatti e bicchieri\s*micro-categoria · 2 prodotti/.test(t))
+    && grp().some(t => /Tovaglioli e tovagliato\s*micro-categoria · 1 prodotto/.test(t)) && !grp().some(t => /Monouso e packaging ›/.test(t)),
+    "sotto, le sue micro-categorie, ciascuna detta, senza ripetere la sottocategoria (" + grp().length + ")");
+  const livelli = [...sez().querySelectorAll("tr.bn-sub, tr.bn-grp")].map(tr => tr.className);
+  ok(livelli[0] === "bn-sub" && livelli.slice(1, 4).every(c => c === "bn-grp"), "prima la sottocategoria, poi le micro-categorie");
   ok(righe().length === 53 && /Mostra tutti i 160 prodotti/.test(tx(mat.querySelector("[data-bn-tutte]"))),
     "si disegnano al più 50 righe per micro-categoria (50 posate + 2 bicchieri + 1 tovagliolo): nessuna micro-categoria resta nascosta");
 
@@ -190,8 +196,9 @@ w.addEventListener("load", async () => {
   } else ok(false, "il polpo del Senegal più caro c'è");
   const p6 = riga("POLPO SENEGAL T6 IQF");
   ok(p6 && /il tuo minimo/.test(celle(p6)[2]) && /= benchmark/.test(celle(p6)[4]), "il polpo che fa da benchmark c'è anche lui, al suo prezzo");
-  ok(grp().some(t => /Molluschi cefalopodi › Polpo › Senegal · 2 prodotti/.test(t)) && grp().some(t => /Polpo › Mauritania · 1 prodotto/.test(t)),
-    "Senegal e Mauritania sono due micro-categorie distinte");
+  ok(grp().some(t => /Polpo › Senegal\s*micro-categoria · 2 prodotti/.test(t)) && grp().some(t => /Polpo › Mauritania\s*micro-categoria · 1 prodotto/.test(t))
+    && [...sez().querySelectorAll("tr.bn-sub")].some(tr => /Molluschi cefalopodi\s*sottocategoria/.test(tx(tr))),
+    "Senegal e Mauritania sono due micro-categorie distinte, sotto la sottocategoria «Molluschi cefalopodi»");
   const pm = riga("POLPO MAURITANIA T6");
   ok(pm && /^7,000 €/.test(celle(pm)[2]) && /il tuo minimo/.test(celle(pm)[2]),
     "la Mauritania (7,00) ha il suo benchmark e non abbassa quello del Senegal");

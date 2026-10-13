@@ -80,8 +80,11 @@ const sessione = (livello, salvati) => ({ utente: "prova", nome: "Prova", livell
       "Benchmark: la testata di categoria ha «•••» al posto di spesa, in più, in meno e saldo");
     if (cat) { cat.open = true; cat.dispatchEvent(new w.Event("toggle")); }
     await new Promise(f => setTimeout(f, 30));
-    const grp = cat && cat.querySelector("tr.bn-grp"), riga = cat && cat.querySelector("tbody tr:not(.bn-grp):not(.bn-piu)");
-    ok(grp && /•••/.test(tx(grp)) && !/spesa/.test(tx(grp)), "Benchmark: la micro-categoria anche");
+    const grp = cat && cat.querySelector("tr.bn-grp"), riga = cat && cat.querySelector("tbody tr[data-fq]");
+    /* nel seed le micro-categorie non ci sono (D-132: senza, la riga non si scrive): si guardano quelle che ci sono */
+    ok(!grp || [...cat.querySelectorAll("tr.bn-grp")].every(tr => /•••/.test(tx(tr)) && !/spesa/.test(tx(tr))), "Benchmark: le micro-categorie anche");
+    const sub = cat && cat.querySelector("tr.bn-sub");
+    ok(sub && /•••/.test(tx(sub)) && !/spesa/.test(tx(sub)), "Benchmark: e la sottocategoria (D-132)");
     ok(riga && /€/.test(riga.textContent), "Benchmark: la riga del singolo prodotto resta coi suoi euro");
     vai(w, "ce");
     const righe = [...D.querySelectorAll("#s-ce tbody tr")];
