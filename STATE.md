@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (128 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (129 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-13)
+- **D-129:** totali di macro/categoria/sottocategoria/micro-categoria «•••» per chi non ha il permesso `totali_categorie` (LV2 e LV3 di default; lo apre il LV1 da Accessi); il singolo prodotto resta.
 - **D-128:** scheda abbattimento dalla scadenza più recente, spunta per riga (senza = non si stampa), accanto al nome solo il lotto; etichetta -18 con «Data decongelamento ____» **a penna** (unica eccezione a D-105); «Tutte le variazioni» rifatta sul periodo scelto; tendina del Confronto sopra le sezioni. **D-126/127:** l'agente è anche socio della divisione (`data/divisione/`, pannello sul Pi porta 8788).
 - **D-122 Testata:** avatar con le iniziali e spunta/X sullo stato dei dati.
 - **D-118…D-123 Food cost:** distinte come il foglio Excel (lordo = netto/(1−scarto), costo = costo/kg × lordo), import da file, gruppi dal file, benchmark a mano al centesimo.

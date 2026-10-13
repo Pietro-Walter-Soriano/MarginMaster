@@ -10,6 +10,12 @@ if (!D) { document.body.innerHTML = "<p style='padding:40px'>Dati non iniettati.
    dal disco) si vede tutto tranne il pannello Accessi, che senza server non ha senso. */
 const SESS = window.MEDUZA_SESSIONE || null;
 const puo = p => SESS ? !!(SESS.permessi && SESS.permessi[p] === true) : p !== "accessi";
+/* TOTALI PER CATEGORIA (D-129): senza il permesso, al posto della somma di una macro, categoria,
+   sottocategoria o micro-categoria si scrive «•••». Il singolo prodotto resta com'e'. */
+const VEDE_TOT = puo("totali_categorie");
+const TOT_MASCHERA = "<span class='tot-mask' title='Totale per categoria nascosto per il tuo livello: "
+  + "lo apre il dirigente da Accessi'>•••</span>";
+const totCat = html => VEDE_TOT ? html : TOT_MASCHERA;
 
 /* ---------------------------------------------------------------- utils */
 /* UN FORMATTATORE PER NUMERO DI DECIMALI, RIUSATO. `toLocaleString(locale, opzioni)` ne costruisce uno
@@ -1544,7 +1550,7 @@ function serieMese(nMax) {
   return { ms, labels: ms.map(ymLabel), fatt, mat, cop, fissi: ms.map(() => fissiTot) };
 }
 
-window.MEDUZA = { D, SESS, puo, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
+window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
   range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,

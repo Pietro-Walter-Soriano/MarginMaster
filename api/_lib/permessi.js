@@ -26,6 +26,14 @@ const CATALOGO = [
       + "Acquisti, Struttura costi. Sono un blocco unico: chi ne vede una riceve tutti i numeri "
       + "contabili (fatturato, costi, margini, prezzi dei fornitori).",
     dipende: null },
+  /* D-129 (13/10, Walter): «mascherare al livello 2, di default mascherato, i totali delle macro,
+     micro e sottocategorie, ma non del singolo prodotto». E' una MASCHERA DI LETTURA, non un
+     segreto: i prodotti si vedono, quindi la somma si puo' rifare a mano. Il pannello lo dice. */
+  { id: "totali_categorie", nome: "Totali per categoria — vedere",
+    desc: "Spesa, quantità e percentuali sommate per macro, categoria, sottocategoria e micro-categoria "
+      + "(Articoli, Alert prezzi, Conto economico, Acquisti, Struttura costi). Senza, al loro posto «•••»; "
+      + "i prezzi e la spesa del singolo prodotto si vedono comunque, quindi è una maschera, non un segreto.",
+    dipende: "contabili" },
   { id: "promemoria", nome: "Promemoria — scrivere",
     desc: "Aggiungere, modificare e cancellare i promemoria.",
     dipende: "contabili" },
@@ -55,10 +63,11 @@ const LIVELLI_STAFF = [2, 3];
  * ma i benchmark — che cambiano gli alert per tutti — restano al dirigente. Il LV3 e' la
  * cucina: tracciabilita' completa, niente contabilita'. I preventivi (D-108) vanno con chi fa
  * gli acquisti in ufficio: il LV2 si', la cucina no. Il food cost (D-118) legge i prezzi pagati,
- * quindi va con i contabili: il LV2 si', la cucina no finche' il dirigente non lo apre. */
+ * quindi va con i contabili: il LV2 si', la cucina no finche' il dirigente non lo apre. I totali per
+ * categoria (D-129) partono mascherati: li apre il dirigente. */
 const DEFAULT = {
-  2: { contabili: true, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 function tutti() {

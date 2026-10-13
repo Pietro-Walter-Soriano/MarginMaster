@@ -297,7 +297,9 @@ V.ce = function () {
   line("Costo materie prime", -k.materie, -p.materie, "tot");
   const rg = M.righeIn(k.r), rgP = M.righeIn(p.r);
   const cats = [...new Set(rg.map(x => x.categoria))].sort();
+  /* D-129: le righe per categoria sono totali di categoria; il totale delle materie prime resta */
   for (const c of cats) {
+    if (!M.VEDE_TOT) { rows.push({ _cls: "ind", c: [esc(c), M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA] }); continue; }
     line(c, -sum(rg.filter(x => x.categoria === c), x => x.totale),
       -sum(rgP.filter(x => x.categoria === c), x => x.totale), "ind");
   }
@@ -428,6 +430,9 @@ V.acquisti = function () {
   h += "<div class='card'>"
     + tbl([A_MODE, "Spesa", "% tot", "Quantità", "Prezzo medio", "Δ prezzo", "Δ spesa", ""],
         visA.map(x => {
+          /* D-129: raggruppati per categoria ogni riga e' un totale di categoria */
+          if (A_MODE === "categoria" && !M.VEDE_TOT) return { c: [esc(x.k), M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA,
+            "<span class='fl'>—</span>", "<span class='fl'>—</span>", M.TOT_MASCHERA, ""] };
           const pm = x.qty ? x.tot / x.qty : 0;
           const pv = aggP[x.k], pmP = pv && pv.qty ? pv.tot / pv.qty : null;
           return { c: [esc(x.k), eur(x.tot), pct(tot ? x.tot / tot * 100 : 0),
@@ -829,9 +834,11 @@ function agganciaLunga(L) {
     tb.innerHTML = righeTbl(L.head, (st.tutti ? trovate : trovate.slice(0, LUNGA_LIM)).map(L.riga));
     if (box) {
       const som = box.querySelector("[data-vista-som]");
-      if (som) som.innerHTML = attivo && trovate.length ? "· spesa <b>" + eur(somT) + "</b>"
+      /* D-129: la somma di una scelta per categoria e' un totale di categoria */
+      if (som) som.innerHTML = !(attivo && trovate.length) ? "" : (c || livSc.length) && !M2.VEDE_TOT ? "· spesa " + M2.TOT_MASCHERA
+        : "· spesa <b>" + eur(somT) + "</b>"
         + (box.dataset.som ? " · " + esc(box.dataset.som) + " <b class='" + (somE > 0 ? "dn" : "up") + "'>"
-          + (somE > 0 ? "+" : "") + eur(somE) + "</b>" : "") : "";
+          + (somE > 0 ? "+" : "") + eur(somE) + "</b>" : "");
       const n = box.querySelector("[data-filtro-n]");
       if (n) n.textContent = attivo ? trovate.length + " di " + L.lista.length : "";
       const vuoto = box.nextElementSibling;
@@ -997,9 +1004,11 @@ function applicaFiltro(box) {
     if (ok) { vis++; somT += +el.dataset.tot || 0; somE += +el.dataset.ex || 0; }
   });
   const som = box.querySelector("[data-vista-som]");
-  if (som) som.innerHTML = attivo && vis ? "· spesa <b>" + eur(somT) + "</b>"
+  /* D-129: la somma di una scelta per categoria e' un totale di categoria */
+  if (som) som.innerHTML = !(attivo && vis) ? "" : (c || livSc.length) && !M2.VEDE_TOT ? "· spesa " + M2.TOT_MASCHERA
+    : "· spesa <b>" + eur(somT) + "</b>"
     + (box.dataset.som ? " · " + esc(box.dataset.som) + " <b class='" + (somE > 0 ? "dn" : "up") + "'>"
-      + (somE > 0 ? "+" : "") + eur(somE) + "</b>" : "") : "";
+      + (somE > 0 ? "+" : "") + eur(somE) + "</b>" : "");
   if (attivo) sez.querySelectorAll("details.dt").forEach(d => { if (d.querySelector("[data-fq]:not([hidden])")) d.open = true; });
   const n = box.querySelector("[data-filtro-n]");
   if (n) n.textContent = attivo ? vis + " di " + tot : "";
@@ -1475,7 +1484,7 @@ function bnCorpoCat(g) {
     const qui = lim ? ordinaLunga(m.righe, BENCH_COL, st).slice(0, lim) : [];
     resto -= qui.length;
     h += "<tr class='bn-grp'><td colspan='" + n + "' data-lab=''>📍 <b>" + esc(m.lab || "Senza micro-categoria") + "</b>"
-      + " <span class='p sm'>· " + bnPr(m.righe.length) + " · spesa " + eur(m.tot) + " · saldo " + eurSegno(m.piu + m.meno) + "</span></td></tr>"
+      + " <span class='p sm'>· " + bnPr(m.righe.length) + " · " + M2.totCat("spesa " + eur(m.tot) + " · saldo " + eurSegno(m.piu + m.meno)) + "</span></td></tr>"
       + qui.map(bnRiga).join("")
       + (qui.length < m.righe.length ? "<tr class='bn-piu'><td colspan='" + n + "' data-lab=''><button type='button' class='bn-btn'"
         + " data-bn-tutte='" + escA(kt) + "'>" + (qui.length ? "Mostra tutti i " : "Mostra i ") + num(m.righe.length) + " prodotti</button>"
@@ -1494,8 +1503,8 @@ function bnCategoria(g, attivo) {
     + "<span class='bn-cat-t'>" + (e ? e + " " : "") + "<b>" + esc(g.cat) + "</b>"
     + (g.macro ? "<span class='bn-liv'>" + esc(g.macro) + "</span>" : "") + "</span>"
     + "<span class='bn-cat-m'>" + (g.righe.length < tot ? num(g.righe.length) + " di " + bnPr(tot) : bnPr(tot))
-    + (g.man ? " · " + num(g.man) + " a mano" : "") + " · spesa " + eur(g.tot)
-    + " · in più " + eurSegno(g.piu) + " · in meno " + eurSegno(g.meno) + " · saldo " + eurSegno(g.piu + g.meno) + "</span>"
+    + (g.man ? " · " + num(g.man) + " a mano" : "") + " · " + M2.totCat("spesa " + eur(g.tot)
+    + " · in più " + eurSegno(g.piu) + " · in meno " + eurSegno(g.meno) + " · saldo " + eurSegno(g.piu + g.meno)) + "</span>"
     + "</summary><div class='bn-cat-b'>" + (open ? bnCorpoCat(g) : "") + "</div></details>";
 }
 /* Le righe che passano (ogni parola, e le scelte: una categoria O l'altra, E il fornitore), divise
@@ -1520,7 +1529,9 @@ function bnDipingi() {
   }
   BN_D.gruppi = G;
   const dt = sez.querySelector("[data-diff-tot]");
-  if (dt) dt.innerHTML = testoDiffBase(piu, meno, spesa, attivo ? vis.length : null);
+  /* D-129: con una categoria o micro-categoria scelta il riepilogo e' un totale di categoria */
+  if (dt) dt.innerHTML = cat.length && !M2.VEDE_TOT ? "Totali della categoria scelta: " + M2.TOT_MASCHERA
+    : testoDiffBase(piu, meno, spesa, attivo ? vis.length : null);
   const n = sez.querySelector(".bn-barra [data-filtro-n]");
   if (n) n.textContent = attivo ? num(vis.length) + " di " + num(BN_D.righe.length) : "";
   const rs = sez.querySelector("[data-bn-reset]");

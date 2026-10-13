@@ -954,7 +954,7 @@ function merceoAfter(mb) {
       + "color:var(--acc,#58a6ff);margin-left:4px'>" + v.et + "</span></div>"
       + "<div style='font-size:12px;color:var(--tx2);margin-top:2px'>"
       + (v.path.length ? v.path.map(esc).join(" › ") + " · " : "")
-      + num(v.cnt.n) + (v.cnt.n === 1 ? " articolo" : " articoli") + " · " + eur(v.cnt.tot) + "</div></div>"
+      + num(v.cnt.n) + (v.cnt.n === 1 ? " articolo" : " articoli") + " · " + M.totCat(eur(v.cnt.tot)) + "</div></div>"
     ).join("") + hits.map((x, i) =>
       "<div data-i='" + i + "' style='padding:8px 12px;cursor:pointer;"
       + "border-bottom:1px solid var(--bd,#e5e7eb)'>"
@@ -1796,7 +1796,10 @@ function qtaTxt(qta) {
    numero di righe di fattura e di sottocategorie, che non servivano. Colonne di larghezza fissa
    (cruscotto.html, .mt-v): i bordi destri dei livelli coincidono, quindi le cifre si leggono in
    colonna anche fra livelli diversi. */
+/* D-129: senza «Totali per categoria» le tre cifre sono «•••» (le colonne restano dove sono) */
 function cifreMt(qta, tot, parte, di) {
+  if (!M.VEDE_TOT) return "<span class='mt-v'><span class='mt-q'></span><span class='mt-e'>" + M.TOT_MASCHERA
+    + "</span><span class='mt-p'></span></span>";
   return "<span class='mt-v'><span class='mt-q'>" + qtaTxt(qta) + "</span>"
     + "<span class='mt-e'><b>" + eur(tot) + "</b></span>"
     + "<span class='mt-p'>" + pct(parte ? tot / parte * 100 : null) + " " + di + "</span></span>";
@@ -1971,7 +1974,10 @@ V.costi = function () {
   h += "<div class='card' style='margin-top:14px'><h3>Dettaglio per categoria di costo</h3>"
     + "<div class='hint'>Percentuale sui costi totali e incidenza sui ricavi del periodo</div>"
     + tbl(["Categoria", "Natura", "Importo", "% costi tot.", "% su ricavi", "Δ vs prec.", ""],
-        list.map(x => ({ c: [
+        /* D-129: le categorie d'acquisto (Variabile) sono totali di categoria; le voci fisse no */
+        list.map(x => x.natura === "Variabile" && !M.VEDE_TOT ? { c: ["<b>" + esc(x.cat) + "</b>",
+          "<span class='pill m'>" + esc(x.natura) + "</span>", M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA, ""] }
+        : ({ c: [
           "<b>" + esc(x.cat) + "</b>",
           "<span class='pill " + (x.natura === "Variabile" ? "m" : "g") + "'>" + esc(x.natura) + "</span>",
           eur(x.importo), pct(tot ? x.importo / tot * 100 : null),
@@ -2018,7 +2024,8 @@ V.costi = function () {
     + "</div>";
 
   return { html: h, after: function () {
-    const top = list.slice(0, 10);
+    /* D-129: senza i totali per categoria il grafico ha le sole voci fisse */
+    const top = list.filter(x => M.VEDE_TOT || x.natura !== "Variabile").slice(0, 10);
     const s1 = [{ lab: "Costo", v: top.map(x => x.importo), c: "#f85149" }];
     chart(document.getElementById("c-co1"), s1, { labels: top.map(x => x.cat), bars: 1 });
     document.getElementById("c-co1-lg").innerHTML = legend(s1);
