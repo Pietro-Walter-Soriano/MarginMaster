@@ -975,13 +975,18 @@ function _pdRisolvi(desc, u) {
    fattura («UOVA 30PZ» a NR, «CT*10», «12 X 450 GR» a CT, «PANNA 1LT» a PZ). Non passa mai da solo: e' una
    scelta in piu' accanto ai pesi, che fa una persona. [{ a, f, testo }]: a = l'unita' in cui contare, f =
    quante per unita' della fattura. «1 PZ per PZ» non c'e': sarebbe rietichettare, non contare (D-064). */
-const _pdA = f => f === "MO" || !f ? "PZ" : f;
+/* D-139: il pezzo singolo del prodotto e' l'UNITÀ, non «PZ»: in fattura PZ e' spesso la confezione
+   («TORTINA … X24PZ» a PZ = 24 unità per PZ, non «24 PZ per PZ»). Le altre confezioni (CF, BS…) restano. */
+const UNITA_PZ = "UNITÀ";
+const _pdA = f => f === "MO" || f === "PZ" || !f ? UNITA_PZ : f;
+/* la famiglia di un'unita' della fattura («NR» e «PZ» sono pezzi) */
+const famUm = um => _PD_FAM[umNorm(um).replace(/[^A-Z]/g, "")] || null;
 function contiPer(desc, um) {
   const u = umNorm(um), uk = u.replace(/[^A-Z]/g, ""), fam = _PD_FAM[uk] || null, cartone = fam === "CT";
   const L = pesoLetto(desc), out = [];
   const metti = (a, f, testo) => {
     f = _pdTond(f);
-    if (!(f > 0) || (f === 1 && a === (fam || uk))) return;
+    if (!(f > 0) || (f === 1 && (a === (fam || uk) || (a === UNITA_PZ && fam === "PZ")))) return;
     if (!out.some(c => c.a === a && Math.abs(c.f - f) < 1e-9)) out.push({ a, f, testo });
   };
   for (const x of L.sciolti) metti(_pdA(x.fam), x.n, x.testo);
@@ -1012,7 +1017,8 @@ function pesoManuale(desc, forn, um) {
     for (const e of (Array.isArray(window.PESO_MAN_DB) ? window.PESO_MAN_DB : [])) {
       if (!(e && e[0] && e[2])) continue;
       if (e[3] !== "fattura" && !(Number(e[3]) > 0)) continue;
-      const v = e[3] === "fattura" ? "fattura" : pkVal(e[4], Number(e[3]));
+      /* «PZ» scritto prima di D-139 per il pezzo singolo e' l'UNITÀ */
+      const v = e[3] === "fattura" ? "fattura" : pkVal(e[4] === "PZ" ? UNITA_PZ : e[4], Number(e[3]));
       const k = urChiave(e[0], e[1]) + "|" + umNorm(e[2]);
       if (_pmIdx.has(k) && _pmIdx.get(k) !== v) doppie.add(k);
       _pmIdx.set(k, v);
@@ -1129,8 +1135,8 @@ function pesoManualeScritto(righe) {
 }
 /* Un peso da leggere, sempre in kg (D-137: «0,8 kg», non «800 g»: una sola unita' a schermo). */
 const kgTxt = kg => nfmt(kg, 0, kg > 0 && kg < 0.001 ? 6 : 3) + " kg";
-/* ...o quante unita' `a` (D-136): «12 PZ», «0,75 LT»; in KG e' il peso. */
-const convTxt = (f, a) => !a || a === "KG" ? kgTxt(f) : nfmt(f, 0, 3) + " " + a;
+/* ...o quante unita' `a` (D-136): «0,75 LT», «24 unità» (D-139); in KG e' il peso. */
+const convTxt = (f, a) => !a || a === "KG" ? kgTxt(f) : nfmt(f, 0, 3) + " " + (a === UNITA_PZ ? "unità" : a);
 /* Il bollino accanto all'unita' di cio' che e' passato in KG: da quale unita', con quale peso, letto dove.
    `o` e' una riga, una serie del notturno o un elenco di righe; stringa vuota se niente e' convertito. */
 function pesoNota(o) {
@@ -1598,7 +1604,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, eur, num, nfmt, 
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,
   pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
-  contiPer, pkVal, pkConv, convTxt,
+  contiPer, pkVal, pkConv, convTxt, UNITA_PZ, famUm,
   convUnica,
   serieBench, benchDi, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,

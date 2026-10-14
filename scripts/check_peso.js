@@ -18,7 +18,8 @@
  *   4. senza peso si possa scrivere a mano quanti kg (o pezzi, litri) sono in un'unita', con l'avviso che il
  *      peso non e' scritto (D-136: prima il KG era bloccato), e un numero sbagliato non parta;
  *   4b. «K2.5», «2,5 K» siano kg (D-136), e i pezzi o i litri letti nella descrizione si possano scegliere
- *      come unita' («UOVA 30PZ» a NR = 30 PZ per NR, prezzi in €/PZ);
+ *      come unita' («UOVA 30PZ» a NR = 30 unità per NR, prezzi in €/UNITÀ: D-139, il pezzo singolo e' l'UNITÀ,
+ *      non il PZ della fattura), con «misurato in» accanto a «in fattura»;
  *   5. coi pesi diversi si scelga fra quelli letti, anche da Non classificato › «Peso da scegliere»; D-137:
  *      l'elenco segue il periodo (e cambiarlo non lo chiude, D-138), il prodotto apre la sua scheda, «Salva», niente «ultima» ne' «·», pesi in kg;
  *   6. Alert prezzi: il benchmark fra fornitori al KG, il bollino «⚖ da PZ», il benchmark scritto prima in
@@ -140,9 +141,11 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(ambiguo("PATATE K2.5 X4", "PZ", [2.5, 10]) && certo("PATATE K2.5 X4", "CT", 10) && assente("GRANA (PESO 4/5 K)", "PZ", "intervallo"),
     "«K2.5 X4» a PZ non si sa se moltiplica (da scegliere), a CT 10 kg; «4/5 K» resta un intervallo");
   const conti = (d, u) => M.contiPer(d, u).map(k => k.f + " " + k.a).join("|");
-  ok(conti(UOVA, "NR") === "30 PZ" && conti("PANNA DA CUCINA 1LT", "PZ") === "1 LT" && conti("ORZO BIO BST*200G CT*10", "CT") === "10 PZ"
-    && conti("PASTA FILLO 12 X 450 GR", "CT") === "12 PZ" && conti("FARINA MANITOBA", "PZ") === "" && conti("ALGA WAKAME 10PZ X 1KG", "PZ") === "",
-    "D-136: i conteggi letti: 30 PZ per NR, 1 LT per PZ, 10 PZ per CT, 12 PZ per CT; niente dove non c'e' o e' gia' l'unita'");
+  ok(conti(UOVA, "NR") === "30 UNITÀ" && conti("PANNA DA CUCINA 1LT", "PZ") === "1 LT" && conti("ORZO BIO BST*200G CT*10", "CT") === "10 UNITÀ"
+    && conti("PASTA FILLO 12 X 450 GR", "CT") === "12 UNITÀ" && conti("FARINA MANITOBA", "PZ") === "" && conti("ALGA WAKAME 10PZ X 1KG", "PZ") === "",
+    "D-136: i conteggi letti: 30 unità per NR, 1 LT per PZ, 10 unità per CT, 12 unità per CT; niente dove non c'e' o e' gia' l'unita'");
+  ok(conti("TORTINA CAROTE VEGANA GR 0,075 X24PZ - I DESSERT", "PZ") === "24 UNITÀ",
+    "D-139: «TORTINA … X24PZ» a PZ sono 24 UNITÀ per PZ, non «24 PZ per PZ»");
   ok(certo("GAMBERONI", "GR", 0.001) && certo("X", "KGM", 1) && M.pesoPer("OLIO 5LT", "LT").stato === "volume"
     && M.pesoPer("X 1KG", "N/D").stato === "nd", "l'unita' e' gia' un peso (GR, KGM): fattore fisso; LT e N/D non si toccano");
 
@@ -206,9 +209,10 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   nMan().value = "abc"; usa().click();
   await pausa(30);
   ok(!avv().hidden && /un numero sopra zero/.test(tx(avv())) && inviati.length === prima, "un numero sbagliato si dice e non parte");
-  nMan().value = "1"; aMan().value = "PZ"; usa().click();
+  ok([...aMan().options].map(o => o.value).join() === "KG,UNITÀ,LT", "a mano si sceglie fra KG, UNITÀ e LT (non PZ)");
+  nMan().value = "1"; aMan().value = "UNITÀ"; usa().click();
   await pausa(30);
-  ok(/è come in fattura/.test(tx(avv())) && inviati.length === prima, "«1 PZ per PZ» e' come in fattura: si dice e non parte");
+  ok(/è come in fattura/.test(tx(avv())) && inviati.length === prima, "«1 unità per PZ» e' come in fattura: si dice e non parte");
   nMan().value = "1"; aMan().value = "KG"; usa().click();
   await pausa(80);
   const bf = inviati[inviati.length - 1].peso_man[0];
@@ -225,17 +229,21 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
 
   /* ------------------------------------------------------------- 4b. in pezzi, col conteggio letto (D-136) */
   w.MEDUZA_APRI_ARTICOLO({ prodotto: UOVA, fornitore: F3 });
-  ok(acceso() === "Come in fattura (NR)" && tasti().some(b => tx(b) === "30 PZ per NR"), "le uova: «Come in fattura (NR)» e «30 PZ per NR»");
-  tasti().find(b => tx(b) === "30 PZ per NR").click();
+  ok(acceso() === "Come in fattura (NR)" && tasti().some(b => tx(b) === "30 unità per NR") && /in fattura NR\s*misurato in NR/.test(tx(box())),
+    "le uova: «Come in fattura (NR)» e «30 unità per NR»; «in fattura NR», «misurato in NR»");
+  tasti().find(b => tx(b) === "30 unità per NR").click();
   await pausa(80);
   const bu = inviati[inviati.length - 1].peso_man[0];
-  ok(bu.kg === 30 && bu.a === "PZ" && bu.unita === "NR" && di(UOVA).every(r => r.unita === "PZ" && r.qty === 60 && vicino(r.totale / r.qty, 0.3)),
-    "scelto «30 PZ per NR»: { kg: 30, a: PZ }, 60 uova a 0,30 €/PZ");
-  ok(acceso() === "30 PZ per NR" && /✋ Scelto a mano: 30 PZ per NR, prezzi in €\/PZ/.test(tx(box())) && aMan().value === "PZ",
-    "la scheda: acceso «30 PZ per NR», «prezzi in €/PZ»");
-  ok(/2,00 NR × 30 PZ/.test(tx(scheda().querySelector("[id$='-ff']"))) && /Contato in PZ: 30 PZ per NR/.test(M.pesoNota(di(UOVA)[0])),
-    "fra le fatture «2,00 NR × 30 PZ», e il bollino «Contato in PZ: 30 PZ per NR»");
-  ok(M.pesoManuale(UOVA, F3, "NR") === "PZ:30" && M.convUnica(di(UOVA)).a === "PZ", "la scelta si ricorda come «PZ:30»");
+  ok(bu.kg === 30 && bu.a === "UNITÀ" && bu.unita === "NR" && di(UOVA).every(r => r.unita === "UNITÀ" && r.qty === 60 && vicino(r.totale / r.qty, 0.3)),
+    "scelto «30 unità per NR»: { kg: 30, a: UNITÀ }, 60 uova a 0,30 €/UNITÀ");
+  ok(acceso() === "30 unità per NR" && /✋ Scelto a mano: 30 unità per NR, prezzi in €\/UNITÀ/.test(tx(box())) && aMan().value === "UNITÀ"
+    && /in fattura NR\s*misurato in UNITÀ/.test(tx(box())),
+    "la scheda: acceso «30 unità per NR», «prezzi in €/UNITÀ», «in fattura NR» e «misurato in UNITÀ»");
+  ok(/2,00 NR × 30 unità/.test(tx(scheda().querySelector("[id$='-ff']"))) && /Contato in UNITÀ: 30 unità per NR/.test(M.pesoNota(di(UOVA)[0])),
+    "fra le fatture «2,00 NR × 30 unità», e il bollino «Contato in UNITÀ: 30 unità per NR»");
+  ok(M.pesoManuale(UOVA, F3, "NR") === "UNITÀ:30" && M.convUnica(di(UOVA)).a === "UNITÀ", "la scelta si ricorda come «UNITÀ:30»");
+  M.pesoManualeScritto([[UOVA, F3, "NR", 30, "PZ"]]);
+  ok(M.pesoManuale(UOVA, F3, "NR") === "UNITÀ:30" && di(UOVA).every(r => r.unita === "UNITÀ"), "un «PZ» salvato prima di D-139 si legge come UNITÀ");
   nMan().value = "2,5"; aMan().value = "KG"; usa().click();
   await pausa(80);
   ok(inviati[inviati.length - 1].peso_man[0].kg === 2.5 && inviati[inviati.length - 1].peso_man[0].a === undefined
@@ -286,6 +294,8 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(!/ultima/.test(tx(sub().querySelector("[data-pk-corpo]"))) && !/·/.test(tx(sub()))
     && [...sub().querySelectorAll("button[data-pk-man]")].every(b => tx(b) === "Salva"),
     "niente «ultima gg/mm/aaaa», niente «·» come separatore, e il tasto e' «Salva»");
+  ok(vFdl() && !/\d+ righ[ae]|€/.test(tx(vFdl().querySelector(".pk-d"))) && /in fattura PZ\s*misurato in PZ/.test(tx(vFdl())),
+    "D-139: nella voce niente righe ne' spesa, e «in fattura PZ», «misurato in PZ»");
   const apriPk = vFdl() && vFdl().querySelector("button[data-pk-apri]");
   const apriVero = w.MEDUZA_APRI_ARTICOLO, aperti = [];
   w.MEDUZA_APRI_ARTICOLO = q => { aperti.push(q); return apriVero(q); };
@@ -466,16 +476,16 @@ async function api() {
   r = await chiama("POST", pm(2.5));
   ok(audit.length === 3, "API: riscrivere lo stesso peso non sporca il registro");
   query.length = 0;
-  r = await chiama("POST", pm(30, "NR", { a: "PZ" }));
-  ok(r.code === 200 && JSON.stringify(r.j.scritto) === JSON.stringify([[PAT, F1, "NR", 30, "PZ"]])
-    && query.find(q => /^INSERT INTO peso_manuale/.test(q[0]))[1][6] === "PZ" && audit[3] && audit[3].campi.kg.a === "30 PZ per NR",
-    "API (D-136): 30 PZ per NR si scrive con a_unita PZ, e il registro dice «30 PZ per NR»");
-  attuale = "30"; attualeA = "PZ";
-  r = await chiama("POST", pm(30, "NR", { a: "PZ" }));
+  r = await chiama("POST", pm(30, "NR", { a: "UNITÀ" }));
+  ok(r.code === 200 && JSON.stringify(r.j.scritto) === JSON.stringify([[PAT, F1, "NR", 30, "UNITÀ"]])
+    && query.find(q => /^INSERT INTO peso_manuale/.test(q[0]))[1][6] === "UNITÀ" && audit[3] && audit[3].campi.kg.a === "30 UNITÀ per NR",
+    "API (D-136, D-139): 30 unità per NR si scrive con a_unita UNITÀ, e il registro dice «30 UNITÀ per NR»");
+  attuale = "30"; attualeA = "UNITÀ";
+  r = await chiama("POST", pm(30, "NR", { a: "UNITÀ" }));
   ok(audit.length === 4, "API: riscrivere lo stesso conteggio non sporca il registro");
   r = await chiama("POST", pm(30, "NR"));
-  ok(audit.length === 5 && audit[4].campi.kg.da === "30 PZ per NR" && audit[4].campi.kg.a === "30 kg per NR",
-    "API: da 30 PZ a 30 kg per NR e' una modifica, anche col numero uguale");
+  ok(audit.length === 5 && audit[4].campi.kg.da === "30 UNITÀ per NR" && audit[4].campi.kg.a === "30 kg per NR",
+    "API: da 30 unità a 30 kg per NR e' una modifica, anche col numero uguale");
 }
 
 function fine() {

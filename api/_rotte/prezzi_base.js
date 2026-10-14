@@ -434,7 +434,8 @@ async function salvaPesoMan(lista, acc, tenant, p, male, res) {
     if (!unitaFattura(x.unita)) return male(400, `unità "${x.unita}" non prevista`);
     /* l'unita' in cui contare: assente o «KG» = KG (NULL nella tabella) */
     const a = x.a == null || x.a === "KG" ? null : x.a;
-    if (a !== null && !(typeof a === "string" && /^[A-Z]{1,8}$/.test(a))) return male(400, `unità "${x.a}" non prevista`);
+    /* «UNITÀ» (D-139) e' il pezzo singolo: l'accento c'e' */
+    if (a !== null && !(typeof a === "string" && /^[A-ZÀ]{1,8}$/.test(a))) return male(400, `unità "${x.a}" non prevista`);
     let kg;                                   // undefined = togli, null = come in fattura, numero = kg
     if (x.kg === null) kg = undefined;
     else if (x.kg === "fattura") kg = null;

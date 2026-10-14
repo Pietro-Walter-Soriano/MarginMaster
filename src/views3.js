@@ -290,7 +290,7 @@ function pkRiga(c, i, extra, apri) {
   /* A mano (D-136): quanti kg, o quante unita' fra quelle lette, per unita' della fattura */
   const unita = ["KG"];
   for (const o of opz) { const k = o.v === "fattura" ? null : M.pkConv(o.v); if (k && unita.indexOf(k.a) < 0) unita.push(k.a); }
-  for (const x of ["PZ", "LT"]) if (unita.indexOf(x) < 0) unita.push(x);
+  for (const x of [M.UNITA_PZ, "LT"]) if (unita.indexOf(x) < 0) unita.push(x);
   const dis = puo ? "" : " disabled";
   const man = "<div class='pk-man'><span class='p sm'>✍️ A mano:</span> "
     + "<input type='text' inputmode='decimal' data-pk-n='" + i + "' placeholder='quanti'" + dis
@@ -305,7 +305,9 @@ function pkRiga(c, i, extra, apri) {
   return "<div class='pk-r' data-pk-riga='" + i + "'>"
     + "<div class='pk-d'>" + (apri ? "<button type='button' class='sa-link pk-apri' data-pk-apri='" + i + "' title='Apri la scheda dell’articolo'><b>"
       + esc(c.descrizione) + "</b> ↗</button>" : "<b>" + esc(c.descrizione) + "</b>")
-    + [esc(c.fornitore || "n/d"), "in fattura " + esc(u)].concat(extra || []).map(x => "<span class='p sm pk-m'>" + x + "</span>").join("")
+    /* D-139: accanto all'unita' della fattura, quella in cui si misura adesso («in fattura PZ», «misurato in UNITÀ») */
+    + [esc(c.fornitore || "n/d"), "in fattura " + esc(u), "misurato in " + esc(ora === "fattura" ? u : M.pkConv(ora).a)]
+      .concat(extra || []).map(x => "<span class='p sm pk-m'>" + x + "</span>").join("")
     + "</div>"
     + "<div class='seg pk-seg' role='group' aria-label='Come si conta'>" + opz.map(btn).join("") + "</div>"
     + " <span class='p sm' data-pk-st></span>"
@@ -345,9 +347,9 @@ function agganciaPeso(root, coppie, dopo) {
     const t = (riga.querySelector("input[data-pk-n]").value || "").replace(/\s/g, "").replace(",", ".");
     const a = riga.querySelector("select[data-pk-a]").value, f = /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
     const no = m => { avv.hidden = false; avv.textContent = "⚠️ " + m; };
-    if (!(f > 0)) return no("Scrivi quanti " + (a === "KG" ? "kg" : a) + " ci sono in un " + c.unita + ": un numero sopra zero, come 2,5.");
+    if (!(f > 0)) return no("Scrivi quanti " + (a === "KG" ? "kg" : a === M.UNITA_PZ ? "unità" : a) + " ci sono in un " + c.unita + ": un numero sopra zero, come 2,5.");
     if (f > (a === "KG" ? 1000 : 100000)) return no("Troppi: " + t.replace(".", ",") + " " + a + " per " + c.unita + " non è un'unità di una fattura.");
-    if (f === 1 && a === c.unita) return no("1 " + a + " per " + a + " è come in fattura: usa il tasto «Come in fattura (" + c.unita + ")».");
+    if (f === 1 && (a === c.unita || (a === M.UNITA_PZ && M.famUm(c.unita) === "PZ"))) return no("1 " + a + " per " + a + " è come in fattura: usa il tasto «Come in fattura (" + c.unita + ")».");
     avv.hidden = true;
     const v = M.pkVal(a, f);
     if (pkUguale(v, c.man !== undefined ? c.man : pkAuto(c))) return;
@@ -418,10 +420,9 @@ function caricaPeso(card, coppie) {
   const lista = M.pesoDaScegliere(w);
   lista.forEach(x => coppie.push(x));
   const daFare = lista.filter(x => x.man === undefined), fatte = lista.filter(x => x.man !== undefined);
-  /* la data dell'ultimo acquisto non c'e' (D-137): si legge aprendo la scheda */
+  /* la data dell'ultimo acquisto (D-137), le righe e la spesa (D-139) non ci sono: si leggono aprendo la scheda */
   const voce = x => pkRiga(x, coppie.indexOf(x), [esc((M.emoCat(x.categoria) ? M.emoCat(x.categoria) + " " : "")
-    + (x.categoria || "") + (x.sottocategoria ? " › " + x.sottocategoria : "")), num(x.n) + " rig" + (x.n === 1 ? "a" : "he"),
-    eur(x.tot)], true);
+    + (x.categoria || "") + (x.sottocategoria ? " › " + x.sottocategoria : ""))], true);
   const per = M.getCustom() ? dIT(M.getCustom().from) + " → " + dIT(M.getCustom().to)
     : ((M.PERIODI.find(p => p.k === M.getPer()) || {}).lab || "periodo scelto").toLowerCase();
   d.querySelector("[data-pk-conto]").textContent = "food, " + per + ": " + num(daFare.length) + " da scegliere"
