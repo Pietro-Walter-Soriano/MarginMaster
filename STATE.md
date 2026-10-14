@@ -1,12 +1,12 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (135 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (136 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-14)
+- **D-136:** il cibo si conta anche in PZ/LT (conteggi letti in descrizione, «PZ · 30 PZ per NR») o col peso scritto a mano (campo «A mano» in scheda e in «Peso da scegliere»; il «KG 🔒» non c'è più, resta l'avviso); «K2.5»/«2,5 K» = kg. **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`** (colonna `peso_manuale.a_unita`), poi redeploy: fino ad allora il push si ferma al 4/5.
 - **D-135:** con la scheda aperta la barra del periodo sta sopra (`.mdz-scheda .perbar` z 9100) e si usa; pannello sotto `--sa-top`.
 - **D-134:** la scheda articolo resta aperta ai ridisegni (benchmark salvato/cancellato, periodo, unità): `MEDUZA_RIAPRI_SCHEDA` alla fine di `render()`; si chiude con ✕/Esc; benchmark vuoto = torna l'automatico.
-- **D-133:** scheda articolo rifatta: pannello pieno (il vetro lasciava leggere la pagina sotto), 4 riquadri prezzi, striscia benchmark con la riga del minimo cliccabile (apre quella scheda), grafico a scala di tempo e a gradini, senza legenda, valori sull'asse, animato.
-- **D-131/132:** Benchmark stretto, minimo cliccabile, due livelli (sottocategoria › micro-categoria); barra orizzontale ferma in basso per ogni tabella larga.
+- **D-131…D-133:** scheda articolo a pannello pieno (riquadri prezzi, minimo cliccabile, grafico a scala di tempo); Benchmark stretto a due livelli.
 - **D-129:** totali per categoria «•••» senza il permesso `totali_categorie` (LV2/LV3 di default); il singolo prodotto resta.
 - **D-128/D-130:** scheda abbattimento (abbattimento › scadenza, spunta per riga), etichetta -18 con «Data decongelamento» **a penna** (unica eccezione a D-105). **D-126/127:** divisione gestionali, pannello `data/divisione/` sul Pi (porta 8788).
 - **D-118…D-123 Food cost:** distinte come il foglio Excel, import da file, benchmark a mano.
@@ -32,7 +32,7 @@ git push origin main                                  # codice: pubblica da sé 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web.
 - **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `audit`.**
-- Unità della riga: fattura → a mano (D-093) / gruppo (D-097) → KG col peso (D-114), tutto alla lettura nel client; la fattura resta su `umFatt`/`qtyFatt`/`umConv`.
+- Unità della riga: fattura → a mano (D-093) / gruppo (D-097) → KG col peso (D-114) o PZ/LT scelti (D-136, `kgU` = fattore), tutto alla lettura nel client; la fattura resta su `umFatt`/`qtyFatt`/`umConv`.
 - Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto. Periodi: i giorni li conta solo `perGg()`.
 - Classificazione: macro › categoria › sottocategoria › gruppo › zona › referenza. Decide `priorita`. Zona a mano vince.
 

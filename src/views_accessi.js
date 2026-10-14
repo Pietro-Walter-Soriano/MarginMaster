@@ -309,7 +309,7 @@ const REG_LIMITE = 500, REG_PAGINA = 50;
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Benchmark",
   utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
-  unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso di un prodotto (KG)", abbattimento: "Scheda di abbattimento",
+  unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
 };

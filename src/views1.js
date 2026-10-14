@@ -1501,7 +1501,7 @@ function bnRiga(s) {
   const tit = a ? " title='" + escA("Il prezzo più basso pagato nel periodo " + (a.gruppo ? "in «" + a.nome + "»" : "per questo articolo")
     + " fra " + plur(a.nForn, "fornitore", "fornitori") + (a.gruppo ? " e " + plur(a.nArt, "articolo", "articoli") : "")
     + ": " + a.desc + " di " + a.f + " il " + dIT(a.d)
-    + (a.conv ? " (contato in KG: " + M2.kgTxt(a.conv.kg) + " per " + a.conv.da + ")" : "") + ".") + "'" : "";
+    + (a.conv ? " (contato in " + a.conv.a + ": " + M2.convTxt(a.conv.kg, a.conv.a) + " per " + a.conv.da + ")" : "") + ".") + "'" : "";
   const cBench = "<b>" + eur(s.base, 3) + "</b>"
     + (s.manuale
       ? " <span class='pill bn-mano' title='Benchmark scritto a mano in Articoli'>a mano</span>"

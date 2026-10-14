@@ -14,7 +14,7 @@
  *         { zone: [...] } le scrive (D-090): vedi `salvaZone` in fondo al file.
  * GET porta anche `unita_man: [[descrizione, fornitore, unita], …]`, e POST con
  *         { unita_man: [...] } le scrive (D-093): vedi `salvaUnitaMan` in fondo al file.
- * GET porta anche `peso_man: [[descrizione, fornitore, unita, kg | "fattura"], …]` e `peso_man_ok`, e
+ * GET porta anche `peso_man: [[descrizione, fornitore, unita, kg | "fattura", a_unita?], …]` e `peso_man_ok`, e
  *         POST con { peso_man: [...] } le scrive (D-114): vedi `salvaPesoMan` in fondo al file.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
@@ -124,9 +124,11 @@ module.exports = async function prezzi_base(req, res) {
     let peso_man = [], peso_man_ok = true;
     try {
       const r = await p.query(
-        "SELECT descrizione, fornitore, unita, kg FROM peso_manuale WHERE tenant_id=$1",
+        "SELECT descrizione, fornitore, unita, kg, a_unita FROM peso_manuale WHERE tenant_id=$1",
         [tenant]);
-      peso_man = r.rows.map(x => [x.descrizione, x.fornitore, x.unita, x.kg == null ? "fattura" : Number(x.kg)]);
+      /* il quinto campo solo se si conta in un'altra unita' (D-136): in KG la riga resta com'era */
+      peso_man = r.rows.map(x => [x.descrizione, x.fornitore, x.unita, x.kg == null ? "fattura" : Number(x.kg)]
+        .concat(x.kg != null && x.a_unita ? [x.a_unita] : []));
     } catch (e) {
       peso_man_ok = false;
       console.error("prezzi_base GET peso_manuale:", e && e.message);
@@ -408,13 +410,14 @@ async function salvaUnitaMan(lista, acc, tenant, p, male, res) {
 }
 
 /* ---- POST peso_man: come si conta un cibo comprato a pezzi (D-114) ----
- * body { peso_man: [{ descrizione, fornitore, unita, kg }] }, per descrizione + fornitore + unita' della
- * fattura. `kg` = un numero (kg per unita' della fattura: il client offre solo i pesi letti nella
- * descrizione), "fattura" (contare come in fattura), null (togliere la scelta: torna l'automatico). Qui si
- * pretende un peso sensato, oltre 0 e al piu' 1.000 kg per unita', e un'unita' com'e' scritta nel payload
- * (maiuscole, niente «N/D»), mai KG: una riga gia' in KG non si converte. Stesso permesso dei benchmark:
- * cambia i prezzi che vedono tutti. Tutto in una transazione, audit compreso.
- * → { ok, scritto: [[descrizione, fornitore, unita, kg | "fattura" | null], …] } */
+ * body { peso_man: [{ descrizione, fornitore, unita, kg, a? }] }, per descrizione + fornitore + unita' della
+ * fattura. `kg` = un numero (kg per unita' della fattura, letti nella descrizione o scritti a mano, D-136),
+ * "fattura" (contare come in fattura), null (togliere la scelta: torna l'automatico). Con `a` (D-136) si
+ * conta in un'altra unita' («PZ», «LT»): `kg` e' allora quante `a` per unita' della fattura. Qui si
+ * pretende un numero sensato, oltre 0 e al piu' 1.000 kg (o 100.000 pezzi) per unita', e un'unita' com'e'
+ * scritta nel payload (maiuscole, niente «N/D»), mai KG: una riga gia' in KG non si converte. Stesso
+ * permesso dei benchmark: cambia i prezzi che vedono tutti. Tutto in una transazione, audit compreso.
+ * → { ok, scritto: [[descrizione, fornitore, unita, kg | "fattura" | null, a?], …] } */
 const unitaFattura = u => typeof u === "string" && u.length <= 12 && /^[A-Z0-9][A-Z0-9.\/]*$/.test(u)
   && u !== "ND" && u !== "N/D" && u !== "KG";
 async function salvaPesoMan(lista, acc, tenant, p, male, res) {
@@ -429,15 +432,19 @@ async function salvaPesoMan(lista, acc, tenant, p, male, res) {
     if (!testo(x.descrizione, 500) || !testo(x.fornitore, 300))
       return male(400, "scelta senza descrizione o fornitore");
     if (!unitaFattura(x.unita)) return male(400, `unità "${x.unita}" non prevista`);
+    /* l'unita' in cui contare: assente o «KG» = KG (NULL nella tabella) */
+    const a = x.a == null || x.a === "KG" ? null : x.a;
+    if (a !== null && !(typeof a === "string" && /^[A-Z]{1,8}$/.test(a))) return male(400, `unità "${x.a}" non prevista`);
     let kg;                                   // undefined = togli, null = come in fattura, numero = kg
     if (x.kg === null) kg = undefined;
     else if (x.kg === "fattura") kg = null;
-    else if (typeof x.kg === "number" && isFinite(x.kg) && x.kg > 0 && x.kg <= 1000) kg = Math.round(x.kg * 1e6) / 1e6;
+    else if (typeof x.kg === "number" && isFinite(x.kg) && x.kg > 0 && x.kg <= (a ? 100000 : 1000)) kg = Math.round(x.kg * 1e6) / 1e6;
     else return male(400, `peso non valido per "${x.descrizione}"`);
-    op.push({ descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, kg });
+    op.push({ descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, kg, a: typeof kg === "number" ? a : null });
   }
   /* nel registro si legge com'e' contato, non un numero nudo */
-  const leggibile = (v, u) => v === undefined ? "automatico" : v === null ? "come in fattura (" + u + ")" : v + " kg per " + u;
+  const leggibile = (v, u, a) => v === undefined ? "automatico" : v === null ? "come in fattura (" + u + ")"
+    : v + " " + (a || "kg") + " per " + u;
   let scritto;
   try {
     scritto = await DB.transazione(p, async (cli) => {
@@ -445,24 +452,26 @@ async function salvaPesoMan(lista, acc, tenant, p, male, res) {
       for (const o of op) {
         const k = [tenant, o.descrizione, o.fornitore, o.unita];
         const cur = await cli.query(
-          "SELECT kg FROM peso_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 AND unita=$4 FOR UPDATE", k);
+          "SELECT kg, a_unita FROM peso_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 AND unita=$4 FOR UPDATE", k);
         /* undefined = nessuna scelta, null = come in fattura, numero = kg: lo stesso codice di `kg` */
         const prima = !cur.rows[0] ? undefined : cur.rows[0].kg == null ? null : Number(cur.rows[0].kg);
+        const primaA = prima == null ? null : cur.rows[0].a_unita || null;
         if (o.kg === undefined)
           await cli.query("DELETE FROM peso_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 AND unita=$4", k);
         else
           await cli.query(
-            `INSERT INTO peso_manuale (tenant_id, descrizione, fornitore, unita, kg, chi, quando)
-               VALUES ($1, $2, $3, $4, $5, $6, now())
+            `INSERT INTO peso_manuale (tenant_id, descrizione, fornitore, unita, kg, chi, quando, a_unita)
+               VALUES ($1, $2, $3, $4, $5, $6, now(), $7)
              ON CONFLICT (tenant_id, descrizione, fornitore, unita) DO UPDATE
-               SET kg=EXCLUDED.kg, chi=EXCLUDED.chi, quando=now()`, k.concat([o.kg, acc.sess.utente]));
-        if (prima !== o.kg)
+               SET kg=EXCLUDED.kg, chi=EXCLUDED.chi, quando=now(), a_unita=EXCLUDED.a_unita`, k.concat([o.kg, acc.sess.utente, o.a]));
+        if (prima !== o.kg || primaA !== o.a)
           await AUD.scrivi(cli, tenant, acc.sess, {
             azione: prima === undefined ? "crea" : (o.kg === undefined ? "cancella" : "modifica"), entita: "peso_manuale",
             chiave: o.descrizione + "|" + o.fornitore + "|" + o.unita,
             etichetta: o.descrizione + " (" + o.fornitore + ") · " + o.unita,
-            campi: { kg: { da: leggibile(prima, o.unita), a: leggibile(o.kg, o.unita) } } });
-        out.push([o.descrizione, o.fornitore, o.unita, o.kg === undefined ? null : o.kg === null ? "fattura" : o.kg]);
+            campi: { kg: { da: leggibile(prima, o.unita, primaA), a: leggibile(o.kg, o.unita, o.a) } } });
+        out.push([o.descrizione, o.fornitore, o.unita, o.kg === undefined ? null : o.kg === null ? "fattura" : o.kg]
+          .concat(o.a ? [o.a] : []));
       }
       return out;
     });

@@ -15,7 +15,10 @@
  *      no, le bevande e i materiali no, i grammi diventino chili, i litri restino litri;
  *   3. la scheda dell'articolo mostri come si conta e lo faccia cambiare con un clic (KG ⇄ unita' della
  *      fattura), mandi UNA richiesta { peso_man }, e torni all'automatico togliendo la scelta;
- *   4. senza peso il tasto KG sia bloccato e toccarlo dica perche', senza salvare niente;
+ *   4. senza peso si possa scrivere a mano quanti kg (o pezzi, litri) sono in un'unita', con l'avviso che il
+ *      peso non e' scritto (D-136: prima il KG era bloccato), e un numero sbagliato non parta;
+ *   4b. «K2.5», «2,5 K» siano kg (D-136), e i pezzi o i litri letti nella descrizione si possano scegliere
+ *      come unita' («UOVA 30PZ» a NR = 30 PZ per NR, prezzi in €/PZ);
  *   5. coi pesi diversi si scelga fra quelli letti, anche da Non classificato › «Peso da scegliere»;
  *   6. Alert prezzi: il benchmark fra fornitori al KG, il bollino «⚖ da PZ», il benchmark scritto prima in
  *      €/PZ che vale diviso per il peso, le serie del notturno in KG;
@@ -36,6 +39,7 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
 const vicino = (a, b) => typeof a === "number" && Math.abs(a - b) < 1e-6;
 
 const F1 = "SURGELATI DEL SUD SRL", F2 = "GELO MARE SPA", F3 = "LATTERIA BUONA SRL", F4 = "MOLINO SRL";
+const UOVA = "UOVA FRESCHE CAT.A 30PZ";
 const PAT = "PATATE STEAKHOUSE 2.5K", PAT2 = "PATATE STEAKHOUSE10MM 2,5KG", FDL = "FIOR DI LATTE 167 G VASC.1KG";
 let html0 = fs.readFileSync(file, "utf8");
 const html = html0.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
@@ -60,6 +64,7 @@ const html = html0.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(5, F3, "GRANA PADANO 1/8 (PESO 4/5KG)", "Latticini", "Formaggi", "PZ", 40, 1);   // un intervallo
   compra(7, F2, "GAMBERI SGUSCIATI", "Pesce", "Crostacei", "GR", 0.02, 500);       // 500 g a 10 €: 20 €/kg
   compra(3, F3, "LATTE INTERO 1LT", "Latticini", "Latte", "LT", 1.2, 10);          // a volume: resta in LT
+  compra(6, F3, UOVA, "Latticini", "Uova", "NR", 9, 2);                            // 30 pezzi per NR (D-136)
   compra(9, "BEVANDE SPA", "ACQUA NATURALE 1,5KG", "Bevande", "Acqua", "PZ", 0.4, 12);   // non e' cibo
   compra(9, "CARTA SRL", "CARTA FORNO 5KG", "Materiali", "Materiale di consumo", "PZ", 6, 2);   // nemmeno
   /* la serie del notturno delle stesse patate, nell'unita' della fattura */
@@ -88,7 +93,7 @@ function apri(opz) {
       w.fetch = (url, o) => {
         if (o && o.method === "POST") {
           const b = JSON.parse(o.body); inviati.push(b);
-          const scritto = (b.peso_man || []).map(x => [x.descrizione, x.fornitore, x.unita, x.kg]);
+          const scritto = (b.peso_man || []).map(x => [x.descrizione, x.fornitore, x.unita, x.kg].concat(x.a ? [x.a] : []));
           return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, scritto }) });
         }
         return Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
@@ -129,6 +134,14 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     "nessun peso, un intervallo, un volume, una pezzatura «KG 20/30»: niente da leggere");
   ok(assente("TONNO BUSTA 1KG SCUDO", "CT", "interno") && certo("TONNO BUSTA 1KG SCUDO", "PZ", 1)
     && assente("ZUCCHERO BUSTINE 5G", "CT", "interno"), "1 kg e' la busta: a pezzo si', a cartone no (quante buste, non si sa)");
+  ok(certo("PATATE SURG. K2.5", "PZ", 2.5) && certo("PATATE K 2,5", "PZ", 2.5) && certo("PATATE FRITTE 2,5 K", "PZ", 2.5)
+    && M.pesoPer("PATATE SURG. K2.5", "PZ").testo === "K2.5", "D-136: «K2.5», «K 2,5», «2,5 K» sono 2,5 kg anche senza la G");
+  ok(ambiguo("PATATE K2.5 X4", "PZ", [2.5, 10]) && certo("PATATE K2.5 X4", "CT", 10) && assente("GRANA (PESO 4/5 K)", "PZ", "intervallo"),
+    "«K2.5 X4» a PZ non si sa se moltiplica (da scegliere), a CT 10 kg; «4/5 K» resta un intervallo");
+  const conti = (d, u) => M.contiPer(d, u).map(k => k.f + " " + k.a).join("|");
+  ok(conti(UOVA, "NR") === "30 PZ" && conti("PANNA DA CUCINA 1LT", "PZ") === "1 LT" && conti("ORZO BIO BST*200G CT*10", "CT") === "10 PZ"
+    && conti("PASTA FILLO 12 X 450 GR", "CT") === "12 PZ" && conti("FARINA MANITOBA", "PZ") === "" && conti("ALGA WAKAME 10PZ X 1KG", "PZ") === "",
+    "D-136: i conteggi letti: 30 PZ per NR, 1 LT per PZ, 10 PZ per CT, 12 PZ per CT; niente dove non c'e' o e' gia' l'unita'");
   ok(certo("GAMBERONI", "GR", 0.001) && certo("X", "KGM", 1) && M.pesoPer("OLIO 5LT", "LT").stato === "volume"
     && M.pesoPer("X 1KG", "N/D").stato === "nd", "l'unita' e' gia' un peso (GR, KGM): fattore fisso; LT e N/D non si toccano");
 
@@ -180,21 +193,54 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(inviati[1] && inviati[1].peso_man[0].kg === null && di(PAT, F1).every(r => r.unita === "KG" && !r.pesoMan),
     "tornare a «KG · 2,5 kg» toglie la scelta a mano (kg null) e le patate tornano in KG da sole");
 
-  /* ------------------------------------------------------------- 4. senza peso: KG bloccato */
+  /* ------------------------------------------------------------- 4. senza peso: si scrive a mano (D-136) */
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "FARINA MANITOBA", fornitore: F4 });
-  const lucchetto = tasti().find(b => b.hasAttribute("data-pk-lock"));
-  const avv = box() && box().querySelector("[data-pk-avv]");
-  ok(lucchetto && tx(lucchetto) === "KG 🔒" && acceso() === "PZ · come in fattura" && avv && avv.hidden,
-    "farina senza peso: «PZ · come in fattura» acceso, «KG 🔒» bloccato, nessun avviso ancora");
+  const avv = () => box() && box().querySelector("[data-pk-avv]");
+  const nMan = () => box().querySelector("input[data-pk-n]"), aMan = () => box().querySelector("select[data-pk-a]");
+  const usa = () => box().querySelector("button[data-pk-man]");
+  ok(!tasti().some(b => /🔒/.test(tx(b))) && acceso() === "PZ · come in fattura" && nMan() && usa() && avv().hidden
+    && /Se sai quanto pesa un PZ, scrivilo qui sotto/.test(tx(box())) && /⚠️ nella descrizione non c'è il peso: quello che scrivi vale/.test(tx(box())),
+    "farina senza peso: «PZ · come in fattura» acceso, nessun lucchetto, il campo «a mano» con l'avviso che il peso non c'e'");
   const prima = inviati.length;
-  lucchetto.click();
+  nMan().value = "abc"; usa().click();
   await pausa(30);
-  ok(!avv.hidden && /Non si può contare in KG: nella descrizione non c'è il peso/.test(tx(avv)) && /Il peso non si inventa/.test(tx(avv)),
-    "toccato KG: l'avviso dice perche' non si puo' («" + tx(avv).slice(0, 60) + "…»)");
-  ok(inviati.length === prima && di("FARINA MANITOBA")[0].unita === "PZ", "...e non parte nessuna richiesta: la farina resta a pezzi");
+  ok(!avv().hidden && /un numero sopra zero/.test(tx(avv())) && inviati.length === prima, "un numero sbagliato si dice e non parte");
+  nMan().value = "1"; aMan().value = "PZ"; usa().click();
+  await pausa(30);
+  ok(/è come in fattura/.test(tx(avv())) && inviati.length === prima, "«1 PZ per PZ» e' come in fattura: si dice e non parte");
+  nMan().value = "1"; aMan().value = "KG"; usa().click();
+  await pausa(80);
+  const bf = inviati[inviati.length - 1].peso_man[0];
+  ok(inviati.length === prima + 1 && bf.kg === 1 && bf.a === undefined && bf.unita === "PZ"
+    && di("FARINA MANITOBA").every(r => r.unita === "KG" && r.qty === 5 && vicino(r.totale / r.qty, 2)),
+    "scritto 1 kg a mano: { kg: 1 }, la farina e' 5 kg a 2 €/kg");
+  ok(!!box() && acceso() === "KG · 1 kg per PZ" && /✋ Scelto a mano: 1 kg per PZ/.test(tx(box())) && nMan().value === "1",
+    "la scheda si riapre: acceso «KG · 1 kg per PZ», e il campo dice 1");
+  tasti().find(b => tx(b) === "PZ · come in fattura").click();
+  await pausa(80);
+  ok(inviati[inviati.length - 1].peso_man[0].kg === null && di("FARINA MANITOBA")[0].unita === "PZ", "«come in fattura» toglie la scelta: torna a pezzi");
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "GRANA PADANO 1/8 (PESO 4/5KG)", fornitore: F3 });
-  ok(tasti().some(b => b.hasAttribute("data-pk-lock")) && /intervallo/.test(tx(box())) && /«4\/5KG»/.test(tx(box())),
-    "il grana a intervallo: KG bloccato, e dice «4/5KG»");
+  ok(/intervallo/.test(tx(box())) && /«4\/5KG»/.test(tx(box())) && !!nMan(), "il grana a intervallo: lo dice («4/5KG»), e il peso si puo' scrivere");
+
+  /* ------------------------------------------------------------- 4b. in pezzi, col conteggio letto (D-136) */
+  w.MEDUZA_APRI_ARTICOLO({ prodotto: UOVA, fornitore: F3 });
+  ok(acceso() === "NR · come in fattura" && tasti().some(b => tx(b) === "PZ · 30 PZ per NR"), "le uova: «NR · come in fattura» e «PZ · 30 PZ per NR»");
+  tasti().find(b => tx(b) === "PZ · 30 PZ per NR").click();
+  await pausa(80);
+  const bu = inviati[inviati.length - 1].peso_man[0];
+  ok(bu.kg === 30 && bu.a === "PZ" && bu.unita === "NR" && di(UOVA).every(r => r.unita === "PZ" && r.qty === 60 && vicino(r.totale / r.qty, 0.3)),
+    "scelto «30 PZ per NR»: { kg: 30, a: PZ }, 60 uova a 0,30 €/PZ");
+  ok(acceso() === "PZ · 30 PZ per NR" && /✋ Scelto a mano: 30 PZ per NR, prezzi in €\/PZ/.test(tx(box())) && aMan().value === "PZ",
+    "la scheda: acceso «PZ · 30 PZ per NR», «prezzi in €/PZ»");
+  ok(/2,00 NR × 30 PZ/.test(tx(scheda().querySelector("[id$='-ff']"))) && /Contato in PZ: 30 PZ per NR/.test(M.pesoNota(di(UOVA)[0])),
+    "fra le fatture «2,00 NR × 30 PZ», e il bollino «Contato in PZ: 30 PZ per NR»");
+  ok(M.pesoManuale(UOVA, F3, "NR") === "PZ:30" && M.convUnica(di(UOVA)).a === "PZ", "la scelta si ricorda come «PZ:30»");
+  nMan().value = "2,5"; aMan().value = "KG"; usa().click();
+  await pausa(80);
+  ok(inviati[inviati.length - 1].peso_man[0].kg === 2.5 && inviati[inviati.length - 1].peso_man[0].a === undefined
+    && di(UOVA).every(r => r.unita === "KG" && r.qty === 5), "dal PZ si passa a mano a 2,5 kg per NR, col decimale con la virgola");
+  tasti().find(b => tx(b) === "NR · come in fattura").click();
+  await pausa(80);
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "LATTE INTERO 1LT", fornitore: F3 });
   ok(scheda() && !box(), "il latte in LT non ha tasti: e' gia' una misura");
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "GAMBERI SGUSCIATI", fornitore: F2 });
@@ -304,10 +350,14 @@ async function suPostgres() {
   ok(r.code === 200 && x.length === 1 && x[0].kg === null, "PG: «fattura» diventa kg NULL sulla stessa riga");
   r = await chiama("GET");
   ok(JSON.stringify(r.j.peso_man) === JSON.stringify([[PAT, F1, "PZ", "fattura"]]), "PG: GET la rilegge come «fattura»");
+  r = await chiama("POST", { peso_man: [{ descrizione: PAT, fornitore: F1, unita: "PZ", kg: 4, a: "PZ" }] });
+  r = await chiama("GET");
+  ok(JSON.stringify(r.j.peso_man) === JSON.stringify([[PAT, F1, "PZ", 4, "PZ"]]), "PG (D-136): 4 PZ per PZ si rilegge con a_unita");
+  r = await chiama("POST", { peso_man: [{ descrizione: PAT, fornitore: F1, unita: "PZ", kg: "fattura" }] });
   r = await chiama("POST", { peso_man: [{ descrizione: PAT, fornitore: F1, unita: "PZ", kg: null }] });
   ok(r.code === 200 && !(await riga()).length, "PG: kg null cancella la riga: torna l'automatico");
   const au = (await pg.query("SELECT azione, entita, campi FROM audit WHERE entita='peso_manuale' ORDER BY id")).rows;
-  ok(au.map(a => a.azione).join() === "crea,modifica,cancella"
+  ok(au.map(a => a.azione).join() === "crea,modifica,modifica,modifica,cancella"
     && au[1].campi.kg.da === "2.5 kg per PZ" && au[1].campi.kg.a === "come in fattura (PZ)",
     "PG: tre voci nel registro, nella stessa transazione: crea, modifica, cancella (" + au.map(a => a.azione).join() + ")");
   delete require.cache[path.join(ROOT, "api", "_rotte", "prezzi_base.js")];
@@ -319,13 +369,14 @@ async function api() {
   const finto = (f, exp) => { require.cache[f] = { id: f, filename: f, loaded: true, exports: exp }; };
   const query = [], audit = [];
   let sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
-  let attuale, rotta = false;
+  let attuale, attualeA = null, rotta = false;
   const cli = { query: async (sql, v) => {
     query.push([sql.replace(/\s+/g, " ").trim(), v]);
-    if (/^SELECT kg FROM peso_manuale/.test(sql)) return { rows: attuale === undefined ? [] : [{ kg: attuale }] };
-    if (/^SELECT descrizione, fornitore, unita, kg FROM peso_manuale/.test(sql)) {
+    if (/^SELECT kg, a_unita FROM peso_manuale/.test(sql)) return { rows: attuale === undefined ? [] : [{ kg: attuale, a_unita: attualeA }] };
+    if (/^SELECT descrizione, fornitore, unita, kg, a_unita FROM peso_manuale/.test(sql)) {
       if (rotta) throw new Error('relation "peso_manuale" does not exist');
-      return { rows: [{ descrizione: "D", fornitore: "F", unita: "PZ", kg: "2.500000" }, { descrizione: "D2", fornitore: "F", unita: "CT", kg: null }] };
+      return { rows: [{ descrizione: "D", fornitore: "F", unita: "PZ", kg: "2.500000", a_unita: null }, { descrizione: "D2", fornitore: "F", unita: "CT", kg: null, a_unita: null },
+        { descrizione: "D3", fornitore: "F", unita: "NR", kg: "30", a_unita: "PZ" }] };
     }
     return { rows: [] };
   } };
@@ -342,7 +393,7 @@ async function api() {
   };
   const pm = (kg, unita, extra) => ({ peso_man: [Object.assign({ descrizione: PAT, fornitore: F1, unita: unita || "PZ", kg }, extra || {})] });
   let r = await chiama("GET");
-  ok(r.code === 200 && JSON.stringify(r.j.peso_man) === JSON.stringify([["D", "F", "PZ", 2.5], ["D2", "F", "CT", "fattura"]]) && r.j.peso_man_ok === true,
+  ok(r.code === 200 && JSON.stringify(r.j.peso_man) === JSON.stringify([["D", "F", "PZ", 2.5], ["D2", "F", "CT", "fattura"], ["D3", "F", "NR", 30, "PZ"]]) && r.j.peso_man_ok === true,
     "API GET: le scelte arrivano come [descrizione, fornitore, unita, kg | «fattura»], con peso_man_ok");
   rotta = true;
   r = await chiama("GET");
@@ -350,7 +401,8 @@ async function api() {
     "API GET senza la tabella: peso_man vuoto, peso_man_ok false, il resto risponde");
   rotta = false;
   for (const [brutta, cosa] of [[pm(2.5, "pz"), "unita' minuscola"], [pm(2.5, "KG"), "una riga gia' in KG"], [pm(2.5, "N/D"), "N/D"],
-      [pm(0), "peso 0"], [pm(2000), "peso oltre 1.000 kg"], [pm("2,5"), "peso scritto come testo"], [pm(2.5, "PZ", { fornitore: "" }), "senza fornitore"]]) {
+      [pm(0), "peso 0"], [pm(2000), "peso oltre 1.000 kg"], [pm("2,5"), "peso scritto come testo"], [pm(2.5, "PZ", { fornitore: "" }), "senza fornitore"], [pm(30, "NR", { a: "pz" }), "unita' in cui contare minuscola"],
+      [pm(200000, "NR", { a: "PZ" }), "oltre 100.000 pezzi"]]) {
     r = await chiama("POST", brutta);
     ok(r.code === 400, "API: " + cosa + " si rifiuta (400)");
   }
@@ -362,7 +414,7 @@ async function api() {
   r = await chiama("POST", pm(2.5));
   const ins = query.find(q => /^INSERT INTO peso_manuale/.test(q[0]));
   ok(r.code === 200 && JSON.stringify(r.j.scritto) === JSON.stringify([[PAT, F1, "PZ", 2.5]])
-    && ins && ins[1].join("|") === ["meduza", PAT, F1, "PZ", 2.5, "prova"].join("|"),
+    && ins && ins[1].join("|") === ["meduza", PAT, F1, "PZ", 2.5, "prova", null].join("|"),
     "API: il peso si scrive con tenant, descrizione, fornitore, unita', kg e chi");
   ok(audit.length === 1 && audit[0].entita === "peso_manuale" && audit[0].azione === "crea"
     && audit[0].campi.kg.da === "automatico" && audit[0].campi.kg.a === "2.5 kg per PZ", "API: il registro dice «automatico → 2.5 kg per PZ»");
@@ -378,6 +430,17 @@ async function api() {
   attuale = "2.500000";
   r = await chiama("POST", pm(2.5));
   ok(audit.length === 3, "API: riscrivere lo stesso peso non sporca il registro");
+  query.length = 0;
+  r = await chiama("POST", pm(30, "NR", { a: "PZ" }));
+  ok(r.code === 200 && JSON.stringify(r.j.scritto) === JSON.stringify([[PAT, F1, "NR", 30, "PZ"]])
+    && query.find(q => /^INSERT INTO peso_manuale/.test(q[0]))[1][6] === "PZ" && audit[3] && audit[3].campi.kg.a === "30 PZ per NR",
+    "API (D-136): 30 PZ per NR si scrive con a_unita PZ, e il registro dice «30 PZ per NR»");
+  attuale = "30"; attualeA = "PZ";
+  r = await chiama("POST", pm(30, "NR", { a: "PZ" }));
+  ok(audit.length === 4, "API: riscrivere lo stesso conteggio non sporca il registro");
+  r = await chiama("POST", pm(30, "NR"));
+  ok(audit.length === 5 && audit[4].campi.kg.da === "30 PZ per NR" && audit[4].campi.kg.a === "30 kg per NR",
+    "API: da 30 PZ a 30 kg per NR e' una modifica, anche col numero uguale");
 }
 
 function fine() {

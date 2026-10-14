@@ -258,6 +258,10 @@ CREATE TABLE IF NOT EXISTS peso_manuale (
   quando      timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, descrizione, fornitore, unita)
 );
+-- NON SOLO KG (D-136): si puo' scegliere di contare in un'altra unita' letta nella descrizione o scritta a
+-- mano («UOVA 30PZ» a NR = 30 PZ per NR, «PANNA 1LT» a PZ = 1 LT per PZ). Allora `kg` e' quante `a_unita`
+-- per unita' della fattura; NULL = KG, com'era.
+ALTER TABLE peso_manuale ADD COLUMN IF NOT EXISTS a_unita text;
 
 -- Traccia delle sincronizzazioni: senza, "il sito e' aggiornato?" e' un'opinione.
 CREATE TABLE IF NOT EXISTS sync_log (

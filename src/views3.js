@@ -237,14 +237,15 @@ function caricaUnita(card, coppie) {
       + tbl(testa, fatte.map(riga)) : "");
 }
 
-/* ============================ IL CIBO IN KG: COME SI CONTA, E LA SCELTA A MANO (D-114) */
+/* ============================ IL CIBO IN KG: COME SI CONTA, E LA SCELTA A MANO (D-114, D-136) */
 /* Per ogni descrizione + fornitore + unita' della fattura di un cibo contato a pezzi (cartoni, buste…):
    come si conta e perche', e i tasti per cambiarlo. KG col peso letto nella descrizione (o con quello scelto
-   fra i pesi letti, quando ce n'e' piu' d'uno), oppure come in fattura. Senza peso nella descrizione il tasto
-   KG c'e' ma e' bloccato, e toccarlo dice perche' (richiesta del cliente: «se qualcuno vuole cambiarlo
-   manualmente in Kg mettiamo alert e tasto bloccato»). Il peso non si scrive a mano: si sceglie fra quelli
-   letti. Lo stesso pezzo sta nella scheda dell'articolo e in Non classificato › «Peso da scegliere»; il
-   salvataggio passa da /api/prezzi_base come zone e unita' (D-090, D-093), e la memoria segue `scritto`. */
+   fra i pesi letti, quando ce n'e' piu' d'uno), oppure come in fattura. D-136: anche in un'altra unita'
+   letta nella descrizione (PZ, LT, CF…: «UOVA 30PZ» = 30 PZ per NR, e i prezzi diventano €/PZ), e quanti kg
+   (o pezzi, litri) sono in un'unita' si possono scrivere a mano: senza peso nella descrizione il KG non e'
+   piu' bloccato, ma la riga dice che il peso non e' scritto. Lo stesso pezzo sta nella scheda dell'articolo
+   e in Non classificato › «Peso da scegliere»; il salvataggio passa da /api/prezzi_base come zone e unita'
+   (D-090, D-093), e la memoria segue `scritto`. */
 const PK_MOTIVO = {
   nessuno: "nella descrizione non c'è il peso",
   intervallo: "nella descrizione il peso è un intervallo, non quanto pesa un'unità",
@@ -254,68 +255,75 @@ const PK_MOTIVO = {
 const pkAuto = c => (c.p.stato === "certo" ? c.p.kg : "fattura");
 const pkUguale = (a, b) => a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9);
 const pkPuo = () => PUO_BASE && window.PESO_MAN_OK !== false;
-/* Una voce: descrizione, i tasti, perche' e' contata cosi', e l'avviso del tasto bloccato. `i` e' l'indice
+/* il valore di un tasto: «fattura», «PZ:30» o un numero di kg */
+const pkLeggi = t => (t === "fattura" || t.indexOf(":") > 0 ? t : Number(t));
+/* Una voce: descrizione, i tasti, perche' e' contata cosi', il campo «a mano» e l'avviso. `i` e' l'indice
    della voce in `coppie` (le descrizioni con apostrofi non passano da un attributo); `extra` va accanto al
    fornitore. */
 function pkRiga(c, i, extra) {
   const auto = pkAuto(c), ora = c.man !== undefined ? c.man : auto, u = c.unita;
-  const kgLab = kg => "KG · " + M.kgTxt(kg) + " per " + u;
+  const lab = v => { const k = M.pkConv(v); return k.a + " · " + M.convTxt(k.f, k.a) + " per " + u; };
   const opz = [];
-  if (c.p.stato === "certo") opz.push({ v: c.p.kg, lab: kgLab(c.p.kg) });
+  if (c.p.stato === "certo") opz.push({ v: c.p.kg });
   opz.push({ v: "fattura", lab: u + " · come in fattura" });
-  if (c.p.stato === "ambiguo") c.p.cand.forEach(k => opz.push({ v: k.kg, lab: kgLab(k.kg), t: k.testo }));
-  /* un peso scelto a mano che la descrizione oggi non dice piu' cosi': resta, ed e' quello acceso */
-  if (typeof c.man === "number" && !opz.some(o => pkUguale(o.v, c.man))) opz.push({ v: c.man, lab: kgLab(c.man) });
+  if (c.p.stato === "ambiguo") c.p.cand.forEach(k => opz.push({ v: k.kg, t: k.testo }));
+  /* i pezzi e i litri letti nella descrizione (D-136) */
+  M.contiPer(c.descrizione, u).forEach(k => opz.push({ v: M.pkVal(k.a, k.f), t: k.testo }));
+  /* una scelta a mano che la descrizione oggi non dice piu' cosi' (o scritta a mano): resta, ed e' accesa */
+  if (c.man !== undefined && c.man !== "fattura" && !opz.some(o => pkUguale(o.v, c.man))) opz.push({ v: c.man });
   const puo = pkPuo();
-  const btn = o => "<button type='button' data-pk='" + i + "' data-pk-v='" + (o.v === "fattura" ? "fattura" : String(o.v)) + "'"
+  const btn = o => "<button type='button' data-pk='" + i + "' data-pk-v='" + escA(String(o.v)) + "'"
     + (pkUguale(o.v, ora) ? " class='on' aria-pressed='true'" : " aria-pressed='false'") + (puo ? "" : " disabled")
-    + (o.t ? " title='" + escA("letto nella descrizione: «" + o.t + "»") + "'" : "") + ">" + esc(o.lab) + "</button>";
-  const lock = c.p.stato === "assente"
-    ? "<button type='button' class='lock' data-pk='" + i + "' data-pk-lock aria-disabled='true' title='"
-      + escA("Non si può contare in KG: " + PK_MOTIVO[c.p.motivo]) + "'>KG 🔒</button>" : "";
+    + (o.t ? " title='" + escA("letto nella descrizione: «" + o.t + "»") + "'" : "") + ">" + esc(o.lab || lab(o.v)) + "</button>";
+  const mc = c.man !== undefined && c.man !== "fattura" ? M.pkConv(c.man) : null;
   const st = c.man === "fattura" ? "✋ Scelto a mano: contato in " + u + ", come in fattura."
-    : typeof c.man === "number" ? "✋ Scelto a mano: " + M.kgTxt(c.man) + " per " + u + "."
+    : mc ? "✋ Scelto a mano: " + M.convTxt(mc.f, mc.a) + " per " + u + (mc.a === "KG" ? "" : ", prezzi in €/" + mc.a) + "."
     : c.p.stato === "certo" ? (c.p.unita ? "In fattura è già un peso (" + u + "): contato in KG."
       : "Contato in KG: «" + c.p.testo + "» nella descrizione, cioè " + M.kgTxt(c.p.kg) + " per " + u + ".")
     : c.p.stato === "ambiguo" ? "⚠️ " + (c.p.cand.length > 1
         ? "Nella descrizione ci sono più pesi possibili (" + c.p.cand.map(k => "«" + k.testo + "»").join(", ") + ")"
         : "Non è sicuro che «" + c.p.cand[0].testo + "» sia il peso di un " + u + " della fattura")
       + ": resta in " + u + " finché non scegli quanto pesa un " + u + "."
-    : "Resta in " + u + ", come in fattura: " + PK_MOTIVO[c.p.motivo] + (c.p.testo ? " («" + c.p.testo + "»)" : "") + ".";
+    : "Resta in " + u + ", come in fattura: " + PK_MOTIVO[c.p.motivo] + (c.p.testo ? " («" + c.p.testo + "»)" : "")
+      + ". Se sai quanto pesa un " + u + ", scrivilo qui sotto.";
+  /* A mano (D-136): quanti kg, o quante unita' fra quelle lette, per unita' della fattura */
+  const unita = ["KG"];
+  for (const o of opz) { const k = o.v === "fattura" ? null : M.pkConv(o.v); if (k && unita.indexOf(k.a) < 0) unita.push(k.a); }
+  for (const x of ["PZ", "LT"]) if (unita.indexOf(x) < 0) unita.push(x);
+  const dis = puo ? "" : " disabled";
+  const man = "<div class='pk-man'><span class='p sm'>✍️ A mano:</span> "
+    + "<input type='text' inputmode='decimal' data-pk-n='" + i + "' placeholder='quanti'" + dis
+    + " value='" + (mc ? escA(String(mc.f).replace(".", ",")) : "") + "' aria-label='" + escA("Quanti per " + u) + "'> "
+    + "<select data-pk-a='" + i + "'" + dis + " aria-label='In che unità'>"
+    + unita.map(x => "<option" + ((mc ? mc.a : "KG") === x ? " selected" : "") + ">" + esc(x) + "</option>").join("")
+    + "</select> <span class='p sm'>per " + esc(u) + "</span> "
+    + "<button type='button' class='btn' data-pk-man='" + i + "'" + dis + ">Usa</button>"
+    + (c.p.stato === "assente" ? "<div class='p sm'>⚠️ " + esc(PK_MOTIVO[c.p.motivo])
+      + ": quello che scrivi vale per tutte le fatture di questo prodotto da questo fornitore.</div>" : "")
+    + "</div>";
   return "<div class='pk-r' data-pk-riga='" + i + "'>"
     + "<div class='pk-d'><b>" + esc(c.descrizione) + "</b> <span class='p sm'>· " + esc(c.fornitore || "n/d")
     + " · in fattura " + esc(u) + (extra || "") + "</span></div>"
-    + "<div class='seg pk-seg' role='group' aria-label='Come si conta'>" + opz.map(btn).join("") + lock + "</div>"
+    + "<div class='seg pk-seg' role='group' aria-label='Come si conta'>" + opz.map(btn).join("") + "</div>"
     + " <span class='p sm' data-pk-st></span>"
-    + "<div class='p sm pk-st'>" + esc(st) + "</div>"
+    + "<div class='p sm pk-st'>" + esc(st) + "</div>" + man
     + "<div class='pk-avv' data-pk-avv role='alert' hidden></div></div>";
 }
-/* I clic dentro `root`: il tasto bloccato mostra l'avviso e non salva; gli altri salvano, poi `dopo(c)`
-   ridisegna. Tornare alla scelta che l'automatico fa da solo toglie quella a mano (kg null). */
+/* I clic dentro `root`: un tasto o «Usa» salvano, poi `dopo(c)` ridisegna. Tornare alla scelta che
+   l'automatico fa da solo toglie quella a mano (kg null). */
 function agganciaPeso(root, coppie, dopo) {
-  root.addEventListener("click", function (e) {
-    const b = e.target.closest && e.target.closest("button[data-pk]");
-    if (!b || !root.contains(b)) return;
-    const c = coppie[+b.dataset.pk], riga = b.closest("[data-pk-riga]");
-    if (!c || !riga) return;
+  const salva = function (c, riga, v) {
     const st = riga.querySelector("[data-pk-st]");
-    if (b.hasAttribute("data-pk-lock")) {
-      const avv = riga.querySelector("[data-pk-avv]");
-      avv.hidden = false;
-      avv.textContent = "⚠️ Non si può contare in KG: " + PK_MOTIVO[c.p.motivo]
-        + (c.p.testo ? " («" + c.p.testo + "»)" : "") + ". Il peso non si inventa: resta in " + c.unita + ", come in fattura.";
-      return;
-    }
-    if (b.disabled || b.classList.contains("on")) return;
     if (!PUO_BASE) { if (st) st.textContent = "sola lettura per il tuo livello"; return; }
-    const v = b.dataset.pkV === "fattura" ? "fattura" : Number(b.dataset.pkV);
-    const kg = pkUguale(v, pkAuto(c)) ? null : v;
-    const tasti = [...riga.querySelectorAll("button[data-pk]:not([data-pk-lock])")];
+    const kg = pkUguale(v, pkAuto(c)) ? null : v, k = kg === null || kg === "fattura" ? null : M.pkConv(kg);
+    const voce = { descrizione: c.descrizione, fornitore: c.fornitore, unita: c.unita, kg: k ? k.f : kg };
+    if (k && k.a !== "KG") voce.a = k.a;
+    const tasti = [...riga.querySelectorAll("button[data-pk], button[data-pk-man], input[data-pk-n], select[data-pk-a]")];
     tasti.forEach(x => { x.disabled = true; });
     if (st) st.textContent = "salvo…";
     fetch("/api/prezzi_base", {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ peso_man: [{ descrizione: c.descrizione, fornitore: c.fornitore, unita: c.unita, kg }] }),
+      body: JSON.stringify({ peso_man: [voce] }),
     }).then(function (r) {
       if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
       return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
@@ -327,6 +335,36 @@ function agganciaPeso(root, coppie, dopo) {
       tasti.forEach(x => { x.disabled = false; });
       if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
     });
+  };
+  /* «Usa»: il numero scritto, nell'unita' scelta. Un numero che non sta in piedi si dice e non parte. */
+  const aMano = function (c, riga) {
+    const avv = riga.querySelector("[data-pk-avv]");
+    const t = (riga.querySelector("input[data-pk-n]").value || "").replace(/\s/g, "").replace(",", ".");
+    const a = riga.querySelector("select[data-pk-a]").value, f = /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+    const no = m => { avv.hidden = false; avv.textContent = "⚠️ " + m; };
+    if (!(f > 0)) return no("Scrivi quanti " + (a === "KG" ? "kg" : a) + " ci sono in un " + c.unita + ": un numero sopra zero, come 2,5.");
+    if (f > (a === "KG" ? 1000 : 100000)) return no("Troppi: " + t.replace(".", ",") + " " + a + " per " + c.unita + " non è un'unità di una fattura.");
+    if (f === 1 && a === c.unita) return no("1 " + a + " per " + a + " è come in fattura: usa il tasto «" + c.unita + " · come in fattura».");
+    avv.hidden = true;
+    const v = M.pkVal(a, f);
+    if (pkUguale(v, c.man !== undefined ? c.man : pkAuto(c))) return;
+    salva(c, riga, v);
+  };
+  root.addEventListener("click", function (e) {
+    const b = e.target.closest && e.target.closest("button[data-pk], button[data-pk-man]");
+    if (!b || !root.contains(b) || b.disabled) return;
+    const c = coppie[+(b.dataset.pk || b.dataset.pkMan)], riga = b.closest("[data-pk-riga]");
+    if (!c || !riga) return;
+    if (b.hasAttribute("data-pk-man")) return aMano(c, riga);
+    if (b.classList.contains("on")) return;
+    salva(c, riga, pkLeggi(b.dataset.pkV));
+  });
+  root.addEventListener("keydown", function (e) {
+    const inp = e.target.closest && e.target.closest("input[data-pk-n]");
+    if (!inp || e.key !== "Enter") return;
+    e.preventDefault();
+    const b = inp.parentNode.querySelector("button[data-pk-man]");
+    if (b) b.click();
   });
 }
 /* Le voci di un articolo aperto: le sue righe del periodo (quelle dei prezzi), per descrizione + fornitore +
@@ -348,7 +386,7 @@ function coppiePeso(x) {
 function pkBlocco(coppie) {
   if (!coppie.length) return "";
   return "<div class='pk' data-pk-box><div class='pk-h'>⚖️ UNITÀ DI MISURA "
-    + "<span style='font-weight:400'>· il cibo si conta in KG, col peso scritto nella descrizione</span></div>"
+    + "<span style='font-weight:400'>· il cibo si conta in KG, col peso scritto nella descrizione; o in pezzi, litri, scritti a mano</span></div>"
     + (window.PESO_MAN_OK === false ? "<div class='p sm'>La scelta a mano si attiva quando il database avrà la "
       + "tabella nuova (aggiornamento dal Pi).</div>" : "")
     + coppie.map((c, i) => pkRiga(c, i)).join("") + "</div>";
@@ -384,7 +422,8 @@ function caricaPeso(card, coppie) {
   corpo.innerHTML = "<div class='hint' style='margin:10px 0 4px'>Il cibo si conta in KG col peso scritto nella descrizione, "
     + "su tutte le fatture: " + num(lista.conti.auto) + " prodotti contati a pezzi sono passati in KG da soli, "
     + num(lista.conti.assenti) + " restano come in fattura perché il peso non c'è. Qui quelli con più pesi possibili: "
-    + "scegli quanto pesa un'unità della fattura, o lasciali come in fattura. La scelta vale anche per le prossime "
+    + "scegli quanto pesa un'unità della fattura, contali in pezzi (o nell'unità letta nella descrizione: i prezzi diventano "
+    + "€/PZ), scrivi tu quanti kg sono, o lasciali come in fattura. La scelta vale anche per le prossime "
     + "fatture con la stessa descrizione dello stesso fornitore.</div>"
     + (window.PESO_MAN_OK === false ? "<div class='hint'>La scelta a mano si attiva quando il database avrà la tabella "
       + "nuova (aggiornamento dal Pi).</div>" : "")
@@ -1192,7 +1231,7 @@ function schedaArticolo(x, K, fermo) {
     + (minQui ? "questo articolo, " + esc(dIT(auto.d))
       : "<button type='button' class='sa-link' data-sa-min title='Apri la scheda di questo articolo'>"
         + esc(auto.desc) + " · " + esc(auto.f) + " · " + esc(dIT(auto.d))
-        + (auto.conv ? " · " + esc(M.kgTxt(auto.conv.kg)) + " per " + esc(auto.conv.da) : "") + " ↗</button>");
+        + (auto.conv ? " · " + esc(M.convTxt(auto.conv.kg, auto.conv.a)) + " per " + esc(auto.conv.da) : "") + " ↗</button>");
   const bnHtml = "<div class='sa-bn'>"
     + "<div class='sa-bn-v'><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
     + "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
@@ -1204,8 +1243,8 @@ function schedaArticolo(x, K, fermo) {
     + (baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto ? "<span class='sa-tag'>auto</span>" : "")
     + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></div>"
     + (bnSrc ? "<div class='sa-bn-src'>" + bnSrc + "</div>" : "")
-    + (baseDa ? "<div class='sa-bn-src'>Avevi scritto in €/" + esc(baseDa.u) + " (" + esc(baseDa.v) + "): diviso per il peso vale "
-      + esc(baseVal) + " €/KG.</div>" : "")
+    + (baseDa ? "<div class='sa-bn-src'>Avevi scritto in €/" + esc(baseDa.u) + " (" + esc(baseDa.v) + "): diviso per "
+      + (cu.a === "KG" ? "il peso" : "il conteggio") + " vale " + esc(baseVal) + " €/" + esc(cu.a) + ".</div>" : "")
     + "</div>";
   const d0 = serie.length ? serie[0].d : "", d1 = serie.length ? serie[serie.length - 1].d : "";
   /* ⚖️ come si conta il cibo (D-114): una voce per descrizione + fornitore + unita' della fattura */
@@ -1950,9 +1989,9 @@ function fattureArticolo(px, umPx, canId) {
             "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
             "<span class='p'>" + esc(r.fornitore || "") + "</span>",
             "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
-            /* passata in KG col peso (D-114): sotto, com'era in fattura */
+            /* passata in KG col peso (D-114), o in un'altra unita' scelta a mano (D-136): sotto, com'era in fattura */
             num(r.qty, 2) + (r.umConv !== undefined ? "<div class='p sm' style='white-space:nowrap'>" + num(r.qtyFatt, 2) + " "
-              + esc(M.umNorm(r.umConv)) + " × " + esc(M.kgTxt(r.kgU)) + "</div>" : ""),
+              + esc(M.umNorm(r.umConv)) + " × " + esc(M.convTxt(r.kgU, r.unita)) + "</div>" : ""),
             "<b>" + f3(r.totale / r.qty) + "</b>",
             apri(r)] })))
     + "</div></details>";
