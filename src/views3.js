@@ -1044,6 +1044,7 @@ function merceoAfter(mb) {
   function chiudiOverlay() {
     res.style.display = "none";
     document.body.style.overflow = "";
+    document.documentElement.classList.remove("mdz-scheda");
     if (res._escHandler) {
       document.removeEventListener("keydown", res._escHandler);
       res._escHandler = null;
@@ -1225,6 +1226,12 @@ function schedaArticolo(x, K, fermo) {
   K.inner.classList.toggle("sa-fermo", !!fermo);
   K.res.style.display = "block";
   document.body.style.overflow = "hidden";
+  /* La barra del periodo resta sopra la scheda e si usa (D-135): `mdz-scheda` la alza sopra la
+     finestra (cruscotto.html) e il pannello parte sotto il suo bordo, misurato qui. Cambiare periodo
+     rifa' la pagina e la scheda si riapre coi dati nuovi (D-134). */
+  const barra = document.getElementById("mdz-barra");
+  document.documentElement.style.setProperty("--sa-top", (barra ? Math.max(0, Math.round(barra.getBoundingClientRect().bottom)) : 0) + "px");
+  document.documentElement.classList.add("mdz-scheda");
   /* Si chiude con la ✕ (D-134, richiesta del cliente): il clic fuori dal pannello non chiude piu'.
      Esc chiude, ma non mentre si scrive in un campo. La scheda si ridisegna nello stesso contenitore
      (promemoria salvato, riga del minimo, ridisegno della pagina): il gestore di prima si toglie, se
@@ -1892,6 +1899,7 @@ function contestoScheda() {
   const chiudi = function () {
     res.style.display = "none";
     document.body.style.overflow = "";
+    document.documentElement.classList.remove("mdz-scheda");
     if (res._escHandler) { document.removeEventListener("keydown", res._escHandler); res._escHandler = null; }
   };
   return (_ctxScheda = { res, inner: document.getElementById(id + "-inner"), id, chiudi });

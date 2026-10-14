@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (134 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (135 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-14)
+- **D-135:** con la scheda aperta la barra del periodo sta sopra (`.mdz-scheda .perbar` z 9100) e si usa; pannello sotto `--sa-top`.
 - **D-134:** la scheda articolo resta aperta ai ridisegni (benchmark salvato/cancellato, periodo, unità): `MEDUZA_RIAPRI_SCHEDA` alla fine di `render()`; si chiude con ✕/Esc; benchmark vuoto = torna l'automatico.
 - **D-133:** scheda articolo rifatta: pannello pieno (il vetro lasciava leggere la pagina sotto), 4 riquadri prezzi, striscia benchmark con la riga del minimo cliccabile (apre quella scheda), grafico a scala di tempo e a gradini, senza legenda, valori sull'asse, animato.
 - **D-131/132:** Benchmark stretto, minimo cliccabile, due livelli (sottocategoria › micro-categoria); barra orizzontale ferma in basso per ogni tabella larga.

@@ -144,8 +144,11 @@ w.addEventListener("load", async () => {
   ok(daArt && pan() && /OLIO D/.test(txt(pan().querySelector(".sa-nome"))) && D.body.style.overflow === "hidden"
     && [...D.querySelectorAll(".sa-ov")].filter(o => o.style.display === "block").length === 1,
     "aperta da Articoli e cambiato il periodo: una scheda sola, ancora aperta sullo stesso articolo");
+  ok(D.documentElement.classList.contains("mdz-scheda") && /^\d+px$/.test(D.documentElement.style.getPropertyValue("--sa-top")),
+    "scheda aperta: la barra del periodo sale sopra la finestra (mdz-scheda) e il pannello parte sotto di lei (--sa-top)");
   pan().querySelector("button[id$='-close']").click();
-  ok(!pan() && D.body.style.overflow === "", "la ✕ la chiude e la pagina torna a scorrere");
+  ok(!pan() && D.body.style.overflow === "" && !D.documentElement.classList.contains("mdz-scheda"),
+    "la ✕ la chiude, la pagina torna a scorrere e la barra torna al suo posto");
   perOn.click();
 
   /* Promemoria */
