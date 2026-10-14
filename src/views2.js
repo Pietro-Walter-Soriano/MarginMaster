@@ -295,7 +295,7 @@ function dipingiPeriodo() {
        raccontare a un cruscotto. Si spengono e dichiarano chi comanda. */
     + (cust ? " class='off'" : (M.getPer() === p.k ? " class='on'" : "")) + ">" + p.lab + "</button>").join("");
   document.querySelectorAll("#per button").forEach(b => b.onclick = () => {
-    M.setCustom(null); NOTA = ""; M.setPer(b.dataset.k); perChiudi(); render();
+    M.setCustom(null); NOTA = ""; M.setPer(b.dataset.k); perChiudi(); TIENI_VISTA = true; render();
   });
 
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
@@ -336,6 +336,7 @@ function applicaCal(chiudi) {
   const msg = M.setCustom({ from: da.value, to: a.value });
   NOTA = msg || "";
   if (!msg && chiudi === true) perChiudi();
+  TIENI_VISTA = true;
   render();
 }
 
@@ -365,8 +366,53 @@ function latoCambia(chiuso) {
   }, 340);
 }
 
+/* CAMBIARE PERIODO NON CHIUDE NIENTE (D-138, richiesta del cliente: «se cambio data non si deve chiudere la
+   sezione in cui mi trovo e la vista, deve solo aggiornarsi»). La pagina si rifa' coi numeri nuovi, ma prima si
+   ricorda quali tendine erano aperte e dove si era scesi, e dopo le riapre e torna li'. Una tendina si
+   riconosce dai suoi attributi data-* e da quelli delle tendine che la contengono (data-cat, data-sub,
+   data-grp...: non cambiano col periodo, il testo del titolo si'); una che nel periodo nuovo non c'e' resta
+   fuori. Solo per il periodo: un salvataggio o un cambio di sezione ridisegnano come prima. */
+let TIENI_VISTA = false;
+const _firmaDet = d => [...d.attributes].filter(a => a.name.indexOf("data-") === 0 || (a.name === "id" && /^[a-z-]+$/i.test(a.value)))
+  .map(a => a.name + "=" + a.value).sort().join("&");
+function _chiaveDet(d, root) {
+  const p = [];
+  for (let x = d; x && x !== root; x = x.parentElement) {
+    if (x.tagName !== "DETAILS") continue;
+    const k = _firmaDet(x);
+    if (!k) return null;
+    p.push(k);
+  }
+  return p.reverse().join(">");
+}
+function vistaPrima(sec) {
+  const aperte = [];
+  sec.querySelectorAll("details[open]").forEach(d => { const k = _chiaveDet(d, sec); if (k) aperte.push(k); });
+  return { aperte, y: window.scrollY || window.pageYOffset || 0 };
+}
+/* Piu' passate, dopo i «toggle»: certe tendine disegnano il contenuto solo quando si aprono (D-094), e
+   quelle dentro esistono solo dopo. */
+function vistaDopo(sec, v) {
+  const resto = new Set(v.aperte);
+  const passa = () => {
+    if (!resto.size) return;
+    sec.querySelectorAll("details").forEach(d => {
+      const k = _chiaveDet(d, sec);
+      if (k && resto.has(k)) { resto.delete(k); if (!d.open) d.open = true; }
+    });
+  };
+  /* si torna dove si era solo se ci si era mossi (e dove lo scroll non c'e', come nei test, non si chiede) */
+  const torna = () => { if (v.y > 0 && (window.scrollY || 0) !== v.y) window.scrollTo(0, v.y); };
+  passa();
+  torna();
+  let giri = 0;
+  const ancora = () => { passa(); torna(); if (resto.size && ++giri < 6) setTimeout(ancora, 0); };
+  setTimeout(ancora, 0);
+}
 function render() {
   dipingiPeriodo();
+  const tieni = TIENI_VISTA;
+  TIENI_VISTA = false;
 
   /* Il Cruscotto ha quadranti a finestra fissa (giorno/settimana/mese/anno) e prima il
      selettore era NASCOSTO qui, perche' non filtrava niente. Con l'intervallo a
@@ -471,6 +517,7 @@ function render() {
       + (WIP[tab[0]] ? " <span class='nb'>in lavorazione</span>" : "") + "</h2>"
       + (DOMANDA[tab[0]] ? "<p>" + DOMANDA[tab[0]] + "</p>" : "");
   }
+  const vista = tieni ? vistaPrima(sec) : null;
   const out = V[TAB]();
   sec.innerHTML = out.html;
 
@@ -479,6 +526,7 @@ function render() {
   if (attBox) attBox.style.display = TAB === "alert" ? "" : "none";
 
   if (out.after) out.after();
+  if (vista) vistaDopo(sec, vista);
   /* la scheda dell'articolo aperta si riapre coi dati nuovi (D-134, views3.js) */
   if (window.MEDUZA_RIAPRI_SCHEDA) window.MEDUZA_RIAPRI_SCHEDA();
 }
@@ -517,7 +565,7 @@ window.MEDUZA_NAV = function (tab, opts) {
   /* «Applica», Invio e ✕ richiudono la barra sul telefono (D-124); la data scelta dal calendario no:
      dopo «Da» si sceglie ancora «a» */
   if (go) go.onclick = () => applicaCal(true);
-  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; perChiudi(); render(); };
+  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; perChiudi(); TIENI_VISTA = true; render(); };
   /* Invio applica: chi scrive una data a mano si aspetta che Invio confermi, e senza
      questo il valore resta nell'input dando l'idea di un filtro attivo che non lo e'. */
   [da, a].forEach(el => el && el.addEventListener("keydown", e => { if (e.key === "Enter") applicaCal(true); }));

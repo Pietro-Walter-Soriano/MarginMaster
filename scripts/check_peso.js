@@ -20,7 +20,7 @@
  *   4b. «K2.5», «2,5 K» siano kg (D-136), e i pezzi o i litri letti nella descrizione si possano scegliere
  *      come unita' («UOVA 30PZ» a NR = 30 PZ per NR, prezzi in €/PZ);
  *   5. coi pesi diversi si scelga fra quelli letti, anche da Non classificato › «Peso da scegliere»; D-137:
- *      l'elenco segue il periodo, il prodotto apre la sua scheda, «Salva», niente «ultima» ne' «·», pesi in kg;
+ *      l'elenco segue il periodo (e cambiarlo non lo chiude, D-138), il prodotto apre la sua scheda, «Salva», niente «ultima» ne' «·», pesi in kg;
  *   6. Alert prezzi: il benchmark fra fornitori al KG, il bollino «⚖ da PZ», il benchmark scritto prima in
  *      €/PZ che vale diviso per il peso, le serie del notturno in KG;
  *   7. prima che il Pi crei la tabella i tasti restino spenti, e lo si dica;
@@ -293,6 +293,14 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   w.MEDUZA_APRI_ARTICOLO = apriVero;
   ok(apriPk && aperti.length === 1 && aperti[0].prodotto === FDL && aperti[0].fornitore === F3 && scheda() && tx(scheda()).indexOf(FDL) >= 0,
     "il fior di latte nell'elenco si clicca e apre la sua scheda");
+  /* D-138: cambiare periodo non chiude la sezione aperta: si aggiorna e basta */
+  for (let p = sub(); p; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;   // come chi ci arriva dall'albero
+  await pausa(30);
+  D.querySelector("#per button[data-k='30']").click();
+  await pausa(60);
+  const aperteSu = d => { for (let p = d; p; p = p.parentElement) if (p.tagName === "DETAILS" && !p.open) return false; return true; };
+  ok(sub() && sub().open && aperteSu(sub()) && vFdl() && /30 giorni: \d+ da scegliere/.test(tx(sub().querySelector("summary"))),
+    "D-138: a 30 giorni «Peso da scegliere» resta aperta (e l'albero sopra), col fior di latte e il periodo nuovo");
   D.querySelector("#per button[data-k='7']").click();
   await pausa(30);
   if (sub()) { sub().open = true; await pausa(30); }
