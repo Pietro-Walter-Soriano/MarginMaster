@@ -19,7 +19,8 @@
  *      peso non e' scritto (D-136: prima il KG era bloccato), e un numero sbagliato non parta;
  *   4b. «K2.5», «2,5 K» siano kg (D-136), e i pezzi o i litri letti nella descrizione si possano scegliere
  *      come unita' («UOVA 30PZ» a NR = 30 PZ per NR, prezzi in €/PZ);
- *   5. coi pesi diversi si scelga fra quelli letti, anche da Non classificato › «Peso da scegliere»;
+ *   5. coi pesi diversi si scelga fra quelli letti, anche da Non classificato › «Peso da scegliere»; D-137:
+ *      l'elenco segue il periodo, il prodotto apre la sua scheda, «Salva», niente «ultima» ne' «·», pesi in kg;
  *   6. Alert prezzi: il benchmark fra fornitori al KG, il bollino «⚖ da PZ», il benchmark scritto prima in
  *      €/PZ che vale diviso per il peso, le serie del notturno in KG;
  *   7. prima che il Pi crei la tabella i tasti restino spenti, e lo si dica;
@@ -167,8 +168,8 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   const acceso = () => tx(tasti().find(b => b.classList.contains("on")));
   w.MEDUZA_APRI_ARTICOLO({ prodotto: PAT, fornitore: F1 });
   ok(!!box() && /UNITÀ DI MISURA/.test(tx(box())), "la scheda delle patate ha «⚖️ UNITÀ DI MISURA»");
-  ok(acceso() === "KG · 2,5 kg per PZ" && tasti().some(b => tx(b) === "PZ · come in fattura"),
-    "acceso «KG · 2,5 kg per PZ», accanto «PZ · come in fattura» (" + acceso() + ")");
+  ok(acceso() === "2,5 kg per PZ" && tasti().some(b => tx(b) === "Come in fattura (PZ)"),
+    "acceso «2,5 kg per PZ», accanto «Come in fattura (PZ)» (" + acceso() + ")");
   ok(/«2\.5K» nella descrizione/.test(tx(box())), "dice da dove viene il peso: «2.5K» nella descrizione");
   const tMin = tx(scheda().querySelector("[data-sa-pt='min']"));
   ok(/Minimo/.test(tMin) && /1,720\s€\/KG/.test(tMin), "i prezzi della scheda sono in €/KG: minimo 1,720 €/KG (" + tMin + ")");
@@ -178,29 +179,29 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   const ff = tx(scheda().querySelector("[id$='-ff']"));
   ok(/5,00\s*2,00 PZ × 2,5 kg/.test(ff), "fra le fatture: 5 kg, e sotto «2,00 PZ × 2,5 kg»");
 
-  tasti().find(b => tx(b) === "PZ · come in fattura").click();
+  tasti().find(b => tx(b) === "Come in fattura (PZ)").click();
   await pausa(80);
   const b0 = inviati[0] && inviati[0].peso_man && inviati[0].peso_man[0];
   ok(inviati.length === 1 && Object.keys(inviati[0]).join() === "peso_man" && b0 && b0.descrizione === PAT && b0.fornitore === F1
-    && b0.unita === "PZ" && b0.kg === "fattura", "«PZ · come in fattura»: UNA richiesta { peso_man } con descrizione, fornitore, PZ e «fattura»");
+    && b0.unita === "PZ" && b0.kg === "fattura", "«Come in fattura (PZ)»: UNA richiesta { peso_man } con descrizione, fornitore, PZ e «fattura»");
   ok(di(PAT, F1).every(r => r.unita === "PZ" && r.qty === 2 && r.pesoMan), "le patate tornano a pezzi, segnate come scelta a mano");
   const alP = M.D.alert_prezzi.find(a => a.prodotto === PAT);
   ok(alP && alP.unita === "PZ" && alP.prezzo_iniziale === 4.3 && alP.storia[1].p === 4.5, "...anche la serie del notturno, coi prezzi di prima esatti");
-  ok(!!box() && acceso() === "PZ · come in fattura" && /✋ Scelto a mano: contato in PZ/.test(tx(box())),
-    "la scheda si riapre da sola: acceso «PZ · come in fattura», «✋ Scelto a mano»");
-  tasti().find(b => tx(b) === "KG · 2,5 kg per PZ").click();
+  ok(!!box() && acceso() === "Come in fattura (PZ)" && /✋ Scelto a mano: contato in PZ/.test(tx(box())),
+    "la scheda si riapre da sola: acceso «Come in fattura (PZ)», «✋ Scelto a mano»");
+  tasti().find(b => tx(b) === "2,5 kg per PZ").click();
   await pausa(80);
   ok(inviati[1] && inviati[1].peso_man[0].kg === null && di(PAT, F1).every(r => r.unita === "KG" && !r.pesoMan),
-    "tornare a «KG · 2,5 kg» toglie la scelta a mano (kg null) e le patate tornano in KG da sole");
+    "tornare a «2,5 kg per PZ» toglie la scelta a mano (kg null) e le patate tornano in KG da sole");
 
   /* ------------------------------------------------------------- 4. senza peso: si scrive a mano (D-136) */
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "FARINA MANITOBA", fornitore: F4 });
   const avv = () => box() && box().querySelector("[data-pk-avv]");
   const nMan = () => box().querySelector("input[data-pk-n]"), aMan = () => box().querySelector("select[data-pk-a]");
   const usa = () => box().querySelector("button[data-pk-man]");
-  ok(!tasti().some(b => /🔒/.test(tx(b))) && acceso() === "PZ · come in fattura" && nMan() && usa() && avv().hidden
+  ok(!tasti().some(b => /🔒/.test(tx(b))) && acceso() === "Come in fattura (PZ)" && nMan() && usa() && avv().hidden
     && /Se sai quanto pesa un PZ, scrivilo qui sotto/.test(tx(box())) && /⚠️ nella descrizione non c'è il peso: quello che scrivi vale/.test(tx(box())),
-    "farina senza peso: «PZ · come in fattura» acceso, nessun lucchetto, il campo «a mano» con l'avviso che il peso non c'e'");
+    "farina senza peso: «Come in fattura (PZ)» acceso, nessun lucchetto, il campo «a mano» con l'avviso che il peso non c'e'");
   const prima = inviati.length;
   nMan().value = "abc"; usa().click();
   await pausa(30);
@@ -214,9 +215,9 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(inviati.length === prima + 1 && bf.kg === 1 && bf.a === undefined && bf.unita === "PZ"
     && di("FARINA MANITOBA").every(r => r.unita === "KG" && r.qty === 5 && vicino(r.totale / r.qty, 2)),
     "scritto 1 kg a mano: { kg: 1 }, la farina e' 5 kg a 2 €/kg");
-  ok(!!box() && acceso() === "KG · 1 kg per PZ" && /✋ Scelto a mano: 1 kg per PZ/.test(tx(box())) && nMan().value === "1",
-    "la scheda si riapre: acceso «KG · 1 kg per PZ», e il campo dice 1");
-  tasti().find(b => tx(b) === "PZ · come in fattura").click();
+  ok(!!box() && acceso() === "1 kg per PZ" && /✋ Scelto a mano: 1 kg per PZ/.test(tx(box())) && nMan().value === "1",
+    "la scheda si riapre: acceso «1 kg per PZ», e il campo dice 1");
+  tasti().find(b => tx(b) === "Come in fattura (PZ)").click();
   await pausa(80);
   ok(inviati[inviati.length - 1].peso_man[0].kg === null && di("FARINA MANITOBA")[0].unita === "PZ", "«come in fattura» toglie la scelta: torna a pezzi");
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "GRANA PADANO 1/8 (PESO 4/5KG)", fornitore: F3 });
@@ -224,14 +225,14 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
 
   /* ------------------------------------------------------------- 4b. in pezzi, col conteggio letto (D-136) */
   w.MEDUZA_APRI_ARTICOLO({ prodotto: UOVA, fornitore: F3 });
-  ok(acceso() === "NR · come in fattura" && tasti().some(b => tx(b) === "PZ · 30 PZ per NR"), "le uova: «NR · come in fattura» e «PZ · 30 PZ per NR»");
-  tasti().find(b => tx(b) === "PZ · 30 PZ per NR").click();
+  ok(acceso() === "Come in fattura (NR)" && tasti().some(b => tx(b) === "30 PZ per NR"), "le uova: «Come in fattura (NR)» e «30 PZ per NR»");
+  tasti().find(b => tx(b) === "30 PZ per NR").click();
   await pausa(80);
   const bu = inviati[inviati.length - 1].peso_man[0];
   ok(bu.kg === 30 && bu.a === "PZ" && bu.unita === "NR" && di(UOVA).every(r => r.unita === "PZ" && r.qty === 60 && vicino(r.totale / r.qty, 0.3)),
     "scelto «30 PZ per NR»: { kg: 30, a: PZ }, 60 uova a 0,30 €/PZ");
-  ok(acceso() === "PZ · 30 PZ per NR" && /✋ Scelto a mano: 30 PZ per NR, prezzi in €\/PZ/.test(tx(box())) && aMan().value === "PZ",
-    "la scheda: acceso «PZ · 30 PZ per NR», «prezzi in €/PZ»");
+  ok(acceso() === "30 PZ per NR" && /✋ Scelto a mano: 30 PZ per NR, prezzi in €\/PZ/.test(tx(box())) && aMan().value === "PZ",
+    "la scheda: acceso «30 PZ per NR», «prezzi in €/PZ»");
   ok(/2,00 NR × 30 PZ/.test(tx(scheda().querySelector("[id$='-ff']"))) && /Contato in PZ: 30 PZ per NR/.test(M.pesoNota(di(UOVA)[0])),
     "fra le fatture «2,00 NR × 30 PZ», e il bollino «Contato in PZ: 30 PZ per NR»");
   ok(M.pesoManuale(UOVA, F3, "NR") === "PZ:30" && M.convUnica(di(UOVA)).a === "PZ", "la scelta si ricorda come «PZ:30»");
@@ -239,12 +240,12 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   await pausa(80);
   ok(inviati[inviati.length - 1].peso_man[0].kg === 2.5 && inviati[inviati.length - 1].peso_man[0].a === undefined
     && di(UOVA).every(r => r.unita === "KG" && r.qty === 5), "dal PZ si passa a mano a 2,5 kg per NR, col decimale con la virgola");
-  tasti().find(b => tx(b) === "NR · come in fattura").click();
+  tasti().find(b => tx(b) === "Come in fattura (NR)").click();
   await pausa(80);
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "LATTE INTERO 1LT", fornitore: F3 });
   ok(scheda() && !box(), "il latte in LT non ha tasti: e' gia' una misura");
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "GAMBERI SGUSCIATI", fornitore: F2 });
-  ok(box() && acceso() === "KG · 1 g per GR" && /In fattura è già un peso \(GR\)/.test(tx(box())), "i gamberi a GR: gia' un peso, contato in KG");
+  ok(box() && acceso() === "0,001 kg per GR" && /In fattura è già un peso \(GR\)/.test(tx(box())), "i gamberi a GR: gia' un peso, contato in KG");
 
   /* ------------------------------------------------------------- 5. due pesi: si sceglie, anche da Non classificato */
   D.querySelector("#nav button[data-t='referenze']").click();
@@ -259,9 +260,9 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(/prodotti contati a pezzi sono passati in KG da soli/.test(tx(sub())) && /restano come in fattura perché il peso non c'è/.test(tx(sub())),
     "l'elenco dice quanti sono passati in KG da soli e quanti restano senza peso");
   const tFdl = [...vFdl().querySelectorAll("button[data-pk]")].map(tx);
-  ok(tFdl.join("|") === "PZ · come in fattura|KG · 167 g per PZ|KG · 1 kg per PZ" && /più pesi possibili \(«167 G», «VASC\.1KG»\)/.test(tx(vFdl())),
+  ok(tFdl.join("|") === "Come in fattura (PZ)|0,167 kg per PZ|1 kg per PZ" && /più pesi possibili \(«167 G», «VASC\.1KG»\)/.test(tx(vFdl())),
     "tre tasti: come in fattura (acceso), 167 g o 1 kg per PZ, e dice quali pesi ha letto (" + tFdl.join(" | ") + ")");
-  [...vFdl().querySelectorAll("button[data-pk]")].find(b => tx(b) === "KG · 1 kg per PZ").click();
+  [...vFdl().querySelectorAll("button[data-pk]")].find(b => tx(b) === "1 kg per PZ").click();
   await pausa(80);
   ok(inviati[inviati.length - 1].peso_man[0].kg === 1 && di(FDL).every(r => r.unita === "KG" && r.qty === 3 && vicino(r.totale / r.qty, 8)),
     "scelto 1 kg: { kg: 1 }, e il fior di latte e' 3 kg a 8 €/kg");
@@ -269,10 +270,36 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     "l'elenco si riapre, e il fior di latte e' fra i «scelti a mano»");
   ok(M.pesoManuale("  fior di latte 167 g vasc.1kg", "Latteria Buona S.R.L.", "pz") === 1, "la scelta vale per descrizione, fornitore e unita' normalizzati");
   w.MEDUZA_APRI_ARTICOLO({ prodotto: FDL, fornitore: F3 });
-  tasti().find(b => tx(b) === "PZ · come in fattura").click();
+  tasti().find(b => tx(b) === "Come in fattura (PZ)").click();
   await pausa(80);
   ok(inviati[inviati.length - 1].peso_man[0].kg === null && di(FDL).every(r => r.unita === "PZ" && r.qty === 3),
     "dalla scheda, «come in fattura» (che e' l'automatico) toglie la scelta: kg null, torna a pezzi");
+
+  /* D-137: il periodo, il clic sul prodotto, «Salva», niente «ultima» ne' «·», i pesi in kg */
+  ok(M.kgTxt(0.8) === "0,8 kg" && M.kgTxt(0.167) === "0,167 kg" && M.kgTxt(2.5) === "2,5 kg" && M.kgTxt(0.001) === "0,001 kg",
+    "i pesi sempre in kg: 0,8 kg, 0,167 kg, 2,5 kg (mai «800 g»)");
+  D.querySelector("#nav button[data-t='referenze']").click();
+  sub().open = true;
+  await pausa(30);
+  ok(/trimestre: \d+ da scegliere/.test(tx(sub().querySelector("summary"))) && /Nel periodo scelto \(trimestre/.test(tx(sub())),
+    "l'elenco dice il periodo della barra («trimestre»)");
+  ok(!/ultima/.test(tx(sub().querySelector("[data-pk-corpo]"))) && !/·/.test(tx(sub()))
+    && [...sub().querySelectorAll("button[data-pk-man]")].every(b => tx(b) === "Salva"),
+    "niente «ultima gg/mm/aaaa», niente «·» come separatore, e il tasto e' «Salva»");
+  const apriPk = vFdl() && vFdl().querySelector("button[data-pk-apri]");
+  const apriVero = w.MEDUZA_APRI_ARTICOLO, aperti = [];
+  w.MEDUZA_APRI_ARTICOLO = q => { aperti.push(q); return apriVero(q); };
+  if (apriPk) apriPk.click();
+  w.MEDUZA_APRI_ARTICOLO = apriVero;
+  ok(apriPk && aperti.length === 1 && aperti[0].prodotto === FDL && aperti[0].fornitore === F3 && scheda() && tx(scheda()).indexOf(FDL) >= 0,
+    "il fior di latte nell'elenco si clicca e apre la sua scheda");
+  D.querySelector("#per button[data-k='7']").click();
+  await pausa(30);
+  if (sub()) { sub().open = true; await pausa(30); }
+  ok(!sub() || (!vFdl() && /7 giorni/.test(tx(sub().querySelector("summary")))),
+    "a 7 giorni il fior di latte (comprato 8 giorni fa) non c'e' piu': l'elenco segue il periodo");
+  D.querySelector("#per button[data-k='90']").click();
+  await pausa(30);
 
   /* ------------------------------------------------------------- 6. Alert prezzi */
   D.querySelector("#nav button[data-t='alert']").click();

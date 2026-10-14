@@ -1127,8 +1127,8 @@ function pesoManualeScritto(righe) {
   applicaUnita();
   _biVer++;
 }
-/* Un peso da leggere: «2,5 kg», «167 g». */
-const kgTxt = kg => kg >= 1 || kg <= 0 ? num(kg, 3).replace(/,?0+$/, "") + " kg" : num(kg * 1000, kg * 1000 % 1 ? 1 : 0) + " g";
+/* Un peso da leggere, sempre in kg (D-137: «0,8 kg», non «800 g»: una sola unita' a schermo). */
+const kgTxt = kg => nfmt(kg, 0, kg > 0 && kg < 0.001 ? 6 : 3) + " kg";
 /* ...o quante unita' `a` (D-136): «12 PZ», «0,75 LT»; in KG e' il peso. */
 const convTxt = (f, a) => !a || a === "KG" ? kgTxt(f) : nfmt(f, 0, 3) + " " + a;
 /* Il bollino accanto all'unita' di cio' che e' passato in KG: da quale unita', con quale peso, letto dove.
@@ -1143,17 +1143,18 @@ function pesoNota(o) {
   return " <span class='pill pk-kg' title='" + escA(t) + "'>⚖ da " + esc(da) + "</span>";
 }
 /* I prodotti food la cui descrizione dice piu' pesi possibili per un'unita' della fattura (da scegliere), e
-   quelli scelti a mano (da cambiare): una voce per descrizione + fornitore + unita', su TUTTE le fatture (e'
-   un elenco di lavoro, come «Unità di misura mancante»). `conti` dice quante voci food contate a pezzi sono
+   quelli scelti a mano (da cambiare): una voce per descrizione + fornitore + unita', sulle righe del periodo
+   scelto `w` (D-137: prima su tutte le fatture; ora segue la barra del periodo come il resto di Articoli). `conti` dice quante voci food contate a pezzi sono
    passate in KG da sole e quante restano come in fattura perche' il peso non c'e'. */
 const _pkDaContare = r => macroDiCat(r.categoria) === "FOOD" && !!(r.descrizione || r.prodotto);
 /* Basta sapere se ce n'e' uno, per disegnare la voce: si ferma al primo, e si ricorda finche' una scelta a
    mano non cambia qualcosa (Articoli la chiede a ogni ridisegno). */
-let _hpk = null, _hpkVer = -1;
-function haPesoDaScegliere() {
-  if (_hpkVer === _biVer) return _hpk;
-  _hpkVer = _biVer; _hpk = false;
-  for (const r of _RIGHE) {
+let _hpk = null, _hpkVer = "";
+function haPesoDaScegliere(w) {
+  const ver = _biVer + "|" + w.from + "|" + w.to;
+  if (_hpkVer === ver) return _hpk;
+  _hpkVer = ver; _hpk = false;
+  for (const r of righeIn(w)) {
     if (!_pkDaContare(r)) continue;
     const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);
     if (u === UM_ND || u === "KG") continue;
@@ -1174,9 +1175,9 @@ function convUnica(righe) {
   }
   return da === null ? null : { da, grezza, kg, a };
 }
-function pesoDaScegliere() {
+function pesoDaScegliere(w) {
   const m = new Map(), conti = { auto: new Set(), assenti: new Set() };
-  for (const r of _RIGHE) {
+  for (const r of righeIn(w)) {
     if (!_pkDaContare(r)) continue;
     const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);
     if (u === UM_ND || u === "KG") continue;
@@ -1187,7 +1188,7 @@ function pesoDaScegliere() {
       continue;
     }
     let x = m.get(k);
-    if (!x) m.set(k, x = { descrizione: desc, fornitore: r.fornitore || "", unita: u, categoria: r.categoria,
+    if (!x) m.set(k, x = { descrizione: desc, prodotto: r.prodotto || desc, fornitore: r.fornitore || "", unita: u, categoria: r.categoria,
       sottocategoria: r.sottocategoria || null, p, man, tot: 0, qty: 0, n: 0, ultima: r.data });
     x.tot += r.totale; x.qty += Number(r.qtyFatt !== undefined ? r.qtyFatt : r.qty) || 0; x.n++;
     if (r.data > x.ultima) x.ultima = r.data;

@@ -258,14 +258,15 @@ const pkPuo = () => PUO_BASE && window.PESO_MAN_OK !== false;
 /* il valore di un tasto: «fattura», «PZ:30» o un numero di kg */
 const pkLeggi = t => (t === "fattura" || t.indexOf(":") > 0 ? t : Number(t));
 /* Una voce: descrizione, i tasti, perche' e' contata cosi', il campo «a mano» e l'avviso. `i` e' l'indice
-   della voce in `coppie` (le descrizioni con apostrofi non passano da un attributo); `extra` va accanto al
-   fornitore. */
-function pkRiga(c, i, extra) {
+   della voce in `coppie` (le descrizioni con apostrofi non passano da un attributo); `extra` sono altri
+   pezzi (gia' in HTML) accanto al fornitore; `apri`: la descrizione apre la scheda dell'articolo (D-137).
+   Niente puntino centrale come separatore (D-137): i pezzi stanno in fila, staccati dal margine. */
+function pkRiga(c, i, extra, apri) {
   const auto = pkAuto(c), ora = c.man !== undefined ? c.man : auto, u = c.unita;
-  const lab = v => { const k = M.pkConv(v); return k.a + " · " + M.convTxt(k.f, k.a) + " per " + u; };
+  const lab = v => { const k = M.pkConv(v); return M.convTxt(k.f, k.a) + " per " + u; };
   const opz = [];
   if (c.p.stato === "certo") opz.push({ v: c.p.kg });
-  opz.push({ v: "fattura", lab: u + " · come in fattura" });
+  opz.push({ v: "fattura", lab: "Come in fattura (" + u + ")" });
   if (c.p.stato === "ambiguo") c.p.cand.forEach(k => opz.push({ v: k.kg, t: k.testo }));
   /* i pezzi e i litri letti nella descrizione (D-136) */
   M.contiPer(c.descrizione, u).forEach(k => opz.push({ v: M.pkVal(k.a, k.f), t: k.testo }));
@@ -297,19 +298,21 @@ function pkRiga(c, i, extra) {
     + "<select data-pk-a='" + i + "'" + dis + " aria-label='In che unità'>"
     + unita.map(x => "<option" + ((mc ? mc.a : "KG") === x ? " selected" : "") + ">" + esc(x) + "</option>").join("")
     + "</select> <span class='p sm'>per " + esc(u) + "</span> "
-    + "<button type='button' class='btn' data-pk-man='" + i + "'" + dis + ">Usa</button>"
+    + "<button type='button' class='btn' data-pk-man='" + i + "'" + dis + ">Salva</button>"
     + (c.p.stato === "assente" ? "<div class='p sm'>⚠️ " + esc(PK_MOTIVO[c.p.motivo])
       + ": quello che scrivi vale per tutte le fatture di questo prodotto da questo fornitore.</div>" : "")
     + "</div>";
   return "<div class='pk-r' data-pk-riga='" + i + "'>"
-    + "<div class='pk-d'><b>" + esc(c.descrizione) + "</b> <span class='p sm'>· " + esc(c.fornitore || "n/d")
-    + " · in fattura " + esc(u) + (extra || "") + "</span></div>"
+    + "<div class='pk-d'>" + (apri ? "<button type='button' class='sa-link pk-apri' data-pk-apri='" + i + "' title='Apri la scheda dell’articolo'><b>"
+      + esc(c.descrizione) + "</b> ↗</button>" : "<b>" + esc(c.descrizione) + "</b>")
+    + [esc(c.fornitore || "n/d"), "in fattura " + esc(u)].concat(extra || []).map(x => "<span class='p sm pk-m'>" + x + "</span>").join("")
+    + "</div>"
     + "<div class='seg pk-seg' role='group' aria-label='Come si conta'>" + opz.map(btn).join("") + "</div>"
     + " <span class='p sm' data-pk-st></span>"
     + "<div class='p sm pk-st'>" + esc(st) + "</div>" + man
     + "<div class='pk-avv' data-pk-avv role='alert' hidden></div></div>";
 }
-/* I clic dentro `root`: un tasto o «Usa» salvano, poi `dopo(c)` ridisegna. Tornare alla scelta che
+/* I clic dentro `root`: un tasto o «Salva» salvano, poi `dopo(c)` ridisegna. Tornare alla scelta che
    l'automatico fa da solo toglie quella a mano (kg null). */
 function agganciaPeso(root, coppie, dopo) {
   const salva = function (c, riga, v) {
@@ -336,7 +339,7 @@ function agganciaPeso(root, coppie, dopo) {
       if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
     });
   };
-  /* «Usa»: il numero scritto, nell'unita' scelta. Un numero che non sta in piedi si dice e non parte. */
+  /* «Salva»: il numero scritto, nell'unita' scelta. Un numero che non sta in piedi si dice e non parte. */
   const aMano = function (c, riga) {
     const avv = riga.querySelector("[data-pk-avv]");
     const t = (riga.querySelector("input[data-pk-n]").value || "").replace(/\s/g, "").replace(",", ".");
@@ -344,7 +347,7 @@ function agganciaPeso(root, coppie, dopo) {
     const no = m => { avv.hidden = false; avv.textContent = "⚠️ " + m; };
     if (!(f > 0)) return no("Scrivi quanti " + (a === "KG" ? "kg" : a) + " ci sono in un " + c.unita + ": un numero sopra zero, come 2,5.");
     if (f > (a === "KG" ? 1000 : 100000)) return no("Troppi: " + t.replace(".", ",") + " " + a + " per " + c.unita + " non è un'unità di una fattura.");
-    if (f === 1 && a === c.unita) return no("1 " + a + " per " + a + " è come in fattura: usa il tasto «" + c.unita + " · come in fattura».");
+    if (f === 1 && a === c.unita) return no("1 " + a + " per " + a + " è come in fattura: usa il tasto «Come in fattura (" + c.unita + ")».");
     avv.hidden = true;
     const v = M.pkVal(a, f);
     if (pkUguale(v, c.man !== undefined ? c.man : pkAuto(c))) return;
@@ -385,8 +388,8 @@ function coppiePeso(x) {
 }
 function pkBlocco(coppie) {
   if (!coppie.length) return "";
-  return "<div class='pk' data-pk-box><div class='pk-h'>⚖️ UNITÀ DI MISURA "
-    + "<span style='font-weight:400'>· il cibo si conta in KG, col peso scritto nella descrizione; o in pezzi, litri, scritti a mano</span></div>"
+  return "<div class='pk' data-pk-box><div class='pk-h'>⚖️ UNITÀ DI MISURA</div>"
+    + "<div class='p sm'>Il cibo si conta in KG, col peso scritto nella descrizione; oppure in pezzi o litri, o col peso scritto a mano.</div>"
     + (window.PESO_MAN_OK === false ? "<div class='p sm'>La scelta a mano si attiva quando il database avrà la "
       + "tabella nuova (aggiornamento dal Pi).</div>" : "")
     + coppie.map((c, i) => pkRiga(c, i)).join("") + "</div>";
@@ -400,7 +403,7 @@ function blocPeso(c) {
   return "<details data-sub='" + esc(SUB_PK) + "' data-sub-cat='Non classificato' data-sub-pk style='margin:8px 0 0 6px'>"
     + "<summary class='mt mt-s' style='font-size:13px'>"
     + "<span>⚖️ " + esc(SUB_PK) + "<span class='hint' data-pk-conto style='margin:0 0 0 8px;display:inline'>"
-    + "food · si carica all'apertura</span></span>"
+    + "food, si carica all'apertura</span></span>"
     + "<span class='hint' data-pk-spesa style='display:inline;margin:0'></span></summary>"
     + "<div data-pk-corpo></div></details>";
 }
@@ -410,17 +413,22 @@ function caricaPeso(card, coppie) {
   if (!corpo || corpo.dataset.fatto) return;
   corpo.dataset.fatto = "1";
   coppie.length = 0;
-  const lista = M.pesoDaScegliere();
+  /* il periodo della barra in alto (D-137), come il resto di Articoli: cambiarlo rifa' la pagina */
+  const w = M.range(0);
+  const lista = M.pesoDaScegliere(w);
   lista.forEach(x => coppie.push(x));
   const daFare = lista.filter(x => x.man === undefined), fatte = lista.filter(x => x.man !== undefined);
-  const voce = x => pkRiga(x, coppie.indexOf(x), " · " + esc((M.emoCat(x.categoria) ? M.emoCat(x.categoria) + " " : "")
-    + (x.categoria || "") + (x.sottocategoria ? " › " + x.sottocategoria : "")) + " · " + num(x.n) + " rig"
-    + (x.n === 1 ? "a" : "he") + " · " + eur(x.tot) + " · ultima " + esc(dIT(x.ultima)));
-  d.querySelector("[data-pk-conto]").textContent = "food · " + num(daFare.length) + " da scegliere"
-    + (fatte.length ? " · " + num(fatte.length) + " scelti a mano" : "");
-  d.querySelector("[data-pk-spesa]").textContent = eur(lista.reduce((t, x) => t + x.tot, 0)) + " · già contati nelle loro categorie";
-  corpo.innerHTML = "<div class='hint' style='margin:10px 0 4px'>Il cibo si conta in KG col peso scritto nella descrizione, "
-    + "su tutte le fatture: " + num(lista.conti.auto) + " prodotti contati a pezzi sono passati in KG da soli, "
+  /* la data dell'ultimo acquisto non c'e' (D-137): si legge aprendo la scheda */
+  const voce = x => pkRiga(x, coppie.indexOf(x), [esc((M.emoCat(x.categoria) ? M.emoCat(x.categoria) + " " : "")
+    + (x.categoria || "") + (x.sottocategoria ? " › " + x.sottocategoria : "")), num(x.n) + " rig" + (x.n === 1 ? "a" : "he"),
+    eur(x.tot)], true);
+  const per = M.getCustom() ? dIT(M.getCustom().from) + " → " + dIT(M.getCustom().to)
+    : ((M.PERIODI.find(p => p.k === M.getPer()) || {}).lab || "periodo scelto").toLowerCase();
+  d.querySelector("[data-pk-conto]").textContent = "food, " + per + ": " + num(daFare.length) + " da scegliere"
+    + (fatte.length ? ", " + num(fatte.length) + " scelti a mano" : "");
+  d.querySelector("[data-pk-spesa]").textContent = eur(lista.reduce((t, x) => t + x.tot, 0)) + " già contati nelle loro categorie";
+  corpo.innerHTML = "<div class='hint' style='margin:10px 0 4px'>Il cibo si conta in KG col peso scritto nella descrizione. "
+    + "Nel periodo scelto (" + esc(per) + ", si cambia dalla barra in alto): " + num(lista.conti.auto) + " prodotti contati a pezzi sono passati in KG da soli, "
     + num(lista.conti.assenti) + " restano come in fattura perché il peso non c'è. Qui quelli con più pesi possibili: "
     + "scegli quanto pesa un'unità della fattura, contali in pezzi (o nell'unità letta nella descrizione: i prezzi diventano "
     + "€/PZ), scrivi tu quanti kg sono, o lasciali come in fattura. La scelta vale anche per le prossime "
@@ -436,6 +444,14 @@ function agganciaPesoLista(card, coppie) {
   if (!d) return;
   d.addEventListener("toggle", function () { if (d.open) caricaPeso(card, coppie); });
   agganciaPeso(d, coppie, function () { window._MEDUZA_RIAPRI_PK = true; window.MEDUZA_RENDER(); });
+  /* il prodotto apre la sua scheda (D-137): per nome dell'articolo, se no per descrizione */
+  d.addEventListener("click", function (e) {
+    const b = e.target.closest && e.target.closest("button[data-pk-apri]");
+    const c = b && coppie[+b.dataset.pkApri];
+    if (!c) return;
+    if (!window.MEDUZA_APRI_ARTICOLO({ prodotto: c.prodotto, fornitore: c.fornitore }))
+      window.MEDUZA_APRI_ARTICOLO({ prodotto: c.descrizione, fornitore: c.fornitore });
+  });
 }
 /* Dopo il salvataggio l'elenco si riapre: sceglierne venti non vuol dire riaprire l'albero venti volte. */
 function riapriPeso(card, coppie) {
@@ -483,7 +499,7 @@ function merceoBlock(r) {
   const senzaUm = M.haSenzaUnita ? M.haSenzaUnita() : false;
   /* ...e i cibi col peso da scegliere (D-114) */
   const coppiePk = [];
-  const pesoDaFare = M.haPesoDaScegliere ? M.haPesoDaScegliere() : false;
+  const pesoDaFare = M.haPesoDaScegliere ? M.haPesoDaScegliere(r) : false;
 
   const sid   = "merc-srch-" + (Math.random() * 1e9 | 0);
   const sugId = sid + "-sug";
