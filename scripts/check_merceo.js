@@ -879,18 +879,18 @@ if (!casiKo) ok(CASI.length + " casi corretti su categoria, sottocategoria e cla
  * `null` come gruppo = deve restare senza gruppo (fallback), non indovinato. */
 const CASI_G = [
   ["POLPO SENEGAL T6(0.8/1.2)EL DIABL S **OCTOPUS VULGARIS", "Molluschi cefalopodi", "Polpo"],
-  ["CALAMARO PUL INDIA U/10 IQF GR800SG **UROTEUTHIS DUVACELI", "Molluschi cefalopodi", "Calamaro e totano"],
+  ["CALAMARO PUL INDIA U/10 IQF GR800SG **UROTEUTHIS DUVACELI", "Molluschi cefalopodi", "Calamaro"],
   ["SEPPIA PULITA CONGELATA 100/200 IQF (CTC) - 5 KG", "Molluschi cefalopodi", "Seppia"],
-  ["GAMBERO ARGENTINO DEVENATO SGUSCIATO 10/20 6X800GR", "Crostacei", "Gambero"],
+  ["GAMBERO ARGENTINO DEVENATO SGUSCIATO 10/20 6X800GR", "Crostacei", "Gambero argentino"],
   ["MAZZANCOLLA TROP. SGUSC. 26/30 ALL.ECUADOR", "Crostacei", "Mazzancolla"],
   ["SCAMPI 10/15  PORCUPINE", "Crostacei", "Scampi"],
   ["COZZE NERE // COZZE NERE", "Molluschi bivalvi", "Cozze e mitili"],
-  ["VONGOLE VERACI", "Molluschi bivalvi", "Vongole e lupini"],
+  ["VONGOLE VERACI", "Molluschi bivalvi", "Vongole"],
   ["OSTRICHE CONCAVE", "Molluschi bivalvi", "Ostriche"],
   /* decoy del quarto livello: dentro Crostacei nessuna regola deve prendere una
      mazzancolla per un gambero solo perche' entrambe contengono "GAMB"?  qui il
      rischio e' l'ordine delle regole, ed e' esattamente cio' che il banco fissa. */
-  ["CANOCCHIE NOSTRANE", "Crostacei", "Canocchie e cicale"],
+  ["CANOCCHIE NOSTRANE", "Crostacei", "Canocchie"],
   ["GIN BEEFEATER LT 1", "Liquori e distillati", "Gin"],
   ["APERITIVO GAMONDI Lt.1", "Liquori e distillati", "Aperitivi e bitter"],
   ["BIRRA ALHAMBRA LAGER CL 33", "Birre", "Birra in bottiglia"],
@@ -915,11 +915,11 @@ const CASI_G = [
   ["ELABORAZIONE CEDOLINI LUGLIO 2026", "Consulenze e paghe", "Paghe e personale"],
   ["QUOTA VARIABILE DEPURAZIONE", "Acqua e fognatura", "Fognatura e depurazione"],
   // D-070 (28/09): il gruppo segue la casa nuova
-  ["TAGLIOLINE AL NERO DI SEPPIA KG. 1.5", "Pasta fresca", "Pasta lunga fresca"],
-  ["CALAMARATA GR450 F OROGIALLO", "Pasta fresca", "Paccheri e mezzemaniche"],
-  ["PATATA DIPPERS C/BUCCIA", "Fritti e panificati surgelati", "Patate fritte e crocche"],
-  ["PATATE STEAKHOUSE10MM 2,5KG", "Fritti e panificati surgelati", "Patate fritte e crocche"],
-  ["DATTERINO GIALLO IN SUCCO 800G", "Conserve e scatolame", "Pelati e conserve di pomodoro"],
+  ["TAGLIOLINE AL NERO DI SEPPIA KG. 1.5", "Pasta fresca", "Tagliolini"],
+  ["CALAMARATA GR450 F OROGIALLO", "Pasta fresca", "Calamarata"],
+  ["PATATA DIPPERS C/BUCCIA", "Fritti e panificati surgelati", "Patate fritte"],
+  ["PATATE STEAKHOUSE10MM 2,5KG", "Fritti e panificati surgelati", "Patate fritte"],
+  ["DATTERINO GIALLO IN SUCCO 800G", "Conserve e scatolame", "Datterino in scatola"],
   /* D-078 (30/09) */
   ["TONNO BUSTA 1KG SCUDO", "Conserve e scatolame", "Tonno e pesce in scatola"],
   ["FILETTO D'OMBRINA ATLANTICO 1000/2000 CINA", "Pesce surgelato", "Ombrina"],
@@ -927,7 +927,7 @@ const CASI_G = [
   ["ALGA WAKAME 10PZ X 1KG", "Ortofrutta lavorata e IV gamma", "Alghe"],
   ["FA COR REB CEREALI VUOTO", "Colazione e pasticceria da forno", "Cornetti e croissant"],
   ["TART. TONDA", "Semilavorati e decorazioni", "Tartellette e basi"],
-  ["GRAN MILANESE", "Avicolo", "Pollo"],
+  ["GRAN MILANESE", "Avicolo", "Cotoletta di pollo"],
   ["SCRIGNI DI BURRATA", "Pasta surgelata", "Pasta ripiena"],
   ["CHIOCCIOLINE", "Snack e frutta secca", "Patatine e chips"],
   ["POP CHIPS TRASPARENTI CIUFFO GR 50", "Snack e frutta secca", "Patatine e chips"],
@@ -950,8 +950,22 @@ const CASI_G = [
   ["JAMON SERRANO G.RISERVA", "Salumi e suino", "Prosciutto crudo"],
   ["JAMON CEBO DE CAMPO IBERICO G100SV", "Salumi e suino", "Jamon iberico"],
   ["MORTAD.BOL.IGP BEDESCHI 1/2 K3 S/V", "Salumi e suino", "Mortadella"],
-  ["CROCCHE' MORTADELLA E PROVOLA PF 25GR 2.5KG DERADO FS", "Fritti e panificati surgelati", "Patate fritte e crocche"],
+  ["CROCCHE' MORTADELLA E PROVOLA PF 25GR 2.5KG DERADO FS", "Fritti e panificati surgelati", "Crocchè"],
   ["PANZEROTTINI ROMAGNOLA-MORTADELLA P/FRN GR. 400", "Fritti e panificati surgelati", "Panzerotti"],
+  /* D-142 (15/10): micro-categorie a grana fine, ognuna col suo benchmark. Patate e crocchè non stanno
+     insieme; la crocchè di patate e' una crocchè, la bufala non e' un fiordilatte, l'affumicato non e'
+     il salmone fresco, il gambero rosso non e' l'argentino, i fusilli non sono gli spaghetti. */
+  ["PATATE FRITTE SURGELATE 9X9 2,5KG", "Fritti e panificati surgelati", "Patate fritte"],
+  ["CROCCHETTE DI PATATE 2,5KG", "Fritti e panificati surgelati", "Crocchè"],
+  ["CROCCHE' DI PATATE GR.30", "Fritti e panificati surgelati", "Crocchè"],
+  ["MOZZARELLA DI BUFALA CAMPANA DOP GR 250", "Paste filate", "Mozzarella di bufala"],
+  ["MOZZARELLA FIOR DI LATTE GR 100", "Paste filate", "Fiordilatte"],
+  ["STRACCIATELLA DI BURRATA KG 1", "Paste filate", "Stracciatella"],
+  ["SALMONE AFFUMICATO NORVEGESE AFFETTATO", "Pesce lavorato e filetti", "Salmone affumicato"],
+  ["GAMBERO ROSSO DI MAZARA 1A", "Crostacei", "Gambero rosso"],
+  ["TOTANO PULITO ANELLI", "Molluschi cefalopodi", "Totano"],
+  ["FUSILLI DE CECCO N.34 KG 3", "Pasta secca e riso", "Fusilli"],
+  ["SPAGHETTI N.12 KG 5", "Pasta secca e riso", "Spaghetti"],
 ];
 
 let G = null;
@@ -1240,7 +1254,7 @@ if (G) {
     ["POLPO NOSTRANO", "Polpo", ZF],
     ["POLPO MAURITIUS T5", "Polpo", ZF],
     ["POLPO MAROCCO/MAURITANIA T6", "Polpo", ZF],
-    ["CALAMARO PUL INDIA U/10 IQF GR800SG **UROTEUTHIS DUVACELI", "Calamaro e totano", null],
+    ["CALAMARO PUL INDIA U/10 IQF GR800SG **UROTEUTHIS DUVACELI", "Calamaro", null],
     /* D-090 (05/10): le descrizioni vere del Pi rimaste senza zona al primo giro */
     ["POLPO T7(500/800) SENEG EL DIABLO S **OCTOPUS VULGARIS", "Polpo", "Senegal"],
     ["POLPO T6 MA IQF 500/800 (octopus vulgaris)  Fao 34", "Polpo", "Marocco"],

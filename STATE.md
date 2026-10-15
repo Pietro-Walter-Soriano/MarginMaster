@@ -3,6 +3,7 @@
 > Il *perché* sta in `DECISIONS.md` (140 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-15)
+- **D-142 Benchmark automatico:** minimo degli **ultimi 12 mesi** fino alla fine del periodo (`benchFin`), online. Micro-categorie del cibo a grana fine (269 → 476 regole: Patate fritte / Crocchè / Purè, Calamaro / Totano, bufala / fiordilatte, pasta secca per formato…) e crocchè/patate fritte tolte dalle patate fresche. **🔴 Contratto cambiato: sul Pi `pull` + `check_merceo` + `riclassifica` + `diff_merceo.js` + `sync --url`, poi redeploy.** Finché no, online i gruppi vecchi.
 - **D-141 Fatture:** scheda nuova (archivio di tutte le fatture da `/api/fatture`: ricerca anche nei prodotti, filtri, ordini, CSV, «📄 Apri» dall'XML) e segno «pagata» a mano in `fattura_pagamento` (permesso nuovo `pagamenti`, LV2/LV3 no di default). Schema applicato dal Pi, online dal 15/10.
 - **D-140:** «Unità di misura mancante» sul periodo, prodotti che aprono la scheda; il modulo Tracciabilità si chiama **HACCP** (chiave `tracciabilita` invariata).
 - **D-139:** il pezzo singolo è «UNITÀ» (non il PZ della fattura): «24 unità per PZ»; «in fattura» + «misurato in»; voci di «Peso da scegliere» senza righe e spesa.
@@ -45,7 +46,7 @@ git push origin main                                  # codice: pubblica da sé 
 - **Backup:** `backup_correzione.js` salva solo `correzione`; il resto dell'input umano no, e sta sullo stesso Pi.
 - ⚠️ **Vercel Hobby = solo uso non commerciale**: serve Pro (20 $/mese + IVA). Decide Walter.
 - Accessi: LV2/LV3 non cambiano da soli la password; `?tenant=` accettato da alcune API.
-- Benchmark: «Pasta secca» una micro-categoria sola; il minimo è una riga sola (fragile → p10?). Peso: il magazzino resta nell'unità della fattura; LT non diventa KG (nel food cost 1 l = 1 kg).
+- Benchmark: il minimo è una riga sola (fragile → p10?); crocchè di patate e alla mortadella ancora insieme; Pane, Farina 00, IV gamma, Filetti e tranci larghi (la fattura non dice di più). Peso: il magazzino resta nell'unità della fattura; LT non diventa KG (nel food cost 1 l = 1 kg).
 - Check rossi già prima: `check_tabelle`, `check_tracciabilita` (1), `smoke.js`; `check_veloce` «avvio < 100 ms» a volte (lentezza macchina); `check_mobile`/`check_peso_payload`/`check_periodo` solo sul Pi.
 
 ## Credenziali e note a Walter

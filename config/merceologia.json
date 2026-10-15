@@ -263,13 +263,20 @@
       },
       {
         "sotto": "Molluschi cefalopodi",
-        "gruppo": "Calamaro e totano",
+        "gruppo": "Totano",
+        "emoji": "🦑",
+        "any": [
+          "TOTAN*"
+        ]
+      },
+      {
+        "sotto": "Molluschi cefalopodi",
+        "gruppo": "Calamaro",
         "emoji": "🦑",
         "any": [
           "CALAMAR*",
           "CALAM U",
           "CALAM PUL*",
-          "TOTAN*",
           "UROTEUTHIS",
           "UROTETHIS",
           "SEPIOTEUTHIS",
@@ -298,12 +305,19 @@
       },
       {
         "sotto": "Molluschi bivalvi",
-        "gruppo": "Vongole e lupini",
+        "gruppo": "Vongole",
         "emoji": "🐚",
         "any": [
           "VONGOL*",
-          "LUPINO",
           "SVE"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Lupini",
+        "emoji": "🐚",
+        "any": [
+          "LUPINO"
         ]
       },
       {
@@ -328,17 +342,82 @@
       },
       {
         "sotto": "Molluschi bivalvi",
-        "gruppo": "Fasolari, telline e cannolicchi",
+        "gruppo": "Fasolari",
         "emoji": "🐚",
         "any": [
-          "FASOLAR*",
-          "TELLIN*",
-          "CANNOLICCH*",
-          "NOCE BIANCA",
+          "FASOLAR*"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Telline",
+        "emoji": "🐚",
+        "any": [
+          "TELLIN*"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Cannolicchi",
+        "emoji": "🐚",
+        "any": [
+          "CANNOLICCH*"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Noce bianca",
+        "emoji": "🐚",
+        "any": [
+          "NOCE BIANCA"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Tartufo di mare",
+        "emoji": "🐚",
+        "any": [
           "VENUS",
-          "TARTUFO DI MARE",
-          "CUORE DI MARE",
+          "TARTUFO DI MARE"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Cuore di mare",
+        "emoji": "🐚",
+        "any": [
+          "CUORE DI MARE"
+        ]
+      },
+      {
+        "sotto": "Molluschi bivalvi",
+        "gruppo": "Cozza pelosa",
+        "emoji": "🐚",
+        "any": [
           "MODIOLUS"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Gambero rosso",
+        "emoji": "🦐",
+        "any": [
+          "GAMBERO ROSSO",
+          "GAMBERI ROSSI",
+          "GAMB ROSSO",
+          "ARISTAEOMORPHA",
+          "ARISTOMORPHA"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Gambero argentino",
+        "emoji": "🦐",
+        "any": [
+          "GAMBERO ARGENTINO",
+          "GAMBERI ARGENTINI",
+          "GAMB ARGENTINO",
+          "PLEOTICUS"
         ]
       },
       {
@@ -348,9 +427,6 @@
         "any": [
           "GAMBER*",
           "GAMB",
-          "ARISTAEOMORPHA",
-          "ARISTOMORPHA",
-          "PLEOTICUS",
           "PARAPENEUS"
         ]
       },
@@ -379,21 +455,34 @@
       },
       {
         "sotto": "Crostacei",
-        "gruppo": "Astice e aragosta",
+        "gruppo": "Astice",
         "emoji": "🦞",
         "any": [
           "ASTICE",
-          "ARAGOSTA",
-          "HOMARUS",
+          "HOMARUS"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Aragosta",
+        "emoji": "🦞",
+        "any": [
+          "ARAGOSTA"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Magnosa",
+        "emoji": "🦞",
+        "any": [
           "MAGNOSA"
         ]
       },
       {
         "sotto": "Crostacei",
-        "gruppo": "Granchi e paguri",
+        "gruppo": "Granciporro",
         "emoji": "🦀",
         "any": [
-          "GRANCHIO",
           "GRANCIPORRO",
           "PAGURO",
           "CANCER PAGURUS"
@@ -401,13 +490,28 @@
       },
       {
         "sotto": "Crostacei",
-        "gruppo": "Canocchie e cicale",
+        "gruppo": "Granchio",
+        "emoji": "🦀",
+        "any": [
+          "GRANCHIO"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Cicala di mare",
+        "emoji": "🦐",
+        "any": [
+          "CICALA DI MARE"
+        ]
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Canocchie",
         "emoji": "🦐",
         "any": [
           "PANNOCCHI*",
           "CANOCCHI*",
-          "MAXICANNOCCHIA",
-          "CICALA DI MARE"
+          "MAXICANNOCCHIA"
         ]
       },
       {
@@ -451,28 +555,91 @@
       },
       {
         "sotto": "Pesce fresco",
-        "gruppo": "Triglie, alici e paranza",
+        "gruppo": "Paranza",
+        "emoji": "🐟",
+        "any": [
+          "PARANZA",
+          "ZUPPETTA"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Triglie",
         "emoji": "🐟",
         "any": [
           "TRIGLI*",
-          "ALICI",
-          "SARDE",
-          "SGOMBR*",
-          "PARANZA",
-          "ZUPPETTA",
           "MULLUS"
         ]
       },
       {
         "sotto": "Pesce fresco",
-        "gruppo": "Dentice, sarago e pezzogna",
+        "gruppo": "Alici",
         "emoji": "🐟",
         "any": [
-          "DENTICE",
-          "PAGELLO",
-          "PEZZOGNA",
-          "SARAGO",
-          "MORMORA",
+          "ALICI"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Sarde",
+        "emoji": "🐟",
+        "any": [
+          "SARDE"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Sgombro",
+        "emoji": "🐟",
+        "any": [
+          "SGOMBR*"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Dentice",
+        "emoji": "🐟",
+        "any": [
+          "DENTICE"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Pezzogna",
+        "emoji": "🐟",
+        "any": [
+          "PEZZOGNA"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Pagello",
+        "emoji": "🐟",
+        "any": [
+          "PAGELLO"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Sarago",
+        "emoji": "🐟",
+        "any": [
+          "SARAGO"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Mormora",
+        "emoji": "🐟",
+        "any": [
+          "MORMORA"
+        ]
+      },
+      {
+        "sotto": "Pesce fresco",
+        "gruppo": "Spinarolo",
+        "emoji": "🐟",
+        "any": [
           "SPINAROLO"
         ]
       },
@@ -485,6 +652,14 @@
           "MERLUZZ*",
           "MERLUCCIUS",
           "HKE"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Salmone affumicato",
+        "emoji": "🍣",
+        "any": [
+          "SALMONE AFF*"
         ]
       },
       {
@@ -519,14 +694,21 @@
       },
       {
         "sotto": "Pesce lavorato e filetti",
-        "gruppo": "Merluzzo e baccala",
+        "gruppo": "Baccalà",
+        "emoji": "🐟",
+        "any": [
+          "BACCALA*",
+          "LOMO",
+          "JEKA"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Merluzzo",
         "emoji": "🐟",
         "any": [
           "MERLUZZ*",
-          "BACCALA*",
           "GADUS",
-          "LOMO",
-          "JEKA",
           "FIORE DI MERLUZZO"
         ]
       },
@@ -543,33 +725,75 @@
       },
       {
         "sotto": "Pesce lavorato e filetti",
-        "gruppo": "Platessa, pangasio e persico",
+        "gruppo": "Platessa",
         "emoji": "🐟",
         "any": [
-          "PLATESSA",
-          "HALIBUT",
-          "PANGASIO",
+          "PLATESSA"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Halibut",
+        "emoji": "🐟",
+        "any": [
+          "HALIBUT"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Pangasio",
+        "emoji": "🐟",
+        "any": [
+          "PANGASIO"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Persico",
+        "emoji": "🐟",
+        "any": [
           "PERSICO"
         ]
       },
       {
         "sotto": "Pesce lavorato e filetti",
-        "gruppo": "Ricciola, cernia e scorfano",
+        "gruppo": "Ricciola",
         "emoji": "🐟",
         "any": [
           "RICCIOLA",
-          "SERIOLA",
-          "CERNIA",
+          "SERIOLA"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Cernia",
+        "emoji": "🐟",
+        "any": [
+          "CERNIA"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Scorfano",
+        "emoji": "🐟",
+        "any": [
           "SCORFANO"
         ]
       },
       {
         "sotto": "Pesce lavorato e filetti",
-        "gruppo": "Frittura e misti",
+        "gruppo": "Frittura mista",
         "emoji": "🍤",
         "any": [
           "FRITTURA MISTA",
-          "MISTO",
+          "MISTO"
+        ]
+      },
+      {
+        "sotto": "Pesce lavorato e filetti",
+        "gruppo": "Filetti e tranci",
+        "emoji": "🍤",
+        "any": [
           "FILETT*",
           "FIL",
           "FILONE",
@@ -597,10 +821,17 @@
       },
       {
         "sotto": "Conserve e specialita ittiche",
-        "gruppo": "Bottarga e caviale",
+        "gruppo": "Bottarga",
         "emoji": "🥫",
         "any": [
-          "BOTTARGA",
+          "BOTTARGA"
+        ]
+      },
+      {
+        "sotto": "Conserve e specialita ittiche",
+        "gruppo": "Caviale",
+        "emoji": "🥫",
+        "any": [
           "CAVIALE"
         ]
       },
@@ -616,38 +847,87 @@
       },
       {
         "sotto": "Bovino",
-        "gruppo": "Scottona e Black Angus",
+        "gruppo": "Chianina",
         "emoji": "🥩",
         "any": [
-          "SCOTTONA",
-          "BLACK ANGUS",
-          "B A",
-          "ANGUS",
           "CHIANINA"
         ]
       },
       {
         "sotto": "Bovino",
-        "gruppo": "Cube roll ed entrecote",
+        "gruppo": "Black Angus",
         "emoji": "🥩",
         "any": [
-          "CUBE ROLL",
-          "CUBEROLL",
-          "ENTRECOTE",
-          "RIBEYE",
+          "BLACK ANGUS",
+          "B A",
+          "ANGUS"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Scottona",
+        "emoji": "🥩",
+        "any": [
+          "SCOTTONA"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Chuck roll",
+        "emoji": "🥩",
+        "any": [
           "CHUCK ROLL"
         ]
       },
       {
         "sotto": "Bovino",
-        "gruppo": "Fesa e roastbeef",
+        "gruppo": "Entrecote",
         "emoji": "🥩",
         "any": [
-          "FESA",
+          "ENTRECOTE"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Cube roll",
+        "emoji": "🥩",
+        "any": [
+          "CUBE ROLL",
+          "CUBEROLL",
+          "RIBEYE"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Roastbeef",
+        "emoji": "🥩",
+        "any": [
           "ROASTBEEF",
-          "ROAST BEEF",
-          "SCAMONE",
+          "ROAST BEEF"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Scamone",
+        "emoji": "🥩",
+        "any": [
+          "SCAMONE"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Reale",
+        "emoji": "🥩",
+        "any": [
           "REALE"
+        ]
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Fesa",
+        "emoji": "🥩",
+        "any": [
+          "FESA"
         ]
       },
       {
@@ -661,12 +941,30 @@
       },
       {
         "sotto": "Avicolo",
+        "gruppo": "Petto di pollo",
+        "emoji": "🍗",
+        "any": [
+          "PETTO DI POLLO",
+          "PETTI DI POLLO",
+          "PETTO POLLO",
+          "PETTI POLLO"
+        ]
+      },
+      {
+        "sotto": "Avicolo",
+        "gruppo": "Cotoletta di pollo",
+        "emoji": "🍗",
+        "any": [
+          "GRAN MILANESE",
+          "GRAND MILANESE"
+        ]
+      },
+      {
+        "sotto": "Avicolo",
         "gruppo": "Pollo",
         "emoji": "🍗",
         "any": [
-          "POLLO",
-          "GRAN MILANESE",
-          "GRAND MILANESE"
+          "POLLO"
         ]
       },
       {
@@ -746,34 +1044,83 @@
       },
       {
         "sotto": "Salumi e suino",
-        "gruppo": "Guanciale e pancetta",
+        "gruppo": "Guanciale",
         "emoji": "🥓",
         "any": [
           "GUANCIALE",
-          "GUANCIA",
-          "PANCETTA",
+          "GUANCIA"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Pancetta",
+        "emoji": "🥓",
+        "any": [
+          "PANCETTA"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Lardo",
+        "emoji": "🥓",
+        "any": [
           "LARDO"
         ]
       },
       {
         "sotto": "Salumi e suino",
-        "gruppo": "Salame e speck",
+        "gruppo": "Salame",
         "emoji": "🌭",
         "any": [
-          "SALAME",
-          "SPECK",
-          "SALSICC*",
+          "SALAME"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Speck",
+        "emoji": "🌭",
+        "any": [
+          "SPECK"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Salsiccia",
+        "emoji": "🌭",
+        "any": [
+          "SALSICC*"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Soppressata",
+        "emoji": "🌭",
+        "any": [
           "SOPPRESSAT*"
         ]
       },
       {
         "sotto": "Salumi e suino",
-        "gruppo": "Tagli di suino",
+        "gruppo": "Porchetta",
         "emoji": "🐖",
         "any": [
-          "SUINO",
-          "LONZA",
           "PORCHETTA"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Lonza",
+        "emoji": "🐖",
+        "any": [
+          "LONZA"
+        ]
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Suino",
+        "emoji": "🐖",
+        "any": [
+          "SUINO"
         ]
       },
       {
@@ -786,11 +1133,18 @@
       },
       {
         "sotto": "Preparati di carne",
-        "gruppo": "Hamburger e panini",
+        "gruppo": "Hamburger",
         "emoji": "🍔",
         "any": [
           "HAMBURGER",
-          "BURGER",
+          "BURGER"
+        ]
+      },
+      {
+        "sotto": "Preparati di carne",
+        "gruppo": "Panini",
+        "emoji": "🍔",
+        "any": [
           "PANINO",
           "PANE MAXI"
         ]
@@ -813,43 +1167,96 @@
       },
       {
         "sotto": "Paste filate",
-        "gruppo": "Mozzarella e fiordilatte",
+        "gruppo": "Mozzarella di bufala",
         "emoji": "🧀",
         "any": [
-          "MOZZARELL*",
-          "MOZZ*",
+          "MOZZARELLA DI BUFALA",
+          "MOZZARELLA BUFALA",
+          "MOZZ DI BUFALA",
+          "MOZZ BUFALA"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Fiordilatte",
+        "emoji": "🧀",
+        "any": [
           "FIORDILATTE",
           "FIOR DI LATTE"
         ]
       },
       {
         "sotto": "Paste filate",
-        "gruppo": "Burrata e stracciatella",
+        "gruppo": "Mozzarella",
         "emoji": "🧀",
         "any": [
-          "BURRAT*",
-          "STRACCIATELL*",
+          "MOZZARELL*",
+          "MOZZ*"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Stracciatella",
+        "emoji": "🧀",
+        "any": [
+          "STRACCIATELL*"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Burrata",
+        "emoji": "🧀",
+        "any": [
+          "BURRAT*"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Nodini e bocconcini",
+        "emoji": "🧀",
+        "any": [
           "NODINI",
           "BOCCONCIN*"
         ]
       },
       {
         "sotto": "Paste filate",
-        "gruppo": "Provola e scamorza",
+        "gruppo": "Provola",
         "emoji": "🧀",
         "any": [
-          "PROVOLA",
-          "SCAMORZ*",
+          "PROVOLA"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Scamorza",
+        "emoji": "🧀",
+        "any": [
+          "SCAMORZ*"
+        ]
+      },
+      {
+        "sotto": "Paste filate",
+        "gruppo": "Caciocavallo",
+        "emoji": "🧀",
+        "any": [
           "CACIOCAVALL*"
         ]
       },
       {
         "sotto": "Formaggi stagionati",
-        "gruppo": "Grana e parmigiano",
+        "gruppo": "Parmigiano",
+        "emoji": "🟡",
+        "any": [
+          "PARMIGIAN*"
+        ]
+      },
+      {
+        "sotto": "Formaggi stagionati",
+        "gruppo": "Grana",
         "emoji": "🟡",
         "any": [
           "GRANA",
-          "PARMIGIAN*",
           "GRANBIRAGHI",
           "PETALI",
           "BRICIOLO"
@@ -865,10 +1272,17 @@
       },
       {
         "sotto": "Formaggi stagionati",
-        "gruppo": "Caciocavallo e provolone",
+        "gruppo": "Caciocavallo",
         "emoji": "🧀",
         "any": [
-          "CACIOCAVALL*",
+          "CACIOCAVALL*"
+        ]
+      },
+      {
+        "sotto": "Formaggi stagionati",
+        "gruppo": "Provolone",
+        "emoji": "🧀",
+        "any": [
           "PROVOLON*",
           "FIASCHETTO"
         ]
@@ -883,22 +1297,43 @@
       },
       {
         "sotto": "Formaggi freschi e spalmabili",
-        "gruppo": "Spalmabili e mascarpone",
+        "gruppo": "Mascarpone",
         "emoji": "🥄",
         "any": [
-          "MASCARPONE",
+          "MASCARPONE"
+        ]
+      },
+      {
+        "sotto": "Formaggi freschi e spalmabili",
+        "gruppo": "Stracchino",
+        "emoji": "🥄",
+        "any": [
+          "STRACCHINO"
+        ]
+      },
+      {
+        "sotto": "Formaggi freschi e spalmabili",
+        "gruppo": "Spalmabili",
+        "emoji": "🥄",
+        "any": [
           "PHILADELPHIA",
-          "STRACCHINO",
           "SPALMABIL*",
           "CREMA DI FORMAGGIO"
         ]
       },
       {
         "sotto": "Formaggi freschi e spalmabili",
-        "gruppo": "Feta e caprini",
+        "gruppo": "Feta",
         "emoji": "🧀",
         "any": [
-          "FETA",
+          "FETA"
+        ]
+      },
+      {
+        "sotto": "Formaggi freschi e spalmabili",
+        "gruppo": "Caprino",
+        "emoji": "🧀",
+        "any": [
           "CAPRINO",
           "CHEVRE"
         ]
@@ -956,26 +1391,75 @@
       },
       {
         "sotto": "Uova fresche",
-        "gruppo": "Tuorlo e albume",
+        "gruppo": "Tuorlo",
         "emoji": "🍳",
         "any": [
-          "TUORLO",
+          "TUORLO"
+        ]
+      },
+      {
+        "sotto": "Uova fresche",
+        "gruppo": "Albume",
+        "emoji": "🍳",
+        "any": [
           "ALBUME"
         ]
       },
       {
         "sotto": "Ortaggi da foglia",
-        "gruppo": "Insalate e lattughe",
+        "gruppo": "Lattuga",
         "emoji": "🥬",
         "any": [
-          "INSALAT*",
-          "LATTUG*",
-          "SCAROL*",
-          "INDIVIA",
+          "LATTUG*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Scarola",
+        "emoji": "🥬",
+        "any": [
+          "SCAROL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Indivia",
+        "emoji": "🥬",
+        "any": [
+          "INDIVIA"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Songino",
+        "emoji": "🥬",
+        "any": [
           "SONGINO",
-          "VALERIAN*",
-          "MISTICANZ*",
+          "VALERIAN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Misticanza",
+        "emoji": "🥬",
+        "any": [
+          "MISTICANZ*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Radicchio",
+        "emoji": "🥬",
+        "any": [
           "RADICCHI*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Insalata",
+        "emoji": "🥬",
+        "any": [
+          "INSALAT*"
         ]
       },
       {
@@ -989,24 +1473,92 @@
       },
       {
         "sotto": "Ortaggi da foglia",
-        "gruppo": "Cavoli, broccoli e cime",
+        "gruppo": "Cime di rapa",
         "emoji": "🥦",
         "any": [
-          "CAVOL*",
-          "BROCCOL*",
           "CIME DI RAPA",
-          "RAPE",
+          "RAPE"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Broccoli",
+        "emoji": "🥦",
+        "any": [
+          "BROCCOL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Verza",
+        "emoji": "🥦",
+        "any": [
           "VERZ*"
         ]
       },
       {
         "sotto": "Ortaggi da foglia",
-        "gruppo": "Spinaci e bieta",
+        "gruppo": "Cavoli",
+        "emoji": "🥦",
+        "any": [
+          "CAVOL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Spinaci",
         "emoji": "🥬",
         "any": [
-          "SPINAC*",
+          "SPINAC*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da foglia",
+        "gruppo": "Bieta",
+        "emoji": "🥬",
+        "any": [
           "BIETA",
           "BIETOL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Passata",
+        "emoji": "🍅",
+        "any": [
+          "PASSATA"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Datterino",
+        "emoji": "🍅",
+        "any": [
+          "DATTERIN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Ciliegino",
+        "emoji": "🍅",
+        "any": [
+          "CILIEGIN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Pachino",
+        "emoji": "🍅",
+        "any": [
+          "PACHINO"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Pisanello",
+        "emoji": "🍅",
+        "any": [
+          "PISANELL*"
         ]
       },
       {
@@ -1014,12 +1566,7 @@
         "gruppo": "Pomodori",
         "emoji": "🍅",
         "any": [
-          "POMODOR*",
-          "DATTERIN*",
-          "CILIEGIN*",
-          "PACHINO",
-          "PISANELL*",
-          "PASSATA"
+          "POMODOR*"
         ]
       },
       {
@@ -1059,13 +1606,34 @@
       },
       {
         "sotto": "Ortaggi da frutto",
+        "gruppo": "Cardoncelli",
+        "emoji": "🍄",
+        "any": [
+          "CARDONCELL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Porcini",
+        "emoji": "🍄",
+        "any": [
+          "PORCIN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
+        "gruppo": "Champignon",
+        "emoji": "🍄",
+        "any": [
+          "CHAMPIGNON"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da frutto",
         "gruppo": "Funghi",
         "emoji": "🍄",
         "any": [
-          "FUNGH*",
-          "CARDONCELL*",
-          "PORCIN*",
-          "CHAMPIGNON"
+          "FUNGH*"
         ]
       },
       {
@@ -1096,22 +1664,50 @@
       },
       {
         "sotto": "Ortaggi da radice e tuberi",
-        "gruppo": "Cipolle e aglio",
+        "gruppo": "Cipolle",
         "emoji": "🧅",
         "any": [
-          "CIPOLL*",
-          "AGLIO",
-          "SCALOGN*",
+          "CIPOLL*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Aglio",
+        "emoji": "🧅",
+        "any": [
+          "AGLIO"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Scalogno",
+        "emoji": "🧅",
+        "any": [
+          "SCALOGN*"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Porro",
+        "emoji": "🧅",
+        "any": [
           "PORRO",
           "PORRI"
         ]
       },
       {
         "sotto": "Ortaggi da radice e tuberi",
-        "gruppo": "Sedano e finocchi",
+        "gruppo": "Sedano",
         "emoji": "🥬",
         "any": [
-          "SEDANO",
+          "SEDANO"
+        ]
+      },
+      {
+        "sotto": "Ortaggi da radice e tuberi",
+        "gruppo": "Finocchi",
+        "emoji": "🥬",
+        "any": [
           "FINOCCH*"
         ]
       },
@@ -1125,22 +1721,57 @@
       },
       {
         "sotto": "Aromi ed erbe",
-        "gruppo": "Prezzemolo e menta",
+        "gruppo": "Prezzemolo",
         "emoji": "🌿",
         "any": [
-          "PREZZEMOL*",
+          "PREZZEMOL*"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Menta",
+        "emoji": "🌿",
+        "any": [
           "MENTA"
         ]
       },
       {
         "sotto": "Aromi ed erbe",
-        "gruppo": "Rosmarino, salvia e timo",
+        "gruppo": "Rosmarino",
         "emoji": "🌿",
         "any": [
-          "ROSMARIN*",
-          "SALVIA",
-          "TIMO",
-          "ORIGAN*",
+          "ROSMARIN*"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Salvia",
+        "emoji": "🌿",
+        "any": [
+          "SALVIA"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Timo",
+        "emoji": "🌿",
+        "any": [
+          "TIMO"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Origano",
+        "emoji": "🌿",
+        "any": [
+          "ORIGAN*"
+        ]
+      },
+      {
+        "sotto": "Aromi ed erbe",
+        "gruppo": "Alloro",
+        "emoji": "🌿",
+        "any": [
           "ALLORO"
         ]
       },
@@ -1154,27 +1785,69 @@
       },
       {
         "sotto": "Frutta",
-        "gruppo": "Agrumi",
+        "gruppo": "Limoni",
         "emoji": "🍋",
         "any": [
-          "LIMON*",
-          "ARANC*",
-          "LIME",
-          "MANDARIN*",
-          "POMPELM*",
+          "LIMON*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Arance",
+        "emoji": "🍋",
+        "any": [
+          "ARANC*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Lime",
+        "emoji": "🍋",
+        "any": [
+          "LIME"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Mandarini",
+        "emoji": "🍋",
+        "any": [
+          "MANDARIN*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Pompelmi",
+        "emoji": "🍋",
+        "any": [
+          "POMPELM*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Clementine",
+        "emoji": "🍋",
+        "any": [
           "CLEMENTIN*"
         ]
       },
       {
         "sotto": "Frutta",
-        "gruppo": "Meloni e angurie",
+        "gruppo": "Melone",
         "emoji": "🍉",
         "any": [
           "MELONE",
           "MELONI",
-          "ANGURIA",
-          "COCOMER*",
           "CANTALUPO"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Anguria",
+        "emoji": "🍉",
+        "any": [
+          "ANGURIA",
+          "COCOMER*"
         ]
       },
       {
@@ -1187,65 +1860,191 @@
       },
       {
         "sotto": "Frutta",
-        "gruppo": "Frutti di bosco e fragole",
+        "gruppo": "Frutti di bosco",
         "emoji": "🍓",
         "any": [
-          "FRAGOL*",
-          "MIRTILL*",
-          "LAMPON*",
-          "MORE",
-          "FRUTTI DI BOSCO",
+          "FRUTTI DI BOSCO"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Fragole",
+        "emoji": "🍓",
+        "any": [
+          "FRAGOL*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Mirtilli",
+        "emoji": "🍓",
+        "any": [
+          "MIRTILL*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Lamponi",
+        "emoji": "🍓",
+        "any": [
+          "LAMPON*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "More",
+        "emoji": "🍓",
+        "any": [
+          "MORE"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Ribes",
+        "emoji": "🍓",
+        "any": [
           "RIBES"
         ]
       },
       {
         "sotto": "Frutta",
-        "gruppo": "Frutta tropicale",
+        "gruppo": "Mango",
         "emoji": "🥭",
         "any": [
-          "MANGO",
-          "AVOCADO",
-          "PAPAYA",
-          "COCCO",
-          "BANAN*",
+          "MANGO"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Avocado",
+        "emoji": "🥭",
+        "any": [
+          "AVOCADO"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Papaya",
+        "emoji": "🥭",
+        "any": [
+          "PAPAYA"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Cocco",
+        "emoji": "🥭",
+        "any": [
+          "COCCO"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Banane",
+        "emoji": "🥭",
+        "any": [
+          "BANAN*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Maracuja",
+        "emoji": "🥭",
+        "any": [
           "MARACUJA",
           "FRUTTO DELLA PASSIONE"
         ]
       },
       {
         "sotto": "Frutta",
-        "gruppo": "Mele, pere e kiwi",
+        "gruppo": "Mele",
         "emoji": "🍎",
         "any": [
           "MELE",
-          "MELA",
+          "MELA"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Pere",
+        "emoji": "🍎",
+        "any": [
           "PERE",
-          "PERA",
+          "PERA"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Kiwi",
+        "emoji": "🍎",
+        "any": [
           "KIWI"
         ]
       },
       {
         "sotto": "Frutta",
-        "gruppo": "Pesche, albicocche e susine",
+        "gruppo": "Nettarine",
         "emoji": "🍑",
         "any": [
-          "PESCHE",
-          "PESCA",
-          "ALBICOCC*",
-          "SUSIN*",
-          "PRUGN*",
           "NETTARIN*"
         ]
       },
       {
         "sotto": "Frutta",
-        "gruppo": "Uva, fichi e frutta secca fresca",
+        "gruppo": "Pesche",
+        "emoji": "🍑",
+        "any": [
+          "PESCHE",
+          "PESCA"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Albicocche",
+        "emoji": "🍑",
+        "any": [
+          "ALBICOCC*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Susine e prugne",
+        "emoji": "🍑",
+        "any": [
+          "SUSIN*",
+          "PRUGN*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Uva",
         "emoji": "🍇",
         "any": [
-          "UVA",
+          "UVA"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Fichi",
+        "emoji": "🍇",
+        "any": [
           "FICHI",
-          "FICO",
-          "MELAGRAN*",
+          "FICO"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Melagrana",
+        "emoji": "🍇",
+        "any": [
+          "MELAGRAN*"
+        ]
+      },
+      {
+        "sotto": "Frutta",
+        "gruppo": "Cachi",
+        "emoji": "🍇",
+        "any": [
           "CACHI"
         ]
       },
@@ -1259,13 +2058,27 @@
       },
       {
         "sotto": "Ortofrutta lavorata e IV gamma",
-        "gruppo": "Verdure grigliate e sottoli",
+        "gruppo": "Carciofi",
         "emoji": "🫙",
         "any": [
-          "GRIGLIAT*",
+          "CARCIOF*"
+        ]
+      },
+      {
+        "sotto": "Ortofrutta lavorata e IV gamma",
+        "gruppo": "Verdure grigliate",
+        "emoji": "🫙",
+        "any": [
+          "GRIGLIAT*"
+        ]
+      },
+      {
+        "sotto": "Ortofrutta lavorata e IV gamma",
+        "gruppo": "Sottoli",
+        "emoji": "🫙",
+        "any": [
           "SOTTOLIO",
           "SOTT OLIO",
-          "CARCIOF*",
           "SALAMOIA"
         ]
       },
@@ -1302,14 +2115,35 @@
       },
       {
         "sotto": "Farine e semole",
-        "gruppo": "Farine speciali e senza glutine",
+        "gruppo": "Farina di riso",
         "emoji": "🌾",
         "any": [
-          "FARINA DI RISO",
-          "GRANO ARSO",
-          "S GLUTINE",
-          "SENZA GLUTINE",
+          "FARINA DI RISO"
+        ]
+      },
+      {
+        "sotto": "Farine e semole",
+        "gruppo": "Grano arso",
+        "emoji": "🌾",
+        "any": [
+          "GRANO ARSO"
+        ]
+      },
+      {
+        "sotto": "Farine e semole",
+        "gruppo": "Manitoba",
+        "emoji": "🌾",
+        "any": [
           "MANITOBA"
+        ]
+      },
+      {
+        "sotto": "Farine e semole",
+        "gruppo": "Farine senza glutine",
+        "emoji": "🌾",
+        "any": [
+          "S GLUTINE",
+          "SENZA GLUTINE"
         ]
       },
       {
@@ -1322,52 +2156,188 @@
       },
       {
         "sotto": "Pasta fresca",
-        "gruppo": "Orecchiette e cavatelli",
+        "gruppo": "Orecchiette",
         "emoji": "🍝",
         "any": [
-          "ORECCHIETT*",
-          "CAVATELL*",
-          "STRASCINAT*",
+          "ORECCHIETT*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Cavatelli",
+        "emoji": "🍝",
+        "any": [
+          "CAVATELL*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Strascinati",
+        "emoji": "🍝",
+        "any": [
+          "STRASCINAT*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Troccoli",
+        "emoji": "🍝",
+        "any": [
           "TROCCOL*"
         ]
       },
       {
         "sotto": "Pasta fresca",
-        "gruppo": "Paccheri e mezzemaniche",
+        "gruppo": "Paccheri",
         "emoji": "🍝",
         "any": [
-          "PACCHER*",
+          "PACCHER*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Mezzemaniche",
+        "emoji": "🍝",
+        "any": [
           "MEZZEMANICHE",
-          "MEZZE MANICHE",
-          "RIGATON*",
-          "FUSILLON*",
+          "MEZZE MANICHE"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Rigatoni",
+        "emoji": "🍝",
+        "any": [
+          "RIGATON*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Fusilloni",
+        "emoji": "🍝",
+        "any": [
+          "FUSILLON*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Chiocciole",
+        "emoji": "🍝",
+        "any": [
           "CHIOCCIOLIN*",
-          "CHIOCCIOLE",
+          "CHIOCCIOLE"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Calamarata",
+        "emoji": "🍝",
+        "any": [
           "CALAMARAT*"
         ]
       },
       {
         "sotto": "Pasta fresca",
-        "gruppo": "Pasta ripiena",
+        "gruppo": "Ravioli",
         "emoji": "🥟",
         "any": [
-          "RAVIOL*",
-          "TORTELL*",
-          "AGNOLOTT*",
-          "PANZEROTT*",
+          "RAVIOL*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Tortelli",
+        "emoji": "🥟",
+        "any": [
+          "TORTELL*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Agnolotti",
+        "emoji": "🥟",
+        "any": [
+          "AGNOLOTT*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Panzerotti",
+        "emoji": "🥟",
+        "any": [
+          "PANZEROTT*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Gnocchi",
+        "emoji": "🥟",
+        "any": [
           "GNOCCH*"
         ]
       },
       {
         "sotto": "Pasta fresca",
-        "gruppo": "Pasta lunga fresca",
+        "gruppo": "Tagliatelle",
         "emoji": "🍜",
         "any": [
-          "TAGLIATELL*",
-          "TAGLIOLIN*",
-          "FETTUCCIN*",
-          "LINGUIN*",
+          "TAGLIATELL*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Tagliolini",
+        "emoji": "🍜",
+        "any": [
+          "TAGLIOLIN*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Fettuccine",
+        "emoji": "🍜",
+        "any": [
+          "FETTUCCIN*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Linguine",
+        "emoji": "🍜",
+        "any": [
+          "LINGUIN*"
+        ]
+      },
+      {
+        "sotto": "Pasta fresca",
+        "gruppo": "Spaghetti",
+        "emoji": "🍜",
+        "any": [
           "SPAGHETT*"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Riso venere",
+        "emoji": "🍚",
+        "any": [
+          "VENERE"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Riso carnaroli",
+        "emoji": "🍚",
+        "any": [
+          "CARNAROLI"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Riso per sushi",
+        "emoji": "🍚",
+        "any": [
+          "SUSHI"
         ]
       },
       {
@@ -1375,10 +2345,47 @@
         "gruppo": "Riso",
         "emoji": "🍚",
         "any": [
-          "RISO",
-          "CARNAROLI",
-          "VENERE",
-          "SUSHI"
+          "RISO"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Penne",
+        "emoji": "🍝",
+        "any": [
+          "PENNE"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Rigatoni",
+        "emoji": "🍝",
+        "any": [
+          "RIGATON*"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Spaghetti",
+        "emoji": "🍝",
+        "any": [
+          "SPAGHETT*"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Linguine",
+        "emoji": "🍝",
+        "any": [
+          "LINGUIN*"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Fusilli",
+        "emoji": "🍝",
+        "any": [
+          "FUSILL*"
         ]
       },
       {
@@ -1386,11 +2393,6 @@
         "gruppo": "Pasta secca",
         "emoji": "🍝",
         "any": [
-          "PENNE",
-          "RIGATON*",
-          "SPAGHETT*",
-          "LINGUIN*",
-          "FUSILL*",
           "PASTA",
           "DE CECCO",
           "MOLISANA"
@@ -1398,13 +2400,41 @@
       },
       {
         "sotto": "Pasta secca e riso",
-        "gruppo": "Farro e cereali",
+        "gruppo": "Farro",
         "emoji": "🌾",
         "any": [
-          "FARRO",
-          "ORZO",
-          "QUINOA",
-          "COUS COUS",
+          "FARRO"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Orzo",
+        "emoji": "🌾",
+        "any": [
+          "ORZO"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Quinoa",
+        "emoji": "🌾",
+        "any": [
+          "QUINOA"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Cous cous",
+        "emoji": "🌾",
+        "any": [
+          "COUS COUS"
+        ]
+      },
+      {
+        "sotto": "Pasta secca e riso",
+        "gruppo": "Cereali",
+        "emoji": "🌾",
+        "any": [
           "CEREAL*"
         ]
       },
@@ -1421,16 +2451,51 @@
       },
       {
         "sotto": "Pane e focacce",
-        "gruppo": "Panini e baguette",
+        "gruppo": "Baguette",
+        "emoji": "🥖",
+        "any": [
+          "BAGUETTE"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Ciabatte",
+        "emoji": "🥖",
+        "any": [
+          "CIABATTIN*",
+          "CIABATT*"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Rosette",
+        "emoji": "🥖",
+        "any": [
+          "ROSETTE"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Tartarughe",
+        "emoji": "🥖",
+        "any": [
+          "TARTARUGHE"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Maggioline",
+        "emoji": "🥖",
+        "any": [
+          "MAGGIOLIN*"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Panini",
         "emoji": "🥖",
         "any": [
           "PANIN*",
-          "BAGUETTE",
-          "CIABATTIN*",
-          "CIABATT*",
-          "ROSETTE",
-          "TARTARUGHE",
-          "MAGGIOLIN*",
           "SEMINO",
           "MINI MIX",
           "SANDWICH",
@@ -1439,23 +2504,58 @@
       },
       {
         "sotto": "Pane e focacce",
-        "gruppo": "Focacce e schiacciate",
+        "gruppo": "Focacce",
         "emoji": "🫓",
         "any": [
           "FOCACC*",
-          "SCHIACCIAT*",
-          "PIADIN*",
-          "PUCCIA",
           "PANFOCACCIA"
         ]
       },
       {
         "sotto": "Pane e focacce",
-        "gruppo": "Bruschette e crostini",
+        "gruppo": "Schiacciate",
+        "emoji": "🫓",
+        "any": [
+          "SCHIACCIAT*"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Piadine",
+        "emoji": "🫓",
+        "any": [
+          "PIADIN*"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Puccia",
+        "emoji": "🫓",
+        "any": [
+          "PUCCIA"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Bruschette",
         "emoji": "🥖",
         "any": [
-          "BRUSCHETT*",
-          "CROSTIN*",
+          "BRUSCHETT*"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Crostini",
+        "emoji": "🥖",
+        "any": [
+          "CROSTIN*"
+        ]
+      },
+      {
+        "sotto": "Pane e focacce",
+        "gruppo": "Fette biscottate",
+        "emoji": "🥖",
+        "any": [
           "FETTE BISCOTTATE"
         ]
       },
@@ -1477,16 +2577,54 @@
       },
       {
         "sotto": "Fritti e panificati surgelati",
-        "gruppo": "Patate fritte e crocche",
+        "gruppo": "Crocchè",
+        "emoji": "🍟",
+        "any": [
+          "CROCCHE*",
+          "CROCCHETT*"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Purè",
+        "emoji": "🍟",
+        "any": [
+          "PURE"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Patate fritte",
         "emoji": "🍟",
         "any": [
           "PATAT*",
-          "CROCCHE*",
-          "CROCCHETT*",
           "AVIKO",
           "STEAKHOUSE*",
-          "GRIP N DIP",
-          "PURE"
+          "GRIP N DIP"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Rustici",
+        "emoji": "🥨",
+        "any": [
+          "RUSTICI"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Bocconcini",
+        "emoji": "🥨",
+        "any": [
+          "BOCCONCIN*"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Cornettini",
+        "emoji": "🥨",
+        "any": [
+          "CORNETTIN*"
         ]
       },
       {
@@ -1497,19 +2635,30 @@
           "SALATIN*",
           "MIX APERITIVO",
           "APERITIVO MIX",
-          "RUSTICI",
-          "BOCCONCIN*",
-          "CORNETTIN*",
           "RIFILATO"
         ]
       },
       {
         "sotto": "Fritti e panificati surgelati",
-        "gruppo": "Frittelle e pettole",
+        "gruppo": "Pettole",
         "emoji": "🍩",
         "any": [
-          "FRITTELL*",
-          "PETTOL*",
+          "PETTOL*"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Frittelle",
+        "emoji": "🍩",
+        "any": [
+          "FRITTELL*"
+        ]
+      },
+      {
+        "sotto": "Fritti e panificati surgelati",
+        "gruppo": "Frittatine",
+        "emoji": "🍩",
+        "any": [
           "FRITTATIN*"
         ]
       },
@@ -1527,14 +2676,42 @@
       },
       {
         "sotto": "Colazione e pasticceria da forno",
-        "gruppo": "Trecce e paste dolci",
+        "gruppo": "Trecce",
         "emoji": "🥮",
         "any": [
           "TRECCI*",
-          "TRECCINA",
-          "PECAN",
-          "TOSCANELL*",
-          "MONACHINA",
+          "TRECCINA"
+        ]
+      },
+      {
+        "sotto": "Colazione e pasticceria da forno",
+        "gruppo": "Pecan",
+        "emoji": "🥮",
+        "any": [
+          "PECAN"
+        ]
+      },
+      {
+        "sotto": "Colazione e pasticceria da forno",
+        "gruppo": "Toscanelli",
+        "emoji": "🥮",
+        "any": [
+          "TOSCANELL*"
+        ]
+      },
+      {
+        "sotto": "Colazione e pasticceria da forno",
+        "gruppo": "Monachine",
+        "emoji": "🥮",
+        "any": [
+          "MONACHINA"
+        ]
+      },
+      {
+        "sotto": "Colazione e pasticceria da forno",
+        "gruppo": "Sfoglie",
+        "emoji": "🥮",
+        "any": [
           "SFOGLI*"
         ]
       },
@@ -1600,10 +2777,17 @@
       },
       {
         "sotto": "Dessert pronti",
-        "gruppo": "Delizie e babà",
+        "gruppo": "Delizie",
         "emoji": "🍋",
         "any": [
-          "DELIZI*",
+          "DELIZI*"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Babà",
+        "emoji": "🍋",
+        "any": [
           "BABA"
         ]
       },
@@ -1626,11 +2810,18 @@
       },
       {
         "sotto": "Dessert pronti",
-        "gruppo": "Pasticciotti e mignon",
+        "gruppo": "Pasticciotti",
         "emoji": "🧁",
         "any": [
           "PASTICCIOTT*",
-          "PASTICC",
+          "PASTICC"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Mignon",
+        "emoji": "🧁",
+        "any": [
           "MIGNON",
           "MORETTO",
           "CHICCO"
@@ -1638,12 +2829,26 @@
       },
       {
         "sotto": "Dessert pronti",
-        "gruppo": "Creme e mousse",
+        "gruppo": "Panna cotta",
         "emoji": "🥄",
         "any": [
-          "CREMA",
-          "MOUSSE",
           "PANNA COTTA"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Mousse",
+        "emoji": "🥄",
+        "any": [
+          "MOUSSE"
+        ]
+      },
+      {
+        "sotto": "Dessert pronti",
+        "gruppo": "Creme",
+        "emoji": "🥄",
+        "any": [
+          "CREMA"
         ]
       },
       {
@@ -1680,10 +2885,17 @@
       },
       {
         "sotto": "Semilavorati e decorazioni",
-        "gruppo": "Granite e neutri",
+        "gruppo": "Granite",
         "emoji": "🧊",
         "any": [
-          "GRANITA",
+          "GRANITA"
+        ]
+      },
+      {
+        "sotto": "Semilavorati e decorazioni",
+        "gruppo": "Neutri",
+        "emoji": "🧊",
+        "any": [
           "NEUTRO"
         ]
       },
@@ -2158,10 +3370,17 @@
       },
       {
         "sotto": "Grassi e oli",
-        "gruppo": "Margarine e strutto",
+        "gruppo": "Margarina",
         "emoji": "🧈",
         "any": [
-          "MARGARINA",
+          "MARGARINA"
+        ]
+      },
+      {
+        "sotto": "Grassi e oli",
+        "gruppo": "Strutto",
+        "emoji": "🧈",
+        "any": [
           "STRUTTO"
         ]
       },
@@ -2184,24 +3403,52 @@
       },
       {
         "sotto": "Condimenti e salse",
-        "gruppo": "Pomodoro e passate",
+        "gruppo": "Passata",
         "emoji": "🍅",
         "any": [
-          "PASSATA",
+          "PASSATA"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Pelati",
+        "emoji": "🍅",
+        "any": [
+          "PELAT*"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Pomodoro",
+        "emoji": "🍅",
+        "any": [
           "POMODORO",
-          "PELAT*",
           "POMI"
         ]
       },
       {
         "sotto": "Condimenti e salse",
-        "gruppo": "Salsa di soia e orientali",
+        "gruppo": "Teriyaki",
+        "emoji": "🍜",
+        "any": [
+          "TERIYAKI"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Salse wok",
+        "emoji": "🍜",
+        "any": [
+          "WOK SAUCE"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Salsa di soia",
         "emoji": "🍜",
         "any": [
           "SOIA",
-          "TERIYAKI",
-          "KIKKOMAN",
-          "WOK SAUCE"
+          "KIKKOMAN"
         ]
       },
       {
@@ -2214,16 +3461,51 @@
       },
       {
         "sotto": "Condimenti e salse",
-        "gruppo": "Dressing e salse fredde",
+        "gruppo": "Tartara",
+        "emoji": "🥗",
+        "any": [
+          "TARTARA"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Caesar",
+        "emoji": "🥗",
+        "any": [
+          "CAESAR"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Guacamole",
+        "emoji": "🥗",
+        "any": [
+          "GUACAMOLE"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Senape",
+        "emoji": "🥗",
+        "any": [
+          "SENAPE"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Aceto",
+        "emoji": "🥗",
+        "any": [
+          "ACETO"
+        ]
+      },
+      {
+        "sotto": "Condimenti e salse",
+        "gruppo": "Dressing e salse",
         "emoji": "🥗",
         "any": [
           "DRESSING",
-          "TARTARA",
-          "CAESAR",
-          "GUACAMOLE",
-          "SALSA",
-          "SENAPE",
-          "ACETO"
+          "SALSA"
         ]
       },
       {
@@ -2254,31 +3536,122 @@
       },
       {
         "sotto": "Sale, zucchero e spezie",
-        "gruppo": "Spezie e zafferano",
+        "gruppo": "Zafferano",
         "emoji": "🌿",
         "any": [
-          "ZAFFERANO",
-          "CURCUMA",
-          "PAPRIKA",
-          "CANNELLA",
-          "SPEZI*",
-          "PEPERONCIN*",
+          "ZAFFERANO"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Curcuma",
+        "emoji": "🌿",
+        "any": [
+          "CURCUMA"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Paprika",
+        "emoji": "🌿",
+        "any": [
+          "PAPRIKA"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Cannella",
+        "emoji": "🌿",
+        "any": [
+          "CANNELLA"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Peperoncino",
+        "emoji": "🌿",
+        "any": [
+          "PEPERONCIN*"
+        ]
+      },
+      {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Noce moscata",
+        "emoji": "🌿",
+        "any": [
           "NOCE MOSCATA"
         ]
       },
       {
+        "sotto": "Sale, zucchero e spezie",
+        "gruppo": "Spezie",
+        "emoji": "🌿",
+        "any": [
+          "SPEZI*"
+        ]
+      },
+      {
         "sotto": "Snack e frutta secca",
-        "gruppo": "Frutta secca",
+        "gruppo": "Granella",
         "emoji": "🥜",
         "any": [
-          "ANACARDI",
-          "ARACHID*",
-          "MANDORL*",
-          "NOCI",
-          "NOCCIOL*",
-          "PISTACCHI*",
-          "PECAN",
           "GRANELLA"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Noci pecan",
+        "emoji": "🥜",
+        "any": [
+          "PECAN"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Anacardi",
+        "emoji": "🥜",
+        "any": [
+          "ANACARDI"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Arachidi",
+        "emoji": "🥜",
+        "any": [
+          "ARACHID*"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Mandorle",
+        "emoji": "🥜",
+        "any": [
+          "MANDORL*"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Noci",
+        "emoji": "🥜",
+        "any": [
+          "NOCI"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Nocciole",
+        "emoji": "🥜",
+        "any": [
+          "NOCCIOL*"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Pistacchi",
+        "emoji": "🥜",
+        "any": [
+          "PISTACCHI*"
         ]
       },
       {
@@ -2296,13 +3669,66 @@
       },
       {
         "sotto": "Snack e frutta secca",
-        "gruppo": "Crackers e taco",
+        "gruppo": "Crackers",
         "emoji": "🍘",
         "any": [
-          "CRACKERS",
-          "TACO",
-          "TARALLIN*",
+          "CRACKERS"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Taco",
+        "emoji": "🍘",
+        "any": [
+          "TACO"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Tarallini",
+        "emoji": "🍘",
+        "any": [
+          "TARALLIN*"
+        ]
+      },
+      {
+        "sotto": "Snack e frutta secca",
+        "gruppo": "Grissini",
+        "emoji": "🍘",
+        "any": [
           "GRISSIN*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Ceci",
+        "emoji": "🫘",
+        "any": [
+          "CECI"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Fagioli",
+        "emoji": "🫘",
+        "any": [
+          "FAGIOL*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Lenticchie",
+        "emoji": "🫘",
+        "any": [
+          "LENTICCH*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Piselli",
+        "emoji": "🫘",
+        "any": [
+          "PISELL*"
         ]
       },
       {
@@ -2310,33 +3736,71 @@
         "gruppo": "Legumi",
         "emoji": "🫘",
         "any": [
-          "LEGUM*",
-          "CECI",
-          "FAGIOL*",
-          "LENTICCH*",
-          "PISELL*"
+          "LEGUM*"
         ]
       },
       {
         "sotto": "Conserve e scatolame",
-        "gruppo": "Pelati e conserve di pomodoro",
+        "gruppo": "Datterino in scatola",
         "emoji": "🥫",
         "any": [
-          "PELAT*",
-          "POLPA DI POMODORO",
-          "CONCENTRATO",
           "DATTERIN*"
         ]
       },
       {
         "sotto": "Conserve e scatolame",
-        "gruppo": "Sottoli e sottaceti",
+        "gruppo": "Polpa di pomodoro",
+        "emoji": "🥫",
+        "any": [
+          "POLPA DI POMODORO"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Concentrato di pomodoro",
+        "emoji": "🥫",
+        "any": [
+          "CONCENTRATO"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Pelati",
+        "emoji": "🥫",
+        "any": [
+          "PELAT*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Capperi",
         "emoji": "🫙",
         "any": [
-          "SOTTOLIO",
-          "SOTTACET*",
-          "CAPPER*",
+          "CAPPER*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Carciofi",
+        "emoji": "🫙",
+        "any": [
           "CARCIOF*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Sottaceti",
+        "emoji": "🫙",
+        "any": [
+          "SOTTACET*"
+        ]
+      },
+      {
+        "sotto": "Conserve e scatolame",
+        "gruppo": "Sottoli",
+        "emoji": "🫙",
+        "any": [
+          "SOTTOLIO"
         ]
       },
       {
@@ -5246,10 +6710,12 @@
         "FIOCCO DI PATATE",
         "AVIKO",
         "STEAKHOUSE*",
-        "CROCCHETTE",
-        "DIPPERS"
+        "CROCCHETT*",
+        "DIPPERS",
+        "CROCCHE",
+        "PATATE FRITTE"
       ],
-      "non_perche": "Patate fritte surgelate, non ortaggi (richiesta del cliente, 28/09, D-070). 'STEAKHOUSE*' col jolly: in fattura arriva attaccato al calibro ('PATATE STEAKHOUSE10MM') e norm() ne fa una parola sola, che il token intero STEAKHOUSE non vedeva. 'DIPPERS' = spicchi con buccia surgelati: qui si esclude largo, nei fritti entra solo PATATA/PATATE DIPPERS (DIPPERS nudo prenderebbe anche un CHICKEN DIPPERS).",
+      "non_perche": "Patate fritte surgelate, non ortaggi (richiesta del cliente, 28/09, D-070). 'STEAKHOUSE*' col jolly: in fattura arriva attaccato al calibro ('PATATE STEAKHOUSE10MM') e norm() ne fa una parola sola, che il token intero STEAKHOUSE non vedeva. 'DIPPERS' = spicchi con buccia surgelati: qui si esclude largo, nei fritti entra solo PATATA/PATATE DIPPERS (DIPPERS nudo prenderebbe anche un CHICKEN DIPPERS). CROCCHE e PATATE FRITTE (D-142, 15/10): la crocche di patate e le patate fritte surgelate stavano nelle patate fresche, e ne avrebbero fatto il benchmark; CROCCHETT* col jolly al posto di CROCCHETTE.",
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: TOPINAMBUR, SPONSALI. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: CIPOLLE, TROPEA."
     },
     {
@@ -5575,7 +7041,8 @@
         "HOT DOG",
         "MINI TRENDY",
         "PRANZOTT*",
-        "RUSTICO"
+        "RUSTICO",
+        "PATATE FRITTE"
       ],
       "non": [
         "BOVIN*",
