@@ -34,6 +34,8 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "merceologia.json"), "utf8"));
 const ZF = CFG.gruppi.zona_fallback;
 const ZONE_POLPO = CFG.gruppi.regole.find(R => R.gruppo === "Polpo").zone.map(z => z.zona);
+const R_GAMB = CFG.gruppi.regole.find(R => R.gruppo === "Gambero rosso");
+const ZONE_GAMB = R_GAMB.zone.map(z => z.zona);
 const FORN = "ITTICA PROVA SRL";
 let html = fs.readFileSync(file, "utf8");
 html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
@@ -53,11 +55,21 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(6, "POLPO T6 MAROCCO", "Polpo", "Marocco", "KG", 30, 330);
   compra(3, "POLPO FR.CT/6", "Polpo", ZF, "CT", 2, 180);
   compra(7, "CALAMARO PATAGONIA", "Calamaro e totano", null, "KG", 20, 240);
+  /* D-143: gamberi rossi, uno del Mediterraneo e uno senza zona scritta, che va in «Altro» */
+  for (const f of DATA.acquisti) f.righe = f.righe.filter(r => r.sottocategoria !== "Crostacei");
+  const gamb = (g, desc, zona, qty, tot) => DATA.acquisti.push({ numero: desc + g, data: giorno(g),
+    idSdi: "SDI-" + desc + "-" + g, fornitore: FORN, totale: tot,
+    righe: [{ prodotto: desc, categoria: "Pesce", sottocategoria: "Crostacei", gruppo: "Gambero rosso",
+      unita: "KG", qty, totale: tot, zona }] });
+  gamb(9, "GAMBERO ROSSO MAZARA", "Mediterraneo", 10, 450);
+  gamb(2, "GAMBERO ROSSO SURGELATO", "Altro", 5, 150);
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   /* il seed non porta il dizionario delle emoji ne' le zone: le mettiamo noi, come build_reale */
   const M0 = DATA.merceologia || {}, E0 = M0.emoji || {};
-  DATA.merceologia = Object.assign({}, M0, { zona_fallback: ZF, zone: { Polpo: ZONE_POLPO },
-    emoji: Object.assign({}, E0, { gruppi: Object.assign({}, E0.gruppi, { Polpo: "🐙", "Calamaro e totano": "🦑" }) }) });
+  DATA.merceologia = Object.assign({}, M0, { zona_fallback: ZF, zone: { Polpo: ZONE_POLPO, "Gambero rosso": ZONE_GAMB },
+    zona_altro: { "Gambero rosso": "Altro" },
+    emoji: Object.assign({}, E0, { gruppi: Object.assign({}, E0.gruppi, { Polpo: "🐙", "Calamaro e totano": "🦑",
+      "Gambero rosso": "🦐" }) }) });
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
 
@@ -171,6 +183,34 @@ w.addEventListener("load", async () => {
   }
   w.MEDUZA.zonaManualeScritta([["Polpo", "POLPO T6 MAROCCO", FORN, "Atlantide"]]);
   ok(w.MEDUZA.zonaManuale("Polpo", "POLPO T6 MAROCCO", FORN) === null, "una zona che il gruppo non ha non vale");
+
+  /* ---------------------------------------------- 7. gamberi: «Altro», non «non riconosciuta» (D-143) */
+  ok(R_GAMB.zona_altro === "Altro", "config: i gamberi hanno la zona «Altro» (" + R_GAMB.zona_altro + ")");
+  const gr = () => D.querySelector("details[data-grp='Gambero rosso'][data-grp-sub='Crostacei']");
+  const zg = () => gr() ? [...gr().querySelectorAll(":scope > details > summary.mt-z")].map(txt) : [];
+  ok(zg().length === 2 && /📍 Mediterraneo/.test(zg()[0]) && /➕ Altro/.test(zg()[1]) && !zg().some(z => z.indexOf(ZF) >= 0),
+    "Gambero rosso: Mediterraneo e «➕ Altro» in fondo, nessun «" + ZF + "» (" + zg().join(" | ") + ")");
+  const altro = gr() && gr().querySelector(":scope > details[data-zona='Altro']");
+  const tg = altro && altro.querySelector("select[data-zi]");
+  ok(tg && tg.options[0].value === "" && /Assegna la zona/.test(tg.options[0].textContent)
+    && [...tg.options].map(o => o.value).slice(1).join("|") === ZONE_GAMB.join("|"),
+    "in «Altro» il gambero si può assegnare a mano, con le zone dei gamberi");
+  if (tg) {
+    tg.value = "Argentina"; tg.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await dopo(60);
+    const b = inviati[inviati.length - 1].zone[0];
+    ok(b.gruppo === "Gambero rosso" && b.zona === "Argentina" && zg().length === 2 && /Argentina/.test(zg().join(" "))
+      && !/Altro/.test(zg().join(" ")), "assegnato all'Argentina: lascia «Altro» (" + zg().join(" | ") + ")");
+    const t3 = gr().querySelector(":scope > details[data-zona='Argentina'] select[data-zi]");
+    const togli = t3 && [...t3.options].find(o => o.value === "__togli__");
+    ok(togli && /torna in «Altro»/.test(togli.textContent), "«Togli» dice che torna in «Altro» (" + (togli && togli.textContent) + ")");
+    if (t3) {
+      t3.value = "__togli__"; t3.dispatchEvent(new w.Event("change", { bubbles: true }));
+      await dopo(60);
+      ok(/➕ Altro/.test(zg().join(" ")) && gr().querySelector(":scope > details[data-zona='Altro']").open,
+        "tolta la zona, il gambero torna in «Altro», che si riapre");
+    }
+  }
   await api();
   fine();
 });

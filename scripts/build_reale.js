@@ -870,6 +870,10 @@ const payload = {
          solo queste, nello stesso ordine del config. */
       zone: Object.fromEntries(((M.gruppi && M.gruppi.regole) || []).filter(R => Array.isArray(R.zone))
         .map(R => [R.gruppo, R.zone.map(z => z.zona)])),
+      /* D-143: la zona «Altro» dei gruppi che ne hanno una (i gamberi): non e' «non lo so», ma la
+         vista vi offre lo stesso la tendina dell'assegnazione a mano */
+      zona_altro: Object.fromEntries(((M.gruppi && M.gruppi.regole) || []).filter(R => R.zona_altro)
+        .map(R => [R.gruppo, R.zona_altro])),
     };
   })(),
   tassonomia, conti: CONTI,

@@ -660,6 +660,8 @@ function prezziDi(px) {
 const ZONA_ND = (D.merceologia && D.merceologia.zona_fallback) || null;
 /* Le zone di ogni gruppo che ne ha, nell'ordine del config: la tendina offre solo queste. */
 const ZONE_GRP = (D.merceologia && D.merceologia.zone) || {};
+/* D-143: la zona «Altro» per gruppo (i gamberi senza zona scritta), {gruppo: nome} */
+const ZONA_ALTRO = (D.merceologia && D.merceologia.zona_altro) || {};
 
 /* ZONA ASSEGNATA A MANO (D-090). La riga che non dice da dove viene finisce in «Categoria non
    riconosciuta»; il cliente la assegna da Articoli e la scelta vale anche per le fatture che
@@ -1355,12 +1357,12 @@ function merceoAggCalcola(w) {
         return { k: g.k, tot: g.tot, n: g.n, qta: qtaDi(g.qum), refs,
           /* zone in ordine di spesa, "Zona non indicata" sempre in fondo: e' lavoro, non origine */
           zone: Object.values(g.zone).map(z => ({ k: z.k, tot: z.tot, n: z.n, qta: qtaDi(z.qum),
-            nd: z.k === ZONA_ND, refs: refs.filter(rf => rf.zona === z.k),
+            nd: z.k === ZONA_ND, altro: z.k === ZONA_ALTRO[g.k], refs: refs.filter(rf => rf.zona === z.k),
             coppie: [...z.cop.values()].map(c => ({ descrizione: c.descrizione, fornitore: c.fornitore,
               man: c.man, tot: c.tot, n: c.n, qta: qtaDi(c.qum) })).sort((a, b) => b.tot - a.tot) }))
-            .sort((a, b) => a.nd - b.nd || b.tot - a.tot),
-          /* le zone che si possono scegliere a mano per questo gruppo */
-          zoneAmmesse: ZONE_GRP[g.k] || [] };
+            .sort((a, b) => a.nd - b.nd || a.altro - b.altro || b.tot - a.tot),
+          /* le zone che si possono scegliere a mano per questo gruppo, e dove torna chi la toglie */
+          zoneAmmesse: ZONE_GRP[g.k] || [], zonaTorna: ZONA_ALTRO[g.k] || ZONA_ND };
       }).sort((a, b) => b.tot - a.tot);
       return { k: s.k, tot: s.tot, n: s.n, qta: qtaDi(s.qum), grps,
         /* `refs` piatte restano disponibili: le sottocategorie senza dettaglio

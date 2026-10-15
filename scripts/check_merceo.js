@@ -1281,8 +1281,11 @@ if (G) {
     ["GAMBERO ROSA MED", "Gambero rosa", "Mediterraneo"],
     ["GAMBERI VIOLA SICILIA", "Gambero viola", "Mediterraneo"],
     ["GAMBERONE INDIA 16/20", "Gambero", "India"],
-    ["GAMBERO ROSSO SURGELATO", "Gambero rosso", ZF],
-    ["GAMBERO ROSSO ARG MEDITERRANEO", "Gambero rosso", ZF],
+    /* senza zona, o con due, il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10) */
+    ["GAMBERO ROSSO SURGELATO", "Gambero rosso", "Altro"],
+    ["GAMBERO ROSSO ARG MEDITERRANEO", "Gambero rosso", "Altro"],
+    ["GAMBERONI 16/20 IQF", "Gambero", "Altro"],
+    ["GAMBERI ROSA SGUSCIATI", "Gambero rosa", "Altro"],
     /* la mazzancolla non e' un gambero e non ha zone */
     ["MAZZANCOLLA TROP. SGUSC. 26/30 ALL.ECUADOR", "Mazzancolla", null],
   ];
@@ -1322,9 +1325,13 @@ if (G) {
   const Rg = gRotto.gruppi.regole.find(R => R.gruppi);
   const Rg2 = gRotto.gruppi.regole.find(R => R.gruppi && R !== Rg);
   Rg.gruppi = [[]]; Rg2.gruppi = [["  "]];
+  Rg.zona_altro = ZF; Rg2.zona_altro = "Argentina";
   const eg2 = MER.validaGruppi(gRotto).join(" | ");
   if (/`gruppi` deve essere/.test(eg2) && /token vuoto/.test(eg2)) ok("`gruppi` vuoto o con token vuoti rifiutato a lettura");
   else fallito("validaGruppi non rifiuta `gruppi` malformati: " + (eg2 || "nessun errore"));
+  if (/`zona_altro` si chiama come `zona_fallback`/.test(eg2) && /`zona_altro` si chiama come una delle sue zone/.test(eg2))
+    ok("`zona_altro` uguale al fallback o a una zona rifiutata a lettura");
+  else fallito("validaGruppi non rifiuta `zona_altro` incoerente: " + (eg2 || "nessun errore"));
 }
 
 /* --------------------------- 3. corpus reale: copertura in euro e in righe */

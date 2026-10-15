@@ -253,6 +253,12 @@
     if (!fb) err.push(dove + ": ha `zone` ma manca `gruppi.zona_fallback`");
     if (!String(R.zone_perche || "").trim()) err.push(dove + ": `zone` senza `zone_perche`");
     const nomi = new Set();
+    if ("zona_altro" in R) {
+      const za = String(R.zona_altro || "").trim();
+      if (!za) err.push(dove + ": `zona_altro` vuota");
+      else if (fb && za === fb) err.push(dove + ": `zona_altro` si chiama come `zona_fallback`");
+      else if (Z.some(z => z && z.zona === za)) err.push(dove + ": `zona_altro` si chiama come una delle sue zone");
+    }
     Z.forEach((z, j) => {
       const dz = dove + " zona #" + (j + 1) + " (" + ((z && z.zona) || "?") + ")";
       if (!z || !String(z.zona || "").trim()) { err.push(dz + ": manca `zona`"); return; }
@@ -713,9 +719,12 @@
     const hit = R.zone.filter(z => !(z.non && z.non.some(t => agganciaToken(n, parole, t)))
       && z.any.some(t => agganciaToken(n, parole, t)));
     if (hit.length === 1) return { zona: hit[0].zona, zona_ok: true, zona_motivo: null };
-    return { zona: fb, zona_ok: false, zona_motivo: hit.length
-      ? "piu' zone nella descrizione: " + hit.map(z => z.zona).join(", ")
-      : "nessuna zona nella descrizione" };
+    const motivo = hit.length ? "piu' zone nella descrizione: " + hit.map(z => z.zona).join(", ")
+      : "nessuna zona nella descrizione";
+    /* D-143: un gruppo con `zona_altro` (i gamberi) non manda la riga in «non riconosciuta»: senza
+       zona, o con due, va nella sua zona «Altro», si conta col gruppo e si puo' ancora assegnare a mano. */
+    if (R.zona_altro) return { zona: R.zona_altro, zona_ok: true, zona_motivo: motivo };
+    return { zona: fb, zona_ok: false, zona_motivo: motivo };
   }
 
   /** `sottocategoria` e' quella decisa da L0 sulla STESSA riga: passarla e'

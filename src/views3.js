@@ -112,7 +112,7 @@ function agganciaZone(card, coppie) {
       M.zonaManualeScritta(esito.j.scritto);
       /* si riaprono la zona da cui si lavorava (se resta qualcosa da assegnare) e quella in
          cui la riga e' andata: si continua, e si vede dove e' finita */
-      window._MEDUZA_RIAPRI = { cat: x.cat, sub: x.sub, grp: x.gruppo, zone: [x.zona, zona || M.ZONA_ND] };
+      window._MEDUZA_RIAPRI = { cat: x.cat, sub: x.sub, grp: x.gruppo, zone: [x.zona, zona || x.torna || M.ZONA_ND] };
       window.MEDUZA_RENDER();
     }).catch(function (err) {
       sel.disabled = false; sel.value = "";
@@ -648,7 +648,7 @@ function merceoBlock(r) {
           for (const z of g.zone) {
             h += "<details class='lv lv-z' data-zona='" + esc(z.k) + "'>"
               + "<summary class='mt mt-z'>"
-              + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : "📍 ") + esc(z.k) + "</span>"
+              + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : z.altro ? "➕ " : "📍 ") + esc(z.k) + "</span>"
               + cifreMt(z.qta, z.tot, g.tot, "del gruppo") + "</summary>"
               + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
           }
@@ -2066,19 +2066,21 @@ function selZona(x, zc) {
   for (const [forn, descs] of Object.entries(x.descForn || {})) for (const d of descs) righe.push({ descrizione: d, fornitore: forn });
   if (!righe.length) return "";
   const aMano = righe.some(r => M.zonaManuale(g.k, r.descrizione, r.fornitore));
-  if (!z.nd && !aMano) return "";
+  /* «Altro» (D-143, i gamberi senza zona scritta) si assegna come «non riconosciuta» */
+  const daDare = z.nd || (z.altro && !aMano);
+  if (!daDare && !aMano) return "";
   const i = coppie.length;
-  coppie.push({ gruppo: g.k, righe, cat: c.k, sub: s.k, zona: z.k });
-  const opz = (z.nd ? "<option value=''>📍 Assegna la zona…</option>" : "")
-    + g.zoneAmmesse.map(k => "<option value='" + escA(k) + "'" + (!z.nd && k === z.k ? " selected" : "") + ">"
+  coppie.push({ gruppo: g.k, righe, cat: c.k, sub: s.k, zona: z.k, torna: g.zonaTorna });
+  const opz = (daDare ? "<option value=''>📍 Assegna la zona…</option>" : "")
+    + g.zoneAmmesse.map(k => "<option value='" + escA(k) + "'" + (!daDare && k === z.k ? " selected" : "") + ">"
       + esc(k) + "</option>").join("")
-    + (z.nd ? "" : "<option value='" + ZONA_TOGLI + "'>Togli: torna in «" + esc(M.ZONA_ND || "") + "»</option>");
+    + (daDare ? "" : "<option value='" + ZONA_TOGLI + "'>Togli: torna in «" + esc(g.zonaTorna || M.ZONA_ND || "") + "»</option>");
   return " <span style='white-space:nowrap'><select data-zi='" + i + "'"
     + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
-    + " title='" + escA(z.nd ? "La scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore"
+    + " title='" + escA(daDare ? "La scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore"
       : "Zona assegnata a mano: si può cambiare o togliere") + (righe.length > 1 ? " (" + righe.length + " descrizioni)" : "") + "'"
     + " style='font:inherit;font-size:12px;padding:2px 4px;border-radius:5px;border:1px solid "
-    + (z.nd ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>" + opz + "</select>"
+    + (daDare ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>" + opz + "</select>"
     + " <span class='p sm' data-zi-st></span></span>";
 }
 function refTbl(refs, zc) {

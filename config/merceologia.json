@@ -507,7 +507,8 @@
             ]
           }
         ],
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
+        "zona_altro": "Altro",
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
       },
       {
         "sotto": "Crostacei",
@@ -617,7 +618,8 @@
             ]
           }
         ],
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
+        "zona_altro": "Altro",
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
       },
       {
         "sotto": "Crostacei",
@@ -727,7 +729,8 @@
             ]
           }
         ],
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
+        "zona_altro": "Altro",
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
       },
       {
         "sotto": "Crostacei",
@@ -826,7 +829,8 @@
             ]
           }
         ],
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
+        "zona_altro": "Altro",
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
       },
       {
         "sotto": "Crostacei",
