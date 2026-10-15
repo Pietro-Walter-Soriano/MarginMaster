@@ -76,8 +76,16 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
     compra(30, "MONOUSO TANTI SRL", "PALETTA N." + i, ...MAT, "PZ", 1, 10, { gruppo: "Posate" });
     compra(3, "MONOUSO TANTI SRL", "PALETTA N." + i, ...MAT, "PZ", 1.01, 10, { gruppo: "Posate" });
   }
+  /* 8. D-142: patate fritte e crocchè sono due micro-categorie, e il minimo e' quello dei 12 mesi. Le
+     patate a 1,50 sono di 200 giorni fa (fuori dal trimestre, dentro i 12 mesi), quelle a 0,90 di 400
+     (fuori); le crocchè costano piu' delle patate e non le prendono per benchmark. */
+  const FRI = ["Surgelati", "Fritti e panificati surgelati"];
+  compra(200, "SURGELATI ALFA", "PATATE FRITTE 9X9", ...FRI, "KG", 1.5, 50, { gruppo: "Patate fritte" });
+  compra(400, "SURGELATI GAMMA", "PATATE FRITTE ECONOMY", ...FRI, "KG", 0.9, 50, { gruppo: "Patate fritte" });
+  compra(5, "SURGELATI BETA", "PATATE STEAKHOUSE", ...FRI, "KG", 2, 50, { gruppo: "Patate fritte" });
+  compra(4, "SURGELATI BETA", "CROCCHE DI PATATE", ...FRI, "KG", 4, 20, { gruppo: "Crocchè" });
   DATA.merceologia = Object.assign({}, DATA.merceologia || {}, {
-    macro: { mappa: { Pesce: "FOOD", Carne: "FOOD", Ortofrutta: "FOOD", Bevande: "BEVERAGE", Materiali: "ATTREZZATURE E MATERIALI" },
+    macro: { mappa: { Pesce: "FOOD", Carne: "FOOD", Ortofrutta: "FOOD", Surgelati: "FOOD", Bevande: "BEVERAGE", Materiali: "ATTREZZATURE E MATERIALI" },
       ordine: ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", "FORNITURE GENERALI", "NON CLASSIFICATO"],
       non_classificato: "NON CLASSIFICATO" },
     zona_fallback: ZND, zone: { Polpo: ["Senegal", "Mauritania"] } });
@@ -301,8 +309,8 @@ w.addEventListener("load", async () => {
   const inpS = strisciaB && strisciaB.querySelector("input[data-base-k]");
   const linkMin = strisciaB && strisciaB.querySelector("[data-sa-min]");
   ok(inpS && inpS.placeholder === "9,000" && /auto/.test(strisciaB.textContent)
-    && /Minimo fra 2 fornitori in «Polpo › Senegal»/.test(strisciaB.textContent) && linkMin && /MARE NOSTRO SRL/.test(linkMin.textContent),
-    "scheda: benchmark automatico 9,000 €/KG, «minimo fra 2 fornitori in «Polpo › Senegal»», con chi e quando in un link");
+    && /Minimo 12 mesi fra 2 fornitori in «Polpo › Senegal»/.test(strisciaB.textContent) && linkMin && /MARE NOSTRO SRL/.test(linkMin.textContent),
+    "scheda: benchmark automatico 9,000 €/KG, «Minimo 12 mesi fra 2 fornitori in «Polpo › Senegal»», con chi e quando in un link");
   const ultS = sch ? sch.closest(".sa-pan").querySelector("[data-sa-pt='ult']") : null;
   ok(ultS && /11,500\s€\/KG/.test(ultS.textContent) && /\+27,8%/.test(ultS.textContent), "scheda: l'ultimo prezzo 11,50 è +27,8% sul benchmark");
   /* la riga del minimo apre la sua scheda al posto di questa */
@@ -329,6 +337,27 @@ w.addEventListener("load", async () => {
   const inpP = D.querySelector("input[data-base-k='PROSCIUTTO CRUDO PARMA 18 MESI|NORD SALUMI SRL|KG']");
   ok(inpP && inpP.value === "15" && /Benchmark/.test(inpP.title) && !/riferimento/.test(inpP.title),
     "Articoli: dove c'e' un benchmark scritto a mano resta quello, e il campo si chiama benchmark (" + (inpP && inpP.title) + ")");
+
+  /* 11. D-142: micro-categorie a grana fine e minimo dei 12 mesi, con qualunque periodo */
+  const bnFritti = async () => {
+    D.querySelector("#nav button[data-t='alert']").click();
+    await pausa(20);
+    const q2 = sez().querySelector("#bn-q");               // la ricerca del punto 9 resta: si toglie
+    q2.value = ""; q2.dispatchEvent(new w.Event("input"));
+    await apri("Surgelati");
+    const st = riga("PATATE STEAKHOUSE"), cq = riga("CROCCHE DI PATATE");
+    return { st: st ? celle(st)[2] : "", cq: cq ? celle(cq)[2] : "", stG: st ? celle(st)[0] : "" };
+  };
+  for (const k of ["90", "7"]) {
+    D.querySelector("#per button[data-k='" + k + "']").click();
+    await pausa(20);
+    const f = await bnFritti();
+    ok(/^1,500 €/.test(f.st) && /SURGELATI ALFA/.test(f.st) && /Patate fritte · 2 fornitori/.test(f.stG),
+      "periodo " + k + " gg: le patate steakhouse hanno per benchmark 1,500 di 200 giorni fa, non 0,90 di 400 giorni fa (" + f.st + ")");
+    ok(/^4,000 €/.test(f.cq) && /il tuo minimo/.test(f.cq),
+      "periodo " + k + " gg: le crocchè hanno il loro benchmark 4,000, non le patate fritte (" + f.cq + ")");
+  }
+  D.querySelector("#per button[data-k='90']").click();
 
   ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   console.log(ko ? "\nBENCHMARK KO — " + ko + "/" + n : "\nBENCHMARK OK — " + n + " asserzioni");

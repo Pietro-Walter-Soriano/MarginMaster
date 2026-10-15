@@ -1206,8 +1206,8 @@ function schedaArticolo(x, K, fermo) {
   /* I quattro prezzi (D-065) stanno su `px`, calcolato sopra. Il vecchio "prezzo medio"
      era spesa ÷ quantita' su TUTTE le righe: con righe in KG e in PZ divideva per chili
      piu' pezzi. Qui le altre unita' si dichiarano, non si mescolano.
-     BENCHMARK AUTOMATICO (D-098, prima solo frutta e verdura): il prezzo piu' basso pagato nel
-     periodo per lo stesso prodotto fra tutti i fornitori — micro-categoria e zona per il cibo a
+     BENCHMARK AUTOMATICO (D-098, prima solo frutta e verdura): il prezzo piu' basso pagato negli
+     ultimi 12 mesi (D-142) per lo stesso prodotto fra tutti i fornitori — micro-categoria e zona per il cibo a
      peso o a volume, stesso articolo per il resto (`serieBench` in app.js). Sta nel campo come
      proposta e i prezzi ci si confrontano; non si salva in prezzi_base: e' un calcolo del periodo,
      non una scelta del cliente. Quello scritto a mano vince. Senza unita' niente benchmark: il
@@ -1257,7 +1257,7 @@ function schedaArticolo(x, K, fermo) {
     || (N(auto.r && auto.r.prodotto) === N(x.nome) && (x.fornitori || []).indexOf(auto.f) >= 0));
   const fra = !auto ? "" : auto.gruppo ? "fra " + nF(auto.nForn) + " in «" + esc(auto.nome) + "»"
     : "per questo articolo" + (auto.nForn > 1 ? " fra " + nF(auto.nForn) : "");
-  const bnSrc = !auto ? "" : "Minimo " + fra + (baseNum > 0 ? " <b>" + esc(M.nfmt(auto.p, 3, 3)) + " €" + umPx + "</b>" : "") + ": "
+  const bnSrc = !auto ? "" : "Minimo 12 mesi " + fra +(baseNum > 0 ? " <b>" + esc(M.nfmt(auto.p, 3, 3)) + " €" + umPx + "</b>" : "") + ": "
     + (minQui ? "questo articolo, " + esc(dIT(auto.d))
       : "<button type='button' class='sa-link' data-sa-min title='Apri la scheda di questo articolo'>"
         + esc(auto.desc) + " · " + esc(auto.f) + " · " + esc(dIT(auto.d))
@@ -1506,7 +1506,7 @@ function schedaArticolo(x, K, fermo) {
       el2._baseHooked = true;
       const st2 = document.getElementById(inpId2 + "-st");
       /* Uscendo dal campo si salva, solo se il valore e' cambiato. Campo vuoto = benchmark a mano
-         cancellato: torna l'automatico, il piu' basso del periodo nel suo gruppo (D-098), ricalcolato.
+         cancellato: torna l'automatico, il piu' basso dei 12 mesi nel suo gruppo (D-098, D-142), ricalcolato.
          Se il valore mostrato veniva da un benchmark scritto in un'altra unita' (D-114) si cancella
          quello, se no ricomparirebbe. Il salvataggio rifa' la pagina e la scheda si riapre da sola
          coi numeri nuovi (D-134); l'esito si scrive accanto al campo della scheda riaperta. */
@@ -2093,7 +2093,7 @@ function refTbl(refs, zc) {
     const val   = B ? B.get(k) : "";
     const inpId = "rb-" + k.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
     /* Vuoto, il campo propone il benchmark automatico (D-098): il prezzo piu' basso fra i
-       fornitori nel periodo, nella stessa unita' del campo. Non si salva: e' una proposta. */
+       fornitori negli ultimi 12 mesi (D-142), nella stessa unita' del campo. Non si salva: e' una proposta. */
     const px = x.prezzi && x.prezzi[0];
     const auto = !val && px && px.unita !== M.UM_ND && M.umNorm(um) === px.unita && M.benchDi
       ? M.benchDi(px.righe, R) : null;
@@ -2102,7 +2102,7 @@ function refTbl(refs, zc) {
       + (auto ? "min " + num(auto.p, 3) : PUO_BASE ? "es. 3,50" : "") + "'"
       + " title='" + (PUO_BASE ? "Benchmark: prezzo unitario (\u20ac) scritto a mano. Salvato automaticamente."
         : "Benchmark: prezzo unitario (\u20ac) scritto a mano. Sola lettura per il tuo livello.")
-      + (auto ? " Vuoto vale l\u2019automatico: il prezzo pi\u00f9 basso pagato nel periodo fra i fornitori ("
+      + (auto ? " Vuoto vale l\u2019automatico: il prezzo pi\u00f9 basso pagato negli ultimi 12 mesi fra i fornitori ("
         + escA(auto.f) + ", " + escA(dIT(auto.d)) + ")." : "") + "'"
       /* lo stile sta nella classe (cruscotto.html, .rb-inp): ripetuto in linea su migliaia di righe era
          un terzo dell'HTML di Articoli da leggere a ogni apertura (D-116) */

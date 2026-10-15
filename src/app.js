@@ -723,7 +723,8 @@ function unitaManuale(desc, forn) {
 /* Gruppi che si comprano sempre a peso (07/10, richiesta del cliente: «polpi e calamari unità
    sempre in Kg»): senza unita' in fattura prendono KG da soli, senza passare dall'elenco. La
    scelta a mano, se c'e', vince. Come sopra, una riga che un'unita' ce l'ha la tiene. */
-const UNITA_GRUPPO = { "Polpo": "KG", "Calamaro e totano": "KG" };
+const UNITA_GRUPPO = { "Polpo": "KG", "Calamaro": "KG", "Totano": "KG",
+  "Calamaro e totano": "KG" };   // il nome di prima di D-142: vale finche' sul Pi non si riclassifica
 
 /* ================ IL CIBO SI MISURA IN KG: IL PESO LETTO NELLA DESCRIZIONE (D-114) ================
    Richiesta del cliente (11/10): «tutti i cibi devono essere misurati in Kg; questo non vuol dire che se
@@ -1388,7 +1389,8 @@ function merceoAggCalcola(w) {
    Sempre nella stessa unita': senza unita' niente benchmark (un prezzo al pezzo contro dei chili).
    Solo le macro della merce (cibo, bevande, attrezzature e materiali): un canone o una bolletta
    non hanno «un fornitore piu' economico» nello stesso senso.
-   Il minimo e' quello del PERIODO scelto, ed e' una riga vera di fattura (prezzoRiga: resi, omaggi
+   Il minimo e' quello degli ULTIMI 12 MESI fino alla fine del periodo scelto (D-142, `benchFin`: prima
+   era quello del periodo, e cambiava col periodo), ed e' una riga vera di fattura (prezzoRiga: resi, omaggi
    e righe senza quantita' fuori) che porta con se' fornitore, descrizione e data: un benchmark che
    non dice da dove viene e' un'opinione (D-031). E' fragile per costruzione (una consegna sotto
    prezzo sposta tutto), per questo si vede sempre da dove viene. Non si salva mai in prezzi_base:
@@ -1420,13 +1422,24 @@ function chiaveBench(r) {
   _bk.set(r, k);
   return k;
 }
-/* Il minimo di ogni confronto nel periodo. Una passata sulle righe, ricordata finche' non cambiano
-   periodo, zona o unita' scritte a mano: Alert e Articoli la chiedono nello stesso ridisegno. */
+/* D-142: il minimo si cerca sempre negli ULTIMI 12 MESI a calendario fino alla fine del periodo scelto
+   (con i preset = l'ultimo giorno di dati), qualunque sia la durata del periodo: con «7 giorni» il
+   minimo di una settimana sarebbe il prezzo di quella settimana, non il benchmark. Un periodo scelto
+   nel passato guarda i suoi 12 mesi, non quelli di oggi. */
+const benchFin = w => {
+  const to = dparse(w.to);
+  let from = meseIndietro(to, 12);
+  if (from < START) from = new Date(START);
+  return { from: isoD(from), to: w.to };
+};
+/* Il minimo di ogni confronto nei 12 mesi. Una passata sulle righe, ricordata finche' non cambiano
+   fine del periodo, zona o unita' scritte a mano: Alert e Articoli la chiedono nello stesso ridisegno. */
 function benchIdx(w) {
-  const ck = w.from + "|" + w.to + "|" + _biVer;
+  const f = benchFin(w);
+  const ck = f.from + "|" + f.to + "|" + _biVer;
   if (_biCache && _biCache.ck === ck) return _biCache.idx;
   const idx = new Map();
-  for (const r of righeIn(w)) {
+  for (const r of righeIn(f)) {
     const p = prezzoRiga(r);
     if (p == null) continue;
     const k = chiaveBench(r);

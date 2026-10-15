@@ -1668,8 +1668,10 @@ function bnSezione(bench, orfani, labFin) {
       + (orfani.length ? " · " + num(orfani.length) + " a mano senza acquisti" : ""), "al-bench")
     + "<div class='sd'>Ogni prodotto comprato nel periodo col suo <b>benchmark</b>: quello <b>scritto a mano</b> in "
     + "<b>Articoli</b> (colonna <i>Benchmark €</i> o scheda dell'articolo), se c'è; altrimenti il <b>valore più basso</b> "
-    + "pagato nel periodo per lo stesso prodotto, fra tutti i fornitori che lo vendono. Per il cibo a peso o a volume (KG, LT) "
-    + "lo stesso prodotto è la <b>micro-categoria</b>, e la zona dove c'è: tutti i polpi del Senegal, tutti i prosciutti crudi. "
+    + "pagato negli <b>ultimi 12 mesi</b> (fino alla fine del periodo scelto, qualunque sia la sua durata) per lo stesso "
+    + "prodotto, fra tutti i fornitori che lo vendono. Per il cibo a peso o a volume (KG, LT) "
+    + "lo stesso prodotto è la <b>micro-categoria</b>, e la zona dove c'è: tutti i polpi del Senegal, tutti i prosciutti crudi, "
+    + "le patate fritte da una parte e le crocchè dall'altra. "
     + "Per bevande, materiali e prodotti a pezzo o a cartone è lo <b>stesso articolo</b>: un bicchiere da 200 cc e uno da "
     + "400 cc non sono lo stesso prodotto. Sempre nella stessa unità. Accanto a un benchmark a mano resta scritto il valore "
     + "più basso; sotto il valore più basso c'è chi l'ha fatturato e quando (una sola consegna sotto prezzo lo sposta). "
