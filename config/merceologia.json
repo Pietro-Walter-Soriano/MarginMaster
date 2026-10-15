@@ -399,13 +399,31 @@
       },
       {
         "sotto": "Crostacei",
+        "gruppo": "Gambero panato",
+        "emoji": "🍤",
+        "any": [
+          "GAMBER*",
+          "GAMB"
+        ],
+        "gruppi": [
+          [
+            "PANAT*",
+            "IMPANAT*",
+            "PANKO",
+            "TEMPURA"
+          ]
+        ],
+        "gruppi_perche": "D-143 (15/10, dal diff reale): «GAMBERO RED / KURO / BUBBLE RICE PANATO» (Pacific West) sono gamberi panati, un prodotto lavorato: «RED» e' il nome della linea, non il gambero rosso. Senza zone: conta la panatura, non il mare."
+      },
+      {
+        "sotto": "Crostacei",
         "gruppo": "Gambero rosso",
         "emoji": "🦐",
         "any": [
           "GAMBER*",
           "GAMB",
-          "ARISTAEOMORPHA",
-          "ARISTOMORPHA"
+          "ARISTA*",
+          "ARISTO*"
         ],
         "gruppi": [
           [
@@ -413,12 +431,14 @@
             "ROSSI",
             "ROSSA",
             "ROSSE",
+            "ROSS",
             "RED",
-            "ARISTAEOMORPHA",
-            "ARISTOMORPHA"
+            "ARS",
+            "ARISTA*",
+            "ARISTO*"
           ]
         ],
-        "gruppi_perche": "D-143: una parola di gambero E una di rosso, in qualunque punto e in ogni forma (GAMBERI ROSSI, GAMB. ROSSO, RED). Prima serviva la frase esatta GAMBERO ROSSO.",
+        "gruppi_perche": "D-143: una parola di gambero E una di rosso, in qualunque punto e in ogni forma (GAMBERI ROSSI, GAMB. ROSSO, RED). Prima serviva la frase esatta GAMBERO ROSSO. Dal diff reale (15/10): ROSS («GAMBER.ROSS», «GAMBERO ROSS 2»), ARS (codice FAO del gambero rosso) e ARISTA*/ARISTO* per le grafie del nome scientifico (ARISTAEMORPHA, ARISTOMORPHA).",
         "zone": [
           {
             "zona": "Argentina",
@@ -444,7 +464,11 @@
               "NOSTRAN*",
               "ADRIATIC*",
               "TIRREN*",
-              "IONIO"
+              "IONIO",
+              "MEDIT*",
+              "SICIL*",
+              "LOCAL*",
+              "ARS"
             ]
           },
           {
@@ -472,6 +496,13 @@
             "zona": "Atlantico",
             "any": [
               "ATLANTIC*"
+            ],
+            "non": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
             ]
           },
           {
@@ -508,7 +539,11 @@
           }
         ],
         "zona_altro": "Altro",
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano. Dal diff reale (15/10): MEDIT* («MEDIT.»), SICIL* («SICIL»), LOCAL* («locale», come nostrano) e ARS (come ARA) = Mediterraneo; l'Atlantico con ARG/ARGENTINO e' l'Argentina.",
+        "non": [
+          "PANAT*",
+          "IMPANAT*"
+        ]
       },
       {
         "sotto": "Crostacei",
@@ -555,7 +590,11 @@
               "NOSTRAN*",
               "ADRIATIC*",
               "TIRREN*",
-              "IONIO"
+              "IONIO",
+              "MEDIT*",
+              "SICIL*",
+              "LOCAL*",
+              "ARS"
             ]
           },
           {
@@ -583,6 +622,13 @@
             "zona": "Atlantico",
             "any": [
               "ATLANTIC*"
+            ],
+            "non": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
             ]
           },
           {
@@ -619,7 +665,11 @@
           }
         ],
         "zona_altro": "Altro",
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano. Dal diff reale (15/10): MEDIT* («MEDIT.»), SICIL* («SICIL»), LOCAL* («locale», come nostrano) e ARS (come ARA) = Mediterraneo; l'Atlantico con ARG/ARGENTINO e' l'Argentina.",
+        "non": [
+          "PANAT*",
+          "IMPANAT*"
+        ]
       },
       {
         "sotto": "Crostacei",
@@ -666,7 +716,11 @@
               "NOSTRAN*",
               "ADRIATIC*",
               "TIRREN*",
-              "IONIO"
+              "IONIO",
+              "MEDIT*",
+              "SICIL*",
+              "LOCAL*",
+              "ARS"
             ]
           },
           {
@@ -694,6 +748,13 @@
             "zona": "Atlantico",
             "any": [
               "ATLANTIC*"
+            ],
+            "non": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
             ]
           },
           {
@@ -730,7 +791,11 @@
           }
         ],
         "zona_altro": "Altro",
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano. Dal diff reale (15/10): MEDIT* («MEDIT.»), SICIL* («SICIL»), LOCAL* («locale», come nostrano) e ARS (come ARA) = Mediterraneo; l'Atlantico con ARG/ARGENTINO e' l'Argentina.",
+        "non": [
+          "PANAT*",
+          "IMPANAT*"
+        ]
       },
       {
         "sotto": "Crostacei",
@@ -766,7 +831,11 @@
               "NOSTRAN*",
               "ADRIATIC*",
               "TIRREN*",
-              "IONIO"
+              "IONIO",
+              "MEDIT*",
+              "SICIL*",
+              "LOCAL*",
+              "ARS"
             ]
           },
           {
@@ -794,6 +863,13 @@
             "zona": "Atlantico",
             "any": [
               "ATLANTIC*"
+            ],
+            "non": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
             ]
           },
           {
@@ -830,7 +906,7 @@
           }
         ],
         "zona_altro": "Altro",
-        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano."
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste). Senza zona scritta (o con due) il gambero va in «Altro» del suo gruppo, non in «non riconosciuta» (Walter, 15/10): meno righe possibile da assegnare a mano. Dal diff reale (15/10): MEDIT* («MEDIT.»), SICIL* («SICIL»), LOCAL* («locale», come nostrano) e ARS (come ARA) = Mediterraneo; l'Atlantico con ARG/ARGENTINO e' l'Argentina."
       },
       {
         "sotto": "Crostacei",
@@ -5277,7 +5353,8 @@
         "gruppo": "Pasta ripiena",
         "emoji": "🥟",
         "any": [
-          "SCRIGN*"
+          "SCRIGN*",
+          "PANCIOTT*"
         ]
       }
     ]
@@ -6617,7 +6694,12 @@
         "MAZZ TROP",
         "LANGOSTIN*"
       ],
-      "nota": "'MAZZ*' RIMOSSO il 23/09 (D-062): agganciava MAZZO FIORI SECCHI, MAZZETTA CON MANICO, MAZZUOLO 1000G e MAZZETTO ERBA. Sostituito da MAZZANCOLL*/MAZZANC*/'MAZZ TROP' (quest'ultima copre l'abbreviazione reale 'MAZZ.TROP.C/T10/15', 3.384 EUR). | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: LANGOSTIN*."
+      "nota": "'MAZZ*' RIMOSSO il 23/09 (D-062): agganciava MAZZO FIORI SECCHI, MAZZETTA CON MANICO, MAZZUOLO 1000G e MAZZETTO ERBA. Sostituito da MAZZANCOLL*/MAZZANC*/'MAZZ TROP' (quest'ultima copre l'abbreviazione reale 'MAZZ.TROP.C/T10/15', 3.384 EUR). | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: LANGOSTIN*.",
+      "non": [
+        "PANCIOTT*",
+        "FRITTELL*"
+      ],
+      "non_perche": "D-143 (15/10, dal diff reale): «PANCIOTTI CAPPESANTE-GAMBERI» (Golosia) e' pasta ripiena surgelata, «FRITTELLINE ... (GAMBERI E ZUCCHINE)» sono frittelle: il gambero e' il ripieno."
     },
     {
       "categoria": "Pesce",
@@ -6635,7 +6717,12 @@
           "LANGOSTIN*"
         ]
       ],
-      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. CODE C1 C/T LANZAL ARG: code di gambero argentino. CODE da sole no (codici)."
+      "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. CODE C1 C/T LANZAL ARG: code di gambero argentino. CODE da sole no (codici).",
+      "non": [
+        "PANCIOTT*",
+        "FRITTELL*"
+      ],
+      "non_perche": "D-143 (15/10, dal diff reale): «PANCIOTTI CAPPESANTE-GAMBERI» (Golosia) e' pasta ripiena surgelata, «FRITTELLINE ... (GAMBERI E ZUCCHINE)» sono frittelle: il gambero e' il ripieno."
     },
     {
       "categoria": "Pesce",
@@ -7080,10 +7167,11 @@
         "PUREA",
         "SOTT",
         "FAVE SECCHE",
-        "CONCENTRAT*"
+        "CONCENTRAT*",
+        "FRITTELL*"
       ],
       "nota": "DATTERIN*/CILIEGIN* con jolly: in fattura arrivano al plurale ('DATTERINI GIALLI SUCCO 12X400GR'). Col token singolare restavano non classificati, oppure — peggio — li agganciava la regola dei succhi e diventavano una bevanda. | D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FAGIOLIN*, FAVE, ZUCCA, CARCIOF*, CAVOLFIOR*. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: PANOCCHIA.",
-      "non_perche": "SOTT (04/10, D-085): carciofi, funghi o pomodori SOTT'OLIO sono conserve, non ortaggi freschi. | FAVE SECCHE (04/10, D-085): legume secco, sta con ceci e lenticchie. | CONCENTRAT* (04/10, D-086): il concentrato di pomodoro e' una conserva."
+      "non_perche": "SOTT (04/10, D-085): carciofi, funghi o pomodori SOTT'OLIO sono conserve, non ortaggi freschi. | FAVE SECCHE (04/10, D-085): legume secco, sta con ceci e lenticchie. | CONCENTRAT* (04/10, D-086): il concentrato di pomodoro e' una conserva. D-143 (15/10, dal diff reale): «FRITTELLINE ... (GAMBERI E ZUCCHINE)» sono frittelle surgelate, le zucchine sono il ripieno."
     },
     {
       "categoria": "Ortofrutta",
@@ -7444,7 +7532,8 @@
         "MINI TRENDY",
         "PRANZOTT*",
         "RUSTICO",
-        "PATATE FRITTE"
+        "PATATE FRITTE",
+        "FRITTELLIN*"
       ],
       "non": [
         "BOVIN*",
@@ -9246,7 +9335,8 @@
       "any": [
         "SCRIGN*",
         "3SSANTI",
-        "QUADRI ALLA BRACIOLA"
+        "QUADRI ALLA BRACIOLA",
+        "PANCIOTT*"
       ],
       "priorita": 20,
       "priorita_perche": "Richiesta del cliente, 30/09 (D-078): sottocategoria nuova: gli scrigni (di burrata) sono pasta surgelata, non fresca.",

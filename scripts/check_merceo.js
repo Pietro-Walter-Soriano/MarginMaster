@@ -966,6 +966,11 @@ const CASI_G = [
   ["TOTANO PULITO ANELLI", "Molluschi cefalopodi", "Totano"],
   ["FUSILLI DE CECCO N.34 KG 3", "Pasta secca e riso", "Fusilli"],
   ["SPAGHETTI N.12 KG 5", "Pasta secca e riso", "Spaghetti"],
+  /* D-143, dal diff reale (15/10): il gambero ripieno non e' un crostaceo, il panato «RED» non e' un gambero rosso */
+  ["PANCIOTTI CAPPESANTE-GAMBERI MARE KG. 2", "Pasta surgelata", "Pasta ripiena"],
+  ["FRITTELLINE MURGIAMARE (GAMBERI E ZUCCHINE ) 5 BS X 1 KG", "Fritti e panificati surgelati", "Frittelle"],
+  ["GAMBERO RED PANATO 4X800GR PACIFIC WEST", "Crostacei", "Gambero panato"],
+  ["GAMBERO KURO PANATO 4X800GR PACIFIC WEST", "Crostacei", "Gambero panato"],
 ];
 
 let G = null;
@@ -1286,6 +1291,14 @@ if (G) {
     ["GAMBERO ROSSO ARG MEDITERRANEO", "Gambero rosso", "Altro"],
     ["GAMBERONI 16/20 IQF", "Gambero", "Altro"],
     ["GAMBERI ROSA SGUSCIATI", "Gambero rosa", "Altro"],
+    /* dal diff reale (15/10): l'Atlantico argentino, MEDIT., SICIL, LOCALE, ARS, ARISTAEMORPHA scritto male */
+    ["GAMBERO ATLANTICO N. 1 (ARG.)", "Gambero", "Argentina"],
+    ["GAMBERO ATLANTICO (ARG. L1)", "Gambero", "Argentina"],
+    ["GAMBERO ROSS 2 MEDIT.31/40PZ 1KG V **ARISTAEMORPHA FOLIAC", "Gambero rosso", "Mediterraneo"],
+    ["GAMB ROSSO VERITAS 2 25/35 SICIL K1 **ARISTAEMORPHA FOLIAC", "Gambero rosso", "Mediterraneo"],
+    ["GAMBERO ROSSO LOCALE III CONGEATO (ARS)", "Gambero rosso", "Mediterraneo"],
+    ["TARTARE DI GAMBERO ROSA MEDIT 80GR. GELO", "Gambero rosa", "Mediterraneo"],
+    ["GAMBERO ATL. ARG. L1 CONG.(pleoticus muelleri) Fao 41", "Gambero", "Argentina"],
     /* la mazzancolla non e' un gambero e non ha zone */
     ["MAZZANCOLLA TROP. SGUSC. 26/30 ALL.ECUADOR", "Mazzancolla", null],
   ];
@@ -1322,8 +1335,8 @@ if (G) {
   else fallito("zone accettate senza `gruppi.zona_fallback`");
   /* D-143: `gruppi` (gambero E rosso) si valida come nelle regole L0 */
   const gRotto = JSON.parse(JSON.stringify(CFG));
-  const Rg = gRotto.gruppi.regole.find(R => R.gruppi);
-  const Rg2 = gRotto.gruppi.regole.find(R => R.gruppi && R !== Rg);
+  const Rg = gRotto.gruppi.regole.find(R => R.gruppi && R.zone);
+  const Rg2 = gRotto.gruppi.regole.find(R => R.gruppi && R.zone && R !== Rg);
   Rg.gruppi = [[]]; Rg2.gruppi = [["  "]];
   Rg.zona_altro = ZF; Rg2.zona_altro = "Argentina";
   const eg2 = MER.validaGruppi(gRotto).join(" | ");
