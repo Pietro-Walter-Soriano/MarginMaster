@@ -3,6 +3,7 @@
 > Il *perché* sta in `DECISIONS.md` (140 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-15)
+- **D-144 «📂 Sposta»:** dalla scheda dell'articolo il prodotto va in un'altra categoria › sottocategoria › gruppo, anche nuovi (tendine con «➕ Nuova…», macro per la categoria nuova), per descrizione + fornitore; tabella `classe_manuale`, applicata alla lettura (`applicaClassi`). **🔴 Schema + contratto: sul Pi anche `sync.js --schema --url=…`.** Il notturno (classe contabile, CE) non la legge ancora.
 - **D-143 Gamberi:** gruppi Gambero rosso / rosa / viola / Gambero (parola di gambero E colore, in ogni forma: ROSSI, RED…) e undici zone (Argentina = ARG/AR, Mediterraneo = ARA/MED/FAO 37/Mazara…); senza zona, o con due, «➕ Altro» del gruppo (`zona_altro`), non «non riconosciuta». Motore dei gruppi con `gruppi` (AND). **🔴 Contratto cambiato: sul Pi `pull` + `check_merceo` + `riclassifica` + `diff_merceo.js` + `sync --url`, poi redeploy.**
 - **D-142 Benchmark automatico:** minimo degli **ultimi 12 mesi** fino alla fine del periodo (`benchFin`), online. Micro-categorie del cibo a grana fine (269 → 476 regole: Patate fritte / Crocchè / Purè, Calamaro / Totano, bufala / fiordilatte, pasta secca per formato…) e crocchè/patate fritte tolte dalle patate fresche. Riclassificato dal Pi, online dal 15/10 (contratto `5a4e657bb54a`).
 - **D-141 Fatture:** scheda nuova (archivio di tutte le fatture da `/api/fatture`: ricerca anche nei prodotti, filtri, ordini, CSV, «📄 Apri» dall'XML) e segno «pagata» a mano in `fattura_pagamento` (permesso nuovo `pagamenti`, LV2/LV3 no di default). Schema applicato dal Pi, online dal 15/10.
@@ -37,7 +38,7 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web.
-- **Non rigenerabile (input umano): `correzione`, `fattura_pagamento`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `audit`.**
+- **Non rigenerabile (input umano): `correzione`, `fattura_pagamento`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `classe_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `audit`.**
 - Unità della riga: fattura → a mano (D-093) / gruppo (D-097) → KG col peso (D-114) o PZ/LT scelti (D-136, `kgU` = fattore), tutto alla lettura nel client; la fattura resta su `umFatt`/`qtyFatt`/`umConv`.
 - Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto. Periodi: i giorni li conta solo `perGg()`.
 - Classificazione: macro › categoria › sottocategoria › gruppo › zona › referenza. Decide `priorita`. Zona a mano vince.

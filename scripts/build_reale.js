@@ -874,6 +874,21 @@ const payload = {
          vista vi offre lo stesso la tendina dell'assegnazione a mano */
       zona_altro: Object.fromEntries(((M.gruppi && M.gruppi.regole) || []).filter(R => R.zona_altro)
         .map(R => [R.gruppo, R.zona_altro])),
+      /* D-144: l'albero del config, {categoria: {sottocategoria: [gruppi]}}, per la tendina dello «Sposta»
+         della scheda: si offrono anche le voci senza acquisti. Le sottocategorie hanno nomi unici. */
+      albero: (() => {
+        const A = {}, dove = {};
+        for (const R of M.regole || []) {
+          if (!R.categoria || !R.sottocategoria || R.categoria === "Non classificato") continue;
+          (A[R.categoria] || (A[R.categoria] = {}))[R.sottocategoria] = A[R.categoria][R.sottocategoria] || [];
+          dove[R.sottocategoria] = R.categoria;
+        }
+        for (const R of ((M.gruppi && M.gruppi.regole) || [])) {
+          const c = dove[R.sotto];
+          if (c && A[c][R.sotto].indexOf(R.gruppo) < 0) A[c][R.sotto].push(R.gruppo);
+        }
+        return A;
+      })(),
     };
   })(),
   tassonomia, conti: CONTI,

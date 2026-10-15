@@ -226,6 +226,26 @@ CREATE TABLE IF NOT EXISTS zona_manuale (
   PRIMARY KEY (tenant_id, gruppo, descrizione, fornitore)
 );
 
+-- CLASSIFICAZIONE SCELTA A MANO (D-144): un prodotto spostato dalla sua scheda in un'altra
+-- categoria › sottocategoria › gruppo, anche nuovi. NON E' UNA CACHE: e' la scelta del cliente,
+-- non si rigenera dagli XML e vince sulla classificazione automatica. Una riga per (descrizione,
+-- fornitore) COME SCRITTI IN FATTURA, come `zona_manuale`: il confronto normalizzato lo fa l'app
+-- alla lettura, e la fattura nuova con la stessa descrizione dello stesso fornitore va da sola
+-- nello stesso posto. `gruppo` NULL = senza gruppo. `macro` serve solo a una categoria che il
+-- config non conosce (nuova): dice in quale macro sta (FOOD, BEVERAGE...).
+CREATE TABLE IF NOT EXISTS classe_manuale (
+  tenant_id      text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione    text        NOT NULL,
+  fornitore      text        NOT NULL,
+  categoria      text        NOT NULL,
+  sottocategoria text        NOT NULL,
+  gruppo         text,
+  macro          text,
+  chi            text,
+  quando         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore)
+);
+
 -- UNITA' DI MISURA ASSEGNATA A MANO (D-093): l'unita' delle righe che in fattura non ce
 -- l'hanno (UM vuota o «N/D»). NON E' UNA CACHE: e' la scelta del cliente, non si rigenera
 -- dagli XML. Una riga per (descrizione, fornitore) COME SCRITTI IN FATTURA, come

@@ -16,6 +16,8 @@
  *         { unita_man: [...] } le scrive (D-093): vedi `salvaUnitaMan` in fondo al file.
  * GET porta anche `peso_man: [[descrizione, fornitore, unita, kg | "fattura", a_unita?], …]` e `peso_man_ok`, e
  *         POST con { peso_man: [...] } le scrive (D-114): vedi `salvaPesoMan` in fondo al file.
+ * GET porta anche `classi_man: [[descrizione, fornitore, categoria, sottocategoria, gruppo|null, macro|null], …]`
+ *         e `classi_man_ok`, e POST con { classi_man: [...] } le scrive (D-144): vedi `salvaClassi`.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
  * eseguire a mano, il deploy e' autosufficiente.
@@ -133,10 +135,22 @@ module.exports = async function prezzi_base(req, res) {
       peso_man_ok = false;
       console.error("prezzi_base GET peso_manuale:", e && e.message);
     }
+    /* La classificazione scelta a mano (D-144), stessa tolleranza: `classi_man_ok` false = la tabella
+     * non c'e' ancora (schema non applicato dal Pi) e lo «Sposta» della scheda resta spento. */
+    let classi_man = [], classi_man_ok = true;
+    try {
+      const r = await p.query(
+        "SELECT descrizione, fornitore, categoria, sottocategoria, gruppo, macro FROM classe_manuale WHERE tenant_id=$1",
+        [tenant]);
+      classi_man = r.rows.map(x => [x.descrizione, x.fornitore, x.categoria, x.sottocategoria, x.gruppo || null, x.macro || null]);
+    } catch (e) {
+      classi_man_ok = false;
+      console.error("prezzi_base GET classe_manuale:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, unita_man,
-      peso_man, peso_man_ok }));
+      peso_man, peso_man_ok, classi_man, classi_man_ok }));
   }
 
   /* ---- POST ---- */
@@ -164,6 +178,8 @@ module.exports = async function prezzi_base(req, res) {
   if (data.unita_man != null) return salvaUnitaMan(data.unita_man, acc, tenant, p, male, res);
   /* PESO DI UN CIBO (D-114): idem. */
   if (data.peso_man != null) return salvaPesoMan(data.peso_man, acc, tenant, p, male, res);
+  /* CLASSIFICAZIONE A MANO (D-144): idem. */
+  if (data.classi_man != null) return salvaClassi(data.classi_man, acc, tenant, p, male, res);
   const oggetto = v => v && typeof v === "object" && !Array.isArray(v);
   if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
   if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
@@ -479,6 +495,97 @@ async function salvaPesoMan(lista, acc, tenant, p, male, res) {
   } catch (e) {
     console.error("prezzi_base POST peso_man:", e && e.message);
     return male(502, "salvataggio non riuscito: nessuna scelta è stata scritta");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST classi_man: un prodotto spostato a mano in un'altra categoria (D-144) ----
+ * body { classi_man: [{ descrizione, fornitore, categoria | null, sottocategoria, gruppo?, macro? }] }.
+ * `categoria` null = tolta: il prodotto torna dove lo mette la classificazione automatica. Nomi liberi
+ * (si possono creare categoria, sottocategoria e gruppo nuovi), ma puliti: testo di 1-120 caratteri,
+ * niente a capo. Una categoria che il config non conosce vuole la sua `macro`, una di quelle del config:
+ * senza, finirebbe in «FORNITURE GENERALI» in silenzio e uscirebbe dal food cost. «Non classificato» non
+ * e' una destinazione: e' lavoro da fare. Stesso permesso di zone e unita': cambia cio' che vedono tutti.
+ * Tutto in una transazione, audit compreso.
+ * → { ok, scritto: [[descrizione, fornitore, categoria|null, sottocategoria|null, gruppo|null, macro|null], …] } */
+let CLASSI_CFG;
+function classiCfg() {
+  if (CLASSI_CFG === undefined) {
+    CLASSI_CFG = null;
+    try {
+      const M = require("../../config/merceologia.json");
+      const mac = (M.macro && M.macro.ordine) || [];
+      CLASSI_CFG = { mappa: (M.macro && M.macro.mappa) || {},
+        macro: new Set(mac.filter(m => m !== ((M.macro && M.macro.non_classificato) || "NON CLASSIFICATO"))) };
+    } catch (e) { console.error("prezzi_base classi: config illeggibile:", e && e.message); }
+  }
+  return CLASSI_CFG;
+}
+const nomeClasse = v => typeof v === "string" && v.trim() === v && v.length >= 1 && v.length <= 120 && !/[\r\n\t]/.test(v);
+async function salvaClassi(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' spostare i prodotti");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'classi_man' non valido");
+  if (lista.length > 500) return male(400, "troppi prodotti in una sola richiesta");
+  const C = classiCfg();
+  if (!C) return male(503, "configurazione delle categorie non disponibile");
+  const op = [];
+  for (const x of lista) {
+    if (!x || typeof x !== "object") return male(400, "spostamento non valido");
+    const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+    if (!testo(x.descrizione, 500) || !testo(x.fornitore, 300))
+      return male(400, "spostamento senza descrizione o fornitore");
+    if (x.categoria == null) { op.push({ descrizione: x.descrizione, fornitore: x.fornitore, categoria: null }); continue; }
+    if (!nomeClasse(x.categoria) || !nomeClasse(x.sottocategoria))
+      return male(400, "categoria e sottocategoria: testo di 1-120 caratteri, senza spazi ai bordi");
+    if (x.gruppo != null && !nomeClasse(x.gruppo)) return male(400, "gruppo: testo di 1-120 caratteri, senza spazi ai bordi");
+    if (/^non classificat/i.test(x.categoria)) return male(400, "«Non classificato» non e' una destinazione");
+    const nota = !!C.mappa[x.categoria];
+    let macro = null;
+    if (!nota) {
+      if (!C.macro.has(x.macro)) return male(400, `categoria nuova «${x.categoria}»: serve la macro (FOOD, BEVERAGE...)`);
+      macro = x.macro;
+    }
+    op.push({ descrizione: x.descrizione, fornitore: x.fornitore, categoria: x.categoria,
+      sottocategoria: x.sottocategoria, gruppo: x.gruppo == null ? null : x.gruppo, macro });
+  }
+  const leggibile = o => !o ? "automatica" : o.categoria + " › " + o.sottocategoria + (o.gruppo ? " › " + o.gruppo : "")
+    + (o.macro ? " (" + o.macro + ")" : "");
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.descrizione, o.fornitore];
+        const cur = await cli.query(
+          "SELECT categoria, sottocategoria, gruppo, macro FROM classe_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 FOR UPDATE", k);
+        const prima = cur.rows[0] || null;
+        if (o.categoria == null)
+          await cli.query("DELETE FROM classe_manuale WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3", k);
+        else
+          await cli.query(
+            `INSERT INTO classe_manuale (tenant_id, descrizione, fornitore, categoria, sottocategoria, gruppo, macro, chi, quando)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+             ON CONFLICT (tenant_id, descrizione, fornitore) DO UPDATE
+               SET categoria=EXCLUDED.categoria, sottocategoria=EXCLUDED.sottocategoria, gruppo=EXCLUDED.gruppo,
+                   macro=EXCLUDED.macro, chi=EXCLUDED.chi, quando=now()`,
+            k.concat([o.categoria, o.sottocategoria, o.gruppo, o.macro, acc.sess.utente]));
+        const da = leggibile(prima), a = leggibile(o.categoria == null ? null : o);
+        if (da !== a)
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: !prima ? "crea" : (o.categoria == null ? "cancella" : "modifica"), entita: "classe_manuale",
+            chiave: o.descrizione + "|" + o.fornitore,
+            etichetta: o.descrizione + " (" + o.fornitore + ")",
+            campi: { classe: { da, a } } });
+        out.push(o.categoria == null ? [o.descrizione, o.fornitore, null, null, null, null]
+          : [o.descrizione, o.fornitore, o.categoria, o.sottocategoria, o.gruppo, o.macro]);
+      }
+      return out;
+    });
+  } catch (e) {
+    console.error("prezzi_base POST classi_man:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessun prodotto è stato spostato");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));

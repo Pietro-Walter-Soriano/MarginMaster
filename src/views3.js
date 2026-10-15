@@ -1162,6 +1162,121 @@ function breadcrumb(x) {
     + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.grp) : "")
     + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
 }
+/* ================= «📂 Sposta» (D-144): il prodotto in un'altra categoria › sottocategoria › gruppo =========
+   Tre tendine a cascata, ognuna con le voci che esistono (config, fatture, scelte a mano) e «➕ Nuova…» che
+   apre un campo; una categoria nuova chiede la macro. La scelta vale per tutte le coppie descrizione +
+   fornitore del prodotto, e per le fatture che arriveranno (app.js `applicaClassi`). */
+const SP_NUOVA = "__nuova__", SP_NESSUNO = "__nessuno__";
+const _spSel = "font:inherit;font-size:12px;padding:4px 6px;border-radius:5px;border:1px solid var(--line);"
+  + "background:var(--sa-bg);color:var(--tx);max-width:100%";
+function spostaHtml(x, cl) {
+  if (!cl) return "";
+  const ora = cl.ora, auto = cl.auto;
+  const via = (c, s, g) => esc(c) + " › " + esc(s) + (g ? " › " + esc(g) : "");
+  const campo = (id, ph) => "<input type='text' data-sp-" + id + " maxlength='120' placeholder='" + escA(ph) + "' hidden"
+    + " style='" + _spSel + ";min-width:180px'>";
+  const etich = t => "<span style='font-size:10px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
+  return "<div class='sa-sp' data-sp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
+    + "border-radius:8px;background:var(--sa-k)'>"
+    + "<div style='font-size:12px;margin-bottom:8px'><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
+    + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
+    + "</div>"
+    + "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>"
+    + "<label>" + etich("CATEGORIA") + "<select data-sp-cat style='" + _spSel + "'></select> " + campo("cat-n", "nome della categoria nuova")
+    + " <select data-sp-macro hidden style='" + _spSel + "' title='La macro della categoria nuova'></select></label>"
+    + "<label>" + etich("SOTTOCATEGORIA") + "<select data-sp-sub style='" + _spSel + "'></select> " + campo("sub-n", "nome della sottocategoria nuova") + "</label>"
+    + "<label>" + etich("GRUPPO") + "<select data-sp-grp style='" + _spSel + "'></select> " + campo("grp-n", "nome del gruppo nuovo") + "</label>"
+    + "</div>"
+    + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
+    + "<button type='button' class='sa-btn on' data-sp-ok>Sposta</button>"
+    + (cl.man ? "<button type='button' class='sa-btn' data-sp-auto>Torna all'automatica</button>" : "")
+    + "<button type='button' class='sa-btn' data-sp-no>Annulla</button>"
+    + "<span class='p sm' data-sp-st></span></div>"
+    + "<div class='p sm' style='margin-top:6px'>Vale per le " + "fatture di questo prodotto, anche quelle che arriveranno, "
+    + "per tutti i dispositivi.</div></div>";
+}
+function agganciaSposta(K, x, cl, apri) {
+  const box = K.inner.querySelector("[data-sp]");
+  const btn = K.inner.querySelector("[data-sp-apri]");
+  if (!box || !btn || !cl) return;
+  const q = s => box.querySelector(s);
+  const sCat = q("[data-sp-cat]"), sSub = q("[data-sp-sub]"), sGrp = q("[data-sp-grp]"), sMac = q("[data-sp-macro]");
+  const iCat = q("[data-sp-cat-n]"), iSub = q("[data-sp-sub-n]"), iGrp = q("[data-sp-grp-n]"), st = q("[data-sp-st]");
+  const A = M.alberoClassi();
+  const opt = (v, t, sel) => "<option value='" + escA(v) + "'" + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
+  /* le categorie per macro, nell'ordine delle macro */
+  const perM = new Map();
+  for (const c of A) { if (!perM.has(c.macro)) perM.set(c.macro, []); perM.get(c.macro).push(c); }
+  sCat.innerHTML = [...perM.entries()].map(([m, cs]) => "<optgroup label='" + escA((M.emoMacro(m) ? M.emoMacro(m) + " " : "") + m) + "'>"
+    + cs.map(c => opt(c.c, (M.emoCat(c.c) ? M.emoCat(c.c) + " " : "") + c.c, c.c === cl.ora.c)).join("") + "</optgroup>").join("")
+    + opt(SP_NUOVA, "➕ Nuova categoria…");
+  sMac.innerHTML = (M.MACRO_ORDINE || []).filter(m => m !== M.MACRO_NC).map(m => opt(m, m, m === M.macroDiCat(cl.ora.c))).join("");
+  const nodo = c => A.find(y => y.c === c) || null;
+  const mostra = (i, si) => { i.hidden = !si; if (si) i.focus(); };
+  function subs(scelta) {
+    const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
+    sSub.innerHTML = (c ? c.subs.map(s => opt(s.s, (M.emoSub(s.s) ? M.emoSub(s.s) + " " : "") + s.s, s.s === scelta)).join("") : "")
+      + opt(SP_NUOVA, "➕ Nuova sottocategoria…", !c);
+    mostra(iSub, sSub.value === SP_NUOVA);
+    grp(scelta === cl.ora.s ? cl.ora.g : null);
+  }
+  function grp(scelta) {
+    const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
+    const s = c && sSub.value !== SP_NUOVA ? c.subs.find(y => y.s === sSub.value) : null;
+    const gg = s ? s.gruppi : [];
+    sGrp.innerHTML = opt(SP_NESSUNO, "— senza gruppo —", scelta == null && !gg.length)
+      + gg.map(g => opt(g, (M.emoGrp(g) ? M.emoGrp(g) + " " : "") + g, g === scelta)).join("")
+      + opt(SP_NUOVA, "➕ Nuovo gruppo…");
+    if (scelta == null && gg.length) sGrp.value = gg[0];
+    mostra(iGrp, sGrp.value === SP_NUOVA);
+  }
+  sCat.onchange = function () {
+    const nuova = sCat.value === SP_NUOVA;
+    mostra(iCat, nuova); sMac.hidden = !nuova;
+    subs(nuova ? null : sCat.value === cl.ora.c ? cl.ora.s : null);
+  };
+  sSub.onchange = function () { mostra(iSub, sSub.value === SP_NUOVA); grp(null); };
+  sGrp.onchange = function () { mostra(iGrp, sGrp.value === SP_NUOVA); };
+  subs(cl.ora.s);
+  btn.onclick = function () { box.hidden = !box.hidden; if (!box.hidden) sCat.focus(); };
+  q("[data-sp-no]").onclick = function () { box.hidden = true; };
+  const coppie = [];
+  for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) coppie.push({ descrizione: d, fornitore: f });
+  const pulito = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  function manda(corpo, fatto) {
+    if (!PUO_BASE) { st.textContent = "sola lettura per il tuo livello"; return; }
+    if (!coppie.length) { st.textContent = "⚠ nessuna fattura di questo prodotto nel periodo"; return; }
+    box.querySelectorAll("button,select,input").forEach(e => { e.disabled = true; });
+    st.textContent = "salvo…";
+    fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ classi_man: coppie.map(c => Object.assign({}, c, corpo)) }) })
+      .then(function (r) {
+        if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+        return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+      }).then(function (e) {
+        if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
+        M.classiManualiScritte(e.j.scritto);
+        if (apri) { apri.msg = fatto; apri.msgSel = "[data-sp-msg]"; }
+        window.MEDUZA_RENDER();
+      }).catch(function (err) {
+        box.querySelectorAll("button,select,input").forEach(e => { e.disabled = false; });
+        st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore");
+      });
+  }
+  q("[data-sp-ok]").onclick = function () {
+    const nC = sCat.value === SP_NUOVA, nS = sSub.value === SP_NUOVA, nG = sGrp.value === SP_NUOVA;
+    const c = nC ? pulito(iCat.value) : sCat.value, s = nS ? pulito(iSub.value) : sSub.value;
+    const g = nG ? pulito(iGrp.value) : sGrp.value === SP_NESSUNO ? null : sGrp.value;
+    if (!c || !s || (nG && !g)) { st.textContent = "⚠ scrivi il nome di " + (!c ? "categoria" : !s ? "sottocategoria" : "gruppo"); return; }
+    if ([c, s, g].some(v => v && v.length > 120)) { st.textContent = "⚠ al massimo 120 caratteri"; return; }
+    if (/^non classificat/i.test(c)) { st.textContent = "⚠ «Non classificato» non è una destinazione"; return; }
+    if (c === cl.ora.c && s === cl.ora.s && g === cl.ora.g) { st.textContent = "è già qui"; return; }
+    manda({ categoria: c, sottocategoria: s, gruppo: g, macro: nC ? sMac.value : M.macroDiCat(c) },
+      "✓ spostato in " + c + " › " + s + (g ? " › " + g : ""));
+  };
+  const bAuto = q("[data-sp-auto]");
+  if (bAuto) bAuto.onclick = function () { manda({ categoria: null }, "✓ tornato nella classificazione automatica"); };
+}
 function schedaArticolo(x, K, fermo) {
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
@@ -1317,6 +1432,16 @@ function schedaArticolo(x, K, fermo) {
 
   function chiudiModale() { if (_aperta === aperta) _aperta = null; K.chiudi(); }
 
+  /* «📂 Sposta» (D-144): dove sta il prodotto, da una sua riga; spento senza la tabella su Neon */
+  const rigaCl = PX.reduce((t, p) => t || (p.righe && p.righe[0]) || null, null);
+  const cl = M.classeDi ? M.classeDi(rigaCl) : null;
+  const spOk = window.CLASSI_MAN_OK !== false;
+  const spBtn = !cl ? "" : "<button type='button' class='sa-btn' data-sp-apri"
+    + (PUO_BASE && spOk ? " title='Sposta in un’altra categoria, sottocategoria o gruppo, anche nuovi'"
+      : " disabled title='" + (PUO_BASE ? "Non ancora disponibile: manca la tabella sul database"
+        : "Sola lettura per il tuo livello") + "'")
+    + ">📂 Sposta" + (cl.man ? " · a mano" : "") + "</button><span class='p sm' data-sp-msg></span>";
+
   /* D-133: testata (percorso, nome, fornitore · quantita' · spesa, azioni), poi i prezzi con il
      benchmark, il grafico e subito sotto le sue fatture (un clic su un punto le apre), infine
      promemoria e unita' di misura. */
@@ -1335,7 +1460,9 @@ function schedaArticolo(x, K, fermo) {
     + (PV ? "<button type='button' class='sa-btn" + (PV.ha(x) ? " on" : "") + "' data-prev-add>"
       + (PV.ha(x) ? "✓ Nella lista dei preventivi" : "+ Preventivo") + "</button>"
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
+    + spBtn
     + "</div></div>"
+    + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
     + pxHtml
     + bnHtml
     + "<div class='sa-ch'>"
@@ -1454,6 +1581,7 @@ function schedaArticolo(x, K, fermo) {
   /* Bottone ✕ */
   const btnClose = document.getElementById(K.id + "-close");
   if (btnClose) btnClose.onclick = chiudiModale;
+  if (PUO_BASE && spOk) agganciaSposta(K, x, cl, aperta);
 
   /* ⚖️ Unita' di misura (D-114): dopo una scelta i numeri cambiano dappertutto, quindi si ridisegna la
      pagina e la scheda si riapre sullo stesso articolo, coi prezzi nella nuova unita' */
@@ -1954,7 +2082,8 @@ window.MEDUZA_RIAPRI_SCHEDA = function () {
   if (!a.K.res.isConnected) { a.K.chiudi(); K2 = contestoScheda(); }
   schedaArticolo(x2, K2, true);
   K2.res.scrollTop = a.y;
-  const st = a.msg && K2.inner.querySelector(".sa-bn-st");
+  const st = a.msg && K2.inner.querySelector(a.msgSel || ".sa-bn-st");
+  a.msgSel = null;
   if (st) {
     st.textContent = a.msg;
     setTimeout(function () { if (st.textContent === a.msg) st.textContent = ""; }, 2500);

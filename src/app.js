@@ -539,7 +539,10 @@ const emoMacro = k => (EMO.macro || {})[k] || "";
 const emoCat = k => (EMO.categorie || {})[k] || "";
 const emoSub = k => (EMO.sottocategorie || {})[k] || "";
 const emoGrp = k => (EMO.gruppi || {})[k] || "";
-const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC : (MACRO_MAPPA[c] || "FORNITURE GENERALI");
+/* MACRO_MAN: la macro delle categorie create a mano (D-144), che il config non conosce */
+let MACRO_MAN = {};
+const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC
+  : (MACRO_MAPPA[c] || MACRO_MAN[c] || "FORNITURE GENERALI");
 
 /* UNITA' DI RIFERIMENTO di un prodotto (D-064): l'unita' in cui una PERSONA registra
    quantita' e prezzi di quel prodotto. La propone il promemoria del pannello Referenze e
@@ -1050,6 +1053,121 @@ function convKg(r) {
   const p = pesoPer(desc, um);
   return p.stato === "certo" ? { kg: p.kg, a: "KG", man: false, testo: p.testo } : null;
 }
+/* ============ CLASSIFICAZIONE SCELTA A MANO (D-144): il prodotto spostato dalla sua scheda ============
+   Richiesta del cliente (15/10): spostare un prodotto in un'altra categoria › sottocategoria › gruppo, o in
+   una nuova, dalla scheda. Sta su Neon (`classe_manuale`, per descrizione + fornitore come zone e unita',
+   `urChiave`) e si applica qui, UNA volta sulle righe e prima dell'unita' di misura (il KG del cibo e
+   l'unita' del gruppo dipendono da macro e gruppo): tutte le viste che leggono `r.categoria`, Articoli,
+   Benchmark, Alert, Confronto, totali per categoria, la vedono senza saperlo. Vince sull'automatica, e la
+   fattura nuova con la stessa descrizione dello stesso fornitore va da sola nello stesso posto. Quella
+   automatica resta su `r.clsAuto` ([categoria, sottocategoria, gruppo, zona]): togliere la scelta la rimette.
+   Nel nuovo gruppo la zona, se il gruppo ne ha, e' da assegnare («Altro» o «non riconosciuta»); stesso
+   gruppo di prima = stessa zona. Non tocca cio' che calcola il notturno sul Pi (classe contabile, conto
+   economico): li' il prodotto resta dov'era finche' build_reale.js non legge questa tabella. */
+let _cmIdx = null;
+function classeManuale(desc, forn) {
+  if (!_cmIdx) {
+    _cmIdx = new Map(); MACRO_MAN = {};
+    for (const e of (Array.isArray(window.CLASSI_MAN_DB) ? window.CLASSI_MAN_DB : [])) {
+      if (!(e && e[0] && e[1] && e[2] && e[3])) continue;
+      if (e[5] && !MACRO_MAPPA[e[2]]) MACRO_MAN[e[2]] = e[5];
+      const k = urChiave(e[0], e[1]), v = { c: e[2], s: e[3], g: e[4] || null };
+      /* due righe che dopo la normalizzazione coincidono con posti diversi: non decide nessuna */
+      const p = _cmIdx.get(k);
+      _cmIdx.set(k, p === undefined ? v : p && p.c === v.c && p.s === v.s && p.g === v.g ? p : null);
+    }
+  }
+  return _cmIdx.get(urChiave(desc, forn)) || null;
+}
+const _zonaNuova = (g, zAuto, gAuto) => g === gAuto ? zAuto
+  : (ZONE_GRP[g] ? (ZONA_ALTRO[g] || ZONA_ND) : null);
+let _clsAny = false;             // qualche riga e' stata spostata: va rimessa a posto prima di rifare
+function applicaClassi() {
+  _cmIdx = null;
+  _alberoC = null;
+  const nMan = Array.isArray(window.CLASSI_MAN_DB) ? window.CLASSI_MAN_DB.length : 0;
+  /* nessuna scelta a mano e nessuna riga spostata: niente da fare (urChiave su 60.000 righe costa) */
+  if (!nMan && !_clsAny) { MACRO_MAN = {}; return; }
+  _clsAny = false;
+  for (const r of _RIGHE) {
+    if (r.clsAuto !== undefined) {
+      [r.categoria, r.sottocategoria, r.gruppo, r.zona] = r.clsAuto;
+      r.clsAuto = undefined;
+    }
+    const m = nMan ? classeManuale(r.descrizione || r.prodotto, r.fornitore) : null;
+    if (!m) continue;
+    _clsAny = true;
+    r.clsAuto = [r.categoria, r.sottocategoria, r.gruppo, r.zona];
+    const z = _zonaNuova(m.g, r.zona == null ? null : r.zona, r.gruppo == null ? null : r.gruppo);
+    r.categoria = m.c; r.sottocategoria = m.s; r.gruppo = m.g; r.zona = z == null ? undefined : z;
+  }
+  /* le serie del notturno («Tutte le variazioni»): stessa scelta, stessa chiave */
+  for (const a of D.alert_prezzi || []) {
+    if (a._cls0) { Object.assign(a, a._cls0); delete a._cls0; }
+    const m = nMan ? classeManuale(a.prodotto, a.fornitore) : null;
+    if (!m) continue;
+    a._cls0 = {};
+    for (const f of ["categoria", "sottocategoria", "gruppo"]) if (f in a) a._cls0[f] = a[f];
+    a.categoria = m.c;
+    if ("sottocategoria" in a) a.sottocategoria = m.s;
+    if ("gruppo" in a) a.gruppo = m.g;
+  }
+}
+/* L'albero che la tendina dello «Sposta» offre: categoria → macro e sottocategorie → gruppi. Dal config
+   (`merceologia.albero`, se il build lo porta), da tutte le righe (anche di prima del periodo) e dalle
+   scelte a mano, cosi' una categoria creata a mano si offre anche al prodotto dopo. */
+let _alberoC = null;
+function alberoClassi() {
+  if (_alberoC) return _alberoC;
+  const A = new Map();
+  const add = (c, s, g) => {
+    if (!c || c === "Non classificato" || !s) return;
+    let x = A.get(c);
+    if (!x) A.set(c, x = { macro: macroDiCat(c), subs: new Map() });
+    let y = x.subs.get(s);
+    if (!y) x.subs.set(s, y = new Set());
+    if (g != null && g !== "") y.add(g);
+  };
+  const cfg = (D.merceologia && D.merceologia.albero) || {};
+  for (const c of Object.keys(cfg)) for (const s of Object.keys(cfg[c] || {})) {
+    add(c, s, null);
+    for (const g of cfg[c][s] || []) add(c, s, g);
+  }
+  for (const r of _RIGHE) {
+    if (r.clsAuto !== undefined) add(r.clsAuto[0], r.clsAuto[1], r.clsAuto[2]);
+    add(r.categoria, r.sottocategoria, r.gruppo);
+  }
+  const ord = new Map(MACRO_ORDINE.map((m, i) => [m, i]));
+  _alberoC = [...A.entries()].map(([c, x]) => ({ c, macro: x.macro,
+    subs: [...x.subs.entries()].map(([s, g]) => ({ s, gruppi: [...g].sort((a, b) => a.localeCompare(b, "it")) }))
+      .sort((a, b) => a.s.localeCompare(b.s, "it")) }))
+    .sort((a, b) => ((ord.has(a.macro) ? ord.get(a.macro) : 99) - (ord.has(b.macro) ? ord.get(b.macro) : 99))
+      || a.c.localeCompare(b.c, "it"));
+  return _alberoC;
+}
+/* Dopo un salvataggio: la memoria segue `scritto` ([descrizione, fornitore, categoria|null, sotto, gruppo, macro]). */
+function classiManualiScritte(righe) {
+  if (!Array.isArray(window.CLASSI_MAN_DB)) window.CLASSI_MAN_DB = [];
+  const db = window.CLASSI_MAN_DB;
+  for (const e of righe || []) {
+    const k = urChiave(e[0], e[1]);
+    for (let i = db.length - 1; i >= 0; i--) if (urChiave(db[i][0], db[i][1]) === k) db.splice(i, 1);
+    if (e[2]) db.push(e.slice(0, 6));
+  }
+  applicaClassi();
+  applicaUnita();
+  _biVer++;                      // il prodotto cambia albero e confronto (D-098)
+}
+/* Dove la classificazione automatica mette la riga `r` (una del prodotto aperto), e se c'e' una scelta a
+   mano: la scheda lo dice accanto allo «Sposta». */
+function classeDi(r) {
+  if (!r) return null;
+  const auto = r.clsAuto !== undefined ? r.clsAuto : [r.categoria, r.sottocategoria, r.gruppo, r.zona];
+  return { man: r.clsAuto !== undefined, auto: { c: auto[0], s: auto[1], g: auto[2] == null ? null : auto[2] },
+    ora: { c: r.categoria, s: r.sottocategoria, g: r.gruppo == null ? null : r.gruppo } };
+}
+applicaClassi();
+
 /* UNA passata sulle righe per l'unita' di misura, rifatta da capo dopo ogni scelta a mano:
    1. si torna ai fatti della fattura (quantita' e unita' di prima della conversione);
    2. la riga senza unita' prende quella scelta a mano (D-093) o quella del suo gruppo (D-097);
@@ -1617,6 +1735,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, eur, num, nfmt, 
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
+  classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,
   pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
