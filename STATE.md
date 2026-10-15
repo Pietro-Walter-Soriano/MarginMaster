@@ -3,7 +3,7 @@
 > Il *perché* sta in `DECISIONS.md` (140 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-15)
-- **D-142 Benchmark automatico:** minimo degli **ultimi 12 mesi** fino alla fine del periodo (`benchFin`), online. Micro-categorie del cibo a grana fine (269 → 476 regole: Patate fritte / Crocchè / Purè, Calamaro / Totano, bufala / fiordilatte, pasta secca per formato…) e crocchè/patate fritte tolte dalle patate fresche. **🔴 Contratto cambiato: sul Pi `pull` + `check_merceo` + `riclassifica` + `diff_merceo.js` + `sync --url`, poi redeploy.** Finché no, online i gruppi vecchi.
+- **D-142 Benchmark automatico:** minimo degli **ultimi 12 mesi** fino alla fine del periodo (`benchFin`), online. Micro-categorie del cibo a grana fine (269 → 476 regole: Patate fritte / Crocchè / Purè, Calamaro / Totano, bufala / fiordilatte, pasta secca per formato…) e crocchè/patate fritte tolte dalle patate fresche. Riclassificato dal Pi, online dal 15/10 (contratto `5a4e657bb54a`).
 - **D-141 Fatture:** scheda nuova (archivio di tutte le fatture da `/api/fatture`: ricerca anche nei prodotti, filtri, ordini, CSV, «📄 Apri» dall'XML) e segno «pagata» a mano in `fattura_pagamento` (permesso nuovo `pagamenti`, LV2/LV3 no di default). Schema applicato dal Pi, online dal 15/10.
 - **D-140:** «Unità di misura mancante» sul periodo, prodotti che aprono la scheda; il modulo Tracciabilità si chiama **HACCP** (chiave `tracciabilita` invariata).
 - **D-139:** il pezzo singolo è «UNITÀ» (non il PZ della fattura): «24 unità per PZ»; «in fattura» + «misurato in»; voci di «Peso da scegliere» senza righe e spesa.
