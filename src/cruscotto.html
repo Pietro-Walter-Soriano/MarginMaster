@@ -706,6 +706,65 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .pv-verde{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
 .pv-wa{border-color:#25d366}
 
+/* ---------------------------------------------------------- FATTURE (D-141)
+   L'archivio: barra di ricerca, griglia di filtri, riquadri dei totali (cliccabili: filtrano lo
+   stato), tabella che sotto gli 860px diventa schedine come tutte le altre (`table.rsp`). */
+#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+  border-radius:7px;padding:7px 10px;font:inherit;font-size:12.5px;min-width:0}
+:root[data-tema="chiaro"] #ft-root input[type=date]{color-scheme:light}
+.ft-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.ft-barra>#ft-q{flex:3 1 320px}
+.ft-barra>#ft-forn{flex:1 1 220px}
+.ft-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}
+.ft-campo{display:flex;flex-direction:column;min-width:0}
+.ft-campo select,.ft-campo input{width:100%;box-sizing:border-box}
+.ft-campo .fl2{margin-bottom:4px}
+.ft-azz{justify-content:flex-end}
+.ft-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
+.ft-k{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;cursor:pointer;font:inherit;color:var(--tx);padding:12px 14px}
+.ft-k .lab{color:var(--tx3);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.ft-k b{font-size:19px;font-variant-numeric:tabular-nums}
+.ft-k .dl{color:var(--tx3);font-size:12px}
+.ft-k.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.ft-k-sc b{color:var(--bad)}
+.ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc)}
+.ft-sub{color:var(--tx3);font-size:12px}
+.ft-inl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--tx2)}
+.ft-msg{padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:12.5px;border:1px solid var(--line)}
+.ft-msg.ok{border-color:var(--ok);color:var(--ok)}
+.ft-msg.ko{border-color:var(--bad);color:var(--bad)}
+.ft-testa{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px;font-size:12.5px;color:var(--tx2)}
+.ft-az{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ft-card{padding-top:8px}
+.ft-th{background:none;border:0;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;padding:0}
+.ft-th:hover,.ft-th.on{color:var(--acc)}
+.ft-t td:first-child{min-width:200px}
+/* nove colonne: con il respiro standard (16px) l'ultima, «Apri», usciva dalla card a 1350px */
+.ft-t th,.ft-t td{padding-left:9px;padding-right:9px}
+.ft-t th:first-child,.ft-t td:first-child{padding-left:0}
+.ft-tit{display:flex;gap:9px;align-items:flex-start}
+.ft-tit input{margin-top:3px}
+.ft-tit .sm{display:block;color:var(--tx3);font-weight:400}
+.ft-forn{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--tx);cursor:pointer;text-align:left}
+.ft-forn:hover{color:var(--acc);text-decoration:underline}
+.ft-t tr.ft-on td{background:color-mix(in srgb,var(--acc) 12%,transparent)!important}
+.ft-st{background:none;border:0;padding:0;cursor:pointer;font:inherit}
+.ft-st:hover .pill{box-shadow:0 0 0 1px var(--acc)}
+.ft-ed{display:flex;flex-direction:column;gap:6px;align-items:flex-end;white-space:normal;min-width:220px}
+.ft-ed input[type=text]{width:100%;box-sizing:border-box}
+.ft-ed-b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ft-err{color:var(--bad);font-size:12px}
+.ft-xml{color:var(--tx3);font-size:11px;text-decoration:none}
+.ft-t td.ft-ap{padding-right:2px}
+.ft-xml:hover{color:var(--acc)}
+.ft-altre{margin-top:10px}
+@media(max-width:860px){
+  .ft-t td:first-child{min-width:0}
+  .ft-ed{align-items:stretch;min-width:0;width:100%}
+  .ft-ed-b{justify-content:flex-start}
+  .ft-griglia{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
 /* ---------------------------------------------------------- BENCHMARK (D-113)
    Una sezione sola in Alert prezzi: barra (le classi della scelta categorie dei Preventivi, D-110),
    riepilogo, categorie richiudibili e dentro le micro-categorie come righe di intestazione. */
@@ -1497,6 +1556,7 @@ header{margin-bottom:0;padding-bottom:12px}
 <section id="s-ce"></section>
 <section id="s-ricavi"></section>
 <section id="s-referenze"></section>
+<section id="s-fatture"></section>
 <section id="s-promemoria"></section>
 <section id="s-acquisti"></section>
 <section id="s-alert"></section>

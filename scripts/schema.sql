@@ -5,6 +5,7 @@
 --   fattura, riga, payload_cache  = CACHE. Si ricostruiscono dagli XML sul Pi.
 --   fattura_documento             = CACHE anch'essa: e' l'XML stesso (D-075).
 --   correzione                    = LAVORO UMANO. Non si ricostruisce da nulla.
+--   (e con lei le altre tabelle segnate INPUT UMANO qui sotto, fattura_pagamento compresa)
 -- Se questo database sparisce, si riesegue ingest+riclassifica+sync e torna identico,
 -- tranne `correzione`. Quella tabella e' l'unica cosa da salvare fuori dal DB.
 --
@@ -588,6 +589,22 @@ CREATE TABLE IF NOT EXISTS foodcost_benchmark (
   modificato_da text,
   PRIMARY KEY (tenant_id, gruppo),
   CHECK (fc > 0 AND fc <= 100)
+);
+
+-- FATTURA PAGATA (D-141): il segno «pagata» dell'archivio Fatture, messo a mano. Una riga = pagata
+-- (`pagata_il` e' il giorno del pagamento), nessuna riga = da pagare. `fonte` e' 'manuale' per tutte
+-- oggi: c'e' perche' un domani il pagamento potra' arrivare dalla banca, e allora si dovra' sapere chi
+-- l'ha detto. Niente FK verso `fattura`, come `fattura_documento`: `fattura` e' CACHE e si ricarica dal
+-- Pi, il segno di una persona non deve sparire con lei. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS fattura_pagamento (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id_sdi     text        NOT NULL,
+  pagata_il  date        NOT NULL,
+  nota       text,
+  fonte      text        NOT NULL DEFAULT 'manuale',
+  chi        text,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id_sdi)
 );
 
 COMMIT;

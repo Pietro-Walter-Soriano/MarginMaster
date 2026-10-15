@@ -3,10 +3,10 @@
 > Il *perché* sta in `DECISIONS.md` (140 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-15)
+- **D-141 Fatture:** scheda nuova (archivio di tutte le fatture da `/api/fatture`: ricerca anche nei prodotti, filtri, ordini, CSV, «📄 Apri» dall'XML) e segno «pagata» a mano in `fattura_pagamento` (permesso nuovo `pagamenti`, LV2/LV3 no di default). **🔴 Schema nuovo: sul Pi `pull` + `sync.js --schema --url=…`, poi redeploy** — fino ad allora il push resta fermo al 4/5.
 - **D-140:** «Unità di misura mancante» sul periodo, prodotti che aprono la scheda; il modulo Tracciabilità si chiama **HACCP** (chiave `tracciabilita` invariata).
 - **D-139:** il pezzo singolo è «UNITÀ» (non il PZ della fattura): «24 unità per PZ»; «in fattura» + «misurato in»; voci di «Peso da scegliere» senza righe e spesa.
-- **D-138:** cambiare periodo non chiude le tendine aperte né sposta lo scroll (`vistaPrima`/`vistaDopo` in views2, solo dalla barra del periodo).
-- **D-137:** «Peso da scegliere» segue il periodo della barra; prodotto cliccabile → scheda; «Salva»; niente «·»; pesi sempre in kg.
+- **D-137/138:** «Peso da scegliere» col periodo, prodotto → scheda, pesi in kg; cambiare periodo non chiude le tendine né sposta lo scroll.
 - **D-136:** il cibo si conta anche in PZ/LT (conteggi letti in descrizione, «PZ · 30 PZ per NR») o col peso scritto a mano (campo «A mano» in scheda e in «Peso da scegliere»; il «KG 🔒» non c'è più, resta l'avviso); «K2.5»/«2,5 K» = kg. Schema applicato dal Pi (`peso_manuale.a_unita`), online dal 14/10.
 - **D-135:** con la scheda aperta la barra del periodo sta sopra (`.mdz-scheda .perbar` z 9100) e si usa; pannello sotto `--sa-top`.
 - **D-134:** la scheda articolo resta aperta ai ridisegni (benchmark salvato/cancellato, periodo, unità): `MEDUZA_RIAPRI_SCHEDA` alla fine di `render()`; si chiude con ✕/Esc; benchmark vuoto = torna l'automatico.
@@ -35,7 +35,7 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web.
-- **Non rigenerabile (input umano): `correzione`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `audit`.**
+- **Non rigenerabile (input umano): `correzione`, `fattura_pagamento`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `audit`.**
 - Unità della riga: fattura → a mano (D-093) / gruppo (D-097) → KG col peso (D-114) o PZ/LT scelti (D-136, `kgU` = fattore), tutto alla lettura nel client; la fattura resta su `umFatt`/`qtyFatt`/`umConv`.
 - Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto. Periodi: i giorni li conta solo `perGg()`.
 - Classificazione: macro › categoria › sottocategoria › gruppo › zona › referenza. Decide `priorita`. Zona a mano vince.

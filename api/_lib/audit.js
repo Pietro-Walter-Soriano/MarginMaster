@@ -94,6 +94,24 @@ async function scrivi(cli, tenant, sess, { azione, entita, chiave, etichetta, ca
       campi ? JSON.stringify(campi) : null]);
 }
 
+/** Come `scrivi`, ma N righe in UNA INSERT (D-141: cento fatture segnate pagate con un clic sono
+ *  cento righe di traccia, e cento giri fino a Neon non stanno nei 20 s di una funzione). Stessa
+ *  regola: stesso client della transazione, nessun errore ingoiato. */
+async function scriviMolte(cli, tenant, sess, voci) {
+  if (!voci.length) return;
+  const c = chiDa(sess);
+  const par = [], val = [];
+  for (const v of voci) {
+    const b = par.length;
+    par.push(tenant, c.chi, c.fonte, c.livello, v.azione, v.entita, String(v.chiave),
+      v.etichetta == null ? null : String(v.etichetta).slice(0, 300), v.campi ? JSON.stringify(v.campi) : null);
+    val.push(`($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}::smallint, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8}, $${b + 9}::jsonb)`);
+  }
+  await cli.query(
+    `INSERT INTO audit (tenant_id, chi, fonte, livello, azione, entita, chiave, etichetta, campi)
+     VALUES ${val.join(", ")}`, par);
+}
+
 /** Le ultime righe di traccia di una cosa precisa (per il pannello "storico"). */
 async function storico(db, tenant, entita, chiave, limite) {
   const r = await db.query(
@@ -120,4 +138,4 @@ async function ultime(db, tenant, { limite, entita, chi } = {}) {
   return r.rows;
 }
 
-module.exports = { SEGRETI, MAX_VAL, taglia, delta, norm, uguali, chiDa, scrivi, storico, ultime };
+module.exports = { SEGRETI, MAX_VAL, taglia, delta, norm, uguali, chiDa, scrivi, scriviMolte, storico, ultime };

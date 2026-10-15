@@ -483,6 +483,8 @@ async function modoLocale() {
       ["GET", "/api/foodcost", undefined, "foodcost"],
       ["POST", "/api/foodcost", { azione: "salva", nome: "Margherita" }, "foodcost"],
       ["DELETE", "/api/foodcost?id=1", undefined, "foodcost"],
+      ["GET", "/api/fatture", undefined, "contabili"],
+      ["POST", "/api/fatture", { pagate: [{ sdi: "1", il: null }] }, "pagamenti"],
       ["GET", "/api/accessi", undefined, "accessi"],
     ];
     async function matrice(chi, cookie, perm) {

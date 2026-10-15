@@ -193,6 +193,8 @@ const TABS = [
   ["ce", "Conto economico", "s-ce"],
   ["ricavi", "Ricavi e sala", "s-ricavi"],
   ["referenze", "Articoli", "s-referenze"],
+  /* Fatture (D-141): l'archivio delle fatture, coi dati propri da /api/fatture. */
+  ["fatture", "Fatture", "s-fatture"],
   ["alert", "Alert prezzi", "s-alert"],
   /* Preventivi (D-108): richieste di prezzo ad altri fornitori, con un permesso proprio. */
   ["preventivi", "Preventivi", "s-preventivi"],
@@ -222,7 +224,7 @@ const TABS = [
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
   ["Panoramica", ["cockpit", "overview", "ce", "ricavi"]],
-  ["Acquisti e prezzi", ["referenze", "alert", "preventivi", "acquisti", "costi"]],
+  ["Acquisti e prezzi", ["referenze", "fatture", "alert", "preventivi", "acquisti", "costi"]],
   ["Cucina e magazzino", ["magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
@@ -236,6 +238,7 @@ const DOMANDA = {
   ce: "Il conto economico del periodo scelto.",
   ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
   referenze: "Cosa compri e quanto spendi, dalla macro-categoria al singolo articolo.",
+  fatture: "Tutte le fatture ricevute: cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",
   preventivi: "Chiedi prezzi ad altri fornitori e confrontali con quelli che paghi.",
   acquisti: "Spesa per prodotto, fornitore e categoria, contro il periodo precedente.",

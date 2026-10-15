@@ -49,6 +49,11 @@ const CATALOGO = [
     desc: "Creare, modificare, importare e cancellare le distinte base dei piatti e vederne il "
       + "costo dai prezzi pagati (Food cost).",
     dipende: "contabili" },
+  /* D-141: le fatture si VEDONO con i contabili (sono la stessa fonte); segnarle pagate cambia
+     lo stato che leggono tutti, quindi e' un permesso a parte, come i benchmark. */
+  { id: "pagamenti", nome: "Fatture — segnare pagate",
+    desc: "Segnare una fattura pagata (con la data) o di nuovo da pagare, nell'archivio Fatture.",
+    dipende: "contabili" },
   { id: "tracciabilita", nome: "Tracciabilità — vedere",
     desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",
     dipende: null },
@@ -64,10 +69,11 @@ const LIVELLI_STAFF = [2, 3];
  * cucina: tracciabilita' completa, niente contabilita'. I preventivi (D-108) vanno con chi fa
  * gli acquisti in ufficio: il LV2 si', la cucina no. Il food cost (D-118) legge i prezzi pagati,
  * quindi va con i contabili: il LV2 si', la cucina no finche' il dirigente non lo apre. I totali per
- * categoria (D-129) partono mascherati: li apre il dirigente. */
+ * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
+ * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 function tutti() {
