@@ -1212,13 +1212,14 @@ function pesoDaScegliere(w) {
    le basta `haSenzaUnita`, che si ferma alla prima. */
 const _umDaElencare = r => r.umFatt !== undefined && !r.umGruppo && !!(r.descrizione || r.prodotto)
   && MACRO_FB.indexOf(macroDiCat(r.categoria)) >= 0;
-function haSenzaUnita() {
-  for (const r of _RIGHE) if (_umDaElencare(r)) return true;
+/* D-140: sul periodo `w` della barra, come «Peso da scegliere» (D-137); senza `w`, tutte le fatture */
+function haSenzaUnita(w) {
+  for (const r of (w ? righeIn(w) : _RIGHE)) if (_umDaElencare(r)) return true;
   return false;
 }
-function senzaUnita() {
+function senzaUnita(w) {
   const m = new Map();
-  for (const r of _RIGHE) {
+  for (const r of (w ? righeIn(w) : _RIGHE)) {
     if (!_umDaElencare(r)) continue;
     const desc = r.descrizione || r.prodotto;
     const k = urChiave(desc, r.fornitore);

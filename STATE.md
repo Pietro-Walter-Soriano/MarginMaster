@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (139 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (140 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
-## Stato (2026-10-14)
+## Stato (2026-10-15)
+- **D-140:** «Unità di misura mancante» sul periodo, prodotti che aprono la scheda; il modulo Tracciabilità si chiama **HACCP** (chiave `tracciabilita` invariata).
 - **D-139:** il pezzo singolo è «UNITÀ» (non il PZ della fattura): «24 unità per PZ»; «in fattura» + «misurato in»; voci di «Peso da scegliere» senza righe e spesa.
 - **D-138:** cambiare periodo non chiude le tendine aperte né sposta lo scroll (`vistaPrima`/`vistaDopo` in views2, solo dalla barra del periodo).
 - **D-137:** «Peso da scegliere» segue il periodo della barra; prodotto cliccabile → scheda; «Salva»; niente «·»; pesi sempre in kg.

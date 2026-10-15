@@ -586,7 +586,7 @@ function formScheda(id) {
   var errForm = s.erroreForm || null;
 
   var h = "<div class='sh'>" + (!SCRIVE ? "Scheda (sola lettura)" : id ? "Modifica scheda" : "Nuova scheda")
-    + "<span class='mod'>Tracciabilità</span></div>";
+    + "<span class='mod'>HACCP</span></div>";
 
   if (caricando) return h + spinner();
   if (errForm) return h + erroreHtml(errForm);

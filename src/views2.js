@@ -202,7 +202,8 @@ const TABS = [
   ["budget", "Budget", "s-budget"],
   ["stress", "Stress test", "s-stress"],
   /* Tracciabilità: non dipende dal payload contabile, gestisce i propri dati via API. */
-  ["tracciabilita", "Tracciabilit\u00e0", "s-tracciabilita"],
+  /* il modulo si chiama HACCP (D-140, richiesta del cliente); la chiave resta «tracciabilita» */
+  ["tracciabilita", "HACCP", "s-tracciabilita"],
   /* Promemoria (09/10, richiesta del cliente): dopo Tracciabilita', senza emoji nel nome. */
   ["promemoria", "Promemoria", "s-promemoria"],
   /* Sezioni in lavorazione: spostate alla fine */

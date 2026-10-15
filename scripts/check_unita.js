@@ -47,7 +47,7 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(10, "MELE GOLDEN", "N/D", 20, 40);
   compra(5, "mele  golden", "", 10, 22, "Prova Unita S.R.L.");   // stessa voce, scritta in un altro modo
   compra(4, "PERE ABATE", "ND", 6, 18);
-  compra(800, "ARANCE TAROCCO", null, 30, 45);                       // fuori da qualunque periodo breve
+  compra(200, "ARANCE TAROCCO", null, 30, 45);                       // fuori dal trimestre, dentro i 12 mesi
   compra(3, "MELE GOLDEN", "KG", 15, 33);                            // ha l'unita': non si tocca
   compra(6, "BICCHIERI CARTA", "N/D", 100, 12, null, "Materiali");   // non e' food & beverage
   compra(7, "RIGA MISTERIOSA", "N/D", 1, 9, null, "Non classificato");
@@ -97,14 +97,33 @@ w.addEventListener("load", async () => {
   s0.open = true;
   await dopo(30);
   const r0 = righe().map(txt);
-  ok(r0.length === 3, "tre voci: mele (due scritture, una voce), pere, arance (" + r0.length + ")");
+  ok(r0.length === 2, "due voci: mele (due scritture, una voce), pere (" + r0.length + ")");
   ok(r0.some(t => /MELE GOLDEN/.test(t) && /2 righe/.test(t)), "le mele scritte in due modi sono UNA voce con 2 righe");
-  ok(r0.some(t => /ARANCE TAROCCO/.test(t)), "anche la fattura fuori dal periodo: l'elenco e' su tutte le fatture");
+  ok(!r0.some(t => /ARANCE TAROCCO/.test(t)) && /trimestre: 2 da scegliere/.test(txt(s0.querySelector("summary"))),
+    "D-140: l'elenco segue il periodo della barra (trimestre): le arance di 200 giorni fa non ci sono");
+  const apriVero = w.MEDUZA_APRI_ARTICOLO, aperti = [];
+  w.MEDUZA_APRI_ARTICOLO = q => { aperti.push(q); return apriVero(q); };
+  const bPere = [...s0.querySelectorAll("button[data-ui-apri]")].find(b => /PERE ABATE/.test(txt(b)));
+  if (bPere) bPere.click();
+  w.MEDUZA_APRI_ARTICOLO = apriVero;
+  const sch = D.getElementById("mdz-scheda-art-inner");
+  ok(bPere && aperti.length === 1 && aperti[0].prodotto === "PERE ABATE" && sch && /PERE ABATE/.test(txt(sch)),
+    "D-140: le pere nell'elenco si cliccano e aprono la loro scheda");
+  const chiudi = sch && D.querySelector("[data-sa-chiudi], .sa-x");
+  if (chiudi) chiudi.click();
+  for (let p = s0; p; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+  D.querySelector("#per button[data-k='365']").click();
+  await dopo(60);
+  ok(sub() && sub().open && /12 mesi: 3 da scegliere/.test(txt(sub().querySelector("summary"))) && righe().some(tr => /ARANCE TAROCCO/.test(txt(tr))),
+    "D-140: scelto «12 mesi» l'elenco si aggiorna da solo (arance comprese) e resta aperto");
+  D.querySelector("#per button[data-k='90']").click();
+  await dopo(60);
+  ok(sub() && sub().open && /trimestre: 2 da scegliere/.test(txt(sub().querySelector("summary"))), "...e tornato al trimestre resta aperto, con due voci");
   ok(!r0.some(t => /BICCHIERI|MISTERIOSA/.test(t)), "solo food & beverage: fuori i materiali e i non classificati");
   const polpo = w.MEDUZA.righeIn({ from: "0000-01-01", to: "9999-12-31" }).find(r => r.prodotto === "POLPO VERACE");
   ok(polpo && polpo.unita === "KG" && polpo.umFatt === "N/D" && !polpo.umMan && !r0.some(t => /POLPO/.test(t)),
     "il polpo senza unita' e' in KG da solo, e non sta nell'elenco da scegliere");
-  ok(/3 da scegliere/.test(txt(s0.querySelector("summary"))), "il titolo dice quante ne restano da scegliere");
+  ok(/2 da scegliere/.test(txt(sub().querySelector("summary"))), "il titolo dice quante ne restano da scegliere");
   const tend = righe()[0].querySelector("select[data-ui]");
   const opz = [...tend.options].map(o => o.value);
   ok(opz[0] === "" && opz.slice(1, 6).join() === "KG,LT,PZ,NR,CT", "la tendina: «scegli», poi KG LT PZ NR CT (" + opz.slice(0, 7).join() + ")");
@@ -126,7 +145,7 @@ w.addEventListener("load", async () => {
   ok(w.MEDUZA.umNorm(w.MEDUZA.righeIn({ from: "0000-01-01", to: "9999-12-31" }).find(r => r.prodotto === "PERE ABATE").unita) === w.MEDUZA.UM_ND,
     "le pere, non scelte, restano senza unita'");
   ok(sub() && sub().open, "dopo il salvataggio l'elenco si riapre da solo");
-  ok(/2 da scegliere · 1 assegnate a mano/.test(txt(sub().querySelector("summary"))), "il titolo si aggiorna: 2 da scegliere, 1 a mano");
+  ok(/1 da scegliere, 1 assegnate a mano/.test(txt(sub().querySelector("summary"))), "il titolo si aggiorna: 1 da scegliere, 1 a mano");
   const t2 = righe().find(tr => /MELE GOLDEN/.test(txt(tr))).querySelector("select[data-ui]");
   ok(t2.value === "KG" && [...t2.options].some(o => /Togli/.test(o.textContent)), "la voce assegnata mostra KG e si puo' togliere");
   ok(testaMacro() === mPrima && testaFrutta() === fPrima, "i totali di Non classificato e di Ortofrutta non si muovono");
@@ -134,7 +153,7 @@ w.addEventListener("load", async () => {
 
   t2.value = "__togli__"; t2.dispatchEvent(new w.Event("change", { bubbles: true }));
   await dopo(60);
-  ok(inviati[1] && inviati[1].unita_man[0].unita === null && /3 da scegliere/.test(txt(sub().querySelector("summary"))),
+  ok(inviati[1] && inviati[1].unita_man[0].unita === null && /2 da scegliere/.test(txt(sub().querySelector("summary"))),
     "«Togli» manda unita' null e le mele tornano da scegliere");
   const R2 = w.MEDUZA.righeIn({ from: "0000-01-01", to: "9999-12-31" }).filter(r => /^mele\s+golden$/i.test(r.prodotto));
   ok(R2.filter(r => r.unita === "KG").length === 1 && !R2.some(r => r.umMan), "e le loro righe tornano come in fattura");

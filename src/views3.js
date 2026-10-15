@@ -145,7 +145,18 @@ function riapriZona(card) {
    sottocategoria che resta quasi sempre chiusa. */
 const SUB_UM = "Unità di misura mancante";
 const UM_TOGLI = "__togli__";
+/* Il periodo della barra in parole: «trimestre», «7 giorni», o le due date dell'intervallo */
+const perLab = () => M.getCustom() ? dIT(M.getCustom().from) + " → " + dIT(M.getCustom().to)
+  : ((M.PERIODI.find(p => p.k === M.getPer()) || {}).lab || "periodo scelto").toLowerCase();
 function agganciaUnita(card, coppie) {
+  /* il prodotto apre la sua scheda (D-140): per nome dell'articolo, se no per descrizione */
+  card.addEventListener("click", function (e) {
+    const b = e.target.closest && e.target.closest("button[data-ui-apri]");
+    const x = b && coppie[+b.dataset.uiApri];
+    if (!x) return;
+    if (!window.MEDUZA_APRI_ARTICOLO({ prodotto: x.prodotto, fornitore: x.fornitore }))
+      window.MEDUZA_APRI_ARTICOLO({ prodotto: x.descrizione, fornitore: x.fornitore });
+  });
   /* "toggle" non risale: si ascolta in cattura. Copre anche l'apertura dalla tendina delle categorie. */
   card.addEventListener("toggle", function (e) {
     const d = e.target;
@@ -192,7 +203,7 @@ function blocUnita(c) {
   return "<details data-sub='" + esc(SUB_UM) + "' data-sub-cat='Non classificato' data-sub-um style='margin:8px 0 0 6px'>"
     + "<summary class='mt mt-s' style='font-size:13px'>"
     + "<span>📏 " + esc(SUB_UM) + "<span class='hint' data-um-conto style='margin:0 0 0 8px;display:inline'>"
-    + "food &amp; beverage · si carica all'apertura</span></span>"
+    + "food &amp; beverage, si carica all'apertura</span></span>"
     + "<span class='hint' data-um-spesa style='display:inline;margin:0'></span></summary>"
     + "<div data-um-corpo></div></details>";
 }
@@ -204,17 +215,20 @@ function caricaUnita(card, coppie) {
   if (!corpo || corpo.dataset.fatto) return;
   corpo.dataset.fatto = "1";
   coppie.length = 0;
-  const lista = M.senzaUnita();
+  /* il periodo della barra (D-140): cambiarlo aggiorna l'elenco e lo lascia aperto (D-138) */
+  const lista = M.senzaUnita(M.range(0));
   const scelte = M.unitaScelte();
   const daFare = lista.filter(x => x.unita == null), fatte = lista.filter(x => x.unita != null);
   const riga = x => {
     const i = coppie.length;
-    coppie.push({ descrizione: x.descrizione, fornitore: x.fornitore });
+    coppie.push({ descrizione: x.descrizione, fornitore: x.fornitore, prodotto: x.prodotto });
     const opz = (x.unita == null ? "<option value=''>— scegli —</option>" : "")
       + scelte.concat(x.unita != null && scelte.indexOf(x.unita) < 0 ? [x.unita] : [])
         .map(u => "<option value='" + esc(u) + "'" + (u === x.unita ? " selected" : "") + ">" + esc(u) + "</option>").join("")
       + (x.unita == null ? "" : "<option value='" + UM_TOGLI + "'>Togli: torna senza unità</option>");
-    return { c: [esc(x.descrizione), esc(x.fornitore || "n/d"),
+    /* la descrizione apre la scheda dell'articolo (D-140), come in «Peso da scegliere» */
+    return { c: ["<button type='button' class='sa-link' data-ui-apri='" + i + "' title='Apri la scheda dell’articolo'>"
+      + esc(x.descrizione) + " ↗</button>", esc(x.fornitore || "n/d"),
       "<span class='p sm'>" + esc((M.emoCat(x.categoria) ? M.emoCat(x.categoria) + " " : "") + x.categoria
         + (x.sottocategoria ? " › " + x.sottocategoria : "")) + "</span>",
       num(x.n) + " rig" + (x.n === 1 ? "a" : "he") + " · qtà " + M.nfmt(x.qty, 0, 2)
@@ -224,12 +238,12 @@ function caricaUnita(card, coppie) {
         + " <span class='p sm' data-ui-st></span>"] };
   };
   const testa = ["Descrizione in fattura", "Fornitore", "Categoria", "Righe · quantità · spesa", "Unità"];
-  d.querySelector("[data-um-conto]").textContent = "food & beverage · " + num(daFare.length) + " da scegliere"
-    + (fatte.length ? " · " + num(fatte.length) + " assegnate a mano" : "");
+  d.querySelector("[data-um-conto]").textContent = "food & beverage, " + perLab() + ": " + num(daFare.length) + " da scegliere"
+    + (fatte.length ? ", " + num(fatte.length) + " assegnate a mano" : "");
   d.querySelector("[data-um-spesa]").textContent = eur(lista.reduce((t, x) => t + x.tot, 0))
-    + " · già contati nelle loro categorie";
+    + " già contati nelle loro categorie";
   corpo.innerHTML = "<div class='hint' style='margin:10px 0 4px'>Prodotti food &amp; beverage la cui fattura non dice "
-    + "l'unità di misura (vuota o «N/D»), su tutte le fatture. Scegli in che cosa è contata la quantità: la scelta "
+    + "l'unità di misura (vuota o «N/D»), nel periodo scelto (" + esc(perLab()) + ", si cambia dalla barra in alto). Scegli in che cosa è contata la quantità: la scelta "
     + "vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore, e i prezzi di quelle "
     + "righe diventano €/unità scelta. Le righe che un'unità ce l'hanno non si toccano.</div>"
     + (daFare.length ? tbl(testa, daFare.map(riga)) : "<div class='hint'>Nessuna da scegliere.</div>")
@@ -423,8 +437,7 @@ function caricaPeso(card, coppie) {
   /* la data dell'ultimo acquisto (D-137), le righe e la spesa (D-139) non ci sono: si leggono aprendo la scheda */
   const voce = x => pkRiga(x, coppie.indexOf(x), [esc((M.emoCat(x.categoria) ? M.emoCat(x.categoria) + " " : "")
     + (x.categoria || "") + (x.sottocategoria ? " › " + x.sottocategoria : ""))], true);
-  const per = M.getCustom() ? dIT(M.getCustom().from) + " → " + dIT(M.getCustom().to)
-    : ((M.PERIODI.find(p => p.k === M.getPer()) || {}).lab || "periodo scelto").toLowerCase();
+  const per = perLab();
   d.querySelector("[data-pk-conto]").textContent = "food, " + per + ": " + num(daFare.length) + " da scegliere"
     + (fatte.length ? ", " + num(fatte.length) + " scelti a mano" : "");
   d.querySelector("[data-pk-spesa]").textContent = eur(lista.reduce((t, x) => t + x.tot, 0)) + " già contati nelle loro categorie";
@@ -497,7 +510,7 @@ function merceoBlock(r) {
   const coppieZona = [];
   /* ...e quelle con una tendina dell'unita' di misura (D-093) */
   const coppieUnita = [];
-  const senzaUm = M.haSenzaUnita ? M.haSenzaUnita() : false;
+  const senzaUm = M.haSenzaUnita ? M.haSenzaUnita(r) : false;
   /* ...e i cibi col peso da scegliere (D-114) */
   const coppiePk = [];
   const pesoDaFare = M.haPesoDaScegliere ? M.haPesoDaScegliere(r) : false;
