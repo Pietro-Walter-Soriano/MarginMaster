@@ -402,23 +402,332 @@
         "gruppo": "Gambero rosso",
         "emoji": "🦐",
         "any": [
-          "GAMBERO ROSSO",
-          "GAMBERI ROSSI",
-          "GAMB ROSSO",
+          "GAMBER*",
+          "GAMB",
           "ARISTAEOMORPHA",
           "ARISTOMORPHA"
-        ]
+        ],
+        "gruppi": [
+          [
+            "ROSSO",
+            "ROSSI",
+            "ROSSA",
+            "ROSSE",
+            "RED",
+            "ARISTAEOMORPHA",
+            "ARISTOMORPHA"
+          ]
+        ],
+        "gruppi_perche": "D-143: una parola di gambero E una di rosso, in qualunque punto e in ogni forma (GAMBERI ROSSI, GAMB. ROSSO, RED). Prima serviva la frase esatta GAMBERO ROSSO.",
+        "zone": [
+          {
+            "zona": "Argentina",
+            "any": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
+            ]
+          },
+          {
+            "zona": "Mediterraneo",
+            "any": [
+              "MEDITERRANE*",
+              "MED",
+              "ARA",
+              "FAO 37",
+              "FAO37*",
+              "MAZARA",
+              "SICILIA*",
+              "SICILIAN*",
+              "NOSTRAN*",
+              "ADRIATIC*",
+              "TIRREN*",
+              "IONIO"
+            ]
+          },
+          {
+            "zona": "Mozambico",
+            "any": [
+              "MOZAMBIC*",
+              "MOCAMBIC*",
+              "MOZAMBIQUE"
+            ]
+          },
+          {
+            "zona": "Madagascar",
+            "any": [
+              "MADAGASCAR"
+            ]
+          },
+          {
+            "zona": "Groenlandia",
+            "any": [
+              "GROENLAND*",
+              "GREENLAND"
+            ]
+          },
+          {
+            "zona": "Atlantico",
+            "any": [
+              "ATLANTIC*"
+            ]
+          },
+          {
+            "zona": "India",
+            "any": [
+              "INDIA",
+              "INDIANO"
+            ]
+          },
+          {
+            "zona": "Vietnam",
+            "any": [
+              "VIETNAM"
+            ]
+          },
+          {
+            "zona": "Thailandia",
+            "any": [
+              "THAILAND*",
+              "TAILAND*"
+            ]
+          },
+          {
+            "zona": "Indonesia",
+            "any": [
+              "INDONESIA"
+            ]
+          },
+          {
+            "zona": "Ecuador",
+            "any": [
+              "ECUADOR"
+            ]
+          }
+        ],
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
       },
       {
         "sotto": "Crostacei",
-        "gruppo": "Gambero argentino",
+        "gruppo": "Gambero rosa",
         "emoji": "🦐",
         "any": [
-          "GAMBERO ARGENTINO",
-          "GAMBERI ARGENTINI",
-          "GAMB ARGENTINO",
-          "PLEOTICUS"
-        ]
+          "GAMBER*",
+          "GAMB",
+          "PARAPENEUS",
+          "PARAPENAEUS"
+        ],
+        "gruppi": [
+          [
+            "ROSA",
+            "ROSE",
+            "PINK",
+            "PARAPENEUS",
+            "PARAPENAEUS"
+          ]
+        ],
+        "gruppi_perche": "D-143: gambero E rosa (Parapenaeus longirostris).",
+        "zone": [
+          {
+            "zona": "Argentina",
+            "any": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
+            ]
+          },
+          {
+            "zona": "Mediterraneo",
+            "any": [
+              "MEDITERRANE*",
+              "MED",
+              "ARA",
+              "FAO 37",
+              "FAO37*",
+              "MAZARA",
+              "SICILIA*",
+              "SICILIAN*",
+              "NOSTRAN*",
+              "ADRIATIC*",
+              "TIRREN*",
+              "IONIO"
+            ]
+          },
+          {
+            "zona": "Mozambico",
+            "any": [
+              "MOZAMBIC*",
+              "MOCAMBIC*",
+              "MOZAMBIQUE"
+            ]
+          },
+          {
+            "zona": "Madagascar",
+            "any": [
+              "MADAGASCAR"
+            ]
+          },
+          {
+            "zona": "Groenlandia",
+            "any": [
+              "GROENLAND*",
+              "GREENLAND"
+            ]
+          },
+          {
+            "zona": "Atlantico",
+            "any": [
+              "ATLANTIC*"
+            ]
+          },
+          {
+            "zona": "India",
+            "any": [
+              "INDIA",
+              "INDIANO"
+            ]
+          },
+          {
+            "zona": "Vietnam",
+            "any": [
+              "VIETNAM"
+            ]
+          },
+          {
+            "zona": "Thailandia",
+            "any": [
+              "THAILAND*",
+              "TAILAND*"
+            ]
+          },
+          {
+            "zona": "Indonesia",
+            "any": [
+              "INDONESIA"
+            ]
+          },
+          {
+            "zona": "Ecuador",
+            "any": [
+              "ECUADOR"
+            ]
+          }
+        ],
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
+      },
+      {
+        "sotto": "Crostacei",
+        "gruppo": "Gambero viola",
+        "emoji": "🦐",
+        "any": [
+          "GAMBER*",
+          "GAMB",
+          "ARISTEUS"
+        ],
+        "gruppi": [
+          [
+            "VIOLA",
+            "VIOLE",
+            "VIOLETTO",
+            "VIOLETTI",
+            "PURPLE",
+            "ARISTEUS"
+          ]
+        ],
+        "gruppi_perche": "D-143: gambero E viola (Aristeus antennatus).",
+        "zone": [
+          {
+            "zona": "Argentina",
+            "any": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
+            ]
+          },
+          {
+            "zona": "Mediterraneo",
+            "any": [
+              "MEDITERRANE*",
+              "MED",
+              "ARA",
+              "FAO 37",
+              "FAO37*",
+              "MAZARA",
+              "SICILIA*",
+              "SICILIAN*",
+              "NOSTRAN*",
+              "ADRIATIC*",
+              "TIRREN*",
+              "IONIO"
+            ]
+          },
+          {
+            "zona": "Mozambico",
+            "any": [
+              "MOZAMBIC*",
+              "MOCAMBIC*",
+              "MOZAMBIQUE"
+            ]
+          },
+          {
+            "zona": "Madagascar",
+            "any": [
+              "MADAGASCAR"
+            ]
+          },
+          {
+            "zona": "Groenlandia",
+            "any": [
+              "GROENLAND*",
+              "GREENLAND"
+            ]
+          },
+          {
+            "zona": "Atlantico",
+            "any": [
+              "ATLANTIC*"
+            ]
+          },
+          {
+            "zona": "India",
+            "any": [
+              "INDIA",
+              "INDIANO"
+            ]
+          },
+          {
+            "zona": "Vietnam",
+            "any": [
+              "VIETNAM"
+            ]
+          },
+          {
+            "zona": "Thailandia",
+            "any": [
+              "THAILAND*",
+              "TAILAND*"
+            ]
+          },
+          {
+            "zona": "Indonesia",
+            "any": [
+              "INDONESIA"
+            ]
+          },
+          {
+            "zona": "Ecuador",
+            "any": [
+              "ECUADOR"
+            ]
+          }
+        ],
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
       },
       {
         "sotto": "Crostacei",
@@ -427,8 +736,97 @@
         "any": [
           "GAMBER*",
           "GAMB",
-          "PARAPENEUS"
-        ]
+          "PLEOTICUS"
+        ],
+        "zone": [
+          {
+            "zona": "Argentina",
+            "any": [
+              "ARGENTIN*",
+              "ARG",
+              "AR",
+              "PLEOTICUS",
+              "MUELLERI"
+            ]
+          },
+          {
+            "zona": "Mediterraneo",
+            "any": [
+              "MEDITERRANE*",
+              "MED",
+              "ARA",
+              "FAO 37",
+              "FAO37*",
+              "MAZARA",
+              "SICILIA*",
+              "SICILIAN*",
+              "NOSTRAN*",
+              "ADRIATIC*",
+              "TIRREN*",
+              "IONIO"
+            ]
+          },
+          {
+            "zona": "Mozambico",
+            "any": [
+              "MOZAMBIC*",
+              "MOCAMBIC*",
+              "MOZAMBIQUE"
+            ]
+          },
+          {
+            "zona": "Madagascar",
+            "any": [
+              "MADAGASCAR"
+            ]
+          },
+          {
+            "zona": "Groenlandia",
+            "any": [
+              "GROENLAND*",
+              "GREENLAND"
+            ]
+          },
+          {
+            "zona": "Atlantico",
+            "any": [
+              "ATLANTIC*"
+            ]
+          },
+          {
+            "zona": "India",
+            "any": [
+              "INDIA",
+              "INDIANO"
+            ]
+          },
+          {
+            "zona": "Vietnam",
+            "any": [
+              "VIETNAM"
+            ]
+          },
+          {
+            "zona": "Thailandia",
+            "any": [
+              "THAILAND*",
+              "TAILAND*"
+            ]
+          },
+          {
+            "zona": "Indonesia",
+            "any": [
+              "INDONESIA"
+            ]
+          },
+          {
+            "zona": "Ecuador",
+            "any": [
+              "ECUADOR"
+            ]
+          }
+        ],
+        "zone_perche": "Richiesta del cliente, 15/10 (D-143): i gamberi, rossi e normali, divisi per zona, senza rigidita' sulle sigle. ARG/AR (\"arg.\", \"ar.\") e PLEOTICUS = Argentina; ARA (codice FAO di Aristeus antennatus) = Mediterraneo, con MED, FAO 37, Mazara, Sicilia, nostrano, Adriatico, Tirreno, Ionio. Le altre zone sono le origini usuali del gambero. Valgono per tutti e quattro i gruppi: il colore e la zona sono due domande diverse (il rosso argentino esiste)."
       },
       {
         "sotto": "Crostacei",

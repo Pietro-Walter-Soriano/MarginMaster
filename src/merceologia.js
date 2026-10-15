@@ -222,7 +222,10 @@
       else viste.add(R.sotto);
       if (!R.gruppo) err.push(dove + ": manca `gruppo`");
       if (!R.emoji) err.push(dove + ": manca `emoji`");
-      const liste = [].concat(R.any || [], R.non || []);
+      if ("gruppi" in R && !(Array.isArray(R.gruppi) && R.gruppi.length
+        && R.gruppi.every(g => Array.isArray(g) && g.length)))
+        err.push(dove + ": `gruppi` deve essere un elenco di elenchi di token non vuoti");
+      const liste = [].concat(R.any || [], R.non || [], ...(Array.isArray(R.gruppi) ? R.gruppi : []));
       if (!(R.any && R.any.length)) err.push(dove + ": nessun token `any`");
       liste.forEach(t => {
         const g = String(t == null ? "" : t).trim();
@@ -733,7 +736,10 @@
     for (let i = 0; i < lista.length; i++) {
       const R = lista[i];
       if (R.non && R.non.some(t => agganciaToken(n, parole, t))) continue;
-      if (R.any.some(t => agganciaToken(n, parole, t)))
+      /* `gruppi` come nelle regole L0 (D-143): ogni elenco deve agganciare, oltre ad `any`. Gambero
+         rosso = una parola di gambero E una di rosso (ROSSO, ROSSI, RED…), in qualunque punto. */
+      if (R.any.some(t => agganciaToken(n, parole, t))
+        && !(R.gruppi && !R.gruppi.every(g => g.some(t => agganciaToken(n, parole, t)))))
         return Object.assign({ ok: true, gruppo: R.gruppo, emoji: R.emoji, regola: i + 1, motivo: null },
           zonaDi(n, parole, R, idx.zonaFallback));
     }

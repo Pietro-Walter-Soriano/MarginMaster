@@ -881,7 +881,7 @@ const CASI_G = [
   ["POLPO SENEGAL T6(0.8/1.2)EL DIABL S **OCTOPUS VULGARIS", "Molluschi cefalopodi", "Polpo"],
   ["CALAMARO PUL INDIA U/10 IQF GR800SG **UROTEUTHIS DUVACELI", "Molluschi cefalopodi", "Calamaro"],
   ["SEPPIA PULITA CONGELATA 100/200 IQF (CTC) - 5 KG", "Molluschi cefalopodi", "Seppia"],
-  ["GAMBERO ARGENTINO DEVENATO SGUSCIATO 10/20 6X800GR", "Crostacei", "Gambero argentino"],
+  ["GAMBERO ARGENTINO DEVENATO SGUSCIATO 10/20 6X800GR", "Crostacei", "Gambero"],
   ["MAZZANCOLLA TROP. SGUSC. 26/30 ALL.ECUADOR", "Crostacei", "Mazzancolla"],
   ["SCAMPI 10/15  PORCUPINE", "Crostacei", "Scampi"],
   ["COZZE NERE // COZZE NERE", "Molluschi bivalvi", "Cozze e mitili"],
@@ -1268,6 +1268,23 @@ if (G) {
     ["POLPO EL DIABLO (0,8/1,2KG)VASCH SG **OCTOPUS VULGARIS", "Polpo", ZF],
     /* FAO 34 copre Senegal, Mauritania e Marocco insieme: non e' una zona */
     ["POLPO FAO34 800/1200 IQF 1X10KG OCTOPUS VULGARIS (OCC)", "Polpo", ZF],
+    /* D-143 (15/10): gamberi per colore e per zona, sigle comprese. «arg.»/«ar.» = Argentina, ARA = Mediterraneo;
+       il colore in qualunque punto e forma (ROSSI, RED); l'argentino senza colore e' un Gambero dell'Argentina. */
+    ["GAMBERO ARGENTINO DEVENATO SGUSCIATO 10/20 6X800GR", "Gambero", "Argentina"],
+    ["GAMB. ARG. L2 2KG", "Gambero", "Argentina"],
+    ["GAMBERI AR. 20/30", "Gambero", "Argentina"],
+    ["GAMBERO ROSSO ARA 1A", "Gambero rosso", "Mediterraneo"],
+    ["GAMBERI ROSSI MAZARA", "Gambero rosso", "Mediterraneo"],
+    ["GAMBERONI RED ARGENTINA", "Gambero rosso", "Argentina"],
+    ["GAMBERO ARGENTINO ROSSO", "Gambero rosso", "Argentina"],
+    ["GAMB.ROSSO MEDITERRANEO", "Gambero rosso", "Mediterraneo"],
+    ["GAMBERO ROSA MED", "Gambero rosa", "Mediterraneo"],
+    ["GAMBERI VIOLA SICILIA", "Gambero viola", "Mediterraneo"],
+    ["GAMBERONE INDIA 16/20", "Gambero", "India"],
+    ["GAMBERO ROSSO SURGELATO", "Gambero rosso", ZF],
+    ["GAMBERO ROSSO ARG MEDITERRANEO", "Gambero rosso", ZF],
+    /* la mazzancolla non e' un gambero e non ha zone */
+    ["MAZZANCOLLA TROP. SGUSC. 26/30 ALL.ECUADOR", "Mazzancolla", null],
   ];
   console.log("\n[2f] banco delle ZONE (" + CASI_Z.length + " casi)");
   let zKo = 0;
@@ -1300,6 +1317,14 @@ if (G) {
   delete senzaFb.gruppi.zona_fallback;
   if (/zona_fallback/.test(MER.validaGruppi(senzaFb).join(" | "))) ok("zone senza `gruppi.zona_fallback` rifiutate");
   else fallito("zone accettate senza `gruppi.zona_fallback`");
+  /* D-143: `gruppi` (gambero E rosso) si valida come nelle regole L0 */
+  const gRotto = JSON.parse(JSON.stringify(CFG));
+  const Rg = gRotto.gruppi.regole.find(R => R.gruppi);
+  const Rg2 = gRotto.gruppi.regole.find(R => R.gruppi && R !== Rg);
+  Rg.gruppi = [[]]; Rg2.gruppi = [["  "]];
+  const eg2 = MER.validaGruppi(gRotto).join(" | ");
+  if (/`gruppi` deve essere/.test(eg2) && /token vuoto/.test(eg2)) ok("`gruppi` vuoto o con token vuoti rifiutato a lettura");
+  else fallito("validaGruppi non rifiuta `gruppi` malformati: " + (eg2 || "nessun errore"));
 }
 
 /* --------------------------- 3. corpus reale: copertura in euro e in righe */
