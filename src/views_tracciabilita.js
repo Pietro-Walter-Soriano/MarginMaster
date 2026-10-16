@@ -67,7 +67,7 @@ function allergPill(k, size) {
   var px = size || 28;
   return "<span style='display:inline-flex;align-items:center;gap:4px;margin:2px;"
     + "padding:2px 7px 2px 3px;border-radius:4px;border:1px solid var(--line,#e5e7eb);"
-    + "font-size:12px;white-space:nowrap'>"
+    + "font-size:13.5px;white-space:nowrap'>"
     + "<img src=\"data:image/svg+xml;utf8," + encodeURIComponent(a.svg) + "\""
     + " width='" + px + "' height='" + px + "' alt='" + esc(a.lab) + "' style='display:block'>"
     + esc(a.lab) + "</span>";
@@ -76,7 +76,7 @@ function allergPill(k, size) {
 function allergPillPrint(k) {
   var a = ALLERG_MAP[k]; if (!a) return "";
   return "<span style='display:inline-flex;align-items:center;gap:3px;margin:2px;"
-    + "padding:2px 6px 2px 2px;border-radius:3px;border:1px solid #999;font-size:10px'>"
+    + "padding:2px 6px 2px 2px;border-radius:3px;border:1px solid #999;font-size:11px'>"
     + "<img src=\"data:image/svg+xml;utf8," + encodeURIComponent(a.svg) + "\""
     + " width='20' height='20' alt='" + esc(a.lab) + "' style='display:block'>"
     + esc(a.lab) + "</span>";
@@ -125,9 +125,9 @@ function mostraWarn(messaggio, onForza) {
   warnEl.innerHTML = "⚠ " + messaggio
     + " <button id='tr-warn-forza' style='margin-left:10px;font:inherit;border:1px solid var(--bad);"
     + "border-radius:4px;padding:2px 10px;background:none;color:var(--bad);cursor:pointer;"
-    + "font-size:12px'>Modifica comunque</button>"
+    + "font-size:13.5px'>Modifica comunque</button>"
     + " <button id='tr-warn-chiudi' style='margin-left:6px;font:inherit;border:none;"
-    + "background:none;color:var(--bad);cursor:pointer;font-size:16px;line-height:1;opacity:.7'>✕</button>";
+    + "background:none;color:var(--bad);cursor:pointer;font-size:18px;line-height:1;opacity:.7'>✕</button>";
   warnEl.style.display = "block";
   document.getElementById("tr-warn-forza").onclick = function() {
     warnEl.style.display = "none";
@@ -155,7 +155,7 @@ var CONS_TESTO = { "+2": "+2°C", "-18": "-18°C", "amb": "T. ambiente" };
 /* Bottone della modalità nel form, scelto o no */
 function stileCons(on) {
   return "display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:6px 14px;border-radius:6px;"
-    + "font-size:13px;font-weight:600;user-select:none;transition:border .1s;"
+    + "font-size:14.5px;font-weight:600;user-select:none;transition:border .1s;"
     + (on ? "border:2px solid var(--acc);background:rgba(88,166,255,.13);color:var(--tx)"
           : "border:2px solid var(--line);background:var(--panel);color:var(--tx2)");
 }
@@ -169,9 +169,9 @@ function consPill(sc) {
   var col = k.cons === "-18" ? ["rgba(88,166,255,.15)", "var(--acc)", "rgba(88,166,255,.3)"]
     : k.cons === "amb" ? ["rgba(210,153,34,.15)", "var(--warn)", "rgba(210,153,34,.3)"]
     : ["rgba(63,185,80,.15)", "var(--ok)", "rgba(63,185,80,.3)"];
-  return "<span style='display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;"
+  return "<span style='display:inline-block;padding:2px 7px;border-radius:4px;font-size:12.5px;font-weight:600;"
     + "background:" + col[0] + ";color:" + col[1] + ";border:1px solid " + col[2] + "'>" + CONS_TESTO[k.cons] + "</span>"
-    + (k.abb ? "<div style='font-size:11px;color:var(--tx2);margin-top:2px;white-space:nowrap'>abbattuto</div>" : "");
+    + (k.abb ? "<div style='font-size:12.5px;color:var(--tx2);margin-top:2px;white-space:nowrap'>abbattuto</div>" : "");
 }
 
 /* Calcola il prossimo identificativo di lotto disponibile per un dato nome e data.
@@ -254,7 +254,7 @@ V.tracciabilita = function () {
 
     /* Barra filtri — Dal/Al rimossi: il range viene dal selettore globale di periodo */
     h += "<div class='card' style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>";
-    h += "<div style='flex:1;min-width:160px'><label style='font-size:12px;color:var(--tx2)'>Cerca prodotto</label><br>"
+    h += "<div style='flex:1;min-width:160px'><label style='font-size:13.5px;color:var(--tx2)'>Cerca prodotto</label><br>"
       + "<input type='text' id='tr-q' value='" + esc(s.q) + "' placeholder='es. Brodo' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'></div>";
     h += "<div style='display:flex;gap:6px;padding-bottom:1px'>"
       + "<button id='tr-cerca' style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 14px;background:var(--panel2);color:var(--tx);cursor:pointer'>Cerca</button>"
@@ -295,18 +295,18 @@ V.tracciabilita = function () {
       /* Helper per generare riga di tabella */
       function renderRigaScheda(sc, isProForma) {
         var all = sc.allergeni && sc.allergeni.length
-          ? "<details style='cursor:pointer' onclick='event.stopPropagation()'><summary style='list-style:none;font-size:12px;color:var(--tx2);white-space:nowrap'>"
+          ? "<details style='cursor:pointer' onclick='event.stopPropagation()'><summary style='list-style:none;font-size:13.5px;color:var(--tx2);white-space:nowrap'>"
             + sc.allergeni.length + " allergen" + (sc.allergeni.length === 1 ? "e" : "i") + " ▾"
             + "</summary><div style='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:4px'>"
             + sc.allergeni.map(function(k) { return allergPill(k, 20); }).join("")
             + "</div></details>"
-          : "<span class='p' style='font-size:12px'>—</span>";
+          : "<span class='p' style='font-size:13.5px'>—</span>";
         var tdS = "padding:10px 14px;vertical-align:middle";
         var trStyle = "border-bottom:1px solid var(--line);cursor:pointer";
 
         return "<tr data-tr-apri='" + sc.id + "' style='" + trStyle + "'>"
           + "<td data-lab='Prodotto' style='" + tdS + ";font-weight:600'>" + esc(sc.nome) + "</td>"
-          + "<td data-lab='Ultimo lotto' style='" + tdS + "'><code style='font-size:12px'>" + esc(sc.lotto_interno) + "</code></td>"
+          + "<td data-lab='Ultimo lotto' style='" + tdS + "'><code style='font-size:13.5px'>" + esc(sc.lotto_interno) + "</code></td>"
           + "<td data-lab='Data prep.' style='" + tdS + ";white-space:nowrap'>" + fData(sc.data_prep) + "</td>"
           + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill(sc) + "</td>"
           + "<td data-lab='Allergeni' style='" + tdS + "'>" + all + "</td>"
@@ -320,10 +320,10 @@ V.tracciabilita = function () {
       }
 
       /* SEZIONE 1: PRO-FORMA / RICETTE PRINCIPALI */
-      var thStatic = "padding:12px 14px;font-size:12px;letter-spacing:.05em;color:var(--tx2)";
-      h += "<div style='margin-top:14px;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--tx);display:flex;align-items:center;gap:6px'>"
+      var thStatic = "padding:12px 14px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)";
+      h += "<div style='margin-top:14px;margin-bottom:8px;font-size:14.5px;font-weight:600;color:var(--tx);display:flex;align-items:center;gap:6px'>"
         + "📋 <span>RICETTARIO BASE (" + proFormaList.length + ")</span>"
-        + "<span style='font-weight:400;font-size:12px;color:var(--tx2)'>— Clicca su \"+ Rifai preparato\" per creare un nuovo lotto con data aggiornata</span>"
+        + "<span style='font-weight:400;font-size:13.5px;color:var(--tx2)'>— Clicca su \"+ Rifai preparato\" per creare un nuovo lotto con data aggiornata</span>"
         + "</div>";
 
       h += "<div class='tw'><table class='rsp' style='border-collapse:collapse'><thead><tr style='border-bottom:2px solid var(--line)'>"
@@ -356,12 +356,12 @@ V.tracciabilita = function () {
         var attivo = sortCol === col;
         var freccia = attivo ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅";
         return "<th data-tr-sort='" + col + "' style='cursor:pointer;user-select:none;white-space:nowrap;"
-          + "padding:12px 14px;font-size:12px;letter-spacing:.05em;color:var(--tx2)'>"
-          + lab + "<span style='font-size:11px;margin-left:4px;opacity:" + (attivo ? "1" : ".35") + ";color:" + (attivo ? "var(--acc)" : "inherit") + "'>" + freccia + "</span></th>";
+          + "padding:12px 14px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)'>"
+          + lab + "<span style='font-size:12.5px;margin-left:4px;opacity:" + (attivo ? "1" : ".35") + ";color:" + (attivo ? "var(--acc)" : "inherit") + "'>" + freccia + "</span></th>";
       }
 
       h += "<details open style='margin-top:24px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:10px 14px'>"
-        + "<summary style='cursor:pointer;font-weight:600;font-size:13px;color:var(--tx);user-select:none'>"
+        + "<summary style='cursor:pointer;font-weight:600;font-size:14.5px;color:var(--tx);user-select:none'>"
         + "🗄️ Storico completo di tutti i lotti preparati (" + s.schede.length + " schede salvate)"
         + "</summary>"
         + "<div style='margin-top:12px;overflow-x:auto'>"
@@ -380,22 +380,22 @@ V.tracciabilita = function () {
              così click sulla freccia ▾ mostra le pill senza aprire la scheda */
           var allCell = sc.allergeni && sc.allergeni.length
             ? "<details style='cursor:pointer' onclick='event.stopPropagation()'>"
-              + "<summary style='list-style:none;font-size:12px;color:var(--tx2);white-space:nowrap'>"
+              + "<summary style='list-style:none;font-size:13.5px;color:var(--tx2);white-space:nowrap'>"
               + sc.allergeni.length + " allergen" + (sc.allergeni.length === 1 ? "e" : "i") + " ▾"
               + "</summary>"
               + "<div style='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:4px'>"
               + sc.allergeni.map(function(k) { return allergPill(k, 20); }).join("")
               + "</div></details>"
-            : "<span style='font-size:12px;color:var(--tx2)'>—</span>";
+            : "<span style='font-size:13.5px;color:var(--tx2)'>—</span>";
           var tdS = "padding:10px 14px;vertical-align:middle";
           return "<tr data-tr-apri='" + sc.id + "' style='border-bottom:1px solid var(--line);cursor:pointer'>"
-            + "<td data-lab='Lotto' style='" + tdS + "'><code style='font-size:12px'>" + esc(sc.lotto_interno) + "</code></td>"
+            + "<td data-lab='Lotto' style='" + tdS + "'><code style='font-size:13.5px'>" + esc(sc.lotto_interno) + "</code></td>"
             + "<td data-lab='Prodotto' style='" + tdS + ";font-weight:600'>" + esc(sc.nome) + "</td>"
             + "<td data-lab='Data' style='" + tdS + ";white-space:nowrap'>" + fData(sc.data_prep) + "</td>"
             + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill(sc) + "</td>"
             + "<td data-lab='Allergeni' style='" + tdS + "'>" + allCell + "</td>"
             + "<td data-lab='Ingredienti' style='" + tdS + ";text-align:center'>" + (sc.num_ingredienti || 0) + "</td>"
-            + "<td data-lab='Ultima modifica' style='" + tdS + ";white-space:nowrap;font-size:12px'>"
+            + "<td data-lab='Ultima modifica' style='" + tdS + ";white-space:nowrap;font-size:13.5px'>"
             + (sc.modificato_da
                 ? esc(sc.modificato_da) + "<br><span style='color:var(--tx2)'>"
                   + esc(sc.modificato ? dtIT(String(sc.modificato)) : "") + "</span>"
@@ -608,13 +608,13 @@ function formScheda(id) {
   h += "<div class='card'>";
   if (!SCRIVE) h += "<fieldset disabled style='border:0;margin:0;padding:0;min-width:0'>";
   h += "<div style='display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px'>";
-  h += "<div style='flex:2;min-width:200px'><label style='font-size:12px;color:var(--tx2)'>Nome preparato *</label><br>"
+  h += "<div style='flex:2;min-width:200px'><label style='font-size:13.5px;color:var(--tx2)'>Nome preparato *</label><br>"
     + "<input id='tr-nome' type='text' value='" + esc(nome) + "' placeholder='es. Brodo di pesce' "
     + "style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);color:var(--tx)'></div>";
-  h += "<div style='flex:1;min-width:130px'><label style='font-size:12px;color:var(--tx2)'>Data preparazione *</label><br>"
+  h += "<div style='flex:1;min-width:130px'><label style='font-size:13.5px;color:var(--tx2)'>Data preparazione *</label><br>"
     + "<input id='tr-data' type='date' value='" + esc(dataPrep) + "' "
     + "style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);color:var(--tx)'></div>";
-  h += "<div style='flex:2;min-width:200px'><label style='font-size:12px;color:var(--tx2)'>Lotto interno (auto-generato, modificabile)</label><br>"
+  h += "<div style='flex:2;min-width:200px'><label style='font-size:13.5px;color:var(--tx2)'>Lotto interno (auto-generato, modificabile)</label><br>"
     + "<input id='tr-lotto' type='text' value='" + esc(lotto) + "' placeholder='026-20-09, NOME PRODOTTO' "
     + "style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);color:var(--tx);font-family:monospace'></div>";
   h += "</div>";
@@ -622,7 +622,7 @@ function formScheda(id) {
      non è più solo del -18. Per il +2 si sceglie; per il -18 è obbligato, per l'ambiente
      escluso — la casella lo mostra spuntata o spenta, e le API applicano comunque la regola. */
   h += "<div style='margin-bottom:14px'>"
-    + "<label style='font-size:12px;color:var(--tx2);display:block;margin-bottom:6px'>Modalità di conservazione *</label>"
+    + "<label style='font-size:13.5px;color:var(--tx2);display:block;margin-bottom:6px'>Modalità di conservazione *</label>"
     + "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center'>"
     + [["+2", "p2", "❄️ a +2°C"], ["-18", "m18", "🧊 a -18°C"], ["amb", "amb", "🌡️ a temperatura ambiente"]].map(function(o) {
         return "<label id='tr-lbl-cons-" + o[1] + "' data-cons='" + o[0] + "' style='" + stileCons(consSc === o[0]) + "'>"
@@ -630,13 +630,13 @@ function formScheda(id) {
           + " style='display:none'>" + o[2] + "</label>";
       }).join("")
     + "</div>"
-    + "<label id='tr-lbl-abb' style='display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;cursor:pointer'>"
+    + "<label id='tr-lbl-abb' style='display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:14.5px;cursor:pointer'>"
     + "<input type='checkbox' id='tr-abb'" + (consK.abb ? " checked" : "") + (consSc !== "+2" ? " disabled" : "") + ">"
     + "<span>Passa dall'abbattimento</span>"
-    + "<span id='tr-abb-nota' style='font-size:12px;color:var(--tx2)'>" + notaAbb(consSc) + "</span></label>"
+    + "<span id='tr-abb-nota' style='font-size:13.5px;color:var(--tx2)'>" + notaAbb(consSc) + "</span></label>"
     + "</div>";
 
-  h += "<div style='margin-bottom:14px'><label style='font-size:12px;color:var(--tx2)'>Note</label><br>"
+  h += "<div style='margin-bottom:14px'><label style='font-size:13.5px;color:var(--tx2)'>Note</label><br>"
     + "<textarea id='tr-note' rows='2' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);color:var(--tx);resize:vertical'>"
     + esc(note) + "</textarea></div>";
 
@@ -644,8 +644,8 @@ function formScheda(id) {
   /* Banner di avviso per deselezione allergene da preparato — nascosto di default */
   h += "<div id='tr-warn' style='display:none;margin-bottom:10px;padding:10px 14px;"
     + "background:rgba(248,81,73,.1);border:1px solid var(--bad);border-radius:6px;"
-    + "font-size:13px;color:var(--bad)'></div>";
-  h += "<div style='margin-bottom:6px'><label style='font-size:12px;color:var(--tx2)'>Allergeni del piatto finito <span style='font-size:11px'>(Reg. UE 1169/2011)</span></label></div>"
+    + "font-size:14.5px;color:var(--bad)'></div>";
+  h += "<div style='margin-bottom:6px'><label style='font-size:13.5px;color:var(--tx2)'>Allergeni del piatto finito <span style='font-size:12.5px'>(Reg. UE 1169/2011)</span></label></div>"
     + "<div style='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px'>"
     + ALLERGENI.map(function(a) {
         var sel = allergeniSc.indexOf(a.k) >= 0;
@@ -656,7 +656,7 @@ function formScheda(id) {
         var img = "<img src=\"data:image/svg+xml;utf8," + encodeURIComponent(a.svg) + "\""
           + " width='26' height='26' alt='" + esc(a.lab) + "' style='display:block'>";
         return "<label data-allerg-sel='" + (sel ? "1" : "0") + "' style='display:inline-flex;align-items:center;gap:5px;cursor:pointer;"
-          + "padding:4px 10px 4px 5px;border-radius:6px;font-size:12px;user-select:none;transition:border .1s;"
+          + "padding:4px 10px 4px 5px;border-radius:6px;font-size:13.5px;user-select:none;transition:border .1s;"
           + (sel ? stileSel : stileOff) + "'>"
           + "<input type='checkbox' class='tr-allerg' value='" + esc(a.k) + "'"
           + (sel ? " checked" : "") + " style='display:none'>"
@@ -668,33 +668,33 @@ function formScheda(id) {
 
   /* Ingredienti */
   h += "<div class='card'>";
-  h += "<h3 style='margin:0 0 12px'>Materie prime <span style='font-weight:400;color:var(--tx2);font-size:13px'>— aggiungi gli ingredienti usati</span></h3>";
+  h += "<h3 style='margin:0 0 12px'>Materie prime <span style='font-weight:400;color:var(--tx2);font-size:14.5px'>— aggiungi gli ingredienti usati</span></h3>";
 
   /* Suggeritore: ricerca per prodotto + fornitore + range date (opzionali) */
   h += "<div style='position:relative;margin-bottom:14px'>"
     + "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end'>"
     + "<div style='display:flex;flex-direction:column;gap:2px;flex:2;min-width:180px'>"
-    + "<label style='font-size:11px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>PRODOTTO</label>"
+    + "<label style='font-size:12.5px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>PRODOTTO</label>"
     + "<input id='tr-ing-q' type='text' placeholder='es. calamaro, olio, farina…' "
     + "style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);color:var(--tx)'>"
     + "</div>"
     + "<div style='display:flex;flex-direction:column;gap:2px;flex:1;min-width:120px'>"
-    + "<label style='font-size:11px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>FORNITORE</label>"
+    + "<label style='font-size:12.5px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>FORNITORE</label>"
     + "<input id='tr-ing-forn' type='text' placeholder='es. DAC, Lepore…' "
     + "style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:var(--panel);color:var(--tx)'>"
     + "</div>"
     + "<div style='display:flex;flex-direction:column;gap:2px'>"
-    + "<label style='font-size:11px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>DAL</label>"
+    + "<label style='font-size:12.5px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>DAL</label>"
     + "<input id='tr-ing-dal' type='date' "
     + "style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--panel);color:var(--tx)'>"
     + "</div>"
     + "<div style='display:flex;flex-direction:column;gap:2px'>"
-    + "<label style='font-size:11px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>AL</label>"
+    + "<label style='font-size:12.5px;color:var(--tx2);font-weight:600;letter-spacing:.04em'>AL</label>"
     + "<input id='tr-ing-al' type='date' "
     + "style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--panel);color:var(--tx)'>"
     + "</div>"
     + "</div>"
-    + "<div style='font-size:11px;color:var(--tx2);margin-top:4px'>Default: ultimi 365 giorni. Imposta le date per cercare oltre.</div>"
+    + "<div style='font-size:12.5px;color:var(--tx2);margin-top:4px'>Default: ultimi 365 giorni. Imposta le date per cercare oltre.</div>"
     + "<div id='tr-sug' style='display:none;position:absolute;top:100%;left:0;right:0;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.5);z-index:9999;max-height:260px;overflow-y:auto'></div>"
     + "</div>";
 
@@ -733,12 +733,12 @@ function firmaScheda(sc) {
   var ultima = chi
     ? "Ultima modifica di <b>" + esc(chi) + "</b>" + (quando ? " il " + esc(dtIT(String(quando))) : "")
     : "Ultima modifica: <span style='color:var(--tx2)'>non registrata</span> "
-      + "<span style='font-size:11px;color:var(--tx2)'>(scheda anteriore al registro modifiche)</span>";
-  return "<div class='card' style='margin-bottom:12px;padding:10px 14px;font-size:12.5px;"
+      + "<span style='font-size:12.5px;color:var(--tx2)'>(scheda anteriore al registro modifiche)</span>";
+  return "<div class='card' style='margin-bottom:12px;padding:10px 14px;font-size:14px;"
     + "display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center'>"
     + "<span>" + ultima + "</span>"
     + "<span style='color:var(--tx2)'>" + creata + "</span>"
-    + "<button id='tr-storico' data-id='" + sc.id + "' style='font:inherit;font-size:12px;"
+    + "<button id='tr-storico' data-id='" + sc.id + "' style='font:inherit;font-size:13.5px;"
     + "border:1px solid var(--line);border-radius:6px;padding:3px 10px;background:none;"
     + "color:var(--tx2);cursor:pointer;margin-left:auto'>Cosa è cambiato</button>"
     + "<div id='tr-storico-box' style='display:none;width:100%;margin-top:8px;"
@@ -766,7 +766,7 @@ function valAudit(v) {
 /* Le righe di /api/audit come elenco "campo: da -> a". */
 function righeAudit(righe) {
   if (!righe || !righe.length)
-    return "<div style='font-size:12px;color:var(--tx2)'>Nessuna modifica registrata.</div>";
+    return "<div style='font-size:13.5px;color:var(--tx2)'>Nessuna modifica registrata.</div>";
   var AZ = { crea: "creata", modifica: "modificata", cancella: "cancellata" };
   return righe.map(function(r) {
     var campi = r.campi && typeof r.campi === "object" ? Object.keys(r.campi) : [];
@@ -777,9 +777,9 @@ function righeAudit(righe) {
             + " <span style='color:var(--tx2)'>→</span> <b>" + valAudit(c.a) + "</b></li>";
         }).join("") + "</ul>"
       : "";
-    return "<div style='padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px'>"
+    return "<div style='padding:6px 0;border-bottom:1px solid var(--line);font-size:14px'>"
       + "<b>" + esc(r.chi) + "</b>"
-      + (r.fonte === "env" ? " <span style='font-size:11px;color:var(--tx2)'>(assistenza)</span>" : "")
+      + (r.fonte === "env" ? " <span style='font-size:12.5px;color:var(--tx2)'>(assistenza)</span>" : "")
       + " ha " + esc(AZ[r.azione] || r.azione) + " questa scheda"
       + " <span style='color:var(--tx2)'>il " + esc(dtIT(String(r.quando))) + "</span>"
       + det + "</div>";
@@ -788,7 +788,7 @@ function righeAudit(righe) {
 
 function renderIngredienti(lista) {
   if (!lista || !lista.length) {
-    return "<p id='tr-ing-vuoto' style='color:var(--tx2);font-size:13px'>Nessun ingrediente ancora. Usa il campo di ricerca sopra o aggiungi una riga manuale.</p>";
+    return "<p id='tr-ing-vuoto' style='color:var(--tx2);font-size:14.5px'>Nessun ingrediente ancora. Usa il campo di ricerca sopra o aggiungi una riga manuale.</p>";
   }
   var h = "<div class='tw'><table class='rsp' id='tr-ing-tab'><thead><tr>"
     + "<th data-lab='#'>#</th>"
@@ -801,7 +801,7 @@ function renderIngredienti(lista) {
   lista.forEach(function(ing, i) {
     var ePrep = ing.tipo === "preparato";
     var badgePrep = ePrep
-      ? " <span style='display:inline-block;font-size:10px;font-weight:700;color:var(--acc2);border:1.5px solid var(--acc2);border-radius:4px;padding:0 4px;vertical-align:middle'>PREP.</span>"
+      ? " <span style='display:inline-block;font-size:11px;font-weight:700;color:var(--acc2);border:1.5px solid var(--acc2);border-radius:4px;padding:0 4px;vertical-align:middle'>PREP.</span>"
       : "";
     /* Bordo sinistro viola per le righe preparato, come nel suggeritore */
     var stileRiga = ePrep ? " style='border-left:3px solid var(--acc2)'" : "";
@@ -813,12 +813,12 @@ function renderIngredienti(lista) {
       + "style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:4px;padding:3px 6px;background:var(--panel);color:var(--tx);min-width:120px'>"
       + badgePrep + "</td>"
       + "<td data-lab='Lotto fornitore'><input type='text' class='tr-ing-lotto' data-idx='" + i + "' value='" + esc(ing.lotto_fornitore || "") + "' placeholder='—' "
-      + "style='font:inherit;border:1px solid " + (ePrep ? "var(--acc2)" : "var(--line)") + ";border-radius:4px;padding:3px 6px;background:var(--panel);color:" + (ePrep ? "var(--acc2)" : "var(--tx)") + ";width:130px;font-family:monospace;font-size:12px'></td>"
+      + "style='font:inherit;border:1px solid " + (ePrep ? "var(--acc2)" : "var(--line)") + ";border-radius:4px;padding:3px 6px;background:var(--panel);color:" + (ePrep ? "var(--acc2)" : "var(--tx)") + ";width:130px;font-family:monospace;font-size:13.5px'></td>"
       + "<td data-lab='Quantità'><input type='number' class='tr-ing-qty' data-idx='" + i + "' value='" + esc(ing.qty != null ? ing.qty : "") + "' min='0' step='any' "
       + "style='font:inherit;border:1px solid var(--line);border-radius:4px;padding:3px 6px;background:var(--panel);color:var(--tx);width:90px'></td>"
       + "<td data-lab='Unità'><input type='text' class='tr-ing-unita' data-idx='" + i + "' value='" + esc(ing.unita || "") + "' placeholder='g/kg/pz' "
       + "style='font:inherit;border:1px solid var(--line);border-radius:4px;padding:3px 6px;background:var(--panel);color:var(--tx);width:60px'></td>"
-      + "<td><button class='tr-ing-rm' data-idx='" + i + "' style='font:inherit;border:none;background:none;color:#c0392b;cursor:pointer;padding:2px 8px;font-size:15px'>✕</button></td>"
+      + "<td><button class='tr-ing-rm' data-idx='" + i + "' style='font:inherit;border:none;background:none;color:#c0392b;cursor:pointer;padding:2px 8px;font-size:17px'>✕</button></td>"
       + "</tr>";
   });
   h += "</tbody></table></div>";
@@ -1014,7 +1014,7 @@ function agganciForm(apriForm) {
         .then(function(d) {
           var righe = d.righe || [];
           if (!righe.length) {
-            sugEl.innerHTML = "<div style='padding:10px 14px;color:var(--tx2);font-size:13px'>Nessun acquisto trovato per \"" + esc(q) + "\"</div>";
+            sugEl.innerHTML = "<div style='padding:10px 14px;color:var(--tx2);font-size:14.5px'>Nessun acquisto trovato per \"" + esc(q) + "\"</div>";
             sugEl.style.display = "block";
             return;
           }
@@ -1031,16 +1031,16 @@ function agganciForm(apriForm) {
           sugEl.innerHTML = righe.map(function(r, i) {
             var ePrep = r.tipo === "preparato";
             /* Preparati: bordo sinistro spesso viola (acc2), sfondo leggermente diverso */
-            var stileRiga = "padding:8px 14px;cursor:pointer;border-bottom:1px solid var(--line);font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:12px;"
+            var stileRiga = "padding:8px 14px;cursor:pointer;border-bottom:1px solid var(--line);font-size:14.5px;display:flex;justify-content:space-between;align-items:center;gap:12px;"
               + (ePrep ? "border-left:3px solid var(--acc2);padding-left:11px;" : "");
             var badgePrep = ePrep
-              ? "<span style='display:inline-block;font-size:10px;font-weight:700;color:var(--acc2);border:1.5px solid var(--acc2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:middle;letter-spacing:.03em'>PREP.</span>"
+              ? "<span style='display:inline-block;font-size:11px;font-weight:700;color:var(--acc2);border:1.5px solid var(--acc2);border-radius:4px;padding:0 5px;margin-left:6px;vertical-align:middle;letter-spacing:.03em'>PREP.</span>"
               : "";
             return "<div data-tr-sug='" + i + "' style='" + stileRiga + "'>"
               + "<div><b>" + esc(r.descrizione) + "</b>" + badgePrep
-              + (r.unitaIng ? " <span style='font-size:11px;color:var(--tx2)'>(" + esc(r.unitaIng) + ")</span>" : "")
-              + (r.lotto_fornitore ? "<br><span style='font-size:11px;color:" + (ePrep ? "var(--acc2)" : "var(--acc)") + "'>Lotto: " + esc(r.lotto_fornitore) + "</span>" : "") + "</div>"
-              + "<div style='color:var(--tx2);font-size:11px;text-align:right'>"
+              + (r.unitaIng ? " <span style='font-size:12.5px;color:var(--tx2)'>(" + esc(r.unitaIng) + ")</span>" : "")
+              + (r.lotto_fornitore ? "<br><span style='font-size:12.5px;color:" + (ePrep ? "var(--acc2)" : "var(--acc)") + "'>Lotto: " + esc(r.lotto_fornitore) + "</span>" : "") + "</div>"
+              + "<div style='color:var(--tx2);font-size:12.5px;text-align:right'>"
               + esc(ePrep ? "Preparato interno" : (r.fornitore || ""))
               + "<br>" + fData(r.data_fattura) + "</div>"
               + "</div>";
@@ -1100,7 +1100,7 @@ function agganciForm(apriForm) {
         })
         .catch(function(err) {
           console.error("autocomplete materie_prime:", err);
-          sugEl.innerHTML = "<div style='padding:10px 14px;color:#c0392b;font-size:13px'>Errore caricamento materie prime</div>";
+          sugEl.innerHTML = "<div style='padding:10px 14px;color:#c0392b;font-size:14.5px'>Errore caricamento materie prime</div>";
           sugEl.style.display = "block";
         });
     }
@@ -1261,11 +1261,11 @@ function agganciForm(apriForm) {
       if (!box) return;
       if (box.style.display !== "none") { box.style.display = "none"; return; }
       box.style.display = "block";
-      box.innerHTML = "<div style='font-size:12px;color:var(--tx2)'>Carico…</div>";
+      box.innerHTML = "<div style='font-size:13.5px;color:var(--tx2)'>Carico…</div>";
       apiFetch("/api/audit?entita=preparazione&chiave=" + encodeURIComponent(storicoBtn.dataset.id))
         .then(function(d) { box.innerHTML = righeAudit(d.righe); })
         .catch(function(e) {
-          box.innerHTML = "<div style='font-size:12px;color:var(--tx2)'>Storico non disponibile: "
+          box.innerHTML = "<div style='font-size:13.5px;color:var(--tx2)'>Storico non disponibile: "
             + esc(e.message) + "</div>";
         });
     };

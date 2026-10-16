@@ -504,7 +504,7 @@ V.acquisti = function () {
             A_MODE === "prodotto" ? dlHtml(delta(pm, pmP)) : "<span class='fl'>—</span>",
             dlHtml(delta(x.tot, pv ? pv.tot : null)), bar(x.tot, maxT)] };
         }))
-    + (list.length > LUNGA_LIM ? "<div class='sd sm' style='margin-top:8px'><button id='a-tutti' style='font:inherit;font-size:12px;"
+    + (list.length > LUNGA_LIM ? "<div class='sd sm' style='margin-top:8px'><button id='a-tutti' style='font:inherit;font-size:13.5px;"
       + "padding:4px 12px;border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer'>"
       + (A_TUTTI ? "Mostra solo i primi " + num(LUNGA_LIM) : "Mostra tutti i " + num(list.length)) + "</button> "
       + (A_TUTTI ? "Si vedono tutti i " + num(list.length) + "." : "Se ne vedono i primi " + num(LUNGA_LIM) + " per spesa, su "
@@ -856,7 +856,7 @@ function ordinaLunga(lista, col, st) {
 const testoTutti = (st, n, attivo) => st.tutti ? "Mostra solo i primi " + num(LUNGA_LIM)
   : "Mostra tutti i " + num(n) + (attivo ? " trovati" : " prodotti");
 const bottoneTutti = (st, n, attivo) => n > LUNGA_LIM
-  ? "<div class='sd sm' style='margin-top:8px'><button data-lunga-tutti style='font:inherit;font-size:12px;"
+  ? "<div class='sd sm' style='margin-top:8px'><button data-lunga-tutti style='font:inherit;font-size:13.5px;"
     + "padding:4px 12px;border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer'>"
     + testoTutti(st, n, attivo) + "</button> "
     + (st.tutti ? "Si vedono tutti i " + num(n) + (attivo ? " trovati" : "") + "."
@@ -922,7 +922,7 @@ function agganciaLunga(L) {
     if (!sp) { sp = document.createElement("span"); sp.dataset.vo = i; th.appendChild(sp); }
     const on = st.i === i;
     sp.textContent = on ? (st.dir > 0 ? " ▲" : " ▼") : " ⇅";
-    sp.style.cssText = "font-size:10px;" + (on ? "color:var(--acc)" : "opacity:.4");
+    sp.style.cssText = "font-size:11px;" + (on ? "color:var(--acc)" : "opacity:.4");
   });
   ths.forEach((th, i) => {
     if (L.col[i][1] === "no") return;
@@ -1007,10 +1007,10 @@ function selectsVista(id) {
     for (const v of sotto) if (v[k]) c.set(v[k], (c.get(v[k]) || 0) + 1);
     if (liv[k] && !c.has(liv[k])) delete liv[k];          // non c'e' piu' nel periodo: torna «tutte»
     const op = [...c].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "it"));
-    h += "<label style='display:flex;flex-direction:column;gap:2px;flex:1 1 150px;min-width:0;font-size:11px;"
+    h += "<label style='display:flex;flex-direction:column;gap:2px;flex:1 1 150px;min-width:0;font-size:12.5px;"
       + "font-weight:600;color:var(--tx2);letter-spacing:.03em'>" + lab.toUpperCase()
       + "<select data-liv='" + k + "' aria-label='" + escA(lab) + "'" + (op.length ? "" : " disabled")
-      + " style='font:inherit;font-size:13px;font-weight:400;padding:5px 6px;border-radius:6px;min-width:0;"
+      + " style='font:inherit;font-size:14.5px;font-weight:400;padding:5px 6px;border-radius:6px;min-width:0;"
       + "border:1px solid " + (liv[k] ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>"
       + "<option value=''>" + (op.length ? "Tutte (" + num(sotto.length) + ")" : "—") + "</option>"
       + op.map(([v, n]) => { const e = emoLiv(k, v);
@@ -1034,9 +1034,9 @@ function barraVista(id, voci, somma) {
   return "<div class='al-filtro al-vista' data-filtro='" + escA(id) + "' data-som='" + escA(somma || "") + "'"
     + " style='border:1px solid var(--acc);border-radius:8px;padding:10px 12px;margin:6px 0 12px;background:var(--panel2)'>"
     + "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;margin-bottom:8px'>"
-    + "<b style='font-size:13.5px'>🔎 Vista:</b> <span data-vista-path style='font-size:13.5px;font-weight:600'>"
+    + "<b style='font-size:15px'>🔎 Vista:</b> <span data-vista-path style='font-size:15px;font-weight:600'>"
     + percorsoVista(st) + "</span><span class='p sm' data-filtro-n></span><span class='sm' data-vista-som></span>"
-    + "<button type='button' data-vista-reset style='margin-left:auto;font:inherit;font-size:12px;padding:3px 10px;"
+    + "<button type='button' data-vista-reset style='margin-left:auto;font:inherit;font-size:13.5px;padding:3px 10px;"
     + "border:1px solid var(--line);border-radius:5px;background:none;color:var(--tx2);cursor:pointer'>✕ Tutto</button></div>"
     + "<div data-vista-sel style='display:flex;gap:8px;flex-wrap:wrap'>" + sel + "</div>"
     + "<input type='text' data-filtro-q autocomplete='off' spellcheck='false' value='" + escA(st.q || "") + "'"
@@ -1579,7 +1579,7 @@ function bnCorpoCat(g) {
     }
   }
   const th = BN_HEAD.map((t, i) => "<th data-lab=\"" + esc(t) + "\" data-bn-ord='" + i + "' title='Ordina per questa colonna'"
-    + " style='cursor:pointer;user-select:none'>" + esc(t) + "<span style='font-size:10px;"
+    + " style='cursor:pointer;user-select:none'>" + esc(t) + "<span style='font-size:11px;"
     + (BN.i === i ? "color:var(--acc)'>" + (BN.dir > 0 ? " ▲" : " ▼") : "opacity:.4'> ⇅") + "</span></th>").join("");
   return "<div class='tw'><table class='rsp tal bn-t'><thead><tr>" + th + "</tr></thead><tbody>" + h + "</tbody></table></div>";
 }
@@ -1945,14 +1945,14 @@ V.alert = function () {
     + "border-radius:6px;padding:7px 32px 7px 10px;background:var(--panel,#0d1117);color:var(--tx)'>"
     + "<button id='" + cfrId + "-clr' title='Cancella' style='position:absolute;right:6px;top:50%;"
     + "transform:translateY(-50%);font:inherit;border:none;background:none;"
-    + "color:var(--tx2);cursor:pointer;padding:2px 4px;font-size:14px'>✕</button>"
+    + "color:var(--tx2);cursor:pointer;padding:2px 4px;font-size:15.5px'>✕</button>"
     + "<div id='" + cfrId + "-sug' style='display:none;position:absolute;top:100%;left:0;right:0;"
     /* sfondo PIENO (D-128): col tema a vetro --panel2 e' trasparente al 72%, e sotto le voci si leggeva
        il titolo della sezione dopo. Il colore di --panel2 sopra il fondo pieno della pagina. */
     + "margin-top:2px;background:" + SUG_PIENO + ";border:1px solid var(--brd,#e5e7eb);"
     + "border-radius:6px;z-index:9999;max-height:280px;overflow-y:auto;box-shadow:0 12px 28px -10px rgba(0,0,0,.6)'></div>"
     + "</div>"
-    + "<button id='" + cfrId + "-reset' style='padding:6px 14px;font:inherit;font-size:13px;"
+    + "<button id='" + cfrId + "-reset' style='padding:6px 14px;font:inherit;font-size:14.5px;"
     + "border:1px solid var(--brd,#e5e7eb);border-radius:6px;background:none;color:var(--tx2);"
     + "cursor:pointer'>Svuota</button>"
     + "<select id='" + cfrId + "-cat' aria-label='Categoria o sottocategoria' title='Cerca solo in una categoria o sottocategoria'></select>"
@@ -2223,17 +2223,17 @@ V.alert = function () {
           const x = idx.get(s.k), assente = !x || !x.righe.length, altraUm = i > 0 && !stessaUm(s);
           return "<span style='display:inline-flex;align-items:center;gap:4px;padding:3px 8px;"
             + "background:var(--panel2,#151b23);border:1px solid " + (altraUm ? "var(--bad)" : i === 0 ? "var(--acc)" : "var(--brd,#e5e7eb)") + ";"
-            + "border-radius:14px;font-size:12px" + (assente ? ";opacity:.6" : "") + "'"
+            + "border-radius:14px;font-size:13.5px" + (assente ? ";opacity:.6" : "") + "'"
             + (assente ? " title='Nessun acquisto con prezzo nel periodo scelto: resta fra le scelte'" : "") + ">"
-            + (i === 0 ? "<span class='pill' style='background:var(--acc);color:var(--su-acc,#06101d);font-size:10px'>riferimento</span>" : "")
+            + (i === 0 ? "<span class='pill' style='background:var(--acc);color:var(--su-acc,#06101d);font-size:11px'>riferimento</span>" : "")
             + puntoCfr(i) + "<b data-cfr-apri='" + i + "' title='Apri la scheda dell’articolo' style='cursor:pointer;"
             + "text-decoration:underline dotted;text-underline-offset:3px'>" + esc(s.prodotto) + "</b>"
-            + "<span class='p' style='font-size:11px'>" + esc(s.fornitore) + " · </span>"
-            + "<span style='font-size:11px" + (altraUm ? ";color:var(--bad);font-weight:700" : ";color:var(--tx3)") + "'>"
+            + "<span class='p' style='font-size:12.5px'>" + esc(s.fornitore) + " · </span>"
+            + "<span style='font-size:12.5px" + (altraUm ? ";color:var(--bad);font-weight:700" : ";color:var(--tx3)") + "'>"
             + (altraUm ? "⚠ " : "") + "€/" + esc(s.unita) + "</span>"
-            + (assente ? "<span class='pill m' style='font-size:10px'>nessun acquisto nel periodo</span>" : "")
+            + (assente ? "<span class='pill m' style='font-size:11px'>nessun acquisto nel periodo</span>" : "")
             + "<button data-ri='" + i + "' title='Togli dal confronto' style='border:none;background:none;cursor:pointer;"
-            + "color:var(--tx2);font-size:13px;padding:0 0 0 4px;line-height:1'>✕</button></span>";
+            + "color:var(--tx2);font-size:14.5px;padding:0 0 0 4px;line-height:1'>✕</button></span>";
         }).join("");
         tags.querySelectorAll("button[data-ri]").forEach(b => {
           b.onclick = () => { CFR_SEL.splice(+b.dataset.ri, 1); aggiornaTags(); aggiornaRis(); };
@@ -2350,17 +2350,17 @@ V.alert = function () {
           + "o, se quel giorno non è stato comprato, al suo ultimo prezzo prima (scritto fra parentesi); solo nella stessa "
           + "unità. Freccia <span class='dn'>▲</span><span class='up'>▼</span>: rispetto all'acquisto precedente dello "
           + "stesso articolo. Clic su un prezzo (📄): si apre la fattura di quel giorno, con la riga evidenziata.</div>"
-          + "<div style='margin:16px 0 4px;font-size:12px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
+          + "<div style='margin:16px 0 4px;font-size:13.5px;font-weight:600;color:var(--tx2);letter-spacing:.04em'>"
           + "ANDAMENTO DEI PREZZI · €/" + esc(r0.unita === M2.UM_ND ? "UM n.d." : r0.unita) + "</div>"
           /* la legenda SOPRA il grafico (D-131): si legge prima di guardare le linee */
-          + "<div data-cfr-leg style='display:flex;gap:14px;flex-wrap:wrap;margin:0 0 6px;font-size:12px'>"
+          + "<div data-cfr-leg style='display:flex;gap:14px;flex-wrap:wrap;margin:0 0 6px;font-size:13.5px'>"
           + CFR_SEL.map((s, i) => inGraf[i] && punti[i].length ? "<span>" + puntoCfr(i)
             + "<a href='#' data-cfr-apri='" + i + "' style='color:inherit;text-decoration:underline dotted;text-underline-offset:3px'>"
             + esc(s.prodotto) + "</a> <span class='p'>" + esc(s.fornitore) + "</span></span>" : "").join("") + "</div>"
           + "<div style='position:relative'><canvas id='" + cfrId + "-graf' style='width:100%;display:block'></canvas>"
           + "<div id='" + cfrId + "-gtt' style='display:none;position:absolute;pointer-events:none;"
           + "background:var(--panel2,#151b23);border:1px solid var(--brd,#e5e7eb);border-radius:6px;padding:5px 10px;"
-          + "font-size:12px;white-space:nowrap;z-index:10'></div></div>"
+          + "font-size:13.5px;white-space:nowrap;z-index:10'></div></div>"
           + (fuori.length ? "<div class='sd sm' style='margin-top:4px'>Fuori dal grafico perché in un'altra unità: "
             + fuori.map(s => "<b>" + esc(s.prodotto) + "</b> (€/" + esc(s.unita) + ")").join(", ") + ".</div>" : "")
           + "<div class='sd sm' style='margin-top:4px'>Un punto per ogni giorno d'acquisto, alla sua data vera: la "
@@ -2403,7 +2403,7 @@ V.alert = function () {
         const dipingi = function () {
           cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px"; c.scale(dpr, dpr);
           c.strokeStyle = M2.colTema("--cv-griglia", "#232c37"); c.fillStyle = M2.colTema("--cv-testo", "#6b7885");
-          c.font = "10px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
+          c.font = "11px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
           for (let g = 0; g <= tacche; g++) {
             const v = lo + passo * g, y = Math.round(Y(v)) + .5;
             c.beginPath(); c.moveTo(pl, y); c.lineTo(W - pr, y); c.stroke();
@@ -2466,7 +2466,7 @@ V.alert = function () {
         const gia = scelto(x.k);
         return "<div data-i='" + i + "' style='padding:7px 12px;cursor:pointer;"
           + "border-bottom:1px solid var(--brd,#e5e7eb)" + (gia ? ";background:var(--panel);color:var(--tx2)" : "") + "'>"
-          + "<div style='font-weight:600;font-size:13px'>" + (gia ? "✓ " : "") + esc(x.prodotto) + "</div>"
+          + "<div style='font-weight:600;font-size:14.5px'>" + (gia ? "✓ " : "") + esc(x.prodotto) + "</div>"
           + "<div class='p sm'>" + (gia ? "già nel confronto · " : "") + esc(x.fornitore) + " · €/" + esc(x.unita)
           + (x.categoria ? " · " + esc(x.categoria) + (x.sottocategoria ? " › " + esc(x.sottocategoria) : "") : "")
           + " · " + num(x.n) + (x.n === 1 ? " acquisto" : " acquisti") + ", " + eur(x.tot) + "</div></div>";

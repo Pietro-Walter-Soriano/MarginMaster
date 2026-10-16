@@ -424,7 +424,7 @@ function rigaReg(x) {
     + (x.livello ? "<div class='sm' style='color:var(--tx3)'>livello " + esc(x.livello) + "</div>" : "") + "</td>"
     + "<td data-lab='Cosa'>" + pill + esc(NOMI_ENT[x.entita] || x.entita)
     + (x.etichetta ? "<div style='margin-top:3px;font-weight:600'>" + esc(x.etichetta) + "</div>" : "") + "</td>"
-    + "<td data-lab='Che cosa è cambiato' style='font-size:12.5px;line-height:1.45;text-align:left'>" + det + "</td></tr>";
+    + "<td data-lab='Che cosa è cambiato' style='font-size:14px;line-height:1.45;text-align:left'>" + det + "</td></tr>";
 }
 
 /* Intestazione cliccabile: un clic ordina, il secondo inverte. Su telefono le intestazioni non
@@ -459,11 +459,11 @@ function regBarra(righe) {
 function regCorpo() {
   const R = S.reg, tutte = R.righe || [], vis = regVisibili();
   const filtri = !!(R.q.trim() || R.tipo || R.chi);
-  let h = "<div style='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 6px;font-size:12px;color:var(--tx3)'>"
+  let h = "<div style='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 6px;font-size:13.5px;color:var(--tx3)'>"
     + "<span>" + (filtri ? "<b style='color:var(--tx2)'>" + vis.length + "</b> di " : "") + tutte.length
     + (tutte.length === 1 ? " modifica" : " modifiche")
     + (tutte.length >= REG_LIMITE ? " (le ultime " + REG_LIMITE + " registrate)" : "") + "</span>"
-    + (filtri ? "<button class='btn' id='acc-reg-azzera' style='padding:3px 10px;font-size:11.5px'>Togli i filtri</button>" : "")
+    + (filtri ? "<button class='btn' id='acc-reg-azzera' style='padding:3px 10px;font-size:13px'>Togli i filtri</button>" : "")
     + "</div>";
   if (!vis.length) return h + "<div style='padding:14px 0;color:var(--tx3)'>Nessuna modifica corrisponde alla ricerca.</div>";
   const pag = vis.slice(0, R.mostra);
@@ -547,7 +547,7 @@ function caricaRegistro() {
 }
 
 function comeFunziona() {
-  return "<div class='sh'>Da sapere</div><div class='card sm' style='font-size:12.5px;line-height:1.6'>"
+  return "<div class='sh'>Da sapere</div><div class='card sm' style='font-size:14px;line-height:1.6'>"
     + "<b>«Dati contabili» è un blocco unico.</b> Cruscotto, Articoli, Alert, Confronto, "
     + "Promemoria e le altre schede contabili leggono gli stessi numeri: chi ne vede una li riceve tutti "
     + "(fatturato, costi, margini, prezzi dei fornitori). Per questo non si concedono una per una.<br>"

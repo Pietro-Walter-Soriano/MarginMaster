@@ -369,7 +369,7 @@ function chart(el, series, opt) {
   const Y = v => pt + ih - (v - min) / (max - min) * ih;
 
   c.strokeStyle = colTema("--cv-griglia", "#232c37"); c.fillStyle = colTema("--cv-testo", "#6b7885");
-  c.font = "10px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
+  c.font = "11px -apple-system,Segoe UI,sans-serif"; c.lineWidth = 1;
   for (let g = 0; g <= 4; g++) {
     const v = min + (max - min) * g / 4, y = Math.round(Y(v)) + .5;
     c.beginPath(); c.moveTo(pl, y); c.lineTo(W - pr, y); c.stroke();

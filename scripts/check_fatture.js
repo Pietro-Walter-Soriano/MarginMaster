@@ -176,6 +176,9 @@ function apriDom(opz) {
     ] };
   const html = fs.readFileSync(file, "utf8").replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
     const DATA = JSON.parse(j);
+    /* il payload arriva fino all'ultima fattura, come quello vero (build_reale.js): cosi' i 12 mesi
+       di default coprono le 4 fatture e i periodi in alto si possono provare su di loro */
+    DATA.meta.periodo.a = oggi;
     /* le righe del payload per la ricerca nei prodotti e il filtro per categoria */
     DATA.acquisti.push({ numero: "FT/12", data: "2026-09-30", idSdi: "A1", fornitore: "PESCHERIA ROSSI SRL", totale: 100,
       righe: [{ prodotto: "POLPO VERACE T4", categoria: "Pesce", unita: "KG", qty: 5, prezzo_unitario: 12, totale: 60 },
@@ -240,7 +243,7 @@ async function provaVista() {
   ok(!!$("#ft-root") && /Fatture/.test(txt($("#s-fatture .sh"))), "la scheda si apre");
   ok(SRV.viste.filter(v => v.m === "GET").length === 1, "entrando le fatture si chiedono una volta");
   ok(righe().length === 4 && numeri().join() === "7,88,FT/12,P-3", "tutte e 4, dalla piu' recente");
-  ok(/4 fatture, tutte le date/.test(txt($(".ft-testa"))), "la riga sopra l'elenco dice che sono tutte le date");
+  ok(/data fattura dal 15\/10\/2025 al 15\/10\/2026 \(periodo in alto\)/.test(txt($(".ft-testa"))), "la riga sopra l'elenco dice il periodo in alto (12 mesi)");
   const kpi = $$(".ft-k").map(txt);
   ok(/Trovates*967,19 €/.test(kpi[0].replace(/ /g, " ")), "totale col credito sottratto: 122 − 22 + 812,29 + 54,90 = 967,19 (" + kpi[0] + ")");
   ok(/Scadute e non pagates*812,29 €s*1 fattura/.test(kpi[3].replace(/ /g, " ")), "la parcella scaduta il 31/08 conta fra le scadute");
@@ -284,14 +287,23 @@ async function provaVista() {
   scegli($("#ft-tipo"), "TD24");
   ok(numeri().join() === "7", "per tipo esatto (TD24 fattura differita)");
   scegli($("#ft-tipo"), "");
-  scegli($("#ft-quando"), "date");
-  ok(!!$("#ft-dal") && !!$("#ft-campo-d") && righe().length === 4, "«Dal… al…» mostra le date; vuote = nessun limite");
-  scegli($("#ft-dal"), "2026-09-01"); scegli($("#ft-al"), "2026-09-30");
-  ok(numeri().join() === "FT/12", "date della fattura dal 01/09 al 30/09");
+  /* le date: niente filtro proprio, comanda il periodo in alto e l'elenco lo segue a ogni scelta (D-145) */
+  ok(!$("#ft-quando") && !$("#ft-dal") && !$("#ft-al") && !!$("#ft-campo-d"), "nessun campo «Date»: resta solo «Data di»");
+  const periodoAlto = (da, a) => { D.getElementById("d-da").value = da; D.getElementById("d-a").value = a; D.getElementById("d-go").click(); };
+  periodoAlto("2026-09-01", "2026-09-30");
+  ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
+  ok(/data fattura dal 01\/09\/2026 al 30\/09\/2026/.test(txt($(".ft-testa"))), "la riga sopra l'elenco dice il periodo");
   scegli($("#ft-campo-d"), "sc");
-  scegli($("#ft-dal"), "2026-10-01"); scegli($("#ft-al"), "2026-11-30");
-  ok(numeri().join() === "7,FT/12", "le stesse date sulla scadenza");
-  scegli($("#ft-quando"), "tutte");
+  periodoAlto("2026-10-01", "2026-10-15");
+  ok(righe().length === 0, "scadenza dal 01/10 al 15/10: nessuna");
+  periodoAlto("2026-08-01", "2026-08-31");
+  ok(numeri().join() === "P-3", "scadenza nel periodo 01/08 – 31/08: si aggiorna alla nuova scelta");
+  scegli($("#ft-campo-d"), "d");
+  $("#per button[data-k='7']").click();
+  ok(numeri().join() === "7", "preset «7 giorni» in alto (09/10 – 15/10): solo la fattura del 12/10");
+  $("#per button[data-k='all']").click();
+  ok(righe().length === 4 && /4 fatture, tutte le date/.test(txt($(".ft-testa"))), "«Tutto» in alto: tutte le date");
+  $("#per button[data-k='365']").click();
   scrivi($("#ft-min"), "100");
   ok(numeri().join() === "FT/12,P-3", "netto da 100 €");
   scrivi($("#ft-max"), "500,00");
@@ -366,10 +378,6 @@ async function provaVista() {
   $("[data-ft='csv']").click();
   ok(scaricati.some(x => x === "fatture_2026-10-15.csv"), "«Scarica CSV» scarica le fatture trovate");
 
-  /* il periodo in alto, quando scelto */
-  scegli($("#ft-quando"), "periodo");
-  ok(/Il periodo in alto/.test(txt($("#ft-quando"))), "fra le date c'e' «Il periodo in alto»");
-  scegli($("#ft-quando"), "tutte");
   ok(!errori.length, "nessun errore JavaScript" + (errori.length ? ": " + errori.join(" | ") : ""));
 
   /* senza il permesso di segnare */

@@ -13,8 +13,11 @@
  * per categoria; dove il payload non c'e' (finestra piu' corta) le fatture restano, senza righe.
  * La fattura si apre in una scheda nuova da /api/fattura, impaginata dall'XML originale (D-075).
  *
- * IL PERIODO IN ALTO NON COMANDA DA SOLO. E' un archivio: di default tutte le date, e «Il periodo
- * in alto» e' una delle scelte del filtro sulle date. Lo dice la riga sopra l'elenco.
+ * LE DATE LE DECIDE IL PERIODO IN ALTO (D-145). Niente filtro date proprio: l'elenco segue sempre il
+ * periodo scelto in alto (preset o «Da… a…») e si rifa' a ogni scelta, perche' cambiare il periodo
+ * ridisegna la sezione. «Tutto» non mette limiti, nemmeno quelli della finestra del payload: e'
+ * l'archivio intero. «Data di» sceglie quale data della fattura cade nel periodo. Lo dice la riga
+ * sopra l'elenco.
  *
  * NOTE DI CREDITO. Il netto a pagare si mostra col segno del credito (meno), cosi' le somme sono
  * debiti veri verso i fornitori; al posto di «da pagare / pagata» dicono «da compensare /
@@ -64,7 +67,7 @@ const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
   idx: null, idxDi: null,              // sdi -> { cats, macro, testo } dalle righe del payload
   q: "", forn: "", stato: "tutte", tipo: "", cat: "", altro: "",
-  quando: "tutte", campoData: "d", dal: "", al: "", min: "", max: "",
+  campoData: "d", min: "", max: "",
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
   sel: new Set(), edit: null,          // edit: { s, il, nota, errore, salvo }
   selIl: "", occupato: false, msg: null,
@@ -134,9 +137,9 @@ function indice() {
 
 /* ------------------------------------------------------------------ filtri */
 function intervallo() {
-  if (S.quando === "periodo") { const r = M.range(0); return { da: r.from, a: r.to }; }
-  if (S.quando === "date" && (S.dal || S.al)) return { da: S.dal || "", a: S.al || "" };
-  return null;
+  if (!M.getCustom() && M.getPer() === "all") return null;
+  const r = M.range(0);
+  return { da: r.from, a: r.to };
 }
 const numero = s => { const v = parseFloat(String(s).replace(/\./g, "").replace(",", ".")); return isFinite(v) ? v : null; };
 function filtrate() {
@@ -193,10 +196,10 @@ function filtrate() {
   return out;
 }
 const filtroAttivo = () => !!(S.q.trim() || S.forn.trim() || S.stato !== "tutte" || S.tipo || S.cat || S.altro
-  || S.quando !== "tutte" || S.min.trim() || S.max.trim());
+  || S.min.trim() || S.max.trim());
 function azzera() {
-  Object.assign(S, { q: "", forn: "", stato: "tutte", tipo: "", cat: "", altro: "", quando: "tutte",
-    campoData: "d", dal: "", al: "", min: "", max: "", mostra: PAGINA });
+  Object.assign(S, { q: "", forn: "", stato: "tutte", tipo: "", cat: "", altro: "",
+    campoData: "d", min: "", max: "", mostra: PAGINA });
 }
 
 /* ------------------------------------------------------------------ vista */
@@ -242,20 +245,15 @@ function dipingiFiltri() {
     if (!macro.has(m)) macro.set(m, new Set());
     macro.get(m).add(c);
   }
-  const r0 = M.range(0);
   const lab = (t, inner) => "<label class='ft-campo'><span class='fl2'>" + t + "</span>" + inner + "</label>";
   box.innerHTML =
     lab("Stato", "<select id='ft-stato'>" + opt("tutte", "Tutte", S.stato) + opt("da", "Da pagare", S.stato)
       + opt("pagate", "Pagate", S.stato) + opt("scadute", "Scadute e non pagate", S.stato) + "</select>")
     + lab("Tipo di documento", "<select id='ft-tipo'>" + opt("", "Tutti", S.tipo) + opt("fatture", "Solo fatture (senza note di credito)", S.tipo)
       + opt("nc", "Solo note di credito", S.tipo) + tipi.map(t => opt(t, t + " · " + tipoTxt(t), S.tipo)).join("") + "</select>")
-    + lab("Date", "<select id='ft-quando'>" + opt("tutte", "Tutte le date", S.quando)
-      + opt("periodo", "Il periodo in alto (" + dIT(r0.from) + " – " + dIT(r0.to) + ")", S.quando)
-      + opt("date", "Dal… al…", S.quando) + "</select>")
-    + (S.quando !== "tutte" ? lab("Data di", "<select id='ft-campo-d'>" + opt("d", "Fattura", S.campoData) + opt("r", "Ricezione", S.campoData)
-      + opt("sc", "Scadenza", S.campoData) + opt("il", "Pagamento", S.campoData) + "</select>") : "")
-    + (S.quando === "date" ? lab("Dal", "<input type='date' id='ft-dal' value='" + esc(S.dal) + "'>")
-      + lab("Al", "<input type='date' id='ft-al' value='" + esc(S.al) + "'>") : "")
+    + lab("Data di", "<select id='ft-campo-d' title='Quale data deve cadere nel periodo scelto in alto'>"
+      + opt("d", "Fattura", S.campoData) + opt("r", "Ricezione", S.campoData)
+      + opt("sc", "Scadenza", S.campoData) + opt("il", "Pagamento", S.campoData) + "</select>")
     + lab("Netto da (€)", "<input type='text' inputmode='decimal' id='ft-min' placeholder='min' value='" + esc(S.min) + "'>")
     + lab("Netto fino a (€)", "<input type='text' inputmode='decimal' id='ft-max' placeholder='max' value='" + esc(S.max) + "'>")
     + lab("Categoria dei prodotti", "<select id='ft-cat'>" + opt("", "Tutte", S.cat)
@@ -352,10 +350,10 @@ function dipingiLista(ff) {
   }
   const iv = intervallo();
   const tot = R.fatture.length;
-  const testa = "<div class='ft-testa'><span>" + (filtroAttivo()
+  const testa = "<div class='ft-testa'><span>" + (filtroAttivo() || iv
       ? M.num(ff.length) + " di " + M.num(tot) + " fatture"
-      : M.num(tot) + " fatture, tutte le date") + (iv && (iv.da || iv.a) ? " · " + ({ d: "data fattura", r: "ricezione", sc: "scadenza", il: "pagamento" }[S.campoData])
-      + " " + (iv.da ? "dal " + dIT(iv.da) : "") + (iv.a ? " al " + dIT(iv.a) : "") : "") + "</span>"
+      : M.num(ff.length) + " fatture") + (iv ? " · " + ({ d: "data fattura", r: "ricezione", sc: "scadenza", il: "pagamento" }[S.campoData])
+      + " dal " + dIT(iv.da) + " al " + dIT(iv.a) + " (periodo in alto)" : ", tutte le date") + "</span>"
     + "<span class='ft-az'>" + (R.puo && R.pag_ok && ff.length ? "<button type='button' class='btn pv-mini' data-ft='sel-tutte'>Seleziona le " + M.num(ff.length) + " trovate</button>" : "")
     + (ff.length ? "<button type='button' class='btn pv-mini' data-ft='csv'>⬇ Scarica CSV</button>" : "")
     + (S.srv.caricando ? "<span class='ft-sub'>aggiorno…</span>" : "<button type='button' class='btn pv-mini' data-ft='riprova' title='Rileggi dal database'>↻</button>")
@@ -477,7 +475,7 @@ function aggancia(root) {
   });
   root.addEventListener("change", function (e) {
     const t = e.target;
-    const sel = { "ft-stato": "stato", "ft-tipo": "tipo", "ft-quando": "quando", "ft-campo-d": "campoData", "ft-dal": "dal", "ft-al": "al",
+    const sel = { "ft-stato": "stato", "ft-tipo": "tipo", "ft-campo-d": "campoData",
       "ft-cat": "cat", "ft-altro": "altro" }[t.id];
     if (sel) { S[sel] = t.value; return cambiato(true); }
     if (t.id === "ft-ord") { const [k, d] = t.value.split(":"); S.ord = { k, dir: +d }; return cambiato(false); }

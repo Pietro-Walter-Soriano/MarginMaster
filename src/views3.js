@@ -201,7 +201,7 @@ function riapriUnita(card, coppie) {
 function blocUnita(c) {
   if (!c) return "";
   return "<details data-sub='" + esc(SUB_UM) + "' data-sub-cat='Non classificato' data-sub-um style='margin:8px 0 0 6px'>"
-    + "<summary class='mt mt-s' style='font-size:13px'>"
+    + "<summary class='mt mt-s' style='font-size:14.5px'>"
     + "<span>📏 " + esc(SUB_UM) + "<span class='hint' data-um-conto style='margin:0 0 0 8px;display:inline'>"
     + "food &amp; beverage, si carica all'apertura</span></span>"
     + "<span class='hint' data-um-spesa style='display:inline;margin:0'></span></summary>"
@@ -234,7 +234,7 @@ function caricaUnita(card, coppie) {
       num(x.n) + " rig" + (x.n === 1 ? "a" : "he") + " · qtà " + M.nfmt(x.qty, 0, 2)
         + " · " + eur(x.tot) + "<div class='p sm'>ultima " + esc(dIT(x.ultima)) + "</div>",
       "<select data-ui='" + i + "'" + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
-        + " style='font:inherit;font-size:12px'>" + opz + "</select>"
+        + " style='font:inherit;font-size:13.5px'>" + opz + "</select>"
         + " <span class='p sm' data-ui-st></span>"] };
   };
   const testa = ["Descrizione in fattura", "Fornitore", "Categoria", "Righe · quantità · spesa", "Unità"];
@@ -417,7 +417,7 @@ const SUB_PK = "Peso da scegliere";
 function blocPeso(c) {
   if (!c) return "";
   return "<details data-sub='" + esc(SUB_PK) + "' data-sub-cat='Non classificato' data-sub-pk style='margin:8px 0 0 6px'>"
-    + "<summary class='mt mt-s' style='font-size:13px'>"
+    + "<summary class='mt mt-s' style='font-size:14.5px'>"
     + "<span>⚖️ " + esc(SUB_PK) + "<span class='hint' data-pk-conto style='margin:0 0 0 8px;display:inline'>"
     + "food, si carica all'apertura</span></span>"
     + "<span class='hint' data-pk-spesa style='display:inline;margin:0'></span></summary>"
@@ -542,20 +542,20 @@ function merceoBlock(r) {
   let h = V._sezFissa("Acquisti per merceologia · macro › categoria › sottocategoria › gruppo", "", "ar-merc")
     + "<div style='display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center'>"
     /* Ordina referenze */
-    + "<div style='display:flex;align-items:center;gap:4px;font-size:12px;color:var(--tx2)'>"
+    + "<div style='display:flex;align-items:center;gap:4px;font-size:13.5px;color:var(--tx2)'>"
     + "Ordina:"
-    + "<button data-merc-sort='nome' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "<button data-merc-sort='nome' style='font:inherit;font-size:13.5px;padding:3px 8px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
     + "color:var(--tx);cursor:pointer' title='Ordine alfabetico'>A→Z</button>"
     + "<div style='position:relative;display:inline-block'>"
-    + "<button id='merc-forn-btn' data-merc-sort='fornitore' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "<button id='merc-forn-btn' data-merc-sort='fornitore' style='font:inherit;font-size:13.5px;padding:3px 8px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
     + "color:var(--tx);cursor:pointer' title='Scegli fornitore'>Fornitore ▾</button>"
     + "<div id='merc-forn-pop' style='display:none;position:absolute;top:100%;left:0;margin-top:4px;"
     + "background:var(--panel2,#151b23);border:1px solid var(--bd,#e5e7eb);border-radius:6px;"
     + "box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:9999;width:240px;padding:6px;box-sizing:border-box'>"
     + "<input id='merc-forn-inp' type='text' autocomplete='off' placeholder='Cerca fornitore\u2026'"
-    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;border:1px solid var(--bd,#30363d);"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;border:1px solid var(--bd,#30363d);"
     + "border-radius:4px;padding:4px 8px;background:var(--panel,#0d1117);color:var(--tx);margin-bottom:6px'>"
     + "<div id='merc-forn-list' style='max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:2px'></div>"
     + "</div>"
@@ -569,7 +569,7 @@ function merceoBlock(r) {
     + "border-radius:6px;padding:7px 32px 7px 10px;background:var(--panel,#0d1117);color:var(--tx)'>"
     + "<button id='" + sid + "-clr' title='Cancella'"
     + " style='position:absolute;right:6px;top:50%;transform:translateY(-50%);font:inherit;"
-    + "border:none;background:none;color:var(--tx2);cursor:pointer;padding:2px 4px;font-size:14px'>\u2715</button>"
+    + "border:none;background:none;color:var(--tx2);cursor:pointer;padding:2px 4px;font-size:15.5px'>\u2715</button>"
     /* Dropdown suggerimenti — sotto il campo */
     + "<div id='" + sugId + "' style='display:none;position:absolute;top:100%;left:0;right:0;"
     + "margin-top:2px;background:var(--panel2,#151b23);border:1px solid var(--bd,#e5e7eb);"
@@ -595,7 +595,7 @@ function merceoBlock(r) {
       }).join("")
     + "</select>"
     + "<button id='" + catId + "-clr' type='button' hidden title='Togli la categoria scelta' aria-label='Togli la categoria scelta'"
-    + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;padding:4px 6px;font-size:14px'>\u2715</button>"
+    + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;padding:4px 6px;font-size:15.5px'>\u2715</button>"
     + "</div>"
     + "</div>";
   /* Modale dettaglio prodotto: overlay fisso a tutto schermo. FUORI dalla sezione (30/09): il
@@ -789,19 +789,19 @@ function merceoAfter(mb) {
       const matchForn = tuttiFornitori
         .map((f, i) => ({ f, i }))
         .filter(o => !fl || o.f.toLowerCase().includes(fl));
-      let itemsHtml = "<div data-forn-i='-1' style='padding:4px 8px;font-size:12px;cursor:pointer;border-radius:4px;"
+      let itemsHtml = "<div data-forn-i='-1' style='padding:4px 8px;font-size:13.5px;cursor:pointer;border-radius:4px;"
         + (!MERC_STATO.forn ? "background:var(--panel,#0d1117);font-weight:600;" : "")
         + "color:var(--tx)'>Tutti i fornitori</div>";
       itemsHtml += matchForn.map(o => {
         const sel = MERC_STATO.forn && MERC_STATO.forn.toUpperCase() === o.f.toUpperCase();
-        return "<div data-forn-i='" + o.i + "' style='padding:4px 8px;font-size:12px;cursor:pointer;border-radius:4px;"
+        return "<div data-forn-i='" + o.i + "' style='padding:4px 8px;font-size:13.5px;cursor:pointer;border-radius:4px;"
           + (sel ? "background:var(--acc,#58a6ff);color:var(--su-acc,#0d1117);font-weight:600;" : "color:var(--tx);")
           + "' onmouseover='if(!this.dataset.sel)this.style.background=\"var(--panel,#0d1117)\"' "
           + "onmouseout='if(!this.dataset.sel)this.style.background=\"\"' "
           + (sel ? "data-sel='1'" : "") + ">" + esc(o.f) + "</div>";
       }).join("");
       if (!matchForn.length && fl) {
-        itemsHtml += "<div style='padding:6px 8px;font-size:11px;color:var(--tx2)'>Nessun fornitore trovato</div>";
+        itemsHtml += "<div style='padding:6px 8px;font-size:12.5px;color:var(--tx2)'>Nessun fornitore trovato</div>";
       }
       fornListEl.innerHTML = itemsHtml;
       fornListEl.querySelectorAll("[data-forn-i]").forEach(function (el) {
@@ -1018,18 +1018,18 @@ function merceoAfter(mb) {
     sug.innerHTML = liv.map((v, i) =>
       "<div data-l='" + i + "' style='padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--bd,#e5e7eb);"
       + "border-left:3px solid var(--acc,#58a6ff);background:var(--panel,#0d1117)'>"
-      + "<div style='font-weight:700;font-size:13px'>" + pm(v.emo, v.nome)
-      + " <span style='font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;"
+      + "<div style='font-weight:700;font-size:14.5px'>" + pm(v.emo, v.nome)
+      + " <span style='font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;"
       + "color:var(--acc,#58a6ff);margin-left:4px'>" + v.et + "</span></div>"
-      + "<div style='font-size:12px;color:var(--tx2);margin-top:2px'>"
+      + "<div style='font-size:13.5px;color:var(--tx2);margin-top:2px'>"
       + (v.path.length ? v.path.map(esc).join(" › ") + " · " : "")
       + num(v.cnt.n) + (v.cnt.n === 1 ? " articolo" : " articoli") + " · " + M.totCat(eur(v.cnt.tot)) + "</div></div>"
     ).join("") + hits.map((x, i) =>
       "<div data-i='" + i + "' style='padding:8px 12px;cursor:pointer;"
       + "border-bottom:1px solid var(--bd,#e5e7eb)'>"
-      + "<div style='font-weight:600;font-size:13px'>" + esc(x.nome) + "</div>"
+      + "<div style='font-weight:600;font-size:14.5px'>" + esc(x.nome) + "</div>"
       + "<div style='margin-top:2px'>" + breadcrumb(x)
-      + (x.fornitori.length ? "<span style='font-size:11px;color:var(--tx2)'> \u00b7 " + esc(x.fornitori[0]) + "</span>" : "")
+      + (x.fornitori.length ? "<span style='font-size:12.5px;color:var(--tx2)'> \u00b7 " + esc(x.fornitori[0]) + "</span>" : "")
       + "</div></div>"
     ).join("");
     sug.style.display = "block";
@@ -1155,7 +1155,7 @@ function merceoAfter(mb) {
  * clic in Articoli»). K = il contenitore: { res: overlay, inner: pannello, id, chiudi() }. */
 function breadcrumb(x) {
   const pm = (e, t) => (e ? e + "\u00a0" : "") + esc(t);
-  return "<span class='sa-bc' style='font-size:12px;color:var(--tx2)'>"
+  return "<span class='sa-bc' style='font-size:13.5px;color:var(--tx2)'>"
     + pm(x.emoMacro, x.macro) + " \u203a "
     + pm(x.emoCat, x.cat) + " \u203a "
     + pm(x.emoSub, x.sub)
@@ -1167,7 +1167,7 @@ function breadcrumb(x) {
    apre un campo; una categoria nuova chiede la macro. La scelta vale per tutte le coppie descrizione +
    fornitore del prodotto, e per le fatture che arriveranno (app.js `applicaClassi`). */
 const SP_NUOVA = "__nuova__", SP_NESSUNO = "__nessuno__";
-const _spSel = "font:inherit;font-size:12px;padding:4px 6px;border-radius:5px;border:1px solid var(--line);"
+const _spSel = "font:inherit;font-size:13.5px;padding:4px 6px;border-radius:5px;border:1px solid var(--line);"
   + "background:var(--sa-bg);color:var(--tx);max-width:100%";
 function spostaHtml(x, cl) {
   if (!cl) return "";
@@ -1175,10 +1175,10 @@ function spostaHtml(x, cl) {
   const via = (c, s, g) => esc(c) + " › " + esc(s) + (g ? " › " + esc(g) : "");
   const campo = (id, ph) => "<input type='text' data-sp-" + id + " maxlength='120' placeholder='" + escA(ph) + "' hidden"
     + " style='" + _spSel + ";min-width:180px'>";
-  const etich = t => "<span style='font-size:10px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
+  const etich = t => "<span style='font-size:11px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
   return "<div class='sa-sp' data-sp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
-    + "<div style='font-size:12px;margin-bottom:8px'><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
+    + "<div style='font-size:13.5px;margin-bottom:8px'><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
     + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
     + "</div>"
     + "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>"
@@ -1487,42 +1487,42 @@ function schedaArticolo(x, K, fermo) {
     + "<div id='" + notaIdPfx + "-form' style='display:none;padding:10px 12px;"
     + "border-top:1px solid var(--line);background:var(--sa-k)'>"
     + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
-    + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
+    + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
     + "<input id='" + notaIdPfx + "-p' type='text' inputmode='decimal' placeholder='es. 2,80'"
-    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
     + "padding:4px 7px;border:1px solid var(--line);border-radius:4px;"
     + "background:var(--sa-bg);color:var(--tx)'></div>"
-    + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
+    + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
     + "<input id='" + notaIdPfx + "-u' type='text' placeholder='" + esc(umRif) + "' value='" + esc(umRif) + "'"
-    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
     + "padding:4px 7px;border:1px solid var(--line);border-radius:4px;"
     + "background:var(--sa-bg);color:var(--tx)'></div>"
-    + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
+    + "<div style='grid-column:1/-1'><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
     + "<input id='" + notaIdPfx + "-f' type='text' placeholder='es. Rossi Forniture Srl'"
-    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
     + "padding:4px 7px;border:1px solid var(--line);border-radius:4px;"
     + "background:var(--sa-bg);color:var(--tx)'></div>"
-    + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+    + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
     + "<input id='" + notaIdPfx + "-d' type='text' value='" + esc(oggi) + "'"
-    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
     + "padding:4px 7px;border:1px solid var(--line);border-radius:4px;"
     + "background:var(--sa-bg);color:var(--tx)'></div>"
     + "</div>"
     + "<div style='display:flex;gap:8px;align-items:center'>"
     + "<button id='" + notaIdPfx + "-save'"
-    + " style='font:inherit;font-size:12px;padding:3px 12px;"
+    + " style='font:inherit;font-size:13.5px;padding:3px 12px;"
     + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
     + "<button id='" + notaIdPfx + "-cancel'"
-    + " style='font:inherit;font-size:12px;padding:3px 10px;"
+    + " style='font:inherit;font-size:13.5px;padding:3px 10px;"
     + "border:1px solid var(--line);border-radius:4px;"
     + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
-    + "<span id='" + notaIdPfx + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+    + "<span id='" + notaIdPfx + "-st' style='font-size:12.5px;color:var(--tx2)'></span>"
     + "</div></div>"
     /* Storico: lista collassabile, chiusa di default */
     + (notaArr.length
       ? "<details style='margin:0;border-top:1px solid var(--line)'>"
         + "<summary style='cursor:pointer;list-style:none;padding:7px 12px;"
-        + "font-size:12px;color:var(--tx2)'>&#9656; Storico ("
+        + "font-size:13.5px;color:var(--tx2)'>&#9656; Storico ("
         + notaArr.length + " voc" + (notaArr.length === 1 ? "e" : "i") + ")</summary>"
         + "<div style='padding:0 12px 10px'>"
         + notaArr.map(function(v, i) {
@@ -1535,42 +1535,42 @@ function schedaArticolo(x, K, fermo) {
               + "margin-top:6px;overflow:hidden'>"
               + "<summary style='cursor:pointer;list-style:none;display:flex;"
               + "align-items:center;justify-content:space-between;"
-              + "padding:6px 10px;font-size:12px'>"
+              + "padding:6px 10px;font-size:13.5px'>"
               + "<span>" + esc(rie || "(vuoto)") + "</span>"
               + "</summary>"
               + "<div style='padding:8px 10px;border-top:1px solid var(--line);"
               + "background:var(--sa-k)'>"
               + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px'>"
-              + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
+              + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
               + "<input" + RO_PRM + " id='" + rid + "-p' value='" + esc(v.prezzo||"") + "' type='text'"
-              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
               + "padding:3px 6px;border:1px solid var(--line);border-radius:4px;"
               + "background:var(--sa-bg);color:var(--tx)'></div>"
-              + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
+              + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>UNIT\u00c0</label>"
               + "<input" + RO_PRM + " id='" + rid + "-u' value='" + esc(v.unita||"KG") + "' type='text'"
-              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
               + "padding:3px 6px;border:1px solid var(--line);border-radius:4px;"
               + "background:var(--sa-bg);color:var(--tx)'></div>"
-              + "<div style='grid-column:1/-1'><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
+              + "<div style='grid-column:1/-1'><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>FORNITORE</label>"
               + "<input" + RO_PRM + " id='" + rid + "-f' value='" + esc(v.fornitore||"") + "' type='text'"
-              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
               + "padding:3px 6px;border:1px solid var(--line);border-radius:4px;"
               + "background:var(--sa-bg);color:var(--tx)'></div>"
-              + "<div><label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+              + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
               + "<input" + RO_PRM + " id='" + rid + "-d' value='" + esc(v.data||"") + "' type='text'"
-              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+              + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
               + "padding:3px 6px;border:1px solid var(--line);border-radius:4px;"
               + "background:var(--sa-bg);color:var(--tx)'></div>"
               + "</div>"
               + "<div style='display:flex;gap:8px;align-items:center'>"
               + (PUO_PRM ? "<button data-nota-save='" + i + "'"
-              + " style='font:inherit;font-size:12px;padding:2px 10px;"
+              + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
               + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
               + "<button data-nota-del='" + i + "'"
-              + " style='font:inherit;font-size:12px;padding:2px 10px;"
+              + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
               + "border:1px solid var(--bad,#f85149);border-radius:4px;"
               + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
-              + "<span id='" + rid + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+              + "<span id='" + rid + "-st' style='font-size:12.5px;color:var(--tx2)'></span>"
               + "</div></div></details>";
           }).join("")
         + "</div></details>"
@@ -1826,7 +1826,7 @@ function schedaArticolo(x, K, fermo) {
     };
     /* etichetta sull'asse destro, con la punta verso la linea */
     const pillola = function (y, txt, bg, fg) {
-      c.font = "600 11px " + FONT;
+      c.font = "600 12px " + FONT;
       const x = W - pr + 8, w = Math.min(pr - 10, c.measureText(txt).width + 12), r = 5;
       c.beginPath();
       c.moveTo(x - 5, y); c.lineTo(x, y - 5); c.lineTo(x, y - 9 + r); c.arcTo(x, y - 9, x + r, y - 9, r);
@@ -1863,7 +1863,7 @@ function schedaArticolo(x, K, fermo) {
       }
 
       /* griglia: filo sottile; valori a destra, tolti dove c'e' un'etichetta */
-      c.font = "10.5px " + FONT; c.lineWidth = 1;
+      c.font = "11.5px " + FONT; c.lineWidth = 1;
       for (let g = 0; g <= tacche; g++) {
         const v = vmin + passo * g, y = Math.round(Y(v)) + .5;
         c.strokeStyle = C.gr; c.beginPath(); c.moveTo(pl, y); c.lineTo(W - pr, y); c.stroke();
@@ -2208,7 +2208,7 @@ function selZona(x, zc) {
     + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
     + " title='" + escA(daDare ? "La scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore"
       : "Zona assegnata a mano: si può cambiare o togliere") + (righe.length > 1 ? " (" + righe.length + " descrizioni)" : "") + "'"
-    + " style='font:inherit;font-size:12px;padding:2px 4px;border-radius:5px;border:1px solid "
+    + " style='font:inherit;font-size:13.5px;padding:2px 4px;border-radius:5px;border:1px solid "
     + (daDare ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>" + opz + "</select>"
     + " <span class='p sm' data-zi-st></span></span>";
 }
@@ -2247,7 +2247,7 @@ function refTbl(refs, zc) {
       c: [
         "<span data-ref-k='" + esc(k) + "' class='rb-nome' title='Clicca per i dettagli'>"
         + esc(x.k) + "</span>" + selZona(x, zc),
-        forn ? "<span class='p' style='font-size:12px'>" + esc(forn) + "</span>"
+        forn ? "<span class='p' style='font-size:13.5px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",
         baseInp,
       ],
@@ -2499,7 +2499,7 @@ V.confronto = function () {
       + (PR.dispo
         ? "<button id='cf-yoy' style='margin-top:8px;background:var(--panel2);"
           + "border:1px solid var(--acc);color:var(--tx);border-radius:99px;padding:7px 15px;"
-          + "font:inherit;font-size:12.5px;cursor:pointer'>⇄ "
+          + "font:inherit;font-size:14px;cursor:pointer'>⇄ "
           + M.ymLabel(PR.aDa) + "–" + M.ymLabel(PR.aA) + "  contro  "
           + M.ymLabel(PR.bDa) + "–" + M.ymLabel(PR.bA) + "</button>"
         : "<div class='note' style='margin-top:8px'><b>Non disponibile.</b> I dati coprono "
@@ -2657,26 +2657,26 @@ V.promemoria = function () {
     + "</h3>"
     + "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:8px'>"
     + "<div style='position:relative;display:inline-flex;align-items:center'>"
-    + "<span style='position:absolute;left:8px;font-size:13px;color:var(--tx2);pointer-events:none' aria-hidden='true'>\uD83D\uDD0D</span>"
+    + "<span style='position:absolute;left:8px;font-size:14.5px;color:var(--tx2);pointer-events:none' aria-hidden='true'>\uD83D\uDD0D</span>"
     + "<input id='prm-search-q' type='text' placeholder='Cerca promemoria\u2026' autocomplete='off'"
-    + " style='font:inherit;font-size:12px;padding:4px 24px 4px 28px;border:1px solid var(--bd,#30363d);"
+    + " style='font:inherit;font-size:13.5px;padding:4px 24px 4px 28px;border:1px solid var(--bd,#30363d);"
     + "border-radius:99px;background:var(--panel,#0d1117);color:var(--tx);width:170px'>"
     + "<button id='prm-search-clr' title='Cancella' style='display:none;position:absolute;right:6px;"
-    + "background:none;border:none;color:var(--tx2);font-size:13px;cursor:pointer;padding:0 2px'>\u00d7</button>"
+    + "background:none;border:none;color:var(--tx2);font-size:14.5px;cursor:pointer;padding:0 2px'>\u00d7</button>"
     + "</div>"
     + "<div style='display:flex;align-items:center;gap:6px'>"
-    + "<span style='font-size:12px;color:var(--tx2)'>Ordina:</span>"
-    + "<button id='prm-sort-nome' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "<span style='font-size:13.5px;color:var(--tx2)'>Ordina:</span>"
+    + "<button id='prm-sort-nome' style='font:inherit;font-size:13.5px;padding:3px 8px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--acc,#58a6ff);"
     + "color:var(--su-acc,#0d1117);cursor:pointer'>A→Z</button>"
-    + "<button id='prm-sort-forn' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "<button id='prm-sort-forn' style='font:inherit;font-size:13.5px;padding:3px 8px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
     + "color:var(--tx);cursor:pointer'>Fornitore</button>"
-    + "<button id='prm-sort-data' style='font:inherit;font-size:12px;padding:3px 8px;"
+    + "<button id='prm-sort-data' style='font:inherit;font-size:13.5px;padding:3px 8px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;background:var(--panel2,#151b23);"
     + "color:var(--tx);cursor:pointer'>Data ↓</button>"
     + (PUO_PRM ? "<button id='prm-add-btn'"
-    + " style='font:inherit;font-size:13px;font-weight:600;padding:6px 16px;"
+    + " style='font:inherit;font-size:14.5px;font-weight:600;padding:6px 16px;"
     + "border:none;border-radius:6px;background:#238636;color:#fff;cursor:pointer;"
     + "margin-left:4px'>&#43; Aggiungi</button>" : "")
     + "</div>"
@@ -2685,29 +2685,29 @@ V.promemoria = function () {
     /* Form nascosto per nuovo promemoria manuale */
     + "<div id='prm-new-form' style='display:none;margin-bottom:16px;padding:12px;"
     + "border:1px solid #238636;border-radius:6px;background:var(--panel2,#151b23)'>"
-    + "<div style='font-size:11px;font-weight:600;color:var(--tx2);margin-bottom:8px'>NUOVO PROMEMORIA</div>"
+    + "<div style='font-size:12.5px;font-weight:600;color:var(--tx2);margin-bottom:8px'>NUOVO PROMEMORIA</div>"
     + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
     + _prmField("prm-new-prod",  "PRODOTTO",   "", false, "es. Polpo, Taralli…")
     + _prmField("prm-new-p",     "PREZZO \u20ac", "", false, "es. 2,80")
     + _prmField("prm-new-u",     "UNIT\u00c0",   "KG", false)
     + _prmField("prm-new-f",     "FORNITORE",    "", false, "es. Rossi Forniture")
     + "<div style='grid-column:1/-1'>"
-    + "<label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
+    + "<label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>DATA</label>"
     + "<input id='prm-new-d' type='text' value='" + (function(){const d=new Date();const z=n=>String(n).padStart(2,"0");return z(d.getDate())+"/"+z(d.getMonth()+1)+"/"+d.getFullYear();}()) + "'"
-    + " style='width:140px;font:inherit;font-size:12px;padding:4px 7px;"
+    + " style='width:140px;font:inherit;font-size:13.5px;padding:4px 7px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;"
     + "background:var(--panel,#0d1117);color:var(--tx)'>"
     + "</div>"
     + "</div>"
     + "<div style='display:flex;gap:8px;align-items:center'>"
     + "<button id='prm-new-save'"
-    + " style='font:inherit;font-size:12px;padding:4px 14px;"
+    + " style='font:inherit;font-size:13.5px;padding:4px 14px;"
     + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
     + "<button id='prm-new-cancel'"
-    + " style='font:inherit;font-size:12px;padding:4px 14px;"
+    + " style='font:inherit;font-size:13.5px;padding:4px 14px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;"
     + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
-    + "<span id='prm-new-st' style='font-size:11px;color:var(--tx2)'></span>"
+    + "<span id='prm-new-st' style='font-size:12.5px;color:var(--tx2)'></span>"
     + "</div></div>";
 
   if (!keys.length) {
@@ -2721,9 +2721,9 @@ V.promemoria = function () {
       h += "<details style='margin-bottom:8px'>"
         + "<summary style='cursor:pointer;list-style:none;display:flex;align-items:center;"
         + "justify-content:space-between;padding:8px 10px;border-radius:6px;"
-        + "background:var(--panel2,#151b23);font-weight:600;font-size:13px'>"
+        + "background:var(--panel2,#151b23);font-weight:600;font-size:14.5px'>"
         + "<span>" + (emoCat ? emoCat + "\u00a0" : "") + esc(cat) + "</span>"
-        + "<span style='font-size:11px;font-weight:400;color:var(--tx2)'>"
+        + "<span style='font-size:12.5px;font-weight:400;color:var(--tx2)'>"
         + nCat + " promemori" + (nCat === 1 ? "o" : "") + "</span>"
         + "</summary>";
 
@@ -2731,10 +2731,10 @@ V.promemoria = function () {
         const voci = cats[cat][sub];
         const emoSub = (M && M.emoSub) ? (M.emoSub(sub) || "") : "";
         h += "<details style='margin:6px 0 0 12px'>"
-          + "<summary style='cursor:pointer;list-style:none;font-size:12px;"
+          + "<summary style='cursor:pointer;list-style:none;font-size:13.5px;"
           + "color:var(--tx2);padding:4px 6px'>"
           + "\u21b3 " + (emoSub ? emoSub + "\u00a0" : "") + esc(sub)
-          + " <span style='font-size:11px'>(" + voci.length + ")</span>"
+          + " <span style='font-size:12.5px'>(" + voci.length + ")</span>"
           + "</summary>"
           + "<div id='prm-sub-" + (cat+"|"+sub).replace(/[^a-zA-Z0-9]/g,"_").slice(0,60)
           + "' style='margin-top:8px;display:flex;flex-direction:column;gap:8px;padding:0 4px'>";
@@ -2759,10 +2759,10 @@ V.promemoria = function () {
             + "background:var(--panel2,#151b23);overflow:hidden'>"
             + "<summary style='cursor:pointer;list-style:none;display:flex;align-items:center;"
             + "justify-content:space-between;padding:8px 12px;gap:12px'>"
-            + "<span style='font-weight:600;font-size:13px'>" + esc(v.nome) + "</span>"
-            + "<span style='font-size:12px;color:var(--tx2);white-space:nowrap'>"
+            + "<span style='font-weight:600;font-size:14.5px'>" + esc(v.nome) + "</span>"
+            + "<span style='font-size:13.5px;color:var(--tx2);white-space:nowrap'>"
             + esc(riepilogo || "\u2014")
-            + (v.arr.length > 1 ? " <span style='font-size:11px'>+" + (v.arr.length-1) + " altre</span>" : "")
+            + (v.arr.length > 1 ? " <span style='font-size:12.5px'>+" + (v.arr.length-1) + " altre</span>" : "")
             + "</span>"
             + "</summary>"
             /* Storico voci nell'espanso */
@@ -2776,7 +2776,7 @@ V.promemoria = function () {
                 return "<details style='border:1px solid var(--bd,#30363d);border-radius:5px;"
                   + "margin-bottom:6px;overflow:hidden'>"
                   + "<summary style='cursor:pointer;list-style:none;padding:6px 10px;"
-                  + "font-size:12px;display:flex;justify-content:space-between'>"
+                  + "font-size:13.5px;display:flex;justify-content:space-between'>"
                   + "<span>" + esc(er || "(vuoto)") + "</span>"
                   + "</summary>"
                   + "<div style='padding:8px 10px;border-top:1px solid var(--bd,#30363d)'>"
@@ -2788,13 +2788,13 @@ V.promemoria = function () {
                   + "</div>"
                   + "<div style='display:flex;gap:8px;align-items:center'>"
                   + (PUO_PRM ? "<button data-prm-save='" + esc(v.chiave) + "' data-prm-idx='" + i + "'"
-                  + " style='font:inherit;font-size:12px;padding:2px 10px;"
+                  + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
                   + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
                   + "<button data-prm-del='" + esc(v.chiave) + "' data-prm-idx='" + i + "'"
-                  + " style='font:inherit;font-size:12px;padding:2px 10px;"
+                  + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
                   + "border:1px solid var(--bad,#f85149);border-radius:4px;"
                   + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
-                  + "<span id='" + eid + "-st' style='font-size:11px;color:var(--tx2)'></span>"
+                  + "<span id='" + eid + "-st' style='font-size:12.5px;color:var(--tx2)'></span>"
                   + "</div></div></details>";
               }).join("")
             + "</div></details>";
@@ -2998,11 +2998,11 @@ V.promemoria = function () {
 /* Campo helper per la griglia promemoria */
 function _prmField(id, label, val, full, ph) {
   return "<div" + (full ? " style='grid-column:1/-1'" : "") + ">"
-    + "<label style='font-size:10px;color:var(--tx2);display:block;margin-bottom:2px'>"
+    + "<label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>"
     + label + "</label>"
     + "<input id='" + id + "' type='text' value='" + esc(val) + "'" + RO_PRM
     + (ph ? " placeholder='" + esc(ph) + "'" : "")
-    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:12px;"
+    + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
     + "padding:4px 7px;border:1px solid var(--bd,#30363d);border-radius:4px;"
     + "background:var(--panel,#0d1117);color:var(--tx)'>"
     + "</div>";
