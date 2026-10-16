@@ -250,11 +250,13 @@ async function provaVista() {
   const nc = righe().find(tr => /n\. 88/.test(txt(tr)));
   ok(/−22,00|-22,00/.test(txt(nc)) && /NC/.test(txt(nc)) && /Da compensare/.test(txt(nc)), "la nota di credito: importo col meno, NC, «da compensare»");
   const a1 = righe().find(tr => /FT\/12/.test(txt(tr)));
-  const apri = a1.querySelector("a[href*='/api/fattura?sdi=A1']");
-  ok(apri && apri.target === "_blank" && /noopener/.test(apri.rel) && a1.querySelector("a.ft-xml[href$='formato=xml']"), "«📄 Apri» porta alla fattura dall'XML in una scheda nuova, e c'e' lo scarico dell'XML");
+  const apri = a1.querySelector("a.ft-forn[href*='/api/fattura?sdi=A1']");
+  ok(apri && apri.target === "_blank" && /noopener/.test(apri.rel) && txt(apri) === "PESCHERIA ROSSI SRL" && a1.querySelector("a.ft-xml[href$='formato=xml']"),
+    "il nome del fornitore apre la fattura dall'XML in una scheda nuova, e c'e' lo scarico dell'XML");
+  ok(!/Apri/.test(txt($("#ft-lista tbody"))), "nessun «📄 Apri» nelle righe");
   ok(/📎 2/.test(txt(a1)) && /ricevuta 01\/10\/2026/.test(txt(a1)), "allegati e data di ricezione");
   const a3 = righe().find(tr => /P-3/.test(txt(tr)));
-  ok(/XML in arrivo/.test(txt(a3)) && !a3.querySelector("a[href*='/api/fattura']") && /ritenuta 152,00/.test(txt(a3)), "XML non ancora caricato: niente link; la ritenuta si vede");
+  ok(/XML in arrivo/.test(txt(a3)) && !a3.querySelector("a[href*='/api/fattura']") && /STUDIO BIANCHI/.test(txt(a3.querySelector(".ft-forn"))) && /ritenuta 152,00/.test(txt(a3)), "XML non ancora caricato: niente link; la ritenuta si vede");
 
   /* ricerca */
   scrivi($("#ft-q"), "polpo");
@@ -275,9 +277,8 @@ async function provaVista() {
   scrivi($("#ft-forn"), "pescheria");
   ok(numeri().join() === "88,FT/12", "fornitore scritto in parte");
   $("[data-ft='azzera']").click();
-  righe().find(tr => /STUDIO/.test(txt(tr))).querySelector("[data-ft-forn]").click();
-  ok($("#ft-forn").value === "STUDIO BIANCHI" && numeri().join() === "P-3", "clic sul fornitore in riga: solo le sue fatture");
-  $("[data-ft='azzera']").click();
+  righe().find(tr => /FT\/12/.test(txt(tr))).querySelector(".ft-forn").click();
+  ok($("#ft-forn").value === "" && righe().length === 4, "clic sul fornitore in riga: apre la fattura, non filtra");
 
   /* filtri a tendina */
   scegli($("#ft-tipo"), "nc");

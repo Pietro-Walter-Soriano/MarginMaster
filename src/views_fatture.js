@@ -207,7 +207,7 @@ V.fatture = function () {
   const h = "<div id='ft-root'>"
     + "<div class='sh'>Fatture<span class='mod'>archivio dalle fatture elettroniche</span></div>"
     + "<div class='sd'>Tutte le fatture ricevute. Cerca per fornitore, numero, prodotto; filtra e ordina come vuoi. "
-    + "«📄 Apri» mostra la fattura com'è scritta nel file XML ricevuto dallo SdI. Il segno «pagata» si mette a mano.</div>"
+    + "Il clic sul fornitore apre la fattura com'è scritta nel file XML ricevuto dallo SdI. Il segno «pagata» si mette a mano.</div>"
     + "<div class='card ft-filtri'>"
     + "<div class='ft-barra'>"
     + "<input type='search' id='ft-q' placeholder='Cerca numero, fornitore, P.IVA, causale, prodotto…' autocomplete='off' value='" + esc(S.q) + "'>"
@@ -375,7 +375,12 @@ function dipingiLista(ff) {
     const diverso = x.to != null && x.ne != null && Math.abs(Math.abs(x.to) - Math.abs(x.ne)) >= 0.01;
     return "<tr class='" + (S.sel.has(x.s) ? "ft-on" : "") + "'>"
       + "<td data-lab='Fattura'><div class='ft-tit'>" + (puoSel ? "<input type='checkbox' data-ft-sel='" + esc(x.s) + "'" + (S.sel.has(x.s) ? " checked" : "") + ">" : "")
-      + "<span><button type='button' class='ft-forn' data-ft-forn='" + esc(x.f || "") + "' title='Solo le fatture di questo fornitore'>" + esc(x.f || "fornitore n/d") + "</button>"
+      /* il nome del fornitore apre la fattura (D-146): niente «📄 Apri» a parte, e il clic non filtra */
+      + "<span>" + (x.doc
+        ? "<a class='ft-forn' href='" + esc(M.urlFattura(x.s)) + "' target='_blank' rel='noopener noreferrer'"
+          + " title='Apri la fattura originale (XML ricevuto via SdI) in una scheda nuova'>" + esc(x.f || "fornitore n/d") + "</a>"
+        : "<span class='ft-forn ft-forn-no' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte'>"
+          + esc(x.f || "fornitore n/d") + "</span>")
       + "<span class='sm'>n. " + esc(x.n || "—") + " · " + esc(tipoTxt(x.t)) + (x.nc ? " <span class='pill a'>NC</span>" : "")
       + (x.al ? " · 📎 " + x.al : "") + "</span></span></div></td>"
       + "<td data-lab='Data'>" + dIT(x.d) + (x.r && x.r !== x.d ? "<div class='sm'>ricevuta " + dIT(x.r) + "</div>" : "") + "</td>"
@@ -386,7 +391,7 @@ function dipingiLista(ff) {
       + "<td data-lab='Scadenza'>" + dIT(x.sc) + "</td>"
       + "<td data-lab='Stato' class='ft-stc'>" + cellaStato(x, R) + "</td>"
       + "<td data-lab='' class='ft-ap'>" + (x.doc
-        ? M.linkFattura(x.s) + "<div class='sm'><a class='ft-xml' href='" + esc(M.urlFattura(x.s) + "&formato=xml") + "' title='Scarica il file XML'>⬇ XML</a></div>"
+        ? "<a class='ft-xml' href='" + esc(M.urlFattura(x.s) + "&formato=xml") + "' title='Scarica il file XML'>⬇ XML</a>"
         : "<span class='ft-sub' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte' style='white-space:normal;display:inline-block;max-width:56px'>XML in arrivo</span>")
       + "</td></tr>";
   }).join("");
@@ -509,12 +514,6 @@ function aggancia(root) {
       return cambiato(true);
     }
     if (b.dataset.ftStato) { S.stato = S.stato === b.dataset.ftStato ? "tutte" : b.dataset.ftStato; return cambiato(true); }
-    if (b.dataset.ftForn != null) {
-      S.forn = b.dataset.ftForn; const i = el("ft-forn"); if (i) i.value = S.forn;
-      cambiato(false);
-      const r = el("ft-root"); if (r && r.scrollIntoView) r.scrollIntoView({ block: "start" });
-      return;
-    }
     if (b.dataset.ftEd) {
       const x = S.srv.dati && S.srv.dati.per.get(b.dataset.ftEd);
       if (!x) return;

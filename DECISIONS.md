@@ -3051,3 +3051,10 @@ Walter precisa: perimetro solo divisione gestionali; mi vuole come profilo alto 
 *Perché:* richiesta di Walter; due filtri di data (in alto e nella scheda) erano due risposte possibili alla stessa domanda.
 *Alternativa scartata:* allungare i preset fino a oggi (le fatture arrivate dopo l'ultimo giorno del payload): l'elenco direbbe un intervallo diverso da quello scritto in alto.
 **Prova.** `check_fatture` 90/90 (nessun campo Date; periodo a calendario, preset 7 giorni, «Tutto», «Data di» sulla scadenza che segue il periodo). Invariati: `check_web` 48, `check_barra` 13, `check_veloce` 25, `check_accessi` 157, `check_tracciabilita` 27, `check_foodcost` 207, `check_preventivi` 121, `check_benchmark` 63, `check_alert_filtri` 40, `check_confronto` 30, `check_confronto_date` 20, `check_documenti` 57, `check_sposta` 35, `check_apici` 21, `check_albero` 27, `check_peso` 104, `check_filtri_periodo` 13.
+
+## D-146 · 2026-10-16 · Fatture: il nome del fornitore apre la fattura
+
+**Decisione.** In Fatture il «📄 Apri» non c'è più: il **nome del fornitore** in riga è il link alla fattura impaginata dall'XML (`/api/fattura`, scheda nuova, come prima l'«Apri»). Il clic **non filtra** più per fornitore (prima metteva «solo le fatture di quel fornitore»): per filtrare resta il campo «Fornitore» in alto. Nell'ultima colonna resta «⬇ XML»; senza XML sul database il nome è testo semplice e la colonna dice «XML in arrivo».
+*Perché:* richiesta di Walter; il bersaglio più grande della riga è il nome, e il filtro automatico al clic sorprendeva.
+*Alternativa scartata:* tenere il filtro su un'icona accanto al nome: un secondo bersaglio piccolo, con il campo «Fornitore» che fa già la stessa cosa.
+**Prova.** `check_fatture` 91/91; `check_web` 48, `check_documenti` 57 invariati.
