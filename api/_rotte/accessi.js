@@ -2,7 +2,8 @@
  *
  *   GET                                   utenti, catalogo dei permessi, matrice per livello
  *   POST {azione:"crea", username, nome, livello, password}
- *   POST {azione:"modifica", username, nome?, livello?, attivo?, nuovo_username?, password?}
+ *   POST {azione:"modifica", username, nome?, livello?, attivo?, nuovo_username?, password?, telegram_id?}
+ *        telegram_id: il codice numerico Telegram per il bot (D-147); "" lo toglie.
  *   POST {azione:"password", username, password}
  *   POST {azione:"permessi", livello, permessi:{id: bool}}
  * Ogni POST risponde con lo stato riletto dal database, non con cio' che il browser ha
@@ -93,7 +94,7 @@ module.exports = async function accessi(req, res) {
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = A.tenant();
-  const chi = io.fonte === "env" ? io.utente + " (emergenza)" : io.utente;
+  const chi = io.fonte === "env" ? io.utente + " (emergenza)" : io.fonte === "chat" ? io.utente + " (chat)" : io.utente;
 
   if (req.method === "GET") {
     try {
@@ -124,7 +125,7 @@ module.exports = async function accessi(req, res) {
     ? "username: 3-32 caratteri fra lettere minuscole, cifre, punto, trattino, trattino basso"
     : u === String(cfg.utente).toLowerCase() ? "questo username e' riservato all'account di emergenza" : null;
   const segreto = pw => A.cifraPassword(pw, cfg.secret);
-  const stessoUtente = io.fonte === "db" && username === io.utente;
+  const stessoUtente = io.fonte !== "env" && username === io.utente;
 
   let nuovaSessione = null;
   try {
@@ -151,6 +152,11 @@ module.exports = async function accessi(req, res) {
       if (d.nome !== undefined) { const e = controllaNome(); if (e) return male(400, e); c.nome = nome; }
       if (d.livello !== undefined) { if (!livelloOk(d.livello)) return male(400, "livello: 1, 2 o 3"); c.livello = d.livello; }
       if (d.attivo !== undefined) { if (typeof d.attivo !== "boolean") return male(400, "attivo: true o false"); c.attivo = d.attivo; }
+      if (d.telegram_id !== undefined) {
+        const t = d.telegram_id == null ? "" : String(d.telegram_id).trim();
+        if (t && !/^[0-9]{3,20}$/.test(t)) return male(400, "Telegram: solo il codice numerico (3-20 cifre), vuoto per toglierlo");
+        c.telegram_id = t;
+      }
       let nuovo = null;
       if (d.nuovo_username !== undefined) {
         nuovo = typeof d.nuovo_username === "string" ? d.nuovo_username.trim().toLowerCase() : "";
@@ -172,8 +178,10 @@ module.exports = async function accessi(req, res) {
            che resta, non fra cio' che il browser ha inviato e cio' che credeva ci fosse. */
         const prima = await U.uno(cli, tenant, username);
         if (!prima) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
-        if (Object.keys(c).length && !(await U.modifica(cli, tenant, username, c, chi)))
-          throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        let mod;
+        try { mod = Object.keys(c).length ? await U.modifica(cli, tenant, username, c, chi) : true; }
+        catch (e) { if (e && e.code === "23505") throw new DB.Rifiuto(409, "questo codice Telegram e' gia' di un altro utente"); throw e; }
+        if (!mod) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
         if (d.password !== undefined) {
           v = await U.impostaPassword(cli, tenant, username, A.hashPassword(d.password), segreto(d.password), chi);
           if (v == null) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
@@ -247,7 +255,7 @@ module.exports = async function accessi(req, res) {
 
   /* Chi ha cambiato la PROPRIA password ha appena invalidato il proprio cookie: se ne
      emette uno nuovo, altrimenti il clic dopo lo manderebbe al login. */
-  if (nuovaSessione != null) {
+  if (nuovaSessione != null && io.fonte === "db") {
     const https = (req.headers["x-forwarded-proto"] || "http") === "https";
     A.setCookie(res, A.creaCookie(io.utente, cfg.secret, { s: "db", v: nuovaSessione }), https);
   }

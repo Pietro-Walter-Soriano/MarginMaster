@@ -163,7 +163,7 @@ async function modoLocale() {
   delete require.cache[fUtenti];
 
   const MEM = { utenti: new Map(), perm: new Map(), giu: false, tenant: new Set(), audit: [] };
-  const PUB = ["username", "nome", "livello", "attivo", "creato", "creato_da", "aggiornato", "aggiornato_da", "ultimo_accesso"];
+  const PUB = ["username", "nome", "livello", "attivo", "telegram_id", "creato", "creato_da", "aggiornato", "aggiornato_da", "ultimo_accesso"];
   const pub = u => { const o = {}; for (const k of PUB) o[k] = u[k] == null ? null : u[k]; return o; };
   const ora = () => new Date().toISOString();
   const tocca = t => { if (MEM.giu) throw new Error("connessione rifiutata (DB finto giu')"); MEM.tenant.add(t); };
@@ -176,6 +176,13 @@ async function modoLocale() {
     },
     async perSessione(db, t, username) {
       tocca(t); const u = MEM.utenti.get(K(t, username));
+      if (!u) return null;
+      const permessi = {};
+      for (const r of MEM.perm.values()) if (r.tenant === t && r.livello === u.livello) permessi[r.permesso] = r.concesso;
+      return { username: u.username, nome: u.nome, livello: u.livello, attivo: u.attivo, sessione: u.sessione, permessi };
+    },
+    async perTelegram(db, t, tg) {
+      tocca(t); const u = [...MEM.utenti.values()].find(x => x.tenant === t && x.telegram_id === String(tg));
       if (!u) return null;
       const permessi = {};
       for (const r of MEM.perm.values()) if (r.tenant === t && r.livello === u.livello) permessi[r.permesso] = r.concesso;
@@ -211,6 +218,11 @@ async function modoLocale() {
       if (c.nome != null) u.nome = c.nome;
       if (c.livello != null) u.livello = c.livello;
       if (c.attivo != null) u.attivo = c.attivo;
+      if (c.telegram_id != null) {
+        if (c.telegram_id && [...MEM.utenti.values()].some(x => x !== u && x.tenant === t && x.telegram_id === c.telegram_id))
+          throw Object.assign(new Error("duplicato"), { code: "23505" });
+        u.telegram_id = c.telegram_id || null;
+      }
       u.aggiornato = ora(); u.aggiornato_da = chi;
       return pub(u);
     },

@@ -198,10 +198,33 @@ async function sessione(req, cfg) {
 /** Il cancello delle API: {sess} se la richiesta passa, altrimenti {codice, errore}.
  *  `permesso` null = basta essere autenticati. Un 403 e non un 401: la sessione e' buona,
  *  e' la porta che non e' sua — rimandarlo al login lo farebbe rientrare nello stesso muro. */
+/* BOT TELEGRAM (D-147). Il Pi chiama le stesse API con due intestazioni: la chiave condivisa
+ * MEDUZA_BOT_KEY (solo nell'ambiente Vercel e in .env.local del Pi) e il codice Telegram di chi
+ * ha scritto, che OpenClaw passa al comando e l'agente non puo' scegliere. Il codice si cerca
+ * in `utente.telegram_id` (pannello Accessi): stesso livello, stessi permessi, riletti a ogni
+ * richiesta. Solo per le API, mai per la pagina: il bot non ha un cruscotto da vedere. */
+const tutti = () => P.tutti();
+async function sessioneBot(req) {
+  const chiave = process.env.MEDUZA_BOT_KEY;
+  const k = req.headers["x-mdz-bot"], tg = String(req.headers["x-mdz-telegram"] || "");
+  if (!chiave || String(chiave).length < 32 || !k || !eqSicuro(k, chiave) || !/^[0-9]{3,20}$/.test(tg)) return null;
+  /* L'account di emergenza non sta nella tabella: il suo codice Telegram sta in env. */
+  const tgEnv = String(process.env.MEDUZA_BOT_ENV_TG || "");
+  const cfg = config(process.env);
+  if (tgEnv && tg === tgEnv && !cfg.errore)
+    return { utente: cfg.utente, nome: cfg.utente, livello: 1, fonte: "chat", telegram: tg, permessi: tutti() };
+  const p = DB.pool();
+  if (!p) return null;
+  const r = await U.perTelegram(p, tenant(), tg);
+  if (!r || !r.attivo) return null;
+  return { utente: r.username, nome: r.nome, livello: r.livello, fonte: "chat", telegram: tg,
+    permessi: P.effettivi(r.livello, r.permessi) };
+}
+
 async function accesso(req, cfg, permesso) {
   if (cfg.errore) return { codice: 503, errore: cfg.errore };
   let sess;
-  try { sess = await sessione(req, cfg); }
+  try { sess = req.headers["x-mdz-bot"] ? await sessioneBot(req) : await sessione(req, cfg); }
   catch (e) { return { codice: 502, errore: "database non raggiungibile (verifica sessione)" }; }
   if (!sess) return { codice: 401, errore: "non autenticato" };
   if (permesso && !P.puo(sess, permesso))
@@ -229,5 +252,5 @@ function headerBase(res) {
 module.exports = {
   COOKIE, DURATA_MS, hashPassword, verificaPassword, eqSicuro, cifraPassword, leggiPassword,
   creaCookie, leggiPayload, leggiCookie, impronta, cookieEnv, parseCookies, config,
-  tenant, USERNAME, sessione, accesso, setCookie, headerBase,
+  tenant, USERNAME, sessione, sessioneBot, accesso, setCookie, headerBase,
 };

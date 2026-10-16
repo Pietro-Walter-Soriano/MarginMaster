@@ -3058,3 +3058,14 @@ Walter precisa: perimetro solo divisione gestionali; mi vuole come profilo alto 
 *Perché:* richiesta di Walter; il bersaglio più grande della riga è il nome, e il filtro automatico al clic sorprendeva.
 *Alternativa scartata:* tenere il filtro su un'icona accanto al nome: un secondo bersaglio piccolo, con il campo «Fornitore» che fa già la stessa cosa.
 **Prova.** `check_fatture` 91/91; `check_web` 48, `check_documenti` 57 invariati.
+
+## D-147 — Bot Telegram: stessa autorizzazione del sito, riconoscimento dal codice Telegram (2026-10-16)
+**Decisione:** il bot @margin_master_bot chiama le stesse API del gestionale con la chiave condivisa
+`MEDUZA_BOT_KEY` (header `x-mdz-bot`) e il codice Telegram di chi scrive (`x-mdz-telegram`), che
+OpenClaw passa al comando senza che l'agente possa sceglierlo. `utente.telegram_id` (campo in
+Accessi) lega il codice all'utente: livello e permessi si rileggono dal database a ogni richiesta,
+quindi una flag cambiata in Accessi vale subito anche in chat. L'account di emergenza usa
+`MEDUZA_BOT_ENV_TG`. Il registro scrive `fonte = chat`.
+**Perché:** una sola regola dei permessi, nessuna copia da sincronizzare; l'agente non vede DB né segreti.
+**Scartato:** agente con accesso diretto al database (scavalca permessi e audit); permessi duplicati
+nella config del bot (si disallineano al primo clic in Accessi).

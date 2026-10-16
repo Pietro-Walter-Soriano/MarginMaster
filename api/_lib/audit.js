@@ -77,7 +77,7 @@ function delta(prima, dopo) {
 /** Il "chi" da registrare, dalla sessione di auth.js. */
 function chiDa(sess) {
   return { chi: sess && sess.utente ? String(sess.utente) : "?",
-    fonte: sess && sess.fonte === "env" ? "env" : "db",
+    fonte: sess && (sess.fonte === "env" || sess.fonte === "chat") ? sess.fonte : "db",
     livello: sess && Number.isInteger(sess.livello) ? sess.livello : null };
 }
 

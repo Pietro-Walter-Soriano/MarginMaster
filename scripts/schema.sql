@@ -427,6 +427,11 @@ CREATE TABLE IF NOT EXISTS utente (
 -- del D-073: la si reimposta dal pannello.
 ALTER TABLE utente ADD COLUMN IF NOT EXISTS segreto text;
 
+-- Codice Telegram dell'utente (D-147): il bot @margin_master_bot lo riconosce da qui e gli
+-- applica livello e permessi di Accessi, riletti a ogni messaggio. NULL = niente chat.
+ALTER TABLE utente ADD COLUMN IF NOT EXISTS telegram_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS utente_telegram_uq ON utente (tenant_id, telegram_id) WHERE telegram_id IS NOT NULL;
+
 -- Cosa puo' fare ciascun livello di personale. Una riga per (livello, permesso); una riga
 -- assente vale il default scritto in api/_lib/permessi.js. Le righe non si cancellano: un
 -- permesso tolto resta come `concesso = false`, cosi' si sa chi l'ha tolto e quando.

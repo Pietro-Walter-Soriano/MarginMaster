@@ -215,6 +215,9 @@ function schedaModifica(d, io) {
     + "<span style='display:flex;gap:6px'><input type='text' id='acc-e-pw' maxlength='200' autocomplete='off' spellcheck='false' value='"
     + esc(e.password) + "' placeholder='vuota = non cambiarla' style='" + campo + "' class='mono'>"
     + "<button class='btn' id='acc-e-gen' type='button' title='Proponi una password nuova'>↻</button></span></div>"
+    + "<div><label class='fl2' for='acc-e-tg'>Telegram (codice numerico, per il bot)</label>"
+    + "<input type='text' id='acc-e-tg' inputmode='numeric' maxlength='20' autocomplete='off' value='"
+    + esc(e.tg) + "' placeholder='vuoto = niente chat' style='" + campo + "' class='mono'></div>"
     + "</div>"
     + "<div style='margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap'>"
     + "<button class='btn' id='acc-e-salva' style='background:var(--acc);color:var(--su-acc,#06101d);border:0;font-weight:600'"
@@ -645,7 +648,8 @@ function aggancia() {
     const u = (S.dati.utenti || []).find(x => x.username === el.dataset.accMod);
     if (!u) return;
     const pw = u.password != null ? u.password : "";
-    S.edit = { username: u.username, nome: u.nome, nuovo: u.username, password: pw, pwOrig: pw };
+    S.edit = { username: u.username, nome: u.nome, nuovo: u.username, password: pw, pwOrig: pw,
+      tg: u.telegram_id || "" };
     S.msg = null;
     dipingi();
     const c = document.getElementById("acc-e-card");
@@ -657,6 +661,8 @@ function aggancia() {
   if (eNome) eNome.oninput = () => { S.edit.nome = eNome.value; };
   if (eUser) eUser.oninput = () => { S.edit.nuovo = eUser.value; };
   if (ePw) ePw.oninput = () => { S.edit.password = ePw.value; };
+  const eTg = document.getElementById("acc-e-tg");
+  if (eTg) eTg.oninput = () => { S.edit.tg = eTg.value; };
   const eGen = document.getElementById("acc-e-gen");
   if (eGen) eGen.onclick = () => { S.edit.password = generaPassword(); if (ePw) ePw.value = S.edit.password; };
   const eAnn = document.getElementById("acc-e-annulla");
@@ -672,6 +678,8 @@ function aggancia() {
     const corpo = { azione: "modifica", username: u.username };
     if (nome !== u.nome) corpo.nome = nome;
     if (nuovo !== u.username) corpo.nuovo_username = nuovo;
+    const tg = String(e.tg || "").trim();
+    if (tg !== (u.telegram_id || "")) corpo.telegram_id = tg;
     if (pass !== "" && pass !== e.pwOrig) {
       if (pass.length < min) { S.msg = { ok: false, html: "La password deve avere almeno " + min + " caratteri." }; return dipingi(); }
       corpo.password = pass;
@@ -684,6 +692,7 @@ function aggancia() {
     const parti = [];
     if (corpo.nome) parti.push("nome <b>" + esc(nome) + "</b>");
     if (corpo.nuovo_username) parti.push("utente <b class='mono'>" + esc(nuovo) + "</b>");
+    if (corpo.telegram_id !== undefined) parti.push(tg ? "Telegram <b class='mono'>" + esc(tg) + "</b>" : "Telegram tolto");
     if (corpo.password) parti.push("password <b class='mono'>" + esc(pass) + "</b>");
     const se = io.fonte === "db" && u.username === io.utente;
     const esito = "Salvato per " + esc(u.nome) + ": " + parti.join(", ") + "."

@@ -15,7 +15,7 @@
  */
 "use strict";
 
-const PUBBLICHE = "username, nome, livello, attivo, creato, creato_da, aggiornato, aggiornato_da, ultimo_accesso";
+const PUBBLICHE = "username, nome, livello, attivo, telegram_id, creato, creato_da, aggiornato, aggiornato_da, ultimo_accesso";
 
 /** Per il login: e' l'unica lettura che porta fuori l'hash. */
 async function perLogin(db, tenant, username) {
@@ -36,6 +36,19 @@ async function perSessione(db, tenant, username) {
        FROM utente u
       WHERE u.tenant_id = $1 AND u.username = $2`,
     [tenant, username]);
+  return r.rows[0] || null;
+}
+
+/** Come perSessione, ma cercando per codice Telegram (D-147): il bot del Pi. */
+async function perTelegram(db, tenant, tg) {
+  const r = await db.query(
+    `SELECT u.username, u.nome, u.livello, u.attivo, u.sessione,
+            COALESCE((SELECT json_object_agg(p.permesso, p.concesso)
+                        FROM permesso_livello p
+                       WHERE p.tenant_id = u.tenant_id AND p.livello = u.livello), '{}'::json) AS permessi
+       FROM utente u
+      WHERE u.tenant_id = $1 AND u.telegram_id = $2`,
+    [tenant, String(tg)]);
   return r.rows[0] || null;
 }
 
@@ -87,13 +100,14 @@ async function modifica(db, tenant, username, c, chi) {
         SET nome = COALESCE($3::text, nome),
             livello = COALESCE($4::smallint, livello),
             attivo = COALESCE($5::boolean, attivo),
+            telegram_id = CASE WHEN $7::text IS NULL THEN telegram_id ELSE NULLIF($7::text, '') END,
             sessione = sessione + CASE WHEN attivo AND $5::boolean IS FALSE THEN 1 ELSE 0 END,
             aggiornato = now(),
             aggiornato_da = $6
       WHERE tenant_id = $1 AND username = $2
       RETURNING ${PUBBLICHE}`,
     [tenant, username, c.nome == null ? null : c.nome, c.livello == null ? null : c.livello,
-      c.attivo == null ? null : c.attivo, chi]);
+      c.attivo == null ? null : c.attivo, chi, c.telegram_id == null ? null : String(c.telegram_id)]);
   return r.rows[0] || null;
 }
 
@@ -154,5 +168,5 @@ async function segnaAccesso(db, tenant, username) {
     [tenant, username]);
 }
 
-module.exports = { perLogin, perSessione, uno, lista, righePermessi, crea, modifica, impostaPassword,
+module.exports = { perLogin, perSessione, perTelegram, uno, lista, righePermessi, crea, modifica, impostaPassword,
   rinomina, segreti, impostaPermesso, segnaAccesso };
