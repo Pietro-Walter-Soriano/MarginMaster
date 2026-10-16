@@ -3,7 +3,7 @@
 > Il *perché* sta in `DECISIONS.md` (146 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-16)
-- **D-148 Permessi personali:** in Accessi «Permessi» su ogni utente LV2/LV3 = flag-list sua sopra il livello (tabella `permesso_utente`, solo eccezioni; ↺ = torna al livello). **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`**, poi redeploy: finché la tabella non c'è il build si ferma al cancello schema.
+- **D-148 Permessi personali:** in Accessi «Permessi» su ogni utente LV2/LV3 = flag-list sua sopra il livello (tabella `permesso_utente`, solo eccezioni; ↺ = torna al livello). Schema applicato dal Pi, online dal 16/10.
 - **D-145:** testi più grandi in proporzione (+12% fino a 16px, +6% sopra; stampe ed etichette invariate). In Fatture niente filtro «Date»: le date le decide il periodo in alto, live («Tutto» = archivio intero), resta «Data di».
 - **D-146:** in Fatture il nome del fornitore apre la fattura (niente «📄 Apri», il clic non filtra); resta «⬇ XML».
 - **D-144 «📂 Sposta»:** dalla scheda dell'articolo il prodotto va in un'altra categoria › sottocategoria › gruppo, anche nuovi (tendine con «➕ Nuova…», macro per la categoria nuova), per descrizione + fornitore; tabella `classe_manuale`, applicata alla lettura (`applicaClassi`). Online dal 15/10 (schema applicato, contratto `1250ed61f882`). Il notturno (classe contabile, CE) non la legge ancora.
