@@ -1936,9 +1936,10 @@ function foglioAbbattimento(righe, dal, al, segna) {
 
 /* ============================================================ STAMPA ETICHETTA */
 /* Etichetta da applicare al contenitore: non il Mod 9.01, solo i dati che servono in
- * cella/frigo. Formato 62×100 mm (Brother QL: rotolo continuo 62 mm o fustellate
- * DK-11202): se cambia l'etichettatrice si tocca solo ETICHETTA_MM, il testo si adatta. */
-var ETICHETTA_MM = { w: 62, h: 100 };
+ * cella/frigo. Formato 50×30 mm, orizzontale (16/10, Walter: il rotolo dell'etichettatrice
+ * è 5×3 cm; prima 62×100 mm Brother QL). Se cambia il rotolo si tocca solo ETICHETTA_MM:
+ * il testo si adatta, ma sotto ~40×25 mm non entra più nemmeno al carattere minimo. */
+var ETICHETTA_MM = { w: 50, h: 30 };
 /* Scadenza proposta: giorni dalla data di preparazione, per modalità di conservazione.
  * Temperatura ambiente: nessuna regola data dal cliente, si propone come il +2 e si corregge
  * a mano sull'etichetta. */
@@ -1988,20 +1989,21 @@ function scriviEtichetta(win, sc) {
     + ".nota{flex-basis:100%;font-size:11px;color:#666}"
     + ".avviso{flex-basis:100%;font-size:12px;color:#b42318;font-weight:600}"
     /* H-1: con l'altezza esatta del foglio l'arrotondamento può far uscire una seconda etichetta bianca */
-    + ".et{display:flex;flex-direction:column;width:" + W + "mm;height:" + (H - 1) + "mm;padding:3mm;overflow:hidden;"
-    + "margin:16px auto;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:11pt;line-height:1.25}"
-    + ".nome{font-size:1.45em;font-weight:700;line-height:1.1;text-transform:uppercase;overflow-wrap:anywhere}"
-    + ".lotto{margin-top:1.2mm;overflow-wrap:anywhere}"
-    + ".date{width:100%;border-collapse:collapse;margin-top:1.5mm}"
-    + ".date td{padding:.9mm 0;border-top:.35mm solid #000}"
-    + ".date td+td{text-align:right;font-weight:700;white-space:nowrap}"
-    + ".date .scad td{font-size:1.2em;font-weight:700}"
-    + ".sez{border-top:.35mm solid #000;padding-top:1.2mm}"
+    + ".et{display:flex;flex-direction:column;width:" + W + "mm;height:" + (H - 1) + "mm;padding:1.2mm 1.5mm;overflow:hidden;"
+    + "margin:16px auto;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:8pt;line-height:1.15}"
+    /* a schermo 50×30 mm sono un francobollo: l'anteprima si ingrandisce, la stampa no */
+    + "@media screen{.et{zoom:2.2}}"
+    + ".nome{font-size:1.3em;font-weight:700;line-height:1;text-transform:uppercase;overflow-wrap:anywhere}"
+    + ".lotto{overflow-wrap:anywhere}"
+    + ".riga{display:flex;justify-content:space-between;gap:1.5mm;white-space:nowrap;border-top:.25mm solid #000;margin-top:.5mm;padding-top:.3mm}"
+    + ".riga b{font-weight:700}"
+    + ".scad{font-size:1.2em;font-weight:700}"
+    + ".sez{border-top:.25mm solid #000;margin-top:.5mm;padding-top:.3mm}"
     + ".all{font-weight:700;text-transform:uppercase}"
     + ".cons{margin-top:auto;font-weight:700}"
     /* la riga a penna del decongelamento: il filo arriva fino al bordo dell'etichetta */
-    + ".dec{display:flex;align-items:flex-end;gap:1.5mm;margin-top:2.5mm;white-space:nowrap}"
-    + ".dec i{flex:1;min-width:15mm;height:4.5mm;border-bottom:.35mm solid #000}"
+    + ".dec{display:flex;align-items:flex-end;gap:1mm;margin-top:.3mm;white-space:nowrap}"
+    + ".dec i{flex:1;min-width:10mm;height:2.5mm;border-bottom:.25mm solid #000}"
     /* solo a schermo (09/10, «mai nulla a penna»): le date si toccano per correggerle; una data che
        manca si dice, e la stampa non parte */
     + ".ed{cursor:pointer;border-radius:1mm}"
@@ -2020,29 +2022,29 @@ function scriviEtichetta(win, sc) {
     + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
     + (m18 ? " (conservazione a -18°C)" : ck.cons === "amb" ? " (temperatura ambiente: verifica la data)" : "")
     + ". Clic su una data dell'etichetta, o qui sopra, per correggerla prima di stampare."
-    + (m18 ? " «Data decongelamento» esce con la riga vuota: si scrive a penna quando si decongela." : "") + "</div>"
+    + (m18 ? " «Decongelato il» esce con la riga vuota: si scrive a penna quando si decongela." : "") + "</div>"
     + "<div class='avviso' id='manca' hidden></div>"
     + "<div class='avviso' id='avviso' hidden>Il testo non entra nell'etichetta nemmeno al carattere minimo: controlla l'anteprima prima di stampare.</div>"
     + "</div>"
     + "<div class='et' id='et'>"
     + "<div class='nome'>" + esc(sc.nome) + "</div>"
     + "<div class='lotto'>Lotto: <b>" + esc(sc.lotto_interno || "") + "</b></div>"
-    + "<table class='date'><tbody>"
-    + "<tr><td>Preparazione</td><td>" + esc(fData(prep)) + "</td></tr>"
-    + (ck.abb ? "<tr><td>Abbattimento</td><td id='v-abb' class='ed' data-ed='in-abb' title='Clic per correggere'></td></tr>" : "")
-    + "<tr class='scad'><td>Scadenza</td><td id='v-scad' class='ed' data-ed='in-scad' title='Clic per correggere'></td></tr>"
-    + "</tbody></table>"
+    /* preparazione e abbattimento sulla stessa riga: in 30 mm di altezza ogni riga conta */
+    + "<div class='riga'><span>Prep. <b>" + esc(fData(prep)) + "</b></span>"
+    + (ck.abb ? "<span>Abb. <b id='v-abb' class='ed' data-ed='in-abb' title='Clic per correggere'></b></span>" : "")
+    + "</div>"
+    + "<div class='riga scad'><span>SCADENZA</span><span id='v-scad' class='ed' data-ed='in-scad' title='Clic per correggere'></span></div>"
     + "<div class='sez'>Allergeni: " + (allergeni.length
         ? "<span class='all'>" + esc(allergeni.join(", ")) + "</span>"
         : "nessuno dichiarato") + "</div>"
     + "<div class='sez cons'>" + (m18
-        ? "Conservare a -18°C, una volta decongelato conservare a +2°C per max 24 ore"
+        ? "Conservare a -18°C. Decongelato: +2°C, max 24 ore"
         : ck.cons === "amb" ? "Conservare a temperatura ambiente" : "Conservare a +2°C") + "</div>"
     /* Decongelamento (D-128, 13/10, Walter): si scrive A PENNA, quando si decongela — l'etichetta
        si stampa prima, quando il preparato va a -18. Unica eccezione a «mai nulla a penna» (D-105):
        la riga esce sempre, vuota. Prima (09/10) era un campo data e ora da scrivere prima di stampare,
        e vuoto la riga non si stampava. */
-    + (m18 ? "<div class='dec' id='dec'>Data decongelamento <i></i></div>" : "")
+    + (m18 ? "<div class='dec' id='dec'>Decongelato il <i></i></div>" : "")
     + "</div>"
     + "</body></html>");
   doc.close();
@@ -2056,7 +2058,7 @@ function scriviEtichetta(win, sc) {
     if (vAbb) vAbb.innerHTML = dataEt(inAbb.value);
     doc.getElementById("v-scad").innerHTML = dataEt(inScad.value);
     /* Il testo scende finché ci sta tutto: un allergene tagliato in fondo non si deve stampare */
-    for (var pt = 11; pt >= 6; pt -= 0.5) {
+    for (var pt = 8; pt >= 5; pt -= 0.25) {
       et.style.fontSize = pt + "pt";
       if (et.scrollHeight <= et.clientHeight) break;
     }
