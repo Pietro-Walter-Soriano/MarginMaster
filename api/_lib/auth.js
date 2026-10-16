@@ -192,7 +192,7 @@ async function sessione(req, cfg) {
   const r = await U.perSessione(p, tenant(), d.u);
   if (!r || !r.attivo || r.sessione !== d.v) return null;
   return { utente: r.username, nome: r.nome, livello: r.livello, fonte: "db", sessione: r.sessione,
-    permessi: P.effettivi(r.livello, r.permessi) };
+    permessi: P.effettivi(r.livello, r.permessi, r.personali) };
 }
 
 /** Il cancello delle API: {sess} se la richiesta passa, altrimenti {codice, errore}.
@@ -218,7 +218,7 @@ async function sessioneBot(req) {
   const r = await U.perTelegram(p, tenant(), tg);
   if (!r || !r.attivo) return null;
   return { utente: r.username, nome: r.nome, livello: r.livello, fonte: "chat", telegram: tg,
-    permessi: P.effettivi(r.livello, r.permessi) };
+    permessi: P.effettivi(r.livello, r.permessi, r.personali) };
 }
 
 async function accesso(req, cfg, permesso) {

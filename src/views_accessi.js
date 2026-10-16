@@ -2,7 +2,7 @@
  *
  * Non usa il payload DATA: legge e scrive /api/accessi.
  *   GET  — utenti, catalogo dei permessi, matrice per livello
- *   POST — crea / modifica / password / permessi
+ *   POST — crea / modifica / password / permessi / permessi_utente (D-148)
  *
  * OGNI SALVATAGGIO RIDISEGNA DALLA RISPOSTA DEL SERVER, non da cio' che si e' cliccato:
  * l'API restituisce lo stato riletto dal database. Se il salvataggio non va, la casella
@@ -28,6 +28,7 @@ const S = {
   form: { nome: "", username: "", livello: "3", password: "", usernameAMano: false },
   edit: null,                // la scheda "Modifica" aperta: { username, nome, nuovo, password, pwOrig }
   vedi: {},                  // username -> true: password mostrata in chiaro (solo account di emergenza)
+  perm: null,                // username della flag-list personale aperta (D-148)
   /* registro modifiche (D-074): ricerca, filtri e ordine restano mentre si naviga nel pannello */
   reg: { aperto: false, righe: null, caricando: false, errore: null,
     q: "", tipo: "", chi: "", ord: "quando", dir: -1, mostra: 50 },
@@ -157,8 +158,13 @@ function tabellaUtenti(d, io) {
       + [1, 2, 3].map(l => "<option value='" + l + "'" + (u.livello === l ? " selected" : "") + ">"
         + esc(NOMI_LIV[l]) + "</option>").join("") + "</select>";
     const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivato</span>";
+    const nPers = Object.keys(u.personali || {}).length;
     const azioni = "<span style='display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end'>"
       + "<button class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + ">Modifica</button>"
+      + (u.livello === 1 ? "" : "<button class='btn' data-acc-pp='" + esc(u.username) + "'" + dis
+        + (S.perm === u.username ? " style='border-color:var(--acc)'" : "")
+        + " title='Permessi di questa persona, sopra quelli del suo livello'>Permessi"
+        + (nPers ? " <span class='pill a'>" + nPers + " personali</span>" : "") + "</button>")
       + (io_ ? "" : "<button class='btn' data-acc-att='" + esc(u.username) + "' data-v='" + (u.attivo ? "0" : "1")
         + "'" + dis + ">" + (u.attivo ? "Disattiva" : "Riattiva") + "</button>")
       + "</span>";
@@ -177,7 +183,55 @@ function tabellaUtenti(d, io) {
           : "<span style='color:var(--tx3)'>—</span>") + "</td>"
       + "<td data-lab=''>" + azioni + "</td></tr>";
   }
-  return h + "</tbody></table></div></div>" + schedaModifica(d, io);
+  return h + "</tbody></table></div></div>" + schedaModifica(d, io) + schedaPermessi(d);
+}
+
+/* D-148: la flag-list di UNA persona. Ogni casella mostra cio' che vale per lei; cambiarla crea
+   un'eccezione al suo livello, e riportarla al valore del livello la toglie (la persona torna a
+   seguire il livello, anche quando il livello cambiera'). Le dipendenze restano quelle del server. */
+function valoreLivello(d, livello, id) {
+  const L = (d.livelli || {})[livello] || { salvati: {} };
+  if (L.salvati && Object.prototype.hasOwnProperty.call(L.salvati, id)) return L.salvati[id] === true;
+  return !!(d.default && d.default[livello] && d.default[livello][id]);
+}
+function schedaPermessi(d) {
+  if (!S.perm) return "";
+  const u = (d.utenti || []).find(x => x.username === S.perm);
+  if (!u || u.livello === 1) { S.perm = null; return ""; }
+  const cat = d.catalogo || [];
+  const nomeDi = id => { const p = cat.find(x => x.id === id); return p ? p.nome : id; };
+  const pers = u.personali || {}, det = u.personali_dettagli || {}, eff = u.effettivi || {};
+  const dis = S.occupato ? " disabled" : "";
+  let h = "<div class='card' id='acc-pp-card' style='margin-top:12px;border-left:3px solid var(--acc)'>"
+    + "<div style='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px'>"
+    + "<b>Permessi di " + esc(u.nome) + "</b><span class='mod'>" + esc(NOMI_LIV[u.livello]) + "</span>"
+    + "<span style='flex:1'></span>"
+    + (Object.keys(pers).length ? "<button class='btn' id='acc-pp-reset'" + dis + ">↺ Tutto come il livello " + u.livello + "</button>" : "")
+    + "<button class='btn' id='acc-pp-chiudi' type='button'>Chiudi</button></div>"
+    + "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Partono da quelli del livello " + u.livello
+    + ". Una casella cambiata vale solo per " + esc(u.nome) + " e si salva al clic; riportata come il livello, "
+    + "torna a seguirlo.</div><div class='tw'><table class='rsp'><thead><tr><th>Permesso</th>"
+    + "<th style='text-align:center'>Livello " + u.livello + "</th><th style='text-align:center'>" + esc(u.nome) + "</th>"
+    + "<th></th></tr></thead><tbody>";
+  for (const p of cat) {
+    const lv = valoreLivello(d, u.livello, p.id);
+    const ha = Object.prototype.hasOwnProperty.call(pers, p.id);
+    const bloccato = p.dipende && !eff[p.dipende];
+    const dt = det[p.id];
+    const tit = bloccato ? "Richiede «" + nomeDi(p.dipende) + "»"
+      : ha ? "Personale: deciso da " + ((dt && dt.da) || "?") + (dt ? " il " + dtIT(String(dt.aggiornato)) : "")
+      : "Come il livello " + u.livello;
+    h += "<tr><td data-lab=''><b>" + esc(p.nome) + "</b></td>"
+      + "<td data-lab='Livello " + u.livello + "' style='text-align:center;color:var(--tx3)'>" + (lv ? "sì" : "no") + "</td>"
+      + "<td data-lab='" + esc(u.nome) + "' style='text-align:center'><input type='checkbox' data-acc-pu='" + esc(p.id) + "'"
+      + ((ha ? pers[p.id] : lv) ? " checked" : "") + (bloccato ? " disabled" : dis) + " title='" + esc(tit) + "'"
+      + " aria-label='" + esc(p.nome + " — " + u.nome) + "'>"
+      + (bloccato ? "<div class='sm' style='color:var(--tx3)'>richiede «" + esc(nomeDi(p.dipende)) + "»</div>" : "") + "</td>"
+      + "<td data-lab=''>" + (ha ? "<span class='pill a' title='" + esc(tit) + "'>personale</span> "
+        + "<button class='btn' data-acc-pu-reset='" + esc(p.id) + "'" + dis + " title='Torna a seguire il livello'>↺</button>"
+        : "<span class='sm' style='color:var(--tx3)'>come il livello</span>") + "</td></tr>";
+  }
+  return h + "</tbody></table></div></div>";
 }
 
 /* Solo per l'account di emergenza: il server manda `password` solo a lui. Nascosta finche'
@@ -263,7 +317,7 @@ function matricePermessi(d) {
   const dis = S.occupato ? " disabled" : "";
   let h = "<div class='sh'>Cosa vede ogni livello</div>"
     + "<div class='sd'>Il livello 1 ha sempre tutto e non si può limitare. Le caselle dei livelli 2 e 3 "
-    + "si salvano al clic.</div>"
+    + "si salvano al clic. Per una sola persona: «Permessi» nella sua riga.</div>"
     + "<div class='card'><div class='tw'><table class='rsp'><thead><tr><th>Permesso</th>"
     + "<th style='text-align:center'>Livello 1</th>"
     + "<th style='text-align:center'>Livello 2 <span class='sm'>(" + quanti(2) + " attivi)</span></th>"
@@ -311,7 +365,7 @@ function matricePermessi(d) {
 const REG_LIMITE = 500, REG_PAGINA = 50;
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Benchmark",
-  utente: "Utente", permesso: "Permessi di un livello", zona_manuale: "Zona di un prodotto",
+  utente: "Utente", permesso: "Permessi di un livello", permesso_utente: "Permessi di una persona", zona_manuale: "Zona di un prodotto",
   unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
@@ -701,6 +755,48 @@ function aggancia() {
         : "")
       + (corpo.password ? (io.fonte === "env" ? " La password resta nella colonna Password." : " Comunicala di persona: qui non si rivedrà.") : "");
     posta(corpo, esito).then(ok => { if (ok) { S.edit = null; dipingi(); } });
+  };
+
+  /* D-148: la flag-list personale */
+  s.querySelectorAll("[data-acc-pp]").forEach(el => el.onclick = () => {
+    S.perm = S.perm === el.dataset.accPp ? null : el.dataset.accPp;
+    S.msg = null;
+    dipingi();
+    const c = document.getElementById("acc-pp-card");
+    if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
+  });
+  const ppChiudi = document.getElementById("acc-pp-chiudi");
+  if (ppChiudi) ppChiudi.onclick = () => { S.perm = null; dipingi(); };
+  const utPerm = () => (S.dati.utenti || []).find(x => x.username === S.perm);
+  const nomePerm = id => { const p = (S.dati.catalogo || []).find(x => x.id === id); return p ? p.nome : id; };
+  s.querySelectorAll("[data-acc-pu]").forEach(el => el.onchange = () => {
+    const u = utPerm(), id = el.dataset.accPu, v = el.checked;
+    if (!u) return;
+    if (id === "contabili" && v && !confirm(u.nome + " vedrà fatturato, costi, margini e prezzi dei fornitori. Confermi?")) {
+      el.checked = false;
+      return;
+    }
+    /* uguale al livello = nessuna eccezione: la persona torna a seguirlo */
+    const lv = valoreLivello(S.dati, u.livello, id);
+    posta({ azione: "permessi_utente", username: u.username, permessi: { [id]: v === lv ? null : v } },
+      esc(u.nome) + ": «" + esc(nomePerm(id)) + "» " + (v ? "concesso" : "tolto")
+      + (v === lv ? " (come il livello " + u.livello + ")." : ", solo per questa persona."));
+  });
+  s.querySelectorAll("[data-acc-pu-reset]").forEach(el => el.onclick = () => {
+    const u = utPerm(), id = el.dataset.accPuReset;
+    if (!u) return;
+    posta({ azione: "permessi_utente", username: u.username, permessi: { [id]: null } },
+      esc(u.nome) + ": «" + esc(nomePerm(id)) + "» torna come il livello " + u.livello + ".");
+  });
+  const ppReset = document.getElementById("acc-pp-reset");
+  if (ppReset) ppReset.onclick = () => {
+    const u = utPerm();
+    if (!u) return;
+    const m = {};
+    for (const k of Object.keys(u.personali || {})) m[k] = null;
+    if (!Object.keys(m).length) return;
+    posta({ azione: "permessi_utente", username: u.username, permessi: m },
+      esc(u.nome) + " segue di nuovo tutti i permessi del livello " + u.livello + ".");
   };
 
   s.querySelectorAll("[data-acc-perm]").forEach(el => el.onchange = () => {

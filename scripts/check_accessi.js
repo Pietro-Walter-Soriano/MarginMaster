@@ -139,6 +139,24 @@ async function modoPi(url) {
     ok(lo && lo.sessione !== s0 + 2,
       "uno username liberato e riusato riparte da una sessione casuale: il cookie del vecchio titolare non lo apre");
 
+    /* D-148: eccezioni personali sul Postgres vero */
+    await U.impostaPermessoUtente(c, T, "prova.uno", "contabili", true, "pp");
+    await U.impostaPermessoUtente(c, T, "prova.uno", "contabili", true, "altro");
+    let ps = await U.perSessione(c, T, "prova.uno");
+    let ru = await U.righePermessiUtente(c, T);
+    ok(ps.personali && ps.personali.contabili === true && ru.length === 1 && ru[0].aggiornato_da === "pp",
+      "permesso_utente: perSessione porta i personali; stesso valore non riscrive chi");
+    ok((await U.perSessione(c, T, "prova.due")).personali && !Object.keys((await U.perSessione(c, T, "prova.due")).personali).length,
+      "i personali di un utente non arrivano a un altro");
+    await U.impostaPermessoUtente(c, T, "prova.uno", "contabili", null, "pp");
+    ok(!(await U.righePermessiUtente(c, T)).length, "permesso_utente: null cancella l'eccezione");
+    await U.impostaPermessoUtente(c, T, "prova.uno", "promemoria", false, "pp");
+    await U.rinomina(c, T, "prova.uno", "prova.cinque", "pp");
+    ru = await U.righePermessiUtente(c, T);
+    ok(ru.length === 1 && ru[0].username === "prova.cinque", "rinomina: le eccezioni seguono lo username (ON UPDATE CASCADE)");
+    await rifiuta(() => U.impostaPermessoUtente(c, T, "nessuno", "contabili", true, "x"),
+      "un'eccezione per un utente inesistente rifiutata dalla FK");
+
     await rifiuta(() => U.crea(c, T, { username: "prova.quattro", nome: "x", hash: "h", livello: 4 }, "x"),
       "livello 4 rifiutato dal CHECK del database");
     await rifiuta(() => U.impostaPermesso(c, T, 1, "contabili", false, "x"),
@@ -162,7 +180,7 @@ async function modoLocale() {
   const chiaviVere = Object.keys(require(fUtenti)).sort().join();
   delete require.cache[fUtenti];
 
-  const MEM = { utenti: new Map(), perm: new Map(), giu: false, tenant: new Set(), audit: [] };
+  const MEM = { utenti: new Map(), perm: new Map(), permU: new Map(), giu: false, tenant: new Set(), audit: [] };
   const PUB = ["username", "nome", "livello", "attivo", "telegram_id", "creato", "creato_da", "aggiornato", "aggiornato_da", "ultimo_accesso"];
   const pub = u => { const o = {}; for (const k of PUB) o[k] = u[k] == null ? null : u[k]; return o; };
   const ora = () => new Date().toISOString();
@@ -179,14 +197,18 @@ async function modoLocale() {
       if (!u) return null;
       const permessi = {};
       for (const r of MEM.perm.values()) if (r.tenant === t && r.livello === u.livello) permessi[r.permesso] = r.concesso;
-      return { username: u.username, nome: u.nome, livello: u.livello, attivo: u.attivo, sessione: u.sessione, permessi };
+      const personali = {};
+      for (const r of MEM.permU.values()) if (r.tenant === t && r.username === u.username) personali[r.permesso] = r.concesso;
+      return { username: u.username, nome: u.nome, livello: u.livello, attivo: u.attivo, sessione: u.sessione, permessi, personali };
     },
     async perTelegram(db, t, tg) {
       tocca(t); const u = [...MEM.utenti.values()].find(x => x.tenant === t && x.telegram_id === String(tg));
       if (!u) return null;
       const permessi = {};
       for (const r of MEM.perm.values()) if (r.tenant === t && r.livello === u.livello) permessi[r.permesso] = r.concesso;
-      return { username: u.username, nome: u.nome, livello: u.livello, attivo: u.attivo, sessione: u.sessione, permessi };
+      const personali = {};
+      for (const r of MEM.permU.values()) if (r.tenant === t && r.username === u.username) personali[r.permesso] = r.concesso;
+      return { username: u.username, nome: u.nome, livello: u.livello, attivo: u.attivo, sessione: u.sessione, permessi, personali };
     },
     async uno(db, t, username) {
       tocca(t); const u = MEM.utenti.get(K(t, username));
@@ -237,6 +259,9 @@ async function modoLocale() {
       if (!u) return null;
       if (MEM.utenti.has(K(t, nuovo))) return false;
       MEM.utenti.delete(K(t, username));
+      for (const [k, r] of [...MEM.permU]) if (r.tenant === t && r.username === username) {   // ON UPDATE CASCADE
+        MEM.permU.delete(k); r.username = nuovo; MEM.permU.set(t + "|" + nuovo + "|" + r.permesso, r);
+      }
       Object.assign(u, { username: nuovo, sessione: sessioneNuova(), aggiornato: ora(), aggiornato_da: chi });
       MEM.utenti.set(K(t, nuovo), u);
       return pub(u);
@@ -248,6 +273,17 @@ async function modoLocale() {
     async impostaPermesso(db, t, livello, permesso, concesso, chi) {
       tocca(t); const k = t + "|" + livello + "|" + permesso, r = MEM.perm.get(k);
       if (!r) MEM.perm.set(k, { tenant: t, livello, permesso, concesso, aggiornato: ora(), aggiornato_da: chi });
+      else if (r.concesso !== concesso) Object.assign(r, { concesso, aggiornato: ora(), aggiornato_da: chi });
+    },
+    async righePermessiUtente(db, t) {
+      tocca(t);
+      return [...MEM.permU.values()].filter(r => r.tenant === t).map(r =>
+        ({ username: r.username, permesso: r.permesso, concesso: r.concesso, aggiornato: r.aggiornato, aggiornato_da: r.aggiornato_da }));
+    },
+    async impostaPermessoUtente(db, t, username, permesso, concesso, chi) {
+      tocca(t); const k = t + "|" + username + "|" + permesso, r = MEM.permU.get(k);
+      if (concesso == null) { MEM.permU.delete(k); return; }
+      if (!r) MEM.permU.set(k, { tenant: t, username, permesso, concesso, aggiornato: ora(), aggiornato_da: chi });
       else if (r.concesso !== concesso) Object.assign(r, { concesso, aggiornato: ora(), aggiornato_da: chi });
     },
     async segnaAccesso(db, t, username) {
@@ -366,6 +402,12 @@ async function modoLocale() {
     const e2 = P.effettivi(2, { contabili: false });
     ok(!e2.contabili && !e2.promemoria && !e2.prezzi_base, "LV2 senza contabili perde anche promemoria e prezzi base");
     ok(P.effettivi(3, { tracciabilita: false }).tracciabilita_modifica === false, "senza tracciabilita' niente compilazione");
+    ok(P.effettivi(3, {}, { contabili: true }).contabili === true && P.effettivi(3, { contabili: true }, { contabili: false }).contabili === false,
+      "D-148: l'eccezione personale vince sul livello, in tutti e due i sensi");
+    ok(P.effettivi(3, {}, { promemoria: true }).promemoria === false, "D-148: un permesso personale senza la sua dipendenza non apre niente");
+    ok(P.effettivi(1, {}, { contabili: false }).contabili === true, "D-148: il LV1 ignora le eccezioni personali");
+    ok(P.effettivi(2, { contabili: false }, {}).contabili === false && P.effettivi(2, { contabili: false }, { boh: true }).contabili === false,
+      "D-148: senza eccezioni (o con id sconosciuti) vale il livello");
     ok(eq(P.effettivi(4, {}), {}) && eq(P.effettivi(0, {}), {}) && eq(P.effettivi("1", {}), {}),
       "livello sconosciuto (4, 0, \"1\" stringa) -> nessun permesso, non 'come LV3'");
     const e3 = P.effettivi(3, { boh: true, contabili: "true", tracciabilita: 1 });
@@ -541,6 +583,37 @@ async function modoLocale() {
     await perm(T, 3, { tracciabilita_modifica: true });
     ok(MEM.perm.get("meduza|3|tracciabilita_modifica").aggiornato_da === aggDa, "risalvare lo stesso valore non riscrive chi l'ha deciso");
     await matrice("Cuoco LV3 dopo il ripristino", CU, P.effettivi(3, { contabili: false, promemoria: false }));
+
+    /* ============================================ 7b. permessi della singola persona (D-148) */
+    const erroreU = (r, cod) => r.status === cod && r.json && typeof r.json.errore === "string";
+    const permU = (cookie, username, permessi) => acc(cookie, "POST", { azione: "permessi_utente", username, permessi });
+    r = await permU(T, "cuoco", { contabili: true });
+    let uc = r.json && r.json.utenti.find(u => u.username === "cuoco");
+    ok(r.status === 200 && uc && uc.personali.contabili === true && uc.effettivi.contabili === true
+      && uc.personali_dettagli.contabili.da === "tony" && r.json.livelli[3].effettivi.contabili === false,
+      "Tony apre i contabili al SOLO cuoco: il livello 3 resta chiuso");
+    ok((await api(CU, "GET", "/api/dati?finestra=24m")).status !== 403, "...il cuoco passa su /api/dati");
+    ok((await api(lZ.cookie, "GET", "/api/dati?finestra=24m")).status === 403, "...Zoe, stesso livello, no");
+    ok(MEM.audit.some(a => a.entita === "permesso_utente" && a.chiave === "utente:cuoco" && a.campi.contabili.a === true),
+      "...e il registro lo scrive come permesso di una persona");
+    await perm(T, 3, { tracciabilita_modifica: false });
+    ok((await api(CU, "PUT", "/api/preparazione?id=1", { note: "x" })).status === 403,
+      "il cuoco segue ancora il livello sui permessi che non ha personalizzato");
+    r = await permU(T, "cuoco", { tracciabilita_modifica: true });
+    ok((await api(CU, "PUT", "/api/preparazione?id=1", { note: "x" })).status !== 403
+      && (await api(lZ.cookie, "PUT", "/api/preparazione?id=1", { note: "x" })).status === 403,
+      "eccezione personale che riapre 'compilare' al cuoco, non a Zoe");
+    await perm(T, 3, { tracciabilita_modifica: true });
+    r = await permU(T, "cuoco", { contabili: null, tracciabilita_modifica: null });
+    uc = r.json && r.json.utenti.find(u => u.username === "cuoco");
+    ok(r.status === 200 && uc && !Object.keys(uc.personali).length && !MEM.permU.size, "null toglie l'eccezione: il cuoco torna a seguire il livello");
+    await matrice("Cuoco LV3 senza eccezioni", CU, P.effettivi(3, { contabili: false, promemoria: false }));
+    ok(erroreU(await permU(T, "tony", { contabili: false }), 400), "permessi personali a un LV1 -> 400");
+    ok(erroreU(await permU(T, "fantasma", { contabili: true }), 404), "permessi personali a un utente inesistente -> 404");
+    ok(erroreU(await permU(T, "cuoco", { boh: true }), 400) && erroreU(await permU(T, "cuoco", { contabili: "si" }), 400)
+      && erroreU(await permU(T, "cuoco", {}), 400), "permesso sconosciuto, valore non valido o vuoto -> 400");
+    ok(erroreU(await permU(AN, "cuoco", { contabili: true }), 403), "un LV2 non tocca i permessi personali");
+    ok(!MEM.permU.size, "...e nessuna di quelle richieste ha scritto qualcosa");
 
     /* ============================================ 8. le regole di /api/accessi */
     const errore = (r, cod) => r.status === cod && r.json && typeof r.json.errore === "string";
@@ -760,6 +833,20 @@ async function modoLocale() {
       ok(salvato && MEM.perm.get("meduza|3|contabili").concesso === true && MEM.perm.get("meduza|3|contabili").aggiornato_da === "tony",
         "Accessi: un clic sulla casella salva sul server e il pannello si ridisegna dalla risposta");
       ok(pg.chiamate.some(c => c === "POST /api/accessi") && /concesso/.test(sez.textContent), "Accessi: l'esito e' scritto a schermo");
+      /* D-148: la flag-list personale dal pannello */
+      ok(!pg.D.querySelector("#s-accessi [data-acc-pp='tony']") && pg.D.querySelector("#s-accessi [data-acc-pp='zoe']"),
+        "Accessi: «Permessi» personali per LV2/LV3, non per il LV1");
+      pg.D.querySelector("#s-accessi [data-acc-pp='zoe']").click();
+      const cbZ = pg.D.querySelector("#acc-pp-card [data-acc-pu='prezzi_base']");
+      ok(cbZ && !cbZ.disabled && !cbZ.checked && pg.D.querySelectorAll("#acc-pp-card [data-acc-pu]").length === P.CATALOGO.length,
+        "Accessi: la scheda di Zoe ha una casella per permesso, partendo dal livello");
+      cbZ.checked = true;
+      cbZ.dispatchEvent(new pg.w.Event("change"));
+      const salvZ = await attendi(() => MEM.permU.get("meduza|zoe|prezzi_base")
+        && /personale/.test((pg.D.getElementById("acc-pp-card") || {}).textContent || ""), 3000);
+      ok(salvZ && MEM.permU.get("meduza|zoe|prezzi_base").concesso === true, "Accessi: il clic salva l'eccezione di Zoe e la segna «personale»");
+      pg.D.querySelector("#acc-pp-card [data-acc-pu-reset='prezzi_base']").click();
+      ok(await attendi(() => !MEM.permU.has("meduza|zoe|prezzi_base"), 3000), "Accessi: ↺ la riporta come il livello");
       ok(!pg.errori.length, "Accessi: nessun errore" + (pg.errori.length ? " — " + pg.errori.slice(0, 3).join(" | ") : ""));
       pg.chiudi();
 

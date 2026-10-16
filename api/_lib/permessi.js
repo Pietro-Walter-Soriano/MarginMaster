@@ -3,6 +3,9 @@
  * Tre livelli. LV1 e' il dirigente: vede e fa tutto, e solo lui gestisce gli accessi —
  * non e' un permesso assegnabile, e' il livello. LV2 e LV3 sono il personale: partono dai
  * DEFAULT qui sotto, e il LV1 li cambia dal pannello Accessi (tabella `permesso_livello`).
+ * Sopra il livello, ogni persona puo' avere le SUE eccezioni (D-148, tabella `permesso_utente`):
+ * una flag personale vince su quella del livello; senza, la persona segue il livello. Il LV1
+ * non ha eccezioni: ha tutto, sempre.
  *
  * PERCHE' "DATI CONTABILI" E' UN BLOCCO UNICO E NON UN PERMESSO PER SCHEDA. Le schede
  * contabili (Cruscotto, Quadro analitico, Referenze, Alert, Confronto, Promemoria, ...)
@@ -76,6 +79,8 @@ const DEFAULT = {
   3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
+const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
 function tutti() {
   const o = {};
   for (const p of CATALOGO) o[p.id] = true;
@@ -83,15 +88,17 @@ function tutti() {
   return o;
 }
 
-/** Permessi effettivi di un livello. `salvati` = { permesso: bool } dal database
- *  (possono mancare, o contenere id che il codice non conosce piu': si ignorano). */
-function effettivi(livello, salvati) {
+/** Permessi effettivi di un livello, e di una persona di quel livello. `salvati` = { permesso:
+ *  bool } del livello dal database, `personali` = le eccezioni della persona (D-148), che vincono.
+ *  Possono mancare, o contenere id che il codice non conosce piu': si ignorano. Le dipendenze si
+ *  applicano DOPO: un «Promemoria» personale senza «Dati contabili» non apre niente. */
+function effettivi(livello, salvati, personali) {
   if (livello === 1) return tutti();
   const base = DEFAULT[livello];
   if (!base) return {};                         // livello sconosciuto: niente, non "come LV3"
   const grezzo = {};
   for (const p of CATALOGO) {
-    const v = salvati && Object.prototype.hasOwnProperty.call(salvati, p.id) ? salvati[p.id] : base[p.id];
+    const v = ha(personali, p.id) ? personali[p.id] : ha(salvati, p.id) ? salvati[p.id] : base[p.id];
     grezzo[p.id] = v === true;
   }
   const out = {};

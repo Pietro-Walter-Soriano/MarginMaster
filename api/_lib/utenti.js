@@ -25,14 +25,18 @@ async function perLogin(db, tenant, username) {
   return r.rows[0] || null;
 }
 
-/** Per ogni richiesta autenticata: utente + permessi salvati del suo livello, in UNA
+/** Per ogni richiesta autenticata: utente + permessi salvati del suo livello + le sue eccezioni
+ *  personali (D-148), in UNA
  *  frase (il pool ha una connessione sola: due frasi sono due giri di rete in fila). */
 async function perSessione(db, tenant, username) {
   const r = await db.query(
     `SELECT u.username, u.nome, u.livello, u.attivo, u.sessione,
             COALESCE((SELECT json_object_agg(p.permesso, p.concesso)
                         FROM permesso_livello p
-                       WHERE p.tenant_id = u.tenant_id AND p.livello = u.livello), '{}'::json) AS permessi
+                       WHERE p.tenant_id = u.tenant_id AND p.livello = u.livello), '{}'::json) AS permessi,
+            COALESCE((SELECT json_object_agg(q.permesso, q.concesso)
+                        FROM permesso_utente q
+                       WHERE q.tenant_id = u.tenant_id AND q.username = u.username), '{}'::json) AS personali
        FROM utente u
       WHERE u.tenant_id = $1 AND u.username = $2`,
     [tenant, username]);
@@ -45,7 +49,10 @@ async function perTelegram(db, tenant, tg) {
     `SELECT u.username, u.nome, u.livello, u.attivo, u.sessione,
             COALESCE((SELECT json_object_agg(p.permesso, p.concesso)
                         FROM permesso_livello p
-                       WHERE p.tenant_id = u.tenant_id AND p.livello = u.livello), '{}'::json) AS permessi
+                       WHERE p.tenant_id = u.tenant_id AND p.livello = u.livello), '{}'::json) AS permessi,
+            COALESCE((SELECT json_object_agg(q.permesso, q.concesso)
+                        FROM permesso_utente q
+                       WHERE q.tenant_id = u.tenant_id AND q.username = u.username), '{}'::json) AS personali
        FROM utente u
       WHERE u.tenant_id = $1 AND u.telegram_id = $2`,
     [tenant, String(tg)]);
@@ -125,7 +132,8 @@ async function impostaPassword(db, tenant, username, hash, segreto, chi) {
 
 /** Nuovo username. null = l'utente non c'e', false = il nuovo nome e' gia' di un altro.
  *  I cookie dell'utente muoiono (portano il nome vecchio) e `sessione` riparte da un
- *  numero casuale: vedi SESSIONE_NUOVA. Le schede di tracciabilita' gia' firmate
+ *  numero casuale: vedi SESSIONE_NUOVA. Le eccezioni personali (D-148) seguono il nome nuovo
+ *  da sole (FK con ON UPDATE CASCADE). Le schede di tracciabilita' gia' firmate
  *  (`preparazione.chi`) restano col nome di allora: sono un registro, non si riscrivono.
  *  Dentro una transazione, false va trasformato in un errore: dopo il 23505 Postgres ha
  *  gia' annullato la transazione, e un COMMIT risponderebbe ROLLBACK senza lanciare. */
@@ -163,10 +171,36 @@ async function impostaPermesso(db, tenant, livello, permesso, concesso, chi) {
     [tenant, livello, permesso, concesso, chi]);
 }
 
+/** Le eccezioni personali (D-148) di tutti gli utenti del tenant. */
+async function righePermessiUtente(db, tenant) {
+  const r = await db.query(
+    `SELECT username, permesso, concesso, aggiornato, aggiornato_da
+       FROM permesso_utente WHERE tenant_id = $1 ORDER BY username, permesso`, [tenant]);
+  return r.rows;
+}
+
+/** Un'eccezione personale. `concesso` null = la persona torna a seguire il livello: la riga si
+ *  cancella (chi e quando restano nell'audit). Come per il livello, una riga gia' uguale non
+ *  si riscrive. */
+async function impostaPermessoUtente(db, tenant, username, permesso, concesso, chi) {
+  if (concesso == null) {
+    await db.query("DELETE FROM permesso_utente WHERE tenant_id = $1 AND username = $2 AND permesso = $3",
+      [tenant, username, permesso]);
+    return;
+  }
+  await db.query(
+    `INSERT INTO permesso_utente (tenant_id, username, permesso, concesso, aggiornato_da)
+     VALUES ($1, $2, $3, $4::boolean, $5)
+     ON CONFLICT (tenant_id, username, permesso) DO UPDATE
+        SET concesso = EXCLUDED.concesso, aggiornato = now(), aggiornato_da = EXCLUDED.aggiornato_da
+      WHERE permesso_utente.concesso IS DISTINCT FROM EXCLUDED.concesso`,
+    [tenant, username, permesso, concesso, chi]);
+}
+
 async function segnaAccesso(db, tenant, username) {
   await db.query("UPDATE utente SET ultimo_accesso = now() WHERE tenant_id = $1 AND username = $2",
     [tenant, username]);
 }
 
 module.exports = { perLogin, perSessione, perTelegram, uno, lista, righePermessi, crea, modifica, impostaPassword,
-  rinomina, segreti, impostaPermesso, segnaAccesso };
+  rinomina, segreti, impostaPermesso, righePermessiUtente, impostaPermessoUtente, segnaAccesso };

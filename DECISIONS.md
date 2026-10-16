@@ -3069,3 +3069,16 @@ quindi una flag cambiata in Accessi vale subito anche in chat. L'account di emer
 **Perché:** una sola regola dei permessi, nessuna copia da sincronizzare; l'agente non vede DB né segreti.
 **Scartato:** agente con accesso diretto al database (scavalca permessi e audit); permessi duplicati
 nella config del bot (si disallineano al primo clic in Accessi).
+
+## D-148 — Accessi: permessi personali sopra il livello (2026-10-16)
+**Decisione:** i tre livelli restano e restano modificabili; in più ogni utente LV2/LV3 ha la sua
+flag-list («Permessi» nella sua riga in Accessi). Tabella `permesso_utente` (tenant, username,
+permesso, concesso): una riga vince sul livello per quel permesso, nessuna riga = segue il livello.
+Riportare la casella al valore del livello (o ↺) cancella la riga, quindi la persona torna a seguire
+i cambi futuri del livello. Le dipendenze (es. «Promemoria» richiede «Dati contabili») si applicano
+dopo, lato server; il LV1 non ha eccezioni. Valgono anche per il bot (stessa `perSessione`/`perTelegram`).
+FK su `utente` con ON UPDATE CASCADE: rinominare un utente porta con sé le eccezioni. Audit `permesso_utente`.
+**Perché:** serve dare o togliere un permesso a una persona senza inventare un livello per lei; con
+le sole eccezioni salvate, il livello resta la regola e la differenza si legge a colpo d'occhio.
+**Scartato:** copia completa dei permessi per utente (si sgancia dal livello per sempre: un cambio al
+livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stesso effetto, più UI).

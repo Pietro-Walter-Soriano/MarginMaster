@@ -3,6 +3,7 @@
 > Il *perché* sta in `DECISIONS.md` (146 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-16)
+- **D-148 Permessi personali:** in Accessi «Permessi» su ogni utente LV2/LV3 = flag-list sua sopra il livello (tabella `permesso_utente`, solo eccezioni; ↺ = torna al livello). **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`**, poi redeploy: finché la tabella non c'è il build si ferma al cancello schema.
 - **D-145:** testi più grandi in proporzione (+12% fino a 16px, +6% sopra; stampe ed etichette invariate). In Fatture niente filtro «Date»: le date le decide il periodo in alto, live («Tutto» = archivio intero), resta «Data di».
 - **D-146:** in Fatture il nome del fornitore apre la fattura (niente «📄 Apri», il clic non filtra); resta «⬇ XML».
 - **D-144 «📂 Sposta»:** dalla scheda dell'articolo il prodotto va in un'altra categoria › sottocategoria › gruppo, anche nuovi (tendine con «➕ Nuova…», macro per la categoria nuova), per descrizione + fornitore; tabella `classe_manuale`, applicata alla lettura (`applicaClassi`). Online dal 15/10 (schema applicato, contratto `1250ed61f882`). Il notturno (classe contabile, CE) non la legge ancora.
@@ -22,7 +23,7 @@
 - **D-125:** distinte in archivio; import con scelta sui nomi già usati. **🔴 Sul Pi: `pull` + `sync.js --schema --url=…`** (colonne `distinta.archiviata*`): finché non ci sono ogni push si ferma al 4/5.
 - **D-114…D-117:** cibo in KG col peso letto; apertura a 12 mesi. **D-113:** massimi a mano **da cancellare sul Pi** (`cancella_massimi.js`). **D-107:** rotta API nuova = file in `api/_rotte/` + riga in `ROTTE`.
 - ⚠️ **Bicchieri Cartaria Leuci (0,39→0,54) da verificare sul Pi.** Non classificato 2,2%; da confermare: Brooklyn, pizze di Simple, TORRENTE LOCONE, Teloni Sinisi.
-- **Accessi (D-072/073/074):** LV1 dirigente, LV2/LV3 con 7 permessi. **Walter entra con `meduza`**. **Tony NON è su Neon.** ⚠️ Schede di tracciabilità prima del 30/09: date forse spostate di un giorno.
+- **Accessi (D-072/073/074):** LV1 dirigente, LV2/LV3 con 9 permessi + eccezioni per persona (D-148). **Walter entra con `meduza`**. **Tony NON è su Neon.** ⚠️ Schede di tracciabilità prima del 30/09: date forse spostate di un giorno.
 - «Da chiamare» ancora sbagliato in `alertAlti` del Cruscotto e nella spia del cockpit (D-077).
 - **Notturno:** `meduza-notturno.timer` (03:15), esito in `tmp/notturno.stato.json`; >26 h → cartello rosso.
 - **Perimetro:** `tenant_id = 'meduza'`, `tenant.piva = IT08411150728`.

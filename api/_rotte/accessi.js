@@ -6,6 +6,8 @@
  *        telegram_id: il codice numerico Telegram per il bot (D-147); "" lo toglie.
  *   POST {azione:"password", username, password}
  *   POST {azione:"permessi", livello, permessi:{id: bool}}
+ *   POST {azione:"permessi_utente", username, permessi:{id: bool|null}}
+ *        eccezioni di una persona sopra il suo livello (D-148); null = torna a seguire il livello.
  * Ogni POST risponde con lo stato riletto dal database, non con cio' che il browser ha
  * mandato: il pannello si ridisegna da quello che c'e' davvero.
  *
@@ -53,6 +55,22 @@ async function stato(p, tenant, io, cfg) {
     l.dettagli[r.permesso] = { aggiornato: r.aggiornato, da: r.aggiornato_da };
   }
   for (const l of P.LIVELLI_STAFF) livelli[l].effettivi = P.effettivi(l, livelli[l].salvati);
+  /* Le eccezioni personali (D-148) e i permessi che ne risultano, persona per persona: il
+     pannello mostra cosa vale DAVVERO per ciascuno, non solo cosa e' stato spuntato. */
+  const pers = new Map();
+  for (const r of await U.righePermessiUtente(p, tenant)) {
+    if (!P.IDS.has(r.permesso)) continue;
+    if (!pers.has(r.username)) pers.set(r.username, { salvati: {}, dettagli: {} });
+    const x = pers.get(r.username);
+    x.salvati[r.permesso] = r.concesso;
+    x.dettagli[r.permesso] = { aggiornato: r.aggiornato, da: r.aggiornato_da };
+  }
+  for (const u of utenti) {
+    const x = pers.get(u.username) || { salvati: {}, dettagli: {} };
+    u.personali = x.salvati;
+    u.personali_dettagli = x.dettagli;
+    u.effettivi = P.effettivi(u.livello, livelli[u.livello] ? livelli[u.livello].salvati : {}, x.salvati);
+  }
   return {
     io: { utente: io.utente, nome: io.nome, livello: io.livello, fonte: io.fonte },
     utenti,
@@ -242,6 +260,33 @@ module.exports = async function accessi(req, res) {
         if (Object.keys(diff).length)
           await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "permesso",
             chiave: "livello:" + d.livello, etichetta: "Livello " + d.livello, campi: diff });
+      });
+
+    } else if (d.azione === "permessi_utente") {
+      /* D-148: la flag-list della singola persona. true/false = eccezione, null = segue il livello. */
+      const m = d.permessi;
+      if (!m || typeof m !== "object" || Array.isArray(m) || !Object.keys(m).length)
+        return male(400, "permessi: oggetto {permesso: true|false|null}");
+      for (const [k, v] of Object.entries(m)) {
+        if (!P.IDS.has(k)) return male(400, `permesso sconosciuto: ${k}`);
+        if (v !== null && typeof v !== "boolean") return male(400, `valore non valido per ${k}`);
+      }
+      await DB.transazione(p, async cli => {
+        const u = await U.uno(cli, tenant, username);
+        if (!u) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        if (!P.LIVELLI_STAFF.includes(u.livello))
+          throw new DB.Rifiuto(400, "il livello 1 ha sempre tutto: i permessi personali valgono per i livelli 2 e 3");
+        const era = {};
+        for (const r of await U.righePermessiUtente(cli, tenant)) if (r.username === username) era[r.permesso] = r.concesso;
+        const diff = {};
+        for (const [k, v] of Object.entries(m)) {
+          await U.impostaPermessoUtente(cli, tenant, username, k, v, chi);
+          const prima = Object.prototype.hasOwnProperty.call(era, k) ? era[k] : null;
+          if (prima !== v) diff[k] = { da: prima == null ? "come il livello" : prima, a: v == null ? "come il livello" : v };
+        }
+        if (Object.keys(diff).length)
+          await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "permesso_utente",
+            chiave: "utente:" + username, etichetta: u.nome + " (livello " + u.livello + ")", campi: diff });
       });
 
     } else {

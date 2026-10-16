@@ -446,6 +446,21 @@ CREATE TABLE IF NOT EXISTS permesso_livello (
   PRIMARY KEY (tenant_id, livello, permesso)
 );
 
+-- Eccezioni di UNA persona sopra il suo livello (D-148): una riga vince sul livello per quel
+-- permesso, nessuna riga = la persona segue il livello. Togliere l'eccezione cancella la riga
+-- (chi e quando restano nell'audit). Lo username segue i cambi di nome con ON UPDATE CASCADE.
+-- NON E' UNA CACHE: e' input umano. Il livello 1 non ne ha: vede e fa tutto, sempre.
+CREATE TABLE IF NOT EXISTS permesso_utente (
+  tenant_id      text        NOT NULL,
+  username       text        NOT NULL,
+  permesso       text        NOT NULL,
+  concesso       boolean     NOT NULL,
+  aggiornato     timestamptz NOT NULL DEFAULT now(),
+  aggiornato_da  text,
+  PRIMARY KEY (tenant_id, username, permesso),
+  FOREIGN KEY (tenant_id, username) REFERENCES utente (tenant_id, username) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
 
 -- ------------------------------------------------------------- audit (D-074)
 -- CHI HA SCRITTO COSA, SEMPRE. Ogni scrittura che arriva dal web lascia una riga qui,
