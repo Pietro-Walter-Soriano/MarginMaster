@@ -16,8 +16,12 @@
  * LE DATE LE DECIDE IL PERIODO IN ALTO (D-145). Niente filtro date proprio: l'elenco segue sempre il
  * periodo scelto in alto (preset o «Da… a…») e si rifa' a ogni scelta, perche' cambiare il periodo
  * ridisegna la sezione. «Tutto» non mette limiti, nemmeno quelli della finestra del payload: e'
- * l'archivio intero. «Data di» sceglie quale data della fattura cade nel periodo. Lo dice la riga
- * sopra l'elenco.
+ * l'archivio intero. Il periodo vale sulla data della fattura. Lo dice la riga ferma in alto, insieme
+ * ai totali «Trovate» e «Da pagare» (restano in vista scorrendo l'elenco).
+ *
+ * CATEGORIE. Non c'e' un filtro a tendina: categoria, sottocategoria e gruppo dei prodotti si cercano
+ * nella barra di ricerca. La riga della fattura mostra le categorie dei suoi prodotti e, se la ricerca
+ * le tocca, la riga e le categorie trovate si evidenziano.
  *
  * NOTE DI CREDITO. Il netto a pagare si mostra col segno del credito (meno), cosi' le somme sono
  * debiti veri verso i fornitori; al posto di «da pagare / pagata» dicono «da compensare /
@@ -65,9 +69,9 @@ const COL = {
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
-  idx: null, idxDi: null,              // sdi -> { cats, macro, testo } dalle righe del payload
-  q: "", forn: "", stato: "tutte", tipo: "", cat: "", altro: "",
-  campoData: "d", min: "", max: "",
+  idx: null, idxDi: null,              // sdi -> { cats: Map(cat -> {macro, h}), testo } dalle righe del payload
+  q: "", forn: "", stato: "tutte", tipo: "", altro: "",
+  min: "", max: "",
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
   sel: new Set(), edit: null,          // edit: { s, il, nota, errore, salvo }
   selIl: "", occupato: false, msg: null,
@@ -115,7 +119,8 @@ function impostaPag(x, pag, oggi) {
   x.scaduta = !x.pag && !x.nc && !!x.sc && x.sc < (oggi || (S.srv.dati && S.srv.dati.oggi) || "");
 }
 
-/* Le righe del payload per fattura: descrizioni (per la ricerca) e categorie (per il filtro). */
+/* Le righe del payload per fattura: descrizioni e categorie dei prodotti, per la ricerca. Di ogni
+   categoria si tengono anche macro, sottocategorie e gruppi, cosi' la barra li trova tutti. */
 function indice() {
   const acq = D.acquisti || [];
   if (S.idx && S.idxDi === acq) return S.idx;
@@ -123,17 +128,25 @@ function indice() {
   for (const f of acq) {
     if (!f.idSdi) continue;
     let o = m.get(String(f.idSdi));
-    if (!o) m.set(String(f.idSdi), o = { cats: new Set(), macro: new Set(), testo: [] });
+    if (!o) m.set(String(f.idSdi), o = { cats: new Map(), testo: [] });
     for (const r of f.righe || []) {
       const c = r.categoria || "Non classificato";
-      o.cats.add(c); o.macro.add(M.macroDiCat(c));
+      let d = o.cats.get(c);
+      if (!d) o.cats.set(c, d = { macro: M.macroDiCat(c), hay: new Set() });
+      d.hay.add(d.macro); d.hay.add(c);
+      if (r.sottocategoria) d.hay.add(r.sottocategoria);
+      if (r.gruppo) d.hay.add(r.gruppo);
       o.testo.push(r.descrizione || r.prodotto || "");
     }
   }
-  for (const o of m.values()) o.testo = piega(o.testo.join(" "));
+  for (const o of m.values()) {
+    for (const d of o.cats.values()) d.h = piega([...d.hay].join(" "));
+    o.testo = piega(o.testo.join(" ") + " " + [...o.cats.values()].map(d => d.h).join(" "));
+  }
   S.idx = m; S.idxDi = acq;
   return m;
 }
+const paroleQ = () => piega(S.q).split(/\s+/).filter(Boolean);
 
 /* ------------------------------------------------------------------ filtri */
 function intervallo() {
@@ -146,11 +159,10 @@ function filtrate() {
   const R = S.srv.dati;
   if (!R) return [];
   const I = indice();
-  const parole = piega(S.q).split(/\s+/).filter(Boolean);
+  const parole = paroleQ();
   const fo = piega(S.forn.trim());
   const iv = intervallo();
   const mn = numero(S.min), mx = numero(S.max);
-  const [catTipo, catVal] = S.cat ? [S.cat.slice(0, 1), S.cat.slice(2)] : [null, null];
   const out = [];
   for (const x of R.fatture) {
     if (S.stato === "da" && x.pag) continue;
@@ -161,7 +173,7 @@ function filtrate() {
     if (S.tipo && S.tipo !== "fatture" && S.tipo !== "nc" && x.t !== S.tipo) continue;
     if (fo && !piega(x.f).includes(fo) && !(x.p && x.p.includes(fo))) continue;
     if (iv) {
-      const d = S.campoData === "il" ? (x.pag && x.pag.il) : x[S.campoData];
+      const d = x.d;
       if (!d || (iv.da && d < iv.da) || (iv.a && d > iv.a)) continue;
     }
     if (mn != null && !(x.nes != null && x.nes >= mn)) continue;
@@ -173,10 +185,6 @@ function filtrate() {
     if (S.altro === "netto_diverso" && !(x.to != null && x.ne != null && Math.abs(Math.abs(x.to) - Math.abs(x.ne)) >= 0.01)) continue;
     if (S.altro === "con_nota" && !(x.pag && x.pag.nota)) continue;
     const ix = I.get(x.s);
-    if (catTipo) {
-      if (!ix) continue;
-      if (catTipo === "m" ? !ix.macro.has(catVal) : !ix.cats.has(catVal)) continue;
-    }
     if (parole.length) {
       if (!x._h) x._h = piega([x.n, x.f, x.p, x.s, x.c, tipoTxt(x.t), x.t, dIT(x.d)].join(" "));
       const h = x._h + " " + (x.pag && x.pag.nota ? piega(x.pag.nota) : "") + " " + (ix ? ix.testo : "");
@@ -195,22 +203,22 @@ function filtrate() {
   });
   return out;
 }
-const filtroAttivo = () => !!(S.q.trim() || S.forn.trim() || S.stato !== "tutte" || S.tipo || S.cat || S.altro
+const filtroAttivo = () => !!(S.q.trim() || S.forn.trim() || S.stato !== "tutte" || S.tipo || S.altro
   || S.min.trim() || S.max.trim());
 function azzera() {
-  Object.assign(S, { q: "", forn: "", stato: "tutte", tipo: "", cat: "", altro: "",
-    campoData: "d", min: "", max: "", mostra: PAGINA });
+  Object.assign(S, { q: "", forn: "", stato: "tutte", tipo: "", altro: "",
+    min: "", max: "", mostra: PAGINA });
 }
 
 /* ------------------------------------------------------------------ vista */
 V.fatture = function () {
   const h = "<div id='ft-root'>"
     + "<div class='sh'>Fatture<span class='mod'>archivio dalle fatture elettroniche</span></div>"
-    + "<div class='sd'>Tutte le fatture ricevute. Cerca per fornitore, numero, prodotto; filtra e ordina come vuoi. "
+    + "<div class='sd'>Cerca per fornitore, numero, prodotto o categoria; filtra e ordina come vuoi. "
     + "Il clic sul fornitore apre la fattura com'è scritta nel file XML ricevuto dallo SdI. Il segno «pagata» si mette a mano.</div>"
     + "<div class='card ft-filtri'>"
     + "<div class='ft-barra'>"
-    + "<input type='search' id='ft-q' placeholder='Cerca numero, fornitore, P.IVA, causale, prodotto…' autocomplete='off' value='" + esc(S.q) + "'>"
+    + "<input type='search' id='ft-q' placeholder='Cerca fornitore, numero, P.IVA, prodotto, categoria, sottocategoria, gruppo…' autocomplete='off' value='" + esc(S.q) + "'>"
     + "<input type='search' id='ft-forn' list='ft-forn-l' placeholder='Fornitore' autocomplete='off' value='" + esc(S.forn) + "'>"
     + "<datalist id='ft-forn-l'></datalist>"
     + "</div>"
@@ -238,34 +246,18 @@ function dipingiFiltri() {
   if (!box) return;
   const R = S.srv.dati;
   const tipi = R ? [...new Set(R.fatture.map(x => x.t).filter(Boolean))].sort() : [];
-  const I = indice();
-  const macro = new Map();
-  for (const o of I.values()) for (const c of o.cats) {
-    const m = M.macroDiCat(c);
-    if (!macro.has(m)) macro.set(m, new Set());
-    macro.get(m).add(c);
-  }
   const lab = (t, inner) => "<label class='ft-campo'><span class='fl2'>" + t + "</span>" + inner + "</label>";
   box.innerHTML =
     lab("Stato", "<select id='ft-stato'>" + opt("tutte", "Tutte", S.stato) + opt("da", "Da pagare", S.stato)
       + opt("pagate", "Pagate", S.stato) + opt("scadute", "Scadute e non pagate", S.stato) + "</select>")
     + lab("Tipo di documento", "<select id='ft-tipo'>" + opt("", "Tutti", S.tipo) + opt("fatture", "Solo fatture (senza note di credito)", S.tipo)
       + opt("nc", "Solo note di credito", S.tipo) + tipi.map(t => opt(t, t + " · " + tipoTxt(t), S.tipo)).join("") + "</select>")
-    + lab("Data di", "<select id='ft-campo-d' title='Quale data deve cadere nel periodo scelto in alto'>"
-      + opt("d", "Fattura", S.campoData) + opt("r", "Ricezione", S.campoData)
-      + opt("sc", "Scadenza", S.campoData) + opt("il", "Pagamento", S.campoData) + "</select>")
     + lab("Netto da (€)", "<input type='text' inputmode='decimal' id='ft-min' placeholder='min' value='" + esc(S.min) + "'>")
     + lab("Netto fino a (€)", "<input type='text' inputmode='decimal' id='ft-max' placeholder='max' value='" + esc(S.max) + "'>")
-    + lab("Categoria dei prodotti", "<select id='ft-cat'>" + opt("", "Tutte", S.cat)
-      + [...macro.keys()].sort().map(m => "<optgroup label='" + esc(m) + "'>" + opt("m:" + m, "Tutto " + m, S.cat)
-        + [...macro.get(m)].sort((a, b) => a.localeCompare(b, "it")).map(c => opt("c:" + c, c, S.cat)).join("") + "</optgroup>").join("")
-      + "</select>")
     + lab("Altro", "<select id='ft-altro'>" + opt("", "—", S.altro) + opt("ritenuta", "Con ritenuta d'acconto", S.altro)
       + opt("allegati", "Con allegati", S.altro) + opt("netto_diverso", "Netto diverso dal totale documento", S.altro)
       + opt("senza_scadenza", "Senza scadenza", S.altro) + opt("con_nota", "Pagamento con nota", S.altro)
       + opt("senza_xml", "XML non ancora caricato", S.altro) + "</select>")
-    + lab("Ordina per", "<select id='ft-ord'>" + Object.keys(COL).map(k => [-1, 1].map(d =>
-        opt(k + ":" + d, COL[k][0] + (d > 0 ? " ↑" : " ↓"), S.ord.k + ":" + S.ord.dir)).join("")).join("") + "</select>")
     + "<div class='ft-campo ft-azz'>" + (filtroAttivo() ? "<button type='button' class='btn pv-mini' data-ft='azzera'>✕ Togli i filtri</button>" : "") + "</div>";
 }
 function dipingiFornitori() {
@@ -282,14 +274,16 @@ function dipingiKpi(ff) {
   const box = el("ft-kpi"), R = S.srv.dati;
   if (!box) return;
   if (!R) { box.innerHTML = ""; return; }
-  const da = ff.filter(x => !x.pag), pg = ff.filter(x => x.pag), sc = ff.filter(x => x.scaduta);
-  const k = (stato, lab, n, euro, cls) => "<button type='button' class='card ft-k" + (S.stato === stato ? " on" : "") + (cls ? " " + cls : "")
+  const da = ff.filter(x => !x.pag);
+  const iv = intervallo();
+  const k = (stato, lab, n, euro) => "<button type='button' class='card ft-k" + (S.stato === stato ? " on" : "")
     + "' data-ft-stato='" + stato + "'><span class='lab'>" + lab + "</span><b>" + M.eur(euro, 2) + "</b><span class='dl'>"
     + M.num(n) + (n === 1 ? " fattura" : " fatture") + "</span></button>";
   box.innerHTML = k("tutte", "Trovate", ff.length, somma(ff, "nes"))
     + k("da", "Da pagare", da.length, somma(da, "nes"))
-    + k("pagate", "Pagate", pg.length, somma(pg, "nes"))
-    + k("scadute", "Scadute e non pagate", sc.length, somma(sc, "nes"), sc.length ? "ft-k-sc" : "");
+    + "<span class='ft-per'>" + (iv ? "dal " + dIT(iv.da) + " al " + dIT(iv.a) + "<small>periodo in alto</small>" : "tutte le date") + "</span>";
+  /* le intestazioni della tabella ripartono sotto questa striscia */
+  document.documentElement.style.setProperty("--ft-kpi-h", box.offsetHeight ? box.offsetHeight + "px" : "0px");
 }
 
 function dipingiAzioni(ff) {
@@ -339,6 +333,15 @@ function intestazione(k, lab) {
   return "<th data-lab='" + esc(lab) + "'><button type='button' class='ft-th" + (on ? " on" : "") + "' data-ft-ord='" + k + "'>"
     + esc(lab) + (on ? (S.ord.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
 }
+/* Le categorie dei prodotti di una fattura toccate dalla ricerca (una parola basta): la riga si evidenzia
+   e le mostra come etichette «macro › categoria». */
+function catTrovate(x, parole, I) {
+  const ix = parole.length && I.get(x.s);
+  if (!ix) return [];
+  const out = [];
+  for (const [c, d] of ix.cats) if (parole.some(w => d.h.includes(w))) out.push(d.macro === c ? c : d.macro + " › " + c);
+  return out;
+}
 function dipingiLista(ff) {
   const box = el("ft-lista"), R = S.srv.dati;
   if (!box) return;
@@ -352,8 +355,7 @@ function dipingiLista(ff) {
   const tot = R.fatture.length;
   const testa = "<div class='ft-testa'><span>" + (filtroAttivo() || iv
       ? M.num(ff.length) + " di " + M.num(tot) + " fatture"
-      : M.num(ff.length) + " fatture") + (iv ? " · " + ({ d: "data fattura", r: "ricezione", sc: "scadenza", il: "pagamento" }[S.campoData])
-      + " dal " + dIT(iv.da) + " al " + dIT(iv.a) + " (periodo in alto)" : ", tutte le date") + "</span>"
+      : M.num(ff.length) + " fatture") + "</span>"
     + "<span class='ft-az'>" + (R.puo && R.pag_ok && ff.length ? "<button type='button' class='btn pv-mini' data-ft='sel-tutte'>Seleziona le " + M.num(ff.length) + " trovate</button>" : "")
     + (ff.length ? "<button type='button' class='btn pv-mini' data-ft='csv'>⬇ Scarica CSV</button>" : "")
     + (S.srv.caricando ? "<span class='ft-sub'>aggiorno…</span>" : "<button type='button' class='btn pv-mini' data-ft='riprova' title='Rileggi dal database'>↻</button>")
@@ -371,9 +373,11 @@ function dipingiLista(ff) {
     + intestazione("d", "Data") + intestazione("im", "Imponibile") + intestazione("iv", "IVA")
     + intestazione("ne", "Netto a pagare") + intestazione("sc", "Scadenza") + intestazione("st", "Stato")
     + "<th data-lab=''></th></tr>";
+  const parole = paroleQ(), I = indice();
   const rows = vis.map(x => {
+    const ct = catTrovate(x, parole, I);
     const diverso = x.to != null && x.ne != null && Math.abs(Math.abs(x.to) - Math.abs(x.ne)) >= 0.01;
-    return "<tr class='" + (S.sel.has(x.s) ? "ft-on" : "") + "'>"
+    return "<tr class='" + (S.sel.has(x.s) ? "ft-on" : "") + (ct.length ? " ft-cat" : "") + "'>"
       + "<td data-lab='Fattura'><div class='ft-tit'>" + (puoSel ? "<input type='checkbox' data-ft-sel='" + esc(x.s) + "'" + (S.sel.has(x.s) ? " checked" : "") + ">" : "")
       /* il nome del fornitore apre la fattura (D-146): niente «📄 Apri» a parte, e il clic non filtra */
       + "<span>" + (x.doc
@@ -382,7 +386,9 @@ function dipingiLista(ff) {
         : "<span class='ft-forn ft-forn-no' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte'>"
           + esc(x.f || "fornitore n/d") + "</span>")
       + "<span class='sm'>n. " + esc(x.n || "—") + " · " + esc(tipoTxt(x.t)) + (x.nc ? " <span class='pill a'>NC</span>" : "")
-      + (x.al ? " · 📎 " + x.al : "") + "</span></span></div></td>"
+      + (x.al ? " · 📎 " + x.al : "") + "</span>"
+      + (ct.length ? "<span class='ft-chips'>" + ct.map(c => "<span class='ft-chip'>" + esc(c) + "</span>").join("") + "</span>" : "")
+      + "</span></div></td>"
       + "<td data-lab='Data'>" + dIT(x.d) + (x.r && x.r !== x.d ? "<div class='sm'>ricevuta " + dIT(x.r) + "</div>" : "") + "</td>"
       + "<td data-lab='Imponibile'>" + M.eur(x.ims, 2) + "<div class='sm'>" + M.num(x.nr) + (x.nr === 1 ? " riga" : " righe") + "</div></td>"
       + "<td data-lab='IVA'>" + M.eur(x.ivs, 2) + "</td>"

@@ -238,7 +238,7 @@ const DOMANDA = {
   ce: "Il conto economico del periodo scelto.",
   ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
   referenze: "Cosa compri e quanto spendi, dalla macro-categoria al singolo articolo.",
-  fatture: "Tutte le fatture ricevute: cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
+  fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",
   preventivi: "Chiedi prezzi ad altri fornitori e confrontali con quelli che paghi.",
   acquisti: "Spesa per prodotto, fornitore e categoria, contro il periodo precedente.",
