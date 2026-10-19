@@ -493,27 +493,207 @@ function dipingiRincari() {
     + (su.length > 8 ? "<button type='button' class='btn fc-mini' data-fc='rincari-tutti'>" + (S.rincariTutti ? "Mostra le prime 8" : "Mostra tutte le " + M.num(su.length)) + "</button>" : "");
   box.innerHTML = h + "</div>";
 }
-/* La distinta aperta nel tempo: il food cost (o il costo, se manca il prezzo di vendita) a intervalli regolari
-   del periodo, e sotto gli incassi dello stesso periodo. Due grafici, due scale. */
+/* IL GRAFICO DEL FOOD COST (D-151). Walter, 19/10: «il grafico deve mostrare la percentuale quando clicco o
+   passo sul mouse sul disegno, e i pallini devono indicare il momento in cui e' cambiato il food cost».
+   Un SVG a gradini (il costo resta fermo finche' un prezzo di fattura non lo sposta): un pallino per ogni
+   GIORNO in cui un prezzo di fattura ha cambiato il costo della ricetta, e sul disegno il mouse (o il dito, o
+   le frecce da tastiera) fa comparire la percentuale di quel giorno. Su un pallino dice anche cosa e' cambiato.
+   Ogni valore del grafico sta anche nell'elenco «Le N variazioni» sotto, per chi non passa col mouse. */
+const SVG_H = 190, ML = 50, MR = 14, MT = 14, MB = 26, SNAP_PX = 14;
+const giorniTra = (a, b) => Math.round((M.dparse(b) - M.dparse(a)) / 864e5);
+const piuGiorni = (iso, n) => { const t = M.dparse(iso); t.setDate(t.getDate() + n); return M.isoD(t); };
+/* sull'asse: «21 ago», e con l'anno («21 ago 25») se il periodo e' lungo, se no inizio e fine di 12 mesi si leggono uguali */
+const dAsse = (iso, gg) => M.dLabel(iso) + (gg > 300 ? " " + iso.slice(2, 4) : "");
+const nPunti = v => M.num(Math.abs(v), 2) + (Math.abs(v) === 1 ? " punto" : " punti");
+/* I giorni in cui un prezzo di fattura puo' aver spostato il costo: ogni giorno d'acquisto degli ingredienti
+   col prezzo di fattura (non scritto a mano), anche quelli dentro le distinte usate come ingrediente. */
+function dateCambi(d, per, visti, out) {
+  const v = new Set(visti || []);
+  if (d.id) v.add(d.id);
+  for (const rg of d.righe || []) {
+    if (rg.t === "acq" && numIt(rg.p) == null) {
+      const s = indice().per.get(chiaveProd(rg.forn, rg.desc)), st = s && s.px[rg.um] && s.px[rg.um].st;
+      for (const x of st || []) if (x[0] > per.da && x[0] <= per.a) out.add(x[0]);
+    } else if (rg.t === "dis" && !v.has(rg.id)) {
+      const dd = distintaDi(rg.id);
+      if (dd) dateCambi(dd, per, v, out);
+    }
+  }
+  return out;
+}
+/* Il costo all'inizio del periodo e un punto per ogni giorno in cui il costo e' davvero cambiato, con cio'
+   che l'ha cambiato (ingrediente, prezzo prima e dopo). */
+function puntiStorico(ed, per) {
+  const date = [...dateCambi(ed, per, null, new Set())].sort();
+  const pts = [];
+  let prec = null;
+  for (const d of [per.da].concat(date)) {
+    const c = calcola(ed, null, d);
+    if (c.unita == null) continue;
+    const p = { d, n: giorniTra(per.da, d), c, costo: c.unita, fc: c.fc, cambio: null };
+    if (prec) {
+      if (Math.abs(c.unita - prec.costo) < 1e-9) continue;
+      const ing = [];
+      c.righe.forEach((x, i) => {
+        const y = prec.c.righe[i], rg = ed.righe[i];
+        if (y && rg && x.p != null && y.p != null && Math.abs(x.p - y.p) > 1e-9)
+          ing.push({ nome: rg.nome || rg.desc || (x.dist && x.dist.nome) || "ingrediente", p0: y.p, p1: x.p, um: x.um });
+      });
+      p.cambio = { dE: c.unita - prec.costo, dFc: c.fc != null && prec.fc != null ? c.fc - prec.fc : null, ing };
+    }
+    pts.push(p); prec = p;
+  }
+  return pts;
+}
+/* Il riquadro che segue il mouse. Il testo entra con textContent: i nomi vengono dalle fatture. */
+function tipRiempi(tip, righe) {
+  tip.textContent = "";
+  for (const [cls, t] of righe) { const d = document.createElement("div"); d.className = cls; d.textContent = t; tip.appendChild(d); }
+}
+function tipPosiziona(tip, box, x, W) {
+  tip.hidden = false;
+  /* x e' nelle misure del disegno (viewBox): se la colonna e' cambiata di larghezza dopo il disegno si riporta ai pixel */
+  const w = tip.offsetWidth || 190, bw = box.clientWidth || W;
+  x = x * bw / W;
+  let l = x + 14;
+  if (l + w > bw) l = x - w - 14;
+  tip.style.left = Math.max(0, l) + "px";
+  tip.style.top = "6px";
+}
+/* Mouse, dito e tastiera sullo stesso SVG: `pick(x)` dice cosa c'e' sotto il puntatore, `draw(it)` lo mostra
+   (null = nascondi), `tutti` e' l'elenco che le frecce percorrono. */
+function legaTip(svg, W, pick, draw, tutti) {
+  const q = e => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) * (r.width ? W / r.width : 1); };
+  let k = -1;
+  const vai = e => { const it = pick(q(e)); if (it) draw(it); };
+  svg.addEventListener("pointermove", e => { if (e.pointerType !== "touch") vai(e); });
+  svg.addEventListener("pointerdown", vai);
+  svg.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") draw(null); });
+  svg.addEventListener("blur", () => draw(null));
+  const fuori = e => { if (!svg.isConnected) document.removeEventListener("pointerdown", fuori); else if (!svg.contains(e.target)) draw(null); };
+  document.addEventListener("pointerdown", fuori);
+  svg.addEventListener("keydown", e => {
+    if (e.key === "Escape") { draw(null); return; }
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    k = e.key === "Home" ? 0 : e.key === "End" ? tutti.length - 1
+      : Math.max(0, Math.min(tutti.length - 1, (k < 0 ? (e.key === "ArrowRight" ? -1 : tutti.length) : k) + (e.key === "ArrowRight" ? 1 : -1)));
+    draw(tutti[k]);
+  });
+}
+function graficoFc(w, pts, per, haPrezzo, gg) {
+  const W = w.clientWidth || 640, H = SVG_H, iw = W - ML - MR, ih = H - MT - MB;
+  const X = d => ML + (d + 0.5) / (gg + 1) * iw;
+  const val = p => (haPrezzo ? p.fc : p.costo);
+  const vv = pts.map(val);
+  let lo = Math.min(...vv), hi = Math.max(...vv);
+  if (hi - lo < 1e-9) { const m = haPrezzo ? 1 : Math.max(0.05, hi * 0.05); lo -= m; hi += m; }
+  const pad = (hi - lo) * 0.14;
+  lo = Math.max(0, lo - pad); hi += pad;
+  const Y = v => MT + ih - (v - lo) / (hi - lo) * ih;
+  const fmt = haPrezzo ? (v => M.num(v, 1) + "%") : (v => M.eur(v, 2));
+  const f1 = v => v.toFixed(1);
+  let g = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, y = Math.round(Y(v)) + 0.5;
+    g += "<line class='g' x1='" + ML + "' x2='" + (W - MR) + "' y1='" + y + "' y2='" + y + "'/>"
+      + "<text x='" + (ML - 7) + "' y='" + y + "' text-anchor='end' dominant-baseline='middle'>" + esc(fmt(v)) + "</text>";
+  }
+  for (let i = 0; i <= 4; i++) {
+    const d = Math.round(gg * i / 4);
+    g += "<text x='" + f1(X(d)) + "' y='" + (H - 7) + "' text-anchor='" + (i === 0 ? "start" : i === 4 ? "end" : "middle") + "'>"
+      + esc(dAsse(piuGiorni(per.da, d), gg)) + "</text>";
+  }
+  let path = "M" + f1(X(pts[0].n)) + "," + f1(Y(val(pts[0])));
+  for (let i = 1; i < pts.length; i++) path += " H" + f1(X(pts[i].n)) + " V" + f1(Y(val(pts[i])));
+  path += " H" + f1(X(gg));
+  const dots = pts.slice(1).map(p => "<circle class='dot' cx='" + f1(X(p.n)) + "' cy='" + f1(Y(val(p))) + "' r='5'/>").join("");
+  w.innerHTML = "<svg class='fc-svg' viewBox='0 0 " + W + " " + H + "' width='100%' tabindex='0' role='img'"
+    + " aria-label='Food cost nel periodo: " + (pts.length - 1) + " variazioni. Frecce sinistra e destra per scorrerle.'>"
+    + g + "<path class='ln' d='" + path + "'/>"
+    + "<line class='xh' id='fc-xh' y1='" + MT + "' y2='" + (MT + ih) + "' hidden/>"
+    + dots + "<circle class='pt' id='fc-pt' r='5.5' hidden/></svg><div class='fc-tip' id='fc-tip1' hidden></div>";
+  const svg = w.querySelector("svg"), tip = w.querySelector(".fc-tip"), xh = svg.querySelector("#fc-xh"), pt = svg.querySelector("#fc-pt");
+  const sotto = d => { let i = 0; for (let j = 0; j < pts.length; j++) if (pts[j].n <= d) i = j; return i; };
+  const pick = xv => {
+    const d = Math.max(0, Math.min(gg, Math.round((xv - ML) / iw * (gg + 1) - 0.5)));
+    let best = null;
+    for (let i = 1; i < pts.length; i++) { const dx = Math.abs(X(pts[i].n) - xv); if (dx <= SNAP_PX && (!best || dx < best.dx)) best = { i, dx }; }
+    return best ? { i: best.i, d: pts[best.i].n, snap: true } : { i: sotto(d), d, snap: false };
+  };
+  const draw = it => {
+    if (!it) { tip.hidden = true; xh.setAttribute("hidden", ""); pt.setAttribute("hidden", ""); return; }
+    const p = pts[it.i], x = X(it.d);
+    xh.removeAttribute("hidden"); xh.setAttribute("x1", f1(x)); xh.setAttribute("x2", f1(x));
+    pt.removeAttribute("hidden"); pt.setAttribute("cx", f1(x)); pt.setAttribute("cy", f1(Y(val(p))));
+    const r = [["td", dIT(piuGiorni(per.da, it.d))], ["tv", haPrezzo ? M.pct(p.fc, 2) : eur2(p.costo)],
+      ["td", (haPrezzo ? "food cost · " : "") + "costo ricetta " + eur2(p.costo)]];
+    if (p.cambio && (it.snap || it.d === p.n)) {
+      const su = p.cambio.dE > 0;
+      r.push([su ? "tc su" : "tc giu", (su ? "▲ " : "▼ ") + (p.cambio.dFc != null ? (su ? "+" : "−") + nPunti(p.cambio.dFc) + " · " : "") + eurS(p.cambio.dE) + " a porzione"]);
+      for (const x2 of p.cambio.ing.slice(0, 3)) r.push(["ti", x2.nome + ": " + eurU(x2.p0, x2.um) + " → " + eurU(x2.p1, x2.um)]);
+    } else r.push(["td", it.i === 0 && it.d === 0 ? "valore a inizio periodo" : "invariato dal " + dIT(piuGiorni(per.da, p.n))]);
+    tipRiempi(tip, r);
+    tipPosiziona(tip, w, x, W);
+  };
+  legaTip(svg, W, pick, draw, pts.map((p, i) => ({ i, d: p.n, snap: true })));
+}
+/* Gli incassi del locale nello stesso asse del tempo, a barre; passando sopra una barra, il suo tratto e il totale. */
+function graficoIncassi(w, bk, per, gg) {
+  const W = w.clientWidth || 640, H = SVG_H, iw = W - ML - MR, ih = H - MT - MB;
+  const S1 = gg + 1, XS = d => ML + d / S1 * iw;       // inizio dello spazio del giorno d
+  const max = Math.max(...bk.map(b => b.v), 1) * 1.08;
+  const Y = v => MT + ih - v / max * ih;
+  const f1 = v => v.toFixed(1);
+  let g = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4, y = Math.round(Y(v)) + 0.5;
+    g += "<line class='g' x1='" + ML + "' x2='" + (W - MR) + "' y1='" + y + "' y2='" + y + "'/>"
+      + "<text x='" + (ML - 7) + "' y='" + y + "' text-anchor='end' dominant-baseline='middle'>" + esc(M.kEur(v)) + "</text>";
+  }
+  for (let i = 0; i <= 4; i++) {
+    const d = Math.round(gg * i / 4);
+    g += "<text x='" + f1(ML + (d + 0.5) / S1 * iw) + "' y='" + (H - 7) + "' text-anchor='" + (i === 0 ? "start" : i === 4 ? "end" : "middle") + "'>"
+      + esc(dAsse(piuGiorni(per.da, d), gg)) + "</text>";
+  }
+  const barre = bk.map((b, i) => "<rect class='bar' data-i='" + i + "' x='" + f1(XS(b.a) + 1) + "' y='" + f1(Y(b.v)) + "' width='" + f1(Math.max(1, XS(b.z + 1) - XS(b.a) - 2))
+    + "' height='" + f1(Math.max(0, Y(0) - Y(b.v))) + "' rx='3'/>").join("");
+  w.innerHTML = "<svg class='fc-svg' viewBox='0 0 " + W + " " + H + "' width='100%' tabindex='0' role='img'"
+    + " aria-label='Incassi del locale nel periodo, in " + bk.length + " tratti. Frecce sinistra e destra per scorrerli.'>" + g + barre + "</svg>"
+    + "<div class='fc-tip' hidden></div>";
+  const svg = w.querySelector("svg"), tip = w.querySelector(".fc-tip");
+  const pick = xv => { const i = bk.findIndex(b => xv >= XS(b.a) && xv <= XS(b.z + 1)); return i < 0 ? null : { i }; };
+  const draw = it => {
+    svg.querySelectorAll(".bar.on").forEach(r => r.classList.remove("on"));
+    if (!it) { tip.hidden = true; return; }
+    const b = bk[it.i], r = svg.querySelector(".bar[data-i='" + it.i + "']");
+    if (r) r.classList.add("on");
+    tipRiempi(tip, [["td", "dal " + dIT(piuGiorni(per.da, b.a)) + " al " + dIT(piuGiorni(per.da, b.z))], ["tv", M.eur(b.v, 0)], ["td", "incassi del locale, imponibile"]]);
+    tipPosiziona(tip, w, (XS(b.a) + XS(b.z + 1)) / 2, W);
+  };
+  legaTip(svg, W, pick, draw, bk.map((b, i) => ({ i })));
+}
+let T_ST = null;
+/* Mentre si scrive nei campi il grafico si rifa' dopo una breve pausa (ogni variazione e' un calcolo intero della distinta);
+   la prima volta, a riquadro vuoto, subito. */
+function pianificaStorico() {
+  const box = el("fc-storico");
+  clearTimeout(T_ST);
+  if (box && !box.firstChild) dipingiStorico(); else T_ST = setTimeout(dipingiStorico, 150);
+}
 function dipingiStorico() {
   const box = el("fc-storico"), ed = S.ed;
   if (!box || !ed) return;
+  const aperto = !!box.querySelector("details[open]");
   const per = periodoFc();
   if (!per || !ed.righe.length) { box.innerHTML = ""; return; }
   const k = confronto(ed, per);
   if (!k) { box.innerHTML = ""; return; }
-  const dA = M.dparse(per.da), dB = M.dparse(per.a), gg = Math.round((dB - dA) / 864e5);
-  const n = Math.max(2, Math.min(12, gg));
-  const pt = [];
-  for (let i = 1; i <= n; i++) {
-    const t = new Date(dA); t.setDate(t.getDate() + Math.round(gg * i / n));
-    pt.push(M.isoD(t));
-  }
-  const costo = pt.map(d => calcola(ed, null, d));
-  const conFc = costo.every(c => c.fc != null);
-  const serie = costo.map(c => (conFc ? c.fc : c.unita));
-  const lab = pt.map(d => M.dLabel(d));
-  const haPrezzo = conFc;
+  const gg = Math.max(0, giorniTra(per.da, per.a));
+  const pts = puntiStorico(ed, per);
+  if (!pts.length) { box.innerHTML = ""; return; }
+  const haPrezzo = pts.every(p => p.fc != null);
+  const nCamb = pts.length - 1;
   let h = "<h3>Andamento nel periodo · dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) + "</h3>"
     + "<div class='fc-st-kpi'>"
     + "<span>Costo ricetta <b>" + eur2(k.c0.unita) + " → " + eur2(k.c1.unita) + "</b> <span class='" + (r2(k.dP) > 0 ? "dn" : r2(k.dP) < 0 ? "up" : "fl") + "'>"
@@ -525,29 +705,43 @@ function dipingiStorico() {
     h += "<div class='fc-rinc-t'>⚠️ Il food cost è salito" + (su.length ? ": " + su.map(x => esc(x.nome) + (x.dP != null ? " " + pctS(x.dP) : "")
       + " (" + eurU(x.p0, x.um) + " → " + eurU(x.p1, x.um) + ")").join(" · ") : "") + "</div>";
   }
-  h += "<div class='fc-st-g'><div class='fc-st-t'>" + (haPrezzo ? "Food cost %" : "Costo ricetta (€) — scrivi il prezzo di vendita per vedere il food cost %") + "</div><canvas id='fc-cv1'></canvas></div>";
+  h += "<div class='fc-st-g'><div class='fc-st-t'>" + (haPrezzo ? "Food cost %" : "Costo ricetta (€) — scrivi il prezzo di vendita per vedere il food cost %")
+    + " · " + (nCamb ? "ogni pallino è un giorno in cui un prezzo di fattura ha cambiato il costo" : "nessun prezzo di fattura è cambiato nel periodo")
+    + "</div><div class='fc-st-w' id='fc-g1'></div></div>";
+  if (nCamb) {
+    h += "<details class='fc-st-det'><summary>Le " + M.num(nCamb) + (nCamb === 1 ? " variazione" : " variazioni") + " del periodo, una per una</summary>"
+      + "<div class='tw'><table class='rsp fc-tab'><thead><tr><th data-lab='Giorno'>Giorno</th><th data-lab='Costo ricetta'>Costo ricetta</th>"
+      + (haPrezzo ? "<th data-lab='Food cost %'>Food cost %</th>" : "") + "<th data-lab='Cosa è cambiato'>Cosa è cambiato</th></tr></thead><tbody>"
+      + pts.slice(1).map((p, i) => {
+        const pr = pts[i], su = p.cambio.dE > 0;
+        return "<tr><td data-lab='Giorno'>" + esc(dIT(p.d)) + "</td><td data-lab='Costo ricetta'>" + eur2(pr.costo) + " → <b>" + eur2(p.costo) + "</b>"
+          + "<span class='fc-sub " + (su ? "dn" : "up") + "'>" + (su ? "▲ " : "▼ ") + eurS(p.cambio.dE) + "</span></td>"
+          + (haPrezzo ? "<td data-lab='Food cost %'>" + M.pct(pr.fc, 2) + " → <b>" + M.pct(p.fc, 2) + "</b></td>" : "")
+          + "<td data-lab='Cosa è cambiato'>" + p.cambio.ing.map(x => esc(x.nome) + " <span class='fc-sub'>" + eurU(x.p0, x.um) + " → " + eurU(x.p1, x.um) + "</span>").join("") + "</td></tr>";
+      }).join("") + "</tbody></table></div></details>";
+  }
+  let bk = null;
   if (M.haRicavi) {
-    const bk = pt.map(() => 0);
-    let i = 0;
+    const nb = Math.max(2, Math.min(12, gg + 1));
+    bk = [];
+    for (let j = 0; j < nb; j++) {
+      const z = Math.min(gg, Math.round((gg + 1) * (j + 1) / nb) - 1), a = j ? bk[j - 1].z + 1 : 0;
+      if (z >= a) bk.push({ a, z, v: 0 });
+    }
     for (const x of D.ricavi) {
       if (x.data < per.da || x.data > per.a) continue;
-      while (i < pt.length - 1 && x.data > pt[i]) i++;
-      bk[i] += x.imponibile || 0;
+      const n = giorniTra(per.da, x.data), b = bk.find(y => n >= y.a && n <= y.z);
+      if (b) b.v += x.imponibile || 0;
     }
-    h += "<div class='fc-st-g'><div class='fc-st-t'>Incassi del locale (€, imponibile) in ogni tratto del periodo</div><canvas id='fc-cv2'></canvas></div>"
+    h += "<div class='fc-st-g'><div class='fc-st-t'>Incassi del locale (€, imponibile) in ogni tratto del periodo</div><div class='fc-st-w' id='fc-g2'></div></div>"
       + "<div class='fc-sub'>Gli incassi sono quelli di tutto il locale: i piatti venduti per distinta arrivano con il POS.</div>";
-    box.innerHTML = h;
-    traccia("fc-cv2", [{ v: bk, c: M.colTema("--acc2", "#bc8cff") }], lab, { bars: true, min: 0 });
-  } else {
-    h += "<div class='fc-sub'>Gli incassi non ci sono ancora (manca il POS): il confronto con le vendite si attiva appena arrivano.</div>";
-    box.innerHTML = h;
-  }
-  traccia("fc-cv1", [{ v: serie, c: M.colTema("--warn", "#d29922"), w: 2.2 }], lab, { fmt: haPrezzo ? (v => M.num(v, 1) + "%") : (v => M.eur(v, 2)) });
-}
-function traccia(id, series, labels, opt) {
-  const cv = el(id);
-  if (!cv) return;
-  try { M.chart(cv, series, Object.assign({ labels, h: 170 }, opt)); } catch (e) { /* senza canvas (anteprime, test) il grafico manca, la pagina no */ }
+  } else h += "<div class='fc-sub'>Gli incassi non ci sono ancora (manca il POS): il confronto con le vendite si attiva appena arrivano.</div>";
+  box.innerHTML = h;
+  if (aperto) { const dt = box.querySelector("details"); if (dt) dt.open = true; }
+  try {
+    graficoFc(el("fc-g1"), pts, per, haPrezzo, gg);
+    if (bk) graficoIncassi(el("fc-g2"), bk, per, gg);
+  } catch (e) { /* un grafico che non si disegna non ferma la distinta */ }
 }
 
 /* IL BENCHMARK SI SCEGLIE A MANO (D-123). Walter, 13/10: «il benchmark del food cost si sceglie a mano con
@@ -1090,7 +1284,7 @@ function dipingiCalcoli() {
   });
   set("fc-tot", "<b>" + eur2(c.tot) + "</b>" + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
   const lordi = c.righe.filter(x => x.lordo != null);
-  dipingiStorico();
+  pianificaStorico();
   set("fc-tot-l", lordi.length ? "<b>" + esc(gTxt(lordi.reduce((s, x) => s + x.lordo, 0))) + "</b><span class='fc-sub'>peso lordo</span>" : "");
 }
 /* IL COSTO CHE MANCA, SUGGERITO DAL GRUPPO (D-121). Walter, 12/10: «se olio in una pizza manca, si vede
@@ -1971,5 +2165,5 @@ function importa() {
 }
 
 /* per le prove (check_foodcost.js): i conti e la lettura del foglio, senza passare dallo schermo */
-V._foodcost = { numIt, calcola, confronto, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, stato: () => S };
+V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, stato: () => S };
 })();

@@ -605,10 +605,45 @@ async function provaVista(DB) {
   const kc = F.confronto(F.stato().ed, per);
   ok(kc && kc.c0.unita > 0 && kc.c1.unita > 0 && vicino(kc.dE, kc.c1.unita - kc.c0.unita, 1e-12) && vicino(kc.dP, kc.dE / kc.c0.unita * 100, 1e-9),
     "il confronto fra inizio e fine periodo: aumento in € e in % sul costo di inizio");
-  ok(!!$("#fc-cv1") && /Andamento nel periodo/.test(txt($("#fc-storico"))) && /Food cost %|Costo ricetta/.test(txt($("#fc-storico .fc-st-t"))),
-    "nella distinta: «Andamento nel periodo» col grafico del food cost");
-  ok(!!$("#fc-cv2") && /Incassi del locale/.test(txt($("#fc-storico"))) && /POS/.test(txt($("#fc-storico"))),
+  await attendi(250);
+  const GR = "#fc-g1 svg.fc-svg";
+  ok(!!$(GR) && /Andamento nel periodo/.test(txt($("#fc-storico"))) && /Food cost %/.test(txt($("#fc-storico .fc-st-t"))),
+    "nella distinta: «Andamento nel periodo» col grafico del food cost (SVG, non piu' un'immagine)");
+  const ptsS = F.puntiStorico(F.stato().ed, per), dots = $$(GR + " .dot");
+  ok(ptsS.length > 1 && dots.length === ptsS.length - 1 && /ogni pallino/.test(txt($("#fc-storico .fc-st-t"))),
+    "i pallini sono i giorni in cui un prezzo di fattura ha cambiato il costo: " + dots.length + " nel periodo, uno per variazione");
+  ok(ptsS.slice(1).every(p => p.cambio && Math.abs(p.cambio.dE) > 0 && p.cambio.ing.length >= 1),
+    "...e ogni pallino sa cosa l'ha cambiato (ingrediente, prezzo prima e dopo)");
+  const muovi = (x, tipo) => { const e = new w.Event(tipo || "pointermove", { bubbles: true }); Object.defineProperty(e, "clientX", { value: x }); $(GR).dispatchEvent(e); };
+  const tip = () => $("#fc-tip1");
+  ok(tip().hidden, "a mouse fermo fuori dal grafico non c'e' nessun riquadro");
+  muovi(+dots[0].getAttribute("cx") + 3);
+  ok(!tip().hidden && /\d+,\d\d%/.test(txt(tip())) && /▲|▼/.test(txt(tip())) && /→/.test(txt(tip())) && !$("#fc-xh").hasAttribute("hidden"),
+    "col mouse vicino a un pallino: la percentuale, la variazione (▲/▼ in punti e €) e l'ingrediente che l'ha spostata, con la linea guida (" + txt(tip()) + ")");
+  ok(Math.abs(+$("#fc-pt").getAttribute("cx") - +dots[0].getAttribute("cx")) < 0.6, "...e il riquadro si aggancia al pallino");
+  const mezzo = +$$(GR + " .g")[0].getAttribute("x1") + 5;
+  muovi(mezzo);
+  ok(!tip().hidden && /^\d\d\/\d\d\/\d{4}\d+,\d\d%/.test(txt(tip()).replace(/\s/g, "")) && /invariato dal|valore a inizio/.test(txt(tip())),
+    "su un giorno qualunque: data e percentuale di quel giorno, con «invariato dal …» (" + txt(tip()) + ")");
+  muovi(+dots[dots.length - 1].getAttribute("cx"), "pointerdown");
+  ok(!tip().hidden && /▲|▼/.test(txt(tip())), "il clic (o il tocco) sul disegno mostra lo stesso riquadro");
+  const kb = () => $(GR).dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  $(GR).dispatchEvent(new w.KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+  ok(/valore a inizio periodo/.test(txt(tip())), "da tastiera: «Home» va all'inizio del periodo");
+  kb();
+  ok(/▲|▼/.test(txt(tip())), "...e la freccia destra passa alla prima variazione");
+  $(GR).dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  ok(tip().hidden, "Esc nasconde il riquadro");
+  const ev = new w.Event("pointerleave", { bubbles: false }); muovi(mezzo); $(GR).dispatchEvent(ev);
+  ok(tip().hidden, "il mouse che esce dal grafico lo nasconde");
+  ok(!!$("#fc-storico details") && $$("#fc-storico details tbody tr").length === dots.length,
+    "ogni valore e' anche in elenco, senza mouse: «Le N variazioni del periodo, una per una» (" + dots.length + " righe)");
+  ok(!!$("#fc-g2 svg.fc-svg") && /Incassi del locale/.test(txt($("#fc-storico"))) && /POS/.test(txt($("#fc-storico"))),
     "...e sotto gli incassi del locale (grafico a parte), con la nota che i piatti venduti arrivano col POS");
+  const bar = $("#fc-g2 .bar"), g2 = $("#fc-g2 svg");
+  const e2 = new w.Event("pointermove", { bubbles: true }); Object.defineProperty(e2, "clientX", { value: +bar.getAttribute("x") + 2 }); g2.dispatchEvent(e2);
+  ok(bar.classList.contains("on") && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(txt($("#fc-g2 .fc-tip"))) && /€/.test(txt($("#fc-g2 .fc-tip"))),
+    "passando su una barra degli incassi: il tratto e il totale (" + txt($("#fc-g2 .fc-tip")) + ")");
   /* togli una riga */
   $("[data-fc='togli'][data-r='1']").click();
   await attendi(40);
