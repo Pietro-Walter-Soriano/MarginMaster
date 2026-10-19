@@ -9,7 +9,8 @@
  * MOLTIPLICATORE · PREZZO VENDITA · PREZZO NETTO · FOOD COST %.
  *
  * GLI STESSI CONTI DEL FOGLIO, con gli stessi nomi (rifatti sulla Margherita del foglio):
- *   costo ingrediente = costo al kg × grammi / 1000 / (1 − scarto%)          7,10 × 0,1 / 0,9 = 0,79
+ *   costo ingrediente = costo al kg × grammi lordi / 1000                       7,10 × 0,11 = 0,78
+ *   grammi lordi      = grammi netti × (1 + scarto%)   (lo scarto e' sul netto, D-149)
  *   costo ricetta     = somma degli ingredienti                                 1,70
  *   prezzo netto      = prezzo vendita / (1 + IVA), IVA 10% di default          7 / 1,10 = 6,36
  *   moltiplicatore    = prezzo vendita / costo ricetta                          7 / 1,70 = 4,13
@@ -28,7 +29,14 @@
  * IL PREZZO DI UN PRODOTTO COMPRATO NON SI SALVA: si legge a ogni apertura dall'ultima fattura di quel
  * fornitore per quella descrizione, su TUTTE le fatture (il periodo in alto qui non conta: il costo di
  * oggi e' l'ultimo prezzo pagato). Il food cost segue i rincari da solo, e accanto c'e' sempre la data
- * e la fattura da cui viene. Il cibo e' gia' in KG col peso letto nella descrizione (D-114).
+ * e la fattura da cui viene. Il prezzo si puo' correggere a mano riga per riga («modifica prezzo»): quello
+ * scritto vince finche' non si torna all'ultima fattura (D-149).
+ *
+ * RINCARI E STORICO (D-149). Nell'elenco, «Rincari nel periodo»: per ogni distinta il costo col prezzo di
+ * fattura in vigore al primo giorno del periodo in alto contro quello dell'ultimo giorno, in € e in %, con
+ * il food cost % e gli ingredienti che hanno spinto. Nella distinta, «Andamento nel periodo»: il food cost
+ * nel tempo e, sotto, gli incassi del locale (due grafici, mai due scale in uno). I prezzi scritti a mano
+ * non hanno storia: restano fermi. Un prodotto non ancora comprato a quella data conta al suo primo prezzo. Il cibo e' gia' in KG col peso letto nella descrizione (D-114).
  *
  * SI SALVA DA SOLA, come la scheda di abbattimento (D-106): «✓ Salvata» o «✗» col motivo e «Riprova».
  * Finche' non e' salvata la distinta resta nel browser (bozza), anche ricaricando la pagina.
@@ -136,9 +144,10 @@ function indice() {
     if (M.prezzoRiga(r) == null) continue;
     const um = M.umNorm(r.unita);
     if (um === M.UM_ND) continue;
-    const b = s.px[um] || (s.px[um] = { um, d: "", righe: [] });
-    /* le righe arrivano in ordine di data: l'ultimo giorno si azzera solo in avanti */
-    if (r.data !== b.d) { b.d = r.data; b.righe = []; }
+    const b = s.px[um] || (s.px[um] = { um, d: "", righe: [], st: [] });
+    /* le righe arrivano in ordine di data: l'ultimo giorno si azzera solo in avanti. `st` tiene il prezzo
+       di ogni giorno di acquisto (D-149): serve a sapere quanto costava a una certa data. */
+    if (r.data !== b.d) { if (b.righe.length) b.st.push([b.d, prezzoGiorno(b.righe)]); b.d = r.data; b.righe = []; }
     b.righe.push(r);
     if (r.data >= s.ultD) {
       s.ultD = r.data; s.umUlt = um; s.desc = desc;
@@ -147,13 +156,18 @@ function indice() {
   }
   const voci = [];
   for (const s of per.values()) if (s.umUlt) {
-    s._q = piega([s.desc, s.forn, s.prodotto, s.cat, s.sub, s.grp].filter(Boolean).join(" "));
+    for (const b of Object.values(s.px)) if (b.righe.length) b.st.push([b.d, prezzoGiorno(b.righe)]);
+    /* RICERCA LETTERALE (D-149): si cerca nel nome del prodotto e nel fornitore, non nelle categorie, e una
+       parola cercata deve cominciare una parola del testo: «olio» non trova «polio», «latte» non trova
+       «cioccolatte». Il testo e' in parole separate da uno spazio, cosi' lo spazio davanti fa da inizio. */
+    s._q = " " + piega([s.desc, s.prodotto, s.forn].filter(Boolean).join(" ")).replace(/[^a-z0-9]+/g, " ") + " ";
     s._d = piega(s.desc);
     voci.push(s);
   }
   IDX = { per, voci };
   return IDX;
 }
+const prezzoGiorno = righe => { const r = M.rigaMediana(righe); return r.totale / r.qty; };
 /* L'ultimo prezzo pagato in quell'unita': la riga che copre meta' della merce dell'ultimo giorno, cioe'
    un prezzo scritto davvero in fattura (come «ultimo» in Articoli). */
 function prezzoDi(s, um) {
@@ -162,12 +176,31 @@ function prezzoDi(s, um) {
   const r = M.rigaMediana(b.righe);
   return { p: r.totale / r.qty, d: b.d, r };
 }
+/* Il prezzo che c'era a quella data: l'ultimo del giorno di acquisto fino a `al`; se il prodotto non era
+   ancora stato comprato, il suo primo prezzo (cosi' la composizione resta la stessa in tutto il periodo). */
+function prezzoAl(s, um, al) {
+  const st = s && s.px[um] && s.px[um].st;
+  if (!st || !st.length) return null;
+  let v = st[0];
+  for (const x of st) { if (x[0] > al) break; v = x; }
+  return { p: v[1], d: v[0] };
+}
+/* I riferimenti da proporre come ingrediente sono quelli ARRIVATI negli ultimi 30 giorni (D-149), contati
+   dall'ultimo giorno dei dati. Cio' che e' gia' in una distinta continua a funzionare. */
+const GG_RECENTE = 30;
+function sogliaRecente() {
+  const e = D.meta && D.meta.periodo && D.meta.periodo.a;
+  if (!e) return "";
+  const d = M.dparse(e); d.setDate(d.getDate() - GG_RECENTE);
+  return M.isoD(d);
+}
 /* I prodotti che contengono tutte le parole: prima il cibo e le bevande, poi chi comincia con la prima
-   parola, poi i piu' recenti, poi i piu' comprati. */
-function cercaProdotti(testo, lim) {
-  const parole = piega(testo).split(/\s+/).filter(Boolean);
+   parola, poi i piu' recenti, poi i piu' comprati. Senza `tutti` solo quelli comprati di recente. */
+function cercaProdotti(testo, lim, tutti) {
+  const parole = piega(testo).split(/\s+/).map(p => p.replace(/[^a-z0-9]+/g, " ").trim()).filter(Boolean);
   if (!parole.length) return [];
-  const tt = indice().voci.filter(s => parole.every(p => s._q.indexOf(p) >= 0));
+  const soglia = tutti ? "" : sogliaRecente();
+  const tt = indice().voci.filter(s => s.ultD >= soglia && parole.every(p => s._q.indexOf(" " + p) >= 0));
   const p0 = parole[0];
   tt.sort((a, b) => ORD_MACRO(a.macro) - ORD_MACRO(b.macro) || A_PESO(b.umUlt) - A_PESO(a.umUlt)
     || (b._d.indexOf(p0) === 0) - (a._d.indexOf(p0) === 0)
@@ -186,6 +219,7 @@ const S = {
   ed: null,                  // la distinta aperta: copia di lavoro, campi numerici come li scrive la persona
   stato: { fase: "pulita" }, // pulita | sporca | salvo | ok | ko | nome | schema
   timer: null, coda: Promise.resolve(),
+  rincariTutti: false,       // l'elenco dei rincari: le prime 8 o tutte
   q: "",                     // ricerca nell'elenco
   cerca: { q: "", aperto: false, ev: 0, per: null },   // ricerca dell'ingrediente; per = riga da sostituire
   imp: null,                 // importazione dal foglio
@@ -220,7 +254,7 @@ function inEditor(d) {
          chiede di riscriverli */
       const g = aGrammi(r.q, r.u);
       return Object.assign({}, r, { q: inCampo(g != null ? g : r.q), u: g != null || !r.u ? "g" : r.u,
-        scarto: r.scarto ? inCampo(r.scarto) : "", p: r.t === "man" ? inCampo(r.p) : undefined });
+        scarto: r.scarto ? inCampo(r.scarto) : "", p: r.t === "man" || (r.t === "acq" && r.p != null) ? inCampo(r.p) : undefined });
     }) };
 }
 /* Dalla copia di lavoro al corpo per /api/foodcost: chiavi a lista chiusa, numeri veri. */
@@ -231,7 +265,7 @@ function perServer(ed) {
     righe: ed.righe.map(r => {
       const o = { t: r.t };
       if (r.nome && String(r.nome).trim()) o.nome = String(r.nome).trim();
-      if (r.t === "acq") { o.forn = r.forn; o.desc = r.desc; o.um = r.um; }
+      if (r.t === "acq") { o.forn = r.forn; o.desc = r.desc; o.um = r.um; if (n(r.p) != null) o.p = n(r.p); }
       else if (r.t === "man") { o.um = r.um; if (n(r.p) != null) o.p = n(r.p); }
       else o.id = r.id;
       if (n(r.q) != null) o.q = n(r.q);
@@ -322,16 +356,20 @@ function aggiornaLista(d) {
 /* ------------------------------------------------------------------ calcolo */
 const umResa = d => (d.resa_um === "KG" ? "KG" : d.resa_um === "LT" ? "LT" : "PORZ");
 /* Il costo di una riga: prezzo per unita', costo, e il perche' se non si calcola. */
-function costoRiga(rg, visti) {
+function costoRiga(rg, visti, al) {
   const o = { p: null, um: rg.um, costo: null, problema: null, avviso: null };
   if (rg.t === "acq") {
     const s = indice().per.get(chiaveProd(rg.forn, rg.desc));
-    if (!s) o.problema = "non si trova più nelle fatture";
+    /* il prezzo scritto a mano (D-149) vince sull'ultima fattura, e vale a qualunque data */
+    const pm = numIt(rg.p);
+    if (!s && pm == null) o.problema = "non si trova più nelle fatture";
     else {
-      o.s = s;
-      const px = prezzoDi(s, rg.um);
-      if (!px) o.problema = "ora si compra a " + umTxt(s.umUlt) + ": scegli di nuovo il prodotto";
-      else { o.p = px.p; o.d = px.d; o.r = px.r; if (vecchio(px.d)) o.avviso = "prezzo di più di 6 mesi fa"; }
+      if (s) o.s = s;
+      const px = s ? (al ? prezzoAl(s, rg.um, al) : prezzoDi(s, rg.um)) : null;
+      if (px) { o.pAuto = px.p; o.d = px.d; o.r = px.r; }
+      if (pm != null) { o.p = pm; o.manuale = true; }
+      else if (!px) o.problema = "ora si compra a " + umTxt(s.umUlt) + ": scegli di nuovo il prodotto";
+      else { o.p = px.p; if (!al && vecchio(px.d)) o.avviso = "prezzo di più di 6 mesi fa"; }
     }
   } else if (rg.t === "man") {
     o.p = numIt(rg.p);
@@ -341,7 +379,7 @@ function costoRiga(rg, visti) {
     if (!d) o.problema = "la distinta non c'è più";
     else if (visti.has(d.id)) o.problema = "giro: la distinta contiene sé stessa";
     else {
-      const c = calcola(d, visti);
+      const c = calcola(d, visti, al);
       o.dist = d; o.um = umResa(d); o.p = c.unita;
       if (c.unita == null) o.problema = "la distinta non ha ancora un costo";
       else if (c.incompleta) o.avviso = "la distinta «" + d.nome + "» è incompleta";
@@ -356,23 +394,22 @@ function costoRiga(rg, visti) {
     : rg.t === "man" ? "costo al pezzo: scrivi il costo al kg"
     : "si compra a " + umTxt(o.um) + " senza peso: a grammi non si conta ancora";
   if (!o.problema && (sc < 0 || sc >= 100)) o.problema = "lo scarto va da 0 a 99%";
-  /* GRAMMI LORDI (D-123). Walter, 13/10: «aggiungere colonna dei grammi per porzione lordo (con scarto) e
-     aggiornare il costo ricetta sulla base del lordo: dal magazzino verra' meno il peso lordo». I grammi
-     scritti sono quelli che vanno nel piatto (netti, come «GRAMMI PER PORZIONE» del foglio); il lordo e'
-     netto / (1 − scarto): 100 g di mozzarella con lo scarto del 10% sono 111,1 g presi dal magazzino. Il
-     costo e' il costo al kg × il lordo — lo stesso numero del foglio (7,10 × 0,1 / 0,9 = 0,79), ora detto
-     da dove viene. */
-  if (g != null && sc >= 0 && sc < 100) { o.netto = g; o.lordo = g / (1 - sc / 100); }
+  /* GRAMMI LORDI (D-123, rivisto in D-149). I grammi scritti sono quelli che vanno nel piatto (netti); lo
+     scarto e' una percentuale SUL NETTO e si aggiunge: lordo = netto × (1 + scarto%). Walter, 19/10: «quando
+     modifico lo scarto, il lordo fa netto + scarto in % sul netto»: 100 g di mozzarella con lo scarto del
+     10% sono 110 g presi dal magazzino, 10 g di scarto. Prima era netto / (1 − scarto%), la formula del foglio
+     Excel (111,1 g): un foglio importato con scarto torna ora un poco sotto il suo totale, e l'anteprima lo dice. */
+  if (g != null && sc >= 0 && sc < 100) { o.netto = g; o.lordo = g * (1 + sc / 100); }
   if (!o.problema) o.costo = o.p * o.lordo / 1000;
   /* a litri: 1 l contato come 1 kg (D-119), scritto accanto al prezzo */
   o.litri = o.um === "LT";
   return o;
 }
 /* La distinta intera: i conti del foglio. `unita` = costo di una porzione (o di un kg, di un litro). */
-function calcola(d, visti) {
+function calcola(d, visti, al) {
   const v = new Set(visti || []);
   if (d.id) v.add(d.id);
-  const righe = (d.righe || []).map(rg => costoRiga(rg, v));
+  const righe = (d.righe || []).map(rg => costoRiga(rg, v, al));
   let tot = 0;
   for (const c of righe) if (c.costo != null) tot += c.costo;
   const resa = numIt(d.resa) || 1;
@@ -392,6 +429,127 @@ function mediaMenu() {
   for (const d of attive()) { const c = calcola(distintaDi(d.id)); if (c.fc != null) { s += c.fc; n++; } }
   return { n, valore: n ? s / n : null };
 }
+/* ------------------------------------------------------------------ rincari e storico (D-149) */
+/* Walter, 19/10: «aggiornamento automatico del prezzo del prodotto sull'ultima fattura ricevuta, con ALERT su
+   aumento del food-cost, in % ed €, collegato sempre all'arco temporale, con storico food cost in relazione
+   alle vendite». Il periodo e' quello in alto. Il costo di una distinta a una data e' calcolato coi prezzi di
+   fattura in vigore quel giorno (`prezzoAl`); i prezzi scritti a mano non cambiano. Nessuna soglia
+   inventata (D-120): e' un alert ogni volta che il costo sale, di quanto sale lo dice il numero. */
+function periodoFc() {
+  const r = M.range(0);
+  return r && r.gg && r.from <= r.to ? { da: r.from, a: r.to } : null;
+}
+const segno = v => (v > 0 ? "+" : v < 0 ? "−" : "");
+const eurS = v => segno(v) + eur2(Math.abs(v));
+const pctS = v => segno(v) + M.pct(Math.abs(v), 1);
+/* Il confronto fra due date per una distinta: costo, food cost, e gli ingredienti che hanno spinto. */
+function confronto(d, per) {
+  const c0 = calcola(d, null, per.da), c1 = calcola(d, null, per.a);
+  if (c0.unita == null || c1.unita == null || !(c0.unita > 0)) return null;
+  const dE = c1.unita - c0.unita, resa = c1.resa || 1;
+  const ing = [];
+  c1.righe.forEach((x, i) => {
+    const y = c0.righe[i];
+    if (!y || x.costo == null || y.costo == null || x.p == null || y.p == null) return;
+    const dd = (x.costo - y.costo) / resa;
+    if (Math.abs(dd) < 0.00005) return;
+    const rg = d.righe[i];
+    ing.push({ nome: rg.nome || rg.desc || (x.dist && x.dist.nome) || "ingrediente", dE: dd, dP: y.p > 0 ? (x.p / y.p - 1) * 100 : null, p0: y.p, p1: x.p, um: x.um });
+  });
+  ing.sort((a, b) => b.dE - a.dE);
+  return { c0, c1, dE, dP: dE / c0.unita * 100, fc0: c0.fc, fc1: c1.fc, ing };
+}
+function dipingiRincari() {
+  const box = el("fc-rincari");
+  if (!box) return;
+  const per = periodoFc(), dd = attive();
+  if (!per || !dd.length) { box.innerHTML = ""; return; }
+  const tutte = dd.map(d => ({ d, k: confronto(d, per) })).filter(x => x.k);
+  const su = tutte.filter(x => r2(x.k.dP) > 0).sort((a, b) => b.k.dP - a.k.dP);
+  const giu = tutte.filter(x => r2(x.k.dP) < 0).length;
+  const titolo = "dal " + dIT(per.da) + " al " + dIT(per.a) + " <span class='fc-sub' style='display:inline'>(periodo in alto)</span>";
+  let h = "<div class='card fc-blocco fc-rinc" + (su.length ? " fc-rinc-su" : "") + "'><h3>Rincari nel periodo · " + titolo + "</h3>";
+  if (!su.length) {
+    h += "<div class='sd'>" + (tutte.length ? "Nessuna distinta costa di più di " + dIT(per.da) + "." + (giu ? " " + M.num(giu) + (giu === 1 ? " costa" : " costano") + " di meno." : "")
+      : "Nessuna distinta ha prezzi di fattura da confrontare in questo periodo.") + "</div></div>";
+    box.innerHTML = h;
+    return;
+  }
+  const somma = su.reduce((t, x) => t + x.k.dE, 0);
+  h += "<div class='fc-rinc-t'>⚠️ <b>" + M.num(su.length) + (su.length === 1 ? " distinta costa" : " distinte costano") + " di più</b> rispetto a "
+    + esc(dIT(per.da)) + " · in media " + pctS(su.reduce((t, x) => t + x.k.dP, 0) / su.length) + " (" + eurS(somma / su.length) + " a porzione)"
+    + (giu ? " · " + M.num(giu) + (giu === 1 ? " costa" : " costano") + " di meno" : "") + "</div>"
+    + "<div class='tw'><table class='rsp fc-tab'><thead><tr><th data-lab='Distinta'>Distinta</th><th data-lab='Costo prima'>Costo prima</th><th data-lab='Costo ora'>Costo ora</th>"
+    + "<th data-lab='Aumento'>Aumento</th><th data-lab='Food cost %'>Food cost %</th><th data-lab='Chi lo ha spinto'>Chi lo ha spinto</th></tr></thead><tbody>"
+    + su.slice(0, S.rincariTutti ? su.length : 8).map(({ d, k }) => {
+      const um = d.resa_um !== "PORZ" ? "/" + esc(umTxt(d.resa_um)) : "";
+      return "<tr data-fc='apri' data-id='" + d.id + "' class='fc-apri' tabindex='0'><td data-lab='Distinta'><b>" + esc(d.nome) + "</b></td>"
+        + "<td data-lab='Costo prima'>" + eur2(k.c0.unita) + um + "</td><td data-lab='Costo ora'>" + eur2(k.c1.unita) + um + "</td>"
+        + "<td data-lab='Aumento' class='dn'><b>" + pctS(k.dP) + "</b><span class='fc-sub dn'>" + eurS(k.dE) + um + "</span></td>"
+        + "<td data-lab='Food cost %'>" + (k.fc1 == null ? "<span class='fl'>—</span>" : (k.fc0 != null ? M.pct(k.fc0, 2) + " → " : "") + "<b>" + M.pct(k.fc1, 2) + "</b>") + "</td>"
+        + "<td data-lab='Chi lo ha spinto'>" + k.ing.filter(x => x.dE > 0).slice(0, 3).map(x => esc(x.nome) + " <span class='dn'>" + (x.dP != null ? pctS(x.dP) : "") + "</span>"
+          + "<span class='fc-sub'>" + eurU(x.p0, x.um) + " → " + eurU(x.p1, x.um) + "</span>").join("<div class='fc-sp'></div>") + "</td></tr>";
+    }).join("") + "</tbody></table></div>"
+    + (su.length > 8 ? "<button type='button' class='btn fc-mini' data-fc='rincari-tutti'>" + (S.rincariTutti ? "Mostra le prime 8" : "Mostra tutte le " + M.num(su.length)) + "</button>" : "");
+  box.innerHTML = h + "</div>";
+}
+/* La distinta aperta nel tempo: il food cost (o il costo, se manca il prezzo di vendita) a intervalli regolari
+   del periodo, e sotto gli incassi dello stesso periodo. Due grafici, due scale. */
+function dipingiStorico() {
+  const box = el("fc-storico"), ed = S.ed;
+  if (!box || !ed) return;
+  const per = periodoFc();
+  if (!per || !ed.righe.length) { box.innerHTML = ""; return; }
+  const k = confronto(ed, per);
+  if (!k) { box.innerHTML = ""; return; }
+  const dA = M.dparse(per.da), dB = M.dparse(per.a), gg = Math.round((dB - dA) / 864e5);
+  const n = Math.max(2, Math.min(12, gg));
+  const pt = [];
+  for (let i = 1; i <= n; i++) {
+    const t = new Date(dA); t.setDate(t.getDate() + Math.round(gg * i / n));
+    pt.push(M.isoD(t));
+  }
+  const costo = pt.map(d => calcola(ed, null, d));
+  const conFc = costo.every(c => c.fc != null);
+  const serie = costo.map(c => (conFc ? c.fc : c.unita));
+  const lab = pt.map(d => M.dLabel(d));
+  const haPrezzo = conFc;
+  let h = "<h3>Andamento nel periodo · dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) + "</h3>"
+    + "<div class='fc-st-kpi'>"
+    + "<span>Costo ricetta <b>" + eur2(k.c0.unita) + " → " + eur2(k.c1.unita) + "</b> <span class='" + (r2(k.dP) > 0 ? "dn" : r2(k.dP) < 0 ? "up" : "fl") + "'>"
+    + (r2(k.dP) === 0 ? "invariato" : pctS(k.dP) + " · " + eurS(k.dE)) + "</span></span>"
+    + (k.fc0 != null && k.fc1 != null ? "<span>Food cost <b>" + M.pct(k.fc0, 2) + " → " + M.pct(k.fc1, 2) + "</b></span>" : "")
+    + "</div>";
+  if (r2(k.dP) > 0) {
+    const su = k.ing.filter(x => x.dE > 0).slice(0, 4);
+    h += "<div class='fc-rinc-t'>⚠️ Il food cost è salito" + (su.length ? ": " + su.map(x => esc(x.nome) + (x.dP != null ? " " + pctS(x.dP) : "")
+      + " (" + eurU(x.p0, x.um) + " → " + eurU(x.p1, x.um) + ")").join(" · ") : "") + "</div>";
+  }
+  h += "<div class='fc-st-g'><div class='fc-st-t'>" + (haPrezzo ? "Food cost %" : "Costo ricetta (€) — scrivi il prezzo di vendita per vedere il food cost %") + "</div><canvas id='fc-cv1'></canvas></div>";
+  if (M.haRicavi) {
+    const bk = pt.map(() => 0);
+    let i = 0;
+    for (const x of D.ricavi) {
+      if (x.data < per.da || x.data > per.a) continue;
+      while (i < pt.length - 1 && x.data > pt[i]) i++;
+      bk[i] += x.imponibile || 0;
+    }
+    h += "<div class='fc-st-g'><div class='fc-st-t'>Incassi del locale (€, imponibile) in ogni tratto del periodo</div><canvas id='fc-cv2'></canvas></div>"
+      + "<div class='fc-sub'>Gli incassi sono quelli di tutto il locale: i piatti venduti per distinta arrivano con il POS.</div>";
+    box.innerHTML = h;
+    traccia("fc-cv2", [{ v: bk, c: M.colTema("--acc2", "#bc8cff") }], lab, { bars: true, min: 0 });
+  } else {
+    h += "<div class='fc-sub'>Gli incassi non ci sono ancora (manca il POS): il confronto con le vendite si attiva appena arrivano.</div>";
+    box.innerHTML = h;
+  }
+  traccia("fc-cv1", [{ v: serie, c: M.colTema("--warn", "#d29922"), w: 2.2 }], lab, { fmt: haPrezzo ? (v => M.num(v, 1) + "%") : (v => M.eur(v, 2)) });
+}
+function traccia(id, series, labels, opt) {
+  const cv = el(id);
+  if (!cv) return;
+  try { M.chart(cv, series, Object.assign({ labels, h: 170 }, opt)); } catch (e) { /* senza canvas (anteprime, test) il grafico manca, la pagina no */ }
+}
+
 /* IL BENCHMARK SI SCEGLIE A MANO (D-123). Walter, 13/10: «il benchmark del food cost si sceglie a mano con
    clic, non automaticamente la media delle distinte; fissare a 2 cifre decimali il confronto benchmark vs
    food cost attuale». Finche' nessuno lo sceglie non c'e', e nessun colore giudica. Il confronto e' fra i
@@ -504,14 +662,15 @@ function dipingi() {
   if (!root) return;
   root.innerHTML = S.vista === "distinta" && S.ed ? htmlEditor() : htmlElenco();
   if (S.vista === "distinta" && S.ed) { dipingiRighe(); dipingiCalcoli(); dipingiStato(); dipingiSug(); }
-  else { dipingiLista(); dipingiImporta(); dipingiArchivio(); }
+  else { dipingiRincari(); dipingiLista(); dipingiImporta(); dipingiArchivio(); }
 }
 
 /* ------------------------------------------------------------------ elenco */
 function htmlElenco() {
   const R = S.srv, dd = attive();
   let h = "<div class='sd'>Il costo di ogni piatto dalla sua distinta, con i conti del tuo foglio: costo al kg × grammi, "
-    + "più lo scarto. I prodotti presi dalle fatture usano <b>l'ultimo prezzo pagato</b> (il periodo in alto qui non conta).</div>";
+    + "più lo scarto sul netto. I prodotti presi dalle fatture usano <b>l'ultimo prezzo pagato</b>, che puoi correggere a mano; "
+    + "il periodo in alto serve solo per i <b>rincari</b> e l'andamento.</div>";
   if (!R.pronto) h += "<div class='note'>Il salvataggio delle distinte si attiva con l'aggiornamento del database. "
     + "Intanto il calcolo funziona: la distinta che scrivi resta in questo browser.</div>";
   if (R.errore) h += "<div class='note'>✗ Le distinte salvate non si leggono: " + esc(R.errore)
@@ -545,7 +704,7 @@ function htmlElenco() {
       + cardBenchmark(mm)
       + card("Sopra il benchmark", b == null ? "—" : M.num(sopra), b == null ? "<span class='fl'>scegli prima il benchmark</span>" : "")
       + card("Da completare", M.num(daFare), daFare ? "<span class='dn'>manca un costo o i grammi</span>" : "<span class='fl'>tutte complete</span>")
-      + "</div>";
+      + "</div><div id='fc-rincari'></div>";
   }
   h += "<div class='card fc-blocco'><div class='fc-barra'>"
     + "<button type='button' class='btn fc-pri' data-fc='nuova'>+ Nuova distinta</button>"
@@ -788,6 +947,7 @@ function htmlEditor() {
     + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost</div><div class='v' id='fc-k-fc'>—</div><div class='s' id='fc-k-fc-s'></div></div>"
     + "</div>"
 
+    + "<div class='card fc-blocco' id='fc-storico'></div>"
     + "<div class='card fc-blocco'><h3>Ingredienti</h3>"
     + "<div class='fc-righe' id='fc-righe'></div>"
     + "<div class='fc-agg'><div class='fc-cerca'>"
@@ -807,7 +967,7 @@ function htmlEditor() {
 function phCerca() {
   const rg = S.cerca.per != null && S.ed ? S.ed.righe[S.cerca.per] : null;
   return rg ? "Sostituisci «" + (rg.nome || rg.desc || "") + "»: cerca prodotto o fornitore…"
-    : "+ Aggiungi ingrediente: cerca fra i prodotti comprati (nome o fornitore)…";
+    : "+ Aggiungi ingrediente: cerca fra i prodotti arrivati negli ultimi 30 giorni (nome o fornitore)…";
 }
 /* L'etichetta della quantita', come la colonna del foglio: «Grammi per porzione». */
 function etichettaQ() {
@@ -824,7 +984,7 @@ function dipingiRighe() {
     return;
   }
   box.innerHTML = "<div class='fc-riga fc-th'><span>Ingrediente</span><span>Costo / kg</span><span>Scarto %</span>"
-    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span title='Netti / (1 − scarto): il peso che esce dal magazzino'>Grammi lordi</span>"
+    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span title='Netti + scarto % sul netto: il peso che esce dal magazzino'>Grammi lordi</span>"
     + "<span>Costo tot.</span><span></span></div>"
     + ed.righe.map((rg, i) => rigaHtml(rg, i)).join("")
     + "<div class='fc-riga fc-tot'><span>Costo ricetta</span><span></span><span></span><span></span><span id='fc-tot-l'></span><span id='fc-tot'></span><span></span></div>";
@@ -840,9 +1000,16 @@ function rigaHtml(rg, i) {
     nome = "<b>" + esc(rg.nome || rg.desc) + "</b><span class='fc-sub'>" + esc(rg.nome ? rg.desc + " · " + rg.forn : rg.forn)
       + (c.s && (c.s.grp || c.s.sub) ? " · " + esc(c.s.grp || c.s.sub) : "") + "</span>"
       + "<button type='button' class='fc-link' data-fc='cambia'" + da + ">cambia prodotto</button>";
-    prezzo = c.p == null ? "<span class='fl'>—</span>"
-      : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>ultima fattura " + M.linkFattura(c.r.sdi, c.r.descrizione || c.r.prodotto, esc(dIT(c.d)))
-        + "</span>" + litri + (M.pesoNota ? M.pesoNota(c.r) : "");
+    const fattura = c.r ? M.linkFattura(c.r.sdi, c.r.descrizione || c.r.prodotto, esc(dIT(c.d))) : esc(dIT(c.d));
+    if (rg.p !== undefined) {
+      /* prezzo scritto a mano (D-149): quello della fattura resta accanto, per confronto */
+      prezzo = "<span class='fc-in2'><input type='text' data-fc-in='p'" + da + " inputmode='decimal' placeholder='0,00' value='" + esc(rg.p) + "'>"
+        + "<span class='fc-u'>€/" + (rg.um === "LT" ? "l" : "kg") + "</span></span>"
+        + "<span class='fc-sub'>prezzo scritto a mano" + (c.pAuto != null ? " · ultima fattura " + eurU(c.pAuto, um) + " del " + fattura : "") + "</span>"
+        + "<button type='button' class='fc-link' data-fc='prezzo-auto'" + da + ">torna all’ultima fattura</button>" + litri;
+    } else prezzo = c.p == null ? "<span class='fl'>—</span>"
+      : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>ultima fattura " + fattura + "</span>" + litri + (c.r && M.pesoNota ? M.pesoNota(c.r) : "")
+        + (A_PESO(rg.um) ? "<button type='button' class='fc-link' data-fc='prezzo-man'" + da + ">modifica prezzo</button>" : "");
   } else if (rg.t === "man") {
     nome = "<input type='text' data-fc-in='nome'" + da + " maxlength='200' placeholder='Nome dell’ingrediente' value='" + esc(rg.nome) + "'>"
       + "<span class='fc-sub'>costo scritto a mano</span><span class='fc-sugg' id='fc-s-" + i + "'>" + suggerimento(rg, i) + "</span>";
@@ -923,6 +1090,7 @@ function dipingiCalcoli() {
   });
   set("fc-tot", "<b>" + eur2(c.tot) + "</b>" + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
   const lordi = c.righe.filter(x => x.lordo != null);
+  dipingiStorico();
   set("fc-tot-l", lordi.length ? "<b>" + esc(gTxt(lordi.reduce((s, x) => s + x.lordo, 0))) + "</b><span class='fc-sub'>peso lordo</span>" : "");
 }
 /* IL COSTO CHE MANCA, SUGGERITO DAL GRUPPO (D-121). Walter, 12/10: «se olio in una pizza manca, si vede
@@ -993,7 +1161,11 @@ function proposte() {
   const dis = attive().filter(d => d.id !== ed.id && !(ed.id && contiene(d, ed.id))
     && parole.every(p => piega(d.nome + " " + (d.sezione || "")).indexOf(p) >= 0))
     .slice(0, 8).map(d => ({ tipo: "dis", d }));
-  const prod = cercaProdotti(q, SUG_MAX).map(s => ({ tipo: "acq", s }));
+  /* solo i riferimenti arrivati negli ultimi 30 giorni (D-149); gli altri si contano, non si mostrano */
+  const tutti = cercaProdotti(q, 0, true), soglia = sogliaRecente();
+  const rec = tutti.filter(s => s.ultD >= soglia);
+  S.cerca.vecchi = tutti.length - rec.length;
+  const prod = rec.slice(0, SUG_MAX).map(s => ({ tipo: "acq", s }));
   return dis.concat(prod).concat([{ tipo: "man", nome: q }]);
 }
 function dipingiSug() {
@@ -1032,7 +1204,9 @@ function dipingiSug() {
       h += "<div class='fc-opt fc-opt-m" + on + "' role='option' data-opt='" + i + "'><span>+ «" + esc(x.nome) + "» con costo scritto a mano</span></div>";
     }
   });
-  if (!nAcq) h = "<div class='fc-sub' style='padding:8px 10px'>Nessun prodotto comprato corrisponde.</div>" + h;
+  if (!nAcq) h = "<div class='fc-sub' style='padding:8px 10px'>Nessun prodotto arrivato negli ultimi " + GG_RECENTE + " giorni corrisponde.</div>" + h;
+  if (S.cerca.vecchi) h += "<div class='fc-sub fc-vecchi'>" + M.num(S.cerca.vecchi) + (S.cerca.vecchi === 1 ? " prodotto" : " prodotti")
+    + " con acquisti più vecchi di " + GG_RECENTE + " giorni non " + (S.cerca.vecchi === 1 ? "è mostrato" : "sono mostrati") + ".</div>";
   box.hidden = false;
   box.innerHTML = h;
   const on = box.querySelector(".fc-opt.on");
@@ -1200,6 +1374,14 @@ function aggancia(root) {
     else if (az === "usa" && ed && ed.righe[i]) {
       const s = indice().per.get(b.dataset.k);
       if (s) { S.cerca.per = i; scegli({ tipo: "acq", s }); }
+    } else if (az === "rincari-tutti") { S.rincariTutti = !S.rincariTutti; dipingiRincari();
+    } else if ((az === "prezzo-man" || az === "prezzo-auto") && ed && ed.righe[i] && ed.righe[i].t === "acq") {
+      const rg = ed.righe[i];
+      if (az === "prezzo-man") { const c = costoRiga(rg, new Set(ed.id ? [ed.id] : [])); rg.p = inCampo(c.pAuto != null ? Math.round(c.pAuto * 1000) / 1000 : 0); }
+      else delete rg.p;
+      dipingiRighe(); dipingiCalcoli(); cambiato(true);
+      const inp = document.querySelector("[data-fc-in='p'][data-r='" + i + "']");
+      if (inp && az === "prezzo-man") { inp.focus(); if (inp.select) inp.select(); }
     } else if (az === "usa-media" && ed && ed.righe[i] && ed.righe[i].t === "man") {
       /* il suggerimento del gruppo diventa il costo della riga solo qui, col clic (D-121) */
       const rg = ed.righe[i];
@@ -1776,5 +1958,5 @@ function importa() {
 }
 
 /* per le prove (check_foodcost.js): i conti e la lettura del foglio, senza passare dallo schermo */
-V._foodcost = { numIt, calcola, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, stato: () => S };
+V._foodcost = { numIt, calcola, confronto, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, stato: () => S };
 })();

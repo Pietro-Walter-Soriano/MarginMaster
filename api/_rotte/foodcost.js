@@ -27,12 +27,13 @@
  *
  * QUI NON SI SALVANO PREZZI DI FATTURA. Una riga «acq» dice QUALE prodotto (fornitore + descrizione
  * come in fattura) e QUANTO; il prezzo lo legge il client dalle fatture a ogni apertura, cosi' il
- * food cost segue l'ultimo prezzo pagato senza che nessuno lo riscriva. Il prezzo si salva solo per
- * le righe «man», dove l'ha scritto una persona (ingrediente non comprato con fattura, o importato
- * dal foglio Excel com'era).
+ * food cost segue l'ultimo prezzo pagato senza che nessuno lo riscriva. Il prezzo si salva solo se
+ * l'ha scritto una persona: nelle righe «man» (ingrediente non comprato con fattura, o importato dal
+ * foglio Excel com'era) e, come eccezione, in una riga «acq» (D-149): `p` presente = la persona ha
+ * corretto il prezzo a mano e quello vince sull'ultima fattura; assente = si segue la fattura.
  *
  * Righe ammesse (lista chiusa di chiavi, il resto non entra):
- *   { t: "acq", forn, desc, um, nome?, q, u, scarto? }   prodotto comprato: prezzo dalle fatture
+ *   { t: "acq", forn, desc, um, nome?, p?, q, u, scarto? }   prodotto comprato: prezzo dalle fatture, o `p` a mano
  *   { t: "man", nome, um, p?, q, u, scarto? }             prezzo scritto a mano, per KG/LT/PZ
  *   { t: "dis", id, nome, q, u, scarto? }                 un'altra distinta (impasto, sugo…)
  * `q` e' la quantita' nell'unita' `u` (g, kg, ml, cl, l, pz…), `um` l'unita' del prezzo.
@@ -123,7 +124,10 @@ function righeDa(rr) {
       const e2 = testo(r.forn, "fornitore", 200, true) || testo(r.desc, "descrizione", 300, true)
         || testo(r.um, "unità del prezzo", 20, true);
       if (e2) return { errore: n + e2 };
+      const pa = numero(r.p, "prezzo", 0, 1e6, false);
+      if (pa.errore) return { errore: n + pa.errore };
       x.forn = r.forn; x.desc = r.desc; x.um = r.um;
+      if (pa.v != null) x.p = pa.v;
     } else if (r.t === "man") {
       const p = numero(r.p, "prezzo", 0, 1e6, false);
       const e2 = p.errore || testo(r.um, "unità del prezzo", 20, true);
@@ -170,7 +174,7 @@ const distOut = x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, prez
 /* La composizione nell'audit: leggibile da una riga («MOZZARELLA 100 g, OLIO 5 ml»), tagliata da AUD
    se lunga. Il prezzo di fattura non c'e' perche' non si salva. */
 const composizione = rr => rr.map(r => (r.nome || r.desc || "?") + (r.q != null ? " " + r.q + (r.u ? " " + r.u : "") : "")
-  + (r.scarto ? " (scarto " + r.scarto + "%)" : "") + (r.t === "man" && r.p != null ? " a " + r.p + " €/" + r.um : "")).join(", ");
+  + (r.scarto ? " (scarto " + r.scarto + "%)" : "") + (r.p != null && r.t !== "dis" ? " a " + r.p + " €/" + r.um : "")).join(", ");
 const perAudit = d => ({ nome: d.nome, sezione: d.sezione, prezzo: d.prezzo, iva: d.iva,
   resa: d.resa + " " + d.resa_um, composizione: composizione(d.righe) });
 

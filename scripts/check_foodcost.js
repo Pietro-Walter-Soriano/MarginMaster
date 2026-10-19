@@ -33,7 +33,8 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
 const attendi = ms => new Promise(f => setTimeout(f, ms));
 const vicino = (a, b, eps) => a != null && b != null && Math.abs(a - b) < (eps || 0.005);
 /* il costo esatto della Margherita del foglio (il foglio lo mostra arrotondato: 1,70) e il suo food cost */
-const TOT_M = 8 * 0.03 + 6 * 0.1 + 7.1 * 0.1 / 0.9 + 11.8 * 0.005 + 1.5 * 0.005;
+/* D-149: lo scarto e' sul netto, lordo = netto × (1 + scarto%): la mozzarella è 7,10 × 0,110 = 0,781 (nel foglio, con la formula vecchia, 0,79) */
+const TOT_M = 8 * 0.03 + 6 * 0.1 + 7.1 * 0.11 + 11.8 * 0.005 + 1.5 * 0.005;
 const FC_M = TOT_M / (7 / 1.1) * 100;
 
 /* --------------------------------------------------------------- il foglio della Margherita */
@@ -225,8 +226,8 @@ async function provaApi(DB) {
   ok(r.status === 200 && ID > 0 && r.json.distinta.nome === "Pizza margherita" && r.json.distinta.sezione === "Pizze" && r.json.distinta.versione === 1,
     "distinta nuova: nome e sezione ripuliti, versione 1");
   const rr = r.json.distinta.righe;
-  ok(rr[1].p === undefined && rr[1].cattivo === undefined && rr[1].forn === "Caseificio Murgia" && rr[1].scarto === 10 && rr[0].p === 8,
-    "il prezzo di un prodotto comprato e le chiavi sconosciute non si salvano; il costo a mano si'");
+  ok(rr[1].p === 99 && rr[1].cattivo === undefined && rr[1].forn === "Caseificio Murgia" && rr[1].scarto === 10 && rr[0].p === 8,
+    "le chiavi sconosciute non si salvano; il prezzo a mano si' (anche su un prodotto comprato, D-149)");
   ok(r.json.distinta.prezzo === 7 && r.json.distinta.iva === 10 && r.json.distinta.resa === 1, "prezzo, IVA e resa tornano come numeri");
   let au = await audit();
   ok(au.length === 1 && au[0].azione === "crea" && au[0].chiave === "distinta:" + ID && /MOZZARELLA FIOR DI LATTE 100 g \(scarto 10%\)/.test(au[0].campi.composizione.a),
@@ -409,9 +410,9 @@ async function provaConti(F) {
   ok(bb.length === 1 && bb[0].nome === "MARGHERITA" && bb[0].righe.length === 5 && bb[0].prezzo === 7 && bb[0].iva === 10 && bb[0].costoFile === 1.7,
     "celle incollate: MARGHERITA, 5 ingredienti, prezzo 7, IVA 10% (dal prezzo netto), costo del foglio 1,70");
   const c = F.calcola(F.daBlocco(bb[0]));
-  ok(vicino(c.tot, TOT_M, 1e-9) && M2(c.tot) === "1.70" && vicino(c.netto, 6.3636) && M2(c.molt) === "4.13" && M2(c.fc) === "26.64",
-    "i conti del foglio: costo 1,70 · netto 6,36 · moltiplicatore 4,13 · food cost 26,64% (" + c.fc.toFixed(3) + "%)");
-  ok(vicino(c.righe[2].costo, 0.7889, 1e-4) && c.righe[4].costo === 0.0075, "lo scarto divide: mozzarella 7,10 × 0,1 / 0,9 = 0,79; basilico 0,0075");
+  ok(vicino(c.tot, TOT_M, 1e-9) && M2(c.tot) === "1.69" && vicino(c.netto, 6.3636) && M2(c.molt) === "4.15" && M2(c.fc) === "26.52",
+    "i conti del foglio con lo scarto sul netto: costo 1,69 · netto 6,36 · moltiplicatore 4,15 · food cost 26,52% (" + c.fc.toFixed(3) + "%)");
+  ok(vicino(c.righe[2].costo, 0.781, 1e-9) && c.righe[4].costo === 0.0075, "lo scarto si aggiunge al netto: mozzarella 7,10 × 0,11 = 0,781; basilico 0,0075");
   ok(c.minimo === undefined, "nessun «prezzo minimo» legato a una soglia fissa: il metro e' la media del menu");
   /* il file .xlsx */
   const bx = await F.daFile(xlsx(), "ricette.xlsx");
@@ -502,10 +503,10 @@ async function provaVista(DB) {
   ok(txt(r0).indexOf(M.eur(pxM, pxM < 1 ? 3 : 2) + "/kg") >= 0 && /ultima fattura/.test(txt(r0)), "il prezzo e' quello dell'ultima fattura, con la data");
   scrivi($("[data-fc-in='q'][data-r='0']"), "100");
   scrivi($("[data-fc-in='scarto'][data-r='0']"), "10");
-  const atteso = pxM * 0.1 / 0.9;
-  ok(txt($("#fc-l-0 b")) === "111,1 g" && /scarto 11,1 g/.test(txt($("#fc-l-0"))) && vicino(F.calcola(F.stato().ed).righe[0].lordo, 100 / 0.9, 1e-9),
-    "grammi lordi: 100 g netti con lo scarto del 10% = 111,1 g dal magazzino (11,1 g di scarto)");
-  ok(vicino(F.calcola(F.stato().ed).righe[0].costo, pxM * (100 / 0.9) / 1000, 1e-12), "il costo e' il costo al kg × i grammi lordi");
+  const atteso = pxM * 0.11;
+  ok(txt($("#fc-l-0 b")) === "110 g" && /scarto 10 g/.test(txt($("#fc-l-0"))) && vicino(F.calcola(F.stato().ed).righe[0].lordo, 110, 1e-9),
+    "grammi lordi: 100 g netti con lo scarto del 10% sul netto = 110 g dal magazzino (10 g di scarto)");
+  ok(vicino(F.calcola(F.stato().ed).righe[0].costo, pxM * 110 / 1000, 1e-12), "il costo e' il costo al kg × i grammi lordi");
   ok(txt($("#fc-c-0")).indexOf(M.eur(atteso, 2)) === 0 && txt($("#fc-k-costo")) === M.eur(atteso, 2),
     "100 g con lo scarto del 10%: " + M.eur(atteso, 2) + " nella riga e nel costo ricetta, subito");
   /* l'olio, a litri */
@@ -544,19 +545,69 @@ async function provaVista(DB) {
   ok(!/fc-[agm]\b/.test($("#fc-k-fc-c").className) && /benchmark non scelto/.test(txt($("#fc-k-fc-s")))
     && !/30%|35%|obiettivo/.test(txt($("#fc-root"))),
     "senza benchmark scelto: nessun colore e nessuna soglia inventata, e lo si dice");
-  ok(txt($("#fc-tot-l")).indexOf(M.num(100 / 0.9 + 5 + 5, 1) + " g") === 0, "in fondo il peso lordo della ricetta (somma dei lordi)");
+  ok(txt($("#fc-tot-l")).indexOf("120 g") === 0, "in fondo il peso lordo della ricetta (somma dei lordi)");
   await attendi(1000);
   const ultimo = post()[post().length - 1].corpo;
   ok(ultimo.prezzo === 7 && ultimo.righe.length === 3 && ultimo.righe[0].forn === mozz.forn && ultimo.righe[0].desc === mozz.desc
     && ultimo.righe[0].p === undefined && ultimo.righe[0].q === 100 && ultimo.righe[0].scarto === 10 && ultimo.righe[2].p === 1.5,
     "dopo una pausa si salva da sola: prodotto + fornitore + quantità, senza il prezzo di fattura; il costo a mano si'");
   ok(/✓ Salvata/.test(txt($("#fc-stato"))) && !w.localStorage.getItem("meduza.foodcost.bozza"), "salvata: nessuna bozza resta nel browser");
+  /* D-149 · ricerca: letterale (inizio di parola) e solo i riferimenti arrivati negli ultimi 30 giorni */
+  ok(!F.cercaProdotti("ozzarell", 0, true).length && F.cercaProdotti("mozzarell", 0, true).length > 0,
+    "la ricerca e' letterale: «ozzarell» (dentro la parola) non trova nulla, «mozzarell» si'");
+  const soglia = F.sogliaRecente(), tuttiM = F.cercaProdotti("mozzarella", 0, true), recM = F.cercaProdotti("mozzarella");
+  ok(recM.every(x => x.ultD >= soglia) && tuttiM.length >= recM.length && /^\d{4}-\d\d-\d\d$/.test(soglia),
+    "i riferimenti proposti sono quelli arrivati dopo " + soglia + " (30 giorni prima dell'ultimo dato): " + recM.length + " su " + tuttiM.length);
+  const vecchioP = F.indice().voci.find(x => x.ultD < soglia);
+  if (vecchioP) {
+    const q = vecchioP.desc.split(/\s+/)[0];
+    ok(!F.cercaProdotti(q).some(x => x.k === vecchioP.k) && F.cercaProdotti(q, 0, true).some(x => x.k === vecchioP.k),
+      "un prodotto non comprato da piu' di 30 giorni non e' proposto («" + vecchioP.desc + "»), ma esiste per chi lo ha gia' in distinta");
+  } else ok(true, "(nessun prodotto piu' vecchio di 30 giorni nei dati sintetici)");
+  /* D-149 · il prezzo di fattura si corregge a mano, e si torna indietro */
+  const r0c = F.calcola(F.stato().ed).righe[0];
+  $("[data-fc='prezzo-man'][data-r='0']").click();
+  ok(!!$("[data-fc-in='p'][data-r='0']") && /prezzo scritto a mano/.test(txt($(".fc-riga[data-r='0']"))) && /ultima fattura/.test(txt($(".fc-riga[data-r='0']")))
+    && F.stato().ed.righe[0].t === "acq", "«modifica prezzo»: il campo si apre col prezzo di fattura, che resta accanto");
+  scrivi($("[data-fc-in='p'][data-r='0']"), "9");
+  ok(vicino(F.calcola(F.stato().ed).righe[0].costo, 9 * 110 / 1000, 1e-12), "con 9 €/kg scritti a mano il costo e' 9 × 0,110 = 0,99");
+  await attendi(1000);
+  ok(post()[post().length - 1].corpo.righe[0].p === 9 && post()[post().length - 1].corpo.righe[0].desc === mozz.desc,
+    "il prezzo a mano si salva sulla riga, insieme al prodotto");
+  $("[data-fc='prezzo-auto'][data-r='0']").click();
+  await attendi(60);
+  ok(F.stato().ed.righe[0].p === undefined && vicino(F.calcola(F.stato().ed).righe[0].costo, r0c.costo, 1e-12)
+    && post()[post().length - 1].corpo.righe[0].p === undefined, "«torna all'ultima fattura»: il prezzo a mano sparisce e il costo e' quello di prima");
+  /* D-149 · rincari e storico nel periodo */
+  const per = F.periodoFc();
+  ok(per && per.da < per.a, "il periodo del food cost e' quello in alto (" + (per && per.da) + " → " + (per && per.a) + ")");
+  const kc = F.confronto(F.stato().ed, per);
+  ok(kc && kc.c0.unita > 0 && kc.c1.unita > 0 && vicino(kc.dE, kc.c1.unita - kc.c0.unita, 1e-12) && vicino(kc.dP, kc.dE / kc.c0.unita * 100, 1e-9),
+    "il confronto fra inizio e fine periodo: aumento in € e in % sul costo di inizio");
+  ok(!!$("#fc-cv1") && /Andamento nel periodo/.test(txt($("#fc-storico"))) && /Food cost %|Costo ricetta/.test(txt($("#fc-storico .fc-st-t"))),
+    "nella distinta: «Andamento nel periodo» col grafico del food cost");
+  ok(!!$("#fc-cv2") && /Incassi del locale/.test(txt($("#fc-storico"))) && /POS/.test(txt($("#fc-storico"))),
+    "...e sotto gli incassi del locale (grafico a parte), con la nota che i piatti venduti arrivano col POS");
   /* togli una riga */
   $("[data-fc='togli'][data-r='1']").click();
   await attendi(40);
   ok(F.stato().ed.righe.length === 2 && post()[post().length - 1].corpo.righe.length === 2, "✕ toglie l'olio e salva subito");
   fc("indietro").click();
   await attendi(30);
+  /* D-149 · nell'elenco: «Rincari nel periodo», sempre col periodo in alto; o dice che nulla costa di piu' */
+  ok(!!$("#fc-rincari .fc-rinc") && /Rincari nel periodo/.test(txt($("#fc-rincari"))) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(txt($("#fc-rincari h3")))
+    && (/Nessuna distinta costa di più/.test(txt($("#fc-rincari"))) || /costa(no)? di più/.test(txt($("#fc-rincari")))),
+    "elenco: il riquadro «Rincari nel periodo» c'e', col periodo in alto e il verdetto");
+  /* ...e quando un costo sale la tabella si disegna: si cerca fra i periodi del selettore uno in cui succede */
+  let conRincari = null;
+  for (const b of $$("#per button[data-k]")) {
+    b.click(); await attendi(20);
+    if ($("#fc-rincari tbody tr")) { conRincari = b.dataset.k; break; }
+  }
+  if (conRincari) ok(/⚠️/.test(txt($("#fc-rincari"))) && /\+\d+,\d%/.test(txt($("#fc-rincari tbody"))) && /→/.test(txt($("#fc-rincari tbody"))),
+    "periodo «" + conRincari + "»: la tabella dei rincari mostra distinta, aumento in % ed €, food cost prima → ora e chi l'ha spinto");
+  else ok(true, "(nei dati sintetici nessun periodo del selettore ha una distinta piu' cara: la tabella non si disegna)");
+  $("#per button[data-k='365']").click(); await attendi(20);
   const riga = $$("#fc-lista tr.fc-apri")[0];
   ok(riga && /Pizza margherita/.test(txt(riga)) && txt(riga).indexOf(M.pct(F.calcola(F.stato().srv.lista[0]).fc, 2)) >= 0,
     "nell'elenco: la distinta col suo food cost");
@@ -569,8 +620,8 @@ async function provaVista(DB) {
   fc("importa").click();
   scrivi($("#fc-imp-t"), TSV);
   await attendi(300);
-  ok(/1 ricetta trovata/.test(txt($("#fc-imp"))) && /✓ come nel foglio/.test(txt($("#fc-imp"))) && /26,64%/.test(txt($("#fc-imp"))),
-    "incollate le celle: 1 ricetta trovata, costo «✓ come nel foglio», food cost 26,64%");
+  ok(/1 ricetta trovata/.test(txt($("#fc-imp"))) && /nel foglio 1,70/.test(txt($("#fc-imp"))) && /26,52%/.test(txt($("#fc-imp"))),
+    "incollate le celle: 1 ricetta trovata, con lo scarto sul netto il costo (1,69) differisce dal foglio e lo dice («⚠ nel foglio 1,70»), food cost 26,52%");
   ok(/senza gruppo/.test(txt($("#fc-imp-g-0"))), "incollate, non hanno un titolo di file: senza gruppo finche' non lo si scrive");
   $("#fc-imp-g").focus();
   scrivi($("#fc-imp-g"), "PIZZE");
@@ -602,25 +653,25 @@ async function provaVista(DB) {
   fc("bench-salva").click();
   await attendi(30);
   ok(/fra 0 e 100/.test(txt($("#fc-root"))) && !!$("#fc-bench-in"), "150%: non si salva, e si dice perché");
-  /* al centesimo: il food cost della MARGHERITA (26,642…%) contro 26,64 e' «uguale», non «sopra» */
-  scrivi($("#fc-bench-in"), "26,64");
+  /* al centesimo: il food cost della MARGHERITA (26,522…%) contro 26,52 e' «uguale», non «sopra» */
+  scrivi($("#fc-bench-in"), "26,52");
   tasto($("#fc-bench-in"), "Enter");
   await attendi(60);
   const pb = post()[post().length - 1].corpo;
-  ok(pb.azione === "benchmark" && pb.fc === 26.64 && txt(carte()[2].querySelector(".val")) === "26,64%" && /scelto da meduza/.test(txt(carte()[2])),
-    "Invio: benchmark 26,64% salvato, con chi l'ha scelto");
-  ok(pillM().classList.contains("g") && FC_M > 26.64, "MARGHERITA a 26,642…% contro 26,64%: al centesimo è uguale, quindi verde (non sopra)");
-  const sopraB = [fcP, FC_M].filter(v => Math.round(v * 100) / 100 > 26.64).length;
+  ok(pb.azione === "benchmark" && pb.fc === 26.52 && txt(carte()[2].querySelector(".val")) === "26,52%" && /scelto da meduza/.test(txt(carte()[2])),
+    "Invio: benchmark 26,52% salvato, con chi l'ha scelto");
+  ok(pillM().classList.contains("g") && Math.round(FC_M * 100) / 100 === 26.52, "MARGHERITA a 26,522…% contro 26,52%: al centesimo è uguale, quindi verde (non sopra)");
+  const sopraB = [fcP, FC_M].filter(v => Math.round(v * 100) / 100 > 26.52).length;
   ok(txt(carte()[3].querySelector(".val")) === String(sopraB), "«Sopra il benchmark»: " + sopraB);
-  ok((await DB.chiama("GET", "/api/foodcost")).json.benchmark.fc === 26.64, "il benchmark sta sul server: lo vedono tutti i dispositivi");
+  ok((await DB.chiama("GET", "/api/foodcost")).json.benchmark.fc === 26.52, "il benchmark sta sul server: lo vedono tutti i dispositivi");
   $$("#fc-lista tr.fc-apri").find(t => /MARGHERITA/.test(txt(t))).click();
   await attendi(30);
-  ok(/uguale al benchmark \(26,64%\)/.test(txt($("#fc-k-fc-s"))) && /fc-g/.test($("#fc-k-fc-c").className), "nell'editor: «uguale al benchmark (26,64%)», verde");
+  ok(/uguale al benchmark \(26,52%\)/.test(txt($("#fc-k-fc-s"))) && /fc-g/.test($("#fc-k-fc-c").className), "nell'editor: «uguale al benchmark (26,52%)», verde");
   scrivi($("#fc-prezzo"), "6,50");
-  ok(/^\d+,\d\d punti sopra il benchmark \(26,64%\): per tornarci/.test(txt($("#fc-k-fc-s"))) && /fc-a/.test($("#fc-k-fc-c").className),
+  ok(/^\d+,\d\d punti sopra il benchmark \(26,52%\): per tornarci/.test(txt($("#fc-k-fc-s"))) && /fc-a/.test($("#fc-k-fc-c").className),
     "prezzo più basso: «X,XX punti sopra il benchmark», rosso, col prezzo per tornarci");
   scrivi($("#fc-prezzo"), "8");
-  ok(/^\d+,\d\d punti sotto il benchmark \(26,64%\)/.test(txt($("#fc-k-fc-s"))) && /fc-g/.test($("#fc-k-fc-c").className),
+  ok(/^\d+,\d\d punti sotto il benchmark \(26,52%\)/.test(txt($("#fc-k-fc-s"))) && /fc-g/.test($("#fc-k-fc-c").className),
     "prezzo più alto: «X,XX punti sotto il benchmark», verde");
   scrivi($("#fc-prezzo"), "7");
   await attendi(1000);
@@ -746,8 +797,8 @@ async function provaVista(DB) {
   /* ---- la riga a mano si collega alla fattura ---- */
   $$("#fc-lista tr.fc-apri").find(t => /MARGHERITA/.test(txt(t))).click();
   await attendi(30);
-  ok(txt($("#fc-k-costo")) === M.eur(TOT_M, 2) && txt($("#fc-k-fc")) === "26,64%" && txt($("#fc-k-molt")) === "4,13" && txt($("#fc-k-netto")) === "6,36 €",
-    "la Margherita del foglio, aperta: costo ricetta 1,70 €, netto 6,36 €, moltiplicatore 4,13, food cost 26,64%");
+  ok(txt($("#fc-k-costo")) === M.eur(TOT_M, 2) && txt($("#fc-k-fc")) === "26,52%" && txt($("#fc-k-molt")) === "4,15" && txt($("#fc-k-netto")) === "6,36 €",
+    "la Margherita del foglio, aperta: costo ricetta 1,69 €, netto 6,36 €, moltiplicatore 4,15, food cost 26,52%");
   const sug = $("#fc-s-2");
   ok(sug && /nelle fatture/.test(txt(sug)) && /MOZZARELLA/.test(txt(sug)), "sotto MOZZARELLA (a mano) il prodotto comprato che le somiglia, col suo prezzo");
   sug.querySelector("[data-fc='usa']").click();
