@@ -113,6 +113,8 @@ const H = require(path.join(ROOT, "api", "_lib", "fattura_html.js"));
   ok((pc2.match(/class='evid'/g) || []).length === 1, "cerca «olio rossi»: la parola che non e' in nessuna riga (il fornitore) non toglie la riga dell'olio");
   const pc3 = H.pagina({ doc, sdi: "1", cerca: "zzz", nonce: "x", allegati: [] });
   ok(!pc3.includes("class='evid'") && !pc3.includes("Nessuna riga"), "cerca una parola che non c'e' (di solito un fornitore): niente evidenziato e nessun avviso");
+  const pe = H.pagina({ doc, sdi: "1", evid: ["Olio extravergine"], cerca: "oli", nonce: "x", allegati: [] });
+  ok((pe.match(/class='evid'/g) || []).length === 1, "evid che non combacia + cerca: la riga si evidenzia lo stesso per le parole (descrizione del payload diversa da quella dell'XML)");
   const pm = H.pagina({ doc, sdi: "1", evid: ["OLIO D'OLIVA EXTRAVERGINE", "<script>alert(1)</script> \"virgolette\""], nonce: "x", allegati: [] });
   ok((pm.match(/class='evid'/g) || []).length === 2, "evid ripetuto: due righe esatte evidenziate insieme");
   const pg2 = H.pagina({ doc, sdi: "1", evid: "PRODOTTO CHE NON C'E'", nonce: "x", allegati: [] });

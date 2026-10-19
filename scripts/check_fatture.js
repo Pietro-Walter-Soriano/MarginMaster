@@ -181,8 +181,8 @@ function apriDom(opz) {
     DATA.meta.periodo.a = oggi;
     /* le righe del payload per la ricerca nei prodotti e il filtro per categoria */
     DATA.acquisti.push({ numero: "FT/12", data: "2026-09-30", idSdi: "A1", fornitore: "PESCHERIA ROSSI SRL", totale: 100,
-      righe: [{ prodotto: "POLPO VERACE T4", descrizione: "POLPO VERACE T4", categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo: "Polpo", unita: "KG", qty: 5, prezzo_unitario: 12, totale: 60 },
-        { prodotto: "SEPPIE PULITE", descrizione: "SEPPIE PULITE", categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo: "Seppia", unita: "KG", qty: 4, prezzo_unitario: 10, totale: 40 }] });
+      righe: [{ prodotto: "POLPO VERACE T4", categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo: "Polpo", unita: "KG", qty: 5, prezzo_unitario: 12, totale: 60 },
+        { prodotto: "SEPPIE PULITE", categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo: "Seppia", unita: "KG", qty: 4, prezzo_unitario: 10, totale: 40 }] });
     DATA.acquisti.push({ numero: "7", data: "2026-10-12", idSdi: "A4", fornitore: "CARTARIA LEUCI SAS", totale: 45,
       righe: [{ prodotto: "BICCHIERI 200CC", categoria: "Monouso", unita: "PZ", qty: 100, prezzo_unitario: 0.45, totale: 45 }] });
     return "var DATA = " + JSON.stringify(DATA) + ";\n";
@@ -313,7 +313,8 @@ async function provaVista() {
   ok(/Pesce/.test(txt(righe()[0].querySelector(".ft-chip"))) && righe()[0].querySelectorAll(".ft-chip").length === 1,
     "l'etichetta gialla dice il percorso di cio' che ho cercato (" + txt(righe()[0].querySelector(".ft-chip")) + ")");
   const hr = righe()[0].querySelector("a.ft-forn").getAttribute("href");
-  ok(/evid=POLPO%20VERACE%20T4/.test(hr) && !/SEPPIE/.test(hr), "il clic sul fornitore apre la fattura con la riga del polpo da evidenziare, non le altre (" + hr + ")");
+  ok(/evid=POLPO%20VERACE%20T4/.test(hr) && /cerca=polp(&|$)/.test(hr) && !/SEPPIE/.test(hr),
+    "il clic sul fornitore apre la fattura con la riga del polpo da evidenziare (anche con la descrizione omessa dal payload, come in produzione), non le altre (" + hr + ")");
   scrivi($("#ft-q"), "rossi");
   const rFt = righe().find(tr => /FT\/12/.test(txt(tr)));
   ok(!!rFt && !rFt.classList.contains("ft-cat") && !rFt.querySelector(".ft-chip") && !/evid=|cerca=/.test(rFt.querySelector("a.ft-forn").getAttribute("href")),

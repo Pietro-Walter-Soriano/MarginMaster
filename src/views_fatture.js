@@ -134,7 +134,9 @@ function indice() {
       const c = r.categoria || "Non classificato";
       const percorso = [M.macroDiCat(c), c, r.sottocategoria, r.gruppo].filter((v, i, a) => v && v !== "—" && a.indexOf(v) === i);
       const desc = r.descrizione || r.prodotto || "";
-      o.righe.push({ desc, xml: r.descrizione || "", percorso, h: piega(desc + " " + percorso.join(" ")) });
+      /* il payload omette `descrizione` quando e' uguale a `prodotto` (97,8% delle righe, build_reale.js):
+         il testo come sta nell'XML e' allora il prodotto */
+      o.righe.push({ desc, xml: desc, percorso, h: piega(desc + " " + percorso.join(" ")) });
     }
   }
   for (const o of m.values()) o.testo = piega(o.righe.map(l => l.h).join(" "));
@@ -348,7 +350,13 @@ function righeTrovate(x, parole, I) {
 function urlFatturaTrovate(x, trovate, I) {
   const u = M.urlFattura(x.s);
   const desc = [...new Set(trovate.map(l => l.xml).filter(Boolean))].slice(0, 12);
-  if (desc.length) return u + desc.map(d => "&evid=" + encodeURIComponent(d.slice(0, 300)).replace(/'/g, "%27")).join("");
+  if (desc.length) {
+    /* le righe esatte, e insieme le parole d'articolo: se la descrizione dell'XML non combacia al carattere con
+       quella del payload (il nome della tassonomia, spazi), il server evidenzia comunque le righe che le contengono */
+    const art = paroleQ().filter(w => trovate.some(l => l.h.includes(w))).join(" ");
+    return u + desc.map(d => "&evid=" + encodeURIComponent(d.slice(0, 300)).replace(/'/g, "%27")).join("")
+      + (art ? "&cerca=" + encodeURIComponent(art.slice(0, 200)).replace(/'/g, "%27") : "");
+  }
   /* fattura fuori dalla finestra del payload (le righe qui non ci sono): si passano al server le parole che
      non sono gia' spiegate da fornitore, numero o data, e il server evidenzia le righe dell'XML che le contengono */
   const q = I.get(x.s) ? "" : paroleQ().filter(w => !(x._h || "").includes(w)).join(" ");
