@@ -143,6 +143,26 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   scegli(D.getElementById("acc-reg-ord"), "quando:-1");
   ok(/MOZZARELLA/.test(prima()), "di nuovo dal piu' recente");
 
+  /* ---- D-153 · filtri fermi, scorre solo la lista ---- */
+  const lista = () => sez.querySelector("#acc-reg-corpo .acc-lista");
+  ok(!!lista() && lista().hasAttribute("data-scroll-proprio") && lista().querySelector("thead th.acc-th"),
+    "la lista e' un riquadro che scorre da solo (acc-lista), con l'intestazione dentro, e views1.js la riconosce e non la sposta");
+  ok(!!sez.querySelector(".acc-reg-fisso #acc-reg-q") && !!sez.querySelector(".acc-reg-fisso #acc-reg-tipo") && !lista().contains(D.getElementById("acc-reg-q")),
+    "ricerca, tipo, persona, ordine e Aggiorna stanno in una fascia ferma (acc-reg-fisso) FUORI dalla lista che scorre");
+  const prima50 = righe().length;
+  Object.defineProperty(lista(), "clientHeight", { value: 400, configurable: true });
+  Object.defineProperty(lista(), "scrollHeight", { value: 5000, configurable: true });
+  lista().scrollTop = 1000; lista().dispatchEvent(new w.Event("scroll"));
+  ok(righe().length === prima50, "a meta' lista non si carica niente");
+  lista().scrollTop = 4600;
+  Object.defineProperty(lista(), "scrollTop", { value: 4600, configurable: true, writable: true });
+  lista().dispatchEvent(new w.Event("scroll"));
+  ok(righe().length === prima50 + 50, "arrivati in fondo alla lista le altre 50 righe si caricano da sole (" + righe().length + ")");
+  ok(lista().scrollTop === 4600, "...e la lista resta dov'era, non torna in cima");
+  scrivi(D.getElementById("acc-reg-q"), "zeno");
+  ok(lista() && !!D.getElementById("acc-reg-q") && D.getElementById("acc-reg-q").value === "zeno", "cercando, i filtri restano e la lista si ridisegna");
+  scrivi(D.getElementById("acc-reg-q"), "");
+
   /* ---- paginazione ---- */
   D.getElementById("acc-reg-altre").click();
   ok(righe().length === 100, "'Mostra altre' aggiunge 50 righe (" + righe().length + ")");

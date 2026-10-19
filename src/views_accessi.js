@@ -502,7 +502,7 @@ function rigaReg(x) {
    si vedono (schedine), per questo l'ordine si sceglie anche dalla tendina. */
 function thOrd(k, lab) {
   const R = S.reg, on = R.ord === k;
-  return "<th data-acc-reg-ord='" + k + "' style='cursor:pointer;user-select:none;white-space:nowrap'"
+  return "<th class='acc-th' data-acc-reg-ord='" + k + "'"
     + " title='Ordina per " + esc(lab.toLowerCase()) + "'>" + esc(lab) + " <span style='color:"
     + (on ? "var(--acc)" : "var(--tx3)") + "'>" + (on ? (R.dir < 0 ? "▼" : "▲") : "↕") + "</span></th>";
 }
@@ -513,7 +513,7 @@ function regBarra(righe) {
   const opt = (v, lab, sel) => "<option value='" + esc(v) + "'" + (sel ? " selected" : "") + ">" + esc(lab) + "</option>";
   const tipi = [...conta(x => x.entita)].sort((a, b) => b[1] - a[1]);
   const chi = [...conta(x => x.chi)].sort((a, b) => piega(a[0]) < piega(b[0]) ? -1 : 1);
-  return "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px'>"
+  return "<div class='acc-reg-fisso'><div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px'>"
     + "<input type='text' id='acc-reg-q' autocomplete='off' spellcheck='false' value='" + esc(R.q) + "'"
     + " placeholder='Cerca: persona, scheda, prodotto, valore, data…' aria-label='Cerca nel registro'"
     + " style='flex:1 1 260px;min-width:0'>"
@@ -524,7 +524,7 @@ function regBarra(righe) {
     + "<select id='acc-reg-ord' aria-label='Ordine'>"
     + ORDINI.map(o => opt(o.v, o.lab, o.v === R.ord + ":" + R.dir)).join("") + "</select>"
     + "<button class='btn' id='acc-reg-agg' title='Rileggi il registro dal server'>↻ Aggiorna</button>"
-    + "</div>";
+    + "</div></div>";
 }
 
 function regCorpo() {
@@ -538,8 +538,10 @@ function regCorpo() {
     + "</div>";
   if (!vis.length) return h + "<div style='padding:14px 0;color:var(--tx3)'>Nessuna modifica corrisponde alla ricerca.</div>";
   const pag = vis.slice(0, R.mostra);
-  h += "<div class='tw'><table class='rsp'><thead><tr>" + thOrd("quando", "Quando") + thOrd("chi", "Chi")
-    + thOrd("cosa", "Cosa") + "<th style='text-align:left'>Che cosa è cambiato</th></tr></thead><tbody>"
+  /* D-153: la lista scorre DA SOLA (`.acc-lista`, altezza fissata in CSS), con l'intestazione ferma in cima al
+     suo riquadro; filtri e conteggio stanno fuori e non si muovono. views1.js non la tocca (`data-scroll-proprio`). */
+  h += "<div class='tw acc-lista' data-scroll-proprio><table class='rsp'><thead><tr>" + thOrd("quando", "Quando") + thOrd("chi", "Chi")
+    + thOrd("cosa", "Cosa") + "<th>Che cosa è cambiato</th></tr></thead><tbody>"
     + pag.map(rigaReg).join("") + "</tbody></table></div>";
   const resto = vis.length - pag.length;
   if (resto > 0) h += "<div style='margin-top:10px'><button class='btn' id='acc-reg-altre'>Mostra altre "
@@ -562,12 +564,16 @@ function registro() {
   return h + regBarra(r) + "<div id='acc-reg-corpo'>" + regCorpo() + "</div></div>";
 }
 
-/* Ridisegna solo l'elenco: il campo di ricerca resta quello di prima, col cursore dentro. */
-function ridisegnaReg() {
+/* Ridisegna solo l'elenco: il campo di ricerca resta quello di prima, col cursore dentro. Con `tieni` la lista
+   resta dov'era (caricare altre righe non deve riportarla in cima); cambiando ricerca, filtro o ordine riparte da su. */
+function ridisegnaReg(tieni) {
   const c = document.getElementById("acc-reg-corpo");
   if (!c) return dipingi();
+  const l = c.querySelector(".acc-lista"), y = tieni && l ? l.scrollTop : 0;
   c.innerHTML = regCorpo();
   agganciaCorpoReg();
+  const n = c.querySelector(".acc-lista");
+  if (n && y) n.scrollTop = y;
 }
 function agganciaRegistro() {
   const R = S.reg;
@@ -597,7 +603,15 @@ function agganciaCorpoReg() {
     ridisegnaReg();
   });
   const altre = document.getElementById("acc-reg-altre");
-  if (altre) altre.onclick = () => { R.mostra += REG_PAGINA; ridisegnaReg(); };
+  if (altre) altre.onclick = () => { R.mostra += REG_PAGINA; ridisegnaReg(true); };
+  /* arrivati in fondo alla lista le altre righe si caricano da sole: dentro un riquadro che scorre da solo il
+     bottone «Mostra altre» sarebbe da cercare sotto */
+  const lista = c.querySelector(".acc-lista");
+  if (lista) lista.onscroll = () => {
+    if (lista.scrollTop + lista.clientHeight < lista.scrollHeight - 80) return;
+    const a = document.getElementById("acc-reg-altre");
+    if (a) { R.mostra += REG_PAGINA; ridisegnaReg(true); }
+  };
   const azz = document.getElementById("acc-reg-azzera");
   if (azz) azz.onclick = () => { R.q = ""; R.tipo = ""; R.chi = ""; R.mostra = REG_PAGINA; dipingi(); };
 }

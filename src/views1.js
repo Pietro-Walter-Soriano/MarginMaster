@@ -154,7 +154,9 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
     /* 1. misure di larghezza: la tabella sta nella sua colonna? */
     const tab = [];
     for (const t of qui.querySelectorAll("table.rsp")) {
-      if (!t.tHead || !visibile(t)) continue;
+      /* una tabella dentro un riquadro che scorre da solo (`data-scroll-proprio`, il registro di Accessi) tiene ferma
+         la sua intestazione per conto suo, rispetto al riquadro e non alla finestra */
+      if (!t.tHead || !visibile(t) || t.closest("[data-scroll-proprio]")) continue;
       /* Tabella che sta nella sua larghezza (06/10): lo scorrimento laterale non serve, `.tw`
          torna `overflow:visible` e l'intestazione e' `sticky` vera, mossa dal browser senza
          il frame di ritardo del translateY (che "laggava"). Il translateY resta solo per le
