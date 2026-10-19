@@ -1165,7 +1165,10 @@ function proposte() {
   const tutti = cercaProdotti(q, 0, true), soglia = sogliaRecente();
   const rec = tutti.filter(s => s.ultD >= soglia);
   S.cerca.vecchi = tutti.length - rec.length;
-  const prod = rec.slice(0, SUG_MAX).map(s => ({ tipo: "acq", s }));
+  const vecchi = tutti.filter(s => s.ultD < soglia);
+  /* con il clic su «N prodotti più vecchi» (S.cerca.vecchiSi) i datati si aggiungono in coda, e si scelgono come gli altri */
+  const prod = rec.slice(0, SUG_MAX).map(s => ({ tipo: "acq", s }))
+    .concat(S.cerca.vecchiSi ? vecchi.slice(0, SUG_MAX).map(s => ({ tipo: "acq", s, datato: true })) : []);
   return dis.concat(prod).concat([{ tipo: "man", nome: q }]);
 }
 function dipingiSug() {
@@ -1196,8 +1199,9 @@ function dipingiSug() {
         + "<span class='fc-opt-p'>" + (c.unita == null ? "—" : eurU(c.unita, umResa(x.d))) + "</span></div>";
     } else if (x.tipo === "acq") {
       const s = x.s, px = prezzoDi(s, s.umUlt);
-      h += "<div class='fc-opt" + on + "' role='option' data-opt='" + i + "'><span><b>" + esc(s.desc) + "</b>"
+      h += "<div class='fc-opt" + on + (x.datato ? " fc-datato" : "") + "' role='option' data-opt='" + i + "'><span><b>" + esc(s.desc) + "</b>"
         + "<span class='fc-sub'>" + esc(s.forn) + (s.grp || s.sub ? " · " + esc(s.grp || s.sub) : "")
+        + (x.datato ? " · ultimo acquisto " + esc(dIT(s.ultD)) : "")
         + (A_PESO(s.umUlt) ? "" : " · a " + esc(umTxt(s.umUlt)) + " senza peso: a grammi non si conta ancora") + "</span></span>"
         + "<span class='fc-opt-p'>" + (px ? eurU(px.p, s.umUlt) + "<span class='fc-sub'>" + esc(dIT(px.d)) + "</span>" : "—") + "</span></div>";
     } else {
@@ -1205,8 +1209,13 @@ function dipingiSug() {
     }
   });
   if (!nAcq) h = "<div class='fc-sub' style='padding:8px 10px'>Nessun prodotto arrivato negli ultimi " + GG_RECENTE + " giorni corrisponde.</div>" + h;
-  if (S.cerca.vecchi) h += "<div class='fc-sub fc-vecchi'>" + M.num(S.cerca.vecchi) + (S.cerca.vecchi === 1 ? " prodotto" : " prodotti")
-    + " con acquisti più vecchi di " + GG_RECENTE + " giorni non " + (S.cerca.vecchi === 1 ? "è mostrato" : "sono mostrati") + ".</div>";
+  if (S.cerca.vecchi) {
+    const n = S.cerca.vecchi, uno = n === 1;
+    /* la riga si clicca (data-fc): mostra i datati in lista, o li nasconde di nuovo */
+    h += "<div class='fc-vecchi' role='button' tabindex='-1' data-fc='" + (S.cerca.vecchiSi ? "nascondi-vecchi" : "mostra-vecchi") + "'>"
+      + (S.cerca.vecchiSi ? "Nascondi i prodotti con acquisti più vecchi di " + GG_RECENTE + " giorni"
+        : "Mostra " + M.num(n) + (uno ? " prodotto" : " prodotti") + " con acquisti più vecchi di " + GG_RECENTE + " giorni") + "</div>";
+  }
   box.hidden = false;
   box.innerHTML = h;
   const on = box.querySelector(".fc-opt.on");
@@ -1374,6 +1383,10 @@ function aggancia(root) {
     else if (az === "usa" && ed && ed.righe[i]) {
       const s = indice().per.get(b.dataset.k);
       if (s) { S.cerca.per = i; scegli({ tipo: "acq", s }); }
+    } else if (az === "mostra-vecchi" || az === "nascondi-vecchi") {
+      S.cerca.vecchiSi = az === "mostra-vecchi"; S.cerca.aperto = true; S.cerca.ev = 0;
+      dipingiSug();
+      const inp = el("fc-cerca"); if (inp) inp.focus();
     } else if (az === "rincari-tutti") { S.rincariTutti = !S.rincariTutti; dipingiRincari();
     } else if ((az === "prezzo-man" || az === "prezzo-auto") && ed && ed.righe[i] && ed.righe[i].t === "acq") {
       const rg = ed.righe[i];
@@ -1462,7 +1475,7 @@ function aggancia(root) {
     /* il clic su una proposta arriva dopo il blur: si chiude un attimo dopo */
     setTimeout(() => { if (document.activeElement !== el("fc-cerca")) { S.cerca.aperto = false; dipingiSug(); } }, 150);
   });
-  root.addEventListener("mousedown", e => { if (e.target.closest(".fc-opt")) e.preventDefault(); });
+  root.addEventListener("mousedown", e => { if (e.target.closest(".fc-opt, .fc-vecchi")) e.preventDefault(); });
   root.addEventListener("input", e => {
     const t = e.target, ed = S.ed;
     if (t.id === "fc-q") { S.q = t.value; S.chiusiQ = new Set(); dipingiLista(); dipingiArchivio(); return; }

@@ -564,6 +564,27 @@ async function provaVista(DB) {
     ok(!F.cercaProdotti(q).some(x => x.k === vecchioP.k) && F.cercaProdotti(q, 0, true).some(x => x.k === vecchioP.k),
       "un prodotto non comprato da piu' di 30 giorni non e' proposto («" + vecchioP.desc + "»), ma esiste per chi lo ha gia' in distinta");
   } else ok(true, "(nessun prodotto piu' vecchio di 30 giorni nei dati sintetici)");
+  /* D-149 · «N prodotti più vecchi di 30 giorni»: la riga si clicca, i datati compaiono e si scelgono */
+  if (vecchioP) {
+    const q = vecchioP.desc.split(/\s+/)[0];
+    scrivi($("#fc-cerca"), q);
+    $("#fc-cerca").dispatchEvent(new w.FocusEvent("focusin", { bubbles: true }));
+    const riga = $("#fc-sug [data-fc='mostra-vecchi']");
+    ok(!!riga && /più vecchi di 30 giorni/.test(txt(riga)) && !/ultimo acquisto/.test(txt($("#fc-sug"))), "la riga «N prodotti più vecchi» e' cliccabile, e prima del clic i datati non ci sono");
+    riga.click();
+    ok(/ultimo acquisto \d\d\/\d\d\/\d{4}/.test(txt($("#fc-sug"))) && !!$("#fc-sug .fc-datato") && !!$("#fc-sug [data-fc='nascondi-vecchi']"),
+      "dopo il clic i prodotti datati sono in lista, con la data dell'ultimo acquisto, e c'e' «Nascondi»");
+    const dat = $$("#fc-sug .fc-opt").findIndex(o => o.classList.contains("fc-datato"));
+    const prima = F.stato().ed.righe.length;
+    $$("#fc-sug .fc-opt")[dat].click();
+    await attendi(40);
+    const nuova = F.stato().ed.righe[F.stato().ed.righe.length - 1];
+    ok(F.stato().ed.righe.length === prima + 1 && nuova.t === "acq" && F.cercaProdotti(q, 0, true).some(x => x.forn === nuova.forn && x.desc === nuova.desc),
+      "un prodotto datato si sceglie come gli altri: entra in distinta col suo ultimo prezzo di fattura");
+    $("[data-fc='togli'][data-r='" + prima + "']").click();
+    await attendi(40);
+  } else ok(true, "(nessun prodotto datato nei dati sintetici)");
+  scrivi($("#fc-cerca"), "");
   /* D-149 · il prezzo di fattura si corregge a mano, e si torna indietro */
   const r0c = F.calcola(F.stato().ed).righe[0];
   $("[data-fc='prezzo-man'][data-r='0']").click();
