@@ -107,6 +107,8 @@ function posta(corpo, esito) {
 
 /* ------------------------------------------------------------------ disegno */
 const NOMI_LIV = { 1: "Livello 1 · dirigente", 2: "Livello 2", 3: "Livello 3" };
+/* nelle tendine strette della tabella Utenti (D-152): lo spazio e' il vincolo */
+const NOMI_LIV_BREVI = { 1: "1 · dirigente", 2: "2", 3: "3" };
 
 function contenuto() {
   let h = "<div class='sh'>Accessi<span class='mod'>solo livello 1</span></div>"
@@ -147,43 +149,47 @@ function tabellaUtenti(d, io) {
   }
   const dis = S.occupato ? " disabled" : "";
   const env = io.fonte === "env";
-  h += "<div class='card'><div class='tw'><table class='rsp'><thead><tr>"
+  /* D-152. La tabella sta nella larghezza dello schermo, senza scorrere di lato: il nome e l'utente vanno a capo
+     dove serve (`.acc-ut`, in cruscotto.html), l'ultimo accesso e l'ultima modifica sono una cella sola a due
+     righe, lo stato e' un pallino colorato con la parola per esteso solo per gli utenti disattivati, la
+     password e' una riga con l'occhio, e le azioni sono tre pulsanti piccoli. */
+  h += "<div class='card'><table class='rsp acc-ut'><thead><tr>"
     + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
-    + "<th>Livello</th><th>Stato</th><th>Ultimo accesso</th><th>Ultima modifica</th><th></th>"
+    + "<th>Livello</th><th>Stato</th><th>Accesso e modifica</th><th></th>"
     + "</tr></thead><tbody>";
   for (const u of ut) {
     const io_ = io.fonte === "db" && u.username === io.utente;
     const liv = "<select data-acc-liv='" + esc(u.username) + "'" + dis
       + (io_ ? " disabled title='Non puoi cambiare il tuo livello'" : "") + ">"
       + [1, 2, 3].map(l => "<option value='" + l + "'" + (u.livello === l ? " selected" : "") + ">"
-        + esc(NOMI_LIV[l]) + "</option>").join("") + "</select>";
+        + esc(NOMI_LIV_BREVI[l]) + "</option>").join("") + "</select>";
     const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivato</span>";
     const nPers = Object.keys(u.personali || {}).length;
-    const azioni = "<span style='display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end'>"
+    const azioni = "<span class='acc-az'>"
       + "<button class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + ">Modifica</button>"
       + (u.livello === 1 ? "" : "<button class='btn' data-acc-pp='" + esc(u.username) + "'" + dis
         + (S.perm === u.username ? " style='border-color:var(--acc)'" : "")
         + " title='Permessi di questa persona, sopra quelli del suo livello'>Permessi"
-        + (nPers ? " <span class='pill a'>" + nPers + " personali</span>" : "") + "</button>")
+        + (nPers ? " <span class='pill a'>" + nPers + "</span>" : "") + "</button>")
       + (io_ ? "" : "<button class='btn' data-acc-att='" + esc(u.username) + "' data-v='" + (u.attivo ? "0" : "1")
         + "'" + dis + ">" + (u.attivo ? "Disattiva" : "Riattiva") + "</button>")
       + "</span>";
+    /* Chi ha toccato per ultimo questo account (D-074). `aggiornato_da` e' vuoto sugli
+       account creati prima che la colonna esistesse: si dice, non si inventa. */
+    const quando = "<div title='Ultimo accesso'><span class='acc-et'>entrato</span> "
+      + (u.ultimo_accesso ? esc(dtIT(String(u.ultimo_accesso))) : "mai") + "</div>"
+      + "<div class='sm' title='Ultima modifica dell’account'><span class='acc-et'>modificato</span> "
+      + (u.aggiornato_da ? esc(u.aggiornato_da) + (u.aggiornato ? " · " + esc(dtIT(String(u.aggiornato))) : "") : "—") + "</div>";
     h += "<tr" + (u.attivo ? "" : " style='opacity:.6'") + ">"
       + "<td data-lab=''>" + esc(u.nome) + (io_ ? " <span class='mod'>sei tu</span>" : "") + "</td>"
       + "<td data-lab='Utente'><span class='mono'>" + esc(u.username) + "</span></td>"
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
       + "<td data-lab='Stato'>" + stato + "</td>"
-      + "<td data-lab='Ultimo accesso'>" + (u.ultimo_accesso ? esc(dtIT(String(u.ultimo_accesso))) : "mai") + "</td>"
-      /* Chi ha toccato per ultimo questo account (D-074). `aggiornato_da` e' vuoto sugli
-         account creati prima che la colonna esistesse: si dice, non si inventa. */
-      + "<td data-lab='Ultima modifica'>" + (u.aggiornato_da
-          ? esc(u.aggiornato_da) + "<div class='sm' style='color:var(--tx3)'>"
-            + esc(u.aggiornato ? dtIT(String(u.aggiornato)) : "") + "</div>"
-          : "<span style='color:var(--tx3)'>—</span>") + "</td>"
+      + "<td data-lab='Accesso e modifica'>" + quando + "</td>"
       + "<td data-lab=''>" + azioni + "</td></tr>";
   }
-  return h + "</tbody></table></div></div>" + schedaModifica(d, io) + schedaPermessi(d);
+  return h + "</tbody></table></div>" + schedaModifica(d, io) + schedaPermessi(d);
 }
 
 /* D-148: la flag-list di UNA persona. Ogni casella mostra cio' che vale per lei; cambiarla crea
@@ -241,10 +247,17 @@ function cellaPassword(u) {
     return "<span class='sm' style='color:var(--tx3)' title='Impostata prima che le password si potessero "
       + "rileggere, o con un segreto diverso: scrivine una nuova da Modifica'>non disponibile</span>";
   const aperta = !!S.vedi[u.username];
-  return "<span class='mono'>" + (aperta ? esc(u.password) : "••••••••") + "</span>"
-    + "<button class='btn' data-acc-vedi='" + esc(u.username) + "' style='margin-left:8px'>"
-    + (aperta ? "Nascondi" : "Mostra") + "</button>";
+  /* l'occhio (D-152): aperto = la password e' visibile, barrato = nascosta. Un solo tasto da 30 px al posto di «Mostra». */
+  return "<span class='acc-pw'><span class='mono'>" + (aperta ? esc(u.password) : "••••••••") + "</span>"
+    + "<button type='button' class='acc-occhio' data-acc-vedi='" + esc(u.username) + "' aria-pressed='" + (aperta ? "true" : "false") + "'"
+    + " aria-label='" + (aperta ? "Nascondi" : "Mostra") + " la password di " + esc(u.nome) + "' title='" + (aperta ? "Nascondi" : "Mostra") + " la password'>"
+    + (aperta ? OCCHIO_APERTO : OCCHIO_BARRATO) + "</button></span>";
 }
+const OCCHIO_APERTO = "<svg viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+  + "<path d='M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z'/><circle cx='12' cy='12' r='3'/></svg>";
+const OCCHIO_BARRATO = "<svg viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+  + "<path d='M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19'/>"
+  + "<path d='M14.12 14.12a3 3 0 1 1-4.24-4.24'/><line x1='1' y1='1' x2='23' y2='23'/></svg>";
 
 /* "Modifica": nome, utente e password di una persona, salvati insieme (tutto o niente, lato
    server). Per l'account di emergenza la password parte da quella attuale; per il LV1 del
@@ -458,30 +471,31 @@ function cellaQuando(q) {
     + (o || rel ? "<div class='sm' style='color:var(--tx3)'>" + esc(o) + (rel ? " · " + esc(g) : "") + "</div>" : "");
 }
 
-/* Una riga del registro. «Che cosa è cambiato» si legge campo per campo: il valore di prima
-   barrato, quello nuovo in grassetto. Un valore che prima non c'era non si barra: si scrive
-   solo quello nuovo. Una password resta mascherata dal server: qui si dice solo che e' cambiata. */
+/* Una riga del registro. «Che cosa è cambiato» si legge campo per campo (D-152): DOVE e COSA c'e' adesso,
+   «Ingredienti e dosi → IMPASTO 30 g, …», e basta. Il valore di prima non si mostra: Walter, 19/10, «solo la
+   nuova modifica, non mi interessa la vecchia» (una distinta con dieci ingredienti riempiva lo schermo con la
+   vecchia lista barrata). Il valore di prima resta nel registro, quindi la ricerca lo trova ancora (testoReg)
+   e nel tooltip del nuovo valore c'e' scritto quale era. Una password resta mascherata dal server: qui si dice
+   solo che e' cambiata. */
 function rigaReg(x) {
   const c = x.campi && typeof x.campi === "object" ? x.campi : {};
   const det = Object.keys(c).map(k => {
     const v = c[k] || {};
     const lab = "<span style='color:var(--tx3)'>" + esc(CAMPI_IT[k] || k) + "</span> ";
-    if (v.da === "***" && v.a === "***") return "<div style='margin:2px 0'>" + lab + "<b>cambiata</b></div>";
-    return "<div style='margin:2px 0'>" + lab
-      + (vuoto(v.da) ? "" : "<span style='color:var(--tx3);text-decoration:line-through'>" + valAudit(v.da, k) + "</span>"
-        + " <span style='color:var(--tx3)'>→</span> ")
-      + "<b>" + valAudit(v.a, k) + "</b></div>";
+    if (v.da === "***" && v.a === "***") return "<div class='acc-camp'>" + lab + "<span style='color:var(--tx3)'>→</span> <b>cambiata</b></div>";
+    const prima = vuoto(v.da) ? "" : " title='Prima: " + esc(Array.isArray(v.da) ? v.da.join(", ") : String(v.da)).slice(0, 400) + "'";
+    return "<div class='acc-camp'" + prima + ">" + lab + "<span style='color:var(--tx3)'>→</span> <b>" + valAudit(v.a, k) + "</b></div>";
   }).join("") || "<span style='color:var(--tx3)'>"
     + (x.azione === "crea" ? "voce nuova" : x.azione === "cancella" ? "voce eliminata" : "—") + "</span>";
   const az = AZ_PILL[x.azione];
   const pill = az ? "<span class='pill" + (az[1] ? " " + az[1] + "'" : "' style='background:var(--panel2);color:var(--tx2);"
     + "border:1px solid var(--line)'") + ">" + az[0] + "</span> " : esc(x.azione) + " · ";
-  return "<tr><td data-lab='Quando' style='white-space:nowrap;min-width:110px'>" + cellaQuando(x.quando) + "</td>"
+  return "<tr><td data-lab='Quando' class='acc-quando'>" + cellaQuando(x.quando) + "</td>"
     + "<td data-lab='Chi'>" + esc(x.chi) + (x.fonte === "env" ? " <span class='mod'>assistenza</span>" : "")
     + (x.livello ? "<div class='sm' style='color:var(--tx3)'>livello " + esc(x.livello) + "</div>" : "") + "</td>"
     + "<td data-lab='Cosa'>" + pill + esc(NOMI_ENT[x.entita] || x.entita)
     + (x.etichetta ? "<div style='margin-top:3px;font-weight:600'>" + esc(x.etichetta) + "</div>" : "") + "</td>"
-    + "<td data-lab='Che cosa è cambiato' style='font-size:14px;line-height:1.45;text-align:left'>" + det + "</td></tr>";
+    + "<td data-lab='Che cosa è cambiato' class='acc-cambio'>" + det + "</td></tr>";
 }
 
 /* Intestazione cliccabile: un clic ordina, il secondo inverte. Su telefono le intestazioni non

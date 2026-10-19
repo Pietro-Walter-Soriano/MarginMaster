@@ -912,8 +912,18 @@ async function modoLocale() {
       let sz = pg.D.getElementById("s-accessi");
       ok(conTh(sz, "Password") && !sz.textContent.includes(PW.anna2),
         "Accessi (emergenza): c'e' la colonna Password, e le password partono nascoste");
+      /* D-152 · l'occhio al posto del pulsante «Mostra», e una colonna sola per accesso e modifica */
+      const occ = sz.querySelector("[data-acc-vedi='anna.rossi']");
+      ok(occ && occ.classList.contains("acc-occhio") && !!occ.querySelector("svg") && !/Mostra|Nascondi/.test(occ.textContent)
+        && occ.getAttribute("aria-pressed") === "false" && /Mostra/.test(occ.getAttribute("aria-label")),
+        "la password si mostra con l'icona dell'occhio (barrato = nascosta), senza la parola «Mostra»; per chi non vede l'icona c'e' l'etichetta accessibile");
+      ok(conTh(sz, "Accesso e modifica") && !conTh(sz, "Ultimo accesso") && !conTh(sz, "Ultima modifica"),
+        "'Ultimo accesso' e 'Ultima modifica' sono una colonna sola a due righe: la tabella e' meno larga");
       sz.querySelector("[data-acc-vedi='anna.rossi']").click();
       ok(pg.D.getElementById("s-accessi").textContent.includes(PW.anna2), "Mostra rivela la password di Anna");
+      const occ2 = pg.D.querySelector("[data-acc-vedi='anna.rossi']");
+      ok(occ2.getAttribute("aria-pressed") === "true" && /Nascondi/.test(occ2.getAttribute("aria-label")) && occ2.title === "Nascondi la password",
+        "...e con la password visibile l'occhio e' aperto e dice «Nascondi»");
       pg.D.querySelector("#s-accessi [data-acc-mod='anna.rossi']").click();
       ok(pg.D.getElementById("acc-e-pw") && pg.D.getElementById("acc-e-pw").value === PW.anna2 && !pg.D.getElementById("acc-e-user").disabled,
         "Modifica (emergenza): la scheda parte con la password attuale, utente modificabile");

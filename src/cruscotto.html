@@ -706,6 +706,47 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .pv-verde{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
 .pv-wa{border-color:#25d366}
 
+/* ---------------------------------------------------------- ACCESSI (D-152)
+   Utenti e registro nella larghezza dello schermo: niente scorrimento laterale. Le celle vanno a capo (il
+   `nowrap` globale di `td` e' la causa dell'allungamento), il padding si stringe, e i pulsanti sono piccoli. */
+.acc-ut{table-layout:auto}
+.acc-ut th,.acc-ut td{white-space:normal;padding-left:8px;padding-right:8px;vertical-align:middle;line-height:1.35}
+.acc-ut th:first-child,.acc-ut td:first-child{padding-left:0;min-width:120px}
+.acc-ut th:last-child,.acc-ut td:last-child{padding-right:0}
+.acc-ut td{font-size:14px}
+.acc-ut select{max-width:116px;font-size:13.5px;padding:4px 6px}
+.acc-ut .btn{padding:4px 9px;font-size:13px}
+.acc-az{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.acc-et{color:var(--tx3);font-size:11.5px;text-transform:uppercase;letter-spacing:.4px}
+.acc-pw{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.acc-occhio{display:inline-flex;align-items:center;justify-content:center;width:30px;height:28px;padding:0;border:1px solid var(--line);
+  border-radius:7px;background:var(--panel2);color:var(--tx2);cursor:pointer}
+.acc-occhio:hover{border-color:var(--acc);color:var(--acc)}
+.acc-occhio[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+.acc-quando{white-space:nowrap;min-width:96px}
+.acc-cambio{font-size:14px;line-height:1.45;text-align:left;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.acc-camp{margin:2px 0;white-space:normal;overflow-wrap:anywhere}
+/* Sotto ~1140 px (e sopra la soglia delle schedine, 860) le colonne non starebbero piu': ogni utente diventa una
+   scheda a griglia, con l'etichetta sopra ogni valore. Nome e azioni occupano la riga intera. */
+@media(min-width:861px) and (max-width:1140px){
+  table.acc-ut thead{display:none}
+  table.acc-ut,table.acc-ut tbody{display:block}
+  table.acc-ut tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;padding:12px 0;
+    border-bottom:1px solid var(--line);align-items:start}
+  table.acc-ut tr:last-child{border-bottom:0}
+  table.acc-ut td,table.acc-ut td:first-child,table.acc-ut td:last-child{display:block;padding:0;border:0;text-align:left;
+    position:static;background:none;min-width:0}
+  table.acc-ut td::before{content:attr(data-lab);display:block;color:var(--tx3);font-size:11.5px;text-transform:uppercase;
+    letter-spacing:.4px;margin-bottom:2px}
+  table.acc-ut td[data-lab=""]::before{display:none}
+  table.acc-ut tbody tr:nth-child(even) td,table.acc-ut tbody tr:hover td{background:none!important}
+  table.acc-ut td:first-child{grid-column:1/-1;font-size:15.5px;font-weight:600}
+  table.acc-ut td:last-child{grid-column:1/-1}
+  table.acc-ut .acc-az{justify-content:flex-start}
+}
+#s-accessi .tw{overflow-x:visible}
+#s-accessi table.rsp td{white-space:normal}
+
 /* ---------------------------------------------------------- FATTURE (D-141)
    L'archivio: barra di ricerca, griglia di filtri, riquadri dei totali (cliccabili: filtrano lo
    stato), tabella che sotto gli 860px diventa schedine come tutte le altre (`table.rsp`). */

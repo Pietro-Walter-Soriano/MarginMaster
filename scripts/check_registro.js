@@ -32,6 +32,10 @@ const RIGHE = [
   { quando: iso(ora - 86400e3 * 9), chi: "anna.rossi", fonte: "db", livello: 3, azione: "modifica", entita: "preparazione",
     chiave: "41", etichetta: "Crema pasticcera", campi: { note: { da: "", a: "senza lattosio" }, allergeni: { da: ["uova"], a: ["uova", "latte"] } } },
 ];
+RIGHE.push({ quando: iso(ora - 86400e3 * 9.5), chi: "meduza", fonte: "db", livello: 1, azione: "modifica", entita: "distinta",
+  chiave: "distinta:7", etichetta: "Pizza porchetta e patate", campi: { composizione: {
+    da: "IMPASTO 30 g (scarto 30%) a 8 €/KG, PORCHETTA 90 g a 6 €/KG, MOZZARELLA 20 g (scarto 10%) a 7.1 €/KG, MANDORLE 10 g a 6 €/KG, CIP. CARAMELL 40 g a 6.5 €/KG, PATATA 50 g a 1 €/KG, maio",
+    a: "IMPASTO 30 g (scarto 30%) a 8 €/KG, PORCHETTA 90 g a 6 €/KG, MOZZARELLA 20 g (scarto 10%) a 7.1 €/KG, MANDORLE 10 g a 6 €/KG, PATATA 50 g a 1 €/KG" } } });
 /* 120 righe in piu' per la paginazione: stessa persona, stesso tipo. */
 for (let i = 0; i < 120; i++) RIGHE.push({ quando: iso(ora - 86400e3 * (10 + i)), chi: "zeno", fonte: "db", livello: 2,
   azione: "modifica", entita: "prezzi_base", chiave: "P" + i, etichetta: "Prodotto " + i, campi: { prezzo: { da: i, a: i + 1 } } });
@@ -68,20 +72,28 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   D.getElementById("acc-reg-t").click();
   await attendi(() => righe().length);
   ok(chiamate.some(c => c === "/api/audit?limite=500"), "aperto, chiede le ultime 500 modifiche (" + chiamate.filter(c => c.startsWith("/api/audit")).join(",") + ")");
-  ok(righe().length === 50, "una pagina da 50 righe, non 124 tutte insieme (" + righe().length + ")");
+  ok(righe().length === 50, "una pagina da 50 righe, non 125 tutte insieme (" + righe().length + ")");
 
   /* ---- leggibile ---- */
   const r0 = testo(righe()[0]);
   ok(/oggi/.test(r0) && /tony/.test(r0) && /modificato/.test(r0) && /MOZZARELLA FIORDILATTE/.test(r0),
     "la prima riga dice quando (oggi), chi, cosa e su quale voce: " + r0.slice(0, 120));
-  const del = righe()[0].querySelector("[style*='line-through']");
-  ok(del && del.textContent === "7,50 €" && righe()[0].querySelector("td:last-child b").textContent === "8,20 €",
-    "il prezzo di prima e' barrato, quello nuovo in grassetto, all'italiana: 7,50 € → 8,20 €");
+  /* D-152 · «dove → cosa c'e' adesso» e basta: il valore di prima non si mostra (Walter, 19/10: «solo la nuova modifica») */
+  ok(!righe()[0].querySelector("[style*='line-through']") && !/7,50/.test(testo(righe()[0])),
+    "il valore di prima non c'e' piu': niente barrato, niente 7,50 €");
+  ok(/Prezzo → 8,20 €/.test(testo(righe()[0])) && righe()[0].querySelector("td:last-child b").textContent === "8,20 €",
+    "resta dove (Prezzo) + freccia + il valore nuovo in grassetto, all'italiana: Prezzo → 8,20 €");
+  ok(/Prima: 7.5/.test(righe()[0].querySelector(".acc-camp").getAttribute("title")),
+    "...e il valore di prima sta nel suggerimento al passaggio del mouse, non a vista");
   const r1 = testo(righe()[1]);
-  ok(/Password cambiata/.test(r1) && !/\*\*\*/.test(r1) && /assistenza/.test(r1),
-    "la password dice solo 'cambiata', mai il valore; l'account di emergenza e' segnato come assistenza");
+  ok(/Password → cambiata/.test(r1) && !/\*\*\*/.test(r1) && /assistenza/.test(r1),
+    "la password dice solo '→ cambiata', mai il valore; l'account di emergenza e' segnato come assistenza");
   const r3 = testo(righe()[3]);
-  ok(/Note senza lattosio/.test(r3) && !/\(vuoto\)/.test(r3), "un campo che prima era vuoto mostra solo il valore nuovo");
+  ok(/Note → senza lattosio/.test(r3) && !/\(vuoto\)/.test(r3), "un campo che prima era vuoto mostra solo il valore nuovo");
+  ok(!righe()[3].querySelector(".acc-camp[title]") || !/Prima: ,/.test(righe()[3].querySelector(".acc-camp[title]").getAttribute("title")),
+    "...e senza «Prima:» se prima non c'era niente");
+  /* la distinta con la lista lunga: solo la lista nuova, a capo dentro la cella */
+  ok(righe()[3].querySelector("td:last-child").classList.contains("acc-cambio"), "la cella 'Che cosa è cambiato' va a capo (classe acc-cambio), non allarga la tabella");
   ok(/creato/.test(testo(righe()[2])) && /voce nuova/.test(testo(righe()[2])), "una creazione senza campi dice 'voce nuova'");
 
   /* ---- ricerca ---- */
@@ -90,11 +102,17 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   scrivi(q, "ragu");
   ok(righe().length === 1 && /Ragù di polpo/.test(testo(righe()[0])), "cercare 'ragu' (senza accento) trova 'Ragù di polpo'");
   ok(D.activeElement === D.getElementById("acc-reg-q"), "mentre si scrive il cursore resta nel campo di ricerca");
-  ok(/1 di 124 modifiche/.test(sez.textContent), "il conteggio dice quante righe su quante");
+  ok(/1 di 125 modifiche/.test(sez.textContent), "il conteggio dice quante righe su quante");
   scrivi(q, "anna lattosio");
   ok(righe().length === 1 && /Crema pasticcera/.test(testo(righe()[0])), "piu' parole = tutte presenti: 'anna lattosio' → Crema pasticcera");
   scrivi(q, "senza lattosio uova");
   ok(righe().length === 1, "si cerca anche nei valori di prima e di dopo");
+  scrivi(q, "cip caramell");
+  ok(righe().length === 1 && /Pizza porchetta/.test(testo(righe()[0])) && !/CIP\. CARAMELL/.test(testo(righe()[0])),
+    "la ricerca trova ancora il valore di PRIMA (CIP. CARAMELL), anche se la riga non lo mostra piu'");
+  const rl = righe()[0].querySelector(".acc-camp");
+  ok(/^Ingredienti e dosi → IMPASTO 30 g/.test(rl.textContent) && !/maio/.test(rl.textContent) && /Prima: IMPASTO/.test(rl.getAttribute("title")),
+    "distinta: «Ingredienti e dosi → IMPASTO 30 g, …» solo la lista nuova; quella vecchia (con «maio») non compare, e' nel suggerimento");
   scrivi(q, "nessunacorrispondenza");
   ok(!righe().length && /Nessuna modifica corrisponde/.test(sez.textContent), "nessun risultato: lo dice");
   D.getElementById("acc-reg-azzera").click();
@@ -129,7 +147,7 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   D.getElementById("acc-reg-altre").click();
   ok(righe().length === 100, "'Mostra altre' aggiunge 50 righe (" + righe().length + ")");
   D.getElementById("acc-reg-altre").click();
-  ok(righe().length === 124 && !D.getElementById("acc-reg-altre"), "all'ultima pagina il bottone sparisce");
+  ok(righe().length === 125 && !D.getElementById("acc-reg-altre"), "all'ultima pagina il bottone sparisce");
 
   /* ---- escape ---- */
   RIGHE.unshift({ quando: iso(ora), chi: "x'><img src=x onerror=alert(1)>", fonte: "db", livello: 2, azione: "modifica",

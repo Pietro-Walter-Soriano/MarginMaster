@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (151 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (152 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-19)
+- **D-152 Accessi:** registro = solo «dove → valore nuovo» (il vecchio solo nel tooltip e nella ricerca); Utenti con l'occhio al posto di «Mostra», «Accesso e modifica» in una colonna, tutto nella larghezza dello schermo (a 861–1140 px ogni utente è una scheda).
 - **D-151 Food cost, grafico:** SVG a gradini con un pallino per ogni giorno in cui un prezzo di fattura ha cambiato il costo; al passaggio/clic/tocco/tastiera la % di quel giorno (e cosa è cambiato); elenco «Le N variazioni» per chi non usa il mouse.
 - **D-150 Fatture:** cercando un articolo, etichetta gialla col percorso (macro › categoria › sottocategoria › gruppo) e, aprendo la fattura dal fornitore, le righe trovate evidenziate di giallo (`/api/fattura?evid=…&cerca=…`).
 - **D-149 Food cost:** prezzo di fattura modificabile a mano per riga («modifica prezzo» / «torna all'ultima fattura»); ricerca ingredienti letterale e solo riferimenti arrivati negli ultimi 30 gg; **scarto sul netto** (lordo = netto × (1+scarto%): la Margherita del foglio ora 1,69 €); «Rincari nel periodo» (elenco) e «Andamento nel periodo» + incassi (distinta), tutto dalle fatture. ⚠️ Manca: alert del mattino su Telegram, vendite per piatto (POS).
