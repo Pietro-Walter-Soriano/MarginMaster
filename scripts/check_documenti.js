@@ -106,6 +106,15 @@ const H = require(path.join(ROOT, "api", "_lib", "fattura_html.js"));
   ok((pg.match(/<script/g) || []).length === 1 && pg.includes("<script nonce='N0NCE'>"), "l'unico script della pagina e' il nostro, col nonce");
   ok((pg.match(/class='evid'/g) || []).length === 1 && pg.includes("Evidenziata la riga"),
     "evidenziazione: una riga, trovata senza badare a maiuscole e spazi");
+  /* D-150 · le parole cercate evidenziano le righe che le contengono, anche a meta' parola; piu' righe esatte con evid ripetuto */
+  const pc = H.pagina({ doc, sdi: "1", cerca: "OLI", nonce: "x", allegati: [] });
+  ok((pc.match(/class='evid'/g) || []).length === 1 && /Evidenziata la riga che contiene «OLI»/.test(pc), "cerca «oli»: evidenzia la riga dell'olio, a meta' parola, e lo dice");
+  const pc2 = H.pagina({ doc, sdi: "1", cerca: "olio rossi", nonce: "x", allegati: [] });
+  ok((pc2.match(/class='evid'/g) || []).length === 1, "cerca «olio rossi»: la parola che non e' in nessuna riga (il fornitore) non toglie la riga dell'olio");
+  const pc3 = H.pagina({ doc, sdi: "1", cerca: "zzz", nonce: "x", allegati: [] });
+  ok(!pc3.includes("class='evid'") && !pc3.includes("Nessuna riga"), "cerca una parola che non c'e' (di solito un fornitore): niente evidenziato e nessun avviso");
+  const pm = H.pagina({ doc, sdi: "1", evid: ["OLIO D'OLIVA EXTRAVERGINE", "<script>alert(1)</script> \"virgolette\""], nonce: "x", allegati: [] });
+  ok((pm.match(/class='evid'/g) || []).length === 2, "evid ripetuto: due righe esatte evidenziate insieme");
   const pg2 = H.pagina({ doc, sdi: "1", evid: "PRODOTTO CHE NON C'E'", nonce: "x", allegati: [] });
   ok(!pg2.includes("class='evid'") && pg2.includes("Nessuna riga con la descrizione"), "riga non trovata: lo dice, non evidenzia a caso");
   const pg3 = H.pagina({ doc, sdi: "1", nonce: "x", allegati: [{ nome: "cortesia.pdf", byte: 204800 }] });

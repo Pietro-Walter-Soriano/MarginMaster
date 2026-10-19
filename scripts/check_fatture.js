@@ -181,8 +181,8 @@ function apriDom(opz) {
     DATA.meta.periodo.a = oggi;
     /* le righe del payload per la ricerca nei prodotti e il filtro per categoria */
     DATA.acquisti.push({ numero: "FT/12", data: "2026-09-30", idSdi: "A1", fornitore: "PESCHERIA ROSSI SRL", totale: 100,
-      righe: [{ prodotto: "POLPO VERACE T4", categoria: "Pesce", unita: "KG", qty: 5, prezzo_unitario: 12, totale: 60 },
-        { prodotto: "SEPPIE PULITE", categoria: "Pesce", unita: "KG", qty: 4, prezzo_unitario: 10, totale: 40 }] });
+      righe: [{ prodotto: "POLPO VERACE T4", descrizione: "POLPO VERACE T4", categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo: "Polpo", unita: "KG", qty: 5, prezzo_unitario: 12, totale: 60 },
+        { prodotto: "SEPPIE PULITE", descrizione: "SEPPIE PULITE", categoria: "Pesce", sottocategoria: "Molluschi cefalopodi", gruppo: "Seppia", unita: "KG", qty: 4, prezzo_unitario: 10, totale: 40 }] });
     DATA.acquisti.push({ numero: "7", data: "2026-10-12", idSdi: "A4", fornitore: "CARTARIA LEUCI SAS", totale: 45,
       righe: [{ prodotto: "BICCHIERI 200CC", categoria: "Monouso", unita: "PZ", qty: 100, prezzo_unitario: 0.45, totale: 45 }] });
     return "var DATA = " + JSON.stringify(DATA) + ";\n";
@@ -307,6 +307,17 @@ async function provaVista() {
   scrivi($("#ft-max"), "500,00");
   ok(numeri().join() === "FT/12", "...fino a 500,00 € (virgola italiana)");
   scrivi($("#ft-min"), ""); scrivi($("#ft-max"), "");
+  /* D-150 · «polp»: la fattura col polpo si evidenzia, il percorso giallo dice dove sta, il clic apre la fattura con quella riga */
+  scrivi($("#ft-q"), "polp");
+  ok(numeri().join() === "FT/12" && righe()[0].classList.contains("ft-cat"), "cerco «polp»: la fattura col polpo e solo lei, evidenziata");
+  ok(/Pesce/.test(txt(righe()[0].querySelector(".ft-chip"))) && righe()[0].querySelectorAll(".ft-chip").length === 1,
+    "l'etichetta gialla dice il percorso di cio' che ho cercato (" + txt(righe()[0].querySelector(".ft-chip")) + ")");
+  const hr = righe()[0].querySelector("a.ft-forn").getAttribute("href");
+  ok(/evid=POLPO%20VERACE%20T4/.test(hr) && !/SEPPIE/.test(hr), "il clic sul fornitore apre la fattura con la riga del polpo da evidenziare, non le altre (" + hr + ")");
+  scrivi($("#ft-q"), "rossi");
+  const rFt = righe().find(tr => /FT\/12/.test(txt(tr)));
+  ok(!!rFt && !rFt.classList.contains("ft-cat") && !rFt.querySelector(".ft-chip") && !/evid=|cerca=/.test(rFt.querySelector("a.ft-forn").getAttribute("href")),
+    "cerco un fornitore («rossi»): la fattura di quel fornitore c'e' ma niente giallo e niente righe da evidenziare nel link");
   scrivi($("#ft-q"), "monouso");
   ok(numeri().join() === "7", "categoria dei prodotti cercata nella barra");
   ok(righe().length === 1 && righe()[0].classList.contains("ft-cat") && /Monouso/.test(txt(righe()[0].querySelector(".ft-chip"))), "la riga si evidenzia e mostra la categoria trovata");

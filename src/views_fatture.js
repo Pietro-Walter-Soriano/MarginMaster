@@ -19,9 +19,10 @@
  * l'archivio intero. Il periodo vale sulla data della fattura. Lo dice la riga ferma in alto, insieme
  * ai totali «Trovate» e «Da pagare» (restano in vista scorrendo l'elenco).
  *
- * CATEGORIE. Non c'e' un filtro a tendina: categoria, sottocategoria e gruppo dei prodotti si cercano
- * nella barra di ricerca. La riga della fattura mostra le categorie dei suoi prodotti e, se la ricerca
- * le tocca, la riga e le categorie trovate si evidenziano.
+ * CATEGORIE E RIGHE (D-150). Non c'e' un filtro a tendina: prodotto, categoria, sottocategoria e gruppo
+ * si cercano nella barra. Se la ricerca tocca un ARTICOLO (non il fornitore), la riga della fattura si
+ * evidenzia e sotto il fornitore compare il percorso giallo di cio' che e' stato trovato (macro > categoria
+ * > sottocategoria > gruppo); il clic sul fornitore apre la fattura con le righe trovate evidenziate di giallo.
  *
  * NOTE DI CREDITO. Il netto a pagare si mostra col segno del credito (meno), cosi' le somme sono
  * debiti veri verso i fornitori; al posto di «da pagare / pagata» dicono «da compensare /
@@ -119,8 +120,8 @@ function impostaPag(x, pag, oggi) {
   x.scaduta = !x.pag && !x.nc && !!x.sc && x.sc < (oggi || (S.srv.dati && S.srv.dati.oggi) || "");
 }
 
-/* Le righe del payload per fattura: descrizioni e categorie dei prodotti, per la ricerca. Di ogni
-   categoria si tengono anche macro, sottocategorie e gruppi, cosi' la barra li trova tutti. */
+/* Le righe del payload per fattura: ogni riga con la sua descrizione e il percorso macro › categoria ›
+   sottocategoria › gruppo, per la ricerca e per l'evidenziazione (D-150). */
 function indice() {
   const acq = D.acquisti || [];
   if (S.idx && S.idxDi === acq) return S.idx;
@@ -128,21 +129,15 @@ function indice() {
   for (const f of acq) {
     if (!f.idSdi) continue;
     let o = m.get(String(f.idSdi));
-    if (!o) m.set(String(f.idSdi), o = { cats: new Map(), testo: [] });
+    if (!o) m.set(String(f.idSdi), o = { righe: [], testo: "" });
     for (const r of f.righe || []) {
       const c = r.categoria || "Non classificato";
-      let d = o.cats.get(c);
-      if (!d) o.cats.set(c, d = { macro: M.macroDiCat(c), hay: new Set() });
-      d.hay.add(d.macro); d.hay.add(c);
-      if (r.sottocategoria) d.hay.add(r.sottocategoria);
-      if (r.gruppo) d.hay.add(r.gruppo);
-      o.testo.push(r.descrizione || r.prodotto || "");
+      const percorso = [M.macroDiCat(c), c, r.sottocategoria, r.gruppo].filter((v, i, a) => v && v !== "—" && a.indexOf(v) === i);
+      const desc = r.descrizione || r.prodotto || "";
+      o.righe.push({ desc, xml: r.descrizione || "", percorso, h: piega(desc + " " + percorso.join(" ")) });
     }
   }
-  for (const o of m.values()) {
-    for (const d of o.cats.values()) d.h = piega([...d.hay].join(" "));
-    o.testo = piega(o.testo.join(" ") + " " + [...o.cats.values()].map(d => d.h).join(" "));
-  }
+  for (const o of m.values()) o.testo = piega(o.righe.map(l => l.h).join(" "));
   S.idx = m; S.idxDi = acq;
   return m;
 }
@@ -333,14 +328,31 @@ function intestazione(k, lab) {
   return "<th data-lab='" + esc(lab) + "'><button type='button' class='ft-th" + (on ? " on" : "") + "' data-ft-ord='" + k + "'>"
     + esc(lab) + (on ? (S.ord.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
 }
-/* Le categorie dei prodotti di una fattura toccate dalla ricerca (una parola basta): la riga si evidenzia
-   e le mostra come etichette «macro › categoria». */
-function catTrovate(x, parole, I) {
+/* LE RIGHE TROVATE DALLA RICERCA (D-150). Le parole che toccano una riga della fattura (nella descrizione del
+   prodotto o nel suo percorso macro › categoria › sottocategoria › gruppo) sono «parole di articolo»; quelle
+   che toccano solo fornitore, numero o data no, e non evidenziano niente («rossi» da solo non colora righe).
+   Si prendono le righe che hanno tutte le parole di articolo, se nessuna le ha tutte quelle che ne hanno
+   almeno una. Servono a due cose: le etichette gialle sotto il fornitore (il percorso di ciò che si e'
+   cercato: «polp» -> FOOD › Pesce › Molluschi cefalopodi › Polpo) e le righe da evidenziare quando si
+   apre la fattura. */
+function righeTrovate(x, parole, I) {
   const ix = parole.length && I.get(x.s);
   if (!ix) return [];
-  const out = [];
-  for (const [c, d] of ix.cats) if (parole.some(w => d.h.includes(w))) out.push(d.macro === c ? c : d.macro + " › " + c);
-  return out;
+  const art = parole.filter(w => ix.righe.some(l => l.h.includes(w)));
+  if (!art.length) return [];
+  const tutte = ix.righe.filter(l => art.every(w => l.h.includes(w)));
+  return tutte.length ? tutte : ix.righe.filter(l => art.some(w => l.h.includes(w)));
+}
+/* Il link alla fattura col suo evidenziatore: le righe esatte se le conosciamo, altrimenti le parole cercate
+   (una fattura fuori dalla finestra del payload non ha righe qui, ma l'XML si, e il server le cerca). */
+function urlFatturaTrovate(x, trovate, I) {
+  const u = M.urlFattura(x.s);
+  const desc = [...new Set(trovate.map(l => l.xml).filter(Boolean))].slice(0, 12);
+  if (desc.length) return u + desc.map(d => "&evid=" + encodeURIComponent(d.slice(0, 300)).replace(/'/g, "%27")).join("");
+  /* fattura fuori dalla finestra del payload (le righe qui non ci sono): si passano al server le parole che
+     non sono gia' spiegate da fornitore, numero o data, e il server evidenzia le righe dell'XML che le contengono */
+  const q = I.get(x.s) ? "" : paroleQ().filter(w => !(x._h || "").includes(w)).join(" ");
+  return q ? u + "&cerca=" + encodeURIComponent(q.slice(0, 200)).replace(/'/g, "%27") : u;
 }
 function dipingiLista(ff) {
   const box = el("ft-lista"), R = S.srv.dati;
@@ -375,19 +387,21 @@ function dipingiLista(ff) {
     + "<th data-lab=''></th></tr>";
   const parole = paroleQ(), I = indice();
   const rows = vis.map(x => {
-    const ct = catTrovate(x, parole, I);
+    const tr = righeTrovate(x, parole, I);
+    const ct = [...new Set(tr.map(l => l.percorso.join(" › ")).filter(Boolean))];
     const diverso = x.to != null && x.ne != null && Math.abs(Math.abs(x.to) - Math.abs(x.ne)) >= 0.01;
     return "<tr class='" + (S.sel.has(x.s) ? "ft-on" : "") + (ct.length ? " ft-cat" : "") + "'>"
       + "<td data-lab='Fattura'><div class='ft-tit'>" + (puoSel ? "<input type='checkbox' data-ft-sel='" + esc(x.s) + "'" + (S.sel.has(x.s) ? " checked" : "") + ">" : "")
       /* il nome del fornitore apre la fattura (D-146): niente «📄 Apri» a parte, e il clic non filtra */
       + "<span>" + (x.doc
-        ? "<a class='ft-forn' href='" + esc(M.urlFattura(x.s)) + "' target='_blank' rel='noopener noreferrer'"
-          + " title='Apri la fattura originale (XML ricevuto via SdI) in una scheda nuova'>" + esc(x.f || "fornitore n/d") + "</a>"
+        ? "<a class='ft-forn' href='" + esc(urlFatturaTrovate(x, tr, I)) + "' target='_blank' rel='noopener noreferrer'"
+          + " title='Apri la fattura originale (XML ricevuto via SdI) in una scheda nuova" + (tr.length ? ", con le righe trovate evidenziate" : "") + "'>" + esc(x.f || "fornitore n/d") + "</a>"
         : "<span class='ft-forn ft-forn-no' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte'>"
           + esc(x.f || "fornitore n/d") + "</span>")
       + "<span class='sm'>n. " + esc(x.n || "—") + " · " + esc(tipoTxt(x.t)) + (x.nc ? " <span class='pill a'>NC</span>" : "")
       + (x.al ? " · 📎 " + x.al : "") + "</span>"
-      + (ct.length ? "<span class='ft-chips'>" + ct.map(c => "<span class='ft-chip'>" + esc(c) + "</span>").join("") + "</span>" : "")
+      + (ct.length ? "<span class='ft-chips'>" + ct.slice(0, 3).map(c => "<span class='ft-chip'>" + esc(c) + "</span>").join("")
+        + (ct.length > 3 ? "<span class='ft-chip'>+" + (ct.length - 3) + "</span>" : "") + "</span>" : "")
       + "</span></div></td>"
       + "<td data-lab='Data'>" + dIT(x.d) + (x.r && x.r !== x.d ? "<div class='sm'>ricevuta " + dIT(x.r) + "</div>" : "") + "</td>"
       + "<td data-lab='Imponibile'>" + M.eur(x.ims, 2) + "<div class='sm'>" + M.num(x.nr) + (x.nr === 1 ? " riga" : " righe") + "</div></td>"

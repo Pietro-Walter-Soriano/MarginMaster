@@ -59,11 +59,30 @@ function soggetto(et, s) {
     + "</div>";
 }
 
-function righe(f, evid) {
-  const e = norm(evid);
+/* Cosa evidenziare (D-150). `evid`: una descrizione o piu' (la riga esatta, come dal Confronto prezzi);
+   `cerca`: le parole di una ricerca, che evidenziano le righe la cui descrizione le contiene (anche a meta'
+   parola: «polp» trova POLPO). Con piu' parole prima le righe che le hanno tutte, se nessuna le ha tutte
+   quelle che ne hanno almeno una: una parola che non e' nella descrizione di nessuna riga (il fornitore, il
+   numero) non toglie nulla. */
+const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function evidenza(evid, cerca) {
+  const lista = (Array.isArray(evid) ? evid : evid ? [evid] : []).map(norm).filter(Boolean);
+  const parole = piega(cerca).split(/\s+/).filter(Boolean).slice(0, 8);
+  return { set: new Set(lista), parole, attiva: !!(lista.length || parole.length), testo: lista.length ? null : parole.join(" ") };
+}
+function righe(f, ev) {
+  const rr0 = f.righe || [];
+  const dp = rr0.map(r => piega(r.descrizione));
+  let flag = rr0.map((r, i) => ev.set.size > 0 && ev.set.has(norm(r.descrizione)));
+  if (ev.parole.length) {
+    const tutte = dp.map(d => ev.parole.every(w => d.includes(w)));
+    const alm = dp.map(d => ev.parole.some(w => d.includes(w)));
+    const pick = tutte.some(Boolean) ? tutte : alm;
+    flag = flag.map((v, i) => v || pick[i]);
+  }
   let trovate = 0;
-  const corpo = (f.righe || []).map(r => {
-    const si = !!e && norm(r.descrizione) === e;
+  const corpo = rr0.map((r, i) => {
+    const si = flag[i];
     if (si) trovate++;
     const sconti = (r.sconti || []).map(s => (s.tipo === "MG" ? "+" : "−")
       + (s.percentuale != null ? fmt(s.percentuale, 0, 4) + "%" : fine(s.importo))).join(" ");
@@ -130,9 +149,9 @@ function pagamenti(f) {
     + "</tbody></table>";
 }
 
-function documento(f, i, n, evid) {
+function documento(f, i, n, ev) {
   const tipo = TIPI[f.tipo_documento] || f.tipo_documento || "Documento";
-  const rr = righe(f, evid);
+  const rr = righe(f, ev);
   const resa = f.indirizzo_resa && f.indirizzo_resa.completo;
   return {
     trovate: rr.trovate,
@@ -162,7 +181,7 @@ const CSS = ":root{color-scheme:light}*{box-sizing:border-box}"
   + "th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;text-align:left;border-bottom:1.5px solid #111;padding:5px 6px}"
   + "td{border-bottom:1px solid #e5e7eb;padding:5px 6px;vertical-align:top}"
   + ".n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.sm{font-size:11px;color:#6b7280}"
-  + "tr.evid td{background:#fff3cd}"
+  + "tr.evid td{background:#ffe9a0}tr.evid td:first-child{box-shadow:inset 4px 0 0 #f59e0b}"
   + ".tot{margin-left:auto;width:auto;min-width:300px}.tot td{border:0;padding:3px 6px}.tot .fin td{border-top:1.5px solid #111;font-weight:700;font-size:14px}"
   + ".nota{background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:12px}"
   + ".doc+.doc{margin-top:28px;padding-top:18px;border-top:2px dashed #d1d5db}"
@@ -185,9 +204,10 @@ function guscio(titolo, corpo, nonce, barra) {
 
 /** La pagina della fattura. `doc` = FPA.parse(xml); `meta` = { data_ricezione }. */
 function pagina(o) {
-  const doc = o.doc, fatture = doc.fatture || [], sdi = String(o.sdi), evid = o.evid || "";
+  const doc = o.doc, fatture = doc.fatture || [], sdi = String(o.sdi);
+  const ev = evidenza(o.evid, o.cerca), evid = Array.isArray(o.evid) ? o.evid.filter(Boolean) : o.evid ? [o.evid] : [];
   const f0 = fatture[0] || {};
-  const parti = fatture.map((f, i) => documento(f, i, fatture.length, evid));
+  const parti = fatture.map((f, i) => documento(f, i, fatture.length, ev));
   const trovate = parti.reduce((s, p) => s + p.trovate, 0);
   const allegati = Array.isArray(o.allegati) ? o.allegati : [];
   const xmlUrl = "/api/fattura?sdi=" + encodeURIComponent(sdi) + "&formato=xml";
@@ -197,10 +217,14 @@ function pagina(o) {
     + "<a class='sec' href='" + esc(xmlUrl) + "'>" + (allegati.length ? "Scarica XML (allegati esclusi)" : "Scarica XML originale") + "</a>"
     + "<span>«Salva PDF» apre la stampa del browser: scegli <b>Salva come PDF</b>.</span></div>";
 
-  const avviso = evid
+  const cosa = evid.length ? evid.slice(0, 3).map(e => "«" + esc(e) + "»").join(", ") + (evid.length > 3 ? " e altre " + (evid.length - 3) : "")
+    : "«" + esc(String(o.cerca || "").trim()) + "»";
+  /* una ricerca per parole che non tocca nessuna riga e' di solito un fornitore: niente avviso. Una riga
+     chiesta per descrizione che manca, invece, si dice. */
+  const avviso = ev.attiva && (evid.length || trovate)
     ? "<div class='nota'>" + (trovate
-        ? "Evidenziat" + (trovate === 1 ? "a la riga" : "e le " + trovate + " righe") + " «" + esc(evid) + "»."
-        : "Nessuna riga con la descrizione «" + esc(evid) + "»: cercala nell'elenco qui sotto.") + "</div>"
+        ? "Evidenziat" + (trovate === 1 ? "a la riga" : "e le " + trovate + " righe") + (evid.length ? " " : " che contiene" + (trovate === 1 ? "" : "ngono") + " ") + cosa + "."
+        : "Nessuna riga con la descrizione " + cosa + ": cercala nell'elenco qui sotto.") + "</div>"
     : "";
   const alleg = allegati.length
     ? "<div class='nota'>Il fornitore ha allegato al file " + (allegati.length === 1 ? "un documento" : allegati.length + " documenti")

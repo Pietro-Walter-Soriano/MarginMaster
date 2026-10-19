@@ -1,6 +1,7 @@
 /* MEDUZA · /api/fattura — il documento originale di una fattura (D-075).
  *
- *   GET ?sdi=<idSdi>[&evid=<descrizione>]   pagina stampabile, impaginata dall'XML originale
+ *   GET ?sdi=<idSdi>[&evid=<descrizione>…][&cerca=<parole>]   pagina stampabile, impaginata dall'XML originale;
+ *        `evid` (anche ripetuto) evidenzia le righe con quella descrizione, `cerca` quelle che contengono le parole (D-150)
  *   GET ?sdi=<idSdi>&formato=xml             l'XML da scaricare (senza il contenuto degli allegati)
  *
  * PERCHE' NON SI CHIAMA ARUBA DA QUI. L'API ufficiale col PDF non e' attiva su questo
@@ -103,7 +104,10 @@ module.exports = async function fattura(req, res) {
   res.statusCode = 200;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   return res.end(req.method === "HEAD" ? undefined : H.pagina({
-    doc, sdi, evid: (u.searchParams.get("evid") || "").slice(0, 300), nonce,
+    doc, sdi, nonce,
+    /* evid ripetibile (le righe esatte), cerca = le parole di una ricerca (D-150) */
+    evid: u.searchParams.getAll("evid").slice(0, 20).map(e => e.slice(0, 300)),
+    cerca: (u.searchParams.get("cerca") || "").slice(0, 200),
     allegati: row.allegati, data_ricezione: row.data_ricezione,
   }));
 };
