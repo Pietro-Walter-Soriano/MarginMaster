@@ -382,7 +382,8 @@ const NOMI_ENT = {
   unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
-  pagamento: "Fattura pagata o da pagare",
+  pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto",
+  fattura_esclusa: "Fattura esclusa dai prezzi",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
@@ -403,6 +404,8 @@ const CAMPI_IT = {
   composizione: "Ingredienti e dosi", benchmark: "Benchmark del food cost (%)", attiva: "Attiva (fuori dall'archivio)",
   /* fatture (D-141): il segno «pagata» */
   pagamenti: "Fatture — segnare pagate", pagata: "Pagata",
+  /* fatture escluse dai prezzi (D-154) e prodotti spostati (D-144) */
+  esclusa: "Esclusa dai prezzi", motivo: "Motivo", classe: "Categoria",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };
 /* Etichetta e colore dell'azione: verde chi aggiunge, rosso chi toglie, neutro chi cambia. */

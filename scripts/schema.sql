@@ -246,6 +246,20 @@ CREATE TABLE IF NOT EXISTS classe_manuale (
   PRIMARY KEY (tenant_id, descrizione, fornitore)
 );
 
+-- FATTURA ESCLUSA DAI PREZZI (D-154): il cliente toglie una fattura dal calcolo dei prezzi (minimo, massimo,
+-- medio, benchmark, grafici, variazioni, food cost) perche' ha un «errore di prezzo». La fattura e' vera: la spesa
+-- e le quantita' restano nei totali. NON E' UNA CACHE: e' la scelta del cliente, non si rigenera dagli XML. Una riga
+-- = esclusa; togliere la riga la rimette. Nessuna FK verso `fattura` (e' cache e si riscrive dal Pi), come
+-- `fattura_pagamento`. `motivo` e' facoltativo.
+CREATE TABLE IF NOT EXISTS fattura_esclusa (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id_sdi      text        NOT NULL,
+  motivo      text,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id_sdi)
+);
+
 -- UNITA' DI MISURA ASSEGNATA A MANO (D-093): l'unita' delle righe che in fattura non ce
 -- l'hanno (UM vuota o «N/D»). NON E' UNA CACHE: e' la scelta del cliente, non si rigenera
 -- dagli XML. Una riga per (descrizione, fornitore) COME SCRITTI IN FATTURA, come

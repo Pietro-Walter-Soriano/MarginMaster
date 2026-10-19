@@ -1,10 +1,10 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (153 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (154 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-19)
-- **D-153 Registro modifiche:** intestazione 14,5 px ferma in cima alla lista; filtri in una fascia ferma sotto la barra del periodo; scorre solo la lista (carica le altre 50 righe arrivata in fondo).
-- **D-152 Accessi:** registro = solo «dove → valore nuovo» (il vecchio solo nel tooltip e nella ricerca); Utenti con l'occhio al posto di «Mostra», «Accesso e modifica» in una colonna, tutto nella larghezza dello schermo (a 861–1140 px ogni utente è una scheda).
+- **D-154 Articoli:** (1) **fatture escluse dai prezzi** (scheda articolo › «Fatture di questo articolo» › «Escludi» + motivo, «Rimetti» dall'elenco «Escluse dai prezzi»): la fattura non è più un prezzo (minimo, medio, benchmark, grafici, food cost) ma la spesa resta; tabella `fattura_esclusa`, permesso `prezzi_base`. (2) La **macro non ha più la quantità**. (3) Nel riquadro di macro e categoria il **confronto dei prezzi col periodo precedente** (paniere fisso, grafico a due linee in %, copertura sempre dichiarata). (4) **Matrioska**: sottocategoria nella sua cornice dentro la categoria. 🔴 **Sul Pi: `pull` + `sync.js --schema --url=…`** (tabella `fattura_esclusa`): finché non c'è il push si ferma al 4/5. Il notturno non la legge ancora (`alert_prezzi`).
+- **D-152/153 Accessi:** registro = solo «dove → valore nuovo», intestazione e filtri fermi, scorre solo la lista; Utenti con l'occhio, tutto nella larghezza dello schermo.
 - **D-151 Food cost, grafico:** SVG a gradini con un pallino per ogni giorno in cui un prezzo di fattura ha cambiato il costo; al passaggio/clic/tocco/tastiera la % di quel giorno (e cosa è cambiato); elenco «Le N variazioni» per chi non usa il mouse.
 - **D-150 Fatture:** cercando un articolo, etichetta gialla col percorso (macro › categoria › sottocategoria › gruppo) e, aprendo la fattura dal fornitore, le righe trovate evidenziate di giallo (`/api/fattura?evid=…&cerca=…`).
 - **D-149 Food cost:** prezzo di fattura modificabile a mano per riga («modifica prezzo» / «torna all'ultima fattura»); ricerca ingredienti letterale e solo riferimenti arrivati negli ultimi 30 gg; **scarto sul netto** (lordo = netto × (1+scarto%): la Margherita del foglio ora 1,69 €); «Rincari nel periodo» (elenco) e «Andamento nel periodo» + incassi (distinta), tutto dalle fatture. ⚠️ Manca: alert del mattino su Telegram, vendite per piatto (POS).
@@ -19,9 +19,7 @@
 - **D-139:** il pezzo singolo è «UNITÀ» (non il PZ della fattura): «24 unità per PZ»; «in fattura» + «misurato in»; voci di «Peso da scegliere» senza righe e spesa.
 - **D-137/138:** «Peso da scegliere» col periodo, prodotto → scheda, pesi in kg; cambiare periodo non chiude le tendine né sposta lo scroll.
 - **D-136:** il cibo si conta anche in PZ/LT (conteggi letti in descrizione, «PZ · 30 PZ per NR») o col peso scritto a mano (campo «A mano» in scheda e in «Peso da scegliere»; il «KG 🔒» non c'è più, resta l'avviso); «K2.5»/«2,5 K» = kg. Schema applicato dal Pi (`peso_manuale.a_unita`), online dal 14/10.
-- **D-135:** con la scheda aperta la barra del periodo sta sopra (`.mdz-scheda .perbar` z 9100) e si usa; pannello sotto `--sa-top`.
-- **D-134:** la scheda articolo resta aperta ai ridisegni (benchmark salvato/cancellato, periodo, unità): `MEDUZA_RIAPRI_SCHEDA` alla fine di `render()`; si chiude con ✕/Esc; benchmark vuoto = torna l'automatico.
-- **D-131…D-133:** scheda articolo a pannello pieno (riquadri prezzi, minimo cliccabile, grafico a scala di tempo); Benchmark stretto a due livelli.
+- **D-131…D-135:** scheda articolo a pannello pieno, resta aperta ai ridisegni (`MEDUZA_RIAPRI_SCHEDA`), si chiude con ✕/Esc; la barra del periodo sta sopra e si usa.
 - **D-129:** totali per categoria «•••» senza il permesso `totali_categorie` (LV2/LV3 di default); il singolo prodotto resta.
 - **D-128/D-130:** scheda abbattimento (abbattimento › scadenza, spunta per riga), etichetta -18 con «Data decongelamento» **a penna** (unica eccezione a D-105). **D-126/127:** divisione gestionali, pannello `data/divisione/` sul Pi (porta 8788).
 - **D-118…D-123 Food cost:** distinte come il foglio Excel, import da file, benchmark a mano.

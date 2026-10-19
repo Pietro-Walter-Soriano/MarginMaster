@@ -407,6 +407,8 @@ function dipingiLista(ff) {
         : "<span class='ft-forn ft-forn-no' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte'>"
           + esc(x.f || "fornitore n/d") + "</span>")
       + "<span class='sm'>n. " + esc(x.n || "—") + " · " + esc(tipoTxt(x.t)) + (x.nc ? " <span class='pill a'>NC</span>" : "")
+      + (M.fatturaEsclusa(x.s) !== null ? " <span class='pill a' title='" + esc("Esclusa dal calcolo dei prezzi" + (M.fatturaEsclusa(x.s) ? ": " + M.fatturaEsclusa(x.s) : "")
+        + ". La spesa resta nei totali; si rimette dalla scheda dell'articolo.") + "'>esclusa dai prezzi</span>" : "")
       + (x.al ? " · 📎 " + x.al : "") + "</span>"
       + (ct.length ? "<span class='ft-chips'>" + ct.slice(0, 3).map(c => "<span class='ft-chip'>" + esc(c) + "</span>").join("")
         + (ct.length > 3 ? "<span class='ft-chip'>+" + (ct.length - 3) + "</span>" : "") + "</span>" : "")

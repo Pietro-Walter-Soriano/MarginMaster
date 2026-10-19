@@ -192,6 +192,10 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       /* prodotti spostati a mano in un'altra categoria (D-144), letti da app.js `applicaClassi` */
       if (pb && Array.isArray(pb.classi_man)) window.CLASSI_MAN_DB = pb.classi_man;
       if (pb && typeof pb.classi_man_ok === "boolean") window.CLASSI_MAN_OK = pb.classi_man_ok;
+      /* fatture escluse dai prezzi (D-154), lette da app.js `applicaEscluse`; `fatt_escluse_ok` false = la tabella
+         su Neon non c'e' ancora e i tasti «Escludi» restano spenti */
+      if (pb && Array.isArray(pb.fatt_escluse)) window.FATT_ESCLUSE_DB = pb.fatt_escluse;
+      if (pb && typeof pb.fatt_escluse_ok === "boolean") window.FATT_ESCLUSE_OK = pb.fatt_escluse_ok;
       avviaApp();
     });
 }).catch(function (e) {

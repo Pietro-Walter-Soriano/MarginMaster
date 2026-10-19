@@ -1,0 +1,218 @@
+/* MEDUZA — Prezzi nel riquadro di macro e categoria: il confronto col periodo precedente (D-154).
+ *
+ * Richiesta del cliente (19/10): «nel riquadro delle macro aree far confronto speculare della variazione del
+ * prezzo della categoria rispetto al range temporale precedente, con un grafico dell'andamento percentuale».
+ * Il calcolo sta in app.js (`pvPrepara`, `pvDi`: un paniere fisso di articoli comprati in tutti e due i periodi,
+ * perche' un prezzo medio di categoria non esiste: chili, pezzi e litri non si sommano). Qui si disegna:
+ *   · un segnaposto nel riquadro della macro e di ogni categoria, riempito all'apertura (nessun costo finche'
+ *     il riquadro e' chiuso);
+ *   · il segno «prezzi ▲ +3,2%» nella riga della macro, dove stava la quantita' (D-154: non serviva);
+ *   · il pannello: il numero grosso, da cosa e' fatto, il grafico, gli articoli che pesano di piu', la tabella.
+ *
+ * IL GRAFICO. Due linee sulla stessa scala, in % rispetto al prezzo medio che gli stessi articoli avevano nel
+ * periodo precedente: quella attuale (arancio, piena) e quella del periodo precedente (blu, tratteggiata, che
+ * oscilla attorno allo zero). Un intervallo ogni punto; mouse, tocco e frecce mostrano i due valori e le due
+ * date. Tutto e' anche nella tabella «Valori per intervallo»: il riquadro arricchisce, non e' l'unica via.
+ * Colori validati con il validatore della palette (scuro e chiaro, CVD e visione normale).
+ */
+(function () {
+"use strict";
+const M = window.MEDUZA;
+const V = window.VIEWS = window.VIEWS || {};
+const { esc, escA, num, eur, dIT } = M;
+
+/* Solo le macro della merce: un canone o una bolletta non hanno «un prezzo piu' alto» nello stesso senso (D-098) */
+const eleggibile = macro => M.MACRO_BENCH.has(macro);
+const prep = () => M.pvPrepara(M.range(0), M.range(1));
+
+const SOGLIA = 0.05;                                   // sotto, e' arrotondamento: «invariato»
+const MENO = "−";
+const sg = (v, dec) => (v > SOGLIA ? "+" : v < -SOGLIA ? MENO : "") + num(Math.abs(v), dec == null ? 1 : dec) + "%";
+const freccia = v => (v > SOGLIA ? "▲" : v < -SOGLIA ? "▼" : "·");
+/* prezzi su = male (rosso), prezzi giu' = bene (verde): come i prezzi del resto dell'app */
+const cls = v => (v > SOGLIA ? "dn" : v < -SOGLIA ? "up" : "fl");
+const f1 = v => v.toFixed(1);
+
+function segnaposto(tipo, k) {
+  return "<div class='pz' data-pz='" + tipo + "' data-pz-k='" + escA(k) + "'></div>";
+}
+
+/* Il segno nella riga della macro: il numero, e nel suggerimento da cosa e' fatto */
+function badge(tipo, k) {
+  if (!M.VEDE_TOT) return "";
+  const P = prep();
+  if (!P) return "";
+  const s = M.pvSintesi(P, tipo, k);
+  if (s.delta == null) return "";
+  const quota = s.spTot > 0 ? Math.round(s.spConf / s.spTot * 100) : 0;
+  return "<span class='pz-b " + cls(s.delta) + "' title='" + escA("Prezzi degli stessi " + num(s.nConf)
+    + (s.nConf === 1 ? " articolo" : " articoli") + " comprati in tutti e due i periodi (" + quota
+    + "% della spesa), rispetto al periodo precedente") + "'>prezzi " + freccia(s.delta) + " " + sg(s.delta) + "</span>";
+}
+
+/* Un passo "tondo" (1, 2, 2,5, 5 per una potenza di 10) */
+function passo(grezzo) {
+  const p = Math.pow(10, Math.floor(Math.log10(grezzo))), m = grezzo / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+}
+
+function periodo(da, a) { return da === a ? dIT(da).slice(0, 5) : dIT(da).slice(0, 5) + "–" + dIT(a).slice(0, 5); }
+
+function grafico(box, R) {
+  const B = R.bucket, nb = B.length;
+  const W = Math.max(300, box.clientWidth || 640), H = 196, ML = 48, MR = 14, MT = 12, MB = 26;
+  const iw = W - ML - MR, ih = H - MT - MB;
+  let lo = 0, hi = 0;
+  for (const b of B) for (const s of [b.att, b.prec]) if (s) { if (s.v < lo) lo = s.v; if (s.v > hi) hi = s.v; }
+  if (hi - lo < 2) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.12;
+  lo -= pad; hi += pad;
+  const st = passo((hi - lo) / 4);
+  const t0 = Math.floor(lo / st) * st, t1 = Math.ceil(hi / st) * st;
+  const Y = v => MT + ih - (v - t0) / (t1 - t0) * ih;
+  const X = k => ML + (k + 0.5) / nb * iw;
+  const dec = st < 1 ? 1 : 0;
+  let g = "";
+  for (let t = t0; t <= t1 + st / 2; t += st) {
+    const v = Math.abs(t) < st / 1000 ? 0 : t, y = Math.round(Y(v)) + 0.5;
+    g += "<line class='g" + (v === 0 ? " z" : "") + "' x1='" + ML + "' x2='" + (W - MR) + "' y1='" + y + "' y2='" + y + "'/>"
+      + "<text x='" + (ML - 7) + "' y='" + y + "' text-anchor='end' dominant-baseline='middle'>" + esc(v === 0 ? "0%" : sg(v, dec)) + "</text>";
+  }
+  const mid = Math.floor((nb - 1) / 2);
+  g += "<text x='" + f1(ML) + "' y='" + (H - 7) + "' text-anchor='start'>" + esc(M.dLabel(B[0].da)) + "</text>"
+    + (nb > 2 ? "<text x='" + f1(X(mid)) + "' y='" + (H - 7) + "' text-anchor='middle'>" + esc(M.dLabel(B[mid].da)) + "</text>" : "")
+    + "<text x='" + f1(W - MR) + "' y='" + (H - 7) + "' text-anchor='end'>" + esc(M.dLabel(B[nb - 1].a)) + "</text>";
+  const linea = key => {
+    let d = "", giu = false;
+    B.forEach((b, k) => {
+      const s = b[key];
+      if (!s) { giu = false; return; }
+      d += (giu ? "L" : "M") + f1(X(k)) + "," + f1(Y(s.v)); giu = true;
+    });
+    return d;
+  };
+  const punti = key => B.map((b, k) => b[key]
+    ? "<circle class='dot " + key + "' data-k='" + k + "' cx='" + f1(X(k)) + "' cy='" + f1(Y(b[key].v)) + "' r='4'/>" : "").join("");
+  const nAtt = B.filter(b => b.att).length;
+  box.innerHTML = "<svg class='pz-svg' viewBox='0 0 " + W + " " + H + "' width='100%' tabindex='0' role='img'"
+    + " aria-label='" + escA("Prezzi nel periodo, in percentuale sul prezzo medio del periodo precedente: " + nAtt
+      + " intervalli con acquisti. Frecce sinistra e destra per scorrerli.") + "'>"
+    + g + "<path class='ln prec' d='" + linea("prec") + "'/><path class='ln att' d='" + linea("att") + "'/>"
+    + "<line class='xh' hidden y1='" + MT + "' y2='" + (MT + ih) + "'/>"
+    + punti("prec") + punti("att")
+    + "<rect class='hit' x='" + ML + "' y='" + MT + "' width='" + iw + "' height='" + ih + "' fill='transparent'/></svg>"
+    + "<div class='pz-tip' role='status' hidden></div>";
+  const svg = box.querySelector("svg"), tip = box.querySelector(".pz-tip"), xh = svg.querySelector(".xh");
+  let cur = -1;
+  const riga = (chiave, lab, s, da, a) => {
+    const r = document.createElement("div");
+    r.className = "tr";
+    const k = document.createElement("i"); k.className = "k " + chiave; r.appendChild(k);
+    const v = document.createElement("b"); v.textContent = s ? sg(s.v) : "—"; r.appendChild(v);
+    const t = document.createElement("span");
+    t.textContent = lab + " · " + periodo(da, a) + (s ? " · " + num(s.n) + (s.n === 1 ? " articolo" : " articoli") : " · nessun acquisto");
+    r.appendChild(t);
+    return r;
+  };
+  const mostra = k => {
+    cur = k;
+    svg.querySelectorAll(".dot.on").forEach(c => c.classList.remove("on"));
+    if (k < 0) { tip.hidden = true; xh.setAttribute("hidden", ""); return; }
+    const b = B[k];
+    svg.querySelectorAll(".dot[data-k='" + k + "']").forEach(c => c.classList.add("on"));
+    tip.textContent = "";
+    tip.appendChild(riga("att", "Attuale", b.att, b.da, b.a));
+    tip.appendChild(riga("prec", "Precedente", b.prec, b.pda, b.pa));
+    tip.hidden = false;
+    const x = X(k);
+    xh.setAttribute("x1", f1(x)); xh.setAttribute("x2", f1(x)); xh.removeAttribute("hidden");
+    const bw = box.clientWidth || W, px = x * bw / W, w = tip.offsetWidth || 220;
+    tip.style.left = Math.max(0, px + 14 + w > bw ? px - w - 14 : px + 14) + "px";
+    tip.style.top = "4px";
+  };
+  const sotto = e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * (r.width ? W / r.width : 1);
+    return Math.max(0, Math.min(nb - 1, Math.floor((x - ML) / iw * nb)));
+  };
+  svg.addEventListener("pointermove", e => { if (e.pointerType !== "touch") mostra(sotto(e)); });
+  svg.addEventListener("pointerdown", e => mostra(sotto(e)));
+  svg.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") mostra(-1); });
+  svg.addEventListener("blur", () => mostra(-1));
+  const fuori = e => { if (!svg.isConnected) document.removeEventListener("pointerdown", fuori); else if (!svg.contains(e.target)) mostra(-1); };
+  document.addEventListener("pointerdown", fuori);
+  svg.addEventListener("keydown", e => {
+    if (e.key === "Escape") { mostra(-1); return; }
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    mostra(e.key === "Home" ? 0 : e.key === "End" ? nb - 1
+      : Math.max(0, Math.min(nb - 1, (cur < 0 ? (e.key === "ArrowRight" ? -1 : nb) : cur) + (e.key === "ArrowRight" ? 1 : -1))));
+  });
+}
+
+/* Riempie il segnaposto di una macro o di una categoria, una volta sola per disegno */
+function riempi(ph) {
+  ph.dataset.fatto = "1";
+  const tipo = ph.dataset.pz, k = ph.dataset.pzK;
+  const P = prep();
+  const tit = "<div class='pz-h'><span class='pz-t'>Prezzi rispetto al periodo precedente</span>";
+  if (!P) {
+    ph.innerHTML = tit + "</div><div class='pz-s'>Non c’è un periodo precedente da confrontare: succede con «Tutto», "
+      + "o quando il periodo precedente cadrebbe prima dell’inizio dei dati.</div>";
+    return;
+  }
+  const R = M.pvDi(P, tipo === "m" ? (a => a.macro === k) : (a => a.cat === k), true);
+  if (R.delta == null) {
+    ph.innerHTML = tit + "</div><div class='pz-s'>Nessun articolo di " + esc(k) + " è stato comprato in tutti e due i periodi "
+      + "(" + esc(periodo(P.w.from, P.w.to)) + " e " + esc(periodo(P.wp.from, P.wp.to)) + "): niente da confrontare. "
+      + (R.nArt ? num(R.nArt) + (R.nArt === 1 ? " articolo comprato" : " articoli comprati") + " solo nel periodo attuale." : "") + "</div>";
+    return;
+  }
+  const quota = R.spTot > 0 ? Math.round(R.spConf / R.spTot * 100) : 0;
+  const parziale = P.wp.gg < P.w.gg;
+  const fuoriN = R.nArt - R.nConf;
+  /* il maggior costo a parità di quantità: quanto si è speso in più (o in meno) di quanto si sarebbe speso ai prezzi di allora */
+  const eur0 = R.extra == null || Math.abs(R.extra) < 0.5 ? ""
+    : " · rispetto ai prezzi di allora hai speso " + M.totCat("<b>" + esc(eur(Math.abs(R.extra))) + "</b>") + (R.extra > 0 ? " in più" : " in meno");
+  const mov = R.mov.map(m => "<li><b>" + esc(m.nome) + "</b> <span class='pz-f'>" + esc([m.desc, m.fornitore, m.unita === M.UM_ND ? "" : "€/" + m.unita].filter(Boolean).join(" · ")) + "</span> "
+    + "<span class='" + cls(m.pct) + "'>" + freccia(m.pct) + " " + sg(m.pct) + "</span> <span class='pz-f'>"
+    + (m.extra > 0 ? "+" : MENO) + esc(eur(Math.abs(m.extra))) + "</span></li>").join("");
+  ph.innerHTML = tit + "<span class='pz-d " + cls(R.delta) + "'>" + freccia(R.delta) + " " + sg(R.delta) + "</span></div>"
+    + "<div class='pz-s'>Gli stessi <b>" + num(R.nConf) + (R.nConf === 1 ? " articolo" : " articoli") + "</b> (stesso fornitore, descrizione e unità) "
+    + "comprati in tutti e due i periodi" + (M.VEDE_TOT ? ", <b>" + quota + "%</b> della spesa" : "") + eur0 + ".</div>"
+    + (fuoriN > 0 ? "<div class='pz-s fl'>Altri " + num(fuoriN) + (fuoriN === 1 ? " articolo" : " articoli")
+      + " non sono stati comprati in tutti e due: non entrano nel confronto.</div>" : "")
+    + (parziale ? "<div class='pz-s fl'>Il periodo precedente è più corto: i dati cominciano il " + esc(dIT(M.D.meta.periodo.da)) + ".</div>" : "")
+    + "<div class='pz-w'></div>"
+    + "<div class='pz-lg'><span><i class='k att'></i>Periodo attuale " + esc(periodo(P.w.from, P.w.to)) + "</span>"
+    + "<span><i class='k prec'></i>Periodo precedente " + esc(periodo(P.wp.from, P.wp.to)) + "</span>"
+    + "<span class='pz-f'>0% = il prezzo medio del periodo precedente</span></div>"
+    + (mov ? "<div class='pz-m'><div class='pz-mt'>Pesano di più sulla differenza</div><ul>" + mov + "</ul></div>" : "")
+    + "<button type='button' class='sa-btn pz-tg' aria-expanded='false'>Valori per intervallo</button><div class='pz-tab' hidden></div>";
+  grafico(ph.querySelector(".pz-w"), R);
+  const tab = ph.querySelector(".pz-tab"), tg = ph.querySelector(".pz-tg");
+  tg.onclick = function () {
+    const apri = tab.hidden;
+    if (apri && !tab.firstChild)
+      tab.innerHTML = V._tbl(["Periodo attuale", "Prezzi", "Periodo precedente", "Prezzi"], R.bucket.map(b => ({ c: [
+        esc(periodo(b.da, b.a)), b.att ? "<span class='" + cls(b.att.v) + "'>" + freccia(b.att.v) + " " + sg(b.att.v) + "</span> <span class='pz-f'>" + num(b.att.n) + " art.</span>" : "<span class='fl'>—</span>",
+        esc(periodo(b.pda, b.pa)), b.prec ? sg(b.prec.v) + " <span class='pz-f'>" + num(b.prec.n) + " art.</span>" : "<span class='fl'>—</span>"] })));
+    tab.hidden = !apri;
+    tg.setAttribute("aria-expanded", String(apri));
+    tg.textContent = apri ? "Nascondi i valori" : "Valori per intervallo";
+  };
+}
+
+/* Il pannello si riempie quando si apre il riquadro che lo contiene */
+function aggancia(card) {
+  if (!card || card._pzHook) return;
+  card._pzHook = true;
+  card.addEventListener("toggle", function (e) {
+    const d = e.target;
+    if (!d || d.tagName !== "DETAILS" || !d.open) return;
+    const ph = Array.prototype.find.call(d.children, c => c.classList && c.classList.contains("pz"));
+    if (ph && !ph.dataset.fatto) riempi(ph);
+  }, true);
+}
+
+V._pz = { eleggibile, segnaposto, badge, riempi, aggancia };
+})();

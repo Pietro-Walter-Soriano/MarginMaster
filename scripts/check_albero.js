@@ -82,11 +82,15 @@ w.addEventListener("load", () => {
   const conQ = mt.filter(s => /\d (kg|pz|lt|ct|nr)/.test(txt(s.querySelector(".mt-q"))));
   ok(conQ.some(s => s.classList.contains("mt-c")) && conQ.some(s => s.classList.contains("mt-s")),
     "anche categorie e sottocategorie dicono quanto (" + conQ.length + " righe con quantità)");
-  /* somma della macro = somma delle sue categorie, per unita' */
+  /* D-154: la macro NON ha piu' una quantita' («15.831 kg + 8.060 pz + 2.614 unita' + altre» sommava merci che non si
+     sommano); la colonna resta (le cifre sotto non si spostano), ma non c'e' nessuna unita' di misura */
   const M = w.MEDUZA, macro = M.merceoPerMacro(M.merceoAgg(M.range(0)));
-  const m0 = macro[0], somKg = m0.cats.reduce((t, c) => t + ((c.qta.find(q => q.unita === "KG") || {}).n || 0), 0);
-  const kgM = (m0.qta.find(q => q.unita === "KG") || {}).n || 0;
-  ok(Math.abs(kgM - somKg) < 1e-6, "i KG della macro " + m0.k + " sono la somma di quelli delle sue categorie (" + kgM.toFixed(1) + ")");
+  const mm = mt.filter(s => s.classList.contains("mt-m"));
+  ok(macro.every(m => m.qta === undefined && m.qum === undefined), "la macro non porta nessuna quantita' per unita'");
+  ok(mm.length && mm.every(s => !/(kg|pz|lt|ct|nr|unit)/i.test(txt(s.querySelector(".mt-q")))),
+    "nella riga della macro la colonna delle quantita' non ha unita' di misura (" + mm.map(s => "«" + txt(s.querySelector(".mt-q")) + "»").join(" ") + ")");
+  ok(mt.filter(s => !s.classList.contains("mt-m")).some(s => /\d (kg|pz|lt|ct|nr)/.test(txt(s.querySelector(".mt-q")))),
+    "dalla categoria in giu' le quantita' ci sono ancora");
   const polpo = D.querySelector("details[data-grp='Polpo'] > summary"), sen = D.querySelector("details[data-grp='Polpo'] > details[data-zona='Senegal'] > summary");
   const cel = (s, c) => s ? txt(s.querySelector(c)) : "";
   ok(cel(polpo, ".mt-q") === "150 kg" && /^1\.?900 €$/.test(cel(polpo, ".mt-e")) && /^\d+,\d% della sottocategoria$/.test(cel(polpo, ".mt-p")),

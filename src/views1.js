@@ -467,13 +467,17 @@ V.acquisti = function () {
   const key = x => A_MODE === "prodotto" ? x.prodotto : A_MODE === "fornitore" ? x.fornitore : x.categoria;
 
   const agg = {}, aggP = {};
+  /* `pq`/`pt`: quantita' e spesa che contano per il PREZZO medio, cioe' senza le righe delle fatture escluse dai
+     prezzi (D-154); spesa e quantita' di sopra le tengono */
   for (const x of rg) {
-    const a = agg[key(x)] || (agg[key(x)] = { k: key(x), tot: 0, qty: 0, n: 0, unita: x.unita });
+    const a = agg[key(x)] || (agg[key(x)] = { k: key(x), tot: 0, qty: 0, n: 0, unita: x.unita, pq: 0, pt: 0 });
     a.tot += x.totale; a.qty += x.qty; a.n++;
+    if (!M.rigaEsclusa(x)) { a.pq += x.qty; a.pt += x.totale; }
   }
   for (const x of rgP) {
-    const a = aggP[key(x)] || (aggP[key(x)] = { tot: 0, qty: 0 });
+    const a = aggP[key(x)] || (aggP[key(x)] = { tot: 0, qty: 0, pq: 0, pt: 0 });
     a.tot += x.totale; a.qty += x.qty;
+    if (!M.rigaEsclusa(x)) { a.pq += x.qty; a.pt += x.totale; }
   }
   const list = Object.values(agg).sort(byDesc(x => x.tot));
   const maxT = list.length ? list[0].tot : 1;
@@ -498,8 +502,8 @@ V.acquisti = function () {
           /* D-129: raggruppati per categoria ogni riga e' un totale di categoria */
           if (A_MODE === "categoria" && !M.VEDE_TOT) return { c: [esc(x.k), M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA,
             "<span class='fl'>—</span>", "<span class='fl'>—</span>", M.TOT_MASCHERA, ""] };
-          const pm = x.qty ? x.tot / x.qty : 0;
-          const pv = aggP[x.k], pmP = pv && pv.qty ? pv.tot / pv.qty : null;
+          const pm = x.pq ? x.pt / x.pq : 0;
+          const pv = aggP[x.k], pmP = pv && pv.pq ? pv.pt / pv.pq : null;
           return { c: [esc(x.k), eur(x.tot), pct(tot ? x.tot / tot * 100 : 0),
             num(x.qty, 1) + (A_MODE === "prodotto" ? " " + x.unita : ""),
             A_MODE === "prodotto" ? eur(pm, 3) : "<span class='fl'>—</span>",

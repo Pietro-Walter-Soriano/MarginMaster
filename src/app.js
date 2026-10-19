@@ -604,11 +604,39 @@ function unitaRif(descrizioni, fornitore, macro) {
    una referenza sarebbe un omaggio passato a 1 centesimo o una resa, e il medio un totale
    diviso per righe senza quantita'. Solo la `classe` (merce/servizio) non arriva qui. */
 const OMAGGIO_EUR = (D.alert_meta && D.alert_meta.omaggio_soglia_eur) || 0.05;
-function prezzoRiga(r) {
+function prezzoRigaBase(r) {
   if (r.nc || !(r.qty > 0) || !(r.totale > OMAGGIO_EUR)) return null;
   const p = r.totale / r.qty;
   return isFinite(p) && p > 0 ? p : null;
 }
+/* FATTURE ESCLUSE DAI PREZZI (D-154). Richiesta del cliente (19/10): poter escludere delle fatture per non
+   inquinare i dati con «errori di prezzo» (un prezzo battuto male dal fornitore, un'unita' sbagliata). Si
+   esclude la fattura intera, per id SdI. Vale come per un omaggio o una resa: la riga NON e' un prezzo pagato
+   (minimo, massimo, medio, benchmark, grafico, variazioni e food cost la saltano), ma la fattura e' vera: la
+   spesa e le quantita' restano nei totali, che devono tornare con l'XML. Sta su Neon (`fattura_esclusa`) e si
+   applica qui alla lettura; il notturno sul Pi (alert dei prezzi) non la legge ancora. */
+const _ESC = new Map();                       // id SdI (testo) -> motivo | null
+function applicaEscluse() {
+  _ESC.clear();
+  for (const e of (Array.isArray(window.FATT_ESCLUSE_DB) ? window.FATT_ESCLUSE_DB : []))
+    if (e && e[0] != null && e[0] !== "") _ESC.set(String(e[0]), e[1] || null);
+}
+const rigaEsclusa = r => _ESC.size > 0 && r.sdi != null && _ESC.has(String(r.sdi));
+function prezzoRiga(r) { return rigaEsclusa(r) ? null : prezzoRigaBase(r); }
+/* Il motivo scritto (stringa vuota se non c'e'), o null se la fattura non e' esclusa */
+const fatturaEsclusa = sdi => (sdi != null && _ESC.has(String(sdi)) ? (_ESC.get(String(sdi)) || "") : null);
+/* Dopo un salvataggio: la memoria segue `scritto` ([id SdI, esclusa, motivo|null], …) e tutto cio' che dipende dai prezzi si rifa' */
+function fattureEscluseScritte(righe) {
+  if (!Array.isArray(window.FATT_ESCLUSE_DB)) window.FATT_ESCLUSE_DB = [];
+  const db = window.FATT_ESCLUSE_DB;
+  for (const e of righe || []) {
+    for (let i = db.length - 1; i >= 0; i--) if (String(db[i][0]) === String(e[0])) db.splice(i, 1);
+    if (e[1]) db.push([String(e[0]), e[2] || null]);
+  }
+  applicaEscluse();
+  _biVer++;                      // minimo, benchmark, albero e confronto cambiano (D-098)
+}
+applicaEscluse();
 /* UM vuota o "N/D" e' un buco, non un'unita': gruppo a parte, come nel notturno.
    In cache: le unita' distinte sono poche decine, le righe 59.000 (D-039). */
 const UM_ND = "(non indicata)";
@@ -1435,7 +1463,7 @@ function merceoAggCalcola(w) {
     const rk = (zona != null ? zona + "\u0000" : "") + (r.prodotto || "").toUpperCase();
     const rf = g.refs[rk] || (g.refs[rk] =
       { k: r.prodotto, codice: r.codice || null, zona,
-        tot: 0, qty: 0, unita: r.unita, n: 0, _forn: new Set(), _desc: new Map(), _px: {} });
+        tot: 0, qty: 0, unita: r.unita, n: 0, _forn: new Set(), _desc: new Map(), _px: {}, _esc: null });
     rf.tot += r.totale; rf.qty += r.qty; rf.n++;
     /* Massimo, minimo, medio e ultimo prezzo della scheda (D-065). Si tengono le RIGHE,
        non copie: nessun oggetto nuovo per riga (D-039). A parita' di prezzo vale la
@@ -1452,6 +1480,9 @@ function merceoAggCalcola(w) {
       /* le righe arrivano in ordine di data: l'ultimo giorno si azzera solo in avanti */
       if (r.data !== b.d) { b.d = r.data; b.ult.length = 0; }
       b.ult.push(r);
+    } else if (rigaEsclusa(r) && prezzoRigaBase(r) != null) {
+      /* una fattura esclusa dai prezzi: la scheda la elenca a parte, per poterla rimettere (D-154) */
+      (rf._esc || (rf._esc = [])).push(r);
     }
     if (r.fornitore) {
       rf._forn.add(r.fornitore);
@@ -1471,6 +1502,7 @@ function merceoAggCalcola(w) {
           fornitori: [...rf._forn],
           descForn: Object.fromEntries([...rf._desc.entries()].map(([k, v]) => [k, [...v]])),
           prezzi: prezziDi(rf._px),
+          escluse: rf._esc || [],
         })).sort((a, b) => b.tot - a.tot);
         return { k: g.k, tot: g.tot, n: g.n, qta: qtaDi(g.qum), refs,
           /* zone in ordine di spesa, "Zona non indicata" sempre in fondo: e' lavoro, non origine */
@@ -1663,15 +1695,14 @@ function serieBench(w, baseManuale) {
 /* Raggruppa il risultato di `merceoAgg` per MACRO, nell'ordine dichiarato in
    config (non alfabetico: FOOD prima di FORNITURE GENERALI e' una scelta di lettura). Le macro
    dichiarate ma vuote nel periodo non si mostrano: una voce a 0,00 € somiglia a un
-   dato mancante. */
+   dato mancante. La macro non porta una quantita' (D-154, richiesta del cliente): «15.831 kg + 8.060 pz + 2.614
+   unita' + altre» sommava merci che non si sommano, e non serviva; le quantita' stanno dalla categoria in giu'. */
 function merceoPerMacro(cats) {
   const byM = {};
   for (const c of cats) {
-    const m = byM[c.macro] || (byM[c.macro] = { k: c.macro, tot: 0, n: 0, qum: {}, cats: [] });
+    const m = byM[c.macro] || (byM[c.macro] = { k: c.macro, tot: 0, n: 0, cats: [] });
     m.tot += c.tot; m.n += c.n; m.cats.push(c);
-    for (const u in c.qum || {}) m.qum[u] = (m.qum[u] || 0) + c.qum[u];
   }
-  for (const k in byM) byM[k].qta = qtaDi(byM[k].qum);
   const ord = MACRO_ORDINE.length ? MACRO_ORDINE : Object.keys(byM).sort();
   const out = [];
   for (const k of ord) if (byM[k]) { out.push(byM[k]); delete byM[k]; }
@@ -1679,6 +1710,113 @@ function merceoPerMacro(cats) {
      senza dirlo e' peggio che comparire in fondo. `check_merceo.js` la fa fallire. */
   for (const k of Object.keys(byM)) out.push(byM[k]);
   return out;
+}
+
+/* ------------- variazione dei prezzi di una categoria sul periodo precedente (D-154) */
+/* Richiesta del cliente (19/10): nel riquadro della categoria, il confronto «speculare» del prezzo col periodo
+   precedente, con un grafico dell'andamento in percentuale.
+   COSA SI MISURA. Un prezzo medio di categoria non esiste: chili, pezzi e litri non si sommano, e una categoria che
+   compra piu' pesce pregiato sembrerebbe «piu' cara» senza che nessun prezzo sia salito. Si confronta un PANIERE
+   FISSO: gli articoli comprati in tutti e due i periodi (stesso fornitore, stessa descrizione in fattura, stessa unita':
+   `chiaveSerie`). Ognuno ha il prezzo medio (spesa ÷ quantita') che aveva nel periodo precedente, `pp`. L'indice e'
+       Σ spesa ÷ Σ (pp × quantita') − 1
+   cioe' quanto costerebbe oggi il paniere comprato davvero se ogni prezzo fosse rimasto quello di allora. La stessa
+   formula vale per tutto il periodo (il numero grosso) e per ogni intervallo del grafico: sommando gli intervalli si
+   torna al numero grosso, e il periodo precedente fa 0% per costruzione. Cio' che non e' stato comprato in tutti e due
+   non entra, e la copertura (articoli e quota di spesa) si dice sempre: un dato che non c'e' non si stima.
+   IL GRAFICO. I due periodi hanno la stessa durata e si sovrappongono giorno per giorno (la «specularita'»), in al
+   piu' PV_BUCKET intervalli. 0% = quanto pagavi in media nel periodo precedente.
+   Valgono i filtri dei prezzi di sempre (`prezzoRiga`: resi, omaggi, righe senza quantita' fuori) e, senza unita',
+   niente confronto: come il benchmark. Senza periodo precedente («Tutto», o prima dell'inizio dei dati) il confronto
+   non c'e' e lo si dice. La preparazione e' una passata sulle righe dei due periodi, ricordata finche' non cambiano
+   periodo o scelte a mano (`_biVer`); la categoria si calcola su richiesta. */
+const PV_BUCKET = 12;
+let _pvC = null;
+const _giorniPiu = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const _gN = d => Math.round(d.getTime() / 864e5);          // il giorno come numero intero (l'ora legale non lo sposta)
+function pvPrepara(w, wp) {
+  if (!wp || !(wp.gg > 0) || !(w.gg > 0)) return null;
+  const ck = w.from + "|" + w.to + "|" + wp.from + "|" + wp.to + "|" + _biVer;
+  if (_pvC && _pvC.ck === ck) return _pvC.v;
+  /* durata nominale: la distanza fra le due fini. I periodi si allineano dall'inizio nominale, anche se uno dei due
+     e' stato accorciato dall'inizio dei dati: i primi intervalli restano vuoti, non si spostano gli altri */
+  const ggN = Math.round((dparse(w.to) - dparse(wp.to)) / 864e5);
+  if (!(ggN > 0)) return null;
+  const arts = new Map();
+  for (const r of righeIn(w)) {
+    if (prezzoRiga(r) == null) continue;
+    const um = umNorm(r.unita);
+    if (um === UM_ND) continue;
+    const k = chiaveSerie(r.descrizione || r.prodotto, r.fornitore, um);
+    let a = arts.get(k);
+    if (!a) arts.set(k, a = { macro: macroDiCat(r.categoria), cat: r.categoria || "Non classificato",
+      nT: 0, nQ: 0, pT: 0, pQ: 0, rn: [], rp: [] });
+    a.nT += r.totale; a.nQ += r.qty; a.rn.push(r);
+  }
+  for (const r of righeIn(wp)) {
+    if (prezzoRiga(r) == null) continue;
+    const um = umNorm(r.unita);
+    if (um === UM_ND) continue;
+    const a = arts.get(chiaveSerie(r.descrizione || r.prodotto, r.fornitore, um));
+    if (!a) continue;
+    a.pT += r.totale; a.pQ += r.qty; a.rp.push(r);
+  }
+  const larg = Math.max(1, Math.ceil(ggN / PV_BUCKET));
+  const a0 = _giorniPiu(dparse(w.to), -(ggN - 1)), p0 = _giorniPiu(dparse(wp.to), -(ggN - 1));
+  const v = { arts, ggN, larg, nb: Math.ceil(ggN / larg), w, wp, a0, p0, a0n: _gN(a0), p0n: _gN(p0), gi: new Map(),
+    rc: new Map(), rm: new Map() };
+  _pvC = { ck, v };
+  return v;
+}
+/* Il confronto di un insieme di articoli (`filtro(a)`): il numero grosso, la copertura e, con `grafico`, gli intervalli
+   e gli articoli che pesano di piu'. Senza `grafico` e' una passata sola e leggera (il segno accanto a ogni categoria). */
+function pvDi(P, filtro, grafico) {
+  const nb = P.nb, nu = [new Float64Array(nb), new Float64Array(nb)], de = [new Float64Array(nb), new Float64Array(nb)],
+    nn = [new Int32Array(nb), new Int32Array(nb)];
+  let nArt = 0, nConf = 0, spTot = 0, spConf = 0, sNum = 0, sDen = 0;
+  const mov = [];
+  const dN = s => { let v = P.gi.get(s); if (v === undefined) P.gi.set(s, v = _gN(dparse(s))); return v; };
+  for (const a of P.arts.values()) {
+    if (!filtro(a)) continue;
+    nArt++; spTot += a.nT;
+    if (!(a.pQ > 0)) continue;
+    const pp = a.pT / a.pQ;
+    nConf++; spConf += a.nT; sNum += a.nT; sDen += pp * a.nQ;
+    if (!grafico) continue;
+    const r0 = a.rn[0];
+    const desc = r0.descrizione && r0.descrizione !== r0.prodotto ? r0.descrizione : "";
+    mov.push({ nome: r0.prodotto || r0.descrizione, desc, fornitore: r0.fornitore || "", unita: umNorm(r0.unita),
+      extra: a.nT - pp * a.nQ, pct: (a.nT / a.nQ / pp - 1) * 100 });
+    for (const [rr, base, i] of [[a.rp, P.p0n, 0], [a.rn, P.a0n, 1]]) {
+      const bt = new Map();
+      for (const r of rr) {
+        const k = Math.min(nb - 1, Math.max(0, Math.floor((dN(r.data) - base) / P.larg)));
+        const b = bt.get(k) || (bt.set(k, { t: 0, q: 0 }), bt.get(k));
+        b.t += r.totale; b.q += r.qty;
+      }
+      for (const [k, b] of bt) { nu[i][k] += b.t; de[i][k] += pp * b.q; nn[i][k]++; }
+    }
+  }
+  const delta = sDen > 0 ? (sNum / sDen - 1) * 100 : null, extra = sDen > 0 ? sNum - sDen : null;
+  if (!grafico) return { nArt, nConf, spTot, spConf, delta, extra };
+  const pt = (i, k) => nn[i][k] ? { v: (nu[i][k] / de[i][k] - 1) * 100, n: nn[i][k] } : null;
+  const bucket = [];
+  for (let k = 0; k < nb; k++) {
+    const dA = _giorniPiu(P.a0, k * P.larg), aA = _giorniPiu(dA, P.larg - 1);
+    const dP = _giorniPiu(P.p0, k * P.larg), aP = _giorniPiu(dP, P.larg - 1);
+    bucket.push({ da: isoD(dA), a: isoD(aA > dparse(P.w.to) ? dparse(P.w.to) : aA),
+      pda: isoD(dP), pa: isoD(aP > dparse(P.wp.to) ? dparse(P.wp.to) : aP), prec: pt(0, k), att: pt(1, k) });
+  }
+  mov.sort((x, y) => Math.abs(y.extra) - Math.abs(x.extra));
+  return { nArt, nConf, spTot, spConf, delta, extra, bucket, mov: mov.filter(m => Math.abs(m.extra) >= 0.005).slice(0, 3) };
+}
+
+/* Il numero di una categoria (`tipo` "c") o di una macro ("m"), senza grafico, ricordato nel confronto */
+function pvSintesi(P, tipo, k) {
+  const m = tipo === "m" ? P.rm : P.rc;
+  let v = m.get(k);
+  if (v === undefined) m.set(k, v = pvDi(P, tipo === "m" ? (a => a.macro === k) : (a => a.cat === k), false));
+  return v;
 }
 
 /* La "Coda righe non riconosciute" (motore match.js nel browser, codaIn) e' stata tolta il
@@ -1742,6 +1880,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, eur, num, nfmt, 
   contiPer, pkVal, pkConv, convTxt, UNITA_PZ, famUm,
   convUnica,
   serieBench, benchDi, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
+  pvPrepara, pvDi, pvSintesi, MACRO_BENCH, fatturaEsclusa, fattureEscluseScritte, rigaEsclusa,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; },
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),

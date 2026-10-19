@@ -451,6 +451,10 @@ details[open]>.mt::before{transform:rotate(90deg)}
   --sa-bench:#60a5fa;--sa-bench-tx:#06101d;--sa-sotto:#34d399}
 :root[data-tema="chiaro"]{--sa-bg:#ffffff;--sa-k:#f6f8fa;--sa-ink:#1f2328;--sa-linea:#e2701f;--sa-linea-tx:#1b0d02;
   --sa-bench:#2563eb;--sa-bench-tx:#ffffff;--sa-sotto:#1a7f37}
+/* D-154: il confronto dei prezzi col periodo precedente. Due serie sulla stessa scala; la coppia e' stata passata al
+   validatore della palette (scuro e chiaro: separazione per daltonici e a visione normale, contrasto sullo sfondo). */
+:root{--pz-att:#d95926;--pz-prec:#3987e5}
+:root[data-tema="chiaro"]{--pz-att:#eb6834;--pz-prec:#2a78d6}
 .sa-ov{position:fixed;inset:0;z-index:9000;overflow-y:auto;overscroll-behavior:contain;background:rgba(2,6,14,.68);
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 :root[data-tema="chiaro"] .sa-ov{background:rgba(15,23,42,.4)}
@@ -1498,10 +1502,72 @@ details.lv-c>summary.mt-c.z1{background:transparent}
 summary.mt-s:hover,summary.mt-g:hover,summary.mt-z:hover,details.lv-c>summary.mt-c:hover{background:var(--hov);box-shadow:none}
 details.lv-m>summary.mt-m:hover{box-shadow:none;filter:brightness(1.08)}
 .lv table{margin:6px 14px 8px 12px;width:calc(100% - 26px)}
+/* D-154, EFFETTO MATRIOSKA (richiesta del cliente): macro ⊃ categoria ⊃ sottocategoria, ognuna nella SUA cornice.
+   La macro e' su --panel, la categoria su --panel2, la sottocategoria di nuovo su --panel: tre superfici alternate,
+   con raggi che calano (16 / 12 / 10) e un bordo a ogni livello. Gruppo e zona restano righe dentro la cornice della
+   sottocategoria, sulla loro linea guida: la cornice dice DA DOVE si parte, la linea quanto si e' scesi. */
+details.lv-c>details.lv-s{margin:8px 10px 0;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+details.lv-c>details.lv-s[open]{border-color:var(--bordo-h);padding-bottom:6px}
+details.lv-c>details.lv-s>summary.mt-s{border-radius:0;padding:10px 14px 10px 14px}
+details.lv-c>details.lv-s[open]>summary.mt-s{border-bottom:1px dashed var(--line)}
+details.lv-s>details.lv-g{margin:4px 0 0 14px}
+/* D-154: il confronto dei prezzi col periodo precedente, nel riquadro della macro e della categoria */
+.pz{--pz-bg:var(--panel2);margin:10px 12px 6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--pz-bg)}
+details.lv-c>.pz{--pz-bg:var(--panel)}
+.pz:empty{display:none}
+.pz-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px}
+.pz-t{font-size:12.5px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--tx2)}
+.pz-d{font-size:26px;font-weight:700;letter-spacing:-.4px;white-space:nowrap}
+.pz-s{margin-top:4px;font-size:13.5px;line-height:1.45;color:var(--tx2)}
+.pz-f{font-size:12.5px;color:var(--tx3)}
+.pz-b{font-size:13.5px;font-weight:600;white-space:nowrap}
+.pz-w{position:relative;margin-top:10px}
+.pz-svg{display:block;width:100%;height:auto;touch-action:pan-y;overflow:visible;border-radius:8px;outline:none}
+.pz-svg:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 55%,transparent)}
+.pz-svg text{fill:var(--cv-testo,var(--tx3));font-size:11px;font-variant-numeric:tabular-nums}
+.pz-svg .g{stroke:var(--cv-griglia,var(--line));stroke-width:1}
+.pz-svg .g.z{stroke:var(--tx3)}
+.pz-svg .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.pz-svg .ln.att{stroke:var(--pz-att)}
+.pz-svg .ln.prec{stroke:var(--pz-prec);stroke-dasharray:5 4}
+.pz-svg .dot{stroke:var(--pz-bg);stroke-width:2}
+.pz-svg .dot.att{fill:var(--pz-att)}
+.pz-svg .dot.prec{fill:var(--pz-prec)}
+.pz-svg .dot.on{r:6}
+.pz-svg .xh{stroke:var(--tx3);stroke-width:1}
+.pz-tip{position:absolute;z-index:5;pointer-events:none;min-width:210px;max-width:310px;padding:8px 11px;border-radius:8px;
+  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.35);
+  font-size:13px;line-height:1.45;color:var(--tx2)}
+.pz-tip[hidden]{display:none}
+.pz-tip .tr{display:flex;align-items:baseline;gap:7px}
+.pz-tip .tr+.tr{margin-top:3px}
+.pz-tip .tr b{min-width:60px;font-size:16px;color:var(--tx);font-variant-numeric:tabular-nums}
+.pz-tip .tr span{font-size:12.5px;color:var(--tx3)}
+.pz i.k{display:inline-block;flex:none;width:16px;height:0;align-self:center;border-top:2px solid}
+.pz i.k.att{border-color:var(--pz-att)}
+.pz i.k.prec{border-color:var(--pz-prec);border-top-style:dashed}
+.pz-lg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:13px;color:var(--tx2)}
+.pz-lg span{display:inline-flex;align-items:center;gap:6px}
+.pz-m{margin-top:10px}
+.pz-mt{font-size:12.5px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--tx3)}
+.pz-m ul{margin:4px 0 0;padding:0;list-style:none;font-size:13.5px}
+.pz-m li{padding:3px 0;color:var(--tx2)}
+.pz-m li b{color:var(--tx);font-weight:600}
+.pz-tg{margin-top:10px}
+.pz-tab{margin-top:8px}
+.pz-tab[hidden]{display:none}
+/* D-154: «Escludi» una fattura dai prezzi, nella scheda dell'articolo */
+.sa-esc{padding:2px 9px;font-size:12.5px;margin-left:6px}
+.sa-esc-w{margin-top:8px}
+.sa-esc-bar{margin:10px 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 70%,transparent);border-radius:10px;
+  background:color-mix(in srgb,var(--warn) 9%,transparent);font-size:14px;color:var(--tx)}
+.sa-esc-bar[hidden]{display:none}
+.sa-esc-r{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.sa-esc-r input{flex:1 1 220px;min-width:0}
 @media(max-width:720px){
   details.lv-m>summary.mt-m{padding:14px 16px 14px 18px}
   details.lv-c{margin:8px 6px 0}
-  details.lv-c>details.lv-s{margin-left:12px}
+  details.lv-c>details.lv-s{margin:6px 6px 0}
   details.lv-s>details.lv-g,details.lv-g>details.lv-z{margin-left:10px}
   .mt>span:first-child::after,details.lv-c>summary.mt-c>span:first-child::after{display:block;margin:2px 0 0}
   .lv table{margin:6px 6px 8px 6px;width:calc(100% - 12px)}

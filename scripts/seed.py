@@ -559,7 +559,7 @@ html = tpl.replace("/*__DATA__*/null", json.dumps(payload, ensure_ascii=False, s
 # app layer: app.js (utils+chart) -> views1.js -> views2.js (viste + bootstrap)
 # match.js prima delle viste: espone MEDUZA_MATCH, che le viste usano per la coda.
 app_js = "\n".join((ROOT / "src" / f).read_text(**UTF8)
-                   for f in ("match.js", "app.js", "views1.js", "views3.js",
+                   for f in ("match.js", "app.js", "views1.js", "views3.js", "views_prezzi.js",
                              "cockpit.js", "views_preventivi.js", "views_foodcost.js", "views_fatture.js", "views2.js"))
 if "/*__APP__*/" not in html:
     sys.exit("ERRORE: placeholder /*__APP__*/ assente in src/cruscotto.html")

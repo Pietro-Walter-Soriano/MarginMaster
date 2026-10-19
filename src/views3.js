@@ -45,6 +45,7 @@ function indiceArticoli(macro) {
         unita: rf.unita || "",
         tot: rf.tot,
         prezzi: rf.prezzi || [],
+        escluse: rf.escluse || [],
       });
     }
   return indice;
@@ -64,6 +65,7 @@ V.referenze = function () {
     /* Aggancia salvataggio base + click dettaglio su tutti gli elementi della card merceologia */
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
     if (merceoCard) {
+      if (V._pz) V._pz.aggancia(merceoCard);
       merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
       if (mba && mba.ripristina) mba.ripristina();
       riapriZona(merceoCard);
@@ -200,7 +202,7 @@ function riapriUnita(card, coppie) {
 /* Solo il titolo: conteggi, spesa e tabelle arrivano con `caricaUnita`, alla prima apertura. */
 function blocUnita(c) {
   if (!c) return "";
-  return "<details data-sub='" + esc(SUB_UM) + "' data-sub-cat='Non classificato' data-sub-um style='margin:8px 0 0 6px'>"
+  return "<details class='lv lv-s' data-sub='" + esc(SUB_UM) + "' data-sub-cat='Non classificato' data-sub-um>"
     + "<summary class='mt mt-s' style='font-size:14.5px'>"
     + "<span>📏 " + esc(SUB_UM) + "<span class='hint' data-um-conto style='margin:0 0 0 8px;display:inline'>"
     + "food &amp; beverage, si carica all'apertura</span></span>"
@@ -416,7 +418,7 @@ function pkBlocco(coppie) {
 const SUB_PK = "Peso da scegliere";
 function blocPeso(c) {
   if (!c) return "";
-  return "<details data-sub='" + esc(SUB_PK) + "' data-sub-cat='Non classificato' data-sub-pk style='margin:8px 0 0 6px'>"
+  return "<details class='lv lv-s' data-sub='" + esc(SUB_PK) + "' data-sub-cat='Non classificato' data-sub-pk>"
     + "<summary class='mt mt-s' style='font-size:14.5px'>"
     + "<span>⚖️ " + esc(SUB_PK) + "<span class='hint' data-pk-conto style='margin:0 0 0 8px;display:inline'>"
     + "food, si carica all'apertura</span></span>"
@@ -613,7 +615,9 @@ function merceoBlock(r) {
       + "<summary class='mt mt-m'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b></span>"
-      + cifreMt(m.qta, m.tot, tot, "del totale") + "</summary>";
+      + cifreMt(null, m.tot, tot, "del totale", V._pz && V._pz.eleggibile(m.k) ? V._pz.badge("m", m.k) : "") + "</summary>"
+      /* il confronto dei prezzi col periodo precedente (D-154): si riempie all'apertura del riquadro */
+      + (V._pz && V._pz.eleggibile(m.k) ? V._pz.segnaposto("m", m.k) : "");
 
     for (const c of m.cats) {
       const nc = c.k === "Non classificato";
@@ -621,7 +625,8 @@ function merceoBlock(r) {
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b></span>"
-        + cifreMt(c.qta, c.tot, m.tot, "della macro") + "</summary>";
+        + cifreMt(c.qta, c.tot, m.tot, "della macro") + "</summary>"
+        + (V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.segnaposto("c", c.k) : "");
 
       for (const s of c.subs) {
         h += "<details class='lv lv-s' data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "'>"
@@ -1432,6 +1437,9 @@ function schedaArticolo(x, K, fermo) {
 
   function chiudiModale() { if (_aperta === aperta) _aperta = null; K.chiudi(); }
 
+  /* «Escludi» una fattura dai prezzi (D-154): con il permesso dei benchmark e la tabella su Neon */
+  const escManca = window.FATT_ESCLUSE_OK === false;
+  const puoEsc = PUO_BASE && !escManca;
   /* «📂 Sposta» (D-144): dove sta il prodotto, da una sua riga; spento senza la tabella su Neon */
   const rigaCl = PX.reduce((t, p) => t || (p.righe && p.righe[0]) || null, null);
   const cl = M.classeDi ? M.classeDi(rigaCl) : null;
@@ -1476,7 +1484,8 @@ function schedaArticolo(x, K, fermo) {
         : "<div class='sd' style='margin:4px 2px 8px'>⚠️ Nel periodo nessuna riga di questo prodotto ha un prezzo per "
           + "unità (quantità mancante, note di credito od omaggi): niente grafico. La spesa totale è comunque corretta.</div>")
     + "</div>"
-    + fattureArticolo(px, umPx, canId)
+    + fattureArticolo(px, umPx, canId, puoEsc)
+    + escluseArticolo(x, puoEsc, PUO_BASE && escManca)
     /* Promemoria: header + pulsante + storico collassabile */
     + "<div class='sa-prm'>"
     + "<div class='sa-prm-h'><span>📋 Promemoria"
@@ -1582,6 +1591,7 @@ function schedaArticolo(x, K, fermo) {
   const btnClose = document.getElementById(K.id + "-close");
   if (btnClose) btnClose.onclick = chiudiModale;
   if (PUO_BASE && spOk) agganciaSposta(K, x, cl, aperta);
+  agganciaEscluse(K, aperta);
 
   /* ⚖️ Unita' di misura (D-114): dopo una scelta i numeri cambiano dappertutto, quindi si ridisegna la
      pagina e la scheda si riapre sullo stesso articolo, coi prezzi nella nuova unita' */
@@ -2128,14 +2138,18 @@ window.MEDUZA_APRI_ARTICOLO = function (q) {
    apre la fattura originale con la descrizione evidenziata: e' il modo di verificare un numero
    del cruscotto sul documento, non sulla nostra copia. Richiusa di default, come gli altri
    dettagli: un articolo comprato ogni settimana per cinque anni sono centinaia di righe. */
-function fattureArticolo(px, umPx, canId) {
+function fattureArticolo(px, umPx, canId, puoEsc) {
   const rr = px && px.righe ? px.righe.slice() : [];
   if (!rr.length) return "";
   rr.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0)
     || String(a.fornitore).localeCompare(String(b.fornitore)));
   const nFatt = new Set(rr.map(r => r.sdi || r.num || r.data + r.fornitore)).size;
   const f3 = v => M.nfmt(v, 3, 3);
-  const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "");
+  /* «Escludi» (D-154): toglie dai prezzi tutta la fattura; il pulsante apre la conferma, con il motivo, sopra la scheda */
+  const escl = r => puoEsc && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-sdi='" + escA(String(r.sdi))
+    + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d"))
+    + "' title='Toglie questa fattura dal calcolo dei prezzi (minimo, massimo, medio, benchmark, grafici): la spesa resta'>Escludi</button>" : "";
+  const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "") + escl(r);
   return "<details id='" + canId + "-ff' class='dt' style='margin-top:10px'>"
     + "<summary>Fatture di questo articolo nel periodo · " + num(rr.length)
     + (rr.length === 1 ? " acquisto" : " acquisti") + " su " + num(nFatt) + (nFatt === 1 ? " fattura" : " fatture")
@@ -2156,6 +2170,91 @@ function fattureArticolo(px, umPx, canId) {
     + "</div></details>";
 }
 
+/* LE FATTURE ESCLUSE DAI PREZZI (D-154), nella scheda dell'articolo: la barra di conferma con il motivo (si apre dal
+   «Escludi» di una riga) e l'elenco di quelle gia' escluse con «Rimetti». Sta fuori da `fattureArticolo`: se TUTTE le
+   righe dell'articolo sono escluse non resta nessun prezzo e quell'elenco non c'e', ma le fatture si devono poter rimettere. */
+function escluseArticolo(x, puoEsc, manca) {
+  const ee = (x.escluse || []).slice().sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+  /* una riga per fattura, non per riga di fattura */
+  const viste = new Set(), fa = [];
+  for (const r of ee) { const k = String(r.sdi); if (viste.has(k)) continue; viste.add(k); fa.push(r); }
+  if (!puoEsc && !manca && !fa.length) return "";
+  const nota = manca ? "<div class='sa-nota'>⚠️ «Escludi» non è ancora disponibile: manca la tabella sul database (la crea l’aggiornamento dal Pi).</div>" : "";
+  const barra = puoEsc ? "<div class='sa-esc-bar' data-esc-bar hidden>"
+    + "<div data-esc-chi></div>"
+    + "<div class='sa-esc-r'><input type='text' data-esc-motivo maxlength='300' placeholder='Motivo (facoltativo): es. prezzo battuto male'"
+    + " aria-label='Motivo'><button type='button' class='sa-btn on' data-esc-ok>Escludi dai prezzi</button>"
+    + "<button type='button' class='sa-btn' data-esc-no>Annulla</button></div>"
+    + "<div class='sa-nota' style='margin:6px 0 0'>Vale per tutti gli articoli di quella fattura e per tutti i dispositivi. "
+    + "La spesa e le quantità restano nei totali; si può rimettere in ogni momento da qui.</div></div>" : "";
+  const elenco = fa.length ? "<details class='dt sa-esc-l' open style='margin-top:10px'><summary>Escluse dai prezzi · " + num(fa.length)
+    + (fa.length === 1 ? " fattura" : " fatture") + "</summary><div class='dtb'>"
+    + tbl(["Data", "Fornitore", "Fattura", "Motivo", ""], fa.map(r => {
+        const mot = M.fatturaEsclusa(r.sdi);
+        return { c: [
+          "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
+          "<span class='p'>" + esc(r.fornitore || "") + "</span>",
+          "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
+          mot ? esc(mot) : "<span class='fl'>—</span>",
+          (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "")
+            + (puoEsc ? " <button type='button' class='sa-btn sa-esc' data-esc-torna='" + escA(String(r.sdi)) + "'"
+              + " title='Rimette questa fattura nel calcolo dei prezzi'>Rimetti</button>" : "")] };
+      })) + "</div></details>" : "";
+  return "<div class='sa-esc-w'>" + nota + barra + elenco + (puoEsc ? "<span class='p sm' data-esc-msg></span>" : "") + "</div>";
+}
+function agganciaEscluse(K, aperta) {
+  const bar = K.inner.querySelector("[data-esc-bar]");
+  const msg = K.inner.querySelector("[data-esc-msg]");
+  const dillo = t => { if (msg) msg.textContent = t; };
+  function manda(voci, fatto) {
+    if (!PUO_BASE) { dillo("sola lettura per il tuo livello"); return; }
+    K.inner.querySelectorAll("[data-esc-sdi],[data-esc-torna],[data-esc-ok],[data-esc-no]").forEach(e => { e.disabled = true; });
+    dillo("salvo…");
+    fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fatt_escluse: voci }) })
+      .then(function (r) {
+        if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+        return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+      }).then(function (e) {
+        if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
+        M.fattureEscluseScritte(e.j.scritto);
+        if (aperta) { aperta.msg = fatto; aperta.msgSel = "[data-esc-msg]"; }
+        window.MEDUZA_RENDER();
+      }).catch(function (err) {
+        K.inner.querySelectorAll("[data-esc-sdi],[data-esc-torna],[data-esc-ok],[data-esc-no]").forEach(e => { e.disabled = false; });
+        dillo("⚠ non salvato: " + (err && err.message ? err.message : "errore"));
+      });
+  }
+  let sdi = null;
+  K.inner.querySelectorAll("[data-esc-sdi]").forEach(function (b) {
+    b.onclick = function () {
+      if (!bar) return;
+      sdi = b.dataset.escSdi;
+      bar.querySelector("[data-esc-chi]").textContent = "Escludere dai prezzi la fattura " + b.dataset.escLab + "?";
+      bar.hidden = false;
+      const i = bar.querySelector("[data-esc-motivo]");
+      i.value = "";
+      if (bar.scrollIntoView) bar.scrollIntoView({ block: "nearest" });
+      i.focus();
+    };
+  });
+  if (bar) {
+    bar.querySelector("[data-esc-no]").onclick = function () { bar.hidden = true; sdi = null; };
+    const ok = function () {
+      if (sdi == null) return;
+      manda([{ sdi: sdi, esclusa: true, motivo: bar.querySelector("[data-esc-motivo]").value }], "✓ fattura esclusa dai prezzi");
+    };
+    bar.querySelector("[data-esc-ok]").onclick = ok;
+    bar.querySelector("[data-esc-motivo]").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); ok(); }
+      if (e.key === "Escape") { e.stopPropagation(); bar.hidden = true; sdi = null; }
+    });
+  }
+  K.inner.querySelectorAll("[data-esc-torna]").forEach(function (b) {
+    b.onclick = function () { manda([{ sdi: b.dataset.escTorna, esclusa: false }], "✓ fattura rimessa nei prezzi"); };
+  });
+}
+
 /* Quantita' di una riga dell'albero (D-089): «quanti polpi ho comprato» e' una quantita'.
    Per unita' di misura, mai sommate fra loro; oltre tre unita' si dice che ce ne sono altre,
    invece di tacerle. Stringa vuota se la riga non ha quantita'. */
@@ -2172,10 +2271,14 @@ function qtaTxt(qta) {
    (cruscotto.html, .mt-v): i bordi destri dei livelli coincidono, quindi le cifre si leggono in
    colonna anche fra livelli diversi. */
 /* D-129: senza «Totali per categoria» le tre cifre sono «•••» (le colonne restano dove sono) */
-function cifreMt(qta, tot, parte, di) {
+/* `qHtml` (D-154): al posto della quantita' un testo gia' pronto. La macro non ha piu' una quantita' («15.831 kg +
+   8.060 pz + 2.614 unita' + altre» sommava merci che non si sommano, richiesta del cliente): al suo posto il segno
+   dei prezzi sul periodo precedente. La colonna resta, cosi' le cifre delle righe sotto non si spostano. */
+function cifreMt(qta, tot, parte, di, qHtml) {
+  /* senza «Totali per categoria» (D-129) il segno dei prezzi non c'e' nemmeno lui: nasce dalle spese di categoria */
   if (!M.VEDE_TOT) return "<span class='mt-v'><span class='mt-q'></span><span class='mt-e'>" + M.TOT_MASCHERA
     + "</span><span class='mt-p'></span></span>";
-  return "<span class='mt-v'><span class='mt-q'>" + qtaTxt(qta) + "</span>"
+  return "<span class='mt-v'><span class='mt-q'>" + (qHtml != null ? qHtml : qtaTxt(qta)) + "</span>"
     + "<span class='mt-e'><b>" + eur(tot) + "</b></span>"
     + "<span class='mt-p'>" + pct(parte ? tot / parte * 100 : null) + " " + di + "</span></span>";
 }
@@ -2463,10 +2566,12 @@ function prezziAgg(w) {
   const o = {};
   for (const x of M.righeIn(w)) {
     const a = o[x.prodotto] || (o[x.prodotto] = { prodotto: x.prodotto, unita: x.unita,
-      categoria: x.categoria, qty: 0, tot: 0, n: 0 });
+      categoria: x.categoria, qty: 0, tot: 0, n: 0, pq: 0, pt: 0 });
     a.qty += x.qty; a.tot += x.totale; a.n++;
+    /* il prezzo medio non conta le righe delle fatture escluse dai prezzi (D-154); la spesa si */
+    if (!M.rigaEsclusa(x)) { a.pq += x.qty; a.pt += x.totale; }
   }
-  for (const k in o) o[k].pm = o[k].qty ? o[k].tot / o[k].qty : null;
+  for (const k in o) o[k].pm = o[k].pq ? o[k].pt / o[k].pq : null;
   return o;
 }
 

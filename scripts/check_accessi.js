@@ -520,6 +520,7 @@ async function modoLocale() {
       ["GET", "/api/prezzi_base", undefined, "contabili"],
       ["POST", "/api/prezzi_base", { prezzi: { "X|F|KG": 5 } }, "prezzi_base"],
       ["POST", "/api/prezzi_base", { unita: { "X|F|KG": "KG" } }, "prezzi_base"],
+      ["POST", "/api/prezzi_base", { fatt_escluse: [{ sdi: "1", esclusa: true }] }, "prezzi_base"],
       ["POST", "/api/prezzi_base", { note: { "X|F|KG": "[]" } }, "promemoria"],
       ["GET", "/api/lotto-check?nome=BRODO&data=2026-09-29", undefined, "tracciabilita"],
       ["GET", "/api/materie_prime", undefined, "tracciabilita"],
