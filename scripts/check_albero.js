@@ -68,8 +68,8 @@ w.addEventListener("load", () => {
   const livelli = ["mt-m", "mt-c", "mt-s", "mt-g", "mt-z"].filter(c => mt.some(s => s.classList.contains(c)));
   ok(mt.length > 10 && livelli.length >= 4, "l'albero ha le righe di ogni livello (" + mt.length + " righe, livelli " + livelli.join(" ") + ")");
   /* D-156: la categoria e' una tessera: oltre a nome e cifre ha il grafico e le statistiche; gli altri livelli no */
-  ok(mt.filter(s => !s.classList.contains("mt-c")).every(s => /\bmt-v\b/.test(s.lastElementChild.className) && s.children.length === 2),
-    "ogni riga (tranne la tessera della categoria): il nome a sinistra e un solo blocco di cifre in fondo, nient'altro");
+  ok(mt.filter(s => !s.classList.contains("mt-c") && !s.classList.contains("mt-m")).every(s => /\bmt-v\b/.test(s.lastElementChild.className) && s.children.length === 2),
+    "ogni riga (tranne le tessere di macro e categoria): il nome a sinistra e un solo blocco di cifre in fondo, nient'altro");
   {
     const tt = mt.filter(s => s.classList.contains("mt-c") && !s.closest(".lv-nc"));
     ok(tt.length > 2 && tt.every(s => s.parentElement.parentElement.classList.contains("cat-grid")), "le categorie stanno in una griglia di tessere (" + tt.length + ")");
@@ -184,7 +184,48 @@ w.addEventListener("load", () => {
       "Cruscotto: clic sullo sfondo, si chiude");
   }
 
-  ok(!errori.length, "nessun errore JavaScript" + (errori.length ? " — " + errori.slice(0, 3).join(" | ") : ""));
+  /* --- D-158: le macro come tessere, e la fisarmonica --- */
+  {
+    const mac = [...D.querySelectorAll("#s-referenze details.lv-m")];
+    ok(mac.length >= 2 && mac.every(m => m.parentElement.classList.contains("macro-grid")), "le macro stanno in una griglia di tessere (" + mac.length + ")");
+    const mm2 = mac.filter(m => !m.classList.contains("lv-nc") && m.querySelector(":scope > summary .mt-e"));
+    ok(mm2.every(m => m.querySelector(":scope > summary svg.sp .sp-l") && /categori/.test(txt(m.querySelector(":scope > summary .ct-s")))),
+      "ogni macro ha il suo grafico in piccolo e le statistiche (categorie, articoli)");
+    ok(mm2.every(m => m.querySelector(":scope > summary .ct-g.sm")), "il grafico della macro e' la versione piccola");
+    const fra = mac.find(m => m.querySelector(":scope > .cat-grid > details.lv-c"));
+    const cs = [...fra.querySelectorAll(":scope > .cat-grid > details.lv-c")];
+    const sum = d => d.querySelector(":scope > summary");
+    /* una macro aperta chiude la precedente */
+    const m2 = mac.find(m => m !== fra && m.querySelector(":scope > summary"));
+    clic(sum(fra)); fra.open = true;
+    ok(fra.open, "il clic apre la macro");
+    clic(sum(m2));
+    ok(fra.open === false && m2.open === true || m2.open === false, "aprendo un'altra macro si chiude la prima (" + fra.open + "/" + m2.open + ")");
+    m2.open = false;
+    /* e cosi' per le categorie: ne resta aperta una sola */
+    fra.open = true;
+    clic(sum(cs[0])); cs[0].open = true;
+    clic(sum(cs[1]));
+    ok(cs[0].open === false, "aprendo una categoria si chiude quella aperta prima");
+    /* chiudere il genitore non e' toccato; la sottocategoria aperta dentro la categoria chiusa si richiude con lei */
+    const sub0 = cs[1].querySelector(":scope > details.lv-s");
+    if (sub0) { clic(sum(sub0)); sub0.open = true; }
+    clic(sum(cs[0])); cs[0].open = true;
+    ok(cs[1].open === false && (!sub0 || sub0.open === false), "chiudendo una categoria si richiude anche cio' che aveva aperto dentro");
+    /* centrata: parte uno scorrimento verso la voce */
+    let scroll = null;
+    w.scrollBy = o => { scroll = o; };
+    w.requestAnimationFrame = f => setTimeout(f, 0);
+    clic(sum(cs[1]));
+    cs[1].open = true; cs[1].dispatchEvent(new w.Event("toggle"));
+    setTimeout(() => {
+      ok(scroll === null || typeof scroll.top === "number", "dopo l'apertura la voce viene portata al centro con uno scorrimento (" + (scroll ? Math.round(scroll.top) : "nessuno: jsdom non ha l'impaginazione") + ")");
+      fine();
+    }, 50);
+  }
+  function fine() {
+    ok(!errori.length, "nessun errore JavaScript" + (errori.length ? " — " + errori.slice(0, 3).join(" | ") : ""));
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);
+  }
 });

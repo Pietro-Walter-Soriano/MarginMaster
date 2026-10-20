@@ -1457,16 +1457,34 @@ header{padding-bottom:18px;margin-bottom:22px;border-bottom:1px solid var(--line
    - sottocategoria / gruppo / zona = righe rientrate su una linea guida verticale (continuita').
    Lo spazio fra due macro e' molto piu' grande di quello fra le righe di una macro (vicinanza).
    Le cifre stanno tutte a 24px dal bordo destro, a ogni livello: la colonna degli euro e' una. */
-details.lv-m{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-top:18px;
-  overflow:hidden;box-shadow:0 6px 22px rgba(0,0,0,.18)}
-details.lv-m[open]{padding-bottom:12px}
-details.lv-m>summary.mt-m{position:relative;padding:16px 24px 16px 22px;font-size:18px;font-weight:700;
+/* D-158, LE MACRO COME TESSERE (richiesta del cliente 20/10): le macro stanno una accanto all'altra su piu' righe, ognuna con
+   la spesa, la quota sul totale, le sue cifre e un grafico in piccolo; la macro aperta occupa tutta la riga e mostra sotto
+   le tessere delle sue categorie. */
+.macro-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));grid-auto-flow:row dense;gap:18px;margin-top:14px}
+details.lv-m{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin:0;
+  overflow:hidden;box-shadow:0 6px 22px rgba(0,0,0,.18);transition:border-color .12s}
+details.lv-m:hover{border-color:var(--bordo-h)}
+details.lv-m[open]{grid-column:1/-1;padding-bottom:4px;border-color:var(--bordo-h)}
+details.lv-m>summary.mt-m{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:10px;
+  padding:20px 22px 18px 26px;font-size:19px;font-weight:700;
   border:0;border-radius:0;background:linear-gradient(90deg,rgba(56,189,248,.10),rgba(168,85,247,.06) 60%,transparent)}
+details.lv-m>summary.mt-m::before{position:absolute;right:18px;top:22px}
 details.lv-m>summary.mt-m::after{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--grad)}
 details.lv-m[open]>summary.mt-m{border-bottom:1px solid var(--line)}
 details.lv-m.lv-nc>summary.mt-m{background:linear-gradient(90deg,rgba(248,81,73,.12),transparent 60%)}
 details.lv-m.lv-nc>summary.mt-m::after{background:var(--bad)}
-details.lv-m>summary.mt-m .mt-e{font-size:18px}
+details.lv-m>summary.mt-m>span:first-child{flex:none;padding-right:26px}
+details.lv-m>summary.mt-m>span:first-child::after{display:block;margin:2px 0 0}
+details.lv-m>summary.mt-m>span.mt-v{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;
+  gap:2px 12px;white-space:normal;text-align:left}
+details.lv-m>summary.mt-m .mt-v>span{min-width:0;text-align:left}
+details.lv-m>summary.mt-m .mt-e{order:1;font-size:30px;font-weight:700;letter-spacing:-.6px}
+details.lv-m>summary.mt-m .mt-p{order:2;font-size:14px}
+details.lv-m>summary.mt-m .mt-q{order:3;flex-basis:100%;font-size:14px}
+details.lv-m>summary.mt-m .mt-q:empty{display:none}
+details.lv-m>summary.mt-m>span.ct-s{text-align:left;white-space:normal;font-size:13.5px}
+details.lv-m>summary.mt-m .ct-g.sm{max-width:230px}
+details.lv-m[open]>summary.mt-m .ct-g.sm{max-width:300px}
 
 details.lv-c{margin:10px 10px 0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 details.lv-c[open]{padding-bottom:8px}
@@ -1551,6 +1569,7 @@ details.lv-c>summary.mt-c .mt-q:empty{display:none}
 .ct-s{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:13px;color:var(--tx2);white-space:normal;text-align:left}
 .ct-s b{color:var(--tx);font-weight:650}
 .ct-top{flex-basis:100%}
+.ct-g.sm .ct-gd{font-size:10.5px}
 details.lv-c>summary.mt-c>span.ct-s{text-align:left;white-space:normal}
 .cat-grid>details.lv-c[open] .ct-g{max-width:680px}
 .ct-s .pz-b{margin-left:auto}

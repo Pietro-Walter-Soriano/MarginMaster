@@ -72,6 +72,7 @@ V.referenze = function () {
       riapriUnita(merceoCard, mb.coppieUnita);
       riapriPeso(merceoCard, mb.coppiePk);
       agganciaZebra(merceoCard);
+      agganciaFisarmonica(merceoCard);
       agganciaBaseInputs(merceoCard);
       agganciaZone(merceoCard, mb.coppieZona);
       agganciaUnita(merceoCard, mb.coppieUnita);
@@ -529,8 +530,17 @@ function serieCategorie(r) {
 /* Il grafico di una tessera: una linea sola con la sua area, 2 px, il punto dell'ultimo intervallo e, al passaggio
    (o al focus) di ogni intervallo, la guida verticale col punto e il valore. Niente asse: la tessera dice gia' il totale,
    il grafico dice FORMA e momento (primo e ultimo giorno sotto). Senza il permesso dei totali non si disegna (D-129). */
-function sparkCategoria(sp, k) {
-  const v = sp && sp.perCat.get(k);
+function sparkCategoria(sp, k, piccolo) {
+  return sparkVettore(sp, sp && sp.perCat.get(k), k, piccolo);
+}
+/* la stessa serie per una macro: la somma delle sue categorie (le macro sommano le categorie, D-156) */
+function sparkMacro(sp, m) {
+  if (!sp) return "";
+  const v = new Array(sp.n).fill(0);
+  for (const c of m.cats) { const x = sp.perCat.get(c.k); if (x) for (let i = 0; i < sp.n; i++) v[i] += x[i]; }
+  return sparkVettore(sp, v, m.k, true);
+}
+function sparkVettore(sp, v, k, piccolo) {
   if (!v || !v.some(x => Math.abs(x) > 1e-9)) return "";
   const W = 300, H = 78, PT = 20, PB = 6, n = v.length;
   const lo = Math.min(0, ...v), hi = Math.max(0, ...v), sc = hi - lo || 1;
@@ -552,9 +562,15 @@ function sparkCategoria(sp, k) {
       + "</g>";
   });
   const a = sp.intervalli[0].da, z = sp.intervalli[n - 1].a;
-  return "<span class='ct-g'><svg class='sp' viewBox='0 0 " + W + " " + H + "' role='img' aria-label='"
+  return "<span class='ct-g" + (piccolo ? " sm" : "") + "'><svg class='sp' viewBox='0 0 " + W + " " + H + "' role='img' aria-label='"
     + esc("Spesa di " + k + " nel periodo, " + n + " intervalli") + "'>" + g + "</svg>"
     + "<span class='ct-gd'><span>" + esc(M.dIT(a)) + "</span><span>" + esc(M.dIT(z)) + "</span></span></span>";
+}
+/* Le cifre di contorno della tessera della macro: quante categorie e quanti articoli */
+function statMacro(m) {
+  const nArt = m.cats.reduce((a, c) => a + c.subs.reduce((b, s) => b + s.refs.length, 0), 0);
+  return "<span class='ct-s'><span><b>" + M.nfmt(m.cats.length, 0, 0) + "</b> " + (m.cats.length === 1 ? "categoria" : "categorie") + "</span>"
+    + "<span><b>" + M.nfmt(nArt, 0, 0) + "</b> " + (nArt === 1 ? "articolo" : "articoli") + "</span></span>";
 }
 /* Le cifre di contorno della tessera: quanti articoli e sottocategorie ci sono, la sottocategoria che pesa di piu' */
 function statCategoria(c, badge) {
@@ -673,6 +689,7 @@ function merceoBlock(r) {
 
   const sp = M.VEDE_TOT ? serieCategorie(r) : null;
   let ncFatto = false;
+  h += "<div class='macro-grid'>";
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
@@ -682,7 +699,8 @@ function merceoBlock(r) {
       + "<summary class='mt mt-m'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b></span>"
-      + cifreMt(null, m.tot, tot, "del totale", V._pz && V._pz.eleggibile(m.k) ? V._pz.badge("m", m.k) : "") + "</summary>"
+      + cifreMt(null, m.tot, tot, "del totale", V._pz && V._pz.eleggibile(m.k) ? V._pz.badge("m", m.k) : "")
+      + sparkMacro(sp, m) + statMacro(m) + "</summary>"
       /* il confronto dei prezzi col periodo precedente (D-154): si riempie all'apertura del riquadro */
       + (V._pz && V._pz.eleggibile(m.k) ? V._pz.segnaposto("m", m.k) : "");
 
@@ -749,7 +767,7 @@ function merceoBlock(r) {
 
   /* Il riepilogo per macro che stava qui in fondo e' stato tolto il 06/10: ripeteva le righe
      delle macro dell'albero qui sopra, con gli stessi numeri. */
-  return { html: h + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona, coppieUnita, coppiePk };
+  return { html: h + "</div>" + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona, coppieUnita, coppiePk };
 }
 
 /* Colori alterni sulle righe dell'albero che SI VEDONO, in ordine dall'alto (03/10). Una regola
@@ -771,6 +789,48 @@ function agganciaZebra(card) {
   const rifai = () => { clearTimeout(t); t = setTimeout(() => zebraAlbero(card), 0); };
   ["toggle", "change", "input", "click"].forEach(ev => card.addEventListener(ev, rifai, true));
   zebraAlbero(card);
+}
+
+/* D-158, FISARMONICA (richiesta del cliente 20/10): al clic su una macro, una categoria, una sottocategoria, un gruppo o
+   una zona si chiude quella aperta prima (lo stesso livello, stesso genitore, con tutto cio' che aveva aperto dentro) e
+   la voce cliccata viene portata al CENTRO della finestra. Vale solo per il clic dell'utente: le aperture fatte dai filtri
+   (fornitore, categoria scelta, ricerca) restano com'erano. Se la voce aperta e' piu' alta della finestra se ne mostra
+   la testata nel quarto alto, con il contenuto sotto. */
+function agganciaFisarmonica(card) {
+  if (card._fisarm) return;
+  card._fisarm = true;
+  card.addEventListener("click", function (e) {
+    const sm = e.target.closest && e.target.closest("summary.mt");
+    if (!sm || !card.contains(sm) || e.target.closest("a, button, input, select, textarea")) return;
+    const d = sm.parentElement;
+    if (!d || d.tagName !== "DETAILS" || d.open || !d.classList.contains("lv")) return;   // chiudere non sposta niente
+    Array.from(d.parentElement.children).forEach(f => {
+      if (f === d || f.tagName !== "DETAILS" || !f.open || !f.classList.contains("lv")) return;
+      f.querySelectorAll("details[open]").forEach(x => { x.open = false; });
+      f.open = false;
+    });
+    /* il "toggle" arriva DOPO il clic (il browser apre il <details> a fine evento): lo si ascolta adesso; poi una
+       breve attesa, perche' i ricalcoli (zebra, riquadro dei prezzi) hanno gia' girato */
+    d.addEventListener("toggle", function () {
+      if (d.open) setTimeout(() => centraVoce(d, sm), 60);
+    }, { once: true });
+  });
+}
+function centraVoce(d, sm) {
+  if (!d.isConnected || !d.open) return;
+  /* cio' che resta fermo in alto: la barra del periodo ferma (stretta: a pagina in cima e' piu' alta, ma scorrendo si
+     stringe) e il titolo della scheda */
+  const barra = document.getElementById("mdz-barra"), tit = d.closest(".sez-fissa, .sez");
+  const th = tit && tit.querySelector(":scope > .sez-h, :scope > summary");
+  const sopra = Math.min(barra ? barra.offsetHeight : 0, 56) + (th ? th.offsetHeight : 0) + 8;
+  const vis = window.innerHeight - sopra;
+  const r = d.getBoundingClientRect();
+  let dy;
+  if (r.height <= vis - 24) dy = r.top - (sopra + (vis - r.height) / 2);          // sta tutta: al centro
+  else dy = sm.getBoundingClientRect().top - (sopra + vis * 0.2);                 // piu' alta della finestra: testata in alto
+  if (Math.abs(dy) < 4) return;
+  const piano = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollBy({ top: dy, behavior: piano ? "auto" : "smooth" });
 }
 
 /* Aggancia la logica autocomplete dopo che il DOM è nel documento.
