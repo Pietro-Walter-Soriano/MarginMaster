@@ -73,6 +73,7 @@ V.referenze = function () {
       riapriPeso(merceoCard, mb.coppiePk);
       agganciaZebra(merceoCard);
       agganciaFisarmonica(merceoCard);
+      agganciaGrafici(merceoCard);
       agganciaBaseInputs(merceoCard);
       agganciaZone(merceoCard, mb.coppieZona);
       agganciaUnita(merceoCard, mb.coppieUnita);
@@ -542,29 +543,63 @@ function sparkMacro(sp, m) {
 }
 function sparkVettore(sp, v, k, piccolo) {
   if (!v || !v.some(x => Math.abs(x) > 1e-9)) return "";
-  const W = 300, H = 78, PT = 20, PB = 6, n = v.length;
+  /* D-164: nell'SVG solo la forma (linea e area, spessore fisso con vector-effect). Pallino, guida e etichetta NON stanno
+     piu' li' dentro: un SVG largo 1300 px ingrandiva testo e pallini di 4 volte e le etichette di piu' intervalli si
+     sovrapponevano. Il pallino finale, la guida e il suggerimento sono elementi HTML di misura fissa, posizionati in %. */
+  const W = 300, H = 64, PT = 6, PB = 6, n = v.length;
   const lo = Math.min(0, ...v), hi = Math.max(0, ...v), sc = hi - lo || 1;
   const X = i => (i + 0.5) * W / n, Y = x => PT + (hi - x) / sc * (H - PT - PB);
   const pts = v.map((x, i) => X(i).toFixed(1) + "," + Y(x).toFixed(1));
   const zero = Y(0).toFixed(1);
-  let g = "<path class='sp-a' d='M" + X(0).toFixed(1) + "," + zero + " L" + pts.join(" L") + " L" + X(n - 1).toFixed(1) + "," + zero + " Z'/>"
+  const g = "<path class='sp-a' d='M" + X(0).toFixed(1) + "," + zero + " L" + pts.join(" L") + " L" + X(n - 1).toFixed(1) + "," + zero + " Z'/>"
     + (lo < 0 ? "<line class='sp-z' x1='0' x2='" + W + "' y1='" + zero + "' y2='" + zero + "'/>" : "")
-    + "<polyline class='sp-l' points='" + pts.join(" ") + "'/>"
-    + "<circle class='sp-e' cx='" + X(n - 1).toFixed(1) + "' cy='" + Y(v[n - 1]).toFixed(1) + "' r='3.5'/>";
-  v.forEach((x, i) => {
-    const iv = sp.intervalli[i], quando = iv.da === iv.a ? M.dIT(iv.da) : M.dIT(iv.da) + " – " + M.dIT(iv.a);
-    g += "<g class='sp-b' tabindex='0' aria-label='" + esc(quando + ": " + M.eur(x)) + "'>"
-      + "<rect class='sp-h' x='" + (i * W / n).toFixed(1) + "' y='0' width='" + (W / n).toFixed(1) + "' height='" + H + "'/>"
-      + "<line class='sp-x' x1='" + X(i).toFixed(1) + "' x2='" + X(i).toFixed(1) + "' y1='0' y2='" + H + "'/>"
-      + "<circle class='sp-d' cx='" + X(i).toFixed(1) + "' cy='" + Y(x).toFixed(1) + "' r='4'/>"
-      + "<text class='sp-t' x='" + (X(i) + (i < n / 2 ? 7 : -7)).toFixed(1) + "' y='11' text-anchor='" + (i < n / 2 ? "start" : "end") + "'>"
-      + esc(quando + " · " + M.eur(x)) + "</text>"
-      + "</g>";
-  });
+    + "<polyline class='sp-l' points='" + pts.join(" ") + "'/>";
+  const quando = sp.intervalli.map(iv => iv.da === iv.a ? M.dIT(iv.da) : M.dIT(iv.da) + " – " + M.dIT(iv.a));
   const a = sp.intervalli[0].da, z = sp.intervalli[n - 1].a;
-  return "<span class='ct-g" + (piccolo ? " sm" : "") + "'><svg class='sp' viewBox='0 0 " + W + " " + H + "' role='img' aria-label='"
-    + esc("Spesa di " + k + " nel periodo, " + n + " intervalli") + "'>" + g + "</svg>"
+  /* i dati per il suggerimento viaggiano sull'elemento: date e importi gia' scritti, e l'altezza di ogni punto in % */
+  return "<span class='ct-g" + (piccolo ? " sm" : "") + "'><span class='sp-w' data-sp-n='" + n + "'"
+    + " data-sp-q='" + esc(quando.join("|")) + "' data-sp-e='" + esc(v.map(x => M.eur(x)).join("|")) + "'"
+    + " data-sp-y='" + v.map(x => (Y(x) / H * 100).toFixed(1)).join(",") + "'>"
+    + "<svg class='sp' viewBox='0 0 " + W + " " + H + "' preserveAspectRatio='none' role='img' aria-label='"
+    + esc("Andamento della spesa di " + k + " nel periodo, " + n + " intervalli") + "'>" + g + "</svg>"
+    + "<i class='sp-end' style='left:" + ((n - 0.5) / n * 100).toFixed(2) + "%;top:" + (Y(v[n - 1]) / H * 100).toFixed(1) + "%'></i>"
+    + "<i class='sp-gx'></i><i class='sp-dot'></i></span>"
     + "<span class='ct-gd'><span>" + esc(M.dIT(a)) + "</span><span>" + esc(M.dIT(z)) + "</span></span></span>";
+}
+/* Il suggerimento del grafico (D-164): col mouse sopra il grafico, data e importo dell'intervallo; fuori, sparisce. Niente
+   clic, niente fuoco, niente stato: un clic sul grafico e' un clic sulla tessera e non lascia nulla di fermo. */
+function agganciaGrafici(card) {
+  if (card._graf) return;
+  card._graf = true;
+  let tip = null, corrente = null;
+  const spegni = () => {
+    if (tip) tip.hidden = true;
+    if (corrente) { corrente.classList.remove("on"); corrente = null; }
+  };
+  card.addEventListener("mousemove", function (e) {
+    const w = e.target.closest && e.target.closest(".sp-w");
+    if (!w || !card.contains(w)) return spegni();
+    const n = +w.dataset.spN, r = w.getBoundingClientRect();
+    if (!(n > 0) || !(r.width > 0)) return spegni();
+    const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)));
+    if (corrente && corrente !== w) corrente.classList.remove("on");
+    corrente = w; w.classList.add("on");
+    const y = w.dataset.spY.split(",")[i];
+    w.querySelector(".sp-gx").style.left = ((i + 0.5) / n * 100).toFixed(2) + "%";
+    const d = w.querySelector(".sp-dot");
+    d.style.left = ((i + 0.5) / n * 100).toFixed(2) + "%"; d.style.top = y + "%";
+    if (!tip) { tip = document.createElement("div"); tip.className = "sp-tip"; document.body.appendChild(tip); }
+    tip.innerHTML = "<b>" + esc(w.dataset.spE.split("|")[i]) + "</b><span>" + esc(w.dataset.spQ.split("|")[i]) + "</span>";
+    tip.hidden = false;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(e.clientX - tw / 2, window.innerWidth - tw - 8)) + "px";
+    tip.style.top = Math.max(8, r.top - th - 10) + "px";
+  });
+  card.addEventListener("mouseleave", spegni);
+  /* un clic o un tocco non lasciano il suggerimento a meta': la tessera si apre o si chiude, il resto sparisce */
+  card.addEventListener("click", spegni);
+  document.addEventListener("scroll", spegni, { passive: true });
+  document.addEventListener("touchstart", spegni, { passive: true });
 }
 /* Le cifre di contorno della tessera della macro: quante categorie e quanti articoli */
 function statMacro(m) {
