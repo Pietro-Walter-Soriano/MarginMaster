@@ -143,22 +143,28 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   scegli(D.getElementById("acc-reg-ord"), "quando:-1");
   ok(/MOZZARELLA/.test(prima()), "di nuovo dal piu' recente");
 
-  /* ---- D-153 · filtri fermi, scorre solo la lista ---- */
+  /* ---- D-153/D-157 · filtri e intestazione fermi in alto, scorre la pagina ---- */
   const lista = () => sez.querySelector("#acc-reg-corpo .acc-lista");
   ok(!!lista() && lista().hasAttribute("data-scroll-proprio") && lista().querySelector("thead th.acc-th"),
-    "la lista e' un riquadro che scorre da solo (acc-lista), con l'intestazione dentro, e views1.js la riconosce e non la sposta");
+    "la lista ha l'intestazione dentro, e views1.js la riconosce e non la sposta (la ferma il CSS)");
   ok(!!sez.querySelector(".acc-reg-fisso #acc-reg-q") && !!sez.querySelector(".acc-reg-fisso #acc-reg-tipo") && !lista().contains(D.getElementById("acc-reg-q")),
-    "ricerca, tipo, persona, ordine e Aggiorna stanno in una fascia ferma (acc-reg-fisso) FUORI dalla lista che scorre");
+    "ricerca, tipo, persona, ordine e Aggiorna stanno in una fascia ferma (acc-reg-fisso) FUORI dalla tabella");
+  const css = fs.readFileSync(path.join(ROOT, "src", "cruscotto.html"), "utf8");
+  ok(/\.acc-reg-fisso\{position:sticky;top:var\(--mdz-barra/.test(css), "i filtri sono sticky sotto la barra del periodo");
+  ok(/acc-lista table\.rsp thead th\{position:sticky;top:calc\(var\(--mdz-barra,0px\) \+ var\(--acc-fh/.test(css),
+    "l'intestazione e' sticky subito sotto i filtri (barra + altezza dei filtri)");
+  ok(/acc-lista\{overflow:visible/.test(css) && !/acc-lista\{[^}]*max-height/.test(css), "la lista non ha un suo scorrimento interno (lo sticky si agganciava a lei)");
+  ok(/font-size:16px[^}]*padding:16px 14px/.test(css.slice(css.indexOf("#s-accessi .acc-lista table.rsp thead th{position:sticky"))), "intestazione piu' alta e leggibile (16px, 16px di riempimento)");
+  ok(/^\d+px$/.test(sez.style.getPropertyValue("--acc-fh")), "l'altezza dei filtri e' misurata per l'intestazione (" + sez.style.getPropertyValue("--acc-fh") + ")");
   const prima50 = righe().length;
-  Object.defineProperty(lista(), "clientHeight", { value: 400, configurable: true });
-  Object.defineProperty(lista(), "scrollHeight", { value: 5000, configurable: true });
-  lista().scrollTop = 1000; lista().dispatchEvent(new w.Event("scroll"));
-  ok(righe().length === prima50, "a meta' lista non si carica niente");
-  lista().scrollTop = 4600;
-  Object.defineProperty(lista(), "scrollTop", { value: 4600, configurable: true, writable: true });
-  lista().dispatchEvent(new w.Event("scroll"));
+  const altra = () => D.getElementById("acc-reg-altre");
+  let fondo = 5000;
+  altra().getBoundingClientRect = () => ({ top: fondo, bottom: fondo + 30, left: 0, right: 0, width: 0, height: 30 });
+  w.dispatchEvent(new w.Event("scroll"));
+  ok(righe().length === prima50, "a meta' pagina non si carica niente");
+  fondo = 100;
+  w.dispatchEvent(new w.Event("scroll"));
   ok(righe().length === prima50 + 50, "arrivati in fondo alla lista le altre 50 righe si caricano da sole (" + righe().length + ")");
-  ok(lista().scrollTop === 4600, "...e la lista resta dov'era, non torna in cima");
   scrivi(D.getElementById("acc-reg-q"), "zeno");
   ok(lista() && !!D.getElementById("acc-reg-q") && D.getElementById("acc-reg-q").value === "zeno", "cercando, i filtri restano e la lista si ridisegna");
   scrivi(D.getElementById("acc-reg-q"), "");

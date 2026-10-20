@@ -541,8 +541,8 @@ function regCorpo() {
     + "</div>";
   if (!vis.length) return h + "<div style='padding:14px 0;color:var(--tx3)'>Nessuna modifica corrisponde alla ricerca.</div>";
   const pag = vis.slice(0, R.mostra);
-  /* D-153: la lista scorre DA SOLA (`.acc-lista`, altezza fissata in CSS), con l'intestazione ferma in cima al
-     suo riquadro; filtri e conteggio stanno fuori e non si muovono. views1.js non la tocca (`data-scroll-proprio`). */
+  /* D-157: la pagina scorre, filtri e intestazione restano fermi in alto (CSS `.acc-reg-fisso` e `th` sticky, sotto
+     la barra del periodo). views1.js non tocca questa tabella (`data-scroll-proprio`): la ferma il CSS. */
   h += "<div class='tw acc-lista' data-scroll-proprio><table class='rsp'><thead><tr>" + thOrd("quando", "Quando") + thOrd("chi", "Chi")
     + thOrd("cosa", "Cosa") + "<th>Che cosa è cambiato</th></tr></thead><tbody>"
     + pag.map(rigaReg).join("") + "</tbody></table></div>";
@@ -572,11 +572,22 @@ function registro() {
 function ridisegnaReg(tieni) {
   const c = document.getElementById("acc-reg-corpo");
   if (!c) return dipingi();
-  const l = c.querySelector(".acc-lista"), y = tieni && l ? l.scrollTop : 0;
+  const y = window.scrollY;
   c.innerHTML = regCorpo();
   agganciaCorpoReg();
-  const n = c.querySelector(".acc-lista");
-  if (n && y) n.scrollTop = y;
+  misuraFiltri();
+  /* caricando altre righe la pagina resta dov'era; cambiando ricerca, filtro o ordine si torna all'inizio della lista */
+  if (tieni) window.scrollTo(0, y);
+  else { const r = document.getElementById("acc-reg"); if (r && r.getBoundingClientRect().top < 0) r.scrollIntoView(); }
+}
+/* L'altezza dei filtri fermi (D-157): l'intestazione della tabella si ferma subito sotto, e i filtri vanno a capo
+   su schermi stretti, quindi l'altezza si misura e si rimisura se cambia. */
+function misuraFiltri() {
+  const f = document.querySelector("#s-accessi .acc-reg-fisso"), s = sezione();
+  if (!f || !s) return;
+  const px = f.offsetHeight + "px";
+  if (s.style.getPropertyValue("--acc-fh") !== px) s.style.setProperty("--acc-fh", px);
+  if (!f._ro && typeof ResizeObserver !== "undefined") { f._ro = new ResizeObserver(misuraFiltri); f._ro.observe(f); }
 }
 function agganciaRegistro() {
   const R = S.reg;
@@ -592,6 +603,7 @@ function agganciaRegistro() {
   const agg = document.getElementById("acc-reg-agg");
   if (agg) agg.onclick = () => { R.righe = null; dipingi(); caricaRegistro(); };
   agganciaCorpoReg();
+  misuraFiltri();
 }
 function agganciaCorpoReg() {
   const c = document.getElementById("acc-reg-corpo");
@@ -607,14 +619,14 @@ function agganciaCorpoReg() {
   });
   const altre = document.getElementById("acc-reg-altre");
   if (altre) altre.onclick = () => { R.mostra += REG_PAGINA; ridisegnaReg(true); };
-  /* arrivati in fondo alla lista le altre righe si caricano da sole: dentro un riquadro che scorre da solo il
-     bottone «Mostra altre» sarebbe da cercare sotto */
-  const lista = c.querySelector(".acc-lista");
-  if (lista) lista.onscroll = () => {
-    if (lista.scrollTop + lista.clientHeight < lista.scrollHeight - 80) return;
-    const a = document.getElementById("acc-reg-altre");
-    if (a) { R.mostra += REG_PAGINA; ridisegnaReg(true); }
-  };
+  /* arrivati in fondo alla lista le altre righe si caricano da sole (D-157: scorrendo la pagina) */
+  if (!window._ACC_SCROLL) {
+    window._ACC_SCROLL = true;
+    window.addEventListener("scroll", () => {
+      const a = document.getElementById("acc-reg-altre");
+      if (a && a.getBoundingClientRect().top < window.innerHeight + 300) a.click();
+    }, { passive: true });
+  }
   const azz = document.getElementById("acc-reg-azzera");
   if (azz) azz.onclick = () => { R.q = ""; R.tipo = ""; R.chi = ""; R.mostra = REG_PAGINA; dipingi(); };
 }
