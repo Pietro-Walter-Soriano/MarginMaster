@@ -602,7 +602,7 @@ details[open]>.mt::before{transform:rotate(90deg)}
    niente freccia e niente clic. Stesso titolo delle richiudibili, sempre aperto. */
 .sez>.sez-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:14px 16px;font-size:17px;
   font-weight:700;color:var(--tx);border-bottom:1px solid var(--line);border-radius:var(--r) var(--r) 0 0;
-  position:sticky;top:var(--mdz-barra,0px);z-index:10;background:var(--panel2)}
+  background:var(--panel2)}
 .sez-f{flex:0 0 28px;height:28px;border-radius:50%;background:var(--acc);display:inline-flex;
   align-items:center;justify-content:center}
 .sez-f::before{content:"";width:8px;height:8px;border-right:2.5px solid var(--su-acc,#06101d);
@@ -1686,18 +1686,21 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
    Sul telefono e' sempre una riga col periodo scelto; il tocco apre il selettore sotto, la scelta lo
    richiude. Sfondo quasi pieno con sfocatura: le righe che passano sotto non si leggono attraverso. */
 header{margin-bottom:0;padding-bottom:12px}
-.perbar{position:sticky;top:0;z-index:40;margin:0 -18px 18px;padding:10px 18px;
+/* D-160: la barra ha SEMPRE la stessa altezza (la forma compatta che prima aveva solo da ferma). Cambiare altezza
+   scorrendo spostava tutto cio' che sta sotto, quindi lo scorrimento, quindi lo stato `fisso`: un anello che sfarfallava
+   a inizio pagina. Ora `fisso` cambia solo l'ombra (non sposta niente). */
+.perbar{position:sticky;top:0;z-index:40;margin:0 -18px 18px;padding:6px 18px;
   background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border-bottom:1px solid var(--line);transition:padding .15s}
+  border-bottom:1px solid var(--line);transition:box-shadow .15s}
 .per-sint{display:none}
-.perbar.fisso{padding:6px 18px;box-shadow:0 8px 20px -14px rgba(0,0,0,.6)}
-.perbar.fisso .per-lab{display:none}
-.perbar.fisso .seg button{padding:6px 11px;font-size:13.5px}
-.perbar.fisso .cal{padding:3px 6px}
-.perbar.fisso .cal input[type=date]{padding:3px 6px;font-size:13.5px}
-.perbar.fisso .cal button{padding:3px 8px;font-size:13px}
-.perbar.fisso #pernota{margin-top:3px}
-@media(max-width:640px){.perbar,.perbar.fisso{margin:0 -12px 12px;padding:6px 12px}}
+.perbar .per-lab{display:none}
+.perbar .seg button{padding:6px 11px;font-size:13.5px}
+.perbar .cal{padding:3px 6px}
+.perbar .cal input[type=date]{padding:3px 6px;font-size:13.5px}
+.perbar .cal button{padding:3px 8px;font-size:13px}
+.perbar #pernota{margin-top:3px}
+.perbar.fisso{box-shadow:0 8px 20px -14px rgba(0,0,0,.6)}
+@media(max-width:640px){.perbar{margin:0 -12px 12px;padding:6px 12px}}
 @media(max-width:860px){
   .perbar{padding-top:6px;padding-bottom:6px}
   .per-sint{display:flex;align-items:center;gap:8px;width:100%;background:var(--panel);border:1px solid var(--line);

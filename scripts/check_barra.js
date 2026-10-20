@@ -88,6 +88,17 @@ const attendi = ms => new Promise(f => setTimeout(f, ms));
   let sempre = true;
   for (const b of tabs) { b.click(); await attendi(10); if (D.getElementById("mdz-barra") !== barra || !txt($("#per-sint-t"))) sempre = false; }
   ok(sempre, "la barra resta la stessa cambiando sezione (" + tabs.length + " sezioni)");
+  /* D-160: niente sfarfallio a inizio pagina. La barra ha la stessa altezza ferma e non ferma (se cambiasse, scorrendo si
+     sposterebbe tutto cio' che sta sotto e con lui lo scorrimento: un anello), `fisso` cambia solo l'ombra, e --mdz-barra
+     e' la sua ALTEZZA, non la sua posizione. Il titolo «Acquisti per merceologia» non e' piu' fermo. */
+  const css = fs.readFileSync(path.join(__dirname, "..", "src", "cruscotto.html"), "utf8");
+  const regola = sel => { const i = css.indexOf(sel + "{"); return i < 0 ? "" : css.slice(i, css.indexOf("}", i)); };
+  ok(!/padding/.test(regola(".perbar.fisso")), "da ferma la barra non cambia padding (la sua altezza e' una sola)");
+  ok(!/\.perbar\.fisso (\.seg button|\.cal)/.test(css), "da ferma non si stringono nemmeno bottoni e campi: sono gia' stretti");
+  ok(!/transition:padding/.test(regola(".perbar")), "la barra non anima l'altezza");
+  ok(!/position:sticky/.test(regola(".sez>.sez-h")), "il titolo «Acquisti per merceologia…» non e' fermo");
+  const v1 = fs.readFileSync(path.join(__dirname, "..", "src", "views1.js"), "utf8");
+  ok(/const barra = b \? b\.offsetHeight : 0;/.test(v1), "--mdz-barra e' l'altezza della barra, non la sua posizione");
   ok(!errori.length, "nessun errore JavaScript" + (errori.length ? ": " + errori.join(" | ") : ""));
   console.log("\n" + (n - ko) + "/" + n + (ko ? " — " + ko + " FALLITI" : " ok"));
   process.exit(ko ? 1 : 0);

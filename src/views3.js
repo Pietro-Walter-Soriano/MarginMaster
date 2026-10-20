@@ -821,12 +821,10 @@ function agganciaFisarmonica(card) {
 }
 function centraVoce(d, sm) {
   if (!d.isConnected || !d.open) return;
-  /* cio' che resta fermo in alto: la barra del periodo ferma (stretta: a pagina in cima e' piu' alta, ma scorrendo si
-     stringe) e il titolo della scheda */
+  /* cio' che resta fermo in alto: la barra del periodo (sempre della stessa altezza, D-160) e i filtri di Articoli */
   const barra = document.getElementById("mdz-barra"), tit = d.closest(".sez-fissa, .sez");
-  const th = tit && tit.querySelector(":scope > .sez-h, :scope > summary");
   const fi = tit && tit.querySelector("[data-fisso]");
-  const sopra = Math.min(barra ? barra.offsetHeight : 0, 56) + (th ? th.offsetHeight : 0) + (fi ? fi.offsetHeight : 0) + 8;
+  const sopra = (barra ? barra.offsetHeight : 0) + (fi ? fi.offsetHeight : 0) + 8;
   const vis = window.innerHeight - sopra;
   const r = d.getBoundingClientRect();
   let dy;

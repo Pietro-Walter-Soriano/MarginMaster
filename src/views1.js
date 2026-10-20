@@ -130,7 +130,7 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
   function lineaFissa(t, barra) {
     const sez = t.closest(".sez[open], .sez-fissa");
     if (!sez) return barra;
-    const sm = sez.querySelector(":scope>summary, :scope>.sez-h"), f = sez.querySelector("[data-fisso]");
+    const sm = sez.querySelector(":scope>summary"), f = sez.querySelector("[data-fisso]");
     return barra + (sm ? sm.offsetHeight : 0) + (f && !f.contains(t) ? f.offsetHeight : 0);
   }
   /* SOLO CIO' CHE SI VEDE, E PRIMA TUTTE LE LETTURE POI TUTTE LE SCRITTURE (11/10, D-116). Prima si
@@ -145,11 +145,13 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
   function aggiorna() {
     inCoda = false;
     const b = document.getElementById("mdz-barra");
-    const barra = b ? b.getBoundingClientRect().bottom : 0;
+    /* D-160: l'ALTEZZA della barra (sempre uguale), non la sua posizione: scorrendo la posizione cala da 204 a 52 e
+       con lei si muoveva tutto cio' che e' fermo sotto, a ogni fotogramma */
+    const barra = b ? b.offsetHeight : 0;
     const bar0 = Math.max(0, barra);
     const qui = document.querySelector("section.on") || document;
     const fissi = [...qui.querySelectorAll(".sez[open] [data-fisso], .sez-fissa [data-fisso]")].filter(visibile)
-      .map(f => { const sm = f.closest(".sez").querySelector(":scope>summary, :scope>.sez-h");
+      .map(f => { const sm = f.closest(".sez").querySelector(":scope>summary");
         return [f, (bar0 + (sm ? sm.offsetHeight : 0)) + "px"]; });
     /* 1. misure di larghezza: la tabella sta nella sua colonna? */
     const tab = [];
@@ -186,7 +188,7 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
       let linea = barra;
       const sez = t.closest(".sez[open], .sez-fissa");
       if (sez) {
-        const sm = sez.querySelector(":scope>summary, :scope>.sez-h");
+        const sm = sez.querySelector(":scope>summary");
         if (sm) linea = Math.max(linea, sm.getBoundingClientRect().bottom);
         const f = sez.querySelector("[data-fisso]");
         if (f && !f.contains(t)) linea = Math.max(linea, f.getBoundingClientRect().bottom);

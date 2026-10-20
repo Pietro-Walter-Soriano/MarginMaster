@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (159 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (160 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-20)
+- **D-160:** la barra del periodo ha **sempre la stessa altezza** (niente più sfarfallio a inizio pagina) e `--mdz-barra` è la sua altezza; il titolo «Acquisti per merceologia» di Articoli **non è più fermo** (restano fermi barra e filtri).
 - **D-159 Articoli:** barra del periodo, titolo e **filtri (ricerca, fornitore, ordine, categorie) sempre fermi in alto** mentre si scorre.
 - **D-158 Articoli:** anche le **macro sono tessere** (grafico in piccolo, categorie e articoli) e vale la **fisarmonica**: aprendo una voce si chiude quella aperta prima dello stesso livello e la voce va al centro. **D-157 Accessi:** nel registro filtri e intestazione (più alta) restano fermi in alto, scorre la pagina.
 - **D-156 Articoli, tessere:** le categorie sono **riquadri grandi su più righe** (griglia) con spesa, quota, quantità, articoli e sottocategorie, la sottocategoria che pesa di più, il segno dei prezzi e un **grafico dell'andamento nel periodo** (max 14 intervalli, data+importo al passaggio); aperta, la tessera prende la riga e mostra la matrioska. Solo vista, nessun handoff verso il Pi.
