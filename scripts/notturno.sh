@@ -54,18 +54,29 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 export PATH="/usr/local/bin:/usr/bin:/bin"
 
-FORZA=0; LOCALE=0; GIORNI=30
+FORZA=0; LOCALE=0; GIORNI=30; TENANT=""
 for a in "$@"; do case "$a" in
+  --tenant=*)   TENANT="${a#*=}" ;;
   --forza)      FORZA=1 ;;
   --locale)     LOCALE=1 ;;
   --giorni=*)   GIORNI="${a#*=}" ;;
   *) echo "argomento sconosciuto: $a" >&2; exit 64 ;;
 esac; done
 
+# MULTI-TENANT (D-165). Senza --tenant: layout storico (data/reale, tmp/notturno.*), identico a prima.
+# Con --tenant=<id>: data/<id>/reale e tmp/notturno.<id>.* — un lock, un log e uno stato PER tenant,
+# cosi' due passate di tenant diversi non si bloccano a vicenda e un guasto non copre l'altro.
+# L'elenco dei tenant e il loop stanno in notturno_tutti.sh; questo script ne fa uno solo.
+if [ -n "$TENANT" ]; then
+  case "$TENANT" in *[!a-z0-9_-]*|"") echo "tenant non valido: $TENANT" >&2; exit 64 ;; esac
+  REALE="data/$TENANT/reale"; SUF=".$TENANT"; TARG="--tenant=$TENANT"
+else
+  REALE="data/reale"; SUF=""; TARG=""
+fi
 mkdir -p tmp
-LOG="tmp/notturno.log"
-LOCK="tmp/notturno.lock"
-STATO="tmp/notturno.stato.json"
+LOG="tmp/notturno${SUF}.log"
+LOCK="tmp/notturno${SUF}.lock"
+STATO="tmp/notturno${SUF}.stato.json"
 T0=$(date +%s)
 
 # ───────────────────────────────────────────────────────────── lock prima di tutto
@@ -133,17 +144,17 @@ fi
 echo "── 1/5 scarico incrementale (finestra $GIORNI giorni sulla data di ricezione)"
 # ⚠️ IL CODICE D'USCITA SI CATTURA SULLA RIGA DEL COMANDO, MAI DENTRO `if ! cmd`.
 # Vedi la nota lunga allo stadio 3: `if ! cmd; then CODE=$?` scrive SEMPRE 0.
-node scripts/scarica_xml.js --giorni="$GIORNI"; CODE=$?
+node scripts/scarica_xml.js --giorni="$GIORNI" $TARG; CODE=$?
 if [ "$CODE" -ne 0 ]; then
   stato "fallito" "scarico" "scarica_xml.js uscito $CODE: database lasciato invariato"
   exit 1
 fi
 
 # Quante ne ha portate a casa: lo dichiara `indice.json`, non lo indovino dal log.
-NUOVE=$(python3 - <<'PY'
+NUOVE=$(python3 - <<PY
 import json
 try:
-    d = json.load(open("data/reale/indice.json"))
+    d = json.load(open("$REALE/indice.json"))
     print(int(d.get("scaricati_ora") or 0))
 except Exception:
     print(-1)
@@ -164,7 +175,7 @@ echo "   fatture nuove scaricate: $NUOVE"
 # normale del notturno e' il salto: un backup che non gira nel caso normale non esiste.
 # Non blocca la passata: se questa copia fallisce, i dati veri vanno pubblicati comunque.
 echo "── 2/5 backup di correzione (l'unica tabella non rigenerabile)"
-node scripts/backup_correzione.js; CODE=$?
+node scripts/backup_correzione.js $TARG; CODE=$?
 if [ "$CODE" -ne 0 ]; then
   echo "   ⚠ backup_correzione.js uscito $CODE: la passata continua, ma la copia di oggi manca"
   BACKUP_KO=1
@@ -185,7 +196,7 @@ if [ -z "$D_URL" ]; then
   echo "   ⚠ manca l'URL del database in .env.local: documenti non caricati"
   DOC_KO=1
 else
-  node scripts/carica_documenti.js "--url=$D_URL"; CODE=$?
+  node scripts/carica_documenti.js "--url=$D_URL" $TARG; CODE=$?
   if [ "$CODE" -ne 0 ]; then
     echo "   ⚠ carica_documenti.js uscito $CODE: la passata continua, ma le fatture nuove non si aprono dal sito"
     DOC_KO=1
@@ -193,7 +204,7 @@ else
 fi
 
 if [ "$NUOVE" = "0" ] && [ "$FORZA" = "0" ]; then
-  CONFIG_PIU_NUOVA=$(find config -name '*.json' -newer data/reale/classificate.json 2>/dev/null | head -1)
+  CONFIG_PIU_NUOVA=$(find config -name '*.json' -newer $REALE/classificate.json 2>/dev/null | head -1)
   if [ -z "$CONFIG_PIU_NUOVA" ]; then
     # IL SALTO DEVE LASCIARE UNA TRACCIA NEL DATABASE, non solo nel log (23/09).
     # Saltare e' giusto — ma `generato` resta fermo, e l'eta' dei dati sul cruscotto si
@@ -211,7 +222,7 @@ if [ "$NUOVE" = "0" ] && [ "$FORZA" = "0" ]; then
     else
       V_URL=$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env.local | tr -d '"'"'"'')
     fi
-    node scripts/tocca_verifica.js "--url=$V_URL"; CODE=$?
+    node scripts/tocca_verifica.js "--url=$V_URL" $TARG; CODE=$?
     [ "$CODE" -ne 0 ] && echo "   ⚠ tocca_verifica.js uscito $CODE: il salto e' legittimo ma il database non lo sa; se si ripete, il cruscotto mostrera' un avviso di guasto falso"
     stato "ok" "salto" "nessuna fattura nuova in $GIORNI giorni e nessuna regola modificata: niente da ricalcolare${BACKUP_KO:+ (⚠ backup correzione fallito)}${DOC_KO:+ (⚠ documenti non caricati)}"
     echo "✓ $(date -Is) fine passata (salto legittimo)"
@@ -229,14 +240,14 @@ fi
 # dice "tutto bene" e' peggio di nessun codice: manda a cercare il guasto dove non e'.
 # L'unico modo di leggerlo e' catturarlo sulla riga del comando e confrontarlo dopo.
 echo "── 3/5 lettura XML → fatture.json"
-node scripts/leggi_xml.js; CODE=$?
+node scripts/leggi_xml.js $TARG; CODE=$?
 if [ "$CODE" -ne 0 ]; then
   stato "fallito" "lettura" "leggi_xml.js uscito $CODE: XML sul disco intatti, database invariato"
   exit 1
 fi
 
 echo "── 4/5 classificazione L0+L1+L2 → classificate.json"
-node scripts/riclassifica.js; CODE=$?
+node scripts/riclassifica.js $TARG; CODE=$?
 if [ "$CODE" -ne 0 ]; then
   stato "fallito" "classificazione" "riclassifica.js uscito $CODE: database invariato"
   exit 1
@@ -265,7 +276,7 @@ fi
 # riga in un file, e questo script non va toccato.
 FIN=$(node -p 'require("./config/contratto.js").FINESTRE.join(",")')
 echo "── 5/5 sync verso il database + payload $FIN (dal contratto, non da questo file)"
-node scripts/sync.js "$DEST"; CODE=$?
+node scripts/sync.js "$DEST" $TARG; CODE=$?
 if [ "$CODE" -ne 0 ]; then
   stato "fallito" "sync" "sync.js uscito $CODE: possibile sessione 'idle in transaction' da controllare in pg_stat_activity"
   exit 1

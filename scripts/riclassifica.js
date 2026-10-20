@@ -28,7 +28,7 @@ const M = require(path.join(ROOT, "src", "match.js"));
 const MER = require(path.join(ROOT, "src", "merceologia.js"));
 const CEN = require(path.join(ROOT, "src", "centro.js"));
 
-const REALE = path.join(ROOT, "data", "reale");
+const REALE = require("./_tenant.js").percorsi(require("./_tenant.js").daArgv()).reale;
 const morte = m => { console.error("✗ " + m); process.exit(1); };
 const r2 = n => Math.round(n * 100) / 100;
 

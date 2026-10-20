@@ -22,7 +22,8 @@ const ROOT = path.join(__dirname, "..");
 const PANNELLO = require(path.join(ROOT, "src", "aruba_panel.js"));
 const FPA = require(path.join(ROOT, "src", "fatturapa.js"));
 
-const OUT = path.join(ROOT, "data", "reale");
+const TEN = require("./_tenant.js").percorsi(require("./_tenant.js").daArgv());
+const OUT = TEN.reale;
 const XMLDIR = path.join(OUT, "xml");
 const dorme = ms => new Promise(r => setTimeout(r, ms));
 const ora = () => new Date().toISOString();
@@ -31,7 +32,7 @@ function log(m) { console.log("[" + ora() + "] " + m); }
 function credenziali() {
   let u = process.env.ARUBA_USER, p = process.env.ARUBA_PASS;
   if (!u || !p) {
-    const f = path.join(ROOT, "data", "aruba", "credenziali.json");
+    const f = path.join(TEN.aruba, "credenziali.json");
     if (fs.existsSync(f)) {
       const j = JSON.parse(fs.readFileSync(f, "utf8"));
       u = u || j.username; p = p || j.password;
@@ -148,7 +149,7 @@ async function main() {
 
   log("XML su disco: " + (nuovi + giaSuDisco) + " (nuovi " + nuovi + ", gia' presenti " + giaSuDisco + ") · errori " + errori);
   log("indice.json: " + indice.length + " voci dalla finestra, " + vociTotali.length + " voci in totale");
-  console.log("\n✓ " + path.relative(ROOT, XMLDIR) + "/  ·  ✓ data/reale/indice.json");
+  console.log("\n✓ " + path.relative(ROOT, XMLDIR) + "/  ·  ✓ " + path.relative(ROOT, path.join(OUT, "indice.json")));
   if (errori) process.exit(3);
 }
 

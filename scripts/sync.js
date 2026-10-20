@@ -37,7 +37,7 @@ const { execFileSync } = require("child_process");
 const { Client } = require("pg");
 
 const ROOT = path.join(__dirname, "..");
-const REALE = path.join(ROOT, "data", "reale");
+const REALE = require("./_tenant.js").percorsi(require("./_tenant.js").daArgv()).reale;
 const argv = process.argv.slice(2);
 const opz = k => { const a = argv.find(x => x.startsWith("--" + k + "=")); return a ? a.split("=")[1] : null; };
 const flag = k => argv.includes("--" + k);
@@ -77,8 +77,12 @@ function url() {
     morte("nessuna connessione: passa --url=…, oppure DATABASE_URL, oppure DATABASE_URL_LOCAL in .env.local");
 }
 const URL = url();
-const TENANT = opz("tenant") || "meduza";
-const TENANT_NOME = opz("tenant-nome") || "Meduza — Bisceglie";
+const TENANT = opz("tenant") || "meduza";   // senza --tenant: layout storico (data/reale)
+/* Nome del tenant: --tenant-nome, poi data/<tenant>/tenant.json {"nome"}, poi (layout storico) quello di sempre.
+ * Mai un nome inventato per un tenant nuovo: senza file si usa l'id, e si vede subito a schermo. */
+const TENANT_NOME = opz("tenant-nome") || (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, "data", TENANT, "tenant.json"), "utf8")).nome; } catch (e) { return null; }
+})() || (TENANT === "meduza" && !opz("tenant") ? "Meduza — Bisceglie" : TENANT);
 
 /* ------------------------------------------------------- finestre e contratto (D-049) */
 /* IL DEFAULT ERA `24m,9m` ED E' STATO UN DIFETTO DUE VOLTE. Rigenerava due finestre su

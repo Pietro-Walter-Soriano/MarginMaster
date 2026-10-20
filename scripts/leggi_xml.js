@@ -39,7 +39,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const REALE = path.join(ROOT, "data", "reale");
+const REALE = require("./_tenant.js").percorsi(require("./_tenant.js").daArgv()).reale;
 const XMLDIR = path.join(REALE, "xml");
 const FPA = require(path.join(ROOT, "src", "fatturapa.js"));
 

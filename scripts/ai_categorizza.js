@@ -42,7 +42,7 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const MER = require(path.join(ROOT, "src", "merceologia.js"));
 
-const REALE = path.join(ROOT, "data", "reale");
+const REALE = require("./_tenant.js").percorsi(require("./_tenant.js").daArgv()).reale;
 const morte = (m, c) => { console.error("\n✗ " + m + "\n"); process.exit(c == null ? 1 : c); };
 const r2 = n => Math.round(n * 100) / 100;
 const E = n => (n == null ? "n/d" : n.toLocaleString("it-IT",

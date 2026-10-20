@@ -32,7 +32,7 @@ const crypto = require("crypto");
 const FPA = require("../src/fatturapa.js");
 
 const ROOT = path.join(__dirname, "..");
-const XMLDIR = path.join(ROOT, "data", "reale", "xml");
+const XMLDIR = path.join(require("./_tenant.js").percorsi(require("./_tenant.js").daArgv()).reale, "xml");
 const LOTTO = 200;      // ~2-3 KB compressi a documento: ~0,5 MB per INSERT
 
 const morte = m => { console.error("\n✗ " + m + "\n"); process.exit(1); };
