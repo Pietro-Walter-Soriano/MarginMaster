@@ -17,7 +17,7 @@
  * periodo scelto in alto (preset o «Da… a…») e si rifa' a ogni scelta, perche' cambiare il periodo
  * ridisegna la sezione. «Tutto» non mette limiti, nemmeno quelli della finestra del payload: e'
  * l'archivio intero. Il periodo vale sulla data della fattura. Lo dice la riga ferma in alto, insieme
- * ai totali «Trovate» e «Da pagare» (restano in vista scorrendo l'elenco).
+ * ai totali «Ricevute» e «Da pagare» e alla variazione sul periodo precedente (restano in vista scorrendo l'elenco).
  *
  * CATEGORIE E RIGHE (D-150). Non c'e' un filtro a tendina: prodotto, categoria, sottocategoria e gruppo
  * si cercano nella barra. Se la ricerca tocca un ARTICOLO (non il fornitore), la riga della fattura si
@@ -152,13 +152,15 @@ function intervallo() {
   return { da: r.from, a: r.to };
 }
 const numero = s => { const v = parseFloat(String(s).replace(/\./g, "").replace(",", ".")); return isFinite(v) ? v : null; };
-function filtrate() {
+/* `ivX` (D-163): un altro intervallo al posto del periodo in alto, per il confronto col periodo precedente; stessi filtri,
+   nessun ordine (serve solo la somma). */
+function filtrate(ivX) {
   const R = S.srv.dati;
   if (!R) return [];
   const I = indice();
   const parole = paroleQ();
   const fo = piega(S.forn.trim());
-  const iv = intervallo();
+  const iv = ivX === undefined ? intervallo() : ivX;
   const mn = numero(S.min), mx = numero(S.max);
   const out = [];
   for (const x of R.fatture) {
@@ -189,6 +191,7 @@ function filtrate() {
     }
     out.push(x);
   }
+  if (ivX !== undefined) return out;
   const [, val] = COL[S.ord.k] || COL.d, dir = S.ord.dir;
   out.sort((a, b) => {
     const va = val(a), vb = val(b);
@@ -267,6 +270,32 @@ function dipingiFornitori() {
 }
 
 const somma = (ff, k) => ff.reduce((t, x) => t + (x[k] || 0), 0);
+
+/* Il periodo precedente (D-163): lo stesso numero di giorni, subito prima. Giorni di calendario in UTC: niente fusi. */
+function periodoPrecedente(iv) {
+  const T = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const iso = ms => new Date(ms).toISOString().slice(0, 10);
+  const gg = Math.round((T(iv.a) - T(iv.da)) / 864e5) + 1;
+  return { da: iso(T(iv.da) - gg * 864e5), a: iso(T(iv.da) - 864e5), gg };
+}
+const MENO = "−";
+const segno = v => (v > 0.004 ? "+" : v < -0.004 ? MENO : "");
+/* Il riquadro della variazione: quanto e' cambiato il totale «Ricevute», in euro e in %, rispetto al periodo precedente,
+   a parita' di filtri. Spesa in su = rosso, in giu' = verde, come i prezzi del resto dell'app. */
+function riquadroVariazione(ff, iv) {
+  const lab = "<span class='lab'>Rispetto al periodo precedente</span>";
+  if (!iv) return "<div class='card ft-var'>" + lab + "<b class='fl'>—</b><span class='dl'>con «Tutto» non c’è un periodo precedente da confrontare</span></div>";
+  const p = periodoPrecedente(iv), fp = filtrate(p);
+  const quando = "dal " + dIT(p.da) + " al " + dIT(p.a);
+  if (!fp.length) return "<div class='card ft-var'>" + lab + "<b class='fl'>—</b><span class='dl'>nessuna fattura " + quando + ": niente da confrontare</span></div>";
+  const att = somma(ff, "nes"), pre = somma(fp, "nes"), d = att - pre;
+  const pc = pre ? d / Math.abs(pre) * 100 : null;
+  const c = Math.abs(d) < 0.005 ? "fl" : d > 0 ? "dn" : "up";
+  const fr = c === "fl" ? "·" : d > 0 ? "▲" : "▼";
+  return "<div class='card ft-var'>" + lab + "<b class='" + c + "'>" + fr + " " + segno(d) + M.eur(Math.abs(d), 2)
+    + (pc == null ? "" : " <span class='ft-var-p'>" + segno(pc) + M.num(Math.abs(pc), 1) + "%</span>") + "</b>"
+    + "<span class='dl'>" + M.eur(pre, 2) + " · " + M.num(fp.length) + (fp.length === 1 ? " fattura " : " fatture ") + quando + "</span></div>";
+}
 function dipingiKpi(ff) {
   const box = el("ft-kpi"), R = S.srv.dati;
   if (!box) return;
@@ -276,9 +305,9 @@ function dipingiKpi(ff) {
   const k = (stato, lab, n, euro) => "<button type='button' class='card ft-k" + (S.stato === stato ? " on" : "")
     + "' data-ft-stato='" + stato + "'><span class='lab'>" + lab + "</span><b>" + M.eur(euro, 2) + "</b><span class='dl'>"
     + M.num(n) + (n === 1 ? " fattura" : " fatture") + "</span></button>";
-  box.innerHTML = k("tutte", "Trovate", ff.length, somma(ff, "nes"))
+  box.innerHTML = k("tutte", "Ricevute", ff.length, somma(ff, "nes"))
     + k("da", "Da pagare", da.length, somma(da, "nes"))
-    + "<span class='ft-per'>" + (iv ? "dal " + dIT(iv.da) + " al " + dIT(iv.a) + "<small>periodo in alto</small>" : "tutte le date") + "</span>";
+    + riquadroVariazione(ff, iv);
   /* le intestazioni della tabella ripartono sotto questa striscia */
   document.documentElement.style.setProperty("--ft-kpi-h", box.offsetHeight ? box.offsetHeight + "px" : "0px");
 }
@@ -376,7 +405,7 @@ function dipingiLista(ff) {
   const testa = "<div class='ft-testa'><span>" + (filtroAttivo() || iv
       ? M.num(ff.length) + " di " + M.num(tot) + " fatture"
       : M.num(ff.length) + " fatture") + "</span>"
-    + "<span class='ft-az'>" + (R.puo && R.pag_ok && ff.length ? "<button type='button' class='btn pv-mini' data-ft='sel-tutte'>Seleziona le " + M.num(ff.length) + " trovate</button>" : "")
+    + "<span class='ft-az'>" + (R.puo && R.pag_ok && ff.length ? "<button type='button' class='btn pv-mini' data-ft='sel-tutte'>Seleziona le " + M.num(ff.length) + " ricevute</button>" : "")
     + (ff.length ? "<button type='button' class='btn pv-mini' data-ft='csv'>⬇ Scarica CSV</button>" : "")
     + (S.srv.caricando ? "<span class='ft-sub'>aggiorno…</span>" : "<button type='button' class='btn pv-mini' data-ft='riprova' title='Rileggi dal database'>↻</button>")
     + "</span></div>";

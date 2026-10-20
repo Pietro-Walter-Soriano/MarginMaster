@@ -3201,3 +3201,14 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Limiti noti.** Le righe già in cache di `riclassifica.js` non hanno l'aliquota: serve `--tutto` (una volta). L'IVA delle fatture con righe a natura (esenti, reverse charge) resta 0 per costruzione: è corretto, non c'è imposta.
 **Rilascio.** 🔴 **Sul Pi, in `cd /home/pi/.openclaw/workspace-meduza`: `git pull`, `node scripts/riclassifica.js --tutto`, poi `set -a && . ./.env.local && set +a` e `node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"`.** La P.IVA e il verde sono online col push; l'IVA resta 0 finché il Pi non rifà le righe. Schema invariato.
 **Prova.** `check_fatture` 100 (P.IVA sotto il nome, anche senza XML; riga pagata verde in ogni cella; precedenza di giallo e azzurro; ft-pagata solo dove c'è la pillola «Pagata»).
+
+## D-163 — Fatture: «Ricevute», niente periodo ripetuto, riquadro della variazione sul periodo precedente (2026-10-20)
+**Richiesta (Walter, 20/10).** «In Fatture "Trovate" diventa "Ricevute". "dal … al … periodo in alto" toglilo, è ridondante: abbiamo già sopra il range. Aggiungi un riquadro che mostra la variazione, in termini di prezzo e %, rispetto al periodo precedente, con data di range inclusa di anno.»
+**Decisione.**
+1. **«Trovate» → «Ricevute»**: nel totale in alto e nel bottone «Seleziona le N ricevute».
+2. **Tolto «dal … al … / periodo in alto»** dalla striscia: il periodo lo dice già la barra in alto.
+3. **Riquadro «Rispetto al periodo precedente»** accanto a «Ricevute» e «Da pagare»: la variazione del totale «Ricevute» (netto a pagare, note di credito col segno meno) in **euro** e in **%**, in grande e colorata (spesa in su = rosso ▲, in giù = verde ▼, come i prezzi nel resto dell'app); sotto, il totale del periodo precedente, quante fatture erano e il suo **intervallo con l'anno** («dal 18/07/2026 al 31/08/2026»).
+4. **Periodo precedente** = gli stessi giorni di calendario, subito prima (`periodoPrecedente`: 45 giorni → i 45 prima). **A parità di filtri**: ricerca, fornitore, tipo, stato e importi valgono anche per il precedente, così il confronto è fra cose uguali. Con «Tutto» non c'è un precedente e lo dice; se il precedente non ha fatture lo dice con le sue date.
+**Perché.** Il totale da solo non dice se si spende di più o di meno di prima.
+**Scartato.** Confrontare con lo stesso periodo dell'anno prima (stagionalità: è un'altra domanda, si può aggiungere); un grafico (qui serve un numero, il grafico c'è già in Articoli).
+**Rilascio.** Solo vista. `check_fatture` 105: euro e % calcolati a mano (154,90 − 812,29 = −657,39 €, −80,9%), date con anno, «Tutto», precedente vuoto, 12 mesi bisestili (14/10/2024 – 14/10/2025).

@@ -243,9 +243,12 @@ async function provaVista() {
   ok(!!$("#ft-root") && /Fatture/.test(txt($("#s-fatture .sh"))), "la scheda si apre");
   ok(SRV.viste.filter(v => v.m === "GET").length === 1, "entrando le fatture si chiedono una volta");
   ok(righe().length === 4 && numeri().join() === "7,88,FT/12,P-3", "tutte e 4, dalla piu' recente");
-  ok(/dal 15\/10\/2025 al 15\/10\/2026/.test(txt($(".ft-kpi"))), "il periodo sta nella striscia ferma in alto, coi totali (12 mesi)");
+  ok(!/periodo in alto/.test(txt($(".ft-kpi"))) && !/dal 15/.test(txt($(".ft-kpi"))), "la striscia non ripete piu' il periodo (c'e' gia' la barra sopra)");
+  ok(!!$(".ft-var") && /Rispetto al periodo precedente/.test(txt($(".ft-var"))), "c'e' il riquadro della variazione sul periodo precedente");
+  ok(/dal 14\/10\/2024 al 14\/10\/2025/.test(txt($(".ft-var"))) && /nessuna fattura/.test(txt($(".ft-var"))),
+    "12 mesi: il periodo precedente (con l'anno) non ha fatture, e lo dice (" + txt($(".ft-var")) + ")");
   const kpi = $$(".ft-k").map(txt);
-  ok(/Trovates*967,19 €/.test(kpi[0].replace(/ /g, " ")), "totale col credito sottratto: 122 − 22 + 812,29 + 54,90 = 967,19 (" + kpi[0] + ")");
+  ok(/Ricevutes*967,19 €/.test(kpi[0].replace(/ /g, " ")), "totale col credito sottratto: 122 − 22 + 812,29 + 54,90 = 967,19 (" + kpi[0] + ")");
   scegli($("#ft-stato"), "scadute");
   ok(numeri().join() === "P-3", "la parcella scaduta il 31/08 conta fra le scadute (filtro Stato)");
   scegli($("#ft-stato"), "tutte");
@@ -301,15 +304,25 @@ async function provaVista() {
   scegli($("#ft-tipo"), "");
   /* le date: niente filtro proprio, comanda il periodo in alto e l'elenco lo segue a ogni scelta (D-145) */
   ok(!$("#ft-quando") && !$("#ft-dal") && !$("#ft-al") && !$("#ft-campo-d") && !$("#ft-ord") && !$("#ft-cat"), "niente campo «Date», «Data di», «Ordina per» né tendina categorie");
-  ok($$(".ft-k").length === 2 && /Trovate/.test(txt($$(".ft-k")[0])) && /Da pagare/.test(txt($$(".ft-k")[1])), "in alto solo «Trovate» e «Da pagare»");
+  ok($$(".ft-k").length === 2 && /Ricevute/.test(txt($$(".ft-k")[0])) && !/Trovate/.test(txt($(".ft-kpi"))) && /Da pagare/.test(txt($$(".ft-k")[1])), "in alto «Ricevute» (non «Trovate») e «Da pagare»");
   const periodoAlto = (da, a) => { D.getElementById("d-da").value = da; D.getElementById("d-a").value = a; D.getElementById("d-go").click(); };
   periodoAlto("2026-09-01", "2026-09-30");
   ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
-  ok(/dal 01\/09\/2026 al 30\/09\/2026/.test(txt($(".ft-kpi"))), "la striscia in alto dice il periodo");
+  ok(/dal 02\/08\/2026 al 31\/08\/2026/.test(txt($(".ft-var"))), "periodo 01/09 – 30/09: il precedente e' 02/08 – 31/08, con l'anno (" + txt($(".ft-var")) + ")");
+  /* D-163: la variazione. 01/09–15/10 sono 45 giorni: Ricevute = 122 - 22 + 54,90 = 154,90; il precedente e' 18/07–31/08
+     e contiene la sola P-3 (812,29): variazione -657,39 (-80,9%). */
+  periodoAlto("2026-09-01", "2026-10-15");
+  {
+    const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
+    ok(/−657,39 €/.test(t) && /−80,9%/.test(t), "variazione in euro e in %: 154,90 − 812,29 = −657,39 € (−80,9%) (" + t + ")");
+    ok(/812,29 €/.test(t) && /1 fattura dal 18\/07\/2026 al 31\/08\/2026/.test(t), "dice il totale del periodo precedente e le sue date con l'anno (" + t + ")");
+    ok($(".ft-var b").classList.contains("up"), "spesa in calo = verde");
+  }
+  periodoAlto("2026-09-01", "2026-09-30");
   $("#per button[data-k='7']").click();
   ok(numeri().join() === "7", "preset «7 giorni» in alto (09/10 – 15/10): solo la fattura del 12/10");
   $("#per button[data-k='all']").click();
-  ok(righe().length === 4 && /tutte le date/.test(txt($(".ft-kpi"))), "«Tutto» in alto: tutte le date");
+  ok(righe().length === 4 && /non c.è un periodo precedente/.test(txt($(".ft-var"))), "«Tutto» in alto: tutte le date, e niente periodo precedente da confrontare");
   $("#per button[data-k='365']").click();
   scrivi($("#ft-min"), "100");
   ok(numeri().join() === "FT/12,P-3", "netto da 100 €");
