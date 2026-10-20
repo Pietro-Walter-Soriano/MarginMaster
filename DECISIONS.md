@@ -3182,3 +3182,10 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Un elemento fermo non deve mai cambiare le misure da cui dipende il proprio stato.
 **Scartato.** Mettere un'isteresi (due soglie) al passaggio `fisso`: nasconde l'anello, non lo toglie; animare l'altezza (peggio: sposta tutto per 150 ms a ogni scorrimento).
 **Rilascio.** Solo vista. Misurato in Chrome vero, scorrendo 0→400→0 px a passi di 6 px: prima 1 cambio di `fisso`, 1 di `--mdz-barra`, 1 di altezza; ora 0, 0, 0. Con macro e categoria aperte a 900 px la barra sta a 0–52 e i filtri a 53–115 px. `check_barra` 18 (5 nuovi: altezza unica, nessuna animazione di altezza, titolo non fermo, `--mdz-barra` = altezza).
+
+## D-161 — Articoli: l'intestazione della tabella non copre più la prima riga (2026-10-20)
+**Richiesta (Walter, 20/10).** «In Articoli la barra della tabella si sovrappone sulla scritta dei prodotti.» (screenshot: «ARTICOLO ▾ / FORNITORE» sopra «CORNETTO CLASSICO X 24», tagliato a metà)
+**Causa.** Le cornici a matrioska (macro, categoria, sottocategoria: D-154/D-156/D-158) hanno `overflow:hidden` per tagliare gli angoli arrotondati. `overflow:hidden` fa del box il **contenitore di scorrimento** dello `sticky`: l'intestazione si agganciava alla cornice e non alla finestra, e il suo `top` (barra + filtri, 115 px) veniva contato dalla cima della cornice. Risultato: già a riposo l'intestazione stava 53 px sotto la cima della tabella, sopra la prima riga.
+**Decisione.** `overflow:clip` (con `overflow:hidden` come ripiego per i browser vecchi) sulle tre cornici: taglia gli angoli uguale ma non è un contenitore di scorrimento, quindi l'intestazione resta `sticky` rispetto alla finestra.
+**Perché.** Un elemento fermo deve agganciarsi alla finestra, non al primo antenato che ritaglia.
+**Rilascio.** Solo vista. Misurato in Chrome: prima intestazione a +53 px dalla cima della tabella (352 vs 299) a ogni scorrimento; ora 299 = 299, e scorrendo si ferma a 115 px, sotto i filtri, con le righe che passano sotto. Test esistenti verdi.
