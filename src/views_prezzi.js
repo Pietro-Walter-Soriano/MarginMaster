@@ -56,7 +56,8 @@ function passo(grezzo) {
   return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
 }
 
-function periodo(da, a) { return da === a ? dIT(da).slice(0, 5) : dIT(da).slice(0, 5) + "–" + dIT(a).slice(0, 5); }
+/* Con l'anno (gg/mm/aaaa): a 12 mesi o piu' «16/10» e «15/10» sembrerebbero due giorni consecutivi, e invece sono di anni diversi */
+function periodo(da, a) { return da === a ? dIT(da) : dIT(da) + "–" + dIT(a); }
 
 function grafico(box, R) {
   const B = R.bucket, nb = B.length;

@@ -161,6 +161,8 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     ok(phC.querySelector(".pz-svg .ln.prec") && /dasharray|5 4/.test(w.getComputedStyle(phC.querySelector(".pz-svg .ln.prec")).strokeDasharray || "5 4"), "quella del periodo precedente e' tratteggiata (non solo il colore)");
     ok(phC.querySelectorAll(".pz-svg .dot.att").length >= 3, "un punto per ogni intervallo con acquisti (" + phC.querySelectorAll(".pz-svg .dot.att").length + ")");
     ok(/Periodo attuale/.test(tx(phC.querySelector(".pz-lg"))) && /Periodo precedente/.test(tx(phC.querySelector(".pz-lg"))), "legenda con tutte e due le serie");
+    ok(/Periodo attuale \d{2}\/\d{2}\/\d{4}–\d{2}\/\d{2}\/\d{4}/.test(tx(phC.querySelector(".pz-lg"))) && /Periodo precedente \d{2}\/\d{2}\/\d{4}–\d{2}\/\d{2}\/\d{4}/.test(tx(phC.querySelector(".pz-lg"))),
+      "le date della legenda hanno l'anno (gg/mm/aaaa): a 12 mesi «16/10» e «15/10» sembrerebbero giorni consecutivi (" + tx(phC.querySelector(".pz-lg")).slice(0, 90) + ")");
     ok(/Pesano di più/.test(tx(phC)) && /GAMBERO PROVA/.test(tx(phC.querySelector(".pz-m"))), "gli articoli che pesano di piu', col nome");
 
     /* mouse, tocco e tastiera sullo stesso SVG */
