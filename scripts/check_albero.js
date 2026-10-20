@@ -67,8 +67,22 @@ w.addEventListener("load", () => {
   const mt = [...D.querySelectorAll("#s-referenze summary.mt")].filter(s => !s.closest("[data-sub-um]") && s.querySelector(".mt-v"));
   const livelli = ["mt-m", "mt-c", "mt-s", "mt-g", "mt-z"].filter(c => mt.some(s => s.classList.contains(c)));
   ok(mt.length > 10 && livelli.length >= 4, "l'albero ha le righe di ogni livello (" + mt.length + " righe, livelli " + livelli.join(" ") + ")");
-  ok(mt.every(s => /\bmt-v\b/.test(s.lastElementChild.className) && s.children.length === 2),
-    "ogni riga: il nome a sinistra e un solo blocco di cifre in fondo, nient'altro");
+  /* D-156: la categoria e' una tessera: oltre a nome e cifre ha il grafico e le statistiche; gli altri livelli no */
+  ok(mt.filter(s => !s.classList.contains("mt-c")).every(s => /\bmt-v\b/.test(s.lastElementChild.className) && s.children.length === 2),
+    "ogni riga (tranne la tessera della categoria): il nome a sinistra e un solo blocco di cifre in fondo, nient'altro");
+  {
+    const tt = mt.filter(s => s.classList.contains("mt-c") && !s.closest(".lv-nc"));
+    ok(tt.length > 2 && tt.every(s => s.parentElement.parentElement.classList.contains("cat-grid")), "le categorie stanno in una griglia di tessere (" + tt.length + ")");
+    ok(tt.every(s => s.querySelector(":scope > .mt-v") && s.querySelector(":scope > .ct-s")), "ogni tessera ha le cifre e le statistiche");
+    ok(tt.every(s => /articol/.test(txt(s.querySelector(".ct-s")))), "le statistiche dicono quanti articoli");
+    const gr = tt.filter(s => s.querySelector("svg.sp"));
+    ok(gr.length === tt.length, "ogni tessera ha il grafico dell'andamento (" + gr.length + "/" + tt.length + ")");
+    ok(gr.every(s => s.querySelectorAll("svg.sp .sp-b").length >= 2 && s.querySelectorAll("svg.sp .sp-b").length <= 14 && s.querySelector("svg.sp .sp-l")),
+      "il grafico ha da 2 a 14 intervalli e una linea");
+    const tot = gr[0] && [...gr[0].querySelectorAll(".sp-t")].map(t => t.textContent);
+    ok(tot && tot.every(t => /\d{2}\/\d{2}\/\d{4}/.test(t) && /€/.test(t)), "ogni intervallo del grafico dice data (con anno) e importo (" + (tot && tot[0]) + ")");
+    ok(gr.every(s => s.querySelectorAll(".ct-gd span").length === 2), "sotto il grafico: primo e ultimo giorno del periodo");
+  }
   ok(mt.every(s => { const v = s.querySelector(".mt-v");
       return v.children.length === 3 && v.querySelector(".mt-q") && /\d €/.test(txt(v.querySelector(".mt-e"))) && /%/.test(txt(v.querySelector(".mt-p"))); }),
     "il blocco ha quantità, spesa e percentuale, in quest'ordine");

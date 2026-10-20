@@ -143,7 +143,7 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     const sm = mac.querySelector(":scope > summary");
     ok(!/\b(kg|pz|lt|ct|nr|unit)/i.test(tx(sm.querySelector(".mt-q"))), "la riga della macro non ha piu' quantita' per unita' (" + tx(sm.querySelector(".mt-q")) + ")");
     ok(/prezzi [▲▼·] [+−]?\d/.test(tx(sm.querySelector(".mt-q"))), "…ma ha il segno dei prezzi sul periodo precedente (" + tx(sm.querySelector(".mt-q")) + ")");
-    const cat = mac.querySelector(":scope > details.lv-c[data-cat='" + CAT + "']");
+    const cat = mac.querySelector(":scope > .cat-grid > details.lv-c[data-cat='" + CAT + "']");
     ok(/\d (kg|pz)/.test(tx(cat.querySelector(":scope > summary .mt-q"))), "la categoria ha ancora le sue quantita' (" + tx(cat.querySelector(":scope > summary .mt-q")) + ")");
 
     /* il riquadro si riempie all'apertura, non prima */

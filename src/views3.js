@@ -500,6 +500,72 @@ function riapriPeso(card, coppie) {
    Le EMOJI vengono dal dizionario in `config/merceologia.json` (D-033), non da un
    `switch` qui: se vivessero nella vista, una categoria nuova nascerebbe senza icona
    e nessun test lo direbbe. Qui si chiedono per nome e basta. */
+/* D-156, TESSERE DELLE CATEGORIE (richiesta del cliente 20/10): ogni categoria e' un riquadro grande con le sue cifre
+   e un grafico dell'andamento della spesa nel periodo scelto. La serie e' una sola passata sulle righe del periodo:
+   il periodo si taglia in al piu' 14 intervalli di ampiezza "tonda" (1, 2, 3, 7, 14, 30, 60, 91, 182, 365… giorni),
+   cosi' 7 giorni sono 7 punti, 3 mesi sono 13 settimane e 12 mesi sono 13 mesi, e ogni punto ha la sua data. */
+function serieCategorie(r) {
+  if (!r || r.gg < 2) return null;
+  const T = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const t0 = T(r.from), gg = Math.round((T(r.to) - t0) / 864e5) + 1;
+  let step = 1;
+  for (const c of [1, 2, 3, 7, 14, 30, 60, 91, 182, 365, 730, 1460, 3650]) { step = c; if (Math.ceil(gg / c) <= 14) break; }
+  const n = Math.ceil(gg / step);
+  if (n < 2) return null;
+  const iso = ms => new Date(ms).toISOString().slice(0, 10);
+  const intervalli = [];
+  for (let i = 0; i < n; i++) intervalli.push({ da: iso(t0 + i * step * 864e5), a: iso(Math.min(t0 + ((i + 1) * step - 1) * 864e5, T(r.to))) });
+  const perCat = new Map(), giorno = new Map();
+  for (const x of M.righeIn(r)) {
+    let b = giorno.get(x.data);
+    if (b === undefined) giorno.set(x.data, b = Math.min(n - 1, Math.max(0, Math.floor((T(x.data) - t0) / 864e5 / step))));
+    const ck = x.categoria || "Non classificato";
+    let v = perCat.get(ck);
+    if (!v) perCat.set(ck, v = new Array(n).fill(0));
+    v[b] += x.totale;
+  }
+  return { n, intervalli, perCat };
+}
+/* Il grafico di una tessera: una linea sola con la sua area, 2 px, il punto dell'ultimo intervallo e, al passaggio
+   (o al focus) di ogni intervallo, la guida verticale col punto e il valore. Niente asse: la tessera dice gia' il totale,
+   il grafico dice FORMA e momento (primo e ultimo giorno sotto). Senza il permesso dei totali non si disegna (D-129). */
+function sparkCategoria(sp, k) {
+  const v = sp && sp.perCat.get(k);
+  if (!v || !v.some(x => Math.abs(x) > 1e-9)) return "";
+  const W = 300, H = 78, PT = 20, PB = 6, n = v.length;
+  const lo = Math.min(0, ...v), hi = Math.max(0, ...v), sc = hi - lo || 1;
+  const X = i => (i + 0.5) * W / n, Y = x => PT + (hi - x) / sc * (H - PT - PB);
+  const pts = v.map((x, i) => X(i).toFixed(1) + "," + Y(x).toFixed(1));
+  const zero = Y(0).toFixed(1);
+  let g = "<path class='sp-a' d='M" + X(0).toFixed(1) + "," + zero + " L" + pts.join(" L") + " L" + X(n - 1).toFixed(1) + "," + zero + " Z'/>"
+    + (lo < 0 ? "<line class='sp-z' x1='0' x2='" + W + "' y1='" + zero + "' y2='" + zero + "'/>" : "")
+    + "<polyline class='sp-l' points='" + pts.join(" ") + "'/>"
+    + "<circle class='sp-e' cx='" + X(n - 1).toFixed(1) + "' cy='" + Y(v[n - 1]).toFixed(1) + "' r='3.5'/>";
+  v.forEach((x, i) => {
+    const iv = sp.intervalli[i], quando = iv.da === iv.a ? M.dIT(iv.da) : M.dIT(iv.da) + " – " + M.dIT(iv.a);
+    g += "<g class='sp-b' tabindex='0' aria-label='" + esc(quando + ": " + M.eur(x)) + "'>"
+      + "<rect class='sp-h' x='" + (i * W / n).toFixed(1) + "' y='0' width='" + (W / n).toFixed(1) + "' height='" + H + "'/>"
+      + "<line class='sp-x' x1='" + X(i).toFixed(1) + "' x2='" + X(i).toFixed(1) + "' y1='0' y2='" + H + "'/>"
+      + "<circle class='sp-d' cx='" + X(i).toFixed(1) + "' cy='" + Y(x).toFixed(1) + "' r='4'/>"
+      + "<text class='sp-t' x='" + (X(i) + (i < n / 2 ? 7 : -7)).toFixed(1) + "' y='11' text-anchor='" + (i < n / 2 ? "start" : "end") + "'>"
+      + esc(quando + " · " + M.eur(x)) + "</text>"
+      + "</g>";
+  });
+  const a = sp.intervalli[0].da, z = sp.intervalli[n - 1].a;
+  return "<span class='ct-g'><svg class='sp' viewBox='0 0 " + W + " " + H + "' role='img' aria-label='"
+    + esc("Spesa di " + k + " nel periodo, " + n + " intervalli") + "'>" + g + "</svg>"
+    + "<span class='ct-gd'><span>" + esc(M.dIT(a)) + "</span><span>" + esc(M.dIT(z)) + "</span></span></span>";
+}
+/* Le cifre di contorno della tessera: quanti articoli e sottocategorie ci sono, la sottocategoria che pesa di piu' */
+function statCategoria(c, badge) {
+  const nArt = c.subs.reduce((a, s) => a + s.refs.length, 0);
+  const sub = c.subs.filter(s => s.k !== "—");
+  const top = sub.length > 1 && c.tot > 0 ? sub[0] : null;
+  return "<span class='ct-s'><span><b>" + M.nfmt(nArt, 0, 0) + "</b> " + (nArt === 1 ? "articolo" : "articoli") + "</span>"
+    + (sub.length ? "<span><b>" + M.nfmt(sub.length, 0, 0) + "</b> " + (sub.length === 1 ? "sottocategoria" : "sottocategorie") + "</span>" : "")
+    + (top && M.VEDE_TOT ? "<span class='ct-top'>pesa di più: <b>" + esc(top.k) + "</b> " + pct(top.tot / c.tot * 100) + "</span>" : "")
+    + (badge || "") + "</span>";
+}
 function merceoBlock(r) {
   const cats = M.merceoAgg(r);
   const tot = sum(cats, c => c.tot);
@@ -605,6 +671,7 @@ function merceoBlock(r) {
      da fuori sembrerebbe un clic andato a vuoto. */
   const modale = modaleScheda(resId);
 
+  const sp = M.VEDE_TOT ? serieCategorie(r) : null;
   let ncFatto = false;
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
@@ -619,13 +686,16 @@ function merceoBlock(r) {
       /* il confronto dei prezzi col periodo precedente (D-154): si riempie all'apertura del riquadro */
       + (V._pz && V._pz.eleggibile(m.k) ? V._pz.segnaposto("m", m.k) : "");
 
+    h += "<div class='cat-grid'>";
     for (const c of m.cats) {
       const nc = c.k === "Non classificato";
       h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + "' data-cat='" + esc(c.k) + "'>"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b></span>"
-        + cifreMt(c.qta, c.tot, m.tot, "della macro") + "</summary>"
+        + cifreMt(c.qta, c.tot, m.tot, "della macro")
+        + sparkCategoria(sp, c.k)
+        + statCategoria(c, V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.badge("c", c.k) : "") + "</summary>"
         + (V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.segnaposto("c", c.k) : "");
 
       for (const s of c.subs) {
@@ -664,7 +734,7 @@ function merceoBlock(r) {
       if (nc) { h += blocUnita(senzaUm) + blocPeso(pesoDaFare); ncFatto = true; }
       h += "</details>";
     }
-    h += "</details>";
+    h += "</div></details>";
   }
   /* Nessuna riga Non classificato nel periodo, ma prodotti senza unita' (o col peso da scegliere) si': la
      categoria si apre lo stesso, con le sole sottocategorie di lavoro e nessun importo da sommare. */
@@ -672,10 +742,10 @@ function merceoBlock(r) {
     h += "<details class='lv lv-m lv-nc' data-macro='" + esc(M.MACRO_NC) + "'>"
       + "<summary class='mt mt-m'><span><b style='color:var(--bad)'>"
       + esc((M.emoMacro(M.MACRO_NC) ? M.emoMacro(M.MACRO_NC) + " " : "") + M.MACRO_NC) + "</b></span><span></span></summary>"
-      + "<details class='lv lv-c lv-nc' data-cat='Non classificato'>"
+      + "<div class='cat-grid'><details class='lv lv-c lv-nc' data-cat='Non classificato'>"
       + "<summary class='mt mt-c'><span><b style='color:var(--bad)'>"
       + esc((M.emoCat("Non classificato") ? M.emoCat("Non classificato") + " " : "") + "Non classificato")
-      + "</b></span><span></span></summary>" + blocUnita(senzaUm) + blocPeso(pesoDaFare) + "</details></details>";
+      + "</b></span><span></span></summary>" + blocUnita(senzaUm) + blocPeso(pesoDaFare) + "</details></div></details>";
 
   /* Il riepilogo per macro che stava qui in fondo e' stato tolto il 06/10: ripeteva le righe
      delle macro dell'albero qui sopra, con gli stessi numeri. */
