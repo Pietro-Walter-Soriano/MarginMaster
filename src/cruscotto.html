@@ -821,6 +821,14 @@ a.ft-forn:hover{color:var(--acc);text-decoration:underline}
 .ft-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .ft-chip{font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--warn);color:var(--tx);font-weight:500;background:color-mix(in srgb,var(--warn) 24%,transparent)}
 .ft-t tr.ft-on td{background:color-mix(in srgb,var(--acc) 12%,transparent)!important}
+/* D-162: la fattura pagata ha TUTTA la riga in verde (prima solo la pillola dello stato). Sotto la riga selezionata, gialla
+   del filtro e azzurra: quelle due dicono "qui sto lavorando", il verde dice "chiusa". */
+.ft-t tr.ft-pagata td{background:color-mix(in srgb,var(--ok) 13%,transparent)!important}
+.ft-t tr.ft-pagata td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
+.ft-t tr.ft-pagata:hover td{background:color-mix(in srgb,var(--ok) 20%,transparent)!important}
+.ft-t tr.ft-pagata.ft-cat td{background:color-mix(in srgb,var(--warn) 13%,transparent)!important}
+.ft-t tr.ft-pagata.ft-on td{background:color-mix(in srgb,var(--acc) 12%,transparent)!important}
+.ft-piva{font-variant-numeric:tabular-nums}
 .ft-st{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .ft-st:hover .pill{box-shadow:0 0 0 1px var(--acc)}
 .ft-ed{display:flex;flex-direction:column;gap:6px;align-items:flex-end;white-space:normal;min-width:220px}

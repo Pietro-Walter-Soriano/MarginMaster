@@ -3189,3 +3189,15 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Decisione.** `overflow:clip` (con `overflow:hidden` come ripiego per i browser vecchi) sulle tre cornici: taglia gli angoli uguale ma non è un contenitore di scorrimento, quindi l'intestazione resta `sticky` rispetto alla finestra.
 **Perché.** Un elemento fermo deve agganciarsi alla finestra, non al primo antenato che ritaglia.
 **Rilascio.** Solo vista. Misurato in Chrome: prima intestazione a +53 px dalla cima della tabella (352 vs 299) a ogni scorrimento; ora 299 = 299, e scorrendo si ferma a 115 px, sotto i filtri, con le righe che passano sotto. Test esistenti verdi.
+
+## D-162 — Fatture: P.IVA nella tabella, riga pagata tutta verde, IVA a 0 corretta alla fonte (2026-10-20)
+**Richiesta (Walter, 20/10).** «In Fatture non esce la P.IVA nella tabella, è sempre 0%. Le fatture pagate: diventa verde tutta l'intera riga.»
+**Decisione.**
+1. **P.IVA.** Sotto il nome del fornitore, in ogni riga, «P.IVA 01234567890» (il dato c'era già, arrivava da `/api/fatture` come `p` e la ricerca lo usava; non veniva disegnato).
+2. **Riga pagata verde.** Le righe con il segno «pagata» hanno `ft-pagata`: **ogni cella** in verde (prima solo la pillola dello stato), con un filo verde a sinistra. Il giallo del filtro per categoria (D-150) e l'azzurro della selezione hanno la precedenza: dicono «sto lavorando qui», il verde dice «chiusa».
+3. **IVA sempre 0 — causa alla fonte.** L'IVA di una fattura è la somma di `riga.totale × riga.aliquota_iva / 100`, ma `riclassifica.js` costruiva le righe di `classificate.json` **senza** `aliquota_iva` (l'aliquota era letta dall'XML e poi persa), quindi `sync.js` scriveva NULL e la somma dava 0 per ogni fattura. Ora la riga porta `aliquota_iva`. `riga.aliquota_iva` sul database si riempie solo dopo una riclassificazione completa e un nuovo sync.
+**Perché.** Un numero a zero in una colonna fiscale non è «poco informativo», è sbagliato; la vista non può rimediare a un dato che non è mai arrivato.
+**Scartato.** Calcolare l'IVA nel browser da una percentuale fissa (22%): le aliquote sono 4/5/10/22 più le nature N1…N7, indovinarle falserebbe il dato.
+**Limiti noti.** Le righe già in cache di `riclassifica.js` non hanno l'aliquota: serve `--tutto` (una volta). L'IVA delle fatture con righe a natura (esenti, reverse charge) resta 0 per costruzione: è corretto, non c'è imposta.
+**Rilascio.** 🔴 **Sul Pi, in `cd /home/pi/.openclaw/workspace-meduza`: `git pull`, `node scripts/riclassifica.js --tutto`, poi `set -a && . ./.env.local && set +a` e `node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"`.** La P.IVA e il verde sono online col push; l'IVA resta 0 finché il Pi non rifà le righe. Schema invariato.
+**Prova.** `check_fatture` 100 (P.IVA sotto il nome, anche senza XML; riga pagata verde in ogni cella; precedenza di giallo e azzurro; ft-pagata solo dove c'è la pillola «Pagata»).

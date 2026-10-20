@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (161 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (162 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-20)
+- **D-162 Fatture:** P.IVA del fornitore nella tabella, riga **pagata tutta verde**. 🔴 **IVA a 0%: causa trovata** (`riclassifica.js` non portava `aliquota_iva` sulle righe): sul Pi `pull` + `riclassifica.js --tutto` + `sync.js --url=…` per averla.
 - **D-161:** in Articoli l'intestazione della tabella non copre più la prima riga (`overflow:clip` sulle cornici, non `hidden`).
 - **D-160:** la barra del periodo ha **sempre la stessa altezza** (niente più sfarfallio a inizio pagina) e `--mdz-barra` è la sua altezza; il titolo «Acquisti per merceologia» di Articoli **non è più fermo** (restano fermi barra e filtri).
 - **D-159 Articoli:** barra del periodo, titolo e **filtri (ricerca, fornitore, ordine, categorie) sempre fermi in alto** mentre si scorre.

@@ -398,7 +398,7 @@ function dipingiLista(ff) {
     const tr = righeTrovate(x, parole, I);
     const ct = [...new Set(tr.map(l => l.percorso.join(" › ")).filter(Boolean))];
     const diverso = x.to != null && x.ne != null && Math.abs(Math.abs(x.to) - Math.abs(x.ne)) >= 0.01;
-    return "<tr class='" + (S.sel.has(x.s) ? "ft-on" : "") + (ct.length ? " ft-cat" : "") + "'>"
+    return "<tr class='" + (S.sel.has(x.s) ? "ft-on" : "") + (ct.length ? " ft-cat" : "") + (x.pag ? " ft-pagata" : "") + "'>"
       + "<td data-lab='Fattura'><div class='ft-tit'>" + (puoSel ? "<input type='checkbox' data-ft-sel='" + esc(x.s) + "'" + (S.sel.has(x.s) ? " checked" : "") + ">" : "")
       /* il nome del fornitore apre la fattura (D-146): niente «📄 Apri» a parte, e il clic non filtra */
       + "<span>" + (x.doc
@@ -406,6 +406,8 @@ function dipingiLista(ff) {
           + " title='Apri la fattura originale (XML ricevuto via SdI) in una scheda nuova" + (tr.length ? ", con le righe trovate evidenziate" : "") + "'>" + esc(x.f || "fornitore n/d") + "</a>"
         : "<span class='ft-forn ft-forn-no' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte'>"
           + esc(x.f || "fornitore n/d") + "</span>")
+      /* la P.IVA del fornitore sotto il nome (D-162): l'archivio la cerca gia', ma non si vedeva */
+      + (x.p ? "<span class='sm ft-piva'>P.IVA " + esc(x.p) + "</span>" : "")
       + "<span class='sm'>n. " + esc(x.n || "—") + " · " + esc(tipoTxt(x.t)) + (x.nc ? " <span class='pill a'>NC</span>" : "")
       + (M.fatturaEsclusa(x.s) !== null ? " <span class='pill a' title='" + esc("Esclusa dal calcolo dei prezzi" + (M.fatturaEsclusa(x.s) ? ": " + M.fatturaEsclusa(x.s) : "")
         + ". La spesa resta nei totali; si rimette dalla scheda dell'articolo.") + "'>esclusa dai prezzi</span>" : "")

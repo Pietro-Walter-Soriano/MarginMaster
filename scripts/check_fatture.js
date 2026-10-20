@@ -257,7 +257,16 @@ async function provaVista() {
     "il nome del fornitore apre la fattura dall'XML in una scheda nuova, e c'e' lo scarico dell'XML");
   ok(!/Apri/.test(txt($("#ft-lista tbody"))), "nessun «📄 Apri» nelle righe");
   ok(/📎 2/.test(txt(a1)) && /ricevuta 01\/10\/2026/.test(txt(a1)), "allegati e data di ricezione");
+  /* D-162: la P.IVA del fornitore si vede nella tabella, sotto il nome; la fattura pagata ha tutta la riga verde */
+  ok(/P\.IVA 01234567890/.test(txt(a1.querySelector(".ft-piva"))), "la P.IVA del fornitore e' nella riga, sotto il nome");
+  const css = fs.readFileSync(path.join(__dirname, "..", "src", "cruscotto.html"), "utf8");
+  ok(/\.ft-t tr\.ft-pagata td\{background:color-mix\(in srgb,var\(--ok\)/.test(css), "la riga pagata e' tutta verde (ogni cella, non solo la pillola)");
+  ok(/ft-pagata\.ft-cat td\{background:color-mix\(in srgb,var\(--warn\)/.test(css) && /ft-pagata\.ft-on td\{background:color-mix\(in srgb,var\(--acc\)/.test(css),
+    "il giallo del filtro e l'azzurro della selezione vincono sul verde");
+  ok(righe().filter(tr => tr.classList.contains("ft-pagata")).length === righe().filter(tr => tr.querySelector(".pill.g")).length,
+    "hanno la classe ft-pagata esattamente le righe con la pillola «Pagata»");
   const a3 = righe().find(tr => /P-3/.test(txt(tr)));
+  ok(/P\.IVA 09876543210/.test(txt(a3.querySelector(".ft-piva"))), "…anche per un fornitore senza XML");
   ok(/XML in arrivo/.test(txt(a3)) && !a3.querySelector("a[href*='/api/fattura']") && /STUDIO BIANCHI/.test(txt(a3.querySelector(".ft-forn"))) && /ritenuta 152,00/.test(txt(a3)), "XML non ancora caricato: niente link; la ritenuta si vede");
 
   /* ricerca */

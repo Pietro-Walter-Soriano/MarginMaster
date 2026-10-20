@@ -321,6 +321,9 @@ for (const f of ING.fatture) {
       prezzo_unitario: rg.prezzo_unitario == null
         ? (rg.qty ? r2(eur / rg.qty) : null) : rg.prezzo_unitario,
       codice_articolo: rg.codice_articolo || null,
+      /* l'aliquota IVA della riga (D-162): `sync.js` la scrive in riga.aliquota_iva e «Fatture» somma l'IVA da li';
+         senza questo campo arrivava NULL e l'IVA di ogni fattura risultava 0 */
+      aliquota_iva: rg.aliquota_iva == null ? null : rg.aliquota_iva,
       altri_dati_gestionali: rg.altri_dati_gestionali || undefined,
       /* CENTRO — separa Meduza da Tuka, con la prova dell'attribuzione */
       centro: cen.centro, centro_nome: cen.nome,
