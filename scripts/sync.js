@@ -367,10 +367,28 @@ const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(
   const tmp = path.join(ROOT, "tmp", "sync");
   fs.mkdirSync(tmp, { recursive: true });
   const fatte = [];
+  /* D-155: le fatture che il cliente ha escluso dai prezzi (tabella `fattura_esclusa`, input umano), in un file che
+     build_reale.js legge con --escluse=. Letta qui perche' qui c'e' gia' la connessione; se la tabella non c'e' ancora
+     (schema non applicato) si va avanti senza, e lo si dice. */
+  const fileEscluse = path.join(tmp, "fatture-escluse.txt");
+  let nEscluse = 0;
+  /* SAVEPOINT: siamo dentro la transazione del sync (BEGIN piu' su). Senza, una tabella assente la abortirebbe tutta. */
+  await cli.query("SAVEPOINT escluse");
+  try {
+    const re = await cli.query("SELECT id_sdi FROM fattura_esclusa WHERE tenant_id=$1 ORDER BY id_sdi", [TENANT]);
+    await cli.query("RELEASE SAVEPOINT escluse");
+    fs.writeFileSync(fileEscluse, re.rows.map(x => x.id_sdi).join("\n") + "\n");
+    nEscluse = re.rows.length;
+  } catch (e) {
+    await cli.query("ROLLBACK TO SAVEPOINT escluse");
+    fs.writeFileSync(fileEscluse, "");
+    console.log("  ⚠ fattura_esclusa non letta (" + String(e.message).split("\n")[0] + "): nessuna fattura esclusa dai prezzi");
+  }
+  console.log(`  fatture escluse dai prezzi: ${nEscluse}`);
   for (const fin of FINESTRE) {
     if (!(fin in MESI_DI)) morte(`finestra sconosciuta: ${fin} (ammesse: ${Object.keys(MESI_DI).join(", ")})`);
     const out = path.join(tmp, `payload-${fin}.json`);
-    const args = ["scripts/build_reale.js", `--payload=${path.relative(ROOT, out)}`];
+    const args = ["scripts/build_reale.js", `--payload=${path.relative(ROOT, out)}`, `--escluse=${path.relative(ROOT, fileEscluse)}`];
     if (MESI_DI[fin]) args.push(`--mesi=${MESI_DI[fin]}`);
     execFileSync(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] });
 

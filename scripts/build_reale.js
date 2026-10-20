@@ -305,10 +305,24 @@ const DA = dateFatt[0], AL = dateFatt[dateFatt.length - 1];
 const NORM_D = s => (s || "").toString().toUpperCase().replace(/\s+/g, " ").trim();
 const serie = new Map();
 const scarti = { no_qty: 0, no_totale: 0, no_desc: 0, prezzo_nullo: 0, nota_credito: 0,
-                 omaggio_simbolico: 0 };
+                 omaggio_simbolico: 0, fattura_esclusa: 0 };
+/* FATTURE ESCLUSE DAI PREZZI (D-155, il lato Pi di D-154). Il cliente toglie una fattura dal calcolo dei prezzi
+ * («errore di prezzo»): qui la sua riga non e' un prezzo pagato, come un omaggio o una resa. Resta nei totali
+ * (spesa e quantita' tornano con l'XML) ma non entra in nessuna serie, quindi non muove primo/ultimo prezzo,
+ * tappe, impatto, severita'. build_reale.js NON ha il database: le esclusioni gliele passa sync.js, che ha gia'
+ * la connessione a Neon, in un file (`--escluse=`, un id SdI per riga). Senza il file (esecuzione a mano, test)
+ * non si esclude niente e lo si dice: un'esclusione che non arriva non deve fermare il payload. */
+const ESCLUSE = (() => {
+  const f = opz("escluse");
+  if (!f) return new Set();
+  try {
+    return new Set(fs.readFileSync(path.isAbsolute(f) ? f : path.join(ROOT, f), "utf8").split(/\r?\n/).map(x => x.trim()).filter(Boolean));
+  } catch (e) { console.error("  ⚠ --escluse illeggibile (" + f + "): " + e.message + " — nessuna fattura esclusa dai prezzi"); return new Set(); }
+})();
 let euro_omaggi = 0;
 for (const f of acquisti) {
   if (f.e_nota_credito) { scarti.nota_credito++; continue; }   // una resa non e' un listino
+  if (f.idSdi != null && ESCLUSE.has(String(f.idSdi))) { scarti.fattura_esclusa += f.righe.length; continue; }   // D-155
   for (const r of f.righe) {
     if (r.classe !== "merce" && r.classe !== "nonfood") continue;
     const d = NORM_D(r.descrizione);

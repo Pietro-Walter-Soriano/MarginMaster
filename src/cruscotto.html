@@ -1564,6 +1564,20 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
 .sa-esc-bar[hidden]{display:none}
 .sa-esc-r{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
 .sa-esc-r input{flex:1 1 220px;min-width:0}
+/* D-155: la freccia accanto a «Articolo» sceglie l'ordine (per spesa o alfabetico) */
+.mt-ord{font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;background:none;border:0;padding:2px 4px;margin:-2px -4px;border-radius:6px;cursor:pointer}
+.mt-ord::after{content:" \25BE";font-size:1.05em}
+.mt-ord:hover,.mt-ord.on{color:var(--acc)}
+.mt-ord:focus-visible{outline:2px solid color-mix(in srgb,var(--acc) 60%,transparent)}
+.mt-ord-menu{position:fixed;z-index:9500;min-width:230px;padding:5px;border-radius:10px;border:1px solid var(--line);
+  background:linear-gradient(var(--panel2),var(--panel2)),var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.4)}
+.mt-ord-menu[hidden]{display:none}
+.mt-ord-menu button{display:flex;flex-direction:column;align-items:flex-start;width:100%;font:inherit;font-size:14px;color:var(--tx);
+  background:none;border:0;border-radius:7px;padding:7px 10px;cursor:pointer;text-align:left}
+.mt-ord-menu button small{font-size:12.5px;color:var(--tx3)}
+.mt-ord-menu button:hover{background:var(--hov)}
+.mt-ord-menu button[aria-checked="true"]{color:var(--acc);font-weight:650}
+.mt-ord-menu button[aria-checked="true"]::before{content:"\2713 ";position:absolute;margin-left:-14px}
 @media(max-width:720px){
   details.lv-m>summary.mt-m{padding:14px 16px 14px 18px}
   details.lv-c{margin:8px 6px 0}

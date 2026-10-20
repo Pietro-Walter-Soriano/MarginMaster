@@ -755,13 +755,84 @@ function merceoAfter(mb) {
     }
 
     const nomeDi = tr => { const x = idx[+tr.dataset.i]; return x ? String(x.nome).toUpperCase() : ""; };
+    /* D-155: l'ordine alfabetico vale anche per i RAMI, non solo per gli articoli: categorie, sottocategorie, gruppi
+       e zone dello stesso livello si dispongono A→Z, cosi' «Gambero», «Gambero panato», «Gambero rosa», «Gambero
+       rosso»… stanno uno accanto all'altro. Le macro restano nell'ordine del config (FOOD per prima) e le voci di
+       lavoro (unita' mancante, peso da scegliere, «senza gruppo», zona non indicata/altro) restano dove sono. */
+    const chiaveAz = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    const nomeRamo = d => d.dataset.cat != null && d.classList.contains("lv-c") ? d.dataset.cat
+      : d.classList.contains("lv-s") ? d.dataset.sub : d.classList.contains("lv-g") ? d.dataset.grp
+      : d.classList.contains("lv-z") ? d.dataset.zona : "";
+    const ramoFisso = d => d.hasAttribute("data-sub-um") || d.hasAttribute("data-sub-pk") || d.dataset.grp === "(senza gruppo)" || d.classList.contains("lv-nc")
+      || (d.classList.contains("lv-z") && /^[❔➕]/.test((d.querySelector(":scope > summary") || {}).textContent || ""));
+    const genitori = new Set();
+    albero.forEach(d => { if (d.classList.contains("lv") && !d.classList.contains("lv-m") && d.parentElement) genitori.add(d.parentElement); });
+    const ramiDefault = new Map();
+    genitori.forEach(p => {
+      const ds = Array.from(p.children).filter(c => c.tagName === "DETAILS" && c.classList.contains("lv") && !ramoFisso(c));
+      if (ds.length > 1) ramiDefault.set(p, ds);
+    });
+    function ordinaRami() {
+      ramiDefault.forEach((def, p) => {
+        /* i segnaposto nelle posizioni di ADESSO (non in quelle di default), poi ogni ramo va al suo posto */
+        const ora = Array.from(p.children).filter(c => def.indexOf(c) >= 0);
+        const segni = ora.map(d => { const m = document.createComment(""); p.insertBefore(m, d); return m; });
+        const ord = def.slice();
+        if (MERC_STATO.az) ord.sort((a, b) => chiaveAz(nomeRamo(a)).localeCompare(chiaveAz(nomeRamo(b)), "it", { numeric: true }));
+        ord.forEach((d, i) => { segni[i].replaceWith(d); });
+      });
+    }
     function ordinaRighe() {
       tbodies.forEach(tb => {
         const ord = tb._righeDefault.slice();
-        if (MERC_STATO.az) ord.sort((a, b) => nomeDi(a).localeCompare(nomeDi(b)));
+        if (MERC_STATO.az) ord.sort((a, b) => chiaveAz(nomeDi(a)).localeCompare(chiaveAz(nomeDi(b)), "it", { numeric: true }));
         ord.forEach(tr => { tb.appendChild(tr); });
       });
+      ordinaRami();
+      segnaOrdine();
+      zebraAlbero(card);
     }
+    /* la freccia «Articolo ▾» di ogni tabella: un menu per scegliere fra spesa e alfabetico (D-155) */
+    const menuOrd = document.createElement("div");
+    menuOrd.className = "mt-ord-menu"; menuOrd.setAttribute("role", "menu"); menuOrd.hidden = true;
+    menuOrd.innerHTML = "<button type='button' role='menuitemradio' data-ord='spesa'>Per spesa <small>la più alta prima</small></button>"
+      + "<button type='button' role='menuitemradio' data-ord='az'>Alfabetico <small>A→Z, anche categorie e gruppi</small></button>";
+    document.body.appendChild(menuOrd);
+    function segnaOrdine() {
+      menuOrd.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String((b.dataset.ord === "az") === !!MERC_STATO.az)));
+      card.querySelectorAll("[data-merc-ord]").forEach(b => { b.classList.toggle("on", !!MERC_STATO.az); });
+      const bz = card.querySelector("[data-merc-sort='nome']");
+      if (bz) { coloraBtn(bz, !!MERC_STATO.az); bz.title = MERC_STATO.az ? "Torna all'ordine di default (spesa)" : "Ordine alfabetico"; }
+    }
+    const chiudiOrd = () => { menuOrd.hidden = true; };
+    card.addEventListener("click", function (e) {
+      const b = e.target.closest && e.target.closest("[data-merc-ord]");
+      if (!b) return;
+      e.stopPropagation();
+      if (!menuOrd.hidden && menuOrd._da === b) return chiudiOrd();
+      const r = b.getBoundingClientRect();
+      menuOrd._da = b; menuOrd.hidden = false;
+      menuOrd.style.top = Math.round(r.bottom + 4) + "px";
+      menuOrd.style.left = Math.max(8, Math.min(Math.round(r.left), window.innerWidth - menuOrd.offsetWidth - 8)) + "px";
+      segnaOrdine();
+    });
+    menuOrd.addEventListener("click", function (e) {
+      const o = e.target.closest("button[data-ord]");
+      if (!o) return;
+      MERC_STATO.az = o.dataset.ord === "az";
+      chiudiOrd(); ordinaRighe();
+    });
+    document.addEventListener("click", function fuoriOrd(e) {
+      if (!menuOrd.isConnected) { document.removeEventListener("click", fuoriOrd); return; }
+      if (!menuOrd.hidden && !menuOrd.contains(e.target)) chiudiOrd();
+    });
+    document.addEventListener("keydown", function escOrd(e) {
+      if (!menuOrd.isConnected) { document.removeEventListener("keydown", escOrd); return; }
+      if (e.key === "Escape") chiudiOrd();
+    });
+    /* merceoAfter gira a ogni render: il menu vecchio sta nel body e va tolto con la card vecchia */
+    if (window._MEDUZA_MENU_ORD && window._MEDUZA_MENU_ORD.isConnected) window._MEDUZA_MENU_ORD.remove();
+    window._MEDUZA_MENU_ORD = menuOrd;
 
     /* Filtro, non ordinamento: con un fornitore scelto restano SOLO i suoi prodotti, nella
        loro gerarchia; i rami senza sue righe spariscono, quelli con righe si aprono.
@@ -2356,7 +2427,9 @@ function refTbl(refs, zc) {
       ],
     };
   });
-  return tbl(["Articolo", "Fornitore", "Benchmark \u20ac"], rows);
+  /* D-155: la freccia accanto a \u00abArticolo\u00bb sceglie l'ordine (per spesa o alfabetico): la apre agganciaOrdine */
+  return tbl(["<button type='button' class='mt-ord' data-merc-ord aria-haspopup='true' title='Scegli l\u2019ordine: per spesa o alfabetico'>Articolo</button>",
+    "Fornitore", "Benchmark \u20ac"], rows);
 }
 
 /* Aggancia il click sulle referenze [data-ref-k] nel container: apre il pannello

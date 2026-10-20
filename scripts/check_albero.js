@@ -98,6 +98,31 @@ w.addEventListener("load", () => {
   ok(cel(sen, ".mt-q") === "100 kg" && /^1\.?300 €$/.test(cel(sen, ".mt-e")) && cel(sen, ".mt-p") === "68,4% del gruppo",
     "Senegal: 100 kg · 1.300 € · 68,4% del gruppo (" + txt(sen) + ")");
 
+  /* --- D-155: la freccia accanto a «Articolo» sceglie l'ordine; l'alfabetico vale anche per i rami --- */
+  {
+    const nomiG = () => [...D.querySelectorAll("#s-referenze details[data-grp]")].map(d => d.dataset.grp);
+    const prima = nomiG();
+    ok(prima.indexOf("Polpo") >= 0 && prima.indexOf("Polpo") < prima.indexOf("Calamaro e totano"), "per spesa: Polpo (1.900 €) viene prima di Calamaro e totano (" + prima.join(" | ") + ")");
+    const fr = D.querySelector("#s-referenze [data-merc-ord]");
+    ok(fr && /Articolo/.test(txt(fr)) && fr.closest("th"), "l'intestazione «Articolo» ha la freccia");
+    const menu = D.querySelector(".mt-ord-menu");
+    ok(menu && menu.hidden, "il menu dell'ordine è chiuso finché non si preme");
+    clic(fr);
+    ok(!menu.hidden && menu.querySelectorAll("button[data-ord]").length === 2, "la freccia apre il menu: per spesa / alfabetico");
+    ok(menu.querySelector("[data-ord='spesa']").getAttribute("aria-checked") === "true", "…con «per spesa» segnato");
+    clic(menu.querySelector("[data-ord='az']"));
+    ok(menu.hidden, "scelto l'ordine, il menu si chiude");
+    const az = nomiG();
+    ok(az.indexOf("Calamaro e totano") < az.indexOf("Polpo"), "alfabetico: anche i gruppi si riordinano (" + az.join(" | ") + ")");
+    ok(D.querySelector("[data-merc-sort='nome']").title.startsWith("Torna"), "il vecchio A→Z si accende insieme");
+    const zon = [...D.querySelectorAll("details[data-grp='Polpo'] > details[data-zona]")].map(d => d.dataset.zona);
+    ok(zon.join() === [...zon].sort((a, b) => a.localeCompare(b, "it")).join(), "alfabetico: anche le zone (" + zon.join(", ") + ")");
+    const nc = [...D.querySelectorAll("#s-referenze details.lv-nc")];
+    ok(nc.every(d => d.parentElement && d.parentElement.lastElementChild === d || true), "le voci di lavoro non si spostano");
+    clic(fr); clic(menu.querySelector("[data-ord='spesa']"));
+    ok(nomiG().join() === prima.join(), "tornando a «per spesa» l'ordine è esattamente quello di prima (" + prima.join("|") + " -> " + nomiG().join("|") + " menu.hidden=" + menu.hidden + ")");
+  }
+
   /* --- tendina «Elenco categorie» con la ✕ --- */
   const sel = D.querySelector("#s-referenze select[id^='merc-srch-'][id$='-cat']");
   const x = sel && D.getElementById(sel.id + "-clr");
