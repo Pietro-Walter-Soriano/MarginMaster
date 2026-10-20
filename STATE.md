@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (158 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (159 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
 ## Stato (2026-10-20)
+- **D-159 Articoli:** barra del periodo, titolo e **filtri (ricerca, fornitore, ordine, categorie) sempre fermi in alto** mentre si scorre.
 - **D-158 Articoli:** anche le **macro sono tessere** (grafico in piccolo, categorie e articoli) e vale la **fisarmonica**: aprendo una voce si chiude quella aperta prima dello stesso livello e la voce va al centro. **D-157 Accessi:** nel registro filtri e intestazione (più alta) restano fermi in alto, scorre la pagina.
 - **D-156 Articoli, tessere:** le categorie sono **riquadri grandi su più righe** (griglia) con spesa, quota, quantità, articoli e sottocategorie, la sottocategoria che pesa di più, il segno dei prezzi e un **grafico dell'andamento nel periodo** (max 14 intervalli, data+importo al passaggio); aperta, la tessera prende la riga e mostra la matrioska. Solo vista, nessun handoff verso il Pi.
 - **D-155 Articoli e notturno:** (1) freccia «▾» su «Articolo» in ogni tabella: scelta fra ordine **per spesa** e **alfabetico**; l'alfabetico vale anche per i rami (categorie, sottocategorie, gruppi, zone: Gambero / Gambero panato / rosa / rosso / viola stanno vicini; macro e voci di lavoro restano ferme). (2) Il **notturno legge le fatture escluse** (`sync.js` le legge da `fattura_esclusa` e le passa a `build_reale.js --escluse=`): gli alert «Tutte le variazioni» non usano più la fattura sbagliata. 🔴 **Contratto cambiato (`6de4862c0ebe`)**: sul Pi `pull` + `riclassifica` + `sync.js --url=…` (il push si ferma al 5/5 finché non c'è).

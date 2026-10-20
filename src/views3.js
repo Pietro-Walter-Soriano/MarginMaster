@@ -624,7 +624,10 @@ function merceoBlock(r) {
 
   /* Unica sezione della scheda: sempre aperta, senza freccia (06/10, richiesta del cliente) */
   let h = V._sezFissa("Acquisti per merceologia · macro › categoria › sottocategoria › gruppo", "", "ar-merc")
-    + "<div style='display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center'>"
+    /* D-159: tutta la barra dei filtri (ordine, fornitore, ricerca, categoria) resta ferma in alto sotto la barra del
+       periodo e il titolo della scheda, come il registro di Accessi: `data-fisso` e' il segno che views1.js legge per
+       darle il `top` giusto (barra + titolo), `.art-fisso` e' lo sfondo opaco. */
+    + "<div class='art-fisso' data-fisso><div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center'>"
     /* Ordina referenze */
     + "<div style='display:flex;align-items:center;gap:4px;font-size:13.5px;color:var(--tx2)'>"
     + "Ordina:"
@@ -681,7 +684,7 @@ function merceoBlock(r) {
     + "<button id='" + catId + "-clr' type='button' hidden title='Togli la categoria scelta' aria-label='Togli la categoria scelta'"
     + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;padding:4px 6px;font-size:15.5px'>\u2715</button>"
     + "</div>"
-    + "</div>";
+    + "</div></div>";
   /* Modale dettaglio prodotto: overlay fisso a tutto schermo. FUORI dalla sezione (30/09): il
      contenuto di un <details> chiuso non si disegna, overlay fisso compreso, e un'apertura
      da fuori sembrerebbe un clic andato a vuoto. */
@@ -822,7 +825,8 @@ function centraVoce(d, sm) {
      stringe) e il titolo della scheda */
   const barra = document.getElementById("mdz-barra"), tit = d.closest(".sez-fissa, .sez");
   const th = tit && tit.querySelector(":scope > .sez-h, :scope > summary");
-  const sopra = Math.min(barra ? barra.offsetHeight : 0, 56) + (th ? th.offsetHeight : 0) + 8;
+  const fi = tit && tit.querySelector("[data-fisso]");
+  const sopra = Math.min(barra ? barra.offsetHeight : 0, 56) + (th ? th.offsetHeight : 0) + (fi ? fi.offsetHeight : 0) + 8;
   const vis = window.innerHeight - sopra;
   const r = d.getBoundingClientRect();
   let dy;

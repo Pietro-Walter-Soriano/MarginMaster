@@ -1569,6 +1569,10 @@ details.lv-c>summary.mt-c .mt-q:empty{display:none}
 .ct-s{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:13px;color:var(--tx2);white-space:normal;text-align:left}
 .ct-s b{color:var(--tx);font-weight:650}
 .ct-top{flex-basis:100%}
+/* D-159: la barra dei filtri di Articoli resta ferma in alto (il `top` lo scrive views1.js: barra del periodo + titolo).
+   Sfondo opaco: le tessere che scorrono sotto non si devono leggere attraverso. */
+.art-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:9;margin:0 -16px 12px;padding:10px 16px 12px;
+  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.6)}
 .ct-g.sm .ct-gd{font-size:10.5px}
 details.lv-c>summary.mt-c>span.ct-s{text-align:left;white-space:normal}
 .cat-grid>details.lv-c[open] .ct-g{max-width:680px}

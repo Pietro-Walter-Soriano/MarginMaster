@@ -3167,3 +3167,10 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Con le tessere aperte una per volta la pagina non cresce senza fine e chi clicca vede subito ciò che ha aperto, senza cercarlo.
 **Scartato.** Chiudere tutto il resto dell'albero (anche i rami di altri genitori: si perderebbe il percorso che si sta seguendo); il doppio `requestAnimationFrame` per aspettare il disegno (in Chrome senza schermo non arriva: un'attesa breve di 60 ms funziona ovunque).
 **Rilascio.** Solo vista. Misurato in Chrome vero: macro da 576 px → centro a 459 px su un'area visibile di 120–800; categoria da 521 px → 459; macro più alta della finestra → testata a 252 px. `check_albero` 55 (tessere macro, grafico, fisarmonica a ogni livello, chiusura dei rami interni).
+
+## D-159 — Articoli: barra del periodo e filtri sempre fermi in alto (2026-10-20)
+**Richiesta (Walter, 20/10).** «In Articoli devi sempre bloccare in alto, così come fatto in Accessi, barra range temporale, filtri (barra di ricerca, fornitore, ordinamento).»
+**Decisione.** L'intera barra dei filtri di Articoli (ordine A→Z, fornitore, ricerca, elenco categorie) sta in `.art-fisso` con `data-fisso`: il meccanismo che già esisteva (`views1.js`, lo usa il Confronto prezzi) le dà il `top` giusto, cioè **sotto la barra del periodo e il titolo della scheda**, che erano già fermi. Sfondo opaco con filo e ombra sotto, perché le tessere che scorrono sotto non si leggano attraverso. Il centraggio della fisarmonica (D-158) tiene conto anche dell'altezza dei filtri.
+**Perché.** Con tessere aperte lunghe schermate, per cambiare ricerca o fornitore bisognava tornare in cima.
+**Scartato.** Un secondo meccanismo di misura come in Accessi (`--acc-fh`): qui `data-fisso` esiste già e misura da solo.
+**Rilascio.** Solo vista. Misurato in Chrome con macro e categoria aperte e scorrendo fino a 1500 px: in pila barra del periodo 0–52, titolo 52–106, filtri 106–168 px, sempre. Test esistenti verdi.
