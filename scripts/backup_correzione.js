@@ -58,7 +58,7 @@ function env(k) {
 }
 const URL = opz("url") || env("DATABASE_URL_UNPOOLED") || env("DATABASE_URL") ||
   morte("nessuna connessione: passa --url=… oppure metti DATABASE_URL_UNPOOLED in .env.local");
-const TENANT = opz("tenant") || "meduza";
+const TENANT = opz("tenant") || "tuka";
 const DIR = path.join(__dirname, "..", opz("dir") || "data/backup");
 const TIENI = Number(opz("tieni") || 30);   // quante copie conservare
 

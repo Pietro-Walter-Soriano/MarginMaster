@@ -42,7 +42,7 @@ function leggiEnv(file) {
 
 const env    = { ...process.env, ...leggiEnv(path.join(__dirname, "..", ".env.local")) };
 const dbUrl  = env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
-const tenant = env.MEDUZA_TENANT || "meduza";
+const tenant = env.MEDUZA_TENANT || "tuka";
 const DRY    = process.argv.includes("--dry-run");
 
 if (!dbUrl) { console.error("DATABASE_URL_UNPOOLED non trovata in .env.local"); process.exit(1); }

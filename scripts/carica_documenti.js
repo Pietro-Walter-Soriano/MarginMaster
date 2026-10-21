@@ -83,7 +83,7 @@ async function main() {
   /* slice e non split("="): un URL di Neon ha "=" nei parametri (?sslmode=require). */
   const opz = k => { const a = argv.find(x => x.startsWith("--" + k + "=")); return a ? a.slice(k.length + 3) : null; };
   const prova = argv.includes("--prova");
-  const tenant = opz("tenant") || "meduza";
+  const tenant = opz("tenant") || "tuka";
 
   if (!fs.existsSync(XMLDIR)) morte("manca " + path.relative(ROOT, XMLDIR) + ": gli XML li scarica scarica_xml.js, sul Pi");
   const nomi = fs.readdirSync(XMLDIR).filter(f => f.endsWith(".xml")).sort();

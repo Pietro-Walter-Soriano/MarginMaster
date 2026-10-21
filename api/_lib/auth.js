@@ -169,7 +169,7 @@ function config(env) {
  *  MAI il `?tenant=` della richiesta. Chi puo' scegliere il tenant nella query sceglierebbe anche in
  *  quale tabella utenti cercarsi. I DATI di un locale (fatture, prezzi, schede) NON usano questo: usano
  *  `sess.locale`, il locale attivo della sessione (D-165), scelto fra quelli consentiti all'utente. */
-const tenant = () => process.env.MEDUZA_TENANT || "meduza";
+const tenant = () => process.env.MEDUZA_TENANT || "tuka";
 
 /** Username degli utenti del database: minuscolo, 3-32 caratteri, niente spazi. */
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/;

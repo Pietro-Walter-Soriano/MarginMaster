@@ -69,7 +69,7 @@ function env(k) {
 const URL = (opz("url") || env("DATABASE_URL_UNPOOLED") || env("DATABASE_URL") ||
   morte("nessuna connessione: passa --url=… oppure metti DATABASE_URL_UNPOOLED in .env.local")
 ).replace(/^["']|["']$/g, "");
-const TENANT = opz("tenant") || "meduza";
+const TENANT = opz("tenant") || "tuka";
 
 (async () => {
   /* TLS deciso nel codice e non lasciato al `sslmode=require` dentro l'URL: il driver `pg`

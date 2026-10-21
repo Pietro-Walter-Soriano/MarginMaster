@@ -55,7 +55,7 @@ const URL = opz("url") ? q(opz("url"))
   : (process.env.DATABASE_URL ? q(process.env.DATABASE_URL)
     : env("DATABASE_URL_UNPOOLED") || env("DATABASE_URL") || env("DATABASE_URL_LOCAL"));
 
-const TENANT = opz("tenant") || process.env.MEDUZA_TENANT || "meduza";
+const TENANT = opz("tenant") || process.env.MEDUZA_TENANT || "tuka";
 
 (async function main() {
   const V = C.versione();

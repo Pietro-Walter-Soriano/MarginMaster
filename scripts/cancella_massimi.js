@@ -66,7 +66,7 @@ async function main() {
   const arg = k => { const a = process.argv.find(x => x.startsWith("--" + k + "=")); return a ? a.slice(k.length + 3) : null; };
   const url = arg("url");
   const APPLICA = process.argv.includes("--applica");
-  const tenant = process.env.MEDUZA_TENANT || "meduza";
+  const tenant = process.env.MEDUZA_TENANT || "tuka";
   if (!url) {
     console.error("manca --url=…  (sul Pi: set -a && . ./.env.local && set +a, poi --url=\"$DATABASE_URL_UNPOOLED\")");
     process.exit(1);

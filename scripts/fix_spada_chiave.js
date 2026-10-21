@@ -32,7 +32,7 @@ function leggiEnv(file) {
 
 const env    = { ...process.env, ...leggiEnv(path.join(__dirname, "..", ".env.local")) };
 const dbUrl  = env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
-const tenant = env.MEDUZA_TENANT || "meduza";
+const tenant = env.MEDUZA_TENANT || "tuka";
 
 if (!dbUrl) {
   console.error("DATABASE_URL_UNPOOLED non trovata in .env.local");

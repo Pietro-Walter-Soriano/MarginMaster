@@ -318,6 +318,7 @@ async function modoLocale() {
    * transazione passano solo BEGIN/SET/COMMIT/ROLLBACK, cosi' /api/accessi "permessi" —
    * che scrive via utenti.js dentro DB.transazione — gira col transazione() vero. */
   for (const k of ["DATABASE_URL", "POSTGRES_URL", "DATABASE_URL_LOCAL", "MEDUZA_TENANT"]) delete process.env[k];
+  process.env.MEDUZA_TENANT = "meduza";   // il test usa "meduza" come tenant degli account; il default di produzione e' "tuka" (D-165)
   const DB = require(path.join(LIB, "db.js"));
   const rifiutata = () => Promise.reject(new Error("DB finto: nessuna query diretta in questo test"));
   const CLIENT = {
