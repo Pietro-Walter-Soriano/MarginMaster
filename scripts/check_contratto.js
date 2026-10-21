@@ -55,7 +55,9 @@ const URL = opz("url") ? q(opz("url"))
   : (process.env.DATABASE_URL ? q(process.env.DATABASE_URL)
     : env("DATABASE_URL_UNPOOLED") || env("DATABASE_URL") || env("DATABASE_URL_LOCAL"));
 
-const TENANT = opz("tenant") || process.env.MEDUZA_TENANT || "tuka";
+/* D-165: senza --tenant il cancello guarda TUTTI i tenant della tabella `tenant` (un locale con
+ * payload vecchi servirebbe campi vuoti proprio come il primo). Con --tenant=<id> ne guarda uno. */
+const TENANT_ARG = opz("tenant");
 
 (async function main() {
   const V = C.versione();
@@ -86,12 +88,15 @@ const TENANT = opz("tenant") || process.env.MEDUZA_TENANT || "tuka";
    * bug della query e manda a leggere questo file invece che ad applicare lo schema.
    * Si intercetta e si nomina il rimedio: e' lo stesso principio del `Not authorized` di
    * D-042, dove il messaggio del fornitore mandava a cercare nel posto sbagliato. */
+  const TENANTS = TENANT_ARG ? [TENANT_ARG]
+    : (await cli.query("SELECT tenant_id FROM tenant ORDER BY tenant_id").catch(() => ({ rows: [] }))).rows.map(x => x.tenant_id);
+  if (!TENANTS.length) TENANTS.push(process.env.MEDUZA_TENANT || "tuka");
   let r;
   try {
     r = await cli.query(
-      `SELECT finestra, fonte, coalesce(contratto,'assente') contratto, fatture,
+      `SELECT tenant_id, finestra, fonte, coalesce(contratto,'assente') contratto, fatture,
               round(length(gz)/1048576.0,2) mb, generato
-         FROM payload_cache WHERE tenant_id=$1 ORDER BY finestra`, [TENANT]);
+         FROM payload_cache WHERE tenant_id = ANY($1) ORDER BY tenant_id, finestra`, [TENANTS]);
   } catch (e) {
     await cli.end().catch(() => {});
     if (/column "contratto" does not exist/.test(String(e && e.message))) {
@@ -105,35 +110,38 @@ const TENANT = opz("tenant") || process.env.MEDUZA_TENANT || "tuka";
   }
   await cli.end();
 
-  const viste = new Map(r.rows.map(x => [x.finestra, x]));
-  for (const x of r.rows)
-    console.log(`   ${x.finestra.padEnd(6)} ${x.fonte}\t${x.fatture} fatture\t${x.mb} MB gz\t` +
-      `${new Date(x.generato).toISOString().slice(0, 16)}\t` +
-      `${x.contratto === V ? "✓" : "✗ " + x.contratto}`);
-
-  const mancanti = ATTESE.filter(f => !viste.has(f));
-  const sintetiche = ATTESE.filter(f => viste.has(f) && viste.get(f).fonte !== "aruba");
-  const vecchie = ATTESE.filter(f => viste.has(f) && viste.get(f).contratto !== V);
-
   let ko = 0;
-  if (mancanti.length) {
-    console.error(`   ✗ finestre pubblicate ASSENTI dal database: ${mancanti.join(", ")}`);
-    ko = 1;
+  const vuoti = [];
+  for (const T of TENANTS) {
+    const righe = r.rows.filter(x => x.tenant_id === T);
+    /* Un tenant senza nessun payload e' un locale appena creato, non ancora caricato: non ferma il
+     * deploy degli altri (D-165). Se ha ALMENO un payload, deve averli tutti e giusti. */
+    if (!righe.length) { vuoti.push(T); continue; }
+    const viste = new Map(righe.map(x => [x.finestra, x]));
+    console.log(`   [${T}]`);
+    for (const x of righe)
+      console.log(`   ${x.finestra.padEnd(6)} ${x.fonte}\t${x.fatture} fatture\t${x.mb} MB gz\t` +
+        `${new Date(x.generato).toISOString().slice(0, 16)}\t` +
+        `${x.contratto === V ? "✓" : "✗ " + x.contratto}`);
+    const mancanti = ATTESE.filter(f => !viste.has(f));
+    const sintetiche = ATTESE.filter(f => viste.has(f) && viste.get(f).fonte !== "aruba");
+    const vecchie = ATTESE.filter(f => viste.has(f) && viste.get(f).contratto !== V);
+    if (mancanti.length) { console.error(`   ✗ [${T}] finestre pubblicate ASSENTI dal database: ${mancanti.join(", ")}`); ko = 1; }
+    if (sintetiche.length) { console.error(`   ✗ [${T}] finestre che non dichiarano fonte=aruba: ${sintetiche.join(", ")}`); ko = 1; }
+    if (vecchie.length) {
+      console.error(`   ✗ [${T}] CODICE NUOVO SU PAYLOAD VECCHIO su: ` + vecchie.map(f => `${f}=${viste.get(f).contratto}`).join(", "));
+      console.error(`     il codice calcola ${V}: servirle significa mostrare campi vuoti al posto di numeri veri.`);
+      ko = 1;
+    }
   }
-  if (sintetiche.length) {
-    console.error(`   ✗ finestre che non dichiarano fonte=aruba: ${sintetiche.join(", ")}`);
+  if (vuoti.length === TENANTS.length) {
+    console.error(`   ✗ nessun payload per ${vuoti.join(", ")}: il sync non e' mai andato a buon fine`);
     ko = 1;
-  }
-  if (vecchie.length) {
-    console.error(`   ✗ CODICE NUOVO SU PAYLOAD VECCHIO su: ` +
-      vecchie.map(f => `${f}=${viste.get(f).contratto}`).join(", "));
-    console.error(`     il codice calcola ${V}: servirle significa mostrare campi vuoti al posto di numeri veri.`);
-    ko = 1;
-  }
+  } else if (vuoti.length) console.log(`   · senza payload (locale nuovo, non ancora caricato): ${vuoti.join(", ")}`);
   if (ko) {
     console.error(`\n   Rimedio (dati, nessun deploy), dal Pi:\n     set -a && . ./.env.local && set +a\n     node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"\n`);
     return process.exit(1);
   }
-  console.log(`   ✓ ${ATTESE.length} finestre pubblicate, tutte reali, tutte al contratto ${V}`);
+  console.log(`   ✓ ${ATTESE.length} finestre pubblicate, tutte reali, tutte al contratto ${V} (tenant: ${TENANTS.filter(t => !vuoti.includes(t)).join(", ")})`);
   process.exit(0);
 })().catch(e => { console.error("   ✗ " + (e && e.message ? e.message : e)); process.exit(1); });
