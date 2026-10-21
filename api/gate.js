@@ -386,6 +386,8 @@ module.exports = async function gate(req, res) {
   const perApp = JSON.stringify({ utente: sess.utente, nome: sess.nome, livello: sess.livello,
     fonte: sess.fonte, permessi: sess.permessi, locale: sess.locale, locali: sess.locali }).replace(/</g, "\\u003c");
   const script = `<script>window.MEDUZA_SESSIONE=${perApp};</script>`;
+  /* Titolo della scheda del browser: il locale attivo (prima era «Meduza» fisso, anche su Tuka). */
+  html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(String(attivoNome).split(" — ")[0] || "Cruscotto")} · Cruscotto di controllo</title>`);
   html = html.replace('<img src="/logo-tuka.png" alt="Tuka" class="logo">',
     () => `<img src="/logo-${logoId}.png" alt="${esc(LOGHI[logoId])}" class="logo">`);
 

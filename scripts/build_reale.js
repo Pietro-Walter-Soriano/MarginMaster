@@ -25,6 +25,12 @@ const ROOT = path.join(__dirname, "..");
 /* D-165: senza --tenant resta data/reale (Tuka, layout storico); con --tenant=<id> i dati di quel locale.
    Prima leggeva sempre data/reale: i payload di un secondo locale uscivano coi dati del primo. */
 const REALE = require("./_tenant.js").percorsi(require("./_tenant.js").daArgv()).reale;
+/* Nome del locale nel payload: da data/<id>/tenant.json (D-165), non piu' «Meduza» fisso. Il percorso si risolve
+   col realpath perche' data/reale e' un collegamento a data/tuka/reale. */
+const NOME_LOCALE = (() => {
+  try { return String(JSON.parse(fs.readFileSync(path.join(fs.realpathSync(REALE), "..", "tenant.json"), "utf8")).nome).split(" — ")[0]; }
+  catch (e) { return "Locale"; }
+})();
 /* Il contratto fra dati e codice (D-049): questo file e' cio' che la versione DESCRIVE,
  * e la scrive nel payload che produce. Vedi config/contratto.js per il perche'. */
 const CONTRATTO = require(path.join(ROOT, "config", "contratto.js"));
@@ -768,7 +774,7 @@ const acquistiClient = snellisci(acquisti);
 
 const payload = {
   meta: {
-    locale: "Meduza", citta: "Bisceglie",
+    locale: NOME_LOCALE, citta: "Bisceglie",
     generato: new Date().toISOString().slice(0, 19),
     periodo: { da: DA, a: AL },
     fonte: "aruba",                 // ← marcatore: web_build.js si RIFIUTA di committarlo
