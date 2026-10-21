@@ -133,7 +133,7 @@ function paginaLogin(avviso) {
   return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Tuka · Accesso</title><style>
+<title>Gestionale</title><style>
 :root{--bg:#0d1117;--panel:#151b23;--line:#28313d;--tx:#e6edf3;--tx2:#9aa7b4;--acc:#58a6ff;--bad:#f85149}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--tx);display:flex;align-items:center;justify-content:center;
@@ -153,7 +153,7 @@ border-radius:7px;color:var(--bad);font-size:12.5px}
 </style></head><body>
 <form method="POST" action="/">
 <div class="logo-box"><img src="/logo-tuka.png" alt="Tuka"></div>
-<h1>Tuka · Controllo di gestione</h1>
+<h1>Gestionale</h1>
 <p class="s">Accesso riservato${FONTE_REALE ? "" : " \u2014 ambiente dimostrativo"}</p>
 <label for="u">Utente</label><input id="u" name="utente" autocomplete="username" autocapitalize="none" autofocus required>
 <label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
@@ -386,8 +386,8 @@ module.exports = async function gate(req, res) {
   const perApp = JSON.stringify({ utente: sess.utente, nome: sess.nome, livello: sess.livello,
     fonte: sess.fonte, permessi: sess.permessi, locale: sess.locale, locali: sess.locali }).replace(/</g, "\\u003c");
   const script = `<script>window.MEDUZA_SESSIONE=${perApp};</script>`;
-  /* Titolo della scheda del browser: il locale attivo (prima era «Meduza» fisso, anche su Tuka). */
-  html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(String(attivoNome).split(" — ")[0] || "Cruscotto")} · Cruscotto di controllo</title>`);
+  /* Titolo della scheda del browser: solo «Gestionale», uguale per tutti i locali (richiesta di Walter, 21/10). */
+  html = html.replace(/<title>[^<]*<\/title>/, () => "<title>Gestionale</title>");
   html = html.replace('<img src="/logo-tuka.png" alt="Tuka" class="logo">',
     () => `<img src="/logo-${logoId}.png" alt="${esc(LOGHI[logoId])}" class="logo">`);
 
