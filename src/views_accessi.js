@@ -149,13 +149,14 @@ function tabellaUtenti(d, io) {
   }
   const dis = S.occupato ? " disabled" : "";
   const env = io.fonte === "env";
+  const locali = d.locali || [], multi = locali.length > 1;     // D-165: la colonna c'e' solo con piu' di un locale
   /* D-152. La tabella sta nella larghezza dello schermo, senza scorrere di lato: il nome e l'utente vanno a capo
      dove serve (`.acc-ut`, in cruscotto.html), l'ultimo accesso e l'ultima modifica sono una cella sola a due
      righe, lo stato e' un pallino colorato con la parola per esteso solo per gli utenti disattivati, la
      password e' una riga con l'occhio, e le azioni sono tre pulsanti piccoli. */
   h += "<div class='card'><table class='rsp acc-ut'><thead><tr>"
     + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
-    + "<th>Livello</th><th>Stato</th><th>Accesso e modifica</th><th></th>"
+    + "<th>Livello</th>" + (multi ? "<th>Locali</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
     + "</tr></thead><tbody>";
   for (const u of ut) {
     const io_ = io.fonte === "db" && u.username === io.utente;
@@ -185,11 +186,22 @@ function tabellaUtenti(d, io) {
       + "<td data-lab='Utente'><span class='mono'>" + esc(u.username) + "</span></td>"
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
+      + (multi ? "<td data-lab='Locali'>" + cellaLocali(u, locali, dis) + "</td>" : "")
       + "<td data-lab='Stato'>" + stato + "</td>"
       + "<td data-lab='Accesso e modifica'>" + quando + "</td>"
       + "<td data-lab=''>" + azioni + "</td></tr>";
   }
   return h + "</tbody></table></div>" + schedaModifica(d, io) + schedaPermessi(d);
+}
+
+/* D-165: a quali locali puo' entrare la persona. Una casella per locale; di default tutte spuntate. Non si puo'
+   togliere l'ultimo (il server lo rifiuta comunque). */
+function cellaLocali(u, locali, dis) {
+  const ok = new Set(u.locali || []);
+  return "<span class='acc-loc'>" + locali.map(l =>
+    "<label style='display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap'>"
+    + "<input type='checkbox' data-acc-loc='" + esc(u.username) + "' data-l='" + esc(l.id) + "'"
+    + (ok.has(l.id) ? " checked" : "") + (dis ? " disabled" : "") + "> " + esc(l.nome) + "</label>").join("") + "</span>";
 }
 
 /* D-148: la flag-list di UNA persona. Ogni casella mostra cio' che vale per lei; cambiarla crea
@@ -725,6 +737,22 @@ function aggancia() {
     }
     posta({ azione: "modifica", username: u.username, livello: l },
       esc(u.nome) + " ora è " + esc(NOMI_LIV[l]).toLowerCase() + ".");
+  });
+
+  s.querySelectorAll("[data-acc-loc]").forEach(el => el.onchange = () => {
+    const nome = el.dataset.accLoc;
+    const u = (S.dati.utenti || []).find(x => x.username === nome);
+    if (!u) return;
+    const nuovi = Array.from(s.querySelectorAll("[data-acc-loc]"))
+      .filter(c => c.dataset.accLoc === nome && c.checked).map(c => c.dataset.l);
+    if (!nuovi.length) {
+      el.checked = true;
+      S.msg = { ok: false, html: "Serve almeno un locale: senza, " + esc(u.nome) + " non vedrebbe niente." };
+      return dipingi();
+    }
+    const nomi = (S.dati.locali || []).filter(l => nuovi.includes(l.id)).map(l => l.nome).join(" e ");
+    posta({ azione: "locali_utente", username: nome, locali: nuovi },
+      esc(u.nome) + " ora accede a: " + esc(nomi) + ".");
   });
 
   s.querySelectorAll("[data-acc-att]").forEach(el => el.onclick = () => {

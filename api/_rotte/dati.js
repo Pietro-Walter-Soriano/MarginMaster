@@ -64,7 +64,6 @@ try {
  * ogni finestra (un 400 su tutto e' peggio di un controllo in meno), ed e' identico
  * all'elenco pubblicato del 16/09. */
 const FINESTRE = new Set((MANIFEST && MANIFEST.finestre) || ["tutto", "24m", "12m", "9m"]);
-const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 
 module.exports = async function dati(req, res) {
   A.headerBase(res);
@@ -102,7 +101,7 @@ module.exports = async function dati(req, res) {
     r = await p.query(
       `SELECT gz, byte_json, generato, verificato, dal, al, fonte, fatture, righe, contratto
          FROM payload_cache WHERE tenant_id=$1 AND finestra=$2`,
-      [q.get("tenant") || TENANT_DEFAULT, fin]);
+      [acc.sess.locale, fin]);
   } catch (e) {
     /* Il messaggio del driver puo' contenere host e utente del database: va nei log,
      * non nella risposta. Chi guarda il cruscotto non ci fa nulla, chi sonda il sito si'. */

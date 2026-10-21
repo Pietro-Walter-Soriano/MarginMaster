@@ -258,7 +258,7 @@ const CRUSCOTTO = "Cruscotto di controllo";
       /* Un elenco chiuso ha senso solo se resta chiuso: qui si pretende di sapere
          esattamente cosa il mondo puo' leggere senza password. */
       const dentro = fs.readdirSync(wr).sort();
-      const atteso = ["firma-simone.png", "logo-tuka.png", "robots.txt"];
+      const atteso = ["firma-simone.png", "logo-meduza.png", "logo-tuka.png", "robots.txt"];
       JSON.stringify(dentro) === JSON.stringify(atteso)
         ? ok(`web root ${vj.outputDirectory}/ = [${dentro.join(", ")}]: solo cio' che va letto senza password`)
         : fail(`web root ${vj.outputDirectory}/ contiene [${dentro.join(", ")}], atteso [${atteso.join(", ")}]: ` +

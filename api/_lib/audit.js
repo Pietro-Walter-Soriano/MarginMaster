@@ -126,14 +126,16 @@ async function storico(db, tenant, entita, chiave, limite) {
 
 /** Le ultime scritture di tutto il tenant (per la vista "Registro modifiche"). */
 async function ultime(db, tenant, { limite, entita, chi } = {}) {
-  const par = [tenant];
+  /* `tenant` puo' essere un elenco (D-165): il registro mostra le scritture del locale attivo E quelle degli
+     account, che stanno sul tenant degli account. */
+  const par = [Array.isArray(tenant) ? tenant : [tenant]];
   let w = "";
   if (entita) { par.push(entita); w += ` AND entita = $${par.length}`; }
   if (chi) { par.push(chi); w += ` AND chi = $${par.length}`; }
   par.push(Math.min(Math.max(Number(limite) || 100, 1), 500));
   const r = await db.query(
     `SELECT quando, chi, fonte, livello, azione, entita, chiave, etichetta, campi
-       FROM audit WHERE tenant_id = $1${w}
+       FROM audit WHERE tenant_id = ANY($1::text[])${w}
       ORDER BY quando DESC, id DESC LIMIT $${par.length}`, par);
   return r.rows;
 }

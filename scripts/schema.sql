@@ -661,4 +661,21 @@ CREATE TABLE IF NOT EXISTS fattura_pagamento (
   PRIMARY KEY (tenant_id, id_sdi)
 );
 
+-- ACCESSO PER LOCALE (D-165): gli account (utente, password, livello, permessi) stanno in UN solo
+-- tenant (quello del deploy, MEDUZA_TENANT); `accesso_locale` dice a QUALI locali (tenant) puo' entrare
+-- ciascun utente. DEFAULT = TUTTI: una riga ASSENTE vale «consentito», quindi un utente nuovo o un
+-- locale nuovo sono accessibili a tutti senza scrivere niente. Si scrive solo l'ECCEZIONE
+-- (`consentito = false`); rimettere «consentito» cancella la riga (chi e quando restano nell'audit).
+-- Il controllo vero e' nel server a ogni richiesta; il selettore del client mostra solo i locali ammessi.
+CREATE TABLE IF NOT EXISTS accesso_locale (
+  tenant_id      text        NOT NULL,
+  username       text        NOT NULL,
+  locale         text        NOT NULL REFERENCES tenant(tenant_id) ON UPDATE CASCADE ON DELETE CASCADE,
+  consentito     boolean     NOT NULL,
+  aggiornato     timestamptz NOT NULL DEFAULT now(),
+  aggiornato_da  text,
+  PRIMARY KEY (tenant_id, username, locale),
+  FOREIGN KEY (tenant_id, username) REFERENCES utente (tenant_id, username) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
 COMMIT;

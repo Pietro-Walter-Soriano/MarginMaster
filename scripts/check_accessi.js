@@ -180,7 +180,7 @@ async function modoLocale() {
   const chiaviVere = Object.keys(require(fUtenti)).sort().join();
   delete require.cache[fUtenti];
 
-  const MEM = { utenti: new Map(), perm: new Map(), permU: new Map(), giu: false, tenant: new Set(), audit: [] };
+  const MEM = { utenti: new Map(), perm: new Map(), permU: new Map(), accLoc: new Map(), locali: [{ id: "tuka", nome: "Tuka", piva: null }, { id: "meduza", nome: "Meduza", piva: null }], giu: false, tenant: new Set(), audit: [] };
   const PUB = ["username", "nome", "livello", "attivo", "telegram_id", "creato", "creato_da", "aggiornato", "aggiornato_da", "ultimo_accesso"];
   const pub = u => { const o = {}; for (const k of PUB) o[k] = u[k] == null ? null : u[k]; return o; };
   const ora = () => new Date().toISOString();
@@ -285,6 +285,23 @@ async function modoLocale() {
       if (concesso == null) { MEM.permU.delete(k); return; }
       if (!r) MEM.permU.set(k, { tenant: t, username, permesso, concesso, aggiornato: ora(), aggiornato_da: chi });
       else if (r.concesso !== concesso) Object.assign(r, { concesso, aggiornato: ora(), aggiornato_da: chi });
+    },
+    async locali(db) { if (MEM.giu) throw new Error("connessione rifiutata (DB finto giu')"); return MEM.locali.map(l => ({ id: l.id, nome: l.nome, piva: l.piva })); },
+    async localiConsentiti(db, t, username) {
+      tocca(t);
+      return MEM.locali.filter(l => { const r = MEM.accLoc.get(t + "|" + username + "|" + l.id); return !(r && r.consentito === false); })
+        .map(l => ({ id: l.id, nome: l.nome }));
+    },
+    async righeAccessoLocale(db, t) {
+      tocca(t);
+      return [...MEM.accLoc.values()].filter(r => r.tenant === t).map(r =>
+        ({ username: r.username, locale: r.locale, consentito: r.consentito, aggiornato: r.aggiornato, aggiornato_da: r.aggiornato_da }));
+    },
+    async impostaAccessoLocale(db, t, username, locale, consentito, chi) {
+      tocca(t); const k = t + "|" + username + "|" + locale;
+      if (consentito) { MEM.accLoc.delete(k); return; }
+      const r = MEM.accLoc.get(k);
+      if (!r) MEM.accLoc.set(k, { tenant: t, username, locale, consentito: false, aggiornato: ora(), aggiornato_da: chi });
     },
     async segnaAccesso(db, t, username) {
       tocca(t); const u = MEM.utenti.get(K(t, username));
@@ -969,6 +986,100 @@ async function modoLocale() {
     ok((await acc(T3, "GET")).status === 401 && (await login("tony.meduza", PW.tony3)).status === 303,
       "...il cookie di Tony muore, e Tony rientra col nuovo utente");
     ok(!hashVisto, "nessuna risposta di /api/accessi ha portato un hash o una copia cifrata");
+
+    /* ============================================ 11. i locali (D-165) */
+    const lt11 = await login("tony.meduza", PW.tony3);
+    const TL = lt11.cookie;
+    ok(lt11.status === 303 && TL, "D-165: Tony (LV1) rientra per gestire i locali");
+    ok((await crea(TL, "loc.due", "Loc Due", 3, PW.valida)).status === 200
+      && (await crea(TL, "loc.uno", "Loc Uno", 3, PW.valida)).status === 200
+      && (await crea(TL, "loc.bot", "Loc Bot", 3, PW.valida)).status === 200, "D-165: creati tre utenti di prova");
+    const lD = await login("loc.due", PW.valida);
+    const LD = lD.cookie;
+    let g = await api(LD, "GET", "/api/locale");
+    ok(g.status === 200 && g.json.attivo === "meduza" && g.json.locali.map(l => l.id).join() === "tuka,meduza",
+      "D-165: un utente nuovo vede tutti i locali e parte da quello del deploy");
+    let pg11 = await chiama({ path: "/", headers: { Cookie: LD } });
+    let s11 = sessDaPagina(pg11.testo);
+    ok(s11 && s11.locale === "meduza" && s11.locali.length === 2 && /id="mdz-loc"/.test(pg11.testo) && /data-loc="tuka"/.test(pg11.testo)
+      && /logo-meduza\.png/.test(pg11.testo), "D-165: la pagina porta locale e locali, il selettore e il logo di Meduza");
+    r = await api(LD, "POST", "/api/locale", { locale: "tuka" });
+    const c2m = String(r.headers["set-cookie"] || "").match(/mdz=([^;]+)/);
+    const LD2 = c2m ? "mdz=" + c2m[1] : null;
+    ok(r.status === 200 && r.json.attivo === "tuka" && LD2, "D-165: POST /api/locale su tuka -> 200 e cookie nuovo");
+    s = await A.sessione(reqFinta(LD2), CFG);
+    ok(s && s.locale === "tuka" && s.utente === "loc.due", "...con il cookie nuovo la sessione e' sul locale tuka");
+    ok((await api(LD2, "GET", "/api/locale")).json.attivo === "tuka", "...e GET /api/locale lo conferma");
+    pg11 = await chiama({ path: "/", headers: { Cookie: LD2 } });
+    ok(/logo-tuka\.png/.test(pg11.testo) && !/logo-meduza\.png/.test(pg11.testo), "...il logo segue il locale");
+    /* cookie alterato, metodi e tipi sbagliati, senza cookie */
+    const alt = LD2.replace(/^mdz=/, "").split(".");
+    const pay = JSON.parse(Buffer.from(alt[0], "base64url").toString());
+    pay.t = "meduza";
+    const COOKIE_ALT = "mdz=" + Buffer.from(JSON.stringify(pay)).toString("base64url") + "." + alt[1];
+    ok(await A.sessione(reqFinta(COOKIE_ALT), CFG) === null, "D-165: un cookie con il locale cambiato a mano (firma non rifatta) e' rifiutato");
+    ok(errore(await api(LD, "POST", "/api/locale", { locale: "nonesiste" }), 403), "D-165: locale inesistente -> 403");
+    ok(errore(await api(LD, "POST", "/api/locale", { locale: 5 }), 403), "D-165: locale non stringa -> 403");
+    ok(errore(await chiama({ path: "/api/locale", method: "POST", headers: { Cookie: LD, "Content-Type": "text/plain" }, body: "{}" }), 415),
+      "D-165: POST senza Content-Type JSON -> 415");
+    ok(errore(await api(LD, "PUT", "/api/locale", {}), 405), "D-165: PUT -> 405");
+    ok(errore(await api(null, "GET", "/api/locale"), 401), "D-165: senza cookie -> 401");
+    /* revoca e regole di locali_utente */
+    const locU = (cookie, username, locali) => acc(cookie, "POST", { azione: "locali_utente", username, locali });
+    r = await locU(TL, "loc.due", ["meduza"]);
+    const ldu = r.json && r.json.utenti && r.json.utenti.find(u => u.username === "loc.due");
+    ok(r.status === 200 && ldu && ldu.locali.join() === "meduza" && r.json.locali.length === 2, "D-165: Tony toglie tuka a loc.due (la risposta porta i locali e quelli di lui)");
+    ok(MEM.accLoc.size === 1 && MEM.audit.some(a => a.entita === "accesso_locale" && a.chiave === "utente:loc.due" && a.campi.tuka && a.campi.tuka.da === true && a.campi.tuka.a === false),
+      "...salvata solo l'eccezione «no», e il registro scrive chi, cosa e da/a");
+    s = await A.sessione(reqFinta(LD2), CFG);
+    ok(s && s.locale === "meduza" && s.locali.length === 1, "...il cookie GIA' emesso su tuka ricade subito sul locale del deploy, senza logout");
+    ok(errore(await api(LD2, "POST", "/api/locale", { locale: "tuka" }), 403), "...e tornare su tuka e' 403");
+    pg11 = await chiama({ path: "/", headers: { Cookie: LD } });
+    ok(!/id="mdz-loc"/.test(pg11.testo), "...con un locale solo il selettore non compare");
+    ok(errore(await locU(TL, "loc.due", []), 400) && errore(await locU(TL, "loc.due", ["nonesiste"]), 400)
+      && errore(await acc(TL, "POST", { azione: "locali_utente", username: "loc.due", locali: "tuka" }), 400)
+      && errore(await locU(TL, "loc.due", [5]), 400), "D-165: elenco vuoto, locale sconosciuto o formato sbagliato -> 400");
+    ok(errore(await locU(TL, "fantasma", ["tuka"]), 404), "D-165: utente inesistente -> 404");
+    ok(errore(await locU(TL, "tony.meduza", ["tuka"]), 400), "D-165: nessuno si toglie il locale in cui sta lavorando");
+    const lDue2 = await crea(TL, "loc.lv2", "Loc Lv2", 2, PW.valida);
+    const LV2 = (await login("loc.lv2", PW.valida)).cookie;
+    const nAud = MEM.audit.length;
+    ok(lDue2.status === 200 && errore(await locU(LD, "loc.uno", ["tuka"]), 403) && errore(await locU(LV2, "loc.uno", ["tuka"]), 403), "D-165: LV2 e LV3 non toccano i locali -> 403");
+    ok(MEM.accLoc.size === 1 && MEM.audit.length === nAud, "...e nessuna di quelle richieste ha scritto qualcosa");
+    r = await locU(TL, "loc.due", ["tuka", "meduza"]);
+    ok(r.status === 200 && MEM.accLoc.size === 0, "D-165: rimettere tutti i locali cancella l'eccezione (il default torna «tutti»)");
+    const nAud2 = MEM.audit.length;
+    r = await locU(TL, "loc.due", ["tuka", "meduza"]);
+    ok(r.status === 200 && MEM.audit.length === nAud2, "...ripetere la stessa richiesta non scrive un secondo registro");
+    /* utente senza nessun locale, emergenza a DB giu', bot */
+    const LU = (await login("loc.uno", PW.valida)).cookie;
+    for (const id of ["tuka", "meduza"]) MEM.accLoc.set("meduza|loc.uno|" + id, { tenant: "meduza", username: "loc.uno", locale: id, consentito: false });
+    ok(errore(await api(LU, "GET", "/api/locale"), 403) && errore(await api(LU, "GET", "/api/preparazioni"), 403),
+      "D-165: un utente senza nessun locale riceve 403 su tutto, non i dati di un locale a caso");
+    for (const id of ["tuka", "meduza"]) MEM.accLoc.delete("meduza|loc.uno|" + id);
+    MEM.giu = true;
+    s = await A.sessione(reqFinta(envCookie), CFG);
+    ok(s && s.fonte === "env" && s.locale === "meduza" && s.locali.length === 1, "D-165: DB giu': l'emergenza entra e resta sul locale del deploy");
+    MEM.giu = false;
+    s = await A.sessione(reqFinta(envCookie), CFG);
+    ok(s && s.locale === "meduza" && s.locali.length === 2, "D-165: l'emergenza vede tutti i locali");
+    r = await api(envCookie, "POST", "/api/locale", { locale: "tuka" });
+    const cE = String(r.headers["set-cookie"] || "").match(/mdz=([^;]+)/);
+    s = cE ? await A.sessione(reqFinta("mdz=" + cE[1]), CFG) : null;
+    ok(r.status === 200 && s && s.locale === "tuka" && s.fonte === "env", "D-165: l'emergenza cambia locale e il cookie resta di emergenza");
+
+    process.env.MEDUZA_BOT_KEY = "k".repeat(40);
+    ok((await mod(TL, "loc.bot", { telegram_id: "424242" })).status === 200, "D-165: assegnato il codice Telegram a loc.bot");
+    const bot = (loc, metodo, corpo) => api(null, metodo || "GET", "/api/locale", corpo,
+      Object.assign({ "x-mdz-bot": process.env.MEDUZA_BOT_KEY, "x-mdz-telegram": "424242" }, loc ? { "x-mdz-locale": loc } : {}));
+    r = await bot(null);
+    ok(r.status === 200 && r.json.attivo === "meduza" && r.json.locali.length === 2, "D-165: il bot parte dal locale del deploy");
+    ok((await bot("tuka")).json.attivo === "tuka", "D-165: il bot sceglie il locale con x-mdz-locale");
+    ok((await bot("boh")).json.attivo === "meduza", "D-165: x-mdz-locale sconosciuto -> si ripiega sul locale del deploy");
+    await locU(TL, "loc.bot", ["meduza"]);
+    ok((await bot("tuka")).json.attivo === "meduza", "D-165: x-mdz-locale su un locale tolto non vale");
+    ok(errore(await bot("tuka", "POST", { locale: "tuka" }), 400), "D-165: il bot non cambia locale con POST");
+    /*SEZ11-FINE*/
   } finally {
     srv.close();
   }

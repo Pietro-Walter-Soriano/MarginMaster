@@ -705,6 +705,20 @@ if (!SENZA_CONTABILI && D.meta.fonte !== "aruba") {
   });
 })();
 
+/* Cambio di locale (D-165): il selettore Tuka/Meduza ricarica la pagina; scheda e periodo si salvano prima
+   (window.MEDUZA_STATO_VISTA, chiamata dallo script del selettore in api/gate.js) e si rimettono qui, una
+   volta sola. Se la scheda non e' permessa nell'altro locale, render() ripiega sulla prima permessa. */
+window.MEDUZA_STATO_VISTA = function () { return { tab: TAB, per: M.getPer(), custom: M.getCustom() }; };
+try {
+  const salvato = sessionStorage.getItem("mdz-vista-locale");
+  sessionStorage.removeItem("mdz-vista-locale");
+  if (salvato) {
+    const v = JSON.parse(salvato);
+    if (v && v.custom && v.custom.from && v.custom.to) M.setCustom(v.custom);
+    else if (v && typeof v.per === "string") M.setPer(v.per);
+    if (v && typeof v.tab === "string") TAB = v.tab;
+  }
+} catch (e) { /* sessionStorage bloccato o JSON rovinato: si parte dalla vista di default */ }
 render();
 let _lastWidth = window.innerWidth;
 window.addEventListener("resize", () => {

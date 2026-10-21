@@ -197,10 +197,57 @@ async function impostaPermessoUtente(db, tenant, username, permesso, concesso, c
     [tenant, username, permesso, concesso, chi]);
 }
 
+/* ---------------------------------------------------------------- locali (D-165) */
+
+/** I locali che esistono (le righe di `tenant`), il piu' vecchio per primo. */
+async function locali(db) {
+  const r = await db.query("SELECT tenant_id AS id, nome, piva FROM tenant ORDER BY creato, tenant_id");
+  return r.rows;
+}
+
+/** I locali in cui puo' entrare questo utente: TUTTI tranne quelli con un'eccezione `consentito = false`.
+ *  Una sola frase, riletta a ogni richiesta (come i permessi): togliere un locale vale dal clic dopo. */
+async function localiConsentiti(db, tenant, username) {
+  const r = await db.query(
+    `SELECT t.tenant_id AS id, t.nome
+       FROM tenant t
+      WHERE NOT EXISTS (SELECT 1 FROM accesso_locale a
+                         WHERE a.tenant_id = $1 AND a.username = $2 AND a.locale = t.tenant_id
+                           AND a.consentito = false)
+      ORDER BY t.creato, t.tenant_id`, [tenant, username]);
+  return r.rows;
+}
+
+/** Le eccezioni di tutti gli utenti del tenant degli account (per la scheda Accessi). */
+async function righeAccessoLocale(db, tenant) {
+  const r = await db.query(
+    `SELECT username, locale, consentito, aggiornato, aggiornato_da
+       FROM accesso_locale WHERE tenant_id = $1 ORDER BY username, locale`, [tenant]);
+  return r.rows;
+}
+
+/** `consentito` true = torna il default (la riga si cancella); false = eccezione scritta. Una riga gia'
+ *  uguale non si riscrive. */
+async function impostaAccessoLocale(db, tenant, username, locale, consentito, chi) {
+  if (consentito) {
+    await db.query("DELETE FROM accesso_locale WHERE tenant_id = $1 AND username = $2 AND locale = $3",
+      [tenant, username, locale]);
+    return;
+  }
+  await db.query(
+    `INSERT INTO accesso_locale (tenant_id, username, locale, consentito, aggiornato_da)
+     VALUES ($1, $2, $3, false, $4)
+     ON CONFLICT (tenant_id, username, locale) DO UPDATE
+        SET consentito = false, aggiornato = now(), aggiornato_da = EXCLUDED.aggiornato_da
+      WHERE accesso_locale.consentito IS DISTINCT FROM false`,
+    [tenant, username, locale, chi]);
+}
+
 async function segnaAccesso(db, tenant, username) {
   await db.query("UPDATE utente SET ultimo_accesso = now() WHERE tenant_id = $1 AND username = $2",
     [tenant, username]);
 }
 
 module.exports = { perLogin, perSessione, perTelegram, uno, lista, righePermessi, crea, modifica, impostaPassword,
-  rinomina, segreti, impostaPermesso, righePermessiUtente, impostaPermessoUtente, segnaAccesso };
+  rinomina, segreti, impostaPermesso, righePermessiUtente, impostaPermessoUtente, segnaAccesso,
+  locali, localiConsentiti, righeAccessoLocale, impostaAccessoLocale };

@@ -60,7 +60,7 @@ module.exports = async function fatture(req, res) {
   if (!acc.sess) return male(acc.codice, acc.errore);
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
-  const tenant = A.tenant();
+  const tenant = acc.sess.locale;   // locale attivo della sessione (D-165), mai la query
 
   /* ---- GET: tutte le testate, con righe, imponibile e IVA ---- */
   if (req.method === "GET" || req.method === "HEAD") {

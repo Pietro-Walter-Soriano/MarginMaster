@@ -41,6 +41,7 @@ const ROTTE = {
   foodcost:        () => require("./_rotte/foodcost.js"),
   impatto_reale:   () => require("./_rotte/impatto_reale.js"),
   io:              () => require("./_rotte/io.js"),
+  locale:          () => require("./_rotte/locale.js"),
   "lotto-check":   () => require("./_rotte/lotto-check.js"),
   materie_prime:   () => require("./_rotte/materie_prime.js"),
   preparazione:    () => require("./_rotte/preparazione.js"),
@@ -356,20 +357,44 @@ module.exports = async function gate(req, res) {
     + `<div class="mdz-pop"><div class="mdz-chi"><b>${esc(nome)}</b><span id="mdz-chi">${esc(chi)}</span></div>`
     + (ETICHETTA.barra ? `<div class="mdz-nota">${esc(ETICHETTA.barra)}</div>` : "")
     + `<a class="mdz-esci" href="/logout">Esci</a></div></details>`;
+  /* SELETTORE DEL LOCALE (D-165). Solo per chi puo' entrare in piu' di un locale. Sta qui, sul server, come
+   * l'avatar: deve funzionare anche se app.js non parte. Il clic chiede /api/locale (che rilegge i permessi dal
+   * database e rifiuta un locale non consentito) e ricarica la pagina: i dati si rileggono col cookie nuovo. */
+  const locali = Array.isArray(sess.locali) ? sess.locali : [];
+  const attivoNome = (locali.find(l => l.id === sess.locale) || { nome: sess.locale || "" }).nome;
+  const selettore = locali.length > 1
+    ? `<div class="mdz-loc" id="mdz-loc" role="group" aria-label="Locale">`
+      + locali.map(l => `<button type="button" data-loc="${esc(l.id)}"${l.id === sess.locale ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${esc(l.nome)}</button>`).join("")
+      + `</div>`
+    : "";
+  const scriptLoc = locali.length > 1 ? `<script>(function(){var g=document.getElementById("mdz-loc");if(!g)return;`
+    + `g.addEventListener("click",function(e){var b=e.target.closest("button[data-loc]");if(!b||b.classList.contains("on"))return;`
+    + `g.classList.add("busy");fetch("/api/locale",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},`
+    + `body:JSON.stringify({locale:b.getAttribute("data-loc")})}).then(function(r){if(r.ok){try{sessionStorage.setItem("mdz-vista-locale",JSON.stringify(window.MEDUZA_STATO_VISTA?window.MEDUZA_STATO_VISTA():{}))}catch(x){}location.reload()}`
+    + `else{g.classList.remove("busy");alert("Locale non disponibile per questo account.")}}).catch(function(){g.classList.remove("busy")})});})();</script>`
+    : "";
+  /* Logo del locale attivo: static/logo-<id>.png se esiste fra quelli noti, altrimenti quello di sempre. */
+  const LOGHI = { tuka: "Tuka", meduza: "Meduza" };
+  /* Finche' il tenant storico si chiama ancora `meduza` (e contiene i dati di Tuka) il logo di Meduza sarebbe
+     sbagliato: il logo per locale vale solo quando esiste anche il tenant `tuka`, cioe' dopo la rinomina. */
+  const rinominato = locali.some(l => l.id === "tuka");
+  const logoId = rinominato && Object.prototype.hasOwnProperty.call(LOGHI, sess.locale) ? sess.locale : "tuka";
   /* I permessi arrivano all'app qui, nella pagina, e non da una fetch in piu': boot.js
    * deve sapere PRIMA di chiedere /api/dati se ha diritto a chiederlo. Servono solo a
    * non disegnare cio' che il server rifiuterebbe: il controllo vero resta nelle API.
    * `<` escapato: un nome con "</script>" non deve poter chiudere il tag. */
   const perApp = JSON.stringify({ utente: sess.utente, nome: sess.nome, livello: sess.livello,
-    fonte: sess.fonte, permessi: sess.permessi }).replace(/</g, "\\u003c");
+    fonte: sess.fonte, permessi: sess.permessi, locale: sess.locale, locali: sess.locali }).replace(/</g, "\\u003c");
   const script = `<script>window.MEDUZA_SESSIONE=${perApp};</script>`;
+  html = html.replace('<img src="/logo-tuka.png" alt="Tuka" class="logo">',
+    () => `<img src="/logo-${logoId}.png" alt="${esc(LOGHI[logoId])}" class="logo">`);
 
   res.statusCode = 200;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   if (req.method === "HEAD") return res.end();
   /* replace con una funzione e non con una stringa: nella stringa di sostituzione `$&` e
      `$'` sono comandi, e un nome utente che li contiene incollerebbe pezzi della pagina. */
-  return res.end(html.replace("<!--mdz-utente-->", () => profilo).replace("<body>", () => "<body>" + script));
+  return res.end(html.replace("<!--mdz-utente-->", () => selettore + profilo).replace("<body>", () => "<body>" + script).replace("</body>", () => scriptLoc + "</body>"));
 };
 
 module.exports.ROTTE = ROTTE;

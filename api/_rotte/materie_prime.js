@@ -17,7 +17,6 @@
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 
-const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 
 module.exports = async function materie_prime(req, res) {
   A.headerBase(res);
@@ -42,7 +41,7 @@ module.exports = async function materie_prime(req, res) {
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
 
   const u = new URL(req.url, "http://x");
-  const tenant = u.searchParams.get("tenant") || TENANT_DEFAULT;
+  const tenant = acc.sess.locale;
   const q = (u.searchParams.get("q") || "").trim();
   const qForn = (u.searchParams.get("fornitore") || "").trim();
   const dal = u.searchParams.get("dal") || null;

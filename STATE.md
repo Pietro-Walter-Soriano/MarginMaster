@@ -1,8 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie). Prodotto **consegnabile e utilizzabile**, multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**.
-> Il *perché* sta in `DECISIONS.md` (164 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
+> Il *perché* sta in `DECISIONS.md` (165 voci), il perimetro in `SCOPE.md`. Qui sta solo **ciò che serve per ripartire**.
 
-## Stato (2026-10-20)
+## Stato (2026-10-21)
+- **D-165 Due locali (Tuka/Meduza), un sito:** il codice c'è (locale nella sessione, `/api/locale`, `accesso_locale`, colonna «Locali» in Accessi, selettore nell'intestazione solo con ≥2 tenant), schema già su Neon, `check_accessi` 217 OK. **Non ancora attiva**: in Neon c'è un solo tenant (`meduza` = dati di Tuka). Resta: rinomina `meduza`→`tuka` (+`MEDUZA_TENANT`, `data/reale`→`data/tuka`) in una finestra sola, tenant `meduza` nuovo (IT08966550728), cancello di build su tutti i tenant, prima carica Meduza. Backup `data/backup/neon-pre-d165-20261021-1222.ndjson.gz`. Check già rossi senza il diff: `check_fatture` (menu), `check_foodcost` (numIt), `check_deploy` (web root), `check_dati` (payload 7/10 con contratto vecchio), `check_veloce` (dist vecchio).
 - **D-164 Articoli, grafici:** niente più date sovrapposte né pallino fermo: l'SVG ha solo la forma, data e importo compaiono in **un suggerimento** al passaggio del mouse, il clic non lascia nulla.
 - **D-163 Fatture:** «Trovate» → **«Ricevute»**; tolto il periodo ripetuto; nuovo **riquadro della variazione** (euro e %) del totale rispetto al periodo precedente, a parità di filtri, con le date complete di anno.
 - **D-162 Fatture:** P.IVA del fornitore nella tabella, riga **pagata tutta verde**. 🔴 **IVA a 0%: causa trovata** (`riclassifica.js` non portava `aliquota_iva` sulle righe): sul Pi `pull` + `riclassifica.js --tutto` + `sync.js --url=…` per averla.

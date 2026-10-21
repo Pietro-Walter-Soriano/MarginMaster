@@ -64,7 +64,7 @@ module.exports = async function abbattimento(req, res) {
   if (!acc.sess) return male(acc.codice, acc.errore);
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
-  const tenant = A.tenant();
+  const tenant = acc.sess.locale;   // locale attivo della sessione (D-165), mai la query
   const u = new URL(req.url, "http://x");
 
   /* ---- GET ---- */

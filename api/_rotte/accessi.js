@@ -71,8 +71,16 @@ async function stato(p, tenant, io, cfg) {
     u.personali_dettagli = x.dettagli;
     u.effettivi = P.effettivi(u.livello, livelli[u.livello] ? livelli[u.livello].salvati : {}, x.salvati);
   }
+  /* Accesso per locale (D-165): i locali che esistono e, per ogni persona, quelli consentiti (default: tutti;
+     si salva solo l'eccezione «no»). */
+  const locali = (await U.locali(p)).map(l => ({ id: l.id, nome: l.nome }));
+  const no = new Map();
+  for (const r of await U.righeAccessoLocale(p, tenant))
+    if (r.consentito === false) { if (!no.has(r.username)) no.set(r.username, new Set()); no.get(r.username).add(r.locale); }
+  for (const u of utenti) u.locali = locali.filter(l => !(no.get(u.username) && no.get(u.username).has(l.id))).map(l => l.id);
   return {
     io: { utente: io.utente, nome: io.nome, livello: io.livello, fonte: io.fonte },
+    locali,
     utenti,
     catalogo: P.CATALOGO,
     default: P.DEFAULT,
@@ -287,6 +295,31 @@ module.exports = async function accessi(req, res) {
         if (Object.keys(diff).length)
           await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "permesso_utente",
             chiave: "utente:" + username, etichetta: u.nome + " (livello " + u.livello + ")", campi: diff });
+      });
+
+    } else if (d.azione === "locali_utente") {
+      /* D-165: a quali locali puo' entrare la persona. `locali` = elenco dei consentiti; gli altri diventano
+         eccezione «no». Almeno uno: senza nessun locale la persona non vedrebbe niente (e accesso() la respinge). */
+      if (!Array.isArray(d.locali) || d.locali.some(x => typeof x !== "string"))
+        return male(400, "locali: elenco di id");
+      await DB.transazione(p, async cli => {
+        const u = await U.uno(cli, tenant, username);
+        if (!u) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        const esistenti = (await U.locali(cli)).map(l => l.id);
+        if (d.locali.some(x => !esistenti.includes(x))) throw new DB.Rifiuto(400, "locale sconosciuto");
+        if (!d.locali.length) throw new DB.Rifiuto(400, "serve almeno un locale");
+        if (stessoUtente && !d.locali.includes(io.locale))
+          throw new DB.Rifiuto(400, "non puoi togliere a te stesso il locale in cui stai lavorando");
+        const prima = new Set((await U.localiConsentiti(cli, tenant, username)).map(l => l.id));
+        const diff = {};
+        for (const id of esistenti) {
+          const ora = d.locali.includes(id);
+          await U.impostaAccessoLocale(cli, tenant, username, id, ora, chi);
+          if (prima.has(id) !== ora) diff[id] = { da: prima.has(id), a: ora };
+        }
+        if (Object.keys(diff).length)
+          await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "accesso_locale",
+            chiave: "utente:" + username, etichetta: u.nome, campi: diff });
       });
 
     } else {

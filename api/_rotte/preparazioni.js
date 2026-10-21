@@ -23,7 +23,6 @@ const AUD = require("../_lib/audit.js");
 const { VERSIONE_SQL, isoLocale, dataValida, normalizzaIngredienti, inserisciIngredienti,
   normConservazione } = require("../_lib/prep.js");
 
-const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 
 module.exports = async function preparazioni(req, res) {
   A.headerBase(res);
@@ -51,7 +50,7 @@ module.exports = async function preparazioni(req, res) {
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
 
   const u = new URL(req.url, "http://x");
-  const tenant = u.searchParams.get("tenant") || TENANT_DEFAULT;
+  const tenant = acc.sess.locale;
 
   /* ---- GET — lista schede ---- */
   if (req.method === "GET" || req.method === "HEAD") {

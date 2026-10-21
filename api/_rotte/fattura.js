@@ -71,7 +71,7 @@ module.exports = async function fattura(req, res) {
               to_char(f.data, 'YYYY-MM-DD') AS data, to_char(f.data_ricezione, 'YYYY-MM-DD') AS data_ricezione
          FROM fattura_documento d
          LEFT JOIN fattura f ON f.tenant_id = d.tenant_id AND f.id_sdi = d.id_sdi
-        WHERE d.tenant_id = $1 AND d.id_sdi = $2`, [A.tenant(), sdi]);
+        WHERE d.tenant_id = $1 AND d.id_sdi = $2`, [acc.sess.locale, sdi]);
     row = r.rows[0];
   } catch (e) {
     console.error("fattura:", e && e.message);

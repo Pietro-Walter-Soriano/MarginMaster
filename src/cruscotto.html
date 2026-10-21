@@ -112,6 +112,14 @@ h1 .dot{width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow
    aprono e chiudono senza JS; views2.js aggiunge solo la chiusura col clic fuori e con Esc. */
 .htit{flex:1 1 100%;min-width:0}
 #mdz-profilo{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+/* Selettore del locale (D-165): due pulsanti affiancati, quello attivo pieno. Solo per chi ha piu' di un locale. */
+.mdz-loc{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel);margin-right:4px}
+.mdz-loc button{border:0;background:transparent;color:var(--tx2);font:inherit;font-size:13.5px;font-weight:600;
+  padding:6px 14px;cursor:pointer;line-height:1.2}
+.mdz-loc button:hover{color:var(--tx)}
+.mdz-loc button.on{background:var(--grad);color:#fff;cursor:default}
+.mdz-loc.busy{opacity:.55;pointer-events:none}
+@media(max-width:620px){.mdz-loc button{padding:5px 10px;font-size:12.5px}}
 .mdz-menu{position:relative}
 .mdz-menu>summary{list-style:none;cursor:pointer;width:34px;height:34px;border-radius:50%;
   display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none}

@@ -40,7 +40,9 @@ module.exports = async function audit(req, res) {
 
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
-  const tenant = A.tenant();
+  /* Account (utente, permesso) sul tenant degli account; il resto sul locale attivo (D-165). */
+  const ACCOUNT = new Set(["utente", "permesso", "permesso_utente", "accesso_locale"]);
+  const tenantDi = e => ACCOUNT.has(e) ? A.tenant() : acc.sess.locale;
 
   const u = new URL(req.url, "http://x");
   const entita = u.searchParams.get("entita") || null;
@@ -50,15 +52,15 @@ module.exports = async function audit(req, res) {
   /* Lista chiusa: `entita` finisce in una WHERE parametrizzata, ma un valore libero qui
      vorrebbe dire anche una vista che mostra categorie inventate da chi scrive l'URL. */
   const ENTITA = new Set(["preparazione", "prezzi_base", "utente", "permesso", "abbattimento",
-    "preventivo", "fornitore_preventivo", "distinta", "foodcost_benchmark"]);
+    "preventivo", "fornitore_preventivo", "distinta", "foodcost_benchmark", "accesso_locale"]);
   if (entita && !ENTITA.has(entita)) return male(400, "entita sconosciuta");
   if (chiave && !entita) return male(400, "con 'chiave' serve anche 'entita'");
 
   let righe;
   try {
     righe = chiave
-      ? await AUD.storico(p, tenant, entita, chiave, limite || 50)
-      : await AUD.ultime(p, tenant, { limite, entita, chi });
+      ? await AUD.storico(p, tenantDi(entita), entita, chiave, limite || 50)
+      : await AUD.ultime(p, entita ? tenantDi(entita) : [...new Set([acc.sess.locale, A.tenant()])], { limite, entita, chi });
   } catch (e) {
     console.error("audit GET:", e && e.message);
     return male(502, "database non raggiungibile");

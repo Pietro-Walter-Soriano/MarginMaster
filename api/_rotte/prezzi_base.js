@@ -32,7 +32,6 @@ const P = require("../_lib/permessi.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
 
-const TENANT_DEFAULT = process.env.MEDUZA_TENANT || "meduza";
 
 /* Nessun DDL qui: prezzi_base e' definita in scripts/schema.sql (D-051 §2c:
  * il DB non si scrive dal web, la struttura resta al Pi). */
@@ -59,7 +58,7 @@ module.exports = async function prezzi_base(req, res) {
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
 
-  const tenant = new URL(req.url, "http://x").searchParams.get("tenant") || TENANT_DEFAULT;
+  const tenant = acc.sess.locale;
 
   /* ---- GET ---- */
   if (req.method === "GET" || req.method === "HEAD") {
