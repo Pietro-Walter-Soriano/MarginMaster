@@ -22,7 +22,9 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const REALE = path.join(ROOT, "data", "reale");
+/* D-165: senza --tenant resta data/reale (Tuka, layout storico); con --tenant=<id> i dati di quel locale.
+   Prima leggeva sempre data/reale: i payload di un secondo locale uscivano coi dati del primo. */
+const REALE = require("./_tenant.js").percorsi(require("./_tenant.js").daArgv()).reale;
 /* Il contratto fra dati e codice (D-049): questo file e' cio' che la versione DESCRIVE,
  * e la scrive nel payload che produce. Vedi config/contratto.js per il perche'. */
 const CONTRATTO = require(path.join(ROOT, "config", "contratto.js"));

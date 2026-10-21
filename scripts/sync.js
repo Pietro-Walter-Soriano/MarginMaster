@@ -394,6 +394,7 @@ const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(
     const out = path.join(tmp, `payload-${fin}.json`);
     const args = ["scripts/build_reale.js", `--payload=${path.relative(ROOT, out)}`, `--escluse=${path.relative(ROOT, fileEscluse)}`];
     if (MESI_DI[fin]) args.push(`--mesi=${MESI_DI[fin]}`);
+    if (opz("tenant")) args.push(`--tenant=${opz("tenant")}`);   // D-165: i dati di QUEL locale, non data/reale
     execFileSync(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] });
 
     const json = fs.readFileSync(out);
