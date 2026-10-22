@@ -3254,3 +3254,9 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Decisione.** (1) Sotto l'importo di ogni riquadro: «dal GG/MM/AAAA al GG/MM/AAAA» (o «Tutto l'archivio»); il numero di fatture resta sopra l'elenco e nel `title` del riquadro. (2) Tolti «P.IVA …» e «N righe» dalla tabella: la P.IVA si cerca ancora e sta nel CSV, il numero di righe resta nel CSV. (3) Colonne IVA e Stato centrate (dalla soglia in cui la tabella non è a schedine). (4) `vecchiSi` torna `false` a ogni cambio del testo cercato.
 **Perché.** Il punto 4 era un residuo di D-149: il flag di «mostra vecchi» era nello stato della ricerca ma non veniva azzerato scrivendo.
 **Rilascio.** Solo vista, nessun handoff. `check_fatture` 107, `check_foodcost` 239.
+
+## D-169 — Articoli: meno lavoro a ogni clic (2026-10-22)
+**Misura.** Con ~53.000 righe (JSDOM): ogni clic o casella dentro Articoli faceva rifare i colori alterni (rivisita tutte le testate dell'albero) e il conto della barra di selezione (~30 ms a spunta).
+**Decisione.** I colori alterni e il conto della barra si rifanno solo quando cambia ciò che si vede: apertura/chiusura di un ramo (`toggle`) o uso della barra dei filtri (`.art-fisso`). Dopo una spunta si aggiorna solo la casella «tutti» della tabella toccata. Spunta di una casella: 29 → 8 ms.
+**Non toccato.** Il ridisegno completo di Articoli (200–300 ms a ogni cambio di periodo o salvataggio): aggiornare solo il ramo toccato è un lavoro più grosso, da misurare prima in un browser vero.
+**Rilascio.** Solo vista. `check_categorie` 41, `check_confronto`, `check_filtri_periodo` invariati.

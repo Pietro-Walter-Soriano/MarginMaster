@@ -133,7 +133,7 @@ function agganciaSelezione(card, indice) {
   }
   for (const k of [...MS_SEL]) if (!presenti.has(k)) MS_SEL.delete(k);
 
-  function aggiorna() {
+  function aggiorna(soloTab) {
     const sp = Array.from(card.querySelectorAll("input[data-sel-k]:checked")).map(c => ({ c, tr: c.closest("tr") }));
     const vis = sp.filter(r => visibile(r.tr));
     const nasc = sp.length - vis.length;
@@ -144,7 +144,8 @@ function agganciaSelezione(card, indice) {
     q("[data-ms-apri]").hidden = q("[data-ms-no]").hidden = !sp.length;
     q("[data-ms-apri]").disabled = !vis.length;
     if (!sp.length) pan.hidden = true;
-    card.querySelectorAll("input[data-sel-tutti]").forEach(h => {
+    /* la casella in intestazione: dopo una spunta basta quella della tabella toccata; dopo un filtro o un'apertura, tutte */
+    (soloTab ? soloTab.querySelectorAll("input[data-sel-tutti]") : card.querySelectorAll("input[data-sel-tutti]")).forEach(h => {
       if (!aperta(h)) return;                 // le tabelle chiuse non si vedono: il loro conto si rifa' quando si aprono
       const righe = Array.from(h.closest("table").querySelectorAll("tbody input[data-sel-k]")).filter(c => visibile(c.closest("tr")));
       const k = righe.filter(c => c.checked).length;
@@ -160,17 +161,20 @@ function agganciaSelezione(card, indice) {
   card.addEventListener("change", function (e) {
     const t = e.target;
     if (!t || !t.matches) return;
-    if (t.matches("input[data-sel-k]")) { _msMsg = null; segna(t, t.checked); aggiorna(); }
+    if (t.matches("input[data-sel-k]")) { _msMsg = null; segna(t, t.checked); aggiorna(t.closest("table")); }
     else if (t.matches("input[data-sel-tutti]")) {
       _msMsg = null;
       for (const c of t.closest("table").querySelectorAll("tbody input[data-sel-k]")) if (visibile(c.closest("tr"))) segna(c, t.checked);
-      aggiorna();
+      aggiorna(t.closest("table"));
     }
   });
   /* i filtri (fornitore, categoria, ricerca) cambiano cio' che si vede: il conto si rifa' dopo di loro */
   let t0 = 0;
-  const rifai = () => { clearTimeout(t0); t0 = setTimeout(aggiorna, 0); };
-  ["toggle", "input", "click"].forEach(ev => card.addEventListener(ev, rifai, true));
+  const rifai = e => {
+    if (e.type !== "toggle" && !(e.target.closest && e.target.closest(".art-fisso"))) return;     // D-169: non a ogni clic in Articoli
+    clearTimeout(t0); t0 = setTimeout(aggiorna, 0);
+  };
+  ["toggle", "input", "change", "click"].forEach(ev => card.addEventListener(ev, rifai, true));
 
   q("[data-ms-apri]").onclick = function () {
     pan.hidden = !pan.hidden;
@@ -979,7 +983,12 @@ function zebraAlbero(card) {
 }
 function agganciaZebra(card) {
   let t = 0;
-  const rifai = () => { clearTimeout(t); t = setTimeout(() => zebraAlbero(card), 0); };
+  /* D-169: cio' che si vede cambia solo aprendo/chiudendo un ramo («toggle») o dalla barra dei filtri; prima si rifaceva a ogni
+     clic, casella o tasto dentro Articoli (rivisita tutte le testate dell'albero ogni volta) */
+  const rifai = e => {
+    if (e.type !== "toggle" && !(e.target.closest && e.target.closest(".art-fisso"))) return;
+    clearTimeout(t); t = setTimeout(() => zebraAlbero(card), 0);
+  };
   ["toggle", "change", "input", "click"].forEach(ev => card.addEventListener(ev, rifai, true));
   zebraAlbero(card);
 }
