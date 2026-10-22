@@ -1824,7 +1824,7 @@ function pvDi(P, filtro, grafico) {
     const r0 = a.rn[0];
     const desc = r0.descrizione && r0.descrizione !== r0.prodotto ? r0.descrizione : "";
     mov.push({ nome: r0.prodotto || r0.descrizione, desc, fornitore: r0.fornitore || "", unita: umNorm(r0.unita),
-      extra: a.nT - pp * a.nQ, pct: (a.nT / a.nQ / pp - 1) * 100 });
+      extra: a.nT - pp * a.nQ, pct: (a.nT / a.nQ / pp - 1) * 100, p0: pp, p1: a.nT / a.nQ });
     for (const [rr, base, i] of [[a.rp, P.p0n, 0], [a.rn, P.a0n, 1]]) {
       const bt = new Map();
       for (const r of rr) {
@@ -1846,7 +1846,9 @@ function pvDi(P, filtro, grafico) {
       pda: isoD(dP), pa: isoD(aP > dparse(P.wp.to) ? dparse(P.wp.to) : aP), prec: pt(0, k), att: pt(1, k) });
   }
   mov.sort((x, y) => Math.abs(y.extra) - Math.abs(x.extra));
-  return { nArt, nConf, spTot, spConf, delta, extra, bucket, mov: mov.filter(m => Math.abs(m.extra) >= 0.005).slice(0, 3) };
+  /* `salite` (D-170): TUTTI gli articoli il cui prezzo e' salito nel periodo, dal maggior costo in su: «variazioni prodotti» */
+  return { nArt, nConf, spTot, spConf, delta, extra, bucket, mov: mov.filter(m => Math.abs(m.extra) >= 0.005).slice(0, 3),
+    salite: mov.filter(m => m.extra >= 0.005 && m.pct > 0).sort((x, y) => y.extra - x.extra) };
 }
 
 /* Il numero di una categoria (`tipo` "c") o di una macro ("m"), senza grafico, ricordato nel confronto */

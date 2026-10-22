@@ -12,7 +12,7 @@
  * IL GRAFICO. Due linee sulla stessa scala, in % rispetto al prezzo medio che gli stessi articoli avevano nel
  * periodo precedente: quella attuale (arancio, piena) e quella del periodo precedente (blu, tratteggiata, che
  * oscilla attorno allo zero). Un intervallo ogni punto; mouse, tocco e frecce mostrano i due valori e le due
- * date. Tutto e' anche nella tabella «Valori per intervallo»: il riquadro arricchisce, non e' l'unica via.
+ * date. Sotto, «Variazioni prodotti» (D-170): i prodotti il cui prezzo e' salito nel periodo, ognuno apre la sua scheda.
  * Colori validati con il validatore della palette (scuro e chiaro, CVD e visione normale).
  */
 (function () {
@@ -174,9 +174,26 @@ function riempi(ph) {
   /* il maggior costo a parità di quantità: quanto si è speso in più (o in meno) di quanto si sarebbe speso ai prezzi di allora */
   const eur0 = R.extra == null || Math.abs(R.extra) < 0.5 ? ""
     : " · rispetto ai prezzi di allora hai speso " + M.totCat("<b>" + esc(eur(Math.abs(R.extra))) + "</b>") + (R.extra > 0 ? " in più" : " in meno");
-  const mov = R.mov.map(m => "<li><b>" + esc(m.nome) + "</b> <span class='pz-f'>" + esc([m.desc, m.fornitore, m.unita === M.UM_ND ? "" : "€/" + m.unita].filter(Boolean).join(" · ")) + "</span> "
+  /* ogni prodotto e' un pulsante che apre la sua scheda (D-170): i dati per ritrovarlo stanno negli attributi */
+  const nomeP = m => "<button type='button' class='pz-p' data-pz-prod='" + escA(m.nome) + "' data-pz-forn='" + escA(m.fornitore)
+    + "' data-pz-um='" + escA(m.unita === M.UM_ND ? "" : m.unita) + "' data-pz-desc='" + escA(m.desc) + "' title='Apri la scheda del prodotto'>" + esc(m.nome) + "</button>";
+  const mov = R.mov.map(m => "<li>" + nomeP(m) + " <span class='pz-f'>" + esc([m.desc, m.fornitore, m.unita === M.UM_ND ? "" : "€/" + m.unita].filter(Boolean).join(" · ")) + "</span> "
     + "<span class='" + cls(m.pct) + "'>" + freccia(m.pct) + " " + sg(m.pct) + "</span> <span class='pz-f'>"
     + (m.extra > 0 ? "+" : MENO) + esc(eur(Math.abs(m.extra))) + "</span></li>").join("");
+  /* VARIAZIONI PRODOTTI: chi ha fatto salire il prezzo nel periodo. Il costo in piu' e' una somma di categoria
+     (mascherata senza «Totali per categoria», D-129); il prezzo prima → dopo e la % sono del singolo prodotto. */
+  const SAL_MAX = 15, sal = R.salite || [];
+  const rigaSal = m => "<li>" + nomeP(m) + " <span class='pz-f'>" + esc([m.desc, m.fornitore].filter(Boolean).join(" · ")) + "</span> "
+    + "<span class='dn'>▲ " + sg(m.pct) + "</span> <span class='pz-f'>" + esc(eur(m.p0, 2)) + " → " + esc(eur(m.p1, 2))
+    + (m.unita === M.UM_ND ? "" : " €/" + esc(m.unita)).replace(/^ €\/(.*)$/, " /$1") + " · " + M.totCat("+" + esc(eur(m.extra))) + "</span></li>";
+  const varBlocco = "<details class='pz-var'" + (sal.length ? "" : " open") + "><summary><span class='pz-mt'>Variazioni prodotti</span> <span class='pz-f'>"
+    + (sal.length ? num(sal.length) + (sal.length === 1 ? " prodotto salito di prezzo" : " prodotti saliti di prezzo") + " nel periodo" : "nessun prodotto è salito di prezzo nel periodo")
+    + "</span></summary>"
+    + (sal.length ? "<div class='pz-s fl'>Dal rincaro che pesa di più. Un prezzo è la media pagata nel periodo contro quella del periodo precedente, stessi articoli.</div>"
+      + "<ul class='pz-vl'>" + sal.slice(0, SAL_MAX).map(rigaSal).join("") + "</ul>"
+      + (sal.length > SAL_MAX ? "<details class='pz-piu'><summary>Mostra gli altri " + num(sal.length - SAL_MAX) + "</summary><ul class='pz-vl'>"
+        + sal.slice(SAL_MAX).map(rigaSal).join("") + "</ul></details>" : "") : "")
+    + "</details>";
   ph.innerHTML = tit + "<span class='pz-d " + cls(R.delta) + "'>" + freccia(R.delta) + " " + sg(R.delta) + "</span></div>"
     + "<div class='pz-s'>Gli stessi <b>" + num(R.nConf) + (R.nConf === 1 ? " articolo" : " articoli") + "</b> (stesso fornitore, descrizione e unità) "
     + "comprati in tutti e due i periodi" + (M.VEDE_TOT ? ", <b>" + quota + "%</b> della spesa" : "") + eur0 + ".</div>"
@@ -188,19 +205,16 @@ function riempi(ph) {
     + "<span><i class='k prec'></i>Periodo precedente " + esc(periodo(P.wp.from, P.wp.to)) + "</span>"
     + "<span class='pz-f'>0% = il prezzo medio del periodo precedente</span></div>"
     + (mov ? "<div class='pz-m'><div class='pz-mt'>Pesano di più sulla differenza</div><ul>" + mov + "</ul></div>" : "")
-    + "<button type='button' class='sa-btn pz-tg' aria-expanded='false'>Valori per intervallo</button><div class='pz-tab' hidden></div>";
+    + varBlocco;
+  /* un solo ascoltatore per tutto il riquadro; se la scheda non si apre per il nome della referenza si riprova con la descrizione in fattura */
+  ph.addEventListener("click", function (e) {
+    const b = e.target.closest && e.target.closest("button.pz-p");
+    if (!b || !window.MEDUZA_APRI_ARTICOLO) return;
+    e.stopPropagation();
+    const q = { prodotto: b.dataset.pzProd, fornitore: b.dataset.pzForn, unita: b.dataset.pzUm };
+    if (!window.MEDUZA_APRI_ARTICOLO(q) && b.dataset.pzDesc) window.MEDUZA_APRI_ARTICOLO({ prodotto: b.dataset.pzDesc, fornitore: q.fornitore, unita: q.unita });
+  });
   grafico(ph.querySelector(".pz-w"), R);
-  const tab = ph.querySelector(".pz-tab"), tg = ph.querySelector(".pz-tg");
-  tg.onclick = function () {
-    const apri = tab.hidden;
-    if (apri && !tab.firstChild)
-      tab.innerHTML = V._tbl(["Periodo attuale", "Prezzi", "Periodo precedente", "Prezzi"], R.bucket.map(b => ({ c: [
-        esc(periodo(b.da, b.a)), b.att ? "<span class='" + cls(b.att.v) + "'>" + freccia(b.att.v) + " " + sg(b.att.v) + "</span> <span class='pz-f'>" + num(b.att.n) + " art.</span>" : "<span class='fl'>—</span>",
-        esc(periodo(b.pda, b.pa)), b.prec ? sg(b.prec.v) + " <span class='pz-f'>" + num(b.prec.n) + " art.</span>" : "<span class='fl'>—</span>"] })));
-    tab.hidden = !apri;
-    tg.setAttribute("aria-expanded", String(apri));
-    tg.textContent = apri ? "Nascondi i valori" : "Valori per intervallo";
-  };
 }
 
 /* Il pannello si riempie quando si apre il riquadro che lo contiene */

@@ -102,7 +102,7 @@ const msOn = () => PUO_BASE && window.CLASSI_MAN_OK !== false;
 function msBarraHtml() {
   if (!msOn()) return "";
   return "<div class='ms-barra' data-ms hidden role='region' aria-label='Articoli selezionati'>"
-    + "<div class='ms-r1'><b data-ms-n></b><span class='p sm' data-ms-nasc></span><span style='flex:1'></span>"
+    + "<div class='ms-r1'><b data-ms-n></b><span class='p sm' data-ms-nasc></span>"
     + "<button type='button' class='sa-btn on' data-ms-apri>📂 Sposta in un’altra categoria…</button>"
     + "<button type='button' class='sa-btn' data-ms-no>Deseleziona</button></div>"
     + "<div class='ms-pan' data-ms-pan hidden>" + tendineHtml()
@@ -114,8 +114,13 @@ function msBarraHtml() {
     + "per tutti i dispositivi.</div></div></div>";
 }
 function agganciaSelezione(card, indice) {
+  /* La barra nasce dentro la sezione, ma una sezione ha `backdrop-filter` (cruscotto.html, «vetro»): un filtro fa da
+     contenitore anche per i figli `position:fixed`, che restavano ancorati al fondo della sezione e non si vedevano (D-170).
+     Si sposta nel <body>, fuori da ogni filtro, e si toglie la copia del disegno precedente. */
+  document.querySelectorAll("body > .ms-barra").forEach(b => b.remove());
   const barra = card.querySelector("[data-ms]");
   if (!barra) { MS_SEL.clear(); return; }
+  document.body.appendChild(barra);
   const q = s => barra.querySelector(s);
   const pan = q("[data-ms-pan]"), st = q("[data-ms-st]");
   let T = null;
@@ -138,7 +143,8 @@ function agganciaSelezione(card, indice) {
     const vis = sp.filter(r => visibile(r.tr));
     const nasc = sp.length - vis.length;
     const n = q("[data-ms-n]");
-    barra.hidden = !(sp.length || _msMsg);
+    /* fuori da Articoli (altra scheda, o la scheda e' stata ridisegnata) la barra non si vede: sta nel body, non piu' nella sezione */
+    barra.hidden = !(sp.length || _msMsg) || !card.isConnected || !(card.closest("section") || { classList: { contains: () => true } }).classList.contains("on");
     n.textContent = _msMsg || (vis.length === 1 ? "1 articolo selezionato" : vis.length + " articoli selezionati");
     q("[data-ms-nasc]").textContent = nasc ? "(altri " + nasc + " sono nascosti dal filtro e non vengono spostati)" : "";
     q("[data-ms-apri]").hidden = q("[data-ms-no]").hidden = !sp.length;
@@ -175,6 +181,12 @@ function agganciaSelezione(card, indice) {
     clearTimeout(t0); t0 = setTimeout(aggiorna, 0);
   };
   ["toggle", "input", "change", "click"].forEach(ev => card.addEventListener(ev, rifai, true));
+  /* il cambio di scheda avviene fuori dalla card: lo si ascolta sul menu, e si smette quando la card non c'e' piu' */
+  const nav = document.getElementById("nav");
+  if (nav) nav.addEventListener("click", function sulNav() {
+    if (!card.isConnected) { nav.removeEventListener("click", sulNav); barra.remove(); return; }
+    setTimeout(aggiorna, 0);
+  });
 
   q("[data-ms-apri]").onclick = function () {
     pan.hidden = !pan.hidden;

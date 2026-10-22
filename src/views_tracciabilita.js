@@ -301,7 +301,7 @@ V.tracciabilita = function () {
             + sc.allergeni.map(function(k) { return allergPill(k, 20); }).join("")
             + "</div></details>"
           : "<span class='p' style='font-size:13.5px'>—</span>";
-        var tdS = "padding:10px 14px;vertical-align:middle";
+        var tdS = "padding:10px 8px;vertical-align:middle";
         var trStyle = "border-bottom:1px solid var(--line);cursor:pointer";
 
         return "<tr data-tr-apri='" + sc.id + "' style='" + trStyle + "'>"
@@ -310,8 +310,7 @@ V.tracciabilita = function () {
           + "<td data-lab='Data prep.' style='" + tdS + ";white-space:nowrap'>" + fData(sc.data_prep) + "</td>"
           + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill(sc) + "</td>"
           + "<td data-lab='Allergeni' style='" + tdS + "'>" + all + "</td>"
-          + "<td data-lab='Ingredienti' style='" + tdS + ";text-align:center'>" + (sc.num_ingredienti || 0) + "</td>"
-          + "<td data-lab='Azioni' style='" + tdS + ";white-space:nowrap'>"
+          + "<td data-lab='Azioni' style='" + tdS + ";max-width:230px'>"
           + (SCRIVE ? "<button data-tr-replica='" + sc.id + "' title='Prepara di nuovo aggiornando data e lotto' style='font:inherit;border:1px solid var(--acc);border-radius:5px;padding:4px 12px;background:rgba(88,166,255,.12);color:var(--acc);font-weight:600;cursor:pointer;margin-right:6px' onclick='event.stopPropagation()'>+ Rifai preparato</button>" : "")
           + "<button data-tr-stampa='" + sc.id + "' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:4px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Stampa</button>"
           + "<button data-tr-etichetta='" + sc.id + "' title='Etichetta da applicare sul contenitore' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:4px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Etichetta</button>"
@@ -320,7 +319,7 @@ V.tracciabilita = function () {
       }
 
       /* SEZIONE 1: PRO-FORMA / RICETTE PRINCIPALI */
-      var thStatic = "padding:12px 14px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)";
+      var thStatic = "padding:12px 8px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)";
       h += "<div style='margin-top:14px;margin-bottom:8px;font-size:14.5px;font-weight:600;color:var(--tx);display:flex;align-items:center;gap:6px'>"
         + "📋 <span>RICETTARIO BASE (" + proFormaList.length + ")</span>"
         + "<span style='font-weight:400;font-size:13.5px;color:var(--tx2)'>— Clicca su \"+ Rifai preparato\" per creare un nuovo lotto con data aggiornata</span>"
@@ -329,10 +328,9 @@ V.tracciabilita = function () {
       h += "<div class='tw'><table class='rsp' style='border-collapse:collapse'><thead><tr style='border-bottom:2px solid var(--line)'>"
         + "<th style='" + thStatic + "'>Nome preparato</th>"
         + "<th style='" + thStatic + "'>Ultimo lotto generato</th>"
-        + "<th style='" + thStatic + "'>Ultima preparazione</th>"
+        + "<th style='" + thStatic + "'>Ultima<br>preparazione</th>"
         + "<th style='" + thStatic + "'>Conserv.</th>"
         + "<th style='" + thStatic + "'>Allergeni</th>"
-        + "<th style='" + thStatic + "'>Ingredienti</th>"
         + "<th style='" + thStatic + "'></th>"
         + "</tr></thead><tbody>"
         + proFormaList.map(function(sc) { return renderRigaScheda(sc, true); }).join("")
@@ -356,7 +354,7 @@ V.tracciabilita = function () {
         var attivo = sortCol === col;
         var freccia = attivo ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅";
         return "<th data-tr-sort='" + col + "' style='cursor:pointer;user-select:none;white-space:nowrap;"
-          + "padding:12px 14px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)'>"
+          + "padding:12px 8px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)'>"
           + lab + "<span style='font-size:12.5px;margin-left:4px;opacity:" + (attivo ? "1" : ".35") + ";color:" + (attivo ? "var(--acc)" : "inherit") + "'>" + freccia + "</span></th>";
       }
 
@@ -365,13 +363,12 @@ V.tracciabilita = function () {
         + "🗄️ Storico completo di tutti i lotti preparati (" + s.schede.length + " schede salvate)"
         + "</summary>"
         + "<div style='margin-top:12px;overflow-x:auto'>"
-        + "<table class='rsp' style='border-collapse:collapse;width:100%'><thead><tr style='border-bottom:2px solid var(--line)'>"
+        + "<table class='rsp' style='border-collapse:collapse'><thead><tr style='border-bottom:2px solid var(--line)'>"
         + thSort("lotto", "Lotto interno")
         + thSort("nome",  "Prodotto")
         + thSort("data",  "Data prep.")
         + "<th style='" + thStatic + "'>Conserv.</th>"
         + "<th style='" + thStatic + "'>Allergeni</th>"
-        + thSort("ing",   "Ingredienti")
         + "<th style='" + thStatic + "'>Ultima modifica</th>"
         + "<th style='" + thStatic + "'></th>"
         + "</tr></thead><tbody>"
@@ -387,20 +384,19 @@ V.tracciabilita = function () {
               + sc.allergeni.map(function(k) { return allergPill(k, 20); }).join("")
               + "</div></details>"
             : "<span style='font-size:13.5px;color:var(--tx2)'>—</span>";
-          var tdS = "padding:10px 14px;vertical-align:middle";
+          var tdS = "padding:10px 8px;vertical-align:middle";
           return "<tr data-tr-apri='" + sc.id + "' style='border-bottom:1px solid var(--line);cursor:pointer'>"
             + "<td data-lab='Lotto' style='" + tdS + "'><code style='font-size:13.5px'>" + esc(sc.lotto_interno) + "</code></td>"
             + "<td data-lab='Prodotto' style='" + tdS + ";font-weight:600'>" + esc(sc.nome) + "</td>"
             + "<td data-lab='Data' style='" + tdS + ";white-space:nowrap'>" + fData(sc.data_prep) + "</td>"
             + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill(sc) + "</td>"
             + "<td data-lab='Allergeni' style='" + tdS + "'>" + allCell + "</td>"
-            + "<td data-lab='Ingredienti' style='" + tdS + ";text-align:center'>" + (sc.num_ingredienti || 0) + "</td>"
             + "<td data-lab='Ultima modifica' style='" + tdS + ";white-space:nowrap;font-size:13.5px'>"
             + (sc.modificato_da
                 ? esc(sc.modificato_da) + "<br><span style='color:var(--tx2)'>"
                   + esc(sc.modificato ? dtIT(String(sc.modificato)) : "") + "</span>"
                 : "<span style='color:var(--tx2)'>—</span>") + "</td>"
-            + "<td data-lab='Azioni' style='" + tdS + ";white-space:nowrap'>"
+            + "<td data-lab='Azioni' style='" + tdS + ";max-width:230px'>"
             + "<button data-tr-stampa='" + sc.id + "' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Stampa</button>"
             + "<button data-tr-etichetta='" + sc.id + "' title='Etichetta da applicare sul contenitore' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Etichetta</button>"
             + (SCRIVE ? "<button data-tr-elimina-id='" + sc.id + "' title='Elimina questa scheda' style='font:inherit;border:1px solid var(--bad);border-radius:5px;padding:3px 8px;background:none;color:var(--bad);cursor:pointer' onclick='event.stopPropagation()'>🗑</button>" : "")

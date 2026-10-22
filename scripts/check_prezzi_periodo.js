@@ -174,9 +174,13 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     ok(!tip.hidden && svg.querySelectorAll(".dot.on").length >= 1, "tastiera (←): scorre e illumina il punto");
     svg.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     ok(tip.hidden, "Esc lo chiude");
-    ok(!!phC.querySelector(".pz-tg") && phC.querySelector(".pz-tab").hidden, "la stessa cosa in tabella, chiusa");
-    phC.querySelector(".pz-tg").click();
-    ok(!phC.querySelector(".pz-tab").hidden && phC.querySelectorAll(".pz-tab tbody tr").length === 10, "«Valori per intervallo»: una riga per intervallo (10)");
+    /* D-170: «Valori per intervallo» non c'e' piu': al suo posto «Variazioni prodotti», con ogni prodotto cliccabile */
+    ok(!phC.querySelector(".pz-tg") && !phC.querySelector(".pz-tab") && !/Valori per intervallo/.test(tx(phC)), "«Valori per intervallo» e la sua tabella non ci sono piu'");
+    const vp = phC.querySelector("details.pz-var");
+    ok(vp && /Variazioni prodotti/.test(tx(vp)) && /GAMBERO PROVA/.test(tx(vp)), "c'e' «Variazioni prodotti» col gambero che e' salito di prezzo");
+    ok(vp && vp.querySelectorAll("button.pz-p").length >= 1 && [...vp.querySelectorAll("li")].every(li => li.querySelector("button.pz-p")), "ogni prodotto della lista e' un pulsante");
+    ok(phC.querySelectorAll(".pz-m button.pz-p").length === phC.querySelectorAll(".pz-m li").length, "anche i prodotti di «Pesano di piu'» sono cliccabili");
+    ok(vp && /▲ \+/.test(tx(vp)) && /→/.test(tx(vp)), "ogni riga dice quanto e' salito (%) e il prezzo prima → dopo");
 
     /* matrioska: la sottocategoria ha la sua cornice dentro la categoria */
     const sub = cat.querySelector(":scope > details.lv-s");

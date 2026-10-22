@@ -921,12 +921,22 @@ table.acc-cat td:first-child{text-align:left}
    basso (fixed, sotto la scheda dell'articolo che e' a 9000) e compare solo con qualcosa di spuntato. */
 input.ms-chk{width:16px;height:16px;margin:0 6px 0 0;vertical-align:-2px;accent-color:var(--acc);cursor:pointer}
 tr.ms-on>td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
-.ms-barra{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:8000;width:min(860px,calc(100% - 24px));box-sizing:border-box;
-  padding:10px 14px;border-radius:12px;border:1px solid var(--acc);background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.ms-barra{position:fixed;top:calc(var(--mdz-barra,0px) + 12px);right:16px;left:auto;bottom:auto;z-index:9200;width:min(420px,calc(100% - 32px));box-sizing:border-box;
+  padding:12px 14px;border-radius:12px;border:2px solid #fff;background:#d9480f;color:#fff;box-shadow:0 12px 34px rgba(0,0,0,.55),0 0 0 4px rgba(217,72,15,.35)}
+.ms-barra b{font-size:16px}
+.ms-barra .p,.ms-barra .sm{color:rgba(255,255,255,.88)}
+.ms-barra .sa-btn{background:#fff;color:#7a2a06;border-color:#fff;font-weight:650}
+.ms-barra .sa-btn:hover{background:#ffe8d9;border-color:#ffe8d9}
+.ms-barra .sa-btn.on{background:#1b0d02;color:#fff;border-color:#1b0d02}
+.ms-barra .sa-btn:disabled{opacity:.55;cursor:default}
 .ms-barra[hidden],.ms-pan[hidden]{display:none}
 .ms-r1{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
-.ms-pan{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);max-height:50vh;overflow-y:auto}
-@media(max-width:640px){.ms-barra{bottom:0;width:100%;border-radius:12px 12px 0 0}}
+.ms-r1>b{flex:1 1 100%}
+.ms-pan{margin-top:10px;padding:10px;border-radius:10px;background:var(--panel);color:var(--tx);max-height:calc(100vh - var(--mdz-barra,0px) - 150px);overflow-y:auto}
+.ms-pan .p,.ms-pan .sm{color:var(--tx3)}
+.ms-pan .sa-btn{background:transparent;color:var(--tx);border-color:var(--line)}
+.ms-pan .sa-btn.on{background:var(--acc);color:var(--su-acc,#06101d);border-color:var(--acc)}
+@media(max-width:640px){.ms-barra{right:8px;left:8px;width:auto}}
 /* D-114: come si conta il cibo (scheda dell'articolo e «Peso da scegliere») */
 .pk{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .pk-h{font-size:12.5px;font-weight:600;color:var(--tx2);letter-spacing:.04em;margin-bottom:2px}
@@ -1662,9 +1672,18 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
 .pz-m ul{margin:4px 0 0;padding:0;list-style:none;font-size:13.5px}
 .pz-m li{padding:3px 0;color:var(--tx2)}
 .pz-m li b{color:var(--tx);font-weight:600}
-.pz-tg{margin-top:10px}
-.pz-tab{margin-top:8px}
-.pz-tab[hidden]{display:none}
+.pz-var{margin-top:12px;border-top:1px dashed var(--line);padding-top:8px}
+.pz-var>summary{cursor:pointer;list-style:none}
+.pz-var>summary::-webkit-details-marker{display:none}
+.pz-var>summary::before{content:"▸ ";color:var(--tx3)}
+.pz-var[open]>summary::before{content:"▾ "}
+.pz-vl{margin:6px 0 0;padding:0;list-style:none;font-size:13.5px}
+.pz-vl li{padding:4px 0;color:var(--tx2);border-bottom:1px solid var(--riga)}
+.pz-piu{margin-top:6px}
+.pz-piu>summary{cursor:pointer;font-size:13.5px;color:var(--acc)}
+/* il nome del prodotto e' un pulsante vero (tastiera, focus): ha l'aspetto di un link, come il nome in Articoli */
+.pz-p{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--tx);cursor:pointer;text-decoration:underline dotted var(--tx2);text-underline-offset:3px;text-align:left}
+.pz-p:hover,.pz-p:focus-visible{color:var(--acc)}
 /* D-154: «Escludi» una fattura dai prezzi, nella scheda dell'articolo */
 .sa-esc{padding:2px 9px;font-size:12.5px;margin-left:6px}
 .sa-esc-w{margin-top:8px}

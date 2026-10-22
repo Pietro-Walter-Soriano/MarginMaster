@@ -1131,6 +1131,8 @@ function htmlEditor() {
       + (numIt(ed.resa) === 1 ? r[1] : r[2]) + "</option>").join("") + "</select></span></label>"
     + "</div></div>"
 
+    /* D-170: l'andamento del food cost sta SOPRA i numeri */
+    + "<div class='card fc-blocco' id='fc-storico'></div>"
     /* i conti del foglio, nello stesso ordine: costo ricetta, prezzo vendita, prezzo netto, moltiplicatore, food cost */
     + "<div class='fc-kpi'>"
     + "<div class='card fc-k'><div class='lab'>Costo ricetta</div><div class='v' id='fc-k-costo'>—</div><div class='s' id='fc-k-costo-s'></div></div>"
@@ -1141,7 +1143,6 @@ function htmlEditor() {
     + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost</div><div class='v' id='fc-k-fc'>—</div><div class='s' id='fc-k-fc-s'></div></div>"
     + "</div>"
 
-    + "<div class='card fc-blocco' id='fc-storico'></div>"
     + "<div class='card fc-blocco'><h3>Ingredienti</h3>"
     + "<div class='fc-righe' id='fc-righe'></div>"
     + "<div class='fc-agg'><div class='fc-cerca'>"
