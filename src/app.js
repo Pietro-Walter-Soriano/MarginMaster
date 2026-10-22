@@ -16,6 +16,10 @@ const VEDE_TOT = puo("totali_categorie");
 const TOT_MASCHERA = "<span class='tot-mask' title='Totale per categoria nascosto per il tuo livello: "
   + "lo apre il dirigente da Accessi'>•••</span>";
 const totCat = html => VEDE_TOT ? html : TOT_MASCHERA;
+/* CATEGORIE NASCOSTE (D-167): quelle che il livello o la persona non vede, scritte dal gate nella pagina. Come i totali
+   (D-129) e' una maschera di lettura: le righe di quelle categorie escono dal payload appena caricato (`mascheraCategorie`),
+   quindi nessuna vista le somma o le elenca. Il livello 1 e il file senza sessione non nascondono niente. */
+const NASCOSTE = new Set(SESS && Array.isArray(SESS.nascoste) ? SESS.nascoste.filter(c => typeof c === "string") : []);
 
 /* ---------------------------------------------------------------- utils */
 /* UN FORMATTATORE PER NUMERO DI DECIMALI, RIUSATO. `toLocaleString(locale, opzioni)` ne costruisce uno
@@ -1149,7 +1153,7 @@ function alberoClassi() {
   if (_alberoC) return _alberoC;
   const A = new Map();
   const add = (c, s, g) => {
-    if (!c || c === "Non classificato" || !s) return;
+    if (!c || c === "Non classificato" || !s || NASCOSTE.has(c)) return;
     let x = A.get(c);
     if (!x) A.set(c, x = { macro: macroDiCat(c), subs: new Map() });
     let y = x.subs.get(s);
@@ -1195,6 +1199,40 @@ function classeDi(r) {
     ora: { c: r.categoria, s: r.sottocategoria, g: r.gruppo == null ? null : r.gruppo } };
 }
 applicaClassi();
+
+/* D-167: fuori le righe delle categorie nascoste, UNA volta e subito dopo la classificazione a mano (che puo' portare un
+   prodotto dentro o fuori da una categoria nascosta). Si lavora sul posto: `_RIGHE`, `_FATT` e `D.acquisti` sono costanti
+   condivise da tutte le viste. Una fattura fatta solo di righe nascoste sparisce (non conta fra le «N fatture»); una
+   mista resta, col totale delle righe che si vedono. Le serie del notturno (alert) della categoria escono con lei. */
+function mascheraCategorie() {
+  if (!NASCOSTE.size) return;
+  const tieni = (arr, ok) => { let j = 0; for (const x of arr) if (ok(x)) arr[j++] = x; arr.length = j; };
+  tieni(_RIGHE, r => !NASCOSTE.has(r.categoria));
+  for (const f of D.acquisti || []) {
+    const n = (f.righe || []).length;
+    if (!n) continue;
+    f.righe = f.righe.filter(r => !NASCOSTE.has(r.categoria));
+    if (f.righe.length !== n) f.totale = Math.round(sum(f.righe, r => r.totale || 0) * 100) / 100;
+    if (!f.righe.length) f._nascosta = true;
+  }
+  tieni(D.acquisti, f => !f._nascosta);
+  tieni(_FATT, f => !f._nascosta);
+  if (Array.isArray(D.alert_prezzi)) D.alert_prezzi = D.alert_prezzi.filter(a => !NASCOSTE.has(a.categoria));
+  _alberoC = null;
+}
+mascheraCategorie();
+
+/* Le categorie che esistono, con la loro macro, per il pannello Accessi (D-167): quelle del config, le scelte a mano e
+   quelle delle fatture. «Non classificato» no: e' lavoro da fare, non una categoria da mostrare o nascondere. */
+function categorieElenco() {
+  const m = new Map();
+  for (const c of Object.keys(MACRO_MAPPA)) m.set(c, MACRO_MAPPA[c]);
+  for (const x of alberoClassi()) m.set(x.c, x.macro);
+  for (const r of _RIGHE) if (r.categoria && r.categoria !== "Non classificato" && !m.has(r.categoria)) m.set(r.categoria, macroDiCat(r.categoria));
+  const ord = new Map(MACRO_ORDINE.map((x, i) => [x, i]));
+  return [...m.entries()].map(([c, macro]) => ({ c, macro }))
+    .sort((a, b) => ((ord.has(a.macro) ? ord.get(a.macro) : 99) - (ord.has(b.macro) ? ord.get(b.macro) : 99)) || a.c.localeCompare(b.c, "it"));
+}
 
 /* UNA passata sulle righe per l'unita' di misura, rifatta da capo dopo ogni scelta a mano:
    1. si torna ai fatti della fattura (quantita' e unita' di prima della conversione);
@@ -1868,7 +1906,7 @@ function serieMese(nMax) {
   return { ms, labels: ms.map(ymLabel), fatt, mat, cop, fissi: ms.map(() => fissiTot) };
 }
 
-window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
+window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, categorieElenco, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
   range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,

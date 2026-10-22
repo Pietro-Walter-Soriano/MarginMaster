@@ -384,7 +384,7 @@ module.exports = async function gate(req, res) {
    * non disegnare cio' che il server rifiuterebbe: il controllo vero resta nelle API.
    * `<` escapato: un nome con "</script>" non deve poter chiudere il tag. */
   const perApp = JSON.stringify({ utente: sess.utente, nome: sess.nome, livello: sess.livello,
-    fonte: sess.fonte, permessi: sess.permessi, locale: sess.locale, locali: sess.locali }).replace(/</g, "\\u003c");
+    fonte: sess.fonte, permessi: sess.permessi, nascoste: sess.nascoste || [], locale: sess.locale, locali: sess.locali }).replace(/</g, "\\u003c");
   const script = `<script>window.MEDUZA_SESSIONE=${perApp};</script>`;
   /* Titolo della scheda del browser: solo «Gestionale», uguale per tutti i locali (richiesta di Walter, 21/10). */
   html = html.replace(/<title>[^<]*<\/title>/, () => "<title>Gestionale</title>");

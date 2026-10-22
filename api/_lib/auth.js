@@ -200,7 +200,7 @@ async function sessione(req, cfg) {
     let tutti = [{ id: tenant(), nome: tenant() }];
     try { const p0 = DB.pool(); if (p0) { const l = await U.locali(p0); if (l.length) tutti = l.map(x => ({ id: x.id, nome: x.nome })); } }
     catch (e) { /* database giu': locale del deploy */ }
-    return { utente: d.u, nome: d.u, livello: 1, fonte: "env", permessi: P.tutti(), ...scegliLocale(tutti, d.t) };
+    return { utente: d.u, nome: d.u, livello: 1, fonte: "env", permessi: P.tutti(), nascoste: [], ...scegliLocale(tutti, d.t) };
   }
   if (d.s !== "db") return null;
   const p = DB.pool();
@@ -209,6 +209,7 @@ async function sessione(req, cfg) {
   if (!r || !r.attivo || r.sessione !== d.v) return null;
   return { utente: r.username, nome: r.nome, livello: r.livello, fonte: "db", sessione: r.sessione,
     permessi: P.effettivi(r.livello, r.permessi, r.personali),
+    nascoste: P.nascoste(r.livello, r.permessi, r.personali),
     ...scegliLocale(await U.localiConsentiti(p, tenant(), r.username), d.t) };
 }
 
@@ -234,7 +235,7 @@ async function sessioneBot(req) {
   const tgEnv = String(process.env.MEDUZA_BOT_ENV_TG || "");
   const cfg = config(process.env);
   if (tgEnv && tg === tgEnv && !cfg.errore)
-    return { utente: cfg.utente, nome: cfg.utente, livello: 1, fonte: "chat", telegram: tg, permessi: tutti(),
+    return { utente: cfg.utente, nome: cfg.utente, livello: 1, fonte: "chat", telegram: tg, permessi: tutti(), nascoste: [],
       ...scegliLocale(await tuttiILocali(), req.headers["x-mdz-locale"]) };
   const p = DB.pool();
   if (!p) return null;
@@ -242,6 +243,7 @@ async function sessioneBot(req) {
   if (!r || !r.attivo) return null;
   return { utente: r.username, nome: r.nome, livello: r.livello, fonte: "chat", telegram: tg,
     permessi: P.effettivi(r.livello, r.permessi, r.personali),
+    nascoste: P.nascoste(r.livello, r.permessi, r.personali),
     ...scegliLocale(await U.localiConsentiti(p, tenant(), r.username), req.headers["x-mdz-locale"]) };
 }
 

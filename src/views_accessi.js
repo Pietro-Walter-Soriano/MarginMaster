@@ -136,7 +136,7 @@ function contenuto() {
       + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>";
   }
 
-  h += tabellaUtenti(d, io) + formNuovo(d) + matricePermessi(d) + registro() + comeFunziona();
+  h += tabellaUtenti(d, io) + formNuovo(d) + matricePermessi(d) + categoriePerLivello(d) + registro() + comeFunziona();
   return h;
 }
 
@@ -210,7 +210,93 @@ function cellaLocali(u, locali, dis) {
 function valoreLivello(d, livello, id) {
   const L = (d.livelli || {})[livello] || { salvati: {} };
   if (L.salvati && Object.prototype.hasOwnProperty.call(L.salvati, id)) return L.salvati[id] === true;
+  if (id.indexOf(PREF_CAT) === 0) return true;          // una categoria si vede finche' non la si toglie (D-167)
   return !!(d.default && d.default[livello] && d.default[livello][id]);
+}
+
+/* CATEGORIE VISIBILI (D-167). Le righe sono le categorie che esistono (config, scelte a mano, fatture: `M.categorieElenco`)
+   piu' quelle gia' nascoste a qualcuno che non compaiono piu' nei dati, cosi' si possono sempre rimettere. Per macro, con
+   una casella per macro che le accende o le spegne tutte. La stessa tabella serve ai livelli e alla singola persona:
+   ogni colonna ha `col` (2, 3 o p), `valore(categoria)` e gli attributi `attr` delle sue caselle. */
+const PREF_CAT = "cat:";
+function elencoCategorie(d) {
+  const m = new Map();
+  for (const x of (M.categorieElenco ? M.categorieElenco() : [])) m.set(x.c, x.macro);
+  const ord = M.MACRO_ORDINE || [];
+  const extra = o => {
+    for (const k of Object.keys(o || {})) if (k.indexOf(PREF_CAT) === 0 && !m.has(k.slice(PREF_CAT.length))) m.set(k.slice(PREF_CAT.length), "ALTRE");
+  };
+  for (const l of [2, 3]) extra(((d.livelli || {})[l] || {}).salvati);
+  for (const u of d.utenti || []) extra(u.personali);
+  const gruppi = new Map();
+  for (const [c, macro] of m) { if (!gruppi.has(macro)) gruppi.set(macro, []); gruppi.get(macro).push(c); }
+  const pos = k => (ord.indexOf(k) >= 0 ? ord.indexOf(k) : 99);
+  return [...gruppi.entries()].sort((a, b) => pos(a[0]) - pos(b[0]) || a[0].localeCompare(b[0], "it"))
+    .map(([macro, cs]) => ({ macro, cats: cs.sort((a, b) => a.localeCompare(b, "it")) }));
+}
+const senzaTag = t => String(t).replace(/<[^>]*>/g, "");
+function tabellaCategorie(d, colonne, dis) {
+  const G = elencoCategorie(d);
+  if (!G.length) return "<div class='sm' style='color:var(--tx3)'>Nessuna categoria nei dati.</div>";
+  let h = "<div class='tw'><table class='rsp acc-cat'><thead><tr><th>Categoria</th>"
+    + colonne.map(c => "<th style='text-align:center'>" + c.titolo + "</th>").join("") + "</tr></thead><tbody>";
+  for (const g of G) {
+    h += "<tr class='acc-cat-m'><td data-lab=''><b>" + esc(g.macro) + "</b> <span class='sm' style='color:var(--tx3)'>" + g.cats.length
+      + (g.cats.length === 1 ? " categoria" : " categorie") + "</span></td>";
+    for (const c of colonne) {
+      const vis = g.cats.filter(k => c.valore(k)).length;
+      const nome = senzaTag(c.titolo);
+      h += "<td data-lab='" + esc(nome) + "' style='text-align:center'>"
+        + (c.fisso ? "" : "<input type='checkbox' " + c.attr + " data-col='" + c.col + "' data-macro-tutte='" + esc(g.macro) + "'"
+          + (vis === g.cats.length ? " checked" : "") + (vis && vis < g.cats.length ? " data-misto='1'" : "") + dis
+          + " title='Tutte le categorie di " + esc(g.macro) + "' aria-label='Tutte le categorie di " + esc(g.macro) + " — " + esc(nome) + "'>")
+        + "</td>";
+    }
+    h += "</tr>";
+    for (const k of g.cats) {
+      h += "<tr><td data-lab=''>" + esc(k) + "</td>";
+      for (const c of colonne) {
+        const nome = senzaTag(c.titolo);
+        h += "<td data-lab='" + esc(nome) + "' style='text-align:center'>"
+          + "<input type='checkbox' " + c.attr + " data-col='" + c.col + "' data-cat-nome='" + esc(k) + "' data-macro='" + esc(g.macro) + "'"
+          + (c.valore(k) ? " checked" : "") + (c.fisso ? " disabled title='Il livello 1 vede tutto'" : dis)
+          + " aria-label='" + esc(k + " — " + nome) + "'></td>";
+      }
+      h += "</tr>";
+    }
+  }
+  return h + "</tbody></table></div>";
+}
+function categoriePerLivello(d) {
+  const liv = d.livelli || {};
+  const dis = S.occupato ? " disabled" : "";
+  const nasc = l => ((liv[l] || {}).nascoste || []).length;
+  const colonne = [{ col: "1", titolo: "Livello 1", valore: () => true, attr: "", fisso: true }]
+    .concat([2, 3].map(l => ({ col: String(l), titolo: "Livello " + l + (nasc(l) ? " <span class='sm'>(" + nasc(l) + " nascoste)</span>" : ""),
+      valore: k => valoreLivello(d, l, PREF_CAT + k), attr: "data-acc-catliv='" + l + "'" })));
+  return "<div class='sh'>Categorie visibili per livello</div>"
+    + "<div class='sd'>Togli la spunta a una categoria per nasconderla al livello: sparisce da Articoli, Acquisti, Alert, "
+    + "Confronto, Conto economico e Struttura costi, con le sue fatture e i suoi totali. È una maschera di lettura, come "
+    + "i totali per categoria: il livello 1 vede sempre tutto. Per una sola persona: «Permessi» nella sua riga.</div>"
+    + "<div class='card'>" + tabellaCategorie(d, colonne, dis) + "</div>";
+}
+/* la stessa tabella dentro la scheda «Permessi» di una persona: il livello (sola lettura) e lei */
+function categoriePerPersona(d, u) {
+  const dis = S.occupato ? " disabled" : "";
+  const pers = u.personali || {};
+  const colonne = [
+    { col: "l", titolo: "Livello " + u.livello, valore: k => valoreLivello(d, u.livello, PREF_CAT + k), attr: "", fisso: true },
+    { col: "p", titolo: esc(u.nome), attr: "data-acc-catpers='1'",
+      valore: k => (Object.prototype.hasOwnProperty.call(pers, PREF_CAT + k) ? pers[PREF_CAT + k] === true : valoreLivello(d, u.livello, PREF_CAT + k)) }];
+  const nPers = Object.keys(pers).filter(k => k.indexOf(PREF_CAT) === 0).length;
+  const nasc = (u.nascoste || []).length;
+  return "<div style='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0 6px'><b>Categorie visibili</b>"
+    + "<span class='sm' style='color:var(--tx3)'>" + (nasc ? nasc + (nasc === 1 ? " nascosta" : " nascoste") + " a " + esc(u.nome) : "tutte visibili") + "</span>"
+    + "<span style='flex:1'></span>"
+    + (nPers ? "<button class='btn' id='acc-cat-reset'" + dis + ">↺ Categorie come il livello " + u.livello + "</button>" : "") + "</div>"
+    + "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Partono da quelle del livello " + u.livello
+    + ". Una spunta cambiata vale solo per " + esc(u.nome) + "; riportata come il livello, torna a seguirlo.</div>"
+    + tabellaCategorie(d, colonne, dis);
 }
 function schedaPermessi(d) {
   if (!S.perm) return "";
@@ -249,7 +335,7 @@ function schedaPermessi(d) {
         + "<button class='btn' data-acc-pu-reset='" + esc(p.id) + "'" + dis + " title='Torna a seguire il livello'>↺</button>"
         : "<span class='sm' style='color:var(--tx3)'>come il livello</span>") + "</td></tr>";
   }
-  return h + "</tbody></table></div></div>";
+  return h + "</tbody></table></div>" + categoriePerPersona(d, u) + "</div>";
 }
 
 /* Solo per l'account di emergenza: il server manda `password` solo a lui. Nascosta finche'
@@ -440,6 +526,8 @@ function valAudit(v, campo) {
       : esc(v.toLocaleString("it-IT", { maximumFractionDigits: 4 }));
   return esc(String(v));
 }
+/* un campo del registro: il nome italiano, o «Categoria visibile · Pesce» per i permessi `cat:Pesce` (D-167) */
+const nomeCampo = k => (k.indexOf("cat:") === 0 ? "Categoria visibile · " + k.slice(4) : CAMPI_IT[k] || k);
 const vuoto = v => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
 
 /* Minuscolo e senza accenti: «qualita» trova «qualità», «MARIO» trova «Mario». */
@@ -453,7 +541,7 @@ function testoReg(x) {
     x.etichetta, x.chiave];
   const c = x.campi && typeof x.campi === "object" ? x.campi : {};
   for (const k of Object.keys(c)) {
-    parti.push(CAMPI_IT[k] || k);
+    parti.push(nomeCampo(k));
     for (const v of [c[k] && c[k].da, c[k] && c[k].a])
       parti.push(Array.isArray(v) ? v.join(" ") : v === true ? "sì" : v === false ? "no" : v);
   }
@@ -496,7 +584,7 @@ function rigaReg(x) {
   const c = x.campi && typeof x.campi === "object" ? x.campi : {};
   const det = Object.keys(c).map(k => {
     const v = c[k] || {};
-    const lab = "<span style='color:var(--tx3)'>" + esc(CAMPI_IT[k] || k) + "</span> ";
+    const lab = "<span style='color:var(--tx3)'>" + esc(nomeCampo(k)) + "</span> ";
     if (v.da === "***" && v.a === "***") return "<div class='acc-camp'>" + lab + "<span style='color:var(--tx3)'>→</span> <b>cambiata</b></div>";
     const prima = vuoto(v.da) ? "" : " title='Prima: " + esc(Array.isArray(v.da) ? v.da.join(", ") : String(v.da)).slice(0, 400) + "'";
     return "<div class='acc-camp'" + prima + ">" + lab + "<span style='color:var(--tx3)'>→</span> <b>" + valAudit(v.a, k) + "</b></div>";
@@ -868,6 +956,38 @@ function aggancia() {
     if (!Object.keys(m).length) return;
     posta({ azione: "permessi_utente", username: u.username, permessi: m },
       esc(u.nome) + " segue di nuovo tutti i permessi del livello " + u.livello + ".");
+  };
+
+  /* D-167: categorie visibili. La casella di una macro e' «mista» (indeterminata) se solo alcune sue categorie si vedono. */
+  s.querySelectorAll("input[data-misto]").forEach(el => { el.indeterminate = true; });
+  const idCategorie = el => {
+    if (!el.hasAttribute("data-macro-tutte")) return [PREF_CAT + el.dataset.catNome];
+    return [...el.closest("table").querySelectorAll("input[data-cat-nome]")]
+      .filter(x => x.dataset.macro === el.dataset.macroTutte && x.dataset.col === el.dataset.col)
+      .map(x => PREF_CAT + x.dataset.catNome);
+  };
+  const quante = (ids, v) => (ids.length === 1 ? "«" + esc(ids[0].slice(PREF_CAT.length)) + "»" : ids.length + " categorie") + (v ? " visibile" : " nascosta");
+  s.querySelectorAll("input[data-acc-catliv]").forEach(el => el.onchange = () => {
+    const ids = idCategorie(el), l = +el.dataset.accCatliv, v = el.checked, m = {};
+    for (const id of ids) m[id] = v;
+    posta({ azione: "permessi", livello: l, permessi: m }, "Livello " + l + ": " + quante(ids, v) + ".");
+  });
+  s.querySelectorAll("input[data-acc-catpers]").forEach(el => el.onchange = () => {
+    const u = utPerm();
+    if (!u) return;
+    const ids = idCategorie(el), v = el.checked, m = {};
+    for (const id of ids) m[id] = v === valoreLivello(S.dati, u.livello, id) ? null : v;     // uguale al livello = nessuna eccezione
+    posta({ azione: "permessi_utente", username: u.username, permessi: m }, esc(u.nome) + ": " + quante(ids, v) + ".");
+  });
+  const catReset = document.getElementById("acc-cat-reset");
+  if (catReset) catReset.onclick = () => {
+    const u = utPerm();
+    if (!u) return;
+    const m = {};
+    for (const k of Object.keys(u.personali || {})) if (k.indexOf(PREF_CAT) === 0) m[k] = null;
+    if (!Object.keys(m).length) return;
+    posta({ azione: "permessi_utente", username: u.username, permessi: m },
+      esc(u.nome) + ": le categorie tornano come il livello " + u.livello + ".");
   };
 
   s.querySelectorAll("[data-acc-perm]").forEach(el => el.onchange = () => {

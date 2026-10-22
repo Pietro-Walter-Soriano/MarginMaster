@@ -67,6 +67,18 @@ const CATALOGO = [
 const IDS = new Set(CATALOGO.map(p => p.id));
 const LIVELLI_STAFF = [2, 3];
 
+/* CATEGORIE VISIBILI (D-167). Oltre ai permessi del catalogo, un livello e una persona possono NASCONDERE
+ * singole categorie merceologiche (Pesce, Bevande, ...). Stanno nelle stesse tabelle (`permesso_livello`,
+ * `permesso_utente`) con l'id «cat:<nome>» e `concesso` = la categoria si vede: nessuna riga vale «si vede»,
+ * quindi una categoria nuova e' visibile a tutti finche' il dirigente non la toglie, e nessuna tabella nuova
+ * (niente handoff verso il Pi). Come i totali per categoria (D-129) e' una MASCHERA DI LETTURA, non un segreto:
+ * il payload resta uno solo (vedi la nota sui contabili qui sopra) e la maschera la applica il browser. */
+const PREFISSO_CAT = "cat:";
+const nomeCategoriaOk = n => typeof n === "string" && n.length >= 1 && n.length <= 120 && n.trim() === n && !/[\r\n\t]/.test(n);
+/** Un id di permesso valido: uno del catalogo, o «cat:<nome>». */
+const validoId = id => IDS.has(id) || (typeof id === "string" && id.startsWith(PREFISSO_CAT) && nomeCategoriaOk(id.slice(PREFISSO_CAT.length)));
+const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
+
 /* Default decisi il 29/09 (D-072): il LV2 e' chi lavora in ufficio/sala e legge i numeri,
  * ma i benchmark — che cambiano gli alert per tutti — restano al dirigente. Il LV3 e' la
  * cucina: tracciabilita' completa, niente contabilita'. I preventivi (D-108) vanno con chi fa
@@ -107,9 +119,30 @@ function effettivi(livello, salvati, personali) {
   return out;
 }
 
+/** Il valore che un livello ha quando non c'e' una riga: il default del catalogo, e «si vede» per le categorie. */
+function predefinito(livello, id) {
+  if (eCategoria(id)) return true;
+  return !!(DEFAULT[livello] && DEFAULT[livello][id]);
+}
+
+/** I nomi delle categorie che questa persona NON vede: la sua riga vince su quella del livello, che vince sul
+ *  «si vede» di partenza. Il livello 1 le vede tutte. Id sconosciuti o malformati si ignorano. */
+function nascoste(livello, salvati, personali) {
+  if (livello === 1 || !DEFAULT[livello]) return [];
+  const chiavi = new Set();
+  for (const o of [salvati, personali]) if (o && typeof o === "object") for (const k of Object.keys(o)) if (validoId(k) && eCategoria(k)) chiavi.add(k);
+  const out = [];
+  for (const k of chiavi) {
+    const v = ha(personali, k) ? personali[k] : ha(salvati, k) ? salvati[k] : true;
+    if (v === false) out.push(k.slice(PREFISSO_CAT.length));
+  }
+  return out.sort((a, b) => a.localeCompare(b, "it"));
+}
+
 /** La sessione puo' `permesso`? Una sessione senza permessi non puo' niente. */
 function puo(sess, permesso) {
   return !!(sess && sess.permessi && sess.permessi[permesso] === true);
 }
 
-module.exports = { CATALOGO, IDS, LIVELLI_STAFF, DEFAULT, tutti, effettivi, puo };
+module.exports = { CATALOGO, IDS, LIVELLI_STAFF, DEFAULT, PREFISSO_CAT, validoId, eCategoria, predefinito, nascoste,
+  tutti, effettivi, puo };

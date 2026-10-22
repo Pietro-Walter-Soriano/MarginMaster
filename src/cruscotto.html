@@ -911,6 +911,19 @@ input.rb-inp[type=text]{width:80px;padding:3px 6px;border:1px solid var(--brd,#e
   font-size:13.5px;text-align:right;background:var(--panel,#0d1117);color:var(--tx)}
 .p.rb-st{margin-left:4px;font-size:12.5px}
 .rb-nome{cursor:pointer;text-decoration:underline dotted var(--tx2);text-underline-offset:3px}
+/* D-167: tabella «Categorie visibili» di Accessi: la riga della macro e' una testata, le categorie stanno sotto */
+table.acc-cat tr.acc-cat-m>td{background:var(--panel2);border-top:1px solid var(--line)}
+table.acc-cat td:first-child{text-align:left}
+/* D-167: selezione multipla in Articoli. La casella e' piccola e sta davanti al nome; la barra con le tendine e' ferma in
+   basso (fixed, sotto la scheda dell'articolo che e' a 9000) e compare solo con qualcosa di spuntato. */
+input.ms-chk{width:16px;height:16px;margin:0 6px 0 0;vertical-align:-2px;accent-color:var(--acc);cursor:pointer}
+tr.ms-on>td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.ms-barra{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:8000;width:min(860px,calc(100% - 24px));box-sizing:border-box;
+  padding:10px 14px;border-radius:12px;border:1px solid var(--acc);background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.ms-barra[hidden],.ms-pan[hidden]{display:none}
+.ms-r1{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.ms-pan{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);max-height:50vh;overflow-y:auto}
+@media(max-width:640px){.ms-barra{bottom:0;width:100%;border-radius:12px 12px 0 0}}
 /* D-114: come si conta il cibo (scheda dell'articolo e «Peso da scegliere») */
 .pk{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .pk-h{font-size:12.5px;font-weight:600;color:var(--tx2);letter-spacing:.04em;margin-bottom:2px}

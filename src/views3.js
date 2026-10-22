@@ -75,6 +75,7 @@ V.referenze = function () {
       agganciaFisarmonica(merceoCard);
       agganciaGrafici(merceoCard);
       agganciaBaseInputs(merceoCard);
+      agganciaSelezione(merceoCard, mb.indice);
       agganciaZone(merceoCard, mb.coppieZona);
       agganciaUnita(merceoCard, mb.coppieUnita);
       agganciaPesoLista(merceoCard, mb.coppiePk);
@@ -84,6 +85,159 @@ V.referenze = function () {
     }
   }};
 };
+
+/* ======================================== SELEZIONE MULTIPLA: PIU' ARTICOLI IN UN'ALTRA CATEGORIA (D-167) */
+/* Richiesta del cliente (22/10): «gli articoli da cambiare di categoria devono potersi selezionare con un flag e il cambio
+   si fa una volta sola». Una casella su ogni articolo (e una in cima a ogni tabella: tutti quelli che si vedono) e, appena
+   ce n'e' uno spuntato, una barra in basso con le stesse tre tendine dello «Sposta» della scheda. Il salvataggio e' lo
+   stesso (`classi_man` di /api/prezzi_base, stesso permesso): per ogni articolo spuntato partono tutte le sue coppie
+   descrizione + fornitore, in blocchi da MS_BLOCCO per restare nei tempi di una funzione.
+   Si sposta SOLO cio' che si vede: un articolo spuntato e poi nascosto dal filtro (fornitore, categoria) resta dov'e', e la
+   barra dice quanti sono. La selezione sopravvive al ridisegno (cambio periodo) finche' gli articoli ci sono ancora. */
+const MS_SEL = new Set();        // «nome|fornitore|unita» degli articoli spuntati
+const MS_BLOCCO = 40;
+let _msMsg = null;               // l'esito dell'ultimo spostamento, mostrato dalla barra dopo il ridisegno
+let _msTimer = 0;
+const msOn = () => PUO_BASE && window.CLASSI_MAN_OK !== false;
+function msBarraHtml() {
+  if (!msOn()) return "";
+  return "<div class='ms-barra' data-ms hidden role='region' aria-label='Articoli selezionati'>"
+    + "<div class='ms-r1'><b data-ms-n></b><span class='p sm' data-ms-nasc></span><span style='flex:1'></span>"
+    + "<button type='button' class='sa-btn on' data-ms-apri>📂 Sposta in un’altra categoria…</button>"
+    + "<button type='button' class='sa-btn' data-ms-no>Deseleziona</button></div>"
+    + "<div class='ms-pan' data-ms-pan hidden>" + tendineHtml()
+    + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
+    + "<button type='button' class='sa-btn on' data-ms-ok>Sposta</button>"
+    + "<button type='button' class='sa-btn' data-ms-chiudi>Annulla</button>"
+    + "<span class='p sm' data-ms-st></span></div>"
+    + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questi articoli, anche quelle che arriveranno, "
+    + "per tutti i dispositivi.</div></div></div>";
+}
+function agganciaSelezione(card, indice) {
+  const barra = card.querySelector("[data-ms]");
+  if (!barra) { MS_SEL.clear(); return; }
+  const q = s => barra.querySelector(s);
+  const pan = q("[data-ms-pan]"), st = q("[data-ms-st]");
+  let T = null;
+  const tutte = () => Array.from(card.querySelectorAll("input[data-sel-k]"));
+  const aperta = el => { for (let p = el.parentElement; p && p !== card; p = p.parentElement) if (p.tagName === "DETAILS" && !p.open) return false; return true; };
+  const visibile = tr => {
+    for (let p = tr; p && p !== card; p = p.parentElement) if (p.hidden || (p.style && p.style.display === "none")) return false;
+    return true;
+  };
+  /* ripristino dopo un ridisegno: gli articoli ancora presenti restano spuntati, gli altri escono dalla selezione */
+  const presenti = new Set();
+  for (const c of tutte()) {
+    presenti.add(c.dataset.selK);
+    if (MS_SEL.has(c.dataset.selK)) { c.checked = true; c.closest("tr").classList.add("ms-on"); }
+  }
+  for (const k of [...MS_SEL]) if (!presenti.has(k)) MS_SEL.delete(k);
+
+  function aggiorna() {
+    const sp = Array.from(card.querySelectorAll("input[data-sel-k]:checked")).map(c => ({ c, tr: c.closest("tr") }));
+    const vis = sp.filter(r => visibile(r.tr));
+    const nasc = sp.length - vis.length;
+    const n = q("[data-ms-n]");
+    barra.hidden = !(sp.length || _msMsg);
+    n.textContent = _msMsg || (vis.length === 1 ? "1 articolo selezionato" : vis.length + " articoli selezionati");
+    q("[data-ms-nasc]").textContent = nasc ? "(altri " + nasc + " sono nascosti dal filtro e non vengono spostati)" : "";
+    q("[data-ms-apri]").hidden = q("[data-ms-no]").hidden = !sp.length;
+    q("[data-ms-apri]").disabled = !vis.length;
+    if (!sp.length) pan.hidden = true;
+    card.querySelectorAll("input[data-sel-tutti]").forEach(h => {
+      if (!aperta(h)) return;                 // le tabelle chiuse non si vedono: il loro conto si rifa' quando si aprono
+      const righe = Array.from(h.closest("table").querySelectorAll("tbody input[data-sel-k]")).filter(c => visibile(c.closest("tr")));
+      const k = righe.filter(c => c.checked).length;
+      h.checked = righe.length > 0 && k === righe.length;
+      h.indeterminate = k > 0 && k < righe.length;
+    });
+  }
+  const segna = (c, v) => {
+    c.checked = v;
+    c.closest("tr").classList.toggle("ms-on", v);
+    if (v) MS_SEL.add(c.dataset.selK); else MS_SEL.delete(c.dataset.selK);
+  };
+  card.addEventListener("change", function (e) {
+    const t = e.target;
+    if (!t || !t.matches) return;
+    if (t.matches("input[data-sel-k]")) { _msMsg = null; segna(t, t.checked); aggiorna(); }
+    else if (t.matches("input[data-sel-tutti]")) {
+      _msMsg = null;
+      for (const c of t.closest("table").querySelectorAll("tbody input[data-sel-k]")) if (visibile(c.closest("tr"))) segna(c, t.checked);
+      aggiorna();
+    }
+  });
+  /* i filtri (fornitore, categoria, ricerca) cambiano cio' che si vede: il conto si rifa' dopo di loro */
+  let t0 = 0;
+  const rifai = () => { clearTimeout(t0); t0 = setTimeout(aggiorna, 0); };
+  ["toggle", "input", "click"].forEach(ev => card.addEventListener(ev, rifai, true));
+
+  q("[data-ms-apri]").onclick = function () {
+    pan.hidden = !pan.hidden;
+    if (!pan.hidden) { if (!T) T = agganciaTendine(pan, null); T.fuoco(); }
+  };
+  q("[data-ms-chiudi]").onclick = function () { pan.hidden = true; };
+  q("[data-ms-no]").onclick = function () { for (const c of tutte()) if (c.checked) segna(c, false); aggiorna(); };
+
+  q("[data-ms-ok]").onclick = function () {
+    if (!T) return;
+    const v = T.leggi();
+    if (v.errore) { st.textContent = "⚠ " + v.errore; return; }
+    const scelti = tutte().filter(c => c.checked && visibile(c.closest("tr"))).map(c => indice[+c.closest("tr").dataset.i]).filter(Boolean);
+    const coppie = [], viste = new Set();
+    for (const x of scelti) for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) {
+      const k = M.urChiave(d, f);
+      if (!viste.has(k)) { viste.add(k); coppie.push({ descrizione: d, fornitore: f, k, art: x }); }
+    }
+    if (!coppie.length) { st.textContent = "⚠ nessuna fattura di questi articoli nel periodo"; return; }
+    const dove = v.c + " › " + v.s + (v.g ? " › " + v.g : "");
+    barra.querySelectorAll("button,select,input").forEach(e => { e.disabled = true; });
+    st.textContent = "salvo…";
+    const scritti = [];
+    const fatte = new Set();
+    let da = 0;
+    const passo = function () {
+      if (da >= coppie.length) return Promise.resolve();
+      const blocco = coppie.slice(da, da + MS_BLOCCO);
+      st.textContent = "salvo… " + da + " su " + coppie.length;
+      return fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ classi_man: blocco.map(c => ({ descrizione: c.descrizione, fornitore: c.fornitore,
+          categoria: v.c, sottocategoria: v.s, gruppo: v.g, macro: v.macro })) }) })
+        .then(function (r) {
+          if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+          return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+        }).then(function (e) {
+          if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
+          for (const s of e.j.scritto) scritti.push(s);
+          for (const c of blocco) fatte.add(c.k);
+          da += MS_BLOCCO;
+          return passo();
+        });
+    };
+    const esito = function (errore) {
+      if (scritti.length) M.classiManualiScritte(scritti);
+      /* un articolo e' spostato solo se lo sono tutte le sue coppie */
+      const interi = new Set(scelti.filter(x => Object.entries(x.descForn || {}).every(([f, ds]) => ds.every(d => fatte.has(M.urChiave(d, f))))));
+      const nOk = interi.size;
+      for (const c of tutte()) {
+        const x = indice[+c.closest("tr").dataset.i];
+        if (x && interi.has(x)) MS_SEL.delete(c.dataset.selK);
+      }
+      _msMsg = errore
+        ? "⚠ spostati " + nOk + " articoli su " + scelti.length + " in " + dove + ": " + errore + ". Gli altri restano selezionati."
+        : "✓ " + (nOk === 1 ? "1 articolo spostato" : nOk + " articoli spostati") + " in " + dove;
+      clearTimeout(_msTimer);
+      _msTimer = setTimeout(function () { _msMsg = null; const b = document.querySelector("[data-ms]"); if (b && !document.querySelector("input[data-sel-k]:checked")) b.hidden = true; }, 9000);
+      if (scritti.length) window.MEDUZA_RENDER();
+      else {
+        barra.querySelectorAll("button,select,input").forEach(e => { e.disabled = false; });
+        st.textContent = "⚠ non salvato: " + errore;
+      }
+    };
+    passo().then(function () { esito(null); }, function (err) { esito(err && err.message ? err.message : "errore"); });
+  };
+  aggiorna();
+}
 
 /* ======================================== ZONA ASSEGNATA A MANO (D-090, D-102) */
 /* Una tendina accanto al nome di ogni articolo di «Categoria non riconosciuta» (e di quelli gia'
@@ -719,7 +873,8 @@ function merceoBlock(r) {
     + "<button id='" + catId + "-clr' type='button' hidden title='Togli la categoria scelta' aria-label='Togli la categoria scelta'"
     + " style='font:inherit;border:none;background:none;color:var(--tx2);cursor:pointer;padding:4px 6px;font-size:15.5px'>\u2715</button>"
     + "</div>"
-    + "</div></div>";
+    + "</div></div>"
+    + msBarraHtml();
   /* Modale dettaglio prodotto: overlay fisso a tutto schermo. FUORI dalla sezione (30/09): il
      contenuto di un <details> chiuso non si disegna, overlay fisso compreso, e un'apertura
      da fuori sembrerebbe un clic andato a vuoto. */
@@ -1412,24 +1567,30 @@ function breadcrumb(x) {
 const SP_NUOVA = "__nuova__", SP_NESSUNO = "__nessuno__";
 const _spSel = "font:inherit;font-size:13.5px;padding:4px 6px;border-radius:5px;border:1px solid var(--line);"
   + "background:var(--sa-bg);color:var(--tx);max-width:100%";
+/* Le tre tendine a cascata (categoria › sottocategoria › gruppo, ognuna con «➕ Nuova…»): le usa lo «Sposta» della scheda
+   di un articolo e la barra della selezione multipla (D-167). Gli attributi `data-sp-*` si cercano dentro il riquadro che le
+   contiene, quindi due riquadri nella stessa pagina non si disturbano. */
+function tendineHtml() {
+  const campo = (id, ph) => "<input type='text' data-sp-" + id + " maxlength='120' placeholder='" + escA(ph) + "' hidden"
+    + " style='" + _spSel + ";min-width:180px'>";
+  const etich = t => "<span style='font-size:11px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
+  return "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>"
+    + "<label>" + etich("CATEGORIA") + "<select data-sp-cat style='" + _spSel + "'></select> " + campo("cat-n", "nome della categoria nuova")
+    + " <select data-sp-macro hidden style='" + _spSel + "' title='La macro della categoria nuova'></select></label>"
+    + "<label>" + etich("SOTTOCATEGORIA") + "<select data-sp-sub style='" + _spSel + "'></select> " + campo("sub-n", "nome della sottocategoria nuova") + "</label>"
+    + "<label>" + etich("GRUPPO") + "<select data-sp-grp style='" + _spSel + "'></select> " + campo("grp-n", "nome del gruppo nuovo") + "</label>"
+    + "</div>";
+}
 function spostaHtml(x, cl) {
   if (!cl) return "";
   const ora = cl.ora, auto = cl.auto;
   const via = (c, s, g) => esc(c) + " › " + esc(s) + (g ? " › " + esc(g) : "");
-  const campo = (id, ph) => "<input type='text' data-sp-" + id + " maxlength='120' placeholder='" + escA(ph) + "' hidden"
-    + " style='" + _spSel + ";min-width:180px'>";
-  const etich = t => "<span style='font-size:11px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
   return "<div class='sa-sp' data-sp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
     + "<div style='font-size:13.5px;margin-bottom:8px'><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
     + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
     + "</div>"
-    + "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>"
-    + "<label>" + etich("CATEGORIA") + "<select data-sp-cat style='" + _spSel + "'></select> " + campo("cat-n", "nome della categoria nuova")
-    + " <select data-sp-macro hidden style='" + _spSel + "' title='La macro della categoria nuova'></select></label>"
-    + "<label>" + etich("SOTTOCATEGORIA") + "<select data-sp-sub style='" + _spSel + "'></select> " + campo("sub-n", "nome della sottocategoria nuova") + "</label>"
-    + "<label>" + etich("GRUPPO") + "<select data-sp-grp style='" + _spSel + "'></select> " + campo("grp-n", "nome del gruppo nuovo") + "</label>"
-    + "</div>"
+    + tendineHtml()
     + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
     + "<button type='button' class='sa-btn on' data-sp-ok>Sposta</button>"
     + (cl.man ? "<button type='button' class='sa-btn' data-sp-auto>Torna all'automatica</button>" : "")
@@ -1438,32 +1599,39 @@ function spostaHtml(x, cl) {
     + "<div class='p sm' style='margin-top:6px'>Vale per le " + "fatture di questo prodotto, anche quelle che arriveranno, "
     + "per tutti i dispositivi.</div></div>";
 }
-function agganciaSposta(K, x, cl, apri) {
-  const box = K.inner.querySelector("[data-sp]");
-  const btn = K.inner.querySelector("[data-sp-apri]");
-  if (!box || !btn || !cl) return;
+/* Dà vita alle tendine di `box`. `ora` = { c, s, g } da cui partire, oppure null (selezione multipla: nessun punto di
+   partenza, la categoria va scelta). `leggi()` valida la scelta e la restituisce; l'errore e' gia' una frase. */
+function agganciaTendine(box, ora) {
   const q = s => box.querySelector(s);
   const sCat = q("[data-sp-cat]"), sSub = q("[data-sp-sub]"), sGrp = q("[data-sp-grp]"), sMac = q("[data-sp-macro]");
-  const iCat = q("[data-sp-cat-n]"), iSub = q("[data-sp-sub-n]"), iGrp = q("[data-sp-grp-n]"), st = q("[data-sp-st]");
+  const iCat = q("[data-sp-cat-n]"), iSub = q("[data-sp-sub-n]"), iGrp = q("[data-sp-grp-n]");
   const A = M.alberoClassi();
   const opt = (v, t, sel) => "<option value='" + escA(v) + "'" + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
   /* le categorie per macro, nell'ordine delle macro */
   const perM = new Map();
   for (const c of A) { if (!perM.has(c.macro)) perM.set(c.macro, []); perM.get(c.macro).push(c); }
-  sCat.innerHTML = [...perM.entries()].map(([m, cs]) => "<optgroup label='" + escA((M.emoMacro(m) ? M.emoMacro(m) + " " : "") + m) + "'>"
-    + cs.map(c => opt(c.c, (M.emoCat(c.c) ? M.emoCat(c.c) + " " : "") + c.c, c.c === cl.ora.c)).join("") + "</optgroup>").join("")
+  sCat.innerHTML = (ora ? "" : opt("", "— scegli la categoria —", true))
+    + [...perM.entries()].map(([m, cs]) => "<optgroup label='" + escA((M.emoMacro(m) ? M.emoMacro(m) + " " : "") + m) + "'>"
+      + cs.map(c => opt(c.c, (M.emoCat(c.c) ? M.emoCat(c.c) + " " : "") + c.c, !!ora && c.c === ora.c)).join("") + "</optgroup>").join("")
     + opt(SP_NUOVA, "➕ Nuova categoria…");
-  sMac.innerHTML = (M.MACRO_ORDINE || []).filter(m => m !== M.MACRO_NC).map(m => opt(m, m, m === M.macroDiCat(cl.ora.c))).join("");
+  sMac.innerHTML = (M.MACRO_ORDINE || []).filter(m => m !== M.MACRO_NC).map(m => opt(m, m, !!ora && m === M.macroDiCat(ora.c))).join("");
   const nodo = c => A.find(y => y.c === c) || null;
   const mostra = (i, si) => { i.hidden = !si; if (si) i.focus(); };
+  const senzaCat = () => sCat.value === "";
   function subs(scelta) {
+    if (senzaCat()) {
+      sSub.innerHTML = opt("", "— prima la categoria —", true);
+      mostra(iSub, false);
+      return grp(null);
+    }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
     sSub.innerHTML = (c ? c.subs.map(s => opt(s.s, (M.emoSub(s.s) ? M.emoSub(s.s) + " " : "") + s.s, s.s === scelta)).join("") : "")
       + opt(SP_NUOVA, "➕ Nuova sottocategoria…", !c);
     mostra(iSub, sSub.value === SP_NUOVA);
-    grp(scelta === cl.ora.s ? cl.ora.g : null);
+    grp(ora && scelta === ora.s ? ora.g : null);
   }
   function grp(scelta) {
+    if (senzaCat()) { sGrp.innerHTML = opt("", "—", true); mostra(iGrp, false); return; }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
     const s = c && sSub.value !== SP_NUOVA ? c.subs.find(y => y.s === sSub.value) : null;
     const gg = s ? s.gruppi : [];
@@ -1476,16 +1644,37 @@ function agganciaSposta(K, x, cl, apri) {
   sCat.onchange = function () {
     const nuova = sCat.value === SP_NUOVA;
     mostra(iCat, nuova); sMac.hidden = !nuova;
-    subs(nuova ? null : sCat.value === cl.ora.c ? cl.ora.s : null);
+    subs(nuova || senzaCat() ? null : ora && sCat.value === ora.c ? ora.s : null);
   };
   sSub.onchange = function () { mostra(iSub, sSub.value === SP_NUOVA); grp(null); };
   sGrp.onchange = function () { mostra(iGrp, sGrp.value === SP_NUOVA); };
-  subs(cl.ora.s);
-  btn.onclick = function () { box.hidden = !box.hidden; if (!box.hidden) sCat.focus(); };
+  subs(ora ? ora.s : null);
+  const pulito = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  return {
+    fuoco: () => sCat.focus(),
+    leggi: function () {
+      if (senzaCat()) return { errore: "scegli la categoria" };
+      const nC = sCat.value === SP_NUOVA, nS = sSub.value === SP_NUOVA, nG = sGrp.value === SP_NUOVA;
+      const c = nC ? pulito(iCat.value) : sCat.value, s = nS ? pulito(iSub.value) : sSub.value;
+      const g = nG ? pulito(iGrp.value) : sGrp.value === SP_NESSUNO ? null : sGrp.value;
+      if (!c || !s || (nG && !g)) return { errore: "scrivi il nome di " + (!c ? "categoria" : !s ? "sottocategoria" : "gruppo") };
+      if ([c, s, g].some(v => v && v.length > 120)) return { errore: "al massimo 120 caratteri" };
+      if (/^non classificat/i.test(c)) return { errore: "«Non classificato» non è una destinazione" };
+      return { c, s, g, macro: nC ? sMac.value : M.macroDiCat(c) };
+    },
+  };
+}
+function agganciaSposta(K, x, cl, apri) {
+  const box = K.inner.querySelector("[data-sp]");
+  const btn = K.inner.querySelector("[data-sp-apri]");
+  if (!box || !btn || !cl) return;
+  const q = s => box.querySelector(s);
+  const st = q("[data-sp-st]");
+  const T = agganciaTendine(box, cl.ora);
+  btn.onclick = function () { box.hidden = !box.hidden; if (!box.hidden) T.fuoco(); };
   q("[data-sp-no]").onclick = function () { box.hidden = true; };
   const coppie = [];
   for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) coppie.push({ descrizione: d, fornitore: f });
-  const pulito = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
   function manda(corpo, fatto) {
     if (!PUO_BASE) { st.textContent = "sola lettura per il tuo livello"; return; }
     if (!coppie.length) { st.textContent = "⚠ nessuna fattura di questo prodotto nel periodo"; return; }
@@ -1507,15 +1696,11 @@ function agganciaSposta(K, x, cl, apri) {
       });
   }
   q("[data-sp-ok]").onclick = function () {
-    const nC = sCat.value === SP_NUOVA, nS = sSub.value === SP_NUOVA, nG = sGrp.value === SP_NUOVA;
-    const c = nC ? pulito(iCat.value) : sCat.value, s = nS ? pulito(iSub.value) : sSub.value;
-    const g = nG ? pulito(iGrp.value) : sGrp.value === SP_NESSUNO ? null : sGrp.value;
-    if (!c || !s || (nG && !g)) { st.textContent = "⚠ scrivi il nome di " + (!c ? "categoria" : !s ? "sottocategoria" : "gruppo"); return; }
-    if ([c, s, g].some(v => v && v.length > 120)) { st.textContent = "⚠ al massimo 120 caratteri"; return; }
-    if (/^non classificat/i.test(c)) { st.textContent = "⚠ «Non classificato» non è una destinazione"; return; }
-    if (c === cl.ora.c && s === cl.ora.s && g === cl.ora.g) { st.textContent = "è già qui"; return; }
-    manda({ categoria: c, sottocategoria: s, gruppo: g, macro: nC ? sMac.value : M.macroDiCat(c) },
-      "✓ spostato in " + c + " › " + s + (g ? " › " + g : ""));
+    const v = T.leggi();
+    if (v.errore) { st.textContent = "⚠ " + v.errore; return; }
+    if (v.c === cl.ora.c && v.s === cl.ora.s && v.g === cl.ora.g) { st.textContent = "è già qui"; return; }
+    manda({ categoria: v.c, sottocategoria: v.s, gruppo: v.g, macro: v.macro },
+      "✓ spostato in " + v.c + " › " + v.s + (v.g ? " › " + v.g : ""));
   };
   const bAuto = q("[data-sp-auto]");
   if (bAuto) bAuto.onclick = function () { manda({ categoria: null }, "✓ tornato nella classificazione automatica"); };
@@ -2586,7 +2771,9 @@ function refTbl(refs, zc) {
         + " data-sort-spesa='" + (x.tot || 0) + "'"
         + (x._i != null ? " data-i='" + x._i + "'" : ""),
       c: [
-        "<span data-ref-k='" + esc(k) + "' class='rb-nome' title='Clicca per i dettagli'>"
+        (msOn() ? "<input type='checkbox' class='ms-chk' data-sel-k='" + esc(k) + "' aria-label='Seleziona " + escA(x.k)
+          + "' title='Seleziona per spostare più articoli insieme'> " : "")
+        + "<span data-ref-k='" + esc(k) + "' class='rb-nome' title='Clicca per i dettagli'>"
         + esc(x.k) + "</span>" + selZona(x, zc),
         forn ? "<span class='p' style='font-size:13.5px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",
@@ -2595,7 +2782,9 @@ function refTbl(refs, zc) {
     };
   });
   /* D-155: la freccia accanto a \u00abArticolo\u00bb sceglie l'ordine (per spesa o alfabetico): la apre agganciaOrdine */
-  return tbl(["<button type='button' class='mt-ord' data-merc-ord aria-haspopup='true' title='Scegli l\u2019ordine: per spesa o alfabetico'>Articolo</button>",
+  return tbl([(msOn() ? "<input type='checkbox' class='ms-chk' data-sel-tutti aria-label='Seleziona tutti gli articoli di questa tabella'"
+      + " title='Seleziona tutti gli articoli di questa tabella (quelli che si vedono)'> " : "")
+    + "<button type='button' class='mt-ord' data-merc-ord aria-haspopup='true' title='Scegli l\u2019ordine: per spesa o alfabetico'>Articolo</button>",
     "Fornitore", "Benchmark \u20ac"], rows);
 }
 

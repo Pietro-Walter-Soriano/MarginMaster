@@ -682,7 +682,9 @@ if (!SENZA_CONTABILI && D.meta.fonte !== "aruba") {
   const salto = !vecchi && g && v && new Date(v) - new Date(g) > 36e5;
   if (quandoDati && !conBt) corpo += "<p>Aggiornati il " + bt
     + (salto ? "<br>ultimo controllo " + esc(M.dtIT(String(v))) + ", senza fatture nuove" : "") + "</p>";
-  corpo += "<p>" + num(D.acquisti.length) + " fatture · " + eur(cp.spesa_totale) + " acquisti</p>";
+  /* D-167: con categorie nascoste il totale di tutto l'archivio le rivelerebbe: si somma quello che si vede */
+  corpo += "<p>" + num(D.acquisti.length) + " fatture · "
+    + eur(M.NASCOSTE && M.NASCOSTE.size ? M.sum(D.acquisti, f => f.totale) : cp.spesa_totale) + " acquisti</p>";
   const ok = !vecchi && !scarti;
   const titolo = ok ? "Dati aggiornati" : testa.charAt(0) + testa.slice(1).toLowerCase();
   const icona = ok ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>';

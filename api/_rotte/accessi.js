@@ -6,6 +6,7 @@
  *        telegram_id: il codice numerico Telegram per il bot (D-147); "" lo toglie.
  *   POST {azione:"password", username, password}
  *   POST {azione:"permessi", livello, permessi:{id: bool}}
+ *        `id` = un permesso del catalogo, oppure «cat:<categoria>» (D-167): true = la categoria si vede, false = nascosta.
  *   POST {azione:"permessi_utente", username, permessi:{id: bool|null}}
  *        eccezioni di una persona sopra il suo livello (D-148); null = torna a seguire il livello.
  * Ogni POST risponde con lo stato riletto dal database, non con cio' che il browser ha
@@ -50,16 +51,19 @@ async function stato(p, tenant, io, cfg) {
   for (const l of P.LIVELLI_STAFF) livelli[l] = { salvati: {}, dettagli: {} };
   for (const r of righe) {
     const l = livelli[r.livello];
-    if (!l || !P.IDS.has(r.permesso)) continue;
+    if (!l || !P.validoId(r.permesso)) continue;
     l.salvati[r.permesso] = r.concesso;
     l.dettagli[r.permesso] = { aggiornato: r.aggiornato, da: r.aggiornato_da };
   }
-  for (const l of P.LIVELLI_STAFF) livelli[l].effettivi = P.effettivi(l, livelli[l].salvati);
+  for (const l of P.LIVELLI_STAFF) {
+    livelli[l].effettivi = P.effettivi(l, livelli[l].salvati);
+    livelli[l].nascoste = P.nascoste(l, livelli[l].salvati);     // categorie che il livello non vede (D-167)
+  }
   /* Le eccezioni personali (D-148) e i permessi che ne risultano, persona per persona: il
      pannello mostra cosa vale DAVVERO per ciascuno, non solo cosa e' stato spuntato. */
   const pers = new Map();
   for (const r of await U.righePermessiUtente(p, tenant)) {
-    if (!P.IDS.has(r.permesso)) continue;
+    if (!P.validoId(r.permesso)) continue;
     if (!pers.has(r.username)) pers.set(r.username, { salvati: {}, dettagli: {} });
     const x = pers.get(r.username);
     x.salvati[r.permesso] = r.concesso;
@@ -70,6 +74,7 @@ async function stato(p, tenant, io, cfg) {
     u.personali = x.salvati;
     u.personali_dettagli = x.dettagli;
     u.effettivi = P.effettivi(u.livello, livelli[u.livello] ? livelli[u.livello].salvati : {}, x.salvati);
+    u.nascoste = P.nascoste(u.livello, livelli[u.livello] ? livelli[u.livello].salvati : {}, x.salvati);
   }
   /* Accesso per locale (D-165): i locali che esistono e, per ogni persona, quelli consentiti (default: tutti;
      si salva solo l'eccezione «no»). */
@@ -248,7 +253,7 @@ module.exports = async function accessi(req, res) {
       if (!m || typeof m !== "object" || Array.isArray(m) || !Object.keys(m).length)
         return male(400, "permessi: oggetto {permesso: true|false}");
       for (const [k, v] of Object.entries(m)) {
-        if (!P.IDS.has(k)) return male(400, `permesso sconosciuto: ${k}`);
+        if (!P.validoId(k)) return male(400, `permesso sconosciuto: ${k}`);
         if (typeof v !== "boolean") return male(400, `valore non valido per ${k}`);
       }
       await DB.transazione(p, async cli => {
@@ -262,7 +267,7 @@ module.exports = async function accessi(req, res) {
         for (const [k, v] of Object.entries(m)) {
           await U.impostaPermesso(cli, tenant, d.livello, k, v, chi);
           const prima = Object.prototype.hasOwnProperty.call(era, k) ? era[k]
-            : !!(P.DEFAULT[d.livello] && P.DEFAULT[d.livello][k]);
+            : P.predefinito(d.livello, k);
           if (prima !== v) diff[k] = { da: prima, a: v };
         }
         if (Object.keys(diff).length)
@@ -276,7 +281,7 @@ module.exports = async function accessi(req, res) {
       if (!m || typeof m !== "object" || Array.isArray(m) || !Object.keys(m).length)
         return male(400, "permessi: oggetto {permesso: true|false|null}");
       for (const [k, v] of Object.entries(m)) {
-        if (!P.IDS.has(k)) return male(400, `permesso sconosciuto: ${k}`);
+        if (!P.validoId(k)) return male(400, `permesso sconosciuto: ${k}`);
         if (v !== null && typeof v !== "boolean") return male(400, `valore non valido per ${k}`);
       }
       await DB.transazione(p, async cli => {

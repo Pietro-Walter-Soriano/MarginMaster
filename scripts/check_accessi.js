@@ -634,6 +634,36 @@ async function modoLocale() {
     ok(erroreU(await permU(AN, "cuoco", { contabili: true }), 403), "un LV2 non tocca i permessi personali");
     ok(!MEM.permU.size, "...e nessuna di quelle richieste ha scritto qualcosa");
 
+    /* ============================================ 7c. categorie visibili per livello e per persona (D-167) */
+    const paginaDi = async cookie => sessDaPagina((await chiama({ path: "/", headers: { Cookie: cookie } })).testo);
+    r = await perm(T, 3, { "cat:Pesce": false });
+    ok(r.status === 200 && r.json.livelli[3].nascoste.join() === "Pesce" && r.json.livelli[2].nascoste.length === 0
+      && r.json.livelli[3].salvati["cat:Pesce"] === false && r.json.livelli[3].effettivi.contabili === false,
+      "D-167: Tony nasconde Pesce al livello 3 (il livello 2 no), e i permessi veri non cambiano");
+    ok(MEM.audit.some(a => a.entita === "permesso" && a.chiave === "livello:3" && a.campi["cat:Pesce"] && a.campi["cat:Pesce"].da === true && a.campi["cat:Pesce"].a === false),
+      "...e il registro dice che Pesce e' passata da visibile a nascosta");
+    ok((await paginaDi(CU)).nascoste.join() === "Pesce" && (await paginaDi(AN)).nascoste.length === 0 && (await paginaDi(T)).nascoste.length === 0,
+      "...la pagina del cuoco (LV3) porta nascoste:[Pesce]; quella di Anna (LV2) e di Tony (LV1) nessuna");
+    r = await permU(T, "cuoco", { "cat:Pesce": true, "cat:Carne": false });
+    uc = r.json && r.json.utenti.find(u => u.username === "cuoco");
+    ok(r.status === 200 && uc && uc.nascoste.join() === "Carne" && uc.personali["cat:Pesce"] === true,
+      "D-167: per il solo cuoco Pesce si riapre e Carne si chiude (la persona vince sul livello)");
+    ok((await paginaDi(CU)).nascoste.join() === "Carne" && (await paginaDi(lZ.cookie)).nascoste.join() === "Pesce",
+      "...Zoe, stesso livello, segue il livello: vede Carne e non Pesce");
+    r = await permU(T, "cuoco", { "cat:Pesce": null, "cat:Carne": null });
+    uc = r.json && r.json.utenti.find(u => u.username === "cuoco");
+    ok(r.status === 200 && uc.nascoste.join() === "Pesce" && !MEM.permU.size, "null toglie le eccezioni: il cuoco torna a seguire il livello");
+    ok(erroreU(await perm(T, 3, { "cat:": false }), 400) && erroreU(await perm(T, 3, { "cat: Pesce": false }), 400)
+      && erroreU(await perm(T, 3, { ["cat:" + "x".repeat(121)]: false }), 400) && erroreU(await perm(T, 3, { "cat:Pesce": "no" }), 400),
+      "nome di categoria vuoto, con spazi ai bordi, troppo lungo o valore non booleano -> 400");
+    ok(erroreU(await perm(AN, 3, { "cat:Pesce": true }), 403) && erroreU(await permU(AN, "cuoco", { "cat:Pesce": true }), 403),
+      "un LV2 non decide le categorie di nessuno");
+    ok(erroreU(await permU(T, "tony", { "cat:Pesce": false }), 400), "categorie nascoste a un LV1 -> 400: vede tutto");
+    await perm(T, 3, { "cat:Pesce": true });
+    ok(!(await paginaDi(CU)).nascoste.length && P.nascoste(3, {}, {}).length === 0, "rimessa la spunta, il cuoco rivede Pesce");
+    ok(!(await paginaDi(T)).permessi["cat:Pesce"] && !("cat:Pesce" in P.effettivi(3, { "cat:Pesce": false })),
+      "gli id «cat:» non finiscono mai fra i permessi effettivi");
+
     /* ============================================ 8. le regole di /api/accessi */
     const errore = (r, cod) => r.status === cod && r.json && typeof r.json.errore === "string";
     ok(errore(await acc(T, "POST", undefined, "", { "Content-Type": "text/plain" }), 415) &&
