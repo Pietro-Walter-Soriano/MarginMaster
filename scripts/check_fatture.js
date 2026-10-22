@@ -243,11 +243,13 @@ async function provaVista() {
   ok(!!$("#ft-root") && /Fatture/.test(txt($("#s-fatture .sh"))), "la scheda si apre");
   ok(SRV.viste.filter(v => v.m === "GET").length === 1, "entrando le fatture si chiedono una volta");
   ok(righe().length === 4 && numeri().join() === "7,88,FT/12,P-3", "tutte e 4, dalla piu' recente");
-  ok(!/periodo in alto/.test(txt($(".ft-kpi"))) && !/dal 15/.test(txt($(".ft-kpi"))), "la striscia non ripete piu' il periodo (c'e' gia' la barra sopra)");
+  ok(!/periodo in alto/.test(txt($(".ft-kpi"))), "la striscia non ha il vecchio testo «periodo in alto» (D-168: il periodo e' sotto l'importo di ogni riquadro)");
   ok(!!$(".ft-var") && /Rispetto al periodo precedente/.test(txt($(".ft-var"))), "c'e' il riquadro della variazione sul periodo precedente");
   ok(/dal 14\/10\/2024 al 14\/10\/2025/.test(txt($(".ft-var"))) && /nessuna fattura/.test(txt($(".ft-var"))),
     "12 mesi: il periodo precedente (con l'anno) non ha fatture, e lo dice (" + txt($(".ft-var")) + ")");
   const kpi = $$(".ft-k").map(txt);
+  ok(!/\d+ fatt/.test(kpi[0].replace(/ /g, " ").replace(/^.*?€/, "")) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[0]) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[1]),
+  "D-168: sotto «Ricevute» e «Da pagare» c'e' il periodo, non «N fatture» (" + kpi[0] + ")");
   ok(/Ricevutes*967,19 €/.test(kpi[0].replace(/ /g, " ")), "totale col credito sottratto: 122 − 22 + 812,29 + 54,90 = 967,19 (" + kpi[0] + ")");
   scegli($("#ft-stato"), "scadute");
   ok(numeri().join() === "P-3", "la parcella scaduta il 31/08 conta fra le scadute (filtro Stato)");
@@ -260,16 +262,18 @@ async function provaVista() {
     "il nome del fornitore apre la fattura dall'XML in una scheda nuova, e c'e' lo scarico dell'XML");
   ok(!/Apri/.test(txt($("#ft-lista tbody"))), "nessun «📄 Apri» nelle righe");
   ok(/📎 2/.test(txt(a1)) && /ricevuta 01\/10\/2026/.test(txt(a1)), "allegati e data di ricezione");
-  /* D-162: la P.IVA del fornitore si vede nella tabella, sotto il nome; la fattura pagata ha tutta la riga verde */
-  ok(/P\.IVA 01234567890/.test(txt(a1.querySelector(".ft-piva"))), "la P.IVA del fornitore e' nella riga, sotto il nome");
+  /* D-168: la P.IVA e il numero di righe non sono piu' nella tabella (la P.IVA si cerca ancora e sta nel CSV) */
+  ok(!a1.querySelector(".ft-piva") && !/P\.IVA/.test(txt(a1)) && !/\d+ righ[ae]/.test(txt(a1)), "nessuna P.IVA e nessun «N righe» nella riga della fattura");
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "cruscotto.html"), "utf8");
+  ok(/\.ft-t td\.ft-ivc/.test(css) && /\.ft-t td\.ft-stc/.test(css) && /text-align:center/.test(css.slice(css.indexOf("D-168: IVA e Stato"))) && a1.querySelector("td.ft-ivc") && a1.querySelector("td.ft-stc"),
+    "IVA e Stato sono centrate (stessa regola, stessa classe)");
   ok(/\.ft-t tr\.ft-pagata td\{background:color-mix\(in srgb,var\(--ok\)/.test(css), "la riga pagata e' tutta verde (ogni cella, non solo la pillola)");
   ok(/ft-pagata\.ft-cat td\{background:color-mix\(in srgb,var\(--warn\)/.test(css) && /ft-pagata\.ft-on td\{background:color-mix\(in srgb,var\(--acc\)/.test(css),
     "il giallo del filtro e l'azzurro della selezione vincono sul verde");
   ok(righe().filter(tr => tr.classList.contains("ft-pagata")).length === righe().filter(tr => tr.querySelector(".pill.g")).length,
     "hanno la classe ft-pagata esattamente le righe con la pillola «Pagata»");
   const a3 = righe().find(tr => /P-3/.test(txt(tr)));
-  ok(/P\.IVA 09876543210/.test(txt(a3.querySelector(".ft-piva"))), "…anche per un fornitore senza XML");
+
   ok(/XML in arrivo/.test(txt(a3)) && !a3.querySelector("a[href*='/api/fattura']") && /STUDIO BIANCHI/.test(txt(a3.querySelector(".ft-forn"))) && /ritenuta 152,00/.test(txt(a3)), "XML non ancora caricato: niente link; la ritenuta si vede");
 
   /* ricerca */
@@ -323,6 +327,7 @@ async function provaVista() {
   ok(numeri().join() === "7", "preset «7 giorni» in alto (09/10 – 15/10): solo la fattura del 12/10");
   $("#per button[data-k='all']").click();
   ok(righe().length === 4 && /non c.è un periodo precedente/.test(txt($(".ft-var"))), "«Tutto» in alto: tutte le date, e niente periodo precedente da confrontare");
+  ok(/Tutto l.archivio/.test(txt($$(".ft-k")[0])), "con «Tutto» il riquadro dice «Tutto l'archivio»");
   $("#per button[data-k='365']").click();
   scrivi($("#ft-min"), "100");
   ok(numeri().join() === "FT/12,P-3", "netto da 100 €");

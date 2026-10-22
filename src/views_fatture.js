@@ -302,9 +302,12 @@ function dipingiKpi(ff) {
   if (!R) { box.innerHTML = ""; return; }
   const da = ff.filter(x => !x.pag);
   const iv = intervallo();
+  /* D-168: sotto l'importo c'e' il periodo (dal ... al ...), non il numero di fatture, che sta gia' sopra l'elenco. Con «Tutto»
+     (nessun intervallo) si dice «Tutto l'archivio». */
+  const per = iv ? "dal " + dIT(iv.da) + " al " + dIT(iv.a) : "Tutto l’archivio";
   const k = (stato, lab, n, euro) => "<button type='button' class='card ft-k" + (S.stato === stato ? " on" : "")
-    + "' data-ft-stato='" + stato + "'><span class='lab'>" + lab + "</span><b>" + M.eur(euro, 2) + "</b><span class='dl'>"
-    + M.num(n) + (n === 1 ? " fattura" : " fatture") + "</span></button>";
+    + "' data-ft-stato='" + stato + "' title='" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "'><span class='lab'>" + lab + "</span><b>" + M.eur(euro, 2)
+    + "</b><span class='dl'>" + per + "</span></button>";
   box.innerHTML = k("tutte", "Ricevute", ff.length, somma(ff, "nes"))
     + k("da", "Da pagare", da.length, somma(da, "nes"))
     + riquadroVariazione(ff, iv);
@@ -435,8 +438,7 @@ function dipingiLista(ff) {
           + " title='Apri la fattura originale (XML ricevuto via SdI) in una scheda nuova" + (tr.length ? ", con le righe trovate evidenziate" : "") + "'>" + esc(x.f || "fornitore n/d") + "</a>"
         : "<span class='ft-forn ft-forn-no' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte'>"
           + esc(x.f || "fornitore n/d") + "</span>")
-      /* la P.IVA del fornitore sotto il nome (D-162): l'archivio la cerca gia', ma non si vedeva */
-      + (x.p ? "<span class='sm ft-piva'>P.IVA " + esc(x.p) + "</span>" : "")
+      /* niente P.IVA in tabella (D-168): si cerca ancora e sta nel CSV */
       + "<span class='sm'>n. " + esc(x.n || "—") + " · " + esc(tipoTxt(x.t)) + (x.nc ? " <span class='pill a'>NC</span>" : "")
       + (M.fatturaEsclusa(x.s) !== null ? " <span class='pill a' title='" + esc("Esclusa dal calcolo dei prezzi" + (M.fatturaEsclusa(x.s) ? ": " + M.fatturaEsclusa(x.s) : "")
         + ". La spesa resta nei totali; si rimette dalla scheda dell'articolo.") + "'>esclusa dai prezzi</span>" : "")
@@ -445,8 +447,8 @@ function dipingiLista(ff) {
         + (ct.length > 3 ? "<span class='ft-chip'>+" + (ct.length - 3) + "</span>" : "") + "</span>" : "")
       + "</span></div></td>"
       + "<td data-lab='Data'>" + dIT(x.d) + (x.r && x.r !== x.d ? "<div class='sm'>ricevuta " + dIT(x.r) + "</div>" : "") + "</td>"
-      + "<td data-lab='Imponibile'>" + M.eur(x.ims, 2) + "<div class='sm'>" + M.num(x.nr) + (x.nr === 1 ? " riga" : " righe") + "</div></td>"
-      + "<td data-lab='IVA'>" + M.eur(x.ivs, 2) + "</td>"
+      + "<td data-lab='Imponibile'>" + M.eur(x.ims, 2) + "</td>"
+      + "<td data-lab='IVA' class='ft-ivc'>" + M.eur(x.ivs, 2) + "</td>"
       + "<td data-lab='Netto a pagare'><b>" + M.eur(x.nes, 2) + "</b>"
       + (diverso || x.ri ? "<div class='sm'>totale doc. " + M.eur(x.tos, 2) + (x.ri ? " · ritenuta " + M.eur(x.ri, 2) : "") + "</div>" : "") + "</td>"
       + "<td data-lab='Scadenza'>" + dIT(x.sc) + "</td>"

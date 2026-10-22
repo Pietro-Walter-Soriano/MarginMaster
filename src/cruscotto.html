@@ -840,7 +840,10 @@ a.ft-forn:hover{color:var(--acc);text-decoration:underline}
 .ft-t tr.ft-pagata:hover td{background:color-mix(in srgb,var(--ok) 20%,transparent)!important}
 .ft-t tr.ft-pagata.ft-cat td{background:color-mix(in srgb,var(--warn) 13%,transparent)!important}
 .ft-t tr.ft-pagata.ft-on td{background:color-mix(in srgb,var(--acc) 12%,transparent)!important}
-.ft-piva{font-variant-numeric:tabular-nums}
+/* D-168: IVA e Stato centrati sotto la propria intestazione (schermo largo; sotto le schedine il valore sta a destra, accanto all'etichetta) */
+@media(min-width:861px){.ft-t th[data-lab='IVA'],.ft-t td.ft-ivc,.ft-t th[data-lab='Stato'],.ft-t td.ft-stc{text-align:center}
+.ft-t td.ft-stc .ft-ed{align-items:center}}
+.ft-t td.ft-ivc{font-variant-numeric:tabular-nums}
 .ft-st{background:none;border:0;padding:0;cursor:pointer;font:inherit}
 .ft-st:hover .pill{box-shadow:0 0 0 1px var(--acc)}
 .ft-ed{display:flex;flex-direction:column;gap:6px;align-items:flex-end;white-space:normal;min-width:220px}

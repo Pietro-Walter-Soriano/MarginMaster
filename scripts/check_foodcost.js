@@ -583,6 +583,16 @@ async function provaVista(DB) {
       "un prodotto datato si sceglie come gli altri: entra in distinta col suo ultimo prezzo di fattura");
     $("[data-fc='togli'][data-r='" + prima + "']").click();
     await attendi(40);
+    /* D-168: i datati valgono per la ricerca in cui si e' cliccato; scrivendone un'altra tornano nascosti */
+    scrivi($("#fc-cerca"), q);
+    $("#fc-cerca").dispatchEvent(new w.FocusEvent("focusin", { bubbles: true }));
+    $("#fc-sug [data-fc='mostra-vecchi']").click();
+    ok(!!$("#fc-sug .fc-datato"), "(prova) aperti i prodotti piu' vecchi di «" + q + "»");
+    scrivi($("#fc-cerca"), q + "a");
+    ok(!$("#fc-sug .fc-datato") && !/ultimo acquisto/.test(txt($("#fc-sug"))) && F.stato().cerca.vecchiSi === false,
+      "D-168: cambiando la ricerca i prodotti piu' vecchi tornano nascosti (restano dietro «Mostra N prodotti»)");
+    scrivi($("#fc-cerca"), q);
+    ok(!$("#fc-sug .fc-datato"), "...e tornando alla ricerca di prima non si riaprono da soli");
   } else ok(true, "(nessun prodotto datato nei dati sintetici)");
   scrivi($("#fc-cerca"), "");
   /* D-149 · il prezzo di fattura si corregge a mano, e si torna indietro */

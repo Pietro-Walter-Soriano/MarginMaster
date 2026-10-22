@@ -1676,7 +1676,12 @@ function aggancia(root) {
     if (t.id === "fc-rin-n" && S.rin) { S.rin.nome = t.value; return; }
     if (t.id === "fc-bench-in" && S.bed) { S.bed.testo = t.value; return; }
     if (t.id === "fc-imp-g" && S.imp) { S.imp.gruppo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(dipingiImportaGruppi, 250); return; }
-    if (t.id === "fc-cerca") { S.cerca.q = t.value; S.cerca.aperto = true; S.cerca.ev = 0; dipingiSug(); return; }
+    if (t.id === "fc-cerca") {
+      /* i prodotti piu' vecchi si aprono col clic su «Mostra N prodotti» e valgono per QUELLA ricerca: scrivendone un'altra
+         tornano nascosti (D-168), altrimenti restavano in lista per tutte le ricerche seguenti */
+      if (t.value !== S.cerca.q) S.cerca.vecchiSi = false;
+      S.cerca.q = t.value; S.cerca.aperto = true; S.cerca.ev = 0; dipingiSug(); return;
+    }
     if (t.id === "fc-imp-t") { S.imp.testo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(leggiTesto, 250); return; }
     if (!ed) return;
     if (t.id === "fc-nome") { ed.nome = t.value; S.stato = { fase: ed.nome.trim() ? "sporca" : "nome" }; salvaBozza(); dipingiStato(); return; }
