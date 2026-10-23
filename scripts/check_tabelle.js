@@ -32,8 +32,7 @@ else {
 }
 
 const guscio = fs.readFileSync(path.join(ROOT, "src", "cruscotto.html"), "utf8");
-const ORDINE = ["match.js", "app.js", "views1.js", "views3.js", "cockpit.js", "views_tracciabilita.js", "views2.js"];
-const bundle = ORDINE.map(f => fs.readFileSync(path.join(ROOT, "src", f), "utf8")).join("\n;\n");
+const bundle = require("./bundle.js").appJs(ROOT);   // stesso elenco e stesso ordine del sito (scripts/bundle.js)
 
 const dom = new JSDOM(guscio.replace(/<script[\s\S]*?<\/script>/g, ""),
   { runScripts: "outside-only", pretendToBeVisual: true });

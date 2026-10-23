@@ -22,8 +22,7 @@ const { JSDOM } = require("jsdom");
 const { Client } = require("pg");
 
 const ROOT = process.cwd();
-const ORDINE = ["match.js", "app.js", "views1.js", "views3.js", "cockpit.js", "views_tracciabilita.js", "views2.js"];
-const bundle = ORDINE.map(f => fs.readFileSync(path.join(ROOT, "src", f), "utf8")).join("\n;\n");
+const bundle = require("./bundle.js").appJs(ROOT);   // stesso elenco e stesso ordine del sito (scripts/bundle.js)
 const html = fs.readFileSync(path.join(ROOT, "private", "cruscotto.html"), "utf8");
 
 function apri(D) {
