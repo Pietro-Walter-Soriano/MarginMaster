@@ -218,6 +218,15 @@ function range(offset) { // offset 0 = periodo corrente, 1 = precedente
 }
 const inR = (d, r) => d >= r.from && d <= r.to;
 
+/* Il periodo con cui si confronta, scritto come lo si legge: «al trimestre precedente», «ai 30 giorni precedenti».
+   Segue la barra in alto (preset o «Da… a…»). E' l'unico posto che lo scrive: Fatture e Prezzi lo leggono da qui. */
+function nomePrec() {
+  if (CUSTOM) return CUSTOM.gg === 1 ? "al giorno precedente" : "ai " + CUSTOM.gg + " giorni precedenti";
+  return { "1": "al giorno precedente", "7": "ai 7 giorni precedenti", "30": "ai 30 giorni precedenti",
+    "90": "al trimestre precedente", "180": "al semestre precedente", "365": "ai 12 mesi precedenti",
+    "730": "ai 24 mesi precedenti" }[PER] || "al periodo precedente";
+}
+
 /* ---------------------------------------------------------------- slicing */
 /* ================= D-039 · PERCHE' QUESTA PARTE E' SCRITTA COSI' =================
  * `righeIn()` era il collo di bottiglia REALE del cruscotto, e non era la rete.
@@ -1922,7 +1931,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   serieBench, benchDi, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
   pvPrepara, pvDi, pvSintesi, MACRO_BENCH, fatturaEsclusa, fattureEscluseScritte, rigaEsclusa,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
-  getPer: () => PER, setPer: v => { PER = v; },
+  getPer: () => PER, setPer: v => { PER = v; }, nomePrec,
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),
   setCustom, ancora, LIMITI: LIM,
   perGg };

@@ -282,20 +282,11 @@ const MENO = "−";
 const segno = v => (v > 0.004 ? "+" : v < -0.004 ? MENO : "");
 /* Il riquadro della variazione: quanto e' cambiato il totale «Ricevute», in euro e in %, rispetto al periodo precedente,
    a parita' di filtri. Spesa in su = rosso, in giu' = verde, come i prezzi del resto dell'app. */
-/* Il nome del periodo che si sta guardando, per l'etichetta del confronto: «trimestre» se in alto c'e' il Trimestre,
-   «semestre» se c'e' il Semestre, e cosi' via; con «Da… a…» si dice di quanti giorni. */
-function nomePeriodoPrec() {
-  const c = M.getCustom();
-  if (c) return c.gg === 1 ? "al giorno precedente" : "ai " + M.num(c.gg) + " giorni precedenti";
-  return { "1": "al giorno precedente", "7": "ai 7 giorni precedenti", "30": "ai 30 giorni precedenti",
-    "90": "al trimestre precedente", "180": "al semestre precedente", "365": "ai 12 mesi precedenti",
-    "730": "ai 24 mesi precedenti" }[M.getPer()] || "al periodo precedente";
-}
 /* Il totale «Ricevute» in grande, come gli altri riquadri; sotto, in rosso o verde, la differenza in euro e in % sul periodo
    precedente. Spesa in su = rosso, in giu' = verde. */
 function riquadroVariazione(ff, iv) {
   const att = somma(ff, "nes");
-  const lab = "<span class='lab'>Rispetto " + nomePeriodoPrec() + "</span>";
+  const lab = "<span class='lab'>Rispetto " + M.nomePrec() + "</span>";
   const testa = "<div class='card ft-var'>" + lab + "<b class='ft-var-t'>" + M.eur(att, 2) + "</b>";
   if (!iv) return testa + "<span class='ft-var-d fl'>—</span><span class='dl'>con «Tutto» non c’è un periodo precedente da confrontare</span></div>";
   const p = periodoPrecedente(iv), fp = filtrate(p);

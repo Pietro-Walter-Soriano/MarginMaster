@@ -772,18 +772,29 @@ function agganciaGrafici(card) {
   document.addEventListener("touchstart", spegni, { passive: true });
 }
 /* Le cifre di contorno della tessera della macro: quante categorie e quanti articoli */
-function statMacro(m) {
+function statMacro(m, venduto) {
   const nArt = m.cats.reduce((a, c) => a + c.subs.reduce((b, s) => b + s.refs.length, 0), 0);
   return "<span class='ct-s'><span><b>" + M.nfmt(m.cats.length, 0, 0) + "</b> " + (m.cats.length === 1 ? "categoria" : "categorie") + "</span>"
-    + "<span><b>" + M.nfmt(nArt, 0, 0) + "</b> " + (nArt === 1 ? "articolo" : "articoli") + "</span></span>";
+    + "<span><b>" + M.nfmt(nArt, 0, 0) + "</b> " + (nArt === 1 ? "articolo" : "articoli") + "</span>"
+    + incidenzaVenduto(m.tot, venduto) + "</span>";
+}
+/* D-172: quanto pesa l'acquisto sul venduto dello stesso periodo («il food incide per il 20%»). Acquisto e venduto sono
+   tutti e due senza IVA (imponibile). Senza fonte ricavi, o a venduto zero, il dato non c'e' e lo si dice: niente stima.
+   Senza «Totali per categoria» (D-129) non si mostra: sarebbe la spesa di categoria per altra via. */
+function incidenzaVenduto(acq, venduto) {
+  if (!M.VEDE_TOT) return "";
+  if (venduto == null || !(venduto > 0)) return "<span class='ct-inc' title='Manca il venduto del periodo: niente rapporto'>sul venduto: n/d</span>";
+  return "<span class='ct-inc' title='" + esc("Acquisti di questo livello ÷ venduto del periodo (imponibile, senza IVA)") + "'>incide sul venduto per <b>"
+    + M.nfmt(acq / venduto * 100, 1, 1) + "%</b></span>";
 }
 /* Le cifre di contorno della tessera: quanti articoli e sottocategorie ci sono, la sottocategoria che pesa di piu' */
-function statCategoria(c, badge) {
+function statCategoria(c, badge, venduto) {
   const nArt = c.subs.reduce((a, s) => a + s.refs.length, 0);
   const sub = c.subs.filter(s => s.k !== "—");
   const top = sub.length > 1 && c.tot > 0 ? sub[0] : null;
   return "<span class='ct-s'><span><b>" + M.nfmt(nArt, 0, 0) + "</b> " + (nArt === 1 ? "articolo" : "articoli") + "</span>"
     + (sub.length ? "<span><b>" + M.nfmt(sub.length, 0, 0) + "</b> " + (sub.length === 1 ? "sottocategoria" : "sottocategorie") + "</span>" : "")
+    + incidenzaVenduto(c.tot, venduto)
     + (top && M.VEDE_TOT ? "<span class='ct-top'>pesa di più: <b>" + esc(top.k) + "</b> " + pct(top.tot / c.tot * 100) + "</span>" : "")
     + (badge || "") + "</span>";
 }
@@ -897,6 +908,8 @@ function merceoBlock(r) {
   const modale = modaleScheda(resId);
 
   const sp = M.VEDE_TOT ? serieCategorie(r) : null;
+  /* il venduto del periodo in esame (imponibile dei ricavi), per l'incidenza degli acquisti di macro e categoria */
+  const venduto = M.haRicavi ? sum(M.ricaviIn(r), x => x.imponibile) : null;
   let ncFatto = false;
   h += "<div class='macro-grid'>";
   for (const m of macro) {
@@ -909,7 +922,7 @@ function merceoBlock(r) {
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b></span>"
       + cifreMt(null, m.tot, tot, "del totale", V._pz && V._pz.eleggibile(m.k) ? V._pz.badge("m", m.k) : "")
-      + sparkMacro(sp, m) + statMacro(m) + "</summary>"
+      + sparkMacro(sp, m) + statMacro(m, venduto) + "</summary>"
       /* il confronto dei prezzi col periodo precedente (D-154): si riempie all'apertura del riquadro */
       + (V._pz && V._pz.eleggibile(m.k) ? V._pz.segnaposto("m", m.k) : "");
 
@@ -922,7 +935,7 @@ function merceoBlock(r) {
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b></span>"
         + cifreMt(c.qta, c.tot, m.tot, "della macro")
         + sparkCategoria(sp, c.k)
-        + statCategoria(c, V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.badge("c", c.k) : "") + "</summary>"
+        + statCategoria(c, V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.badge("c", c.k) : "", venduto) + "</summary>"
         + (V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.segnaposto("c", c.k) : "");
 
       for (const s of c.subs) {

@@ -143,6 +143,8 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     const sm = mac.querySelector(":scope > summary");
     ok(!/\b(kg|pz|lt|ct|nr|unit)/i.test(tx(sm.querySelector(".mt-q"))), "la riga della macro non ha piu' quantita' per unita' (" + tx(sm.querySelector(".mt-q")) + ")");
     ok(/prezzi [▲▼·] [+−]?\d/.test(tx(sm.querySelector(".mt-q"))), "…ma ha il segno dei prezzi sul periodo precedente (" + tx(sm.querySelector(".mt-q")) + ")");
+    ok(/rispetto (al|ai) .*precedent/.test(tx(sm.querySelector(".mt-q .pz-bq"))), "il segno dice rispetto a quale periodo (" + tx(sm.querySelector(".mt-q")) + ")");
+    ok(/incide sul venduto per \d+(,\d)?%|sul venduto: n\/d/.test(tx(sm)), "la macro dice quanto incide sul venduto (" + tx(sm.querySelector(".ct-inc")) + ")");
     const cat = mac.querySelector(":scope > .cat-grid > details.lv-c[data-cat='" + CAT + "']");
     ok(/\d (kg|pz)/.test(tx(cat.querySelector(":scope > summary .mt-q"))), "la categoria ha ancora le sue quantita' (" + tx(cat.querySelector(":scope > summary .mt-q")) + ")");
 
@@ -152,7 +154,7 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     const apriD = d => { d.open = true; d.dispatchEvent(new w.Event("toggle")); };
     apriD(mac); apriD(cat);
     await dopo(20);
-    ok(/Prezzi rispetto al periodo precedente/i.test(tx(phC)) && tx(phC.querySelector(".pz-d")) === "▲ +" + M.num(INDICE, 1) + "%",
+    ok(/Prezzi rispetto (al|ai) [^ ]+( precedent|.* precedent)/i.test(tx(phC.querySelector(".pz-t"))) && tx(phC.querySelector(".pz-d")) === "▲ +" + M.num(INDICE, 1) + "%",
       "categoria: «" + tx(phC.querySelector(".pz-d")) + "» (+" + INDICE.toFixed(1) + "%)");
     ok(/Gli stessi 2 articoli/.test(tx(phC)) && /92%/.test(tx(phC)), "dice da cosa e' fatto: 2 articoli, 92% della spesa (" + tx(phC.querySelector(".pz-s")) + ")");
     ok(/Altri 1 articolo non sono stati comprati in tutti e due/.test(tx(phC)), "e cosa resta fuori");

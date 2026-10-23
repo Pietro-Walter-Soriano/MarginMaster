@@ -47,7 +47,8 @@ function badge(tipo, k) {
   const quota = s.spTot > 0 ? Math.round(s.spConf / s.spTot * 100) : 0;
   return "<span class='pz-b " + cls(s.delta) + "' title='" + escA("Prezzi degli stessi " + num(s.nConf)
     + (s.nConf === 1 ? " articolo" : " articoli") + " comprati in tutti e due i periodi (" + quota
-    + "% della spesa), rispetto al periodo precedente") + "'>prezzi " + freccia(s.delta) + " " + sg(s.delta) + "</span>";
+    + "% della spesa), rispetto " + M.nomePrec()) + "'>prezzi " + freccia(s.delta) + " " + sg(s.delta)
+    + " <span class='pz-bq'>rispetto " + esc(M.nomePrec()) + "</span></span>";
 }
 
 /* Un passo "tondo" (1, 2, 2,5, 5 per una potenza di 10) */
@@ -155,7 +156,7 @@ function riempi(ph) {
   ph.dataset.fatto = "1";
   const tipo = ph.dataset.pz, k = ph.dataset.pzK;
   const P = prep();
-  const tit = "<div class='pz-h'><span class='pz-t'>Prezzi rispetto al periodo precedente</span>";
+  const tit = "<div class='pz-h'><span class='pz-t'>Prezzi rispetto " + esc(M.nomePrec()) + "</span>";
   if (!P) {
     ph.innerHTML = tit + "</div><div class='pz-s'>Non c’è un periodo precedente da confrontare: succede con «Tutto», "
       + "o quando il periodo precedente cadrebbe prima dell’inizio dei dati.</div>";
