@@ -1755,9 +1755,12 @@ header{margin-bottom:0;padding-bottom:12px}
 /* D-160: la barra ha SEMPRE la stessa altezza (la forma compatta che prima aveva solo da ferma). Cambiare altezza
    scorrendo spostava tutto cio' che sta sotto, quindi lo scorrimento, quindi lo stato `fisso`: un anello che sfarfallava
    a inizio pagina. Ora `fisso` cambia solo l'ombra (non sposta niente). */
-.perbar{position:sticky;top:0;z-index:40;margin:0 -18px 18px;padding:6px 18px;
+.perbar{position:sticky;top:0;z-index:40;margin:0 0 18px;padding:6px 14px;
   background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border-bottom:1px solid var(--line);transition:box-shadow .15s}
+  border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;transition:box-shadow .15s}
+/* 24/10: la barra e' centrata e squadrata sulla griglia della pagina: il bordo sinistro coincide con quello del menu
+   delle sezioni, il destro con la fine della pagina (stesso .wrap di testata e .app, niente sbordo). */
+.perbar .perrow,.perbar #perbox{justify-content:center}
 .per-sint{display:none}
 .perbar .per-lab{display:none}
 .perbar .seg button{padding:6px 11px;font-size:13.5px}
@@ -1766,7 +1769,7 @@ header{margin-bottom:0;padding-bottom:12px}
 .perbar .cal button{padding:3px 8px;font-size:13px}
 .perbar #pernota{margin-top:3px}
 .perbar.fisso{box-shadow:0 8px 20px -14px rgba(0,0,0,.6)}
-@media(max-width:640px){.perbar{margin:0 -12px 12px;padding:6px 12px}}
+@media(max-width:640px){.perbar{margin:0 0 12px;padding:6px 10px}}
 @media(max-width:860px){
   .perbar{padding-top:6px;padding-bottom:6px}
   .per-sint{display:flex;align-items:center;gap:8px;width:100%;background:var(--panel);border:1px solid var(--line);
