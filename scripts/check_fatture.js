@@ -244,7 +244,12 @@ async function provaVista() {
   ok(SRV.viste.filter(v => v.m === "GET").length === 1, "entrando le fatture si chiedono una volta");
   ok(righe().length === 4 && numeri().join() === "7,88,FT/12,P-3", "tutte e 4, dalla piu' recente");
   ok(!/periodo in alto/.test(txt($(".ft-kpi"))), "la striscia non ha il vecchio testo «periodo in alto» (D-168: il periodo e' sotto l'importo di ogni riquadro)");
-  ok(!!$(".ft-var") && /Rispetto al periodo precedente/.test(txt($(".ft-var"))), "c'e' il riquadro della variazione sul periodo precedente");
+  ok(!!$(".ft-var") && /Rispetto ai 12 mesi precedenti/.test(txt($(".ft-var"))) && !/periodo precedente\b/i.test(txt($(".ft-var .lab"))),
+    "il riquadro della variazione nomina il periodo guardato («12 mesi»), non «periodo precedente»");
+  ok(/967,19 €/.test(txt($(".ft-var .ft-var-t")).replace(/ /g, " ")), "nel riquadro della variazione c'e' il totale in grande (" + txt($(".ft-var")) + ")");
+  ok($$(".ft-k").length === 4 && /Pagate/.test(txt($$(".ft-k")[2])) && /Scadute e non pagate/.test(txt($$(".ft-k")[3])), "ci sono i riquadri «Pagate» e «Scadute e non pagate»");
+  ok(/812,29 €/.test(txt($$(".ft-k")[3]).replace(/ /g, " ")), "scadute e non pagate: la parcella P-3 (812,29 €)");
+  ok(/%/.test(txt($$(".ft-k")[0].querySelector(".ft-pf"))), "«Ricevute» mostra la percentuale sul fatturato (o n/d) (" + txt($$(".ft-k")[0]) + ")");
   ok(/dal 14\/10\/2024 al 14\/10\/2025/.test(txt($(".ft-var"))) && /nessuna fattura/.test(txt($(".ft-var"))),
     "12 mesi: il periodo precedente (con l'anno) non ha fatture, e lo dice (" + txt($(".ft-var")) + ")");
   const kpi = $$(".ft-k").map(txt);
@@ -308,7 +313,7 @@ async function provaVista() {
   scegli($("#ft-tipo"), "");
   /* le date: niente filtro proprio, comanda il periodo in alto e l'elenco lo segue a ogni scelta (D-145) */
   ok(!$("#ft-quando") && !$("#ft-dal") && !$("#ft-al") && !$("#ft-campo-d") && !$("#ft-ord") && !$("#ft-cat"), "niente campo «Date», «Data di», «Ordina per» né tendina categorie");
-  ok($$(".ft-k").length === 2 && /Ricevute/.test(txt($$(".ft-k")[0])) && !/Trovate/.test(txt($(".ft-kpi"))) && /Da pagare/.test(txt($$(".ft-k")[1])), "in alto «Ricevute» (non «Trovate») e «Da pagare»");
+  ok($$(".ft-k").length === 4 && /Ricevute/.test(txt($$(".ft-k")[0])) && !/Trovate/.test(txt($(".ft-kpi"))) && /Da pagare/.test(txt($$(".ft-k")[1])), "in alto «Ricevute» (non «Trovate»), «Da pagare», «Pagate» e «Scadute»");
   const periodoAlto = (da, a) => { D.getElementById("d-da").value = da; D.getElementById("d-a").value = a; D.getElementById("d-go").click(); };
   periodoAlto("2026-09-01", "2026-09-30");
   ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
@@ -320,7 +325,9 @@ async function provaVista() {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
     ok(/−657,39 €/.test(t) && /−80,9%/.test(t), "variazione in euro e in %: 154,90 − 812,29 = −657,39 € (−80,9%) (" + t + ")");
     ok(/812,29 €/.test(t) && /1 fattura dal 18\/07\/2026 al 31\/08\/2026/.test(t), "dice il totale del periodo precedente e le sue date con l'anno (" + t + ")");
-    ok($(".ft-var b").classList.contains("up"), "spesa in calo = verde");
+    ok($(".ft-var .ft-var-d").classList.contains("up"), "spesa in calo = verde");
+    ok(/154,90 €/.test($(".ft-var .ft-var-t").textContent.replace(/ /g, " ")) && /Rispetto ai 45 giorni precedenti/.test(txt($(".ft-var .lab"))),
+      "totale grande 154,90 € e dicitura coi giorni quando il periodo e' «Da… a…»");
   }
   periodoAlto("2026-09-01", "2026-09-30");
   $("#per button[data-k='7']").click();
