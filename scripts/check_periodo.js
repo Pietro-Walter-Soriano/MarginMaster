@@ -63,6 +63,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
 (async () => {
   const u = (process.env.DATABASE_URL_UNPOOLED || "").replace(/^["']|["']$/g, "");
+  if (!u) { console.error("errore: DATABASE_URL_UNPOOLED e' vuota. Prima: set -a && . ./.env.local && set +a"); process.exit(1); }
   const c = new Client({ connectionString: u, ssl: { rejectUnauthorized: false } });
   await c.connect();
   const r = await c.query("SELECT gz FROM payload_cache WHERE finestra='9m'");
