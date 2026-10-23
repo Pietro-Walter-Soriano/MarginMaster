@@ -282,7 +282,7 @@ async function api() {
   const lib = p => path.join(ROOT, "api", "_lib", p);
   const finto = (f, exp) => { require.cache[f] = { id: f, filename: f, loaded: true, exports: exp }; };
   const query = [], audit = [];
-  let sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  let sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
   const esistenti = new Map([["SDI-1", { id_sdi: "SDI-1", numero: "12/A", data: "2026-08-10", fornitore: "ITTICA PREZZI SRL" }],
     ["SDI-2", { id_sdi: "SDI-2", numero: "7", data: "2026-08-12", fornitore: "PESCE DUE SRL" }]]);
   const escluse = new Map();
@@ -346,10 +346,10 @@ async function api() {
   ok(r.code === 400 && /due volte/.test(r.j.errore), "API: la stessa fattura due volte nella richiesta si rifiuta");
   r = await chiama("POST", { fatt_escluse: [] });
   ok(r.code === 400, "API: elenco vuoto rifiutato");
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: false } };
+  sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: false } };
   r = await chiama("POST", manda({ sdi: "SDI-1", esclusa: true }));
   ok(r.code === 403, "API: senza il permesso dei benchmark si rifiuta (403)");
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
   giu = true;
   r = await chiama("GET");
   ok(r.code === 200 && r.j.fatt_escluse_ok === false && r.j.fatt_escluse.length === 0 && r.j.prezzi !== undefined,

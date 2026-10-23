@@ -168,7 +168,7 @@ async function api() {
   const lib = p => path.join(ROOT, "api", "_lib", p);
   const finto = (f, exp) => { require.cache[f] = { id: f, filename: f, loaded: true, exports: exp }; };
   const query = [], audit = [];
-  let sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  let sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
   let attuale = null;
   const cli = { query: async (sql, v) => {
     query.push([sql.replace(/\s+/g, " ").trim(), v]);
@@ -203,10 +203,10 @@ async function api() {
   ok(r.code === 400, "API: nomi con spazi ai bordi rifiutati");
   r = await chiama("POST", sposta({ categoria: cat0, sottocategoria: "x".repeat(121) }));
   ok(r.code === 400, "API: nomi oltre 120 caratteri rifiutati");
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: false } };
+  sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: false } };
   r = await chiama("POST", sposta({ categoria: cat0, sottocategoria: "X" }));
   ok(r.code === 403, "API: senza il permesso dei prezzi base si rifiuta (403)");
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
   query.length = 0;
   r = await chiama("POST", sposta({ categoria: "Nuova roba", sottocategoria: "Sotto", gruppo: "Gr", macro: "FOOD" }));
   const ins = query.find(x => /^INSERT INTO classe_manuale/.test(x[0]));
