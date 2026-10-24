@@ -173,6 +173,7 @@ function apriDom(opz) {
       { s: "A2", n: "88", d: "2026-10-05", r: "2026-10-05", t: "TD04", f: "PESCHERIA ROSSI SRL", p: "01234567890", nc: true, ne: 22, to: 22, ri: 0, c: null, sc: null, im: 18.03, iv: 3.97, nr: 1, doc: true, al: 0 },
       { s: "A3", n: "P-3", d: "2026-08-01", r: null, t: "TD06", f: "STUDIO BIANCHI", p: "09876543210", nc: false, ne: 812.29, to: 964.29, ri: 152, c: null, sc: "2026-08-31", im: 760, iv: 167.2, nr: 1, doc: false, al: 0 },
       { s: "A4", n: "7", d: "2026-10-12", r: "2026-10-12", t: "TD24", f: "CARTARIA LEUCI SAS", p: "05555555555", nc: false, ne: 54.9, to: 54.9, ri: 0, c: null, sc: "2026-11-11", im: 45, iv: 9.9, nr: 3, doc: true, al: 0 },
+      { s: "A5", n: "25/77", d: "2025-09-10", r: "2025-09-10", t: "TD01", f: "PESCHERIA ROSSI SRL", p: "01234567890", nc: false, ne: 250, to: 250, ri: 0, c: null, sc: "2025-10-10", im: 204.92, iv: 45.08, nr: 1, doc: true, al: 0 },
     ] };
   const html = fs.readFileSync(file, "utf8").replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
     const DATA = JSON.parse(j);
@@ -244,14 +245,17 @@ async function provaVista() {
   ok(SRV.viste.filter(v => v.m === "GET").length === 1, "entrando le fatture si chiedono una volta");
   ok(righe().length === 4 && numeri().join() === "7,88,FT/12,P-3", "tutte e 4, dalla piu' recente");
   ok(!/periodo in alto/.test(txt($(".ft-kpi"))), "la striscia non ha il vecchio testo «periodo in alto» (D-168: il periodo e' sotto l'importo di ogni riquadro)");
-  ok(!!$(".ft-var") && /Rispetto ai 12 mesi precedenti/.test(txt($(".ft-var"))) && !/periodo precedente\b/i.test(txt($(".ft-var .lab"))),
-    "il riquadro della variazione nomina il periodo guardato («12 mesi»), non «periodo precedente»");
+  ok(!!$(".ft-var") && /Rispetto allo stesso periodo dell.anno precedente/.test(txt($(".ft-var .lab"))),
+    "D-174: il riquadro della variazione si confronta con lo stesso periodo dell'anno precedente");
   ok(/967,19 €/.test(txt($(".ft-var .ft-var-t")).replace(/ /g, " ")), "nel riquadro della variazione c'e' il totale in grande (" + txt($(".ft-var")) + ")");
   ok($$(".ft-k").length === 4 && /Pagate/.test(txt($$(".ft-k")[2])) && /Scadute e non pagate/.test(txt($$(".ft-k")[3])), "ci sono i riquadri «Pagate» e «Scadute e non pagate»");
   ok(/812,29 €/.test(txt($$(".ft-k")[3]).replace(/ /g, " ")), "scadute e non pagate: la parcella P-3 (812,29 €)");
   ok(/%/.test(txt($$(".ft-k")[0].querySelector(".ft-pf"))), "«Ricevute» mostra la percentuale sul fatturato (o n/d) (" + txt($$(".ft-k")[0]) + ")");
-  ok(/dal 14\/10\/2024 al 14\/10\/2025/.test(txt($(".ft-var"))) && /nessuna fattura/.test(txt($(".ft-var"))),
-    "12 mesi: il periodo precedente (con l'anno) non ha fatture, e lo dice (" + txt($(".ft-var")) + ")");
+  {
+    const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
+    ok(/dal 15\/10\/2024 al 15\/10\/2025/.test(t) && /\+717,19 €/.test(t) && /\+286,9%/.test(t) && /prima 250,00 €/.test(t),
+      "12 mesi: 967,19 contro lo stesso arco dell'anno prima (250,00): +717,19 € (+286,9%) (" + t + ")");
+  }
   const kpi = $$(".ft-k").map(txt);
   ok(!/\d+ fatt/.test(kpi[0].replace(/ /g, " ").replace(/^.*?€/, "")) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[0]) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[1]),
   "D-168: sotto «Ricevute» e «Da pagare» c'e' il periodo, non «N fatture» (" + kpi[0] + ")");
@@ -317,23 +321,30 @@ async function provaVista() {
   const periodoAlto = (da, a) => { D.getElementById("d-da").value = da; D.getElementById("d-a").value = a; D.getElementById("d-go").click(); };
   periodoAlto("2026-09-01", "2026-09-30");
   ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
-  ok(/dal 02\/08\/2026 al 31\/08\/2026/.test(txt($(".ft-var"))), "periodo 01/09 – 30/09: il precedente e' 02/08 – 31/08, con l'anno (" + txt($(".ft-var")) + ")");
-  /* D-163: la variazione. 01/09–15/10 sono 45 giorni: Ricevute = 122 - 22 + 54,90 = 154,90; il precedente e' 18/07–31/08
-     e contiene la sola P-3 (812,29): variazione -657,39 (-80,9%). */
+  {
+    const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
+    ok(/dal 01\/09\/2025 al 30\/09\/2025/.test(t) && /−128,00 €/.test(t) && /−51,2%/.test(t),
+      "periodo 01/09 – 30/09/2026: confronto con 01/09 – 30/09/2025, 122 contro 250 = −128,00 € (−51,2%) (" + t + ")");
+  }
+  /* D-174: la variazione e' sullo stesso arco dell'anno prima. 01/09–15/10/2026: Ricevute = 122 - 22 + 54,90 = 154,90;
+     01/09–15/10/2025 contiene la sola 25/77 (250,00): variazione -95,10 (-38,0%). */
   periodoAlto("2026-09-01", "2026-10-15");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/−657,39 €/.test(t) && /−80,9%/.test(t), "variazione in euro e in %: 154,90 − 812,29 = −657,39 € (−80,9%) (" + t + ")");
-    ok(/812,29 €/.test(t) && /1 fattura dal 18\/07\/2026 al 31\/08\/2026/.test(t), "dice il totale del periodo precedente e le sue date con l'anno (" + t + ")");
+    ok(/−95,10 €/.test(t) && /−38,0%/.test(t), "variazione in euro e in %: 154,90 − 250,00 = −95,10 € (−38,0%) (" + t + ")");
+    ok(/250,00 €/.test(t) && /1 fattura dal 01\/09\/2025 al 15\/10\/2025/.test(t), "dice il totale dell'anno prima e le sue date (" + t + ")");
     ok($(".ft-var .ft-var-d").classList.contains("up"), "spesa in calo = verde");
-    ok(/154,90 €/.test($(".ft-var .ft-var-t").textContent.replace(/ /g, " ")) && /Rispetto ai 45 giorni precedenti/.test(txt($(".ft-var .lab"))),
-      "totale grande 154,90 € e dicitura coi giorni quando il periodo e' «Da… a…»");
+    ok(/154,90 €/.test($(".ft-var .ft-var-t").textContent.replace(/ /g, " ")) && /Rispetto allo stesso periodo dell.anno precedente/.test(txt($(".ft-var .lab"))),
+      "totale grande 154,90 € e dicitura «stesso periodo dell'anno precedente» quando il periodo e' «Da… a…»");
   }
+  $("#per button[data-k='180']").click();
+  ok(/Rispetto allo stesso semestre dell.anno precedente/.test(txt($(".ft-var .lab"))) && /dal 15\/04\/2025 al 15\/10\/2025/.test(txt($(".ft-var"))),
+    "preset semestre: «allo stesso semestre dell'anno precedente», stesse date un anno prima (" + txt($(".ft-var")) + ")");
   periodoAlto("2026-09-01", "2026-09-30");
   $("#per button[data-k='7']").click();
   ok(numeri().join() === "7", "preset «7 giorni» in alto (09/10 – 15/10): solo la fattura del 12/10");
   $("#per button[data-k='all']").click();
-  ok(righe().length === 4 && /non c.è un periodo precedente/.test(txt($(".ft-var"))), "«Tutto» in alto: tutte le date, e niente periodo precedente da confrontare");
+  ok(righe().length === 5 && /non c.è un periodo dell.anno precedente/.test(txt($(".ft-var"))), "«Tutto» in alto: tutte le date, e niente periodo precedente da confrontare");
   ok(/Tutto l.archivio/.test(txt($$(".ft-k")[0])), "con «Tutto» il riquadro dice «Tutto l'archivio»");
   $("#per button[data-k='365']").click();
   scrivi($("#ft-min"), "100");

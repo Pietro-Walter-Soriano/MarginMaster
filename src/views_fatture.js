@@ -271,12 +271,22 @@ function dipingiFornitori() {
 
 const somma = (ff, k) => ff.reduce((t, x) => t + (x[k] || 0), 0);
 
-/* Il periodo precedente (D-163): lo stesso numero di giorni, subito prima. Giorni di calendario in UTC: niente fusi. */
+/* Lo stesso arco di date, un anno prima (D-174): 01/05–30/06/2026 -> 01/05–30/06/2025; semestre -> lo stesso semestre dell'anno
+   prima. Si sposta il calendario, non si sottraggono 365 giorni (un 29/02 diventa 28/02). Giorni in UTC: niente fusi. */
 function periodoPrecedente(iv) {
+  const prima = s => {
+    const y = +s.slice(0, 4) - 1, m = +s.slice(5, 7), g = +s.slice(8, 10);
+    const ult = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return String(y).padStart(4, "0") + "-" + s.slice(5, 7) + "-" + String(Math.min(g, ult)).padStart(2, "0");
+  };
   const T = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
-  const iso = ms => new Date(ms).toISOString().slice(0, 10);
-  const gg = Math.round((T(iv.a) - T(iv.da)) / 864e5) + 1;
-  return { da: iso(T(iv.da) - gg * 864e5), a: iso(T(iv.da) - 864e5), gg };
+  return { da: prima(iv.da), a: prima(iv.a), gg: Math.round((T(iv.a) - T(iv.da)) / 864e5) + 1 };
+}
+/* Come si legge il confronto: «allo stesso semestre dell'anno precedente» (preset trimestre/semestre), altrimenti «allo stesso
+   periodo dell'anno precedente». */
+function nomeAnnoPrec() {
+  const n = !M.getCustom() && { "90": "trimestre", "180": "semestre" }[M.getPer()];
+  return "allo stesso " + (n || "periodo") + " dell’anno precedente";
 }
 const MENO = "−";
 const segno = v => (v > 0.004 ? "+" : v < -0.004 ? MENO : "");
@@ -286,9 +296,9 @@ const segno = v => (v > 0.004 ? "+" : v < -0.004 ? MENO : "");
    precedente. Spesa in su = rosso, in giu' = verde. */
 function riquadroVariazione(ff, iv) {
   const att = somma(ff, "nes");
-  const lab = "<span class='lab'>Rispetto " + M.nomePrec() + "</span>";
+  const lab = "<span class='lab'>Rispetto " + nomeAnnoPrec() + "</span>";
   const testa = "<div class='card ft-var'>" + lab + "<b class='ft-var-t'>" + M.eur(att, 2) + "</b>";
-  if (!iv) return testa + "<span class='ft-var-d fl'>—</span><span class='dl'>con «Tutto» non c’è un periodo precedente da confrontare</span></div>";
+  if (!iv) return testa + "<span class='ft-var-d fl'>—</span><span class='dl'>con «Tutto» non c’è un periodo dell’anno precedente da confrontare</span></div>";
   const p = periodoPrecedente(iv), fp = filtrate(p);
   const quando = "dal " + dIT(p.da) + " al " + dIT(p.a);
   if (!fp.length) return testa + "<span class='ft-var-d fl'>—</span><span class='dl'>nessuna fattura " + quando + ": niente da confrontare</span></div>";

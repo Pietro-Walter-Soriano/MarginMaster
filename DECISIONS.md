@@ -3293,3 +3293,9 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Walter vuole una vista ordinata e geometrica: la barra full-width non coincideva con nessuna colonna.
 **Alternativa scartata.** Barra stretta e centrata a larghezza propria: non coincide con la griglia menu+pagina.
 **Rilascio.** Solo CSS, nessun handoff. `check_mobile` OK (10), `check_web` OK (48).
+
+## D-174 — Fatture: il riquadro della variazione confronta con lo stesso arco dell'anno prima (24/10/2026)
+**Decisione.** «Rispetto a…» in Fatture non è più il periodo di pari durata subito prima (D-163), ma **le stesse date un anno prima**: maggio–giugno 2026 vs maggio–giugno 2025; semestre → «allo stesso semestre dell'anno precedente» (idem trimestre; altri periodi: «allo stesso periodo…»). Totale in grande, differenza in € e %, e sotto il totale dell'anno prima con le sue date. Si sposta il calendario (29/02 → 28/02), non si sottraggono 365 giorni. Con «Tutto» nessun confronto. Il segno prezzi di Articoli (D-172) resta sul periodo immediatamente precedente.
+**Perché.** In un'attività stagionale (lido) il mese prima non è un termine di paragone onesto; lo è lo stesso periodo dell'anno prima.
+**Alternativa scartata.** Tenere entrambi i confronti: più rumore, Walter ne vuole uno. Sottrarre 365 giorni: slitta di un giorno negli anni bisestili.
+**Rilascio.** Solo vista, nessun handoff. `check_fatture` 79/79 (parte PGlite saltata, come prima).
