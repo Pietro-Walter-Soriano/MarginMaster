@@ -311,11 +311,11 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   const aperteSu = d => { for (let p = d; p; p = p.parentElement) if (p.tagName === "DETAILS" && !p.open) return false; return true; };
   ok(sub() && sub().open && aperteSu(sub()) && vFdl() && /30 giorni: \d+ da scegliere/.test(tx(sub().querySelector("summary"))),
     "D-138: a 30 giorni «Peso da scegliere» resta aperta (e l'albero sopra), col fior di latte e il periodo nuovo");
-  D.querySelector("#per button[data-k='7']").click();
+  D.querySelector("#per button[data-k='15']").click();
   await pausa(30);
   if (sub()) { sub().open = true; await pausa(30); }
-  ok(!sub() || (!vFdl() && /7 giorni/.test(tx(sub().querySelector("summary")))),
-    "a 7 giorni il fior di latte (comprato 8 giorni fa) non c'e' piu': l'elenco segue il periodo");
+  ok(!sub() || (vFdl() && /15 giorni/.test(tx(sub().querySelector("summary")))),
+    "a 15 giorni il fior di latte (comprato 8 giorni fa) c'e' ancora: l'elenco segue il periodo");
   D.querySelector("#per button[data-k='90']").click();
   await pausa(30);
 
@@ -413,7 +413,7 @@ async function api() {
   const lib = p => path.join(ROOT, "api", "_lib", p);
   const finto = (f, exp) => { require.cache[f] = { id: f, filename: f, loaded: true, exports: exp }; };
   const query = [], audit = [];
-  let sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  let sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
   let attuale, attualeA = null, rotta = false;
   const cli = { query: async (sql, v) => {
     query.push([sql.replace(/\s+/g, " ").trim(), v]);
@@ -451,10 +451,10 @@ async function api() {
     r = await chiama("POST", brutta);
     ok(r.code === 400, "API: " + cosa + " si rifiuta (400)");
   }
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: false } };
+  sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: false } };
   r = await chiama("POST", pm(2.5));
   ok(r.code === 403, "API: senza il permesso dei benchmark si rifiuta (403)");
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
   query.length = 0;
   r = await chiama("POST", pm(2.5));
   const ins = query.find(q => /^INSERT INTO peso_manuale/.test(q[0]));

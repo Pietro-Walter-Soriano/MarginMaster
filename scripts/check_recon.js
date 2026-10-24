@@ -44,7 +44,7 @@ const pc = (a, b) => b ? Math.abs(a - b) / Math.abs(b) * 100 : (a ? 100 : 0);
       (FC_LUNGO * 100).toFixed(1) + "%");
   }
 
-  for (const pk of ["1", "7", "30", "90", "365", "all"]) {
+  for (const pk of ["15", "30", "90", "365", "all"]) {
     M.setPer(pk);
     const r = M.range(0);
     const a = M.aggWindow(r);

@@ -341,8 +341,10 @@ async function provaVista() {
   ok(/Rispetto allo stesso semestre dell.anno precedente/.test(txt($(".ft-var .lab"))) && /dal 15\/04\/2025 al 15\/10\/2025/.test(txt($(".ft-var"))),
     "preset semestre: «allo stesso semestre dell'anno precedente», stesse date un anno prima (" + txt($(".ft-var")) + ")");
   periodoAlto("2026-09-01", "2026-09-30");
-  $("#per button[data-k='7']").click();
-  ok(numeri().join() === "7", "preset «7 giorni» in alto (09/10 – 15/10): solo la fattura del 12/10");
+  /* 15 giorni cade su fine periodo (15/10 nei dati di prova): ci sono la 88 (05/10) e la 7 (12/10),
+     non la FT/12 del 30/09 */
+  $("#per button[data-k='15']").click();
+  ok(numeri().join() === "7,88" || numeri().join() === "88,7", "preset «15 giorni» in alto: le fatture del 05/10 e del 12/10, non quella del 30/09 (" + numeri().join() + ")");
   $("#per button[data-k='all']").click();
   ok(righe().length === 5 && /non c.è un periodo dell.anno precedente/.test(txt($(".ft-var"))), "«Tutto» in alto: tutte le date, e niente periodo precedente da confrontare");
   ok(/Tutto l.archivio/.test(txt($$(".ft-k")[0])), "con «Tutto» il riquadro dice «Tutto l'archivio»");

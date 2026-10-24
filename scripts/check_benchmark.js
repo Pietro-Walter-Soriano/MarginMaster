@@ -348,7 +348,7 @@ w.addEventListener("load", async () => {
     const st = riga("PATATE STEAKHOUSE"), cq = riga("CROCCHE DI PATATE");
     return { st: st ? celle(st)[2] : "", cq: cq ? celle(cq)[2] : "", stG: st ? celle(st)[0] : "" };
   };
-  for (const k of ["90", "7"]) {
+  for (const k of ["90", "15"]) {
     D.querySelector("#per button[data-k='" + k + "']").click();
     await pausa(20);
     const f = await bnFritti();

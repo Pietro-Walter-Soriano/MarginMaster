@@ -131,8 +131,7 @@ const CAT_COL = ["#58a6ff", "#bc8cff", "#3fb950", "#d29922", "#f778ba", "#39c5cf
 
 /* ---------------------------------------------------------------- periodi */
 const PERIODI = [
-  { k: "1", lab: "Giorno", gg: 1 },
-  { k: "7", lab: "7 giorni", gg: 7 },
+  { k: "15", lab: "15 giorni", gg: 15 },
   { k: "30", lab: "30 giorni", gg: 30 },
   /* D-065: Trimestre e mesi vanno A CALENDARIO, dallo stesso giorno di N mesi prima,
      estremi inclusi. Con dati fino al 24/09 il Trimestre e' 24/06 -> 24/09 = 93 giorni:
@@ -222,7 +221,7 @@ const inR = (d, r) => d >= r.from && d <= r.to;
    Segue la barra in alto (preset o «Da… a…»). E' l'unico posto che lo scrive: Fatture e Prezzi lo leggono da qui. */
 function nomePrec() {
   if (CUSTOM) return CUSTOM.gg === 1 ? "al giorno precedente" : "ai " + CUSTOM.gg + " giorni precedenti";
-  return { "1": "al giorno precedente", "7": "ai 7 giorni precedenti", "30": "ai 30 giorni precedenti",
+  return { "15": "ai 15 giorni precedenti", "30": "ai 30 giorni precedenti",
     "90": "al trimestre precedente", "180": "al semestre precedente", "365": "ai 12 mesi precedenti",
     "730": "ai 24 mesi precedenti" }[PER] || "al periodo precedente";
 }
