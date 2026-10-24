@@ -328,10 +328,13 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
     // all'apertura (11/10): la si apre, come chi la legge
     const svD = w.document.getElementById("al-var");
     if (svD) { svD.open = true; await new Promise(f => setTimeout(f, 50)); }
-    const barre = w.document.querySelectorAll("#s-alert .ibar").length;
-    barre > 0
-      ? ok("Alert: barra d'impatto proporzionale presente (" + barre + " barre): l'occhio trova la telefonata")
-      : ko("Alert: nessuna barra d'impatto \u2192 resta una colonna di euro incolonnati");
+    /* D-116: l'elenco con le barre proporzionali non c'e' piu'; l'impatto sta in euro nella tabella
+       delle variazioni, ordinabile. Si chiede che la colonna ci sia e porti importi veri. */
+    const impatti = [...w.document.querySelectorAll("#al-var tbody td")].filter(td => /Impatto/i.test(td.getAttribute("data-lab") || "")
+      && /\d/.test(td.textContent)).length;
+    impatti > 0
+      ? ok("Alert: colonna d'impatto in euro presente nelle variazioni (" + impatti + " celle)")
+      : ko("Alert: nessuna cella d'impatto in euro nelle variazioni di prezzo");
 
     // metodo e limiti sono richiudibili, non piu' in mezzo ai dati
     const det = w.document.querySelectorAll("#s-alert details").length;
@@ -369,13 +372,14 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
     const D3 = Object.assign({}, base, { meta: Object.assign({}, base.meta, { viste_spente: {} }) });
     const w = apri(D3);
     const mute = [];
-    for (const s of ["Magazzino", "Food cost", "Confronto A/B", "Alert prezzi"]) {
+    /* Il Food cost non c'e' piu': dal 12/10 (D-118, D-149) segue il periodo in alto («Rincari nel periodo») */
+    for (const s of ["Magazzino", "Confronto A/B", "Alert prezzi"]) {
       tab(w, s);
       scegli(w, "2026-05-01", "2026-05-31");
       if (!/non si applica a questa sezione/.test(sezione(w))) mute.push(s);
     }
     mute.length === 0
-      ? ok("le 4 viste a finestra propria dichiarano che il periodo scelto non le riguarda")
+      ? ok("le 3 viste a finestra propria dichiarano che il periodo scelto non le riguarda")
       : ko("viste che ignorano il periodo IN SILENZIO (sembrano filtrare e non filtrano): " + mute.join(", "));
   }
 
