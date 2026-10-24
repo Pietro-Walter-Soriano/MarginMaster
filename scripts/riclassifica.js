@@ -320,6 +320,8 @@ for (const f of ING.fatture) {
       descrizione: desc, unita: rg.unita, qty: rg.qty, totale: rg.totale,
       prezzo_unitario: rg.prezzo_unitario == null
         ? (rg.qty ? r2(eur / rg.qty) : null) : rg.prezzo_unitario,
+      /* il PrezzoUnitario letto dall'XML, senza il ripiego sopra: build_reale.js lo usa per il prezzo unitario (D-176) */
+      pu_dich: rg.prezzo_unitario == null ? undefined : rg.prezzo_unitario,
       codice_articolo: rg.codice_articolo || null,
       /* l'aliquota IVA della riga (D-162): `sync.js` la scrive in riga.aliquota_iva e «Fatture» somma l'IVA da li';
          senza questo campo arrivava NULL e l'IVA di ogni fattura risultava 0 */

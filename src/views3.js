@@ -2627,7 +2627,7 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
   const esclR = r => puoEsc && window.RIGA_ESCLUSE_OK !== false && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-riga='" + escA(String(r.sdi))
     + "' data-esc-desc='" + escA(r.descrizione || r.prodotto || "") + "' data-esc-cent='" + Math.round(Math.abs(r.totale) * 100)
     + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d")
-      + " · " + (r.descrizione || r.prodotto || "") + " (" + M.nfmt(r.totale / r.qty, 3, 3) + " €/" + (r.unita || "") + ")")
+      + " · " + (r.descrizione || r.prodotto || "") + " (" + M.nfmt(M.prezzoUnit(r), 3, 3) + " €/" + (r.unita || "") + ")")
     + "' title='Toglie dai prezzi solo questa riga: le altre righe della fattura restano'>Solo riga</button>" : "";
   const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "") + esclR(r) + escl(r);
   return "<details id='" + canId + "-ff' class='dt' style='margin-top:10px'>"
@@ -2648,7 +2648,7 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
             /* passata in KG col peso (D-114), o in un'altra unita' scelta a mano (D-136): sotto, com'era in fattura */
             num(r.qty, 2) + (r.umConv !== undefined ? "<div class='p sm' style='white-space:nowrap'>" + num(r.qtyFatt, 2) + " "
               + esc(M.umNorm(r.umConv)) + " × " + esc(M.convTxt(r.kgU, r.unita)) + "</div>" : ""),
-            "<b>" + f3(r.totale / r.qty) + "</b>",
+            "<b>" + f3(M.prezzoUnit(r)) + "</b>",
             apri(r)] })))
     + "</div></details>";
 }
@@ -2681,7 +2681,7 @@ function escluseArticolo(x, puoEsc, manca) {
           "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
           "<span class='p'>" + esc(r.fornitore || "") + "</span>",
           "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
-          "<b>" + M.nfmt(r.totale / r.qty, 3, 3) + "</b>",
+          "<b>" + M.nfmt(M.prezzoUnit(r), 3, 3) + "</b>",
           mot ? esc(mot) : "<span class='fl'>—</span>",
           (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "")
             + (puoEsc ? " <button type='button' class='sa-btn sa-esc' data-esc-riga-torna='" + escA(String(r.sdi)) + "'"

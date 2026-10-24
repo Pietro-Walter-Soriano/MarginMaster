@@ -250,6 +250,9 @@ for (const f of ING.fatture) {
       qty: rg.qty == null ? 0 : rg.qty,
       prezzo_unitario: rg.prezzo_unitario == null
         ? (rg.qty ? r2(rg.totale / rg.qty) : null) : rg.prezzo_unitario,
+      /* il PrezzoUnitario SCRITTO in fattura, senza il ripiego sopra (D-176): `riclassifica.js` lo porta come `pu_dich`,
+         assente se la fattura non lo compila (o se la riga viene da una cache fatta prima di D-176: `riclassifica.js --tutto`) */
+      pu_dich: rg.pu_dich == null ? null : rg.pu_dich,
       totale: rg.totale == null ? 0 : rg.totale,
       // il lotto NON va nel payload (D-009/D-059): e' nel DB (riga.lotto) ma non
       // spedito al cruscotto — check_ingest.js lo verifica esplicitamente.
@@ -311,6 +314,13 @@ const DA = dateFatt[0], AL = dateFatt[dateFatt.length - 1];
  * Le righe che non superano i controlli non sparoscono: vanno in `alert_scartate`
  * con il motivo. Un dato scartato in silenzio e' un dato perso. */
 const NORM_D = s => (s || "").toString().toUpperCase().replace(/\s+/g, " ").trim();
+/* D-176: IL PREZZO UNITARIO E' QUELLO DELLA FATTURA, NON UN QUOZIENTE. Il totale di riga e' arrotondato al centesimo:
+ * dividerlo per la quantita' sporca la terza cifra (PrezzoUnitario 3,456 ma 34,56 / 10 = 3,456 va bene, 34,56 / 7 =
+ * 4,937 mentre in fattura c'e' 4,9371...: a confronto con una riga a 3 cifre il rincaro nasce dal calcolo, non dal
+ * fornitore). Quando la riga dichiara un PrezzoUnitario coerente col totale (quantita' x prezzo = totale entro un
+ * centesimo) vale quello. Se NON e' coerente e' uno sconto o una maggiorazione di riga (D-030): il dichiarato non e' il
+ * pagato e vale totale / quantita'. Senza PrezzoUnitario in fattura, idem. */
+const puRiga = r => (r.pu_dich > 0 && r.qty > 0 && !diverge(r.qty * r.pu_dich, r.totale)) ? r.pu_dich : null;
 const serie = new Map();
 const scarti = { no_qty: 0, no_totale: 0, no_desc: 0, prezzo_nullo: 0, nota_credito: 0,
                  omaggio_simbolico: 0, fattura_esclusa: 0, riga_esclusa: 0 };
@@ -351,7 +361,7 @@ for (const f of acquisti) {
     if (r.totale == null || r.totale <= 0) { scarti.no_totale++; continue; }  // omaggi, resi
     // omaggio simbolico (<= 5 cent di riga): non e' un prezzo, vedi OMAGGIO_EUR
     if (r.totale <= OMAGGIO_EUR) { scarti.omaggio_simbolico++; euro_omaggi += r.totale; continue; }
-    const eff = r.totale / r.qty;                              // PREZZO REALMENTE PAGATO
+    const eff = puRiga(r) || r.totale / r.qty;                 // PREZZO UNITARIO DI FATTURA (D-176), o il pagato se c'e' uno sconto di riga
     if (!isFinite(eff) || eff <= 0) { scarti.prezzo_nullo++; continue; }
     /* "N/D" arriva gia' normalizzato da monte quando il fornitore lascia vuoto
      * <UnitaMisura> (Lepore Mare non lo compila mai): va trattato come BUCO, non
@@ -740,7 +750,8 @@ const spesaTot = r2(sum(acquisti, f => f.totale));
  * OMESSI, con la prova (zero occorrenze nei sorgenti del client):
  *   conto_fonte, prezzo_unitario, categorizzata, riconosciuta, lotto, classe, motivo
  *   · `prezzo_unitario`: le viste lo ricalcolano come tot/qty sugli AGGREGATI di
- *     periodo; il valore per singola riga non serviva a nessuno (1,22 MB).
+ *     periodo (1,22 MB). Il valore PER RIGA, quando serve (D-176), viaggia come `pu`,
+ *     solo sulle righe dove il PrezzoUnitario di fattura differisce da tot/qty.
  *   · `lotto`: `null` su tutte le 59.329 righe (D-009: non e' nella fattura
  *     elettronica, non lo invento). 0,68 MB di `null` spediti ogni volta.
  *   · `motivo`: il campo piu' pesante di tutti, 3,23 MB in 424 forme distinte. La coda
@@ -757,6 +768,12 @@ const CAMPI_CLIENT = ["prodotto", "categoria", "sottocategoria", "codice", "cont
  * stesso modo (`r.gruppo == null` = sottocategoria senza dettaglio), e su 59.000 righe un
  * `"zona":null` ripetuto e' quasi un megabyte di niente. */
 const CAMPI_CLIENT_SE_PRESENTI = ["gruppo", "zona"];
+/* `pu` (D-176): il PrezzoUnitario di fattura, spedito solo dove serve, cioe' dove e' coerente col totale (`puRiga`) e
+ * differisce dal quoziente totale / quantita' che il client calcolerebbe da solo: il resto del corpus non paga un byte. */
+const puClient = r => {
+  const pu = puRiga(r);
+  return pu != null && Math.abs(pu - r.totale / r.qty) > 1e-9 ? pu : null;
+};
 
 function snellisci(fatture) {
   let omesse = 0;
@@ -774,6 +791,8 @@ function snellisci(fatture) {
       /* GRUPPO e ZONA (D-050, D-089): la zona sta solo sulle righe di un gruppo che ha zone,
        * poche centinaia su 59.000; il gruppo manca dove la sottocategoria non ha dettaglio. */
       for (const k of CAMPI_CLIENT_SE_PRESENTI) if (r[k] != null) o[k] = r[k];
+      const pu = puClient(r);
+      if (pu != null) o.pu = pu;
       return o;
     });
     return { idSdi: f.idSdi, numero: f.numero, data: f.data, fornitore: f.fornitore,

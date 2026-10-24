@@ -616,9 +616,15 @@ function unitaRif(descrizioni, fornitore, macro) {
    una referenza sarebbe un omaggio passato a 1 centesimo o una resa, e il medio un totale
    diviso per righe senza quantita'. Solo la `classe` (merce/servizio) non arriva qui. */
 const OMAGGIO_EUR = (D.alert_meta && D.alert_meta.omaggio_soglia_eur) || 0.05;
+/* D-176: il prezzo unitario di una riga e' quello SCRITTO in fattura (colonna PrezzoUnitario), non totale/qty: il totale e'
+   arrotondato al centesimo, e dividerlo per la quantita' sporca la terza cifra (3,456 diventa 3,461). Il payload porta `pu`
+   solo dove serve (build_reale.js `puRiga`): la riga senza `pu` e' quella in cui totale/qty coincide col dichiarato, o in cui
+   uno sconto di riga rende il dichiarato diverso dal pagato (D-030). Una riga passata in KG (D-114) ha la quantita' moltiplicata
+   per `kgU`: il dichiarato, riferito all'unita' della fattura, si divide per lo stesso peso. */
+const prezzoUnit = r => (r.pu > 0 ? (r.kgU ? r.pu / r.kgU : r.pu) : r.totale / r.qty);
 function prezzoRigaBase(r) {
   if (r.nc || !(r.qty > 0) || !(r.totale > OMAGGIO_EUR)) return null;
-  const p = r.totale / r.qty;
+  const p = prezzoUnit(r);
   return isFinite(p) && p > 0 ? p : null;
 }
 /* FATTURE ESCLUSE DAI PREZZI (D-154). Richiesta del cliente (19/10): poter escludere delle fatture per non
@@ -697,12 +703,12 @@ const umNorm = x => {
    scritto davvero in fattura. La media pesata darebbe un prezzo che nessuno ha pagato. */
 function rigaMediana(righe) {
   const q = righe.reduce((s, r) => s + r.qty, 0);
-  const ord = righe.slice().sort((a, b) => a.totale / a.qty - b.totale / b.qty);
+  const ord = righe.slice().sort((a, b) => prezzoUnit(a) - prezzoUnit(b));
   let cum = 0, scelta = ord[0];
   for (const r of ord) { scelta = r; cum += r.qty; if (cum >= q / 2) break; }
   return scelta;
 }
-const _pxPunto = r => ({ p: r.totale / r.qty, d: r.data, f: r.fornitore });
+const _pxPunto = r => ({ p: prezzoUnit(r), d: r.data, f: r.fornitore });
 /* Il grafico della scheda Referenze (D-066): un punto per giorno, dalle STESSE righe dei
    quattro prezzi. Il prezzo del giorno e' quello dell'ULTIMO PREZZO (rigaMediana); `lo` e
    `hi` sono il piu' basso e il piu' alto della giornata, cosi' massimo e minimo della scheda
@@ -714,10 +720,10 @@ function prezziPerGiorno(righe) {
   return [...g.keys()].sort().map(d => {
     const rr = g.get(d), m = rigaMediana(rr);
     let lo = Infinity, hi = -Infinity;
-    for (const r of rr) { const p = r.totale / r.qty; if (p < lo) lo = p; if (p > hi) hi = p; }
+    for (const r of rr) { const p = prezzoUnit(r); if (p < lo) lo = p; if (p > hi) hi = p; }
     /* \`r\` = la riga del prezzo mostrato, \`righe\` = quelle del giorno (riferimenti, non copie, D-039):
        portano idSdi e numero, cioe' la fattura da aprire (Confronto prezzi, D-103) */
-    return { d, p: m.totale / m.qty, lo, hi, n: rr.length, forn: [...new Set(rr.map(r => r.fornitore))], r: m, righe: rr };
+    return { d, p: prezzoUnit(m), lo, hi, n: rr.length, forn: [...new Set(rr.map(r => r.fornitore))], r: m, righe: rr };
   });
 }
 /* Un gruppo per unita' di misura: prezzi al KG e al PZ non stanno nella stessa scala.
@@ -1773,20 +1779,20 @@ function serieBench(w, baseManuale) {
     let tot = 0, qty = 0, min = R[0], max = R[0];
     for (const r of R) {
       tot += r.totale; qty += r.qty;
-      const p = r.totale / r.qty;
-      if (p <= min.totale / min.qty) min = r;   // a parita', il piu' recente
-      if (p >= max.totale / max.qty) max = r;
+      const p = prezzoUnit(r);
+      if (p <= prezzoUnit(min)) min = r;   // a parita', il piu' recente
+      if (p >= prezzoUnit(max)) max = r;
     }
     const b = s.bk == null ? null : idx.get(s.bk);
     const auto = b ? benchPunto(b) : null;
     const man = baseManuale ? baseManuale(s) : null;
-    const minimo = auto ? auto.p : min.totale / min.qty;
+    const minimo = auto ? auto.p : prezzoUnit(min);
     const base = man > 0 ? man : minimo;
     /* mezzo centesimo: sotto e' arrotondamento della fattura, non un prezzo diverso. Le differenze
        fattura per fattura, (prezzo - benchmark) x quantita': sopra e sotto sommate a parte. */
     let sopra = 0, piu = 0, meno = 0;
     for (const r of R) {
-      if (r.totale / r.qty - base > 0.005) sopra++;
+      if (prezzoUnit(r) - base > 0.005) sopra++;
       const d = r.totale - base * r.qty;
       if (d > 0) piu += d; else meno += d;
     }
@@ -1995,7 +2001,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
   contiPer, pkVal, pkConv, convTxt, UNITA_PZ, famUm,
   convUnica,
-  serieBench, benchDi, anomaliePrezzo, ANOM_SOGLIA, ANOM_MIN, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
+  prezzoUnit, serieBench, benchDi, anomaliePrezzo, ANOM_SOGLIA, ANOM_MIN, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
   pvPrepara, pvDi, pvSintesi, MACRO_BENCH, fatturaEsclusa, fattureEscluseScritte, rigaEsclusa, rigaEsclusaSola, motivoRigaEsclusa, righeEscluseScritte, chiaveRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; }, nomePrec,

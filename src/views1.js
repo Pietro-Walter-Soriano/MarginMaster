@@ -2274,7 +2274,7 @@ V.alert = function () {
           viste.add(r.sdi);
           h += " <a href='" + escA(M2.urlFattura(r.sdi, r.descrizione || r.prodotto)) + "' target='_blank' rel='noopener noreferrer'"
             + " data-cfr-fatt class='sm' title='" + escA("Altra fattura dello stesso giorno" + (r.num ? " (n. " + r.num + ")" : "")
-              + ": " + eur(r.totale / r.qty, 3)) + "' style='text-decoration:none'>📄</a>";
+              + ": " + eur(M2.prezzoUnit(r), 3)) + "' style='text-decoration:none'>📄</a>";
         }
         return h;
       };
@@ -2395,7 +2395,6 @@ V.alert = function () {
             }
             return "<td" + lab + " style='border-left:3px solid " + coloreCfr(i) + (bg ? ";background:" + bg : "") + "'>"
               + fatturaCfr(c.q, CFR_SEL[i], "<b>" + eur(c.q.p, 3) + "</b> 📄") + altreFattureCfr(c.q) + freccia
-              + (c.q.n > 1 ? " <span class='p sm' title='più righe quel giorno: vale la riga che copre metà della merce'>(" + c.q.n + " righe)</span>" : "")
               + sotto + "</td>";
           }).join("") + "</tr>").join("");
         /* in fondo: il prezzo medio del periodo (spesa / quantita'), anche lui contro il riferimento */
