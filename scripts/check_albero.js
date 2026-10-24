@@ -242,6 +242,24 @@ w.addEventListener("load", () => {
     }, 50);
   }
   function fine() {
+    /* --- 24/10: cliccato un articolo, il suo ramo si evidenzia e la riga viene a schermo; il benchmark dice di chi e' --- */
+    {
+      const card = D.querySelector("#s-referenze");
+      const tr0 = [...card.querySelectorAll("tr[data-i]")].find(t => t.querySelector("[data-ref-k]") && t.closest("details.lv-g, details.lv-s"));
+      let vista = null;
+      tr0.scrollIntoView = o => { vista = o; };
+      tr0.closest("table").closest("details").open = true;
+      clic(tr0.querySelector("[data-ref-k]"));
+      const sc = card.querySelectorAll("details.evid");
+      ok(tr0.classList.contains("evid-riga"), "clic su un articolo: la sua riga si evidenzia");
+      ok(sc.length >= 2 && [...sc].every(d => d.contains(tr0) && d.open) && card.querySelectorAll("details.evid-fine").length === 1,
+        "i livelli che lo contengono prendono il riquadro (" + sc.length + "), il piu' vicino e' quello 'fine'");
+      ok(vista && vista.block === "center", "la vista va sulla riga, al centro");
+      const altro = [...card.querySelectorAll("tr[data-i]")].find(t => t !== tr0 && t.querySelector("[data-ref-k]"));
+      clic(altro.querySelector("[data-ref-k]"));
+      ok(!tr0.classList.contains("evid-riga") && altro.classList.contains("evid-riga") && card.querySelectorAll("tr.evid-riga").length === 1,
+        "cliccandone un altro l'evidenza passa a lui, non resta su due");
+    }
     ok(!errori.length, "nessun errore JavaScript" + (errori.length ? " — " + errori.slice(0, 3).join(" | ") : ""));
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);

@@ -1321,8 +1321,42 @@ function merceoAfter(mb) {
     _mostraPannello(x);
   }
 
+  /* EVIDENZIA DOVE STA (richiesta del cliente 24/10): scelto o cliccato un articolo, nell'albero si apre il suo ramo, i
+     livelli che lo contengono (macro, categoria, sottocategoria, gruppo, zona) prendono un riquadro, la riga si colora e
+     la vista ci va sopra. La scheda ci sta davanti: chiudendola si ritrova l'articolo, non «tante righe tutte uguali».
+     Si toglie alla ricerca successiva, alla ✕ o a un altro articolo. */
+  function togliEvidenza() {
+    card && card.querySelectorAll(".evid, .evid-fine, .evid-riga").forEach(el => el.classList.remove("evid", "evid-fine", "evid-riga"));
+  }
+  function evidenzia(x) {
+    if (!card) return null;
+    togliEvidenza();
+    const i = idx.indexOf(x);
+    const tr = i < 0 ? null : card.querySelector("tr[data-i='" + i + "']");
+    if (!tr) return null;
+    const lv = [];
+    for (let p = tr.parentElement; p && p !== card; p = p.parentElement) {
+      if (p.hidden || (p.style && p.style.display === "none")) p.style.display = "";
+      if (p.tagName === "DETAILS") { p.open = true; if (p.classList.contains("lv") || p.hasAttribute("data-grp")) lv.push(p); }
+    }
+    lv.forEach((d, n) => d.classList.add(n === 0 ? "evid-fine" : "evid", "evid"));
+    tr.classList.add("evid-riga");
+    card._evidRow = tr;
+    return tr;
+  }
+  function vaiAllEvidenza() {
+    const tr = card && card._evidRow;
+    if (!tr || !tr.isConnected) return;
+    zebraAlbero(card);
+    const piano = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    tr.scrollIntoView({ block: "center", behavior: piano ? "auto" : "smooth" });
+  }
+
   /* la scheda vive fuori (schedaArticolo): qui le si passa il contenitore di Articoli */
-  function _mostraPannello(x) { schedaArticolo(x, { res, inner: resInner, id: mb.resId, chiudi: chiudiOverlay }); }
+  function _mostraPannello(x) {
+    schedaArticolo(x, { res, inner: resInner, id: mb.resId, chiudi: () => { chiudiOverlay(); vaiAllEvidenza(); } });
+    if (evidenzia(x)) vaiAllEvidenza();
+  }
 
 
   /* Confronto senza maiuscole ne' accenti: "caffe" deve trovare «Caffè». */
@@ -1553,7 +1587,7 @@ function merceoAfter(mb) {
     }
   }
 
-  inp.oninput = () => { MERC_STATO.q = inp.value; chiudiOverlay(); aggiornaSug(inp.value); };
+  inp.oninput = () => { MERC_STATO.q = inp.value; chiudiOverlay(); togliEvidenza(); aggiornaSug(inp.value); };
   inp.onblur  = () => { setTimeout(() => { sug.style.display = "none"; }, 150); };
   inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
   /* La ✕ della categoria si vede solo con una categoria scelta */
@@ -1563,6 +1597,7 @@ function merceoAfter(mb) {
     if (catSel) { catSel.value = MERC_STATO.cat = ""; applicaFiltroGerarchia(""); segnaCat(); }
     sug.style.display = "none";
     chiudiOverlay();
+    togliEvidenza();
   };
   if (catSel) catSel.onchange = () => { MERC_STATO.cat = catSel.value; applicaFiltroGerarchia(catSel.value); segnaCat(); };
   if (catClr && catSel) catClr.onclick = () => { catSel.value = MERC_STATO.cat = ""; applicaFiltroGerarchia(""); segnaCat(); };
@@ -2832,6 +2867,16 @@ function selZona(x, zc) {
     + (daDare ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>" + opz + "</select>"
     + " <span class='p sm' data-zi-st></span></span>";
 }
+/* Chi applica il benchmark proposto (richiesta del cliente 24/10): accanto al «min …» si legge SUBITO di quale prodotto e'
+   il prezzo piu' basso, di quale fornitore e di che giorno, con il prezzo per unita'. Se il minimo e' proprio di questo
+   articolo lo si dice («questo articolo») ma il prezzo resta scritto: e' il valore che lo battezza benchmark. */
+function chiBench(a, px) {
+  const nome = a.desc || a.nome || "";
+  const suo = (px.righe || []).indexOf(a.r) >= 0, um = a.r && a.r.unita;
+  return "<span class='rb-chi' title='Il prezzo più basso pagato negli ultimi 12 mesi: " + escA(nome) + " · " + escA(a.f || "")
+    + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 3) + " €" + (um ? "/" + esc(um) : "") + "</b> "
+    + (suo ? "è di questo articolo" : esc(nome)) + " · " + esc(a.f || "") + " · " + esc(dIT(a.d)) + "</span>";
+}
 function refTbl(refs, zc) {
   const B = window._MEDUZA_BASE;
   const R = M.range(0);
@@ -2858,7 +2903,8 @@ function refTbl(refs, zc) {
       /* lo stile sta nella classe (cruscotto.html, .rb-inp): ripetuto in linea su migliaia di righe era
          un terzo dell'HTML di Articoli da leggere a ogni apertura (D-116) */
       + " class='rb-inp'>"
-      + "<span class='p sm rb-st' id='" + inpId + "-st'></span>";
+      + "<span class='p sm rb-st' id='" + inpId + "-st'></span>"
+      + (auto ? chiBench(auto, px) : "");
     return {
       rowAttr: "data-sort-nome='" + esc(x.k.toUpperCase()) + "'"
         + " data-sort-forn='" + esc(forn.toUpperCase()) + "'"

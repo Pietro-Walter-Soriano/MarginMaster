@@ -332,6 +332,17 @@ w.addEventListener("load", async () => {
   D.querySelector("#nav button[data-t='referenze']").click();
   const inp = D.querySelector("input[data-base-k='POLPO VERACE SENEGAL T5|PESCA BLU SPA|KG']");
   ok(inp && inp.value === "" && inp.placeholder === "min 9,000", "Articoli: il campo del polpo T5 propone «min 9,000» (" + (inp && inp.placeholder) + ")");
+  /* D-176: il prezzo unitario e' quello scritto in fattura (`pu`); senza, totale / quantita'; in KG si divide per il peso */
+  {
+    const pu = w.MEDUZA.prezzoUnit;
+    ok(pu({ totale: 34.56, qty: 7, pu: 4.937 }) === 4.937 && Math.abs(pu({ totale: 34.56, qty: 7 }) - 34.56 / 7) < 1e-12
+      && Math.abs(pu({ totale: 50, qty: 20, kgU: 2.5, pu: 10 }) - 4) < 1e-12,
+      "D-176: prezzoUnit usa il dichiarato (pu), poi totale/qty, e in KG divide il dichiarato per il peso");
+  }
+  /* 24/10: accanto al «min …» si legge chi lo applica: prezzo per unita', prodotto (o «di questo articolo»), fornitore, data */
+  const chiT = inp && inp.parentElement.querySelector(".rb-chi");
+  ok(chiT && /^9,000\s*€\/KG/.test(chiT.textContent.trim()) && /\d{2}\/\d{2}\/\d{4}/.test(chiT.textContent) && /PESCA BLU|·/.test(chiT.textContent),
+    "Articoli: sotto «min 9,000» c'e' chi lo applica con prezzo/unita', fornitore e data (" + (chiT && chiT.textContent.trim()) + ")");
   const inpB = D.querySelector("input[data-base-k='BICCHIERE PET 400CC|CARTARIA LEUCI SRL|PZ']");
   ok(inpB && inpB.placeholder === "min 0,390", "Articoli: i bicchieri propongono «min 0,390»");
   const inpP = D.querySelector("input[data-base-k='PROSCIUTTO CRUDO PARMA 18 MESI|NORD SALUMI SRL|KG']");

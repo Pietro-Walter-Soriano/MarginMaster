@@ -1,11 +1,12 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
-**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (175 voci), il perimetro in `SCOPE.md`.
+**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (176 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-10-24)
-- **D-175 attivo in produzione dal 24/10** (schema + sync tuka e meduza fatti dal Pi, deploy a02ae65 READY; da verificare sui dati veri). Contenuto: (1) **«Solo riga»** nella scheda articolo: una riga esclusa dai prezzi, fattura e spesa restano (tabella `riga_esclusa`, chiave fattura + descrizione normalizzata + centesimi; notturno via `--righe-escluse=`); (2) **Alert prezzi › «Anomalie di prezzo»**: righe a ≥20% dalla mediana a 12 mesi della loro serie (min 3 acquisti), «Escludi riga», mai automatico; (3) quantità piccole con decimali + nota «al netto di note di credito/resi» (DIAFRAMMA); (4) in Articoli il clic sulla riga apre la fattura. Soglia 20% e min 3 sono **ipotesi** da tarare sui dati reali.
+- **D-176 in codice, 🔴 NON ancora attivo (24/10):** il prezzo unitario è il **PrezzoUnitario di fattura** (`pu`, coerente col totale entro 1 cent), non totale/qty; con sconto di riga o senza dichiarato resta totale/qty (D-030). Il client usa `M.prezzoUnit`; il notturno (`puRiga`) lo usa nelle serie alert. Tolto «(N righe)» dal Confronto; in Articoli: **riquadro + scroll** sul ramo dell'articolo cliccato, **chi applica il benchmark** («min» + prezzo/unità, prodotto, fornitore, data), **parentesi «[» a colori** (sottocategoria viola, gruppo verde, zona ambra). Per attivarlo: `pull` + `riclassifica.js --tutto` (la cache non ha `pu_dich`) + sync tuka e meduza + redeploy.
+- **D-175 attivo dal 24/10** («Solo riga», «Anomalie di prezzo» ≥20% dalla mediana 12 mesi, min 3 acquisti: soglie **ipotesi** da tarare; quantità piccole con decimali; clic riga → fattura).
 - **D-174/D-173 solo vista:** Fatture confronta con lo stesso arco dell'anno prima; barra del periodo allineata alla griglia.
 - **D-165 Due locali (Tuka/Meduza), un sito — attivo dal 21/10:** Neon ha `tuka` e `meduza` (IT08966550728); selettore, `/api/locale`, `accesso_locale`; `build_reale.js`/`sync.js` accettano `--tenant`; il timer notturno lancia `notturno_tutti.sh`. 🔴 SD del Pi: errori I/O 21/10 (un `fatture.json` di zeri, rigenerato): backup/sostituzione da valutare. Login ancora «Tuka».
-- **D-170…D-172 Articoli/Fatture/Food cost (vista):** «Variazioni prodotti», segno prezzi «rispetto al periodo precedente», «incide sul venduto per X%», riquadri Fatture «Pagate» / «Scadute», barra di spostamento multiplo (D-167: categorie visibili per livello in Accessi, maschera di lettura non un segreto).
+- **D-170…D-172 (vista):** «Variazioni prodotti», prezzi «rispetto al periodo precedente», «incide sul venduto», Fatture «Pagate»/«Scadute», spostamento multiplo (D-167).
 - **D-154/D-155 Fatture escluse dai prezzi** (tabella `fattura_esclusa`, notturno le legge); D-142 benchmark = minimo degli ultimi 12 mesi (`benchFin`); D-143 gamberi (gruppi e zone); D-141 Fatture + «pagata» a mano; D-144 «Sposta» in altra categoria (`classe_manuale`); D-148 permessi personali.
 - ⚠️ **Bicchieri Cartaria Leuci (0,39→0,54) da verificare sul Pi.** Non classificato 2,2%; da confermare: Brooklyn, pizze di Simple, TORRENTE LOCONE, Teloni Sinisi.
 - **Accessi:** LV1 dirigente, LV2/LV3 con permessi + eccezioni per persona. **Walter entra con `meduza`.** Tony NON è su Neon. «Da chiamare» ancora sbagliato in `alertAlti` e nella spia del cockpit (D-077).
@@ -36,7 +37,7 @@ git push origin main                                  # codice: pubblica da sé 
 - **Backup:** `backup_correzione.js` salva solo `correzione`; il resto dell'input umano no, e sta sullo stesso Pi.
 - ⚠️ **Vercel Hobby = solo uso non commerciale**: serve Pro (20 $/mese + IVA). Decide Walter.
 - Benchmark: il minimo è una riga sola (fragile → p10?); crocchè di patate e alla mortadella insieme; Pane, Farina 00, IV gamma, Filetti e tranci larghi.
-- Check rossi già prima: `check_tabelle`, `check_tracciabilita` (1), `check_merceo`, `smoke.js`, `check_veloce` «avvio < 100 ms» (lentezza macchina); `check_mobile`/`check_peso_payload`/`check_periodo` solo sul Pi.
+- Check rossi già prima: `check_tabelle`, `check_tracciabilita` (1), `check_merceo`, `check_unita` (1: scrittura unità), `smoke.js`, `check_veloce`; `check_mobile`/`check_peso_payload`/`check_prezzi_base` solo sul Pi.
 
 ## Credenziali e note a Walter
 - `meduza` = accesso permanente, password in `data/segreti/gate.txt` (Pi). `data/segreti/utenze.txt`: da cancellare.

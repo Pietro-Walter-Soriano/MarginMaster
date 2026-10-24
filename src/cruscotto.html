@@ -1571,6 +1571,42 @@ details.lv-c>details.lv-s[open]{border-color:var(--bordo-h);padding-bottom:6px}
 details.lv-c>details.lv-s>summary.mt-s{border-radius:0;padding:10px 14px 10px 14px}
 details.lv-c>details.lv-s[open]>summary.mt-s{border-bottom:1px dashed var(--line)}
 details.lv-s>details.lv-g{margin:4px 0 0 14px}
+/* PARENTESI A MATRIOSKA (richiesta del cliente 24/10): dalla categoria in giu' ogni livello ha il SUO colore e, al posto della
+   linea guida, una parentesi quadra «[» (barra a sinistra con i due trattini in alto e in basso): le parentesi si annidano
+   come le cornici, e il colore dice a che profondita' si e' (categoria blu, sottocategoria viola, gruppo verde, zona ambra).
+   Il tono sul fondo e' appena accennato. I colori sono variabili: il tema chiaro li scurisce. */
+:root{--br-c:#38bdf8;--br-s:#a78bfa;--br-g:#34d399;--br-z:#fbbf24}
+:root[data-tema="chiaro"]{--br-c:#0969da;--br-s:#8250df;--br-g:#1a7f37;--br-z:#bf8700}
+details.lv-c>details.lv-s.lv,details.lv-s>details.lv-g.lv,details.lv-g>details.lv-z.lv{position:relative;border-left:4px solid var(--br);
+  border-radius:0 10px 10px 0;
+  background-image:linear-gradient(90deg,color-mix(in srgb,var(--br) 9%,transparent),transparent 45%)}
+details.lv-c>details.lv-s.lv::before,details.lv-c>details.lv-s.lv::after,
+details.lv-s>details.lv-g.lv::before,details.lv-s>details.lv-g.lv::after,
+details.lv-g>details.lv-z.lv::before,details.lv-g>details.lv-z.lv::after{content:"";position:absolute;left:0;width:11px;height:4px;
+  background:var(--br);pointer-events:none;z-index:1}
+details.lv-c>details.lv-s.lv::before,details.lv-s>details.lv-g.lv::before,details.lv-g>details.lv-z.lv::before{top:0}
+details.lv-c>details.lv-s.lv::after,details.lv-s>details.lv-g.lv::after,details.lv-g>details.lv-z.lv::after{bottom:0}
+details.lv-c>details.lv-s.lv{--br:var(--br-s)}
+details.lv-s>details.lv-g.lv{--br:var(--br-g);margin:6px 8px 6px 12px}
+details.lv-g>details.lv-z.lv{--br:var(--br-z);margin:6px 8px 6px 12px}
+details.lv-c>summary.mt-c>span:first-child b::before{background:var(--br-c)}
+details.lv-c>details.lv-s.lv>summary.mt-s>span:first-child::after{color:var(--br-s)}
+details.lv-s>details.lv-g.lv>summary.mt-g>span:first-child::after{color:var(--br-g)}
+details.lv-g>details.lv-z.lv>summary.mt-z>span:first-child::after{color:var(--br-z)}
+/* DOVE STA L'ARTICOLO (24/10): cercato o cliccato un articolo, i rami che lo contengono prendono un riquadro colorato e la riga
+   si accende un attimo; la scheda ci sta davanti, chiudendola si ritrova la riga al centro. Si toglie alla ricerca dopo. */
+details.lv.evid,details[data-grp].evid{box-shadow:inset 0 0 0 2px var(--acc)}
+details.lv.evid-fine,details[data-grp].evid-fine{box-shadow:inset 0 0 0 2px var(--acc),0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent)}
+details.evid>summary.mt{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+details.evid>summary.mt>span:first-child{font-weight:700;color:var(--tx)}
+tr.evid-riga>td{background:color-mix(in srgb,var(--acc) 22%,transparent)!important;animation:evid-lampo 1.6s ease-out 1}
+tr.evid-riga>td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
+@keyframes evid-lampo{0%{background:color-mix(in srgb,var(--acc) 55%,transparent)}100%{background:color-mix(in srgb,var(--acc) 22%,transparent)}}
+@media(prefers-reduced-motion:reduce){tr.evid-riga>td{animation:none}}
+/* chi applica il benchmark proposto: sotto il campo, il prodotto, il fornitore, il giorno e il prezzo per unita' */
+.rb-chi{display:block;margin-top:3px;max-width:290px;font-size:12.5px;line-height:1.35;color:var(--tx2);text-align:left;white-space:normal}
+.rb-chi b{color:var(--tx);font-variant-numeric:tabular-nums}
+@media(max-width:720px){details.lv-s>details.lv-g.lv,details.lv-g>details.lv-z.lv{margin:4px 4px 4px 8px}}
 /* D-156, LE CATEGORIE COME TESSERE (richiesta del cliente 20/10): dentro la macro le categorie non sono piu' una lista
    verticale ma riquadri grandi, su piu' righe, ciascuno con le sue cifre (spesa, quota, quantita', articoli, sottocategorie,
    la sottocategoria che pesa di piu', il segno dei prezzi) e un grafico dell'andamento della spesa nel periodo. Aprendo una
