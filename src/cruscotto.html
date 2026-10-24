@@ -1750,11 +1750,13 @@ header{margin-bottom:0;padding-bottom:12px}
    scorrendo spostava tutto cio' che sta sotto, quindi lo scorrimento, quindi lo stato `fisso`: un anello che sfarfallava
    a inizio pagina. Ora `fisso` cambia solo l'ombra (non sposta niente). */
 .perbar{position:sticky;top:0;z-index:40;margin:0 0 18px;padding:6px 14px;
-  background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid var(--line);border-top:0;border-radius:0 0 14px 14px;transition:box-shadow .15s}
-/* 24/10: la barra e' centrata e squadrata sulla griglia della pagina: il bordo sinistro coincide con quello del menu
-   delle sezioni, il destro con la fine della pagina (stesso .wrap di testata e .app, niente sbordo). */
-.perbar .perrow,.perbar #perbox{justify-content:center}
+  background:var(--bg);border:0;border-radius:0;transition:box-shadow .15s}
+/* 24/10: niente riquadro attorno alla riga (richiesta del cliente): resta uno sfondo pieno del colore della pagina,
+   altrimenti scorrendo le righe passerebbero sotto i bottoni. La riga sta a destra, al margine finale della pagina
+   (stesso .wrap di testata e .app, niente sbordo). */
+.perbar #perbox{display:flex;flex-direction:column;align-items:flex-end}
+.perbar .perrow{justify-content:flex-end}
+.perbar #pernota{text-align:right}
 .per-sint{display:none}
 .perbar .per-lab{display:none}
 .perbar .seg button{padding:6px 11px;font-size:13.5px}
