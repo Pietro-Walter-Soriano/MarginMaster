@@ -30,7 +30,7 @@ const html = fs.readFileSync(path.join(ROOT, "private", "cruscotto.html"), "utf8
    aprendone una nuova si chiude la precedente. */
 let _ultima = null;
 function apri(D) {
-  if (_ultima) { try { _ultima.close(); } catch (e) { /* gia' chiusa */ } _ultima = null; }
+  if (_ultima) { _ultima.__chiusa = true; try { _ultima.close(); } catch (e) { /* gia' chiusa */ } _ultima = null; }
   if (global.gc) global.gc();   // con `node --expose-gc`: la finestra chiusa si libera prima della prossima
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""),
     { runScripts: "outside-only", pretendToBeVisual: true });
@@ -46,10 +46,10 @@ function apri(D) {
   /* La risposta arriva quando il test cede il controllo: se nel frattempo apri() ha chiuso questa
      finestra, il callback dell'app troverebbe `document` sparito e butterebbe giu' il processo.
      Su una finestra chiusa la promessa resta pendente: nessuno la aspetta piu'. */
-  w.fetch = () => new Promise(res => Promise.resolve().then(() => {
-    if (w.closed) return;
+  w.fetch = () => new Promise(res => setTimeout(() => {
+    if (w.__chiusa) return;
     res({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }), text: () => Promise.resolve("") });
-  }));
+  }, 0));
   w.eval("var DATA=" + JSON.stringify(D) + ";");
   w.eval(bundle);
   _ultima = w;
