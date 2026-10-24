@@ -84,7 +84,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
   /* ============================================================ 1. fuso orario */
   {
-    const w = apri(JSON.parse(JSON.stringify(base)));
+    const w = apri(base);
     const M = w.MEDUZA;
     const ultimo = base.meta.periodo.a;
     // L'ancora e' l'ultimo giorno di dati: `range(0).to` DEVE essere quel giorno.
@@ -103,7 +103,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
   /* ================================================ 2. l'intervallo cambia i numeri */
   {
-    const w = apri(JSON.parse(JSON.stringify(base)));
+    const w = apri(base);
     const M = w.MEDUZA;
     tab(w, "Acquisti");
     const prima = sezione(w);
@@ -139,7 +139,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
   /* ============================== 3. IL SELETTORE VALE IN TUTTE LE SEZIONI (richiesta) */
   {
-    const w = apri(JSON.parse(JSON.stringify(base)));
+    const w = apri(base);
     /* solo le schede vere (data-t): «Non attive (N)» e' il bottone che apre l'elenco delle spente */
     const schede = [...w.document.querySelectorAll("#nav button[data-t]:not([disabled])")]
       .map(b => (b.firstChild ? b.firstChild.textContent : b.textContent).trim());   // senza «in lavorazione»
@@ -178,14 +178,16 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
      * bottoni disabilitati. Il selettore le raggiungera' il giorno che si accendono, e
      * quel giorno non deve essere una sorpresa — quindi si prova ora, accendendole tutte
      * su una copia del payload. Meglio scoprire adesso quale vista ignora il periodo. */
-    const D2 = JSON.parse(JSON.stringify(base));
-    D2.meta.viste_spente = {};
+    /* Copia leggera (solo `meta.viste_spente` cambia) e solo le schede che il giro
+     * precedente non ha visto: ripetere le altre raddoppiava il lavoro e, col payload vero, la
+     * memoria sul Pi (heap di 2 GB) non bastava. */
+    const D2 = Object.assign({}, base, { meta: Object.assign({}, base.meta, { viste_spente: {} }) });
     const w2 = apri(D2);
     const tutte = [...w2.document.querySelectorAll("#nav button[data-t]:not([disabled])")]
       .map(b => (b.firstChild ? b.firstChild.textContent : b.textContent).trim());   // senza «in lavorazione»
     const sorde2 = [];
     for (const s of tutte) {
-      if (DA_API.includes(s)) continue;   // dati da API: vedi sopra
+      if (DA_API.includes(s) || schede.includes(s)) continue;   // gia' provate sopra, o dati da API
       tab(w2, s);
       w2.MEDUZA.setCustom(null); w2.MEDUZA_RENDER();
       const b1 = sezione(w2);
@@ -196,7 +198,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
       if (b1 === b2 && b2 === b3) sorde2.push(s);
     }
     sorde2.length === 0
-      ? ok("tutte le " + tutte.length + " viste (comprese le 9 spente per il POS) reagiscono al periodo")
+      ? ok("le " + tutte.filter(s => !DA_API.includes(s) && !schede.includes(s)).length + " viste spente per il POS, accese per la prova, reagiscono al periodo")
       : ko("viste che ignorano il periodo scelto: " + sorde2.join(", "));
     w2.close();
   }
@@ -207,8 +209,8 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
    * quindi la prova non si salta: si accende la vista su una copia del payload. Un test che
    * non gira perche' la vista e' spenta e' un test che non esiste. */
   {
-    const D = JSON.parse(JSON.stringify(base));
-    delete D.meta.viste_spente.cockpit;
+    const vs = Object.assign({}, base.meta.viste_spente); delete vs.cockpit;
+    const D = Object.assign({}, base, { meta: Object.assign({}, base.meta, { viste_spente: vs }) });
     const w = apri(D);
     tab(w, "Cruscotto");
     const prima = sezione(w);
@@ -229,7 +231,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
   /* ============================================ 5. validazione e casi limite */
   {
-    const w = apri(JSON.parse(JSON.stringify(base)));
+    const w = apri(base);
     const M = w.MEDUZA;
     // date invertite: si raddrizzano, non si rifiutano
     M.setCustom({ from: "2026-05-31", to: "2026-05-01" });
@@ -267,7 +269,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
   /* ============================== 6. ritorno ai preset e coerenza dei bottoni */
   {
-    const w = apri(JSON.parse(JSON.stringify(base)));
+    const w = apri(base);
     tab(w, "Acquisti");
     const preset = sezione(w);
     scegli(w, "2026-02-01", "2026-02-10");
@@ -295,7 +297,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
   /* ============================================ 7. Alert: leggibilita' e integrita' */
   {
-    const w = apri(JSON.parse(JSON.stringify(base)));
+    const w = apri(base);
     tab(w, "Alert prezzi");
     const t = sezione(w);
     const A = base.alert_prezzi || [];
@@ -357,8 +359,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
    * dice a schermo che il periodo scelto non la riguarda: senza, tornerebbero "sorde"
    * senza che nessuno lo noti. */
   {
-    const D3 = JSON.parse(JSON.stringify(base));
-    D3.meta.viste_spente = {};
+    const D3 = Object.assign({}, base, { meta: Object.assign({}, base.meta, { viste_spente: {} }) });
     const w = apri(D3);
     const mute = [];
     for (const s of ["Magazzino", "Food cost", "Confronto A/B", "Alert prezzi"]) {
@@ -373,7 +374,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
 
   /* ==================================== 8. nessuna regressione sui totali complessivi */
   {
-    const w = apri(JSON.parse(JSON.stringify(base)));
+    const w = apri(base);
     const M = w.MEDUZA;
     M.setPer("all");
     const rg = M.range(0);
