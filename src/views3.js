@@ -44,6 +44,7 @@ function indiceArticoli(macro) {
         qty: rf.qty,
         unita: rf.unita || "",
         tot: rf.tot,
+        ncN: rf.ncN || 0, ncTot: rf.ncTot || 0, ncQty: rf.ncQty || 0,
         prezzi: rf.prezzi || [],
         escluse: rf.escluse || [],
       });
@@ -1745,7 +1746,15 @@ function schedaArticolo(x, K, fermo) {
   const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
   const um0   = x.unita || "";
   const totStr = x.tot.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
-  const qtyStr = x.qty.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + (um0 ? "\u00a0" + um0 : "");
+  /* Quantita' con i decimali che servono: con un solo decimale 0,04 KG diventava \u00ab0,0 KG\u00bb. Se note di credito
+     e resi hanno quasi azzerato l'acquisto lo si dice: il netto e' giusto, ma letto da solo sembra un errore. */
+  const qf = v => v.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: Math.abs(v) < 10 ? 3 : 1 });
+  const e2 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
+  const qtyStr = qf(x.qty) + (um0 ? "\u00a0" + um0 : "");
+  const ncTxt = x.ncN ? "<div class='sd' style='margin:2px 0 6px'>Al netto di " + num(x.ncN)
+    + (x.ncN === 1 ? " nota di credito o reso" : " note di credito o resi") + " (" + esc(qf(x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
+    + " \u00b7 " + esc(e2(x.ncTot)) + "). Prima dei resi: " + esc(qf(x.qty - x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
+    + " \u00b7 " + esc(e2(x.tot - x.ncTot)) + ".</div>" : "";
 
   /* Prezzi pagati nel periodo (D-065), sull'unita' con la spesa piu' alta e con i filtri
      delle serie del notturno (resi, omaggi e righe senza quantita' fuori). */
@@ -1927,6 +1936,7 @@ function schedaArticolo(x, K, fermo) {
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
     + spBtn
     + "</div></div>"
+    + ncTxt
     + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
     + pxHtml
     + bnHtml
@@ -2049,6 +2059,13 @@ function schedaArticolo(x, K, fermo) {
   if (btnClose) btnClose.onclick = chiudiModale;
   if (PUO_BASE && spOk) agganciaSposta(K, x, cl, aperta);
   agganciaEscluse(K, aperta);
+  /* Fatture dell'articolo: il clic su tutta la riga apre la fattura (non solo sul «📄 Apri») */
+  K.inner.querySelectorAll("tr[data-ff-url]").forEach(function (tr) {
+    tr.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("a,button,input,select,textarea")) return;
+      window.open(tr.getAttribute("data-ff-url"), "_blank", "noopener,noreferrer");
+    });
+  });
 
   /* ⚖️ Unita' di misura (D-114): dopo una scelta i numeri cambiano dappertutto, quindi si ridisegna la
      pagina e la scheda si riapre sullo stesso articolo, coi prezzi nella nuova unita' */
@@ -2614,7 +2631,10 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
     + "<div class='sd' style='margin:0 0 6px'>📄 apre la fattura originale, con la riga evidenziata.</div>"
     + tbl(["Data", "Fornitore", "Fattura", "Q.tà", "Prezzo €" + umPx, ""],
         rr.map(r => ({
-          rowAttr: "data-ff-d='" + esc(String(r.data)) + "'",
+          /* tutta la riga apre la fattura (come il 📄), tranne i pulsanti: «Escludi» non la apre */
+          rowAttr: "data-ff-d='" + esc(String(r.data)) + "'" + (r.sdi && M.urlFattura
+            ? " data-ff-url='" + escA(M.urlFattura(r.sdi, r.descrizione || r.prodotto)) + "' title='Clic sulla riga: apre la fattura originale'" : ""),
+          _cls: r.sdi && M.urlFattura ? "ff-click" : undefined,
           c: [
             "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
             "<span class='p'>" + esc(r.fornitore || "") + "</span>",
@@ -2717,7 +2737,8 @@ function agganciaEscluse(K, aperta) {
    invece di tacerle. Stringa vuota se la riga non ha quantita'. */
 function qtaTxt(qta) {
   if (!qta || !qta.length) return "";
-  const f = q => M.nfmt(q.n, 0, 1) + " "
+  /* sotto l'unita' una quantita' non nulla non si arrotonda a «0»: 0,04 KG resta 0,04 */
+  const f = q => (q.n !== 0 && Math.abs(q.n) < 1 ? M.nfmt(q.n, 0, 3) : M.nfmt(q.n, 0, 1)) + " "
     + (q.unita === M.UM_ND ? "senza unità" : q.unita.toLowerCase());
   return esc(qta.slice(0, 3).map(f).join(" + ") + (qta.length > 3 ? " + altre unità" : ""));
 }
