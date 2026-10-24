@@ -196,6 +196,9 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
          su Neon non c'e' ancora e i tasti «Escludi» restano spenti */
       if (pb && Array.isArray(pb.fatt_escluse)) window.FATT_ESCLUSE_DB = pb.fatt_escluse;
       if (pb && typeof pb.fatt_escluse_ok === "boolean") window.FATT_ESCLUSE_OK = pb.fatt_escluse_ok;
+      /* singole righe escluse (D-175): [id SdI, descrizione, centesimi, motivo|null] */
+      if (pb && Array.isArray(pb.riga_escluse)) window.RIGA_ESCLUSE_DB = pb.riga_escluse;
+      if (pb && typeof pb.riga_escluse_ok === "boolean") window.RIGA_ESCLUSE_OK = pb.riga_escluse_ok;
       avviaApp();
     });
 }).catch(function (e) {

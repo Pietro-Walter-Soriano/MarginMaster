@@ -260,6 +260,24 @@ CREATE TABLE IF NOT EXISTS fattura_esclusa (
   PRIMARY KEY (tenant_id, id_sdi)
 );
 
+-- RIGA ESCLUSA DAI PREZZI (D-175): come `fattura_esclusa` (D-154) ma per UNA riga: serve quando una fattura ha un
+-- prezzo sbagliato su una riga e un acquisto giusto dello stesso articolo su un'altra, e escludere la fattura
+-- toglierebbe anche il prezzo giusto. NON E' UNA CACHE: e' la scelta del cliente. La riga si riconosce per
+-- (fattura, descrizione normalizzata maiuscola a spazi singoli, totale in centesimi) e non per posizione: la
+-- posizione dipende dall'ordine con cui il Pi riscrive `riga`, il contenuto no. Due righe identiche nella stessa
+-- fattura (stessa descrizione e stesso totale) hanno lo stesso prezzo e si escludono insieme. Nessuna FK verso
+-- `fattura` (e' cache), come `fattura_esclusa`. `motivo` e' facoltativo.
+CREATE TABLE IF NOT EXISTS riga_esclusa (
+  tenant_id    text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id_sdi       text        NOT NULL,
+  descrizione  text        NOT NULL,
+  totale_cent  bigint      NOT NULL,
+  motivo       text,
+  chi          text,
+  quando       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id_sdi, descrizione, totale_cent)
+);
+
 -- UNITA' DI MISURA ASSEGNATA A MANO (D-093): l'unita' delle righe che in fattura non ce
 -- l'hanno (UM vuota o «N/D»). NON E' UNA CACHE: e' la scelta del cliente, non si rigenera
 -- dagli XML. Una riga per (descrizione, fornitore) COME SCRITTI IN FATTURA, come

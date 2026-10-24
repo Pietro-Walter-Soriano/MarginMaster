@@ -633,8 +633,38 @@ function applicaEscluse() {
   for (const e of (Array.isArray(window.FATT_ESCLUSE_DB) ? window.FATT_ESCLUSE_DB : []))
     if (e && e[0] != null && e[0] !== "") _ESC.set(String(e[0]), e[1] || null);
 }
-const rigaEsclusa = r => _ESC.size > 0 && r.sdi != null && _ESC.has(String(r.sdi));
+/* SINGOLE RIGHE ESCLUSE (D-175). Una riga sbagliata dentro una fattura che contiene anche lo stesso articolo col
+   prezzo giusto: si toglie la riga, non la fattura. Identita' = fattura + descrizione (maiuscola, spazi singoli) +
+   totale in centesimi, la stessa che salva il server e legge il notturno. La chiave si calcola una volta per riga. */
+const _RESC = new Map();                      // chiave riga -> motivo | null
+const normDescEsc = s => String(s == null ? "" : s).toUpperCase().replace(/\s+/g, " ").trim();
+const chiaveRiga = (sdi, desc, cent) => String(sdi) + "\u0001" + normDescEsc(desc) + "\u0001" + cent;
+function chiaveRigaDi(r) {
+  if (r._ek === undefined) r._ek = r.sdi != null ? chiaveRiga(r.sdi, r.descrizione || r.prodotto, Math.round(Math.abs(r.totale) * 100)) : null;
+  return r._ek;
+}
+function applicaRigheEscluse() {
+  _RESC.clear();
+  for (const e of (Array.isArray(window.RIGA_ESCLUSE_DB) ? window.RIGA_ESCLUSE_DB : []))
+    if (e && e[0] != null && e[1]) _RESC.set(chiaveRiga(e[0], e[1], e[2]), e[3] || null);
+}
+const rigaEsclusaSola = r => _RESC.size > 0 && _RESC.has(chiaveRigaDi(r));
+/* Il motivo scritto (stringa vuota se non c'e'), o null se la riga non e' esclusa di per se' */
+const motivoRigaEsclusa = r => (rigaEsclusaSola(r) ? (_RESC.get(chiaveRigaDi(r)) || "") : null);
+const rigaEsclusa = r => (_ESC.size > 0 && r.sdi != null && _ESC.has(String(r.sdi))) || rigaEsclusaSola(r);
 function prezzoRiga(r) { return rigaEsclusa(r) ? null : prezzoRigaBase(r); }
+/* Dopo un salvataggio: `scritto` = [id SdI, descrizione, centesimi, esclusa, motivo|null], … */
+function righeEscluseScritte(voci) {
+  if (!Array.isArray(window.RIGA_ESCLUSE_DB)) window.RIGA_ESCLUSE_DB = [];
+  const db = window.RIGA_ESCLUSE_DB;
+  for (const e of voci || []) {
+    const k = chiaveRiga(e[0], e[1], e[2]);
+    for (let i = db.length - 1; i >= 0; i--) if (chiaveRiga(db[i][0], db[i][1], db[i][2]) === k) db.splice(i, 1);
+    if (e[3]) db.push([String(e[0]), normDescEsc(e[1]), e[2], e[4] || null]);
+  }
+  applicaRigheEscluse();
+  _biVer++;
+}
 /* Il motivo scritto (stringa vuota se non c'e'), o null se la fattura non e' esclusa */
 const fatturaEsclusa = sdi => (sdi != null && _ESC.has(String(sdi)) ? (_ESC.get(String(sdi)) || "") : null);
 /* Dopo un salvataggio: la memoria segue `scritto` ([id SdI, esclusa, motivo|null], …) e tutto cio' che dipende dai prezzi si rifa' */
@@ -649,6 +679,7 @@ function fattureEscluseScritte(righe) {
   _biVer++;                      // minimo, benchmark, albero e confronto cambiano (D-098)
 }
 applicaEscluse();
+applicaRigheEscluse();
 /* UM vuota o "N/D" e' un buco, non un'unita': gruppo a parte, come nel notturno.
    In cache: le unita' distinte sono poche decine, le righe 59.000 (D-039). */
 const UM_ND = "(non indicata)";
@@ -1672,6 +1703,41 @@ function benchDi(righe, w) {
   }
   return best && benchPunto(best);
 }
+/* ANOMALIE DI PREZZO (D-175). Un prezzo battuto male in fattura (BRISKET a 0,15 € quando di solito costa 15) fa due
+   danni: e' un rincaro/ribasso falso e, se e' basso, diventa IL benchmark (il minimo dei 12 mesi). Si segnala ogni riga
+   del periodo che si discosta di almeno ANOM_SOGLIA dal prezzo TIPICO della sua serie (stesso fornitore, stessa
+   descrizione, stessa unita') negli ultimi 12 mesi: la mediana, perche' il minimo e' proprio cio' che l'errore sposta.
+   Serve un minimo di acquisti (con due non si sa quale dei due sia sbagliato). Non si esclude nulla da sole: un prezzo
+   cambiato davvero (listino nuovo, stagione) e' un'informazione, e l'esclusione e' una scelta di chi conosce la fattura
+   («Escludi riga», D-175). Una riga gia' esclusa non c'e' piu' in prezzoRiga: esce dall'elenco e dalla mediana. */
+const ANOM_SOGLIA = 0.20, ANOM_MIN = 3;
+function anomaliePrezzo(w) {
+  const f = benchFin(w), serie = new Map();
+  for (const r of righeIn(f)) {
+    const p = prezzoRiga(r);
+    if (p == null) continue;
+    const k = chiaveSerie(r.descrizione || r.prodotto, r.fornitore, r.unita);
+    let s = serie.get(k);
+    if (!s) serie.set(k, s = { ps: [], rr: [] });
+    s.ps.push(p); s.rr.push(r);
+  }
+  const idx = benchIdx(w), out = [];
+  for (const s of serie.values()) {
+    if (s.ps.length < ANOM_MIN) continue;
+    const ord = s.ps.slice().sort((a, b) => a - b), m = ord.length >> 1;
+    const med = ord.length % 2 ? ord[m] : (ord[m - 1] + ord[m]) / 2;
+    if (!(med > 0)) continue;
+    for (let i = 0; i < s.rr.length; i++) {
+      const r = s.rr[i];
+      if (!inR(r.data, w)) continue;
+      const sc = s.ps[i] / med - 1;
+      if (Math.abs(sc) < ANOM_SOGLIA - 1e-9) continue;   // tolleranza: 15 su mediana 12,5 e' +20% esatto, non +19,999…
+      const bk = chiaveBench(r), b = bk == null ? null : idx.get(bk);
+      out.push({ r, p: s.ps[i], med, sc, n: s.ps.length, bench: b ? b.p : null, eMinimo: !!b && b.r === r });
+    }
+  }
+  return out.sort((a, b) => Math.abs(b.sc) - Math.abs(a.sc));
+}
 /* Cio' che la vista scrive accanto al benchmark: quanto, da chi, quando, e contro quanti. `conv`: la riga
    del minimo era contata in un'altra unita' e il peso l'ha portata in KG (D-114), quindi si dice con che peso. */
 const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.descrizione || b.r.prodotto, r: b.r,
@@ -1929,8 +1995,8 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
   contiPer, pkVal, pkConv, convTxt, UNITA_PZ, famUm,
   convUnica,
-  serieBench, benchDi, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
-  pvPrepara, pvDi, pvSintesi, MACRO_BENCH, fatturaEsclusa, fattureEscluseScritte, rigaEsclusa,
+  serieBench, benchDi, anomaliePrezzo, ANOM_SOGLIA, ANOM_MIN, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
+  pvPrepara, pvDi, pvSintesi, MACRO_BENCH, fatturaEsclusa, fattureEscluseScritte, rigaEsclusa, rigaEsclusaSola, motivoRigaEsclusa, righeEscluseScritte, chiaveRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; }, nomePrec,
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),

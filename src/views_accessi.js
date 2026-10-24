@@ -482,6 +482,7 @@ const NOMI_ENT = {
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
   pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto",
   fattura_esclusa: "Fattura esclusa dai prezzi",
+  riga_esclusa: "Riga di fattura esclusa dai prezzi",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",

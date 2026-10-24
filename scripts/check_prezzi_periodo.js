@@ -81,13 +81,15 @@ function apri(opz) {
       w.Element.prototype.scrollIntoView = noop;
       w.PREZZI_BASE_DB = {};
       w.FATT_ESCLUSE_DB = (opz && opz.escluse) || []; w.FATT_ESCLUSE_OK = !(opz && opz.senzaTabella); w.CLASSI_MAN_DB = []; w.CLASSI_MAN_OK = true;
+      w.RIGA_ESCLUSE_DB = (opz && opz.righe) || []; w.RIGA_ESCLUSE_OK = !(opz && opz.senzaTabellaRighe);
       if (opz && opz.sess) w.MEDUZA_SESSIONE = opz.sess;
       /* il server finto: scrive cio' che gli si chiede, come quello vero */
       w.fetch = (url, o) => {
         if (o && o.method === "POST") {
           const b = JSON.parse(o.body); inviati.push(b);
           const scritto = (b.fatt_escluse || []).map(x => [x.sdi, x.esclusa, x.esclusa ? (x.motivo || "").trim() || null : null]);
-          return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, scritto }) });
+          const sr = (b.riga_escluse || []).map(x => [x.sdi, String(x.descrizione).toUpperCase().replace(/s+/g, " ").trim(), x.cent, x.esclusa, x.esclusa ? (x.motivo || "").trim() || null : null]);
+          return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, scritto: b.riga_escluse ? sr : scritto }) });
         }
         return Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }) });
       };
@@ -117,7 +119,7 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     /* il periodo precedente e' se stesso: 0% in ogni intervallo con acquisti */
     const prec = R.bucket.filter(b => b.prec);
     ok(prec.length > 0 && prec.every(b => b.prec.v === b.prec.v), "intervalli del periodo precedente con acquisti: " + prec.length);
-    ok(R.bucket.some(b => b.att && near(b.att.v, (13 / 11 - 1) * 100, 1e-9)), "il giorno 20: 10 kg a 13 € sul prezzo di allora (11 €) = +18,18%");
+
     ok(R.bucket.some(b => b.att && near(b.att.v, (15 / 11 - 1) * 100, 1e-9)), "il giorno 5: 10 kg a 15 € sul prezzo di allora = +36,36%");
     ok(R.bucket.some(b => b.att && near(b.att.v, (19 / 20 - 1) * 100, 1e-9)), "il giorno 10 (altro fornitore, altro articolo): 19 € contro 20 = −5%");
     ok(R.mov.length > 0 && R.mov[0].nome === "GAMBERO PROVA" && near(R.mov[0].extra, 60, 1e-9), "l'articolo che pesa di piu' e' il gambero: +60 € (280 contro 220)");
@@ -125,6 +127,20 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     ok(A.delta === null && A.nArt === 0, "una categoria senza articoli: nessun numero, non uno zero finto");
     /* la cache: stessa risposta, stesso oggetto */
     ok(M.pvPrepara(M.range(0), M.range(1)) === P0, "la preparazione e' ricordata finche' non cambia periodo o scelta a mano");
+    ok(R.bucket.some(b => b.att && near(b.att.v, (13 / 11 - 1) * 100, 1e-9)), "il giorno 20: 10 kg a 13 € sul prezzo di allora (11 €) = +18,18%");
+    /* ANOMALIE DI PREZZO (D-175): GAMBERO ha 4 acquisti (10, 12, 13, 15), mediana 12,5: nel periodo 15 e' +20% esatto (soglia), 13 e' +4% */
+    const an = M.anomaliePrezzo(M.range(0)).filter(a => /GAMBERO PROVA/.test(a.r.descrizione));
+    ok(an.length === 1 && near(an[0].p, 15) && near(an[0].med, 12.5) && near(an[0].sc, 0.2, 1e-9) && an[0].n === 4,
+      "anomalie: 15 € su una mediana di 12,5 € e' +20% (alla soglia), il 13 € no (" + JSON.stringify(an.map(a => [a.p, a.med, a.n])) + ")");
+    ok(!M.anomaliePrezzo(M.range(0)).some(a => /TRANCIO PROVA/.test(a.r.descrizione)), "anomalie: con meno di 3 acquisti non si segnala niente (TRANCIO ne ha 2)");
+    const ra = an[0].r;
+    M.righeEscluseScritte([[ra.sdi, ra.descrizione, Math.round(Math.abs(ra.totale) * 100), true, "prova"]]);
+    ok(!M.anomaliePrezzo(M.range(0)).some(a => /GAMBERO PROVA/.test(a.r.descrizione)), "anomalie: escludere la riga la toglie dall'elenco e dalla mediana");
+    ok(M.rigaEsclusaSola(ra) && !M.fatturaEsclusa(ra.sdi) && M.motivoRigaEsclusa(ra) === "prova", "riga esclusa da sola: la fattura no, il motivo si legge");
+    ok(M.righeIn(M.range(0)).some(r => r.sdi === ra.sdi && /GAMBERO PROVA/.test(r.descrizione)),
+      "riga esclusa: resta nelle righe e nella spesa, esce solo dai prezzi");
+    M.righeEscluseScritte([[ra.sdi, ra.descrizione, Math.round(Math.abs(ra.totale) * 100), false, null]]);
+    ok(M.anomaliePrezzo(M.range(0)).some(a => /GAMBERO PROVA/.test(a.r.descrizione)), "anomalie: rimessa la riga, l'anomalia torna");
     ok(M.pvSintesi(P0, "m", "FOOD").delta !== null && M.pvSintesi(P0, "c", CAT) === M.pvSintesi(P0, "c", CAT), "macro e categoria: il numero senza grafico, ricordato");
     /* «Tutto» e la prima finestra: niente periodo precedente */
     D.querySelector("#per button[data-k='all']") && D.querySelector("#per button[data-k='all']").click();
@@ -257,6 +273,77 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     ok(M.fatturaEsclusa(quale.sdi) === "unita' sbagliata", "la memoria segue, motivo ripulito dagli spazi");
     ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   }
+
+  /* ================================================ 3b. escludere una SOLA riga (D-175) e le anomalie di prezzo */
+  {
+    const { w, errori, inviati } = await apri({ sess: sessione(1, {}) });
+    const D = w.document, M = w.MEDUZA;
+    D.querySelector(S30).click();
+    const r15 = M.righeIn(M.range(0)).find(r => r.prodotto === "GAMBERO PROVA" && near(r.totale / r.qty, 15));
+    const nPx = () => M.righeIn(M.range(0)).filter(r => r.prodotto === "GAMBERO PROVA" && r.fornitore === F1 && M.prezzoRiga(r) != null).length;
+    ok(nPx() === 2, "riga: prima 2 acquisti del gambero con un prezzo");
+    w.MEDUZA_APRI_ARTICOLO({ prodotto: "GAMBERO PROVA", fornitore: F1, unita: "KG" });
+    await dopo(20);
+    const sa = scheda(D);
+    const bR = [...sa.querySelectorAll("[data-esc-riga]")].find(b => b.dataset.escRiga === String(r15.sdi));
+    ok(!!bR && /Solo riga/.test(tx(bR)) && Number(bR.dataset.escCent) === Math.round(Math.abs(r15.totale) * 100), "ogni fattura ha anche «Solo riga», col totale in centesimi");
+    bR.click();
+    const bar = sa.querySelector("[data-esc-bar]");
+    ok(!bar.hidden && /solo la riga/.test(tx(bar.querySelector("[data-esc-chi]"))), "«Solo riga» apre la conferma e dice che e' solo la riga");
+    bar.querySelector("[data-esc-motivo]").value = "refuso";
+    bar.querySelector("[data-esc-ok]").click();
+    await dopo(20);
+    const ult = inviati[inviati.length - 1];
+    ok(ult.riga_escluse && !ult.fatt_escluse && ult.riga_escluse[0].sdi === String(r15.sdi) && ult.riga_escluse[0].esclusa === true
+      && ult.riga_escluse[0].cent === Math.round(Math.abs(r15.totale) * 100) && ult.riga_escluse[0].descrizione === r15.descrizione,
+      "conferma: manda { riga_escluse: [{ sdi, descrizione, cent, esclusa }] } e non fatt_escluse");
+    ok(M.fatturaEsclusa(r15.sdi) === null && M.rigaEsclusaSola(r15) && nPx() === 1, "la fattura non e' esclusa, la riga si: un solo acquisto con prezzo");
+    w.MEDUZA_APRI_ARTICOLO({ prodotto: "GAMBERO PROVA", fornitore: F1, unita: "KG" });
+    await dopo(20);
+    const sa2 = scheda(D);
+    ok(/Righe escluse dai prezzi · 1 riga/.test(tx(sa2)) && /refuso/.test(tx(sa2)), "la scheda elenca la riga esclusa, col motivo");
+    const t = sa2.querySelector("[data-esc-riga-torna]");
+    ok(!!t, "con «Rimetti»");
+    t.click();
+    await dopo(20);
+    ok(inviati[inviati.length - 1].riga_escluse[0].esclusa === false && !M.rigaEsclusaSola(r15) && nPx() === 2, "«Rimetti» rimette la riga nei prezzi");
+    ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
+  }
+  {
+    /* Anomalie di prezzo in Alert prezzi: la riga a 15 € e' a +20% dalla mediana (12,5); «Escludi riga» la toglie */
+    const { w, errori, inviati } = await apri({ sess: sessione(1, {}) });
+    const D = w.document, M = w.MEDUZA;
+    D.querySelector(S30).click();
+    D.querySelector("#nav button[data-t='alert']").click();
+    await dopo(40);
+    const sez = D.getElementById("al-anom");
+    ok(!!sez && /Anomalie di prezzo/.test(tx(sez)), "Alert prezzi ha la sezione «Anomalie di prezzo»");
+    const righe = sez ? [...sez.querySelectorAll("tbody tr")].filter(tr => /GAMBERO PROVA/.test(tx(tr))) : [];
+    ok(righe.length === 1 && /\+20%/.test(tx(righe[0])), "…con la riga del gambero a +20% (" + (righe[0] ? tx(righe[0]).slice(0, 120) : "assente") + ")");
+    const b = righe[0] && righe[0].querySelector("[data-an-sdi]");
+    ok(!!b && /Escludi riga/.test(tx(b)), "…e il tasto «Escludi riga»");
+    if (b) {
+      b.click();
+      await dopo(150);
+      const u = inviati[inviati.length - 1];
+      ok(u && u.riga_escluse && u.riga_escluse[0].esclusa === true && u.riga_escluse[0].motivo === "Anomalia di prezzo", "«Escludi riga» manda la riga con il motivo «Anomalia di prezzo»");
+      ok(!M.anomaliePrezzo(M.range(0)).some(a => /GAMBERO PROVA/.test(a.r.descrizione)), "…e l'anomalia sparisce (" + tx(sez.querySelector("[data-an-msg]")) + ")");
+    }
+    ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
+  }
+  {
+    const r = await apri({ sess: sessione(2, {}) });
+    r.w.document.querySelector(S30).click();
+    r.w.document.querySelector("#nav button[data-t='alert']").click();
+    await dopo(40);
+    const sez = r.w.document.getElementById("al-anom");
+    ok(sez && !sez.querySelector("[data-an-sdi]"), "LV2 senza il permesso dei benchmark: l'anomalia si vede, il tasto no");
+    const s = await apri({ sess: sessione(1, {}), senzaTabellaRighe: true });
+    s.w.document.querySelector(S30).click();
+    s.w.document.querySelector("#nav button[data-t='alert']").click();
+    await dopo(40);
+    ok(!s.w.document.querySelector("#al-anom [data-an-sdi]"), "senza la tabella riga_esclusa su Neon: niente tasto");
+  }
   {
     /* chi non ha il permesso dei benchmark vede l'elenco, non i tasti; senza la tabella i tasti sono spenti e lo dice */
     const r = await apri({ sess: sessione(2, {}), escluse: [["SDI-P900", "x"]] });
@@ -286,7 +373,10 @@ async function api() {
   const esistenti = new Map([["SDI-1", { id_sdi: "SDI-1", numero: "12/A", data: "2026-08-10", fornitore: "ITTICA PREZZI SRL" }],
     ["SDI-2", { id_sdi: "SDI-2", numero: "7", data: "2026-08-12", fornitore: "PESCE DUE SRL" }]]);
   const escluse = new Map();
-  let giu = false;
+  /* righe di fattura per il controllo «la riga esiste» e righe escluse (D-175) */
+  const righe = [{ id_sdi: "SDI-1", descrizione: "BRISKET  b.a. (usa) s/v f", totale: "1.50" }, { id_sdi: "SDI-1", descrizione: "BRISKET B.A. (USA) S/V F", totale: "150.00" }];
+  const rEscl = new Map();
+  let giu = false, giuR = false;
   const cli = { query: async (sql, v) => {
     const q = sql.replace(/\s+/g, " ").trim();
     query.push([q, v]);
@@ -296,6 +386,15 @@ async function api() {
       if (giu) throw new Error('relation "fattura_esclusa" does not exist');
       return { rows: [...escluse.entries()].map(([id_sdi, motivo]) => ({ id_sdi, motivo })) };
     }
+    if (/^SELECT id_sdi, descrizione, totale FROM riga WHERE/.test(q)) return { rows: righe.filter(x => v[1].includes(x.id_sdi)) };
+    if (/^SELECT id_sdi, descrizione, totale_cent, motivo FROM riga_esclusa WHERE tenant_id=\$1$/.test(q)) {
+      if (giuR) throw new Error('relation "riga_esclusa" does not exist');
+      return { rows: [...rEscl.values()] };
+    }
+    if (/^SELECT id_sdi, descrizione, totale_cent, motivo FROM riga_esclusa WHERE tenant_id = \$1 AND id_sdi = ANY/.test(q))
+      return { rows: [...rEscl.values()].filter(x => v[1].includes(x.id_sdi)) };
+    if (/^INSERT INTO riga_esclusa/.test(q)) { rEscl.set(v[1] + "|" + v[2] + "|" + v[3], { id_sdi: v[1], descrizione: v[2], totale_cent: String(v[3]), motivo: v[4] }); return { rows: [] }; }
+    if (/^DELETE FROM riga_esclusa/.test(q)) { rEscl.delete(v[1] + "|" + v[2] + "|" + v[3]); return { rows: [] }; }
     if (/^INSERT INTO fattura_esclusa/.test(q)) { escluse.set(v[1], v[2]); return { rows: [] }; }
     if (/^DELETE FROM fattura_esclusa/.test(q)) { escluse.delete(v[1]); return { rows: [] }; }
     if (/FROM (prezzi_base|unita_riferimento|zona_manuale|unita_manuale|peso_manuale|classe_manuale)/.test(q)) return { rows: [] };
@@ -349,6 +448,49 @@ async function api() {
   sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: false } };
   r = await chiama("POST", manda({ sdi: "SDI-1", esclusa: true }));
   ok(r.code === 403, "API: senza il permesso dei benchmark si rifiuta (403)");
+  r = await chiama("POST", { riga_escluse: [{ sdi: "SDI-1", descrizione: "X", cent: 150, esclusa: true }] });
+  ok(r.code === 403, "API riga: senza il permesso dei benchmark si rifiuta (403)");
+  sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  /* RIGA SINGOLA (D-175) */
+  const nA0 = audit.length;
+  const riga = (o) => ({ riga_escluse: [Object.assign({ sdi: "SDI-1", descrizione: "brisket b.a. (usa)  s/v f", cent: 150, esclusa: true }, o)] });
+  r = await chiama("POST", riga({ motivo: " errore  di prezzo " }));
+  ok(r.code === 200 && JSON.stringify(r.j.scritto) === JSON.stringify([["SDI-1", "BRISKET B.A. (USA) S/V F", 150, true, "errore di prezzo"]]),
+    "API riga: si scrive con descrizione normalizzata (maiuscola, spazi singoli) e motivo ripulito");
+  ok(rEscl.size === 1 && audit.length === nA0 + 1 && audit[nA0].entita === "riga_esclusa" && audit[nA0].azione === "crea",
+    "API riga: una riga in tabella e il registro dice crea");
+  ok(/fattura 12\/A del 10\/08\/2026 · ITTICA PREZZI SRL/.test(audit[nA0].etichetta) && /1,50 €/.test(audit[nA0].etichetta),
+    "API riga: l'etichetta del registro dice riga, importo, fattura");
+  r = await chiama("POST", riga({ motivo: "errore di prezzo" }));
+  ok(r.code === 200 && audit.length === nA0 + 1, "API riga: riscrivere lo stesso stato non sporca il registro");
+  r = await chiama("POST", riga({ cent: 99999 }));
+  ok(r.code === 404 && /riga non trovata/.test(r.j.errore), "API riga: una riga che non esiste (totale diverso) si rifiuta (404)");
+  r = await chiama("POST", riga({ sdi: "SDI-XXX" }));
+  ok(r.code === 404, "API riga: fattura inesistente si rifiuta (404)");
+  r = await chiama("POST", riga({ cent: 0 }));
+  ok(r.code === 400, "API riga: totale non positivo rifiutato");
+  r = await chiama("POST", riga({ cent: 1.5 }));
+  ok(r.code === 400, "API riga: totale non intero rifiutato");
+  r = await chiama("POST", riga({ descrizione: "  " }));
+  ok(r.code === 400, "API riga: descrizione vuota rifiutata");
+  r = await chiama("POST", riga({ esclusa: "si" }));
+  ok(r.code === 400, "API riga: 'esclusa' deve essere vero o falso");
+  r = await chiama("POST", { riga_escluse: [riga().riga_escluse[0], riga().riga_escluse[0]] });
+  ok(r.code === 400 && /due volte/.test(r.j.errore), "API riga: la stessa riga due volte si rifiuta");
+  r = await chiama("GET");
+  ok(r.code === 200 && r.j.riga_escluse_ok === true && JSON.stringify(r.j.riga_escluse) === JSON.stringify([["SDI-1", "BRISKET B.A. (USA) S/V F", 150, "errore di prezzo"]]),
+    "API GET: riga_escluse e riga_escluse_ok");
+  r = await chiama("POST", riga({ esclusa: false }));
+  ok(r.code === 200 && JSON.stringify(r.j.scritto) === JSON.stringify([["SDI-1", "BRISKET B.A. (USA) S/V F", 150, false, null]]) && rEscl.size === 0
+    && audit[audit.length - 1].azione === "cancella", "API riga: rimetterla cancella la riga e lo registra");
+  const nA1 = audit.length;
+  r = await chiama("POST", riga({ esclusa: false }));
+  ok(r.code === 200 && audit.length === nA1, "API riga: rimettere una riga non esclusa non fa niente");
+  giuR = true;
+  r = await chiama("GET");
+  ok(r.code === 200 && r.j.riga_escluse_ok === false && r.j.riga_escluse.length === 0 && r.j.prezzi !== undefined,
+    "API GET: senza la tabella riga_esclusa tutto il resto funziona e riga_escluse_ok e' false");
+  giuR = false;
   sess = { utente: "prova", locale: "meduza", livello: 2, permessi: { contabili: true, prezzi_base: true } };
   giu = true;
   r = await chiama("GET");
@@ -357,6 +499,8 @@ async function api() {
   const sql = fs.readFileSync(path.join(ROOT, "scripts", "schema.sql"), "utf8");
   ok(/CREATE TABLE IF NOT EXISTS fattura_esclusa \(\s*tenant_id\s+text\s+NOT NULL REFERENCES tenant[^;]*PRIMARY KEY \(tenant_id, id_sdi\)/s.test(sql),
     "schema.sql: fattura_esclusa con tenant_id e chiave (tenant_id, id_sdi)");
+  ok(/CREATE TABLE IF NOT EXISTS riga_esclusa \(\s*tenant_id\s+text\s+NOT NULL REFERENCES tenant[^;]*PRIMARY KEY \(tenant_id, id_sdi, descrizione, totale_cent\)/s.test(sql),
+    "schema.sql: riga_esclusa con tenant_id e chiave (tenant_id, id_sdi, descrizione, totale_cent)");
 }
 
 function fine() {

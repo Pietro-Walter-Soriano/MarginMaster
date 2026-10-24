@@ -2623,7 +2623,13 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
   const escl = r => puoEsc && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-sdi='" + escA(String(r.sdi))
     + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d"))
     + "' title='Toglie questa fattura dal calcolo dei prezzi (minimo, massimo, medio, benchmark, grafici): la spesa resta'>Escludi</button>" : "";
-  const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "") + escl(r);
+  /* «Solo riga» (D-175): toglie questa riga e lascia la fattura, utile se la stessa fattura ha lo stesso articolo anche a prezzo giusto */
+  const esclR = r => puoEsc && window.RIGA_ESCLUSE_OK !== false && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-riga='" + escA(String(r.sdi))
+    + "' data-esc-desc='" + escA(r.descrizione || r.prodotto || "") + "' data-esc-cent='" + Math.round(Math.abs(r.totale) * 100)
+    + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d")
+      + " · " + (r.descrizione || r.prodotto || "") + " (" + M.nfmt(r.totale / r.qty, 3, 3) + " €/" + (r.unita || "") + ")")
+    + "' title='Toglie dai prezzi solo questa riga: le altre righe della fattura restano'>Solo riga</button>" : "";
+  const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "") + esclR(r) + escl(r);
   return "<details id='" + canId + "-ff' class='dt' style='margin-top:10px'>"
     + "<summary>Fatture di questo articolo nel periodo · " + num(rr.length)
     + (rr.length === 1 ? " acquisto" : " acquisti") + " su " + num(nFatt) + (nFatt === 1 ? " fattura" : " fatture")
@@ -2653,17 +2659,35 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
 function escluseArticolo(x, puoEsc, manca) {
   const ee = (x.escluse || []).slice().sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
   /* una riga per fattura, non per riga di fattura */
-  const viste = new Set(), fa = [];
-  for (const r of ee) { const k = String(r.sdi); if (viste.has(k)) continue; viste.add(k); fa.push(r); }
-  if (!puoEsc && !manca && !fa.length) return "";
+  const viste = new Set(), fa = [], ri = [];
+  for (const r of ee) {
+    if (M.fatturaEsclusa(r.sdi) === null) { ri.push(r); continue; }     // esclusa da sola, la fattura no (D-175)
+    const k = String(r.sdi); if (viste.has(k)) continue; viste.add(k); fa.push(r);
+  }
+  if (!puoEsc && !manca && !fa.length && !ri.length) return "";
   const nota = manca ? "<div class='sa-nota'>⚠️ «Escludi» non è ancora disponibile: manca la tabella sul database (la crea l’aggiornamento dal Pi).</div>" : "";
   const barra = puoEsc ? "<div class='sa-esc-bar' data-esc-bar hidden>"
     + "<div data-esc-chi></div>"
     + "<div class='sa-esc-r'><input type='text' data-esc-motivo maxlength='300' placeholder='Motivo (facoltativo): es. prezzo battuto male'"
     + " aria-label='Motivo'><button type='button' class='sa-btn on' data-esc-ok>Escludi dai prezzi</button>"
     + "<button type='button' class='sa-btn' data-esc-no>Annulla</button></div>"
-    + "<div class='sa-nota' style='margin:6px 0 0'>Vale per tutti gli articoli di quella fattura e per tutti i dispositivi. "
+    + "<div class='sa-nota' style='margin:6px 0 0' data-esc-nota>Vale per tutti gli articoli di quella fattura e per tutti i dispositivi. "
     + "La spesa e le quantità restano nei totali; si può rimettere in ogni momento da qui.</div></div>" : "";
+  const elencoR = ri.length ? "<details class='dt sa-esc-l' open style='margin-top:10px'><summary>Righe escluse dai prezzi · " + num(ri.length)
+    + (ri.length === 1 ? " riga" : " righe") + "</summary><div class='dtb'>"
+    + tbl(["Data", "Fornitore", "Fattura", "Prezzo €", "Motivo", ""], ri.map(r => {
+        const mot = M.motivoRigaEsclusa(r);
+        return { c: [
+          "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
+          "<span class='p'>" + esc(r.fornitore || "") + "</span>",
+          "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
+          "<b>" + M.nfmt(r.totale / r.qty, 3, 3) + "</b>",
+          mot ? esc(mot) : "<span class='fl'>—</span>",
+          (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "")
+            + (puoEsc ? " <button type='button' class='sa-btn sa-esc' data-esc-riga-torna='" + escA(String(r.sdi)) + "'"
+              + " data-esc-desc='" + escA(r.descrizione || r.prodotto || "") + "' data-esc-cent='" + Math.round(Math.abs(r.totale) * 100) + "'"
+              + " title='Rimette questa riga nel calcolo dei prezzi'>Rimetti</button>" : "")] };
+      })) + "</div></details>" : "";
   const elenco = fa.length ? "<details class='dt sa-esc-l' open style='margin-top:10px'><summary>Escluse dai prezzi · " + num(fa.length)
     + (fa.length === 1 ? " fattura" : " fatture") + "</summary><div class='dtb'>"
     + tbl(["Data", "Fornitore", "Fattura", "Motivo", ""], fa.map(r => {
@@ -2677,37 +2701,45 @@ function escluseArticolo(x, puoEsc, manca) {
             + (puoEsc ? " <button type='button' class='sa-btn sa-esc' data-esc-torna='" + escA(String(r.sdi)) + "'"
               + " title='Rimette questa fattura nel calcolo dei prezzi'>Rimetti</button>" : "")] };
       })) + "</div></details>" : "";
-  return "<div class='sa-esc-w'>" + nota + barra + elenco + (puoEsc ? "<span class='p sm' data-esc-msg></span>" : "") + "</div>";
+  return "<div class='sa-esc-w'>" + nota + barra + elenco + elencoR + (puoEsc ? "<span class='p sm' data-esc-msg></span>" : "") + "</div>";
 }
 function agganciaEscluse(K, aperta) {
   const bar = K.inner.querySelector("[data-esc-bar]");
   const msg = K.inner.querySelector("[data-esc-msg]");
   const dillo = t => { if (msg) msg.textContent = t; };
-  function manda(voci, fatto) {
+  const SEL = "[data-esc-sdi],[data-esc-riga],[data-esc-torna],[data-esc-riga-torna],[data-esc-ok],[data-esc-no]";
+  function manda(voci, fatto, riga) {
     if (!PUO_BASE) { dillo("sola lettura per il tuo livello"); return; }
-    K.inner.querySelectorAll("[data-esc-sdi],[data-esc-torna],[data-esc-ok],[data-esc-no]").forEach(e => { e.disabled = true; });
+    K.inner.querySelectorAll(SEL).forEach(e => { e.disabled = true; });
     dillo("salvo…");
     fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fatt_escluse: voci }) })
+      body: JSON.stringify(riga ? { riga_escluse: voci } : { fatt_escluse: voci }) })
       .then(function (r) {
         if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
         return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
       }).then(function (e) {
         if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
-        M.fattureEscluseScritte(e.j.scritto);
+        if (riga) M.righeEscluseScritte(e.j.scritto); else M.fattureEscluseScritte(e.j.scritto);
         if (aperta) { aperta.msg = fatto; aperta.msgSel = "[data-esc-msg]"; }
         window.MEDUZA_RENDER();
       }).catch(function (err) {
-        K.inner.querySelectorAll("[data-esc-sdi],[data-esc-torna],[data-esc-ok],[data-esc-no]").forEach(e => { e.disabled = false; });
+        K.inner.querySelectorAll(SEL).forEach(e => { e.disabled = false; });
         dillo("⚠ non salvato: " + (err && err.message ? err.message : "errore"));
       });
   }
-  let sdi = null;
-  K.inner.querySelectorAll("[data-esc-sdi]").forEach(function (b) {
-    b.onclick = function () {
+  let sdi = null, rigaSel = null;
+  K.inner.querySelectorAll("[data-esc-sdi],[data-esc-riga]").forEach(function (b) {
+    b.onclick = function (ev) {
+      if (ev) ev.stopPropagation();
       if (!bar) return;
-      sdi = b.dataset.escSdi;
-      bar.querySelector("[data-esc-chi]").textContent = "Escludere dai prezzi la fattura " + b.dataset.escLab + "?";
+      const solaRiga = b.dataset.escRiga != null;
+      sdi = solaRiga ? b.dataset.escRiga : b.dataset.escSdi;
+      rigaSel = solaRiga ? { descrizione: b.dataset.escDesc, cent: Number(b.dataset.escCent) } : null;
+      bar.querySelector("[data-esc-chi]").textContent = (solaRiga ? "Escludere dai prezzi solo la riga: " : "Escludere dai prezzi la fattura ") + b.dataset.escLab + "?";
+      const nt = bar.querySelector("[data-esc-nota]");
+      if (nt) nt.textContent = solaRiga
+        ? "Vale solo per questa riga: le altre righe della fattura restano nei prezzi. La spesa e le quantità restano nei totali; si può rimettere in ogni momento da qui."
+        : "Vale per tutti gli articoli di quella fattura e per tutti i dispositivi. La spesa e le quantità restano nei totali; si può rimettere in ogni momento da qui.";
       bar.hidden = false;
       const i = bar.querySelector("[data-esc-motivo]");
       i.value = "";
@@ -2716,19 +2748,26 @@ function agganciaEscluse(K, aperta) {
     };
   });
   if (bar) {
-    bar.querySelector("[data-esc-no]").onclick = function () { bar.hidden = true; sdi = null; };
+    bar.querySelector("[data-esc-no]").onclick = function () { bar.hidden = true; sdi = null; rigaSel = null; };
     const ok = function () {
       if (sdi == null) return;
-      manda([{ sdi: sdi, esclusa: true, motivo: bar.querySelector("[data-esc-motivo]").value }], "✓ fattura esclusa dai prezzi");
+      const motivo = bar.querySelector("[data-esc-motivo]").value;
+      if (rigaSel) manda([{ sdi: sdi, descrizione: rigaSel.descrizione, cent: rigaSel.cent, esclusa: true, motivo: motivo }], "✓ riga esclusa dai prezzi", true);
+      else manda([{ sdi: sdi, esclusa: true, motivo: motivo }], "✓ fattura esclusa dai prezzi");
     };
     bar.querySelector("[data-esc-ok]").onclick = ok;
     bar.querySelector("[data-esc-motivo]").addEventListener("keydown", function (e) {
       if (e.key === "Enter") { e.preventDefault(); ok(); }
-      if (e.key === "Escape") { e.stopPropagation(); bar.hidden = true; sdi = null; }
+      if (e.key === "Escape") { e.stopPropagation(); bar.hidden = true; sdi = null; rigaSel = null; }
     });
   }
   K.inner.querySelectorAll("[data-esc-torna]").forEach(function (b) {
     b.onclick = function () { manda([{ sdi: b.dataset.escTorna, esclusa: false }], "✓ fattura rimessa nei prezzi"); };
+  });
+  K.inner.querySelectorAll("[data-esc-riga-torna]").forEach(function (b) {
+    b.onclick = function () {
+      manda([{ sdi: b.dataset.escRigaTorna, descrizione: b.dataset.escDesc, cent: Number(b.dataset.escCent), esclusa: false }], "✓ riga rimessa nei prezzi", true);
+    };
   });
 }
 

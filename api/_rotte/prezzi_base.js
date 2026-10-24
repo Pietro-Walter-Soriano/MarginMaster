@@ -20,6 +20,8 @@
  *         e `classi_man_ok`, e POST con { classi_man: [...] } le scrive (D-144): vedi `salvaClassi`.
  * GET porta anche `fatt_escluse: [[id SdI, motivo|null], …]` e `fatt_escluse_ok`, e POST con
  *         { fatt_escluse: [{ sdi, esclusa, motivo? }] } le scrive (D-154): vedi `salvaEscluse`.
+ * GET porta anche `riga_escluse: [[id SdI, descrizione, centesimi, motivo|null], …]` e `riga_escluse_ok`, e POST con
+ *         { riga_escluse: [{ sdi, descrizione, cent, esclusa, motivo? }] } le scrive (D-175): vedi `salvaRigheEscluse`.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
  * eseguire a mano, il deploy e' autosufficiente.
@@ -158,10 +160,19 @@ module.exports = async function prezzi_base(req, res) {
       fatt_escluse_ok = false;
       console.error("prezzi_base GET fattura_esclusa:", e && e.message);
     }
+    /* Le singole righe escluse (D-175), [id SdI, descrizione, centesimi, motivo|null]. Stessa tolleranza. */
+    let riga_escluse = [], riga_escluse_ok = true;
+    try {
+      const r = await p.query("SELECT id_sdi, descrizione, totale_cent, motivo FROM riga_esclusa WHERE tenant_id=$1", [tenant]);
+      riga_escluse = r.rows.map(x => [x.id_sdi, x.descrizione, Number(x.totale_cent), x.motivo || null]);
+    } catch (e) {
+      riga_escluse_ok = false;
+      console.error("prezzi_base GET riga_esclusa:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, unita_man,
-      peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok }));
+      peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok }));
   }
 
   /* ---- POST ---- */
@@ -193,6 +204,8 @@ module.exports = async function prezzi_base(req, res) {
   if (data.classi_man != null) return salvaClassi(data.classi_man, acc, tenant, p, male, res);
   /* FATTURE ESCLUSE DAI PREZZI (D-154): idem. */
   if (data.fatt_escluse != null) return salvaEscluse(data.fatt_escluse, acc, tenant, p, male, res);
+  /* SINGOLE RIGHE ESCLUSE DAI PREZZI (D-175): idem. */
+  if (data.riga_escluse != null) return salvaRigheEscluse(data.riga_escluse, acc, tenant, p, male, res);
   const oggetto = v => v && typeof v === "object" && !Array.isArray(v);
   if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
   if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
@@ -676,6 +689,92 @@ async function salvaEscluse(lista, acc, tenant, p, male, res) {
     if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
     console.error("prezzi_base POST fatt_escluse:", e && e.message);
     return male(502, "salvataggio non riuscito: nessuna fattura è stata cambiata");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST riga_escluse: UNA riga di fattura tolta (o rimessa) nel calcolo dei prezzi (D-175) ----
+ * body { riga_escluse: [{ sdi, descrizione, cent, esclusa: true|false, motivo? }] }. La riga si riconosce per
+ * fattura, descrizione (maiuscola, spazi singoli) e totale in centesimi: non per posizione, che dipende da come il
+ * Pi riscrive `riga`. Per escludere deve esistere in `riga`. Stesso permesso, limiti del motivo e transazione di
+ * `salvaEscluse`; riscrivere lo stesso stato non sporca il registro.
+ * → { ok, scritto: [[id SdI, descrizione normalizzata, cent, esclusa, motivo|null], …] } */
+const normDesc = s => String(s == null ? "" : s).toUpperCase().replace(/\s+/g, " ").trim();
+async function salvaRigheEscluse(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' escludere le righe dai prezzi");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'riga_escluse' non valido");
+  if (lista.length > 200) return male(400, "troppe righe in una sola richiesta");
+  const op = new Map();
+  for (const x of lista) {
+    if (!x || typeof x !== "object") return male(400, "voce non valida");
+    if (typeof x.sdi !== "string" || !SDI_ESC.test(x.sdi)) return male(400, "fattura non indicata o non valida");
+    if (typeof x.descrizione !== "string" || !x.descrizione.trim() || x.descrizione.length > 500) return male(400, "descrizione della riga non valida");
+    if (!Number.isSafeInteger(x.cent) || x.cent <= 0) return male(400, "totale della riga non valido");
+    if (typeof x.esclusa !== "boolean") return male(400, "'esclusa' deve essere vero o falso");
+    const d = normDesc(x.descrizione), k = x.sdi + "\u0001" + d + "\u0001" + x.cent;
+    if (op.has(k)) return male(400, "la stessa riga compare due volte");
+    let motivo = null;
+    if (x.esclusa && x.motivo != null) {
+      if (typeof x.motivo !== "string" || x.motivo.length > 300 || /[\u0000-\u001f\u007f]/.test(x.motivo))
+        return male(400, "motivo non valido (al massimo 300 caratteri, su una riga)");
+      motivo = x.motivo.trim().replace(/\s+/g, " ") || null;
+    }
+    op.set(k, { sdi: x.sdi, desc: d, cent: x.cent, esclusa: x.esclusa, motivo });
+  }
+  const ids = [...new Set([...op.values()].map(o => o.sdi))];
+  const dIT = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
+  const eur = c => (c / 100).toFixed(2).replace(".", ",") + " €";
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const t = await cli.query(
+        `SELECT id_sdi, numero, to_char(data, 'YYYY-MM-DD') AS data, fornitore
+           FROM fattura WHERE tenant_id = $1 AND id_sdi = ANY($2::text[])`, [tenant, ids]);
+      const testata = new Map(t.rows.map(x => [x.id_sdi, x]));
+      const mancano = ids.filter(s => !testata.has(s));
+      if (mancano.length) throw new DB.Rifiuto(404, "fattura non trovata: " + mancano.slice(0, 5).join(", "));
+      /* la riga esiste davvero: confronto in JS, con la stessa normalizzazione del resto dell'app */
+      const rg = await cli.query("SELECT id_sdi, descrizione, totale FROM riga WHERE tenant_id = $1 AND id_sdi = ANY($2::text[])", [tenant, ids]);
+      const vere = new Set(rg.rows.map(x => x.id_sdi + "\u0001" + normDesc(x.descrizione) + "\u0001" + Math.round(Math.abs(Number(x.totale)) * 100)));
+      for (const [k, o] of op) if (o.esclusa && !vere.has(k)) throw new DB.Rifiuto(404, "riga non trovata nella fattura " + o.sdi);
+      const c = await cli.query(
+        "SELECT id_sdi, descrizione, totale_cent, motivo FROM riga_esclusa WHERE tenant_id = $1 AND id_sdi = ANY($2::text[]) FOR UPDATE", [tenant, ids]);
+      const prima = new Map(c.rows.map(x => [x.id_sdi + "\u0001" + x.descrizione + "\u0001" + Number(x.totale_cent), x]));
+      const out = [];
+      for (const [k, o] of op) {
+        const v = prima.get(k) || null, f = testata.get(o.sdi);
+        const chiave = o.sdi + "|" + o.desc.slice(0, 80) + "|" + o.cent;
+        const etichetta = "Riga «" + o.desc.slice(0, 80) + "» (" + eur(o.cent) + ") · fattura " + (f.numero || o.sdi)
+          + " del " + dIT(f.data) + " · " + (f.fornitore || "fornitore n/d");
+        if (!o.esclusa) {
+          if (v) {
+            await cli.query("DELETE FROM riga_esclusa WHERE tenant_id = $1 AND id_sdi = $2 AND descrizione = $3 AND totale_cent = $4",
+              [tenant, o.sdi, o.desc, o.cent]);
+            await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "riga_esclusa", chiave, etichetta,
+              campi: { esclusa: { da: "sì", a: "no" } } });
+          }
+          out.push([o.sdi, o.desc, o.cent, false, null]);
+          continue;
+        }
+        if (!v || (v.motivo || null) !== o.motivo) {
+          await cli.query(
+            `INSERT INTO riga_esclusa (tenant_id, id_sdi, descrizione, totale_cent, motivo, chi, quando) VALUES ($1, $2, $3, $4, $5, $6, now())
+             ON CONFLICT (tenant_id, id_sdi, descrizione, totale_cent) DO UPDATE SET motivo = EXCLUDED.motivo, chi = EXCLUDED.chi, quando = now()`,
+            [tenant, o.sdi, o.desc, o.cent, o.motivo, acc.sess.utente]);
+          const campi = AUD.delta(v ? { esclusa: "sì", motivo: v.motivo || null } : { esclusa: "no", motivo: null },
+            { esclusa: "sì", motivo: o.motivo });
+          if (campi) await AUD.scrivi(cli, tenant, acc.sess, { azione: v ? "modifica" : "crea", entita: "riga_esclusa", chiave, etichetta, campi });
+        }
+        out.push([o.sdi, o.desc, o.cent, true, o.motivo]);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+    console.error("prezzi_base POST riga_escluse:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna riga è stata cambiata");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));

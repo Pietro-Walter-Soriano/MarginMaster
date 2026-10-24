@@ -2073,6 +2073,76 @@ V.alert = function () {
       /* le righe le mette agganciaLunga: le prime che passano la ricerca, o tutte */
       + tbl(headV, [], "tal al-var-t") + "<div data-lunga-piu></div>" };
   };
+  /* ANOMALIE DI PREZZO (D-175): righe del periodo a >= 20% dal prezzo tipico della loro serie, da escludere a mano */
+  const ANOM_LIM = 100;
+  const anomalie = M2.anomaliePrezzo(M2.range(0));
+  const anomPuo = M2.puo("prezzi_base") && window.RIGA_ESCLUSE_OK !== false;
+  const pcSegno = v => (v > 0 ? "+" : v < 0 ? "−" : "") + M2.nfmt(Math.abs(v) * 100, 0, 1) + "%";
+  const anomRighe = tutti => (tutti ? anomalie : anomalie.slice(0, ANOM_LIM)).map(a => {
+    const r = a.r, desc = r.descrizione || r.prodotto || "";
+    return { c: [
+      "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
+      "<b>" + esc(desc) + "</b>",
+      "<span class='p'>" + esc(r.fornitore || "") + "</span>",
+      "<b>" + M2.nfmt(a.p, 2, 3) + "</b> <span class='p sm'>€/" + esc(String(r.unita || "").toLowerCase()) + "</span>",
+      M2.nfmt(a.med, 2, 3) + " <span class='p sm'>(" + num(a.n) + " acquisti)</span>",
+      "<span class='pill " + (a.sc > 0 ? "r" : "g") + "'>" + pcSegno(a.sc) + "</span>"
+        + (a.eMinimo ? " <span class='pill a' title='Questa riga è il valore più basso dei 12 mesi: è lei il benchmark'>è il benchmark</span>" : ""),
+      a.bench != null ? M2.nfmt(a.bench, 2, 3) : "<span class='fl'>—</span>",
+      (M2.linkFattura ? M2.linkFattura(r.sdi, desc) : "")
+        + (anomPuo && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-an-sdi='" + escA(String(r.sdi)) + "' data-an-desc='" + escA(desc)
+          + "' data-an-cent='" + Math.round(Math.abs(r.totale) * 100) + "' title='Toglie dai prezzi solo questa riga: le altre righe della fattura restano'>Escludi riga</button>" : "")] };
+  });
+  const anomHead = ["Data", "Prodotto", "Fornitore", "Prezzo pagato", "Prezzo tipico", "Scostamento", "Benchmark €", ""];
+  const anomTbl = tutti => tbl(anomHead, anomRighe(tutti), "tal al-anom-t");
+  const anomPiu = tutti => anomalie.length > ANOM_LIM
+    ? "<div class='sd sm' style='margin-top:8px'><button type='button' data-an-tutti style='font:inherit;font-size:13.5px;padding:4px 12px;"
+      + "border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer'>"
+      + (tutti ? "Mostra solo le prime " + num(ANOM_LIM) : "Mostra tutte le " + num(anomalie.length)) + "</button> "
+      + (tutti ? "Si vedono tutte" : "Se ne vedono le prime " + num(ANOM_LIM) + " per scostamento, su " + num(anomalie.length)) + ".</div>" : "";
+  h += sezApre("Anomalie di prezzo", num(anomalie.length) + (anomalie.length === 1 ? " riga" : " righe") + " ≥ " + M2.nfmt(M2.ANOM_SOGLIA * 100, 0, 0) + "% dal prezzo tipico", "al-anom")
+    + "<div class='sd'>Righe del <b>periodo scelto</b> il cui prezzo si discosta di almeno <b>" + M2.nfmt(M2.ANOM_SOGLIA * 100, 0, 0)
+    + "%</b> dal <b>prezzo tipico</b> dello stesso articolo dello stesso fornitore (la <b>mediana</b> degli ultimi 12 mesi, "
+    + "con almeno " + num(M2.ANOM_MIN) + " acquisti; nella stessa unità). Serve a trovare i prezzi battuti male in fattura "
+    + "(es. 0,15 € dove di solito costa 15 €): un prezzo troppo basso diventa il <b>benchmark</b> e falsa tutti i confronti. "
+    + "<b>Non si toglie niente da sola</b>: un listino cambiato davvero è un’informazione. Se è un errore, «Escludi riga» "
+    + "toglie dai prezzi solo quella riga (la spesa e le altre righe della fattura restano); si rimette dalla scheda dell’articolo. "
+    + "Ordinate per scostamento.</div>"
+    + (anomalie.length ? "<div data-an-corpo>" + anomTbl(false) + "<div data-an-piu>" + anomPiu(false) + "</div></div>"
+      : "<div class='sd'><b>Nessuna anomalia nel periodo scelto.</b></div>")
+    + "<div class='p sm' data-an-msg></div>"
+    + SEZ_CHIUDE;
+  const anomAggancia = () => {
+    const sez = document.getElementById("al-anom");
+    if (!sez) return;
+    const corpo = sez.querySelector("[data-an-corpo]"), msg = sez.querySelector("[data-an-msg]");
+    if (!corpo) return;
+    let tutti = false;
+    const dillo = t => { if (msg) msg.textContent = t; };
+    const lega = () => {
+      const b = sez.querySelector("[data-an-tutti]");
+      if (b) b.onclick = () => { tutti = !tutti; corpo.innerHTML = anomTbl(tutti) + "<div data-an-piu>" + anomPiu(tutti) + "</div>"; lega(); };
+      sez.querySelectorAll("[data-an-sdi]").forEach(b => { b.onclick = () => {
+        sez.querySelectorAll("[data-an-sdi]").forEach(x => { x.disabled = true; });
+        dillo("salvo…");
+        fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ riga_escluse: [{ sdi: b.dataset.anSdi, descrizione: b.dataset.anDesc, cent: Number(b.dataset.anCent), esclusa: true,
+            motivo: "Anomalia di prezzo" }] }) })
+          .then(r => {
+            if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+            return r.json().then(j => ({ ok: r.ok && j && j.ok, j }));
+          }).then(e => {
+            if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
+            M2.righeEscluseScritte(e.j.scritto);
+            window.MEDUZA_RENDER();
+          }).catch(err => {
+            sez.querySelectorAll("[data-an-sdi]").forEach(x => { x.disabled = false; });
+            dillo("⚠ non salvato: " + (err && err.message ? err.message : "errore"));
+          });
+      }; });
+    };
+    lega();
+  };
   const nVar = () => num(nVarP) + " prodott" + (nVarP === 1 ? "o" : "i") + " nel periodo";
   if (a.length)
     h += sezApre("Tutte le variazioni di prezzo", "nel periodo scelto · si carica all'apertura", "al-var")
@@ -2115,6 +2185,7 @@ V.alert = function () {
     agganciaFiltri();
     for (const L of LUNGHE) agganciaLunga(L);
     bnAggancia();
+    anomAggancia();
 
     /* ---- «Tutte le variazioni di prezzo» al primo toggle aperto: calcolo, righe e barra, una volta per
        disegno della vista (dopo un cambio di periodo o di filtro la vista si rifa' da capo) ---- */

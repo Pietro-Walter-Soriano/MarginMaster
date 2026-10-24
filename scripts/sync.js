@@ -389,10 +389,26 @@ const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(
     console.log("  ⚠ fattura_esclusa non letta (" + String(e.message).split("\n")[0] + "): nessuna fattura esclusa dai prezzi");
   }
   console.log(`  fatture escluse dai prezzi: ${nEscluse}`);
+  /* D-175: idem per le singole righe (`riga_esclusa`): «id SdI <tab> descrizione <tab> centesimi», letto da --righe-escluse= */
+  const fileRighe = path.join(tmp, "righe-escluse.txt");
+  let nRigheEsc = 0;
+  await cli.query("SAVEPOINT righe_escluse");
+  try {
+    const rr = await cli.query("SELECT id_sdi, descrizione, totale_cent FROM riga_esclusa WHERE tenant_id=$1 ORDER BY id_sdi, descrizione, totale_cent", [TENANT]);
+    await cli.query("RELEASE SAVEPOINT righe_escluse");
+    fs.writeFileSync(fileRighe, rr.rows.map(x => [x.id_sdi, x.descrizione, x.totale_cent].join("\t")).join("\n") + (rr.rows.length ? "\n" : ""));
+    nRigheEsc = rr.rows.length;
+  } catch (e) {
+    await cli.query("ROLLBACK TO SAVEPOINT righe_escluse");
+    fs.writeFileSync(fileRighe, "");
+    console.log("  ⚠ riga_esclusa non letta (" + String(e.message).split("\n")[0] + "): nessuna riga esclusa dai prezzi");
+  }
+  console.log(`  righe escluse dai prezzi: ${nRigheEsc}`);
   for (const fin of FINESTRE) {
     if (!(fin in MESI_DI)) morte(`finestra sconosciuta: ${fin} (ammesse: ${Object.keys(MESI_DI).join(", ")})`);
     const out = path.join(tmp, `payload-${fin}.json`);
-    const args = ["scripts/build_reale.js", `--payload=${path.relative(ROOT, out)}`, `--escluse=${path.relative(ROOT, fileEscluse)}`];
+    const args = ["scripts/build_reale.js", `--payload=${path.relative(ROOT, out)}`, `--escluse=${path.relative(ROOT, fileEscluse)}`,
+      `--righe-escluse=${path.relative(ROOT, fileRighe)}`];
     if (MESI_DI[fin]) args.push(`--mesi=${MESI_DI[fin]}`);
     if (opz("tenant")) args.push(`--tenant=${opz("tenant")}`);   // D-165: i dati di QUEL locale, non data/reale
     execFileSync(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] });

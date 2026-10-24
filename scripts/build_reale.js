@@ -313,7 +313,7 @@ const DA = dateFatt[0], AL = dateFatt[dateFatt.length - 1];
 const NORM_D = s => (s || "").toString().toUpperCase().replace(/\s+/g, " ").trim();
 const serie = new Map();
 const scarti = { no_qty: 0, no_totale: 0, no_desc: 0, prezzo_nullo: 0, nota_credito: 0,
-                 omaggio_simbolico: 0, fattura_esclusa: 0 };
+                 omaggio_simbolico: 0, fattura_esclusa: 0, riga_esclusa: 0 };
 /* FATTURE ESCLUSE DAI PREZZI (D-155, il lato Pi di D-154). Il cliente toglie una fattura dal calcolo dei prezzi
  * («errore di prezzo»): qui la sua riga non e' un prezzo pagato, come un omaggio o una resa. Resta nei totali
  * (spesa e quantita' tornano con l'XML) ma non entra in nessuna serie, quindi non muove primo/ultimo prezzo,
@@ -327,12 +327,24 @@ const ESCLUSE = (() => {
     return new Set(fs.readFileSync(path.isAbsolute(f) ? f : path.join(ROOT, f), "utf8").split(/\r?\n/).map(x => x.trim()).filter(Boolean));
   } catch (e) { console.error("  ⚠ --escluse illeggibile (" + f + "): " + e.message + " — nessuna fattura esclusa dai prezzi"); return new Set(); }
 })();
+/* SINGOLE RIGHE ESCLUSE (D-175). Come sopra ma per UNA riga di fattura: `--righe-escluse=`, una riga per voce,
+ * «id SdI \t descrizione normalizzata \t totale in centesimi» (la stessa identita' che salva il server e usa il
+ * browser, non la posizione, che cambia a ogni riscrittura di `riga`). La fattura resta nei totali e nelle altre righe. */
+const RIGHE_ESCLUSE = (() => {
+  const f = opz("righe-escluse");
+  if (!f) return new Set();
+  try {
+    return new Set(fs.readFileSync(path.isAbsolute(f) ? f : path.join(ROOT, f), "utf8").split(/\r?\n/).filter(x => x.trim()));
+  } catch (e) { console.error("  ⚠ --righe-escluse illeggibile (" + f + "): " + e.message + " — nessuna riga esclusa dai prezzi"); return new Set(); }
+})();
+const chiaveRigaEsc = (sdi, r) => String(sdi) + "\t" + NORM_D(r.descrizione) + "\t" + Math.round(Math.abs(r.totale || 0) * 100);
 let euro_omaggi = 0;
 for (const f of acquisti) {
   if (f.e_nota_credito) { scarti.nota_credito++; continue; }   // una resa non e' un listino
   if (f.idSdi != null && ESCLUSE.has(String(f.idSdi))) { scarti.fattura_esclusa += f.righe.length; continue; }   // D-155
   for (const r of f.righe) {
     if (r.classe !== "merce" && r.classe !== "nonfood") continue;
+    if (RIGHE_ESCLUSE.size && f.idSdi != null && RIGHE_ESCLUSE.has(chiaveRigaEsc(f.idSdi, r))) { scarti.riga_esclusa++; continue; }   // D-175
     const d = NORM_D(r.descrizione);
     if (d.length < 3) { scarti.no_desc++; continue; }
     if (!r.qty || r.qty <= 0) { scarti.no_qty++; continue; }    // senza qty non c'e' unitario

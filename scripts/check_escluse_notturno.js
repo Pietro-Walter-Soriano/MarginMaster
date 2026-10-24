@@ -87,11 +87,29 @@ try {
     { cwd: T, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   ok(alertDi(JSON.parse(fs.readFileSync(path.join(T, "tmp", "p.json"), "utf8"))).prezzo_attuale === 15, "file assente: il payload si fa lo stesso, senza esclusioni");
 
+  /* una SOLA riga esclusa (D-175): fattura + descrizione normalizzata + centesimi, separati da tab */
+  const righeEsc = lista => {
+    fs.writeFileSync(path.join(T, "tmp", "righe-escluse.txt"), lista.join("\n") + "\n");
+    return costruisci(null, "--righe-escluse=tmp/righe-escluse.txt");
+  };
+  const rg = righeEsc(["S4\tGAMBERO PROVA 16/20\t15000"]);
+  const a2 = alertDi(rg.P);
+  ok(a2 && a2.prezzo_attuale === 13 && a2.forniture === 3, "riga esclusa: l'ultimo prezzo è 13 € come con la fattura esclusa");
+  ok(rg.P.alert_meta.righe_scartate.riga_esclusa === 1 && rg.P.alert_meta.righe_scartate.fattura_esclusa === 0, "…e lo scarto è contato come riga, non come fattura");
+  ok(sp(rg.P) === sp(base.P) && nr(rg.P) === nr(base.P), "…la spesa e le righe restano identiche");
+  const rg2 = righeEsc(["S4\tGAMBERO PROVA 16/20\t14999", "S3\tALTRA COSA\t13000"]);
+  ok(alertDi(rg2.P).prezzo_attuale === 15 && rg2.P.alert_meta.righe_scartate.riga_esclusa === 0, "centesimi o descrizione diversi: nessuna riga esclusa");
+  const rg3 = righeEsc(["S4\t gambero   prova 16/20 \t15000"]);
+  ok(alertDi(rg3.P).prezzo_attuale === 15, "descrizione non normalizzata nel file: non combacia (il server la salva già normalizzata)");
+
   /* sync.js: la lettura sta dentro un SAVEPOINT (siamo in una transazione) e passa il file a build_reale */
   const sync = fs.readFileSync(path.join(ROOT, "scripts", "sync.js"), "utf8");
   ok(/SAVEPOINT escluse[\s\S]*FROM fattura_esclusa[\s\S]*RELEASE SAVEPOINT escluse[\s\S]*ROLLBACK TO SAVEPOINT escluse/.test(sync),
     "sync.js: legge fattura_esclusa dentro un SAVEPOINT (tabella assente = niente esclusioni, transazione intatta)");
   ok(/--escluse=\$\{path\.relative\(ROOT, fileEscluse\)\}/.test(sync), "sync.js: passa il file a build_reale.js con --escluse=");
+  ok(/SAVEPOINT righe_escluse[\s\S]*FROM riga_esclusa[\s\S]*RELEASE SAVEPOINT righe_escluse[\s\S]*ROLLBACK TO SAVEPOINT righe_escluse/.test(sync),
+    "sync.js: legge riga_esclusa dentro un SAVEPOINT");
+  ok(/--righe-escluse=\$\{path\.relative\(ROOT, fileRighe\)\}/.test(sync), "sync.js: passa il file a build_reale.js con --righe-escluse=");
 } finally {
   fs.rmSync(T, { recursive: true, force: true });
 }
