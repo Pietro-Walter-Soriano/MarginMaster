@@ -2,7 +2,7 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (175 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-10-24)
-- **🔴 D-175 da attivare dal Pi** (schema **e** contratto cambiati; il push si ferma al cancello di build, online resta la versione prima): `cd /home/pi/.openclaw/workspace-meduza` → `git pull --rebase origin main` → `set -a && . ./.env.local && set +a` → `node scripts/sync.js --schema --url="$DATABASE_URL_UNPOOLED"` → `node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"` → redeploy. Contenuto: (1) **«Solo riga»** nella scheda articolo: una riga esclusa dai prezzi, fattura e spesa restano (tabella `riga_esclusa`, chiave fattura + descrizione normalizzata + centesimi; notturno via `--righe-escluse=`); (2) **Alert prezzi › «Anomalie di prezzo»**: righe a ≥20% dalla mediana a 12 mesi della loro serie (min 3 acquisti), «Escludi riga», mai automatico; (3) quantità piccole con decimali + nota «al netto di note di credito/resi» (DIAFRAMMA); (4) in Articoli il clic sulla riga apre la fattura. Soglia 20% e min 3 sono **ipotesi** da tarare sui dati reali.
+- **D-175 attivo in produzione dal 24/10** (schema + sync tuka e meduza fatti dal Pi, deploy a02ae65 READY; da verificare sui dati veri). Contenuto: (1) **«Solo riga»** nella scheda articolo: una riga esclusa dai prezzi, fattura e spesa restano (tabella `riga_esclusa`, chiave fattura + descrizione normalizzata + centesimi; notturno via `--righe-escluse=`); (2) **Alert prezzi › «Anomalie di prezzo»**: righe a ≥20% dalla mediana a 12 mesi della loro serie (min 3 acquisti), «Escludi riga», mai automatico; (3) quantità piccole con decimali + nota «al netto di note di credito/resi» (DIAFRAMMA); (4) in Articoli il clic sulla riga apre la fattura. Soglia 20% e min 3 sono **ipotesi** da tarare sui dati reali.
 - **D-174/D-173 solo vista:** Fatture confronta con lo stesso arco dell'anno prima; barra del periodo allineata alla griglia.
 - **D-165 Due locali (Tuka/Meduza), un sito — attivo dal 21/10:** Neon ha `tuka` e `meduza` (IT08966550728); selettore, `/api/locale`, `accesso_locale`; `build_reale.js`/`sync.js` accettano `--tenant`; il timer notturno lancia `notturno_tutti.sh`. 🔴 SD del Pi: errori I/O 21/10 (un `fatture.json` di zeri, rigenerato): backup/sostituzione da valutare. Login ancora «Tuka».
 - **D-170…D-172 Articoli/Fatture/Food cost (vista):** «Variazioni prodotti», segno prezzi «rispetto al periodo precedente», «incide sul venduto per X%», riquadri Fatture «Pagate» / «Scadute», barra di spostamento multiplo (D-167: categorie visibili per livello in Accessi, maschera di lettura non un segreto).
@@ -16,10 +16,12 @@
 cd /home/pi/.openclaw/workspace-meduza
 set -a && . ./.env.local && set +a                    # SENZA, $DATABASE_URL_UNPOOLED e' vuota
 node scripts/sync.js --schema --url="$DATABASE_URL_UNPOOLED"   # tabelle nuove (idempotente)
-node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"   # dati (~50s)
+node scripts/sync.js --url="$DATABASE_URL_UNPOOLED"   # dati tuka (~50s)
+node scripts/sync.js --tenant=meduza --url="$DATABASE_URL_UNPOOLED"   # dati meduza (~50s)
 git push origin main                                  # codice: pubblica da sé (D-051)
 ```
-- **Contratto cambiato:** push (fermo al 5/5) → Pi: `pull` + `riclassifica` + `sync --url` → redeploy. **Schema:** push (fermo al 4/5) → Pi: `pull` + `sync.js --schema --url=…` → redeploy.
+- **Due locali = due sync:** senza `--tenant` il sync tocca solo `tuka`; `meduza` va lanciato a parte con `--tenant=meduza`. Se se ne salta uno, il cancello dati blocca il deploy.
+- **Contratto cambiato:** push (fermo al 5/5) → Pi: `pull` + `riclassifica` + sync tuka e meduza → redeploy. **Schema:** push (fermo al 4/5) → Pi: `pull` + `sync.js --schema --url=…` → redeploy.
 - VS Code non ha `data/` né credenziali DB: `python scripts/seed.py` + i `check_*` jsdom.
 
 ## Architettura dati
