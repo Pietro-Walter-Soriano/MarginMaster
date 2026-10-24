@@ -343,11 +343,6 @@ input[type=range]{width:100%;accent-color:var(--acc)}
    Niente colori nuovi: si riusa la palette. Cio' che cambia e' la GERARCHIA. */
 .sm{font-size:12px;line-height:1.35}
 td .sm{margin-top:1px}
-/* barra d'impatto: rende confrontabile a colpo d'occhio cio' che una colonna di euro
-   incolonnati non rende. La larghezza e' proporzionale, non simbolica. */
-.ibar{width:88px;height:7px;background:var(--riga);border-radius:99px;overflow:hidden;display:inline-block;
-  vertical-align:middle}
-.ibar span{display:block;height:100%;border-radius:99px}
 /* riga di contesto sul periodo: informativa, non un allarme (per quello c'e' .note) */
 .pbar{background:var(--panel);border:1px solid var(--line);border-left:2px solid var(--acc);
   border-radius:8px;padding:8px 12px;font-size:13.5px;color:var(--tx3)}
@@ -422,7 +417,6 @@ table.tal td:first-child{min-width:190px;max-width:330px}
   table.rsp tbody tr.ff-evid td{background:none!important;box-shadow:none}
   .tw{overflow-x:visible}
   /* le barre proporzionali non hanno senso strette 8px in una schedina */
-  table.rsp .ibar{min-width:120px;flex:1 1 auto}
   .dtb{padding:12px 12px 14px}
 }
 
@@ -1421,8 +1415,8 @@ tbody tr td{transition:background .15s}
 .pill{border-radius:999px;padding:3px 10px;letter-spacing:.2px}
 
 /* barre: volume "3D" (luce in alto, ombra sotto, riflesso che scorre) */
-.mini,.ibar{height:8px;border-radius:999px;background:var(--traccia);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
-.mini i,.ibar span{position:relative;overflow:hidden;border-radius:999px;
+.mini{height:8px;border-radius:999px;background:var(--traccia);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.mini i{position:relative;overflow:hidden;border-radius:999px;
   background-image:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,0) 55%,rgba(0,0,0,.25))!important;
   box-shadow:0 2px 8px -2px currentColor;animation:dz-cresce .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
 .mini i:not([style*="background:#"]):not([style*="background: #"]){background-color:var(--acc)}
@@ -1743,7 +1737,7 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
   #phead{padding:0 0 12px;margin-bottom:14px}
 }
 @media (prefers-reduced-motion:reduce){
-  section.on,section.on .grid>.card,.mini i,.ibar span,h1 .dot{animation:none!important}
+  section.on,section.on .grid>.card,.mini i,h1 .dot{animation:none!important}
   .card,.kpi{transition:none}.kpi:hover{transform:none}}
 
 /* ---------------------------------------------------------- BARRA DEL PERIODO FERMA (D-124)

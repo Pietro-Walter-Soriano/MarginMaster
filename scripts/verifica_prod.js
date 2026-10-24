@@ -53,11 +53,11 @@ console.log("  marzo 2026 atteso dai dati veri:", Math.round(atteso).toLocaleStr
 // 3 · Alert: struttura nuova e nessun dato perso
 [...D.querySelectorAll("#nav button")].find(x => /Alert/i.test(x.textContent)).click();
 const righe = D.querySelectorAll("section.on tr").length;
-const barre = D.querySelectorAll("section.on .ibar").length;
+const barre = D.querySelectorAll("section.on #al-var tbody td").length;   // D-116: niente barre, l'impatto e' in euro nella tabella
 const det   = D.querySelectorAll("section.on details").length;
 const nAlert = (DATA.alert_prezzi || []).length;
 ok(det >= 2, "Alert: i due <details> richiudibili non ci sono (trovati " + det + ")");
-ok(barre > 0, "Alert: mancano le barre proporzionali all'impatto");
+ok(barre > 0, "Alert: manca la tabella delle variazioni di prezzo con l'impatto in euro");
 ok(righe > 20, "Alert: troppe poche righe a schermo (" + righe + ")");
 ok(/aumenti di prezzo che valgono/i.test(D.querySelector("section.on").textContent), "Alert: manca il blocco dei primi aumenti per impatto");
 console.log("  Alert online: " + nAlert + " variazioni nel payload, " + righe + " righe a schermo, " + barre + " barre, " + det + " <details>");

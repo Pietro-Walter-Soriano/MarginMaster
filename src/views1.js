@@ -674,12 +674,6 @@ function impCell(x) {
   return s;
 }
 
-function barraImp(v, max) {
-  const w = max > 0 ? Math.max(2, Math.round(Math.abs(v) / max * 100)) : 0;
-  const col = v > 0 ? "var(--bad)" : "var(--ok)";
-  return "<div class='ibar'><span style='width:" + w + "%;background:" + col + "'></span></div>";
-}
-
 /* ------------------------------------------------- pastiglia DESCRIZIONE AMBIGUA
  * `giorni_ambigui` conta i giorni in cui la stessa descrizione, dallo stesso fornitore
  * e con la stessa UM, portava prezzi unitari incompatibili (oltre `ambiguita_rapporto`).
