@@ -31,6 +31,7 @@ const html = fs.readFileSync(path.join(ROOT, "private", "cruscotto.html"), "utf8
 let _ultima = null;
 function apri(D) {
   if (_ultima) { try { _ultima.close(); } catch (e) { /* gia' chiusa */ } _ultima = null; }
+  if (global.gc) global.gc();   // con `node --expose-gc`: la finestra chiusa si libera prima della prossima
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""),
     { runScripts: "outside-only", pretendToBeVisual: true });
   const w = dom.window;
