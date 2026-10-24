@@ -47,7 +47,7 @@ const sezione = w => {
 /** clicca una scheda per nome visibile */
 function tab(w, lab) {
   const b = [...w.document.querySelectorAll("#nav button:not([disabled])")]
-    .find(x => x.textContent.trim() === lab);
+    .find(x => (x.firstChild ? x.firstChild.textContent : x.textContent).trim() === lab);   // senza l'etichetta «in lavorazione»
   if (!b) throw new Error("scheda non trovata: " + lab);
   b.click();
   return b;

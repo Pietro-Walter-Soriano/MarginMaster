@@ -43,6 +43,9 @@ w.HTMLCanvasElement.prototype.getContext = () => ({
   closePath() {}, save() {}, restore() {}, translate() {}, rotate() {},
   measureText: () => ({ width: 10 }), setLineDash() {},
 });
+/* JSDOM non ha fetch: le schede che parlano con le API (HACCP, Fatture, Food cost...) cadevano e
+   interrompevano il disegno. Un 404 pulito le fa mostrare lo stato vuoto, come senza rete. */
+w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }), text: () => Promise.resolve("") });
 w.eval("var DATA=" + JSON.stringify(DATA) + ";");
 w.eval(bundle);
 const D = w.document;
