@@ -43,7 +43,13 @@ function apri(D) {
   });
   /* JSDOM non ha fetch: le schede che parlano con le API cadevano a meta' disegno. Un 404 pulito
      le fa mostrare lo stato vuoto, come senza rete. */
-  w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }), text: () => Promise.resolve("") });
+  /* La risposta arriva quando il test cede il controllo: se nel frattempo apri() ha chiuso questa
+     finestra, il callback dell'app troverebbe `document` sparito e butterebbe giu' il processo.
+     Su una finestra chiusa la promessa resta pendente: nessuno la aspetta piu'. */
+  w.fetch = () => new Promise(res => Promise.resolve().then(() => {
+    if (w.closed) return;
+    res({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }), text: () => Promise.resolve("") });
+  }));
   w.eval("var DATA=" + JSON.stringify(D) + ";");
   w.eval(bundle);
   _ultima = w;
