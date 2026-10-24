@@ -35,6 +35,9 @@ function apri(D) {
     closePath() {}, save() {}, restore() {}, translate() {}, rotate() {},
     measureText: () => ({ width: 10 }), setLineDash() {},
   });
+  /* JSDOM non ha fetch: le schede che parlano con le API cadevano a meta' disegno. Un 404 pulito
+     le fa mostrare lo stato vuoto, come senza rete. */
+  w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }), text: () => Promise.resolve("") });
   w.eval("var DATA=" + JSON.stringify(D) + ";");
   w.eval(bundle);
   return w;
@@ -132,7 +135,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
   {
     const w = apri(JSON.parse(JSON.stringify(base)));
     const schede = [...w.document.querySelectorAll("#nav button:not([disabled])")]
-      .map(b => b.textContent.trim());
+      .map(b => (b.firstChild ? b.firstChild.textContent : b.textContent).trim());   // senza «in lavorazione»
     const senzaCal = [], sorde = [];
     for (const s of schede) {
       tab(w, s);
@@ -165,7 +168,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
     D2.meta.viste_spente = {};
     const w2 = apri(D2);
     const tutte = [...w2.document.querySelectorAll("#nav button:not([disabled])")]
-      .map(b => b.textContent.trim());
+      .map(b => (b.firstChild ? b.firstChild.textContent : b.textContent).trim());   // senza «in lavorazione»
     const sorde2 = [];
     for (const s of tutte) {
       tab(w2, s);

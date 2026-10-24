@@ -138,17 +138,26 @@ ok(!!segAtt, "Alert: manca il filtro Attivi/Non piu' attivi (D-048)");
 const bTutti = segAtt && [...segAtt.querySelectorAll("button")].find(b => b.dataset.a === "tutti");
 ok(!!bTutti, "Alert: il filtro deve avere la scheda 'Tutti', altrimenti una parte dei dati non e' raggiungibile");
 if (bTutti) bTutti.click();
-const righe = D.querySelectorAll("section.on tbody tr").length;
+/* D-116: «Tutte le variazioni di prezzo» si carica all'apertura e disegna le prime 150 righe; il
+   resto sta dietro «Mostra tutti». Il test apre la sezione e clicca, come farebbe una persona, poi
+   chiede che le righe a schermo siano quante la sezione dichiara («N prodotti nel periodo»). */
+const sezVar = D.querySelector("#al-var");
+ok(!!sezVar, "Alert: manca la sezione «Tutte le variazioni di prezzo»");
+if (sezVar) { sezVar.open = true; if (sezVar._carica) sezVar._carica(); }
+const bPiu = sezVar && sezVar.querySelector("button[data-lunga-tutti]");
+if (bPiu && /Mostra tutti/.test(bPiu.textContent)) bPiu.click();
+const righe = sezVar ? sezVar.querySelectorAll("tbody tr").length : 0;
+const dichiarate = sezVar ? Number(((sezVar.querySelector(":scope > summary .sez-m") || {}).textContent || "").replace(/\./g, "").match(/^\s*(\d+)/)?.[1]) : NaN;
 const nAlert = (DATA.alert_prezzi || []).length;
-ok(righe >= nAlert, "Alert: " + righe + " righe a schermo (scheda Tutti) per " + nAlert
-  + " variazioni nel payload: nessuna persa");
+ok(righe > 0 && righe === dichiarate, "Alert: " + righe + " righe a schermo (Mostra tutti) per " + dichiarate
+  + " prodotti dichiarati dalla sezione (payload: " + nAlert + " variazioni, il periodo ne sceglie una parte): nessuna persa");
 /* e le due schede devono sommare al totale: una riga ne' attiva ne' dismessa resterebbe
    invisibile in entrambe, che e' il modo silenzioso di perdere dati. */
 const MA = DATA.alert_meta || {};
 ok(MA.attivi_n + MA.dismessi_n === nAlert,
   "Alert: attivi (" + MA.attivi_n + ") + non piu' attivi (" + MA.dismessi_n + ") devono fare "
   + nAlert + ": una riga fuori da entrambe le schede e' invisibile");
-const primaCella = D.querySelector("section.on tbody tr td");
+const primaCella = D.querySelector("#al-var tbody tr td");
 ok(primaCella && primaCella.textContent.trim().length > 0,
   "la prima colonna (nome prodotto) non puo' essere vuota: e' il titolo della schedina su mobile");
 ok(!/NaN|undefined|Invalid Date/.test(D.querySelector("section.on").textContent),
