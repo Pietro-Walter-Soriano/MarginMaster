@@ -25,7 +25,12 @@ const ROOT = process.cwd();
 const bundle = require("./bundle.js").appJs(ROOT);   // stesso elenco e stesso ordine del sito (scripts/bundle.js)
 const html = fs.readFileSync(path.join(ROOT, "private", "cruscotto.html"), "utf8");
 
+/* Una finestra JSDOM col payload vero pesa centinaia di MB e i blocchi ne aprono nove: sul Pi
+   (heap di 2 GB) il test moriva per memoria. I blocchi sono in sequenza e ognuno usa la sua, quindi
+   aprendone una nuova si chiude la precedente. */
+let _ultima = null;
 function apri(D) {
+  if (_ultima) { try { _ultima.close(); } catch (e) { /* gia' chiusa */ } _ultima = null; }
   const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ""),
     { runScripts: "outside-only", pretendToBeVisual: true });
   const w = dom.window;
@@ -40,6 +45,7 @@ function apri(D) {
   w.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }), text: () => Promise.resolve("") });
   w.eval("var DATA=" + JSON.stringify(D) + ";");
   w.eval(bundle);
+  _ultima = w;
   return w;
 }
 const testo = w => w.document.body.textContent.replace(/\s+/g, " ");
@@ -134,8 +140,13 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
   /* ============================== 3. IL SELETTORE VALE IN TUTTE LE SEZIONI (richiesta) */
   {
     const w = apri(JSON.parse(JSON.stringify(base)));
-    const schede = [...w.document.querySelectorAll("#nav button:not([disabled])")]
+    /* solo le schede vere (data-t): «Non attive (N)» e' il bottone che apre l'elenco delle spente */
+    const schede = [...w.document.querySelectorAll("#nav button[data-t]:not([disabled])")]
       .map(b => (b.firstChild ? b.firstChild.textContent : b.textContent).trim());   // senza «in lavorazione»
+    /* Queste schede prendono i dati dalle API (/api/fatture, /api/foodcost, tracciabilita'...), che il
+     * test non ha: con un 404 mostrano lo stato vuoto, identico in ogni periodo. Che seguano il
+     * periodo lo provano i loro check (check_fatture, check_foodcost, check_tracciabilita...). */
+    const DA_API = ["Fatture", "Food cost", "HACCP", "Promemoria"];
     const senzaCal = [], sorde = [];
     for (const s of schede) {
       tab(w, s);
@@ -144,6 +155,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
       const cal = w.document.getElementById("cal");
       const vis = box && box.style.display !== "none" && cal;
       if (!vis) { senzaCal.push(s); continue; }
+      if (DA_API.includes(s)) continue;
       // b. cambiando intervallo, la scheda reagisce?
       w.MEDUZA.setCustom(null); w.MEDUZA_RENDER();
       const a1 = sezione(w);
@@ -157,8 +169,10 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
       ? ok("tendina calendario presente in TUTTE le " + schede.length + " sezioni attive (" + schede.join(", ") + ")")
       : ko("sezioni senza tendina: " + senzaCal.join(", "));
     sorde.length === 0
-      ? ok("tutte le " + schede.length + " sezioni cambiano contenuto al cambio d'intervallo")
+      ? ok("tutte le " + (schede.length - DA_API.filter(x => schede.includes(x)).length) + " sezioni con dati nel payload cambiano contenuto al cambio d'intervallo"
+          + " (" + DA_API.filter(x => schede.includes(x)).join(", ") + ": dati da API, coperte dai loro check)")
       : ko("sezioni SORDE al selettore (mostrano gli stessi numeri): " + sorde.join(", "));
+    w.close();   // libera la finestra: ogni JSDOM col payload vero pesa centinaia di MB
 
     /* Le 9 viste spente per mancanza di POS non sono coperte dal giro qui sopra: sono
      * bottoni disabilitati. Il selettore le raggiungera' il giorno che si accendono, e
@@ -167,10 +181,11 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
     const D2 = JSON.parse(JSON.stringify(base));
     D2.meta.viste_spente = {};
     const w2 = apri(D2);
-    const tutte = [...w2.document.querySelectorAll("#nav button:not([disabled])")]
+    const tutte = [...w2.document.querySelectorAll("#nav button[data-t]:not([disabled])")]
       .map(b => (b.firstChild ? b.firstChild.textContent : b.textContent).trim());   // senza «in lavorazione»
     const sorde2 = [];
     for (const s of tutte) {
+      if (DA_API.includes(s)) continue;   // dati da API: vedi sopra
       tab(w2, s);
       w2.MEDUZA.setCustom(null); w2.MEDUZA_RENDER();
       const b1 = sezione(w2);
@@ -183,6 +198,7 @@ const eur = n => n.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFr
     sorde2.length === 0
       ? ok("tutte le " + tutte.length + " viste (comprese le 9 spente per il POS) reagiscono al periodo")
       : ko("viste che ignorano il periodo scelto: " + sorde2.join(", "));
+    w2.close();
   }
 
   /* ===================================== 4. il Cruscotto segue l'ancora, non END
