@@ -1546,10 +1546,11 @@ function merceoAggCalcola(w) {
     const rk = (zona != null ? zona + "\u0000" : "") + (r.prodotto || "").toUpperCase();
     const rf = g.refs[rk] || (g.refs[rk] =
       { k: r.prodotto, codice: r.codice || null, zona,
-        tot: 0, qty: 0, unita: r.unita, n: 0, ncN: 0, ncTot: 0, ncQty: 0, _forn: new Set(), _desc: new Map(), _px: {}, _esc: null });
+        tot: 0, qty: 0, unita: r.unita, n: 0, ncN: 0, ncTot: 0, ncQty: 0, _rr: [], _forn: new Set(), _desc: new Map(), _px: {}, _esc: null });
     rf.tot += r.totale; rf.qty += r.qty; rf.n++;
     /* note di credito e resi (segno meno): la scheda dice quanto del netto ne e' stato tolto */
     if (r.nc || r.totale < 0) { rf.ncN++; rf.ncTot += r.totale; rf.ncQty += r.qty; }
+    rf._rr.push(r);   // riferimenti (D-039): la scheda mostra fattura e nota di credito che si compensano
     /* Massimo, minimo, medio e ultimo prezzo della scheda (D-065). Si tengono le RIGHE,
        non copie: nessun oggetto nuovo per riga (D-039). A parita' di prezzo vale la
        riga piu' recente, cioe' "l'ultima volta che l'hai pagato cosi'". */
@@ -1585,6 +1586,7 @@ function merceoAggCalcola(w) {
         const refs = Object.values(g.refs).map(rf => ({
           ...rf,
           fornitori: [...rf._forn],
+          righeAll: rf.ncN ? rf._rr : null,
           descForn: Object.fromEntries([...rf._desc.entries()].map(([k, v]) => [k, [...v]])),
           prezzi: prezziDi(rf._px),
           escluse: rf._esc || [],

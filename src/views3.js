@@ -45,6 +45,7 @@ function indiceArticoli(macro) {
         unita: rf.unita || "",
         tot: rf.tot,
         ncN: rf.ncN || 0, ncTot: rf.ncTot || 0, ncQty: rf.ncQty || 0,
+        righeAll: rf.righeAll || null,
         prezzi: rf.prezzi || [],
         escluse: rf.escluse || [],
       });
@@ -1780,16 +1781,33 @@ function schedaArticolo(x, K, fermo) {
   const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
   const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
   const um0   = x.unita || "";
-  const totStr = x.tot.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
+  /* Netto di note di credito e resi: se la quantita' torna a zero, i centesimi che restano sono solo l'arrotondamento
+     tra fattura e nota di credito (121,70 − 121,69), non una spesa: si mostra 0,00 e si spiega. */
+  const nettoZero = !!x.ncN && Math.abs(x.qty) < 0.0005;
+  const resid = nettoZero && Math.abs(x.tot) < 0.05 ? x.tot : 0;
+  const totMostra = resid ? 0 : x.tot;
+  const totStr = totMostra.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
   /* Quantita' con i decimali che servono: con un solo decimale 0,04 KG diventava \u00ab0,0 KG\u00bb. Se note di credito
      e resi hanno quasi azzerato l'acquisto lo si dice: il netto e' giusto, ma letto da solo sembra un errore. */
-  const qf = v => v.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: Math.abs(v) < 10 ? 3 : 1 });
+  const qf = v => v.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: Math.abs(v) < 10 ? 3 : 2 });
   const e2 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
-  const qtyStr = qf(x.qty) + (um0 ? "\u00a0" + um0 : "");
+  const qtyStr = qf(nettoZero ? 0 : x.qty) + (um0 ? "\u00a0" + um0 : "");
+  /* le righe che si compensano, ciascuna con il link alla fattura originale (acquisti e note di credito) */
+  const rigaDoc = r => {
+    const nc = r.nc || r.totale < 0;
+    return "<li>" + (nc ? "<b>Nota di credito</b>" : "Fattura") + " n. " + esc(r.num || "n/d") + " del " + esc(dIT(r.data))
+      + (r.fornitore ? " · " + esc(r.fornitore) : "") + " · " + esc(qf(r.qty)) + (um0 ? "\u00a0" + esc(um0) : "")
+      + " · " + esc(e2(r.totale)) + " " + (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto, "\ud83d\udcc4 apri") : "") + "</li>";
+  };
+  const docs = x.ncN && x.righeAll
+    ? "<ul style='margin:4px 0 0 18px;padding:0'>" + x.righeAll.slice().sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0)).map(rigaDoc).join("") + "</ul>" : "";
   const ncTxt = x.ncN ? "<div class='sd' style='margin:2px 0 6px'>Al netto di " + num(x.ncN)
     + (x.ncN === 1 ? " nota di credito o reso" : " note di credito o resi") + " (" + esc(qf(x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
     + " \u00b7 " + esc(e2(x.ncTot)) + "). Prima dei resi: " + esc(qf(x.qty - x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
-    + " \u00b7 " + esc(e2(x.tot - x.ncTot)) + ".</div>" : "";
+    + " \u00b7 " + esc(e2(x.tot - x.ncTot)) + "."
+    + (nettoZero ? " <b>Nel periodo l\u2019acquisto \u00e8 stato stornato per intero: quantit\u00e0 e spesa nette sono zero.</b>" : "")
+    + (resid ? " I " + esc(e2(Math.abs(resid))) + " di differenza sono l\u2019arrotondamento tra fattura e nota di credito, non spesa." : "")
+    + docs + "</div>" : "";
 
   /* Prezzi pagati nel periodo (D-065), sull'unita' con la spesa piu' alta e con i filtri
      delle serie del notturno (resi, omaggi e righe senza quantita' fuori). */
