@@ -788,12 +788,13 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-campo select,.ft-campo input{width:100%;box-sizing:border-box}
 .ft-campo .fl2{margin-bottom:4px}
 .ft-azz{justify-content:flex-end}
-.ft-kpi{position:sticky;top:var(--mdz-barra,0px);z-index:20;display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;
+.ft-kpi{position:sticky;top:var(--mdz-barra,0px);z-index:20;display:flex;flex-wrap:nowrap;align-items:stretch;gap:10px;
   margin:14px 0;padding:8px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.ft-kpi .ft-k{flex:0 1 220px;min-width:170px}
+.ft-kpi .ft-k{flex:1 1 0;min-width:0}
 /* D-163: il riquadro della variazione sul periodo precedente (al posto del vecchio «dal … al … periodo in alto») */
-.ft-kpi .ft-var{flex:1 1 280px;max-width:440px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px}
+.ft-kpi .ft-var{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px}
 .ft-var .lab{color:var(--tx3);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px}
+.ft-var .lab b,.ft-k .dl b{color:var(--tx);font-weight:700}
 .ft-var b{font-size:20px;font-variant-numeric:tabular-nums}
 .ft-var-d{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .ft-k .ft-pf{color:var(--tx3);font-size:13.5px}
@@ -804,6 +805,13 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-k b{font-size:20px;font-variant-numeric:tabular-nums}
 .ft-k .dl{color:var(--tx3);font-size:13.5px}
 .ft-k.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+/* D-177: i 5 riquadri stanno su UNA riga; testi piu' compatti, il ritorno a capo solo sotto i 1100 px (telefono, tablet) */
+.ft-kpi .card{padding:10px 11px}
+.ft-k .lab,.ft-var .lab{font-size:11.5px;letter-spacing:.3px;white-space:normal}
+.ft-k b,.ft-var b.ft-var-t{font-size:clamp(15px,1.6vw,20px);white-space:nowrap}
+.ft-k .dl,.ft-var .dl{font-size:12.5px}
+.ft-var-d{font-size:clamp(14px,1.3vw,16px)}
+@media(max-width:1100px){.ft-kpi{flex-wrap:wrap}.ft-kpi .ft-k,.ft-kpi .ft-var{flex:1 1 calc(33% - 10px);min-width:150px}}
 .ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc)}
 .ft-sub{color:var(--tx3);font-size:13.5px}
 .ft-inl{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--tx2)}

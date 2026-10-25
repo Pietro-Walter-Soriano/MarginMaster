@@ -679,6 +679,10 @@ CREATE TABLE IF NOT EXISTS fattura_pagamento (
   PRIMARY KEY (tenant_id, id_sdi)
 );
 
+-- METODO DI PAGAMENTO (D-177): come e' stata pagata la fattura. Scelta fissa (cash, bonifico, addebito in
+-- conto, carta di credito, assegno); NULL = non indicato (i pagamenti segnati prima di D-177). La nota libera resta.
+ALTER TABLE fattura_pagamento ADD COLUMN IF NOT EXISTS metodo text;
+
 -- ACCESSO PER LOCALE (D-165): gli account (utente, password, livello, permessi) stanno in UN solo
 -- tenant (quello del deploy, MEDUZA_TENANT); `accesso_locale` dice a QUALI locali (tenant) puo' entrare
 -- ciascun utente. DEFAULT = TUTTI: una riga ASSENTE vale «consentito», quindi un utente nuovo o un

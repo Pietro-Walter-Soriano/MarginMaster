@@ -44,7 +44,10 @@ function dataValida(s) {
     && s >= "2000-01-01" && s <= oggi();
 }
 const dIT = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
-const pagOut = x => ({ s: x.id_sdi, il: x.il, nota: x.nota || null, chi: x.chi || null, quando: x.quando || null, fonte: x.fonte || "manuale" });
+/* Metodo di pagamento (D-177): scelta fissa; NULL = non indicato */
+const METODI = ["cash", "bonifico", "addebito_conto", "carta_credito", "assegno"];
+const METODO_TXT = { cash: "cash", bonifico: "bonifico", addebito_conto: "addebito in conto", carta_credito: "carta di credito", assegno: "assegno" };
+const pagOut = x => ({ s: x.id_sdi, il: x.il, nota: x.nota || null, metodo: x.metodo || null, chi: x.chi || null, quando: x.quando || null, fonte: x.fonte || "manuale" });
 
 module.exports = async function fatture(req, res) {
   A.headerBase(res);
@@ -92,7 +95,7 @@ module.exports = async function fatture(req, res) {
     let pagate = [], pag_ok = true;
     try {
       const r = await p.query(
-        `SELECT id_sdi, to_char(pagata_il, 'YYYY-MM-DD') AS il, nota, fonte, chi, quando
+        `SELECT id_sdi, to_char(pagata_il, 'YYYY-MM-DD') AS il, nota, metodo, fonte, chi, quando
            FROM fattura_pagamento WHERE tenant_id = $1`, [tenant]);
       pagate = r.rows.map(pagOut);
     } catch (e) {
@@ -144,7 +147,12 @@ module.exports = async function fatture(req, res) {
         return male(400, "nota non valida (al massimo 300 caratteri, su una riga)");
       nota = x.nota.trim().replace(/\s+/g, " ") || null;
     }
-    op.set(x.sdi, { il: x.il, nota: x.il === null ? null : nota });
+    let metodo = null;
+    if (x.metodo != null) {
+      if (typeof x.metodo !== "string" || !METODI.includes(x.metodo)) return male(400, "metodo di pagamento non valido");
+      metodo = x.metodo;
+    }
+    op.set(x.sdi, { il: x.il, nota: x.il === null ? null : nota, metodo: x.il === null ? null : metodo });
   }
   const ids = [...op.keys()];
   let scritte;
@@ -158,7 +166,7 @@ module.exports = async function fatture(req, res) {
       if (mancano.length) throw new DB.Rifiuto(404, "fattura non trovata: " + mancano.slice(0, 5).join(", ")
         + (mancano.length > 5 ? " e altre " + (mancano.length - 5) : ""));
       const c = await cli.query(
-        `SELECT id_sdi, to_char(pagata_il, 'YYYY-MM-DD') AS il, nota FROM fattura_pagamento
+        `SELECT id_sdi, to_char(pagata_il, 'YYYY-MM-DD') AS il, nota, metodo FROM fattura_pagamento
           WHERE tenant_id = $1 AND id_sdi = ANY($2::text[]) FOR UPDATE`, [tenant, ids]);
       const prima = new Map(c.rows.map(x => [x.id_sdi, x]));
       const togli = [], metti = [], tracce = [];
@@ -173,25 +181,25 @@ module.exports = async function fatture(req, res) {
             campi: { pagata: { da: "sì, il " + dIT(v.il), a: "no" } } });
           continue;
         }
-        if (v && v.il === o.il && (v.nota || null) === o.nota) continue;
-        metti.push([s, o.il, o.nota]);
-        const campi = AUD.delta(v ? { pagata: "sì, il " + dIT(v.il), nota: v.nota || null } : { pagata: "no", nota: null },
-          { pagata: "sì, il " + dIT(o.il), nota: o.nota });
+        if (v && v.il === o.il && (v.nota || null) === o.nota && (v.metodo || null) === o.metodo) continue;
+        metti.push([s, o.il, o.nota, o.metodo]);
+        const campi = AUD.delta(v ? { pagata: "sì, il " + dIT(v.il), nota: v.nota || null, metodo: v.metodo ? METODO_TXT[v.metodo] : null } : { pagata: "no", nota: null, metodo: null },
+          { pagata: "sì, il " + dIT(o.il), nota: o.nota, metodo: o.metodo ? METODO_TXT[o.metodo] : null });
         tracce.push({ azione: v ? "modifica" : "crea", entita: "pagamento", chiave: s, etichetta, campi });
       }
       if (togli.length)
         await cli.query("DELETE FROM fattura_pagamento WHERE tenant_id = $1 AND id_sdi = ANY($2::text[])", [tenant, togli]);
       if (metti.length)
         await cli.query(
-          `INSERT INTO fattura_pagamento (tenant_id, id_sdi, pagata_il, nota, fonte, chi, quando)
-           SELECT $1, x.s, x.il::date, x.nota, 'manuale', $5, now()
-             FROM unnest($2::text[], $3::text[], $4::text[]) AS x(s, il, nota)
+          `INSERT INTO fattura_pagamento (tenant_id, id_sdi, pagata_il, nota, metodo, fonte, chi, quando)
+           SELECT $1, x.s, x.il::date, x.nota, x.metodo, 'manuale', $6, now()
+             FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) AS x(s, il, nota, metodo)
            ON CONFLICT (tenant_id, id_sdi) DO UPDATE
-             SET pagata_il = EXCLUDED.pagata_il, nota = EXCLUDED.nota, fonte = 'manuale', chi = EXCLUDED.chi, quando = now()`,
-          [tenant, metti.map(m => m[0]), metti.map(m => m[1]), metti.map(m => m[2]), acc.sess.utente]);
+             SET pagata_il = EXCLUDED.pagata_il, nota = EXCLUDED.nota, metodo = EXCLUDED.metodo, fonte = 'manuale', chi = EXCLUDED.chi, quando = now()`,
+          [tenant, metti.map(m => m[0]), metti.map(m => m[1]), metti.map(m => m[2]), metti.map(m => m[3]), acc.sess.utente]);
       await AUD.scriviMolte(cli, tenant, acc.sess, tracce);
       const d = await cli.query(
-        `SELECT id_sdi, to_char(pagata_il, 'YYYY-MM-DD') AS il, nota, fonte, chi, quando FROM fattura_pagamento
+        `SELECT id_sdi, to_char(pagata_il, 'YYYY-MM-DD') AS il, nota, metodo, fonte, chi, quando FROM fattura_pagamento
           WHERE tenant_id = $1 AND id_sdi = ANY($2::text[])`, [tenant, ids]);
       const dopo = new Map(d.rows.map(x => [x.id_sdi, x]));
       return ids.map(s => dopo.has(s) ? pagOut(dopo.get(s)) : { s, il: null });

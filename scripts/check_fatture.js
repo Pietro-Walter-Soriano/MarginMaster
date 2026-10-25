@@ -212,7 +212,7 @@ function apriDom(opz) {
         if (m === "GET") return risp(200, { fatture: JSON.parse(JSON.stringify(SRV.fatture)),
           pagate: [...SRV.pagate.values()], pag_ok: true, puo_segnare: SRV.puo, oggi });
         const scritte = corpo.pagate.map(v => {
-          if (v.il) SRV.pagate.set(v.sdi, { s: v.sdi, il: v.il, nota: v.nota || null, chi: "meduza", quando: "2026-10-15T09:00:00Z" });
+          if (v.il) SRV.pagate.set(v.sdi, { s: v.sdi, il: v.il, nota: v.nota || null, metodo: v.metodo || null, chi: "meduza", quando: "2026-10-15T09:00:00Z" });
           else SRV.pagate.delete(v.sdi);
           return SRV.pagate.get(v.sdi) || { s: v.sdi, il: null };
         });
@@ -245,20 +245,27 @@ async function provaVista() {
   ok(SRV.viste.filter(v => v.m === "GET").length === 1, "entrando le fatture si chiedono una volta");
   ok(righe().length === 4 && numeri().join() === "7,88,FT/12,P-3", "tutte e 4, dalla piu' recente");
   ok(!/periodo in alto/.test(txt($(".ft-kpi"))), "la striscia non ha il vecchio testo «periodo in alto» (D-168: il periodo e' sotto l'importo di ogni riquadro)");
-  ok(!!$(".ft-var") && /Rispetto allo stesso periodo dell.anno precedente/.test(txt($(".ft-var .lab"))),
-    "D-174: il riquadro della variazione si confronta con lo stesso periodo dell'anno precedente");
-  ok(/967,19 €/.test(txt($(".ft-var .ft-var-t")).replace(/ /g, " ")), "nel riquadro della variazione c'e' il totale in grande (" + txt($(".ft-var")) + ")");
+  ok(!!$(".ft-var") && /^Ricevute 15\/10\/2024 – 15\/10\/2025$/.test(txt($(".ft-var .lab"))) && $$(".ft-var .lab b").length === 2,
+    "D-177: l'etichetta e' «Ricevute <data da> – <data a>» dell'anno prima, con le due date in grassetto (" + txt($(".ft-var .lab")) + ")");
+  ok(/250,00 €/.test(txt($(".ft-var .ft-var-t")).replace(/\u00a0/g, " ")) && $(".ft-var .ft-var-t").tagName === "B",
+    "D-177: il numero grande, in grassetto, e' il totale dell'anno prima (250,00 €) (" + txt($(".ft-var")) + ")");
   ok($$(".ft-k").length === 4 && /Pagate/.test(txt($$(".ft-k")[2])) && /Scadute e non pagate/.test(txt($$(".ft-k")[3])), "ci sono i riquadri «Pagate» e «Scadute e non pagate»");
   ok(/812,29 €/.test(txt($$(".ft-k")[3]).replace(/ /g, " ")), "scadute e non pagate: la parcella P-3 (812,29 €)");
   ok(/%/.test(txt($$(".ft-k")[0].querySelector(".ft-pf"))), "«Ricevute» mostra la percentuale sul fatturato (o n/d) (" + txt($$(".ft-k")[0]) + ")");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/dal 15\/10\/2024 al 15\/10\/2025/.test(t) && /\+717,19 €/.test(t) && /\+286,9%/.test(t) && /prima 250,00 €/.test(t),
-      "12 mesi: 967,19 contro lo stesso arco dell'anno prima (250,00): +717,19 € (+286,9%) (" + t + ")");
+    ok(/15\/10\/2024 – 15\/10\/2025/.test(t) && /▲ \+286,9%/.test(t) && /250,00 €/.test(t) && /1 fattura$/.test(t) && !/717,19/.test(t),
+      "12 mesi: 967,19 contro 250,00 dell'anno prima: ▲ +286,9% sotto il totale dell'anno prima, niente differenza in euro (" + t + ")");
+    ok(/717,19/.test($(".ft-var").title.replace(/\u00a0/g, " ")), "la differenza in euro sta nel tooltip");
   }
+  const css0 = fs.readFileSync(path.join(__dirname, "..", "src", "cruscotto.html"), "utf8");
   const kpi = $$(".ft-k").map(txt);
-  ok(!/\d+ fatt/.test(kpi[0].replace(/ /g, " ").replace(/^.*?€/, "")) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[0]) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[1]),
-  "D-168: sotto «Ricevute» e «Da pagare» c'e' il periodo, non «N fatture» (" + kpi[0] + ")");
+  ok(/\d+ fattur[ae]/.test(kpi[0]) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[0]) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(kpi[1]),
+  "D-177: in ogni riquadro il numero di fatture e il periodo (" + kpi[0] + ")");
+  ok($$(".ft-k").every(k => k.querySelectorAll(".dl b").length === 2) && /4 fatture/.test(kpi[0]),
+    "D-177: le due date di ogni riquadro sono in grassetto; «Ricevute» ha 4 fatture");
+  ok($$(".ft-kpi > *").length === 5 && /\.ft-kpi\{[^}]*flex-wrap:nowrap/.test(css0),
+    "D-177: 5 riquadri, su una sola riga (nowrap, ritorno a capo solo sotto i 1100 px)");
   ok(/Ricevutes*967,19 €/.test(kpi[0].replace(/ /g, " ")), "totale col credito sottratto: 122 − 22 + 812,29 + 54,90 = 967,19 (" + kpi[0] + ")");
   scegli($("#ft-stato"), "scadute");
   ok(numeri().join() === "P-3", "la parcella scaduta il 31/08 conta fra le scadute (filtro Stato)");
@@ -323,23 +330,20 @@ async function provaVista() {
   ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/dal 01\/09\/2025 al 30\/09\/2025/.test(t) && /−128,00 €/.test(t) && /−51,2%/.test(t),
-      "periodo 01/09 – 30/09/2026: confronto con 01/09 – 30/09/2025, 122 contro 250 = −128,00 € (−51,2%) (" + t + ")");
+    ok(/Ricevute 01\/09\/2025 – 30\/09\/2025/.test(t) && /▼ −51,2%/.test(t) && /250,00 €/.test(t),
+      "periodo 01/09 – 30/09/2026: confronto con 01/09 – 30/09/2025, 122 contro 250 = ▼ −51,2% (" + t + ")");
   }
   /* D-174: la variazione e' sullo stesso arco dell'anno prima. 01/09–15/10/2026: Ricevute = 122 - 22 + 54,90 = 154,90;
      01/09–15/10/2025 contiene la sola 25/77 (250,00): variazione -95,10 (-38,0%). */
   periodoAlto("2026-09-01", "2026-10-15");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/−95,10 €/.test(t) && /−38,0%/.test(t), "variazione in euro e in %: 154,90 − 250,00 = −95,10 € (−38,0%) (" + t + ")");
-    ok(/250,00 €/.test(t) && /1 fattura dal 01\/09\/2025 al 15\/10\/2025/.test(t), "dice il totale dell'anno prima e le sue date (" + t + ")");
+    ok(/▼ −38,0%/.test(t) && /95,10/.test($(".ft-var").title.replace(/\u00a0/g, " ")), "variazione: 154,90 contro 250,00 = ▼ −38,0% (differenza −95,10 € nel tooltip) (" + t + ")");
+    ok(/250,00 €/.test(t) && /Ricevute 01\/09\/2025 – 15\/10\/2025/.test(t) && /1 fattura$/.test(t), "dice il totale dell'anno prima, le sue date e le sue fatture (" + t + ")");
     ok($(".ft-var .ft-var-d").classList.contains("up"), "spesa in calo = verde");
-    ok(/154,90 €/.test($(".ft-var .ft-var-t").textContent.replace(/ /g, " ")) && /Rispetto allo stesso periodo dell.anno precedente/.test(txt($(".ft-var .lab"))),
-      "totale grande 154,90 € e dicitura «stesso periodo dell'anno precedente» quando il periodo e' «Da… a…»");
   }
   $("#per button[data-k='180']").click();
-  ok(/Rispetto allo stesso semestre dell.anno precedente/.test(txt($(".ft-var .lab"))) && /dal 15\/04\/2025 al 15\/10\/2025/.test(txt($(".ft-var"))),
-    "preset semestre: «allo stesso semestre dell'anno precedente», stesse date un anno prima (" + txt($(".ft-var")) + ")");
+  ok(/Ricevute 15\/04\/2025 – 15\/10\/2025/.test(txt($(".ft-var"))), "preset semestre: le stesse date un anno prima (" + txt($(".ft-var")) + ")");
   periodoAlto("2026-09-01", "2026-09-30");
   /* 15 giorni cade su fine periodo (15/10 nei dati di prova): ci sono la 88 (05/10) e la 7 (12/10),
      non la FT/12 del 30/09 */
@@ -396,10 +400,12 @@ async function provaVista() {
   ok(!!$("#ft-lista [data-fe='il']") && $("#ft-lista [data-fe='il']").value === "2026-10-15", "clic sullo stato: data (oggi) e nota");
   scrivi($("#ft-lista [data-fe='il']"), "2026-09-02");
   scrivi($("#ft-lista [data-fe='nota']"), "bonifico");
+  ok($$("#ft-lista [data-fe='metodo'] option").map(o => o.value).join() === ",cash,bonifico,addebito_conto,carta_credito,assegno",
+    "D-177: il menu del metodo ha le 5 opzioni (cash, bonifico, addebito in conto, carta di credito, assegno)");
   $("[data-ft='ed-salva']").click();
   await attendi(20);
   const post = SRV.viste.filter(v => v.m === "POST");
-  ok(post.length === 1 && JSON.stringify(post[0].corpo) === JSON.stringify({ pagate: [{ sdi: "A3", il: "2026-09-02", nota: "bonifico" }] }), "il POST porta fattura, data e nota");
+  ok(post.length === 1 && JSON.stringify(post[0].corpo) === JSON.stringify({ pagate: [{ sdi: "A3", il: "2026-09-02", nota: "bonifico", metodo: null }] }), "il POST porta fattura, data e nota (metodo non indicato)");
   ok(righe().length === 0 && /Nessuna fattura/.test(txt($("#ft-lista"))), "pagata: esce dalle scadute");
   scegli($("#ft-stato"), "tutte");
   const a3b = righe().find(tr => /P-3/.test(txt(tr)));
@@ -413,10 +419,14 @@ async function provaVista() {
   $("[data-ft='sel-tutte']").click();
   ok(/2 selezionate/.test(txt($("#ft-azioni"))) && /netto 100,00/.test(txt($("#ft-azioni")).replace(/ /g, " ")), "«Seleziona le 2 trovate»: barra con il netto delle selezionate");
   scrivi($("#ft-sel-il"), "2026-10-14");
+  scegli($("#ft-sel-metodo"), "carta_credito");
   $("[data-ft='sel-pagate']").click();
   await attendi(20);
   const p2 = SRV.viste.filter(v => v.m === "POST").pop();
   ok(p2.corpo.pagate.length === 2 && p2.corpo.pagate.every(v => v.il === "2026-10-14"), "in blocco: tutte con la stessa data");
+  ok(p2.corpo.pagate.every(v => v.metodo === "carta_credito"), "D-177: in blocco, tutte con lo stesso metodo (carta di credito)");
+  ok(/2 fatture segnate pagate il 14\/10\/2026 \(carta di credito\)/.test(txt($("#ft-azioni"))), "esito con il metodo scelto (" + txt($("#ft-azioni")) + ")");
+  ok(righe().some(tr => /Carta di credito/.test(txt(tr))), "D-177: il metodo si vede nella riga dell'elenco");
   ok(/2 fatture segnate pagate il 14\/10\/2026/.test(txt($("#ft-azioni"))) && !/selezionate/.test(txt($("#ft-azioni"))), "esito scritto, selezione vuotata");
   ok(/Compensata il 14\/10\/2026/.test(txt(righe().find(tr => /n\. 88/.test(txt(tr))))), "la nota di credito dice «Compensata»");
   righe().forEach(tr => { const c = tr.querySelector("[data-ft-sel]"); c.checked = true; c.dispatchEvent(new w.Event("change", { bubbles: true })); });

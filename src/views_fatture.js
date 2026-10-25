@@ -37,6 +37,12 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c =>
 const dIT = s => (s ? M.dIT(s) : "—");
 const API = "/api/fatture";
 const PAGINA = 100, BLOCCO = 500;
+/* Metodo di pagamento (D-177): scelta fissa, in questo ordine; vuoto = non indicato */
+const METODI = [["cash", "Cash"], ["bonifico", "Bonifico"], ["addebito_conto", "Addebito in conto"],
+  ["carta_credito", "Carta di credito"], ["assegno", "Assegno"]];
+const metodoTxt = m => { const t = METODI.find(x => x[0] === m); return t ? t[1] : ""; };
+const selMetodo = (attr, cur, vuoto) => "<select " + attr + " aria-label='Metodo di pagamento'><option value=''>" + esc(vuoto) + "</option>"
+  + METODI.map(m => "<option value='" + m[0] + "'" + (m[0] === cur ? " selected" : "") + ">" + esc(m[1]) + "</option>").join("") + "</select>";
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const el = id => document.getElementById(id);
 
@@ -74,8 +80,8 @@ const S = {
   q: "", forn: "", stato: "tutte", tipo: "", altro: "",
   min: "", max: "",
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
-  sel: new Set(), edit: null,          // edit: { s, il, nota, errore, salvo }
-  selIl: "", occupato: false, msg: null,
+  sel: new Set(), edit: null,          // edit: { s, il, nota, metodo, errore, salvo }
+  selIl: "", selMetodo: "", occupato: false, msg: null,
 };
 
 /* ------------------------------------------------------------------ server */
@@ -186,7 +192,7 @@ function filtrate(ivX) {
     const ix = I.get(x.s);
     if (parole.length) {
       if (!x._h) x._h = piega([x.n, x.f, x.p, x.s, x.c, tipoTxt(x.t), x.t, dIT(x.d)].join(" "));
-      const h = x._h + " " + (x.pag && x.pag.nota ? piega(x.pag.nota) : "") + " " + (ix ? ix.testo : "");
+      const h = x._h + " " + (x.pag && x.pag.nota ? piega(x.pag.nota) : "") + " " + (x.pag && x.pag.metodo ? piega(metodoTxt(x.pag.metodo)) : "") + " " + (ix ? ix.testo : "");
       if (!parole.every(w => h.includes(w))) continue;
     }
     out.push(x);
@@ -295,20 +301,24 @@ const segno = v => (v > 0.004 ? "+" : v < -0.004 ? MENO : "");
 /* Il totale «Ricevute» in grande, come gli altri riquadri; sotto, in rosso o verde, la differenza in euro e in % sul periodo
    precedente. Spesa in su = rosso, in giu' = verde. */
 function riquadroVariazione(ff, iv) {
-  const att = somma(ff, "nes");
-  const lab = "<span class='lab'>Rispetto " + nomeAnnoPrec() + "</span>";
-  const testa = "<div class='card ft-var'>" + lab + "<b class='ft-var-t'>" + M.eur(att, 2) + "</b>";
-  if (!iv) return testa + "<span class='ft-var-d fl'>—</span><span class='dl'>con «Tutto» non c’è un periodo dell’anno precedente da confrontare</span></div>";
+  const nF = n => M.num(n) + (n === 1 ? " fattura" : " fatture");
+  if (!iv) return "<div class='card ft-var'><span class='lab'>Ricevute anno precedente</span><b class='ft-var-t'>—</b>"
+    + "<span class='ft-var-d fl'>—</span><span class='dl'>con «Tutto» non c’è un periodo dell’anno precedente da confrontare</span></div>";
   const p = periodoPrecedente(iv), fp = filtrate(p);
-  const quando = "dal " + dIT(p.da) + " al " + dIT(p.a);
-  if (!fp.length) return testa + "<span class='ft-var-d fl'>—</span><span class='dl'>nessuna fattura " + quando + ": niente da confrontare</span></div>";
-  const pre = somma(fp, "nes"), d = att - pre;
+  /* D-177: l'etichetta e' il periodo dell'anno prima; il numero grande e' il totale di QUEL periodo; la percentuale dice di quanto
+     e' cambiato il periodo scelto in alto rispetto a lui (spesa in su = rosso, in giu' = verde). */
+  const lab = "<span class='lab'>Ricevute <b>" + dIT(p.da) + "</b> – <b>" + dIT(p.a) + "</b></span>";
+  const att = somma(ff, "nes"), pre = somma(fp, "nes");
+  if (!fp.length) return "<div class='card ft-var'>" + lab + "<b class='ft-var-t'>" + M.eur(0, 2) + "</b>"
+    + "<span class='ft-var-d fl'>—</span><span class='dl'>" + nF(0) + " · niente da confrontare</span></div>";
+  const d = att - pre;
   const pc = pre ? d / Math.abs(pre) * 100 : null;
-  const c = Math.abs(d) < 0.005 ? "fl" : d > 0 ? "dn" : "up";
+  const c = pc == null || Math.abs(d) < 0.005 ? "fl" : d > 0 ? "dn" : "up";
   const fr = c === "fl" ? "·" : d > 0 ? "▲" : "▼";
-  return testa + "<span class='ft-var-d " + c + "'>" + fr + " " + segno(d) + M.eur(Math.abs(d), 2)
-    + (pc == null ? "" : " · " + segno(pc) + M.num(Math.abs(pc), 1) + "%") + "</span>"
-    + "<span class='dl'>prima " + M.eur(pre, 2) + " · " + M.num(fp.length) + (fp.length === 1 ? " fattura " : " fatture ") + quando + "</span></div>";
+  return "<div class='card ft-var' title='" + esc("Periodo scelto: " + M.eur(att, 2) + " (" + nF(ff.length) + "). Differenza: " + segno(d) + M.eur(Math.abs(d), 2)) + "'>"
+    + lab + "<b class='ft-var-t'>" + M.eur(pre, 2) + "</b>"
+    + "<span class='ft-var-d " + c + "'>" + (pc == null ? "—" : fr + " " + segno(pc) + M.num(Math.abs(pc), 1) + "%") + "</span>"
+    + "<span class='dl'>" + nF(fp.length) + "</span></div>";
 }
 function dipingiKpi(ff) {
   const box = el("ft-kpi"), R = S.srv.dati;
@@ -317,10 +327,10 @@ function dipingiKpi(ff) {
   const iv = intervallo();
   /* D-168: sotto l'importo c'e' il periodo (dal ... al ...), non il numero di fatture, che sta gia' sopra l'elenco. Con «Tutto»
      (nessun intervallo) si dice «Tutto l'archivio». */
-  const per = iv ? "dal " + dIT(iv.da) + " al " + dIT(iv.a) : "Tutto l’archivio";
+  const per = iv ? "dal <b>" + dIT(iv.da) + "</b> al <b>" + dIT(iv.a) + "</b>" : "<b>Tutto l’archivio</b>";
   const k = (stato, lab, n, euro, extra, cl) => "<button type='button' class='card ft-k" + (S.stato === stato ? " on" : "")
     + "' data-ft-stato='" + stato + "' title='" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "'><span class='lab'>" + lab + "</span><b"
-    + (cl ? " class='" + cl + "'" : "") + ">" + M.eur(euro, 2) + "</b>" + (extra || "") + "<span class='dl'>" + per + "</span></button>";
+    + (cl ? " class='" + cl + "'" : "") + ">" + M.eur(euro, 2) + "</b>" + (extra || "") + "<span class='dl'>" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "</span><span class='dl'>" + per + "</span></button>";
   /* Ricevute: quanto pesano gli acquisti sul fatturato dello stesso periodo. Imponibile contro imponibile (il fatturato e' senza
      IVA); senza fonte ricavi, o a fatturato zero, il dato non c'e' e si dice, niente stima. */
   const fatt = M.haRicavi ? M.sum(M.ricaviIn(M.range(0)), x => x.imponibile) : null;
@@ -353,6 +363,7 @@ function dipingiAzioni(ff) {
     h += "<div class='card ft-selbar'><b>" + M.num(sel.length) + (sel.length === 1 ? " selezionata" : " selezionate") + "</b>"
       + "<span class='ft-sub'>netto " + M.eur(somma(sel, "nes"), 2) + "</span>"
       + "<label class='ft-inl'>pagate il <input type='date' id='ft-sel-il' max='" + esc(R.oggi) + "' value='" + esc(S.selIl || R.oggi) + "'></label>"
+      + "<label class='ft-inl'>metodo " + selMetodo("id='ft-sel-metodo'", S.selMetodo, "non indicato") + "</label>"
       + "<button type='button' class='btn' data-ft='sel-pagate'" + (S.occupato ? " disabled" : "") + ">✓ Segna pagate</button>"
       + "<button type='button' class='btn' data-ft='sel-da'" + (S.occupato ? " disabled" : "") + ">Segna da pagare</button>"
       + "<button type='button' class='btn pv-mini' data-ft='sel-via'>Deseleziona</button></div>";
@@ -366,6 +377,7 @@ function cellaStato(x, R) {
   if (E) {
     return "<div class='ft-ed'>"
       + "<label class='ft-inl'>" + siLab.toLowerCase() + " il <input type='date' data-fe='il' max='" + esc(R.oggi) + "' value='" + esc(E.il) + "'></label>"
+      + "<label class='ft-inl'>metodo " + selMetodo("data-fe='metodo'", E.metodo, "non indicato") + "</label>"
       + "<input type='text' data-fe='nota' maxlength='300' placeholder='nota (bonifico, assegno…)' value='" + esc(E.nota) + "'>"
       + "<span class='ft-ed-b'><button type='button' class='btn pv-mini' data-ft='ed-salva'" + (E.salvo ? " disabled" : "") + ">Salva</button>"
       + (x.pag ? "<button type='button' class='btn pv-mini' data-ft='ed-togli'" + (E.salvo ? " disabled" : "") + ">" + esc(daLab) + "</button>" : "")
@@ -379,6 +391,7 @@ function cellaStato(x, R) {
     : x.scaduta ? "<span class='pill a'>Scaduta · " + daLab.toLowerCase() + "</span>"
     : "<span class='pill m'>" + daLab + "</span>";
   return (puo ? "<button type='button' class='ft-st' data-ft-ed='" + esc(x.s) + "' title='Cambia lo stato'>" + pill + "</button>" : pill)
+    + (x.pag && x.pag.metodo ? "<div class='sm'><b>" + esc(metodoTxt(x.pag.metodo)) + "</b></div>" : "")
     + (x.pag && x.pag.nota ? "<div class='sm'>" + esc(x.pag.nota) + "</div>" : "");
 }
 
@@ -501,7 +514,7 @@ function salva(voci, dopo) {
     fatte += b.length;
   })), Promise.resolve()).then(() => fatte, e => { e.fatte = fatte; throw e; }).then(dopo);
 }
-function salvaSel(il) {
+function salvaSel(il, metodo) {
   const R = S.srv.dati;
   const ids = [...S.sel].filter(s => R.per.has(s));
   if (!ids.length || S.occupato) return;
@@ -509,9 +522,9 @@ function salvaSel(il) {
   if (ids.length > 20 && !confirm((il ? "Segnare pagate " : "Segnare da pagare ") + ids.length + " fatture?")) return;
   S.occupato = true; S.msg = null; dipingiResto();
   /* «pagate il» su una gia' pagata la sposta a quella data e ne tiene la nota */
-  const voci = ids.map(s => il ? { sdi: s, il, nota: (R.per.get(s).pag && R.per.get(s).pag.nota) || null } : { sdi: s, il: null });
+  const voci = ids.map(s => il ? { sdi: s, il, nota: (R.per.get(s).pag && R.per.get(s).pag.nota) || null, metodo: metodo || null } : { sdi: s, il: null });
   salva(voci, n => {
-    S.msg = { ok: true, testo: n + (n === 1 ? " fattura segnata " : " fatture segnate ") + (il ? "pagate il " + dIT(il) : "da pagare") + "." };
+    S.msg = { ok: true, testo: n + (n === 1 ? " fattura segnata " : " fatture segnate ") + (il ? "pagate il " + dIT(il) + (metodo ? " (" + metodoTxt(metodo).toLowerCase() + ")" : "") : "da pagare") + "." };
     S.sel.clear();
   }).catch(e => {
     S.msg = { ok: false, testo: "Non salvato: " + (e.message || e) + (e.fatte ? " (le prime " + e.fatte + " sì)" : "") };
@@ -522,7 +535,7 @@ function salvaEdit(togli) {
   if (!E || E.salvo) return;
   if (!togli && !(E.il && E.il <= R.oggi)) { E.errore = "Scegli una data, al più oggi."; dipingiResto(); return; }
   E.salvo = true; E.errore = null; dipingiResto();
-  salva([togli ? { sdi: E.s, il: null } : { sdi: E.s, il: E.il, nota: E.nota.trim() || null }], () => { S.edit = null; })
+  salva([togli ? { sdi: E.s, il: null } : { sdi: E.s, il: E.il, nota: E.nota.trim() || null, metodo: E.metodo || null }], () => { S.edit = null; })
     .catch(e => { if (S.edit) { S.edit.salvo = false; S.edit.errore = "Non salvato: " + (e.message || e); } })
     .then(dipingiResto);
 }
@@ -532,10 +545,10 @@ function csv(ff) {
   const q = v => { const s = v == null ? "" : String(v); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const e2 = v => (v == null ? "" : v.toFixed(2).replace(".", ","));
   const testa = ["Data", "Ricevuta", "Numero", "Tipo", "Fornitore", "P.IVA", "Imponibile", "IVA", "Totale documento", "Ritenuta",
-    "Netto a pagare", "Scadenza", "Stato", "Pagata il", "Nota pagamento", "Righe", "Causale", "Id SdI"];
+    "Netto a pagare", "Scadenza", "Stato", "Pagata il", "Metodo pagamento", "Nota pagamento", "Righe", "Causale", "Id SdI"];
   const righe = ff.map(x => [dIT(x.d), x.r ? dIT(x.r) : "", x.n, tipoTxt(x.t), x.f, x.p, e2(x.ims), e2(x.ivs), e2(x.tos), e2(x.ri || 0),
     e2(x.nes), x.sc ? dIT(x.sc) : "", x.pag ? (x.nc ? "Compensata" : "Pagata") : x.scaduta ? "Scaduta" : (x.nc ? "Da compensare" : "Da pagare"),
-    x.pag ? dIT(x.pag.il) : "", x.pag && x.pag.nota, x.nr, x.c, x.s].map(q).join(";"));
+    x.pag ? dIT(x.pag.il) : "", x.pag && metodoTxt(x.pag.metodo), x.pag && x.pag.nota, x.nr, x.c, x.s].map(q).join(";"));
   const blob = new Blob(["﻿" + [testa.join(";")].concat(righe).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -572,6 +585,8 @@ function aggancia(root) {
       "ft-cat": "cat", "ft-altro": "altro" }[t.id];
     if (sel) { S[sel] = t.value; return cambiato(true); }
     if (t.id === "ft-ord") { const [k, d] = t.value.split(":"); S.ord = { k, dir: +d }; return cambiato(false); }
+    if (t.id === "ft-sel-metodo") { S.selMetodo = t.value; return; }
+    if (t.dataset.fe === "metodo" && S.edit) { S.edit.metodo = t.value; return; }
     if (t.dataset.ftSel != null) {
       if (t.checked) S.sel.add(t.dataset.ftSel); else S.sel.delete(t.dataset.ftSel);
       S.msg = null;
@@ -605,7 +620,7 @@ function aggancia(root) {
     if (b.dataset.ftEd) {
       const x = S.srv.dati && S.srv.dati.per.get(b.dataset.ftEd);
       if (!x) return;
-      S.edit = { s: x.s, il: x.pag ? x.pag.il : S.srv.dati.oggi, nota: x.pag && x.pag.nota || "", errore: null, salvo: false };
+      S.edit = { s: x.s, il: x.pag ? x.pag.il : S.srv.dati.oggi, nota: x.pag && x.pag.nota || "", metodo: x.pag && x.pag.metodo || "", errore: null, salvo: false };
       dipingiResto();
       const i = document.querySelector("#ft-lista [data-fe='il']"); if (i) i.focus();
       return;
@@ -616,7 +631,7 @@ function aggancia(root) {
     if (a === "altre") { S.mostra += PAGINA; return dipingiLista(filtrate()); }
     if (a === "sel-tutte") { for (const x of filtrate()) S.sel.add(x.s); S.msg = null; return dipingiResto(); }
     if (a === "sel-via") { S.sel.clear(); return dipingiResto(); }
-    if (a === "sel-pagate") { const i = el("ft-sel-il"); return salvaSel((i && i.value) || S.srv.dati.oggi); }
+    if (a === "sel-pagate") { const i = el("ft-sel-il"); return salvaSel((i && i.value) || S.srv.dati.oggi, S.selMetodo); }
     if (a === "sel-da") return salvaSel(null);
     if (a === "ed-salva") return salvaEdit(false);
     if (a === "ed-togli") return salvaEdit(true);
