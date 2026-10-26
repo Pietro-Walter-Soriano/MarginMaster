@@ -2647,8 +2647,10 @@ function contestoScheda() {
 function trovaArticolo(q) {
   if (!q || !q.prodotto) return null;
   const ind = indiceArticoli(M.merceoPerMacro(M.merceoAgg(M.range(0))));
-  const N = v => String(v == null ? "" : v).toUpperCase();
-  const del = r => (r.fornitori || []).indexOf(q.fornitore) >= 0;
+  /* spazi e a-capo ripiegati: il nome passato da un attributo HTML non ha gli stessi a-capo di quello in fattura */
+  const N = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim().toUpperCase();
+  const F = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  const del = r => (r.fornitori || []).some(f => F(f) === F(q.fornitore));
   return ind.find(r => N(r.nome) === N(q.prodotto) && del(r) && M.umNorm(r.unita) === M.umNorm(q.unita))
     || ind.find(r => N(r.nome) === N(q.prodotto) && del(r))
     || ind.find(r => N(r.nome) === N(q.prodotto)) || null;
@@ -2954,17 +2956,20 @@ function agganciaRefClick(container, indice, openFn) {
     const span = e.target.closest("[data-ref-k]");
     if (!span) return;
     e.stopPropagation();
-    const k = span.dataset.refK;
-    /* k = "prodotto|fornitore|unita" — cerchiamo per nome + fornitore nell'indice */
-    const parti = k.split("|");
-    const nome = parti[0];
-    const forn = parti[1] || "";
-    const um   = parti[2] || "";
-    const x = indice.find(function (r) {
-      return r.nome === nome
-        && (r.fornitori || []).indexOf(forn) !== -1
-        && (r.unita || "") === um;
-    }) || indice.find(function (r) { return r.nome === nome; });
+    /* La riga porta la posizione dell'articolo nell'indice (`data-i`): e' la via sicura. Il testo della chiave no: un
+       nome con un a-capo o spazi doppi (capita nelle descrizioni dei fornitori, es. Arthur's Selection) viene riscritto dal
+       browser quando legge l'attributo e non combacerebbe piu' col nome vero. */
+    const tr = span.closest("tr[data-i]");
+    let x = tr ? indice[+tr.dataset.i] : null;
+    if (!x) {
+      /* k = "prodotto|fornitore|unita" — ripiego: nome + fornitore nell'indice, senza guardare gli spazi */
+      const parti = span.dataset.refK.split("|");
+      const piega = s => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+      const nome = piega(parti[0]), forn = piega(parti[1] || ""), um = parti[2] || "";
+      x = indice.find(function (r) {
+        return piega(r.nome) === nome && (r.fornitori || []).some(f => piega(f) === forn) && (r.unita || "") === um;
+      }) || indice.find(function (r) { return piega(r.nome) === nome; });
+    }
     if (x) openFn(x);
   });
 }
