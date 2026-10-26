@@ -3317,3 +3317,9 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Walter, 25/10: il metodo con cui si paga serve alla gestione di cassa e la nota libera non si filtra né si somma; il confronto si legge meglio con il dato dell'anno scorso in evidenza e la variazione in percentuale.
 **Alternative scartate.** Metodo dentro la nota (testo libero, ortografie diverse, niente filtro). Tabella dei metodi separata (5 voci fisse, nessuna gestione da fare). Nessun ritorno a capo anche su telefono (testi illeggibili).
 **Rilascio.** Schema additivo (`ADD COLUMN IF NOT EXISTS`) già applicato a Neon prima del push. `check_fatture` 85/85 (la parte API su PGlite si salta: PGlite non è sul Pi).
+
+## D-178 — Gruppi «Pistola di manzo» (Bovino) e emoji a «Bresaola» (26/10/2026)
+**Decisione.** In `config/merceologia.json`: (1) nuovo gruppo **Carne › Bovino › Pistola di manzo** 🥩, regola `PISTOLA` (non `SILICONE`), messa PRIMA di Black Angus e Scottona; `PISTOLA` entra anche tra i token della sottocategoria Bovino, così le pistole GRAN ALPINA / WAGYU SUDTIROL / ALPIN BEEF / ANGUS IBERICO escono da «Non classificato». (2) **Bresaola** diventa un gruppo di regola con emoji 🥩 in Salumi e suino, stesso percorso di prima (Carne › Salumi e suino › Bresaola).
+**Perché.** Walter, 26/10. Bresaola esisteva solo come scelta a mano (`classe_manuale`, Meduza) e l'emoji vive sulla regola del gruppo: senza regola, niente icona. Risultato Meduza: 12 pistole in Bovino › Pistola di manzo (prima 10 in Non classificato, 2 in Altri articoli/Black Angus/Scottona); Tuka: 7 bresaole fuori da «Altri articoli» (ora Bresaola).
+**Alternativa scartata.** Mettere l'emoji a mano in `classe_manuale` (non esiste un campo emoji, e Tuka non l'avrebbe avuta); `PISTOLA` senza esclusione (prenderebbe «PISTOLA X SILICONE» di Tuka, un attrezzo da cantiere).
+**Rilascio.** `check_merceo` OK; riclassifica + build + sync di tuka e meduza fatti dal Pi prima del push.

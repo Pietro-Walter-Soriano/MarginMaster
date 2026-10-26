@@ -1325,6 +1325,18 @@
       },
       {
         "sotto": "Bovino",
+        "gruppo": "Pistola di manzo",
+        "emoji": "🥩",
+        "any": [
+          "PISTOLA"
+        ],
+        "non": [
+          "SILICONE"
+        ],
+        "nota": "D-178 (26/10): chiesto dal cliente. PRIMA di Black Angus e Scottona: «PISTOLA SCOTTONA» e le pistole Angus sono pistole, il taglio vince sulla razza."
+      },
+      {
+        "sotto": "Bovino",
         "gruppo": "Chianina",
         "emoji": "🥩",
         "any": [
@@ -1471,6 +1483,15 @@
           "SERRANO"
         ],
         "nota": "D-099 (08/10): micro-categoria chiesta dal cliente. Sta PRIMA di Prosciutto crudo: un «PROSCIUTTO CRUDO IBERICO» e' un jamon, e con l'ordine inverso lo prenderebbe il crudo. IBERICO da solo no: «SECRETO IBERICO» e «PRESA IBERICA» sono tagli freschi, non prosciutto. Il JAMON SERRANO non e' iberico (maiale bianco, prezzo da crudo): va in Prosciutto crudo, altrimenti farebbe da benchmark all'iberico."
+      },
+      {
+        "sotto": "Salumi e suino",
+        "gruppo": "Bresaola",
+        "emoji": "🥩",
+        "any": [
+          "BRESAOLA"
+        ],
+        "nota": "D-178 (26/10): il gruppo esisteva solo come scelta a mano del cliente (classe_manuale, Meduza) e quindi senza emoji: l'emoji sta sulla regola. Stesso percorso di prima: Carne > Salumi e suino > Bresaola."
       },
       {
         "sotto": "Salumi e suino",
@@ -6846,9 +6867,13 @@
         "ASADO",
         "BRISKET",
         "RIBEYE",
-        "RIB EYE"
+        "RIB EYE",
+        "PISTOLA"
       ],
-      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: ASADO, BRISKET, RIBEYE, RIB EYE."
+      "non": [
+        "SILICONE"
+      ],
+      "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: ASADO, BRISKET, RIBEYE, RIB EYE. D-178 (26/10): PISTOLA (coscia disossata di manzo: GRAN ALPINA, WAGYU SUDTIROL, ALPIN BEEF...); non SILICONE perche' «PISTOLA X SILICONE» e' un attrezzo da cantiere (Materiali)."
     },
     {
       "categoria": "Carne",
