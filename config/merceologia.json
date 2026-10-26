@@ -1337,6 +1337,60 @@
       },
       {
         "sotto": "Bovino",
+        "gruppo": "Tomahawk",
+        "emoji": "🪓",
+        "any": [
+          "TOMAHAWK"
+        ],
+        "zone": [
+          { "zona": "Giappone", "any": ["GIAPPON*", "JAPAN", "JAPANESE", "KOBE", "MIYAZAKI", "KAGOSHIMA"] },
+          { "zona": "Stati Uniti", "any": ["USA", "U S A", "STATI UNITI", "AMERICA*", "AMERICAN*", "US"] },
+          { "zona": "Australia", "any": ["AUSTRALIA*", "AUSTRALIAN*"] },
+          { "zona": "Austria", "any": ["AUSTRIA*", "AT"] },
+          { "zona": "Italia", "any": ["ITALIA*", "ITALIAN*", "NAZIONALE"] },
+          { "zona": "Argentina", "any": ["ARGENTIN*"] },
+          { "zona": "Uruguay", "any": ["URUGUAY*"] },
+          { "zona": "Brasile", "any": ["BRASIL*", "BRAZIL*"] },
+          { "zona": "Canada", "any": ["CANAD*"] },
+          { "zona": "Irlanda", "any": ["IRLAND*", "IRELAND", "IRISH"] },
+          { "zona": "Spagna", "any": ["SPAGNA", "SPAGNOL*", "SPAIN"] },
+          { "zona": "Germania", "any": ["GERMANIA", "GERMAN*", "DEUTSCH*"] },
+          { "zona": "Paesi Bassi", "any": ["OLANDA", "OLANDES*", "NETHERLANDS", "HOLLAND*"] },
+          { "zona": "Nuova Zelanda", "any": ["NUOVA ZELANDA", "NEW ZEALAND"] }
+        ],
+        "zona_altro": "Altro",
+        "zone_perche": "D-179 (26/10): nazioni che compaiono nelle descrizioni reali di tomahawk e wagyu (GIAPPONE, USA, AUSTRALIA, AT) piu' le origini usuali del bovino di pregio. Una sola nazione per riga; due o nessuna = Altro.",
+        "nota": "D-179 (26/10): chiesto dal cliente, con la nazione di provenienza come quinto livello (come i gamberi). Il taglio vince sulla razza: «Tronchetto Tomahawk ... Wagyu x Angus» e' un tomahawk. Nazione = quella scritta in descrizione/etichetta (in «Nato/Allevato/Macellato: AT» conta solo la nascita; «Sezionato: IT» non e' una provenienza e non e' un token di zona). Senza nazione in descrizione: «Altro», assegnabile a mano da Articoli."
+      },
+      {
+        "sotto": "Bovino",
+        "gruppo": "Wagyu",
+        "emoji": "🐃",
+        "any": [
+          "WAGYU"
+        ],
+        "zone": [
+          { "zona": "Giappone", "any": ["GIAPPON*", "JAPAN", "JAPANESE", "KOBE", "MIYAZAKI", "KAGOSHIMA"] },
+          { "zona": "Stati Uniti", "any": ["USA", "U S A", "STATI UNITI", "AMERICA*", "AMERICAN*", "US"] },
+          { "zona": "Australia", "any": ["AUSTRALIA*", "AUSTRALIAN*"] },
+          { "zona": "Austria", "any": ["AUSTRIA*", "AT"] },
+          { "zona": "Italia", "any": ["ITALIA*", "ITALIAN*", "NAZIONALE"] },
+          { "zona": "Argentina", "any": ["ARGENTIN*"] },
+          { "zona": "Uruguay", "any": ["URUGUAY*"] },
+          { "zona": "Brasile", "any": ["BRASIL*", "BRAZIL*"] },
+          { "zona": "Canada", "any": ["CANAD*"] },
+          { "zona": "Irlanda", "any": ["IRLAND*", "IRELAND", "IRISH"] },
+          { "zona": "Spagna", "any": ["SPAGNA", "SPAGNOL*", "SPAIN"] },
+          { "zona": "Germania", "any": ["GERMANIA", "GERMAN*", "DEUTSCH*"] },
+          { "zona": "Paesi Bassi", "any": ["OLANDA", "OLANDES*", "NETHERLANDS", "HOLLAND*"] },
+          { "zona": "Nuova Zelanda", "any": ["NUOVA ZELANDA", "NEW ZEALAND"] }
+        ],
+        "zona_altro": "Altro",
+        "zone_perche": "D-179 (26/10): nazioni che compaiono nelle descrizioni reali di tomahawk e wagyu (GIAPPONE, USA, AUSTRALIA, AT) piu' le origini usuali del bovino di pregio. Una sola nazione per riga; due o nessuna = Altro.",
+        "nota": "D-179 (26/10): chiesto dal cliente, con la nazione di provenienza come quinto livello. DOPO Pistola di manzo e Tomahawk (il taglio chiesto per nome vince), PRIMA di Chuck roll, Cube roll e delle altre razze/tagli: un «CHUCK ROLL WAGYU AUSTRALIA» e' wagyu, costa e si legge come wagyu. «Sudtirol» non e' una nazione dichiarata (le etichette dicono AT): senza nazione va in «Altro»."
+      },
+      {
+        "sotto": "Bovino",
         "gruppo": "Chianina",
         "emoji": "🥩",
         "any": [
@@ -6868,7 +6922,9 @@
         "BRISKET",
         "RIBEYE",
         "RIB EYE",
-        "PISTOLA"
+        "PISTOLA",
+        "TOMAHAWK",
+        "WAGYU"
       ],
       "non": [
         "SILICONE"
