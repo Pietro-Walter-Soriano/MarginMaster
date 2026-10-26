@@ -1622,6 +1622,24 @@ tr.evid-riga .rb-nome{font-weight:600;color:var(--tx)}
 /* chi applica il benchmark proposto: sotto il campo, il prodotto, il fornitore, il giorno e il prezzo per unita' */
 .rb-chi{display:block;margin-top:3px;max-width:290px;font-size:12.5px;line-height:1.35;color:var(--tx2);text-align:left;white-space:normal}
 .rb-chi b{color:var(--tx);font-variant-numeric:tabular-nums}
+button.rb-chi{cursor:pointer;text-decoration:none}
+button.rb-chi:hover{text-decoration:underline}
+.sa-link-no{color:var(--tx3);cursor:default}
+/* D-180: benchmark del gruppo e «Scegli benchmark» */
+.rb-bg{margin:8px 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px;line-height:1.5;color:var(--tx2)}
+.rb-bg b{color:var(--tx);font-variant-numeric:tabular-nums}
+.rb-bg-t{font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--tx2);margin-right:4px}
+.rb-bg .sa-btn{padding:3px 10px;font-size:13.5px;margin-left:4px}
+.sa-bn-sc{flex:1 1 100%;min-width:0}
+.bsc{margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2,var(--panel))}
+.bsc[hidden]{display:none}
+.bsc-h{font-size:13.5px;color:var(--tx2);margin-bottom:6px}
+.bsc-l{max-height:min(320px,50vh);overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
+.bsc-r{font:inherit;font-size:14px;text-align:left;color:var(--tx);background:transparent;border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer}
+.bsc-r:hover:not(:disabled){border-color:var(--acc)}
+.bsc-r.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.bsc-r:disabled{cursor:default;opacity:.6}
+.bsc-r b{font-variant-numeric:tabular-nums;margin-right:6px}
 @media(max-width:720px){details.lv-s>details.lv-g.lv,details.lv-g>details.lv-z.lv{margin:4px 4px 4px 8px}}
 /* D-156, LE CATEGORIE COME TESSERE (richiesta del cliente 20/10): dentro la macro le categorie non sono piu' una lista
    verticale ma riquadri grandi, su piu' righe, ciascuno con le sue cifre (spesa, quota, quantita', articoli, sottocategorie,

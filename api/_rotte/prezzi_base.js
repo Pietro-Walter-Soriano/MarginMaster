@@ -22,6 +22,8 @@
  *         { fatt_escluse: [{ sdi, esclusa, motivo? }] } le scrive (D-154): vedi `salvaEscluse`.
  * GET porta anche `riga_escluse: [[id SdI, descrizione, centesimi, motivo|null], …]` e `riga_escluse_ok`, e POST con
  *         { riga_escluse: [{ sdi, descrizione, cent, esclusa, motivo? }] } le scrive (D-175): vedi `salvaRigheEscluse`.
+ * GET porta anche `bench_scelti: [[chiave del confronto, descrizione, fornitore], …]` e `bench_scelti_ok`, e POST con
+ *         { bench_scelti: [{ chiave, descrizione|null, fornitore|null }] } le scrive (D-180): vedi `salvaBenchScelti`.
  *
  * La tabella viene creata alla prima scrittura se non esiste: nessun DDL separato da
  * eseguire a mano, il deploy e' autosufficiente.
@@ -169,10 +171,21 @@ module.exports = async function prezzi_base(req, res) {
       riga_escluse_ok = false;
       console.error("prezzi_base GET riga_esclusa:", e && e.message);
     }
+    /* I benchmark scelti a mano (D-180), [chiave del confronto, descrizione, fornitore]. Stessa tolleranza: `bench_scelti_ok`
+     * false = la tabella non c'e' ancora (schema non applicato dal Pi) e il tasto «Scegli benchmark» resta spento. */
+    let bench_scelti = [], bench_scelti_ok = true;
+    try {
+      const r = await p.query("SELECT chiave, descrizione, fornitore FROM benchmark_scelto WHERE tenant_id=$1", [tenant]);
+      bench_scelti = r.rows.map(x => [x.chiave, x.descrizione, x.fornitore]);
+    } catch (e) {
+      bench_scelti_ok = false;
+      console.error("prezzi_base GET benchmark_scelto:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, unita_man,
-      peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok }));
+      peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
+      bench_scelti, bench_scelti_ok }));
   }
 
   /* ---- POST ---- */
@@ -206,6 +219,8 @@ module.exports = async function prezzi_base(req, res) {
   if (data.fatt_escluse != null) return salvaEscluse(data.fatt_escluse, acc, tenant, p, male, res);
   /* SINGOLE RIGHE ESCLUSE DAI PREZZI (D-175): idem. */
   if (data.riga_escluse != null) return salvaRigheEscluse(data.riga_escluse, acc, tenant, p, male, res);
+  /* BENCHMARK SCELTO A MANO (D-180): idem. */
+  if (data.bench_scelti != null) return salvaBenchScelti(data.bench_scelti, acc, tenant, p, male, res);
   const oggetto = v => v && typeof v === "object" && !Array.isArray(v);
   if (data.prezzi != null && !oggetto(data.prezzi)) return male(400, "campo 'prezzi' non valido");
   if (data.note   != null && !oggetto(data.note))   return male(400, "campo 'note' non valido");
@@ -775,6 +790,63 @@ async function salvaRigheEscluse(lista, acc, tenant, p, male, res) {
     if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
     console.error("prezzi_base POST riga_escluse:", e && e.message);
     return male(502, "salvataggio non riuscito: nessuna riga è stata cambiata");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST bench_scelti: il prodotto che fa da benchmark di un confronto (D-180) ----
+ * body { bench_scelti: [{ chiave, descrizione | null, fornitore | null }] }. `chiave` e' quella del confronto come la costruisce
+ * l'app (tipo «G» gruppo o «A» stesso articolo, poi i pezzi, separati da «¦»); `descrizione` + `fornitore` sono il prodotto scelto,
+ * come scritti in fattura. Tutti e due null = tolta: torna il benchmark automatico (il piu' basso). Un nome che nelle fatture non c'e'
+ * (prodotto sparito dai 12 mesi) non rompe niente: il confronto torna al piu' basso e la vista lo dice. Stesso permesso dei benchmark: come loro,
+ * cambia gli avvisi di tutti. Una transazione, registro compreso; riscrivere la stessa scelta non sporca il registro.
+ * → { ok, scritto: [[chiave, descrizione | null, fornitore | null], …] } */
+const CHIAVE_BENCH = /^[GA]¦[^\u0000-\u001f\u007f]{1,480}$/;
+async function salvaBenchScelti(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' scegliere il benchmark");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'bench_scelti' non valido");
+  if (lista.length > 50) return male(400, "troppe scelte in una sola richiesta");
+  const op = new Map();
+  for (const x of lista) {
+    if (!x || typeof x !== "object") return male(400, "scelta non valida");
+    if (typeof x.chiave !== "string" || !CHIAVE_BENCH.test(x.chiave)) return male(400, "confronto non valido");
+    if (op.has(x.chiave)) return male(400, "lo stesso confronto compare due volte");
+    const togli = x.descrizione == null && x.fornitore == null;
+    const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+    if (!togli && (!testo(x.descrizione, 500) || !testo(x.fornitore, 300)))
+      return male(400, "scelta senza descrizione o fornitore");
+    op.set(x.chiave, togli ? null : { descrizione: x.descrizione, fornitore: x.fornitore });
+  }
+  const leggibile = v => v ? v.descrizione + " (" + v.fornitore + ")" : "automatico";
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const [chiave, v] of op) {
+        const cur = await cli.query("SELECT descrizione, fornitore FROM benchmark_scelto WHERE tenant_id=$1 AND chiave=$2 FOR UPDATE", [tenant, chiave]);
+        const prima = cur.rows[0] ? { descrizione: cur.rows[0].descrizione, fornitore: cur.rows[0].fornitore } : null;
+        if (!v) await cli.query("DELETE FROM benchmark_scelto WHERE tenant_id=$1 AND chiave=$2", [tenant, chiave]);
+        else
+          await cli.query(
+            `INSERT INTO benchmark_scelto (tenant_id, chiave, descrizione, fornitore, chi, quando) VALUES ($1, $2, $3, $4, $5, now())
+             ON CONFLICT (tenant_id, chiave) DO UPDATE SET descrizione=EXCLUDED.descrizione, fornitore=EXCLUDED.fornitore, chi=EXCLUDED.chi, quando=now()`,
+            [tenant, chiave, v.descrizione, v.fornitore, acc.sess.utente]);
+        const da = leggibile(prima), a = leggibile(v);
+        if (da !== a)
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: !prima ? "crea" : (!v ? "cancella" : "modifica"), entita: "benchmark_scelto",
+            chiave: chiave.slice(0, 200), etichetta: chiave.split("¦").slice(1).filter(Boolean).join(" › ").slice(0, 200),
+            campi: { benchmark: { da, a } } });
+        out.push([chiave, v ? v.descrizione : null, v ? v.fornitore : null]);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+    console.error("prezzi_base POST bench_scelti:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna scelta è stata scritta");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));

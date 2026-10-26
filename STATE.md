@@ -1,7 +1,8 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
-**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (176 voci), il perimetro in `SCOPE.md`.
+**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (180 voci), il perimetro in `SCOPE.md`.
 
-## Stato (2026-10-24)
+## Stato (2026-10-26)
+- **D-180 in codice, 🔴 NON ancora attivo (26/10):** Articoli: unità di misura anche dalla scheda; «✋ Modificati a mano» (chiusa) in Unità mancante e Peso; il benchmark si apre sempre (anche se il prodotto non è stato comprato nel periodo: scheda sui 12 mesi); **«Scegli benchmark»** sopra gruppo/zona e nella scheda (tabella nuova `benchmark_scelto`). Il notturno non lo legge ancora. Per attivarlo: Pi `pull` + `sync.js --schema --url=…` + redeploy (il push si ferma al cancello 4/5 finché non lo fai).
 - **D-176 in codice, 🔴 NON ancora attivo (24/10):** il prezzo unitario è il **PrezzoUnitario di fattura** (`pu`, coerente col totale entro 1 cent), non totale/qty; con sconto di riga o senza dichiarato resta totale/qty (D-030). Il client usa `M.prezzoUnit`; il notturno (`puRiga`) lo usa nelle serie alert. Tolto «(N righe)» dal Confronto; in Articoli: **riquadro + scroll** sul ramo dell'articolo cliccato, **chi applica il benchmark** («min» + prezzo/unità, prodotto, fornitore, data), **parentesi «[» a colori** (sottocategoria viola, gruppo verde, zona ambra). Per attivarlo: `pull` + `riclassifica.js --tutto` (la cache non ha `pu_dich`) + sync tuka e meduza + redeploy.
 - **D-175 attivo dal 24/10** («Solo riga», «Anomalie di prezzo» ≥20% dalla mediana 12 mesi, min 3 acquisti: soglie **ipotesi** da tarare; quantità piccole con decimali; clic riga → fattura).
 - **D-174/D-173 solo vista:** Fatture confronta con lo stesso arco dell'anno prima; barra del periodo allineata alla griglia.
@@ -27,7 +28,7 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web.
-- **Non rigenerabile (input umano):** `correzione`, `fattura_pagamento`, `fattura_esclusa`, `riga_esclusa`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `classe_manuale`, `unita_manuale`, `peso_manuale`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `permesso_utente`, `audit`.
+- **Non rigenerabile (input umano):** `correzione`, `fattura_pagamento`, `fattura_esclusa`, `riga_esclusa`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `classe_manuale`, `unita_manuale`, `peso_manuale`, `benchmark_scelto`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `permesso_utente`, `audit`.
 - Unità della riga: fattura → a mano (D-093) / gruppo (D-097) → KG col peso (D-114) o PZ/LT (D-136), alla lettura nel client. Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto. Periodi: i giorni li conta solo `perGg()`. Rotta API nuova = file in `api/_rotte/` + riga in `ROTTE` (D-107).
 - Classificazione: macro › categoria › sottocategoria › gruppo › zona › referenza. Decide `priorita`.
 

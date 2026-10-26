@@ -483,12 +483,13 @@ const NOMI_ENT = {
   pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto",
   fattura_esclusa: "Fattura esclusa dai prezzi",
   riga_esclusa: "Riga di fattura esclusa dai prezzi",
+  benchmark_scelto: "Prodotto scelto come benchmark",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
   allergeni: "Allergeni", conservazione: "Conservazione", ingredienti: "Numero di ingredienti",
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
-  prezzo: "Prezzo", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona", kg: "Come si conta",
+  prezzo: "Prezzo", benchmark: "Benchmark scelto", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona", kg: "Come si conta",
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark",
   tracciabilita: "HACCP — vedere", tracciabilita_modifica: "HACCP — compilare",
   /* le celle della scheda di abbattimento (D-106) */

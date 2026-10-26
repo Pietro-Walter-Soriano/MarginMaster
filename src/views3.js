@@ -48,6 +48,7 @@ function indiceArticoli(macro) {
         righeAll: rf.righeAll || null,
         prezzi: rf.prezzi || [],
         escluse: rf.escluse || [],
+        rr: rf._rr || [],
       });
     }
   return indice;
@@ -85,6 +86,7 @@ V.referenze = function () {
       agganciaZone(merceoCard, mb.coppieZona);
       agganciaUnita(merceoCard, mb.coppieUnita);
       agganciaPesoLista(merceoCard, mb.coppiePk);
+      agganciaBench(merceoCard);
       if (mba && mba.apriDettaglio) {
         agganciaRefClick(merceoCard, mb.indice, mba.apriDettaglio);
       }
@@ -341,6 +343,7 @@ function agganciaUnita(card, coppie) {
   card.addEventListener("toggle", function (e) {
     const d = e.target;
     if (d && d.open && d.matches && d.matches("details[data-sub-um]")) caricaUnita(card, coppie);
+    ricordaModificati(d);
   }, true);
   card.addEventListener("change", function (e) {
     const sel = e.target.closest && e.target.closest("select[data-ui]");
@@ -348,25 +351,29 @@ function agganciaUnita(card, coppie) {
     const x = coppie[+sel.dataset.ui];
     const st = sel.parentElement.querySelector("[data-ui-st]");
     if (!x) return;
-    if (!PUO_BASE) { if (st) st.textContent = "sola lettura per il tuo livello"; return; }
-    const unita = sel.value === UM_TOGLI ? null : sel.value;
-    sel.disabled = true;
-    if (st) st.textContent = "salvo…";
-    fetch("/api/prezzi_base", {
-      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ unita_man: [{ descrizione: x.descrizione, fornitore: x.fornitore, unita }] }),
-    }).then(function (r) {
-      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
-      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
-    }).then(function (esito) {
-      if (!esito.ok) throw new Error((esito.j && esito.j.errore) || "salvataggio non riuscito");
-      M.unitaManualeScritta(esito.j.scritto);
-      window._MEDUZA_RIAPRI_UM = true;
-      window.MEDUZA_RENDER();
-    }).catch(function (err) {
-      sel.disabled = false; sel.value = "";
-      if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
-    });
+    salvaUnitaMan(x, sel, st, function () { window._MEDUZA_RIAPRI_UM = true; window.MEDUZA_RENDER(); });
+  });
+}
+/* Una tendina dell'unita' (nell'elenco di Non classificato o nella scheda dell'articolo, D-180): salva, aggiorna la memoria
+   e chiama `dopo` (che ridisegna). */
+function salvaUnitaMan(x, sel, st, dopo) {
+  if (!PUO_BASE) { if (st) st.textContent = "sola lettura per il tuo livello"; return; }
+  const unita = sel.value === UM_TOGLI ? null : sel.value;
+  sel.disabled = true;
+  if (st) st.textContent = "salvo…";
+  fetch("/api/prezzi_base", {
+    method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ unita_man: [{ descrizione: x.descrizione, fornitore: x.fornitore, unita }] }),
+  }).then(function (r) {
+    if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+    return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+  }).then(function (esito) {
+    if (!esito.ok) throw new Error((esito.j && esito.j.errore) || "salvataggio non riuscito");
+    M.unitaManualeScritta(esito.j.scritto);
+    dopo();
+  }).catch(function (err) {
+    sel.disabled = false; sel.value = "";
+    if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
   });
 }
 /* Dopo il salvataggio si riapre l'elenco: sceglierne venti non vuol dire riaprire l'albero venti volte. */
@@ -427,8 +434,20 @@ function caricaUnita(card, coppie) {
     + "vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore, e i prezzi di quelle "
     + "righe diventano €/unità scelta. Le righe che un'unità ce l'hanno non si toccano.</div>"
     + (daFare.length ? tbl(testa, daFare.map(riga)) : "<div class='hint'>Nessuna da scegliere.</div>")
-    + (fatte.length ? "<div class='hint' style='margin:12px 0 4px'>✋ Assegnate a mano: si possono cambiare o togliere</div>"
-      + tbl(testa, fatte.map(riga)) : "");
+    + modificati("um", fatte.length, "Assegnate a mano: si possono cambiare o togliere", tbl(testa, fatte.map(riga)));
+}
+/* «✋ Modificati a mano» (richiesta del cliente 26/10): le voci gia' scelte escono dall'elenco di lavoro e stanno in una sezione chiusa,
+   che si apre solo al clic. Una volta salvata da qui, la voce sparisce dall'elenco e compare li'. Resta aperta se la si era aperta
+   (salvare ridisegna la pagina), e la memoria e' per sezione. */
+const MODOPEN = () => (window._MEDUZA_MODOPEN = window._MEDUZA_MODOPEN || {});
+function modificati(chiave, n, nota, corpo) {
+  if (!n) return "";
+  return "<details class='dt' data-mod='" + chiave + "'" + (MODOPEN()[chiave] ? " open" : "") + " style='margin-top:12px'>"
+    + "<summary>✋ Modificati a mano · " + num(n) + "</summary><div class='dtb'><div class='hint' style='margin:0 0 6px'>" + esc(nota)
+    + "</div>" + corpo + "</div></details>";
+}
+function ricordaModificati(d) {
+  if (d && d.matches && d.matches("details[data-mod]")) MODOPEN()[d.dataset.mod] = d.open;
 }
 
 /* ============================ IL CIBO IN KG: COME SI CONTA, E LA SCELTA A MANO (D-114, D-136) */
@@ -582,6 +601,32 @@ function coppiePeso(x) {
   }
   return [...m.values()];
 }
+/* 📏 L'unita' di misura nella scheda dell'articolo (D-180, richiesta del cliente 26/10): «possibilita' di cambiare unita' gia' nella
+   scheda del prodotto, non per forza da Non classificato». Le voci (descrizione + fornitore) dell'articolo la cui fattura non dice
+   l'unita' (vuota o «N/D»), food & beverage: la stessa scelta, la stessa memoria e lo stesso salvataggio dell'elenco di Non classificato.
+   Un'unita' scritta in fattura non si riscrive (D-064): se il cibo e' contato a pezzi, il peso sta nel riquadro «Unita' di misura» sotto. */
+function umBlocco(x, coppie) {
+  const lista = M.senzaUnitaDi ? M.senzaUnitaDi(x.rr || []) : [];
+  if (!lista.length) return "";
+  const scelte = M.unitaScelte();
+  return "<div class='pk' data-um-box><div class='pk-h'>📏 UNITÀ DI MISURA MANCANTE</div>"
+    + "<div class='p sm'>In fattura " + (lista.length === 1 ? "questa voce non dice" : "queste voci non dicono") + " in che cosa è contata la quantità: scegli l’unità. "
+    + "La scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore, e i prezzi diventano €/unità scelta.</div>"
+    + lista.map(function (c) {
+      const i = coppie.length;
+      coppie.push({ descrizione: c.descrizione, fornitore: c.fornitore });
+      const opz = (c.unita == null ? "<option value=''>— scegli —</option>" : "")
+        + scelte.concat(c.unita != null && scelte.indexOf(c.unita) < 0 ? [c.unita] : [])
+          .map(u => "<option value='" + esc(u) + "'" + (u === c.unita ? " selected" : "") + ">" + esc(u) + "</option>").join("")
+        + (c.unita == null ? "" : "<option value='" + UM_TOGLI + "'>Togli: torna senza unità</option>");
+      return "<div class='pk-r'><div class='pk-d'><b>" + esc(c.descrizione) + "</b>"
+        + [esc(c.fornitore || "n/d"), num(c.n) + (c.n === 1 ? " riga" : " righe") + " · " + eur(c.tot)]
+          .map(t => "<span class='p sm pk-m'>" + t + "</span>").join("") + "</div>"
+        + "<select data-umx='" + i + "'" + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
+        + " style='font:inherit;font-size:13.5px'>" + opz + "</select> <span class='p sm' data-umx-st></span>"
+        + (c.unita != null ? "<div class='p sm pk-st'>✋ Scelta a mano: si può cambiare o togliere.</div>" : "") + "</div>";
+    }).join("") + "</div>";
+}
 function pkBlocco(coppie) {
   if (!coppie.length) return "";
   return "<div class='pk' data-pk-box><div class='pk-h'>⚖️ UNITÀ DI MISURA</div>"
@@ -630,13 +675,13 @@ function caricaPeso(card, coppie) {
     + (window.PESO_MAN_OK === false ? "<div class='hint'>La scelta a mano si attiva quando il database avrà la tabella "
       + "nuova (aggiornamento dal Pi).</div>" : "")
     + (daFare.length ? daFare.map(voce).join("") : "<div class='hint'>Nessuno da scegliere.</div>")
-    + (fatte.length ? "<div class='hint' style='margin:12px 0 4px'>✋ Scelti a mano: si possono cambiare</div>"
-      + fatte.map(voce).join("") : "");
+    + modificati("pk", fatte.length, "Scelti a mano: si possono cambiare", fatte.map(voce).join(""));
 }
 function agganciaPesoLista(card, coppie) {
   const d = card.querySelector("details[data-sub-pk]");
   if (!d) return;
   d.addEventListener("toggle", function () { if (d.open) caricaPeso(card, coppie); });
+  d.addEventListener("toggle", function (e) { ricordaModificati(e.target); }, true);
   agganciaPeso(d, coppie, function () { window._MEDUZA_RIAPRI_PK = true; window.MEDUZA_RENDER(); });
   /* il prodotto apre la sua scheda (D-137): per nome dell'articolo, se no per descrizione */
   d.addEventListener("click", function (e) {
@@ -965,13 +1010,13 @@ function merceoBlock(r) {
             + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
-          if (!g.zone.length) { h += refTbl(g.refs) + "</details>"; continue; }
+          if (!g.zone.length) { h += bnBarra(g.refs, c, s, g) + refTbl(g.refs) + "</details>"; continue; }
           for (const z of g.zone) {
             h += "<details class='lv lv-z' data-zona='" + esc(z.k) + "'>"
               + "<summary class='mt mt-z'>"
               + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : z.altro ? "➕ " : "📍 ") + esc(z.k) + "</span>"
               + cifreMt(z.qta, z.tot, g.tot, "del gruppo") + "</summary>"
-              + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
+              + bnBarra(z.refs, c, s, g, z) + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
           }
           h += "</details>";
         }
@@ -1933,7 +1978,8 @@ function schedaArticolo(x, K, fermo) {
     || (N(auto.r && auto.r.prodotto) === N(x.nome) && (x.fornitori || []).indexOf(auto.f) >= 0));
   const fra = !auto ? "" : auto.gruppo ? "fra " + nF(auto.nForn) + " in «" + esc(auto.nome) + "»"
     : "per questo articolo" + (auto.nForn > 1 ? " fra " + nF(auto.nForn) : "");
-  const bnSrc = !auto ? "" : "Minimo 12 mesi " + fra +(baseNum > 0 ? " <b>" + esc(M.nfmt(auto.p, 3, 3)) + " €" + umPx + "</b>" : "") + ": "
+  const bnSrc = !auto ? "" : (auto.scelto ? "Benchmark scelto a mano" + (auto.gruppo ? " in «" + esc(auto.nome) + "»" : "") + ", suo minimo 12 mesi"
+    : "Minimo 12 mesi " + fra) +(baseNum > 0 ? " <b>" + esc(M.nfmt(auto.p, 3, 3)) + " €" + umPx + "</b>" : "") + ": "
     + (minQui ? "questo articolo, " + esc(dIT(auto.d))
       : "<button type='button' class='sa-link' data-sa-min title='Apri la scheda di questo articolo'>"
         + esc(auto.desc) + " · " + esc(auto.f) + " · " + esc(dIT(auto.d))
@@ -1946,15 +1992,19 @@ function schedaArticolo(x, K, fermo) {
     + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "'"
     + " placeholder='" + (autoInp ? num(autoInp.p, 3) : "—") + "'>"
     + "<span class='sa-bn-u'>€" + (um0 ? "/" + esc(um0) : "") + "</span>"
-    + (baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto ? "<span class='sa-tag'>auto</span>" : "")
+    + (baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto ? "<span class='sa-tag" + (auto.scelto ? " on" : "") + "'>"
+      + (auto.scelto ? "scelto" : "auto") + "</span>" : "")
     + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></div>"
     + (bnSrc ? "<div class='sa-bn-src'>" + bnSrc + "</div>" : "")
     + (baseDa ? "<div class='sa-bn-src'>Avevi scritto in €/" + esc(baseDa.u) + " (" + esc(baseDa.v) + "): diviso per "
       + (cu.a === "KG" ? "il peso" : "il conteggio") + " vale " + esc(baseVal) + " €/" + esc(cu.a) + ".</div>" : "")
+    + (auto && auto.sceltoNo ? "<div class='sa-bn-src'>⚠️ Il prodotto scelto come benchmark non è stato comprato negli ultimi 12 mesi: vale il più basso.</div>" : "")
+    + (auto && auto.k ? "<div class='sa-bn-sc'>" + bsTasto(auto.k) + "<div class='bsc' data-bsc-host hidden></div></div>" : "")
     + "</div>";
   const d0 = serie.length ? serie[0].d : "", d1 = serie.length ? serie[serie.length - 1].d : "";
   /* ⚖️ come si conta il cibo (D-114): una voce per descrizione + fornitore + unita' della fattura */
   const pk = coppiePeso(x);
+  const umc = [];
   const notaIdPfx = "rpan-nota-" + baseK.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 72);
   /* Unita' proposta al promemoria (D-064): quella di riferimento del prodotto (FOOD KG,
      BEVERAGE LT, eccezioni del cliente), non piu' KG per tutti. Il Benchmark qui sopra
@@ -1988,7 +2038,7 @@ function schedaArticolo(x, K, fermo) {
   };
   document.addEventListener("keydown", K.res._escHandler);
   /* chi e' aperto e dove si era arrivati: lo riapre MEDUZA_RIAPRI_SCHEDA dopo ogni ridisegno */
-  const aperta = _aperta = { q: { prodotto: x.nome, fornitore: forn0, unita: um0 }, x, K, y: fermo && _aperta ? _aperta.y : 0 };
+  const aperta = _aperta = { q: { prodotto: x.nome, fornitore: forn0, unita: um0, ampio: !!x._ampio }, x, K, y: fermo && _aperta ? _aperta.y : 0 };
   K.res.onscroll = function () { aperta.y = K.res.scrollTop; };
 
   function chiudiModale() { if (_aperta === aperta) _aperta = null; K.chiudi(); }
@@ -2027,6 +2077,8 @@ function schedaArticolo(x, K, fermo) {
     + spBtn
     + "</div></div>"
     + ncTxt
+    + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
+      + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
     + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
     + pxHtml
     + bnHtml
@@ -2142,6 +2194,7 @@ function schedaArticolo(x, K, fermo) {
         + "</div></details>"
       : "")
     + "</div>"
+    + umBlocco(x, umc)
     + pkBlocco(pk);
 
   /* Bottone ✕ */
@@ -2159,6 +2212,12 @@ function schedaArticolo(x, K, fermo) {
 
   /* ⚖️ Unita' di misura (D-114): dopo una scelta i numeri cambiano dappertutto, quindi si ridisegna la
      pagina e la scheda si riapre sullo stesso articolo, coi prezzi nella nuova unita' */
+  const umBox = K.inner.querySelector("[data-um-box]");
+  if (umBox) umBox.addEventListener("change", function (e) {
+    const sel = e.target.closest && e.target.closest("select[data-umx]");
+    const c = sel && sel.value && umc[+sel.dataset.umx];
+    if (c) salvaUnitaMan(c, sel, sel.parentElement.querySelector("[data-umx-st]"), function () { window.MEDUZA_RENDER(); });
+  });
   const pkBox = K.inner.querySelector("[data-pk-box]");
   if (pkBox) agganciaPeso(pkBox, pk, function () { window.MEDUZA_RENDER(); });
 
@@ -2179,12 +2238,18 @@ function schedaArticolo(x, K, fermo) {
      Si cerca per nome della referenza, poi per descrizione della fattura, come dal Benchmark (D-131). */
   const btnMin = K.inner.querySelector("[data-sa-min]");
   if (btnMin && auto) btnMin.onclick = function () {
-    const r = auto.r || {}, q = p => trovaArticolo({ prodotto: p, fornitore: auto.f, unita: px.unita });
+    const r = auto.r || {}, q = p => trovaArticolo({ prodotto: p, fornitore: auto.f, unita: r.unita || px.unita }, true);
     const x2 = q(r.prodotto) || q(r.descrizione);
-    if (!x2) { btnMin.disabled = true; btnMin.title = "Questo articolo non si trova fra gli articoli del periodo"; return; }
+    if (!x2) { btnMin.disabled = true; btnMin.title = "Questo articolo non si trova fra gli articoli degli ultimi 12 mesi"; return; }
     schedaArticolo(x2, K);
     K.res.scrollTop = 0;
     K.inner.classList.remove("sa-anim"); void K.inner.offsetWidth; K.inner.classList.add("sa-anim");
+  };
+  const btnSc = K.inner.querySelector("[data-bn-sc]");
+  if (btnSc && !btnSc.disabled) btnSc.onclick = function () {
+    const host = K.inner.querySelector("[data-bsc-host]");
+    if (!host.hidden) { host.hidden = true; return; }
+    bsPannello(host, btnSc.dataset.bnSc, function () { aperta.msg = "✓ benchmark salvato"; window.MEDUZA_RENDER(); });
   };
   if (btnPrevApri) btnPrevApri.onclick = function () {
     chiudiModale();
@@ -2651,7 +2716,7 @@ window.MEDUZA_RIAPRI_SCHEDA = function () {
   if (!a) return;
   /* chiusa da un'altra strada (la ricerca di Articoli la chiude scrivendo): non si riapre */
   if (a.K.res.style.display !== "block") { _aperta = null; return; }
-  const x2 = trovaArticolo(a.q) || Object.assign({}, a.x, { tot: 0, qty: 0, prezzi: [] });
+  const x2 = trovaArticolo(a.q, a.q.ampio) || Object.assign({}, a.x, { tot: 0, qty: 0, prezzi: [] });
   let K2 = a.K;
   if (!a.K.res.isConnected) { a.K.chiudi(); K2 = contestoScheda(); }
   schedaArticolo(x2, K2, true);
@@ -2681,19 +2746,30 @@ function contestoScheda() {
    segue zone, unita' e pesi scritti a mano; l'indice e' una passata sulle referenze. false =
    l'articolo nel periodo non c'e'. `trovaArticolo` la usa anche la scheda, per aprire la riga del
    minimo al posto di se stessa (D-133). */
-function trovaArticolo(q) {
+function trovaArticolo(q, ampio) {
   if (!q || !q.prodotto) return null;
-  const ind = indiceArticoli(M.merceoPerMacro(M.merceoAgg(M.range(0))));
   /* spazi e a-capo ripiegati: il nome passato da un attributo HTML non ha gli stessi a-capo di quello in fattura */
   const N = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim().toUpperCase();
   const F = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
   const del = r => (r.fornitori || []).some(f => F(f) === F(q.fornitore));
-  return ind.find(r => N(r.nome) === N(q.prodotto) && del(r) && M.umNorm(r.unita) === M.umNorm(q.unita))
-    || ind.find(r => N(r.nome) === N(q.prodotto) && del(r))
-    || ind.find(r => N(r.nome) === N(q.prodotto)) || null;
+  const cerca = w => {
+    const ind = indiceArticoli(M.merceoPerMacro(M.merceoAgg(w)));
+    return ind.find(r => N(r.nome) === N(q.prodotto) && del(r) && M.umNorm(r.unita) === M.umNorm(q.unita))
+      || ind.find(r => N(r.nome) === N(q.prodotto) && del(r))
+      || ind.find(r => N(r.nome) === N(q.prodotto)) || null;
+  };
+  const R = M.range(0), x = cerca(R);
+  if (x || !ampio) return x;
+  /* D-180: il benchmark e' il minimo degli ULTIMI 12 MESI (D-142), e il prodotto che lo fa puo' non essere stato comprato nel
+     periodo scelto: «a volte clico e non si apre». Allora la scheda si apre sui 12 mesi del benchmark, e lo dice. */
+  const w = M.benchFin(R);
+  if (!(w.from < R.from)) return null;
+  const x2 = cerca(w);
+  if (x2) x2._ampio = w;
+  return x2;
 }
 window.MEDUZA_APRI_ARTICOLO = function (q) {
-  const x = trovaArticolo(q);
+  const x = trovaArticolo(q, true);
   if (!x) return false;
   schedaArticolo(x, contestoScheda());
   return true;
@@ -2931,9 +3007,118 @@ function selZona(x, zc) {
 function chiBench(a, px) {
   const nome = a.desc || a.nome || "";
   const suo = (px.righe || []).indexOf(a.r) >= 0, um = a.r && a.r.unita;
-  return "<span class='rb-chi' title='Il prezzo più basso pagato negli ultimi 12 mesi: " + escA(nome) + " · " + escA(a.f || "")
-    + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 3) + " €" + (um ? "/" + esc(um) : "") + "</b> "
-    + (suo ? "è di questo articolo" : esc(nome)) + " · " + esc(a.f || "") + " · " + esc(dIT(a.d)) + "</span>";
+  /* D-180: un bottone, non un testo: «il benchmark deve essere sempre cliccabile». Apre la scheda del prodotto che lo fa, anche se
+     nel periodo scelto non e' stato comprato (la scheda si apre sui 12 mesi del benchmark). */
+  return "<button type='button' class='sa-link rb-chi' " + dtBench(a, um) + " title='Apri la scheda: il prezzo più basso pagato negli ultimi 12 mesi: "
+    + escA(nome) + " · " + escA(a.f || "") + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 3) + " €" + (um ? "/" + esc(um) : "") + "</b> "
+    + (suo ? "è di questo articolo" : esc(nome)) + " · " + esc(a.f || "") + " · " + esc(dIT(a.d)) + " ↗</button>";
+}
+/* gli attributi che dicono quale prodotto apre un benchmark: nome della referenza, descrizione in fattura, fornitore, unita' */
+function dtBench(a, um) {
+  const r = a.r || {};
+  return "data-rb-min data-rb-p='" + escA(r.prodotto || "") + "' data-rb-d='" + escA(r.descrizione || "") + "' data-rb-f='" + escA(a.f || "")
+    + "' data-rb-u='" + escA(um || (r.unita || "")) + "'";
+}
+function apriBench(el) {
+  const f = el.dataset.rbF, u = el.dataset.rbU;
+  const apri = p => !!p && window.MEDUZA_APRI_ARTICOLO({ prodotto: p, fornitore: f, unita: u });
+  if (!apri(el.dataset.rbP) && !apri(el.dataset.rbD)) {
+    el.title = "Questo articolo non si trova fra gli articoli degli ultimi 12 mesi: apri la fattura dal registro";
+    el.classList.add("sa-link-no");
+  }
+}
+/* ---- SCEGLI BENCHMARK (D-180, richiesta del cliente 26/10) ---- */
+/* Il benchmark di un confronto e' il prezzo piu' basso dei 12 mesi fra i prodotti del gruppo (zona, unita'). Qui si sceglie invece QUALE
+   prodotto lo fa: vale il suo minimo dei 12 mesi. Il tasto sta nella scheda di ogni articolo e sopra ogni gruppo (o zona); stessa
+   chiave di confronto, quindi la scelta fatta dal gruppo si vede nella scheda e viceversa. Salva in `benchmark_scelto`. */
+const bsOk = () => PUO_BASE && window.BENCH_SCELTI_OK !== false;
+function bsTasto(bk) {
+  return "<button type='button' class='sa-btn' data-bn-sc='" + escA(M.benchSceltaChiave(bk)) + "'"
+    + (bsOk() ? " title='Scegli quale prodotto fa da benchmark fra quelli di questo confronto'"
+      : " disabled title='" + (PUO_BASE ? "Non ancora disponibile: manca la tabella sul database" : "Sola lettura per il tuo livello") + "'")
+    + ">Scegli benchmark</button>";
+}
+/* Il pannello con i prodotti del confronto (il piu' basso per primo); un clic salva. `ch` e' la chiave del confronto col separatore «¦». */
+function bsPannello(host, ch, dopo) {
+  const c = M.benchCandidati(M.benchChiaveDa(ch), M.range(0));
+  host.hidden = false;
+  if (!c || !c.lista.length) { host.innerHTML = "<div class='p sm'>Nessun prodotto da scegliere in questo confronto, negli ultimi 12 mesi.</div>"; return; }
+  const um = c.unita ? "/" + c.unita : "";
+  const MAX = 150, righe = c.lista.slice(0, MAX);
+  host.innerHTML = "<div class='bsc-h'>Quale prodotto fa da benchmark" + (c.nome ? " per «" + esc(c.nome) + "»" : "")
+    + "? Vale il suo prezzo più basso degli ultimi 12 mesi. " + num(c.lista.length) + (c.lista.length === 1 ? " prodotto" : " prodotti") + ", dal più economico.</div>"
+    + "<div class='bsc-l'>" + righe.map((x, i) => "<button type='button' class='bsc-r" + (x.attuale ? " on" : "") + "' data-bsc='" + i + "'>"
+      + "<b>" + num(x.p, 3) + " €" + esc(um) + "</b> <span>" + esc(x.desc) + "</span> <span class='p sm'>" + esc(x.f || "n/d") + " · "
+      + esc(dIT(x.d)) + " · " + num(x.n) + (x.n === 1 ? " acquisto" : " acquisti") + "</span>"
+      + (x.attuale ? " <span class='sa-tag on'>" + (c.scelto ? "scelto" : "il più basso") + "</span>" : "") + "</button>").join("") + "</div>"
+    + (c.lista.length > MAX ? "<div class='p sm'>…e altri " + num(c.lista.length - MAX) + " più cari.</div>" : "")
+    + (c.scelto ? "<button type='button' class='sa-btn' data-bsc-auto>Torna al più basso (automatico)</button>" : "")
+    + " <span class='p sm' data-bsc-st></span>";
+  const st = host.querySelector("[data-bsc-st]");
+  host.onclick = function (e) {
+    const b = e.target.closest && e.target.closest("button[data-bsc], button[data-bsc-auto]");
+    if (!b || b.disabled) return;
+    const x = b.hasAttribute("data-bsc") ? righe[+b.dataset.bsc] : null;
+    host.querySelectorAll("button").forEach(t => { t.disabled = true; });
+    st.textContent = "salvo…";
+    fetch("/api/prezzi_base", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bench_scelti: [{ chiave: ch, descrizione: x ? x.desc : null, fornitore: x ? x.f : null }] }),
+    }).then(function (r) {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+    }).then(function (esito) {
+      if (!esito.ok) throw new Error((esito.j && esito.j.errore) || "salvataggio non riuscito");
+      M.benchScelteScritte(esito.j.scritto);
+      dopo();
+    }).catch(function (err) {
+      host.querySelectorAll("button").forEach(t => { t.disabled = false; });
+      st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
+    });
+  };
+}
+/* Sopra un gruppo (o una sua zona): il benchmark di quel confronto, da dove viene e il tasto. Una barra per ogni confronto «di gruppo»
+   (chi ha il gruppo in KG o LT): la chiave si legge dalla prima riga di ogni articolo. */
+function bnBarra(refs, c, s, g, z) {
+  const R = M.range(0), chiavi = new Set();
+  for (const rf of refs) for (const b of rf.prezzi || []) {
+    const r = b.righe && b.righe[0], k = r ? M.benchChiave(r) : null;
+    if (k && k.charAt(0) === "G") chiavi.add(k);
+  }
+  let h = "";
+  for (const k of chiavi) {
+    const a = M.benchPuntoDi(k, R);
+    if (!a) continue;
+    const um = a.r && a.r.unita;
+    h += "<div class='rb-bg' data-bn-cat='" + escA(c.k) + "' data-bn-sub='" + escA(s.k) + "' data-bn-grp='" + escA(g.k == null ? "" : g.k)
+      + "' data-bn-zona='" + escA(z ? z.k : "") + "'>"
+      + "<span class='rb-bg-t'>Benchmark</span> <b>" + num(a.p, 3) + " €" + (um ? "/" + esc(um) : "") + "</b> "
+      + "<button type='button' class='sa-link' " + dtBench(a, um) + " title='Apri la scheda di questo prodotto'>" + esc(a.desc) + " · " + esc(a.f || "n/d")
+      + " · " + esc(dIT(a.d)) + " ↗</button> "
+      + "<span class='sa-tag" + (a.scelto ? " on" : "") + "'>" + (a.scelto ? "scelto" : "il più basso") + "</span> " + bsTasto(k)
+      + (a.sceltoNo ? "<div class='p sm'>⚠️ Il prodotto scelto non è stato comprato negli ultimi 12 mesi: vale il più basso.</div>" : "")
+      + "<div class='bsc' data-bsc-host hidden></div></div>";
+  }
+  return h;
+}
+/* I clic della tabella e delle barre: il benchmark si apre sempre, il tasto «Scegli benchmark» apre il pannello e dopo il salvataggio
+   la pagina si ridisegna e il gruppo si riapre dov'era */
+function agganciaBench(card) {
+  card.addEventListener("click", function (e) {
+    const m = e.target.closest && e.target.closest("[data-rb-min]");
+    if (m && card.contains(m)) { e.stopPropagation(); apriBench(m); return; }
+    const sc = e.target.closest && e.target.closest("button[data-bn-sc]");
+    const bar = sc && sc.closest(".rb-bg");
+    if (!sc || !bar || !card.contains(bar) || sc.disabled) return;
+    e.stopPropagation();
+    const host = bar.querySelector("[data-bsc-host]");
+    if (!host.hidden) { host.hidden = true; return; }
+    bsPannello(host, sc.dataset.bnSc, function () {
+      window._MEDUZA_RIAPRI = { cat: bar.dataset.bnCat, sub: bar.dataset.bnSub, grp: bar.dataset.bnGrp || "(senza gruppo)",
+        zone: bar.dataset.bnZona ? [bar.dataset.bnZona] : [] };
+      window.MEDUZA_RENDER();
+    });
+  });
 }
 function refTbl(refs, zc) {
   const B = window._MEDUZA_BASE;

@@ -1466,9 +1466,11 @@ function haSenzaUnita(w) {
   for (const r of (w ? righeIn(w) : _RIGHE)) if (_umDaElencare(r)) return true;
   return false;
 }
-function senzaUnita(w) {
+function senzaUnita(w) { return senzaUnitaDi(w ? righeIn(w) : _RIGHE); }
+/* Lo stesso elenco su un insieme di righe qualunque: la scheda di un articolo (D-180) lo chiede sulle sue */
+function senzaUnitaDi(righe) {
   const m = new Map();
-  for (const r of (w ? righeIn(w) : _RIGHE)) {
+  for (const r of righe) {
     if (!_umDaElencare(r)) continue;
     const desc = r.descrizione || r.prodotto;
     const k = urChiave(desc, r.fornitore);
@@ -1705,15 +1707,66 @@ function benchIdx(w) {
       const pz = k.split("\u0000");
       idx.set(k, b = { k, gruppo: pz[0] === "G", unita: pz[pz.length - 1],
         nome: pz[0] === "G" ? pz[2] + (pz[3] ? " › " + pz[3] : "") : null,
-        p, r, forn: new Set(), desc: new Set() });
+        p, r, forn: new Set(), desc: new Set(), serie: new Map() });
     }
     if (p <= b.p) { b.p = p; b.r = r; }                       // a parita', il piu' recente
     b.forn.add(r.fornitore);
-    b.desc.add(_normD(r.descrizione || r.prodotto));
+    const dn = _normD(r.descrizione || r.prodotto);
+    b.desc.add(dn);
+    /* il minimo di ogni prodotto (fornitore + descrizione + unita') del confronto: da qui si sceglie il benchmark a mano (D-180) */
+    const sk = _normD(r.fornitore) + "|" + dn + "|" + umNorm(r.unita), sr = b.serie.get(sk);
+    if (!sr) b.serie.set(sk, { p, r, n: 1 });
+    else { sr.n++; if (p <= sr.p) { sr.p = p; sr.r = r; } }
+  }
+  /* Il benchmark scelto a mano per un confronto (D-180) vince sul piu' basso: vale il minimo dei 12 mesi di quel prodotto.
+     Se quel prodotto nei 12 mesi non e' stato comprato resta il piu' basso, e la vista lo dice (`sceltoNo`). */
+  for (const [k, sk] of benchScelteMappa()) {
+    const b = idx.get(k), sr = b && b.serie.get(sk);
+    if (!b) continue;
+    if (sr) { b.p = sr.p; b.r = sr.r; b.scelto = true; } else b.sceltoNo = true;
   }
   _biCache = { ck, idx };
   return idx;
 }
+/* ------------- il benchmark scelto a mano (D-180) */
+/* Richiesta del cliente (26/10): «selezionare manualmente il benchmark tra quelli del gruppo come default per il gruppo».
+   Il confronto e' quello di `chiaveBench` (gruppo + zona + unita', o lo stesso articolo); la scelta e' un prodotto di quel
+   confronto (fornitore + descrizione), e il benchmark diventa il suo prezzo minimo dei 12 mesi, la stessa regola
+   dell'automatico. Sta su Neon (`benchmark_scelto`, chiave = la chiave del confronto con «¦» al posto del separatore
+   interno, che il database non ammette) e viaggia da /api/prezzi_base come le altre scelte a mano. */
+const BS_SEP = "¦";
+const benchSceltaChiave = bk => String(bk).split("\u0000").join(BS_SEP);
+const _bsBk = ch => String(ch).split(BS_SEP).join("\u0000");
+function benchScelteMappa() {
+  const m = new Map();
+  for (const e of (Array.isArray(window.BENCH_SCELTI_DB) ? window.BENCH_SCELTI_DB : [])) {
+    if (!(e && e[0] && e[1] && e[2])) continue;
+    const bk = _bsBk(e[0]), um = bk.split("\u0000").pop();
+    m.set(bk, _normD(e[2]) + "|" + _normD(e[1]) + "|" + um);
+  }
+  return m;
+}
+/* Dopo un salvataggio: `scritto` = [chiave, descrizione|null, fornitore|null], null = tolta (torna l'automatico) */
+function benchScelteScritte(righe) {
+  if (!Array.isArray(window.BENCH_SCELTI_DB)) window.BENCH_SCELTI_DB = [];
+  const db = window.BENCH_SCELTI_DB;
+  for (const [ch, d, f] of righe || []) {
+    for (let i = db.length - 1; i >= 0; i--) if (db[i][0] === ch) db.splice(i, 1);
+    if (d && f) db.push([ch, d, f]);
+  }
+  _biVer++;
+}
+/* I prodotti fra cui si sceglie, per un confronto: il piu' basso per primo. `attuale` e' quello che oggi fa da benchmark. */
+function benchCandidati(bk, w) {
+  const b = benchIdx(w).get(bk);
+  if (!b) return null;
+  const lista = [...b.serie.values()].map(s => ({ p: s.p, d: s.r.data, f: s.r.fornitore, desc: s.r.descrizione || s.r.prodotto,
+    n: s.n, r: s.r, attuale: s.r === b.r }))
+    .sort((a, c) => a.p - c.p || (a.d < c.d ? 1 : a.d > c.d ? -1 : 0));
+  return { lista, scelto: !!b.scelto, sceltoNo: !!b.sceltoNo, nome: b.nome, unita: b.unita, gruppo: b.gruppo };
+}
+/* Il benchmark di un confronto (quello che sta scritto accanto al prezzo), dalla sua chiave */
+function benchPuntoDi(bk, w) { const b = benchIdx(w).get(bk); return b ? benchPunto(b) : null; }
 /* Il benchmark automatico di un insieme di righe nella stessa unita' (la referenza aperta in
    Articoli, che puo' avere piu' descrizioni): il piu' basso dei loro confronti. */
 function benchDi(righe, w) {
@@ -1765,7 +1818,7 @@ function anomaliePrezzo(w) {
 }
 /* Cio' che la vista scrive accanto al benchmark: quanto, da chi, quando, e contro quanti. `conv`: la riga
    del minimo era contata in un'altra unita' e il peso l'ha portata in KG (D-114), quindi si dice con che peso. */
-const benchPunto = b => ({ p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.descrizione || b.r.prodotto, r: b.r,
+const benchPunto = b => ({ k: b.k, scelto: !!b.scelto, sceltoNo: !!b.sceltoNo, p: b.p, d: b.r.data, f: b.r.fornitore, desc: b.r.descrizione || b.r.prodotto, r: b.r,
   serie: chiaveSerie(b.r.descrizione || b.r.prodotto, b.r.fornitore, b.r.unita),
   gruppo: b.gruppo, nome: b.nome, nForn: b.forn.size, nArt: b.desc.size,
   conv: b.r.umConv !== undefined ? { da: umNorm(b.r.umConv), kg: b.r.kgU, a: b.r.unita } : null });
@@ -2020,6 +2073,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
   contiPer, pkVal, pkConv, convTxt, UNITA_PZ, famUm,
   convUnica,
+  benchFin, benchChiave: chiaveBench, benchChiaveDa: _bsBk, benchSceltaChiave, benchScelteScritte, benchCandidati, benchPuntoDi, senzaUnitaDi,
   prezzoUnit, serieBench, benchDi, anomaliePrezzo, ANOM_SOGLIA, ANOM_MIN, chiaveSerie, UM_ND, umNorm, prezziPerGiorno, prezzoRiga, rigaMediana,
   pvPrepara, pvDi, pvSintesi, MACRO_BENCH, fatturaEsclusa, fattureEscluseScritte, rigaEsclusa, rigaEsclusaSola, motivoRigaEsclusa, righeEscluseScritte, chiaveRiga,
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,

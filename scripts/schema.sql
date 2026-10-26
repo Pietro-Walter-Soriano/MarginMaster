@@ -278,6 +278,21 @@ CREATE TABLE IF NOT EXISTS riga_esclusa (
   PRIMARY KEY (tenant_id, id_sdi, descrizione, totale_cent)
 );
 
+-- BENCHMARK SCELTO A MANO (D-180): in un confronto di prezzi (gruppo + zona + unita', oppure lo stesso articolo) il benchmark
+-- automatico e' il prezzo piu' basso dei 12 mesi; qui la persona sceglie invece QUALE PRODOTTO (fornitore + descrizione) fa da
+-- benchmark, e vale il suo minimo dei 12 mesi. NON E' UNA CACHE: e' la scelta del cliente. `chiave` e' la chiave del confronto
+-- come la costruisce l'app (tipo G/A, sottocategoria, gruppo, zona, unita'; separatore «¦»), `descrizione` e `fornitore` sono
+-- COME SCRITTI IN FATTURA. Una riga per confronto: sceglierne un'altra sostituisce, «torna automatico» la cancella.
+CREATE TABLE IF NOT EXISTS benchmark_scelto (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  chiave      text        NOT NULL,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, chiave)
+);
+
 -- UNITA' DI MISURA ASSEGNATA A MANO (D-093): l'unita' delle righe che in fattura non ce
 -- l'hanno (UM vuota o «N/D»). NON E' UNA CACHE: e' la scelta del cliente, non si rigenera
 -- dagli XML. Una riga per (descrizione, fornitore) COME SCRITTI IN FATTURA, come
