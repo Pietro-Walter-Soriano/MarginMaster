@@ -1136,7 +1136,9 @@ function pesoManuale(desc, forn, um) {
    allora quante `a` per unita' della fattura), false se una persona ha scelto «come in fattura», null se
    resta com'e'. Vale per le righe e per le serie del notturno. */
 function convKg(r) {
-  if (macroDiCat(r.categoria) !== "FOOD") return null;
+  /* D-181: unita' e quantita' si scelgono per OGNI prodotto, ma fuori dal cibo non c'e' conversione automatica
+     (il peso letto in «ACQUA 1,5KG» non cambia il prezzo da solo): conta solo la scelta a mano */
+  const cibo = macroDiCat(r.categoria) === "FOOD";
   const um = umNorm(r.unita);
   if (um === UM_ND || um === "KG") return null;
   const desc = r.descrizione || r.prodotto;
@@ -1144,6 +1146,7 @@ function convKg(r) {
   if (m === "fattura") return false;
   const mc = pkConv(m);
   if (mc && mc.f > 0) return { kg: mc.f, a: mc.a, man: true, testo: null };
+  if (!cibo) return null;
   const p = pesoPer(desc, um);
   return p.stato === "certo" ? { kg: p.kg, a: "KG", man: false, testo: p.testo } : null;
 }
@@ -1468,10 +1471,10 @@ function haSenzaUnita(w) {
 }
 function senzaUnita(w) { return senzaUnitaDi(w ? righeIn(w) : _RIGHE); }
 /* Lo stesso elenco su un insieme di righe qualunque: la scheda di un articolo (D-180) lo chiede sulle sue */
-function senzaUnitaDi(righe) {
+function senzaUnitaDi(righe, tutte) {
   const m = new Map();
   for (const r of righe) {
-    if (!_umDaElencare(r)) continue;
+    if (tutte ? !(r.umFatt !== undefined && !r.umGruppo && !!(r.descrizione || r.prodotto)) : !_umDaElencare(r)) continue;
     const desc = r.descrizione || r.prodotto;
     const k = urChiave(desc, r.fornitore);
     let x = m.get(k);

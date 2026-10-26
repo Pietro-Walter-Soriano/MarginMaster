@@ -465,7 +465,7 @@ const PK_MOTIVO = {
   volume: "nella descrizione c'è un volume, non un peso",
   interno: "il peso nella descrizione è di una confezione più piccola, e quante ce ne sono la fattura non lo dice",
 };
-const pkAuto = c => (c.p.stato === "certo" ? c.p.kg : "fattura");
+const pkAuto = c => (!c.noAuto && c.p.stato === "certo" ? c.p.kg : "fattura");
 const pkUguale = (a, b) => a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9);
 const pkPuo = () => PUO_BASE && window.PESO_MAN_OK !== false;
 /* il valore di un tasto: «fattura», «PZ:30» o un numero di kg */
@@ -492,6 +492,8 @@ function pkRiga(c, i, extra, apri) {
   const mc = c.man !== undefined && c.man !== "fattura" ? M.pkConv(c.man) : null;
   const st = c.man === "fattura" ? "✋ Scelto a mano: contato in " + u + ", come in fattura."
     : mc ? "✋ Scelto a mano: " + M.convTxt(mc.f, mc.a) + " per " + u + (mc.a === "KG" ? "" : ", prezzi in €/" + mc.a) + "."
+    : c.noAuto ? "Resta in " + u + ", come in fattura. Per contarlo in un altro modo scegli un tasto qui sopra o scrivi qui sotto quanti kg, "
+      + "pezzi o litri ci sono in un " + u + "."
     : c.p.stato === "certo" ? (c.p.unita ? "In fattura è già un peso (" + u + "): contato in KG."
       : "Contato in KG: «" + c.p.testo + "» nella descrizione, cioè " + M.kgTxt(c.p.kg) + " per " + u + ".")
     : c.p.stato === "ambiguo" ? "⚠️ " + (c.p.cand.length > 1
@@ -512,7 +514,7 @@ function pkRiga(c, i, extra, apri) {
     + unita.map(x => "<option" + ((mc ? mc.a : "KG") === x ? " selected" : "") + ">" + esc(x) + "</option>").join("")
     + "</select> <span class='p sm'>per " + esc(u) + "</span> "
     + "<button type='button' class='btn' data-pk-man='" + i + "'" + dis + ">Salva</button>"
-    + (c.p.stato === "assente" ? "<div class='p sm'>⚠️ " + esc(PK_MOTIVO[c.p.motivo])
+    + (c.p.stato === "assente" && !c.noAuto ? "<div class='p sm'>⚠️ " + esc(PK_MOTIVO[c.p.motivo])
       + ": quello che scrivi vale per tutte le fatture di questo prodotto da questo fornitore.</div>" : "")
     + "</div>";
   return "<div class='pk-r' data-pk-riga='" + i + "'>"
@@ -588,15 +590,15 @@ function agganciaPeso(root, coppie, dopo) {
 /* Le voci di un articolo aperto: le sue righe del periodo (quelle dei prezzi), per descrizione + fornitore +
    unita' della fattura. Solo cibo, e solo cio' che si puo' contare in KG o restare com'e' (non KG, non LT). */
 function coppiePeso(x) {
-  if (x.macro !== "FOOD") return [];
+  const noAuto = x.macro !== "FOOD";
   const m = new Map();
   for (const b of x.prezzi || []) for (const r of b.righe || []) {
     const um = M.umNorm(r.umConv !== undefined ? r.umConv : r.unita);
-    if (um === M.UM_ND || um === "KG") continue;
+    if (um === M.UM_ND || um === "KG" || um === "LT") continue;
     const desc = r.descrizione || r.prodotto, p = M.pesoPer(desc, um);
-    if (p.stato === "volume" || p.stato === "nd") continue;
+    if ((p.stato === "volume" && !noAuto) || p.stato === "nd") continue;
     const k = M.urChiave(desc, r.fornitore) + "|" + um;
-    if (!m.has(k)) m.set(k, { descrizione: desc, fornitore: r.fornitore || "", unita: um, p,
+    if (!m.has(k)) m.set(k, { descrizione: desc, fornitore: r.fornitore || "", unita: um, p, noAuto,
       man: M.pesoManuale(desc, r.fornitore, um) });
   }
   return [...m.values()];
@@ -606,7 +608,7 @@ function coppiePeso(x) {
    l'unita' (vuota o «N/D»), food & beverage: la stessa scelta, la stessa memoria e lo stesso salvataggio dell'elenco di Non classificato.
    Un'unita' scritta in fattura non si riscrive (D-064): se il cibo e' contato a pezzi, il peso sta nel riquadro «Unita' di misura» sotto. */
 function umBlocco(x, coppie) {
-  const lista = M.senzaUnitaDi ? M.senzaUnitaDi(x.rr || []) : [];
+  const lista = M.senzaUnitaDi ? M.senzaUnitaDi(x.rr || [], true) : [];
   if (!lista.length) return "";
   const scelte = M.unitaScelte();
   return "<div class='pk' data-um-box><div class='pk-h'>📏 UNITÀ DI MISURA MANCANTE</div>"
@@ -627,10 +629,26 @@ function umBlocco(x, coppie) {
         + (c.unita != null ? "<div class='p sm pk-st'>✋ Scelta a mano: si può cambiare o togliere.</div>" : "") + "</div>";
     }).join("") + "</div>";
 }
+/* ⚖️ «Scegli unità e quantità» (D-181, richiesta del cliente 26/10): per OGNI prodotto, non solo per quelli in Non classificato, un
+   pulsante accanto ad «Alert prezzi», «+ Preventivo» e «Sposta» apre il pannello con l'unita' mancante e il peso/conteggio. Resta
+   aperto dopo un salvataggio (la scheda si ridisegna). Se non c'e' niente da scegliere (tutto gia' in KG o in LT) lo dice. */
+function uqBottone(aperto) {
+  return "<button type='button' class='sa-btn" + (aperto ? " on" : "") + "' data-uq-apri title='Scegli l’unità di misura e la quantità: "
+    + "in che cosa è contato questo prodotto (KG, pezzi, litri) e quanti ce ne sono in un’unità di fattura'>⚖️ Scegli unità e quantità</button>";
+}
+function uqPannello(x, umc, pk, aperto) {
+  const um = umBlocco(x, umc), pb = pkBlocco(pk);
+  return "<div class='uq' data-uq" + (aperto ? "" : " hidden") + "><div class='uq-h'>⚖️ Unità e quantità</div>"
+    + (um || pb ? um + pb : "<div class='p sm'>Questo prodotto è già contato in KG o in litri: non c’è nessuna unità o quantità da scegliere.</div>")
+    + "</div>";
+}
 function pkBlocco(coppie) {
   if (!coppie.length) return "";
   return "<div class='pk' data-pk-box><div class='pk-h'>⚖️ UNITÀ DI MISURA</div>"
-    + "<div class='p sm'>Il cibo si conta in KG, col peso scritto nella descrizione; oppure in pezzi o litri, o col peso scritto a mano.</div>"
+    + (coppie[0].noAuto
+      ? "<div class='p sm'>Questo prodotto resta come in fattura finché non scegli tu in che unità e quanta quantità contarlo: in KG, in pezzi o in litri, "
+        + "col peso letto nella descrizione o scritto a mano. La scelta cambia i prezzi (€/unità) di tutte le sue fatture.</div>"
+      : "<div class='p sm'>Il cibo si conta in KG, col peso scritto nella descrizione; oppure in pezzi o litri, o col peso scritto a mano.</div>")
     + (window.PESO_MAN_OK === false ? "<div class='p sm'>La scelta a mano si attiva quando il database avrà la "
       + "tabella nuova (aggiornamento dal Pi).</div>" : "")
     + coppie.map((c, i) => pkRiga(c, i)).join("") + "</div>";
@@ -2038,7 +2056,7 @@ function schedaArticolo(x, K, fermo) {
   };
   document.addEventListener("keydown", K.res._escHandler);
   /* chi e' aperto e dove si era arrivati: lo riapre MEDUZA_RIAPRI_SCHEDA dopo ogni ridisegno */
-  const aperta = _aperta = { q: { prodotto: x.nome, fornitore: forn0, unita: um0, ampio: !!x._ampio }, x, K, y: fermo && _aperta ? _aperta.y : 0 };
+  const aperta = _aperta = { q: { prodotto: x.nome, fornitore: forn0, unita: um0, ampio: !!x._ampio }, x, K, y: fermo && _aperta ? _aperta.y : 0, uq: fermo && _aperta ? !!_aperta.uq : false };
   K.res.onscroll = function () { aperta.y = K.res.scrollTop; };
 
   function chiudiModale() { if (_aperta === aperta) _aperta = null; K.chiudi(); }
@@ -2075,11 +2093,13 @@ function schedaArticolo(x, K, fermo) {
       + (PV.ha(x) ? "✓ Nella lista dei preventivi" : "+ Preventivo") + "</button>"
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
     + spBtn
+    + uqBottone(aperta.uq)
     + "</div></div>"
     + ncTxt
     + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
       + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
     + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
+    + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
     + bnHtml
     + "<div class='sa-ch'>"
@@ -2194,8 +2214,7 @@ function schedaArticolo(x, K, fermo) {
         + "</div></details>"
       : "")
     + "</div>"
-    + umBlocco(x, umc)
-    + pkBlocco(pk);
+    ;
 
   /* Bottone ✕ */
   const btnClose = document.getElementById(K.id + "-close");
@@ -2212,6 +2231,13 @@ function schedaArticolo(x, K, fermo) {
 
   /* ⚖️ Unita' di misura (D-114): dopo una scelta i numeri cambiano dappertutto, quindi si ridisegna la
      pagina e la scheda si riapre sullo stesso articolo, coi prezzi nella nuova unita' */
+  const btnUq = K.inner.querySelector("[data-uq-apri]"), boxUq = K.inner.querySelector("[data-uq]");
+  if (btnUq && boxUq) btnUq.onclick = function () {
+    boxUq.hidden = !boxUq.hidden;
+    aperta.uq = !boxUq.hidden;
+    btnUq.classList.toggle("on", aperta.uq);
+    if (aperta.uq) boxUq.scrollIntoView({ block: "nearest" });
+  };
   const umBox = K.inner.querySelector("[data-um-box]");
   if (umBox) umBox.addEventListener("change", function (e) {
     const sel = e.target.closest && e.target.closest("select[data-umx]");

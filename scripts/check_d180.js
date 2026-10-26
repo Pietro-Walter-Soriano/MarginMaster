@@ -47,6 +47,9 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(10, "PROVA UNITA SRL", "MELE GOLDEN", "Ortofrutta", "Frutta", "N/D", 2, 20);
   compra(8, "PROVA UNITA SRL", "PERE ABATE", "Ortofrutta", "Frutta", "ND", 3, 6);
   compra(7, "PROVA UNITA SRL", "KIWI ZESPRI", "Ortofrutta", "Frutta", "", 4, 5);
+  /* D-181: NON cibo. Acqua a PZ col litraggio in descrizione, e un materiale senza unita' */
+  compra(6, "BEVANDE SPA", "ACQUA NATURALE 1,5L", "Bevande", "Acqua", "PZ", 0.4, 120);
+  compra(9, "CARTA SRL", "TOVAGLIOLI 33X33", "Materiali", "Monouso e packaging", "N/D", 0.02, 500);
   DATA.merceologia = Object.assign({}, DATA.merceologia || {}, {
     macro: { mappa: Object.assign({}, MC.mappa, { Surgelati: "FOOD" }), ordine: MC.ordine, non_classificato: MC.non_classificato },
     zona_fallback: ZND, zone: { Polpo: ["Senegal", "Mauritania"] } });
@@ -234,6 +237,51 @@ w.addEventListener("load", async () => {
   s1.querySelector("details[data-mod='um']").open = true;
   s1.querySelector("details[data-mod='um']").dispatchEvent(new w.Event("toggle"));
   ok(/PERE ABATE/.test(txt(s1.querySelector("details[data-mod='um']"))), "al clic si apre e mostra anche le pere");
+
+  /* ---------------------------------------------------------------- D-181: «Scegli unità e quantità» su OGNI prodotto */
+  const trova = re => [...D.querySelectorAll("[data-ref-k]")].find(e => re.test(txt(e)));
+  const apriProd = async re => { const e = trova(re); if (!e) return null; apriCatena(e); e.click(); await dopo(30); return scheda(); };
+  const barraAz = sc => sc && sc.querySelector(".sa-az");
+  sch = await apriProd(/^POLPO VERACE SENEGAL T5/);
+  const uqBtn = () => scheda() && scheda().querySelector("button[data-uq-apri]");
+  ok(sch && barraAz(sch).contains(uqBtn()) && /Scegli unità e quantità/.test(txt(uqBtn())) && /⚖️/.test(txt(uqBtn())),
+    "il pulsante «⚖️ Scegli unità e quantità» sta nella riga di «Alert prezzi», «+ Preventivo», «Sposta» (" + txt(barraAz(sch)) + ")");
+  const ordine = [...barraAz(sch).querySelectorAll("button")].map(b => txt(b));
+  ok(ordine.findIndex(t => /Sposta/.test(t)) >= 0 && ordine.findIndex(t => /Scegli unità/.test(t)) === ordine.findIndex(t => /Sposta/.test(t)) + 1,
+    "…subito dopo «Sposta»");
+  ok(sch.querySelector("[data-uq]").hidden, "il pannello è chiuso finché non lo si apre");
+  uqBtn().click();
+  ok(!sch.querySelector("[data-uq]").hidden && /già contato in KG o in litri|Unità e quantità/.test(txt(sch.querySelector("[data-uq]"))),
+    "al clic si apre (il polpo è già in KG: lo dice, niente da scegliere)");
+  chiudiScheda();
+  /* acqua a PZ: NON cibo, ma si puo' scegliere quantita' e unita' */
+  sch = await apriProd(/^ACQUA NATURALE 1,5L/);
+  ok(!!sch, "l'acqua (bevanda) si apre dalla sua scheda");
+  uqBtn().click();
+  let pk = sch.querySelector("[data-uq] [data-pk-box]");
+  ok(pk && /resta come in fattura finché non scegli tu/.test(txt(pk)) && pk.querySelectorAll("button[data-pk]").length >= 2 && pk.querySelector("input[data-pk-n]"),
+    "bevanda: il riquadro propone i tasti e il campo «a mano»; senza scelta resta come in fattura (non converte da sola)");
+  ok(/misurato in PZ/.test(txt(pk)) && /Resta in PZ, come in fattura/.test(txt(pk)), "…e dice che oggi è misurata in PZ");
+  inviati.length = 0;
+  const btnLT = [...pk.querySelectorAll("button[data-pk]")].find(b => /LT/.test(txt(b)));
+  ok(!!btnLT, "…con il tasto del litraggio letto nella descrizione (1,5 LT per PZ)");
+  if (btnLT) { btnLT.click(); await dopo(30); }
+  chiudiScheda();
+  /* materiale senza unita': la tendina c'e' */
+  sch = await apriProd(/^TOVAGLIOLI 33X33/);
+  uqBtn().click();
+  ok(sch.querySelector("[data-uq] [data-um-box] select[data-umx]") && /UNITÀ DI MISURA MANCANTE/.test(txt(sch.querySelector("[data-uq]"))),
+    "materiale senza unità: nel pannello c'è «Unità di misura mancante» con la tendina (anche fuori da food e beverage)");
+  const sm = sch.querySelector("[data-uq] select[data-umx]");
+  inviati.length = 0;
+  sm.value = "PZ";
+  sm.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await dopo(100);
+  sch = scheda();
+  ok(inviati.length === 1 && inviati[0].unita_man && inviati[0].unita_man[0].descrizione === "TOVAGLIOLI 33X33" && inviati[0].unita_man[0].unita === "PZ",
+    "scegliere PZ salva la stessa richiesta {unita_man} anche per un materiale");
+  ok(sch && !sch.querySelector("[data-uq]").hidden, "dopo il salvataggio la scheda si ridisegna e il pannello resta aperto");
+  chiudiScheda();
 
   fine();
 
