@@ -251,7 +251,9 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   tasti().find(b => tx(b) === "Come in fattura (NR)").click();
   await pausa(80);
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "LATTE INTERO 1LT", fornitore: F3 });
-  ok(scheda() && !box(), "il latte in LT non ha tasti: e' gia' una misura");
+  /* D-182: il latte in LT e' gia' una misura, ma lo si puo' lo stesso contare in un'altra unita' (a mano); l'automatico non c'e' */
+  ok(scheda() && box() && box().querySelector("input[data-pk-n]") && !/Contato in KG/.test(tx(box())) && /Resta in LT, come in fattura/.test(tx(box())),
+    "il latte in LT: resta come in fattura, ma ha il campo «a mano» per scegliere un'altra unità (D-182)");
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "GAMBERI SGUSCIATI", fornitore: F2 });
   ok(box() && acceso() === "0,001 kg per GR" && /In fattura è già un peso \(GR\)/.test(tx(box())), "i gamberi a GR: gia' un peso, contato in KG");
 
@@ -445,7 +447,7 @@ async function api() {
   ok(r.code === 200 && r.j.peso_man.length === 0 && r.j.peso_man_ok === false && r.j.prezzi,
     "API GET senza la tabella: peso_man vuoto, peso_man_ok false, il resto risponde");
   rotta = false;
-  for (const [brutta, cosa] of [[pm(2.5, "pz"), "unita' minuscola"], [pm(2.5, "KG"), "una riga gia' in KG"], [pm(2.5, "N/D"), "N/D"],
+  for (const [brutta, cosa] of [[pm(2.5, "pz"), "unita' minuscola"], [pm(2.5, "KG"), "un KG contato in kg (la stessa unità, D-182)"], [pm(2.5, "N/D"), "N/D"],
       [pm(0), "peso 0"], [pm(2000), "peso oltre 1.000 kg"], [pm("2,5"), "peso scritto come testo"], [pm(2.5, "PZ", { fornitore: "" }), "senza fornitore"], [pm(30, "NR", { a: "pz" }), "unita' in cui contare minuscola"],
       [pm(200000, "NR", { a: "PZ" }), "oltre 100.000 pezzi"]]) {
     r = await chiama("POST", brutta);

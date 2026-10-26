@@ -472,11 +472,11 @@ async function salvaUnitaMan(lista, acc, tenant, p, male, res) {
  * "fattura" (contare come in fattura), null (togliere la scelta: torna l'automatico). Con `a` (D-136) si
  * conta in un'altra unita' («PZ», «LT»): `kg` e' allora quante `a` per unita' della fattura. Qui si
  * pretende un numero sensato, oltre 0 e al piu' 1.000 kg (o 100.000 pezzi) per unita', e un'unita' com'e'
- * scritta nel payload (maiuscole, niente «N/D»), mai KG: una riga gia' in KG non si converte. Stesso
+ * scritta nel payload (maiuscole, niente «N/D»). D-182: anche una riga in KG o in LT si puo' contare in un'altra unita'; non nella stessa. Stesso
  * permesso dei benchmark: cambia i prezzi che vedono tutti. Tutto in una transazione, audit compreso.
  * → { ok, scritto: [[descrizione, fornitore, unita, kg | "fattura" | null, a?], …] } */
 const unitaFattura = u => typeof u === "string" && u.length <= 12 && /^[A-Z0-9][A-Z0-9.\/]*$/.test(u)
-  && u !== "ND" && u !== "N/D" && u !== "KG";
+  && u !== "ND" && u !== "N/D";
 async function salvaPesoMan(lista, acc, tenant, p, male, res) {
   if (!P.puo(acc.sess, "prezzi_base"))
     return male(403, "non autorizzato: il tuo livello non puo' cambiare l'unità di misura dei prodotti");
@@ -498,6 +498,8 @@ async function salvaPesoMan(lista, acc, tenant, p, male, res) {
     else if (x.kg === "fattura") kg = null;
     else if (typeof x.kg === "number" && isFinite(x.kg) && x.kg > 0 && x.kg <= (a ? 100000 : 1000)) kg = Math.round(x.kg * 1e6) / 1e6;
     else return male(400, `peso non valido per "${x.descrizione}"`);
+    /* D-182: anche una riga in KG o in LT si conta in un'altra unita'; ma contarla nella STESSA unita' (kg per KG) non ha senso */
+    if (typeof kg === "number" && (x.unita === "KG" || x.unita === "LT") && (a || "KG") === x.unita) return male(400, `"${x.unita}" per "${x.unita}" non è una conversione`);
     op.push({ descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, kg, a: typeof kg === "number" ? a : null });
   }
   /* nel registro si legge com'e' contato, non un numero nudo */

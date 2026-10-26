@@ -1140,13 +1140,14 @@ function convKg(r) {
      (il peso letto in «ACQUA 1,5KG» non cambia il prezzo da solo): conta solo la scelta a mano */
   const cibo = macroDiCat(r.categoria) === "FOOD";
   const um = umNorm(r.unita);
-  if (um === UM_ND || um === "KG") return null;
+  if (um === UM_ND) return null;
   const desc = r.descrizione || r.prodotto;
   const m = pesoManuale(desc, r.fornitore, um);
   if (m === "fattura") return false;
   const mc = pkConv(m);
+  /* D-182: anche una riga gia' in KG o in LT si puo' contare in un'altra unita' (1 KG = 4 PZ, 1 LT = 0,92 KG), se la persona lo sceglie */
   if (mc && mc.f > 0) return { kg: mc.f, a: mc.a, man: true, testo: null };
-  if (!cibo) return null;
+  if (!cibo || um === "KG") return null;
   const p = pesoPer(desc, um);
   return p.stato === "certo" ? { kg: p.kg, a: "KG", man: false, testo: p.testo } : null;
 }

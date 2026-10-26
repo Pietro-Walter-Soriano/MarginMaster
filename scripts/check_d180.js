@@ -251,8 +251,21 @@ w.addEventListener("load", async () => {
     "…subito dopo «Sposta»");
   ok(sch.querySelector("[data-uq]").hidden, "il pannello è chiuso finché non lo si apre");
   uqBtn().click();
-  ok(!sch.querySelector("[data-uq]").hidden && /già contato in KG o in litri|Unità e quantità/.test(txt(sch.querySelector("[data-uq]"))),
-    "al clic si apre (il polpo è già in KG: lo dice, niente da scegliere)");
+  ok(!sch.querySelector("[data-uq]").hidden, "al clic si apre");
+  /* D-182: il polpo e' GIA' in KG, e si puo' lo stesso scegliere un'altra unita' e quantita' */
+  const pkK = sch.querySelector("[data-uq] [data-pk-box]");
+  ok(pkK && !/non c’è nessuna unità o quantità da scegliere/.test(txt(sch.querySelector("[data-uq]"))) && pkK.querySelector("input[data-pk-n]") && pkK.querySelectorAll("button[data-pk]").length >= 1,
+    "D-182: un prodotto già in KG ha lo stesso il riquadro con il campo «a mano» (" + txt(pkK).slice(0, 120) + ")");
+  const selA = pkK && pkK.querySelector("select[data-pk-a]");
+  ok(selA && ![...selA.options].some(o => o.value === "KG") && [...selA.options].some(o => o.value === "UNITÀ") && [...selA.options].some(o => o.value === "LT"),
+    "…l'unità di destinazione non offre KG (è già KG) ma unità (pezzi) e litri");
+  inviati.length = 0;
+  pkK.querySelector("input[data-pk-n]").value = "4";
+  selA.value = "UNITÀ";
+  pkK.querySelector("button[data-pk-man]").click();
+  await dopo(100);
+  ok(inviati.length === 1 && inviati[0].peso_man && inviati[0].peso_man[0].unita === "KG" && inviati[0].peso_man[0].kg === 4 && inviati[0].peso_man[0].a === "UNITÀ",
+    "…e salva {peso_man} con unità KG, 4, a UNITÀ (" + JSON.stringify(inviati[0]) + ")");
   chiudiScheda();
   /* acqua a PZ: NON cibo, ma si puo' scegliere quantita' e unita' */
   sch = await apriProd(/^ACQUA NATURALE 1,5L/);

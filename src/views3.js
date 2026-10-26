@@ -478,7 +478,7 @@ function pkRiga(c, i, extra, apri) {
   const auto = pkAuto(c), ora = c.man !== undefined ? c.man : auto, u = c.unita;
   const lab = v => { const k = M.pkConv(v); return M.convTxt(k.f, k.a) + " per " + u; };
   const opz = [];
-  if (c.p.stato === "certo") opz.push({ v: c.p.kg });
+  if (c.p.stato === "certo" && !c.fisso) opz.push({ v: c.p.kg });
   opz.push({ v: "fattura", lab: "Come in fattura (" + u + ")" });
   if (c.p.stato === "ambiguo") c.p.cand.forEach(k => opz.push({ v: k.kg, t: k.testo }));
   /* i pezzi e i litri letti nella descrizione (D-136) */
@@ -506,6 +506,8 @@ function pkRiga(c, i, extra, apri) {
   const unita = ["KG"];
   for (const o of opz) { const k = o.v === "fattura" ? null : M.pkConv(o.v); if (k && unita.indexOf(k.a) < 0) unita.push(k.a); }
   for (const x of [M.UNITA_PZ, "LT"]) if (unita.indexOf(x) < 0) unita.push(x);
+  /* contare in KG un prodotto gia' in KG (o in LT in LT) non ha senso: l'unita' della fattura non e' una destinazione */
+  if (c.fisso) unita.splice(0, unita.length, ...unita.filter(x => x !== c.unita));
   const dis = puo ? "" : " disabled";
   const man = "<div class='pk-man'><span class='p sm'>✍️ A mano:</span> "
     + "<input type='text' inputmode='decimal' data-pk-n='" + i + "' placeholder='quanti'" + dis
@@ -564,6 +566,7 @@ function agganciaPeso(root, coppie, dopo) {
     const no = m => { avv.hidden = false; avv.textContent = "⚠️ " + m; };
     if (!(f > 0)) return no("Scrivi quanti " + (a === "KG" ? "kg" : a === M.UNITA_PZ ? "unità" : a) + " ci sono in un " + c.unita + ": un numero sopra zero, come 2,5.");
     if (f > (a === "KG" ? 1000 : 100000)) return no("Troppi: " + t.replace(".", ",") + " " + a + " per " + c.unita + " non è un'unità di una fattura.");
+    if (c.fisso && a === c.unita) return no("Il prodotto è già in " + c.unita + ": scegli un’altra unità in cui contarlo.");
     if (f === 1 && (a === c.unita || (a === M.UNITA_PZ && M.famUm(c.unita) === "PZ"))) return no("1 " + a + " per " + a + " è come in fattura: usa il tasto «Come in fattura (" + c.unita + ")».");
     avv.hidden = true;
     const v = M.pkVal(a, f);
@@ -590,15 +593,17 @@ function agganciaPeso(root, coppie, dopo) {
 /* Le voci di un articolo aperto: le sue righe del periodo (quelle dei prezzi), per descrizione + fornitore +
    unita' della fattura. Solo cibo, e solo cio' che si puo' contare in KG o restare com'e' (non KG, non LT). */
 function coppiePeso(x) {
-  const noAuto = x.macro !== "FOOD";
   const m = new Map();
   for (const b of x.prezzi || []) for (const r of b.righe || []) {
     const um = M.umNorm(r.umConv !== undefined ? r.umConv : r.unita);
-    if (um === M.UM_ND || um === "KG" || um === "LT") continue;
-    const desc = r.descrizione || r.prodotto, p = M.pesoPer(desc, um);
+    if (um === M.UM_ND) continue;
+    /* D-182: KG e LT compresi. Una riga gia' in KG o in LT non ha niente da dedurre dalla descrizione: resta com'e' finche'
+       la persona non sceglie un'altra unita'. Fuori dal cibo, idem (D-181). */
+    const fisso = um === "KG" || um === "LT", noAuto = x.macro !== "FOOD" || fisso;
+    const desc = r.descrizione || r.prodotto, p = fisso ? { stato: "assente", motivo: "nessuno" } : M.pesoPer(desc, um);
     if ((p.stato === "volume" && !noAuto) || p.stato === "nd") continue;
     const k = M.urChiave(desc, r.fornitore) + "|" + um;
-    if (!m.has(k)) m.set(k, { descrizione: desc, fornitore: r.fornitore || "", unita: um, p, noAuto,
+    if (!m.has(k)) m.set(k, { descrizione: desc, fornitore: r.fornitore || "", unita: um, p, noAuto, fisso,
       man: M.pesoManuale(desc, r.fornitore, um) });
   }
   return [...m.values()];
@@ -639,15 +644,15 @@ function uqBottone(aperto) {
 function uqPannello(x, umc, pk, aperto) {
   const um = umBlocco(x, umc), pb = pkBlocco(pk);
   return "<div class='uq' data-uq" + (aperto ? "" : " hidden") + "><div class='uq-h'>⚖️ Unità e quantità</div>"
-    + (um || pb ? um + pb : "<div class='p sm'>Questo prodotto è già contato in KG o in litri: non c’è nessuna unità o quantità da scegliere.</div>")
+    + (um || pb ? um + pb : "<div class='p sm'>Nel periodo scelto questo prodotto non ha righe con un prezzo e un’unità: allarga il periodo dalla barra in alto per scegliere unità e quantità.</div>")
     + "</div>";
 }
 function pkBlocco(coppie) {
   if (!coppie.length) return "";
   return "<div class='pk' data-pk-box><div class='pk-h'>⚖️ UNITÀ DI MISURA</div>"
-    + (coppie[0].noAuto
+    + (coppie.every(c => c.noAuto)
       ? "<div class='p sm'>Questo prodotto resta come in fattura finché non scegli tu in che unità e quanta quantità contarlo: in KG, in pezzi o in litri, "
-        + "col peso letto nella descrizione o scritto a mano. La scelta cambia i prezzi (€/unità) di tutte le sue fatture.</div>"
+        + "col peso letto nella descrizione o scritto a mano (anche se oggi è già in KG o in litri). La scelta cambia i prezzi (€/unità) di tutte le sue fatture.</div>"
       : "<div class='p sm'>Il cibo si conta in KG, col peso scritto nella descrizione; oppure in pezzi o litri, o col peso scritto a mano.</div>")
     + (window.PESO_MAN_OK === false ? "<div class='p sm'>La scelta a mano si attiva quando il database avrà la "
       + "tabella nuova (aggiornamento dal Pi).</div>" : "")
