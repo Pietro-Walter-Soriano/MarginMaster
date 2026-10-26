@@ -2696,13 +2696,13 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
           _cls: r.sdi && M.urlFattura ? "ff-click" : undefined,
           c: [
             "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
-            "<span class='p'>" + esc(r.fornitore || "") + "</span>",
+            "<span class='p' title='" + escA(r.fornitore || "") + "'>" + esc(r.fornitore || "") + "</span>",
             "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
             /* passata in KG col peso (D-114), o in un'altra unita' scelta a mano (D-136): sotto, com'era in fattura */
             num(r.qty, 2) + (r.umConv !== undefined ? "<div class='p sm' style='white-space:nowrap'>" + num(r.qtyFatt, 2) + " "
               + esc(M.umNorm(r.umConv)) + " × " + esc(M.convTxt(r.kgU, r.unita)) + "</div>" : ""),
             "<b>" + f3(M.prezzoUnit(r)) + "</b>",
-            apri(r)] })))
+            apri(r)] })), "ff-tab")
     + "</div></details>";
 }
 

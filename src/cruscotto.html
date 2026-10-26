@@ -1732,6 +1732,19 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
 .pz-p:hover,.pz-p:focus-visible{color:var(--acc)}
 /* D-154: «Escludi» una fattura dai prezzi, nella scheda dell'articolo */
 .sa-esc{padding:2px 9px;font-size:12.5px;margin-left:6px}
+/* «Fatture di questo articolo»: una riga per acquisto, tutto in vista senza barra orizzontale. Il fornitore si accorcia
+   con «…» (nome intero nel tooltip) e le azioni (Apri, Solo riga, Escludi) restano sempre su una riga. */
+@media(min-width:641px){
+  table.ff-tab{table-layout:fixed;width:100%}
+  table.ff-tab th:nth-child(1){width:92px}
+  table.ff-tab th:nth-child(3){width:84px}
+  table.ff-tab th:nth-child(4){width:84px}
+  table.ff-tab th:nth-child(5){width:84px}
+  table.ff-tab th:nth-child(6){width:250px}
+  table.ff-tab td:nth-child(2) .p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.ff-tab td:last-child{white-space:nowrap}
+  table.ff-tab .sa-esc{margin-left:4px;padding:2px 7px}
+}
 .sa-esc-w{margin-top:8px}
 .sa-esc-bar{margin:10px 0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 70%,transparent);border-radius:10px;
   background:color-mix(in srgb,var(--warn) 9%,transparent);font-size:14px;color:var(--tx)}
