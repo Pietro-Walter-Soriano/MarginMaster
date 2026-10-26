@@ -495,17 +495,19 @@ async function provaVista(DB) {
   tasto($("#fc-cerca"), "Enter");
   await attendi(30);
   const r0 = $(".fc-riga[data-r='0']");
-  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && txt(r0.querySelector("[data-lab='Grammi netti'] .fc-u")) === "g" && !r0.querySelector("select")
-    && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità sempre in grammi (niente tendina), il cursore lì");
-  ok(txt($("#fc-th-q")) === "Grammi netti per porzione" && /Costo \/ kg/.test(txt($(".fc-th"))) && /Grammi lordi/.test(txt($(".fc-th"))),
-    "le colonne: «Costo / kg», «Grammi netti per porzione», «Grammi lordi»");
+  /* D-187: la mozzarella si compra al kg, la quantita' e' in g ma si puo' scrivere anche in kg (menu g/kg) */
+  const selQ = r0 && r0.querySelector("select[data-fc-in='u']");
+  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && selQ && [...selQ.options].map(o => o.value).join() === "g,kg" && selQ.value === "g"
+    && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità in g (menu g/kg: si compra al kg), il cursore lì");
+  ok(txt($("#fc-th-q")) === "Netto per porzione" && /Costo unitario/.test(txt($(".fc-th"))) && /Lordo/.test(txt($(".fc-th"))) && !/Grammi/.test(txt($(".fc-th"))),
+    "le colonne: «Costo unitario», «Netto per porzione», «Lordo» (non più «Grammi»)");
   const pxM = (() => { const b = mozz.px[mozz.umUlt]; const r = M.rigaMediana(b.righe); return r.totale / r.qty; })();
   ok(txt(r0).indexOf(M.eur(pxM, pxM < 1 ? 3 : 2) + "/kg") >= 0 && /ultima fattura/.test(txt(r0)), "il prezzo e' quello dell'ultima fattura, con la data");
   scrivi($("[data-fc-in='q'][data-r='0']"), "100");
   scrivi($("[data-fc-in='scarto'][data-r='0']"), "10");
   const atteso = pxM * 0.11;
   ok(txt($("#fc-l-0 b")) === "110 g" && /scarto 10 g/.test(txt($("#fc-l-0"))) && vicino(F.calcola(F.stato().ed).righe[0].lordo, 110, 1e-9),
-    "grammi lordi: 100 g netti con lo scarto del 10% sul netto = 110 g dal magazzino (10 g di scarto)");
+    "lordo: 100 g netti con lo scarto del 10% sul netto = 110 g dal magazzino (10 g di scarto)");
   ok(vicino(F.calcola(F.stato().ed).righe[0].costo, pxM * 110 / 1000, 1e-12), "il costo e' il costo al kg × i grammi lordi");
   ok(txt($("#fc-c-0")).indexOf(M.eur(atteso, 2)) === 0 && txt($("#fc-k-costo")) === M.eur(atteso, 2),
     "100 g con lo scarto del 10%: " + M.eur(atteso, 2) + " nella riga e nel costo ricetta, subito");
@@ -514,20 +516,42 @@ async function provaVista(DB) {
   tasto($("#fc-cerca"), "Enter");
   await attendi(30);
   const olio = F.stato().ed.righe[1];
-  ok(olio && olio.t === "acq" && olio.um === "LT" && olio.u === "g" && /1 l contato come 1 kg/.test(txt($(".fc-riga[data-r='1']"))),
-    "l'olio si compra a litri: anche lui in grammi, e la riga dice «1 l contato come 1 kg»");
+  const rO = $(".fc-riga[data-r='1']"), selO = rO && rO.querySelector("select[data-fc-in='u']");
+  ok(olio && olio.t === "acq" && olio.um === "LT" && olio.u === "ml" && selO && [...selO.options].map(o => o.value).join() === "ml,cl,l" && selO.value === "ml"
+    && !/contato come 1 kg/.test(txt(rO)), "D-187 · l'olio si compra a litri: la quantità è in ml (menu ml/cl/l), mai «100 g»");
   scrivi($("[data-fc-in='q'][data-r='1']"), "5");
   const pxO = F.calcola(F.stato().ed).righe[1];
-  ok(vicino(pxO.costo, pxO.p * 5 / 1000, 1e-12), "5 g d'olio = prezzo al litro × 0,005");
-  /* un prodotto comprato a pezzi, senza peso: a grammi non si conta, e lo si dice */
+  ok(vicino(pxO.costo, pxO.p * 5 / 1000, 1e-12) && /5 ml/.test(txt($("#fc-l-1"))), "5 ml d'olio = prezzo al litro × 0,005, e il lordo dice «5 ml»");
+  /* cambiare unita': 5 cl = 50 ml */
+  selO.value = "cl"; selO.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await attendi(30);
+  const pxO2 = F.calcola(F.stato().ed).righe[1];
+  ok(F.stato().ed.righe[1].u === "cl" && vicino(pxO2.costo, pxO2.p * 50 / 1000, 1e-12) && /5 cl/.test(txt($("#fc-l-1"))),
+    "scelti i cl: 5 cl = 50 ml, il costo è prezzo al litro × 0,05 e il lordo dice «5 cl»");
+  const selO2 = $(".fc-riga[data-r='1'] select[data-fc-in='u']");
+  selO2.value = "ml"; selO2.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await attendi(30);
+  /* il caso da non avere mai: una quantita' in grammi su un prezzo al litro non si calcola in silenzio */
+  const errG = F.calcola({ righe: [{ t: "man", nome: "OLIO", um: "LT", p: 8, q: "100", u: "g" }], resa: 1, resa_um: "PORZ" }).righe[0];
+  ok(errG.costo === null && /quantità in g, ma il costo è al l/.test(errG.problema), "«OLIO 100 g» su un costo al litro NON si calcola e lo dice: " + errG.problema);
+  ok(F.unitaQ("LT").join() === "ml,cl,l" && F.unitaQ("KG").join() === "g,kg" && F.unitaQ("PZ").join() === "pz" && F.unitaQ("CF").join() === "cf" && F.unitaQ("CT").join() === "ct",
+    "le unità offerte: al litro ml/cl/l, al kg g/kg, a pezzi pz, a confezioni cf, a cartoni ct");
+  /* un prodotto comprato a pezzi: D-187 la quantita' si conta in quel conteggio (pz, ct, cf…), non in grammi */
   const pz = F.cercaProdotti("primitivo", 1)[0];
   scrivi($("#fc-cerca"), "primitivo");
-  ok(pz && pz.umUlt !== "KG" && /senza peso: a grammi non si conta ancora/.test(txt($("#fc-sug"))), "nella ricerca, chi si compra a " + (pz && pz.umUlt) + " senza peso lo dice");
+  ok(pz && pz.umUlt !== "KG" && new RegExp("si compra a " + F.contaTxt(pz.umUlt) + ": la quantità si conta in " + F.contaTxt(pz.umUlt), "i").test(txt($("#fc-sug"))),
+    "nella ricerca, chi si compra a " + (pz && pz.umUlt) + " dice in che cosa si conta la quantità (" + (pz && F.contaTxt(pz.umUlt)) + ")");
   tasto($("#fc-cerca"), "Enter");
   await attendi(30);
-  scrivi($("[data-fc-in='q'][data-r='2']"), "100");
-  ok(/senza peso: a grammi non si conta ancora/.test(txt($("#fc-c-2"))) && F.calcola(F.stato().ed).righe[2].costo === null,
-    "scelto lo stesso: la riga non conta e dice perché");
+  const rP = $(".fc-riga[data-r='2']");
+  ok(F.stato().ed.righe[2].u === F.contaTxt(pz.umUlt) && !rP.querySelector("select[data-fc-in='u']") && txt(rP.querySelector("[data-lab='Netto'] .fc-u")) === F.contaTxt(pz.umUlt),
+    "scelto: la quantità è in " + F.contaTxt(pz.umUlt) + " (una sola unità: scritta accanto al numero, non un menu), non in grammi");
+  scrivi($("[data-fc-in='q'][data-r='2']"), "3");
+  const cP = F.calcola(F.stato().ed).righe[2];
+  ok(cP.costo != null && vicino(cP.costo, cP.p * 3, 1e-12) && new RegExp("^3 " + F.contaTxt(pz.umUlt)).test(txt($("#fc-l-2 b"))),
+    "3 " + F.contaTxt(pz.umUlt) + " × il prezzo al " + F.contaTxt(pz.umUlt) + " = " + (cP.costo != null ? cP.costo.toFixed(2) : "?") + " €, e il lordo dice «3 " + F.contaTxt(pz.umUlt) + "»");
+  /* il peso lordo della ricetta non somma i pezzi ai grammi */
+  ok(/esclus[oi] 1 ingrediente a conteggio/.test(txt($("#fc-tot-l"))), "il peso lordo della ricetta esclude gli ingredienti a conteggio e lo dice");
   $("[data-fc='togli'][data-r='2']").click();
   await attendi(30);
   /* il costo a mano */
@@ -821,8 +845,8 @@ async function provaVista(DB) {
   ok(F.stato().solo === "completare" && righeC.length === dc.length && righeC.length < tuttePrima && /Solo le distinte da completare/.test(txt($("#fc-lista .fc-solo"))),
     "…un clic filtra l'elenco sulle sole " + dc.length + " distinte da completare (prima " + tuttePrima + "), e lo dice");
   const rInc = righeC.find(r => /PIATTO INCOMPLETO/.test(txt(r))), rVuo = righeC.find(r => /PIATTO VUOTO/.test(txt(r)));
-  ok(rInc && /Burrata: manca il costo/.test(txt(rInc)) && /Rucola: mancano i grammi/.test(txt(rInc)) && !/Olio/.test(txt(rInc.querySelector(".fc-probl"))),
-    "…sotto ogni distinta, l'ingrediente e cosa manca: Burrata (manca il costo), Rucola (mancano i grammi), Olio (a posto) non c'è (" + txt(rInc && rInc.querySelector(".fc-probl")) + ")");
+  ok(rInc && /Burrata: manca il costo/.test(txt(rInc)) && /Rucola: manca la quantità/.test(txt(rInc)) && !/Olio/.test(txt(rInc.querySelector(".fc-probl"))),
+    "…sotto ogni distinta, l'ingrediente e cosa manca: Burrata (manca il costo), Rucola (manca la quantità), Olio (a posto) non c'è (" + txt(rInc && rInc.querySelector(".fc-probl")) + ")");
   ok(rVuo && /nessun ingrediente/.test(txt(rVuo)), "…una distinta senza ingredienti lo dice");
   ok(btnC().getAttribute("aria-pressed") === "true" && /clic per tornare a tutte/.test(txt(btnC())), "…il riquadro resta acceso e propone di tornare a tutte");
   rInc.click();
@@ -895,8 +919,8 @@ async function provaVista(DB) {
     && post()[post().length - 1].corpo.sezione === "🍕 Pizze", "di default il costo resta vuoto (anche nel salvato), e «pizze» entra in «🍕 Pizze»");
   $("#fc-c-0 [data-fc='usa-media']").click();
   await attendi(40);
-  ok(F.stato().ed.righe[0].p === "11,8" && $("[data-fc-in='p'][data-r='0']").value === "11,8" && /mancano i grammi/.test(txt($("#fc-c-0")))
-    && post()[post().length - 1].corpo.righe[0].p === 11.8, "«usa»: il costo diventa 11,80 €/kg, nel campo e nel salvato (ora mancano solo i grammi)");
+  ok(F.stato().ed.righe[0].p === "11,8" && $("[data-fc-in='p'][data-r='0']").value === "11,8" && /manca la quantità/.test(txt($("#fc-c-0")))
+    && post()[post().length - 1].corpo.righe[0].p === 11.8, "«usa»: il costo diventa 11,80 €/kg, nel campo e nel salvato (ora manca solo la quantità)");
   fc("elimina").click();
   await attendi(60);
   await DB.chiama("DELETE", "/api/foodcost?id=" + insalata.id);
@@ -956,11 +980,11 @@ async function provaVista(DB) {
   const propDis = $$("#fc-sug .fc-opt b").map(b => txt(b));
   ok(propDis.indexOf("Pizza margherita") >= 0 && propDis.indexOf("MARGHERITA") < 0,
     "nell'IMPASTO si propone «Pizza margherita» ma non la MARGHERITA che lo contiene (niente giri)");
-  ok(/per porzioni: a grammi va scritta per 1 kg/.test(txt($("#fc-sug"))), "...e si dice che, essendo per porzioni, a grammi non si usa");
+  ok(/per porzioni: la quantità si conta in porzioni/.test(txt($("#fc-sug"))), "...e si dice che, essendo per porzioni, la quantità si conta in porzioni");
   scrivi($("#fc-cerca"), "");
   fc("indietro").click();
 
-  /* ---- una distinta salvata con D-118 in kg e ml si riapre in grammi ---- */
+  /* ---- una distinta salvata con D-118 (kg, ml) o D-119 (tutto in grammi) si riapre nell'unita' del prezzo, con lo stesso costo ---- */
   const vecchia = (await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome: "Vecchia", prezzo: 5, righe: [
     { t: "man", nome: "Sale", um: "KG", p: 0.5, q: 0.01, u: "kg" }, { t: "man", nome: "Olio", um: "LT", p: 10, q: 5, u: "ml" },
     { t: "man", nome: "Uovo", um: "PZ", p: 0.3, q: 1, u: "pz" }] })).json.distinta;
@@ -968,9 +992,11 @@ async function provaVista(DB) {
   w.MEDUZA_RENDER();
   $$("#fc-lista tr.fc-apri").find(t => /Vecchia/.test(txt(t))).click();
   await attendi(30);
-  ok($("[data-fc-in='q'][data-r='0']").value === "10" && $("[data-fc-in='q'][data-r='1']").value === "5"
-    && F.stato().ed.righe.slice(0, 2).every(r => r.u === "g"), "una distinta salvata in kg e ml si riapre in grammi (10 g, 5 g)");
-  ok(/riscrivila in grammi/.test(txt($("#fc-c-2"))), "una quantità scritta in pezzi chiede i grammi");
+  ok(F.stato().ed.righe[0].u === "kg" && F.stato().ed.righe[1].u === "ml" && $("[data-fc-in='q'][data-r='0']").value === "0,01",
+    "una distinta salvata in kg e ml si riapre com'è, nell'unità valida per il prezzo: il sale al kg in 0,01 kg, l'olio al litro in 5 ml");
+  const cVec = F.calcola(F.stato().ed).righe;
+  ok(vicino(cVec[0].costo, 0.5 * 10 / 1000, 1e-12) && vicino(cVec[1].costo, 10 * 5 / 1000, 1e-12), "…e il costo non cambia (0,005 € e 0,05 €)");
+  ok(F.stato().ed.righe[2].u === "pz" && cVec[2].costo != null && vicino(cVec[2].costo, 0.3, 1e-12), "l'uovo a pezzi: 1 pz × 0,30 € = 0,30 €, ora si calcola");
   fc("elimina").click();
   await attendi(60);
 

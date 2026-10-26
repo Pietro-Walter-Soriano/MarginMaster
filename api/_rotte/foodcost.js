@@ -36,7 +36,8 @@
  *   { t: "acq", forn, desc, um, nome?, p?, q, u, scarto? }   prodotto comprato: prezzo dalle fatture, o `p` a mano
  *   { t: "man", nome, um, p?, q, u, scarto? }             prezzo scritto a mano, per KG/LT/PZ
  *   { t: "dis", id, nome, q, u, scarto? }                 un'altra distinta (impasto, sugo…)
- * `q` e' la quantita' nell'unita' `u` (g, kg, ml, cl, l, pz…), `um` l'unita' del prezzo.
+ * `q` e' la quantita' nell'unita' `u` (g, kg, ml, cl, l, pz, cf…), `um` l'unita' del prezzo. D-187: `u` segue `um` (g/kg al kg,
+ * ml/cl/l al litro, il conteggio della fattura a pezzi, cartoni, confezioni); il server non la vincola, la vista si'.
  *
  * Permesso (D-072): "foodcost" per leggere e scrivere (dipende da "contabili": il costo nasce dai
  * prezzi pagati). Ogni scrittura lascia la sua riga di audit nella stessa transazione (D-074).

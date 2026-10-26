@@ -1,7 +1,8 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
-**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (186 voci), il perimetro in `SCOPE.md`.
+**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (187 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-10-26)
+- **D-187 attivo (26/10, solo vista):** Food cost: la quantità segue l'unità della fattura (g/kg al kg, ml/cl/l al litro, pz/ct/cf… a conteggio); «OLIO 100 g» non si calcola e lo dice; colonne «Costo unitario / Netto / Lordo».
 - **D-186 attivo (26/10, solo vista; corregge D-185):** Food cost: ferme in alto solo la barra di ricerca e i nomi delle colonne (i riquadri scorrono). **D-185:** «Da completare» è un tasto che filtra l'elenco e mostra, per ogni distinta, l'ingrediente e cosa manca.
 - **D-184 attivo (26/10, solo vista):** barra del periodo senza sfondo nero, sulla stessa griglia di menu e pagina; a sinistra il riquadro «LOGO» provvisorio (`.per-logo`, da sostituire con il logo vero).
 - **D-183 attivo (26/10, solo vista):** barra delle colonne UNICA per tutte le tabelle (modello: registro di Accessi, in `table.rsp thead th`); login con «Gestionale» e i loghi Tuka | Meduza. Il nome del locale «Tuka — Bisceglie» sta nel DB (`tenant.nome`): da rinominare a mano sul Pi, vedi sotto in Aperti.

@@ -1125,7 +1125,7 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-k-fc.fc-a{border-left-color:var(--bad)}.fc-k-fc.fc-a .v{color:var(--bad)}
 /* gli ingredienti, colonne come nel foglio */
 .fc-righe{display:flex;flex-direction:column}
-.fc-riga{display:grid;grid-template-columns:minmax(190px,2.2fr) minmax(130px,1.1fr) 104px minmax(120px,1fr) minmax(86px,.7fr) minmax(110px,.9fr) 32px;
+.fc-riga{display:grid;grid-template-columns:minmax(190px,2.2fr) minmax(150px,1.2fr) 104px minmax(150px,1.1fr) minmax(86px,.7fr) minmax(110px,.9fr) 32px;
   gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--riga);font-size:14.5px}
 .fc-riga>span{min-width:0;overflow-wrap:anywhere}
 .fc-riga input[type=text]{width:100%;min-width:0;padding:6px 8px}
@@ -1137,6 +1137,7 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-costo b,.fc-tot b{font-variant-numeric:tabular-nums}
 .fc-cambio{background:var(--hov);box-shadow:inset 3px 0 0 var(--acc)}
 .fc-u{color:var(--tx2);padding:0 4px}
+.fc-in2 select{font:inherit;font-size:14px;padding:5px 4px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--tx);min-width:0;max-width:78px}
 .fc-x{background:none;border:1px solid var(--line);color:var(--tx3);border-radius:6px;height:30px;cursor:pointer}
 .fc-x:hover{color:var(--bad);border-color:var(--bad)}
 .fc-link{background:none;border:0;padding:0;margin-top:2px;color:var(--acc);font:inherit;font-size:13px;cursor:pointer}
@@ -1279,10 +1280,10 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
   .fc-riga>.fc-x{grid-column:3;grid-row:1}
   /* colonne esplicite: lasciate al posizionamento automatico, la quantita' finiva nei 32 px del ✕.
      Prima riga costo al kg e grammi netti (si scrivono), poi scarto e grammi lordi, poi il costo. */
-  .fc-riga>span[data-lab="Costo / kg"]{grid-column:1;order:1}
-  .fc-riga>span[data-lab="Grammi netti"]{grid-column:2/4;order:2}
+  .fc-riga>span[data-lab="Costo unitario"]{grid-column:1;order:1}
+  .fc-riga>span[data-lab="Netto"]{grid-column:2/4;order:2}
   .fc-riga>span[data-lab="Scarto %"]{grid-column:1;order:3}
-  .fc-riga>span[data-lab="Grammi lordi"]{grid-column:2/4;order:4}
+  .fc-riga>span[data-lab="Lordo"]{grid-column:2/4;order:4}
   .fc-riga>span[data-lab="Costo tot."]{grid-column:1/4;order:5}
   .fc-riga>span[data-lab="Scarto %"] input{max-width:90px}
   .fc-riga .fc-link{align-self:flex-start}

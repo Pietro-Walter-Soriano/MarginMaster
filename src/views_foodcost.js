@@ -9,8 +9,10 @@
  * MOLTIPLICATORE · PREZZO VENDITA · PREZZO NETTO · FOOD COST %.
  *
  * GLI STESSI CONTI DEL FOGLIO, con gli stessi nomi (rifatti sulla Margherita del foglio):
- *   costo ingrediente = costo al kg × grammi lordi / 1000                       7,10 × 0,11 = 0,78
- *   grammi lordi      = grammi netti × (1 + scarto%)   (lo scarto e' sul netto, D-149)
+ *   costo ingrediente = costo unitario × lordo (in kg, l o pezzi)               7,10 × 0,11 = 0,78
+ *   lordo             = netto × (1 + scarto%)   (lo scarto e' sul netto, D-149)
+ * L'UNITA' DELLA QUANTITA' SEGUE LA FATTURA (D-187): prodotto al kg → g o kg; al litro → ml, cl o l; a pezzi, cartoni,
+ * confezioni (PZ, CT, CF…) → quel conteggio. Mai «100 g» d'olio.
  *   costo ricetta     = somma degli ingredienti                                 1,70
  *   prezzo netto      = prezzo vendita / (1 + IVA), IVA 10% di default          7 / 1,10 = 6,36
  *   moltiplicatore    = prezzo vendita / costo ricetta                          7 / 1,70 = 4,13
@@ -93,17 +95,28 @@ const gTxt = g => M.num(g, Math.abs(g - Math.round(g)) < 0.05 ? 0 : 1) + " g";
 const umTxt = um => ({ KG: "kg", LT: "l", PORZ: "porzione" }[um] || String(um || "").toLowerCase());
 const eurU = (p, um) => (p == null ? "—" : M.eur(p, p < 1 ? 3 : 2) + "/" + esc(umTxt(um)));
 
-/* ------------------------------------------------------------------ unita' (D-119) */
-/* LA QUANTITA' SI SCRIVE SEMPRE IN GRAMMI. Walter, 12/10: «la quantita' nel food cost sara' sempre
-   espressa in g (la base di ogni unita' e' il kg, tranne alcuni casi che fixeremo, quindi si ricava da
-   li')». E' la colonna «GRAMMI PER PORZIONE» del foglio: costo = costo al kg × grammi / 1000. Il cibo e'
-   gia' in KG col peso letto nella descrizione (D-114). I casi che il kg non copre ancora:
-    · comprato a LITRI (olio, latte, vino): 1 l contato come 1 kg, e la riga lo scrive;
-    · comprato a PEZZI o CARTONI senza peso: a grammi il costo non si fa, la riga lo dice e non conta.
-   Le distinte salvate con D-118, che ammetteva anche kg, ml, cl e l, si rileggono riportate a grammi. */
+/* ------------------------------------------------------------------ unita' (D-119, D-187) */
+/* L'UNITA' DELLA QUANTITA' SEGUE QUELLA DELLA FATTURA (D-187, Walter 26/10: «usare litri o kg in base a come e' presente in
+   fattura, automatizzando il processo, senza rischiare OLIO 100 g»; «stesso discorso per quello che viene comprato a PZ, CF»).
+   Prima (D-119) la quantita' era sempre in grammi: l'olio a litri si contava «1 l come 1 kg» e i prodotti a pezzi non si
+   potevano usare. Ora ogni riga ha la sua famiglia, scelta dal prezzo (`um`):
+    · KG → la quantita' si scrive in g (di base) o kg;
+    · LT → in ml (di base), cl o l;
+    · tutto il resto (PZ, CT, CF, NR…, e le porzioni di un'altra distinta) → in quel conteggio: pz, ct, cf…
+   La base la sceglie il programma da solo scegliendo il prodotto; il menu accanto alla quantita' cambia solo il modo di
+   scriverla. Una quantita' in un'unita' che col prezzo non c'entra (g su un prezzo a pezzi) non conta e lo dice, mai in silenzio.
+   Le distinte salvate prima (tutto in grammi) valgono uguali: 1 ml = 1 g, come sempre, e si riaprono in ml se il prezzo e' al litro. */
 const G_DI = { g: 1, kg: 1000, ml: 1, cl: 10, l: 1000 };          // grammi in un'unita' (1 ml = 1 g)
 const aGrammi = (q, u) => (q == null ? null : !u ? q : G_DI[u] != null ? q * G_DI[u] : null);
-const A_PESO = um => um === "KG" || um === "LT";                     // prezzi che si contano a grammi
+const A_PESO = um => um === "KG" || um === "LT";                     // prezzi al peso o al volume
+const famUm = um => (A_PESO(um) ? um : "N");                         // KG | LT | N (a conteggio)
+const contaTxt = um => (um === "PORZ" ? "porz" : String(um || "").toLowerCase());   // l'unita' di conteggio: pz, ct, cf…
+const uDefault = um => (um === "KG" ? "g" : um === "LT" ? "ml" : contaTxt(um));
+const unitaQ = um => (um === "KG" ? ["g", "kg"] : um === "LT" ? ["ml", "cl", "l"] : [contaTxt(um)]);
+/* quanti grammi (peso/volume) o 1 (conteggio) vale un'unita' di quantita' per questo prezzo; null = non c'entra */
+const fattoreQ = (u, um) => (A_PESO(um) ? (unitaQ(um).indexOf(u) >= 0 ? G_DI[u] : null) : (u === contaTxt(um) ? 1 : null));
+/* una quantita' a schermo: «110 g», «0,5 kg», «2 pz» */
+const qTxt = (v, u) => M.nfmt(v, 0, u === "kg" || u === "l" ? 3 : 1) + " " + u;
 const RESE = [["PORZ", "porzione", "porzioni"], ["KG", "kg", "kg"], ["LT", "litro", "litri"]];
 const resaTxt = (n, um) => { const r = RESE.find(x => x[0] === um) || RESE[0]; return inCampo(n) + " " + (n === 1 ? r[1] : r[2]); };
 
@@ -251,10 +264,17 @@ function inEditor(d) {
     resa_um: d.resa_um || "PORZ", modificato: d.modificato || null, modificato_da: d.modificato_da || null,
     archiviata: d.archiviata || null, archiviata_da: d.archiviata_da || null,
     righe: (d.righe || []).map(r => {
-      /* in grammi anche cio' che era scritto in kg o in ml (D-118); pezzi e porzioni restano, e la riga
-         chiede di riscriverli */
-      const g = aGrammi(r.q, r.u);
-      return Object.assign({}, r, { q: inCampo(g != null ? g : r.q), u: g != null || !r.u ? "g" : r.u,
+      /* l'unita' della quantita' e' della famiglia del prezzo (D-187): g/kg al kg, ml/cl/l al litro, il conteggio altrimenti.
+         Una quantita' scritta in un'altra unita' di peso o volume (D-118/D-119: tutto in grammi) si porta a quella di base,
+         stesso numero di sempre (1 ml = 1 g); un conteggio senza il suo prezzo al pezzo resta com'e' e la riga lo segnala */
+      let um = r.um;
+      if (r.t === "dis") { const dd = lista().find(x => x.id === r.id); um = dd ? umResa(dd) : "KG"; }
+      let q = r.q, u = r.u;
+      if (A_PESO(um) && (!u || unitaQ(um).indexOf(u) < 0)) {
+        const g = aGrammi(q, u);
+        if (g != null) { q = g; u = uDefault(um); }
+      }
+      return Object.assign({}, r, { q: inCampo(q), u: u || uDefault(um),
         scarto: r.scarto ? inCampo(r.scarto) : "", p: r.t === "man" || (r.t === "acq" && r.p != null) ? inCampo(r.p) : undefined });
     }) };
 }
@@ -387,23 +407,20 @@ function costoRiga(rg, visti, al) {
       else if (d.archiviata) o.avviso = "la distinta «" + d.nome + "» è in archivio: il suo costo conta lo stesso";
     }
   }
-  const g = aGrammi(numIt(rg.q), rg.u), sc = numIt(rg.scarto) || 0;
-  if (!o.problema && numIt(rg.q) == null) o.problema = "mancano i grammi";
-  if (!o.problema && g == null) o.problema = "quantità scritta in " + rg.u + ": riscrivila in grammi";
-  if (!o.problema && !A_PESO(o.um)) o.problema = o.um === "PORZ"
-    ? "è una ricetta per porzioni: per usarla a grammi va scritta «Ricetta per 1 kg»"
-    : rg.t === "man" ? "costo al pezzo: scrivi il costo al kg"
-    : "si compra a " + umTxt(o.um) + " senza peso: a grammi non si conta ancora";
+  /* LA QUANTITA' E L'UNITA' DEL PREZZO (D-187): al kg si conta a g o kg, al litro a ml, cl o l, il resto a conteggio (pz, ct, cf…).
+     `lordo` e `netto` restano nell'unita' scritta (`uq`); `gu` = grammi per unita' (peso/volume), 1 per il conteggio. */
+  const sc = numIt(rg.scarto) || 0, uq = rg.u || uDefault(o.um), gu = fattoreQ(uq, o.um), qn = numIt(rg.q);
+  o.uq = uq; o.gu = gu;
+  if (!o.problema && qn == null) o.problema = "manca la quantità";
+  if (!o.problema && gu == null) o.problema = "quantità in " + uq + ", ma il costo è al " + umTxt(o.um) + ": scegli " + unitaQ(o.um).join(" o ");
   if (!o.problema && (sc < 0 || sc >= 100)) o.problema = "lo scarto va da 0 a 99%";
-  /* GRAMMI LORDI (D-123, rivisto in D-149). I grammi scritti sono quelli che vanno nel piatto (netti); lo
-     scarto e' una percentuale SUL NETTO e si aggiunge: lordo = netto × (1 + scarto%). Walter, 19/10: «quando
-     modifico lo scarto, il lordo fa netto + scarto in % sul netto»: 100 g di mozzarella con lo scarto del
-     10% sono 110 g presi dal magazzino, 10 g di scarto. Prima era netto / (1 − scarto%), la formula del foglio
-     Excel (111,1 g): un foglio importato con scarto torna ora un poco sotto il suo totale, e l'anteprima lo dice. */
-  if (g != null && sc >= 0 && sc < 100) { o.netto = g; o.lordo = g * (1 + sc / 100); }
-  if (!o.problema) o.costo = o.p * o.lordo / 1000;
-  /* a litri: 1 l contato come 1 kg (D-119), scritto accanto al prezzo */
-  o.litri = o.um === "LT";
+  /* LORDO (D-123, rivisto in D-149). La quantita' scritta e' quella che va nel piatto (netta); lo scarto e' una percentuale
+     SUL NETTO e si aggiunge: lordo = netto × (1 + scarto%). Walter, 19/10: «quando modifico lo scarto, il lordo fa netto +
+     scarto in % sul netto»: 100 g di mozzarella con lo scarto del 10% sono 110 g presi dal magazzino, 10 g di scarto.
+     Prima era netto / (1 − scarto%), la formula del foglio Excel (111,1 g): un foglio importato con scarto torna ora un poco
+     sotto il suo totale, e l'anteprima lo dice. */
+  if (qn != null && gu != null && sc >= 0 && sc < 100) { o.netto = qn; o.lordo = qn * (1 + sc / 100); }
+  if (!o.problema) o.costo = A_PESO(o.um) ? o.p * (o.lordo * gu) / 1000 : o.p * o.lordo;
   return o;
 }
 /* La distinta intera: i conti del foglio. `unita` = costo di una porzione (o di un kg, di un litro). */
@@ -864,7 +881,7 @@ function dipingi() {
 /* ------------------------------------------------------------------ elenco */
 function htmlElenco() {
   const R = S.srv, dd = attive();
-  let h = "<div class='sd'>Il costo di ogni piatto dalla sua distinta, con i conti del tuo foglio: costo al kg × grammi, "
+  let h = "<div class='sd'>Il costo di ogni piatto dalla sua distinta, con i conti del tuo foglio: costo unitario × quantità, "
     + "più lo scarto sul netto. I prodotti presi dalle fatture usano <b>l'ultimo prezzo pagato</b>, che puoi correggere a mano; "
     + "il periodo in alto serve solo per i <b>rincari</b> e l'andamento.</div>";
   if (!R.pronto) h += "<div class='note'>Il salvataggio delle distinte si attiva con l'aggiornamento del database. "
@@ -881,7 +898,7 @@ function htmlElenco() {
       + "<span>Carichi il file (o incolli le celle) e ogni ricetta diventa una distinta: INGREDIENTI, COSTO / KG O PEZZO, "
       + "SCARTO %, GRAMMI PER PORZIONE e PREZZO VENDITA, come nel foglio.</span></button>"
       + "<button type='button' class='card fc-via' data-fc='nuova'><b>Crea una distinta qui</b>"
-      + "<span>Scrivi il nome del piatto, aggiungi i prodotti che compri (prodotto e fornitore) con i grammi: "
+      + "<span>Scrivi il nome del piatto, aggiungi i prodotti che compri (prodotto e fornitore) con la quantità: "
       + "il food cost si calcola mentre scrivi.</span></button></div>") + "<div id='fc-archivio'></div>";
   }
 
@@ -915,7 +932,7 @@ function misuraFisso() {
   const px = f && largo ? f.offsetHeight + "px" : "0px";
   if (document.documentElement.style.getPropertyValue("--fc-barra-h") !== px) document.documentElement.style.setProperty("--fc-barra-h", px);
 }
-/* Una distinta da completare: senza ingredienti, o con un ingrediente senza costo o senza grammi (D-185: la lista si apre da qui) */
+/* Una distinta da completare: senza ingredienti, o con un ingrediente senza costo o senza quantità (D-185: la lista si apre da qui) */
 const daCompletare = x => x.c.incompleta || !x.d.righe.length;
 /* Il riquadro «Da completare» (D-185): cliccabile. Con qualcosa da fare e' un tasto che filtra l'elenco sulle sole distinte con un
    problema e dice, per ognuna, quale ingrediente e perche'; senza, e' un riquadro come gli altri. */
@@ -924,7 +941,7 @@ function cardDaCompletare(n) {
   const on = S.solo === "completare";
   return "<button type='button' class='card kpi fc-bench fc-completa" + (on ? " fc-completa-on" : "") + "' data-fc='solo-completare' aria-pressed='" + (on ? "true" : "false") + "'"
     + " title='" + (on ? "Torna a tutte le distinte" : "Mostra solo le distinte da completare e dove sono i problemi") + "'>"
-    + "<div class='lab'>Da completare</div><div class='val'>" + M.num(n) + "</div><div class='dl'><span class='dn'>manca un costo o i grammi</span> · "
+    + "<div class='lab'>Da completare</div><div class='val'>" + M.num(n) + "</div><div class='dl'><span class='dn'>manca un costo o la quantità</span> · "
     + "<span class='fc-link-t'>" + (on ? "clic per tornare a tutte" : "clic per vedere dove") + "</span></div></button>";
 }
 /* La barra di ricerca e dei pulsanti dell'elenco: ferma in alto con i riquadri (D-185) */
@@ -1075,7 +1092,7 @@ function dipingiLista() {
     for (const { d, c } of ordina(g.rr)) {
       corpo += "<tr data-fc='apri' data-id='" + d.id + "' class='fc-apri' tabindex='0'>"
         + "<td data-lab='Distinta'><b>" + esc(d.nome) + "</b>"
-        + (c.incompleta || !d.righe.length ? " <span class='pill m' title='" + esc(c.problemi ? c.problemi + " ingredienti senza costo o grammi" : "da completare") + "'>da completare</span>" : "")
+        + (c.incompleta || !d.righe.length ? " <span class='pill m' title='" + esc(c.problemi ? c.problemi + " ingredienti senza costo o quantità" : "da completare") + "'>da completare</span>" : "")
         + (soloC ? problemiDi(d, c) : "")
         + "<span class='fc-sub'>" + M.num(d.righe.length) + (d.righe.length === 1 ? " ingrediente" : " ingredienti")
         + (d.resa !== 1 || d.resa_um !== "PORZ" ? " · ricetta per " + esc(resaTxt(d.resa, d.resa_um)) : "") + "</span></td>"
@@ -1212,10 +1229,10 @@ function phCerca() {
   return rg ? "Sostituisci «" + (rg.nome || rg.desc || "") + "»: cerca prodotto o fornitore…"
     : "+ Aggiungi ingrediente: cerca fra i prodotti arrivati negli ultimi 30 giorni (nome o fornitore)…";
 }
-/* L'etichetta della quantita', come la colonna del foglio: «Grammi per porzione». */
+/* L'etichetta della quantita' (D-187: non piu' «grammi»: l'unita' e' quella di ogni riga): «Netto per porzione». */
 function etichettaQ() {
   const ed = S.ed, resa = numIt(ed.resa) || 1;
-  return ed.resa_um === "PORZ" && resa === 1 ? "Grammi netti per porzione" : "Grammi netti per " + resaTxt(resa, ed.resa_um);
+  return ed.resa_um === "PORZ" && resa === 1 ? "Netto per porzione" : "Netto per " + resaTxt(resa, ed.resa_um);
 }
 
 function dipingiRighe() {
@@ -1223,11 +1240,11 @@ function dipingiRighe() {
   if (!box || !ed) return;
   if (!ed.righe.length) {
     box.innerHTML = "<div class='sd fc-vuoto'>Nessun ingrediente. Cerca qui sotto un prodotto che compri (per esempio «mozzarella»): "
-      + "lo scegli col suo fornitore, scrivi i grammi e il costo si calcola.</div>";
+      + "lo scegli col suo fornitore, scrivi la quantità (l'unità segue la fattura: g, ml, pezzi…) e il costo si calcola.</div>";
     return;
   }
-  box.innerHTML = "<div class='fc-riga fc-th'><span>Ingrediente</span><span>Costo / kg</span><span>Scarto %</span>"
-    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span title='Netti + scarto % sul netto: il peso che esce dal magazzino'>Grammi lordi</span>"
+  box.innerHTML = "<div class='fc-riga fc-th'><span>Ingrediente</span><span>Costo unitario</span><span>Scarto %</span>"
+    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span title='Netto + scarto % sul netto: la quantità che esce dal magazzino'>Lordo</span>"
     + "<span>Costo tot.</span><span></span></div>"
     + ed.righe.map((rg, i) => rigaHtml(rg, i)).join("")
     + "<div class='fc-riga fc-tot'><span>Costo ricetta</span><span></span><span></span><span></span><span id='fc-tot-l'></span><span id='fc-tot'></span><span></span></div>";
@@ -1235,8 +1252,7 @@ function dipingiRighe() {
 function rigaHtml(rg, i) {
   const c = costoRiga(rg, new Set(S.ed.id ? [S.ed.id] : []));
   const um = c.um || rg.um;
-  /* comprato a litri: il prezzo resta quello al litro, contato come al kg (D-119) */
-  const litri = c.litri && c.p != null ? "<span class='fc-sub'>1 l contato come 1 kg</span>" : "";
+  const litri = "";      // D-187: al litro si scrive in ml, cl o l: niente piu' «1 l contato come 1 kg»
   const da = " data-r='" + i + "'";
   let nome, prezzo;
   if (rg.t === "acq") {
@@ -1247,17 +1263,20 @@ function rigaHtml(rg, i) {
     if (rg.p !== undefined) {
       /* prezzo scritto a mano (D-149): quello della fattura resta accanto, per confronto */
       prezzo = "<span class='fc-in2'><input type='text' data-fc-in='p'" + da + " inputmode='decimal' placeholder='0,00' value='" + esc(rg.p) + "'>"
-        + "<span class='fc-u'>€/" + (rg.um === "LT" ? "l" : "kg") + "</span></span>"
+        + "<span class='fc-u'>€/" + esc(umTxt(rg.um)) + "</span></span>"
         + "<span class='fc-sub'>prezzo scritto a mano" + (c.pAuto != null ? " · ultima fattura " + eurU(c.pAuto, um) + " del " + fattura : "") + "</span>"
         + "<button type='button' class='fc-link' data-fc='prezzo-auto'" + da + ">torna all’ultima fattura</button>" + litri;
     } else prezzo = c.p == null ? "<span class='fl'>—</span>"
       : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>ultima fattura " + fattura + "</span>" + litri + (c.r && M.pesoNota ? M.pesoNota(c.r) : "")
-        + (A_PESO(rg.um) ? "<button type='button' class='fc-link' data-fc='prezzo-man'" + da + ">modifica prezzo</button>" : "");
+        + "<button type='button' class='fc-link' data-fc='prezzo-man'" + da + ">modifica prezzo</button>";
   } else if (rg.t === "man") {
     nome = "<input type='text' data-fc-in='nome'" + da + " maxlength='200' placeholder='Nome dell’ingrediente' value='" + esc(rg.nome) + "'>"
       + "<span class='fc-sub'>costo scritto a mano</span><span class='fc-sugg' id='fc-s-" + i + "'>" + suggerimento(rg, i) + "</span>";
+    /* l'unita' del prezzo a mano si sceglie: al kg, al litro, al pezzo (D-187); la quantita' la segue */
+    const ums = ["KG", "LT", "PZ"].concat(["KG", "LT", "PZ"].indexOf(rg.um) < 0 ? [rg.um] : []);
     prezzo = "<span class='fc-in2'><input type='text' data-fc-in='p'" + da + " inputmode='decimal' placeholder='0,00' value='" + esc(rg.p) + "'>"
-      + "<span class='fc-u'>€/" + (rg.um === "LT" ? "l" : "kg") + "</span></span>" + litri;
+      + "<select data-fc-in='um'" + da + " aria-label='Unità del costo'>" + ums.map(x => "<option value='" + esc(x) + "'" + (x === rg.um ? " selected" : "") + ">€/"
+        + esc(umTxt(x)) + "</option>").join("") + "</select></span>" + litri;
   } else {
     const d = c.dist;
     nome = "<b>" + esc(d ? d.nome : rg.nome || "Distinta") + "</b><span class='fc-sub'>distinta"
@@ -1265,14 +1284,20 @@ function rigaHtml(rg, i) {
       + (d && d !== S.ed ? "<button type='button' class='fc-link' data-fc='apri-dis' data-id='" + d.id + "'>apri</button>" : "");
     prezzo = c.p == null ? "<span class='fl'>—</span>" : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>dalla distinta</span>" + litri;
   }
+  /* l'unita' della quantita' (D-187): g o kg, ml/cl/l, o il conteggio della fattura. Con una sola scelta e' una scritta; se quella
+     salvata non c'entra col prezzo, il menu parte da «— unità —» e la riga dice cosa fare */
+  const opzQ = unitaQ(um), uC = rg.u || uDefault(um), uOk = opzQ.indexOf(uC) >= 0;
   const qta = "<span class='fc-in2'><input type='text' data-fc-in='q'" + da + " inputmode='decimal' placeholder='0' value='" + esc(rg.q) + "'>"
-    + "<span class='fc-u'>" + esc(rg.u && rg.u !== "g" ? rg.u : "g") + "</span></span>";
+    + (opzQ.length > 1 || !uOk
+      ? "<select data-fc-in='u'" + da + " aria-label='Unità della quantità'>" + (uOk ? "" : "<option value='' selected>— unità —</option>")
+        + opzQ.map(x => "<option value='" + esc(x) + "'" + (x === uC ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>"
+      : "<span class='fc-u'>" + esc(opzQ[0]) + "</span>") + "</span>";
   return "<div class='fc-riga" + (S.cerca.per === i ? " fc-cambio" : "") + "'" + da + ">"
     + "<span class='fc-c-nome' data-lab='Ingrediente'>" + nome + "</span>"
-    + "<span data-lab='Costo / kg'>" + prezzo + "</span>"
+    + "<span data-lab='Costo unitario'>" + prezzo + "</span>"
     + "<span data-lab='Scarto %'><input type='text' data-fc-in='scarto'" + da + " inputmode='decimal' placeholder='0' value='" + esc(rg.scarto) + "'></span>"
-    + "<span data-lab='Grammi netti'>" + qta + "</span>"
-    + "<span data-lab='Grammi lordi' id='fc-l-" + i + "' class='fc-lordo'></span>"
+    + "<span data-lab='Netto'>" + qta + "</span>"
+    + "<span data-lab='Lordo' id='fc-l-" + i + "' class='fc-lordo'></span>"
     + "<span data-lab='Costo tot.' id='fc-c-" + i + "' class='fc-costo'></span>"
     + "<button type='button' class='fc-x' data-fc='togli'" + da + " aria-label='Togli " + esc(rg.nome || rg.desc || "ingrediente") + "' title='Togli'>✕</button>"
     + "</div>";
@@ -1327,14 +1352,16 @@ function dipingiCalcoli() {
         + (x.problema === "manca il costo" ? suggerisciCosto(ed.righe[i], i) : "")
       : "<b>" + eur2(x.costo) + "</b><span class='fc-bar' title='" + M.pct(quota, 0) + " del costo'><i style='width:" + Math.min(100, quota).toFixed(1) + "%'></i></span>"
         + (x.avviso ? "<span class='fc-prob'>" + esc(x.avviso) + "</span>" : ""));
-    /* i grammi lordi (D-123): quello che esce dal magazzino, scarto compreso */
-    set("fc-l-" + i, x.lordo == null ? "<span class='fl'>—</span>" : "<b>" + esc(gTxt(x.lordo)) + "</b>"
-      + (numIt(ed.righe[i].scarto) ? "<span class='fc-sub'>scarto " + esc(gTxt(x.lordo - x.netto)) + "</span>" : ""));
+    /* il lordo (D-123): quello che esce dal magazzino, scarto compreso, nell'unita' della riga (D-187) */
+    set("fc-l-" + i, x.lordo == null ? "<span class='fl'>—</span>" : "<b>" + esc(qTxt(x.lordo, x.uq)) + "</b>"
+      + (numIt(ed.righe[i].scarto) ? "<span class='fc-sub'>scarto " + esc(qTxt(x.lordo - x.netto, x.uq)) + "</span>" : ""));
   });
   set("fc-tot", "<b>" + eur2(c.tot) + "</b>" + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
-  const lordi = c.righe.filter(x => x.lordo != null);
+  /* il peso lordo della ricetta: solo le righe al peso o al volume (1 ml = 1 g); i pezzi non si sommano ai grammi */
+  const lordi = c.righe.filter(x => x.lordo != null && A_PESO(x.um)).map(x => ({ lordo: x.lordo * x.gu }));
+  const aPezzi = c.righe.filter(x => x.lordo != null && !A_PESO(x.um)).length;
   pianificaStorico();
-  set("fc-tot-l", lordi.length ? "<b>" + esc(gTxt(lordi.reduce((s, x) => s + x.lordo, 0))) + "</b><span class='fc-sub'>peso lordo</span>" : "");
+  set("fc-tot-l", lordi.length ? "<b>" + esc(gTxt(lordi.reduce((s, x) => s + x.lordo, 0))) + "</b><span class='fc-sub'>peso lordo" + (aPezzi ? " (esclusi " + M.num(aPezzi) + (aPezzi === 1 ? " ingrediente a conteggio)" : " ingredienti a conteggio)") : "") + "</span>" : "");
 }
 /* IL COSTO CHE MANCA, SUGGERITO DAL GRUPPO (D-121). Walter, 12/10: «se olio in una pizza manca, si vede
    la media di quel nome prodotto (o similari) nel resto del gruppo e si suggerisce il valore, ma di default
@@ -1438,14 +1465,14 @@ function dipingiSug() {
       const c = calcola(x.d);
       h += "<div class='fc-opt" + on + "' role='option' data-opt='" + i + "'><span><b>" + esc(x.d.nome) + "</b>"
         + "<span class='fc-sub'>distinta · ricetta per " + esc(resaTxt(x.d.resa, x.d.resa_um))
-        + (umResa(x.d) === "PORZ" ? " · per porzioni: a grammi va scritta per 1 kg" : "") + "</span></span>"
+        + (umResa(x.d) === "PORZ" ? " · per porzioni: la quantità si conta in porzioni" : "") + "</span></span>"
         + "<span class='fc-opt-p'>" + (c.unita == null ? "—" : eurU(c.unita, umResa(x.d))) + "</span></div>";
     } else if (x.tipo === "acq") {
       const s = x.s, px = prezzoDi(s, s.umUlt);
       h += "<div class='fc-opt" + on + (x.datato ? " fc-datato" : "") + "' role='option' data-opt='" + i + "'><span><b>" + esc(s.desc) + "</b>"
         + "<span class='fc-sub'>" + esc(s.forn) + (s.grp || s.sub ? " · " + esc(s.grp || s.sub) : "")
         + (x.datato ? " · ultimo acquisto " + esc(dIT(s.ultD)) : "")
-        + (A_PESO(s.umUlt) ? "" : " · a " + esc(umTxt(s.umUlt)) + " senza peso: a grammi non si conta ancora") + "</span></span>"
+        + (A_PESO(s.umUlt) ? "" : " · si compra a " + esc(umTxt(s.umUlt)) + ": la quantità si conta in " + esc(contaTxt(s.umUlt))) + "</span></span>"
         + "<span class='fc-opt-p'>" + (px ? eurU(px.p, s.umUlt) + "<span class='fc-sub'>" + esc(dIT(px.d)) + "</span>" : "—") + "</span></div>";
     } else {
       h += "<div class='fc-opt fc-opt-m" + on + "' role='option' data-opt='" + i + "'><span>+ «" + esc(x.nome) + "» con costo scritto a mano</span></div>";
@@ -1474,11 +1501,13 @@ function scegli(x) {
   else if (x.tipo === "dis") nuova = { t: "dis", id: x.d.id, nome: x.d.nome };
   else nuova = { t: "man", nome: x.nome, um: "KG", p: "" };
   const per = S.cerca.per;
-  /* i grammi restano grammi qualunque sia il prodotto scelto (D-119) */
-  nuova.u = "g";
+  /* l'unita' della quantita' la sceglie il programma dal prodotto (D-187): g al kg, ml al litro, il conteggio della fattura a
+     pezzi, cartoni, confezioni; una distinta per porzioni si conta in porzioni */
+  nuova.u = uDefault(nuova.t === "dis" ? umResa(x.d) : nuova.um);
   if (per != null && ed.righe[per]) {
     const vecchia = ed.righe[per];
-    nuova.q = vecchia.u && vecchia.u !== "g" ? "" : vecchia.q; nuova.scarto = vecchia.scarto;
+    /* sostituendo un prodotto la quantita' resta solo se l'unita' e' la stessa: 100 g d'olio non diventano 100 ml di altro */
+    nuova.q = vecchia.u === nuova.u ? vecchia.q : ""; nuova.scarto = vecchia.scarto;
     if (vecchia.nome && x.tipo === "acq") nuova.nome = vecchia.nome;
     ed.righe[per] = nuova;
   } else {
@@ -1644,7 +1673,7 @@ function aggancia(root) {
       /* il suggerimento del gruppo diventa il costo della riga solo qui, col clic (D-121) */
       const rg = ed.righe[i];
       rg.p = inCampo(Number(b.dataset.p));
-      if (rg.um === "PZ") rg.um = "KG";
+      if (rg.um !== "KG") { rg.um = "KG"; if (unitaQ(rg.um).indexOf(rg.u) < 0) rg.u = uDefault(rg.um); dipingiRighe(); }      // il suggerimento e' al kg
       const inp = document.querySelector("[data-fc-in='p'][data-r='" + i + "']");
       if (inp) inp.value = rg.p;
       dipingiCalcoli();
@@ -1747,8 +1776,6 @@ function aggancia(root) {
     const campo = t.dataset && t.dataset.fcIn, i = Number(t.dataset && t.dataset.r);
     if (!campo || !ed.righe[i] || t.tagName === "SELECT") return;
     ed.righe[i][campo] = t.value;
-    if (campo === "q" && ed.righe[i].u !== "g") { ed.righe[i].u = "g"; const u = t.parentNode.querySelector(".fc-u"); if (u) u.textContent = "g"; }
-    if (campo === "p" && ed.righe[i].um === "PZ") { ed.righe[i].um = "KG"; const u = t.parentNode.querySelector(".fc-u"); if (u) u.textContent = "€/kg"; }
     dipingiCalcoli();
     if (campo === "nome") {
       clearTimeout(T_SUGG);
@@ -1774,6 +1801,14 @@ function aggancia(root) {
     const campo = t.dataset && t.dataset.fcIn, i = Number(t.dataset && t.dataset.r);
     if (!campo || !ed.righe[i]) return;
     if (campo === "nome") cambiato(true);
+    /* D-187: l'unita' della quantita' (g/kg, ml/cl/l, conteggio) e quella del costo di una riga a mano (€/kg, €/l, €/pz) */
+    else if (campo === "u" && t.value) { ed.righe[i].u = t.value; dipingiRighe(); dipingiCalcoli(); cambiato(true); }
+    else if (campo === "um" && t.value) {
+      const r = ed.righe[i];
+      r.um = t.value;
+      if (unitaQ(r.um).indexOf(r.u) < 0) r.u = uDefault(r.um);     // cambia la famiglia: la quantita' riparte dall'unita' di base
+      dipingiRighe(); dipingiCalcoli(); cambiato(true);
+    }
   });
 }
 
@@ -2221,5 +2256,5 @@ function importa() {
 }
 
 /* per le prove (check_foodcost.js): i conti e la lettura del foglio, senza passare dallo schermo */
-V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, daCompletare, problemiDi, stato: () => S };
+V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, daCompletare, problemiDi, unitaQ, uDefault, contaTxt, stato: () => S };
 })();
