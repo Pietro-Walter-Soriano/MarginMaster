@@ -497,8 +497,8 @@ async function provaVista(DB) {
   const r0 = $(".fc-riga[data-r='0']");
   /* D-187: la mozzarella si compra al kg, la quantita' e' in g ma si puo' scrivere anche in kg (menu g/kg) */
   const selQ = r0 && r0.querySelector("select[data-fc-in='u']");
-  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && selQ && [...selQ.options].map(o => o.value).join() === "g,kg,ml,cl,l" && selQ.value === "g"
-    && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità in g di default (si compra al kg), il menu offre sempre tutte le unità (g, kg, ml, cl, lt), il cursore lì");
+  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && selQ && [...selQ.options].map(o => o.value).join() === "g,kg,ml,cl,l,pz" && selQ.value === "g"
+    && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità in g di default (si compra al kg), il menu offre sempre tutte le unità: g, kg, ml, cl, lt e anche quelle delle fatture (pz), il cursore lì");
   ok(txt($("#fc-th-q")) === "Netto per porzione" && /Costo unitario/.test(txt($(".fc-th"))) && /Lordo/.test(txt($(".fc-th"))) && !/Grammi/.test(txt($(".fc-th"))),
     "le colonne: «Costo unitario», «Netto per porzione», «Lordo» (non più «Grammi»)");
   const pxM = (() => { const b = mozz.px[mozz.umUlt]; const r = M.rigaMediana(b.righe); return r.totale / r.qty; })();
@@ -518,7 +518,7 @@ async function provaVista(DB) {
   const olio = F.stato().ed.righe[1];
   const rO = $(".fc-riga[data-r='1']"), selO = rO && rO.querySelector("select[data-fc-in='u']");
   ok(olio && olio.t === "acq" && F.canUm(olio.um) === "LT" && olio.u === "l" && selO && selO.value === "l" && txt(selO.options[selO.selectedIndex]) === "lt"
-    && [...selO.options].map(o => o.value).join() === "l,cl,ml,g,kg", "D-188 · l'olio si compra a litri: la quantità è in lt di default, e il menu offre tutte le unità (lt, cl, ml, g, kg)");
+    && [...selO.options].map(o => o.value).join() === "l,cl,ml,g,kg,pz", "D-188 · l'olio si compra a litri: la quantità è in lt di default, e il menu offre tutte le unità (lt, cl, ml, g, kg + pz delle fatture)");
   scrivi($("[data-fc-in='q'][data-r='1']"), "0,5");
   const pxO = F.calcola(F.stato().ed).righe[1];
   ok(vicino(pxO.costo, pxO.p * 0.5, 1e-12) && /0,5 lt/.test(txt($("#fc-l-1"))), "0,5 lt d'olio = prezzo al litro × 0,5, e il lordo dice «0,5 lt»");
@@ -549,12 +549,20 @@ async function provaVista(DB) {
     "«LT.», «Litri», «lt» sono litri, «KGM», «Kg» chili; «CARTONI» resta un conteggio");
   const rLt = F.calcola({ righe: [{ t: "man", nome: "OLIO", um: "LT.", p: 8, q: "100", u: "ml" }], resa: 1, resa_um: "PORZ" }).righe[0];
   ok(rLt.costo != null && vicino(rLt.costo, 8 * 0.1, 1e-12), "un prezzo scritto «LT.» (fattura) si legge come litri: 100 ml = 0,1 lt = 0,80 €");
-  ok(F.unitaQ("LT").join() === "l,cl,ml,g,kg" && F.unitaQ("KG").join() === "g,kg,ml,cl,l" && F.unitaQ("PZ").join() === "pz,g,kg,ml,cl,l" && F.unitaQ("CARTONI")[0] === "cartoni"
+  ok(F.unitaQ("LT").join() === "l,cl,ml,g,kg,pz" && F.unitaQ("KG").join() === "g,kg,ml,cl,l,pz" && F.unitaQ("PZ").join() === "pz,g,kg,ml,cl,l" && F.unitaQ("CARTONI")[0] === "cartoni"
     && F.uDefault("KG") === "g" && F.uDefault("LT") === "l" && F.uDefault("CF") === "cf" && F.uDefault("LT.") === "l",
     "le unità: al kg g per prime, al litro lt per prime, a conteggio quella della fattura per prima; sempre tutte le altre dopo");
+  /* D-189: nel menu ci sono TUTTE le unita' che compaiono nelle fatture, qualunque sia il prodotto */
+  const uf = F.unitaFatture().map(x => x.u);
+  ok(uf.indexOf("pz") >= 0 && uf.every(x => !/^(g|kg|ml|cl|l|lt)$/.test(x)), "le unità delle fatture (oltre a peso e volume) sono raccolte: " + uf.join(", "));
+  ok(uf.every(x => F.unitaQ("KG").indexOf(x) >= 0 && F.unitaQ("LT").indexOf(x) >= 0 && F.unitaQ("PZ").indexOf(x) >= 0),
+    "…e compaiono nel menu di ogni riga: kg, lt e pz le vedono tutte");
+  const rFt = $(".fc-riga[data-r='0'] select[data-fc-in='u']");
+  ok(uf.every(x => [...rFt.options].some(o => o.value === x)) && ["g", "kg", "ml", "cl", "l"].every(x => [...rFt.options].some(o => o.value === x)),
+    "…nel menu della mozzarella ci sono g, kg, ml, cl, lt e le altre delle fatture (" + [...rFt.options].map(o => o.textContent).join(", ") + ")");
   /* un conteggio (cartoni) contato in g non si converte senza sapere quanto pesa: non si calcola e lo dice, mai in silenzio */
   const errG = F.calcola({ righe: [{ t: "man", nome: "SCATOLE", um: "CT", p: 0.9, q: "100", u: "g" }], resa: 1, resa_um: "PORZ" }).righe[0];
-  ok(errG.costo === null && /quantità in g, ma il costo è a ct: per contarlo così serve sapere quanto pesa un ct/.test(errG.problema),
+  ok(errG.costo === null && /quantità in g, ma il costo è a ct: per contarlo così serve sapere quanto pesa o contiene un ct/.test(errG.problema) && errG.convProblema === true,
     "un cartone contato in g NON si calcola e dice cosa fare: " + errG.problema);
   /* un prodotto comprato a pezzi: D-187 la quantita' si conta in quel conteggio (pz, ct, cf…), non in grammi */
   const pz = F.cercaProdotti("primitivo", 1)[0];

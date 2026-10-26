@@ -3386,3 +3386,9 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Walter, 26/10: «devi darmi possibilità di cambiare e selezionare sempre l'unità che voglio, dando di default quella più logica e sensata (g per il cibo, lt per olio)».
 **Alternativa scartata.** Convertire un cartone in grammi con un peso inventato: il peso lo sa chi guarda la fattura, e va scritto in Articoli, non indovinato qui.
 **Rilascio.** Solo vista, deploy diretto. `check_foodcost` 262.
+
+## D-189 — Food cost: nel menu dell'unità ci sono TUTTE le unità delle fatture (26/10/2026)
+**Decisione.** Il menu dell'unità della quantità di ogni ingrediente elenca, oltre a g, kg, ml, cl, lt, **tutte le unità che compaiono davvero nelle righe delle fatture** (PZ, CF, CT, NR, BT, LT., e qualunque altra), qualunque sia il prodotto: prima l'unità logica del prodotto (g al kg, lt al litro, il conteggio della fattura a pezzi), poi peso e volume, poi le altre dalla più usata (`unitaFatture()`, raccolte in `indice()` da `umConv`/`unita` di ogni riga, con «LT.»/«KG»/«KGM» ricondotte a litri e chili). Lo stesso elenco vale per il menu dell'unità del costo di una riga a mano (€/kg, €/lt, €/pz…). Scegliere un'unità di conteggio per un prodotto di un'altra famiglia, o peso su un conteggio, **non si converte da solo**: la riga non si calcola e dice «per contarlo così serve sapere quanto pesa o contiene un … (si indica in Articoli)», con il tasto «apri l'articolo e indica quanto pesa» (⚖️ Scegli unità e quantità, D-181/D-182). Peso su volume resta 1 ml = 1 g, dichiarato sulla riga.
+**Perché.** Walter, 26/10: «devi rendere sempre visibili TUTTE le unità di misura che ci sono tra le fatture, che siano kg, g, lt, ml, PZ, CF, CT».
+**Alternativa scartata.** Tradurre PZ/CF/CT in grammi con un peso supposto: il peso di una confezione lo sa chi guarda la fattura (Articoli), non il programma.
+**Rilascio.** Solo vista, deploy diretto. `check_foodcost` 265.

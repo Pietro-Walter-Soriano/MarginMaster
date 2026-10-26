@@ -118,12 +118,24 @@ const contaTxt = um => (um === "PORZ" ? "porz" : String(um == null ? "" : um).re
 /* L'unita' proposta da sola, la piu' logica per il prodotto (D-188): g per il cibo al kg, lt per l'olio e i liquidi, il conteggio
    della fattura per pezzi, cartoni, confezioni. */
 const uDefault = um => (canUm(um) === "KG" ? "g" : canUm(um) === "LT" ? "l" : contaTxt(um));
-/* …ma il menu le offre SEMPRE tutte (D-188, Walter 26/10: «possibilita' di cambiare e selezionare sempre l'unita' che voglio»):
-   quella logica per prima. Contare un peso in volume (o il contrario) vale 1 ml = 1 g, come sempre, e la riga lo dice; un
-   conteggio (cartoni) in g o ml non si puo' convertire senza sapere quanto pesa un cartone, e la riga lo dice. */
+/* …ma il menu le offre SEMPRE tutte (D-188, Walter 26/10: «possibilita' di cambiare e selezionare sempre l'unita' che voglio»), e dal
+   D-189 anche TUTTE quelle che compaiono davvero nelle fatture (kg, g, lt, ml, PZ, CF, CT, NR, BT…): prima quella logica per il
+   prodotto, poi g/kg/ml/cl/lt, poi le altre delle fatture dalla piu' usata. Contare un peso in volume (o il contrario) vale
+   1 ml = 1 g, e la riga lo dice; un conteggio in peso (e un conteggio in un altro conteggio) non si converte senza sapere quanto
+   pesa o quanti ne contiene, e la riga lo dice con un tasto che apre l'articolo. */
 const UNITA_PESO = ["g", "kg", "ml", "cl", "l"];
-const unitaQ = um => (canUm(um) === "KG" ? ["g", "kg", "ml", "cl", "l"] : canUm(um) === "LT" ? ["l", "cl", "ml", "g", "kg"]
-  : [contaTxt(um)].concat(UNITA_PESO));
+const _PESOVOL = /^(g|gr|grm|grammi|grammo|hg|etto|etti|ml|cl|dl|hl|l|lt|ltr|litri|litro|kg|kgm|kgs|kgr|kilo|kili|chilo|chili|kilogrammi|kilogrammo|chilogrammi|k)$/;
+/* le unita' usate dalle righe delle fatture oltre a peso e volume, dalla piu' frequente: [{ u: «pz», um: «PZ» }] (si ricorda in `indice()`) */
+function unitaFatture() {
+  const m = indice().unita;
+  return [...m.values()].sort((x, y) => y.n - x.n || x.u.localeCompare(y.u, "it"));
+}
+const unitaQ = um => {
+  const logica = canUm(um) === "KG" ? ["g", "kg", "ml", "cl", "l"] : canUm(um) === "LT" ? ["l", "cl", "ml", "g", "kg"] : [contaTxt(um)].concat(UNITA_PESO);
+  const out = logica.slice();
+  for (const x of unitaFatture()) if (out.indexOf(x.u) < 0) out.push(x.u);
+  return out;
+};
 const uTxt = u => (u === "l" ? "lt" : u);                                            // a schermo «lt», nel dato «l» (come D-118)
 const famU = u => (u === "g" || u === "kg" ? "KG" : u === "ml" || u === "cl" || u === "l" ? "LT" : "N");
 /* quanti grammi (peso/volume) o 1 (conteggio) vale un'unita' di quantita' per questo prezzo; null = non si converte */
@@ -155,8 +167,17 @@ function chiaveProd(forn, desc) {
 let IDX = null;
 function indice() {
   if (IDX) return IDX;
-  const per = new Map();
+  const per = new Map(), unita = new Map();
   for (const r of M.righeIn({ from: "0000-01-01", to: "9999-12-31" })) {
+    /* TUTTE le unita' delle fatture, qualunque sia il prodotto (D-189): peso e volume sono gia' nel menu, restano le altre (pz, cf, ct…) */
+    const um0 = M.umNorm(r.umConv !== undefined ? r.umConv : r.unita);
+    if (um0 !== M.UM_ND && um0) {
+      const u0 = contaTxt(um0), c0 = canUm(um0);
+      if (c0 !== "KG" && c0 !== "LT" && !_PESOVOL.test(u0) && u0) {
+        const e = unita.get(u0);
+        if (e) e.n++; else unita.set(u0, { u: u0, um: um0, n: 1 });
+      }
+    }
     const desc = r.descrizione || r.prodotto;
     if (!desc || !r.fornitore) continue;
     const macro = M.macroDiCat(r.categoria);
@@ -190,7 +211,7 @@ function indice() {
     s._d = piega(s.desc);
     voci.push(s);
   }
-  IDX = { per, voci };
+  IDX = { per, voci, unita };
   return IDX;
 }
 const prezzoGiorno = righe => { const r = M.rigaMediana(righe); return r.totale / r.qty; };
@@ -424,8 +445,15 @@ function costoRiga(rg, visti, al) {
   const sc = numIt(rg.scarto) || 0, uq = rg.u || uDefault(o.um), gu = fattoreQ(uq, o.um), qn = numIt(rg.q);
   o.uq = uq; o.gu = gu;
   if (!o.problema && qn == null) o.problema = "manca la quantità";
-  if (!o.problema && gu == null) o.problema = "quantità in " + uTxt(uq) + ", ma il costo è a " + umTxt(o.um) + ": per contarlo così serve sapere quanto pesa un "
-    + umTxt(o.um) + " (si indica in Articoli) oppure scrivi la quantità in " + contaTxt(o.um);
+  if (!o.problema && gu == null) {
+    /* D-189: ogni unita' delle fatture si puo' scegliere, ma pz, cf, ct… non si convertono in peso (o fra loro) senza sapere quanto
+       pesa o quanti ne contiene uno: lo dice, non lo indovina. Si indica nella scheda dell'articolo. */
+    o.convProblema = true;
+    const logica = A_PESO(o.um) ? (canUm(o.um) === "KG" ? "g, kg, ml, cl o lt" : "lt, cl, ml, g o kg") : contaTxt(o.um);
+    o.problema = "quantità in " + uTxt(uq) + ", ma il costo è " + (A_PESO(o.um) ? "al " : "a ") + umTxt(o.um) + ": per contarlo così serve sapere "
+      + (A_PESO(o.um) ? "quanto pesa (o contiene) un " + uTxt(uq) : "quanto pesa o contiene un " + umTxt(o.um) + " (o quanti " + uTxt(uq) + " sono)")
+      + " (si indica in Articoli), oppure scrivi la quantità in " + logica;
+  }
   o.incrocio = !!(gu != null && A_PESO(o.um) && famU(uq) !== famUm(o.um));      // peso contato in volume o il contrario (1 ml = 1 g)
   if (!o.problema && (sc < 0 || sc >= 100)) o.problema = "lo scarto va da 0 a 99%";
   /* LORDO (D-123, rivisto in D-149). La quantita' scritta e' quella che va nel piatto (netta); lo scarto e' una percentuale
@@ -1289,7 +1317,10 @@ function rigaHtml(rg, i) {
     nome = "<input type='text' data-fc-in='nome'" + da + " maxlength='200' placeholder='Nome dell’ingrediente' value='" + esc(rg.nome) + "'>"
       + "<span class='fc-sub'>costo scritto a mano</span><span class='fc-sugg' id='fc-s-" + i + "'>" + suggerimento(rg, i) + "</span>";
     /* l'unita' del prezzo a mano si sceglie: al kg, al litro, al pezzo (D-187); la quantita' la segue */
-    const ums = ["KG", "LT", "PZ"].concat(["KG", "LT", "PZ"].indexOf(canUm(rg.um)) < 0 ? [rg.um] : []);
+    /* l'unita' del costo a mano (€/kg, €/lt, €/pz…): kg, lt e TUTTE le altre delle fatture (D-189), piu' quella gia' scelta */
+    const ums = ["KG", "LT"];
+    for (const x of unitaFatture().concat([{ um: "PZ" }])) if (ums.indexOf(x.um) < 0 && canUm(x.um) !== "KG" && canUm(x.um) !== "LT") ums.push(x.um);
+    if (ums.indexOf(canUm(rg.um)) < 0 && ums.indexOf(rg.um) < 0) ums.push(rg.um);
     prezzo = "<span class='fc-in2'><input type='text' data-fc-in='p'" + da + " inputmode='decimal' placeholder='0,00' value='" + esc(rg.p) + "'>"
       + "<select data-fc-in='um'" + da + " aria-label='Unità del costo'>" + ums.map(x => "<option value='" + esc(x) + "'" + (x === canUm(rg.um) || x === rg.um ? " selected" : "") + ">€/"
         + esc(umTxt(x)) + "</option>").join("") + "</select></span>" + litri;
@@ -1364,6 +1395,7 @@ function dipingiCalcoli() {
     const quota = x.costo != null && c.tot > 0 ? x.costo / c.tot * 100 : 0;
     set("fc-c-" + i, x.problema ? "<span class='fc-prob'>" + esc(x.problema) + "</span>"
         + (x.problema === "manca il costo" ? suggerisciCosto(ed.righe[i], i) : "")
+        + (x.convProblema && ed.righe[i].t === "acq" ? "<button type='button' class='fc-link' data-fc='apri-art' data-r='" + i + "'>apri l’articolo e indica quanto pesa</button>" : "")
       : "<b>" + eur2(x.costo) + "</b><span class='fc-bar' title='" + M.pct(quota, 0) + " del costo'><i style='width:" + Math.min(100, quota).toFixed(1) + "%'></i></span>"
         + (x.avviso ? "<span class='fc-prob'>" + esc(x.avviso) + "</span>" : ""));
     /* il lordo (D-123): quello che esce dal magazzino, scarto compreso, nell'unita' della riga (D-187) */
@@ -2274,5 +2306,5 @@ function importa() {
 }
 
 /* per le prove (check_foodcost.js): i conti e la lettura del foglio, senza passare dallo schermo */
-V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, daCompletare, problemiDi, unitaQ, uDefault, contaTxt, canUm, uTxt, stato: () => S };
+V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, daCompletare, problemiDi, unitaQ, unitaFatture, uDefault, contaTxt, canUm, uTxt, stato: () => S };
 })();
