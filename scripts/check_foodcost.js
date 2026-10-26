@@ -793,13 +793,16 @@ async function provaVista(DB) {
   ok(F.stato().srv.lista.find(d => d.nome === "MARINARA").sezione === "🍕 Pizze" && $$("#fc-lista tr.fc-grp").length === 1, "importata nel gruppo con l'emoji, un gruppo solo");
   ok(!/da rivedere/.test(txt($("#fc-root .grid"))), "nessuna scritta «da rivedere: ricetta o prezzo»");
 
-  /* ---- D-185: riquadri e barra di ricerca fermi in alto, «Da completare» cliccabile ---- */
+  /* ---- D-186: ferme in alto restano SOLO la barra di ricerca e i nomi delle colonne; «Da completare» cliccabile ---- */
   const fisso = $("#fc-root .fc-fisso");
-  ok(!!fisso && fisso.hasAttribute("data-fisso") && fisso.querySelector(".grid.fc-k5") && fisso.querySelector("#fc-q") && fisso.querySelector("[data-fc='nuova']"),
-    "D-185: i riquadri e la barra di ricerca stanno nella stessa striscia ferma (data-fisso, come Articoli e Fatture)");
-  ok(fisso.querySelectorAll(".kpi").length === 5 && !$("#fc-lista").querySelector("#fc-q"), "…con i 5 riquadri, e la barra non è ripetuta nell'elenco");
+  ok(!!fisso && fisso.querySelector("#fc-q") && fisso.querySelector("[data-fc='nuova']") && fisso.querySelector("#fc-ord-m"),
+    "D-186: la barra di ricerca (nuova, importa, cerca, ordina) sta nella sua striscia ferma");
+  ok($$("#fc-root .grid .kpi").length === 5 && !fisso.querySelector(".kpi") && !fisso.querySelector(".grid") && !$("#fc-lista").querySelector("#fc-q"),
+    "…i 5 riquadri NON sono nella striscia ferma (scorrono), e la barra non è ripetuta nell'elenco");
   const cssFc = fs.readFileSync(path.join(__dirname, "..", "src", "cruscotto.html"), "utf8");
-  ok(/\.fc-fisso\{position:sticky;top:var\(--mdz-barra,0px\)/.test(cssFc), "…ferma sotto la barra del periodo (sticky, come .art-fisso), con il fondo pieno");
+  ok(/\.fc-fisso\{position:sticky;top:var\(--mdz-barra,0px\)/.test(cssFc), "…la barra è sticky sotto la barra del periodo, con il fondo pieno");
+  ok(/#fc-root \.tw-ferma table\.rsp thead th\{top:calc\(var\(--th-top,0px\) \+ var\(--fc-barra-h,0px\)\)\}/.test(cssFc),
+    "…e i nomi delle colonne si agganciano subito sotto la barra (--fc-barra-h)");
   /* una distinta con un ingrediente senza costo e uno senza grammi */
   const incompleto = (await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome: "PIATTO INCOMPLETO", sezione: "Prova", prezzo: 10, iva: 10, resa: 1, resa_um: "PORZ",
     righe: [{ t: "man", nome: "Burrata", um: "KG", q: 100 }, { t: "man", nome: "Rucola", um: "KG", p: 9, u: "g" }, { t: "man", nome: "Olio", um: "KG", p: 8, q: 10, u: "g" }] })).json.distinta;
@@ -808,7 +811,7 @@ async function provaVista(DB) {
   w.MEDUZA_RENDER();
   await attendi(120);
   const dc = F.stato().srv.lista.filter(d => F.daCompletare({ d, c: F.calcola(d) }));
-  const btnC = () => $("#fc-root .fc-fisso [data-fc='solo-completare']");
+  const btnC = () => $("#fc-root .grid [data-fc='solo-completare']");
   ok(dc.length >= 2 && btnC() && btnC().tagName === "BUTTON" && txt(btnC()).indexOf("Da completare" + dc.length) === 0 && /clic per vedere dove/.test(txt(btnC())),
     "D-185: «Da completare» è un tasto col numero giusto (" + dc.length + ") e dice «clic per vedere dove» [" + txt(btnC()) + "]");
   const tuttePrima = $$("#fc-lista tr.fc-apri").length;

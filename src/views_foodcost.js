@@ -858,6 +858,7 @@ function dipingi() {
   root.innerHTML = S.vista === "distinta" && S.ed ? htmlEditor() : htmlElenco();
   if (S.vista === "distinta" && S.ed) { dipingiRighe(); dipingiCalcoli(); dipingiStato(); dipingiSug(); }
   else { dipingiRincari(); dipingiLista(); dipingiImporta(); dipingiArchivio(); }
+  misuraFisso();
 }
 
 /* ------------------------------------------------------------------ elenco */
@@ -891,9 +892,7 @@ function htmlElenco() {
     const daFare = cc.filter(daCompletare).length;
     const nGr = new Set(dd.map(d => chiaveGruppo(d.sezione)).filter(Boolean)).size;
     const card = V._card;
-    /* D-185: i quattro riquadri e la barra di ricerca stanno in una striscia FERMA in alto, come nelle altre sezioni
-       (`data-fisso`: views1.js le da' il `top` sotto la barra del periodo e il titolo; il fondo e' pieno) */
-    h += "<div class='fc-fisso' data-fisso><div class='grid fc-k5'>"
+    h += "<div class='grid fc-k5'>"
       + card("Distinte", M.num(dd.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
         + (nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
       + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
@@ -901,10 +900,20 @@ function htmlElenco() {
       + cardBenchmark(mm)
       + card("Sopra il benchmark", b == null ? "—" : M.num(sopra), b == null ? "<span class='fl'>scegli prima il benchmark</span>" : "")
       + cardDaCompletare(daFare)
-      + "</div>" + barraRicerca() + "</div><div id='fc-rincari'></div>";
+      + "</div><div id='fc-rincari'></div>";
   }
-  h += "<div class='card fc-blocco'>" + (dd.length ? "" : barraRicerca()) + "<div id='fc-imp'></div><div id='fc-lista'></div></div><div id='fc-archivio'></div>";
+  /* D-186: ferme restano SOLO la barra di ricerca e i nomi delle colonne (i riquadri scorrono): la barra e' qui, sola, e la tabella
+     sta nel riquadro sotto */
+  h += barraRicerca() + "<div class='card fc-blocco'><div id='fc-imp'></div><div id='fc-lista'></div></div><div id='fc-archivio'></div>";
   return h;
+}
+/* L'altezza della barra ferma: i nomi delle colonne si agganciano subito sotto di lei (`--fc-barra-h`, come `--ft-kpi-h` in Fatture).
+   Sotto gli 860px la barra non e' ferma e le colonne non si vedono (schedine): 0. */
+function misuraFisso() {
+  const f = document.querySelector("#fc-root .fc-fisso");
+  const largo = window.matchMedia ? window.matchMedia("(min-width:861px)").matches : false;
+  const px = f && largo ? f.offsetHeight + "px" : "0px";
+  if (document.documentElement.style.getPropertyValue("--fc-barra-h") !== px) document.documentElement.style.setProperty("--fc-barra-h", px);
 }
 /* Una distinta da completare: senza ingredienti, o con un ingrediente senza costo o senza grammi (D-185: la lista si apre da qui) */
 const daCompletare = x => x.c.incompleta || !x.d.righe.length;
@@ -920,7 +929,7 @@ function cardDaCompletare(n) {
 }
 /* La barra di ricerca e dei pulsanti dell'elenco: ferma in alto con i riquadri (D-185) */
 function barraRicerca() {
-  return "<div class='card fc-blocco fc-barra-f'><div class='fc-barra'>"
+  return "<div class='fc-fisso'><div class='fc-barra'>"
     + "<button type='button' class='btn fc-pri' data-fc='nuova'>+ Nuova distinta</button>"
     + "<button type='button' class='btn' data-fc='importa'>Importa dal foglio Excel</button>"
     + "<input type='text' id='fc-q' placeholder='Cerca piatto, gruppo o ingrediente…' autocomplete='off' value='" + esc(S.q) + "'>"
@@ -1584,6 +1593,7 @@ let T_SUGG = null;
 function aggancia(root) {
   if (root._fc) return;
   root._fc = true;
+  window.addEventListener("resize", misuraFisso);
   root.addEventListener("click", e => {
     const opt = e.target.closest(".fc-opt");
     if (opt) { scegli(proposte()[Number(opt.dataset.opt)]); return; }

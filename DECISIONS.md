@@ -3367,3 +3367,9 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Walter, 26/10: «Da completare 3» non diceva dove cercare; e ricerca e riquadri devono restare fermi come nelle altre sezioni. Il testo dei problemi è lo stesso che l'editor già scriveva sotto ogni ingrediente (`costoRiga`): nessuna regola nuova, solo mostrata nell'elenco.
 **Alternativa scartata.** Aprire direttamente la prima distinta incompleta: ne mostra una sola e non dà il quadro; oppure una finestra a parte con l'elenco: un altro posto dove guardare, quando l'elenco c'è già.
 **Rilascio.** Solo vista, nessun cambio di schema o contratto: deploy diretto. `check_foodcost` 251 (12 nuovi).
+
+## D-186 — Food cost: ferme solo la barra di ricerca e i nomi delle colonne (26/10/2026)
+**Decisione.** Corregge D-185 sul punto che non è piaciuto: i **cinque riquadri tornano liberi e scorrono con la pagina**; resta ferma in alto solo la **barra di ricerca** (+ Nuova distinta, Importa, cerca, dove cercare, ordina), sotto la barra del periodo, con il fondo pieno e un bordo. I **nomi delle colonne** della tabella si agganciano subito sotto la barra: l'altezza la misura `misuraFisso()` in `--fc-barra-h` (come `--ft-kpi-h` in Fatture), e vale `#fc-root .tw-ferma table.rsp thead th{top:calc(var(--th-top) + var(--fc-barra-h))}`. Sotto gli 860px la barra non è ferma. **Resta** il resto di D-185: «Da completare» è un tasto che filtra l'elenco e mostra, per ogni distinta, l'ingrediente e cosa manca.
+**Perché.** Walter, 26/10: i riquadri fermi occupavano troppo spazio; servono ferme solo ricerca e colonne.
+**Alternativa scartata.** Tenere i riquadri fermi ma più piccoli: già provato in D-185, non piaceva.
+**Rilascio.** Solo vista, deploy diretto. `check_foodcost` 252.
