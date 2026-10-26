@@ -61,20 +61,14 @@ w.addEventListener("load", async () => {
   const voce = [...D.querySelectorAll("#merc-forn-list [data-forn-i]")].find(el => el.textContent === forn);
   voce.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true }));
   D.querySelector("[data-merc-sort='nome']").click();
-  scrivi(cerca(), "zz prova");
 
-  /* 2. con il fornitore scelto la ricerca vede solo i suoi articoli */
+  /* 2. con il fornitore scelto, finche' NON si scrive, l'albero mostra solo i suoi articoli (scrivere un nome nuovo azzera i filtri, qui sotto) */
   const sug = () => D.querySelector("div[id^='merc-srch-'][id$='-sug']");
-  scrivi(cerca(), altro.nome);
   const nomi = () => [...sug().querySelectorAll("[data-i] > div:first-child")].map(e => e.textContent);
-  ok(!nomi().includes(altro.nome), "con «" + forn + "» scelto, «" + altro.nome + "» (di un altro fornitore) non si trova");
-  scrivi(cerca(), suo.nome);
-  ok(nomi().includes(suo.nome), "...e un suo articolo («" + suo.nome + "») si trova");
-  scrivi(cerca(), "zz prova");
 
   periodo("30");
   await dopo(30);
-  ok(cerca() && cerca().value === "zz prova", "dopo il cambio di periodo la barra di ricerca ha ancora il testo");
+  ok(cerca() && cerca().value === "", "dopo il cambio di periodo la barra di ricerca e' com'era (vuota)");
   ok(cat() && cat().value === catVal, "la categoria scelta resta (" + (cat() && cat().value) + ")");
   const ramo = D.querySelector("details[data-cat='" + suo.cat + "']");
   ok(ramo && ramo.open, "e il suo ramo torna aperto");
@@ -84,6 +78,12 @@ w.addEventListener("load", async () => {
   const nascoste = [...D.querySelectorAll("tr[data-i]")].filter(tr => !tr.hidden)
     .every(tr => (w._MEDUZA_INDICE[+tr.dataset.i].fornitori || []).includes(forn));
   ok(nascoste, "e l'albero mostra ancora solo i suoi articoli");
+  /* 26/10: cercando un nome NUOVO la ricerca va su TUTTE le categorie e su tutti i fornitori */
+  scrivi(cerca(), altro.nome);
+  ok(cat().value === "" && D.getElementById("merc-forn-btn").textContent.trim() === "Fornitore ▾",
+    "scrivendo un nome nuovo categoria e fornitore scelti prima si azzerano");
+  ok(nomi().includes(altro.nome), "...e «" + altro.nome + "» (di un altro fornitore, di un'altra categoria) si trova");
+  ok([...D.querySelectorAll("tr[data-i]")].every(tr => !tr.hidden), "...e l'albero non e' piu' ristretto al fornitore di prima");
   D.querySelector("button[id^='merc-srch-'][id$='-clr']").click();
   periodo("90");
   await dopo(30);

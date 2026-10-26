@@ -257,6 +257,17 @@ function ricaviIn(r) { return D.ricavi.filter(x => inR(x.data, r)); }
 /* Righe appiattite UNA volta, ordinate per data. `_RIGHE` non va mutato da nessuno, salvo
    l'unita' di misura: quella assegnata a mano (D-093) e il cibo portato in KG col peso letto
    nella descrizione (D-114), tutti e due in `applicaUnita` piu' sotto. */
+/* LE «NOTE» DI FATTURA (richiesta del cliente 26/10): righe a 0 € in cui il fornitore scrive un promemoria, non un prodotto
+   («*** Note: RITIRARE VUOTI ACQUA E PEDANA»). Non sono articoli e non hanno spesa: restano fuori da Articoli, dai prezzi e dai
+   Preventivi e finiscono in un cestino, che le elenca con il link alla fattura. La regola e' automatica per ogni nota, anche
+   per quelle che arriveranno: niente scelta a mano, niente tabella. Il testo deve cominciare per «***» o «Note:» E il totale
+   essere zero: un prodotto vero a 0 € (un omaggio) non ci finisce. */
+const NOTE_CESTINO = [];
+const eNotaFattura = rg => {
+  if (Math.abs(Number(rg.totale) || 0) >= 0.005) return false;
+  const t = String(rg.descrizione || rg.prodotto || "");
+  return /^\W*\*{2,}/.test(t) || /^\W*note?\s*:/i.test(t);
+};
 const _RIGHE = (function () {
   const out = [];
   for (const f of D.acquisti || []) {
@@ -269,6 +280,7 @@ const _RIGHE = (function () {
       /* "Apri fattura" (D-075): la riga porta il documento da cui viene. Stanno gia' sulla
          testata del payload, quindi non costano un byte di trasferimento. */
       rg.sdi = f.idSdi || null; rg.num = f.numero || null;
+      if (eNotaFattura(rg)) { NOTE_CESTINO.push(rg); continue; }
       /* una resa non e' un prezzo pagato: le statistiche di prezzo la saltano (D-065) */
       if (f.e_nota_credito) rg.nc = true;
       out.push(rg);
@@ -294,6 +306,11 @@ function _upper(d) {
   return lo;
 }
 function righeIn(r) { return _RIGHE.slice(_lower(r.from), _upper(r.to)); }
+/* le note del periodo, dalla piu' recente: il cestino di Articoli */
+function noteCestino(r) {
+  return NOTE_CESTINO.filter(x => x.data >= r.from && x.data <= r.to)
+    .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+}
 
 /* Le fatture: stesso trattamento, stesso motivo. `acquistiIn(r).length` finisce in un
    KPI a schermo, quindi girava un filter su 8.006 fatture per stampare un numero. */
@@ -1993,7 +2010,7 @@ function serieMese(nMax) {
 }
 
 window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, categorieElenco, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
-  range, inR, ricaviIn, acquistiIn, righeIn, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
+  range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,

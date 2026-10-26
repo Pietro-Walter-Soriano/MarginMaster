@@ -77,6 +77,10 @@ V.referenze = function () {
       agganciaFisarmonica(merceoCard);
       agganciaGrafici(merceoCard);
       agganciaBaseInputs(merceoCard);
+      /* il cestino delle note: clic sulla riga = apre la fattura */
+      merceoCard.querySelectorAll("#ar-cestino tr[data-ff-url]").forEach(function (tr) {
+        tr.addEventListener("click", function () { window.open(tr.getAttribute("data-ff-url"), "_blank", "noopener,noreferrer"); });
+      });
       agganciaSelezione(merceoCard, mb.indice);
       agganciaZone(merceoCard, mb.coppieZona);
       agganciaUnita(merceoCard, mb.coppieUnita);
@@ -991,7 +995,21 @@ function merceoBlock(r) {
 
   /* Il riepilogo per macro che stava qui in fondo e' stato tolto il 06/10: ripeteva le righe
      delle macro dell'albero qui sopra, con gli stessi numeri. */
-  return { html: h + "</div>" + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona, coppieUnita, coppiePk };
+  /* IL CESTINO (richiesta del cliente 26/10): le «Note» di fattura (righe a 0 € con un promemoria del fornitore) non sono articoli e
+     non stanno nell'albero; qui sotto, chiuso, si vedono con la fattura da cui vengono. */
+  const note = M.noteCestino ? M.noteCestino(r) : [];
+  const cestino = note.length
+    ? "<details class='dt' id='ar-cestino' style='margin-top:14px'><summary>🗑 Cestino · " + num(note.length)
+      + (note.length === 1 ? " nota di fattura" : " note di fattura") + "</summary><div class='dtb'>"
+      + "<div class='sd' style='margin:0 0 6px'>Righe senza spesa in cui il fornitore scrive un promemoria (es. «Note: ritirare vuoti»): "
+      + "non sono articoli e non entrano in Articoli né nei prezzi. Clic su una riga: apre la fattura.</div>"
+      + tbl(["Data", "Fornitore", "Fattura", "Nota"], note.map(n => ({
+          rowAttr: n.sdi && M.urlFattura ? "data-ff-url='" + escA(M.urlFattura(n.sdi, n.descrizione || n.prodotto)) + "' title='Clic sulla riga: apre la fattura originale'" : "",
+          _cls: n.sdi && M.urlFattura ? "ff-click" : undefined,
+          c: ["<span class='p' style='white-space:nowrap'>" + esc(dIT(n.data)) + "</span>", "<span class='p'>" + esc(n.fornitore || "") + "</span>",
+            "<span class='p sm'>" + esc(n.num || "n/d") + "</span>", "<span class='p'>" + esc(n.descrizione || n.prodotto || "") + "</span>"] })))
+      + "</div></details>" : "";
+  return { html: h + "</div>" + cestino + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona, coppieUnita, coppiePk };
 }
 
 /* Colori alterni sulle righe dell'albero che SI VEDONO, in ordine dall'alto (03/10). Una regola
@@ -1082,6 +1100,7 @@ function merceoAfter(mb) {
      click sulle referenze restavano senza listener (24/09, commit dc53bf2). */
   const idx = mb.indice;
   let ripristinaBarra = null;
+  let azzeraFornitoreVista = null;      // la imposta il blocco del filtro fornitore, piu' sotto
 
   /* ---- A→Z e filtro fornitore referenze ---- */
   const card = inp.closest(".sez, .card");
@@ -1299,6 +1318,13 @@ function merceoAfter(mb) {
     }
     /* Dopo il ridisegno: fornitore e A→Z come li si era lasciati. Un fornitore che nel periodo
        nuovo non ha articoli si toglie, invece di lasciare un albero vuoto senza spiegazione. */
+    /* toglie il filtro fornitore: tutti i rami e le righe tornano visibili, il bottone torna spento */
+    azzeraFornitoreVista = function () {
+      MERC_STATO.forn = "";
+      if (fornBtn) fornBtn.textContent = "Fornitore ▾";
+      coloraBtn(fornBtn, false);
+      filtraFornitore();
+    };
     ripristinaBarra = function () {
       if (MERC_STATO.forn && !tuttiFornitori.some(f => f.toUpperCase() === MERC_STATO.forn.toUpperCase())) MERC_STATO.forn = "";
       if (MERC_STATO.forn) {
@@ -1588,7 +1614,18 @@ function merceoAfter(mb) {
     }
   }
 
-  inp.oninput = () => { MERC_STATO.q = inp.value; chiudiOverlay(); togliEvidenza(); aggiornaSug(inp.value); };
+  /* 26/10, richiesta del cliente: cercando un nome NUOVO la ricerca va sempre su TUTTE le categorie e su tutti i fornitori. La categoria
+     e il fornitore scelti prima non restano appiccicati e non restringono in silenzio i risultati: appena si scrive, si azzerano. */
+  function azzeraFiltriRicerca() {
+    if (MERC_STATO.cat || (catSel && catSel.value)) {
+      MERC_STATO.cat = ""; if (catSel) catSel.value = "";
+      applicaFiltroGerarchia(""); segnaCat();
+    }
+    if (MERC_STATO.forn) {
+      if (azzeraFornitoreVista) azzeraFornitoreVista(); else MERC_STATO.forn = "";
+    }
+  }
+  inp.oninput = () => { MERC_STATO.q = inp.value; if (inp.value) azzeraFiltriRicerca(); chiudiOverlay(); togliEvidenza(); aggiornaSug(inp.value); };
   inp.onblur  = () => { setTimeout(() => { sug.style.display = "none"; }, 150); };
   inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
   /* La ✕ della categoria si vede solo con una categoria scelta */
