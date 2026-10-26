@@ -2682,12 +2682,13 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
     + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d")
       + " · " + (r.descrizione || r.prodotto || "") + " (" + M.nfmt(M.prezzoUnit(r), 3, 3) + " €/" + (r.unita || "") + ")")
     + "' title='Toglie dai prezzi solo questa riga: le altre righe della fattura restano'>Solo riga</button>" : "";
-  const apri = r => (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "") + esclR(r) + escl(r);
+  /* niente «Apri»: la fattura si apre col clic su tutta la riga (vedi `rowAttr` sotto) */
+  const apri = r => esclR(r) + escl(r);
   return "<details id='" + canId + "-ff' class='dt' style='margin-top:10px'>"
     + "<summary>Fatture di questo articolo nel periodo · " + num(rr.length)
     + (rr.length === 1 ? " acquisto" : " acquisti") + " su " + num(nFatt) + (nFatt === 1 ? " fattura" : " fatture")
     + "</summary><div class='dtb'>"
-    + "<div class='sd' style='margin:0 0 6px'>📄 apre la fattura originale, con la riga evidenziata.</div>"
+    + "<div class='sd' style='margin:0 0 6px'>Clic su una riga: apre la fattura originale, con la riga evidenziata.</div>"
     + tbl(["Data", "Fornitore", "Fattura", "Q.tà", "Prezzo €" + umPx, ""],
         rr.map(r => ({
           /* tutta la riga apre la fattura (come il 📄), tranne i pulsanti: «Escludi» non la apre */

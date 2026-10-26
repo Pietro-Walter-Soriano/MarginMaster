@@ -266,6 +266,7 @@ async function provaDom() {
         k === "measureText" ? () => ({ width: 10 })
         : /Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {} , set: () => true });
       w.confirm = () => true; w.prompt = () => null; w.scrollTo = () => {};
+      w.Element.prototype.scrollIntoView = () => {};     // jsdom non ha l'impaginazione (la scheda porta la vista sulla riga)
       w.fetch = url => {
         const u = String(url);
         if (u.startsWith("/api/dati")) return Promise.resolve(risposta(200, DATA));
@@ -365,11 +366,13 @@ async function provaDom() {
   if (riga) riga.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await attendi(() => D.querySelector("[id$='-ff']"), 2000);
   const box = D.querySelector("details[id$='-ff']");
-  const lf = box ? [...box.querySelectorAll("a[href^='/api/fattura?sdi=']")] : [];
+  /* niente pulsante «Apri»: la fattura si apre col clic sulla riga, che porta l'url in data-ff-url */
+  const lf = box ? [...box.querySelectorAll("tr[data-ff-url]")] : [];
   const sdiVeri = new Set(DATA.acquisti.map(f => String(f.idSdi)));
   ok(box && /Fatture di questo articolo nel periodo/.test(box.textContent) && lf.length > 0
-    && lf.every(a => sdiVeri.has(decodeURIComponent(a.getAttribute("href").match(/sdi=([^&]+)/)[1]))),
-    "scheda articolo: elenco delle fatture, ogni link porta un idSdi che esiste nel payload (" + lf.length + " link)");
+    && !box.querySelector("a[href^='/api/fattura?sdi=']")
+    && lf.every(tr => sdiVeri.has(decodeURIComponent(tr.getAttribute("data-ff-url").match(/sdi=([^&]+)/)[1]))),
+    "scheda articolo: elenco delle fatture, senza «Apri»; ogni riga apre una fattura con un idSdi che esiste nel payload (" + lf.length + " righe)");
   await new Promise(f => setTimeout(f, 80));   // il grafico si disegna in requestAnimationFrame
   const can = box && box.parentNode.querySelector("canvas");
   /* Dove cade il punto dipende da quante date ha l'articolo (una sola: al centro): si prova
