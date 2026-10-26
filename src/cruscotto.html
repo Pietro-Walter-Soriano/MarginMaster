@@ -285,8 +285,15 @@ th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
      `.tw`). Sfondo e riga d'accento propri (06/10): sopra i dati, con lo stesso sfondo
      delle righe, i nomi delle colonne si confondevano con i valori. Riga con box-shadow
      interna e non border: con lo sticky il bordo della cella non viaggia con lei. */
-  table.rsp thead th{position:relative;z-index:3;background:var(--panel2);
-    box-shadow:inset 0 -2px 0 var(--acc)}
+  /* LA BARRA DELLE COLONNE E' UNA SOLA (D-183, richiesta del cliente 26/10), quella del registro di Accessi: scritta grande e
+     in grassetto, fondo pieno (mai trasparente: sotto passano le righe), filo azzurro spesso e ombra sotto. Stessa misura in
+     ogni sezione. Per cambiarla si cambia solo qui. */
+  table.rsp thead th{position:relative;z-index:3;
+    background:linear-gradient(var(--panel2),var(--panel2)),var(--bg)!important;
+    box-shadow:inset 0 -3px 0 var(--acc),0 6px 12px -8px rgba(0,0,0,.55);
+    font-size:16px;letter-spacing:.6px;padding:16px 14px;line-height:1.2;color:var(--tx);font-weight:700;white-space:nowrap}
+  table.rsp th:first-child,table.rsp td:first-child{padding-left:14px}
+  table.rsp th:last-child,table.rsp td:last-child{padding-right:14px}
   .tw.tw-ferma{overflow:visible}
   .tw-ferma table.rsp thead th{position:sticky;top:var(--th-top,0px)}
   table.rsp th:first-child,table.rsp td:first-child{position:sticky;left:0;z-index:1;
@@ -717,9 +724,11 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
    Utenti e registro nella larghezza dello schermo: niente scorrimento laterale. Le celle vanno a capo (il
    `nowrap` globale di `td` e' la causa dell'allungamento), il padding si stringe, e i pulsanti sono piccoli. */
 .acc-ut{table-layout:auto}
-.acc-ut th,.acc-ut td{white-space:normal;padding-left:8px;padding-right:8px;vertical-align:middle;line-height:1.35}
-.acc-ut th:first-child,.acc-ut td:first-child{padding-left:0;min-width:120px}
-.acc-ut th:last-child,.acc-ut td:last-child{padding-right:0}
+.acc-ut td{padding-left:8px;padding-right:8px;line-height:1.35}
+.acc-ut th,.acc-ut td{white-space:normal;vertical-align:middle}
+.acc-ut td:first-child{padding-left:0}
+.acc-ut th:first-child,.acc-ut td:first-child{min-width:120px}
+.acc-ut td:last-child{padding-right:0}
 .acc-ut td{font-size:14px}
 .acc-ut select{max-width:116px;font-size:13.5px;padding:4px 6px}
 .acc-ut .btn{padding:4px 9px;font-size:13px}
@@ -757,11 +766,8 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
    loro altezza reale (`--acc-fh`, misurata da views_accessi.js: i filtri vanno a capo su schermi stretti). */
 #s-accessi .acc-lista{overflow:visible;border-top:1px solid var(--line)}
 #s-accessi .acc-lista table.rsp{border-collapse:separate;border-spacing:0}
-#s-accessi .acc-lista table.rsp thead th{position:sticky;top:calc(var(--mdz-barra,0px) + var(--acc-fh,64px));z-index:7;
-  background:linear-gradient(var(--panel2),var(--panel2)),var(--bg)!important;box-shadow:inset 0 -3px 0 var(--acc),0 6px 12px -8px rgba(0,0,0,.55);
-  font-size:16px;letter-spacing:.6px;padding:16px 14px;line-height:1.2;color:var(--tx);font-weight:700;white-space:nowrap;transform:none!important}
+#s-accessi .acc-lista table.rsp thead th{position:sticky;top:calc(var(--mdz-barra,0px) + var(--acc-fh,64px));z-index:7;transform:none!important}
 #s-accessi .acc-lista table.rsp thead th:first-child{z-index:8}
-#s-accessi .acc-lista table.rsp th:first-child,#s-accessi .acc-lista table.rsp td:first-child{padding-left:14px}
 #s-accessi .acc-th{cursor:pointer;user-select:none}
 #s-accessi .acc-th:hover{color:var(--acc)}
 #s-accessi .acc-lista table.rsp th,#s-accessi .acc-lista table.rsp td{text-align:left}
@@ -829,8 +835,8 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-t td:first-child{min-width:200px}
 #ft-root .tw-ferma table.rsp thead th{top:calc(var(--th-top,0px) + var(--ft-kpi-h,0px))}
 /* nove colonne: con il respiro standard (16px) l'ultima (XML) usciva dalla card a 1350px */
-.ft-t th,.ft-t td{padding-left:9px;padding-right:9px}
-.ft-t th:first-child,.ft-t td:first-child{padding-left:0}
+.ft-t td{padding-left:9px;padding-right:9px}
+.ft-t td:first-child{padding-left:0}
 .ft-tit{display:flex;gap:9px;align-items:flex-start}
 .ft-tit input{margin-top:3px}
 .ft-tit .sm{display:block;color:var(--tx3);font-weight:400}
@@ -903,7 +909,7 @@ table.bn-t tr.bn-sub .bn-liv,table.bn-t tr.bn-grp .bn-liv{margin-right:4px}
 /* D-131: colonne strette. I nomi delle colonne vanno a capo (su piu' righe, allineati in basso), e
    nelle celle di prezzo la percentuale sta sotto l'euro */
 @media(min-width:861px){
-  table.bn-t thead th{white-space:normal;max-width:96px;line-height:1.25;vertical-align:bottom}
+  table.bn-t thead th{white-space:normal;max-width:128px;vertical-align:bottom}
   table.bn-t thead th:first-child{max-width:none}
   table.bn-t td{padding-left:10px;padding-right:10px}
   table.bn-t td .bn-pct{white-space:nowrap}
@@ -1119,12 +1125,13 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-k-fc.fc-a{border-left-color:var(--bad)}.fc-k-fc.fc-a .v{color:var(--bad)}
 /* gli ingredienti, colonne come nel foglio */
 .fc-righe{display:flex;flex-direction:column}
-.fc-riga{display:grid;grid-template-columns:minmax(190px,2.2fr) minmax(130px,1.1fr) 70px minmax(120px,1fr) minmax(86px,.7fr) minmax(110px,.9fr) 32px;
+.fc-riga{display:grid;grid-template-columns:minmax(190px,2.2fr) minmax(130px,1.1fr) 104px minmax(120px,1fr) minmax(86px,.7fr) minmax(110px,.9fr) 32px;
   gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--riga);font-size:14.5px}
 .fc-riga>span{min-width:0;overflow-wrap:anywhere}
 .fc-riga input[type=text]{width:100%;min-width:0;padding:6px 8px}
 .fc-riga .fc-in2 input{width:70px}
-.fc-th{color:var(--tx3);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px;font-weight:600;padding-top:0}
+.fc-th{color:var(--tx);font-size:16px;text-transform:uppercase;letter-spacing:.6px;font-weight:700;line-height:1.2;padding:16px 0;
+  background:linear-gradient(var(--panel2),var(--panel2)),var(--bg);box-shadow:inset 0 -3px 0 var(--acc),0 6px 12px -8px rgba(0,0,0,.55);border-bottom:0}
 .fc-tot{border-bottom:0;font-size:15.5px}
 .fc-tot>span:first-child{font-weight:600;color:var(--tx2)}
 .fc-costo b,.fc-tot b{font-variant-numeric:tabular-nums}
@@ -1422,7 +1429,6 @@ section.on .grid>.card:nth-child(4){animation-delay:.18s}
 .sez-f::before{border-color:#fff}
 
 /* tabelle: righe ariose, intestazione con filo gradiente */
-@media(min-width:861px){table.rsp thead th{box-shadow:inset 0 -2px 0 rgba(56,189,248,.55)}}
 tbody tr td{transition:background .15s}
 .pill{border-radius:999px;padding:3px 10px;letter-spacing:.2px}
 

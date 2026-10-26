@@ -319,13 +319,13 @@ V.tracciabilita = function () {
       }
 
       /* SEZIONE 1: PRO-FORMA / RICETTE PRINCIPALI */
-      var thStatic = "padding:12px 8px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)";
+      var thStatic = "";
       h += "<div style='margin-top:14px;margin-bottom:8px;font-size:14.5px;font-weight:600;color:var(--tx);display:flex;align-items:center;gap:6px'>"
         + "📋 <span>RICETTARIO BASE (" + proFormaList.length + ")</span>"
         + "<span style='font-weight:400;font-size:13.5px;color:var(--tx2)'>— Clicca su \"+ Rifai preparato\" per creare un nuovo lotto con data aggiornata</span>"
         + "</div>";
 
-      h += "<div class='tw'><table class='rsp' style='border-collapse:collapse'><thead><tr style='border-bottom:2px solid var(--line)'>"
+      h += "<div class='tw'><table class='rsp' style='border-collapse:collapse'><thead><tr>"
         + "<th style='" + thStatic + "'>Nome preparato</th>"
         + "<th style='" + thStatic + "'>Ultimo lotto generato</th>"
         + "<th style='" + thStatic + "'>Ultima<br>preparazione</th>"
@@ -353,8 +353,7 @@ V.tracciabilita = function () {
       function thSort(col, lab) {
         var attivo = sortCol === col;
         var freccia = attivo ? (sortDir === "asc" ? " ▲" : " ▼") : " ⇅";
-        return "<th data-tr-sort='" + col + "' style='cursor:pointer;user-select:none;white-space:nowrap;"
-          + "padding:12px 8px;font-size:13.5px;letter-spacing:.05em;color:var(--tx2)'>"
+        return "<th data-tr-sort='" + col + "' style='cursor:pointer;user-select:none'>"
           + lab + "<span style='font-size:12.5px;margin-left:4px;opacity:" + (attivo ? "1" : ".35") + ";color:" + (attivo ? "var(--acc)" : "inherit") + "'>" + freccia + "</span></th>";
       }
 
@@ -363,7 +362,7 @@ V.tracciabilita = function () {
         + "🗄️ Storico completo di tutti i lotti preparati (" + s.schede.length + " schede salvate)"
         + "</summary>"
         + "<div style='margin-top:12px;overflow-x:auto'>"
-        + "<table class='rsp' style='border-collapse:collapse'><thead><tr style='border-bottom:2px solid var(--line)'>"
+        + "<table class='rsp' style='border-collapse:collapse'><thead><tr>"
         + thSort("lotto", "Lotto interno")
         + thSort("nome",  "Prodotto")
         + thSort("data",  "Data prep.")

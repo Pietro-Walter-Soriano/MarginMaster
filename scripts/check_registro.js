@@ -154,7 +154,13 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   ok(/acc-lista table\.rsp thead th\{position:sticky;top:calc\(var\(--mdz-barra,0px\) \+ var\(--acc-fh/.test(css),
     "l'intestazione e' sticky subito sotto i filtri (barra + altezza dei filtri)");
   ok(/acc-lista\{overflow:visible/.test(css) && !/acc-lista\{[^}]*max-height/.test(css), "la lista non ha un suo scorrimento interno (lo sticky si agganciava a lei)");
-  ok(/font-size:16px[^}]*padding:16px 14px/.test(css.slice(css.indexOf("#s-accessi .acc-lista table.rsp thead th{position:sticky"))), "intestazione piu' alta e leggibile (16px, 16px di riempimento)");
+  /* D-183: la misura della barra e' UNA SOLA, per tutte le tabelle (table.rsp thead th); Accessi aggiunge solo dove si aggancia */
+  ok(/table\.rsp thead th\{[^}]*font-size:16px[^}]*padding:16px 14px[^}]*font-weight:700/.test(css), "intestazione piu' alta e leggibile (16px, 16px di riempimento), la stessa di tutte le tabelle");
+  ok(!/#s-accessi \.acc-lista table\.rsp thead th\{[^}]*font-size/.test(css), "Accessi non ridefinisce la misura: usa quella standard");
+  /* nessuna vista riscrive la misura delle colonne con stili propri: e' cosi' che le barre erano diventate diverse fra sezioni */
+  const viste = fs.readdirSync(path.join(ROOT, "src")).filter(f => /^views.*\.js$/.test(f));
+  const locali = viste.filter(f => /<th[^>]*style=['"][^'"]*font-size/.test(fs.readFileSync(path.join(ROOT, "src", f), "latin1")));
+  ok(!locali.length, "nessuna intestazione <th> con font-size proprio nelle viste" + (locali.length ? " — presente in: " + locali.join(", ") : ""));
   ok(/^\d+px$/.test(sez.style.getPropertyValue("--acc-fh")), "l'altezza dei filtri e' misurata per l'intestazione (" + sez.style.getPropertyValue("--acc-fh") + ")");
   const prima50 = righe().length;
   const altra = () => D.getElementById("acc-reg-altre");

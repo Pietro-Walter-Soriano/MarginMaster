@@ -139,9 +139,10 @@ function paginaLogin(avviso) {
 body{background:var(--bg);color:var(--tx);display:flex;align-items:center;justify-content:center;
 font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:20px}
 form{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:28px;width:100%;max-width:340px}
-.logo-box{text-align:center;margin-bottom:18px}
-.logo-box img{height:44px;filter:brightness(0) invert(1);display:inline-block}
-h1{margin:0 0 4px;font-size:19px;text-align:center}p.s{margin:0 0 22px;color:var(--tx2);font-size:12.5px;text-align:center}
+.logo-box{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:18px}
+.logo-box img{height:36px;max-width:42%;object-fit:contain;filter:brightness(0) invert(1)}
+.logo-box .sep{color:var(--tx2);font-size:30px;font-weight:300;line-height:1}
+h1{margin:0 0 14px;font-size:19px;text-align:center}p.s{margin:0 0 22px;color:var(--tx2);font-size:12.5px;text-align:center}
 label{display:block;font-size:12px;color:var(--tx2);margin:14px 0 5px;text-transform:uppercase;letter-spacing:.4px}
 input{width:100%;padding:10px 12px;background:#0d1117;border:1px solid var(--line);border-radius:8px;
 color:var(--tx);font-size:15px}input:focus{outline:none;border-color:var(--acc)}
@@ -152,8 +153,8 @@ border-radius:7px;color:var(--bad);font-size:12.5px}
 .ft{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);color:#6b7885;font-size:11.5px}
 </style></head><body>
 <form method="POST" action="/">
-<div class="logo-box"><img src="/logo-tuka.png" alt="Tuka"></div>
 <h1>Gestionale</h1>
+<div class="logo-box"><img src="/logo-tuka.png" alt="Tuka"><span class="sep" aria-hidden="true">|</span><img src="/logo-meduza.png" alt="Meduza"></div>
 <p class="s">Accesso riservato${FONTE_REALE ? "" : " \u2014 ambiente dimostrativo"}</p>
 <label for="u">Utente</label><input id="u" name="utente" autocomplete="username" autocapitalize="none" autofocus required>
 <label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
