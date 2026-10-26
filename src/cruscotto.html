@@ -1199,6 +1199,25 @@ button.fc-grp-t:focus-visible{outline:2px solid var(--acc);outline-offset:3px;bo
 .fc-sugg b{color:var(--tx)}
 /* il benchmark scelto a mano (D-123): una scheda che si apre col clic */
 .fc-k5{grid-template-columns:repeat(5,minmax(0,1fr))}
+/* D-185: i riquadri e la barra di ricerca restano fermi in alto, come le barre delle altre sezioni (`top` lo scrive views1.js: barra
+   del periodo + titolo). Fondo pieno: le righe che scorrono sotto non si leggono attraverso. */
+.fc-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:9;margin:0 -16px 12px;padding:10px 16px 12px;
+  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.6)}
+.fc-fisso .fc-k5{margin-bottom:10px}
+.fc-fisso .fc-barra-f{margin:0;padding:0;border:0;background:none}
+.fc-fisso .fc-barra{margin-bottom:0}
+.fc-fisso .kpi{padding:10px 14px}
+.fc-fisso .kpi .val{font-size:26px;margin:2px 0}
+button.fc-completa{border-color:var(--warn);border-style:solid}
+button.fc-completa:hover:not(:disabled){border-color:var(--acc)}
+button.fc-completa-on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--panel))}
+.fc-solo{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 10px;padding:9px 12px;
+  border:1px solid var(--warn);border-radius:10px;font-size:14px;color:var(--tx2)}
+.fc-solo b{color:var(--tx)}
+.fc-probl{margin:5px 0 3px 0;padding:0;list-style:none;font-size:13.5px;line-height:1.45;color:var(--warn);font-weight:400;white-space:normal}
+.fc-probl li{padding:1px 0}
+.fc-probl b{color:var(--tx);font-weight:600}
+@media(max-width:860px){.fc-fisso{position:static;margin:0 0 12px;box-shadow:none}}
 @media(max-width:1180px){.fc-k5{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.fc-k5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.fc-k5{grid-template-columns:1fr}}

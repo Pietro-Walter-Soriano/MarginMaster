@@ -1,7 +1,8 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
-**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (184 voci), il perimetro in `SCOPE.md`.
+**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (185 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-10-26)
+- **D-185 attivo (26/10, solo vista):** Food cost: riquadri e ricerca in una striscia ferma in alto; «Da completare» è un tasto che filtra l'elenco e mostra, per ogni distinta, l'ingrediente e cosa manca.
 - **D-184 attivo (26/10, solo vista):** barra del periodo senza sfondo nero, sulla stessa griglia di menu e pagina; a sinistra il riquadro «LOGO» provvisorio (`.per-logo`, da sostituire con il logo vero).
 - **D-183 attivo (26/10, solo vista):** barra delle colonne UNICA per tutte le tabelle (modello: registro di Accessi, in `table.rsp thead th`); login con «Gestionale» e i loghi Tuka | Meduza. Il nome del locale «Tuka — Bisceglie» sta nel DB (`tenant.nome`): da rinominare a mano sul Pi, vedi sotto in Aperti.
 - **D-182 attivo (26/10):** unità e quantità si scelgono anche per prodotti già in KG o LT (`peso_man` accetta `unita=KG`). **D-181 attivo (26/10, solo vista):** pulsante «⚖️ Scegli unità e quantità» accanto a Sposta in ogni scheda articolo, per tutte le macro (non solo cibo); fuori dal cibo niente conversione automatica. D-180 attivo dal 26/10 (schema `benchmark_scelto` applicato).

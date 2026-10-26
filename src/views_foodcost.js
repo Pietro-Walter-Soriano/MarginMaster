@@ -221,6 +221,7 @@ const S = {
   timer: null, coda: Promise.resolve(),
   rincariTutti: false,       // l'elenco dei rincari: le prime 8 o tutte
   q: "",                     // ricerca nell'elenco
+  solo: null,                // "completare": l'elenco mostra solo le distinte da completare (D-185)
   cerca: { q: "", aperto: false, ev: 0, per: null },   // ricerca dell'ingrediente; per = riga da sostituire
   imp: null,                 // importazione dal foglio
   msg: null,                 // { ok, testo } esito dell'ultima azione sull'elenco
@@ -887,20 +888,39 @@ function htmlElenco() {
   if (dd.length) {
     const mm = mediaMenu(), b = benchmark();
     const sopra = b == null ? 0 : cc.filter(x => x.c.fc != null && r2(x.c.fc) > b).length;
-    const daFare = cc.filter(x => x.c.incompleta || !x.d.righe.length).length;
+    const daFare = cc.filter(daCompletare).length;
     const nGr = new Set(dd.map(d => chiaveGruppo(d.sezione)).filter(Boolean)).size;
     const card = V._card;
-    h += "<div class='grid fc-k5'>"
+    /* D-185: i quattro riquadri e la barra di ricerca stanno in una striscia FERMA in alto, come nelle altre sezioni
+       (`data-fisso`: views1.js le da' il `top` sotto la barra del periodo e il titolo; il fondo e' pieno) */
+    h += "<div class='fc-fisso' data-fisso><div class='grid fc-k5'>"
       + card("Distinte", M.num(dd.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
         + (nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
       + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
         "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo" : "nessun piatto col prezzo") + "</span>")
       + cardBenchmark(mm)
       + card("Sopra il benchmark", b == null ? "—" : M.num(sopra), b == null ? "<span class='fl'>scegli prima il benchmark</span>" : "")
-      + card("Da completare", M.num(daFare), daFare ? "<span class='dn'>manca un costo o i grammi</span>" : "<span class='fl'>tutte complete</span>")
-      + "</div><div id='fc-rincari'></div>";
+      + cardDaCompletare(daFare)
+      + "</div>" + barraRicerca() + "</div><div id='fc-rincari'></div>";
   }
-  h += "<div class='card fc-blocco'><div class='fc-barra'>"
+  h += "<div class='card fc-blocco'>" + (dd.length ? "" : barraRicerca()) + "<div id='fc-imp'></div><div id='fc-lista'></div></div><div id='fc-archivio'></div>";
+  return h;
+}
+/* Una distinta da completare: senza ingredienti, o con un ingrediente senza costo o senza grammi (D-185: la lista si apre da qui) */
+const daCompletare = x => x.c.incompleta || !x.d.righe.length;
+/* Il riquadro «Da completare» (D-185): cliccabile. Con qualcosa da fare e' un tasto che filtra l'elenco sulle sole distinte con un
+   problema e dice, per ognuna, quale ingrediente e perche'; senza, e' un riquadro come gli altri. */
+function cardDaCompletare(n) {
+  if (!n) return V._card("Da completare", "0", "<span class='fl'>tutte complete</span>");
+  const on = S.solo === "completare";
+  return "<button type='button' class='card kpi fc-bench fc-completa" + (on ? " fc-completa-on" : "") + "' data-fc='solo-completare' aria-pressed='" + (on ? "true" : "false") + "'"
+    + " title='" + (on ? "Torna a tutte le distinte" : "Mostra solo le distinte da completare e dove sono i problemi") + "'>"
+    + "<div class='lab'>Da completare</div><div class='val'>" + M.num(n) + "</div><div class='dl'><span class='dn'>manca un costo o i grammi</span> · "
+    + "<span class='fc-link-t'>" + (on ? "clic per tornare a tutte" : "clic per vedere dove") + "</span></div></button>";
+}
+/* La barra di ricerca e dei pulsanti dell'elenco: ferma in alto con i riquadri (D-185) */
+function barraRicerca() {
+  return "<div class='card fc-blocco fc-barra-f'><div class='fc-barra'>"
     + "<button type='button' class='btn fc-pri' data-fc='nuova'>+ Nuova distinta</button>"
     + "<button type='button' class='btn' data-fc='importa'>Importa dal foglio Excel</button>"
     + "<input type='text' id='fc-q' placeholder='Cerca piatto, gruppo o ingrediente…' autocomplete='off' value='" + esc(S.q) + "'>"
@@ -914,8 +934,7 @@ function htmlElenco() {
       [[k === "nome" ? 1 : -1], [k === "nome" ? -1 : 1]].map(([dir]) => "<option value='" + k + ":" + dir + "'"
         + (S.ord.k === k && S.ord.dir === dir ? " selected" : "") + ">" + esc(lab) + (k === "nome" ? (dir === 1 ? " A→Z" : " Z→A")
         : dir === -1 ? " dal più alto" : " dal più basso") + "</option>").join("")).join("") + "</select>"
-    + "</div><div id='fc-imp'></div><div id='fc-lista'></div></div><div id='fc-archivio'></div>";
-  return h;
+    + "</div></div>";
 }
 
 /* La scheda del benchmark (D-123): un clic la apre, si scrive il food cost di riferimento (o si prende la
@@ -992,11 +1011,17 @@ function dipingiLista() {
   /* mentre si cerca (o si guarda un gruppo solo) i gruppi si vedono aperti; chiuderne uno vale per questa
      ricerca, e i chiusi di sempre tornano quando si smette */
   const cercando = !!parole.length || S.dove !== "*";
+  const soloC = S.solo === "completare";
   const cc = attive().filter(d => S.dove === "*" || chiaveGruppo(d.sezione) === S.dove).map(d => ({ d, c: calcola(d),
     q: piega([d.nome, d.sezione].concat((d.righe || []).map(r => [r.nome, r.desc, r.forn].join(" "))).join(" ")) }))
-    .filter(x => parole.every(p => x.q.indexOf(p) >= 0));
-  if (!cc.length) { box.innerHTML = attive().length ? "<div class='sd' style='margin:10px 0'>Nessuna distinta corrisponde alla ricerca"
-    + (S.dove !== "*" ? " in questo gruppo" : "") + ".</div>" : ""; return; }
+    .filter(x => parole.every(p => x.q.indexOf(p) >= 0))
+    .filter(x => !soloC || daCompletare(x));
+  /* la striscia del filtro: dice che si vedono solo le distinte da completare e lo toglie */
+  const nota = soloC ? "<div class='fc-solo'><span><b>Solo le distinte da completare</b> · per ognuna, sotto il nome, l'ingrediente e cosa manca. "
+    + "Un clic sulla distinta la apre.</span><button type='button' class='btn fc-mini' data-fc='solo-completare'>Mostra tutte</button></div>" : "";
+  if (!cc.length) { box.innerHTML = nota + (attive().length ? "<div class='sd' style='margin:10px 0'>" + (soloC ? "Nessuna distinta da completare" + (parole.length || S.dove !== "*" ? " con questa ricerca" : "") + "."
+    : "Nessuna distinta corrisponde alla ricerca"
+    + (S.dove !== "*" ? " in questo gruppo" : "") + ".</div>") : ""); return; }
   /* PER GRUPPO (D-120): il titolo del foglio Excel (PIZZE, ANTIPASTI…). Gruppi A→Z, «Senza gruppo» in
      fondo; il conto delle distinte e' sul gruppo intero, anche con una ricerca attiva: e' quello che il
      cestino cancella. */
@@ -1042,6 +1067,7 @@ function dipingiLista() {
       corpo += "<tr data-fc='apri' data-id='" + d.id + "' class='fc-apri' tabindex='0'>"
         + "<td data-lab='Distinta'><b>" + esc(d.nome) + "</b>"
         + (c.incompleta || !d.righe.length ? " <span class='pill m' title='" + esc(c.problemi ? c.problemi + " ingredienti senza costo o grammi" : "da completare") + "'>da completare</span>" : "")
+        + (soloC ? problemiDi(d, c) : "")
         + "<span class='fc-sub'>" + M.num(d.righe.length) + (d.righe.length === 1 ? " ingrediente" : " ingredienti")
         + (d.resa !== 1 || d.resa_um !== "PORZ" ? " · ricetta per " + esc(resaTxt(d.resa, d.resa_um)) : "") + "</span></td>"
         + "<td data-lab='Costo ricetta'>" + (c.unita == null ? "—" : eur2(c.unita) + (d.resa_um !== "PORZ" ? "/" + esc(umTxt(d.resa_um)) : "")) + "</td>"
@@ -1050,7 +1076,20 @@ function dipingiLista() {
         + "<td data-lab='Food cost %'>" + pillFc(c.fc, bm) + "</td></tr>";
     }
   }
-  box.innerHTML = "<div class='tw'><table class='rsp fc-tab'><thead><tr>" + th + "</tr></thead><tbody>" + corpo + "</tbody></table></div>";
+  box.innerHTML = nota + "<div class='tw'><table class='rsp fc-tab'><thead><tr>" + th + "</tr></thead><tbody>" + corpo + "</tbody></table></div>";
+}
+/* Dove sono i problemi di una distinta (D-185): una riga per ingrediente con cosa manca, e se la distinta e' vuota lo dice */
+function problemiDi(d, c) {
+  if (!d.righe.length) return "<span class='fc-prob'>nessun ingrediente: aprila e aggiungine</span>";
+  const li = [];
+  d.righe.forEach((rg, i) => {
+    const x = c.righe[i];
+    if (!x) return;
+    const nome = rg.nome || rg.desc || (x.dist && x.dist.nome) || "ingrediente " + (i + 1);
+    if (x.problema) li.push("<li><b>" + esc(nome) + "</b>: " + esc(x.problema) + "</li>");
+    else if (x.avviso && x.dist) li.push("<li><b>" + esc(nome) + "</b>: " + esc(x.avviso) + "</li>");
+  });
+  return li.length ? "<ul class='fc-probl'>" + li.join("") + "</ul>" : "";
 }
 function cambiaOrdine(k, dir) {
   if (dir == null) dir = S.ord.k === k ? -S.ord.dir : (k === "nome" ? 1 : -1);
@@ -1554,6 +1593,7 @@ function aggancia(root) {
     if (e.target.closest("a") && b.dataset.fc === "apri") return;
     const az = b.dataset.fc, i = b.dataset.r != null ? Number(b.dataset.r) : null, ed = S.ed;
     if (az === "apri") apri(Number(b.dataset.id));
+    else if (az === "solo-completare") { S.solo = S.solo === "completare" ? null : "completare"; S.chiusiQ = new Set(); dipingi(); const l = el("fc-lista"); if (S.solo && l && l.scrollIntoView) l.scrollIntoView({ block: "nearest" }); }
     else if (az === "nuova") nuova();
     else if (az === "importa") { S.imp = { testo: "", gruppo: "", blocchi: null, errore: null, file: null, corso: false }; S.msg = null; dipingi(); const t = el("fc-imp-t"); if (t) t.focus(); }
     else if (az === "indietro") esci();
@@ -2171,5 +2211,5 @@ function importa() {
 }
 
 /* per le prove (check_foodcost.js): i conti e la lettura del foglio, senza passare dallo schermo */
-V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, stato: () => S };
+V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, daCompletare, problemiDi, stato: () => S };
 })();

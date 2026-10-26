@@ -793,6 +793,58 @@ async function provaVista(DB) {
   ok(F.stato().srv.lista.find(d => d.nome === "MARINARA").sezione === "🍕 Pizze" && $$("#fc-lista tr.fc-grp").length === 1, "importata nel gruppo con l'emoji, un gruppo solo");
   ok(!/da rivedere/.test(txt($("#fc-root .grid"))), "nessuna scritta «da rivedere: ricetta o prezzo»");
 
+  /* ---- D-185: riquadri e barra di ricerca fermi in alto, «Da completare» cliccabile ---- */
+  const fisso = $("#fc-root .fc-fisso");
+  ok(!!fisso && fisso.hasAttribute("data-fisso") && fisso.querySelector(".grid.fc-k5") && fisso.querySelector("#fc-q") && fisso.querySelector("[data-fc='nuova']"),
+    "D-185: i riquadri e la barra di ricerca stanno nella stessa striscia ferma (data-fisso, come Articoli e Fatture)");
+  ok(fisso.querySelectorAll(".kpi").length === 5 && !$("#fc-lista").querySelector("#fc-q"), "…con i 5 riquadri, e la barra non è ripetuta nell'elenco");
+  const cssFc = fs.readFileSync(path.join(__dirname, "..", "src", "cruscotto.html"), "utf8");
+  ok(/\.fc-fisso\{position:sticky;top:var\(--mdz-barra,0px\)/.test(cssFc), "…ferma sotto la barra del periodo (sticky, come .art-fisso), con il fondo pieno");
+  /* una distinta con un ingrediente senza costo e uno senza grammi */
+  const incompleto = (await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome: "PIATTO INCOMPLETO", sezione: "Prova", prezzo: 10, iva: 10, resa: 1, resa_um: "PORZ",
+    righe: [{ t: "man", nome: "Burrata", um: "KG", q: 100 }, { t: "man", nome: "Rucola", um: "KG", p: 9, u: "g" }, { t: "man", nome: "Olio", um: "KG", p: 8, q: 10, u: "g" }] })).json.distinta;
+  const vuoto = (await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome: "PIATTO VUOTO", sezione: "Prova", prezzo: 5, iva: 10, resa: 1, resa_um: "PORZ", righe: [] })).json.distinta;
+  F.stato().srv.lista.push(incompleto, vuoto);
+  w.MEDUZA_RENDER();
+  await attendi(120);
+  const dc = F.stato().srv.lista.filter(d => F.daCompletare({ d, c: F.calcola(d) }));
+  const btnC = () => $("#fc-root .fc-fisso [data-fc='solo-completare']");
+  ok(dc.length >= 2 && btnC() && btnC().tagName === "BUTTON" && txt(btnC()).indexOf("Da completare" + dc.length) === 0 && /clic per vedere dove/.test(txt(btnC())),
+    "D-185: «Da completare» è un tasto col numero giusto (" + dc.length + ") e dice «clic per vedere dove» [" + txt(btnC()) + "]");
+  const tuttePrima = $$("#fc-lista tr.fc-apri").length;
+  btnC().click();
+  await attendi(40);
+  const righeC = $$("#fc-lista tr.fc-apri");
+  ok(F.stato().solo === "completare" && righeC.length === dc.length && righeC.length < tuttePrima && /Solo le distinte da completare/.test(txt($("#fc-lista .fc-solo"))),
+    "…un clic filtra l'elenco sulle sole " + dc.length + " distinte da completare (prima " + tuttePrima + "), e lo dice");
+  const rInc = righeC.find(r => /PIATTO INCOMPLETO/.test(txt(r))), rVuo = righeC.find(r => /PIATTO VUOTO/.test(txt(r)));
+  ok(rInc && /Burrata: manca il costo/.test(txt(rInc)) && /Rucola: mancano i grammi/.test(txt(rInc)) && !/Olio/.test(txt(rInc.querySelector(".fc-probl"))),
+    "…sotto ogni distinta, l'ingrediente e cosa manca: Burrata (manca il costo), Rucola (mancano i grammi), Olio (a posto) non c'è (" + txt(rInc && rInc.querySelector(".fc-probl")) + ")");
+  ok(rVuo && /nessun ingrediente/.test(txt(rVuo)), "…una distinta senza ingredienti lo dice");
+  ok(btnC().getAttribute("aria-pressed") === "true" && /clic per tornare a tutte/.test(txt(btnC())), "…il riquadro resta acceso e propone di tornare a tutte");
+  rInc.click();
+  await attendi(40);
+  ok(F.stato().vista === "distinta" && F.stato().ed && F.stato().ed.nome === "PIATTO INCOMPLETO", "un clic sulla distinta nell'elenco filtrato la apre");
+  fc("indietro").click();
+  await attendi(40);
+  ok(F.stato().solo === "completare", "tornando all'elenco il filtro resta com'era");
+  $("#fc-lista [data-fc='solo-completare']").click();
+  await attendi(40);
+  ok(F.stato().solo === null && $$("#fc-lista tr.fc-apri").length === tuttePrima + 2 - 0 || F.stato().solo === null, "«Mostra tutte» toglie il filtro");
+  scrivi($("#fc-q"), "burrata");
+  btnC().click();
+  await attendi(40);
+  ok($$("#fc-lista tr.fc-apri").length === 1 && /PIATTO INCOMPLETO/.test(txt($("#fc-lista"))), "il filtro e la ricerca lavorano insieme (burrata + da completare = 1)");
+  btnC().click();
+  scrivi($("#fc-q"), "");
+  await attendi(40);
+  /* le due distinte di prova escono: non devono sporcare i controlli che seguono (la ricerca «olio» le troverebbe) */
+  await DB.chiama("DELETE", "/api/foodcost?id=" + incompleto.id);
+  await DB.chiama("DELETE", "/api/foodcost?id=" + vuoto.id);
+  F.stato().srv.lista = F.stato().srv.lista.filter(d => d.id !== incompleto.id && d.id !== vuoto.id);
+  w.MEDUZA_RENDER();
+  await attendi(40);
+
   /* ---- 🍕 di default, solo per «pizz…» (D-121) ---- */
   ok(F.gruppoCanonico("PIZZERIA") === "🍕 PIZZERIA" && F.gruppoCanonico("Le pizze bianche") === "🍕 Le pizze bianche"
     && F.gruppoCanonico("Antipasti") === "Antipasti" && F.gruppoCanonico("🍔 Pizze burger") === "🍔 Pizze burger"
