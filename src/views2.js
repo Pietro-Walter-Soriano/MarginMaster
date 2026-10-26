@@ -347,6 +347,9 @@ function applicaCal(chiudi) {
 function dipingiLato() {
   const app = document.querySelector(".app"), b = document.getElementById("nav-lato");
   if (app) app.classList.toggle("chiuso", LATO_CHIUSO);
+  /* la barra del periodo ha la stessa griglia del menu (D-184): si stringe con lui */
+  const bp = document.getElementById("mdz-barra");
+  if (bp) bp.classList.toggle("chiuso", LATO_CHIUSO);
   if (!b) return;
   const t = LATO_CHIUSO ? "Mostra il menu" : "Nascondi il menu";
   b.title = t; b.setAttribute("aria-label", t);
@@ -358,12 +361,14 @@ function dipingiLato() {
 function latoCambia(chiuso) {
   LATO_CHIUSO = chiuso;
   try { localStorage.setItem(K_LATO, chiuso ? "chiuso" : "aperto"); } catch (e) {}
-  const app = document.querySelector(".app");
+  const app = document.querySelector(".app"), bp = document.getElementById("mdz-barra");
   if (app) app.classList.add("anima");
+  if (bp) bp.classList.add("anima");
   dipingiLato();
   clearTimeout(LATO_T);
   LATO_T = setTimeout(() => {
     if (app) app.classList.remove("anima");
+    if (bp) bp.classList.remove("anima");
     const cv = [...document.querySelectorAll("section.on canvas")];
     if (cv.some(c => typeof c.__ridisegna !== "function")) { render(); return; }
     for (const c of cv) try { c.__ridisegna(); } catch (e) {}

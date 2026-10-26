@@ -3355,3 +3355,9 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Walter, 26/10: la barra fissa di Accessi è il modello, deve valere in ogni sezione con la stessa dimensione. Prima ogni sezione aveva la sua (12,5–13,5px, grigia, filo sottile): erano diventate diverse una per una. Per il login: il gestionale non è più solo di Tuka.
 **Come non si ridiverge.** `check_registro` verifica che la misura stia nella regola generale, che Accessi non la ridefinisca e che nessuna vista metta un `font-size` in linea su un `<th>`.
 **Rilascio.** Solo vista e pagina di login, nessun cambio di schema o contratto: deploy diretto.
+
+## D-184 — Barra del periodo senza riquadro nero, allineata al menu, con il posto del logo (26/10/2026)
+**Decisione.** La barra del periodo (`.perbar`) perde lo sfondo pieno a tutta larghezza (il «rettangolo nero») e il riempimento laterale. Sul computer ha la **stessa griglia di menu e pagina** (232px + 26px di spazio + resto): a sinistra, sopra il menu, un riquadro tratteggiato «LOGO» (provvisorio), a destra il periodo che parte esattamente dove parte la colonna della pagina. Quando il menu si stringe a 40px la barra si stringe con lui, con la stessa animazione (`views2.js`, classe `chiuso`/`anima` anche su `#mdz-barra`). I selettori (`.seg`, `.cal`) hanno un fondo pieno proprio, così le righe che scorrono sotto la barra ferma non si leggono attraverso. Sotto gli 860px resta la riga unica del telefono, senza logo.
+**Perché.** Walter, 26/10: via il rettangolo nero, la barra deve incastrarsi sul bordo del menu, e a sinistra ci va il logo. Il riquadro «LOGO» è un segnaposto finché non c'è il file.
+**Cosa manca.** Il logo vero: va sostituito `.per-logo` con l'immagine. Il logo in testata (Tuka) non è toccato.
+**Rilascio.** Solo vista, deploy diretto.

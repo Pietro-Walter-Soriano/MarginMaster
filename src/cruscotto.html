@@ -1845,14 +1845,30 @@ header{margin-bottom:0;padding-bottom:12px}
 /* D-160: la barra ha SEMPRE la stessa altezza (la forma compatta che prima aveva solo da ferma). Cambiare altezza
    scorrendo spostava tutto cio' che sta sotto, quindi lo scorrimento, quindi lo stato `fisso`: un anello che sfarfallava
    a inizio pagina. Ora `fisso` cambia solo l'ombra (non sposta niente). */
-.perbar{position:sticky;top:0;z-index:40;margin:0 0 18px;padding:6px 14px;
-  background:var(--bg);border:0;border-radius:0;transition:box-shadow .15s}
+.perbar{position:sticky;top:0;z-index:40;margin:0 0 18px;padding:6px 0;
+  background:none;border:0;border-radius:0;transition:box-shadow .15s}
 /* 24/10: niente riquadro attorno alla riga (richiesta del cliente): resta uno sfondo pieno del colore della pagina,
    altrimenti scorrendo le righe passerebbero sotto i bottoni. La riga sta a destra, al margine finale della pagina
    (stesso .wrap di testata e .app, niente sbordo). */
-.perbar #perbox{display:flex;flex-direction:column;align-items:flex-end}
-.perbar .perrow{justify-content:flex-end}
-.perbar #pernota{text-align:right}
+.perbar #perbox{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.perbar .perrow{justify-content:flex-start}
+.perbar #pernota{text-align:left}
+/* D-184 (richiesta del cliente 26/10): niente rettangolo nero dietro la barra. I pulsanti sono pieni da soli (le righe che
+   scorrono sotto non si leggono attraverso) e la barra ha la STESSA griglia di menu e pagina: a sinistra, sopra il menu, il
+   logo (provvisorio); il periodo parte esattamente dove parte la colonna della pagina. */
+.perbar .seg,.perbar .cal{background:linear-gradient(var(--panel),var(--panel)),var(--bg)}
+.per-logo{display:none}
+@media(min-width:861px){
+  .perbar{display:grid;grid-template-columns:232px minmax(0,1fr);column-gap:26px;align-items:center}
+  .per-logo{display:flex;align-items:center;justify-content:center;height:40px;min-width:0;overflow:hidden;white-space:nowrap;
+    border:1.5px dashed var(--tx3);border-radius:12px;color:var(--tx3);font-size:14px;font-weight:700;letter-spacing:.3em;
+    background:linear-gradient(var(--panel),var(--panel)),var(--bg)}
+  /* menu chiuso: la colonna si stringe a 40px come quella del menu, con la stessa animazione */
+  .perbar.chiuso{grid-template-columns:40px minmax(0,1fr);column-gap:12px}
+  .perbar.chiuso .per-logo{font-size:9px;letter-spacing:0}
+  .perbar.anima{transition:grid-template-columns .3s cubic-bezier(.2,.8,.2,1),column-gap .3s cubic-bezier(.2,.8,.2,1)}
+}
+@media(prefers-reduced-motion:reduce){.perbar.anima{transition:none!important}}
 .per-sint{display:none}
 .perbar .per-lab{display:none}
 .perbar .seg button{padding:6px 11px;font-size:13.5px}
@@ -1861,7 +1877,7 @@ header{margin-bottom:0;padding-bottom:12px}
 .perbar .cal button{padding:3px 8px;font-size:13px}
 .perbar #pernota{margin-top:3px}
 .perbar.fisso{box-shadow:0 8px 20px -14px rgba(0,0,0,.6)}
-@media(max-width:640px){.perbar{margin:0 0 12px;padding:6px 10px}}
+@media(max-width:640px){.perbar{margin:0 0 12px;padding:6px 0}}
 @media(max-width:860px){
   .perbar{padding-top:6px;padding-bottom:6px}
   .per-sint{display:flex;align-items:center;gap:8px;width:100%;background:var(--panel);border:1px solid var(--line);
@@ -1928,6 +1944,7 @@ header{margin-bottom:0;padding-bottom:12px}
      riga sola, che si stringe quando si scorre; sul telefono una riga col periodo scelto, che si apre
      col tocco e si richiude dopo la scelta. -->
 <div id="mdz-barra" class="perbar">
+  <div class="per-logo" role="img" aria-label="Logo (provvisorio)">LOGO</div>
   <div id="perbox">
     <button type="button" id="per-sint" class="per-sint" aria-expanded="false" aria-controls="per-corpo">
       <span class="per-sint-l">Periodo</span><b id="per-sint-t">—</b><span class="per-sint-f" aria-hidden="true"></span>
