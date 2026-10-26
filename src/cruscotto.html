@@ -1588,15 +1588,16 @@ details.lv-s>details.lv-g{margin:4px 0 0 14px}
    Il tono sul fondo e' appena accennato. I colori sono variabili: il tema chiaro li scurisce. */
 :root{--br-c:#38bdf8;--br-s:#a78bfa;--br-g:#34d399;--br-z:#fbbf24}
 :root[data-tema="chiaro"]{--br-c:#0969da;--br-s:#8250df;--br-g:#1a7f37;--br-z:#bf8700}
-details.lv-c>details.lv-s.lv,details.lv-s>details.lv-g.lv,details.lv-g>details.lv-z.lv{position:relative;border-left:4px solid var(--br);
-  border-radius:0 10px 10px 0;
-  background-image:linear-gradient(90deg,color-mix(in srgb,var(--br) 9%,transparent),transparent 45%)}
+/* 26/10, piu' ordine e meno rumore (richiesta del cliente): niente parentesi spesse, trattini agli angoli e gradienti. Ogni livello e'
+   un riquadro RIEMPITO di un colore tenue, con un filo dello stesso colore: sottocategoria viola, gruppo verde, zona ambra. */
+details.lv-c>details.lv-s.lv,details.lv-s>details.lv-g.lv,details.lv-g>details.lv-z.lv{position:relative;
+  border:1px solid color-mix(in srgb,var(--br) 26%,transparent);border-radius:10px;
+  background:color-mix(in srgb,var(--br) 7%,var(--panel));background-image:none}
 details.lv-c>details.lv-s.lv::before,details.lv-c>details.lv-s.lv::after,
 details.lv-s>details.lv-g.lv::before,details.lv-s>details.lv-g.lv::after,
-details.lv-g>details.lv-z.lv::before,details.lv-g>details.lv-z.lv::after{content:"";position:absolute;left:0;width:11px;height:4px;
-  background:var(--br);pointer-events:none;z-index:1}
-details.lv-c>details.lv-s.lv::before,details.lv-s>details.lv-g.lv::before,details.lv-g>details.lv-z.lv::before{top:0}
-details.lv-c>details.lv-s.lv::after,details.lv-s>details.lv-g.lv::after,details.lv-g>details.lv-z.lv::after{bottom:0}
+details.lv-g>details.lv-z.lv::before,details.lv-g>details.lv-z.lv::after{content:none}
+details.lv-c.lv{--br:var(--br-c)}
+details.lv-c.lv.evid{background:color-mix(in srgb,var(--br-c) 12%,var(--panel2));border-color:color-mix(in srgb,var(--br-c) 55%,transparent)}
 details.lv-c>details.lv-s.lv{--br:var(--br-s)}
 details.lv-s>details.lv-g.lv{--br:var(--br-g);margin:6px 8px 6px 12px}
 details.lv-g>details.lv-z.lv{--br:var(--br-z);margin:6px 8px 6px 12px}
@@ -1606,13 +1607,17 @@ details.lv-s>details.lv-g.lv>summary.mt-g>span:first-child::after{color:var(--br
 details.lv-g>details.lv-z.lv>summary.mt-z>span:first-child::after{color:var(--br-z)}
 /* DOVE STA L'ARTICOLO (24/10): cercato o cliccato un articolo, i rami che lo contengono prendono un riquadro colorato e la riga
    si accende un attimo; la scheda ci sta davanti, chiudendola si ritrova la riga al centro. Si toglie alla ricerca dopo. */
-details.lv.evid,details[data-grp].evid{box-shadow:inset 0 0 0 2px var(--acc)}
-details.lv.evid-fine,details[data-grp].evid-fine{box-shadow:inset 0 0 0 2px var(--acc),0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent)}
-details.evid>summary.mt{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+/* 26/10: niente anelli azzurri. I livelli che contengono l'articolo restano del LORO colore ma piu' pieni e con il filo piu' netto, il nome
+   in grassetto; gli altri rami restano tenui, cosi' si vede a colpo d'occhio in quale categoria si sta. La riga ha un solo fondo. */
+details.lv.evid,details[data-grp].evid{background:color-mix(in srgb,var(--br,var(--acc)) 20%,var(--panel));
+  border-color:color-mix(in srgb,var(--br,var(--acc)) 70%,transparent);box-shadow:none}
+details.lv.evid-fine,details[data-grp].evid-fine{box-shadow:none}
+details.evid>summary.mt{background:transparent}
 details.evid>summary.mt>span:first-child{font-weight:700;color:var(--tx)}
-tr.evid-riga>td{background:color-mix(in srgb,var(--acc) 22%,transparent)!important;animation:evid-lampo 1.6s ease-out 1}
-tr.evid-riga>td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
-@keyframes evid-lampo{0%{background:color-mix(in srgb,var(--acc) 55%,transparent)}100%{background:color-mix(in srgb,var(--acc) 22%,transparent)}}
+tr.evid-riga>td{background:color-mix(in srgb,var(--acc) 20%,transparent)!important;animation:evid-lampo 1.6s ease-out 1}
+tr.evid-riga>td:first-child{box-shadow:none}
+tr.evid-riga .rb-nome{font-weight:600;color:var(--tx)}
+@keyframes evid-lampo{0%{background:color-mix(in srgb,var(--acc) 45%,transparent)}100%{background:color-mix(in srgb,var(--acc) 20%,transparent)}}
 @media(prefers-reduced-motion:reduce){tr.evid-riga>td{animation:none}}
 /* chi applica il benchmark proposto: sotto il campo, il prodotto, il fornitore, il giorno e il prezzo per unita' */
 .rb-chi{display:block;margin-top:3px;max-width:290px;font-size:12.5px;line-height:1.35;color:var(--tx2);text-align:left;white-space:normal}
