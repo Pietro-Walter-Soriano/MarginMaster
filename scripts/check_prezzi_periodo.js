@@ -259,7 +259,7 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     /* ora la si riesclude dalla riga */
     const sa2 = scheda(D);
     const bEsc = [...sa2.querySelectorAll("[data-esc-sdi]")].find(b => b.dataset.escSdi === String(quale.sdi));
-    ok(!!bEsc && /Escludi/.test(tx(bEsc)), "nell'elenco «Fatture di questo articolo» ogni fattura ha «Escludi»");
+    ok(!!bEsc && /Fattura/.test(tx(bEsc)), "nell'elenco «Fatture di questo articolo» ogni fattura ha «Fattura» (sotto la colonna Escludi)");
     const bar = sa2.querySelector("[data-esc-bar]");
     ok(bar && bar.hidden, "la conferma e' chiusa finche' non si preme");
     bEsc.click();

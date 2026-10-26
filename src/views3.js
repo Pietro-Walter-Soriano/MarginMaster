@@ -2675,7 +2675,7 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
   /* «Escludi» (D-154): toglie dai prezzi tutta la fattura; il pulsante apre la conferma, con il motivo, sopra la scheda */
   const escl = r => puoEsc && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-sdi='" + escA(String(r.sdi))
     + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d"))
-    + "' title='Toglie questa fattura dal calcolo dei prezzi (minimo, massimo, medio, benchmark, grafici): la spesa resta'>Escludi</button>" : "";
+    + "' title='Toglie questa fattura dal calcolo dei prezzi (minimo, massimo, medio, benchmark, grafici): la spesa resta'>Fattura</button>" : "";
   /* «Solo riga» (D-175): toglie questa riga e lascia la fattura, utile se la stessa fattura ha lo stesso articolo anche a prezzo giusto */
   const esclR = r => puoEsc && window.RIGA_ESCLUSE_OK !== false && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-riga='" + escA(String(r.sdi))
     + "' data-esc-desc='" + escA(r.descrizione || r.prodotto || "") + "' data-esc-cent='" + Math.round(Math.abs(r.totale) * 100)
@@ -2689,7 +2689,7 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
     + (rr.length === 1 ? " acquisto" : " acquisti") + " su " + num(nFatt) + (nFatt === 1 ? " fattura" : " fatture")
     + "</summary><div class='dtb'>"
     + "<div class='sd' style='margin:0 0 6px'>Clic su una riga: apre la fattura originale, con la riga evidenziata.</div>"
-    + tbl(["Data", "Fornitore", "Fattura", "Q.tà", "Prezzo €" + umPx, ""],
+    + tbl(["Data", "Fornitore", "Fattura", "Q.tà", "Prezzo €" + umPx, "Escludi"],
         rr.map(r => ({
           /* tutta la riga apre la fattura (come il 📄), tranne i pulsanti: «Escludi» non la apre */
           rowAttr: "data-ff-d='" + esc(String(r.data)) + "'" + (r.sdi && M.urlFattura
