@@ -312,11 +312,14 @@ async function provaVista() {
   const art = $$(".pv-art input[data-art]");
   const nArt = M.merceoAgg(M.range(0)).reduce((s, c) => s + Object.values(c.subs).reduce((s2, sb) =>
     s2 + Object.values(sb.grps).reduce((s3, g) => s3 + Object.keys(g.refs).length, 0), 0), 0);
-  ok(art.length === Math.min(50, nArt) && new RegExp(M.num(nArt) + " articoli nel periodo").test(txt($("#pv-trovati"))),
-    "si scelgono gli articoli del periodo (" + nArt + ", 50 per volta)");
+  ok(art.length === 0 && nArt > 0 && !/articoli nel periodo/.test(txt($("#pv-trovati"))),
+    "all'apertura l'elenco e' vuoto (" + nArt + " articoli nel periodo, nessuno in pagina) finche' non si scrive");
   ok($$(".pv-forn").length === 3 && /Ortofrutta Rossi/.test(txt($("#pv-rubrica"))), "la rubrica arriva dal server");
   ok(/vi scriviamo da Meduza — Bisceglie/.test($("#pv-intro").value) && /Meduza — Bisceglie$/.test($("#pv-chiusura").value),
     "il testo proposto porta il nome del locale arrivato dal server");
+
+  /* di default l'elenco dei prodotti e' VUOTO: solo la barra di ricerca (26/10) */
+  ok($$(".pv-art").length === 0 && !!$("#pv-q"), "di default nessun prodotto in elenco, solo la barra di ricerca");
 
   /* cerca e scegli */
   const I = M.merceoAgg(M.range(0));
@@ -385,7 +388,7 @@ async function provaVista() {
   ok($$("#pv-cat-sel .pv-chip").length === 1, "✕ toglie una scelta");
   cq.value = "";
   cq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
-  ok(!$$("#pv-cat-sel .pv-chip").length && $$(".pv-art").length === Math.min(50, nArt), "Backspace nel campo vuoto toglie l'ultima: di nuovo tutti gli articoli");
+  ok(!$$("#pv-cat-sel .pv-chip").length && $$(".pv-art").length === 0, "Backspace nel campo vuoto toglie l'ultima: l'elenco torna vuoto");
   /* frecce ed Esc */
   scrivi(cq, "");
   cq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));

@@ -82,7 +82,7 @@ const TENANT = opz("tenant") || "tuka";   // senza --tenant: layout storico (dat
  * Mai un nome inventato per un tenant nuovo: senza file si usa l'id, e si vede subito a schermo. */
 const TENANT_NOME = opz("tenant-nome") || (() => {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, "data", TENANT, "tenant.json"), "utf8")).nome; } catch (e) { return null; }
-})() || (TENANT === "tuka" && !opz("tenant") ? "Tuka — Bisceglie" : TENANT);
+})() || (TENANT === "tuka" && !opz("tenant") ? "Tuka" : TENANT);
 
 /* ------------------------------------------------------- finestre e contratto (D-049) */
 /* IL DEFAULT ERA `24m,9m` ED E' STATO UN DIFETTO DUE VOLTE. Rigenerava due finestre su

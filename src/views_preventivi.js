@@ -414,7 +414,7 @@ V.preventivi = function () {
     /* 1 · prodotti */
     + "<div class='card pv-blocco'><h3>1 · Prodotti da far quotare <span id='pv-n' class='mod'></span></h3>"
     + "<div class='hint'>Articoli comprati dal " + esc(dIT(I.r.from)) + " al " + esc(dIT(I.r.to))
-    + " (il periodo in alto), dal più acquistato. Un prodotto che non c'è si aggiunge a mano.</div>"
+    + " (il periodo in alto). Scrivi il nome nella barra: i prodotti compaiono a ogni lettera, dal più acquistato. Un prodotto che non c'è si aggiunge a mano.</div>"
     + "<div class='pv-barra'>"
     + "<input type='text' id='pv-q' placeholder='Cerca prodotto, categoria o fornitore…' autocomplete='off' value='" + esc(S.q) + "'>"
     /* la scelta delle categorie (D-110): tutti i livelli dell'albero, cercabili */
@@ -485,6 +485,9 @@ const eur3 = (p, u) => M.eur(p, p < 10 ? 3 : 2) + (u ? "/" + esc(u) : "");
 function dipingiTrovati() {
   const box = el("pv-trovati");
   if (!box) return;
+  /* 26/10, richiesta del cliente: di default l'elenco e' VUOTO, c'e' solo la barra di ricerca. I prodotti compaiono man mano che si
+     scrive (o si sceglie una categoria), senza mai riversare tutto il periodo in pagina. */
+  if (!filtrato()) { box.innerHTML = ""; return; }
   const tt = trovati();
   if (!tt.length) {
     box.innerHTML = "<div class='sd' style='margin:10px 0'>" + (articoli().voci.length
