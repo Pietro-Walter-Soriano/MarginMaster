@@ -810,6 +810,9 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-k .lab,.ft-var .lab{font-size:11.5px;letter-spacing:.3px;white-space:normal}
 .ft-k b,.ft-var b.ft-var-t{font-size:clamp(15px,1.6vw,20px);white-space:nowrap}
 .ft-k .dl,.ft-var .dl{font-size:12.5px}
+/* le date «dal … al …» non sono il dato principale: stessa taglia del testo che le contiene, non quella dell'importo */
+.ft-k .dl b,.ft-var .dl b,.ft-k .lab b,.ft-var .lab b{font-size:inherit;font-weight:600;white-space:normal}
+.ft-k .dl,.ft-var .dl{font-size:11.5px}
 .ft-var-d{font-size:clamp(14px,1.3vw,16px)}
 @media(max-width:1100px){.ft-kpi{flex-wrap:wrap}.ft-kpi .ft-k,.ft-kpi .ft-var{flex:1 1 calc(33% - 10px);min-width:150px}}
 .ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc)}
