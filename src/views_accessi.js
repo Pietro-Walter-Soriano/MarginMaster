@@ -486,6 +486,7 @@ const NOMI_ENT = {
   benchmark_scelto: "Prodotto scelto come benchmark",
   reparto: "Centro di ricavo", reparto_regola: "Divisione di una categoria tra i centri",
   reparto_articolo: "Divisione di un prodotto tra i centri", reparto_budget: "Budget di un centro",
+  lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
@@ -509,8 +510,8 @@ const CAMPI_IT = {
   /* fatture escluse dai prezzi (D-154) e prodotti spostati (D-144) */
   esclusa: "Esclusa dai prezzi", motivo: "Motivo", classe: "Categoria",
   /* centri di ricavo (D-190) */
-  reparti: "Centri di ricavo — vedere", reparti_modifica: "Centri di ricavo — modificare",
-  emoji: "Emoji", divisione: "Divisione", budget: "Budget",
+  reparti: "Centri di ricavo e ordini — tutto",
+  emoji: "Emoji", divisione: "Divisione", budget: "Budget", righe: "Righe", merce: "Merce", inviato: "Inviato", stato: "Stato", testo: "Messaggio",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };
 /* Etichetta e colore dell'azione: verde chi aggiunge, rosso chi toglie, neutro chi cambia. */

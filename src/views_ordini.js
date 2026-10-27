@@ -1,0 +1,620 @@
+/* MEDUZA — Ordini e consegne (D-191): la lista della spesa di ogni centro, l'ordine al fornitore, la merce arrivata.
+ *
+ * Walter, 24/10: «il software deve suggerire una spesa ma noi dobbiamo fare la lista della spesa, da mandare al fornitore.
+ * L'assegnazione delle quantita' avviene quando si fa la lista della spesa: la pizzeria ordina 20 farine e 10 pomodori, la cucina
+ * 10 pelati; chiesta la lista al fornitore, il sistema sa quanti ne servono a cucina e quanti a pizzeria. La lista crea il
+ * collegamento WhatsApp. La validazione di imputare al centro la quantita' avviene alla consegna.»
+ * Walter, 27/10: numeri dei fornitori salvati; WhatsApp «manuale»; consegna parziale divisa in proporzione; la fattura che
+ * non combacia con la consegna si segnala; tutto anche da chat; un permesso solo per tutta la sezione.
+ *
+ * IL FLUSSO, E CHI SA COSA.
+ *   lista (per centro)  ->  ordine (UNO per fornitore, somma dei centri)  ->  consegna (cio' che e' ARRIVATO, per centro)  ->  fattura
+ * Al fornitore va il TOTALE (20 pelati). Nel gestionale resta chi ha chiesto cosa (10 pizzeria, 10 cucina). La divisione della spesa
+ * si imputa sulla CONSEGNA, non sull'ordine: l'ordine e' un'intenzione, la consegna il fatto. Dove la merce non e' ancora stata
+ * registrata, vale l'ordine (views_reparti.js, cascata).
+ *
+ * IL GESTIONALE NON SPEDISCE NIENTE (D-108). Il bottone apre WhatsApp col testo pronto (wa.me): lo manda la persona, e «inviato» si
+ * segna a mano, come nei Preventivi (D-109). Senza numero salvato per il fornitore il bottone chiede il numero.
+ *
+ * Il server e' /api/ordini (e /api/reparti per i centri). Qui il calcolo e' in reparti_calc.js, che gira anche in Node.
+ */
+(function () {
+"use strict";
+const M = window.MEDUZA;
+const RC = window.MEDUZA_REPCALC;
+const V = window.VIEWS = window.VIEWS || {};
+const { esc, escA } = M;
+const API = "/api/ordini";
+const el = id => document.getElementById(id);
+const TOL = 0.0005;
+const STATI = { aperto: ["da ricevere", "m"], parziale: ["arrivato in parte", "m"], consegnato: ["consegnato", "g"], chiuso: ["chiuso", "a"] };
+
+const itn = n => String(Math.round(n * 1000) / 1000).replace(".", ",");
+const numDa = s => {
+  const t = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(",", ".");
+  return t === "" || !/^\d+(\.\d+)?$/.test(t) ? NaN : Number(t);
+};
+const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const chiaveForn = s => M.urChiave("", s);
+const dataIT = s => (s ? M.dIT(String(s).slice(0, 10)) : "—");
+
+/* ------------------------------------------------------------------ stato */
+const S = {
+  srv: { dati: null, errore: null, caricando: false, quando: 0 },
+  ui: { msg: null, occupato: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "" }, sugg: false,
+    aperti: new Set(), cons: null, contatto: null, testo: new Map() },
+};
+let _prodotti = null, _prodottiVer = "";
+
+function api(metodo, corpo) {
+  if (typeof fetch !== "function") return Promise.reject(new Error("rete non disponibile"));
+  const opt = { method: metodo, credentials: "same-origin", headers: { "Accept": "application/json" } };
+  if (corpo) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(corpo); }
+  return fetch(API, opt).then(r => {
+    if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+    return r.json().catch(() => ({})).then(j => {
+      if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status);
+      return j;
+    });
+  });
+}
+function applica(j) {
+  const contatti = new Map();
+  for (const [f, wa, note] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note });
+  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [] };
+}
+function carica(forza) {
+  const R = S.srv;
+  if (R.caricando || (!forza && R.dati && Date.now() - R.quando < 60000)) return Promise.resolve();
+  R.caricando = true; R.errore = null;
+  let p;
+  try { p = api("GET"); } catch (e) { p = Promise.reject(e); }
+  return p.then(j => { applica(j); R.quando = Date.now(); })
+    .catch(e => { R.errore = (e && e.message) || String(e); })
+    .then(() => { R.caricando = false; dipingi(); });
+}
+function posta(corpo) {
+  return api("POST", corpo).then(j => {
+    applica(j); S.srv.quando = Date.now();
+    /* una consegna cambia la divisione della spesa: i centri si rileggono */
+    if (window.MEDUZA_REPARTI && /^(consegna|ordine)/.test(corpo.azione)) window.MEDUZA_REPARTI.carica(true);
+    return j;
+  });
+}
+const rep = id => { const l = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.tutti().find(r => r.id === id); return l || { id, nome: "centro " + id, emoji: "", colore: 0, attivo: false }; };
+const centri = () => (window.MEDUZA_REPARTI ? window.MEDUZA_REPARTI.centri() : []);
+const nomeRep = r => (r.emoji ? r.emoji + " " : "") + r.nome;
+const dotRep = r => "<i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>";
+
+/* ------------------------------------------------------------------ i prodotti che si possono ordinare */
+/* Dagli ultimi 12 mesi di acquisti: per ogni prodotto il fornitore abituale (quello da cui si compra di piu'), l'unita' e il
+   ritmo d'acquisto. Chiave = descrizione + fornitore COME IN FATTURA, perche' e' la chiave che aggancia prezzi e divisione. */
+function prodotti() {
+  const w = M.LIMITI, da = RC.sommaGg(w.a, -365);
+  const ver = da + "|" + w.a + "|" + (S.srv.dati ? S.srv.dati.oggi : "");
+  if (_prodotti && _prodottiVer === ver) return _prodotti;
+  const per = new Map();
+  for (const r of M.righeIn({ from: da, to: w.a })) {
+    if (r.nc || !(r.qty > 0) || !(Number(r.totale) > 0)) continue;
+    const desc = r.descrizione || r.prodotto;
+    if (!desc || !r.fornitore) continue;
+    const k = M.urChiave(desc, r.fornitore);
+    let p = per.get(k);
+    if (!p) per.set(k, p = { k, descrizione: desc, fornitore: r.fornitore, unita: r.unita || "", categoria: r.categoria || "", tot: 0, acq: [] });
+    p.tot += Number(r.totale);
+    p.acq.push({ d: r.data, q: Number(r.qty) });
+    if (r.data >= (p.ult || "")) { p.ult = r.data; p.unita = r.unita || p.unita; }
+  }
+  _prodotti = [...per.values()].sort((a, b) => b.tot - a.tot);
+  _prodottiVer = ver;
+  return _prodotti;
+}
+/* Il fornitore abituale di un prodotto per descrizione: quello con la spesa maggiore */
+function perDescrizione(testo) {
+  const q = piega(testo).trim();
+  if (!q) return [];
+  const par = q.split(/\s+/);
+  return prodotti().filter(p => { const t = piega(p.descrizione + " " + p.fornitore + " " + p.categoria); return par.every(x => t.indexOf(x) >= 0); });
+}
+/* I prodotti da riordinare: quelli con un ritmo regolare e il prossimo acquisto atteso entro `giorni`. NON e' la giacenza. */
+function suggeriti(oggi, giorni) {
+  const gia = new Set(S.srv.dati.lista.map(l => M.urChiave(l.descrizione, l.fornitore)));
+  const inOrdine = new Set();
+  for (const o of S.srv.dati.ordini) if (o.stato === "aperto" || o.stato === "parziale") for (const r of o.righe) inOrdine.add(M.urChiave(r.descrizione, o.fornitore));
+  const out = [];
+  for (const p of prodotti()) {
+    if (gia.has(p.k) || inOrdine.has(p.k)) continue;
+    const r = RC.ritmoProdotto(p.acq, oggi);
+    if (!r || !r.regolare || r.fra > giorni || r.fra < -r.intervallo) continue;
+    out.push({ p, r });
+  }
+  return out.sort((a, b) => a.r.fra - b.r.fra || b.p.tot - a.p.tot).slice(0, 30);
+}
+
+/* ------------------------------------------------------------------ cio' che e' arrivato, cio' che manca */
+/* Per ogni riga d'ordine: quanto e' arrivato in totale (tutti i centri, tutte le consegne) */
+function arrivatoPerRiga(o) {
+  const m = new Map();
+  for (const c of o.consegne) for (const r of c.righe) if (r.ordine_riga != null) m.set(r.ordine_riga, (m.get(r.ordine_riga) || 0) + r.quantita);
+  return m;
+}
+/* Per PRODOTTO (le righe dei vari centri sommate): ordinato, arrivato, mancante. Il resto e' merce non ordinata. */
+function riepilogoOrdine(o) {
+  const arr = arrivatoPerRiga(o), per = new Map();
+  for (const r of o.righe) {
+    const k = r.descrizione.toUpperCase().trim() + "\u0000" + (r.unita || "").toUpperCase().trim();
+    const x = per.get(k) || { descrizione: r.descrizione, unita: r.unita, ordinata: 0, arrivata: 0, righe: [] };
+    x.ordinata += r.quantita; x.arrivata += arr.get(r.id) || 0; x.righe.push(r);
+    per.set(k, x);
+  }
+  const extra = [];
+  for (const c of o.consegne) for (const r of c.righe) if (r.ordine_riga == null) extra.push(r);
+  return { prodotti: [...per.values()].map(x => Object.assign(x, { manca: Math.max(0, x.ordinata - x.arrivata) })), extra };
+}
+
+/* ------------------------------------------------------------------ la fattura che non combacia con la consegna (D-191, punto 9) */
+/* Per ogni prodotto consegnato (fornitore + prodotto + unita'), quanto e' arrivato in tutto contro quanto dicono le fatture che
+   arrivano da 3 giorni prima della prima consegna in poi. Si confronta SOLO dove l'unita' e' la stessa (la fattura puo' dire
+   cartoni e la consegna pezzi: li' non si indovina) e solo dove una fattura c'e': una consegna non ancora fatturata non e' un
+   problema. Le note di credito pesano col segno meno, quindi una resa gia' fatturata non crea un falso allarme. */
+function scostamenti() {
+  const d = S.srv.dati, out = [];
+  if (!d) return out;
+  const per = new Map();
+  for (const o of d.ordini) for (const c of o.consegne) for (const r of c.righe) {
+    const k = M.urChiave(r.descrizione, o.fornitore) + "|" + M.umNorm(r.unita);
+    let x = per.get(k);
+    if (!x) per.set(k, x = { k, descrizione: r.descrizione, fornitore: o.fornitore, unita: r.unita, arrivata: 0, da: c.data, um: M.umNorm(r.unita) });
+    x.arrivata += r.quantita;
+    if (c.data < x.da) x.da = c.data;
+  }
+  if (!per.size) return out;
+  const prima = [...per.values()].reduce((m, x) => (x.da < m ? x.da : m), "9999-12-31");
+  const dalle = RC.sommaGg(prima, -3);
+  const fatt = new Map();
+  for (const r of M.righeIn({ from: dalle, to: M.LIMITI.a })) {
+    const k = M.urChiave(r.descrizione || r.prodotto, r.fornitore) + "|" + M.umNorm(r.unita);
+    if (!per.has(k)) continue;
+    let a = fatt.get(k);
+    if (!a) fatt.set(k, a = []);
+    a.push(r);
+  }
+  for (const x of per.values()) {
+    const da = RC.sommaGg(x.da, -3), righe = (fatt.get(x.k) || []).filter(r => r.data >= da);
+    if (!righe.length) continue;                                       // non ancora fatturato: niente da dire
+    const fatturata = righe.reduce((t, r) => t + (Number(r.qty) || 0), 0);
+    const diff = Math.round((fatturata - x.arrivata) * 1000) / 1000;
+    if (Math.abs(diff) <= Math.max(0.001, x.arrivata * 0.005)) continue;
+    out.push({ descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, arrivata: x.arrivata, fatturata, diff, fatture: [...new Set(righe.map(r => r.num).filter(Boolean))] });
+  }
+  return out.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+}
+function scostamentiHtml() {
+  const sc = scostamenti();
+  if (!sc.length) return "";
+  return "<div class='card or-sc'><b>Fatture e consegne che non combaciano</b> <span class='fl'>" + sc.length + (sc.length === 1 ? " prodotto" : " prodotti") + "</span>"
+    + "<div class='sd' style='margin:6px 0 8px'>Quanto è arrivato secondo le consegne contro quanto dicono le fatture, dello stesso prodotto e nella stessa unità. "
+    + "Una merce fatturata e non arrivata va contestata al fornitore; una arrivata e non fatturata può essere una fattura ancora da ricevere.</div>"
+    + sc.map(x => "<div class='or-sc-r'><span><b>" + esc(x.descrizione) + "</b> <span class='fl'>" + esc(x.fornitore) + (x.fatture.length ? " · fatt. " + esc(x.fatture.slice(0, 3).join(", ")) : "") + "</span></span>"
+      + "<span>arrivati " + itn(x.arrivata) + " · fatturati " + itn(x.fatturata) + " " + esc(x.unita || "") + " → "
+      + (x.diff > 0 ? "<span class='dn'>▲ " + itn(x.diff) + " fatturati e non arrivati</span>" : "<span class='wr'>⚠ " + itn(-x.diff) + " arrivati e non fatturati</span>") + "</span></div>").join("")
+    + "</div>";
+}
+
+/* ------------------------------------------------------------------ pagina */
+V.ordini = function () {
+  const h = "<div id='or-root'>"
+    + "<div class='sh'>Ordini e consegne<span class='mod'>lista della spesa, fornitori, merce arrivata</span></div>"
+    + "<div class='sd'>Ogni centro compila la sua lista. «Prepara l’ordine» raccoglie le liste di tutti i centri in un messaggio per fornitore (i 10 pelati della pizzeria "
+    + "e i 10 della cucina diventano 20); alla consegna si scrive cosa è arrivato e per quale centro. Il gestionale non spedisce niente: apre WhatsApp e lo manda la persona.</div>"
+    + "<div id='or-body'></div></div>";
+  return { html: h, after: function () {
+    const root = el("or-root");
+    if (!root) return;
+    aggancia(root);
+    dipingi();
+    if (window.MEDUZA_REPARTI) window.MEDUZA_REPARTI.carica(false).then(dipingi);
+    carica(false);
+  }};
+};
+const msgHtml = () => S.ui.msg ? "<div class='ft-msg " + (S.ui.msg.ok ? "ok" : "ko") + "' role='status'>" + esc(S.ui.msg.testo) + "</div>" : "";
+function dipingi() {
+  const box = el("or-body");
+  if (!box) return;
+  const y = window.scrollY || 0;
+  const fuoco = document.activeElement && document.activeElement.id;
+  box.innerHTML = corpo();
+  if (fuoco && el(fuoco) && el(fuoco).tagName === "INPUT") { const f = el(fuoco); f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) {} }
+  if (y > 0 && (window.scrollY || 0) !== y) window.scrollTo(0, y);
+}
+function corpo() {
+  const R = S.srv, d = R.dati;
+  if (!d) {
+    return R.errore
+      ? "<div class='card' style='padding:18px'>⚠️ Gli ordini non si sono caricati: " + esc(R.errore) + " <button type='button' class='btn pv-mini' data-or-a='ricarica'>Riprova</button></div>"
+      : "<div class='card' style='padding:18px'>Carico gli ordini…</div>";
+  }
+  if (!d.schema_ok)
+    return "<div class='card' style='padding:18px'><b>Gli ordini non sono ancora attivi su questo database.</b><br>"
+      + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
+  if (!window.MEDUZA_REPARTI || !window.MEDUZA_REPARTI.schemaOk() || !centri().length)
+    return "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di ricavo</a>.</div>";
+  return msgHtml() + listaHtml(d) + ordiniHtml(d) + scostamentiHtml() + contattiHtml(d);
+}
+
+/* ---- la lista della spesa: una colonna per centro */
+function listaHtml(d) {
+  const att = centri(), U = S.ui;
+  const sel = U.agg.rep != null && att.some(r => r.id === U.agg.rep) ? U.agg.rep : att[0].id;
+  const righeDi = id => d.lista.filter(l => l.reparto === id);
+  const sug = U.sugg ? suggeriti(d.oggi, 7) : null;
+  const cerca = U.cerca.trim() ? perDescrizione(U.cerca).slice(0, 8) : [];
+  const colonne = att.map(r => {
+    const rr = righeDi(r.id);
+    return "<div class='card or-col' style='--rp:var(--rp-" + r.colore + ")'><div class='or-col-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='fl'>" + rr.length + (rr.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
+      + (rr.length ? rr.map(l => "<div class='or-riga'><div class='or-r-d'><b>" + esc(l.descrizione) + "</b><div class='sm fl'>" + esc(l.fornitore) + (l.nota ? " · " + esc(l.nota) : "") + "</div></div>"
+        + "<div class='or-q'><button type='button' class='or-pm' data-or-a='riga-meno' data-id='" + l.id + "' aria-label='Una in meno'>−</button>"
+        + "<input type='text' inputmode='decimal' class='or-qi' id='or-q-" + l.id + "' data-or-q='" + l.id + "' value='" + escA(itn(l.quantita)) + "' aria-label='Quantità di " + escA(l.descrizione) + "'>"
+        + "<button type='button' class='or-pm' data-or-a='riga-piu' data-id='" + l.id + "' aria-label='Una in più'>+</button>"
+        + "<span class='sm fl or-un'>" + esc(l.unita || "") + "</span>"
+        + "<button type='button' class='or-x' data-or-a='riga-togli' data-id='" + l.id + "' title='Togli dalla lista' aria-label='Togli " + escA(l.descrizione) + "'>✕</button></div></div>").join("")
+        : "<div class='fl or-vuota'>Lista vuota</div>") + "</div>";
+  }).join("");
+  return "<div class='card or-agg'><div class='or-agg-t'><b>Lista della spesa</b> <span class='fl'>aggiungi un prodotto al carrello di un centro</span></div>"
+    + "<div class='or-agg-r'><label>Centro<select data-or-rep>" + att.map(r => "<option value='" + r.id + "'" + (r.id === sel ? " selected" : "") + ">" + esc(nomeRep(r)) + "</option>").join("") + "</select></label>"
+    + "<label class='or-cerca'>Prodotto<input type='search' id='or-cerca' autocomplete='off' placeholder='Cerca tra i prodotti comprati nell’ultimo anno…' value='" + escA(U.cerca) + "'></label></div>"
+    + (cerca.length ? "<div class='or-ris'>" + cerca.map(p => {
+      const ritmo = RC.ritmoProdotto(p.acq, d.oggi);
+      return "<button type='button' class='or-p' data-or-a='aggiungi' data-k='" + escA(p.k) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>" + esc(p.fornitore) + (p.unita ? " · " + esc(p.unita) : "")
+        + (ritmo ? " · di solito " + itn(ritmo.tipica) + " ogni " + itn(ritmo.intervallo) + " gg" : "") + "</span></button>";
+    }).join("") + "</div>" : (U.cerca.trim() ? "<div class='fl or-vuota'>Nessun prodotto comprato nell’ultimo anno con questo testo.</div>" : ""))
+    + "<div class='or-agg-r'><label>Quantità<input type='text' inputmode='decimal' id='or-aq' value='" + escA(U.agg.q) + "' placeholder='es. 10' style='width:90px'></label>"
+    + "<label>Unità<input type='text' id='or-au' value='" + escA(U.agg.unita) + "' placeholder='es. CT' maxlength='20' style='width:90px'></label>"
+    + "<span class='fl' style='align-self:flex-end;padding-bottom:6px'>Si sceglie il prodotto dall’elenco; una volta aggiunto si cambia con − e +.</span></div>"
+    + "<div class='or-agg-r'><button type='button' class='btn pv-mini' data-or-a='sugg'>" + (U.sugg ? "Nascondi i suggerimenti" : "💡 Cosa si compra di solito in questi giorni") + "</button></div>"
+    + (sug ? suggeritiHtml(sug) : "") + "</div>"
+    + "<div class='or-cols'>" + colonne + "</div>";
+}
+function suggeritiHtml(sug) {
+  if (!sug.length) return "<div class='fl or-vuota'>Nessun prodotto con un ritmo d’acquisto regolare in scadenza nei prossimi 7 giorni.</div>";
+  return "<div class='sd' style='margin:8px 0 4px'>Prodotti che compri a intervalli regolari e che è ora di ricomprare. È una <b>stima dal ritmo d’acquisto</b>, non la giacenza: il sistema non sa quanto ne hai in magazzino (serve la cassa).</div>"
+    + "<div class='or-ris'>" + sug.map(({ p, r }) => "<button type='button' class='or-p' data-or-a='aggiungi' data-k='" + escA(p.k) + "' data-q='" + escA(itn(r.tipica)) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>"
+      + esc(p.fornitore) + " · di solito " + itn(r.tipica) + " " + esc(p.unita || "") + " ogni " + itn(r.intervallo) + " gg · "
+      + (r.fra < 0 ? "in ritardo di " + (-r.fra) + " gg" : r.fra === 0 ? "atteso oggi" : "tra " + r.fra + " gg") + "</span></button>").join("") + "</div>";
+}
+
+/* ---- gli ordini */
+function ordiniHtml(d) {
+  const perForn = new Map();
+  for (const l of d.lista) {
+    const k = chiaveForn(l.fornitore);
+    let x = perForn.get(k);
+    if (!x) perForn.set(k, x = { f: l.fornitore, righe: [] });
+    x.righe.push(l);
+  }
+  const daFare = [...perForn.values()].sort((a, b) => a.f.localeCompare(b.f, "it"));
+  const ap = d.ordini.filter(o => o.stato === "aperto" || o.stato === "parziale"), chiusi = d.ordini.filter(o => o.stato === "consegnato" || o.stato === "chiuso");
+  return "<div class='sh' style='margin-top:20px'>Ordini</div>"
+    + (daFare.length ? "<div class='card or-pre'><b>Pronti da ordinare</b> <span class='fl'>una riga per fornitore, con le liste di tutti i centri</span>"
+      + daFare.map(x => {
+        const tot = RC.sommaPerProdotto(x.righe), c = d.contatti.get(chiaveForn(x.f));
+        const centriN = new Set(x.righe.map(r => r.reparto)).size;
+        return "<div class='or-pre-r'><div><b>" + esc(x.f) + "</b> <span class='fl'>" + tot.length + (tot.length === 1 ? " prodotto" : " prodotti") + " da " + centriN + (centriN === 1 ? " centro" : " centri")
+          + (c && c.wa ? " · " + esc(c.wa) : " · <span class='dn'>manca il numero WhatsApp</span>") + "</span></div>"
+          + "<button type='button' class='btn' data-or-a='ordine-crea' data-f='" + escA(x.f) + "'" + (S.ui.occupato ? " disabled" : "") + ">Prepara l’ordine</button></div>";
+      }).join("") + "</div>"
+      : "<div class='fl or-vuota'>Nessuna lista da ordinare: aggiungi prodotti ai centri.</div>")
+    + (ap.length ? ap.map(o => ordineHtml(d, o)).join("") : "")
+    + (chiusi.length ? "<details class='card' data-or-k='chiusi'" + (S.ui.aperti.has("chiusi") ? " open" : "") + "><summary><b>Ordini conclusi</b> <span class='fl'>" + chiusi.length + "</span></summary>"
+      + chiusi.map(o => ordineHtml(d, o)).join("") + "</details>" : "");
+}
+function ordineHtml(d, o) {
+  const c = d.contatti.get(chiaveForn(o.fornitore)), st = STATI[o.stato] || [o.stato, "m"];
+  const ri = riepilogoOrdine(o), k = "o:" + o.id, aperto = S.ui.aperti.has(k) || o.stato === "aperto" || o.stato === "parziale";
+  const testoNow = S.ui.testo.has(o.id) ? S.ui.testo.get(o.id) : o.testo;
+  const link = c && c.wa ? RC.linkWa(c.wa, testoNow || "") : null;
+  const mancano = ri.prodotti.filter(p => p.manca > TOL);
+  const attesa = o.stato === "parziale" || o.stato === "aperto";
+  return "<details class='card or-ord' data-or-k='" + k + "'" + (aperto ? " open" : "") + "><summary><b>" + esc(o.fornitore) + "</b> <span class='pill " + st[1] + "'>" + st[0] + "</span> "
+    + "<span class='fl'>ordine del " + dataIT(o.creato) + " · " + ri.prodotti.length + (ri.prodotti.length === 1 ? " prodotto" : " prodotti")
+    + (o.inviato_il ? " · inviato il " + dataIT(o.inviato_il) : " · <span class='dn'>non inviato</span>")
+    + (attesa && mancano.length && o.consegne.length ? " · mancano " + mancano.length : "") + "</span></summary>"
+    /* per centro: chi ha chiesto cosa */
+    + "<table class='rp-tb or-tb'><thead><tr><th>Prodotto</th><th class='num'>Ordinato</th><th class='num'>Arrivato</th><th class='num'>Manca</th><th>Per centro</th></tr></thead><tbody>"
+    + ri.prodotti.map(p => {
+      const arr = arrivatoPerRiga(o);
+      const per = p.righe.map(r => { const rp = rep(r.reparto); return "<span class='or-pc'>" + dotRep(rp) + esc(rp.nome) + " " + itn(r.quantita) + (arr.get(r.id) ? " <span class='fl'>(arrivati " + itn(arr.get(r.id)) + ")</span>" : "") + "</span>"; }).join("");
+      const sem = p.manca <= TOL ? "<span class='up'>✓ tutto</span>" : p.arrivata > TOL ? "<span class='wr'>⚠ " + itn(p.manca) + "</span>" : (o.consegne.length ? "<span class='dn'>▲ " + itn(p.manca) + "</span>" : "<span class='fl'>—</span>");
+      return "<tr><td><b>" + esc(p.descrizione) + "</b></td><td class='num'>" + itn(p.ordinata) + " " + esc(p.unita || "") + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td><td class='num'>" + sem + "</td><td>" + per + "</td></tr>";
+    }).join("")
+    + "</tbody></table>"
+    + (ri.extra.length ? "<div class='sm' style='margin:6px 0'><b>Arrivato e non ordinato:</b> " + ri.extra.map(r => esc(r.descrizione) + " " + itn(r.quantita) + " (" + esc(rep(r.reparto).nome) + ")").join("; ") + "</div>" : "")
+    /* il messaggio */
+    + "<div class='or-msg'><label>Messaggio al fornitore<textarea data-or-testo='" + o.id + "' rows='" + Math.min(12, (testoNow || "").split("\n").length + 1) + "'>" + esc(testoNow || "") + "</textarea></label>"
+    + "<div class='or-az'>"
+    + (link ? "<a class='btn or-wa' href='" + escA(link) + "' target='_blank' rel='noopener noreferrer' data-or-a='wa-aperto' data-id='" + o.id + "'>Apri WhatsApp</a>"
+      : "<button type='button' class='btn' data-or-a='contatto-apri' data-f='" + escA(o.fornitore) + "'>Inserisci il numero WhatsApp</button>")
+    + "<button type='button' class='btn pv-mini' data-or-a='testo-rifai' data-id='" + o.id + "' title='Rifà il testo dalle righe dell’ordine'>Rifai il testo</button>"
+    + "<button type='button' class='btn pv-mini' data-or-a='copia' data-id='" + o.id + "'>Copia testo</button>"
+    + "<label class='or-inv'><input type='checkbox' data-or-inv='" + o.id + "'" + (o.inviato_il ? " checked" : "") + "> inviato" + (o.inviato_il ? " da " + esc(o.inviato_da || "—") : "") + "</label></div>"
+    + "<div class='sm fl'>Il gestionale non spedisce: apre WhatsApp col testo pronto, lo manda la persona e poi si spunta «inviato».</div></div>"
+    /* le consegne */
+    + (o.consegne.length ? "<div class='or-cons'><b>Consegne registrate</b>" + o.consegne.map(c2 => "<div class='or-cons-r'><span>" + dataIT(c2.data) + (c2.ddt ? " · DDT " + esc(c2.ddt) : "") + " · "
+      + c2.righe.map(r => itn(r.quantita) + " " + esc(r.descrizione) + " → " + esc(rep(r.reparto).nome)).join("; ") + (c2.nota ? " · " + esc(c2.nota) : "") + "</span>"
+      + "<button type='button' class='or-x' data-or-a='consegna-elimina' data-id='" + c2.id + "' title='Elimina questa consegna' aria-label='Elimina la consegna'>✕</button></div>").join("") + "</div>" : "")
+    + (S.ui.cons && S.ui.cons.ordine === o.id ? consegnaForm(d, o, ri) : "")
+    + "<div class='or-az' style='margin-top:10px'>"
+    + (attesa || o.stato === "consegnato" ? "<button type='button' class='btn' data-or-a='cons-apri' data-id='" + o.id + "'>" + (o.consegne.length ? "Registra un’altra consegna" : "Registra la consegna") + "</button>" : "")
+    + (attesa && o.consegne.length && mancano.length ? "<button type='button' class='btn pv-mini' data-or-a='ordine-chiudi' data-id='" + o.id + "' title='Quello che manca non arriverà'>Chiudi: il resto non arriva</button>" : "")
+    + (o.stato === "chiuso" ? "<button type='button' class='btn pv-mini' data-or-a='ordine-riapri' data-id='" + o.id + "'>Riapri</button>" : "")
+    + (!o.consegne.length ? "<button type='button' class='btn pv-mini' data-or-a='ordine-elimina' data-id='" + o.id + "'>Elimina l’ordine</button>" : "")
+    + "</div>"
+    + (o.stato === "chiuso" ? "<div class='sm fl' style='margin-top:6px'>Chiuso il " + dataIT(o.chiuso_il) + (o.motivo_chiusura ? ": " + esc(o.motivo_chiusura) : "") + "</div>" : "")
+    + "</details>";
+}
+
+/* ---- il modulo della consegna: la quantita' arrivata, divisa per centro */
+function consegnaForm(d, o, ri) {
+  const C = S.ui.cons;
+  const prod = ri.prodotti.map((p, i) => {
+    const c = C.righe[i] || {};
+    const parti = p.righe.map(r => {
+      const rp = rep(r.reparto), v = c.q && c.q[r.id] != null ? c.q[r.id] : "";
+      return "<label class='or-cq'>" + dotRep(rp) + esc(rp.nome) + " <span class='fl'>ordinati " + itn(r.quantita) + "</span>"
+        + "<input type='text' inputmode='decimal' data-or-cq='" + i + ":" + r.id + "' value='" + escA(v) + "' placeholder='0' aria-label='Arrivati per " + escA(rp.nome) + "'></label>";
+    }).join("");
+    const inCorso = (c.tot != null && c.tot !== "") ? "<div class='or-cr'><label>Arrivati in tutto <input type='text' inputmode='decimal' data-or-ct='" + i + "' value='" + escA(c.tot) + "' style='width:80px'></label> "
+      + "<span class='fl'>divisi in proporzione a quanto ordinato; correggi sotto se serve</span></div>" : "";
+    return "<div class='or-cp'><div class='or-cp-t'><b>" + esc(p.descrizione) + "</b> <span class='fl'>ordinati " + itn(p.ordinata) + " " + esc(p.unita || "") + (p.arrivata > TOL ? " · già arrivati " + itn(p.arrivata) : "") + "</span>"
+      + "<span class='or-cb'><button type='button' class='btn pv-mini' data-or-a='cons-tutto' data-i='" + i + "'>Arrivato tutto</button>"
+      + "<button type='button' class='btn pv-mini' data-or-a='cons-meno' data-i='" + i + "'>Ne sono arrivati…</button>"
+      + "<button type='button' class='btn pv-mini' data-or-a='cons-zero' data-i='" + i + "'>Niente</button></span></div>" + inCorso + "<div class='or-cqs'>" + parti + "</div></div>";
+  }).join("");
+  const extra = C.extra.map((e, j) => "<div class='or-cp or-ce'><div class='or-cp-t'><b>Merce non ordinata</b></div><div class='or-cqs'>"
+    + "<label class='or-cq'>Prodotto<input type='text' data-or-ex='" + j + ":d' value='" + escA(e.d) + "' placeholder='cosa è arrivato'></label>"
+    + "<label class='or-cq'>Unità<input type='text' data-or-ex='" + j + ":u' value='" + escA(e.u) + "' maxlength='20' style='width:70px'></label>"
+    + "<label class='or-cq'>Centro<select data-or-ex='" + j + ":r'>" + centri().map(r => "<option value='" + r.id + "'" + (r.id === e.r ? " selected" : "") + ">" + esc(r.nome) + "</option>").join("") + "</select></label>"
+    + "<label class='or-cq'>Quantità<input type='text' inputmode='decimal' data-or-ex='" + j + ":q' value='" + escA(e.q) + "' style='width:80px'></label>"
+    + "<button type='button' class='or-x' data-or-a='cons-extra-togli' data-i='" + j + "' aria-label='Togli la riga'>✕</button></div></div>").join("");
+  return "<div class='or-form'><div><b>Cosa è arrivato</b> <span class='fl'>scrivi per ogni prodotto quanto è andato a ciascun centro; lascia vuoto o 0 quello che non è arrivato</span></div>"
+    + prod + extra
+    + "<div class='or-az'><button type='button' class='btn pv-mini' data-or-a='cons-extra'>+ Merce arrivata e non ordinata</button></div>"
+    + "<div class='or-az'><label>Data<input type='date' data-or-cd value='" + escA(C.data) + "' max='" + escA(d.oggi) + "'></label>"
+    + "<label>DDT<input type='text' data-or-cdd value='" + escA(C.ddt) + "' maxlength='60' placeholder='facoltativo' style='width:120px'></label>"
+    + "<label>Nota<input type='text' data-or-cn value='" + escA(C.nota) + "' maxlength='300' placeholder='facoltativa' style='width:200px'></label></div>"
+    + "<div class='or-az'><button type='button' class='btn' data-or-a='cons-salva'" + (S.ui.occupato ? " disabled" : "") + ">Conferma la consegna</button>"
+    + "<button type='button' class='btn' data-or-a='cons-annulla'>Annulla</button><span class='sm' id='or-cst'>" + esc(C.errore || "") + "</span></div></div>";
+}
+function consegnaNuova(o) {
+  const ri = riepilogoOrdine(o);
+  return { ordine: o.id, data: "", ddt: "", nota: "", errore: "", extra: [], righe: ri.prodotti.map(() => ({ q: {}, tot: "" })), ri };
+}
+/* "Arrivato tutto" = quanto ancora mancava, per centro; "Ne sono arrivati N" = N diviso in proporzione a quanto ancora manca */
+function riempiRiga(o, i, modo, tot) {
+  const ri = riepilogoOrdine(o), p = ri.prodotti[i], arr = arrivatoPerRiga(o);
+  if (!p) return;
+  const manca = p.righe.map(r => Math.max(0, r.quantita - (arr.get(r.id) || 0)));
+  const C = S.ui.cons, rg = C.righe[i];
+  if (modo === "zero") { rg.q = {}; rg.tot = ""; return; }
+  if (modo === "tutto") { p.righe.forEach((r, j) => { rg.q[r.id] = manca[j] > TOL ? itn(manca[j]) : ""; }); rg.tot = ""; return; }
+  const t = numDa(tot);
+  if (!(t >= 0)) return;
+  const parti = RC.dividiProporzionale(t, manca.some(m => m > TOL) ? manca : p.righe.map(r => r.quantita));
+  p.righe.forEach((r, j) => { rg.q[r.id] = parti[j] > 0 ? itn(parti[j]) : ""; });
+  rg.tot = String(tot);
+}
+
+/* ---- i numeri dei fornitori */
+function contattiHtml(d) {
+  const forn = new Map();
+  const aggiungiF = f => { if (f && !forn.has(chiaveForn(f))) forn.set(chiaveForn(f), f); };
+  for (const l of d.lista) aggiungiF(l.fornitore);
+  for (const o of d.ordini) aggiungiF(o.fornitore);
+  for (const c of d.contatti.values()) aggiungiF(c.f);
+  const C = S.ui.contatto;
+  const righe = [...forn.entries()].sort((a, b) => a[1].localeCompare(b[1], "it")).map(([k, f]) => {
+    const c = d.contatti.get(k);
+    if (C && C.f === f) return "<div class='or-ct or-ct-ed'><b>" + esc(f) + "</b><input type='text' inputmode='tel' id='or-ct-wa' value='" + escA(C.wa) + "' placeholder='es. 333 123 4567 oppure +39 080 123456'>"
+      + "<input type='text' id='or-ct-nt' value='" + escA(C.note) + "' maxlength='300' placeholder='nota (facoltativa)'>"
+      + "<button type='button' class='btn pv-mini' data-or-a='contatto-salva'>Salva</button><button type='button' class='btn pv-mini' data-or-a='contatto-annulla'>Annulla</button><span class='sm' id='or-ct-st'>" + esc(C.errore || "") + "</span></div>";
+    return "<div class='or-ct'><b>" + esc(f) + "</b><span>" + (c && c.wa ? esc(c.wa) : "<span class='fl'>nessun numero</span>") + (c && c.note ? " <span class='fl'>· " + esc(c.note) + "</span>" : "") + "</span>"
+      + "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>" + (c && c.wa ? "Modifica" : "Inserisci") + "</button></div>";
+  }).join("");
+  const nuovo = C && !forn.has(chiaveForn(C.f)) ? "" : "";
+  return "<details class='card' data-or-k='contatti'" + (S.ui.aperti.has("contatti") || C ? " open" : "") + " style='margin-top:20px'><summary><b>Numeri WhatsApp dei fornitori</b> <span class='fl'>"
+    + [...forn.keys()].filter(k => d.contatti.has(k) && d.contatti.get(k).wa).length + " su " + forn.size + "</span></summary>"
+    + "<div class='sd' style='margin:6px 0 8px'>Si salvano una volta e servono ogni volta che si manda un ordine. Un numero senza +39 si intende italiano. Compaiono i fornitori che hai in lista o in ordine; per aggiungerne un altro, mettilo prima in una lista.</div>"
+    + (righe || "<div class='fl or-vuota'>Nessun fornitore ancora.</div>") + nuovo + "</details>";
+}
+
+/* ------------------------------------------------------------------ eventi */
+function aggancia(root) {
+  root.addEventListener("toggle", e => {
+    const k = e.target && e.target.dataset && e.target.dataset.orK;
+    if (k) { if (e.target.open) S.ui.aperti.add(k); else S.ui.aperti.delete(k); }
+  }, true);
+  root.addEventListener("input", e => {
+    const t = e.target, U = S.ui;
+    if (t.id === "or-cerca") { U.cerca = t.value; return rinfresca(); }
+    if (t.id === "or-aq") { U.agg.q = t.value; return; }
+    if (t.id === "or-au") { U.agg.unita = t.value; return; }
+    if (t.dataset.orTesto) {
+      S.ui.testo.set(Number(t.dataset.orTesto), t.value);
+      /* il link di WhatsApp segue il testo che si sta scrivendo, senza ridisegnare (il cursore resterebbe fuori dal campo) */
+      const d0 = S.srv.dati, o = d0 && d0.ordini.find(x => x.id === Number(t.dataset.orTesto)), box = t.closest(".or-ord");
+      const wa = box && box.querySelector(".or-wa"), c = o && d0.contatti.get(chiaveForn(o.fornitore));
+      if (wa && c) wa.href = RC.linkWa(c.wa, t.value) || wa.href;
+      return;
+    }
+    /* il numero di un fornitore che si sta scrivendo si tiene anche se nel frattempo la pagina si ridisegna */
+    if (U.contatto) {
+      if (t.id === "or-ct-wa") { U.contatto.wa = t.value; return; }
+      if (t.id === "or-ct-nt") { U.contatto.note = t.value; return; }
+    }
+    if (!U.cons) return;
+    if (t.dataset.orCq) { const [i, rid] = t.dataset.orCq.split(":"); U.cons.righe[+i].q[+rid] = t.value; return; }
+    if (t.dataset.orCt !== undefined) { const i = +t.dataset.orCt; U.cons.righe[i].tot = t.value; return; }
+    if (t.dataset.orCd !== undefined) U.cons.data = t.value;
+    if (t.dataset.orCdd !== undefined) U.cons.ddt = t.value;
+    if (t.dataset.orCn !== undefined) U.cons.nota = t.value;
+    if (t.dataset.orEx) { const [j, f] = t.dataset.orEx.split(":"); U.cons.extra[+j][f] = t.value; }
+  });
+  root.addEventListener("change", e => {
+    const t = e.target, U = S.ui, d = S.srv.dati;
+    if (t.dataset.orRep !== undefined) { U.agg.rep = Number(t.value); return; }
+    if (t.dataset.orQ) {
+      const id = Number(t.dataset.orQ), v = numDa(t.value);
+      if (!(v >= 0)) { S.ui.msg = { ok: false, testo: "Scrivi una quantità." }; return dipingi(); }
+      return azioneSrv({ azione: "riga-modifica", id, quantita: v });
+    }
+    if (t.dataset.orInv) return azioneSrv({ azione: "ordine-inviato", id: Number(t.dataset.orInv), inviato: t.checked });
+    if (t.dataset.orTesto) return azioneSrv({ azione: "ordine-testo", id: Number(t.dataset.orTesto), testo: t.value }, true);
+    if (U.cons && t.dataset.orCt !== undefined) {
+      const o = d.ordini.find(x => x.id === U.cons.ordine);
+      riempiRiga(o, +t.dataset.orCt, "meno", t.value); return dipingi();
+    }
+    if (U.cons && t.dataset.orEx) { const [j, f] = t.dataset.orEx.split(":"); U.cons.extra[+j][f] = f === "r" ? Number(t.value) : t.value; }
+    if (U.cons && t.dataset.orCd !== undefined) U.cons.data = t.value;
+  });
+  root.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-or-a]");
+    if (!b || !root.contains(b)) return;
+    if (b.dataset.orA !== "wa-aperto") e.preventDefault();
+    azione(b.dataset.orA, b);
+  });
+}
+let _t = null;
+function rinfresca() { clearTimeout(_t); _t = setTimeout(dipingi, 120); }
+const ok = testo => { S.ui.msg = { ok: true, testo }; S.ui.occupato = false; };
+const ko = e => { S.ui.msg = { ok: false, testo: "Non salvato: " + ((e && e.message) || e) }; S.ui.occupato = false; };
+function azioneSrv(corpo, silenziosa) {
+  return posta(corpo).then(() => { if (!silenziosa) S.ui.msg = null; S.ui.occupato = false; }, ko).then(dipingi);
+}
+
+function azione(a, b) {
+  const d = S.srv.dati, U = S.ui;
+  if (a === "ricarica") return carica(true);
+  if (a === "vai-centri") { if (window.MEDUZA_NAV) window.MEDUZA_NAV("reparti"); return; }
+  if (!d) return;
+  const id = b.dataset.id ? Number(b.dataset.id) : null;
+  U.msg = null;
+  if (a === "sugg") { U.sugg = !U.sugg; return dipingi(); }
+  if (a === "aggiungi") {
+    const p = prodotti().find(x => x.k === b.dataset.k);
+    if (!p) return;
+    const sel = document.querySelector("[data-or-rep]"), repId = sel ? Number(sel.value) : (U.agg.rep != null ? U.agg.rep : centri()[0].id);
+    const qtxt = b.dataset.q || U.agg.q || "1", q = numDa(qtxt);
+    if (!(q > 0)) { U.msg = { ok: false, testo: "Scrivi una quantità maggiore di zero." }; return dipingi(); }
+    U.agg.rep = repId;
+    return posta({ azione: "riga-aggiungi", reparto: repId, descrizione: p.descrizione, fornitore: p.fornitore, unita: U.agg.unita || p.unita || null, quantita: q })
+      .then(() => { U.cerca = ""; ok("Aggiunto: " + itn(q) + " " + p.descrizione + " → " + rep(repId).nome + "."); }, ko).then(dipingi);
+  }
+  if (a === "riga-piu" || a === "riga-meno") {
+    const l = d.lista.find(x => x.id === id);
+    if (!l) return;
+    const nuova = Math.round((l.quantita + (a === "riga-piu" ? 1 : -1)) * 1000) / 1000;
+    return azioneSrv({ azione: "riga-modifica", id, quantita: Math.max(0, nuova) });
+  }
+  if (a === "riga-togli") return azioneSrv({ azione: "riga-togli", id });
+  if (a === "ordine-crea") {
+    const f = b.dataset.f, righe = d.lista.filter(l => chiaveForn(l.fornitore) === chiaveForn(f));
+    U.occupato = true; dipingi();
+    /* il testo lo scrive il client (ha i nomi e il locale), poi resta modificabile */
+    const testo = RC.messaggioOrdine({ fornitore: f, locale: d.locale, righe: RC.sommaPerProdotto(righe) });
+    return posta({ azione: "ordine-crea", fornitore: f, testo }).then(() => ok("Ordine a " + f + " pronto: controlla il messaggio e aprilo in WhatsApp."), ko).then(dipingi);
+  }
+  if (a === "testo-rifai") {
+    const o = d.ordini.find(x => x.id === id);
+    const testo = RC.messaggioOrdine({ fornitore: o.fornitore, locale: d.locale, righe: RC.sommaPerProdotto(o.righe) });
+    U.testo.set(id, testo);
+    return posta({ azione: "ordine-testo", id, testo }).then(() => { U.testo.delete(id); }, ko).then(dipingi);
+  }
+  if (a === "copia") {
+    const o = d.ordini.find(x => x.id === id), testo = U.testo.has(id) ? U.testo.get(id) : o.testo;
+    const fine = () => { U.msg = { ok: true, testo: "Testo copiato." }; dipingi(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(testo).then(fine, () => { U.msg = { ok: false, testo: "Non riesco a copiare: seleziona il testo e copialo a mano." }; dipingi(); });
+    U.msg = { ok: false, testo: "Il browser non permette di copiare: seleziona il testo e copialo a mano." }; return dipingi();
+  }
+  if (a === "wa-aperto") {
+    /* il clic apre WhatsApp (link): il testo modificato va salvato, e l'ordine resta «non inviato» finche' non lo spunta chi l'ha mandato */
+    const o = d.ordini.find(x => x.id === id);
+    if (U.testo.has(id) && U.testo.get(id) !== o.testo) posta({ azione: "ordine-testo", id, testo: U.testo.get(id) }).then(() => U.testo.delete(id), () => {}).then(dipingi);
+    return;
+  }
+  if (a === "ordine-chiudi") {
+    const m = prompt("Perché si chiude? (facoltativo) Quello che manca non verrà più atteso.", "");
+    if (m === null) return;
+    return azioneSrv({ azione: "ordine-chiudi", id, motivo: m || null });
+  }
+  if (a === "ordine-riapri") return azioneSrv({ azione: "ordine-riapri", id });
+  if (a === "ordine-elimina") { if (!confirm("Eliminare questo ordine? Le righe non tornano nella lista.")) return; return azioneSrv({ azione: "ordine-elimina", id }); }
+  if (a === "consegna-elimina") { if (!confirm("Eliminare questa consegna? L’ordine torna a mancare quella merce.")) return; return azioneSrv({ azione: "consegna-elimina", id }); }
+  /* ---- consegna */
+  if (a === "cons-apri") {
+    const o = d.ordini.find(x => x.id === id);
+    U.cons = Object.assign(consegnaNuova(o), { data: d.oggi });
+    U.aperti.add("o:" + id);
+    dipingi();
+    const f = document.querySelector(".or-form"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "center" });
+    return;
+  }
+  if (a === "cons-annulla") { U.cons = null; return dipingi(); }
+  if (a === "cons-tutto" || a === "cons-zero") { riempiRiga(d.ordini.find(x => x.id === U.cons.ordine), Number(b.dataset.i), a === "cons-tutto" ? "tutto" : "zero"); return dipingi(); }
+  if (a === "cons-meno") { U.cons.righe[Number(b.dataset.i)].tot = U.cons.righe[Number(b.dataset.i)].tot || "0"; dipingi(); const i = document.querySelector("[data-or-ct='" + b.dataset.i + "']"); if (i) { i.focus(); i.select(); } return; }
+  if (a === "cons-extra") { U.cons.extra.push({ d: "", u: "", r: centri()[0].id, q: "" }); return dipingi(); }
+  if (a === "cons-extra-togli") { U.cons.extra.splice(Number(b.dataset.i), 1); return dipingi(); }
+  if (a === "cons-salva") return salvaConsegna();
+  /* ---- numeri dei fornitori */
+  if (a === "contatto-apri") {
+    const c = d.contatti.get(chiaveForn(b.dataset.f));
+    U.contatto = { f: c ? c.f : b.dataset.f, wa: c ? c.wa : "", note: c ? c.note : "", errore: "" };
+    U.aperti.add("contatti"); dipingi();
+    const i = el("or-ct-wa"); if (i) { i.focus(); if (i.scrollIntoView) i.scrollIntoView({ block: "center" }); }
+    return;
+  }
+  if (a === "contatto-annulla") { U.contatto = null; return dipingi(); }
+  if (a === "contatto-salva") {
+    const C = U.contatto;
+    if (!C) return;
+    C.wa = (el("or-ct-wa") || {}).value || ""; C.note = (el("or-ct-nt") || {}).value || "";
+    if (C.wa.trim() && !RC.numeroWa(C.wa)) { C.errore = "Numero non valido: servono da 8 a 15 cifre."; const s = el("or-ct-st"); if (s) s.textContent = C.errore; return; }
+    return posta({ azione: "contatto", fornitore: C.f, whatsapp: C.wa.trim(), note: C.note.trim() })
+      .then(() => { U.contatto = null; ok("Numero di " + C.f + " salvato."); }, e => { ko(e); C.errore = e.message; }).then(dipingi);
+  }
+}
+function salvaConsegna() {
+  const d = S.srv.dati, C = S.ui.cons, o = d.ordini.find(x => x.id === C.ordine);
+  if (!o) return;
+  const errore = t => { C.errore = t; const s = el("or-cst"); if (s) s.textContent = t; };
+  /* l'errore di un tentativo precedente non deve bloccare questo: si riparte da zero */
+  C.errore = "";
+  const righe = [];
+  const ri = riepilogoOrdine(o);
+  let sbagliata = null;
+  ri.prodotti.forEach((p, i) => {
+    for (const r of p.righe) {
+      const t = (C.righe[i].q[r.id] || "").trim();
+      if (t === "") continue;
+      const q = numDa(t);
+      if (!(q >= 0)) { sbagliata = sbagliata || "La quantità di «" + p.descrizione + "» per " + rep(r.reparto).nome + " non è un numero."; continue; }
+      if (q > 0) righe.push({ ordine_riga: r.id, reparto: r.reparto, quantita: q });
+    }
+  });
+  if (sbagliata) return errore(sbagliata);
+  for (let j = 0; j < C.extra.length; j++) {
+    const e = C.extra[j], q = numDa(e.q);
+    if (!e.d.trim() && !(q > 0)) continue;
+    if (!e.d.trim() || !(q > 0)) return errore("La merce non ordinata ha bisogno del nome del prodotto e di una quantità.");
+    righe.push({ reparto: e.r, descrizione: e.d.trim(), unita: e.u.trim() || null, quantita: q });
+  }
+  if (!righe.length) return errore("Non hai scritto niente: se non è arrivato nulla, annulla.");
+  /* più arrivato di quanto ordinato: si registra, ma si dice (succede: il fornitore manda di più) */
+  S.ui.occupato = true; C.errore = "";
+  return posta({ azione: "consegna", ordine: C.ordine, data: C.data || d.oggi, ddt: C.ddt || null, nota: C.nota || null, righe })
+    .then(() => { S.ui.cons = null; ok("Consegna registrata."); }, e => { ko(e); C.errore = e.message; }).then(dipingi);
+}
+
+window.MEDUZA_ORDINI = {
+  carica, _stato: S, _prodotti: prodotti, _suggeriti: suggeriti, _scostamenti: scostamenti,
+};
+})();

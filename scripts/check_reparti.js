@@ -44,19 +44,16 @@ async function provaApi() {
   const COOKIE = A.COOKIE + "=" + A.cookieEnv(CFG);
   const H = require(path.join(ROOT, "api", "_rotte", "reparti.js"));
 
-  /* --- i permessi nel catalogo: la catena reparti_modifica -> reparti -> totali_categorie -> contabili --- */
+  /* --- i permessi nel catalogo: UN permesso per tutta la sezione (D-191), catena reparti -> totali_categorie -> contabili --- */
   const ids = P.CATALOGO.map(p => p.id);
-  ok(ids.indexOf("reparti") > ids.indexOf("totali_categorie") && ids.indexOf("reparti_modifica") > ids.indexOf("reparti"),
+  ok(ids.indexOf("reparti") > ids.indexOf("totali_categorie") && ids.indexOf("totali_categorie") > ids.indexOf("contabili"),
     "nel catalogo ogni permesso viene DOPO la sua dipendenza (serve al calcolo a catena)");
-  const tutti = P.effettivi(2, { reparti: true, reparti_modifica: true, totali_categorie: true });
-  ok(tutti.reparti === true && tutti.reparti_modifica === true, "LV2 con i tre permessi accesi: li ha");
-  const senzaTot = P.effettivi(2, { reparti: true, reparti_modifica: true });
-  ok(senzaTot.reparti === false && senzaTot.reparti_modifica === false,
-    "senza «totali per categoria» spenti anche i centri e la loro modifica (catena di tre anelli)");
-  const senzaCont = P.effettivi(2, { contabili: false, reparti: true, reparti_modifica: true, totali_categorie: true });
-  ok(senzaCont.totali_categorie === false && senzaCont.reparti === false && senzaCont.reparti_modifica === false,
-    "senza i dati contabili cade tutta la catena");
-  ok(P.effettivi(2, {}).reparti === false && P.effettivi(3, {}).reparti === false && P.effettivi(1).reparti === true && P.effettivi(1).reparti_modifica === true,
+  ok(!ids.includes("reparti_modifica"), "non c'e' piu' un permesso a parte per modificare: chi accede alla sezione puo' fare tutto");
+  ok(P.effettivi(2, { reparti: true, totali_categorie: true }).reparti === true, "LV2 con i permessi accesi: ha la sezione");
+  ok(P.effettivi(2, { reparti: true }).reparti === false, "senza «totali per categoria» spenta anche la sezione (mostra spesa sommata per categoria)");
+  const senzaCont = P.effettivi(2, { contabili: false, reparti: true, totali_categorie: true });
+  ok(senzaCont.totali_categorie === false && senzaCont.reparti === false, "senza i dati contabili cade tutta la catena");
+  ok(P.effettivi(2, {}).reparti === false && P.effettivi(3, {}).reparti === false && P.effettivi(1).reparti === true,
     "di default LV2 e LV3 non vedono i centri, il LV1 si");
 
   const schema = fs.readFileSync(path.join(ROOT, "scripts", "schema.sql"), "utf8");
@@ -83,6 +80,7 @@ async function provaApi() {
     const x = await chiama("POST", corpo);
     ok(x.status === cod && x.json && typeof x.json.errore === "string", m + " → " + cod + (x.json && x.json.errore ? " («" + x.json.errore + "»)" : " (visto " + x.status + ")"));
   };
+  let rifiutata = false;
   const audit = async () => (await pg.query("SELECT azione, entita, chiave, etichetta, campi FROM audit ORDER BY id")).rows;
 
   ok((await chiama("GET", undefined, { senzaCookie: true })).status === 401, "senza cookie: 401");
@@ -196,9 +194,19 @@ async function provaApi() {
   ok(r.status === 200 && r.json.budget.length === 1 && r.json.budget[0].join("|") === [ID.Pizzeria, "totale", "", "euro", 2500.46].join("|"), "budget al mese per tutto il centro, arrotondato al centesimo");
   r = await chiama("POST", { azione: "budget", reparto: ID.Pizzeria, livello: "categoria", voce: "Farine e pasta", modo: "var_pct", valore: 5 });
   ok(r.json.budget.length === 2, "budget come variazione % su una categoria");
+  /* il vincolo del database accetta i tre modi e nient'altro */
+  rifiutata = false;
+  try { await pg.query("INSERT INTO reparto_budget (tenant_id, reparto_id, livello, voce, modo, valore) VALUES ('meduza'," + ID.Pizzeria + ",'categoria','Z','boh',1)"); } catch (e) { rifiutata = true; }
+  ok(rifiutata, "un modo di budget sconosciuto e' rifiutato anche dal database");
   const nAud3 = (await audit()).length;
   await chiama("POST", { azione: "budget", reparto: ID.Pizzeria, livello: "categoria", voce: "Farine e pasta", modo: "var_pct", valore: 5 });
   ok((await audit()).length === nAud3, "riscrivere lo stesso budget non sporca il registro");
+  await errore({ azione: "budget", reparto: ID.Pizzeria, livello: "totale", voce: "", modo: "quota_pct", valore: 30 }, 400, "la quota non si da' a tutto il centro");
+  await errore({ azione: "budget", reparto: ID.Pizzeria, livello: "categoria", voce: "Farine e pasta", modo: "quota_pct", valore: 101 }, 400, "quota oltre 100%");
+  await errore({ azione: "budget", reparto: ID.Pizzeria, livello: "categoria", voce: "Farine e pasta", modo: "quota_pct", valore: -1 }, 400, "quota negativa");
+  r = await chiama("POST", { azione: "budget", reparto: ID.Pizzeria, livello: "categoria", voce: "Farine e pasta", modo: "quota_pct", valore: 30 });
+  ok(r.status === 200 && r.json.budget.some(x => x[3] === "quota_pct" && x[4] === 30), "budget come quota del 30% del budget del centro");
+  ok((await audit()).slice(-1)[0].campi.budget.a === "30% del budget del centro", "il registro scrive «30% del budget del centro»");
   r = await chiama("POST", { azione: "budget", reparto: ID.Pizzeria, livello: "categoria", voce: "Farine e pasta", modo: null });
   ok(r.json.budget.length === 1 && (await audit()).slice(-1)[0].azione === "cancella", "modo null = torna automatico, la riga sparisce");
 
@@ -208,7 +216,7 @@ async function provaApi() {
   ok(!r.json.reparti.some(x => x.nome === "Pizzeria" && x.id !== ID.Pizzeria) && r.json.reparti.length === 8, "i centri di un altro locale non si vedono (e il nome puo' ripetersi fra locali)");
   const fk = await pg.query("SELECT count(*)::int AS c FROM reparto_regola WHERE tenant_id='meduza'");
   ok(fk.rows[0].c > 0, "le regole stanno sul tenant del deploy");
-  let rifiutata = false;
+  rifiutata = false;
   try { await pg.query("INSERT INTO reparto_regola (tenant_id, livello, valore, reparto_id, quota) VALUES ('meduza','categoria','X', 424242, 100)"); } catch (e) { rifiutata = true; }
   ok(rifiutata, "la regola di un centro che non esiste e' rifiutata dal database (chiave esterna)");
   rifiutata = false;
@@ -219,18 +227,18 @@ async function provaApi() {
   const ruoli = (permessi) => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi } });
   const vecchio = A.accesso;
   A.accesso = async (req, cfg, perm) => { const s = ruoli(globalThis.__perm__); return P.puo(s.sess, perm) ? s : { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" }; };
-  globalThis.__perm__ = { reparti: true, reparti_modifica: false };
+  globalThis.__perm__ = { reparti: true };
   r = await chiama("GET");
-  ok(r.status === 200 && r.json.puo_modificare === false && r.json.reparti.length === 8, "chi puo' solo vedere legge tutto e non puo' modificare");
-  r = await chiama("POST", { azione: "reparto", nome: "Vietato" });
-  ok(r.status === 403 && Object.keys(r.json).join() === "errore", "chi puo' solo vedere non scrive: 403");
+  ok(r.status === 200 && r.json.puo_modificare === true && r.json.reparti.length === 8, "chi ha il permesso legge tutto e puo' modificare");
   globalThis.__perm__ = {};
   r = await chiama("GET");
-  ok(r.status === 403, "chi non ha il permesso non legge nemmeno: 403");
+  ok(r.status === 403 && Object.keys(r.json).join() === "errore", "chi non ha il permesso non legge nemmeno: 403");
+  r = await chiama("POST", { azione: "reparto", nome: "Vietato" });
+  ok(r.status === 403, "e non scrive: 403");
   A.accesso = vecchio;
 
   /* tabella mancante: lo schema non e' ancora stato applicato dal Pi */
-  await pg.exec("DROP TABLE reparto_budget; DROP TABLE reparto_articolo; DROP TABLE reparto_regola; DROP TABLE reparto");
+  await pg.exec("DROP TABLE consegna_riga; DROP TABLE consegna; DROP TABLE ordine_riga; DROP TABLE ordine; DROP TABLE lista_riga; DROP TABLE reparto_budget; DROP TABLE reparto_articolo; DROP TABLE reparto_regola; DROP TABLE reparto");
   r = await chiama("GET");
   ok(r.status === 200 && r.json.schema_ok === false && r.json.reparti.length === 0, "senza lo schema: 200 con schema_ok false, non un 502");
   r = await chiama("POST", { azione: "reparto", nome: "Pizzeria" });
@@ -270,8 +278,14 @@ function costruisci(opz) {
       riga(40, "MACELLO SRL", "ENTRECOTE", "Carne", "Bovino", null, 800),
       riga(41, "MULINO SRL", "FARINA 00", "Farine e pasta", "Farine", null, 600),
     ];
+    /* un anno prima: stesso arco dei 30 giorni correnti: la carne costava 600 e la farina 900 */
+    F.push(riga(367, "MACELLO SRL", "ENTRECOTE", "Carne", "Bovino", null, 600));
+    F.push(riga(368, "MULINO SRL", "FARINA 00", "Farine e pasta", "Farine", null, 900));
+    /* 13 mesi di storia della carne (da 95 giorni fa), 3.100 euro a mese: serve alla previsione, e non tocca i 60 giorni dei conti a mano */
+    /* (il giorno 365 cade nella finestra dell'anno prima, 365-394 giorni fa: si salta, li' ci sono solo i 600 e i 900 di sopra) */
+    for (let m = 0; m < 13; m++) if (95 + m * 30 < 365 || 95 + m * 30 > 394) F.push(riga(95 + m * 30, "MACELLO SRL", "ENTRECOTE", "Carne", "Bovino", null, 3100));
     DATA.acquisti = F;
-    DATA.meta.periodo.da = giorno(80);
+    DATA.meta.periodo.da = giorno(480);
     DATA.meta.periodo.a = fine;
     DATA.merceologia = Object.assign({}, DATA.merceologia || {}, {
       macro: Object.assign({}, (DATA.merceologia || {}).macro || {}, {
@@ -291,9 +305,10 @@ function costruisci(opz) {
       w.CLASSI_MAN_DB = []; w.CLASSI_MAN_OK = true;
       w.MEDUZA_SESSIONE = { utente: "prova", livello: 1, locale: "meduza", locali: ["meduza"], nascoste: [],
         permessi: Object.assign({ contabili: true, totali_categorie: true, promemoria: true, prezzi_base: true, preventivi: true, foodcost: true, pagamenti: true,
-          reparti: true, reparti_modifica: SRV.puoMod, tracciabilita: true, tracciabilita_modifica: true, accessi: true }, opz.permessi || {}) };
+          reparti: true, tracciabilita: true, tracciabilita_modifica: true, accessi: true }, opz.permessi || {}) };
       const risp = (status, j) => Promise.resolve({ ok: status < 400, status, json: async () => j });
-      const stato = () => ({ schema_ok: SRV.schema, puo_modificare: SRV.puoMod, reparti: SRV.dati.reparti, regole: SRV.dati.regole, articoli: SRV.dati.articoli, budget: SRV.dati.budget });
+      const stato = () => ({ schema_ok: SRV.schema, puo_modificare: SRV.puoMod, reparti: SRV.dati.reparti, regole: SRV.dati.regole, articoli: SRV.dati.articoli, budget: SRV.dati.budget,
+        consegne: SRV.dati.consegne || [], ordini: SRV.dati.ordini || [] });
       w.fetch = (url, o) => {
         o = o || {};
         const m = o.method || "GET";
@@ -333,7 +348,7 @@ async function provaVista() {
   const RP = w.MEDUZA_REPARTI;
   const sec = $("#s-reparti");
 
-  ok(!!RP && typeof RP.puo === "function" && RP.puo() === true && RP.puoMod() === true, "il modulo e' caricato e dice di poter vedere e modificare");
+  ok(!!RP && typeof RP.puo === "function" && RP.puo() === true && RP.puoMod() === true, "il modulo e' caricato e dice di poter vedere e modificare (un solo permesso)");
   const ordine = $$("#nav button[data-t]").map(b => b.dataset.t);
   ok(ordine.indexOf("reparti") === ordine.indexOf("fatture") + 1, "nel menu «Centri di ricavo» sta subito dopo Fatture");
   w.document.querySelector("#per button[data-k='30']").click();
@@ -429,6 +444,43 @@ async function provaVista() {
   SRV.dati.budget = [];
   await RP._carica(true); await attendi(40);
 
+  /* ---- il confronto si sceglie da una lista (D-191) ---- */
+  /* la tendina si RIDISEGNA a ogni cambio: ogni volta si rilegge, un riferimento vecchio punterebbe a un elemento staccato */
+  const confEl = () => $("[data-rp-conf]");
+  ok(!!confEl() && [...confEl().options].map(o => o.value).join() === "prec,anno,prev", "la lista del confronto ha tre voci: precedente, anno prima, previsione");
+  ok(confEl().value === "prec", "di partenza si confronta col periodo immediatamente precedente");
+  const cambiaConf = async v => { const c = confEl(); c.value = v; c.dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(30); };
+  await cambiaConf("anno");
+  C = RP._calcola();
+  ok(C.tipo === "anno" && !!C.wp && vicino(C.prec.nodi.get(braceria.id).t, 300), "stesso periodo dell'anno prima: l'entrecote costava 600, a meta' braceria 300 (50%)");
+  ok(confEl().value === "anno" && /allo stesso periodo dell’anno precedente/.test(txt(tessera("Braceria"))), "la pagina dice con cosa sta confrontando (" + txt(tessera("Braceria")).slice(0, 110) + ")");
+  ok(RP._rif(pizzeria.id, []) !== null, "il riferimento di un centro c'e' anche con l'anno prima");
+  ok(vicino(RP._rif(braceria.id, ["Carne"]), 300), "e il riferimento di una categoria e' la sua spesa di un anno fa (Carne 300)");
+  await cambiaConf("prev");
+  C = RP._calcola();
+  const pv = RP._previsione(braceria.id, [], C.w.from, C.w.to);
+  ok(C.tipo === "prev" && pv && pv.mesi >= 3 && /stagionale|media|misto/.test(pv.metodo), "previsione: c'e', dice il metodo e su quanti mesi si basa (" + JSON.stringify(pv) + ")");
+  ok(RP._rif(braceria.id, []) === pv.v, "il budget automatico con «previsione» e' proprio la previsione (" + pv.v + ")");
+  ok(confEl().value === "prev" && /non dai consumi|dagli acquisti/.test(txt(sec)), "e la pagina dice che sono acquisti e non consumi");
+  await cambiaConf("prec");
+  C = RP._calcola();
+  ok(vicino(C.prec.nodi.get(braceria.id).t, 400), "tornati al periodo precedente i numeri tornano quelli di prima (braceria 400)");
+
+  /* ---- budget a quota: una parte del budget del centro ---- */
+  SRV.dati.budget = [[braceria.id, "totale", "", "euro", 1000], [braceria.id, "categoria", "Carne", "quota_pct", 30]];
+  await RP._carica(true); await attendi(40);
+  C = RP._calcola();
+  const totBud = 1000 * C.w.gg / (365 / 12);
+  const tb2 = tessera("Braceria");
+  ok(tb2 && new RegExp(Math.round(500 / totBud * 100) + "% del budget").test(txt(tb2)), "budget del centro 1.000 €/mese su " + C.w.gg + " giorni = " + Math.round(totBud) + " €: 500 -> " + Math.round(500 / totBud * 100) + "% (" + txt(tb2) + ")");
+  const bq = Mx.eur(totBud * 0.30, 0);
+  const detBr = $$("details.rp-rep").find(x => /Braceria/.test(txt(x.querySelector("summary"))));
+  if (detBr) detBr.open = true;
+  await attendi(20);
+  ok(detBr && txt(detBr).replace(/ /g, " ").indexOf(bq.replace(/ /g, " ")) >= 0, "la quota del 30% sulla Carne = " + bq + " (30% del budget del centro) e la pagina lo scrive");
+  SRV.dati.budget = [];
+  await RP._carica(true); await attendi(40);
+
   /* ---- la pagina: grafico, legenda, accessibilita' ---- */
   const split = $(".rp-split");
   ok(!!split && split.getAttribute("role") === "img" && /Braceria/.test(split.getAttribute("aria-label")), "la barra della divisione ha un testo alternativo con i nomi e le %");
@@ -448,7 +500,9 @@ async function provaVista() {
   ok(pan && pan.hidden, "il pannello e' chiuso finche' non si preme");
   bt.click();
   await attendi(30);
-  ok(!pan.hidden && /scelta a mano per questo prodotto/.test(txt(pan)), "si apre e dice che la divisione e' scelta a mano (" + txt(pan).slice(0, 90) + ")");
+  ok(!pan.hidden && /Scelta a mano: Braceria 50%, Cucina 50%/.test(txt(pan)) && /Regola di categoria: Carne → Braceria 100%/.test(txt(pan)),
+    "si apre e dice la scelta a mano, la regola di categoria e l'abitudine appresa (" + txt(pan).slice(0, 140) + ")");
+  ok(/Abitudine appresa: nessuna consegna ancora/.test(txt(pan)), "senza consegne l'abitudine dice «nessuna consegna ancora», non un numero");
   ok($("[data-rp] [data-rp-qv='" + braceria.id + "']").value === "50" && $("[data-rp] [data-rp-qv='" + cucina.id + "']").value === "50", "mostra la divisione attuale 50/50");
   const campo = $("[data-rp] [data-rp-qv='" + braceria.id + "']");
   campo.value = "70"; campo.dispatchEvent(new w.Event("input", { bubbles: true }));
@@ -485,16 +539,7 @@ async function provaVista() {
   SRV.giu = false;
   ok(!errori.length, "nessun errore JavaScript nella pagina (" + errori.slice(0, 2).join(" | ") + ")");
 
-  /* ---- sola lettura ---- */
-  const L = await carico(costruisci({ puoMod: false }));
-  const dl = L.w.document;
-  L.SRV.dati.reparti = [{ id: 1, nome: "Pizzeria", emoji: "🍕", colore: 0, attivo: true }];
-  dl.querySelector("#nav button[data-t='reparti']").click();
-  await attendi(50);
   const tx = e => e ? e.textContent.replace(/\s+/g, " ").trim() : "";
-  ok(!dl.querySelector("[data-rp-a='regola-nuova']") && !dl.querySelector("[data-rp-a='bud-apri']") && !dl.querySelector("[data-rp-a='centro-aggiungi']"),
-    "senza il permesso di modificare non c'e' nessun tasto che scrive");
-  ok(/Sola lettura/.test(tx(dl.querySelector("#s-reparti"))), "e lo dice (" + tx(dl.querySelector("#s-reparti")).slice(0, 60) + ")");
 
   /* ---- schema non applicato ---- */
   const N = await carico(costruisci({ schema: false }));
@@ -503,7 +548,7 @@ async function provaVista() {
   ok(/non sono ancora attivi/.test(tx(N.w.document.querySelector("#s-reparti"))), "senza lo schema la pagina lo dice, non resta vuota");
 
   /* ---- chi non ha il permesso non vede la scheda ---- */
-  const S2 = await carico(costruisci({ permessi: { reparti: false, reparti_modifica: false } }));
+  const S2 = await carico(costruisci({ permessi: { reparti: false } }));
   ok(!S2.w.document.querySelector("#nav button[data-t='reparti']"), "senza il permesso la scheda non compare nel menu");
   ok(S2.w.MEDUZA_REPARTI.puo() === false, "e il modulo dice di non poter vedere");
 }

@@ -773,7 +773,8 @@ CREATE TABLE IF NOT EXISTS reparto_articolo (
 
 -- BUDGET DI UN REPARTO. Di base NON c'e' nessuna riga: il budget di una voce e' la spesa dello stesso reparto nel
 -- periodo precedente (storico). Una riga e' un'eccezione scelta a mano: `modo` = 'euro' (importo AL MESE, riportato
--- ai giorni del periodo a schermo) oppure 'var_pct' (variazione in % sulla spesa del periodo precedente). Togliere la
+-- ai giorni del periodo a schermo), 'var_pct' (variazione in % sulla spesa del periodo di confronto) oppure, dal D-191,
+-- 'quota_pct' (quota in % del budget di tutto il centro; non per il livello 'totale'). Togliere la
 -- riga riporta la voce all'automatico. `livello` = totale (voce vuota: tutto il reparto) | categoria | sottocategoria
 -- | gruppo, con lo stesso percorso « › » delle regole.
 CREATE TABLE IF NOT EXISTS reparto_budget (
@@ -787,8 +788,122 @@ CREATE TABLE IF NOT EXISTS reparto_budget (
   quando     timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, reparto_id, livello, voce),
   CHECK (livello IN ('totale', 'categoria', 'sottocategoria', 'gruppo')),
-  CHECK (modo IN ('euro', 'var_pct')),
+  CHECK (modo IN ('euro', 'var_pct', 'quota_pct')),
   FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
 );
+
+-- D-191: il vincolo del budget accetta anche 'quota_pct'. Lo schema del D-190 e' gia' applicato su Neon con due valori sola:
+-- si toglie il vincolo vecchio (nome automatico) e si rimette quello nuovo. Idempotente: si puo' rilanciare.
+ALTER TABLE reparto_budget DROP CONSTRAINT IF EXISTS reparto_budget_modo_check;
+ALTER TABLE reparto_budget DROP CONSTRAINT IF EXISTS reparto_budget_modo_ck;
+ALTER TABLE reparto_budget ADD CONSTRAINT reparto_budget_modo_ck CHECK (modo IN ('euro', 'var_pct', 'quota_pct'));
+
+-- NUMERI DEI FORNITORI (D-191): a chi si manda l'ordine su WhatsApp. Una riga per fornitore COME SCRITTO IN FATTURA (come
+-- `classe_manuale`): il confronto normalizzato lo fa l'app alla lettura, e piu' scritture dello stesso fornitore con nomi
+-- che dopo la normalizzazione coincidono valgono come uno. Il numero lo scrive chi ordina; il gestionale non spedisce niente
+-- (D-108): apre WhatsApp col testo pronto e lo manda la persona. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS fornitore_contatto (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  fornitore text        NOT NULL,
+  whatsapp  text,
+  note      text,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, fornitore)
+);
+
+-- LISTA DELLA SPESA (D-191): il carrello APERTO di ogni centro. Una riga per (centro, prodotto, fornitore), prodotto e fornitore
+-- COME SCRITTI IN FATTURA (cosi' la riga si aggancia a prezzi, categoria e divisione). Creare l'ordine al fornitore SVUOTA le righe
+-- di quel fornitore e le sposta in `ordine_riga`. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS lista_riga (
+  tenant_id   text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          bigserial     NOT NULL,
+  reparto_id  bigint        NOT NULL,
+  descrizione text          NOT NULL,
+  fornitore   text          NOT NULL,
+  unita       text,
+  quantita    numeric(14,3) NOT NULL,
+  nota        text,
+  chi         text,
+  quando      timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  CHECK (quantita > 0),
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS lista_riga_uq ON lista_riga (tenant_id, reparto_id, descrizione, fornitore);
+
+-- ORDINE AL FORNITORE (D-191): nasce dal carrello di tutti i centri, UNO per fornitore. `stato` riguarda la CONSEGNA, non l'invio:
+-- aperto (niente arrivato), parziale (arrivato qualcosa), consegnato (tutto), chiuso (chiuso a mano con delle mancanze). L'invio e'
+-- `inviato_il`: lo segna a mano chi ha mandato il messaggio (come D-109). `testo` e' il messaggio, modificabile. INPUT UMANO.
+CREATE TABLE IF NOT EXISTS ordine (
+  tenant_id       text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id              bigserial   NOT NULL,
+  fornitore       text        NOT NULL,
+  stato           text        NOT NULL DEFAULT 'aperto',
+  testo           text        NOT NULL DEFAULT '',
+  creato          timestamptz NOT NULL DEFAULT now(),
+  creato_da       text,
+  inviato_il      timestamptz,
+  inviato_da      text,
+  chiuso_il       timestamptz,
+  chiuso_da       text,
+  motivo_chiusura text,
+  PRIMARY KEY (tenant_id, id),
+  CHECK (stato IN ('aperto', 'parziale', 'consegnato', 'chiuso'))
+);
+
+-- Le righe dell'ordine, PER CENTRO: e' qui che resta scritto chi ha chiesto cosa (al fornitore va il totale).
+CREATE TABLE IF NOT EXISTS ordine_riga (
+  tenant_id   text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          bigserial     NOT NULL,
+  ordine_id   bigint        NOT NULL,
+  reparto_id  bigint        NOT NULL,
+  descrizione text          NOT NULL,
+  fornitore   text          NOT NULL,
+  unita       text,
+  quantita    numeric(14,3) NOT NULL,
+  nota        text,
+  PRIMARY KEY (tenant_id, id),
+  CHECK (quantita > 0),
+  FOREIGN KEY (tenant_id, ordine_id) REFERENCES ordine (tenant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS ordine_riga_ordine_idx ON ordine_riga (tenant_id, ordine_id);
+
+-- CONSEGNA (D-191): quello che e' ARRIVATO davvero, confermato da chi ha ricevuto la merce. Un ordine puo' avere piu' consegne
+-- (il resto arriva dopo). E' il segnale piu' forte della divisione della spesa: la fattura che arriva giorni dopo si divide con
+-- le proporzioni della consegna. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS consegna (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id        bigserial   NOT NULL,
+  ordine_id bigint      NOT NULL,
+  data      date        NOT NULL,
+  ddt       text,
+  nota      text,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, ordine_id) REFERENCES ordine (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS consegna_ordine_idx ON consegna (tenant_id, ordine_id);
+
+-- Una riga per prodotto e per CENTRO. `ordine_riga_id` vuoto = merce arrivata e NON ordinata. Si registrano solo quantita > 0.
+CREATE TABLE IF NOT EXISTS consegna_riga (
+  tenant_id      text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id             bigserial     NOT NULL,
+  consegna_id    bigint        NOT NULL,
+  ordine_riga_id bigint,
+  reparto_id     bigint        NOT NULL,
+  descrizione    text          NOT NULL,
+  fornitore      text          NOT NULL,
+  unita          text,
+  quantita       numeric(14,3) NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  CHECK (quantita > 0),
+  FOREIGN KEY (tenant_id, consegna_id) REFERENCES consegna (tenant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, ordine_riga_id) REFERENCES ordine_riga (tenant_id, id) ON DELETE SET NULL (ordine_riga_id),
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS consegna_riga_consegna_idx ON consegna_riga (tenant_id, consegna_id);
 
 COMMIT;

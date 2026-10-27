@@ -1,0 +1,583 @@
+#!/usr/bin/env node
+/* MEDUZA · check_ordini.js — numeri dei fornitori, lista della spesa, ordini, consegne e algoritmi di previsione (D-191).
+ *
+ *   python scripts/seed.py && node scripts/check_ordini.js     (dati sintetici, nessun DB del cliente)
+ *
+ * 1. I calcoli puri (src/reparti_calc.js) su numeri verificabili a mente: divisione proporzionale che somma esatto, quote da
+ *    quantita', abitudine appresa (solo da 3 consegne), previsione (stagionale, media, mista, solo mesi interi), ritmo
+ *    d'acquisto, messaggio al fornitore (10+10 diventa 20), numero wa.me.
+ * 2. L'API /api/ordini su un Postgres vero (PGlite, in tmp/pglite; senza, la parte si salta e lo dice): numeri dei fornitori
+ *    (validazione, un solo numero per fornitore anche con nomi scritti diversi), lista (somma se c'e' gia', 0 la toglie), ordine
+ *    (uno per fornitore con le righe di tutti i centri, la lista si svuota), consegna totale / parziale / non ordinata / piu' del
+ *    previsto, lo stato dell'ordine che segue le consegne PER PRODOTTO (10+10 ordinati, 12+3 arrivati = consegnato), chiusura e
+ *    riapertura, eliminazione, audit una riga per cosa cambiata e nessuna se non cambia niente, altro tenant invisibile.
+ * 3. La cascata della divisione nel browser (JSDOM): una consegna conferma vince sull'ordine, l'ordine sulla scelta a mano,
+ *    l'abitudine appresa compare solo dopo 3 consegne e perde contro una scelta a mano; la somma dei centri torna sempre alla spesa.
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+let n = 0, ko = 0;
+const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; console.error("FAIL " + m); } };
+const attendi = ms => new Promise(f => setTimeout(f, ms));
+const vicino = (a, b, e) => Math.abs(a - b) <= (e == null ? 0.011 : e);
+const RC = require(path.join(ROOT, "src", "reparti_calc.js"));
+
+/* ============================================================ 1. i calcoli */
+function provaCalcoli() {
+  ok(JSON.stringify(RC.dividiProporzionale(15, [10, 10])) === "[7.5,7.5]", "15 pelati in parti 10:10 = 7,5 + 7,5");
+  ok(RC.dividiProporzionale(10, [1, 1, 1]).reduce((x, y) => x + y, 0) === 10, "10 in tre parti uguali somma ESATTAMENTE 10 (" + RC.dividiProporzionale(10, [1, 1, 1]) + ")");
+  ok(JSON.stringify(RC.dividiProporzionale(5, [0, 0])) === "[2.5,2.5]", "pesi tutti a zero: parti uguali");
+  ok(JSON.stringify(RC.dividiProporzionale(0, [3, 1])) === "[0,0]" && RC.dividiProporzionale(7, []).length === 0, "totale zero e nessuna parte: nessun errore");
+  ok(JSON.stringify(RC.dividiProporzionale(100, [1, 1, 1], 2)) === "[33.34,33.33,33.33]", "100% in tre a 2 decimali: 33,34 + 33,33 + 33,33");
+  ok(JSON.stringify(RC.quoteDaQuantita({ 1: 55, 2: 45 })) === "[[1,55],[2,45]]", "quote da quantita' 55/45");
+  ok(JSON.stringify(RC.quoteDaQuantita({ 1: 99, 2: 0.4 }, 1)) === "[[1,100]]", "un centro sotto l'1% e' rumore e non entra");
+  ok(RC.quoteDaQuantita({}) === null && RC.quoteDaQuantita({ 1: 0 }) === null, "niente da dividere: null");
+  const ap = c => RC.apprendiQuote(c, 3, 8);
+  ok(ap([{ data: "2026-01-01", q: { 1: 10 } }, { data: "2026-02-01", q: { 1: 5, 2: 5 } }]) === null, "due consegne: ancora nessuna abitudine");
+  const tre = ap([{ data: "2026-01-01", q: { 1: 10, 2: 10 } }, { data: "2026-02-01", q: { 1: 10, 2: 10 } }, { data: "2026-03-01", q: { 1: 20, 2: 20 } }]);
+  ok(tre && tre.n === 3 && JSON.stringify(tre.quote) === "[[1,50],[2,50]]", "tre consegne 50/50: abitudine 50/50 su 3 consegne");
+  const vecchie = [];
+  for (let i = 1; i <= 8; i++) vecchie.push({ data: "2026-0" + i + "-01", q: { 1: 10 } });
+  for (let i = 1; i <= 3; i++) vecchie.push({ data: "2026-1" + (i - 1) + "-01", q: { 2: 10 } });
+  const so = ap(vecchie);
+  ok(so && so.n === 8 && so.quote.some(([k, p]) => k === 2 && p > 30), "conta solo le ultime 8 consegne: le tre recenti del centro 2 pesano (" + JSON.stringify(so) + ")");
+
+  /* un mese SENZA acquisti vale zero e conta: 1.000 a gennaio e a marzo, niente a febbraio, non e' «1.000 al mese» */
+  const sparsa = RC.previsioneSpesa({ "2026-01": 1000, "2026-03": 1000 }, "2026-04-01", "2026-04-30", "2026-01-01", "2026-03-31");
+  ok(sparsa && sparsa.mesi === 3 && sparsa.v < 700 && sparsa.v > 600, "una voce che compra in 2 mesi su 3 non si prevede come un mese pieno: " + sparsa.v + " (non 970)");
+  ok(RC.previsioneSpesa({ "2025-12": 500 }, "2026-04-01", "2026-04-30", "2025-12-01", "2026-03-31").v < 200, "se negli ultimi mesi non si e' comprato niente, la previsione scende (non resta quella di quattro mesi fa)");
+  ok(RC.statoNumero("") === "assente" && RC.statoNumero("333 123 4567") === "ok" && RC.statoNumero("123456") === "non-usabile", "il numero e' assente, usabile o salvato-ma-non-usabile");
+
+  /* previsione */
+  const serie = {};
+  for (let y = 2024; y <= 2026; y++) for (let m = 1; m <= 12; m++) { const ym = y + "-" + String(m).padStart(2, "0"); if (ym <= "2026-08") serie[ym] = ym === "2025-08" ? 6200 : 3100; }
+  const p1 = RC.previsioneSpesa(serie, "2026-09-01", "2026-09-30", "2024-01-01", "2026-08-31");
+  ok(p1 && p1.metodo === "stagionale" && vicino(p1.v, 3100, 1) && p1.trend === 1,
+    "settembre = settembre 2025 (3.100 in 30 gg), senza farsi trascinare da agosto 2025 anomalo (6.200): " + JSON.stringify(p1));
+  const s2 = {};
+  for (let y = 2025; y <= 2026; y++) for (let m = 1; m <= 12; m++) { const ym = y + "-" + String(m).padStart(2, "0"); if (ym <= "2026-08") s2[ym] = y === 2025 ? 3000 : 3600; }
+  const p2 = RC.previsioneSpesa(s2, "2026-09-01", "2026-09-30", "2025-01-01", "2026-08-31");
+  ok(p2 && vicino(p2.trend, 1.2, 1e-9) && vicino(p2.v, 3600, 1), "crescita del 20% su tutto: la previsione la segue (" + p2.v + ", trend " + p2.trend + ")");
+  const p3 = RC.previsioneSpesa({ "2026-06": 3000, "2026-07": 3100, "2026-08": 3100 }, "2026-09-01", "2026-09-30", "2026-06-01", "2026-08-31");
+  ok(p3 && p3.metodo === "media" && p3.v > 2900 && p3.v < 3100, "senza l'anno prima: media pesata dei mesi vicini (" + p3.v + ")");
+  /* settembre 2025 e' PRIMA che la voce esistesse (comincia a ottobre 2025): non si sa cosa valesse, si usa la media; ottobre 2025 c'e' */
+  const mensili = { "2025-10": 3100 }; for (const ym of ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08"]) mensili[ym] = 3000;
+  const p4 = RC.previsioneSpesa(mensili, "2026-09-01", "2026-10-31", "2025-01-01", "2026-08-31");
+  ok(p4 && p4.metodo === "misto", "settembre senza l'anno prima (la voce non c'era) e ottobre con l'anno prima: «misto» (" + JSON.stringify(p4) + ")");
+  /* un mese a zero DENTRO la storia della voce e' un vero zero e pesa nel confronto con l'anno prima */
+  const p4b = RC.previsioneSpesa({ "2025-10": 3100, "2025-11": 0, "2025-12": 3100 }, "2026-11-01", "2026-11-30", "2025-10-01", "2026-10-31");
+  ok(p4b && p4b.metodo === "stagionale" && p4b.v === 0, "novembre di un anno fa senza acquisti (la voce c'era): il confronto stagionale lo conta come zero (" + JSON.stringify(p4b) + ")");
+  ok(RC.previsioneSpesa({}, "2026-09-01", "2026-09-30") === null, "nessuna storia: null, non un numero inventato");
+  ok(RC.previsioneSpesa({ "2026-08": 300 }, "2026-09-01", "2026-09-30", "2026-01-01", "2026-08-03") === null, "solo un mese parziale: nessuna previsione");
+  const p5 = RC.previsioneSpesa({ "2026-06": 3000, "2026-07": 3000, "2026-08": 300 }, "2026-09-01", "2026-09-30", "2026-06-01", "2026-08-03");
+  ok(p5 && p5.v > 2900 && p5.v < 3000, "agosto con dati solo fino al 3 e' parziale e si scarta (" + p5.v + ")");
+
+  /* ritmo */
+  const acq = [];
+  for (let i = 0; i < 8; i++) acq.push({ d: RC.sommaGg("2026-07-01", i * 7), q: 10 });
+  const r = RC.ritmoProdotto(acq, "2026-08-25");
+  ok(r && r.intervallo === 7 && r.tipica === 10 && r.ultimo === "2026-08-19" && r.atteso === "2026-08-26" && r.fra === 1 && r.regolare,
+    "ritmo settimanale: ogni 7 giorni, 10 alla volta, atteso il 26/08, regolare");
+  ok(r.inGiorni(14) === 20, "in 14 giorni se ne comprano 20");
+  ok(RC.ritmoProdotto([{ d: "2026-08-01", q: 1 }, { d: "2026-08-10", q: 1 }], "2026-08-25") === null, "due acquisti: nessun ritmo");
+  ok(RC.ritmoProdotto([{ d: "2025-10-01", q: 1 }, { d: "2026-03-01", q: 1 }, { d: "2026-08-01", q: 1 }], "2026-08-25") === null, "ritmo di 5 mesi: troppo lento, null");
+  const irr = [{ d: "2026-06-01", q: 1 }, { d: "2026-06-03", q: 1 }, { d: "2026-06-30", q: 1 }, { d: "2026-07-02", q: 1 }, { d: "2026-08-10", q: 1 }];
+  ok(RC.ritmoProdotto(irr, "2026-08-25").regolare === false, "acquisti a intervalli molto diversi: il ritmo non e' «regolare»");
+
+  /* messaggio e wa.me */
+  ok(RC.numeroWa("333 123 4567") === "393331234567" && RC.numeroWa("+44 20 7946 0958") === "442079460958" && RC.numeroWa("0039 333 1234567") === "393331234567" && RC.numeroWa("12") === null,
+    "numero WhatsApp: italiano col 39, estero e 00 come stanno, troppo corto null");
+  ok(/^https:\/\/wa\.me\/393331234567\?text=/.test(RC.linkWa("333 123 4567", "ciao è")) && RC.linkWa("x", "t") === null, "link wa.me, e null senza numero valido");
+  const somma = RC.sommaPerProdotto([{ descrizione: "PELATO", unita: "CT", quantita: 10 }, { descrizione: "pelato", unita: "ct", quantita: 10 }, { descrizione: "OLIO", unita: "LT", quantita: 4.5 }]);
+  ok(somma.length === 2 && somma[0].quantita === 20, "i 10 pelati della pizzeria + i 10 della cucina = 20 per il fornitore");
+  const m = RC.messaggioOrdine({ fornitore: "Rossi srl", locale: "Meduza", righe: somma });
+  ok(m === "Buongiorno Rossi srl,\nvorremmo ordinare:\n\n1. PELATO — 20 CT\n2. OLIO — 4,5 LT\n\nGrazie, Meduza", "il messaggio al fornitore e' quello atteso");
+}
+
+/* ============================================================ 2. l'API su Postgres vero */
+async function provaApi() {
+  const dirPg = path.join(ROOT, "tmp", "pglite", "node_modules", "@electric-sql", "pglite");
+  if (!fs.existsSync(dirPg)) { console.log("salto 2: PGlite non installato (npm i --prefix tmp/pglite @electric-sql/pglite@0.2.17)"); return; }
+  const { PGlite } = require(dirPg);
+  const pg = new PGlite();
+  const q = async (t, p) => { const r = await pg.query(t, p || []); return { rows: r.rows, rowCount: r.affectedRows || r.rows.length }; };
+  globalThis.__meduza_pg__ = { query: q, connect: async () => ({ query: q, release() {} }) };
+  process.env.DATABASE_URL = "postgres://pglite/prove";
+  process.env.MEDUZA_TENANT = "meduza";
+  const A = require(path.join(ROOT, "api", "_lib", "auth.js"));
+  const P = require(path.join(ROOT, "api", "_lib", "permessi.js"));
+  process.env.MEDUZA_USER = "meduza";
+  process.env.MEDUZA_PASS_HASH = A.hashPassword("una-password-lunga-per-le-prove");
+  process.env.MEDUZA_COOKIE_SECRET = "s".repeat(48);
+  const CFG = A.config(process.env);
+  const COOKIE = A.COOKIE + "=" + A.cookieEnv(CFG);
+  const HO = require(path.join(ROOT, "api", "_rotte", "ordini.js"));
+  const HR = require(path.join(ROOT, "api", "_rotte", "reparti.js"));
+  const schema = fs.readFileSync(path.join(ROOT, "scripts", "schema.sql"), "utf8");
+  await pg.exec(schema);
+  await pg.exec(schema);
+  ok(true, "schema.sql si applica due volte di seguito con ordini, consegne e contatti (idempotente)");
+  await pg.query("INSERT INTO tenant (tenant_id, nome) VALUES ('meduza', 'Meduza Pizza Grill'), ('altro', 'Altro locale')");
+
+  async function chiama(H, url, metodo, corpo, opz) {
+    opz = opz || {};
+    const headers = { cookie: opz.senzaCookie ? "" : COOKIE };
+    if (corpo !== undefined) headers["content-type"] = opz.ct || "application/json";
+    const req = { method: metodo, url, headers, body: corpo === undefined ? undefined : (typeof corpo === "string" ? corpo : JSON.stringify(corpo)) };
+    let fine;
+    const fatto = new Promise(f => { fine = f; });
+    const res = { statusCode: 200, h: {}, setHeader(k, v) { this.h[k.toLowerCase()] = v; }, end(b) { fine(b == null ? "" : b); } };
+    await H(req, res);
+    const b = await fatto;
+    let json = null;
+    try { json = b ? JSON.parse(b.toString()) : null; } catch (e) { json = null; }
+    return { status: res.statusCode, json };
+  }
+  const O = (metodo, corpo, opz) => chiama(HO, "/api/ordini", metodo, corpo, opz);
+  const R = (metodo, corpo) => chiama(HR, "/api/reparti", metodo, corpo);
+  const errore = async (corpo, cod, m) => {
+    const x = await O("POST", corpo);
+    ok(x.status === cod && x.json && typeof x.json.errore === "string", m + " → " + cod + (x.json && x.json.errore ? " («" + x.json.errore + "»)" : " (visto " + x.status + ")"));
+  };
+  const audit = async () => (await pg.query("SELECT azione, entita, chiave, etichetta, campi FROM audit ORDER BY id")).rows;
+
+  ok((await O("GET", undefined, { senzaCookie: true })).status === 401, "senza cookie: 401");
+  ok((await O("PUT", {})).status === 405, "PUT: 405");
+  ok((await O("POST", { azione: "contatto", fornitore: "X" }, { ct: "text/plain" })).status === 415, "POST senza JSON: 415");
+  let r = await O("GET");
+  ok(r.status === 200 && r.json.schema_ok === true && r.json.locale === "Meduza Pizza Grill" && r.json.lista.length === 0 && r.json.ordini.length === 0 && r.json.contatti.length === 0,
+    "all'inizio tutto vuoto, e porta il nome del locale per il messaggio");
+
+  /* i centri */
+  for (const nm of ["Pizzeria", "Cucina", "Drink"]) await R("POST", { azione: "reparto", nome: nm });
+  const rep = (await R("GET")).json.reparti;
+  const ID = Object.fromEntries(rep.map(x => [x.nome, x.id]));
+  await R("POST", { azione: "reparto", id: ID.Drink, attivo: false });
+
+  /* --- i numeri dei fornitori --- */
+  await errore({ azione: "contatto", fornitore: "ROSSI SRL", whatsapp: "ciao" }, 400, "numero con lettere");
+  await errore({ azione: "contatto", fornitore: "ROSSI SRL", whatsapp: "12" }, 400, "numero troppo corto");
+  await errore({ azione: "contatto", fornitore: "ROSSI SRL", whatsapp: "123456" }, 400, "6 cifre senza prefisso: il server lo rifiuta, come wa.me (le due regole coincidono)");
+  await errore({ azione: "contatto", fornitore: "", whatsapp: "333 1234567" }, 400, "fornitore vuoto");
+  r = await O("POST", { azione: "contatto", fornitore: "ROSSI SRL", whatsapp: "333 123 4567", note: "chiamare prima delle 10" });
+  ok(r.status === 200 && r.json.contatti.length === 1 && r.json.contatti[0][1] === "333 123 4567" && r.json.contatti[0][2] === "chiamare prima delle 10", "salva il numero come l'ha scritto la persona");
+  r = await O("POST", { azione: "contatto", fornitore: "Rossi s.r.l.", whatsapp: "+39 333 999 8888" });
+  ok(r.json.contatti.length === 1 && r.json.contatti[0][1] === "+39 333 999 8888", "lo stesso fornitore scritto «Rossi s.r.l.»: resta UN numero, quello nuovo (" + JSON.stringify(r.json.contatti) + ")");
+  const aud0 = (await audit()).length;
+  await O("POST", { azione: "contatto", fornitore: "ROSSI SRL", whatsapp: "+39 333 999 8888" });
+  ok((await audit()).length === aud0, "riscrivere lo stesso numero non sporca il registro");
+  r = await O("POST", { azione: "contatto", fornitore: "ROSSI SRL", whatsapp: "" });
+  ok(r.json.contatti.length === 0 && (await audit()).slice(-1)[0].azione === "cancella", "numero e nota vuoti: il contatto sparisce e il registro dice «cancella»");
+  await O("POST", { azione: "contatto", fornitore: "ROSSI SRL", whatsapp: "333 123 4567" });
+
+  /* --- la lista della spesa --- */
+  await errore({ azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "FARINA", fornitore: "MULINO", quantita: 0 }, 400, "quantita' zero");
+  await errore({ azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "FARINA", fornitore: "MULINO", quantita: -3 }, 400, "quantita' negativa");
+  await errore({ azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "FARINA", fornitore: "MULINO", quantita: "10" }, 400, "quantita' come testo");
+  await errore({ azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "", fornitore: "MULINO", quantita: 1 }, 400, "prodotto vuoto");
+  await errore({ azione: "riga-aggiungi", reparto: 99999, descrizione: "FARINA", fornitore: "MULINO", quantita: 1 }, 404, "centro che non esiste");
+  await errore({ azione: "riga-aggiungi", reparto: ID.Drink, descrizione: "FARINA", fornitore: "MULINO", quantita: 1 }, 400, "centro archiviato");
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "FARINA 00", fornitore: "MULINO", unita: "SC", quantita: 20 });
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", unita: "CT", quantita: 10 });
+  r = await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", unita: "CT", quantita: 10 });
+  ok(r.json.lista.length === 3, "tre righe in lista: farina e pelato dalla pizzeria, pelato dalla cucina");
+  r = await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", quantita: 2 });
+  ok(r.json.lista.length === 3 && r.json.lista.find(l => l.reparto === ID.Cucina).quantita === 12, "aggiungere di nuovo lo stesso prodotto allo stesso centro SOMMA (10 + 2 = 12), non duplica");
+  const idCucina = r.json.lista.find(l => l.reparto === ID.Cucina).id;
+  r = await O("POST", { azione: "riga-modifica", id: idCucina, quantita: 10 });
+  ok(r.json.lista.find(l => l.id === idCucina).quantita === 10, "si corregge la quantita' a 10");
+  r = await O("POST", { azione: "riga-modifica", id: idCucina, quantita: 7.5, nota: "senza buccia" });
+  ok(r.json.lista.find(l => l.id === idCucina).quantita === 7.5 && r.json.lista.find(l => l.id === idCucina).nota === "senza buccia", "quantita' con i decimali e nota");
+  await O("POST", { azione: "riga-modifica", id: idCucina, quantita: 10, nota: "" });
+  const nA = (await audit()).length;
+  await O("POST", { azione: "riga-modifica", id: idCucina, quantita: 10 });
+  ok((await audit()).length === nA, "riscrivere la stessa quantita' non sporca il registro");
+  await errore({ azione: "riga-modifica", id: 99999, quantita: 1 }, 404, "riga che non esiste");
+  await errore({ azione: "riga-modifica", id: idCucina, quantita: -1 }, 400, "quantita' negativa in modifica");
+  r = await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "ACQUA", fornitore: "ROSSI SRL", quantita: 3 });
+  const idAcqua = r.json.lista.find(l => l.descrizione === "ACQUA").id;
+  r = await O("POST", { azione: "riga-modifica", id: idAcqua, quantita: 0 });
+  ok(!r.json.lista.some(l => l.descrizione === "ACQUA"), "quantita' 0 toglie la riga (come il «−» del carrello)");
+  r = await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "OLIO", fornitore: "ROSSI SRL", quantita: 4 });
+  const idOlio = r.json.lista.find(l => l.descrizione === "OLIO").id;
+  r = await O("POST", { azione: "riga-togli", id: idOlio });
+  ok(!r.json.lista.some(l => l.descrizione === "OLIO"), "«togli» toglie la riga");
+
+  /* --- l'ordine: UNO per fornitore, con le righe di tutti i centri --- */
+  await errore({ azione: "ordine-crea", fornitore: "NESSUNO SRL" }, 400, "ordine per un fornitore senza righe in lista");
+  r = await O("POST", { azione: "ordine-crea", fornitore: "ROSSI SRL", testo: RC.messaggioOrdine({ fornitore: "ROSSI SRL", locale: "Meduza", righe: [{ descrizione: "POMODORO PELATO", unita: "CT", quantita: 20 }] }) });
+  ok(r.status === 200 && r.json.ordini.length === 1 && r.json.ordini[0].fornitore === "ROSSI SRL" && r.json.ordini[0].stato === "aperto", "ordine creato, «aperto»");
+  const o1 = r.json.ordini[0];
+  ok(o1.righe.length === 2 && o1.righe.reduce((t, x) => t + x.quantita, 0) === 20 && new Set(o1.righe.map(x => x.reparto)).size === 2,
+    "le righe di PIZZERIA e CUCINA sono nello stesso ordine: 10 + 10 = 20, e resta scritto chi ha chiesto cosa");
+  ok(!r.json.lista.some(l => l.fornitore === "ROSSI SRL") && r.json.lista.length === 1, "la lista di quel fornitore si svuota, quella degli altri resta");
+  ok(/PELATO — 20 CT/.test(o1.testo), "il testo dell'ordine e' quello mandato dal client");
+  await errore({ azione: "ordine-testo", id: o1.id, testo: "x".repeat(4001) }, 400, "testo oltre 4000 caratteri");
+  await errore({ azione: "ordine-testo", id: o1.id, testo: "ciao\u0007" }, 400, "testo con un carattere di controllo");
+  r = await O("POST", { azione: "ordine-testo", id: o1.id, testo: "Buongiorno,\nvorremmo 20 pelati.\nGrazie" });
+  ok(r.json.ordini[0].testo === "Buongiorno,\nvorremmo 20 pelati.\nGrazie", "il testo si modifica (con gli a capo)");
+  const nB = (await audit()).length;
+  await O("POST", { azione: "ordine-testo", id: o1.id, testo: "Buongiorno,\nvorremmo 20 pelati.\nGrazie" });
+  ok((await audit()).length === nB, "stesso testo: niente di nuovo nel registro");
+  r = await O("POST", { azione: "ordine-inviato", id: o1.id, inviato: true });
+  ok(r.json.ordini[0].inviato_il && r.json.ordini[0].inviato_da === "meduza", "«inviato» si segna a mano, con chi l'ha fatto");
+  r = await O("POST", { azione: "ordine-inviato", id: o1.id, inviato: false });
+  ok(r.json.ordini[0].inviato_il === null, "e si toglie");
+
+  /* --- la consegna --- */
+  const righe = o1.righe;
+  const rPiz = righe.find(x => x.reparto === ID.Pizzeria), rCuc = righe.find(x => x.reparto === ID.Cucina);
+  await errore({ azione: "consegna", ordine: o1.id, righe: [] }, 400, "consegna senza righe");
+  await errore({ azione: "consegna", ordine: o1.id, righe: [{ ordine_riga: rPiz.id, reparto: ID.Pizzeria, quantita: 0 }] }, 400, "riga a quantita' zero");
+  await errore({ azione: "consegna", ordine: o1.id, righe: [{ ordine_riga: rPiz.id, reparto: 99999, quantita: 5 }] }, 400, "centro che non esiste");
+  await errore({ azione: "consegna", ordine: o1.id, righe: [{ ordine_riga: 424242, reparto: ID.Pizzeria, quantita: 5 }] }, 400, "riga che non e' di questo ordine");
+  await errore({ azione: "consegna", ordine: o1.id, data: "2999-01-01", righe: [{ ordine_riga: rPiz.id, reparto: ID.Pizzeria, quantita: 5 }] }, 400, "data nel futuro");
+  await errore({ azione: "consegna", ordine: o1.id, data: "2026-02-31", righe: [{ ordine_riga: rPiz.id, reparto: ID.Pizzeria, quantita: 5 }] }, 400, "data che non esiste");
+  await errore({ azione: "consegna", ordine: o1.id, righe: [{ reparto: ID.Pizzeria, quantita: 5 }] }, 400, "merce non ordinata senza il nome del prodotto");
+  await errore({ azione: "consegna", ordine: 99999, righe: [{ reparto: ID.Pizzeria, descrizione: "X", quantita: 5 }] }, 404, "ordine che non esiste");
+  ok((await pg.query("SELECT count(*)::int AS c FROM consegna")).rows[0].c === 0, "le consegne sbagliate non hanno scritto niente");
+  /* arrivano 15 pelati su 20: 10 alla pizzeria, 5 alla cucina */
+  r = await O("POST", { azione: "consegna", ordine: o1.id, ddt: "DDT 331", righe: [{ ordine_riga: rPiz.id, reparto: ID.Pizzeria, quantita: 10 }, { ordine_riga: rCuc.id, reparto: ID.Cucina, quantita: 5 }] });
+  ok(r.status === 200 && r.json.ordini[0].stato === "parziale" && r.json.ordini[0].consegne.length === 1 && r.json.ordini[0].consegne[0].ddt === "DDT 331",
+    "arrivano 15 su 20: l'ordine diventa «parziale», col suo DDT");
+  const audC = (await audit()).filter(x => x.entita === "consegna");
+  ok(audC.length === 1 && audC[0].azione === "crea" && /10 POMODORO PELATO → Pizzeria; 5 POMODORO PELATO → Cucina/.test(audC[0].campi.merce.a), "il registro dice cosa e' arrivato e per chi (" + (audC[0] && audC[0].campi.merce.a) + ")");
+  /* il resto arriva dopo */
+  r = await O("POST", { azione: "consegna", ordine: o1.id, righe: [{ ordine_riga: rCuc.id, reparto: ID.Cucina, quantita: 5 }] });
+  ok(r.json.ordini[0].stato === "consegnato" && r.json.ordini[0].consegne.length === 2, "arrivano gli ultimi 5: «consegnato», con DUE consegne");
+  /* la divisione puo' essere diversa dall'ordinato: 12 alla cucina e 8 alla pizzeria */
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "LIEVITO", fornitore: "MULINO", unita: "KG", quantita: 5 });
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "LIEVITO", fornitore: "MULINO", unita: "KG", quantita: 5 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "MULINO", testo: "x" });
+  const o2 = r.json.ordini.find(x => x.fornitore === "MULINO");
+  const lp = o2.righe.filter(x => x.descrizione === "LIEVITO");
+  r = await O("POST", { azione: "consegna", ordine: o2.id, righe: [{ ordine_riga: lp[0].id, reparto: lp[0].reparto, quantita: 3 }, { ordine_riga: lp[1].id, reparto: lp[1].reparto, quantita: 7 }] });
+  ok(r.json.ordini.find(x => x.id === o2.id).stato === "parziale", "il lievito e' arrivato (3+7 su 5+5) ma le 20 farine no: l'ordine e' «parziale»");
+  const rFar = o2.righe.find(x => x.descrizione === "FARINA 00");
+  r = await O("POST", { azione: "consegna", ordine: o2.id, righe: [{ ordine_riga: rFar.id, reparto: rFar.reparto, quantita: 20 }] });
+  ok(r.json.ordini.find(x => x.id === o2.id).stato === "consegnato", "arrivate le farine: 10 lievito ordinati (5+5) e arrivati 3+7, lo stato guarda il PRODOTTO e non il centro: «consegnato»");
+  /* piu' del previsto + merce non ordinata */
+  r = await O("POST", { azione: "consegna", ordine: o2.id, righe: [{ reparto: ID.Cucina, descrizione: "SALE", unita: "KG", quantita: 2 }] });
+  ok(r.status === 200 && r.json.ordini.find(x => x.id === o2.id).consegne.slice(-1)[0].righe[0].ordine_riga === null, "merce arrivata e non ordinata: si registra, senza riga d'ordine");
+  /* il fornitore scritto in due modi nelle fatture e' UN fornitore: l'ordine raccoglie tutte le righe, la lista resta pulita */
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "ACQUA 1,5L", fornitore: "ACME SRL", unita: "CT", quantita: 5 });
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "ACQUA 0,5L", fornitore: "Acme S.R.L.", unita: "CT", quantita: 3 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "ACME SRL", testo: "x" });
+  const oAcme = r.json.ordini.find(x => /acme/i.test(x.fornitore));
+  ok(oAcme && oAcme.righe.length === 2 && !r.json.lista.some(l => /acme/i.test(l.fornitore)),
+    "«ACME SRL» e «Acme S.R.L.» sono lo stesso fornitore: UN ordine con entrambe le righe e nessuna riga rimasta in lista (" + (oAcme && oAcme.righe.length) + " righe)");
+  /* un ordine chiuso non riceve consegne in silenzio */
+  await O("POST", { azione: "ordine-chiudi", id: oAcme.id, motivo: "x" });
+  await errore({ azione: "consegna", ordine: oAcme.id, righe: [{ ordine_riga: oAcme.righe[0].id, reparto: oAcme.righe[0].reparto, quantita: 1 }] }, 409, "una consegna su un ordine chiuso (riaprilo prima)");
+  await O("POST", { azione: "ordine-riapri", id: oAcme.id });
+  r = await O("POST", { azione: "consegna", ordine: oAcme.id, righe: [{ ordine_riga: oAcme.righe[0].id, reparto: oAcme.righe[0].reparto, quantita: 1 }] });
+  ok(r.status === 200, "riaperto, la consegna si registra");
+  await O("POST", { azione: "ordine-elimina", id: oAcme.id }).catch(() => {});
+  /* un ordine che non arriva */
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "BASILICO", fornitore: "ORTO SRL", unita: "MZ", quantita: 6 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "ORTO SRL", testo: "x" });
+  const o3 = r.json.ordini.find(x => x.fornitore === "ORTO SRL");
+  ok(o3.stato === "aperto", "senza consegne l'ordine e' «aperto»");
+  await errore({ azione: "ordine-elimina", id: o1.id }, 409, "un ordine con consegne non si elimina");
+  r = await O("POST", { azione: "ordine-chiudi", id: o3.id, motivo: "il fornitore non aveva il basilico" });
+  ok(r.json.ordini.find(x => x.id === o3.id).stato === "chiuso" && r.json.ordini.find(x => x.id === o3.id).motivo_chiusura === "il fornitore non aveva il basilico", "chiuso a mano col motivo");
+  r = await O("POST", { azione: "ordine-riapri", id: o3.id });
+  ok(r.json.ordini.find(x => x.id === o3.id).stato === "aperto" && r.json.ordini.find(x => x.id === o3.id).motivo_chiusura === "", "riaperto: torna «aperto» e il motivo si cancella");
+  r = await O("POST", { azione: "ordine-elimina", id: o3.id });
+  ok(!r.json.ordini.some(x => x.id === o3.id), "un ordine senza consegne si elimina");
+  /* togliere una consegna riporta lo stato */
+  const cUltima = (await O("GET")).json.ordini.find(x => x.id === o1.id).consegne.slice(-1)[0].id;
+  r = await O("POST", { azione: "consegna-elimina", id: cUltima });
+  ok(r.json.ordini.find(x => x.id === o1.id).stato === "parziale", "eliminata l'ultima consegna, l'ordine torna «parziale» (arrivati 15 su 20)");
+  await errore({ azione: "consegna-elimina", id: 99999 }, 404, "consegna che non esiste");
+
+  /* --- i flussi che alimentano la divisione (/api/reparti) --- */
+  r = await R("GET");
+  ok(r.json.consegne.length >= 2 && r.json.consegne.every(x => x.length === 6 && /^\d{4}-\d{2}-\d{2}$/.test(x[0])) && r.json.ordini.length >= 2 && r.json.ordini.every(x => x.length === 6),
+    "/api/reparti porta consegne e ordini come righe piatte [data, fornitore, prodotto, centro, quantita, ordine] (" + r.json.consegne.length + " consegne, " + r.json.ordini.length + " ordini)");
+  ok(r.json.consegne.every(x => typeof x[3] === "number" && typeof x[4] === "number"), "e il centro e la quantita' sono numeri, non testo");
+  ok(r.json.consegne.some(x => x[1] === "ROSSI SRL" && x[2] === "POMODORO PELATO" && x[3] === ID.Pizzeria && x[4] === 10), "e dentro c'e' la consegna di 10 pelati alla pizzeria");
+
+  /* --- altro tenant e permessi --- */
+  await pg.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, quantita) SELECT 'altro', id, 'SEGRETO', 'F', 1 FROM reparto WHERE tenant_id='meduza' LIMIT 1").catch(() => {});
+  ok(!(await O("GET")).json.lista.some(l => l.descrizione === "SEGRETO"), "la lista di un altro locale non si vede");
+  const vecchio = A.accesso;
+  A.accesso = async (req, cfg, perm) => { const s = { sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: globalThis.__perm__ } }; return P.puo(s.sess, perm) ? s : { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" }; };
+  globalThis.__perm__ = { reparti: true };
+  ok((await O("GET")).status === 200 && (await O("POST", { azione: "contatto", fornitore: "NUOVO", whatsapp: "333 1112222" })).status === 200, "con il permesso della sezione si legge e si scrive");
+  globalThis.__perm__ = {};
+  ok((await O("GET")).status === 403 && (await O("POST", { azione: "contatto", fornitore: "NUOVO", whatsapp: "333 1112222" })).status === 403, "senza il permesso non si legge e non si scrive");
+  A.accesso = vecchio;
+
+  /* --- lo schema non e' stato applicato --- */
+  await pg.exec("DROP TABLE consegna_riga; DROP TABLE consegna; DROP TABLE ordine_riga; DROP TABLE ordine; DROP TABLE lista_riga; DROP TABLE fornitore_contatto");
+  r = await O("GET");
+  ok(r.status === 200 && r.json.schema_ok === false && r.json.ordini.length === 0, "senza le tabelle: 200 con schema_ok false, non un 502");
+  r = await O("POST", { azione: "contatto", fornitore: "X", whatsapp: "333 1234567" });
+  ok(r.status === 503 && /schema/.test(r.json.errore), "senza le tabelle una scrittura dice 503 e perche'");
+  r = await R("GET");
+  ok(r.status === 200 && r.json.schema_ok === true && Array.isArray(r.json.consegne) && r.json.consegne.length === 0, "/api/reparti continua a funzionare senza le tabelle dei flussi (consegne vuote)");
+  await pg.close();
+}
+
+/* ============================================================ 3. la cascata della divisione, nel browser */
+const fileHtml = path.join(ROOT, "dist", "meduza-cruscotto.html");
+function costruisci(flussi, ordiniFn) {
+  const vc = new VirtualConsole();
+  const errori = [];
+  vc.on("jsdomError", e => errori.push(e.message));
+  let html = fs.readFileSync(fileHtml, "utf8");
+  html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
+    const DATA = JSON.parse(j);
+    const fine = DATA.meta.periodo.a;
+    const giorno = g => { const d = new Date(fine + "T12:00:00"); d.setDate(d.getDate() - g); return d.toISOString().slice(0, 10); };
+    const riga = (g, forn, desc, cat, sub, tot) => ({ numero: desc + g, data: giorno(g), idSdi: "S-" + desc + "-" + g, fornitore: forn, totale: tot,
+      righe: [{ prodotto: desc, descrizione: desc, categoria: cat, sottocategoria: sub, gruppo: null, unita: "CT", qty: 10, prezzo_unitario: tot / 10, totale: tot }] });
+    /* tutte le fatture dentro i 30 giorni correnti */
+    DATA.acquisti = [riga(3, "ROSSI SRL", "POMODORO PELATO", "Drogheria", "Conserve", 400), riga(4, "MULINO SRL", "FARINA 00", "Farine e pasta", "Farine", 600),
+      riga(5, "MACELLO SRL", "ENTRECOTE", "Carne", "Bovino", 1000)];
+    DATA.meta.periodo.da = giorno(200);
+    DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: Object.assign({}, (DATA.merceologia || {}).macro || {}, {
+      mappa: { Carne: "FOOD", "Farine e pasta": "FOOD", Drogheria: "FOOD" }, ordine: ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", "FORNITURE GENERALI", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }),
+      albero: { Carne: { Bovino: [] }, "Farine e pasta": { Farine: [] }, Drogheria: { Conserve: [] } } });
+    DATA.__giorno = null;
+    return "var DATA = " + JSON.stringify(DATA) + ";\nvar __FINE = " + JSON.stringify(fine) + ";\n";
+  });
+  const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      const noop = () => {};
+      w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
+      w.Element.prototype.scrollIntoView = noop;
+      w.confirm = () => true; w.alert = noop;
+      w.CLASSI_MAN_DB = []; w.CLASSI_MAN_OK = true;
+      w.MEDUZA_SESSIONE = { utente: "prova", livello: 1, locale: "meduza", locali: ["meduza"], nascoste: [],
+        permessi: { contabili: true, totali_categorie: true, promemoria: true, prezzi_base: true, preventivi: true, foodcost: true, pagamenti: true, reparti: true, tracciabilita: true, tracciabilita_modifica: true, accessi: true } };
+      const risp = (status, j) => Promise.resolve({ ok: status < 400, status, json: async () => j });
+      w.fetch = (url, o) => {
+        if (/\/api\/reparti$/.test(url)) return risp(200, flussi(w));
+        if (/\/api\/ordini$/.test(url) && ordiniFn) return risp(200, ordiniFn(w, (o && o.method) || "GET", o && o.body ? JSON.parse(o.body) : null));
+        return risp(404, { errore: "non in prova" });
+      };
+    } });
+  return { dom, w: dom.window, errori };
+}
+const carico = x => new Promise(f => x.w.addEventListener("load", () => f(x)));
+
+async function provaCascata() {
+  if (!fs.existsSync(fileHtml)) { console.error("manca dist/meduza-cruscotto.html: python scripts/seed.py"); ko++; return; }
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }, { id: 2, nome: "Cucina", emoji: "", colore: 1, attivo: true }, { id: 3, nome: "Braceria", emoji: "", colore: 2, attivo: true }];
+  const S = { regole: [], articoli: [], consegne: [], ordini: [], budget: [] };
+  const X = await carico(costruisci(w => {
+    const g = n => { const d = new Date(w.__FINE + "T12:00:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+    return { schema_ok: true, puo_modificare: true, reparti, regole: S.regole, articoli: S.articoli, budget: S.budget,
+      consegne: S.consegne.map(c => [g(c[0]), c[1], c[2], c[3], c[4], c[5]]), ordini: S.ordini.map(c => [g(c[0]), c[1], c[2], c[3], c[4], c[5]]) };
+  }));
+  const { w, errori } = X, D = w.document;
+  const RP = w.MEDUZA_REPARTI, Mx = w.MEDUZA;
+  const $ = s => D.querySelector(s);
+  D.querySelector("#per button[data-k='30']").click();
+  D.querySelector("#nav button[data-t='reparti']").click();
+  await attendi(40);
+  const ricarica = async () => { await RP._carica(true); await attendi(30); };
+  const dove = (nome) => { const c = RP._calcola(); const r = reparti.find(x => x.nome === nome); const nd = c.cur.nodi.get(r ? r.id : 0); return nd ? nd.t : 0; };
+  const somma = () => { const c = RP._calcola(); return [...c.cur.nodi.values()].reduce((t, x) => t + x.t, 0); };
+  const tot = () => RP._calcola().cur.tot;
+
+  /* niente e' diviso: tutto non ripartito */
+  ok(vicino(tot(), 2000) && RP._calcola().cur.nodi.size === 1 && vicino(RP._calcola().cur.nodi.get(0).t, 2000), "senza regole, ordini o consegne la spesa (2.000 €) e' tutta «non ripartita»");
+
+  /* 5. la regola di categoria */
+  S.regole = [["categoria", "Drogheria", 1, 100]];
+  await ricarica();
+  ok(vicino(dove("Pizzeria"), 400), "regola «Drogheria → Pizzeria»: il pelato (400 €) va alla pizzeria");
+
+  /* 3. la scelta a mano sul prodotto vince sulla regola */
+  S.articoli = [["POMODORO PELATO", "ROSSI SRL", 2, 100]];
+  await ricarica();
+  ok(vicino(dove("Cucina"), 400) && vicino(dove("Pizzeria"), 0), "scelta a mano sul prodotto: vince sulla regola (400 € alla cucina)");
+
+  /* 2. l'ORDINE vince sulla scelta a mano: la pizzeria ha chiesto 10, la cucina 10 */
+  S.ordini = [[4, "ROSSI SRL", "POMODORO PELATO", 1, 10, 100], [4, "ROSSI SRL", "POMODORO PELATO", 2, 10, 100]];
+  await ricarica();
+  ok(vicino(dove("Pizzeria"), 200) && vicino(dove("Cucina"), 200), "l'ordine (10 pizzeria + 10 cucina) vince sulla scelta a mano: 200 € e 200 €");
+  let qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  ok(qd && qd.f === "ordine", "e la riga sa DA DOVE viene la divisione: «ordine»");
+
+  /* 1. la CONSEGNA vince sull'ordine: dei 20 ordinati ne arrivano 15, 12 alla pizzeria e 3 alla cucina */
+  S.consegne = [[3, "ROSSI SRL", "POMODORO PELATO", 1, 12, 100], [3, "ROSSI SRL", "POMODORO PELATO", 2, 3, 100]];
+  await ricarica();
+  ok(vicino(dove("Pizzeria"), 320) && vicino(dove("Cucina"), 80), "la CONSEGNA (12 + 3) vince sull'ordine (10 + 10): 400 € → 320 pizzeria, 80 cucina");
+  qd = RP._quoteDi({ descrizione: "pomodoro pelato", fornitore: "rossi srl", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  ok(qd && qd.f === "consegna", "e la riga dice «consegna» (anche con maiuscole diverse)");
+  ok(vicino(somma(), tot()), "centri + non ripartito = la spesa, con quattro livelli di segnali (" + somma().toFixed(2) + " su " + tot().toFixed(2) + ")");
+  const fonti = RP._calcola().cur.fonti;
+  ok(vicino(fonti["consegne confermate"], 400), "la pagina conta quanta spesa viene da consegne confermate (400 €)");
+
+  /* la consegna conta solo nei giorni intorno alla fattura: una di 100 giorni fa non vale per una fattura di oggi */
+  S.consegne = [[100, "ROSSI SRL", "POMODORO PELATO", 1, 12, 100], [100, "ROSSI SRL", "POMODORO PELATO", 2, 3, 100]];
+  await ricarica();
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  ok(qd && qd.f === "ordine", "una consegna di 100 giorni prima della fattura non conta: si torna all'ordine");
+  /* la finestra e' asimmetrica: la merce arriva PRIMA della fattura (fino a 45 giorni: fatture differite), non dopo di molto (3 giorni) */
+  const fattura = Mx.range(0).to, giornoDa = (g, base) => { const d = new Date(base + "T12:00:00"); d.setDate(d.getDate() + g); return d.toISOString().slice(0, 10); };
+  const quando = (consegnaPrimaDiGiorni) => {
+    S.consegne = [[10 + consegnaPrimaDiGiorni, "ROSSI SRL", "POMODORO PELATO", 1, 12, 100]];     // la fattura e' di 10 giorni fa
+    return null;
+  };
+  const prova = async (giorniDopoFattura) => {
+    /* la fattura e' quella di `fattura - 10 giorni`; la consegna cade `giorniDopoFattura` giorni dopo di lei */
+    S.consegne = [[10 - giorniDopoFattura, "ROSSI SRL", "POMODORO PELATO", 1, 12, 100]];
+    await ricarica();
+    const q2 = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: giornoDa(-10, fattura) }, RP._stato.srv.dati);
+    return q2 && q2.f;
+  };
+  ok(await prova(2) === "consegna", "una consegna 2 giorni DOPO la fattura conta (le date si sbagliano di poco)");
+  ok(await prova(8) !== "consegna", "una consegna 8 giorni dopo la fattura non conta: non e' la sua merce");
+  ok(await prova(-30) === "consegna", "una consegna 30 giorni PRIMA della fattura conta (fattura differita di fine mese)");
+
+  /* 4. l'ABITUDINE appresa: serve almeno 3 consegne; ma sta SOTTO la scelta a mano */
+  S.ordini = [];
+  S.articoli = [];
+  S.consegne = [[100, "ROSSI SRL", "POMODORO PELATO", 1, 10, 1], [100, "ROSSI SRL", "POMODORO PELATO", 2, 10, 1],
+    [75, "ROSSI SRL", "POMODORO PELATO", 1, 10, 2], [75, "ROSSI SRL", "POMODORO PELATO", 2, 10, 2]];
+  await ricarica();
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  ok(qd && qd.f === "categoria", "due consegne lontane: nessuna abitudine, vale la regola di categoria (" + (qd && qd.f) + ")");
+  S.consegne.push([55, "ROSSI SRL", "POMODORO PELATO", 1, 10, 3], [55, "ROSSI SRL", "POMODORO PELATO", 2, 10, 3]);     // fuori dai 45 giorni: nessuna consegna «recente»
+  await ricarica();
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  ok(qd && qd.f === "appreso" && qd.n === 3 && JSON.stringify(qd.q) === "[[1,50],[2,50]]", "tre consegne 50/50: abitudine appresa 50/50 su 3 consegne (" + JSON.stringify(qd) + ")");
+  ok(vicino(dove("Pizzeria"), 200) && vicino(dove("Cucina"), 200), "e la spesa del pelato si divide 200 + 200 anche senza una consegna recente");
+  S.articoli = [["POMODORO PELATO", "ROSSI SRL", 3, 100]];
+  await ricarica();
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  ok(qd && qd.f === "articolo", "la scelta a mano batte l'abitudine appresa (la persona ha sempre l'ultima parola)");
+  ok(vicino(somma(), tot()), "la somma torna ancora (" + somma().toFixed(2) + ")");
+  ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
+}
+
+/* ============================================================ 4. la pagina Ordini e consegne */
+async function provaPagina() {
+  if (!fs.existsSync(fileHtml)) return;
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }, { id: 2, nome: "Cucina", emoji: "", colore: 1, attivo: true }];
+  const posts = [];
+  const ordine = (fine, consegne) => ({ id: 7, fornitore: "ROSSI SRL", stato: "aperto", testo: "Buongiorno ROSSI SRL,\nvorremmo ordinare:\n\n1. POMODORO PELATO — 20 CT\n\nGrazie, Meduza", creato: fine + "T09:00:00Z", creato_da: "meduza",
+    inviato_il: null, inviato_da: "", chiuso_il: null, motivo_chiusura: "",
+    righe: [{ id: 11, reparto: 1, descrizione: "POMODORO PELATO", unita: "CT", quantita: 10, nota: "" }, { id: 12, reparto: 2, descrizione: "POMODORO PELATO", unita: "CT", quantita: 10, nota: "" }],
+    consegne: consegne || [] });
+  const stato = { ordini: null, contatti: [["ROSSI SRL", "333 123 4567", ""]] };
+  const X = await carico(costruisci(w => {
+    return { schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] };
+  }, (w, metodo, corpo) => {
+    if (metodo === "POST") posts.push(corpo);
+    return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: stato.contatti, lista: [], ordini: stato.ordini ? stato.ordini(w) : [] };
+  }));
+  const { w, errori } = X, D = w.document;
+  const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  const $ = s => D.querySelector(s), $$ = s => [...D.querySelectorAll(s)];
+  const g = n => { const d = new Date(w.__FINE + "T12:00:00"); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  D.querySelector("#per button[data-k='30']").click();
+
+  /* un ordine con il numero salvato: il bottone apre wa.me col testo; senza numero chiede il numero */
+  stato.ordini = () => [ordine(g(2))];
+  D.querySelector("#nav button[data-t='ordini']").click();
+  await attendi(50);
+  await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  ok(!!$(".or-ord") && /ROSSI SRL/.test(txt($(".or-ord summary"))) && /da ricevere/.test(txt($(".or-ord summary"))) && /non inviato/.test(txt($(".or-ord summary"))), "l'ordine appare «da ricevere» e «non inviato»");
+  const wa = $(".or-wa");
+  ok(wa && /^https:\/\/wa\.me\/393331234567\?text=/.test(wa.getAttribute("href")) && /POMODORO%20PELATO/.test(wa.getAttribute("href")), "«Apri WhatsApp» apre wa.me col numero salvato (con il 39) e il testo dell'ordine");
+  ok(/Pizzeria 10/.test(txt($(".or-tb"))) && /Cucina 10/.test(txt($(".or-tb"))) && /20 CT/.test(txt($(".or-tb"))), "la tabella dice 20 pelati in tutto e 10 + 10 per centro");
+  const ta = $("textarea[data-or-testo]");
+  ta.value = "Buongiorno, ne servono 20 per domani."; ta.dispatchEvent(new w.Event("input", { bubbles: true }));
+  ok(/Buongiorno%2C%20ne%20servono%2020/.test($(".or-wa").getAttribute("href")), "modificando il testo il link di WhatsApp si aggiorna subito, senza ricaricare");
+  stato.contatti = [];
+  await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  ok(!$(".or-wa") && /Inserisci il numero WhatsApp/.test(txt($(".or-ord"))), "senza il numero del fornitore il bottone chiede il numero invece di un link rotto");
+  $("[data-or-a='contatto-apri']").click();
+  await attendi(20);
+  ok(!!$("#or-ct-wa"), "si apre il campo del numero");
+  $("#or-ct-wa").value = "abc"; $("[data-or-a='contatto-salva']").click();
+  ok(/non valido/.test(txt($("#or-ct-st"))) && !posts.some(p => p.azione === "contatto"), "un numero con lettere non parte e dice perche'");
+  stato.contatti = [["ROSSI SRL", "333 123 4567", ""]];
+  $("#or-ct-wa").value = "333 123 4567"; $("[data-or-a='contatto-salva']").click();
+  await attendi(40);
+  ok(posts.some(p => p.azione === "contatto" && p.fornitore === "ROSSI SRL" && p.whatsapp === "333 123 4567"), "salvato il numero: parte l'azione «contatto» con il fornitore e il numero");
+
+  /* la consegna: arrivati 15 su 20 */
+  $("[data-or-a='cons-apri']").click();
+  await attendi(20);
+  ok(!!$(".or-form") && $$("[data-or-cq]").length === 2, "il modulo della consegna ha una casella per centro");
+  $("[data-or-a='cons-tutto'][data-i='0']").click();
+  await attendi(20);
+  ok($$("[data-or-cq]").map(i => i.value).join() === "10,10", "«Arrivato tutto» riempie 10 e 10");
+  $("[data-or-a='cons-meno'][data-i='0']").click();
+  await attendi(20);
+  const ct = $("[data-or-ct='0']");
+  ct.value = "15"; ct.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await attendi(20);
+  ok($$("[data-or-cq]").map(i => i.value).join("|") === "7,5|7,5", "«Ne sono arrivati 15»: divisi in proporzione a quanto ordinato, 7,5 e 7,5 (" + $$("[data-or-cq]").map(i => i.value).join("|") + ")");
+  const prima = posts.length;
+  $("[data-or-a='cons-salva']").click();
+  await attendi(40);
+  const pc = posts.slice(prima).find(p => p.azione === "consegna");
+  ok(pc && pc.ordine === 7 && pc.righe.length === 2 && pc.righe.every(x => x.quantita === 7.5) && pc.righe.map(x => x.ordine_riga).sort().join() === "11,12" && pc.righe.map(x => x.reparto).sort().join() === "1,2",
+    "la consegna parte con 7,5 alla pizzeria e 7,5 alla cucina, legate alle righe dell'ordine (" + JSON.stringify(pc && pc.righe) + ")");
+
+  /* dopo un errore la consegna si puo' correggere e salvare (prima il pulsante restava bloccato fino a riaprire il modulo) */
+  stato.ordini = () => [ordine(g(2))];
+  await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  $("[data-or-a='cons-apri']").click(); await attendi(20);
+  const prima2 = posts.length;
+  const q0 = $$("[data-or-cq]")[0];
+  q0.value = "abc"; q0.dispatchEvent(new w.Event("input", { bubbles: true }));
+  $("[data-or-a='cons-salva']").click(); await attendi(30);
+  ok(posts.length === prima2 && /non è un numero/.test(txt($("#or-cst"))), "una quantità con lettere non parte e lo dice");
+  const q1 = $$("[data-or-cq]")[0];
+  q1.value = "5"; q1.dispatchEvent(new w.Event("input", { bubbles: true }));
+  $("[data-or-a='cons-salva']").click(); await attendi(40);
+  ok(posts.slice(prima2).some(p => p.azione === "consegna" && p.righe[0].quantita === 5), "corretta in «5», la consegna parte (l'errore di prima non la blocca)");
+
+  /* senza niente scritto non parte */
+  stato.ordini = () => [ordine(g(2))];
+  await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  $("[data-or-a='cons-apri']").click(); await attendi(20);
+  const n0 = posts.length;
+  $("[data-or-a='cons-salva']").click(); await attendi(30);
+  ok(posts.length === n0 && /Non hai scritto niente/.test(txt($("#or-cst"))), "una consegna vuota non parte e lo dice");
+  $("[data-or-a='cons-annulla']").click();
+
+  /* fatturato e non arrivato */
+  const conF = (g0, righe) => ({ id: 5, data: g(g0), ddt: "", nota: "", chi: "m", righe });
+  stato.ordini = () => [
+    ordine(g(5), [conF(3, [{ id: 31, ordine_riga: 11, reparto: 1, descrizione: "POMODORO PELATO", unita: "CT", quantita: 7 }, { id: 32, ordine_riga: 12, reparto: 2, descrizione: "POMODORO PELATO", unita: "CT", quantita: 8 }])]),
+    { id: 8, fornitore: "MULINO SRL", stato: "parziale", testo: "", creato: g(5) + "T09:00:00Z", creato_da: "m", inviato_il: null, inviato_da: "", chiuso_il: null, motivo_chiusura: "",
+      righe: [{ id: 21, reparto: 1, descrizione: "FARINA 00", unita: "CT", quantita: 10, nota: "" }],
+      consegne: [{ id: 6, data: g(4), ddt: "", nota: "", chi: "m", righe: [{ id: 41, ordine_riga: 21, reparto: 1, descrizione: "FARINA 00", unita: "CT", quantita: 6 }] }] },
+    { id: 9, fornitore: "MACELLO SRL", stato: "parziale", testo: "", creato: g(5) + "T09:00:00Z", creato_da: "m", inviato_il: null, inviato_da: "", chiuso_il: null, motivo_chiusura: "",
+      righe: [{ id: 22, reparto: 1, descrizione: "ENTRECOTE", unita: "KG", quantita: 10, nota: "" }],
+      consegne: [{ id: 7, data: g(4), ddt: "", nota: "", chi: "m", righe: [{ id: 42, ordine_riga: 22, reparto: 1, descrizione: "ENTRECOTE", unita: "KG", quantita: 3 }] }] },
+  ];
+  await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  const sc = w.MEDUZA_ORDINI._scostamenti();
+  /* nelle fatture: pelato 10 CT, farina 10 CT, entrecote 10 CT, ma la consegna e' in KG per l'entrecote: li' NON si confronta */
+  ok(sc.length === 2, "due scostamenti: pelato e farina (l'entrecote ha un'altra unita' e non si indovina): " + JSON.stringify(sc.map(x => x.descrizione)));
+  const pel = sc.find(x => /PELATO/.test(x.descrizione)), far = sc.find(x => /FARINA/.test(x.descrizione));
+  ok(pel && pel.arrivata === 15 && pel.fatturata === 10 && pel.diff === -5, "pelato: arrivati 15 (7+8), fatturati 10 → 5 arrivati e non fatturati");
+  ok(far && far.arrivata === 6 && far.fatturata === 10 && far.diff === 4, "farina: arrivati 6, fatturati 10 → 4 fatturati e non arrivati");
+  ok(/4 fatturati e non arrivati/.test(txt($(".or-sc"))) && /5 arrivati e non fatturati/.test(txt($(".or-sc"))), "la pagina li segnala con simbolo e parole (" + txt($(".or-sc")).slice(0, 150) + ")");
+  ok(!/ENTRECOTE/.test(txt($(".or-sc"))), "e non segnala quello che non puo' confrontare");
+  ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
+}
+
+(async () => {
+  try { provaCalcoli(); } catch (e) { ok(false, "parte 1 interrotta: " + (e && e.stack || e)); }
+  try { await provaApi(); } catch (e) { ok(false, "parte 2 interrotta: " + (e && e.stack || e)); }
+  try { await provaCascata(); } catch (e) { ok(false, "parte 3 interrotta: " + (e && e.stack || e)); }
+  try { await provaPagina(); } catch (e) { ok(false, "parte 4 interrotta: " + (e && e.stack || e)); }
+  console.log("\n" + (n - ko) + "/" + n + " verifiche superate" + (ko ? ", " + ko + " FALLITE" : ""));
+  process.exit(ko ? 1 : 0);
+})();

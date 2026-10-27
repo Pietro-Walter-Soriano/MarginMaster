@@ -22,8 +22,8 @@
  * IL BUDGET NON SI MATERIALIZZA. Di base e' la spesa dello stesso centro nel periodo precedente, calcolata dal client dalle
  * fatture: qui stanno solo le ECCEZIONI scritte a mano (importo al mese, o variazione % sul periodo precedente).
  *
- * Permessi (D-190): «reparti» per leggere (dipende dai totali per categoria: la spesa e' sommata per categoria),
- * «reparti_modifica» per scrivere. Ogni scrittura lascia la sua riga di audit nella STESSA transazione (D-074). Il tenant
+ * Permesso (D-190/D-191): UNO solo, «reparti», per leggere e scrivere (dipende dai totali per categoria: la spesa e'
+ * sommata per categoria). Walter, 27/10: «chi accede li' puo' fare tutto, per ora». Ogni scrittura lascia la sua riga di audit nella STESSA transazione (D-074). Il tenant
  * e' quello della sessione (D-165), mai la query. Finche' il Pi non applica lo schema le tabelle non ci sono: GET risponde
  * 200 con `schema_ok: false` e la vista lo dice, invece di un 502 che manda a cercare un guasto di rete.
  */
@@ -124,7 +124,7 @@ module.exports = async function reparti(req, res) {
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = acc.sess.locale;
-  const puoMod = P.puo(acc.sess, "reparti_modifica");
+  const puoMod = true;                  // un solo permesso per tutta la sezione (D-191): chi entra puo' anche scrivere
 
   if (req.method === "GET" || req.method === "HEAD") {
     let stato;
@@ -133,13 +133,30 @@ module.exports = async function reparti(req, res) {
       if (!manca(e)) { console.error("reparti GET:", e && e.message); return male(502, "database non raggiungibile"); }
       stato = { schema_ok: false, reparti: [], regole: [], articoli: [], budget: [] };
     }
+    /* I flussi che alimentano la divisione (D-191): cio' che e' ARRIVATO e cio' che e' stato ORDINATO, righe piatte
+       [data, fornitore, descrizione, centro, quantita, id ordine]. Query a parte e tollerante: finche' il Pi non applica lo
+       schema nuovo le tabelle non ci sono, e i centri devono funzionare lo stesso. */
+    let consegne = [], ordini = [];
+    if (stato.schema_ok) {
+      try {
+        const c = await p.query(
+          `SELECT to_char(c.data, 'YYYY-MM-DD') AS d, r.fornitore, r.descrizione, r.reparto_id, r.quantita, c.ordine_id
+             FROM consegna_riga r JOIN consegna c ON c.tenant_id = r.tenant_id AND c.id = r.consegna_id
+            WHERE r.tenant_id = $1 AND c.data >= current_date - 800 ORDER BY c.data`, [tenant]);
+        consegne = c.rows.map(x => [x.d, x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita), Number(x.ordine_id)]);
+        const o = await p.query(
+          `SELECT to_char(o.creato AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS d, o.fornitore, r.descrizione, r.reparto_id, r.quantita, o.id
+             FROM ordine_riga r JOIN ordine o ON o.tenant_id = r.tenant_id AND o.id = r.ordine_id
+            WHERE r.tenant_id = $1 AND o.creato > now() - interval '800 days' ORDER BY o.creato`, [tenant]);
+        ordini = o.rows.map(x => [x.d, x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita), Number(x.id)]);
+      } catch (e) { if (!manca(e)) console.error("reparti GET flussi:", e && e.message); }
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify(Object.assign({ puo_modificare: puoMod }, stato)));
+    return res.end(JSON.stringify(Object.assign({ puo_modificare: puoMod, consegne, ordini }, stato)));
   }
 
   /* ---- POST ---- */
-  if (!puoMod) return male(403, "non autorizzato: il tuo livello non può modificare i centri di ricavo");
   if (!/^application\/json\b/i.test(String(req.headers["content-type"] || "")))
     return male(415, "serve Content-Type: application/json");
   let c;
@@ -296,20 +313,23 @@ async function azioneBudget(cli, tenant, sess, c) {
   const voce = voceValida(c.livello, c.voce == null ? "" : c.voce);
   if (voce === null) throw new DB.Rifiuto(400, "voce non valida");
   const modo = c.modo == null ? null : c.modo;
-  if (modo !== null && modo !== "euro" && modo !== "var_pct") throw new DB.Rifiuto(400, "modo: euro oppure var_pct");
+  if (modo !== null && modo !== "euro" && modo !== "var_pct" && modo !== "quota_pct") throw new DB.Rifiuto(400, "modo: euro, var_pct oppure quota_pct");
+  if (modo === "quota_pct" && c.livello === "totale") throw new DB.Rifiuto(400, "la quota è una parte del budget di tutto il centro: non si dà al centro intero");
   let valore = null;
   if (modo !== null) {
     if (typeof c.valore !== "number" || !Number.isFinite(c.valore)) throw new DB.Rifiuto(400, "valore del budget non valido");
     valore = Math.round(c.valore * 100) / 100;
     if (modo === "euro" && (valore < 0 || valore > 10000000)) throw new DB.Rifiuto(400, "il budget in euro va da 0 a 10.000.000");
     if (modo === "var_pct" && (valore < -100 || valore > 1000)) throw new DB.Rifiuto(400, "la variazione va da −100% a +1000%");
+    if (modo === "quota_pct" && (valore < 0 || valore > 100)) throw new DB.Rifiuto(400, "la quota va da 0% a 100%");
   }
   const r = (await cli.query("SELECT nome FROM reparto WHERE tenant_id=$1 AND id=$2", [tenant, rep])).rows[0];
   if (!r) throw new DB.Rifiuto(404, "centro non trovato");
   const cur = (await cli.query(
     "SELECT modo, valore FROM reparto_budget WHERE tenant_id=$1 AND reparto_id=$2 AND livello=$3 AND voce=$4 FOR UPDATE",
     [tenant, rep, c.livello, voce])).rows[0] || null;
-  const txt = (m, v) => !m ? "automatico" : m === "euro" ? it(v) + " € al mese" : (Number(v) > 0 ? "+" : "") + it(v) + "% sul periodo precedente";
+  const txt = (m, v) => !m ? "automatico" : m === "euro" ? it(v) + " € al mese" : m === "quota_pct" ? it(v) + "% del budget del centro"
+    : (Number(v) > 0 ? "+" : "") + it(v) + "% sul periodo di confronto";
   const da = cur ? txt(cur.modo, cur.valore) : "automatico", a = txt(modo, valore);
   if (modo === null) await cli.query("DELETE FROM reparto_budget WHERE tenant_id=$1 AND reparto_id=$2 AND livello=$3 AND voce=$4", [tenant, rep, c.livello, voce]);
   else await cli.query(

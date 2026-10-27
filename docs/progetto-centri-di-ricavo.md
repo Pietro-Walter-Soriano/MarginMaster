@@ -221,7 +221,7 @@ un ordine partito per errore costa merce vera.
 | Permesso | Cosa | Dipende da |
 |---|---|---|
 | `reparti` | vedere spesa e budget per centro | `contabili` |
-| `reparti_modifica` | regole, ripartizione degli articoli, budget | `reparti` |
+| ~~`reparti_modifica`~~ | **tolto il 27/10 (D-191)**: Walter vuole un permesso solo per tutta la sezione, chi accede può fare tutto | — |
 | `lista` | compilare la lista del proprio centro | — (senza prezzi) |
 | `ordini` | preparare e inviare gli ordini ai fornitori | `lista` |
 | `consegne` | registrare e validare le consegne | — (senza prezzi) |

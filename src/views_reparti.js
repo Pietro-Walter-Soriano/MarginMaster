@@ -1,62 +1,73 @@
-/* MEDUZA — Centri di ricavo (D-190): ogni acquisto al suo reparto, un budget per reparto.
+/* MEDUZA — Centri di ricavo (D-190, esteso in D-191): ogni acquisto al suo reparto, un budget per reparto, la previsione.
  *
  * Walter, 24/10: «ogni acquisto deve essere collocato nel suo centro, ulteriore imputazione del prodotto per dire a quale
  * centro appartiene; i centri hanno un budget di spesa definibile nel periodo, di base quello del periodo precedente;
  * alcuni acquisti vanno direttamente nel proprio centro, altri sono promiscui: il sistema deve far scegliere per ogni
  * prodotto come dividerlo, con modifica a mano in ogni momento dalla scheda articoli.»
+ * Walter, 27/10: budget anche «in percentuale» (variazione E quota del centro); il confronto si sceglie da una lista (periodo
+ * precedente, stesso periodo dell'anno prima, previsione); il sistema «deve imparare e prevedere sulla base passata».
  *
  * «CENTRO» NEL LINGUAGGIO DEL CLIENTE, `reparto` NEL CODICE: `config/centri.json` e `src/centro.js` chiamano gia' «centro»
  * il LOCALE fisico (Tuka / Meduza). Qui si parla di cio' che sta DENTRO un locale.
  *
- * DA DOVE VIENE LA DIVISIONE. Non da un campo della fattura (non c'e'): da una cascata, dal segnale piu' specifico al piu'
- * generico, e ogni riga porta con se' quale l'ha decisa:
- *   1. la divisione scelta a mano per QUEL PRODOTTO (descrizione + fornitore, dalla sua scheda in Articoli);
- *   2. la regola del GRUPPO, poi della SOTTOCATEGORIA, poi della CATEGORIA («tutta la Carne va alla Braceria»);
- *   3. nessuna: la spesa resta «NON RIPARTITA», si conta e si dichiara. Non si spalma a caso: un numero inventato
- *      sembra vero (stessa regola di `centro.js`).
- * La divisione e' sempre in percento e somma 100 (lo impone anche il server). Si applica ALLA LETTURA, sulle righe gia'
- * classificate (anche quelle spostate a mano, D-144): nessun cambio al contratto del notturno, nessun handoff verso il Pi
- * oltre allo schema.
+ * DA DOVE VIENE LA DIVISIONE. Non da un campo della fattura (non c'e'): da una cascata, dal segnale piu' forte al piu' debole,
+ * e ogni riga porta con se' quale l'ha decisa (la pagina somma la spesa per fonte):
+ *   1. la CONSEGNA confermata: chi ha ricevuto la merce ha scritto quanto e' andato a ciascun centro (fornitore + prodotto,
+ *      nei giorni intorno alla fattura). E' il fatto, non un'intenzione;
+ *   2. l'ORDINE: la lista della spesa dice chi ha chiesto cosa, anche se la merce non e' ancora stata registrata;
+ *   3. la scelta a mano per QUEL PRODOTTO (descrizione + fornitore, dalla sua scheda in Articoli);
+ *   4. l'ABITUDINE: la media delle ultime consegne di quel prodotto, solo se sono almeno 3 (reparti_calc.js);
+ *   5. la regola del GRUPPO, poi della SOTTOCATEGORIA, poi della CATEGORIA («tutta la Carne alla Braceria»);
+ *   6. nessuna: «NON RIPARTITA», si conta e si dichiara. Non si spalma a caso (stessa regola di `centro.js`).
+ * La divisione e' sempre in percento e somma 100. Si applica ALLA LETTURA, sulle righe gia' classificate: nessun cambio al
+ * contratto del notturno, nessun handoff verso il Pi oltre allo schema. Qui si PESANO le righe (percentuali): le quantita'
+ * stanno negli ordini e nelle consegne (views_ordini.js).
  *
  * COSA CONTA COME SPESA. Gli acquisti di MERCE (cibo, bevande, attrezzature e materiali, non classificato). Utenze,
- * manutenzioni, marketing, servizi e partite finanziarie restano fuori dal calcolo e la pagina dice quanto valgono: non
- * sono prodotti che un reparto «ordina».
+ * manutenzioni, marketing, servizi e partite finanziarie restano fuori e la pagina dice quanto valgono.
  *
- * IL BUDGET NON SI MATERIALIZZA. Di base e' la spesa dello STESSO reparto nel periodo precedente (stesso arco di giorni,
- * quello che la barra in alto chiama «precedente»). Le eccezioni scritte a mano sono due: un importo AL MESE (riportato ai
- * giorni del periodo) o una variazione % sul periodo precedente. Per il "Tutto" non c'e' un periodo precedente: il budget
- * automatico e' «n/d» e lo dice, non si inventa.
+ * IL BUDGET NON SI MATERIALIZZA. Di base e' il valore di RIFERIMENTO dello stesso centro: la spesa del periodo precedente, o
+ * dello stesso periodo dell'anno prima, o la previsione dal passato (lo sceglie chi guarda). Le eccezioni scritte a mano sono tre:
+ * un importo AL MESE (riportato ai giorni del periodo), una variazione % sul riferimento, una QUOTA % del budget di tutto il
+ * centro. Dove il riferimento non c'e' (nessun periodo prima, nessuna storia) il budget automatico e' «n/d» e lo dice.
  *
- * Il server e' /api/reparti (permessi «reparti» e «reparti_modifica», D-190). Qui: la pagina, e il pannello «Centri» che
- * la scheda dell'articolo (views3.js) monta con `window.MEDUZA_REPARTI`.
+ * Il server e' /api/reparti (permesso «reparti», uno solo per tutta la sezione). Qui: la pagina, e il pannello «Centri» che la
+ * scheda dell'articolo (views3.js) monta con `window.MEDUZA_REPARTI`.
  */
 (function () {
 "use strict";
 const M = window.MEDUZA;
+const RC = window.MEDUZA_REPCALC;
 const V = window.VIEWS = window.VIEWS || {};
 const { esc, escA } = M;
 const API = "/api/reparti";
 const SEP = " › ";
 const NC = "Non classificato";
 const MESE_GG = 365 / 12;
+const FINESTRA_PRIMA = 45, FINESTRA_DOPO = 3;          // giorni fra consegna e fattura: la merce arriva prima della fattura
 const el = id => document.getElementById(id);
 /* la merce: cio' che un reparto ordina. Il resto (utenze, servizi, partite finanziarie…) e' fuori dal calcolo */
 const PERIMETRO = new Set([...M.MACRO_BENCH, M.MACRO_NC]);
 const BASE = [["🍕", "Pizzeria"], ["🔥", "Braceria"], ["🍳", "Cucina"], ["🍹", "Drink"]];
+/* La lista da cui si sceglie con cosa confrontare (e su cosa si basa il budget automatico) */
+const CONF = [["prec", "Periodo immediatamente precedente"], ["anno", "Stesso periodo dell’anno precedente"], ["prev", "Previsione dal passato (algoritmo)"]];
+const K_CONF = "meduza.reparti.confronto";
+const FONTI = { consegna: "consegne confermate", ordine: "ordini", articolo: "scelta a mano sul prodotto", appreso: "abitudine appresa dalle consegne",
+  gruppo: "regole di categoria", sottocategoria: "regole di categoria", categoria: "regole di categoria", nd: "non ripartito" };
 
 const itn = n => String(n).replace(".", ",");
 const numDa = s => {
-  const t = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(",", ".");
+  const t = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(",", ".").replace(/^[−–]/, "-");
   return t === "" || !/^-?\d+(\.\d+)?$/.test(t) ? NaN : Number(t);
 };
-const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const leggiConf = () => { try { const v = localStorage.getItem(K_CONF); return CONF.some(c => c[0] === v) ? v : "prec"; } catch (e) { return "prec"; } };
 
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
   ver: 0,
-  calc: null,
-  ui: { aperte: new Set(["nr"]), regola: null, budget: null, msg: null, occupato: false },
+  calc: null, serie: null, serieVer: -1,
+  ui: { aperte: new Set(["nr"]), regola: null, budget: null, msg: null, occupato: false, conf: leggiConf() },
   osservatori: new Set(),
 };
 
@@ -76,13 +87,24 @@ function api(metodo, corpo) {
 /* Si rilegge entrando (al piu' ogni 60 s): le modifiche di un altro dispositivo arrivano senza un «Aggiorna». */
 function carica(forza) {
   const R = S.srv;
-  if (R.caricando || (!forza && R.dati && Date.now() - R.quando < 60000)) return;
+  if (R.caricando || (!forza && R.dati && Date.now() - R.quando < 60000)) return Promise.resolve();
   R.caricando = true; R.errore = null;
   let p;
   try { p = api("GET"); } catch (e) { p = Promise.reject(e); }
-  p.then(j => { applica(j); R.quando = Date.now(); })
+  return p.then(j => { applica(j); R.quando = Date.now(); })
     .catch(e => { R.errore = (e && e.message) || String(e); })
     .then(() => { R.caricando = false; ripaint(); });
+}
+/* I flussi (consegne e ordini) per prodotto: Map(chiave del prodotto → [{d, rep, q, oid}]), gia' in ordine di data. */
+function indiceFlusso(righe) {
+  const m = new Map();
+  for (const [d, f, desc, rep, q, oid] of righe || []) {
+    const k = M.urChiave(desc, f);
+    let a = m.get(k);
+    if (!a) m.set(k, a = []);
+    a.push({ d, rep, q, oid });
+  }
+  return m;
 }
 /* Lo stato che il server manda (anche dopo ogni scrittura) diventa l'unico stato: niente copie da riallineare. */
 function applica(j) {
@@ -109,8 +131,9 @@ function applica(j) {
   }
   for (const [rep, liv, voce, modo, valore] of j.budget || []) budget.set(rep + "|" + liv + "|" + voce, { modo, valore });
   S.srv.dati = {
-    schema_ok: j.schema_ok !== false, puoMod: !!j.puo_modificare, reparti,
+    schema_ok: j.schema_ok !== false, puoMod: j.puo_modificare !== false, reparti,
     perId: new Map(reparti.map(r => [r.id, r])), regole, artic, budget, nArtic: grezzo.size,
+    cons: indiceFlusso(j.consegne), ord: indiceFlusso(j.ordini), appr: new Map(),
   };
   S.ver++;
   S.calc = calcola();
@@ -121,22 +144,64 @@ function posta(corpo) {
 const repAttivi = () => (S.srv.dati ? S.srv.dati.reparti.filter(r => r.attivo) : []);
 
 /* ------------------------------------------------------------------ la divisione di una riga */
-/* { q: [[reparto, %]…], f: da dove viene, v: la voce/prodotto che l'ha decisa } oppure null (= non ripartita) */
+/* Le quote che vengono dai flussi (consegne o ordini) di quel prodotto nei giorni intorno alla fattura. */
+function dalFlusso(arr, data) {
+  if (!arr || !data) return null;
+  const da = RC.sommaGg(data, -FINESTRA_PRIMA), a = RC.sommaGg(data, FINESTRA_DOPO);
+  let q = null;
+  for (const x of arr) {
+    if (x.d < da) continue;
+    if (x.d > a) break;
+    (q || (q = {}))[x.rep] = (q[x.rep] || 0) + x.q;
+  }
+  return q ? RC.quoteDaQuantita(q, 0.5) : null;
+}
+/* L'abitudine di un prodotto: la media delle sue ultime consegne (una per ordine). Cache per versione dello stato. */
+function appreso(I, k) {
+  if (!I.cons.has(k)) return null;
+  let v = I.appr.get(k);
+  if (v === undefined) {
+    const per = new Map();
+    for (const x of I.cons.get(k)) {
+      let c = per.get(x.oid);
+      if (!c) per.set(x.oid, c = { data: x.d, q: {} });
+      if (x.d > c.data) c.data = x.d;
+      c.q[x.rep] = (c.q[x.rep] || 0) + x.q;
+    }
+    v = RC.apprendiQuote([...per.values()], 3, 8) || false;
+    I.appr.set(k, v);
+  }
+  return v || null;
+}
+/* La regola di voce (gruppo > sottocategoria > categoria) di una riga, o null */
+function dallaRegola(r, I) {
+  if (!I.regole.size) return null;
+  const c = r.categoria || NC, s = r.sottocategoria, g = r.gruppo;
+  let v, x;
+  if (g != null && s && (x = I.regole.get(v = c + SEP + s + SEP + g))) return { q: x.q, f: "gruppo", v };
+  if (s && (x = I.regole.get(v = c + SEP + s))) return { q: x.q, f: "sottocategoria", v };
+  if ((x = I.regole.get(v = c))) return { q: x.q, f: "categoria", v };
+  return null;
+}
+const chiaveRiga = r => (r._rk !== undefined ? r._rk : (r._rk = M.urChiave(r.descrizione || r.prodotto, r.fornitore)));
+/* { q: [[reparto, %]…], f: da dove viene, v: la voce che l'ha decisa } oppure null (= non ripartita) */
 function quoteDi(r, I) {
+  const k = chiaveRiga(r);
+  if (I.cons.size || I.ord.size) {
+    const c = dalFlusso(I.cons.get(k), r.data);
+    if (c) return { q: c, f: "consegna", v: null };
+    const o = dalFlusso(I.ord.get(k), r.data);
+    if (o) return { q: o, f: "ordine", v: null };
+  }
   if (I.artic.size) {
-    let k = r._rk;
-    if (k === undefined) k = r._rk = M.urChiave(r.descrizione || r.prodotto, r.fornitore);
     const a = I.artic.get(k);
     if (a) return { q: a.q, f: "articolo", v: null };
   }
-  if (I.regole.size) {
-    const c = r.categoria || NC, s = r.sottocategoria, g = r.gruppo;
-    let v, x;
-    if (g != null && s && (x = I.regole.get(v = c + SEP + s + SEP + g))) return { q: x.q, f: "gruppo", v };
-    if (s && (x = I.regole.get(v = c + SEP + s))) return { q: x.q, f: "sottocategoria", v };
-    if ((x = I.regole.get(v = c))) return { q: x.q, f: "categoria", v };
+  if (I.cons.size) {
+    const p = appreso(I, k);
+    if (p) return { q: p.quote, f: "appreso", v: null, n: p.n };
   }
-  return null;
+  return dallaRegola(r, I);
 }
 const nodoNuovo = () => ({ t: 0, k: new Map() });
 const figlio = (n, k) => { let x = n.k.get(k); if (!x) n.k.set(k, x = nodoNuovo()); return x; };
@@ -148,7 +213,7 @@ function aggiungi(radice, c, s, g, t) {
 }
 /* L'albero della spesa di un periodo per reparto (0 = non ripartito): reparto › categoria › sottocategoria › gruppo. */
 function aggrega(w, I) {
-  const out = { tot: 0, fuori: 0, nodi: new Map() };
+  const out = { tot: 0, fuori: 0, nodi: new Map(), fonti: {} };
   for (const r of M.righeIn(w)) {
     const t = Number(r.totale) || 0;
     if (!PERIMETRO.has(M.macroDiCat(r.categoria))) { out.fuori += t; continue; }
@@ -156,31 +221,107 @@ function aggrega(w, I) {
     const c = r.categoria || NC, s = r.sottocategoria || "—", g = r.gruppo == null ? null : r.gruppo;
     const d = quoteDi(r, I);
     const dove = id => { let n = out.nodi.get(id); if (!n) out.nodi.set(id, n = nodoNuovo()); return n; };
+    const f = FONTI[d ? d.f : "nd"];
+    out.fonti[f] = (out.fonti[f] || 0) + t;
     if (!d) { aggiungi(dove(0), c, s, g, t); continue; }
     for (const [id, q] of d.q) aggiungi(dove(id), c, s, g, t * q / 100);
   }
   return out;
 }
+/* Lo stesso arco di date, un anno prima (come Fatture, D-174): si sposta il calendario, un 29/02 diventa 28/02. */
+function annoPrima(w) {
+  const prima = s => {
+    const y = +s.slice(0, 4) - 1, m = +s.slice(5, 7), g = +s.slice(8, 10);
+    const ult = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return String(y).padStart(4, "0") + "-" + s.slice(5, 7) + "-" + String(Math.min(g, ult)).padStart(2, "0");
+  };
+  return { from: prima(w.from), to: prima(w.to) };
+}
 function calcola() {
   const d = S.srv.dati;
   if (!d || !d.schema_ok) return null;
-  const w = M.range(0), wp = M.range(1);
-  /* "Tutto" non ha un precedente: range() lo dichiara con 0 giorni */
-  const ok = wp.gg > 0 && wp.from <= wp.to && wp.from !== "9999-12-31";
-  return { w, wp: ok ? wp : null, parziale: ok && wp.gg < w.gg, cur: aggrega(w, d), prec: ok ? aggrega(wp, d) : null };
+  const w = M.range(0), tipo = S.ui.conf;
+  let wp = null, parziale = false, nome = "", base = "";
+  if (tipo === "prec") {
+    const p = M.range(1);
+    /* "Tutto" non ha un precedente: range() lo dichiara con 0 giorni */
+    if (p.gg > 0 && p.from <= p.to && p.from !== "9999-12-31") { wp = p; parziale = p.gg < w.gg; }
+    nome = M.nomePrec();
+    base = "la spesa " + nome.replace(/^ai /, "dei ").replace(/^al /, "del ").replace(/^allo /, "dello ");
+  } else if (tipo === "anno") {
+    const a = annoPrima(w);
+    if (a.to >= M.LIMITI.da) {
+      parziale = a.from < M.LIMITI.da;
+      wp = { from: parziale ? M.LIMITI.da : a.from, to: a.to };
+      wp.gg = RC.diffGg(wp.from, wp.to) + 1;
+    }
+    nome = "allo stesso periodo dell’anno precedente";
+    base = "la spesa dello stesso periodo dell’anno precedente";
+  } else {
+    nome = "alla previsione";
+    base = "la previsione dal passato";
+  }
+  S.calc = { w, tipo, nome, base, wp, parziale, cur: null, prec: null };
+  S.calc.cur = aggrega(w, d);
+  S.calc.prec = wp ? aggrega(wp, d) : null;
+  return S.calc;
 }
 
-/* ------------------------------------------------------------------ budget */
-/* Il budget di una voce nel periodo: { v: euro | null (n/d), man: scritto a mano, modo, valore } */
-function budgetDi(id, liv, voce, precT) {
+/* ------------------------------------------------------------------ riferimento, previsione, budget */
+/* Le serie mensili di ogni centro e di ogni sua voce, per la previsione: Map(reparto → Map(percorso → {AAAA-MM: €})). */
+function serie() {
+  if (S.serie && S.serieVer === S.ver) return S.serie;
+  const out = new Map(), I = S.srv.dati;
+  const add = (rep, path, ym, t) => {
+    let m = out.get(rep);
+    if (!m) out.set(rep, m = new Map());
+    let s = m.get(path);
+    if (!s) m.set(path, s = {});
+    s[ym] = (s[ym] || 0) + t;
+  };
+  for (const r of M.righeIn({ from: M.LIMITI.da, to: M.LIMITI.a })) {
+    if (!PERIMETRO.has(M.macroDiCat(r.categoria))) continue;
+    const t = Number(r.totale) || 0, ym = r.data.slice(0, 7);
+    const c = r.categoria || NC, s = r.sottocategoria || "—", g = r.gruppo == null ? null : r.gruppo;
+    const d = quoteDi(r, I);
+    for (const [id, q] of (d ? d.q : [[0, 100]])) {
+      const x = t * q / 100;
+      add(id, "", ym, x); add(id, c, ym, x); add(id, c + SEP + s, ym, x);
+      if (g != null) add(id, c + SEP + s + SEP + g, ym, x);
+    }
+  }
+  S.serie = out; S.serieVer = S.ver;
+  return out;
+}
+const serieDi = (rep, path) => { const m = serie().get(rep); return (m && m.get(path.join(SEP))) || {}; };
+const previsione = (rep, path, da, a) => RC.previsioneSpesa(serieDi(rep, path), da, a, M.LIMITI.da, M.LIMITI.a);
+/* Il valore con cui si confronta un nodo: null = non c'e' (nessun periodo prima, nessuna storia), 0 = c'era il periodo ma la voce no */
+function rif(rep, path) {
+  const C = S.calc;
+  if (C.tipo === "prev") {
+    if (!previsione(rep, [], C.w.from, C.w.to)) return null;
+    const p = path.length ? previsione(rep, path, C.w.from, C.w.to) : previsione(rep, [], C.w.from, C.w.to);
+    return p ? p.v : 0;
+  }
+  if (!C.prec) return null;
+  let n = C.prec.nodi.get(rep);
+  if (!n) return 0;
+  for (const pz of path) { n = n.k.get(pz); if (!n) return 0; }
+  return n.t;
+}
+/* Il budget di una voce nel periodo: { v: euro | null (n/d), man: scritto a mano, modo, valore }. `totBud` = il budget di tutto
+   il centro (serve alla quota). */
+function budgetDi(id, liv, voce, rifV, totBud) {
   const m = S.srv.dati.budget.get(id + "|" + liv + "|" + voce);
   const gg = S.calc.w.gg;
   if (m) {
     if (m.modo === "euro") return { v: m.valore * gg / MESE_GG, man: true, modo: m.modo, valore: m.valore };
-    return { v: precT == null ? null : precT * (1 + m.valore / 100), man: true, modo: m.modo, valore: m.valore };
+    if (m.modo === "quota_pct") return { v: totBud == null ? null : totBud * m.valore / 100, man: true, modo: m.modo, valore: m.valore };
+    return { v: rifV == null ? null : rifV * (1 + m.valore / 100), man: true, modo: m.modo, valore: m.valore };
   }
-  return { v: precT == null ? null : precT, man: false };
+  return { v: rifV == null ? null : rifV, man: false };
 }
+const budgetCentro = id => budgetDi(id, "totale", "", rif(id, []), null);
 /* oltre il budget = rosso (▲), vicino = ambra (⚠), dentro = verde (✓): sempre col simbolo, mai solo il colore */
 function statoBudget(spesa, bud) {
   if (bud == null || !(bud > 0.005)) return { pct: null, cls: "fl", sym: "", txt: "n/d" };
@@ -190,6 +331,8 @@ function statoBudget(spesa, bud) {
   return { pct, cls: "up", sym: "✓", txt: "nel budget" };
 }
 const eur0 = v => M.eur(v, 0);
+const testoBudgetMano = b => b.modo === "euro" ? itn(b.valore) + " € al mese" : b.modo === "quota_pct" ? itn(b.valore) + "% del budget del centro"
+  : (b.valore > 0 ? "+" : "") + itn(b.valore) + "% sul confronto";
 
 /* ------------------------------------------------------------------ editor delle quote (pagina e scheda articolo) */
 /* `model.quote`: Map(reparto → testo della percentuale). Il modello e' lo stato dell'editor: si ridisegna da lui. */
@@ -198,8 +341,8 @@ function quoteDaRegola(q) { return (q || []).map(([id, p]) => [id, itn(p)]); }
 function uguali(model) {
   const ids = [...model.quote.keys()], n = ids.length;
   if (!n) return;
-  const base = Math.floor(10000 / n), resto = 10000 - base * n;
-  ids.forEach((id, i) => model.quote.set(id, itn((base + (i === 0 ? resto : 0)) / 100)));
+  const parti = RC.dividiProporzionale(100, ids.map(() => 1), 2);
+  ids.forEach((id, i) => model.quote.set(id, itn(parti[i])));
 }
 function leggiModello(model) {
   const quote = [];
@@ -258,9 +401,10 @@ function gestisciEditor(e, model, wrap) {
 /* ------------------------------------------------------------------ la pagina */
 V.reparti = function () {
   const h = "<div id='rp-root'>"
-    + "<div class='sh'>Centri di ricavo<span class='mod'>spesa e budget per reparto</span></div>"
-    + "<div class='sd'>A quale reparto va ogni acquisto. La divisione si dà per categoria («la carne va alla braceria») o per "
-    + "singolo prodotto dalla sua scheda in Articoli; quello che nessuno ha diviso resta «non ripartito» e si vede.</div>"
+    + "<div class='sh'>Centri di ricavo<span class='mod'>spesa, budget e previsione per reparto</span></div>"
+    + "<div class='sd'>A quale reparto va ogni acquisto. La divisione si dà per categoria («la carne va alla braceria»), per "
+    + "singolo prodotto dalla sua scheda in Articoli, oppure la dicono gli ordini e le consegne; quello che nessuno ha diviso resta "
+    + "«non ripartito» e si vede.</div>"
     + "<div id='rp-body'></div></div>";
   return { html: h, after: function () {
     const root = el("rp-root");
@@ -299,25 +443,30 @@ function corpo() {
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema». Finché non c'è, nessuna divisione si può salvare.</span></div>";
   if (!d.reparti.length) return msgHtml() + vuoto(d);
   const C = S.calc;
-  return msgHtml() + perimetro(C) + tessere(C, d) + divisione(C, d) + (C.cur.nodi.has(0) ? nonRipartito(C, d) : "")
-    + d.reparti.map(r => cardReparto(C, d, r)).join("") + regoleHtml(d) + gestioneHtml(d);
+  return msgHtml() + perimetro(C) + tessere(C, d) + divisione(C, d) + fontiHtml(C) + (C.cur.nodi.has(0) ? nonRipartito(C, d) : "")
+    + d.reparti.map(r => cardReparto(C, d, r)).join("") + previsioneHtml(C, d) + regoleHtml(d) + gestioneHtml(d);
 }
 function vuoto(d) {
   return "<div class='card rp-vuoto'><b>Nessun centro ancora.</b> Un centro è un reparto del locale con le sue spese e il suo budget "
-    + "(pizzeria, braceria, cucina, drink…). " + (d.puoMod
-      ? "<div style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'>"
-        + "<button type='button' class='btn' data-rp-a='crea-base'" + (S.ui.occupato ? " disabled" : "") + ">Crea " + BASE.map(b => b[1]).join(", ").replace(/, ([^,]*)$/, " e $1") + "</button>"
-        + "<span class='fl'>oppure aggiungi i tuoi sotto</span></div>" + gestioneHtml(d, true)
-      : "<div class='fl' style='margin-top:6px'>Sola lettura per il tuo livello: li crea chi può modificare i centri.</div>") + "</div>";
+    + "(pizzeria, braceria, cucina, drink…). "
+    + "<div style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'>"
+    + "<button type='button' class='btn' data-rp-a='crea-base'" + (S.ui.occupato ? " disabled" : "") + ">Crea " + BASE.map(b => b[1]).join(", ").replace(/, ([^,]*)$/, " e $1") + "</button>"
+    + "<span class='fl'>oppure aggiungi i tuoi sotto</span></div>" + gestioneHtml(d, true) + "</div>";
 }
 
-/* ---- il perimetro e il periodo */
+/* ---- il perimetro, il periodo e con cosa si confronta */
 function perimetro(C) {
+  const sel = "<label class='rp-conf'><span>Confronta e calcola il budget con</span><select data-rp-conf aria-label='Con cosa confrontare'>"
+    + CONF.map(([k, t]) => "<option value='" + k + "'" + (k === C.tipo ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>";
+  let nota = "";
+  if (C.tipo === "prev") nota = "<div class='rp-per fl'>La previsione usa solo i mesi interi prima di questo periodo: lo stesso mese dell’anno prima, corretto dall’andamento recente, "
+    + "oppure la media dei mesi vicini. Dove non c’è abbastanza storia dice «n/d». È una stima dagli acquisti, non dai consumi.</div>";
+  else if (!C.wp) nota = "<div class='rp-per fl'>Con questo periodo non c'è un confronto (" + (C.tipo === "anno" ? "un anno prima i dati non ci sono" : "non c'è un periodo precedente")
+    + "): il budget automatico e i confronti sono «n/d».</div>";
+  else if (C.parziale) nota = "<div class='rp-per fl'>⚠ Il confronto ha dati solo per " + M.num(C.wp.gg) + " giorni su " + M.num(C.w.gg) + ": il budget automatico è parziale.</div>";
   return "<div class='rp-per'>Dal <b>" + esc(M.dIT(C.w.from)) + "</b> al <b>" + esc(M.dIT(C.w.to)) + "</b> · acquisti di merce <b>" + eur0(C.cur.tot)
     + "</b> (cibo, bevande, attrezzature e materiali). Fuori dal calcolo: utenze, manutenzioni, servizi e partite finanziarie, " + eur0(C.cur.fuori) + ".</div>"
-    + (!C.wp ? "<div class='rp-per fl'>Con questo periodo non c'è un periodo precedente: il budget automatico e i confronti sono «n/d».</div>"
-      : C.parziale ? "<div class='rp-per fl'>⚠ Il periodo precedente ha dati solo per " + M.num(C.wp.gg) + " giorni su " + M.num(C.w.gg)
-        + ": il budget automatico è parziale.</div>" : "");
+    + sel + nota;
 }
 
 /* ---- le tessere: un riquadro per centro */
@@ -326,7 +475,7 @@ function deltaHtml(cur, prev) {
   if (Math.abs(prev) < 0.005) return "<span class='fl'>prima: 0 €</span>";
   const diff = cur - prev, p = diff / Math.abs(prev) * 100;
   if (Math.abs(diff) < 0.005) return "<span class='fl'>· invariato</span>";
-  return "<span class='" + (diff > 0 ? "dn" : "up") + "'>" + (diff > 0 ? "▲ +" : "▼ −") + M.num(Math.abs(p), 1) + "%</span> <span class='fl'>rispetto " + esc(M.nomePrec()) + "</span>";
+  return "<span class='" + (diff > 0 ? "dn" : "up") + "'>" + (diff > 0 ? "▲ +" : "▼ −") + M.num(Math.abs(p), 1) + "%</span> <span class='fl'>rispetto " + esc(S.calc.nome) + "</span>";
 }
 function barraBudget(st) {
   if (st.pct == null) return "";
@@ -335,11 +484,11 @@ function barraBudget(st) {
 const visibili = (C, d) => d.reparti.filter(r => r.attivo || (C.cur.nodi.get(r.id) && Math.abs(C.cur.nodi.get(r.id).t) > 0.005));
 function tessere(C, d) {
   const tile = r => {
-    const n = C.cur.nodi.get(r.id) || nodoNuovo(), p = C.prec ? (C.prec.nodi.get(r.id) || nodoNuovo()) : null;
-    const b = budgetDi(r.id, "totale", "", p ? p.t : null), st = statoBudget(n.t, b.v);
+    const n = C.cur.nodi.get(r.id) || nodoNuovo(), p = rif(r.id, []);
+    const b = budgetCentro(r.id), st = statoBudget(n.t, b.v);
     return "<div class='card rp-k' style='--rp:var(--rp-" + r.colore + ")'>"
       + "<div class='lab'><i class='rp-dot'></i>" + esc((r.emoji ? r.emoji + " " : "") + r.nome) + (r.attivo ? "" : " <span class='pill m'>archiviato</span>") + "</div>"
-      + "<b>" + eur0(n.t) + "</b><div class='dl'>" + deltaHtml(n.t, p ? p.t : null) + "</div>"
+      + "<b>" + eur0(n.t) + "</b><div class='dl'>" + deltaHtml(n.t, p) + "</div>"
       + "<div class='dl'>" + (st.pct == null ? "budget " + (b.man ? "a mano" : "n/d")
         : "<span class='" + st.cls + "'>" + st.sym + " " + Math.round(st.pct) + "% del budget</span> <span class='fl'>(" + eur0(b.v) + ")</span>") + "</div>"
       + barraBudget(st) + "</div>";
@@ -360,11 +509,23 @@ function divisione(C, d) {
     + "<div class='rp-leg'>" + pos.map(x => "<span><i class='rp-dot' style='--rp:" + x.col + "'></i>" + esc(x.nome) + " <b>" + M.num(x.t / tot * 100, 1) + "%</b> <span class='fl'>" + eur0(x.t) + "</span></span>").join("") + "</div></div>";
 }
 
+/* ---- da dove viene la divisione: quanto e' certo cio' che si vede */
+function fontiHtml(C) {
+  const ordine = ["consegne confermate", "ordini", "scelta a mano sul prodotto", "abitudine appresa dalle consegne", "regole di categoria", "non ripartito"];
+  const voci = ordine.filter(k => (C.cur.fonti[k] || 0) > 0.005);
+  if (!voci.length || !(C.cur.tot > 0)) return "";
+  return "<details class='card rp-fonti' data-rp-k='fonti'" + (S.ui.aperte.has("fonti") ? " open" : "") + "><summary><b>Quanto è sicura la divisione</b> <span class='fl'>"
+    + M.num((C.cur.fonti["consegne confermate"] || 0) / C.cur.tot * 100, 0) + "% da consegne confermate</span></summary>"
+    + "<div class='sd' style='margin:6px 0 8px'>Dal più sicuro al più debole. Una consegna confermata è un fatto; una regola di categoria è un’ipotesi.</div>"
+    + voci.map(k => "<div class='rp-rr'><span class='rp-n'>" + esc(k) + "</span><span class='num'><b>" + M.num(C.cur.fonti[k] / C.cur.tot * 100, 1) + "%</b> <span class='fl'>" + eur0(C.cur.fonti[k]) + "</span></span></div>").join("")
+    + "</details>";
+}
+
 /* ---- il non ripartito */
 function nonRipartito(C, d) {
   const n = C.cur.nodi.get(0), pct = C.cur.tot > 0 ? n.t / C.cur.tot * 100 : null;
   const cats = [...n.k.entries()].sort((a, b) => b[1].t - a[1].t);
-  const dividi = (liv, voce) => d.puoMod ? "<button type='button' class='btn pv-mini' data-rp-a='dividi' data-l='" + liv + "' data-v='" + escA(voce) + "'>Dividi…</button>" : "<span></span>";
+  const dividi = (liv, voce) => "<button type='button' class='btn pv-mini' data-rp-a='dividi' data-l='" + liv + "' data-v='" + escA(voce) + "'>Dividi…</button>";
   const righe = cats.map(([c, cn]) => {
     const subs = [...cn.k.entries()].sort((a, b) => b[1].t - a[1].t);
     return "<details class='rp-det' data-rp-k='nr:" + escA(c) + "'" + (S.ui.aperte.has("nr:" + c) ? " open" : "") + ">"
@@ -374,20 +535,20 @@ function nonRipartito(C, d) {
   }).join("");
   return "<details class='card rp-nr' data-rp-k='nr'" + (S.ui.aperte.has("nr") ? " open" : "") + "><summary><b>Non ripartito</b> · " + eur0(n.t)
     + (pct == null ? "" : " (" + M.num(pct, 1) + "% della spesa)") + "</summary>"
-    + "<div class='sd' style='margin:6px 0 8px'>Spesa che nessun centro ha ancora: manca una regola per la categoria o una scelta sul prodotto. "
-    + (d.puoMod ? "«Dividi…» dà una regola a quella voce (vale per tutti i suoi prodotti, anche quelli che arriveranno)." : "Sola lettura per il tuo livello.") + "</div>"
+    + "<div class='sd' style='margin:6px 0 8px'>Spesa che nessun centro ha ancora: manca una regola per la categoria, una scelta sul prodotto o una consegna. "
+    + "«Dividi…» dà una regola a quella voce (vale per tutti i suoi prodotti, anche quelli che arriveranno).</div>"
     + "<div class='rp-rh rp-r3'><span>Voce</span><span class='num'>Speso</span><span></span></div>" + righe + "</details>";
 }
 
 /* ---- la card di un centro: l'albero con il budget */
 function cardReparto(C, d, r) {
-  const n = C.cur.nodi.get(r.id) || nodoNuovo(), p = C.prec ? (C.prec.nodi.get(r.id) || nodoNuovo()) : null;
+  const n = C.cur.nodi.get(r.id) || nodoNuovo();
   if (!r.attivo && Math.abs(n.t) < 0.005) return "";
-  const b = budgetDi(r.id, "totale", "", p ? p.t : null), st = statoBudget(n.t, b.v);
+  const b = budgetCentro(r.id), st = statoBudget(n.t, b.v);
   const k = "rep:" + r.id;
-  const ed = S.ui.budget && S.ui.budget.id === r.id ? editorBudget(C, d, r, p) : "";
+  const ed = S.ui.budget && S.ui.budget.id === r.id ? editorBudget(C, d, r) : "";
   const cats = [...n.k.entries()].sort((a, b2) => b2[1].t - a[1].t);
-  const tot = rigaBudget(d, r, "totale", "", "Tutto il centro", n.t, p ? p.t : null, -1, false, true);
+  const tot = rigaBudget(d, r, "totale", "", "Tutto il centro", n.t, rif(r.id, []), null, -1, false, true);
   return "<details class='card rp-rep' data-rp-k='" + k + "'" + (S.ui.aperte.has(k) || ed ? " open" : "") + " style='--rp:var(--rp-" + r.colore + ")'>"
     + "<summary><i class='rp-dot'></i><b>" + esc((r.emoji ? r.emoji + " " : "") + r.nome) + "</b> · " + eur0(n.t)
     + (st.pct == null ? "" : " · <span class='" + st.cls + "'>" + st.sym + " " + Math.round(st.pct) + "% del budget</span>")
@@ -395,52 +556,55 @@ function cardReparto(C, d, r) {
     + ed
     + "<div class='rp-rh rp-r5'><span>Voce</span><span class='num'>Speso</span><span class='num'>Budget</span><span class='num'>Usato</span><span></span></div>"
     + tot
-    + (cats.length ? cats.map(([c, cn]) => ramo(d, r, cn, p ? p.k.get(c) : null, "categoria", [c], 0)).join("")
+    + (cats.length ? cats.map(([c, cn]) => ramo(d, r, cn, "categoria", [c], 0, b.v)).join("")
       : "<div class='sd' style='margin:8px 2px'>Nessuna spesa assegnata a questo centro nel periodo.</div>") + "</details>";
 }
-function ramo(d, r, cn, pn, liv, path, prof) {
+function ramo(d, r, cn, liv, path, prof, totBud) {
   const voce = path.join(SEP), nome = path[path.length - 1];
   const figli = [...cn.k.entries()].sort((a, b) => b[1].t - a[1].t);
   const sotto = liv === "categoria" ? "sottocategoria" : "gruppo";
-  const riga = rigaBudget(d, r, liv, voce, nome, cn.t, C_prec(pn), prof, figli.length > 0, false);
+  const riga = rigaBudget(d, r, liv, voce, nome, cn.t, rif(r.id, path), totBud, prof, figli.length > 0, false);
   if (!figli.length || liv === "gruppo") return riga;
   const k = "v:" + r.id + ":" + voce;
   return "<details class='rp-det' data-rp-k='" + escA(k) + "'" + (S.ui.aperte.has(k) ? " open" : "") + ">" + riga.replace(/^<div /, "<summary ").replace(/<\/div>$/, "</summary>")
-    + figli.map(([nm, fn]) => ramo(d, r, fn, pn ? pn.k.get(nm) : null, sotto, path.concat(nm), prof + 1)).join("") + "</details>";
+    + figli.map(([nm, fn]) => ramo(d, r, fn, sotto, path.concat(nm), prof + 1, totBud)).join("") + "</details>";
 }
-/* il precedente di un nodo: 0 se il periodo precedente c'e' ma la voce non c'era, null se non c'e' un periodo precedente */
-function C_prec(pn) { return S.calc.prec ? (pn ? pn.t : 0) : null; }
-function rigaBudget(d, r, liv, voce, nome, t, tPrec, prof, haFigli, totale) {
-  const b = budgetDi(r.id, liv, voce, tPrec), st = statoBudget(t, b.v);
-  /* automatico = la spesa del periodo precedente: se la voce non c'era, "0 €" sembrerebbe un budget scelto. Si dice com'e'. */
+function rigaBudget(d, r, liv, voce, nome, t, rifV, totBud, prof, haFigli, totale) {
+  const b = budgetDi(r.id, liv, voce, rifV, totBud), st = statoBudget(t, b.v);
+  /* automatico = il riferimento: se la voce non c'era, "0 €" sembrerebbe un budget scelto. Si dice com'e'. */
   const nuova = b.v != null && !b.man && b.v < 0.005 && t > 0.005;
   const cella = b.v == null ? "<span class='fl'>n/d</span>"
-    : nuova ? "<span class='fl' title='Nel periodo precedente questa voce non aveva spesa, quindi il budget automatico non esiste. Scrivine uno a mano con la matita.'>voce nuova</span>"
-    : eur0(b.v) + (b.man ? " <span class='pill bn-mano' title='" + escA(b.modo === "euro" ? itn(b.valore) + " € al mese" : (b.valore > 0 ? "+" : "") + itn(b.valore) + "% sul periodo precedente") + "'>a mano</span>" : "");
+    : nuova ? "<span class='fl' title='Nel riferimento questa voce non aveva spesa, quindi il budget automatico non esiste. Scrivine uno a mano con la matita.'>voce nuova</span>"
+    : eur0(b.v) + (b.man ? " <span class='pill bn-mano' title='" + escA(testoBudgetMano(b)) + "'>a mano</span>" : "");
   const usato = st.pct == null ? "<span class='fl'>n/d</span>" : "<span class='" + st.cls + "' title='" + escA(st.txt) + "'>" + st.sym + " " + Math.round(st.pct) + "%</span>";
   return "<div class='rp-r rp-r5" + (totale ? " rp-tot" : "") + "' style='--rp-pr:" + Math.max(0, prof) + "'>"
     + "<span class='rp-n'><span class='rp-chev'>" + (haFigli ? "▸" : "") + "</span>" + esc(nome) + "</span>"
     + "<span class='num'>" + eur0(t) + "</span><span class='num'>" + cella + "</span><span class='num'>" + usato + "</span>"
-    + (d.puoMod ? "<button type='button' class='rp-ed' data-rp-a='bud-apri' data-id='" + r.id + "' data-l='" + liv + "' data-v='" + escA(voce) + "' title='Imposta il budget di questa voce' aria-label='Imposta il budget di " + escA(nome) + "'>✎</button>" : "<span></span>")
+    + "<button type='button' class='rp-ed' data-rp-a='bud-apri' data-id='" + r.id + "' data-l='" + liv + "' data-v='" + escA(voce) + "' title='Imposta il budget di questa voce' aria-label='Imposta il budget di " + escA(nome) + "'>✎</button>"
     + "</div>";
 }
 /* l'editor del budget di una voce, in testa alla card del centro */
-function editorBudget(C, d, r, p) {
-  const B = S.ui.budget, voce = B.voce;
-  const pn = voce ? voceNodo(p, B.liv, voce) : p;
-  const b = budgetDi(r.id, B.liv, voce, C.prec ? (pn ? pn.t : 0) : null);
+function editorBudget(C, d, r) {
+  const B = S.ui.budget, voce = B.voce, path = voce ? voce.split(SEP) : [];
+  const totB = budgetCentro(r.id).v;
+  const b = budgetDi(r.id, B.liv, voce, rif(r.id, path), totB);
   const mensile = b.v == null ? null : b.v / (C.w.gg / MESE_GG);
+  const quotaOk = B.liv !== "totale";
+  if (B.modo === "quota_pct" && !quotaOk) B.modo = "euro";
+  const radio = (v, t) => "<label><input type='radio' name='rp-bm' value='" + v + "'" + (B.modo === v ? " checked" : "") + "> " + t + "</label>";
   return "<div class='rp-edbox' data-rp-edbox><div><b>Budget · " + esc(r.nome) + (voce ? SEP + esc(voce) : " · tutto il centro") + "</b></div>"
-    + "<div class='sm fl'>Ora: " + (b.v == null ? "n/d" : eur0(b.v) + (b.man ? " (scritto a mano)" : " (= la spesa " + esc(M.nomePrec().replace(/^ai /, "dei ").replace(/^al /, "del ")) + ")")) + ". "
+    + "<div class='sm fl'>Ora: " + (b.v == null ? "n/d" : eur0(b.v) + (b.man ? " (scritto a mano: " + esc(testoBudgetMano(b)) + ")" : " (= " + esc(C.base) + ")")) + ". "
     + "Il budget di una voce è indipendente da quello delle voci sotto di lei.</div>"
-    + "<div class='rp-edrow'><label><input type='radio' name='rp-bm' value='euro'" + (B.modo === "euro" ? " checked" : "") + "> Importo al mese</label>"
-    + "<label><input type='radio' name='rp-bm' value='var_pct'" + (B.modo === "var_pct" ? " checked" : "") + "> Variazione sul periodo precedente</label></div>"
-    + "<div class='rp-edrow'><input type='text' inputmode='decimal' id='rp-bv' value='" + escA(B.val) + "' placeholder='" + escA(B.modo === "euro" ? (mensile == null ? "€ al mese" : "es. " + Math.round(mensile)) : "es. 5 oppure −10") + "'> <span id='rp-bu'>" + (B.modo === "euro" ? "€ al mese" : "%") + "</span></div>"
+    + "<div class='rp-edrow'>" + radio("euro", "Importo al mese") + radio("var_pct", "Variazione sul confronto")
+    + (quotaOk ? radio("quota_pct", "Quota del budget del centro") : "") + "</div>"
+    + "<div class='rp-edrow'><input type='text' inputmode='decimal' id='rp-bv' value='" + escA(B.val) + "' placeholder='" + escA(placeholderBudget(B.modo, mensile)) + "'> <span id='rp-bu'>" + unitaBudget(B.modo) + "</span></div>"
     + "<div class='rp-edrow'><button type='button' class='btn' data-rp-a='bud-salva'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
     + (b.man ? "<button type='button' class='btn' data-rp-a='bud-auto'>Torna automatico</button>" : "")
     + "<button type='button' class='btn' data-rp-a='bud-annulla'>Annulla</button><span class='sm' id='rp-bst'>" + esc(B.errore || "") + "</span></div></div>";
 }
-function voceNodo(radice, liv, voce) {
+const unitaBudget = m => m === "euro" ? "€ al mese" : "%";
+const placeholderBudget = (m, mensile) => m === "euro" ? (mensile == null ? "€ al mese" : "es. " + Math.round(mensile)) : m === "quota_pct" ? "es. 30" : "es. 5 oppure −10";
+function voceNodo(radice, voce) {
   if (!radice) return null;
   if (voce === "") return radice;            // «tutto il centro»: la radice stessa
   let n = radice;
@@ -448,20 +612,53 @@ function voceNodo(radice, liv, voce) {
   return n;
 }
 
+/* ---- la previsione del periodo che viene */
+function previsioneHtml(C, d) {
+  const w = C.w, da = RC.sommaGg(w.to, 1), a = RC.sommaGg(w.to, w.gg);
+  const att = d.reparti.filter(r => r.attivo);
+  if (!att.length) return "";
+  const METODO = { stagionale: "lo stesso periodo dell’anno prima, corretto dall’andamento recente", media: "la media pesata degli ultimi mesi", misto: "l’anno prima dove c’è, la media degli ultimi mesi per il resto" };
+  const aperto = S.ui.aperte.has("previsione");
+  let corpoH = "";
+  if (aperto) {
+    corpoH = att.map(r => {
+      const p = previsione(r.id, [], da, a), n = C.cur.nodi.get(r.id) || nodoNuovo();
+      if (!p) return "<div class='rp-rr'><span class='rp-n'><i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>" + esc(r.nome) + "</span><span class='fl'>n/d: serve almeno un mese intero di storia di questo centro</span></div>";
+      const top = [...n.k.entries()].sort((x, y) => y[1].t - x[1].t).slice(0, 5)
+        .map(([c, cn]) => { const pc = previsione(r.id, [c], da, a); return "<tr><td>" + esc(c) + "</td><td class='num'>" + eur0(cn.t) + "</td><td class='num'>" + (pc ? eur0(pc.v) : "<span class='fl'>n/d</span>") + "</td></tr>"; }).join("");
+      return "<div class='rp-pv'><div class='rp-rr'><span class='rp-n'><i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>" + esc((r.emoji ? r.emoji + " " : "") + r.nome)
+        + "</span><span class='num'><b>" + eur0(p.v) + "</b> <span class='fl'>previsti · ultimo periodo " + eur0(n.t) + " · " + deltaPrev(p.v, n.t) + "</span></span></div>"
+        + "<div class='sm fl' style='margin:0 0 6px 16px'>Metodo: " + esc(METODO[p.metodo]) + " · su " + p.mesi + " mesi di storia"
+        + (p.trend != null ? " · andamento recente ×" + itn(Math.round(p.trend * 100) / 100) : "") + "</div>"
+        + (top ? "<table class='rp-tb'><thead><tr><th>Categoria</th><th class='num'>Ultimo periodo</th><th class='num'>Previsto</th></tr></thead><tbody>" + top + "</tbody></table>" : "") + "</div>";
+    }).join("");
+  }
+  return "<details class='card rp-prev' data-rp-k='previsione'" + (aperto ? " open" : "") + "><summary><b>Previsione per il periodo che viene</b> <span class='fl'>dal "
+    + esc(M.dIT(da)) + " al " + esc(M.dIT(a)) + "</span></summary>"
+    + "<div class='sd' style='margin:6px 0 8px'>Stima degli <b>acquisti</b> di ogni centro dal passato: non sono i consumi (per quelli serve la cassa) e dove la storia non basta dice «n/d» invece di inventare un numero.</div>"
+    + corpoH + "</details>";
+}
+function deltaPrev(prev, ultimo) {
+  if (!(ultimo > 0.005)) return "ultimo periodo 0 €";
+  const p = (prev - ultimo) / ultimo * 100;
+  if (Math.abs(p) < 0.05) return "come prima";
+  return (p > 0 ? "▲ +" : "▼ −") + M.num(Math.abs(p), 1) + "% sull’ultimo periodo";
+}
+
 /* ---- le regole di divisione per voce */
 function regoleHtml(d) {
   const lista = [...d.regole.entries()].sort((a, b) => a[0].localeCompare(b[0], "it"));
   const R = S.ui.regola;
   return "<details class='card rp-reg' data-rp-k='regole'" + (S.ui.aperte.has("regole") || R ? " open" : "") + "><summary><b>Regole di divisione per categoria</b> <span class='fl'>" + lista.length + "</span></summary>"
-    + "<div class='sd' style='margin:6px 0 8px'>«Tutta la categoria Carne va alla Braceria», «Farine: 70% Pizzeria, 30% Cucina». La più specifica vince: "
-    + "il prodotto (dalla sua scheda in Articoli), poi il gruppo, la sottocategoria, la categoria.</div>"
+    + "<div class='sd' style='margin:6px 0 8px'>«Tutta la categoria Carne va alla Braceria», «Farine: 70% Pizzeria, 30% Cucina». Valgono dove non c’è di meglio: "
+    + "una consegna confermata, un ordine o una scelta sul prodotto (dalla sua scheda in Articoli) vincono sulla regola, e fra le regole la più specifica "
+    + "(gruppo, poi sottocategoria, poi categoria).</div>"
     + (lista.length ? lista.map(([voce, x]) => "<div class='rp-rr'><span class='rp-n'>" + esc(voce) + " <span class='fl'>" + esc(x.liv) + "</span></span>"
       + "<span class='rp-rd'>" + x.q.map(([id, q]) => { const r = d.perId.get(id); return "<span><i class='rp-dot' style='--rp:var(--rp-" + (r ? r.colore : 0) + ")'></i>" + esc(r ? r.nome : "centro " + id) + " <b>" + itn(q) + "%</b></span>"; }).join("") + "</span>"
-      + (d.puoMod ? "<span class='rp-ra'><button type='button' class='btn pv-mini' data-rp-a='regola-edita' data-l='" + escA(x.liv) + "' data-v='" + escA(voce) + "'>Modifica</button>"
-        + "<button type='button' class='btn pv-mini' data-rp-a='regola-togli' data-l='" + escA(x.liv) + "' data-v='" + escA(voce) + "'>Togli</button></span>" : "") + "</div>").join("")
+      + "<span class='rp-ra'><button type='button' class='btn pv-mini' data-rp-a='regola-edita' data-l='" + escA(x.liv) + "' data-v='" + escA(voce) + "'>Modifica</button>"
+      + "<button type='button' class='btn pv-mini' data-rp-a='regola-togli' data-l='" + escA(x.liv) + "' data-v='" + escA(voce) + "'>Togli</button></span></div>").join("")
       : "<div class='fl' style='margin:4px 2px 8px'>Nessuna regola ancora.</div>")
-    + (d.puoMod ? (R ? editorRegola(d, R) : "<button type='button' class='btn' data-rp-a='regola-nuova' style='margin-top:8px'>+ Nuova regola</button>")
-      : "<div class='fl'>Sola lettura per il tuo livello.</div>") + "</details>";
+    + (R ? editorRegola(d, R) : "<button type='button' class='btn' data-rp-a='regola-nuova' style='margin-top:8px'>+ Nuova regola</button>") + "</details>";
 }
 function editorRegola(d, R) {
   const A = M.alberoClassi();
@@ -491,7 +688,6 @@ function editorRegola(d, R) {
 
 /* ---- gestione dei centri (nome, emoji, archivio) */
 function gestioneHtml(d, dentro) {
-  if (!d.puoMod) return "";
   const righe = d.reparti.map(r => "<div class='rp-gr'><i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>"
     + "<input type='text' class='rp-em' maxlength='8' value='" + escA(r.emoji || "") + "' data-rp-ge='" + r.id + "' aria-label='Emoji di " + escA(r.nome) + "' placeholder='🙂'>"
     + "<input type='text' class='rp-nm' maxlength='60' value='" + escA(r.nome) + "' data-rp-gn='" + r.id + "' aria-label='Nome del centro'>"
@@ -510,12 +706,18 @@ function gestioneHtml(d, dentro) {
 function aggancia(root) {
   root.addEventListener("toggle", e => {
     const k = e.target && e.target.dataset && e.target.dataset.rpK;
-    if (k) { if (e.target.open) S.ui.aperte.add(k); else S.ui.aperte.delete(k); }
+    if (k) { if (e.target.open) S.ui.aperte.add(k); else S.ui.aperte.delete(k); if (k === "previsione" && e.target.open) dipingi(); }
   }, true);
   root.addEventListener("input", e => { if (S.ui.regola && gestisciEditor(e, S.ui.regola.model, el("rp-body"))) return; });
   root.addEventListener("change", e => {
     const t = e.target;
     if (S.ui.regola && gestisciEditor(e, S.ui.regola.model, el("rp-body"))) return;
+    if (t.matches && t.matches("[data-rp-conf]")) {
+      S.ui.conf = t.value;
+      try { localStorage.setItem(K_CONF, t.value); } catch (er) {}
+      if (S.srv.dati) { S.calc = calcola(); dipingi(); }
+      return;
+    }
     if (t.matches && t.matches("[data-rp-r]") && S.ui.regola) {
       const R = S.ui.regola, f = t.dataset.rpR;
       if (f === "c") { R.c = t.value; R.s = ""; R.g = ""; } else if (f === "s") { R.s = t.value; R.g = ""; } else R.g = t.value;
@@ -524,8 +726,8 @@ function aggancia(root) {
     }
     if (t.name === "rp-bm" && S.ui.budget) {
       S.ui.budget.modo = t.value;
-      const u = el("rp-bu"); if (u) u.textContent = t.value === "euro" ? "€ al mese" : "%";
-      const i = el("rp-bv"); if (i) i.placeholder = t.value === "euro" ? "es. 1000" : "es. 5 oppure −10";
+      const u = el("rp-bu"); if (u) u.textContent = unitaBudget(t.value);
+      const i = el("rp-bv"); if (i) i.placeholder = placeholderBudget(t.value, null);
     }
   });
   root.addEventListener("keydown", e => {
@@ -605,8 +807,8 @@ function azione(a, b) {
   if (a === "bud-apri") {
     const liv = b.dataset.l, voce = b.dataset.v;
     const m = d.budget.get(id + "|" + liv + "|" + voce);
-    const C = S.calc, pn = C.prec ? voceNodo(C.prec.nodi.get(id) || nodoNuovo(), liv, voce) : null;   // voce "" = la radice
-    const bb = budgetDi(id, liv, voce, C.prec ? (pn ? pn.t : 0) : null);
+    const C = S.calc, path = voce ? voce.split(SEP) : [];
+    const bb = budgetDi(id, liv, voce, rif(id, path), budgetCentro(id).v);
     S.ui.budget = { id, liv, voce, modo: m ? m.modo : "euro",
       val: m ? itn(m.valore) : (bb.v == null ? "" : String(Math.round(bb.v / (C.w.gg / MESE_GG)))), errore: "" };
     S.ui.aperte.add("rep:" + id);
@@ -625,6 +827,7 @@ function azione(a, b) {
       const v = numDa((el("rp-bv") || {}).value);
       if (!Number.isFinite(v)) { B.errore = "Scrivi un numero."; return errore(el("rp-bst"), B.errore); }
       if (modo === "euro" && v < 0) { B.errore = "Il budget in euro non può essere negativo."; return errore(el("rp-bst"), B.errore); }
+      if (modo === "quota_pct" && (v < 0 || v > 100)) { B.errore = "La quota va da 0% a 100%."; return errore(el("rp-bst"), B.errore); }
       corpo = Object.assign(corpo, { modo, valore: v });
     }
     S.ui.occupato = true; dipingi();
@@ -636,10 +839,12 @@ function azione(a, b) {
 /* ------------------------------------------------------------------ il pannello nella scheda dell'articolo */
 /* La scheda (views3.js) monta il bottone «📊 Centri» e questo pannello accanto a «📂 Sposta». La divisione scelta qui vale
    per tutte le coppie descrizione + fornitore del prodotto, come Sposta, e per le fatture che arriveranno. */
-function sorgenteTxt(o) {
-  if (!o) return "Nessuna divisione: la spesa di questo prodotto è «non ripartita».";
-  if (o.f === "articolo") return "Divisione scelta a mano per questo prodotto.";
-  return "Segue la regola «" + o.v + "» (" + o.f + "). Una scelta qui sotto vince sulla regola.";
+const testoQuote = (q, d) => q.map(([id, p]) => esc((d.perId.get(id) || { nome: "centro " + id }).nome) + " " + itn(p) + "%").join(", ");
+function infoArticolo(riga, d) {
+  const k = chiaveRiga(riga);
+  const manuale = d.artic.get(k) || null, regola = dallaRegola(riga, d);
+  const ap = appreso(d, k), nc = d.cons.has(k) ? new Set(d.cons.get(k).map(x => x.oid)).size : 0;
+  return { manuale, regola, ap, nc };
 }
 function pannelloHtml() {
   return "<div class='sa-sp' data-rp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)'></div>";
@@ -660,16 +865,22 @@ function agganciaArticolo(K, x, riga) {
     if (!d) h = R.errore ? "<div class='sm'>⚠ I centri non si sono caricati: " + esc(R.errore) + "</div>" : "<div class='sm'>Carico i centri…</div>";
     else if (!d.schema_ok) h = "<div class='sm'>Non ancora disponibile: manca lo schema delle tabelle sul database (lo applica il server).</div>";
     else {
-      const o = quoteDi(riga, d);
-      if (!model) model = nuovoModello(o ? quoteDaRegola(o.q) : []);
-      h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di ricavo</b> · " + esc(sorgenteTxt(o)) + "</div>"
-        + (d.puoMod ? "<div data-rp-qwrap>" + editorHtml(model) + "</div>"
-          + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px'>"
-          + "<button type='button' class='sa-btn on' data-rp-ok" + (occupato ? " disabled" : "") + ">Salva</button>"
-          + (o && o.f === "articolo" ? "<button type='button' class='sa-btn' data-rp-auto" + (occupato ? " disabled" : "") + ">Torna all'automatica</button>" : "")
-          + "<button type='button' class='sa-btn' data-rp-no>Chiudi</button><span class='p sm' data-rp-st>" + esc(errTxt) + "</span></div>"
-          + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questo prodotto, anche quelle che arriveranno, per tutti i dispositivi.</div>"
-          : "<div class='sm'>" + (o ? o.q.map(([id, q]) => esc((d.perId.get(id) || { nome: "centro " + id }).nome) + " " + itn(q) + "%").join(", ") : "—") + " · sola lettura per il tuo livello</div>");
+      const I = infoArticolo(riga, d);
+      if (!model) model = nuovoModello(quoteDaRegola((I.manuale || I.regola || { q: [] }).q));
+      const righe = [];
+      righe.push("<b>Scelta a mano:</b> " + (I.manuale ? testoQuote(I.manuale.q, d) : "nessuna"));
+      righe.push("<b>Regola di categoria:</b> " + (I.regola ? esc(I.regola.v) + " → " + testoQuote(I.regola.q, d) : "nessuna"));
+      righe.push("<b>Abitudine appresa:</b> " + (I.ap ? testoQuote(I.ap.quote, d) + " <span class='fl'>(su " + I.ap.n + " consegne)</span>"
+        : I.nc ? "<span class='fl'>ancora poche consegne (" + I.nc + "): ne servono almeno 3</span>" : "<span class='fl'>nessuna consegna ancora</span>"));
+      h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di ricavo</b></div>"
+        + "<div class='rp-info'>" + righe.map(t => "<div>" + t + "</div>").join("") + "</div>"
+        + "<div class='p sm' style='margin:4px 0 8px'>Dove c’è una consegna confermata o un ordine, vale quello. La tua scelta vale per il resto.</div>"
+        + "<div data-rp-qwrap>" + editorHtml(model) + "</div>"
+        + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px'>"
+        + "<button type='button' class='sa-btn on' data-rp-ok" + (occupato ? " disabled" : "") + ">Salva</button>"
+        + (I.manuale ? "<button type='button' class='sa-btn' data-rp-auto" + (occupato ? " disabled" : "") + ">Torna all'automatica</button>" : "")
+        + "<button type='button' class='sa-btn' data-rp-no>Chiudi</button><span class='p sm' data-rp-st>" + esc(errTxt) + "</span></div>"
+        + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questo prodotto, anche quelle che arriveranno, per tutti i dispositivi.</div>";
     }
     box.innerHTML = h;
     return true;
@@ -704,9 +915,12 @@ function agganciaArticolo(K, x, riga) {
 
 window.MEDUZA_REPARTI = {
   puo: () => !!M.puo("reparti"),
-  puoMod: () => !!M.puo("reparti_modifica"),
+  puoMod: () => !!M.puo("reparti"),
   bottoneHtml, pannelloHtml, aggancia: agganciaArticolo,
+  /* per la pagina degli ordini (views_ordini.js): i centri attivi e come rileggere lo stato dopo una consegna */
+  centri: () => repAttivi(), tutti: () => (S.srv.dati ? S.srv.dati.reparti : []), carica, osserva: f => S.osservatori.add(f),
+  schemaOk: () => !!(S.srv.dati && S.srv.dati.schema_ok),
   /* per i test: lo stato calcolato e le funzioni pure */
-  _stato: S, _carica: carica, _calcola: calcola, _quoteDi: quoteDi,
+  _stato: S, _carica: carica, _calcola: calcola, _quoteDi: quoteDi, _rif: rif, _previsione: previsione,
 };
 })();
