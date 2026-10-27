@@ -100,21 +100,37 @@ function prodotti() {
     if (!desc || !r.fornitore) continue;
     const k = M.urChiave(desc, r.fornitore);
     let p = per.get(k);
-    if (!p) per.set(k, p = { k, descrizione: desc, fornitore: r.fornitore, unita: r.unita || "", categoria: r.categoria || "", tot: 0, acq: [] });
+    if (!p) per.set(k, p = { k, descrizione: desc, fornitore: r.fornitore, unita: r.unita || "", categoria: r.categoria || "", macro: M.macroDiCat(r.categoria), tot: 0, acq: [] });
     p.tot += Number(r.totale);
     p.acq.push({ d: r.data, q: Number(r.qty) });
     if (r.data >= (p.ult || "")) { p.ult = r.data; p.unita = r.unita || p.unita; }
   }
-  _prodotti = [...per.values()].sort((a, b) => b.tot - a.tot);
+  /* Cibo e bevande PRIMA di tutto il resto (Walter, 28/10: nella lista della spesa si ordina soprattutto merce da mangiare e bere;
+     autofatture, corsi, insegne e canoni stanno nelle fatture ma non si «ordinano»). Dentro ogni gruppo, dal piu' comprato. */
+  _prodotti = [...per.values()].sort((a, b) => livello(a) - livello(b) || b.tot - a.tot);
   _prodottiVer = ver;
   return _prodotti;
 }
-/* Il fornitore abituale di un prodotto per descrizione: quello con la spesa maggiore */
+const livello = p => (p.macro === "FOOD" || p.macro === "BEVERAGE" ? 0 : 1);
+const parole = s => piega(s).split(/[^a-z0-9]+/).filter(Boolean);
+/* La ricerca confronta l'INIZIO delle parole, non un pezzo qualunque: «menta» trova «menta fresca» e «mentuccia», non «ali-menta-ristI»
+   (il corso di formazione per alimentaristi) ne' «docu-menta-zione». Ogni parola cercata deve cominciare una parola del prodotto,
+   del fornitore o della categoria. Ordine: cibo e bevande prima; poi chi ha la parola nel NOME prima di chi la ha solo nel fornitore;
+   poi il piu' comprato. */
 function perDescrizione(testo) {
-  const q = piega(testo).trim();
-  if (!q) return [];
-  const par = q.split(/\s+/);
-  return prodotti().filter(p => { const t = piega(p.descrizione + " " + p.fornitore + " " + p.categoria); return par.every(x => t.indexOf(x) >= 0); });
+  const q = parole(testo);
+  if (!q.length) return [];
+  const out = [];
+  for (const p of prodotti()) {
+    const nome = parole(p.descrizione), altro = parole(p.fornitore + " " + p.categoria);
+    let nelNome = 0, ok = true;
+    for (const x of q) {
+      if (nome.some(w => w.startsWith(x))) nelNome++;
+      else if (!altro.some(w => w.startsWith(x))) { ok = false; break; }
+    }
+    if (ok) out.push({ p, voto: nelNome === q.length ? 0 : 1, prima: nome[0] && nome[0].startsWith(q[0]) ? 0 : 1 });
+  }
+  return out.sort((a, b) => livello(a.p) - livello(b.p) || a.voto - b.voto || a.prima - b.prima || b.p.tot - a.p.tot).map(x => x.p);
 }
 /* I prodotti da riordinare: quelli con un ritmo regolare e il prossimo acquisto atteso entro `giorni`. NON e' la giacenza. */
 function suggeriti(oggi, giorni) {
@@ -128,7 +144,7 @@ function suggeriti(oggi, giorni) {
     if (!r || !r.regolare || r.fra > giorni || r.fra < -r.intervallo) continue;
     out.push({ p, r });
   }
-  return out.sort((a, b) => a.r.fra - b.r.fra || b.p.tot - a.p.tot).slice(0, 30);
+  return out.sort((a, b) => livello(a.p) - livello(b.p) || a.r.fra - b.r.fra || b.p.tot - a.p.tot).slice(0, 30);
 }
 
 /* ------------------------------------------------------------------ cio' che e' arrivato, cio' che manca */
@@ -266,6 +282,7 @@ function listaHtml(d) {
     + (cerca.length ? "<div class='or-ris'>" + cerca.map(p => {
       const ritmo = RC.ritmoProdotto(p.acq, d.oggi);
       return "<button type='button' class='or-p' data-or-a='aggiungi' data-k='" + escA(p.k) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>" + esc(p.fornitore) + (p.unita ? " · " + esc(p.unita) : "")
+        + (p.macro && livello(p) ? " · " + esc(String(p.macro).toLowerCase()) : "")
         + (ritmo ? " · di solito " + itn(ritmo.tipica) + " ogni " + itn(ritmo.intervallo) + " gg" : "") + "</span></button>";
     }).join("") + "</div>" : (U.cerca.trim() ? "<div class='fl or-vuota'>Nessun prodotto comprato nell’ultimo anno con questo testo.</div>" : ""))
     + "<div class='or-agg-r'><label>Quantità<input type='text' inputmode='decimal' id='or-aq' value='" + escA(U.agg.q) + "' placeholder='es. 10' style='width:90px'></label>"
@@ -614,7 +631,130 @@ function salvaConsegna() {
     .then(() => { S.ui.cons = null; ok("Consegna registrata."); }, e => { ko(e); C.errore = e.message; }).then(dipingi);
 }
 
+/* ------------------------------------------------------------------ il carrello da Articoli (stile negozio online) */
+/* Walter, 28/10: «accanto al prodotto, in Articoli, un'icona carrello: se la clicchi aggiungi le stesse informazioni che ritrovi in
+   Ordini e consegne». Un pannello leggero sotto il tasto: centro, quantita', unita', nota (e il fornitore se il prodotto ne ha piu'
+   d'uno). Aggiunge alla STESSA lista della pagina Ordini (stessa API, stesso codice) e resta aperto per aggiungerlo anche a un altro
+   centro. Il tasto mostra quante righe di quel prodotto sono gia' nel carrello. */
+let _pop = null, _segnati = [];
+/* le coppie «descrizione in fattura + fornitore» di un articolo di Articoli: sono la chiave della lista della spesa */
+function coppieDi(x) {
+  const out = [];
+  for (const [f, ds] of Object.entries(x.descForn || {})) for (const dd of ds) out.push({ descrizione: dd, fornitore: f });
+  if (!out.length) for (const f of x.fornitori || []) out.push({ descrizione: x.nome, fornitore: f });
+  return out;
+}
+function inListaDi(x) {
+  const d = S.srv.dati;
+  if (!d) return [];
+  const ks = new Set(coppieDi(x).map(c => M.urChiave(c.descrizione, c.fornitore)));
+  return d.lista.filter(l => ks.has(M.urChiave(l.descrizione, l.fornitore)));
+}
+/* Segna i tasti carrello di `root`: pieno e col numero se il prodotto e' gia' in lista. `registra` = ricordati di rifarlo dopo ogni aggiunta. */
+function segna(root, indice, registra) {
+  if (registra && !_segnati.some(s => s[0] === root)) _segnati.push([root, indice]);
+  const d = S.srv.dati;
+  root.querySelectorAll("button[data-cart]").forEach(b => {
+    const tr = b.closest("tr[data-i]"), x = tr && indice[+tr.dataset.i];
+    const l = x && d ? inListaDi(x) : [];
+    b.classList.toggle("on", l.length > 0);
+    b.dataset.n = l.length ? itn(l.reduce((t, r) => t + r.quantita, 0)) : "";
+    b.title = l.length ? "Nel carrello: " + l.map(r => rep(r.reparto).nome + " " + itn(r.quantita) + (r.unita ? " " + r.unita : "")).join(", ") + ". Clic per aggiungere altro."
+      : "Aggiungi al carrello (lista della spesa)";
+  });
+}
+function segnaTutti() {
+  _segnati = _segnati.filter(s => s[0].isConnected);
+  for (const [r, i] of _segnati) segna(r, i, false);
+}
+function chiudiCarrello() {
+  if (!_pop) return;
+  _pop.remove(); _pop = null;
+  document.removeEventListener("keydown", _escPop, true);
+  document.removeEventListener("mousedown", _fuoriPop, true);
+}
+const _escPop = e => { if (e.key === "Escape") chiudiCarrello(); };
+const _fuoriPop = e => { if (_pop && !_pop.contains(e.target) && !(e.target.closest && e.target.closest("button[data-cart]"))) chiudiCarrello(); };
+function posiziona(box, ancora) {
+  if (window.matchMedia && window.matchMedia("(max-width:700px)").matches) { box.style.left = ""; box.style.top = ""; box.classList.add("or-pop-m"); return; }
+  const r = ancora.getBoundingClientRect(), w = box.offsetWidth || 340, h = box.offsetHeight || 260;
+  let left = Math.min(Math.max(8, r.left), (window.innerWidth || 1000) - w - 8);
+  let top = r.bottom + 6;
+  if (top + h > (window.innerHeight || 800) - 8) top = Math.max(8, r.top - h - 6);
+  box.style.left = left + "px"; box.style.top = top + "px";
+}
+function apriCarrello(x, ancora) {
+  chiudiCarrello();
+  const R = window.MEDUZA_REPARTI;
+  if (!R || !R.puo()) return;
+  const box = document.createElement("div");
+  box.className = "or-pop"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Aggiungi al carrello: " + x.nome);
+  box.innerHTML = "<div class='fl' style='padding:8px'>Carico…</div>";
+  document.body.appendChild(box);
+  _pop = box;
+  posiziona(box, ancora);
+  document.addEventListener("keydown", _escPop, true);
+  document.addEventListener("mousedown", _fuoriPop, true);
+  const st = { rep: S.ui.agg.rep, forn: "", q: "1", unita: x.unita || "", nota: "", msg: "", occupato: false };
+  const disegna = () => {
+    if (_pop !== box) return;
+    const d = S.srv.dati, att = R.centri();
+    let h;
+    if (!d || !d.schema_ok) h = "<div style='padding:6px'>Gli ordini non sono ancora attivi su questo database.</div>";
+    else if (!att.length) h = "<div style='padding:6px'>Prima servono i centri: creali in <a href='#' data-pop-a='vai-centri'>Centri di ricavo</a>.</div>";
+    else {
+      const forn = [...new Set(coppieDi(x).map(c => c.fornitore))];
+      if (!forn.includes(st.forn)) st.forn = forn[0] || "";
+      if (st.rep == null || !att.some(r => r.id === st.rep)) st.rep = att[0].id;
+      const gia = inListaDi(x);
+      h = "<div class='or-pop-t'><b>" + esc(x.nome) + "</b><button type='button' class='or-x' data-pop-a='chiudi' aria-label='Chiudi'>✕</button></div>"
+        + "<div class='sm fl'>" + esc(forn.join(" · ") || "fornitore n/d") + "</div>"
+        + (gia.length ? "<div class='or-pop-g'>Già nel carrello: " + gia.map(r => dotRep(rep(r.reparto)) + esc(rep(r.reparto).nome) + " <b>" + itn(r.quantita) + "</b>" + (r.unita ? " " + esc(r.unita) : "")).join(" · ") + "</div>" : "")
+        + "<div class='or-pop-f'><label>Centro<select data-pop-f='rep'>" + att.map(r => "<option value='" + r.id + "'" + (r.id === st.rep ? " selected" : "") + ">" + esc(nomeRep(r)) + "</option>").join("") + "</select></label>"
+        + (forn.length > 1 ? "<label>Fornitore<select data-pop-f='forn'>" + forn.map(f => "<option value='" + escA(f) + "'" + (f === st.forn ? " selected" : "") + ">" + esc(f) + "</option>").join("") + "</select></label>" : "")
+        + "</div><div class='or-pop-f'><label>Quantità<span class='or-q'><button type='button' class='or-pm' data-pop-a='meno' aria-label='Una in meno'>−</button>"
+        + "<input type='text' inputmode='decimal' class='or-qi' data-pop-f='q' value='" + escA(st.q) + "' aria-label='Quantità'>"
+        + "<button type='button' class='or-pm' data-pop-a='piu' aria-label='Una in più'>+</button></span></label>"
+        + "<label>Unità<input type='text' data-pop-f='unita' maxlength='20' value='" + escA(st.unita) + "' style='width:80px'></label></div>"
+        + "<label class='or-pop-n'>Nota<input type='text' data-pop-f='nota' maxlength='300' value='" + escA(st.nota) + "' placeholder='facoltativa (es. «frollatura 21 giorni»)'></label>"
+        + "<div class='or-az'><button type='button' class='btn or-pop-ok' data-pop-a='aggiungi'" + (st.occupato ? " disabled" : "") + ">🛒 Aggiungi al carrello</button>"
+        + "<button type='button' class='btn pv-mini' data-pop-a='vai'>Vai a Ordini e consegne</button></div>"
+        + "<div class='sm or-pop-msg' role='status'>" + esc(st.msg) + "</div>";
+    }
+    box.innerHTML = h;
+    posiziona(box, ancora);
+  };
+  box.addEventListener("input", e => { const f = e.target.dataset && e.target.dataset.popF; if (f && f !== "rep" && f !== "forn") st[f] = e.target.value; });
+  box.addEventListener("change", e => { const f = e.target.dataset && e.target.dataset.popF; if (f === "rep") st.rep = Number(e.target.value); if (f === "forn") st.forn = e.target.value; });
+  box.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-pop-a]");
+    if (!b) return;
+    e.preventDefault();
+    const a = b.dataset.popA;
+    if (a === "chiudi") return chiudiCarrello();
+    if (a === "vai-centri" || a === "vai") { chiudiCarrello(); if (window.MEDUZA_NAV) window.MEDUZA_NAV(a === "vai" ? "ordini" : "reparti"); return; }
+    if (a === "piu" || a === "meno") {
+      const v = numDa(st.q);
+      st.q = itn(Math.max(0.001, Math.round(((v > 0 ? v : 1) + (a === "piu" ? 1 : -1)) * 1000) / 1000));
+      return disegna();
+    }
+    if (a === "aggiungi") {
+      const q = numDa(st.q);
+      if (!(q > 0)) { st.msg = "Scrivi una quantità maggiore di zero."; return disegna(); }
+      const c = coppieDi(x).find(y => y.fornitore === st.forn) || coppieDi(x)[0];
+      if (!c) { st.msg = "Questo prodotto non ha un fornitore nelle fatture: non si può ordinare da qui."; return disegna(); }
+      st.occupato = true; st.msg = ""; disegna();
+      posta({ azione: "riga-aggiungi", reparto: st.rep, descrizione: c.descrizione, fornitore: c.fornitore, unita: st.unita || null, quantita: q, nota: st.nota || null })
+        .then(() => { S.ui.agg.rep = st.rep; st.msg = "✓ " + itn(q) + " " + (st.unita || "") + " → " + rep(st.rep).nome + ". Puoi aggiungerlo anche a un altro centro."; st.nota = ""; })
+        .catch(err => { st.msg = "Non aggiunto: " + ((err && err.message) || err); })
+        .then(() => { st.occupato = false; segnaTutti(); dipingi(); disegna(); });
+    }
+  });
+  Promise.all([carica(false), R.carica(false)]).then(disegna, disegna);
+}
+
 window.MEDUZA_ORDINI = {
   carica, _stato: S, _prodotti: prodotti, _suggeriti: suggeriti, _scostamenti: scostamenti,
+  apriCarrello, chiudiCarrello, segna, segnaTutti, _perDescrizione: perDescrizione, _inListaDi: inListaDi,
 };
 })();

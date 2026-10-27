@@ -3193,7 +3193,10 @@ function refTbl(refs, zc) {
         (msOn() ? "<input type='checkbox' class='ms-chk' data-sel-k='" + esc(k) + "' aria-label='Seleziona " + escA(x.k)
           + "' title='Seleziona per spostare più articoli insieme'> " : "")
         + "<span data-ref-k='" + esc(k) + "' class='rb-nome' title='Clicca per i dettagli'>"
-        + esc(x.k) + "</span>" + selZona(x, zc),
+        + esc(x.k) + "</span>" + selZona(x, zc)
+        /* il carrello (D-191): aggiunge il prodotto alla lista della spesa di un centro, come in Ordini e consegne. Solo con il permesso. */
+        + (window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? " <button type='button' class='rb-cart' data-cart title='Aggiungi al carrello (lista della spesa)' aria-label='Aggiungi al carrello: "
+          + escA(x.k) + "'>🛒</button>" : ""),
         forn ? "<span class='p' style='font-size:13.5px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",
         baseInp,
@@ -3210,7 +3213,18 @@ function refTbl(refs, zc) {
 /* Aggancia il click sulle referenze [data-ref-k] nel container: apre il pannello
    di dettaglio cercando il match nell'indice passato e chiamando openFn(x). */
 function agganciaRefClick(container, indice, openFn) {
+  /* il carrello accanto al nome (D-191): un pannello leggero, senza aprire la scheda dell'articolo. views_ordini.js sta DOPO questo file
+     nel bundle: lo si trova a runtime. */
+  const OR = window.MEDUZA_ORDINI;
+  if (OR && OR.segna) { OR.segna(container, indice, true); if (OR.carica) OR.carica(false).then(() => OR.segna(container, indice, false)); }
   container.addEventListener("click", function (e) {
+    const cart = e.target.closest && e.target.closest("button[data-cart]");
+    if (cart && container.contains(cart)) {
+      e.stopPropagation(); e.preventDefault();
+      const tr0 = cart.closest("tr[data-i]"), x0 = tr0 ? indice[+tr0.dataset.i] : null;
+      if (x0 && window.MEDUZA_ORDINI) window.MEDUZA_ORDINI.apriCarrello(x0, cart);
+      return;
+    }
     const span = e.target.closest("[data-ref-k]");
     if (!span) return;
     e.stopPropagation();

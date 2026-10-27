@@ -957,6 +957,22 @@ details.card[open]>summary::before{transform:rotate(90deg)}
 .or-ct>b{flex:1 1 220px}
 .or-ct input{flex:1 1 200px}
 .or-ct-ed{background:var(--sa-k,transparent)}
+/* il carrello accanto al prodotto in Articoli: discreto a riposo, pieno e col numero se il prodotto e' gia' in lista */
+.rb-cart{background:none;border:1px solid transparent;border-radius:6px;cursor:pointer;font-size:14px;line-height:1;padding:2px 5px;margin-left:4px;vertical-align:middle;opacity:.55;position:relative}
+.rb-cart:hover,.rb-cart:focus-visible{opacity:1;border-color:var(--acc);background:var(--panel2)}
+.rb-cart.on{opacity:1;border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.rb-cart.on::after{content:attr(data-n);font-size:11px;font-weight:700;margin-left:3px;color:var(--ok);font-variant-numeric:tabular-nums}
+.or-pop{position:fixed;z-index:9500;width:min(340px,calc(100vw - 16px));background:var(--panel);border:1px solid var(--acc);border-radius:10px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14px;color:var(--tx);display:flex;flex-direction:column;gap:8px}
+.or-pop.or-pop-m{left:8px;right:8px;bottom:8px;top:auto;width:auto}
+.or-pop-t{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.or-pop-g{font-size:13px;color:var(--ok);display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+.or-pop-g .rp-dot{background:var(--rp)}
+.or-pop-f{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}
+.or-pop label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--tx3)}
+.or-pop select,.or-pop input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);border-radius:7px;padding:6px 9px;font:inherit;font-size:14px;min-width:0}
+.or-pop-n input{width:100%;box-sizing:border-box}
+.or-pop-ok{background:var(--acc);border-color:var(--acc);color:var(--su-acc,#06101d);font-weight:600}
+.or-pop-msg{min-height:1.2em}
 @media(max-width:860px){.or-cols{grid-template-columns:1fr}.or-riga{align-items:flex-start;flex-direction:column}.or-q{width:100%;justify-content:flex-end}}
 .ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc)}
 .ft-sub{color:var(--tx3);font-size:13.5px}

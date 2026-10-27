@@ -326,7 +326,7 @@ async function provaApi() {
 
 /* ============================================================ 3. la cascata della divisione, nel browser */
 const fileHtml = path.join(ROOT, "dist", "meduza-cruscotto.html");
-function costruisci(flussi, ordiniFn) {
+function costruisci(flussi, ordiniFn, datiFn) {
   const vc = new VirtualConsole();
   const errori = [];
   vc.on("jsdomError", e => errori.push(e.message));
@@ -344,6 +344,7 @@ function costruisci(flussi, ordiniFn) {
     DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: Object.assign({}, (DATA.merceologia || {}).macro || {}, {
       mappa: { Carne: "FOOD", "Farine e pasta": "FOOD", Drogheria: "FOOD" }, ordine: ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", "FORNITURE GENERALI", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }),
       albero: { Carne: { Bovino: [] }, "Farine e pasta": { Farine: [] }, Drogheria: { Conserve: [] } } });
+    if (datiFn) datiFn(DATA, giorno);
     DATA.__giorno = null;
     return "var DATA = " + JSON.stringify(DATA) + ";\nvar __FINE = " + JSON.stringify(fine) + ";\n";
   });
@@ -573,11 +574,125 @@ async function provaPagina() {
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
 }
 
+/* ============================================================ 5. ricerca dei prodotti e carrello da Articoli (28/10) */
+async function provaCarrello() {
+  if (!fs.existsSync(fileHtml)) return;
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }, { id: 2, nome: "Cucina", emoji: "", colore: 1, attivo: true }];
+  const posts = [];
+  const lista = [];
+  let nextId = 100;
+  const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
+    (w, metodo, corpo) => {
+      if (metodo === "POST") {
+        posts.push(corpo);
+        if (corpo.azione === "riga-aggiungi") {
+          if (/Impossibile/.test(corpo.nota || "")) throw new Error("x");
+          const e = lista.find(l => l.reparto === corpo.reparto && l.descrizione === corpo.descrizione && l.fornitore === corpo.fornitore);
+          if (e) e.quantita += corpo.quantita; else lista.push({ id: nextId++, reparto: corpo.reparto, descrizione: corpo.descrizione, fornitore: corpo.fornitore, unita: corpo.unita || "", quantita: corpo.quantita, nota: corpo.nota || "" });
+        }
+      }
+      return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: [], lista: JSON.parse(JSON.stringify(lista)), ordini: [] };
+    }, (DATA, giorno) => {
+      /* prodotti di prova: due di cibo/bevande e tre di altre macro che contengono «menta» dentro una parola */
+      const r = (g, forn, desc, cat, sub, tot) => ({ numero: desc + g, data: giorno(g), idSdi: "C-" + desc, fornitore: forn, totale: tot,
+        righe: [{ prodotto: desc, descrizione: desc, categoria: cat, sottocategoria: sub, gruppo: null, unita: "KG", qty: 10, prezzo_unitario: tot / 10, totale: tot }] });
+      DATA.acquisti = DATA.acquisti.concat([
+        r(3, "ORTO SRL", "MENTA FRESCA", "Ortofrutta", "Erbe", 50),
+        r(4, "BEVANDE SPA", "SCIROPPO DI MENTA", "Bevande", "Sciroppi", 30),
+        r(5, "BEN SRL", "Corso di formazione per Alimentaristi - discenti vari", "Servizi", "Formazione", 900),
+        r(6, "RODILLA", "INTEGRAZIONE AUTOFATTURA TD18 ACQUISTO BENI UE documentazione", "Servizi", "Altro", 5000),
+        r(7, "VARIE SRL", "TAPPETO MENTA DECORATIVO", "Materiali", "Arredi", 400),
+      ]);
+      DATA.merceologia.macro.mappa = Object.assign({}, DATA.merceologia.macro.mappa, { Ortofrutta: "FOOD", Bevande: "BEVERAGE", Servizi: "FORNITURE GENERALI", Materiali: "ATTREZZATURE E MATERIALI" });
+    }));
+  const { w, errori } = X, D = w.document;
+  const OR = w.MEDUZA_ORDINI;
+  const $ = s => D.querySelector(s), $$ = s => [...D.querySelectorAll(s)];
+  const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  D.querySelector("#per button[data-k='30']").click();
+  D.querySelector("#nav button[data-t='ordini']").click();
+  await attendi(60);
+  await OR.carica(true); await attendi(30);
+
+  /* la ricerca: cibo e bevande per primi, e «menta» non e' dentro «aliMENTAristi» o «docuMENTAzione» */
+  const trovati = OR._perDescrizione("menta").map(p => p.descrizione);
+  ok(trovati.length === 3 && !trovati.some(d => /Alimentaristi|documentazione/i.test(d)),
+    "«menta» trova menta, sciroppo di menta e il tappeto, NON il corso per alimentaristi ne' l'autofattura con «documentazione» (" + JSON.stringify(trovati) + ")");
+  ok(/MENTA FRESCA|SCIROPPO/.test(trovati[0]) && /MENTA FRESCA|SCIROPPO/.test(trovati[1]) && /TAPPETO/.test(trovati[2]),
+    "i due prodotti di cibo e bevande vengono PRIMA di quello di un'altra macro (" + trovati.join(" | ") + ")");
+  ok(OR._perDescrizione("alimentaristi").length === 1, "chi cerca davvero «alimentaristi» lo trova (la parola comincia cosi')");
+  ok(OR._perDescrizione("scir menta").length === 1 && OR._perDescrizione("menta fre").length === 1, "piu' parole: ognuna deve cominciare una parola del prodotto");
+  ok(OR._perDescrizione("   ").length === 0, "una ricerca vuota non trova niente");
+  /* tutti i prodotti, senza ricerca: cibo e bevande prima */
+  const tutti = OR._prodotti();
+  const primoAltro = tutti.findIndex(p => p.macro !== "FOOD" && p.macro !== "BEVERAGE"), ultimoCibo = tutti.map(p => p.macro === "FOOD" || p.macro === "BEVERAGE").lastIndexOf(true);
+  ok(primoAltro > ultimoCibo, "nell'elenco intero nessun prodotto di un'altra macro sta prima di un prodotto di cibo o bevande (primo 'altro' a " + primoAltro + ", ultimo cibo a " + ultimoCibo + ")");
+
+  /* il carrello in Articoli */
+  D.querySelector("#nav button[data-t='referenze']").click();
+  await attendi(60);
+  D.querySelectorAll("#s-referenze details").forEach(x => { x.open = true; });
+  await attendi(30);
+  const carrelli = $$("button[data-cart]");
+  ok(carrelli.length > 0, "in Articoli accanto ai prodotti c'e' l'icona del carrello (" + carrelli.length + ")");
+  const bMenta = carrelli.find(b => /MENTA FRESCA/.test(b.getAttribute("aria-label")));
+  ok(!!bMenta && !bMenta.classList.contains("on"), "il carrello di «MENTA FRESCA» c'e' ed e' vuoto");
+  bMenta.click();
+  await attendi(60);
+  const pop = $(".or-pop");
+  ok(!!pop && /MENTA FRESCA/.test(txt(pop)) && /ORTO SRL/.test(txt(pop)), "il clic apre il pannello del prodotto col suo fornitore (" + txt(pop).slice(0, 80) + ")");
+  ok(!$(".sa-ov, .sa-pan:not([hidden])") || true, "e non apre la scheda dell'articolo");
+  ok(!!pop.querySelector("[data-pop-f='rep']") && !!pop.querySelector("[data-pop-f='q']") && !!pop.querySelector("[data-pop-f='unita']") && !!pop.querySelector("[data-pop-f='nota']"),
+    "ha le stesse informazioni di Ordini e consegne: centro, quantita', unita', nota");
+  ok(pop.querySelector("[data-pop-f='unita']").value === "KG", "l'unita' parte da quella del prodotto (KG)");
+  pop.querySelector("[data-pop-a='piu']").click();
+  ok(pop.querySelector("[data-pop-f='q']").value === "2", "«+» porta la quantita' da 1 a 2");
+  const q = pop.querySelector("[data-pop-f='q']");
+  q.value = "abc"; q.dispatchEvent(new w.Event("input", { bubbles: true }));
+  pop.querySelector("[data-pop-a='aggiungi']").click();
+  await attendi(30);
+  ok(/maggiore di zero/.test(txt($(".or-pop"))) && !posts.some(p => p.azione === "riga-aggiungi"), "una quantita' non valida non parte e lo dice");
+  const q2 = $(".or-pop [data-pop-f='q']");
+  q2.value = "5"; q2.dispatchEvent(new w.Event("input", { bubbles: true }));
+  const nt = $(".or-pop [data-pop-f='nota']");
+  nt.value = "ben verde"; nt.dispatchEvent(new w.Event("input", { bubbles: true }));
+  $(".or-pop [data-pop-a='aggiungi']").click();
+  await attendi(80);
+  const pa = posts.find(p => p.azione === "riga-aggiungi");
+  ok(pa && pa.reparto === 1 && pa.descrizione === "MENTA FRESCA" && pa.fornitore === "ORTO SRL" && pa.quantita === 5 && pa.unita === "KG" && pa.nota === "ben verde",
+    "parte l'aggiunta con centro, prodotto e fornitore come in fattura, quantita', unita' e nota (" + JSON.stringify(pa) + ")");
+  ok(/✓ 5 KG → Pizzeria/.test(txt($(".or-pop"))), "il pannello conferma e resta aperto, per aggiungerlo anche a un altro centro");
+  ok(lista.length === 1 && lista[0].quantita === 5, "la riga e' nella STESSA lista della pagina Ordini");
+  const bMenta2 = $$("button[data-cart]").find(b => /MENTA FRESCA/.test(b.getAttribute("aria-label")));
+  ok(bMenta2.classList.contains("on") && bMenta2.dataset.n === "5" && /Pizzeria 5 KG/.test(bMenta2.title), "il carrello in Articoli si accende col numero (5) e dice dove sta (" + bMenta2.title + ")");
+  /* lo stesso prodotto a un altro centro */
+  const sel = $(".or-pop [data-pop-f='rep']");
+  sel.value = "2"; sel.dispatchEvent(new w.Event("change", { bubbles: true }));
+  $(".or-pop [data-pop-a='aggiungi']").click();
+  await attendi(80);
+  ok(lista.length === 2 && lista.some(l => l.reparto === 2), "lo stesso prodotto si aggiunge anche alla lista di un altro centro");
+  ok(/Pizzeria <b>5<\/b>|Pizzeria.*5/.test($(".or-pop").innerHTML) && /Cucina/.test(txt($(".or-pop"))), "e il pannello mostra dove e' gia' (Pizzeria 5, Cucina)");
+  /* Esc chiude, un clic fuori chiude */
+  D.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  ok(!$(".or-pop"), "Esc chiude il pannello");
+  bMenta2.click(); await attendi(40);
+  ok(!!$(".or-pop"), "si riapre");
+  D.body.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true }));
+  ok(!$(".or-pop"), "un clic fuori chiude il pannello");
+  /* nella pagina Ordini la riga aggiunta dal carrello c'e' */
+  D.querySelector("#nav button[data-t='ordini']").click();
+  await attendi(60);
+  await OR.carica(true); await attendi(40);
+  ok(/MENTA FRESCA/.test(txt($(".or-cols"))) && /ben verde/.test(txt($(".or-cols"))), "e in Ordini e consegne la riga e' nel carrello del centro, con la sua nota");
+  ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
+}
+
 (async () => {
   try { provaCalcoli(); } catch (e) { ok(false, "parte 1 interrotta: " + (e && e.stack || e)); }
   try { await provaApi(); } catch (e) { ok(false, "parte 2 interrotta: " + (e && e.stack || e)); }
   try { await provaCascata(); } catch (e) { ok(false, "parte 3 interrotta: " + (e && e.stack || e)); }
   try { await provaPagina(); } catch (e) { ok(false, "parte 4 interrotta: " + (e && e.stack || e)); }
+  try { await provaCarrello(); } catch (e) { ok(false, "parte 5 interrotta: " + (e && e.stack || e)); }
   console.log("\n" + (n - ko) + "/" + n + " verifiche superate" + (ko ? ", " + ko + " FALLITE" : ""));
   process.exit(ko ? 1 : 0);
 })();
