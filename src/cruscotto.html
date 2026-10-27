@@ -821,6 +821,83 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-k .dl,.ft-var .dl{font-size:11.5px}
 .ft-var-d{font-size:clamp(14px,1.3vw,16px)}
 @media(max-width:1100px){.ft-kpi{flex-wrap:wrap}.ft-kpi .ft-k,.ft-kpi .ft-var{flex:1 1 calc(33% - 10px);min-width:150px}}
+/* D-190: Centri di ricavo. Le 8 tinte dei reparti sono la palette categorica del validatore dataviz, nei suoi due passi
+   (scuro e chiaro, ciascuno validato sulla propria superficie: scuro #151b23, chiaro #fff). Il colore e' lo SLOT del reparto,
+   non la sua posizione. Sul chiaro tre tinte (acqua, giallo, magenta) stanno sotto 3:1: per questo ogni segno ha SEMPRE accanto
+   il nome e la percentuale in testo (legenda e suggerimento), mai il solo colore. --rp-nd = «non ripartito», grigio neutro. */
+:root{--rp-0:#3987e5;--rp-1:#d95926;--rp-2:#199e70;--rp-3:#c98500;--rp-4:#d55181;--rp-5:#008300;--rp-6:#9085e9;--rp-7:#e66767;--rp-nd:#6b7885}
+:root[data-tema="chiaro"]{--rp-0:#2a78d6;--rp-1:#eb6834;--rp-2:#1baf7a;--rp-3:#eda100;--rp-4:#e87ba4;--rp-5:#008300;--rp-6:#6250d6;--rp-7:#e34948;--rp-nd:#8a94a0}
+.wr{color:var(--warn)}
+.rp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--rp,var(--tx3));margin-right:6px;flex:none;vertical-align:baseline}
+.rp-per{font-size:14px;color:var(--tx2);margin:0 0 6px;line-height:1.45}
+.rp-per b{color:var(--tx)}
+.rp-kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:12px 0}
+.rp-k{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px;border-top:3px solid var(--rp)}
+.rp-k .lab{color:var(--tx2);font-size:13px;display:flex;align-items:center}
+.rp-k .lab .rp-dot{background:var(--rp)}
+.rp-k b{font-size:22px;font-variant-numeric:tabular-nums}
+.rp-k .dl{font-size:13px;color:var(--tx3)}
+.rp-bb{width:100%;height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:6px}
+.rp-bb i{display:block;height:100%;border-radius:3px;background:var(--ok)}
+.rp-bb i.wr{background:var(--warn)}
+.rp-bb i.dn{background:var(--bad)}
+.rp-bb i.fl{background:var(--tx3)}
+.rp-div{margin:10px 0}
+.rp-div-t{font-size:14px;font-weight:600;margin-bottom:8px}
+.rp-split{display:flex;height:26px;border-radius:6px;overflow:hidden;gap:2px;background:var(--bg)}
+.rp-split i{display:block;min-width:2px;border-radius:3px}
+.rp-leg{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:13.5px;color:var(--tx2)}
+.rp-leg .rp-dot{background:var(--rp)}
+.rp-leg b{color:var(--tx)}
+.rp-vuoto{padding:18px}
+details.card{padding:12px 16px}
+details.card>summary{cursor:pointer;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::before{content:"▸";color:var(--tx3);margin-right:8px;transition:transform .15s}
+details.card[open]>summary::before{transform:rotate(90deg)}
+.rp-rep{border-left:4px solid var(--rp);margin:10px 0}
+.rp-rep>summary .rp-dot{background:var(--rp)}
+.rp-rh,.rp-r{display:grid;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--line);min-width:0}
+.rp-rh{font-size:12px;color:var(--tx3);text-transform:uppercase;letter-spacing:.4px;margin-top:10px}
+.rp-r5{grid-template-columns:minmax(150px,1fr) 92px 150px 78px 32px}
+.rp-r3{grid-template-columns:minmax(150px,1fr) 92px 96px}
+.rp-r{font-size:14px;padding-left:calc(4px + var(--rp-pr,0) * 18px)}
+.rp-rh>span:first-child{padding-left:4px}
+.rp-r .num,.rp-rh .num{text-align:right;font-variant-numeric:tabular-nums}
+.rp-n{display:flex;align-items:center;min-width:0;overflow-wrap:anywhere}
+.rp-chev{display:inline-block;width:14px;color:var(--tx3);font-size:11px;flex:none}
+.rp-det[open]>summary .rp-chev,.rp-det[open]>summary.rp-r .rp-chev{transform:rotate(90deg)}
+.rp-det>summary{list-style:none;cursor:pointer}
+.rp-det>summary::-webkit-details-marker{display:none}
+.rp-tot{font-weight:700;background:color-mix(in srgb,var(--panel2) 70%,transparent)}
+.rp-ed{background:none;border:1px solid var(--line);color:var(--tx2);border-radius:6px;cursor:pointer;padding:2px 0;font:inherit;width:28px;height:26px}
+.rp-ed:hover{color:var(--acc);border-color:var(--acc)}
+.rp-edbox{border:1px solid var(--acc);border-radius:8px;padding:10px 12px;margin:10px 0;display:flex;flex-direction:column;gap:8px;background:var(--sa-k,transparent)}
+.rp-edrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.rp-edrow label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--tx3)}
+.rp-edrow label:has(input[type=radio]){flex-direction:row;align-items:center;font-size:14px;color:var(--tx)}
+.rp-edbox input[type=text],.rp-edbox select,.rp-gr input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);border-radius:7px;padding:6px 9px;font:inherit;font-size:14px;min-width:0}
+.rp-q{display:flex;flex-direction:column;gap:6px;margin:4px 0}
+.rp-qr{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.rp-qr.on{border-color:var(--rp-line,var(--acc))}
+.rp-qr .rp-dot{background:var(--rp)}
+.rp-qn{flex:1;min-width:0}
+.rp-qv{width:74px;text-align:right}
+.rp-qs{font-size:13.5px;margin:4px 0}
+.rp-rr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.rp-rr .rp-n{flex:1 1 240px;gap:8px}
+.rp-rd{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--tx2)}
+.rp-rd .rp-dot{background:var(--rp)}
+.rp-ra{display:flex;gap:6px}
+.rp-gr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:5px 0}
+.rp-gr .rp-dot{background:var(--rp)}
+.rp-gr .rp-em{width:56px;text-align:center}
+.rp-gr .rp-nm{flex:1 1 180px}
+@media(max-width:860px){
+  .rp-r5{grid-template-columns:minmax(0,1fr) 78px 66px 30px}
+  .rp-r5>span:nth-child(3){display:none}
+  .rp-r3{grid-template-columns:minmax(0,1fr) 78px 80px}
+}
 .ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc)}
 .ft-sub{color:var(--tx3);font-size:13.5px}
 .ft-inl{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--tx2)}
@@ -2004,6 +2081,7 @@ header{margin-bottom:0;padding-bottom:12px}
 <section id="s-ricavi"></section>
 <section id="s-referenze"></section>
 <section id="s-fatture"></section>
+<section id="s-reparti"></section>
 <section id="s-promemoria"></section>
 <section id="s-acquisti"></section>
 <section id="s-alert"></section>

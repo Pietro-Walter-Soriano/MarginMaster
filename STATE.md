@@ -1,7 +1,8 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
-**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (189 voci), il perimetro in `SCOPE.md`.
+**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (190 voci), il perimetro in `SCOPE.md`.
 
-## Stato (2026-10-26)
+## Stato (2026-10-27)
+- **D-190 in codice, 🔴 NON ancora attivo (27/10):** scheda **«Centri di ricavo»** + tasto «📊 Centri» nella scheda articolo: spesa di merce divisa per reparto con la cascata prodotto › gruppo › sottocategoria › categoria › **non ripartito** (dichiarato, mai spalmato), budget = periodo precedente o eccezione a mano (€/mese o ±%). Tabelle nuove `reparto`, `reparto_regola`, `reparto_articolo`, `reparto_budget` (input umano: nel backup), rotta `/api/reparti`, permessi `reparti`/`reparti_modifica` (default spenti). **Per attivarlo: sul Pi `pull` + `sync.js --schema`**, poi redeploy (il push si ferma al 4/5). Fasi 3-7 (liste, ordini WhatsApp, consegne, apprendimento, «da riordinare») non fatte: `docs/progetto-centri-di-ricavo.md`. Domande al cliente aperte: quali centri, budget in % come, periodo, chi riceve la merce, fornitori, POS.
 - **D-189 attivo (26/10, solo vista):** Food cost: nel menu dell'unità ci sono TUTTE le unità delle fatture (kg, g, lt, ml, PZ, CF, CT, NR…); le conversioni ignote (cartone→g) non si indovinano e rimandano ad Articoli. **D-188 (corregge D-187):** Food cost: il menu dell'unità c'è sempre con tutte le unità, la proposta è la più logica (g cibo, lt liquidi, conteggio della fattura); «LT.»/«Litri»/«KGM» riconosciuti. **D-187:** Food cost: la quantità segue l'unità della fattura (g/kg al kg, ml/cl/l al litro, pz/ct/cf… a conteggio); «OLIO 100 g» non si calcola e lo dice; colonne «Costo unitario / Netto / Lordo».
 - **D-186 attivo (26/10, solo vista; corregge D-185):** Food cost: ferme in alto solo la barra di ricerca e i nomi delle colonne (i riquadri scorrono). **D-185:** «Da completare» è un tasto che filtra l'elenco e mostra, per ogni distinta, l'ingrediente e cosa manca.
 - **D-184 attivo (26/10, solo vista):** barra del periodo senza sfondo nero, sulla stessa griglia di menu e pagina; a sinistra il riquadro «LOGO» provvisorio (`.per-logo`, da sostituire con il logo vero).
@@ -33,7 +34,7 @@ git push origin main                                  # codice: pubblica da sé 
 
 ## Architettura dati
 - **Pi = fonte di verità** (XML → `data/reale/`); Neon = copia che serve il web.
-- **Non rigenerabile (input umano):** `correzione`, `fattura_pagamento`, `fattura_esclusa`, `riga_esclusa`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `classe_manuale`, `unita_manuale`, `peso_manuale`, `benchmark_scelto`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `permesso_utente`, `audit`.
+- **Non rigenerabile (input umano):** `reparto`, `reparto_regola`, `reparto_articolo`, `reparto_budget`, `correzione`, `fattura_pagamento`, `fattura_esclusa`, `riga_esclusa`, `prezzi_base`, `abbattimento_riga`, `unita_riferimento`, `zona_manuale`, `classe_manuale`, `unita_manuale`, `peso_manuale`, `benchmark_scelto`, `distinta`, `foodcost_benchmark`, `preparazione*`, `preventivo_*`, `utente`, `permesso_livello`, `permesso_utente`, `audit`.
 - Unità della riga: fattura → a mano (D-093) / gruppo (D-097) → KG col peso (D-114) o PZ/LT (D-136), alla lettura nel client. Permessi: controllo in `A.accesso()` di ogni API, il client nasconde soltanto. Periodi: i giorni li conta solo `perGg()`. Rotta API nuova = file in `api/_rotte/` + riga in `ROTTE` (D-107).
 - Classificazione: macro › categoria › sottocategoria › gruppo › zona › referenza. Decide `priorita`.
 

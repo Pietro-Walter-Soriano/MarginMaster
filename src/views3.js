@@ -1883,6 +1883,7 @@ function agganciaSposta(K, x, cl, apri) {
 }
 function schedaArticolo(x, K, fermo) {
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
+  const RP = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? window.MEDUZA_REPARTI : null;
   const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
   const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
   const um0   = x.unita || "";
@@ -2098,12 +2099,15 @@ function schedaArticolo(x, K, fermo) {
       + (PV.ha(x) ? "✓ Nella lista dei preventivi" : "+ Preventivo") + "</button>"
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
     + spBtn
+    /* «📊 Centri» (D-190): a quale centro di ricavo va la spesa del prodotto, accanto allo «Sposta» */
+    + (RP ? RP.bottoneHtml() : "")
     + uqBottone(aperta.uq)
     + "</div></div>"
     + ncTxt
     + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
       + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
     + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
+    + (RP ? RP.pannelloHtml() : "")
     + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
     + bnHtml
@@ -2225,6 +2229,7 @@ function schedaArticolo(x, K, fermo) {
   const btnClose = document.getElementById(K.id + "-close");
   if (btnClose) btnClose.onclick = chiudiModale;
   if (PUO_BASE && spOk) agganciaSposta(K, x, cl, aperta);
+  if (RP && rigaCl) RP.aggancia(K, x, rigaCl);
   agganciaEscluse(K, aperta);
   /* Fatture dell'articolo: il clic su tutta la riga apre la fattura (non solo sul «📄 Apri») */
   K.inner.querySelectorAll("tr[data-ff-url]").forEach(function (tr) {

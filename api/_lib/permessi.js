@@ -57,6 +57,16 @@ const CATALOGO = [
   { id: "pagamenti", nome: "Fatture — segnare pagate",
     desc: "Segnare una fattura pagata (con la data) o di nuovo da pagare, nell'archivio Fatture.",
     dipende: "contabili" },
+  /* D-190: i centri di ricavo mostrano la spesa SOMMATA per centro e per categoria, quindi dipendono dai totali per
+     categoria (D-129): chi non li vede non deve riceverli da qui. Modificare (centri, divisioni, budget) cambia cio'
+     che vedono tutti, come i benchmark: permesso a parte. */
+  { id: "reparti", nome: "Centri di ricavo — vedere",
+    desc: "Spesa e budget per centro (pizzeria, braceria, cucina, drink…), la divisione di ogni voce e di ogni prodotto tra i centri. "
+      + "Richiede i totali per categoria: mostra spesa sommata per categoria.",
+    dipende: "totali_categorie" },
+  { id: "reparti_modifica", nome: "Centri di ricavo — modificare",
+    desc: "Creare, rinominare e archiviare i centri; dividere una voce o un prodotto tra i centri; scrivere i budget.",
+    dipende: "reparti" },
   { id: "tracciabilita", nome: "Tracciabilità — vedere",
     desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",
     dipende: null },
@@ -87,8 +97,8 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, reparti_modifica: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, reparti_modifica: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -113,8 +123,11 @@ function effettivi(livello, salvati, personali) {
     const v = ha(personali, p.id) ? personali[p.id] : ha(salvati, p.id) ? salvati[p.id] : base[p.id];
     grezzo[p.id] = v === true;
   }
+  /* La dipendenza si guarda sul valore EFFETTIVO della dipendenza, non su quello grezzo: con una catena (D-190:
+     reparti_modifica → reparti → totali_categorie → contabili) un anello spento deve spegnere tutti quelli dopo.
+     Il catalogo elenca sempre la dipendenza prima di chi ne dipende, quindi `out` e' gia' calcolato. */
   const out = {};
-  for (const p of CATALOGO) out[p.id] = grezzo[p.id] && (!p.dipende || grezzo[p.dipende]);
+  for (const p of CATALOGO) out[p.id] = grezzo[p.id] && (!p.dipende || out[p.dipende] === true);
   out.accessi = false;
   return out;
 }

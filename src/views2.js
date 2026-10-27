@@ -195,6 +195,8 @@ const TABS = [
   ["referenze", "Articoli", "s-referenze"],
   /* Fatture (D-141): l'archivio delle fatture, coi dati propri da /api/fatture. */
   ["fatture", "Fatture", "s-fatture"],
+  /* Centri di ricavo (D-190): spesa e budget per reparto, con i permessi «reparti» e «reparti_modifica». */
+  ["reparti", "Centri di ricavo", "s-reparti"],
   ["alert", "Alert prezzi", "s-alert"],
   /* Preventivi (D-108): richieste di prezzo ad altri fornitori, con un permesso proprio. */
   ["preventivi", "Preventivi", "s-preventivi"],
@@ -224,7 +226,7 @@ const TABS = [
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
   ["Panoramica", ["cockpit", "overview", "ce", "ricavi"]],
-  ["Acquisti e prezzi", ["referenze", "fatture", "alert", "preventivi", "acquisti", "costi"]],
+  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "alert", "preventivi", "acquisti", "costi"]],
   ["Cucina e magazzino", ["magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
@@ -239,6 +241,7 @@ const DOMANDA = {
   ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
   referenze: "Cosa compri e quanto spendi, dalla macro-categoria al singolo articolo.",
   fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
+  reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
   alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",
   preventivi: "Chiedi prezzi ad altri fornitori e confrontali con quelli che paghi.",
   acquisti: "Spesa per prodotto, fornitore e categoria, contro il periodo precedente.",
@@ -254,7 +257,7 @@ const DOMANDA = {
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const permessoDi = k => (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost") ? k : "contabili";
+const permessoDi = k => (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : "contabili";
 const TABS_OK = TABS.filter(t => M.puo(permessoDi(t[0])));
 /* payload vuoto di boot.js per chi non ha i dati contabili: niente banda. Il selettore di
    periodo invece resta: e' lui che filtra le schede della Tracciabilita'. */

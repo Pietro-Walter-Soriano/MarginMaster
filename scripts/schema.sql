@@ -715,4 +715,80 @@ CREATE TABLE IF NOT EXISTS accesso_locale (
   FOREIGN KEY (tenant_id, username) REFERENCES utente (tenant_id, username) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
+-- CENTRI DI RICAVO (D-190): i reparti DENTRO un locale (pizzeria, braceria, cucina, drink...). Non sono i «centri»
+-- di config/centri.json, che distinguono i LOCALI (Tuka / Meduza = tenant): qui il nome tecnico e' `reparto`.
+-- Tutte e quattro le tabelle sono INPUT UMANO NON RIGENERABILE (non si ricostruiscono dagli XML). Un reparto non si
+-- cancella, si ARCHIVIA (`attivo = false`): lo storico delle divisioni resta leggibile. L'ordine e il colore a schermo
+-- sono quelli di creazione (`id`). `colore` e' lo SLOT (0-7) della palette categorica validata: lo prende il reparto
+-- alla nascita e lo tiene, cosi' il colore segue il reparto e non la sua posizione (un filtro non ridipinge i
+-- superstiti). Al massimo 8 reparti ATTIVI per locale (le 8 tinte): lo impone l'API.
+CREATE TABLE IF NOT EXISTS reparto (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id        bigserial   NOT NULL,
+  nome      text        NOT NULL,
+  emoji     text,
+  colore    smallint    NOT NULL DEFAULT 0,
+  attivo    boolean     NOT NULL DEFAULT true,
+  creato    timestamptz NOT NULL DEFAULT now(),
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS reparto_nome_uq ON reparto (tenant_id, lower(nome));
+
+-- REGOLA DI DIVISIONE PER VOCE: «tutta la categoria Carne va alla Braceria», o «Pesce › Crostacei: 70% cucina, 30%
+-- pizzeria». `livello` = categoria | sottocategoria | gruppo; `valore` = il percorso con « › » fra i livelli
+-- («Carne», «Pesce › Crostacei», «Pesce › Crostacei › Gambero»), gli stessi nomi dell'albero di Articoli. Piu' righe
+-- per la stessa voce = la voce e' divisa fra piu' reparti; `quota` e' in percento e le quote di una voce sommano 100
+-- (lo garantisce l'API). Vince la voce piu' specifica (gruppo > sottocategoria > categoria).
+CREATE TABLE IF NOT EXISTS reparto_regola (
+  tenant_id  text         NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  livello    text         NOT NULL,
+  valore     text         NOT NULL,
+  reparto_id bigint       NOT NULL,
+  quota      numeric(6,2) NOT NULL,
+  chi        text,
+  quando     timestamptz  NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, livello, valore, reparto_id),
+  CHECK (livello IN ('categoria', 'sottocategoria', 'gruppo')),
+  CHECK (quota > 0 AND quota <= 100),
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
+);
+
+-- DIVISIONE SCELTA A MANO PER UN ARTICOLO (dalla sua scheda): vince sulle regole di voce. Una riga per (descrizione,
+-- fornitore) COME SCRITTI IN FATTURA e per reparto, come `classe_manuale`: il confronto normalizzato lo fa l'app alla
+-- lettura, e la fattura nuova con la stessa descrizione dello stesso fornitore segue da sola la stessa divisione.
+CREATE TABLE IF NOT EXISTS reparto_articolo (
+  tenant_id   text         NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text         NOT NULL,
+  fornitore   text         NOT NULL,
+  reparto_id  bigint       NOT NULL,
+  quota       numeric(6,2) NOT NULL,
+  chi         text,
+  quando      timestamptz  NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore, reparto_id),
+  CHECK (quota > 0 AND quota <= 100),
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
+);
+
+-- BUDGET DI UN REPARTO. Di base NON c'e' nessuna riga: il budget di una voce e' la spesa dello stesso reparto nel
+-- periodo precedente (storico). Una riga e' un'eccezione scelta a mano: `modo` = 'euro' (importo AL MESE, riportato
+-- ai giorni del periodo a schermo) oppure 'var_pct' (variazione in % sulla spesa del periodo precedente). Togliere la
+-- riga riporta la voce all'automatico. `livello` = totale (voce vuota: tutto il reparto) | categoria | sottocategoria
+-- | gruppo, con lo stesso percorso « › » delle regole.
+CREATE TABLE IF NOT EXISTS reparto_budget (
+  tenant_id  text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  reparto_id bigint        NOT NULL,
+  livello    text          NOT NULL,
+  voce       text          NOT NULL,
+  modo       text          NOT NULL,
+  valore     numeric(14,2) NOT NULL,
+  chi        text,
+  quando     timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, reparto_id, livello, voce),
+  CHECK (livello IN ('totale', 'categoria', 'sottocategoria', 'gruppo')),
+  CHECK (modo IN ('euro', 'var_pct')),
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
+);
+
 COMMIT;
