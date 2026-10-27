@@ -617,10 +617,19 @@ function previsioneHtml(C, d) {
   const w = C.w, da = RC.sommaGg(w.to, 1), a = RC.sommaGg(w.to, w.gg);
   const att = d.reparti.filter(r => r.attivo);
   if (!att.length) return "";
-  const METODO = { stagionale: "lo stesso periodo dell’anno prima, corretto dall’andamento recente", media: "la media pesata degli ultimi mesi", misto: "l’anno prima dove c’è, la media degli ultimi mesi per il resto" };
   const aperto = S.ui.aperte.has("previsione");
+  return "<details class='card rp-prev' data-rp-k='previsione'" + (aperto ? " open" : "") + "><summary><b>Previsione per il periodo che viene</b> <span class='fl'>dal "
+    + esc(M.dIT(da)) + " al " + esc(M.dIT(a)) + "</span></summary>"
+    + "<div class='sd' style='margin:6px 0 8px'>Stima degli <b>acquisti</b> di ogni centro dal passato: non sono i consumi (per quelli serve la cassa) e dove la storia non basta dice «n/d» invece di inventare un numero.</div>"
+    /* il corpo si calcola solo quando il blocco e' aperto (costa: scorre tutte le righe) e si riempie QUI DENTRO, senza ricreare il <details>:
+       ridisegnarlo all'apertura lo faceva nascere gia' aperto, quindi un altro evento di apertura, un altro ridisegno, e cosi' via */
+    + "<div data-rp-pvc>" + (aperto ? previsioneCorpo(C, d, da, a) : "") + "</div></details>";
+}
+function previsioneCorpo(C, d, da, a) {
+  const att = d.reparti.filter(r => r.attivo);
+  const METODO = { stagionale: "lo stesso periodo dell’anno prima, corretto dall’andamento recente", media: "la media pesata degli ultimi mesi", misto: "l’anno prima dove c’è, la media degli ultimi mesi per il resto" };
   let corpoH = "";
-  if (aperto) {
+  {
     corpoH = att.map(r => {
       const p = previsione(r.id, [], da, a), n = C.cur.nodi.get(r.id) || nodoNuovo();
       if (!p) return "<div class='rp-rr'><span class='rp-n'><i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>" + esc(r.nome) + "</span><span class='fl'>n/d: serve almeno un mese intero di storia di questo centro</span></div>";
@@ -633,10 +642,7 @@ function previsioneHtml(C, d) {
         + (top ? "<table class='rp-tb'><thead><tr><th>Categoria</th><th class='num'>Ultimo periodo</th><th class='num'>Previsto</th></tr></thead><tbody>" + top + "</tbody></table>" : "") + "</div>";
     }).join("");
   }
-  return "<details class='card rp-prev' data-rp-k='previsione'" + (aperto ? " open" : "") + "><summary><b>Previsione per il periodo che viene</b> <span class='fl'>dal "
-    + esc(M.dIT(da)) + " al " + esc(M.dIT(a)) + "</span></summary>"
-    + "<div class='sd' style='margin:6px 0 8px'>Stima degli <b>acquisti</b> di ogni centro dal passato: non sono i consumi (per quelli serve la cassa) e dove la storia non basta dice «n/d» invece di inventare un numero.</div>"
-    + corpoH + "</details>";
+  return corpoH;
 }
 function deltaPrev(prev, ultimo) {
   if (!(ultimo > 0.005)) return "ultimo periodo 0 €";
@@ -706,7 +712,17 @@ function gestioneHtml(d, dentro) {
 function aggancia(root) {
   root.addEventListener("toggle", e => {
     const k = e.target && e.target.dataset && e.target.dataset.rpK;
-    if (k) { if (e.target.open) S.ui.aperte.add(k); else S.ui.aperte.delete(k); if (k === "previsione" && e.target.open) dipingi(); }
+    if (!k) return;
+    if (e.target.open) S.ui.aperte.add(k); else S.ui.aperte.delete(k);
+    /* la previsione si riempie dentro il suo blocco, MAI ridisegnando la pagina: un ridisegno ricrea il <details> gia' aperto e
+       fa ripartire questo stesso evento (il ciclo che bloccava i clic successivi) */
+    if (k === "previsione" && e.target.open && S.srv.dati && S.calc) {
+      const c = e.target.querySelector("[data-rp-pvc]");
+      if (c && !c.firstChild) {
+        const w = S.calc.w;
+        c.innerHTML = previsioneCorpo(S.calc, S.srv.dati, RC.sommaGg(w.to, 1), RC.sommaGg(w.to, w.gg));
+      }
+    }
   }, true);
   root.addEventListener("input", e => { if (S.ui.regola && gestisciEditor(e, S.ui.regola.model, el("rp-body"))) return; });
   root.addEventListener("change", e => {

@@ -466,6 +466,29 @@ async function provaVista() {
   C = RP._calcola();
   ok(vicino(C.prec.nodi.get(braceria.id).t, 400), "tornati al periodo precedente i numeri tornano quelli di prima (braceria 400)");
 
+  /* ---- il blocco «Previsione» non deve bloccare la pagina (bug segnalato da Walter: dopo averlo aperto i clic non rispondevano) ---- */
+  await cambiaConf("prec");
+  const dRiempi = $("details[data-rp-k='previsione']");
+  const nRender = { n: 0 };
+  const obs = new w.MutationObserver(m => { nRender.n += m.filter(x => x.type === "childList" && x.target.id === "rp-body").length; });
+  obs.observe($("#rp-body"), { childList: true });
+  dRiempi.open = true;
+  dRiempi.dispatchEvent(new w.Event("toggle"));
+  await attendi(80);
+  ok(!!$("[data-rp-pvc]") && /previsti/.test(txt($("[data-rp-pvc]"))), "aprendo la Previsione il corpo si riempie con i centri e i loro numeri");
+  ok(nRender.n === 0, "e la pagina NON viene ridisegnata all'apertura (ridisegnarla innescava il ciclo): " + nRender.n + " ridisegni");
+  ok($("details[data-rp-k='previsione']").open === true, "il blocco resta aperto");
+  const altro = $$("details.card").find(x => x.dataset.rpK && x.dataset.rpK !== "previsione");
+  altro.open = !altro.open;
+  altro.dispatchEvent(new w.Event("toggle"));
+  await attendi(40);
+  ok(nRender.n === 0, "aprire un'altra sezione dopo la Previsione funziona e non scatena ridisegni (" + nRender.n + ")");
+  $("details[data-rp-k='previsione']").open = false;
+  $("details[data-rp-k='previsione']").dispatchEvent(new w.Event("toggle"));
+  await attendi(40);
+  ok($("details[data-rp-k='previsione']").open === false && nRender.n === 0, "e la Previsione si richiude");
+  obs.disconnect();
+
   /* ---- budget a quota: una parte del budget del centro ---- */
   SRV.dati.budget = [[braceria.id, "totale", "", "euro", 1000], [braceria.id, "categoria", "Carne", "quota_pct", 30]];
   await RP._carica(true); await attendi(40);
