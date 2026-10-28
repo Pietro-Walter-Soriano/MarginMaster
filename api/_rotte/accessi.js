@@ -2,6 +2,7 @@
  *
  *   GET                                   utenti, catalogo dei permessi, matrice per livello
  *   POST {azione:"crea", username, nome, livello, password}
+ *   POST {azione:"centri_utente", username, reparti:[id…]}   i centri di ricavo che la persona usa (D-196); [] = tutti
  *   POST {azione:"modifica", username, nome?, livello?, attivo?, nuovo_username?, password?, telegram_id?}
  *        telegram_id: il codice numerico Telegram per il bot (D-147); "" lo toglie.
  *   POST {azione:"password", username, password}
@@ -83,7 +84,22 @@ async function stato(p, tenant, io, cfg) {
   for (const r of await U.righeAccessoLocale(p, tenant))
     if (r.consentito === false) { if (!no.has(r.username)) no.set(r.username, new Set()); no.get(r.username).add(r.locale); }
   for (const u of utenti) u.locali = locali.filter(l => !(no.get(u.username) && no.get(u.username).has(l.id))).map(l => l.id);
+  /* Centri di ricavo (D-196): quelli del LOCALE ATTIVO di chi guarda, e per ogni persona quelli che usa (nessuno = tutti). Tollerante: senza
+     le tabelle (schema non ancora applicato) l'elenco e' vuoto e la colonna non compare. */
+  let centri = [];
+  try {
+    const rc = await p.query("SELECT id, nome, emoji, attivo FROM reparto WHERE tenant_id=$1 ORDER BY id", [io.locale || tenant]);
+    centri = rc.rows.filter(x => x.attivo).map(x => ({ id: Number(x.id), nome: x.nome, emoji: x.emoji || "" }));
+    const ra = await p.query("SELECT username, reparto_id FROM reparto_accesso WHERE tenant_id=$1", [io.locale || tenant]);
+    const mio = new Map();
+    for (const r of ra.rows) { if (!mio.has(r.username)) mio.set(r.username, []); mio.get(r.username).push(Number(r.reparto_id)); }
+    for (const u of utenti) u.centri = mio.get(u.username) || [];
+  } catch (e) {
+    if (!(e && (e.code === "42P01" || /does not exist/i.test(String(e.message))))) console.error("accessi centri:", e && e.message);
+    centri = []; for (const u of utenti) u.centri = [];
+  }
   return {
+    centri,
     io: { utente: io.utente, nome: io.nome, livello: io.livello, fonte: io.fonte },
     locali,
     utenti,
@@ -300,6 +316,26 @@ module.exports = async function accessi(req, res) {
         if (Object.keys(diff).length)
           await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "permesso_utente",
             chiave: "utente:" + username, etichetta: u.nome + " (livello " + u.livello + ")", campi: diff });
+      });
+
+    } else if (d.azione === "centri_utente") {
+      /* D-196: i centri di ricavo che la persona usa, nel locale attivo di chi assegna. Nessun centro = li usa tutti. Il livello 1 non ne ha bisogno. */
+      if (!Array.isArray(d.reparti) || d.reparti.length > 20 || !d.reparti.every(x => Number.isInteger(x) && x > 0))
+        return male(400, "reparti: elenco di numeri");
+      const loc = io.locale || tenant;
+      await DB.transazione(p, async cli => {
+        const u = await U.uno(cli, tenant, username);
+        if (!u) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        if (u.livello === 1) throw new DB.Rifiuto(400, "il livello 1 usa sempre tutti i centri");
+        const ids = [...new Set(d.reparti)].sort((a, b) => a - b);
+        const noti = new Map((await cli.query("SELECT id, nome, attivo FROM reparto WHERE tenant_id=$1", [loc])).rows.map(x => [Number(x.id), x]));
+        if (ids.some(i => !noti.get(i) || !noti.get(i).attivo)) throw new DB.Rifiuto(400, "un centro non esiste o \u00e8 archiviato");
+        const prima = (await cli.query("SELECT reparto_id FROM reparto_accesso WHERE tenant_id=$1 AND username=$2 ORDER BY reparto_id FOR UPDATE", [loc, username])).rows.map(x => Number(x.reparto_id));
+        if (JSON.stringify(prima) === JSON.stringify(ids)) return;
+        await cli.query("DELETE FROM reparto_accesso WHERE tenant_id=$1 AND username=$2", [loc, username]);
+        for (const id of ids) await cli.query("INSERT INTO reparto_accesso (tenant_id, username, reparto_id, chi) VALUES ($1,$2,$3,$4)", [loc, username, id, chi]);
+        const txt = l => l.length ? l.map(i => (noti.get(i) && noti.get(i).nome) || "centro " + i).join(", ") : "tutti i centri";
+        await AUD.scrivi(cli, loc, io, { azione: prima.length ? "modifica" : "crea", entita: "reparto_accesso", chiave: username, etichetta: u.nome, campi: { centri: { da: txt(prima), a: txt(ids) } } });
       });
 
     } else if (d.azione === "locali_utente") {

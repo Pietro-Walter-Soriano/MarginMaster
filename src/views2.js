@@ -427,6 +427,41 @@ function vistaDopo(sec, v) {
   const ancora = () => { passa(); torna(); if (resto.size && ++giri < 6) setTimeout(ancora, 0); };
   setTimeout(ancora, 0);
 }
+/* LA FRECCIA INDIETRO (Walter, 28/10: «sempre, in alto a sinistra, fissa, per tornare alla schermata precedente, valida per tutte le sezioni»).
+   Una PILA di schermate: ogni cambio di scheda mette in pila quella che si lascia (con il punto in cui si era arrivati scorrendo), e la freccia
+   la riprende. UN SOLO punto cambia scheda, `vaiA`: menu, link fra schede e freccia passano tutti da li', cosi' la pila non si sfasa mai.
+   Le regole: cambiare verso la scheda in cui si e' gia' non mette niente in pila; tornare indietro non mette in pila (altrimenti si girerebbe in
+   cerchio); la pila e' di 30 voci; una scheda non piu' permessa si salta; con la pila vuota la freccia e' spenta, mai assente. */
+const PILA = [];
+const PILA_MAX = 30;
+function vaiA(tab, { indietro = false, y = 0 } = {}) {
+  if (!indietro && tab !== TAB) {
+    PILA.push({ tab: TAB, y: window.scrollY || 0 });
+    if (PILA.length > PILA_MAX) PILA.shift();
+  }
+  TAB = tab;
+  render();
+  if (indietro) window.scrollTo(0, y || 0);
+}
+function tornaIndietro() {
+  /* si salta quello che non c'e' piu' (una scheda non permessa nel locale cambiato) e quello che coincide con la scheda in cui si e' */
+  while (PILA.length) {
+    const v = PILA.pop();
+    if (v.tab !== TAB && (TABS_ON.find(t => t[0] === v.tab) || TABS_OK.find(t => t[0] === v.tab))) return vaiA(v.tab, { indietro: true, y: v.y });
+  }
+}
+/* il bottone e' fisso fuori da ogni scheda (non si ridisegna con loro): qui si tiene solo acceso o spento, con l'etichetta della scheda di arrivo */
+function aggiornaIndietro() {
+  const b = document.getElementById("mdz-indietro");
+  if (!b) return;
+  let v = null;
+  for (let i = PILA.length - 1; i >= 0 && !v; i--) if (PILA[i].tab !== TAB && (TABS_ON.find(t => t[0] === PILA[i].tab) || TABS_OK.find(t => t[0] === PILA[i].tab))) v = PILA[i];
+  const t = v && (TABS_ON.find(x => x[0] === v.tab) || TABS_OK.find(x => x[0] === v.tab));
+  b.disabled = !t;
+  b.title = t ? "Torna a " + pulito(t[1]) : "Non c'\u00e8 una schermata precedente";
+  b.setAttribute("aria-label", b.title);
+}
+
 function render() {
   dipingiPeriodo();
   const tieni = TIENI_VISTA;
@@ -500,7 +535,7 @@ function render() {
         + "text-decoration:line-through\">" + esc(pulito(lab)) + "</button>").join("") + "</span></div>" : "") + "</div>";
   document.querySelectorAll("#nav button[data-t]:not([disabled])").forEach(b =>
     b.onclick = () => {
-      TAB = b.dataset.t; NAV_APERTO = false; render();
+      NAV_APERTO = false; vaiA(b.dataset.t);
       /* sul telefono il menu sta sopra la pagina: dopo la scelta si va al titolo della pagina */
       const ph = document.getElementById("phead");
       if (ph && window.innerWidth <= 860 && typeof ph.scrollIntoView === "function") ph.scrollIntoView({ block: "start" });
@@ -535,13 +570,6 @@ function render() {
       + (WIP[tab[0]] ? " <span class='nb'>in lavorazione</span>" : "") + "</h2>"
       + (DOMANDA[tab[0]] ? "<p>" + DOMANDA[tab[0]] + "</p>" : "");
   }
-  if (TORNA && TORNA.tab === TAB) TORNA = null;
-  const tornaTab = TORNA && (TABS_ON.find(t => t[0] === TORNA.tab) || TABS_OK.find(t => t[0] === TORNA.tab));
-  if (ph && tornaTab) {
-    ph.insertAdjacentHTML("afterbegin", "<button type='button' class='btn pv-mini' id='ph-torna' style='margin-bottom:8px'>← Torna a "
-      + esc(pulito(tornaTab[1])) + "</button>");
-    document.getElementById("ph-torna").onclick = () => { const t = TORNA; TORNA = null; TAB = t.tab; render(); window.scrollTo(0, t.y || 0); };
-  }
   const vista = tieni ? vistaPrima(sec) : null;
   const out = V[TAB]();
   sec.innerHTML = out.html;
@@ -554,18 +582,17 @@ function render() {
   if (vista) vistaDopo(sec, vista);
   /* la scheda dell'articolo aperta si riapre coi dati nuovi (D-134, views3.js) */
   if (window.MEDUZA_RIAPRI_SCHEDA) window.MEDUZA_RIAPRI_SCHEDA();
+  aggiornaIndietro();
 }
 window.MEDUZA_RENDER = render;
+window.MEDUZA_INDIETRO = { torna: tornaIndietro, pila: () => PILA.map(v => v.tab), aggiorna: aggiornaIndietro };
 /* Ridisegna restando dov'ero (tendine aperte e scroll): per i salvataggi fatti dentro un elenco lungo, come l'assegnazione di
    una categoria in Non classificato (richiesta del cliente, 28/10: «esce da quella finestra e tocca rientrare») */
 window.MEDUZA_RENDER_TIENI = function () { TIENI_VISTA = true; render(); };
 /* Navigazione programmatica: cambia tab e ri-renderizza.
    opts.evidenzia = nome prodotto da cercare nell'input filtro alert (opzionale). */
-let TORNA = null;   // la scheda da cui si e' partiti con MEDUZA_NAV: «← Torna a …» nella testata della nuova
 window.MEDUZA_NAV = function (tab, opts) {
-  if (tab !== TAB) TORNA = { tab: TAB, y: window.scrollY || 0 };
-  TAB = tab;
-  render();
+  vaiA(tab);
   if (opts && opts.evidenzia) {
     /* Dopo il render imposta il filtro attivi/dismessi su "tutti" e popola il filtro
        testuale se esiste un campo apposito, oppure scrolla alla sezione. */
@@ -748,6 +775,19 @@ try {
   }
 } catch (e) { /* sessionStorage bloccato o JSON rovinato: si parte dalla vista di default */ }
 render();
+(function () {
+  const b = document.getElementById("mdz-indietro");
+  if (b) b.onclick = tornaIndietro;
+  /* Alt+\u2190, come nei browser: solo se non si sta scrivendo in un campo e non c'e' una scheda articolo aperta (Esc la chiude) */
+  document.addEventListener("keydown", e => {
+    if (!(e.altKey && e.key === "ArrowLeft") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const t = e.target;
+    if (t && t.closest && t.closest("input,textarea,select,[contenteditable]")) return;
+    if (document.documentElement.classList.contains("mdz-scheda")) return;
+    e.preventDefault(); tornaIndietro();
+  });
+  aggiornaIndietro();
+})();
 let _lastWidth = window.innerWidth;
 window.addEventListener("resize", () => {
   if (window.innerWidth !== _lastWidth) {

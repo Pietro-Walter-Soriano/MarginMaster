@@ -149,14 +149,15 @@ function tabellaUtenti(d, io) {
   }
   const dis = S.occupato ? " disabled" : "";
   const env = io.fonte === "env";
-  const locali = d.locali || [], multi = locali.length > 1;     // D-165: la colonna c'e' solo con piu' di un locale
+  const locali = d.locali || [], multi = locali.length > 1;
+  const centri = d.centri || [];     // D-196: i centri di ricavo del locale attivo; la colonna c'e' solo se ce ne sono     // D-165: la colonna c'e' solo con piu' di un locale
   /* D-152. La tabella sta nella larghezza dello schermo, senza scorrere di lato: il nome e l'utente vanno a capo
      dove serve (`.acc-ut`, in cruscotto.html), l'ultimo accesso e l'ultima modifica sono una cella sola a due
      righe, lo stato e' un pallino colorato con la parola per esteso solo per gli utenti disattivati, la
      password e' una riga con l'occhio, e le azioni sono tre pulsanti piccoli. */
   h += "<div class='card'><table class='rsp acc-ut'><thead><tr>"
     + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
-    + "<th>Livello</th>" + (multi ? "<th>Locali</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
+    + "<th>Livello</th>" + (multi ? "<th>Locali</th>" : "") + (centri.length ? "<th>Centri di ricavo</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
     + "</tr></thead><tbody>";
   for (const u of ut) {
     const io_ = io.fonte === "db" && u.username === io.utente;
@@ -187,11 +188,24 @@ function tabellaUtenti(d, io) {
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
       + (multi ? "<td data-lab='Locali'>" + cellaLocali(u, locali, dis) + "</td>" : "")
+      + (centri.length ? "<td data-lab='Centri di ricavo'>" + cellaCentri(u, centri, dis) + "</td>" : "")
       + "<td data-lab='Stato'>" + stato + "</td>"
       + "<td data-lab='Accesso e modifica'>" + quando + "</td>"
       + "<td data-lab=''>" + azioni + "</td></tr>";
   }
   return h + "</tbody></table></div>" + schedaModifica(d, io) + schedaPermessi(d);
+}
+
+/* D-196: i centri di ricavo che la persona usa («l'operatore Valerio usa solo la pizzeria»). Nessuna casella spuntata = li usa tutti; con una o
+   piu' spuntate, solo quelli: vede e scrive solo su quelli (centri, liste della spesa, consegne). Il livello 1 li usa sempre tutti. */
+function cellaCentri(u, centri, dis) {
+  if (u.livello === 1) return "<span class='sm' style='color:var(--tx3)'>tutti</span>";
+  const mio = new Set(u.centri || []);
+  return "<span class='acc-loc'>" + centri.map(c =>
+    "<label style='display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap'>"
+    + "<input type='checkbox' data-acc-cen='" + esc(u.username) + "' data-c='" + c.id + "'" + (mio.has(c.id) ? " checked" : "") + (dis ? " disabled" : "") + "> "
+    + esc((c.emoji ? c.emoji + " " : "") + c.nome) + "</label>").join("")
+    + "</span><div class='sm' style='color:var(--tx3)'>" + (mio.size ? "solo " + (mio.size === 1 ? "questo centro" : mio.size + " centri") : "nessuna spunta = tutti i centri") + "</div>";
 }
 
 /* D-165: a quali locali puo' entrare la persona. Una casella per locale; di default tutte spuntate. Non si puo'
@@ -486,7 +500,7 @@ const NOMI_ENT = {
   benchmark_scelto: "Prodotto scelto come benchmark",
   reparto: "Centro di ricavo", reparto_regola: "Divisione di una categoria tra i centri",
   reparto_articolo: "Divisione di un prodotto tra i centri", reparto_budget: "Budget di un centro",
-  lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
+  reparto_accesso: "Centri di ricavo di una persona", lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
@@ -849,6 +863,16 @@ function aggancia() {
     const nomi = (S.dati.locali || []).filter(l => nuovi.includes(l.id)).map(l => l.nome).join(" e ");
     posta({ azione: "locali_utente", username: nome, locali: nuovi },
       esc(u.nome) + " ora accede a: " + esc(nomi) + ".");
+  });
+
+  s.querySelectorAll("[data-acc-cen]").forEach(el => el.onchange = () => {
+    const nome = el.dataset.accCen;
+    const u = (S.dati.utenti || []).find(x => x.username === nome);
+    if (!u) return;
+    const nuovi = Array.from(s.querySelectorAll("[data-acc-cen]")).filter(c => c.dataset.accCen === nome && c.checked).map(c => Number(c.dataset.c));
+    posta({ azione: "centri_utente", username: nome, reparti: nuovi },
+      nuovi.length ? esc(u.nome) + " ora usa solo " + esc((S.dati.centri || []).filter(c => nuovi.includes(c.id)).map(c => c.nome).join(" e ")) + "."
+        : esc(u.nome) + " ora usa tutti i centri.");
   });
 
   s.querySelectorAll("[data-acc-att]").forEach(el => el.onclick = () => {

@@ -33,6 +33,7 @@ async function main() {
   process.env.MEDUZA_COOKIE_SECRET = "s".repeat(48);
   const HO = require(path.join(ROOT, "api", "_rotte", "ordini.js"));
   const HR = require(path.join(ROOT, "api", "_rotte", "reparti.js"));
+  const HA = require(path.join(ROOT, "api", "_rotte", "accessi.js"));
   const schema = fs.readFileSync(path.join(ROOT, "scripts", "schema.sql"), "utf8");
 
   /* ---- 0. lo schema vecchio con degli ordini senza numero: lo schema nuovo li numera */
@@ -49,7 +50,9 @@ async function main() {
 
   /* ---- la sessione la scelgo io: livello 1 o un operatore */
   let SESS = { utente: "walter", livello: 1, locale: "meduza", fonte: "db", permessi: { reparti: true } };
-  A.accesso = async () => ({ sess: SESS });
+  /* come nel server vero: il permesso lo decide la sessione. «accessi» ce l'ha solo il livello 1; «reparti» chi e' nel suo elenco */
+  A.accesso = async (req, cfg, perm) => (perm === "accessi" && SESS.livello !== 1
+    ? { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" } : { sess: SESS });
   async function chiama(H, metodo, corpo, url) {
     const req = { method: metodo, url: url || "/api/x", headers: corpo !== undefined ? { "content-type": "application/json" } : {}, body: corpo === undefined ? undefined : JSON.stringify(corpo) };
     let fine; const fatto = new Promise(f => { fine = f; });
@@ -58,7 +61,9 @@ async function main() {
     let json = null; try { json = JSON.parse(await fatto); } catch (e) { json = null; }
     return { status: res.statusCode, json };
   }
-  const O = (m, c) => chiama(HO, m, c), R = (m, c) => chiama(HR, m, c);
+  const O = (m, c) => chiama(HO, m, c), R = (m, c) => chiama(HR, m, c), AC = (m, c) => chiama(HA, m, c);
+  /* l'assegnazione dei centri alle persone sta nella schermata Accessi (28/10): azione «centri_utente» di /api/accessi */
+  const assegna = (username, reparti) => AC("POST", { azione: "centri_utente", username, reparti });
   const come = (utente, livello) => { SESS = { utente, livello, locale: "meduza", fonte: "db", permessi: { reparti: true } }; };
 
   for (const nm of ["Pizzeria", "Cucina", "Drink"]) await R("POST", { azione: "reparto", nome: nm });
@@ -91,21 +96,24 @@ async function main() {
   /* due righe nella lista (gli ordini di prima hanno svuotato la lista): una per la pizzeria e una per la cucina */
   await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "POMODORO PELATO", fornitore: "ORTO SRL", unita: "KG", quantita: 4 });
   await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "POMODORO PELATO", fornitore: "ORTO SRL", unita: "KG", quantita: 6 });
-  r = await R("POST", { azione: "accesso", username: "valerio", reparti: [ID.Pizzeria] });
-  ok(r.status === 200 && r.json.accessi.some(a => a[0] === "valerio" && a[1] === ID.Pizzeria) && r.json.persone.length === 2, "il livello 1 assegna: Valerio → Pizzeria; le persone elencate sono solo account attivi di livello 2 e 3 (" + r.json.persone.map(p => p.username) + ")");
-  ok(!r.json.persone.some(p => p.username === "vecchio" || p.username === "capo"), "gli account disattivati e il livello 1 non compaiono");
-  ok((await R("POST", { azione: "accesso", username: "valerio", reparti: [ID.Pizzeria] })).status === 200 && (await pg.query("SELECT count(*)::int AS n FROM audit WHERE entita='reparto_accesso'")).rows[0].n === 1, "riassegnare lo stesso elenco non sporca il registro");
+  r = await assegna("valerio", [ID.Pizzeria]);
+  ok(r.status === 200 && r.json.utenti.find(u => u.username === "valerio").centri.join() === String(ID.Pizzeria), "dalla schermata Accessi il livello 1 assegna: Valerio → Pizzeria (lo stato di Accessi lo porta con la persona)");
+  ok(r.json.centri.map(c => c.nome).join() === "Pizzeria,Cucina,Drink", "lo stato di Accessi porta i centri attivi del locale, per costruire le caselle (" + r.json.centri.map(c => c.nome) + ")");
+  ok((await assegna("valerio", [ID.Pizzeria])).status === 200 && (await pg.query("SELECT count(*)::int AS n FROM audit WHERE entita='reparto_accesso'")).rows[0].n === 1, "riassegnare lo stesso elenco non sporca il registro");
   const e1 = async (c, cod, m) => { const x = await R("POST", c); ok(x.status === cod, m + " → " + cod + (x.json && x.json.errore ? " («" + x.json.errore + "»)" : "")); };
-  await e1({ azione: "accesso", username: "nessuno", reparti: [ID.Pizzeria] }, 404, "una persona che non esiste");
-  await e1({ azione: "accesso", username: "capo", reparti: [ID.Pizzeria] }, 404, "il livello 1 non ha bisogno di un elenco");
-  await e1({ azione: "accesso", username: "valerio", reparti: [99999] }, 400, "un centro che non esiste");
-  await e1({ azione: "accesso", username: "valerio", reparti: "tutti" }, 400, "centri non in elenco");
+  const e2 = async (u, rep, cod, m) => { const x = await assegna(u, rep); ok(x.status === cod, m + " → " + cod + (x.json && x.json.errore ? " («" + x.json.errore + "»)" : "")); };
+  await e2("nessuno", [ID.Pizzeria], 404, "una persona che non esiste");
+  await e2("capo", [ID.Pizzeria], 400, "il livello 1 usa sempre tutti i centri, non ha un elenco");
+  await e2("valerio", [99999], 400, "un centro che non esiste");
+  await e2("valerio", "tutti", 400, "centri non in elenco");
+  await e1({ azione: "accesso", username: "valerio", reparti: [ID.Pizzeria] }, 400, "la vecchia azione di /api/reparti non c'è più: si assegna da Accessi");
 
   come("valerio", 3);
   r = await R("GET");
-  ok(r.json.reparti.length === 1 && r.json.reparti[0].nome === "Pizzeria" && r.json.puo_modificare === false && !r.json.persone && !r.json.accessi, "Valerio vede solo la Pizzeria, non può gestire i centri e non vede chi usa cosa");
+  ok(r.json.reparti.length === 1 && r.json.reparti[0].nome === "Pizzeria" && r.json.puo_modificare === false, "Valerio vede solo la Pizzeria e non può gestire i centri");
   await e1({ azione: "reparto", nome: "Nuovo" }, 403, "Valerio non crea centri");
-  await e1({ azione: "accesso", username: "valerio", reparti: [] }, 403, "Valerio non si toglie l'elenco da solo");
+  come("valerio", 3);
+  ok((await AC("POST", { azione: "centri_utente", username: "valerio", reparti: [] })).status === 403, "Valerio non si toglie l'elenco da solo: la schermata Accessi è del livello 1");
   r = await O("GET");
   ok(r.json.lista.every(l => l.reparto === ID.Pizzeria) && r.json.lista.length >= 1, "nella lista della spesa vede solo le righe della pizzeria (" + r.json.lista.length + ")");
   ok(r.json.ordini.every(o => o.righe.every(x => x.reparto === ID.Pizzeria)) && r.json.ordini.every(o => o.righe.length), "negli ordini vede solo le righe della pizzeria, e non gli ordini che non lo riguardano (" + r.json.ordini.length + ")");
@@ -129,11 +137,11 @@ async function main() {
   come("walter", 1);
   r = await O("GET");
   ok(r.json.lista.some(l => l.reparto === ID.Cucina) && r.json.lista.some(l => l.reparto === ID.Pizzeria), "il livello 1 vede tutto");
-  await R("POST", { azione: "accesso", username: "valerio", reparti: [] });
+  await assegna("valerio", []);
   come("valerio", 3);
   ok((await R("GET")).json.reparti.length === 3, "tolto l'elenco, Valerio torna a usare tutti i centri");
   come("walter", 1);
-  await R("POST", { azione: "accesso", username: "valerio", reparti: [ID.Pizzeria, ID.Drink] });
+  await assegna("valerio", [ID.Pizzeria, ID.Drink]);
   await R("POST", { azione: "reparto", id: ID.Drink, attivo: false });
   come("valerio", 3);
   ok((await R("GET")).json.reparti.map(x => x.nome).join() === "Pizzeria,Drink", "un centro archiviato resta nell'elenco (si vede, non si sceglie): " + (await R("GET")).json.reparti.map(x => x.nome));

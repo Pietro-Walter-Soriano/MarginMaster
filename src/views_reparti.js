@@ -132,8 +132,6 @@ function applica(j) {
   for (const [rep, liv, voce, modo, valore] of j.budget || []) budget.set(rep + "|" + liv + "|" + voce, { modo, valore });
   S.srv.dati = {
     schema_ok: j.schema_ok !== false, puoMod: j.puo_modificare !== false, reparti,
-    accessi: (j.accessi || []).reduce((m, [u, r]) => { (m.get(u) || m.set(u, new Set()).get(u)).add(r); return m; }, new Map()),
-    persone: j.persone || null,                       // solo per il livello 1: chi puo' avere un elenco di centri
     perId: new Map(reparti.map(r => [r.id, r])), regole, artic, budget, nArtic: grezzo.size,
     cons: indiceFlusso(j.consegne), ord: indiceFlusso(j.ordini), appr: new Map(),
   };
@@ -446,7 +444,7 @@ function corpo() {
   if (!d.reparti.length) return msgHtml() + vuoto(d);
   const C = S.calc;
   return msgHtml() + perimetro(C) + tessere(C, d) + divisione(C, d) + fontiHtml(C) + (C.cur.nodi.has(0) ? nonRipartito(C, d) : "")
-    + d.reparti.map(r => cardReparto(C, d, r)).join("") + previsioneHtml(C, d) + regoleHtml(d) + gestioneHtml(d) + personeHtml(d);
+    + d.reparti.map(r => cardReparto(C, d, r)).join("") + previsioneHtml(C, d) + regoleHtml(d) + gestioneHtml(d);
 }
 function vuoto(d) {
   return "<div class='card rp-vuoto'><b>Nessun centro ancora.</b> Un centro è un reparto del locale con le sue spese e il suo budget "
@@ -695,27 +693,6 @@ function editorRegola(d, R) {
 }
 
 /* ---- gestione dei centri (nome, emoji, archivio) */
-/* ---- chi usa quale centro (D-196). Walter, 28/10: «l'operatore Valerio puo' utilizzare solo e soltanto il centro pizzeria».
-   Una persona senza nessun centro spuntato li usa TUTTI; con uno o piu' spuntati, solo quelli (centri, liste, ordini, consegne).
-   Il livello 1 usa sempre tutti i centri. Lo vede e lo cambia solo il livello 1. */
-function personeHtml(d) {
-  if (!d.persone) return "";
-  const att = d.reparti.filter(r => r.attivo);
-  if (!att.length) return "";
-  const righe = d.persone.map(p => {
-    const mio = d.accessi.get(p.username) || new Set();
-    return "<div class='rp-gr' style='flex-wrap:wrap'><b style='min-width:150px'>" + esc(p.nome) + "</b><span class='fl'>livello " + p.livello + "</span>"
-      + att.map(r => "<label class='ft-inl'><input type='checkbox' data-rp-pa='" + escA(p.username) + "' data-rp-pr='" + r.id + "'" + (mio.has(r.id) ? " checked" : "") + (S.ui.occupato ? " disabled" : "") + "> "
-        + esc((r.emoji ? r.emoji + " " : "") + r.nome) + "</label>").join("")
-      + "<span class='fl'>" + (mio.size ? "solo " + mio.size + (mio.size === 1 ? " centro" : " centri") : "tutti i centri") + "</span></div>";
-  }).join("");
-  return "<details class='card rp-gest' data-rp-k='persone'" + (S.ui.aperte.has("persone") ? " open" : "") + "><summary><b>Chi usa quale centro</b> "
-    + "<span class='fl'>" + d.persone.filter(p => (d.accessi.get(p.username) || new Set()).size).length + " persone con un elenco</span></summary>"
-    + "<div class='sd' style='margin:6px 0 8px'>Spunta i centri che una persona può usare: vedrà solo quelli (spesa, liste della spesa, consegne) e non potrà cambiare centri, divisioni e budget. "
-    + "Nessuna casella = li usa tutti. Il livello 1 usa sempre tutti i centri.</div>"
-    + (righe || "<div class='fl'>Nessun account attivo di livello 2 o 3.</div>") + "</details>";
-}
-
 function gestioneHtml(d, dentro) {
   const righe = d.reparti.map(r => "<div class='rp-gr'><i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>"
     + "<input type='text' class='rp-em' maxlength='8' value='" + escA(r.emoji || "") + "' data-rp-ge='" + r.id + "' aria-label='Emoji di " + escA(r.nome) + "' placeholder='🙂'>"
@@ -733,15 +710,6 @@ function gestioneHtml(d, dentro) {
 
 /* ------------------------------------------------------------------ eventi */
 function aggancia(root) {
-  root.addEventListener("change", e => {
-    const t = e.target, u = t && t.dataset && t.dataset.rpPa;
-    if (!u || S.ui.occupato) return;
-    const scelti = [...root.querySelectorAll("input[data-rp-pa]")].filter(c => c.dataset.rpPa === u && c.checked).map(c => Number(c.dataset.rpPr));
-    S.ui.occupato = true;
-    posta({ azione: "accesso", username: u, reparti: scelti })
-      .then(() => { S.ui.msg = { ok: true, testo: scelti.length ? "Salvato: " + u + " usa solo i centri scelti." : "Salvato: " + u + " usa tutti i centri." }; }, er => { S.ui.msg = { ok: false, testo: "Non salvato: " + ((er && er.message) || er) }; })
-      .then(() => { S.ui.occupato = false; dipingi(); });
-  });
   root.addEventListener("toggle", e => {
     const k = e.target && e.target.dataset && e.target.dataset.rpK;
     if (!k) return;
