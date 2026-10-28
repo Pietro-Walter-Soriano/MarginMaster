@@ -532,6 +532,13 @@ function render() {
       + (WIP[tab[0]] ? " <span class='nb'>in lavorazione</span>" : "") + "</h2>"
       + (DOMANDA[tab[0]] ? "<p>" + DOMANDA[tab[0]] + "</p>" : "");
   }
+  if (TORNA && TORNA.tab === TAB) TORNA = null;
+  const tornaTab = TORNA && (TABS_ON.find(t => t[0] === TORNA.tab) || TABS_OK.find(t => t[0] === TORNA.tab));
+  if (ph && tornaTab) {
+    ph.insertAdjacentHTML("afterbegin", "<button type='button' class='btn pv-mini' id='ph-torna' style='margin-bottom:8px'>← Torna a "
+      + esc(pulito(tornaTab[1])) + "</button>");
+    document.getElementById("ph-torna").onclick = () => { const t = TORNA; TORNA = null; TAB = t.tab; render(); window.scrollTo(0, t.y || 0); };
+  }
   const vista = tieni ? vistaPrima(sec) : null;
   const out = V[TAB]();
   sec.innerHTML = out.html;
@@ -546,9 +553,14 @@ function render() {
   if (window.MEDUZA_RIAPRI_SCHEDA) window.MEDUZA_RIAPRI_SCHEDA();
 }
 window.MEDUZA_RENDER = render;
+/* Ridisegna restando dov'ero (tendine aperte e scroll): per i salvataggi fatti dentro un elenco lungo, come l'assegnazione di
+   una categoria in Non classificato (richiesta del cliente, 28/10: «esce da quella finestra e tocca rientrare») */
+window.MEDUZA_RENDER_TIENI = function () { TIENI_VISTA = true; render(); };
 /* Navigazione programmatica: cambia tab e ri-renderizza.
    opts.evidenzia = nome prodotto da cercare nell'input filtro alert (opzionale). */
+let TORNA = null;   // la scheda da cui si e' partiti con MEDUZA_NAV: «← Torna a …» nella testata della nuova
 window.MEDUZA_NAV = function (tab, opts) {
+  if (tab !== TAB) TORNA = { tab: TAB, y: window.scrollY || 0 };
   TAB = tab;
   render();
   if (opts && opts.evidenzia) {

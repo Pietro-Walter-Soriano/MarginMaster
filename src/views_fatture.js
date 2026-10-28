@@ -311,11 +311,13 @@ function riquadroVariazione(ff, iv) {
   const att = somma(ff, "nes"), pre = somma(fp, "nes");
   if (!fp.length) return "<div class='card ft-var'>" + lab + "<b class='ft-var-t'>" + M.eur(0, 2) + "</b>"
     + "<span class='ft-var-d fl'>—</span><span class='dl'>" + nF(0) + " · niente da confrontare</span></div>";
-  const d = att - pre;
-  const pc = pre ? d / Math.abs(pre) * 100 : null;
+  /* La percentuale e' del dato del riquadro (28/10, richiesta del cliente): quanto il periodo dell'anno prima, che e' il numero grande,
+     sta sopra (+) o sotto (-) il periodo corrente. Il colore resta quello della spesa: sopra il corrente = rosso. */
+  const d = pre - att;
+  const pc = att ? d / Math.abs(att) * 100 : null;
   const c = pc == null || Math.abs(d) < 0.005 ? "fl" : d > 0 ? "dn" : "up";
   const fr = c === "fl" ? "·" : d > 0 ? "▲" : "▼";
-  return "<div class='card ft-var' title='" + esc("Periodo scelto: " + M.eur(att, 2) + " (" + nF(ff.length) + "). Differenza: " + segno(d) + M.eur(Math.abs(d), 2)) + "'>"
+  return "<div class='card ft-var' title='" + esc("Periodo scelto: " + M.eur(att, 2) + " (" + nF(ff.length) + "). Il periodo dell'anno prima rispetto al corrente: " + segno(d) + M.eur(Math.abs(d), 2)) + "'>"
     + lab + "<b class='ft-var-t'>" + M.eur(pre, 2) + "</b>"
     + "<span class='ft-var-d " + c + "'>" + (pc == null ? "—" : fr + " " + segno(pc) + M.num(Math.abs(pc), 1) + "%") + "</span>"
     + "<span class='dl'>" + nF(fp.length) + "</span></div>";

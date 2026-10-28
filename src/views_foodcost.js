@@ -117,7 +117,7 @@ const famUm = um => (A_PESO(um) ? canUm(um) : "N");                             
 const contaTxt = um => (um === "PORZ" ? "porz" : String(um == null ? "" : um).replace(/[.\s]+$/, "").toLowerCase());   // pz, ct, cartoni…
 /* L'unita' proposta da sola, la piu' logica per il prodotto (D-188): g per il cibo al kg, lt per l'olio e i liquidi, il conteggio
    della fattura per pezzi, cartoni, confezioni. */
-const uDefault = um => (canUm(um) === "KG" ? "g" : canUm(um) === "LT" ? "l" : contaTxt(um));
+const uDefault = um => (canUm(um) === "KG" ? "kg" : canUm(um) === "LT" ? "l" : contaTxt(um));
 /* …ma il menu le offre SEMPRE tutte (D-188, Walter 26/10: «possibilita' di cambiare e selezionare sempre l'unita' che voglio»), e dal
    D-189 anche TUTTE quelle che compaiono davvero nelle fatture (kg, g, lt, ml, PZ, CF, CT, NR, BT…): prima quella logica per il
    prodotto, poi g/kg/ml/cl/lt, poi le altre delle fatture dalla piu' usata. Contare un peso in volume (o il contrario) vale
@@ -130,10 +130,11 @@ function unitaFatture() {
   const m = indice().unita;
   return [...m.values()].sort((x, y) => y.n - x.n || x.u.localeCompare(y.u, "it"));
 }
+/* Il menu dell'unita' offre solo kg, lt e pz (richiesta del cliente, 28/10); a un prodotto contato in cartoni o confezioni resta la sua
+   unita' di fattura, la sola con cui il costo si calcola. */
 const unitaQ = um => {
-  const logica = canUm(um) === "KG" ? ["g", "kg", "ml", "cl", "l"] : canUm(um) === "LT" ? ["l", "cl", "ml", "g", "kg"] : [contaTxt(um)].concat(UNITA_PESO);
-  const out = logica.slice();
-  for (const x of unitaFatture()) if (out.indexOf(x.u) < 0) out.push(x.u);
+  const out = [uDefault(um)];
+  for (const u of ["kg", "l", "pz"]) if (out.indexOf(u) < 0) out.push(u);
   return out;
 };
 const uTxt = u => (u === "l" ? "lt" : u);                                            // a schermo «lt», nel dato «l» (come D-118)
@@ -754,12 +755,23 @@ function dipingiStorico() {
   if (!pts.length) { box.innerHTML = ""; return; }
   const haPrezzo = pts.every(p => p.fc != null);
   const nCamb = pts.length - 1;
+  const bnc = benchmark();
+  /* media pesata sui giorni: il food cost di ogni punto vale fino al cambio dopo (l'ultimo fino alla fine del periodo) */
+  let fcMedio = null;
+  if (haPrezzo) {
+    let sp = 0, sg = 0;
+    pts.forEach((p, i) => { const g = (i + 1 < pts.length ? pts[i + 1].n : gg + 1) - p.n; if (g > 0) { sp += p.fc * g; sg += g; } });
+    fcMedio = sg ? sp / sg : null;
+  }
   let h = "<h3>Andamento nel periodo · dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) + "</h3>"
     + "<div class='fc-st-kpi'>"
     + "<span>Costo ricetta <b>" + eur2(k.c0.unita) + " → " + eur2(k.c1.unita) + "</b> <span class='" + (r2(k.dP) > 0 ? "dn" : r2(k.dP) < 0 ? "up" : "fl") + "'>"
     + (r2(k.dP) === 0 ? "invariato" : pctS(k.dP) + " · " + eurS(k.dE)) + "</span></span>"
     + (k.fc0 != null && k.fc1 != null ? "<span>Food cost <b>" + M.pct(k.fc0, 2) + " → " + M.pct(k.fc1, 2) + "</b></span>" : "")
-    + "</div>";
+    + (bnc != null && k.fc1 != null ? "<span>Benchmark <b>" + M.pct(bnc, 2) + "</b> · food cost ora <b class='" + (r2(k.fc1) > bnc ? "dn" : "up") + "'>" + M.pct(k.fc1, 2) + "</b></span>" : "")
+    + (fcMedio != null ? "<span title='Media dei giorni del periodo: ogni food cost pesa per i giorni in cui è rimasto in vigore'>Media del periodo <b>" + M.pct(fcMedio, 2) + "</b></span>" : "")
+    + "</div>"
+    + "<div class='fc-sub'>Con il POS la media sarà ponderata sulle quantità vendute del piatto.</div>";
   if (r2(k.dP) > 0) {
     const su = k.ing.filter(x => x.dE > 0).slice(0, 4);
     h += "<div class='fc-rinc-t'>⚠️ Il food cost è salito" + (su.length ? ": " + su.map(x => esc(x.nome) + (x.dP != null ? " " + pctS(x.dP) : "")
@@ -1318,8 +1330,7 @@ function rigaHtml(rg, i) {
       + "<span class='fc-sub'>costo scritto a mano</span><span class='fc-sugg' id='fc-s-" + i + "'>" + suggerimento(rg, i) + "</span>";
     /* l'unita' del prezzo a mano si sceglie: al kg, al litro, al pezzo (D-187); la quantita' la segue */
     /* l'unita' del costo a mano (€/kg, €/lt, €/pz…): kg, lt e TUTTE le altre delle fatture (D-189), piu' quella gia' scelta */
-    const ums = ["KG", "LT"];
-    for (const x of unitaFatture().concat([{ um: "PZ" }])) if (ums.indexOf(x.um) < 0 && canUm(x.um) !== "KG" && canUm(x.um) !== "LT") ums.push(x.um);
+    const ums = ["KG", "LT", "PZ"];
     if (ums.indexOf(canUm(rg.um)) < 0 && ums.indexOf(rg.um) < 0) ums.push(rg.um);
     prezzo = "<span class='fc-in2'><input type='text' data-fc-in='p'" + da + " inputmode='decimal' placeholder='0,00' value='" + esc(rg.p) + "'>"
       + "<select data-fc-in='um'" + da + " aria-label='Unità del costo'>" + ums.map(x => "<option value='" + esc(x) + "'" + (x === canUm(rg.um) || x === rg.um ? " selected" : "") + ">€/"
@@ -1333,7 +1344,9 @@ function rigaHtml(rg, i) {
   }
   /* l'unita' della quantita' (D-188): il menu c'e' SEMPRE, con tutte le unita'; la prima proposta e' la piu' logica per il prodotto
      (g al kg, lt al litro, il conteggio della fattura a pezzi, cartoni, confezioni). Se quella salvata non c'entra, «— unità —». */
-  const opzQ = unitaQ(um), uC = rg.u || uDefault(um), uOk = opzQ.indexOf(uC) >= 0;
+  const opzQ = unitaQ(um), uC = rg.u || uDefault(um);
+  if (rg.u && opzQ.indexOf(rg.u) < 0) opzQ.push(rg.u);   // una distinta salvata in g, ml… non cambia di nascosto
+  const uOk = opzQ.indexOf(uC) >= 0;
   const qta = "<span class='fc-in2'><input type='text' data-fc-in='q'" + da + " inputmode='decimal' placeholder='0' value='" + esc(rg.q) + "'>"
     + "<select data-fc-in='u'" + da + " aria-label='Unità della quantità' title='Scegli l’unità in cui scrivi la quantità'>" + (uOk ? "" : "<option value='' selected>— unità —</option>")
     + opzQ.map(x => "<option value='" + esc(x) + "'" + (x === uC ? " selected" : "") + ">" + esc(uTxt(x)) + "</option>").join("") + "</select></span>";

@@ -252,7 +252,7 @@ function agganciaSelezione(card, indice) {
         : "✓ " + (nOk === 1 ? "1 articolo spostato" : nOk + " articoli spostati") + " in " + dove;
       clearTimeout(_msTimer);
       _msTimer = setTimeout(function () { _msMsg = null; const b = document.querySelector("[data-ms]"); if (b && !document.querySelector("input[data-sel-k]:checked")) b.hidden = true; }, 9000);
-      if (scritti.length) window.MEDUZA_RENDER();
+      if (scritti.length) window.MEDUZA_RENDER_TIENI();
       else {
         barra.querySelectorAll("button,select,input").forEach(e => { e.disabled = false; });
         st.textContent = "⚠ non salvato: " + errore;
@@ -295,7 +295,7 @@ function agganciaZone(card, coppie) {
       /* si riaprono la zona da cui si lavorava (se resta qualcosa da assegnare) e quella in
          cui la riga e' andata: si continua, e si vede dove e' finita */
       window._MEDUZA_RIAPRI = { cat: x.cat, sub: x.sub, grp: x.gruppo, zone: [x.zona, zona || x.torna || M.ZONA_ND] };
-      window.MEDUZA_RENDER();
+      window.MEDUZA_RENDER_TIENI();
     }).catch(function (err) {
       sel.disabled = false; sel.value = "";
       if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
@@ -351,7 +351,7 @@ function agganciaUnita(card, coppie) {
     const x = coppie[+sel.dataset.ui];
     const st = sel.parentElement.querySelector("[data-ui-st]");
     if (!x) return;
-    salvaUnitaMan(x, sel, st, function () { window._MEDUZA_RIAPRI_UM = true; window.MEDUZA_RENDER(); });
+    salvaUnitaMan(x, sel, st, function () { window._MEDUZA_RIAPRI_UM = true; window.MEDUZA_RENDER_TIENI(); });
   });
 }
 /* Una tendina dell'unita' (nell'elenco di Non classificato o nella scheda dell'articolo, D-180): salva, aggiorna la memoria
@@ -705,7 +705,7 @@ function agganciaPesoLista(card, coppie) {
   if (!d) return;
   d.addEventListener("toggle", function () { if (d.open) caricaPeso(card, coppie); });
   d.addEventListener("toggle", function (e) { ricordaModificati(e.target); }, true);
-  agganciaPeso(d, coppie, function () { window._MEDUZA_RIAPRI_PK = true; window.MEDUZA_RENDER(); });
+  agganciaPeso(d, coppie, function () { window._MEDUZA_RIAPRI_PK = true; window.MEDUZA_RENDER_TIENI(); });
   /* il prodotto apre la sua scheda (D-137): per nome dell'articolo, se no per descrizione */
   d.addEventListener("click", function (e) {
     const b = e.target.closest && e.target.closest("button[data-pk-apri]");
@@ -1865,7 +1865,7 @@ function agganciaSposta(K, x, cl, apri) {
         if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
         M.classiManualiScritte(e.j.scritto);
         if (apri) { apri.msg = fatto; apri.msgSel = "[data-sp-msg]"; }
-        window.MEDUZA_RENDER();
+        window.MEDUZA_RENDER_TIENI();
       }).catch(function (err) {
         box.querySelectorAll("button,select,input").forEach(e => { e.disabled = false; });
         st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore");
