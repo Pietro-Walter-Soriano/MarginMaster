@@ -46,9 +46,15 @@ dom.window.addEventListener("load", async () => {
   ok(sezioniMenu >= 15, "il menu ha " + sezioniMenu + " sezioni: la freccia è una sola, la stessa per tutte");
   ok(b().disabled && /Non c/.test(b().title), "all'apertura è spenta (nessuna schermata precedente), con il suo perché");
   const css = fs.readFileSync(path.join(ROOT, "src", "cruscotto.html"), "utf8");
-  ok(/\.mdz-indietro\{position:fixed;top:10px;left:10px;/.test(css), "è fissa sullo schermo, in alto a sinistra");
-  ok(/\.mdz-indietro\{[^}]*z-index:9050/.test(css) && /\.perbar\{position:sticky;top:0;z-index:40/.test(css), "sta sopra la barra del periodo e sotto le schede aperte");
-  ok(/\.mdz-indietro\{[^}]*var\(--panel\)[^}]*var\(--line\)/.test(css), "ha lo stile degli altri pulsanti (pannello, filo, angoli): niente stili nuovi");
+  /* 28/10: sotto il logo (non sopra), dentro la barra del periodo che resta ferma; una vera freccia con la scritta; azzurra */
+  const sx = b().closest(".per-sx");
+  ok(!!sx && !!sx.querySelector(".per-logo") && sx.firstElementChild.classList.contains("per-logo") && sx.lastElementChild === b(), "sta SOTTO il logo, nella stessa colonna (logo sopra, freccia sotto)");
+  ok(!!b().closest("#mdz-barra") && /\.perbar\{position:sticky;top:0/.test(css), "e dentro la barra del periodo, che resta ferma in alto: la freccia non copre niente e la segue");
+  ok(!!b().querySelector("svg path[d*='H5']") && /Indietro/.test(b().textContent), "è una vera freccia (asta e punta) con la scritta «Indietro»");
+  ok(/\.mdz-indietro\{[^}]*border:1px solid var\(--acc\)[^}]*color:var\(--acc\)/.test(css) && !/\.mdz-indietro\{position:fixed/.test(css), "è azzurra (il colore d'accento) e non più fissa sopra il logo");
+  const latoBtn = D.getElementById("nav-lato");
+  ok(!!latoBtn && !!latoBtn.querySelector("svg path[d*='M4 7h16']") && !latoBtn.querySelector("svg path[d*='M15 6l-6']"), "il pulsante del menu ha tre righe (il simbolo del menu), non la freccia");
+  ok(/\.nav-lato\{[^}]*border:1px solid var\(--warn\)[^}]*color:var\(--warn\)/.test(css), "ed è AMBRA: un colore diverso dalla freccia azzurra, i due non si confondono");
   const prima = attiva().id;
   b().click(); await att(30);
   ok(attiva().id === prima && I.pila().length === 0, "da spenta, un clic non fa niente");
@@ -63,6 +69,27 @@ dom.window.addEventListener("load", async () => {
   const titoloB = h2();
   b().click(); await att(60);
   ok(h2() !== titoloB && I.pila().length === 0 && b().disabled, "un clic riporta a " + A + " (titolo «" + h2() + "») e la freccia si spegne");
+
+  /* ---- 2b. il menu laterale si chiude da solo a ogni pagina aperta dal menu; il pulsante ambra lo riapre */
+  Object.defineProperty(w, "innerWidth", { value: 1400, configurable: true });
+  const app = () => D.querySelector(".app");
+  app().classList.remove("chiuso"); w.localStorage.setItem("meduza.menu", "aperto");
+  w.MEDUZA_INDIETRO.aggiorna();
+  await vai(T[0]);
+  ok(app().classList.contains("chiuso"), "aperta una pagina dal menu, il menu laterale si chiude da solo");
+  ok(w.localStorage.getItem("meduza.menu") === "aperto", "...ma non lo ricorda: ricaricando la pagina il menu è come l'ha lasciato la scelta a mano");
+  ok(/Apri il menu/.test(latoBtn.title) && latoBtn.getAttribute("aria-expanded") === "false", "il pulsante ambra dice «Apri il menu delle sezioni»");
+  latoBtn.click(); await att(400);
+  ok(!app().classList.contains("chiuso") && /Chiudi il menu/.test(latoBtn.title), "un clic sul pulsante ambra riapre il menu");
+  await vai(T[1]);
+  ok(app().classList.contains("chiuso"), "e alla pagina dopo si richiude");
+  latoBtn.click(); await att(400);
+  while (!b().disabled) { b().click(); await att(30); }
+  await vai(T[0]); await vai(T[0]);
+  ok(I.pila().length === 0, "(pulizia) la pila è vuota prima delle prove seguenti");
+  latoBtn.click(); await att(400);
+  b().click(); await att(30);
+  ok(!app().classList.contains("chiuso"), "la freccia «Indietro» non tocca il menu laterale (due pulsanti, due compiti)");
 
   /* ---- 3. tornare indietro non mette in pila: A→B→C, indietro, indietro */
   await vai(B); await vai(C);

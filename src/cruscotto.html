@@ -1665,16 +1665,18 @@ h2 .nb{vertical-align:middle;font-size:12px}
 @media(min-width:861px){
   .app>#nav{grid-column:1;grid-row:1}
   .app>#pagina{grid-column:2;grid-row:1}
+  /* IL PULSANTE DEL MENU (28/10): AMBRA e con tre righe (il simbolo universale del menu), non la freccia: la freccia azzurra e' «Indietro».
+     Con il menu aperto sta nell'angolo del menu; chiuso, e' il solo segno a sinistra della pagina. */
   .nav-lato{display:flex;grid-column:1;grid-row:1;justify-self:end;align-self:start;position:sticky;
-    top:calc(var(--mdz-barra,0px) + 22px);z-index:3;margin:8px 8px 0 0;width:24px;height:24px;padding:0;
-    align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--line);
-    background:var(--panel2);color:var(--tx2);cursor:pointer;transition:color .2s,border-color .2s}
-  .nav-lato:hover{color:var(--tx);border-color:var(--acc)}
-  .nav-lato svg{width:14px;height:14px;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+    top:calc(var(--mdz-barra,0px) + 22px);z-index:3;margin:8px 8px 0 0;width:30px;height:30px;padding:0;
+    align-items:center;justify-content:center;border-radius:9px;border:1px solid var(--warn);
+    background:color-mix(in srgb,var(--warn) 14%,var(--panel2));color:var(--warn);cursor:pointer;transition:background .2s,color .2s}
+  .nav-lato:hover{background:var(--warn);color:#1a1300}
+  .nav-lato svg{width:17px;height:17px}
+  .app.chiuso>.nav-lato{justify-self:start;margin:8px 0 0 0}
   .app.chiuso{grid-template-columns:40px minmax(0,1fr);column-gap:12px}
   .app.chiuso>#pagina{padding-right:52px}
   .app.chiuso>#nav{opacity:0;visibility:hidden;pointer-events:none}
-  .app.chiuso>.nav-lato svg{transform:rotate(180deg)}
   .app.anima{transition:grid-template-columns .3s cubic-bezier(.2,.8,.2,1),column-gap .3s cubic-bezier(.2,.8,.2,1)}
   .app.anima>#pagina{transition:padding-right .3s cubic-bezier(.2,.8,.2,1)}
   /* il menu sparisce prima che la colonna si stringa e ricompare quando e' quasi larga: le voci
@@ -2030,27 +2032,26 @@ header{margin-bottom:0;padding-bottom:12px}
 /* D-160: la barra ha SEMPRE la stessa altezza (la forma compatta che prima aveva solo da ferma). Cambiare altezza
    scorrendo spostava tutto cio' che sta sotto, quindi lo scorrimento, quindi lo stato `fisso`: un anello che sfarfallava
    a inizio pagina. Ora `fisso` cambia solo l'ombra (non sposta niente). */
-/* La freccia indietro: fissa in alto a sinistra, sopra tutto cio' che scorre e sopra la barra del periodo (40), sotto le schede aperte (9000).
-   Nello stile dei pulsanti del resto del programma (sfondo pieno del pannello, filo, angoli, accento al passaggio), 40x40 e' la misura minima
-   del tocco. La barra del periodo e la pagina lasciano a sinistra lo spazio che serve (vedi sotto), cosi' non si sovrappone a niente. */
-.mdz-indietro{position:fixed;top:10px;left:10px;z-index:9050;width:40px;height:40px;padding:0;display:grid;place-items:center;
-  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border:1px solid var(--line);border-radius:12px;color:var(--tx);cursor:pointer;
-  box-shadow:0 4px 14px -6px rgba(0,0,0,.55);transition:border-color .15s,color .15s,opacity .15s}
-.mdz-indietro:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}
+/* LA FRECCIA INDIETRO (28/10, rifatta su richiesta): sta SOTTO il logo, nella colonna di sinistra, e resta ferma con la barra del periodo
+   (e' dentro la barra, quindi non copre niente e non si sovrappone al logo). Una vera freccia (←) con la scritta «Indietro», in azzurro
+   come i pulsanti principali. Il pulsante del menu laterale e' AMBRA, con tre righe: i due non si confondono. */
+.mdz-indietro{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px 0 9px;border-radius:10px;
+  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border:1px solid var(--acc);color:var(--acc);font:inherit;font-size:14px;font-weight:600;
+  cursor:pointer;transition:background .15s,color .15s,opacity .15s,border-color .15s}
+.mdz-indietro svg{flex:none}
+.mdz-indietro:hover:not(:disabled){background:var(--acc);color:#fff}
 .mdz-indietro:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.mdz-indietro:disabled{opacity:.38;cursor:default}
-.mdz-scheda .mdz-indietro{z-index:9050}
-/* Non copre niente: la colonna del titolo e la barra del periodo cominciano DOPO la freccia (40px + 10 di margine + 10 di respiro). Su schermi
-   stretti, dove il margine della pagina e' di 12px, la testata scende di una riga di 50px e la freccia sta nella riga sopra il titolo. */
-@media(min-width:1500px){.mdz-indietro{left:max(10px,calc((100vw - 1400px) / 2 - 56px))}}
-@media(max-width:1499px){
-  header{padding-top:58px}
-  .per-logo{margin-left:50px}
-}
-@media(max-width:860px){
-  .perbar{padding-left:50px}
-}
+.mdz-indietro:disabled{opacity:.35;cursor:default;border-color:var(--line);color:var(--tx3)}
 @media(prefers-reduced-motion:reduce){.mdz-indietro{transition:none}}
+/* La colonna di sinistra della barra: il logo e, sotto, la freccia */
+.per-sx{display:flex;flex-direction:column;gap:8px;min-width:0}
+@media(min-width:861px){
+  .per-sx{align-self:start}.per-sx .per-logo{width:100%}
+  /* menu chiuso: la colonna e' di 40px, la freccia resta sola (la scritta c'e' nel tooltip) */
+  .perbar.chiuso .mdz-indietro{width:40px;height:34px;padding:0;justify-content:center}
+  .perbar.chiuso .mdz-indietro span{display:none}
+}
+@media(max-width:860px){.per-sx{flex-direction:row;align-items:center;justify-content:space-between}.per-sx .per-logo{display:none}}
 .perbar{position:sticky;top:0;z-index:40;margin:0 0 18px;padding:6px 0;
   background:none;border:0;border-radius:0;transition:box-shadow .15s}
 /* 24/10: niente riquadro attorno alla riga (richiesta del cliente): resta uno sfondo pieno del colore della pagina,
@@ -2149,13 +2150,15 @@ header{margin-bottom:0;padding-bottom:12px}
      titoli di sezione e menu laterale (era la barra di sessione, tolta con D-122). Sul computer una
      riga sola, che si stringe quando si scorre; sul telefono una riga col periodo scelto, che si apre
      col tocco e si richiude dopo la scelta. -->
-<!-- LA FRECCIA INDIETRO (28/10): fissa sullo schermo in alto a sinistra, in OGNI sezione, fuori da ogni scheda (non si ridisegna con loro).
-     Riprende la schermata precedente (views2.js `PILA`); spenta, mai assente, quando non ce n'e' una. -->
-<button type="button" id="mdz-indietro" class="mdz-indietro" disabled aria-label="Non c'è una schermata precedente" title="Non c'è una schermata precedente">
-  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-</button>
 <div id="mdz-barra" class="perbar">
-  <div class="per-logo" role="img" aria-label="Logo (provvisorio)">LOGO</div>
+  <!-- La freccia indietro sta sotto il logo (28/10): riprende la schermata precedente (views2.js `PILA`); spenta, mai assente, quando non ce n'e' una. -->
+  <div class="per-sx">
+    <div class="per-logo" role="img" aria-label="Logo (provvisorio)">LOGO</div>
+    <button type="button" id="mdz-indietro" class="mdz-indietro" disabled aria-label="Non c'è una schermata precedente" title="Non c'è una schermata precedente">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 5l-7 7 7 7"/></svg>
+      <span>Indietro</span>
+    </button>
+  </div>
   <div id="perbox">
     <button type="button" id="per-sint" class="per-sint" aria-expanded="false" aria-controls="per-corpo">
       <span class="per-sint-l">Periodo</span><b id="per-sint-t">—</b><span class="per-sint-f" aria-hidden="true"></span>

@@ -360,16 +360,17 @@ function dipingiLato() {
   const bp = document.getElementById("mdz-barra");
   if (bp) bp.classList.toggle("chiuso", LATO_CHIUSO);
   if (!b) return;
-  const t = LATO_CHIUSO ? "Mostra il menu" : "Nascondi il menu";
+  const t = LATO_CHIUSO ? "Apri il menu delle sezioni" : "Chiudi il menu delle sezioni";
   b.title = t; b.setAttribute("aria-label", t);
   b.setAttribute("aria-expanded", LATO_CHIUSO ? "false" : "true");
 }
 /* L'animazione c'e' solo al clic (classe `anima`). Finita, i grafici si ridisegnano sulla larghezza
    nuova come al cambio di tema, senza rifare la vista; i quadranti del Cruscotto non hanno
    __ridisegna e fissano la misura della tela alla nascita (D-116), quindi per loro si rifa' la vista. */
-function latoCambia(chiuso) {
+function latoCambia(chiuso, senzaMemoria) {
   LATO_CHIUSO = chiuso;
-  try { localStorage.setItem(K_LATO, chiuso ? "chiuso" : "aperto"); } catch (e) {}
+  /* la chiusura automatica (a ogni pagina aperta) NON si ricorda: ricaricando la pagina il menu e' come l'ha lasciato la scelta a mano */
+  if (!senzaMemoria) { try { localStorage.setItem(K_LATO, chiuso ? "chiuso" : "aperto"); } catch (e) {} }
   const app = document.querySelector(".app"), bp = document.getElementById("mdz-barra");
   if (app) app.classList.add("anima");
   if (bp) bp.classList.add("anima");
@@ -510,8 +511,8 @@ function render() {
     lato = document.createElement("button");
     lato.type = "button"; lato.id = "nav-lato"; lato.className = "nav-lato";
     lato.setAttribute("aria-controls", "nav");
-    lato.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'"
-      + " stroke-linejoin='round' aria-hidden='true'><path d='M15 6l-6 6 6 6'/></svg>";
+    lato.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linecap='round'"
+      + " stroke-linejoin='round' aria-hidden='true'><path d='M4 7h16M4 12h16M4 17h16'/></svg>";
     navEl.parentNode.insertBefore(lato, navEl);
     lato.onclick = () => latoCambia(!LATO_CHIUSO);
   }
@@ -536,6 +537,9 @@ function render() {
   document.querySelectorAll("#nav button[data-t]:not([disabled])").forEach(b =>
     b.onclick = () => {
       NAV_APERTO = false; vaiA(b.dataset.t);
+      /* IL MENU SI CHIUDE DA SOLO a ogni pagina aperta (Walter, 28/10): la pagina si allarga; il pulsante ambra a tre righe lo riapre.
+         Sul telefono il menu e' gia' una tendina che si richiude da sola (NAV_APERTO). */
+      if (window.innerWidth > 860 && !LATO_CHIUSO) latoCambia(true, true);
       /* sul telefono il menu sta sopra la pagina: dopo la scelta si va al titolo della pagina */
       const ph = document.getElementById("phead");
       if (ph && window.innerWidth <= 860 && typeof ph.scrollIntoView === "function") ph.scrollIntoView({ block: "start" });
