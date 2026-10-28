@@ -1709,6 +1709,82 @@ function bnSezione(bench, orfani, labFin) {
         + "assegna in Articoli › Non classificato › Unità di misura mancante.</div>" : "")
     + SEZ_CHIUDE;
 }
+
+/* ELENCO ACQUISTI (28/10, richiesta del cliente): tutti i prodotti comprati nel periodo, aggregati fino al GRUPPO (lo
+   stesso confronto del benchmark: micro-categoria e zona, o lo stesso articolo), senza scendere ai prodotti del sottogruppo.
+   Per ognuno quantita' totale, prezzo piu' basso, piu' alto, medio e spesa. Si filtra per quantita' e per spesa minime, si
+   ordina, si contrassegnano gli articoli da portare alla trattativa (restano nel browser). Con piu' fornitori, il «▸» apre
+   il sottogruppo: gli stessi numeri per fornitore. */
+const EA = { ord: "spesa", q: "", minQ: "", minE: "", solo: false, aperti: new Set() };
+const EA_FLAG = "mm_elenco_flag";
+const eaFlag = () => { try { return new Set(JSON.parse(localStorage.getItem(EA_FLAG) || "[]")); } catch (e) { return new Set(); } };
+const eaSalva = f => { try { localStorage.setItem(EA_FLAG, JSON.stringify([...f])); } catch (e) { /* senza memoria resta per la sessione */ } };
+function eaDati() {
+  const G = new Map();
+  for (const r of M2.righeIn(M2.range(0))) {
+    const p = M2.prezzoRiga(r), k = p == null ? null : M2.benchChiave(r);
+    if (k == null) continue;
+    let g = G.get(k);
+    if (!g) {
+      const pz = k.split("\u0000"), gr = pz[0] === "G";
+      G.set(k, g = { k, nome: gr ? [pz[2], pz[3]].filter(Boolean).join(" › ") : (r.descrizione || r.prodotto || pz[1]),
+        unita: pz[pz.length - 1], cat: r.categoria || "", qty: 0, tot: 0, min: p, max: p, F: new Map() });
+    }
+    const agg = o => { o.qty += r.qty; o.tot += r.totale; if (p < o.min) o.min = p; if (p > o.max) o.max = p; };
+    agg(g);
+    let f = g.F.get(r.fornitore);
+    if (!f) g.F.set(r.fornitore, f = { nome: r.fornitore, qty: 0, tot: 0, min: p, max: p });
+    agg(f);
+  }
+  return [...G.values()];
+}
+function eaDipingi() {
+  const box = document.getElementById("ea-corpo");
+  if (!box) return;
+  const fl = eaFlag(), q = EA.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const minQ = parseFloat(String(EA.minQ).replace(",", ".")) || 0, minE = parseFloat(String(EA.minE).replace(",", ".")) || 0;
+  let L = eaDati().filter(g => g.qty >= minQ && g.tot >= minE && (!EA.solo || fl.has(g.k))
+    && q.every(w => (g.nome + " " + g.cat + " " + [...g.F.keys()].join(" ")).toLowerCase().indexOf(w) >= 0));
+  const ord = { spesa: (a, b) => b.tot - a.tot, qty: (a, b) => b.qty - a.qty, az: (a, b) => a.nome.localeCompare(b.nome, "it") }[EA.ord];
+  L.sort(ord);
+  const num2 = v => M2.nfmt(v, 2, 2), cella = o => "<td>" + num(o.qty, o.qty < 10 ? 2 : 0) + "</td><td>" + eur(o.min, 2) + "</td><td>" + eur(o.max, 2)
+    + "</td><td>" + eur(o.tot / o.qty, 2) + "</td><td><b>" + eur(o.tot) + "</b></td>";
+  const tot = L.reduce((a, g) => a + g.tot, 0);
+  let h = "<div class='sd sm'>" + num(L.length) + " prodotti · spesa " + eur(tot) + (fl.size ? " · " + num(fl.size) + " contrassegnati" : "") + "</div>";
+  h += "<div class='tw'><table class='rsp tal ea-t'><thead><tr><th>⚑</th><th>Prodotto</th><th>Unità</th><th>Quantità</th><th>Più basso</th><th>Più alto</th><th>Medio</th><th>Spesa</th></tr></thead><tbody>";
+  for (const g of L.slice(0, 400)) {
+    const molti = g.F.size > 1, ap = EA.aperti.has(g.k);
+    h += "<tr><td><input type='checkbox' data-ea-flag='" + escA(g.k) + "'" + (fl.has(g.k) ? " checked" : "") + " title='Contrassegna per la trattativa'></td>"
+      + "<td><b>" + esc(g.nome) + "</b>" + (molti ? " <button type='button' class='bn-link' data-ea-forn='" + escA(g.k) + "'>" + (ap ? "▾" : "▸") + " " + g.F.size + " fornitori</button>"
+        : " <span class='p sm'>" + esc([...g.F.keys()][0] || "") + "</span>") + "<div class='p sm'>" + esc(g.cat) + "</div></td><td>" + esc(g.unita) + "</td>" + cella(g) + "</tr>";
+    if (molti && ap) for (const f of [...g.F.values()].sort((a, b) => a.min - b.min))
+      h += "<tr class='bn-tappe'><td></td><td colspan='2'>↳ " + esc(f.nome) + "</td>" + cella(f) + "</tr>";
+  }
+  box.innerHTML = h + "</tbody></table></div>" + (L.length > 400 ? "<div class='sd sm'>Primi 400: restringi con la ricerca o i filtri.</div>" : "");
+  box.querySelectorAll("[data-ea-flag]").forEach(c => c.onchange = () => { const f = eaFlag(); c.checked ? f.add(c.dataset.eaFlag) : f.delete(c.dataset.eaFlag); eaSalva(f); eaDipingi(); });
+  box.querySelectorAll("[data-ea-forn]").forEach(b => b.onclick = () => { const k = b.dataset.eaForn; EA.aperti.has(k) ? EA.aperti.delete(k) : EA.aperti.add(k); eaDipingi(); });
+}
+function eaSezione() {
+  return sezApre("Elenco acquisti per gruppo", "quantità, prezzi e spesa", "al-elenco")
+    + "<div class='sd'>Tutti i prodotti comprati nel <b>periodo scelto in alto</b>, uniti per <b>gruppo</b> (lo stesso confronto del benchmark), "
+    + "con quantità totale, prezzo più basso, più alto e medio e la spesa. Ordina per spesa, quantità o alfabeto; filtra per quantità o spesa minime; "
+    + "con ⚑ contrassegna gli articoli da portare alla trattativa col fornitore. Dove il prodotto viene da più fornitori, «▸ fornitori» apre il dettaglio per fornitore.</div>"
+    + "<div class='al-filtro' style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0'>"
+    + "<input type='text' id='ea-q' placeholder='Cerca prodotto, categoria o fornitore…' value='" + escA(EA.q) + "' style='flex:1;min-width:200px'>"
+    + "<select id='ea-ord'><option value='spesa'>Per spesa</option><option value='qty'>Per quantità</option><option value='az'>Alfabetico</option></select>"
+    + "<input type='text' id='ea-minq' inputmode='decimal' placeholder='Quantità min.' size='11' value='" + escA(EA.minQ) + "'>"
+    + "<input type='text' id='ea-mine' inputmode='decimal' placeholder='Spesa min. €' size='11' value='" + escA(EA.minE) + "'>"
+    + "<label class='ft-inl'><input type='checkbox' id='ea-solo'" + (EA.solo ? " checked" : "") + "> solo contrassegnati</label></div>"
+    + "<div id='ea-corpo'></div>" + SEZ_CHIUDE;
+}
+function eaAggancia() {
+  const sez = document.getElementById("al-elenco");
+  if (!sez) return;
+  const set = (id, k, ev) => { const e = document.getElementById(id); if (e) e[ev || "oninput"] = () => { EA[k] = e.type === "checkbox" ? e.checked : e.value; eaDipingi(); }; return e; };
+  set("ea-q", "q"); set("ea-minq", "minQ"); set("ea-mine", "minE"); set("ea-solo", "solo", "onchange");
+  const o = set("ea-ord", "ord", "onchange"); if (o) o.value = EA.ord;
+  eaDipingi();
+}
 function bnToggle(e) {
   const d = e.target;
   if (!d || !d.classList || !d.classList.contains("bn-cat") || d.open === d._reso) return;
@@ -2003,6 +2079,7 @@ V.alert = function () {
   const bench = M2.serieBench(M2.range(0), manDi);
   const orfani = [...baseMan.values()].filter(b => !b.usata);
   h += bnSezione(bench, orfani, labFinestra);
+  h += eaSezione();
 
   /* Il filtro e' stato spostato nell'header (sopra il <nav>), in #al-att-box.
    * Viene popolato nel after() cosi' sopravvive ai render successivi senza
@@ -2185,6 +2262,7 @@ V.alert = function () {
     agganciaFiltri();
     for (const L of LUNGHE) agganciaLunga(L);
     bnAggancia();
+    eaAggancia();
     anomAggancia();
 
     /* ---- «Tutte le variazioni di prezzo» al primo toggle aperto: calcolo, righe e barra, una volta per

@@ -1688,6 +1688,7 @@ function chiaveBench(r) {
    (con i preset = l'ultimo giorno di dati), qualunque sia la durata del periodo: con «7 giorni» il
    minimo di una settimana sarebbe il prezzo di quella settimana, non il benchmark. Un periodo scelto
    nel passato guarda i suoi 12 mesi, non quelli di oggi. */
+const BENCH_MESI_FORN = 6;   // finestra del benchmark quando il prodotto ha piu' fornitori
 const benchFin = w => {
   const to = dparse(w.to);
   let from = meseIndietro(to, 12);
@@ -1701,6 +1702,7 @@ function benchIdx(w) {
   const ck = f.from + "|" + f.to + "|" + _biVer;
   if (_biCache && _biCache.ck === ck) return _biCache.idx;
   const idx = new Map();
+  const da6 = isoD(meseIndietro(dparse(w.to), BENCH_MESI_FORN));
   for (const r of righeIn(f)) {
     const p = prezzoRiga(r);
     if (p == null) continue;
@@ -1711,10 +1713,13 @@ function benchIdx(w) {
       const pz = k.split("\u0000");
       idx.set(k, b = { k, gruppo: pz[0] === "G", unita: pz[pz.length - 1],
         nome: pz[0] === "G" ? pz[2] + (pz[3] ? " › " + pz[3] : "") : null,
-        p, r, forn: new Set(), desc: new Set(), serie: new Map() });
+        p, r, forn: new Set(), forn6: new Set(), p6: null, r6: null, desc: new Set(), serie: new Map() });
     }
     if (p <= b.p) { b.p = p; b.r = r; }                       // a parita', il piu' recente
     b.forn.add(r.fornitore);
+    /* Lo stesso prodotto da piu' fornitori (il gruppo e il suo sottogruppo): il benchmark e' il prezzo piu' basso degli
+       ULTIMI 6 MESI (richiesta del cliente, 28/10), non dei 12. Si tiene a parte il minimo di quella finestra. */
+    if (r.data >= da6) { b.forn6.add(r.fornitore); if (b.p6 == null || p <= b.p6) { b.p6 = p; b.r6 = r; } }
     const dn = _normD(r.descrizione || r.prodotto);
     b.desc.add(dn);
     /* il minimo di ogni prodotto (fornitore + descrizione + unita') del confronto: da qui si sceglie il benchmark a mano (D-180) */
@@ -1722,6 +1727,7 @@ function benchIdx(w) {
     if (!sr) b.serie.set(sk, { p, r, n: 1 });
     else { sr.n++; if (p <= sr.p) { sr.p = p; sr.r = r; } }
   }
+  for (const b of idx.values()) if (b.forn.size > 1 && b.r6) { b.p = b.p6; b.r = b.r6; b.fin6 = true; }
   /* Il benchmark scelto a mano per un confronto (D-180) vince sul piu' basso: vale il minimo dei 12 mesi di quel prodotto.
      Se quel prodotto nei 12 mesi non e' stato comprato resta il piu' basso, e la vista lo dice (`sceltoNo`). */
   for (const [k, sk] of benchScelteMappa()) {
