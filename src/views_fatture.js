@@ -462,7 +462,7 @@ function dipingiLista(ff) {
     + "<button type='button' class='ft-th" + (S.ord.k === "n" ? " on" : "") + "' data-ft-ord='n'>numero" + (S.ord.k === "n" ? (S.ord.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>"
     + intestazione("d", "Data") + intestazione("im", "Imponibile") + intestazione("iv", "IVA")
     + intestazione("ne", "Netto a pagare") + intestazione("sc", "Scadenza") + intestazione("st", "Stato")
-    + "<th data-lab=''></th></tr>";
+    + "</tr>";
   const parole = paroleQ(), I = indice();
   const rows = vis.map(x => {
     const tr = righeTrovate(x, parole, I);
@@ -491,10 +491,7 @@ function dipingiLista(ff) {
       + (diverso || x.ri ? "<div class='sm'>totale doc. " + M.eur(x.tos, 2) + (x.ri ? " · ritenuta " + M.eur(x.ri, 2) : "") + "</div>" : "") + "</td>"
       + "<td data-lab='Scadenza'>" + dIT(x.sc) + "</td>"
       + "<td data-lab='Stato' class='ft-stc'>" + cellaStato(x, R) + "</td>"
-      + "<td data-lab='' class='ft-ap'>" + (x.doc
-        ? "<a class='ft-xml' href='" + esc(M.urlFattura(x.s) + "&formato=xml") + "' title='Scarica il file XML'>⬇ XML</a>"
-        : "<span class='ft-sub' title='Il file XML di questa fattura non è ancora sul database: lo carica il server di notte' style='white-space:normal;display:inline-block;max-width:56px'>XML in arrivo</span>")
-      + "</td></tr>";
+      + "</tr>";
   }).join("");
   box.innerHTML = testa + "<div class='card ft-card'><div class='tw'><table class='rsp ft-t'><thead>" + th + "</thead><tbody>" + rows + "</tbody></table></div>"
     + (ff.length > vis.length ? "<button type='button' class='btn pv-mini ft-altre' data-ft='altre'>Mostra altre "
