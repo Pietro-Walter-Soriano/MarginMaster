@@ -37,6 +37,8 @@ const numDa = s => {
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const chiaveForn = s => M.urChiave("", s);
 const dataIT = s => (s ? M.dIT(String(s).slice(0, 10)) : "—");
+/* il numero dell'ordine (28/10): «n. 12/2026», assegnato dal server alla creazione; gli ordini senza numero (database non ancora aggiornato) non lo mostrano */
+const numOrd = o => (o && o.numero != null && o.anno != null ? "n. " + o.numero + "/" + o.anno : "");
 
 /* L'UNITA' SI SCEGLIE, NON SI SCRIVE (Walter, 28/10: «inserire manualmente solo la quantita'; kg, lt, pz, ct con una tendina, prendendo le
    modalita' d'acquisto dalla fattura»). La tendina offre KG, LT, PZ, CT; se il prodotto in fattura e' contato in altro (CF, NR, BT…) quella
@@ -352,7 +354,7 @@ function ordineHtml(d, o) {
   const link = c && c.wa ? RC.linkWa(c.wa, testoNow || "") : null;
   const mancano = ri.prodotti.filter(p => p.manca > TOL);
   const attesa = o.stato === "parziale" || o.stato === "aperto";
-  return "<details class='card or-ord' data-or-k='" + k + "'" + (aperto ? " open" : "") + "><summary><b>" + esc(o.fornitore) + "</b> <span class='pill " + st[1] + "'>" + st[0] + "</span> "
+  return "<details class='card or-ord' data-or-k='" + k + "'" + (aperto ? " open" : "") + "><summary>" + (numOrd(o) ? "<b class='or-num'>" + esc(numOrd(o)) + "</b> · " : "") + "<b>" + esc(o.fornitore) + "</b> <span class='pill " + st[1] + "'>" + st[0] + "</span> "
     + "<span class='fl'>ordine del " + dataIT(o.creato) + " · " + ri.prodotti.length + (ri.prodotti.length === 1 ? " prodotto" : " prodotti")
     + (o.inviato_il ? " · inviato il " + dataIT(o.inviato_il) : " · <span class='dn'>non inviato</span>")
     + (attesa && mancano.length && o.consegne.length ? " · mancano " + mancano.length : "") + "</span></summary>"
@@ -559,11 +561,19 @@ function azione(a, b) {
     U.occupato = true; dipingi();
     /* il testo lo scrive il client (ha i nomi e il locale), poi resta modificabile */
     const testo = RC.messaggioOrdine({ fornitore: f, locale: d.locale, righe: RC.sommaPerProdotto(righe) });
-    return posta({ azione: "ordine-crea", fornitore: f, testo }).then(() => ok("Ordine a " + f + " pronto: controlla il messaggio e aprilo in WhatsApp."), ko).then(dipingi);
+    /* il numero lo assegna il server alla creazione: appena torna, il messaggio si riscrive con numero e data (Walter, 28/10) */
+    return posta({ azione: "ordine-crea", fornitore: f, testo })
+      .then(j => {
+        const nuovo = (j.ordini || []).filter(o => chiaveForn(o.fornitore) === chiaveForn(f) && o.numero != null).sort((x, y) => y.id - x.id)[0];
+        if (!nuovo) return;
+        const t2 = RC.messaggioOrdine({ fornitore: nuovo.fornitore, locale: d.locale, numero: numOrd(nuovo), data: dataIT(nuovo.creato), righe: RC.sommaPerProdotto(nuovo.righe) });
+        return posta({ azione: "ordine-testo", id: nuovo.id, testo: t2 }).then(() => ok("Ordine " + numOrd(nuovo) + " a " + f + " pronto: controlla il messaggio e aprilo in WhatsApp."));
+      })
+      .then(undefined, ko).then(dipingi);
   }
   if (a === "testo-rifai") {
     const o = d.ordini.find(x => x.id === id);
-    const testo = RC.messaggioOrdine({ fornitore: o.fornitore, locale: d.locale, righe: RC.sommaPerProdotto(o.righe) });
+    const testo = RC.messaggioOrdine({ fornitore: o.fornitore, locale: d.locale, numero: numOrd(o), data: dataIT(o.creato), righe: RC.sommaPerProdotto(o.righe) });
     U.testo.set(id, testo);
     return posta({ azione: "ordine-testo", id, testo }).then(() => { U.testo.delete(id); }, ko).then(dipingi);
   }

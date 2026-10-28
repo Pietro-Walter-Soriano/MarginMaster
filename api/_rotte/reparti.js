@@ -110,6 +110,39 @@ async function controllaAttivi(cli, tenant, quote) {
   if (r.rows.length !== ids.length) throw new DB.Rifiuto(400, "un centro della divisione non esiste o è archiviato");
 }
 
+/* QUALE PERSONA USA QUALE CENTRO (D-196). `reparto_accesso`: una riga = quella persona usa quel centro. Chi non ha righe usa tutti i centri;
+   il livello 1 (e l'account di emergenza) li usa sempre tutti. Il server fa rispettare la regola in lettura (i centri che non puoi usare
+   non ti arrivano) e in scrittura (non puoi mettere merce nel carrello di un centro che non usi). Tollerante: senza tabella, tutti i centri. */
+async function centriConsentiti(db, tenant, sess) {
+  if (!sess || sess.livello === 1 || sess.fonte === "env") return null;          // null = tutti
+  try {
+    const r = await db.query("SELECT reparto_id FROM reparto_accesso WHERE tenant_id=$1 AND username=$2", [tenant, sess.utente]);
+    return r.rows.length ? r.rows.map(x => Number(x.reparto_id)) : null;
+  } catch (e) { if (!manca(e)) console.error("reparti accesso:", e && e.message); return null; }
+}
+/* Le persone (account) che possono avere un elenco di centri: attive, livello 2 e 3. Gli account stanno nel tenant degli ACCOUNT
+   (D-165), non in quello dei dati: si leggono da `U.tenant`. Senza account o senza tabella, elenco vuoto. */
+async function personeAccount(db) {
+  try {
+    const r = await db.query("SELECT username, nome, livello FROM utente WHERE tenant_id=$1 AND attivo AND livello IN (2, 3) ORDER BY lower(nome), username", [A.tenant()]);
+    return r.rows.map(x => ({ username: x.username, nome: x.nome, livello: Number(x.livello) }));
+  } catch (e) { if (!manca(e)) console.error("reparti persone:", e && e.message); return []; }
+}
+async function accessoTutti(db, tenant) {
+  try { return (await db.query("SELECT username, reparto_id FROM reparto_accesso WHERE tenant_id=$1 ORDER BY username, reparto_id", [tenant])).rows.map(x => [x.username, Number(x.reparto_id)]); }
+  catch (e) { if (!manca(e)) console.error("reparti accesso lista:", e && e.message); return []; }
+}
+/* lo stato filtrato per chi ha un elenco di centri: i centri, le divisioni che li nominano, i flussi. Il resto non lo vede. */
+function perChi(stato, consentiti) {
+  if (!consentiti) return stato;
+  const ok = new Set(consentiti);
+  return Object.assign({}, stato, {
+    reparti: stato.reparti.filter(x => ok.has(x.id)),
+    regole: stato.regole.filter(x => ok.has(x[2])), articoli: stato.articoli.filter(x => ok.has(x[2])), budget: stato.budget.filter(x => ok.has(x[0])),
+    consegne: (stato.consegne || []).filter(x => ok.has(x[3])), ordini: (stato.ordini || []).filter(x => ok.has(x[3])),
+  });
+}
+
 module.exports = async function reparti(req, res) {
   A.headerBase(res);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -153,7 +186,11 @@ module.exports = async function reparti(req, res) {
     }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify(Object.assign({ puo_modificare: puoMod, consegne, ordini }, stato)));
+    const consentiti = await centriConsentiti(p, tenant, acc.sess);
+    const fuori = Object.assign({ puo_modificare: puoMod && !consentiti, consegne, ordini }, stato);
+    /* l'elenco di chi usa cosa lo vede solo chi puo' cambiarlo (livello 1); gli altri vedono i propri centri e basta */
+    if (acc.sess.livello === 1) { fuori.accessi = await accessoTutti(p, tenant); fuori.persone = await personeAccount(p); }
+    return res.end(JSON.stringify(consentiti ? perChi(fuori, consentiti) : fuori));
   }
 
   /* ---- POST ---- */
@@ -163,15 +200,21 @@ module.exports = async function reparti(req, res) {
   try { c = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
 
+  /* chi ha un elenco di centri non cambia la struttura (centri, divisioni, budget): lo fa chi li gestisce. Il resto lo fanno gli Ordini. */
+  if (await centriConsentiti(p, tenant, acc.sess)) return male(403, "non autorizzato: il tuo accesso è limitato ad alcuni centri e non può cambiarne la struttura");
+  if (c.azione === "accesso" && acc.sess.livello !== 1) return male(403, "non autorizzato: solo il livello 1 assegna i centri alle persone");
   let stato;
   try {
     stato = await DB.transazione(p, async (cli) => {
-      if (c.azione === "reparto") await azioneReparto(cli, tenant, acc.sess, c);
+      if (c.azione === "accesso") await azioneAccesso(cli, tenant, acc.sess, c);
+      else if (c.azione === "reparto") await azioneReparto(cli, tenant, acc.sess, c);
       else if (c.azione === "regola") await azioneRegola(cli, tenant, acc.sess, c);
       else if (c.azione === "articolo") await azioneArticolo(cli, tenant, acc.sess, c);
       else if (c.azione === "budget") await azioneBudget(cli, tenant, acc.sess, c);
       else throw new DB.Rifiuto(400, "azione non riconosciuta");
-      return leggiStato(cli, tenant);
+      const st = await leggiStato(cli, tenant);
+      if (acc.sess.livello === 1) { st.accessi = await accessoTutti(cli, tenant); st.persone = await personeAccount(cli); }
+      return st;
     });
   } catch (e) {
     if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
@@ -184,6 +227,27 @@ module.exports = async function reparti(req, res) {
 };
 
 /* ------------------------------------------------------------------ azioni */
+/* { azione: "accesso", username, reparti: [id…] } — i centri che quella persona usa; [] = li usa tutti (toglie le righe) */
+async function azioneAccesso(cli, tenant, sess, c) {
+  const user = typeof c.username === "string" ? c.username.trim().toLowerCase() : "";
+  if (!/^[a-z0-9._-]{1,60}$/.test(user)) throw new DB.Rifiuto(400, "persona non valida");
+  if (!(await personeAccount(cli)).some(x => x.username === user)) throw new DB.Rifiuto(404, "persona non trovata fra gli account attivi di livello 2 o 3");
+  if (!Array.isArray(c.reparti) || c.reparti.length > 20 || !c.reparti.every(x => Number.isInteger(x) && x > 0)) throw new DB.Rifiuto(400, "centri: un elenco di numeri");
+  const ids = [...new Set(c.reparti)];
+  if (ids.length) {
+    const r = await cli.query("SELECT id FROM reparto WHERE tenant_id=$1 AND attivo AND id = ANY($2::bigint[])", [tenant, ids]);
+    if (r.rows.length !== ids.length) throw new DB.Rifiuto(400, "un centro non esiste o è archiviato");
+  }
+  const prima = (await cli.query("SELECT reparto_id FROM reparto_accesso WHERE tenant_id=$1 AND username=$2 ORDER BY reparto_id FOR UPDATE", [tenant, user])).rows.map(x => Number(x.reparto_id));
+  const dopo = ids.slice().sort((a, b) => a - b);
+  if (JSON.stringify(prima) === JSON.stringify(dopo)) return;
+  await cli.query("DELETE FROM reparto_accesso WHERE tenant_id=$1 AND username=$2", [tenant, user]);
+  for (const id of dopo) await cli.query("INSERT INTO reparto_accesso (tenant_id, username, reparto_id, chi) VALUES ($1,$2,$3,$4)", [tenant, user, id, sess.utente]);
+  const nomi = await nomiDi(cli, tenant), txt = l => l.length ? l.map(i => nomi.get(i) || "centro " + i).join(", ") : "tutti i centri";
+  await AUD.scrivi(cli, tenant, sess, { azione: prima.length ? "modifica" : "crea", entita: "reparto_accesso", chiave: user, etichetta: user,
+    campi: { centri: { da: txt(prima), a: txt(dopo) } } });
+}
+
 async function azioneReparto(cli, tenant, sess, c) {
   const creare = c.id == null;
   const id = creare ? null : Number(c.id);
@@ -341,6 +405,7 @@ async function azioneBudget(cli, tenant, sess, c) {
       chiave: rep + "|" + c.livello + "|" + voce, etichetta: r.nome + (voce ? SEP + voce : " · totale"), campi: { budget: { da, a } } });
 }
 
+module.exports.centriConsentiti = centriConsentiti;
 function leggiBody(req) {
   return new Promise((ok, ko) => {
     if (req.body != null) return ok(typeof req.body === "string" ? req.body : JSON.stringify(req.body));

@@ -976,4 +976,29 @@ CREATE TABLE IF NOT EXISTS fornitore_obiettivo (
 );
 CREATE INDEX IF NOT EXISTS fornitore_obiettivo_forn_idx ON fornitore_obiettivo (tenant_id, chiave);
 
+-- NUMERO DELL'ORDINE (D-196): progressivo per locale e per ANNO (n. 12/2026), assegnato dal server alla creazione; la data e' `creato`.
+-- Gli ordini gia' esistenti ricevono il numero in ordine di creazione. Idempotente: tocca solo le righe senza numero.
+ALTER TABLE ordine ADD COLUMN IF NOT EXISTS anno smallint;
+ALTER TABLE ordine ADD COLUMN IF NOT EXISTS numero integer;
+UPDATE ordine o SET anno = x.a, numero = x.n + x.base
+  FROM (SELECT q.tenant_id, q.id, q.a, row_number() OVER (PARTITION BY q.tenant_id, q.a ORDER BY q.id) AS n,
+               coalesce((SELECT max(z.numero) FROM ordine z WHERE z.tenant_id = q.tenant_id AND z.anno = q.a), 0) AS base
+          FROM (SELECT tenant_id, id, extract(year FROM creato AT TIME ZONE 'Europe/Rome')::smallint AS a FROM ordine WHERE numero IS NULL) q) x
+ WHERE o.tenant_id = x.tenant_id AND o.id = x.id AND o.numero IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ordine_numero_uq ON ordine (tenant_id, anno, numero);
+
+-- QUALE PERSONA USA QUALE CENTRO (D-196): «l'operatore Valerio usa solo il centro Pizzeria». Una riga = quella persona usa quel centro.
+-- Chi NON ha righe usa tutti i centri; il livello 1 li usa sempre tutti. `tenant_id` e' il LOCALE dei dati (come `reparto`); lo
+-- `username` e' quello degli account, senza chiave esterna perche' gli utenti stanno nel tenant degli account (D-165).
+-- INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS reparto_accesso (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  username   text        NOT NULL,
+  reparto_id bigint      NOT NULL,
+  chi        text,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, username, reparto_id),
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
+);
+
 COMMIT;

@@ -159,7 +159,8 @@
   /* `righe`: [{descrizione, unita, quantita}] GIA' sommate fra i centri: al fornitore non interessa chi ha chiesto cosa. */
   function messaggioOrdine(o) {
     const righe = (o.righe || []).map((r, i) => (i + 1) + ". " + String(r.descrizione).trim() + " — " + nq(r.quantita) + (r.unita ? " " + String(r.unita).trim() : ""));
-    return "Buongiorno" + (o.fornitore ? " " + o.fornitore : "") + ",\nvorremmo ordinare:\n\n" + righe.join("\n")
+    /* con il numero e la data dell'ordine (28/10): il fornitore li ritrova nella conferma e nella bolla */
+    return "Buongiorno" + (o.fornitore ? " " + o.fornitore : "") + ",\nvorremmo ordinare" + (o.numero ? " (ordine " + o.numero + (o.data ? " del " + o.data : "") + ")" : "") + ":\n\n" + righe.join("\n")
       + "\n\nGrazie" + (o.locale ? ", " + o.locale : "");
   }
   /* Le righe d'ordine di piu' centri sommate per prodotto e unita': [{descrizione, unita, quantita}] */
