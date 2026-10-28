@@ -113,10 +113,10 @@ function msBarraHtml() {
     + "<div class='ms-r1'><b data-ms-n></b><span class='p sm' data-ms-nasc></span>"
     + "<button type='button' class='sa-btn on' data-ms-apri>📂 Sposta in un’altra categoria…</button>"
     + "<button type='button' class='sa-btn' data-ms-no>Deseleziona</button></div>"
-    + "<div class='ms-pan' data-ms-pan hidden>" + tendineHtml()
+    + "<div class='ms-pan' data-ms-pan hidden>"
+    + "<div style='display:flex;justify-content:flex-end;margin-bottom:6px'><button type='button' class='sa-btn' data-ms-chiudi>Annulla</button></div>"
+    + tendineHtml("<button type='button' class='sa-btn on' data-ms-ok style='align-self:flex-end;background:#238636;border-color:#238636;color:#fff'>Salva</button>")
     + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
-    + "<button type='button' class='sa-btn on' data-ms-ok>Sposta</button>"
-    + "<button type='button' class='sa-btn' data-ms-chiudi>Annulla</button>"
     + "<span class='p sm' data-ms-st></span></div>"
     + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questi articoli, anche quelle che arriveranno, "
     + "per tutti i dispositivi.</div></div></div>";
@@ -1746,7 +1746,7 @@ const _spSel = "font:inherit;font-size:13.5px;padding:4px 6px;border-radius:5px;
 /* Le tre tendine a cascata (categoria › sottocategoria › gruppo, ognuna con «➕ Nuova…»): le usa lo «Sposta» della scheda
    di un articolo e la barra della selezione multipla (D-167). Gli attributi `data-sp-*` si cercano dentro il riquadro che le
    contiene, quindi due riquadri nella stessa pagina non si disturbano. */
-function tendineHtml() {
+function tendineHtml(extra) {
   const campo = (id, ph) => "<input type='text' data-sp-" + id + " maxlength='120' placeholder='" + escA(ph) + "' hidden"
     + " style='" + _spSel + ";min-width:180px'>";
   const etich = t => "<span style='font-size:11px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
@@ -1755,6 +1755,7 @@ function tendineHtml() {
     + " <select data-sp-macro hidden style='" + _spSel + "' title='La macro della categoria nuova'></select></label>"
     + "<label>" + etich("SOTTOCATEGORIA") + "<select data-sp-sub style='" + _spSel + "'></select> " + campo("sub-n", "nome della sottocategoria nuova") + "</label>"
     + "<label>" + etich("GRUPPO") + "<select data-sp-grp style='" + _spSel + "'></select> " + campo("grp-n", "nome del gruppo nuovo") + "</label>"
+    + (extra || "")
     + "</div>";
 }
 function spostaHtml(x, cl) {
@@ -1763,14 +1764,12 @@ function spostaHtml(x, cl) {
   const via = (c, s, g) => esc(c) + " › " + esc(s) + (g ? " › " + esc(g) : "");
   return "<div class='sa-sp' data-sp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
-    + "<div style='font-size:13.5px;margin-bottom:8px'><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
+    + "<div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-size:13.5px;margin-bottom:8px'><div><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
     + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
-    + "</div>"
-    + tendineHtml()
+    + "</div><button type='button' class='sa-btn' data-sp-no>Annulla</button></div>"
+    + tendineHtml("<button type='button' class='sa-btn on' data-sp-ok style='align-self:flex-end;background:#238636;border-color:#238636;color:#fff'>Salva</button>")
     + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
-    + "<button type='button' class='sa-btn on' data-sp-ok>Sposta</button>"
     + (cl.man ? "<button type='button' class='sa-btn' data-sp-auto>Torna all'automatica</button>" : "")
-    + "<button type='button' class='sa-btn' data-sp-no>Annulla</button>"
     + "<span class='p sm' data-sp-st></span></div>"
     + "<div class='p sm' style='margin-top:6px'>Vale per le " + "fatture di questo prodotto, anche quelle che arriveranno, "
     + "per tutti i dispositivi.</div></div>";
@@ -1925,6 +1924,14 @@ function schedaArticolo(x, K, fermo) {
      seguiva il periodo e i suoi estremi non erano il massimo e il minimo della scheda. */
   const serie = px ? M.prezziPerGiorno(px.righe || []) : [];
   const R = M.range(0);
+  /* prezzo unitario medio (spesa / quantita' netta) e peso del prodotto sulla sua macrocategoria nel periodo (richiesta del cliente, 28/10) */
+  const prezzoMedio = !nettoZero && x.qty > 0 && x.tot > 0 ? x.tot / x.qty : null;
+  const macroX = M.macroDiCat(x.categoria);
+  let quotaMacro = null;
+  try {
+    const totM = M.merceoAgg(R).filter(c => c.macro === macroX).reduce((t, c) => t + c.tot, 0);
+    if (totM > 0 && x.tot > 0) quotaMacro = x.tot / totM * 100;
+  } catch (e) { /* senza la macro non si mostra la quota */ }
 
   /* Benchmark e promemoria strutturato */
   const B = window._MEDUZA_BASE;
@@ -2089,7 +2096,10 @@ function schedaArticolo(x, K, fermo) {
     + "<button type='button' id='" + K.id + "-close' class='sa-x' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button>"
     + "</div>"
     + "<div class='sa-meta'><div class='sa-fatti'><span><b>" + esc(forn) + "</b></span>"
-    + "<span>" + esc(qtyStr) + " acquistati</span><span><b>" + esc(totStr) + "</b> di spesa</span></div>"
+    + "<span>" + esc(qtyStr) + " acquistati</span><span><b>" + esc(totStr) + "</b> di spesa</span>"
+    + (prezzoMedio != null ? "<span><b>" + esc(e2(prezzoMedio)) + "</b> a " + esc(um0 ? um0.toLowerCase() : "unità") + " (medio)</span>" : "")
+    + (quotaMacro != null ? "<span><b>" + esc(num(quotaMacro, 1)) + "%</b> degli acquisti di " + esc(macroX) + "</span>" : "")
+    + "</div>"
     + "<div class='sa-az'>"
     + "<button type='button' class='sa-btn' data-alert-prod='" + esc(x.nome) + "' data-alert-forn='" + esc(forn0) + "'>"
     + "↗ Alert prezzi</button>"
@@ -2101,16 +2111,13 @@ function schedaArticolo(x, K, fermo) {
     + spBtn
     /* «📊 Centri» (D-190): a quale centro di ricavo va la spesa del prodotto, accanto allo «Sposta» */
     + (RP ? RP.bottoneHtml() : "")
-    + uqBottone(aperta.uq)
     + "</div></div>"
     + ncTxt
     + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
       + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
     + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
     + (RP ? RP.pannelloHtml() : "")
-    + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
-    + bnHtml
     + "<div class='sa-ch'>"
     + "<div class='sa-ch-h'><span class='sa-ch-t'>Storico prezzi</span><span class='sa-ch-s'>€" + umPx
     + (serie.length ? " · " + num(serie.length) + (serie.length === 1 ? " data" : " date") + " · " + esc(dIT(d0))
@@ -2122,8 +2129,12 @@ function schedaArticolo(x, K, fermo) {
         : "<div class='sd' style='margin:4px 2px 8px'>⚠️ Nel periodo nessuna riga di questo prodotto ha un prezzo per "
           + "unità (quantità mancante, note di credito od omaggi): niente grafico. La spesa totale è comunque corretta.</div>")
     + "</div>"
+    + bnHtml
     + fattureArticolo(px, umPx, canId, puoEsc)
     + escluseArticolo(x, puoEsc, PUO_BASE && escManca)
+    /* le unita' di misura, in margine (richiesta del cliente, 28/10): un link piccolo sotto le fatture, non un tasto in testata */
+    + "<div class='p sm' style='margin:10px 2px;text-align:right'>" + uqBottone(aperta.uq).replace("class='sa-btn", "class='sa-link") + "</div>"
+    + uqPannello(x, umc, pk, aperta.uq)
     /* Promemoria: header + pulsante + storico collassabile */
     + "<div class='sa-prm'>"
     + "<div class='sa-prm-h'><span>📋 Promemoria"
