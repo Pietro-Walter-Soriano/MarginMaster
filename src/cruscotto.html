@@ -783,10 +783,14 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 /* ---------------------------------------------------------- FATTURE (D-141)
    L'archivio: barra di ricerca, griglia di filtri, riquadri dei totali (cliccabili: filtrano lo
    stato), tabella che sotto gli 860px diventa schedine come tutte le altre (`table.rsp`). */
-#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+#fo-root input[type=search],#fo-root input[type=date],#fo-root input[type=text],#fo-root input[type=file],#fo-root select,#fo-root textarea,#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
   border-radius:7px;padding:7px 10px;font:inherit;font-size:14px;min-width:0}
 :root[data-tema="chiaro"] #ft-root input[type=date]{color-scheme:light}
+:root[data-tema="chiaro"] #fo-root input[type=date]{color-scheme:light}
+#fo-root .tw-ferma table.rsp thead th{top:var(--th-top,0px)}
 .ft-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.fo-c{display:flex;flex-direction:column;gap:3px;min-width:0}.fo-c input,.fo-c select,.fo-c textarea{width:100%;box-sizing:border-box}
+.ft-barra>#fo-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-forn{flex:1 1 220px;font-size:15px!important;padding:12px 12px!important}
 .ft-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}

@@ -23,7 +23,7 @@ const TORTA_MAX = 7;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
+  ui: { forn: null, mostra: 40, cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
 };
 
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -183,13 +183,16 @@ function corpo() {
 function elencoHtml(tutti) {
   const q = piega(S.ui.cerca).split(/\s+/).filter(Boolean), D = S.srv.dati;
   const vis = tutti.filter(f => q.every(w => piega(f.nome).indexOf(w) >= 0));
-  return "<div class='card' style='padding:12px 14px;margin-bottom:12px'><input type='search' id='fo-q' placeholder='Cerca fornitore…' value='" + escA(S.ui.cerca) + "' style='width:100%;max-width:340px'>"
-    + " <span class='fl'>" + numIT(vis.length, 0) + " di " + numIT(tutti.length, 0) + " fornitori nel periodo</span>"
-    + "<div class='tw' style='margin-top:8px;max-height:260px;overflow:auto'><table class='rsp tal'><thead><tr><th data-lab='Fornitore'>Fornitore</th><th data-lab='Spesa'>Spesa</th><th data-lab='Righe'>Righe</th><th data-lab='Scheda'>Scheda</th></tr></thead><tbody>"
-    + vis.slice(0, 200).map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
+  const parte = vis.slice(0, S.ui.mostra);
+  return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(S.ui.cerca) + "'></div>"
+    + "<div class='ft-testa'><span>" + numIT(vis.length, 0) + " di " + numIT(tutti.length, 0) + " fornitori nel periodo</span></div></div>"
+    + "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Fornitore'>Fornitore</th><th data-lab='Spesa'>Spesa</th><th data-lab='Righe'>Righe</th><th data-lab='Scheda'>Scheda</th></tr></thead><tbody>"
+    + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
       + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='Righe'>" + numIT(f.n, 0) + "</td>"
       + "<td data-lab='Scheda'>" + (D.schede.has(f.k) ? "<span class='pill g'>compilata</span>" : "<span class='fl'>—</span>") + "</td></tr>").join("")
-    + "</tbody></table></div></div>";
+    + "</tbody></table></div>"
+    + (vis.length > parte.length ? "<button type='button' class='btn pv-mini ft-altre' data-fo='altri'>Mostra altri " + numIT(Math.min(40, vis.length - parte.length), 0) + " (ne restano " + numIT(vis.length - parte.length, 0) + ")</button>" : "")
+    + "</div>";
 }
 function schedaHtml(f) {
   const sez = [["gruppi", "Acquisti per gruppo"], ["anagrafica", "Anagrafica e banca"], ["pagamento", "Pagamento"], ["documenti", "Documenti"], ["obiettivi", "Obiettivi"]];
@@ -230,21 +233,19 @@ const campo = (id, lab, v, ro) => "<label class='fo-c'><span class='fl'>" + esc(
 function anagraficaHtml(f) {
   const s = S.srv.dati.schede.get(f.k) || {}, ok = S.srv.dati.schema_ok;
   // la P.IVA delle fatture, se la scheda non ce l'ha ancora
-  return "<style>.fo-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.fo-c{display:flex;flex-direction:column;gap:3px}.fo-c input,.fo-c textarea,.fo-c select{width:100%;box-sizing:border-box}</style>"
-    + "<div class='fo-g'>" + CAMPI.map(([k, l]) => campo(k, l, s[k], !ok)).join("") + "</div>"
-    + "<label class='fo-c' style='margin-top:10px'><span class='fl'>Note</span><textarea id='fo-note' rows='3' maxlength='600'" + (ok ? "" : " disabled") + ">" + esc(s.note || "") + "</textarea></label>"
-    + "<h4 style='margin:16px 0 6px'>🏦 Dati bancari</h4><div class='fo-g'>" + BANCA.map(([k, l]) => campo(k, l, s[k], !ok)).join("") + "</div>"
+  return "<div class='ft-griglia'>" + CAMPI.map(([k, l]) => campo(k, l, s[k], !ok)).join("") + "</div>"
+    + "<label class='fo-c ft-sub' style='margin-top:10px'><span class='fl'>Note</span><textarea id='fo-note' rows='3' maxlength='600'" + (ok ? "" : " disabled") + ">" + esc(s.note || "") + "</textarea></label>"
+    + "<h4 style='margin:16px 0 6px'>🏦 Dati bancari</h4><div class='ft-griglia'>" + BANCA.map(([k, l]) => campo(k, l, s[k], !ok)).join("") + "</div>"
     + "<div style='margin-top:12px'><button type='button' class='btn' data-fo='salva-scheda'" + (ok && !S.ui.occupato ? "" : " disabled") + ">Salva</button></div>";
 }
 
 /* ---- pagamento concordato */
 function pagamentoHtml(f) {
   const s = S.srv.dati.schede.get(f.k) || {}, ok = S.srv.dati.schema_ok;
-  return "<style>.fo-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.fo-c{display:flex;flex-direction:column;gap:3px}.fo-c input,.fo-c textarea,.fo-c select{width:100%;box-sizing:border-box}</style>"
-    + "<div class='sd'>I giorni di pagamento concordati con il fornitore. Salvandoli, le sue fatture <b>senza scadenza</b> prendono la scadenza concordata "
+  return "<div class='sd'>I giorni di pagamento concordati con il fornitore. Salvandoli, le sue fatture <b>senza scadenza</b> prendono la scadenza concordata "
     + "(data fattura + giorni, oppure fine mese + giorni). Con «vale sempre» la scadenza concordata sostituisce anche quella scritta nella fattura. "
     + "Le fatture che arriveranno dopo si aggiornano con «Applica alle fatture».</div>"
-    + "<div class='fo-g'>" + campo("pag_giorni", "Giorni di pagamento", s.pag_giorni, !ok)
+    + "<div class='ft-griglia'>" + campo("pag_giorni", "Giorni di pagamento", s.pag_giorni, !ok)
     + "<label class='fo-c'><span class='fl'>Calcolati da</span><select id='fo-pag_fine_mese'" + (ok ? "" : " disabled") + "><option value=''" + (s.pag_fine_mese ? "" : " selected") + ">data della fattura</option><option value='1'" + (s.pag_fine_mese ? " selected" : "") + ">fine mese della fattura</option></select></label>"
     + campo("pag_nota", "Nota sul pagamento", s.pag_nota, !ok) + "</div>"
     + "<label class='ft-inl' style='margin-top:10px'><input type='checkbox' id='fo-pag_sempre'" + (s.pag_sempre ? " checked" : "") + (ok ? "" : " disabled") + "> vale sempre, anche dove la fattura ha già una scadenza</label>"
@@ -298,8 +299,7 @@ function obiettiviHtml(f) {
 }
 function formObiettivo(F, gruppi) {
   const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
-  return "<style>.fo-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.fo-c{display:flex;flex-direction:column;gap:3px}.fo-c input,.fo-c select{width:100%;box-sizing:border-box}</style>"
-    + "<div class='card' style='padding:12px 14px;margin-top:8px'><b>" + (F.id ? "Modifica l’obiettivo" : "Nuovo obiettivo") + "</b><div class='fo-g' style='margin-top:8px'>"
+  return "<div class='card' style='padding:12px 14px;margin-top:8px'><b>" + (F.id ? "Modifica l’obiettivo" : "Nuovo obiettivo") + "</b><div class='ft-griglia' style='margin-top:8px'>"
     + campo("ob-descrizione", "Descrizione (es. 500 bottiglie di rosso)", F.descrizione)
     + "<label class='fo-c'><span class='fl'>In</span><select id='fo-ob-grandezza'><option value='quantita'" + (F.grandezza === "spesa" ? "" : " selected") + ">quantità</option><option value='spesa'" + (F.grandezza === "spesa" ? " selected" : "") + ">spesa (€)</option></select></label>"
     + campo("ob-valore", "Da raggiungere", F.valore)
@@ -328,7 +328,7 @@ function corpoScheda(nome, campi) {
 }
 function aggancia(root) {
   root.addEventListener("input", e => {
-    if (e.target && e.target.id === "fo-q") { S.ui.cerca = e.target.value; dipingi(); }
+    if (e.target && e.target.id === "fo-q") { S.ui.cerca = e.target.value; S.ui.mostra = 40; dipingi(); }
   });
   root.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -342,6 +342,7 @@ function aggancia(root) {
     const az = b.dataset.fo;
     if (!az) return;
     if (az === "ricarica") return void carica(true);
+    if (az === "altri") { S.ui.mostra += 40; return void dipingi(); }
     if (az === "chiudi") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
     if (S.ui.occupato || !nome) return;
     if (az === "nuovo-ob") { S.ui.formObb = { grandezza: "quantita" }; return void dipingi(); }
