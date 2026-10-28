@@ -24,7 +24,7 @@ const AF = window.MEDUZA_AFFID;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, mostra: 40, affOpen: false, affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
+  ui: { forn: null, mostra: 40, affOpen: false, anima: false, cercaIn: "nome", fScheda: "", fMin: "", ordEl: "spesa", affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
 };
 
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -82,7 +82,7 @@ function cache() {
 }
 function elenco() {
   const c = cache();
-  if (!c.tutti) { c.tutti = elencoCalcola(); for (const f of c.tutti) f._p = piega(f.nome); }
+  if (!c.tutti) { c.tutti = elencoCalcola(); for (const f of c.tutti) { f._p = piega(f.nome); f._pr = piega([...f.prod].join(" ")); f._ct = piega([...f.cat].join(" ")); f.prod = f.cat = null; } }
   return c.tutti;
 }
 function elencoCalcola() {
@@ -92,8 +92,12 @@ function elencoCalcola() {
     const k = chiaveForn(r.fornitore);
     if (!k) continue;
     let f = per.get(k);
-    if (!f) per.set(k, f = { k, nomi: new Map(), tot: 0, n: 0 });
+    if (!f) per.set(k, f = { k, nomi: new Map(), tot: 0, n: 0, prod: new Set(), cat: new Set() });
     f.tot += Number(r.totale) || 0; f.n++;
+    f.prod.add(r.descrizione || r.prodotto || "");
+    if (r.categoria) f.cat.add(r.categoria);
+    if (r.sottocategoria) f.cat.add(r.sottocategoria);
+    if (r.gruppo) f.cat.add(r.gruppo);
     f.nomi.set(r.fornitore, (f.nomi.get(r.fornitore) || 0) + 1);
   }
   return [...per.values()].map(f => Object.assign(f, { nome: [...f.nomi.entries()].sort((a, b) => b[1] - a[1])[0][0] }))
@@ -225,7 +229,7 @@ function fette(gruppi) {
   if (resto.length) v.push({ nome: "Altri (" + resto.length + ")", tot: resto.reduce((t, g) => t + g.tot, 0), col: "var(--tx3)" });
   return v;
 }
-function torta(vv, tot) {
+function torta(vv, tot, anima) {
   const R = 78, r = 46, C = 90;
   let a0 = -Math.PI / 2, p = "";
   for (const f of vv) {
@@ -237,17 +241,19 @@ function torta(vv, tot) {
       + " Z' fill='" + f.col + "' stroke='var(--panel)' stroke-width='2'><title>" + esc(f.nome + ": " + eur0(f.tot) + " (" + numIT(fr * 100) + "%)") + "</title></path>";
     a0 = a1;
   }
-  return "<svg viewBox='0 0 180 180' width='200' height='200' role='img' aria-label='Spesa per gruppo di acquisto'>" + p
+  /* LA RIVELAZIONE: un cerchio spesso che si disegna in senso orario da ore 12 e fa da maschera alle fette (stroke-dashoffset con pathLength=100) */
+  const maschera = anima ? "<defs><mask id='fo-tm'><circle class='fo-rivela' cx='90' cy='90' r='62' pathLength='100' fill='none' stroke='#fff' stroke-width='124' transform='rotate(-90 90 90)'/></mask></defs>" : "";
+  return "<svg viewBox='0 0 180 180' width='200' height='200' role='img' aria-label='Spesa per gruppo di acquisto'>" + maschera + "<g" + (anima ? " mask='url(#fo-tm)'" : "") + ">" + p + "</g>"
     + "<text x='90' y='86' text-anchor='middle' style='font-size:11px;fill:var(--tx3)'>spesa</text>"
     + "<text x='90' y='104' text-anchor='middle' style='font-size:15px;font-weight:700;fill:var(--tx)'>" + esc(eur0(tot)) + "</text></svg>";
 }
-function colonne(vv) {
+function colonne(vv, anima) {
   const W = 420, H = 190, pad = 24, base = H - 30, max = Math.max(1, ...vv.map(f => f.tot));
   const lw = (W - pad) / Math.max(1, vv.length), bw = Math.min(46, lw - 10);
   let s = "<line x1='" + pad + "' y1='" + base + "' x2='" + W + "' y2='" + base + "' stroke='var(--line)'/>";
   vv.forEach((f, i) => {
     const h = Math.max(2, f.tot / max * (base - 20)), x = pad + i * lw + (lw - bw) / 2;
-    s += "<g><title>" + esc(f.nome + ": " + eur0(f.tot)) + "</title><path d='M" + x + " " + base + " V" + (base - h + 4) + " Q" + x + " " + (base - h) + " " + (x + 4) + " " + (base - h)
+    s += "<g" + (anima ? " class='fo-sale' style='animation-delay:" + (i * 70) + "ms'" : "") + "><title>" + esc(f.nome + ": " + eur0(f.tot)) + "</title><path d='M" + x + " " + base + " V" + (base - h + 4) + " Q" + x + " " + (base - h) + " " + (x + 4) + " " + (base - h)
       + " H" + (x + bw - 4) + " Q" + (x + bw) + " " + (base - h) + " " + (x + bw) + " " + (base - h + 4) + " V" + base + " Z' fill='" + f.col + "'/>"
       + "<text x='" + (x + bw / 2) + "' y='" + (base - h - 5) + "' text-anchor='middle' style='font-size:10.5px;fill:var(--tx2)'>" + esc(eur0(f.tot)) + "</text>"
       + "<text x='" + (x + bw / 2) + "' y='" + (base + 14) + "' text-anchor='middle' style='font-size:10.5px;fill:var(--tx2)'>" + esc(f.nome.length > 11 ? f.nome.slice(0, 10) + "…" : f.nome) + "</text></g>";
@@ -261,9 +267,7 @@ function legenda(vv, tot) {
 
 /* ------------------------------------------------------------------ pagina */
 V.fornitori = function () {
-  const h = "<div id='fo-root'><div class='sh'>Fornitori<span class='mod'>scheda, acquisti per gruppo, contratti e obiettivi</span></div>"
-    + "<div class='sd'>Scegli un fornitore: vedi quanto hai comprato per gruppo di acquisto nel periodo scelto in alto, e tieni qui anagrafica, dati bancari, "
-    + "contratti, obiettivi di acquisto e giorni di pagamento concordati. Dati bancari e contratti li vede solo chi gestisce gli accessi.</div>"
+  const h = "<div id='fo-root'>"
     + "<div id='fo-body'></div></div>";
   return { html: h, after: function () { _cache = null; const r = el("fo-root"); if (!r) return; aggancia(r); dipingi(); carica(false); } };
 };
@@ -273,6 +277,7 @@ function dipingi() {
   if (!box) return;
   const y = window.scrollY || 0, f = document.activeElement && document.activeElement.id;
   box.innerHTML = corpo();
+  S.ui.anima = false;
   if (f && el(f) && el(f).tagName === "INPUT" && el(f).type === "search") { const i = el(f); i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { /* senza cursore */ } }
   if (y > 0 && (window.scrollY || 0) !== y) window.scrollTo(0, y);
 }
@@ -286,18 +291,33 @@ function corpo() {
   return msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
     + affidabilitaHtml() + elencoHtml() + (f ? schedaHtml(f) : "");
 }
+const IN_FILTRI = [["nome", "Nome del fornitore"], ["prodotti", "Prodotti che vende"], ["categorie", "Categorie e gruppi"], ["tutto", "Tutto"]];
+const FILTRO_SCHEDA = [["", "Tutti"], ["si", "Scheda compilata"], ["no", "Scheda da compilare"]];
+const ORDINE_EL = [["spesa", "Per spesa"], ["az", "In ordine alfabetico"], ["righe", "Per numero di righe"]];
+const optS = (lista, v) => lista.map(([k, t]) => "<option value='" + k + "'" + (k === v ? " selected" : "") + ">" + esc(t) + "</option>").join("");
 function elencoHtml() {
-  return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(S.ui.cerca) + "'></div></div>"
+  const U = S.ui;
+  return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'></div>"
+    + "<div class='ft-griglia'>"
+    + "<label class='fo-c'><span class='fl'>Cerca in</span><select id='fo-f-in'>" + optS(IN_FILTRI, U.cercaIn) + "</select></label>"
+    + "<label class='fo-c'><span class='fl'>Scheda</span><select id='fo-f-sch'>" + optS(FILTRO_SCHEDA, U.fScheda) + "</select></label>"
+    + "<label class='fo-c'><span class='fl'>Spesa minima nel periodo (€)</span><input type='text' id='fo-f-min' inputmode='decimal' placeholder='es. 1000' autocomplete='off' value='" + escA(U.fMin) + "'></label>"
+    + "<label class='fo-c'><span class='fl'>Ordina</span><select id='fo-f-ord'>" + optS(ORDINE_EL, U.ordEl) + "</select></label>"
+    + "</div></div>"
     + "<div id='fo-el-r'>" + elencoRisultati() + "</div>";
 }
 /* Solo l'elenco: e' l'unica parte che cambia scrivendo nel campo (il campo non si ridisegna, quindi non perde il cursore e non lagga). */
 function elencoRisultati() {
   const tutti = elenco(), D = S.srv.dati;
-  const q = piega(S.ui.cerca).split(/\s+/).filter(Boolean);
-  const vis = q.length ? tutti.filter(f => q.every(w => f._p.indexOf(w) >= 0)) : tutti;
-  const parte = vis.slice(0, S.ui.mostra);
-  return "<div class='ft-testa'><span>" + numIT(vis.length, 0) + " di " + numIT(tutti.length, 0) + " fornitori con acquisti nel periodo scelto</span></div>"
-    + "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Fornitore'>Fornitore</th><th data-lab='Spesa'>Spesa</th><th data-lab='Righe'>Righe</th><th data-lab='Scheda'>Scheda</th></tr></thead><tbody>"
+  const U = S.ui, q = piega(U.cerca).split(/\s+/).filter(Boolean), min = numDa(U.fMin) || 0;
+  /* DOVE si cerca: il nome, i prodotti, le categorie e i gruppi, o tutto insieme; ogni parola deve esserci */
+  const dove = f => U.cercaIn === "prodotti" ? f._pr : U.cercaIn === "categorie" ? f._ct : U.cercaIn === "tutto" ? f._p + " " + f._pr + " " + f._ct : f._p;
+  let vis = tutti.filter(f => (!q.length || q.every(w => dove(f).indexOf(w) >= 0)) && f.tot >= min
+    && (U.fScheda === "si" ? D.schede.has(f.k) : U.fScheda === "no" ? !D.schede.has(f.k) : true));
+  if (U.ordEl === "az") vis = vis.slice().sort((a, b) => a.nome.localeCompare(b.nome, "it"));
+  else if (U.ordEl === "righe") vis = vis.slice().sort((a, b) => b.n - a.n || b.tot - a.tot);
+  const parte = vis.slice(0, U.mostra);
+  return "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Fornitore'>Fornitore</th><th data-lab='Spesa'>Spesa</th><th data-lab='Righe'>Righe</th><th data-lab='Scheda'>Scheda</th></tr></thead><tbody>"
     + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
       + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='Righe'>" + numIT(f.n, 0) + "</td>"
       + "<td data-lab='Scheda'>" + (D.schede.has(f.k) ? "<span class='pill g'>compilata</span>" : "<span class='fl'>—</span>") + "</td></tr>").join("")
@@ -307,7 +327,7 @@ function elencoRisultati() {
 }
 function schedaHtml(f) {
   const sez = [["gruppi", "Acquisti per gruppo"], ["anagrafica", "Anagrafica e banca"], ["pagamento", "Pagamento"], ["documenti", "Documenti"], ["obiettivi", "Obiettivi"]];
-  return "<div class='card' style='padding:14px 16px'><div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap'>"
+  return "<div class='card' id='fo-scheda' style='padding:14px 16px'><div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap'>"
     + "<div><div class='lab'>Scheda fornitore</div><h3 style='margin:2px 0 8px'>" + esc(f.nome) + "</h3></div>"
     + "<button type='button' class='btn pv-mini' data-fo='chiudi'>✕ Chiudi</button></div>"
     + "<div class='pv-chips' style='margin-bottom:12px'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
@@ -323,7 +343,7 @@ function gruppiHtml(f) {
   return "<div class='sd'>Dal <b>" + esc(M.dIT(r.from)) + "</b> al <b>" + esc(M.dIT(r.to)) + "</b>: " + eur0(tot) + " in " + numIT(gruppi.length, 0) + (gruppi.length === 1 ? " gruppo" : " gruppi") + " di acquisto.</div>"
     + "<div class='pv-chips' style='margin:6px 0'><button type='button' class='btn pv-mini" + (S.ui.forma === "torta" ? " on" : "") + "' data-fo-forma='torta'>◔ Torta</button> "
     + "<button type='button' class='btn pv-mini" + (S.ui.forma === "colonne" ? " on" : "") + "' data-fo-forma='colonne'>▥ Colonne</button></div>"
-    + "<div style='display:flex;gap:22px;flex-wrap:wrap;align-items:center;margin-bottom:12px'>" + (S.ui.forma === "torta" ? torta(vv, tot) : colonne(vv)) + legenda(vv, tot) + "</div>"
+    + "<div style='display:flex;gap:22px;flex-wrap:wrap;align-items:center;margin-bottom:12px'>" + (S.ui.forma === "torta" ? torta(vv, tot, S.ui.anima) : colonne(vv, S.ui.anima)) + legenda(vv, tot) + "</div>"
     + "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Gruppo'>Gruppo</th><th data-lab='Quantità'>Quantità</th><th data-lab='Prezzo medio'>Prezzo medio</th><th data-lab='Spesa'>Spesa</th><th data-lab='Quota'>Quota</th></tr></thead><tbody>"
     + gruppi.map(g => {
       const p = g.principale, un = p && p.u !== M.UM_ND ? String(p.u).toLowerCase() : "";
@@ -437,6 +457,20 @@ function corpoScheda(nome, campi) {
   c.note = s.note || ""; c.pag_giorni = s.pag_giorni; c.pag_fine_mese = !!s.pag_fine_mese; c.pag_sempre = !!s.pag_sempre; c.pag_nota = s.pag_nota || "";
   return Object.assign(c, campi);
 }
+/* AL CLIC SU UN FORNITORE (Walter, 28/10): l'inquadratura va dritta sulla sua scheda, con la torta in vista sotto le barre fisse, con un
+   movimento morbido. Si aspetta il fotogramma dopo il ridisegno (prima la scheda non ha ancora la sua posizione). Con "meno animazioni"
+   nel sistema lo spostamento e' immediato. */
+function portaAlGrafico() {
+  const vai = () => {
+    const c = el("fo-scheda");
+    if (!c) return;
+    const barra = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--mdz-barra"), 10) || 0;
+    const top = Math.max(0, c.getBoundingClientRect().top + (window.scrollY || 0) - barra - 14);
+    const meno = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top, behavior: meno ? "auto" : "smooth" });
+  };
+  if (window.requestAnimationFrame) window.requestAnimationFrame(vai); else vai();
+}
 function aggancia(root) {
   /* scrivendo si ridisegna SOLO la tabella dei risultati, e solo quando si smette per un attimo: il campo non si tocca (niente cursore perso) */
   let tAff = 0, tEl = 0;
@@ -445,6 +479,7 @@ function aggancia(root) {
   root.addEventListener("input", e => {
     const id = e.target && e.target.id;
     if (id === "fo-aff-q") { S.ui.affCerca = e.target.value; S.ui.affMostra = 15; S.ui.prodMostra = 15; clearTimeout(tAff); tAff = setTimeout(rifaAff, 120); }
+    else if (id === "fo-f-min") { S.ui.fMin = e.target.value; S.ui.mostra = 40; clearTimeout(tEl); tEl = setTimeout(rifaEl, 120); }
     else if (id === "fo-q") { S.ui.cerca = e.target.value; S.ui.mostra = 40; clearTimeout(tEl); tEl = setTimeout(rifaEl, 120); }
   });
   /* aprire o chiudere la sezione NON ridisegna la pagina: ricreare un <details> gia' aperto rilancia «toggle» e si girava a vuoto */
@@ -457,13 +492,19 @@ function aggancia(root) {
       setTimeout(() => { const b2 = el("fo-aff-b"); if (b2 && S.ui.affOpen) b2.innerHTML = affCorpo(); }, 0);
     }
   }, true);
+  root.addEventListener("change", e => {
+    const id = e.target && e.target.id;
+    if (id === "fo-f-in") { S.ui.cercaIn = e.target.value; S.ui.mostra = 40; rifaEl(); }
+    else if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
+    else if (id === "fo-f-ord") { S.ui.ordEl = e.target.value; S.ui.mostra = 40; rifaEl(); }
+  });
   root.addEventListener("change", e => { if (e.target && e.target.id === "fo-solo-rinc") { S.ui.soloRincari = e.target.checked; S.ui.prodMostra = 15; rifaAff(); } });
   root.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     const D = S.srv.dati, nome = nomeSel();
-    if (b.dataset.foApri) { S.ui.forn = b.dataset.foApri; S.ui.msg = null; S.ui.formObb = null; dipingi(); const s = root.querySelector(".card h3"); if (s && s.scrollIntoView) s.scrollIntoView({ block: "nearest" }); return; }
+    if (b.dataset.foApri) { S.ui.forn = b.dataset.foApri; S.ui.sez = "gruppi"; S.ui.msg = null; S.ui.formObb = null; S.ui.anima = true; dipingi(); portaAlGrafico(); return; }
     if (b.dataset.foSez) { S.ui.sez = b.dataset.foSez; S.ui.msg = null; dipingi(); return; }
-    if (b.dataset.foForma) { S.ui.forma = b.dataset.foForma; dipingi(); return; }
+    if (b.dataset.foForma) { S.ui.forma = b.dataset.foForma; S.ui.anima = true; dipingi(); return; }
     if (b.dataset.foDocDel) { if (confirm("Eliminare il documento?")) conferma(posta({ azione: "documento-elimina", id: Number(b.dataset.foDocDel) }), () => "Documento eliminato."); return; }
     if (b.dataset.foObDel) { if (confirm("Eliminare l’obiettivo?")) conferma(posta({ azione: "obiettivo-elimina", id: Number(b.dataset.foObDel) }), () => "Obiettivo eliminato."); return; }
     if (b.dataset.foObMod) { const o = D.obiettivi.find(x => x.id === Number(b.dataset.foObMod)); if (o) { S.ui.formObb = Object.assign({}, o); dipingi(); } return; }

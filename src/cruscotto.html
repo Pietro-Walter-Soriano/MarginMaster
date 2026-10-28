@@ -791,6 +791,13 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 #fo-root,#fo-root .card,#fo-root .sez-b{min-width:0;max-width:100%;box-sizing:border-box}
 #fo-root .tw{max-width:100%}
 #fo-root .ft-griglia>*{min-width:0}
+/* La torta si disegna a giro (maschera con un cerchio che si "scrive" da ore 12) e le colonne crescono dal basso, una dopo l'altra. */
+.fo-rivela{stroke-dasharray:100;stroke-dashoffset:100;animation:fo-giro .95s cubic-bezier(.22,.8,.24,1) .08s forwards}
+@keyframes fo-giro{to{stroke-dashoffset:0}}
+.fo-sale{transform-box:fill-box;transform-origin:50% 100%;animation:fo-cresce .7s cubic-bezier(.22,.8,.24,1) both}
+@keyframes fo-cresce{from{transform:scaleY(0);opacity:0}to{transform:scaleY(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.fo-rivela{animation:none;stroke-dashoffset:0}.fo-sale{animation:none}}
+#fo-scheda{scroll-margin-top:calc(var(--mdz-barra,0px) + 14px)}
 .ft-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .fo-c{display:flex;flex-direction:column;gap:3px;min-width:0}.fo-c input,.fo-c select,.fo-c textarea{width:100%;box-sizing:border-box}
 .ft-barra>#fo-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}

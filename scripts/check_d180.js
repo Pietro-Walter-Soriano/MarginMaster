@@ -245,10 +245,11 @@ w.addEventListener("load", async () => {
   const barraAz = sc => sc && sc.querySelector(".sa-az");
   sch = await apriProd(/^POLPO VERACE SENEGAL T5/);
   const uqBtn = () => scheda() && scheda().querySelector("button[data-uq-apri]");
-  /* 28/10, richiesta del cliente: le unita' di misura in margine, non in testata; in primo piano il grafico dei prezzi */
-  ok(sch && !barraAz(sch).contains(uqBtn()) && /Scegli unità e quantità/.test(txt(uqBtn())) && /⚖️/.test(txt(uqBtn())),
-    "il pulsante «⚖️ Scegli unità e quantità» non è più in testata: sta in margine, sotto le fatture (" + txt(barraAz(sch)) + ")");
-  ok(sch.querySelector(".sa-ch").compareDocumentPosition(uqBtn()) & 4, "...dopo il grafico dei prezzi");
+  ok(sch && barraAz(sch).contains(uqBtn()) && /Scegli unità e quantità/.test(txt(uqBtn())) && /⚖️/.test(txt(uqBtn())),
+    "il pulsante «⚖️ Scegli unità e quantità» sta nella riga di «Alert prezzi», «+ Preventivo», «Sposta» (" + txt(barraAz(sch)) + ")");
+  const ordine = [...barraAz(sch).querySelectorAll("button")].map(b => txt(b));
+  ok(ordine.findIndex(t => /Sposta/.test(t)) >= 0 && ordine.findIndex(t => /Scegli unità/.test(t)) > ordine.findIndex(t => /Sposta/.test(t)),
+    "…dopo «Sposta» (e «Centri», se c'è)");
   ok(sch.querySelector("[data-uq]").hidden, "il pannello è chiuso finché non lo si apre");
   uqBtn().click();
   ok(!sch.querySelector("[data-uq]").hidden, "al clic si apre");

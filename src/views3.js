@@ -2111,12 +2111,14 @@ function schedaArticolo(x, K, fermo) {
     + spBtn
     /* «📊 Centri» (D-190): a quale centro di ricavo va la spesa del prodotto, accanto allo «Sposta» */
     + (RP ? RP.bottoneHtml() : "")
+    + uqBottone(aperta.uq)
     + "</div></div>"
     + ncTxt
     + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
       + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
     + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
     + (RP ? RP.pannelloHtml() : "")
+    + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
     + "<div class='sa-ch'>"
     + "<div class='sa-ch-h'><span class='sa-ch-t'>Storico prezzi</span><span class='sa-ch-s'>€" + umPx
@@ -2132,9 +2134,6 @@ function schedaArticolo(x, K, fermo) {
     + bnHtml
     + fattureArticolo(px, umPx, canId, puoEsc)
     + escluseArticolo(x, puoEsc, PUO_BASE && escManca)
-    /* le unita' di misura, in margine (richiesta del cliente, 28/10): un link piccolo sotto le fatture, non un tasto in testata */
-    + "<div class='p sm' style='margin:10px 2px;text-align:right'>" + uqBottone(aperta.uq).replace("class='sa-btn", "class='sa-link") + "</div>"
-    + uqPannello(x, umc, pk, aperta.uq)
     /* Promemoria: header + pulsante + storico collassabile */
     + "<div class='sa-prm'>"
     + "<div class='sa-prm-h'><span>📋 Promemoria"

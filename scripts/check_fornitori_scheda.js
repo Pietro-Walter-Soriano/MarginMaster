@@ -217,8 +217,51 @@ async function provaVista() {
   const righe = D.querySelectorAll("#fo-body tbody tr").length;
   ok(righe >= 3, "...e si vede in tabella (" + righe + " righe)");
   const prima = elenco[0];
+  /* i due testi tolti il 28/10: la spiegazione sotto il titolo e il conteggio sopra l'elenco */
+  ok(!/Scegli un fornitore: vedi quanto hai comprato/.test(D.querySelector("#fo-root").textContent) && !/fornitori con acquisti nel periodo scelto/.test(D.querySelector("#fo-root").textContent) && !D.querySelector("#fo-root .sh"),
+    "la spiegazione sotto il titolo e il conteggio «N di N fornitori…» non ci sono più");
+  /* i filtri della ricerca */
+  const celleEl = () => [...D.querySelectorAll("#fo-el-r tbody tr")].filter(tr => tr.querySelector("[data-fo-apri]")).map(tr => tr.querySelector("[data-fo-apri]").dataset.foApri);
+  const imposta = async (id, v, ev) => { const e = D.getElementById(id); e.value = v; e.dispatchEvent(new w.Event(ev || "change", { bubbles: true })); await att(220); };
+  ok(!!D.querySelector("#fo-f-in") && !!D.querySelector("#fo-f-sch") && !!D.querySelector("#fo-f-min") && !!D.querySelector("#fo-f-ord"), "sotto la ricerca ci sono i filtri: dove cercare, scheda, spesa minima, ordine");
+  ok([...D.querySelector("#fo-f-in").options].map(o => o.value).join() === "nome,prodotti,categorie,tutto", "«Cerca in»: nome, prodotti, categorie e gruppi, tutto");
+  const tuttiK = F._elenco().map(x => x.k);
+  await imposta("fo-f-ord", "az");
+  const nomiAz = celleEl().map(k => F._elenco().find(x => x.k === k).nome);
+  ok(nomiAz.length > 3 && nomiAz.every((n, i) => !i || nomiAz[i - 1].localeCompare(n, "it") <= 0), "ordine alfabetico: " + nomiAz.slice(0, 3).join(", ") + "…");
+  await imposta("fo-f-ord", "spesa");
+  await imposta("fo-f-min", String(Math.round(elenco[2].tot)), "input");
+  ok(celleEl().length >= 1 && celleEl().length <= 3 && celleEl().every(k => F._elenco().find(x => x.k === k).tot >= Math.round(elenco[2].tot)), "spesa minima: restano solo i fornitori sopra la soglia (" + celleEl().length + ")");
+  await imposta("fo-f-min", "", "input");
+  await imposta("fo-f-sch", "si");
+  ok(celleEl().length === 0, "«scheda compilata»: all'inizio nessuno ha la scheda (" + celleEl().length + ")");
+  await imposta("fo-f-sch", "no");
+  ok(celleEl().length === tuttiK.length || celleEl().length === 40, "«scheda da compilare»: tutti, a 40 alla volta (" + celleEl().length + ")");
+  await imposta("fo-f-sch", "");
+  /* cercare nei prodotti e nelle categorie: una parola che sta in una riga di fattura del primo fornitore, non nel suo nome */
+  const righeP = w.MEDUZA.righeIn(w.MEDUZA.range(0)).filter(r => F._chiave(r.fornitore) === prima.k && (r.descrizione || r.prodotto));
+  const parolaP = String(righeP[0].descrizione || righeP[0].prodotto).split(/\s+/).filter(x => x.length > 4)[0].toLowerCase();
+  await imposta("fo-q", parolaP, "input");
+  const soloNome = celleEl().length;
+  await imposta("fo-f-in", "prodotti");
+  const inProd = celleEl();
+  ok(inProd.includes(prima.k), "cercare «" + parolaP + "» nei prodotti trova " + prima.nome + " (che lo vende), " + inProd.length + " fornitori (cercando nel nome: " + soloNome + ")");
+  const catP = righeP.find(r => r.categoria).categoria.toLowerCase().split(/\s+/)[0];
+  await imposta("fo-q", catP, "input"); await imposta("fo-f-in", "categorie");
+  ok(celleEl().includes(prima.k), "cercare la categoria «" + catP + "» nelle categorie e gruppi trova " + prima.nome);
+  await imposta("fo-f-in", "nome");
+  ok(!celleEl().includes(prima.k) || prima.nome.toLowerCase().includes(catP), "...ma cercandola nel solo nome no, a meno che non sia nel nome");
+  await imposta("fo-q", "", "input"); await imposta("fo-f-in", "nome");
+  ok(D.querySelector("#fo-q").value === "" && D.querySelector("#fo-f-in").value === "nome", "i filtri e la ricerca si azzerano riportando i valori di partenza");
+
+  /* al clic: l'inquadratura va sulla scheda, con l'animazione */
+  let scroll = null; w.scrollTo = o => { scroll = o; };
+  w.requestAnimationFrame = f => { f(); return 1; };
   D.querySelector("[data-fo-apri='" + prima.k + "']").click();
   await att(30);
+  ok(scroll && typeof scroll === "object" && scroll.top >= 0 && (scroll.behavior === "smooth" || scroll.behavior === "auto"), "al clic su un fornitore la pagina scorre fino alla sua scheda (" + JSON.stringify(scroll) + ")");
+  ok(!!D.querySelector("#fo-scheda") && D.querySelector("#fo-scheda svg circle.fo-rivela") && D.querySelector("#fo-scheda svg [mask]"), "la torta si disegna a giro (maschera animata)");
+  D.querySelector("[data-fo-apri='" + prima.k + "']") && 0;
   ok(/Scheda fornitore/.test(D.querySelector("#fo-body").textContent) && D.querySelector("#fo-body h3").textContent === prima.nome, "il clic su un fornitore apre la sua scheda: " + prima.nome);
   const pg = F._perGruppo(prima.k);
   const somma = pg.gruppi.reduce((t, g) => t + g.tot, 0);

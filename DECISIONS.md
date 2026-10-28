@@ -3478,3 +3478,10 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 **Perché.** Un punto solo dove si danno i permessi (Accessi) evita due schermate che dicono cose diverse; la freccia è una funzione dell'app e non di una scheda; una lista che non segue il periodo mente.
 **Alternative scartate.** Lasciare l'assegnazione anche in Centri «per comodità» (due posti = due verità). Usare `history.back()` del browser (la navigazione fra schede non scrive la cronologia e il tasto del browser uscirebbe dal sito). Una pila anche per i salvataggi/filtri dentro una scheda (non sono «schermate»).
 **Rilascio.** Solo codice: lo schema di D-196 è già applicato. `check_indietro` 25, `check_centri_persone` 36, `check_fornitori_scheda` 91.
+
+## D-198 — Fornitori: filtri di ricerca, scorrimento e animazione al clic; «Scegli unità e quantità» di nuovo accanto a «Sposta» (28/10/2026) — solo vista
+- **Scheda articolo:** il pulsante «⚖️ Scegli unità e quantità» torna nella riga delle azioni, dopo «Sposta» e «📊 Centri» (come in D-181), con il suo pannello sotto la testata. Erano stati messi come link in fondo; Walter lo vuole accanto agli altri.
+- **Fornitori, testi tolti:** il titolo con la spiegazione («Scegli un fornitore: vedi quanto hai comprato…») e il conteggio «N di N fornitori con acquisti nel periodo scelto».
+- **Filtri della ricerca fornitori:** «Cerca in» (nome / prodotti che vende / categorie e gruppi / tutto), «Scheda» (tutti / compilata / da compilare), «Spesa minima nel periodo», «Ordina» (spesa / alfabetico / righe). Ogni parola cercata deve esserci; le chiavi di ricerca sono pronte una volta per periodo.
+- **Al clic su un fornitore:** si apre sempre su «Acquisti per gruppo», la pagina scorre con un movimento morbido fino alla sua scheda (sotto le barre fisse) e la **torta si disegna a giro** da ore 12 (maschera con `stroke-dashoffset`); le **colonne crescono dal basso**, una dopo l'altra. L'animazione parte solo all'apertura o al cambio torta/colonne, non a ogni ridisegno; con «riduci animazioni» nel sistema è tutto immediato.
+- **Rilascio.** Solo codice. `check_fornitori_scheda` 104, `check_d180` 62.
