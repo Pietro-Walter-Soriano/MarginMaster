@@ -233,6 +233,7 @@ async function provaVista() {
   ok(D.querySelectorAll("#fo-body table tbody tr").length >= pg.gruppi.length, "la tabella ha una riga per gruppo");
   ok(pg.gruppi.every(g => g.principale && g.altre.every(a => a.u !== g.principale.u)), "ogni gruppo ha una sola unità principale; le altre unità stanno a parte, mai sommate");
 
+  const periodoInizio = w.MEDUZA.getPer();
   /* affidabilita' e aumenti (D-195): la sezione si apre e calcola dalle stesse fatture */
   const aff = D.querySelector("#fo-aff");
   ok(!!aff && !aff.open && !D.querySelector("#fo-aff-q"), "«Affidabilità e aumenti»: sezione chiusa di partenza, niente calcolo finché non si apre");
@@ -251,9 +252,27 @@ async function provaVista() {
   const solo = D.querySelector("#fo-solo-rinc");
   solo.checked = false; solo.dispatchEvent(new w.Event("change", { bubbles: true })); await att(40);
   ok(D.querySelectorAll("#fo-aff table")[1].querySelectorAll("tbody tr").length >= ps.length, "togliendo «solo saliti» compaiono anche quelli che sono solo scesi");
-  D.querySelector("#fo-aff-q").value = "zzzzzz"; D.querySelector("#fo-aff-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(40);
+  D.querySelector("#fo-aff-q").value = "zzzzzz"; D.querySelector("#fo-aff-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(220);
   ok(/Nessun fornitore corrisponde/.test(D.querySelector("#fo-aff").textContent), "una ricerca senza risultati lo dice");
-  D.querySelector("#fo-aff-q").value = ""; D.querySelector("#fo-aff-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(40);
+  const campoAff = D.querySelector("#fo-aff-q");
+  ok(D.querySelector("#fo-aff-q") === campoAff && campoAff.value === "zzzzzz", "scrivendo si ridisegnano solo le tabelle: il campo resta lo stesso (e non perde il cursore)");
+  D.querySelector("#fo-aff-q").value = ""; D.querySelector("#fo-aff-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(220);
+  /* tutto dentro il periodo scelto in alto (richiesta di Walter, 28/10): nessun fornitore e nessun prodotto fuori dal periodo */
+  const per0 = w.MEDUZA.range(0);
+  ok(W.da === per0.from && W.a === per0.to && W.righe.every(x => x.data >= per0.from && x.data <= per0.to), "l'analisi usa SOLO le righe del periodo scelto (" + W.da + " → " + W.a + ")");
+  const fornPer = new Set(F._elenco().map(x => x.k));
+  const nomiAff = [...D.querySelectorAll("#fo-aff table")[0].querySelectorAll("tbody tr td:first-child")].map(td => td.textContent.trim());
+  ok(nomiAff.length >= 1 && nomiAff.every(nm => fornPer.has(F._chiave(nm))), "ogni fornitore dell'analisi ha acquisti nel periodo, e compare anche nell'elenco sopra (" + nomiAff.length + ")");
+  /* cambio il periodo: l'elenco e l'analisi seguono (la memoria dei calcoli e' per periodo) */
+  const nForn0 = F._elenco().length, primaAff = W.righe.length;
+  D.querySelector("#per button[data-k='30']").click(); await att(250);
+  w.MEDUZA_NAV("fornitori"); await att(250);
+  const W2 = F._aff();
+  ok(W2.righe.length < primaAff && F._elenco().length <= nForn0 && W2.righe.every(x => x.data >= w.MEDUZA.range(0).from), "con 30 giorni le righe e i fornitori sono meno (" + primaAff + " → " + W2.righe.length + " righe, " + nForn0 + " → " + F._elenco().length + " fornitori)");
+  ok(/30 giorni|dal <b>/.test(D.querySelector("#fo-body").innerHTML) && F._elenco().every(f => f.tot !== undefined), "la pagina si ricalcola sul periodo nuovo");
+  D.querySelector("#per button[data-k='" + periodoInizio + "']").click(); await att(250);
+  w.MEDUZA_NAV("fornitori"); await att(250);
+  D.querySelector("[data-fo-apri='" + prima.k + "']").click(); await att(40);
 
   /* anagrafica */
   D.querySelector("[data-fo-sez='anagrafica']").click(); await att(30);
