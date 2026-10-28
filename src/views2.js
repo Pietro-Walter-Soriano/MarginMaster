@@ -360,6 +360,11 @@ function dipingiLato() {
   const bp = document.getElementById("mdz-barra");
   if (bp) bp.classList.toggle("chiuso", LATO_CHIUSO);
   if (!b) return;
+  /* a menu chiuso il pulsante sta nella colonna del logo, sotto «Indietro» (le stesse misure: i tre si leggono come una colonna); a menu aperto
+     sta nell'angolo del menu. E' lo STESSO elemento che cambia posto, quindi il gestore del clic e lo stato restano. */
+  const sx = document.querySelector("#mdz-barra .per-sx"), nav = document.getElementById("nav");
+  if (LATO_CHIUSO && sx) { if (b.parentNode !== sx) sx.appendChild(b); }
+  else if (nav && nav.parentNode && b.nextSibling !== nav) nav.parentNode.insertBefore(b, nav);
   const t = LATO_CHIUSO ? "Apri il menu delle sezioni" : "Chiudi il menu delle sezioni";
   b.title = t; b.setAttribute("aria-label", t);
   b.setAttribute("aria-expanded", LATO_CHIUSO ? "false" : "true");

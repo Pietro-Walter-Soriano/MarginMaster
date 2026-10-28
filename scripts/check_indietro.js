@@ -48,13 +48,16 @@ dom.window.addEventListener("load", async () => {
   const css = fs.readFileSync(path.join(ROOT, "src", "cruscotto.html"), "utf8");
   /* 28/10: sotto il logo (non sopra), dentro la barra del periodo che resta ferma; una vera freccia con la scritta; azzurra */
   const sx = b().closest(".per-sx");
-  ok(!!sx && !!sx.querySelector(".per-logo") && sx.firstElementChild.classList.contains("per-logo") && sx.lastElementChild === b(), "sta SOTTO il logo, nella stessa colonna (logo sopra, freccia sotto)");
+  ok(!!sx && !!sx.querySelector(".per-logo") && sx.children[0].classList.contains("per-logo") && sx.children[1] === b(), "sta SOTTO il logo, nella stessa colonna (logo sopra, freccia sotto)");
   ok(!!b().closest("#mdz-barra") && /\.perbar\{position:sticky;top:0/.test(css), "e dentro la barra del periodo, che resta ferma in alto: la freccia non copre niente e la segue");
   ok(!!b().querySelector("svg path[d*='H5']") && /Indietro/.test(b().textContent), "è una vera freccia (asta e punta) con la scritta «Indietro»");
-  ok(/\.mdz-indietro\{[^}]*border:1px solid var\(--acc\)[^}]*color:var\(--acc\)/.test(css) && !/\.mdz-indietro\{position:fixed/.test(css), "è azzurra (il colore d'accento) e non più fissa sopra il logo");
+  ok(/\.mdz-indietro\{[^}]*border:1\.5px solid var\(--acc\)[^}]*color:var\(--acc\)/.test(css) && !/\.mdz-indietro\{position:fixed/.test(css), "è azzurra (il colore d'accento) e non più fissa sopra il logo");
   const latoBtn = D.getElementById("nav-lato");
   ok(!!latoBtn && !!latoBtn.querySelector("svg path[d*='M4 7h16']") && !latoBtn.querySelector("svg path[d*='M15 6l-6']"), "il pulsante del menu ha tre righe (il simbolo del menu), non la freccia");
-  ok(/\.nav-lato\{[^}]*border:1px solid var\(--warn\)[^}]*color:var\(--warn\)/.test(css), "ed è AMBRA: un colore diverso dalla freccia azzurra, i due non si confondono");
+  ok(/\.nav-lato\{[^}]*border:1\.5px solid var\(--warn\)[^}]*color:var\(--warn\)/.test(css), "ed è AMBRA: un colore diverso dalla freccia azzurra, i due non si confondono");
+  ok(/\.mdz-indietro\{[^}]*height:40px[^}]*border-radius:12px/.test(css) && /\.per-sx>\.nav-lato\{[^}]*height:40px[^}]*border-radius:12px/.test(css) && /\.per-logo\{[^}]*height:40px/.test(css),
+    "logo, «Indietro» e pulsante del menu hanno la stessa altezza (40) e lo stesso raggio (12)");
+  ok(/\.per-sx\{display:flex;flex-direction:column;gap:8px/.test(css) && /\.per-sx>\.nav-lato\{[^}]*margin:8px 0 0/.test(css), "e la stessa distanza (8px) tra l'uno e l'altro");
   const prima = attiva().id;
   b().click(); await att(30);
   ok(attiva().id === prima && I.pila().length === 0, "da spenta, un clic non fa niente");
@@ -79,8 +82,12 @@ dom.window.addEventListener("load", async () => {
   ok(app().classList.contains("chiuso"), "aperta una pagina dal menu, il menu laterale si chiude da solo");
   ok(w.localStorage.getItem("meduza.menu") === "aperto", "...ma non lo ricorda: ricaricando la pagina il menu è come l'ha lasciato la scelta a mano");
   ok(/Apri il menu/.test(latoBtn.title) && latoBtn.getAttribute("aria-expanded") === "false", "il pulsante ambra dice «Apri il menu delle sezioni»");
+  const colonna = D.querySelector("#mdz-barra .per-sx");
+  ok(latoBtn.parentNode === colonna && [...colonna.children].map(x => x.id || x.className.split(" ")[0]).join() === "per-logo,mdz-indietro,nav-lato",
+    "a menu chiuso i tre sono in UNA colonna, in quest'ordine: logo, «Indietro», pulsante del menu");
   latoBtn.click(); await att(400);
   ok(!app().classList.contains("chiuso") && /Chiudi il menu/.test(latoBtn.title), "un clic sul pulsante ambra riapre il menu");
+  ok(latoBtn.parentNode !== colonna && latoBtn.nextElementSibling === D.getElementById("nav"), "e a menu aperto il pulsante torna nell'angolo del menu");
   await vai(T[1]);
   ok(app().classList.contains("chiuso"), "e alla pagina dopo si richiude");
   latoBtn.click(); await att(400);

@@ -1669,11 +1669,10 @@ h2 .nb{vertical-align:middle;font-size:12px}
      Con il menu aperto sta nell'angolo del menu; chiuso, e' il solo segno a sinistra della pagina. */
   .nav-lato{display:flex;grid-column:1;grid-row:1;justify-self:end;align-self:start;position:sticky;
     top:calc(var(--mdz-barra,0px) + 22px);z-index:3;margin:8px 8px 0 0;width:30px;height:30px;padding:0;
-    align-items:center;justify-content:center;border-radius:9px;border:1px solid var(--warn);
-    background:color-mix(in srgb,var(--warn) 14%,var(--panel2));color:var(--warn);cursor:pointer;transition:background .2s,color .2s}
+    align-items:center;justify-content:center;border-radius:10px;border:1.5px solid var(--warn);
+    background:linear-gradient(var(--panel),var(--panel)),var(--bg);color:var(--warn);cursor:pointer;transition:background .2s,color .2s}
   .nav-lato:hover{background:var(--warn);color:#1a1300}
-  .nav-lato svg{width:17px;height:17px}
-  .app.chiuso>.nav-lato{justify-self:start;margin:8px 0 0 0}
+  .nav-lato svg{width:18px;height:18px}
   .app.chiuso{grid-template-columns:40px minmax(0,1fr);column-gap:12px}
   .app.chiuso>#pagina{padding-right:52px}
   .app.chiuso>#nav{opacity:0;visibility:hidden;pointer-events:none}
@@ -2035,8 +2034,8 @@ header{margin-bottom:0;padding-bottom:12px}
 /* LA FRECCIA INDIETRO (28/10, rifatta su richiesta): sta SOTTO il logo, nella colonna di sinistra, e resta ferma con la barra del periodo
    (e' dentro la barra, quindi non copre niente e non si sovrappone al logo). Una vera freccia (←) con la scritta «Indietro», in azzurro
    come i pulsanti principali. Il pulsante del menu laterale e' AMBRA, con tre righe: i due non si confondono. */
-.mdz-indietro{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px 0 9px;border-radius:10px;
-  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border:1px solid var(--acc);color:var(--acc);font:inherit;font-size:14px;font-weight:600;
+.mdz-indietro{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 14px 0 11px;border-radius:12px;
+  background:linear-gradient(var(--panel),var(--panel)),var(--bg);border:1.5px solid var(--acc);color:var(--acc);font:inherit;font-size:14px;font-weight:600;
   cursor:pointer;transition:background .15s,color .15s,opacity .15s,border-color .15s}
 .mdz-indietro svg{flex:none}
 .mdz-indietro:hover:not(:disabled){background:var(--acc);color:#fff}
@@ -2045,11 +2044,19 @@ header{margin-bottom:0;padding-bottom:12px}
 @media(prefers-reduced-motion:reduce){.mdz-indietro{transition:none}}
 /* La colonna di sinistra della barra: il logo e, sotto, la freccia */
 .per-sx{display:flex;flex-direction:column;gap:8px;min-width:0}
+.per-sx .per-logo{border-width:1.5px}
+/* LA COLONNA DI SINISTRA (28/10): logo, «Indietro» e pulsante del menu sono TRE elementi della stessa misura (40 di altezza, raggio 12, bordo
+   1,5px, sfondo del pannello), sullo stesso asse e a 8px uno dall'altro. Cambia solo il colore, perche' il compito e' diverso: grigio tratteggiato il
+   logo, azzurro «Indietro», ambra il menu. A menu aperto la freccia e il logo hanno la stessa larghezza della colonna (232px); a menu chiuso la
+   colonna e' di 40px e sono tre quadrati uguali. Il pulsante del menu, a menu chiuso, sta in questa colonna SOTTO la freccia ma fuori dal flusso
+   (position:absolute): la barra non cresce e il pulsante occupa la colonna sinistra della pagina, che a menu chiuso e' vuota. */
 @media(min-width:861px){
-  .per-sx{align-self:start}.per-sx .per-logo{width:100%}
-  /* menu chiuso: la colonna e' di 40px, la freccia resta sola (la scritta c'e' nel tooltip) */
-  .perbar.chiuso .mdz-indietro{width:40px;height:34px;padding:0;justify-content:center}
+  .per-sx{align-self:start;position:relative}
+  .per-sx .per-logo,.per-sx .mdz-indietro{width:100%;box-sizing:border-box}
+  .perbar.chiuso .mdz-indietro{padding:0}
   .perbar.chiuso .mdz-indietro span{display:none}
+  .per-sx>.nav-lato{display:flex;position:absolute;top:100%;left:0;margin:8px 0 0;width:100%;height:40px;grid-column:auto;justify-self:auto;align-self:auto;border-radius:12px}
+  .per-sx>.nav-lato svg{width:20px;height:20px}
 }
 @media(max-width:860px){.per-sx{flex-direction:row;align-items:center;justify-content:space-between}.per-sx .per-logo{display:none}}
 .perbar{position:sticky;top:0;z-index:40;margin:0 0 18px;padding:6px 0;
