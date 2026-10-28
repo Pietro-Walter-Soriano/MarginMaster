@@ -508,7 +508,7 @@ V.acquisti = function () {
           const pv = aggP[x.k], pmP = pv && pv.pq ? pv.pt / pv.pq : null;
           return { c: [esc(x.k), eur(x.tot), pct(tot ? x.tot / tot * 100 : 0),
             num(x.qty, 1) + (A_MODE === "prodotto" ? " " + x.unita : ""),
-            A_MODE === "prodotto" ? eur(pm, 3) : "<span class='fl'>—</span>",
+            A_MODE === "prodotto" ? eur(pm, 2) : "<span class='fl'>—</span>",
             A_MODE === "prodotto" ? dlHtml(delta(pm, pmP)) : "<span class='fl'>—</span>",
             dlHtml(delta(x.tot, pv ? pv.tot : null)), bar(x.tot, maxT)] };
         }))
@@ -578,7 +578,7 @@ function dichCell(x) {
   if (!divergono)
     return "<span class='p sm' title='prezzo unitario in fattura uguale al pagato su "
       + "entrambe le date mostrate (entro 1 centesimo)'>= al pagato</span>";
-  const marca = (v, div) => (v == null ? "n/d" : eur(v, 3) + (div === true ? " <b>≠</b>" : ""));
+  const marca = (v, div) => (v == null ? "n/d" : eur(v, 2) + (div === true ? " <b>≠</b>" : ""));
   return "<span class='dn sm' title='il prezzo dichiarato in fattura non coincide col pagato "
     + "su almeno una delle due date: sconto di riga, oppure quantità × prezzo ≠ totale'>"
     + marca(di, x.dich_diverge_iniziale) + " → " + marca(df, x.dich_diverge_attuale)
@@ -1464,13 +1464,13 @@ function bnTappe(s) {
   const gg = f => tappe.filter(f).reduce((x, t) => x + t.gg, 0);
   const ggSopra = gg(t => t.diff > 0.005), ggSotto = gg(t => t.diff < -0.005), ggPari = gg(t => Math.abs(t.diff) <= 0.005);
   return "<div class='sd sm' style='margin:2px 0 6px'>Prezzi pagati nel periodo, tappa per tappa, contro il benchmark "
-    + eur(base, 3) + "/" + esc(s.unita) + ". Sopra il benchmark: <b class='dn'>" + num(ggSopra) + " gg</b>"
+    + eur(base, 2) + "/" + esc(s.unita) + ". Sopra il benchmark: <b class='dn'>" + num(ggSopra) + " gg</b>"
     + " · sotto: <b class='up'>" + num(ggSotto) + " gg</b>" + (ggPari ? " · pari: <b>" + num(ggPari) + " gg</b>" : "") + "</div>"
     + tbl(["Dal", "Fino a", "Prezzo pagato", "vs Benchmark", "Differenza", "Giorni", "Forniture"], tappe.map(t => {
       const pari = Math.abs(t.diff) <= 0.005, cls = t.diff > 0 ? "dn" : "up";
       return { rowAttr: Math.abs(t.scost) < 0.5 ? "" : "style='background:" + (t.scost > 0 ? "rgba(220,53,53,0.13)" : "rgba(40,167,80,0.13)") + "'",
         c: ["<span class='p'>" + esc(dIT(t.dal)) + "</span>", "<span class='p'>" + esc(dIT(t.fino)) + "</span>",
-          "<b>" + eur(t.p, 3) + "</b>",
+          "<b>" + eur(t.p, 2) + "</b>",
           "<b class='" + cls + "'>" + (t.diff > 0 ? "+" : "") + num(t.diff, 2) + " €</b> <span class='p sm'><b class='" + cls + "'>"
             + (pari ? "0%" : (t.diff > 0 ? "+" : "") + num(t.scost, 1) + "%") + "</b></span>",
           eurSegno(t.eu), "<span class='p'>" + num(t.gg) + "</span>", "<span class='p'>" + num(t.n) + "</span>"] };
@@ -1504,13 +1504,13 @@ function bnRiga(s) {
     + " fra " + plur(a.nForn, "fornitore", "fornitori") + (a.gruppo ? " e " + plur(a.nArt, "articolo", "articoli") : "")
     + ": " + a.desc + " di " + a.f + " il " + dIT(a.d)
     + (a.conv ? " (contato in " + a.conv.a + ": " + M2.convTxt(a.conv.kg, a.conv.a) + " per " + a.conv.da + ")" : "") + ".") + "'" : "";
-  const cBench = "<b>" + eur(s.base, 3) + "</b>"
+  const cBench = "<b>" + eur(s.base, 2) + "</b>"
     + (s.manuale
       ? " <span class='pill bn-mano' title='Benchmark scritto a mano in Articoli'>a mano</span>"
-        + "<div class='p sm bn-da'" + tit + ">valore più basso " + eur(s.minimo, 3) + " · " + daDove + "</div>"
+        + "<div class='p sm bn-da'" + tit + ">valore più basso " + eur(s.minimo, 2) + " · " + daDove + "</div>"
       : "<div class='p sm bn-da'" + tit + ">valore più basso · " + daDove + "</div>");
   /* D-131: niente data, solo 📄 accanto al prezzo (la data e' nel tooltip) */
-  const cMax = eur(s.alto.p, 3) + fattDi(s.alto.r, "del prezzo massimo") + vsB(s.alto.p);
+  const cMax = eur(s.alto.p, 2) + fattDi(s.alto.r, "del prezzo massimo") + vsB(s.alto.p);
   const tp = BN.tappe.has(s.k);
   const c = [
     "<b data-bn-apri='" + escA(s.k) + "' class='bn-nome' title='Apri la scheda dell’articolo'>" + esc(s.prodotto) + "</b>"
@@ -1519,8 +1519,8 @@ function bnRiga(s) {
       + (tp ? "▾ chiudi le tappe" : "▸ tappe di prezzo") + "</button></div>",
     "<span class='p'>" + esc(s.fornitore) + "</span>",
     cBench, cMax,
-    eur(s.ult.p, 3) + vsB(s.ult.p) + "<div class='p sm'>" + esc(dIT(s.ult.d)) + "</div>",
-    eur(s.medio, 3) + vsB(s.medio),
+    eur(s.ult.p, 2) + vsB(s.ult.p) + "<div class='p sm'>" + esc(dIT(s.ult.d)) + "</div>",
+    eur(s.medio, 2) + vsB(s.medio),
     num(s.sopra) + " su " + num(s.n),
     eur(s.tot),
     "<b class='" + (s.extra > 0.005 ? "dn" : "up") + "'>" + (s.extra > 0.005 ? "+" : "") + eur(s.extra) + "</b>"
@@ -1701,7 +1701,7 @@ function bnSezione(bench, orfani, labFin) {
         + "(o in un'altra unità di misura): " + orfani.map(b => {
           const pz = b.k.split("|");
           return "<b>" + esc(pz.slice(0, -2).join("|")) + "</b> · " + esc(pz[pz.length - 2]) + " · "
-            + eur(b.v, 3) + "/" + esc(pz[pz.length - 1]);
+            + eur(b.v, 2) + "/" + esc(pz[pz.length - 1]);
         }).join("; ") + ". Allarga il periodo in alto per vederli.</div>" : "")
     + (bench.senzaUm
       ? "<div class='sd sm' style='margin-top:8px'>" + num(bench.senzaUm) + " righe senza unità di misura sono "
@@ -2394,7 +2394,7 @@ V.alert = function () {
               bg = x.bg;
             }
             return "<td" + lab + " style='border-left:3px solid " + coloreCfr(i) + (bg ? ";background:" + bg : "") + "'>"
-              + fatturaCfr(c.q, CFR_SEL[i], "<b>" + eur(c.q.p, 3) + "</b> 📄") + altreFattureCfr(c.q) + freccia
+              + fatturaCfr(c.q, CFR_SEL[i], "<b>" + eur(c.q.p, 2) + "</b> 📄") + altreFattureCfr(c.q) + freccia
               + sotto + "</td>";
           }).join("") + "</tr>").join("");
         /* in fondo: il prezzo medio del periodo (spesa / quantita'), anche lui contro il riferimento */
@@ -2410,7 +2410,7 @@ V.alert = function () {
             sotto = "<div class='sm" + (x.cls ? " " + x.cls : "") + "' style='font-weight:600'>" + x.txt + "</div>";
             bg = x.bg;
           }
-          return "<td" + lab + (bg ? " style='background:" + bg + "'" : "") + "><b>" + eur(p, 3) + "</b>" + sotto + "</td>";
+          return "<td" + lab + (bg ? " style='background:" + bg + "'" : "") + "><b>" + eur(p, 2) + "</b>" + sotto + "</td>";
         }).join("") + "</tr>";
         /* il grafico: solo gli articoli nell'unita' del riferimento (un €/PZ su una scala di €/KG mente) */
         const inGraf = CFR_SEL.map((s, i) => i === 0 || stessaUm(s));
@@ -2521,7 +2521,7 @@ V.alert = function () {
           if (!best) { tt.style.display = "none"; return; }
           const s = CFR_SEL[best.o.i];
           /* 08/10: solo colore, data e prezzo; il nome lo dice il colore, con la legenda sotto */
-          tt.innerHTML = puntoCfr(best.o.i) + "<b>" + esc(dIT(best.q.d)) + " · " + eur(best.q.p, 3) + "/" + esc(s.unita) + "</b>"
+          tt.innerHTML = puntoCfr(best.o.i) + "<b>" + esc(dIT(best.q.d)) + " · " + eur(best.q.p, 2) + "/" + esc(s.unita) + "</b>"
             + (best.q.r && best.q.r.sdi ? "<div class='p sm'>📄 Fattura - clic per aprire</div>" : "");
           tt.style.display = "block";
           tt.style.left = Math.min(Math.max(0, X(best.q.d) - 60), Math.max(0, W - 260)) + "px";
