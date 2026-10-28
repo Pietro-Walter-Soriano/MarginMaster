@@ -645,6 +645,9 @@ async function provaCarrello() {
   ok(!!pop.querySelector("[data-pop-f='rep']") && !!pop.querySelector("[data-pop-f='q']") && !!pop.querySelector("[data-pop-f='unita']") && !!pop.querySelector("[data-pop-f='nota']"),
     "ha le stesse informazioni di Ordini e consegne: centro, quantita', unita', nota");
   ok(pop.querySelector("[data-pop-f='unita']").value === "KG", "l'unita' parte da quella del prodotto (KG)");
+  /* 28/10: l'unita' e' una tendina (kg, lt, pz, ct), non un campo da scrivere */
+  const selU = pop.querySelector("[data-pop-f='unita']");
+  ok(selU.tagName === "SELECT" && [...selU.options].map(o => o.value).join() === "KG,LT,PZ,CT", "l'unità è una tendina con kg, lt, pz, ct (" + [...selU.options].map(o => o.value).join() + ")");
   pop.querySelector("[data-pop-a='piu']").click();
   ok(pop.querySelector("[data-pop-f='q']").value === "2", "«+» porta la quantita' da 1 a 2");
   const q = pop.querySelector("[data-pop-f='q']");

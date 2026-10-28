@@ -20,10 +20,11 @@ const { esc, escA } = M;
 const API = "/api/fornitori";
 const el = id => document.getElementById(id);
 const TORTA_MAX = 7;
+const AF = window.MEDUZA_AFFID;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, mostra: 40, cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
+  ui: { forn: null, mostra: 40, affOpen: false, affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
 };
 
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -76,6 +77,61 @@ function elenco() {
   return [...per.values()].map(f => Object.assign(f, { nome: [...f.nomi.entries()].sort((a, b) => b[1] - a[1])[0][0] }))
     .sort((a, b) => b.tot - a.tot);
 }
+/* LE RIGHE PER L'AFFIDABILITA' (D-195): gli ultimi 12 mesi fino alla fine del periodo scelto, qualunque sia la sua durata ("durante l'anno");
+   solo righe con un prezzo vero (note di credito, omaggi e righe escluse restano fuori, lo decide prezzoRiga). Fornitore col nome accorpato. */
+function righeAff() {
+  const a = M.range(0).to, d = M.dparse(a); d.setFullYear(d.getFullYear() - 1);
+  const da = M.isoD(d) < M.isoD(M.START) ? M.isoD(M.START) : M.isoD(d);
+  const out = [], nomi = new Map();
+  for (const r of M.righeIn({ from: da, to: a })) {
+    const p = M.prezzoRiga(r);
+    if (p == null || !r.fornitore) continue;
+    const k = chiaveForn(r.fornitore);
+    if (!k) continue;
+    if (!nomi.has(k)) nomi.set(k, r.fornitore);
+    out.push({ fornitore: nomi.get(k), prodotto: r.descrizione || r.prodotto, unita: M.umNorm(r.unita), data: r.data, p, t: Number(r.totale) || 0 });
+  }
+  return { righe: out, da, a };
+}
+const pcS = v => (v > 0 ? "+" : v < 0 ? "−" : "") + numIT(Math.abs(v), 1) + "%";
+const COL_BANDA = { "stabile": "g", "da tenere d'occhio": "m", "sale spesso": "a", "dati insufficienti": "m" };
+function affidabilitaHtml() {
+  if (!AF) return "";
+  const U = S.ui;
+  let h = "<details class='sez' id='fo-aff'" + (U.affOpen ? " open" : "") + "><summary><span class='sez-f' aria-hidden='true'></span><span class='sez-t'>Affidabilità e aumenti</span>"
+    + "<span class='sez-m'>punteggio di ogni fornitore e prodotti che cambiano prezzo · ultimi 12 mesi</span></summary><div class='sez-b'>";
+  if (!U.affOpen) return h + "</div></details>";
+  const W = righeAff(), forn = AF.perFornitore(W.righe), q = piega(U.affCerca).split(/\s+/).filter(Boolean);
+  const fv = forn.filter(f => q.every(w => piega(f.fornitore).indexOf(w) >= 0));
+  const prod = AF.prodottiInstabili(W.righe, U.soloRincari).filter(x => q.every(w => piega(x.prodotto + " " + x.fornitore).indexOf(w) >= 0));
+  h += "<div class='sd'>Dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>. Il <b>punteggio</b> va da 0 a 100 e parte da 100: scende quanto più spesso il fornitore "
+    + "rincara un prodotto fra un acquisto e il successivo (peso 60) e di quanto rincara in media (peso 40, pieno a +20%), contando di più i prodotti su cui spendi di più. "
+    + "Un cambio sotto l’1% è arrotondamento di fattura e non conta; i ribassi non alzano il punteggio. Servono almeno 3 prodotti con 3 acquisti ciascuno: sotto, niente cifra. "
+    + "Le soglie (da 80 stabile, 55-79 da tenere d’occhio, sotto 55 sale spesso) sono un’ipotesi da tarare.</div>"
+    + "<div class='ft-barra'><input type='search' id='fo-aff-q' placeholder='Cerca fornitore o prodotto…' autocomplete='off' value='" + escA(U.affCerca) + "'></div>";
+  h += "<h4 style='margin:10px 0 6px'>Fornitori, dal punteggio più basso</h4><div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Fornitore'>Fornitore</th><th data-lab='Punteggio'>Punteggio</th>"
+    + "<th data-lab='Giudizio'>Giudizio</th><th data-lab='Rincari'>Rincari</th><th data-lab='Rincaro medio'>Rincaro medio</th><th data-lab='Spesa'>Spesa</th></tr></thead><tbody>"
+    + fv.slice(0, U.affMostra).map(f => "<tr><td data-lab='Fornitore'><b>" + esc(f.fornitore) + "</b></td>"
+      + "<td data-lab='Punteggio'>" + (f.score == null ? "<span class='fl'>—</span>" : "<b>" + f.score + "</b><span class='p sm'> / 100</span>") + "</td>"
+      + "<td data-lab='Giudizio'><span class='pill " + (COL_BANDA[f.banda] || "m") + "'>" + esc(f.banda) + "</span></td>"
+      + "<td data-lab='Rincari'>" + (f.score == null ? "<span class='fl'>" + numIT(f.serie, 0) + " prodotti valutabili</span>" : numIT(f.frequenza, 1) + "% dei passaggi <span class='p sm'>(" + numIT(f.rincari, 0) + " su " + numIT(f.passaggi, 0) + ")</span>") + "</td>"
+      + "<td data-lab='Rincaro medio'>" + (f.score == null ? "—" : pcS(f.rincaroMedio)) + "</td><td data-lab='Spesa'>" + eur0(f.spesa) + "</td></tr>").join("")
+    + (fv.length ? "" : "<tr><td colspan='6' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
+    + (fv.length > U.affMostra ? "<button type='button' class='btn pv-mini ft-altre' data-fo='aff-altri'>Mostra altri " + numIT(Math.min(15, fv.length - U.affMostra), 0) + " (ne restano " + numIT(fv.length - U.affMostra, 0) + ")</button>" : "");
+  h += "<h4 style='margin:18px 0 6px'>Prodotti che cambiano prezzo più spesso</h4>"
+    + "<label class='ft-inl' style='margin-bottom:6px'><input type='checkbox' id='fo-solo-rinc'" + (U.soloRincari ? " checked" : "") + "> solo i prodotti che sono saliti almeno una volta</label>"
+    + "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Prodotto'>Prodotto</th><th data-lab='Cambi'>Cambi di prezzo</th><th data-lab='Rincari'>Rincari</th><th data-lab='Rincaro medio'>Rincaro medio</th>"
+    + "<th data-lab='In tutto'>Dal primo all’ultimo</th></tr></thead><tbody>"
+    + prod.slice(0, U.prodMostra).map(x => "<tr><td data-lab='Prodotto'><b>" + esc(x.prodotto) + "</b><div class='p sm'>" + esc(x.fornitore) + " · " + esc(String(x.unita).toLowerCase() || "unità n.d.") + "</div></td>"
+      + "<td data-lab='Cambi'><b>" + numIT(x.cambi, 0) + "</b> su " + numIT(x.passaggi, 0) + " acquisti <span class='p sm'>(" + numIT(x.quotaCambi, 0) + "%)</span></td>"
+      + "<td data-lab='Rincari'>" + numIT(x.rincari, 0) + (x.ribassi ? "<span class='p sm'> · " + numIT(x.ribassi, 0) + " ribassi</span>" : "") + "</td>"
+      + "<td data-lab='Rincaro medio'>" + (x.rincari ? "<span class='dn'>" + pcS(x.rincaroMedio) + "</span>" : "—") + "</td>"
+      + "<td data-lab='In tutto'><span class='" + (x.totale > 0.5 ? "dn" : x.totale < -0.5 ? "up" : "fl") + "'>" + pcS(x.totale) + "</span> <span class='p sm'>" + eur2(x.primo) + " → " + eur2(x.ultimo) + "</span></td></tr>").join("")
+    + (prod.length ? "" : "<tr><td colspan='5' class='p'>Nessun prodotto con almeno 3 acquisti e un cambio di prezzo in questi 12 mesi.</td></tr>") + "</tbody></table></div>"
+    + (prod.length > U.prodMostra ? "<button type='button' class='btn pv-mini ft-altre' data-fo='prod-altri'>Mostra altri " + numIT(Math.min(15, prod.length - U.prodMostra), 0) + " (ne restano " + numIT(prod.length - U.prodMostra, 0) + ")</button>" : "");
+  return h + "</div></details>";
+}
+
 /* gli acquisti di un fornitore divisi per gruppo (Vino rosso, Vino rosato…): spesa, quantita' per unita', prezzo medio.
    Senza gruppo si usa la sottocategoria, poi la categoria: nulla finisce fuori dal conto. */
 function perGruppo(chiave, finestra) {
@@ -178,7 +234,7 @@ function corpo() {
   const tutti = elenco();
   const f = S.ui.forn && tutti.find(x => x.k === S.ui.forn);
   return msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
-    + elencoHtml(tutti) + (f ? schedaHtml(f) : "");
+    + affidabilitaHtml() + elencoHtml(tutti) + (f ? schedaHtml(f) : "");
 }
 function elencoHtml(tutti) {
   const q = piega(S.ui.cerca).split(/\s+/).filter(Boolean), D = S.srv.dati;
@@ -328,8 +384,11 @@ function corpoScheda(nome, campi) {
 }
 function aggancia(root) {
   root.addEventListener("input", e => {
+    if (e.target && e.target.id === "fo-aff-q") { S.ui.affCerca = e.target.value; S.ui.affMostra = 15; S.ui.prodMostra = 15; dipingi(); return; }
     if (e.target && e.target.id === "fo-q") { S.ui.cerca = e.target.value; S.ui.mostra = 40; dipingi(); }
   });
+  root.addEventListener("toggle", e => { if (e.target && e.target.id === "fo-aff") { S.ui.affOpen = e.target.open; if (e.target.open) dipingi(); } }, true);
+  root.addEventListener("change", e => { if (e.target && e.target.id === "fo-solo-rinc") { S.ui.soloRincari = e.target.checked; S.ui.prodMostra = 15; dipingi(); } });
   root.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     const D = S.srv.dati, nome = nomeSel();
@@ -342,6 +401,8 @@ function aggancia(root) {
     const az = b.dataset.fo;
     if (!az) return;
     if (az === "ricarica") return void carica(true);
+    if (az === "aff-altri") { S.ui.affMostra += 15; return void dipingi(); }
+    if (az === "prod-altri") { S.ui.prodMostra += 15; return void dipingi(); }
     if (az === "altri") { S.ui.mostra += 40; return void dipingi(); }
     if (az === "chiudi") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
     if (S.ui.occupato || !nome) return;
@@ -378,5 +439,5 @@ function aggancia(root) {
   });
 }
 
-window.MEDUZA_FORNITORI = { carica, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _chiave: chiaveForn };
+window.MEDUZA_FORNITORI = { carica, _aff: righeAff, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _chiave: chiaveForn };
 })();

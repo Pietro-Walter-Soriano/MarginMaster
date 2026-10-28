@@ -38,6 +38,26 @@ const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/
 const chiaveForn = s => M.urChiave("", s);
 const dataIT = s => (s ? M.dIT(String(s).slice(0, 10)) : "—");
 
+/* L'UNITA' SI SCEGLIE, NON SI SCRIVE (Walter, 28/10: «inserire manualmente solo la quantita'; kg, lt, pz, ct con una tendina, prendendo le
+   modalita' d'acquisto dalla fattura»). La tendina offre KG, LT, PZ, CT; se il prodotto in fattura e' contato in altro (CF, NR, BT…) quella
+   unita' c'e' in piu', in cima. La scelta di partenza e' quella della fattura, riportata alla forma canonica («KGM» e «Kg.» sono KG). */
+const UNITA_BASE = ["KG", "LT", "PZ", "CT"];
+const unitaCan = u => {
+  const t = String(u == null ? "" : u).trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!t || t === "ND") return "";
+  if (/^(KG|KGM|KGS|KGR|KILO|CHILO|KILOGRAMMI|KILOGRAMMO)$/.test(t)) return "KG";
+  if (/^(LT|L|LTR|LITRI|LITRO)$/.test(t)) return "LT";
+  if (/^(PZ|PEZZI|PEZZO|PCS|NR|N)$/.test(t)) return "PZ";
+  if (/^(CT|CRT|CARTONE|CARTONI)$/.test(t)) return "CT";
+  return String(u).trim().toUpperCase().slice(0, 20);
+};
+function unitaSelect(attrs, scelta, vuota) {
+  const c = unitaCan(scelta), o = UNITA_BASE.slice();
+  if (c && o.indexOf(c) < 0) o.unshift(c);
+  return "<select " + attrs + " aria-label='Unità di misura'>" + (c ? "" : "<option value='' selected>" + esc(vuota || "— unità —") + "</option>")
+    + o.map(x => "<option value='" + escA(x) + "'" + (x === c ? " selected" : "") + ">" + esc(x.toLowerCase()) + "</option>").join("") + "</select>";
+}
+
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
@@ -286,7 +306,7 @@ function listaHtml(d) {
         + (ritmo ? " · di solito " + itn(ritmo.tipica) + " ogni " + itn(ritmo.intervallo) + " gg" : "") + "</span></button>";
     }).join("") + "</div>" : (U.cerca.trim() ? "<div class='fl or-vuota'>Nessun prodotto comprato nell’ultimo anno con questo testo.</div>" : ""))
     + "<div class='or-agg-r'><label>Quantità<input type='text' inputmode='decimal' id='or-aq' value='" + escA(U.agg.q) + "' placeholder='es. 10' style='width:90px'></label>"
-    + "<label>Unità<input type='text' id='or-au' value='" + escA(U.agg.unita) + "' placeholder='es. CT' maxlength='20' style='width:90px'></label>"
+    + "<label>Unità" + unitaSelect("id='or-au'", U.agg.unita, "come in fattura") + "</label>"
     + "<span class='fl' style='align-self:flex-end;padding-bottom:6px'>Si sceglie il prodotto dall’elenco; una volta aggiunto si cambia con − e +.</span></div>"
     + "<div class='or-agg-r'><button type='button' class='btn pv-mini' data-or-a='sugg'>" + (U.sugg ? "Nascondi i suggerimenti" : "💡 Cosa si compra di solito in questi giorni") + "</button></div>"
     + (sug ? suggeritiHtml(sug) : "") + "</div>"
@@ -389,7 +409,7 @@ function consegnaForm(d, o, ri) {
   }).join("");
   const extra = C.extra.map((e, j) => "<div class='or-cp or-ce'><div class='or-cp-t'><b>Merce non ordinata</b></div><div class='or-cqs'>"
     + "<label class='or-cq'>Prodotto<input type='text' data-or-ex='" + j + ":d' value='" + escA(e.d) + "' placeholder='cosa è arrivato'></label>"
-    + "<label class='or-cq'>Unità<input type='text' data-or-ex='" + j + ":u' value='" + escA(e.u) + "' maxlength='20' style='width:70px'></label>"
+    + "<label class='or-cq'>Unità" + unitaSelect("data-or-ex='" + j + ":u'", e.u) + "</label>"
     + "<label class='or-cq'>Centro<select data-or-ex='" + j + ":r'>" + centri().map(r => "<option value='" + r.id + "'" + (r.id === e.r ? " selected" : "") + ">" + esc(r.nome) + "</option>").join("") + "</select></label>"
     + "<label class='or-cq'>Quantità<input type='text' inputmode='decimal' data-or-ex='" + j + ":q' value='" + escA(e.q) + "' style='width:80px'></label>"
     + "<button type='button' class='or-x' data-or-a='cons-extra-togli' data-i='" + j + "' aria-label='Togli la riga'>✕</button></div></div>").join("");
@@ -490,6 +510,7 @@ function aggancia(root) {
       const o = d.ordini.find(x => x.id === U.cons.ordine);
       riempiRiga(o, +t.dataset.orCt, "meno", t.value); return dipingi();
     }
+    if (t.id === "or-au") { U.agg.unita = t.value; return; }
     if (U.cons && t.dataset.orEx) { const [j, f] = t.dataset.orEx.split(":"); U.cons.extra[+j][f] = f === "r" ? Number(t.value) : t.value; }
     if (U.cons && t.dataset.orCd !== undefined) U.cons.data = t.value;
   });
@@ -523,7 +544,7 @@ function azione(a, b) {
     const qtxt = b.dataset.q || U.agg.q || "1", q = numDa(qtxt);
     if (!(q > 0)) { U.msg = { ok: false, testo: "Scrivi una quantità maggiore di zero." }; return dipingi(); }
     U.agg.rep = repId;
-    return posta({ azione: "riga-aggiungi", reparto: repId, descrizione: p.descrizione, fornitore: p.fornitore, unita: U.agg.unita || p.unita || null, quantita: q })
+    return posta({ azione: "riga-aggiungi", reparto: repId, descrizione: p.descrizione, fornitore: p.fornitore, unita: unitaCan(U.agg.unita || p.unita) || null, quantita: q })
       .then(() => { U.cerca = ""; ok("Aggiunto: " + itn(q) + " " + p.descrizione + " → " + rep(repId).nome + "."); }, ko).then(dipingi);
   }
   if (a === "riga-piu" || a === "riga-meno") {
@@ -695,7 +716,7 @@ function apriCarrello(x, ancora) {
   posiziona(box, ancora);
   document.addEventListener("keydown", _escPop, true);
   document.addEventListener("mousedown", _fuoriPop, true);
-  const st = { rep: S.ui.agg.rep, forn: "", q: "1", unita: x.unita || "", nota: "", msg: "", occupato: false };
+  const st = { rep: S.ui.agg.rep, forn: "", q: "1", unita: unitaCan(x.unita), nota: "", msg: "", occupato: false };
   const disegna = () => {
     if (_pop !== box) return;
     const d = S.srv.dati, att = R.centri();
@@ -715,7 +736,7 @@ function apriCarrello(x, ancora) {
         + "</div><div class='or-pop-f'><label>Quantità<span class='or-q'><button type='button' class='or-pm' data-pop-a='meno' aria-label='Una in meno'>−</button>"
         + "<input type='text' inputmode='decimal' class='or-qi' data-pop-f='q' value='" + escA(st.q) + "' aria-label='Quantità'>"
         + "<button type='button' class='or-pm' data-pop-a='piu' aria-label='Una in più'>+</button></span></label>"
-        + "<label>Unità<input type='text' data-pop-f='unita' maxlength='20' value='" + escA(st.unita) + "' style='width:80px'></label></div>"
+        + "<label>Unità" + unitaSelect("data-pop-f='unita'", st.unita) + "</label></div>"
         + "<label class='or-pop-n'>Nota<input type='text' data-pop-f='nota' maxlength='300' value='" + escA(st.nota) + "' placeholder='facoltativa (es. «frollatura 21 giorni»)'></label>"
         + "<div class='or-az'><button type='button' class='btn or-pop-ok' data-pop-a='aggiungi'" + (st.occupato ? " disabled" : "") + ">🛒 Aggiungi al carrello</button>"
         + "<button type='button' class='btn pv-mini' data-pop-a='vai'>Vai a Ordini e consegne</button></div>"
@@ -725,7 +746,7 @@ function apriCarrello(x, ancora) {
     posiziona(box, ancora);
   };
   box.addEventListener("input", e => { const f = e.target.dataset && e.target.dataset.popF; if (f && f !== "rep" && f !== "forn") st[f] = e.target.value; });
-  box.addEventListener("change", e => { const f = e.target.dataset && e.target.dataset.popF; if (f === "rep") st.rep = Number(e.target.value); if (f === "forn") st.forn = e.target.value; });
+  box.addEventListener("change", e => { const f = e.target.dataset && e.target.dataset.popF; if (f === "rep") st.rep = Number(e.target.value); if (f === "forn") st.forn = e.target.value; if (f === "unita") st.unita = e.target.value; });
   box.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("[data-pop-a]");
     if (!b) return;

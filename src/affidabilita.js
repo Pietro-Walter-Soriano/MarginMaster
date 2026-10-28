@@ -1,0 +1,118 @@
+/* MEDUZA — Affidabilità del fornitore rispetto agli aumenti (D-195). Nessuna dipendenza, nessun DOM: gira nel browser
+   (window.MEDUZA_AFFID) e in Node (scripts/check_affidabilita.js).
+
+   Walter, 28/10: «score di affidabilità fornitore in relazione agli aumenti che effettua durante l'anno; statistiche su quali
+   prodotti subiscono più spesso variazioni e in che percentuale».
+
+   COME SI CALCOLA, E COSA NON SI DICE. Non è intelligenza artificiale: è una regola scritta qui, spiegabile a voce.
+   · Una SERIE è un prodotto di un fornitore nella stessa unità (come nel resto del programma). I suoi acquisti, in ordine di
+     data, danno i PREZZI DEL GIORNO. Fra un acquisto e il successivo il prezzo cambia o resta uguale.
+   · Una VARIAZIONE è un cambio di prezzo oltre la tolleranza (TOL_PCT, 1%: sotto è arrotondamento di fattura). Può essere
+     un RINCARO o un RIBASSO. Una serie con meno di MIN_ACQUISTI acquisti non ha un andamento e non entra nello score.
+   · Per un FORNITORE: tra le sue serie si guardano i rincari. Lo SCORE va da 0 a 100 e parte da 100:
+        − quanto spesso rincara: la quota di passaggi (acquisto → acquisto) che sono rincari, pesata sulla spesa della serie;
+        − di quanto: il rincaro medio (in %) di quei rincari, pesato allo stesso modo.
+     score = 100 − 60 × frequenza − 40 × min(1, rincaroMedio / 20%)
+     (rincarare in ogni passaggio vale −60; un rincaro medio del 20% o più vale −40). I ribassi non rialzano lo score: un
+     fornitore che tiene fermo il prezzo e un fornitore che lo cala sono entrambi «affidabili»; il ribasso si legge a parte.
+   · Sotto MIN_SERIE serie valutabili, o MIN_PASSAGGI passaggi in tutto, lo score è null («dati insufficienti»): niente cifra
+     inventata. Le bande (≥80 stabile, 55-79 da tenere d'occhio, <55 sale spesso) sono un'IPOTESI da tarare con Walter.
+   · Per i PRODOTTI: quante volte hanno cambiato prezzo, quante volte in su, di quanto in media, e quanto è salito in tutto
+     fra il primo e l'ultimo prezzo del periodo.
+   Le note di credito, gli omaggi e le righe escluse non entrano (lo decide chi chiama passando solo righe con un prezzo). */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.MEDUZA_AFFID = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+  const TOL_PCT = 1;          // sotto l'1% il prezzo «non è cambiato»: arrotondamenti di fattura
+  const MIN_ACQUISTI = 3;     // una serie con meno acquisti non ha un andamento
+  const MIN_SERIE = 3;        // serie valutabili per dare uno score a un fornitore
+  const MIN_PASSAGGI = 6;     // passaggi acquisto→acquisto in tutto
+  const PESO_FREQ = 60, PESO_ENTITA = 40, RINCARO_PIENO = 20;
+  const BANDE = [[80, "stabile"], [55, "da tenere d'occhio"], [-1, "sale spesso"]];
+
+  const r1 = v => Math.round(v * 10) / 10;
+  const banda = s => (s == null ? "dati insufficienti" : BANDE.find(b => s >= b[0])[1]);
+
+  /* i prezzi del giorno di una serie: un solo prezzo per data (la mediana fra gli acquisti dello stesso giorno), in ordine.
+     `punti` = [{ d, p, t }] con t = la spesa di quel giorno. */
+  function prezziGiorno(punti) {
+    const g = new Map();
+    for (const x of punti) { const a = g.get(x.d); if (a) a.push(x); else g.set(x.d, [x]); }
+    return [...g.keys()].sort().map(d => {
+      const a = g.get(d).slice().sort((x, y) => x.p - y.p);
+      return { d, p: a[Math.floor((a.length - 1) / 2)].p, t: a.reduce((s, x) => s + x.t, 0) };
+    });
+  }
+  /* i passaggi di una serie: [{ da, a, pc }] con pc = variazione in % fra due prezzi del giorno consecutivi */
+  function passaggi(serie) {
+    const out = [];
+    for (let i = 1; i < serie.length; i++) {
+      const pc = (serie[i].p - serie[i - 1].p) / serie[i - 1].p * 100;
+      out.push({ da: serie[i - 1].d, a: serie[i].d, pc: Math.abs(pc) < TOL_PCT ? 0 : pc });
+    }
+    return out;
+  }
+  /* righe: [{ fornitore, prodotto, unita, data, p, t }] (p = prezzo unitario, t = totale della riga). Raggruppa per serie. */
+  function serie(righe) {
+    const S = new Map();
+    for (const r of righe) {
+      if (!(r.p > 0) || !r.fornitore || !r.data) continue;
+      const k = r.fornitore + "\u0000" + r.prodotto + "\u0000" + (r.unita || "");
+      let s = S.get(k);
+      if (!s) S.set(k, s = { fornitore: r.fornitore, prodotto: r.prodotto, unita: r.unita || "", punti: [], tot: 0 });
+      s.punti.push({ d: r.data, p: r.p, t: Number(r.t) || 0 });
+      s.tot += Number(r.t) || 0;
+    }
+    return [...S.values()].map(s => {
+      const pg = prezziGiorno(s.punti), pas = passaggi(pg);
+      const su = pas.filter(x => x.pc > 0), giu = pas.filter(x => x.pc < 0);
+      return {
+        fornitore: s.fornitore, prodotto: s.prodotto, unita: s.unita, tot: s.tot, acquisti: pg.length,
+        passaggi: pas.length, rincari: su.length, ribassi: giu.length, fermi: pas.length - su.length - giu.length,
+        rincaroMedio: su.length ? su.reduce((a, x) => a + x.pc, 0) / su.length : 0,
+        ribassoMedio: giu.length ? giu.reduce((a, x) => a + x.pc, 0) / giu.length : 0,
+        primo: pg[0] ? pg[0].p : null, ultimo: pg.length ? pg[pg.length - 1].p : null,
+        totale: pg.length > 1 ? (pg[pg.length - 1].p - pg[0].p) / pg[0].p * 100 : 0,
+        da: pg[0] ? pg[0].d : null, a: pg.length ? pg[pg.length - 1].d : null,
+        valutabile: pg.length >= MIN_ACQUISTI,
+      };
+    });
+  }
+  /* lo score di un fornitore dalle sue serie (già calcolate da `serie`) */
+  function score(serieFornitore) {
+    const v = serieFornitore.filter(s => s.valutabile && s.passaggi > 0);
+    const pas = v.reduce((a, s) => a + s.passaggi, 0);
+    if (v.length < MIN_SERIE || pas < MIN_PASSAGGI) return { score: null, banda: banda(null), serie: v.length, passaggi: pas };
+    let pesoTot = 0, freq = 0, ent = 0, nRinc = 0;
+    for (const s of v) {
+      const w = Math.max(s.tot, 0.01);
+      pesoTot += w;
+      freq += w * (s.rincari / s.passaggi);
+      ent += w * s.rincaroMedio;
+      nRinc += s.rincari;
+    }
+    const f = freq / pesoTot, e = ent / pesoTot;
+    const sc = Math.max(0, Math.min(100, 100 - PESO_FREQ * f - PESO_ENTITA * Math.min(1, e / RINCARO_PIENO)));
+    return { score: Math.round(sc), banda: banda(sc), serie: v.length, passaggi: pas, rincari: nRinc,
+      frequenza: r1(f * 100), rincaroMedio: r1(e) };
+  }
+  /* tutti i fornitori: [{ fornitore, ...score, spesa, serie: [...] }], dal più basso (i più preoccupanti prima); i senza score in coda */
+  function perFornitore(righe) {
+    const S = serie(righe), per = new Map();
+    for (const s of S) { const a = per.get(s.fornitore); if (a) a.push(s); else per.set(s.fornitore, [s]); }
+    const out = [...per.entries()].map(([fornitore, ss]) => Object.assign({ fornitore, spesa: ss.reduce((a, s) => a + s.tot, 0), prodotti: ss }, score(ss)));
+    return out.sort((a, b) => (a.score == null) - (b.score == null) || (a.score || 0) - (b.score || 0) || b.spesa - a.spesa);
+  }
+  /* i prodotti che cambiano più spesso prezzo: dalle serie valutabili, per numero di cambi e poi per rincaro medio */
+  function prodottiInstabili(righe, soloRincari) {
+    return serie(righe).filter(s => s.valutabile && s.passaggi > 0).map(s => Object.assign({}, s, {
+      cambi: s.rincari + s.ribassi, quotaCambi: r1((s.rincari + s.ribassi) / s.passaggi * 100),
+    })).filter(s => s.cambi > 0 && (!soloRincari || s.rincari > 0))
+      .sort((a, b) => b.cambi - a.cambi || b.rincaroMedio - a.rincaroMedio || b.tot - a.tot);
+  }
+  return { TOL_PCT, MIN_ACQUISTI, MIN_SERIE, MIN_PASSAGGI, PESO_FREQ, PESO_ENTITA, RINCARO_PIENO, BANDE, banda,
+    prezziGiorno, passaggi, serie, score, perFornitore, prodottiInstabili };
+});

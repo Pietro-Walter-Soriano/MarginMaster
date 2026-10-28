@@ -233,6 +233,28 @@ async function provaVista() {
   ok(D.querySelectorAll("#fo-body table tbody tr").length >= pg.gruppi.length, "la tabella ha una riga per gruppo");
   ok(pg.gruppi.every(g => g.principale && g.altre.every(a => a.u !== g.principale.u)), "ogni gruppo ha una sola unità principale; le altre unità stanno a parte, mai sommate");
 
+  /* affidabilita' e aumenti (D-195): la sezione si apre e calcola dalle stesse fatture */
+  const aff = D.querySelector("#fo-aff");
+  ok(!!aff && !aff.open && !D.querySelector("#fo-aff-q"), "«Affidabilità e aumenti»: sezione chiusa di partenza, niente calcolo finché non si apre");
+  aff.open = true; aff.dispatchEvent(new w.Event("toggle"));
+  await att(60);
+  const W = F._aff();
+  ok(W.righe.length > 100 && /^\d{4}-\d{2}-\d{2}$/.test(W.da) && W.da <= W.a, "le righe dell'analisi sono gli ultimi 12 mesi, con un prezzo vero (" + W.righe.length + " righe, dal " + W.da + ")");
+  ok(!!D.querySelector("#fo-aff-q") && D.querySelectorAll("#fo-aff table").length === 2, "aperta: la ricerca e due tabelle (fornitori, prodotti)");
+  const righeF = [...D.querySelectorAll("#fo-aff table")[0].querySelectorAll("tbody tr")];
+  ok(righeF.length >= 1 && righeF.length <= 15, "i fornitori sono 15 alla volta (" + righeF.length + ")");
+  const pun = righeF.map(tr => tr.cells[1].textContent.trim()).filter(t => /\d/.test(t)).map(t => parseInt(t, 10));
+  ok(pun.every((v, i) => !i || pun[i - 1] <= v), "dal punteggio più basso al più alto: " + pun.slice(0, 8).join(", "));
+  ok(righeF.every(tr => /stabile|tenere d|sale spesso|insufficienti/.test(tr.cells[2].textContent)), "ogni fornitore ha un giudizio scritto, non solo un colore");
+  const ps = D.querySelectorAll("#fo-aff table")[1].querySelectorAll("tbody tr");
+  ok(ps.length >= 1 && /\d+ su \d+ acquisti/.test(ps[0].cells[1].textContent), "i prodotti dicono quanti cambi su quanti acquisti");
+  const solo = D.querySelector("#fo-solo-rinc");
+  solo.checked = false; solo.dispatchEvent(new w.Event("change", { bubbles: true })); await att(40);
+  ok(D.querySelectorAll("#fo-aff table")[1].querySelectorAll("tbody tr").length >= ps.length, "togliendo «solo saliti» compaiono anche quelli che sono solo scesi");
+  D.querySelector("#fo-aff-q").value = "zzzzzz"; D.querySelector("#fo-aff-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(40);
+  ok(/Nessun fornitore corrisponde/.test(D.querySelector("#fo-aff").textContent), "una ricerca senza risultati lo dice");
+  D.querySelector("#fo-aff-q").value = ""; D.querySelector("#fo-aff-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(40);
+
   /* anagrafica */
   D.querySelector("[data-fo-sez='anagrafica']").click(); await att(30);
   ok(!!D.querySelector("#fo-iban") && !D.querySelector("#fo-iban").disabled, "anagrafica: il campo IBAN c'è ed è modificabile");
