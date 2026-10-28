@@ -906,4 +906,74 @@ CREATE TABLE IF NOT EXISTS consegna_riga (
 );
 CREATE INDEX IF NOT EXISTS consegna_riga_consegna_idx ON consegna_riga (tenant_id, consegna_id);
 
+-- La scadenza scritta dalla scheda fornitore (D-193) non va riscritta dal notturno con quella dell'XML: questo segno la protegge.
+ALTER TABLE fattura ADD COLUMN IF NOT EXISTS scadenza_concordata boolean NOT NULL DEFAULT false;
+
+-- SCHEDA FORNITORE (D-193): anagrafica, dati bancari, termine di pagamento concordato, documenti e obiettivi di acquisto. Una riga per
+-- fornitore, con `chiave` = il nome normalizzato (maiuscole, punti, forma societaria e accenti non contano: stessa regola dei numeri
+-- WhatsApp, D-191) e `fornitore` = come si e' scritto. DATI SENSIBILI (IBAN, contratti): li legge e li scrive solo il livello 1
+-- («accessi»), ogni scrittura ha la sua riga di audit nella stessa transazione. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS fornitore_scheda (
+  tenant_id      text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  chiave         text        NOT NULL,
+  fornitore      text        NOT NULL,
+  piva           text,
+  cf             text,
+  indirizzo      text,
+  telefono       text,
+  email          text,
+  pec            text,
+  sito           text,
+  referente      text,
+  referente_tel  text,
+  note           text,
+  iban           text,
+  banca          text,
+  intestatario   text,
+  bic            text,
+  pag_giorni     integer CHECK (pag_giorni IS NULL OR (pag_giorni BETWEEN 0 AND 365)),
+  pag_fine_mese  boolean     NOT NULL DEFAULT false,
+  pag_sempre     boolean     NOT NULL DEFAULT false,   -- true = vale anche dove la fattura ha gia' una scadenza
+  pag_nota       text,
+  chi            text,
+  quando         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, chiave)
+);
+
+-- I documenti del fornitore (contratti, listini): il file sta qui, come bytea (tetto 3 MB, lo fa rispettare l'API).
+CREATE TABLE IF NOT EXISTS fornitore_documento (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id         bigserial   NOT NULL,
+  chiave     text        NOT NULL,
+  nome       text        NOT NULL,
+  tipo       text        NOT NULL DEFAULT 'altro' CHECK (tipo IN ('contratto', 'listino', 'altro')),
+  mime       text        NOT NULL,
+  dimensione integer     NOT NULL,
+  scade      date,
+  contenuto  bytea       NOT NULL,
+  chi        text,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS fornitore_documento_forn_idx ON fornitore_documento (tenant_id, chiave);
+
+-- Obiettivi di acquisto: «500 bottiglie di rosso entro dicembre», «30.000 € di spesa nell'anno». Il monitoraggio e' sulle fatture.
+CREATE TABLE IF NOT EXISTS fornitore_obiettivo (
+  tenant_id   text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          bigserial     NOT NULL,
+  chiave      text          NOT NULL,
+  descrizione text          NOT NULL,
+  grandezza   text          NOT NULL CHECK (grandezza IN ('quantita', 'spesa')),
+  unita       text,
+  gruppo      text,
+  valore      numeric(14,2) NOT NULL CHECK (valore > 0),
+  da          date          NOT NULL,
+  a           date          NOT NULL,
+  chi         text,
+  quando      timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  CHECK (a >= da)
+);
+CREATE INDEX IF NOT EXISTS fornitore_obiettivo_forn_idx ON fornitore_obiettivo (tenant_id, chiave);
+
 COMMIT;

@@ -486,7 +486,7 @@ const NOMI_ENT = {
   benchmark_scelto: "Prodotto scelto come benchmark",
   reparto: "Centro di ricavo", reparto_regola: "Divisione di una categoria tra i centri",
   reparto_articolo: "Divisione di un prodotto tra i centri", reparto_budget: "Budget di un centro",
-  lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore",
+  lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",

@@ -163,15 +163,15 @@ w.addEventListener("load", async () => {
   const bic = riga("BICCHIERE PET 400CC");
   if (bic) {
     const c = celle(bic);
-    ok(/^0,390 €/.test(c[2]) && /valore più basso · il tuo minimo/.test(c[2]), "bicchieri: benchmark 0,390, il loro minimo, non il 200 cc a 0,05 (" + c[2] + ")");
+    ok(/^0,39 €/.test(c[2]) && /valore più basso · il tuo minimo/.test(c[2]), "bicchieri: benchmark 0,39, il loro minimo, non il 200 cc a 0,05 (" + c[2] + ")");
     const fm = bic.cells[3].querySelector("a[data-bn-fatt]");
-    ok(/^0,540 € 📄\+38,5%$/.test(c[3]) && !/\d\d\/\d\d\/\d{4}/.test(c[3]) && fm && /\d\d\/\d\d\/\d{4}/.test(fm.title),
-      "massimo REALE del periodo: 0,540, il 📄 della fattura accanto e +38,5% sotto; la data solo nel tooltip del 📄 (D-131) (" + c[3] + ")");
+    ok(/^0,54 € 📄\+38,5%$/.test(c[3]) && !/\d\d\/\d\d\/\d{4}/.test(c[3]) && fm && /\d\d\/\d\d\/\d{4}/.test(fm.title),
+      "massimo REALE del periodo: 0,54, il 📄 della fattura accanto e +38,5% sotto; la data solo nel tooltip del 📄 (D-131) (" + c[3] + ")");
     ok(bic.cells[3].querySelector("div.p.sm") && /\+38,5%/.test(bic.cells[3].querySelector("div.p.sm").textContent), "la percentuale sta sotto l'euro, su una riga sua");
     const mn = bic.cells[2].querySelector("[data-bn-min]");
     ok(mn && bic.cells[2].querySelector("a[data-bn-fatt]"), "il valore più basso: chi l'ha fatturato è cliccabile (scheda dell'articolo) e ha il suo 📄");
     ok(!!bic.cells[3].querySelector("a[data-bn-fatt]"), "e la fattura di quel prezzo a un clic");
-    ok(/0,540 €.*\+38,5%/.test(c[4]), "ultimo 0,540, +38,5% sul benchmark (" + c[4] + ")");
+    ok(/0,54 €.*\+38,5%/.test(c[4]), "ultimo 0,54, +38,5% sul benchmark (" + c[4] + ")");
     ok(/^\+150\D/.test(c[8]), "costo extra +150 € ((0,54−0,39)×1000): " + c[8]);
   } else ok(false, "i bicchieri di Cartaria Leuci ci sono");
   ok(!bic || !bic.querySelector("input"), "nessun campo da riempire nella riga: il massimo non si scrive a mano");
@@ -180,8 +180,8 @@ w.addEventListener("load", async () => {
     "anche il bicchiere da 200 cc pagato sempre uguale ha il suo benchmark: «= benchmark», costo extra 0 (" + (b200 && celle(b200)[8]) + ")");
   /* 3. prezzo anomalo: una riga come le altre */
   const tv = riga("TOVAGLIOLO 33X33");
-  ok(tv && /\+2\.?900,0%/.test(celle(tv)[4]) && /^0,600 € 📄?\+2\.?900,0%/.test(celle(tv)[3]) && !/da verificare/.test(sez().textContent),
-    "0,02 -> 0,60 (+2900%): una riga come le altre, il massimo è 0,600 (" + (tv && celle(tv)[3]) + ")");
+  ok(tv && /\+2\.?900,0%/.test(celle(tv)[4]) && /^0,60 € 📄?\+2\.?900,0%/.test(celle(tv)[3]) && !/da verificare/.test(sez().textContent),
+    "0,02 -> 0,60 (+2900%): una riga come le altre, il massimo è 0,60 (" + (tv && celle(tv)[3]) + ")");
   /* «Mostra tutti» della micro-categoria */
   mat.querySelector("[data-bn-tutte]").click();
   ok(righe().length === 163 && !mat.querySelector("[data-bn-tutte]"), "«Mostra tutti i 160 prodotti» disegna tutte le posate");
@@ -197,10 +197,10 @@ w.addEventListener("load", async () => {
   const pb = riga("POLPO VERACE SENEGAL T5");
   if (pb) {
     const c = celle(pb);
-    ok(/^9,000 €/.test(c[2]) && /MARE NOSTRO SRL/.test(c[2]), "polpo T5: benchmark 9,000 di MARE NOSTRO, il più basso del Senegal (" + c[2] + ")");
+    ok(/^9,00 €/.test(c[2]) && /MARE NOSTRO SRL/.test(c[2]), "polpo T5: benchmark 9,00 di MARE NOSTRO, il più basso del Senegal (" + c[2] + ")");
     ok(/Polpo › Senegal · 2 fornitori/.test(c[0]), "dice con cosa si confronta: «📍 Polpo › Senegal · 2 fornitori»");
-    ok(/^11,500 € 📄?\+27,8%/.test(c[3]) && /\+27,8%/.test(c[4]) && /^\+90\D/.test(c[8]),
-      "massimo 11,500 (+27,8%), ultimo +27,8%; costo extra (11−9)×20 + (11,5−9)×20 = +90 €: " + c[8]);
+    ok(/^11,50 € 📄?\+27,8%/.test(c[3]) && /\+27,8%/.test(c[4]) && /^\+90\D/.test(c[8]),
+      "massimo 11,50 (+27,8%), ultimo +27,8%; costo extra (11−9)×20 + (11,5−9)×20 = +90 €: " + c[8]);
   } else ok(false, "il polpo del Senegal più caro c'è");
   const p6 = riga("POLPO SENEGAL T6 IQF");
   ok(p6 && /il tuo minimo/.test(celle(p6)[2]) && /= benchmark/.test(celle(p6)[4]), "il polpo che fa da benchmark c'è anche lui, al suo prezzo");
@@ -208,27 +208,27 @@ w.addEventListener("load", async () => {
     && [...sez().querySelectorAll("tr.bn-sub")].some(tr => /Molluschi cefalopodi\s*sottocategoria/.test(tx(tr))),
     "Senegal e Mauritania sono due micro-categorie distinte, sotto la sottocategoria «Molluschi cefalopodi»");
   const pm = riga("POLPO MAURITANIA T6");
-  ok(pm && /^7,000 €/.test(celle(pm)[2]) && /il tuo minimo/.test(celle(pm)[2]),
+  ok(pm && /^7,00 €/.test(celle(pm)[2]) && /il tuo minimo/.test(celle(pm)[2]),
     "la Mauritania (7,00) ha il suo benchmark e non abbassa quello del Senegal");
   const ed = riga("POLPO EL DIABLO");
-  ok(ed && /^12,000 €/.test(celle(ed)[2]) && !/Senegal/.test(celle(ed)[0]), "zona non riconosciuta: si confronta solo con se stesso");
+  ok(ed && /^12,00 €/.test(celle(ed)[2]) && !/Senegal/.test(celle(ed)[0]), "zona non riconosciuta: si confronta solo con se stesso");
 
   /* 5. benchmark a mano nella stessa sezione: vince, e il valore piu' basso resta scritto */
   await apri("Carne");
   const pr = riga("PROSCIUTTO CRUDO PARMA 18 MESI");
-  ok(pr && /^15,000 € a mano/.test(celle(pr)[2]) && /valore più basso 9,800 € · SALUMI DEL SUD/.test(celle(pr)[2]),
-    "Parma: benchmark 15,000 «a mano», e accanto il valore più basso 9,800 di SALUMI DEL SUD (" + (pr && celle(pr)[2]) + ")");
+  ok(pr && /^15,00 € a mano/.test(celle(pr)[2]) && /valore più basso 9,80 € · SALUMI DEL SUD/.test(celle(pr)[2]),
+    "Parma: benchmark 15,00 «a mano», e accanto il valore più basso 9,80 di SALUMI DEL SUD (" + (pr && celle(pr)[2]) + ")");
   ok(pr && /\+9,3%/.test(celle(pr)[4]) && /^\+11\D/.test(celle(pr)[8]), "16,40 = +9,3% sul benchmark a mano, costo extra +11,20 € ((16,40−15)×8)");
   ok(pr && pr.classList.contains("bn-man") && /1 a mano/.test(tx(cat("Carne").querySelector(".bn-cat-m"))),
     "la riga a mano si distingue, e la testata della categoria la conta");
   const cr = riga("CRUDO NAZIONALE S/O");
-  ok(cr && /^9,800 €/.test(celle(cr)[2]) && !/a mano/.test(celle(cr)[2]), "il crudo nazionale resta sul valore più basso");
+  ok(cr && /^9,80 €/.test(celle(cr)[2]) && !/a mano/.test(celle(cr)[2]), "il crudo nazionale resta sul valore più basso");
   await apri("Bevande");
   const gh = riga("GIN HENDRICKS CL70");
-  ok(gh && /^28,000 € a mano/.test(celle(gh)[2]) && /^\+12\D/.test(celle(gh)[8]),
+  ok(gh && /^28,00 € a mano/.test(celle(gh)[2]) && /^\+12\D/.test(celle(gh)[8]),
     "il gin comprato una volta, salvato con l'unità in minuscolo («pz»): benchmark a mano 28, +12,00 € ((30−28)×6)");
   const gb = riga("GIN BEEFEATER LT1", "ALTRE BEVANDE");
-  ok(gb && /^12,000 €/.test(celle(gb)[2]) && /BEVANDE SPA/.test(celle(gb)[2]) && /stesso articolo da 2 fornitori/.test(celle(gb)[0]),
+  ok(gb && /^12,00 €/.test(celle(gb)[2]) && /BEVANDE SPA/.test(celle(gb)[2]) && /stesso articolo da 2 fornitori/.test(celle(gb)[0]),
     "lo stesso gin da due fornitori si confronta: 14,00 contro 12,00 di BEVANDE SPA");
   ok(/senza acquisti nel periodo scelto/.test(sez().textContent) && /ARTICOLO MAI COMPRATO/.test(sez().textContent),
     "il benchmark a mano senza acquisti nel periodo è elencato, non sparisce");
@@ -240,7 +240,7 @@ w.addEventListener("load", async () => {
   const scrivi = v => { q.value = v; q.dispatchEvent(new w.Event("input")); };
   scrivi("orata");
   const ora = riga("ORATA FRESCA 400/600");
-  ok(ora && /^11,200 € a mano/.test(celle(ora)[2]) && /^\+2\D/.test(celle(ora)[8]) && /in più \+6,00 € · in meno −4,00 €/.test(celle(ora)[8]),
+  ok(ora && /^11,20 € a mano/.test(celle(ora)[2]) && /^\+2\D/.test(celle(ora)[8]) && /in più \+6,00 € · in meno −4,00 €/.test(celle(ora)[8]),
     "orata contro 11,20: saldo +2,00 €, in più +6,00 € ((11,50−11,20)×20), in meno −4,00 € ((11−11,20)×20) (" + (ora && celle(ora)[8]) + ")");
   const dTot = () => tx(sez().querySelector("[data-diff-tot]"));
   ok(/per la ricerca \(1 prodotto\): pagato in più del benchmark \+6,00 € · in meno −4,00 € · saldo \+2,00 € su 450,00 €/.test(dTot()),
@@ -363,10 +363,12 @@ w.addEventListener("load", async () => {
     D.querySelector("#per button[data-k='" + k + "']").click();
     await pausa(20);
     const f = await bnFritti();
-    ok(/^1,500 €/.test(f.st) && /SURGELATI ALFA/.test(f.st) && /Patate fritte · 2 fornitori/.test(f.stG),
-      "periodo " + k + " gg: le patate steakhouse hanno per benchmark 1,500 di 200 giorni fa, non 0,90 di 400 giorni fa (" + f.st + ")");
-    ok(/^4,000 €/.test(f.cq) && /il tuo minimo/.test(f.cq),
-      "periodo " + k + " gg: le crocchè hanno il loro benchmark 4,000, non le patate fritte (" + f.cq + ")");
+    /* 28/10: con più fornitori il benchmark è il più basso degli ULTIMI 6 MESI. L'1,50 di 200 giorni fa (ALFA) è fuori finestra,
+       e lo 0,90 di 400 giorni fa fuori anche dai 12 mesi: resta il 2,00 di BETA. */
+    ok(/^2,00 €/.test(f.st) && /SURGELATI BETA/.test(f.st) && /Patate fritte · 2 fornitori/.test(f.stG),
+      "periodo " + k + " gg: le patate steakhouse hanno per benchmark 2,00 (BETA, ultimi 6 mesi), non 1,50 di 200 giorni fa né 0,90 di 400 (" + f.st + ")");
+    ok(/^4,00 €/.test(f.cq) && /il tuo minimo/.test(f.cq),
+      "periodo " + k + " gg: le crocchè hanno il loro benchmark 4,00, non le patate fritte (" + f.cq + ")");
   }
   D.querySelector("#per button[data-k='90']").click();
 

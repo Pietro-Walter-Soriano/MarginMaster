@@ -254,8 +254,8 @@ async function provaVista() {
   ok(/%/.test(txt($$(".ft-k")[0].querySelector(".ft-pf"))), "«Ricevute» mostra la percentuale sul fatturato (o n/d) (" + txt($$(".ft-k")[0]) + ")");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/15\/10\/2024 – 15\/10\/2025/.test(t) && /▲ \+286,9%/.test(t) && /250,00 €/.test(t) && /1 fattura$/.test(t) && !/717,19/.test(t),
-      "12 mesi: 967,19 contro 250,00 dell'anno prima: ▲ +286,9% sotto il totale dell'anno prima, niente differenza in euro (" + t + ")");
+    ok(/15\/10\/2024 – 15\/10\/2025/.test(t) && /▼ −74,2%/.test(t) && /250,00 €/.test(t) && /1 fattura$/.test(t) && !/717,19/.test(t),
+      "12 mesi: 250,00 dell'anno prima contro 967,19 del periodo: ▼ −74,2% (la percentuale è del dato del riquadro, 28/10), niente differenza in euro (" + t + ")");
     ok(/717,19/.test($(".ft-var").title.replace(/\u00a0/g, " ")), "la differenza in euro sta nel tooltip");
   }
   const css0 = fs.readFileSync(path.join(__dirname, "..", "src", "cruscotto.html"), "utf8");
@@ -274,8 +274,8 @@ async function provaVista() {
   ok(/−22,00|-22,00/.test(txt(nc)) && /NC/.test(txt(nc)) && /Da compensare/.test(txt(nc)), "la nota di credito: importo col meno, NC, «da compensare»");
   const a1 = righe().find(tr => /FT\/12/.test(txt(tr)));
   const apri = a1.querySelector("a.ft-forn[href*='/api/fattura?sdi=A1']");
-  ok(apri && apri.target === "_blank" && /noopener/.test(apri.rel) && txt(apri) === "PESCHERIA ROSSI SRL" && a1.querySelector("a.ft-xml[href$='formato=xml']"),
-    "il nome del fornitore apre la fattura dall'XML in una scheda nuova, e c'e' lo scarico dell'XML");
+  ok(apri && apri.target === "_blank" && /noopener/.test(apri.rel) && txt(apri) === "PESCHERIA ROSSI SRL" && !a1.querySelector("a.ft-xml"),
+    "il nome del fornitore apre la fattura dall'XML in una scheda nuova, il pulsante «⬇ XML» non c'è più (28/10)");
   ok(!/Apri/.test(txt($("#ft-lista tbody"))), "nessun «📄 Apri» nelle righe");
   ok(/📎 2/.test(txt(a1)) && /ricevuta 01\/10\/2026/.test(txt(a1)), "allegati e data di ricezione");
   /* D-168: la P.IVA e il numero di righe non sono piu' nella tabella (la P.IVA si cerca ancora e sta nel CSV) */
@@ -290,7 +290,7 @@ async function provaVista() {
     "hanno la classe ft-pagata esattamente le righe con la pillola «Pagata»");
   const a3 = righe().find(tr => /P-3/.test(txt(tr)));
 
-  ok(/XML in arrivo/.test(txt(a3)) && !a3.querySelector("a[href*='/api/fattura']") && /STUDIO BIANCHI/.test(txt(a3.querySelector(".ft-forn"))) && /ritenuta 152,00/.test(txt(a3)), "XML non ancora caricato: niente link; la ritenuta si vede");
+  ok(!/XML in arrivo/.test(txt(a3)) && !a3.querySelector("a[href*='/api/fattura']") && /STUDIO BIANCHI/.test(txt(a3.querySelector(".ft-forn"))) && /ritenuta 152,00/.test(txt(a3)), "XML non ancora caricato: niente link; la ritenuta si vede");
 
   /* ricerca */
   scrivi($("#ft-q"), "polpo");
@@ -330,17 +330,17 @@ async function provaVista() {
   ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/Ricevute 01\/09\/2025 – 30\/09\/2025/.test(t) && /▼ −51,2%/.test(t) && /250,00 €/.test(t),
-      "periodo 01/09 – 30/09/2026: confronto con 01/09 – 30/09/2025, 122 contro 250 = ▼ −51,2% (" + t + ")");
+    ok(/Ricevute 01\/09\/2025 – 30\/09\/2025/.test(t) && /▲ \+104,9%/.test(t) && /250,00 €/.test(t),
+      "periodo 01/09 – 30/09/2026: confronto con 01/09 – 30/09/2025, 250 contro 122 = ▲ +104,9% (" + t + ")");
   }
   /* D-174: la variazione e' sullo stesso arco dell'anno prima. 01/09–15/10/2026: Ricevute = 122 - 22 + 54,90 = 154,90;
      01/09–15/10/2025 contiene la sola 25/77 (250,00): variazione -95,10 (-38,0%). */
   periodoAlto("2026-09-01", "2026-10-15");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/▼ −38,0%/.test(t) && /95,10/.test($(".ft-var").title.replace(/\u00a0/g, " ")), "variazione: 154,90 contro 250,00 = ▼ −38,0% (differenza −95,10 € nel tooltip) (" + t + ")");
+    ok(/▲ \+61,4%/.test(t) && /95,10/.test($(".ft-var").title.replace(/\u00a0/g, " ")), "variazione: 250,00 contro 154,90 = ▲ +61,4% (differenza +95,10 € nel tooltip) (" + t + ")");
     ok(/250,00 €/.test(t) && /Ricevute 01\/09\/2025 – 15\/10\/2025/.test(t) && /1 fattura$/.test(t), "dice il totale dell'anno prima, le sue date e le sue fatture (" + t + ")");
-    ok($(".ft-var .ft-var-d").classList.contains("up"), "spesa in calo = verde");
+    ok($(".ft-var .ft-var-d").classList.contains("dn"), "l'anno prima sta sopra il periodo: ▲ in rosso (il numero è del riquadro)");
   }
   $("#per button[data-k='180']").click();
   ok(/Ricevute 15\/04\/2025 – 15\/10\/2025/.test(txt($(".ft-var"))), "preset semestre: le stesse date un anno prima (" + txt($(".ft-var")) + ")");

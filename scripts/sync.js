@@ -259,7 +259,7 @@ const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(
          e_nota_credito=EXCLUDED.e_nota_credito, netto_a_pagare=EXCLUDED.netto_a_pagare,
          importo_totale=EXCLUDED.importo_totale, ritenuta=EXCLUDED.ritenuta,
          cessionario_nome=EXCLUDED.cessionario_nome, causale=EXCLUDED.causale,
-         scadenza=EXCLUDED.scadenza, agg=now()`, par);
+         scadenza=CASE WHEN fattura.scadenza_concordata THEN fattura.scadenza ELSE EXCLUDED.scadenza END, agg=now()`, par);
     if (valide.length > LOTTO_F)
       process.stdout.write(`\r  fatture ${Math.min(i + LOTTO_F, valide.length)}/${valide.length}`);
   }

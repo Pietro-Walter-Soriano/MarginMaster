@@ -181,8 +181,8 @@ w.addEventListener("load", async () => {
   /* i benchmark scritti a mano sono nella stessa sezione (D-113), anche su prodotti comprati una
      volta sola e sempre allo stesso prezzo (olio, vino) */
   scrivi("al-bench", "oleificio");
-  ok(visB().length === 1 && /OLIO PROVA/.test(nomiB()[0]) && /8,000 €\s*a mano/.test(tx(visB()[0].cells[2])),
-    "benchmark a mano: «oleificio» trova l'olio, col suo benchmark 8,000 € «a mano»");
+  ok(visB().length === 1 && /OLIO PROVA/.test(nomiB()[0]) && /8,00 €\s*a mano/.test(tx(visB()[0].cells[2])),
+    "benchmark a mano: «oleificio» trova l'olio, col suo benchmark 8,00 € «a mano»");
   scrivi("al-bench", "");
   const vino = () => visB().find(el => /VINO PROVA/.test(el.textContent));
   ok(scegliNodo("bevande", "Bevande", "Categoria") && visB().length > 1 && visB().every(el => el.dataset.fc === "Bevande")

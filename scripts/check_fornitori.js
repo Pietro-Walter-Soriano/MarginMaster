@@ -96,7 +96,7 @@ w.addEventListener("load", () => {
   q.value = "mele golden"; q.dispatchEvent(new w.Event("input"));
   const tr = D.querySelector("#al-bench tbody tr[data-fq]");
   const t = i => tr ? tr.cells[i].textContent.replace(/\s+/g, " ").trim() : "";
-  ok(tr && t(1) === "ORTOFRUTTA DI PROVA S.R.L." && /^2,000 € a mano/.test(t(2)),
+  ok(tr && t(1) === "ORTOFRUTTA DI PROVA S.R.L." && /^2,00 € a mano/.test(t(2)),
     "il benchmark salvato su «Ortofrutta di Prova srl» si ritrova sul fornitore accorpato «ORTOFRUTTA DI PROVA S.R.L.» (" + t(2) + ")");
   ok(tr && /1 su 2/.test(t(6)) && /in più \+2,00 € · in meno −5,00 €/.test(t(8)),
     "e conta le forniture sopra il benchmark come prima: 1 su 2, +2,00 / −5,00 € (" + t(8) + ")");

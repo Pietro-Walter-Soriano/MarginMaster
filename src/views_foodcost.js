@@ -1567,6 +1567,9 @@ function scegli(x) {
   if (per != null && ed.righe[per]) {
     const vecchia = ed.righe[per];
     /* sostituendo un prodotto la quantita' resta solo se l'unita' e' la stessa: 100 g d'olio non diventano 100 ml di altro */
+    /* …o se e' della stessa famiglia del nuovo prezzo (g o kg al kg; ml, cl o lt al litro): la riga del foglio in «100 g» tiene i suoi
+       100 g anche se l'unita' proposta da sola ora e' il kg (28/10) */
+    if (vecchia.u && vecchia.u !== nuova.u && fattoreQ(vecchia.u, nuova.um || "KG") != null && famU(vecchia.u) === famU(nuova.u)) nuova.u = vecchia.u;
     nuova.q = vecchia.u === nuova.u ? vecchia.q : ""; nuova.scarto = vecchia.scarto;
     if (vecchia.nome && x.tipo === "acq") nuova.nome = vecchia.nome;
     ed.righe[per] = nuova;

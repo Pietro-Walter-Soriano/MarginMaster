@@ -40,8 +40,9 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(30, "MARE NOSTRO SRL", "POLPO SENEGAL T6 IQF", ...PES, "KG", 9, 20, { gruppo: "Polpo", zona: "Senegal" });
   compra(10, "PESCA BLU SPA", "POLPO VERACE SENEGAL T5", ...PES, "KG", 11, 20, { gruppo: "Polpo", zona: "Senegal" });
   compra(2, "PESCA BLU SPA", "POLPO VERACE SENEGAL T5", ...PES, "KG", 11.5, 20, { gruppo: "Polpo", zona: "Senegal" });
-  /* il minimo dei 12 mesi e' di 200 giorni fa (fuori dal trimestre): il prodotto che fa da benchmark non si e' comprato nel periodo */
-  compra(200, "SURGELATI ALFA", "PATATE FRITTE 9X9", ...FRI, "KG", 1.5, 50, { gruppo: "Patate fritte" });
+  /* il minimo e' di 100 giorni fa (fuori dal trimestre, dentro i 6 mesi con cui si misura un prodotto di piu' fornitori, 28/10): il
+     prodotto che fa da benchmark non si e' comprato nel periodo */
+  compra(100, "SURGELATI ALFA", "PATATE FRITTE 9X9", ...FRI, "KG", 1.5, 50, { gruppo: "Patate fritte" });
   compra(5, "SURGELATI BETA", "PATATE STEAKHOUSE", ...FRI, "KG", 2, 50, { gruppo: "Patate fritte" });
   /* unita' mancante: una nella scheda (mele), una per l'elenco (pere) */
   compra(10, "PROVA UNITA SRL", "MELE GOLDEN", "Ortofrutta", "Frutta", "N/D", 2, 20);
@@ -159,7 +160,7 @@ w.addEventListener("load", async () => {
   apriCatena(gp);
   const bb = gp.querySelector(".rb-bg [data-rb-min]");
   ok(bb && /PATATE FRITTE 9X9/.test(txt(bb)) && /1,500/.test(txt(gp.querySelector(".rb-bg"))),
-    "il benchmark del gruppo è delle patate 9x9, 200 giorni fa: fuori dal trimestre, dentro i 12 mesi");
+    "il benchmark del gruppo è delle patate 9x9, 100 giorni fa: fuori dal trimestre, dentro i 6 mesi");
   bb.click();
   await dopo(30);
   sch = scheda();

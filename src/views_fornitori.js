@@ -1,0 +1,381 @@
+/* MEDUZA — Fornitori (D-193): la scheda di ogni fornitore.
+ *
+ * Walter, 28/10: «una scheda/anagrafica fornitore con tutti i dati anagrafici, dati bancari, documentazione contrattuale, obiettivi
+ * da raggiungere in quantità e relativo monitoraggio rispetto all'acquistato, scadenze concordate che aggiornano le fatture. E per
+ * fornitore un raggruppamento per gruppi di acquisto (Ingrosso Napoletano: quante bottiglie di rosso, rosato, bianco…), anche con
+ * un grafico a torta o a colonne.»
+ *
+ * DUE FONTI. Gli acquisti per gruppo e il monitoraggio degli obiettivi si calcolano dalle righe delle fatture già nel browser
+ * (le stesse del resto del cruscotto, stesso periodo scelto in alto). Anagrafica, banca, contratti, obiettivi e termine di pagamento
+ * stanno su /api/fornitori, che è SOLO del livello 1 (IBAN e contratti non viaggiano in nessun altro payload).
+ *
+ * Le quantità non si sommano mai fra unità diverse (10 KG e 2 CT non fanno 12): ogni gruppo mostra la sua unità principale, quella
+ * con più spesa, e dice se ne ha altre.
+ */
+(function () {
+"use strict";
+const M = window.MEDUZA;
+const V = window.VIEWS = window.VIEWS || {};
+const { esc, escA } = M;
+const API = "/api/fornitori";
+const el = id => document.getElementById(id);
+const TORTA_MAX = 7;
+
+const S = {
+  srv: { dati: null, errore: null, caricando: false },
+  ui: { forn: null, cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
+};
+
+const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const chiaveForn = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase()
+  .replace(/\./g, "").replace(/\b(SRLS|SRL|SAS|SNC|SPA|SAPA)\b/g, " ").replace(/[^A-Z0-9]/g, "");
+const numIT = (n, d) => M.nfmt(n, 0, d == null ? 1 : d);
+const eur0 = n => M.eur(n, 0), eur2 = n => M.eur(n, 2);
+const numDa = s => { const t = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return t !== "" && isFinite(t) ? Number(t) : NaN; };
+
+function api(metodo, corpo, query) {
+  const opt = { method: metodo, credentials: "same-origin", headers: { "Accept": "application/json" } };
+  if (corpo) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(corpo); }
+  return fetch(API + (query || ""), opt).then(r => {
+    if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+    return r.json().catch(() => ({})).then(j => {
+      if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status);
+      return j;
+    });
+  });
+}
+function applica(j) {
+  const schede = new Map();
+  for (const s of j.schede || []) schede.set(s.chiave, s);
+  S.srv.dati = { schema_ok: j.schema_ok !== false, schede, documenti: j.documenti || [], obiettivi: j.obiettivi || [] };
+}
+function carica(forza) {
+  const R = S.srv;
+  if (R.caricando || (!forza && R.dati)) return Promise.resolve();
+  R.caricando = true; R.errore = null;
+  return api("GET").then(applica).catch(e => { R.errore = (e && e.message) || String(e); })
+    .then(() => { R.caricando = false; dipingi(); });
+}
+function posta(corpo) {
+  return api("POST", corpo).then(j => { applica(j); return j; });
+}
+
+/* ------------------------------------------------------------------ i dati dalle fatture */
+/* tutti i fornitori del periodo, dal piu' pagato: nome (il piu' frequente), chiave, spesa, righe */
+function elenco() {
+  const per = new Map();
+  for (const r of M.righeIn(M.range(0))) {
+    if (!r.fornitore) continue;
+    const k = chiaveForn(r.fornitore);
+    if (!k) continue;
+    let f = per.get(k);
+    if (!f) per.set(k, f = { k, nomi: new Map(), tot: 0, n: 0 });
+    f.tot += Number(r.totale) || 0; f.n++;
+    f.nomi.set(r.fornitore, (f.nomi.get(r.fornitore) || 0) + 1);
+  }
+  return [...per.values()].map(f => Object.assign(f, { nome: [...f.nomi.entries()].sort((a, b) => b[1] - a[1])[0][0] }))
+    .sort((a, b) => b.tot - a.tot);
+}
+/* gli acquisti di un fornitore divisi per gruppo (Vino rosso, Vino rosato…): spesa, quantita' per unita', prezzo medio.
+   Senza gruppo si usa la sottocategoria, poi la categoria: nulla finisce fuori dal conto. */
+function perGruppo(chiave, finestra) {
+  const G = new Map();
+  let tot = 0;
+  for (const r of M.righeIn(finestra || M.range(0))) {
+    if (!r.fornitore || chiaveForn(r.fornitore) !== chiave) continue;
+    const nome = r.gruppo || r.sottocategoria || r.categoria || "Non classificato";
+    let g = G.get(nome);
+    if (!g) G.set(nome, g = { nome, tot: 0, n: 0, um: new Map(), cat: r.categoria || "" });
+    const t = Number(r.totale) || 0, q = Number(r.qty) || 0, u = M.umNorm(r.unita);
+    g.tot += t; g.n++; tot += t;
+    const x = g.um.get(u) || { u, q: 0, t: 0 };
+    x.q += q; x.t += t; g.um.set(u, x);
+  }
+  const out = [...G.values()].map(g => {
+    const um = [...g.um.values()].sort((a, b) => b.t - a.t);
+    return Object.assign(g, { principale: um[0], altre: um.slice(1), quota: 0 });
+  }).sort((a, b) => b.tot - a.tot);
+  for (const g of out) g.quota = tot > 0 ? g.tot / tot * 100 : 0;
+  return { gruppi: out, tot };
+}
+/* quanto e' stato comprato per un obiettivo, nel suo periodo */
+function consumo(o, chiave) {
+  let v = 0;
+  for (const r of M.righeIn({ from: o.da, to: o.a })) {
+    if (!r.fornitore || chiaveForn(r.fornitore) !== chiave) continue;
+    if (o.gruppo && (r.gruppo || r.sottocategoria || r.categoria || "Non classificato") !== o.gruppo) continue;
+    if (o.grandezza === "spesa") v += Number(r.totale) || 0;
+    else if (M.umNorm(r.unita) === M.umNorm(o.unita)) v += Number(r.qty) || 0;
+  }
+  return v;
+}
+
+/* ------------------------------------------------------------------ grafici */
+const COL = () => (M.CAT_COL || ["#58a6ff", "#bc8cff", "#3fb950", "#d29922", "#f778ba", "#39c5cf", "#f85149", "#8b949e"]);
+/* le prime TORTA_MAX voci con il loro colore fisso, il resto in «Altri» grigio: il colore segue la voce, non la sua posizione nel filtro */
+function fette(gruppi) {
+  const c = COL(), v = gruppi.slice(0, TORTA_MAX).map((g, i) => ({ nome: g.nome, tot: g.tot, col: c[i % c.length] }));
+  const resto = gruppi.slice(TORTA_MAX);
+  if (resto.length) v.push({ nome: "Altri (" + resto.length + ")", tot: resto.reduce((t, g) => t + g.tot, 0), col: "var(--tx3)" });
+  return v;
+}
+function torta(vv, tot) {
+  const R = 78, r = 46, C = 90;
+  let a0 = -Math.PI / 2, p = "";
+  for (const f of vv) {
+    const fr = tot > 0 ? f.tot / tot : 0;
+    if (fr <= 0) continue;
+    const a1 = a0 + (fr >= 0.9999 ? 2 * Math.PI - 0.0001 : fr * 2 * Math.PI), g = a1 - a0 > Math.PI ? 1 : 0;
+    const P = (rad, a) => (C + rad * Math.cos(a)).toFixed(2) + " " + (C + rad * Math.sin(a)).toFixed(2);
+    p += "<path d='M" + P(R, a0) + " A" + R + " " + R + " 0 " + g + " 1 " + P(R, a1) + " L" + P(r, a1) + " A" + r + " " + r + " 0 " + g + " 0 " + P(r, a0)
+      + " Z' fill='" + f.col + "' stroke='var(--panel)' stroke-width='2'><title>" + esc(f.nome + ": " + eur0(f.tot) + " (" + numIT(fr * 100) + "%)") + "</title></path>";
+    a0 = a1;
+  }
+  return "<svg viewBox='0 0 180 180' width='200' height='200' role='img' aria-label='Spesa per gruppo di acquisto'>" + p
+    + "<text x='90' y='86' text-anchor='middle' style='font-size:11px;fill:var(--tx3)'>spesa</text>"
+    + "<text x='90' y='104' text-anchor='middle' style='font-size:15px;font-weight:700;fill:var(--tx)'>" + esc(eur0(tot)) + "</text></svg>";
+}
+function colonne(vv) {
+  const W = 420, H = 190, pad = 24, base = H - 30, max = Math.max(1, ...vv.map(f => f.tot));
+  const lw = (W - pad) / Math.max(1, vv.length), bw = Math.min(46, lw - 10);
+  let s = "<line x1='" + pad + "' y1='" + base + "' x2='" + W + "' y2='" + base + "' stroke='var(--line)'/>";
+  vv.forEach((f, i) => {
+    const h = Math.max(2, f.tot / max * (base - 20)), x = pad + i * lw + (lw - bw) / 2;
+    s += "<g><title>" + esc(f.nome + ": " + eur0(f.tot)) + "</title><path d='M" + x + " " + base + " V" + (base - h + 4) + " Q" + x + " " + (base - h) + " " + (x + 4) + " " + (base - h)
+      + " H" + (x + bw - 4) + " Q" + (x + bw) + " " + (base - h) + " " + (x + bw) + " " + (base - h + 4) + " V" + base + " Z' fill='" + f.col + "'/>"
+      + "<text x='" + (x + bw / 2) + "' y='" + (base - h - 5) + "' text-anchor='middle' style='font-size:10.5px;fill:var(--tx2)'>" + esc(eur0(f.tot)) + "</text>"
+      + "<text x='" + (x + bw / 2) + "' y='" + (base + 14) + "' text-anchor='middle' style='font-size:10.5px;fill:var(--tx2)'>" + esc(f.nome.length > 11 ? f.nome.slice(0, 10) + "…" : f.nome) + "</text></g>";
+  });
+  return "<svg viewBox='0 0 " + W + " " + H + "' width='100%' style='max-width:520px' role='img' aria-label='Spesa per gruppo di acquisto, a colonne'>" + s + "</svg>";
+}
+function legenda(vv, tot) {
+  return "<div class='lg' style='flex-direction:column;align-items:flex-start;gap:4px'>" + vv.map(f => "<span><i style='background:" + f.col + "'></i>"
+    + esc(f.nome) + " <b>" + esc(numIT(tot > 0 ? f.tot / tot * 100 : 0)) + "%</b></span>").join("") + "</div>";
+}
+
+/* ------------------------------------------------------------------ pagina */
+V.fornitori = function () {
+  const h = "<div id='fo-root'><div class='sh'>Fornitori<span class='mod'>scheda, acquisti per gruppo, contratti e obiettivi</span></div>"
+    + "<div class='sd'>Scegli un fornitore: vedi quanto hai comprato per gruppo di acquisto nel periodo scelto in alto, e tieni qui anagrafica, dati bancari, "
+    + "contratti, obiettivi di acquisto e giorni di pagamento concordati. Dati bancari e contratti li vede solo chi gestisce gli accessi.</div>"
+    + "<div id='fo-body'></div></div>";
+  return { html: h, after: function () { const r = el("fo-root"); if (!r) return; aggancia(r); dipingi(); carica(false); } };
+};
+const msgHtml = () => S.ui.msg ? "<div class='ft-msg " + (S.ui.msg.ok ? "ok" : "ko") + "' role='status'>" + esc(S.ui.msg.testo) + "</div>" : "";
+function dipingi() {
+  const box = el("fo-body");
+  if (!box) return;
+  const y = window.scrollY || 0, f = document.activeElement && document.activeElement.id;
+  box.innerHTML = corpo();
+  if (f && el(f) && el(f).tagName === "INPUT" && el(f).type === "search") { const i = el(f); i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { /* senza cursore */ } }
+  if (y > 0 && (window.scrollY || 0) !== y) window.scrollTo(0, y);
+}
+function corpo() {
+  const R = S.srv;
+  if (!R.dati) return R.errore
+    ? "<div class='card' style='padding:18px'>⚠️ Le schede non si sono caricate: " + esc(R.errore) + " <button type='button' class='btn pv-mini' data-fo='ricarica'>Riprova</button></div>"
+    : "<div class='card' style='padding:18px'>Carico le schede…</div>";
+  const tutti = elenco();
+  const f = S.ui.forn && tutti.find(x => x.k === S.ui.forn);
+  return msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
+    + elencoHtml(tutti) + (f ? schedaHtml(f) : "");
+}
+function elencoHtml(tutti) {
+  const q = piega(S.ui.cerca).split(/\s+/).filter(Boolean), D = S.srv.dati;
+  const vis = tutti.filter(f => q.every(w => piega(f.nome).indexOf(w) >= 0));
+  return "<div class='card' style='padding:12px 14px;margin-bottom:12px'><input type='search' id='fo-q' placeholder='Cerca fornitore…' value='" + escA(S.ui.cerca) + "' style='width:100%;max-width:340px'>"
+    + " <span class='fl'>" + numIT(vis.length, 0) + " di " + numIT(tutti.length, 0) + " fornitori nel periodo</span>"
+    + "<div class='tw' style='margin-top:8px;max-height:260px;overflow:auto'><table class='rsp tal'><thead><tr><th data-lab='Fornitore'>Fornitore</th><th data-lab='Spesa'>Spesa</th><th data-lab='Righe'>Righe</th><th data-lab='Scheda'>Scheda</th></tr></thead><tbody>"
+    + vis.slice(0, 200).map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
+      + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='Righe'>" + numIT(f.n, 0) + "</td>"
+      + "<td data-lab='Scheda'>" + (D.schede.has(f.k) ? "<span class='pill g'>compilata</span>" : "<span class='fl'>—</span>") + "</td></tr>").join("")
+    + "</tbody></table></div></div>";
+}
+function schedaHtml(f) {
+  const sez = [["gruppi", "Acquisti per gruppo"], ["anagrafica", "Anagrafica e banca"], ["pagamento", "Pagamento"], ["documenti", "Documenti"], ["obiettivi", "Obiettivi"]];
+  return "<div class='card' style='padding:14px 16px'><div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap'>"
+    + "<div><div class='lab'>Scheda fornitore</div><h3 style='margin:2px 0 8px'>" + esc(f.nome) + "</h3></div>"
+    + "<button type='button' class='btn pv-mini' data-fo='chiudi'>✕ Chiudi</button></div>"
+    + "<div class='pv-chips' style='margin-bottom:12px'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
+    + ({ gruppi: gruppiHtml, anagrafica: anagraficaHtml, pagamento: pagamentoHtml, documenti: documentiHtml, obiettivi: obiettiviHtml }[S.ui.sez] || gruppiHtml)(f) + "</div>";
+}
+
+/* ---- acquisti per gruppo */
+function gruppiHtml(f) {
+  const { gruppi, tot } = perGruppo(f.k);
+  const r = M.range(0);
+  if (!gruppi.length) return "<div class='sd'>Nessun acquisto di questo fornitore nel periodo scelto.</div>";
+  const vv = fette(gruppi);
+  return "<div class='sd'>Dal <b>" + esc(M.dIT(r.from)) + "</b> al <b>" + esc(M.dIT(r.to)) + "</b>: " + eur0(tot) + " in " + numIT(gruppi.length, 0) + (gruppi.length === 1 ? " gruppo" : " gruppi") + " di acquisto.</div>"
+    + "<div class='pv-chips' style='margin:6px 0'><button type='button' class='btn pv-mini" + (S.ui.forma === "torta" ? " on" : "") + "' data-fo-forma='torta'>◔ Torta</button> "
+    + "<button type='button' class='btn pv-mini" + (S.ui.forma === "colonne" ? " on" : "") + "' data-fo-forma='colonne'>▥ Colonne</button></div>"
+    + "<div style='display:flex;gap:22px;flex-wrap:wrap;align-items:center;margin-bottom:12px'>" + (S.ui.forma === "torta" ? torta(vv, tot) : colonne(vv)) + legenda(vv, tot) + "</div>"
+    + "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Gruppo'>Gruppo</th><th data-lab='Quantità'>Quantità</th><th data-lab='Prezzo medio'>Prezzo medio</th><th data-lab='Spesa'>Spesa</th><th data-lab='Quota'>Quota</th></tr></thead><tbody>"
+    + gruppi.map(g => {
+      const p = g.principale, un = p && p.u !== M.UM_ND ? String(p.u).toLowerCase() : "";
+      return "<tr><td data-lab='Gruppo'><b>" + esc(g.nome) + "</b>" + (g.cat ? "<div class='p sm'>" + esc(g.cat) + "</div>" : "") + "</td>"
+        + "<td data-lab='Quantità'>" + (p ? "<b>" + numIT(p.q, p.q < 10 ? 2 : 0) + "</b> " + esc(un || "(unità n.d.)") : "—")
+        + (g.altre.length ? "<div class='p sm'>+ " + g.altre.map(a => numIT(a.q, a.q < 10 ? 2 : 0) + " " + esc(String(a.u).toLowerCase())).join(", ") + "</div>" : "") + "</td>"
+        + "<td data-lab='Prezzo medio'>" + (p && p.q > 0 ? eur2(p.t / p.q) + (un ? "<span class='p sm'> /" + esc(un) + "</span>" : "") : "—") + "</td>"
+        + "<td data-lab='Spesa'><b>" + eur0(g.tot) + "</b></td><td data-lab='Quota'>" + numIT(g.quota) + "%</td></tr>";
+    }).join("") + "</tbody></table></div>"
+    + "<div class='sd sm' style='margin-top:6px'>Le quantità non si sommano fra unità diverse: ogni gruppo mostra l’unità in cui ha speso di più e, sotto, le altre.</div>";
+}
+
+/* ---- anagrafica e banca */
+const CAMPI = [["piva", "Partita IVA"], ["cf", "Codice fiscale"], ["indirizzo", "Indirizzo"], ["telefono", "Telefono"], ["email", "E-mail"], ["pec", "PEC"], ["sito", "Sito"],
+  ["referente", "Referente"], ["referente_tel", "Telefono referente"]];
+const BANCA = [["iban", "IBAN"], ["banca", "Banca"], ["intestatario", "Intestatario del conto"], ["bic", "BIC"]];
+const campo = (id, lab, v, ro) => "<label class='fo-c'><span class='fl'>" + esc(lab) + "</span><input type='text' id='fo-" + id + "' value='" + escA(v == null ? "" : v) + "'" + (ro ? " disabled" : "") + " autocomplete='off'></label>";
+function anagraficaHtml(f) {
+  const s = S.srv.dati.schede.get(f.k) || {}, ok = S.srv.dati.schema_ok;
+  // la P.IVA delle fatture, se la scheda non ce l'ha ancora
+  return "<style>.fo-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.fo-c{display:flex;flex-direction:column;gap:3px}.fo-c input,.fo-c textarea,.fo-c select{width:100%;box-sizing:border-box}</style>"
+    + "<div class='fo-g'>" + CAMPI.map(([k, l]) => campo(k, l, s[k], !ok)).join("") + "</div>"
+    + "<label class='fo-c' style='margin-top:10px'><span class='fl'>Note</span><textarea id='fo-note' rows='3' maxlength='600'" + (ok ? "" : " disabled") + ">" + esc(s.note || "") + "</textarea></label>"
+    + "<h4 style='margin:16px 0 6px'>🏦 Dati bancari</h4><div class='fo-g'>" + BANCA.map(([k, l]) => campo(k, l, s[k], !ok)).join("") + "</div>"
+    + "<div style='margin-top:12px'><button type='button' class='btn' data-fo='salva-scheda'" + (ok && !S.ui.occupato ? "" : " disabled") + ">Salva</button></div>";
+}
+
+/* ---- pagamento concordato */
+function pagamentoHtml(f) {
+  const s = S.srv.dati.schede.get(f.k) || {}, ok = S.srv.dati.schema_ok;
+  return "<style>.fo-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.fo-c{display:flex;flex-direction:column;gap:3px}.fo-c input,.fo-c textarea,.fo-c select{width:100%;box-sizing:border-box}</style>"
+    + "<div class='sd'>I giorni di pagamento concordati con il fornitore. Salvandoli, le sue fatture <b>senza scadenza</b> prendono la scadenza concordata "
+    + "(data fattura + giorni, oppure fine mese + giorni). Con «vale sempre» la scadenza concordata sostituisce anche quella scritta nella fattura. "
+    + "Le fatture che arriveranno dopo si aggiornano con «Applica alle fatture».</div>"
+    + "<div class='fo-g'>" + campo("pag_giorni", "Giorni di pagamento", s.pag_giorni, !ok)
+    + "<label class='fo-c'><span class='fl'>Calcolati da</span><select id='fo-pag_fine_mese'" + (ok ? "" : " disabled") + "><option value=''" + (s.pag_fine_mese ? "" : " selected") + ">data della fattura</option><option value='1'" + (s.pag_fine_mese ? " selected" : "") + ">fine mese della fattura</option></select></label>"
+    + campo("pag_nota", "Nota sul pagamento", s.pag_nota, !ok) + "</div>"
+    + "<label class='ft-inl' style='margin-top:10px'><input type='checkbox' id='fo-pag_sempre'" + (s.pag_sempre ? " checked" : "") + (ok ? "" : " disabled") + "> vale sempre, anche dove la fattura ha già una scadenza</label>"
+    + "<div style='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap'><button type='button' class='btn' data-fo='salva-pag'" + (ok && !S.ui.occupato ? "" : " disabled") + ">Salva e aggiorna le fatture</button>"
+    + (s.pag_giorni != null ? "<button type='button' class='btn pv-mini' data-fo='applica'" + (S.ui.occupato ? " disabled" : "") + ">Applica alle fatture</button>" : "") + "</div>";
+}
+
+/* ---- documenti */
+const TIPO_DOC = { contratto: "Contratto", listino: "Listino", altro: "Altro" };
+const kb = n => (n >= 1048576 ? numIT(n / 1048576) + " MB" : numIT(Math.max(1, n / 1024), 0) + " KB");
+function documentiHtml(f) {
+  const D = S.srv.dati, doc = D.documenti.filter(d => d.chiave === f.k), ok = D.schema_ok;
+  return "<div class='sd'>Contratti, listini e altri documenti del fornitore (PDF o immagine, al massimo 3 MB). Li vede solo chi gestisce gli accessi.</div>"
+    + (doc.length ? "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Documento'>Documento</th><th data-lab='Tipo'>Tipo</th><th data-lab='Scade'>Scade</th><th data-lab='Caricato'>Caricato</th><th data-lab=''></th></tr></thead><tbody>"
+      + doc.map(d => {
+        const scad = d.scade ? (d.scade < M.dIT && false ? "" : esc(M.dIT(d.scade))) : "—";
+        return "<tr><td data-lab='Documento'><a href='" + escA(API + "?documento=" + d.id) + "' target='_blank' rel='noopener noreferrer'><b>" + esc(d.nome) + "</b></a> <span class='p sm'>" + kb(d.dimensione) + "</span></td>"
+          + "<td data-lab='Tipo'>" + esc(TIPO_DOC[d.tipo] || d.tipo) + "</td><td data-lab='Scade'>" + scad + "</td>"
+          + "<td data-lab='Caricato'>" + esc(String(d.quando || "").slice(0, 10)) + (d.chi ? " · " + esc(d.chi) : "") + "</td>"
+          + "<td data-lab=''><button type='button' class='btn pv-mini fc-rosso' data-fo-doc-del='" + d.id + "'>Elimina</button></td></tr>";
+      }).join("") + "</tbody></table></div>" : "<div class='fl' style='margin:8px 0'>Nessun documento.</div>")
+    + (ok ? "<div style='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end'>"
+      + "<label class='fo-c'><span class='fl'>File</span><input type='file' id='fo-file' accept='application/pdf,image/png,image/jpeg'></label>"
+      + "<label class='fo-c'><span class='fl'>Tipo</span><select id='fo-doc-tipo'><option value='contratto'>Contratto</option><option value='listino'>Listino</option><option value='altro'>Altro</option></select></label>"
+      + "<label class='fo-c'><span class='fl'>Scade il (facoltativo)</span><input type='date' id='fo-doc-scade'></label>"
+      + "<button type='button' class='btn' data-fo='carica-doc'" + (S.ui.occupato ? " disabled" : "") + ">Carica</button></div>" : "");
+}
+
+/* ---- obiettivi e monitoraggio */
+function obiettiviHtml(f) {
+  const D = S.srv.dati, ob = D.obiettivi.filter(o => o.chiave === f.k), ok = D.schema_ok, oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const gruppi = perGruppo(f.k, { from: M.START ? M.isoD(M.START) : "2000-01-01", to: M.range(0).to }).gruppi.map(g => g.nome);
+  const corpoOb = ob.map(o => {
+    const fatto = consumo(o, f.k), pc = o.valore > 0 ? fatto / o.valore * 100 : 0;
+    const gg = Math.max(1, M.dparse(o.a) - M.dparse(o.da)) / 864e5 + 1, tr = Math.min(gg, Math.max(0, (M.dparse(oggi) - M.dparse(o.da)) / 864e5 + 1));
+    const atteso = oggi < o.da ? 0 : oggi > o.a ? 100 : tr / gg * 100, finito = oggi > o.a;
+    const stato = pc >= 100 ? ["raggiunto", "g"] : finito ? ["non raggiunto", "a"] : atteso === 0 ? ["non iniziato", "m"] : pc + 0.5 >= atteso ? ["in linea", "g"] : ["in ritardo", "a"];
+    const u = o.grandezza === "spesa" ? "€" : String(o.unita).toLowerCase(), fmt = v => o.grandezza === "spesa" ? eur0(v) : numIT(v, v < 10 ? 2 : 0) + " " + u;
+    return "<div class='card' style='padding:10px 12px;margin-bottom:8px'><div style='display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap'>"
+      + "<b>" + esc(o.descrizione) + "</b><span class='pill " + stato[1] + "'>" + stato[0] + "</span></div>"
+      + "<div class='p sm'>" + esc(M.dIT(o.da)) + " – " + esc(M.dIT(o.a)) + (o.gruppo ? " · " + esc(o.gruppo) : " · tutti gli acquisti") + "</div>"
+      + "<div style='margin:6px 0 2px'>" + M.bar(pc, 100, pc >= 100 ? "var(--ok)" : "var(--acc)") + "</div>"
+      + "<div><b>" + esc(fmt(fatto)) + "</b> di " + esc(fmt(o.valore)) + " · <b>" + numIT(pc, 0) + "%</b>"
+      + (!finito && oggi >= o.da && pc < 100 ? " <span class='p sm'>(a oggi se ne attende " + numIT(atteso, 0) + "%; mancano " + esc(fmt(Math.max(0, o.valore - fatto))) + ")</span>" : "") + "</div>"
+      + "<div style='margin-top:6px'><button type='button' class='btn pv-mini' data-fo-ob-mod='" + o.id + "'>Modifica</button> <button type='button' class='btn pv-mini fc-rosso' data-fo-ob-del='" + o.id + "'>Elimina</button></div></div>";
+  }).join("");
+  const F = S.ui.formObb;
+  return "<div class='sd'>Un obiettivo dice quanto vuoi comprare da questo fornitore in un periodo (in quantità di un gruppo, o in spesa). Il monitoraggio lo confronta con le fatture ricevute.</div>"
+    + (corpoOb || "<div class='fl' style='margin:8px 0'>Nessun obiettivo.</div>")
+    + (ok ? (F ? formObiettivo(F, gruppi) : "<button type='button' class='btn' data-fo='nuovo-ob'>+ Nuovo obiettivo</button>") : "");
+}
+function formObiettivo(F, gruppi) {
+  const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  return "<style>.fo-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.fo-c{display:flex;flex-direction:column;gap:3px}.fo-c input,.fo-c select{width:100%;box-sizing:border-box}</style>"
+    + "<div class='card' style='padding:12px 14px;margin-top:8px'><b>" + (F.id ? "Modifica l’obiettivo" : "Nuovo obiettivo") + "</b><div class='fo-g' style='margin-top:8px'>"
+    + campo("ob-descrizione", "Descrizione (es. 500 bottiglie di rosso)", F.descrizione)
+    + "<label class='fo-c'><span class='fl'>In</span><select id='fo-ob-grandezza'><option value='quantita'" + (F.grandezza === "spesa" ? "" : " selected") + ">quantità</option><option value='spesa'" + (F.grandezza === "spesa" ? " selected" : "") + ">spesa (€)</option></select></label>"
+    + campo("ob-valore", "Da raggiungere", F.valore)
+    + campo("ob-unita", "Unità (KG, PZ, LT…)", F.unita || "PZ")
+    + "<label class='fo-c'><span class='fl'>Gruppo (vuoto = tutti)</span><input type='text' id='fo-ob-gruppo' list='fo-gruppi' value='" + escA(F.gruppo || "") + "'><datalist id='fo-gruppi'>" + gruppi.map(g => "<option value='" + escA(g) + "'>").join("") + "</datalist></label>"
+    + "<label class='fo-c'><span class='fl'>Dal</span><input type='date' id='fo-ob-da' value='" + escA(F.da || oggi.slice(0, 4) + "-01-01") + "'></label>"
+    + "<label class='fo-c'><span class='fl'>Al</span><input type='date' id='fo-ob-a' value='" + escA(F.a || oggi.slice(0, 4) + "-12-31") + "'></label></div>"
+    + "<div style='margin-top:10px;display:flex;gap:8px'><button type='button' class='btn' data-fo='salva-ob'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button><button type='button' class='btn pv-mini' data-fo='annulla-ob'>Annulla</button></div></div>";
+}
+
+/* ------------------------------------------------------------------ azioni */
+const val = id => { const e = el("fo-" + id); return e ? e.value : ""; };
+const nomeSel = () => { const f = elenco().find(x => x.k === S.ui.forn); return f ? f.nome : null; };
+function conferma(p, ok) {
+  S.ui.occupato = true; S.ui.msg = null; dipingi();
+  return p.then(j => { S.ui.msg = { ok: true, testo: ok(j) }; return j; })
+    .catch(e => { S.ui.msg = { ok: false, testo: "Non salvato: " + ((e && e.message) || e) }; })
+    .then(() => { S.ui.occupato = false; dipingi(); });
+}
+function corpoScheda(nome, campi) {
+  const c = { azione: "scheda", fornitore: nome };
+  const s = S.srv.dati.schede.get(S.ui.forn) || {};
+  for (const [k] of CAMPI.concat(BANCA)) c[k] = s[k] == null ? "" : s[k];
+  c.note = s.note || ""; c.pag_giorni = s.pag_giorni; c.pag_fine_mese = !!s.pag_fine_mese; c.pag_sempre = !!s.pag_sempre; c.pag_nota = s.pag_nota || "";
+  return Object.assign(c, campi);
+}
+function aggancia(root) {
+  root.addEventListener("input", e => {
+    if (e.target && e.target.id === "fo-q") { S.ui.cerca = e.target.value; dipingi(); }
+  });
+  root.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const D = S.srv.dati, nome = nomeSel();
+    if (b.dataset.foApri) { S.ui.forn = b.dataset.foApri; S.ui.msg = null; S.ui.formObb = null; dipingi(); const s = root.querySelector(".card h3"); if (s && s.scrollIntoView) s.scrollIntoView({ block: "nearest" }); return; }
+    if (b.dataset.foSez) { S.ui.sez = b.dataset.foSez; S.ui.msg = null; dipingi(); return; }
+    if (b.dataset.foForma) { S.ui.forma = b.dataset.foForma; dipingi(); return; }
+    if (b.dataset.foDocDel) { if (confirm("Eliminare il documento?")) conferma(posta({ azione: "documento-elimina", id: Number(b.dataset.foDocDel) }), () => "Documento eliminato."); return; }
+    if (b.dataset.foObDel) { if (confirm("Eliminare l’obiettivo?")) conferma(posta({ azione: "obiettivo-elimina", id: Number(b.dataset.foObDel) }), () => "Obiettivo eliminato."); return; }
+    if (b.dataset.foObMod) { const o = D.obiettivi.find(x => x.id === Number(b.dataset.foObMod)); if (o) { S.ui.formObb = Object.assign({}, o); dipingi(); } return; }
+    const az = b.dataset.fo;
+    if (!az) return;
+    if (az === "ricarica") return void carica(true);
+    if (az === "chiudi") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
+    if (S.ui.occupato || !nome) return;
+    if (az === "nuovo-ob") { S.ui.formObb = { grandezza: "quantita" }; return void dipingi(); }
+    if (az === "annulla-ob") { S.ui.formObb = null; return void dipingi(); }
+    if (az === "salva-scheda") {
+      const c = {};
+      for (const [k] of CAMPI.concat(BANCA)) c[k] = val(k);
+      c.note = val("note");
+      return void conferma(posta(corpoScheda(nome, c)), () => "Scheda salvata.");
+    }
+    if (az === "salva-pag" || az === "applica") {
+      const giorni = az === "applica" ? undefined : val("pag_giorni").trim();
+      if (az === "salva-pag" && (giorni === "" || !/^\d+$/.test(giorni))) { S.ui.msg = { ok: false, testo: "Scrivi i giorni di pagamento (un numero intero, da 0 a 365)." }; return void dipingi(); }
+      const dati = az === "applica" ? {} : { pag_giorni: Number(giorni), pag_fine_mese: val("pag_fine_mese") === "1", pag_sempre: !!(el("fo-pag_sempre") && el("fo-pag_sempre").checked), pag_nota: val("pag_nota") };
+      const prima = az === "applica" ? Promise.resolve() : posta(corpoScheda(nome, dati));
+      return void conferma(prima.then(() => posta({ azione: "applica-scadenze", fornitore: nome, rifai: true })),
+        j => (az === "applica" ? "" : "Scheda salvata. ") + (j.scadenze_cambiate ? j.scadenze_cambiate + (j.scadenze_cambiate === 1 ? " fattura aggiornata" : " fatture aggiornate") + ": rileggi l’elenco in Fatture con ↻." : "Nessuna fattura da aggiornare."));
+    }
+    if (az === "carica-doc") {
+      const fi = el("fo-file"), file = fi && fi.files && fi.files[0];
+      if (!file) { S.ui.msg = { ok: false, testo: "Scegli un file." }; return void dipingi(); }
+      if (file.size > 3 * 1024 * 1024) { S.ui.msg = { ok: false, testo: "Il file supera i 3 MB." }; return void dipingi(); }
+      const tipo = val("doc-tipo"), scade = val("doc-scade");
+      const leggi = new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ko(new Error("file non leggibile")); r.readAsDataURL(file); });
+      return void conferma(leggi.then(b64 => posta({ azione: "documento", fornitore: nome, nome: file.name, tipo, mime: file.type, base64: b64, scade: scade || undefined })), () => "Documento caricato.");
+    }
+    if (az === "salva-ob") {
+      const F = S.ui.formObb || {}, grand = val("ob-grandezza"), v = numDa(val("ob-valore"));
+      if (!(v > 0)) { S.ui.msg = { ok: false, testo: "«Da raggiungere»: scrivi un numero maggiore di zero." }; S.ui.formObb = Object.assign({}, F, { descrizione: val("ob-descrizione"), grandezza: grand, unita: val("ob-unita"), gruppo: val("ob-gruppo"), da: val("ob-da"), a: val("ob-a"), valore: val("ob-valore") }); return void dipingi(); }
+      return void conferma(posta({ azione: "obiettivo", id: F.id, fornitore: nome, descrizione: val("ob-descrizione"), grandezza: grand, unita: grand === "quantita" ? val("ob-unita") : undefined,
+        gruppo: val("ob-gruppo") || undefined, valore: v, da: val("ob-da"), a: val("ob-a") }), () => { S.ui.formObb = null; return "Obiettivo salvato."; });
+    }
+  });
+}
+
+window.MEDUZA_FORNITORI = { carica, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _chiave: chiaveForn };
+})();

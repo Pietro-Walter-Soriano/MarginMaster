@@ -91,13 +91,13 @@ w.addEventListener("load", () => {
     "una riga per OGNI giorno d'acquisto, anche quelli allo stesso prezzo: " + dateT.join(", "));
   const riga = g => righe[dateT.indexOf(dIT(G[g]))];
   const cella = (g, i) => riga(g) && riga(g).cells[1 + i];
-  ok(cella(25, 0).hasAttribute("data-cfr-vuota") && /11,000/.test(cella(25, 1).textContent),
+  ok(cella(25, 0).hasAttribute("data-cfr-vuota") && /11,00/.test(cella(25, 1).textContent),
     "il " + dIT(G[25]) + " è comprato solo il secondo: la cella del primo è vuota, il prezzo sta sotto il secondo");
-  ok(/\+1,000.*\+10,0%.*vs rif\. del /.test(cella(25, 1).textContent) && cella(25, 1).textContent.indexOf(dIT(G[30])) >= 0,
+  ok(/\+1,00.*\+10,0%.*vs rif\. del /.test(cella(25, 1).textContent) && cella(25, 1).textContent.indexOf(dIT(G[30])) >= 0,
     "e la differenza col riferimento usa il suo ultimo prezzo prima, con la data: «" + cella(25, 1).textContent.replace(/\s+/g, " ") + "»");
-  ok(/12,000/.test(cella(10, 0).textContent) && /11,500/.test(cella(10, 1).textContent) && !/rif\. del/.test(cella(10, 1).textContent),
+  ok(/12,00/.test(cella(10, 0).textContent) && /11,50/.test(cella(10, 1).textContent) && !/rif\. del/.test(cella(10, 1).textContent),
     "il " + dIT(G[10]) + " sono comprati tutti e due: due prezzi, e il confronto è di quel giorno");
-  ok(/10,000/.test(cella(20, 0).textContent) && cella(20, 1).hasAttribute("data-cfr-vuota"),
+  ok(/10,00/.test(cella(20, 0).textContent) && cella(20, 1).hasAttribute("data-cfr-vuota"),
     "il " + dIT(G[20]) + " il primo è ricomprato allo stesso prezzo: la riga c'è (prima spariva nella tappa)");
   ok(/▲/.test(cella(10, 0).textContent), "la freccia dice che il primo è salito rispetto al suo acquisto precedente");
   ok(/5 date d'acquisto/.test(res().textContent), "sopra la tabella: quante date d'acquisto e da quando a quando");
@@ -114,11 +114,11 @@ w.addEventListener("load", () => {
   /* D-103: la fattura di ogni prezzo */
   const fa = cella(25, 1) && cella(25, 1).querySelector("a[data-cfr-fatt]");
   ok(fa && fa.getAttribute("href") === "/api/fattura?sdi=SDI-C-5&evid=TOTANO%20BETA" && fa.target === "_blank"
-    && /noopener/.test(fa.rel) && /11,000/.test(fa.textContent),
+    && /noopener/.test(fa.rel) && /11,00/.test(fa.textContent),
     "il prezzo del " + dIT(G[25]) + " è il link alla sua fattura, con la riga evidenziata, in una scheda nuova (" + (fa && fa.getAttribute("href")) + ")");
   const fA = cella(10, 0) ? [...cella(10, 0).querySelectorAll("a[data-cfr-fatt]")] : [];
-  ok(fA.length === 2 && /12,000/.test(fA[0].textContent) && fA[0].getAttribute("href").indexOf("sdi=SDI-C-3&") > 0
-    && fA[1].getAttribute("href").indexOf("sdi=SDI-C-4&") > 0 && /12,400/.test(fA[1].title),
+  ok(fA.length === 2 && /12,00/.test(fA[0].textContent) && fA[0].getAttribute("href").indexOf("sdi=SDI-C-3&") > 0
+    && fA[1].getAttribute("href").indexOf("sdi=SDI-C-4&") > 0 && /12,40/.test(fA[1].title),
     "due fatture lo stesso giorno: il prezzo apre quella del prezzo mostrato, il 📄 accanto l'altra (col suo prezzo nel titolo)");
   /* il grafico: si cerca col puntatore un punto (cursore a mano), e il clic apre la sua fattura */
   let trovato = null;
@@ -127,7 +127,7 @@ w.addEventListener("load", () => {
     if (cv.style.cursor === "pointer") trovato = [x, y];
   }
   const gtt = res().querySelector("[id$='-gtt']");
-  ok(trovato && /^\d\d\/\d\d\/\d{4} · \d+,\d{3} €\/KG📄 Fattura - clic per aprire$/.test(gtt.textContent.trim())
+  ok(trovato && /^\d\d\/\d\d\/\d{4} · \d+,\d{2} €\/KG📄 Fattura - clic per aprire$/.test(gtt.textContent.trim())
     && !/TOTANO|MARE/.test(gtt.textContent),
     "sopra un punto del grafico: cursore a mano, solo colore, data e prezzo, e «📄 Fattura - clic per aprire» (" + gtt.textContent.trim() + ")");
   if (trovato) cv.dispatchEvent(new w.MouseEvent("click", { clientX: trovato[0], clientY: trovato[1] }));
