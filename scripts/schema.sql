@@ -1015,4 +1015,69 @@ CREATE TABLE IF NOT EXISTS reparto_accesso (
   FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
 );
 
+-- RIPRISTINO DELLE MODIFICHE (D-202): dal Registro modifiche di Accessi, l'icona ↩ riporta i dati com'erano prima di
+-- quella operazione. Il registro (`audit`) dice COSA e' cambiato; per tornare indietro serve lo stato intero delle righe,
+-- che l'audit non tiene (tronca i valori lunghi e non registra le password). Lo tiene questa tabella: un trigger per ogni
+-- tabella tracciata copia la riga PRIMA e DOPO di ogni scrittura, con il numero della transazione (`tx`) che e' anche in
+-- `audit.tx`: cosi' una riga del registro ritrova le righe di dati che ha toccato. NON E' IL REGISTRO: dopo 15 giorni le
+-- copie si cancellano (lo fa /api/audit all'apertura) e la riga del registro resta, senza l'icona. Dalle copie sono escluse
+-- le colonne segrete (hash, segreto) e quelle che cambiano da sole (sessione, ultimo accesso): la password non si ripristina.
+CREATE TABLE IF NOT EXISTS audit_istantanea (
+  id        bigserial   PRIMARY KEY,
+  tenant_id text        NOT NULL,
+  tx        bigint      NOT NULL,
+  tabella   text        NOT NULL,
+  op        char(1)     NOT NULL,   -- I inserita | U modificata | D cancellata
+  prima     jsonb,
+  dopo      jsonb,
+  quando    timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS audit_istantanea_tx_idx ON audit_istantanea (tx);
+CREATE INDEX IF NOT EXISTS audit_istantanea_quando_idx ON audit_istantanea (quando);
+-- la transazione che ha scritto la riga del registro (NULL per le righe di prima di D-202: niente icona)
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS tx bigint;
+CREATE INDEX IF NOT EXISTS audit_tx_idx ON audit (tx);
+
+CREATE OR REPLACE FUNCTION mdz_istantanea() RETURNS trigger AS $f$
+DECLARE
+  esc   text[] := string_to_array(coalesce(TG_ARGV[0], ''), ',');
+  v_old jsonb;
+  v_new jsonb;
+BEGIN
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN v_old := to_jsonb(OLD) - esc; END IF;
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN v_new := to_jsonb(NEW) - esc; END IF;
+  IF TG_OP = 'UPDATE' AND v_old = v_new THEN RETURN NULL; END IF;
+  INSERT INTO audit_istantanea (tenant_id, tx, tabella, op, prima, dopo)
+  VALUES (coalesce(v_new, v_old) ->> 'tenant_id', txid_current(), TG_TABLE_NAME, left(TG_OP, 1), v_old, v_new);
+  RETURN NULL;
+END
+$f$ LANGUAGE plpgsql;
+
+-- Un trigger AFTER per ogni tabella di input umano. Il nome comincia per «zz_»: i trigger di una tabella scattano in ordine
+-- alfabetico, e questo deve scattare DOPO quelli delle chiavi esterne (che fanno le cancellazioni a cascata), cosi' nella
+-- copia i figli vengono prima del padre e il ripristino, che rilegge al contrario, rimette prima il padre. Idempotente.
+DO $$
+DECLARE
+  t record;
+BEGIN
+  FOR t IN SELECT * FROM (VALUES
+    ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('classe_manuale', ''),
+    ('unita_manuale', ''), ('peso_manuale', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
+    ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
+    ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
+    ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
+    ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
+    ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', '')
+  ) AS v(tabella, esclusi) LOOP
+    IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
+    EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);
+    EXECUTE format('CREATE TRIGGER zz_mdz_istantanea AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION mdz_istantanea(%L)',
+      t.tabella, t.esclusi);
+  END LOOP;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'trigger del ripristino NON creati (%): %', SQLSTATE, SQLERRM;
+END
+$$;
+
 COMMIT;

@@ -22,12 +22,12 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
 const ora = Date.now();
 const iso = ms => new Date(ms).toISOString();
 const RIGHE = [
-  { quando: iso(ora - 60e3), chi: "tony", fonte: "db", livello: 1, azione: "modifica", entita: "prezzi_base",
+  { quando: iso(ora - 60e3), chi: "tony", fonte: "db", livello: 1, azione: "modifica", entita: "prezzi_base", tx: "9001", ripristinabile: true,
     chiave: "MOZZARELLA|CASEIFICIO|KG", etichetta: "MOZZARELLA FIORDILATTE · Caseificio Rossi",
     campi: { prezzo: { da: 7.5, a: 8.2 } } },
   { quando: iso(ora - 3600e3), chi: "meduza", fonte: "env", livello: 1, azione: "modifica", entita: "utente",
     chiave: "anna.rossi", etichetta: "Anna Rossi", campi: { password: { da: "***", a: "***" } } },
-  { quando: iso(ora - 86400e3 * 3), chi: "anna.rossi", fonte: "db", livello: 3, azione: "crea", entita: "preparazione",
+  { quando: iso(ora - 86400e3 * 3), chi: "anna.rossi", fonte: "db", livello: 3, azione: "crea", entita: "preparazione", tx: "9003", ripristinabile: true,
     chiave: "42", etichetta: "Ragù di polpo", campi: null },
   { quando: iso(ora - 86400e3 * 9), chi: "anna.rossi", fonte: "db", livello: 3, azione: "modifica", entita: "preparazione",
     chiave: "41", etichetta: "Crema pasticcera", campi: { note: { da: "", a: "senza lattosio" }, allergeni: { da: ["uova"], a: ["uova", "latte"] } } },
@@ -45,12 +45,14 @@ const dom = new JSDOM("<!doctype html><body><section id='s-accessi' class='on'><
 const w = dom.window;
 const chiamate = [];
 const risposta = corpo => Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(corpo))) });
-w.fetch = url => {
+const posts = []; let rip409 = false, chiesto = null, rispostaConferma = true;
+w.fetch = (url, o) => {
   chiamate.push(String(url));
+  if (String(url).startsWith("/api/audit") && o && o.method === "POST") { posts.push(JSON.parse(o.body)); return rip409 ? Promise.resolve({ status: 409, ok: false, json: () => Promise.resolve({ errore: "Dopo questa modifica e' stata cambiata ancora" }) }) : risposta({ ok: true, righe: 1 }); }
   if (String(url).startsWith("/api/audit")) return risposta({ righe: RIGHE });
   return risposta({ io: { fonte: "db", utente: "tony", livello: 1 }, utenti: [], catalogo: [], matrice: {}, min_password: 10 });
 };
-w.confirm = () => true;
+w.confirm = m => { chiesto = m; return rispostaConferma; };
 /* dtIT come in app.js: ora italiana, "gg/mm/aaaa hh:mm" */
 const FMT = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit",
   year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -180,6 +182,28 @@ const scegli = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")
   ok(righe().length === 100, "'Mostra altre' aggiunge 50 righe (" + righe().length + ")");
   D.getElementById("acc-reg-altre").click();
   ok(righe().length === 125 && !D.getElementById("acc-reg-altre"), "all'ultima pagina il bottone sparisce");
+
+  /* ---- D-202: ripristinare dal registro ---- */
+  const rr = righe();
+  ok(rr[0].querySelector("button.acc-rip[data-acc-rip='9001']"), "la riga ripristinabile ha l'icona ↩ accanto al «Quando»");
+  ok(!rr[1].querySelector(".acc-rip") && !rr[3].querySelector(".acc-rip"), "le righe senza copie (password, troppo vecchie) non hanno l'icona");
+  ok(rr[2].querySelector(".acc-rip") && righe().filter(t => t.querySelector(".acc-rip")).length === 2, "solo le due righe ripristinabili ce l'hanno");
+  rispostaConferma = false;
+  rr[0].querySelector(".acc-rip").click();
+  ok(/Ripristinare questa modifica/.test(chiesto) && /MOZZARELLA FIORDILATTE/.test(chiesto) && /Prezzo: 8,2 → 7,5|Prezzo: 8.2 → 7.5/.test(chiesto),
+    "chiede conferma dicendo cosa e' stato modificato e a cosa tornera'");
+  ok(posts.length === 0, "se si annulla non parte nessuna richiesta");
+  rispostaConferma = true; rip409 = true;
+  righe()[0].querySelector(".acc-rip").click();
+  await attendi(() => posts.length && /Non ripristinata/.test(sez.textContent));
+  ok(posts.length === 1 && posts[0].azione === "ripristina" && posts[0].tx === "9001" && Object.keys(posts[0]).join() === "azione,tx",
+    "confermando parte UNA richiesta { azione: ripristina, tx }");
+  ok(/Non ripristinata/.test(sez.textContent) && /cambiata ancora/.test(sez.textContent), "se il server rifiuta (409) lo dice a chiare lettere");
+  rip409 = false;
+  righe()[0].querySelector(".acc-rip").click();
+  await attendi(() => posts.length === 2 && /✓ Ripristinata/.test(sez.textContent));
+  ok(posts.length === 2 && /✓ Ripristinata/.test(sez.textContent), "se va bene lo dice, e il registro si ricarica");
+  ok(chiamate.filter(c => c.startsWith("/api/audit")).length >= 3, "dopo un ripristino il registro viene riletto dal server");
 
   /* ---- escape ---- */
   RIGHE.unshift({ quando: iso(ora), chi: "x'><img src=x onerror=alert(1)>", fonte: "db", livello: 2, azione: "modifica",

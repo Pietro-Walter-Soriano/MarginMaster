@@ -87,8 +87,8 @@ function chiDa(sess) {
 async function scrivi(cli, tenant, sess, { azione, entita, chiave, etichetta, campi }) {
   const c = chiDa(sess);
   await cli.query(
-    `INSERT INTO audit (tenant_id, chi, fonte, livello, azione, entita, chiave, etichetta, campi)
-     VALUES ($1, $2, $3, $4::smallint, $5, $6, $7, $8, $9::jsonb)`,
+    `INSERT INTO audit (tenant_id, chi, fonte, livello, azione, entita, chiave, etichetta, campi, tx)
+     VALUES ($1, $2, $3, $4::smallint, $5, $6, $7, $8, $9::jsonb, txid_current())`,
     [tenant, c.chi, c.fonte, c.livello, azione, entita, String(chiave),
       etichetta == null ? null : String(etichetta).slice(0, 300),
       campi ? JSON.stringify(campi) : null]);
@@ -105,17 +105,36 @@ async function scriviMolte(cli, tenant, sess, voci) {
     const b = par.length;
     par.push(tenant, c.chi, c.fonte, c.livello, v.azione, v.entita, String(v.chiave),
       v.etichetta == null ? null : String(v.etichetta).slice(0, 300), v.campi ? JSON.stringify(v.campi) : null);
-    val.push(`($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}::smallint, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8}, $${b + 9}::jsonb)`);
+    val.push(`($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}::smallint, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8}, $${b + 9}::jsonb, txid_current())`);
   }
   await cli.query(
-    `INSERT INTO audit (tenant_id, chi, fonte, livello, azione, entita, chiave, etichetta, campi)
+    `INSERT INTO audit (tenant_id, chi, fonte, livello, azione, entita, chiave, etichetta, campi, tx)
      VALUES ${val.join(", ")}`, par);
+}
+
+/* RIPRISTINO (D-202). `tx` e' la transazione che ha scritto la riga: le copie "prima/dopo" delle righe di dati che ha toccato
+ * (tabella `audit_istantanea`, scritta da trigger) hanno lo stesso numero. Una riga del registro e' ripristinabile se quelle
+ * copie ci sono ancora (dopo `GIORNI_RIPRISTINO` giorni si cancellano, la riga del registro resta) e non si tratta della
+ * creazione di un utente (un utente non si cancella, si disattiva). Il calcolo sta in SQL per non portare le copie nel browser. */
+const GIORNI_RIPRISTINO = 15;
+const COL_RIPRISTINO = `audit.tx::text AS tx,
+       (audit.tx IS NOT NULL
+        AND EXISTS (SELECT 1 FROM audit_istantanea s WHERE s.tx = audit.tx AND s.quando > now() - interval '${GIORNI_RIPRISTINO} days')
+        AND NOT EXISTS (SELECT 1 FROM audit_istantanea s WHERE s.tx = audit.tx AND s.tabella = 'utente' AND s.op = 'I')) AS ripristinabile`;
+
+/** Cancella le copie piu' vecchie di 15 giorni. Al piu' una volta l'ora per istanza; un errore non ferma la lettura del registro. */
+async function pulisciIstantanee(db) {
+  const g = globalThis;
+  if (g.__mdz_pulizia && Date.now() - g.__mdz_pulizia < 3600e3) return;
+  g.__mdz_pulizia = Date.now();
+  try { await db.query(`DELETE FROM audit_istantanea WHERE quando < now() - interval '${GIORNI_RIPRISTINO} days'`); }
+  catch (e) { console.error("audit: pulizia delle copie:", e && e.message); }
 }
 
 /** Le ultime righe di traccia di una cosa precisa (per il pannello "storico"). */
 async function storico(db, tenant, entita, chiave, limite) {
   const r = await db.query(
-    `SELECT quando, chi, fonte, azione, campi
+    `SELECT quando, chi, fonte, azione, campi, ${COL_RIPRISTINO}
        FROM audit
       WHERE tenant_id = $1 AND entita = $2 AND chiave = $3
       ORDER BY quando DESC, id DESC
@@ -134,10 +153,10 @@ async function ultime(db, tenant, { limite, entita, chi } = {}) {
   if (chi) { par.push(chi); w += ` AND chi = $${par.length}`; }
   par.push(Math.min(Math.max(Number(limite) || 100, 1), 500));
   const r = await db.query(
-    `SELECT quando, chi, fonte, livello, azione, entita, chiave, etichetta, campi
+    `SELECT quando, chi, fonte, livello, azione, entita, chiave, etichetta, campi, ${COL_RIPRISTINO}
        FROM audit WHERE tenant_id = ANY($1::text[])${w}
       ORDER BY quando DESC, id DESC LIMIT $${par.length}`, par);
   return r.rows;
 }
 
-module.exports = { SEGRETI, MAX_VAL, taglia, delta, norm, uguali, chiDa, scrivi, scriviMolte, storico, ultime };
+module.exports = { SEGRETI, MAX_VAL, GIORNI_RIPRISTINO, taglia, delta, norm, uguali, chiDa, scrivi, scriviMolte, storico, ultime, pulisciIstantanee };

@@ -236,8 +236,15 @@ function chiama(fn, method, url, body) {
     const reg = await chiama(apiAudit, "GET", "/api/audit?entita=utente&chiave=" + UT);
     ok(reg.s === 200 && Array.isArray(reg.j.righe) && reg.j.righe.length >= 2,
       "GET /api/audit: lo storico di una cosa precisa si legge (" + reg.s + ")");
+    /* D-202: il POST esiste solo per RIPRISTINARE (azione "ripristina"); il registro in se' non si scrive ne' si corregge */
     const scritto = await chiama(apiAudit, "POST", "/api/audit", {});
-    ok(scritto.s === 405, "POST /api/audit -> 405: il registro non si scrive e non si corregge");
+    ok(scritto.s === 400, "POST /api/audit senza l'azione di ripristino -> 400: nessuna riga si inserisce a mano");
+    const scritto2 = await chiama(apiAudit, "POST", "/api/audit", { azione: "inserisci", chi: "x", entita: "utente", chiave: "k" });
+    ok(scritto2.s === 400, "POST /api/audit con un'azione inventata -> 400");
+    for (const m of ["PUT", "DELETE", "PATCH"]) {
+      const r = await chiama(apiAudit, m, "/api/audit", {});
+      ok(r.s === 405, m + " /api/audit -> 405: le righe del registro non si correggono ne' si cancellano");
+    }
     const brutta = await chiama(apiAudit, "GET", "/api/audit?entita=fantasia");
     ok(brutta.s === 400, "entita inventata -> 400, non una vista vuota che sembra 'nessuna modifica'");
   } finally {

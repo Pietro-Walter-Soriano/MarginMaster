@@ -494,7 +494,7 @@ const NOMI_ENT = {
   unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
-  pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto", zona_voce: "Sottogruppo di un gruppo",
+  pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto", zona_voce: "Sottogruppo di un gruppo", ripristino: "Ripristino di una modifica",
   fattura_esclusa: "Fattura esclusa dai prezzi",
   riga_esclusa: "Riga di fattura esclusa dai prezzi",
   benchmark_scelto: "Prodotto scelto come benchmark",
@@ -520,7 +520,7 @@ const CAMPI_IT = {
   foodcost: "Food cost — distinte", sezione: "Sezione del menu", iva: "IVA %", resa: "Ricetta per",
   composizione: "Ingredienti e dosi", benchmark: "Benchmark del food cost (%)", attiva: "Attiva (fuori dall'archivio)",
   /* fatture (D-141): il segno «pagata» */
-  pagamenti: "Fatture — segnare pagate", pagata: "Pagata",
+  pagamenti: "Fatture — segnare pagate", pagata: "Pagata", ripristinata: "Ripristinata",
   /* fatture escluse dai prezzi (D-154) e prodotti spostati (D-144) */
   esclusa: "Esclusa dai prezzi", motivo: "Motivo", classe: "Categoria",
   /* centri di ricavo (D-190) */
@@ -590,6 +590,13 @@ function giornoRel(g) {
   const ieri = dtIT(new Date(Date.now() - 864e5).toISOString()).slice(0, 10);
   return g === oggi ? "oggi" : g === ieri ? "ieri" : "";
 }
+/* D-202: l'icona che riporta i dati com'erano prima di questa modifica. Solo dove il server dice che si puo' (`ripristinabile`:
+   le copie ci sono e hanno meno di 15 giorni). Non c'e' sulle righe di ripristino stesse? C'e': anche un ripristino si ripristina. */
+function bottoneRip(x) {
+  if (!x.ripristinabile || x.tx == null) return "";
+  return "<div><button type='button' class='acc-rip' data-acc-rip='" + esc(String(x.tx)) + "' aria-label='Ripristina questa modifica'"
+    + " title='Ripristina: riporta i dati com’erano prima di questa modifica (possibile per 15 giorni)'>↩</button></div>";
+}
 function cellaQuando(q) {
   const t = dtIT(String(q)), g = t.slice(0, 10), o = t.slice(11), rel = giornoRel(g);
   return "<b>" + esc(rel || g) + "</b>"
@@ -615,7 +622,7 @@ function rigaReg(x) {
   const az = AZ_PILL[x.azione];
   const pill = az ? "<span class='pill" + (az[1] ? " " + az[1] + "'" : "' style='background:var(--panel2);color:var(--tx2);"
     + "border:1px solid var(--line)'") + ">" + az[0] + "</span> " : esc(x.azione) + " · ";
-  return "<tr><td data-lab='Quando' class='acc-quando'>" + cellaQuando(x.quando) + "</td>"
+  return "<tr><td data-lab='Quando' class='acc-quando'>" + cellaQuando(x.quando) + bottoneRip(x) + "</td>"
     + "<td data-lab='Chi'>" + esc(x.chi) + (x.fonte === "env" ? " <span class='mod'>assistenza</span>" : "")
     + (x.livello ? "<div class='sm' style='color:var(--tx3)'>livello " + esc(x.livello) + "</div>" : "") + "</td>"
     + "<td data-lab='Cosa'>" + pill + esc(NOMI_ENT[x.entita] || x.entita)
@@ -686,7 +693,10 @@ function registro() {
   if (S.reg.errore) return h + "<div style='padding:14px 0;color:var(--bad)'>" + esc(S.reg.errore) + "</div>";
   const r = S.reg.righe || [];
   if (!r.length) return h + "<div style='padding:14px 0;color:var(--tx3)'>Nessuna modifica registrata.</div>";
-  return h + regBarra(r) + "<div id='acc-reg-corpo'>" + regCorpo() + "</div></div>";
+  const es = S.reg.esito;
+  return h + regBarra(r) + (es ? "<div role='status' class='acc-rip-esito' style='margin:8px 0;padding:8px 12px;border-radius:8px;border:1px solid "
+    + (es.ok ? "var(--ok)" : "var(--bad)") + ";font-size:14px'>" + esc(es.testo) + "</div>" : "")
+    + "<div id='acc-reg-corpo'>" + regCorpo() + "</div></div>";
 }
 
 /* Ridisegna solo l'elenco: il campo di ricerca resta quello di prima, col cursore dentro. Con `tieni` la lista
@@ -749,8 +759,37 @@ function agganciaCorpoReg() {
       if (a && a.getBoundingClientRect().top < window.innerHeight + 300) a.click();
     }, { passive: true });
   }
+  /* ↩ Ripristina (D-202): chiede conferma, poi riporta i dati com'erano e ricarica il registro */
+  c.querySelectorAll("[data-acc-rip]").forEach(b => b.onclick = () => ripristina(b));
   const azz = document.getElementById("acc-reg-azzera");
   if (azz) azz.onclick = () => { R.q = ""; R.tipo = ""; R.chi = ""; R.mostra = REG_PAGINA; dipingi(); };
+}
+
+function ripristina(b) {
+  const tx = b.dataset.accRip, riga = (S.reg.righe || []).find(x => String(x.tx) === tx);
+  if (!riga) return;
+  const cosa = (NOMI_ENT[riga.entita] || riga.entita) + (riga.etichetta ? " «" + riga.etichetta + "»" : "");
+  const c = riga.campi && typeof riga.campi === "object" ? riga.campi : {};
+  const cambi = Object.keys(c).filter(k => c[k] && !(c[k].da === "***")).slice(0, 4)
+    .map(k => nomeCampo(k) + ": " + (vuoto(c[k].a) ? "(vuoto)" : String(Array.isArray(c[k].a) ? c[k].a.join(", ") : c[k].a)).slice(0, 80)
+      + " → " + (vuoto(c[k].da) ? "(vuoto)" : String(Array.isArray(c[k].da) ? c[k].da.join(", ") : c[k].da)).slice(0, 80));
+  const NL = String.fromCharCode(10);
+  const msg = ["Ripristinare questa modifica?", "", cosa]
+    .concat(riga.azione === "crea" ? ["(era una creazione: verrà tolta)"] : riga.azione === "cancella" ? ["(era una cancellazione: verrà rimessa)"] : [])
+    .concat(cambi.length ? [""].concat(cambi) : [])
+    .concat(["", "La riga del registro resta, e ne viene aggiunta una che dice cosa hai ripristinato."]).join(NL);
+  if (!window.confirm(msg)) return;
+  document.querySelectorAll("[data-acc-rip]").forEach(e => { e.disabled = true; });
+  S.reg.esito = null;
+  fetch("/api/audit", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "ripristina", tx }) })
+    .then(r => {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status); return j; });
+    })
+    .then(() => { S.reg.esito = { ok: true, testo: "✓ Ripristinata: " + cosa }; S.dati = null; })
+    .catch(e => { S.reg.esito = { ok: false, testo: "⚠ Non ripristinata: " + e.message }; })
+    .then(() => { S.reg.righe = null; dipingi(); caricaRegistro(); if (S.dati === null) carica(); });
 }
 
 function caricaRegistro() {
