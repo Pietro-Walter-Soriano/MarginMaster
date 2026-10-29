@@ -1774,10 +1774,10 @@ function merceoAfter(mb) {
      Con un fornitore scelto si cerca SOLO fra i suoi articoli (07/10, richiesta del cliente):
      la barra e il fornitore sono un filtro solo, non due che si contraddicono. */
   /* Un articolo risponde alla ricerca se la contiene nel nome, in un fornitore o in uno dei livelli sopra di lui */
-  function rispondeA(x, ql) {
+  function rispondeA(x, ql, senzaForn) {
     return !ql
       || nrm(x.nome).includes(ql)
-      || (x.fornitori && x.fornitori.some(f => nrm(f).includes(ql)))
+      || (!senzaForn && x.fornitori && x.fornitori.some(f => nrm(f).includes(ql)))
       || nrm(x.cat).includes(ql)
       || nrm(x.sub).includes(ql)
       || (x.grp != null && nrm(x.grp).includes(ql))
@@ -1935,7 +1935,7 @@ function merceoAfter(mb) {
   /* L'ALBERO SEGUE LA RICERCA (Walter, 29/10: «se ho aperto mazzancolle e cerco "pat" deve chiudere già il gruppo mazzancolle»).
      Mentre si scrive, un ramo aperto (macro, categoria, sottocategoria, gruppo, zona) RESTA aperto se le lettere c'entrano con lui:
      il suo nome le contiene, o le contiene il nome di un ramo sopra di lui (tutto cio' che sta sotto «Mazzancolla» e' Mazzancolla),
-     o uno degli articoli che ci stanno dentro risponde alla ricerca (nome, fornitore, livelli). Altrimenti SI CHIUDE, con cio' che
+     o uno degli articoli che ci stanno dentro risponde alla ricerca (nome del prodotto o dei rami; il fornitore conta solo se nessun nome risponde). Altrimenti SI CHIUDE, con cio' che
      aveva aperto dentro. Solo chiude: non apre rami (per saltare a un livello c'e' la tendina dei suggerimenti) e a campo vuoto non
      tocca niente (cancellando il testo l'albero resta com'e'). */
   function seguiRicerca(q) {
@@ -1947,7 +1947,11 @@ function merceoAfter(mb) {
     };
     /* i rami aperti subito sotto d (le categorie stanno dentro .cat-grid, non sono figli diretti della macro) */
     const rami = d => Array.from(d.querySelectorAll("details.lv[open]")).filter(c => c.parentElement.closest("details.lv") === d);
-    const conRisposta = d => Array.from(d.querySelectorAll("tr[data-i]")).some(tr => { const x = idx[+tr.dataset.i]; return x && rispondeA(x, ql); });
+    /* Per decidere se tenere aperto un ramo contano i NOMI (prodotto e rami), non il fornitore: un fornitore che vende mezzo catalogo
+       (o il cui nome contiene «pat») terrebbe aperto qualunque gruppo in cui ha una riga, anche se il prodotto cercato e' un altro. */
+    /* ...a meno che nessun nome (prodotto o ramo) risponda da nessuna parte: allora si sta cercando un fornitore e contano i fornitori */
+    const senzaForn = idx.some(x => rispondeA(x, ql, true));
+    const conRisposta = d => Array.from(d.querySelectorAll("tr[data-i]")).some(tr => { const x = idx[+tr.dataset.i]; return x && rispondeA(x, ql, senzaForn); });
     const passa = d => {
       if (testa(d).includes(ql)) return;                       // il suo nome risponde: tutto il suo ramo e' pertinente
       if (!conRisposta(d)) { d.querySelectorAll("details[open]").forEach(f => { f.open = false; }); d.open = false; return; }

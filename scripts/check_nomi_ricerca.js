@@ -34,6 +34,9 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(10, "MAZZANCOLLA SGUSCIATA 20/30", GRP, 20, 400);
   compra(8, "MAZZANCOLLA CON GUSCIO 16/20", GRP, 30, 360);
   compra(4, "PATELLE FRESCHE", "Patelle", 5, 150);
+  /* un fornitore il cui NOME contiene «pat» vende anche mazzancolla: non deve tenere aperto il gruppo se il prodotto cercato e' un altro */
+  DATA.acquisti.push({ numero: "P1", data: giorno(6), idSdi: "SDI-P1", fornitore: "PATRIA ITTICA SRL", totale: 90,
+    righe: [{ prodotto: "MAZZANCOLLA ROSA", categoria: "Pesce", sottocategoria: SOTTO, gruppo: GRP, unita: "KG", qty: 9, totale: 90 }] });
   compra(3, "SCAMPI FRESCHI", "Scampi", 5, 150);
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   const M0 = DATA.merceologia || {}, E0 = M0.emoji || {};
@@ -86,6 +89,7 @@ w.addEventListener("load", async () => {
   scrivi("pat");
   ok(!grp(GRP).open && !grp("Scampi").open, "scrivo «pat»: Mazzancolla e Scampi si chiudono (non c'entrano)");
   ok(!grp(GRP).querySelector("details[open]"), "e con loro si chiude cio' che avevano aperto dentro");
+  ok(!grp(GRP).open, "anche se un fornitore di Mazzancolla ha «pat» nel nome (PATRIA ITTICA): conta il prodotto, non il fornitore");
   ok(grp("Patelle").closest("details.lv-s").open && grp("Patelle").closest("details.lv-c").open && grp("Patelle").closest("details.lv-m").open,
     "i rami sopra (sottocategoria, categoria, macro) restano aperti: dentro c'e' ancora qualcosa che risponde");
   apriFinoA(grp("Patelle"));
