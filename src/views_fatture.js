@@ -67,7 +67,7 @@ const COL = {
   t:   ["Tipo", x => x.t],
   im:  ["Imponibile", x => x.ims],
   iv:  ["IVA", x => x.ivs],
-  ne:  ["Netto a pagare", x => x.nes],
+  ne:  ["Netto", x => x.nes],
   sc:  ["Scadenza", x => x.sc],
   st:  ["Stato", x => (x.pag ? "2" + x.pag.il : x.scaduta ? "0" + x.sc : "1" + (x.sc || "9"))],
   nr:  ["Righe", x => x.nr],
@@ -209,6 +209,8 @@ function filtrate(ivX) {
   });
   return out;
 }
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.fatture = () => { S.q = ""; S.forn = ""; };
 const filtroAttivo = () => !!(S.q.trim() || S.forn.trim() || S.stato !== "tutte" || S.tipo || S.altro
   || S.min.trim() || S.max.trim());
 function azzera() {
@@ -463,7 +465,7 @@ function dipingiLista(ff) {
     + "<button type='button' class='ft-th" + (S.ord.k === "f" ? " on" : "") + "' data-ft-ord='f'>Fornitore" + (S.ord.k === "f" ? (S.ord.dir > 0 ? " ↑" : " ↓") : "") + "</button> · "
     + "<button type='button' class='ft-th" + (S.ord.k === "n" ? " on" : "") + "' data-ft-ord='n'>numero" + (S.ord.k === "n" ? (S.ord.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>"
     + intestazione("d", "Data") + intestazione("im", "Imponibile") + intestazione("iv", "IVA")
-    + intestazione("ne", "Netto a pagare") + intestazione("sc", "Scadenza") + intestazione("st", "Stato")
+    + intestazione("ne", "Netto") + intestazione("sc", "Scadenza") + intestazione("st", "Stato")
     + "</tr>";
   const parole = paroleQ(), I = indice();
   const rows = vis.map(x => {
@@ -489,7 +491,7 @@ function dipingiLista(ff) {
       + "<td data-lab='Data'>" + dIT(x.d) + (x.r && x.r !== x.d ? "<div class='sm'>ricevuta " + dIT(x.r) + "</div>" : "") + "</td>"
       + "<td data-lab='Imponibile'>" + M.eur(x.ims, 2) + "</td>"
       + "<td data-lab='IVA' class='ft-ivc'>" + M.eur(x.ivs, 2) + "</td>"
-      + "<td data-lab='Netto a pagare'><b>" + M.eur(x.nes, 2) + "</b>"
+      + "<td data-lab='Netto'><b>" + M.eur(x.nes, 2) + "</b>"
       + (diverso || x.ri ? "<div class='sm'>totale doc. " + M.eur(x.tos, 2) + (x.ri ? " · ritenuta " + M.eur(x.ri, 2) : "") + "</div>" : "") + "</td>"
       + "<td data-lab='Scadenza'>" + dIT(x.sc) + "</td>"
       + "<td data-lab='Stato' class='ft-stc'>" + cellaStato(x, R) + "</td>"
@@ -544,7 +546,7 @@ function csv(ff) {
   const q = v => { const s = v == null ? "" : String(v); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const e2 = v => (v == null ? "" : v.toFixed(2).replace(".", ","));
   const testa = ["Data", "Ricevuta", "Numero", "Tipo", "Fornitore", "P.IVA", "Imponibile", "IVA", "Totale documento", "Ritenuta",
-    "Netto a pagare", "Scadenza", "Stato", "Pagata il", "Metodo pagamento", "Nota pagamento", "Righe", "Causale", "Id SdI"];
+    "Netto", "Scadenza", "Stato", "Pagata il", "Metodo pagamento", "Nota pagamento", "Righe", "Causale", "Id SdI"];
   const righe = ff.map(x => [dIT(x.d), x.r ? dIT(x.r) : "", x.n, tipoTxt(x.t), x.f, x.p, e2(x.ims), e2(x.ivs), e2(x.tos), e2(x.ri || 0),
     e2(x.nes), x.sc ? dIT(x.sc) : "", x.pag ? (x.nc ? "Compensata" : "Pagata") : x.scaduta ? "Scaduta" : (x.nc ? "Da compensare" : "Da pagare"),
     x.pag ? dIT(x.pag.il) : "", x.pag && metodoTxt(x.pag.metodo), x.pag && x.pag.nota, x.nr, x.c, x.s].map(q).join(";"));

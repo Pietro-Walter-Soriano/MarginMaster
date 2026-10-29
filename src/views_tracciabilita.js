@@ -202,6 +202,8 @@ function calcolaProssimoLotto(nome, dataPrep) {
 }
 
 /* ============================================================ LISTA SCHEDE */
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.tracciabilita = () => { if (V._trStato) V._trStato.q = ""; };
 V.tracciabilita = function () {
   /* Stato locale della vista: filtri correnti */
   var _stato = V._trStato = V._trStato || {

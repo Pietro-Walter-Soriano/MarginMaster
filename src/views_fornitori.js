@@ -27,6 +27,8 @@ const S = {
   ui: { forn: null, mostra: 40, affOpen: false, anima: false, cercaIn: "nome", fScheda: "", fMin: "", ordEl: "spesa", affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
 };
 
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.fornitori = () => { S.ui.cerca = ""; S.ui.affCerca = ""; S.ui.mostra = 40; S.ui.affMostra = 15; S.ui.prodMostra = 15; };
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const _ck = new Map();
 const chiaveForn = s => {

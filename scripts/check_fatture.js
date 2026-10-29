@@ -384,7 +384,7 @@ async function provaVista() {
 
   /* ordinamento */
   $("[data-ft-ord='ne']").click();
-  ok(numeri().join() === "P-3,FT/12,7,88", "clic su «Netto a pagare»: dal piu' alto");
+  ok(numeri().join() === "P-3,FT/12,7,88", "clic su «Netto»: dal piu' alto");
   $("[data-ft-ord='ne']").click();
   ok(numeri().join() === "88,7,FT/12,P-3" && /↑/.test(txt($("[data-ft-ord='ne']"))), "secondo clic: dal piu' basso, freccia in su");
   $("[data-ft-ord='f']").click();

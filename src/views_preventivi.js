@@ -234,6 +234,8 @@ function trovati() {
   return I.voci.filter(x => (!S.cats.length || S.cats.some(k => x._nodi.has(k))) && parole.every(p => x._q.indexOf(p) >= 0));
 }
 const filtrato = () => !!(S.q.trim() || S.cats.length);
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.preventivi = () => { S.q = ""; S.catQ = ""; S.mostra = PAGINA; };
 
 /* ------------------------------------------------- categorie (D-110) */
 /* I livelli di Alert prezzi (D-101): macro › categoria › sottocategoria › micro-categoria › zona. */

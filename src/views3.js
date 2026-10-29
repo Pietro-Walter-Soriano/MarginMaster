@@ -1263,6 +1263,8 @@ function centraVoce(d, sm) {
    periodo rifa' la vista da capo, e prima ricerca, categoria, fornitore e A→Z tornavano vuoti.
    Vivono qui, fuori dalla vista, finche' la pagina non si ricarica (come AL_FILTRI e CFR_SEL). */
 const MERC_STATO = { q: "", cat: "", forn: "", az: false };
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.referenze = () => { MERC_STATO.q = ""; };
 function merceoAfter(mb) {
   const inp = document.getElementById(mb.sid);
   const sug = document.getElementById(mb.sugId);
@@ -2007,22 +2009,14 @@ function schedaArticolo(x, K, fermo) {
   const qf = v => v.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   const e2 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
   const qtyStr = qf(nettoZero ? 0 : x.qty) + (um0 ? "\u00a0" + um0 : "");
-  /* le righe che si compensano, ciascuna con il link alla fattura originale (acquisti e note di credito) */
-  const rigaDoc = r => {
-    const nc = r.nc || r.totale < 0;
-    return "<li>" + (nc ? "<b>Nota di credito</b>" : "Fattura") + " n. " + esc(r.num || "n/d") + " del " + esc(dIT(r.data))
-      + (r.fornitore ? " · " + esc(r.fornitore) : "") + " · " + esc(qf(r.qty)) + (um0 ? "\u00a0" + esc(um0) : "")
-      + " · " + esc(e2(r.totale)) + " " + (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto, "\ud83d\udcc4 apri") : "") + "</li>";
-  };
-  const docs = x.ncN && x.righeAll
-    ? "<ul style='margin:4px 0 0 18px;padding:0'>" + x.righeAll.slice().sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0)).map(rigaDoc).join("") + "</ul>" : "";
+  /* Le note di credito e i resi hanno una SEZIONE LORO, come l'elenco delle fatture (`noteCreditoArticolo`): qui resta il riepilogo. */
   const ncTxt = x.ncN ? "<div class='sd' style='margin:2px 0 6px'>Al netto di " + num(x.ncN)
     + (x.ncN === 1 ? " nota di credito o reso" : " note di credito o resi") + " (" + esc(qf(x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
     + " \u00b7 " + esc(e2(x.ncTot)) + "). Prima dei resi: " + esc(qf(x.qty - x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
     + " \u00b7 " + esc(e2(x.tot - x.ncTot)) + "."
     + (nettoZero ? " <b>Nel periodo l\u2019acquisto \u00e8 stato stornato per intero: quantit\u00e0 e spesa nette sono zero.</b>" : "")
     + (resid ? " I " + esc(e2(Math.abs(resid))) + " di differenza sono l\u2019arrotondamento tra fattura e nota di credito, non spesa." : "")
-    + docs + "</div>" : "";
+    + "</div>" : "";
 
   /* Prezzi pagati nel periodo (D-065), sull'unita' con la spesa piu' alta e con i filtri
      delle serie del notturno (resi, omaggi e righe senza quantita' fuori). */
@@ -2243,6 +2237,7 @@ function schedaArticolo(x, K, fermo) {
     + "</div>"
     + bnHtml
     + fattureArticolo(px, umPx, canId, puoEsc)
+    + noteCreditoArticolo(x, um0, canId)
     + escluseArticolo(x, puoEsc, PUO_BASE && escManca)
     /* Promemoria: header + pulsante + storico collassabile */
     + "<div class='sa-prm'>"
@@ -2975,6 +2970,35 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
               + esc(M.umNorm(r.umConv)) + " × " + esc(M.convTxt(r.kgU, r.unita)) + "</div>" : ""),
             "<b>" + f3(M.prezzoUnit(r)) + "</b>",
             apri(r)] })), "ff-tab")
+    + "</div></details>";
+}
+
+/* LE NOTE DI CREDITO DI UN ARTICOLO, in una sezione loro (Walter, 29/10: «note di credito per il prodotto va messo in una sezione
+   dedicata come la lista delle fatture»). Stessa forma di `fattureArticolo`: richiusa di default, una riga per documento, il clic sulla
+   riga apre l'originale con la riga evidenziata. Sono le righe con segno meno (note di credito e resi) del periodo, con la stessa
+   quantita' e lo stesso importo che sono stati tolti dal netto: il totale nell'intestazione dice quanto pesano. */
+function noteCreditoArticolo(x, um, canId) {
+  const nc = (x.righeAll || []).filter(r => r.nc || r.totale < 0)
+    .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0) || String(a.fornitore).localeCompare(String(b.fornitore)));
+  if (!nc.length) return "";
+  const totale = nc.reduce((t, r) => t + r.totale, 0), qty = nc.reduce((t, r) => t + r.qty, 0);
+  const u = um ? " " + um : "";
+  const nDoc = new Set(nc.map(r => r.sdi || r.num || r.data + r.fornitore)).size;
+  return "<details id='" + canId + "-nc' class='dt' style='margin-top:10px'>"
+    + "<summary>Note di credito di questo articolo nel periodo · " + num(nDoc) + (nDoc === 1 ? " documento" : " documenti")
+    + " · " + num(qty, 2) + u + " · " + num(totale, 2) + " €</summary><div class='dtb'>"
+    + "<div class='sd' style='margin:0 0 6px'>Clic su una riga: apre la nota di credito originale, con la riga evidenziata.</div>"
+    + tbl(["Data", "Fornitore", "Nota", "Q.tà", "Importo €"],
+        nc.map(r => ({
+          rowAttr: r.sdi && M.urlFattura
+            ? "data-ff-url='" + escA(M.urlFattura(r.sdi, r.descrizione || r.prodotto)) + "' title='Clic sulla riga: apre la nota di credito originale'" : "",
+          _cls: r.sdi && M.urlFattura ? "ff-click" : undefined,
+          c: [
+            "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
+            "<span class='p' title='" + escA(r.fornitore || "") + "'>" + esc(r.fornitore || "") + "</span>",
+            "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
+            num(r.qty, 2),
+            "<b>" + num(r.totale, 2) + "</b>"] })), "ff-tab nc-tab")
     + "</div></details>";
 }
 
@@ -3714,6 +3738,8 @@ V.confronto = function () {
    categoria → sottocategoria → prodotto, chiusa di default. */
 /* Ricerca e ordine dei Promemoria: sopravvivono al ridisegno (07/10), come MERC_STATO. */
 const PRM_STATO = { q: "", sort: "" };
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.promemoria = () => { PRM_STATO.q = ""; };
 V.promemoria = function () {
   const B = window._MEDUZA_BASE;
   const note = B ? B.getTutteNote() : {};

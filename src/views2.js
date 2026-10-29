@@ -440,7 +440,17 @@ function vistaDopo(sec, v) {
    cerchio); la pila e' di 30 voci; una scheda non piu' permessa si salta; con la pila vuota la freccia e' spenta, mai assente. */
 const PILA = [];
 const PILA_MAX = 30;
+/* LE RICERCHE SI SVUOTANO ENTRANDO E USCENDO DA UNA SEZIONE (Walter, 29/10: «pulire il campo di ricerca se entro/esco dalla sezione»).
+   Ogni vista che ha un campo di ricerca registra qui la funzione che lo azzera (`MEDUZA_RICERCHE[scheda] = () => …`); `vaiA` la chiama
+   per la scheda che si lascia, prima di cambiare, cosi' tornandoci il campo e' vuoto e l'elenco intero. Restano i filtri a scelta
+   (categoria, stato, ordine): sono scelte, non testo. La freccia «Indietro» ripristina la posizione, non il testo cercato. */
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+function svuotaRicerca(tab) {
+  const f = window.MEDUZA_RICERCHE[tab];
+  if (typeof f === "function") { try { f(); } catch (e) { /* una ricerca che non si azzera non deve fermare la navigazione */ } }
+}
 function vaiA(tab, { indietro = false, y = 0 } = {}) {
+  if (tab !== TAB) svuotaRicerca(TAB);
   if (!indietro && tab !== TAB) {
     PILA.push({ tab: TAB, y: window.scrollY || 0 });
     if (PILA.length > PILA_MAX) PILA.shift();

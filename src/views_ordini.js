@@ -67,6 +67,8 @@ const S = {
     aperti: new Set(), cons: null, contatto: null, testo: new Map() },
 };
 let _prodotti = null, _prodottiVer = "";
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.ordini = () => { S.ui.cerca = ""; S.ui.agg.q = ""; };
 
 function api(metodo, corpo) {
   if (typeof fetch !== "function") return Promise.reject(new Error("rete non disponibile"));

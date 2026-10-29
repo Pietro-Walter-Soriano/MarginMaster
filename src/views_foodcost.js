@@ -911,6 +911,8 @@ function salva() {
 }
 
 /* ================================================================== VISTA */
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; };
 V.foodcost = function () {
   if (!PUO) return { html: "<div class='card' style='padding:24px'>Il tuo livello non ha il permesso «Food cost — distinte».</div>" };
   IDX = null;                // le unita' possono essere cambiate in Articoli: si rilegge entrando

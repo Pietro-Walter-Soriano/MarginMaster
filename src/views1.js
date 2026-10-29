@@ -711,6 +711,8 @@ const CFR_SEL = [];          // [{ k, prodotto, fornitore, unita }] nell'ordine 
 const CFR_PAGINA = 200;      // la lista dei suggerimenti si allunga scorrendo, non si tronca
 let CFR_CAT = "";            // categoria o sottocategoria della ricerca (04/10), come AL_FILTRI
 let CFR_Q = "";              // il testo della barra (07/10): cambiare periodo non lo cancella
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.confronto = () => { CFR_Q = ""; };
 
 /* fondo pieno delle tendine: il colore di --panel2 steso sul fondo della pagina (D-128) */
 const SUG_PIENO = "linear-gradient(var(--panel2,#151b23),var(--panel2,#151b23)),var(--bg,#0d1117)";
@@ -771,6 +773,7 @@ function testoDiffBase(piu, meno, spesa, n) {
 /* id sezione -> { q, cat }, con cat = "" | "c:<cat>" | "s:<cat>|<sub>". Separatore "|" e non un
    carattere NUL: in un attributo HTML il NUL diventa U+FFFD e la scelta non tornerebbe uguale. */
 const AL_FILTRI = {};
+const AL_FILTRI_AZZERA = () => { for (const k of Object.keys(AL_FILTRI)) AL_FILTRI[k].q = ""; };
 /* La ricerca unica in cima ad Alert (D-100): scrive la stessa parola in tutte le sezioni */
 let AL_CERCA = "";
 /* Ordinamento delle righe del benchmark (06/10 per frutta e verdura, richiesta del cliente;
@@ -1716,6 +1719,10 @@ function bnSezione(bench, orfani, labFin) {
    il sottogruppo: gli stessi numeri per fornitore. */
 const EA = { ord: "spesa", q: "", minQ: "", minE: "", solo: false, aperti: new Set() };
 const EA_FLAG = "mm_elenco_flag";
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.alert = () => {
+  AL_CERCA = ""; BN.q = ""; BN.ev = -1; EA.q = ""; AL_FILTRI_AZZERA();
+};
 const eaFlag = () => { try { return new Set(JSON.parse(localStorage.getItem(EA_FLAG) || "[]")); } catch (e) { return new Set(); } };
 const eaSalva = f => { try { localStorage.setItem(EA_FLAG, JSON.stringify([...f])); } catch (e) { /* senza memoria resta per la sessione */ } };
 function eaDati() {

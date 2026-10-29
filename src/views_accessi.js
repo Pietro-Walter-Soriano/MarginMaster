@@ -488,6 +488,8 @@ function matricePermessi(d) {
  * campo di ricerca si ridisegna solo l'elenco (`#acc-reg-corpo`), non la sezione: ridisegnarla
  * intera a ogni tasto toglierebbe il cursore dal campo. */
 const REG_LIMITE = 500, REG_PAGINA = 50;
+window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
+window.MEDUZA_RICERCHE.accessi = () => { S.reg.q = ""; S.reg.mostra = REG_PAGINA; };
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Benchmark",
   utente: "Utente", permesso: "Permessi di un livello", permesso_utente: "Permessi di una persona", zona_manuale: "Zona di un prodotto",

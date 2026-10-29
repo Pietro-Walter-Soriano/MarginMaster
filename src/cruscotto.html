@@ -298,10 +298,34 @@ th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
   .tw-ferma table.rsp thead th{position:sticky;top:var(--th-top,0px)}
   table.rsp th:first-child,table.rsp td:first-child{position:sticky;left:0;z-index:1;
     background:var(--panel)}
+  /* TUTTO IN VISTA, ANCHE COL MENU APERTO, E I VALORI CENTRATI SOTTO IL NOME DELLA COLONNA (Walter, 29/10: «su ogni sezione TUTTO deve
+     essere gia' visibile anche con la barra di sinistra aperta. Centrare il valore rispetto al nome colonna, ovunque»). Misurato a 1366px
+     con il menu aperto: Quadro analitico, Ricavi, Articoli e Alert scorrevano di lato. Respiro orizzontale piu' stretto (8px per lato)
+     e nomi di colonna che vanno a capo invece di allargare la tabella. Le colonne di testo lungo (nome, fornitore, categoria) restano
+     a sinistra, con il loro nome: e' il testo che si legge da sinistra, non un valore. */
+  table.rsp thead th{padding:14px 8px;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+  table.rsp td{padding-left:8px;padding-right:8px}
+  table.rsp th:first-child,table.rsp td:first-child{padding-left:14px;padding-right:8px}
+  table.rsp th:last-child,table.rsp td:last-child{padding-right:14px}
+  table.rsp td:first-child,table.tal td:first-child{min-width:130px}
+  table.rsp th:not(:first-child),table.rsp td:not(:first-child){text-align:center}
+  table.rsp th[data-lab="Fornitore"],table.rsp td[data-lab="Fornitore"],
+  table.rsp th[data-lab="Categoria"],table.rsp td[data-lab="Categoria"],
+  table.rsp th[data-lab="Prodotto"],table.rsp td[data-lab="Prodotto"]{text-align:left}
+  table.rsp td .sm{text-align:center}
   table.rsp thead th:first-child{z-index:4;background:var(--panel2)}
   table.rsp tbody tr:nth-child(even) td:first-child{background:var(--pari)}
   table.rsp tbody tr:hover td:first-child{background:var(--hov)}
   table.rsp tbody tr.rw td:first-child{background:var(--sosp)}
+}
+/* schermi sotto i 1440px col menu aperto: la pagina resta sui 900-1100px, quindi le tabelle larghe (12 mesi, 8 colonne di alert) vogliono
+   un respiro ancora piu' stretto e una scritta appena piu' piccola, sempre uguale in ogni sezione */
+@media(min-width:861px) and (max-width:1440px){
+  table.rsp thead th{font-size:14px;letter-spacing:.2px;padding:13px 5px}
+  table.rsp td{padding-left:5px;padding-right:5px;font-size:14px}
+  table.rsp th:first-child,table.rsp td:first-child{padding-left:12px;padding-right:6px}
+  table.rsp th:last-child,table.rsp td:last-child{padding-right:12px}
+  table.rsp td:first-child,table.tal td:first-child{min-width:110px}
 }
 .sez>summary{position:sticky;top:var(--mdz-barra,0px);z-index:10;background:var(--panel)}
 .sez[open]>summary{background:var(--panel2)}
@@ -1969,6 +1993,7 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
   table.ff-tab th:nth-child(4){width:84px}
   table.ff-tab th:nth-child(5){width:84px}
   table.ff-tab th:nth-child(6){width:190px}
+  table.nc-tab th:nth-child(4),table.nc-tab th:nth-child(5){width:96px}
   table.ff-tab td:nth-child(2) .p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.ff-tab td:last-child{white-space:nowrap}
   table.ff-tab th:last-child,table.ff-tab td:last-child{text-align:center}
