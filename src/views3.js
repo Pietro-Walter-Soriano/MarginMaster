@@ -2182,9 +2182,10 @@ function schedaArticolo(x, K, fermo) {
   const R = M.range(0);
   /* prezzo unitario medio (spesa / quantita' netta) e peso del prodotto sulla sua macrocategoria nel periodo (richiesta del cliente, 28/10) */
   const prezzoMedio = !nettoZero && x.qty > 0 && x.tot > 0 ? x.tot / x.qty : null;
-  const macroX = M.macroDiCat(x.categoria);
+  /* l'indice articoli porta la categoria in `cat` (non `categoria`); per «Non classificato» la quota non serve */
+  const macroX = M.macroDiCat(x.cat != null ? x.cat : x.categoria);
   let quotaMacro = null;
-  try {
+  if (macroX !== M.MACRO_NC) try {
     const totM = M.merceoAgg(R).filter(c => c.macro === macroX).reduce((t, c) => t + c.tot, 0);
     if (totM > 0 && x.tot > 0) quotaMacro = x.tot / totM * 100;
   } catch (e) { /* senza la macro non si mostra la quota */ }
