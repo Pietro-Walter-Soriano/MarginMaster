@@ -1849,6 +1849,17 @@ button.rb-chi:hover{text-decoration:underline}
 .uq[hidden]{display:none}
 .uq-h{font-size:13.5px;font-weight:650;margin-bottom:6px}
 .uq .pk{margin:0 0 8px;background:transparent}
+/* D-206: Salva / Annulla stanno a DESTRA del campo che si modifica, non sotto. Sul telefono (schermo stretto) vanno sotto: a destra non c'e' posto. */
+.ed-r{display:flex;gap:10px 14px;align-items:flex-end}
+.ed-r>.ed-c{flex:1 1 auto;min-width:0}
+.ed-az{flex:none;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.ed-az>button{white-space:nowrap}
+.ed-az .ed-st{font-size:12.5px;color:var(--tx2);max-width:150px;overflow-wrap:anywhere}
+@media(max-width:520px){.ed-r{flex-direction:column;align-items:stretch}.ed-az{flex-direction:row;flex-wrap:wrap;align-items:center}.ed-az .ed-st{max-width:none}}
+/* D-207: il ✎ che cambia il nome di una riga dell'albero di Articoli: discreto, si vede al passaggio e sempre sul telefono */
+.rin-b{margin-left:6px;padding:0 6px;font-size:12px;line-height:1.5;opacity:.45;vertical-align:1px}
+summary:hover .rin-b,.rin-b:focus-visible{opacity:1}
+@media(hover:none){.rin-b{opacity:.8}}
 /* D-180: benchmark del gruppo e «Scegli benchmark» */
 .rb-bg{margin:8px 0 6px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px;line-height:1.5;color:var(--tx2)}
 .rb-bg b{color:var(--tx);font-variant-numeric:tabular-nums}

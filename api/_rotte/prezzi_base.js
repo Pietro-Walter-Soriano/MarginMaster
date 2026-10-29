@@ -126,6 +126,16 @@ module.exports = async function prezzi_base(req, res) {
       zone_voci_ok = false;
       console.error("prezzi_base GET zona_voce:", e && e.message);
     }
+    /* I nomi scelti dal cliente (D-207), righe [livello, padre, voce, nome]; `nomi_ok` false = la tabella non c'e' ancora
+     * (schema non applicato dal Pi) e il tasto «Rinomina» resta spento. */
+    let nomi = [], nomi_ok = true;
+    try {
+      const r = await p.query("SELECT livello, padre, voce, nome FROM nome_voce WHERE tenant_id=$1 ORDER BY livello, padre, voce", [tenant]);
+      nomi = r.rows.map(x => [x.livello, x.padre, x.voce, x.nome]);
+    } catch (e) {
+      nomi_ok = false;
+      console.error("prezzi_base GET nome_voce:", e && e.message);
+    }
     /* Unita' di misura assegnate a mano (D-093), righe [descrizione, fornitore, unita].
      * Stessa tolleranza delle due query sopra. */
     let unita_man = [];
@@ -195,7 +205,7 @@ module.exports = async function prezzi_base(req, res) {
     }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, unita_man,
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, unita_man,
       peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
       bench_scelti, bench_scelti_ok }));
   }
@@ -223,6 +233,8 @@ module.exports = async function prezzi_base(req, res) {
   if (data.zone != null) return salvaZone(data.zone, acc, tenant, p, male, res);
   /* SOTTOGRUPPI (D-200): idem, richiesta a parte. */
   if (data.zone_voci != null) return salvaZoneVoci(data.zone_voci, acc, tenant, p, male, res);
+  /* NOMI DELLE VOCI (D-207): idem, richiesta a parte. */
+  if (data.nomi != null) return salvaNomi(data.nomi, acc, tenant, p, male, res);
   /* UNITA' A MANO (D-093): idem, richiesta a parte. */
   if (data.unita_man != null) return salvaUnitaMan(data.unita_man, acc, tenant, p, male, res);
   /* PESO DI UN CIBO (D-114): idem. */
@@ -506,6 +518,74 @@ async function salvaZoneVoci(lista, acc, tenant, p, male, res) {
     if (e && e.http) return male(e.http, e.message);
     console.error("prezzi_base POST zone_voci:", e && e.message);
     return male(502, "salvataggio non riuscito: nessun sottogruppo è stato scritto");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST nomi: il nome mostrato di una macro, categoria, sottocategoria o gruppo (D-207) ----
+ * body { nomi: [{ livello: "macro"|"categoria"|"sottocategoria"|"gruppo", padre?, voce, nome | null }] }. `voce` e' il nome di SISTEMA
+ * (non si cambia mai: e' la chiave di benchmark, sottogruppi, centri, permessi), `nome` quello che si vede; null o uguale alla voce =
+ * torna il nome di sistema. `padre` e' la categoria della sottocategoria, e basta. Due voci dello stesso livello (e stesso padre) non
+ * possono avere lo stesso nome mostrato. Stesso permesso dei benchmark: cambia cio' che vedono tutti.
+ * → { ok, scritto: [{ livello, padre, voce, nome | null }] } */
+const LIV_NOMI = ["macro", "categoria", "sottocategoria", "gruppo"];
+async function salvaNomi(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' rinominare le categorie");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'nomi' non valido");
+  if (lista.length > 100) return male(400, "troppi nomi in una sola richiesta");
+  const op = [], viste = new Set();
+  for (const v of lista) {
+    if (!v || typeof v !== "object") return male(400, "voce non valida");
+    if (!LIV_NOMI.includes(v.livello)) return male(400, "livello: macro, categoria, sottocategoria o gruppo");
+    if (typeof v.voce !== "string" || !v.voce.trim() || v.voce.length > 120) return male(400, "voce senza nome di sistema");
+    if (/^non classificat/i.test(v.voce)) return male(400, "«Non classificato» non si rinomina");
+    const padre = v.livello === "sottocategoria" ? v.padre : "";
+    if (v.livello === "sottocategoria" && (typeof padre !== "string" || !padre.trim() || padre.length > 120))
+      return male(400, "una sottocategoria si rinomina con la sua categoria");
+    let nome = v.nome == null ? null : v.nome;
+    if (nome !== null && !nomeVoceValido(nome)) return male(400, "nome non valido (1-80 caratteri, senza spazi ai bordi)");
+    if (nome === v.voce) nome = null;
+    const k = v.livello + "\u0000" + padre + "\u0000" + v.voce;
+    if (viste.has(k)) return male(400, "voce ripetuta nella stessa richiesta");
+    viste.add(k);
+    op.push({ livello: v.livello, padre, voce: v.voce, nome });
+  }
+  const errore = (http, msg) => Object.assign(new Error(msg), { http });
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.livello, o.padre, o.voce];
+        const cur = await cli.query("SELECT nome FROM nome_voce WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4 FOR UPDATE", k);
+        const prima = cur.rows[0] ? cur.rows[0].nome : null;
+        if (o.nome != null) {
+          const dop = await cli.query("SELECT voce FROM nome_voce WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND nome=$4 AND voce<>$5",
+            [tenant, o.livello, o.padre, o.nome, o.voce]);
+          if (dop.rows.length) throw errore(409, `«${o.nome}» e' gia' il nome di un'altra voce`);
+          await cli.query(
+            `INSERT INTO nome_voce (tenant_id, livello, padre, voce, nome, chi, quando) VALUES ($1,$2,$3,$4,$5,$6, now())
+             ON CONFLICT (tenant_id, livello, padre, voce) DO UPDATE SET nome=EXCLUDED.nome, chi=EXCLUDED.chi, quando=now()`,
+            k.concat([o.nome, acc.sess.utente]));
+        } else if (cur.rows.length) {
+          await cli.query("DELETE FROM nome_voce WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4", k);
+        }
+        if ((prima || null) !== (o.nome || null))
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: prima == null ? "crea" : (o.nome == null ? "cancella" : "modifica"), entita: "nome_voce",
+            chiave: o.livello + "|" + o.padre + "|" + o.voce,
+            etichetta: o.livello + " · " + (o.padre ? o.padre + " › " : "") + o.voce,
+            campi: { nome: { da: prima, a: o.nome } } });
+        out.push(o);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e && e.http) return male(e.http, e.message);
+    console.error("prezzi_base POST nomi:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessun nome è stato scritto");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));

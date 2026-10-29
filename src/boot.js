@@ -187,6 +187,10 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
          Neon non c'e' ancora e il tasto «Sottogruppi» resta spento */
       if (pb && Array.isArray(pb.zone_voci)) window.ZONE_VOCI_DB = pb.zone_voci;
       if (pb && typeof pb.zone_voci_ok === "boolean") window.ZONE_VOCI_OK = pb.zone_voci_ok;
+      /* nomi scelti dal cliente per macro, categorie, sottocategorie e gruppi (D-207), letti da app.js `nomeVoce`;
+         `nomi_ok` false = la tabella su Neon non c'e' ancora e il tasto «Rinomina» resta spento */
+      if (pb && Array.isArray(pb.nomi)) window.NOMI_DB = pb.nomi;
+      if (pb && typeof pb.nomi_ok === "boolean") window.NOMI_OK = pb.nomi_ok;
       /* unita' di misura assegnate a mano (D-093), lette da app.js `unitaManuale` */
       if (pb && Array.isArray(pb.unita_man)) window.UNITA_MAN_DB = pb.unita_man;
       /* il peso di un cibo scelto a mano (D-114), letto da app.js `pesoManuale`; `peso_man_ok` false =

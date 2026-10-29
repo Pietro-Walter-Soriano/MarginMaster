@@ -85,88 +85,107 @@ w.addEventListener("load", async () => {
   ok(!!g0, "il gruppo Mazzancolla c'e' in Articoli");
   if (!g0) return fine();
 
-  /* 1. nessun sottogruppo: il gruppo si disegna come prima, ma ha il tasto */
+  /* 1. D-206: il tasto NON sta piu' sulla riga del gruppo nell'elenco; sta nella scheda del prodotto */
   ok(zone().length === 0, "senza sottogruppi il gruppo non ha il livello in piu'");
-  const btn = g0.querySelector(":scope > summary [data-sg-apri]");
-  ok(!!btn && /Sottogruppi/.test(txt(btn)), "«➕ Sottogruppi» sta sulla riga del gruppo");
-  const scampi = D.querySelector("details[data-grp='Scampi'][data-grp-sub='" + SOTTO + "']");
-  ok(scampi && scampi.querySelector("[data-sg-apri]"), "il tasto c'e' su OGNI gruppo, non solo su Mazzancolla");
-  const box = () => gr().querySelector(":scope > [data-sg]");
+  ok(!D.querySelector("[data-sg-apri]") && !/Sottogrupp/.test(txt(D.querySelector("details[data-grp] > summary"))),
+    "nell'elenco di tutti gli articoli nessuna riga di gruppo ha il tasto «Sottogruppi»");
+  const scheda = () => [...D.querySelectorAll(".sa-pan")].find(p => p.querySelector("[data-sp-apri]")) || D.querySelector(".sa-pan");
+  const apriScheda = prod => w.MEDUZA_APRI_ARTICOLO({ prodotto: prod, fornitore: FORN, unita: "KG" });
+  ok(apriScheda("MAZZANCOLLA SGUSCIATA 20/30"), "la scheda del prodotto si apre");
+  const btn = () => scheda().querySelector("[data-sgp-apri]");
+  const box = () => scheda().querySelector("[data-sgp]");
+  ok(btn() && /Sottogruppo/.test(txt(btn())), "«📍 Sottogruppo» sta nella scheda del prodotto, accanto a «Sposta»");
   ok(box() && box().hidden, "il pannello e' chiuso finche' non si clicca");
-  btn.click();
-  ok(!box().hidden && /Sottogruppi di Mazzancolla/.test(txt(box())) && /Nessun sottogruppo creato/.test(txt(box())),
-    "il clic apre il pannello e dice che non ce ne sono");
+  ok(btn().previousElementSibling && btn().previousElementSibling.parentElement === scheda().querySelector("[data-sp-apri]").parentElement, "e' accanto a «Sposta»");
+  btn().click();
+  ok(!box().hidden && /Sottogruppo di questo prodotto/.test(txt(box())) && /in nessun sottogruppo/.test(txt(box())),
+    "il clic apre il pannello e dice che il prodotto non e' in nessun sottogruppo");
+  const az = box().querySelector(".ed-az");
+  ok(az && az.querySelector("[data-sgp-ok]") && az.querySelector("[data-sgp-no]") && az.parentElement.classList.contains("ed-r"),
+    "Salva e Annulla stanno a destra del campo, nella colonna .ed-az");
 
-  /* 2. creare: UNA richiesta, poi il livello compare con «Senza sottogruppo» */
-  const crea = async nome => {
-    const i = box().querySelector("[data-sg-nuovo]"); i.value = nome;
-    box().querySelector("[data-sg-crea]").click();
-    await dopo(80);
+  /* 2. creare un sottogruppo DAL PRODOTTO: crea la voce, poi assegna il prodotto */
+  const sel = () => box().querySelector("[data-sgp-sel]");
+  const scegliNuovo = async (nome) => {
+    sel().value = "__nuovo__"; sel().dispatchEvent(new w.Event("change", { bubbles: true }));
+    const i = box().querySelector("[data-sgp-nuovo]");
+    ok(!i.hidden, "«Nuovo sottogruppo…» mostra il campo del nome");
+    i.value = nome;
+    box().querySelector("[data-sgp-ok]").click();
+    await dopo(120);
   };
-  await crea("Sgusciata 20/30");
-  const r0 = inviati[0];
+  await scegliNuovo("Sgusciata 20/30");
+  const r0 = inviati[0], r1 = inviati[1];
   ok(r0 && r0.zone_voci && r0.zone_voci.length === 1 && Object.keys(r0).join() === "zone_voci"
     && r0.zone_voci[0].gruppo === GRP && r0.zone_voci[0].azione === "crea" && r0.zone_voci[0].zona === "Sgusciata 20/30",
-    "crea: parte UNA richiesta con gruppo, azione e nome, e nient'altro");
+    "crea: prima UNA richiesta `zone_voci` con gruppo, azione e nome");
+  ok(r1 && r1.zone && r1.zone.length === 1 && r1.zone[0].gruppo === GRP && r1.zone[0].descrizione === "MAZZANCOLLA SGUSCIATA 20/30"
+    && r1.zone[0].fornitore === FORN && r1.zone[0].zona === "Sgusciata 20/30", "poi UNA richiesta `zone`: il prodotto entra nel sottogruppo");
   ok(w.MEDUZA.vociGruppo(GRP).join() === "Sgusciata 20/30", "il browser segue cio' che il server ha scritto");
-  ok(zone().length === 1 && /Senza sottogruppo/.test(zone()[0]) && /60 kg/.test(zone()[0]) && /860 €/.test(zone()[0]),
-    "tutti i prodotti stanno in «Senza sottogruppo» (60 kg, 860 €): " + zone().join(" | "));
-  ok(gr().open && !box().hidden, "dopo il salvataggio il gruppo e il pannello restano aperti");
-  await crea("Con guscio 16/20");
-  ok(w.MEDUZA.vociGruppo(GRP).length === 2, "se ne creano quanti si vuole");
-  await crea("Sgusciata 20/30");
-  ok(/esiste già/.test(txt(box())) && inviati.length === 2, "un nome che esiste gia' non parte nemmeno");
-  ok(/Sottogruppi \(2\)/.test(txt(gr().querySelector(":scope > summary [data-sg-apri]"))), "il tasto dice quanti sono: (2)");
+  const z1 = zone();
+  ok(z1.length === 2 && /Sgusciata 20\/30/.test(z1[0]) && /20 kg/.test(z1[0]) && /400 €/.test(z1[0])
+    && /Senza sottogruppo/.test(z1[1]) && /40 kg/.test(z1[1]),
+    "i totali si spostano: Sgusciata 20 kg 400 €, il resto in «Senza sottogruppo» in fondo (" + z1.join(" | ") + ")");
+  ok(w.MEDUZA.zonaManuale(GRP, " mazzancolla sgusciata 20/30", "Ittica Prova S.R.L.") === "Sgusciata 20/30",
+    "la scelta vale per descrizione e fornitore normalizzati: la prossima fattura la prende");
+  ok(scheda() && scheda().isConnected && /Sgusciata 20\/30/.test(txt(scheda().querySelector(".sa-bc"))) && !box().hidden,
+    "la scheda si riapre sullo stesso prodotto, col pannello aperto e il percorso nuovo");
+  ok(/in Sgusciata 20\/30/.test(txt(box())), "il pannello dice dov'e' adesso il prodotto");
 
-  /* 3. assegnare a mano con la tendina delle zone */
-  const nd = gr().querySelector(":scope > details[data-zona='Senza sottogruppo']");
-  const righe = [...nd.querySelectorAll("[data-ref-k]")].map(txt);
-  ok(righe.length === 3, "in «Senza sottogruppo» ci sono i tre prodotti (" + righe.join(", ") + ")");
-  const tend = [...nd.querySelectorAll("select[data-zi]")].find(s => /SGUSCIATA/.test(txt(s.closest("tr"))));
-  ok(tend && [...tend.options].map(o => o.value).join("|") === "|Sgusciata 20/30|Con guscio 16/20",
-    "la tendina offre «Assegna…» e i soli sottogruppi del gruppo");
-  if (tend) {
-    tend.value = "Sgusciata 20/30"; tend.dispatchEvent(new w.Event("change", { bubbles: true }));
-    await dopo(80);
-    const b = inviati[inviati.length - 1].zone[0];
-    ok(b.gruppo === GRP && b.descrizione === "MAZZANCOLLA SGUSCIATA 20/30" && b.fornitore === FORN && b.zona === "Sgusciata 20/30",
-      "assegnare: richiesta `zone` con gruppo, descrizione, fornitore e sottogruppo");
-    const z1 = zone();
-    ok(z1.length === 2 && /Sgusciata 20\/30/.test(z1[0]) && /20 kg/.test(z1[0]) && /400 €/.test(z1[0])
-      && /Senza sottogruppo/.test(z1[1]) && /40 kg/.test(z1[1]),
-      "i totali si spostano: Sgusciata 20 kg 400 €, e il resto in «Senza sottogruppo» in fondo (" + z1.join(" | ") + ")");
-    ok(w.MEDUZA.zonaManuale(GRP, " mazzancolla sgusciata 20/30", "Ittica Prova S.R.L.") === "Sgusciata 20/30",
-      "la scelta vale per descrizione e fornitore normalizzati: la prossima fattura la prende");
-  }
+  /* 3. un secondo prodotto sceglie un sottogruppo che esiste gia' (nessuna voce nuova) */
+  const prima = inviati.length;
+  scheda().querySelector("[data-sgp-no]").click();
+  ok(apriScheda("MAZZANCOLLA CON GUSCIO 16/20"), "la scheda del secondo prodotto si apre");
+  btn().click();
+  ok([...sel().options].map(o => o.value).join("|") === "__nessuno__|Sgusciata 20/30|__nuovo__", "la tendina offre «nessuno», i sottogruppi del gruppo e «Nuovo…»");
+  await scegliNuovo("Con guscio 16/20");
+  ok(w.MEDUZA.vociGruppo(GRP).length === 2, "se ne creano quanti si vuole");
+  ok(inviati.length === prima + 2, "una voce nuova = due richieste (crea + assegna)");
+  const p2 = inviati.length;
+  ok(apriScheda("MAZZANCOLLA TROPICALE BIKINI"), "la scheda del terzo prodotto si apre");
+  btn().click();
+  sel().value = "Sgusciata 20/30"; sel().dispatchEvent(new w.Event("change", { bubbles: true }));
+  box().querySelector("[data-sgp-ok]").click();
+  await dopo(120);
+  ok(inviati.length === p2 + 1 && inviati[p2].zone && inviati[p2].zone[0].zona === "Sgusciata 20/30", "un sottogruppo che c'e' gia': UNA sola richiesta `zone`");
+  btn().click(); if (box().hidden) btn().click();
+  sel().value = "Sgusciata 20/30"; box().querySelector("[data-sgp-ok]").click();
+  ok(/è già qui/.test(txt(box())) && inviati.length === p2 + 1, "riscegliere lo stesso sottogruppo non parte nemmeno");
+  sel().value = "__nuovo__"; sel().dispatchEvent(new w.Event("change", { bubbles: true }));
+  box().querySelector("[data-sgp-nuovo]").value = "";
+  box().querySelector("[data-sgp-ok]").click();
+  ok(/scrivi il nome/.test(txt(box())) && inviati.length === p2 + 1, "un nome vuoto non parte");
+  ok(/Sottogruppo \(2\)/.test(txt(btn())), "il tasto dice quanti sono: (2)");
 
   /* 4. i benchmark non si mescolano: una chiave per sottogruppo */
   const rS = { gruppo: GRP, descrizione: "MAZZANCOLLA SGUSCIATA 20/30", prodotto: "MAZZANCOLLA SGUSCIATA 20/30", fornitore: FORN, categoria: "Pesce", sottocategoria: SOTTO, unita: "KG" };
   const rC = Object.assign({}, rS, { descrizione: "MAZZANCOLLA CON GUSCIO 16/20", prodotto: "MAZZANCOLLA CON GUSCIO 16/20" });
   ok(w.MEDUZA.benchChiave(rS) !== w.MEDUZA.benchChiave(rC),
-    "il confronto prezzi di «Sgusciata» e quello di «Senza sottogruppo» sono due confronti");
+    "il confronto prezzi di «Sgusciata» e quello di «Con guscio» sono due confronti");
 
-  /* 5. rinomina: porta con se' le assegnazioni. Assegnare ridisegna la pagina: il pannello si riapre dal tasto */
-  ok(box().hidden, "assegnare un prodotto ridisegna la pagina e il pannello torna chiuso");
-  gr().querySelector(":scope > summary [data-sg-apri]").click();
-  const li =() => [...box().querySelectorAll("[data-sg-voce]")].find(l => l.dataset.sgVoce === "Sgusciata 20/30");
-  ok(li() && /1 prodotti assegnati/.test(txt(li())), "il pannello dice quanti prodotti ci sono dentro");
+  /* 5. rinomina dal pannello del prodotto: porta con se' le assegnazioni */
+  ok(apriScheda("MAZZANCOLLA SGUSCIATA 20/30"), "si riapre la scheda del primo prodotto");
+  if (box().hidden) btn().click();
+  const li = () => [...box().querySelectorAll("[data-sg-voce]")].find(l => l.dataset.sgVoce === "Sgusciata 20/30");
+  ok(li() && /2 prodotti assegnati/.test(txt(li())), "il pannello dice quanti prodotti ci sono dentro (" + (li() ? txt(li()) : "-") + ")");
   li().querySelector("[data-sg-rin]").click();
-  const campo = li().querySelector("[data-sg-nuovo-nome]");
-  campo.value = "Sgusciata"; li().querySelector("[data-sg-ok]").click();
-  await dopo(80);
+  li().querySelector("[data-sg-nuovo-nome]").value = "Sgusciata";
+  li().querySelector("[data-sg-ok]").click();
+  await dopo(120);
   const rr = inviati[inviati.length - 1].zone_voci[0];
   ok(rr.azione === "rinomina" && rr.zona === "Sgusciata 20/30" && rr.nuovo === "Sgusciata", "rinomina: azione, nome vecchio e nuovo");
   ok(w.MEDUZA.zonaManuale(GRP, "MAZZANCOLLA SGUSCIATA 20/30", FORN) === "Sgusciata"
-    && /Sgusciata/.test(zone()[0]) && /20 kg/.test(zone()[0]), "il prodotto assegnato segue il nuovo nome (" + zone().join(" | ") + ")");
+    && /Sgusciata/.test(zone()[0]) && /30 kg/.test(zone()[0]), "i prodotti assegnati seguono il nuovo nome (" + zone().join(" | ") + ")");
 
   /* 6. togli: i prodotti tornano in «Senza sottogruppo» */
+  if (box().hidden) btn().click();
   const li2 = [...box().querySelectorAll("[data-sg-voce]")].find(l => l.dataset.sgVoce === "Sgusciata");
   li2.querySelector("[data-sg-del]").click();
-  await dopo(80);
+  await dopo(120);
   ok(inviati[inviati.length - 1].zone_voci[0].azione === "togli", "togli: azione `togli`");
   ok(w.MEDUZA.zonaManuale(GRP, "MAZZANCOLLA SGUSCIATA 20/30", FORN) === null
-    && zone().length === 1 && /Senza sottogruppo/.test(zone()[0]) && /60 kg/.test(zone()[0]),
-    "il prodotto torna in «Senza sottogruppo» (" + zone().join(" | ") + ")");
+    && !zone().some(z => /Sgusciata/.test(z)) && /Senza sottogruppo/.test(zone().join("|")),
+    "i prodotti tornano in «Senza sottogruppo» (" + zone().join(" | ") + ")");
   ok(w.MEDUZA.vociGruppo(GRP).join() === "Con guscio 16/20", "resta solo l'altro sottogruppo");
 
   /* 7. senza permesso o senza tabella il tasto non c'e' */

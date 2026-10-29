@@ -891,11 +891,12 @@ function agganciaArticolo(K, x, riga) {
       h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di ricavo</b></div>"
         + "<div class='rp-info'>" + righe.map(t => "<div>" + t + "</div>").join("") + "</div>"
         + "<div class='p sm' style='margin:4px 0 8px'>Dove c’è una consegna confermata o un ordine, vale quello. La tua scelta vale per il resto.</div>"
-        + "<div data-rp-qwrap>" + editorHtml(model) + "</div>"
-        + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px'>"
+        + "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div>"
+        + "<div class='ed-az'>"
         + "<button type='button' class='sa-btn on' data-rp-ok" + (occupato ? " disabled" : "") + ">Salva</button>"
+        + "<button type='button' class='sa-btn' data-rp-no>Annulla</button>"
         + (I.manuale ? "<button type='button' class='sa-btn' data-rp-auto" + (occupato ? " disabled" : "") + ">Torna all'automatica</button>" : "")
-        + "<button type='button' class='sa-btn' data-rp-no>Chiudi</button><span class='p sm' data-rp-st>" + esc(errTxt) + "</span></div>"
+        + "<span class='ed-st' data-rp-st>" + esc(errTxt) + "</span></div></div>"
         + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questo prodotto, anche quelle che arriveranno, per tutti i dispositivi.</div>";
     }
     box.innerHTML = h;

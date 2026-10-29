@@ -20,7 +20,7 @@ const DB = require("./db.js");
 
 /* Le sole tabelle su cui il ripristino scrive: la stessa lista dei trigger in schema.sql. Una lista chiusa: il nome della
    tabella finisce in una frase SQL, e arriva dal database, ma qui non si fida di niente che non sia scritto. */
-const TABELLE = new Set(["prezzi_base", "unita_riferimento", "zona_manuale", "zona_voce", "classe_manuale", "unita_manuale",
+const TABELLE = new Set(["prezzi_base", "unita_riferimento", "zona_manuale", "zona_voce", "nome_voce", "classe_manuale", "unita_manuale",
   "peso_manuale", "fattura_esclusa", "riga_esclusa", "benchmark_scelto", "foodcost_benchmark", "distinta", "fattura_pagamento",
   "permesso_livello", "permesso_utente", "accesso_locale", "utente", "fornitore_scheda", "fornitore_contatto",
   "fornitore_obiettivo", "reparto", "reparto_regola", "reparto_articolo", "reparto_budget", "reparto_accesso", "preparazione",

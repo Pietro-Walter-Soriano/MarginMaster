@@ -240,6 +240,22 @@ CREATE TABLE IF NOT EXISTS zona_voce (
   PRIMARY KEY (tenant_id, gruppo, zona)
 );
 
+-- NOMI SCELTI DAL CLIENTE (D-207): il nome MOSTRATO di una macro, categoria, sottocategoria o gruppo. NON E' UNA CACHE: e' la scelta del
+-- cliente. Il nome di sistema (`voce`, quello del config) resta la chiave di tutto il resto (benchmark scelti, sottogruppi, centri di
+-- ricavo, permessi): si traduce solo alla lettura, nel browser. `padre` = la categoria, solo per le sottocategorie (lo stesso nome puo'
+-- stare in due categorie); '' per gli altri livelli. Due voci dello stesso livello non hanno lo stesso nome mostrato.
+CREATE TABLE IF NOT EXISTS nome_voce (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  livello   text        NOT NULL CHECK (livello IN ('macro','categoria','sottocategoria','gruppo')),
+  padre     text        NOT NULL DEFAULT '',
+  voce      text        NOT NULL,
+  nome      text        NOT NULL,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, livello, padre, voce),
+  UNIQUE (tenant_id, livello, padre, nome)
+);
+
 -- CLASSIFICAZIONE SCELTA A MANO (D-144): un prodotto spostato dalla sua scheda in un'altra
 -- categoria › sottocategoria › gruppo, anche nuovi. NON E' UNA CACHE: e' la scelta del cliente,
 -- non si rigenera dagli XML e vince sulla classificazione automatica. Una riga per (descrizione,
@@ -1061,7 +1077,7 @@ DECLARE
   t record;
 BEGIN
   FOR t IN SELECT * FROM (VALUES
-    ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('classe_manuale', ''),
+    ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('classe_manuale', ''),
     ('unita_manuale', ''), ('peso_manuale', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),

@@ -815,6 +815,37 @@ function zonaManuale(gruppo, desc, forn) {
   const z = _zmIdx.get(gruppo + "\u0000" + urChiave(desc, forn));
   return z && zoneGruppo(gruppo).indexOf(z) >= 0 ? z : null;
 }
+/* NOMI SCELTI DAL CLIENTE (D-207). Macro, categoria, sottocategoria e gruppo si possono rinominare da Articoli; il nome scelto e'
+   solo il nome MOSTRATO. Il nome di sistema (quello del config e delle regole) resta la chiave di tutto il resto: benchmark scelti,
+   sottogruppi, zone, centri di ricavo, permessi, categorie spostate a mano. Rinominare le chiavi li avrebbe spezzati tutti. Sta su Neon
+   (`nome_voce`), righe [livello, padre, voce, nome]: `padre` e' la categoria per una sottocategoria (lo stesso nome puo' stare in
+   due categorie), vuoto per gli altri livelli. `nomeVoce` e' l'unico punto che traduce: se non c'e' un nome scelto torna la voce. */
+const NOMI_LIV = ["macro", "categoria", "sottocategoria", "gruppo"];
+let _nomiIdx = null;
+const _nk = (liv, padre, voce) => liv + "\u0000" + (liv === "sottocategoria" ? (padre || "") : "") + "\u0000" + voce;
+function nomiMappa() {
+  if (!_nomiIdx) {
+    _nomiIdx = new Map();
+    for (const e of (Array.isArray(window.NOMI_DB) ? window.NOMI_DB : []))
+      if (e && NOMI_LIV.indexOf(e[0]) >= 0 && e[2] && e[3]) _nomiIdx.set(_nk(e[0], e[1], e[2]), e[3]);
+  }
+  return _nomiIdx;
+}
+function nomeVoce(liv, voce, padre) {
+  if (voce == null || voce === "") return voce;
+  return nomiMappa().get(_nk(liv, padre, voce)) || voce;
+}
+/* Dopo un salvataggio la memoria segue `scritto` ([{ livello, padre, voce, nome|null }]), mai cio' che sperava. */
+function nomiScritti(scritto) {
+  if (!Array.isArray(window.NOMI_DB)) window.NOMI_DB = [];
+  const db = window.NOMI_DB;
+  for (const o of scritto || []) {
+    const k = _nk(o.livello, o.padre, o.voce);
+    for (let i = db.length - 1; i >= 0; i--) if (_nk(db[i][0], db[i][1], db[i][2]) === k) db.splice(i, 1);
+    if (o.nome) db.push([o.livello, o.livello === "sottocategoria" ? (o.padre || "") : "", o.voce, o.nome]);
+  }
+  _nomiIdx = null;
+}
 /* Dopo un salvataggio dei sottogruppi la memoria del browser segue cio' che il server dice di aver scritto
    (`scritto`, [{ gruppo, zona, azione, nuovo }]): rinominare porta con se' le assegnazioni, toglierle le cancella,
    come fa il server nella stessa transazione. */
@@ -2130,7 +2161,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV,
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,

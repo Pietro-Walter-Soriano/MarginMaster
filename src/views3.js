@@ -16,6 +16,9 @@ const PUO_BASE = M.puo ? M.puo("prezzi_base") : true;
 const PUO_PRM = M.puo ? M.puo("promemoria") : true;
 const RO_BASE = PUO_BASE ? "" : " readonly";
 const RO_PRM = PUO_PRM ? "" : " readonly";
+/* NOMI SCELTI DAL CLIENTE (D-207): `nm` traduce il nome di sistema nel nome mostrato; le chiavi (data-*, filtri, API) restano di sistema */
+const nm = (liv, voce, padre) => M.nomeVoce(liv, voce, padre);
+const PUO_NOMI = () => PUO_BASE && window.NOMI_OK !== false;
 
 /* ============================================================ ARTICOLI */
 /* 30/09: via "Incassi per articolo", il segmenta per piatto/categoria/centro, la matrice
@@ -40,6 +43,8 @@ function indiceArticoli(macro) {
         cat:  c.k,   emoCat:   M.emoCat(c.k)   || "",
         sub:  s.k,   emoSub:   M.emoSub(s.k)   || "",
         grp:  g.k,   emoGrp:   g.k == null ? "" : (M.emoGrp(g.k) || ""),
+        /* i nomi mostrati (D-207): breadcrumb e ricerca; le chiavi qui sopra restano di sistema */
+        nMacro: nm("macro", m.k), nCat: nm("categoria", c.k), nSub: nm("sottocategoria", s.k, c.k), nGrp: g.k == null ? null : nm("gruppo", g.k),
         zona: rf.zona == null ? null : rf.zona,
         qty: rf.qty,
         unita: rf.unita || "",
@@ -84,7 +89,7 @@ V.referenze = function () {
       });
       agganciaSelezione(merceoCard, mb.indice);
       agganciaZone(merceoCard, mb.coppieZona);
-      agganciaSottogruppi(merceoCard);
+      agganciaNomi(merceoCard);
       agganciaUnita(merceoCard, mb.coppieUnita);
       agganciaPesoLista(merceoCard, mb.coppiePk);
       agganciaBench(merceoCard);
@@ -115,8 +120,9 @@ function msBarraHtml() {
     + "<button type='button' class='sa-btn on' data-ms-apri>📂 Sposta in un’altra categoria…</button>"
     + "<button type='button' class='sa-btn' data-ms-no>Deseleziona</button></div>"
     + "<div class='ms-pan' data-ms-pan hidden>"
-    + "<div style='display:flex;justify-content:flex-end;margin-bottom:6px'><button type='button' class='sa-btn' data-ms-chiudi>Annulla</button></div>"
-    + tendineHtml("<button type='button' class='sa-btn on' data-ms-ok style='align-self:flex-end;background:#238636;border-color:#238636;color:#fff'>Salva</button>")
+    + "<div class='ed-r'><div class='ed-c'>" + tendineHtml("") + "</div>"
+    + "<div class='ed-az'><button type='button' class='sa-btn on' data-ms-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
+    + "<button type='button' class='sa-btn' data-ms-chiudi>Annulla</button></div></div>"
     + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
     + "<span class='p sm' data-ms-st></span></div>"
     + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questi articoli, anche quelle che arriveranno, "
@@ -303,89 +309,133 @@ function agganciaZone(card, coppie) {
     });
   });
 }
-/* ================================= SOTTOGRUPPI CREATI DAL CLIENTE (D-200) */
-/* «➕ Sottogruppi» su ogni gruppo di Articoli: il cliente crea quante voci vuole sotto il gruppo (Mazzancolla ›
-   «Sgusciata 20/30»), le rinomina o le toglie. Il prodotto ci entra a mano, con la tendina «Assegna…» che le zone
-   hanno gia' (D-090). Il salvataggio passa da /api/prezzi_base (`zone_voci`); la memoria del browser segue cio' che
-   il server dice di aver scritto, poi la pagina si ridisegna e il pannello resta aperto. */
-const sgOn = (c, g) => PUO_BASE && window.ZONE_VOCI_OK !== false && g.k != null && c.k !== "Non classificato";
-function sgBottone(g) {
-  const n = g.voci ? g.voci.length : 0;
-  return " <button type='button' class='sa-btn' data-sg-apri style='margin-left:8px;padding:1px 8px;font-size:12px;vertical-align:1px'"
-    + " title='Crea, rinomina o togli i sottogruppi di questo gruppo'>➕ Sottogruppi" + (n ? " (" + n + ")" : "") + "</button>";
+/* ================================= SOTTOGRUPPI CREATI DAL CLIENTE (D-200, D-206) */
+/* Un sottogruppo si crea dal PRODOTTO, non piu' dalla riga del gruppo nell'elenco (Walter, 29/10: «creare i sottogruppi dal
+   prodotto stesso, togliere il pulsante dalla lista di tutti gli articoli»). Nella scheda di un articolo, accanto a «Sposta»,
+   «📍 Sottogruppo» apre un pannello: scegli uno dei sottogruppi del gruppo (quelli del sistema e quelli creati) oppure ne scrivi
+   uno nuovo, e il prodotto ci va; sotto, quelli creati nel gruppo si rinominano o si tolgono. Il salvataggio passa da
+   /api/prezzi_base (`zone_voci` per la voce, `zone` per l'assegnazione): la voce nasce prima, poi il prodotto ci entra, e la
+   memoria del browser segue cio' che il server dice di aver scritto. */
+const sgOn = x => PUO_BASE && window.ZONE_VOCI_OK !== false && x.grp != null && x.cat !== "Non classificato";
+const SG_NUOVA = "__nuovo__", SG_NESSUNO = "__nessuno__";
+function sgBottone(x, aperto) {
+  const g = x.grp, n = M.vociGruppo(g).length;
+  return "<button type='button' class='sa-btn" + (aperto ? " on" : "") + "' data-sgp-apri title='Scegli o crea il sottogruppo di «" + escA(g)
+    + "» a cui appartiene questo prodotto'>📍 Sottogruppo" + (n ? " (" + n + ")" : "") + "</button><span class='p sm' data-sgp-msg></span>";
 }
-function sgDisegna(box, grp) {
-  const creati = M.vociGruppo(grp), tutti = M.zoneGruppo(grp), config = tutti.filter(z => creati.indexOf(z) < 0);
-  const nProd = z => (window.ZONE_MAN_DB || []).filter(e => e[0] === grp && e[3] === z).length;
+function sgPannello(aperto) {
+  return "<div class='sa-sp' data-sgp" + (aperto ? "" : " hidden") + " style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
+    + "border-radius:8px;background:var(--sa-k)'></div>";
+}
+/* il sottogruppo del prodotto adesso: quello a mano di una sua descrizione, se no la zona che vede l'albero */
+function sgOra(x) {
+  for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) { const z = M.zonaManuale(x.grp, d, f); if (z) return z; }
+  return x.zona != null && M.zoneGruppo(x.grp).indexOf(x.zona) >= 0 ? x.zona : null;
+}
+function sgDisegna(box, x, st) {
+  const g = x.grp, tutti = M.zoneGruppo(g), creati = M.vociGruppo(g), ora = sgOra(x);
+  const opt = (v, t, sel) => "<option value='" + escA(v) + "'" + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
+  const nProd = z => (window.ZONE_MAN_DB || []).filter(e => e[0] === g && e[3] === z).length;
   const riga = z => "<li data-sg-voce='" + escA(z) + "' style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:3px 0'>"
     + "<span data-sg-nome>📍 <b>" + esc(z) + "</b></span> <span class='p sm'>" + nProd(z) + " prodotti assegnati</span>"
     + "<button type='button' class='sa-btn' data-sg-rin title='Rinomina' style='padding:0 7px'>✎</button>"
     + "<button type='button' class='sa-btn' data-sg-del title='Togli il sottogruppo' style='padding:0 7px'>✕</button></li>";
-  box.innerHTML = "<div style='margin:8px 0 8px 18px;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)'>"
-    + "<div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-size:13.5px'>"
-    + "<div><b>Sottogruppi di " + esc(grp) + "</b></div><button type='button' class='sa-btn' data-sg-chiudi>Chiudi</button></div>"
-    + "<div class='p sm' style='margin:4px 0 6px'>Crea le divisioni che ti servono (per esempio «Sgusciata 20/30» o «Con guscio 16/20»). "
-    + "Poi assegna ogni prodotto con la tendina «Assegna…» accanto al suo nome: vale anche per le fatture che arriveranno.</div>"
-    + (config.length ? "<div class='p sm'>Già previsti dal sistema: " + config.map(esc).join(" · ") + "</div>" : "")
-    + (creati.length ? "<ul style='list-style:none;margin:6px 0;padding:0'>" + creati.map(riga).join("") + "</ul>"
-      : "<div class='p sm' style='margin:6px 0'>Nessun sottogruppo creato.</div>")
-    + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px'>"
-    + "<input type='text' data-sg-nuovo maxlength='80' placeholder='nome del nuovo sottogruppo' style='" + _spSel + ";min-width:220px'>"
-    + "<button type='button' class='sa-btn on' data-sg-crea style='background:#238636;border-color:#238636;color:#fff'>➕ Crea</button>"
-    + "<span class='p sm' data-sg-st></span></div></div>";
+  box.innerHTML = "<div style='font-size:13.5px;margin-bottom:8px'><b>Sottogruppo di questo prodotto</b> · gruppo «" + esc(g) + "» · ora "
+    + (ora ? "in <b>" + esc(ora) + "</b>" : "<span class='fl'>in nessun sottogruppo</span>") + "</div>"
+    + "<div class='ed-r'><div class='ed-c'><div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center'>"
+    + "<select data-sgp-sel aria-label='Sottogruppo' style='" + _spSel + "'>"
+    + opt(SG_NESSUNO, "— nessun sottogruppo —", !ora)
+    + tutti.map(z => opt(z, "📍 " + z, z === ora)).join("")
+    + opt(SG_NUOVA, "➕ Nuovo sottogruppo…") + "</select>"
+    + "<input type='text' data-sgp-nuovo maxlength='80' placeholder='nome del nuovo sottogruppo (es. Sgusciata 20/30)' hidden style='" + _spSel + ";min-width:240px'>"
+    + "</div></div>"
+    + "<div class='ed-az'><button type='button' class='sa-btn on' data-sgp-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
+    + "<button type='button' class='sa-btn' data-sgp-no>Annulla</button></div></div>"
+    + "<div class='p sm' style='margin-top:6px' data-sgp-st>" + (st ? esc(st) : "") + "</div>"
+    + "<div class='p sm' style='margin-top:6px'>Il prodotto entra nel sottogruppo scelto; vale anche per le fatture che arriveranno, per tutti i dispositivi. "
+    + "Nell’elenco dei prodotti il gruppo si divide nei suoi sottogruppi; chi non è assegnato sta in «" + esc(M.SENZA_SOTT) + "».</div>"
+    + (creati.length ? "<div style='margin-top:10px;font-size:13.5px'><b>Sottogruppi creati in «" + esc(g) + "»</b></div>"
+      + "<ul style='list-style:none;margin:4px 0 0;padding:0'>" + creati.map(riga).join("") + "</ul>" : "");
 }
-function sgApri(det, forza) {
-  const box = det.querySelector(":scope > [data-sg]");
-  if (!box) return;
-  const apri = forza || box.hidden;
-  if (apri) { sgDisegna(box, det.dataset.grp); det.open = true; }
-  box.hidden = !apri;
-  if (apri && !forza) { const i = box.querySelector("[data-sg-nuovo]"); if (i) i.focus(); }
-}
-function agganciaSottogruppi(card) {
-  if (card._sg) return;
-  card._sg = true;
-  function manda(det, voce, st) {
-    const box = det.querySelector(":scope > [data-sg]");
-    box.querySelectorAll("button,input").forEach(e => { e.disabled = true; });
-    if (st) st.textContent = "salvo…";
-    fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ zone_voci: [Object.assign({ gruppo: det.dataset.grp }, voce)] }) })
-      .then(function (r) {
-        if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
-        return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
-      }).then(function (e) {
-        if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
-        M.zoneVociScritte(e.j.scritto);
-        window._MEDUZA_RIAPRI = { cat: det.dataset.grpCat, sub: det.dataset.grpSub, grp: det.dataset.grp, zone: [], pannello: true };
-        window.MEDUZA_RENDER_TIENI();
-      }).catch(function (err) {
-        box.querySelectorAll("button,input").forEach(e => { e.disabled = false; });
-        if (st) st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore");
-      });
-  }
-  card.addEventListener("click", function (e) {
-    const t = e.target.closest && e.target.closest("[data-sg-apri],[data-sg-chiudi],[data-sg-crea],[data-sg-rin],[data-sg-del],[data-sg-ok],[data-sg-no]");
-    if (!t || !card.contains(t)) return;
-    const det = t.closest("details[data-grp]");
-    if (!det) return;
-    const box = det.querySelector(":scope > [data-sg]");
-    if (t.hasAttribute("data-sg-apri")) { e.preventDefault(); e.stopPropagation(); sgApri(det, false); return; }
-    if (t.hasAttribute("data-sg-chiudi")) { box.hidden = true; return; }
-    const st = box.querySelector("[data-sg-st]");
-    if (t.hasAttribute("data-sg-crea")) {
-      const nome = box.querySelector("[data-sg-nuovo]").value.trim();
-      if (!nome) { st.textContent = "⚠ scrivi il nome del sottogruppo"; return; }
-      if (M.zoneGruppo(det.dataset.grp).indexOf(nome) >= 0) { st.textContent = "⚠ esiste già"; return; }
-      return manda(det, { azione: "crea", zona: nome }, st);
+function agganciaSottogruppo(K, x, aperta) {
+  const box = K.inner.querySelector("[data-sgp]"), btn = K.inner.querySelector("[data-sgp-apri]");
+  if (!box || !btn) return;
+  const g = x.grp;
+  const coppie = [];
+  for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) coppie.push({ descrizione: d, fornitore: f });
+  const post = corpo => fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corpo) }).then(function (r) {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+    }).then(function (e) { if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito"); return e.j; });
+  const occupato = v => box.querySelectorAll("button,select,input").forEach(e => { e.disabled = v; });
+  /* dopo un salvataggio la pagina si ridisegna e la scheda si riapre con il pannello com'era (aperta.sg) e il messaggio accanto al tasto */
+  const finito = (fatto, errore) => {
+    occupato(false);
+    if (errore) { const s = box.querySelector("[data-sgp-st]"); if (s) s.textContent = "⚠ non salvato: " + (errore.message || "errore"); return; }
+    aperta.msg = fatto; aperta.msgSel = "[data-sgp-msg]"; aperta.sg = true;
+    window.MEDUZA_RENDER_TIENI();
+  };
+  btn.onclick = function () {
+    box.hidden = !box.hidden;
+    aperta.sg = !box.hidden;
+    btn.classList.toggle("on", aperta.sg);
+    if (!box.hidden) { sgDisegna(box, x); const i = box.querySelector("[data-sgp-sel]"); if (i) i.focus(); }
+  };
+  if (!box.hidden) sgDisegna(box, x);
+  box.addEventListener("change", function (e) {
+    if (!e.target.matches || !e.target.matches("[data-sgp-sel]")) return;
+    const n = box.querySelector("[data-sgp-nuovo]");
+    n.hidden = e.target.value !== SG_NUOVA;
+    if (!n.hidden) n.focus();
+  });
+  box.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || !e.target.closest) return;
+    const i = e.target.closest("[data-sgp-nuovo],[data-sg-nuovo-nome]");
+    if (!i) return;
+    e.preventDefault();
+    const b = i.hasAttribute("data-sgp-nuovo") ? box.querySelector("[data-sgp-ok]") : i.closest("li").querySelector("[data-sg-ok]");
+    if (b) b.click();
+  });
+  box.addEventListener("click", function (e) {
+    const t = e.target.closest && e.target.closest("[data-sgp-ok],[data-sgp-no],[data-sg-rin],[data-sg-del],[data-sg-ok],[data-sg-no]");
+    if (!t) return;
+    const st = box.querySelector("[data-sgp-st]");
+    if (t.hasAttribute("data-sgp-no")) { box.hidden = true; aperta.sg = false; btn.classList.remove("on"); return; }
+    if (t.hasAttribute("data-sgp-ok")) {
+      if (!PUO_BASE) { st.textContent = "sola lettura per il tuo livello"; return; }
+      const v = box.querySelector("[data-sgp-sel]").value;
+      let zona = v === SG_NESSUNO ? null : v, nuova = null;
+      if (v === SG_NUOVA) {
+        nuova = box.querySelector("[data-sgp-nuovo]").value.trim();
+        if (!nuova) { st.textContent = "⚠ scrivi il nome del sottogruppo"; return; }
+        if (nuova.length > 80) { st.textContent = "⚠ al massimo 80 caratteri"; return; }
+        zona = nuova;
+      }
+      if (zona === sgOra(x)) { st.textContent = "è già qui"; return; }
+      if (!coppie.length) { st.textContent = "⚠ nessuna fattura di questo prodotto nel periodo"; return; }
+      if (zona == null && !M.zoneGruppo(g).length) { st.textContent = "è già senza sottogruppo"; return; }
+      occupato(true); st.textContent = "salvo…";
+      const crea = nuova && M.zoneGruppo(g).indexOf(nuova) < 0
+        ? post({ zone_voci: [{ gruppo: g, azione: "crea", zona: nuova }] }).then(j => { M.zoneVociScritte(j.scritto); }) : Promise.resolve();
+      crea.then(() => post({ zone: coppie.map(c => ({ gruppo: g, descrizione: c.descrizione, fornitore: c.fornitore, zona })) }))
+        .then(j => {
+          M.zonaManualeScritta(j.scritto);
+          finito(zona == null ? "✓ tolto dal sottogruppo" : "✓ in «" + zona + "»");
+        }, e2 => { finito(null, e2); });
+      return;
     }
     const li = t.closest("[data-sg-voce]");
     if (!li) return;
     const zona = li.dataset.sgVoce;
+    const manda = voce => {
+      occupato(true); st.textContent = "salvo…";
+      post({ zone_voci: [Object.assign({ gruppo: g }, voce)] }).then(j => { M.zoneVociScritte(j.scritto); finito("✓ salvato"); }, e2 => finito(null, e2));
+    };
     if (t.hasAttribute("data-sg-del")) {
-      const n = (window.ZONE_MAN_DB || []).filter(x => x[0] === det.dataset.grp && x[3] === zona).length;
+      const n = (window.ZONE_MAN_DB || []).filter(e2 => e2[0] === g && e2[3] === zona).length;
       if (!window.confirm("Togliere il sottogruppo «" + zona + "»?" + (n ? "\n" + n + " prodotti assegnati tornano in «" + M.SENZA_SOTT + "»." : ""))) return;
-      return manda(det, { azione: "togli", zona }, st);
+      return manda({ azione: "togli", zona });
     }
     if (t.hasAttribute("data-sg-rin")) {
       li.querySelector("[data-sg-nome]").innerHTML = "<input type='text' data-sg-nuovo-nome maxlength='80' value='" + escA(zona) + "' style='" + _spSel + "'>"
@@ -393,20 +443,88 @@ function agganciaSottogruppi(card) {
       li.querySelector("[data-sg-nuovo-nome]").focus();
       return;
     }
-    if (t.hasAttribute("data-sg-no")) { sgDisegna(box, det.dataset.grp); return; }
+    if (t.hasAttribute("data-sg-no")) { sgDisegna(box, x); return; }
     if (t.hasAttribute("data-sg-ok")) {
       const nuovo = li.querySelector("[data-sg-nuovo-nome]").value.trim();
-      if (!nuovo || nuovo === zona) { sgDisegna(box, det.dataset.grp); return; }
-      if (M.zoneGruppo(det.dataset.grp).indexOf(nuovo) >= 0) { st.textContent = "⚠ «" + nuovo + "» esiste già"; return; }
-      return manda(det, { azione: "rinomina", zona, nuovo }, st);
+      if (!nuovo || nuovo === zona) { sgDisegna(box, x); return; }
+      if (M.zoneGruppo(g).indexOf(nuovo) >= 0) { st.textContent = "⚠ «" + nuovo + "» esiste già"; return; }
+      return manda({ azione: "rinomina", zona, nuovo });
     }
   });
+}
+/* ================================= RINOMINARE MACRO, CATEGORIE, SOTTOCATEGORIE E GRUPPI (D-207) */
+/* Un ✎ su ogni riga dell'albero di Articoli (Walter, 29/10: «dare possibilità di cambiare manualmente i nomi di tutte le categorie,
+   sottocategorie»). Il nome scelto e' solo il nome MOSTRATO: il nome di sistema resta la chiave di benchmark, sottogruppi, centri di
+   ricavo e permessi, e si vede nel pannello («di sistema: …») perche' ci si ritrovi. Salvando il nome di sistema (o lasciando il campo
+   vuoto) il nome mostrato torna quello di sistema. Il pannello si apre sotto la riga, con Salva e Annulla a destra del campo. */
+const RIN_ETICHETTA = { macro: "della macro", categoria: "della categoria", sottocategoria: "della sottocategoria", gruppo: "del gruppo" };
+function rinBtn(liv, voce, padre) {
+  if (!PUO_NOMI()) return "";
+  return " <button type='button' class='sa-btn rin-b' data-rin='" + liv + "' data-rin-v='" + escA(voce) + "'"
+    + (padre ? " data-rin-p='" + escA(padre) + "'" : "") + " title='Cambia il nome " + RIN_ETICHETTA[liv] + "' aria-label='Cambia il nome'>✎</button>";
+}
+function agganciaNomi(card) {
+  if (card._rin) return;
+  card._rin = true;
+  const post = corpo => fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corpo) }).then(function (r) {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+    }).then(function (e) { if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito"); return e.j; });
+  const chiudi = det => { const b = det.querySelector(":scope > [data-rin-box]"); if (b) b.remove(); };
+  card.addEventListener("click", function (e) {
+    const t = e.target.closest && e.target.closest("[data-rin],[data-rin-ok],[data-rin-no],[data-rin-reset]");
+    if (!t || !card.contains(t)) return;
+    e.preventDefault(); e.stopPropagation();                  // un tasto dentro la testata non deve aprire o chiudere il ramo
+    if (t.hasAttribute("data-rin")) {
+      const det = t.closest("details");
+      if (!det) return;
+      if (det.querySelector(":scope > [data-rin-box]")) { chiudi(det); return; }
+      card.querySelectorAll("[data-rin-box]").forEach(b => b.remove());
+      const liv = t.dataset.rin, voce = t.dataset.rinV, padre = t.dataset.rinP || "";
+      const ora = nm(liv, voce, padre), scelto = ora !== voce;
+      const box = document.createElement("div");
+      box.setAttribute("data-rin-box", ""); box.dataset.liv = liv; box.dataset.voce = voce; box.dataset.padre = padre;
+      box.className = "sa-sp";
+      box.style.cssText = "margin:8px 0 8px 18px;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)";
+      box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Cambia il nome " + esc(RIN_ETICHETTA[liv]) + "</b>"
+        + (scelto ? " · di sistema: <b>" + esc(voce) + "</b>" : "") + "</div>"
+        + "<div class='ed-r'><div class='ed-c'><input type='text' data-rin-nome maxlength='80' value='" + escA(ora) + "' style='" + _spSel + ";width:100%;box-sizing:border-box' aria-label='Nuovo nome'></div>"
+        + "<div class='ed-az'><button type='button' class='sa-btn on' data-rin-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
+        + "<button type='button' class='sa-btn' data-rin-no>Annulla</button>"
+        + (scelto ? "<button type='button' class='sa-btn' data-rin-reset title='Torna al nome di sistema'>Nome di sistema</button>" : "")
+        + "</div></div><div class='p sm' style='margin-top:6px' data-rin-st></div>"
+        + "<div class='p sm' style='margin-top:4px'>Cambia solo come si legge: benchmark, sottogruppi, centri di ricavo e permessi restano gli stessi. "
+        + "Vale per tutti i dispositivi.</div>";
+      const sm = det.querySelector(":scope > summary");
+      sm.insertAdjacentElement("afterend", box);
+      det.open = true;
+      const i = box.querySelector("[data-rin-nome]"); i.focus(); i.select();
+      return;
+    }
+    const box = t.closest("[data-rin-box]"), det = box && box.parentElement;
+    if (!box) return;
+    if (t.hasAttribute("data-rin-no")) { chiudi(det); return; }
+    const st = box.querySelector("[data-rin-st]");
+    const liv = box.dataset.liv, voce = box.dataset.voce, padre = box.dataset.padre;
+    const manda = nome => {
+      box.querySelectorAll("button,input").forEach(x => { x.disabled = true; });
+      st.textContent = "salvo…";
+      post({ nomi: [{ livello: liv, padre: liv === "sottocategoria" ? padre : undefined, voce, nome }] })
+        .then(j => { M.nomiScritti(j.scritto); window.MEDUZA_RENDER_TIENI(); },
+          err => { box.querySelectorAll("button,input").forEach(x => { x.disabled = false; }); st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore"); });
+    };
+    if (t.hasAttribute("data-rin-reset")) return manda(null);
+    const nome = box.querySelector("[data-rin-nome]").value.replace(/\s+/g, " ").trim();
+    if (!nome) { st.textContent = "⚠ scrivi il nome"; return; }
+    if (nome.length > 80) { st.textContent = "⚠ al massimo 80 caratteri"; return; }
+    if (nome === nm(liv, voce, padre)) { chiudi(det); return; }
+    manda(nome === voce ? null : nome);
+  });
   card.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" || !e.target.closest) return;
-    const i = e.target.closest("[data-sg-nuovo],[data-sg-nuovo-nome]");
-    if (!i) return;
+    if (e.key !== "Enter" || !e.target.closest || !e.target.closest("[data-rin-nome]")) return;
     e.preventDefault();
-    const b = i.closest("div,li").querySelector(i.hasAttribute("data-sg-nuovo") ? "[data-sg-crea]" : "[data-sg-ok]");
+    const b = e.target.closest("[data-rin-box]").querySelector("[data-rin-ok]");
     if (b) b.click();
   });
 }
@@ -417,7 +535,6 @@ function riapriZona(card) {
   const g = [...card.querySelectorAll("details[data-grp]")].find(d =>
     d.dataset.grp === R.grp && d.dataset.grpSub === R.sub && d.dataset.grpCat === R.cat);
   if (!g) return;
-  if (R.pannello) sgApri(g, true);
   const zs = [...g.querySelectorAll(":scope > details[data-zona]")].filter(d => R.zone.indexOf(d.dataset.zona) >= 0);
   for (const z of zs.length ? zs : [g])
     for (let p = z; p; p = p.parentElement) {
@@ -1008,17 +1125,17 @@ function merceoBlock(r) {
   const catList = [];
   for (const m of macro) {
     for (const c of m.cats) {
-      const subs = c.subs.map(s => ({ k: s.k, emo: M.emoSub(s.k) || "",
-        grps: s.grps.filter(g => g.k != null).map(g => ({ k: g.k, emo: M.emoGrp(g.k) || "" })) }));
-      catList.push({ k: c.k, macro: m.k, emo: M.emoCat(c.k) || "", subs });
+      const subs = c.subs.map(s => ({ k: s.k, n: nm("sottocategoria", s.k, c.k), emo: M.emoSub(s.k) || "",
+        grps: s.grps.filter(g => g.k != null).map(g => ({ k: g.k, n: nm("gruppo", g.k), emo: M.emoGrp(g.k) || "" })) }));
+      catList.push({ k: c.k, n: nm("categoria", c.k), macro: m.k, emo: M.emoCat(c.k) || "", subs });
     }
   }
   /* «Unità di misura mancante» e «Peso da scegliere» si scelgono dalla tendina come le altre sottocategorie */
   if (senzaUm || pesoDaFare) {
     let nc = catList.find(c => c.k === "Non classificato");
-    if (!nc) catList.push(nc = { k: "Non classificato", macro: M.MACRO_NC, emo: M.emoCat("Non classificato") || "", subs: [] });
-    if (senzaUm) nc.subs.push({ k: SUB_UM, emo: "📏", grps: [] });
-    if (pesoDaFare) nc.subs.push({ k: SUB_PK, emo: "⚖️", grps: [] });
+    if (!nc) catList.push(nc = { k: "Non classificato", n: "Non classificato", macro: M.MACRO_NC, emo: M.emoCat("Non classificato") || "", subs: [] });
+    if (senzaUm) nc.subs.push({ k: SUB_UM, n: SUB_UM, emo: "📏", grps: [] });
+    if (pesoDaFare) nc.subs.push({ k: SUB_PK, n: SUB_PK, emo: "⚖️", grps: [] });
   }
 
   /* Unica sezione della scheda: sempre aperta, senza freccia (06/10, richiesta del cliente) */
@@ -1070,12 +1187,12 @@ function merceoBlock(r) {
     + "<option value=''>Elenco categorie</option>"
     + catList.map(c => {
         const emoC = c.emo ? c.emo + " " : "";
-        const optCat = "<option value='cat:" + esc(c.k) + "'>" + emoC + esc(c.k) + "</option>";
+        const optCat = "<option value='cat:" + esc(c.k) + "'>" + emoC + esc(c.n) + "</option>";
         const optSubs = c.subs.map(s =>
           "<option value='sub:" + esc(c.k) + ":" + esc(s.k) + "'>"
-          + "\u00a0\u00a0\u00a0" + (s.emo ? s.emo + " " : "") + esc(s.k) + "</option>"
+          + "\u00a0\u00a0\u00a0" + (s.emo ? s.emo + " " : "") + esc(s.n) + "</option>"
           + s.grps.map(g => "<option value='grp:" + esc(c.k) + ":" + esc(s.k) + ":" + esc(g.k) + "'>"
-            + "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0" + (g.emo ? g.emo + " " : "") + esc(g.k) + "</option>").join("")
+            + "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0" + (g.emo ? g.emo + " " : "") + esc(g.n) + "</option>").join("")
         ).join("");
         return optCat + optSubs;
       }).join("")
@@ -1103,7 +1220,7 @@ function merceoBlock(r) {
     h += "<details class='lv lv-m" + (ncM ? " lv-nc" : "") + "' data-macro='" + esc(m.k) + "'>"
       + "<summary class='mt mt-m'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
-      + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + m.k) + "</b></span>"
+      + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + (ncM ? m.k : nm("macro", m.k))) + "</b>" + (ncM ? "" : rinBtn("macro", m.k)) + "</span>"
       + cifreMt(null, m.tot, tot, "del totale", V._pz && V._pz.eleggibile(m.k) ? V._pz.badge("m", m.k) : "")
       + sparkMacro(sp, m) + statMacro(m, venduto) + "</summary>"
       /* il confronto dei prezzi col periodo precedente (D-154): si riempie all'apertura del riquadro */
@@ -1115,7 +1232,7 @@ function merceoBlock(r) {
       h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + "' data-cat='" + esc(c.k) + "'>"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
-        + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + c.k) + "</b></span>"
+        + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + (nc ? c.k : nm("categoria", c.k))) + "</b>" + (nc ? "" : rinBtn("categoria", c.k)) + "</span>"
         + cifreMt(c.qta, c.tot, m.tot, "della macro")
         + sparkCategoria(sp, c.k)
         + statCategoria(c, V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.badge("c", c.k) : "", venduto) + "</summary>"
@@ -1124,7 +1241,8 @@ function merceoBlock(r) {
       for (const s of c.subs) {
         h += "<details class='lv lv-s' data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "'>"
           + "<summary class='mt mt-s'>"
-          + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + s.k) + "</span>"
+          + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + (nc || s.k === "—" ? s.k : nm("sottocategoria", s.k, c.k)))
+          + (nc || s.k === "—" ? "" : rinBtn("sottocategoria", s.k, c.k)) + "</span>"
           + cifreMt(s.qta, s.tot, c.tot, "della categoria") + "</summary>";
 
         /* Sottocategoria senza dettaglio (`grps` = un solo gruppo con `k === null`):
@@ -1138,9 +1256,8 @@ function merceoBlock(r) {
           h += "<details data-grp='" + esc(nome) + "' data-grp-sub='" + esc(s.k) + "' data-grp-cat='" + esc(c.k) + "'"
             + " class='lv lv-g'>"
             + "<summary class='mt mt-g'>"
-            + "<span>" + esc((em ? em + " " : "") + nome) + (sgOn(c, g) ? sgBottone(g) : "") + "</span>"
-            + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>"
-            + (sgOn(c, g) ? "<div data-sg hidden></div>" : "");
+            + "<span>" + esc((em ? em + " " : "") + (g.k == null ? nome : nm("gruppo", g.k))) + (g.k == null || nc ? "" : rinBtn("gruppo", g.k)) + "</span>"
+            + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
           if (!g.zone.length) { h += bnBarra(g.refs, c, s, g) + refTbl(g.refs) + "</details>"; continue; }
@@ -1317,8 +1434,8 @@ function merceoAfter(mb) {
        rosso»… stanno uno accanto all'altro. Le macro restano nell'ordine del config (FOOD per prima) e le voci di
        lavoro (unita' mancante, peso da scegliere, «senza gruppo», zona non indicata/altro) restano dove sono. */
     const chiaveAz = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-    const nomeRamo = d => d.dataset.cat != null && d.classList.contains("lv-c") ? d.dataset.cat
-      : d.classList.contains("lv-s") ? d.dataset.sub : d.classList.contains("lv-g") ? d.dataset.grp
+    const nomeRamo = d => d.dataset.cat != null && d.classList.contains("lv-c") ? nm("categoria", d.dataset.cat)
+      : d.classList.contains("lv-s") ? nm("sottocategoria", d.dataset.sub, d.dataset.subCat) : d.classList.contains("lv-g") ? nm("gruppo", d.dataset.grp)
       : d.classList.contains("lv-z") ? d.dataset.zona : "";
     const ramoFisso = d => d.hasAttribute("data-sub-um") || d.hasAttribute("data-sub-pk") || d.dataset.grp === "(senza gruppo)" || d.classList.contains("lv-nc")
       || (d.classList.contains("lv-z") && /^[❔➕]/.test((d.querySelector(":scope > summary") || {}).textContent || ""));
@@ -1596,15 +1713,15 @@ function merceoAfter(mb) {
     for (const x of idx) {
       if (!delForn(x)) continue;
       const voci = [
-        { liv: "macro", et: "macro", nome: x.macro, emo: x.emoMacro, k: "m\u0000" + x.macro, path: [] },
-        { liv: "cat", et: "categoria", nome: x.cat, emo: x.emoCat, k: "c\u0000" + x.cat,
-          val: "cat:" + x.cat, path: [x.macro] },
-        { liv: "sub", et: "sottocategoria", nome: x.sub, emo: x.emoSub, k: "s\u0000" + x.cat + "\u0000" + x.sub,
-          val: "sub:" + x.cat + ":" + x.sub, path: [x.macro, x.cat] },
+        { liv: "macro", et: "macro", nome: x.macro, vis: x.nMacro, emo: x.emoMacro, k: "m\u0000" + x.macro, path: [] },
+        { liv: "cat", et: "categoria", nome: x.cat, vis: x.nCat, emo: x.emoCat, k: "c\u0000" + x.cat,
+          val: "cat:" + x.cat, path: [x.nMacro] },
+        { liv: "sub", et: "sottocategoria", nome: x.sub, vis: x.nSub, emo: x.emoSub, k: "s\u0000" + x.cat + "\u0000" + x.sub,
+          val: "sub:" + x.cat + ":" + x.sub, path: [x.nMacro, x.nCat] },
       ];
-      if (x.grp != null) voci.push({ liv: "grp", et: "gruppo", nome: x.grp, emo: x.emoGrp,
+      if (x.grp != null) voci.push({ liv: "grp", et: "gruppo", nome: x.grp, vis: x.nGrp, emo: x.emoGrp,
         k: "g\u0000" + x.cat + "\u0000" + x.sub + "\u0000" + x.grp,
-        val: "grp:" + x.cat + ":" + x.sub + ":" + x.grp, path: [x.macro, x.cat, x.sub] });
+        val: "grp:" + x.cat + ":" + x.sub + ":" + x.grp, path: [x.nMacro, x.nCat, x.nSub] });
       for (const v of voci) {
         if (v.nome == null || v.nome === "" || v.nome === "—") continue;
         let w = visti.get(v.k);
@@ -1623,7 +1740,9 @@ function merceoAfter(mb) {
   function calcLivelli(q) {
     const ql = nrm(q).trim();
     if (!ql) return [];
-    return livelliDi().map(v => ({ v, s: voto(v.nome, ql) })).filter(o => o.s >= 0)
+    /* risponde se lo dice il nome mostrato o quello di sistema; vale il voto migliore dei due */
+    const migliore = v => { const a = voto(v.vis || v.nome, ql), b = voto(v.nome, ql); return a < 0 ? b : b < 0 ? a : Math.min(a, b); };
+    return livelliDi().map(v => ({ v, s: migliore(v) })).filter(o => o.s >= 0)
       .sort((a, b) => a.s - b.s || ORD_LIV[a.v.liv] - ORD_LIV[b.v.liv] || b.v.cnt.tot - a.v.cnt.tot)
       .slice(0, 8).map(o => o.v);
   }
@@ -1654,17 +1773,25 @@ function merceoAfter(mb) {
      selVal = valore grezzo del select ("", "cat:X", "sub:X:Y")
      Con un fornitore scelto si cerca SOLO fra i suoi articoli (07/10, richiesta del cliente):
      la barra e il fornitore sono un filtro solo, non due che si contraddicono. */
+  /* Un articolo risponde alla ricerca se la contiene nel nome, in un fornitore o in uno dei livelli sopra di lui */
+  function rispondeA(x, ql) {
+    return !ql
+      || nrm(x.nome).includes(ql)
+      || (x.fornitori && x.fornitori.some(f => nrm(f).includes(ql)))
+      || nrm(x.cat).includes(ql)
+      || nrm(x.sub).includes(ql)
+      || (x.grp != null && nrm(x.grp).includes(ql))
+      || (x.nCat && nrm(x.nCat).includes(ql))
+      || (x.nSub && nrm(x.nSub).includes(ql))
+      || (x.nGrp && nrm(x.nGrp).includes(ql))
+      || (x.nMacro && nrm(x.nMacro).includes(ql))
+      || (x.zona != null && nrm(x.zona).includes(ql));
+  }
   function calcHits(q, selVal) {
     const ql = nrm(q);
     const hits = idx.filter(x => {
       if (!delForn(x)) return false;
-      const matchQ = !ql
-        || nrm(x.nome).includes(ql)
-        || (x.fornitori && x.fornitori.some(f => nrm(f).includes(ql)))
-        || nrm(x.cat).includes(ql)
-        || nrm(x.sub).includes(ql)
-        || (x.grp != null && nrm(x.grp).includes(ql))
-        || (x.zona != null && nrm(x.zona).includes(ql));
+      const matchQ = rispondeA(x, ql);
       let matchSel = true;
       if (selVal && selVal.startsWith("cat:")) {
         matchSel = x.cat === selVal.slice(4);
@@ -1692,7 +1819,7 @@ function merceoAfter(mb) {
     sug.innerHTML = liv.map((v, i) =>
       "<div data-l='" + i + "' style='padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--bd,#e5e7eb);"
       + "border-left:3px solid var(--acc,#58a6ff);background:var(--panel,#0d1117)'>"
-      + "<div style='font-weight:700;font-size:14.5px'>" + pm(v.emo, v.nome)
+      + "<div style='font-weight:700;font-size:14.5px'>" + pm(v.emo, v.vis || v.nome)
       + " <span style='font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;"
       + "color:var(--acc,#58a6ff);margin-left:4px'>" + v.et + "</span></div>"
       + "<div style='font-size:13.5px;color:var(--tx2);margin-top:2px'>"
@@ -1805,7 +1932,30 @@ function merceoAfter(mb) {
       if (azzeraFornitoreVista) azzeraFornitoreVista(); else MERC_STATO.forn = "";
     }
   }
-  inp.oninput = () => { MERC_STATO.q = inp.value; if (inp.value) azzeraFiltriRicerca(); chiudiOverlay(); togliEvidenza(); aggiornaSug(inp.value); };
+  /* L'ALBERO SEGUE LA RICERCA (Walter, 29/10: «se ho aperto mazzancolle e cerco "pat" deve chiudere già il gruppo mazzancolle»).
+     Mentre si scrive, un ramo aperto (macro, categoria, sottocategoria, gruppo, zona) RESTA aperto se le lettere c'entrano con lui:
+     il suo nome le contiene, o le contiene il nome di un ramo sopra di lui (tutto cio' che sta sotto «Mazzancolla» e' Mazzancolla),
+     o uno degli articoli che ci stanno dentro risponde alla ricerca (nome, fornitore, livelli). Altrimenti SI CHIUDE, con cio' che
+     aveva aperto dentro. Solo chiude: non apre rami (per saltare a un livello c'e' la tendina dei suggerimenti) e a campo vuoto non
+     tocca niente (cancellando il testo l'albero resta com'e'). */
+  function seguiRicerca(q) {
+    const ql = nrm(q).trim();
+    if (!ql || !card) return;
+    const testa = d => {
+      const sp = d.querySelector(":scope > summary > span");
+      return (sp ? nrm(sp.textContent) : "") + " " + nrm([d.dataset.macro, d.dataset.cat, d.dataset.sub, d.dataset.grp, d.dataset.zona].filter(Boolean).join(" "));
+    };
+    /* i rami aperti subito sotto d (le categorie stanno dentro .cat-grid, non sono figli diretti della macro) */
+    const rami = d => Array.from(d.querySelectorAll("details.lv[open]")).filter(c => c.parentElement.closest("details.lv") === d);
+    const conRisposta = d => Array.from(d.querySelectorAll("tr[data-i]")).some(tr => { const x = idx[+tr.dataset.i]; return x && rispondeA(x, ql); });
+    const passa = d => {
+      if (testa(d).includes(ql)) return;                       // il suo nome risponde: tutto il suo ramo e' pertinente
+      if (!conRisposta(d)) { d.querySelectorAll("details[open]").forEach(f => { f.open = false; }); d.open = false; return; }
+      rami(d).forEach(passa);                                  // qualcosa dentro risponde: si guarda ramo per ramo
+    };
+    Array.from(card.querySelectorAll("details.lv-m")).filter(d => d.open && !res.contains(d)).forEach(passa);
+  }
+  inp.oninput = () => { MERC_STATO.q = inp.value; if (inp.value) azzeraFiltriRicerca(); chiudiOverlay(); togliEvidenza(); aggiornaSug(inp.value); seguiRicerca(inp.value); };
   inp.onblur  = () => { setTimeout(() => { sug.style.display = "none"; }, 150); };
   inp.onfocus = () => { if (inp.value) aggiornaSug(inp.value); };
   /* La ✕ della categoria si vede solo con una categoria scelta */
@@ -1842,10 +1992,10 @@ function merceoAfter(mb) {
 function breadcrumb(x) {
   const pm = (e, t) => (e ? e + "\u00a0" : "") + esc(t);
   return "<span class='sa-bc' style='font-size:13.5px;color:var(--tx2)'>"
-    + pm(x.emoMacro, x.macro) + " \u203a "
-    + pm(x.emoCat, x.cat) + " \u203a "
-    + pm(x.emoSub, x.sub)
-    + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.grp) : "")
+    + pm(x.emoMacro, x.nMacro || x.macro) + " \u203a "
+    + pm(x.emoCat, x.nCat || x.cat) + " \u203a "
+    + pm(x.emoSub, x.nSub || x.sub)
+    + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.nGrp || x.grp) : "")
     + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
 }
 /* ================= «📂 Sposta» (D-144): il prodotto in un'altra categoria › sottocategoria › gruppo =========
@@ -1876,10 +2026,12 @@ function spostaHtml(x, cl) {
   const via = (c, s, g) => esc(c) + " › " + esc(s) + (g ? " › " + esc(g) : "");
   return "<div class='sa-sp' data-sp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
-    + "<div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-size:13.5px;margin-bottom:8px'><div><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
+    + "<div style='font-size:13.5px;margin-bottom:8px'><div><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
     + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
-    + "</div><button type='button' class='sa-btn' data-sp-no>Annulla</button></div>"
-    + tendineHtml("<button type='button' class='sa-btn on' data-sp-ok style='align-self:flex-end;background:#238636;border-color:#238636;color:#fff'>Salva</button>")
+    + "</div></div>"
+    + "<div class='ed-r'><div class='ed-c'>" + tendineHtml("") + "</div>"
+    + "<div class='ed-az'><button type='button' class='sa-btn on' data-sp-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
+    + "<button type='button' class='sa-btn' data-sp-no>Annulla</button></div></div>"
     + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
     + (cl.man ? "<button type='button' class='sa-btn' data-sp-auto>Torna all'automatica</button>" : "")
     + "<span class='p sm' data-sp-st></span></div>"
@@ -1898,8 +2050,8 @@ function agganciaTendine(box, ora) {
   const perM = new Map();
   for (const c of A) { if (!perM.has(c.macro)) perM.set(c.macro, []); perM.get(c.macro).push(c); }
   sCat.innerHTML = (ora ? "" : opt("", "— scegli la categoria —", true))
-    + [...perM.entries()].map(([m, cs]) => "<optgroup label='" + escA((M.emoMacro(m) ? M.emoMacro(m) + " " : "") + m) + "'>"
-      + cs.map(c => opt(c.c, (M.emoCat(c.c) ? M.emoCat(c.c) + " " : "") + c.c, !!ora && c.c === ora.c)).join("") + "</optgroup>").join("")
+    + [...perM.entries()].map(([m, cs]) => "<optgroup label='" + escA((M.emoMacro(m) ? M.emoMacro(m) + " " : "") + nm("macro", m)) + "'>"
+      + cs.map(c => opt(c.c, (M.emoCat(c.c) ? M.emoCat(c.c) + " " : "") + nm("categoria", c.c), !!ora && c.c === ora.c)).join("") + "</optgroup>").join("")
     + opt(SP_NUOVA, "➕ Nuova categoria…");
   sMac.innerHTML = (M.MACRO_ORDINE || []).filter(m => m !== M.MACRO_NC).map(m => opt(m, m, !!ora && m === M.macroDiCat(ora.c))).join("");
   const nodo = c => A.find(y => y.c === c) || null;
@@ -1912,7 +2064,7 @@ function agganciaTendine(box, ora) {
       return grp(null);
     }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
-    sSub.innerHTML = (c ? c.subs.map(s => opt(s.s, (M.emoSub(s.s) ? M.emoSub(s.s) + " " : "") + s.s, s.s === scelta)).join("") : "")
+    sSub.innerHTML = (c ? c.subs.map(s => opt(s.s, (M.emoSub(s.s) ? M.emoSub(s.s) + " " : "") + nm("sottocategoria", s.s, c.c), s.s === scelta)).join("") : "")
       + opt(SP_NUOVA, "➕ Nuova sottocategoria…", !c);
     mostra(iSub, sSub.value === SP_NUOVA);
     grp(ora && scelta === ora.s ? ora.g : null);
@@ -1923,7 +2075,7 @@ function agganciaTendine(box, ora) {
     const s = c && sSub.value !== SP_NUOVA ? c.subs.find(y => y.s === sSub.value) : null;
     const gg = s ? s.gruppi : [];
     sGrp.innerHTML = opt(SP_NESSUNO, "— senza gruppo —", scelta == null && !gg.length)
-      + gg.map(g => opt(g, (M.emoGrp(g) ? M.emoGrp(g) + " " : "") + g, g === scelta)).join("")
+      + gg.map(g => opt(g, (M.emoGrp(g) ? M.emoGrp(g) + " " : "") + nm("gruppo", g), g === scelta)).join("")
       + opt(SP_NUOVA, "➕ Nuovo gruppo…");
     if (scelta == null && gg.length) sGrp.value = gg[0];
     mostra(iGrp, sGrp.value === SP_NUOVA);
@@ -2173,7 +2325,7 @@ function schedaArticolo(x, K, fermo) {
   };
   document.addEventListener("keydown", K.res._escHandler);
   /* chi e' aperto e dove si era arrivati: lo riapre MEDUZA_RIAPRI_SCHEDA dopo ogni ridisegno */
-  const aperta = _aperta = { q: { prodotto: x.nome, fornitore: forn0, unita: um0, ampio: !!x._ampio }, x, K, y: fermo && _aperta ? _aperta.y : 0, uq: fermo && _aperta ? !!_aperta.uq : false };
+  const aperta = _aperta = { q: { prodotto: x.nome, fornitore: forn0, unita: um0, ampio: !!x._ampio }, x, K, y: fermo && _aperta ? _aperta.y : 0, uq: fermo && _aperta ? !!_aperta.uq : false, sg: fermo && _aperta ? !!_aperta.sg : false };
   K.res.onscroll = function () { aperta.y = K.res.scrollTop; };
 
   function chiudiModale() { if (_aperta === aperta) _aperta = null; K.chiudi(); }
@@ -2213,6 +2365,7 @@ function schedaArticolo(x, K, fermo) {
       + (PV.ha(x) ? "✓ Nella lista dei preventivi" : "+ Preventivo") + "</button>"
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
     + spBtn
+    + (sgOn(x) ? sgBottone(x, aperta.sg) : "")
     /* «📊 Centri» (D-190): a quale centro di ricavo va la spesa del prodotto, accanto allo «Sposta» */
     + (RP ? RP.bottoneHtml() : "")
     + uqBottone(aperta.uq)
@@ -2221,6 +2374,7 @@ function schedaArticolo(x, K, fermo) {
     + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
       + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
     + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
+    + (sgOn(x) ? sgPannello(aperta.sg) : "")
     + (RP ? RP.pannelloHtml() : "")
     + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
@@ -2248,7 +2402,8 @@ function schedaArticolo(x, K, fermo) {
     /* Form nuovo (nascosto) */
     + "<div id='" + notaIdPfx + "-form' style='display:none;padding:10px 12px;"
     + "border-top:1px solid var(--line);background:var(--sa-k)'>"
-    + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
+    + "<div class='ed-r'><div class='ed-c'>"
+    + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px'>"
     + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
     + "<input id='" + notaIdPfx + "-p' type='text' inputmode='decimal' placeholder='es. 2,80'"
     + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
@@ -2269,8 +2424,8 @@ function schedaArticolo(x, K, fermo) {
     + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
     + "padding:4px 7px;border:1px solid var(--line);border-radius:4px;"
     + "background:var(--sa-bg);color:var(--tx)'></div>"
-    + "</div>"
-    + "<div style='display:flex;gap:8px;align-items:center'>"
+    + "</div></div>"
+    + "<div class='ed-az'>"
     + "<button id='" + notaIdPfx + "-save'"
     + " style='font:inherit;font-size:13.5px;padding:3px 12px;"
     + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
@@ -2278,8 +2433,8 @@ function schedaArticolo(x, K, fermo) {
     + " style='font:inherit;font-size:13.5px;padding:3px 10px;"
     + "border:1px solid var(--line);border-radius:4px;"
     + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
-    + "<span id='" + notaIdPfx + "-st' style='font-size:12.5px;color:var(--tx2)'></span>"
-    + "</div></div>"
+    + "<span id='" + notaIdPfx + "-st' class='ed-st'></span>"
+    + "</div></div></div>"
     /* Storico: lista collassabile, chiusa di default */
     + (notaArr.length
       ? "<details style='margin:0;border-top:1px solid var(--line)'>"
@@ -2302,7 +2457,8 @@ function schedaArticolo(x, K, fermo) {
               + "</summary>"
               + "<div style='padding:8px 10px;border-top:1px solid var(--line);"
               + "background:var(--sa-k)'>"
-              + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px'>"
+              + "<div class='ed-r'><div class='ed-c'>"
+              + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px'>"
               + "<div><label style='font-size:11px;color:var(--tx2);display:block;margin-bottom:2px'>PREZZO \u20ac</label>"
               + "<input" + RO_PRM + " id='" + rid + "-p' value='" + esc(v.prezzo||"") + "' type='text'"
               + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
@@ -2323,8 +2479,8 @@ function schedaArticolo(x, K, fermo) {
               + " style='width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;"
               + "padding:3px 6px;border:1px solid var(--line);border-radius:4px;"
               + "background:var(--sa-bg);color:var(--tx)'></div>"
-              + "</div>"
-              + "<div style='display:flex;gap:8px;align-items:center'>"
+              + "</div></div>"
+              + "<div class='ed-az'>"
               + (PUO_PRM ? "<button data-nota-save='" + i + "'"
               + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
               + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
@@ -2332,8 +2488,8 @@ function schedaArticolo(x, K, fermo) {
               + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
               + "border:1px solid var(--bad,#f85149);border-radius:4px;"
               + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
-              + "<span id='" + rid + "-st' style='font-size:12.5px;color:var(--tx2)'></span>"
-              + "</div></div></details>";
+              + "<span id='" + rid + "-st' class='ed-st'></span>"
+              + "</div></div></div></details>";
           }).join("")
         + "</div></details>"
       : "")
@@ -2344,6 +2500,7 @@ function schedaArticolo(x, K, fermo) {
   const btnClose = document.getElementById(K.id + "-close");
   if (btnClose) btnClose.onclick = chiudiModale;
   if (PUO_BASE && spOk) agganciaSposta(K, x, cl, aperta);
+  if (sgOn(x)) agganciaSottogruppo(K, x, aperta);
   if (RP && rigaCl) RP.aggancia(K, x, rigaCl);
   agganciaEscluse(K, aperta);
   /* Fatture dell'articolo: il clic su tutta la riga apre la fattura (non solo sul «📄 Apri») */
@@ -3802,7 +3959,8 @@ V.promemoria = function () {
     + "<div id='prm-new-form' style='display:none;margin-bottom:16px;padding:12px;"
     + "border:1px solid #238636;border-radius:6px;background:var(--panel2,#151b23)'>"
     + "<div style='font-size:12.5px;font-weight:600;color:var(--tx2);margin-bottom:8px'>NUOVO PROMEMORIA</div>"
-    + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px'>"
+    + "<div class='ed-r'><div class='ed-c'>"
+    + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px'>"
     + _prmField("prm-new-prod",  "PRODOTTO",   "", false, "es. Polpo, Taralli…")
     + _prmField("prm-new-p",     "PREZZO \u20ac", "", false, "es. 2,80")
     + _prmField("prm-new-u",     "UNIT\u00c0",   "KG", false)
@@ -3814,8 +3972,8 @@ V.promemoria = function () {
     + "border:1px solid var(--bd,#30363d);border-radius:4px;"
     + "background:var(--panel,#0d1117);color:var(--tx)'>"
     + "</div>"
-    + "</div>"
-    + "<div style='display:flex;gap:8px;align-items:center'>"
+    + "</div></div>"
+    + "<div class='ed-az'>"
     + "<button id='prm-new-save'"
     + " style='font:inherit;font-size:13.5px;padding:4px 14px;"
     + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
@@ -3823,8 +3981,8 @@ V.promemoria = function () {
     + " style='font:inherit;font-size:13.5px;padding:4px 14px;"
     + "border:1px solid var(--bd,#30363d);border-radius:4px;"
     + "background:none;color:var(--tx2);cursor:pointer'>Annulla</button>"
-    + "<span id='prm-new-st' style='font-size:12.5px;color:var(--tx2)'></span>"
-    + "</div></div>";
+    + "<span id='prm-new-st' class='ed-st'></span>"
+    + "</div></div></div>";
 
   if (!keys.length) {
     h += "<div class='sd'>Nessun promemoria ancora. Clicca <b>+ Aggiungi</b> oppure apri "
@@ -3896,13 +4054,14 @@ V.promemoria = function () {
                   + "<span>" + esc(er || "(vuoto)") + "</span>"
                   + "</summary>"
                   + "<div style='padding:8px 10px;border-top:1px solid var(--bd,#30363d)'>"
-                  + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px'>"
+                  + "<div class='ed-r'><div class='ed-c'>"
+                  + "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px'>"
                   + _prmField(eid+"-p","PREZZO \u20ac", entry.prezzo||"")
                   + _prmField(eid+"-u","UNIT\u00c0",    entry.unita||"KG")
                   + _prmField(eid+"-f","FORNITORE",     entry.fornitore||"", true)
                   + _prmField(eid+"-d","DATA",          entry.data||"")
-                  + "</div>"
-                  + "<div style='display:flex;gap:8px;align-items:center'>"
+                  + "</div></div>"
+                  + "<div class='ed-az'>"
                   + (PUO_PRM ? "<button data-prm-save='" + esc(v.chiave) + "' data-prm-idx='" + i + "'"
                   + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
                   + "border:none;border-radius:4px;background:#238636;color:#fff;cursor:pointer'>Salva</button>"
@@ -3910,8 +4069,8 @@ V.promemoria = function () {
                   + " style='font:inherit;font-size:13.5px;padding:2px 10px;"
                   + "border:1px solid var(--bad,#f85149);border-radius:4px;"
                   + "background:none;color:var(--bad,#f85149);cursor:pointer'>Elimina</button>" : "")
-                  + "<span id='" + eid + "-st' style='font-size:12.5px;color:var(--tx2)'></span>"
-                  + "</div></div></details>";
+                  + "<span id='" + eid + "-st' class='ed-st'></span>"
+                  + "</div></div></div></details>";
               }).join("")
             + "</div></details>";
         });
