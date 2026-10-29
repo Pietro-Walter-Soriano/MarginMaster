@@ -29,7 +29,7 @@ const el = id => document.getElementById(id);
 const TOL = 0.0005;
 const STATI = { aperto: ["da ricevere", "m"], parziale: ["arrivato in parte", "m"], consegnato: ["consegnato", "g"], chiuso: ["chiuso", "a"] };
 
-const itn = n => String(Math.round(n * 1000) / 1000).replace(".", ",");
+const itn = n => String(M.r2(n)).replace(".", ",");
 const numDa = s => {
   const t = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(",", ".");
   return t === "" || !/^\d+(\.\d+)?$/.test(t) ? NaN : Number(t);

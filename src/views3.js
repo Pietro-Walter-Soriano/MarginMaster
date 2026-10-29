@@ -2004,7 +2004,7 @@ function schedaArticolo(x, K, fermo) {
   const totStr = totMostra.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
   /* Quantita' con i decimali che servono: con un solo decimale 0,04 KG diventava \u00ab0,0 KG\u00bb. Se note di credito
      e resi hanno quasi azzerato l'acquisto lo si dice: il netto e' giusto, ma letto da solo sembra un errore. */
-  const qf = v => v.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: Math.abs(v) < 10 ? 3 : 2 });
+  const qf = v => v.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   const e2 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
   const qtyStr = qf(nettoZero ? 0 : x.qty) + (um0 ? "\u00a0" + um0 : "");
   /* le righe che si compensano, ciascuna con il link alla fattura originale (acquisti e note di credito) */
@@ -2057,7 +2057,7 @@ function schedaArticolo(x, K, fermo) {
     const vDa = kDa ? B.get(kDa) : "";
     const nDa = vDa ? parseFloat(vDa.replace(",", ".")) : 0;
     if (nDa > 0) {
-      baseVal = String(Math.round(nDa / cu.kg * 1000) / 1000).replace(".", ",");
+      baseVal = String(M.r2(nDa / cu.kg)).replace(".", ",");
       baseDa = { v: vDa, u: cu.da, k: kDa };
     }
   }
@@ -2091,12 +2091,12 @@ function schedaArticolo(x, K, fermo) {
     if (Math.abs(p - baseRif) <= 0.005) return "<span class='sa-dl fl'>= benchmark</span>";
     const d = (p - baseRif) / baseRif * 100;
     return "<span class='sa-dl " + (d > 0 ? "dn" : "up") + "' title='Sul benchmark di "
-      + esc(M.nfmt(baseRif, 3, 3)) + " €" + umPx + "'>" + (d > 0 ? "+" : "−") + num(Math.abs(d), 1) + "%</span>";
+      + esc(M.nfmt(baseRif, 2, 2)) + " €" + umPx + "'>" + (d > 0 ? "+" : "−") + num(Math.abs(d), 1) + "%</span>";
   };
   const quando = q => esc(dIT(q.d)) + (piuForn ? " · " + esc(q.f) : "");
   const tessera = (pt, et, p, sotto, cls) => "<div class='sa-k" + (cls || "") + "'" + (pt ? " data-sa-pt='" + pt + "'" : "") + ">"
     + "<div class='sa-kl'><span>" + et + "</span>" + scarto(p) + "</div>"
-    + "<div class='sa-kv'>" + esc(M.nfmt(p, 3, 3)) + "<small> €" + umPx + "</small></div>"
+    + "<div class='sa-kv'>" + esc(M.nfmt(p, 2, 2)) + "<small> €" + umPx + "</small></div>"
     + "<div class='sa-ks'>" + sotto + "</div></div>";
   const nR = n => num(n) + (n === 1 ? " riga" : " righe");
   /* prezzo sempre uguale: un riquadro solo, quattro uguali sarebbero rumore */
@@ -2120,7 +2120,7 @@ function schedaArticolo(x, K, fermo) {
   const fra = !auto ? "" : auto.gruppo ? "fra " + nF(auto.nForn) + " in «" + esc(auto.nome) + "»"
     : "per questo articolo" + (auto.nForn > 1 ? " fra " + nF(auto.nForn) : "");
   const bnSrc = !auto ? "" : (auto.scelto ? "Benchmark scelto a mano" + (auto.gruppo ? " in «" + esc(auto.nome) + "»" : "") + ", suo minimo 12 mesi"
-    : "Minimo 12 mesi " + fra) +(baseNum > 0 ? " <b>" + esc(M.nfmt(auto.p, 3, 3)) + " €" + umPx + "</b>" : "") + ": "
+    : "Minimo 12 mesi " + fra) +(baseNum > 0 ? " <b>" + esc(M.nfmt(auto.p, 2, 2)) + " €" + umPx + "</b>" : "") + ": "
     + (minQui ? "questo articolo, " + esc(dIT(auto.d))
       : "<button type='button' class='sa-link' data-sa-min title='Apri la scheda di questo articolo'>"
         + esc(auto.desc) + " · " + esc(auto.f) + " · " + esc(dIT(auto.d))
@@ -2131,7 +2131,7 @@ function schedaArticolo(x, K, fermo) {
     + (PUO_BASE ? " title='" + (autoInp ? "Vuoto vale l’automatico. " : "") + "Scrivi un prezzo per cambiarlo.'"
       : " title='Sola lettura per il tuo livello'")
     + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "'"
-    + " placeholder='" + (autoInp ? num(autoInp.p, 3) : "—") + "'>"
+    + " placeholder='" + (autoInp ? num(autoInp.p, 2) : "—") + "'>"
     + "<span class='sa-bn-u'>€" + (um0 ? "/" + esc(um0) : "") + "</span>"
     + (baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto ? "<span class='sa-tag" + (auto.scelto ? " on" : "") + "'>"
       + (auto.scelto ? "scelto" : "auto") + "</span>" : "")
@@ -2529,7 +2529,7 @@ function schedaArticolo(x, K, fermo) {
     if (!c) return;
     const n = serie.length, H = 232, pl = 10, pr = 70, pt = 14, pb = 28, ih = H - pt - pb;
     const FONT = "-apple-system,\"Segoe UI\",Inter,Roboto,sans-serif";
-    const f3 = v => M.nfmt(v, 3, 3);
+    const f3 = v => M.nfmt(v, 2, 2);
     const gg = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5;
     const tg = serie.map(s => gg(s.d)), t0 = tg[0], t1 = tg[n - 1];
     let W = 600, iw = W - pl - pr, dpr = 1;
@@ -2567,7 +2567,7 @@ function schedaArticolo(x, K, fermo) {
           passo = s; tacche = q; vmin = a0;
           /* decimali dal passo: con prezzi tra 5,498 e 5,503 le cinque etichette a due
              decimali dicevano tutte "5,50" */
-          dec = Math.min(4, Math.max(2, -e + (m === 2.5 ? 1 : 0)));
+          dec = 2;
           break;
         }
       }
@@ -2942,7 +2942,7 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
   rr.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0)
     || String(a.fornitore).localeCompare(String(b.fornitore)));
   const nFatt = new Set(rr.map(r => r.sdi || r.num || r.data + r.fornitore)).size;
-  const f3 = v => M.nfmt(v, 3, 3);
+  const f3 = v => M.nfmt(v, 2, 2);
   /* «Escludi» (D-154): toglie dai prezzi tutta la fattura; il pulsante apre la conferma, con il motivo, sopra la scheda */
   const escl = r => puoEsc && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-sdi='" + escA(String(r.sdi))
     + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d"))
@@ -2951,7 +2951,7 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
   const esclR = r => puoEsc && window.RIGA_ESCLUSE_OK !== false && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-esc-riga='" + escA(String(r.sdi))
     + "' data-esc-desc='" + escA(r.descrizione || r.prodotto || "") + "' data-esc-cent='" + Math.round(Math.abs(r.totale) * 100)
     + "' data-esc-lab='" + escA("n. " + (r.num || "n/d") + " del " + dIT(r.data) + " · " + (r.fornitore || "fornitore n/d")
-      + " · " + (r.descrizione || r.prodotto || "") + " (" + M.nfmt(M.prezzoUnit(r), 3, 3) + " €/" + (r.unita || "") + ")")
+      + " · " + (r.descrizione || r.prodotto || "") + " (" + M.nfmt(M.prezzoUnit(r), 2, 2) + " €/" + (r.unita || "") + ")")
     + "' title='Toglie dai prezzi solo questa riga: le altre righe della fattura restano'>Solo riga</button>" : "";
   /* niente «Apri»: la fattura si apre col clic su tutta la riga (vedi `rowAttr` sotto) */
   const apri = r => esclR(r) + escl(r);
@@ -3006,7 +3006,7 @@ function escluseArticolo(x, puoEsc, manca) {
           "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
           "<span class='p'>" + esc(r.fornitore || "") + "</span>",
           "<span class='p sm'>" + esc(r.num || "n/d") + "</span>",
-          "<b>" + M.nfmt(M.prezzoUnit(r), 3, 3) + "</b>",
+          "<b>" + M.nfmt(M.prezzoUnit(r), 2, 2) + "</b>",
           mot ? esc(mot) : "<span class='fl'>—</span>",
           (M.linkFattura ? M.linkFattura(r.sdi, r.descrizione || r.prodotto) : "")
             + (puoEsc ? " <button type='button' class='sa-btn sa-esc' data-esc-riga-torna='" + escA(String(r.sdi)) + "'"
@@ -3102,7 +3102,7 @@ function agganciaEscluse(K, aperta) {
 function qtaTxt(qta) {
   if (!qta || !qta.length) return "";
   /* sotto l'unita' una quantita' non nulla non si arrotonda a «0»: 0,04 KG resta 0,04 */
-  const f = q => (q.n !== 0 && Math.abs(q.n) < 1 ? M.nfmt(q.n, 0, 3) : M.nfmt(q.n, 0, 1)) + " "
+  const f = q => (q.n !== 0 && Math.abs(q.n) < 1 ? M.nfmt(q.n, 0, 2) : M.nfmt(q.n, 0, 1)) + " "
     + (q.unita === M.UM_ND ? "senza unità" : q.unita.toLowerCase());
   return esc(qta.slice(0, 3).map(f).join(" + ") + (qta.length > 3 ? " + altre unità" : ""));
 }
@@ -3166,7 +3166,7 @@ function chiBench(a, px) {
   /* D-180: un bottone, non un testo: «il benchmark deve essere sempre cliccabile». Apre la scheda del prodotto che lo fa, anche se
      nel periodo scelto non e' stato comprato (la scheda si apre sui 12 mesi del benchmark). */
   return "<button type='button' class='sa-link rb-chi' " + dtBench(a, um) + " title='Apri la scheda: il prezzo più basso pagato negli ultimi 12 mesi: "
-    + escA(nome) + " · " + escA(a.f || "") + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 3) + " €" + (um ? "/" + esc(um) : "") + "</b> "
+    + escA(nome) + " · " + escA(a.f || "") + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 2) + " €" + (um ? "/" + esc(um) : "") + "</b> "
     + (suo ? "è di questo articolo" : esc(nome)) + " · " + esc(a.f || "") + " · " + esc(dIT(a.d)) + " ↗</button>";
 }
 /* gli attributi che dicono quale prodotto apre un benchmark: nome della referenza, descrizione in fattura, fornitore, unita' */
@@ -3204,7 +3204,7 @@ function bsPannello(host, ch, dopo) {
   host.innerHTML = "<div class='bsc-h'>Quale prodotto fa da benchmark" + (c.nome ? " per «" + esc(c.nome) + "»" : "")
     + "? Vale il suo prezzo più basso degli ultimi 12 mesi. " + num(c.lista.length) + (c.lista.length === 1 ? " prodotto" : " prodotti") + ", dal più economico.</div>"
     + "<div class='bsc-l'>" + righe.map((x, i) => "<button type='button' class='bsc-r" + (x.attuale ? " on" : "") + "' data-bsc='" + i + "'>"
-      + "<b>" + num(x.p, 3) + " €" + esc(um) + "</b> <span>" + esc(x.desc) + "</span> <span class='p sm'>" + esc(x.f || "n/d") + " · "
+      + "<b>" + num(x.p, 2) + " €" + esc(um) + "</b> <span>" + esc(x.desc) + "</span> <span class='p sm'>" + esc(x.f || "n/d") + " · "
       + esc(dIT(x.d)) + " · " + num(x.n) + (x.n === 1 ? " acquisto" : " acquisti") + "</span>"
       + (x.attuale ? " <span class='sa-tag on'>" + (c.scelto ? "scelto" : "il più basso") + "</span>" : "") + "</button>").join("") + "</div>"
     + (c.lista.length > MAX ? "<div class='p sm'>…e altri " + num(c.lista.length - MAX) + " più cari.</div>" : "")
@@ -3248,7 +3248,7 @@ function bnBarra(refs, c, s, g, z) {
     const um = a.r && a.r.unita;
     h += "<div class='rb-bg' data-bn-cat='" + escA(c.k) + "' data-bn-sub='" + escA(s.k) + "' data-bn-grp='" + escA(g.k == null ? "" : g.k)
       + "' data-bn-zona='" + escA(z ? z.k : "") + "'>"
-      + "<span class='rb-bg-t'>Benchmark</span> <b>" + num(a.p, 3) + " €" + (um ? "/" + esc(um) : "") + "</b> "
+      + "<span class='rb-bg-t'>Benchmark</span> <b>" + num(a.p, 2) + " €" + (um ? "/" + esc(um) : "") + "</b> "
       + "<button type='button' class='sa-link' " + dtBench(a, um) + " title='Apri la scheda di questo prodotto'>" + esc(a.desc) + " · " + esc(a.f || "n/d")
       + " · " + esc(dIT(a.d)) + " ↗</button> "
       + "<span class='sa-tag" + (a.scelto ? " on" : "") + "'>" + (a.scelto ? "scelto" : "il più basso") + "</span> " + bsTasto(k)
@@ -3294,7 +3294,7 @@ function refTbl(refs, zc) {
       ? M.benchDi(px.righe, R) : null;
     const baseInp = "<input type='text' inputmode='decimal' id='" + inpId + "'" + RO_BASE
       + " data-base-k='" + esc(k) + "' value='" + esc(val) + "' placeholder='"
-      + (auto ? "min " + num(auto.p, 3) : PUO_BASE ? "es. 3,50" : "") + "'"
+      + (auto ? "min " + num(auto.p, 2) : PUO_BASE ? "es. 3,50" : "") + "'"
       + " title='" + (PUO_BASE ? "Benchmark: prezzo unitario (\u20ac) scritto a mano. Salvato automaticamente."
         : "Benchmark: prezzo unitario (\u20ac) scritto a mano. Sola lettura per il tuo livello.")
       + (auto ? " Vuoto vale l\u2019automatico: il prezzo pi\u00f9 basso pagato negli ultimi 12 mesi fra i fornitori ("
@@ -3661,8 +3661,8 @@ V.confronto = function () {
           return { c: [
             "<b>" + esc(k) + "</b> <span class='fl'>" + esc((xa || xb).unita) + "</span>",
             esc((xa || xb).categoria),
-            xa && xa.pm != null ? eur(xa.pm, 3) : "<span class='fl'>—</span>",
-            xb && xb.pm != null ? eur(xb.pm, 3) : "<span class='fl'>—</span>",
+            xa && xa.pm != null ? eur(xa.pm, 2) : "<span class='fl'>—</span>",
+            xb && xb.pm != null ? eur(xb.pm, 2) : "<span class='fl'>—</span>",
             "<span class='" + cls + "'>" + arrow + "</span>",
             xa ? eur(xa.tot) : "<span class='fl'>—</span>",
             xb ? eur(xb.tot) : "<span class='fl'>—</span>"] };

@@ -544,8 +544,8 @@ function valAudit(v, campo) {
   if (v === false) return "no";
   if (typeof v === "number" && isFinite(v))
     return campo === "prezzo"
-      ? esc(v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 4 })) + " €"
-      : esc(v.toLocaleString("it-IT", { maximumFractionDigits: 4 }));
+      ? esc(v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + " €"
+      : esc(v.toLocaleString("it-IT", { maximumFractionDigits: 2 }));
   return esc(String(v));
 }
 /* un campo del registro: il nome italiano, o «Categoria visibile · Pesce» per i permessi `cat:Pesce` (D-167) */

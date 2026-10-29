@@ -88,12 +88,12 @@ function numIt(v) {
   return isFinite(n) ? n : null;
 }
 /* Il numero rimesso in un campo: virgola, al piu' tre decimali, niente separatore delle migliaia. */
-const inCampo = n => (n == null || !isFinite(n) ? "" : String(Math.round(n * 1000) / 1000).replace(".", ","));
+const inCampo = n => (n == null || !isFinite(n) ? "" : String(M.r2(n)).replace(".", ","));
 const eur2 = v => (v == null ? "—" : M.eur(v, v > 0 && v < 0.01 ? 3 : 2));
 /* grammi a schermo: interi se lo sono, se no un decimale («111,1 g») */
 const gTxt = g => M.num(g, Math.abs(g - Math.round(g)) < 0.05 ? 0 : 1) + " g";
 const umTxt = um => ({ KG: "kg", LT: "lt", PORZ: "porzione" }[canUm(um)] || String(um || "").replace(/[.\s]+$/, "").toLowerCase());
-const eurU = (p, um) => (p == null ? "—" : M.eur(p, p < 1 ? 3 : 2) + "/" + esc(umTxt(um)));
+const eurU = (p, um) => (p == null ? "—" : M.eur(p, 2) + "/" + esc(umTxt(um)));
 
 /* ------------------------------------------------------------------ unita' (D-119, D-187) */
 /* L'UNITA' DELLA QUANTITA' SEGUE QUELLA DELLA FATTURA (D-187, Walter 26/10: «usare litri o kg in base a come e' presente in
@@ -1458,7 +1458,7 @@ function costoDalGruppo(rg) {
 function suggerisciCosto(rg, i) {
   const s = costoDalGruppo(rg);
   if (!s) return "";
-  const p = Math.round(s.p * 1000) / 1000, n = s.distinte.length, g = gruppoCanonico(S.ed.sezione);
+  const p = M.r2(s.p), n = s.distinte.length, g = gruppoCanonico(S.ed.sezione);
   return "<span class='fc-sugg' title='" + esc((g ? "Gruppo «" + g + "»" : "Distinte senza gruppo") + ": " + s.distinte.join(", ")) + "'>"
     + (g ? "media del gruppo" : "media senza gruppo") + ": <b>" + eurU(p, "KG") + "</b>"
     + " <span class='fl'>(" + (s.simili ? "simili: " : "") + esc(s.nomi.slice(0, 3).join(", ")) + (s.nomi.length > 3 ? "…" : "")
@@ -1727,7 +1727,7 @@ function aggancia(root) {
     } else if (az === "rincari-tutti") { S.rincariTutti = !S.rincariTutti; dipingiRincari();
     } else if ((az === "prezzo-man" || az === "prezzo-auto") && ed && ed.righe[i] && ed.righe[i].t === "acq") {
       const rg = ed.righe[i];
-      if (az === "prezzo-man") { const c = costoRiga(rg, new Set(ed.id ? [ed.id] : [])); rg.p = inCampo(c.pAuto != null ? Math.round(c.pAuto * 1000) / 1000 : 0); }
+      if (az === "prezzo-man") { const c = costoRiga(rg, new Set(ed.id ? [ed.id] : [])); rg.p = inCampo(c.pAuto != null ? M.r2(c.pAuto) : 0); }
       else delete rg.p;
       dipingiRighe(); dipingiCalcoli(); cambiato(true);
       const inp = document.querySelector("[data-fc-in='p'][data-r='" + i + "']");

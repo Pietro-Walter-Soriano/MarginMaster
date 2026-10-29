@@ -104,10 +104,12 @@ function apri(pagina, opz) {
   const vecchio = (v, a, b) => v.toLocaleString("it-IT", { minimumFractionDigits: a, maximumFractionDigits: b });
   const valori = [0, -0, 1, -1, 0.5, 1.005, 2.675, 0.125, 1234567.891, -9876.54321, 1e-7, 99.995, 1e9 + 0.5];
   let uguali = true, prova = "";
-  for (const v of valori) for (const [a, b] of [[0, 0], [1, 1], [2, 2], [3, 3], [0, 1], [0, 2], [2, 4]])
-    if (M.nfmt(v, a, b) !== vecchio(v, a, b)) { uguali = false; prova = v + " " + a + "/" + b + ": " + M.nfmt(v, a, b) + " ≠ " + vecchio(v, a, b); }
+  for (const v of valori) for (const [a, b] of [[0, 0], [1, 1], [2, 2], [3, 3], [0, 1], [0, 2], [2, 4]]) {
+    const atteso = vecchio(v, Math.min(a, 2), Math.min(b, 2));   // MAI piu' di 2 decimali (29/10)
+    if (M.nfmt(v, a, b) !== atteso) { uguali = false; prova = v + " " + a + "/" + b + ": " + M.nfmt(v, a, b) + " ≠ " + atteso; }
+  }
   ok(uguali, "numeri ed euro: lo stesso testo di toLocaleString, carattere per carattere" + (prova ? " (" + prova + ")" : ""));
-  ok(M.eur(1234.5, 2) === vecchio(1234.5, 2, 2) + " €" && M.num(12.3456, 3) === vecchio(12.3456, 3, 3) && M.eur(null) === "—"
+  ok(M.eur(1234.5, 2) === vecchio(1234.5, 2, 2) + " €" && M.num(12.3456, 3) === vecchio(12.3456, 2, 2) && M.eur(null) === "—"
     && M.num("12") === "12", "eur e num come prima, anche con null e con un testo");
 
   /* ------------------------------------------------------------- 2. albero ricordato */

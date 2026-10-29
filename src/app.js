@@ -28,13 +28,19 @@ const NASCOSTE = new Set(SESS && Array.isArray(SESS.nascoste) ? SESS.nascoste.fi
    carattere. Un valore che non e' un numero (una stringa) passa dalla strada di prima, che lo lascia
    com'e'. */
 const _nf = new Map();
+/* MAI PIU' DI DUE DECIMALI (Walter, 29/10: «si ragiona in 2 cifre decimali, MAI 3, solo 2; arrotonda matematicamente»). Il tetto sta
+   qui, in un punto solo: num, eur, pct, le quantita' e i pesi passano tutti da nfmt. Intl arrotonda in modo matematico (1,005 → 1,01,
+   cosa che toFixed non fa); un valore che non e' un numero passa com'era. */
 function nfmt(n, min, max) {
+  max = Math.min(max, 2); min = Math.min(min, max);
   if (typeof n !== "number") return n.toLocaleString("it-IT", { minimumFractionDigits: min, maximumFractionDigits: max });
   const k = min * 100 + max;
   let f = _nf.get(k);
   if (!f) _nf.set(k, f = new Intl.NumberFormat("it-IT", { minimumFractionDigits: min, maximumFractionDigits: max }));
   return f.format(n);
 }
+/* il numero arrotondato a due decimali, per i valori che finiscono in un campo da modificare (1,005 → 1,01; -1,005 → -1,01) */
+const r2 = v => v == null || !isFinite(v) ? v : Math.sign(v) * Number(Math.round(Math.abs(v) + "e2") + "e-2");
 const eur = (n, dec) => (n == null || isNaN(n) ? "—" : nfmt(n, dec ?? 0, dec ?? 0) + " €");
 const num = (n, dec) => (n == null || isNaN(n) ? "—" : nfmt(n, dec ?? 0, dec ?? 0));
 const pct = (n, dec) => (n == null || isNaN(n) ? "—" : num(n, dec ?? 1) + "%");
@@ -1436,9 +1442,9 @@ function pesoManualeScritto(righe) {
   _biVer++;
 }
 /* Un peso da leggere, sempre in kg (D-137: «0,8 kg», non «800 g»: una sola unita' a schermo). */
-const kgTxt = kg => nfmt(kg, 0, kg > 0 && kg < 0.001 ? 6 : 3) + " kg";
+const kgTxt = kg => (kg > 0 && kg < 0.005 ? "meno di 0,01" : nfmt(kg, 0, 2)) + " kg";   // un grammo (0,001) non diventa «0 kg»
 /* ...o quante unita' `a` (D-136): «0,75 LT», «24 unità» (D-139); in KG e' il peso. */
-const convTxt = (f, a) => !a || a === "KG" ? kgTxt(f) : nfmt(f, 0, 3) + " " + (a === UNITA_PZ ? "unità" : a);
+const convTxt = (f, a) => !a || a === "KG" ? kgTxt(f) : (f > 0 && f < 0.005 ? "meno di 0,01" : nfmt(f, 0, 2)) + " " + (a === UNITA_PZ ? "unità" : a);
 /* Il bollino accanto all'unita' di cio' che e' passato in KG: da quale unita', con quale peso, letto dove.
    `o` e' una riga, una serie del notturno o un elenco di righe; stringa vuota se niente e' convertito. */
 function pesoNota(o) {
@@ -2124,7 +2130,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga,
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,

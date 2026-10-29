@@ -308,11 +308,11 @@ w.addEventListener("load", async () => {
   const strisciaB = sch ? sch.closest(".sa-pan").querySelector(".sa-bn") : null;
   const inpS = strisciaB && strisciaB.querySelector("input[data-base-k]");
   const linkMin = strisciaB && strisciaB.querySelector("[data-sa-min]");
-  ok(inpS && inpS.placeholder === "9,000" && /auto/.test(strisciaB.textContent)
+  ok(inpS && inpS.placeholder === "9,00" && /auto/.test(strisciaB.textContent)
     && /Minimo 12 mesi fra 2 fornitori in «Polpo › Senegal»/.test(strisciaB.textContent) && linkMin && /MARE NOSTRO SRL/.test(linkMin.textContent),
-    "scheda: benchmark automatico 9,000 €/KG, «Minimo 12 mesi fra 2 fornitori in «Polpo › Senegal»», con chi e quando in un link");
+    "scheda: benchmark automatico 9,00 €/KG, «Minimo 12 mesi fra 2 fornitori in «Polpo › Senegal»», con chi e quando in un link");
   const ultS = sch ? sch.closest(".sa-pan").querySelector("[data-sa-pt='ult']") : null;
-  ok(ultS && /11,500\s€\/KG/.test(ultS.textContent) && /\+27,8%/.test(ultS.textContent), "scheda: l'ultimo prezzo 11,50 è +27,8% sul benchmark");
+  ok(ultS && /11,50\s€\/KG/.test(ultS.textContent) && /\+27,8%/.test(ultS.textContent), "scheda: l'ultimo prezzo 11,50 è +27,8% sul benchmark");
   /* la riga del minimo apre la sua scheda al posto di questa */
   if (linkMin) linkMin.click();
   await pausa(20);
@@ -331,7 +331,7 @@ w.addEventListener("load", async () => {
   /* 10. Articoli: il campo Benchmark vuoto propone il minimo fra i fornitori */
   D.querySelector("#nav button[data-t='referenze']").click();
   const inp = D.querySelector("input[data-base-k='POLPO VERACE SENEGAL T5|PESCA BLU SPA|KG']");
-  ok(inp && inp.value === "" && inp.placeholder === "min 9,000", "Articoli: il campo del polpo T5 propone «min 9,000» (" + (inp && inp.placeholder) + ")");
+  ok(inp && inp.value === "" && inp.placeholder === "min 9,00", "Articoli: il campo del polpo T5 propone «min 9,00» (" + (inp && inp.placeholder) + ")");
   /* D-176: il prezzo unitario e' quello scritto in fattura (`pu`); senza, totale / quantita'; in KG si divide per il peso */
   {
     const pu = w.MEDUZA.prezzoUnit;
@@ -341,10 +341,10 @@ w.addEventListener("load", async () => {
   }
   /* 24/10: accanto al «min …» si legge chi lo applica: prezzo per unita', prodotto (o «di questo articolo»), fornitore, data */
   const chiT = inp && inp.parentElement.querySelector(".rb-chi");
-  ok(chiT && /^9,000\s*€\/KG/.test(chiT.textContent.trim()) && /\d{2}\/\d{2}\/\d{4}/.test(chiT.textContent) && /PESCA BLU|·/.test(chiT.textContent),
-    "Articoli: sotto «min 9,000» c'e' chi lo applica con prezzo/unita', fornitore e data (" + (chiT && chiT.textContent.trim()) + ")");
+  ok(chiT && /^9,00\s*€\/KG/.test(chiT.textContent.trim()) && /\d{2}\/\d{2}\/\d{4}/.test(chiT.textContent) && /PESCA BLU|·/.test(chiT.textContent),
+    "Articoli: sotto «min 9,00» c'e' chi lo applica con prezzo/unita', fornitore e data (" + (chiT && chiT.textContent.trim()) + ")");
   const inpB = D.querySelector("input[data-base-k='BICCHIERE PET 400CC|CARTARIA LEUCI SRL|PZ']");
-  ok(inpB && inpB.placeholder === "min 0,390", "Articoli: i bicchieri propongono «min 0,390»");
+  ok(inpB && inpB.placeholder === "min 0,39", "Articoli: i bicchieri propongono «min 0,39»");
   const inpP = D.querySelector("input[data-base-k='PROSCIUTTO CRUDO PARMA 18 MESI|NORD SALUMI SRL|KG']");
   ok(inpP && inpP.value === "15" && /Benchmark/.test(inpP.title) && !/riferimento/.test(inpP.title),
     "Articoli: dove c'e' un benchmark scritto a mano resta quello, e il campo si chiama benchmark (" + (inpP && inpP.title) + ")");

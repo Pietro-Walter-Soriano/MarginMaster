@@ -98,8 +98,8 @@ w.addEventListener("load", async () => {
   if (!z) return fine();
   apriCatena(z);
   let barra = z.querySelector(".rb-bg");
-  ok(barra && /Benchmark/.test(txt(barra)) && /9,000 €\/KG/.test(txt(barra)) && /POLPO SENEGAL T6 IQF/.test(txt(barra)) && /MARE NOSTRO/.test(txt(barra))
-    && /il più basso/.test(txt(barra)), "sopra la zona: il benchmark è 9,000 €/KG, di MARE NOSTRO, «il più basso» (" + txt(barra) + ")");
+  ok(barra && /Benchmark/.test(txt(barra)) && /9,00 €\/KG/.test(txt(barra)) && /POLPO SENEGAL T6 IQF/.test(txt(barra)) && /MARE NOSTRO/.test(txt(barra))
+    && /il più basso/.test(txt(barra)), "sopra la zona: il benchmark è 9,00 €/KG, di MARE NOSTRO, «il più basso» (" + txt(barra) + ")");
   ok(barra && barra.querySelector("button[data-rb-min]") && barra.querySelector("button[data-bn-sc]:not([disabled])"),
     "…con il prodotto cliccabile e il tasto «Scegli benchmark»");
   barra.querySelector("button[data-bn-sc]").click();
@@ -107,7 +107,7 @@ w.addEventListener("load", async () => {
   const cand = () => [...host.querySelectorAll("button[data-bsc]")];
   ok(host && !host.hidden && cand().length === 2 && /POLPO SENEGAL T6 IQF/.test(txt(cand()[0])) && /POLPO VERACE SENEGAL T5/.test(txt(cand()[1]))
     && cand()[0].classList.contains("on"), "il pannello elenca i 2 prodotti del confronto, dal più economico, e segna quello attuale");
-  ok(/9,000/.test(txt(cand()[0])) && /11,000/.test(txt(cand()[1])), "…con il minimo dei 12 mesi di ciascuno (9,000 e 11,000, non l'ultimo 11,500)");
+  ok(/9,00/.test(txt(cand()[0])) && /11,00/.test(txt(cand()[1])), "…con il minimo dei 12 mesi di ciascuno (9,00 e 11,00, non l'ultimo 11,50)");
   inviati.length = 0;
   cand()[1].click();
   await dopo(80);
@@ -117,8 +117,8 @@ w.addEventListener("load", async () => {
   z = zona();
   ok(z && z.open, "dopo il salvataggio la zona si riapre dov'era");
   barra = z && z.querySelector(".rb-bg");
-  ok(barra && /11,000 €\/KG/.test(txt(barra)) && /POLPO VERACE SENEGAL T5/.test(txt(barra)) && /scelto/.test(txt(barra)) && !/il più basso/.test(txt(barra)),
-    "il benchmark ora è 11,000 (il minimo 12 mesi del prodotto scelto, non 11,5), «scelto» (" + txt(barra) + ")");
+  ok(barra && /11,00 €\/KG/.test(txt(barra)) && /POLPO VERACE SENEGAL T5/.test(txt(barra)) && /scelto/.test(txt(barra)) && !/il più basso/.test(txt(barra)),
+    "il benchmark ora è 11,00 (il minimo 12 mesi del prodotto scelto, non 11,5), «scelto» (" + txt(barra) + ")");
   /* la stessa scelta si legge nella scheda del prodotto */
   const bPolpo = [...z.querySelectorAll("[data-ref-k]")].find(s => /POLPO VERACE SENEGAL T5/.test(txt(s)));
   ok(!!bPolpo, "il polpo verace è in tabella");
@@ -141,8 +141,8 @@ w.addEventListener("load", async () => {
     "«Torna al più basso» manda descrizione e fornitore null");
   sch = scheda();
   const inp9 = sch && sch.querySelector(".sa-bn input");
-  ok(sch && /Minimo 12 mesi/.test(txt(sch.querySelector(".sa-bn"))) && /auto/.test(txt(sch.querySelector(".sa-bn .sa-tag"))) && /POLPO SENEGAL T6 IQF/.test(txt(sch.querySelector(".sa-bn-src"))) && inp9 && inp9.placeholder === "9,000",
-    "la scheda resta aperta e torna «Minimo 12 mesi», «auto», 9,000 (" + txt(sch && sch.querySelector(".sa-bn")).slice(0, 160) + ")");
+  ok(sch && /Minimo 12 mesi/.test(txt(sch.querySelector(".sa-bn"))) && /auto/.test(txt(sch.querySelector(".sa-bn .sa-tag"))) && /POLPO SENEGAL T6 IQF/.test(txt(sch.querySelector(".sa-bn-src"))) && inp9 && inp9.placeholder === "9,00",
+    "la scheda resta aperta e torna «Minimo 12 mesi», «auto», 9,00 (" + txt(sch && sch.querySelector(".sa-bn")).slice(0, 160) + ")");
   /* dalla scheda si sceglie: e il gruppo lo vede */
   sch.querySelector("button[data-bn-sc]").click();
   inviati.length = 0;
@@ -150,7 +150,7 @@ w.addEventListener("load", async () => {
   await dopo(80);
   chiudiScheda();
   z = zona(); apriCatena(z);
-  ok(z && /11,000 €\/KG/.test(txt(z.querySelector(".rb-bg"))) && /scelto/.test(txt(z.querySelector(".rb-bg"))),
+  ok(z && /11,00 €\/KG/.test(txt(z.querySelector(".rb-bg"))) && /scelto/.test(txt(z.querySelector(".rb-bg"))),
     "scelto dalla scheda: lo vede anche la barra del gruppo (stessa chiave di confronto)");
 
   /* ---------------------------------------------------------------- 3. il benchmark si apre sempre */
@@ -159,7 +159,7 @@ w.addEventListener("load", async () => {
   ok(!!gp, "Patate fritte c'è");
   apriCatena(gp);
   const bb = gp.querySelector(".rb-bg [data-rb-min]");
-  ok(bb && /PATATE FRITTE 9X9/.test(txt(bb)) && /1,500/.test(txt(gp.querySelector(".rb-bg"))),
+  ok(bb && /PATATE FRITTE 9X9/.test(txt(bb)) && /1,50/.test(txt(gp.querySelector(".rb-bg"))),
     "il benchmark del gruppo è delle patate 9x9, 100 giorni fa: fuori dal trimestre, dentro i 6 mesi");
   bb.click();
   await dopo(30);

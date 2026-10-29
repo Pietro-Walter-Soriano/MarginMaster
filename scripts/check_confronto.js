@@ -170,11 +170,11 @@ w.addEventListener("load", async () => {
     "ricerca e scelte stanno in una barra fissa in alto (sticky)");
   ok(/riferimento/.test(tags().children[0].textContent), "la prima scelta e' segnata come riferimento");
   const c2 = [...res().querySelectorAll("tbody td")].filter(td => /vs rif\./.test(td.textContent));
-  ok(c2.length >= 1 && c2.every(td => /\+0,500 € \(\+25,0%\) vs rif\./.test(td.textContent) && td.querySelector(".dn")
+  ok(c2.length >= 1 && c2.every(td => /\+0,50 € \(\+25,0%\) vs rif\./.test(td.textContent) && td.querySelector(".dn")
       && /rgba\(220, ?53, ?53/.test(td.getAttribute("style") || "")),
-    "stessa unita': +0,500 € (+25,0%) contro il riferimento, in rosso (" + (c2[0] ? c2[0].textContent : "nessuna cella") + ")");
+    "stessa unita': +0,50 € (+25,0%) contro il riferimento, in rosso (" + (c2[0] ? c2[0].textContent : "nessuna cella") + ")");
   ok(/Prezzo medio nel periodo/.test(res().querySelector("tfoot").textContent)
-      && /\+0,500 €/.test(res().querySelector("tfoot").textContent), "in fondo il prezzo medio, anche lui contro il riferimento");
+      && /\+0,50 €/.test(res().querySelector("tfoot").textContent), "in fondo il prezzo medio, anche lui contro il riferimento");
   ok(!res().querySelector(".gapb"), "con la stessa unita' nessun avviso");
   ok(scegliDa("articolo prova 001", "TERZO FORNITORE DI PROVA", "KG"), "aggiunto lo stesso articolo a chili");
   const avviso = res().querySelector(".gapb");

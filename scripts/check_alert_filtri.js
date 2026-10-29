@@ -249,8 +249,8 @@ w.addEventListener("load", async () => {
   await pausa(30);
   if (!sezVar().open) sezVar().open = true;
   await pausa(30);
-  ok(olio() && /8,000/.test(olio().textContent) && /9,000/.test(olio().textContent) && /\+12,5%/.test(olio().textContent),
-    "90 giorni: l'olio torna, 8,000 → 9,000 (+12,5%), dalle righe del periodo");
+  ok(olio() && /8,00/.test(olio().textContent) && /9,00/.test(olio().textContent) && /\+12,5%/.test(olio().textContent),
+    "90 giorni: l'olio torna, 8,00 → 9,00 (+12,5%), dalle righe del periodo");
   sezVar().open = false;
   await pausa(30);
 

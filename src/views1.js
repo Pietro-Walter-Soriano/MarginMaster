@@ -647,9 +647,9 @@ function catenaCell(x) {
     if (i < 0) { h += " <span class='p'>… " + num(st.length - 5) + " tappe …</span>"; continue; }
     const t = st[i], su = i > 0 && t.p > st[i - 1].p;
     if (i > 0) h += " <span class='" + (su ? "dn" : "up") + "'>" + (su ? "↑" : "↓") + "</span> ";
-    h += num(t.p, 3);
+    h += num(t.p, 2);
   }
-  const tit = st.map(t => dIT(t.d) + (t.fino && t.fino !== t.d ? "–" + dIT(t.fino) : "") + ": " + num(t.p, 3)
+  const tit = st.map(t => dIT(t.d) + (t.fino && t.fino !== t.d ? "–" + dIT(t.fino) : "") + ": " + num(t.p, 2)
     + " € (" + t.n + (t.n === 1 ? " fornitura" : " forniture") + (t.num ? ", fattura " + t.num : "") + ")").join("\n");
   return "<span class='sm' style='white-space:nowrap' title='" + escA(tit) + "'>" + h + "</span>";
 }
@@ -2126,8 +2126,8 @@ V.alert = function () {
           : " <span class='p'>" + esc(x.unita) + "</span>" + M2.pesoNota(x)) + ambPill(x)
           + (x.attivo === false ? "<div class='p sm'>non più acquistato da " + num(x.giorni_da_ultimo) + " giorni</div>" : ""),
         "<span class='p'>" + esc(x.fornitore) + "</span>",
-        eur(x.prezzo_iniziale, 3) + "<div class='p sm'>" + esc(x.data_iniziale ? dIT(x.data_iniziale) : "") + "</div>",
-        eur(x.prezzo_attuale, 3) + "<div class='p sm'>" + esc(x.data ? dIT(x.data) : "") + "</div>",
+        eur(x.prezzo_iniziale, 2) + "<div class='p sm'>" + esc(x.data_iniziale ? dIT(x.data_iniziale) : "") + "</div>",
+        eur(x.prezzo_attuale, 2) + "<div class='p sm'>" + esc(x.data ? dIT(x.data) : "") + "</div>",
         "<b class='" + (v > 0 ? "dn" : v < 0 ? "up" : "") + "'>" + (v > 0 ? "+" : "") + num(v, 1) + "%</b>",
         catenaCell(x),
         num(x.forniture),
@@ -2160,11 +2160,11 @@ V.alert = function () {
       "<span class='p' style='white-space:nowrap'>" + esc(dIT(r.data)) + "</span>",
       "<b>" + esc(desc) + "</b>",
       "<span class='p'>" + esc(r.fornitore || "") + "</span>",
-      "<b>" + M2.nfmt(a.p, 2, 3) + "</b> <span class='p sm'>€/" + esc(String(r.unita || "").toLowerCase()) + "</span>",
-      M2.nfmt(a.med, 2, 3) + " <span class='p sm'>(" + num(a.n) + " acquisti)</span>",
+      "<b>" + M2.nfmt(a.p, 2, 2) + "</b> <span class='p sm'>€/" + esc(String(r.unita || "").toLowerCase()) + "</span>",
+      M2.nfmt(a.med, 2, 2) + " <span class='p sm'>(" + num(a.n) + " acquisti)</span>",
       "<span class='pill " + (a.sc > 0 ? "r" : "g") + "'>" + pcSegno(a.sc) + "</span>"
         + (a.eMinimo ? " <span class='pill a' title='Questa riga è il valore più basso dei 12 mesi: è lei il benchmark'>è il benchmark</span>" : ""),
-      a.bench != null ? M2.nfmt(a.bench, 2, 3) : "<span class='fl'>—</span>",
+      a.bench != null ? M2.nfmt(a.bench, 2, 2) : "<span class='fl'>—</span>",
       (M2.linkFattura ? M2.linkFattura(r.sdi, desc) : "")
         + (anomPuo && r.sdi != null ? " <button type='button' class='sa-btn sa-esc' data-an-sdi='" + escA(String(r.sdi)) + "' data-an-desc='" + escA(desc)
           + "' data-an-cent='" + Math.round(Math.abs(r.totale) * 100) + "' title='Toglie dai prezzi solo questa riga: le altre righe della fattura restano'>Escludi riga</button>" : "")] };
@@ -2351,7 +2351,7 @@ V.alert = function () {
           viste.add(r.sdi);
           h += " <a href='" + escA(M2.urlFattura(r.sdi, r.descrizione || r.prodotto)) + "' target='_blank' rel='noopener noreferrer'"
             + " data-cfr-fatt class='sm' title='" + escA("Altra fattura dello stesso giorno" + (r.num ? " (n. " + r.num + ")" : "")
-              + ": " + eur(M2.prezzoUnit(r), 3)) + "' style='text-decoration:none'>📄</a>";
+              + ": " + eur(M2.prezzoUnit(r), 2)) + "' style='text-decoration:none'>📄</a>";
         }
         return h;
       };
@@ -2396,7 +2396,7 @@ V.alert = function () {
         if (Math.abs(d) < 0.0005) return { cls: "", bg: "", txt: "= riferimento" };
         const piu = d > 0;
         return { cls: piu ? "dn" : "up", bg: piu ? ROSSO : VERDE,
-          txt: (piu ? "+" : "−") + eur(Math.abs(d), 3) + " (" + (piu ? "+" : "−") + num(Math.abs(d / pr * 100), 1) + "%) vs rif." };
+          txt: (piu ? "+" : "−") + eur(Math.abs(d), 2) + " (" + (piu ? "+" : "−") + num(Math.abs(d / pr * 100), 1) + "%) vs rif." };
       }
 
       /* ============ IL CONFRONTO, UNA RIGA PER OGNI DATA D'ACQUISTO (08/10, D-102) ============
@@ -2541,7 +2541,7 @@ V.alert = function () {
           for (const m of [1, 2, 2.5, 5]) {
             const st = m * Math.pow(10, e), a = Math.floor(lo0 / st + 1e-9) * st;
             const q = a + 4 * st >= hi0 - 1e-12 ? 4 : a + 5 * st >= hi0 - 1e-12 ? 5 : 0;
-            if (q) { passo = st; tacche = q; lo = a; dec = Math.min(4, Math.max(2, -e + (m === 2.5 ? 1 : 0))); break; }
+            if (q) { passo = st; tacche = q; lo = a; dec = 2; break; }
           }
         if (!passo) { passo = (hi0 - lo0) / 4; lo = lo0; }
         const hi = lo + tacche * passo;

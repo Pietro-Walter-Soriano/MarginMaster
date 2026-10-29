@@ -175,7 +175,7 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     "acceso «2,5 kg per PZ», accanto «Come in fattura (PZ)» (" + acceso() + ")");
   ok(/«2\.5K» nella descrizione/.test(tx(box())), "dice da dove viene il peso: «2.5K» nella descrizione");
   const tMin = tx(scheda().querySelector("[data-sa-pt='min']"));
-  ok(/Minimo/.test(tMin) && /1,720\s€\/KG/.test(tMin), "i prezzi della scheda sono in €/KG: minimo 1,720 €/KG (" + tMin + ")");
+  ok(/Minimo/.test(tMin) && /1,72\s€\/KG/.test(tMin), "i prezzi della scheda sono in €/KG: minimo 1,72 €/KG (" + tMin + ")");
   const inpB = scheda().querySelector("input[data-base-k]");
   ok(inpB && inpB.value === "1,72" && /Avevi scritto in €\/PZ \(4,3\)/.test(tx(scheda())),
     "il benchmark scritto prima a 4,30 €/PZ vale 1,72 €/KG, e la scheda lo dice");
@@ -255,7 +255,7 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(scheda() && box() && box().querySelector("input[data-pk-n]") && !/Contato in KG/.test(tx(box())) && /Resta in LT, come in fattura/.test(tx(box())),
     "il latte in LT: resta come in fattura, ma ha il campo «a mano» per scegliere un'altra unità (D-182)");
   w.MEDUZA_APRI_ARTICOLO({ prodotto: "GAMBERI SGUSCIATI", fornitore: F2 });
-  ok(box() && acceso() === "0,001 kg per GR" && /In fattura è già un peso \(GR\)/.test(tx(box())), "i gamberi a GR: gia' un peso, contato in KG");
+  ok(box() && acceso() === "meno di 0,01 kg per GR" && /In fattura è già un peso \(GR\)/.test(tx(box())), "i gamberi a GR: gia' un peso, contato in KG");
 
   /* ------------------------------------------------------------- 5. due pesi: si sceglie, anche da Non classificato */
   D.querySelector("#nav button[data-t='referenze']").click();
@@ -270,7 +270,7 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   ok(/prodotti contati a pezzi sono passati in KG da soli/.test(tx(sub())) && /restano come in fattura perché il peso non c'è/.test(tx(sub())),
     "l'elenco dice quanti sono passati in KG da soli e quanti restano senza peso");
   const tFdl = [...vFdl().querySelectorAll("button[data-pk]")].map(tx);
-  ok(tFdl.join("|") === "Come in fattura (PZ)|0,167 kg per PZ|1 kg per PZ" && /più pesi possibili \(«167 G», «VASC\.1KG»\)/.test(tx(vFdl())),
+  ok(tFdl.join("|") === "Come in fattura (PZ)|0,17 kg per PZ|1 kg per PZ" && /più pesi possibili \(«167 G», «VASC\.1KG»\)/.test(tx(vFdl())),
     "tre tasti: come in fattura (acceso), 167 g o 1 kg per PZ, e dice quali pesi ha letto (" + tFdl.join(" | ") + ")");
   [...vFdl().querySelectorAll("button[data-pk]")].find(b => tx(b) === "1 kg per PZ").click();
   await pausa(80);
@@ -286,8 +286,8 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
     "dalla scheda, «come in fattura» (che e' l'automatico) toglie la scelta: kg null, torna a pezzi");
 
   /* D-137: il periodo, il clic sul prodotto, «Salva», niente «ultima» ne' «·», i pesi in kg */
-  ok(M.kgTxt(0.8) === "0,8 kg" && M.kgTxt(0.167) === "0,167 kg" && M.kgTxt(2.5) === "2,5 kg" && M.kgTxt(0.001) === "0,001 kg",
-    "i pesi sempre in kg: 0,8 kg, 0,167 kg, 2,5 kg (mai «800 g»)");
+  ok(M.kgTxt(0.8) === "0,8 kg" && M.kgTxt(0.167) === "0,17 kg" && M.kgTxt(2.5) === "2,5 kg" && M.kgTxt(0.001) === "meno di 0,01 kg",
+    "i pesi sempre in kg: 0,8 kg, 0,17 kg, 2,5 kg (mai «800 g»)");
   D.querySelector("#nav button[data-t='referenze']").click();
   sub().open = true;
   await pausa(30);
@@ -330,9 +330,9 @@ const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   const r1 = riga(PAT), r2 = riga(PAT2);
   ok(r1 && r2 && /KG ⚖ da PZ/.test(tx(r1.cells[0])) && /KG ⚖ da CT/.test(tx(r2.cells[0])),
     "nel Benchmark le patate sono in KG, col bollino «⚖ da PZ» e «⚖ da CT»");
-  ok(r1 && /^1,720\s€ a mano/.test(tx(r1.cells[2])), "il benchmark scritto a 4,30 €/PZ vale 1,720 €/KG, a mano (" + tx(r1 && r1.cells[2]) + ")");
-  ok(r2 && /^1,720\s€/.test(tx(r2.cells[2])) && /\+16,3%/.test(tx(r2.cells[4])),
-    "le patate a cartone (2,00 €/kg) si confrontano con le altre al KG: benchmark 1,720 €, +16,3%");
+  ok(r1 && /^1,72\s€ a mano/.test(tx(r1.cells[2])), "il benchmark scritto a 4,30 €/PZ vale 1,72 €/KG, a mano (" + tx(r1 && r1.cells[2]) + ")");
+  ok(r2 && /^1,72\s€/.test(tx(r2.cells[2])) && /\+16,3%/.test(tx(r2.cells[4])),
+    "le patate a cartone (2,00 €/kg) si confrontano con le altre al KG: benchmark 1,72 €, +16,3%");
   ok(!/senza acquisti nel periodo scelto/.test(tx(sez)), "il benchmark in €/PZ non finisce fra quelli «senza acquisti nel periodo»");
   const al = M.D.alert_prezzi.find(a => a.prodotto === PAT);
   ok(al && al.unita === "KG" && vicino(al.prezzo_iniziale, 1.72) && vicino(al.prezzo_attuale, 1.8) && vicino(al.storia[0].p, 1.72)
