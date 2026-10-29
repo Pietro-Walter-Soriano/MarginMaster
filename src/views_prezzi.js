@@ -187,13 +187,32 @@ function riempi(ph) {
   const rigaSal = m => "<li>" + nomeP(m) + " <span class='pz-f'>" + esc([m.desc, m.fornitore].filter(Boolean).join(" · ")) + "</span> "
     + "<span class='dn'>▲ " + sg(m.pct) + "</span> <span class='pz-f'>" + esc(eur(m.p0, 2)) + " → " + esc(eur(m.p1, 2))
     + (m.unita === M.UM_ND ? "" : " €/" + esc(m.unita)).replace(/^ €\/(.*)$/, " /$1") + " · " + M.totCat("+" + esc(eur(m.extra))) + "</span></li>";
+  /* Ordine della lista: si cambia cliccando il nome della colonna (prodotto, % variazione, costo in piu'). Di partenza le %
+     salite di piu'. Senza «Totali per categoria» il costo e' mascherato (D-129): ordinarci sopra ne rivelerebbe i valori. */
+  const COLONNE = [["prod", "Prodotto", 1], ["pct", "% variazione", -1], ["extra", "Costo in più", -1]];
+  const ord = ph._pzOrd || (ph._pzOrd = { k: "pct", d: -1 });
+  const CONFRONTO = {
+    prod: (x, y) => String(x.nome).localeCompare(String(y.nome), "it", { sensitivity: "base" }),
+    pct: (x, y) => x.pct - y.pct,
+    extra: (x, y) => x.extra - y.extra };
+  const ordinate = () => sal.slice().sort((x, y) => ord.d * CONFRONTO[ord.k](x, y) || y.extra - x.extra);
+  const testaSal = () => "<div class='pz-vh' role='group' aria-label='Ordina i prodotti'>" + COLONNE.map(([k, t]) => {
+    const attiva = ord.k === k, blocca = k === "extra" && !M.VEDE_TOT;
+    return "<button type='button' class='pz-ord" + (attiva ? " on" : "") + "' data-pz-ord='" + k + "'" + (blocca ? " disabled" : "")
+      + " aria-pressed='" + attiva + "' title='" + (blocca ? "Il costo in più non è visibile al tuo livello" : "Ordina per " + t.toLowerCase()) + "'>"
+      + esc(t) + " <span aria-hidden='true'>" + (attiva ? (ord.d < 0 ? "↓" : "↑") : "⇅") + "</span></button>";
+  }).join("") + "</div>";
+  const listaSal = () => {
+    const o = ordinate();
+    return testaSal() + "<ul class='pz-vl'>" + o.slice(0, SAL_MAX).map(rigaSal).join("") + "</ul>"
+      + (o.length > SAL_MAX ? "<details class='pz-piu'><summary>Mostra gli altri " + num(o.length - SAL_MAX) + "</summary><ul class='pz-vl'>"
+        + o.slice(SAL_MAX).map(rigaSal).join("") + "</ul></details>" : "");
+  };
   const varBlocco = "<details class='pz-var'" + (sal.length ? "" : " open") + "><summary><span class='pz-mt'>Variazioni prodotti</span> <span class='pz-f'>"
     + (sal.length ? num(sal.length) + (sal.length === 1 ? " prodotto salito di prezzo" : " prodotti saliti di prezzo") + " nel periodo" : "nessun prodotto è salito di prezzo nel periodo")
     + "</span></summary>"
-    + (sal.length ? "<div class='pz-s fl'>Dal rincaro che pesa di più. Un prezzo è la media pagata nel periodo contro quella del periodo precedente, stessi articoli.</div>"
-      + "<ul class='pz-vl'>" + sal.slice(0, SAL_MAX).map(rigaSal).join("") + "</ul>"
-      + (sal.length > SAL_MAX ? "<details class='pz-piu'><summary>Mostra gli altri " + num(sal.length - SAL_MAX) + "</summary><ul class='pz-vl'>"
-        + sal.slice(SAL_MAX).map(rigaSal).join("") + "</ul></details>" : "") : "")
+    + (sal.length ? "<div class='pz-s fl'>Un prezzo è la media pagata nel periodo contro quella del periodo precedente, stessi articoli. "
+      + "Clicca sul nome di una colonna per ordinare.</div><div class='pz-vc'>" + listaSal() + "</div>" : "")
     + "</details>";
   ph.innerHTML = tit + "<span class='pz-d " + cls(R.delta) + "'>" + freccia(R.delta) + " " + sg(R.delta) + "</span></div>"
     + "<div class='pz-s'>Gli stessi <b>" + num(R.nConf) + (R.nConf === 1 ? " articolo" : " articoli") + "</b> (stesso fornitore, descrizione e unità) "
@@ -209,6 +228,20 @@ function riempi(ph) {
     + varBlocco;
   /* un solo ascoltatore per tutto il riquadro; se la scheda non si apre per il nome della referenza si riprova con la descrizione in fattura */
   ph.addEventListener("click", function (e) {
+    const o = e.target.closest && e.target.closest("button.pz-ord");
+    if (o) {
+      e.stopPropagation();
+      if (o.disabled) return;
+      const k = o.dataset.pzOrd, c = COLONNE.find(x => x[0] === k);
+      /* stessa colonna = si inverte; colonna nuova = parte dal verso naturale (A→Z per il nome, dal piu' alto per i numeri) */
+      if (ord.k === k) ord.d = -ord.d; else { ord.k = k; ord.d = c[2]; }
+      const cont = ph.querySelector(".pz-vc"), piu = cont.querySelector(".pz-piu"), aperto = !!(piu && piu.open);
+      cont.innerHTML = listaSal();
+      if (aperto) cont.querySelector(".pz-piu").open = true;
+      const nuovo = cont.querySelector("button[data-pz-ord='" + k + "']");
+      if (nuovo) nuovo.focus();
+      return;
+    }
     const b = e.target.closest && e.target.closest("button.pz-p");
     if (!b || !window.MEDUZA_APRI_ARTICOLO) return;
     e.stopPropagation();

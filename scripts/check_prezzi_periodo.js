@@ -199,6 +199,25 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     ok(vp && vp.querySelectorAll("button.pz-p").length >= 1 && [...vp.querySelectorAll("li")].every(li => li.querySelector("button.pz-p")), "ogni prodotto della lista e' un pulsante");
     ok(phC.querySelectorAll(".pz-m button.pz-p").length === phC.querySelectorAll(".pz-m li").length, "anche i prodotti di «Pesano di piu'» sono cliccabili");
     ok(vp && /▲ \+/.test(tx(vp)) && /→/.test(tx(vp)), "ogni riga dice quanto e' salito (%) e il prezzo prima → dopo");
+    /* l'ordine si cambia cliccando il nome della colonna; di partenza le % salite di piu' */
+    const oBtn = k => vp.querySelector("button.pz-ord[data-pz-ord='" + k + "']");
+    ok(["prod", "pct", "extra"].every(k => oBtn(k)) && oBtn("pct").classList.contains("on") && /↓/.test(tx(oBtn("pct"))),
+      "«Variazioni prodotti»: tre colonne da ordinare, e di partenza vale «% variazione» dal piu' alto");
+    const pcts = () => [...vp.querySelectorAll(".pz-vl li .dn")].map(e => parseFloat(tx(e).replace(/[^\d,.-]/g, "").replace(",", ".")));
+    const nomi = () => [...vp.querySelectorAll(".pz-vl li button.pz-p")].map(tx);
+    ok(pcts().every((v, i, a) => i === 0 || a[i - 1] >= v), "di partenza le percentuali scendono (" + pcts().join(", ") + ")");
+    oBtn("pct").click();
+    ok(oBtn("pct").classList.contains("on") && /↑/.test(tx(oBtn("pct"))) && pcts().every((v, i, a) => i === 0 || a[i - 1] <= v),
+      "un secondo clic sulla stessa colonna inverte l'ordine (" + pcts().join(", ") + ")");
+    oBtn("prod").click();
+    ok(oBtn("prod").classList.contains("on") && /↑/.test(tx(oBtn("prod"))) && !oBtn("pct").classList.contains("on")
+      && nomi().every((v, i, a) => i === 0 || a[i - 1].localeCompare(v, "it", { sensitivity: "base" }) <= 0),
+      "«Prodotto» parte dalla A alla Z (" + nomi().join(", ") + ")");
+    if (M.VEDE_TOT !== false) {
+      oBtn("extra").click();
+      ok(oBtn("extra").classList.contains("on") && /↓/.test(tx(oBtn("extra"))), "«Costo in più» parte dal piu' alto");
+    }
+    ok(vp.querySelectorAll("li button.pz-p").length === nomi().length && nomi().length >= 1, "riordinare non perde prodotti: restano cliccabili");
 
     /* matrioska: la sottocategoria ha la sua cornice dentro la categoria */
     const sub = cat.querySelector(":scope > details.lv-s");
