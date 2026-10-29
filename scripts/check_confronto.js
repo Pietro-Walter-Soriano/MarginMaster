@@ -36,12 +36,12 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   const DATA = JSON.parse(j);
   const fine = DATA.meta.periodo.a;
   const righe = Array.from({ length: N_PROVA }, (_, i) => ({ prodotto: "ARTICOLO PROVA " + String(i + 1).padStart(3, "0"),
-    descrizione: "ARTICOLO PROVA " + (i + 1), categoria: "Drogheria", sottocategoria: "Snack e frutta secca",
+    descrizione: "ARTICOLO PROVA " + (i + 1), categoria: "Dispensa", sottocategoria: "Snack e frutta secca",
     unita: "PZ", qty: 1, prezzo_unitario: 2, totale: 2 }));
   DATA.acquisti.push({ numero: "PROVA", data: fine, idSdi: "SDI-PROVA", fornitore: "FORNITORE DI PROVA",
     righe, totale: 2 * N_PROVA });
   /* lo stesso ARTICOLO PROVA 001 da altri due fornitori: uno a pezzi e piu' caro, uno a chili */
-  const r1 = (unita, totale) => [{ prodotto: "ARTICOLO PROVA 001", descrizione: "ARTICOLO PROVA 1", categoria: "Drogheria",
+  const r1 = (unita, totale) => [{ prodotto: "ARTICOLO PROVA 001", descrizione: "ARTICOLO PROVA 1", categoria: "Dispensa",
     sottocategoria: "Snack e frutta secca", unita, qty: 1, prezzo_unitario: totale, totale }];
   DATA.acquisti.push({ numero: "PROVA2", data: fine, idSdi: "SDI-PROVA2", fornitore: "ALTRO FORNITORE DI PROVA",
     righe: r1("PZ", 2.5), totale: 2.5 });

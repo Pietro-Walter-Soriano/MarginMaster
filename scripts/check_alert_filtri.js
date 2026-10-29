@@ -37,12 +37,12 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
     compra(2, "ORTO SUD SRL", "LATTUGA " + i, "Ortofrutta", "Ortaggi da foglia", "KG", 1 + i / 100, 10);
   }
   /* due serie con un benchmark scritto a mano, e un prezzo anomalo */
-  compra(20, "OLEIFICIO PROVA", "OLIO PROVA", "Drogheria", "Grassi e oli", "LT", 8, 5);
+  compra(20, "OLEIFICIO PROVA", "OLIO PROVA", "Dispensa", "Grassi e oli", "LT", 8, 5);
   compra(20, "CANTINA PROVA", "VINO PROVA", "Bevande", "Vini e spumanti", "PZ", 5, 6);
   compra(20, "DOLCI SPA", "CREMA PROVA", "Gelateria e dessert", "Semilavorati e decorazioni", "KG", 3, 2);
   /* D-128: «Tutte le variazioni» si rifa' dalle righe del periodo, quindi le tre serie hanno anche
      il loro secondo acquisto, al prezzo nuovo */
-  compra(3, "OLEIFICIO PROVA", "OLIO PROVA", "Drogheria", "Grassi e oli", "LT", 9, 5);
+  compra(3, "OLEIFICIO PROVA", "OLIO PROVA", "Dispensa", "Grassi e oli", "LT", 9, 5);
   compra(3, "CANTINA PROVA", "VINO PROVA", "Bevande", "Vini e spumanti", "PZ", 5.5, 6);
   compra(3, "DOLCI SPA", "CREMA PROVA", "Gelateria e dessert", "Semilavorati e decorazioni", "KG", 12.6, 2);
   const serie = (prodotto, fornitore, unita, extra) => Object.assign({ prodotto, fornitore, unita,
@@ -54,7 +54,7 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   /* le macro arrivano col payload vero (config/merceologia.json); il seed non le ha, e senza
      macro il benchmark (D-098) non sa che cosa e' merce */
   DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: { mappa: { Ortofrutta: "FOOD",
-    Drogheria: "FOOD", "Gelateria e dessert": "FOOD", Bevande: "BEVERAGE" }, ordine: [], non_classificato: "NON CLASSIFICATO" } });
+    Dispensa: "FOOD", "Gelateria e dessert": "FOOD", Bevande: "BEVERAGE" }, ordine: [], non_classificato: "NON CLASSIFICATO" } });
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });

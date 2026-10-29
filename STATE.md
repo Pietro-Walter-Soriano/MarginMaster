@@ -1,7 +1,8 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
-**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (204 voci), il perimetro in `SCOPE.md`.
+**Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (205 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-10-29)
+- **D-205 in codice, 🔴 NON ancora attivo (29/10):** **«Drogheria» → «Dispensa»** (config + migrazione dei dati in `schema.sql`). Il contratto cambia: **dal Pi `pull` + `sync.js --schema` + `riclassifica.js --tutto` + sync tuka e meduza**, poi redeploy. Comandi nell'ordine giusto in `DECISIONS.md` D-205.
 - **D-204 attivo (29/10, solo vista):** note di credito dell'articolo in una sezione loro; le ricerche si svuotano cambiando sezione; Fatture «Netto»; tabelle in vista col menu aperto e valori centrati.
 - **D-203 attivo (29/10, solo vista):** **mai più di 2 decimali** a schermo, arrotondati matematicamente (tetto in `nfmt`); i calcoli restano a piena precisione.
 - **D-202 in codice, 🔴 NON ancora attivo (29/10):** **↩ Ripristina** accanto a ogni modifica del Registro di Accessi: riporta i dati com'erano prima, solo se nessuno li ha cambiati dopo; le copie durano 15 giorni, la riga del registro resta. Trigger su 36 tabelle + tabella `audit_istantanea` + colonna `audit.tx`. **Per attivarlo: sul Pi `pull` + `sync.js --schema --url="$DATABASE_URL_UNPOOLED"`**, poi redeploy. Specifica: `DECISIONS.md` D-202.

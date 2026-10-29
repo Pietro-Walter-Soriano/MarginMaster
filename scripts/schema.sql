@@ -1080,4 +1080,24 @@ EXCEPTION WHEN OTHERS THEN
 END
 $$;
 
+-- «DROGHERIA» DIVENTA «DISPENSA» (Walter, 29/10/2026). Il nome sta nel config (la classificazione) ma anche come DATO nelle scelte gia'
+-- fatte dal cliente: regole e budget dei centri di ricavo (percorso con « › »), categorie spostate a mano, permessi «categoria visibile»
+-- e le correzioni di categoria. Si riallineano qui, una volta: idempotente (una seconda volta non trova piu' niente da cambiare) e
+-- senza toccare il registro modifiche, che resta com'era stato scritto. Se un «Dispensa» esiste gia' per la stessa chiave non si
+-- sovrascrive: resta quello, e la riga vecchia si lascia dov'e'.
+UPDATE classe_manuale SET categoria = 'Dispensa' WHERE categoria = 'Drogheria';
+UPDATE correzione SET valore = 'Dispensa' WHERE campo = 'categoria' AND valore = 'Drogheria';
+UPDATE reparto_regola r SET valore = 'Dispensa' || substr(valore, 10)
+ WHERE (valore = 'Drogheria' OR valore LIKE 'Drogheria › %')
+   AND NOT EXISTS (SELECT 1 FROM reparto_regola z WHERE z.tenant_id = r.tenant_id AND z.livello = r.livello
+                    AND z.valore = 'Dispensa' || substr(r.valore, 10) AND z.reparto_id = r.reparto_id);
+UPDATE reparto_budget b SET voce = 'Dispensa' || substr(voce, 10)
+ WHERE (voce = 'Drogheria' OR voce LIKE 'Drogheria › %')
+   AND NOT EXISTS (SELECT 1 FROM reparto_budget z WHERE z.tenant_id = b.tenant_id AND z.reparto_id = b.reparto_id AND z.livello = b.livello
+                    AND z.voce = 'Dispensa' || substr(b.voce, 10));
+UPDATE permesso_livello p SET permesso = 'cat:Dispensa' WHERE permesso = 'cat:Drogheria'
+   AND NOT EXISTS (SELECT 1 FROM permesso_livello z WHERE z.tenant_id = p.tenant_id AND z.livello = p.livello AND z.permesso = 'cat:Dispensa');
+UPDATE permesso_utente p SET permesso = 'cat:Dispensa' WHERE permesso = 'cat:Drogheria'
+   AND NOT EXISTS (SELECT 1 FROM permesso_utente z WHERE z.tenant_id = p.tenant_id AND z.username = p.username AND z.permesso = 'cat:Dispensa');
+
 COMMIT;

@@ -338,12 +338,12 @@ function costruisci(flussi, ordiniFn, datiFn) {
     const riga = (g, forn, desc, cat, sub, tot) => ({ numero: desc + g, data: giorno(g), idSdi: "S-" + desc + "-" + g, fornitore: forn, totale: tot,
       righe: [{ prodotto: desc, descrizione: desc, categoria: cat, sottocategoria: sub, gruppo: null, unita: "CT", qty: 10, prezzo_unitario: tot / 10, totale: tot }] });
     /* tutte le fatture dentro i 30 giorni correnti */
-    DATA.acquisti = [riga(3, "ROSSI SRL", "POMODORO PELATO", "Drogheria", "Conserve", 400), riga(4, "MULINO SRL", "FARINA 00", "Farine e pasta", "Farine", 600),
+    DATA.acquisti = [riga(3, "ROSSI SRL", "POMODORO PELATO", "Dispensa", "Conserve", 400), riga(4, "MULINO SRL", "FARINA 00", "Farine e pasta", "Farine", 600),
       riga(5, "MACELLO SRL", "ENTRECOTE", "Carne", "Bovino", 1000)];
     DATA.meta.periodo.da = giorno(200);
     DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: Object.assign({}, (DATA.merceologia || {}).macro || {}, {
-      mappa: { Carne: "FOOD", "Farine e pasta": "FOOD", Drogheria: "FOOD" }, ordine: ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", "FORNITURE GENERALI", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }),
-      albero: { Carne: { Bovino: [] }, "Farine e pasta": { Farine: [] }, Drogheria: { Conserve: [] } } });
+      mappa: { Carne: "FOOD", "Farine e pasta": "FOOD", Dispensa: "FOOD" }, ordine: ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", "FORNITURE GENERALI", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }),
+      albero: { Carne: { Bovino: [] }, "Farine e pasta": { Farine: [] }, Dispensa: { Conserve: [] } } });
     if (datiFn) datiFn(DATA, giorno);
     DATA.__giorno = null;
     return "var DATA = " + JSON.stringify(DATA) + ";\nvar __FINE = " + JSON.stringify(fine) + ";\n";
@@ -392,9 +392,9 @@ async function provaCascata() {
   ok(vicino(tot(), 2000) && RP._calcola().cur.nodi.size === 1 && vicino(RP._calcola().cur.nodi.get(0).t, 2000), "senza regole, ordini o consegne la spesa (2.000 €) e' tutta «non ripartita»");
 
   /* 5. la regola di categoria */
-  S.regole = [["categoria", "Drogheria", 1, 100]];
+  S.regole = [["categoria", "Dispensa", 1, 100]];
   await ricarica();
-  ok(vicino(dove("Pizzeria"), 400), "regola «Drogheria → Pizzeria»: il pelato (400 €) va alla pizzeria");
+  ok(vicino(dove("Pizzeria"), 400), "regola «Dispensa → Pizzeria»: il pelato (400 €) va alla pizzeria");
 
   /* 3. la scelta a mano sul prodotto vince sulla regola */
   S.articoli = [["POMODORO PELATO", "ROSSI SRL", 2, 100]];
@@ -405,14 +405,14 @@ async function provaCascata() {
   S.ordini = [[4, "ROSSI SRL", "POMODORO PELATO", 1, 10, 100], [4, "ROSSI SRL", "POMODORO PELATO", 2, 10, 100]];
   await ricarica();
   ok(vicino(dove("Pizzeria"), 200) && vicino(dove("Cucina"), 200), "l'ordine (10 pizzeria + 10 cucina) vince sulla scelta a mano: 200 € e 200 €");
-  let qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  let qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Dispensa", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
   ok(qd && qd.f === "ordine", "e la riga sa DA DOVE viene la divisione: «ordine»");
 
   /* 1. la CONSEGNA vince sull'ordine: dei 20 ordinati ne arrivano 15, 12 alla pizzeria e 3 alla cucina */
   S.consegne = [[3, "ROSSI SRL", "POMODORO PELATO", 1, 12, 100], [3, "ROSSI SRL", "POMODORO PELATO", 2, 3, 100]];
   await ricarica();
   ok(vicino(dove("Pizzeria"), 320) && vicino(dove("Cucina"), 80), "la CONSEGNA (12 + 3) vince sull'ordine (10 + 10): 400 € → 320 pizzeria, 80 cucina");
-  qd = RP._quoteDi({ descrizione: "pomodoro pelato", fornitore: "rossi srl", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  qd = RP._quoteDi({ descrizione: "pomodoro pelato", fornitore: "rossi srl", categoria: "Dispensa", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
   ok(qd && qd.f === "consegna", "e la riga dice «consegna» (anche con maiuscole diverse)");
   ok(vicino(somma(), tot()), "centri + non ripartito = la spesa, con quattro livelli di segnali (" + somma().toFixed(2) + " su " + tot().toFixed(2) + ")");
   const fonti = RP._calcola().cur.fonti;
@@ -421,7 +421,7 @@ async function provaCascata() {
   /* la consegna conta solo nei giorni intorno alla fattura: una di 100 giorni fa non vale per una fattura di oggi */
   S.consegne = [[100, "ROSSI SRL", "POMODORO PELATO", 1, 12, 100], [100, "ROSSI SRL", "POMODORO PELATO", 2, 3, 100]];
   await ricarica();
-  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Dispensa", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
   ok(qd && qd.f === "ordine", "una consegna di 100 giorni prima della fattura non conta: si torna all'ordine");
   /* la finestra e' asimmetrica: la merce arriva PRIMA della fattura (fino a 45 giorni: fatture differite), non dopo di molto (3 giorni) */
   const fattura = Mx.range(0).to, giornoDa = (g, base) => { const d = new Date(base + "T12:00:00"); d.setDate(d.getDate() + g); return d.toISOString().slice(0, 10); };
@@ -433,7 +433,7 @@ async function provaCascata() {
     /* la fattura e' quella di `fattura - 10 giorni`; la consegna cade `giorniDopoFattura` giorni dopo di lei */
     S.consegne = [[10 - giorniDopoFattura, "ROSSI SRL", "POMODORO PELATO", 1, 12, 100]];
     await ricarica();
-    const q2 = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: giornoDa(-10, fattura) }, RP._stato.srv.dati);
+    const q2 = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Dispensa", sottocategoria: "Conserve", gruppo: null, data: giornoDa(-10, fattura) }, RP._stato.srv.dati);
     return q2 && q2.f;
   };
   ok(await prova(2) === "consegna", "una consegna 2 giorni DOPO la fattura conta (le date si sbagliano di poco)");
@@ -446,16 +446,16 @@ async function provaCascata() {
   S.consegne = [[100, "ROSSI SRL", "POMODORO PELATO", 1, 10, 1], [100, "ROSSI SRL", "POMODORO PELATO", 2, 10, 1],
     [75, "ROSSI SRL", "POMODORO PELATO", 1, 10, 2], [75, "ROSSI SRL", "POMODORO PELATO", 2, 10, 2]];
   await ricarica();
-  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Dispensa", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
   ok(qd && qd.f === "categoria", "due consegne lontane: nessuna abitudine, vale la regola di categoria (" + (qd && qd.f) + ")");
   S.consegne.push([55, "ROSSI SRL", "POMODORO PELATO", 1, 10, 3], [55, "ROSSI SRL", "POMODORO PELATO", 2, 10, 3]);     // fuori dai 45 giorni: nessuna consegna «recente»
   await ricarica();
-  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Dispensa", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
   ok(qd && qd.f === "appreso" && qd.n === 3 && JSON.stringify(qd.q) === "[[1,50],[2,50]]", "tre consegne 50/50: abitudine appresa 50/50 su 3 consegne (" + JSON.stringify(qd) + ")");
   ok(vicino(dove("Pizzeria"), 200) && vicino(dove("Cucina"), 200), "e la spesa del pelato si divide 200 + 200 anche senza una consegna recente");
   S.articoli = [["POMODORO PELATO", "ROSSI SRL", 3, 100]];
   await ricarica();
-  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Drogheria", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
+  qd = RP._quoteDi({ descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", categoria: "Dispensa", sottocategoria: "Conserve", gruppo: null, data: Mx.range(0).to }, RP._stato.srv.dati);
   ok(qd && qd.f === "articolo", "la scelta a mano batte l'abitudine appresa (la persona ha sempre l'ultima parola)");
   ok(vicino(somma(), tot()), "la somma torna ancora (" + somma().toFixed(2) + ")");
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");

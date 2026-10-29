@@ -26,7 +26,7 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   const DATA = JSON.parse(j);
   const fine = DATA.meta.periodo.a;
   DATA.acquisti.push({ numero: "APICE", data: fine, idSdi: "SDI-APICE", fornitore: FORN, totale: 40,
-    righe: [{ prodotto: PROD, descrizione: PROD + " 5 LT", categoria: "Drogheria", sottocategoria: "Snack e frutta secca",
+    righe: [{ prodotto: PROD, descrizione: PROD + " 5 LT", categoria: "Dispensa", sottocategoria: "Snack e frutta secca",
       unita: "LT", qty: 5, prezzo_unitario: 8, totale: 40 }] });
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });

@@ -270,7 +270,7 @@ function costruisci(opz) {
       /* periodo corrente: ultimi 10 giorni */
       riga(2, "MACELLO SRL", "ENTRECOTE", "Carne", "Bovino", null, 1000),
       riga(3, "MULINO SRL", "FARINA 00", "Farine e pasta", "Farine", null, 600),
-      riga(4, "ROSSI SRL", "POMODORO PELATO", "Drogheria", "Conserve", "Pelati", 400),
+      riga(4, "ROSSI SRL", "POMODORO PELATO", "Dispensa", "Conserve", "Pelati", 400),
       riga(5, "ITTICA SRL", "GAMBERI", "Pesce", "Crostacei", "Gambero", 800),
       riga(6, "BEVANDE SPA", "BIRRA", "Bevande", "Birra", null, 500),
       riga(7, "ENEL SPA", "ENERGIA ELETTRICA", "Utenze", "Luce", null, 700),
@@ -289,9 +289,9 @@ function costruisci(opz) {
     DATA.meta.periodo.a = fine;
     DATA.merceologia = Object.assign({}, DATA.merceologia || {}, {
       macro: Object.assign({}, (DATA.merceologia || {}).macro || {}, {
-        mappa: { Carne: "FOOD", "Farine e pasta": "FOOD", Drogheria: "FOOD", Pesce: "FOOD", Bevande: "BEVERAGE", Utenze: "UTENZE" },
+        mappa: { Carne: "FOOD", "Farine e pasta": "FOOD", Dispensa: "FOOD", Pesce: "FOOD", Bevande: "BEVERAGE", Utenze: "UTENZE" },
         ordine: ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", "UTENZE", "FORNITURE GENERALI", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }),
-      albero: { Carne: { Bovino: [] }, "Farine e pasta": { Farine: [] }, Drogheria: { Conserve: ["Pelati"] }, Pesce: { Crostacei: ["Gambero"] }, Bevande: { Birra: [] }, Utenze: { Luce: [] } } });
+      albero: { Carne: { Bovino: [] }, "Farine e pasta": { Farine: [] }, Dispensa: { Conserve: ["Pelati"] }, Pesce: { Crostacei: ["Gambero"] }, Bevande: { Birra: [] }, Utenze: { Luce: [] } } });
     return "var DATA = " + JSON.stringify(DATA) + ";\n";
   });
   const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,

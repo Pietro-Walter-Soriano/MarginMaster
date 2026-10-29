@@ -23,7 +23,7 @@
       "Pane e prodotti da forno": "FOOD",
       "Piatti pronti": "FOOD",
       "Gelateria e dessert": "FOOD",
-      "Drogheria": "FOOD",
+      "Dispensa": "FOOD",
       "Bevande": "BEVERAGE",
       "Attrezzature": "ATTREZZATURE E MATERIALI",
       "Materiali": "ATTREZZATURE E MATERIALI",
@@ -68,7 +68,7 @@
       "Pane e prodotti da forno": "🥖",
       "Piatti pronti": "🍕",
       "Gelateria e dessert": "🍨",
-      "Drogheria": "🫙",
+      "Dispensa": "🫙",
       "Bevande": "🍷",
       "Materiali": "🧽",
       "Attrezzature": "🛠️",
@@ -5556,7 +5556,7 @@
         "fornitore": "SIMPLE"
       },
       "BROOKLYN": {
-        "categoria": "Drogheria",
+        "categoria": "Dispensa",
         "sottocategoria": "Snack e frutta secca",
         "classe": "merce",
         "perche": "chewing gum Brooklyn (Panda Italia); BROOKLYN come parola e' anche un nome di locale o di menu",
@@ -8130,7 +8130,7 @@
         "TAGLIAT*",
         "TONNO"
       ],
-      "non_perche": "'SUCCO' descrive anche il liquido di GOVERNO di una conserva: 'DATTERINO GIALLO IN SUCCO 800G' (13.898 EUR) e' un pomodoro in scatola (Drogheria > Conserve dal 28/09, D-070), non una bevanda. Senza questa esclusione la priorita 10 lo spostava a Bevande. | 'THE' aggancia i nomi commerciali inglesi della carne ('RIBEYE BOVINO URUGUAY THE BLACK'). Con priorita 10 il bovino diventava una bevanda. Vedi la nota sul token 'TE' di due lettere: stessa famiglia di collisione."
+      "non_perche": "'SUCCO' descrive anche il liquido di GOVERNO di una conserva: 'DATTERINO GIALLO IN SUCCO 800G' (13.898 EUR) e' un pomodoro in scatola (Dispensa > Conserve dal 28/09, D-070), non una bevanda. Senza questa esclusione la priorita 10 lo spostava a Bevande. | 'THE' aggancia i nomi commerciali inglesi della carne ('RIBEYE BOVINO URUGUAY THE BLACK'). Con priorita 10 il bovino diventava una bevanda. Vedi la nota sul token 'TE' di due lettere: stessa famiglia di collisione."
     },
     {
       "categoria": "Bevande",
@@ -8388,7 +8388,7 @@
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: ALCHERMES, DIESUS. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: AMARETTO, CACHACA, SAGATIBA, CHAMBORD, LIQUEUR, COINTREAU, DE KUYPER, KUYPER, MIDORI, BRANDY."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Grassi e oli",
       "classe": "merce",
       "any": [
@@ -8410,7 +8410,7 @@
       "non_perche": "SOTT (04/10, D-085): carciofi o pomodori SOTT'OLIO sono conserve; l'olio della riga e' il liquido di governo."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Condimenti e salse",
       "classe": "merce",
       "any": [
@@ -8439,7 +8439,7 @@
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FRUTTI DEL CAPPERO. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: BRODO, KNORR."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Sale, zucchero e spezie",
       "classe": "merce",
       "any": [
@@ -8464,7 +8464,7 @@
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: FUMO IN POLVERE, SMOKE POWDER. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: DOLCIFICANT*, DIETOR, MIELE."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Snack e frutta secca",
       "classe": "merce",
       "any": [
@@ -8494,7 +8494,7 @@
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: PINOLI, APERIMIX. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: NOCCIOLE, PERUGINA."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Conserve e scatolame",
       "classe": "merce",
       "any": [
@@ -8524,7 +8524,7 @@
       "nota": "D-085 (04/10): articoli che il cliente ha trovato in Non classificato. Aggiunti: LENTICCHI*, CONDIRISO. | D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: TONNETTO, DOPPIO CONCENTR*, CONCENTRATO DI POMODORO."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Conserve e scatolame",
       "classe": "merce",
       "any": [
@@ -8811,7 +8811,7 @@
         "RIPARAZIONE",
         "MANUTENZIONE"
       ],
-      "_nota": "Il detersivo, il brillantante e il sale PER la lavastoviglie: LAVASTOVIGLIE sta nei cespiti con priorita 20 e SALE nella drogheria, quindi senza questa regola il detersivo diventava un'attrezzatura da ammortizzare e il sale un ingrediente. `non` tiene fuori la macchina vera, che nella scheda nomina dosatori e pompe del detersivo.",
+      "_nota": "Il detersivo, il brillantante e il sale PER la lavastoviglie: LAVASTOVIGLIE sta nei cespiti con priorita 20 e SALE nella dispensa, quindi senza questa regola il detersivo diventava un'attrezzatura da ammortizzare e il sale un ingrediente. `non` tiene fuori la macchina vera, che nella scheda nomina dosatori e pompe del detersivo.",
       "priorita": 25,
       "priorita_perche": "DETERSIVO LAVASTOVIGLIE / SALE PER LAVASTOVIGLIE: e' consumo, non la macchina (cespite, 20) ne' sale da cucina. 25 perche' deve battere la natura contabile del cespite: un consumabile non si ammortizza."
     },
@@ -9270,7 +9270,7 @@
       "nota": "D-088 (05/10): lista del cliente di articoli finiti in Non classificato. Aggiunti: CAVO ELETTRICO, H05VV, H05VVF, H07RN, PRESA SESTUPLA, PRESA MULTIPLA, PRESE, MULTIPRES*, ADATTATOR*, SPINA, SPINE, GETTONIER*, MOSTRINA, PULSANTI, PULSANTE, PULSANTIER*, RETROILLUMINAT*, MOUSE, TASTIERA, BATTERIE, PILE, VARTA, DURACELL, ZINCO CARBONIO, LAMPADA, LAMPADE, LUCI LED, LUCI DA ESTERNO, SERIE DI LUCI, CATENA LUMINOSA. | D-088 (05/10, secondo giro): dal resoconto del Pi dopo la prima riclassifica. Aggiunti: LAMPADAR*."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Conserve e scatolame",
       "classe": "merce",
       "gruppi": [
@@ -9294,7 +9294,7 @@
         ]
       ],
       "priorita": 20,
-      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il tonno in busta, in olio o in scatola e' drogheria, non pesce lavorato. Il tonno fresco o decongelato (FIL.TONNO A PINNE GIALLE, YFT) non porta nessuno di questi segni e resta nel pesce.",
+      "priorita_perche": "Richiesta del cliente, 30/09 (D-078): il tonno in busta, in olio o in scatola e' dispensa, non pesce lavorato. Il tonno fresco o decongelato (FIL.TONNO A PINNE GIALLE, YFT) non porta nessuno di questi segni e resta nel pesce.",
       "blocca_fornitore": true,
       "blocca_fornitore_perche": "Richiesta esplicita del cliente (D-078): il profilo del fornitore non la scavalca (D-079)."
     },
@@ -9426,7 +9426,7 @@
       "nota": "D-086 (04/10): articoli che il cliente ha trovato in Non classificato sui 24 mesi. Aggiunti: 3SSANTI, QUADRI ALLA BRACIOLA."
     },
     {
-      "categoria": "Drogheria",
+      "categoria": "Dispensa",
       "sottocategoria": "Snack e frutta secca",
       "classe": "merce",
       "gruppi": [
