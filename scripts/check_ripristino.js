@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* MEDUZA · check_ripristino.js — il ripristino di una modifica dal Registro (D-202).
  *
- *   DATABASE_URL_LOCAL=postgres://postgres:prova@localhost:55432/meduza node scripts/check_ripristino.js
+ *   DATABASE_URL_LOCAL=<url del Postgres locale, vedi check_audit.js> node scripts/check_ripristino.js
  *
  * Gira SOLO su un Postgres locale (scrive e cancella): chiama gli handler veri di api/ con richieste finte e guarda le tabelle
  * da un'altra connessione. Pretende:
