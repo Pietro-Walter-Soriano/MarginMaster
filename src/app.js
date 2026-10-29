@@ -769,6 +769,34 @@ const ZONA_ALTRO = (D.merceologia && D.merceologia.zona_altro) || {};
    config non vale; due righe che dopo la normalizzazione coincidono con zone diverse non
    decidono niente (vale la zona automatica), come in `unitaRif`. */
 let _zmIdx = null;
+/* SOTTOGRUPPI CREATI DAL CLIENTE (D-200). Un gruppo che il config non divide in zone (Mazzancolla) puo' averne
+   di proprie, create da Articoli: stesso livello, stessa assegnazione a mano. Le righe che non ci sono ancora
+   finiscono in «Senza sottogruppo», in fondo. `zoneGruppo` = zone del config + sottogruppi del cliente. */
+const SENZA_SOTT = "Senza sottogruppo";
+let _vociIdx = null;
+function vociGruppo(g) {
+  if (!_vociIdx) {
+    _vociIdx = new Map();
+    for (const e of (Array.isArray(window.ZONE_VOCI_DB) ? window.ZONE_VOCI_DB : [])) {
+      if (!(e && e[0] && e[1])) continue;
+      if (!_vociIdx.has(e[0])) _vociIdx.set(e[0], []);
+      if (_vociIdx.get(e[0]).indexOf(e[1]) < 0) _vociIdx.get(e[0]).push(e[1]);
+    }
+  }
+  return _vociIdx.get(g) || [];
+}
+function zoneGruppo(g) {
+  const v = vociGruppo(g);
+  return v.length ? (ZONE_GRP[g] || []).concat(v.filter(z => (ZONE_GRP[g] || []).indexOf(z) < 0)) : (ZONE_GRP[g] || []);
+}
+/* la zona della riga come la vede l'utente: quella del server, «Senza sottogruppo» se il gruppo ha sottogruppi
+   del cliente e la riga non ne ha, e per ultima la scelta a mano (che vince) */
+function zonaRiga(r) {
+  let z = r.zona == null ? null : r.zona;
+  if (z == null && r.gruppo && vociGruppo(r.gruppo).length) z = SENZA_SOTT;
+  if (z != null) { const zm = zonaManuale(r.gruppo, r.descrizione || r.prodotto, r.fornitore); if (zm) z = zm; }
+  return z;
+}
 function zonaManuale(gruppo, desc, forn) {
   if (!_zmIdx) {
     _zmIdx = new Map();
@@ -779,7 +807,28 @@ function zonaManuale(gruppo, desc, forn) {
     }
   }
   const z = _zmIdx.get(gruppo + "\u0000" + urChiave(desc, forn));
-  return z && (ZONE_GRP[gruppo] || []).indexOf(z) >= 0 ? z : null;
+  return z && zoneGruppo(gruppo).indexOf(z) >= 0 ? z : null;
+}
+/* Dopo un salvataggio dei sottogruppi la memoria del browser segue cio' che il server dice di aver scritto
+   (`scritto`, [{ gruppo, zona, azione, nuovo }]): rinominare porta con se' le assegnazioni, toglierle le cancella,
+   come fa il server nella stessa transazione. */
+function zoneVociScritte(scritto) {
+  if (!Array.isArray(window.ZONE_VOCI_DB)) window.ZONE_VOCI_DB = [];
+  if (!Array.isArray(window.ZONE_MAN_DB)) window.ZONE_MAN_DB = [];
+  for (const o of scritto || []) {
+    const voci = window.ZONE_VOCI_DB, man = window.ZONE_MAN_DB;
+    const i = voci.findIndex(e => e[0] === o.gruppo && e[1] === o.zona);
+    if (o.azione === "crea") { if (i < 0) voci.push([o.gruppo, o.zona]); continue; }
+    if (i >= 0) voci.splice(i, 1);
+    if (o.azione === "rinomina") {
+      if (!voci.some(e => e[0] === o.gruppo && e[1] === o.nuovo)) voci.push([o.gruppo, o.nuovo]);
+      for (const e of man) if (e[0] === o.gruppo && e[3] === o.zona) e[3] = o.nuovo;
+    } else {
+      for (let j = man.length - 1; j >= 0; j--) if (man[j][0] === o.gruppo && man[j][3] === o.zona) man.splice(j, 1);
+    }
+  }
+  _vociIdx = null; _zmIdx = null;
+  _biVer++;                      // il sottogruppo sposta la riga in un altro confronto (D-098)
 }
 /* Dopo un salvataggio la memoria del browser segue cio' che il server dice di aver scritto
    (`scritto`, righe [gruppo, descrizione, fornitore, zona|null]), mai cio' che sperava. */
@@ -1178,7 +1227,7 @@ function classeManuale(desc, forn) {
   return _cmIdx.get(urChiave(desc, forn)) || null;
 }
 const _zonaNuova = (g, zAuto, gAuto) => g === gAuto ? zAuto
-  : (ZONE_GRP[g] ? (ZONA_ALTRO[g] || ZONA_ND) : null);
+  : (ZONE_GRP[g] ? (ZONA_ALTRO[g] || ZONA_ND) : (vociGruppo(g).length ? SENZA_SOTT : null));
 let _clsAny = false;             // qualche riga e' stata spostata: va rimessa a posto prima di rifare
 function applicaClassi() {
   _cmIdx = null;
@@ -1550,11 +1599,10 @@ function merceoAggCalcola(w) {
        riga come il gruppo; dove manca, il gruppo non ha zone e la vista salta il livello.
        Quella assegnata a mano (D-090) vince. Per zona si tengono anche le coppie descrizione
        + fornitore: sono l'unita' che il cliente assegna, perche' e' l'unita' che si ricorda. */
-    let zona = r.zona == null ? null : r.zona, zman = false;
+    let zona = zonaRiga(r), zman = false;
     if (zona != null) {
       const desc = r.descrizione || r.prodotto;
-      const zm = zonaManuale(r.gruppo, desc, r.fornitore);
-      if (zm) { zona = zm; zman = true; }
+      zman = !!zonaManuale(r.gruppo, desc, r.fornitore);
       const z = g.zone[zona] || (g.zone[zona] = { k: zona, tot: 0, n: 0, qum: {}, cop: new Map() });
       z.tot += r.totale; z.n++; z.qum[um] = (z.qum[um] || 0) + q;
       const ck = urChiave(desc, r.fornitore);
@@ -1617,12 +1665,14 @@ function merceoAggCalcola(w) {
         return { k: g.k, tot: g.tot, n: g.n, qta: qtaDi(g.qum), refs,
           /* zone in ordine di spesa, "Zona non indicata" sempre in fondo: e' lavoro, non origine */
           zone: Object.values(g.zone).map(z => ({ k: z.k, tot: z.tot, n: z.n, qta: qtaDi(z.qum),
-            nd: z.k === ZONA_ND, altro: z.k === ZONA_ALTRO[g.k], refs: refs.filter(rf => rf.zona === z.k),
+            nd: z.k === ZONA_ND || z.k === SENZA_SOTT, altro: z.k === ZONA_ALTRO[g.k], refs: refs.filter(rf => rf.zona === z.k),
             coppie: [...z.cop.values()].map(c => ({ descrizione: c.descrizione, fornitore: c.fornitore,
               man: c.man, tot: c.tot, n: c.n, qta: qtaDi(c.qum) })).sort((a, b) => b.tot - a.tot) }))
             .sort((a, b) => a.nd - b.nd || a.altro - b.altro || b.tot - a.tot),
           /* le zone che si possono scegliere a mano per questo gruppo, e dove torna chi la toglie */
-          zoneAmmesse: ZONE_GRP[g.k] || [], zonaTorna: ZONA_ALTRO[g.k] || ZONA_ND };
+          zoneAmmesse: zoneGruppo(g.k), zonaTorna: ZONA_ALTRO[g.k] || (ZONE_GRP[g.k] ? ZONA_ND : SENZA_SOTT),
+          /* D-200: quanti sottogruppi ha creato il cliente, per il tasto «Sottogruppi» del gruppo */
+          voci: vociGruppo(g.k) };
       }).sort((a, b) => b.tot - a.tot);
       return { k: s.k, tot: s.tot, n: s.n, qta: qtaDi(s.qum), grps,
         /* `refs` piatte restano disponibili: le sottocategorie senza dettaglio
@@ -1675,8 +1725,7 @@ function chiaveBench(r) {
   k = null;
   const um = umNorm(r.unita), mc = macroDiCat(r.categoria);
   if (um !== UM_ND && MACRO_BENCH.has(mc)) {
-    let z = r.zona == null ? null : r.zona;
-    if (z != null) { const zm = zonaManuale(r.gruppo, r.descrizione || r.prodotto, r.fornitore); if (zm) z = zm; }
+    const z = zonaRiga(r);
     k = mc === "FOOD" && UM_MISURA.has(um) && r.gruppo && r.gruppo !== GRUPPO_ND && !(z != null && z === ZONA_ND)
       ? "G\u0000" + r.sottocategoria + "\u0000" + r.gruppo + "\u0000" + (z == null ? "" : z) + "\u0000" + um
       : "A\u0000" + _normD(r.descrizione || r.prodotto) + "\u0000" + um;
@@ -1852,8 +1901,7 @@ function serieBench(w, baseManuale) {
     let s = S.get(k);
     if (!s) S.set(k, s = { k, prodotto: desc, nome: r.prodotto, fornitore: r.fornitore,
       unita: umNorm(r.unita), macro: macroDiCat(r.categoria), cat: r.categoria, sub: r.sottocategoria,
-      grp: r.gruppo || null, zona: r.zona == null ? null
-        : (zonaManuale(r.gruppo, desc, r.fornitore) || r.zona), bk: chiaveBench(r), righe: [] });
+      grp: r.gruppo || null, zona: zonaRiga(r), bk: chiaveBench(r), righe: [] });
     s.righe.push(r);
   }
   const out = [...S.values()].map(s => {
@@ -2076,7 +2124,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, zonaManuale, zonaManualeScritta,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga,
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,

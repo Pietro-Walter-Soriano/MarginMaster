@@ -226,6 +226,20 @@ CREATE TABLE IF NOT EXISTS zona_manuale (
   PRIMARY KEY (tenant_id, gruppo, descrizione, fornitore)
 );
 
+-- SOTTOGRUPPI CREATI DAL CLIENTE (D-200): le zone che un gruppo non ha in config/merceologia.json
+-- (Mazzancolla › «Sgusciata 20/30»). NON E' UNA CACHE: e' la scelta del cliente, non si rigenera. Il
+-- prodotto ci entra a mano, con `zona_manuale` (stessa tendina delle zone del Polpo); questa tabella
+-- dice solo QUALI voci esistono per il gruppo, cosi' una voce vuota resta li' in attesa. Rinominarla o
+-- toglierla riscrive o cancella anche le righe di `zona_manuale` di quel gruppo (nella stessa transazione).
+CREATE TABLE IF NOT EXISTS zona_voce (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  gruppo    text        NOT NULL,
+  zona      text        NOT NULL,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, gruppo, zona)
+);
+
 -- CLASSIFICAZIONE SCELTA A MANO (D-144): un prodotto spostato dalla sua scheda in un'altra
 -- categoria › sottocategoria › gruppo, anche nuovi. NON E' UNA CACHE: e' la scelta del cliente,
 -- non si rigenera dagli XML e vince sulla classificazione automatica. Una riga per (descrizione,

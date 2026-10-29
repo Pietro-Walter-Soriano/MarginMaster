@@ -950,8 +950,7 @@ function catDiRiga(desc, forn) {
     for (const r of M2.righeIn({ from: "0000-01-01", to: "9999-12-31" })) {
       const k = String(r.descrizione || r.prodotto || "").toUpperCase() + "|" + (r.fornitore || "");
       if (!_catRighe.has(k)) _catRighe.set(k, { macro: M2.macroDiCat(r.categoria), cat: r.categoria || "Non classificato",
-        sub: r.sottocategoria || null, grp: r.gruppo || null, zona: r.zona == null ? null
-          : (M2.zonaManuale(r.gruppo, r.descrizione || r.prodotto, r.fornitore) || r.zona) });
+        sub: r.sottocategoria || null, grp: r.gruppo || null, zona: M2.zonaRiga(r) });
     }
   }
   return _catRighe.get(String(desc || "").toUpperCase() + "|" + (forn || ""))

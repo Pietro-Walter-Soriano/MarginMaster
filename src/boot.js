@@ -183,6 +183,10 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       if (pb && Array.isArray(pb.unita_rif)) window.UNITA_RIF_DB = pb.unita_rif;
       /* zone assegnate a mano (D-090), lette da app.js `zonaManuale` */
       if (pb && Array.isArray(pb.zone_man)) window.ZONE_MAN_DB = pb.zone_man;
+      /* sottogruppi creati dal cliente (D-200), letti da app.js `zoneGruppo`; `zone_voci_ok` false = la tabella su
+         Neon non c'e' ancora e il tasto «Sottogruppi» resta spento */
+      if (pb && Array.isArray(pb.zone_voci)) window.ZONE_VOCI_DB = pb.zone_voci;
+      if (pb && typeof pb.zone_voci_ok === "boolean") window.ZONE_VOCI_OK = pb.zone_voci_ok;
       /* unita' di misura assegnate a mano (D-093), lette da app.js `unitaManuale` */
       if (pb && Array.isArray(pb.unita_man)) window.UNITA_MAN_DB = pb.unita_man;
       /* il peso di un cibo scelto a mano (D-114), letto da app.js `pesoManuale`; `peso_man_ok` false =

@@ -84,6 +84,7 @@ V.referenze = function () {
       });
       agganciaSelezione(merceoCard, mb.indice);
       agganciaZone(merceoCard, mb.coppieZona);
+      agganciaSottogruppi(merceoCard);
       agganciaUnita(merceoCard, mb.coppieUnita);
       agganciaPesoLista(merceoCard, mb.coppiePk);
       agganciaBench(merceoCard);
@@ -302,6 +303,113 @@ function agganciaZone(card, coppie) {
     });
   });
 }
+/* ================================= SOTTOGRUPPI CREATI DAL CLIENTE (D-200) */
+/* «➕ Sottogruppi» su ogni gruppo di Articoli: il cliente crea quante voci vuole sotto il gruppo (Mazzancolla ›
+   «Sgusciata 20/30»), le rinomina o le toglie. Il prodotto ci entra a mano, con la tendina «Assegna…» che le zone
+   hanno gia' (D-090). Il salvataggio passa da /api/prezzi_base (`zone_voci`); la memoria del browser segue cio' che
+   il server dice di aver scritto, poi la pagina si ridisegna e il pannello resta aperto. */
+const sgOn = (c, g) => PUO_BASE && window.ZONE_VOCI_OK !== false && g.k != null && c.k !== "Non classificato";
+function sgBottone(g) {
+  const n = g.voci ? g.voci.length : 0;
+  return " <button type='button' class='sa-btn' data-sg-apri style='margin-left:8px;padding:1px 8px;font-size:12px;vertical-align:1px'"
+    + " title='Crea, rinomina o togli i sottogruppi di questo gruppo'>➕ Sottogruppi" + (n ? " (" + n + ")" : "") + "</button>";
+}
+function sgDisegna(box, grp) {
+  const creati = M.vociGruppo(grp), tutti = M.zoneGruppo(grp), config = tutti.filter(z => creati.indexOf(z) < 0);
+  const nProd = z => (window.ZONE_MAN_DB || []).filter(e => e[0] === grp && e[3] === z).length;
+  const riga = z => "<li data-sg-voce='" + escA(z) + "' style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:3px 0'>"
+    + "<span data-sg-nome>📍 <b>" + esc(z) + "</b></span> <span class='p sm'>" + nProd(z) + " prodotti assegnati</span>"
+    + "<button type='button' class='sa-btn' data-sg-rin title='Rinomina' style='padding:0 7px'>✎</button>"
+    + "<button type='button' class='sa-btn' data-sg-del title='Togli il sottogruppo' style='padding:0 7px'>✕</button></li>";
+  box.innerHTML = "<div style='margin:8px 0 8px 18px;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)'>"
+    + "<div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-size:13.5px'>"
+    + "<div><b>Sottogruppi di " + esc(grp) + "</b></div><button type='button' class='sa-btn' data-sg-chiudi>Chiudi</button></div>"
+    + "<div class='p sm' style='margin:4px 0 6px'>Crea le divisioni che ti servono (per esempio «Sgusciata 20/30» o «Con guscio 16/20»). "
+    + "Poi assegna ogni prodotto con la tendina «Assegna…» accanto al suo nome: vale anche per le fatture che arriveranno.</div>"
+    + (config.length ? "<div class='p sm'>Già previsti dal sistema: " + config.map(esc).join(" · ") + "</div>" : "")
+    + (creati.length ? "<ul style='list-style:none;margin:6px 0;padding:0'>" + creati.map(riga).join("") + "</ul>"
+      : "<div class='p sm' style='margin:6px 0'>Nessun sottogruppo creato.</div>")
+    + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px'>"
+    + "<input type='text' data-sg-nuovo maxlength='80' placeholder='nome del nuovo sottogruppo' style='" + _spSel + ";min-width:220px'>"
+    + "<button type='button' class='sa-btn on' data-sg-crea style='background:#238636;border-color:#238636;color:#fff'>➕ Crea</button>"
+    + "<span class='p sm' data-sg-st></span></div></div>";
+}
+function sgApri(det, forza) {
+  const box = det.querySelector(":scope > [data-sg]");
+  if (!box) return;
+  const apri = forza || box.hidden;
+  if (apri) { sgDisegna(box, det.dataset.grp); det.open = true; }
+  box.hidden = !apri;
+  if (apri && !forza) { const i = box.querySelector("[data-sg-nuovo]"); if (i) i.focus(); }
+}
+function agganciaSottogruppi(card) {
+  if (card._sg) return;
+  card._sg = true;
+  function manda(det, voce, st) {
+    const box = det.querySelector(":scope > [data-sg]");
+    box.querySelectorAll("button,input").forEach(e => { e.disabled = true; });
+    if (st) st.textContent = "salvo…";
+    fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ zone_voci: [Object.assign({ gruppo: det.dataset.grp }, voce)] }) })
+      .then(function (r) {
+        if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+        return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+      }).then(function (e) {
+        if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
+        M.zoneVociScritte(e.j.scritto);
+        window._MEDUZA_RIAPRI = { cat: det.dataset.grpCat, sub: det.dataset.grpSub, grp: det.dataset.grp, zone: [], pannello: true };
+        window.MEDUZA_RENDER_TIENI();
+      }).catch(function (err) {
+        box.querySelectorAll("button,input").forEach(e => { e.disabled = false; });
+        if (st) st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore");
+      });
+  }
+  card.addEventListener("click", function (e) {
+    const t = e.target.closest && e.target.closest("[data-sg-apri],[data-sg-chiudi],[data-sg-crea],[data-sg-rin],[data-sg-del],[data-sg-ok],[data-sg-no]");
+    if (!t || !card.contains(t)) return;
+    const det = t.closest("details[data-grp]");
+    if (!det) return;
+    const box = det.querySelector(":scope > [data-sg]");
+    if (t.hasAttribute("data-sg-apri")) { e.preventDefault(); e.stopPropagation(); sgApri(det, false); return; }
+    if (t.hasAttribute("data-sg-chiudi")) { box.hidden = true; return; }
+    const st = box.querySelector("[data-sg-st]");
+    if (t.hasAttribute("data-sg-crea")) {
+      const nome = box.querySelector("[data-sg-nuovo]").value.trim();
+      if (!nome) { st.textContent = "⚠ scrivi il nome del sottogruppo"; return; }
+      if (M.zoneGruppo(det.dataset.grp).indexOf(nome) >= 0) { st.textContent = "⚠ esiste già"; return; }
+      return manda(det, { azione: "crea", zona: nome }, st);
+    }
+    const li = t.closest("[data-sg-voce]");
+    if (!li) return;
+    const zona = li.dataset.sgVoce;
+    if (t.hasAttribute("data-sg-del")) {
+      const n = (window.ZONE_MAN_DB || []).filter(x => x[0] === det.dataset.grp && x[3] === zona).length;
+      if (!window.confirm("Togliere il sottogruppo «" + zona + "»?" + (n ? "\n" + n + " prodotti assegnati tornano in «" + M.SENZA_SOTT + "»." : ""))) return;
+      return manda(det, { azione: "togli", zona }, st);
+    }
+    if (t.hasAttribute("data-sg-rin")) {
+      li.querySelector("[data-sg-nome]").innerHTML = "<input type='text' data-sg-nuovo-nome maxlength='80' value='" + escA(zona) + "' style='" + _spSel + "'>"
+        + " <button type='button' class='sa-btn on' data-sg-ok style='padding:0 8px'>Salva</button> <button type='button' class='sa-btn' data-sg-no style='padding:0 8px'>Annulla</button>";
+      li.querySelector("[data-sg-nuovo-nome]").focus();
+      return;
+    }
+    if (t.hasAttribute("data-sg-no")) { sgDisegna(box, det.dataset.grp); return; }
+    if (t.hasAttribute("data-sg-ok")) {
+      const nuovo = li.querySelector("[data-sg-nuovo-nome]").value.trim();
+      if (!nuovo || nuovo === zona) { sgDisegna(box, det.dataset.grp); return; }
+      if (M.zoneGruppo(det.dataset.grp).indexOf(nuovo) >= 0) { st.textContent = "⚠ «" + nuovo + "» esiste già"; return; }
+      return manda(det, { azione: "rinomina", zona, nuovo }, st);
+    }
+  });
+  card.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || !e.target.closest) return;
+    const i = e.target.closest("[data-sg-nuovo],[data-sg-nuovo-nome]");
+    if (!i) return;
+    e.preventDefault();
+    const b = i.closest("div,li").querySelector(i.hasAttribute("data-sg-nuovo") ? "[data-sg-crea]" : "[data-sg-ok]");
+    if (b) b.click();
+  });
+}
 function riapriZona(card) {
   const R = window._MEDUZA_RIAPRI;
   if (!R) return;
@@ -309,6 +417,7 @@ function riapriZona(card) {
   const g = [...card.querySelectorAll("details[data-grp]")].find(d =>
     d.dataset.grp === R.grp && d.dataset.grpSub === R.sub && d.dataset.grpCat === R.cat);
   if (!g) return;
+  if (R.pannello) sgApri(g, true);
   const zs = [...g.querySelectorAll(":scope > details[data-zona]")].filter(d => R.zone.indexOf(d.dataset.zona) >= 0);
   for (const z of zs.length ? zs : [g])
     for (let p = z; p; p = p.parentElement) {
@@ -1029,8 +1138,9 @@ function merceoBlock(r) {
           h += "<details data-grp='" + esc(nome) + "' data-grp-sub='" + esc(s.k) + "' data-grp-cat='" + esc(c.k) + "'"
             + " class='lv lv-g'>"
             + "<summary class='mt mt-g'>"
-            + "<span>" + esc((em ? em + " " : "") + nome) + "</span>"
-            + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
+            + "<span>" + esc((em ? em + " " : "") + nome) + (sgOn(c, g) ? sgBottone(g) : "") + "</span>"
+            + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>"
+            + (sgOn(c, g) ? "<div data-sg hidden></div>" : "");
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
           if (!g.zone.length) { h += bnBarra(g.refs, c, s, g) + refTbl(g.refs) + "</details>"; continue; }

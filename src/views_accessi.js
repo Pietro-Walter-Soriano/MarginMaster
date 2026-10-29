@@ -494,7 +494,7 @@ const NOMI_ENT = {
   unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
-  pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto",
+  pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto", zona_voce: "Sottogruppo di un gruppo",
   fattura_esclusa: "Fattura esclusa dai prezzi",
   riga_esclusa: "Riga di fattura esclusa dai prezzi",
   benchmark_scelto: "Prodotto scelto come benchmark",

@@ -12,6 +12,8 @@
  *         il permesso dei benchmark, perche' come loro accende gli avvisi di tutti.
  * GET porta anche `zone_man: [[gruppo, descrizione, fornitore, zona], …]`, e POST con
  *         { zone: [...] } le scrive (D-090): vedi `salvaZone` in fondo al file.
+ * GET porta anche `zone_voci: [[gruppo, zona], …]` e `zone_voci_ok` (i sottogruppi creati dal cliente, D-200), e
+ *         POST con { zone_voci: [{ gruppo, zona, azione: "crea"|"rinomina"|"togli", nuovo? }] }: vedi `salvaZoneVoci`.
  * GET porta anche `unita_man: [[descrizione, fornitore, unita], …]`, e POST con
  *         { unita_man: [...] } le scrive (D-093): vedi `salvaUnitaMan` in fondo al file.
  * GET porta anche `peso_man: [[descrizione, fornitore, unita, kg | "fattura", a_unita?], …]` e `peso_man_ok`, e
@@ -114,6 +116,16 @@ module.exports = async function prezzi_base(req, res) {
     } catch (e) {
       console.error("prezzi_base GET zona_manuale:", e && e.message);
     }
+    /* I sottogruppi creati dal cliente (D-200), righe [gruppo, zona]; `zone_voci_ok` false = la tabella non c'e'
+     * ancora (schema non applicato dal Pi) e il tasto «Sottogruppi» resta spento. */
+    let zone_voci = [], zone_voci_ok = true;
+    try {
+      const r = await p.query("SELECT gruppo, zona FROM zona_voce WHERE tenant_id=$1 ORDER BY quando, zona", [tenant]);
+      zone_voci = r.rows.map(x => [x.gruppo, x.zona]);
+    } catch (e) {
+      zone_voci_ok = false;
+      console.error("prezzi_base GET zona_voce:", e && e.message);
+    }
     /* Unita' di misura assegnate a mano (D-093), righe [descrizione, fornitore, unita].
      * Stessa tolleranza delle due query sopra. */
     let unita_man = [];
@@ -183,7 +195,7 @@ module.exports = async function prezzi_base(req, res) {
     }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, unita_man,
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, unita_man,
       peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
       bench_scelti, bench_scelti_ok }));
   }
@@ -209,6 +221,8 @@ module.exports = async function prezzi_base(req, res) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return male(400, "body non valido");
   /* ZONE (D-090): richiesta a parte, mai mescolata ai prezzi (il client le manda da sole). */
   if (data.zone != null) return salvaZone(data.zone, acc, tenant, p, male, res);
+  /* SOTTOGRUPPI (D-200): idem, richiesta a parte. */
+  if (data.zone_voci != null) return salvaZoneVoci(data.zone_voci, acc, tenant, p, male, res);
   /* UNITA' A MANO (D-093): idem, richiesta a parte. */
   if (data.unita_man != null) return salvaUnitaMan(data.unita_man, acc, tenant, p, male, res);
   /* PESO DI UN CIBO (D-114): idem. */
@@ -341,18 +355,30 @@ module.exports = async function prezzi_base(req, res) {
  * regola conosce e che la vista non saprebbe dove mettere. Stesso permesso dei benchmark:
  * come loro, cambia cio' che vedono tutti. Tutto in una transazione, audit compreso.
  * → { ok, scritto: [[gruppo, descrizione, fornitore, zona | null], …] } */
-let ZONE_CFG;
+let ZONE_CFG, ZONE_ALTRO_CFG, ZONA_FB_CFG;
 function zoneDelGruppo(gruppo) {
   if (ZONE_CFG === undefined) {
     ZONE_CFG = null;
     try {
       const M = require("../../config/merceologia.json");
-      ZONE_CFG = new Map();
-      for (const R of (M.gruppi && M.gruppi.regole) || [])
+      ZONE_CFG = new Map(); ZONE_ALTRO_CFG = new Map();
+      ZONA_FB_CFG = (M.gruppi && M.gruppi.zona_fallback) || null;
+      for (const R of (M.gruppi && M.gruppi.regole) || []) {
         if (Array.isArray(R.zone)) ZONE_CFG.set(R.gruppo, new Set(R.zone.map(z => z.zona)));
+        if (R.zona_altro) ZONE_ALTRO_CFG.set(R.gruppo, R.zona_altro);
+      }
     } catch (e) { console.error("prezzi_base zone: config illeggibile:", e && e.message); }
   }
   return ZONE_CFG ? ZONE_CFG.get(gruppo) || null : undefined;
+}
+/* I sottogruppi creati dal cliente (D-200): Map gruppo → Set. Senza tabella (schema non applicato) e' vuota. */
+async function vociDelTenant(p, tenant) {
+  const m = new Map();
+  try {
+    const r = await p.query("SELECT gruppo, zona FROM zona_voce WHERE tenant_id=$1", [tenant]);
+    for (const x of r.rows) { if (!m.has(x.gruppo)) m.set(x.gruppo, new Set()); m.get(x.gruppo).add(x.zona); }
+  } catch (e) { console.error("prezzi_base zona_voce:", e && e.message); }
+  return m;
 }
 
 async function salvaZone(zone, acc, tenant, p, male, res) {
@@ -360,15 +386,17 @@ async function salvaZone(zone, acc, tenant, p, male, res) {
     return male(403, "non autorizzato: il tuo livello non puo' assegnare le zone");
   if (!Array.isArray(zone) || !zone.length) return male(400, "campo 'zone' non valido");
   if (zone.length > 500) return male(400, "troppe zone in una sola richiesta");
+  const voci = await vociDelTenant(p, tenant);
   const op = [];
   for (const z of zone) {
     if (!z || typeof z !== "object") return male(400, "zona non valida");
     const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
     if (!testo(z.gruppo, 80) || !testo(z.descrizione, 500) || !testo(z.fornitore, 300))
       return male(400, "zona senza gruppo, descrizione o fornitore");
-    const ammesse = zoneDelGruppo(z.gruppo);
-    if (ammesse === undefined) return male(503, "configurazione delle zone non disponibile");
-    if (!ammesse) return male(400, `il gruppo "${z.gruppo}" non ha zone`);
+    const dalConfig = zoneDelGruppo(z.gruppo), dalCliente = voci.get(z.gruppo);
+    if (dalConfig === undefined && !dalCliente) return male(503, "configurazione delle zone non disponibile");
+    if (!dalConfig && !dalCliente) return male(400, `il gruppo "${z.gruppo}" non ha zone`);
+    const ammesse = new Set([...(dalConfig || []), ...(dalCliente || [])]);
     if (z.zona != null && !ammesse.has(z.zona)) return male(400, `zona "${z.zona}" non prevista per ${z.gruppo}`);
     op.push({ gruppo: z.gruppo, descrizione: z.descrizione, fornitore: z.fornitore, zona: z.zona == null ? null : z.zona });
   }
@@ -402,6 +430,82 @@ async function salvaZone(zone, acc, tenant, p, male, res) {
   } catch (e) {
     console.error("prezzi_base POST zone:", e && e.message);
     return male(502, "salvataggio non riuscito: nessuna zona è stata scritta");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST zone_voci: i sottogruppi che il cliente crea da Articoli (D-200) ----
+ * body { zone_voci: [{ gruppo, zona, azione: "crea" | "rinomina" | "togli", nuovo? }] }.
+ * Un sottogruppo e' una zona del gruppo che non sta in config/merceologia.json: l'albero e' lo stesso del
+ * Polpo (gruppo › zona) e il prodotto ci entra a mano (POST `zone`). «rinomina» e «togli» portano con se'
+ * le assegnazioni gia' fatte (`zona_manuale`), nella stessa transazione: un nome cambiato non lascia
+ * prodotti appesi a una voce che non c'e' piu'. Non si puo' dare a una voce il nome di una zona del config
+ * (ne' del fallback o di «Altro»): la vista non saprebbe quale delle due e'. Stesso permesso dei benchmark.
+ * → { ok, scritto: [{ gruppo, zona, azione, nuovo }] } */
+const nomeVoceValido = v => typeof v === "string" && v === v.trim() && v.length >= 1 && v.length <= 80
+  && !/[\u0000-\u001f\u007f]/.test(v);
+async function salvaZoneVoci(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' creare sottogruppi");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'zone_voci' non valido");
+  if (lista.length > 50) return male(400, "troppe voci in una sola richiesta");
+  const op = [];
+  for (const v of lista) {
+    if (!v || typeof v !== "object") return male(400, "voce non valida");
+    if (typeof v.gruppo !== "string" || !v.gruppo.trim() || v.gruppo.length > 80) return male(400, "voce senza gruppo");
+    if (!["crea", "rinomina", "togli"].includes(v.azione)) return male(400, "azione non prevista");
+    if (!nomeVoceValido(v.zona)) return male(400, "nome del sottogruppo non valido (1-80 caratteri, senza spazi ai bordi)");
+    if (v.azione === "rinomina" && !nomeVoceValido(v.nuovo)) return male(400, "nuovo nome non valido (1-80 caratteri, senza spazi ai bordi)");
+    if (v.azione !== "togli") {
+      const nome = v.azione === "crea" ? v.zona : v.nuovo;
+      const dalConfig = zoneDelGruppo(v.gruppo);       // carica anche fallback e «Altro»
+      if (dalConfig === undefined) return male(503, "configurazione delle zone non disponibile");
+      if ((dalConfig && dalConfig.has(nome)) || nome === ZONA_FB_CFG || nome === ZONE_ALTRO_CFG.get(v.gruppo))
+        return male(400, `«${nome}» e' gia' una voce del gruppo ${v.gruppo}`);
+    }
+    op.push({ gruppo: v.gruppo, zona: v.zona, azione: v.azione, nuovo: v.azione === "rinomina" ? v.nuovo : null });
+  }
+  const errore = (http, msg) => Object.assign(new Error(msg), { http });
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.gruppo, o.zona];
+        const ex = await cli.query("SELECT zona FROM zona_voce WHERE tenant_id=$1 AND gruppo=$2 AND zona=$3 FOR UPDATE", k);
+        const chiave = o.gruppo + "|" + o.zona, etichetta = o.gruppo + " › " + o.zona;
+        if (o.azione === "crea") {
+          if (ex.rows.length) throw errore(409, `«${o.zona}» esiste gia' in ${o.gruppo}`);
+          await cli.query("INSERT INTO zona_voce (tenant_id, gruppo, zona, chi, quando) VALUES ($1,$2,$3,$4, now())", k.concat([acc.sess.utente]));
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "crea", entita: "zona_voce", chiave, etichetta,
+            campi: { zona: { da: null, a: o.zona } } });
+        } else if (!ex.rows.length) {
+          throw errore(404, `«${o.zona}» non esiste in ${o.gruppo}`);
+        } else if (o.azione === "rinomina") {
+          if (o.nuovo === o.zona) { out.push(o); continue; }
+          const g2 = await cli.query("SELECT zona FROM zona_voce WHERE tenant_id=$1 AND gruppo=$2 AND zona=$3", [tenant, o.gruppo, o.nuovo]);
+          if (g2.rows.length) throw errore(409, `«${o.nuovo}» esiste gia' in ${o.gruppo}`);
+          await cli.query("INSERT INTO zona_voce (tenant_id, gruppo, zona, chi, quando) VALUES ($1,$2,$3,$4, now())", [tenant, o.gruppo, o.nuovo, acc.sess.utente]);
+          await cli.query("UPDATE zona_manuale SET zona=$4, chi=$5, quando=now() WHERE tenant_id=$1 AND gruppo=$2 AND zona=$3",
+            [tenant, o.gruppo, o.zona, o.nuovo, acc.sess.utente]);
+          await cli.query("DELETE FROM zona_voce WHERE tenant_id=$1 AND gruppo=$2 AND zona=$3", k);
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "modifica", entita: "zona_voce", chiave, etichetta,
+            campi: { zona: { da: o.zona, a: o.nuovo } } });
+        } else {
+          await cli.query("DELETE FROM zona_manuale WHERE tenant_id=$1 AND gruppo=$2 AND zona=$3", k);
+          await cli.query("DELETE FROM zona_voce WHERE tenant_id=$1 AND gruppo=$2 AND zona=$3", k);
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "zona_voce", chiave, etichetta,
+            campi: { zona: { da: o.zona, a: null } } });
+        }
+        out.push(o);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e && e.http) return male(e.http, e.message);
+    console.error("prezzi_base POST zone_voci:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessun sottogruppo è stato scritto");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));
