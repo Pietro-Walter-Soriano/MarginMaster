@@ -1265,7 +1265,8 @@ window._MEDUZA_BASE = {
     const um = parti.length >= 3 ? parti[parti.length - 1] : "";
     window._MEDUZA_BASE._posta({ prezzi: { [k]: n }, unita: um ? { [k]: um } : {} }, function (ok, err) {
       if (onDone) onDone(ok, err);
-      window.MEDUZA_RENDER();
+      /* resta dov'era: tendine aperte e scroll (30/10: dopo il benchmark tornava in cima, macro chiuse) */
+      (window.MEDUZA_RENDER_TIENI || window.MEDUZA_RENDER)();
     });
   },
   /* Salva l'intero array di promemoria per la chiave k. null/[] cancella.

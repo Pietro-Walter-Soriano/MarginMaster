@@ -2562,7 +2562,7 @@ function schedaArticolo(x, K, fermo) {
   if (btnSc && !btnSc.disabled) btnSc.onclick = function () {
     const host = K.inner.querySelector("[data-bsc-host]");
     if (!host.hidden) { host.hidden = true; return; }
-    bsPannello(host, btnSc.dataset.bnSc, function () { aperta.msg = "✓ benchmark salvato"; window.MEDUZA_RENDER(); });
+    bsPannello(host, btnSc.dataset.bnSc, function () { aperta.msg = "✓ benchmark salvato"; window.MEDUZA_RENDER_TIENI(); });
   };
   if (btnPrevApri) btnPrevApri.onclick = function () {
     chiudiModale();
@@ -3458,7 +3458,7 @@ function agganciaBench(card) {
     bsPannello(host, sc.dataset.bnSc, function () {
       window._MEDUZA_RIAPRI = { cat: bar.dataset.bnCat, sub: bar.dataset.bnSub, grp: bar.dataset.bnGrp || "(senza gruppo)",
         zone: bar.dataset.bnZona ? [bar.dataset.bnZona] : [] };
-      window.MEDUZA_RENDER();
+      window.MEDUZA_RENDER_TIENI();
     });
   });
 }
