@@ -2529,10 +2529,10 @@ function schedaArticolo(x, K, fermo) {
   if (umBox) umBox.addEventListener("change", function (e) {
     const sel = e.target.closest && e.target.closest("select[data-umx]");
     const c = sel && sel.value && umc[+sel.dataset.umx];
-    if (c) salvaUnitaMan(c, sel, sel.parentElement.querySelector("[data-umx-st]"), function () { window.MEDUZA_RENDER(); });
+    if (c) salvaUnitaMan(c, sel, sel.parentElement.querySelector("[data-umx-st]"), function () { window.MEDUZA_RENDER_TIENI(); });
   });
   const pkBox = K.inner.querySelector("[data-pk-box]");
-  if (pkBox) agganciaPeso(pkBox, pk, function () { window.MEDUZA_RENDER(); });
+  if (pkBox) agganciaPeso(pkBox, pk, function () { window.MEDUZA_RENDER_TIENI(); });
 
   /* «+ Preventivo»: un clic la mette nella lista, un altro la toglie; «Apri Preventivi» porta alla scheda */
   const btnPrev = K.inner.querySelector("[data-prev-add]"), btnPrevApri = K.inner.querySelector("[data-prev-apri]");
@@ -2703,8 +2703,10 @@ function schedaArticolo(x, K, fermo) {
     for (const s of serie) { if (s.lo < vmin) vmin = s.lo; if (s.hi > vmax) vmax = s.hi; }
     if (baseRif) { vmin = Math.min(vmin, baseRif); vmax = Math.max(vmax, baseRif); }
     /* serie (quasi) piatta: ±5% attorno al prezzo. Il vecchio ±0,50 € portava l'asse
-       sotto zero su un prezzo di 0,30 €/PZ */
-    if (vmax - vmin < 0.0004) {
+       sotto zero su un prezzo di 0,30 €/PZ. «Piatta» = sotto lo 0,5% del prezzo: prima la soglia era 0,0004 € e
+       un 3,5499 contro 3,5512 (arrotondamenti di fattura, tutti «3,55» sull'asse) veniva ingrandito a scalini alti
+       quanto il grafico. */
+    if (vmax - vmin < Math.max(0.0004, Math.abs(vmax + vmin) / 2 * 0.005)) {
       const c0 = (vmax + vmin) / 2, dd = Math.max(Math.abs(c0) * 0.05, 0.01);
       vmin = c0 - dd; vmax = c0 + dd;
     }
@@ -2945,8 +2947,11 @@ function schedaArticolo(x, K, fermo) {
       const dv = prima ? (s.p - prima.p) / prima.p * 100 : 0;
       tt.innerHTML = "<div class='sa-tt-v'><b>" + f3(s.p) + " €" + umPx + "</b>" + scarto(s.p) + "</div>"
         + "<div>" + gs + " " + esc(dIT(s.d)) + estr + "</div>"
-        + (prima && Math.abs(s.p - prima.p) > 0.0005 ? "<div class='" + (dv > 0 ? "dn" : "up") + "'>" + (dv > 0 ? "▲ +" : "▼ −")
-          + num(Math.abs(dv), 1) + "% dal " + esc(dIT(prima.d).slice(0, 5)) + "</div>" : "")
+        + (prima && Math.abs(s.p - prima.p) > 0.0005
+          ? (Math.round(Math.abs(dv) * 10) === 0
+            ? "<div class='fl'>= 0,0% dal " + esc(dIT(prima.d).slice(0, 5)) + "</div>"
+            : "<div class='" + (dv > 0 ? "dn" : "up") + "'>" + (dv > 0 ? "▲ +" : "▼ −")
+              + num(Math.abs(dv), 1) + "% dal " + esc(dIT(prima.d).slice(0, 5)) + "</div>") : "")
         + (s.n > 1 ? "<div>" + s.n + " righe" + (s.hi - s.lo > 1e-9
             ? ": da " + f3(s.lo) + " a " + f3(s.hi) + " €" : ", stesso prezzo") + "</div>" : "")
         + (piuForn ? "<div>" + s.forn.map(esc).join(", ") + "</div>" : "")
