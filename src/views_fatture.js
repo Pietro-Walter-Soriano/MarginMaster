@@ -304,15 +304,16 @@ const segno = v => (v > 0.004 ? "+" : v < -0.004 ? MENO : "");
    precedente. Spesa in su = rosso, in giu' = verde. */
 function riquadroVariazione(ff, iv) {
   const nF = n => M.num(n) + (n === 1 ? " fattura" : " fatture");
-  if (!iv) return "<div class='card ft-var'><span class='lab'>Ricevute anno precedente</span><b class='ft-var-t'>—</b>"
-    + "<span class='ft-var-d fl'>—</span><span class='dl'>con «Tutto» non c’è un periodo dell’anno precedente da confrontare</span></div>";
+  if (!iv) return "<div class='card ft-var'><span class='lab'>Periodo precedente</span><b class='ft-var-t'>—</b>"
+    + "<span class='dl'>con «Tutto» non c’è un periodo dell’anno precedente da confrontare</span></div>";
   const p = periodoPrecedente(iv), fp = filtrate(p);
   /* D-177: l'etichetta e' il periodo dell'anno prima; il numero grande e' il totale di QUEL periodo; la percentuale dice di quanto
      e' cambiato il periodo scelto in alto rispetto a lui (spesa in su = rosso, in giu' = verde). */
-  const lab = "<span class='lab'>Ricevute <b>" + dIT(p.da) + "</b> – <b>" + dIT(p.a) + "</b></span>";
+  const lab = "<span class='lab'>Periodo precedente</span>";
+  const per = "<span class='dl'>dal <b>" + dIT(p.da) + "</b> al <b>" + dIT(p.a) + "</b></span>";
   const att = somma(ff, "nes"), pre = somma(fp, "nes");
   if (!fp.length) return "<div class='card ft-var'>" + lab + "<b class='ft-var-t'>" + M.eur(0, 2) + "</b>"
-    + "<span class='ft-var-d fl'>—</span><span class='dl'>" + nF(0) + " · niente da confrontare</span></div>";
+    + "<span class='dl'>" + nF(0) + "</span>" + per + "</div>";
   /* La percentuale e' del dato del riquadro (28/10, richiesta del cliente): quanto il periodo dell'anno prima, che e' il numero grande,
      sta sopra (+) o sotto (-) il periodo corrente. Il colore resta quello della spesa: sopra il corrente = rosso. */
   const d = pre - att;
@@ -320,9 +321,9 @@ function riquadroVariazione(ff, iv) {
   const c = pc == null || Math.abs(d) < 0.005 ? "fl" : d > 0 ? "dn" : "up";
   const fr = c === "fl" ? "·" : d > 0 ? "▲" : "▼";
   return "<div class='card ft-var' title='" + esc("Periodo scelto: " + M.eur(att, 2) + " (" + nF(ff.length) + "). Il periodo dell'anno prima rispetto al corrente: " + segno(d) + M.eur(Math.abs(d), 2)) + "'>"
-    + lab + "<b class='ft-var-t'>" + M.eur(pre, 2) + "</b>"
-    + "<span class='ft-var-d " + c + "'>" + (pc == null ? "—" : fr + " " + segno(pc) + M.num(Math.abs(pc), 1) + "%") + "</span>"
-    + "<span class='dl'>" + nF(fp.length) + "</span></div>";
+    + lab + "<span class='ft-tr ft-var-d " + c + "'>" + (pc == null ? "—" : fr + " " + segno(pc) + M.num(Math.abs(pc), 1) + "%") + "</span>"
+    + "<b class='ft-var-t'>" + M.eur(pre, 2) + "</b>"
+    + "<span class='dl'>" + nF(fp.length) + "</span>" + per + "</div>";
 }
 function dipingiKpi(ff) {
   const box = el("ft-kpi"), R = S.srv.dati;
@@ -333,14 +334,14 @@ function dipingiKpi(ff) {
      (nessun intervallo) si dice «Tutto l'archivio». */
   const per = iv ? "dal <b>" + dIT(iv.da) + "</b> al <b>" + dIT(iv.a) + "</b>" : "<b>Tutto l’archivio</b>";
   const k = (stato, lab, n, euro, extra, cl) => "<button type='button' class='card ft-k" + (S.stato === stato ? " on" : "")
-    + "' data-ft-stato='" + stato + "' title='" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "'><span class='lab'>" + lab + "</span><b"
-    + (cl ? " class='" + cl + "'" : "") + ">" + M.eur(euro, 2) + "</b>" + (extra || "") + "<span class='dl'>" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "</span><span class='dl'>" + per + "</span></button>";
+    + "' data-ft-stato='" + stato + "' title='" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "'><span class='lab'>" + lab + "</span>" + (extra || "") + "<b"
+    + (cl ? " class='" + cl + "'" : "") + ">" + M.eur(euro, 2) + "</b><span class='dl'>" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "</span><span class='dl'>" + per + "</span></button>";
   /* Ricevute: quanto pesano gli acquisti sul fatturato dello stesso periodo. Imponibile contro imponibile (il fatturato e' senza
      IVA); senza fonte ricavi, o a fatturato zero, il dato non c'e' e si dice, niente stima. */
   const fatt = M.haRicavi ? M.sum(M.ricaviIn(M.range(0)), x => x.imponibile) : null;
   const pf = fatt > 0 ? somma(ff, "ims") / fatt * 100 : null;
-  const extraPf = "<span class='ft-pf' title='Imponibile delle fatture ricevute diviso il fatturato (senza IVA) dello stesso periodo'>"
-    + (pf == null ? "% sul fatturato: n/d" : "<b>" + M.num(pf, 1) + "%</b> del fatturato") + "</span>";
+  const extraPf = "<span class='ft-tr ft-pf' title='Imponibile delle fatture ricevute diviso il fatturato (senza IVA) dello stesso periodo'>"
+    + (pf == null ? "n/d" : "<b>" + M.num(pf, 1) + "%</b> del fatturato") + "</span>";
   /* Da pagare / Pagate / Scadute si leggono sempre tutte insieme: con un riquadro scelto (filtro Stato) gli altri non vanno a zero */
   const st = S.stato; S.stato = "tutte";
   let base; try { base = filtrate(); } finally { S.stato = st; }

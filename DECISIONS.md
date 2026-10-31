@@ -3595,3 +3595,9 @@ livello non arriverebbe più a nessuno); livelli personalizzati illimitati (stes
 - **Non fatto.** I rincari dell'elenco seguono ancora il periodo in alto (è la loro funzione). Una distinta creata a mano all'inizio dei dati e mai salvata non ha data.
 - **Rilascio.** Solo vista: nessuna tabella nuova, nessun contratto. Push e basta.
 - **Prova.** `check_foodcost` 277 (storico dalla creazione, barra spenta e riaccesa, nome su riga collegata, suggerimenti mentre si scrive, riga senza categoria né «ultima fattura»).
+
+## D-211 — Fatture: riquadri con la stessa struttura; Fornitori: ordine a clic, % acquisti, via «Cerca in» (31/10/2026) — solo vista
+- **Richiesta (Walter, 31/10).** Fatture: la % sul fatturato in alto a destra del riquadro «Ricevute»; la data del riquadro «Ricevute anno precedente» sotto, come gli altri, così hanno tutti la stessa struttura; il titolo diventa «Periodo precedente». Fornitori: ordine per spesa e alfabetico con clic sulle colonne, via «Cerca in», % di acquisto sul totale acquisti.
+- **Fatture.** Ogni riquadro: etichetta, importo, «N fatture», «dal … al …». La % (sul fatturato in «Ricevute»; la variazione in «Periodo precedente») sta in alto a destra (`.ft-tr`, posizione assoluta, l'etichetta lascia lo spazio). Il significato dei numeri non cambia (D-177).
+- **Fornitori.** Il campo «Cerca in» e il menu «Ordina» spariscono: la ricerca guarda sempre nome, prodotti, categorie e gruppi insieme. L'ordine si sceglie cliccando l'intestazione (Fornitore A→Z, Spesa, Righe, Scheda); un secondo clic lo inverte; di partenza per spesa decrescente. Nuova colonna **% acquisti** = spesa del fornitore / spesa di tutti i fornitori nel periodo scelto (non solo quelli filtrati: resta una quota sul totale).
+- **Prova.** `check_fatture` 121, `check_fornitori_scheda` 108.

@@ -24,7 +24,7 @@ const AF = window.MEDUZA_AFFID;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, mostra: 40, affOpen: false, anima: false, cercaIn: "nome", fScheda: "", fMin: "", ordEl: "spesa", affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
+  ui: { forn: null, mostra: 40, affOpen: false, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
 };
 
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
@@ -293,18 +293,14 @@ function corpo() {
   return msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
     + affidabilitaHtml() + elencoHtml() + (f ? schedaHtml(f) : "");
 }
-const IN_FILTRI = [["nome", "Nome del fornitore"], ["prodotti", "Prodotti che vende"], ["categorie", "Categorie e gruppi"], ["tutto", "Tutto"]];
 const FILTRO_SCHEDA = [["", "Tutti"], ["si", "Scheda compilata"], ["no", "Scheda da compilare"]];
-const ORDINE_EL = [["spesa", "Per spesa"], ["az", "In ordine alfabetico"], ["righe", "Per numero di righe"]];
 const optS = (lista, v) => lista.map(([k, t]) => "<option value='" + k + "'" + (k === v ? " selected" : "") + ">" + esc(t) + "</option>").join("");
 function elencoHtml() {
   const U = S.ui;
   return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'></div>"
     + "<div class='ft-griglia'>"
-    + "<label class='fo-c'><span class='fl'>Cerca in</span><select id='fo-f-in'>" + optS(IN_FILTRI, U.cercaIn) + "</select></label>"
     + "<label class='fo-c'><span class='fl'>Scheda</span><select id='fo-f-sch'>" + optS(FILTRO_SCHEDA, U.fScheda) + "</select></label>"
     + "<label class='fo-c'><span class='fl'>Spesa minima nel periodo (€)</span><input type='text' id='fo-f-min' inputmode='decimal' placeholder='es. 1000' autocomplete='off' value='" + escA(U.fMin) + "'></label>"
-    + "<label class='fo-c'><span class='fl'>Ordina</span><select id='fo-f-ord'>" + optS(ORDINE_EL, U.ordEl) + "</select></label>"
     + "</div></div>"
     + "<div id='fo-el-r'>" + elencoRisultati() + "</div>";
 }
@@ -312,18 +308,23 @@ function elencoHtml() {
 function elencoRisultati() {
   const tutti = elenco(), D = S.srv.dati;
   const U = S.ui, q = piega(U.cerca).split(/\s+/).filter(Boolean), min = numDa(U.fMin) || 0;
-  /* DOVE si cerca: il nome, i prodotti, le categorie e i gruppi, o tutto insieme; ogni parola deve esserci */
-  const dove = f => U.cercaIn === "prodotti" ? f._pr : U.cercaIn === "categorie" ? f._ct : U.cercaIn === "tutto" ? f._p + " " + f._pr + " " + f._ct : f._p;
+  /* Si cerca ovunque (31/10: via «Cerca in»): nome, prodotti, categorie e gruppi insieme; ogni parola deve esserci */
+  const dove = f => f._p + " " + f._pr + " " + f._ct;
+  const totAcq = tutti.reduce((t, f) => t + f.tot, 0);
   let vis = tutti.filter(f => (!q.length || q.every(w => dove(f).indexOf(w) >= 0)) && f.tot >= min
     && (U.fScheda === "si" ? D.schede.has(f.k) : U.fScheda === "no" ? !D.schede.has(f.k) : true));
-  if (U.ordEl === "az") vis = vis.slice().sort((a, b) => a.nome.localeCompare(b.nome, "it"));
-  else if (U.ordEl === "righe") vis = vis.slice().sort((a, b) => b.n - a.n || b.tot - a.tot);
+  /* l'ordine si sceglie cliccando l'intestazione di una colonna: un secondo clic lo inverte */
+  const o = U.ord, dir = o.dir;
+  vis = vis.slice().sort((a, b) => (o.k === "az" ? a.nome.localeCompare(b.nome, "it") * dir : o.k === "righe" ? (a.n - b.n) * dir
+    : o.k === "scheda" ? ((D.schede.has(a.k) ? 1 : 0) - (D.schede.has(b.k) ? 1 : 0)) * dir : (a.tot - b.tot) * dir) || b.tot - a.tot || a.nome.localeCompare(b.nome, "it"));
+  const th = (k, lab) => "<th data-lab='" + lab + "'><button type='button' class='ft-th" + (o.k === k ? " on" : "") + "' data-fo-ord='" + k + "' title='Ordina per " + lab.toLowerCase() + "'>"
+    + lab + (o.k === k ? (dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
   const parte = vis.slice(0, U.mostra);
-  return "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Fornitore'>Fornitore</th><th data-lab='Spesa'>Spesa</th><th data-lab='Righe'>Righe</th><th data-lab='Scheda'>Scheda</th></tr></thead><tbody>"
+  return "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr>" + th("az", "Fornitore") + th("spesa", "Spesa") + "<th data-lab='% acquisti' title='Quanto pesa sugli acquisti totali del periodo'>% acquisti</th>" + th("righe", "Righe") + th("scheda", "Scheda") + "</tr></thead><tbody>"
     + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
-      + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='Righe'>" + numIT(f.n, 0) + "</td>"
+      + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='% acquisti'>" + (totAcq > 0 ? numIT(f.tot / totAcq * 100, 1) + "%" : "—") + "</td><td data-lab='Righe'>" + numIT(f.n, 0) + "</td>"
       + "<td data-lab='Scheda'>" + (D.schede.has(f.k) ? "<span class='pill g'>compilata</span>" : "<span class='fl'>—</span>") + "</td></tr>").join("")
-    + (vis.length ? "" : "<tr><td colspan='4' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
+    + (vis.length ? "" : "<tr><td colspan='5' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
     + (vis.length > parte.length ? "<button type='button' class='btn pv-mini ft-altre' data-fo='altri'>Mostra altri " + numIT(Math.min(40, vis.length - parte.length), 0) + " (ne restano " + numIT(vis.length - parte.length, 0) + ")</button>" : "")
     + "</div>";
 }
@@ -496,14 +497,14 @@ function aggancia(root) {
   }, true);
   root.addEventListener("change", e => {
     const id = e.target && e.target.id;
-    if (id === "fo-f-in") { S.ui.cercaIn = e.target.value; S.ui.mostra = 40; rifaEl(); }
-    else if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
-    else if (id === "fo-f-ord") { S.ui.ordEl = e.target.value; S.ui.mostra = 40; rifaEl(); }
+    if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
+
   });
   root.addEventListener("change", e => { if (e.target && e.target.id === "fo-solo-rinc") { S.ui.soloRincari = e.target.checked; S.ui.prodMostra = 15; rifaAff(); } });
   root.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     const D = S.srv.dati, nome = nomeSel();
+    if (b.dataset.foOrd) { const k = b.dataset.foOrd, o = S.ui.ord; S.ui.ord = o.k === k ? { k, dir: -o.dir } : { k, dir: k === "az" ? 1 : -1 }; S.ui.mostra = 40; rifaEl(); return; }
     if (b.dataset.foApri) { S.ui.forn = b.dataset.foApri; S.ui.sez = "gruppi"; S.ui.msg = null; S.ui.formObb = null; S.ui.anima = true; dipingi(); portaAlGrafico(); return; }
     if (b.dataset.foSez) { S.ui.sez = b.dataset.foSez; S.ui.msg = null; dipingi(); return; }
     if (b.dataset.foForma) { S.ui.forma = b.dataset.foForma; S.ui.anima = true; dipingi(); return; }

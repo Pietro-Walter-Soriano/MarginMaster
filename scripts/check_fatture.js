@@ -245,8 +245,11 @@ async function provaVista() {
   ok(SRV.viste.filter(v => v.m === "GET").length === 1, "entrando le fatture si chiedono una volta");
   ok(righe().length === 4 && numeri().join() === "7,88,FT/12,P-3", "tutte e 4, dalla piu' recente");
   ok(!/periodo in alto/.test(txt($(".ft-kpi"))), "la striscia non ha il vecchio testo «periodo in alto» (D-168: il periodo e' sotto l'importo di ogni riquadro)");
-  ok(!!$(".ft-var") && /^Ricevute 15\/10\/2024 – 15\/10\/2025$/.test(txt($(".ft-var .lab"))) && $$(".ft-var .lab b").length === 2,
-    "D-177: l'etichetta e' «Ricevute <data da> – <data a>» dell'anno prima, con le due date in grassetto (" + txt($(".ft-var .lab")) + ")");
+  ok(!!$(".ft-var") && /^Periodo precedente$/.test(txt($(".ft-var .lab"))) && /dal 15\/10\/2024 al 15\/10\/2025/.test(txt($(".ft-var"))) && $$(".ft-var .dl b").length === 2,
+    "D-211: il titolo e' «Periodo precedente» e le due date stanno sotto, in grassetto, come negli altri riquadri (" + txt($(".ft-var")) + ")");
+  ok($$(".ft-k").concat([$(".ft-var")]).every(k => k.children[0].classList.contains("lab") && k.querySelector("b:not(.dl b)") && k.querySelectorAll(".dl").length >= 1),
+    "…tutti e cinque i riquadri hanno la stessa struttura: etichetta, importo, fatture e periodo sotto");
+  ok($$(".ft-k")[0].querySelector(".ft-tr.ft-pf") && $(".ft-var .ft-tr"), "…e la percentuale sta in alto a destra (Ricevute: sul fatturato; Periodo precedente: la variazione)");
   ok(/250,00 €/.test(txt($(".ft-var .ft-var-t")).replace(/\u00a0/g, " ")) && $(".ft-var .ft-var-t").tagName === "B",
     "D-177: il numero grande, in grassetto, e' il totale dell'anno prima (250,00 €) (" + txt($(".ft-var")) + ")");
   ok($$(".ft-k").length === 4 && /Pagate/.test(txt($$(".ft-k")[2])) && /Scadute e non pagate/.test(txt($$(".ft-k")[3])), "ci sono i riquadri «Pagate» e «Scadute e non pagate»");
@@ -254,7 +257,7 @@ async function provaVista() {
   ok(/%/.test(txt($$(".ft-k")[0].querySelector(".ft-pf"))), "«Ricevute» mostra la percentuale sul fatturato (o n/d) (" + txt($$(".ft-k")[0]) + ")");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/15\/10\/2024 – 15\/10\/2025/.test(t) && /▼ −74,2%/.test(t) && /250,00 €/.test(t) && /1 fattura$/.test(t) && !/717,19/.test(t),
+    ok(/dal 15\/10\/2024 al 15\/10\/2025/.test(t) && /▼ −74,2%/.test(t) && /250,00 €/.test(t) && /1 fattura/.test(t) && !/717,19/.test(t),
       "12 mesi: 250,00 dell'anno prima contro 967,19 del periodo: ▼ −74,2% (la percentuale è del dato del riquadro, 28/10), niente differenza in euro (" + t + ")");
     ok(/717,19/.test($(".ft-var").title.replace(/\u00a0/g, " ")), "la differenza in euro sta nel tooltip");
   }
@@ -266,7 +269,7 @@ async function provaVista() {
     "D-177: le due date di ogni riquadro sono in grassetto; «Ricevute» ha 4 fatture");
   ok($$(".ft-kpi > *").length === 5 && /\.ft-kpi\{[^}]*flex-wrap:nowrap/.test(css0),
     "D-177: 5 riquadri, su una sola riga (nowrap, ritorno a capo solo sotto i 1100 px)");
-  ok(/Ricevutes*967,19 €/.test(kpi[0].replace(/ /g, " ")), "totale col credito sottratto: 122 − 22 + 812,29 + 54,90 = 967,19 (" + kpi[0] + ")");
+  ok(/Ricevute.*967,19/.test(kpi[0]), "totale col credito sottratto: 122 − 22 + 812,29 + 54,90 = 967,19 (" + kpi[0] + ")");
   scegli($("#ft-stato"), "scadute");
   ok(numeri().join() === "P-3", "la parcella scaduta il 31/08 conta fra le scadute (filtro Stato)");
   scegli($("#ft-stato"), "tutte");
@@ -330,7 +333,7 @@ async function provaVista() {
   ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
-    ok(/Ricevute 01\/09\/2025 – 30\/09\/2025/.test(t) && /▲ \+104,9%/.test(t) && /250,00 €/.test(t),
+    ok(/dal 01\/09\/2025 al 30\/09\/2025/.test(t) && /▲ \+104,9%/.test(t) && /250,00 €/.test(t),
       "periodo 01/09 – 30/09/2026: confronto con 01/09 – 30/09/2025, 250 contro 122 = ▲ +104,9% (" + t + ")");
   }
   /* D-174: la variazione e' sullo stesso arco dell'anno prima. 01/09–15/10/2026: Ricevute = 122 - 22 + 54,90 = 154,90;
@@ -339,11 +342,11 @@ async function provaVista() {
   {
     const t = txt($(".ft-var")).replace(/\u00a0/g, " ");
     ok(/▲ \+61,4%/.test(t) && /95,10/.test($(".ft-var").title.replace(/\u00a0/g, " ")), "variazione: 250,00 contro 154,90 = ▲ +61,4% (differenza +95,10 € nel tooltip) (" + t + ")");
-    ok(/250,00 €/.test(t) && /Ricevute 01\/09\/2025 – 15\/10\/2025/.test(t) && /1 fattura$/.test(t), "dice il totale dell'anno prima, le sue date e le sue fatture (" + t + ")");
+    ok(/250,00 €/.test(t) && /dal 01\/09\/2025 al 15\/10\/2025/.test(t) && /1 fattura/.test(t), "dice il totale dell'anno prima, le sue date e le sue fatture (" + t + ")");
     ok($(".ft-var .ft-var-d").classList.contains("dn"), "l'anno prima sta sopra il periodo: ▲ in rosso (il numero è del riquadro)");
   }
   $("#per button[data-k='180']").click();
-  ok(/Ricevute 15\/04\/2025 – 15\/10\/2025/.test(txt($(".ft-var"))), "preset semestre: le stesse date un anno prima (" + txt($(".ft-var")) + ")");
+  ok(/dal 15\/04\/2025 al 15\/10\/2025/.test(txt($(".ft-var"))), "preset semestre: le stesse date un anno prima (" + txt($(".ft-var")) + ")");
   periodoAlto("2026-09-01", "2026-09-30");
   /* 15 giorni cade su fine periodo (15/10 nei dati di prova): ci sono la 88 (05/10) e la 7 (12/10),
      non la FT/12 del 30/09 */

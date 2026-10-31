@@ -844,7 +844,10 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-var .lab b,.ft-k .dl b{color:var(--tx);font-weight:700}
 .ft-var b{font-size:20px;font-variant-numeric:tabular-nums}
 .ft-var-d{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
-.ft-k .ft-pf{color:var(--tx3);font-size:13.5px}
+.ft-k,.ft-var{position:relative}
+.ft-tr{position:absolute;top:9px;right:11px;font-size:12.5px;line-height:1.2;text-align:right;white-space:nowrap}
+.ft-k .ft-pf{color:var(--tx3);font-size:12px}
+.ft-k:has(.ft-tr) .lab,.ft-var:has(.ft-tr) .lab{padding-right:92px}
 .ft-k .ft-pf b{font-size:inherit;color:var(--tx)}
 .ft-var .dl{color:var(--tx3);font-size:13.5px;line-height:1.35}
 .ft-k{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;cursor:pointer;font:inherit;color:var(--tx);padding:12px 14px}

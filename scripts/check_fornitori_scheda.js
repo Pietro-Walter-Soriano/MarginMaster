@@ -223,13 +223,28 @@ async function provaVista() {
   /* i filtri della ricerca */
   const celleEl = () => [...D.querySelectorAll("#fo-el-r tbody tr")].filter(tr => tr.querySelector("[data-fo-apri]")).map(tr => tr.querySelector("[data-fo-apri]").dataset.foApri);
   const imposta = async (id, v, ev) => { const e = D.getElementById(id); e.value = v; e.dispatchEvent(new w.Event(ev || "change", { bubbles: true })); await att(220); };
-  ok(!!D.querySelector("#fo-f-in") && !!D.querySelector("#fo-f-sch") && !!D.querySelector("#fo-f-min") && !!D.querySelector("#fo-f-ord"), "sotto la ricerca ci sono i filtri: dove cercare, scheda, spesa minima, ordine");
-  ok([...D.querySelector("#fo-f-in").options].map(o => o.value).join() === "nome,prodotti,categorie,tutto", "«Cerca in»: nome, prodotti, categorie e gruppi, tutto");
+  ok(!D.querySelector("#fo-f-in") && !D.querySelector("#fo-f-ord") && !!D.querySelector("#fo-f-sch") && !!D.querySelector("#fo-f-min"), "D-211: via «Cerca in» e «Ordina»; restano scheda e spesa minima");
+  const intest = () => [...D.querySelectorAll("#fo-el-r thead th")].map(t => t.textContent.replace(/[↑↓]/g, "").trim());
+  ok(intest().join() === "Fornitore,Spesa,% acquisti,Righe,Scheda", "colonne: Fornitore, Spesa, % acquisti, Righe, Scheda (" + intest().join() + ")");
+  const totAll = F._elenco().reduce((t, x) => t + x.tot, 0);
+  const pcPrima = D.querySelector("#fo-el-r tbody tr td[data-lab='% acquisti']").textContent.replace(/\s|%/g, "").replace(",", ".");
+  ok(Math.abs(parseFloat(pcPrima) - F._elenco()[0].tot / totAll * 100) < 0.06, "la % di acquisto e' la spesa sul totale degli acquisti del periodo (" + pcPrima + "%)");
   const tuttiK = F._elenco().map(x => x.k);
-  await imposta("fo-f-ord", "az");
+  const clicca = async k => { D.querySelector("#fo-el-r [data-fo-ord='" + k + "']").click(); await att(120); };
+  ok(/↓/.test(D.querySelector("[data-fo-ord='spesa']").textContent), "all'inizio: per spesa, dalla piu' alta (↓)");
+  await clicca("az");
   const nomiAz = celleEl().map(k => F._elenco().find(x => x.k === k).nome);
   ok(nomiAz.length > 3 && nomiAz.every((n, i) => !i || nomiAz[i - 1].localeCompare(n, "it") <= 0), "ordine alfabetico: " + nomiAz.slice(0, 3).join(", ") + "…");
-  await imposta("fo-f-ord", "spesa");
+  await clicca("az");
+  const nomiZa = celleEl().map(k => F._elenco().find(x => x.k === k).nome);
+  ok(nomiZa.every((n, i) => !i || nomiZa[i - 1].localeCompare(n, "it") >= 0), "un secondo clic sulla colonna inverte l'ordine (Z→A)");
+  await clicca("spesa");
+  const spA = celleEl().map(k => F._elenco().find(x => x.k === k).tot);
+  ok(spA.every((v, i) => !i || spA[i - 1] >= v), "clic su Spesa: dalla piu' alta alla piu' bassa");
+  await clicca("spesa");
+  const spB = celleEl().map(k => F._elenco().find(x => x.k === k).tot);
+  ok(spB.every((v, i) => !i || spB[i - 1] <= v), "e un altro clic: dalla piu' bassa");
+  await clicca("spesa");
   await imposta("fo-f-min", String(Math.round(elenco[2].tot)), "input");
   ok(celleEl().length >= 1 && celleEl().length <= 3 && celleEl().every(k => F._elenco().find(x => x.k === k).tot >= Math.round(elenco[2].tot)), "spesa minima: restano solo i fornitori sopra la soglia (" + celleEl().length + ")");
   await imposta("fo-f-min", "", "input");
@@ -242,17 +257,13 @@ async function provaVista() {
   const righeP = w.MEDUZA.righeIn(w.MEDUZA.range(0)).filter(r => F._chiave(r.fornitore) === prima.k && (r.descrizione || r.prodotto));
   const parolaP = String(righeP[0].descrizione || righeP[0].prodotto).split(/\s+/).filter(x => x.length > 4)[0].toLowerCase();
   await imposta("fo-q", parolaP, "input");
-  const soloNome = celleEl().length;
-  await imposta("fo-f-in", "prodotti");
   const inProd = celleEl();
-  ok(inProd.includes(prima.k), "cercare «" + parolaP + "» nei prodotti trova " + prima.nome + " (che lo vende), " + inProd.length + " fornitori (cercando nel nome: " + soloNome + ")");
+  ok(inProd.includes(prima.k), "cercare «" + parolaP + "» trova " + prima.nome + " (che lo vende) anche senza dire dove cercare: " + inProd.length + " fornitori");
   const catP = righeP.find(r => r.categoria).categoria.toLowerCase().split(/\s+/)[0];
-  await imposta("fo-q", catP, "input"); await imposta("fo-f-in", "categorie");
-  ok(celleEl().includes(prima.k), "cercare la categoria «" + catP + "» nelle categorie e gruppi trova " + prima.nome);
-  await imposta("fo-f-in", "nome");
-  ok(!celleEl().includes(prima.k) || prima.nome.toLowerCase().includes(catP), "...ma cercandola nel solo nome no, a meno che non sia nel nome");
-  await imposta("fo-q", "", "input"); await imposta("fo-f-in", "nome");
-  ok(D.querySelector("#fo-q").value === "" && D.querySelector("#fo-f-in").value === "nome", "i filtri e la ricerca si azzerano riportando i valori di partenza");
+  await imposta("fo-q", catP, "input");
+  ok(celleEl().includes(prima.k), "cercare la categoria «" + catP + "» trova " + prima.nome);
+  await imposta("fo-q", "", "input");
+  ok(D.querySelector("#fo-q").value === "", "la ricerca si azzera");
 
   /* al clic: l'inquadratura va sulla scheda, con l'animazione */
   let scroll = null; w.scrollTo = o => { scroll = o; };
