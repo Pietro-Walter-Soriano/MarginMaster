@@ -126,7 +126,7 @@ w.addEventListener("load", async () => {
   ok(/2 da scegliere/.test(txt(sub().querySelector("summary"))), "il titolo dice quante ne restano da scegliere");
   const tend = righe()[0].querySelector("select[data-ui]");
   const opz = [...tend.options].map(o => o.value);
-  ok(opz[0] === "" && opz.slice(1, 6).join() === "KG,LT,PZ,NR,CT", "la tendina: «scegli», poi KG LT PZ NR CT (" + opz.slice(0, 7).join() + ")");
+  ok(opz[0] === "" && opz.slice(1, 4).join() === "KG,LT,PZ" && opz[4] === "__altra__" && opz.length === 5, "la tendina (D-209): «scegli», poi solo KG LT PZ e «Altra unità…» (" + opz.join() + ")");
   const selCat = [...D.querySelectorAll("select")].find(s => [...s.options].some(o => o.value.startsWith("sub:")));
   ok(selCat && [...selCat.options].some(o => o.value === "sub:Non classificato:Unità di misura mancante"),
     "si sceglie anche dalla tendina delle categorie");

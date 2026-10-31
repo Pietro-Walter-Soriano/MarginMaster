@@ -24,6 +24,8 @@
  *         { fatt_escluse: [{ sdi, esclusa, motivo? }] } le scrive (D-154): vedi `salvaEscluse`.
  * GET porta anche `riga_escluse: [[id SdI, descrizione, centesimi, motivo|null], …]` e `riga_escluse_ok`, e POST con
  *         { riga_escluse: [{ sdi, descrizione, cent, esclusa, motivo? }] } le scrive (D-175): vedi `salvaRigheEscluse`.
+ * GET porta anche `emoji`, `eliminate`, `cestino` (e i loro `*_ok`) e POST con { emoji } / { voci_elim } / { cestino } le scrive (D-209):
+ *         vedi `salvaEmoji`, `salvaEliminate`, `salvaCestino`.
  * GET porta anche `bench_scelti: [[chiave del confronto, descrizione, fornitore], …]` e `bench_scelti_ok`, e POST con
  *         { bench_scelti: [{ chiave, descrizione|null, fornitore|null }] } le scrive (D-180): vedi `salvaBenchScelti`.
  *
@@ -136,6 +138,35 @@ module.exports = async function prezzi_base(req, res) {
       nomi_ok = false;
       console.error("prezzi_base GET nome_voce:", e && e.message);
     }
+    /* Emoji scelte dal cliente (D-209), righe [livello, voce, emoji]; `emoji_ok` false = la tabella non c'e' ancora. */
+    let emoji = [], emoji_ok = true;
+    try {
+      const r = await p.query("SELECT livello, voce, emoji FROM voce_emoji WHERE tenant_id=$1 ORDER BY livello, voce", [tenant]);
+      emoji = r.rows.map(x => [x.livello, x.voce, x.emoji]);
+    } catch (e) {
+      emoji_ok = false;
+      console.error("prezzi_base GET voce_emoji:", e && e.message);
+    }
+    /* Categorie, sottocategorie e gruppi eliminati (D-209), righe [livello, padre, voce, categoria, sottocategoria, gruppo|null, macro|null]:
+     * la regola di rinvio verso la destinazione scelta. `eliminate_ok` false = la tabella non c'e' ancora. */
+    let eliminate = [], eliminate_ok = true;
+    try {
+      const r = await p.query("SELECT livello, padre, voce, dest_cat, dest_sub, dest_grp, dest_macro FROM voce_eliminata WHERE tenant_id=$1 ORDER BY livello, padre, voce", [tenant]);
+      eliminate = r.rows.map(x => [x.livello, x.padre, x.voce, x.dest_cat, x.dest_sub, x.dest_grp || null, x.dest_macro || null]);
+    } catch (e) {
+      eliminate_ok = false;
+      console.error("prezzi_base GET voce_eliminata:", e && e.message);
+    }
+    /* Il cestino dei prodotti (D-209), righe [descrizione, fornitore, prodotto, categoria, quando ISO]. Dopo 30 giorni la voce resta (e'
+     * l'esclusione stessa) ma non si ripristina piu': lo dice il client dalla data. */
+    let cestino = [], cestino_ok = true;
+    try {
+      const r = await p.query("SELECT descrizione, fornitore, prodotto, categoria, quando FROM prodotto_cestinato WHERE tenant_id=$1 ORDER BY quando DESC", [tenant]);
+      cestino = r.rows.map(x => [x.descrizione, x.fornitore, x.prodotto || null, x.categoria || null, new Date(x.quando).toISOString()]);
+    } catch (e) {
+      cestino_ok = false;
+      console.error("prezzi_base GET prodotto_cestinato:", e && e.message);
+    }
     /* Unita' di misura assegnate a mano (D-093), righe [descrizione, fornitore, unita].
      * Stessa tolleranza delle due query sopra. */
     let unita_man = [];
@@ -205,7 +236,7 @@ module.exports = async function prezzi_base(req, res) {
     }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, unita_man,
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
       peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
       bench_scelti, bench_scelti_ok }));
   }
@@ -235,6 +266,10 @@ module.exports = async function prezzi_base(req, res) {
   if (data.zone_voci != null) return salvaZoneVoci(data.zone_voci, acc, tenant, p, male, res);
   /* NOMI DELLE VOCI (D-207): idem, richiesta a parte. */
   if (data.nomi != null) return salvaNomi(data.nomi, acc, tenant, p, male, res);
+  /* EMOJI DELLE VOCI, VOCI ELIMINATE e CESTINO DEI PRODOTTI (D-209): idem, richieste a parte. */
+  if (data.emoji != null) return salvaEmoji(data.emoji, acc, tenant, p, male, res);
+  if (data.voci_elim != null) return salvaEliminate(data.voci_elim, acc, tenant, p, male, res);
+  if (data.cestino != null) return salvaCestino(data.cestino, acc, tenant, p, male, res);
   /* UNITA' A MANO (D-093): idem, richiesta a parte. */
   if (data.unita_man != null) return salvaUnitaMan(data.unita_man, acc, tenant, p, male, res);
   /* PESO DI UN CIBO (D-114): idem. */
@@ -586,6 +621,218 @@ async function salvaNomi(lista, acc, tenant, p, male, res) {
     if (e && e.http) return male(e.http, e.message);
     console.error("prezzi_base POST nomi:", e && e.message);
     return male(502, "salvataggio non riuscito: nessun nome è stato scritto");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST emoji: l'icona di una macro, categoria, sottocategoria o gruppo (D-209) ----
+ * body { emoji: [{ livello, voce, emoji | null }] }. `voce` e' il nome di SISTEMA (la chiave); null = torna l'icona del config.
+ * L'emoji e' un segno solo o poco piu' (fino a 16 unita' di testo): niente lettere, cifre o spazi, che sarebbero un nome travestito.
+ * Stesso permesso dei nomi: cambia cio' che vedono tutti. → { ok, scritto: [{ livello, voce, emoji | null }] } */
+const emojiValida = e => typeof e === "string" && e.length >= 1 && e.length <= 16 && !/[\s\u0000-\u001f]/.test(e) && !/[A-Za-z0-9]/.test(e);
+async function salvaEmoji(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' cambiare le icone delle categorie");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'emoji' non valido");
+  if (lista.length > 100) return male(400, "troppe icone in una sola richiesta");
+  const op = [], viste = new Set();
+  for (const v of lista) {
+    if (!v || typeof v !== "object") return male(400, "voce non valida");
+    if (!LIV_NOMI.includes(v.livello)) return male(400, "livello: macro, categoria, sottocategoria o gruppo");
+    if (typeof v.voce !== "string" || !v.voce.trim() || v.voce.length > 120) return male(400, "voce senza nome di sistema");
+    if (/^non classificat/i.test(v.voce)) return male(400, "«Non classificato» non ha un'icona da scegliere");
+    const emoji = v.emoji == null ? null : v.emoji;
+    if (emoji !== null && !emojiValida(emoji)) return male(400, "icona non valida: un'emoji, senza lettere o numeri");
+    const k = v.livello + "\u0000" + v.voce;
+    if (viste.has(k)) return male(400, "voce ripetuta nella stessa richiesta");
+    viste.add(k);
+    op.push({ livello: v.livello, voce: v.voce, emoji });
+  }
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.livello, "", o.voce];
+        const cur = await cli.query("SELECT emoji FROM voce_emoji WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4 FOR UPDATE", k);
+        const prima = cur.rows[0] ? cur.rows[0].emoji : null;
+        if (o.emoji != null)
+          await cli.query(
+            `INSERT INTO voce_emoji (tenant_id, livello, padre, voce, emoji, chi, quando) VALUES ($1,$2,$3,$4,$5,$6, now())
+             ON CONFLICT (tenant_id, livello, padre, voce) DO UPDATE SET emoji=EXCLUDED.emoji, chi=EXCLUDED.chi, quando=now()`,
+            k.concat([o.emoji, acc.sess.utente]));
+        else if (cur.rows.length)
+          await cli.query("DELETE FROM voce_emoji WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4", k);
+        if ((prima || null) !== (o.emoji || null))
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: prima == null ? "crea" : (o.emoji == null ? "cancella" : "modifica"), entita: "voce_emoji",
+            chiave: o.livello + "|" + o.voce, etichetta: o.livello + " · " + o.voce,
+            campi: { emoji: { da: prima, a: o.emoji } } });
+        out.push(o);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e && e.http) return male(e.http, e.message);
+    console.error("prezzi_base POST emoji:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna icona è stata scritta");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST voci_elim: eliminare una categoria, sottocategoria o gruppo, o rimetterli (D-209) ----
+ * body { voci_elim: [{ azione: "elimina" | "ripristina", livello: "categoria"|"sottocategoria"|"gruppo", padre?, voce,
+ *                      dest?: { categoria, sottocategoria, gruppo?, macro? } }] }.
+ * Non si cancella nessuna fattura: la voce eliminata diventa una REGOLA di rinvio. Ogni prodotto che la classificazione mette li'
+ * (anche quelli delle fatture che arriveranno) va nella destinazione scelta da chi elimina. `padre` e' la categoria di una
+ * sottocategoria e la sottocategoria di un gruppo. La destinazione non puo' essere la voce stessa ne' una categoria gia' eliminata
+ * (sarebbe un giro a vuoto). Ripristinare toglie la regola: i prodotti tornano dove li metteva la classificazione. Stesso permesso
+ * di spostare i prodotti. → { ok, scritto: [{ azione, livello, padre, voce, dest | null }] } */
+const LIV_ELIM = ["categoria", "sottocategoria", "gruppo"];
+async function salvaEliminate(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' eliminare le categorie");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'voci_elim' non valido");
+  if (lista.length > 50) return male(400, "troppe voci in una sola richiesta");
+  const C = classiCfg();
+  if (!C) return male(503, "configurazione delle categorie non disponibile");
+  const op = [], viste = new Set();
+  for (const v of lista) {
+    if (!v || typeof v !== "object") return male(400, "voce non valida");
+    if (v.azione !== "elimina" && v.azione !== "ripristina") return male(400, "azione: elimina o ripristina");
+    if (!LIV_ELIM.includes(v.livello)) return male(400, "livello: categoria, sottocategoria o gruppo");
+    if (!nomeClasse(v.voce)) return male(400, "voce: testo di 1-120 caratteri, senza spazi ai bordi");
+    if (/^non classificat/i.test(v.voce)) return male(400, "«Non classificato» non si elimina");
+    const padre = v.livello === "categoria" ? "" : v.padre;
+    if (v.livello !== "categoria" && !nomeClasse(padre)) return male(400, "serve il padre della voce (categoria o sottocategoria)");
+    const k = v.livello + "\u0000" + padre + "\u0000" + v.voce;
+    if (viste.has(k)) return male(400, "voce ripetuta nella stessa richiesta");
+    viste.add(k);
+    if (v.azione === "ripristina") { op.push({ azione: "ripristina", livello: v.livello, padre, voce: v.voce }); continue; }
+    const d = v.dest;
+    if (!d || typeof d !== "object" || !nomeClasse(d.categoria) || !nomeClasse(d.sottocategoria))
+      return male(400, "scegli dove vanno i prodotti: categoria e sottocategoria");
+    if (d.gruppo != null && !nomeClasse(d.gruppo)) return male(400, "gruppo di destinazione non valido");
+    if (/^non classificat/i.test(d.categoria)) return male(400, "«Non classificato» non è una destinazione");
+    const stessa = v.livello === "categoria" ? d.categoria === v.voce
+      : v.livello === "sottocategoria" ? d.categoria === padre && d.sottocategoria === v.voce
+        : d.sottocategoria === padre && d.gruppo === v.voce;
+    if (stessa) return male(400, "la destinazione è la voce che stai eliminando");
+    let macro = null;
+    if (!C.mappa[d.categoria]) {
+      if (!C.macro.has(d.macro)) return male(400, `categoria di destinazione «${d.categoria}»: serve la macro`);
+      macro = d.macro;
+    }
+    op.push({ azione: "elimina", livello: v.livello, padre, voce: v.voce,
+      dest: { categoria: d.categoria, sottocategoria: d.sottocategoria, gruppo: d.gruppo == null ? null : d.gruppo, macro } });
+  }
+  const errore = (http, msg) => Object.assign(new Error(msg), { http });
+  const leggibile = o => !o ? "—" : o.dest_cat + " › " + o.dest_sub + (o.dest_grp ? " › " + o.dest_grp : "");
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.livello, o.padre, o.voce];
+        const cur = await cli.query(
+          "SELECT dest_cat, dest_sub, dest_grp FROM voce_eliminata WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4 FOR UPDATE", k);
+        const prima = cur.rows[0] || null;
+        if (o.azione === "ripristina") {
+          if (prima) {
+            await cli.query("DELETE FROM voce_eliminata WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4", k);
+            await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "voce_eliminata", chiave: o.livello + "|" + o.padre + "|" + o.voce,
+              etichetta: o.livello + " · " + (o.padre ? o.padre + " › " : "") + o.voce, campi: { destinazione: { da: leggibile(prima), a: null } } });
+          }
+          out.push({ azione: "ripristina", livello: o.livello, padre: o.padre, voce: o.voce, dest: null });
+          continue;
+        }
+        const dc = await cli.query("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND livello='categoria' AND voce=$2", [tenant, o.dest.categoria]);
+        if (dc.rows.length) throw errore(409, `«${o.dest.categoria}» è una categoria eliminata: scegli un'altra destinazione`);
+        await cli.query(
+          `INSERT INTO voce_eliminata (tenant_id, livello, padre, voce, dest_cat, dest_sub, dest_grp, dest_macro, chi, quando)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
+           ON CONFLICT (tenant_id, livello, padre, voce) DO UPDATE
+             SET dest_cat=EXCLUDED.dest_cat, dest_sub=EXCLUDED.dest_sub, dest_grp=EXCLUDED.dest_grp, dest_macro=EXCLUDED.dest_macro,
+                 chi=EXCLUDED.chi, quando=now()`,
+          k.concat([o.dest.categoria, o.dest.sottocategoria, o.dest.gruppo, o.dest.macro, acc.sess.utente]));
+        const a = leggibile({ dest_cat: o.dest.categoria, dest_sub: o.dest.sottocategoria, dest_grp: o.dest.gruppo });
+        if (leggibile(prima) !== a)
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: prima ? "modifica" : "crea", entita: "voce_eliminata",
+            chiave: o.livello + "|" + o.padre + "|" + o.voce, etichetta: o.livello + " · " + (o.padre ? o.padre + " › " : "") + o.voce,
+            campi: { destinazione: { da: prima ? leggibile(prima) : null, a } } });
+        out.push(o);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e && e.http) return male(e.http, e.message);
+    console.error("prezzi_base POST voci_elim:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna voce è stata toccata");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST cestino: un prodotto nel cestino, o rimesso fuori (D-209) ----
+ * body { cestino: [{ azione: "cestina" | "ripristina", descrizione, fornitore, prodotto?, categoria? }] }, per descrizione + fornitore
+ * (la chiave di zone e unita'). Il prodotto cestinato esce da Articoli, prezzi, alert e totali, anche per le fatture che arriveranno con
+ * la stessa descrizione. Si ripristina entro GIORNI_CESTINO giorni; dopo, la voce resta come esclusione definitiva (le righe delle fatture
+ * non si cancellano: sono il documento fiscale e il Pi le riscrive ogni notte). Stesso permesso di spostare i prodotti.
+ * → { ok, scritto: [[azione, descrizione, fornitore, prodotto|null, categoria|null, quando ISO|null]] } */
+const GIORNI_CESTINO = 30;
+async function salvaCestino(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' cestinare i prodotti");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'cestino' non valido");
+  if (lista.length > 500) return male(400, "troppi prodotti in una sola richiesta");
+  const op = [];
+  for (const x of lista) {
+    if (!x || typeof x !== "object") return male(400, "prodotto non valido");
+    const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+    if (x.azione !== "cestina" && x.azione !== "ripristina") return male(400, "azione: cestina o ripristina");
+    if (!testo(x.descrizione, 500) || !testo(x.fornitore, 300)) return male(400, "prodotto senza descrizione o fornitore");
+    const opz = (v, max) => (typeof v === "string" && v.trim() && v.length <= max ? v : null);
+    op.push({ azione: x.azione, descrizione: x.descrizione, fornitore: x.fornitore, prodotto: opz(x.prodotto, 500), categoria: opz(x.categoria, 120) });
+  }
+  const errore = (http, msg) => Object.assign(new Error(msg), { http });
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.descrizione, o.fornitore];
+        const cur = await cli.query(
+          "SELECT quando, (quando > now() - ($4 || ' days')::interval) AS fresca FROM prodotto_cestinato WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 FOR UPDATE",
+          k.concat([String(GIORNI_CESTINO)]));
+        const prima = cur.rows[0] || null;
+        if (o.azione === "cestina") {
+          if (!prima) {
+            await cli.query(
+              `INSERT INTO prodotto_cestinato (tenant_id, descrizione, fornitore, prodotto, categoria, chi, quando) VALUES ($1,$2,$3,$4,$5,$6, now())`,
+              k.concat([o.prodotto, o.categoria, acc.sess.utente]));
+            await AUD.scrivi(cli, tenant, acc.sess, { azione: "crea", entita: "prodotto_cestinato", chiave: o.descrizione + "|" + o.fornitore,
+              etichetta: o.descrizione + " (" + o.fornitore + ")", campi: { cestino: { da: null, a: "nel cestino" } } });
+          }
+          out.push([o.azione, o.descrizione, o.fornitore, o.prodotto, o.categoria, new Date().toISOString()]);
+          continue;
+        }
+        if (prima && !prima.fresca)
+          throw errore(409, `«${o.descrizione}» è nel cestino da più di ${GIORNI_CESTINO} giorni: non si ripristina più`);
+        if (prima) {
+          await cli.query("DELETE FROM prodotto_cestinato WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3", k);
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "prodotto_cestinato", chiave: o.descrizione + "|" + o.fornitore,
+            etichetta: o.descrizione + " (" + o.fornitore + ")", campi: { cestino: { da: "nel cestino", a: null } } });
+        }
+        out.push([o.azione, o.descrizione, o.fornitore, null, null, null]);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e && e.http) return male(e.http, e.message);
+    console.error("prezzi_base POST cestino:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessun prodotto è stato toccato");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));

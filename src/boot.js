@@ -191,6 +191,14 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
          `nomi_ok` false = la tabella su Neon non c'e' ancora e il tasto «Rinomina» resta spento */
       if (pb && Array.isArray(pb.nomi)) window.NOMI_DB = pb.nomi;
       if (pb && typeof pb.nomi_ok === "boolean") window.NOMI_OK = pb.nomi_ok;
+      /* emoji scelte (D-209), voci eliminate (D-209) e cestino dei prodotti (D-209), lette da app.js; i `*_ok` false = tabella non ancora
+         su Neon e i relativi tasti restano spenti */
+      if (pb && Array.isArray(pb.emoji)) window.EMOJI_DB = pb.emoji;
+      if (pb && typeof pb.emoji_ok === "boolean") window.EMOJI_OK = pb.emoji_ok;
+      if (pb && Array.isArray(pb.eliminate)) window.ELIMINATE_DB = pb.eliminate;
+      if (pb && typeof pb.eliminate_ok === "boolean") window.ELIMINATE_OK = pb.eliminate_ok;
+      if (pb && Array.isArray(pb.cestino)) window.CESTINO_DB = pb.cestino;
+      if (pb && typeof pb.cestino_ok === "boolean") window.CESTINO_OK = pb.cestino_ok;
       /* unita' di misura assegnate a mano (D-093), lette da app.js `unitaManuale` */
       if (pb && Array.isArray(pb.unita_man)) window.UNITA_MAN_DB = pb.unita_man;
       /* il peso di un cibo scelto a mano (D-114), letto da app.js `pesoManuale`; `peso_man_ok` false =

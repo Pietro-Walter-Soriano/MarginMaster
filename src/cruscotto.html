@@ -2150,6 +2150,21 @@ header{margin-bottom:0;padding-bottom:12px}
   .per-lab{display:none}
   .perbar .seg button{padding:8px 6px;font-size:14px}
 }
+/* Setup (D-209): l'albero modificabile. Una riga per voce: nome a sinistra, tasti a destra; i figli rientrano. */
+#s-setup .st-n{margin:2px 0}
+#s-setup .st-n[hidden]{display:none}
+#s-setup .st-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;border-radius:8px;cursor:default;list-style:none}
+#s-setup details>summary.st-row{cursor:pointer}
+#s-setup details>summary.st-row::-webkit-details-marker{display:none}
+#s-setup details>summary.st-row::before{content:"▸";color:var(--tx2);margin-right:2px;flex:none}
+#s-setup details[open]>summary.st-row::before{content:"▾"}
+#s-setup .st-row:hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+#s-setup .st-nome{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#s-setup .st-az{flex:none;display:flex;gap:6px}
+#s-setup .st-b{padding:2px 8px;min-width:34px;line-height:1.4}
+#s-setup .st-k{margin-left:18px;border-left:1px solid var(--line);padding-left:8px}
+#s-setup .lv-macro>.st-row{font-weight:700}
+#s-setup .lv-categoria>.st-row{font-weight:650}
 </style>
 </head>
 <body>
@@ -2254,6 +2269,7 @@ header{margin-bottom:0;padding-bottom:12px}
 <section id="s-reparti"></section>
 <section id="s-ordini"></section>
 <section id="s-fornitori"></section>
+<section id="s-setup"></section>
 <section id="s-promemoria"></section>
 <section id="s-acquisti"></section>
 <section id="s-alert"></section>

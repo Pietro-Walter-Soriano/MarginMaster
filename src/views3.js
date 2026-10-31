@@ -18,6 +18,14 @@ const RO_BASE = PUO_BASE ? "" : " readonly";
 const RO_PRM = PUO_PRM ? "" : " readonly";
 /* NOMI SCELTI DAL CLIENTE (D-207): `nm` traduce il nome di sistema nel nome mostrato; le chiavi (data-*, filtri, API) restano di sistema */
 const nm = (liv, voce, padre) => M.nomeVoce(liv, voce, padre);
+/* Una richiesta a /api/prezzi_base: la risposta se va bene, un errore con la frase del server se no (401 = sessione scaduta) */
+function postPb(corpo) {
+  return fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })
+    .then(function (r) {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+    }).then(function (e) { if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito"); return e.j; });
+}
 const PUO_NOMI = () => PUO_BASE && window.NOMI_OK !== false;
 
 /* ============================================================ ARTICOLI */
@@ -60,6 +68,9 @@ function indiceArticoli(macro) {
 }
 /* lo stesso indice per la scelta dei prodotti di Preventivi (D-108) */
 V._indiceArticoli = indiceArticoli;
+/* le tendine di categoria › sottocategoria › gruppo (e le emoji delle voci nuove) servono anche a Setup (views_setup.js, D-209). Sono
+   function declaration: esistono gia' qui, il valore si legge quando Setup le chiede. */
+Object.defineProperty(V, "_sp", { configurable: true, get: () => ({ tendineHtml, agganciaTendine, salvaEmojiNuove }) });
 V.referenze = function () {
   const r = M.range(0);
   const mb = merceoBlock(r);
@@ -90,6 +101,7 @@ V.referenze = function () {
       agganciaSelezione(merceoCard, mb.indice);
       agganciaZone(merceoCard, mb.coppieZona);
       agganciaNomi(merceoCard);
+      agganciaCestino(merceoCard);
       agganciaUnita(merceoCard, mb.coppieUnita);
       agganciaPesoLista(merceoCard, mb.coppiePk);
       agganciaBench(merceoCard);
@@ -265,7 +277,8 @@ function agganciaSelezione(card, indice) {
         st.textContent = "⚠ non salvato: " + errore;
       }
     };
-    passo().then(function () { esito(null); }, function (err) { esito(err && err.message ? err.message : "errore"); });
+    passo().then(function () { return salvaEmojiNuove(v.emo); })
+      .then(function () { esito(null); }, function (err) { esito(err && err.message ? err.message : "errore"); });
   };
   aggiorna();
 }
@@ -553,6 +566,40 @@ function riapriZona(card) {
    sottocategoria che resta quasi sempre chiusa. */
 const SUB_UM = "Unità di misura mancante";
 const UM_TOGLI = "__togli__";
+const UM_ALTRA = "__altra__";
+/* Le opzioni della tendina dell'unita' (Walter, 31/10): SOLO quelle standard del food cost (kg, lt, pz), piu' «Altra unità…» che apre un
+   campo per scriverla a mano. Un'unita' gia' scelta in passato e non standard resta fra le opzioni, cosi' si vede e si puo' togliere. */
+function umOpzioni(attuale) {
+  const scelte = M.unitaScelte();
+  const tutte = scelte.concat(attuale != null && scelte.indexOf(attuale) < 0 ? [attuale] : []);
+  return (attuale == null ? "<option value=''>— scegli —</option>" : "")
+    + tutte.map(u => "<option value='" + esc(u) + "'" + (u === attuale ? " selected" : "") + ">" + esc(u) + "</option>").join("")
+    + "<option value='" + UM_ALTRA + "'>✍️ Altra unità…</option>"
+    + (attuale == null ? "" : "<option value='" + UM_TOGLI + "'>Togli: torna senza unità</option>");
+}
+/* «Altra unità…»: accanto alla tendina compare un campo (1-6 lettere, maiuscole) con Salva; `vai(unita)` salva. */
+function umAltra(sel, st, vai) {
+  let box = sel.parentElement.querySelector("[data-um-altra]");
+  if (box) { box.querySelector("input").focus(); return; }
+  box = document.createElement("span");
+  box.setAttribute("data-um-altra", "");
+  box.innerHTML = " <input type='text' maxlength='6' placeholder='es. CT' aria-label='Scrivi l’unità' style='font:inherit;font-size:13.5px;width:70px;text-transform:uppercase'>"
+    + " <button type='button' class='sa-btn on' data-um-altra-ok style='padding:0 8px'>Salva</button>"
+    + " <button type='button' class='sa-btn' data-um-altra-no style='padding:0 8px'>Annulla</button>";
+  sel.insertAdjacentElement("afterend", box);
+  const inp = box.querySelector("input");
+  const chiudi = () => { box.remove(); sel.value = ""; };
+  const ok = () => {
+    const v = inp.value.replace(/[\s.]/g, "").toUpperCase();
+    if (!/^[A-Z]{1,6}$/.test(v) || v === "ND") { if (st) st.textContent = "scrivi da 1 a 6 lettere (es. CT)"; return; }
+    if (st) st.textContent = "";
+    vai(v);
+  };
+  box.querySelector("[data-um-altra-ok]").onclick = ok;
+  box.querySelector("[data-um-altra-no]").onclick = chiudi;
+  inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); ok(); } else if (e.key === "Escape") chiudi(); };
+  inp.focus();
+}
 /* Il periodo della barra in parole: «trimestre», «7 giorni», o le due date dell'intervallo */
 const perLab = () => M.getCustom() ? dIT(M.getCustom().from) + " → " + dIT(M.getCustom().to)
   : ((M.PERIODI.find(p => p.k === M.getPer()) || {}).lab || "periodo scelto").toLowerCase();
@@ -582,9 +629,10 @@ function agganciaUnita(card, coppie) {
 }
 /* Una tendina dell'unita' (nell'elenco di Non classificato o nella scheda dell'articolo, D-180): salva, aggiorna la memoria
    e chiama `dopo` (che ridisegna). */
-function salvaUnitaMan(x, sel, st, dopo) {
+function salvaUnitaMan(x, sel, st, dopo, scritta) {
   if (!PUO_BASE) { if (st) st.textContent = "sola lettura per il tuo livello"; return; }
-  const unita = sel.value === UM_TOGLI ? null : sel.value;
+  if (scritta === undefined && sel.value === UM_ALTRA) return umAltra(sel, st, v => salvaUnitaMan(x, sel, st, dopo, v));
+  const unita = scritta !== undefined ? scritta : sel.value === UM_TOGLI ? null : sel.value;
   sel.disabled = true;
   if (st) st.textContent = "salvo…";
   fetch("/api/prezzi_base", {
@@ -630,15 +678,11 @@ function caricaUnita(card, coppie) {
   coppie.length = 0;
   /* il periodo della barra (D-140): cambiarlo aggiorna l'elenco e lo lascia aperto (D-138) */
   const lista = M.senzaUnita(M.range(0));
-  const scelte = M.unitaScelte();
   const daFare = lista.filter(x => x.unita == null), fatte = lista.filter(x => x.unita != null);
   const riga = x => {
     const i = coppie.length;
     coppie.push({ descrizione: x.descrizione, fornitore: x.fornitore, prodotto: x.prodotto });
-    const opz = (x.unita == null ? "<option value=''>— scegli —</option>" : "")
-      + scelte.concat(x.unita != null && scelte.indexOf(x.unita) < 0 ? [x.unita] : [])
-        .map(u => "<option value='" + esc(u) + "'" + (u === x.unita ? " selected" : "") + ">" + esc(u) + "</option>").join("")
-      + (x.unita == null ? "" : "<option value='" + UM_TOGLI + "'>Togli: torna senza unità</option>");
+    const opz = umOpzioni(x.unita);
     /* la descrizione apre la scheda dell'articolo (D-140), come in «Peso da scegliere» */
     return { c: ["<button type='button' class='sa-link' data-ui-apri='" + i + "' title='Apri la scheda dell’articolo'>"
       + esc(x.descrizione) + " ↗</button>", esc(x.fornitore || "n/d"),
@@ -841,17 +885,13 @@ function coppiePeso(x) {
 function umBlocco(x, coppie) {
   const lista = M.senzaUnitaDi ? M.senzaUnitaDi(x.rr || [], true) : [];
   if (!lista.length) return "";
-  const scelte = M.unitaScelte();
   return "<div class='pk' data-um-box><div class='pk-h'>📏 UNITÀ DI MISURA MANCANTE</div>"
     + "<div class='p sm'>In fattura " + (lista.length === 1 ? "questa voce non dice" : "queste voci non dicono") + " in che cosa è contata la quantità: scegli l’unità. "
     + "La scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore, e i prezzi diventano €/unità scelta.</div>"
     + lista.map(function (c) {
       const i = coppie.length;
       coppie.push({ descrizione: c.descrizione, fornitore: c.fornitore });
-      const opz = (c.unita == null ? "<option value=''>— scegli —</option>" : "")
-        + scelte.concat(c.unita != null && scelte.indexOf(c.unita) < 0 ? [c.unita] : [])
-          .map(u => "<option value='" + esc(u) + "'" + (u === c.unita ? " selected" : "") + ">" + esc(u) + "</option>").join("")
-        + (c.unita == null ? "" : "<option value='" + UM_TOGLI + "'>Togli: torna senza unità</option>");
+      const opz = umOpzioni(c.unita);
       return "<div class='pk-r'><div class='pk-d'><b>" + esc(c.descrizione) + "</b>"
         + [esc(c.fornitore || "n/d"), num(c.n) + (c.n === 1 ? " riga" : " righe") + " · " + eur(c.tot)]
           .map(t => "<span class='p sm pk-m'>" + t + "</span>").join("") + "</div>"
@@ -1214,6 +1254,7 @@ function merceoBlock(r) {
   h += "<div class='macro-grid'>";
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
+    REF_MTOT = ncM ? 0 : m.tot;
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
        della riga e, su uno schermo largo, l'occhio saltava di riga: ogni riga ha il suo bordo e
        le righe VISIBILI hanno colori alterni (zebraAlbero, 03/10, richiesta del cliente). */
@@ -1293,18 +1334,55 @@ function merceoBlock(r) {
   /* IL CESTINO (richiesta del cliente 26/10): le «Note» di fattura (righe a 0 € con un promemoria del fornitore) non sono articoli e
      non stanno nell'albero; qui sotto, chiuso, si vedono con la fattura da cui vengono. */
   const note = M.noteCestino ? M.noteCestino(r) : [];
-  const cestino = note.length
-    ? "<details class='dt' id='ar-cestino' style='margin-top:14px'><summary>🗑 Cestino · " + num(note.length)
-      + (note.length === 1 ? " nota di fattura" : " note di fattura") + "</summary><div class='dtb'>"
-      + "<div class='sd' style='margin:0 0 6px'>Righe senza spesa in cui il fornitore scrive un promemoria (es. «Note: ritirare vuoti»): "
-      + "non sono articoli e non entrano in Articoli né nei prezzi. Clic su una riga: apre la fattura.</div>"
-      + tbl(["Data", "Fornitore", "Fattura", "Nota"], note.map(n => ({
+  const pCest = M.cestinoVoci ? M.cestinoVoci().filter(v => !v.scaduto) : [];
+  const titoloCest = [pCest.length ? num(pCest.length) + (pCest.length === 1 ? " prodotto" : " prodotti") : "",
+    note.length ? num(note.length) + (note.length === 1 ? " nota di fattura" : " note di fattura") : ""].filter(Boolean).join(" · ");
+  const cestino = note.length || pCest.length
+    ? "<details class='dt' id='ar-cestino' style='margin-top:14px'><summary>🗑 Cestino · " + titoloCest + "</summary><div class='dtb'>"
+      + (pCest.length ? cestinoProdottiHtml(pCest) : "")
+      + (note.length ? "<div class='sd' style='margin:" + (pCest.length ? "14px" : "0") + " 0 6px'>Righe senza spesa in cui il fornitore scrive un promemoria (es. «Note: ritirare vuoti»): "
+        + "non sono articoli e non entrano in Articoli né nei prezzi. Clic su una riga: apre la fattura.</div>"
+        + tbl(["Data", "Fornitore", "Fattura", "Nota"], note.map(n => ({
           rowAttr: n.sdi && M.urlFattura ? "data-ff-url='" + escA(M.urlFattura(n.sdi, n.descrizione || n.prodotto)) + "' title='Clic sulla riga: apre la fattura originale'" : "",
           _cls: n.sdi && M.urlFattura ? "ff-click" : undefined,
           c: ["<span class='p' style='white-space:nowrap'>" + esc(dIT(n.data)) + "</span>", "<span class='p'>" + esc(n.fornitore || "") + "</span>",
-            "<span class='p sm'>" + esc(n.num || "n/d") + "</span>", "<span class='p'>" + esc(n.descrizione || n.prodotto || "") + "</span>"] })))
+            "<span class='p sm'>" + esc(n.num || "n/d") + "</span>", "<span class='p'>" + esc(n.descrizione || n.prodotto || "") + "</span>"] }))) : "")
       + "</div></details>" : "";
   return { html: h + "</div>" + cestino + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona, coppieUnita, coppiePk };
+}
+
+/* I prodotti nel cestino (Walter, 31/10): uscito un prodotto da Articoli, prezzi e alert, qui si vede con i giorni che restano per
+   ripristinarlo. Dopo 30 giorni non si ripristina piu' e sparisce dall'elenco (l'esclusione resta). Ripristinare ricarica la pagina:
+   le righe del prodotto erano state tolte dalla memoria del browser. */
+const dopoCestino = giorni => giorni === 1 ? "ultimo giorno" : giorni + " giorni";
+function cestinoProdottiHtml(voci) {
+  const per = new Map();                        // un prodotto puo' avere piu' descrizioni: si mostra una volta per (prodotto, quando)
+  for (const v of voci) { const k = v.prodotto + "|" + v.quando.slice(0, 16); if (!per.has(k)) per.set(k, { v, coppie: [] }); per.get(k).coppie.push(v); }
+  const gruppi = [...per.values()];
+  return "<div class='sd' style='margin:0 0 6px'>Prodotti messi nel cestino: sono fuori da Articoli, prezzi e alert (anche per le fatture che arriveranno). "
+    + "Per 30 giorni si ripristinano; dopo restano esclusi per sempre.</div>"
+    + tbl(["Prodotto", "Fornitore", "Categoria", "Rimasti", ""], gruppi.map((g, i) => ({
+      c: ["<span class='p'>" + esc(g.v.prodotto) + "</span>", "<span class='p sm'>" + esc([...new Set(g.coppie.map(c => c.fornitore))].join(", ")) + "</span>",
+        "<span class='p sm'>" + esc(g.v.categoria || "—") + "</span>", "<span class='p sm'>" + esc(dopoCestino(g.v.giorni)) + "</span>",
+        PUO_BASE ? "<button type='button' class='sa-btn' data-cest-rip='" + i + "'>↩ Ripristina</button>" : ""] })))
+    .replace("<table", "<table data-cest-t");
+}
+function agganciaCestino(card) {
+  if (card._cest) return;
+  card._cest = true;
+  card.addEventListener("click", function (e) {
+    const b = e.target.closest && e.target.closest("button[data-cest-rip]");
+    if (!b || !card.contains(b) || b.disabled) return;
+    const voci = M.cestinoVoci().filter(v => !v.scaduto);
+    const per = new Map();
+    for (const v of voci) { const k = v.prodotto + "|" + v.quando.slice(0, 16); if (!per.has(k)) per.set(k, []); per.get(k).push(v); }
+    const g = [...per.values()][+b.dataset.cestRip];
+    if (!g) return;
+    b.disabled = true; b.textContent = "…";
+    postPb({ cestino: g.map(v => ({ azione: "ripristina", descrizione: v.descrizione, fornitore: v.fornitore })) })
+      .then(function (j) { M.cestinoScritto(j.scritto); M.ricaricaVista(); },
+        function (err) { b.disabled = false; b.textContent = "↩ Ripristina"; alert("Non ripristinato: " + (err && err.message ? err.message : "errore")); });
+  });
 }
 
 /* Colori alterni sulle righe dell'albero che SI VEDONO, in ordine dall'alto (03/10). Una regola
@@ -2014,7 +2092,10 @@ const _spSel = "font:inherit;font-size:13.5px;padding:4px 6px;border-radius:5px;
    contiene, quindi due riquadri nella stessa pagina non si disturbano. */
 function tendineHtml(extra) {
   const campo = (id, ph) => "<input type='text' data-sp-" + id + " maxlength='120' placeholder='" + escA(ph) + "' hidden"
-    + " style='" + _spSel + ";min-width:180px'>";
+    + " style='" + _spSel + ";min-width:180px'>"
+    /* l'emoji della voce nuova (Walter, 31/10): facoltativa, accanto al nome */
+    + "<input type='text' data-sp-" + id.replace(/-n$/, "-e") + " maxlength='8' placeholder='😀' hidden title='Emoji della voce nuova (facoltativa)' aria-label='Emoji'"
+    + " style='" + _spSel + ";width:52px;text-align:center'>";
   const etich = t => "<span style='font-size:11px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
   return "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>"
     + "<label>" + etich("CATEGORIA") + "<select data-sp-cat style='" + _spSel + "'></select> " + campo("cat-n", "nome della categoria nuova")
@@ -2048,6 +2129,7 @@ function agganciaTendine(box, ora) {
   const q = s => box.querySelector(s);
   const sCat = q("[data-sp-cat]"), sSub = q("[data-sp-sub]"), sGrp = q("[data-sp-grp]"), sMac = q("[data-sp-macro]");
   const iCat = q("[data-sp-cat-n]"), iSub = q("[data-sp-sub-n]"), iGrp = q("[data-sp-grp-n]");
+  const eCat = q("[data-sp-cat-e]"), eSub = q("[data-sp-sub-e]"), eGrp = q("[data-sp-grp-e]");
   const A = M.alberoClassi();
   const opt = (v, t, sel) => "<option value='" + escA(v) + "'" + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
   /* le categorie per macro, nell'ordine delle macro */
@@ -2059,22 +2141,22 @@ function agganciaTendine(box, ora) {
     + opt(SP_NUOVA, "➕ Nuova categoria…");
   sMac.innerHTML = (M.MACRO_ORDINE || []).filter(m => m !== M.MACRO_NC).map(m => opt(m, m, !!ora && m === M.macroDiCat(ora.c))).join("");
   const nodo = c => A.find(y => y.c === c) || null;
-  const mostra = (i, si) => { i.hidden = !si; if (si) i.focus(); };
+  const mostra = (i, si, e) => { i.hidden = !si; if (e) e.hidden = !si; if (si) i.focus(); };
   const senzaCat = () => sCat.value === "";
   function subs(scelta) {
     if (senzaCat()) {
       sSub.innerHTML = opt("", "— prima la categoria —", true);
-      mostra(iSub, false);
+      mostra(iSub, false, eSub);
       return grp(null);
     }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
     sSub.innerHTML = (c ? c.subs.map(s => opt(s.s, (M.emoSub(s.s) ? M.emoSub(s.s) + " " : "") + nm("sottocategoria", s.s, c.c), s.s === scelta)).join("") : "")
       + opt(SP_NUOVA, "➕ Nuova sottocategoria…", !c);
-    mostra(iSub, sSub.value === SP_NUOVA);
+    mostra(iSub, sSub.value === SP_NUOVA, eSub);
     grp(ora && scelta === ora.s ? ora.g : null);
   }
   function grp(scelta) {
-    if (senzaCat()) { sGrp.innerHTML = opt("", "—", true); mostra(iGrp, false); return; }
+    if (senzaCat()) { sGrp.innerHTML = opt("", "—", true); mostra(iGrp, false, eGrp); return; }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
     const s = c && sSub.value !== SP_NUOVA ? c.subs.find(y => y.s === sSub.value) : null;
     const gg = s ? s.gruppi : [];
@@ -2082,15 +2164,15 @@ function agganciaTendine(box, ora) {
       + gg.map(g => opt(g, (M.emoGrp(g) ? M.emoGrp(g) + " " : "") + nm("gruppo", g), g === scelta)).join("")
       + opt(SP_NUOVA, "➕ Nuovo gruppo…");
     if (scelta == null && gg.length) sGrp.value = gg[0];
-    mostra(iGrp, sGrp.value === SP_NUOVA);
+    mostra(iGrp, sGrp.value === SP_NUOVA, eGrp);
   }
   sCat.onchange = function () {
     const nuova = sCat.value === SP_NUOVA;
-    mostra(iCat, nuova); sMac.hidden = !nuova;
+    mostra(iCat, nuova, eCat); sMac.hidden = !nuova;
     subs(nuova || senzaCat() ? null : ora && sCat.value === ora.c ? ora.s : null);
   };
-  sSub.onchange = function () { mostra(iSub, sSub.value === SP_NUOVA); grp(null); };
-  sGrp.onchange = function () { mostra(iGrp, sGrp.value === SP_NUOVA); };
+  sSub.onchange = function () { mostra(iSub, sSub.value === SP_NUOVA, eSub); grp(null); };
+  sGrp.onchange = function () { mostra(iGrp, sGrp.value === SP_NUOVA, eGrp); };
   subs(ora ? ora.s : null);
   const pulito = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
   return {
@@ -2103,9 +2185,27 @@ function agganciaTendine(box, ora) {
       if (!c || !s || (nG && !g)) return { errore: "scrivi il nome di " + (!c ? "categoria" : !s ? "sottocategoria" : "gruppo") };
       if ([c, s, g].some(v => v && v.length > 120)) return { errore: "al massimo 120 caratteri" };
       if (/^non classificat/i.test(c)) return { errore: "«Non classificato» non è una destinazione" };
-      return { c, s, g, macro: nC ? sMac.value : M.macroDiCat(c) };
+      /* le emoji delle voci create ora: solo un'icona, niente lettere o numeri */
+      const emo = [];
+      for (const [att, el, livello, voce] of [[nC, eCat, "categoria", c], [nS, eSub, "sottocategoria", s], [nG, eGrp, "gruppo", g]]) {
+        const v = att ? el.value.trim() : "";
+        if (!v) continue;
+        if (/[A-Za-z0-9\s]/.test(v) || v.length > 16) return { errore: "l’emoji è solo un’icona, senza lettere o numeri" };
+        emo.push({ livello, voce, emoji: v });
+      }
+      return { c, s, g, macro: nC ? sMac.value : M.macroDiCat(c), emo };
     },
   };
+}
+/* Le emoji delle voci create insieme allo spostamento: una richiesta a parte, dopo che il prodotto e' gia' al suo posto. Se fallisce non si
+   perde niente (l'icona si puo' aggiungere dopo da Setup): l'errore non ferma lo spostamento. */
+function salvaEmojiNuove(lista) {
+  if (!lista || !lista.length || window.EMOJI_OK === false) return Promise.resolve();
+  return fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ emoji: lista }) })
+    .then(r => r.json().then(j => ({ ok: r.ok && j && j.ok, j })))
+    .then(e => { if (e.ok) M.emojiScritte(e.j.scritto); })
+    .catch(function () { /* l'icona e' un di piu' */ });
 }
 function agganciaSposta(K, x, cl, apri) {
   const box = K.inner.querySelector("[data-sp]");
@@ -2118,7 +2218,7 @@ function agganciaSposta(K, x, cl, apri) {
   q("[data-sp-no]").onclick = function () { box.hidden = true; };
   const coppie = [];
   for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) coppie.push({ descrizione: d, fornitore: f });
-  function manda(corpo, fatto) {
+  function manda(corpo, fatto, emoji) {
     if (!PUO_BASE) { st.textContent = "sola lettura per il tuo livello"; return; }
     if (!coppie.length) { st.textContent = "⚠ nessuna fattura di questo prodotto nel periodo"; return; }
     box.querySelectorAll("button,select,input").forEach(e => { e.disabled = true; });
@@ -2131,8 +2231,10 @@ function agganciaSposta(K, x, cl, apri) {
       }).then(function (e) {
         if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
         M.classiManualiScritte(e.j.scritto);
-        if (apri) { apri.msg = fatto; apri.msgSel = "[data-sp-msg]"; }
-        window.MEDUZA_RENDER_TIENI();
+        return salvaEmojiNuove(emoji).then(function () {
+          if (apri) { apri.msg = fatto; apri.msgSel = "[data-sp-msg]"; }
+          window.MEDUZA_RENDER_TIENI();
+        });
       }).catch(function (err) {
         box.querySelectorAll("button,select,input").forEach(e => { e.disabled = false; });
         st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore");
@@ -2143,7 +2245,7 @@ function agganciaSposta(K, x, cl, apri) {
     if (v.errore) { st.textContent = "⚠ " + v.errore; return; }
     if (v.c === cl.ora.c && v.s === cl.ora.s && v.g === cl.ora.g) { st.textContent = "è già qui"; return; }
     manda({ categoria: v.c, sottocategoria: v.s, gruppo: v.g, macro: v.macro },
-      "✓ spostato in " + v.c + " › " + v.s + (v.g ? " › " + v.g : ""));
+      "✓ spostato in " + v.c + " › " + v.s + (v.g ? " › " + v.g : ""), v.emo);
   };
   const bAuto = q("[data-sp-auto]");
   if (bAuto) bAuto.onclick = function () { manda({ categoria: null }, "✓ tornato nella classificazione automatica"); };
@@ -2375,6 +2477,8 @@ function schedaArticolo(x, K, fermo) {
       + (PV.ha(x) ? "✓ Nella lista dei preventivi" : "+ Preventivo") + "</button>"
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
     + spBtn
+    + (PUO_BASE && window.CESTINO_OK !== false && x.descForn
+      ? "<button type='button' class='sa-btn' data-cest-apri title='Metti il prodotto nel cestino: esce da Articoli, prezzi e alert. Per 30 giorni si ripristina'>🗑 Cestina</button>" : "")
     + (sgOn(x) ? sgBottone(x, aperta.sg) : "")
     /* «📊 Centri» (D-190): a quale centro di ricavo va la spesa del prodotto, accanto allo «Sposta» */
     + (RP ? RP.bottoneHtml() : "")
@@ -2523,6 +2627,20 @@ function schedaArticolo(x, K, fermo) {
 
   /* ⚖️ Unita' di misura (D-114): dopo una scelta i numeri cambiano dappertutto, quindi si ridisegna la
      pagina e la scheda si riapre sullo stesso articolo, coi prezzi nella nuova unita' */
+  const btnCe = K.inner.querySelector("[data-cest-apri]");
+  if (btnCe) btnCe.onclick = function () {
+    const coppie = [];
+    for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) coppie.push({ azione: "cestina", descrizione: d, fornitore: f, prodotto: x.nome, categoria: x.cat });
+    if (!coppie.length) return;
+    if (!confirm("Metti «" + x.nome + "» nel cestino?\n\nEsce da Articoli, prezzi e alert, anche per le fatture che arriveranno con la stessa descrizione. "
+      + "Per 30 giorni lo ripristini dal Cestino (in fondo ad Articoli, o in Setup); dopo resta escluso per sempre.")) return;
+    btnCe.disabled = true;
+    postPb({ cestino: coppie }).then(function (j) {
+      M.cestinoScritto(j.scritto);
+      K.chiudi();
+      window.MEDUZA_RENDER_TIENI();
+    }, function (err) { btnCe.disabled = false; btnCe.title = "⚠ non cestinato: " + (err && err.message ? err.message : "errore"); alert("Non cestinato: " + (err && err.message ? err.message : "errore")); });
+  };
   const btnUq = K.inner.querySelector("[data-uq-apri]"), boxUq = K.inner.querySelector("[data-uq]");
   if (btnUq && boxUq) btnUq.onclick = function () {
     boxUq.hidden = !boxUq.hidden;
@@ -3471,6 +3589,13 @@ function agganciaBench(card) {
     });
   });
 }
+/* il totale della macro che si sta disegnando (lo imposta V.referenze prima di ogni macro): ogni prodotto mostra la sua quota di spesa */
+let REF_MTOT = 0;
+function quotaMacroCella(x) {
+  if (!(REF_MTOT > 0) || !(x.tot > 0)) return "<span class='fl'>—</span>";
+  const q = x.tot / REF_MTOT * 100;
+  return "<span class='p sm' title='" + escA(num(q, 2) + "% degli acquisti della macro nel periodo") + "'>" + (q < 0.1 ? "<0,1" : num(q, 1)) + "%</span>";
+}
 function refTbl(refs, zc) {
   const B = window._MEDUZA_BASE;
   const R = M.range(0);
@@ -3514,6 +3639,7 @@ function refTbl(refs, zc) {
           + escA(x.k) + "'>🛒</button>" : ""),
         forn ? "<span class='p' style='font-size:13.5px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",
+        quotaMacroCella(x),
         baseInp,
       ],
     };
@@ -3522,7 +3648,7 @@ function refTbl(refs, zc) {
   return tbl([(msOn() ? "<input type='checkbox' class='ms-chk' data-sel-tutti aria-label='Seleziona tutti gli articoli di questa tabella'"
       + " title='Seleziona tutti gli articoli di questa tabella (quelli che si vedono)'> " : "")
     + "<button type='button' class='mt-ord' data-merc-ord aria-haspopup='true' title='Scegli l\u2019ordine: per spesa o alfabetico'>Articolo</button>",
-    "Fornitore", "Benchmark \u20ac"], rows);
+    "Fornitore", "% macro", "Benchmark \u20ac"], rows);
 }
 
 /* Aggancia il click sulle referenze [data-ref-k] nel container: apre il pannello

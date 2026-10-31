@@ -217,6 +217,8 @@ const TABS = [
   /* Sezioni in lavorazione: spostate alla fine */
   ["acquisti", "\uD83D\uDEA7 Acquisti \u2014 WIP", "s-acquisti"],
   ["costi", "\uD83D\uDEA7 Struttura costi \u2014 WIP", "s-costi"],
+  /* Setup (D-209): macro, categorie, gruppi, emoji, cestino e le scelte fatte a mano, tutto modificabile in un posto. Permesso dei benchmark. */
+  ["setup", "\u2699\uFE0F Setup", "s-setup"],
   /* Gestione accessi (D-072): la vede solo il livello 1. */
   ["accessi", "\uD83D\uDD11 Accessi", "s-accessi"],
 ];
@@ -234,7 +236,7 @@ const GRUPPI = [
   ["Cucina e magazzino", ["magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
-  ["Amministrazione", ["accessi"]],
+  ["Amministrazione", ["setup", "accessi"]],
 ];
 const WIP = { acquisti: 1, costi: 1 };
 /* La domanda a cui risponde ogni pagina: sta sotto il titolo, cosi' chi entra sa cosa guarda. */
@@ -260,10 +262,11 @@ const DOMANDA = {
   tracciabilita: "Registro HACCP della merce in arrivo.",
   promemoria: "I prezzi che hai annotato, prodotto per prodotto.",
   accessi: "Chi entra e cosa pu\u00f2 vedere.",
+  setup: "Modifica nomi, emoji, categorie, cestino e tutte le scelte fatte a mano: valgono anche per le fatture che arriveranno.",
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const permessoDi = k => k === "fornitori" ? "accessi" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
+const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
 const TABS_OK = TABS.filter(t => M.puo(permessoDi(t[0])));
 /* payload vuoto di boot.js per chi non ha i dati contabili: niente banda. Il selettore di
    periodo invece resta: e' lui che filtra le schede della Tracciabilita'. */

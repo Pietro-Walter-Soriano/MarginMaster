@@ -570,10 +570,28 @@ const MACRO_NC = (D.merceologia && D.merceologia.macro && D.merceologia.macro.no
 const EMO = (D.merceologia && D.merceologia.emoji) || {};
 /* L'emoji si chiede per NOME al dizionario che viaggia una volta nel payload.
    Non e' sulla riga: 59.000 righe x un'icona ripetuta sarebbero ~1 MB inutili. */
-const emoMacro = k => (EMO.macro || {})[k] || "";
-const emoCat = k => (EMO.categorie || {})[k] || "";
-const emoSub = k => (EMO.sottocategorie || {})[k] || "";
-const emoGrp = k => (EMO.gruppi || {})[k] || "";
+/* EMOJI SCELTE DAL CLIENTE (D-209): vincono su quelle del config. Su Neon (`voce_emoji`), righe [livello, voce, emoji]. */
+let _emoIdx = null;
+function emoScelta(liv, k) {
+  if (!_emoIdx) {
+    _emoIdx = new Map();
+    for (const e of (Array.isArray(window.EMOJI_DB) ? window.EMOJI_DB : [])) if (e && e[0] && e[1] && e[2]) _emoIdx.set(e[0] + "\u0000" + e[1], e[2]);
+  }
+  return _emoIdx.get(liv + "\u0000" + k) || "";
+}
+function emojiScritte(scritto) {
+  if (!Array.isArray(window.EMOJI_DB)) window.EMOJI_DB = [];
+  const db = window.EMOJI_DB;
+  for (const o of scritto || []) {
+    for (let i = db.length - 1; i >= 0; i--) if (db[i][0] === o.livello && db[i][1] === o.voce) db.splice(i, 1);
+    if (o.emoji) db.push([o.livello, o.voce, o.emoji]);
+  }
+  _emoIdx = null;
+}
+const emoMacro = k => emoScelta("macro", k) || (EMO.macro || {})[k] || "";
+const emoCat = k => emoScelta("categoria", k) || (EMO.categorie || {})[k] || "";
+const emoSub = k => emoScelta("sottocategoria", k) || (EMO.sottocategorie || {})[k] || "";
+const emoGrp = k => emoScelta("gruppo", k) || (EMO.gruppi || {})[k] || "";
 /* MACRO_MAN: la macro delle categorie create a mano (D-144), che il config non conosce */
 let MACRO_MAN = {};
 const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC
@@ -717,7 +735,8 @@ const umNorm = x => {
   let u = _umCache.get(x);
   if (u === undefined) {
     const s = String(x == null ? "" : x).trim().toUpperCase();
-    u = (!s || s === "N/D" || s === "ND") ? UM_ND : s;
+    /* «UNITA» scritta in fattura (senza accento) e' un pezzo: PZ (Walter, 31/10). «UNITÀ» con l'accento e' il pezzo singolo di D-139. */
+    u = (!s || s === "N/D" || s === "ND") ? UM_ND : s === "UNITA" ? "PZ" : s;
     _umCache.set(x, u);
   }
   return u;
@@ -1265,20 +1284,73 @@ function classeManuale(desc, forn) {
 }
 const _zonaNuova = (g, zAuto, gAuto) => g === gAuto ? zAuto
   : (ZONE_GRP[g] ? (ZONA_ALTRO[g] || ZONA_ND) : (vociGruppo(g).length ? SENZA_SOTT : null));
+/* CATEGORIE, SOTTOCATEGORIE E GRUPPI ELIMINATI (D-209). Non si cancella nessuna fattura: la voce eliminata e' una REGOLA di rinvio verso
+   la destinazione che ha scelto chi l'ha eliminata. Ogni prodotto che la classificazione (automatica o a mano) mette li' va nella
+   destinazione, anche per le fatture che arriveranno. Righe [livello, padre, voce, categoria, sottocategoria, gruppo|null, macro|null]
+   (`voce_eliminata`); `padre` = la categoria di una sottocategoria, la sottocategoria di un gruppo. Ripristinare = togliere la regola.
+   Il rinvio segue la catena (una destinazione puo' essere a sua volta eliminata) con un tetto: nessun giro a vuoto. */
+let _elIdx = null;
+const _ek2 = (liv, padre, voce) => liv + "\u0000" + (padre || "") + "\u0000" + voce;
+function elimMappa() {
+  if (!_elIdx) {
+    _elIdx = new Map();
+    for (const e of (Array.isArray(window.ELIMINATE_DB) ? window.ELIMINATE_DB : [])) {
+      if (!(e && e[0] && e[2] && e[3] && e[4])) continue;
+      _elIdx.set(_ek2(e[0], e[1], e[2]), { c: e[3], s: e[4], g: e[5] || null });
+      if (e[6] && !MACRO_MAPPA[e[3]]) MACRO_MAN[e[3]] = e[6];
+    }
+  }
+  return _elIdx;
+}
+/* dove manda una voce eliminata (o null se non e' eliminata): la sua categoria, sottocategoria e gruppo di arrivo */
+function rinvioDi(c, s, g) {
+  const idx = elimMappa();
+  if (!idx.size) return null;
+  let cur = { c, s, g: g == null ? null : g }, mosso = false;
+  for (let i = 0; i < 6; i++) {
+    const r = (cur.g != null && idx.get(_ek2("gruppo", cur.s, cur.g))) || idx.get(_ek2("sottocategoria", cur.c, cur.s)) || idx.get(_ek2("categoria", "", cur.c));
+    if (!r) break;
+    cur = { c: r.c, s: r.s, g: r.g }; mosso = true;
+  }
+  return mosso ? cur : null;
+}
+const eliminataVoce = (liv, padre, voce) => elimMappa().has(_ek2(liv, padre, voce));
+/* l'elenco per Setup: [{ livello, padre, voce, dest: { c, s, g } }] */
+function elimElenco() { return [...elimMappa().entries()].map(([k, d]) => { const p = k.split("\u0000"); return { livello: p[0], padre: p[1], voce: p[2], dest: d }; }); }
+function elimScritte(scritto) {
+  if (!Array.isArray(window.ELIMINATE_DB)) window.ELIMINATE_DB = [];
+  const db = window.ELIMINATE_DB;
+  for (const o of scritto || []) {
+    for (let i = db.length - 1; i >= 0; i--) if (db[i][0] === o.livello && (db[i][1] || "") === (o.padre || "") && db[i][2] === o.voce) db.splice(i, 1);
+    if (o.azione === "elimina" && o.dest) db.push([o.livello, o.padre || "", o.voce, o.dest.categoria, o.dest.sottocategoria, o.dest.gruppo || null, o.dest.macro || null]);
+  }
+  _elIdx = null;
+  applicaClassi();
+  applicaUnita();
+  _biVer++;
+}
 let _clsAny = false;             // qualche riga e' stata spostata: va rimessa a posto prima di rifare
 function applicaClassi() {
   _cmIdx = null;
+  _elIdx = null;
   _alberoC = null;
   const nMan = Array.isArray(window.CLASSI_MAN_DB) ? window.CLASSI_MAN_DB.length : 0;
-  /* nessuna scelta a mano e nessuna riga spostata: niente da fare (urChiave su 60.000 righe costa) */
-  if (!nMan && !_clsAny) { MACRO_MAN = {}; return; }
+  const nEl = Array.isArray(window.ELIMINATE_DB) ? window.ELIMINATE_DB.length : 0;
+  /* nessuna scelta a mano, nessuna voce eliminata e nessuna riga spostata: niente da fare (urChiave su 60.000 righe costa) */
+  if (!nMan && !nEl && !_clsAny) { MACRO_MAN = {}; return; }
   _clsAny = false;
+  /* la macro delle categorie nuove: prima quelle delle scelte a mano (costruiscono MACRO_MAN da zero), poi quelle delle regole */
+  classeManuale("", "");
+  elimMappa();
   for (const r of _RIGHE) {
     if (r.clsAuto !== undefined) {
       [r.categoria, r.sottocategoria, r.gruppo, r.zona] = r.clsAuto;
       r.clsAuto = undefined;
     }
-    const m = nMan ? classeManuale(r.descrizione || r.prodotto, r.fornitore) : null;
+    let m = nMan ? classeManuale(r.descrizione || r.prodotto, r.fornitore) : null;
+    /* la voce eliminata rinvia, sia la classe automatica sia quella scelta a mano */
+    const rv = nEl ? rinvioDi(m ? m.c : r.categoria, m ? m.s : r.sottocategoria, m ? m.g : r.gruppo) : null;
+    if (rv) m = rv;
     if (!m) continue;
     _clsAny = true;
     r.clsAuto = [r.categoria, r.sottocategoria, r.gruppo, r.zona];
@@ -1288,7 +1360,9 @@ function applicaClassi() {
   /* le serie del notturno («Tutte le variazioni»): stessa scelta, stessa chiave */
   for (const a of D.alert_prezzi || []) {
     if (a._cls0) { Object.assign(a, a._cls0); delete a._cls0; }
-    const m = nMan ? classeManuale(a.prodotto, a.fornitore) : null;
+    let m = nMan ? classeManuale(a.prodotto, a.fornitore) : null;
+    const rv = nEl ? rinvioDi(m ? m.c : a.categoria, m ? m.s : a.sottocategoria, m ? m.g : a.gruppo) : null;
+    if (rv) m = rv;
     if (!m) continue;
     a._cls0 = {};
     for (const f of ["categoria", "sottocategoria", "gruppo"]) if (f in a) a._cls0[f] = a[f];
@@ -1306,6 +1380,7 @@ function alberoClassi() {
   const A = new Map();
   const add = (c, s, g) => {
     if (!c || c === "Non classificato" || !s || NASCOSTE.has(c)) return;
+    if (eliminataVoce("categoria", "", c) || eliminataVoce("sottocategoria", c, s) || (g != null && g !== "" && eliminataVoce("gruppo", s, g))) return;
     let x = A.get(c);
     if (!x) A.set(c, x = { macro: macroDiCat(c), subs: new Map() });
     let y = x.subs.get(s);
@@ -1374,11 +1449,62 @@ function mascheraCategorie() {
 }
 mascheraCategorie();
 
+/* IL CESTINO DEI PRODOTTI (D-209). Un prodotto (descrizione + fornitore) cestinato esce da Articoli, prezzi, alert e totali del
+   cruscotto, anche per le fatture che arriveranno: stessa chiave di zone e unita'. Si ripristina entro 30 giorni dal Cestino di Setup;
+   dopo, resta escluso e non si vede piu'. Le righe delle fatture non si cancellano (documento fiscale, il Pi le riscrive ogni notte) e
+   la pagina Fatture non cambia. Come per le categorie nascoste si lavora sul posto, UNA volta: cestinare o ripristinare ricarica la
+   pagina. Righe `cestino` [descrizione, fornitore, prodotto|null, categoria|null, quando ISO]. */
+const CESTINO_GIORNI = 30;
+const cestinoVoci = () => (Array.isArray(window.CESTINO_DB) ? window.CESTINO_DB : []).filter(e => e && e[0] && e[1]).map(e => {
+  const rimasti = Math.ceil((new Date(e[4]).getTime() + CESTINO_GIORNI * 864e5 - Date.now()) / 864e5);
+  return { descrizione: e[0], fornitore: e[1], prodotto: e[2] || e[0], categoria: e[3] || null, quando: e[4], giorni: rimasti, scaduto: !(rimasti > 0) };
+});
+function escludiCestinati() {
+  const voci = cestinoVoci();
+  if (!voci.length) return;
+  const chiavi = new Set(voci.map(v => urChiave(v.descrizione, v.fornitore)));
+  const fuori = r => chiavi.has(urChiave(r.descrizione || r.prodotto, r.fornitore));
+  const tieni = (arr, ok) => { let j = 0; for (const x of arr) if (ok(x)) arr[j++] = x; arr.length = j; };
+  tieni(_RIGHE, r => !fuori(r));
+  for (const f of D.acquisti || []) {
+    const n = (f.righe || []).length;
+    if (!n) continue;
+    f.righe = f.righe.filter(r => !fuori(r));
+    if (f.righe.length !== n) f.totale = Math.round(sum(f.righe, r => r.totale || 0) * 100) / 100;
+    if (!f.righe.length) f._nascosta = true;
+  }
+  tieni(D.acquisti, f => !f._nascosta);
+  tieni(_FATT, f => !f._nascosta);
+  if (Array.isArray(D.alert_prezzi)) D.alert_prezzi = D.alert_prezzi.filter(a => !chiavi.has(urChiave(a.prodotto, a.fornitore)));
+  _alberoC = null;
+}
+escludiCestinati();
+/* Dopo un salvataggio: `scritto` = [azione, descrizione, fornitore, prodotto|null, categoria|null, quando|null]. Cestinare toglie le righe
+   subito; ripristinare no (le righe non ci sono piu' in memoria): serve ricaricare la pagina, e lo dice il valore restituito. */
+function cestinoScritto(scritto) {
+  if (!Array.isArray(window.CESTINO_DB)) window.CESTINO_DB = [];
+  const db = window.CESTINO_DB;
+  let ricarica = false;
+  for (const e of scritto || []) {
+    const k = urChiave(e[1], e[2]);
+    for (let i = db.length - 1; i >= 0; i--) if (urChiave(db[i][0], db[i][1]) === k) db.splice(i, 1);
+    if (e[0] === "cestina") db.push([e[1], e[2], e[3] || null, e[4] || null, e[5]]); else ricarica = true;
+  }
+  escludiCestinati();
+  _biVer++;
+  return ricarica;
+}
+/* Ricarica la pagina tornando alla stessa scheda e allo stesso periodo (lo stesso meccanismo del cambio di locale, views2.js) */
+function ricaricaVista() {
+  try { sessionStorage.setItem("mdz-vista-locale", JSON.stringify(window.MEDUZA_STATO_VISTA ? window.MEDUZA_STATO_VISTA() : {})); } catch (e) { /* senza memoria si riparte dalla prima scheda */ }
+  location.reload();
+}
+
 /* Le categorie che esistono, con la loro macro, per il pannello Accessi (D-167): quelle del config, le scelte a mano e
    quelle delle fatture. «Non classificato» no: e' lavoro da fare, non una categoria da mostrare o nascondere. */
 function categorieElenco() {
   const m = new Map();
-  for (const c of Object.keys(MACRO_MAPPA)) m.set(c, MACRO_MAPPA[c]);
+  for (const c of Object.keys(MACRO_MAPPA)) if (!eliminataVoce("categoria", "", c)) m.set(c, MACRO_MAPPA[c]);
   for (const x of alberoClassi()) m.set(x.c, x.macro);
   for (const r of _RIGHE) if (r.categoria && r.categoria !== "Non classificato" && !m.has(r.categoria)) m.set(r.categoria, macroDiCat(r.categoria));
   const ord = new Map(MACRO_ORDINE.map((x, i) => [x, i]));
@@ -1574,20 +1700,10 @@ function senzaUnitaDi(righe, tutte) {
   }
   return [...m.values()].sort((a, b) => (a.unita != null) - (b.unita != null) || b.tot - a.tot);
 }
-/* Le unita' che la tendina offre: le cinque di tutti i giorni e poi quelle che le fatture usano
-   gia', per numero di righe. Mai un testo libero: «Kg» e «KG.» sarebbero due unita' diverse. */
-const UNITA_BASE = ["KG", "LT", "PZ", "NR", "CT"];
-let _umScelte = null;
-function unitaScelte() {
-  if (_umScelte) return _umScelte;
-  const c = new Map();
-  for (const r of _RIGHE) {
-    if (r.umFatt !== undefined) continue;
-    const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);   // quella della fattura, non il KG del peso
-    if (/^[A-Z]{1,6}$/.test(u) && UNITA_BASE.indexOf(u) < 0) c.set(u, (c.get(u) || 0) + 1);
-  }
-  return (_umScelte = UNITA_BASE.concat([...c.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0])));
-}
+/* Le unita' che la tendina offre: SOLO quelle standard del food cost (kg, lt, pz: Walter, 31/10), piu' «✍️ Altra…» che la vista aggiunge
+   per scriverne una a mano. Mai un testo libero senza regole: «Kg» e «KG.» sarebbero due unita' diverse (la vista le porta in maiuscolo). */
+const UNITA_BASE = ["KG", "LT", "PZ"];
+function unitaScelte() { return UNITA_BASE.slice(); }
 /* Quantita' per unita' di misura, la piu' grande per prima, "(non indicata)" in fondo. Un
    elenco e non un numero: sommare KG e CT darebbe una cifra che non e' niente. */
 function qtaDi(qum) {
@@ -2164,7 +2280,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, elimScritte, elimElenco, eliminataVoce, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,

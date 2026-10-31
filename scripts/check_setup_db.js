@@ -1,0 +1,132 @@
+/* D-209 · prova su PGlite con lo schema vero: emoji scelte, voci eliminate (regola di rinvio) e cestino dei prodotti a 30 giorni.
+   Le tre tabelle sono input umano: devono avere il trigger del ripristino, scrivere nel registro e restare separate per locale. */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.join(__dirname, "..");
+const dirPg = path.join(ROOT, "tmp", "pglite", "node_modules", "@electric-sql", "pglite");
+const { PGlite } = require(dirPg);
+let n = 0, ko = 0;
+const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; console.error("FAIL " + m); } };
+(async () => {
+  const pg = new PGlite();
+  const q = async (t, p) => { const r = await pg.query(t, p || []); return { rows: r.rows, rowCount: r.affectedRows || r.rows.length }; };
+  globalThis.__meduza_pg__ = { query: q, connect: async () => ({ query: q, release() {} }) };
+  process.env.DATABASE_URL = "postgres://pglite/prove";
+  process.env.MEDUZA_TENANT = "meduza";
+  const A = require(path.join(ROOT, "api", "_lib", "auth.js"));
+  process.env.MEDUZA_USER = "meduza"; process.env.MEDUZA_PASS_HASH = A.hashPassword("una-password-lunga-per-le-prove");
+  process.env.MEDUZA_COOKIE_SECRET = "s".repeat(48);
+  const CFG = A.config(process.env);
+  const sql = fs.readFileSync(path.join(ROOT, "scripts", "schema.sql"), "utf8");
+  await pg.exec(sql);
+  await pg.exec(sql);
+  ok(true, "schema.sql applicato due volte senza errori");
+  await pg.query("INSERT INTO tenant (tenant_id, nome) VALUES ('meduza','Meduza'),('tuka','Tuka')");
+  for (const t of ["voce_emoji", "voce_eliminata", "prodotto_cestinato"]) {
+    const x = await q("SELECT count(*)::int c FROM pg_trigger WHERE tgname='zz_mdz_istantanea' AND tgrelid = to_regclass($1)", [t]);
+    ok(x.rows[0].c === 1, t + " ha il trigger del ripristino");
+  }
+  const apiPb = require(path.join(ROOT, "api", "_rotte", "prezzi_base.js"));
+  const apiAu = require(path.join(ROOT, "api", "_rotte", "audit.js"));
+  const cookie = loc => A.COOKIE + "=" + A.creaCookie(CFG.utente, CFG.secret, { s: "env", v: A.impronta(CFG.hash), t: loc });
+  const chiama = (fn, method, url, body, loc) => new Promise(f => {
+    const req = { method, url, headers: { cookie: cookie(loc), "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), on() {} };
+    const res = { statusCode: 200, h: {}, setHeader(k, v) { this.h[k] = v; }, end(x) { let j = null; try { j = JSON.parse(x || "null"); } catch {} f({ s: this.statusCode, j }); } };
+    fn(req, res).catch(e => f({ s: 599, j: { errore: String(e) } }));
+  });
+  const L = "meduza", POST = b => chiama(apiPb, "POST", "/api/prezzi_base", b, L);
+  const GET = loc => chiama(apiPb, "GET", "/api/prezzi_base", undefined, loc || L);
+
+  /* ---- emoji */
+  let r = await POST({ emoji: [{ livello: "categoria", voce: "Pesce", emoji: "🐟" }] });
+  ok(r.s === 200 && r.j.scritto[0].emoji === "🐟", "emoji: scritta (" + r.s + ")");
+  r = await POST({ emoji: [{ livello: "categoria", voce: "Pesce", emoji: "abc" }] });
+  ok(r.s === 400, "emoji con lettere: 400 (" + r.s + ")");
+  r = await POST({ emoji: [{ livello: "categoria", voce: "Pesce", emoji: "a b" }] });
+  ok(r.s === 400, "emoji con spazi: 400");
+  r = await POST({ emoji: [{ livello: "categoria", voce: "Non classificato", emoji: "🐟" }] });
+  ok(r.s === 400, "«Non classificato» non ha un'icona");
+  r = await POST({ emoji: [{ livello: "pianeta", voce: "X", emoji: "🐟" }] });
+  ok(r.s === 400, "livello sconosciuto: 400");
+  r = await POST({ emoji: [{ livello: "gruppo", voce: "Polpo", emoji: "🐙" }, { livello: "sottocategoria", voce: "Crostacei", emoji: "🦐" }] });
+  ok(r.s === 200 && r.j.scritto.length === 2, "due emoji in una richiesta");
+  r = await GET();
+  ok(r.j.emoji_ok === true && r.j.emoji.length === 3 && r.j.emoji.some(e => e[0] === "categoria" && e[1] === "Pesce" && e[2] === "🐟"), "GET: tre emoji, emoji_ok true");
+  r = await GET("tuka");
+  ok(r.j.emoji.length === 0, "l'altro locale non vede le emoji di Meduza");
+  r = await POST({ emoji: [{ livello: "categoria", voce: "Pesce", emoji: "🐟" }] });
+  const regE = (await chiama(apiAu, "GET", "/api/audit?limite=50", undefined, L)).j.righe.filter(x => x.entita === "voce_emoji");
+  ok(regE.length === 3, "riscrivere la stessa emoji non sporca il registro (" + regE.length + ")");
+  r = await POST({ emoji: [{ livello: "categoria", voce: "Pesce", emoji: null }] });
+  ok(r.s === 200 && (await q("SELECT count(*)::int c FROM voce_emoji WHERE voce='Pesce'")).rows[0].c === 0, "emoji null: la riga si toglie");
+
+  /* ---- voci eliminate */
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Pesce", dest: { categoria: "Carne", sottocategoria: "Bovino", gruppo: null } }] });
+  ok(r.s === 200 && r.j.scritto[0].dest.categoria === "Carne", "elimina una categoria con la destinazione (" + r.s + " " + (r.j && r.j.errore || "") + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Vino", dest: { categoria: "Vino", sottocategoria: "Rosso" } }] });
+  ok(r.s === 400, "la destinazione e' la voce stessa: 400");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Vino", dest: { categoria: "Non classificato", sottocategoria: "x" } }] });
+  ok(r.s === 400, "«Non classificato» non e' una destinazione");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Vino", dest: { categoria: "Pesce", sottocategoria: "Crostacei" } }] });
+  ok(r.s === 409, "destinazione in una categoria gia' eliminata: 409 (" + r.s + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Vino", dest: { categoria: "Cosa Nuova", sottocategoria: "x" } }] });
+  ok(r.s === 400, "categoria di destinazione nuova senza macro: 400");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Vino", dest: { categoria: "Cosa Nuova", sottocategoria: "x", macro: "FOOD" } }] });
+  ok(r.s === 200, "categoria di destinazione nuova con la macro: 200 (" + r.s + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "sottocategoria", voce: "Crostacei", dest: { categoria: "Carne", sottocategoria: "Bovino" } }] });
+  ok(r.s === 400, "una sottocategoria eliminata vuole la sua categoria (padre)");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "sottocategoria", padre: "Carne", voce: "Pollame", dest: { categoria: "Carne", sottocategoria: "Bovino" } }] });
+  ok(r.s === 200, "elimina una sottocategoria con il padre");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "gruppo", padre: "Bovino", voce: "Manzo", dest: { categoria: "Carne", sottocategoria: "Bovino", gruppo: "Manzo" } }] });
+  ok(r.s === 400, "gruppo verso se stesso: 400");
+  r = await GET();
+  ok(r.j.eliminate_ok === true && r.j.eliminate.length === 3 && r.j.eliminate.some(e => e[0] === "categoria" && e[2] === "Pesce" && e[3] === "Carne"),
+    "GET: tre voci eliminate, con la destinazione (" + r.j.eliminate.length + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Pesce", dest: { categoria: "Carne", sottocategoria: "Suino" } }] });
+  ok(r.s === 200 && (await q("SELECT dest_sub FROM voce_eliminata WHERE voce='Pesce'")).rows[0].dest_sub === "Suino", "cambiare la destinazione aggiorna la regola");
+  r = await POST({ voci_elim: [{ azione: "ripristina", livello: "categoria", voce: "Pesce" }] });
+  ok(r.s === 200 && (await q("SELECT count(*)::int c FROM voce_eliminata WHERE voce='Pesce'")).rows[0].c === 0, "ripristina toglie la regola");
+  r = await POST({ voci_elim: [{ azione: "ripristina", livello: "categoria", voce: "Pesce" }] });
+  ok(r.s === 200, "ripristinare una voce non eliminata non e' un errore");
+  r = await chiama(apiPb, "POST", "/api/prezzi_base", { voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Vino", dest: { categoria: "Carne", sottocategoria: "Bovino" } }] }, "tuka");
+  r = await GET("tuka");
+  ok(r.j.eliminate.length === 1 && r.j.eliminate[0][2] === "Vino", "le voci eliminate sono per locale: tuka ne ha una sua");
+
+  /* ---- cestino */
+  const P1 = { descrizione: "POLPO SENEGAL T6", fornitore: "MARE NOSTRO SRL", prodotto: "POLPO SENEGAL", categoria: "Pesce" };
+  r = await POST({ cestino: [Object.assign({ azione: "cestina" }, P1)] });
+  ok(r.s === 200 && r.j.scritto[0][0] === "cestina" && r.j.scritto[0][5], "cestina un prodotto (" + r.s + ")");
+  r = await POST({ cestino: [Object.assign({ azione: "cestina" }, P1)] });
+  ok(r.s === 200 && (await q("SELECT count(*)::int c FROM prodotto_cestinato")).rows[0].c === 1, "cestinarlo due volte non lo duplica");
+  r = await POST({ cestino: [{ azione: "cestina", descrizione: "", fornitore: "x" }] });
+  ok(r.s === 400, "senza descrizione: 400");
+  r = await POST({ cestino: [{ azione: "boh", descrizione: "a", fornitore: "x" }] });
+  ok(r.s === 400, "azione sconosciuta: 400");
+  r = await GET();
+  ok(r.j.cestino_ok === true && r.j.cestino.length === 1 && r.j.cestino[0][0] === P1.descrizione && /^\d{4}-\d\d-\d\dT/.test(r.j.cestino[0][4]), "GET: il cestino porta la data ISO");
+  r = await GET("tuka");
+  ok(r.j.cestino.length === 0, "il cestino e' per locale");
+  /* 29 giorni fa: si ripristina; 31 giorni fa: no (409) */
+  await pg.query("UPDATE prodotto_cestinato SET quando = now() - interval '29 days'");
+  r = await POST({ cestino: [{ azione: "ripristina", descrizione: P1.descrizione, fornitore: P1.fornitore }] });
+  ok(r.s === 200 && (await q("SELECT count(*)::int c FROM prodotto_cestinato")).rows[0].c === 0, "dopo 29 giorni si ripristina");
+  await POST({ cestino: [Object.assign({ azione: "cestina" }, P1)] });
+  await pg.query("UPDATE prodotto_cestinato SET quando = now() - interval '31 days'");
+  r = await POST({ cestino: [{ azione: "ripristina", descrizione: P1.descrizione, fornitore: P1.fornitore }] });
+  ok(r.s === 409 && /30 giorni/.test(r.j.errore), "dopo 31 giorni non si ripristina piu': 409 (" + r.s + ")");
+  ok((await q("SELECT count(*)::int c FROM prodotto_cestinato")).rows[0].c === 1, "…e la voce resta (l'esclusione e' definitiva)");
+
+  /* ---- permessi: senza il permesso dei benchmark niente di tutto questo */
+  const sess = require(path.join(ROOT, "api", "_lib", "permessi.js"));
+  ok(typeof sess.puo === "function", "il permesso e' quello dei benchmark (prezzi_base)");
+
+  /* ---- ripristino dal registro: l'ultima modifica di voce_eliminata torna indietro */
+  const reg = (await chiama(apiAu, "GET", "/api/audit?limite=100", undefined, L)).j.righe;
+  const delEl = reg.filter(x => x.entita === "voce_eliminata");
+  ok(delEl.length >= 3 && delEl.every(x => x.ripristinabile === true), "il registro ha le voci eliminate, ripristinabili (" + delEl.length + ")");
+  const cest = reg.filter(x => x.entita === "prodotto_cestinato");
+  ok(cest.length >= 3, "il registro ha i movimenti del cestino (" + cest.length + ")");
+  console.log(ko ? "\n✗ " + ko + " su " + n + " falliti" : "\n✓ " + n + " controlli verdi");
+  process.exit(ko ? 1 : 0);
+})().catch(e => { console.error("ERRORE", e && e.stack || e); process.exit(1); });

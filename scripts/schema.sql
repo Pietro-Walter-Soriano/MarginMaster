@@ -256,6 +256,51 @@ CREATE TABLE IF NOT EXISTS nome_voce (
   UNIQUE (tenant_id, livello, padre, nome)
 );
 
+-- EMOJI SCELTE DAL CLIENTE (D-209): l'icona di una macro, categoria, sottocategoria o gruppo, scelta quando la voce si crea (o dopo, da Setup).
+-- Vince su quella del config. Si cerca per NOME (come il dizionario del config): `padre` resta vuoto. Input umano, non una cache.
+CREATE TABLE IF NOT EXISTS voce_emoji (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  livello   text        NOT NULL CHECK (livello IN ('macro','categoria','sottocategoria','gruppo')),
+  padre     text        NOT NULL DEFAULT '',
+  voce      text        NOT NULL,
+  emoji     text        NOT NULL,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, livello, padre, voce)
+);
+
+-- CATEGORIE, SOTTOCATEGORIE E GRUPPI ELIMINATI (D-209): non si cancella niente dalle fatture. La voce eliminata diventa una REGOLA di
+-- rinvio: ogni prodotto che la classificazione (automatica o a mano) mette li' va nella destinazione scelta, anche per le fatture che
+-- arriveranno. Ripristinare = togliere la regola. `padre` = la categoria, solo per una sottocategoria; '' per gli altri.
+CREATE TABLE IF NOT EXISTS voce_eliminata (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  livello    text        NOT NULL CHECK (livello IN ('categoria','sottocategoria','gruppo')),
+  padre      text        NOT NULL DEFAULT '',
+  voce       text        NOT NULL,
+  dest_cat   text        NOT NULL,
+  dest_sub   text        NOT NULL,
+  dest_grp   text,
+  dest_macro text,
+  chi        text,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, livello, padre, voce)
+);
+
+-- CESTINO DEI PRODOTTI (D-209): un prodotto (descrizione + fornitore, come zone e unita') cestinato esce da Articoli, prezzi, alert e
+-- preventivi, anche per le fatture che arriveranno con la stessa descrizione. Per 30 giorni si ripristina dal Cestino di Articoli; dopo,
+-- la voce non e' piu' ripristinabile e non si vede piu' (l'esclusione resta). Le righe delle fatture NON si cancellano: sono il documento
+-- fiscale e il Pi le riscrive a ogni sync, quindi toglierle da qui tornerebbero la notte dopo e i totali non combacerebbero con l'XML.
+CREATE TABLE IF NOT EXISTS prodotto_cestinato (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  prodotto    text,
+  categoria   text,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore)
+);
+
 -- CLASSIFICAZIONE SCELTA A MANO (D-144): un prodotto spostato dalla sua scheda in un'altra
 -- categoria › sottocategoria › gruppo, anche nuovi. NON E' UNA CACHE: e' la scelta del cliente,
 -- non si rigenera dagli XML e vince sulla classificazione automatica. Una riga per (descrizione,
@@ -1077,7 +1122,7 @@ DECLARE
   t record;
 BEGIN
   FOR t IN SELECT * FROM (VALUES
-    ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('classe_manuale', ''),
+    ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
     ('unita_manuale', ''), ('peso_manuale', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
