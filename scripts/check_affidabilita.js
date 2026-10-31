@@ -10,6 +10,14 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
 const R = (f, prod, d, p, t) => ({ fornitore: f, prodotto: prod, unita: "KG", data: d, p, t: t == null ? p * 10 : t });
 const giorni = (f, prod, prezzi, t) => prezzi.map((p, i) => R(f, prod, "2026-0" + (1 + i) + "-10", p, t));
 
+/* ---- D-212 · le voci che non sono merce non fanno rincari */
+ok(!A.eMerce("CAUZIONI") && !A.eMerce("ADDEBITO CAUZIONI") && !A.eMerce("Diritti amministrativi di procedura") && !A.eMerce("MANODOPERA")
+  && !A.eMerce("S.I.A.E. abbonamento") && !A.eMerce("TRASPORTO") && A.eMerce("MOZZARELLA FIOR DI LATTE 1KG") && A.eMerce("POLPO SENEGAL") && A.eMerce(""),
+  "cauzioni, diritti, manodopera, SIAE e trasporti non sono merce; mozzarella e polpo si");
+ok(A.serie([R("F", "CAUZIONI", "2026-01-10", 2.5), R("F", "CAUZIONI", "2026-02-10", 62.5), R("F", "CAUZIONI", "2026-03-10", 2.5)]).length === 0,
+  "una serie di cauzioni (2,5 → 62,5 → 2,5) non entra: niente rincari del 2.400%");
+ok(A.serie(giorni("F", "MOZZARELLA", [10, 11, 12.1, 12.1])).length === 1, "…mentre la mozzarella sì");
+
 /* ---- i passaggi */
 let s = A.serie(giorni("F", "X", [10, 10, 10, 10]))[0];
 ok(s.acquisti === 4 && s.passaggi === 3 && s.rincari === 0 && s.ribassi === 0 && s.fermi === 3, "prezzo sempre uguale: 3 passaggi, nessun cambio");

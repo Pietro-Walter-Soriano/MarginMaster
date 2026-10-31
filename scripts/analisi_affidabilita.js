@@ -143,6 +143,13 @@ const isto = (a, lim) => lim.map((l, i) => ({ da: i ? lim[i - 1] : -Infinity, a:
   for (const x of passi.slice(0, 15)) console.log("   +" + r1(x.pc) + "%  " + x.f.slice(0, 26) + " · " + String(x.pr).slice(0, 38) + " [" + x.u + "]  " + x.d0 + " " + r1(x.p0) + " → " + x.d1 + " " + r1(x.p1));
   const grandi = new Set(passi.filter(x => x.pc > 50).map(x => x.f + "\u0000" + x.pr + "\u0000" + (x.u || "")));
   const senzaGrandi = AF.perFornitore(righe.filter(r => !grandi.has(r.fornitore + "\u0000" + r.prodotto + "\u0000" + (r.unita || "")))).filter(f => f.score != null);
+  console.log("   (le voci che non sono merce — cauzioni, diritti, manodopera, servizi, trasporti — sono GIA' escluse da D-212: quello che resta qui e' merce)");
   console.log("   escludendo le serie con un rincaro oltre il 50%: " + senzaGrandi.length + " fornitori con punteggio (contro " + conScore.length + "); punteggio mediano " + mediana(senzaGrandi.map(f => f.score)) + " (contro " + mediana(sc) + ")");
+  /* 9. cosa esclude la regola D-212: va letto, perche' una merce vera esclusa per sbaglio sparirebbe dal punteggio */
+  const esclusi = new Map();
+  for (const r of righe) if (!AF.eMerce(r.prodotto)) { const k = r.fornitore + " · " + r.prodotto; const e = esclusi.get(k) || { n: 0, t: 0 }; e.n++; e.t += r.t; esclusi.set(k, e); }
+  const elEsc = [...esclusi.entries()].sort((a, b) => b[1].t - a[1].t);
+  console.log("\n9) VOCI ESCLUSE perche' non sono merce (D-212): " + elEsc.length + " (" + r1(elEsc.reduce((s, x) => s + x[1].t, 0) / righe.reduce((s, r) => s + r.t, 0) * 100) + "% della spesa). Le prime 25 per spesa:");
+  for (const [k, v] of elEsc.slice(0, 25)) console.log("   " + k.slice(0, 80) + "  (" + v.n + " righe, " + r1(v.t) + " €)");
   console.log("\nFatto. Nessuna cifra e' stata scritta sul database.");
 })().catch(e => { console.error("ERRORE", e && e.message || e); process.exit(1); });

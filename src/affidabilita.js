@@ -33,6 +33,12 @@
   const PESO_FREQ = 60, PESO_ENTITA = 40, RINCARO_PIENO = 20;
   const BANDE = [[80, "stabile"], [55, "da tenere d'occhio"], [-1, "sale spesso"]];
 
+  /* VOCI CHE NON SONO UN PREZZO DI MERCE (D-212). Cauzioni, vuoti a rendere, diritti SIAE, manodopera, servizi e trasporti sono importi che
+     cambiano a ogni fattura senza che il fornitore abbia «rincarato» niente: letti come serie di prezzi davano rincari del 400-2.400% (cauzioni
+     da 2,50 a 62,50 €) e punteggi bassi ingiusti. Misurato sui dati veri il 31/10: tolte, la mediana di Meduza passa da 83 a 95. Si riconoscono
+     dalla descrizione, qui, cosi' la pagina Fornitori e l'analisi usano la stessa regola. */
+  const NON_MERCE = /cauzion|vuot[oi] a rendere|addebito vuoti|diritti|\bs[. ]?i[. ]?a[. ]?e\b|manodopera|\bservizi?o?\b|\btrasport|spese (di )?(spedizione|incasso|bollo)|\bcommission|\bcanone\b|abbonament|\binteressi\b|\barrotondament/i;
+  const eMerce = desc => !NON_MERCE.test(String(desc == null ? "" : desc));
   const r1 = v => Math.round(v * 10) / 10;
   const banda = s => (s == null ? "dati insufficienti" : BANDE.find(b => s >= b[0])[1]);
 
@@ -59,7 +65,7 @@
   function serie(righe) {
     const S = new Map();
     for (const r of righe) {
-      if (!(r.p > 0) || !r.fornitore || !r.data) continue;
+      if (!(r.p > 0) || !r.fornitore || !r.data || !eMerce(r.prodotto)) continue;
       const k = r.fornitore + "\u0000" + r.prodotto + "\u0000" + (r.unita || "");
       let s = S.get(k);
       if (!s) S.set(k, s = { fornitore: r.fornitore, prodotto: r.prodotto, unita: r.unita || "", punti: [], tot: 0 });
@@ -113,6 +119,6 @@
     })).filter(s => s.cambi > 0 && (!soloRincari || s.rincari > 0))
       .sort((a, b) => b.cambi - a.cambi || b.rincaroMedio - a.rincaroMedio || b.tot - a.tot);
   }
-  return { TOL_PCT, MIN_ACQUISTI, MIN_SERIE, MIN_PASSAGGI, PESO_FREQ, PESO_ENTITA, RINCARO_PIENO, BANDE, banda,
+  return { NON_MERCE, eMerce, TOL_PCT, MIN_ACQUISTI, MIN_SERIE, MIN_PASSAGGI, PESO_FREQ, PESO_ENTITA, RINCARO_PIENO, BANDE, banda,
     prezziGiorno, passaggi, serie, score, perFornitore, prodottiInstabili };
 });
