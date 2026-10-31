@@ -92,17 +92,20 @@
     const v = serieFornitore.filter(s => s.valutabile && s.passaggi > 0);
     const pas = v.reduce((a, s) => a + s.passaggi, 0);
     if (v.length < MIN_SERIE || pas < MIN_PASSAGGI) return { score: null, banda: banda(null), serie: v.length, passaggi: pas };
-    let pesoTot = 0, freq = 0, ent = 0, nRinc = 0;
+    let pesoTot = 0, freq = 0, ent = 0, nRinc = 0, nSaliti = 0;
     for (const s of v) {
       const w = Math.max(s.tot, 0.01);
       pesoTot += w;
       freq += w * (s.rincari / s.passaggi);
       ent += w * s.rincaroMedio;
       nRinc += s.rincari;
+      if (s.rincari > 0) nSaliti++;
     }
     const f = freq / pesoTot, e = ent / pesoTot;
     const sc = Math.max(0, Math.min(100, 100 - PESO_FREQ * f - PESO_ENTITA * Math.min(1, e / RINCARO_PIENO)));
-    return { score: Math.round(sc), banda: banda(sc), serie: v.length, passaggi: pas, rincari: nRinc,
+    /* `saliti` = su quanti dei prodotti valutati il prezzo e' salito almeno una volta: dice se il fornitore rincara in generale (tanti
+       prodotti) o su un solo prodotto, cosa che il punteggio da solo non distingue. Non entra nel punteggio. */
+    return { score: Math.round(sc), banda: banda(sc), serie: v.length, saliti: nSaliti, passaggi: pas, rincari: nRinc,
       frequenza: r1(f * 100), rincaroMedio: r1(e) };
   }
   /* tutti i fornitori: [{ fornitore, ...score, spesa, serie: [...] }], dal più basso (i più preoccupanti prima); i senza score in coda */

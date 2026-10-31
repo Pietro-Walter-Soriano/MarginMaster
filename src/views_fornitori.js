@@ -116,7 +116,9 @@ function righeAff() {
     const k = chiaveForn(r.fornitore);
     if (!k) continue;
     if (!nomi.has(k)) nomi.set(k, r.fornitore);
-    out.push({ fornitore: nomi.get(k), prodotto: r.descrizione || r.prodotto, unita: M.umNorm(r.unita), data: r.data, p, t: Number(r.totale) || 0 });
+    /* il nome SENZA lotto ne' progressivo (D-208, `prodotto` della riga): la stessa merce con un lotto diverso a ogni fattura e' una serie sola,
+       come nell'analisi sui dati veri. La descrizione grezza la spezzerebbe in tante serie da un acquisto. */
+    out.push({ fornitore: nomi.get(k), prodotto: r.prodotto || r.descrizione, unita: M.umNorm(r.unita), data: r.data, p, t: Number(r.totale) || 0 });
   }
   return { righe: out, da: w.from, a: w.to };
 }
@@ -146,7 +148,7 @@ function affRisultati() {
     + fv.slice(0, U.affMostra).map(f => "<tr><td data-lab='Fornitore'><b>" + esc(f.fornitore) + "</b></td>"
       + "<td data-lab='Punteggio'>" + (f.score == null ? "<span class='fl'>—</span>" : "<b>" + f.score + "</b><span class='p sm'> / 100</span>") + "</td>"
       + "<td data-lab='Giudizio'><span class='pill " + (COL_BANDA[f.banda] || "m") + "'>" + esc(f.banda) + "</span></td>"
-      + "<td data-lab='Rincari'>" + (f.score == null ? "<span class='fl'>" + numIT(f.serie, 0) + " prodotti valutabili</span>" : numIT(f.frequenza, 1) + "% dei passaggi <span class='p sm'>(" + numIT(f.rincari, 0) + " su " + numIT(f.passaggi, 0) + ")</span>") + "</td>"
+      + "<td data-lab='Rincari'>" + (f.score == null ? "<span class='fl'>" + numIT(f.serie, 0) + " prodotti valutabili</span>" : numIT(f.frequenza, 1) + "% dei passaggi <span class='p sm'>(" + numIT(f.rincari, 0) + " su " + numIT(f.passaggi, 0) + "), saliti " + numIT(f.saliti, 0) + " prodotti su " + numIT(f.serie, 0) + "</span>") + "</td>"
       + "<td data-lab='Rincaro medio'>" + (f.score == null ? "—" : pcS(f.rincaroMedio)) + "</td><td data-lab='Spesa'>" + eur0(f.spesa) + "</td></tr>").join("")
     + (fv.length ? "" : "<tr><td colspan='6' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
     + (fv.length > U.affMostra ? "<button type='button' class='btn pv-mini ft-altre' data-fo='aff-altri'>Mostra altri " + numIT(Math.min(15, fv.length - U.affMostra), 0) + " (ne restano " + numIT(fv.length - U.affMostra, 0) + ")</button>" : "");
@@ -169,7 +171,7 @@ function affCorpo() {
     + "Il <b>punteggio</b> va da 0 a 100 e parte da 100: scende quanto più spesso il fornitore rincara un prodotto fra un acquisto e il successivo (peso 60) e di quanto rincara in media "
     + "(peso 40, pieno a +20%), contando di più i prodotti su cui spendi di più. Un cambio sotto l’1% è arrotondamento di fattura e non conta; i ribassi non alzano il punteggio. "
     + "Servono almeno 3 prodotti con 3 acquisti ciascuno nel periodo: con un periodo corto molti fornitori restano senza cifra, allarga il periodo. "
-    + "Le soglie (da 80 stabile, 55-79 da tenere d’occhio, sotto 55 sale spesso) sono un’ipotesi da tarare.</div>"
+    + "Cauzioni, diritti, manodopera, servizi, trasporti e canoni non sono merce e non contano. Le fasce (da 80 stabile, 55-79 da tenere d’occhio, sotto 55 sale spesso) sono soglie fisse, uguali per tutti e in ogni periodo.</div>"
     + "<div class='ft-barra'><input type='search' id='fo-aff-q' placeholder='Cerca fornitore o prodotto…' autocomplete='off' value='" + escA(S.ui.affCerca) + "'></div>"
     + "<div id='fo-aff-r'>" + affRisultati() + "</div>";
 }

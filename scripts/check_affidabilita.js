@@ -18,6 +18,14 @@ ok(A.serie([R("F", "CAUZIONI", "2026-01-10", 2.5), R("F", "CAUZIONI", "2026-02-1
   "una serie di cauzioni (2,5 → 62,5 → 2,5) non entra: niente rincari del 2.400%");
 ok(A.serie(giorni("F", "MOZZARELLA", [10, 11, 12.1, 12.1])).length === 1, "…mentre la mozzarella sì");
 
+/* ---- D-213 · su quanti prodotti sale: rincaro generale o su un solo prodotto */
+{
+  const a = [].concat(giorni("F", "A", [10, 11, 12.1, 13.3]), giorni("F", "B", [10, 11, 12.1, 13.3]), giorni("F", "C", [10, 10, 10, 10]));
+  const b = [].concat(giorni("G", "A", [10, 11, 12.1, 13.3]), giorni("G", "B", [10, 10, 10, 10]), giorni("G", "C", [10, 10, 10, 10]));
+  const sa = A.score(A.serie(a)), sb = A.score(A.serie(b));
+  ok(sa.serie === 3 && sa.saliti === 2 && sb.serie === 3 && sb.saliti === 1, "il punteggio dice su quanti prodotti e' salito: 2 su 3 contro 1 su 3 (" + sa.saliti + "/" + sa.serie + ", " + sb.saliti + "/" + sb.serie + ")");
+}
+
 /* ---- i passaggi */
 let s = A.serie(giorni("F", "X", [10, 10, 10, 10]))[0];
 ok(s.acquisti === 4 && s.passaggi === 3 && s.rincari === 0 && s.ribassi === 0 && s.fermi === 3, "prezzo sempre uguale: 3 passaggi, nessun cambio");
