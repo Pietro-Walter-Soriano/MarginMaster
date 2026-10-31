@@ -552,9 +552,8 @@ function render() {
   document.querySelectorAll("#nav button[data-t]:not([disabled])").forEach(b =>
     b.onclick = () => {
       NAV_APERTO = false; vaiA(b.dataset.t);
-      /* IL MENU SI CHIUDE DA SOLO a ogni pagina aperta (Walter, 28/10): la pagina si allarga; il pulsante ambra a tre righe lo riapre.
-         Sul telefono il menu e' gia' una tendina che si richiude da sola (NAV_APERTO). */
-      if (window.innerWidth > 860 && !LATO_CHIUSO) latoCambia(true, true);
+      /* D-208 (Walter, 31/10): entrando in una sezione il menu laterale RESTA APERTO (prima si chiudeva da solo a ogni pagina, D-186).
+         Si chiude solo a mano col pulsante ambra, e quella scelta si ricorda. Sul telefono il menu e' una tendina (NAV_APERTO). */
       /* sul telefono il menu sta sopra la pagina: dopo la scelta si va al titolo della pagina */
       const ph = document.getElementById("phead");
       if (ph && window.innerWidth <= 860 && typeof ph.scrollIntoView === "function") ph.scrollIntoView({ block: "start" });
