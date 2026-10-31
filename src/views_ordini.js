@@ -135,7 +135,7 @@ function prodotti() {
   _prodottiVer = ver;
   return _prodotti;
 }
-const livello = p => (p.macro === "FOOD" || p.macro === "BEVERAGE" ? 0 : 1);
+const livello = p => (M.famMacro(p.macro) === "FOOD" || M.famMacro(p.macro) === "BEVERAGE" ? 0 : 1);
 const parole = s => piega(s).split(/[^a-z0-9]+/).filter(Boolean);
 /* La ricerca confronta l'INIZIO delle parole, non un pezzo qualunque: «menta» trova «menta fresca» e «mentuccia», non «ali-menta-ristI»
    (il corso di formazione per alimentaristi) ne' «docu-menta-zione». Ogni parola cercata deve cominciare una parola del prodotto,

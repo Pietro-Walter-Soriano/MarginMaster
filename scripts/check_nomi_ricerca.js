@@ -111,64 +111,13 @@ w.addEventListener("load", async () => {
   scrivi("");
   ok(aperti().length === nAperti, "a campo vuoto l'albero non cambia");
 
-  /* ------------------------------------------------------------ 2. rinominare */
+  /* ------------------------------------------------------------ 2. niente matita in Articoli (D-215): i nomi si cambiano da Setup */
   scrivi("");
-  const b = () => grp(GRP).querySelector(":scope > summary [data-rin='gruppo']");
-  ok(!!b(), "ogni riga ha il suo ✎ (qui il gruppo Mazzancolla)");
-  ok(!D.querySelector("details.lv-m > summary [data-rin='macro']") && !!D.querySelector("details.lv-c > summary [data-rin='categoria']")
-    && !!D.querySelector("details.lv-s > summary [data-rin='sottocategoria']"), "e anche categoria e sottocategoria; la macro no: si cambia solo da Setup (D-214)");
-  ok(!D.querySelector("details.lv-nc > summary [data-rin]"), "«Non classificato» non si rinomina");
-  b().click();
-  const box = () => grp(GRP).querySelector(":scope > [data-rin-box]");
-  ok(!!box() && /Cambia il nome del gruppo/.test(txt(box())), "il ✎ apre il pannello del nome sotto la riga");
-  const az = box().querySelector(".ed-az");
-  ok(az && az.querySelector("[data-rin-ok]") && az.querySelector("[data-rin-no]") && az.parentElement.classList.contains("ed-r")
-    && box().querySelector(".ed-c [data-rin-nome]"), "Salva e Annulla stanno a destra del campo");
-  box().querySelector("[data-rin-no]").click();
-  ok(!box(), "Annulla chiude il pannello");
-  b().click();
-  box().querySelector("[data-rin-nome]").value = "Mazzancolla rossa";
-  box().querySelector("[data-rin-ok]").click();
-  await dopo(80);
-  const r = inviati[inviati.length - 1];
-  ok(r && r.nomi && r.nomi.length === 1 && r.nomi[0].livello === "gruppo" && r.nomi[0].voce === GRP && r.nomi[0].nome === "Mazzancolla rossa"
-    && Object.keys(r).join() === "nomi", "rinomina: UNA richiesta `nomi` con livello, voce di sistema e nome");
-  ok(w.MEDUZA.nomeVoce("gruppo", GRP) === "Mazzancolla rossa", "il browser segue cio' che il server ha scritto");
-  ok(/Mazzancolla rossa/.test(txt(grp(GRP).querySelector(":scope > summary"))), "l'albero mostra il nome nuovo");
-  ok(grp(GRP).dataset.grp === GRP, "la chiave di sistema (data-grp) non cambia");
-  apriFinoA(grp(GRP)); apriFinoA(grp("Scampi"));
-  scrivi("rossa");
-  ok(grp(GRP).open && !grp("Scampi").open, "cercando il nome nuovo («rossa») resta aperto Mazzancolla e si chiude Scampi");
-  const sug = D.querySelector("#s-referenze [id$='-sug']");
-  ok(/Mazzancolla rossa/.test(txt(sug)), "la ricerca propone il gruppo col nome nuovo");
-  scrivi("");
-
-  /* nome di sistema = torna com'era */
-  b().click();
-  box().querySelector("[data-rin-reset]").click();
-  await dopo(80);
-  const r2 = inviati[inviati.length - 1].nomi[0];
-  ok(r2.voce === GRP && r2.nome === null && w.MEDUZA.nomeVoce("gruppo", GRP) === GRP, "«Nome di sistema»: nome null, torna quello di prima");
-
-  /* sottocategoria: il nome si lega alla categoria */
-  const bs = grp(GRP).closest("details.lv-s").querySelector(":scope > summary [data-rin='sottocategoria']");
-  ok(bs && bs.dataset.rinP === "Pesce", "la sottocategoria porta la sua categoria (padre)");
-  bs.click();
-  const boxS = grp(GRP).closest("details.lv-s").querySelector(":scope > [data-rin-box]");
-  boxS.querySelector("[data-rin-nome]").value = "Gamberi e simili";
-  boxS.querySelector("[data-rin-ok]").click();
-  await dopo(80);
-  const r3 = inviati[inviati.length - 1].nomi[0];
-  ok(r3.livello === "sottocategoria" && r3.padre === "Pesce" && r3.voce === SOTTO && r3.nome === "Gamberi e simili", "sottocategoria: richiesta con il padre");
-  ok(w.MEDUZA.nomeVoce("sottocategoria", SOTTO, "Pesce") === "Gamberi e simili" && w.MEDUZA.nomeVoce("sottocategoria", SOTTO, "Altra") === SOTTO,
-    "il nome vale per quella categoria e non per un'altra con lo stesso nome");
-
-  /* nome vuoto o troppo lungo non partono */
-  const pre = inviati.length;
-  grp(GRP).querySelector(":scope > summary [data-rin='gruppo']").click();
-  box().querySelector("[data-rin-nome]").value = "";
-  box().querySelector("[data-rin-ok]").click();
-  ok(/scrivi il nome/.test(txt(box())) && inviati.length === pre, "un nome vuoto non parte");
+  ok(!D.querySelector("#s-referenze [data-rin]") && !D.querySelector("#s-referenze .rin-b"), "in Articoli non c'e' nessuna matita, a nessun livello: nomi ed emoji si cambiano solo da Setup");
+  ok(w.MEDUZA.nomeVoce("gruppo", GRP) === GRP, "l'albero mostra comunque i nomi scelti (qui nessuno: il nome di sistema)");
+  w.MEDUZA.nomiScritti([{ livello: "gruppo", voce: GRP, nome: "Mazzancolla rossa" }]);
+  ok(w.MEDUZA.nomeVoce("gruppo", GRP) === "Mazzancolla rossa", "un nome scelto in Setup si legge");
+  w.MEDUZA.nomiScritti([{ livello: "gruppo", voce: GRP, nome: null }]);
   ok(errori.length === 0, "nessun errore JS" + (errori.length ? ": " + errori[0] : ""));
 
   /* ------------------------------------------------------------ 1. Salva/Annulla a destra: i form della scheda */

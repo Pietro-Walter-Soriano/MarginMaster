@@ -310,7 +310,13 @@ function aggancia(root) {
         + (azione === "aggiungi" ? " in «" + esc(nm(liv, voce, padre)) + "»" : "") + "</div>"
         + "<div class='ed-r'><div class='ed-c'><input type='text' data-st-in maxlength='120' placeholder='Nome' style='" + SEL + ";width:100%;box-sizing:border-box' aria-label='Nome'>"
         + " <input type='text' data-st-emo maxlength='8' placeholder='😀' title='Emoji (facoltativa)' aria-label='Emoji' style='" + SEL + ";width:56px;text-align:center'>"
-        + (f.liv === "macro" ? " <span class='p sm'>Dopo averla creata aggiungi le categorie con il ➕.</span>" : "") + "</div>" + bott("Crea") + "</div>"
+        + (f.liv === "macro" ? "<div style='margin-top:8px'><label class='p sm'>Si comporta come: <select data-st-comp style='" + SEL + "'>"
+          + "<option value=''>Solo spesa (come Utenze, Manutenzioni)</option>"
+          + "<option value='FOOD'>FOOD · cibo: kg, peso dalla descrizione, benchmark, food cost</option>"
+          + "<option value='BEVERAGE'>BEVERAGE · bevande: litri, benchmark, food cost</option>"
+          + "<option value='ATTREZZATURE E MATERIALI'>ATTREZZATURE E MATERIALI · benchmark dei prezzi</option>"
+          + "</select></label><div class='p sm'>Da qui in poi la macro è trattata esattamente come quella scelta. Dopo averla creata aggiungi le categorie con il ➕.</div></div>" : "")
+        + "</div>" + bott("Crea") + "</div>"
         + "<div class='p sm' style='margin-top:6px' data-st-msg></div>";
       box.addEventListener("click", function (ev) {
         const b = ev.target.closest("button"); if (!b) return;
@@ -323,6 +329,7 @@ function aggancia(root) {
         if (emo && (/[A-Za-z0-9\s]/.test(emo) || emo.length > 16)) return err("l’emoji è solo un’icona, senza lettere o numeri");
         const v = { azione: "crea", livello: f.liv, voce: nomeN };
         if (f.liv === "categoria") v.macro = macroDi;
+        if (f.liv === "macro") v.comporta = box.querySelector("[data-st-comp]").value || undefined;
         if (f.liv === "sottocategoria" || f.liv === "gruppo") v.padre = voce;
         occupato();
         post({ voci_nuove: [v] })

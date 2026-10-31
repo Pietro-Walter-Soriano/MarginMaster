@@ -150,8 +150,8 @@ module.exports = async function prezzi_base(req, res) {
     /* Le voci create dal cliente (D-214), righe [livello, padre, voce, macro|null]; create_ok false = la tabella non c'e' ancora. */
     let create = [], create_ok = true;
     try {
-      const r = await p.query("SELECT livello, padre, voce, macro FROM voce_creata WHERE tenant_id=$1 ORDER BY quando, voce", [tenant]);
-      create = r.rows.map(x => [x.livello, x.padre, x.voce, x.macro || null]);
+      const r = await p.query("SELECT livello, padre, voce, macro, comporta FROM voce_creata WHERE tenant_id=$1 ORDER BY quando, voce", [tenant]);
+      create = r.rows.map(x => [x.livello, x.padre, x.voce, x.macro || null, x.comporta || null]);
     } catch (e) {
       create_ok = false;
       console.error("prezzi_base GET voce_creata:", e && e.message);
@@ -1025,6 +1025,7 @@ async function classiConCreate(C0, p, tenant) {
  * gruppo = nome + padre (la sottocategoria). Il nome non puo' essere gia' di un'altra voce dello stesso livello (maiuscole e spazi non
  * contano) ne' di una del config. togli: solo per voci create da Setup e solo se non hanno niente sotto. Niente si cancella dalle fatture.
  * Stesso permesso dei nomi. → { ok, scritto: [{ azione, livello, padre, voce, macro|null }] } */
+const FAMIGLIE = new Set(["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI"]);
 const LIV_NUOVE = ["macro", "categoria", "sottocategoria", "gruppo"];
 const chiaveNome = s => String(s == null ? "" : s).toLowerCase().replace(/\s+/g, " ").trim();
 async function salvaNuove(lista, acc, tenant, p, male, res) {
@@ -1048,7 +1049,13 @@ async function salvaNuove(lista, acc, tenant, p, male, res) {
     if (viste.has(k)) return male(400, "voce ripetuta nella stessa richiesta");
     viste.add(k);
     if (v.livello === "categoria" && v.azione === "crea" && !nomeClasse(v.macro)) return male(400, "una categoria nuova vuole la sua macro");
-    op.push({ azione: v.azione, livello: v.livello, padre, voce: v.voce, macro: v.livello === "categoria" ? v.macro : v.livello === "macro" ? v.voce : null });
+    /* una macro nuova si comporta come una del config (D-215): FOOD, BEVERAGE, ATTREZZATURE E MATERIALI, o nessuna = solo spesa */
+    let comporta = null;
+    if (v.livello === "macro" && v.azione === "crea" && v.comporta != null && v.comporta !== "") {
+      if (!FAMIGLIE.has(v.comporta)) return male(400, "«si comporta come» può essere solo FOOD, BEVERAGE o ATTREZZATURE E MATERIALI (oppure niente: solo spesa)");
+      comporta = v.comporta;
+    }
+    op.push({ azione: v.azione, livello: v.livello, padre, voce: v.voce, comporta, macro: v.livello === "categoria" ? v.macro : v.livello === "macro" ? v.voce : null });
   }
   const errore = (http, msg) => Object.assign(new Error(msg), { http });
   let scritto;
@@ -1088,10 +1095,10 @@ async function salvaNuove(lista, acc, tenant, p, male, res) {
           const ok = C0.macro.has(o.macro) || (await cli.query("SELECT 1 FROM voce_creata WHERE tenant_id=$1 AND livello='macro' AND voce=$2", [tenant, o.macro])).rows.length > 0;
           if (!ok) throw errore(400, "la macro «" + o.macro + "» non esiste");
         }
-        await cli.query("INSERT INTO voce_creata (tenant_id, livello, padre, voce, macro, chi, quando) VALUES ($1,$2,$3,$4,$5,$6, now())",
-          k.concat([o.macro, acc.sess.utente]));
+        await cli.query("INSERT INTO voce_creata (tenant_id, livello, padre, voce, macro, comporta, chi, quando) VALUES ($1,$2,$3,$4,$5,$6,$7, now())",
+          k.concat([o.macro, o.comporta, acc.sess.utente]));
         await AUD.scrivi(cli, tenant, acc.sess, { azione: "crea", entita: "voce_creata", chiave, etichetta, campi: { voce: { da: null, a: o.voce } } });
-        out.push({ azione: "crea", livello: o.livello, padre: o.padre, voce: o.voce, macro: o.macro });
+        out.push({ azione: "crea", livello: o.livello, padre: o.padre, voce: o.voce, macro: o.macro, comporta: o.comporta });
       }
       return out;
     });

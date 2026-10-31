@@ -47,7 +47,7 @@ const MESE_GG = 365 / 12;
 const FINESTRA_PRIMA = 45, FINESTRA_DOPO = 3;          // giorni fra consegna e fattura: la merce arriva prima della fattura
 const el = id => document.getElementById(id);
 /* la merce: cio' che un reparto ordina. Il resto (utenze, servizi, partite finanziarie…) e' fuori dal calcolo */
-const PERIMETRO = new Set([...M.MACRO_BENCH, M.MACRO_NC]);
+const inPerimetro = m => M.MACRO_BENCH.has(M.famMacro(m)) || m === M.MACRO_NC;
 const BASE = [["🍕", "Pizzeria"], ["🔥", "Braceria"], ["🍳", "Cucina"], ["🍹", "Drink"]];
 /* La lista da cui si sceglie con cosa confrontare (e su cosa si basa il budget automatico) */
 const CONF = [["prec", "Periodo immediatamente precedente"], ["anno", "Stesso periodo dell’anno precedente"], ["prev", "Previsione dal passato (algoritmo)"]];
@@ -216,7 +216,7 @@ function aggrega(w, I) {
   const out = { tot: 0, fuori: 0, nodi: new Map(), fonti: {} };
   for (const r of M.righeIn(w)) {
     const t = Number(r.totale) || 0;
-    if (!PERIMETRO.has(M.macroDiCat(r.categoria))) { out.fuori += t; continue; }
+    if (!inPerimetro(M.macroDiCat(r.categoria))) { out.fuori += t; continue; }
     out.tot += t;
     const c = r.categoria || NC, s = r.sottocategoria || "—", g = r.gruppo == null ? null : r.gruppo;
     const d = quoteDi(r, I);
@@ -280,7 +280,7 @@ function serie() {
     s[ym] = (s[ym] || 0) + t;
   };
   for (const r of M.righeIn({ from: M.LIMITI.da, to: M.LIMITI.a })) {
-    if (!PERIMETRO.has(M.macroDiCat(r.categoria))) continue;
+    if (!inPerimetro(M.macroDiCat(r.categoria))) continue;
     const t = Number(r.totale) || 0, ym = r.data.slice(0, 7);
     const c = r.categoria || NC, s = r.sottocategoria || "—", g = r.gruppo == null ? null : r.gruppo;
     const d = quoteDi(r, I);

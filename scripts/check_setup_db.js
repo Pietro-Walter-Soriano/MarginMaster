@@ -121,6 +121,14 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
   const NUOVA = b => POST({ voci_nuove: [b] });
   r = await NUOVA({ azione: "crea", livello: "macro", voce: "ASPORTO" });
   ok(r.s === 200 && r.j.scritto[0].macro === "ASPORTO", "crea una macro nuova (" + r.s + " " + (r.j && r.j.errore || "") + ")");
+  ok((await q("SELECT comporta FROM voce_creata WHERE voce='ASPORTO'")).rows[0].comporta === null, "senza «si comporta come»: solo spesa (comporta vuoto)");
+  r = await NUOVA({ azione: "crea", livello: "macro", voce: "PIZZERIA", comporta: "FOOD" });
+  ok(r.s === 200 && r.j.scritto[0].comporta === "FOOD", "una macro che si comporta come FOOD");
+  r = await NUOVA({ azione: "crea", livello: "macro", voce: "ALTRO", comporta: "UTENZE" });
+  ok(r.s === 400, "«si comporta come» UTENZE: 400, solo FOOD, BEVERAGE o ATTREZZATURE");
+  r = await GET();
+  ok(r.j.create.some(e => e[0] === "macro" && e[2] === "PIZZERIA" && e[4] === "FOOD"), "GET porta la famiglia (quinta colonna)");
+  await NUOVA({ azione: "togli", livello: "macro", voce: "PIZZERIA" });
   r = await NUOVA({ azione: "crea", livello: "macro", voce: "  asporto " });
   ok(r.s === 400, "nome con spazi ai bordi: 400");
   r = await NUOVA({ azione: "crea", livello: "macro", voce: "asporto" });

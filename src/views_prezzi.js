@@ -22,7 +22,7 @@ const V = window.VIEWS = window.VIEWS || {};
 const { esc, escA, num, eur, dIT } = M;
 
 /* Solo le macro della merce: un canone o una bolletta non hanno «un prezzo piu' alto» nello stesso senso (D-098) */
-const eleggibile = macro => M.MACRO_BENCH.has(macro);
+const eleggibile = macro => M.MACRO_BENCH.has(M.famMacro(macro));
 const prep = () => M.pvPrepara(M.range(0), M.range(1));
 
 const SOGLIA = 0.05;                                   // sotto, e' arrotondamento: «invariato»

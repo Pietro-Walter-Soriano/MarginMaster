@@ -600,6 +600,7 @@ let MACRO_MAN = {};
 const MACRO_ORDINE_CONFIG = MACRO_ORDINE.slice();
 function creaLista() { return (Array.isArray(window.CREATE_DB) ? window.CREATE_DB : []).filter(e => e && e[0] && e[2]); }
 function applicaCreate() {
+  _famIdx = null;
   const nc = MACRO_ORDINE_CONFIG.indexOf(MACRO_NC);
   const base = nc >= 0 ? MACRO_ORDINE_CONFIG.slice(0, nc) : MACRO_ORDINE_CONFIG.slice();
   const coda = nc >= 0 ? MACRO_ORDINE_CONFIG.slice(nc) : [];
@@ -617,13 +618,24 @@ function creaScritte(scritto) {
   const db = window.CREATE_DB;
   for (const o of scritto || []) {
     for (let i = db.length - 1; i >= 0; i--) if (db[i][0] === o.livello && (db[i][1] || "") === (o.padre || "") && db[i][2] === o.voce) db.splice(i, 1);
-    if (o.azione === "crea") db.push([o.livello, o.padre || "", o.voce, o.macro || null]);
+    if (o.azione === "crea") db.push([o.livello, o.padre || "", o.voce, o.macro || null, o.comporta || null]);
   }
   _alberoC = null;
   applicaCreate();
   applicaClassi();
   applicaUnita();
   _biVer++;
+}
+/* LA FAMIGLIA DI UNA MACRO (D-215). Il programma trattava le macro per nome: FOOD e' cibo (kg, peso nella descrizione, benchmark per gruppo),
+   BEVERAGE bevande (litri), ATTREZZATURE E MATERIALI ha il benchmark; le altre sono solo spesa. Una macro creata da Setup sceglie a quale
+   famiglia appartiene e da quel momento e' trattata ESATTAMENTE come quella: ogni controllo "e' cibo / e' merce / ha l'unita'" passa da qui. */
+let _famIdx = null;
+function famMacro(m) {
+  if (!_famIdx) {
+    _famIdx = new Map();
+    for (const e of creaLista()) if (e[0] === "macro" && e[4]) _famIdx.set(e[2], e[4]);
+  }
+  return _famIdx.get(m) || m;
 }
 const eCreata = (liv, padre, voce) => creaLista().some(e => e[0] === liv && (e[1] || "") === (padre || "") && e[2] === voce);
 const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC
@@ -681,7 +693,7 @@ function unitaRif(descrizioni, fornitore, macro) {
     if (u) trovate.add(u);
   }
   if (trovate.size === 1) return [...trovate][0];
-  return UNITA_MACRO[macro] || null;
+  return UNITA_MACRO[famMacro(macro)] || null;
 }
 
 /* ------------------------------------------------- prezzi pagati (D-065) */
@@ -1275,7 +1287,7 @@ function pesoManuale(desc, forn, um) {
 function convKg(r) {
   /* D-181: unita' e quantita' si scelgono per OGNI prodotto, ma fuori dal cibo non c'e' conversione automatica
      (il peso letto in «ACQUA 1,5KG» non cambia il prezzo da solo): conta solo la scelta a mano */
-  const cibo = macroDiCat(r.categoria) === "FOOD";
+  const cibo = famMacro(macroDiCat(r.categoria)) === "FOOD";
   const um = umNorm(r.unita);
   if (um === UM_ND) return null;
   const desc = r.descrizione || r.prodotto;
@@ -1658,7 +1670,7 @@ function pesoNota(o) {
    quelli scelti a mano (da cambiare): una voce per descrizione + fornitore + unita', sulle righe del periodo
    scelto `w` (D-137: prima su tutte le fatture; ora segue la barra del periodo come il resto di Articoli). `conti` dice quante voci food contate a pezzi sono
    passate in KG da sole e quante restano come in fattura perche' il peso non c'e'. */
-const _pkDaContare = r => macroDiCat(r.categoria) === "FOOD" && !!(r.descrizione || r.prodotto);
+const _pkDaContare = r => famMacro(macroDiCat(r.categoria)) === "FOOD" && !!(r.descrizione || r.prodotto);
 /* Basta sapere se ce n'e' uno, per disegnare la voce: si ferma al primo, e si ricorda finche' una scelta a
    mano non cambia qualcosa (Articoli la chiede a ogni ridisegno). */
 let _hpk = null, _hpkVer = "";
@@ -1717,7 +1729,7 @@ function pesoDaScegliere(w) {
    righe: la vista la chiede solo quando si apre la sottocategoria, e per decidere se mostrarla
    le basta `haSenzaUnita`, che si ferma alla prima. */
 const _umDaElencare = r => r.umFatt !== undefined && !r.umGruppo && !!(r.descrizione || r.prodotto)
-  && MACRO_FB.indexOf(macroDiCat(r.categoria)) >= 0;
+  && MACRO_FB.indexOf(famMacro(macroDiCat(r.categoria))) >= 0;
 /* D-140: sul periodo `w` della barra, come «Peso da scegliere» (D-137); senza `w`, tutte le fatture */
 function haSenzaUnita(w) {
   for (const r of (w ? righeIn(w) : _RIGHE)) if (_umDaElencare(r)) return true;
@@ -1921,9 +1933,9 @@ function chiaveBench(r) {
   if (k !== undefined) return k;
   k = null;
   const um = umNorm(r.unita), mc = macroDiCat(r.categoria);
-  if (um !== UM_ND && MACRO_BENCH.has(mc)) {
+  if (um !== UM_ND && MACRO_BENCH.has(famMacro(mc))) {
     const z = zonaRiga(r);
-    k = mc === "FOOD" && UM_MISURA.has(um) && r.gruppo && r.gruppo !== GRUPPO_ND && !(z != null && z === ZONA_ND)
+    k = famMacro(mc) === "FOOD" && UM_MISURA.has(um) && r.gruppo && r.gruppo !== GRUPPO_ND && !(z != null && z === ZONA_ND)
       ? "G\u0000" + r.sottocategoria + "\u0000" + r.gruppo + "\u0000" + (z == null ? "" : z) + "\u0000" + um
       : "A\u0000" + _normD(r.descrizione || r.prodotto) + "\u0000" + um;
   }
@@ -2091,7 +2103,7 @@ function serieBench(w, baseManuale) {
   const S = new Map();
   let senzaUm = 0;
   for (const r of righeIn(w)) {
-    if (prezzoRiga(r) == null || !MACRO_BENCH.has(macroDiCat(r.categoria))) continue;
+    if (prezzoRiga(r) == null || !MACRO_BENCH.has(famMacro(macroDiCat(r.categoria)))) continue;
     if (umNorm(r.unita) === UM_ND) { senzaUm++; continue; }
     const desc = r.descrizione || r.prodotto || "";
     const k = chiaveSerie(desc, r.fornitore, r.unita);
@@ -2321,7 +2333,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, creaScritte, creaLista, eCreata, elimScritte, elimElenco, eliminataVoce, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, creaScritte, creaLista, eCreata, famMacro, elimScritte, elimElenco, eliminataVoce, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,

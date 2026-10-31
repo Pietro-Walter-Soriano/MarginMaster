@@ -26,7 +26,6 @@ function postPb(corpo) {
       return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
     }).then(function (e) { if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito"); return e.j; });
 }
-const PUO_NOMI = () => PUO_BASE && window.NOMI_OK !== false;
 
 /* ============================================================ ARTICOLI */
 /* 30/09: via "Incassi per articolo", il segmenta per piatto/categoria/centro, la matrice
@@ -100,7 +99,6 @@ V.referenze = function () {
       });
       agganciaSelezione(merceoCard, mb.indice);
       agganciaZone(merceoCard, mb.coppieZona);
-      agganciaNomi(merceoCard);
       agganciaCestino(merceoCard);
       agganciaUnita(merceoCard, mb.coppieUnita);
       agganciaPesoLista(merceoCard, mb.coppiePk);
@@ -465,82 +463,8 @@ function agganciaSottogruppo(K, x, aperta) {
     }
   });
 }
-/* ================================= RINOMINARE MACRO, CATEGORIE, SOTTOCATEGORIE E GRUPPI (D-207) */
-/* Un ✎ su ogni riga dell'albero di Articoli (Walter, 29/10: «dare possibilità di cambiare manualmente i nomi di tutte le categorie,
-   sottocategorie»). Il nome scelto e' solo il nome MOSTRATO: il nome di sistema resta la chiave di benchmark, sottogruppi, centri di
-   ricavo e permessi, e si vede nel pannello («di sistema: …») perche' ci si ritrovi. Salvando il nome di sistema (o lasciando il campo
-   vuoto) il nome mostrato torna quello di sistema. Il pannello si apre sotto la riga, con Salva e Annulla a destra del campo. */
-const RIN_ETICHETTA = { macro: "della macro", categoria: "della categoria", sottocategoria: "della sottocategoria", gruppo: "del gruppo" };
-function rinBtn(liv, voce, padre) {
-  if (!PUO_NOMI()) return "";
-  return " <button type='button' class='sa-btn rin-b' data-rin='" + liv + "' data-rin-v='" + escA(voce) + "'"
-    + (padre ? " data-rin-p='" + escA(padre) + "'" : "") + " title='Cambia il nome " + RIN_ETICHETTA[liv] + "' aria-label='Cambia il nome'>✎</button>";
-}
-function agganciaNomi(card) {
-  if (card._rin) return;
-  card._rin = true;
-  const post = corpo => fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(corpo) }).then(function (r) {
-      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
-      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
-    }).then(function (e) { if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito"); return e.j; });
-  const chiudi = det => { const b = det.querySelector(":scope > [data-rin-box]"); if (b) b.remove(); };
-  card.addEventListener("click", function (e) {
-    const t = e.target.closest && e.target.closest("[data-rin],[data-rin-ok],[data-rin-no],[data-rin-reset]");
-    if (!t || !card.contains(t)) return;
-    e.preventDefault(); e.stopPropagation();                  // un tasto dentro la testata non deve aprire o chiudere il ramo
-    if (t.hasAttribute("data-rin")) {
-      const det = t.closest("details");
-      if (!det) return;
-      if (det.querySelector(":scope > [data-rin-box]")) { chiudi(det); return; }
-      card.querySelectorAll("[data-rin-box]").forEach(b => b.remove());
-      const liv = t.dataset.rin, voce = t.dataset.rinV, padre = t.dataset.rinP || "";
-      const ora = nm(liv, voce, padre), scelto = ora !== voce;
-      const box = document.createElement("div");
-      box.setAttribute("data-rin-box", ""); box.dataset.liv = liv; box.dataset.voce = voce; box.dataset.padre = padre;
-      box.className = "sa-sp";
-      box.style.cssText = "margin:8px 0 8px 18px;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)";
-      box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Cambia il nome " + esc(RIN_ETICHETTA[liv]) + "</b>"
-        + (scelto ? " · di sistema: <b>" + esc(voce) + "</b>" : "") + "</div>"
-        + "<div class='ed-r'><div class='ed-c'><input type='text' data-rin-nome maxlength='80' value='" + escA(ora) + "' style='" + _spSel + ";width:100%;box-sizing:border-box' aria-label='Nuovo nome'></div>"
-        + "<div class='ed-az'><button type='button' class='sa-btn on' data-rin-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
-        + "<button type='button' class='sa-btn' data-rin-no>Annulla</button>"
-        + (scelto ? "<button type='button' class='sa-btn' data-rin-reset title='Torna al nome di sistema'>Nome di sistema</button>" : "")
-        + "</div></div><div class='p sm' style='margin-top:6px' data-rin-st></div>"
-        + "<div class='p sm' style='margin-top:4px'>Cambia solo come si legge: benchmark, sottogruppi, centri di ricavo e permessi restano gli stessi. "
-        + "Vale per tutti i dispositivi.</div>";
-      const sm = det.querySelector(":scope > summary");
-      sm.insertAdjacentElement("afterend", box);
-      det.open = true;
-      const i = box.querySelector("[data-rin-nome]"); i.focus(); i.select();
-      return;
-    }
-    const box = t.closest("[data-rin-box]"), det = box && box.parentElement;
-    if (!box) return;
-    if (t.hasAttribute("data-rin-no")) { chiudi(det); return; }
-    const st = box.querySelector("[data-rin-st]");
-    const liv = box.dataset.liv, voce = box.dataset.voce, padre = box.dataset.padre;
-    const manda = nome => {
-      box.querySelectorAll("button,input").forEach(x => { x.disabled = true; });
-      st.textContent = "salvo…";
-      post({ nomi: [{ livello: liv, padre: liv === "sottocategoria" ? padre : undefined, voce, nome }] })
-        .then(j => { M.nomiScritti(j.scritto); window.MEDUZA_RENDER_TIENI(); },
-          err => { box.querySelectorAll("button,input").forEach(x => { x.disabled = false; }); st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore"); });
-    };
-    if (t.hasAttribute("data-rin-reset")) return manda(null);
-    const nome = box.querySelector("[data-rin-nome]").value.replace(/\s+/g, " ").trim();
-    if (!nome) { st.textContent = "⚠ scrivi il nome"; return; }
-    if (nome.length > 80) { st.textContent = "⚠ al massimo 80 caratteri"; return; }
-    if (nome === nm(liv, voce, padre)) { chiudi(det); return; }
-    manda(nome === voce ? null : nome);
-  });
-  card.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" || !e.target.closest || !e.target.closest("[data-rin-nome]")) return;
-    e.preventDefault();
-    const b = e.target.closest("[data-rin-box]").querySelector("[data-rin-ok]");
-    if (b) b.click();
-  });
-}
+/* D-207 → D-215: nomi, emoji, creazione ed eliminazione di macro, categorie, sottocategorie e gruppi si fanno SOLO da Setup (views_setup.js).
+   Qui l'albero si legge e basta: nessuna matita. `nm` traduce il nome di sistema nel nome mostrato. */
 function riapriZona(card) {
   const R = window._MEDUZA_RIAPRI;
   if (!R) return;
@@ -869,7 +793,7 @@ function coppiePeso(x) {
     if (um === M.UM_ND) continue;
     /* D-182: KG e LT compresi. Una riga gia' in KG o in LT non ha niente da dedurre dalla descrizione: resta com'e' finche'
        la persona non sceglie un'altra unita'. Fuori dal cibo, idem (D-181). */
-    const fisso = um === "KG" || um === "LT", noAuto = x.macro !== "FOOD" || fisso;
+    const fisso = um === "KG" || um === "LT", noAuto = M.famMacro(x.macro) !== "FOOD" || fisso;
     const desc = r.descrizione || r.prodotto, p = fisso ? { stato: "assente", motivo: "nessuno" } : M.pesoPer(desc, um);
     if ((p.stato === "volume" && !noAuto) || p.stato === "nd") continue;
     const k = M.urChiave(desc, r.fornitore) + "|" + um;
@@ -1273,7 +1197,7 @@ function merceoBlock(r) {
       h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + "' data-cat='" + esc(c.k) + "'>"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
-        + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + (nc ? c.k : nm("categoria", c.k))) + "</b>" + (nc ? "" : rinBtn("categoria", c.k)) + "</span>"
+        + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + (nc ? c.k : nm("categoria", c.k))) + "</b></span>"
         + cifreMt(c.qta, c.tot, m.tot, "della macro")
         + sparkCategoria(sp, c.k)
         + statCategoria(c, V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.badge("c", c.k) : "", venduto) + "</summary>"
@@ -1283,7 +1207,7 @@ function merceoBlock(r) {
         h += "<details class='lv lv-s' data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "'>"
           + "<summary class='mt mt-s'>"
           + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + (nc || s.k === "—" ? s.k : nm("sottocategoria", s.k, c.k)))
-          + (nc || s.k === "—" ? "" : rinBtn("sottocategoria", s.k, c.k)) + "</span>"
+          + "</span>"
           + cifreMt(s.qta, s.tot, c.tot, "della categoria") + "</summary>";
 
         /* Sottocategoria senza dettaglio (`grps` = un solo gruppo con `k === null`):
@@ -1297,7 +1221,7 @@ function merceoBlock(r) {
           h += "<details data-grp='" + esc(nome) + "' data-grp-sub='" + esc(s.k) + "' data-grp-cat='" + esc(c.k) + "'"
             + " class='lv lv-g'>"
             + "<summary class='mt mt-g'>"
-            + "<span>" + esc((em ? em + " " : "") + (g.k == null ? nome : nm("gruppo", g.k))) + (g.k == null || nc ? "" : rinBtn("gruppo", g.k)) + "</span>"
+            + "<span>" + esc((em ? em + " " : "") + (g.k == null ? nome : nm("gruppo", g.k))) + "</span>"
             + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */

@@ -1344,7 +1344,7 @@ const bnCatK = s => (s.macro || "") + "›" + (s.cat || "Non classificato");
 /* la micro-categoria con la sua sottocategoria e la zona: «Molluschi cefalopodi › Polpo › Senegal» */
 const bnGrpLab = s => [s.sub && s.sub !== "—" ? s.sub : null, s.grp, s.zona].filter(Boolean).join(" › ");
 const posMacro = m => {
-  const o = (D.merceologia && D.merceologia.macro && D.merceologia.macro.ordine) || [];
+  const o = M.MACRO_ORDINE || [];        // include le macro create da Setup (D-215)
   const i = o.indexOf(m);
   return i < 0 ? 99 : i;
 };

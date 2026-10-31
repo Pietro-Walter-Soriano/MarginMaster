@@ -283,6 +283,10 @@ CREATE TABLE IF NOT EXISTS voce_creata (
   PRIMARY KEY (tenant_id, livello, padre, voce)
 );
 
+-- D-215: una macro creata da Setup si COMPORTA come una macro del config (FOOD = cibo in kg con benchmark e food cost; BEVERAGE = bevande in
+-- litri; ATTREZZATURE E MATERIALI = benchmark; NULL = solo spesa, come Utenze o Manutenzioni). Il programma decideva dal nome: ora dalla famiglia.
+ALTER TABLE voce_creata ADD COLUMN IF NOT EXISTS comporta text;
+
 -- CATEGORIE, SOTTOCATEGORIE E GRUPPI ELIMINATI (D-209): non si cancella niente dalle fatture. La voce eliminata diventa una REGOLA di
 -- rinvio: ogni prodotto che la classificazione (automatica o a mano) mette li' va nella destinazione scelta, anche per le fatture che
 -- arriveranno. Ripristinare = togliere la regola. `padre` = la categoria, solo per una sottocategoria; '' per gli altri.

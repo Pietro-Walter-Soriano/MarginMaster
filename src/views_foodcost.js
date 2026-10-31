@@ -151,12 +151,12 @@ const resaTxt = (n, um) => { const r = RESE.find(x => x[0] === um) || RESE[0]; r
    dell'ultima fattura per unita'. Le merci che si mettono in un piatto: cibo, bevande, materiali
    (il cartone della pizza da asporto) e cio' che non e' ancora classificato. Si rifa' entrando nella
    sezione: un'unita' o un peso scelti a mano in Articoli (D-093, D-114) cambiano le righe. */
-const MACRO_OK = new Set(["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", M.MACRO_NC]);
+const MACRO_OK = { has: m => m === M.MACRO_NC || ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI"].indexOf(M.famMacro(m)) >= 0 };
 /* senza la mappa delle macro nel payload (la demo sintetica) ogni categoria cadrebbe in «forniture
    generali»: li' non si filtra */
 const HA_MACRO = !!(D.merceologia && D.merceologia.macro && D.merceologia.macro.mappa
   && Object.keys(D.merceologia.macro.mappa).length);
-const ORD_MACRO = m => (m === "FOOD" ? 0 : m === "BEVERAGE" ? 1 : m === "ATTREZZATURE E MATERIALI" ? 2 : 3);
+const ORD_MACRO = m => { const f = M.famMacro(m); return f === "FOOD" ? 0 : f === "BEVERAGE" ? 1 : f === "ATTREZZATURE E MATERIALI" ? 2 : 3; };
 /* la chiave normalizzata costa sei espressioni regolari: una volta per descrizione + fornitore */
 const _chiavi = new Map();
 function chiaveProd(forn, desc) {

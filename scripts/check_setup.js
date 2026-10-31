@@ -62,7 +62,7 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
         if (b.nomi) scritto = b.nomi;
         if (b.unita_man) scritto = b.unita_man.map(x => [x.descrizione, x.fornitore, x.unita]);
         if (b.voci_elim) scritto = b.voci_elim.map(x => Object.assign({ padre: "" }, x, { dest: x.dest || null }));
-        if (b.voci_nuove) scritto = b.voci_nuove.map(x => ({ azione: x.azione, livello: x.livello, padre: x.padre || "", voce: x.voce, macro: x.livello === "categoria" ? x.macro : x.livello === "macro" ? x.voce : null }));
+        if (b.voci_nuove) scritto = b.voci_nuove.map(x => ({ azione: x.azione, livello: x.livello, padre: x.padre || "", voce: x.voce, comporta: x.comporta || null, macro: x.livello === "categoria" ? x.macro : x.livello === "macro" ? x.voce : null }));
         if (b.cestino) scritto = b.cestino.map(x => [x.azione, x.descrizione, x.fornitore, x.prodotto || null, x.categoria || null, x.azione === "cestina" ? new Date().toISOString() : null]);
         return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, scritto }) });
       }
@@ -193,15 +193,36 @@ w.addEventListener("load", async () => {
   /* ---- D-214 · creare macro e categorie da Setup; via la matita dalle macro in Articoli; PZ al posto di UNITÀ */
   ok(M.UNITA_PZ === "PZ", "il pezzo singolo si chiama PZ, non UNITÀ (" + M.UNITA_PZ + ")");
   ok(M.convTxt(30, "PZ") === "30 PZ" && !/unit/i.test(M.convTxt(30, M.UNITA_PZ)), "…e a schermo compare «30 PZ» (" + M.convTxt(30, M.UNITA_PZ) + ")");
+  /* D-215 · una macro creata si comporta ESATTAMENTE come quella scelta: stesse regole su unita', benchmark, cibo, ordine */
+  const confronta = (famiglia, esempio, atteso) => {
+    w.CREATE_DB = [["macro", "", "NUOVA " + famiglia, "NUOVA " + famiglia, famiglia || null], ["categoria", "", "Cat " + famiglia, "NUOVA " + famiglia, null]];
+    M.creaScritte([]);
+    const m = "NUOVA " + famiglia;
+    ok(M.macroDiCat("Cat " + famiglia) === m, "macro «" + m + "»: la categoria creata vi appartiene");
+    ok(M.famMacro(m) === (famiglia || m), "…e si comporta come " + (famiglia || "se stessa (solo spesa)") + " (" + M.famMacro(m) + ")");
+    ok(M.MACRO_BENCH.has(M.famMacro(m)) === atteso.bench, "benchmark dei prezzi: " + (atteso.bench ? "si" : "no") + " come " + (famiglia || "le macro di sola spesa"));
+    ok((M.MACRO_FB.indexOf(M.famMacro(m)) >= 0) === atteso.fb, "unita' di riferimento (kg/lt) e « unita' mancante»: " + (atteso.fb ? "si" : "no"));
+    ok((M.famMacro(m) === "FOOD") === atteso.cibo, "conversione in kg dal peso nella descrizione (solo cibo): " + (atteso.cibo ? "si" : "no"));
+  };
+  confronta("FOOD", null, { bench: true, fb: true, cibo: true });
+  confronta("BEVERAGE", null, { bench: true, fb: true, cibo: false });
+  confronta("ATTREZZATURE E MATERIALI", null, { bench: true, fb: false, cibo: false });
+  confronta("", null, { bench: false, fb: false, cibo: false });
+  ok(M.MACRO_ORDINE.indexOf("NUOVA ") >= 0 && M.MACRO_ORDINE.indexOf(M.MACRO_NC) === M.MACRO_ORDINE.length - 1, "le macro create stanno nell'ordine, «NON CLASSIFICATO» resta ultimo");
+  w.CREATE_DB = []; M.creaScritte([]);
+  ok(M.famMacro("FOOD") === "FOOD" && M.famMacro("UTENZE") === "UTENZE", "senza macro create le macro del config non cambiano");
+
   const nuovaMacro = D.querySelector("[data-st-nuova-macro]");
   ok(nuovaMacro && /Nuova macro/.test(txt(nuovaMacro)), "in Setup c'e' «➕ Nuova macro»");
   nuovaMacro.click();
   const bm = D.querySelector("[data-st-box='macro-nuova']");
   ok(bm && bm.querySelector("[data-st-in]") && bm.querySelector("[data-st-emo]"), "si apre il pannello: nome ed emoji");
-  bm.querySelector("[data-st-in]").value = "ASPORTO"; bm.querySelector("[data-st-emo]").value = "🥡";
+  ok(bm.querySelector("[data-st-comp]") && [...bm.querySelector("[data-st-comp]").options].map(o => o.value).join("|") === "|FOOD|BEVERAGE|ATTREZZATURE E MATERIALI", "il pannello chiede «si comporta come»: solo spesa, FOOD, BEVERAGE, ATTREZZATURE");
+  bm.querySelector("[data-st-in]").value = "ASPORTO"; bm.querySelector("[data-st-emo]").value = "🥡"; bm.querySelector("[data-st-comp]").value = "FOOD";
   bm.querySelector("[data-st-ok]").click();
   await dopo(80);
   ok(inviati.some(b => b.voci_nuove && b.voci_nuove[0].livello === "macro" && b.voci_nuove[0].voce === "ASPORTO"), "Crea manda la macro al server");
+  ok(inviati.some(b => b.voci_nuove && b.voci_nuove[0].comporta === "FOOD"), "…con la famiglia scelta (FOOD)");
   ok(inviati.some(b => b.emoji && b.emoji[0].voce === "ASPORTO" && b.emoji[0].emoji === "🥡"), "…e la sua emoji");
   ok(M.MACRO_ORDINE.indexOf("ASPORTO") >= 0 && M.MACRO_ORDINE.indexOf("ASPORTO") < M.MACRO_ORDINE.indexOf(M.MACRO_NC), "la macro entra nell'ordine, prima di «NON CLASSIFICATO»");
   const nM = D.querySelector("#st-albero .st-n[data-liv='macro'][data-voce='ASPORTO']");
@@ -221,8 +242,7 @@ w.addEventListener("load", async () => {
   ok(!!D.querySelector("#st-albero .st-n[data-liv='categoria'][data-voce='Pesce'] [data-st='elimina']"), "una del config si elimina (🗑)");
   vai("referenze");
   await dopo(40);
-  ok(!D.querySelector("#s-referenze .lv-m > summary [data-rin]"), "in Articoli la matita non c'e' piu' sulle macro");
-  ok(!!D.querySelector("#s-referenze .lv-c > summary [data-rin='categoria']"), "…ma resta su categorie, sottocategorie e gruppi (ancora da decidere)");
+  ok(!D.querySelector("#s-referenze [data-rin]"), "in Articoli la matita non c'e' a nessun livello (macro, categorie, sottocategorie, gruppi)");
 
   ok(errori.length === 0, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   console.log(ko ? "\n✗ " + ko + " su " + n + " falliti" : "\n✓ " + n + " controlli verdi");
