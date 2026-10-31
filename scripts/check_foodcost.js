@@ -497,12 +497,12 @@ async function provaVista(DB) {
   const r0 = $(".fc-riga[data-r='0']");
   /* D-187: la mozzarella si compra al kg, la quantita' e' in g ma si puo' scrivere anche in kg (menu g/kg) */
   const selQ = r0 && r0.querySelector("select[data-fc-in='u']");
-  ok(r0 && txt(r0).indexOf(mozz.desc) >= 0 && selQ && [...selQ.options].map(o => o.value).join() === "kg,l,pz" && selQ.value === "kg"
+  ok(r0 && r0.querySelector("input[data-fc-in='nome']") && r0.querySelector("input[data-fc-in='nome']").value === mozz.desc && selQ && [...selQ.options].map(o => o.value).join() === "kg,l,pz" && selQ.value === "kg"
     && D.activeElement === $("[data-fc-in='q'][data-r='0']"), "Invio: riga col prodotto, quantità in kg di default (si compra al kg), il menu offre solo kg, lt e pz (28/10), il cursore lì");
   ok(txt($("#fc-th-q")) === "Netto per porzione" && /Costo unitario/.test(txt($(".fc-th"))) && /Lordo/.test(txt($(".fc-th"))) && !/Grammi/.test(txt($(".fc-th"))),
     "le colonne: «Costo unitario», «Netto per porzione», «Lordo» (non più «Grammi»)");
   const pxM = (() => { const b = mozz.px[mozz.umUlt]; const r = M.rigaMediana(b.righe); return r.totale / r.qty; })();
-  ok(txt(r0).indexOf(M.eur(pxM, pxM < 1 ? 3 : 2) + "/kg") >= 0 && /ultima fattura/.test(txt(r0)), "il prezzo e' quello dell'ultima fattura, con la data");
+  ok(txt(r0).indexOf(M.eur(pxM, pxM < 1 ? 3 : 2) + "/kg") >= 0 && !/ultima fattura/.test(txt(r0)) && /\d\d\/\d\d\/\d{4}/.test(txt(r0)) && !r0.querySelector(".fc-c-nome .fc-sub").textContent.match(/ · (?!.*·).*$/) , "il prezzo e' quello dell'ultima fattura, con la data (senza la dicitura «ultima fattura» e senza la categoria)");
   scrivi($("[data-fc-in='q'][data-r='0']"), "0,1");
   scrivi($("[data-fc-in='scarto'][data-r='0']"), "10");
   const atteso = pxM * 0.11;
@@ -666,13 +666,20 @@ async function provaVista(DB) {
     && post()[post().length - 1].corpo.righe[0].p === undefined, "«torna all'ultima fattura»: il prezzo a mano sparisce e il costo e' quello di prima");
   /* D-149 · rincari e storico nel periodo */
   const per = F.periodoFc();
+  /* D-210 · lo storico parte dalla creazione della distinta: creata oggi (dopo l'ultima fattura) ha un giorno solo, nessuna variazione */
+  const edS = F.stato().ed;
+  ok(!!edS.creato && F.periodoStorico(edS).da === edS.creato.slice(0, 10), "la distinta porta la sua data di creazione e lo storico parte da lei (" + F.periodoStorico(edS).da + ")");
+  ok(D.getElementById("perbox").style.display === "none", "dentro la distinta la barra del periodo e' spenta");
+  edS.creato = per.da + "T08:00:00.000Z";                 // come se l'avessi creata all'inizio del periodo
+  ok(F.periodoStorico(edS).da === per.da && F.periodoStorico(edS).a === M.D.meta.periodo.a, "creata a inizio periodo: lo storico va da quel giorno all'ultimo dei dati");
+  scrivi($("[data-fc-in='scarto'][data-r='0']"), "10");   // stesso valore: rifa' il grafico
   ok(per && per.da < per.a, "il periodo del food cost e' quello in alto (" + (per && per.da) + " → " + (per && per.a) + ")");
   const kc = F.confronto(F.stato().ed, per);
   ok(kc && kc.c0.unita > 0 && kc.c1.unita > 0 && vicino(kc.dE, kc.c1.unita - kc.c0.unita, 1e-12) && vicino(kc.dP, kc.dE / kc.c0.unita * 100, 1e-9),
     "il confronto fra inizio e fine periodo: aumento in € e in % sul costo di inizio");
   await attendi(250);
   const GR = "#fc-g1 svg.fc-svg";
-  ok(!!$(GR) && /Andamento nel periodo/.test(txt($("#fc-storico"))) && /Food cost %/.test(txt($("#fc-storico .fc-st-t"))),
+  ok(!!$(GR) && /Andamento dalla creazione/.test(txt($("#fc-storico"))) && /Food cost %/.test(txt($("#fc-storico .fc-st-t"))),
     "nella distinta: «Andamento nel periodo» col grafico del food cost (SVG, non piu' un'immagine)");
   const ptsS = F.puntiStorico(F.stato().ed, per), dots = $$(GR + " .dot");
   ok(ptsS.length > 1 && dots.length === ptsS.length - 1 && /ogni pallino/.test(txt($("#fc-storico .fc-st-t"))),
@@ -982,6 +989,39 @@ async function provaVista(DB) {
   const rgM = F.stato().ed.righe[2];
   ok(rgM.t === "acq" && rgM.nome === "MOZZARELLA" && rgM.q === "100" && rgM.scarto === "10" && rgM.u === "g",
     "«usa questo prezzo»: la riga segue la fattura, stessi 100 g e stesso scarto, il nome del foglio resta");
+
+  /* D-210 · la barra del periodo torna nell'elenco e nelle altre schede */
+  fc("indietro").click();
+  await attendi(30);
+  ok(D.getElementById("perbox").style.display !== "none", "tornati all'elenco delle distinte la barra del periodo e' di nuovo accesa (serve ai rincari)");
+  $$("#fc-lista tr.fc-apri").find(t => /MARGHERITA/.test(txt(t))).click();
+  await attendi(30);
+  ok(D.getElementById("perbox").style.display === "none", "riaperta una distinta e' spenta");
+  D.querySelector("#nav button[data-t='cockpit']").click();
+  await attendi(30);
+  ok(D.getElementById("perbox").style.display !== "none", "in un'altra scheda la barra del periodo c'e' sempre");
+  D.querySelector("#nav button[data-t='foodcost']").click();
+  await attendi(60);
+  if (!$("#fc-nome")) { $$("#fc-lista tr.fc-apri").find(t => /MARGHERITA/.test(txt(t))).click(); await attendi(30); }
+
+  /* ---- D-210 · il nome si cambia anche su una riga gia' collegata (importata da Excel): i riferimenti compaiono man mano che scrivo ---- */
+  const rgC = F.stato().ed.righe[2];
+  const inN = $("[data-fc-in='nome'][data-r='2']");
+  ok(rgC.t === "acq" && inN && inN.value === "MOZZARELLA", "una riga gia' collegata alla fattura ha il nome modificabile (" + (inN && inN.value) + ")");
+  ok(!/ultima fattura|modificata a mano/.test(txt($(".fc-riga[data-r='2']"))) && !$(".fc-riga[data-r='2'] .pk-kg"),
+    "…e nella riga non c'e' piu' «ultima fattura» ne' l'etichetta dell'unita' modificata a mano");
+  ok(txt($(".fc-riga[data-r='2'] .fc-c-nome .fc-sub")) === rgC.desc + " · " + rgC.forn, "…ne' la categoria del prodotto: solo descrizione in fattura e fornitore (" + txt($(".fc-riga[data-r='2'] .fc-c-nome .fc-sub")) + ")");
+  scrivi(inN, "mozz");
+  await attendi(200);
+  const sgC = $("#fc-s-2");
+  ok(sgC && /nelle fatture/.test(txt(sgC)) && sgC.querySelectorAll("[data-fc='usa']").length >= 1, "scrivendo «mozz» compaiono i prodotti delle fatture (" + (sgC && sgC.querySelectorAll("[data-fc='usa']").length) + ")");
+  scrivi(inN, "m");
+  await attendi(200);
+  ok(!$("#fc-s-2").textContent.trim(), "con una lettera sola non propone niente");
+  scrivi(inN, "MOZZARELLA");
+  await attendi(200);
+  ok(![...$("#fc-s-2").querySelectorAll("[data-k]")].some(b => b.dataset.k === rgC.forn + "|" + rgC.desc), "il prodotto gia' collegato non si propone a se stesso");
+  F.stato().ed.righe[2].nome = "MOZZARELLA";
 
   /* ---- la distinta come ingrediente, e il giro escluso ---- */
   fc("indietro").click();

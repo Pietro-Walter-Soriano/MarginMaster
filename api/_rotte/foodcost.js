@@ -55,7 +55,7 @@ const CTRL = /[\u0000-\u001f\u007f]/;
 const TIPI = new Set(["acq", "man", "dis"]);
 const RESA_UM = new Set(["PORZ", "KG", "LT"]);
 /* Le colonne che escono: una sola lista, per GET e per le risposte di POST. */
-const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, modificato, modificato_da";
+const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, creato, modificato, modificato_da";
 /* L'ARCHIVIO (D-125) e' una colonna nuova: finche' il Pi non applica lo schema non c'e', e tutto il resto
    deve funzionare lo stesso. Si guarda una volta per istanza se c'e'; finche' non c'e' si riguarda a ogni
    richiesta (il Pi puo' aggiungerla in qualunque momento). */
@@ -170,7 +170,7 @@ const idDi = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n
 const numOut = v => (v == null ? null : Number(v));
 const distOut = x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, prezzo: numOut(x.prezzo),
   iva: numOut(x.iva), resa: numOut(x.resa), resa_um: x.resa_um, righe: Array.isArray(x.righe) ? x.righe : [],
-  versione: Number(x.versione), modificato: x.modificato, modificato_da: x.modificato_da,
+  versione: Number(x.versione), creato: x.creato || null, modificato: x.modificato, modificato_da: x.modificato_da,
   archiviata: x.archiviata || null, archiviata_da: x.archiviata_da || null });
 /* La composizione nell'audit: leggibile da una riga («MOZZARELLA 100 g, OLIO 5 ml»), tagliata da AUD
    se lunga. Il prezzo di fattura non c'e' perche' non si salva. */

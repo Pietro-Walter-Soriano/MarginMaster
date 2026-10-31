@@ -296,7 +296,7 @@ const vuota = () => ({ id: null, versione: null, nome: "", sezione: "", prezzo: 
 function inEditor(d) {
   return { id: d.id || null, versione: d.versione || null, nome: d.nome || "", sezione: d.sezione || "",
     prezzo: inCampo(d.prezzo), iva: d.iva == null ? 10 : Number(d.iva), resa: inCampo(d.resa == null ? 1 : d.resa),
-    resa_um: d.resa_um || "PORZ", modificato: d.modificato || null, modificato_da: d.modificato_da || null,
+    resa_um: d.resa_um || "PORZ", creato: d.creato || null, modificato: d.modificato || null, modificato_da: d.modificato_da || null,
     archiviata: d.archiviata || null, archiviata_da: d.archiviata_da || null,
     righe: (d.righe || []).map(r => {
       /* l'unita' della quantita' e' della famiglia del prezzo (D-187): g/kg al kg, ml/cl/l al litro, il conteggio altrimenti.
@@ -499,6 +499,17 @@ function mediaMenu() {
 function periodoFc() {
   const r = M.range(0);
   return r && r.gg && r.from <= r.to ? { da: r.from, a: r.to } : null;
+}
+/* L'ANDAMENTO DI UNA DISTINTA parte da quando e' stata creata, non dal periodo in alto (Walter, 31/10: «il costo ricetta base (storico) deve
+   partire dalla data in cui ho creato la distinta»): nella distinta la barra del periodo e' spenta. Finisce all'ultimo giorno dei dati.
+   Una distinta creata dopo l'ultima fattura ha un giorno solo. Senza la data di creazione (server vecchio, distinta mai salvata) vale il
+   periodo in alto, com'era. */
+function periodoStorico(ed) {
+  const fine = D.meta && D.meta.periodo && D.meta.periodo.a;
+  const t = ed && ed.creato ? new Date(ed.creato) : null;
+  if (!fine || !t || isNaN(t.getTime())) return periodoFc();
+  const da = M.isoD(t);
+  return da >= fine ? { da, a: da } : { da, a: fine };
 }
 const segno = v => (v > 0 ? "+" : v < 0 ? "−" : "");
 const eurS = v => segno(v) + eur2(Math.abs(v));
@@ -746,7 +757,7 @@ function dipingiStorico() {
   const box = el("fc-storico"), ed = S.ed;
   if (!box || !ed) return;
   const aperto = !!box.querySelector("details[open]");
-  const per = periodoFc();
+  const per = periodoStorico(ed);
   if (!per || !ed.righe.length) { box.innerHTML = ""; return; }
   const k = confronto(ed, per);
   if (!k) { box.innerHTML = ""; return; }
@@ -763,13 +774,13 @@ function dipingiStorico() {
     pts.forEach((p, i) => { const g = (i + 1 < pts.length ? pts[i + 1].n : gg + 1) - p.n; if (g > 0) { sp += p.fc * g; sg += g; } });
     fcMedio = sg ? sp / sg : null;
   }
-  let h = "<h3>Andamento nel periodo · dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) + "</h3>"
+  let h = "<h3>Andamento dalla creazione · dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) + "</h3>"
     + "<div class='fc-st-kpi'>"
     + "<span>Costo ricetta <b>" + eur2(k.c0.unita) + " → " + eur2(k.c1.unita) + "</b> <span class='" + (r2(k.dP) > 0 ? "dn" : r2(k.dP) < 0 ? "up" : "fl") + "'>"
     + (r2(k.dP) === 0 ? "invariato" : pctS(k.dP) + " · " + eurS(k.dE)) + "</span></span>"
     + (k.fc0 != null && k.fc1 != null ? "<span>Food cost <b>" + M.pct(k.fc0, 2) + " → " + M.pct(k.fc1, 2) + "</b></span>" : "")
     + (bnc != null && k.fc1 != null ? "<span>Benchmark <b>" + M.pct(bnc, 2) + "</b> · food cost ora <b class='" + (r2(k.fc1) > bnc ? "dn" : "up") + "'>" + M.pct(k.fc1, 2) + "</b></span>" : "")
-    + (fcMedio != null ? "<span title='Media dei giorni del periodo: ogni food cost pesa per i giorni in cui è rimasto in vigore'>Media del periodo <b>" + M.pct(fcMedio, 2) + "</b></span>" : "")
+    + (fcMedio != null ? "<span title='Media dei giorni dalla creazione: ogni food cost pesa per i giorni in cui è rimasto in vigore'>Media dalla creazione <b>" + M.pct(fcMedio, 2) + "</b></span>" : "")
     + "</div>"
     + "<div class='fc-sub'>Con il POS la media sarà ponderata sulle quantità vendute del piatto.</div>";
   if (r2(k.dP) > 0) {
@@ -778,10 +789,10 @@ function dipingiStorico() {
       + " (" + eurU(x.p0, x.um) + " → " + eurU(x.p1, x.um) + ")").join(" · ") : "") + "</div>";
   }
   h += "<div class='fc-st-g'><div class='fc-st-t'>" + (haPrezzo ? "Food cost %" : "Costo ricetta (€) — scrivi il prezzo di vendita per vedere il food cost %")
-    + " · " + (nCamb ? "ogni pallino è un giorno in cui un prezzo di fattura ha cambiato il costo" : "nessun prezzo di fattura è cambiato nel periodo")
+    + " · " + (nCamb ? "ogni pallino è un giorno in cui un prezzo di fattura ha cambiato il costo" : "nessun prezzo di fattura è cambiato dalla creazione")
     + "</div><div class='fc-st-w' id='fc-g1'></div></div>";
   if (nCamb) {
-    h += "<details class='fc-st-det'><summary>Le " + M.num(nCamb) + (nCamb === 1 ? " variazione" : " variazioni") + " del periodo, una per una</summary>"
+    h += "<details class='fc-st-det'><summary>Le " + M.num(nCamb) + (nCamb === 1 ? " variazione" : " variazioni") + " dalla creazione, una per una</summary>"
       + "<div class='tw'><table class='rsp fc-tab'><thead><tr><th data-lab='Giorno'>Giorno</th><th data-lab='Costo ricetta'>Costo ricetta</th>"
       + (haPrezzo ? "<th data-lab='Food cost %'>Food cost %</th>" : "") + "<th data-lab='Cosa è cambiato'>Cosa è cambiato</th></tr></thead><tbody>"
       + pts.slice(1).map((p, i) => {
@@ -894,7 +905,7 @@ function salva() {
     if (S.ed === ed) { S.stato = { fase: "salvo" }; dipingiStato(); }
     return api("POST", "", perServer(ed)).then(j => {
       const d = j.distinta;
-      ed.id = d.id; ed.versione = d.versione; ed.modificato = d.modificato; ed.modificato_da = d.modificato_da;
+      ed.id = d.id; ed.versione = d.versione; ed.creato = d.creato || ed.creato || null; ed.modificato = d.modificato; ed.modificato_da = d.modificato_da;
       ed._firma = f;
       aggiornaLista(d);
       if (S.ed === ed && firma(ed) === f) { S.stato = { fase: "ok" }; togliBozza(); }
@@ -928,6 +939,10 @@ V.foodcost = function () {
 function dipingi() {
   const root = el("fc-root");
   if (!root) return;
+  /* dentro una distinta la scelta del periodo non serve (l'andamento parte dalla sua creazione): la barra si spegne; fuori torna. views2.js la
+     rimette a ogni cambio di scheda. */
+  const pb = document.getElementById("perbox");
+  if (pb) pb.style.display = S.vista === "distinta" && S.ed ? "none" : "";
   root.innerHTML = S.vista === "distinta" && S.ed ? htmlEditor() : htmlElenco();
   if (S.vista === "distinta" && S.ed) { dipingiRighe(); dipingiCalcoli(); dipingiStato(); dipingiSug(); }
   else { dipingiRincari(); dipingiLista(); dipingiImporta(); dipingiArchivio(); }
@@ -939,7 +954,7 @@ function htmlElenco() {
   const R = S.srv, dd = attive();
   let h = "<div class='sd'>Il costo di ogni piatto dalla sua distinta, con i conti del tuo foglio: costo unitario × quantità, "
     + "più lo scarto sul netto. I prodotti presi dalle fatture usano <b>l'ultimo prezzo pagato</b>, che puoi correggere a mano; "
-    + "il periodo in alto serve solo per i <b>rincari</b> e l'andamento.</div>";
+    + "il periodo in alto serve solo per i <b>rincari</b>; l'andamento di ogni distinta parte da quando l'hai creata.</div>";
   if (!R.pronto) h += "<div class='note'>Il salvataggio delle distinte si attiva con l'aggiornamento del database. "
     + "Intanto il calcolo funziona: la distinta che scrivi resta in questo browser.</div>";
   if (R.errore) h += "<div class='note'>✗ Le distinte salvate non si leggono: " + esc(R.errore)
@@ -1312,18 +1327,21 @@ function rigaHtml(rg, i) {
   const da = " data-r='" + i + "'";
   let nome, prezzo;
   if (rg.t === "acq") {
-    nome = "<b>" + esc(rg.nome || rg.desc) + "</b><span class='fc-sub'>" + esc(rg.nome ? rg.desc + " · " + rg.forn : rg.forn)
-      + (c.s && (c.s.grp || c.s.sub) ? " · " + esc(c.s.grp || c.s.sub) : "") + "</span>"
+    /* il nome si puo' cambiare anche su una riga collegata (importata dal foglio): scrivendo, sotto compaiono i prodotti delle fatture che
+       gli somigliano (`suggerimento`) e un clic ricollega la riga. Il nome e' solo l'etichetta; il prodotto resta quello della fattura. */
+    nome = "<input type='text' data-fc-in='nome'" + da + " maxlength='200' placeholder='Nome dell’ingrediente' value='" + esc(rg.nome || rg.desc) + "'>"
+      + "<span class='fc-sub'>" + esc(rg.nome && rg.nome !== rg.desc ? rg.desc + " · " + rg.forn : rg.forn) + "</span>"
+      + "<span class='fc-sugg' id='fc-s-" + i + "'></span>"
       + "<button type='button' class='fc-link' data-fc='cambia'" + da + ">cambia prodotto</button>";
     const fattura = c.r ? M.linkFattura(c.r.sdi, c.r.descrizione || c.r.prodotto, esc(dIT(c.d))) : esc(dIT(c.d));
     if (rg.p !== undefined) {
       /* prezzo scritto a mano (D-149): quello della fattura resta accanto, per confronto */
       prezzo = "<span class='fc-in2'><input type='text' data-fc-in='p'" + da + " inputmode='decimal' placeholder='0,00' value='" + esc(rg.p) + "'>"
         + "<span class='fc-u'>€/" + esc(umTxt(rg.um)) + "</span></span>"
-        + "<span class='fc-sub'>prezzo scritto a mano" + (c.pAuto != null ? " · ultima fattura " + eurU(c.pAuto, um) + " del " + fattura : "") + "</span>"
+        + "<span class='fc-sub'>prezzo scritto a mano" + (c.pAuto != null ? " · " + eurU(c.pAuto, um) + " del " + fattura : "") + "</span>"
         + "<button type='button' class='fc-link' data-fc='prezzo-auto'" + da + ">torna all’ultima fattura</button>" + litri;
     } else prezzo = c.p == null ? "<span class='fl'>—</span>"
-      : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>ultima fattura " + fattura + "</span>" + litri + (c.r && M.pesoNota ? M.pesoNota(c.r) : "")
+      : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>" + fattura + "</span>" + litri
         + "<button type='button' class='fc-link' data-fc='prezzo-man'" + da + ">modifica prezzo</button>"
         /* un prodotto a conteggio (cartoni, pezzi…): quanto pesa o quanti ml contiene si indica nella scheda dell'articolo (D-188) */
         + (!A_PESO(um) ? "<button type='button' class='fc-link' data-fc='apri-art'" + da + " title='Apre la scheda dell’articolo: ⚖️ Scegli unità e quantità'>quanto pesa un " + esc(contaTxt(um)) + "?</button>" : "");
@@ -1364,22 +1382,32 @@ function rigaHtml(rg, i) {
 }
 /* Sotto una riga a mano: il prodotto comprato che le somiglia di piu', col suo ultimo prezzo. Un clic e
    la riga segue le fatture, con la stessa quantita' e lo stesso scarto. */
+const SUG_RIGHE = 6;
 function suggerimento(rg, i) {
   const nome = String(rg.nome || "").trim();
-  if (nome.length < 3) return "";
+  if (nome.length < 2) return "";
+  /* una riga gia' collegata a un prodotto: si propone solo se il nome e' stato cambiato, e non il prodotto che ha gia' */
+  if (rg.t === "acq" && piega(nome) === piega(rg.desc)) return "";
   /* una distinta che si chiama come l'ingrediente (l'IMPASTO del foglio): e' lei, col suo costo */
-  const dis = attive().find(d => d.id !== S.ed.id && piega(d.nome) === piega(nome) && !(S.ed.id && contiene(d, S.ed.id)));
+  const dis = rg.t === "acq" ? null : attive().find(d => d.id !== S.ed.id && piega(d.nome) === piega(nome) && !(S.ed.id && contiene(d, S.ed.id)));
   if (dis) {
     const c = calcola(dis);
     return "↳ c'è la distinta <b>" + esc(dis.nome) + "</b>" + (c.unita != null ? " · " + eurU(c.unita, umResa(dis)) : "")
       + " <button type='button' class='fc-link' data-fc='usa-dis' data-r='" + i + "' data-id='" + dis.id + "'>usa la distinta</button>";
   }
-  const tt = cercaProdotti(nome);
-  if (!tt.length) return "";
-  const s = tt[0], px = prezzoDi(s, s.umUlt);
-  return "↳ nelle fatture: <b>" + esc(s.desc) + "</b> · " + esc(s.forn) + (px ? " · " + eurU(px.p, s.umUlt) : "")
-    + " <button type='button' class='fc-link' data-fc='usa'" + " data-r='" + i + "' data-k='" + esc(s.k) + "'>usa questo prezzo</button>"
-    + (tt.length > 1 ? " <button type='button' class='fc-link' data-fc='cambia' data-r='" + i + "'>altri " + M.num(tt.length - 1) + "</button>" : "");
+  /* TUTTI i prodotti delle fatture, anche quelli comprati da piu' di 30 giorni (Walter, 31/10: i riferimenti devono apparire man mano che
+     scrivo): i recenti per primi (e' l'ordine di `cercaProdotti`), i datati con la data dell'ultimo acquisto */
+  const mio = rg.t === "acq" ? chiaveProd(rg.forn, rg.desc) : null;
+  const tutti = cercaProdotti(nome, 0, true).filter(s => chiaveProd(s.forn, s.desc) !== mio);
+  if (!tutti.length) return "";
+  const soglia = sogliaRecente(), parte = tutti.slice(0, SUG_RIGHE);
+  return "<span class='fc-sg-t'>↳ nelle fatture:</span>" + parte.map(s => {
+    const px = prezzoDi(s, s.umUlt);
+    return "<span class='fc-sg-r'><b>" + esc(s.desc) + "</b> · " + esc(s.forn) + (px ? " · " + eurU(px.p, s.umUlt) : "")
+      + (s.ultD < soglia ? " <span class='fc-sub' style='display:inline'>(ultimo acquisto " + esc(dIT(s.ultD)) + ")</span>" : "")
+      + " <button type='button' class='fc-link' data-fc='usa' data-r='" + i + "' data-k='" + esc(s.k) + "'>usa questo prezzo</button></span>";
+  }).join("")
+    + (tutti.length > parte.length ? "<span class='fc-sg-r'><button type='button' class='fc-link' data-fc='cambia' data-r='" + i + "'>altri " + M.num(tutti.length - parte.length) + "…</button></span>" : "");
 }
 
 /* I numeri che cambiano mentre si scrive: riquadri in alto, costo di ogni riga, totale. I campi non si
@@ -1645,7 +1673,7 @@ function duplica() {
   if (!ed || !ed.nome.trim()) return;
   salva();
   const c = JSON.parse(JSON.stringify(ed));
-  c.id = null; c.versione = null; c.modificato = c.modificato_da = null; delete c._firma;
+  c.id = null; c.versione = null; c.creato = null; c.modificato = c.modificato_da = null; delete c._firma;
   c.nome = nomeLibero(ed.nome.trim());
   S.ed = c; S.msg = null;
   dipingi();
@@ -1677,7 +1705,7 @@ function rileggi() {
     const d = S.srv.lista.find(x => x.id === ed.id);
     togliBozza();
     if (d) { S.ed = inEditor(d); S.ed._firma = firma(S.ed); S.stato = { fase: "pulita" }; }
-    else { S.ed.id = null; S.ed.versione = null; S.stato = { fase: "sporca" }; }
+    else { S.ed.id = null; S.ed.versione = null; S.ed.creato = null; S.stato = { fase: "sporca" }; }
     dipingi();
   }).catch(e => { S.stato = { fase: "ko", msg: e.message }; dipingiStato(); });
 }
@@ -1847,7 +1875,7 @@ function aggancia(root) {
     dipingiCalcoli();
     if (campo === "nome") {
       clearTimeout(T_SUGG);
-      T_SUGG = setTimeout(() => { const s = el("fc-s-" + i); if (s && S.ed === ed && ed.righe[i]) s.innerHTML = suggerimento(ed.righe[i], i); }, 300);
+      T_SUGG = setTimeout(() => { const s = el("fc-s-" + i); if (s && S.ed === ed && ed.righe[i]) s.innerHTML = suggerimento(ed.righe[i], i); }, 120);
       salvaBozza();
       return;
     }
@@ -2324,5 +2352,5 @@ function importa() {
 }
 
 /* per le prove (check_foodcost.js): i conti e la lettura del foglio, senza passare dallo schermo */
-V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, daCompletare, problemiDi, unitaQ, unitaFatture, uDefault, contaTxt, canUm, uTxt, stato: () => S };
+V._foodcost = { numIt, calcola, confronto, puntiStorico, periodoFc, periodoStorico, periodoStorico, prezzoAl, sogliaRecente, indice, blocchiDa, grigliaTesto, daFile, daBlocco, cercaProdotti, chiaveGruppo, gruppoCanonico, mediaMenu, daCompletare, problemiDi, unitaQ, unitaFatture, uDefault, contaTxt, canUm, uTxt, stato: () => S };
 })();
