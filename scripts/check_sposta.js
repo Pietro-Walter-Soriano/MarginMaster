@@ -39,6 +39,10 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   DATA.acquisti.push({ numero: "P1", data: giorno(6), idSdi: "SDI-P1", fornitore: FORN, totale: 300,
     righe: [{ prodotto: "POLPO SENEGAL", descrizione: "POLPO SENEGAL", categoria: "Pesce", sottocategoria: "Molluschi cefalopodi",
       gruppo: "Polpo", zona: "Senegal", unita: "KG", qty: 20, totale: 300 }] });
+  /* un servizio senza quantita' ne' unita' (luce e gas: «0,0 n/d acquistati»): niente prezzo per unita', ma si sposta e le fatture si vedono */
+  DATA.acquisti.push({ numero: "SV1", data: giorno(8), idSdi: "SDI-SV1", fornitore: "LUCE E GAS SRL", totale: 1200,
+    righe: [{ prodotto: "SERVIZI DI VENDITA", descrizione: "SERVIZI DI VENDITA", categoria: "Non classificato", sottocategoria: "Non classificato",
+      gruppo: null, unita: "", qty: 0, totale: 1200 }] });
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   const M0 = DATA.merceologia || {};
   DATA.merceologia = Object.assign({}, M0, { zona_fallback: ZF,
@@ -157,6 +161,23 @@ w.addEventListener("load", async () => {
   D.querySelector("[data-sp-apri]").click();
   q("[data-sp-auto]").click();
   await dopo(60);
+
+  /* prodotto senza quantita' ne' unita': «Sposta» c'e' (attivo) e le fatture si elencano con «n/d» */
+  inviati.length = 0;
+  ok(w.MEDUZA_APRI_ARTICOLO({ prodotto: "SERVIZI DI VENDITA", fornitore: "LUCE E GAS SRL", unita: "" }), "la scheda del servizio senza quantita' si apre");
+  await dopo(20);
+  const sp0 = D.querySelector("[data-sp-apri]");
+  ok(sp0 && !sp0.disabled, "anche senza quantita' ne' unita' c'e' «📂 Sposta», attivo");
+  const ff0 = D.querySelector(".sa-pan [id$='-ff']");
+  ok(ff0 && /1 acquisto su 1 fattura/.test(txt(ff0.querySelector("summary"))) && /n\/d/.test(txt(ff0)),
+    "le fatture del servizio si vedono, col prezzo «n/d» (" + txt(ff0 && ff0.querySelector("summary")) + ")");
+  sp0.click();
+  const b1 = D.querySelector("[data-sp]");
+  b1.querySelector("[data-sp-cat]").value = "Pesce"; b1.querySelector("[data-sp-cat]").dispatchEvent(new w.Event("change"));
+  b1.querySelector("[data-sp-ok]").click();
+  await dopo(60);
+  ok(inviati[0] && inviati[0].classi_man && inviati[0].classi_man[0].fornitore === "LUCE E GAS SRL" && inviati[0].classi_man[0].categoria === "Pesce",
+    "e lo spostamento parte (descrizione + fornitore)");
 
   ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   await api();

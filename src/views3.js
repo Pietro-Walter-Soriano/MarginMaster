@@ -2342,7 +2342,9 @@ function schedaArticolo(x, K, fermo) {
   const escManca = window.FATT_ESCLUSE_OK === false;
   const puoEsc = PUO_BASE && !escManca;
   /* «📂 Sposta» (D-144): dove sta il prodotto, da una sua riga; spento senza la tabella su Neon */
-  const rigaCl = PX.reduce((t, p) => t || (p.righe && p.righe[0]) || null, null);
+  /* Anche un prodotto senza quantita' o senza unita' («SERVIZI DI VENDITA», luce e gas: 0,0 n/d) si sposta: non ha righe con un
+     prezzo per unita', quindi la riga della classe si prende dalle sue righe in fattura, tutte (richiesta del cliente, 31/10). */
+  const rigaCl = PX.reduce((t, p) => t || (p.righe && p.righe[0]) || null, null) || (x.rr && x.rr[0]) || null;
   const cl = M.classeDi ? M.classeDi(rigaCl) : null;
   const spOk = window.CLASSI_MAN_OK !== false;
   const spBtn = !cl ? "" : "<button type='button' class='sa-btn' data-sp-apri"
@@ -2398,7 +2400,7 @@ function schedaArticolo(x, K, fermo) {
           + "unità (quantità mancante, note di credito od omaggi): niente grafico. La spesa totale è comunque corretta.</div>")
     + "</div>"
     + bnHtml
-    + fattureArticolo(px, umPx, canId, puoEsc)
+    + fattureArticolo(px, umPx, canId, puoEsc, (x.rr || []).filter(r => !r.nc && !(r.totale < 0)))
     + noteCreditoArticolo(x, um0, canId)
     + escluseArticolo(x, puoEsc, PUO_BASE && escManca)
     /* Promemoria: header + pulsante + storico collassabile */
@@ -3099,8 +3101,9 @@ window.MEDUZA_APRI_ARTICOLO = function (q) {
    apre la fattura originale con la descrizione evidenziata: e' il modo di verificare un numero
    del cruscotto sul documento, non sulla nostra copia. Richiusa di default, come gli altri
    dettagli: un articolo comprato ogni settimana per cinque anni sono centinaia di righe. */
-function fattureArticolo(px, umPx, canId, puoEsc) {
-  const rr = px && px.righe ? px.righe.slice() : [];
+function fattureArticolo(px, umPx, canId, puoEsc, righeSenzaPrezzo) {
+  /* senza prezzi per unita' (quantita' zero o mancante) le fatture si elencano lo stesso, con «n/d» al posto del prezzo */
+  const rr = px && px.righe ? px.righe.slice() : (righeSenzaPrezzo || []).slice();
   if (!rr.length) return "";
   rr.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0)
     || String(a.fornitore).localeCompare(String(b.fornitore)));
@@ -3136,8 +3139,8 @@ function fattureArticolo(px, umPx, canId, puoEsc) {
             /* passata in KG col peso (D-114), o in un'altra unita' scelta a mano (D-136): sotto, com'era in fattura */
             num(r.qty, 2) + (r.umConv !== undefined ? "<div class='p sm' style='white-space:nowrap'>" + num(r.qtyFatt, 2) + " "
               + esc(M.umNorm(r.umConv)) + " × " + esc(M.convTxt(r.kgU, r.unita)) + "</div>" : ""),
-            "<b>" + f3(M.prezzoUnit(r)) + "</b>",
-            apri(r)] })), "ff-tab")
+            "<b>" + (isFinite(M.prezzoUnit(r)) && M.prezzoUnit(r) > 0 ? f3(M.prezzoUnit(r)) : "n/d") + "</b>",
+            isFinite(M.prezzoUnit(r)) && M.prezzoUnit(r) > 0 ? apri(r) : ""] })), "ff-tab")
     + "</div></details>";
 }
 
