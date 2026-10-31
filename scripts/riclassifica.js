@@ -606,7 +606,7 @@ function gerarchia(rs) {
     const g = s.grp.get(gk) || { gruppo: r.gruppo == null ? null : r.gruppo,
       gruppo_ok: !!r.gruppo_ok, euro: 0, righe: 0, prod: new Map() };
     g.euro += Number(r.totale) || 0; g.righe++;
-    const pk = r.ref_ok ? r.nome : r.descrizione;
+    const pk = r.ref_ok ? r.nome : M.nomeProdotto(r.descrizione);   // D-208
     const pr = g.prod.get(pk) || { prodotto: pk, codice: r.codice || null,
       ref_ok: !!r.ref_ok, unita: r.unita || null, euro: 0, qty: 0, righe: 0,
       fornitori: new Set(), prima: null, ultima: null };

@@ -1748,7 +1748,10 @@ function merceoAggCalcola(w) {
 const MACRO_BENCH = new Set(["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI"]);
 const GRUPPO_ND = "Altri articoli";           // il gruppo di fallback (config: gruppi.fallback)
 const UM_MISURA = new Set(["KG", "LT"]);
-const _normD = s => String(s == null ? "" : s).toUpperCase().replace(/\s+/g, " ").trim();
+/* D-208: le serie di prezzo e i benchmark raggruppano sul nome SENZA lotto ne' progressivo di consegna (match.js), cosi' le
+   consegne dello stesso prodotto sono una serie sola. `descrizione` resta quella grezza (e' l'identita' di righe escluse, zone, unita'). */
+const _normD = s => { const t = String(s == null ? "" : s), f = window.MEDUZA_MATCH && window.MEDUZA_MATCH.nomeProdotto;
+  return (f ? f(t) : t).toUpperCase().replace(/\s+/g, " ").trim(); };
 const chiaveSerie = (desc, forn, um) => _normD(forn) + "|" + _normD(desc) + "|" + umNorm(um);
 /* Con chi si confronta una riga: "G" = micro-categoria (e zona), "A" = stesso articolo. null =
    nessun benchmark automatico (senza unita', o fuori dalle macro della merce). Ricordata per riga

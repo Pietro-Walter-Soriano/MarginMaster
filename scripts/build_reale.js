@@ -34,6 +34,7 @@ const NOME_LOCALE = (() => {
 /* Il contratto fra dati e codice (D-049): questo file e' cio' che la versione DESCRIVE,
  * e la scrive nel payload che produce. Vedi config/contratto.js per il perche'. */
 const CONTRATTO = require(path.join(ROOT, "config", "contratto.js"));
+const { nomeProdotto } = require(path.join(ROOT, "src", "match.js"));   // D-208: nome prodotto senza lotto ne' progressivo
 
 const morte = m => { console.error("✗ " + m); process.exit(1); };
 
@@ -100,7 +101,7 @@ if (W_DAL || W_AL) {
     const g = s.grp.get(gk) || { gruppo: r.gruppo == null ? null : r.gruppo,
       gruppo_ok: !!r.gruppo_ok, euro: 0, righe: 0, prod: new Map() };
     g.euro += Number(r.totale) || 0; g.righe++;
-    const pk = r.ref_ok ? r.nome : r.descrizione;
+    const pk = r.ref_ok ? r.nome : nomeProdotto(r.descrizione);
     const p = g.prod.get(pk) || { prodotto: pk, codice: r.codice || null, ref_ok: !!r.ref_ok,
       unita: r.unita || null, euro: 0, qty: 0, righe: 0, fornitori: new Set(),
       prima: null, ultima: null };
@@ -232,7 +233,7 @@ for (const f of ING.fatture) {
     fat.righe.push({
       // il nome del prodotto e' quello della TASSONOMIA se riconosciuto, altrimenti
       // la descrizione grezza del fornitore: non riscrivo cio' che non ho capito.
-      prodotto: ok ? c.nome : rg.descrizione,
+      prodotto: ok ? c.nome : nomeProdotto(rg.descrizione),   // D-208: senza lotto ne' progressivo
       descrizione: rg.descrizione,
       categoria: cat ? c.categoria : "Non classificato",
       sottocategoria: cat ? c.sottocategoria : null,
@@ -314,6 +315,9 @@ const DA = dateFatt[0], AL = dateFatt[dateFatt.length - 1];
  * Le righe che non superano i controlli non sparoscono: vanno in `alert_scartate`
  * con il motivo. Un dato scartato in silenzio e' un dato perso. */
 const NORM_D = s => (s || "").toString().toUpperCase().replace(/\s+/g, " ").trim();
+/* D-208: l'IDENTITA' di una riga (chiaveRigaEsc, righe escluse) resta sulla descrizione grezza (NORM_D); il RAGGRUPPAMENTO in serie
+ * di prezzo usa il nome senza lotto ne' progressivo (NORM_P), cosi' le consegne dello stesso prodotto stanno in una serie sola. */
+const NORM_P = s => NORM_D(nomeProdotto(s));
 /* D-176: IL PREZZO UNITARIO E' QUELLO DELLA FATTURA, NON UN QUOZIENTE. Il totale di riga e' arrotondato al centesimo:
  * dividerlo per la quantita' sporca la terza cifra (PrezzoUnitario 3,456 ma 34,56 / 10 = 3,456 va bene, 34,56 / 7 =
  * 4,937 mentre in fattura c'e' 4,9371...: a confronto con una riga a 3 cifre il rincaro nasce dal calcolo, non dal
@@ -355,7 +359,7 @@ for (const f of acquisti) {
   for (const r of f.righe) {
     if (r.classe !== "merce" && r.classe !== "nonfood") continue;
     if (RIGHE_ESCLUSE.size && f.idSdi != null && RIGHE_ESCLUSE.has(chiaveRigaEsc(f.idSdi, r))) { scarti.riga_esclusa++; continue; }   // D-175
-    const d = NORM_D(r.descrizione);
+    const d = NORM_P(r.descrizione);
     if (d.length < 3) { scarti.no_desc++; continue; }
     if (!r.qty || r.qty <= 0) { scarti.no_qty++; continue; }    // senza qty non c'e' unitario
     if (r.totale == null || r.totale <= 0) { scarti.no_totale++; continue; }  // omaggi, resi
@@ -580,7 +584,7 @@ alert_prezzi.sort((a, b) => Math.abs(b.impatto_euro) - Math.abs(a.impatto_euro))
  * (giusto), ma il fatto va dichiarato, altrimenti il cliente vede due righe uguali. */
 const perProdotto = new Map();
 for (const S of serie.values()) {
-  const k = (S.piva || S.forn) + "\u0000" + NORM_D(S.desc);
+  const k = (S.piva || S.forn) + "\u0000" + NORM_P(S.desc);
   if (!perProdotto.has(k)) perProdotto.set(k, { forn: S.forn, desc: S.desc, um: new Set() });
   perProdotto.get(k).um.add(S.um);
 }

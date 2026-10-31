@@ -688,9 +688,33 @@
     return { righe, coda, contatore: coda.contatore() };
   }
 
+  /* D-208 — IL NOME DEL PRODOTTO SENZA LOTTO NE' PROGRESSIVI. Il fornitore scrive nella descrizione un numero che cambia a
+     ogni consegna ("... DI BUFALA LOTTO 96", "MOZZARELLA 46F1125 Scad.30/11/2025", "FUSILLONI - Rif. D.D.T. n. 742 del 07/12/2025",
+     "NIP241258 CURVA D 50"): e' lo STESSO prodotto, ma con la descrizione grezza come chiave ogni consegna apriva una scheda nuova e
+     le serie di prezzo restavano di un punto solo. Qui si toglie quel pezzo. Regole di prudenza: serve sempre del testo davanti
+     (una riga che COMINCIA con «Lotto…» o con un riferimento di documento e' una riga tecnica, resta com'e'); «lotto» solo come
+     parola intera (non CAVALLOTTI, RAVIOLOTTI). `descrizione` NON cambia: zone, classi, unita' e righe escluse scelte a mano
+     restano agganciate al testo grezzo; questo serve solo a raggruppare. Se la pulizia non lascia nulla vale il testo intero. */
+  const NP_LOTTO = /[\s(\[\-\u2013\/:,.]*\b(?:n\s*[.\u00b0]?\s*)?lott[oi]\b.*$/is;
+  const NP_SCAD = /\s+(?:[0-9]{2}[A-Z][0-9]{4}\s+)?scad\.?\s*[0-9]{1,2}[\/.][0-9]{1,2}[\/.][0-9]{2,4}.*$/is;
+  const NP_DDT = /[\s\-\u2013\/(]*\b(?:rif\.?\s*(?:ns\.?\s*)?)?d\.?\s?d\.?\s?t\.?\s*(?:n\s*[.\u00b0]?\s*|nr\.?\s*)?[0-9].*$/is;
+  const NP_GLI_ALTRI = /^\s*(?:lotto|n\.?\s*lotto|assolve|rif|doc|da\s+d|d\.?d\.?t|\/d|ord)/i;
+  function nomeProdotto(d) {
+    const t = String(d == null ? "" : d).replace(/\s+/g, " ").trim();
+    if (!t || NP_GLI_ALTRI.test(t)) return t;
+    let x = t;
+    const prova = (re) => { const y = x.replace(re, "").trim(); if (y.length >= 3 && /[A-Za-z]{3}/.test(y)) x = y; };
+    prova(NP_LOTTO);
+    prova(NP_SCAD);
+    prova(NP_DDT);
+    prova(/\s*\(::.*$/);                                   // Foodinho: "PRODUCTS (::P880258::2025-11-01:2025-11-15)"
+    x = x.replace(/^NIP[0-9]{4,}\s+(?=\S)/i, "");          // Nuova Ceramica: "NIP241258 CURVA D 50 87"
+    return x.replace(/[\s\-\u2013\/:,.]+$/, "") || t;
+  }
+
   return { P, norm, expand, hasToken, hasTokenFuzzy, variantiSeparatore,
     similarita, umNorm, sniffCollo, pivaNorm,
     stessaParola, unaTrasposizione, viaCodiceArticolo, hasTokenFuzzy,
     costruisci, validaConfig, matchRiga, matchFornitore, classificaRiga,
-    classificaFatture, Coda, CAT_CONTO, ABBR, RUMORE };
+    classificaFatture, Coda, CAT_CONTO, ABBR, RUMORE, nomeProdotto };
 });
