@@ -82,7 +82,7 @@ const isto = (a, lim) => lim.map((l, i) => ({ da: i ? lim[i - 1] : -Infinity, a:
   console.log("\n2) I DUE PEZZI. Frequenza dei rincari (% dei passaggi): mediana " + r1(mediana(fr)) + ", dev. standard " + r1(Math.sqrt(media(fr.map(v => (v - media(fr)) ** 2)))) +
     ". Entita' media del rincaro (%): mediana " + r1(mediana(en)) + ", dev. standard " + r1(Math.sqrt(media(en.map(v => (v - media(en)) ** 2)))) + ".");
   const cr = correlazione(fr, en);
-  console.log("   correlazione frequenza↔entita': " + (cr == null ? "n/d" : r1(cr * 100) / 100) + (cr != null && Math.abs(cr) > 0.7 ? "  → i due pezzi dicono quasi la stessa cosa: uno e' ridondante" : cr != null && Math.abs(cr) < 0.3 ? "  → misurano cose diverse: servono tutti e due" : ""));
+  console.log("   correlazione frequenza↔entita': " + (cr == null ? "n/d" : Math.round(cr * 100) / 100) + (cr != null && Math.abs(cr) > 0.7 ? "  → i due pezzi dicono quasi la stessa cosa: uno e' ridondante" : cr != null && Math.abs(cr) < 0.3 ? "  → misurano cose diverse: servono tutti e due" : ""));
   const pesoFreq = conScore.map(f => AF.PESO_FREQ * f.frequenza / 100), pesoEnt = conScore.map(f => AF.PESO_ENTITA * Math.min(1, f.rincaroMedio / AF.RINCARO_PIENO));
   console.log("   quanto toglie ciascuno al punteggio, in media: frequenza −" + r1(media(pesoFreq)) + " punti, entita' −" + r1(media(pesoEnt)) + " punti (su 100). "
     + "Quanti fornitori toccano il tetto dell'entita' (≥" + AF.RINCARO_PIENO + "%): " + conScore.filter(f => f.rincaroMedio >= AF.RINCARO_PIENO).length + ".");
@@ -131,6 +131,18 @@ const isto = (a, lim) => lim.map((l, i) => ({ da: i ? lim[i - 1] : -Infinity, a:
   const dif = conScore.map((f, i) => Math.abs(f.score - senzaPeso[i]));
   console.log("\n7) PESARE PER SPESA. Punteggio pesato (oggi) contro non pesato: differenza media " + r1(media(dif)) + " punti, massima " + Math.max(...dif) + "; "
     + conScore.filter((f, i) => Math.abs(f.score - senzaPeso[i]) >= 10).length + " fornitori cambiano di 10 punti o piu'. "
-    + "Correlazione fra i due: " + r1((correlazione(conScore.map(f => f.score), senzaPeso) || 0) * 100) / 100 + ".");
+    + "Correlazione fra i due: " + (correlazione(conScore.map(f => f.score), senzaPeso) == null ? "n/d" : Math.round(correlazione(conScore.map(f => f.score), senzaPeso) * 100) / 100) + ".");
+  /* 8. i rincari piu' grandi: sono veri o sono errori di dato (descrizione che cambia prodotto, unita' diversa, quantita' sbagliata)? */
+  const passi = [];
+  for (const s of serieOgg) {
+    const pg = AF.prezziGiorno(righe.filter(r => r.fornitore === s.fornitore && r.prodotto === s.prodotto && (r.unita || "") === s.unita).map(r => ({ d: r.data, p: r.p, t: r.t })));
+    for (let i = 1; i < pg.length; i++) { const pc = (pg[i].p - pg[i - 1].p) / pg[i - 1].p * 100; if (pc > AF.TOL_PCT) passi.push({ f: s.fornitore, pr: s.prodotto, u: s.unita, pc, d0: pg[i - 1].d, d1: pg[i].d, p0: pg[i - 1].p, p1: pg[i].p }); }
+  }
+  passi.sort((a, b) => b.pc - a.pc);
+  console.log("\n8) I 15 RINCARI PIU' GRANDI (su " + passi.length + "). Mediana dei rincari: " + r1(mediana(passi.map(x => x.pc))) + "%, p90 " + r1(percentile(passi.map(x => x.pc), 90)) + "%, oltre 50%: " + passi.filter(x => x.pc > 50).length + ", oltre 100%: " + passi.filter(x => x.pc > 100).length + ".");
+  for (const x of passi.slice(0, 15)) console.log("   +" + r1(x.pc) + "%  " + x.f.slice(0, 26) + " · " + String(x.pr).slice(0, 38) + " [" + x.u + "]  " + x.d0 + " " + r1(x.p0) + " → " + x.d1 + " " + r1(x.p1));
+  const grandi = new Set(passi.filter(x => x.pc > 50).map(x => x.f + "\u0000" + x.pr + "\u0000" + (x.u || "")));
+  const senzaGrandi = AF.perFornitore(righe.filter(r => !grandi.has(r.fornitore + "\u0000" + r.prodotto + "\u0000" + (r.unita || "")))).filter(f => f.score != null);
+  console.log("   escludendo le serie con un rincaro oltre il 50%: " + senzaGrandi.length + " fornitori con punteggio (contro " + conScore.length + "); punteggio mediano " + mediana(senzaGrandi.map(f => f.score)) + " (contro " + mediana(sc) + ")");
   console.log("\nFatto. Nessuna cifra e' stata scritta sul database.");
 })().catch(e => { console.error("ERRORE", e && e.message || e); process.exit(1); });
