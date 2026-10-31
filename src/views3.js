@@ -2182,7 +2182,10 @@ function schedaArticolo(x, K, fermo) {
      la stessa unita' e tutti i fornitori della referenza. Prima leggeva tutta la storia da
      D.acquisti, del solo primo fornitore e con le note di credito dentro: il grafico non
      seguiva il periodo e i suoi estremi non erano il massimo e il minimo della scheda. */
-  const serie = px ? M.prezziPerGiorno(px.righe || []) : [];
+  /* Il prezzo conta a DUE decimali (richiesta del cliente, 31/10): 3,5499 e 3,5512 sono lo stesso prezzo, sulla stessa altezza.
+     La serie del grafico si arrotonda qui, una volta, cosi' punti, gradini, estremi del giorno e variazioni parlano la lingua dell'asse. */
+  const serie = px ? M.prezziPerGiorno(px.righe || []).map(s => Object.assign({}, s, { p: M.r2(s.p), lo: M.r2(s.lo), hi: M.r2(s.hi) })) : [];
+  const stessoPx = (a, b) => Math.round(a * 100) === Math.round(b * 100);
   const R = M.range(0);
   /* prezzo unitario medio (spesa / quantita' netta) e peso del prodotto sulla sua macrocategoria nel periodo (richiesta del cliente, 28/10) */
   const prezzoMedio = !nettoZero && x.qty > 0 && x.tot > 0 ? x.tot / x.qty : null;
@@ -2239,7 +2242,7 @@ function schedaArticolo(x, K, fermo) {
      benchmark» era scritto quattro volte, e massimo e minimo una seconda volta sopra il grafico. */
   const scarto = p => {
     if (!baseRif) return "";
-    if (Math.abs(p - baseRif) <= 0.005) return "<span class='sa-dl fl'>= benchmark</span>";
+    if (stessoPx(p, baseRif)) return "<span class='sa-dl fl'>= benchmark</span>";
     const d = (p - baseRif) / baseRif * 100;
     return "<span class='sa-dl " + (d > 0 ? "dn" : "up") + "' title='Sul benchmark di "
       + esc(M.nfmt(baseRif, 2, 2)) + " €" + umPx + "'>" + (d > 0 ? "+" : "−") + num(Math.abs(d), 1) + "%</span>";
@@ -2251,7 +2254,7 @@ function schedaArticolo(x, K, fermo) {
     + "<div class='sa-ks'>" + sotto + "</div></div>";
   const nR = n => num(n) + (n === 1 ? " riga" : " righe");
   /* prezzo sempre uguale: un riquadro solo, quattro uguali sarebbero rumore */
-  const piatto = px && px.max.p - px.min.p <= 1e-9;
+  const piatto = px && stessoPx(px.max.p, px.min.p);
   const pxHtml = !px ? "<div class='sa-nota'>Nel periodo nessuna riga con un prezzo per unità.</div>"
     : "<div class='sa-px'>"
       + (piatto ? tessera("ult", "Prezzo pagato", px.ult.p, "sempre lo stesso · " + nR(px.n), " sa-ult sa-k-w")
@@ -2701,12 +2704,10 @@ function schedaArticolo(x, K, fermo) {
        della scheda stanno dentro il grafico anche quando non sono il punto del giorno. */
     let vmin = Infinity, vmax = -Infinity;
     for (const s of serie) { if (s.lo < vmin) vmin = s.lo; if (s.hi > vmax) vmax = s.hi; }
-    if (baseRif) { vmin = Math.min(vmin, baseRif); vmax = Math.max(vmax, baseRif); }
+    if (baseRif) { const br = M.r2(baseRif); vmin = Math.min(vmin, br); vmax = Math.max(vmax, br); }
     /* serie (quasi) piatta: ±5% attorno al prezzo. Il vecchio ±0,50 € portava l'asse
-       sotto zero su un prezzo di 0,30 €/PZ. «Piatta» = sotto lo 0,5% del prezzo: prima la soglia era 0,0004 € e
-       un 3,5499 contro 3,5512 (arrotondamenti di fattura, tutti «3,55» sull'asse) veniva ingrandito a scalini alti
-       quanto il grafico. */
-    if (vmax - vmin < Math.max(0.0004, Math.abs(vmax + vmin) / 2 * 0.005)) {
+       sotto zero su un prezzo di 0,30 €/PZ */
+    if (vmax - vmin < 0.0004) {
       const c0 = (vmax + vmin) / 2, dd = Math.max(Math.abs(c0) * 0.05, 0.01);
       vmin = c0 - dd; vmax = c0 + dd;
     }
@@ -2796,7 +2797,7 @@ function schedaArticolo(x, K, fermo) {
         else { c.lineTo(X(i), Y(serie[i - 1].p)); c.lineTo(X(i), Y(s.p)); }
       });
     };
-    const estremi = px && px.max.p - px.min.p > 1e-9
+    const estremi = px && !stessoPx(px.max.p, px.min.p)
       ? [px.max, px.min].map(q => serie.findIndex(s => s.d === q.d)).filter(i => i >= 0) : [];
     const lento = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     let a = lento || fermo ? 1 : 0, h = -1;
@@ -2809,7 +2810,7 @@ function schedaArticolo(x, K, fermo) {
       c.setLineDash([]); c.lineJoin = "round"; c.lineCap = "round";
 
       /* etichette dirette sull'asse: ultimo prezzo e benchmark, scostate se si toccano */
-      const yU = Y(serie[n - 1].p), yB = baseRif ? Y(baseRif) : null;
+      const yU = Y(serie[n - 1].p), yB = baseRif ? Y(M.r2(baseRif)) : null;
       let pU = yU, pB = yB;
       if (pB != null && Math.abs(pU - pB) < 20) {
         const m = (pU + pB) / 2, s = pU <= pB ? -1 : 1;
@@ -2838,7 +2839,7 @@ function schedaArticolo(x, K, fermo) {
       /* tutto cio' che e' prezzo si scopre da sinistra */
       c.save(); c.beginPath(); c.rect(0, 0, vela, H); c.clip();
       if (n > 1) {
-        const yb = baseRif ? Y(baseRif) : pt + ih;
+        const yb = baseRif ? Y(M.r2(baseRif)) : pt + ih;
         const area = () => { linea(); c.lineTo(X(n - 1), yb); c.lineTo(X(0), yb); c.closePath(); };
         c.save(); c.beginPath(); c.rect(pl, 0, iw, yb); c.clip();
         let gr = c.createLinearGradient(0, pt, 0, yb);
@@ -2947,8 +2948,8 @@ function schedaArticolo(x, K, fermo) {
       const dv = prima ? (s.p - prima.p) / prima.p * 100 : 0;
       tt.innerHTML = "<div class='sa-tt-v'><b>" + f3(s.p) + " €" + umPx + "</b>" + scarto(s.p) + "</div>"
         + "<div>" + gs + " " + esc(dIT(s.d)) + estr + "</div>"
-        + (prima && Math.abs(s.p - prima.p) > 0.0005
-          ? (Math.round(Math.abs(dv) * 10) === 0
+        + (prima
+          ? (stessoPx(s.p, prima.p) || Math.round(Math.abs(dv) * 10) === 0
             ? "<div class='fl'>= 0,0% dal " + esc(dIT(prima.d).slice(0, 5)) + "</div>"
             : "<div class='" + (dv > 0 ? "dn" : "up") + "'>" + (dv > 0 ? "▲ +" : "▼ −")
               + num(Math.abs(dv), 1) + "% dal " + esc(dIT(prima.d).slice(0, 5)) + "</div>") : "")
