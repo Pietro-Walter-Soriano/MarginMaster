@@ -117,6 +117,56 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
   ok(r.s === 409 && /30 giorni/.test(r.j.errore), "dopo 31 giorni non si ripristina piu': 409 (" + r.s + ")");
   ok((await q("SELECT count(*)::int c FROM prodotto_cestinato")).rows[0].c === 1, "…e la voce resta (l'esclusione e' definitiva)");
 
+  /* ---- D-214 · macro, categorie, sottocategorie e gruppi creati da Setup */
+  const NUOVA = b => POST({ voci_nuove: [b] });
+  r = await NUOVA({ azione: "crea", livello: "macro", voce: "ASPORTO" });
+  ok(r.s === 200 && r.j.scritto[0].macro === "ASPORTO", "crea una macro nuova (" + r.s + " " + (r.j && r.j.errore || "") + ")");
+  r = await NUOVA({ azione: "crea", livello: "macro", voce: "  asporto " });
+  ok(r.s === 400, "nome con spazi ai bordi: 400");
+  r = await NUOVA({ azione: "crea", livello: "macro", voce: "asporto" });
+  ok(r.s === 409, "stessa macro con altre maiuscole: 409 (" + r.s + ")");
+  r = await NUOVA({ azione: "crea", livello: "macro", voce: "FOOD" });
+  ok(r.s === 409, "una macro del config non si ricrea: 409 (" + r.s + ")");
+  r = await NUOVA({ azione: "crea", livello: "macro", voce: "Non classificato" });
+  ok(r.s === 400, "«Non classificato» non si crea");
+  r = await NUOVA({ azione: "crea", livello: "categoria", voce: "Panini", macro: "ASPORTO" });
+  ok(r.s === 200, "crea una categoria dentro la macro creata (" + r.s + ")");
+  r = await NUOVA({ azione: "crea", livello: "categoria", voce: "Dolci", macro: "NON ESISTE" });
+  ok(r.s === 400, "categoria in una macro che non esiste: 400");
+  r = await NUOVA({ azione: "crea", livello: "categoria", voce: "Dolci" });
+  ok(r.s === 400, "categoria senza macro: 400");
+  r = await NUOVA({ azione: "crea", livello: "categoria", voce: "Carne", macro: "FOOD" });
+  ok(r.s === 409, "una categoria del config non si ricrea: 409");
+  r = await NUOVA({ azione: "crea", livello: "sottocategoria", padre: "Panini", voce: "Caldi" });
+  ok(r.s === 200, "crea una sottocategoria dentro la categoria");
+  r = await NUOVA({ azione: "crea", livello: "sottocategoria", voce: "Freddi" });
+  ok(r.s === 400, "sottocategoria senza categoria: 400");
+  r = await NUOVA({ azione: "crea", livello: "gruppo", padre: "Caldi", voce: "Toast" });
+  ok(r.s === 200, "crea un gruppo dentro la sottocategoria");
+  r = await GET();
+  ok(r.j.create_ok === true && r.j.create.length === 4 && r.j.create.some(e => e[0] === "categoria" && e[2] === "Panini" && e[3] === "ASPORTO"), "GET: quattro voci create, con la macro (" + r.j.create.length + ")");
+  r = await GET("tuka");
+  ok(r.j.create.length === 0, "le voci create sono per locale");
+  /* ora la macro creata e' una destinazione valida: prima no */
+  r = await POST({ classi_man: [{ descrizione: "PANINO X", fornitore: "F", categoria: "Panini", sottocategoria: "Caldi", gruppo: "Toast", macro: "ASPORTO" }] });
+  ok(r.s === 200, "un prodotto si sposta nella categoria creata (" + r.s + " " + (r.j && r.j.errore || "") + ")");
+  r = await NUOVA({ azione: "togli", livello: "categoria", voce: "Panini" });
+  ok(r.s === 409, "una categoria con dentro sottocategorie o prodotti non si toglie: 409 (" + r.s + ")");
+  r = await NUOVA({ azione: "togli", livello: "macro", voce: "ASPORTO" });
+  ok(r.s === 409, "una macro con categorie dentro non si toglie: 409");
+  r = await NUOVA({ azione: "togli", livello: "gruppo", padre: "Caldi", voce: "Toast" });
+  ok(r.s === 200, "un gruppo vuoto si toglie");
+  r = await NUOVA({ azione: "togli", livello: "categoria", voce: "Carne" });
+  ok(r.s === 404, "una voce del config non si toglie: 404 (" + r.s + ")");
+  await POST({ classi_man: [{ descrizione: "PANINO X", fornitore: "F", categoria: null }] });
+  await NUOVA({ azione: "togli", livello: "sottocategoria", padre: "Panini", voce: "Caldi" });
+  r = await NUOVA({ azione: "togli", livello: "categoria", voce: "Panini" });
+  ok(r.s === 200, "svuotata, la categoria si toglie");
+  r = await NUOVA({ azione: "togli", livello: "macro", voce: "ASPORTO" });
+  ok(r.s === 200, "…e poi la macro");
+  const regC = (await chiama(apiAu, "GET", "/api/audit?limite=200", undefined, L)).j.righe.filter(x => x.entita === "voce_creata");
+  ok(regC.length >= 8, "ogni creazione e rimozione e' nel registro (" + regC.length + ")");
+
   /* ---- permessi: senza il permesso dei benchmark niente di tutto questo */
   const sess = require(path.join(ROOT, "api", "_lib", "permessi.js"));
   ok(typeof sess.puo === "function", "il permesso e' quello dei benchmark (prezzi_base)");

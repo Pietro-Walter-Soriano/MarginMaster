@@ -195,6 +195,9 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
          su Neon e i relativi tasti restano spenti */
       if (pb && Array.isArray(pb.emoji)) window.EMOJI_DB = pb.emoji;
       if (pb && typeof pb.emoji_ok === "boolean") window.EMOJI_OK = pb.emoji_ok;
+      /* macro, categorie, sottocategorie e gruppi creati da Setup (D-214): [livello, padre, voce, macro|null] */
+      if (pb && Array.isArray(pb.create)) window.CREATE_DB = pb.create;
+      if (pb && typeof pb.create_ok === "boolean") window.CREATE_OK = pb.create_ok;
       if (pb && Array.isArray(pb.eliminate)) window.ELIMINATE_DB = pb.eliminate;
       if (pb && typeof pb.eliminate_ok === "boolean") window.ELIMINATE_OK = pb.eliminate_ok;
       if (pb && Array.isArray(pb.cestino)) window.CESTINO_DB = pb.cestino;

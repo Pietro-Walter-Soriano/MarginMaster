@@ -147,6 +147,15 @@ module.exports = async function prezzi_base(req, res) {
       emoji_ok = false;
       console.error("prezzi_base GET voce_emoji:", e && e.message);
     }
+    /* Le voci create dal cliente (D-214), righe [livello, padre, voce, macro|null]; create_ok false = la tabella non c'e' ancora. */
+    let create = [], create_ok = true;
+    try {
+      const r = await p.query("SELECT livello, padre, voce, macro FROM voce_creata WHERE tenant_id=$1 ORDER BY quando, voce", [tenant]);
+      create = r.rows.map(x => [x.livello, x.padre, x.voce, x.macro || null]);
+    } catch (e) {
+      create_ok = false;
+      console.error("prezzi_base GET voce_creata:", e && e.message);
+    }
     /* Categorie, sottocategorie e gruppi eliminati (D-209), righe [livello, padre, voce, categoria, sottocategoria, gruppo|null, macro|null]:
      * la regola di rinvio verso la destinazione scelta. `eliminate_ok` false = la tabella non c'e' ancora. */
     let eliminate = [], eliminate_ok = true;
@@ -236,7 +245,7 @@ module.exports = async function prezzi_base(req, res) {
     }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
+    return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
       peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
       bench_scelti, bench_scelti_ok }));
   }
@@ -267,6 +276,7 @@ module.exports = async function prezzi_base(req, res) {
   /* NOMI DELLE VOCI (D-207): idem, richiesta a parte. */
   if (data.nomi != null) return salvaNomi(data.nomi, acc, tenant, p, male, res);
   /* EMOJI DELLE VOCI, VOCI ELIMINATE e CESTINO DEI PRODOTTI (D-209): idem, richieste a parte. */
+  if (data.voci_nuove != null) return salvaNuove(data.voci_nuove, acc, tenant, p, male, res);
   if (data.emoji != null) return salvaEmoji(data.emoji, acc, tenant, p, male, res);
   if (data.voci_elim != null) return salvaEliminate(data.voci_elim, acc, tenant, p, male, res);
   if (data.cestino != null) return salvaCestino(data.cestino, acc, tenant, p, male, res);
@@ -696,8 +706,9 @@ async function salvaEliminate(lista, acc, tenant, p, male, res) {
     return male(403, "non autorizzato: il tuo livello non puo' eliminare le categorie");
   if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'voci_elim' non valido");
   if (lista.length > 50) return male(400, "troppe voci in una sola richiesta");
-  const C = classiCfg();
-  if (!C) return male(503, "configurazione delle categorie non disponibile");
+  const C0 = classiCfg();
+  if (!C0) return male(503, "configurazione delle categorie non disponibile");
+  const C = await classiConCreate(C0, p, tenant);
   const op = [], viste = new Set();
   for (const v of lista) {
     if (!v || typeof v !== "object") return male(400, "voce non valida");
@@ -996,14 +1007,112 @@ function classiCfg() {
   }
   return CLASSI_CFG;
 }
+/* LE VOCI CREATE DAL CLIENTE (D-214). Il config conosce 7 macro e le sue categorie; il cliente ne crea altre da Setup. Per la validazione
+   delle destinazioni (salvaClassi, salvaEliminate) le macro valide sono quelle del config PIU' le macro create; una categoria creata conta
+   come nota (ha la sua macro). Senza la tabella (schema non ancora applicato) vale solo il config. */
+async function classiConCreate(C0, p, tenant) {
+  const macro = new Set(C0.macro), mappa = Object.assign({}, C0.mappa);
+  try {
+    const r = await p.query("SELECT livello, voce, macro FROM voce_creata WHERE tenant_id=$1 AND livello IN ('macro','categoria')", [tenant]);
+    for (const x of r.rows) { if (x.livello === "macro") macro.add(x.voce); else if (x.macro) mappa[x.voce] = x.macro; }
+  } catch (e) { /* tabella non ancora creata: solo il config */ }
+  return { mappa, macro };
+}
+
+/* ---- POST voci_nuove: creare (o togliere) una macro, categoria, sottocategoria o gruppo (D-214) ----
+ * body { voci_nuove: [{ azione: "crea" | "togli", livello: "macro"|"categoria"|"sottocategoria"|"gruppo", padre?, voce, macro? }] }.
+ * crea: macro = solo il nome; categoria = nome + macro (una del config o creata); sottocategoria = nome + padre (la categoria);
+ * gruppo = nome + padre (la sottocategoria). Il nome non puo' essere gia' di un'altra voce dello stesso livello (maiuscole e spazi non
+ * contano) ne' di una del config. togli: solo per voci create da Setup e solo se non hanno niente sotto. Niente si cancella dalle fatture.
+ * Stesso permesso dei nomi. → { ok, scritto: [{ azione, livello, padre, voce, macro|null }] } */
+const LIV_NUOVE = ["macro", "categoria", "sottocategoria", "gruppo"];
+const chiaveNome = s => String(s == null ? "" : s).toLowerCase().replace(/\s+/g, " ").trim();
+async function salvaNuove(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' creare macro, categorie o gruppi");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'voci_nuove' non valido");
+  if (lista.length > 50) return male(400, "troppe voci in una sola richiesta");
+  const C0 = classiCfg();
+  if (!C0) return male(503, "configurazione delle categorie non disponibile");
+  const op = [], viste = new Set();
+  for (const v of lista) {
+    if (!v || typeof v !== "object") return male(400, "voce non valida");
+    if (v.azione !== "crea" && v.azione !== "togli") return male(400, "azione: crea o togli");
+    if (!LIV_NUOVE.includes(v.livello)) return male(400, "livello: macro, categoria, sottocategoria o gruppo");
+    if (!nomeClasse(v.voce)) return male(400, "nome: testo di 1-120 caratteri, senza spazi ai bordi");
+    if (/^non classificat/i.test(v.voce)) return male(400, "«Non classificato» non si crea");
+    const padre = v.livello === "macro" || v.livello === "categoria" ? "" : v.padre;
+    if (v.livello !== "macro" && v.livello !== "categoria" && !nomeClasse(padre))
+      return male(400, v.livello === "sottocategoria" ? "una sottocategoria si crea dentro una categoria" : "un gruppo si crea dentro una sottocategoria");
+    const k = v.livello + "\u0000" + padre + "\u0000" + v.voce;
+    if (viste.has(k)) return male(400, "voce ripetuta nella stessa richiesta");
+    viste.add(k);
+    if (v.livello === "categoria" && v.azione === "crea" && !nomeClasse(v.macro)) return male(400, "una categoria nuova vuole la sua macro");
+    op.push({ azione: v.azione, livello: v.livello, padre, voce: v.voce, macro: v.livello === "categoria" ? v.macro : v.livello === "macro" ? v.voce : null });
+  }
+  const errore = (http, msg) => Object.assign(new Error(msg), { http });
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.livello, o.padre, o.voce];
+        const cur = await cli.query("SELECT macro FROM voce_creata WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4 FOR UPDATE", k);
+        const etichetta = o.livello + " · " + (o.padre ? o.padre + " › " : "") + o.voce;
+        const chiave = o.livello + "|" + o.padre + "|" + o.voce;
+        if (o.azione === "togli") {
+          if (!cur.rows.length) throw errore(404, "«" + o.voce + "» non è stata creata da Setup: non si toglie");
+          if (o.livello === "macro") {
+            const sotto = await cli.query("SELECT 1 FROM voce_creata WHERE tenant_id=$1 AND livello='categoria' AND macro=$2 LIMIT 1", [tenant, o.voce]);
+            const usata = await cli.query("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND macro=$2 LIMIT 1", [tenant, o.voce]);
+            if (sotto.rows.length || usata.rows.length) throw errore(409, "«" + o.voce + "» ha ancora categorie dentro: toglile o spostale prima");
+          }
+          if (o.livello === "categoria") {
+            const sotto = await cli.query("SELECT 1 FROM voce_creata WHERE tenant_id=$1 AND livello='sottocategoria' AND padre=$2 LIMIT 1", [tenant, o.voce]);
+            const usata = await cli.query("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND categoria=$2 LIMIT 1", [tenant, o.voce]);
+            if (sotto.rows.length || usata.rows.length) throw errore(409, "«" + o.voce + "» ha ancora sottocategorie o prodotti dentro: spostali prima");
+          }
+          await cli.query("DELETE FROM voce_creata WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4", k);
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "voce_creata", chiave, etichetta, campi: { voce: { da: o.voce, a: null } } });
+          out.push({ azione: "togli", livello: o.livello, padre: o.padre, voce: o.voce, macro: null });
+          continue;
+        }
+        if (cur.rows.length) throw errore(409, "«" + o.voce + "» esiste già");
+        const nome = chiaveNome(o.voce);
+        if (o.livello === "macro" && [...C0.macro].some(m => chiaveNome(m) === nome)) throw errore(409, "«" + o.voce + "» è già una macro");
+        if (o.livello === "categoria" && Object.keys(C0.mappa).some(c => chiaveNome(c) === nome)) throw errore(409, "«" + o.voce + "» è già una categoria");
+        const doppia = await cli.query(
+          "SELECT voce FROM voce_creata WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND lower(btrim(voce))=$4", [tenant, o.livello, o.padre, nome]);
+        if (doppia.rows.length) throw errore(409, "«" + o.voce + "» esiste già");
+        if (o.livello === "categoria") {
+          const ok = C0.macro.has(o.macro) || (await cli.query("SELECT 1 FROM voce_creata WHERE tenant_id=$1 AND livello='macro' AND voce=$2", [tenant, o.macro])).rows.length > 0;
+          if (!ok) throw errore(400, "la macro «" + o.macro + "» non esiste");
+        }
+        await cli.query("INSERT INTO voce_creata (tenant_id, livello, padre, voce, macro, chi, quando) VALUES ($1,$2,$3,$4,$5,$6, now())",
+          k.concat([o.macro, acc.sess.utente]));
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: "crea", entita: "voce_creata", chiave, etichetta, campi: { voce: { da: null, a: o.voce } } });
+        out.push({ azione: "crea", livello: o.livello, padre: o.padre, voce: o.voce, macro: o.macro });
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e && e.http) return male(e.http, e.message);
+    console.error("prezzi_base POST voci_nuove:", e && e.message);
+    return male(502, "salvataggio non riuscito: nessuna voce è stata toccata");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
 const nomeClasse = v => typeof v === "string" && v.trim() === v && v.length >= 1 && v.length <= 120 && !/[\r\n\t]/.test(v);
 async function salvaClassi(lista, acc, tenant, p, male, res) {
   if (!P.puo(acc.sess, "prezzi_base"))
     return male(403, "non autorizzato: il tuo livello non puo' spostare i prodotti");
   if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'classi_man' non valido");
   if (lista.length > 500) return male(400, "troppi prodotti in una sola richiesta");
-  const C = classiCfg();
-  if (!C) return male(503, "configurazione delle categorie non disponibile");
+  const C0 = classiCfg();
+  if (!C0) return male(503, "configurazione delle categorie non disponibile");
+  const C = await classiConCreate(C0, p, tenant);
   const op = [];
   for (const x of lista) {
     if (!x || typeof x !== "object") return male(400, "spostamento non valido");

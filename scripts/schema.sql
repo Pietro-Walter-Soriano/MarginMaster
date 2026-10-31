@@ -269,6 +269,20 @@ CREATE TABLE IF NOT EXISTS voce_emoji (
   PRIMARY KEY (tenant_id, livello, padre, voce)
 );
 
+-- VOCI CREATE DAL CLIENTE (D-214): macro, categorie, sottocategorie e gruppi che il config non conosce, creati da Setup anche senza nessun
+-- prodotto dentro (una categoria creata solo da uno spostamento esiste gia' via classe_manuale). Input umano. `padre` = la categoria di una
+-- sottocategoria, la sottocategoria di un gruppo; '' per macro e categorie. `macro` = la macro di appartenenza (per una macro, se stessa).
+CREATE TABLE IF NOT EXISTS voce_creata (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  livello   text        NOT NULL CHECK (livello IN ('macro','categoria','sottocategoria','gruppo')),
+  padre     text        NOT NULL DEFAULT '',
+  voce      text        NOT NULL,
+  macro     text,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, livello, padre, voce)
+);
+
 -- CATEGORIE, SOTTOCATEGORIE E GRUPPI ELIMINATI (D-209): non si cancella niente dalle fatture. La voce eliminata diventa una REGOLA di
 -- rinvio: ogni prodotto che la classificazione (automatica o a mano) mette li' va nella destinazione scelta, anche per le fatture che
 -- arriveranno. Ripristinare = togliere la regola. `padre` = la categoria, solo per una sottocategoria; '' per gli altri.
@@ -1122,7 +1136,7 @@ DECLARE
   t record;
 BEGIN
   FOR t IN SELECT * FROM (VALUES
-    ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
+    ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_creata', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
     ('unita_manuale', ''), ('peso_manuale', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),

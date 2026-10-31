@@ -594,6 +594,38 @@ const emoSub = k => emoScelta("sottocategoria", k) || (EMO.sottocategorie || {})
 const emoGrp = k => emoScelta("gruppo", k) || (EMO.gruppi || {})[k] || "";
 /* MACRO_MAN: la macro delle categorie create a mano (D-144), che il config non conosce */
 let MACRO_MAN = {};
+/* LE VOCI CREATE DA SETUP (D-214): macro, categorie, sottocategorie e gruppi che il config non conosce, anche vuoti. Righe [livello, padre, voce,
+   macro|null] (`voce_creata`). Le macro create si aggiungono a MACRO_ORDINE (sul posto: chi lo legge vede l'array aggiornato) subito prima di
+   «NON CLASSIFICATO»; le categorie create danno la loro macro a macroDiCat. */
+const MACRO_ORDINE_CONFIG = MACRO_ORDINE.slice();
+function creaLista() { return (Array.isArray(window.CREATE_DB) ? window.CREATE_DB : []).filter(e => e && e[0] && e[2]); }
+function applicaCreate() {
+  const nc = MACRO_ORDINE_CONFIG.indexOf(MACRO_NC);
+  const base = nc >= 0 ? MACRO_ORDINE_CONFIG.slice(0, nc) : MACRO_ORDINE_CONFIG.slice();
+  const coda = nc >= 0 ? MACRO_ORDINE_CONFIG.slice(nc) : [];
+  const nuove = creaLista().filter(e => e[0] === "macro" && base.indexOf(e[2]) < 0).map(e => e[2]);
+  MACRO_ORDINE.length = 0;
+  MACRO_ORDINE.push(...base, ...nuove, ...coda);
+  macroCreate();
+}
+/* la macro delle categorie create da Setup: va rimessa ogni volta che MACRO_MAN si rifa' (classeManuale, applicaClassi) */
+function macroCreate() {
+  for (const e of creaLista()) if (e[0] === "categoria" && e[3] && !MACRO_MAPPA[e[2]]) MACRO_MAN[e[2]] = e[3];
+}
+function creaScritte(scritto) {
+  if (!Array.isArray(window.CREATE_DB)) window.CREATE_DB = [];
+  const db = window.CREATE_DB;
+  for (const o of scritto || []) {
+    for (let i = db.length - 1; i >= 0; i--) if (db[i][0] === o.livello && (db[i][1] || "") === (o.padre || "") && db[i][2] === o.voce) db.splice(i, 1);
+    if (o.azione === "crea") db.push([o.livello, o.padre || "", o.voce, o.macro || null]);
+  }
+  _alberoC = null;
+  applicaCreate();
+  applicaClassi();
+  applicaUnita();
+  _biVer++;
+}
+const eCreata = (liv, padre, voce) => creaLista().some(e => e[0] === liv && (e[1] || "") === (padre || "") && e[2] === voce);
 const macroDiCat = c => (!c || c === "Non classificato") ? MACRO_NC
   : (MACRO_MAPPA[c] || MACRO_MAN[c] || "FORNITURE GENERALI");
 
@@ -1182,7 +1214,7 @@ function _pdRisolvi(desc, u) {
    quante per unita' della fattura. «1 PZ per PZ» non c'e': sarebbe rietichettare, non contare (D-064). */
 /* D-139: il pezzo singolo del prodotto e' l'UNITÀ, non «PZ»: in fattura PZ e' spesso la confezione
    («TORTINA … X24PZ» a PZ = 24 unità per PZ, non «24 PZ per PZ»). Le altre confezioni (CF, BS…) restano. */
-const UNITA_PZ = "UNITÀ";
+const UNITA_PZ = "PZ";                 // 31/10: a schermo e nei dati il pezzo singolo e' «PZ» (prima «UNITÀ»); i salvataggi vecchi si leggono come PZ
 const _pdA = f => f === "MO" || f === "PZ" || !f ? UNITA_PZ : f;
 /* la famiglia di un'unita' della fattura («NR» e «PZ» sono pezzi) */
 const famUm = um => _PD_FAM[umNorm(um).replace(/[^A-Z]/g, "")] || null;
@@ -1223,7 +1255,7 @@ function pesoManuale(desc, forn, um) {
       if (!(e && e[0] && e[2])) continue;
       if (e[3] !== "fattura" && !(Number(e[3]) > 0)) continue;
       /* «PZ» scritto prima di D-139 per il pezzo singolo e' l'UNITÀ */
-      const v = e[3] === "fattura" ? "fattura" : pkVal(e[4] === "PZ" ? UNITA_PZ : e[4], Number(e[3]));
+      const v = e[3] === "fattura" ? "fattura" : pkVal(e[4] === "UNITÀ" ? UNITA_PZ : e[4], Number(e[3]));
       const k = urChiave(e[0], e[1]) + "|" + umNorm(e[2]);
       if (_pmIdx.has(k) && _pmIdx.get(k) !== v) doppie.add(k);
       _pmIdx.set(k, v);
@@ -1279,6 +1311,7 @@ function classeManuale(desc, forn) {
       const p = _cmIdx.get(k);
       _cmIdx.set(k, p === undefined ? v : p && p.c === v.c && p.s === v.s && p.g === v.g ? p : null);
     }
+    macroCreate();
   }
   return _cmIdx.get(urChiave(desc, forn)) || null;
 }
@@ -1337,11 +1370,12 @@ function applicaClassi() {
   const nMan = Array.isArray(window.CLASSI_MAN_DB) ? window.CLASSI_MAN_DB.length : 0;
   const nEl = Array.isArray(window.ELIMINATE_DB) ? window.ELIMINATE_DB.length : 0;
   /* nessuna scelta a mano, nessuna voce eliminata e nessuna riga spostata: niente da fare (urChiave su 60.000 righe costa) */
-  if (!nMan && !nEl && !_clsAny) { MACRO_MAN = {}; return; }
+  if (!nMan && !nEl && !_clsAny) { MACRO_MAN = {}; macroCreate(); return; }
   _clsAny = false;
   /* la macro delle categorie nuove: prima quelle delle scelte a mano (costruiscono MACRO_MAN da zero), poi quelle delle regole */
   classeManuale("", "");
   elimMappa();
+  macroCreate();
   for (const r of _RIGHE) {
     if (r.clsAuto !== undefined) {
       [r.categoria, r.sottocategoria, r.gruppo, r.zona] = r.clsAuto;
@@ -1396,6 +1430,12 @@ function alberoClassi() {
     if (r.clsAuto !== undefined) add(r.clsAuto[0], r.clsAuto[1], r.clsAuto[2]);
     add(r.categoria, r.sottocategoria, r.gruppo);
   }
+  /* le voci create da Setup (D-214), anche senza prodotti: una categoria creata e' nell'albero con la sua macro; le sottocategorie e i
+     gruppi creati stanno sotto la loro categoria e sottocategoria */
+  const cr = creaLista();
+  for (const e of cr) if (e[0] === "categoria" && !A.has(e[2]) && !NASCOSTE.has(e[2]) && !eliminataVoce("categoria", "", e[2])) A.set(e[2], { macro: macroDiCat(e[2]), subs: new Map() });
+  for (const e of cr) if (e[0] === "sottocategoria" && A.has(e[1]) && !A.get(e[1]).subs.has(e[2])) A.get(e[1]).subs.set(e[2], new Set());
+  for (const e of cr) if (e[0] === "gruppo") for (const x of A.values()) { const y = x.subs.get(e[1]); if (y) y.add(e[2]); }
   const ord = new Map(MACRO_ORDINE.map((m, i) => [m, i]));
   _alberoC = [...A.entries()].map(([c, x]) => ({ c, macro: x.macro,
     subs: [...x.subs.entries()].map(([s, g]) => ({ s, gruppi: [...g].sort((a, b) => a.localeCompare(b, "it")) }))
@@ -1425,6 +1465,7 @@ function classeDi(r) {
   return { man: r.clsAuto !== undefined, auto: { c: auto[0], s: auto[1], g: auto[2] == null ? null : auto[2] },
     ora: { c: r.categoria, s: r.sottocategoria, g: r.gruppo == null ? null : r.gruppo } };
 }
+applicaCreate();
 applicaClassi();
 
 /* D-167: fuori le righe delle categorie nascoste, UNA volta e subito dopo la classificazione a mano (che puo' portare un
@@ -1601,7 +1642,7 @@ function pesoManualeScritto(righe) {
 /* Un peso da leggere, sempre in kg (D-137: «0,8 kg», non «800 g»: una sola unita' a schermo). */
 const kgTxt = kg => (kg > 0 && kg < 0.005 ? "meno di 0,01" : nfmt(kg, 0, 2)) + " kg";   // un grammo (0,001) non diventa «0 kg»
 /* ...o quante unita' `a` (D-136): «0,75 LT», «24 unità» (D-139); in KG e' il peso. */
-const convTxt = (f, a) => !a || a === "KG" ? kgTxt(f) : (f > 0 && f < 0.005 ? "meno di 0,01" : nfmt(f, 0, 2)) + " " + (a === UNITA_PZ ? "unità" : a);
+const convTxt = (f, a) => !a || a === "KG" ? kgTxt(f) : (f > 0 && f < 0.005 ? "meno di 0,01" : nfmt(f, 0, 2)) + " " + a;
 /* Il bollino accanto all'unita' di cio' che e' passato in KG: da quale unita', con quale peso, letto dove.
    `o` e' una riga, una serie del notturno o un elenco di righe; stringa vuota se niente e' convertito. */
 function pesoNota(o) {
@@ -2280,7 +2321,7 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, elimScritte, elimElenco, eliminataVoce, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, creaScritte, creaLista, eCreata, elimScritte, elimElenco, eliminataVoce, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,

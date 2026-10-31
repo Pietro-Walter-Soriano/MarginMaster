@@ -834,7 +834,7 @@ function agganciaPeso(root, coppie, dopo) {
     const t = (riga.querySelector("input[data-pk-n]").value || "").replace(/\s/g, "").replace(",", ".");
     const a = riga.querySelector("select[data-pk-a]").value, f = /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
     const no = m => { avv.hidden = false; avv.textContent = "⚠️ " + m; };
-    if (!(f > 0)) return no("Scrivi quanti " + (a === "KG" ? "kg" : a === M.UNITA_PZ ? "unità" : a) + " ci sono in un " + c.unita + ": un numero sopra zero, come 2,5.");
+    if (!(f > 0)) return no("Scrivi quanti " + (a === "KG" ? "kg" : a) + " ci sono in un " + c.unita + ": un numero sopra zero, come 2,5.");
     if (f > (a === "KG" ? 1000 : 100000)) return no("Troppi: " + t.replace(".", ",") + " " + a + " per " + c.unita + " non è un'unità di una fattura.");
     if (c.fisso && a === c.unita) return no("Il prodotto è già in " + c.unita + ": scegli un’altra unità in cui contarlo.");
     if (f === 1 && (a === c.unita || (a === M.UNITA_PZ && M.famUm(c.unita) === "PZ"))) return no("1 " + a + " per " + a + " è come in fattura: usa il tasto «Come in fattura (" + c.unita + ")».");
@@ -1261,7 +1261,7 @@ function merceoBlock(r) {
     h += "<details class='lv lv-m" + (ncM ? " lv-nc" : "") + "' data-macro='" + esc(m.k) + "'>"
       + "<summary class='mt mt-m'>"
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
-      + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + (ncM ? m.k : nm("macro", m.k))) + "</b>" + (ncM ? "" : rinBtn("macro", m.k)) + "</span>"
+      + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + (ncM ? m.k : nm("macro", m.k))) + "</b></span>"
       + cifreMt(null, m.tot, tot, "del totale", V._pz && V._pz.eleggibile(m.k) ? V._pz.badge("m", m.k) : "")
       + sparkMacro(sp, m) + statMacro(m, venduto) + "</summary>"
       /* il confronto dei prezzi col periodo precedente (D-154): si riempie all'apertura del riquadro */

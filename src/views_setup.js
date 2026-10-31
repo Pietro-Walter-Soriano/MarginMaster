@@ -38,6 +38,10 @@ function post(corpo) {
 const dis = () => (PUO ? "" : " disabled title='Sola lettura per il tuo livello'");
 
 /* ------------------------------------------------------------------ 1. la struttura */
+/* il livello che sta sotto: cosa si aggiunge con il ➕ di una riga */
+const FIGLIO = { macro: { liv: "categoria", art: "una categoria", nome: "categoria" }, categoria: { liv: "sottocategoria", art: "una sottocategoria", nome: "sottocategoria" },
+  sottocategoria: { liv: "gruppo", art: "un gruppo", nome: "gruppo" } };
+const eCreataQui = (liv, voce, padre) => M.eCreata(liv, liv === "macro" || liv === "categoria" ? "" : padre, voce);
 const ETICHETTA = { macro: "della macro", categoria: "della categoria", sottocategoria: "della sottocategoria", gruppo: "del gruppo" };
 const emoDi = (liv, voce) => (liv === "macro" ? M.emoMacro(voce) : liv === "categoria" ? M.emoCat(voce) : liv === "sottocategoria" ? M.emoSub(voce) : M.emoGrp(voce)) || "";
 /* una riga: ▸ emoji nome  [😀] [✎] [🗑]. `figli` = HTML dei figli (se ce ne sono la riga e' un <details>) */
@@ -47,7 +51,9 @@ function nodo(liv, voce, padre, figli, n) {
   const bott = "<span class='st-az'>"
     + "<button type='button' class='sa-btn st-b' data-st='emoji'" + dis() + " title='Cambia l’emoji " + ETICHETTA[liv] + "' aria-label='Emoji'>" + (emo || "😀") + "</button>"
     + "<button type='button' class='sa-btn st-b' data-st='nome'" + dis() + " title='Cambia il nome " + ETICHETTA[liv] + "' aria-label='Nome'>✎</button>"
-    + (liv === "macro" ? "" : "<button type='button' class='sa-btn st-b' data-st='elimina'" + dis() + " title='Elimina: scegli dove vanno i prodotti' aria-label='Elimina'>🗑</button>")
+    + (FIGLIO[liv] ? "<button type='button' class='sa-btn st-b' data-st='aggiungi'" + dis() + " title='Aggiungi " + FIGLIO[liv].art + "' aria-label='Aggiungi'>➕</button>" : "")
+    + (eCreataQui(liv, voce, padre) ? "<button type='button' class='sa-btn st-b' data-st='togli'" + dis() + " title='Togli: l’hai creata tu da Setup' aria-label='Togli'>✖</button>"
+      : liv === "macro" ? "" : "<button type='button' class='sa-btn st-b' data-st='elimina'" + dis() + " title='Elimina: scegli dove vanno i prodotti' aria-label='Elimina'>🗑</button>")
     + "</span>";
   const testa = "<span class='st-nome'>" + esc((emo ? emo + " " : "") + nome) + (nome !== voce ? " <span class='p sm'>(di sistema: " + esc(voce) + ")</span>" : "")
     + (n != null ? " <span class='p sm'>· " + n + "</span>" : "") + "</span>" + bott;
@@ -58,6 +64,8 @@ function nodo(liv, voce, padre, figli, n) {
 function struttura() {
   const A = M.alberoClassi();
   const perM = new Map();
+  /* tutte le macro, anche quelle senza categorie (create da Setup, o del config senza prodotti): sono il punto da cui si aggiunge */
+  for (const m of (M.MACRO_ORDINE || [])) if (m !== M.MACRO_NC) perM.set(m, []);
   for (const c of A) { if (!perM.has(c.macro)) perM.set(c.macro, []); perM.get(c.macro).push(c); }
   return [...perM.entries()].map(([m, cats]) => nodo("macro", m, "", cats.map(c =>
     nodo("categoria", c.c, "", c.subs.map(s =>
@@ -140,6 +148,7 @@ V.setup = function () {
     + sez("st-struttura", "🗂 Struttura · macro, categorie, sottocategorie e gruppi",
       "✎ cambia il nome (solo come si legge: benchmark, centri e permessi restano gli stessi) · 😀 cambia l’emoji · 🗑 elimina: scegli tu dove vanno i prodotti.",
       "<div class='ft-barra' style='margin-bottom:8px'><input type='search' id='st-q' placeholder='Cerca una categoria, sottocategoria o gruppo…' autocomplete='off' value='" + escA(S.cerca) + "'></div>"
+      + (PUO ? "<div style='margin-bottom:8px'><button type='button' class='sa-btn on' data-st-nuova-macro>➕ Nuova macro</button></div>" : "")
       + "<div id='st-albero'>" + struttura() + "</div>", true)
     + sez("st-elim", "🗑 Voci eliminate · " + nEl, "Il prodotto non sparisce: va dove hai scelto, anche per le fatture nuove. Ripristina e torna dov’era.", eliminateHtml(), nEl > 0)
     + sez("st-cest", "🗑 Cestino dei prodotti · " + nCest, "Un prodotto cestinato esce da Articoli, prezzi e alert. Per 30 giorni lo ripristini; dopo resta escluso per sempre.", cestinoHtml(), nCest > 0)
@@ -226,7 +235,15 @@ function aggancia(root) {
       return;
     }
 
-    /* la struttura: ✎ 😀 🗑 aprono un pannello sotto la riga */
+    if (t.hasAttribute("data-st-nuova-macro")) {
+      e.preventDefault();
+      const alb = el("st-albero");
+      if (alb.previousElementSibling && alb.previousElementSibling.matches("[data-st-box]")) { chiudiPannelli(); return; }
+      chiudiPannelli();
+      apriPannello(null, alb, "macro-nuova", P);
+      return;
+    }
+    /* la struttura: ✎ 😀 ➕ ✖ 🗑 aprono un pannello sotto la riga */
     const azione = t.dataset.st;
     const n = t.closest(".st-n");
     if (azione && n) {
@@ -240,7 +257,7 @@ function aggancia(root) {
   });
 
   function apriPannello(n, riga, azione, P) {
-    const liv = n.dataset.liv, voce = n.dataset.voce, padre = n.dataset.padre;
+    const liv = n ? n.dataset.liv : "", voce = n ? n.dataset.voce : "", padre = n ? n.dataset.padre : "";
     const box = document.createElement("div");
     box.setAttribute("data-st-box", azione);
     box.style.cssText = "margin:8px 0 8px 18px;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)";
@@ -285,6 +302,45 @@ function aggancia(root) {
         if (/[A-Za-z0-9\s]/.test(v) || v.length > 16) return err("solo un’icona, senza lettere o numeri");
         manda(v);
       });
+    } else if (azione === "macro-nuova" || azione === "aggiungi") {
+      /* crea una macro (dall'alto) o il figlio della riga: nome, emoji e, per una categoria, la macro e' quella della riga */
+      const f = azione === "macro-nuova" ? { liv: "macro", nome: "macro" } : FIGLIO[liv];
+      const macroDi = azione === "aggiungi" && liv === "macro" ? voce : null;
+      box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Nuov" + (f.liv === "macro" ? "a macro" : f.liv === "gruppo" ? "o gruppo" : "a " + f.nome) + "</b>"
+        + (azione === "aggiungi" ? " in «" + esc(nm(liv, voce, padre)) + "»" : "") + "</div>"
+        + "<div class='ed-r'><div class='ed-c'><input type='text' data-st-in maxlength='120' placeholder='Nome' style='" + SEL + ";width:100%;box-sizing:border-box' aria-label='Nome'>"
+        + " <input type='text' data-st-emo maxlength='8' placeholder='😀' title='Emoji (facoltativa)' aria-label='Emoji' style='" + SEL + ";width:56px;text-align:center'>"
+        + (f.liv === "macro" ? " <span class='p sm'>Dopo averla creata aggiungi le categorie con il ➕.</span>" : "") + "</div>" + bott("Crea") + "</div>"
+        + "<div class='p sm' style='margin-top:6px' data-st-msg></div>";
+      box.addEventListener("click", function (ev) {
+        const b = ev.target.closest("button"); if (!b) return;
+        if (b.hasAttribute("data-st-no")) return chiudi();
+        if (!b.hasAttribute("data-st-ok")) return;
+        const nomeN = box.querySelector("[data-st-in]").value.replace(/\s+/g, " ").trim();
+        const emo = box.querySelector("[data-st-emo]").value.trim();
+        if (!nomeN) return err("scrivi il nome");
+        if (/^non classificat/i.test(nomeN)) return err("«Non classificato» non si crea");
+        if (emo && (/[A-Za-z0-9\s]/.test(emo) || emo.length > 16)) return err("l’emoji è solo un’icona, senza lettere o numeri");
+        const v = { azione: "crea", livello: f.liv, voce: nomeN };
+        if (f.liv === "categoria") v.macro = macroDi;
+        if (f.liv === "sottocategoria" || f.liv === "gruppo") v.padre = voce;
+        occupato();
+        post({ voci_nuove: [v] })
+          .then(j => { M.creaScritte(j.scritto); return emo && window.EMOJI_OK !== false ? post({ emoji: [{ livello: f.liv, voce: nomeN, emoji: emo }] }).then(k => M.emojiScritte(k.scritto)).catch(function () { /* l'icona e' un di piu' */ }) : null; })
+          .then(fine, x => err(x.message));
+      });
+    } else if (azione === "togli") {
+      box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Togli «" + esc(nm(liv, voce, padre)) + "»</b> · l’hai creata tu da Setup</div>"
+        + "<div class='ed-r'><div class='ed-c'><span class='p sm'>Non si cancella niente dalle fatture. Si toglie solo se non ha più niente dentro.</span></div>" + bott("Togli") + "</div>"
+        + "<div class='p sm' style='margin-top:6px' data-st-msg></div>";
+      box.addEventListener("click", function (ev) {
+        const b = ev.target.closest("button"); if (!b) return;
+        if (b.hasAttribute("data-st-no")) return chiudi();
+        if (!b.hasAttribute("data-st-ok")) return;
+        occupato();
+        post({ voci_nuove: [{ azione: "togli", livello: liv, voce, padre: liv === "macro" || liv === "categoria" ? undefined : padre }] })
+          .then(j => { M.creaScritte(j.scritto); fine(); }, x => err(x.message));
+      });
     } else {
       /* elimina: dove vanno i prodotti */
       if (!P) return;
@@ -306,8 +362,9 @@ function aggancia(root) {
           .then(fine, x => err(x.message));
       });
     }
-    if (riga && riga.tagName === "SUMMARY") riga.insertAdjacentElement("afterend", box); else if (riga) riga.insertAdjacentElement("afterend", box); else n.appendChild(box);
-    if (n.tagName === "DETAILS") n.open = true;
+    if (!n) riga.insertAdjacentElement("beforebegin", box);
+    else if (riga) riga.insertAdjacentElement("afterend", box); else n.appendChild(box);
+    if (n && n.tagName === "DETAILS") n.open = true;
     const i = box.querySelector("[data-st-in]"); if (i) { i.focus(); i.select(); } else if (P && azione === "elimina") T0(box);
   }
   function T0(box) { const s = box.querySelector("[data-sp-cat]"); if (s) s.focus(); }

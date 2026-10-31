@@ -115,8 +115,8 @@ w.addEventListener("load", async () => {
   scrivi("");
   const b = () => grp(GRP).querySelector(":scope > summary [data-rin='gruppo']");
   ok(!!b(), "ogni riga ha il suo ✎ (qui il gruppo Mazzancolla)");
-  ok(!!D.querySelector("details.lv-m > summary [data-rin='macro']") && !!D.querySelector("details.lv-c > summary [data-rin='categoria']")
-    && !!D.querySelector("details.lv-s > summary [data-rin='sottocategoria']"), "e anche macro, categoria e sottocategoria");
+  ok(!D.querySelector("details.lv-m > summary [data-rin='macro']") && !!D.querySelector("details.lv-c > summary [data-rin='categoria']")
+    && !!D.querySelector("details.lv-s > summary [data-rin='sottocategoria']"), "e anche categoria e sottocategoria; la macro no: si cambia solo da Setup (D-214)");
   ok(!D.querySelector("details.lv-nc > summary [data-rin]"), "«Non classificato» non si rinomina");
   b().click();
   const box = () => grp(GRP).querySelector(":scope > [data-rin-box]");
