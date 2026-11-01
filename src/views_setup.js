@@ -170,10 +170,10 @@ V.setup = function () {
   const h = "<div id='st-root'>" + avviso
     + "<div class='card' style='padding:14px 16px'><div class='sd' style='margin:0'>Ogni scelta che fai qui <b>vale da sola anche per le fatture che arriveranno</b>: "
     + "si ricorda per nome della voce, o per descrizione e fornitore del prodotto. Le fatture non si toccano mai. Vale per tutti i dispositivi.</div></div>"
-    + sez("st-centri", "🏷 Centri di ricavo · nome ed emoji", "Crea, rinomina, cambia l’emoji o elimina un centro: compare subito in «Centri di ricavo», Ordini e ovunque si scelga un centro. "
+    + sez("st-centri", "🏪 Centri di ricavo · nome ed emoji", "Crea, rinomina, cambia l’emoji o elimina un centro: compare subito in «Centri di ricavo», Ordini e ovunque si scelga un centro. "
       + "Un centro eliminato si archivia (lo storico delle divisioni resta leggibile) e si può riattivare. Al massimo 8 centri attivi.",
       "<div id='st-centri-c'>" + centriHtml() + "</div>", true)
-    + sez("st-struttura", "🗂 Struttura · macro, categorie, sottocategorie e gruppi",
+    + sez("st-struttura", "🌳 Struttura · macro, categorie, sottocategorie e gruppi",
       "✎ cambia il nome (solo come si legge: benchmark, centri e permessi restano gli stessi) · 😀 cambia l’emoji · 🗑 elimina: scegli tu dove vanno i prodotti.",
       "<div class='ft-barra' style='margin-bottom:8px'><input type='search' id='st-q' placeholder='Cerca una categoria, sottocategoria o gruppo…' autocomplete='off' value='" + escA(S.cerca) + "'></div>"
       + (PUO ? "<div style='margin-bottom:8px'><button type='button' class='sa-btn on' data-st-nuova-macro>➕ Nuova macro</button></div>" : "")
