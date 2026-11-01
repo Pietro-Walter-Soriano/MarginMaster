@@ -352,5 +352,20 @@ const a1 = JSON.stringify(M.matchRiga("GAMB.ROSSO GALLIPOLI CT", { indice: IDX, 
 const a2 = JSON.stringify(M.matchRiga("GAMB.ROSSO GALLIPOLI CT", { indice: IDX, unita: "CT", qty: 2, totale: 420 }));
 a1 === a2 ? ok("motore deterministico") : fail("output non deterministico");
 
+/* ------------------------------------------------ 9. il periodo nel nome (01/11): stessa voce ogni mese = stessa scheda */
+{
+  const np = M.nomeProdotto, chiave = d => np(d).toUpperCase();
+  const mesi = ["ELABORAZIONI AGOSTO 2026", "ELABORAZIONI GIUGNO 2026", "Elaborazioni aprile 2026", "ELABORAZIONI MARZO 2026"];
+  new Set(mesi.map(chiave)).size === 1 && chiave(mesi[0]) === "ELABORAZIONI"
+    ? ok("«ELABORAZIONI MESE ANNO»: stessa voce, maiuscole e minuscole non contano")
+    : fail("elaborazioni per mese: " + JSON.stringify(mesi.map(np)));
+  const casi = [["Canone di marzo 2026", "Canone"], ["Affitto novembre/dicembre 2025", "Affitto"], ["FORNITURA GAS 01/2026", "FORNITURA GAS"],
+    ["Compenso del mese di aprile", "Compenso"], ["Servizio set 2026", "Servizio"], ["VINO ROSSO 2019", "VINO ROSSO"]];
+  for (const [i, o] of casi) np(i) === o ? ok("periodo tolto in coda: " + i + " → " + o) : fail("periodo: " + i + " → " + np(i));
+  /* prudenza: un mese in mezzo al nome, un nome fatto solo di mese o di anno, una misura: restano come sono */
+  for (const i of ["SALSICCIA DI MAGGIO FRESCA", "PIZZA MARZO 12", "MARZO", "2026", "ACQUA 0,5 LT", "PASSATA 3 KG"])
+    np(i) === i ? ok("resta com'è: " + i) : fail("non doveva cambiare: " + i + " → " + np(i));
+}
+
 console.log(bad ? "\nMATCH FAIL" : `\nMATCH OK — ${n} asserzioni`);
 process.exit(bad);

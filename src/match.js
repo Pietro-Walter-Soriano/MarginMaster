@@ -699,6 +699,14 @@
   const NP_SCAD = /\s+(?:[0-9]{2}[A-Z][0-9]{4}\s+)?scad\.?\s*[0-9]{1,2}[\/.][0-9]{1,2}[\/.][0-9]{2,4}.*$/is;
   const NP_DDT = /[\s\-\u2013\/(]*\b(?:rif\.?\s*(?:ns\.?\s*)?)?d\.?\s?d\.?\s?t\.?\s*(?:n\s*[.\u00b0]?\s*|nr\.?\s*)?[0-9].*$/is;
   const NP_GLI_ALTRI = /^\s*(?:lotto|n\.?\s*lotto|assolve|rif|doc|da\s+d|d\.?d\.?t|\/d|ord)/i;
+  /* IL PERIODO NEL NOME (Walter, 01/11): «ELABORAZIONI AGOSTO 2026», «ELABORAZIONI GIUGNO 2026», «Elaborazioni aprile 2026» sono la stessa
+     voce che si ripete ogni mese (paghe, canoni, abbonamenti): una scheda sola, senza guardare maiuscole e minuscole. Si toglie in coda il
+     MESE (per esteso o abbreviato, anche con «di»/«del») e/o l'ANNO, anche un intervallo «gennaio-febbraio 2026» o «01/2026». Solo in coda e solo
+     se davanti resta del testo vero (stessa prudenza delle altre regole): «MARZO» da solo, o un nome che CONTIENE un mese in mezzo, restano. */
+  const NP_MESE = "(?:gen(?:naio)?|feb(?:braio)?|mar(?:zo)?|apr(?:ile)?|mag(?:gio)?|giu(?:gno)?|lug(?:lio)?|ago(?:sto)?|set(?:tembre)?|ott(?:obre)?|nov(?:embre)?|dic(?:embre)?)";
+  const NP_ANNO = "(?:19|20)[0-9]{2}";
+  const NP_PERIODO = new RegExp("[\\s\\-\\u2013\\/:,.(]*(?:(?:(?:di|del|dal|nel|per)\\s+)?(?:mese\\s+(?:di\\s+)?|periodo\\s+)?)(?:" + NP_MESE + "\\b\\.?(?:\\s*[\\-\\u2013\\/&e]\\s*" + NP_MESE
+    + "\\b\\.?)?(?:\\s+" + NP_ANNO + ")?|(?:0?[1-9]|1[0-2])\\s*[\\/\\-.]\\s*" + NP_ANNO + "|" + NP_ANNO + ")[\\s)]*$", "i");
   function nomeProdotto(d) {
     const t = String(d == null ? "" : d).replace(/\s+/g, " ").trim();
     if (!t || NP_GLI_ALTRI.test(t)) return t;
@@ -707,6 +715,7 @@
     prova(NP_LOTTO);
     prova(NP_SCAD);
     prova(NP_DDT);
+    prova(NP_PERIODO);
     prova(/\s*\(::.*$/);                                   // Foodinho: "PRODUCTS (::P880258::2025-11-01:2025-11-15)"
     x = x.replace(/^NIP[0-9]{4,}\s+(?=\S)/i, "");          // Nuova Ceramica: "NIP241258 CURVA D 50 87"
     return x.replace(/[\s\-\u2013\/:,.]+$/, "") || t;
