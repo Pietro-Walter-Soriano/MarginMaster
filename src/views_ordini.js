@@ -304,8 +304,8 @@ function listaHtml(d) {
         : "<div class='fl or-vuota'>Lista vuota</div>") + "</div>";
   }).join("");
   return "<div class='card or-agg'><div class='or-agg-t'><b>Lista della spesa</b> <span class='fl'>aggiungi un prodotto al carrello di un centro</span></div>"
-    + "<div class='or-agg-r'><label>Centro<select data-or-rep>" + att.map(r => "<option value='" + r.id + "'" + (r.id === sel ? " selected" : "") + ">" + esc(nomeRep(r)) + "</option>").join("") + "</select></label>"
-    + "<label class='or-cerca'>Prodotto<input type='search' id='or-cerca' autocomplete='off' placeholder='Cerca tra i prodotti comprati nell’ultimo anno…' value='" + escA(U.cerca) + "'></label></div>"
+    + "<div class='or-agg-r'><label>Centro<select data-or-rep>" + att.map(r => "<option value='" + r.id + "'" + (r.id === sel ? " selected" : "") + ">" + esc(nomeRep(r)) + "</option>").join("") + "</select></label></div>"
+    + "<div class='ft-barra'><input type='search' id='or-cerca' autocomplete='off' aria-label='Prodotto' placeholder='Cerca un prodotto tra quelli comprati nell’ultimo anno…' value='" + escA(U.cerca) + "'></div>"
     + (scelto ? "<div class='or-ris'><div class='or-p' style='cursor:default;border-color:var(--acc)'><b>" + esc(scelto.descrizione) + "</b> <span class='fl'>" + esc(scelto.fornitore) + (scelto.unita ? " · " + esc(scelto.unita) : "") + "</span> "
       + "<button type='button' class='or-x' data-or-a='scegli-togli' title='Cambia prodotto' aria-label='Cambia prodotto'>✕</button></div></div>" : "")
     + (!scelto && cerca.length ? "<div class='or-ris'>" + cerca.map(p => {
