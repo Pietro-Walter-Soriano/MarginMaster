@@ -77,6 +77,8 @@ const PRIV = path.join(process.cwd(), "private");
 const HTML = path.join(PRIV, "cruscotto.html");
 const APP = path.join(PRIV, "app.js");
 let _appJs = null;
+const _appZ = {};
+const zlib = require("zlib");
 
 /* ETICHETTA DELL'AMBIENTE. Scritta una volta e usata sia sul login sia sulla barra:
  * fino a oggi diceva "dati generati, non contabili" in due punti diversi, giusto finche'
@@ -335,8 +337,19 @@ module.exports = async function gate(req, res) {
     /* `no-store` anche sul codice: e' dietro un cookie di sessione, e una copia in
      * cache CDN sarebbe una copia raggiungibile senza quel cookie. */
     res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("Vary", "Accept-Encoding");
+    /* Compresso una volta per istanza: 1,3 MB diventano ~310 KB (brotli) o ~400 KB (gzip). Il corpo e' lo stesso per tutti. */
+    const ae = String(req.headers["accept-encoding"] || "");
+    const enc = /\bbr\b/i.test(ae) ? "br" : /\bgzip\b/i.test(ae) ? "gzip" : null;
+    let corpo = js;
+    if (enc) {
+      if (!_appZ[enc]) _appZ[enc] = enc === "br" ? zlib.brotliCompressSync(js, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }) : zlib.gzipSync(js, { level: 9 });
+      corpo = _appZ[enc];
+      res.setHeader("Content-Encoding", enc);
+    }
+    res.setHeader("Content-Length", String(Buffer.byteLength(corpo)));
     if (req.method === "HEAD") return res.end();
-    return res.end(js);
+    return res.end(corpo);
   }
 
   /* ---- autenticato: si serve il cruscotto ---- */
