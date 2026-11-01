@@ -88,10 +88,12 @@
     });
   }
   /* lo score di un fornitore dalle sue serie (già calcolate da `serie`) */
-  function score(serieFornitore) {
+  function score(serieFornitore, opz) {
     const v = serieFornitore.filter(s => s.valutabile && s.passaggi > 0);
     const pas = v.reduce((a, s) => a + s.passaggi, 0);
-    if (v.length < MIN_SERIE || pas < MIN_PASSAGGI) return { score: null, banda: banda(null), serie: v.length, passaggi: pas };
+    /* `opz` abbassa le soglie per chi aggrega pochi prodotti (un gruppo di acquisto: Variazioni di prezzo per gruppo); senza, valgono quelle del fornitore */
+    const minSerie = opz && opz.minSerie != null ? opz.minSerie : MIN_SERIE, minPas = opz && opz.minPassaggi != null ? opz.minPassaggi : MIN_PASSAGGI;
+    if (v.length < minSerie || pas < minPas) return { score: null, banda: banda(null), serie: v.length, passaggi: pas };
     let pesoTot = 0, freq = 0, ent = 0, nRinc = 0, nSaliti = 0;
     for (const s of v) {
       const w = Math.max(s.tot, 0.01);

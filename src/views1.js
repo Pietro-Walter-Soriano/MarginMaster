@@ -840,6 +840,76 @@ function variazioniPeriodo(lista, w) {
   }
   return out;
 }
+/* LE VARIAZIONI PER GRUPPO (Walter, 01/11): i prodotti dello stesso gruppo piu' piccolo si leggono insieme (i pomodori tutti insieme, non
+   «pomodoro rosso», «giallo»...). Gruppo = gruppo, altrimenti sottocategoria, altrimenti categoria. Si parte dalle SERIE di affidabilita.js
+   (le stesse della pagina Fornitori: nome senza lotto, niente cauzioni/SIAE/manodopera) sulle righe del periodo scelto, TUTTE, anche
+   quelle che non hanno cambiato prezzo, altrimenti la frequenza dei rincari verrebbe gonfiata. Per gruppo:
+     · variazioni = cambi di prezzo oltre l'1% fra un acquisto e il successivo (rincari + ribassi), sommati sui prodotti;
+     · aumento medio = rincaro medio dei soli rincari, pesato sulla spesa; aumento complessivo = primo contro ultimo prezzo, pesato sulla spesa;
+     · impatto € = per prodotto aumento complessivo × spesa, mai piu' della spesa (come la tabella dei prodotti), sommato;
+     · score = la formula del fornitore (100 − 60 × frequenza − 40 × rincaro medio/20%), con soglie minime piu' basse: un gruppo ha pochi prodotti. */
+const GV_SOGLIE = { minSerie: 1, minPassaggi: 3 };
+function variazioniPerGruppo(w) {
+  const AF = window.MEDUZA_AFFID;
+  if (!AF) return [];
+  const righe = [], gruppoDi = new Map();
+  for (const r of M2.righeIn(w)) {
+    const p = M2.prezzoRiga(r);
+    if (p == null || !r.fornitore) continue;
+    const prodotto = r.prodotto || r.descrizione, unita = M2.umNorm(r.unita);
+    righe.push({ fornitore: r.fornitore, prodotto, unita, data: r.data, p, t: Number(r.totale) || 0 });
+    const k = r.fornitore + "\u0000" + prodotto + "\u0000" + (unita || "");
+    if (!gruppoDi.has(k)) {
+      const nome = r.gruppo || r.sottocategoria || r.categoria || "Non classificato", cat = r.categoria || "Non classificato";
+      gruppoDi.set(k, { k: cat + "\u0001" + (r.sottocategoria || "") + "\u0001" + nome, nome, cat, sub: r.sottocategoria || "", liv: r.gruppo ? "gruppo" : r.sottocategoria ? "sottocategoria" : "categoria" });
+    }
+  }
+  const G = new Map();
+  for (const s of AF.serie(righe)) {
+    const g = gruppoDi.get(s.fornitore + "\u0000" + s.prodotto + "\u0000" + (s.unita || ""));
+    if (!g || !s.valutabile || !(s.passaggi > 0)) continue;
+    let x = G.get(g.k);
+    if (!x) G.set(g.k, x = Object.assign({ serie: [], prodotti: 0, cambi: 0, rincari: 0, ribassi: 0, spesa: 0, impatto: 0, pesoTot: 0, aumento: 0 }, g));
+    const imp = Math.max(-s.tot, Math.min(s.tot, s.totale / 100 * s.tot));
+    x.serie.push(s); x.prodotti++; x.cambi += s.rincari + s.ribassi; x.rincari += s.rincari; x.ribassi += s.ribassi;
+    x.spesa += s.tot; x.impatto += imp; x.pesoTot += Math.max(s.tot, 0.01); x.aumento += Math.max(s.tot, 0.01) * s.totale;
+  }
+  return [...G.values()].map(x => {
+    const su = x.serie.filter(s => s.rincari > 0), pesoSu = su.reduce((a, s) => a + Math.max(s.tot, 0.01), 0);
+    return Object.assign(x, { aumentoMedio: pesoSu ? su.reduce((a, s) => a + Math.max(s.tot, 0.01) * s.rincaroMedio, 0) / pesoSu : 0,
+      aumentoTot: x.aumento / x.pesoTot, sc: AF.score(x.serie, GV_SOGLIE) });
+  }).filter(x => x.cambi > 0).sort((a, b) => b.impatto - a.impatto || b.cambi - a.cambi);
+}
+const BANDA_PILL = { "stabile": "g", "da tenere d'occhio": "m", "sale spesso": "a", "dati insufficienti": "m" };
+const GV_LIM = 25;
+function gruppiVarHtml(gv, tutti) {
+  if (!gv.length) return "<div class='sd'><b>Nessun gruppo con prezzi cambiati nel periodo scelto.</b></div>";
+  const pc = v => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), 1) + "%";
+  const righe = (tutti ? gv : gv.slice(0, GV_LIM)).map(x => {
+    const sc = x.sc;
+    return { c: [
+      "<b>" + esc(x.nome) + "</b>" + (x.liv !== "categoria" ? "<div class='p sm'>" + esc(x.cat + (x.sub && x.liv === "gruppo" ? " › " + x.sub : "")) + "</div>" : ""),
+      num(x.prodotti),
+      "<b>" + num(x.cambi) + "</b><div class='p sm'>" + num(x.rincari) + " ↑ · " + num(x.ribassi) + " ↓</div>",
+      "<b class='" + (x.aumentoMedio > 0 ? "dn" : "") + "'>" + (x.rincari ? pc(x.aumentoMedio) : "—") + "</b>",
+      "<b class='" + (x.aumentoTot > 0 ? "dn" : x.aumentoTot < 0 ? "up" : "") + "'>" + pc(x.aumentoTot) + "</b>",
+      "<b class='" + (x.impatto > 0 ? "dn" : "up") + "'>" + eur(x.impatto) + "</b>",
+      eur(x.spesa),
+      sc.score == null ? "<span class='fl' title='Pochi acquisti per un punteggio'>—</span>" : "<b>" + sc.score + "</b><span class='p sm'> / 100</span> <span class='pill " + (BANDA_PILL[sc.banda] || "m") + "'>" + esc(sc.banda) + "</span>"] };
+  });
+  const head = ["Gruppo", "Prodotti", "Variazioni", "Aumento medio", "Aumento totale", "Impatto", "Spesa", "Score"];
+  return "<div class='sd'><b>Per gruppo di acquisto</b>: i prodotti dello stesso gruppo più piccolo (tutti i pomodori insieme, non rosso o giallo). "
+    + "<b>Variazioni</b> = quante volte il prezzo è cambiato (oltre l’1%) fra un acquisto e il successivo, sommate sui prodotti del gruppo. "
+    + "<b>Aumento medio</b> = di quanto sale ogni rincaro; <b>aumento totale</b> = primo contro ultimo prezzo; entrambi pesati sulla spesa. "
+    + "<b>Impatto</b> = aumento totale × spesa, mai più della spesa. <b>Score</b> 0-100 come per i fornitori (più basso = più rincari, più spesso): "
+    + "soglie minime ridotte per i gruppi piccoli, è un’ipotesi da tarare. Sono contati tutti i prodotti acquistati nel periodo, anche quelli rimasti fermi.</div>"
+    + tbl(head, righe, "tal al-gv-t")
+    + (gv.length > GV_LIM ? "<div class='sd sm' style='margin-top:8px'><button type='button' data-gv-tutti style='font:inherit;font-size:13.5px;padding:4px 12px;"
+      + "border:1px solid var(--acc);border-radius:5px;background:none;color:var(--acc);cursor:pointer'>"
+      + (tutti ? "Mostra solo i primi " + num(GV_LIM) : "Mostra tutti i " + num(gv.length) + " gruppi") + "</button> "
+      + (tutti ? "Si vedono tutti." : "Se ne vedono i primi " + num(GV_LIM) + " per impatto, su " + num(gv.length) + ".") + "</div>" : "")
+    + "<h4 style='margin:18px 0 6px'>Per prodotto</h4>";
+}
 /* TABELLE LUNGHE di Alert. Con tutti i prodotti le righe sono migliaia: in pagina vanno le prime
    LUNGA_LIM nell'ordine scelto fra quelle che passano la ricerca, tutte con «Mostra tutti», e la
    ricerca sceglie sui dati (agganciaLunga, D-116). Misurato: con tutte le righe disegnate ogni riga
@@ -2136,7 +2206,8 @@ V.alert = function () {
         "<span class='p'>" + esc(x.fornitore) + "</span>",
         eur(x.prezzo_iniziale, 2) + "<div class='p sm'>" + esc(x.data_iniziale ? dIT(x.data_iniziale) : "") + "</div>",
         eur(x.prezzo_attuale, 2) + "<div class='p sm'>" + esc(x.data ? dIT(x.data) : "") + "</div>",
-        "<b class='" + (v > 0 ? "dn" : v < 0 ? "up" : "") + "'>" + (v > 0 ? "+" : "") + num(v, 1) + "%</b>",
+        "<b class='" + (v > 0 ? "dn" : v < 0 ? "up" : "") + "'>" + (v > 0 ? "+" : "") + num(v, 1) + "%</b>"
+          + "<div class='p sm'>" + num((x.storia || []).length - 1) + (((x.storia || []).length - 1) === 1 ? " variazione" : " variazioni") + "</div>",
         catenaCell(x),
         num(x.forniture),
         eur(x.euro_periodo),
@@ -2153,6 +2224,7 @@ V.alert = function () {
       + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div>"
       + (lista.length ? "" : "<div class='sd'><b>Nessun prezzo cambiato nel periodo scelto.</b> Allarga il periodo in alto "
         + "per vedere le variazioni di prima.</div>")
+      + "<div data-gv-corpo>" + gruppiVarHtml(variazioniPerGruppo(wVar), false) + "</div>"
       + barraVista("al-var", cats, "impatto")
       /* le righe le mette agganciaLunga: le prime che passano la ricerca, o tutte */
       + tbl(headV, [], "tal al-var-t") + "<div data-lunga-piu></div>" };
@@ -2284,6 +2356,16 @@ V.alert = function () {
         corpo.innerHTML = cv.html;
         agganciaFiltri(sezV);
         agganciaLunga(cv.lunga);
+        /* il «Mostra tutti» dei gruppi: si rifa' solo il loro riquadro */
+        const gvBox = sezV.querySelector("[data-gv-corpo]");
+        if (gvBox) {
+          const gv = variazioniPerGruppo(wVar);
+          let tuttiGv = false;
+          gvBox.addEventListener("click", e => {
+            if (!e.target.closest || !e.target.closest("[data-gv-tutti]")) return;
+            tuttiGv = !tuttiGv; gvBox.innerHTML = gruppiVarHtml(gv, tuttiGv);
+          });
+        }
         const m = sezV.querySelector(":scope > summary .sez-m");
         if (m) m.textContent = nVar();
       };

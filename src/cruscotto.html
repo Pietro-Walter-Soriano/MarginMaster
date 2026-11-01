@@ -830,6 +830,24 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-barra>#fo-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#or-cerca{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
+/* Acquisti per gruppo: l'albero di un fornitore (categoria > sottocategoria > gruppo > prodotto) */
+.fo-alb{margin:8px 0}
+.fo-nh,.fo-n>summary,.fo-np{display:flex;gap:10px;align-items:baseline;padding:8px 12px}
+.fo-nh{font-size:12px;color:var(--tx3);padding-bottom:2px}
+.fo-nh>span:first-child,.fo-nm,.fo-et{flex:1 1 220px;min-width:0}
+.fo-sub{flex:0 0 auto;white-space:nowrap}
+.fo-q{flex:0 0 150px;text-align:right}.fo-pm{flex:0 0 110px;text-align:right}.fo-t{flex:0 0 90px;text-align:right}.fo-p{flex:0 0 52px;text-align:right}
+.fo-n{border:1px solid var(--line);border-radius:10px;margin:5px 0;background:var(--panel)}
+.fo-n .fo-n{background:var(--panel2);margin:4px 8px}
+.fo-n>summary{cursor:pointer;list-style:none;font-variant-numeric:tabular-nums}
+.fo-n>summary::-webkit-details-marker{display:none}
+.fo-n>summary::before{content:"\25B8";color:var(--tx3);font-size:12.5px;flex:0 0 auto;transition:transform .12s}
+.fo-n[open]>summary::before{transform:rotate(90deg)}
+.fo-n>summary:hover{box-shadow:inset 3px 0 0 var(--acc)}
+.fo-et{display:inline-block;font-weight:700;border-left:5px solid var(--c);padding-left:8px}
+.fo-np{border-top:1px solid var(--line);font-size:13.5px;color:var(--tx2);font-variant-numeric:tabular-nums}
+.fo-fg{padding-bottom:4px}
+@media(max-width:640px){.fo-nh{display:none}.fo-q,.fo-pm,.fo-t,.fo-p{flex:1 1 auto;text-align:left}}
 .ft-barra>#st-q,.ft-barra>#st-qr{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-forn{flex:1 1 220px;font-size:15px!important;padding:12px 12px!important}
 .ft-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}

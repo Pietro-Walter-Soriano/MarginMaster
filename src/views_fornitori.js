@@ -24,7 +24,7 @@ const AF = window.MEDUZA_AFFID;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, mostra: 40, affOpen: false, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null },
+  ui: { forn: null, mostra: 40, affOpen: false, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, alb: new Set() },
 };
 
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
@@ -212,6 +212,24 @@ function perGruppoCalcola(chiave, finestra) {
   for (const g of out) g.quota = tot > 0 ? g.tot / tot * 100 : 0;
   return { gruppi: out, tot };
 }
+/* L'ALBERO DEGLI ACQUISTI DI UN FORNITORE: categoria > sottocategoria > gruppo > prodotto, con spesa e quantita' a ogni livello. Ogni nodo
+   porta { nome, tot, n, um, figli }. Voci mancanti: "-" per la sottocategoria, "(senza gruppo)" per il gruppo, "Non classificato" per la categoria. */
+function perAlbero(chiave) {
+  const c = cache(), m = c.albero || (c.albero = new Map());
+  if (m.has(chiave)) return m.get(chiave);
+  const radice = { nome: "", tot: 0, n: 0, um: new Map(), figli: new Map() };
+  const tocca = (mappa, nome) => { let n = mappa.get(nome); if (!n) mappa.set(nome, n = { nome, tot: 0, n: 0, um: new Map(), figli: new Map() }); return n; };
+  const somma = (n, t, q, u) => { n.tot += t; n.n++; const x = n.um.get(u) || { u, q: 0, t: 0 }; x.q += q; x.t += t; n.um.set(u, x); };
+  for (const r of M.righeIn(M.range(0))) {
+    if (!r.fornitore || chiaveForn(r.fornitore) !== chiave) continue;
+    const t = Number(r.totale) || 0, q = Number(r.qty) || 0, u = M.umNorm(r.unita);
+    const cn = tocca(radice.figli, r.categoria || "Non classificato"), sn = tocca(cn.figli, r.sottocategoria || "\u2014");
+    const gn = tocca(sn.figli, r.gruppo || "(senza gruppo)"), pn = tocca(gn.figli, r.descrizione || r.prodotto || "(senza nome)");
+    for (const n of [radice, cn, sn, gn, pn]) somma(n, t, q, u);
+  }
+  m.set(chiave, radice);
+  return radice;
+}
 /* quanto e' stato comprato per un obiettivo, nel suo periodo */
 function consumo(o, chiave) {
   let v = 0;
@@ -339,28 +357,46 @@ function schedaHtml(f) {
     + ({ gruppi: gruppiHtml, anagrafica: anagraficaHtml, pagamento: pagamentoHtml, documenti: documentiHtml, obiettivi: obiettiviHtml }[S.ui.sez] || gruppiHtml)(f) + "</div>";
 }
 
-/* ---- acquisti per gruppo */
+/* ---- acquisti per gruppo: un albero che si apre un livello alla volta (categoria > sottocategoria > gruppo > prodotti) */
+const PROD_MAX = 40;
+function qtaPm(n) {
+  const um = [...n.um.values()].sort((a, b) => b.t - a.t), p = um[0], un = p && p.u !== M.UM_ND ? String(p.u).toLowerCase() : "";
+  return {
+    q: p ? "<b>" + numIT(p.q, p.q < 10 ? 2 : 0) + "</b> " + esc(un || "(unità n.d.)") + (um.length > 1 ? "<span class='p sm' title='" + escA(um.slice(1).map(a => numIT(a.q, a.q < 10 ? 2 : 0) + " " + String(a.u).toLowerCase()).join(", ")) + "'> + altre</span>" : "") : "—",
+    pm: p && p.q > 0 ? eur2(p.t / p.q) + (un ? "<span class='p sm'> /" + esc(un) + "</span>" : "") : "—" };
+}
+function nodoAlbero(n, liv, padre, path, base, col) {
+  const k = path + "\u0001" + n.nome, qp = qtaPm(n), quota = base > 0 ? numIT(n.tot / base * 100) + "%" : "—";
+  const nome = liv === 0 ? ((M.emoCat(n.nome) ? M.emoCat(n.nome) + " " : "") + M.nomeVoce("categoria", n.nome))
+    : liv === 1 ? (n.nome === "—" ? "—" : (M.emoSub(n.nome) ? M.emoSub(n.nome) + " " : "") + M.nomeVoce("sottocategoria", n.nome, padre))
+    : liv === 2 ? (n.nome === "(senza gruppo)" ? n.nome : (M.emoGrp(n.nome) ? M.emoGrp(n.nome) + " " : "") + M.nomeVoce("gruppo", n.nome)) : n.nome;
+  const etichetta = liv === 0 ? "<span class='fo-et' style='--c:" + col + "'>" + esc(nome) + "</span>" : "<span class='fo-nm'>" + esc(nome) + "</span>";
+  const colonne = "<span class='fo-q'>" + qp.q + "</span><span class='fo-pm'>" + qp.pm + "</span><span class='fo-t'><b>" + eur0(n.tot) + "</b></span><span class='fo-p'>" + quota + "</span>";
+  if (liv === 3) return "<div class='fo-np'>" + etichetta + colonne + "</div>";
+  const figli = [...n.figli.values()].sort((a, b) => b.tot - a.tot);
+  const vis = liv === 2 ? figli.slice(0, PROD_MAX) : figli;
+  return "<details class='fo-n fo-l" + liv + "' data-fo-n='" + escA(k) + "'" + (S.ui.alb.has(k) ? " open" : "") + "><summary>" + etichetta
+    + "<span class='fo-sub p sm'>" + numIT(figli.length, 0) + (liv === 0 ? (figli.length === 1 ? " sottocategoria" : " sottocategorie") : liv === 1 ? (figli.length === 1 ? " gruppo" : " gruppi") : (figli.length === 1 ? " prodotto" : " prodotti")) + "</span>"
+    + colonne + "</summary><div class='fo-fg'>"
+    + vis.map(f => nodoAlbero(f, liv + 1, liv === 0 ? n.nome : padre, k, n.tot, col)).join("")
+    + (figli.length > vis.length ? "<div class='p sm' style='padding:6px 12px'>Primi " + PROD_MAX + " per spesa, su " + numIT(figli.length, 0) + " prodotti.</div>" : "")
+    + "</div></details>";
+}
 function gruppiHtml(f) {
-  const { gruppi, tot } = perGruppo(f.k);
-  const r = M.range(0);
-  if (!gruppi.length) return "<div class='sd'>Nessun acquisto di questo fornitore nel periodo scelto.</div>";
-  const vv = fette(gruppi);
-  return "<div class='sd'>Dal <b>" + esc(M.dIT(r.from)) + "</b> al <b>" + esc(M.dIT(r.to)) + "</b>: " + eur0(tot) + " in " + numIT(gruppi.length, 0) + (gruppi.length === 1 ? " gruppo" : " gruppi") + " di acquisto.</div>"
+  const alb = perAlbero(f.k), r = M.range(0), tot = alb.tot;
+  const cats = [...alb.figli.values()].sort((a, b) => b.tot - a.tot);
+  if (!cats.length) return "<div class='sd'>Nessun acquisto di questo fornitore nel periodo scelto.</div>";
+  const vv = fette(cats), pal = COL();
+  const nGruppi = cats.reduce((t, c) => t + [...c.figli.values()].reduce((u, s) => u + s.figli.size, 0), 0);
+  return "<div class='sd'>Dal <b>" + esc(M.dIT(r.from)) + "</b> al <b>" + esc(M.dIT(r.to)) + "</b>: " + eur0(tot) + " in " + numIT(cats.length, 0) + (cats.length === 1 ? " categoria" : " categorie")
+    + " e " + numIT(nGruppi, 0) + (nGruppi === 1 ? " gruppo" : " gruppi") + " di acquisto. Clicca una categoria per aprire le sottocategorie, poi i gruppi e i prodotti.</div>"
     + "<div class='pv-chips' style='margin:6px 0'><button type='button' class='btn pv-mini" + (S.ui.forma === "torta" ? " on" : "") + "' data-fo-forma='torta'>◔ Torta</button> "
     + "<button type='button' class='btn pv-mini" + (S.ui.forma === "colonne" ? " on" : "") + "' data-fo-forma='colonne'>▥ Colonne</button></div>"
     + "<div style='display:flex;gap:22px;flex-wrap:wrap;align-items:center;margin-bottom:12px'>" + (S.ui.forma === "torta" ? torta(vv, tot, S.ui.anima) : colonne(vv, S.ui.anima)) + legenda(vv, tot) + "</div>"
-    + "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Gruppo'>Gruppo</th><th data-lab='Quantità'>Quantità</th><th data-lab='Prezzo medio'>Prezzo medio</th><th data-lab='Spesa'>Spesa</th><th data-lab='Quota'>Quota</th></tr></thead><tbody>"
-    + gruppi.map(g => {
-      const p = g.principale, un = p && p.u !== M.UM_ND ? String(p.u).toLowerCase() : "";
-      return "<tr><td data-lab='Gruppo'><b>" + esc(g.nome) + "</b>" + (g.cat ? "<div class='p sm'>" + esc(g.cat) + "</div>" : "") + "</td>"
-        + "<td data-lab='Quantità'>" + (p ? "<b>" + numIT(p.q, p.q < 10 ? 2 : 0) + "</b> " + esc(un || "(unità n.d.)") : "—")
-        + (g.altre.length ? "<div class='p sm'>+ " + g.altre.map(a => numIT(a.q, a.q < 10 ? 2 : 0) + " " + esc(String(a.u).toLowerCase())).join(", ") + "</div>" : "") + "</td>"
-        + "<td data-lab='Prezzo medio'>" + (p && p.q > 0 ? eur2(p.t / p.q) + (un ? "<span class='p sm'> /" + esc(un) + "</span>" : "") : "—") + "</td>"
-        + "<td data-lab='Spesa'><b>" + eur0(g.tot) + "</b></td><td data-lab='Quota'>" + numIT(g.quota) + "%</td></tr>";
-    }).join("") + "</tbody></table></div>"
-    + "<div class='sd sm' style='margin-top:6px'>Le quantità non si sommano fra unità diverse: ogni gruppo mostra l’unità in cui ha speso di più e, sotto, le altre.</div>";
+    + "<div class='fo-alb'><div class='fo-nh'><span>Voce</span><span class='fo-q'>Quantità</span><span class='fo-pm'>Prezzo medio</span><span class='fo-t'>Spesa</span><span class='fo-p' title='Quota sul livello sopra'>Quota</span></div>"
+    + cats.map((c, i) => nodoAlbero(c, 0, "", f.k, tot, i < TORTA_MAX ? pal[i % pal.length] : "var(--tx3)")).join("") + "</div>"
+    + "<div class='sd sm' style='margin-top:6px'>Le quantità non si sommano fra unità diverse: ogni voce mostra l’unità in cui ha speso di più. La quota è sul livello sopra (le categorie sul totale del fornitore).</div>";
 }
-
 /* ---- anagrafica e banca */
 const CAMPI = [["piva", "Partita IVA"], ["cf", "Codice fiscale"], ["indirizzo", "Indirizzo"], ["telefono", "Telefono"], ["email", "E-mail"], ["pec", "PEC"], ["sito", "Sito"],
   ["referente", "Referente"], ["referente_tel", "Telefono referente"]];
@@ -489,6 +525,8 @@ function aggancia(root) {
   });
   /* aprire o chiudere la sezione NON ridisegna la pagina: ricreare un <details> gia' aperto rilancia «toggle» e si girava a vuoto */
   root.addEventListener("toggle", e => {
+    const kn = e.target && e.target.dataset && e.target.dataset.foN;
+    if (kn !== undefined) { if (e.target.open) S.ui.alb.add(kn); else S.ui.alb.delete(kn); return; }
     if (!e.target || e.target.id !== "fo-aff") return;
     S.ui.affOpen = e.target.open;
     const b = el("fo-aff-b");
