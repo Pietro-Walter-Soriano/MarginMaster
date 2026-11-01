@@ -2159,7 +2159,18 @@ header{margin-bottom:0;padding-bottom:12px}
 .perbar .cal input[type=date]{padding:3px 6px;font-size:13.5px}
 .perbar .cal button{padding:3px 8px;font-size:13px}
 .perbar #pernota{margin-top:3px}
-.perbar.fisso{box-shadow:0 8px 20px -14px rgba(0,0,0,.6)}
+/* FERMA IN ALTO (01/11, Walter: «spazio inutile tra la barra del tempo e la barra di ricerca»): la barra e' alta quanto la colonna di sinistra
+   (logo + Indietro = 88px) ma le pillole sono 40px e stanno al centro, quindi sopra e sotto restava una fascia trasparente in cui si leggeva il
+   contenuto che scorre. Da ferma la barra ha uno sfondo pieno e continuo che sfuma verso le barre fisse sotto (stesso colore di `.art-fisso`),
+   e le pillole restano allineate in alto: la barra periodo e la barra di ricerca diventano UNA fascia sola, senza buchi. */
+.perbar.fisso{background:linear-gradient(var(--bg),var(--bg));box-shadow:0 1px 0 var(--line),0 10px 22px -16px rgba(0,0,0,.7)}
+@media(min-width:861px){
+  .perbar.fisso{align-items:start;padding-bottom:10px}
+  .perbar.fisso .per-sx{flex-direction:row;gap:8px;align-items:center}
+  .perbar.fisso .per-sx .per-logo{flex:1 1 0;min-width:0}
+  .perbar.fisso .per-sx .mdz-indietro{flex:0 0 auto;width:auto}
+  .perbar.fisso .per-sx>.nav-lato{top:calc(100% + 8px)}
+}
 @media(max-width:640px){.perbar{margin:0 0 12px;padding:6px 0}}
 @media(max-width:860px){
   .perbar{padding-top:6px;padding-bottom:6px}
