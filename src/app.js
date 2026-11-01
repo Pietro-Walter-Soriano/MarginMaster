@@ -880,7 +880,7 @@ function zonaManuale(gruppo, desc, forn) {
 }
 /* NOMI SCELTI DAL CLIENTE (D-207). Macro, categoria, sottocategoria e gruppo si possono rinominare da Articoli; il nome scelto e'
    solo il nome MOSTRATO. Il nome di sistema (quello del config e delle regole) resta la chiave di tutto il resto: benchmark scelti,
-   sottogruppi, zone, centri di ricavo, permessi, categorie spostate a mano. Rinominare le chiavi li avrebbe spezzati tutti. Sta su Neon
+   sottogruppi, zone, centri di costo, permessi, categorie spostate a mano. Rinominare le chiavi li avrebbe spezzati tutti. Sta su Neon
    (`nome_voce`), righe [livello, padre, voce, nome]: `padre` e' la categoria per una sottocategoria (lo stesso nome puo' stare in
    due categorie), vuoto per gli altri livelli. `nomeVoce` e' l'unico punto che traduce: se non c'e' un nome scelto torna la voce. */
 const NOMI_LIV = ["macro", "categoria", "sottocategoria", "gruppo"];

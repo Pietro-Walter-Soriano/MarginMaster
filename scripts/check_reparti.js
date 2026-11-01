@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* MEDUZA · check_reparti.js — i centri di ricavo (D-190): la divisione della spesa tra i reparti e i loro budget.
+/* MEDUZA · check_reparti.js — i centri di costo (D-190): la divisione della spesa tra i reparti e i loro budget.
  *
  *   python scripts/seed.py && node scripts/check_reparti.js     (dati sintetici, nessun DB del cliente)
  *
@@ -350,7 +350,7 @@ async function provaVista() {
 
   ok(!!RP && typeof RP.puo === "function" && RP.puo() === true && RP.puoMod() === true, "il modulo e' caricato e dice di poter vedere e modificare (un solo permesso)");
   const ordine = $$("#nav button[data-t]").map(b => b.dataset.t);
-  ok(ordine.indexOf("reparti") === ordine.indexOf("fatture") + 1, "nel menu «Centri di ricavo» sta subito dopo Fatture");
+  ok(ordine.indexOf("reparti") === ordine.indexOf("fatture") + 1, "nel menu «Centri di costo» sta subito dopo Fatture");
   w.document.querySelector("#per button[data-k='30']").click();
   vai("reparti");
   await attendi(40);

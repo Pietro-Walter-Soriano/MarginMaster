@@ -2411,7 +2411,7 @@ function schedaArticolo(x, K, fermo) {
     + (PUO_BASE && window.CESTINO_OK !== false && x.descForn
       ? "<button type='button' class='sa-btn' data-cest-apri title='Metti il prodotto nel cestino: esce da Articoli, prezzi e alert. Per 30 giorni si ripristina'>🗑 Cestina</button>" : "")
     + (sgOn(x) ? sgBottone(x, aperta.sg) : "")
-    /* «📊 Centri» (D-190): a quale centro di ricavo va la spesa del prodotto, accanto allo «Sposta» */
+    /* «📊 Centri» (D-190): a quale centro di costo va la spesa del prodotto, accanto allo «Sposta» */
     + (RP ? RP.bottoneHtml() : "")
     + uqBottone(aperta.uq)
     + "</div></div>"

@@ -150,14 +150,14 @@ function tabellaUtenti(d, io) {
   const dis = S.occupato ? " disabled" : "";
   const env = io.fonte === "env";
   const locali = d.locali || [], multi = locali.length > 1;
-  const centri = d.centri || [];     // D-196: i centri di ricavo del locale attivo; la colonna c'e' solo se ce ne sono     // D-165: la colonna c'e' solo con piu' di un locale
+  const centri = d.centri || [];     // D-196: i centri di costo del locale attivo; la colonna c'e' solo se ce ne sono     // D-165: la colonna c'e' solo con piu' di un locale
   /* D-152. La tabella sta nella larghezza dello schermo, senza scorrere di lato: il nome e l'utente vanno a capo
      dove serve (`.acc-ut`, in cruscotto.html), l'ultimo accesso e l'ultima modifica sono una cella sola a due
      righe, lo stato e' un pallino colorato con la parola per esteso solo per gli utenti disattivati, la
      password e' una riga con l'occhio, e le azioni sono tre pulsanti piccoli. */
   h += "<div class='card'><table class='rsp acc-ut'><thead><tr>"
     + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
-    + "<th>Livello</th>" + (multi ? "<th>Locali</th>" : "") + (centri.length ? "<th>Centri di ricavo</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
+    + "<th>Livello</th>" + (multi ? "<th>Locali</th>" : "") + (centri.length ? "<th>Centri di costo</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
     + "</tr></thead><tbody>";
   for (const u of ut) {
     const io_ = io.fonte === "db" && u.username === io.utente;
@@ -188,7 +188,7 @@ function tabellaUtenti(d, io) {
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
       + (multi ? "<td data-lab='Locali'>" + cellaLocali(u, locali, dis) + "</td>" : "")
-      + (centri.length ? "<td data-lab='Centri di ricavo'>" + cellaCentri(u, centri, dis) + "</td>" : "")
+      + (centri.length ? "<td data-lab='Centri di costo'>" + cellaCentri(u, centri, dis) + "</td>" : "")
       + "<td data-lab='Stato'>" + stato + "</td>"
       + "<td data-lab='Accesso e modifica'>" + quando + "</td>"
       + "<td data-lab=''>" + azioni + "</td></tr>";
@@ -196,7 +196,7 @@ function tabellaUtenti(d, io) {
   return h + "</tbody></table></div>" + schedaModifica(d, io) + schedaPermessi(d);
 }
 
-/* D-196: i centri di ricavo che la persona usa («l'operatore Valerio usa solo la pizzeria»). Nessuna casella spuntata = li usa tutti; con una o
+/* D-196: i centri di costo che la persona usa («l'operatore Valerio usa solo la pizzeria»). Nessuna casella spuntata = li usa tutti; con una o
    piu' spuntate, solo quelli: vede e scrive solo su quelli (centri, liste della spesa, consegne). Il livello 1 li usa sempre tutti. */
 function cellaCentri(u, centri, dis) {
   if (u.livello === 1) return "<span class='sm' style='color:var(--tx3)'>tutti</span>";
@@ -500,9 +500,9 @@ const NOMI_ENT = {
   fattura_esclusa: "Fattura esclusa dai prezzi",
   riga_esclusa: "Riga di fattura esclusa dai prezzi",
   benchmark_scelto: "Prodotto scelto come benchmark",
-  reparto: "Centro di ricavo", reparto_regola: "Divisione di una categoria tra i centri",
+  reparto: "Centro di costo", reparto_regola: "Divisione di una categoria tra i centri",
   reparto_articolo: "Divisione di un prodotto tra i centri", reparto_budget: "Budget di un centro",
-  reparto_accesso: "Centri di ricavo di una persona", lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
+  reparto_accesso: "Centri di costo di una persona", lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
@@ -525,8 +525,8 @@ const CAMPI_IT = {
   pagamenti: "Fatture — segnare pagate", pagata: "Pagata", ripristinata: "Ripristinata",
   /* fatture escluse dai prezzi (D-154) e prodotti spostati (D-144) */
   esclusa: "Esclusa dai prezzi", motivo: "Motivo", classe: "Categoria",
-  /* centri di ricavo (D-190) */
-  reparti: "Centri di ricavo e ordini — tutto",
+  /* centri di costo (D-190) */
+  reparti: "Centri di costo e ordini — tutto",
   emoji: "Emoji", divisione: "Divisione", budget: "Budget", righe: "Righe", merce: "Merce", inviato: "Inviato", stato: "Stato", testo: "Messaggio",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };

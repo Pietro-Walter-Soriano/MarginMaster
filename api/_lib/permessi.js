@@ -60,7 +60,7 @@ const CATALOGO = [
   /* D-190/D-191: UN SOLO permesso per tutta la sezione (richiesta di Walter, 27/10: «chi accede li' puo' fare tutto, per
      ora»): spesa e budget per centro, divisioni, liste della spesa, ordini ai fornitori, consegne, previsioni. Dipende dai
      totali per categoria (D-129) perche' mostra spesa SOMMATA per categoria: chi non li vede non deve riceverli da qui. */
-  { id: "reparti", nome: "Centri di ricavo e ordini — tutto",
+  { id: "reparti", nome: "Centri di costo e ordini — tutto",
     desc: "Spesa e budget per centro (pizzeria, braceria, cucina, drink…), la divisione dei prodotti tra i centri, le liste della spesa, "
       + "gli ordini ai fornitori, le consegne e le previsioni. Chi ha questo permesso può anche modificare. "
       + "Richiede i totali per categoria: mostra spesa sommata per categoria.",

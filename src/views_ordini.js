@@ -280,7 +280,7 @@ function corpo() {
     return "<div class='card' style='padding:18px'><b>Gli ordini non sono ancora attivi su questo database.</b><br>"
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
   if (!window.MEDUZA_REPARTI || !window.MEDUZA_REPARTI.schemaOk() || !centri().length)
-    return "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di ricavo</a>.</div>";
+    return "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
   return msgHtml() + listaHtml(d) + ordiniHtml(d) + scostamentiHtml() + contattiHtml(d);
 }
 
@@ -751,7 +751,7 @@ function apriCarrello(x, ancora) {
     const d = S.srv.dati, att = R.centri();
     let h;
     if (!d || !d.schema_ok) h = "<div style='padding:6px'>Gli ordini non sono ancora attivi su questo database.</div>";
-    else if (!att.length) h = "<div style='padding:6px'>Prima servono i centri: creali in <a href='#' data-pop-a='vai-centri'>Centri di ricavo</a>.</div>";
+    else if (!att.length) h = "<div style='padding:6px'>Prima servono i centri: creali in <a href='#' data-pop-a='vai-centri'>Centri di costo</a>.</div>";
     else {
       const forn = [...new Set(coppieDi(x).map(c => c.fornitore))];
       if (!forn.includes(st.forn)) st.forn = forn[0] || "";

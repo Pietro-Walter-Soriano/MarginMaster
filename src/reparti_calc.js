@@ -1,4 +1,4 @@
-/* MEDUZA — i calcoli dei centri di ricavo, ordini e previsioni (D-191). Nessuna dipendenza, nessun DOM.
+/* MEDUZA — i calcoli dei centri di costo, ordini e previsioni (D-191). Nessuna dipendenza, nessun DOM.
    Gira identico nel browser (window.MEDUZA_REPCALC) e in Node (api/_rotte/ordini.js, scripts/check_ordini.js).
 
    COSA FA, E COSA NON FA. Sono tutti calcoli SPIEGABILI: ogni risultato porta con se' il metodo e su quanti dati si basa, e

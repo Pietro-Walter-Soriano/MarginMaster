@@ -2,7 +2,7 @@
  *
  *   GET                                   utenti, catalogo dei permessi, matrice per livello
  *   POST {azione:"crea", username, nome, livello, password}
- *   POST {azione:"centri_utente", username, reparti:[id…]}   i centri di ricavo che la persona usa (D-196); [] = tutti
+ *   POST {azione:"centri_utente", username, reparti:[id…]}   i centri di costo che la persona usa (D-196); [] = tutti
  *   POST {azione:"modifica", username, nome?, livello?, attivo?, nuovo_username?, password?, telegram_id?}
  *        telegram_id: il codice numerico Telegram per il bot (D-147); "" lo toglie.
  *   POST {azione:"password", username, password}
@@ -84,7 +84,7 @@ async function stato(p, tenant, io, cfg) {
   for (const r of await U.righeAccessoLocale(p, tenant))
     if (r.consentito === false) { if (!no.has(r.username)) no.set(r.username, new Set()); no.get(r.username).add(r.locale); }
   for (const u of utenti) u.locali = locali.filter(l => !(no.get(u.username) && no.get(u.username).has(l.id))).map(l => l.id);
-  /* Centri di ricavo (D-196): quelli del LOCALE ATTIVO di chi guarda, e per ogni persona quelli che usa (nessuno = tutti). Tollerante: senza
+  /* Centri di costo (D-196): quelli del LOCALE ATTIVO di chi guarda, e per ogni persona quelli che usa (nessuno = tutti). Tollerante: senza
      le tabelle (schema non ancora applicato) l'elenco e' vuoto e la colonna non compare. */
   let centri = [];
   try {
@@ -319,7 +319,7 @@ module.exports = async function accessi(req, res) {
       });
 
     } else if (d.azione === "centri_utente") {
-      /* D-196: i centri di ricavo che la persona usa, nel locale attivo di chi assegna. Nessun centro = li usa tutti. Il livello 1 non ne ha bisogno. */
+      /* D-196: i centri di costo che la persona usa, nel locale attivo di chi assegna. Nessun centro = li usa tutti. Il livello 1 non ne ha bisogno. */
       if (!Array.isArray(d.reparti) || d.reparti.length > 20 || !d.reparti.every(x => Number.isInteger(x) && x > 0))
         return male(400, "reparti: elenco di numeri");
       const loc = io.locale || tenant;

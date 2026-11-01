@@ -153,7 +153,7 @@ function chiama(fn, method, url, body, cookie) {
     /* ---- 3c. cancellazione con figli: il padre torna prima ---- */
     await chiama(apiRep, "POST", "/api/reparti", { azione: "reparto", nome: PFX + " centro" });
     const rep = (await q("SELECT id FROM reparto WHERE tenant_id=$1 AND nome=$2", [T, PFX + " centro"]))[0];
-    ok(!!rep, "centro di ricavo creato (" + (rep ? rep.id : "?") + ")");
+    ok(!!rep, "centro di costo creato (" + (rep ? rep.id : "?") + ")");
 
     /* ---- 5. oltre 15 giorni ---- */
     await chiama(apiPb, "POST", "/api/prezzi_base", { prezzi: { [K]: 9 } });

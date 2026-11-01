@@ -1,4 +1,4 @@
-/* MEDUZA — Centri di ricavo (D-190, esteso in D-191): ogni acquisto al suo reparto, un budget per reparto, la previsione.
+/* MEDUZA — Centri di costo (D-190, esteso in D-191): ogni acquisto al suo reparto, un budget per reparto, la previsione.
  *
  * Walter, 24/10: «ogni acquisto deve essere collocato nel suo centro, ulteriore imputazione del prodotto per dire a quale
  * centro appartiene; i centri hanno un budget di spesa definibile nel periodo, di base quello del periodo precedente;
@@ -365,7 +365,7 @@ function sommaHtml(model) {
 }
 function editorHtml(model) {
   const att = repAttivi();
-  if (!att.length) return "<div class='sm'>Nessun centro attivo: creane uno in «Centri di ricavo» (menu).</div>";
+  if (!att.length) return "<div class='sm'>Nessun centro attivo: creane uno in «Centri di costo» (menu).</div>";
   return "<div class='rp-q'>" + att.map(r => {
     const on = model.quote.has(r.id);
     return "<label class='rp-qr" + (on ? " on" : "") + "'><input type='checkbox' data-rp-qc='" + r.id + "'" + (on ? " checked" : "") + ">"
@@ -401,7 +401,7 @@ function gestisciEditor(e, model, wrap) {
 /* ------------------------------------------------------------------ la pagina */
 V.reparti = function () {
   const h = "<div id='rp-root'>"
-    + "<div class='sh'>Centri di ricavo<span class='mod'>spesa, budget e previsione per reparto</span></div>"
+    + "<div class='sh'>Centri di costo<span class='mod'>spesa, budget e previsione per reparto</span></div>"
     + "<div class='sd'>A quale reparto va ogni acquisto. La divisione si dà per categoria («la carne va alla braceria»), per "
     + "singolo prodotto dalla sua scheda in Articoli, oppure la dicono gli ordini e le consegne; quello che nessuno ha diviso resta "
     + "«non ripartito» e si vede.</div>"
@@ -439,7 +439,7 @@ function corpo() {
       : "<div class='card' style='padding:18px'>Carico i centri…</div>";
   }
   if (!d.schema_ok)
-    return "<div class='card' style='padding:18px'><b>I centri di ricavo non sono ancora attivi su questo database.</b><br>"
+    return "<div class='card' style='padding:18px'><b>I centri di costo non sono ancora attivi su questo database.</b><br>"
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema». Finché non c'è, nessuna divisione si può salvare.</span></div>";
   if (!d.reparti.length) return msgHtml() + vuoto(d);
   const C = S.calc;
@@ -866,7 +866,7 @@ function pannelloHtml() {
   return "<div class='sa-sp' data-rp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)'></div>";
 }
 function bottoneHtml() {
-  return "<button type='button' class='sa-btn' data-rp-apri title='A quale centro di ricavo (pizzeria, braceria…) va la spesa di questo prodotto'>📊 Centri</button><span class='p sm' data-rp-msg></span>";
+  return "<button type='button' class='sa-btn' data-rp-apri title='A quale centro di costo (pizzeria, braceria…) va la spesa di questo prodotto'>📊 Centri</button><span class='p sm' data-rp-msg></span>";
 }
 function agganciaArticolo(K, x, riga) {
   const box = K.inner.querySelector("[data-rp]"), btn = K.inner.querySelector("[data-rp-apri]");
@@ -888,7 +888,7 @@ function agganciaArticolo(K, x, riga) {
       righe.push("<b>Regola di categoria:</b> " + (I.regola ? esc(I.regola.v) + " → " + testoQuote(I.regola.q, d) : "nessuna"));
       righe.push("<b>Abitudine appresa:</b> " + (I.ap ? testoQuote(I.ap.quote, d) + " <span class='fl'>(su " + I.ap.n + " consegne)</span>"
         : I.nc ? "<span class='fl'>ancora poche consegne (" + I.nc + "): ne servono almeno 3</span>" : "<span class='fl'>nessuna consegna ancora</span>"));
-      h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di ricavo</b></div>"
+      h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di costo</b></div>"
         + "<div class='rp-info'>" + righe.map(t => "<div>" + t + "</div>").join("") + "</div>"
         + "<div class='p sm' style='margin:4px 0 8px'>Dove c’è una consegna confermata o un ordine, vale quello. La tua scelta vale per il resto.</div>"
         + "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div>"

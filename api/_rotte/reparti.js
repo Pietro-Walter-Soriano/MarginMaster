@@ -1,4 +1,4 @@
-/* MEDUZA · /api/reparti — i centri di ricavo: i reparti di un locale, come si divide la spesa e i loro budget (D-190).
+/* MEDUZA · /api/reparti — i centri di costo: i reparti di un locale, come si divide la spesa e i loro budget (D-190).
  *
  *   GET  → { schema_ok, puo_modificare,
  *            reparti:  [ {id, nome, emoji, colore, attivo}, … ],
@@ -11,7 +11,7 @@
  *        body { azione: "budget", reparto, livello, voce, modo|null, valore }          un budget scritto a mano; modo null = torna all'automatico
  *        → { ok, …lo stato di GET } (il client si riallinea su quello, come in Accessi)
  *
- * «CENTRO DI RICAVO» NEL LINGUAGGIO DEL CLIENTE, `reparto` NEL CODICE: `config/centri.json` e `src/centro.js` chiamano gia'
+ * «CENTRO DI COSTO» NEL LINGUAGGIO DEL CLIENTE, `reparto` NEL CODICE: `config/centri.json` e `src/centro.js` chiamano gia'
  * «centro» il LOCALE fisico (Tuka / Meduza = tenant). Qui si parla di cio' che sta DENTRO un locale.
  *
  * LA DIVISIONE E' SEMPRE IN PERCENTO E SOMMA 100. Una voce (o un prodotto) o non ha nessuna divisione (e la sua spesa
@@ -202,7 +202,7 @@ module.exports = async function reparti(req, res) {
     });
   } catch (e) {
     if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
-    if (manca(e)) return male(503, "i centri di ricavo non sono ancora disponibili: manca lo schema sul database (lo applica il Pi)");
+    if (manca(e)) return male(503, "i centri di costo non sono ancora disponibili: manca lo schema sul database (lo applica il Pi)");
     console.error("reparti POST:", e && e.message);
     return male(502, "salvataggio non riuscito: non è stato cambiato nulla");
   }

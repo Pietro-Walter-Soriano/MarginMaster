@@ -195,8 +195,8 @@ const TABS = [
   ["referenze", "Articoli", "s-referenze"],
   /* Fatture (D-141): l'archivio delle fatture, coi dati propri da /api/fatture. */
   ["fatture", "Fatture", "s-fatture"],
-  /* Centri di ricavo (D-190/D-191): spesa e budget per reparto, con un solo permesso, «reparti». */
-  ["reparti", "Centri di ricavo", "s-reparti"],
+  /* Centri di costo (D-190/D-191): spesa e budget per reparto, con un solo permesso, «reparti». */
+  ["reparti", "Centri di costo", "s-reparti"],
   /* Ordini e consegne (D-191): lista della spesa per centro, ordini ai fornitori su WhatsApp, merce arrivata. Stesso permesso dei centri. */
   ["ordini", "Ordini e consegne", "s-ordini"],
   /* Fornitori (D-193): la scheda del fornitore, con dati bancari e contratti: solo il livello 1 (permesso «accessi»). */

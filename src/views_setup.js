@@ -131,7 +131,7 @@ function unitaHtml() {
     + (vis.length > parte.length ? "<button type='button' class='btn pv-mini' data-st-altre='unita'>Mostra altre " + Math.min(LIMITE, vis.length - parte.length) + " (ne restano " + (vis.length - parte.length) + ")</button>" : "");
 }
 
-/* ------------------------------------------------------------------ 0. centri di ricavo */
+/* ------------------------------------------------------------------ 0. centri di costo */
 const EMO_CENTRI = ["🍕", "🍝", "🍳", "🥗", "🍔", "🌮", "🍣", "🥐", "🍰", "🍦", "☕", "🍺", "🍷", "🍹", "🥂", "🎉", "🛵", "🏨", "🛒", "🏖️", "🍽️", "🔥", "⭐", "🎶"];
 const RC_ = () => window.MEDUZA_REPARTI;
 const centriTutti = () => (RC_() && RC_().tutti ? RC_().tutti() : []);
@@ -170,7 +170,7 @@ V.setup = function () {
   const h = "<div id='st-root'>" + avviso
     + "<div class='card' style='padding:14px 16px'><div class='sd' style='margin:0'>Ogni scelta che fai qui <b>vale da sola anche per le fatture che arriveranno</b>: "
     + "si ricorda per nome della voce, o per descrizione e fornitore del prodotto. Le fatture non si toccano mai. Vale per tutti i dispositivi.</div></div>"
-    + sez("st-centri", "🏪 Centri di ricavo · nome ed emoji", "Crea, rinomina, cambia l’emoji o elimina un centro: compare subito in «Centri di ricavo», Ordini e ovunque si scelga un centro. "
+    + sez("st-centri", "🏪 Centri di costo · nome ed emoji", "Crea, rinomina, cambia l’emoji o elimina un centro: compare subito in «Centri di costo», Ordini e ovunque si scelga un centro. "
       + "Un centro eliminato si archivia (lo storico delle divisioni resta leggibile) e si può riattivare. Al massimo 8 centri attivi.",
       "<div id='st-centri-c'>" + centriHtml() + "</div>", true)
     + sez("st-struttura", "🌳 Struttura · macro, categorie, sottocategorie e gruppi",

@@ -808,7 +808,7 @@ CREATE TABLE IF NOT EXISTS accesso_locale (
   FOREIGN KEY (tenant_id, username) REFERENCES utente (tenant_id, username) ON UPDATE CASCADE ON DELETE CASCADE
 );
 
--- CENTRI DI RICAVO (D-190): i reparti DENTRO un locale (pizzeria, braceria, cucina, drink...). Non sono i «centri»
+-- CENTRI DI COSTO (D-190): i reparti DENTRO un locale (pizzeria, braceria, cucina, drink...). Non sono i «centri»
 -- di config/centri.json, che distinguono i LOCALI (Tuka / Meduza = tenant): qui il nome tecnico e' `reparto`.
 -- Tutte e quattro le tabelle sono INPUT UMANO NON RIGENERABILE (non si ricostruiscono dagli XML). Un reparto non si
 -- cancella, si ARCHIVIA (`attivo = false`): lo storico delle divisioni resta leggibile. L'ordine e il colore a schermo
@@ -1160,7 +1160,7 @@ END
 $$;
 
 -- «DROGHERIA» DIVENTA «DISPENSA» (Walter, 29/10/2026). Il nome sta nel config (la classificazione) ma anche come DATO nelle scelte gia'
--- fatte dal cliente: regole e budget dei centri di ricavo (percorso con « › »), categorie spostate a mano, permessi «categoria visibile»
+-- fatte dal cliente: regole e budget dei centri di costo (percorso con « › »), categorie spostate a mano, permessi «categoria visibile»
 -- e le correzioni di categoria. Si riallineano qui, una volta: idempotente (una seconda volta non trova piu' niente da cambiare) e
 -- senza toccare il registro modifiche, che resta com'era stato scritto. Se un «Dispensa» esiste gia' per la stessa chiave non si
 -- sovrascrive: resta quello, e la riga vecchia si lascia dov'e'.
