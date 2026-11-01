@@ -2162,6 +2162,14 @@ function merceoPerMacro(cats) {
     const m = byM[c.macro] || (byM[c.macro] = { k: c.macro, tot: 0, n: 0, cats: [] });
     m.tot += c.tot; m.n += c.n; m.cats.push(c);
   }
+  /* Le macro e le categorie create da Setup si mostrano anche a 0 prodotti: servono per vederle e per ordinare il primo acquisto. */
+  for (const e of creaLista()) {
+    if (e[0] === "macro" && !byM[e[2]]) byM[e[2]] = { k: e[2], tot: 0, n: 0, cats: [] };
+    else if (e[0] === "categoria" && e[3] && e[2] !== "Non classificato" && !cats.some(c => c.k === e[2])) {
+      const m = byM[e[3]] || (byM[e[3]] = { k: e[3], tot: 0, n: 0, cats: [] });
+      if (!m.cats.some(c => c.k === e[2])) m.cats.push({ k: e[2], macro: e[3], tot: 0, n: 0, qta: null, subs: [] });
+    }
+  }
   const ord = MACRO_ORDINE.length ? MACRO_ORDINE : Object.keys(byM).sort();
   const out = [];
   for (const k of ord) if (byM[k]) { out.push(byM[k]); delete byM[k]; }
