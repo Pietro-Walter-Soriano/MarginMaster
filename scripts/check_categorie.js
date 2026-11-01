@@ -226,6 +226,7 @@ const sessione = (livello, nascoste) => ({ utente: "prova", nome: "Prova", livel
     const cambia = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("change")); };
     cambia(pan.querySelector("[data-sp-cat]"), "__nuova__");
     pan.querySelector("[data-sp-cat-n]").value = "Prova multipla";
+    cambia(pan.querySelector("[data-sp-sub]"), "__nuova__");
     pan.querySelector("[data-sp-sub-n]").value = "Sotto prova";
     cambia(pan.querySelector("[data-sp-grp]"), "__nessuno__");
     cambia(pan.querySelector("[data-sp-macro]"), "FOOD");
@@ -246,6 +247,32 @@ const sessione = (livello, nascoste) => ({ utente: "prova", nome: "Prova", livel
     ok(D.querySelector("#s-referenze details[data-cat='Prova multipla']"), "dopo il ridisegno gli articoli stanno nella categoria nuova");
     ok(/spostati in Prova multipla › Sotto prova/.test(tx(barra())) && !caselle().some(c => c.checked), "la barra conferma «✓ N articoli spostati in…» e la selezione e' vuota");
     ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 2).join(" | ") : ""));
+  }
+  {
+    /* la sottocategoria e' FACOLTATIVA (01/11): scelta la categoria si salva anche senza sottocategoria ne' gruppo */
+    const s = { utente: "p", nome: "P", livello: 1, fonte: "db", permessi: P.effettivi(1, {}), nascoste: [] };
+    const { w, richieste } = await apri(s);
+    vai(w, "referenze");
+    const D2 = w.document;
+    D2.querySelectorAll("#s-referenze details").forEach(d => { d.open = true; });
+    const cass = [...D2.querySelectorAll("#s-referenze input[data-sel-k]")];
+    if (cass.length) {
+      cass[0].click();
+      const bar = D2.querySelector("[data-ms]");
+      bar.querySelector("[data-ms-apri]").click();
+      const pan2 = bar.querySelector("[data-ms-pan]"), sub = pan2.querySelector("[data-sp-sub]"), grp = pan2.querySelector("[data-sp-grp]");
+      const cat = pan2.querySelector("[data-sp-cat]");
+      const prima = [...cat.options].find(o => o.value && o.value !== "__nuova__");
+      cat.value = prima.value; cat.dispatchEvent(new w.Event("change"));
+      ok(sub.value === "__nessuno__" && /senza sottocategoria/.test(sub.options[0].textContent) && grp.value === "__nessuno__" && grp.options.length === 1,
+        "scelta la categoria, la sottocategoria parte da «senza sottocategoria» e il gruppo non ha altro che «senza gruppo»");
+      bar.querySelector("[data-ms-ok]").click();
+      await dopo(120);
+      const inv = richieste.filter(r => r.b.classi_man).reduce((a, r) => a.concat(r.b.classi_man), []);
+      ok(inv.length >= 1 && inv.every(x => x.categoria === prima.value && x.sottocategoria === "—" && x.gruppo === null),
+        "...e salva così: solo la categoria (sottocategoria «—», nessun gruppo), senza obbligare a sceglierne una (" + inv.length + " coppie)");
+      ok(!/scegli|scrivi/.test(tx(bar.querySelector("[data-ms-st]"))), "...senza nessun errore a schermo");
+    } else ok(false, "nessuna casella da spuntare per provare la sottocategoria facoltativa");
   }
   {
     /* senza il permesso di scrivere (LV2 senza prezzi_base): niente caselle, niente barra */

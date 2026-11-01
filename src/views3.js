@@ -231,7 +231,7 @@ function agganciaSelezione(card, indice) {
       if (!viste.has(k)) { viste.add(k); coppie.push({ descrizione: d, fornitore: f, k, art: x }); }
     }
     if (!coppie.length) { st.textContent = "⚠ nessuna fattura di questi articoli nel periodo"; return; }
-    const dove = v.c + " › " + v.s + (v.g ? " › " + v.g : "");
+    const dove = viaTesto(v.c, v.s, v.g);
     barra.querySelectorAll("button,select,input").forEach(e => { e.disabled = true; });
     st.textContent = "salvo…";
     const scritti = [];
@@ -2008,7 +2008,9 @@ function breadcrumb(x) {
    Tre tendine a cascata, ognuna con le voci che esistono (config, fatture, scelte a mano) e «➕ Nuova…» che
    apre un campo; una categoria nuova chiede la macro. La scelta vale per tutte le coppie descrizione +
    fornitore del prodotto, e per le fatture che arriveranno (app.js `applicaClassi`). */
-const SP_NUOVA = "__nuova__", SP_NESSUNO = "__nessuno__";
+const SP_NUOVA = "__nuova__", SP_NESSUNO = "__nessuno__", SENZA_SUB = "—";
+/* «categoria › sottocategoria › gruppo» a parole, senza i pezzi che non ci sono (ne' «null» ne' il segnaposto «—») */
+const viaTesto = (c, s, g) => [c, s && s !== SENZA_SUB ? s : null, g].filter(Boolean).join(" › ");
 const _spSel = "font:inherit;font-size:13.5px;padding:4px 6px;border-radius:5px;border:1px solid var(--line);"
   + "background:var(--sa-bg);color:var(--tx);max-width:100%";
 /* Le tre tendine a cascata (categoria › sottocategoria › gruppo, ognuna con «➕ Nuova…»): le usa lo «Sposta» della scheda
@@ -2032,7 +2034,7 @@ function tendineHtml(extra) {
 function spostaHtml(x, cl) {
   if (!cl) return "";
   const ora = cl.ora, auto = cl.auto;
-  const via = (c, s, g) => esc(c) + " › " + esc(s) + (g ? " › " + esc(g) : "");
+  const via = (c, s, g) => esc(viaTesto(c, s, g));
   return "<div class='sa-sp' data-sp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
     + "<div style='font-size:13.5px;margin-bottom:8px'><div><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
@@ -2074,14 +2076,19 @@ function agganciaTendine(box, ora) {
       return grp(null);
     }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
-    sSub.innerHTML = (c ? c.subs.map(s => opt(s.s, (M.emoSub(s.s) ? M.emoSub(s.s) + " " : "") + nm("sottocategoria", s.s, c.c), s.s === scelta)).join("") : "")
-      + opt(SP_NUOVA, "➕ Nuova sottocategoria…", !c);
+    /* la sottocategoria e' facoltativa: «senza sottocategoria» e' la prima voce e la scelta di partenza se non ce n'e' una gia' */
+    sSub.innerHTML = opt(SP_NESSUNO, "— senza sottocategoria —")
+      + (c ? c.subs.map(s => opt(s.s, (M.emoSub(s.s) ? M.emoSub(s.s) + " " : "") + nm("sottocategoria", s.s, c.c), s.s === scelta)).join("") : "")
+      + opt(SP_NUOVA, "➕ Nuova sottocategoria…");
+    sSub.value = c && scelta && c.subs.some(s => s.s === scelta) ? scelta : SP_NESSUNO;
     mostra(iSub, sSub.value === SP_NUOVA, eSub);
     grp(ora && scelta === ora.s ? ora.g : null);
   }
   function grp(scelta) {
     if (senzaCat()) { sGrp.innerHTML = opt("", "—", true); mostra(iGrp, false, eGrp); return; }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
+    /* un gruppo vive dentro una sottocategoria: senza sottocategoria c'e' solo «senza gruppo» */
+    if (sSub.value === SP_NESSUNO) { sGrp.innerHTML = opt(SP_NESSUNO, "— senza gruppo —", true); mostra(iGrp, false, eGrp); return; }
     const s = c && sSub.value !== SP_NUOVA ? c.subs.find(y => y.s === sSub.value) : null;
     const gg = s ? s.gruppi : [];
     sGrp.innerHTML = opt(SP_NESSUNO, "— senza gruppo —", scelta == null && !gg.length)
@@ -2104,7 +2111,8 @@ function agganciaTendine(box, ora) {
     leggi: function () {
       if (senzaCat()) return { errore: "scegli la categoria" };
       const nC = sCat.value === SP_NUOVA, nS = sSub.value === SP_NUOVA, nG = sGrp.value === SP_NUOVA;
-      const c = nC ? pulito(iCat.value) : sCat.value, s = nS ? pulito(iSub.value) : sSub.value;
+      /* nessuna sottocategoria = il segnaposto «—», lo stesso che l'app usa per le righe che non ne hanno */
+      const c = nC ? pulito(iCat.value) : sCat.value, s = nS ? pulito(iSub.value) : sSub.value === SP_NESSUNO ? SENZA_SUB : sSub.value;
       const g = nG ? pulito(iGrp.value) : sGrp.value === SP_NESSUNO ? null : sGrp.value;
       if (!c || !s || (nG && !g)) return { errore: "scrivi il nome di " + (!c ? "categoria" : !s ? "sottocategoria" : "gruppo") };
       if ([c, s, g].some(v => v && v.length > 120)) return { errore: "al massimo 120 caratteri" };
@@ -2167,9 +2175,8 @@ function agganciaSposta(K, x, cl, apri) {
   q("[data-sp-ok]").onclick = function () {
     const v = T.leggi();
     if (v.errore) { st.textContent = "⚠ " + v.errore; return; }
-    if (v.c === cl.ora.c && v.s === cl.ora.s && v.g === cl.ora.g) { st.textContent = "è già qui"; return; }
-    manda({ categoria: v.c, sottocategoria: v.s, gruppo: v.g, macro: v.macro },
-      "✓ spostato in " + v.c + " › " + v.s + (v.g ? " › " + v.g : ""), v.emo);
+    if (v.c === cl.ora.c && v.s === (cl.ora.s || SENZA_SUB) && v.g === cl.ora.g) { st.textContent = "è già qui"; return; }
+    manda({ categoria: v.c, sottocategoria: v.s, gruppo: v.g, macro: v.macro }, "✓ spostato in " + viaTesto(v.c, v.s, v.g), v.emo);
   };
   const bAuto = q("[data-sp-auto]");
   if (bAuto) bAuto.onclick = function () { manda({ categoria: null }, "✓ tornato nella classificazione automatica"); };

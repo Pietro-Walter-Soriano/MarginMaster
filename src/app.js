@@ -1429,6 +1429,7 @@ function alberoClassi() {
     if (eliminataVoce("categoria", "", c) || eliminataVoce("sottocategoria", c, s) || (g != null && g !== "" && eliminataVoce("gruppo", s, g))) return;
     let x = A.get(c);
     if (!x) A.set(c, x = { macro: macroDiCat(c), subs: new Map() });
+    if (s === "—") return;               // «senza sottocategoria»: la categoria c'e', ma «—» non e' una voce da offrire
     let y = x.subs.get(s);
     if (!y) x.subs.set(s, y = new Set());
     if (g != null && g !== "") y.add(g);
