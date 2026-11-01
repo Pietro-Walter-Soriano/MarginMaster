@@ -131,6 +131,31 @@ function unitaHtml() {
     + (vis.length > parte.length ? "<button type='button' class='btn pv-mini' data-st-altre='unita'>Mostra altre " + Math.min(LIMITE, vis.length - parte.length) + " (ne restano " + (vis.length - parte.length) + ")</button>" : "");
 }
 
+/* ------------------------------------------------------------------ 0. centri di ricavo */
+const EMO_CENTRI = ["🍕", "🍝", "🍳", "🥗", "🍔", "🌮", "🍣", "🥐", "🍰", "🍦", "☕", "🍺", "🍷", "🍹", "🥂", "🎉", "🛵", "🏨", "🛒", "🏖️", "🍽️", "🔥", "⭐", "🎶"];
+const RC_ = () => window.MEDUZA_REPARTI;
+const centriTutti = () => (RC_() && RC_().tutti ? RC_().tutti() : []);
+const palette = () => "<span class='st-pal'>" + EMO_CENTRI.map(e => "<button type='button' class='sa-btn st-b' data-st-pal='" + e + "' title='Usa " + e + "'>" + e + "</button>").join("") + "</span>";
+function centriHtml() {
+  const R = RC_();
+  if (!R) return "<div class='p sm'>I centri non sono disponibili.</div>";
+  if (!R.schemaOk()) return "<div class='p sm'>Carico i centri…</div>";
+  const riga = r => "<div class='st-cr' data-st-c='" + r.id + "' style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0;" + (r.attivo ? "" : "opacity:.6") + "'>"
+    + "<input type='text' data-st-ce maxlength='8' value='" + escA(r.emoji || "") + "' placeholder='🙂' aria-label='Emoji' style='" + SEL + ";width:56px;text-align:center;font-size:18px'" + dis() + ">"
+    + "<input type='text' data-st-cn maxlength='60' value='" + escA(r.nome) + "' aria-label='Nome del centro' style='" + SEL + ";width:220px'" + dis() + ">"
+    + "<details style='display:inline-block'><summary class='sa-btn st-b' style='list-style:none;cursor:pointer'>😀 Scegli</summary>" + palette() + "</details>"
+    + "<button type='button' class='sa-btn on' data-st-csalva" + dis() + ">Salva</button>"
+    + (r.attivo ? "<button type='button' class='sa-btn' data-st-carch='0'" + dis() + " title='Toglie il centro dalle liste; lo storico resta'>🗑 Elimina</button>"
+      : "<span class='p sm'>eliminato</span><button type='button' class='sa-btn' data-st-carch='1'" + dis() + ">↩ Riattiva</button>")
+    + "<span class='p sm' data-st-esito></span></div>";
+  return centriTutti().map(riga).join("")
+    + (PUO ? "<div class='st-cr' data-st-cnuovo style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)'>"
+      + "<input type='text' data-st-ce maxlength='8' placeholder='🙂' aria-label='Emoji del nuovo centro' style='" + SEL + ";width:56px;text-align:center;font-size:18px'>"
+      + "<input type='text' data-st-cn maxlength='60' placeholder='Nome del nuovo centro' aria-label='Nome del nuovo centro' style='" + SEL + ";width:220px'>"
+      + "<details style='display:inline-block'><summary class='sa-btn st-b' style='list-style:none;cursor:pointer'>😀 Scegli</summary>" + palette() + "</details>"
+      + "<button type='button' class='sa-btn on' data-st-ccrea>➕ Crea centro</button><span class='p sm' data-st-esito></span></div>" : "");
+}
+
 /* ------------------------------------------------------------------ pagina */
 const sez = (id, titolo, nota, corpo, aperta) => "<details class='dt' id='" + id + "'" + (aperta ? " open" : "") + " style='margin-top:12px'><summary>" + titolo + "</summary>"
   + "<div class='dtb'><div class='hint' style='margin:0 0 8px'>" + nota + "</div>" + corpo + "</div></details>";
@@ -145,6 +170,9 @@ V.setup = function () {
   const h = "<div id='st-root'>" + avviso
     + "<div class='card' style='padding:14px 16px'><div class='sd' style='margin:0'>Ogni scelta che fai qui <b>vale da sola anche per le fatture che arriveranno</b>: "
     + "si ricorda per nome della voce, o per descrizione e fornitore del prodotto. Le fatture non si toccano mai. Vale per tutti i dispositivi.</div></div>"
+    + sez("st-centri", "🏷 Centri di ricavo · nome ed emoji", "Crea, rinomina, cambia l’emoji o elimina un centro: compare subito in «Centri di ricavo», Ordini e ovunque si scelga un centro. "
+      + "Un centro eliminato si archivia (lo storico delle divisioni resta leggibile) e si può riattivare. Al massimo 8 centri attivi.",
+      "<div id='st-centri-c'>" + centriHtml() + "</div>", true)
     + sez("st-struttura", "🗂 Struttura · macro, categorie, sottocategorie e gruppi",
       "✎ cambia il nome (solo come si legge: benchmark, centri e permessi restano gli stessi) · 😀 cambia l’emoji · 🗑 elimina: scegli tu dove vanno i prodotti.",
       "<div class='ft-barra' style='margin-bottom:8px'><input type='search' id='st-q' placeholder='Cerca una categoria, sottocategoria o gruppo…' autocomplete='off' value='" + escA(S.cerca) + "'></div>"
@@ -204,9 +232,42 @@ function aggancia(root) {
     if (i) { e.preventDefault(); const ok = i.closest("[data-st-box]").querySelector("[data-st-ok]"); if (ok) ok.click(); }
   });
 
+  /* i centri: stesso stato della pagina Centri, quindi ogni scrittura si vede li' subito */
+  const cBox = () => el("st-centri-c");
+  const cRidisegna = () => { const c = cBox(); if (c) c.innerHTML = centriHtml(); };
+  if (window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.carica) window.MEDUZA_REPARTI.carica(false).then(cRidisegna);
   root.addEventListener("click", function (e) {
     const t = e.target.closest && e.target.closest("button");
     if (!t || !root.contains(t) || t.disabled) return;
+    const rigaC = t.closest(".st-cr");
+    if (rigaC) {
+      const R = window.MEDUZA_REPARTI, em = rigaC.querySelector("[data-st-ce]"), nm_ = rigaC.querySelector("[data-st-cn]");
+      const fallito = err => { t.disabled = false; esito(t, "⚠ " + (err && err.message ? err.message : "errore")); };
+      if (t.hasAttribute("data-st-pal")) { em.value = t.dataset.stPal; const d = t.closest("details"); if (d) d.open = false; return; }
+      const emoji = em ? em.value.trim() : "";
+      if (emoji && (/[A-Za-z0-9\s]/.test(emoji) || emoji.length > 16)) return esito(t, "⚠ l’emoji è solo un’icona");
+      if (t.hasAttribute("data-st-ccrea")) {
+        const nome = nm_.value.replace(/\s+/g, " ").trim();
+        if (!nome) return esito(t, "⚠ scrivi il nome");
+        t.disabled = true;
+        R.scrivi({ azione: "reparto", nome, emoji: emoji || null }).then(cRidisegna, fallito);
+        return;
+      }
+      if (t.hasAttribute("data-st-csalva")) {
+        const nome = nm_.value.replace(/\s+/g, " ").trim();
+        if (!nome) return esito(t, "⚠ scrivi il nome");
+        t.disabled = true;
+        R.scrivi({ azione: "reparto", id: +rigaC.dataset.stC, nome, emoji: emoji || null }).then(() => { cRidisegna(); const c = cBox().querySelector("[data-st-c='" + rigaC.dataset.stC + "'] [data-st-esito]"); if (c) c.textContent = "✓ salvato"; }, fallito);
+        return;
+      }
+      if (t.hasAttribute("data-st-carch")) {
+        const on = t.dataset.stCarch === "1";
+        if (!on && !confirm("Eliminare «" + nm_.value + "»? Sparisce dalle liste e dai nuovi acquisti; lo storico delle divisioni resta e puoi riattivarlo quando vuoi.")) return;
+        t.disabled = true;
+        R.scrivi({ azione: "reparto", id: +rigaC.dataset.stC, attivo: on }).then(cRidisegna, fallito);
+        return;
+      }
+    }
 
     /* le tabelle: ripristini e «mostra altri» */
     if (t.hasAttribute("data-st-altre")) { S.mostra[t.dataset.stAltre] += LIMITE; (t.dataset.stAltre === "classi" ? el("st-classi-c").innerHTML = classiHtml() : el("st-um-c").innerHTML = unitaHtml()); return; }

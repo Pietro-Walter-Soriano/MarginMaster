@@ -937,6 +937,8 @@ window.MEDUZA_REPARTI = {
   /* per la pagina degli ordini (views_ordini.js): i centri attivi e come rileggere lo stato dopo una consegna */
   centri: () => repAttivi(), tutti: () => (S.srv.dati ? S.srv.dati.reparti : []), carica, osserva: f => S.osservatori.add(f),
   schemaOk: () => !!(S.srv.dati && S.srv.dati.schema_ok),
+  /* per Setup: crea, modifica e archivia i centri; lo stato e' lo stesso della pagina Centri, che si ridisegna subito */
+  scrivi: corpo => posta(corpo).then(j => { ripaint(); return j; }),
   /* per i test: lo stato calcolato e le funzioni pure */
   _stato: S, _carica: carica, _calcola: calcola, _quoteDi: quoteDi, _rif: rif, _previsione: previsione,
 };

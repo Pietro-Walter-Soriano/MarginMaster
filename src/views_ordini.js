@@ -63,7 +63,7 @@ function unitaSelect(attrs, scelta, vuota) {
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
-  ui: { msg: null, occupato: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "" }, sugg: false,
+  ui: { msg: null, occupato: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
     aperti: new Set(), cons: null, contatto: null, testo: new Map() },
 };
 let _prodotti = null, _prodottiVer = "";
@@ -288,6 +288,7 @@ function listaHtml(d) {
   const sel = U.agg.rep != null && att.some(r => r.id === U.agg.rep) ? U.agg.rep : att[0].id;
   const righeDi = id => d.lista.filter(l => l.reparto === id);
   const sug = U.sugg ? suggeriti(d.oggi, 7) : null;
+  const scelto = U.agg.k ? prodotti().find(x => x.k === U.agg.k) || null : null;
   const cerca = U.cerca.trim() ? perDescrizione(U.cerca).slice(0, 8) : [];
   const colonne = att.map(r => {
     const rr = righeDi(r.id);
@@ -303,15 +304,18 @@ function listaHtml(d) {
   return "<div class='card or-agg'><div class='or-agg-t'><b>Lista della spesa</b> <span class='fl'>aggiungi un prodotto al carrello di un centro</span></div>"
     + "<div class='or-agg-r'><label>Centro<select data-or-rep>" + att.map(r => "<option value='" + r.id + "'" + (r.id === sel ? " selected" : "") + ">" + esc(nomeRep(r)) + "</option>").join("") + "</select></label>"
     + "<label class='or-cerca'>Prodotto<input type='search' id='or-cerca' autocomplete='off' placeholder='Cerca tra i prodotti comprati nell’ultimo anno…' value='" + escA(U.cerca) + "'></label></div>"
-    + (cerca.length ? "<div class='or-ris'>" + cerca.map(p => {
+    + (scelto ? "<div class='or-ris'><div class='or-p' style='cursor:default;border-color:var(--acc)'><b>" + esc(scelto.descrizione) + "</b> <span class='fl'>" + esc(scelto.fornitore) + (scelto.unita ? " · " + esc(scelto.unita) : "") + "</span> "
+      + "<button type='button' class='or-x' data-or-a='scegli-togli' title='Cambia prodotto' aria-label='Cambia prodotto'>✕</button></div></div>" : "")
+    + (!scelto && cerca.length ? "<div class='or-ris'>" + cerca.map(p => {
       const ritmo = RC.ritmoProdotto(p.acq, d.oggi);
-      return "<button type='button' class='or-p' data-or-a='aggiungi' data-k='" + escA(p.k) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>" + esc(p.fornitore) + (p.unita ? " · " + esc(p.unita) : "")
+      return "<button type='button' class='or-p' data-or-a='scegli' data-k='" + escA(p.k) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>" + esc(p.fornitore) + (p.unita ? " · " + esc(p.unita) : "")
         + (p.macro && livello(p) ? " · " + esc(String(p.macro).toLowerCase()) : "")
         + (ritmo ? " · di solito " + itn(ritmo.tipica) + " ogni " + itn(ritmo.intervallo) + " gg" : "") + "</span></button>";
-    }).join("") + "</div>" : (U.cerca.trim() ? "<div class='fl or-vuota'>Nessun prodotto comprato nell’ultimo anno con questo testo.</div>" : ""))
+    }).join("") + "</div>" : (!scelto && U.cerca.trim() ? "<div class='fl or-vuota'>Nessun prodotto comprato nell’ultimo anno con questo testo.</div>" : ""))
     + "<div class='or-agg-r'><label>Quantità<input type='text' inputmode='decimal' id='or-aq' value='" + escA(U.agg.q) + "' placeholder='es. 10' style='width:90px'></label>"
     + "<label>Unità" + unitaSelect("id='or-au'", U.agg.unita, "come in fattura") + "</label>"
-    + "<span class='fl' style='align-self:flex-end;padding-bottom:6px'>Si sceglie il prodotto dall’elenco; una volta aggiunto si cambia con − e +.</span></div>"
+    + "<button type='button' class='btn' data-or-a='aggiungi' style='align-self:flex-end'" + (scelto ? "" : " disabled") + ">Aggiungi</button>"
+    + "<span class='fl' style='align-self:flex-end;padding-bottom:6px'>" + (scelto ? "Scrivi la quantità e premi Aggiungi; poi si cambia con − e +." : "Prima scegli il prodotto dall’elenco, poi la quantità.") + "</span></div>"
     + "<div class='or-agg-r'><button type='button' class='btn pv-mini' data-or-a='sugg'>" + (U.sugg ? "Nascondi i suggerimenti" : "💡 Cosa si compra di solito in questi giorni") + "</button></div>"
     + (sug ? suggeritiHtml(sug) : "") + "</div>"
     + "<div class='or-cols'>" + colonne + "</div>";
@@ -319,7 +323,7 @@ function listaHtml(d) {
 function suggeritiHtml(sug) {
   if (!sug.length) return "<div class='fl or-vuota'>Nessun prodotto con un ritmo d’acquisto regolare in scadenza nei prossimi 7 giorni.</div>";
   return "<div class='sd' style='margin:8px 0 4px'>Prodotti che compri a intervalli regolari e che è ora di ricomprare. È una <b>stima dal ritmo d’acquisto</b>, non la giacenza: il sistema non sa quanto ne hai in magazzino (serve la cassa).</div>"
-    + "<div class='or-ris'>" + sug.map(({ p, r }) => "<button type='button' class='or-p' data-or-a='aggiungi' data-k='" + escA(p.k) + "' data-q='" + escA(itn(r.tipica)) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>"
+    + "<div class='or-ris'>" + sug.map(({ p, r }) => "<button type='button' class='or-p' data-or-a='scegli' data-k='" + escA(p.k) + "' data-q='" + escA(itn(r.tipica)) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>"
       + esc(p.fornitore) + " · di solito " + itn(r.tipica) + " " + esc(p.unita || "") + " ogni " + itn(r.intervallo) + " gg · "
       + (r.fra < 0 ? "in ritardo di " + (-r.fra) + " gg" : r.fra === 0 ? "atteso oggi" : "tra " + r.fra + " gg") + "</span></button>").join("") + "</div>";
 }
@@ -518,6 +522,9 @@ function aggancia(root) {
     if (U.cons && t.dataset.orEx) { const [j, f] = t.dataset.orEx.split(":"); U.cons.extra[+j][f] = f === "r" ? Number(t.value) : t.value; }
     if (U.cons && t.dataset.orCd !== undefined) U.cons.data = t.value;
   });
+  root.addEventListener("keydown", e => {
+    if (e.key === "Enter" && e.target.id === "or-aq" && S.ui.agg.k) { e.preventDefault(); S.ui.agg.q = e.target.value; azione("aggiungi", e.target); }
+  });
   root.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("[data-or-a]");
     if (!b || !root.contains(b)) return;
@@ -541,15 +548,23 @@ function azione(a, b) {
   const id = b.dataset.id ? Number(b.dataset.id) : null;
   U.msg = null;
   if (a === "sugg") { U.sugg = !U.sugg; return dipingi(); }
+  if (a === "scegli") {
+    U.agg.k = b.dataset.k; U.cerca = "";
+    if (b.dataset.q) U.agg.q = b.dataset.q;
+    dipingi();
+    const qi = el("or-aq"); if (qi) { qi.focus(); qi.select(); }
+    return;
+  }
+  if (a === "scegli-togli") { U.agg.k = null; dipingi(); const ci = el("or-cerca"); if (ci) ci.focus(); return; }
   if (a === "aggiungi") {
-    const p = prodotti().find(x => x.k === b.dataset.k);
+    const p = prodotti().find(x => x.k === U.agg.k);
     if (!p) return;
     const sel = document.querySelector("[data-or-rep]"), repId = sel ? Number(sel.value) : (U.agg.rep != null ? U.agg.rep : centri()[0].id);
-    const qtxt = b.dataset.q || U.agg.q || "1", q = numDa(qtxt);
+    const qtxt = U.agg.q || "1", q = numDa(qtxt);
     if (!(q > 0)) { U.msg = { ok: false, testo: "Scrivi una quantità maggiore di zero." }; return dipingi(); }
     U.agg.rep = repId;
     return posta({ azione: "riga-aggiungi", reparto: repId, descrizione: p.descrizione, fornitore: p.fornitore, unita: unitaCan(U.agg.unita || p.unita) || null, quantita: q })
-      .then(() => { U.cerca = ""; ok("Aggiunto: " + itn(q) + " " + p.descrizione + " → " + rep(repId).nome + "."); }, ko).then(dipingi);
+      .then(() => { U.cerca = ""; U.agg.k = null; U.agg.q = ""; ok("Aggiunto: " + itn(q) + " " + p.descrizione + " → " + rep(repId).nome + "."); }, ko).then(dipingi);
   }
   if (a === "riga-piu" || a === "riga-meno") {
     const l = d.lista.find(x => x.id === id);
