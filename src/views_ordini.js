@@ -132,6 +132,8 @@ function prodotti() {
   /* Cibo e bevande PRIMA di tutto il resto (Walter, 28/10: nella lista della spesa si ordina soprattutto merce da mangiare e bere;
      autofatture, corsi, insegne e canoni stanno nelle fatture ma non si «ordinano»). Dentro ogni gruppo, dal piu' comprato. */
   _prodotti = [...per.values()].sort((a, b) => livello(a) - livello(b) || b.tot - a.tot);
+  /* le parole di ricerca si calcolano qui, una volta: prima si rifacevano per ogni prodotto a ogni tasto premuto */
+  for (const p of _prodotti) { p._nome = parole(p.descrizione); p._altro = parole(p.fornitore + " " + p.categoria); }
   _prodottiVer = ver;
   return _prodotti;
 }
@@ -146,7 +148,7 @@ function perDescrizione(testo) {
   if (!q.length) return [];
   const out = [];
   for (const p of prodotti()) {
-    const nome = parole(p.descrizione), altro = parole(p.fornitore + " " + p.categoria);
+    const nome = p._nome, altro = p._altro;
     let nelNome = 0, ok = true;
     for (const x of q) {
       if (nome.some(w => w.startsWith(x))) nelNome++;

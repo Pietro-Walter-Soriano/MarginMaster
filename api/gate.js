@@ -76,6 +76,7 @@ function smista(req, res, url) {
 const PRIV = path.join(process.cwd(), "private");
 const HTML = path.join(PRIV, "cruscotto.html");
 const APP = path.join(PRIV, "app.js");
+let _appJs = null;
 
 /* ETICHETTA DELL'AMBIENTE. Scritta una volta e usata sia sul login sia sulla barra:
  * fino a oggi diceva "dati generati, non contabili" in due punti diversi, giusto finche'
@@ -321,8 +322,9 @@ module.exports = async function gate(req, res) {
    * Il controllo del cookie e' SOPRA questo blocco, non sotto: cosi' un ramo nuovo
    * aggiunto qui non puo' saltarlo per distrazione. */
   if (url === "/app.js") {
-    let js;
-    try { js = fs.readFileSync(APP, "utf8"); }
+    /* letto una volta per istanza calda: il file non cambia fra un deploy e l'altro */
+    let js = _appJs;
+    try { if (js == null) js = _appJs = fs.readFileSync(APP, "utf8"); }
     catch {
       res.statusCode = 503;
       res.setHeader("Content-Type", "application/javascript; charset=utf-8");
