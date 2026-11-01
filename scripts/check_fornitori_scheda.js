@@ -284,7 +284,22 @@ async function provaVista() {
   D.querySelector("[data-fo-forma='colonne']").click();
   await att(30);
   ok(D.querySelectorAll("#fo-body svg path").length >= 1 && !/^spesa/.test(D.querySelector("#fo-body svg text").textContent), "con «Colonne» il grafico cambia: colonne al posto della torta");
-  ok(D.querySelectorAll("#fo-body table tbody tr").length >= pg.gruppi.length, "la tabella ha una riga per gruppo");
+  /* l'albero (categoria > sottocategoria > gruppo > prodotto): le categorie sommano alla spesa, e ogni livello si apre dal suo clic */
+  const cat = [...D.querySelectorAll("#fo-body .fo-alb > details.fo-l0")];
+  const eurDi = el => Number(el.querySelector(":scope > summary .fo-t").textContent.replace(/[^\d,-]/g, "").replace(",", ".")) || 0;
+  ok(cat.length >= 1 && cat.every(c => !c.open && c.querySelector(".fo-et")), "l'albero parte chiuso: una riga per categoria, con la sua etichetta (" + cat.length + " categorie)");
+  ok(Math.abs(cat.reduce((t, c) => t + eurDi(c), 0) - pg.tot) <= cat.length, "...e le categorie sommano alla spesa del fornitore (a meno degli arrotondamenti)");
+  cat[0].open = true; cat[0].dispatchEvent(new w.Event("toggle"));
+  const sub = cat[0].querySelectorAll(":scope > .fo-fg > details.fo-l1");
+  ok(sub.length >= 1, "aperta una categoria, sotto ci sono le sottocategorie (" + sub.length + ")");
+  sub[0].open = true; sub[0].dispatchEvent(new w.Event("toggle"));
+  const grp = sub[0].querySelectorAll(":scope > .fo-fg > details.fo-l2");
+  ok(grp.length >= 1, "aperta una sottocategoria, sotto ci sono i gruppi (" + grp.length + ")");
+  grp[0].open = true; grp[0].dispatchEvent(new w.Event("toggle"));
+  ok(grp[0].querySelectorAll(":scope > .fo-fg > .fo-np").length >= 1, "aperto un gruppo, sotto ci sono i prodotti");
+  D.querySelector("[data-fo-forma='torta']").click();
+  await att(30);
+  ok(D.querySelector("#fo-body .fo-alb details.fo-l0").open, "ridisegnando la scheda, le voci aperte restano aperte");
   ok(pg.gruppi.every(g => g.principale && g.altre.every(a => a.u !== g.principale.u)), "ogni gruppo ha una sola unità principale; le altre unità stanno a parte, mai sommate");
 
   const periodoInizio = w.MEDUZA.getPer();

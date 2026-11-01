@@ -79,7 +79,7 @@ function posta(corpo) {
 let _cache = null;
 function cache() {
   const w = M.range(0), k = w.from + "|" + w.to;
-  if (!_cache || _cache.k !== k) _cache = { k, tutti: null, aff: null, gruppi: null };
+  if (!_cache || _cache.k !== k) _cache = { k, tutti: null, aff: null, albero: null };
   return _cache;
 }
 function elenco() {
@@ -184,15 +184,9 @@ function affidabilitaHtml() {
     + "<div class='sez-b'><div id='fo-aff-b'>" + (S.ui.affOpen ? affCorpo() : "") + "</div></div></details>";
 }
 
-/* gli acquisti di un fornitore divisi per gruppo (Vino rosso, Vino rosato…): spesa, quantita' per unita', prezzo medio.
-   Senza gruppo si usa la sottocategoria, poi la categoria: nulla finisce fuori dal conto. */
+/* i gruppi di acquisto di un fornitore (Vino rosso, Vino rosato…) con spesa, quantita' per unita' e prezzo medio, su una finestra data.
+   Serve alla tendina dei gruppi degli obiettivi (la scheda "Acquisti per gruppo" usa perAlbero). Senza gruppo si usa la sottocategoria, poi la categoria. */
 function perGruppo(chiave, finestra) {
-  if (finestra) return perGruppoCalcola(chiave, finestra);
-  const c = cache(), m = c.gruppi || (c.gruppi = new Map());
-  if (!m.has(chiave)) m.set(chiave, perGruppoCalcola(chiave, null));
-  return m.get(chiave);
-}
-function perGruppoCalcola(chiave, finestra) {
   const G = new Map();
   let tot = 0;
   for (const r of M.righeIn(finestra || M.range(0))) {

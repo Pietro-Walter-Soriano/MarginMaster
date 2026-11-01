@@ -2215,7 +2215,9 @@ V.alert = function () {
         sdiCell(x)] };
     };
     const headV = ["Prodotto", "Fornitore", "Primo prezzo", "Ultimo prezzo", "Var.", "Tappe", "Forniture", "Spesa", "Impatto", "idSdi"];
-    return { lunga: { id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t", meta },
+    /* i gruppi si calcolano UNA volta qui; il "Mostra tutti" li ridisegna dagli stessi dati */
+    const gv = variazioniPerGruppo(wVar);
+    return { lunga: { id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t", meta }, gv,
       html: "<div class='sd'>Ogni prodotto di ogni fornitore il cui prezzo è cambiato almeno una volta, <b>anche di un "
       + "centesimo</b>, <b>nel periodo scelto in alto</b>" + dalAlV + ": primo prezzo del periodo contro l'ultimo, con "
       + "le tappe in mezzo (passa sopra per date e fatture) e le fatture dei due estremi. Nessuna soglia e nessuna "
@@ -2224,7 +2226,7 @@ V.alert = function () {
       + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div>"
       + (lista.length ? "" : "<div class='sd'><b>Nessun prezzo cambiato nel periodo scelto.</b> Allarga il periodo in alto "
         + "per vedere le variazioni di prima.</div>")
-      + "<div data-gv-corpo>" + gruppiVarHtml(variazioniPerGruppo(wVar), false) + "</div>"
+      + "<div data-gv-corpo>" + gruppiVarHtml(gv, false) + "</div>"
       + barraVista("al-var", cats, "impatto")
       /* le righe le mette agganciaLunga: le prime che passano la ricerca, o tutte */
       + tbl(headV, [], "tal al-var-t") + "<div data-lunga-piu></div>" };
@@ -2359,11 +2361,10 @@ V.alert = function () {
         /* il «Mostra tutti» dei gruppi: si rifa' solo il loro riquadro */
         const gvBox = sezV.querySelector("[data-gv-corpo]");
         if (gvBox) {
-          const gv = variazioniPerGruppo(wVar);
           let tuttiGv = false;
           gvBox.addEventListener("click", e => {
             if (!e.target.closest || !e.target.closest("[data-gv-tutti]")) return;
-            tuttiGv = !tuttiGv; gvBox.innerHTML = gruppiVarHtml(gv, tuttiGv);
+            tuttiGv = !tuttiGv; gvBox.innerHTML = gruppiVarHtml(cv.gv, tuttiGv);
           });
         }
         const m = sezV.querySelector(":scope > summary .sez-m");

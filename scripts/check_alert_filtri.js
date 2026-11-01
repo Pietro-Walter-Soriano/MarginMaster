@@ -101,6 +101,15 @@ w.addEventListener("load", async () => {
   ok(sezVar().open && barra("al-var") && sezVar().querySelectorAll("[data-fq]").length > 0
     && /^\d+ prodott[oi] nel periodo$/.test(tx(sezVar().querySelector(".sez-m"))),
     "al clic si apre e si carica: righe, barra, e nel titolo resta il conteggio");
+  /* le variazioni PER GRUPPO (01/11): i prodotti dello stesso gruppo piu' piccolo in una riga sola, con variazioni, aumento, impatto e score */
+  const gvRighe = [...sezVar().querySelectorAll("[data-gv-corpo] table.al-gv-t tbody tr")];
+  const cel = r => [...r.querySelectorAll("td")].map(tx), eurN = t => Number(t.replace(/[^\d,-]/g, "").replace(",", ".")) || 0;
+  ok(gvRighe.length >= 2 && gvRighe.length <= 25 && gvRighe.reduce((t, r) => t + Number(cel(r)[1]), 0) > gvRighe.length,
+    "il riquadro «Per gruppo di acquisto» ha una riga per gruppo che raccoglie più prodotti (" + gvRighe.length + " gruppi)");
+  ok(gvRighe.every(r => { const c = cel(r); return /^\d+$/.test(c[1]) && /^\d+ ↑ · \d+ ↓$/.test(c[2]) && /^[+−]?[\d,]+%$|^—$/.test(c[3]) && /%$/.test(c[4]) && /€/.test(c[5]) && /€/.test(c[6]); }),
+    "...ogni riga ha prodotti, variazioni (↑ rincari, ↓ ribassi), aumento medio e totale, impatto e spesa");
+  ok(gvRighe.every(r => { const m = cel(r)[7].match(/^(\d+) \/ 100/); return cel(r)[7] === "—" || (m && +m[1] >= 0 && +m[1] <= 100); }), "...e uno score da 0 a 100 (o «—» se ci sono troppo pochi acquisti)");
+  ok(gvRighe.every((r, i, v) => !i || eurN(cel(v[i - 1])[5]) >= eurN(cel(r)[5])), "...ordinate per impatto in euro, dal più alto");
   ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
     "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");
   ok(/Cerca categoria, micro-categoria, prodotto o fornitore/.test(q("al-bench").placeholder),
