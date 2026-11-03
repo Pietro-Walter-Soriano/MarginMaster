@@ -327,6 +327,62 @@ async function provaVista() {
   const campoAff = D.querySelector("#fo-aff-q");
   ok(D.querySelector("#fo-aff-q") === campoAff && campoAff.value === "zzzzzz", "scrivendo si ridisegnano solo le tabelle: il campo resta lo stesso (e non perde il cursore)");
   D.querySelector("#fo-aff-q").value = ""; D.querySelector("#fo-aff-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(220);
+  /* ORDINAMENTO per colonna (03/11): le intestazioni di Affidabilita' e dell'elenco si cliccano */
+  {
+    const tabF = () => D.querySelectorAll("#fo-aff table")[0], tabP = () => D.querySelectorAll("#fo-aff table")[1];
+    const colTxt = (tab, i) => [...tab.querySelectorAll("tbody tr")].filter(r => r.querySelectorAll("td").length > 2).map(r => r.querySelectorAll("td")[i].textContent.replace(/\s+/g, " ").trim());
+    const num0 = t => { const m = String(t).replace(/\./g, "").match(/-?\d+(,\d+)?/); return m ? Number(m[0].replace(",", ".")) : null; };
+    const clic = (tab, k) => { D.querySelector("#fo-aff [data-fo-aord='" + tab + ":" + k + "']").click(); };
+    ok(D.querySelectorAll("#fo-aff th button[data-fo-aord]").length === 11, "Affidabilita': tutte e 11 le intestazioni delle due tabelle sono cliccabili (" + D.querySelectorAll("#fo-aff th button[data-fo-aord]").length + ")");
+    ok(D.querySelectorAll("#fo-aff table")[0].querySelectorAll("tbody tr").length > 1, "...ci sono piu' fornitori da ordinare");
+    clic("f", "fornitore");
+    let nomi = colTxt(tabF(), 0);
+    ok(nomi.length > 1 && nomi.every((n, i, v) => !i || v[i - 1].localeCompare(n, "it") <= 0), "clic su «Fornitore»: ordine alfabetico dalla A (" + nomi.slice(0, 3).join(", ") + "…)");
+    ok(/↑/.test(tabF().querySelector("[data-fo-aord='f:fornitore']").textContent), "...e la freccia ↑ sta sulla colonna scelta");
+    clic("f", "fornitore");
+    nomi = colTxt(tabF(), 0);
+    ok(nomi.every((n, i, v) => !i || v[i - 1].localeCompare(n, "it") >= 0), "un secondo clic inverte: dalla Z");
+    clic("f", "spesa");
+    let spese = colTxt(tabF(), 5).map(num0);
+    ok(spese.length > 1 && spese.every((v, i, a) => !i || a[i - 1] >= v), "clic su «Spesa»: dalla piu' alta");
+    clic("f", "spesa");
+    spese = colTxt(tabF(), 5).map(num0);
+    ok(spese.every((v, i, a) => !i || a[i - 1] <= v), "...e un secondo clic: dalla piu' bassa");
+    clic("f", "punteggio");
+    const punti = colTxt(tabF(), 1).map(t => /—/.test(t) ? null : num0(t));
+    const conPunti = punti.filter(v => v != null), primaDeiVuoti = punti.findIndex(v => v == null);
+    ok(conPunti.every((v, i, a) => !i || a[i - 1] <= v) && (primaDeiVuoti < 0 || punti.slice(primaDeiVuoti).every(v => v == null)), "clic su «Punteggio»: dal piu' basso, e i fornitori senza punteggio restano in fondo");
+    clic("f", "punteggio");
+    const punti2 = colTxt(tabF(), 1).map(t => /—/.test(t) ? null : num0(t));
+    const v2 = punti2.findIndex(v => v == null);
+    ok(punti2.filter(v => v != null).every((v, i, a) => !i || a[i - 1] >= v) && (v2 < 0 || punti2.slice(v2).every(v => v == null)), "...e invertito: dal piu' alto, ma i senza-punteggio restano comunque in fondo");
+    /* prodotti */
+    D.querySelector("#fo-solo-rinc").click(); await att(40);
+    clic("p", "prodotto");
+    const prodN = colTxt(tabP(), 0);
+    ok(prodN.length > 1 && prodN.every((n, i, v) => !i || v[i - 1].localeCompare(n, "it") <= 0), "clic su «Prodotto»: ordine alfabetico");
+    clic("p", "cambi");
+    const cambi = colTxt(tabP(), 1).map(num0);
+    ok(cambi.every((v, i, a) => !i || a[i - 1] >= v), "clic su «Cambi di prezzo»: dal numero piu' alto");
+    clic("p", "cambi");
+    ok(colTxt(tabP(), 1).map(num0).every((v, i, a) => !i || a[i - 1] <= v), "...invertito");
+    clic("p", "rincaro");
+    const rm = colTxt(tabP(), 3).map(t => t === "—" ? null : num0(t));
+    const iv = rm.findIndex(v => v == null);
+    ok(rm.filter(v => v != null).every((v, i, a) => !i || a[i - 1] >= v) && (iv < 0 || rm.slice(iv).every(v => v == null)), "clic su «Rincaro medio»: dal piu' alto, i prodotti senza rincari in fondo");
+    /* l'ordine sopravvive a una nuova ricerca, e la ricerca non lo azzera */
+    const q = D.querySelector("#fo-aff-q"); q.value = ""; q.dispatchEvent(new w.Event("input", { bubbles: true })); await att(220);
+    ok(/↓/.test(tabP().querySelector("[data-fo-aord='p:rincaro']").textContent), "scrivendo nella ricerca la colonna scelta resta quella (la freccia non sparisce)");
+    /* l'elenco in alto: anche «% acquisti» */
+    const elenco = () => [...D.querySelectorAll("#fo-el-r table tbody tr")].filter(r => r.querySelectorAll("td").length > 2);
+    ok(!!D.querySelector("#fo-el-r [data-fo-ord='quota']"), "nell'elenco dei fornitori anche «% acquisti» e' cliccabile");
+    D.querySelector("#fo-el-r [data-fo-ord='quota']").click();
+    const quote = elenco().map(r => num0(r.querySelectorAll("td")[2].textContent));
+    ok(quote.length > 1 && quote.every((v, i, a) => !i || a[i - 1] >= v), "clic su «% acquisti»: dalla quota piu' alta");
+    D.querySelector("#fo-el-r [data-fo-ord='quota']").click();
+    ok(elenco().map(r => num0(r.querySelectorAll("td")[2].textContent)).every((v, i, a) => !i || a[i - 1] <= v), "...e un secondo clic: dalla piu' bassa");
+    D.querySelector("#fo-el-r [data-fo-ord='spesa']").click();
+  }
   /* tutto dentro il periodo scelto in alto (richiesta di Walter, 28/10): nessun fornitore e nessun prodotto fuori dal periodo */
   const per0 = w.MEDUZA.range(0);
   ok(W.da === per0.from && W.a === per0.to && W.righe.every(x => x.data >= per0.from && x.data <= per0.to), "l'analisi usa SOLO le righe del periodo scelto (" + W.da + " → " + W.a + ")");
