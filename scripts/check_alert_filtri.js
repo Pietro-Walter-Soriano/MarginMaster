@@ -110,6 +110,15 @@ w.addEventListener("load", async () => {
     "...ogni riga ha prodotti, variazioni (↑ rincari, ↓ ribassi), aumento medio e totale, impatto e spesa");
   ok(gvRighe.every(r => { const m = cel(r)[7].match(/^(\d+) \/ 100/); return cel(r)[7] === "—" || (m && +m[1] >= 0 && +m[1] <= 100); }), "...e uno score da 0 a 100 (o «—» se ci sono troppo pochi acquisti)");
   ok(gvRighe.every((r, i, v) => !i || eurN(cel(v[i - 1])[5]) >= eurN(cel(r)[5])), "...ordinate per impatto in euro, dal più alto");
+  /* le intestazioni dei gruppi si cliccano: per Spesa dal più alto, un secondo clic inverte; per Gruppo dalla A */
+  const gvOrd = i => { const b = sezVar().querySelector("[data-gv-ord='" + i + "']"); b.click(); return [...sezVar().querySelectorAll("[data-gv-corpo] table.al-gv-t tbody tr")]; };
+  let gr = gvOrd(6);
+  ok(gr.every((r, i, v) => !i || eurN(cel(v[i - 1])[6]) >= eurN(cel(r)[6])), "clic su «Spesa»: i gruppi si ordinano per spesa, dal più alto");
+  gr = gvOrd(6);
+  ok(gr.every((r, i, v) => !i || eurN(cel(v[i - 1])[6]) <= eurN(cel(r)[6])), "...un secondo clic inverte l'ordine");
+  gr = gvOrd(0);
+  ok(gr.every((r, i, v) => !i || cel(v[i - 1])[0].localeCompare(cel(r)[0], "it") <= 0), "clic su «Gruppo»: ordine alfabetico");
+  gvOrd(5); gvOrd(5);
   ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
     "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");
   ok(/Cerca categoria, micro-categoria, prodotto o fornitore/.test(q("al-bench").placeholder),

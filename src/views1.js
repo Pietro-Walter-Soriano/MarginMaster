@@ -882,7 +882,23 @@ function variazioniPerGruppo(w) {
 }
 const BANDA_PILL = { "stabile": "g", "da tenere d'occhio": "m", "sale spesso": "a", "dati insufficienti": "m" };
 const GV_LIM = 25;
-function gruppiVarHtml(gv, tutti) {
+/* La tabella «Per gruppo» si ordina cliccando l'intestazione di una colonna (un secondo clic inverte); di base impatto, dal piu' alto.
+   Lo stato resta cambiando periodo. Lo score mancante va sempre in fondo. */
+const GV_COL = [[x => x.nome, "txt"], [x => x.prodotti], [x => x.cambi], [x => (x.rincari ? x.aumentoMedio : null)], [x => x.aumentoTot],
+  [x => x.impatto], [x => x.spesa], [x => x.sc.score]];
+const GV_NOMI = ["Gruppo", "Prodotti", "Variazioni", "Aumento medio", "Aumento totale", "Impatto", "Spesa", "Score"];
+const GV_ORD = { i: 5, dir: -1 };
+function ordinaGruppi(gv) {
+  const [f, tipo] = GV_COL[GV_ORD.i], d = GV_ORD.dir;
+  return gv.map((x, j) => ({ x, j, v: f(x) })).sort((a, b) => {
+    const na = a.v == null, nb = b.v == null;
+    if (na !== nb) return na ? 1 : -1;
+    const c = na ? 0 : tipo === "txt" ? String(a.v).localeCompare(String(b.v), "it") : a.v - b.v;
+    return c * d || a.j - b.j;
+  }).map(o => o.x);
+}
+function gruppiVarHtml(gv0, tutti) {
+  const gv = ordinaGruppi(gv0);
   if (!gv.length) return "<div class='sd'><b>Nessun gruppo con prezzi cambiati nel periodo scelto.</b></div>";
   const pc = v => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), 1) + "%";
   const righe = (tutti ? gv : gv.slice(0, GV_LIM)).map(x => {
@@ -897,7 +913,8 @@ function gruppiVarHtml(gv, tutti) {
       eur(x.spesa),
       sc.score == null ? "<span class='fl' title='Pochi acquisti per un punteggio'>—</span>" : "<b>" + sc.score + "</b><span class='p sm'> / 100</span> <span class='pill " + (BANDA_PILL[sc.banda] || "m") + "'>" + esc(sc.banda) + "</span>"] };
   });
-  const head = ["Gruppo", "Prodotti", "Variazioni", "Aumento medio", "Aumento totale", "Impatto", "Spesa", "Score"];
+  const head = GV_NOMI.map((n, i) => "<button type='button' class='ft-th" + (GV_ORD.i === i ? " on" : "") + "' data-gv-ord='" + i + "' title='Ordina per "
+    + n.toLowerCase() + "'>" + n + (GV_ORD.i === i ? (GV_ORD.dir > 0 ? " ▲" : " ▼") : " <span style=\"opacity:.4\">⇅</span>") + "</button>");
   return "<div class='sd'><b>Per gruppo di acquisto</b>: i prodotti dello stesso gruppo più piccolo (tutti i pomodori insieme, non rosso o giallo). "
     + "<b>Variazioni</b> = quante volte il prezzo è cambiato (oltre l’1%) fra un acquisto e il successivo, sommate sui prodotti del gruppo. "
     + "<b>Aumento medio</b> = di quanto sale ogni rincaro; <b>aumento totale</b> = primo contro ultimo prezzo; entrambi pesati sulla spesa. "
@@ -2363,6 +2380,13 @@ V.alert = function () {
         if (gvBox) {
           let tuttiGv = false;
           gvBox.addEventListener("click", e => {
+            const o = e.target.closest && e.target.closest("[data-gv-ord]");
+            if (o) {
+              const i = Number(o.dataset.gvOrd);
+              if (GV_ORD.i === i) GV_ORD.dir = -GV_ORD.dir; else { GV_ORD.i = i; GV_ORD.dir = GV_COL[i][1] === "txt" ? 1 : -1; }
+              gvBox.innerHTML = gruppiVarHtml(cv.gv, tuttiGv);
+              return;
+            }
             if (!e.target.closest || !e.target.closest("[data-gv-tutti]")) return;
             tuttiGv = !tuttiGv; gvBox.innerHTML = gruppiVarHtml(cv.gv, tuttiGv);
           });
