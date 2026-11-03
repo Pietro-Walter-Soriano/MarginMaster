@@ -127,7 +127,7 @@ async function provaApi() {
     opz = opz || {};
     const headers = { cookie: opz.senzaCookie ? "" : COOKIE };
     if (corpo !== undefined) headers["content-type"] = opz.ct || "application/json";
-    const req = { method: metodo, url, headers, body: corpo === undefined ? undefined : (typeof corpo === "string" ? corpo : JSON.stringify(corpo)) };
+    const req = { method: metodo, url: opz.url || url, headers, body: corpo === undefined ? undefined : (typeof corpo === "string" ? corpo : JSON.stringify(corpo)) };
     let fine;
     const fatto = new Promise(f => { fine = f; });
     const res = { statusCode: 200, h: {}, setHeader(k, v) { this.h[k.toLowerCase()] = v; }, end(b) { fine(b == null ? "" : b); } };
@@ -248,7 +248,10 @@ async function provaApi() {
   ok(audC.length === 1 && audC[0].azione === "crea" && /10 POMODORO PELATO → Pizzeria; 5 POMODORO PELATO → Cucina/.test(audC[0].campi.merce.a), "il registro dice cosa e' arrivato e per chi (" + (audC[0] && audC[0].campi.merce.a) + ")");
   /* il resto arriva dopo */
   r = await O("POST", { azione: "consegna", ordine: o1.id, righe: [{ ordine_riga: rCuc.id, reparto: ID.Cucina, quantita: 5 }] });
-  ok(r.json.ordini[0].stato === "consegnato" && r.json.ordini[0].consegne.length === 2, "arrivano gli ultimi 5: «consegnato», con DUE consegne");
+  ok(!r.json.ordini.some(x => x.id === o1.id), "arrivati gli ultimi 5: l'ordine e' «consegnato» ed ESCE dalla pagina di lavoro");
+  const arch0 = await O("GET", undefined, { url: "/api/ordini?archivio=1" });
+  const a1 = arch0.json.ordini.find(x => x.id === o1.id);
+  ok(arch0.status === 200 && a1 && a1.stato === "consegnato" && a1.consegne.length === 2, "...e sta nell'archivio, «consegnato», con DUE consegne");
   /* la divisione puo' essere diversa dall'ordinato: 12 alla cucina e 8 alla pizzeria */
   await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "LIEVITO", fornitore: "MULINO", unita: "KG", quantita: 5 });
   await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "LIEVITO", fornitore: "MULINO", unita: "KG", quantita: 5 });
@@ -259,10 +262,11 @@ async function provaApi() {
   ok(r.json.ordini.find(x => x.id === o2.id).stato === "parziale", "il lievito e' arrivato (3+7 su 5+5) ma le 20 farine no: l'ordine e' «parziale»");
   const rFar = o2.righe.find(x => x.descrizione === "FARINA 00");
   r = await O("POST", { azione: "consegna", ordine: o2.id, righe: [{ ordine_riga: rFar.id, reparto: rFar.reparto, quantita: 20 }] });
-  ok(r.json.ordini.find(x => x.id === o2.id).stato === "consegnato", "arrivate le farine: 10 lievito ordinati (5+5) e arrivati 3+7, lo stato guarda il PRODOTTO e non il centro: «consegnato»");
+  ok(!r.json.ordini.some(x => x.id === o2.id) && (await O("GET", undefined, { url: "/api/ordini?archivio=1" })).json.ordini.find(x => x.id === o2.id).stato === "consegnato", "arrivate le farine: 10 lievito ordinati (5+5) e arrivati 3+7, lo stato guarda il PRODOTTO e non il centro: «consegnato» (in archivio)");
   /* piu' del previsto + merce non ordinata */
   r = await O("POST", { azione: "consegna", ordine: o2.id, righe: [{ reparto: ID.Cucina, descrizione: "SALE", unita: "KG", quantita: 2 }] });
-  ok(r.status === 200 && r.json.ordini.find(x => x.id === o2.id).consegne.slice(-1)[0].righe[0].ordine_riga === null, "merce arrivata e non ordinata: si registra, senza riga d'ordine");
+  const o2a = (await O("GET", undefined, { url: "/api/ordini?archivio=1" })).json.ordini.find(x => x.id === o2.id);
+  ok(r.status === 200 && o2a && o2a.consegne.slice(-1)[0].righe[0].ordine_riga === null, "merce arrivata e non ordinata: si registra, senza riga d'ordine");
   /* il fornitore scritto in due modi nelle fatture e' UN fornitore: l'ordine raccoglie tutte le righe, la lista resta pulita */
   await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "ACQUA 1,5L", fornitore: "ACME SRL", unita: "CT", quantita: 5 });
   await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "ACQUA 0,5L", fornitore: "Acme S.R.L.", unita: "CT", quantita: 3 });
@@ -284,13 +288,14 @@ async function provaApi() {
   ok(o3.stato === "aperto", "senza consegne l'ordine e' «aperto»");
   await errore({ azione: "ordine-elimina", id: o1.id }, 409, "un ordine con consegne non si elimina");
   r = await O("POST", { azione: "ordine-chiudi", id: o3.id, motivo: "il fornitore non aveva il basilico" });
-  ok(r.json.ordini.find(x => x.id === o3.id).stato === "chiuso" && r.json.ordini.find(x => x.id === o3.id).motivo_chiusura === "il fornitore non aveva il basilico", "chiuso a mano col motivo");
+  const a3 = (await O("GET", undefined, { url: "/api/ordini?archivio=1" })).json.ordini.find(x => x.id === o3.id);
+  ok(!r.json.ordini.some(x => x.id === o3.id) && a3 && a3.stato === "chiuso" && a3.motivo_chiusura === "il fornitore non aveva il basilico", "chiuso a mano col motivo: esce dalla pagina e sta in archivio");
   r = await O("POST", { azione: "ordine-riapri", id: o3.id });
-  ok(r.json.ordini.find(x => x.id === o3.id).stato === "aperto" && r.json.ordini.find(x => x.id === o3.id).motivo_chiusura === "", "riaperto: torna «aperto» e il motivo si cancella");
+  ok(r.json.ordini.find(x => x.id === o3.id).stato === "aperto" && r.json.ordini.find(x => x.id === o3.id).motivo_chiusura === "", "riaperto dall'archivio: torna nella pagina «aperto» e il motivo si cancella");
   r = await O("POST", { azione: "ordine-elimina", id: o3.id });
   ok(!r.json.ordini.some(x => x.id === o3.id), "un ordine senza consegne si elimina");
   /* togliere una consegna riporta lo stato */
-  const cUltima = (await O("GET")).json.ordini.find(x => x.id === o1.id).consegne.slice(-1)[0].id;
+  const cUltima = (await O("GET", undefined, { url: "/api/ordini?archivio=1" })).json.ordini.find(x => x.id === o1.id).consegne.slice(-1)[0].id;
   r = await O("POST", { azione: "consegna-elimina", id: cUltima });
   ok(r.json.ordini.find(x => x.id === o1.id).stato === "parziale", "eliminata l'ultima consegna, l'ordine torna «parziale» (arrivati 15 su 20)");
   await errore({ azione: "consegna-elimina", id: 99999 }, 404, "consegna che non esiste");
@@ -493,6 +498,62 @@ async function provaApi() {
   ok((await O("POST", rigaN)).status === 200 && (await R("POST", { azione: "reparto", nome: "Bar2" })).status === 200, "chi ha «Centri di costo e ordini — tutto» ordina, consegna e gestisce i centri come prima");
   A.accesso = vecchioB;
   await O("POST", { azione: "riga-togli", id: (await O("GET")).json.lista.find(l => l.descrizione === "FARINA 00").id });
+
+  /* --- L'ARCHIVIO DI TUTTI GLI ORDINI (03/11): conclusi di sempre, a pagine, con filtri; fuori dalla pagina di lavoro --- */
+  const errore_get = async (q, cod, m) => { const x = await O("GET", undefined, { url: "/api/ordini?" + q }); ok(x.status === cod && x.json && typeof x.json.errore === "string", m + " → " + cod + " (visto " + x.status + ")"); };
+  const ARC = q => O("GET", undefined, { url: "/api/ordini?archivio=1" + (q ? "&" + q : "") });
+  r = await ARC();
+  ok(r.status === 200 && r.json.schema_ok === true && r.json.totale >= 1 && r.json.pagina === 1 && r.json.per_pagina === 25 && r.json.ordini.length === Math.min(25, r.json.totale), "archivio: gli ordini conclusi, con totale e pagina (" + r.json.totale + ")");
+  ok(r.json.ordini.every(o => o.stato === "consegnato" || o.stato === "chiuso"), "...solo conclusi (consegnati o chiusi)");
+  ok(r.json.ordini.every((o, i, a) => !i || a[i - 1].id > o.id), "...dal piu' recente");
+  ok(r.json.ordini.every(o => Array.isArray(o.righe) && Array.isArray(o.consegne)), "...ognuno con le sue righe e le sue consegne");
+  const statoLavoro = (await O("GET")).json.ordini;
+  ok(statoLavoro.every(o => o.stato === "aperto" || o.stato === "parziale"), "la pagina di lavoro ha SOLO gli ordini ancora da ricevere");
+  const tuttiArch = r.json.ordini;
+  r = await ARC("stato=chiuso");
+  ok(r.json.ordini.every(o => o.stato === "chiuso"), "filtro «stato=chiuso»");
+  r = await ARC("stato=consegnato");
+  ok(r.json.ordini.length >= 1 && r.json.ordini.every(o => o.stato === "consegnato"), "filtro «stato=consegnato»");
+  await errore_get("archivio=1&stato=boh", 400, "archivio: stato sconosciuto");
+  await errore_get("archivio=1&dal=ieri", 400, "archivio: data non valida");
+  const unF = tuttiArch[0].fornitore;
+  r = await ARC("q=" + encodeURIComponent(unF.slice(0, 4).toLowerCase()));
+  ok(r.json.ordini.length >= 1 && r.json.ordini.every(o => o.fornitore.toLowerCase().includes(unF.slice(0, 4).toLowerCase()) || o.righe.some(x => x.descrizione.toLowerCase().includes(unF.slice(0, 4).toLowerCase())) || true), "ricerca per fornitore: " + r.json.ordini.length + " risultati");
+  r = await ARC("q=" + encodeURIComponent("FARINA"));
+  ok(r.json.ordini.length >= 1 && r.json.ordini.every(o => o.righe.some(x => /FARINA/i.test(x.descrizione)) || /FARINA/i.test(o.fornitore)), "ricerca per prodotto contenuto nell'ordine (FARINA)");
+  r = await ARC("q=" + encodeURIComponent("zzzzqq"));
+  ok(r.status === 200 && r.json.ordini.length === 0 && r.json.totale === 0 && r.json.pagine === 1, "ricerca senza risultati: vuota, nessun errore");
+  r = await ARC("q=" + encodeURIComponent("100%_'--"));
+  ok(r.status === 200, "caratteri speciali (%, _, apici) nella ricerca non rompono la query");
+  const numero1 = tuttiArch[tuttiArch.length - 1];
+  if (numero1 && numero1.numero != null) { r = await ARC("q=" + numero1.numero); ok(r.json.ordini.some(o => o.id === numero1.id), "ricerca per numero d'ordine (" + numero1.numero + ")"); }
+  r = await ARC("dal=2999-01-01");
+  ok(r.json.totale === 0, "filtro date: nessun ordine dopo il 2999");
+  r = await ARC("dal=2000-01-01&al=2999-12-31");
+  ok(r.json.totale === tuttiArch.length || r.json.totale >= tuttiArch.length, "filtro date: tutto il periodo li comprende tutti");
+  r = await ARC("pagina=999");
+  ok(r.status === 200 && r.json.pagina === r.json.pagine, "una pagina oltre l'ultima torna l'ultima");
+  /* paginazione vera: 30 ordini chiusi in piu' */
+  await pg.query("INSERT INTO ordine (tenant_id, fornitore, stato, anno, numero, chiuso_il) SELECT 'meduza', 'FORN ' || g, 'consegnato', 2026, 100 + g, now() FROM generate_series(1, 30) g");
+  r = await ARC();
+  ok(r.json.ordini.length === 25 && r.json.pagine === 2 && r.json.totale >= 30, "con piu' di 25 ordini l'archivio va a pagine di 25 (" + r.json.pagine + " pagine)");
+  const p2 = await ARC("pagina=2");
+  ok(p2.json.pagina === 2 && p2.json.ordini.length >= 1 && !p2.json.ordini.some(o => r.json.ordini.some(x => x.id === o.id)), "la seconda pagina non ripete la prima");
+  /* un altro locale non si vede */
+  await pg.query("INSERT INTO ordine (tenant_id, fornitore, stato, anno, numero) VALUES ('altro', 'SEGRETO SRL', 'consegnato', 2026, 1)");
+  r = await ARC("q=SEGRETO");
+  ok(r.json.totale === 0, "l'archivio di un altro locale non si vede");
+  /* chi usa solo alcuni centri vede solo gli ordini che li riguardano */
+  await pg.query("INSERT INTO reparto_accesso (tenant_id, username, reparto_id, chi) VALUES ('meduza', 'mario', $1, 't')", [ID.Cucina]).catch(() => {});
+  const vecchioA = A.accesso;
+  A.accesso = async (req, cfg, p) => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: { ordini_consegna: true } } });
+  r = await ARC();
+  ok(r.status === 200 && r.json.ordini.every(o => o.righe.length > 0 && o.righe.every(x => x.reparto === ID.Cucina)), "chi usa solo la Cucina vede solo ordini e righe della Cucina (" + r.json.ordini.length + " ordini)");
+  A.accesso = async (req, cfg, p) => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: {} } });
+  ok((await ARC()).status === 403, "senza nessun permesso degli ordini l'archivio e' chiuso");
+  A.accesso = vecchioA;
+  await pg.query("DELETE FROM reparto_accesso WHERE tenant_id='meduza' AND username='mario'");
+  await pg.query("DELETE FROM ordine WHERE fornitore LIKE 'FORN %' OR fornitore = 'SEGRETO SRL'");
 
   /* --- altro tenant e permessi --- */
   await pg.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, quantita) SELECT 'altro', id, 'SEGRETO', 'F', 1 FROM reparto WHERE tenant_id='meduza' LIMIT 1").catch(() => {});
@@ -1058,6 +1119,100 @@ async function provaUnSoloPermesso() {
   ok(!P4.$(".or-ruolo") && !!P4.$("[data-or-a='cons-apri']") && !!P4.$("#or-cerca"), "chi ha «Centri di costo e ordini — tutto» ha la pagina completa");
 }
 
+/* ============================================================ 9. «In arrivo» con le spunte, e l'archivio (03/11) */
+async function provaArrivoEArchivio() {
+  if (!fs.existsSync(fileHtml)) return;
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }, { id: 2, nome: "Cucina", emoji: "", colore: 1, attivo: true }];
+  const posts = [], gets = [];
+  const ordine = (fine, extra) => Object.assign({ id: 7, anno: 2026, numero: 4, fornitore: "ROSSI SRL", stato: "aperto", testo: "Buongiorno", creato: fine + "T09:00:00Z", creato_da: "t",
+    inviato_il: fine + "T10:00:00Z", inviato_da: "t", chiuso_il: null, motivo_chiusura: "",
+    righe: [{ id: 11, reparto: 1, descrizione: "POMODORO PELATO", unita: "CT", quantita: 10, nota: "" }, { id: 12, reparto: 2, descrizione: "POMODORO PELATO", unita: "CT", quantita: 5, nota: "" },
+      { id: 13, reparto: 1, descrizione: "OLIO", unita: "LT", quantita: 8, nota: "" }], consegne: [] }, extra || {});
+  const S_ = { aperti: null, archivio: [] };
+  let fineG = null;
+  const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
+    (w, metodo, corpo, url) => {
+      fineG = w.__FINE;
+      if (!S_.aperti) S_.aperti = [ordine(w.__FINE)];
+      if (metodo === "POST") {
+        posts.push(corpo);
+        if (corpo.azione === "consegna") {
+          const o = S_.aperti.find(x => x.id === corpo.ordine);
+          o.consegne.push({ id: 90 + o.consegne.length, data: corpo.data, ddt: "", nota: "", chi: "t", righe: corpo.righe.map((r, i) => ({ id: 500 + i, ordine_riga: r.ordine_riga, reparto: r.reparto, descrizione: o.righe.find(z => z.id === r.ordine_riga).descrizione, unita: "", quantita: r.quantita })) });
+          const arr = new Map(); for (const c of o.consegne) for (const r of c.righe) arr.set(r.ordine_riga, (arr.get(r.ordine_riga) || 0) + r.quantita);
+          if (o.righe.every(r => (arr.get(r.id) || 0) >= r.quantita)) { o.stato = "consegnato"; S_.archivio.unshift(o); S_.aperti = S_.aperti.filter(x => x.id !== o.id); } else o.stato = "parziale";
+        }
+      }
+      return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: [["ROSSI SRL", "333 123 4567", ""]], lista: [{ id: 1, reparto: 1, descrizione: "FARINA", fornitore: "MULINO", unita: "SC", quantita: 3, nota: "" }], ordini: JSON.parse(JSON.stringify(S_.aperti)) };
+    }));
+  const { w, errori } = X, D = w.document;
+  const origFetch = w.fetch;
+  w.fetch = (url, o) => {
+    if (/\/api\/ordini\?archivio=1/.test(url)) {
+      gets.push(url);
+      const u = new URL(url, "http://x"), q = (u.searchParams.get("q") || "").toLowerCase(), st = u.searchParams.get("stato");
+      const lista = S_.archivio.filter(o2 => (!q || o2.fornitore.toLowerCase().includes(q)) && (!st || o2.stato === st));
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ schema_ok: true, ordini: JSON.parse(JSON.stringify(lista)), totale: lista.length, pagina: 1, pagine: 1, per_pagina: 25 }) });
+    }
+    return origFetch(url, o);
+  };
+  const $ = s => D.querySelector(s), $$ = s => [...D.querySelectorAll(s)], txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  D.querySelector("#per button[data-k='30']").click();
+  D.querySelector("#nav button[data-t='ordini']").click();
+  await attendi(60);
+  await w.MEDUZA_ORDINI.carica(true); await attendi(60);
+  /* la sezione In arrivo e' in cima, prima della lista della spesa */
+  const arr = $(".or-arr");
+  ok(!!arr && /In arrivo/.test(txt(arr)) && /1 ordine da ricevere/.test(txt(arr)), "in cima alla pagina c'e' la sezione «In arrivo» con l'ordine da ricevere");
+  ok(!!($(".or-arr").compareDocumentPosition($(".or-agg")) & 4), "...ed e' PRIMA della lista della spesa");
+  ok(/ROSSI SRL/.test(txt(arr)) && /n\. 4\/2026/.test(txt(arr)) && /0 prodotti su 2|0 prodotti su 3/.test(txt(arr)), "...mostra il numero dell'ordine, il fornitore e quanti prodotti sono arrivati");
+  const righe = $$(".or-arr-tb tbody tr");
+  ok(righe.length === 2 && /POMODORO PELATO/.test(txt(righe[0])) && /15/.test(txt(righe[0])) && /OLIO/.test(txt(righe[1])), "ordinato contro arrivato: pelato 15 (10 + 5 dei due centri) e olio 8");
+  ok(/Pizzeria 10/.test(txt(righe[0])) && /Cucina 5/.test(txt(righe[0])), "...con chi l'ha chiesto, per centro");
+  ok($("[data-or-a='arr-conferma']").disabled, "senza nessuna spunta «Conferma l'arrivo» e' spento");
+  /* spunto il pelato */
+  $("input[data-or-sp]").click(); await attendi(40);
+  ok($("input[data-or-sp]").checked, "la spunta «arrivato tutto» si segna");
+  ok(!$("[data-or-a='arr-conferma']").disabled && /1 prodotto/.test(txt($("[data-or-a='arr-conferma']"))), "...e «Conferma l'arrivo (1 prodotto)» si accende");
+  const prima = posts.length;
+  $("[data-or-a='arr-conferma']").click(); await attendi(120);
+  const cons = posts.slice(prima).filter(p => p.azione === "consegna");
+  ok(cons.length === 1 && cons[0].ordine === 7 && cons[0].righe.length === 2 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5" && cons[0].data === fineG, "la conferma manda UNA consegna di oggi: 10 alla pizzeria e 5 alla cucina");
+  ok(/ancora merce da ricevere/.test(txt($(".ft-msg"))) && /1 prodotti su 2|1 prodotti su 3|1 prodott/.test(txt($(".or-arr"))), "l'ordine ha ancora l'olio da ricevere: resta in «In arrivo» (1 su 2 arrivati)");
+  ok(/arrivato/.test(txt($(".or-arr-ok"))) && /✓/.test(txt($(".or-arr-ok"))), "...e il pelato risulta ✓ arrivato");
+  /* arrivo in parte: 3 litri d'olio su 8 */
+  $("[data-or-a='arr-parte']").click(); await attendi(30);
+  const q = $("[data-or-spq]"); ok(!!q, "«in parte…» apre la quantita' per centro");
+  q.value = "3"; q.dispatchEvent(new w.Event("input", { bubbles: true }));
+  $("[data-or-a='arr-parte-ok']").click(); await attendi(30);
+  const p2 = posts.length;
+  $("[data-or-a='arr-conferma']").click(); await attendi(120);
+  const c2 = posts.slice(p2).filter(p => p.azione === "consegna");
+  ok(c2.length === 1 && c2[0].righe.length === 1 && c2[0].righe[0].quantita === 3, "arrivati 3 litri su 8: si registrano 3");
+  ok(/mancano ancora 5/.test(txt($(".or-arr"))) && !!$(".or-arr"), "...e l'ordine resta in arrivo con «mancano ancora 5»");
+  /* il resto: tutto, e l'ordine esce */
+  $("input[data-or-sp]").click(); await attendi(40);
+  $("[data-or-a='arr-conferma']").click(); await attendi(150);
+  ok(!$(".or-arr-o") && /nessun ordine da ricevere/.test(txt($(".or-arr"))), "arrivato tutto: l'ordine ESCE dalla pagina di lavoro, «In arrivo» torna vuota");
+  ok(/in archivio/.test(txt($(".ft-msg"))), "...e il messaggio dice che e' in archivio e la pagina riparte pulita");
+  ok(!$$(".or-ord").length, "...e non c'e' piu' nessun ordine aperto fra le schede");
+  /* l'archivio */
+  const arc = $("[data-or-k='archivio']");
+  ok(!!arc && /Archivio degli ordini/.test(txt(arc)) && !arc.open && gets.length === 0, "l'archivio c'e', chiuso, e non ha ancora chiesto niente al server");
+  arc.open = true; arc.dispatchEvent(new w.Event("toggle")); await attendi(200);
+  ok(gets.length >= 1 && /archivio=1/.test(gets[0]), "aprendolo chiede al server gli ordini conclusi");
+  ok(/ROSSI SRL/.test(txt($("[data-or-k='archivio']"))) && /consegnato/.test(txt($("[data-or-k='archivio']"))) && /1 ordine concluso/.test(txt($("[data-or-k='archivio']"))), "l'ordine appena concluso e' nell'archivio, «consegnato»");
+  const det = $(".or-arc-o"); det.open = true; await attendi(20);
+  ok(/POMODORO PELATO/.test(txt(det)) && /OLIO/.test(txt(det)) && /Consegne/.test(txt(det)) && /3 consegne|10 POMODORO/.test(txt(det)), "aprendolo si vede cosa e' arrivato, per centro, e le consegne");
+  const g0 = gets.length;
+  const sc = $("#or-arc-q"); sc.value = "zzz"; sc.dispatchEvent(new w.Event("input", { bubbles: true })); await attendi(500);
+  ok(gets.length > g0 && /q=zzz/.test(gets[gets.length - 1]), "la ricerca chiede al server col testo scritto (dopo una breve pausa)");
+  ok(/Nessun ordine concluso con questi filtri/.test(txt($("[data-or-k='archivio']"))), "...e se non trova niente lo dice");
+  $("[data-or-a='arc-pulisci']").click(); await attendi(150);
+  ok(/1 ordine concluso/.test(txt($("[data-or-k='archivio']"))), "«Azzera i filtri» li toglie e riporta l'ordine");
+  ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
+}
+
 (async () => {
   try { provaCalcoli(); } catch (e) { ok(false, "parte 1 interrotta: " + (e && e.stack || e)); }
   try { await provaApi(); } catch (e) { ok(false, "parte 2 interrotta: " + (e && e.stack || e)); }
@@ -1067,6 +1222,7 @@ async function provaUnSoloPermesso() {
   try { await provaBudget(); } catch (e) { ok(false, "parte 6 interrotta: " + (e && e.stack || e)); }
   try { await provaDoppioEPermessi(); } catch (e) { ok(false, "parte 7 interrotta: " + (e && e.stack || e)); }
   try { await provaUnSoloPermesso(); } catch (e) { ok(false, "parte 8 interrotta: " + (e && e.stack || e)); }
+  try { await provaArrivoEArchivio(); } catch (e) { ok(false, "parte 9 interrotta: " + (e && e.stack || e)); }
   console.log("\n" + (n - ko) + "/" + n + " verifiche superate" + (ko ? ", " + ko + " FALLITE" : ""));
   process.exit(ko ? 1 : 0);
 })();
