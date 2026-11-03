@@ -64,7 +64,7 @@ function unitaSelect(attrs, scelta, vuota) {
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
   ui: { msg: null, occupato: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
-    aperti: new Set(), cons: null, contatto: null, testo: new Map() },
+    aperti: new Set(), cons: null, contatto: null, testo: new Map(), budget: null },
 };
 let _prodotti = null, _prodottiVer = "";
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
@@ -77,7 +77,7 @@ function api(metodo, corpo) {
   return fetch(API, opt).then(r => {
     if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
     return r.json().catch(() => ({})).then(j => {
-      if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status);
+      if (!r.ok) { const e = new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status); if (j && j.sforo) { e.sforo = j.sforo; e.puoForzare = !!j.puo_forzare; } throw e; }
       return j;
     });
   });
@@ -85,7 +85,7 @@ function api(metodo, corpo) {
 function applica(j) {
   const contatti = new Map();
   for (const [f, wa, note] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note });
-  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [] };
+  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [], budget: j.budget || null };
 }
 function carica(forza) {
   const R = S.srv;
@@ -281,7 +281,39 @@ function corpo() {
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
   if (!window.MEDUZA_REPARTI || !window.MEDUZA_REPARTI.schemaOk() || !centri().length)
     return "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
-  return msgHtml() + listaHtml(d) + ordiniHtml(d) + scostamentiHtml() + contattiHtml(d);
+  return msgHtml() + listaHtml(d) + budgetHtml(d) + ordiniHtml(d) + scostamentiHtml() + contattiHtml(d);
+}
+
+/* ---- il budget degli ordini: un limite per centro e per mese (03/11). Si conta sugli ORDINI a ultimo prezzo di fattura, non sulle fatture
+   (arrivano settimane dopo). Oltre il limite l'ordine non parte; solo il livello 1 lo forza. Il livello 1 imposta i limiti. */
+const MESI_IT = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+const meseTxt = m => MESI_IT[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
+const livello1 = () => { const s = window.MEDUZA_SESSIONE; return !!s && s.livello === 1; };
+function budgetHtml(d) {
+  const B = d.budget;
+  if (!B) return "";
+  const att = centri(), U = S.ui, ed = U.budget;
+  const eur = v => M.eur(v, 2);
+  const righe = att.map(r => {
+    const c = B.centri.find(x => x.reparto === r.id) || { budget: null, ordinato: 0, senza_prezzo: 0 };
+    const lim = c.budget, pct = lim > 0 ? c.ordinato / lim * 100 : null;
+    const stato = lim == null ? ["nessun limite", "m"] : pct > 100 ? ["oltre il budget", "a"] : pct >= 85 ? ["quasi al limite", "m"] : ["nel budget", "g"];
+    const mod = ed && ed.rep === r.id
+      ? "<input type='text' inputmode='decimal' id='or-bud-i' value='" + escA(ed.v) + "' placeholder='€ per " + escA(MESI_IT[Number(B.mese.slice(5, 7)) - 1]) + "' style='width:110px'> "
+        + "<button type='button' class='btn pv-mini' data-or-a='budget-salva' data-id='" + r.id + "'>Salva</button> "
+        + "<button type='button' class='btn pv-mini' data-or-a='budget-annulla'>Annulla</button>"
+      : (livello1() ? "<button type='button' class='btn pv-mini' data-or-a='budget-apri' data-id='" + r.id + "'>" + (lim == null ? "Imposta" : "Modifica") + "</button>" : "");
+    return "<div class='or-bud-r'><div class='or-bud-n'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='pill " + stato[1] + "'>" + stato[0] + "</span></div>"
+      + "<div class='or-bud-v'>" + (lim == null ? "<span class='fl'>ordinato " + eur(c.ordinato) + "</span>"
+        : "ordinato <b class='" + (pct > 100 ? "dn" : "") + "'>" + eur(c.ordinato) + "</b> su <b>" + eur(lim) + "</b> · restano <b class='" + (lim - c.ordinato < 0 ? "dn" : "up") + "'>" + eur(Math.max(0, lim - c.ordinato)) + "</b>")
+      + (c.senza_prezzo ? " <span class='fl' title='Prodotti mai fatturati: non hanno un prezzo e non entrano nel conto'>(" + c.senza_prezzo + (c.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + ")</span>" : "") + "</div>"
+      + (lim != null ? "<div class='or-bud-b'>" + M.bar(Math.min(pct, 100), 100, pct > 100 ? "var(--bad)" : pct >= 85 ? "var(--warn)" : "var(--ok)") + "</div>" : "")
+      + "<div class='or-bud-a'>" + mod + "</div></div>";
+  }).join("");
+  return "<details class='card' data-or-k='budget' style='margin-top:20px'" + (U.aperti.has("budget") || ed ? " open" : "") + "><summary><b>Budget degli ordini</b> <span class='fl'>" + esc(meseTxt(B.mese)) + "</span></summary>"
+    + "<div class='sd' style='margin:6px 0 8px'>Quanto ogni centro può ordinare nel mese. Il conto è sugli <b>ordini</b>, a ultimo prezzo di fattura di ogni prodotto (le fatture arrivano dopo). "
+    + "Oltre il limite l’ordine <b>non parte</b>; solo il livello 1 può forzarlo o alzare il budget. Un prodotto mai fatturato non ha prezzo e non entra nel conto. Senza un limite scritto il centro non si blocca.</div>"
+    + (righe || "<div class='fl or-vuota'>Nessun centro attivo.</div>") + "</details>";
 }
 
 /* ---- la lista della spesa: una colonna per centro */
@@ -581,14 +613,41 @@ function azione(a, b) {
     /* il testo lo scrive il client (ha i nomi e il locale), poi resta modificabile */
     const testo = RC.messaggioOrdine({ fornitore: f, locale: d.locale, righe: RC.sommaPerProdotto(righe) });
     /* il numero lo assegna il server alla creazione: appena torna, il messaggio si riscrive con numero e data (Walter, 28/10) */
-    return posta({ azione: "ordine-crea", fornitore: f, testo })
+    return posta({ azione: "ordine-crea", fornitore: f, testo, forza: b.dataset.forza === "1" })
       .then(j => {
         const nuovo = (j.ordini || []).filter(o => chiaveForn(o.fornitore) === chiaveForn(f) && o.numero != null).sort((x, y) => y.id - x.id)[0];
         if (!nuovo) return;
         const t2 = RC.messaggioOrdine({ fornitore: nuovo.fornitore, locale: d.locale, numero: numOrd(nuovo), data: dataIT(nuovo.creato), righe: RC.sommaPerProdotto(nuovo.righe) });
         return posta({ azione: "ordine-testo", id: nuovo.id, testo: t2 }).then(() => ok("Ordine " + numOrd(nuovo) + " a " + f + " pronto: controlla il messaggio e aprilo in WhatsApp."));
       })
-      .then(undefined, ko).then(dipingi);
+      .then(undefined, e => {
+        /* budget superato: il server dice dove e di quanto; il livello 1 puo' forzare, gli altri no */
+        if (e && e.sforo) {
+          U.occupato = false;
+          if (e.puoForzare && confirm(e.message + "\n\nForzare l’ordine? Resterà scritto chi l’ha forzato.")) {
+            U.occupato = true; dipingi();
+            return posta({ azione: "ordine-crea", fornitore: f, testo, forza: true }).then(() => ok("Ordine a " + f + " forzato oltre il budget: resta scritto."), ko);
+          }
+          U.msg = { ok: false, testo: e.message };
+          return;
+        }
+        return ko(e);
+      }).then(dipingi);
+  }
+  if (a === "budget-apri") {
+    const B = d.budget, cc = B && B.centri.find(x => x.reparto === id);
+    U.budget = { rep: id, v: cc && cc.budget != null ? itn(cc.budget) : "" };
+    U.aperti.add("budget"); dipingi();
+    const i = el("or-bud-i"); if (i) { i.focus(); i.select(); }
+    return;
+  }
+  if (a === "budget-annulla") { U.budget = null; return dipingi(); }
+  if (a === "budget-salva") {
+    const v = el("or-bud-i") ? el("or-bud-i").value.trim() : "";
+    const num = v === "" ? null : numDa(v);
+    if (v !== "" && !(num >= 0)) { U.msg = { ok: false, testo: "Scrivi un importo in euro (0 o più)." }; return dipingi(); }
+    return posta({ azione: "budget-imposta", reparto: id, mese: d.budget.mese, importo: num })
+      .then(() => { U.budget = null; ok(num == null ? "Budget tolto." : "Budget di " + meseTxt(d.budget.mese) + " salvato: " + M.eur(num, 2) + "."); }, ko).then(dipingi);
   }
   if (a === "testo-rifai") {
     const o = d.ordini.find(x => x.id === id);

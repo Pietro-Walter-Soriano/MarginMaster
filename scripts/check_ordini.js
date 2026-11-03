@@ -302,6 +302,64 @@ async function provaApi() {
   ok(r.json.consegne.every(x => typeof x[3] === "number" && typeof x[4] === "number"), "e il centro e la quantita' sono numeri, non testo");
   ok(r.json.consegne.some(x => x[1] === "ROSSI SRL" && x[2] === "POMODORO PELATO" && x[3] === ID.Pizzeria && x[4] === 10), "e dentro c'e' la consegna di 10 pelati alla pizzeria");
 
+  /* --- BUDGET DEGLI ORDINI (03/11): limite per centro e mese, calcolato sugli ORDINI a ultimo prezzo di fattura --- */
+  const meseOra = (await O("GET")).json.oggi.slice(0, 7);
+  /* il prezzo: 6 €/KG di mozzarella, dall'ultima fattura del fornitore */
+  await pg.query("INSERT INTO fattura (tenant_id, id_sdi, data, netto_a_pagare, fornitore) VALUES ('meduza', 'S-MOZ', current_date - 20, 600, 'CASEIFICIO SRL')");
+  await pg.query("INSERT INTO riga (tenant_id, id_sdi, n, descrizione, unita, qty, totale) VALUES ('meduza', 'S-MOZ', 1, 'MOZZARELLA', 'KG', 100, 600)");
+  await errore({ azione: "budget-imposta", reparto: ID.Pizzeria, mese: "2026-13", importo: 100 }, 400, "budget: mese non valido");
+  await errore({ azione: "budget-imposta", reparto: ID.Pizzeria, mese: meseOra, importo: -5 }, 400, "budget: importo negativo");
+  await errore({ azione: "budget-imposta", reparto: 99999, mese: meseOra, importo: 100 }, 404, "budget: centro che non esiste");
+  r = await O("GET");
+  ok(r.json.budget && r.json.budget.mese === meseOra && r.json.budget.righe.length === 0, "senza budget scritti non c'e' nessun limite");
+  /* pizzeria: 1.000 € di budget questo mese; 100 kg di mozzarella a 6 = 600 € */
+  r = await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mese: meseOra, importo: 1000 });
+  ok(r.status === 200 && r.json.budget.righe.some(x => x[0] === ID.Pizzeria && x[1] === meseOra && x[2] === 1000), "il budget di 1.000 € della pizzeria si salva");
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 100 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 200 && r.json.ordini.some(x => x.fornitore === "CASEIFICIO SRL"), "600 € ordinati su 1.000 di budget: l'ordine parte");
+  r = await O("GET");
+  const pz = r.json.budget.centri.find(x => x.reparto === ID.Pizzeria);
+  ok(pz && pz.budget === 1000 && pz.ordinato === 600, "la pagina sa che la pizzeria ha ordinato 600 € di 1.000 (" + JSON.stringify(pz) + ")");
+  /* altri 100 kg = altri 600: 1.200 > 1.000, l'ordine NON parte */
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 100 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 409 && /Budget superato/.test(r.json.errore) && r.json.sforo && r.json.sforo[0].oltre === 200 && r.json.sforo[0].totale === 1200 && r.json.puo_forzare === undefined || (r.status === 409 && r.json.sforo[0].oltre === 200),
+    "altri 600 € portano a 1.200 su 1.000: l'ordine e' bloccato, oltre di 200 € (" + r.status + " " + (r.json && r.json.errore) + ")");
+  r = await O("GET");
+  ok(r.json.lista.some(l => l.descrizione === "MOZZARELLA" && l.quantita === 100) && r.json.ordini.filter(x => x.fornitore === "CASEIFICIO SRL").length === 1, "...e la lista resta com'e': niente ordine a meta'");
+  /* un livello 2 non puo' forzare */
+  const vecchioB = A.accesso;
+  A.accesso = async (req, cfg, perm) => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: { reparti: true } } });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x", forza: true });
+  ok(r.status === 403 && /livello 1/.test(r.json.errore), "un livello 2 non puo' forzare l'ordine (" + r.status + ")");
+  r = await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mese: meseOra, importo: 99999 });
+  ok(r.status === 403, "e non puo' nemmeno alzare il budget");
+  A.accesso = vecchioB;
+  /* il livello 1 forza, e resta scritto */
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x", forza: true });
+  ok(r.status === 200 && r.json.ordini.filter(x => x.fornitore === "CASEIFICIO SRL").length === 2, "il livello 1 forza e l'ordine parte");
+  const sf = (await pg.query("SELECT sforato_da, sforato_nota FROM ordine WHERE fornitore='CASEIFICIO SRL' ORDER BY id DESC LIMIT 1")).rows[0];
+  ok(sf && sf.sforato_da && /oltre il budget/.test(sf.sforato_nota), "...e sull'ordine resta scritto chi l'ha forzato e di quanto");
+  ok((await audit()).some(a => a.entita === "ordine" && /Budget forzato/.test(a.etichetta || "")), "...e nel registro modifiche");
+  /* un centro senza budget non e' mai bloccato */
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 5000 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 200, "un centro senza budget scritto non si blocca mai");
+  /* un prodotto mai fatturato: vale zero e viene contato come «senza prezzo» */
+  await R("POST", { azione: "reparto", nome: "Bar" });
+  const idBar = (await R("GET")).json.reparti.find(x => x.nome === "Bar").id;
+  await O("POST", { azione: "budget-imposta", reparto: idBar, mese: meseOra, importo: 10 });
+  await O("POST", { azione: "riga-aggiungi", reparto: idBar, descrizione: "PRODOTTO NUOVO", fornitore: "NUOVO FORN", unita: "PZ", quantita: 50 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "NUOVO FORN", testo: "x" });
+  ok(r.status === 200, "un prodotto mai fatturato non ha prezzo e non puo' sforare: l'ordine parte");
+  await O("POST", { azione: "riga-aggiungi", reparto: idBar, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 5 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 409 && r.json.sforo[0].nome === "Bar" && r.json.sforo[0].oltre === 20, "5 kg di mozzarella = 30 € su 10 di budget: bloccato, oltre di 20 € (" + r.status + ")");
+  await O("POST", { azione: "riga-togli", id: (await O("GET")).json.lista.find(l => l.reparto === idBar).id });
+  r = await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mese: meseOra, importo: null });
+  ok(r.status === 200 && !r.json.budget.righe.some(x => x[0] === ID.Pizzeria), "togliendo il budget il limite sparisce");
+
   /* --- altro tenant e permessi --- */
   await pg.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, quantita) SELECT 'altro', id, 'SEGRETO', 'F', 1 FROM reparto WHERE tenant_id='meduza' LIMIT 1").catch(() => {});
   ok(!(await O("GET")).json.lista.some(l => l.descrizione === "SEGRETO"), "la lista di un altro locale non si vede");

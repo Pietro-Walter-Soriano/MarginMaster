@@ -1147,7 +1147,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);
@@ -1178,5 +1178,30 @@ UPDATE permesso_livello p SET permesso = 'cat:Dispensa' WHERE permesso = 'cat:Dr
    AND NOT EXISTS (SELECT 1 FROM permesso_livello z WHERE z.tenant_id = p.tenant_id AND z.livello = p.livello AND z.permesso = 'cat:Dispensa');
 UPDATE permesso_utente p SET permesso = 'cat:Dispensa' WHERE permesso = 'cat:Drogheria'
    AND NOT EXISTS (SELECT 1 FROM permesso_utente z WHERE z.tenant_id = p.tenant_id AND z.username = p.username AND z.permesso = 'cat:Dispensa');
+
+-- BUDGET DI ACQUISTO PER CENTRO E PER MESE (Walter, 03/11/2026): «ogni anno viene stabilito un budget di spesa per centro di consumo, incrociato
+-- con le vendite, sulla base dello stesso mese dell'anno precedente; chi acquista deve tenere sotto controllo quanto spende e, oltre il
+-- budget, non deve piu' poter mandare l'ordine». Distinto da `reparto_budget` (D-190), che e' il budget di SPESA FATTURATA della pagina Centri,
+-- per periodo. Questo e' il budget degli ORDINI: una riga per (centro, mese). `voce` e' vuota per il budget di tutto il centro; la riga per
+-- prodotto (voce = «descrizione|fornitore» normalizzati) arriva con la seconda consegna. Se una riga manca il budget del mese e' «non
+-- impostato» e l'ordine non si blocca: il blocco scatta solo dove qualcuno ha scritto un limite. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS budget_ordini (
+  tenant_id  text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  reparto_id bigint        NOT NULL,
+  mese       text          NOT NULL,
+  voce       text          NOT NULL DEFAULT '',
+  importo    numeric(14,2) NOT NULL,
+  chi        text,
+  quando     timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, reparto_id, mese, voce),
+  CHECK (mese ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  CHECK (importo >= 0),
+  FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS budget_ordini_mese_idx ON budget_ordini (tenant_id, mese);
+
+-- L'ordine che ha superato il budget e' stato forzato dal livello 1: resta scritto sull'ordine, oltre che nel registro modifiche.
+ALTER TABLE ordine ADD COLUMN IF NOT EXISTS sforato_da text;
+ALTER TABLE ordine ADD COLUMN IF NOT EXISTS sforato_nota text;
 
 COMMIT;

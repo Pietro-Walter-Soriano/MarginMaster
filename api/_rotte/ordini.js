@@ -105,14 +105,24 @@ async function leggiStato(db, tenant) {
   for (const x of cs.rows) { const k = Number(x.ordine_id); if (!csPer.has(k)) csPer.set(k, []); csPer.get(k).push({ id: Number(x.id), data: x.data, ddt: x.ddt || "", nota: x.nota || "", chi: x.chi || "", righe: crPer.get(Number(x.id)) || [] }); }
   const rgPer = new Map();
   for (const x of rg.rows) { const k = Number(x.ordine_id); if (!rgPer.has(k)) rgPer.set(k, []); rgPer.get(k).push({ id: Number(x.id), reparto: Number(x.reparto_id), descrizione: x.descrizione, unita: x.unita || "", quantita: Number(x.quantita), nota: x.nota || "" }); }
+  const budget = (await haBudget(db)) ? await leggiBudget(db, tenant) : null;
   return {
-    schema_ok: true, oggi: oggi(), locale: t.rows.length ? t.rows[0].nome : "",
+    schema_ok: true, oggi: oggi(), locale: t.rows.length ? t.rows[0].nome : "", budget,
     contatti: c.rows.map(x => [x.fornitore, x.whatsapp || "", x.note || ""]),
     lista: l.rows.map(x => ({ id: Number(x.id), reparto: Number(x.reparto_id), descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita || "", quantita: Number(x.quantita), nota: x.nota || "" })),
     ordini: o.rows.map(x => ({ id: Number(x.id), anno: x.anno == null ? null : Number(x.anno), numero: x.numero == null ? null : Number(x.numero), fornitore: x.fornitore, stato: x.stato, testo: x.testo, creato: x.creato, creato_da: x.creato_da || "",
       inviato_il: x.inviato_il, inviato_da: x.inviato_da || "", chiuso_il: x.chiuso_il, motivo_chiusura: x.motivo_chiusura || "",
       righe: rgPer.get(Number(x.id)) || [], consegne: csPer.get(Number(x.id)) || [] })),
   };
+}
+
+const haBudget = async db => !!(await db.query("SELECT to_regclass('budget_ordini') IS NOT NULL AS ok")).rows[0].ok;
+/* Per la pagina: i limiti scritti (centro, mese, importo) e, per ogni centro attivo, quanto ha gia' ordinato nel mese corrente */
+async function leggiBudget(db, tenant) {
+  const mese = meseDi(oggi());
+  const righe = (await db.query("SELECT reparto_id, mese, importo FROM budget_ordini WHERE tenant_id=$1 AND voce='' ORDER BY mese, reparto_id", [tenant])).rows;
+  const corrente = await statoBudget(db, tenant, mese);
+  return { mese, righe: righe.map(x => [Number(x.reparto_id), x.mese, Number(x.importo)]), centri: corrente.centri };
 }
 
 /* chi usa solo alcuni centri vede le righe di quei centri (lista, righe d'ordine, merce arrivata) e gli ordini che li riguardano */
@@ -123,13 +133,14 @@ function perCentri(stato, ok) {
     righe: o.righe.filter(mio),
     consegne: o.consegne.map(c => Object.assign({}, c, { righe: c.righe.filter(mio) })).filter(c => c.righe.length),
   })).filter(o => o.righe.length);
-  return Object.assign({}, stato, { lista: stato.lista.filter(mio), ordini });
+  const budget = stato.budget ? Object.assign({}, stato.budget, { righe: stato.budget.righe.filter(x => ok.has(x[0])), centri: stato.budget.centri.filter(x => ok.has(x.reparto)) }) : stato.budget;
+  return Object.assign({}, stato, { lista: stato.lista.filter(mio), ordini, budget });
 }
 
 module.exports = async function ordini(req, res) {
   A.headerBase(res);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  const male = (codice, msg) => { res.statusCode = codice; return res.end(JSON.stringify({ errore: msg })); };
+  const male = (codice, msg, extra) => { res.statusCode = codice; return res.end(JSON.stringify(Object.assign({ errore: msg }, extra || {}))); };
   const metodi = ["GET", "HEAD", "POST"];
   if (!metodi.includes(req.method)) { res.setHeader("Allow", metodi.join(", ")); return male(405, "metodo non consentito"); }
   const cfg = A.config(process.env);
@@ -158,7 +169,7 @@ module.exports = async function ordini(req, res) {
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
   const AZ = { contatto, "riga-aggiungi": rigaAggiungi, "riga-modifica": rigaModifica, "riga-togli": rigaTogli, "ordine-crea": ordineCrea,
     "ordine-testo": ordineTesto, "ordine-inviato": ordineInviato, "ordine-chiudi": ordineChiudi, "ordine-riapri": ordineRiapri,
-    "ordine-elimina": ordineElimina, consegna: consegnaAzione, "consegna-elimina": consegnaElimina };
+    "ordine-elimina": ordineElimina, "budget-imposta": budgetImposta, consegna: consegnaAzione, "consegna-elimina": consegnaElimina };
   const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
   if (!fn) return male(400, "azione non riconosciuta");
   const mioElenco = await centriDi(p, tenant, acc.sess);
@@ -170,7 +181,7 @@ module.exports = async function ordini(req, res) {
       return perCentri(await leggiStato(cli, tenant), mioElenco);
     });
   } catch (e) {
-    if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+    if (e instanceof DB.Rifiuto) return male(e.codice, e.message, e.extra);
     if (manca(e)) return male(503, "gli ordini non sono ancora disponibili: manca lo schema sul database (lo applica il Pi)");
     console.error("ordini POST:", e && e.message);
     return male(502, "salvataggio non riuscito: non è stato cambiato nulla");
@@ -186,6 +197,7 @@ async function controllaCentri(cli, tenant, ok, c) {
   const no = () => { throw new DB.Rifiuto(403, "non autorizzato: il tuo accesso è limitato ad alcuni centri e questo non è fra i tuoi"); };
   const az = c.azione;
   if (az === "contatto") return;
+  if (az === "budget-imposta") no();
   if (az === "riga-aggiungi") { if (!ok.has(Number(c.reparto))) no(); return; }
   if (az === "riga-modifica" || az === "riga-togli") {
     const r = (await cli.query("SELECT reparto_id FROM lista_riga WHERE tenant_id=$1 AND id=$2", [tenant, Number(c.id)])).rows[0];
@@ -313,6 +325,101 @@ async function rigaTogli(cli, tenant, sess, c) {
   await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "lista_riga", chiave: id, etichetta: cur.nome + " · " + cur.descrizione, campi: { quantita: { da: Number(cur.quantita), a: null } } });
 }
 
+/* ------------------------------------------------------------------ BUDGET DEGLI ORDINI (03/11/2026)
+   Il budget di un centro per un mese (tabella `budget_ordini`) e' un LIMITE su cio' che quel centro ORDINA nel mese, non su cio' che gli
+   viene fatturato (le fatture arrivano settimane dopo, il blocco sarebbe sempre in ritardo). Una riga d'ordine vale quantita' × ultimo prezzo
+   di fattura di quel prodotto (stesso fornitore, stessa unita'). Un prodotto mai fatturato non ha un prezzo: vale 0 € e viene contato fra i
+   «senza prezzo», senza inventare un importo. Il mese e' quello in cui l'ordine e' STATO CREATO. Nessuna riga di budget per il centro e il mese =
+   nessun limite: il blocco scatta solo dove qualcuno ha scritto un importo. Chi supera il limite non puo' preparare l'ordine; solo il livello 1
+   puo' forzarlo (`forza: true`), e la forzatura resta scritta sull'ordine e nel registro. */
+const meseDi = d => String(d).slice(0, 7);
+const MESE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const unitaChiave = u => String(u == null ? "" : u).trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+/* l'ultimo prezzo unitario di fattura per (fornitore normalizzato, descrizione, unita'): Map(chiave → euro per unita') */
+async function ultimiPrezzi(cli, tenant, righe) {
+  const out = new Map();
+  if (!righe.length) return out;
+  const descr = [...new Set(righe.map(r => r.descrizione))];
+  const q = await cli.query(
+    `SELECT DISTINCT ON (f.fornitore, r.descrizione, r.unita) f.fornitore, r.descrizione, r.unita, r.qty, r.totale, r.prezzo_unitario
+       FROM riga r JOIN fattura f ON f.tenant_id = r.tenant_id AND f.id_sdi = r.id_sdi
+      WHERE r.tenant_id = $1 AND r.descrizione = ANY($2::text[]) AND f.e_nota_credito = false AND r.totale > 0.05 AND r.qty > 0
+      ORDER BY f.fornitore, r.descrizione, r.unita, f.data DESC, r.n DESC`, [tenant, descr]);
+  for (const x of q.rows) {
+    const p = Number(x.prezzo_unitario) > 0 ? Number(x.prezzo_unitario) : Number(x.totale) / Number(x.qty);
+    if (p > 0 && isFinite(p)) out.set(normForn(x.fornitore) + "\u0000" + x.descrizione + "\u0000" + unitaChiave(x.unita), p);
+  }
+  return out;
+}
+const prezzoDi = (mappa, r) => mappa.get(normForn(r.fornitore) + "\u0000" + r.descrizione + "\u0000" + unitaChiave(r.unita));
+/* Quanto e' gia' stato ordinato da un centro in un mese (righe d'ordine create in quel mese) e quanto vale la lista che sta per diventare ordine */
+async function impegnoMese(cli, tenant, repId, mese, nuove) {
+  const gia = (await cli.query(
+    `SELECT r.descrizione, r.fornitore, r.unita, r.quantita FROM ordine_riga r JOIN ordine o ON o.tenant_id = r.tenant_id AND o.id = r.ordine_id
+      WHERE r.tenant_id = $1 AND r.reparto_id = $2 AND to_char(o.creato AT TIME ZONE 'Europe/Rome', 'YYYY-MM') = $3`, [tenant, repId, mese])).rows;
+  const prezzi = await ultimiPrezzi(cli, tenant, gia.concat(nuove));
+  const vale = rr => { let tot = 0, senza = 0; for (const r of rr) { const p = prezzoDi(prezzi, r); if (p == null) senza++; else tot += Number(r.quantita) * p; } return { tot: Math.round(tot * 100) / 100, senza }; };
+  return { ordinato: vale(gia), nuovo: vale(nuove) };
+}
+/* Controlla i centri delle righe che stanno per essere ordinate. Ritorna l'elenco degli sforamenti (vuoto = via libera). */
+async function sforamenti(cli, tenant, righe, mese) {
+  const perCentro = new Map();
+  for (const r of righe) { const k = Number(r.reparto_id); if (!perCentro.has(k)) perCentro.set(k, []); perCentro.get(k).push(r); }
+  const budget = (await cli.query("SELECT reparto_id, importo FROM budget_ordini WHERE tenant_id=$1 AND mese=$2 AND voce=''", [tenant, mese])).rows;
+  const nomi = await nomiReparti(cli, tenant);
+  const out = [];
+  for (const b of budget) {
+    const nuove = perCentro.get(Number(b.reparto_id));
+    if (!nuove) continue;
+    const im = await impegnoMese(cli, tenant, Number(b.reparto_id), mese, nuove);
+    const totale = Math.round((im.ordinato.tot + im.nuovo.tot) * 100) / 100, limite = Number(b.importo);
+    if (totale > limite + 0.004)
+      out.push({ reparto: Number(b.reparto_id), nome: nomi.get(Number(b.reparto_id)) || ("centro " + b.reparto_id), budget: limite, gia: im.ordinato.tot, nuovo: im.nuovo.tot, totale,
+        oltre: Math.round((totale - limite) * 100) / 100, senza_prezzo: im.ordinato.senza + im.nuovo.senza });
+  }
+  return out;
+}
+const euroIt = v => Number(v).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+function testoSforo(s) {
+  return s.map(x => "«" + x.nome + "»: già ordinati " + euroIt(x.gia) + " + questo ordine " + euroIt(x.nuovo) + " = " + euroIt(x.totale) + ", oltre il budget di " + euroIt(x.budget)
+    + " di " + euroIt(x.oltre)).join("; ");
+}
+
+/* Lo stato dei budget di un mese, per la pagina: per ogni centro il limite, quanto e' gia' ordinato e quanto resta; la proposta dall'anno prima. */
+async function statoBudget(db, tenant, mese) {
+  const out = { mese, centri: [], proposta_ok: false };
+  const reparti = (await db.query("SELECT id, nome FROM reparto WHERE tenant_id=$1 AND attivo ORDER BY id", [tenant])).rows;
+  const bud = new Map((await db.query("SELECT reparto_id, importo FROM budget_ordini WHERE tenant_id=$1 AND mese=$2 AND voce=''", [tenant, mese])).rows.map(x => [Number(x.reparto_id), Number(x.importo)]));
+  for (const r of reparti) {
+    const im = await impegnoMese(db, tenant, Number(r.id), mese, []);
+    out.centri.push({ reparto: Number(r.id), nome: r.nome, budget: bud.has(Number(r.id)) ? bud.get(Number(r.id)) : null, ordinato: im.ordinato.tot, senza_prezzo: im.ordinato.senza });
+  }
+  return out;
+}
+
+async function budgetImposta(cli, tenant, sess, c) {
+  if (sess.livello !== 1 && sess.fonte !== "env") rifiuta(403, "i budget li imposta solo il livello 1");
+  const rep = await repAttivo(cli, tenant, c.reparto);
+  if (typeof c.mese !== "string" || !MESE.test(c.mese)) rifiuta(400, "mese: AAAA-MM");
+  const voce = c.voce == null ? "" : c.voce;
+  if (voce !== "") rifiuta(400, "il budget per prodotto non è ancora attivo");
+  const cur = (await cli.query("SELECT importo FROM budget_ordini WHERE tenant_id=$1 AND reparto_id=$2 AND mese=$3 AND voce=$4 FOR UPDATE", [tenant, rep.id, c.mese, voce])).rows[0] || null;
+  if (c.importo === null) {
+    if (!cur) return;
+    await cli.query("DELETE FROM budget_ordini WHERE tenant_id=$1 AND reparto_id=$2 AND mese=$3 AND voce=$4", [tenant, rep.id, c.mese, voce]);
+    await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "budget_ordini", chiave: rep.id + "|" + c.mese, etichetta: rep.nome + " · " + c.mese, campi: { importo: { da: Number(cur.importo), a: null } } });
+    return;
+  }
+  if (typeof c.importo !== "number" || !Number.isFinite(c.importo) || c.importo < 0 || c.importo > 10000000) rifiuta(400, "importo: da 0 a 10.000.000 €");
+  const importo = Math.round(c.importo * 100) / 100;
+  if (cur && Number(cur.importo) === importo) return;
+  await cli.query(
+    `INSERT INTO budget_ordini (tenant_id, reparto_id, mese, voce, importo, chi) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (tenant_id, reparto_id, mese, voce) DO UPDATE SET importo=EXCLUDED.importo, chi=EXCLUDED.chi, quando=now()`, [tenant, rep.id, c.mese, voce, importo, sess.utente]);
+  await AUD.scrivi(cli, tenant, sess, { azione: cur ? "modifica" : "crea", entita: "budget_ordini", chiave: rep.id + "|" + c.mese, etichetta: rep.nome + " · " + c.mese,
+    campi: { importo: { da: cur ? Number(cur.importo) : null, a: importo } } });
+}
+
 /* Un ordine per fornitore: raccoglie le righe di TUTTI i centri. Il testo lo fa il client (ha i nomi dei centri e il locale);
    qui nasce vuoto e il client lo scrive con `ordine-testo`, cosi' resta modificabile e il server non conosce il formato. */
 async function ordineCrea(cli, tenant, sess, c) {
@@ -327,6 +434,16 @@ async function ordineCrea(cli, tenant, sess, c) {
   if (!righe.length) rifiuta(400, "nella lista non c'è niente da ordinare a questo fornitore");
   const testo = c.testo == null ? "" : String(c.testo);
   if (testo.length > 4000 || CTRL_RIGHE.test(testo)) rifiuta(400, "testo del messaggio non valido (al massimo 4000 caratteri)");
+  /* IL BUDGET: oltre il limite del centro per il mese l'ordine non parte. Solo il livello 1 puo' forzarlo (`forza`), e resta scritto. */
+  let sforo = [];
+  if (await haBudget(cli)) {
+    sforo = await sforamenti(cli, tenant, righe, meseDi(oggi()));
+    if (sforo.length) {
+      const puoForzare = sess.livello === 1 || sess.fonte === "env";
+      if (!c.forza) throw new DB.Rifiuto(409, "Budget superato — " + testoSforo(sforo) + (puoForzare ? "" : ". Serve il livello 1 per forzare l'ordine o alzare il budget."), { sforo: sforo, puo_forzare: puoForzare });
+      if (!puoForzare) throw new DB.Rifiuto(403, "Budget superato: solo il livello 1 può forzare l'ordine — " + testoSforo(sforo), { sforo: sforo, puo_forzare: false });
+    }
+  }
   /* IL NUMERO (Walter, 28/10: «generare automaticamente un numero e la relativa data»): progressivo per locale e per anno, assegnato qui,
      nella stessa transazione, con le righe dell'anno bloccate: due ordini creati insieme non prendono lo stesso numero. La data e' `creato`. */
   const anno = Number((await cli.query("SELECT extract(year FROM now() AT TIME ZONE 'Europe/Rome')::int AS a")).rows[0].a);
@@ -334,6 +451,10 @@ async function ordineCrea(cli, tenant, sess, c) {
   const numero = Number((await cli.query("SELECT coalesce(max(numero), 0) + 1 AS n FROM ordine WHERE tenant_id=$1 AND anno=$2", [tenant, anno])).rows[0].n);
   const o = await cli.query("INSERT INTO ordine (tenant_id, anno, numero, fornitore, stato, testo, creato_da) VALUES ($1,$2,$3,$4,'aperto',$5,$6) RETURNING id", [tenant, anno, numero, forn, testo, sess.utente]);
   const oid = Number(o.rows[0].id);
+  if (sforo.length) {
+    await cli.query("UPDATE ordine SET sforato_da=$3, sforato_nota=$4 WHERE tenant_id=$1 AND id=$2", [tenant, oid, sess.utente, testoSforo(sforo).slice(0, 1000)]);
+    await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine", chiave: oid, etichetta: "Budget forzato · ordine a " + forn, campi: { budget: { da: "entro il limite", a: testoSforo(sforo).slice(0, 900) } } });
+  }
   const ids = righe.map(x => Number(x.id));
   await cli.query(
     `INSERT INTO ordine_riga (tenant_id, ordine_id, reparto_id, descrizione, fornitore, unita, quantita, nota)

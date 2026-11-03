@@ -238,7 +238,7 @@ async function provaApi() {
   A.accesso = vecchio;
 
   /* tabella mancante: lo schema non e' ancora stato applicato dal Pi */
-  await pg.exec("DROP TABLE consegna_riga; DROP TABLE consegna; DROP TABLE ordine_riga; DROP TABLE ordine; DROP TABLE lista_riga; DROP TABLE reparto_accesso; DROP TABLE reparto_budget; DROP TABLE reparto_articolo; DROP TABLE reparto_regola; DROP TABLE reparto");
+  await pg.exec("DROP TABLE consegna_riga; DROP TABLE consegna; DROP TABLE ordine_riga; DROP TABLE ordine; DROP TABLE lista_riga; DROP TABLE reparto_accesso; DROP TABLE budget_ordini; DROP TABLE reparto_budget; DROP TABLE reparto_articolo; DROP TABLE reparto_regola; DROP TABLE reparto");
   r = await chiama("GET");
   ok(r.status === 200 && r.json.schema_ok === false && r.json.reparti.length === 0, "senza lo schema: 200 con schema_ok false, non un 502");
   r = await chiama("POST", { azione: "reparto", nome: "Pizzeria" });
