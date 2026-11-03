@@ -270,7 +270,8 @@ async function provaVista() {
   w.requestAnimationFrame = f => { f(); return 1; };
   D.querySelector("[data-fo-apri='" + prima.k + "']").click();
   await att(30);
-  ok(scroll && typeof scroll === "object" && scroll.top >= 0 && (scroll.behavior === "smooth" || scroll.behavior === "auto"), "al clic su un fornitore la pagina scorre fino alla sua scheda (" + JSON.stringify(scroll) + ")");
+  ok(!!D.querySelector("#fo-ov.sa-ov #fo-scheda.sa-pan"), "al clic su un fornitore la scheda si apre in una finestra sopra l'elenco");
+  ok(!/Prezzo medio/.test(D.querySelector("#fo-scheda").textContent), "la scheda non mostra il prezzo medio del fornitore");
   ok(!!D.querySelector("#fo-scheda") && D.querySelector("#fo-scheda svg circle.fo-rivela") && D.querySelector("#fo-scheda svg [mask]"), "la torta si disegna a giro (maschera animata)");
   D.querySelector("[data-fo-apri='" + prima.k + "']") && 0;
   ok(/Scheda fornitore/.test(D.querySelector("#fo-body").textContent) && D.querySelector("#fo-body h3").textContent === prima.nome, "il clic su un fornitore apre la sua scheda: " + prima.nome);
@@ -372,7 +373,7 @@ async function provaVista() {
   D.querySelector("[data-fo-sez='pagamento']").click(); await att(30);
   D.querySelector("#fo-pag_giorni").value = "abc"; D.querySelector("[data-fo='salva-pag']").click(); await att(30);
   ok(/numero intero/.test(D.querySelector("#fo-body").textContent), "giorni di pagamento non numerici: non parte");
-  D.querySelector("#fo-pag_giorni").value = "60"; D.querySelector("#fo-pag_fine_mese").value = "1";
+  D.querySelector("#fo-pag_giorni").value = "60";
   const n0 = stato.posts.length;
   D.querySelector("[data-fo='salva-pag']").click(); await att(100);
   const nuovi = stato.posts.slice(n0);
