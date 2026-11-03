@@ -85,7 +85,7 @@ function api(metodo, corpo) {
 function applica(j) {
   const contatti = new Map();
   for (const [f, wa, note] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note });
-  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [] }, j.budget) : null };
+  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [], anteprima: [] }, j.budget) : null };
 }
 function carica(forza) {
   const R = S.srv;
@@ -281,7 +281,7 @@ function corpo() {
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
   if (!window.MEDUZA_REPARTI || !window.MEDUZA_REPARTI.schemaOk() || !centri().length)
     return "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
-  return msgHtml() + listaHtml(d) + budgetHtml(d) + ordiniHtml(d) + scostamentiHtml() + contattiHtml(d);
+  return msgHtml() + fasciaBudgetHtml(d) + listaHtml(d) + budgetHtml(d) + ordiniHtml(d) + scostamentiHtml() + contattiHtml(d);
 }
 
 /* ---- il budget degli ordini: un limite per centro e per mese (03/11). Si conta sugli ORDINI a ultimo prezzo di fattura, non sulle fatture
@@ -289,6 +289,24 @@ function corpo() {
 const MESI_IT = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 const meseTxt = m => MESI_IT[Number(m.slice(5, 7)) - 1] + " " + m.slice(0, 4);
 const livello1 = () => { const s = window.MEDUZA_SESSIONE; return !!s && s.livello === 1; };
+/* LA FASCIA: chi ordina la vede SEMPRE, in cima alla pagina, senza aprire niente. Una pillola per centro con un limite: quanto resta nel mese, considerando anche
+   cio' che e' gia' nella lista. Rossa se la lista sfora, ambra sopra l'85%. Un clic apre il dettaglio. Senza limiti scritti non compare. */
+function fasciaBudgetHtml(d) {
+  const B = d.budget;
+  if (!B) return "";
+  const eur = v => M.eur(v, 0);
+  const pill = B.centri.filter(c => c.budget != null).map(c => {
+    const r = rep(c.reparto), usato = c.ordinato + c.in_lista, pct = c.budget > 0 ? usato / c.budget * 100 : (usato > 0 ? 101 : 0);
+    const cl = pct > 100 ? "a" : pct >= 85 ? "m" : "g", resta = c.budget - usato;
+    return "<button type='button' class='or-fb-p " + cl + "' data-or-a='budget-vai' title='" + escA(nomeRep(r) + ": ordinato " + M.eur(c.ordinato, 2) + (c.in_lista ? " + in lista " + M.eur(c.in_lista, 2) : "") + " su " + M.eur(c.budget, 2)) + "'>"
+      + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> " + (resta >= 0 ? "restano <b>" + eur(resta) + "</b>" : "<b>oltre di " + eur(-resta) + "</b>") + " <span class='fl'>su " + eur(c.budget) + "</span></button>";
+  });
+  const prod = (B.prodotti || []).filter(x => x.budget > 0 && (x.ordinato + x.in_lista) / x.budget >= 0.85).length;
+  if (!pill.length) return "";
+  return "<div class='or-fb' role='status' aria-label='Budget del mese'><span class='fl'>Budget di " + esc(meseTxt(B.mese)) + "</span> " + pill.join("")
+    + (prod ? " <button type='button' class='or-fb-p m' data-or-a='budget-vai'>" + prod + (prod === 1 ? " prodotto vicino al limite" : " prodotti vicini al limite") + "</button>" : "") + "</div>";
+}
+
 function budgetHtml(d) {
   const B = d.budget;
   if (!B) return "";
@@ -309,7 +327,9 @@ function budgetHtml(d) {
     const mod = modC
       ? "<input type='text' inputmode='decimal' id='or-bud-i' value='" + escA(ed.v) + "' placeholder='€ per " + escA(MESI_IT[Number(mese.slice(5, 7)) - 1]) + "' style='width:110px'> "
         + (prop.ok ? "<button type='button' class='btn pv-mini' data-or-a='budget-usa' data-v='" + prop.valore + "' title='Scrive la proposta nel campo: poi la puoi cambiare'>Usa la proposta</button> " : "")
-        + "<button type='button' class='btn pv-mini' data-or-a='budget-salva' data-id='" + r.id + "'>Salva</button> <button type='button' class='btn pv-mini' data-or-a='budget-annulla'>Annulla</button>"
+        + "<button type='button' class='btn pv-mini' data-or-a='budget-salva' data-id='" + r.id + "'>Salva</button> "
+        + "<button type='button' class='btn pv-mini' data-or-a='budget-anno' data-id='" + r.id + "' title='Stesso importo in tutti i mesi dell’anno di " + escA(meseTxt(mese)) + ", poi li ritocchi uno per uno'>Salva per tutto " + esc(mese.slice(0, 4)) + "</button> "
+        + "<button type='button' class='btn pv-mini' data-or-a='budget-annulla'>Annulla</button>"
       : (livello1() ? "<button type='button' class='btn pv-mini' data-or-a='budget-apri' data-id='" + r.id + "'>" + (lim == null ? "Imposta" : "Modifica") + "</button> "
         + "<button type='button' class='btn pv-mini' data-or-a='bprod-apri' data-id='" + r.id + "' title='Un limite per un singolo prodotto'>+ Prodotto</button>" : "");
     const trend = prop.ok && prop.trend ? " × vendite " + (prop.trend.v >= 1 ? "+" : "") + M.num((prop.trend.v - 1) * 100, 1) + "%" : "";
@@ -409,6 +429,13 @@ function suggeritiHtml(sug) {
       + (r.fra < 0 ? "in ritardo di " + (-r.fra) + " gg" : r.fra === 0 ? "atteso oggi" : "tra " + r.fra + " gg") + "</span></button>").join("") + "</div>";
 }
 
+/* l'anteprima del server per il gruppo di righe di un fornitore (lo stesso conto del blocco): null se il server non l'ha mandata */
+function anteprimaDi(d, righe) {
+  const A = d.budget && d.budget.anteprima;
+  if (!A || !righe.length) return null;
+  const ids = new Set(righe.map(l => l.id));
+  return A.find(a => a.ids.some(i => ids.has(i))) || null;
+}
 /* ---- gli ordini */
 function ordiniHtml(d) {
   const perForn = new Map();
@@ -425,9 +452,15 @@ function ordiniHtml(d) {
       + daFare.map(x => {
         const tot = RC.sommaPerProdotto(x.righe), c = d.contatti.get(chiaveForn(x.f));
         const centriN = new Set(x.righe.map(r => r.reparto)).size;
+        const an = anteprimaDi(d, x.righe), sfora = !!(an && an.sforo.length);
         return "<div class='or-pre-r'><div><b>" + esc(x.f) + "</b> <span class='fl'>" + tot.length + (tot.length === 1 ? " prodotto" : " prodotti") + " da " + centriN + (centriN === 1 ? " centro" : " centri")
-          + (c && c.wa ? " · " + esc(c.wa) : " · <span class='dn'>manca il numero WhatsApp</span>") + "</span></div>"
-          + "<button type='button' class='btn' data-or-a='ordine-crea' data-f='" + escA(x.f) + "'" + (S.ui.occupato ? " disabled" : "") + ">Prepara l’ordine</button></div>";
+          + (c && c.wa ? " · " + esc(c.wa) : " · <span class='dn'>manca il numero WhatsApp</span>") + "</span>"
+          + (an ? "<div class='or-an'>" + (an.valore > 0 ? "Vale circa <b>" + M.eur(an.valore, 2) + "</b>" : "<span class='fl'>Valore non calcolabile</span>")
+              + (an.senza_prezzo ? " <span class='fl' title='Prodotti mai fatturati: non hanno un prezzo'>(" + an.senza_prezzo + (an.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + ")</span>" : "")
+              + (sfora ? " · <span class='dn'>⚠ " + esc(an.sforo.map(z => z.nome + (z.prodotto ? " · " + z.prodotto : "") + " oltre di " + (z.um === "EUR" ? M.eur(z.oltre, 2) : M.num(z.oltre, 2) + " " + String(z.um).toLowerCase())).join("; ")) + "</span>" : "") + "</div>" : "") + "</div>"
+          + "<button type='button' class='btn" + (sfora ? " fc-rosso" : "") + "' data-or-a='ordine-crea' data-f='" + escA(x.f) + "'" + (S.ui.occupato ? " disabled" : "")
+          + (sfora ? " title='Supera il budget: " + (livello1() ? "puoi forzarlo dopo una conferma" : "solo il livello 1 può forzarlo") + "'" : "") + ">"
+          + (sfora ? (livello1() ? "Prepara (oltre il budget)…" : "Oltre il budget") : "Prepara l’ordine") + "</button></div>";
       }).join("") + "</div>"
       : "<div class='fl or-vuota'>Nessuna lista da ordinare: aggiungi prodotti ai centri.</div>")
     + (ap.length ? ap.map(o => ordineHtml(d, o)).join("") : "")
@@ -610,6 +643,9 @@ function aggancia(root) {
   });
   root.addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target.id === "or-aq" && S.ui.agg.k) { e.preventDefault(); S.ui.agg.q = e.target.value; azione("aggiungi", e.target); }
+    if (e.key === "Enter" && e.target.id === "or-bud-i" && S.ui.budget) { e.preventDefault(); const bt = root.querySelector("[data-or-a='budget-salva']"); if (bt) azione("budget-salva", bt); }
+    if (e.key === "Enter" && e.target.id === "or-bud-pv" && S.ui.budget) { e.preventDefault(); const bt = root.querySelector("[data-or-a='bprod-salva']"); if (bt) azione("bprod-salva", bt); }
+    if (e.key === "Escape" && S.ui.budget && (e.target.id === "or-bud-i" || e.target.id === "or-bud-pv" || e.target.id === "or-bud-c")) { S.ui.budget = null; dipingi(); }
   });
   root.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest("[data-or-a]");
@@ -695,7 +731,17 @@ function azione(a, b) {
     return;
   }
   if (a === "budget-annulla") { U.budget = null; return dipingi(); }
-  if (a === "budget-usa") { if (U.budget) U.budget.v = itn(Number(b.dataset.v)); return dipingi(); }
+  if (a === "budget-vai") { U.aperti.add("budget"); dipingi(); const bx = document.querySelector("[data-or-k='budget']"); if (bx) { bx.open = true; bx.scrollIntoView({ block: "start", behavior: "smooth" }); } return; }
+  if (a === "budget-anno") {
+    const mB = U.meseBud || d.budget.mese, v = el("or-bud-i") ? el("or-bud-i").value.trim() : "", n = numDa(v);
+    if (!(n >= 0)) { U.msg = { ok: false, testo: "Scrivi un importo mensile in euro (0 o più)." }; return dipingi(); }
+    const y = mB.slice(0, 4), mesi = [];
+    for (let m = 1; m <= 12; m++) mesi.push({ mese: y + "-" + String(m).padStart(2, "0"), importo: n });
+    if (!confirm("Scrivere " + M.eur(n, 2) + " per ogni mese del " + y + " per questo centro? I limiti già scritti per quei mesi vengono sostituiti.")) return;
+    return posta({ azione: "budget-imposta", reparto: id, mesi })
+      .then(() => { U.budget = null; ok("Budget di " + M.eur(n, 2) + " al mese scritto per tutto il " + y + "."); }, ko).then(dipingi);
+  }
+  if (a === "budget-usa") { if (U.budget) U.budget.v = itn(Number(b.dataset.v)); dipingi(); const bi = el("or-bud-i"); if (bi) { bi.focus(); bi.select(); } return; }
   if (a === "bprod-apri") { U.budget = { rep: id, v: "", cerca: "", prod: { k: null, grandezza: "euro", v: "" } }; U.aperti.add("budget"); dipingi(); const i = el("or-bud-c"); if (i) i.focus(); return; }
   if (a === "bprod-cambia") { if (U.budget && U.budget.prod) { U.budget.prod.k = null; U.budget.prod.v = ""; } dipingi(); const i = el("or-bud-c"); if (i) i.focus(); return; }
   if (a === "bprod-scegli") { if (U.budget && U.budget.prod) { U.budget.prod.k = b.dataset.k; U.budget.cerca = ""; } dipingi(); const i = el("or-bud-pv"); if (i) i.focus(); return; }

@@ -950,22 +950,17 @@ function agganciaArticolo(K, x, riga) {
 
 /* ------------------------------------------------------------------ la PROPOSTA di budget degli ordini (03/11)
    Per un centro e un mese: la spesa FATTURATA dello stesso mese dell'anno prima (la parte di quel centro, con la divisione di sempre),
-   corretta dal trend delle vendite: vendite dei 3 mesi interi prima del mese scelto contro gli stessi 3 mesi un anno prima, tenuto fra 0,5
-   e 2. Dove le vendite non ci sono (o un termine e' zero) il trend non si applica e lo dice. Mai un numero senza il suo metodo. */
+   corretta dal trend delle vendite: le vendite del MESE PRIMA di quello scelto contro lo stesso mese un anno prima (Walter, 03/11: «fai solo
+   1 mese prima»), tenuto fra 0,5 e 2. Dove le vendite non ci sono (o un termine e' zero) il trend non si applica e lo dice. Mai un numero senza il suo metodo. */
 const ultimoDelMese = ym => ym + "-" + String(RC.ggMese(ym)).padStart(2, "0");
 function trendVendite(mese) {
   if (!M.haRicavi) return null;
-  let cur = 0, prec = 0, n = 0;
-  for (let i = 1; i <= 3; i++) {
-    const ym = RC.ymPiu(mese, -i), ymP = RC.ymPiu(ym, -12);
-    if (ultimoDelMese(ym) > M.LIMITI.a || ymP + "-01" < M.LIMITI.da) continue;
-    const a = M.ricaviIn({ from: ym + "-01", to: ultimoDelMese(ym) }).reduce((t, x) => t + (Number(x.imponibile) || 0), 0);
-    const b = M.ricaviIn({ from: ymP + "-01", to: ultimoDelMese(ymP) }).reduce((t, x) => t + (Number(x.imponibile) || 0), 0);
-    if (a > 0 && b > 0) { cur += a; prec += b; n++; }
-  }
-  if (!n || !(prec > 0)) return null;
-  const grezzo = cur / prec;
-  return { v: Math.min(2, Math.max(0.5, grezzo)), grezzo, mesi: n };
+  const ym = RC.ymPiu(mese, -1), ymP = RC.ymPiu(ym, -12);
+  if (ultimoDelMese(ym) > M.LIMITI.a || ymP + "-01" < M.LIMITI.da) return null;
+  const somma = m => M.ricaviIn({ from: m + "-01", to: ultimoDelMese(m) }).reduce((t, x) => t + (Number(x.imponibile) || 0), 0);
+  const a = somma(ym), b = somma(ymP);
+  if (!(a > 0 && b > 0)) return null;
+  return { v: Math.min(2, Math.max(0.5, a / b)), grezzo: a / b, mesi: 1, mese: ym, prec: ymP };
 }
 /* La spesa fatturata di un centro nel mese dell'anno prima: totale, e per prodotto (euro e quantita' per unita'). */
 function spesaAnnoPrima(rep, mese) {

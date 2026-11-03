@@ -408,6 +408,54 @@ async function provaApi() {
   r = await O("POST", { azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: MOZ, grandezza: "euro", importo: null });
   ok(r.status === 200 && !r.json.budget.prodotti.some(x => x.reparto === idForno), "togliendo il limite del prodotto sparisce");
 
+  /* --- ANTEPRIMA E «TUTTO L'ANNO» (03/11): lo stesso conto del blocco, mostrato PRIMA del clic; un limite per 12 mesi in una volta --- */
+  r = await O("GET");
+  ok(Array.isArray(r.json.budget.anteprima), "lo stato porta l'anteprima di «Prepara l'ordine» per ogni fornitore in lista");
+  const an0 = r.json.budget.anteprima.find(a => a.fornitore === "CASEIFICIO SRL");
+  const inLista = r.json.lista.filter(l => l.fornitore === "CASEIFICIO SRL");
+  if (inLista.length) ok(an0 && an0.ids.length === inLista.length && an0.valore >= 0 && Array.isArray(an0.sforo), "...con le righe, il valore e l'elenco degli sforamenti");
+  /* l'anteprima e il blocco non possono dire cose diverse: una lista che sfora (600 + 600 su 1.000 alla pizzeria) e una che non sfora */
+  await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mese: meseOra, importo: 1000 });
+  await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 200 });
+  r = await O("GET");
+  const anS = r.json.budget.anteprima.find(a => a.fornitore === "CASEIFICIO SRL");
+  ok(anS && anS.sforo.length >= 1 && anS.valore > 0, "anteprima: 200 kg di mozzarella sforano il limite e valgono " + (anS && anS.valore) + " €");
+  const xS = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(xS.status === 409 && xS.json.sforo.length === anS.sforo.length && xS.json.sforo[0].oltre === anS.sforo[0].oltre, "...e «Prepara l'ordine» dice la stessa cosa: 409, stesso sforamento, stessa cifra");
+  /* un centro nuovo, senza ordini nel mese: un limite di 1.000 € e 1 kg (6 €) non sfora, ne' per l'anteprima ne' per il blocco */
+  await O("POST", { azione: "riga-togli", id: (await O("GET")).json.lista.find(l => l.descrizione === "MOZZARELLA" && l.reparto === ID.Pizzeria).id });
+  await R("POST", { azione: "reparto", nome: "Sala" });
+  const idSala = (await R("GET")).json.reparti.find(x => x.nome === "Sala").id;
+  await O("POST", { azione: "budget-imposta", reparto: idSala, mese: meseOra, importo: 1000 });
+  await O("POST", { azione: "riga-aggiungi", reparto: idSala, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 1 });
+  r = await O("GET");
+  const anN = r.json.budget.anteprima.find(a => a.fornitore === "CASEIFICIO SRL");
+  ok(anN && anN.sforo.length === 0 && anN.valore === 6, "anteprima: 1 kg (6 €) su 1.000 di budget non sfora (" + JSON.stringify(anN && anN.sforo) + ")");
+  const xN = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(xN.status === 200, "...e «Prepara l'ordine» parte");
+  await O("POST", { azione: "budget-imposta", reparto: idSala, mese: meseOra, importo: null });
+  /* 12 mesi insieme */
+  const anno = meseOra.slice(0, 4), dodici = [];
+  for (let m = 1; m <= 12; m++) dodici.push({ mese: anno + "-" + String(m).padStart(2, "0"), importo: 5000 });
+  await errore({ azione: "budget-imposta", reparto: ID.Pizzeria, mesi: [] }, 400, "mesi: elenco vuoto");
+  await errore({ azione: "budget-imposta", reparto: ID.Pizzeria, mesi: dodici.concat([{ mese: (Number(anno) + 1) + "-01", importo: 1 }]) }, 400, "mesi: piu' di 12");
+  await errore({ azione: "budget-imposta", reparto: ID.Pizzeria, mesi: [{ mese: anno + "-01", importo: 1 }, { mese: anno + "-01", importo: 2 }] }, 400, "mesi: lo stesso mese due volte");
+  await errore({ azione: "budget-imposta", reparto: ID.Pizzeria, mesi: [{ mese: anno + "-01", importo: -1 }] }, 400, "mesi: importo negativo");
+  const nAud = (await audit()).length;
+  r = await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mesi: dodici });
+  ok(r.status === 200 && r.json.budget.righe.filter(x => x[0] === ID.Pizzeria && x[1].startsWith(anno)).length === 12, "«tutto l'anno»: 12 limiti da 5.000 € in una sola richiesta");
+  ok((await audit()).length >= nAud + 12, "...e ognuno lascia la sua riga nel registro");
+  const nAud2 = (await audit()).length;
+  await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mesi: dodici });
+  ok((await audit()).length === nAud2, "riscrivere gli stessi 12 limiti non sporca il registro");
+  A.accesso = async (req, cfg, perm) => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: { reparti: true } } });
+  r = await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mesi: dodici.map(x => ({ mese: x.mese, importo: 1 })) });
+  ok(r.status === 403, "un livello 2 non scrive 12 mesi");
+  A.accesso = vecchioB;
+  await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mesi: dodici.map(x => ({ mese: x.mese, importo: null })) });
+  r = await O("GET");
+  ok(!r.json.budget.righe.some(x => x[0] === ID.Pizzeria), "e si tolgono tutti insieme con importo null");
+
   /* --- altro tenant e permessi --- */
   await pg.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, quantita) SELECT 'altro', id, 'SEGRETO', 'F', 1 FROM reparto WHERE tenant_id='meduza' LIMIT 1").catch(() => {});
   ok(!(await O("GET")).json.lista.some(l => l.descrizione === "SEGRETO"), "la lista di un altro locale non si vede");
@@ -814,7 +862,8 @@ async function provaBudget() {
         }
       }
       return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: [], lista: [{ id: 1, reparto: 1, descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", unita: "CT", quantita: 60, nota: "" }], ordini: [],
-        budget: { mese, righe: [[1, mese, 1000]], centri: [{ reparto: 1, nome: "Pizzeria", budget: 1000, ordinato: 600, senza_prezzo: 0 }, { reparto: 2, nome: "Cucina", budget: null, ordinato: 0, senza_prezzo: 0 }],
+        budget: { mese, righe: [[1, mese, 1000]], centri: [{ reparto: 1, nome: "Pizzeria", budget: 1000, ordinato: 600, senza_prezzo: 0, in_lista: 600, lista_senza_prezzo: 0 }, { reparto: 2, nome: "Cucina", budget: null, ordinato: 0, senza_prezzo: 0, in_lista: 0, lista_senza_prezzo: 0 }],
+          anteprima: [{ fornitore: "ROSSI SRL", ids: [1], valore: 600, senza_prezzo: 0, sforo: [{ reparto: 1, nome: "Pizzeria", prodotto: null, um: "EUR", budget: 1000, gia: 600, nuovo: 600, totale: 1200, oltre: 200 }] }],
           prodotti: [{ reparto: 1, voce: "p|ROSSI|POMODORO PELATO|CT", descrizione: "POMODORO PELATO", forn: "ROSSI", um: "CT", budget: 80, ordinato: 70 }], voci: [[1, mese, "p|ROSSI|POMODORO PELATO|CT", 80]] } };
     }));
   const { w, errori } = X, D = w.document;
@@ -841,6 +890,32 @@ async function provaBudget() {
   const mandati = posts.slice(prima).filter(p => p.azione === "ordine-crea");
   ok(mandati.length === 2 && !mandati[0].forza && mandati[1].forza === true, "oltre il budget: il primo tentativo non forza, dopo la conferma del livello 1 riparte con forza");
   ok(chiesto && /Budget superato/.test(chiesto) && /Forzare/.test(chiesto), "...e la conferma dice di quanto si e' sforato");
+  /* --- FLUSSO (03/11): la fascia sempre visibile, l'anteprima sulla riga del fornitore, «tutto l'anno», Invio per salvare --- */
+  const fascia = $(".or-fb");
+  ok(!!fascia && /Pizzeria/.test(txt(fascia)) && /oltre di 200 €/.test(txt(fascia)), "in cima alla pagina c'e' la fascia del budget e tiene conto anche della lista: 600 ordinati + 600 in lista su 1.000 = oltre di 200 € (" + txt(fascia).slice(0, 120) + ")");
+  ok(!/Cucina/.test(txt(fascia)), "...e nomina solo i centri che hanno un limite");
+  ok(/oltre di/.test(txt($("[data-or-a='ordine-crea']").closest(".or-pre-r"))) && /Oltre il budget|oltre il budget/.test(txt($("[data-or-a='ordine-crea']"))), "la riga del fornitore avvisa PRIMA del clic che l'ordine sfora, e il pulsante lo dice");
+  ok(/Vale circa/.test(txt($(".or-an"))), "...e dice quanto vale l'ordine");
+  $(".or-fb-p").click(); await attendi(30);
+  ok($("[data-or-k='budget']").open === true, "un clic sulla fascia apre il dettaglio del budget");
+  $("[data-or-a='budget-apri'][data-id='2']").click(); await attendi(30);
+  const bi = $("#or-bud-i");
+  ok(!!bi && D.activeElement === bi, "«Imposta» apre il campo e ci mette il cursore");
+  bi.value = "3000"; bi.dispatchEvent(new w.Event("input", { bubbles: true }));
+  const pAnno = posts.length;
+  w.confirm = () => true;
+  $("[data-or-a='budget-anno']").click(); await attendi(60);
+  const pm = posts.slice(pAnno).find(p => p.azione === "budget-imposta" && p.mesi);
+  ok(pm && pm.reparto === 2 && pm.mesi.length === 12 && pm.mesi.every(m => m.importo === 3000) && new Set(pm.mesi.map(m => m.mese.slice(0, 4))).size === 1, "«Salva per tutto l'anno» manda 12 mesi da 3.000 € in una richiesta sola");
+  $("[data-or-a='budget-apri'][data-id='2']").click(); await attendi(30);
+  const bi2 = $("#or-bud-i"); bi2.value = "1500"; bi2.dispatchEvent(new w.Event("input", { bubbles: true }));
+  const pInv = posts.length;
+  bi2.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await attendi(60);
+  ok(posts.slice(pInv).some(p => p.azione === "budget-imposta" && p.reparto === 2 && p.importo === 1500), "Invio nel campo salva il limite (senza cercare il pulsante)");
+  $("[data-or-a='budget-apri'][data-id='2']").click(); await attendi(30);
+  $("#or-bud-i").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await attendi(30);
+  ok(!$("#or-bud-i"), "Esc chiude il campo senza salvare");
+
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
 }
 
