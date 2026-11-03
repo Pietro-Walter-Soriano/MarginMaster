@@ -338,16 +338,15 @@ function elencoRisultati() {
   const th = (k, lab) => "<th data-lab='" + lab + "'><button type='button' class='ft-th" + (o.k === k ? " on" : "") + "' data-fo-ord='" + k + "' title='Ordina per " + lab.toLowerCase() + "'>"
     + lab + (o.k === k ? (dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
   const parte = vis.slice(0, U.mostra);
-  return "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr>" + th("az", "Fornitore") + th("spesa", "Spesa") + "<th data-lab='% acquisti' title='Quanto pesa sugli acquisti totali del periodo'>% acquisti</th>" + th("righe", "Righe") + th("scheda", "Scheda") + "</tr></thead><tbody>"
+  return "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr>" + th("az", "Fornitore") + th("spesa", "Spesa") + "<th data-lab='% acquisti' title='Quanto pesa sugli acquisti totali del periodo'>% acquisti</th>" + "</tr></thead><tbody>"
     + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
-      + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='% acquisti'>" + (totAcq > 0 ? numIT(f.tot / totAcq * 100, 1) + "%" : "—") + "</td><td data-lab='Righe'>" + numIT(f.n, 0) + "</td>"
-      + "<td data-lab='Scheda'>" + (D.schede.has(f.k) ? "<span class='pill g'>compilata</span>" : "<span class='fl'>—</span>") + "</td></tr>").join("")
-    + (vis.length ? "" : "<tr><td colspan='5' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
+      + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='% acquisti'>" + (totAcq > 0 ? numIT(f.tot / totAcq * 100, 1) + "%" : "—") + "</td></tr>").join("")
+    + (vis.length ? "" : "<tr><td colspan='3' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
     + (vis.length > parte.length ? "<button type='button' class='btn pv-mini ft-altre' data-fo='altri'>Mostra altri " + numIT(Math.min(40, vis.length - parte.length), 0) + " (ne restano " + numIT(vis.length - parte.length, 0) + ")</button>" : "")
     + "</div>";
 }
 function schedaHtml(f) {
-  const sez = [["gruppi", "Acquisti per gruppo"], ["anagrafica", "Anagrafica e banca"], ["pagamento", "Pagamento"], ["documenti", "Documenti"], ["obiettivi", "Obiettivi"]];
+  const sez = [["gruppi", "Acquisti per gruppo"], ["anagrafica", "Anagrafica e banca"], ["pagamento", "Pagamento"], ["omaggi", "Omaggi"], ["documenti", "Documenti"], ["obiettivi", "Obiettivi"]];
   /* Una finestra sopra l'elenco, come la scheda prodotto (overlay `sa-ov` + pannello `sa-pan`): gli obiettivi con il raggiungimento stanno subito in cima */
   const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
   const ob = S.srv.dati.obiettivi.filter(o => o.chiave === f.k);
@@ -357,7 +356,7 @@ function schedaHtml(f) {
     + "<button type='button' class='btn pv-mini' data-fo='chiudi'>✕ Chiudi</button></div>"
     + obTop
     + "<div class='pv-chips' style='margin-bottom:12px'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
-    + ({ gruppi: gruppiHtml, anagrafica: anagraficaHtml, pagamento: pagamentoHtml, documenti: documentiHtml, obiettivi: obiettiviHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
+    + ({ gruppi: gruppiHtml, anagrafica: anagraficaHtml, pagamento: pagamentoHtml, omaggi: omaggiHtml, documenti: documentiHtml, obiettivi: obiettiviHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
 }
 
 /* ---- acquisti per gruppo: un albero che si apre un livello alla volta (categoria > sottocategoria > gruppo > prodotti) */
@@ -425,6 +424,48 @@ function pagamentoHtml(f) {
     + "<label class='ft-inl' style='margin-top:10px'><input type='checkbox' id='fo-pag_sempre'" + (s.pag_sempre ? " checked" : "") + (ok ? "" : " disabled") + "> vale sempre, anche dove la fattura ha già una scadenza</label>"
     + "<div style='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap'><button type='button' class='btn' data-fo='salva-pag'" + (ok && !S.ui.occupato ? "" : " disabled") + ">Salva e aggiorna le fatture</button>"
     + (s.pag_giorni != null ? "<button type='button' class='btn pv-mini' data-fo='applica'" + (S.ui.occupato ? " disabled" : "") + ">Applica alle fatture</button>" : "") + "</div>";
+}
+
+/* ---- omaggi: i prodotti in fattura a 0 € ----
+   Un omaggio e' una riga di merce con quantita' e totale zero. Il VALORE «regalato» e' una stima dichiarata: la quantita' per il prezzo
+   unitario che si e' pagato per lo STESSO prodotto (stesso fornitore, stessa unita'), quello della fattura piu' vicina nel tempo
+   (prima la piu' recente prima dell'omaggio, altrimenti la prima dopo). Dove il prodotto non e' mai stato pagato, il valore e' «n/d»
+   e non entra nel totale: niente prezzi inventati. */
+function omaggiDi(chiave, finestra) {
+  const prezzi = new Map();                        // «prodotto|unita» -> [{d, p}] in ordine di data
+  const lista = [];
+  for (const r of M.righeIn({ from: "2000-01-01", to: "2999-12-31" })) {
+    if (r.nc || !r.fornitore || chiaveForn(r.fornitore) !== chiave) continue;
+    const q = Number(r.qty) || 0, t = Number(r.totale) || 0, k = M.urChiave(r.descrizione || r.prodotto, r.fornitore) + "|" + M.umNorm(r.unita);
+    if (t > 0.004 && q > 0) { let a = prezzi.get(k); if (!a) prezzi.set(k, a = []); a.push({ d: r.data, p: t / q }); }
+    else if (Math.abs(t) < 0.005 && q > 0 && r.data >= finestra.from && r.data <= finestra.to) lista.push({ r, k, q });
+  }
+  const per = new Map();
+  for (const { r, k, q } of lista) {
+    const a = prezzi.get(k) || [];
+    let ref = null;
+    for (const x of a) { if (x.d <= r.data) ref = x; else { if (!ref) ref = x; break; } }
+    const nome = r.descrizione || r.prodotto || "(senza nome)", u = M.umNorm(r.unita), kk = nome + "|" + u;
+    let g = per.get(kk);
+    if (!g) per.set(kk, g = { nome, u, q: 0, val: 0, nVal: 0, n: 0, ultimo: "" });
+    g.q += q; g.n++;
+    if (r.data > g.ultimo) g.ultimo = r.data;
+    if (ref) { g.val += q * ref.p; g.nVal++; }
+  }
+  const voci = [...per.values()].sort((a, b) => b.val - a.val || b.q - a.q);
+  return { voci, val: voci.reduce((t, g) => t + g.val, 0), righe: lista.length, senza: voci.filter(g => g.nVal < g.n).length };
+}
+function omaggiHtml(f) {
+  const w = M.range(0), O = omaggiDi(f.k, { from: w.from, to: w.to });
+  const sd = "<div class='sd'>Prodotti in fattura a <b>0 €</b>, dal <b>" + esc(M.dIT(w.from)) + "</b> al <b>" + esc(M.dIT(w.to)) + "</b>. Il valore è una stima: quantità × prezzo che hai pagato per lo stesso prodotto dallo stesso fornitore.</div>";
+  if (!O.voci.length) return sd + "<div class='fl' style='margin:8px 0'>Nessun omaggio in questo periodo.</div>";
+  return sd + "<div class='ft-griglia' style='margin:8px 0'><div class='card' style='padding:10px 12px'><span class='lab'>Valore regalato</span><br><b style='font-size:20px'>" + eur2(O.val) + "</b></div>"
+    + "<div class='card' style='padding:10px 12px'><span class='lab'>Righe in omaggio</span><br><b style='font-size:20px'>" + numIT(O.righe, 0) + "</b> <span class='p sm'>su " + numIT(O.voci.length, 0) + (O.voci.length === 1 ? " prodotto" : " prodotti") + "</span></div></div>"
+    + "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Prodotto'>Prodotto</th><th data-lab='Quantità'>Quantità</th><th data-lab='Valore'>Valore</th><th data-lab='Ultimo'>Ultimo</th></tr></thead><tbody>"
+    + O.voci.map(g => "<tr><td data-lab='Prodotto'><b>" + esc(g.nome) + "</b></td><td data-lab='Quantità'>" + numIT(g.q, g.q < 10 ? 2 : 0) + " " + esc(g.u === M.UM_ND ? "" : String(g.u).toLowerCase()) + "</td>"
+      + "<td data-lab='Valore'>" + (g.nVal ? eur2(g.val) + (g.nVal < g.n ? " <span class='p sm' title='Una parte delle righe non ha un prezzo di confronto'>parziale</span>" : "") : "<span class='fl' title='Questo prodotto non è mai stato pagato: non si può valorizzare'>n/d</span>") + "</td>"
+      + "<td data-lab='Ultimo'>" + esc(M.dIT(g.ultimo)) + "</td></tr>").join("") + "</tbody></table></div>"
+    + (O.senza ? "<div class='sd sm' style='margin-top:6px'>" + numIT(O.senza, 0) + (O.senza === 1 ? " prodotto non ha" : " prodotti non hanno") + " un prezzo di confronto (o l’hanno solo in parte): il loro valore non è nel totale.</div>" : "");
 }
 
 /* ---- documenti */
@@ -584,5 +625,5 @@ function aggancia(root) {
   });
 }
 
-window.MEDUZA_FORNITORI = { carica, _aff: righeAff, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _chiave: chiaveForn };
+window.MEDUZA_FORNITORI = { carica, _aff: righeAff, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _omaggi: omaggiDi, _chiave: chiaveForn };
 })();

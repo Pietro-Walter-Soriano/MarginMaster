@@ -597,9 +597,13 @@ async function provaVista(DB) {
   const c = F.calcola(F.stato().ed);
   ok(txt($("#fc-k-netto")) === M.eur(7 / 1.1, 2) && txt($("#fc-k-molt")) === M.num(7 / c.unita, 2) && txt($("#fc-k-fc")) === M.pct(c.fc, 2),
     "prezzo 7: netto " + txt($("#fc-k-netto")) + ", moltiplicatore " + txt($("#fc-k-molt")) + ", food cost " + txt($("#fc-k-fc")));
-  ok(!/fc-[agm]\b/.test($("#fc-k-fc-c").className) && /benchmark non scelto/.test(txt($("#fc-k-fc-s")))
+  ok(!/prezzo vendita ÷ costo/.test(txt($("#fc-k-molt").parentElement)), "il riquadro Moltiplicatore non ha più la scritta «prezzo vendita ÷ costo»");
+  ok(!!$("#fc-k-ini .fc-info") && /Food cost iniziale: \d/.test($("#fc-k-ini .fc-info").title), "Food cost: il food cost iniziale sta in una «i» (" + ($("#fc-k-ini .fc-info") && $("#fc-k-ini .fc-info").title) + ")");
+  const mappa = (((w.MEDUZA_DATI || {}).merceologia || {}).macro || {}).mappa;
+  ok(F.indice().voci.length > 0 && F.indice().voci.every(x => ["FOOD", "BEVERAGE"].indexOf(M.famMacro(x.macro)) >= 0 || !mappa || !Object.keys(mappa).length), "nei prodotti trovati solo macro Food e Beverage (dove c'è la mappa delle macro)");
+  ok(!/fc-[agm]\b/.test($("#fc-k-fc-c").className) && !/benchmark non scelto|margine/.test(txt($("#fc-k-fc-s")))
     && !/30%|35%|obiettivo/.test(txt($("#fc-root"))),
-    "senza benchmark scelto: nessun colore e nessuna soglia inventata, e lo si dice");
+    "senza benchmark scelto: nessun colore, nessuna soglia inventata e nessuna frase di margine; il food cost iniziale sta nella «i»");
   ok(txt($("#fc-tot-l")).indexOf("120 g") === 0, "in fondo il peso lordo della ricetta (somma dei lordi: 110 + 5 + 5 g)");
   await attendi(1000);
   const ultimo = post()[post().length - 1].corpo;

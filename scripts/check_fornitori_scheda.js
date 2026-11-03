@@ -225,7 +225,7 @@ async function provaVista() {
   const imposta = async (id, v, ev) => { const e = D.getElementById(id); e.value = v; e.dispatchEvent(new w.Event(ev || "change", { bubbles: true })); await att(220); };
   ok(!D.querySelector("#fo-f-in") && !D.querySelector("#fo-f-ord") && !!D.querySelector("#fo-f-sch") && !!D.querySelector("#fo-f-min"), "D-211: via «Cerca in» e «Ordina»; restano scheda e spesa minima");
   const intest = () => [...D.querySelectorAll("#fo-el-r thead th")].map(t => t.textContent.replace(/[↑↓]/g, "").trim());
-  ok(intest().join() === "Fornitore,Spesa,% acquisti,Righe,Scheda", "colonne: Fornitore, Spesa, % acquisti, Righe, Scheda (" + intest().join() + ")");
+  ok(intest().join() === "Fornitore,Spesa,% acquisti", "colonne: Fornitore, Spesa, % acquisti (" + intest().join() + ")");
   const totAll = F._elenco().reduce((t, x) => t + x.tot, 0);
   const pcPrima = D.querySelector("#fo-el-r tbody tr td[data-lab='% acquisti']").textContent.replace(/\s|%/g, "").replace(",", ".");
   ok(Math.abs(parseFloat(pcPrima) - F._elenco()[0].tot / totAll * 100) < 0.06, "la % di acquisto e' la spesa sul totale degli acquisti del periodo (" + pcPrima + "%)");
@@ -379,6 +379,23 @@ async function provaVista() {
   const nuovi = stato.posts.slice(n0);
   ok(nuovi.length === 2 && nuovi[0].azione === "scheda" && nuovi[0].pag_giorni === 60 && nuovi[0].pag_fine_mese === true && nuovi[1].azione === "applica-scadenze", "«Salva e aggiorna le fatture»: prima la scheda (60 giorni fine mese), poi l'applicazione");
   ok(/2 fatture aggiornate/.test(D.querySelector("#fo-body").textContent), "...e dice quante fatture ha aggiornato");
+
+  /* omaggi: una riga di merce a 0 € di questo fornitore si legge come omaggio, valorizzata al prezzo pagato per lo stesso prodotto */
+  const FF = w.MEDUZA_FORNITORI, Mx = w.MEDUZA, kF = S_FORN();
+  function S_FORN() { return w.MEDUZA_FORNITORI._stato.ui.forn; }
+  const finestra = { from: Mx.range(0).from, to: Mx.range(0).to };
+  const proprie = Mx.righeIn({ from: "2000-01-01", to: "2999-12-31" }).filter(r => r.fornitore && FF._chiave(r.fornitore) === kF && r.qty > 0 && r.totale > 0 && r.data >= finestra.from && r.data <= finestra.to);
+  const campione = proprie[proprie.length - 1];
+  if (campione) {
+    const tot0 = campione.totale;
+    const prima = FF._omaggi(kF, finestra);
+    campione.totale = 0;
+    const dopo = FF._omaggi(kF, finestra);
+    ok(dopo.righe === prima.righe + 1 && dopo.voci.some(g => g.q >= campione.qty - 1e-9), "omaggi: una riga a 0 € con quantità compare fra gli omaggi");
+    campione.totale = tot0;
+  } else ok(true, "omaggi: nessuna riga di prova nel periodo (salto)");
+  D.querySelector("[data-fo-sez='omaggi']").click(); await att(30);
+  ok(/Omaggi|omaggio|Valore regalato/.test(D.querySelector("#fo-scheda").textContent), "omaggi: la sezione si apre e dice cosa mostra");
 
   /* documenti */
   D.querySelector("[data-fo-sez='documenti']").click(); await att(30);

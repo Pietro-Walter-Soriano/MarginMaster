@@ -151,7 +151,7 @@ const resaTxt = (n, um) => { const r = RESE.find(x => x[0] === um) || RESE[0]; r
    dell'ultima fattura per unita'. Le merci che si mettono in un piatto: cibo, bevande, materiali
    (il cartone della pizza da asporto) e cio' che non e' ancora classificato. Si rifa' entrando nella
    sezione: un'unita' o un peso scelti a mano in Articoli (D-093, D-114) cambiano le righe. */
-const MACRO_OK = { has: m => m === M.MACRO_NC || ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI"].indexOf(M.famMacro(m)) >= 0 };
+const MACRO_OK = { has: m => ["FOOD", "BEVERAGE"].indexOf(M.famMacro(m)) >= 0 };
 /* senza la mappa delle macro nel payload (la demo sintetica) ogni categoria cadrebbe in «forniture
    generali»: li' non si filtra */
 const HA_MACRO = !!(D.merceologia && D.merceologia.macro && D.merceologia.macro.mappa
@@ -1275,8 +1275,8 @@ function htmlEditor() {
     + "<div class='card fc-k'><div class='lab'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
     + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div></div>"
     + "<div class='card fc-k'><div class='lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div></div>"
-    + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div><div class='s'>prezzo vendita ÷ costo</div></div>"
-    + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost</div><div class='v' id='fc-k-fc'>—</div><div class='s' id='fc-k-fc-s'></div></div>"
+    + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div></div>"
+    + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost <span id='fc-k-ini'></span></div><div class='v' id='fc-k-fc'>—</div><div class='s' id='fc-k-fc-s'></div></div>"
     + "</div>"
 
     + "<div class='card fc-blocco'><h3>Ingredienti</h3>"
@@ -1427,9 +1427,18 @@ function dipingiCalcoli() {
   const b = benchmark(), bT = b == null ? "" : M.pct(b, 2);
   set("fc-k-fc-s", c.fc == null
     ? "scrivi il prezzo di vendita" + (b != null && c.unita > 0 ? " · per stare nel benchmark (" + bT + ") almeno " + eur2(prezzoPer(c, b)) : "")
-    : b == null ? "margine " + eur2(c.margine) + " " + perU + " · benchmark non scelto (si sceglie nell'elenco)"
+    : b == null ? ""
     : r2(c.fc) > b ? distanza(c.fc, b) + " (" + bT + "): per tornarci il prezzo dovrebbe essere almeno " + eur2(prezzoPer(c, b))
     : distanza(c.fc, b) + " (" + bT + ") · margine " + eur2(c.margine) + " " + perU);
+  /* il food cost di partenza: il costo della ricetta al giorno della creazione, dentro una «i» */
+  const ini = (() => {
+    const per = ed.righe.length ? periodoStorico(ed) : null;
+    const c0 = per ? calcola(ed, null, per.da) : null;
+    if (!c0 || c0.unita == null) return "";
+    return "<span class='fc-info' tabindex='0' role='img' aria-label='Food cost iniziale' title='Food cost iniziale: " + esc(eur2(c0.unita))
+      + (c0.fc != null ? " (" + esc(M.pct(c0.fc, 2)) + ")" : "") + " per " + (ed.resa_um === "PORZ" ? "porzione" : esc(umTxt(ed.resa_um))) + ", al giorno della creazione'>ⓘ</span>";
+  })();
+  set("fc-k-ini", ini);
   const k = el("fc-k-fc-c");
   const fa = fascia(c.fc, b);
   if (k) k.className = "card fc-k fc-k-fc" + (fa ? " fc-" + fa : "");
