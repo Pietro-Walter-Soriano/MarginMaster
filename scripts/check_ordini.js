@@ -979,6 +979,20 @@ async function provaBudget() {
   ok(/POMODORO PELATO/.test(txt(bud)) && /limite 80/.test(txt(bud)) && /ordinato 70/.test(txt(bud)) && /ct/.test(txt(bud)), "il limite per prodotto (80 ct, ordinato 70) e' sotto il centro");
   ok(/Proposta/.test(txt(bud)), "ogni centro porta la sua «Proposta» dall'anno prima, o dice perche' non c'e'");
   ok($$("select[data-or-bmese] option").length >= 15 && $("select[data-or-bmese]").value === mese, "il mese si sceglie (anche in avanti) e parte dal corrente");
+  /* la ⓘ del budget: la regola della proposta, scritta come la calcola il codice */
+  {
+    const bi = $("[data-or-a='info'][data-k='bud']");
+    ok(!!bi, "il Budget ha la sua ⓘ nel titolo");
+    const apertoPrima = $("[data-or-k='budget']").open;
+    bi.click(); await attendi(30);
+    const tb = txt($(".or-info"));
+    ok(/Come si calcola il budget degli ordini/.test(tb) && /ultimo prezzo di fattura/.test(tb) && /creato/.test(tb), "la ⓘ del budget spiega cosa conta come speso (ordini a ultimo prezzo, mese di creazione)");
+    ok(/stesso mese dell'anno prima/.test(tb) && /mese precedente/.test(tb) && /×0,5 e ×2/.test(tb) && /321,08/.test(tb), "...la regola della proposta: spesa dell'anno prima × vendite del mese precedente, fra ×0,5 e ×2, con l'esempio");
+    ok(/non si sceglie/.test(tb) && /mai fatturato/.test(tb) && /livello 1/.test(tb) && /non si blocca mai/.test(tb), "...e i limiti: il mese di riferimento non si sceglie, prodotto mai fatturato, forzatura del livello 1, nessun limite = nessun blocco");
+    ok($("[data-or-k='budget']").open === true && $("[data-or-k='budget']").contains($(".or-info")), "...e il riquadro sta dentro il Budget, aperto, senza chiuderlo col clic");
+    $("[data-or-a='info'][data-k='bud']").click(); await attendi(30);
+    ok(!$(".or-info"), "richiuso con un secondo clic");
+  }
   /* prepara l'ordine oltre il limite: il server dice 409, il livello 1 conferma e riparte con forza */
   rifiuta = true;
   let chiesto = null;
@@ -1170,6 +1184,19 @@ async function provaArrivoEArchivio() {
   ok(righe.length === 2 && /POMODORO PELATO/.test(txt(righe[0])) && /15/.test(txt(righe[0])) && /OLIO/.test(txt(righe[1])), "ordinato contro arrivato: pelato 15 (10 + 5 dei due centri) e olio 8");
   ok(/Pizzeria 10/.test(txt(righe[0])) && /Cucina 5/.test(txt(righe[0])), "...con chi l'ha chiesto, per centro");
   ok($("[data-or-a='arr-conferma']").disabled, "senza nessuna spunta «Conferma l'arrivo» e' spento");
+  /* LE «i» CHE SPIEGANO LE REGOLE (03/11): budget (con la proposta dalle vendite) e cosa succede a ordine concluso */
+  {
+    const ib = k => $("[data-or-a='info'][data-k='" + k + "']");
+    ok(!!ib("arr") && !$(".or-info"), "«In arrivo» ha la ⓘ, e di partenza il riquadro e' chiuso");
+    ib("arr").click(); await attendi(30);
+    const ia = txt($(".or-info"));
+    ok(/Cosa succede quando un ordine è arrivato/.test(ia), "la ⓘ di «In arrivo» si apre e ha un titolo");
+    ok(/Archivio/.test(ia) && /continua a contare/.test(ia) && /Centri di costo/.test(ia) && /fatture/.test(ia) && /data di oggi/.test(ia),
+      "...e dice: va in archivio, il budget continua a contarlo, i Centri seguono le fatture, la consegna e' di oggi");
+    ok($(".or-info").getAttribute("role") === "note" && ib("arr").getAttribute("aria-expanded") === "true", "...ed e' accessibile (aria-expanded vero)");
+    ib("arr").click(); await attendi(30);
+    ok(!$(".or-info") && ib("arr").getAttribute("aria-expanded") === "false", "un secondo clic la richiude");
+  }
   /* spunto il pelato */
   $("input[data-or-sp]").click(); await attendi(40);
   ok($("input[data-or-sp]").checked, "la spunta «arrivato tutto» si segna");

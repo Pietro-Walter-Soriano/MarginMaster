@@ -64,7 +64,7 @@ function unitaSelect(attrs, scelta, vuota) {
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
   ui: { msg: null, occupato: false, aggiungendo: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
-    aperti: new Set(), arrParte: null, cons: null, contatto: null, testo: new Map(), budget: null, meseBud: null, arr: new Map(), arch: { q: "", stato: "", dal: "", al: "", pagina: 1, dati: null, caricando: false, errore: "" } },
+    aperti: new Set(), info: new Set(), arrParte: null, cons: null, contatto: null, testo: new Map(), budget: null, meseBud: null, arr: new Map(), arch: { q: "", stato: "", dal: "", al: "", pagina: 1, dati: null, caricando: false, errore: "" } },
 };
 let _prodotti = null, _prodottiVer = "";
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
@@ -383,7 +383,7 @@ function budgetHtml(d) {
       + "<div class='or-bud-a'>" + mod + "</div>"
       + "<div class='or-bud-x'>" + (livello1() || lim == null ? pTxt : "") + voci + nuovoP + "</div></div>";
   }).join("");
-  return "<details class='card' data-or-k='budget' style='margin-top:20px'" + (U.aperti.has("budget") || ed ? " open" : "") + "><summary><b>Budget degli ordini</b> <span class='fl'>" + esc(meseTxt(mese)) + "</span></summary>"
+  return "<details class='card' data-or-k='budget' style='margin-top:20px'" + (U.aperti.has("budget") || ed ? " open" : "") + "><summary><b>Budget degli ordini</b> <span class='fl'>" + esc(meseTxt(mese)) + "</span>" + infoBtn("bud") + "</summary>" + infoBox("bud")
     + "<div class='sd' style='margin:6px 0 8px'>Quanto ogni centro, e ogni prodotto, può ordinare nel mese. Il conto è sugli <b>ordini</b>, a ultimo prezzo di fattura (le fatture arrivano dopo). "
     + "Oltre il limite l’ordine <b>non parte</b>; solo il livello 1 può forzarlo o cambiare i budget. Un prodotto mai fatturato non ha prezzo e non entra nel conto in euro. Senza un limite scritto non si blocca niente. "
     + "La <b>proposta</b> è la spesa fatturata dello stesso mese dell’anno prima, corretta da quanto sono cambiate le vendite: la vedi, la cambi, la salvi tu.</div>"
@@ -463,6 +463,35 @@ function anteprimaDi(d, righe) {
   const ids = new Set(righe.map(l => l.id));
   return A.find(a => a.ids.some(i => ids.has(i))) || null;
 }
+/* LE «i» CHE SPIEGANO LE REGOLE (03/11): un bottone ⓘ apre un riquadro con il calcolo, scritto come lo fa il codice. Un bottone e non un suggerimento al passaggio
+   del mouse, perche' sul telefono il passaggio non c'e'. Il testo e' qui, in un posto solo, accanto alle funzioni che descrive. */
+const INFO = {
+  bud: ["Come si calcola il budget degli ordini",
+    ["<b>Cosa conta come speso.</b> Gli <b>ordini</b>, non le fatture (arrivano settimane dopo). Ogni riga d'ordine vale quantità × <b>ultimo prezzo di fattura</b> di quel prodotto (stesso fornitore, stessa unità). "
+      + "Il mese è quello in cui l'ordine è stato <b>creato</b>. La fascia in cima e l'avviso sulla riga del fornitore contano anche ciò che è già nella lista della spesa.",
+     "<b>Prodotto mai fatturato.</b> Non ha un prezzo: nel limite in euro vale 0 € e viene segnalato come «riga senza prezzo». Nel limite in kg/pz/litri conta invece la quantità.",
+     "<b>Proposta «stesso mese dell'anno prima».</b> È la spesa <b>fatturata</b> di quel centro nello stesso mese dell'anno prima (la sua quota, con la divisione dei prodotti fra i centri che usi già in Centri di costo), "
+      + "<b>moltiplicata per l'andamento delle vendite</b>: vendite (imponibile) del mese <b>precedente</b> a quello scelto ÷ vendite dello stesso mese un anno prima. Il rapporto è tenuto fra ×0,5 e ×2.",
+     "<b>Esempio.</b> Entrecote dell'anno prima 600 €, metà alla braceria = 300 €; vendite +7% → 300 × 1,07 = <b>321,08 €</b>.",
+     "<b>Quando non c'è correzione.</b> Se le vendite mancano, o un mese è a zero, la proposta è la sola spesa dell'anno prima e lo dice. Se l'anno prima non ci sono fatture, la proposta non c'è: non si inventa un numero.",
+     "<b>Il mese di riferimento non si sceglie.</b> Si sceglie il mese del <b>limite</b> (anche futuro, per fissare l'anno); per le vendite si guarda sempre il solo mese prima, come hai chiesto. La proposta è solo un suggerimento: scrivi tu l'importo.",
+     "<b>Blocco.</b> Oltre il limite del centro, o del singolo prodotto, «Prepara l'ordine» si ferma e dice di quanto. Solo il livello 1 può forzarlo, dopo una conferma: resta scritto sull'ordine e nel registro modifiche. Un centro o un prodotto senza limite scritto non si blocca mai."]],
+  arr: ["Cosa succede quando un ordine è arrivato",
+    ["<b>Ordine completo</b> (ogni prodotto arrivato) o <b>chiuso con mancanze</b>: esce dalla pagina di lavoro e va nell'<b>Archivio</b>, in fondo alla pagina. Da lì si apre per rivedere cosa è arrivato; un ordine chiuso con mancanze si può riaprire.",
+     "<b>Lista della spesa.</b> Era già pulita: «Prepara l'ordine» sposta le righe di quel fornitore dalla lista all'ordine. Alla conclusione non c'è altro da azzerare.",
+     "<b>Budget.</b> L'ordine concluso <b>continua a contare</b> nel budget del mese. Se contasse solo finché è aperto, ogni arrivo libererebbe di nuovo il limite e il blocco non servirebbe a niente.",
+     "<b>Pagina Centri di costo.</b> Non cambia alla conclusione: calcola la spesa dalle <b>fatture</b>. Le consegne le servono solo per dividere la spesa fra i centri (è il segnale più forte). Per questo i prezzi e la spesa per centro si aggiornano quando arriva la fattura, non quando arriva la merce.",
+     "<b>Conferma l'arrivo.</b> Registra <b>una consegna con la data di oggi</b>. «Arrivato tutto» vale quanto ancora manca di quel prodotto; «in parte…» una quantità per centro. Per DDT, una data diversa o merce non ordinata si usa «Registra la consegna» dentro l'ordine."]],
+};
+function infoBtn(k) {
+  const on = S.ui.info.has(k);
+  return " <button type='button' class='or-ib" + (on ? " on" : "") + "' data-or-a='info' data-k='" + k + "' aria-expanded='" + (on ? "true" : "false") + "' aria-label='Come funziona: " + escA(INFO[k][0]) + "' title='Come funziona'>ⓘ</button>";
+}
+function infoBox(k) {
+  if (!S.ui.info.has(k)) return "";
+  return "<div class='or-info' role='note'><b>" + esc(INFO[k][0]) + "</b>" + INFO[k][1].map(t => "<p>" + t + "</p>").join("") + "</div>";
+}
+
 /* ---- IN ARRIVO (03/11): cosa e' arrivato contro quanto era stato ordinato, ordine per ordine, con una spunta per prodotto.
    Una spunta = «e' arrivato tutto quello che avevo ordinato»; «in parte…» apre la quantita'. «Conferma l'arrivo» registra UNA consegna con le spunte e,
    se l'ordine e' completo, lo manda in archivio: la pagina di lavoro riparte pulita. Chi non puo' registrare consegne la vede in sola lettura. */
@@ -470,9 +499,9 @@ const spunta = (id, rid) => S.ui.arr.get(id) && S.ui.arr.get(id).get(rid);
 function inArrivoHtml(d) {
   const aperti = d.ordini.filter(o => o.stato === "aperto" || o.stato === "parziale");
   const puo = puoConsegnare();
-  if (!aperti.length) return "<div class='card or-arr or-arr-v'><b>📦 In arrivo</b> <span class='fl'>nessun ordine da ricevere</span></div>";
-  return "<div class='card or-arr'><div class='or-arr-t'><b>📦 In arrivo</b> <span class='fl'>" + aperti.length + (aperti.length === 1 ? " ordine da ricevere" : " ordini da ricevere")
-    + " · ordinato contro arrivato" + (puo ? " · spunta quello che è arrivato" : "") + "</span></div>"
+  if (!aperti.length) return "<div class='card or-arr or-arr-v'><b>📦 In arrivo</b> <span class='fl'>nessun ordine da ricevere</span>" + infoBtn("arr") + infoBox("arr") + "</div>";
+  return "<div class='card or-arr'><div class='or-arr-t'><b>📦 In arrivo</b>" + infoBtn("arr") + " <span class='fl'>" + aperti.length + (aperti.length === 1 ? " ordine da ricevere" : " ordini da ricevere")
+    + " · ordinato contro arrivato" + (puo ? " · spunta quello che è arrivato" : "") + "</span></div>" + infoBox("arr")
     + aperti.map(o => arrivoOrdineHtml(d, o, puo)).join("") + "</div>";
 }
 function arrivoOrdineHtml(d, o, puo) {
@@ -820,6 +849,11 @@ function azione(a, b) {
   if (a === "ricarica") return carica(true);
   if (a === "vai-centri") { if (window.MEDUZA_NAV) window.MEDUZA_NAV("reparti"); return; }
   if (!d) return;
+  if (a === "info") {
+    const k = b.dataset.k;
+    if (U.info.has(k)) U.info.delete(k); else { U.info.add(k); if (k === "bud") U.aperti.add("budget"); }
+    return dipingi();
+  }
   const id = b.dataset.id ? Number(b.dataset.id) : null;
   U.msg = null;
   if (a === "sugg") { U.sugg = !U.sugg; return dipingi(); }
