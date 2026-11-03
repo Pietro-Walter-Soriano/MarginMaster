@@ -65,6 +65,17 @@ const CATALOGO = [
       + "gli ordini ai fornitori, le consegne e le previsioni. Chi ha questo permesso può anche modificare. "
       + "Richiede i totali per categoria: mostra spesa sommata per categoria.",
     dipende: "totali_categorie" },
+  /* D-217 (Walter, 03/11): «un operatore puo' avere accesso a ordina e/o consegna, a scelta». Due permessi PIU' STRETTI di «reparti»: chi ha
+     «Centri di costo e ordini — tutto» li ha entrambi (la dipendenza e' in `effettivi`), quindi nessun utente di oggi perde niente. Chi ha solo
+     uno dei due vede la pagina Ordini e consegne (e i centri in sola lettura, che gli servono) ma non la spesa, i budget e le divisioni dei Centri. */
+  { id: "ordini_crea", nome: "Ordini — creare",
+    desc: "Compilare la lista della spesa dei centri, preparare gli ordini ai fornitori e segnarli inviati, tenere i numeri WhatsApp. "
+      + "Non registra le consegne. Chi ha «Centri di costo e ordini — tutto» ce l'ha già.",
+    dipende: null },
+  { id: "ordini_consegna", nome: "Consegne — registrare",
+    desc: "Registrare la merce arrivata di un ordine (per centro) e correggere o togliere una consegna. Vede la pagina Ordini e consegne in sola lettura; "
+      + "non crea ordini né liste. Chi ha «Centri di costo e ordini — tutto» ce l'ha già.",
+    dipende: null },
   { id: "tracciabilita", nome: "Tracciabilità — vedere",
     desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",
     dipende: null },
@@ -95,11 +106,13 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+/* «reparti» (tutto) implica i due permessi degli ordini: si applica DOPO le dipendenze, sul valore effettivo */
+const IMPLICATI_DA_REPARTI = ["ordini_crea", "ordini_consegna"];
 
 function tutti() {
   const o = {};
@@ -126,6 +139,7 @@ function effettivi(livello, salvati, personali) {
      Il catalogo elenca sempre la dipendenza prima di chi ne dipende, quindi `out` e' gia' calcolato. */
   const out = {};
   for (const p of CATALOGO) out[p.id] = grezzo[p.id] && (!p.dipende || out[p.dipende] === true);
+  for (const id of IMPLICATI_DA_REPARTI) if (out.reparti === true) out[id] = true;
   out.accessi = false;
   return out;
 }

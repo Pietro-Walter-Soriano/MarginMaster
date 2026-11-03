@@ -63,7 +63,7 @@ function unitaSelect(attrs, scelta, vuota) {
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
-  ui: { msg: null, occupato: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
+  ui: { msg: null, occupato: false, aggiungendo: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
     aperti: new Set(), cons: null, contatto: null, testo: new Map(), budget: null, meseBud: null },
 };
 let _prodotti = null, _prodottiVer = "";
@@ -106,6 +106,9 @@ function posta(corpo) {
   });
 }
 const rep = id => { const l = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.tutti().find(r => r.id === id); return l || { id, nome: "centro " + id, emoji: "", colore: 0, attivo: false }; };
+/* D-217: cosa puo' fare chi guarda la pagina. «reparti» (tutto) fa tutto; altrimenti ordinare e consegnare sono due cose separate. */
+const puoOrdinare = () => !!(M.puo("reparti") || M.puo("ordini_crea"));
+const puoConsegnare = () => !!(M.puo("reparti") || M.puo("ordini_consegna"));
 const centri = () => (window.MEDUZA_REPARTI ? window.MEDUZA_REPARTI.centri() : []);
 const nomeRep = r => (r.emoji ? r.emoji + " " : "") + r.nome;
 const dotRep = r => "<i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>";
@@ -281,7 +284,30 @@ function corpo() {
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
   if (!window.MEDUZA_REPARTI || !window.MEDUZA_REPARTI.schemaOk() || !centri().length)
     return "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
-  return msgHtml() + fasciaBudgetHtml(d) + listaHtml(d) + budgetHtml(d) + ordiniHtml(d) + scostamentiHtml() + contattiHtml(d);
+  const solo = !puoOrdinare();           // D-217: solo «Consegne»: gli ordini e il modulo, la lista in sola lettura, niente che si possa cambiare
+  return msgHtml() + avvisoRuoloHtml()
+    + (solo ? listaSolaLetturaHtml(d) : fasciaBudgetHtml(d) + listaHtml(d) + budgetHtml(d))
+    + ordiniHtml(d) + scostamentiHtml() + (solo ? "" : contattiHtml(d));
+}
+
+/* Una riga, in cima, che dice con quale permesso si sta lavorando: chi ha solo una delle due metà non deve chiedersi perche' mancano dei pulsanti. */
+function avvisoRuoloHtml() {
+  if (puoOrdinare() && puoConsegnare()) return "";
+  return "<div class='or-ruolo sd'>" + (puoOrdinare()
+    ? "Puoi <b>creare gli ordini</b> ma non registrare le consegne: quelle le fa chi ha il permesso «Consegne — registrare»."
+    : "Puoi <b>registrare le consegne</b> ma non creare gli ordini: la lista della spesa e i budget li gestisce chi ha il permesso «Ordini — creare».") + "</div>";
+}
+/* La lista della spesa di ogni centro, senza i controlli per cambiarla: serve a chi riceve la merce per sapere cosa e' in arrivo. */
+function listaSolaLetturaHtml(d) {
+  const att = centri();
+  if (!d.lista.length) return "";
+  return "<div class='card or-agg'><b>Lista della spesa</b> <span class='fl'>sola lettura</span></div>"
+    + "<div class='or-cols'>" + att.map(r => {
+      const rr = d.lista.filter(l => l.reparto === r.id);
+      return "<div class='card or-col' style='--rp:var(--rp-" + r.colore + ")'><div class='or-col-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='fl'>" + rr.length + (rr.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
+        + (rr.length ? rr.map(l => "<div class='or-riga'><div class='or-r-d'><b>" + esc(l.descrizione) + "</b><div class='sm fl'>" + esc(l.fornitore) + "</div></div><div class='or-q'><b>" + esc(itn(l.quantita)) + "</b> <span class='sm fl'>" + esc(l.unita || "") + "</span></div></div>").join("")
+          : "<div class='fl or-vuota'>Lista vuota</div>") + "</div>";
+    }).join("") + "</div>";
 }
 
 /* ---- il budget degli ordini: un limite per centro e per mese (03/11). Si conta sugli ORDINI a ultimo prezzo di fattura, non sulle fatture
@@ -415,7 +441,7 @@ function listaHtml(d) {
     }).join("") + "</div>" : (!scelto && U.cerca.trim() ? "<div class='fl or-vuota'>Nessun prodotto comprato nell’ultimo anno con questo testo.</div>" : ""))
     + "<div class='or-agg-r'><label>Quantità<input type='text' inputmode='decimal' id='or-aq' value='" + escA(U.agg.q) + "' placeholder='es. 10' style='width:90px'></label>"
     + "<label>Unità" + unitaSelect("id='or-au'", U.agg.unita, "come in fattura") + "</label>"
-    + "<button type='button' class='btn' data-or-a='aggiungi' style='align-self:flex-end'" + (scelto ? "" : " disabled") + ">Aggiungi</button>"
+    + "<button type='button' class='btn' data-or-a='aggiungi' style='align-self:flex-end'" + (scelto && !U.aggiungendo ? "" : " disabled") + ">" + (U.aggiungendo ? "Aggiungo…" : "Aggiungi") + "</button>"
     + "<span class='fl' style='align-self:flex-end;padding-bottom:6px'>" + (scelto ? "Scrivi la quantità e premi Aggiungi; poi si cambia con − e +." : "Prima scegli il prodotto dall’elenco, poi la quantità.") + "</span></div>"
     + "<div class='or-agg-r'><button type='button' class='btn pv-mini' data-or-a='sugg'>" + (U.sugg ? "Nascondi i suggerimenti" : "💡 Cosa si compra di solito in questi giorni") + "</button></div>"
     + (sug ? suggeritiHtml(sug) : "") + "</div>"
@@ -448,7 +474,7 @@ function ordiniHtml(d) {
   const daFare = [...perForn.values()].sort((a, b) => a.f.localeCompare(b.f, "it"));
   const ap = d.ordini.filter(o => o.stato === "aperto" || o.stato === "parziale"), chiusi = d.ordini.filter(o => o.stato === "consegnato" || o.stato === "chiuso");
   return "<div class='sh' style='margin-top:20px'>Ordini</div>"
-    + (daFare.length ? "<div class='card or-pre'><b>Pronti da ordinare</b> <span class='fl'>una riga per fornitore, con le liste di tutti i centri</span>"
+    + (puoOrdinare() && daFare.length ? "<div class='card or-pre'><b>Pronti da ordinare</b> <span class='fl'>una riga per fornitore, con le liste di tutti i centri</span>"
       + daFare.map(x => {
         const tot = RC.sommaPerProdotto(x.righe), c = d.contatti.get(chiaveForn(x.f));
         const centriN = new Set(x.righe.map(r => r.reparto)).size;
@@ -462,7 +488,7 @@ function ordiniHtml(d) {
           + (sfora ? " title='Supera il budget: " + (livello1() ? "puoi forzarlo dopo una conferma" : "solo il livello 1 può forzarlo") + "'" : "") + ">"
           + (sfora ? (livello1() ? "Prepara (oltre il budget)…" : "Oltre il budget") : "Prepara l’ordine") + "</button></div>";
       }).join("") + "</div>"
-      : "<div class='fl or-vuota'>Nessuna lista da ordinare: aggiungi prodotti ai centri.</div>")
+      : (puoOrdinare() ? "<div class='fl or-vuota'>Nessuna lista da ordinare: aggiungi prodotti ai centri.</div>" : ""))
     + (ap.length ? ap.map(o => ordineHtml(d, o)).join("") : "")
     + (chiusi.length ? "<details class='card' data-or-k='chiusi'" + (S.ui.aperti.has("chiusi") ? " open" : "") + "><summary><b>Ordini conclusi</b> <span class='fl'>" + chiusi.length + "</span></summary>"
       + chiusi.map(o => ordineHtml(d, o)).join("") + "</details>" : "");
@@ -489,24 +515,24 @@ function ordineHtml(d, o) {
     + "</tbody></table>"
     + (ri.extra.length ? "<div class='sm' style='margin:6px 0'><b>Arrivato e non ordinato:</b> " + ri.extra.map(r => esc(r.descrizione) + " " + itn(r.quantita) + " (" + esc(rep(r.reparto).nome) + ")").join("; ") + "</div>" : "")
     /* il messaggio */
-    + "<div class='or-msg'><label>Messaggio al fornitore<textarea data-or-testo='" + o.id + "' rows='" + Math.min(12, (testoNow || "").split("\n").length + 1) + "'>" + esc(testoNow || "") + "</textarea></label>"
+    + (!puoOrdinare() ? "" : "<div class='or-msg'><label>Messaggio al fornitore<textarea data-or-testo='" + o.id + "' rows='" + Math.min(12, (testoNow || "").split("\n").length + 1) + "'>" + esc(testoNow || "") + "</textarea></label>"
     + "<div class='or-az'>"
     + (link ? "<a class='btn or-wa' href='" + escA(link) + "' target='_blank' rel='noopener noreferrer' data-or-a='wa-aperto' data-id='" + o.id + "'>Apri WhatsApp</a>"
       : "<button type='button' class='btn' data-or-a='contatto-apri' data-f='" + escA(o.fornitore) + "'>Inserisci il numero WhatsApp</button>")
     + "<button type='button' class='btn pv-mini' data-or-a='testo-rifai' data-id='" + o.id + "' title='Rifà il testo dalle righe dell’ordine'>Rifai il testo</button>"
     + "<button type='button' class='btn pv-mini' data-or-a='copia' data-id='" + o.id + "'>Copia testo</button>"
     + "<label class='or-inv'><input type='checkbox' data-or-inv='" + o.id + "'" + (o.inviato_il ? " checked" : "") + "> inviato" + (o.inviato_il ? " da " + esc(o.inviato_da || "—") : "") + "</label></div>"
-    + "<div class='sm fl'>Il gestionale non spedisce: apre WhatsApp col testo pronto, lo manda la persona e poi si spunta «inviato».</div></div>"
+    + "<div class='sm fl'>Il gestionale non spedisce: apre WhatsApp col testo pronto, lo manda la persona e poi si spunta «inviato».</div></div>")
     /* le consegne */
     + (o.consegne.length ? "<div class='or-cons'><b>Consegne registrate</b>" + o.consegne.map(c2 => "<div class='or-cons-r'><span>" + dataIT(c2.data) + (c2.ddt ? " · DDT " + esc(c2.ddt) : "") + " · "
       + c2.righe.map(r => itn(r.quantita) + " " + esc(r.descrizione) + " → " + esc(rep(r.reparto).nome)).join("; ") + (c2.nota ? " · " + esc(c2.nota) : "") + "</span>"
-      + "<button type='button' class='or-x' data-or-a='consegna-elimina' data-id='" + c2.id + "' title='Elimina questa consegna' aria-label='Elimina la consegna'>✕</button></div>").join("") + "</div>" : "")
+      + (puoConsegnare() ? "<button type='button' class='or-x' data-or-a='consegna-elimina' data-id='" + c2.id + "' title='Elimina questa consegna' aria-label='Elimina la consegna'>✕</button>" : "") + "</div>").join("") + "</div>" : "")
     + (S.ui.cons && S.ui.cons.ordine === o.id ? consegnaForm(d, o, ri) : "")
     + "<div class='or-az' style='margin-top:10px'>"
-    + (attesa || o.stato === "consegnato" ? "<button type='button' class='btn' data-or-a='cons-apri' data-id='" + o.id + "'>" + (o.consegne.length ? "Registra un’altra consegna" : "Registra la consegna") + "</button>" : "")
-    + (attesa && o.consegne.length && mancano.length ? "<button type='button' class='btn pv-mini' data-or-a='ordine-chiudi' data-id='" + o.id + "' title='Quello che manca non arriverà'>Chiudi: il resto non arriva</button>" : "")
-    + (o.stato === "chiuso" ? "<button type='button' class='btn pv-mini' data-or-a='ordine-riapri' data-id='" + o.id + "'>Riapri</button>" : "")
-    + (!o.consegne.length ? "<button type='button' class='btn pv-mini' data-or-a='ordine-elimina' data-id='" + o.id + "'>Elimina l’ordine</button>" : "")
+    + (puoConsegnare() && (attesa || o.stato === "consegnato") ? "<button type='button' class='btn' data-or-a='cons-apri' data-id='" + o.id + "'>" + (o.consegne.length ? "Registra un’altra consegna" : "Registra la consegna") + "</button>" : "")
+    + (puoOrdinare() && attesa && o.consegne.length && mancano.length ? "<button type='button' class='btn pv-mini' data-or-a='ordine-chiudi' data-id='" + o.id + "' title='Quello che manca non arriverà'>Chiudi: il resto non arriva</button>" : "")
+    + (puoOrdinare() && o.stato === "chiuso" ? "<button type='button' class='btn pv-mini' data-or-a='ordine-riapri' data-id='" + o.id + "'>Riapri</button>" : "")
+    + (puoOrdinare() && !o.consegne.length ? "<button type='button' class='btn pv-mini' data-or-a='ordine-elimina' data-id='" + o.id + "'>Elimina l’ordine</button>" : "")
     + "</div>"
     + (o.stato === "chiuso" ? "<div class='sm fl' style='margin-top:6px'>Chiuso il " + dataIT(o.chiuso_il) + (o.motivo_chiusura ? ": " + esc(o.motivo_chiusura) : "") + "</div>" : "")
     + "</details>";
@@ -642,7 +668,7 @@ function aggancia(root) {
     if (U.cons && t.dataset.orCd !== undefined) U.cons.data = t.value;
   });
   root.addEventListener("keydown", e => {
-    if (e.key === "Enter" && e.target.id === "or-aq" && S.ui.agg.k) { e.preventDefault(); S.ui.agg.q = e.target.value; azione("aggiungi", e.target); }
+    if (e.key === "Enter" && e.target.id === "or-aq" && S.ui.agg.k && !S.ui.aggiungendo) { e.preventDefault(); S.ui.agg.q = e.target.value; azione("aggiungi", e.target); }
     if (e.key === "Enter" && e.target.id === "or-bud-i" && S.ui.budget) { e.preventDefault(); const bt = root.querySelector("[data-or-a='budget-salva']"); if (bt) azione("budget-salva", bt); }
     if (e.key === "Enter" && e.target.id === "or-bud-pv" && S.ui.budget) { e.preventDefault(); const bt = root.querySelector("[data-or-a='bprod-salva']"); if (bt) azione("bprod-salva", bt); }
     if (e.key === "Escape" && S.ui.budget && (e.target.id === "or-bud-i" || e.target.id === "or-bud-pv" || e.target.id === "or-bud-c")) { S.ui.budget = null; dipingi(); }
@@ -684,9 +710,17 @@ function azione(a, b) {
     const sel = document.querySelector("[data-or-rep]"), repId = sel ? Number(sel.value) : (U.agg.rep != null ? U.agg.rep : centri()[0].id);
     const qtxt = U.agg.q || "1", q = numDa(qtxt);
     if (!(q > 0)) { U.msg = { ok: false, testo: "Scrivi una quantità maggiore di zero." }; return dipingi(); }
+    if (U.aggiungendo) return;                       // un solo invio alla volta: il secondo clic (o Invio) mentre il primo e' in viaggio non fa niente
     U.agg.rep = repId;
-    return posta({ azione: "riga-aggiungi", reparto: repId, descrizione: p.descrizione, fornitore: p.fornitore, unita: unitaCan(U.agg.unita || p.unita) || null, quantita: q })
-      .then(() => { U.cerca = ""; U.agg.k = null; U.agg.q = ""; ok("Aggiunto: " + itn(q) + " " + p.descrizione + " → " + rep(repId).nome + "."); }, ko).then(dipingi);
+    /* Si CONSUMA subito: prodotto e quantita' escono dal modulo al primo clic, il pulsante si spegne, e un secondo clic non trova piu' niente
+       da aggiungere. Se il server rifiuta, si rimette tutto com'era (niente da riscrivere). */
+    const salvato = { k: U.agg.k, q: U.agg.q, cerca: U.cerca, unita: U.agg.unita };
+    U.aggiungendo = true; U.agg.k = null; U.agg.q = ""; U.cerca = "";
+    dipingi();
+    return posta({ azione: "riga-aggiungi", reparto: repId, descrizione: p.descrizione, fornitore: p.fornitore, unita: unitaCan(salvato.unita || p.unita) || null, quantita: q })
+      .then(() => { ok("Aggiunto: " + itn(q) + " " + p.descrizione + " → " + rep(repId).nome + "."); },
+        e => { U.agg.k = salvato.k; U.agg.q = salvato.q; U.cerca = salvato.cerca; ko(e); })
+      .then(() => { U.aggiungendo = false; dipingi(); });
   }
   if (a === "riga-piu" || a === "riga-meno") {
     const l = d.lista.find(x => x.id === id);
@@ -970,6 +1004,7 @@ function apriCarrello(x, ancora) {
       return disegna();
     }
     if (a === "aggiungi") {
+      if (st.occupato) return;                   // la richiesta di prima e' ancora in viaggio: un secondo clic non ne manda un'altra
       const q = numDa(st.q);
       if (!(q > 0)) { st.msg = "Scrivi una quantità maggiore di zero."; return disegna(); }
       const c = coppieDi(x).find(y => y.fornitore === st.forn) || coppieDi(x)[0];

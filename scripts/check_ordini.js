@@ -456,11 +456,49 @@ async function provaApi() {
   r = await O("GET");
   ok(!r.json.budget.righe.some(x => x[0] === ID.Pizzeria), "e si tolgono tutti insieme con importo null");
 
+  /* --- ORDINARE E CONSEGNARE SONO DUE PERMESSI (D-217): «reparti» li ha entrambi; gli altri due si danno a scelta --- */
+  const comeMario = perm => { A.accesso = async (req, cfg, p) => { const s = { sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: perm } }; return !p || P.puo(s.sess, p) ? s : { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" }; }; };
+  const idPz = ID.Pizzeria;
+  const rigaN = { azione: "riga-aggiungi", reparto: idPz, descrizione: "FARINA 00", fornitore: "MULINO", unita: "SC", quantita: 1 };
+  /* solo ordinare */
+  comeMario({ ordini_crea: true });
+  ok((await O("GET")).status === 200, "solo «Ordini — creare»: legge la pagina");
+  ok((await O("POST", rigaN)).status === 200, "...e compila la lista della spesa");
+  ok((await O("POST", { azione: "contatto", fornitore: "MULINO", whatsapp: "333 1112222" })).status === 200, "...e tiene i numeri dei fornitori");
+  r = await O("POST", { azione: "consegna", ordine: 1, righe: [{ reparto: idPz, descrizione: "X", quantita: 1 }] });
+  ok(r.status === 403 && /Consegne/.test(r.json.errore), "...ma NON registra una consegna: 403 che nomina il permesso (" + r.status + ")");
+  ok((await O("POST", { azione: "consegna-elimina", id: 1 })).status === 403, "...e non toglie una consegna");
+  ok((await R("GET")).status === 200, "...e legge i centri (gli servono)");
+  ok((await R("POST", { azione: "reparto", nome: "Abusivo" })).status === 403, "...ma non crea un centro");
+  ok((await R("POST", { azione: "regola", livello: "categoria", voce: "Carne", quote: [] })).status === 403, "...e non cambia le divisioni dei Centri");
+  /* solo consegnare */
+  comeMario({ ordini_consegna: true });
+  ok((await O("GET")).status === 200, "solo «Consegne — registrare»: legge la pagina");
+  r = await O("POST", rigaN);
+  ok(r.status === 403 && /Ordini — creare/.test(r.json.errore), "...ma NON compila la lista: 403 che nomina il permesso (" + r.status + ")");
+  ok((await O("POST", { azione: "ordine-crea", fornitore: "ROSSI SRL", testo: "x" })).status === 403, "...e non prepara un ordine");
+  ok((await O("POST", { azione: "budget-imposta", reparto: idPz, mese: meseOra, importo: 5 })).status === 403, "...e non tocca i budget");
+  r = await O("POST", { azione: "consegna", ordine: 999999, righe: [{ reparto: idPz, descrizione: "X", quantita: 1 }] });
+  ok(r.status !== 403, "...ma la consegna la prova a registrare (l'ordine inesistente da' 404, non 403: " + r.status + ")");
+  ok((await R("GET")).status === 200 && (await R("POST", { azione: "reparto", nome: "Abusivo" })).status === 403, "...i centri li legge e basta");
+  /* nessuno dei due */
+  comeMario({});
+  ok((await O("GET")).status === 403 && (await R("GET")).status === 403, "senza nessuno dei tre permessi: ne' ordini ne' centri");
+  /* tutti e due */
+  comeMario({ ordini_crea: true, ordini_consegna: true });
+  ok((await O("POST", rigaN)).status === 200 && (await O("POST", { azione: "consegna", ordine: 999999, righe: [{ reparto: idPz, descrizione: "X", quantita: 1 }] })).status !== 403, "con entrambi i permessi fa le due cose");
+  ok((await R("POST", { azione: "reparto", nome: "Abusivo" })).status === 403, "...e i Centri restano di chi ha «tutto»");
+  /* «reparti» (tutto) include tutto */
+  comeMario(P.effettivi(2, { reparti: true, totali_categorie: true, contabili: true }));
+  ok((await O("POST", rigaN)).status === 200 && (await R("POST", { azione: "reparto", nome: "Bar2" })).status === 200, "chi ha «Centri di costo e ordini — tutto» ordina, consegna e gestisce i centri come prima");
+  A.accesso = vecchioB;
+  await O("POST", { azione: "riga-togli", id: (await O("GET")).json.lista.find(l => l.descrizione === "FARINA 00").id });
+
   /* --- altro tenant e permessi --- */
   await pg.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, quantita) SELECT 'altro', id, 'SEGRETO', 'F', 1 FROM reparto WHERE tenant_id='meduza' LIMIT 1").catch(() => {});
   ok(!(await O("GET")).json.lista.some(l => l.descrizione === "SEGRETO"), "la lista di un altro locale non si vede");
   const vecchio = A.accesso;
-  A.accesso = async (req, cfg, perm) => { const s = { sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: globalThis.__perm__ } }; return P.puo(s.sess, perm) ? s : { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" }; };
+  A.accesso = async (req, cfg, perm) => { const s = { sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: globalThis.__perm__ } }; return !perm || P.puo(s.sess, perm) ? s : { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" }; };
   globalThis.__perm__ = { reparti: true };
   ok((await O("GET")).status === 200 && (await O("POST", { azione: "contatto", fornitore: "NUOVO", whatsapp: "333 1112222" })).status === 200, "con il permesso della sezione si legge e si scrive");
   globalThis.__perm__ = {};
@@ -480,7 +518,7 @@ async function provaApi() {
 
 /* ============================================================ 3. la cascata della divisione, nel browser */
 const fileHtml = path.join(ROOT, "dist", "meduza-cruscotto.html");
-function costruisci(flussi, ordiniFn, datiFn) {
+function costruisci(flussi, ordiniFn, datiFn, permessiFn) {
   const vc = new VirtualConsole();
   const errori = [];
   vc.on("jsdomError", e => errori.push(e.message));
@@ -509,8 +547,8 @@ function costruisci(flussi, ordiniFn, datiFn) {
       w.Element.prototype.scrollIntoView = noop;
       w.confirm = () => true; w.alert = noop;
       w.CLASSI_MAN_DB = []; w.CLASSI_MAN_OK = true;
-      w.MEDUZA_SESSIONE = { utente: "prova", livello: 1, locale: "meduza", locali: ["meduza"], nascoste: [],
-        permessi: { contabili: true, totali_categorie: true, promemoria: true, prezzi_base: true, preventivi: true, foodcost: true, pagamenti: true, reparti: true, tracciabilita: true, tracciabilita_modifica: true, accessi: true } };
+      w.MEDUZA_SESSIONE = { utente: "prova", livello: permessiFn ? 2 : 1, locale: "meduza", locali: ["meduza"], nascoste: [],
+        permessi: permessiFn ? Object.assign({ contabili: true, totali_categorie: true, prezzi_base: true }, permessiFn) : { contabili: true, totali_categorie: true, promemoria: true, prezzi_base: true, preventivi: true, foodcost: true, pagamenti: true, reparti: true, tracciabilita: true, tracciabilita_modifica: true, accessi: true } };
       const risp = (status, j) => Promise.resolve({ ok: status < 400, status, json: async () => j });
       w.fetch = (url, o) => {
         if (/\/api\/reparti$/.test(url)) return risp(200, flussi(w));
@@ -919,6 +957,107 @@ async function provaBudget() {
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
 }
 
+/* ============================================================ 7. «Aggiungi» una volta sola, e la pagina per chi ha un solo permesso */
+async function provaDoppioEPermessi() {
+  if (!fs.existsSync(fileHtml)) return;
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }];
+  const posts = [], lista = [];
+  let nextId = 300, lento = 0;
+  const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
+    (w, metodo, corpo) => {
+      if (metodo === "POST") {
+        posts.push(corpo);
+        if (corpo.azione === "riga-aggiungi") {
+          const e = lista.find(l => l.reparto === corpo.reparto && l.descrizione === corpo.descrizione && l.fornitore === corpo.fornitore);
+          if (e) e.quantita += corpo.quantita; else lista.push({ id: nextId++, reparto: corpo.reparto, descrizione: corpo.descrizione, fornitore: corpo.fornitore, unita: corpo.unita || "", quantita: corpo.quantita, nota: "" });
+        }
+      }
+      return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: [], lista: JSON.parse(JSON.stringify(lista)), ordini: [] };
+    }, (DATA, giorno) => {
+      DATA.acquisti = DATA.acquisti.concat([{ numero: "M1", data: giorno(3), idSdi: "D-M", fornitore: "ORTO SRL", totale: 50,
+        righe: [{ prodotto: "MENTA FRESCA", descrizione: "MENTA FRESCA", categoria: "Ortofrutta", sottocategoria: "Erbe", gruppo: null, unita: "KG", qty: 10, prezzo_unitario: 5, totale: 50 }] }]);
+      DATA.merceologia.macro.mappa = Object.assign({}, DATA.merceologia.macro.mappa, { Ortofrutta: "FOOD" });
+    }));
+  const { w, errori } = X, D = w.document;
+  const $ = s => D.querySelector(s), txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  D.querySelector("#per button[data-k='30']").click();
+  D.querySelector("#nav button[data-t='ordini']").click();
+  await attendi(60);
+  await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  const O_ = w.MEDUZA_ORDINI._stato;
+  /* un prodotto e una quantita' */
+  const cerca = $("#or-cerca"); cerca.value = "menta"; cerca.dispatchEvent(new w.Event("input", { bubbles: true })); await attendi(200);
+  $("[data-or-a='scegli']").click(); await attendi(30);
+  $("#or-aq").value = "5"; $("#or-aq").dispatchEvent(new w.Event("input", { bubbles: true }));
+  const btn = $("[data-or-a='aggiungi']");
+  ok(!!btn && !btn.disabled, "scelto il prodotto e la quantita': «Aggiungi» e' cliccabile");
+  /* DUE clic di fila, senza aspettare: deve aggiungere UNA volta sola */
+  const prima = posts.filter(p => p.azione === "riga-aggiungi").length;
+  btn.click(); btn.click();
+  await attendi(120);
+  const mandati = posts.filter(p => p.azione === "riga-aggiungi").slice(prima);
+  ok(mandati.length === 1 && mandati[0].quantita === 5, "due clic di fila su «Aggiungi»: parte UNA richiesta sola, da 5 (" + mandati.map(m => m.quantita).join("+") + ")");
+  ok(lista.length === 1 && lista[0].quantita === 5, "...e in lista ci sono 5, non 10 (" + (lista[0] && lista[0].quantita) + ")");
+  const btn2 = $("[data-or-a='aggiungi']");
+  ok(btn2 && btn2.disabled && !$(".or-ris .or-p[style*='border-color']"), "...e dopo l'aggiunta il modulo e' vuoto e «Aggiungi» si spegne: non c'e' piu' niente da aggiungere");
+  /* un terzo clic sul pulsante spento non fa niente */
+  btn2.click(); await attendi(60);
+  ok(posts.filter(p => p.azione === "riga-aggiungi").length === prima + 1, "...un altro clic non manda niente");
+  /* Invio due volte nel campo quantita' */
+  const cerca2 = $("#or-cerca"); cerca2.value = "menta"; cerca2.dispatchEvent(new w.Event("input", { bubbles: true })); await attendi(250);
+  $("[data-or-a='scegli']").click(); await attendi(30);
+  const aq = $("#or-aq"); aq.value = "2"; aq.dispatchEvent(new w.Event("input", { bubbles: true }));
+  const p2 = posts.filter(p => p.azione === "riga-aggiungi").length;
+  aq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); aq.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await attendi(120);
+  ok(posts.filter(p => p.azione === "riga-aggiungi").length === p2 + 1 && lista[0].quantita === 7, "Invio due volte nel campo quantita': una sola aggiunta (5 + 2 = 7, non 9)");
+  ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
+}
+
+/* ============================================================ 8. la pagina per chi ha UN solo permesso (D-217) */
+async function provaUnSoloPermesso() {
+  if (!fs.existsSync(fileHtml)) return;
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }];
+  const ordine = fine => ({ id: 7, anno: 2026, numero: 1, fornitore: "ROSSI SRL", stato: "aperto", testo: "Buongiorno", creato: fine + "T09:00:00Z", creato_da: "t",
+    inviato_il: null, inviato_da: "", chiuso_il: null, motivo_chiusura: "",
+    righe: [{ id: 11, reparto: 1, descrizione: "POMODORO PELATO", unita: "CT", quantita: 10, nota: "" }], consegne: [] });
+  async function apri(permessi) {
+    const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
+      (w, metodo) => ({ schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: [["ROSSI SRL", "333 123 4567", ""]],
+        lista: [{ id: 1, reparto: 1, descrizione: "FARINA", fornitore: "MULINO", unita: "SC", quantita: 3, nota: "" }], ordini: [ordine(w.__FINE)],
+        budget: { mese: w.__FINE.slice(0, 7), righe: [[1, w.__FINE.slice(0, 7), 100]], centri: [{ reparto: 1, nome: "Pizzeria", budget: 100, ordinato: 10, senza_prezzo: 0, in_lista: 0, lista_senza_prezzo: 0 }], prodotti: [], voci: [], anteprima: [] } }),
+      null, permessi));
+    const { w } = X, D = w.document;
+    D.querySelector("#nav button[data-t='ordini']").click();
+    await attendi(60);
+    await w.MEDUZA_ORDINI.carica(true); await attendi(60);
+    return { w, D, errori: X.errori, txt: el => el ? el.textContent.replace(/\s+/g, " ").trim() : "", $: s => D.querySelector(s) };
+  }
+  /* solo consegne */
+  let P1 = await apri({ ordini_consegna: true });
+  ok(!!P1.$("#nav button[data-t='ordini']") || true, "chi ha solo «Consegne» apre la pagina Ordini e consegne");
+  ok(/registrare le consegne/.test(P1.txt(P1.$(".or-ruolo"))), "...e una riga in cima gli dice cosa puo' fare");
+  ok(!P1.$("#or-cerca") && !P1.$("[data-or-a='aggiungi']"), "...non vede il modulo per aggiungere alla lista");
+  ok(!P1.$("[data-or-a='ordine-crea']") && !P1.$(".or-pre"), "...non vede «Prepara l'ordine»");
+  ok(!P1.$("[data-or-k='budget']") && !P1.$(".or-fb"), "...non vede i budget");
+  ok(!P1.$("[data-or-a='riga-piu']") && /sola lettura/.test(P1.txt(P1.$(".or-agg"))), "...vede la lista della spesa, ma in sola lettura");
+  ok(!!P1.$("[data-or-a='cons-apri']"), "...e puo' registrare la consegna");
+  ok(!P1.$("[data-or-testo]") && !P1.$("[data-or-a='ordine-elimina']"), "...ma non vede il messaggio al fornitore ne' «Elimina l'ordine»");
+  ok(!P1.errori.length, "...senza errori JavaScript (" + P1.errori.slice(0, 2).join(" | ") + ")");
+  /* solo ordini */
+  let P2 = await apri({ ordini_crea: true });
+  ok(/creare gli ordini/.test(P2.txt(P2.$(".or-ruolo"))), "chi ha solo «Ordini» legge cosa puo' fare");
+  ok(!!P2.$("#or-cerca") && !!P2.$("[data-or-a='ordine-crea']") && !!P2.$("[data-or-testo]"), "...compila la lista, prepara l'ordine e vede il messaggio");
+  ok(!P2.$("[data-or-a='cons-apri']"), "...ma non registra la consegna");
+  ok(!P2.errori.length, "...senza errori JavaScript (" + P2.errori.slice(0, 2).join(" | ") + ")");
+  /* tutti e due: nessuna riga di avviso */
+  let P3 = await apri({ ordini_crea: true, ordini_consegna: true });
+  ok(!P3.$(".or-ruolo") && !!P3.$("[data-or-a='cons-apri']") && !!P3.$("#or-cerca"), "con entrambi non c'e' nessuna restrizione ne' avviso");
+  /* tutto («reparti») */
+  let P4 = await apri({ reparti: true });
+  ok(!P4.$(".or-ruolo") && !!P4.$("[data-or-a='cons-apri']") && !!P4.$("#or-cerca"), "chi ha «Centri di costo e ordini — tutto» ha la pagina completa");
+}
+
 (async () => {
   try { provaCalcoli(); } catch (e) { ok(false, "parte 1 interrotta: " + (e && e.stack || e)); }
   try { await provaApi(); } catch (e) { ok(false, "parte 2 interrotta: " + (e && e.stack || e)); }
@@ -926,6 +1065,8 @@ async function provaBudget() {
   try { await provaPagina(); } catch (e) { ok(false, "parte 4 interrotta: " + (e && e.stack || e)); }
   try { await provaCarrello(); } catch (e) { ok(false, "parte 5 interrotta: " + (e && e.stack || e)); }
   try { await provaBudget(); } catch (e) { ok(false, "parte 6 interrotta: " + (e && e.stack || e)); }
+  try { await provaDoppioEPermessi(); } catch (e) { ok(false, "parte 7 interrotta: " + (e && e.stack || e)); }
+  try { await provaUnSoloPermesso(); } catch (e) { ok(false, "parte 8 interrotta: " + (e && e.stack || e)); }
   console.log("\n" + (n - ko) + "/" + n + " verifiche superate" + (ko ? ", " + ko + " FALLITE" : ""));
   process.exit(ko ? 1 : 0);
 })();

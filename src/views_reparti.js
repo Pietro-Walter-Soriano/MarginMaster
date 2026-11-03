@@ -1036,6 +1036,8 @@ window.MEDUZA_REPARTI = {
   assegnaGruppo, propostaBudget, propostaProdotto, trendVendite,
   puo: () => !!M.puo("reparti"),
   puoMod: () => !!M.puo("reparti"),
+  /* D-217: chi ha solo ordini o solo consegne ha comunque i centri in lettura */
+  puoLeggere: () => !!(M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna")),
   bottoneHtml, pannelloHtml, aggancia: agganciaArticolo,
   /* per la pagina degli ordini (views_ordini.js): i centri attivi e come rileggere lo stato dopo una consegna */
   centri: () => repAttivi(), tutti: () => (S.srv.dati ? S.srv.dati.reparti : []), carica, osserva: f => S.osservatori.add(f),

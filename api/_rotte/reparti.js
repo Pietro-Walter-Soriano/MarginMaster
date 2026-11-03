@@ -140,12 +140,16 @@ module.exports = async function reparti(req, res) {
   if (!metodi.includes(req.method)) { res.setHeader("Allow", metodi.join(", ")); return male(405, "metodo non consentito"); }
   const cfg = A.config(process.env);
   if (cfg.errore) return male(503, cfg.errore);
-  const acc = await A.accesso(req, cfg, "reparti");
+  /* D-217: chi ha solo «Ordini — creare» o «Consegne — registrare» legge i centri (gli servono per la sua pagina) ma non scrive niente qui:
+     divisioni, regole e budget dei Centri restano di chi ha «reparti». */
+  const acc = await A.accesso(req, cfg, null);
   if (!acc.sess) return male(acc.codice, acc.errore);
+  const pieno = P.puo(acc.sess, "reparti"), soloLettura = !pieno && (P.puo(acc.sess, "ordini_crea") || P.puo(acc.sess, "ordini_consegna"));
+  if (!pieno && !(soloLettura && (req.method === "GET" || req.method === "HEAD"))) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = acc.sess.locale;
-  const puoMod = true;                  // un solo permesso per tutta la sezione (D-191): chi entra puo' anche scrivere
+  const puoMod = pieno;                  // un solo permesso per tutta la sezione (D-191): chi entra puo' anche scrivere
 
   if (req.method === "GET" || req.method === "HEAD") {
     let stato;

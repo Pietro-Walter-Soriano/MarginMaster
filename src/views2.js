@@ -267,7 +267,9 @@ const DOMANDA = {
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
 const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
-const TABS_OK = TABS.filter(t => M.puo(permessoDi(t[0])));
+/* Ordini e consegne (D-217): si apre con «tutto» (reparti), con «Ordini — creare» o con «Consegne — registrare». Gli altri permessi restano uno solo. */
+const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna")) : M.puo(permessoDi(k));
+const TABS_OK = TABS.filter(t => puoVedere(t[0]));
 /* payload vuoto di boot.js per chi non ha i dati contabili: niente banda. Il selettore di
    periodo invece resta: e' lui che filtra le schede della Tracciabilita'. */
 const SENZA_CONTABILI = !!(D.meta && D.meta.senza_contabili);

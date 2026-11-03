@@ -561,15 +561,17 @@ async function modoLocale() {
       ["POST", "/api/fatture", { pagate: [{ sdi: "1", il: null }] }, "pagamenti"],
       ["GET", "/api/reparti", undefined, "reparti"],
       ["POST", "/api/reparti", { azione: "reparto", nome: "Pizzeria" }, "reparti"],
-      ["GET", "/api/ordini", undefined, "reparti"],
-      ["POST", "/api/ordini", { azione: "riga-aggiungi", reparto: 1, descrizione: "X", fornitore: "F", quantita: 1 }, "reparti"],
+      ["GET", "/api/ordini", undefined, "ordini_qualsiasi"],
+      ["POST", "/api/ordini", { azione: "riga-aggiungi", reparto: 1, descrizione: "X", fornitore: "F", quantita: 1 }, "ordini_crea"],
+      ["POST", "/api/ordini", { azione: "consegna", ordine: 1, righe: [{ reparto: 1, quantita: 1 }] }, "ordini_consegna"],
       ["GET", "/api/accessi", undefined, "accessi"],
     ];
     async function matrice(chi, cookie, perm) {
       const sbagli = [];
       for (const [m, p, corpo, serve] of EP) {
         const r = await api(cookie, m, p, corpo);
-        const atteso = !cookie ? "401" : perm[serve] ? "passa" : "403";
+        const ok3 = serve === "ordini_qualsiasi" ? (perm.reparti || perm.ordini_crea || perm.ordini_consegna) : (perm[serve] || ((serve === "ordini_crea" || serve === "ordini_consegna") && perm.reparti));
+        const atteso = !cookie ? "401" : ok3 ? "passa" : "403";
         const visto = r.status === 401 ? "401" : r.status === 403 ? "403" : "passa";
         if (atteso !== visto) sbagli.push(m + " " + p.split("?")[0] + (corpo ? " " + Object.keys(corpo)[0] : "") + ": atteso " + atteso + ", visto " + r.status);
         if (visto === "403" && !(r.json && r.json.errore && Object.keys(r.json).length === 1)) sbagli.push(m + " " + p + ": il 403 porta altro oltre l'errore");

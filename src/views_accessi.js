@@ -526,7 +526,7 @@ const CAMPI_IT = {
   /* fatture escluse dai prezzi (D-154) e prodotti spostati (D-144) */
   esclusa: "Esclusa dai prezzi", motivo: "Motivo", classe: "Categoria",
   /* centri di costo (D-190) */
-  reparti: "Centri di costo e ordini — tutto",
+  reparti: "Centri di costo e ordini — tutto", ordini_crea: "Ordini — creare", ordini_consegna: "Consegne — registrare",
   emoji: "Emoji", divisione: "Divisione", budget: "Budget", righe: "Righe", merce: "Merce", inviato: "Inviato", stato: "Stato", testo: "Messaggio",
 };
 const AZIONI = { crea: "ha creato", modifica: "ha modificato", cancella: "ha cancellato" };

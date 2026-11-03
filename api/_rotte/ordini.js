@@ -37,6 +37,7 @@
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
+const PER = require("../_lib/permessi.js");
 
 /* QUALE PERSONA USA QUALE CENTRO (D-196): lo stesso elenco di /api/reparti. Null = tutti i centri. Tollerante: senza tabella, tutti. */
 async function centriDi(db, tenant, sess) {
@@ -151,8 +152,11 @@ module.exports = async function ordini(req, res) {
   if (!metodi.includes(req.method)) { res.setHeader("Allow", metodi.join(", ")); return male(405, "metodo non consentito"); }
   const cfg = A.config(process.env);
   if (cfg.errore) return male(503, cfg.errore);
-  const acc = await A.accesso(req, cfg, "reparti");
+  /* Il cancello e' per AZIONE (D-217): leggere basta uno qualunque dei tre permessi; scrivere dipende da cosa si fa. Chi ha «reparti» (tutto) fa tutto. */
+  const acc = await A.accesso(req, cfg, null);
   if (!acc.sess) return male(acc.codice, acc.errore);
+  const ordP = PER.puo(acc.sess, "reparti") || PER.puo(acc.sess, "ordini_crea"), conP = PER.puo(acc.sess, "reparti") || PER.puo(acc.sess, "ordini_consegna");
+  if (!ordP && !conP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = acc.sess.locale;
@@ -178,6 +182,10 @@ module.exports = async function ordini(req, res) {
     "ordine-elimina": ordineElimina, "budget-imposta": budgetImposta, consegna: consegnaAzione, "consegna-elimina": consegnaElimina };
   const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
   if (!fn) return male(400, "azione non riconosciuta");
+  /* chi puo' solo consegnare scrive soltanto consegne; chi puo' solo ordinare scrive tutto tranne le consegne. I budget restano del livello 1 (lo dice l'azione stessa). */
+  const eConsegna = c.azione === "consegna" || c.azione === "consegna-elimina";
+  if (eConsegna ? !conP : !ordP)
+    return male(403, eConsegna ? "non autorizzato: serve il permesso «Consegne — registrare»" : "non autorizzato: serve il permesso «Ordini — creare»");
   const mioElenco = await centriDi(p, tenant, acc.sess);
   let stato;
   try {

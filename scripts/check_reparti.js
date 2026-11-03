@@ -226,7 +226,7 @@ async function provaApi() {
   /* un utente senza i permessi: sessione costruita dal gate con i permessi del livello */
   const ruoli = (permessi) => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi } });
   const vecchio = A.accesso;
-  A.accesso = async (req, cfg, perm) => { const s = ruoli(globalThis.__perm__); return P.puo(s.sess, perm) ? s : { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" }; };
+  A.accesso = async (req, cfg, perm) => { const s = ruoli(globalThis.__perm__); return !perm || P.puo(s.sess, perm) ? s : { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" }; };
   globalThis.__perm__ = { reparti: true };
   r = await chiama("GET");
   ok(r.status === 200 && r.json.puo_modificare === true && r.json.reparti.length === 8, "chi ha il permesso legge tutto e puo' modificare");
