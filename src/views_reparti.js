@@ -948,6 +948,63 @@ function agganciaArticolo(K, x, riga) {
   });
 }
 
+/* ------------------------------------------------------------------ la PROPOSTA di budget degli ordini (03/11)
+   Per un centro e un mese: la spesa FATTURATA dello stesso mese dell'anno prima (la parte di quel centro, con la divisione di sempre),
+   corretta dal trend delle vendite: vendite dei 3 mesi interi prima del mese scelto contro gli stessi 3 mesi un anno prima, tenuto fra 0,5
+   e 2. Dove le vendite non ci sono (o un termine e' zero) il trend non si applica e lo dice. Mai un numero senza il suo metodo. */
+const ultimoDelMese = ym => ym + "-" + String(RC.ggMese(ym)).padStart(2, "0");
+function trendVendite(mese) {
+  if (!M.haRicavi) return null;
+  let cur = 0, prec = 0, n = 0;
+  for (let i = 1; i <= 3; i++) {
+    const ym = RC.ymPiu(mese, -i), ymP = RC.ymPiu(ym, -12);
+    if (ultimoDelMese(ym) > M.LIMITI.a || ymP + "-01" < M.LIMITI.da) continue;
+    const a = M.ricaviIn({ from: ym + "-01", to: ultimoDelMese(ym) }).reduce((t, x) => t + (Number(x.imponibile) || 0), 0);
+    const b = M.ricaviIn({ from: ymP + "-01", to: ultimoDelMese(ymP) }).reduce((t, x) => t + (Number(x.imponibile) || 0), 0);
+    if (a > 0 && b > 0) { cur += a; prec += b; n++; }
+  }
+  if (!n || !(prec > 0)) return null;
+  const grezzo = cur / prec;
+  return { v: Math.min(2, Math.max(0.5, grezzo)), grezzo, mesi: n };
+}
+/* La spesa fatturata di un centro nel mese dell'anno prima: totale, e per prodotto (euro e quantita' per unita'). */
+function spesaAnnoPrima(rep, mese) {
+  const d = S.srv.dati, ymP = RC.ymPiu(mese, -12), da = ymP + "-01", a = ultimoDelMese(ymP);
+  if (!d || a < M.LIMITI.da || da > M.LIMITI.a) return null;
+  const out = { mese: ymP, tot: 0, prodotti: new Map() };
+  for (const r of M.righeIn({ from: da, to: a })) {
+    if (r.nc || !inPerimetro(M.macroDiCat(r.categoria))) continue;
+    const q = quoteDi(r, d);
+    const sh = q ? (q.q.find(x => x[0] === rep) || [0, 0])[1] : 0;
+    if (!(sh > 0)) continue;
+    const t = (Number(r.totale) || 0) * sh / 100;
+    out.tot += t;
+    const k = chiaveRiga(r);
+    let p = out.prodotti.get(k);
+    if (!p) out.prodotti.set(k, p = { k, descrizione: r.descrizione || r.prodotto, fornitore: r.fornitore, eur: 0, um: new Map() });
+    p.eur += t;
+    const u = M.umNorm(r.unita);
+    p.um.set(u, (p.um.get(u) || 0) + (Number(r.qty) || 0) * sh / 100);
+  }
+  return out;
+}
+function propostaBudget(rep, mese) {
+  const s = spesaAnnoPrima(rep, mese);
+  if (!s) return { ok: false, motivo: "non ci sono fatture di " + mese.slice(5, 7) + "/" + (Number(mese.slice(0, 4)) - 1) + " nei dati" };
+  if (!(s.tot > 0)) return { ok: false, motivo: "questo centro nel mese dell’anno prima non ha spesa fatturata", anno: s };
+  const t = trendVendite(mese);
+  const v = Math.round(s.tot * (t ? t.v : 1) * 100) / 100;
+  return { ok: true, anno: s, trend: t, valore: v };
+}
+function propostaProdotto(rep, mese, descrizione, fornitore) {
+  const s = spesaAnnoPrima(rep, mese);
+  const p = s && s.prodotti.get(M.urChiave(descrizione, fornitore));
+  if (!p) return null;
+  const t = trendVendite(mese), f = t ? t.v : 1;
+  const um = [...p.um.entries()].filter(([u]) => u !== M.UM_ND).sort((a, b) => b[1] - a[1])[0] || null;
+  return { eur: p.eur, eurProposto: Math.round(p.eur * f * 100) / 100, um: um ? um[0] : null, qta: um ? um[1] : null, qtaProposta: um ? Math.round(um[1] * f * 100) / 100 : null, trend: t };
+}
+
 /* Assegna in blocco a dei centri tutti i prodotti scelti in Articoli (selezione multipla). `host` = il contenitore; `coppie` = [{descrizione, fornitore}].
    Disegna l'editor delle percentuali e salva con la stessa azione «articolo» del pannello della scheda (a blocchi). */
 function assegnaGruppo(host, coppie, fatto) {
@@ -981,7 +1038,7 @@ function assegnaGruppo(host, coppie, fatto) {
 }
 
 window.MEDUZA_REPARTI = {
-  assegnaGruppo,
+  assegnaGruppo, propostaBudget, propostaProdotto, trendVendite,
   puo: () => !!M.puo("reparti"),
   puoMod: () => !!M.puo("reparti"),
   bottoneHtml, pannelloHtml, aggancia: agganciaArticolo,

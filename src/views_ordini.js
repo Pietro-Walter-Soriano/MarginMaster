@@ -64,7 +64,7 @@ function unitaSelect(attrs, scelta, vuota) {
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0 },
   ui: { msg: null, occupato: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
-    aperti: new Set(), cons: null, contatto: null, testo: new Map(), budget: null },
+    aperti: new Set(), cons: null, contatto: null, testo: new Map(), budget: null, meseBud: null },
 };
 let _prodotti = null, _prodottiVer = "";
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
@@ -85,7 +85,7 @@ function api(metodo, corpo) {
 function applica(j) {
   const contatti = new Map();
   for (const [f, wa, note] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note });
-  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [], budget: j.budget || null };
+  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [] }, j.budget) : null };
 }
 function carica(forza) {
   const R = S.srv;
@@ -292,28 +292,75 @@ const livello1 = () => { const s = window.MEDUZA_SESSIONE; return !!s && s.livel
 function budgetHtml(d) {
   const B = d.budget;
   if (!B) return "";
-  const att = centri(), U = S.ui, ed = U.budget;
+  const att = centri(), U = S.ui, ed = U.budget, RP = window.MEDUZA_REPARTI;
   const eur = v => M.eur(v, 2);
+  const mese = U.meseBud || B.mese, corrente = mese === B.mese;
+  const limiteDi = id => { const x = B.righe.find(r => r[0] === id && r[1] === mese); return x ? x[2] : null; };
+  const vociDi = id => B.voci.filter(x => x[0] === id && x[1] === mese);
+  /* mesi proposti: da 2 mesi fa a 14 mesi avanti (si fissa il budget dell'anno prima che inizi) */
+  const opz = [];
+  for (let i = -2; i <= 14; i++) { const m = RC.ymPiu(B.mese, i); opz.push("<option value='" + m + "'" + (m === mese ? " selected" : "") + ">" + esc(meseTxt(m)) + "</option>"); }
   const righe = att.map(r => {
-    const c = B.centri.find(x => x.reparto === r.id) || { budget: null, ordinato: 0, senza_prezzo: 0 };
-    const lim = c.budget, pct = lim > 0 ? c.ordinato / lim * 100 : null;
-    const stato = lim == null ? ["nessun limite", "m"] : pct > 100 ? ["oltre il budget", "a"] : pct >= 85 ? ["quasi al limite", "m"] : ["nel budget", "g"];
-    const mod = ed && ed.rep === r.id
-      ? "<input type='text' inputmode='decimal' id='or-bud-i' value='" + escA(ed.v) + "' placeholder='€ per " + escA(MESI_IT[Number(B.mese.slice(5, 7)) - 1]) + "' style='width:110px'> "
-        + "<button type='button' class='btn pv-mini' data-or-a='budget-salva' data-id='" + r.id + "'>Salva</button> "
-        + "<button type='button' class='btn pv-mini' data-or-a='budget-annulla'>Annulla</button>"
-      : (livello1() ? "<button type='button' class='btn pv-mini' data-or-a='budget-apri' data-id='" + r.id + "'>" + (lim == null ? "Imposta" : "Modifica") + "</button>" : "");
+    const cc = corrente ? B.centri.find(x => x.reparto === r.id) : null;
+    const lim = limiteDi(r.id), ordinato = cc ? cc.ordinato : null, pct = lim > 0 && ordinato != null ? ordinato / lim * 100 : null;
+    const stato = lim == null ? ["nessun limite", "m"] : pct == null ? ["impostato", "g"] : pct > 100 ? ["oltre il budget", "a"] : pct >= 85 ? ["quasi al limite", "m"] : ["nel budget", "g"];
+    const prop = RP && RP.propostaBudget ? RP.propostaBudget(r.id, mese) : { ok: false, motivo: "i centri non sono ancora caricati" };
+    const modC = ed && ed.rep === r.id && ed.prod == null;
+    const mod = modC
+      ? "<input type='text' inputmode='decimal' id='or-bud-i' value='" + escA(ed.v) + "' placeholder='€ per " + escA(MESI_IT[Number(mese.slice(5, 7)) - 1]) + "' style='width:110px'> "
+        + (prop.ok ? "<button type='button' class='btn pv-mini' data-or-a='budget-usa' data-v='" + prop.valore + "' title='Scrive la proposta nel campo: poi la puoi cambiare'>Usa la proposta</button> " : "")
+        + "<button type='button' class='btn pv-mini' data-or-a='budget-salva' data-id='" + r.id + "'>Salva</button> <button type='button' class='btn pv-mini' data-or-a='budget-annulla'>Annulla</button>"
+      : (livello1() ? "<button type='button' class='btn pv-mini' data-or-a='budget-apri' data-id='" + r.id + "'>" + (lim == null ? "Imposta" : "Modifica") + "</button> "
+        + "<button type='button' class='btn pv-mini' data-or-a='bprod-apri' data-id='" + r.id + "' title='Un limite per un singolo prodotto'>+ Prodotto</button>" : "");
+    const trend = prop.ok && prop.trend ? " × vendite " + (prop.trend.v >= 1 ? "+" : "") + M.num((prop.trend.v - 1) * 100, 1) + "%" : "";
+    const pTxt = prop.ok
+      ? "<div class='or-bud-p fl'>Proposta: <b>" + eur(prop.valore) + "</b> = spesa di " + esc(meseTxt(prop.anno.mese)) + " " + eur(prop.anno.tot) + trend
+        + (prop.trend ? "" : (M.haRicavi ? " (vendite non confrontabili: nessuna correzione)" : " (senza vendite: nessuna correzione)")) + "</div>"
+      : "<div class='or-bud-p fl'>Proposta non disponibile: " + esc(prop.motivo) + ".</div>";
+    const voci = vociDi(r.id).map(([, , voce, imp]) => {
+      const pr = B.prodotti.find(x => x.reparto === r.id && x.voce === voce);
+      const p = voce.split("|"), um = p[p.length - 1], desc = p.slice(2, -1).join("|");
+      const o = corrente && pr ? pr.ordinato : null, pc = o != null && imp > 0 ? o / imp * 100 : null;
+      const f = v => um === "EUR" ? eur(v) : M.num(v, 3) + " " + um.toLowerCase();
+      return "<div class='or-bud-pr'><span><b>" + esc(desc) + "</b> <span class='fl'>limite " + f(imp) + (o != null ? " · ordinato " + f(o) : "") + "</span> "
+        + (pc != null ? "<span class='pill " + (pc > 100 ? "a" : pc >= 85 ? "m" : "g") + "'>" + (pc > 100 ? "oltre" : M.num(pc, 0) + "%") + "</span>" : "") + "</span>"
+        + (livello1() ? "<button type='button' class='btn pv-mini fc-rosso' data-or-a='bprod-togli' data-id='" + r.id + "' data-voce='" + escA(voce) + "'>Togli</button>" : "") + "</div>";
+    }).join("");
+    const nuovoP = ed && ed.rep === r.id && ed.prod != null ? formProdotto(r, mese, ed) : "";
     return "<div class='or-bud-r'><div class='or-bud-n'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='pill " + stato[1] + "'>" + stato[0] + "</span></div>"
-      + "<div class='or-bud-v'>" + (lim == null ? "<span class='fl'>ordinato " + eur(c.ordinato) + "</span>"
-        : "ordinato <b class='" + (pct > 100 ? "dn" : "") + "'>" + eur(c.ordinato) + "</b> su <b>" + eur(lim) + "</b> · restano <b class='" + (lim - c.ordinato < 0 ? "dn" : "up") + "'>" + eur(Math.max(0, lim - c.ordinato)) + "</b>")
-      + (c.senza_prezzo ? " <span class='fl' title='Prodotti mai fatturati: non hanno un prezzo e non entrano nel conto'>(" + c.senza_prezzo + (c.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + ")</span>" : "") + "</div>"
-      + (lim != null ? "<div class='or-bud-b'>" + M.bar(Math.min(pct, 100), 100, pct > 100 ? "var(--bad)" : pct >= 85 ? "var(--warn)" : "var(--ok)") + "</div>" : "")
-      + "<div class='or-bud-a'>" + mod + "</div></div>";
+      + "<div class='or-bud-v'>" + (lim == null ? "<span class='fl'>nessun limite scritto" + (ordinato != null ? " · ordinato " + eur(ordinato) : "") + "</span>"
+        : (ordinato != null ? "ordinato <b class='" + (pct > 100 ? "dn" : "") + "'>" + eur(ordinato) + "</b> su <b>" + eur(lim) + "</b> · restano <b class='" + (lim - ordinato < 0 ? "dn" : "up") + "'>" + eur(Math.max(0, lim - ordinato)) + "</b>"
+          : "limite <b>" + eur(lim) + "</b>")
+        + (cc && cc.senza_prezzo ? " <span class='fl' title='Prodotti mai fatturati: non hanno un prezzo e non entrano nel conto'>(" + cc.senza_prezzo + (cc.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + ")</span>" : "")) + "</div>"
+      + (lim != null && pct != null ? "<div class='or-bud-b'>" + M.bar(Math.min(pct, 100), 100, pct > 100 ? "var(--bad)" : pct >= 85 ? "var(--warn)" : "var(--ok)") + "</div>" : "<div></div>")
+      + "<div class='or-bud-a'>" + mod + "</div>"
+      + "<div class='or-bud-x'>" + (livello1() || lim == null ? pTxt : "") + voci + nuovoP + "</div></div>";
   }).join("");
-  return "<details class='card' data-or-k='budget' style='margin-top:20px'" + (U.aperti.has("budget") || ed ? " open" : "") + "><summary><b>Budget degli ordini</b> <span class='fl'>" + esc(meseTxt(B.mese)) + "</span></summary>"
-    + "<div class='sd' style='margin:6px 0 8px'>Quanto ogni centro può ordinare nel mese. Il conto è sugli <b>ordini</b>, a ultimo prezzo di fattura di ogni prodotto (le fatture arrivano dopo). "
-    + "Oltre il limite l’ordine <b>non parte</b>; solo il livello 1 può forzarlo o alzare il budget. Un prodotto mai fatturato non ha prezzo e non entra nel conto. Senza un limite scritto il centro non si blocca.</div>"
+  return "<details class='card' data-or-k='budget' style='margin-top:20px'" + (U.aperti.has("budget") || ed ? " open" : "") + "><summary><b>Budget degli ordini</b> <span class='fl'>" + esc(meseTxt(mese)) + "</span></summary>"
+    + "<div class='sd' style='margin:6px 0 8px'>Quanto ogni centro, e ogni prodotto, può ordinare nel mese. Il conto è sugli <b>ordini</b>, a ultimo prezzo di fattura (le fatture arrivano dopo). "
+    + "Oltre il limite l’ordine <b>non parte</b>; solo il livello 1 può forzarlo o cambiare i budget. Un prodotto mai fatturato non ha prezzo e non entra nel conto in euro. Senza un limite scritto non si blocca niente. "
+    + "La <b>proposta</b> è la spesa fatturata dello stesso mese dell’anno prima, corretta da quanto sono cambiate le vendite: la vedi, la cambi, la salvi tu.</div>"
+    + "<label class='or-bud-m'>Mese <select data-or-bmese>" + opz.join("") + "</select></label>"
     + (righe || "<div class='fl or-vuota'>Nessun centro attivo.</div>") + "</details>";
+}
+/* il modulo di un limite per prodotto: si cerca fra i prodotti comprati, si sceglie euro o l'unita' del prodotto, si vede cosa si e' speso l'anno prima */
+function formProdotto(r, mese, ed) {
+  const sc = ed.prod && ed.prod.k ? prodotti().find(x => x.k === ed.prod.k) : null;
+  const cerca = !sc && ed.cerca && ed.cerca.trim() ? perDescrizione(ed.cerca).slice(0, 6) : [];
+  const RP = window.MEDUZA_REPARTI, pp = sc && RP ? RP.propostaProdotto(r.id, mese, sc.descrizione, sc.fornitore) : null;
+  const um = sc ? (unitaCan(sc.unita) || "PZ") : "PZ";
+  const hint = !pp ? (sc ? "<div class='or-bud-p fl'>Nessuna spesa di questo prodotto per il centro nel mese dell’anno prima.</div>" : "")
+    : "<div class='or-bud-p fl'>Anno prima: <b>" + M.eur(pp.eur, 2) + "</b>" + (pp.qta != null ? " · " + M.num(pp.qta, 2) + " " + esc(String(pp.um).toLowerCase()) : "")
+      + " → proposto <b>" + (ed.prod.grandezza === "euro" ? M.eur(pp.eurProposto, 2) : pp.qtaProposta != null ? M.num(pp.qtaProposta, 2) + " " + esc(String(pp.um).toLowerCase()) : "—") + "</b>"
+      + (pp.trend ? "" : " (senza correzione vendite)") + "</div>";
+  return "<div class='or-bud-f'><b>Limite per un prodotto</b>"
+    + (sc ? "<div><b>" + esc(sc.descrizione) + "</b> <span class='fl'>" + esc(sc.fornitore) + "</span> <button type='button' class='or-x' data-or-a='bprod-cambia' title='Cambia prodotto' aria-label='Cambia prodotto'>✕</button></div>"
+      : "<input type='search' id='or-bud-c' autocomplete='off' placeholder='Cerca il prodotto…' value='" + escA(ed.cerca || "") + "'>"
+        + (cerca.length ? "<div class='or-ris'>" + cerca.map(p => "<button type='button' class='or-p' data-or-a='bprod-scegli' data-k='" + escA(p.k) + "'><b>" + esc(p.descrizione) + "</b> <span class='fl'>" + esc(p.fornitore) + "</span></button>").join("") + "</div>" : ""))
+    + (sc ? "<div class='or-agg-r'><label>In<select data-or-bgr><option value='euro'" + (ed.prod.grandezza === "euro" ? " selected" : "") + ">euro (€)</option><option value='unita'" + (ed.prod.grandezza === "unita" ? " selected" : "") + ">" + esc(um.toLowerCase()) + " (unità del prodotto)</option></select></label>"
+      + "<label>Limite<input type='text' inputmode='decimal' id='or-bud-pv' value='" + escA(ed.prod.v || "") + "' style='width:100px'></label>"
+      + "<button type='button' class='btn pv-mini' data-or-a='bprod-salva' data-id='" + r.id + "'>Salva</button> <button type='button' class='btn pv-mini' data-or-a='budget-annulla'>Annulla</button></div>" + hint : "")
+    + "</div>";
 }
 
 /* ---- la lista della spesa: una colonna per centro */
@@ -516,6 +563,9 @@ function aggancia(root) {
     const t = e.target, U = S.ui;
     if (t.id === "or-cerca") { U.cerca = t.value; return rinfresca(); }
     if (t.id === "or-aq") { U.agg.q = t.value; return; }
+    if (t.id === "or-bud-i" && U.budget) { U.budget.v = t.value; return; }
+    if (t.id === "or-bud-pv" && U.budget && U.budget.prod) { U.budget.prod.v = t.value; return; }
+    if (t.id === "or-bud-c" && U.budget) { U.budget.cerca = t.value; return rinfresca(); }
     if (t.id === "or-au") { U.agg.unita = t.value; return; }
     if (t.dataset.orTesto) {
       S.ui.testo.set(Number(t.dataset.orTesto), t.value);
@@ -541,6 +591,8 @@ function aggancia(root) {
   root.addEventListener("change", e => {
     const t = e.target, U = S.ui, d = S.srv.dati;
     if (t.dataset.orRep !== undefined) { U.agg.rep = Number(t.value); return; }
+    if (t.dataset.orBmese !== undefined) { U.meseBud = t.value; U.budget = null; U.aperti.add("budget"); return dipingi(); }
+    if (t.dataset.orBgr !== undefined && U.budget && U.budget.prod) { U.budget.prod.grandezza = t.value; return dipingi(); }
     if (t.dataset.orQ) {
       const id = Number(t.dataset.orQ), v = numDa(t.value);
       if (!(v >= 0)) { S.ui.msg = { ok: false, testo: "Scrivi una quantità." }; return dipingi(); }
@@ -636,18 +688,42 @@ function azione(a, b) {
   }
   if (a === "budget-apri") {
     const B = d.budget, cc = B && B.centri.find(x => x.reparto === id);
-    U.budget = { rep: id, v: cc && cc.budget != null ? itn(cc.budget) : "" };
+    const mB = U.meseBud || B.mese, xr = B.righe.find(r => r[0] === id && r[1] === mB);
+    U.budget = { rep: id, v: xr ? itn(xr[2]) : "", prod: null };
     U.aperti.add("budget"); dipingi();
     const i = el("or-bud-i"); if (i) { i.focus(); i.select(); }
     return;
   }
   if (a === "budget-annulla") { U.budget = null; return dipingi(); }
+  if (a === "budget-usa") { if (U.budget) U.budget.v = itn(Number(b.dataset.v)); return dipingi(); }
+  if (a === "bprod-apri") { U.budget = { rep: id, v: "", cerca: "", prod: { k: null, grandezza: "euro", v: "" } }; U.aperti.add("budget"); dipingi(); const i = el("or-bud-c"); if (i) i.focus(); return; }
+  if (a === "bprod-cambia") { if (U.budget && U.budget.prod) { U.budget.prod.k = null; U.budget.prod.v = ""; } dipingi(); const i = el("or-bud-c"); if (i) i.focus(); return; }
+  if (a === "bprod-scegli") { if (U.budget && U.budget.prod) { U.budget.prod.k = b.dataset.k; U.budget.cerca = ""; } dipingi(); const i = el("or-bud-pv"); if (i) i.focus(); return; }
+  if (a === "bprod-togli") {
+    const p = b.dataset.voce.split("|"), um = p[p.length - 1], desc = p.slice(2, -1).join("|");
+    const fo = (d.lista.concat(d.ordini.flatMap(o => o.righe.map(r => ({ descrizione: r.descrizione, fornitore: o.fornitore })))).find(x => x.descrizione === desc && chiaveForn(x.fornitore) === p[1]) || {}).fornitore
+      || (prodotti().find(x => x.descrizione === desc && chiaveForn(x.fornitore) === p[1]) || {}).fornitore;
+    if (!fo) { U.msg = { ok: false, testo: "Non trovo il fornitore di questo prodotto: riapri il limite e rimettilo." }; return dipingi(); }
+    return posta({ azione: "budget-imposta", reparto: id, mese: U.meseBud || d.budget.mese, prodotto: { descrizione: desc, fornitore: fo }, grandezza: um === "EUR" ? "euro" : "unita", unita: um === "EUR" ? undefined : um, importo: null })
+      .then(() => ok("Limite del prodotto tolto."), ko).then(dipingi);
+  }
+  if (a === "bprod-salva") {
+    const E = U.budget, pr = E && E.prod && E.prod.k ? prodotti().find(x => x.k === E.prod.k) : null;
+    if (!pr) { U.msg = { ok: false, testo: "Scegli prima il prodotto." }; return dipingi(); }
+    const v = numDa(String(E.prod.v || "").trim());
+    if (!(v >= 0)) { U.msg = { ok: false, testo: "Scrivi il limite (0 o più)." }; return dipingi(); }
+    const um = unitaCan(pr.unita) || "PZ";
+    return posta({ azione: "budget-imposta", reparto: id, mese: U.meseBud || d.budget.mese, prodotto: { descrizione: pr.descrizione, fornitore: pr.fornitore }, grandezza: E.prod.grandezza === "unita" ? "unita" : "euro",
+      unita: E.prod.grandezza === "unita" ? um : undefined, importo: v })
+      .then(() => { U.budget = null; ok("Limite per " + pr.descrizione + " salvato."); }, ko).then(dipingi);
+  }
   if (a === "budget-salva") {
     const v = el("or-bud-i") ? el("or-bud-i").value.trim() : "";
     const num = v === "" ? null : numDa(v);
     if (v !== "" && !(num >= 0)) { U.msg = { ok: false, testo: "Scrivi un importo in euro (0 o più)." }; return dipingi(); }
-    return posta({ azione: "budget-imposta", reparto: id, mese: d.budget.mese, importo: num })
-      .then(() => { U.budget = null; ok(num == null ? "Budget tolto." : "Budget di " + meseTxt(d.budget.mese) + " salvato: " + M.eur(num, 2) + "."); }, ko).then(dipingi);
+    const mBud = U.meseBud || d.budget.mese;
+    return posta({ azione: "budget-imposta", reparto: id, mese: mBud, importo: num })
+      .then(() => { U.budget = null; ok(num == null ? "Budget tolto." : "Budget di " + meseTxt(mBud) + " salvato: " + M.eur(num, 2) + "."); }, ko).then(dipingi);
   }
   if (a === "testo-rifai") {
     const o = d.ordini.find(x => x.id === id);

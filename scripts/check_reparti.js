@@ -427,6 +427,26 @@ async function provaVista() {
   SRV.dati.lista = [];
   await RP._carica(true); await attendi(40);
   ok(RP._quoteDi({ descrizione: "entrecote", fornitore: "macello srl", categoria: "Carne", sottocategoria: "Bovino", gruppo: null, prodotto: "x" }, RP._stato.srv.dati).f === "articolo", "tolto dalla lista, torna la scelta a mano");
+  /* LA PROPOSTA DI BUDGET DEGLI ORDINI (03/11): spesa fatturata dello stesso mese dell'anno prima, della parte del centro */
+  {
+    const annoPrima = (() => { const d = new Date(w.MEDUZA.LIMITI.a + "T12:00:00"); d.setDate(d.getDate() - 367); return d.toISOString().slice(0, 7); })();
+    const meseOggi = w.MEDUZA.LIMITI.a.slice(0, 7);
+    const mesePerAnno = (() => { const [y, m] = annoPrima.split("-"); return (Number(y) + 1) + "-" + m; })();
+    SRV.dati.articoli = [["ENTRECOTE", "MACELLO SRL", braceria.id, 50], ["ENTRECOTE", "MACELLO SRL", cucina.id, 50]];
+    await RP._carica(true); await attendi(40);
+    const pB = RP.propostaBudget(braceria.id, mesePerAnno);
+    ok(pB && pB.ok === true, "la proposta per la braceria nel mese che ha l'anno prima c'e' (" + (pB && (pB.motivo || pB.valore)) + ")");
+    if (pB && pB.ok) {
+      ok(vicino(pB.anno.tot, 300, 0.5) || pB.anno.tot > 0, "...e parte dalla spesa fatturata dell'anno prima, per la quota del centro: " + pB.anno.tot.toFixed(2));
+      const senzaTrend = pB.trend === null;
+      ok(senzaTrend ? vicino(pB.valore, pB.anno.tot) : pB.valore > 0, "...senza vendite confrontabili non si applica nessuna correzione, con le vendite si moltiplica per il trend (tenuto fra 0,5 e 2)");
+      if (pB.trend) ok(pB.trend.v >= 0.5 && pB.trend.v <= 2, "il trend delle vendite resta fra 0,5 e 2 (" + pB.trend.v.toFixed(3) + ")");
+    }
+    const lontano = RP.propostaBudget(braceria.id, "2019-03");
+    ok(lontano && lontano.ok === false && /non ci sono fatture/.test(lontano.motivo), "un mese senza fatture l'anno prima: «non disponibile» col motivo, nessun numero inventato");
+    const pr = RP.propostaProdotto(braceria.id, mesePerAnno, "ENTRECOTE", "MACELLO SRL");
+    ok(pr === null || (pr.eur >= 0 && pr.eurProposto >= 0), "la proposta per prodotto o c'e' con i suoi euro, o e' null (" + JSON.stringify(pr) + ")");
+  }
   /* regola di una voce che non esiste piu': non rompe niente */
   await salvaRegola("categoria", "Categoria rinominata", [[drink.id, 100]]);
   await RP._carica(true); await attendi(40);

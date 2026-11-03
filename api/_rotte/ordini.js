@@ -122,7 +122,9 @@ async function leggiBudget(db, tenant) {
   const mese = meseDi(oggi());
   const righe = (await db.query("SELECT reparto_id, mese, importo FROM budget_ordini WHERE tenant_id=$1 AND voce='' ORDER BY mese, reparto_id", [tenant])).rows;
   const corrente = await statoBudget(db, tenant, mese);
-  return { mese, righe: righe.map(x => [Number(x.reparto_id), x.mese, Number(x.importo)]), centri: corrente.centri };
+  const voci = (await db.query("SELECT reparto_id, mese, voce, importo FROM budget_ordini WHERE tenant_id=$1 AND voce <> '' ORDER BY mese, reparto_id, voce", [tenant])).rows;
+  return { mese, righe: righe.map(x => [Number(x.reparto_id), x.mese, Number(x.importo)]), centri: corrente.centri, prodotti: corrente.prodotti,
+    voci: voci.map(x => [Number(x.reparto_id), x.mese, x.voce, Number(x.importo)]) };
 }
 
 /* chi usa solo alcuni centri vede le righe di quei centri (lista, righe d'ordine, merce arrivata) e gli ordini che li riguardano */
@@ -133,7 +135,7 @@ function perCentri(stato, ok) {
     righe: o.righe.filter(mio),
     consegne: o.consegne.map(c => Object.assign({}, c, { righe: c.righe.filter(mio) })).filter(c => c.righe.length),
   })).filter(o => o.righe.length);
-  const budget = stato.budget ? Object.assign({}, stato.budget, { righe: stato.budget.righe.filter(x => ok.has(x[0])), centri: stato.budget.centri.filter(x => ok.has(x.reparto)) }) : stato.budget;
+  const budget = stato.budget ? Object.assign({}, stato.budget, { righe: stato.budget.righe.filter(x => ok.has(x[0])), centri: stato.budget.centri.filter(x => ok.has(x.reparto)), prodotti: stato.budget.prodotti.filter(x => ok.has(x.reparto)), voci: stato.budget.voci.filter(x => ok.has(x[0])) }) : stato.budget;
   return Object.assign({}, stato, { lista: stato.lista.filter(mio), ordini, budget });
 }
 
@@ -352,72 +354,129 @@ async function ultimiPrezzi(cli, tenant, righe) {
   return out;
 }
 const prezzoDi = (mappa, r) => mappa.get(normForn(r.fornitore) + "\u0000" + r.descrizione + "\u0000" + unitaChiave(r.unita));
-/* Quanto e' gia' stato ordinato da un centro in un mese (righe d'ordine create in quel mese) e quanto vale la lista che sta per diventare ordine */
-async function impegnoMese(cli, tenant, repId, mese, nuove) {
-  const gia = (await cli.query(
+/* La voce di un limite PER PRODOTTO: «p|fornitore normalizzato|descrizione|EUR» oppure «…|KG»: l'ultimo pezzo e' la grandezza in cui e' scritto
+   il limite (euro, oppure l'unita' del prodotto). Il limite del centro intero ha voce vuota. Nessuna colonna nuova: la chiave primaria
+   (centro, mese, voce) tiene separati un limite in € e uno in kg dello stesso prodotto. */
+const vocePr = (forn, desc, um) => "p|" + normForn(forn) + "|" + desc + "|" + um;
+function leggiVoce(v) {
+  if (typeof v !== "string" || v.slice(0, 2) !== "p|") return null;
+  const a = v.split("|"), forn = a[1], um = a[a.length - 1], desc = a.slice(2, -1).join("|");
+  return forn && desc && um ? { forn, desc, um } : null;
+}
+const stessoProdotto = (r, p) => normForn(r.fornitore) === p.forn && r.descrizione === p.desc;
+/* Le righe gia' ordinate da un centro in un mese (create in quel mese) */
+async function righeDelMese(cli, tenant, repId, mese) {
+  return (await cli.query(
     `SELECT r.descrizione, r.fornitore, r.unita, r.quantita FROM ordine_riga r JOIN ordine o ON o.tenant_id = r.tenant_id AND o.id = r.ordine_id
       WHERE r.tenant_id = $1 AND r.reparto_id = $2 AND to_char(o.creato AT TIME ZONE 'Europe/Rome', 'YYYY-MM') = $3`, [tenant, repId, mese])).rows;
-  const prezzi = await ultimiPrezzi(cli, tenant, gia.concat(nuove));
-  const vale = rr => { let tot = 0, senza = 0; for (const r of rr) { const p = prezzoDi(prezzi, r); if (p == null) senza++; else tot += Number(r.quantita) * p; } return { tot: Math.round(tot * 100) / 100, senza }; };
-  return { ordinato: vale(gia), nuovo: vale(nuove) };
 }
-/* Controlla i centri delle righe che stanno per essere ordinate. Ritorna l'elenco degli sforamenti (vuoto = via libera). */
+/* Quanto valgono delle righe d'ordine: euro a ultimo prezzo di fattura (le righe senza prezzo si contano a parte), oppure quantita' in una unita'.
+   `p` = null: tutto il centro, in euro. */
+function valoreRighe(rr, prezzi, p, um) {
+  let tot = 0, senza = 0;
+  for (const r of rr) {
+    if (p && !stessoProdotto(r, p)) continue;
+    if (um && um !== "EUR") { if (unitaChiave(r.unita) === um) tot += Number(r.quantita); continue; }
+    const pr = prezzoDi(prezzi, r);
+    if (pr == null) senza++; else tot += Number(r.quantita) * pr;
+  }
+  return { tot: Math.round(tot * 100) / 100, senza };
+}
+async function impegnoMese(cli, tenant, repId, mese, nuove) {
+  const gia = await righeDelMese(cli, tenant, repId, mese);
+  const prezzi = await ultimiPrezzi(cli, tenant, gia.concat(nuove));
+  return { gia, prezzi, ordinato: valoreRighe(gia, prezzi), nuovo: valoreRighe(nuove, prezzi) };
+}
+/* Controlla le righe che stanno per essere ordinate contro i limiti del mese: del centro e dei singoli prodotti. Vuoto = via libera. */
 async function sforamenti(cli, tenant, righe, mese) {
   const perCentro = new Map();
   for (const r of righe) { const k = Number(r.reparto_id); if (!perCentro.has(k)) perCentro.set(k, []); perCentro.get(k).push(r); }
-  const budget = (await cli.query("SELECT reparto_id, importo FROM budget_ordini WHERE tenant_id=$1 AND mese=$2 AND voce=''", [tenant, mese])).rows;
+  const budget = (await cli.query("SELECT reparto_id, voce, importo FROM budget_ordini WHERE tenant_id=$1 AND mese=$2", [tenant, mese])).rows;
   const nomi = await nomiReparti(cli, tenant);
-  const out = [];
+  const out = [], visti = new Map();
   for (const b of budget) {
-    const nuove = perCentro.get(Number(b.reparto_id));
+    const rep = Number(b.reparto_id), nuove = perCentro.get(rep);
     if (!nuove) continue;
-    const im = await impegnoMese(cli, tenant, Number(b.reparto_id), mese, nuove);
-    const totale = Math.round((im.ordinato.tot + im.nuovo.tot) * 100) / 100, limite = Number(b.importo);
+    if (!visti.has(rep)) visti.set(rep, await impegnoMese(cli, tenant, rep, mese, nuove));
+    const im = visti.get(rep), nome = nomi.get(rep) || ("centro " + rep), limite = Number(b.importo);
+    if (b.voce === "") {
+      const totale = Math.round((im.ordinato.tot + im.nuovo.tot) * 100) / 100;
+      if (totale > limite + 0.004)
+        out.push({ reparto: rep, nome, prodotto: null, um: "EUR", budget: limite, gia: im.ordinato.tot, nuovo: im.nuovo.tot, totale,
+          oltre: Math.round((totale - limite) * 100) / 100, senza_prezzo: im.ordinato.senza + im.nuovo.senza });
+      continue;
+    }
+    const p = leggiVoce(b.voce);
+    if (!p) continue;
+    const nuovo = valoreRighe(nuove, im.prezzi, p, p.um);
+    if (!(nuovo.tot > 0)) continue;                                   // il prodotto non e' in questo ordine
+    const gia = valoreRighe(im.gia, im.prezzi, p, p.um), totale = Math.round((gia.tot + nuovo.tot) * 100) / 100;
     if (totale > limite + 0.004)
-      out.push({ reparto: Number(b.reparto_id), nome: nomi.get(Number(b.reparto_id)) || ("centro " + b.reparto_id), budget: limite, gia: im.ordinato.tot, nuovo: im.nuovo.tot, totale,
-        oltre: Math.round((totale - limite) * 100) / 100, senza_prezzo: im.ordinato.senza + im.nuovo.senza });
+      out.push({ reparto: rep, nome, prodotto: p.desc, um: p.um, budget: limite, gia: gia.tot, nuovo: nuovo.tot, totale,
+        oltre: Math.round((totale - limite) * 100) / 100, senza_prezzo: gia.senza + nuovo.senza });
   }
   return out;
 }
 const euroIt = v => Number(v).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const valIt = (v, um) => um === "EUR" ? euroIt(v) : Number(v).toLocaleString("it-IT", { maximumFractionDigits: 3 }) + " " + String(um).toLowerCase();
 function testoSforo(s) {
-  return s.map(x => "«" + x.nome + "»: già ordinati " + euroIt(x.gia) + " + questo ordine " + euroIt(x.nuovo) + " = " + euroIt(x.totale) + ", oltre il budget di " + euroIt(x.budget)
-    + " di " + euroIt(x.oltre)).join("; ");
+  return s.map(x => "«" + x.nome + (x.prodotto ? " · " + x.prodotto : "") + "»: già ordinati " + valIt(x.gia, x.um) + " + questo ordine " + valIt(x.nuovo, x.um)
+    + " = " + valIt(x.totale, x.um) + ", oltre il budget di " + valIt(x.budget, x.um) + " di " + valIt(x.oltre, x.um)).join("; ");
 }
 
-/* Lo stato dei budget di un mese, per la pagina: per ogni centro il limite, quanto e' gia' ordinato e quanto resta; la proposta dall'anno prima. */
+/* Lo stato dei budget di un mese, per la pagina: per ogni centro il limite e quanto e' gia' ordinato; e i limiti dei singoli prodotti. */
 async function statoBudget(db, tenant, mese) {
-  const out = { mese, centri: [], proposta_ok: false };
+  const out = { mese, centri: [], prodotti: [] };
   const reparti = (await db.query("SELECT id, nome FROM reparto WHERE tenant_id=$1 AND attivo ORDER BY id", [tenant])).rows;
-  const bud = new Map((await db.query("SELECT reparto_id, importo FROM budget_ordini WHERE tenant_id=$1 AND mese=$2 AND voce=''", [tenant, mese])).rows.map(x => [Number(x.reparto_id), Number(x.importo)]));
+  const bud = (await db.query("SELECT reparto_id, voce, importo FROM budget_ordini WHERE tenant_id=$1 AND mese=$2", [tenant, mese])).rows;
   for (const r of reparti) {
-    const im = await impegnoMese(db, tenant, Number(r.id), mese, []);
-    out.centri.push({ reparto: Number(r.id), nome: r.nome, budget: bud.has(Number(r.id)) ? bud.get(Number(r.id)) : null, ordinato: im.ordinato.tot, senza_prezzo: im.ordinato.senza });
+    const id = Number(r.id), im = await impegnoMese(db, tenant, id, mese, []);
+    const mio = bud.find(x => Number(x.reparto_id) === id && x.voce === "");
+    out.centri.push({ reparto: id, nome: r.nome, budget: mio ? Number(mio.importo) : null, ordinato: im.ordinato.tot, senza_prezzo: im.ordinato.senza });
+    for (const b of bud) {
+      if (Number(b.reparto_id) !== id) continue;
+      const p = leggiVoce(b.voce);
+      if (!p) continue;
+      out.prodotti.push({ reparto: id, voce: b.voce, descrizione: p.desc, forn: p.forn, um: p.um, budget: Number(b.importo), ordinato: valoreRighe(im.gia, im.prezzi, p, p.um).tot });
+    }
   }
   return out;
 }
 
+const MAX_VOCI_MESE = 300;
 async function budgetImposta(cli, tenant, sess, c) {
   if (sess.livello !== 1 && sess.fonte !== "env") rifiuta(403, "i budget li imposta solo il livello 1");
   const rep = await repAttivo(cli, tenant, c.reparto);
   if (typeof c.mese !== "string" || !MESE.test(c.mese)) rifiuta(400, "mese: AAAA-MM");
-  const voce = c.voce == null ? "" : c.voce;
-  if (voce !== "") rifiuta(400, "il budget per prodotto non è ancora attivo");
+  let voce = "", nomeVoce = "";
+  if (c.prodotto != null) {
+    const d = riga(c.prodotto && c.prodotto.descrizione, 500, true), f = riga(c.prodotto && c.prodotto.fornitore, 300, true);
+    if (!d || !f || d.indexOf("|") >= 0) rifiuta(400, "prodotto o fornitore non validi");
+    const g = c.grandezza === "unita" ? unitaChiave(c.unita) : "EUR";
+    if (!g || (c.grandezza === "unita" && g === "EUR")) rifiuta(400, "unità del limite non valida");
+    voce = vocePr(f, d, g); nomeVoce = d;
+  } else if (c.voce != null && c.voce !== "") rifiuta(400, "voce non valida");
   const cur = (await cli.query("SELECT importo FROM budget_ordini WHERE tenant_id=$1 AND reparto_id=$2 AND mese=$3 AND voce=$4 FOR UPDATE", [tenant, rep.id, c.mese, voce])).rows[0] || null;
+  const etichetta = rep.nome + " · " + c.mese + (nomeVoce ? " · " + nomeVoce : "");
+  const um = voce ? leggiVoce(voce).um : "EUR";
   if (c.importo === null) {
     if (!cur) return;
     await cli.query("DELETE FROM budget_ordini WHERE tenant_id=$1 AND reparto_id=$2 AND mese=$3 AND voce=$4", [tenant, rep.id, c.mese, voce]);
-    await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "budget_ordini", chiave: rep.id + "|" + c.mese, etichetta: rep.nome + " · " + c.mese, campi: { importo: { da: Number(cur.importo), a: null } } });
+    await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "budget_ordini", chiave: rep.id + "|" + c.mese + "|" + voce, etichetta, campi: { limite: { da: valIt(cur.importo, um), a: null } } });
     return;
   }
-  if (typeof c.importo !== "number" || !Number.isFinite(c.importo) || c.importo < 0 || c.importo > 10000000) rifiuta(400, "importo: da 0 a 10.000.000 €");
+  if (typeof c.importo !== "number" || !Number.isFinite(c.importo) || c.importo < 0 || c.importo > 10000000) rifiuta(400, "importo: da 0 a 10.000.000");
   const importo = Math.round(c.importo * 100) / 100;
   if (cur && Number(cur.importo) === importo) return;
+  if (!cur && voce) {
+    const n = (await cli.query("SELECT count(*)::int AS n FROM budget_ordini WHERE tenant_id=$1 AND reparto_id=$2 AND mese=$3", [tenant, rep.id, c.mese])).rows[0].n;
+    if (n >= MAX_VOCI_MESE) rifiuta(400, "troppi limiti per questo centro e questo mese (al massimo " + MAX_VOCI_MESE + ")");
+  }
   await cli.query(
     `INSERT INTO budget_ordini (tenant_id, reparto_id, mese, voce, importo, chi) VALUES ($1,$2,$3,$4,$5,$6)
      ON CONFLICT (tenant_id, reparto_id, mese, voce) DO UPDATE SET importo=EXCLUDED.importo, chi=EXCLUDED.chi, quando=now()`, [tenant, rep.id, c.mese, voce, importo, sess.utente]);
-  await AUD.scrivi(cli, tenant, sess, { azione: cur ? "modifica" : "crea", entita: "budget_ordini", chiave: rep.id + "|" + c.mese, etichetta: rep.nome + " · " + c.mese,
-    campi: { importo: { da: cur ? Number(cur.importo) : null, a: importo } } });
+  await AUD.scrivi(cli, tenant, sess, { azione: cur ? "modifica" : "crea", entita: "budget_ordini", chiave: rep.id + "|" + c.mese + "|" + voce, etichetta,
+    campi: { limite: { da: cur ? valIt(cur.importo, um) : null, a: valIt(importo, um) } } });
 }
 
 /* Un ordine per fornitore: raccoglie le righe di TUTTI i centri. Il testo lo fa il client (ha i nomi dei centri e il locale);

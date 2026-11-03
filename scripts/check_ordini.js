@@ -360,6 +360,54 @@ async function provaApi() {
   r = await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mese: meseOra, importo: null });
   ok(r.status === 200 && !r.json.budget.righe.some(x => x[0] === ID.Pizzeria), "togliendo il budget il limite sparisce");
 
+  /* --- BUDGET PER PRODOTTO (03/11): in € oppure nell'unita' del prodotto, stesso blocco del centro --- */
+  const MOZ = { descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL" };
+  await R("POST", { azione: "reparto", nome: "Forno" });
+  const idForno = (await R("GET")).json.reparti.find(x => x.nome === "Forno").id;
+  await errore({ azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: { descrizione: "", fornitore: "X" }, grandezza: "euro", importo: 10 }, 400, "budget prodotto: descrizione vuota");
+  await errore({ azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: { descrizione: "A|B", fornitore: "X" }, grandezza: "euro", importo: 10 }, 400, "budget prodotto: descrizione con il separatore");
+  await errore({ azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: MOZ, grandezza: "unita", unita: "", importo: 10 }, 400, "budget prodotto: unita' mancante");
+  await errore({ azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: MOZ, grandezza: "unita", unita: "EUR", importo: 10 }, 400, "budget prodotto: «EUR» non e' un'unita'");
+  /* 1) limite in KG: 50 kg al mese; ne ordino 60 -> bloccato, oltre di 10 kg */
+  r = await O("POST", { azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: MOZ, grandezza: "unita", unita: "kg", importo: 50 });
+  ok(r.status === 200 && r.json.budget.prodotti.some(x => x.reparto === idForno && x.um === "KG" && x.budget === 50), "il limite di 50 kg di mozzarella al Forno si salva");
+  await O("POST", { azione: "riga-aggiungi", reparto: idForno, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 60 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 409 && r.json.sforo.length === 1 && r.json.sforo[0].um === "KG" && r.json.sforo[0].prodotto === "MOZZARELLA" && r.json.sforo[0].oltre === 10,
+    "60 kg su un limite di 50: bloccato, oltre di 10 kg (" + r.status + " " + (r.json && r.json.errore) + ")");
+  ok(/kg/.test(r.json.errore) && /MOZZARELLA/.test(r.json.errore), "...e il messaggio parla di kg e del prodotto");
+  /* 2) 40 kg: dentro il limite, l'ordine parte */
+  await O("POST", { azione: "riga-modifica", id: (await O("GET")).json.lista.find(l => l.reparto === idForno).id, quantita: 40 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 200, "40 kg su 50: l'ordine parte");
+  /* 3) altri 20 kg nello stesso mese: 40 + 20 = 60 > 50, si somma a quanto gia' ordinato */
+  await O("POST", { azione: "riga-aggiungi", reparto: idForno, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 20 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 409 && r.json.sforo[0].gia === 40 && r.json.sforo[0].nuovo === 20 && r.json.sforo[0].totale === 60, "altri 20 kg: 40 gia' ordinati + 20 = 60, bloccato (somma il mese)");
+  /* 4) il limite in EURO per lo stesso prodotto: 300 € (= 50 kg a 6 €) */
+  await O("POST", { azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: MOZ, grandezza: "unita", unita: "kg", importo: null });
+  r = await O("POST", { azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: MOZ, grandezza: "euro", importo: 300 });
+  ok(r.status === 200 && r.json.budget.prodotti.some(x => x.um === "EUR" && x.budget === 300), "lo stesso prodotto si limita anche in euro: 300 €");
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x" });
+  ok(r.status === 409 && r.json.sforo[0].um === "EUR" && r.json.sforo[0].gia === 240 && r.json.sforo[0].nuovo === 120 && r.json.sforo[0].oltre === 60,
+    "in euro: 240 € gia' ordinati + 120 € = 360 su 300, oltre di 60 € (" + JSON.stringify(r.json.sforo && r.json.sforo[0]) + ")");
+  /* 5) il limite del prodotto non blocca un altro prodotto dello stesso centro */
+  await O("POST", { azione: "riga-togli", id: (await O("GET")).json.lista.find(l => l.reparto === idForno && l.descrizione === "MOZZARELLA").id });
+  await O("POST", { azione: "riga-aggiungi", reparto: idForno, descrizione: "BASILICO", fornitore: "ORTO SRL", unita: "MZ", quantita: 500 });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "ORTO SRL", testo: "x" });
+  ok(r.status === 200, "il limite sulla mozzarella non ferma un altro prodotto dello stesso centro");
+  /* 6) il livello 1 forza anche il limite di un prodotto, e un livello 2 no */
+  await O("POST", { azione: "riga-aggiungi", reparto: idForno, descrizione: "MOZZARELLA", fornitore: "CASEIFICIO SRL", unita: "KG", quantita: 30 });
+  A.accesso = async (req, cfg, perm) => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: { reparti: true } } });
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x", forza: true });
+  ok(r.status === 403, "un livello 2 non forza il limite di un prodotto");
+  A.accesso = vecchioB;
+  r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x", forza: true });
+  ok(r.status === 200, "il livello 1 lo forza");
+  ok((await audit()).some(a => a.entita === "budget_ordini" && /MOZZARELLA/.test(a.etichetta || "")), "i limiti dei prodotti lasciano la loro riga nel registro");
+  r = await O("POST", { azione: "budget-imposta", reparto: idForno, mese: meseOra, prodotto: MOZ, grandezza: "euro", importo: null });
+  ok(r.status === 200 && !r.json.budget.prodotti.some(x => x.reparto === idForno), "togliendo il limite del prodotto sparisce");
+
   /* --- altro tenant e permessi --- */
   await pg.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, quantita) SELECT 'altro', id, 'SEGRETO', 'F', 1 FROM reparto WHERE tenant_id='meduza' LIMIT 1").catch(() => {});
   ok(!(await O("GET")).json.lista.some(l => l.descrizione === "SEGRETO"), "la lista di un altro locale non si vede");
@@ -418,7 +466,7 @@ function costruisci(flussi, ordiniFn, datiFn) {
       const risp = (status, j) => Promise.resolve({ ok: status < 400, status, json: async () => j });
       w.fetch = (url, o) => {
         if (/\/api\/reparti$/.test(url)) return risp(200, flussi(w));
-        if (/\/api\/ordini$/.test(url) && ordiniFn) return risp(200, ordiniFn(w, (o && o.method) || "GET", o && o.body ? JSON.parse(o.body) : null));
+        if (/\/api\/ordini$/.test(url) && ordiniFn) { const j = ordiniFn(w, (o && o.method) || "GET", o && o.body ? JSON.parse(o.body) : null); return j && j.__errore ? risp(j.__errore, j) : risp(200, j); }
         return risp(404, { errore: "non in prova" });
       };
     } });
@@ -748,12 +796,61 @@ async function provaCarrello() {
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
 }
 
+/* ============================================================ 5. il riquadro «Budget degli ordini» nella pagina */
+async function provaBudget() {
+  if (!fs.existsSync(fileHtml)) return;
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }, { id: 2, nome: "Cucina", emoji: "", colore: 1, attivo: true }];
+  const posts = [];
+  let mese = null, rifiuta = false;
+  const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
+    (w, metodo, corpo) => {
+      mese = w.__FINE.slice(0, 7);
+      if (metodo === "POST") {
+        posts.push(corpo);
+        if (corpo.azione === "ordine-crea" && rifiuta && !corpo.forza) {
+          const e = new Error("x"); e.__http = 409;
+          return { __errore: 409, errore: "Budget superato — «Pizzeria»: già ordinati 600,00 € + questo ordine 600,00 € = 1.200,00 €, oltre il budget di 1.000,00 € di 200,00 €",
+            sforo: [{ reparto: 1, nome: "Pizzeria", prodotto: null, um: "EUR", budget: 1000, gia: 600, nuovo: 600, totale: 1200, oltre: 200 }], puo_forzare: true };
+        }
+      }
+      return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: [], lista: [{ id: 1, reparto: 1, descrizione: "POMODORO PELATO", fornitore: "ROSSI SRL", unita: "CT", quantita: 60, nota: "" }], ordini: [],
+        budget: { mese, righe: [[1, mese, 1000]], centri: [{ reparto: 1, nome: "Pizzeria", budget: 1000, ordinato: 600, senza_prezzo: 0 }, { reparto: 2, nome: "Cucina", budget: null, ordinato: 0, senza_prezzo: 0 }],
+          prodotti: [{ reparto: 1, voce: "p|ROSSI|POMODORO PELATO|CT", descrizione: "POMODORO PELATO", forn: "ROSSI", um: "CT", budget: 80, ordinato: 70 }], voci: [[1, mese, "p|ROSSI|POMODORO PELATO|CT", 80]] } };
+    }));
+  const { w, errori } = X, D = w.document;
+  const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  const $ = s => D.querySelector(s), $$ = s => [...D.querySelectorAll(s)];
+  D.querySelector("#nav button[data-t='ordini']").click();
+  await attendi(50);
+  await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  const bud = $("[data-or-k='budget']");
+  ok(!!bud && /Budget degli ordini/.test(txt(bud)), "la pagina ha il riquadro «Budget degli ordini»");
+  bud.open = true; bud.dispatchEvent(new w.Event("toggle")); await attendi(20);
+  ok(/ordinato 600,00 € su 1000,00 €/.test(txt(bud)) && /restano 400,00 €/.test(txt(bud)), "la Pizzeria: ordinato 600 € su 1.000, restano 400 €");
+  ok(/nessun limite/.test(txt(bud)), "la Cucina, senza limite scritto, dice «nessun limite»");
+  ok(/POMODORO PELATO/.test(txt(bud)) && /limite 80/.test(txt(bud)) && /ordinato 70/.test(txt(bud)) && /ct/.test(txt(bud)), "il limite per prodotto (80 ct, ordinato 70) e' sotto il centro");
+  ok(/Proposta/.test(txt(bud)), "ogni centro porta la sua «Proposta» dall'anno prima, o dice perche' non c'e'");
+  ok($$("select[data-or-bmese] option").length >= 15 && $("select[data-or-bmese]").value === mese, "il mese si sceglie (anche in avanti) e parte dal corrente");
+  /* prepara l'ordine oltre il limite: il server dice 409, il livello 1 conferma e riparte con forza */
+  rifiuta = true;
+  let chiesto = null;
+  w.confirm = m => { chiesto = m; return true; };
+  const prima = posts.length;
+  $("[data-or-a='ordine-crea']").click();
+  await attendi(120);
+  const mandati = posts.slice(prima).filter(p => p.azione === "ordine-crea");
+  ok(mandati.length === 2 && !mandati[0].forza && mandati[1].forza === true, "oltre il budget: il primo tentativo non forza, dopo la conferma del livello 1 riparte con forza");
+  ok(chiesto && /Budget superato/.test(chiesto) && /Forzare/.test(chiesto), "...e la conferma dice di quanto si e' sforato");
+  ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
+}
+
 (async () => {
   try { provaCalcoli(); } catch (e) { ok(false, "parte 1 interrotta: " + (e && e.stack || e)); }
   try { await provaApi(); } catch (e) { ok(false, "parte 2 interrotta: " + (e && e.stack || e)); }
   try { await provaCascata(); } catch (e) { ok(false, "parte 3 interrotta: " + (e && e.stack || e)); }
   try { await provaPagina(); } catch (e) { ok(false, "parte 4 interrotta: " + (e && e.stack || e)); }
   try { await provaCarrello(); } catch (e) { ok(false, "parte 5 interrotta: " + (e && e.stack || e)); }
+  try { await provaBudget(); } catch (e) { ok(false, "parte 6 interrotta: " + (e && e.stack || e)); }
   console.log("\n" + (n - ko) + "/" + n + " verifiche superate" + (ko ? ", " + ko + " FALLITE" : ""));
   process.exit(ko ? 1 : 0);
 })();
