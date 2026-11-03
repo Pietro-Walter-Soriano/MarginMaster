@@ -308,7 +308,7 @@ function costruisci(opz) {
           reparti: true, tracciabilita: true, tracciabilita_modifica: true, accessi: true }, opz.permessi || {}) };
       const risp = (status, j) => Promise.resolve({ ok: status < 400, status, json: async () => j });
       const stato = () => ({ schema_ok: SRV.schema, puo_modificare: SRV.puoMod, reparti: SRV.dati.reparti, regole: SRV.dati.regole, articoli: SRV.dati.articoli, budget: SRV.dati.budget,
-        consegne: SRV.dati.consegne || [], ordini: SRV.dati.ordini || [] });
+        consegne: SRV.dati.consegne || [], ordini: SRV.dati.ordini || [], lista: SRV.dati.lista || [] });
       w.fetch = (url, o) => {
         o = o || {};
         const m = o.method || "GET";
@@ -416,6 +416,17 @@ async function provaVista() {
   /* chiave normalizzata: stessa descrizione scritta diversa */
   const q1 = RP._quoteDi({ descrizione: "entrecote", fornitore: "macello srl", categoria: "Carne", sottocategoria: "Bovino", gruppo: null, prodotto: "x" }, RP._stato.srv.dati);
   ok(q1 && q1.f === "articolo", "il prodotto si riconosce anche con maiuscole diverse (stessa chiave di Sposta)");
+  /* LISTA DELLA SPESA = divisione live (3/11): 1 kg in braceria + 1 kg in cucina -> 50% e 50%, e vince su tutto il resto */
+  SRV.dati.lista = [["Macello Srl", "ENTRECOTE", braceria.id, 1], ["MACELLO SRL", "Entrecote", cucina.id, 1]];
+  await RP._carica(true); await attendi(40);
+  const qL = RP._quoteDi({ descrizione: "entrecote", fornitore: "macello srl", categoria: "Carne", sottocategoria: "Bovino", gruppo: null, prodotto: "x" }, RP._stato.srv.dati);
+  ok(qL && qL.f === "lista" && qL.q.length === 2 && qL.q.every(x => x[1] === 50), "il prodotto e' nella lista della spesa: 1 kg + 1 kg -> 50% e 50% (" + JSON.stringify(qL && qL.q) + ")");
+  SRV.dati.lista = [["Macello Srl", "ENTRECOTE", braceria.id, 3], ["Macello Srl", "ENTRECOTE", cucina.id, 1]];
+  await RP._carica(true); await attendi(40);
+  ok(RP._quoteDi({ descrizione: "entrecote", fornitore: "macello srl", categoria: "Carne", sottocategoria: "Bovino", gruppo: null, prodotto: "x" }, RP._stato.srv.dati).q.find(x => x[0] === braceria.id)[1] === 75, "cambiando le quantita' nella lista la divisione si aggiorna: 3 + 1 -> 75% / 25%");
+  SRV.dati.lista = [];
+  await RP._carica(true); await attendi(40);
+  ok(RP._quoteDi({ descrizione: "entrecote", fornitore: "macello srl", categoria: "Carne", sottocategoria: "Bovino", gruppo: null, prodotto: "x" }, RP._stato.srv.dati).f === "articolo", "tolto dalla lista, torna la scelta a mano");
   /* regola di una voce che non esiste piu': non rompe niente */
   await salvaRegola("categoria", "Categoria rinominata", [[drink.id, 100]]);
   await RP._carica(true); await attendi(40);

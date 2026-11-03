@@ -52,7 +52,7 @@ const BASE = [["🍕", "Pizzeria"], ["🔥", "Braceria"], ["🍳", "Cucina"], ["
 /* La lista da cui si sceglie con cosa confrontare (e su cosa si basa il budget automatico) */
 const CONF = [["prec", "Periodo immediatamente precedente"], ["anno", "Stesso periodo dell’anno precedente"], ["prev", "Previsione dal passato (algoritmo)"]];
 const K_CONF = "meduza.reparti.confronto";
-const FONTI = { consegna: "consegne confermate", ordine: "ordini", articolo: "scelta a mano sul prodotto", appreso: "abitudine appresa dalle consegne",
+const FONTI = { lista: "lista della spesa", consegna: "consegne confermate", ordine: "ordini", articolo: "scelta a mano sul prodotto", appreso: "abitudine appresa dalle consegne",
   gruppo: "regole di categoria", sottocategoria: "regole di categoria", categoria: "regole di categoria", nd: "non ripartito" };
 
 const itn = n => String(n).replace(".", ",");
@@ -106,6 +106,20 @@ function indiceFlusso(righe) {
   }
   return m;
 }
+/* La lista della spesa per prodotto: Map(chiave → [[centro, %]…]). Le quantita' di ogni centro diventano la sua quota
+   (1 kg in pizzeria + 1 kg in cucina = 50% e 50%). Cambia a ogni riga aggiunta o tolta dalla lista, quindi e' sempre aggiornata. */
+function indiceLista(righe) {
+  const q = new Map();
+  for (const [f, desc, rep, qta] of righe || []) {
+    const k = M.urChiave(desc, f);
+    const x = q.get(k) || {};
+    x[rep] = (x[rep] || 0) + qta;
+    q.set(k, x);
+  }
+  const m = new Map();
+  for (const [k, x] of q) { const v = RC.quoteDaQuantita(x, 0); if (v) m.set(k, v); }
+  return m;
+}
 /* Lo stato che il server manda (anche dopo ogni scrittura) diventa l'unico stato: niente copie da riallineare. */
 function applica(j) {
   const reparti = (j.reparti || []).map(r => Object.assign({}, r));
@@ -133,7 +147,7 @@ function applica(j) {
   S.srv.dati = {
     schema_ok: j.schema_ok !== false, puoMod: j.puo_modificare !== false, reparti,
     perId: new Map(reparti.map(r => [r.id, r])), regole, artic, budget, nArtic: grezzo.size,
-    cons: indiceFlusso(j.consegne), ord: indiceFlusso(j.ordini), appr: new Map(),
+    cons: indiceFlusso(j.consegne), ord: indiceFlusso(j.ordini), appr: new Map(), lista: indiceLista(j.lista),
   };
   S.ver++;
   S.calc = calcola();
@@ -187,6 +201,9 @@ const chiaveRiga = r => (r._rk !== undefined ? r._rk : (r._rk = M.urChiave(r.des
 /* { q: [[reparto, %]…], f: da dove viene, v: la voce che l'ha decisa } oppure null (= non ripartita) */
 function quoteDi(r, I) {
   const k = chiaveRiga(r);
+  /* il prodotto e' nella lista della spesa adesso: la divisione e' quella delle quantita' scritte nella lista (live) */
+  const li = I.lista && I.lista.get(k);
+  if (li) return { q: li, f: "lista", v: null };
   if (I.cons.size || I.ord.size) {
     const c = dalFlusso(I.cons.get(k), r.data);
     if (c) return { q: c, f: "consegna", v: null };
@@ -884,13 +901,14 @@ function agganciaArticolo(K, x, riga) {
       const I = infoArticolo(riga, d);
       if (!model) model = nuovoModello(quoteDaRegola((I.manuale || I.regola || { q: [] }).q));
       const righe = [];
+      righe.push("<b>Lista della spesa:</b> " + (d.lista.get(chiaveRiga(riga)) ? testoQuote(d.lista.get(chiaveRiga(riga)), d) + " <span class='fl'>(automatica, vale finché il prodotto è nella lista)</span>" : "<span class='fl'>il prodotto non è nella lista</span>"));
       righe.push("<b>Scelta a mano:</b> " + (I.manuale ? testoQuote(I.manuale.q, d) : "nessuna"));
       righe.push("<b>Regola di categoria:</b> " + (I.regola ? esc(I.regola.v) + " → " + testoQuote(I.regola.q, d) : "nessuna"));
       righe.push("<b>Abitudine appresa:</b> " + (I.ap ? testoQuote(I.ap.quote, d) + " <span class='fl'>(su " + I.ap.n + " consegne)</span>"
         : I.nc ? "<span class='fl'>ancora poche consegne (" + I.nc + "): ne servono almeno 3</span>" : "<span class='fl'>nessuna consegna ancora</span>"));
       h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di costo</b></div>"
         + "<div class='rp-info'>" + righe.map(t => "<div>" + t + "</div>").join("") + "</div>"
-        + "<div class='p sm' style='margin:4px 0 8px'>Dove c’è una consegna confermata o un ordine, vale quello. La tua scelta vale per il resto.</div>"
+        + "<div class='p sm' style='margin:4px 0 8px'>Vale in ordine: la lista della spesa (se il prodotto c’è), poi le consegne e gli ordini, poi la tua scelta.</div>"
         + "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div>"
         + "<div class='ed-az'>"
         + "<button type='button' class='sa-btn on' data-rp-ok" + (occupato ? " disabled" : "") + ">Salva</button>"
@@ -930,7 +948,40 @@ function agganciaArticolo(K, x, riga) {
   });
 }
 
+/* Assegna in blocco a dei centri tutti i prodotti scelti in Articoli (selezione multipla). `host` = il contenitore; `coppie` = [{descrizione, fornitore}].
+   Disegna l'editor delle percentuali e salva con la stessa azione «articolo» del pannello della scheda (a blocchi). */
+function assegnaGruppo(host, coppie, fatto) {
+  if (!host || !coppie.length) return;
+  let model = nuovoModello([]), occupato = false, msg = "";
+  const disegna = () => {
+    const d = S.srv.dati;
+    if (!d) { host.innerHTML = "<div class='sm'>Carico i centri…</div>"; return; }
+    if (!d.schema_ok) { host.innerHTML = "<div class='sm'>Non ancora disponibile: manca lo schema dei centri sul database.</div>"; return; }
+    host.innerHTML = "<div class='p sm' style='margin-bottom:6px'>Divisione per tutti i prodotti scelti (" + coppie.length + " voci di fattura). Nessun centro scelto = torna all’automatica.</div>"
+      + "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div><div class='ed-az'>"
+      + "<button type='button' class='sa-btn on' data-rp-gok" + (occupato ? " disabled" : "") + ">Assegna</button>"
+      + "<span class='ed-st'>" + esc(msg) + "</span></div></div>"
+      + "<div class='p sm' style='margin-top:6px'>Se un prodotto è nella lista della spesa, per lui vale la lista.</div>";
+  };
+  host.addEventListener("input", e => gestisciEditor(e, model, host));
+  host.addEventListener("change", e => gestisciEditor(e, model, host));
+  host.addEventListener("click", e => {
+    if (gestisciEditor(e, model, host)) return;
+    if (!e.target.closest("[data-rp-gok]") || occupato) return;
+    const L = leggiModello(model);
+    if (L.errore) { msg = "⚠ " + L.errore; return disegna(); }
+    occupato = true; msg = "salvo…"; disegna();
+    let da = 0;
+    const passo = () => da >= coppie.length ? Promise.resolve()
+      : posta({ azione: "articolo", articoli: coppie.slice(da, da + 400), quote: L.quote }).then(() => { da += 400; return passo(); });
+    passo().then(() => { occupato = false; msg = ""; ripaint(); fatto(L.quote.length ? "✓ prodotti assegnati ai centri" : "✓ tornati alla divisione automatica"); },
+      err => { occupato = false; msg = "⚠ non salvato: " + ((err && err.message) || "errore"); disegna(); });
+  });
+  carica(false).then(disegna); disegna();
+}
+
 window.MEDUZA_REPARTI = {
+  assegnaGruppo,
   puo: () => !!M.puo("reparti"),
   puoMod: () => !!M.puo("reparti"),
   bottoneHtml, pannelloHtml, aggancia: agganciaArticolo,

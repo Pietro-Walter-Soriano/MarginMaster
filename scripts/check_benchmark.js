@@ -341,8 +341,8 @@ w.addEventListener("load", async () => {
   }
   /* 24/10: accanto al «min …» si legge chi lo applica: prezzo per unita', prodotto (o «di questo articolo»), fornitore, data */
   const chiT = inp && inp.parentElement.querySelector(".rb-chi");
-  ok(chiT && /^9,00\s*€\/KG/.test(chiT.textContent.trim()) && /\d{2}\/\d{2}\/\d{4}/.test(chiT.textContent) && /PESCA BLU|·/.test(chiT.textContent),
-    "Articoli: sotto «min 9,00» c'e' chi lo applica con prezzo/unita', fornitore e data (" + (chiT && chiT.textContent.trim()) + ")");
+  ok(chiT && /^9,00\s*€\/KG/.test(chiT.textContent.trim()) && !/·/.test(chiT.textContent) && /·/.test(chiT.title),
+    "Articoli: sotto «min 9,00» resta solo il valore (chi lo applica sta nel titolo) (" + (chiT && chiT.textContent.trim()) + ")");
   const inpB = D.querySelector("input[data-base-k='BICCHIERE PET 400CC|CARTARIA LEUCI SRL|PZ']");
   ok(inpB && inpB.placeholder === "min 0,39", "Articoli: i bicchieri propongono «min 0,39»");
   const inpP = D.querySelector("input[data-base-k='PROSCIUTTO CRUDO PARMA 18 MESI|NORD SALUMI SRL|KG']");

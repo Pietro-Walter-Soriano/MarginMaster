@@ -101,7 +101,7 @@ function posta(corpo) {
   return api("POST", corpo).then(j => {
     applica(j); S.srv.quando = Date.now();
     /* una consegna cambia la divisione della spesa: i centri si rileggono */
-    if (window.MEDUZA_REPARTI && /^(consegna|ordine)/.test(corpo.azione)) window.MEDUZA_REPARTI.carica(true);
+    if (window.MEDUZA_REPARTI && /^(consegna|ordine|riga)/.test(corpo.azione)) window.MEDUZA_REPARTI.carica(true);
     return j;
   });
 }

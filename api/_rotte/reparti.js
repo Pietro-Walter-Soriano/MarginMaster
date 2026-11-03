@@ -127,7 +127,7 @@ function perChi(stato, consentiti) {
   return Object.assign({}, stato, {
     reparti: stato.reparti.filter(x => ok.has(x.id)),
     regole: stato.regole.filter(x => ok.has(x[2])), articoli: stato.articoli.filter(x => ok.has(x[2])), budget: stato.budget.filter(x => ok.has(x[0])),
-    consegne: (stato.consegne || []).filter(x => ok.has(x[3])), ordini: (stato.ordini || []).filter(x => ok.has(x[3])),
+    consegne: (stato.consegne || []).filter(x => ok.has(x[3])), ordini: (stato.ordini || []).filter(x => ok.has(x[3])), lista: (stato.lista || []).filter(x => ok.has(x[2])),
   });
 }
 
@@ -157,9 +157,13 @@ module.exports = async function reparti(req, res) {
     /* I flussi che alimentano la divisione (D-191): cio' che e' ARRIVATO e cio' che e' stato ORDINATO, righe piatte
        [data, fornitore, descrizione, centro, quantita, id ordine]. Query a parte e tollerante: finche' il Pi non applica lo
        schema nuovo le tabelle non ci sono, e i centri devono funzionare lo stesso. */
-    let consegne = [], ordini = [];
+    let consegne = [], ordini = [], lista = [];
     if (stato.schema_ok) {
       try {
+        /* la lista della spesa di adesso: [fornitore, descrizione, centro, quantita]. Dice LIVE come si divide il prodotto fra i centri */
+        const l = await p.query("SELECT fornitore, descrizione, reparto_id, quantita FROM lista_riga WHERE tenant_id=$1", [tenant]);
+        lista = l.rows.map(x => [x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita)]);
+
         const c = await p.query(
           `SELECT to_char(c.data, 'YYYY-MM-DD') AS d, r.fornitore, r.descrizione, r.reparto_id, r.quantita, c.ordine_id
              FROM consegna_riga r JOIN consegna c ON c.tenant_id = r.tenant_id AND c.id = r.consegna_id
@@ -175,7 +179,7 @@ module.exports = async function reparti(req, res) {
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     const consentiti = await centriConsentiti(p, tenant, acc.sess);
-    const fuori = Object.assign({ puo_modificare: puoMod && !consentiti, consegne, ordini }, stato);
+    const fuori = Object.assign({ puo_modificare: puoMod && !consentiti, consegne, ordini, lista }, stato);
     return res.end(JSON.stringify(consentiti ? perChi(fuori, consentiti) : fuori));
   }
 

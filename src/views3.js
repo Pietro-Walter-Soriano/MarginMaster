@@ -128,7 +128,9 @@ function msBarraHtml() {
   return "<div class='ms-barra' data-ms hidden role='region' aria-label='Articoli selezionati'>"
     + "<div class='ms-r1'><b data-ms-n></b><span class='p sm' data-ms-nasc></span>"
     + "<button type='button' class='sa-btn on' data-ms-apri>📂 Sposta in un’altra categoria…</button>"
+    + ((window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo()) ? "<button type='button' class='sa-btn' data-ms-centri>📊 Assegna ai centri…</button>" : "")
     + "<button type='button' class='sa-btn' data-ms-no>Deseleziona</button></div>"
+    + "<div class='ms-pan' data-ms-cpan hidden></div>"
     + "<div class='ms-pan' data-ms-pan hidden>"
     + "<div class='ed-r'><div class='ed-c'>" + tendineHtml("") + "</div>"
     + "<div class='ed-az'><button type='button' class='sa-btn on' data-ms-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
@@ -174,7 +176,7 @@ function agganciaSelezione(card, indice) {
     q("[data-ms-nasc]").textContent = nasc ? "(altri " + nasc + " sono nascosti dal filtro e non vengono spostati)" : "";
     q("[data-ms-apri]").hidden = q("[data-ms-no]").hidden = !sp.length;
     q("[data-ms-apri]").disabled = !vis.length;
-    if (!sp.length) pan.hidden = true;
+    if (!sp.length) { pan.hidden = true; const cp = q("[data-ms-cpan]"); if (cp) cp.hidden = true; }
     /* la casella in intestazione: dopo una spunta basta quella della tabella toccata; dopo un filtro o un'apertura, tutte */
     (soloTab ? soloTab.querySelectorAll("input[data-sel-tutti]") : card.querySelectorAll("input[data-sel-tutti]")).forEach(h => {
       if (!aperta(h)) return;                 // le tabelle chiuse non si vedono: il loro conto si rifa' quando si aprono
@@ -218,6 +220,22 @@ function agganciaSelezione(card, indice) {
     if (!pan.hidden) { if (!T) T = agganciaTendine(pan, null); T.fuoco(); }
   };
   q("[data-ms-chiudi]").onclick = function () { pan.hidden = true; };
+  /* «📊 Assegna ai centri»: la divisione fra centri di costo per tutti i prodotti spuntati (stesse regole del pannello «Centri» della scheda) */
+  const bc = q("[data-ms-centri]");
+  if (bc) bc.onclick = function () {
+    const cpan = q("[data-ms-cpan]");
+    if (!cpan.hidden) { cpan.hidden = true; return; }
+    pan.hidden = true; cpan.hidden = false;
+    const scelti = tutte().filter(c => c.checked && visibile(c.closest("tr"))).map(c => indice[+c.closest("tr").dataset.i]).filter(Boolean);
+    const coppie = [], viste = new Set();
+    for (const x of scelti) for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) {
+      const k = M.urChiave(d, f);
+      if (!viste.has(k)) { viste.add(k); coppie.push({ descrizione: d, fornitore: f }); }
+    }
+    const nuovo = cpan.cloneNode(false); cpan.replaceWith(nuovo);
+    window.MEDUZA_REPARTI.assegnaGruppo(nuovo, coppie, function (t) { _msMsg = t; nuovo.hidden = true; aggiorna(); });
+    nuovo.hidden = false;
+  };
   q("[data-ms-no]").onclick = function () { for (const c of tutte()) if (c.checked) segna(c, false); aggiorna(); };
 
   q("[data-ms-ok]").onclick = function () {
@@ -3410,8 +3428,7 @@ function chiBench(a, px) {
   /* D-180: un bottone, non un testo: «il benchmark deve essere sempre cliccabile». Apre la scheda del prodotto che lo fa, anche se
      nel periodo scelto non e' stato comprato (la scheda si apre sui 12 mesi del benchmark). */
   return "<button type='button' class='sa-link rb-chi' " + dtBench(a, um) + " title='Apri la scheda: il prezzo più basso pagato negli ultimi 12 mesi: "
-    + escA(nome) + " · " + escA(a.f || "") + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 2) + " €" + (um ? "/" + esc(um) : "") + "</b> "
-    + (suo ? "è di questo articolo" : esc(nome)) + " · " + esc(a.f || "") + " · " + esc(dIT(a.d)) + " ↗</button>";
+    + escA(nome) + " · " + escA(a.f || "") + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 2) + " €" + (um ? "/" + esc(um) : "") + "</b> ↗</button>";
 }
 /* gli attributi che dicono quale prodotto apre un benchmark: nome della referenza, descrizione in fattura, fornitore, unita' */
 function dtBench(a, um) {
