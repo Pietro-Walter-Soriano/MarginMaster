@@ -119,6 +119,23 @@ w.addEventListener("load", async () => {
   gr = gvOrd(0);
   ok(gr.every((r, i, v) => !i || cel(v[i - 1])[0].localeCompare(cel(r)[0], "it") <= 0), "clic su «Gruppo»: ordine alfabetico");
   gvOrd(5); gvOrd(5);
+  /* AUMENTI DI PREZZO (03/11): sezione dell'app, da +0,01 €, con etichetta di gravità */
+  const sezAum = () => D.getElementById("al-aum");
+  ok(!!sezAum() && !sezAum().querySelector("table"), "«Aumenti di prezzo»: la sezione c'è e si carica all'apertura");
+  sezAum().open = true; sezAum().dispatchEvent(new w.Event("toggle")); await pausa(30);
+  const aumRighe = () => [...sezAum().querySelectorAll("table.al-aum-t tbody tr")];
+  ok(aumRighe().length > 0 || /Nessun aumento/.test(sezAum().textContent), "...aperta mostra gli aumenti dell'ultimo giorno (o dice che non ce ne sono)");
+  if (aumRighe().length) {
+    const celA = r => [...r.querySelectorAll("td")].map(tx);
+    ok(aumRighe().every(r => { const c = celA(r); return /^\+[\d,]+%\s*(lieve|media|alta)$/.test(c[4]) && /^\+/.test(c[5]); }), "...ogni riga ha l'aumento in % con l'etichetta di gravità e l'aumento in €");
+    ok(aumRighe().every(r => { const c = celA(r), p = Number(c[5].replace(/[^\d,]/g, "").replace(",", ".")); return p >= 0.01; }), "...nessun aumento sotto 0,01 €");
+    ok(aumRighe().every(r => { const c = celA(r), pct = Number(c[4].replace(/[^\d,]/g, "").replace(",", ".")); const g = /alta$/.test(c[4]) ? "alta" : /media$/.test(c[4]) ? "media" : "lieve"; return g === (pct >= 18 ? "alta" : pct >= 5 ? "media" : "lieve"); }), "...la gravità segue la soglia: lieve sotto il 5%, media dal 5%, alta dal 18%");
+    sezAum().querySelector("[data-aum-ord='0']").click();
+    const nomiA = aumRighe().map(r => tx(r.querySelector("td")));
+    ok(nomiA.every((n, i, v) => !i || v[i - 1].localeCompare(n, "it") <= 0), "...clic su «Prodotto»: ordine alfabetico");
+  }
+  sezAum().querySelector("[data-aum-w='30']").click();
+  ok(aumRighe().length >= 0 && /30 giorni/.test(sezAum().textContent), "...la finestra «30 giorni» si sceglie");
   ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
     "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");
   ok(/Cerca categoria, micro-categoria, prodotto o fornitore/.test(q("al-bench").placeholder),

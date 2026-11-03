@@ -840,6 +840,91 @@ function variazioniPeriodo(lista, w) {
   }
   return out;
 }
+/* GLI AUMENTI DEL GIORNO (Walter, 03/11: «sezione che invia alert giornaliero su aumento del prodotto»; solo nell'app, da +0,01 €).
+   Un aumento e' un acquisto il cui prezzo unitario supera di ALMENO 0,01 € quello dell'acquisto precedente dello stesso prodotto (stesso
+   fornitore, stessa descrizione e unita'). Si legge su TUTTA la storia, non sul periodo in alto: l'alert dice cosa e' salito di recente.
+   Fatture escluse dai prezzi, note di credito e omaggi non contano (prezzoRiga). La gravita' e' in % sul prezzo di prima. Niente messaggi:
+   la sezione sta nell'app e si guarda quando serve. */
+const AUM_MIN_EUR = 0.01;
+const AUM_GRAVITA = [[18, "alta", "a"], [5, "media", "m"], [0, "lieve", "sv-l"]];       // soglia % (da quella in su), etichetta, classe del pill
+const gravitaAum = pct => AUM_GRAVITA.find(g => pct >= g[0]) || AUM_GRAVITA[AUM_GRAVITA.length - 1];
+const AUM = { win: "ultimo", i: 4, dir: -1, tutti: false };
+const AUM_COL = [[x => x.nome, "txt"], [x => x.forn, "txt"], [x => x.p0], [x => x.p1], [x => x.pct], [x => x.dE], [x => x.d]];
+function aumentiPrezzo() {
+  const per = new Map();
+  for (const r of M2.righeIn({ from: "0000-01-01", to: "9999-12-31" })) {
+    if (M2.prezzoRiga(r) == null) continue;
+    const k = M2.chiaveSerie(r.descrizione || r.prodotto, r.fornitore, r.unita);
+    let a = per.get(k);
+    if (!a) per.set(k, a = []);
+    a.push(r);
+  }
+  const ev = [];
+  for (const righe of per.values()) {
+    if (righe.length < 2) continue;
+    const gg = M2.prezziPerGiorno(righe);
+    for (let i = 1; i < gg.length; i++) {
+      const dE = gg[i].p - gg[i - 1].p;
+      if (dE < AUM_MIN_EUR - 1e-9) continue;
+      const r = gg[i].r;
+      ev.push({ nome: r.prodotto || r.descrizione, desc: r.descrizione || r.prodotto, forn: r.fornitore, unita: r.unita, d: gg[i].d, dPrima: gg[i - 1].d,
+        p0: gg[i - 1].p, p1: gg[i].p, dE, pct: dE / gg[i - 1].p * 100 });
+    }
+  }
+  return ev;
+}
+/* gli aumenti dentro la finestra scelta, uno per prodotto (il piu' recente) */
+function aumentiInFinestra(ev, win) {
+  if (!ev.length) return { lista: [], da: null };
+  const fine = M2.LIMITI.a;
+  let da;
+  if (win === "ultimo") da = ev.reduce((m, e) => (e.d > m && e.d <= fine ? e.d : m), "");
+  else {
+    const t = new Date(fine + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - (win === "7" ? 6 : 29));
+    da = t.toISOString().slice(0, 10);
+  }
+  const m = new Map();
+  for (const e of ev) {
+    if (e.d < da || e.d > fine) continue;
+    const k = e.forn + "\u0000" + e.desc + "\u0000" + e.unita, c = m.get(k);
+    if (!c || e.d >= c.d) m.set(k, e);
+  }
+  return { lista: [...m.values()], da };
+}
+function aumentiHtml(ev) {
+  const { lista, da } = aumentiInFinestra(ev, AUM.win);
+  const col = AUM_COL[AUM.i], d = AUM.dir;
+  lista.sort((a, b) => {
+    const va = col[0](a), vb = col[0](b);
+    const c = col[1] === "txt" ? String(va).localeCompare(String(vb), "it") : va - vb;
+    return c * d || b.pct - a.pct;
+  });
+  const chip = (k, t) => "<button type='button'" + (AUM.win === k ? " class='on'" : "") + " data-aum-w='" + k + "'>" + t + "</button>";
+  const nAlta = lista.filter(x => x.pct >= 18).length, nMedia = lista.filter(x => x.pct >= 5 && x.pct < 18).length, nLieve = lista.length - nAlta - nMedia;
+  const head = ["Prodotto", "Fornitore", "Prima", "Ora", "Aumento %", "Aumento €", "Data"].map((n, i) => "<button type='button' class='ft-th" + (AUM.i === i ? " on" : "")
+    + "' data-aum-ord='" + i + "' title='Ordina per " + n.toLowerCase() + "'>" + n + (AUM.i === i ? (d > 0 ? " ▲" : " ▼") : " <span style=\"opacity:.4\">⇅</span>") + "</button>");
+  const LIM = 200, vis = AUM.tutti ? lista : lista.slice(0, LIM);
+  const righe = vis.map(x => { const g = gravitaAum(x.pct); return { c: [
+    "<button type='button' class='sa-link' data-aum-apri data-p='" + escA(x.nome) + "' data-f='" + escA(x.forn) + "' data-u='" + escA(x.unita || "") + "'><b>" + esc(x.nome) + "</b></button>"
+      + (x.unita ? " <span class='p'>" + esc(x.unita) + "</span>" : ""),
+    "<span class='p'>" + esc(x.forn) + "</span>",
+    eur(x.p0, 2) + "<div class='p sm'>" + esc(dIT(x.dPrima)) + "</div>",
+    "<b>" + eur(x.p1, 2) + "</b>",
+    "<b class='dn'>+" + num(x.pct, 1) + "%</b> <span class='pill " + g[2] + "' title='Gravità in base all’aumento sul prezzo di prima: lieve sotto il 5%, media dal 5%, alta dal 18%'>" + g[1] + "</span>",
+    "<b class='dn'>+" + eur(x.dE, 2) + "</b>",
+    esc(dIT(x.d))] }; });
+  return "<div class='sd'>Prodotti il cui prezzo è <b>salito di almeno 0,01 €</b> rispetto all’acquisto precedente dello stesso prodotto dallo stesso fornitore. "
+    + "Si guardano tutte le fatture ricevute, non solo il periodo in alto: l’ultima fattura è del <b>" + esc(dIT(M2.LIMITI.a)) + "</b>. "
+    + "La gravità è l’aumento in % sul prezzo di prima: <span class='pill sv-l'>lieve</span> sotto il 5%, <span class='pill m'>media</span> dal 5%, <span class='pill a'>alta</span> dal 18%.</div>"
+    + "<div class='al-att' style='margin:8px 0'><span class='fl'>Quando</span> " + chip("ultimo", "Ultimo giorno con aumenti") + chip("7", "7 giorni") + chip("30", "30 giorni") + "</div>"
+    + (lista.length
+      ? "<div class='sd'>Dal <b>" + esc(dIT(da)) + "</b> al <b>" + esc(dIT(M2.LIMITI.a)) + "</b>: <b>" + num(lista.length) + "</b> " + (lista.length === 1 ? "prodotto" : "prodotti")
+        + " in aumento (<b>" + num(nAlta) + "</b> alta, <b>" + num(nMedia) + "</b> media, <b>" + num(nLieve) + "</b> lieve).</div>"
+        + tbl(head, righe, "tal al-aum-t")
+        + (lista.length > LIM ? "<div class='sd sm' style='margin-top:8px'><button type='button' data-aum-tutti style='font:inherit;font-size:13.5px;padding:4px 12px;border:1px solid var(--acc);"
+          + "border-radius:5px;background:none;color:var(--acc);cursor:pointer'>" + (AUM.tutti ? "Mostra solo i primi " + LIM : "Mostra tutti i " + num(lista.length)) + "</button></div>" : "")
+      : "<div class='sd'><b>Nessun aumento di prezzo" + (AUM.win === "ultimo" ? "" : " in questo periodo") + ".</b></div>");
+}
 /* LE VARIAZIONI PER GRUPPO (Walter, 01/11): i prodotti dello stesso gruppo piu' piccolo si leggono insieme (i pomodori tutti insieme, non
    «pomodoro rosso», «giallo»...). Gruppo = gruppo, altrimenti sottocategoria, altrimenti categoria. Si parte dalle SERIE di affidabilita.js
    (le stesse della pagina Fornitori: nome senza lotto, niente cauzioni/SIAE/manodopera) sulle righe del periodo scelto, TUTTE, anche
@@ -2319,6 +2404,8 @@ V.alert = function () {
     lega();
   };
   const nVar = () => num(nVarP) + " prodott" + (nVarP === 1 ? "o" : "i") + " nel periodo";
+  h += sezApre("Aumenti di prezzo", "ogni rialzo da +0,01 € · si carica all'apertura", "al-aum")
+    + "<div data-aum-corpo><div class='sd'>Si carica all'apertura…</div></div>" + SEZ_CHIUDE;
   if (a.length)
     h += sezApre("Tutte le variazioni di prezzo", "nel periodo scelto · si carica all'apertura", "al-var")
       + "<div data-var-corpo><div class='sd'>Si carica all'apertura…</div></div>" + SEZ_CHIUDE;
@@ -2362,6 +2449,35 @@ V.alert = function () {
     bnAggancia();
     eaAggancia();
     anomAggancia();
+
+    /* ---- «Aumenti di prezzo»: si calcolano all'apertura, poi chip, ordine e clic sui nomi lavorano sui dati in memoria ---- */
+    const sezA = document.getElementById("al-aum");
+    if (sezA) {
+      const corpo = sezA.querySelector("[data-aum-corpo]");
+      let ev = null;
+      const disegna = () => {
+        corpo.innerHTML = aumentiHtml(ev);
+        const nn = aumentiInFinestra(ev, AUM.win).lista.length, m = sezA.querySelector(":scope > summary .sez-m");
+        if (m) m.textContent = num(nn) + (nn === 1 ? " prodotto in aumento" : " prodotti in aumento");
+      };
+      sezA._carica = () => { if (!corpo || ev) return; ev = aumentiPrezzo(); disegna(); };
+      corpo.addEventListener("click", e => {
+        const t = e.target.closest && e.target.closest("button");
+        if (!t || !ev) return;
+        if (t.dataset.aumW) { AUM.win = t.dataset.aumW; AUM.tutti = false; return disegna(); }
+        if (t.dataset.aumOrd != null) {
+          const i = Number(t.dataset.aumOrd);
+          if (AUM.i === i) AUM.dir = -AUM.dir; else { AUM.i = i; AUM.dir = AUM_COL[i][1] === "txt" ? 1 : -1; }
+          return disegna();
+        }
+        if (t.hasAttribute("data-aum-tutti")) { AUM.tutti = !AUM.tutti; return disegna(); }
+        if (t.hasAttribute("data-aum-apri") && window.MEDUZA_APRI_ARTICOLO) {
+          if (!window.MEDUZA_APRI_ARTICOLO({ prodotto: t.dataset.p, fornitore: t.dataset.f, unita: t.dataset.u })) { t.title = "Questo articolo non si trova fra gli articoli del periodo"; t.classList.add("sa-link-no"); }
+        }
+      });
+      sezA.addEventListener("toggle", () => { if (sezA.open) sezA._carica(); });
+      if (sezA.open) sezA._carica();
+    }
 
     /* ---- «Tutte le variazioni di prezzo» al primo toggle aperto: calcolo, righe e barra, una volta per
        disegno della vista (dopo un cambio di periodo o di filtro la vista si rifa' da capo) ---- */
