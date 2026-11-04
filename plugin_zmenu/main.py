@@ -1,10 +1,11 @@
 """
 iammi ZMenu Plugin
 Servizio Windows che legge le vendite dal database SQL Server di ZMenu
-e le invia, una volta al giorno all'orario configurato, a una o due destinazioni:
-  - MarginMaster (POST /api/pos, chiave per locale)  -> sezione [marginmaster]
-  - iammi (come prima)                               -> sezione [iammi]
+e li invia, una volta al giorno all'orario configurato, a una o due destinazioni:
+  - MarginMaster (/api/zmenu, chiave per locale)  -> file zmenu.ini (dati GREZZI delle tabelle di ZMenu)
+  - iammi (come prima)                            -> sezione [iammi] di config.ini (solo le vendite)
 Ogni destinazione ha il suo stato (ultimo giorno inviato): se una e' ferma, l'altra va avanti.
+config.ini (database del PC, iammi) NON si tocca mai: l'indirizzo e la chiave di MarginMaster stanno in zmenu.ini.
 
 Uso:
     python main.py run             -- avvio in primo piano (test/debug)
@@ -12,6 +13,7 @@ Uso:
     python main.py run-once --dry-run  -- mostra JSON senza inviare
     python main.py test-db         -- testa connessione al database
     python main.py test-api        -- testa le chiavi delle destinazioni attive
+    python main.py zmenu-ora       -- invia SUBITO struttura, anagrafiche e ieri a MarginMaster e mostra cosa e' arrivato
     python main.py install         -- installa come servizio Windows
     python main.py start           -- avvia il servizio Windows
     python main.py stop            -- ferma il servizio Windows
@@ -21,14 +23,17 @@ Uso:
 from __future__ import annotations
 
 import configparser
+import hashlib
 import json
 import logging
+import re
 import sys
 import time
 import traceback
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from decimal import Decimal
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -49,7 +54,8 @@ SCRIPT_DIR = Path(sys.executable if getattr(sys, "frozen", False) else __file__)
 CONFIG_PATH = SCRIPT_DIR / "config.ini"
 LOG_PATH = SCRIPT_DIR / "service.log"
 STATE_PATH = SCRIPT_DIR / "last_sync.txt"                    # iammi (nome storico, non si cambia)
-STATE_MM_PATH = SCRIPT_DIR / "last_sync_marginmaster.txt"
+ZMENU_PATH = SCRIPT_DIR / "zmenu.ini"                         # MarginMaster: indirizzo e chiave (facoltativo)
+STATE_ZM_PATH = SCRIPT_DIR / "last_sync_zmenu.txt"
 
 
 def carica_config() -> dict:
@@ -58,6 +64,10 @@ def carica_config() -> dict:
     if not CONFIG_PATH.exists():
         raise FileNotFoundError(f"File di configurazione non trovato: {CONFIG_PATH}")
     cfg.read(CONFIG_PATH, encoding="utf-8-sig")
+    # zmenu.ini: file a parte, cosi' config.ini del PC (password del database, iammi) non si sovrascrive quando si aggiorna la cartella.
+    zm = configparser.ConfigParser(interpolation=None)   # la chiave puo' contenere % e simboli: niente interpolazione
+    if ZMENU_PATH.exists():
+        zm.read(ZMENU_PATH, encoding="utf-8-sig")
     return {
         "db_server": cfg.get("database", "server"),
         "db_database": cfg.get("database", "database"),
@@ -70,8 +80,11 @@ def carica_config() -> dict:
         ),
         "ristorante_id": cfg.get("iammi", "ristorante_id", fallback=""),
         "password": cfg.get("iammi", "password", fallback=""),
-        "mm_url": cfg.get("marginmaster", "url", fallback="").strip(),
-        "mm_key": cfg.get("marginmaster", "chiave", fallback="").strip(),
+        "zm_url": zm.get("zmenu", "url", fallback="").strip(),
+        "zm_key": zm.get("zmenu", "chiave", fallback="").strip(),
+        "zm_extra": [t.strip() for t in zm.get("zmenu", "tabelle_extra", fallback="").split(",") if t.strip()],
+        "zm_giorni": int(zm.get("zmenu", "giorni_iniziali", fallback="30")),
+        "zm_max_righe": int(zm.get("zmenu", "max_righe_anagrafica", fallback="20000")),
         "run_time": cfg.get("service", "run_time", fallback="05:00"),
         "log_level": cfg.get("service", "log_level", fallback="INFO"),
         "backfill_giorni": int(cfg.get("service", "backfill_giorni", fallback="30")),
@@ -369,47 +382,294 @@ class IammiClient:
 
 
 # ---------------------------------------------------------------------------
-# Client MarginMaster e destinazioni
+# ZMenu -> MarginMaster: i dati GREZZI della cassa
 # ---------------------------------------------------------------------------
+# Non sappiamo ancora quali dati servono, quindi non si interpreta niente: si manda (1) com'e' fatto il database di ZMenu
+# (tabelle, colonne, numero di righe, 3 righe di esempio), (2) le anagrafiche intere, (3) giorno per giorno le tabelle delle vendite.
+# Ogni riga parte come {colonna: valore}. I valori che sembrano riservati (password, carte, IBAN, e-mail, telefoni, indirizzi...)
+# vengono sostituiti da "***" PRIMA di uscire dal PC.
 
-class MarginMasterClient:
-    """Client per POST /api/pos di MarginMaster. Niente login: una chiave per locale, sempre nell'intestazione."""
+NOME_OK = re.compile(r"^[A-Za-z0-9_.]{1,80}$")
+SENSIBILE = re.compile(
+    r"pass|pwd|secret|token|iban|card|carta|cvv|(^|_)pin($|_)|mail|phone|telefon|cellul|mobile|indirizz|address|fiscal|codfisc|surname|cognome",
+    re.I,
+)
+ANAGRAFICA_BASE = ["articles", "restaurant_halls", "restaurant_tables"]
+TABELLE_GIORNO = {
+    "transactions": "SELECT * FROM transactions WHERE trans_date >= ? AND trans_date < ?",
+    "trans_articles": (
+        "SELECT ta.* FROM trans_articles ta JOIN transactions t ON ta.transaction_id = t.id "
+        "WHERE t.trans_date >= ? AND t.trans_date < ?"
+    ),
+    "trans_tables": (
+        "SELECT tt.* FROM trans_tables tt JOIN transactions t ON tt.transaction_id = t.id "
+        "WHERE t.trans_date >= ? AND t.trans_date < ?"
+    ),
+}
+_SQL_TABELLE = (
+    "SELECT s.name, t.name, SUM(p.rows) FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id "
+    "JOIN sys.partitions p ON p.object_id = t.object_id AND p.index_id IN (0, 1) "
+    "GROUP BY s.name, t.name ORDER BY s.name, t.name"
+)
+_SQL_COLONNE = (
+    "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE "
+    "FROM INFORMATION_SCHEMA.COLUMNS ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION"
+)
+_SQL_PK = (
+    "SELECT kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.COLUMN_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc "
+    "JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu ON tc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME AND tc.TABLE_SCHEMA = kcu.TABLE_SCHEMA "
+    "WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' ORDER BY kcu.TABLE_NAME, kcu.ORDINAL_POSITION"
+)
+MAX_BYTE_RICHIESTA = 1_500_000   # il server ne accetta 4 MB: si resta ben sotto
+MAX_RIGHE_RICHIESTA = 500
+
+
+def _valore(v, max_testo: int = 2000):
+    """Un valore di SQL Server in qualcosa che JSON sa scrivere."""
+    if v is None or isinstance(v, (bool, int)):
+        return v
+    if isinstance(v, float):
+        return v if v == v and v not in (float("inf"), float("-inf")) else str(v)
+    if isinstance(v, Decimal):
+        return float(v)
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
+    if isinstance(v, (bytes, bytearray)):
+        return f"<binario {len(v)} byte>"
+    return str(v)[:max_testo]
+
+
+def _nome_tabella(schema: str, nome: str) -> str:
+    return nome if schema == "dbo" else f"{schema}.{nome}"
+
+
+def _sql_tabella(nome: str) -> str:
+    """dbo.articles -> [dbo].[articles]. Il nome e' gia' passato da NOME_OK: niente caratteri strani."""
+    if "." in nome:
+        schema, tab = nome.split(".", 1)
+        return f"[{schema}].[{tab}]"
+    return f"[{nome}]"
+
+
+def _maschera(dati: dict) -> dict:
+    return {c: ("***" if v is not None and SENSIBILE.search(c) else v) for c, v in dati.items()}
+
+
+def _righe(cursor, chiavi_primarie: list[str], max_testo: int = 2000) -> list[dict]:
+    """Le righe di un cursore gia' eseguito -> [{chiave, dati}]. La chiave e' la chiave primaria della tabella;
+    senza, e' l'impronta del contenuto (con un contatore, cosi' due righe identiche non diventano una)."""
+    colonne = [d[0] for d in cursor.description]
+    visti: dict[str, int] = {}
+    out: list[dict] = []
+    for r in cursor.fetchall():
+        conv = {c: _valore(v, max_testo) for c, v in zip(colonne, r)}
+        if chiavi_primarie and all(k in conv for k in chiavi_primarie):
+            chiave = "|".join(str(conv[k]) for k in chiavi_primarie)
+        else:
+            h = hashlib.sha1(json.dumps(conv, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:24]
+            visti[h] = visti.get(h, 0) + 1
+            chiave = f"{h}#{visti[h]}"
+        out.append({"chiave": chiave[:200], "dati": _maschera(conv)})
+    return out
+
+
+def _spezza(righe: list[dict]) -> list[list[dict]]:
+    """Divide in richieste che stanno sotto il limite del server (righe e byte)."""
+    pezzi: list[list[dict]] = []
+    corrente: list[dict] = []
+    peso = 0
+    for r in righe:
+        p = len(json.dumps(r, ensure_ascii=False))
+        if corrente and (len(corrente) >= MAX_RIGHE_RICHIESTA or peso + p > MAX_BYTE_RICHIESTA):
+            pezzi.append(corrente)
+            corrente, peso = [], 0
+        corrente.append(r)
+        peso += p
+    if corrente:
+        pezzi.append(corrente)
+    return pezzi
+
+
+def _manca_tabella(exc: Exception) -> bool:
+    """La tabella non esiste in questa versione di ZMenu (SQL Server 208 / SQLSTATE 42S02): si salta, non e' un guasto."""
+    t = str(exc)
+    return "42S02" in t or "Invalid object name" in t or "Nome di oggetto non valido" in t
+
+
+def _connetti(config: dict):
+    import pyodbc  # noqa: PLC0415
+
+    return pyodbc.connect(_build_conn_str(config))
+
+
+def _chiavi_primarie(conn) -> dict[str, list[str]]:
+    pk: dict[str, list[str]] = {}
+    try:
+        cur = conn.cursor()
+        cur.execute(_SQL_PK)
+        for schema, tab, col in cur.fetchall():
+            pk.setdefault(_nome_tabella(schema, tab), []).append(col)
+    except Exception as exc:   # senza chiavi primarie le righe si identificano dal contenuto (funziona uguale)
+        logging.warning("Chiavi primarie non leggibili (%s): uso l'impronta del contenuto.", str(exc)[:120])
+    return pk
+
+
+def leggi_struttura(config: dict) -> list[dict]:
+    """Com'e' fatto il database di ZMenu: per ogni tabella colonne, numero di righe e 3 righe di esempio."""
+    conn = _connetti(config)
+    try:
+        cur = conn.cursor()
+        cur.execute(_SQL_COLONNE)
+        colonne: dict[str, list[dict]] = {}
+        for schema, tab, col, tipo, lung, nullo in cur.fetchall():
+            colonne.setdefault(_nome_tabella(schema, tab), []).append(
+                {"nome": col, "tipo": tipo, "lunghezza": lung, "nullable": nullo == "YES"}
+            )
+        try:
+            cur.execute(_SQL_TABELLE)
+            elenco = [(_nome_tabella(s, t), int(n or 0)) for s, t, n in cur.fetchall()]
+        except Exception as exc:   # senza il permesso di leggere sys.*: si perde solo il conteggio righe
+            logging.warning("Conteggio righe non disponibile (%s): uso l'elenco delle colonne.", str(exc)[:120])
+            elenco = [(nome, None) for nome in colonne]
+        out: list[dict] = []
+        saltate = 0
+        for nome, n in elenco:
+            if not NOME_OK.match(nome):
+                saltate += 1
+                continue
+            campione: list[dict] = []
+            try:
+                c2 = conn.cursor()
+                c2.execute(f"SELECT TOP 3 * FROM {_sql_tabella(nome)}")
+                campione = [r["dati"] for r in _righe(c2, [], 200)]
+            except Exception as exc:  # una tabella illeggibile non ferma le altre
+                logging.warning("Campione di %s non letto: %s", nome, str(exc)[:120])
+            out.append({"tabella": nome, "colonne": colonne.get(nome, []), "righe_n": n, "campione": campione})
+        if saltate:
+            logging.warning("%d tabelle con nomi non ammessi sono state saltate.", saltate)
+        return out
+    finally:
+        conn.close()
+
+
+def leggi_anagrafica(config: dict, nome: str) -> "list[dict] | None":
+    """Tutte le righe di una tabella piccola (fino a zm_max_righe). None = la tabella non esiste in questo ZMenu."""
+    if not NOME_OK.match(nome):
+        logging.warning("Tabella %r non ammessa (solo lettere, cifre, _ e .): saltata.", nome)
+        return None
+    conn = _connetti(config)
+    try:
+        pk = _chiavi_primarie(conn).get(nome, [])
+        cur = conn.cursor()
+        try:
+            cur.execute(f"SELECT TOP {int(config.get('zm_max_righe', 20000))} * FROM {_sql_tabella(nome)}")
+        except Exception as exc:
+            if _manca_tabella(exc):
+                logging.warning("Tabella %s non presente in questo ZMenu: saltata.", nome)
+                return None
+            raise
+        return _righe(cur, pk)
+    finally:
+        conn.close()
+
+
+def raccogli_giorno(config: dict, giorno: date) -> dict[str, list[dict]]:
+    """Le righe grezze delle tabelle delle vendite per `giorno`."""
+    inizio, fine = giorno.strftime("%Y%m%d"), (giorno + timedelta(days=1)).strftime("%Y%m%d")
+    conn = _connetti(config)
+    try:
+        pk = _chiavi_primarie(conn)
+        out: dict[str, list[dict]] = {}
+        for tab, sql in TABELLE_GIORNO.items():
+            cur = conn.cursor()
+            try:
+                cur.execute(sql, (inizio, fine))
+            except Exception as exc:
+                if _manca_tabella(exc):
+                    logging.warning("Tabella %s non presente in questo ZMenu: saltata.", tab)
+                    continue
+                raise
+            out[tab] = _righe(cur, pk.get(tab, []))
+        return out
+    finally:
+        conn.close()
+
+
+class ZMenuClient:
+    """Client per /api/zmenu di MarginMaster. Niente login: una chiave per locale, sempre nell'intestazione."""
 
     def __init__(self, url: str, chiave: str) -> None:
         self._base = url.rstrip("/")
         self._chiave = chiave
 
-    def _request(self, method: str, body=None) -> dict:
-        data = json.dumps(body).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(f"{self._base}/api/pos", data=data, method=method)
+    def _request(self, method: str, body=None, query: str = "") -> dict:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(f"{self._base}/api/zmenu{query}", data=data, method=method)
         req.add_header("Authorization", f"Bearer {self._chiave}")
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=90) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"HTTP {e.code} su /api/pos: {err_body}") from e
+            raise RuntimeError(f"HTTP {e.code} su /api/zmenu: {err_body}") from e
 
     def verifica(self) -> str:
         """Prova la chiave: restituisce il locale a cui la chiave da' accesso."""
         return self._request("GET").get("locale", "?")
 
-    def invia_vendite(self, vendite: list[dict], batch_size: int = 100) -> None:
-        """Invia le vendite a lotti. Un lotto rifiutato ferma tutto: lo stato non avanza e il giorno si rimanda."""
-        totale = len(vendite)
-        batch_size = max(1, min(batch_size, 500))   # il server accetta al massimo 500 vendite per volta
-        num_lotti = (totale + batch_size - 1) // batch_size
-        for i in range(0, totale, batch_size):
-            lotto = vendite[i : i + batch_size]
-            logging.info("marginmaster: invio lotto %d/%d (%d vendite)...", i // batch_size + 1, num_lotti, len(lotto))
-            self._request("POST", lotto)
-        logging.info("marginmaster: %d vendite inviate con successo (%d lotti).", totale, num_lotti)
+    def riepilogo(self) -> list[dict]:
+        return self._request("GET", query="?vedi=riepilogo").get("tabelle", [])
+
+    def invia_struttura(self, tabelle: list[dict]) -> None:
+        for i in range(0, len(tabelle), 100):
+            self._request("POST", {"tipo": "struttura", "tabelle": tabelle[i : i + 100]})
+        logging.info("zmenu: struttura di %d tabelle inviata.", len(tabelle))
+
+    def invia_dati(self, tabella: str, lotto: str, righe: list[dict]) -> None:
+        """Manda le righe di (tabella, lotto). La prima richiesta azzera il lotto: rimandare un giorno lo rifa' da zero."""
+        for i, pezzo in enumerate(_spezza(righe) or [[]]):
+            self._request("POST", {"tipo": "dati", "tabella": tabella, "lotto": lotto, "azzera": i == 0, "righe": pezzo})
+        logging.info("zmenu: %s [%s]: %d righe inviate.", tabella, lotto, len(righe))
+
+
+def invia_struttura_e_anagrafica(config: dict, dest: "Destinazione") -> bool:
+    """Struttura del database e anagrafiche intere. Si rifanno a ogni giro: sono piccole, e cambiano (un articolo nuovo)."""
+    try:
+        dest.client.invia_struttura(leggi_struttura(config))
+    except Exception:
+        logging.error("[zmenu] Errore struttura:\n%s", traceback.format_exc().strip())
+        return False
+    # Un'anagrafica illeggibile (tipo di colonna strano, permessi) non ferma le altre ne' i giorni: si segnala e si va avanti.
+    for tab in dict.fromkeys(ANAGRAFICA_BASE + list(config.get("zm_extra", []))):
+        try:
+            righe = leggi_anagrafica(config, tab)
+            if righe is not None:
+                dest.client.invia_dati(tab, "anagrafica", righe)
+        except Exception:
+            logging.error("[zmenu] Anagrafica %s non inviata:\n%s", tab, traceback.format_exc().strip())
+    return True
+
+
+def esegui_scarico_zmenu(config: dict, giorno: date, dest: "Destinazione") -> bool:
+    logging.info("[zmenu] Scarico dei dati grezzi del %s...", giorno.strftime("%Y-%m-%d"))
+    try:
+        dati = raccogli_giorno(config, giorno)
+    except Exception:
+        logging.error("Errore durante la lettura del database:\n%s", traceback.format_exc().strip())
+        return False
+    try:
+        for tab, righe in dati.items():
+            dest.client.invia_dati(tab, giorno.isoformat(), righe)
+    except Exception:
+        logging.error("[zmenu] Errore durante l'invio:\n%s", traceback.format_exc().strip())
+        return False
+    return True
 
 
 # ---------------------------------------------------------------------------
-# Destinazioni: dove vanno le vendite. Ognuna ha il suo stato (ultimo giorno inviato),
+# Destinazioni: dove vanno i dati. Ognuna ha il suo stato (ultimo giorno inviato),
 # cosi' una destinazione ferma non blocca l'altra e non fa perdere giorni a nessuna.
 # ---------------------------------------------------------------------------
 
@@ -421,10 +681,10 @@ class Destinazione:
 
 
 def destinazioni(config: dict) -> list[Destinazione]:
-    """Le destinazioni attive in base a config.ini: [marginmaster] e/o [iammi]."""
+    """Le destinazioni attive: MarginMaster (zmenu.ini) e/o iammi (config.ini)."""
     out: list[Destinazione] = []
-    if config.get("mm_url") and config.get("mm_key"):
-        out.append(Destinazione("marginmaster", STATE_MM_PATH, MarginMasterClient(config["mm_url"], config["mm_key"])))
+    if config.get("zm_url") and config.get("zm_key"):
+        out.append(Destinazione("zmenu", STATE_ZM_PATH, ZMenuClient(config["zm_url"], config["zm_key"])))
     if config.get("ristorante_id") and config.get("password"):
         out.append(Destinazione("iammi", STATE_PATH, IammiClient(config["ristorante_id"], config["password"], config["base_url"])))
     return out
@@ -460,6 +720,9 @@ def esegui_scarico(config: dict, giorno: date, dest: Destinazione) -> bool:
     Restituisce True se completato con successo (anche se non ci sono vendite),
     False in caso di errore di lettura o di invio.
     """
+    if isinstance(dest.client, ZMenuClient):
+        return esegui_scarico_zmenu(config, giorno, dest)
+
     domani = giorno + timedelta(days=1)
 
     logging.info("[%s] Scarico vendite del %s...", dest.nome, giorno.strftime("%Y-%m-%d"))
@@ -499,17 +762,22 @@ def esegui_backfill(config: dict, dest: Destinazione) -> None:
     giorni (default 30). Se l'ultimo sync e' recente, scarica solo i giorni mancanti.
     Aggiorna lo stato della destinazione dopo ogni giorno inviato con successo.
     """
+    if isinstance(dest.client, ZMenuClient) and not invia_struttura_e_anagrafica(config, dest):
+        logging.warning("[zmenu] Struttura/anagrafiche non inviate: riprovo al prossimo giro.")
+        return
+
     ieri = date.today() - timedelta(days=1)
     ultimo_sync = _leggi_stato(dest.stato)
+    giorni_iniziali = config.get("zm_giorni", 30) if isinstance(dest.client, ZMenuClient) else config.get("backfill_giorni", 30)
 
     if ultimo_sync is None:
-        primo_giorno = ieri - timedelta(days=config.get("backfill_giorni", 30) - 1)
+        primo_giorno = ieri - timedelta(days=giorni_iniziali - 1)
         logging.info(
             "[%s] Primo avvio: recupero dati dal %s al %s (%d giorni).",
             dest.nome,
             primo_giorno.strftime("%Y-%m-%d"),
             ieri.strftime("%Y-%m-%d"),
-            config.get("backfill_giorni", 30),
+            giorni_iniziali,
         )
     else:
         primo_giorno = ultimo_sync + timedelta(days=1)
@@ -570,7 +838,7 @@ def avvia_servizio(stop_event=None) -> None:
     logging.info("Server DB: %s  Database: %s", config["db_server"], config["db_database"])
     dest = destinazioni(config)
     if not dest:
-        logging.warning("Nessuna destinazione configurata ([marginmaster] o [iammi] in config.ini): le vendite non partono.")
+        logging.warning("Nessuna destinazione configurata (zmenu.ini oppure [iammi] in config.ini): i dati non partono.")
     for d in dest:
         logging.info("Destinazione attiva: %s", d.nome)
     logging.info("Orario scarico giornaliero: %s", config["run_time"])
@@ -687,12 +955,12 @@ def _cmd_test_api(config: dict) -> None:
     """Testa l'autenticazione con le destinazioni attive."""
     dest = destinazioni(config)
     if not dest:
-        print("ERRORE: nessuna destinazione in config.ini (sezione [marginmaster]: url e chiave; oppure [iammi])")
+        print("ERRORE: nessuna destinazione (zmenu.ini con url e chiave; oppure [iammi] in config.ini)")
         sys.exit(1)
     ko = False
     for d in dest:
         try:
-            if isinstance(d.client, MarginMasterClient):
+            if isinstance(d.client, ZMenuClient):
                 print(f"{d.nome}: OK (locale: {d.client.verifica()})")
             else:
                 d.client._login()
@@ -704,12 +972,31 @@ def _cmd_test_api(config: dict) -> None:
         sys.exit(1)
 
 
+def _cmd_zmenu_ora(config: dict) -> None:
+    """Invia subito struttura, anagrafiche e ieri a MarginMaster, poi mostra cosa ha ricevuto."""
+    setup_logging(config)
+    dest = next((d for d in destinazioni(config) if isinstance(d.client, ZMenuClient)), None)
+    if dest is None:
+        print("ERRORE: zmenu.ini mancante o senza url/chiave")
+        sys.exit(1)
+    ok = invia_struttura_e_anagrafica(config, dest)
+    ieri = date.today() - timedelta(days=1)
+    ok = esegui_scarico_zmenu(config, ieri, dest) and ok
+    print()
+    print("Cosa ha ricevuto MarginMaster:")
+    for t in dest.client.riepilogo():
+        print(f"  {t['tabella']:<24} {t['righe']:>7} righe in {t['lotti']} lotti ({t['primo']} .. {t['ultimo']})")
+    print("INVIO COMPLETATO" if ok else "INVIO CON ERRORI: vedi sopra / service.log")
+    if not ok:
+        sys.exit(1)
+
+
 def _cmd_run_once(config: dict, dry_run: bool = False) -> None:
     """Esegue uno scarico delle vendite di ieri e poi esce."""
     setup_logging(config)
     ieri = date.today() - timedelta(days=1)
     if dry_run:
-        logging.info("DRY RUN: le vendite verranno mostrate ma non inviate.")
+        logging.info("DRY RUN: i dati verranno mostrati ma non inviati.")
         oggi = date.today()
         transazioni = leggi_vendite(config, ieri, oggi)
         vendite = [transazione_a_json(t) for t in transazioni]
@@ -748,6 +1035,15 @@ if __name__ == "__main__":
             print(f"ERRORE: {e}")
             sys.exit(1)
         _cmd_test_db(config)
+        sys.exit(0)
+
+    if cmd == "zmenu-ora":
+        try:
+            config = carica_config()
+        except FileNotFoundError as e:
+            print(f"ERRORE: {e}")
+            sys.exit(1)
+        _cmd_zmenu_ora(config)
         sys.exit(0)
 
     if cmd == "test-api":

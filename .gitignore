@@ -61,5 +61,6 @@ private/app.js
 
 # ── Plugin ZMenu: la config del PC del locale ha chiavi e password, lo stato e i log sono locali ─
 plugin_zmenu/config.ini
+plugin_zmenu/zmenu.ini
 plugin_zmenu/last_sync*.txt
 plugin_zmenu/service.log
