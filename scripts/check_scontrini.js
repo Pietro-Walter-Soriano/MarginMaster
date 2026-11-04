@@ -147,6 +147,10 @@ async function provaApi() {
   ok(r.status === 200 && r.json.scontrini.length === 0 && r.json.primo === g0 && r.json.ultimo === g2, "un periodo senza scontrini: elenco vuoto, ma dice dove sono i dati (primo e ultimo)");
   ok((await chiama("/api/vendite?da=2026-02-30&a=2026-03-01")).status === 400 && (await chiama("/api/vendite?da=ieri&a=oggi")).status === 400 && (await chiama("/api/vendite?da=" + g1)).status === 400, "un periodo che non e' una data, o a meta': 400");
 
+  r = await chiama("/api/vendite?limiti=1");
+  ok(r.status === 200 && r.json.primo === g0 && r.json.ultimo === g2 && !("scontrini" in r.json), "?limiti=1: solo la prima e l'ultima giornata di cassa (" + r.json.primo + " → " + r.json.ultimo + "), senza l'elenco");
+  ok((await chiama("/api/vendite?limiti=1", { senzaCookie: true })).status === 401, "...e anche questa richiede l'accesso");
+
   /* ---- UNO scontrino per intero ---- */
   r = await chiama("/api/vendite?id=100&lotto=" + g1);
   const u = r.json.scontrino;
@@ -198,14 +202,16 @@ async function provaPagina() {
   const risposta = (url, w) => {
     richieste.push(url);
     if (!cache) {
-      const fine = w.MEDUZA.D.meta.periodo.a, g1 = piuGg(fine, -1), g2 = fine, g0 = piuGg(fine, -20);
+      /* la cassa e' un giorno PIU' AVANTI dell'ultima fattura (come in produzione: fatture fino al 2/11, scontrini fino al 3/11) */
+      const fatt = w.MEDUZA.D.meta.periodo.a, g2 = piuGg(fatt, 1), g1 = fatt, g0 = piuGg(fatt, -19), fine = g2;
       const F = fixture(g1, g2, g0);
       const art = Object.fromEntries(F.articoli.map(a => [a.id, a]));
       const tutti = V.costruisciGiorno({ tr: F.trans, ta: F.righe, tt: F.tavoli, art, lotti: F.lotto });
-      cache = { fine, g0, g1, g2, tutti };
+      cache = { fine, fatt, g0, g1, g2, tutti };
     }
     const sp = new URL(url, "http://x").searchParams;
     const base = { ok: true, schema_ok: true, locale: "Meduza Pizza Grill", oggi: cache.fine, nomi: nomiPagina };
+    if (sp.get("limiti") !== null) { const gg = cache.tutti.map(s => s.g).sort(); return { ok: true, schema_ok: true, primo: gg[0], ultimo: gg[gg.length - 1] }; }
     if (sp.get("id")) {
       const s = cache.tutti.find(x => String(x.id) === sp.get("id"));
       const c = JSON.parse(JSON.stringify(s)); delete c.parte; delete c.parti;
@@ -234,9 +240,16 @@ async function provaPagina() {
   ok(!!btn && /Scontrini/.test(txt(btn)), "col permesso «cassa» la voce Scontrini e' nel menu");
   ok(!!btn.closest(".ng") && /Panoramica/i.test(txt(btn.closest(".ng").querySelector(".ng-t"))), "...sotto Panoramica");
   ok($("#per button.on") && $("#per button.on").dataset.k === "365", "prima di entrare la barra e' sul periodo di sempre (12 mesi)");
+  /* l'ultimo giorno di cassa e' noto all'avvio (?limiti=1), PRIMA di entrare: la barra parte gia' da li' */
+  await attendi(150);
+  ok(richieste.some(u => /limiti=1/.test(u)), "all'avvio la pagina chiede solo i limiti della cassa (?limiti=1), non l'elenco");
+  ok(!richieste.some(u => /da=/.test(u)), "...e l'elenco non viene chiesto finche' non si entra nella sezione");
+  const fatture = w.MEDUZA.D.meta.periodo.a;
   btn.click();
   await attendi(250);
   const fine = cache.fine, g1 = cache.g1, g2 = cache.g2, g0 = cache.g0;
+  ok(fine > fatture, "(nei dati di prova la cassa arriva a " + fine + ", un giorno OLTRE l'ultima fattura " + fatture + ")");
+  ok(w.MEDUZA.range(0).to === fine && D.querySelector("#d-a").value === fine, "dentro la sezione la barra finisce sull'ULTIMO GIORNO DI CASSA (" + fine + "), non sull'ultima fattura (" + fatture + ")");
   ok(/Scontrini/.test(txt($("#phead h2"))) && /come lo leggeresti su carta/.test(txt($("#phead p"))), "la testata della pagina dice cosa si guarda");
 
   /* IL PERIODO: la barra in alto, 15 giorni di partenza, niente scelta del giorno */
@@ -355,13 +368,26 @@ async function provaPagina() {
   await attendi(250);
   ok(/nessuna riga/.test(txt($(".sc-carta"))), "uno scontrino senza righe lo dice, non resta vuoto");
 
+  /* un server che risponde «ok» ma senza lo scontrino non manda la pagina in un ciclo: si vede l'errore, con «Riprova» */
+  const X2 = await carico(costruisci({ cassa: true }, (url, w2) => (/id=/.test(url) ? { ok: true } : risposta(url, w2))));
+  X2.w.document.querySelector("#nav button[data-t='scontrini']").click();
+  await attendi(400);
+  const R2 = X2.w.document.querySelector("#sc-lato");
+  ok(/non si è caricato/.test(R2.textContent) && !!R2.querySelector("[data-sc-forza]") && !X2.errori.length, "una risposta senza lo scontrino mostra l'errore con «Riprova» (non resta a girare)");
+  X2.w.close();
+
   /* uscendo dalla sezione la barra torna com'era; rientrando riparte da 15 */
   $("#nav button[data-t='cockpit']").click();
   await attendi(250);
-  ok($("#per button.on") && $("#per button.on").dataset.k === "365", "uscendo dalla sezione la barra torna al periodo di prima (12 mesi): le altre schermate non cambiano");
+  ok($("#per button.on") && $("#per button.on").dataset.k === "365" && w.MEDUZA.range(0).to === fatture, "uscendo dalla sezione la barra torna al periodo di prima (12 mesi) e alla fine di prima: le altre schermate non cambiano");
   $("#nav button[data-t='scontrini']").click();
   await attendi(250);
   ok($("#per button.on") && $("#per button.on").dataset.k === "15", "...e rientrando riparte da 15 giorni");
+  ok(w.MEDUZA.range(0).to === fine && /15 giorni/.test(txt($("#per button.on"))), "(rientrando la barra finisce di nuovo sull'ultimo giorno di cassa e riparte da 15 giorni)");
+  $("#nav button[data-t='fatture']").click();
+  await attendi(250);
+  ok(w.MEDUZA.range(0).to === fatture && w.MEDUZA.LIMITI.a === fatture && w.MEDUZA.ancora().getTime() === w.MEDUZA.dparse(fatture).getTime(), "uscendo, tutto il resto torna alle fatture: la fine dei periodi e il limite del calendario sono l'ultima fattura (" + fatture + ")");
+  ok(D.querySelector("#d-a").max === fatture, "...e il calendario in alto non offre piu' giorni oltre l'ultima fattura");
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
   w.close();
 }

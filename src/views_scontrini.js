@@ -7,7 +7,8 @@
  *
  * IL PERIODO LO DECIDE LA BARRA IN ALTO (D-145, come Fatture). Niente scelta del giorno qui: l'elenco segue sempre il periodo della barra (preset
  * o «Da… a…») e si rifa' a ogni scelta, perche' cambiare il periodo ridisegna la sezione. «Tutto» non mette limiti. Entrando nella sezione il
- * periodo diventa 15 giorni (views2.js, PER_SEZIONE) e uscendone torna quello di prima: gli altri schermi restano sul loro.
+ * periodo diventa 15 giorni (views2.js, PER_SEZIONE) che finiscono sull'ULTIMO GIORNO DI CASSA, non sull'ultima fattura (FINE_SEZIONE); uscendone
+ * tutto torna com'era: gli altri schermi restano sul loro.
  *
  * DA DOVE VENGONO. Da /api/vendite, che ricompone lo scontrino dai dati grezzi di ZMenu (D-218). Si carica l'ELENCO del periodo (leggero: niente
  * righe, solo testata, tavolo, numero di righe, sconti e i nomi dei piatti per la ricerca) e UNO scontrino per intero solo quando lo si apre; quelli
@@ -68,6 +69,26 @@ const S = {
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.scontrini = () => { S.q = ""; };
 
+/* L'ULTIMO GIORNO DI CASSA (Walter, 04/11: «gli ultimi veri 15 giorni disponibili di scontrini»). La barra del periodo di norma finisce all'ultima FATTURA, che puo'
+   essere indietro rispetto alla cassa (fatture fino al 2/11, scontrini fino al 3/11). In questa sezione i preset finiscono sull'ultimo giorno che ha scontrini:
+   views2.js lo chiede qui (`fine()`) quando si entra. Si legge una volta all'avvio, con una richiesta minima (`?limiti=1`: solo primo e ultimo giorno), e se la
+   risposta arriva a sezione gia' aperta la barra si ridisegna. Senza risposta (rete, nessun dato) si resta sull'ultima fattura, come prima. */
+const LIMITI = { primo: null, ultimo: null, chiesto: false };
+function chiediLimiti() {
+  if (LIMITI.chiesto || typeof fetch !== "function") return;
+  LIMITI.chiesto = true;
+  fetch(API + "?limiti=1", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      if (!j || !j.ultimo) { LIMITI.chiesto = false; return; }
+      LIMITI.primo = j.primo; LIMITI.ultimo = j.ultimo;
+      /* se ci si trova gia' dentro la sezione con la fine vecchia, la si sposta e si ridisegna la barra e l'elenco */
+      if (el("sc-root") && M.setFineSezione && window.MEDUZA_RENDER && !M.getCustom()) { M.setFineSezione(j.ultimo); window.MEDUZA_RENDER(); }
+    })
+    .catch(() => { LIMITI.chiesto = false; });
+}
+if (M.puo("cassa")) chiediLimiti();
+
 /* L'intervallo che la barra in alto sta mostrando. «Tutto» (nessun intervallo) = senza limiti, come in Fatture. */
 function intervallo() {
   if (!M.getCustom() && M.getPer() === "all") return null;
@@ -106,7 +127,8 @@ function caricaScontrino(s) {
   if (e && (e.caricando || e.dati)) return;
   if (!e) S.det.set(s.id, e = {});
   e.caricando = true; e.errore = null;
-  api("id=" + s.id + "&lotto=" + encodeURIComponent(s.lotto)).then(j => { e.dati = j.scontrino; })
+  /* una risposta senza lo scontrino e' un errore, non «ancora da caricare»: altrimenti ogni ridisegno richiederebbe di nuovo lo stesso scontrino, senza fine */
+  api("id=" + s.id + "&lotto=" + encodeURIComponent(s.lotto)).then(j => { if (j && j.scontrino && Array.isArray(j.scontrino.righe)) e.dati = j.scontrino; else throw new Error("risposta senza lo scontrino"); })
     .catch(x => { e.errore = (x && x.message) || String(x); })
     .then(() => { e.caricando = false; if (S.sel === s.id) dipingiLato(); });
 }
@@ -208,7 +230,7 @@ function dipingiMsg() {
       + "</b>" + (iv ? " (il periodo scelto va dal " + M.dIT(iv.da) + " al " + M.dIT(iv.a) + ")" : "") + ". Cambia il periodo in alto.</span></div>";
   } else {
     /* gli ultimi giorni di cassa possono essere oltre la fine del periodo che la barra conosce (l'ultima fattura): lo si dice, non si nasconde */
-    if (iv && d.ultimo && d.ultimo > iv.a) h += "<div class='note'>La cassa ha scontrini fino al <b>" + M.dIT(d.ultimo) + "</b>, ma la barra in alto arriva al <b>" + M.dIT(iv.a) + "</b>: i giorni dopo non sono nel periodo.</div>";
+    if (iv && d.ultimo && d.ultimo > iv.a) h += "<div class='note'>La cassa ha scontrini fino al <b>" + M.dIT(d.ultimo) + "</b>: il periodo scelto in alto finisce il <b>" + M.dIT(iv.a) + "</b>, quindi i giorni dopo non sono compresi.</div>";
     if (d.troncato) h += "<div class='note'>Il periodo ha moltissimi scontrini: se ne mostrano i più recenti. Restringi il periodo in alto per vederli tutti.</div>";
   }
   box.innerHTML = h;
@@ -425,5 +447,5 @@ function aggancia(root) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto && el("sc-root")) { S.aperto = false; dipingiLato(); } });
 
-window.MEDUZA_SCONTRINI = { carica, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo };
+window.MEDUZA_SCONTRINI = { carica, fine: () => LIMITI.ultimo, _limiti: LIMITI, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo };
 })();

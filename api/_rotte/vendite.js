@@ -5,6 +5,7 @@
  *                                                        tav: {sala, tavolo}} ] }
  *        l'ELENCO dell'intervallo, leggero (niente righe): `nr` righe, `sc` sconti, `pz` i piatti (per la ricerca). `primo` e `ultimo` sono la prima e
  *        l'ultima giornata di cassa che hanno scontrini, comunque sia l'intervallo; `troncato` dice che ce n'erano piu' di MAX_LISTA.
+ *   GET ?limiti=1                     → { ok, schema_ok, primo, ultimo }   solo le giornate estreme, per ancorare la barra del periodo
  *   GET ?id=N&lotto=AAAA-MM-GG        → { ok, scontrino: {…come sopra, piu' tav.aperto e righe: [ {h, o, a, n, q, p, s, iva, ord, ch} ]} }
  *        UNO scontrino per intero, quando lo si apre.
  *
@@ -130,6 +131,19 @@ module.exports = async function vendite(req, res) {
   const sp = new URL(req.url || "/", "http://x").searchParams;
   const id = sp.get("id"), lotto = sp.get("lotto");
   let da = sp.get("da"), a = sp.get("a");
+  /* ?limiti=1: solo la prima e l'ultima giornata di cassa che hanno scontrini. Serve alla pagina PRIMA di disegnare la barra del periodo (che in questa
+     sezione finisce sull'ultimo giorno di cassa, non sull'ultima fattura), senza scaricare l'elenco. */
+  if (sp.get("limiti") !== null) {
+    try {
+      const lim = await p.query(`SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
+      res.statusCode = 200;
+      return res.end(JSON.stringify({ ok: true, schema_ok: true, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null }));
+    } catch (e) {
+      if (manca(e)) { res.statusCode = 200; return res.end(JSON.stringify({ ok: true, schema_ok: false, primo: null, ultimo: null })); }
+      console.error("vendite limiti:", e && e.message);
+      return male(502, "database non raggiungibile");
+    }
+  }
   if (id !== null) {
     if (!/^\d{1,12}$/.test(id) || !giornoOk(lotto)) return male(400, "serve ?id=numero&lotto=AAAA-MM-GG");
   } else {

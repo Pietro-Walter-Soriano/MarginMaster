@@ -461,10 +461,17 @@ function svuotaRicerca(tab) {
    uno, la barra in alto passa a quel periodo; uscendone torna quello che c'era prima, cosi' le altre schermate restano sul loro. Dentro la sezione la barra
    si usa come sempre. Si ricorda UNA volta sola: passare da una sezione con default a un'altra con default non perde il periodo originale. */
 const PER_SEZIONE = { scontrini: "15" };
+/* ...e dove FINISCE: di norma all'ultima fattura, ma una sezione con una fonte sua (la cassa) finisce sul suo ultimo giorno di dati (Walter, 04/11: «gli ultimi
+   veri 15 giorni disponibili di scontrini»). Se l'ultimo giorno non e' ancora noto (prima richiesta) si parte dalle fatture e la sezione, appena lo sa,
+   ridisegna la barra (window.MEDUZA_RENDER). Vale solo dentro la sezione: uscendone la fine torna quella di sempre. */
+const FINE_SEZIONE = { scontrini: () => (window.MEDUZA_SCONTRINI && window.MEDUZA_SCONTRINI.fine ? window.MEDUZA_SCONTRINI.fine() : null) };
 let PER_PRIMA = null;                   // { per, custom } di prima di entrare in una sezione con un periodo suo
 function periodoDellaSezione(tab) {
   if (tab === TAB) return;
+  /* la fine dei preset che la sezione aveva spostato sui suoi dati si toglie SUBITO uscendo, prima di rimettere il periodo di prima */
+  if (PER_SEZIONE[TAB] && !PER_SEZIONE[tab]) M.setFineSezione(null);
   const nuovo = PER_SEZIONE[tab];
+  if (nuovo && FINE_SEZIONE[tab]) M.setFineSezione(FINE_SEZIONE[tab]());
   if (nuovo && !PER_PRIMA) PER_PRIMA = { per: M.getPer(), custom: M.getCustom() };
   if (nuovo) { M.setCustom(null); M.setPer(nuovo); NOTA = ""; return; }
   if (PER_PRIMA) {

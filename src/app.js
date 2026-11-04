@@ -168,6 +168,7 @@ let PER = "365";
  * stesso imbuto che alimenta ogni aggregato. Un secondo percorso di filtro sarebbe il
  * modo sicuro di avere due totali diversi per lo stesso periodo. */
 let CUSTOM = null;                       // { from, to, gg } oppure null
+let FINE_SEZ = null;                     // fine dei preset imposta da una sezione (setFineSezione), o null = l'ultima fattura
 const LIM = { da: D.meta.periodo.da, a: D.meta.periodo.a };
 
 /* Stesso giorno N mesi prima. Se quel mese e' piu' corto vale il suo ultimo giorno:
@@ -190,7 +191,16 @@ const perGg = () => {
 };
 /* Fine del periodo osservato: la data "a" scelta, altrimenti l'ultimo giorno di dati.
  * Il cockpit la usa per ancorare i suoi quadranti (D-044). */
-const ancora = () => (CUSTOM ? dparse(CUSTOM.to) : END);
+const ancora = () => (CUSTOM ? dparse(CUSTOM.to) : FINE_SEZ ? dparse(FINE_SEZ) : END);
+/* L'ANCORA DI UNA SEZIONE (Walter, 04/11: in Scontrini «gli ultimi veri 15 giorni disponibili di scontrini»). Di norma i periodi finiscono all'ultima FATTURA
+   (END); una sezione che ha una fonte sua, con dati piu' recenti, puo' spostare la fine dei preset sull'ultimo giorno di quella fonte, e solo finche' ci si
+   trova dentro: `views2.js` la toglie uscendo. Allarga anche il limite del calendario (LIM.a), che non puo' restare indietro rispetto ai dati che la sezione ha.
+   Le altre schermate non la vedono mai: leggono END come prima. */
+const LIM_A_ORIG = LIM.a;
+function setFineSezione(iso) {
+  if (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso)) { FINE_SEZ = iso; LIM.a = iso > LIM_A_ORIG ? iso : LIM_A_ORIG; }
+  else { FINE_SEZ = null; LIM.a = LIM_A_ORIG; }
+}
 
 /** Imposta l'intervallo. `null` torna ai preset. Ritorna null se ok, un messaggio se no.
  *  Le date si validano qui, una volta: se ogni vista si arrangiasse, la prima che
@@ -2355,6 +2365,6 @@ window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, catego
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; }, nomePrec,
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),
-  setCustom, ancora, LIMITI: LIM,
+  setCustom, ancora, setFineSezione, LIMITI: LIM,
   perGg };
 })();
