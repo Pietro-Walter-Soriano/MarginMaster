@@ -1204,4 +1204,36 @@ CREATE INDEX IF NOT EXISTS budget_ordini_mese_idx ON budget_ordini (tenant_id, m
 ALTER TABLE ordine ADD COLUMN IF NOT EXISTS sforato_da text;
 ALTER TABLE ordine ADD COLUMN IF NOT EXISTS sforato_nota text;
 
+-- VENDITE DALLA CASSA ZMENU (D-218). Le manda il plugin installato sul PC del locale (Windows, legge il SQL Server di ZMenu) a
+-- POST /api/pos, con una chiave per locale. NON sono input umano: sono il dato grezzo della cassa, e il plugin le rimanda a ogni
+-- passaggio (la stessa transazione riscritta = stessa riga, mai doppia). Quindi niente trigger di ripristino. `id_transazione` e'
+-- quello di ZMenu (transactions.id). `giorno` e' la data in ora italiana, calcolata una volta: i conti per giorno non rifanno il fuso.
+-- `costo_unitario` e' il prezzo di vendita IVA compresa per unita' (come lo manda il plugin: totale riga / quantita'); `totale` e'
+-- l'incasso della transazione, `netto` la somma delle righe senza IVA.
+CREATE TABLE IF NOT EXISTS vendita (
+  tenant_id      text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id_transazione text          NOT NULL,
+  data           timestamptz   NOT NULL,
+  giorno         date          NOT NULL,
+  netto          numeric(14,2) NOT NULL DEFAULT 0,
+  totale         numeric(14,2) NOT NULL DEFAULT 0,
+  righe_n        integer       NOT NULL DEFAULT 0,
+  agg            timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id_transazione)
+);
+CREATE INDEX IF NOT EXISTS vendita_giorno_idx ON vendita (tenant_id, giorno);
+
+CREATE TABLE IF NOT EXISTS vendita_riga (
+  tenant_id      text          NOT NULL,
+  id_transazione text          NOT NULL,
+  riga           integer       NOT NULL,
+  codice         text          NOT NULL DEFAULT '',
+  descrizione    text          NOT NULL DEFAULT '',
+  quantita       numeric(14,4) NOT NULL DEFAULT 0,
+  costo_unitario numeric(14,4) NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, id_transazione, riga),
+  FOREIGN KEY (tenant_id, id_transazione) REFERENCES vendita (tenant_id, id_transazione) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS vendita_riga_cod_idx ON vendita_riga (tenant_id, codice);
+
 COMMIT;

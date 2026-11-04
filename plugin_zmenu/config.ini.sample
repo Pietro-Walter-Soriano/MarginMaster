@@ -1,0 +1,34 @@
+[database]
+; Server SQL Server (hostname, IP o istanza, es: localhost\SQLEXPRESS oppure 192.168.1.10)
+server = localhost\SQLEXPRESS
+; Nome del database ZMenu
+database = zmenu
+; Credenziali SQL Server — lasciare vuoti per usare Windows Authentication
+username =
+password =
+
+[marginmaster]
+; Destinazione MarginMaster. Se url e chiave sono compilati, le vendite vanno anche (o solo) qui.
+; url: l'indirizzo del sito, senza barra finale e senza /api/pos
+url =
+; chiave: quella del locale (la stessa di MEDUZA_POS_KEY_<LOCALE> su Vercel). Decide anche in quale locale entrano le vendite.
+chiave =
+
+[iammi]
+; Destinazione iammi (com'era prima). Lasciare ristorante_id e password VUOTI per non inviare piu' a iammi.
+; URL base dell'endpoint iammi
+base_url = https://europe-west3-restau-2a54f.cloudfunctions.net/ristorandro
+; ID del ristorante su iammi
+ristorante_id =
+; Password/token di autenticazione iammi
+password =
+
+[service]
+; Orario giornaliero di esecuzione dello scarico (formato HH:MM, 24h)
+run_time = 05:00
+; Livello di log: DEBUG, INFO, WARNING, ERROR
+log_level = INFO
+; Giorni di storico da recuperare al primo avvio (backfill)
+backfill_giorni = 30
+; Numero di vendite per lotto inviato all'endpoint iammi (ridurre se la function va out-of-memory)
+batch_size = 100
