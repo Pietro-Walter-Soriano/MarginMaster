@@ -3,7 +3,7 @@
  *   GET                              → { ok, locale }                       prova della chiave
  *   GET ?vedi=riepilogo              → { tabelle: [ {tabella, righe, lotti, primo, ultimo, ultimo_arrivo} ] }
  *   GET ?vedi=struttura[&tabella=X]  → { tabelle: [ {tabella, colonne, righe_n, campione, agg} ] }   com'e' fatto il database di ZMenu
- *   GET ?vedi=dati&tabella=X[&lotto=Y][&limit=N]   → { righe: [ {lotto, chiave, dati, ricevuto} ] }    (N al massimo 200)
+ *   GET ?vedi=dati&tabella=X[&lotto=Y][&chiavi=a,b,c][&limit=N]   → { righe: [ {lotto, chiave, dati, ricevuto} ] }    (N al massimo 200)
  *   POST { tipo: "struttura", tabelle: [ {tabella, colonne, righe_n, campione} ] }
  *   POST { tipo: "dati", tabella, lotto, azzera?, righe: [ {chiave, dati} ] }   (al massimo 1000 righe)
  *
@@ -106,9 +106,13 @@ async function vedi(p, tenant, sp) {
     if (!t || !NOME.test(t)) throw new DB.Rifiuto(400, "serve ?tabella=… (nome valido)");
     if (l && !LOTTO.test(l)) throw new DB.Rifiuto(400, "lotto non valido");
     const lim = Math.max(1, Math.min(200, parseInt(sp.get("limit") || "20", 10) || 20));
+    /* chiavi=1,2,3: solo quelle righe (al massimo 200). Serve per seguire uno scontrino fino all'anagrafica senza leggerla tutta. */
+    const ch = sp.get("chiavi");
+    const chiavi = ch ? ch.split(",").map(s => s.trim()).filter(s => s && s.length <= 200).slice(0, 200) : null;
     const r = await p.query(
       `SELECT lotto, chiave, dati, ricevuto FROM zmenu_dato
-        WHERE tenant_id = $1 AND tabella = $2 AND ($3::text IS NULL OR lotto = $3) ORDER BY lotto DESC, chiave LIMIT $4`, [tenant, t, l || null, lim]);
+        WHERE tenant_id = $1 AND tabella = $2 AND ($3::text IS NULL OR lotto = $3) AND ($5::text[] IS NULL OR chiave = ANY($5::text[]))
+        ORDER BY lotto DESC, chiave LIMIT $4`, [tenant, t, l || null, lim, chiavi && chiavi.length ? chiavi : null]);
     return { righe: r.rows };
   }
   throw new DB.Rifiuto(400, "vedi= puo' essere riepilogo, struttura o dati");

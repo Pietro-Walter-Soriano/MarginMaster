@@ -138,6 +138,8 @@ async function main() {
   ok(r.status === 200 && r.json.tabelle.length === 1 && r.json.tabelle[0].righe_n === 120400, "struttura di una tabella");
   r = await chiama("GET", undefined, { url: "/api/zmenu?vedi=dati&tabella=transactions&lotto=2026-10-31&limit=5" });
   ok(r.status === 200 && r.json.righe.length === 1 && r.json.righe[0].dati.id === 100, "dati di una tabella e di un giorno");
+  r = await chiama("GET", undefined, { url: "/api/zmenu?vedi=dati&tabella=transactions&chiavi=200,999" });
+  ok(r.status === 200 && r.json.righe.length === 1 && r.json.righe[0].chiave === "200", "chiavi=…: solo le righe chieste (quelle che esistono)");
   ok((await chiama("GET", undefined, { url: "/api/zmenu?vedi=dati" })).status === 400, "dati senza tabella: 400");
   ok((await chiama("GET", undefined, { url: "/api/zmenu?vedi=dati&tabella=a%20b" })).status === 400, "dati con nome tabella non valido: 400");
   ok((await chiama("GET", undefined, { url: "/api/zmenu?vedi=boh" })).status === 400, "vedi sconosciuto: 400");
