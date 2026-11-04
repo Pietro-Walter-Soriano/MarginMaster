@@ -811,7 +811,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 /* ---------------------------------------------------------- FATTURE (D-141)
    L'archivio: barra di ricerca, griglia di filtri, riquadri dei totali (cliccabili: filtrano lo
    stato), tabella che sotto gli 860px diventa schedine come tutte le altre (`table.rsp`). */
-#st-root input[type=search],#st-root input[type=text],#st-root select,#fo-root input[type=search],#fo-root input[type=date],#fo-root input[type=text],#fo-root input[type=file],#fo-root select,#fo-root textarea,#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+#sc-root input[type=search],#sc-root select,#st-root input[type=search],#st-root input[type=text],#st-root select,#fo-root input[type=search],#fo-root input[type=date],#fo-root input[type=text],#fo-root input[type=file],#fo-root select,#fo-root textarea,#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
   border-radius:7px;padding:7px 10px;font:inherit;font-size:14px;min-width:0}
 :root[data-tema="chiaro"] #ft-root input[type=date]{color-scheme:light}
 :root[data-tema="chiaro"] #fo-root input[type=date]{color-scheme:light}
@@ -850,6 +850,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .fo-fg{padding-bottom:4px}
 @media(max-width:640px){.fo-nh{display:none}.fo-q,.fo-pm,.fo-t,.fo-p{flex:1 1 auto;text-align:left}}
 .ft-barra>#st-q,.ft-barra>#st-qr{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
+.ft-barra>#sc-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-forn{flex:1 1 220px;font-size:15px!important;padding:12px 12px!important}
 .ft-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}
 .ft-campo{display:flex;flex-direction:column;min-width:0}
@@ -2220,6 +2221,65 @@ header{margin-bottom:0;padding-bottom:12px}
 #s-setup .st-k{margin-left:18px;border-left:1px solid var(--line);padding-left:8px}
 #s-setup .lv-macro>.st-row{font-weight:700}
 #s-setup .lv-categoria>.st-row{font-weight:650}
+/* Scontrini (D-219): a sinistra l'elenco del giorno (stessa tabella e stessi riquadri di Fatture), a destra lo scontrino su carta e i dettagli.
+   Lo scontrino sta fermo accanto all'elenco mentre si scorre. Sul telefono l'elenco e' tutto e lo scontrino si apre a pieno schermo. */
+.sc-cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(330px,.8fr);gap:18px;align-items:start}
+.sc-lato{position:sticky;top:calc(var(--mdz-barra,0px) + var(--sc-kpi-h,0px) + 12px);max-height:calc(100vh - var(--mdz-barra,0px) - var(--sc-kpi-h,0px) - 24px);overflow-y:auto;overflow-x:hidden;
+  padding:2px 4px 14px;scrollbar-width:thin}
+.sc-lato-i{display:flex;flex-direction:column;gap:14px}
+.sc-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sc-chiudi{display:none}
+.sc-giorno{grid-column:span 2}
+@media(max-width:560px){.sc-giorno{grid-column:1/-1}}
+.sc-gg{display:flex;gap:6px;align-items:center}
+.sc-gg select{flex:1 1 auto;min-width:0}
+.sc-gg .btn{flex:none;min-width:36px}
+.sc-t tr.sc-tr{cursor:pointer}
+.sc-t tr.sc-tr:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.sc-t tr.sc-tr:hover td{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+table.rsp.sc-t td:first-child{min-width:0}
+.sc-t th[data-lab="Tavolo"],.sc-t td[data-lab="Tavolo"],.sc-t th[data-lab="Servizio"],.sc-t td[data-lab="Servizio"]{text-align:left}
+/* lo scontrino: la carta e' chiara in entrambi i temi (e' carta), con il bordo alto e basso strappato e un'ombra sul contenitore */
+.sc-carta-w{filter:drop-shadow(0 1px 1px rgba(0,0,0,.25)) drop-shadow(0 10px 18px rgba(0,0,0,.28));max-width:360px;width:100%;margin:6px auto 0}
+:root[data-tema="chiaro"] .sc-carta-w{filter:drop-shadow(0 1px 1px rgba(15,23,42,.18)) drop-shadow(0 10px 18px rgba(15,23,42,.16))}
+.sc-carta{--dente:14px;background:linear-gradient(180deg,#fffdf8 0%,#fbf8ef 100%);color:#23262b;
+  font:13.5px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-variant-numeric:tabular-nums;
+  padding:26px 20px 30px;
+  -webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/var(--dente) 51% repeat-x,conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/var(--dente) 51% repeat-x;
+  mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/var(--dente) 51% repeat-x,conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/var(--dente) 51% repeat-x}
+.sc-carta b{font-weight:700}
+.sc-carta .sc-t{text-align:center;font-weight:800;letter-spacing:.12em;font-size:15.5px}
+.sc-carta .sc-c{text-align:center;letter-spacing:.06em;margin-top:2px}
+.sc-carta .sc-parte{font-size:12px;color:#5b616a}
+.sc-sep{border-top:1px dashed #9aa0a8;margin:11px 0}
+.sc-rg{display:flex;justify-content:space-between;gap:10px}
+.sc-r{display:grid;grid-template-columns:2.8em minmax(0,1fr) auto;gap:0 8px;padding:2px 0}
+.sc-r .sc-q{text-align:right;color:#4a4f57}
+.sc-r .sc-n{overflow-wrap:anywhere}
+.sc-r .sc-p{text-align:right}
+.sc-r .sc-s{font-size:12px;color:#5b616a}
+.sc-r.sc-v .sc-n{padding-left:.9em;color:#4a4f57}
+.sc-r.sc-v .sc-q{color:#8a9099}
+.sc-vuoto{text-align:center;color:#5b616a;padding:8px 0}
+.sc-tot{display:flex;justify-content:space-between;gap:10px;font-size:18px;font-weight:800;margin:4px 0 2px}
+.sc-iva{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#4a4f57}
+.sc-fine{text-align:center;font-size:11.5px;color:#7a808a;letter-spacing:.04em;line-height:1.5}
+/* i dettagli: nel modo classico, etichetta a sinistra e valore a destra */
+.sc-det h3{margin:0 0 2px}
+.sc-dl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14.5px}
+.sc-dl:first-of-type{border-top:0}
+.sc-dl>span{color:var(--tx3);flex:none}
+.sc-dl>b{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.sc-qd{margin-top:2px;color:var(--tx3)}
+.sc-altre{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sc-altre .fl2,.sc-altre .sm{flex:1 1 100%}
+@media(max-width:860px){
+  .sc-cols{grid-template-columns:1fr}
+  .sc-lato{display:none}
+  .sc-lato.aperto{display:block;position:fixed;inset:0;z-index:9000;max-height:none;background:var(--bg);padding:12px 12px 28px}
+  .sc-chiudi{display:inline-block}
+  .sc-lato.aperto .sc-nav{position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0 8px}
+}
 </style>
 </head>
 <body>
@@ -2321,6 +2381,7 @@ header{margin-bottom:0;padding-bottom:12px}
 <section id="s-ricavi"></section>
 <section id="s-referenze"></section>
 <section id="s-fatture"></section>
+<section id="s-scontrini"></section>
 <section id="s-reparti"></section>
 <section id="s-ordini"></section>
 <section id="s-fornitori"></section>

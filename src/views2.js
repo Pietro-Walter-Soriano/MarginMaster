@@ -195,6 +195,8 @@ const TABS = [
   ["referenze", "Articoli", "s-referenze"],
   /* Fatture (D-141): l'archivio delle fatture, coi dati propri da /api/fatture. */
   ["fatture", "Fatture", "s-fatture"],
+  /* Scontrini (D-219): gli scontrini della cassa (ZMenu), letti come su carta. Permesso proprio, «cassa»: non dipende dai dati contabili. */
+  ["scontrini", "Scontrini", "s-scontrini"],
   /* Centri di costo (D-190/D-191): spesa e budget per reparto, con un solo permesso, «reparti». */
   ["reparti", "Centri di costo", "s-reparti"],
   /* Ordini e consegne (D-191): lista della spesa per centro, ordini ai fornitori su WhatsApp, merce arrivata. Stesso permesso dei centri. */
@@ -231,7 +233,7 @@ const TABS = [
  * soltanto di disegnare cio' che il server rifiuterebbe. */
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
-  ["Panoramica", ["cockpit", "overview", "ce", "ricavi"]],
+  ["Panoramica", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
   ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "alert", "preventivi", "acquisti", "costi"]],
   ["Cucina e magazzino", ["magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
@@ -245,6 +247,7 @@ const DOMANDA = {
   overview: "Ricavi, costi e margine per centro di lavoro.",
   ce: "Il conto economico del periodo scelto.",
   ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
+  scontrini: "Cosa è stato battuto in cassa, scontrino per scontrino, come lo leggeresti su carta.",
   referenze: "Cosa compri e quanto spendi, dalla macro-categoria al singolo articolo.",
   fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
@@ -266,7 +269,7 @@ const DOMANDA = {
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
+const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : k === "scontrini" ? "cassa" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
 /* Ordini e consegne (D-217): si apre con «tutto» (reparti), con «Ordini — creare» o con «Consegne — registrare». Gli altri permessi restano uno solo. */
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna")) : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));

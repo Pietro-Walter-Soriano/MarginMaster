@@ -394,7 +394,11 @@ SENSIBILE = re.compile(
     r"pass|pwd|secret|token|iban|card|carta|cvv|(^|_)pin($|_)|mail|phone|telefon|cellul|mobile|indirizz|address|fiscal|codfisc|surname|cognome",
     re.I,
 )
-ANAGRAFICA_BASE = ["articles", "restaurant_halls", "restaurant_tables"]
+ANAGRAFICA_BASE = [
+    "articles", "restaurant_halls", "restaurant_tables",
+    # i nomi che leggono i numeri delle righe (approvati da Walter il 04/11, operatori compresi): sono tabelle piccole
+    "groups", "production_centers", "operators", "foxmenu_time_slots", "foxmenu_service_types", "transaction_causals", "payments",
+]
 TABELLE_GIORNO = {
     "transactions": "SELECT * FROM transactions WHERE trans_date >= ? AND trans_date < ?",
     "trans_articles": (
