@@ -3,7 +3,7 @@
  *   GET                              → { ok, locale }                       prova della chiave
  *   GET ?vedi=riepilogo              → { tabelle: [ {tabella, righe, lotti, primo, ultimo, ultimo_arrivo} ] }
  *   GET ?vedi=struttura[&tabella=X]  → { tabelle: [ {tabella, colonne, righe_n, campione, agg} ] }   com'e' fatto il database di ZMenu
- *   GET ?vedi=dati&tabella=X[&lotto=Y][&chiavi=a,b,c][&limit=N]   → { righe: [ {lotto, chiave, dati, ricevuto} ] }    (N al massimo 200)
+ *   GET ?vedi=dati&tabella=X[&lotto=Y][&chiavi=a,b,c][&limit=N]   → { righe: [ {lotto, chiave, dati, ricevuto} ] }    (N al massimo 2000)
  *   POST { tipo: "struttura", tabelle: [ {tabella, colonne, righe_n, campione} ] }
  *   POST { tipo: "dati", tabella, lotto, azzera?, righe: [ {chiave, dati} ] }   (al massimo 1000 righe) → { scritte, scartate }
  *   POST { tipo: "compatta", tabella, lotti: [ "2026-10-05", … ] }   rifa' col filtro di oggi cio' che e' gia' conservato → { prima, scritte, scartate }
@@ -189,7 +189,7 @@ async function vedi(p, tenant, sp) {
     const t = sp.get("tabella"), l = sp.get("lotto");
     if (!t || !NOME.test(t)) throw new DB.Rifiuto(400, "serve ?tabella=… (nome valido)");
     if (l && !LOTTO.test(l)) throw new DB.Rifiuto(400, "lotto non valido");
-    const lim = Math.max(1, Math.min(200, parseInt(sp.get("limit") || "20", 10) || 20));
+    const lim = Math.max(1, Math.min(2000, parseInt(sp.get("limit") || "20", 10) || 20));
     /* chiavi=1,2,3: solo quelle righe (al massimo 200). Serve per seguire uno scontrino fino all'anagrafica senza leggerla tutta. */
     const ch = sp.get("chiavi");
     const chiavi = ch ? ch.split(",").map(s => s.trim()).filter(s => s && s.length <= 200).slice(0, 200) : null;
