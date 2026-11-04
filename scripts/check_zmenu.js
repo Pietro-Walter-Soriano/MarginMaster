@@ -90,8 +90,61 @@ async function main() {
   r = await chiama("POST", dati("transactions", "2026-10-31", [T(100, { trans_date: "2026-10-31T23:30:00", annidato: { a: [1, 2, { b: null }] } }), T(101)]));
   ok(r.status === 200 && r.json.scritte === 2 && r.json.locale === "meduza", "due righe grezze: 200 (" + JSON.stringify(r.json) + ")");
   let x = (await pg.query("SELECT chiave, dati FROM zmenu_dato WHERE tenant_id='meduza' AND tabella='transactions' ORDER BY chiave")).rows;
-  ok(x.length === 2 && x[0].dati.total_amount === 15.5 && x[0].dati.note === null && x[0].dati.descrizione === "caffè — è già", "i valori restano com'erano: numero, null, accenti");
-  ok(JSON.stringify(x[0].dati.annidato) === '{"a":[1,2,{"b":null}]}' && x[0].dati.trans_date === "2026-10-31T23:30:00", "anche il nidificato e la data (testo) restano com'erano");
+  ok(x.length === 2 && x[0].dati.total_amount === 15.5 && x[0].dati.trans_date === "2026-10-31T23:30:00", "le colonne utili restano com'erano: numero e data");
+  ok(!("note" in x[0].dati) && !("descrizione" in x[0].dati) && !("annidato" in x[0].dati), "transactions: i valori vuoti e le colonne fuori elenco non si conservano");
+
+  /* una tabella FUORI elenco resta grezza: null, accenti e nidificato com'erano */
+  await chiama("POST", dati("groups", "anagrafica", [{ chiave: "1", dati: { id: 1, description: "caffè — è già", nota: null, annidato: { a: [1, 2, { b: null }] } } }]));
+  const gr = (await pg.query("SELECT dati FROM zmenu_dato WHERE tenant_id='meduza' AND tabella='groups'")).rows[0].dati;
+  ok(gr.nota === null && gr.description === "caffè — è già" && JSON.stringify(gr.annidato) === '{"a":[1,2,{"b":null}]}', "una tabella fuori elenco resta GREZZA: null, accenti e nidificato com'erano");
+
+  /* ---- alleggerire: scontrini annullati, colonne tecniche, righe orfane ---- */
+  const RIGA = (tid, art, extra) => ({ chiave: tid + "-" + art, dati: Object.assign({ transaction_id: tid, article_id: art, price: 5, qty_weight: 1, rt_serialnumber: "XYZ", alvolo_hash: 7, foxmenu_orders_count: 1, delete_operator_id: null }, extra || {}) });
+  r = await chiama("POST", dati("transactions", "2026-12-01", [
+    T(1), T(2, { delete_operator_id: 4 }), T(3, { rt_serialnumber: "tecnico", alvolo_code: "x", foxmenu_tad_customer_phone: "333" })]));
+  ok(r.status === 200 && r.json.scritte === 2 && r.json.scartate === 1, "uno scontrino annullato (delete_operator_id) non si conserva: scritte 2, scartate 1 (" + JSON.stringify(r.json) + ")");
+  x = (await pg.query("SELECT chiave, dati FROM zmenu_dato WHERE tenant_id='meduza' AND tabella='transactions' AND lotto='2026-12-01' ORDER BY chiave")).rows;
+  ok(x.map(a => a.chiave).join() === "1,3" && !("rt_serialnumber" in x[1].dati) && !("alvolo_code" in x[1].dati) && !("foxmenu_tad_customer_phone" in x[1].dati), "colonne tecniche e dati cliente non entrano mai (stampante fiscale, integrazioni, telefono)");
+  r = await chiama("POST", dati("trans_articles", "2026-12-01", [RIGA(1, 10), RIGA(2, 11), RIGA(3, 12, { delete_operator_id: 4 }), RIGA(3, 13)]));
+  x = (await pg.query("SELECT chiave, dati FROM zmenu_dato WHERE tenant_id='meduza' AND tabella='trans_articles' AND lotto='2026-12-01' ORDER BY chiave")).rows;
+  ok(x.map(a => a.chiave).join() === "1-10,3-13", "righe: via quella stornata (3-12) e quella di uno scontrino annullato (2-11) (" + x.map(a => a.chiave).join() + ")");
+  ok(x[0].dati.price === 5 && x[0].dati.article_id === 10 && !("rt_serialnumber" in x[0].dati) && !("alvolo_hash" in x[0].dati) && !("delete_operator_id" in x[0].dati), "della riga restano le colonne utili, senza le tecniche e senza i vuoti");
+  r = await chiama("POST", dati("trans_articles", "2026-12-09", [RIGA(77, 1)]));
+  ok(r.status === 200 && r.json.scritte === 1, "giorno senza scontrini ancora arrivati: le righe non si scartano (meglio una in piu' che una vendita persa)");
+
+  /* ---- compattare cio' che e' GIA' conservato (arrivato prima del filtro) ---- */
+  await pg.query(`INSERT INTO zmenu_dato (tenant_id, tabella, lotto, chiave, dati) VALUES
+    ('meduza','transactions','2026-12-05','1','{"id":1,"total_amount":9,"rt_serialnumber":"x","note":null}'),
+    ('meduza','transactions','2026-12-05','2','{"id":2,"total_amount":8,"delete_operator_id":4}'),
+    ('meduza','trans_articles','2026-12-05','1-1','{"transaction_id":1,"price":9,"alvolo_hash":3,"delete_operator_id":null}'),
+    ('meduza','trans_articles','2026-12-05','2-1','{"transaction_id":2,"price":8,"alvolo_hash":3}')`);
+  r = await chiama("POST", { tipo: "compatta", tabella: "transactions", lotti: ["2026-12-05"] });
+  ok(r.status === 200 && r.json.prima === 2 && r.json.scritte === 1 && r.json.scartate === 1, "compatta transactions: 2 righe prima, 1 dopo (" + JSON.stringify(r.json) + ")");
+  r = await chiama("POST", { tipo: "compatta", tabella: "trans_articles", lotti: ["2026-12-05"] });
+  ok(r.status === 200 && r.json.prima === 2 && r.json.scritte === 1, "compatta trans_articles: via la riga dello scontrino annullato");
+  x = (await pg.query("SELECT dati FROM zmenu_dato WHERE tenant_id='meduza' AND lotto='2026-12-05' AND tabella='transactions'")).rows;
+  ok(x.length === 1 && JSON.stringify(x[0].dati) === '{"id":1,"total_amount":9}', "...e lo scontrino rimasto e' snello: " + JSON.stringify(x[0] && x[0].dati));
+  r = await chiama("POST", { tipo: "compatta", tabella: "groups", lotti: ["anagrafica"] });
+  ok(r.status === 200 && r.json.saltata === true && (await pg.query("SELECT count(*)::int AS c FROM zmenu_dato WHERE tabella='groups'")).rows[0].c === 1, "compatta su una tabella fuori elenco: non tocca niente");
+  ok((await chiama("POST", { tipo: "compatta", tabella: "transactions", lotti: [] })).status === 400, "compatta senza lotti: 400");
+  ok((await chiama("POST", { tipo: "compatta", tabella: "a b", lotti: ["2026-12-05"] })).status === 400, "compatta con tabella non valida: 400");
+
+  /* ---- il tetto di spazio ---- */
+  process.env.ZMENU_MAX_MB = "0.001";
+  r = await chiama("POST", dati("transactions", "2026-12-20", [T(1)]));
+  ok(r.status === 507 && /spazio/.test(r.json.errore), "sopra il tetto (ZMENU_MAX_MB) i dati nuovi si rifiutano: 507");
+  r = await chiama("POST", { tipo: "compatta", tabella: "transactions", lotti: ["2026-12-05"] });
+  ok(r.status === 200, "ma compattare funziona anche a database pieno (libera spazio)");
+  r = await chiama("POST", { tipo: "struttura", tabelle: [{ tabella: "x", colonne: [], righe_n: 1, campione: [] }] });
+  ok(r.status === 200, "e la struttura passa (e' piccola)");
+  delete process.env.ZMENU_MAX_MB;
+  r = await chiama("POST", dati("transactions", "2026-12-20", [T(1)]));
+  ok(r.status === 200, "senza tetto impostato, nessun limite");
+  r = await chiama("GET", undefined, { url: "/api/zmenu?vedi=spazio" });
+  ok(r.status === 200 && typeof r.json.database_mb === "number" && Array.isArray(r.json.per_tabella) && r.json.tetto_zmenu_mb === null, "vedi=spazio: dimensione del database e peso per tabella");
+  await pg.query("DELETE FROM zmenu_dato WHERE lotto IN ('2026-12-01','2026-12-05','2026-12-09','2026-12-20') OR tabella='groups'");
+  await pg.query("DELETE FROM zmenu_struttura WHERE tabella='x'");
+  x = (await pg.query("SELECT chiave, dati FROM zmenu_dato WHERE tenant_id='meduza' AND tabella='transactions' ORDER BY chiave")).rows;
 
   await chiama("POST", dati("transactions", "2026-10-31", [T(100), T(101)]));
   ok((await pg.query("SELECT count(*)::int AS c FROM zmenu_dato WHERE tenant_id='meduza'")).rows[0].c === 2, "le stesse righe rimandate non raddoppiano");
