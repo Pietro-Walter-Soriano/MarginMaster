@@ -1,15 +1,20 @@
-/* MEDUZA — Scontrini (D-219): gli scontrini battuti in cassa (ZMenu), giorno per giorno, letti come su carta.
+/* MEDUZA — Scontrini (D-219): gli scontrini battuti in cassa (ZMenu), letti come su carta.
  *
  * Walter, 04/11: «una nuova sezione sul gestionale, la possibilita' di leggere gli scontrini in modo carino anche graficamente, con un disegno
  * di uno scontrino cartaceo appena strappato dalla macchina, che mostri tutto il necessario; cio' che deve stare fuori dallo scontrino lo
- * organizziamo nel modo classico».
+ * organizziamo nel modo classico». E poi: «rispetta sempre la riga temporale in alto, non il filtro Giorno con la tendina», «il default del tempo
+ * in quella sezione deve essere 15 giorni».
  *
- * LA GIORNATA DI CASSA. Una serata finisce dopo mezzanotte: uno scontrino delle 00:10 di domenica e' ancora la serata di sabato. Le giornate sono quelle
- * della cassa (`bookkeeping_date`), non quelle di calendario; sull'elenco gli scontrini dopo mezzanotte lo dicono.
+ * IL PERIODO LO DECIDE LA BARRA IN ALTO (D-145, come Fatture). Niente scelta del giorno qui: l'elenco segue sempre il periodo della barra (preset
+ * o «Da… a…») e si rifa' a ogni scelta, perche' cambiare il periodo ridisegna la sezione. «Tutto» non mette limiti. Entrando nella sezione il
+ * periodo diventa 15 giorni (views2.js, PER_SEZIONE) e uscendone torna quello di prima: gli altri schermi restano sul loro.
  *
- * DA DOVE VENGONO. Da /api/vendite, che ricompone lo scontrino dai dati grezzi di ZMenu (D-218): la testata, le righe, il tavolo, il nome di
- * ogni articolo. Si carica l'ELENCO dei giorni (quanti scontrini, quanto incasso) e poi un giorno solo per volta, quando lo si apre; i giorni
+ * DA DOVE VENGONO. Da /api/vendite, che ricompone lo scontrino dai dati grezzi di ZMenu (D-218). Si carica l'ELENCO del periodo (leggero: niente
+ * righe, solo testata, tavolo, numero di righe, sconti e i nomi dei piatti per la ricerca) e UNO scontrino per intero solo quando lo si apre; quelli
  * gia' aperti restano in memoria. Sola lettura: niente si scrive da qui.
+ *
+ * LA GIORNATA DI CASSA. Una serata finisce dopo mezzanotte: uno scontrino delle 00:10 di domenica e' ancora la serata di sabato. Il periodo si applica
+ * alla data contabile della cassa (`bookkeeping_date`), non al giorno di calendario; sull'elenco gli scontrini dopo mezzanotte lo dicono.
  *
  * COSA STA SULLA CARTA E COSA FUORI. Sulla carta quello che c'e' su uno scontrino vero: il locale, il numero, la data e l'ora, il tavolo e i
  * coperti, le righe (con le varianti sotto il piatto e gli sconti sotto la riga), il totale e l'IVA per aliquota. Fuori, nel modo classico
@@ -18,8 +23,8 @@
  *
  * IL CONTO DIVISO. In ZMenu un conto diviso in tre e' tre scontrini veri, uno per persona, con la stessa riga in quota (1/3 di ogni piatto):
  * si leggono come scontrini separati e si dice quale parte sono («parte 2 di 3»). I totali delle parti SI SOMMANO (ognuna e' la sua quota: 19 + 19 + 19
- * = il conto di 57); i COPERTI invece no, e per questo non c'e' un totale dei coperti del giorno: nelle parti di uno stesso conto a volte sono uguali,
- * a volte diversi (2/1/1/1/1/1), e non ho verificato quale sia la regola della cassa. Meglio nessun numero che un numero che potrebbe essere sbagliato.
+ * = il conto di 57); i COPERTI invece no, e per questo non c'e' un totale dei coperti: nelle parti di uno stesso conto a volte sono uguali, a volte
+ * diversi (2/1/1/1/1/1), e non ho verificato quale sia la regola della cassa. Meglio nessun numero che un numero che potrebbe essere sbagliato.
  */
 (function () {
 "use strict";
@@ -27,6 +32,7 @@ const M = window.MEDUZA;
 const V = window.VIEWS = window.VIEWS || {};
 const { esc, escA } = M;
 const API = "/api/vendite";
+const PAGINA = 100;
 const el = id => document.getElementById(id);
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
@@ -52,16 +58,23 @@ function quantita(q) {
 
 /* ------------------------------------------------------------------ stato */
 const S = {
-  srv: { indice: null, errore: null, caricando: false },
-  giorni: new Map(),              // giorno -> { dati, errore, caricando }
-  g: null,                        // il giorno aperto
+  srv: { dati: null, chiave: "", errore: null, caricando: false },
+  det: new Map(),                 // id scontrino -> { dati, errore, caricando }
   sel: null,                      // l'id dello scontrino aperto
   q: "", fascia: "", servizio: "", sala: "",
-  ord: { k: "d", dir: 1 },
+  ord: { k: "d", dir: -1 }, mostra: PAGINA,
   aperto: false,                  // sul telefono lo scontrino si apre sopra la pagina
 };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.scontrini = () => { S.q = ""; };
+
+/* L'intervallo che la barra in alto sta mostrando. «Tutto» (nessun intervallo) = senza limiti, come in Fatture. */
+function intervallo() {
+  if (!M.getCustom() && M.getPer() === "all") return null;
+  const r = M.range(0);
+  return { da: r.from, a: r.to };
+}
+const chiaveIv = iv => (iv ? iv.da + "|" + iv.a : "tutto");
 
 function api(q) {
   if (typeof fetch !== "function") return Promise.reject(new Error("rete non disponibile"));
@@ -73,31 +86,35 @@ function api(q) {
     });
   });
 }
-function caricaIndice(forza) {
-  const R = S.srv;
-  if (R.caricando || (!forza && R.indice)) return;
-  R.caricando = true; R.errore = null;
-  if (!R.indice) dipingiTutto();
-  api("").then(j => {
-    R.indice = j;
-    const gg = j.giorni || [];
-    if (gg.length && (!S.g || !gg.some(x => x.g === S.g))) S.g = gg[0].g;
-  }).catch(e => { R.errore = (e && e.message) || String(e); })
-    .then(() => { R.caricando = false; dipingiTutto(); if (S.g) caricaGiorno(S.g, !!forza); });
+function carica(forza) {
+  const R = S.srv, iv = intervallo(), k = chiaveIv(iv);
+  if (R.caricando && R.chiave === k) return;
+  if (!forza && R.dati && R.chiave === k) return;
+  /* un periodo diverso = un altro elenco: quello di prima non si lascia in vista mentre arriva il nuovo (sembrerebbe quello giusto) */
+  if (R.chiave !== k) R.dati = null;
+  R.caricando = true; R.errore = null; R.chiave = k;
+  dipingiTutto();
+  api(iv ? "da=" + iv.da + "&a=" + iv.a : "").then(j => {
+    if (R.chiave !== k) return;                 // nel frattempo la barra e' cambiata: questa risposta e' vecchia
+    R.dati = j;
+    if (!(j.scontrini || []).some(s => s.id === S.sel)) { S.sel = null; S.aperto = false; }
+  }).catch(e => { if (R.chiave === k) { R.errore = (e && e.message) || String(e); R.dati = null; } })
+    .then(() => { if (R.chiave === k) { R.caricando = false; dipingiTutto(); } });
 }
-function caricaGiorno(g, forza) {
-  let e = S.giorni.get(g);
-  if (e && e.caricando) return;
-  if (e && e.dati && !forza) return;
-  if (!e) S.giorni.set(g, e = {});
+function caricaScontrino(s) {
+  let e = S.det.get(s.id);
+  if (e && (e.caricando || e.dati)) return;
+  if (!e) S.det.set(s.id, e = {});
   e.caricando = true; e.errore = null;
-  dipingiResto();
-  api("giorno=" + encodeURIComponent(g)).then(j => { e.dati = j; })
+  api("id=" + s.id + "&lotto=" + encodeURIComponent(s.lotto)).then(j => { e.dati = j.scontrino; })
     .catch(x => { e.errore = (x && x.message) || String(x); })
-    .then(() => { e.caricando = false; if (S.g === g) dipingiResto(); });
+    .then(() => { e.caricando = false; if (S.sel === s.id) dipingiLato(); });
 }
-const giornoCorr = () => { const e = S.giorni.get(S.g); return e && e.dati ? e.dati : null; };
-/* «SALA PRINCIPALE» -> «Sala principale», «ASPORTO E DOMICILIO» -> «Asporto e domicilio»; un nome che l'anagrafica non ha (ancora) resta il suo numero: «operatore 7», mai un nome inventato */
+const datiOra = () => S.srv.dati;
+const sceltoOra = () => { const d = datiOra(); return d && d.scontrini.find(x => x.id === S.sel) || null; };
+
+/* «SALA PRINCIPALE» -> «Sala principale», «ASPORTO E DOMICILIO» -> «Asporto e domicilio»; un nome che l'anagrafica non ha (ancora) resta il suo numero:
+   «operatore 7», mai un nome inventato */
 const titolo = n => { const t = String(n).trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 const nomi = (d, k, id, prefisso) => {
   const n = d && d.nomi && d.nomi[k] && d.nomi[k][id];
@@ -106,7 +123,7 @@ const nomi = (d, k, id, prefisso) => {
 
 /* ------------------------------------------------------------------ elenco, filtri, ordine */
 function haystack(s) {
-  if (!s._h) s._h = piega([s.num, s.id, s.tav ? s.tav.tavolo : "", s.righe.map(r => r.n).join(" ")].join(" "));
+  if (!s._h) s._h = piega([s.num, s.id, s.tav ? s.tav.tavolo : "", s.pz || ""].join(" "));
   return s._h;
 }
 function filtrati(d) {
@@ -120,23 +137,22 @@ function filtrati(d) {
   });
 }
 const tavNum = s => { const m = /^([A-Za-z]*)(\d+)/.exec(s.tav ? s.tav.tavolo : ""); return m ? m[1].toUpperCase() + String(m[2]).padStart(4, "0") : (s.tav ? s.tav.tavolo : "~"); };
-const COL = {
-  d: s => s.d, t: s => tavNum(s), c: s => s.cop, r: s => s.righe.length, tot: s => s.tot,
-};
+const COL = { d: s => s.d, t: s => tavNum(s), c: s => s.cop, r: s => s.nr, tot: s => s.tot };
 function ordinati(lista) {
   const f = COL[S.ord.k] || COL.d, dir = S.ord.dir;
   return lista.slice().sort((a, b) => {
     const x = f(a), y = f(b);
-    return (x < y ? -1 : x > y ? 1 : 0) * dir || (a.d < b.d ? -1 : a.d > b.d ? 1 : a.id - b.id);
+    return (x < y ? -1 : x > y ? 1 : 0) * dir || (a.d < b.d ? 1 : a.d > b.d ? -1 : b.id - a.id);
   });
 }
 const filtroAttivo = () => !!(S.q || S.fascia !== "" || S.servizio !== "" || S.sala !== "");
+const vuota = () => { S.q = ""; S.fascia = ""; S.servizio = ""; S.sala = ""; S.sel = null; S.aperto = false; S.mostra = PAGINA; const q = el("sc-q"); if (q) q.value = ""; };
 
 /* ------------------------------------------------------------------ pagina */
 V.scontrini = function () {
   const h = "<div id='sc-root'>"
     + "<div class='sh'>Scontrini<span class='mod'>dalla cassa</span></div>"
-    + "<div class='sd'>Gli scontrini battuti in cassa, una giornata alla volta: una serata resta nella sua giornata anche dopo mezzanotte. Scegli lo scontrino dall’elenco e si apre come su carta; "
+    + "<div class='sd'>Gli scontrini battuti in cassa nel periodo scelto in alto. Una serata resta nella sua giornata anche dopo mezzanotte. Scegli lo scontrino dall’elenco e si apre come su carta; "
     + "i dati che non stanno sullo scontrino (chi l’ha battuto, i tempi, la quadratura) sono sotto, nei dettagli.</div>"
     + "<div class='card ft-filtri'>"
     + "<div class='ft-barra'><input type='search' id='sc-q' placeholder='Cerca per numero, tavolo o piatto…' autocomplete='off' value='" + escA(S.q) + "'></div>"
@@ -149,9 +165,9 @@ V.scontrini = function () {
     const root = el("sc-root");
     if (!root) return;
     aggancia(root);
+    S.mostra = PAGINA;
     dipingiTutto();
-    caricaIndice(false);
-    if (S.g) caricaGiorno(S.g, false);
+    carica(false);
   }};
 };
 function dipingiTutto() { dipingiFiltri(); dipingiResto(); }
@@ -161,21 +177,14 @@ function dipingiFiltri() {
   const box = el("sc-sel-f");
   if (!box) return;
   const fuoco = document.activeElement && document.activeElement.id;
-  const I = S.srv.indice, d = giornoCorr();
-  const gg = I && I.giorni ? I.giorni : [];
+  const d = datiOra();
   const opt = (v, lab, cur) => "<option value='" + escA(v) + "'" + (String(v) === String(cur) ? " selected" : "") + ">" + esc(lab) + "</option>";
-  const lab = (t, inner, cl) => "<label class='ft-campo" + (cl ? " " + cl : "") + "'><span class='fl2'>" + t + "</span>" + inner + "</label>";
-  const i = gg.findIndex(x => x.g === S.g);
-  /* le tendine di fascia, servizio e sala offrono solo cio' che c'e' in quel giorno */
+  const lab = (t, inner) => "<label class='ft-campo'><span class='fl2'>" + t + "</span>" + inner + "</label>";
+  /* le tendine di fascia, servizio e sala offrono solo cio' che c'e' nel periodo */
   const valori = f => d ? [...new Set(d.scontrini.map(f).filter(v => v != null))].sort((a, b) => (a < b ? -1 : 1)) : [];
   const fasce = valori(s => s.fascia), servizi = valori(s => s.servizio), sale = valori(s => (s.tav ? s.tav.sala : null));
   box.innerHTML =
-    "<div class='ft-campo sc-giorno'><span class='fl2'>Giorno</span><div class='sc-gg'>"
-    + "<button type='button' class='btn pv-mini' data-sc='prima' title='Il giorno prima' aria-label='Il giorno prima'" + (i < 0 || i >= gg.length - 1 ? " disabled" : "") + ">‹</button>"
-    + "<select id='sc-giorno' aria-label='Giorno'>" + (gg.length ? gg.map(x => opt(x.g, dataBreve(x.g) + " · " + M.num(x.n) + (x.n === 1 ? " scontrino" : " scontrini") + " · " + eur(x.tot), S.g)).join("")
-      : "<option>—</option>") + "</select>"
-    + "<button type='button' class='btn pv-mini' data-sc='dopo' title='Il giorno dopo' aria-label='Il giorno dopo'" + (i <= 0 ? " disabled" : "") + ">›</button></div></div>"
-    + lab("Pranzo / cena", "<select id='sc-fascia'>" + opt("", "Tutti", S.fascia) + fasce.map(v => opt(v, nomi(d, "fascia", v, "fascia"), S.fascia)).join("") + "</select>")
+    lab("Pranzo / cena", "<select id='sc-fascia'>" + opt("", "Tutti", S.fascia) + fasce.map(v => opt(v, nomi(d, "fascia", v, "fascia"), S.fascia)).join("") + "</select>")
     + lab("Servizio", "<select id='sc-servizio'>" + opt("", "Tutti", S.servizio) + servizi.map(v => opt(v, nomi(d, "servizio", v, "servizio"), S.servizio)).join("") + "</select>")
     + lab("Sala", "<select id='sc-sala'>" + opt("", "Tutte", S.sala) + sale.map(v => opt(v, nomi(d, "sala", v, "sala"), S.sala)).join("") + "</select>")
     + "<div class='ft-campo ft-azz'>" + (filtroAttivo() ? "<button type='button' class='btn pv-mini' data-sc='azzera'>✕ Togli i filtri</button>" : "") + "</div>";
@@ -183,33 +192,43 @@ function dipingiFiltri() {
 }
 
 function dipingiMsg() {
-  const box = el("sc-msg"), R = S.srv;
+  const box = el("sc-msg"), R = S.srv, d = R.dati;
   if (!box) return;
   let h = "";
+  const iv = intervallo();
   if (R.errore) h = "<div class='card' style='padding:18px'>⚠️ Gli scontrini non si sono caricati: " + esc(R.errore) + " <button type='button' class='btn pv-mini' data-sc='riprova'>Riprova</button></div>";
-  else if (!R.indice) h = "<div class='card' style='padding:24px'><div class='spinner' role='status' aria-label='Carico'></div></div>";
-  else if (R.indice.schema_ok === false) h = "<div class='card' style='padding:18px'><b>I dati della cassa non sono ancora attivi su questo database.</b><br>"
+  else if (!d) h = "<div class='card' style='padding:24px'><div class='spinner' role='status' aria-label='Carico gli scontrini'></div></div>";
+  else if (d.schema_ok === false) h = "<div class='card' style='padding:18px'><b>I dati della cassa non sono ancora attivi su questo database.</b><br>"
     + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
-  else if (!(R.indice.giorni || []).length) h = "<div class='card' style='padding:18px'><b>Nessuno scontrino è ancora arrivato dalla cassa.</b><br>"
+  else if (!d.primo) h = "<div class='card' style='padding:18px'><b>Nessuno scontrino è ancora arrivato dalla cassa.</b><br>"
     + "<span class='fl'>Li manda il programma installato sul PC del locale, una volta al giorno. Se è appena stato installato, aspetta il primo invio.</span></div>";
-  const e = S.g && S.giorni.get(S.g);
-  if (!h && e && e.errore) h = "<div class='card' style='padding:18px'>⚠️ Questo giorno non si è caricato: " + esc(e.errore) + " <button type='button' class='btn pv-mini' data-sc='riprova'>Riprova</button></div>";
+  else if (!d.scontrini.length) {
+    /* il periodo e' vuoto ma la cassa ha dati altrove: si dice DOVE, cosi' non sembra un guasto */
+    h = "<div class='card' style='padding:18px'><b>Nessuno scontrino in questo periodo.</b><br><span class='fl'>La cassa ha scontrini dal <b>" + M.dIT(d.primo) + "</b> al <b>" + M.dIT(d.ultimo)
+      + "</b>" + (iv ? " (il periodo scelto va dal " + M.dIT(iv.da) + " al " + M.dIT(iv.a) + ")" : "") + ". Cambia il periodo in alto.</span></div>";
+  } else {
+    /* gli ultimi giorni di cassa possono essere oltre la fine del periodo che la barra conosce (l'ultima fattura): lo si dice, non si nasconde */
+    if (iv && d.ultimo && d.ultimo > iv.a) h += "<div class='note'>La cassa ha scontrini fino al <b>" + M.dIT(d.ultimo) + "</b>, ma la barra in alto arriva al <b>" + M.dIT(iv.a) + "</b>: i giorni dopo non sono nel periodo.</div>";
+    if (d.troncato) h += "<div class='note'>Il periodo ha moltissimi scontrini: se ne mostrano i più recenti. Restringi il periodo in alto per vederli tutti.</div>";
+  }
   box.innerHTML = h;
 }
 
 function dipingiKpi() {
   const box = el("sc-kpi");
   if (!box) return;
-  const d = giornoCorr();
-  if (!d || !d.scontrini.length) { box.innerHTML = ""; box.hidden = true; return; }
+  const d = datiOra();
+  if (!d || !d.scontrini || !d.scontrini.length) { box.innerHTML = ""; box.hidden = true; return; }
   box.hidden = false;
   const ff = filtrati(d);
   const tot = ff.reduce((t, s) => t + s.tot, 0);
-  const conti = new Set(ff.map(s => s.num != null ? s.num : "id" + s.id)).size;
-  const sconti = ff.reduce((t, s) => t + s.righe.reduce((u, r) => u + r.s, 0), 0);
+  const conti = new Set(ff.map(s => (s.g || "") + "|" + (s.num != null ? s.num : "id" + s.id))).size;
+  const sconti = ff.reduce((t, s) => t + (s.sc || 0), 0);
   const divisi = ff.filter(s => s.parte != null).length;
-  const quando = filtroAttivo() ? "<b>" + M.num(ff.length) + "</b> di " + M.num(d.scontrini.length) + " scontrini" : "<b>" + dataLunga(d.giorno) + "</b>";
-  const k = (lab, val, sotto, cl) => "<div class='card ft-var'><span class='lab'>" + lab + "</span><b class='ft-var-t" + (cl ? " " + cl : "") + "'>" + val + "</b><span class='dl'>" + sotto + "</span></div>";
+  const iv = intervallo();
+  const per = iv ? "dal <b>" + M.dIT(iv.da) + "</b> al <b>" + M.dIT(iv.a) + "</b>" : "<b>Tutto l’archivio</b>";
+  const quando = filtroAttivo() ? "<b>" + M.num(ff.length) + "</b> di " + M.num(d.scontrini.length) + " scontrini" : per;
+  const k = (lab, val, sotto) => "<div class='card ft-var'><span class='lab'>" + lab + "</span><b class='ft-var-t'>" + val + "</b><span class='dl'>" + sotto + "</span></div>";
   box.innerHTML =
     k("Incasso", eur(tot), quando)
     + k("Scontrini", M.num(ff.length), divisi ? M.num(conti) + " conti · " + M.num(divisi) + " parti di conti divisi" : M.num(conti) + (conti === 1 ? " conto" : " conti"))
@@ -226,32 +245,35 @@ function intestazione(k, lab) {
 function dipingiLista() {
   const box = el("sc-lista");
   if (!box) return;
-  const d = giornoCorr(), R = S.srv, e = S.g && S.giorni.get(S.g);
-  if (!R.indice || R.errore || !(R.indice.giorni || []).length) { box.innerHTML = ""; return; }
-  if (!d) { box.innerHTML = e && e.errore ? "" : "<div class='card' style='padding:24px'><div class='spinner' role='status' aria-label='Carico il giorno'></div></div>"; return; }
+  const d = datiOra();
+  if (!d || S.srv.errore || d.schema_ok === false || !d.scontrini.length) { box.innerHTML = ""; return; }
   const ff = ordinati(filtrati(d));
   if (!ff.length) {
-    box.innerHTML = "<div class='card' style='padding:18px'>" + (d.scontrini.length ? "Nessuno scontrino con questi filtri. <button type='button' class='btn pv-mini' data-sc='azzera'>✕ Togli i filtri</button>"
-      : "Questo giorno non ha scontrini.") + "</div>";
+    box.innerHTML = "<div class='card' style='padding:18px'>Nessuno scontrino con questi filtri. <button type='button' class='btn pv-mini' data-sc='azzera'>✕ Togli i filtri</button></div>";
     return;
   }
-  if (!ff.some(s => s.id === S.sel)) S.sel = ff[0].id;
-  const th = "<tr>" + intestazione("d", "Ora") + intestazione("t", "Tavolo") + "<th data-lab='Servizio'>Servizio</th>" + intestazione("c", "Coperti") + intestazione("r", "Righe") + intestazione("tot", "Totale") + "</tr>";
-  const righe = ff.map(s => {
+  if (S.sel != null && !ff.some(s => s.id === S.sel)) { S.sel = null; S.aperto = false; }
+  if (S.sel == null) { S.sel = ff[0].id; caricaScontrino(ff[0]); }
+  const vis = ff.slice(0, S.mostra);
+  const th = "<tr>" + intestazione("d", "Quando") + intestazione("t", "Tavolo") + "<th data-lab='Servizio'>Servizio</th>" + intestazione("c", "Coperti") + intestazione("r", "Righe") + intestazione("tot", "Totale") + "</tr>";
+  const righe = vis.map(s => {
     const on = s.id === S.sel;
     const tav = s.tav ? esc(s.tav.tavolo) : "—";
+    const dopoMezzanotte = String(s.d).slice(0, 10) !== s.g;
     return "<tr tabindex='0' role='button' aria-pressed='" + (on ? "true" : "false") + "' class='sc-tr" + (on ? " ft-on sc-on" : "") + "' data-sc-sel='" + s.id + "'>"
-      + "<td data-lab='Ora'><b>" + ora(s.d) + "</b>" + (String(s.d).slice(0, 10) !== d.giorno ? "<div class='sm'>dopo mezzanotte</div>" : "") + "</td>"
+      + "<td data-lab='Quando'><b>" + ora(s.d) + "</b><div class='sm'>" + esc(dataBreve(s.g)) + (dopoMezzanotte ? " · dopo mezzanotte" : "") + "</div></td>"
       + "<td data-lab='Tavolo'><b>" + tav + "</b>" + (s.tav && s.tav.sala != null ? "<div class='sm'>" + esc(nomi(d, "sala", s.tav.sala, "sala")) + "</div>" : "")
       + (s.parte != null ? "<div class='sm'><span class='pill m'>conto diviso " + s.parte + "/" + s.parti + "</span></div>" : "") + "</td>"
       + "<td data-lab='Servizio'>" + esc(nomi(d, "servizio", s.servizio, "servizio")) + "<div class='sm'>" + esc(nomi(d, "fascia", s.fascia, "fascia").toLowerCase()) + "</div></td>"
       + "<td data-lab='Coperti'>" + (s.cop ? M.num(s.cop) : "—") + "</td>"
-      + "<td data-lab='Righe'>" + M.num(s.righe.length) + "</td>"
+      + "<td data-lab='Righe'>" + M.num(s.nr) + "</td>"
       + "<td data-lab='Totale'><b>" + eur(s.tot) + "</b></td></tr>";
   }).join("");
   box.innerHTML = "<div class='ft-testa'><span>" + (filtroAttivo() ? M.num(ff.length) + " di " + M.num(d.scontrini.length) : M.num(ff.length)) + (ff.length === 1 ? " scontrino" : " scontrini")
-    + " · " + esc(dataLunga(d.giorno)) + "</span><span class='ft-az'><button type='button' class='btn pv-mini' data-sc='ricarica' title='Rileggi dal database'>↻</button></span></div>"
-    + "<div class='card ft-card'><div class='tw'><table class='rsp ft-t sc-t'><thead>" + th + "</thead><tbody>" + righe + "</tbody></table></div></div>";
+    + "</span><span class='ft-az'>" + (S.srv.caricando ? "<span class='ft-sub'>aggiorno…</span>" : "<button type='button' class='btn pv-mini' data-sc='ricarica' title='Rileggi dal database'>↻</button>") + "</span></div>"
+    + "<div class='card ft-card'><div class='tw'><table class='rsp ft-t sc-t'><thead>" + th + "</thead><tbody>" + righe + "</tbody></table></div>"
+    + (ff.length > vis.length ? "<button type='button' class='btn pv-mini ft-altre' data-sc='altre'>Mostra altri " + M.num(Math.min(PAGINA, ff.length - vis.length)) + " (ne restano " + M.num(ff.length - vis.length) + ")</button>" : "")
+    + "</div>";
 }
 
 /* ------------------------------------------------------------------ lo scontrino su carta */
@@ -279,13 +301,13 @@ function righeCarta(s) {
   };
   return radici.map(r => una(r, false) + (figli.get(r.h) || []).map(f => una(f, true)).join("")).join("");
 }
-function carta(s, d) {
+function carta(s, d, lista) {
   const rp = riepilogo(s);
   const tav = s.tav ? "Tavolo <b>" + esc(s.tav.tavolo) + "</b>" + (s.tav.sala != null ? " · " + esc(nomi(d, "sala", s.tav.sala, "sala")) : "") : "Senza tavolo";
   return "<div class='sc-carta-w'><article class='sc-carta' aria-label='Scontrino " + escA(s.num != null ? s.num : s.id) + "'>"
     + "<div class='sc-t'>" + esc((d.locale || "").toUpperCase()) + "</div>"
     + "<div class='sc-c'>SCONTRINO n. " + esc(s.num != null ? s.num : s.id) + "</div>"
-    + (s.parte != null ? "<div class='sc-c sc-parte'>conto diviso · parte " + s.parte + " di " + s.parti + "</div>" : "")
+    + (lista.parte != null ? "<div class='sc-c sc-parte'>conto diviso · parte " + lista.parte + " di " + lista.parti + "</div>" : "")
     + "<div class='sc-sep'></div>"
     + "<div class='sc-rg'><span>" + dataOra(s.d) + "</span></div>"
     + "<div class='sc-rg'><span>" + tav + "</span><span>Coperti <b>" + (s.cop ? M.num(s.cop) : "—") + "</b></span></div>"
@@ -298,15 +320,15 @@ function carta(s, d) {
     + "<div class='sc-sep'></div><div class='sc-fine'>copia di consultazione<br>non valida ai fini fiscali</div>"
     + "</article></div>";
 }
-function dettagli(s, d) {
+function dettagli(s, d, lista) {
   const rp = riepilogo(s), tutti = d.scontrini;
   const riga = (k, v) => "<div class='sc-dl'><span>" + k + "</span><b>" + v + "</b></div>";
   const ords = s.righe.map(r => r.ord).filter(Boolean).sort(), chs = s.righe.map(r => r.ch).filter(Boolean).sort();
   const dentro = s.tav && s.tav.aperto ? minuti(s.tav.aperto, s.d) : null;
   const apertoTxt = s.tav && s.tav.aperto ? (String(s.tav.aperto).slice(0, 10) === String(s.d).slice(0, 10) ? ora(s.tav.aperto) : dataOra(s.tav.aperto)) : "—";
-  const altre = s.parte != null ? tutti.filter(x => x.num === s.num && x.id !== s.id).sort((a, b) => a.parte - b.parte) : [];
+  const altre = lista.parte != null ? tutti.filter(x => x.num === lista.num && x.g === lista.g && x.id !== lista.id).sort((a, b) => a.parte - b.parte) : [];
   const quadra = Math.abs(rp.diff) < 0.011;
-  return "<div class='card sc-det'><h3>Dettagli dello scontrino</h3><div class='hint'>Quello che non sta sulla carta.</div>"
+  return "<div class='card sc-det'><h3>Dettagli dello scontrino</h3>"
     + riga("Battuto da", esc(nomi(d, "operatore", s.op, "operatore")))
     + riga("Cassa", s.cassa != null ? "n. " + esc(s.cassa) : "—")
     + riga("Pranzo / cena", esc(nomi(d, "fascia", s.fascia, "fascia")))
@@ -319,72 +341,76 @@ function dettagli(s, d) {
     + (chs.length ? riga("Ultima chiamata in sala", ora(chs[chs.length - 1])) : "")
     + riga("Righe battute", M.num(s.righe.length))
     + riga("Numero interno ZMenu", esc(s.id))
-    + "<div class='sc-dl'><span>Quadratura</span><b>" + (quadra ? "<span class='pill g'>✓ quadra</span>" : "<span class='pill m'>differenza " + segno(rp.diff) + "</span>") + "</b></div>"
-    + "<div class='sm sc-qd'>Somma delle righe meno gli sconti: " + eur(rp.somma) + " · totale della cassa: " + eur(s.tot) + "."
-    + (quadra ? "" : " Può dipendere da arrotondamenti o da sconti applicati sul totale.") + "</div>"
+    /* quadra = solo la V verde (il titolo dice gia' cosa si controlla); non quadra = la differenza e, sotto, i due numeri a confronto */
+    + "<div class='sc-dl'><span>Quadratura</span><b>" + (quadra ? "<span class='sc-ok' role='img' aria-label='Quadra: la somma delle righe coincide con il totale della cassa' title='Quadra'>✓</span>"
+      : "<span class='pill m'>differenza " + segno(rp.diff) + "</span>") + "</b></div>"
+    + (quadra ? "" : "<div class='sm sc-qd'>Somma delle righe meno gli sconti: " + eur(rp.somma) + " · totale della cassa: " + eur(s.tot) + ". Può dipendere da arrotondamenti o da sconti applicati sul totale.</div>")
     + (altre.length ? "<div class='sc-altre'><span class='fl2'>Le altre parti di questo conto</span>" + altre.map(x => "<button type='button' class='btn pv-mini' data-sc-sel='" + x.id + "'>parte " + x.parte + " · " + eur(x.tot) + "</button>").join("")
-      + "<div class='sm'>Il conto intero vale " + eur(tutti.filter(x => x.num === s.num).reduce((t, x) => t + x.tot, 0)) + ".</div></div>" : "")
+      + "<div class='sm'>Il conto intero vale " + eur(tutti.filter(x => x.num === lista.num && x.g === lista.g).reduce((t, x) => t + x.tot, 0)) + ".</div></div>" : "")
     + "</div>";
 }
 function dipingiLato() {
   const box = el("sc-lato");
   if (!box) return;
-  const d = giornoCorr(), s = d && d.scontrini.find(x => x.id === S.sel);
-  box.classList.toggle("aperto", !!(s && S.aperto));
-  if (!s) { box.innerHTML = ""; return; }
-  const gg = ordinati(filtrati(d)), i = gg.findIndex(x => x.id === s.id);
+  const d = datiOra(), l = sceltoOra();
+  box.classList.toggle("aperto", !!(l && S.aperto));
+  if (!d || !l) { box.innerHTML = ""; return; }
+  const gg = ordinati(filtrati(d)), i = gg.findIndex(x => x.id === l.id);
+  const e = S.det.get(l.id);
+  let corpo;
+  if (e && e.dati) corpo = carta(e.dati, d, l) + dettagli(e.dati, d, l);
+  else if (e && e.errore) corpo = "<div class='card' style='padding:18px'>⚠️ Lo scontrino non si è caricato: " + esc(e.errore) + " <button type='button' class='btn pv-mini' data-sc-sel='" + l.id + "' data-sc-forza='1'>Riprova</button></div>";
+  else { corpo = "<div class='card' style='padding:24px'><div class='spinner' role='status' aria-label='Carico lo scontrino'></div></div>"; caricaScontrino(l); }
   box.innerHTML = "<div class='sc-lato-i'>"
     + "<div class='sc-nav'><button type='button' class='btn pv-mini' data-sc='su'" + (i <= 0 ? " disabled" : "") + " aria-label='Lo scontrino prima'>↑ prima</button>"
     + "<span class='sm'>" + (i + 1) + " di " + gg.length + "</span>"
     + "<button type='button' class='btn pv-mini' data-sc='giu'" + (i < 0 || i >= gg.length - 1 ? " disabled" : "") + " aria-label='Lo scontrino dopo'>dopo ↓</button>"
     + "<button type='button' class='btn pv-mini sc-chiudi' data-sc='chiudi'>✕ Chiudi</button></div>"
-    + carta(s, d) + dettagli(s, d) + "</div>";
+    + corpo + "</div>";
 }
 
 /* ------------------------------------------------------------------ eventi */
 function seleziona(id, apri) {
+  const d = datiOra(), l = d && d.scontrini.find(x => x.id === id);
+  if (!l) return;
   S.sel = id;
   if (apri && window.matchMedia && window.matchMedia("(max-width:860px)").matches) S.aperto = true;
+  caricaScontrino(l);
   dipingiLista(); dipingiLato();
   const r = document.querySelector("#sc-lista tr[data-sc-sel='" + id + "']");
   if (r && r.scrollIntoView && !S.aperto) { try { r.scrollIntoView({ block: "nearest" }); } catch (e) { /* vecchi browser */ } }
 }
-function vaiGiorno(g) {
-  if (!g || g === S.g) return;
-  S.g = g; S.sel = null; S.aperto = false;
-  dipingiFiltri();
-  caricaGiorno(g, false);
-  dipingiResto();
-}
 function muovi(passo) {
-  const d = giornoCorr();
+  const d = datiOra();
   if (!d) return;
   const gg = ordinati(filtrati(d)), i = gg.findIndex(x => x.id === S.sel), n = gg[i + passo];
-  if (n) seleziona(n.id, false);
+  if (n) { if (gg.indexOf(n) >= S.mostra) S.mostra = gg.indexOf(n) + 1; seleziona(n.id, false); }
 }
 function aggancia(root) {
-  root.addEventListener("input", e => { if (e.target.id === "sc-q") { S.q = e.target.value; S.sel = null; dipingiKpi(); dipingiLista(); dipingiLato(); dipingiFiltri(); } });
+  root.addEventListener("input", e => { if (e.target.id === "sc-q") { S.q = e.target.value; S.sel = null; S.mostra = PAGINA; dipingiKpi(); dipingiLista(); dipingiLato(); dipingiFiltri(); } });
   root.addEventListener("change", e => {
     const t = e.target;
-    if (t.id === "sc-giorno") return vaiGiorno(t.value);
     const campo = { "sc-fascia": "fascia", "sc-servizio": "servizio", "sc-sala": "sala" }[t.id];
-    if (campo) { S[campo] = t.value; S.sel = null; dipingiFiltri(); dipingiResto(); }
+    if (campo) { S[campo] = t.value; S.sel = null; S.mostra = PAGINA; dipingiFiltri(); dipingiResto(); }
   });
   root.addEventListener("click", e => {
     const o = e.target.closest && e.target.closest("[data-sc-ord]");
-    if (o) { const k = o.dataset.scOrd; S.ord = S.ord.k === k ? { k, dir: -S.ord.dir } : { k, dir: k === "d" || k === "t" ? 1 : -1 }; return dipingiLista(); }
+    if (o) { const k = o.dataset.scOrd; S.ord = S.ord.k === k ? { k, dir: -S.ord.dir } : { k, dir: k === "t" ? 1 : -1 }; S.mostra = PAGINA; return dipingiLista(); }
     const r = e.target.closest && e.target.closest("[data-sc-sel]");
-    if (r) return seleziona(Number(r.dataset.scSel), true);
+    if (r) {
+      const id = Number(r.dataset.scSel);
+      if (r.dataset.scForza) { S.det.delete(id); }
+      return seleziona(id, true);
+    }
     const b = e.target.closest && e.target.closest("[data-sc]");
     if (!b) return;
-    const a = b.dataset.sc, gg = (S.srv.indice && S.srv.indice.giorni) || [], i = gg.findIndex(x => x.g === S.g);
-    if (a === "prima" && gg[i + 1]) vaiGiorno(gg[i + 1].g);
-    else if (a === "dopo" && i > 0) vaiGiorno(gg[i - 1].g);
-    else if (a === "azzera") { S.q = ""; S.fascia = ""; S.servizio = ""; S.sala = ""; S.sel = null; const q = el("sc-q"); if (q) q.value = ""; dipingiFiltri(); dipingiResto(); }
+    const a = b.dataset.sc;
+    if (a === "azzera") { vuota(); dipingiFiltri(); dipingiResto(); }
+    else if (a === "altre") { S.mostra += PAGINA; dipingiLista(); }
     else if (a === "chiudi") { S.aperto = false; dipingiLato(); }
     else if (a === "su") muovi(-1);
     else if (a === "giu") muovi(1);
-    else if (a === "riprova" || a === "ricarica") { S.srv.errore = null; caricaIndice(true); }
+    else if (a === "riprova" || a === "ricarica") { S.det.clear(); carica(true); }
   });
   root.addEventListener("keydown", e => {
     const r = e.target.closest && e.target.closest("tr[data-sc-sel]");
@@ -396,8 +422,8 @@ function aggancia(root) {
       if (n && n.dataset.scSel) { seleziona(Number(n.dataset.scSel), false); const x = document.querySelector("#sc-lista tr[data-sc-sel='" + n.dataset.scSel + "']"); if (x) x.focus(); }
     }
   });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto && el("sc-root")) { S.aperto = false; dipingiLato(); } });
 }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto && el("sc-root")) { S.aperto = false; dipingiLato(); } });
 
-window.MEDUZA_SCONTRINI = { carica: caricaIndice, _stato: S, _quantita: quantita, _riepilogo: riepilogo };
+window.MEDUZA_SCONTRINI = { carica, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo };
 })();

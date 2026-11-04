@@ -457,8 +457,25 @@ function svuotaRicerca(tab) {
   const f = window.MEDUZA_RICERCHE[tab];
   if (typeof f === "function") { try { f(); } catch (e) { /* una ricerca che non si azzera non deve fermare la navigazione */ } }
 }
+/* IL PERIODO DI PARTENZA DI UNA SEZIONE (Walter, 04/11: «in quella sezione il default del tempo deve essere 15 giorni»). Entrando in una sezione che ne ha
+   uno, la barra in alto passa a quel periodo; uscendone torna quello che c'era prima, cosi' le altre schermate restano sul loro. Dentro la sezione la barra
+   si usa come sempre. Si ricorda UNA volta sola: passare da una sezione con default a un'altra con default non perde il periodo originale. */
+const PER_SEZIONE = { scontrini: "15" };
+let PER_PRIMA = null;                   // { per, custom } di prima di entrare in una sezione con un periodo suo
+function periodoDellaSezione(tab) {
+  if (tab === TAB) return;
+  const nuovo = PER_SEZIONE[tab];
+  if (nuovo && !PER_PRIMA) PER_PRIMA = { per: M.getPer(), custom: M.getCustom() };
+  if (nuovo) { M.setCustom(null); M.setPer(nuovo); NOTA = ""; return; }
+  if (PER_PRIMA) {
+    const p = PER_PRIMA; PER_PRIMA = null;
+    if (p.custom) M.setCustom(p.custom); else { M.setCustom(null); M.setPer(p.per); }
+    NOTA = "";
+  }
+}
 function vaiA(tab, { indietro = false, y = 0 } = {}) {
   if (tab !== TAB) svuotaRicerca(TAB);
+  periodoDellaSezione(tab);
   if (!indietro && tab !== TAB) {
     PILA.push({ tab: TAB, y: window.scrollY || 0 });
     if (PILA.length > PILA_MAX) PILA.shift();
