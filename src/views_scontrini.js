@@ -660,7 +660,7 @@ function dipingiStats() {
   el("st-corpo").classList.toggle("st-carica", !!(ST.caricando && d));
   if (ST.caricando && d) return;
   const s = pronto ? d.stats : null;
-  el("st-avvisi").innerHTML = s ? (s.senzaAcqua && s.esclusi.length ? "<div class='note'>Acqua esclusa da portate, giorni, gruppi e abbinamenti: " + s.esclusi.map(x => esc(x.n) + " (" + M.num(x.q, 0) + ")").join(", ") + ". L’incasso e gli scontrini restano quelli veri.</div>" : "")
+  el("st-avvisi").innerHTML = s ? (s.senzaAcqua && s.esclusi.length ? "<div class='note'>Acqua esclusa da portate, giorni, gruppi e abbinamenti: " + s.esclusi.map(x => esc(x.n) + " (" + M.num(x.q, 0) + ")").join(", ") + ". Tolti anche i <b>" + eur(s.valoreAcqua) + "</b> d’acqua dall’incasso e dai conti qui sopra" + (s.scontriniTotali > s.scontrini ? " (" + M.num(s.scontriniTotali - s.scontrini) + " scontrini di sola acqua non contano più)" : "") + ".</div>" : "")
     + (d.troncato ? "<div class='note'>Il periodo ha moltissimi scontrini: le statistiche usano i più recenti.</div>" : "") : "";
   const vista = el("st-vista");
   if (ST.errore) vista.innerHTML = "<p>⚠️ Le statistiche non si sono caricate: " + esc(ST.errore) + " <button type='button' class='btn pv-mini' data-st='riprova'>Riprova</button></p>";

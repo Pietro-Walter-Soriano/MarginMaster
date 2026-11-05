@@ -132,6 +132,15 @@ async function provaApi() {
   ok(st.classifica.length > 0 && st.classifica.every(x => !/^coperto/i.test(x.n)) && st.classifica.every((x, i, a) => !i || a[i - 1].q >= x.q), "stats: classifica dei piatti in ordine, senza i coperti");
   ok(st.gruppi.tav.every(x => x.k !== null) && st.settimana.giorni.length === 7 && Array.isArray(st.insieme), "stats: gruppi per coperti, sette giorni, abbinamenti");
   ok((await chiama("/api/vendite?stats=1", { senzaCookie: true })).status === 401, "stats: senza cookie 401");
+  const sa = (await chiama("/api/vendite?stats=1&senza=acqua&da=" + g1 + "&a=" + g1)).json.stats;
+  ok(sa.senzaAcqua && sa.valoreAcqua > 0 && Math.abs(sa.incasso + sa.valoreAcqua - st.incasso) < 0.011, "stats senza acqua: l'incasso scende esattamente del valore dell'acqua (" + st.incasso + " → " + sa.incasso + ", acqua " + sa.valoreAcqua + ")");
+  ok(sa.kpi.medio < st.kpi.medio && !sa.classifica.some(x => /^acqua/i.test(x.n)) && st.classifica.some(x => /^acqua/i.test(x.n)), "...lo scontrino medio scende e l'acqua non e' piu' fra le portate (prima c'era)");
+  ok(sa.conti === st.conti && sa.scontrini === st.scontrini, "...i conti che hanno anche altro restano tutti (qui nessun conto era di sola acqua)");
+  const prova = require("../api/_rotte/vendite.js").calcolaStats(
+    [{ id: 1, g: g1, num: 1, tot: 6.5, cop: 2, parti: 1, d: g1 + "T21:00:00" }, { id: 2, g: g1, num: 2, tot: 20, cop: 2, parti: 1, d: g1 + "T21:10:00" }],
+    [{ tid: 1, n: "Acqua naturale", q: 1, p: 1.5, s: 0, v: false }, { tid: 1, n: "Coperto", q: 2, p: 5, s: 0, v: false }, { tid: 2, n: "Pizza", q: 2, p: 18, s: 0, v: false }, { tid: 2, n: "Acqua naturale", q: 1, p: 2, s: 0, v: false }, { tid: 2, n: "Acqua tonica", q: 1, p: 2, s: 0, v: false }],
+    { senzaAcqua: true });
+  ok(prova.conti === 1 && prova.scontrini === 1 && prova.scontriniTotali === 2 && prova.incasso === 18 && prova.valoreAcqua === 3.5, "stats senza acqua: un conto di sola acqua (e coperti) esce dal conteggio (1 conto su 2); l'incasso e' 18 = 20 meno i 2 d'acqua del secondo conto, e l'acqua tonica non e' stata tolta");
 
   r = await chiama("/api/vendite?da=" + g1 + "&a=" + g1);
   let S = r.json.scontrini || [];
@@ -436,6 +445,7 @@ async function provaPagina() {
   sezBtn("insieme").click(); await attendi(60);
   const acq = ov().querySelector("[data-st='acqua']");
   ok(!!acq && /Escludi acqua/.test(txt(acq)) && acq.getAttribute("aria-pressed") === "false", "Stats: il tasto «Escludi acqua» e' sempre in vista");
+  const testataTutto = txt(ov().querySelector("#st-sub"));
   acq.click();
   ok(acq.classList.contains("on") && acq.getAttribute("aria-pressed") === "true" && /Acqua esclusa/.test(txt(acq)), "Stats: «Escludi acqua» si accende subito, prima ancora che arrivino i numeri");
   ok(ov().querySelector(".st-pan") === guscio && ov().querySelector("#st-acq") === acq, "...la finestra non si rifa': e' lo stesso pannello e lo stesso pulsante");
@@ -450,6 +460,9 @@ async function provaPagina() {
   const tab = [...ov().querySelectorAll(".st-t tbody td:first-child")].map(x => x.textContent);
   ok(!tab.some(n => /acqua/i.test(n)), "Stats: l'acqua non e' piu' negli abbinamenti");
   ok(/Acqua esclusa/.test(txt(ov().querySelector("[data-st='acqua']"))) && ov().querySelector("[data-st='acqua']").getAttribute("aria-pressed") === "true", "...e il tasto mostra che e' attivo");
+  const sub2 = txt(ov().querySelector("#st-sub"));
+  ok(/incasso/.test(sub2) && sub2 !== testataTutto && !/aggiorno/.test(sub2), "Stats: con l'acqua esclusa la testata («N conti (M scontrini) · incasso …») si aggiorna: era «" + testataTutto + "», ora «" + sub2 + "»");
+  ok(/Tolti anche i .* d’acqua dall’incasso/.test(txt(ov().querySelector(".note"))), "...e la nota dice quanta acqua e' stata tolta dall'incasso");
   sezBtn("portate").click(); await attendi(60);
   ok(!nomiCol().some(n => /acqua/i.test(n)), "...e nemmeno nelle portate");
   ok(/Acqua esclusa da portate/.test(txt(ov())) && /ACQUA NATURALE/i.test(txt(ov().querySelector(".note"))), "...con una nota che dice quale acqua e quanta e' stata tolta");

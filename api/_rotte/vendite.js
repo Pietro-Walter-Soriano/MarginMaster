@@ -139,17 +139,21 @@ function calcolaStats(scont, righe, opz) {
   const di = new Map();
   for (const c of conti.values()) for (const id of c.ids) di.set(String(id), c);
   const piatti = new Map(), varianti = new Map(), esclusi = new Map();
+  let valoreAcqua = 0;
   for (const r of righe) {
     const c = di.get(String(r.tid));
     if (!c) continue;
     if (r.v) { const x = varianti.get(r.n) || { n: r.n, q: 0 }; x.q += r.q; varianti.set(r.n, x); continue; }
     if (NO_PIATTO.test(r.n) || r.q <= 0) continue;
-    if (senza && ACQUA.test(r.n)) { esclusi.set(r.n, (esclusi.get(r.n) || 0) + r.q); continue; }
+    /* acqua esclusa: sparisce dalle portate E dal conto (il suo valore si toglie dal totale del conto, cosi' incasso, scontrino medio e A persona sono «senza acqua») */
+    if (senza && ACQUA.test(r.n)) { esclusi.set(r.n, (esclusi.get(r.n) || 0) + r.q); const v = r.p + r.s; c.tot -= v; c.acqua = true; valoreAcqua += v; continue; }
     const x = c.piatti.get(r.n) || { q: 0, p: 0 }; x.q += r.q; x.p += r.p + r.s; c.piatti.set(r.n, x);
     const t = piatti.get(r.n) || { n: r.n, q: 0, inc: 0, conti: 0 }; t.q += r.q; t.inc += r.p + r.s; piatti.set(r.n, t);
   }
-  for (const c of conti.values()) for (const n of c.piatti.keys()) piatti.get(n).conti++;
-  const N = conti.size, lista = [...conti.values()];
+  /* un conto fatto solo di acqua (e coperti) senza l'acqua non c'e' piu': esce dal conteggio, non resta un conto da 0 euro */
+  if (senza) for (const [k, c] of conti) if (c.acqua && !c.piatti.size) conti.delete(k);
+  for (const c of conti.values()) { c.tot = Math.round(c.tot * 100) / 100; for (const n of c.piatti.keys()) piatti.get(n).conti++; }
+  const N = conti.size, lista = [...conti.values()], nScontrini = lista.reduce((t, c) => t + c.ids.length, 0);
   const top = (arr, k) => arr.slice().sort((a, b) => b.q - a.q).slice(0, k);
   const classifica = top([...piatti.values()], 80).map(x => ({ n: x.n, q: r2(x.q), inc: r2(x.inc), medio: x.q ? r2(x.inc / x.q) : 0, conti: x.conti, pct: N ? Math.round(x.conti / N * 1000) / 10 : 0 }));
 
@@ -214,7 +218,7 @@ function calcolaStats(scont, righe, opz) {
     durata: (() => { const m = lista.filter(c => c.parti === 1 && c.min != null).map(c => c.min); return m.length >= 3 ? Math.round(media(m)) : null; })(),
     giornate, incGg: giornate ? r2(inc / giornate) : 0, contiGg: giornate ? r2(N / giornate) : 0, senzaCoperti: pers.length };
 
-  return { conti: N, scontrini: scont.length, divisi, incasso: r2(inc), senzaAcqua: senza, esclusi: [...esclusi.entries()].map(([n, q]) => ({ n, q: r2(q) })).sort((a, b) => b.q - a.q),
+  return { conti: N, scontrini: nScontrini, scontriniTotali: scont.length, divisi, incasso: r2(inc), senzaAcqua: senza, valoreAcqua: r2(valoreAcqua), esclusi: [...esclusi.entries()].map(([n, q]) => ({ n, q: r2(q) })).sort((a, b) => b.q - a.q),
     kpi, classifica, varianti: top([...varianti.values()], 12).map(x => ({ n: x.n, q: r2(x.q) })), gruppi, settimana: { giorni, piatti: settimanaPiatti }, insieme,
     ore, spesa: { edges: EDGES, n: spN } };
 }
