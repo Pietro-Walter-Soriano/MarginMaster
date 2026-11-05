@@ -197,6 +197,7 @@ V.scontrini = function () {
     S.mostra = PAGINA;
     dipingiTutto();
     carica(false);
+    riallineaStats();
   }};
 };
 /* L'altezza delle due righe ferme (filtri + quadranti): la usano il CSS dei nomi delle colonne e dello scontrino a lato (--sc-q-h) */
@@ -466,75 +467,170 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto &
 
 /* ------------------------------------------------------------------ finestra «Stats» */
 /* Le statistiche del periodo scelto in alto, calcolate dal server (`?stats=1`, stesso intervallo dell'elenco) sui CONTI (le parti di un conto diviso contano una volta).
-   Ogni numero dice su cosa e' calcolato; i conti divisi sono fuori dai calcoli per coperto perche' i loro coperti non si sommano (vedi sopra). */
-const ST = { aperto: false, sez: "piatti", grp: "tav", dati: null, chiave: "", errore: null, caricando: false };
-const SEZ_ST = [["piatti", "Piatti"], ["gruppi", "Chi prende cosa"], ["giorni", "Giorni"], ["insieme", "Abbinamenti"]];
+   - La barra del periodo resta SOPRA la finestra e si usa (come nella scheda articolo, D-135): cambiare periodo rifa' la pagina e le statistiche si rileggono da sole.
+   - «Escludi acqua» e' un interruttore sempre in vista: toglie l'acqua da portate, abbinamenti, giorni e gruppi (il server la esclude, non il browser).
+   - Ogni tabella si ordina cliccando sul nome della colonna (di nuovo = inverte).
+   I conti divisi sono fuori dai calcoli per coperto perche' i loro coperti non si sommano (vedi sopra). */
+const ST = { aperto: false, sez: "panoramica", grp: "tav", senza: false, q: "", ord: {}, nCop: 25, coppie: "legate", dati: null, chiave: "", errore: null, caricando: false };
+const SEZ_ST = [["panoramica", "Panoramica"], ["portate", "Portate"], ["gruppi", "Chi prende cosa"], ["giorni", "Giorni"], ["insieme", "Abbinamenti"]];
 const GRP_ST = [["tav", "Per coperti"], ["fascia", "Pranzo / cena"], ["servizio", "Servizio"], ["sala", "Sala"], ["op", "Operatore"]];
 const GG_ORD = [1, 2, 3, 4, 5, 6, 0];                      // da lunedi' a domenica
+const CORTI = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
+const DEF_ORD = { portate: { k: "q", dir: -1 }, gruppi: { k: "k", dir: 1 }, giorni: { k: "ord", dir: 1 }, hm: { k: "tot", dir: -1 }, coppie: { k: "lift", dir: -1 } };
+const chiaveSt = iv => chiaveIv(iv) + "|" + (ST.senza ? "senza-acqua" : "tutto");
+
 function caricaStats(forza) {
-  const iv = intervallo(), k = chiaveIv(iv);
+  const iv = intervallo(), k = chiaveSt(iv);
   if (ST.caricando && ST.chiave === k) return;
   if (!forza && ST.dati && ST.chiave === k) return;
   ST.dati = null; ST.errore = null; ST.caricando = true; ST.chiave = k;
   dipingiStats();
-  api("stats=1" + (iv ? "&da=" + iv.da + "&a=" + iv.a : "")).then(j => {
+  api("stats=1" + (ST.senza ? "&senza=acqua" : "") + (iv ? "&da=" + iv.da + "&a=" + iv.a : "")).then(j => {
     if (ST.chiave !== k) return;
     if (!j || !j.stats) throw new Error("risposta senza le statistiche");
     ST.dati = j;
   }).catch(e => { if (ST.chiave === k) ST.errore = (e && e.message) || String(e); })
     .then(() => { if (ST.chiave === k) { ST.caricando = false; dipingiStats(); } });
 }
+
+/* ordinamento a clic sulle colonne */
+const ordDi = tab => ST.ord[tab] || DEF_ORD[tab];
+function ordina(lista, tab, get) {
+  const o = ordDi(tab), f = get[o.k] || get[DEF_ORD[tab].k];
+  return lista.slice().sort((x, y) => {
+    const a = f(x), b = f(y);
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return (typeof a === "string" ? a.localeCompare(b, "it") : a - b) * o.dir;
+  });
+}
+const thS = (tab, k, lab, sx) => {
+  const o = ordDi(tab), on = o.k === k;
+  return "<th" + (sx ? "" : " class='n'") + " aria-sort='" + (on ? (o.dir > 0 ? "ascending" : "descending") : "none") + "'><button type='button' class='ft-th st-th" + (on ? " on" : "") + "' data-st-ord='" + tab + "|" + k + "' title='Ordina per “" + escA(lab) + "”'>"
+    + esc(lab) + (on ? (o.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
+};
 const barra = (pct, max) => "<span class='st-b'><i style='width:" + Math.max(1, Math.min(100, max ? pct / max * 100 : 0)).toFixed(1) + "%'></i></span>";
-function stPiatti(s) {
-  if (!s.classifica.length) return "<p class='sm'>Nessun piatto nel periodo.</p>";
-  const m = s.classifica[0].q;
-  return "<div class='sm st-nota'>I più ordinati per quantità. «Nei conti» = in quanti conti su cento c’è almeno uno di quel piatto. I coperti e le varianti non sono piatti.</div>"
-    + "<table class='st-t'><thead><tr><th>#</th><th>Piatto</th><th></th><th>Pezzi</th><th>Nei conti</th><th>Incasso</th></tr></thead><tbody>"
-    + s.classifica.map((x, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(x.n) + "</td><td>" + barra(x.q, m) + "</td><td><b>" + M.num(x.q, x.q % 1 ? 1 : 0) + "</b></td><td>" + M.num(x.pct, 1) + "%</td><td>" + eur(x.inc) + "</td></tr>").join("")
-    + "</tbody></table>"
-    + (s.varianti.length ? "<h4>Varianti più chieste</h4><div class='st-chip'>" + s.varianti.map(v => "<span class='pill m'>" + esc(v.n) + " · " + M.num(v.q, 0) + "</span>").join(" ") + "</div>" : "");
+const minTxt = m => (m == null ? "—" : durata(m));
+const nGruppo = (d, k) => ST.grp === "tav" ? (k >= 7 ? "Tavolo da 7+" : k === 1 ? "Una persona" : "Tavolo da " + k)
+  : nomi(d, { fascia: "fascia", servizio: "servizio", sala: "sala", op: "operatore" }[ST.grp], k, ST.grp);
+
+/* ---- Panoramica: i numeri d'insieme, l'ora di punta e quanto si spende a persona */
+function stPanoramica(s) {
+  const k = s.kpi, g = s.settimana.giorni.filter(x => x.giornate), forte = g.slice().sort((a, b) => b.incGg - a.incGg)[0], debole = g.slice().sort((a, b) => a.incGg - b.incGg)[0];
+  const punta = s.ore.slice().sort((a, b) => b.conti - a.conti)[0], top = s.classifica[0];
+  const tile = (lab, val, sotto) => "<div class='card st-k'><span class='lab'>" + lab + "</span><b>" + val + "</b><span class='dl'>" + sotto + "</span></div>";
+  const ore = s.ore.slice().sort((a, b) => (a.h < 6 ? a.h + 24 : a.h) - (b.h < 6 ? b.h + 24 : b.h)), mxO = Math.max(...ore.map(o => o.conti), 1);
+  const E = s.spesa.edges, mxS = Math.max(...s.spesa.n, 1), totS = s.spesa.n.reduce((t, x) => t + x, 0);
+  const etS = i => (i === 0 ? "meno di " + E[1] + " €" : i === E.length - 1 ? E[i] + " € e più" : E[i] + "–" + E[i + 1] + " €");
+  return "<div class='st-kpi'>"
+    + tile("Scontrino medio", eur(k.medio), "per conto, " + M.num(s.conti) + " conti")
+    + tile("A persona", k.perCop != null ? eur(k.perCop) : "—", k.perCop != null ? "su " + M.num(k.senzaCoperti) + " conti con i coperti" : "coperti non disponibili")
+    + tile("Coperti per conto", k.copMedi != null ? M.num(k.copMedi, 1) : "—", "tavolo medio")
+    + tile("Portate per conto", M.num(k.portateConto, 1), "coperti e varianti esclusi")
+    + tile("Tempo al tavolo", minTxt(k.durata), "dall’apertura al conto")
+    + tile("Incasso per giornata", eur(k.incGg), M.num(k.giornate) + (k.giornate === 1 ? " giornata" : " giornate") + " · " + M.num(k.contiGg, 0) + " conti al giorno")
+    + "</div>"
+    + "<div class='st-spunti'>"
+    + (top ? "<span class='pill'>🍽 Più ordinata: <b>" + esc(top.n) + "</b> (" + M.num(top.q, 0) + ")</span>" : "")
+    + (forte && g.length > 1 ? "<span class='pill'>📈 Giorno più forte: <b>" + GIORNI[forte.wd] + "</b> (" + eur(forte.incGg) + ")</span>" : "")
+    + (debole && g.length > 2 ? "<span class='pill'>📉 Più debole: <b>" + GIORNI[debole.wd] + "</b> (" + eur(debole.incGg) + ")</span>" : "")
+    + (punta ? "<span class='pill'>🕙 Ora di punta: <b>" + String(punta.h).padStart(2, "0") + ":00</b> (" + M.num(punta.conti) + " conti chiusi)</span>" : "")
+    + "</div>"
+    + "<h4>A che ora si chiudono i conti</h4><div class='sm st-nota'>Ora di chiusura del conto: dopo mezzanotte compare in fondo, come la serata di cassa.</div>"
+    + "<div class='st-col'>" + ore.map(o => "<div class='st-colc' title='" + String(o.h).padStart(2, "0") + ":00 · " + o.conti + " conti · " + escA(eur(o.inc)) + "'><span class='st-colv'>" + o.conti + "</span><span class='st-colb' style='height:" + Math.max(3, o.conti / mxO * 100).toFixed(1) + "%'></span><span class='st-colx'>" + String(o.h).padStart(2, "0") + "</span></div>").join("") + "</div>"
+    + "<h4>Quanto si spende a persona</h4><div class='sm st-nota'>Conti con i coperti, esclusi i conti divisi. Totale diviso i coperti.</div>"
+    + (totS ? "<div class='st-dist'>" + s.spesa.n.map((n, i) => "<div class='st-dr'><span>" + etS(i) + "</span>" + barra(n, mxS) + "<b>" + M.num(n) + "</b><span class='sm'>" + M.num(n / totS * 100, 0) + "%</span></div>").join("") + "</div>" : "<p class='sm'>Nessun conto con i coperti nel periodo.</p>");
 }
-function stGruppi(s, d) {
-  const lista = s.gruppi[ST.grp] || [];
-  const nome = k => ST.grp === "tav" ? (k >= 7 ? "Tavolo da 7+" : k === 1 ? "Una persona" : "Tavolo da " + k)
-    : nomi(d, { fascia: "fascia", servizio: "servizio", sala: "sala", op: "operatore" }[ST.grp], k, ST.grp);
-  const tabs = "<div class='pv-chips'>" + GRP_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.grp === k ? " on" : "") + "' data-st-grp='" + k + "'>" + t + "</button>").join(" ") + "</div>";
-  if (!lista.length) return tabs + "<p class='sm'>Nessun dato per questa divisione nel periodo.</p>";
-  const nota = ST.grp === "tav" ? " I conti divisi (" + M.num(s.divisi) + ") non entrano: i loro coperti non si sommano." : "";
-  return tabs + "<div class='sm st-nota'>Per ogni gruppo: quanto spende e cosa ordina più spesso. Il numero a destra dice quanti punti è sopra (o sotto) la quota di tutti i conti: <b>oltre 5 punti</b> è un’abitudine del gruppo, meno è rumore." + nota + "</div>"
-    + lista.map(g => "<div class='card st-g'><div class='st-gh'><b>" + esc(nome(g.k)) + "</b><span class='sm'>" + M.num(g.conti) + " conti · scontrino medio <b>" + eur(g.medio) + "</b>"
-      + (g.perCop != null ? " · a persona <b>" + eur(g.perCop) + "</b>" : "") + "</span></div>"
-      + (g.conti < 10 ? "<div class='sm'>pochi conti: i piatti sotto sono indicativi</div>" : "")
-      + g.top.map(x => { const dl = Math.round((x.pct - x.base) * 10) / 10; return "<div class='st-r'><span class='st-n'>" + esc(x.n) + "</span>" + barra(x.pct, 100) + "<span class='st-p'>" + M.num(x.pct, 0) + "%</span><span class='st-d " + (dl > 5 ? "su" : dl < -5 ? "giu" : "") + "'>" + (dl > 0 ? "+" : "") + M.num(dl, 0) + "</span></div>"; }).join("")
-      + "</div>").join("");
-}
-function stGiorni(s) {
-  const g = s.settimana.giorni, mx = Math.max(...g.map(x => x.incGg), 1);
-  const corti = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
-  const piatti = s.settimana.piatti;
-  return "<div class='sm st-nota'>Media per giornata di cassa. Con poche settimane nel periodo un giorno ha pochi campioni: allarga il periodo in alto per numeri più solidi.</div>"
-    + "<table class='st-t'><thead><tr><th>Giorno</th><th></th><th>Incasso medio</th><th>Conti medi</th><th>Giornate</th></tr></thead><tbody>"
-    + GG_ORD.map(i => { const x = g[i]; return "<tr><td>" + GIORNI[i] + "</td><td>" + barra(x.incGg, mx) + "</td><td><b>" + (x.giornate ? eur(x.incGg) : "—") + "</b></td><td>" + (x.giornate ? M.num(x.contiGg, 0) : "—") + "</td><td>" + x.giornate + "</td></tr>"; }).join("")
-    + "</tbody></table><h4>Quando va di più ogni piatto</h4>"
-    + "<div class='sm st-nota'>Indice: 1,0 = quel giorno il piatto pesa quanto di solito sul totale dei piatti venduti. <b>1,5</b> = una volta e mezza il normale. Evidenziato il giorno di picco.</div>"
-    + "<div class='tw'><table class='st-t st-hm'><thead><tr><th>Piatto</th>" + GG_ORD.map(i => "<th>" + corti[i] + "</th>").join("") + "<th>Picco</th></tr></thead><tbody>"
-    + piatti.map(p => "<tr><td>" + esc(p.n) + "</td>" + GG_ORD.map(i => { const v = p.idx[i]; const cl = v == null ? "" : v >= 1.4 ? "alto" : v >= 1.15 ? "medio" : v <= 0.6 ? "basso" : ""; return "<td class='" + cl + (i === p.picco ? " pk" : "") + "'>" + (v == null ? "—" : M.num(v, 2)) + "</td>"; }).join("")
-      + "<td><b>" + (p.picco >= 0 ? corti[p.picco] : "—") + "</b></td></tr>").join("")
+
+/* ---- Portate: classifica ordinabile, con ricerca */
+const GET_PORTATE = { n: x => x.n, q: x => x.q, pct: x => x.pct, medio: x => x.medio, inc: x => x.inc };
+function stTabPortate(s) {
+  const par = piega(ST.q).split(/[^a-z0-9]+/).filter(Boolean);
+  const l = ordina(s.classifica.filter(x => !par.length || par.every(w => piega(x.n).includes(w))), "portate", GET_PORTATE), m = Math.max(...s.classifica.map(x => x.q), 1);
+  if (!l.length) return "<p class='sm'>Nessuna portata con queste lettere.</p>";
+  return "<div class='tw'><table class='st-t'><thead><tr>" + thS("portate", "n", "Portata", true) + "<th></th>" + thS("portate", "q", "Pezzi") + thS("portate", "pct", "Nei conti") + thS("portate", "medio", "Prezzo medio") + thS("portate", "inc", "Incasso") + "</tr></thead><tbody>"
+    + l.map(x => "<tr><td>" + esc(x.n) + "</td><td>" + barra(x.q, m) + "</td><td class='n'><b>" + M.num(x.q, x.q % 1 ? 1 : 0) + "</b></td><td class='n'>" + M.num(x.pct, 1) + "%</td><td class='n'>" + eur(x.medio) + "</td><td class='n'>" + eur(x.inc) + "</td></tr>").join("")
     + "</tbody></table></div>";
 }
-const coppieTab = l => (l.length ? "<table class='st-t'><thead><tr><th>Piatti</th><th>Insieme</th><th>Quanto più del caso</th></tr></thead><tbody>"
-  + l.map(x => "<tr><td>" + esc(x.a) + " + " + esc(x.b) + "</td><td>" + M.num(x.n) + " conti</td><td><b>×" + M.num(x.lift, 1) + "</b></td></tr>").join("") + "</tbody></table>" : "<p class='sm'>Nessuna coppia abbastanza frequente.</p>");
-function stInsieme(s) {
-  if (!s.insieme.length) return "<p class='sm'>Servono più conti per trovare piatti che escono insieme.</p>";
-  return "<div class='sm st-nota'>Coppie di piatti nello stesso conto (fra i 40 più ordinati, almeno 4 volte). «Quanto più del caso»: ×2 = escono insieme il doppio di quanto capiterebbe a caso; vicino a ×1 è solo perché sono entrambi molto ordinati.</div>"
-    + "<h4>Le coppie più legate</h4>" + coppieTab(s.insieme.filter(x => x.n >= 6).sort((a, b) => b.lift - a.lift).slice(0, 12))
-    + "<h4>Le coppie più frequenti</h4>" + coppieTab(s.insieme.slice(0, 12));
+function stPortate(s) {
+  if (!s.classifica.length) return "<p class='sm'>Nessuna portata nel periodo.</p>";
+  return "<div class='st-bar'><input type='search' id='st-q' placeholder='Cerca una portata…' autocomplete='off' aria-label='Cerca una portata' value='" + escA(ST.q) + "'></div>"
+    + "<div class='sm st-nota'>Le " + M.num(s.classifica.length) + " più ordinate. «Nei conti» = in quanti conti su cento c’è almeno una di quella portata. Coperti e varianti non sono portate. Clicca sul nome di una colonna per ordinare.</div>"
+    + "<div id='st-tp'>" + stTabPortate(s) + "</div>"
+    + (s.varianti.length ? "<h4>Varianti più chieste</h4><div class='st-chip'>" + s.varianti.map(v => "<span class='pill m'>" + esc(v.n) + " · " + M.num(v.q, 0) + "</span>").join(" ") + "</div>" : "");
 }
+
+/* ---- Chi prende cosa: una tabella riassuntiva ordinabile, poi per ogni gruppo le portate che lo distinguono */
+function stGruppi(s, d) {
+  const tabs = "<div class='pv-chips'>" + GRP_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.grp === k ? " on" : "") + "' data-st-grp='" + k + "'>" + t + "</button>").join(" ") + "</div>";
+  const lista = (s.gruppi[ST.grp] || []).map(g => Object.assign({ nome: nGruppo(d, g.k) }, g));
+  if (!lista.length) return tabs + "<p class='sm'>Nessun dato per questa divisione nel periodo.</p>";
+  const get = { k: x => (ST.grp === "tav" || ST.grp === "op" ? x.k : x.nome), conti: x => x.conti, medio: x => x.medio, perCop: x => x.perCop, durata: x => x.durata };
+  const l = ordina(lista, "gruppi", get);
+  const nota = ST.grp === "tav" ? " I conti divisi (" + M.num(s.divisi) + ") non entrano: i loro coperti non si sommano." : "";
+  return tabs + "<div class='sm st-nota'>Per ogni gruppo: quanti conti, quanto spende e cosa ordina più spesso. Il numero a destra di ogni portata dice quanti punti è sopra (o sotto) la quota di tutti i conti: <b>oltre 5 punti</b> è un’abitudine del gruppo, meno è rumore." + nota + "</div>"
+    + "<div class='tw'><table class='st-t'><thead><tr>" + thS("gruppi", "k", "Gruppo", true) + thS("gruppi", "conti", "Conti") + thS("gruppi", "medio", "Scontrino medio") + thS("gruppi", "perCop", "A persona") + thS("gruppi", "durata", "Tempo al tavolo") + "<th>Più ordinata</th></tr></thead><tbody>"
+    + l.map(g => "<tr><td><b>" + esc(g.nome) + "</b></td><td class='n'>" + M.num(g.conti) + "</td><td class='n'>" + eur(g.medio) + "</td><td class='n'>" + (g.perCop != null ? eur(g.perCop) : "—") + "</td><td class='n'>" + minTxt(g.durata) + "</td><td>" + (g.top[0] ? esc(g.top[0].n) : "—") + "</td></tr>").join("")
+    + "</tbody></table></div><h4>Cosa ordina ogni gruppo</h4>"
+    + l.map(g => "<div class='card st-g'><div class='st-gh'><b>" + esc(g.nome) + "</b><span class='sm'>" + M.num(g.conti) + " conti</span></div>"
+      + (g.conti < 10 ? "<div class='sm'>pochi conti: le portate sotto sono indicative</div>" : "")
+      + (g.top.length ? g.top.map(x => { const dl = Math.round((x.pct - x.base) * 10) / 10; return "<div class='st-r'><span class='st-n'>" + esc(x.n) + "</span>" + barra(x.pct, 100) + "<span class='st-p'>" + M.num(x.pct, 0) + "%</span><span class='st-d " + (dl > 5 ? "su" : dl < -5 ? "giu" : "") + "' title='rispetto alla quota di tutti i conti (" + M.num(x.base, 0) + "%)'>" + (dl > 0 ? "+" : "") + M.num(dl, 0) + "</span></div>"; }).join("") : "<div class='sm'>nessuna portata ripetuta</div>")
+      + "</div>").join("");
+}
+
+/* ---- Giorni: la settimana, e quando va di piu' ogni portata */
+function stGiorni(s) {
+  const g = s.settimana.giorni.map(x => Object.assign({ ord: GG_ORD.indexOf(x.wd) }, x)), mx = Math.max(...g.map(x => x.incGg), 1);
+  const lg = ordina(g, "giorni", { ord: x => x.ord, incGg: x => (x.giornate ? x.incGg : null), contiGg: x => (x.giornate ? x.contiGg : null), giornate: x => x.giornate, inc: x => x.inc });
+  const hmGet = { tot: x => x.tot, n: x => x.n, picco: x => (x.picco >= 0 ? x.idx[x.picco] : null) };
+  for (let i = 0; i < 7; i++) hmGet["d" + i] = x => x.idx[i];
+  const lp = ordina(s.settimana.piatti, "hm", hmGet);
+  return "<div class='sm st-nota'>Media per giornata di cassa. Con poche settimane nel periodo un giorno ha pochi campioni: allarga il periodo in alto per numeri più solidi.</div>"
+    + "<div class='tw'><table class='st-t'><thead><tr>" + thS("giorni", "ord", "Giorno", true) + "<th></th>" + thS("giorni", "incGg", "Incasso medio") + thS("giorni", "contiGg", "Conti medi") + thS("giorni", "giornate", "Giornate") + thS("giorni", "inc", "Incasso totale") + "</tr></thead><tbody>"
+    + lg.map(x => "<tr><td>" + GIORNI[x.wd] + "</td><td>" + barra(x.incGg, mx) + "</td><td class='n'><b>" + (x.giornate ? eur(x.incGg) : "—") + "</b></td><td class='n'>" + (x.giornate ? M.num(x.contiGg, 0) : "—") + "</td><td class='n'>" + x.giornate + "</td><td class='n'>" + eur(x.inc) + "</td></tr>").join("")
+    + "</tbody></table></div><h4>Quando va di più ogni portata</h4>"
+    + "<div class='sm st-nota'>Indice: 1,0 = quel giorno la portata pesa quanto di solito sul totale delle portate vendute. <b>1,5</b> = una volta e mezza il normale. Cerchiato il giorno di picco; ordina per un giorno per vedere cosa “ha” quel giorno.</div>"
+    + "<div class='tw'><table class='st-t st-hm'><thead><tr>" + thS("hm", "n", "Portata", true) + thS("hm", "tot", "Pezzi") + GG_ORD.map(i => thS("hm", "d" + i, CORTI[i])).join("") + thS("hm", "picco", "Picco") + "</tr></thead><tbody>"
+    + lp.map(p => "<tr><td>" + esc(p.n) + "</td><td class='n'>" + M.num(p.tot, 0) + "</td>" + GG_ORD.map(i => { const v = p.idx[i]; const cl = v == null ? "" : v >= 1.4 ? "alto" : v >= 1.15 ? "medio" : v <= 0.6 ? "basso" : ""; return "<td class='n " + cl + (i === p.picco ? " pk" : "") + "'>" + (v == null ? "—" : M.num(v, 2)) + "</td>"; }).join("")
+      + "<td class='n'><b>" + (p.picco >= 0 ? CORTI[p.picco] : "—") + "</b></td></tr>").join("")
+    + "</tbody></table></div>";
+}
+
+/* ---- Abbinamenti: coppie nello stesso conto */
+function stInsieme(s) {
+  if (!s.insieme.length) return "<p class='sm'>Servono più conti per trovare portate che escono insieme.</p>";
+  const get = { n: x => x.a + " + " + x.b, q: x => x.n, quota: x => x.n / s.conti, lift: x => x.lift };
+  const o = ordDi("coppie"), perLift = o.k === "lift";
+  /* per «quanto più del caso» servono almeno 5 conti insieme: con due o tre il numero e' una coincidenza */
+  const base = perLift ? s.insieme.filter(x => x.n >= 5) : s.insieme;
+  const l = ordina(base, "coppie", Object.assign({}, get, { n: get.n }));
+  const vis = l.slice(0, ST.nCop);
+  const chip = (k, t) => "<button type='button' class='btn pv-mini" + (ST.coppie === k ? " on" : "") + "' data-st-cop='" + k + "'>" + t + "</button>";
+  return "<div class='pv-chips'>" + chip("legate", "Più legate") + " " + chip("frequenti", "Più frequenti") + "</div>"
+    + "<div class='sm st-nota'>Coppie di portate nello stesso conto (fra le 40 più ordinate). «Quanto più del caso»: ×2 = escono insieme il doppio di quanto capiterebbe a caso; vicino a ×1 è solo perché sono entrambe molto ordinate."
+    + (perLift ? " Ordinando per questa colonna si vedono solo le coppie viste almeno 5 volte." : "") + "</div>"
+    + (vis.length ? "<div class='tw'><table class='st-t'><thead><tr>" + thS("coppie", "n", "Portate", true) + thS("coppie", "q", "Insieme") + thS("coppie", "quota", "% dei conti") + thS("coppie", "lift", "Quanto più del caso") + "</tr></thead><tbody>"
+      + vis.map(x => "<tr><td>" + esc(x.a) + " + " + esc(x.b) + "</td><td class='n'>" + M.num(x.n) + " conti</td><td class='n'>" + M.num(x.n / s.conti * 100, 1) + "%</td><td class='n'><b>×" + M.num(x.lift, 1) + "</b></td></tr>").join("")
+      + "</tbody></table></div>" + (l.length > vis.length ? "<button type='button' class='btn pv-mini ft-altre' data-st='altre'>Mostra altre (ne restano " + M.num(l.length - vis.length) + ")</button>" : "")
+      : "<p class='sm'>Nessuna coppia abbastanza frequente.</p>");
+}
+
 function dipingiStats() {
   let ov = el("st-ov");
-  if (!ST.aperto) { if (ov) ov.remove(); return; }
+  if (!ST.aperto) {
+    if (ov) ov.remove();
+    document.documentElement.classList.remove("mdz-scheda"); document.body.style.overflow = "";
+    return;
+  }
   const prima = ov && ov.querySelector(".st-corpo"), sc = prima ? prima.scrollTop : 0;
-  if (!ov) { ov = document.createElement("div"); ov.id = "st-ov"; ov.className = "sa-ov"; document.body.appendChild(ov); }
+  if (!ov) {
+    ov = document.createElement("div"); ov.id = "st-ov"; ov.className = "sa-ov"; document.body.appendChild(ov);
+    /* la barra del periodo resta sopra la finestra e si usa: il pannello parte sotto il suo bordo (stessa regola della scheda articolo) */
+    const barraP = document.getElementById("mdz-barra");
+    document.documentElement.style.setProperty("--sa-top", (barraP ? Math.max(0, Math.round(barraP.getBoundingClientRect().bottom)) : 0) + "px");
+    document.documentElement.classList.add("mdz-scheda"); document.body.style.overflow = "hidden";
+  }
   const d = ST.dati, iv = intervallo();
   let corpo;
   if (ST.errore) corpo = "<p>⚠️ Le statistiche non si sono caricate: " + esc(ST.errore) + " <button type='button' class='btn pv-mini' data-st='riprova'>Riprova</button></p>";
@@ -542,31 +638,52 @@ function dipingiStats() {
   else if (!d.stats.conti) corpo = "<p>Nessuno scontrino nel periodo scelto in alto.</p>";
   else {
     const s = d.stats;
-    corpo = "<div class='pv-chips'>" + SEZ_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.sez === k ? " on" : "") + "' data-st-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
+    corpo = "<div class='pv-chips st-sez'>" + SEZ_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.sez === k ? " on" : "") + "' data-st-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
+      + (s.senzaAcqua && s.esclusi.length ? "<div class='note'>Acqua esclusa da portate, giorni, gruppi e abbinamenti: " + s.esclusi.map(x => esc(x.n) + " (" + M.num(x.q, 0) + ")").join(", ") + ". L’incasso e gli scontrini restano quelli veri.</div>" : "")
       + (d.troncato ? "<div class='note'>Il periodo ha moltissimi scontrini: le statistiche usano i più recenti.</div>" : "")
-      + ({ piatti: () => stPiatti(s), gruppi: () => stGruppi(s, d), giorni: () => stGiorni(s), insieme: () => stInsieme(s) }[ST.sez])();
+      + ({ panoramica: () => stPanoramica(s), portate: () => stPortate(s), gruppi: () => stGruppi(s, d), giorni: () => stGiorni(s), insieme: () => stInsieme(s) }[ST.sez])();
   }
   const sub = d && d.stats.conti ? M.num(d.stats.conti) + " conti (" + M.num(d.stats.scontrini) + " scontrini) · incasso " + eur(d.stats.incasso) : "";
   ov.innerHTML = "<div class='sa-pan st-pan' role='dialog' aria-modal='true' aria-label='Statistiche degli scontrini'>"
     + "<div class='st-top'><div><div class='lab'>Statistiche della cassa</div><h3 style='margin:2px 0 2px'>Stats</h3>"
     + "<div class='sm'>" + (iv ? "dal " + M.dIT(iv.da) + " al " + M.dIT(iv.a) : "tutto l’archivio") + (sub ? " · " + sub : "") + "</div></div>"
-    + "<button type='button' class='btn pv-mini' data-st='chiudi'>✕ Chiudi</button></div><div class='st-corpo'>" + corpo + "</div></div>";
+    + "<div class='st-az'><button type='button' class='btn pv-mini st-acq" + (ST.senza ? " on" : "") + "' data-st='acqua' aria-pressed='" + (ST.senza ? "true" : "false") + "' title='Toglie l’acqua da portate, giorni, gruppi e abbinamenti'>" + (ST.senza ? "💧 Acqua esclusa" : "💧 Escludi acqua") + "</button>"
+    + "<button type='button' class='btn pv-mini' data-st='chiudi'>✕ Chiudi</button></div></div><div class='st-corpo'>" + corpo + "</div></div>";
   const c = ov.querySelector(".st-corpo"); if (c && sc) c.scrollTop = sc;
 }
+function chiudiStats() { if (!ST.aperto) return; ST.aperto = false; dipingiStats(); }
 function apriStats() { ST.aperto = true; caricaStats(false); dipingiStats(); }
+/* la pagina si e' rifatta (cambio di periodo dalla barra): se la finestra e' aperta si rileggono i numeri del periodo nuovo */
+function riallineaStats() { if (ST.aperto) { caricaStats(false); dipingiStats(); } }
+window.MEDUZA_RICERCHE.scontrini = () => { S.q = ""; ST.q = ""; chiudiStats(); };
+
 document.addEventListener("click", e => {
-  const t = e.target.closest && e.target.closest("[data-st],[data-st-sez],[data-st-grp]");
+  const t = e.target.closest && e.target.closest("[data-st],[data-st-sez],[data-st-grp],[data-st-ord],[data-st-cop]");
   if (t) {
     if (t.dataset.stSez) { ST.sez = t.dataset.stSez; dipingiStats(); const c = el("st-ov") && el("st-ov").querySelector(".st-corpo"); if (c) c.scrollTop = 0; return; }
     if (t.dataset.stGrp) { ST.grp = t.dataset.stGrp; return dipingiStats(); }
-    if (t.dataset.st === "chiudi") { ST.aperto = false; return dipingiStats(); }
-    if (t.dataset.st === "riprova") return caricaStats(true);
-    if (t.dataset.st === "apri") return apriStats();
+    if (t.dataset.stOrd) {
+      const [tab, k] = t.dataset.stOrd.split("|"), o = ordDi(tab);
+      ST.ord[tab] = o.k === k ? { k, dir: -o.dir } : { k, dir: (k === "n" || k === "k" || k === "ord") ? 1 : -1 };
+      return dipingiStats();
+    }
+    if (t.dataset.stCop) { ST.coppie = t.dataset.stCop; ST.ord.coppie = { k: t.dataset.stCop === "legate" ? "lift" : "q", dir: -1 }; ST.nCop = 25; return dipingiStats(); }
+    const a = t.dataset.st;
+    if (a === "chiudi") return chiudiStats();
+    if (a === "riprova") return caricaStats(true);
+    if (a === "apri") return apriStats();
+    if (a === "altre") { ST.nCop += 25; return dipingiStats(); }
+    if (a === "acqua") { ST.senza = !ST.senza; return caricaStats(false); }
     return;
   }
-  if (ST.aperto && e.target.id === "st-ov") { ST.aperto = false; dipingiStats(); }
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && ST.aperto) { ST.aperto = false; dipingiStats(); } });
+document.addEventListener("input", e => {
+  if (e.target.id !== "st-q") return;
+  ST.q = e.target.value;
+  const box = el("st-tp");
+  if (box && ST.dati) box.innerHTML = stTabPortate(ST.dati.stats);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && ST.aperto) { e.stopPropagation(); chiudiStats(); } }, true);
 
 window.MEDUZA_SCONTRINI = { carica, fine: () => LIMITI.ultimo, _limiti: LIMITI, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo, _stats: ST, apriStats };
 })();

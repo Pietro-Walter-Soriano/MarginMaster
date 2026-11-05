@@ -121,43 +121,52 @@ function costruisciGiorno({ tr, ta, tt, art, lotti }) {
  * I COPERTI delle parti non si sommano (D-219: la regola della cassa non e' verificata): i conti divisi restano FUORI da ogni calcolo per coperto e si contano a parte. */
 const wd = g => new Date(g + "T12:00:00Z").getUTCDay();
 const NO_PIATTO = /^\s*coperto/i;
-function calcolaStats(scont, righe) {
+/* «Escludi acqua»: ogni voce che comincia per «Acqua» (naturale, frizzante, minerale…), non l'acqua tonica che e' un mixer */
+const ACQUA = /^\s*acqua\b(?!\s+tonica)/i;
+const minutiTra = (a, b) => { const m = Math.round((new Date(b) - new Date(a)) / 60000); return Number.isFinite(m) && m > 0 && m < 600 ? m : null; };
+const media = v => (v.length ? r2(v.reduce((t, x) => t + x, 0) / v.length) : null);
+function calcolaStats(scont, righe, opz) {
+  const senza = !!(opz && opz.senzaAcqua);
   const conti = new Map();
   for (const s of scont) {
     const k = s.g + "|" + (s.num != null ? s.num : "id" + s.id);
     let c = conti.get(k);
-    if (!c) conti.set(k, c = { g: s.g, tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, sala: s.tav ? s.tav.sala : null, ids: [], piatti: new Map() });
+    if (!c) conti.set(k, c = { g: s.g, d: s.d || "", tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, sala: s.tav ? s.tav.sala : null, min: null, ids: [], piatti: new Map() });
     c.tot += s.tot; c.cop = Math.max(c.cop, s.cop || 0); c.ids.push(s.id);
+    if (s.d && s.d > c.d) c.d = s.d;
+    if (s.min != null && c.min == null) c.min = s.min;
   }
   const di = new Map();
   for (const c of conti.values()) for (const id of c.ids) di.set(String(id), c);
-  const piatti = new Map(), varianti = new Map();
+  const piatti = new Map(), varianti = new Map(), esclusi = new Map();
   for (const r of righe) {
     const c = di.get(String(r.tid));
     if (!c) continue;
     if (r.v) { const x = varianti.get(r.n) || { n: r.n, q: 0 }; x.q += r.q; varianti.set(r.n, x); continue; }
     if (NO_PIATTO.test(r.n) || r.q <= 0) continue;
+    if (senza && ACQUA.test(r.n)) { esclusi.set(r.n, (esclusi.get(r.n) || 0) + r.q); continue; }
     const x = c.piatti.get(r.n) || { q: 0, p: 0 }; x.q += r.q; x.p += r.p + r.s; c.piatti.set(r.n, x);
     const t = piatti.get(r.n) || { n: r.n, q: 0, inc: 0, conti: 0 }; t.q += r.q; t.inc += r.p + r.s; piatti.set(r.n, t);
   }
   for (const c of conti.values()) for (const n of c.piatti.keys()) piatti.get(n).conti++;
   const N = conti.size, lista = [...conti.values()];
   const top = (arr, k) => arr.slice().sort((a, b) => b.q - a.q).slice(0, k);
-  const classifica = top([...piatti.values()], 30).map(x => ({ n: x.n, q: r2(x.q), inc: r2(x.inc), conti: x.conti, pct: N ? Math.round(x.conti / N * 1000) / 10 : 0 }));
+  const classifica = top([...piatti.values()], 80).map(x => ({ n: x.n, q: r2(x.q), inc: r2(x.inc), medio: x.q ? r2(x.inc / x.q) : 0, conti: x.conti, pct: N ? Math.round(x.conti / N * 1000) / 10 : 0 }));
 
-  /* chi prende cosa: per ogni gruppo, i piatti presenti nel maggior numero dei suoi conti, a confronto con la quota su tutti i conti */
+  /* chi prende cosa: per ogni gruppo, le portate presenti nel maggior numero dei suoi conti, a confronto con la quota su tutti i conti */
   const gruppo = f => {
     const m = new Map();
     for (const c of lista) {
       const k = f(c);
       if (k == null) continue;
       let g = m.get(k);
-      if (!g) m.set(k, g = { k, conti: 0, inc: 0, cop: 0, per: new Map() });
+      if (!g) m.set(k, g = { k, conti: 0, inc: 0, cop: 0, min: [], per: new Map() });
       g.conti++; g.inc += c.tot;
       if (c.parti === 1 && c.cop) g.cop += c.cop;
+      if (c.parti === 1 && c.min != null) g.min.push(c.min);
       for (const n of c.piatti.keys()) g.per.set(n, (g.per.get(n) || 0) + 1);
     }
-    return [...m.values()].map(g => ({ k: g.k, conti: g.conti, medio: r2(g.inc / g.conti), perCop: g.cop ? r2(g.inc / g.cop) : null,
+    return [...m.values()].map(g => ({ k: g.k, conti: g.conti, medio: r2(g.inc / g.conti), perCop: g.cop ? r2(g.inc / g.cop) : null, durata: g.min.length >= 3 ? Math.round(media(g.min)) : null,
       top: [...g.per.entries()].map(([n, c]) => ({ n, pct: Math.round(c / g.conti * 1000) / 10, base: Math.round((piatti.get(n).conti / N) * 1000) / 10, conti: c }))
         .filter(x => x.conti >= 2).sort((a, b) => b.conti - a.conti).slice(0, 8) })).sort((a, b) => (a.k < b.k ? -1 : 1));
   };
@@ -165,13 +174,13 @@ function calcolaStats(scont, righe) {
   const divisi = lista.filter(c => c.parti > 1).length;
   const gruppi = { tav: gruppo(copTav), fascia: gruppo(c => c.fascia), servizio: gruppo(c => c.servizio), sala: gruppo(c => c.sala), op: gruppo(c => c.op) };
 
-  /* giorno della settimana: per ogni piatto la QUOTA sui piatti venduti quel giorno contro la quota su tutto il periodo (indice 1 = nella media) */
+  /* giorno della settimana: per ogni portata la QUOTA sulle portate vendute quel giorno contro la quota su tutto il periodo (indice 1 = nella media) */
   const gg = Array.from({ length: 7 }, () => ({ giornate: new Set(), conti: 0, inc: 0, piatti: 0 }));
   for (const c of lista) { const w = gg[wd(c.g)]; w.giornate.add(c.g); w.conti++; w.inc += c.tot; for (const x of c.piatti.values()) w.piatti += x.q; }
   const totPiatti = gg.reduce((t, w) => t + w.piatti, 0);
   const perWd = new Map();
   for (const c of lista) { const w = wd(c.g); for (const [n, x] of c.piatti) { let a = perWd.get(n); if (!a) perWd.set(n, a = Array(7).fill(0)); a[w] += x.q; } }
-  const settimanaPiatti = top([...piatti.values()], 15).map(t => {
+  const settimanaPiatti = top([...piatti.values()], 20).map(t => {
     const a = perWd.get(t.n), tot = a.reduce((x, y) => x + y, 0);
     const idx = a.map((q, i) => (gg[i].piatti > 0 && tot > 0 ? (q / gg[i].piatti) / (tot / totPiatti) : null));
     let best = -1; idx.forEach((v, i) => { if (v != null && (best < 0 || v > idx[best])) best = i; });
@@ -179,19 +188,35 @@ function calcolaStats(scont, righe) {
   });
   const giorni = gg.map((w, i) => ({ wd: i, giornate: w.giornate.size, conti: w.conti, inc: r2(w.inc), contiGg: w.giornate.size ? r2(w.conti / w.giornate.size) : 0, incGg: w.giornate.size ? r2(w.inc / w.giornate.size) : 0 }));
 
-  /* piatti che stanno insieme nello stesso conto: quante volte e quanto piu' spesso del caso (lift = P(A e B) / (P(A) P(B))) */
+  /* portate che stanno insieme nello stesso conto: quante volte e quanto piu' spesso del caso (lift = P(A e B) / (P(A) P(B))) */
   const fs = new Set(top([...piatti.values()].map(x => ({ n: x.n, q: x.conti })), 40).map(x => x.n)), coppie = new Map();
   for (const c of lista) {
     const v = [...c.piatti.keys()].filter(n => fs.has(n)).sort();
     for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) { const k = v[i] + "\u0001" + v[j]; coppie.set(k, (coppie.get(k) || 0) + 1); }
   }
-  const insieme = [...coppie.entries()].filter(([, n]) => n >= 4).map(([k, n]) => {
+  const insieme = [...coppie.entries()].filter(([, n]) => n >= 3).map(([k, n]) => {
     const [a, b] = k.split("\u0001");
-    return { a, b, n, lift: Math.round(n * N / (piatti.get(a).conti * piatti.get(b).conti) * 100) / 100 };
-  }).sort((x, y) => y.n - x.n).slice(0, 150);
+    return { a, b, n, ca: piatti.get(a).conti, cb: piatti.get(b).conti, lift: Math.round(n * N / (piatti.get(a).conti * piatti.get(b).conti) * 100) / 100 };
+  }).sort((x, y) => y.n - x.n).slice(0, 400);
 
-  return { conti: N, scontrini: scont.length, divisi, incasso: r2(lista.reduce((t, c) => t + c.tot, 0)), classifica,
-    varianti: top([...varianti.values()], 10).map(x => ({ n: x.n, q: r2(x.q) })), gruppi, settimana: { giorni, piatti: settimanaPiatti }, insieme };
+  /* a che ora si chiudono i conti, e quanto si spende a persona (solo conti non divisi, con i coperti) */
+  const oreV = Array.from({ length: 24 }, (_, h) => ({ h, conti: 0, inc: 0 }));
+  for (const c of lista) { const h = +String(c.d).slice(11, 13); if (h >= 0 && h < 24) { oreV[h].conti++; oreV[h].inc += c.tot; } }
+  const ore = oreV.filter(o => o.conti).map(o => ({ h: o.h, conti: o.conti, inc: r2(o.inc), medio: r2(o.inc / o.conti) }));
+  const EDGES = [0, 10, 15, 20, 25, 30, 40, 60], spN = Array(EDGES.length).fill(0);
+  const pers = lista.filter(c => c.parti === 1 && c.cop > 0);
+  for (const c of pers) { const v = c.tot / c.cop; let i = EDGES.length - 1; while (i > 0 && v < EDGES[i]) i--; spN[i]++; }
+
+  const nPortate = lista.reduce((t, c) => t + [...c.piatti.values()].reduce((u, x) => u + x.q, 0), 0);
+  const inc = lista.reduce((t, c) => t + c.tot, 0), giornate = new Set(lista.map(c => c.g)).size;
+  const kpi = { medio: N ? r2(inc / N) : 0, perCop: pers.length ? r2(pers.reduce((t, c) => t + c.tot, 0) / pers.reduce((t, c) => t + c.cop, 0)) : null,
+    copMedi: pers.length ? r2(pers.reduce((t, c) => t + c.cop, 0) / pers.length) : null, portateConto: N ? r2(nPortate / N) : 0,
+    durata: (() => { const m = lista.filter(c => c.parti === 1 && c.min != null).map(c => c.min); return m.length >= 3 ? Math.round(media(m)) : null; })(),
+    giornate, incGg: giornate ? r2(inc / giornate) : 0, contiGg: giornate ? r2(N / giornate) : 0, senzaCoperti: pers.length };
+
+  return { conti: N, scontrini: scont.length, divisi, incasso: r2(inc), senzaAcqua: senza, esclusi: [...esclusi.entries()].map(([n, q]) => ({ n, q: r2(q) })).sort((a, b) => b.q - a.q),
+    kpi, classifica, varianti: top([...varianti.values()], 12).map(x => ({ n: x.n, q: r2(x.q) })), gruppi, settimana: { giorni, piatti: settimanaPiatti }, insieme,
+    ore, spesa: { edges: EDGES, n: spN } };
 }
 
 module.exports = async function vendite(req, res) {
@@ -279,6 +304,7 @@ module.exports = async function vendite(req, res) {
         s.nr = g ? g.nr : 0; s.sc = g ? r2(g.sc) : 0; s.pz = g && g.pz ? String(g.pz).slice(0, 400) : "";
         const tv = tavoloDi(tav.get(String(s.id)));
         s.tav = tv ? { sala: tv.sala, tavolo: tv.tavolo } : null;
+        if (tv && tv.aperto) { const m = minutiTra(tv.aperto, s.d); if (m != null) s.min = m; }
       }
       segnaParti(lista);
       if (sp.get("stats") !== null) {
@@ -290,7 +316,7 @@ module.exports = async function vendite(req, res) {
             WHERE ta.tenant_id = $1 AND ta.tabella = 'trans_articles' AND ta.lotto = ANY($2::text[]) AND ta.dati->>'transaction_id' = ANY($3::text[])`, [tenant, lotti, ids])).rows : [];
         const righeS = rr.map(x => ({ tid: x.tid, n: x.n ? String(x.n).trim() : "Articolo n. " + x.aid, q: num(x.q), p: num(x.p), s: num(x.s), v: !!x.v }));
         res.statusCode = 200;
-        return res.end(JSON.stringify({ ok: true, schema_ok: true, locale, da, a, troncato, nomi, stats: calcolaStats(lista, righeS) }));
+        return res.end(JSON.stringify({ ok: true, schema_ok: true, locale, da, a, troncato, nomi, stats: calcolaStats(lista, righeS, { senzaAcqua: sp.get("senza") === "acqua" }) }));
       }
       const lim = await p.query(
         `SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);

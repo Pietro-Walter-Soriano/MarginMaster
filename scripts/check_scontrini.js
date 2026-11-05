@@ -226,6 +226,11 @@ async function provaPagina() {
       return { ok: true, schema_ok: true, scontrino: c };
     }
     const da = sp.get("da") || "0001-01-01", a = sp.get("a") || "9999-12-31";
+    if (sp.get("stats") !== null) {
+      const sc = cache.tutti.filter(x => x.g >= da && x.g <= a);
+      const righe = sc.flatMap(x => x.righe.map(r => ({ tid: x.id, n: r.n, q: r.q, p: r.p, s: r.s, v: !!r.o })));
+      return Object.assign(base, { da, a, troncato: false, stats: V.calcolaStats(sc, righe, { senzaAcqua: sp.get("senza") === "acqua" }) });
+    }
     const lista = cache.tutti.filter(s => s.g >= da && s.g <= a).map(s => {
       const c = JSON.parse(JSON.stringify(s));
       c.nr = c.righe.length; c.sc = Math.round(c.righe.reduce((t, r) => t + r.s, 0) * 100) / 100; c.pz = c.righe.map(r => r.n).join("|");
@@ -385,6 +390,51 @@ async function provaPagina() {
   X2.w.close();
 
   /* uscendo dalla sezione la barra torna com'era; rientrando riparte da 15 */
+  /* ---- STATS: la finestra */
+  $("#sc-root [data-st='apri']").click();
+  await attendi(250);
+  const ov = () => D.querySelector("#st-ov");
+  ok(!!ov() && /Stats/.test(txt(ov().querySelector("h3"))), "Stats: il tasto apre la finestra");
+  ok(D.documentElement.classList.contains("mdz-scheda") && !!D.getElementById("mdz-barra"), "Stats: la barra del periodo resta sopra la finestra (classe mdz-scheda)");
+  ok(/dal \d\d\/\d\d\/\d{4} al/.test(txt(ov().querySelector(".st-top"))), "Stats: la finestra dice il periodo che sta guardando");
+  ok(richieste.some(u => /stats=1/.test(u) && /da=/.test(u)), "Stats: chiede le statistiche del periodo della barra");
+  ok(ov().querySelectorAll(".st-k").length === 6, "Stats: la panoramica ha i sei numeri d'insieme");
+  const sezBtn = k => ov().querySelector("[data-st-sez='" + k + "']");
+  sezBtn("portate").click(); await attendi(60);
+  const nomiCol = () => [...ov().querySelectorAll("#st-tp tbody tr")].map(r => r.cells[0].textContent);
+  ok(/Portata/.test(txt(ov().querySelector("#st-tp thead"))) && !/Piatto/.test(txt(ov().querySelector("#st-tp thead"))), "Stats: la colonna si chiama «Portata», non «Piatto»");
+  ok(nomiCol().some(n => /acqua naturale/i.test(n)), "Stats: l'acqua c'e' di default");
+  const pezzi = () => [...ov().querySelectorAll("#st-tp tbody tr")].map(r => parseFloat(r.cells[2].textContent.replace(/\./g, "").replace(",", ".")));
+  ok(pezzi().every((x, i, a) => !i || a[i - 1] >= x), "Stats: di partenza ordinata per pezzi, dal piu' venduto");
+  ov().querySelector("[data-st-ord='portate|n']").click(); await attendi(60);
+  ok(nomiCol().every((x, i, a) => !i || a[i - 1].localeCompare(x, "it") <= 0), "Stats: clic su «Portata» = ordine alfabetico");
+  ov().querySelector("[data-st-ord='portate|n']").click(); await attendi(60);
+  ok(nomiCol().every((x, i, a) => !i || a[i - 1].localeCompare(x, "it") >= 0), "...e un secondo clic lo inverte");
+  ok(ov().querySelector("th[aria-sort='descending']") !== null, "...la colonna ordinata lo dice (aria-sort)");
+  sezBtn("gruppi").click(); await attendi(60);
+  ov().querySelector("[data-st-ord='gruppi|medio']").click(); await attendi(60);
+  const medi = [...ov().querySelectorAll(".st-t tbody tr")].map(r => parseFloat(r.cells[2].textContent.replace(/\./g, "").replace(",", ".")));
+  ok(medi.length > 1 && medi.every((x, i, a) => !i || a[i - 1] >= x), "Stats: anche «Chi prende cosa» si ordina dalle colonne");
+  sezBtn("insieme").click(); await attendi(60);
+  ok(!!ov().querySelector(".st-corpo") && (/acqua naturale/i.test(txt(ov().querySelector(".st-corpo"))) || /Nessuna coppia|Servono più conti/.test(txt(ov().querySelector(".st-corpo")))), "Stats: gli abbinamenti si aprono (nei dati di prova ci sono pochi conti: o c'e' l'acqua, o lo dice)");
+  const acq = ov().querySelector("[data-st='acqua']");
+  ok(!!acq && /Escludi acqua/.test(txt(acq)) && acq.getAttribute("aria-pressed") === "false", "Stats: il tasto «Escludi acqua» e' sempre in vista");
+  acq.click(); await attendi(250);
+  ok(richieste.some(u => /senza=acqua/.test(u)), "Stats: «Escludi acqua» lo chiede al server");
+  ok(!/acqua naturale/i.test(txt(ov().querySelector(".st-corpo").querySelector("table") || ov().querySelector(".st-corpo"))) || /Acqua esclusa da/.test(txt(ov())), "Stats: con l'acqua esclusa il tasto resta in vista e dice cosa e' stato tolto");
+  const tab = [...ov().querySelectorAll(".st-t tbody td:first-child")].map(x => x.textContent);
+  ok(!tab.some(n => /acqua/i.test(n)), "Stats: l'acqua non e' piu' negli abbinamenti");
+  ok(/Acqua esclusa/.test(txt(ov().querySelector("[data-st='acqua']"))) && ov().querySelector("[data-st='acqua']").getAttribute("aria-pressed") === "true", "...e il tasto mostra che e' attivo");
+  sezBtn("portate").click(); await attendi(60);
+  ok(!nomiCol().some(n => /acqua/i.test(n)), "...e nemmeno nelle portate");
+  ok(/Acqua esclusa da portate/.test(txt(ov())) && /ACQUA NATURALE/i.test(txt(ov().querySelector(".note"))), "...con una nota che dice quale acqua e quanta e' stata tolta");
+  /* cambiare periodo dalla barra con la finestra aperta: i numeri si rileggono */
+  const prima = richieste.filter(u => /stats=1/.test(u)).length;
+  D.querySelector("#per button[data-k='15']").click(); await attendi(300);
+  ok(!!ov() && richieste.filter(u => /stats=1/.test(u)).length > prima, "Stats: cambiando periodo dalla barra con la finestra aperta, le statistiche si rileggono");
+  w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await attendi(60);
+  ok(!ov() && !D.documentElement.classList.contains("mdz-scheda"), "Stats: Esc chiude la finestra e la pagina torna libera");
+
   $("#nav button[data-t='cockpit']").click();
   await attendi(250);
   ok($("#per button.on") && $("#per button.on").dataset.k === "365" && w.MEDUZA.range(0).to === fatture, "uscendo dalla sezione la barra torna al periodo di prima (12 mesi) e alla fine di prima: le altre schermate non cambiano");
