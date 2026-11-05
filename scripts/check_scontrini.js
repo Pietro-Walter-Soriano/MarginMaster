@@ -238,7 +238,10 @@ async function provaPagina() {
     if (sp.get("stats") !== null) {
       const sc = cache.tutti.filter(x => x.g >= da && x.g <= a);
       const righe = sc.flatMap(x => x.righe.map(r => ({ tid: x.id, n: r.n, q: r.q, p: r.p, s: r.s, v: !!r.o })));
-      return Object.assign(base, { da, a, troncato: false, stats: V.calcolaStats(sc, righe, { senzaAcqua: sp.get("senza") === "acqua" }) });
+      const st = V.calcolaStats(sc, righe, { senzaAcqua: sp.get("senza") === "acqua" });
+      /* i conti di prova sono pochi per generare coppie: se ne aggiungono due sintetiche (una frequente, una molto legata) per provare la tabella degli abbinamenti */
+      if (!st.insieme.length) st.insieme = [{ a: "Pizza", b: "Birra", n: 9, ca: 10, cb: 12, lift: 1.1 }, { a: "Bruschetta", b: "Vino", n: 5, ca: 6, cb: 7, lift: 3.2 }];
+      return Object.assign(base, { da, a, troncato: false, stats: st });
     }
     const lista = cache.tutti.filter(s => s.g >= da && s.g <= a).map(s => {
       const c = JSON.parse(JSON.stringify(s));
@@ -425,18 +428,23 @@ async function provaPagina() {
   const medi = [...ov().querySelectorAll(".st-t tbody tr")].map(r => parseFloat(r.cells[2].textContent.replace(/\./g, "").replace(",", ".")));
   ok(medi.length > 1 && medi.every((x, i, a) => !i || a[i - 1] >= x), "Stats: anche «Chi prende cosa» si ordina dalle colonne");
   sezBtn("insieme").click(); await attendi(60);
-  ok(!!ov().querySelector(".st-corpo") && (/acqua naturale/i.test(txt(ov().querySelector(".st-corpo"))) || /Nessuna coppia|Servono più conti/.test(txt(ov().querySelector(".st-corpo")))), "Stats: gli abbinamenti si aprono (nei dati di prova ci sono pochi conti: o c'e' l'acqua, o lo dice)");
+  ok(!!ov().querySelector("#st-cop-c table") && ov().querySelectorAll("#st-cop-c tbody tr").length >= 2, "Stats: gli abbinamenti si aprono con la loro tabella");
   /* ---- Stats: i pulsanti si accendono e la finestra si aggiorna a pezzi, senza rifarsi */
   const guscio = ov().querySelector(".st-pan");
-  const cop = k => ov().querySelector("[data-st-cop='" + k + "']");
-  ok(!!cop("legate") && !!cop("frequenti"), "Stats: Abbinamenti ha «Più legate» e «Più frequenti»");
-  ok(cop("legate").classList.contains("on") && !cop("frequenti").classList.contains("on") && cop("legate").getAttribute("aria-pressed") === "true", "Stats: il pulsante attivo e' colorato (classe on + aria-pressed)");
-  const tabCoppie = () => ov().querySelector("#st-cop-c table");
-  const nodoTab = tabCoppie();
-  cop("frequenti").click();
-  ok(cop("frequenti").classList.contains("on") && !cop("legate").classList.contains("on") && cop("frequenti").getAttribute("aria-pressed") === "true" && cop("legate").getAttribute("aria-pressed") === "false", "Stats: cliccando «Più frequenti» si accende lui e si spegne l'altro, subito");
-  ok(ov().querySelector(".st-pan") === guscio && ov().querySelector("[data-st-cop='frequenti']") === cop("frequenti"), "...senza ricostruire la finestra (stessi elementi, il pulsante cliccato e' lo stesso nodo)");
-  ok(!nodoTab || tabCoppie() !== nodoTab, "...cambiando solo la tabella sotto");
+  ok(!ov().querySelector("[data-st-cop='legate']") && !/Più legate/.test(txt(ov().querySelector(".st-corpo")).replace(/.*«più legate».*/i, "")), "Stats: il pulsante «Più legate» non c'e' piu'");
+  const freq = ov().querySelector("#st-freq");
+  ok(!!freq && /Più frequenti/.test(txt(freq)) && freq.classList.contains("on") && freq.getAttribute("aria-pressed") === "true", "Stats: resta «Più frequenti», acceso di partenza (la tabella parte ordinata per frequenza)");
+  const info = ov().querySelector("[data-st='info']"), box = ov().querySelector("#st-info");
+  ok(!!info && /^i$/.test(txt(info)) && box.hidden && info.getAttribute("aria-expanded") === "false", "Stats: c'e' la i di info, e la spiegazione e' chiusa");
+  info.click();
+  ok(!box.hidden && info.classList.contains("on") && info.getAttribute("aria-expanded") === "true" && /più frequenti/i.test(txt(box)) && /più legate/i.test(txt(box)) && /Quanto più del caso/.test(txt(box)), "Stats: la i apre la spiegazione, che chiarisce frequenti e legate e rimanda alla colonna");
+  ok(ov().querySelector("#st-info") === box && ov().querySelector("[data-st='info']") === info, "...sul posto, senza rifare la finestra");
+  info.click();
+  ok(box.hidden && !info.classList.contains("on"), "...e un secondo clic la richiude");
+  ov().querySelector("[data-st-ord='coppie|lift']").click(); await attendi(60);
+  ok(!ov().querySelector("#st-freq").classList.contains("on"), "Stats: ordinando per «Quanto più del caso» (la lettura «più legate») «Più frequenti» si spegne");
+  ov().querySelector("#st-freq").click();
+  ok(ov().querySelector("#st-freq").classList.contains("on") && ov().querySelector("th[aria-sort='descending'] .st-th").dataset.stOrd === "coppie|q", "...e cliccandolo si torna all'ordine per frequenza, acceso");
   sezBtn("gruppi").click(); await attendi(60);
   const gr = ov().querySelector("[data-st-grp='fascia']"), gruppiTab = ov().querySelector("#st-grp-c");
   gr.click();

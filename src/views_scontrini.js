@@ -471,12 +471,12 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto &
    - «Escludi acqua» e' un interruttore sempre in vista: toglie l'acqua da portate, abbinamenti, giorni e gruppi (il server la esclude, non il browser).
    - Ogni tabella si ordina cliccando sul nome della colonna (di nuovo = inverte).
    I conti divisi sono fuori dai calcoli per coperto perche' i loro coperti non si sommano (vedi sopra). */
-const ST = { aperto: false, sez: "panoramica", grp: "tav", senza: false, q: "", ord: {}, nCop: 25, coppie: "legate", dati: null, chiave: "", errore: null, caricando: false };
+const ST = { aperto: false, sez: "panoramica", grp: "tav", senza: false, q: "", ord: {}, nCop: 25, info: false, dati: null, chiave: "", errore: null, caricando: false };
 const SEZ_ST = [["panoramica", "Panoramica"], ["portate", "Portate"], ["gruppi", "Chi prende cosa"], ["giorni", "Giorni"], ["insieme", "Abbinamenti"]];
 const GRP_ST = [["tav", "Per coperti"], ["fascia", "Pranzo / cena"], ["servizio", "Servizio"], ["sala", "Sala"], ["op", "Operatore"]];
 const GG_ORD = [1, 2, 3, 4, 5, 6, 0];                      // da lunedi' a domenica
 const CORTI = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
-const DEF_ORD = { portate: { k: "q", dir: -1 }, gruppi: { k: "k", dir: 1 }, giorni: { k: "ord", dir: 1 }, hm: { k: "tot", dir: -1 }, coppie: { k: "lift", dir: -1 } };
+const DEF_ORD = { portate: { k: "q", dir: -1 }, gruppi: { k: "k", dir: 1 }, giorni: { k: "ord", dir: 1 }, hm: { k: "tot", dir: -1 }, coppie: { k: "q", dir: -1 } };
 const chiaveSt = iv => chiaveIv(iv) + "|" + (ST.senza ? "senza-acqua" : "tutto");
 
 function caricaStats(forza) {
@@ -600,9 +600,17 @@ function stGiorni(s) {
 }
 
 /* ---- Abbinamenti: coppie nello stesso conto */
+const INFO_COPPIE = "<b>Come leggere questa tabella.</b> Ogni riga è una coppia di portate che compaiono <b>nello stesso conto</b> (fra le 40 più ordinate).<ul>"
+  + "<li><b>Insieme</b> e <b>% dei conti</b>: quante volte la coppia è uscita e in quanti conti su cento. È la lettura <b>«più frequenti»</b>: premia le portate che si vendono tanto, quindi in cima ci finiscono spesso coppie ovvie (due pizze base, una bibita e un coperto).</li>"
+  + "<li><b>Quanto più del caso</b>: quante volte più spesso di quanto capiterebbe a caso. ×2 = escono insieme il doppio di quanto ci si aspetterebbe dato quanto sono vendute singolarmente; vicino a ×1 stanno insieme solo perché sono entrambe molto ordinate. È la lettura <b>«più legate»</b>: mostra gli abbinamenti veri, anche fra portate meno vendute.</li></ul>"
+  + "Clicca sul nome di una colonna per passare dall’una all’altra lettura. Ordinando per «Quanto più del caso» si vedono solo le coppie viste almeno <b>5 volte</b>: con due o tre il numero è una coincidenza.";
+/* L'ordine per frequenza e' quello di partenza; il pulsante serve a tornarci dopo aver ordinato altrove */
+const perFrequenza = () => ordDi("coppie").k === "q" && ordDi("coppie").dir < 0;
 function stInsieme(s) {
-  const chip = (k, t) => "<button type='button' class='btn pv-mini" + (ST.coppie === k ? " on" : "") + "' data-st-cop='" + k + "' aria-pressed='" + (ST.coppie === k ? "true" : "false") + "'>" + t + "</button>";
-  return "<div class='pv-chips'>" + chip("legate", "Più legate") + " " + chip("frequenti", "Più frequenti") + "</div><div id='st-cop-c'>" + stInsiemeCorpo(s) + "</div>";
+  return "<div class='pv-chips st-cop-bar'><button type='button' id='st-freq' class='btn pv-mini" + (perFrequenza() ? " on" : "") + "' data-st-cop='frequenti' aria-pressed='" + (perFrequenza() ? "true" : "false") + "' title='Ordina per numero di conti in cui le due portate stanno insieme'>Più frequenti</button>"
+    + "<button type='button' class='st-i" + (ST.info ? " on" : "") + "' data-st='info' aria-expanded='" + (ST.info ? "true" : "false") + "' aria-controls='st-info' aria-label='Che differenza c’è fra più frequenti e più legate?' title='Che differenza c’è fra più frequenti e più legate?'>i</button></div>"
+    + "<div id='st-info' class='st-info' role='note'" + (ST.info ? "" : " hidden") + ">" + INFO_COPPIE + "</div>"
+    + "<div id='st-cop-c'>" + stInsiemeCorpo(s) + "</div>";
 }
 function stInsiemeCorpo(s) {
   if (!s.insieme.length) return "<p class='sm'>Servono più conti per trovare portate che escono insieme.</p>";
@@ -612,8 +620,8 @@ function stInsiemeCorpo(s) {
   const base = perLift ? s.insieme.filter(x => x.n >= 5) : s.insieme;
   const l = ordina(base, "coppie", Object.assign({}, get, { n: get.n }));
   const vis = l.slice(0, ST.nCop);
-  return "<div class='sm st-nota'>Coppie di portate nello stesso conto (fra le 40 più ordinate). «Quanto più del caso»: ×2 = escono insieme il doppio di quanto capiterebbe a caso; vicino a ×1 è solo perché sono entrambe molto ordinate."
-    + (perLift ? " Ordinando per questa colonna si vedono solo le coppie viste almeno 5 volte." : "") + "</div>"
+  return "<div class='sm st-nota'>Coppie di portate nello stesso conto, ordinate per «" + ({ n: "Portate", q: "Insieme", quota: "% dei conti", lift: "Quanto più del caso" }[o.k] || "Insieme") + "»."
+    + (perLift ? " Solo le coppie viste almeno 5 volte." : "") + " Clicca sul nome di una colonna per cambiare l’ordine.</div>"
     + (vis.length ? "<div class='tw'><table class='st-t'><thead><tr>" + thS("coppie", "n", "Portate", true) + thS("coppie", "q", "Insieme") + thS("coppie", "quota", "% dei conti") + thS("coppie", "lift", "Quanto più del caso") + "</tr></thead><tbody>"
       + vis.map(x => "<tr><td>" + esc(x.a) + " + " + esc(x.b) + "</td><td class='n'>" + M.num(x.n) + " conti</td><td class='n'>" + M.num(x.n / s.conti * 100, 1) + "%</td><td class='n'><b>×" + M.num(x.lift, 1) + "</b></td></tr>").join("")
       + "</tbody></table></div>" + (l.length > vis.length ? "<button type='button' class='btn pv-mini ft-altre' data-st='altre'>Mostra altre (ne restano " + M.num(l.length - vis.length) + ")</button>" : "")
@@ -685,8 +693,9 @@ document.addEventListener("click", e => {
       return dipingiStats();
     }
     if (t.dataset.stCop) {
-      ST.coppie = t.dataset.stCop; ST.ord.coppie = { k: t.dataset.stCop === "legate" ? "lift" : "q", dir: -1 }; ST.nCop = 25;
-      t.parentNode.querySelectorAll("[data-st-cop]").forEach(b => acceso(b, b === t));
+      /* «Più frequenti»: ordina per numero di conti insieme; si accende e la tabella cambia, senza rifare il resto */
+      ST.ord.coppie = { k: "q", dir: -1 }; ST.nCop = 25;
+      acceso(t, true);
       const c = el("st-cop-c"); if (c && ST.dati) c.innerHTML = stInsiemeCorpo(ST.dati.stats);
       return;
     }
@@ -694,6 +703,13 @@ document.addEventListener("click", e => {
     if (a === "chiudi") return chiudiStats();
     if (a === "riprova") return caricaStats(true);
     if (a === "apri") return apriStats();
+    if (a === "info") {
+      /* la i apre e chiude la spiegazione sul posto */
+      ST.info = !ST.info;
+      t.classList.toggle("on", ST.info); t.setAttribute("aria-expanded", ST.info ? "true" : "false");
+      const b = el("st-info"); if (b) b.hidden = !ST.info;
+      return;
+    }
     if (a === "altre") { ST.nCop += 25; return dipingiStats(); }
     if (a === "acqua") { ST.senza = !ST.senza; return caricaStats(false); }
     return;
