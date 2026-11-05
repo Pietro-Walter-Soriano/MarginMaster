@@ -367,5 +367,17 @@ a1 === a2 ? ok("motore deterministico") : fail("output non deterministico");
     np(i) === i ? ok("resta com'è: " + i) : fail("non doveva cambiare: " + i + " → " + np(i));
 }
 
+/* ------------------------------------------------ 10. il codice di partenza (05/11): M250/B42/B125 CICATELLI = stessa scheda */
+{
+  const np = M.nomeProdotto, chiave = d => np(d).toUpperCase();
+  const c = ["M250 CICATELLI DI LATTE DI BUFALA LOTTO 304", "B42 CICATELLI DI LATTE DI BUFALA LOTTO 304", "B125 CICATELLI DI LATTE DI BUFALA LOTTO 26"];
+  new Set(c.map(chiave)).size === 1 && chiave(c[0]) === "CICATELLI DI LATTE DI BUFALA"
+    ? ok("codice iniziale + lotto: M250/B42/B125 CICATELLI = una scheda sola")
+    : fail("cicatelli: " + JSON.stringify(c.map(np)));
+  for (const i of ["T55 FARINA DI GRANO", "W260 FARINA MANITOBA", "B12 VITAMINA", "M250 CICATELLI", "A1 PASTA FRESCA"])
+    np(i) === i ? ok("codice, resta com'è: " + i) : fail("non doveva cambiare: " + i + " → " + np(i));
+  np("NIP241258 CURVA D 50") === "CURVA D 50" ? ok("NIP: regola di prima intatta") : fail("NIP → " + np("NIP241258 CURVA D 50"));
+}
+
 console.log(bad ? "\nMATCH FAIL" : `\nMATCH OK — ${n} asserzioni`);
 process.exit(bad);

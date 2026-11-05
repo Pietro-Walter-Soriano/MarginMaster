@@ -718,6 +718,10 @@
     prova(NP_PERIODO);
     prova(/\s*\(::.*$/);                                   // Foodinho: "PRODUCTS (::P880258::2025-11-01:2025-11-15)"
     x = x.replace(/^NIP[0-9]{4,}\s+(?=\S)/i, "");          // Nuova Ceramica: "NIP241258 CURVA D 50 87"
+    /* IL CODICE DI PARTENZA (Walter, 05/11): «M250 CICATELLI DI LATTE DI BUFALA», «B42 CICATELLI…», «B125 CICATELLI…» sono lo stesso prodotto
+       con una sigla di confezione davanti. Si toglie UNA lettera + 2-4 cifre iniziali, ma solo se dopo restano almeno due parole vere e la
+       lettera non e' T o W (farine «T55», «T65», «W260»: li' la sigla distingue il prodotto). */
+    x = x.replace(/^(?![TW]\s*[0-9])[A-Z][0-9]{2,4}\s+(?=[A-Za-zÀ-ÿ]{2,}\s+[A-Za-zÀ-ÿ]{2,})/i, "");
     return x.replace(/[\s\-\u2013\/:,.]+$/, "") || t;
   }
 
