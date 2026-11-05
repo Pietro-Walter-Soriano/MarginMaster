@@ -2225,14 +2225,28 @@ header{margin-bottom:0;padding-bottom:12px}
    Lo scontrino sta fermo accanto all'elenco mentre si scorre. Sul telefono l'elenco e' tutto e lo scontrino si apre a pieno schermo. */
 /* UNA RIGA SOLA, FERMA IN ALTO (05/11): barra del periodo, poi — sulla stessa riga — la ricerca (accorciata) e i quadranti coi totali, poi i nomi delle colonne.
    L'altezza della riga la misura views_scontrini.js in --sc-q-h; sotto di lei si fermano le intestazioni e lo scontrino a lato. */
-.sc-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:21;display:flex;flex-wrap:nowrap;align-items:stretch;gap:10px;padding:8px 0;margin:0 0 6px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.sc-fisso .ft-barra{flex:1 1 200px;min-width:150px;margin:0;display:flex}
-.sc-fisso .ft-barra>#sc-q{flex:1 1 auto;min-width:0;align-self:stretch}
-#sc-root .sc-fisso .ft-kpi{position:static;flex:3 1 560px;min-width:0;margin:0;padding:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;gap:8px}
-#sc-root .sc-fisso .ft-kpi .card.ft-var{padding:7px 10px;gap:1px;overflow:hidden}
+.sc-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:21;display:flex;flex-direction:column;gap:8px;padding:8px 0 10px;margin:0 0 8px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+/* prima riga: la ricerca (prende lo spazio che resta) e, accanto, i tre filtri; tutto su UNA riga */
+.sc-r1{display:flex;flex-wrap:nowrap;align-items:flex-end;gap:10px;--sc-h:40px}
+/* la ricerca ha la stessa altezza delle tendine e sta sulla loro linea: l'etichetta dei filtri sta SOPRA le tendine e la ricerca non ne ha bisogno */
+.sc-r1 .ft-barra{flex:1 1 260px;min-width:160px;margin:0;display:flex}
+.sc-r1 .ft-barra>#sc-q{flex:1 1 auto;min-width:0;height:var(--sc-h,42px)}
+.sc-sel{flex:0 1 auto;display:flex;flex-wrap:nowrap;align-items:flex-end;gap:10px;min-width:0}
+.sc-campo{display:flex;flex-direction:column;min-width:0}
+.sc-campo .fl2{margin:0 0 3px;font-size:11.5px;line-height:1.2;white-space:nowrap}
+.sc-campo select{width:100%;min-width:0;height:var(--sc-h,42px);font-size:14.5px;border-radius:10px}
+.sc-sel .sc-campo{flex:0 1 168px}
+.sc-azz{flex:none;height:var(--sc-h,42px);white-space:nowrap}
+#sc-root .sc-r1 #sc-q{font-size:15px!important;padding:0 14px!important;border-radius:10px!important}
+/* seconda riga: i quattro quadranti, ora ferma anche lei (un solo blocco appiccicato con la prima) */
+#sc-root .sc-fisso .ft-kpi{position:static;top:auto;z-index:auto;display:flex;flex-wrap:nowrap;margin:0;padding:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;gap:8px}
+#sc-root .sc-fisso .ft-kpi .card.ft-var{flex:1 1 0;min-width:0;padding:7px 12px;gap:1px;overflow:hidden}
 #sc-root .sc-fisso .ft-var .lab{font-size:11px;letter-spacing:.4px;white-space:nowrap}
-#sc-root .sc-fisso .ft-var b{font-size:17px;white-space:nowrap}
-#sc-root .sc-fisso .ft-var .dl{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#sc-root .sc-fisso .ft-var b{font-size:18px;white-space:nowrap}
+#sc-root .sc-fisso .ft-var .dl{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* le date nel sottotitolo (dal ... al ...) sono in grassetto ma della stessa misura del testo: la regola generale dei quadranti le ingrandiva */
+#sc-root .sc-fisso .ft-var .dl b{font-size:inherit;font-weight:600;white-space:nowrap}
+#sc-root #sc-sel-f select{background:var(--panel2);border:1px solid var(--line);color:var(--tx);padding:0 10px}
 #sc-root .tw-ferma table.rsp thead th{top:calc(var(--th-top,0px) + var(--sc-q-h,0px))}
 .sc-cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(330px,.8fr);gap:18px;align-items:start}
 .sc-lato{position:sticky;top:calc(var(--mdz-barra,0px) + var(--sc-q-h,0px) + 12px);max-height:calc(100vh - var(--mdz-barra,0px) - var(--sc-q-h,0px) - 24px);overflow-y:auto;overflow-x:hidden;
@@ -2281,9 +2295,13 @@ table.rsp.sc-t td:first-child{min-width:0}
 .sc-altre{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .sc-altre .fl2,.sc-altre .sm{flex:1 1 100%}
 @media(max-width:860px){
-  .sc-fisso{position:static;flex-wrap:wrap}
-  .sc-fisso .ft-barra,#sc-root .sc-fisso .ft-kpi{flex:1 1 100%}
+  .sc-fisso{position:static;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .sc-r1{flex-wrap:wrap}
+  .sc-r1 .ft-barra{flex:1 1 100%}
+  .sc-sel{flex:1 1 100%;flex-wrap:wrap}
+  .sc-sel .sc-campo{flex:1 1 140px}
   #sc-root .sc-fisso .ft-kpi{flex-wrap:wrap}
+  #sc-root .sc-fisso .ft-kpi .card.ft-var{flex:1 1 calc(50% - 8px)}
   .sc-cols{grid-template-columns:1fr}
   .sc-lato{display:none}
   .sc-lato.aperto{display:block;position:fixed;inset:0;z-index:9000;max-height:none;background:var(--bg);padding:12px 12px 28px}

@@ -176,11 +176,12 @@ V.scontrini = function () {
     + "<div class='sh'>Scontrini<span class='mod'>dalla cassa</span></div>"
     + "<div class='sd'>Gli scontrini battuti in cassa nel periodo scelto in alto. Una serata resta nella sua giornata anche dopo mezzanotte. Scegli lo scontrino dall’elenco e si apre come su carta; "
     + "i dati che non stanno sullo scontrino (chi l’ha battuto, i tempi, la quadratura) sono sotto, nei dettagli.</div>"
-    /* la ricerca resta ferma in alto scorrendo (Walter, 05/11); sotto di lei si fermano la striscia dei numeri e i nomi delle colonne */
-    + "<div class='sc-fisso'><div class='ft-barra'><input type='search' id='sc-q' placeholder='Cerca per numero, tavolo o piatto…' autocomplete='off' value='" + escA(S.q) + "'></div>"
+    /* DUE RIGHE FERME IN ALTO scorrendo (Walter, 05/11): sulla prima, tutta su una riga, la ricerca e i filtri (pranzo/cena, servizio, sala); sulla seconda i
+       quattro quadranti coi totali. Sotto di loro si fermano i nomi delle colonne e lo scontrino a lato (--sc-q-h = altezza delle due righe insieme). */
+    + "<div class='sc-fisso'>"
+    + "<div class='sc-r1'><div class='ft-barra'><input type='search' id='sc-q' placeholder='Cerca per numero, tavolo o piatto…' autocomplete='off' aria-label='Cerca per numero, tavolo o piatto' value='" + escA(S.q) + "'></div>"
+    + "<div id='sc-sel-f' class='sc-sel'></div></div>"
     + "<div id='sc-kpi' class='ft-kpi'></div></div>"
-    + "<div class='card ft-filtri'>"
-    + "<div id='sc-sel-f' class='ft-griglia'></div></div>"
     + "<div id='sc-msg'></div>"
     + "<div class='sc-cols'><div id='sc-lista' class='sc-elenco'></div><div id='sc-lato' class='sc-lato'></div></div>"
     + "</div>";
@@ -194,7 +195,7 @@ V.scontrini = function () {
     carica(false);
   }};
 };
-/* L'altezza della ricerca ferma: la usano CSS della striscia dei numeri, dei nomi delle colonne e dello scontrino a lato (--sc-q-h) */
+/* L'altezza delle due righe ferme (filtri + quadranti): la usano il CSS dei nomi delle colonne e dello scontrino a lato (--sc-q-h) */
 function misuraFisso() {
   const f = document.querySelector("#sc-root .sc-fisso");
   if (!f) return;
@@ -211,7 +212,7 @@ function dipingiFiltri() {
   const fuoco = document.activeElement && document.activeElement.id;
   const d = datiOra();
   const opt = (v, lab, cur) => "<option value='" + escA(v) + "'" + (String(v) === String(cur) ? " selected" : "") + ">" + esc(lab) + "</option>";
-  const lab = (t, inner) => "<label class='ft-campo'><span class='fl2'>" + t + "</span>" + inner + "</label>";
+  const lab = (t, inner) => "<label class='sc-campo'><span class='fl2'>" + t + "</span>" + inner + "</label>";
   /* le tendine di fascia, servizio e sala offrono solo cio' che c'e' nel periodo */
   const valori = f => d ? [...new Set(d.scontrini.map(f).filter(v => v != null))].sort((a, b) => (a < b ? -1 : 1)) : [];
   const fasce = valori(s => s.fascia), servizi = valori(s => s.servizio), sale = valori(s => (s.tav ? s.tav.sala : null));
@@ -219,8 +220,9 @@ function dipingiFiltri() {
     lab("Pranzo / cena", "<select id='sc-fascia'>" + opt("", "Tutti", S.fascia) + fasce.map(v => opt(v, nomi(d, "fascia", v, "fascia"), S.fascia)).join("") + "</select>")
     + lab("Servizio", "<select id='sc-servizio'>" + opt("", "Tutti", S.servizio) + servizi.map(v => opt(v, nomi(d, "servizio", v, "servizio"), S.servizio)).join("") + "</select>")
     + lab("Sala", "<select id='sc-sala'>" + opt("", "Tutte", S.sala) + sale.map(v => opt(v, nomi(d, "sala", v, "sala"), S.sala)).join("") + "</select>")
-    + "<div class='ft-campo ft-azz'>" + (filtroAttivo() ? "<button type='button' class='btn pv-mini' data-sc='azzera'>✕ Togli i filtri</button>" : "") + "</div>";
+    + (filtroAttivo() ? "<button type='button' class='btn pv-mini sc-azz' data-sc='azzera' title='Togli i filtri e la ricerca'>✕ Togli i filtri</button>" : "");
   if (fuoco && el(fuoco) && el(fuoco).tagName === "SELECT") el(fuoco).focus();
+  misuraFisso();                       // con o senza il pulsante la riga puo' cambiare altezza
 }
 
 function dipingiMsg() {
