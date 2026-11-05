@@ -176,8 +176,9 @@ V.scontrini = function () {
     + "<div class='sh'>Scontrini<span class='mod'>dalla cassa</span></div>"
     + "<div class='sd'>Gli scontrini battuti in cassa nel periodo scelto in alto. Una serata resta nella sua giornata anche dopo mezzanotte. Scegli lo scontrino dall’elenco e si apre come su carta; "
     + "i dati che non stanno sullo scontrino (chi l’ha battuto, i tempi, la quadratura) sono sotto, nei dettagli.</div>"
+    /* la ricerca resta ferma in alto scorrendo (Walter, 05/11); sotto di lei si fermano la striscia dei numeri e i nomi delle colonne */
+    + "<div class='sc-fisso'><div class='ft-barra'><input type='search' id='sc-q' placeholder='Cerca per numero, tavolo o piatto…' autocomplete='off' value='" + escA(S.q) + "'></div></div>"
     + "<div class='card ft-filtri'>"
-    + "<div class='ft-barra'><input type='search' id='sc-q' placeholder='Cerca per numero, tavolo o piatto…' autocomplete='off' value='" + escA(S.q) + "'></div>"
     + "<div id='sc-sel-f' class='ft-griglia'></div></div>"
     + "<div id='sc-kpi' class='ft-kpi'></div>"
     + "<div id='sc-msg'></div>"
@@ -187,11 +188,20 @@ V.scontrini = function () {
     const root = el("sc-root");
     if (!root) return;
     aggancia(root);
+    misuraFisso();
     S.mostra = PAGINA;
     dipingiTutto();
     carica(false);
   }};
 };
+/* L'altezza della ricerca ferma: la usano CSS della striscia dei numeri, dei nomi delle colonne e dello scontrino a lato (--sc-q-h) */
+function misuraFisso() {
+  const f = document.querySelector("#sc-root .sc-fisso");
+  if (!f) return;
+  const h = f.offsetHeight ? f.offsetHeight + "px" : "0px";
+  if (document.documentElement.style.getPropertyValue("--sc-q-h") !== h) document.documentElement.style.setProperty("--sc-q-h", h);
+}
+window.addEventListener("resize", () => { if (el("sc-root")) misuraFisso(); });
 function dipingiTutto() { dipingiFiltri(); dipingiResto(); }
 function dipingiResto() { dipingiMsg(); dipingiKpi(); dipingiLista(); dipingiLato(); }
 

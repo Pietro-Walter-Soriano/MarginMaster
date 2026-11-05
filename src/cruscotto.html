@@ -2223,8 +2223,13 @@ header{margin-bottom:0;padding-bottom:12px}
 #s-setup .lv-categoria>.st-row{font-weight:650}
 /* Scontrini (D-219): a sinistra l'elenco del giorno (stessa tabella e stessi riquadri di Fatture), a destra lo scontrino su carta e i dettagli.
    Lo scontrino sta fermo accanto all'elenco mentre si scorre. Sul telefono l'elenco e' tutto e lo scontrino si apre a pieno schermo. */
+/* Ricerca ferma in alto (05/11): la striscia dei numeri le sta sotto, i nomi delle colonne sotto entrambe, lo scontrino a lato pure. --sc-q-h la misura views_scontrini.js. */
+.sc-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:21;padding:8px 0 4px;margin:0 0 6px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.sc-fisso .ft-barra{margin-bottom:0}
+#sc-root .ft-kpi{top:calc(var(--mdz-barra,0px) + var(--sc-q-h,0px))}
+#sc-root .tw-ferma table.rsp thead th{top:calc(var(--th-top,0px) + var(--sc-q-h,0px) + var(--sc-kpi-h,0px))}
 .sc-cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(330px,.8fr);gap:18px;align-items:start}
-.sc-lato{position:sticky;top:calc(var(--mdz-barra,0px) + var(--sc-kpi-h,0px) + 12px);max-height:calc(100vh - var(--mdz-barra,0px) - var(--sc-kpi-h,0px) - 24px);overflow-y:auto;overflow-x:hidden;
+.sc-lato{position:sticky;top:calc(var(--mdz-barra,0px) + var(--sc-q-h,0px) + var(--sc-kpi-h,0px) + 12px);max-height:calc(100vh - var(--mdz-barra,0px) - var(--sc-q-h,0px) - var(--sc-kpi-h,0px) - 24px);overflow-y:auto;overflow-x:hidden;
   padding:2px 4px 14px;scrollbar-width:thin}
 .sc-lato-i{display:flex;flex-direction:column;gap:14px}
 .sc-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
