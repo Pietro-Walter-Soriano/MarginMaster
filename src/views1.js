@@ -843,19 +843,30 @@ function variazioniPeriodo(lista, w) {
   }
   return out;
 }
-/* GLI AUMENTI DEL GIORNO (Walter, 03/11: «sezione che invia alert giornaliero su aumento del prodotto»; solo nell'app, da +0,01 €).
+/* GLI ALERT DI PREZZO (Walter, 03/11 e 05/11: «sezione che invia alert giornaliero su aumento del prodotto»; «non ci serve la barra temporale, e' gia' in alto»).
    Un aumento e' un acquisto il cui prezzo unitario supera di ALMENO 0,01 € quello dell'acquisto precedente dello stesso prodotto (stesso
-   fornitore, stessa descrizione e unita'). Si legge su TUTTA la storia, non sul periodo in alto: l'alert dice cosa e' salito di recente.
-   Fatture escluse dai prezzi, note di credito e omaggi non contano (prezzoRiga). La gravita' e' in % sul prezzo di prima. Niente messaggi:
-   la sezione sta nell'app e si guarda quando serve. */
+   fornitore, stessa descrizione e unita'). Si legge su TUTTA la storia (il prezzo di prima puo' essere di mesi fa), ma si MOSTRANO gli aumenti
+   avvenuti nel periodo della barra in alto: una riga per prodotto, il piu' recente. Fatture escluse dai prezzi, note di credito e omaggi non
+   contano (prezzoRiga). La gravita' e' in % sul prezzo di prima. Ogni riga porta il confronto: prima → ora, contro il prezzo medio e il minimo
+   degli acquisti precedenti, quanti acquisti, il grafico, e la scheda del prodotto.
+   AVVISO FISSO: l'ultimo giorno con aumenti (entro 7 giorni dall'ultima fattura) resta in alto, sotto la barra del periodo, finche' non lo si
+   apre (clic sull'avviso o apertura della sezione): lo ricorda il browser (AL_VISTO), quindi riappare solo con un giorno nuovo. */
 const AUM_MIN_EUR = 0.01;
 const AUM_GRAVITA = [[18, "alta", "a"], [5, "media", "m"], [0, "lieve", "sv-l"]];       // soglia % (da quella in su), etichetta, classe del pill
 const gravitaAum = pct => AUM_GRAVITA.find(g => pct >= g[0]) || AUM_GRAVITA[AUM_GRAVITA.length - 1];
-const AUM = { win: "ultimo", i: 4, dir: -1, tutti: false };
-const AUM_COL = [[x => x.nome, "txt"], [x => x.forn, "txt"], [x => x.p0], [x => x.p1], [x => x.pct], [x => x.dE], [x => x.d]];
+const AUM = { i: 4, dir: -1, tutti: false };
+/* colonne: [valore per ordinare, tipo] o null se non si ordina */
+const AUM_COL = [[x => x.nome, "txt"], [x => x.forn, "txt"], null, [x => x.p1], [x => x.pct], [x => x.vsMedio], [x => x.vsMin], [x => x.n], [x => x.d], null];
+const AUM_NOMI = ["Prodotto", "Fornitore", "Andamento", "Prima → Ora", "Aumento", "Su prezzo medio", "Su minimo", "Acquisti", "Data", "Scheda"];
+const AUM_TUTTO = { from: "0000-01-01", to: "9999-12-31" };
+const AUM_PTI = 24;                                    // punti del grafico di ogni riga
+const AL_VISTO = "mm_alert_visto";
+let AL_VISTO_MEM = "";                                 // se il browser non ha memoria (navigazione privata) l'avviso resta chiuso almeno fino al ricaricamento
+const alVisto = () => { let v = ""; try { v = localStorage.getItem(AL_VISTO) || ""; } catch (e) { /* ripiego in memoria */ } return v > AL_VISTO_MEM ? v : AL_VISTO_MEM; };
+const alSegna = d => { if (d > AL_VISTO_MEM) AL_VISTO_MEM = d; try { localStorage.setItem(AL_VISTO, d); } catch (e) { /* resta quello in memoria */ } };
 function aumentiPrezzo() {
   const per = new Map();
-  for (const r of M2.righeIn({ from: "0000-01-01", to: "9999-12-31" })) {
+  for (const r of M2.righeIn(AUM_TUTTO)) {
     if (M2.prezzoRiga(r) == null) continue;
     const k = M2.chiaveSerie(r.descrizione || r.prodotto, r.fornitore, r.unita);
     let a = per.get(k);
@@ -866,68 +877,139 @@ function aumentiPrezzo() {
   for (const righe of per.values()) {
     if (righe.length < 2) continue;
     const gg = M2.prezziPerGiorno(righe);
+    let somma = gg[0] ? gg[0].p : 0, min = gg[0] ? gg[0].p : 0;
     for (let i = 1; i < gg.length; i++) {
       const dE = gg[i].p - gg[i - 1].p;
-      if (dE < AUM_MIN_EUR - 1e-9) continue;
-      const r = gg[i].r;
-      ev.push({ nome: r.prodotto || r.descrizione, desc: r.descrizione || r.prodotto, forn: r.fornitore, unita: r.unita, d: gg[i].d, dPrima: gg[i - 1].d,
-        p0: gg[i - 1].p, p1: gg[i].p, dE, pct: dE / gg[i - 1].p * 100 });
+      if (dE >= AUM_MIN_EUR - 1e-9) {
+        const r = gg[i].r, medio = somma / i;
+        ev.push({ nome: r.prodotto || r.descrizione, desc: r.descrizione || r.prodotto, forn: r.fornitore, unita: r.unita, d: gg[i].d, dPrima: gg[i - 1].d,
+          p0: gg[i - 1].p, p1: gg[i].p, dE, pct: dE / gg[i - 1].p * 100, n: i + 1, medio, min,
+          vsMedio: medio > 0 ? (gg[i].p - medio) / medio * 100 : 0, vsMin: min > 0 ? (gg[i].p - min) / min * 100 : 0,
+          ser: gg.slice(Math.max(0, i + 1 - AUM_PTI), i + 1).map(q => ({ d: q.d, p: q.p })) });
+      }
+      somma += gg[i].p; if (gg[i].p < min) min = gg[i].p;
     }
   }
   return ev;
 }
-/* gli aumenti dentro la finestra scelta, uno per prodotto (il piu' recente) */
-function aumentiInFinestra(ev, win) {
-  if (!ev.length) return { lista: [], da: null };
-  const fine = M2.LIMITI.a;
-  let da;
-  if (win === "ultimo") da = ev.reduce((m, e) => (e.d > m && e.d <= fine ? e.d : m), "");
-  else {
-    const t = new Date(fine + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - (win === "7" ? 6 : 29));
-    da = t.toISOString().slice(0, 10);
-  }
-  const m = new Map();
+/* gli aumenti sono gli stessi finche' non cambiano le righe: l'avviso li chiede a ogni disegno, la sezione li rifa' all'apertura */
+let AUM_EV = null, AUM_EV_N = -1;
+function aumentiTutti(rifai) {
+  const n = M2.righeIn(AUM_TUTTO).length;
+  if (rifai || !AUM_EV || AUM_EV_N !== n) { AUM_EV = aumentiPrezzo(); AUM_EV_N = n; }
+  return AUM_EV;
+}
+/* gli aumenti dentro il periodo della barra in alto, uno per prodotto (il piu' recente) */
+function aumentiInPeriodo(ev) {
+  const w = M2.range(0), m = new Map();
   for (const e of ev) {
-    if (e.d < da || e.d > fine) continue;
+    if (e.d < w.from || e.d > w.to) continue;
     const k = e.forn + "\u0000" + e.desc + "\u0000" + e.unita, c = m.get(k);
     if (!c || e.d >= c.d) m.set(k, e);
   }
-  return { lista: [...m.values()], da };
+  return { lista: [...m.values()], da: w.from, a: w.to };
+}
+/* l'alert del giorno: gli aumenti dell'ultimo giorno che ne ha, se e' recente (7 giorni dall'ultima fattura) */
+function alertDelGiorno() {
+  const ev = aumentiTutti(), fine = M2.LIMITI.a;
+  let d = "";
+  for (const e of ev) if (e.d <= fine && e.d > d) d = e.d;
+  if (!d) return null;
+  const t = new Date(fine + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - 6);
+  if (d < t.toISOString().slice(0, 10)) return null;
+  return { d, lista: ev.filter(e => e.d === d).sort((a, b) => b.pct - a.pct) };
+}
+const pcSegno = v => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), 1) + "%";
+/* il grafico di una riga: l'andamento del prezzo, grigio, e l'ultimo tratto (l'aumento) rosso con il pallino. Al passaggio, data e prezzo di ogni punto. */
+function sparkAum(x) {
+  const ser = x.ser, n = ser.length, W = 124, H = 32, P = 5;
+  const ps = ser.map(q => q.p), lo = Math.min(...ps), hi = Math.max(...ps), sc = hi - lo || 1;
+  const X = i => n === 1 ? W / 2 : P + i * (W - 2 * P) / (n - 1), Y = p => P + (hi - p) / sc * (H - 2 * P);
+  const pt = i => X(i).toFixed(1) + "," + Y(ps[i]).toFixed(1);
+  const lin = (punti, col) => "<polyline points='" + punti.join(" ") + "' fill='none' stroke='" + col + "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>";
+  let g = "";
+  if (n > 2) g += lin(ps.slice(0, n - 1).map((_, i) => pt(i)), "var(--tx3)");
+  if (n > 1) g += lin([pt(n - 2), pt(n - 1)], "var(--bad)");
+  g += "<circle cx='" + X(n - 1).toFixed(1) + "' cy='" + Y(ps[n - 1]).toFixed(1) + "' r='4' fill='var(--bad)' stroke='var(--panel)' stroke-width='2'/>";
+  g += ser.map((q, i) => "<circle cx='" + X(i).toFixed(1) + "' cy='" + Y(q.p).toFixed(1) + "' r='6' fill='transparent'><title>" + esc(dIT(q.d) + ": " + eur(q.p, 2)) + "</title></circle>").join("");
+  return "<svg width='" + W + "' height='" + H + "' viewBox='0 0 " + W + " " + H + "' role='img' style='display:block;overflow:visible' aria-label='"
+    + escA("Andamento del prezzo di " + x.nome + " dal " + dIT(ser[0].d) + " al " + dIT(ser[n - 1].d) + ": da " + eur(ser[0].p, 2) + " a " + eur(ps[n - 1], 2)) + "'>" + g + "</svg>";
 }
 function aumentiHtml(ev) {
-  const { lista, da } = aumentiInFinestra(ev, AUM.win);
+  const { lista, da, a } = aumentiInPeriodo(ev);
   const col = AUM_COL[AUM.i], d = AUM.dir;
-  lista.sort((a, b) => {
-    const va = col[0](a), vb = col[0](b);
+  lista.sort((p, q) => {
+    const va = col[0](p), vb = col[0](q);
     const c = col[1] === "txt" ? String(va).localeCompare(String(vb), "it") : va - vb;
-    return c * d || b.pct - a.pct;
+    return c * d || q.pct - p.pct;
   });
-  const chip = (k, t) => "<button type='button'" + (AUM.win === k ? " class='on'" : "") + " data-aum-w='" + k + "'>" + t + "</button>";
   const nAlta = lista.filter(x => x.pct >= 18).length, nMedia = lista.filter(x => x.pct >= 5 && x.pct < 18).length, nLieve = lista.length - nAlta - nMedia;
-  const head = ["Prodotto", "Fornitore", "Prima", "Ora", "Aumento %", "Aumento €", "Data"].map((n, i) => "<button type='button' class='ft-th" + (AUM.i === i ? " on" : "")
-    + "' data-aum-ord='" + i + "' title='Ordina per " + n.toLowerCase() + "'>" + n + (AUM.i === i ? (d > 0 ? " ▲" : " ▼") : " <span style=\"opacity:.4\">⇅</span>") + "</button>");
+  const head = AUM_NOMI.map((n, i) => AUM_COL[i]
+    ? "<button type='button' class='ft-th" + (AUM.i === i ? " on" : "") + "' data-aum-ord='" + i + "' title='Ordina per " + n.toLowerCase() + "'>" + n
+      + (AUM.i === i ? (d > 0 ? " ▲" : " ▼") : " <span style=\"opacity:.4\">⇅</span>") + "</button>"
+    : n);
   const LIM = 200, vis = AUM.tutti ? lista : lista.slice(0, LIM);
-  const righe = vis.map(x => { const g = gravitaAum(x.pct); return { c: [
-    "<button type='button' class='sa-link' data-aum-apri data-p='" + escA(x.nome) + "' data-f='" + escA(x.forn) + "' data-u='" + escA(x.unita || "") + "'><b>" + esc(x.nome) + "</b></button>"
-      + (x.unita ? " <span class='p'>" + esc(x.unita) + "</span>" : ""),
+  const righe = vis.map(x => { const g = gravitaAum(x.pct); const um = x.unita && x.unita !== M2.UM_ND ? "/" + esc(x.unita) : ""; return { c: [
+    "<b title='" + escA(x.nome) + "'>" + esc(x.nome) + "</b>",
     "<span class='p'>" + esc(x.forn) + "</span>",
-    eur(x.p0, 2) + "<div class='p sm'>" + esc(dIT(x.dPrima)) + "</div>",
-    "<b>" + eur(x.p1, 2) + "</b>",
-    "<b class='dn'>+" + num(x.pct, 1) + "%</b> <span class='pill " + g[2] + "' title='Gravità in base all’aumento sul prezzo di prima: lieve sotto il 5%, media dal 5%, alta dal 18%'>" + g[1] + "</span>",
-    "<b class='dn'>+" + eur(x.dE, 2) + "</b>",
-    esc(dIT(x.d))] }; });
-  return "<div class='sd'>Prodotti il cui prezzo è <b>salito di almeno 0,01 €</b> rispetto all’acquisto precedente dello stesso prodotto dallo stesso fornitore. "
-    + "Si guardano tutte le fatture ricevute, non solo il periodo in alto: l’ultima fattura è del <b>" + esc(dIT(M2.LIMITI.a)) + "</b>. "
+    sparkAum(x),
+    eur(x.p0, 2) + " → <b>" + eur(x.p1, 2) + "</b><span class='p sm'> " + um + "</span><div class='p sm'>prima il " + esc(dIT(x.dPrima)) + "</div>",
+    "<b class='dn'>+" + num(x.pct, 1) + "%</b> <span class='pill " + g[2] + "' title='Gravità in base all’aumento sul prezzo di prima: lieve sotto il 5%, media dal 5%, alta dal 18%'>" + g[1] + "</span>"
+      + "<div class='p sm'>+" + eur(x.dE, 2) + "</div>",
+    "<b class='" + (x.vsMedio > 0.05 ? "dn" : "") + "'>" + pcSegno(x.vsMedio) + "</b><div class='p sm'>medio " + eur(x.medio, 2) + "</div>",
+    "<b class='" + (x.vsMin > 0.05 ? "dn" : "") + "'>" + pcSegno(x.vsMin) + "</b><div class='p sm'>minimo " + eur(x.min, 2) + "</div>",
+    "<b>" + num(x.n) + "</b><div class='p sm'>giorni d’acquisto</div>",
+    esc(dIT(x.d)),
+    "<button type='button' class='sa-btn' data-aum-apri data-p='" + escA(x.nome) + "' data-f='" + escA(x.forn) + "' data-u='" + escA(x.unita || "") + "' title='Apri la scheda del prodotto'>Scheda</button>"] }; });
+  return "<div class='sd'>Prodotti il cui prezzo è <b>salito di almeno 0,01 €</b> rispetto all’acquisto precedente dello stesso prodotto dallo stesso fornitore, "
+    + "nel <b>periodo scelto in alto</b>. Per ogni prodotto: l’andamento, il prezzo di prima e di ora, e di quanto ora supera il <b>prezzo medio</b> e il <b>minimo</b> degli acquisti precedenti "
+    + "(tutte le fatture ricevute, non solo il periodo). L’ultima fattura è del <b>" + esc(dIT(M2.LIMITI.a)) + "</b>. "
     + "La gravità è l’aumento in % sul prezzo di prima: <span class='pill sv-l'>lieve</span> sotto il 5%, <span class='pill m'>media</span> dal 5%, <span class='pill a'>alta</span> dal 18%.</div>"
-    + "<div class='al-att' style='margin:8px 0'><span class='fl'>Quando</span> " + chip("ultimo", "Ultimo giorno con aumenti") + chip("7", "7 giorni") + chip("30", "30 giorni") + "</div>"
     + (lista.length
-      ? "<div class='sd'>Dal <b>" + esc(dIT(da)) + "</b> al <b>" + esc(dIT(M2.LIMITI.a)) + "</b>: <b>" + num(lista.length) + "</b> " + (lista.length === 1 ? "prodotto" : "prodotti")
+      ? "<div class='sd'>Dal <b>" + esc(dIT(da)) + "</b> al <b>" + esc(dIT(a)) + "</b>: <b>" + num(lista.length) + "</b> " + (lista.length === 1 ? "prodotto" : "prodotti")
         + " in aumento (<b>" + num(nAlta) + "</b> alta, <b>" + num(nMedia) + "</b> media, <b>" + num(nLieve) + "</b> lieve).</div>"
         + tbl(head, righe, "tal al-aum-t")
         + (lista.length > LIM ? "<div class='sd sm' style='margin-top:8px'><button type='button' data-aum-tutti style='font:inherit;font-size:13.5px;padding:4px 12px;border:1px solid var(--acc);"
           + "border-radius:5px;background:none;color:var(--acc);cursor:pointer'>" + (AUM.tutti ? "Mostra solo i primi " + LIM : "Mostra tutti i " + num(lista.length)) + "</button></div>" : "")
-      : "<div class='sd'><b>Nessun aumento di prezzo" + (AUM.win === "ultimo" ? "" : " in questo periodo") + ".</b></div>");
+      : "<div class='sd'><b>Nessun aumento di prezzo nel periodo scelto</b> (dal " + esc(dIT(da)) + " al " + esc(dIT(a)) + ").</div>");
 }
+/* L'AVVISO FISSO: una striscia dentro la barra del periodo, in ogni pagina, finche' l'alert del giorno non e' stato aperto. */
+function alertAvviso(permesso) {
+  let b = document.getElementById("al-banner");
+  const a = permesso ? alertDelGiorno() : null;
+  if (!a || alVisto() >= a.d) { if (b) b.remove(); return; }
+  const nAlta = a.lista.filter(x => x.pct >= 18).length, nMedia = a.lista.filter(x => x.pct >= 5 && x.pct < 18).length;
+  const top = a.lista.slice(0, 3).map(x => esc(x.nome) + " <b>+" + num(x.pct, 1) + "%</b>").join(" · ") + (a.lista.length > 3 ? " · …" : "");
+  if (!b) {
+    /* DENTRO la barra del periodo (che resta ferma in alto): la sua altezza e' gia' quella da cui dipendono intestazioni di tabella,
+       titoli di sezione e menu (--mdz-barra), quindi l'avviso le sposta tutte sotto di se' senza coprirle */
+    const bar = document.getElementById("mdz-barra");
+    if (!bar) return;
+    b = document.createElement("button");
+    b.type = "button"; b.id = "al-banner";
+    bar.appendChild(b);
+    b.onclick = () => { const al = alertDelGiorno(); if (al) alSegna(al.d); b.remove(); window.MEDUZA_ALERT_VAI(); };
+  }
+  b.className = "al-banner" + (nAlta ? " alta" : "");
+  b.innerHTML = "<svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+    + "<path d='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'/></svg>"
+    + "<span class='al-b-t'><b>Alert prezzi del " + esc(dIT(a.d)) + "</b>: " + num(a.lista.length) + (a.lista.length === 1 ? " prodotto" : " prodotti") + " in aumento"
+    + " (" + num(nAlta) + " alta, " + num(nMedia) + " media, " + num(a.lista.length - nAlta - nMedia) + " lieve) · " + top + "</span>"
+    + "<span class='al-b-go'>Apri ›</span>";
+  b.title = "Apre gli alert di prezzo";
+}
+window.MEDUZA_ALERT_AVVISO = alertAvviso;
+/* dall'avviso: la pagina Alert, la sezione aperta, e giu' fino a lei */
+window.MEDUZA_ALERT_VAI = function () {
+  if (window.MEDUZA_NAV) window.MEDUZA_NAV("alert");
+  requestAnimationFrame(() => {
+    const s = document.getElementById("al-aum");
+    if (!s) return;
+    s.open = true; SEZ_STATO.set("al-aum");
+    if (s._carica) s._carica();
+    s.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+};
 /* LE VARIAZIONI PER GRUPPO (Walter, 01/11): i prodotti dello stesso gruppo piu' piccolo si leggono insieme (i pomodori tutti insieme, non
    «pomodoro rosso», «giallo»...). Gruppo = gruppo, altrimenti sottocategoria, altrimenti categoria. Si parte dalle SERIE di affidabilita.js
    (le stesse della pagina Fornitori: nome senza lotto, niente cauzioni/SIAE/manodopera) sulle righe del periodo scelto, TUTTE, anche
@@ -1899,8 +1981,22 @@ window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.alert = () => {
   AL_CERCA = ""; BN.q = ""; BN.ev = -1; EA.q = ""; AL_FILTRI_AZZERA();
 };
-const eaFlag = () => { try { return new Set(JSON.parse(localStorage.getItem(EA_FLAG) || "[]")); } catch (e) { return new Set(); } };
-const eaSalva = f => { try { localStorage.setItem(EA_FLAG, JSON.stringify([...f])); } catch (e) { /* senza memoria resta per la sessione */ } };
+/* i contrassegni stanno in memoria come {chiave: nome}: col nome si mostra anche un prodotto senza acquisti nel periodo scelto (prima era
+   un contrassegno «fantasma»: contato in testata, ma senza riga e senza spunta). Il vecchio formato (solo chiavi) si legge ancora. */
+/* LA CAUSA DELLE SPUNTE CHE NON USCIVANO (Walter, 05/11): la chiave di un prodotto contiene il carattere NUL (\u0000) e, scritta in un attributo HTML
+   (data-ea-flag), il browser la cambia nel carattere sostitutivo U+FFFD. Il clic salvava la chiave alterata: il conteggio saliva ma nessuna riga combaciava, quindi nessuna spunta.
+   Le chiavi si rimettono in forma qui, in lettura (anche quelle gia' salvate male) e dall'attributo. */
+const eaChiave = k => String(k).replace(/\uFFFD/g, "\u0000");
+const eaFlagMappa = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(EA_FLAG) || "{}"), o = {};
+    if (Array.isArray(v)) { for (const k of v) o[eaChiave(k)] = eaChiave(k).split("\u0000").slice(1).filter(Boolean).join(" › ") || "Prodotto"; return o; }
+    if (v && typeof v === "object") for (const k of Object.keys(v)) o[eaChiave(k)] = v[k];
+    return o;
+  } catch (e) { return {}; }
+};
+const eaFlag = () => new Set(Object.keys(eaFlagMappa()));
+const eaSalva = o => { try { localStorage.setItem(EA_FLAG, JSON.stringify(o)); } catch (e) { /* senza memoria resta per la sessione */ } };
 function eaDati() {
   const G = new Map();
   for (const r of M2.righeIn(M2.range(0))) {
@@ -1925,15 +2021,19 @@ function eaDipingi() {
   if (!box) return;
   const fl = eaFlag(), q = EA.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const minQ = parseFloat(String(EA.minQ).replace(",", ".")) || 0, minE = parseFloat(String(EA.minE).replace(",", ".")) || 0;
-  let L = eaDati().filter(g => g.qty >= minQ && g.tot >= minE && (!EA.solo || fl.has(g.k))
-    && q.every(w => (g.nome + " " + g.cat + " " + [...g.F.keys()].join(" ")).toLowerCase().indexOf(w) >= 0));
+  const tutti = eaDati(), inPeriodo = new Set(tutti.map(g => g.k));
+  let L = tutti.filter(g => (fl.has(g.k) && (EA.solo || !q.length)) || (g.qty >= minQ && g.tot >= minE && (!EA.solo || fl.has(g.k))
+    && q.every(w => (g.nome + " " + g.cat + " " + [...g.F.keys()].join(" ")).toLowerCase().indexOf(w) >= 0)));
   const ord = { spesa: (a, b) => b.tot - a.tot, qty: (a, b) => b.qty - a.qty, az: (a, b) => a.nome.localeCompare(b.nome, "it") }[EA.ord];
-  L.sort(ord);
+  L.sort((a, b) => (fl.has(b.k) ? 1 : 0) - (fl.has(a.k) ? 1 : 0) || ord(a, b));          // i contrassegnati sempre in cima
+  const fuori = Object.entries(eaFlagMappa()).filter(([k]) => !inPeriodo.has(k));
   const num2 = v => M2.nfmt(v, 2, 2), cella = o => "<td>" + num(o.qty, o.qty < 10 ? 2 : 0) + "</td><td>" + eur(o.min, 2) + "</td><td>" + eur(o.max, 2)
     + "</td><td>" + eur(o.tot / o.qty, 2) + "</td><td><b>" + eur(o.tot) + "</b></td>";
   const tot = L.reduce((a, g) => a + g.tot, 0);
-  let h = "<div class='sd sm'>" + num(L.length) + " prodotti · spesa " + eur(tot) + (fl.size ? " · " + num(fl.size) + " contrassegnati" : "") + "</div>";
+  let h = "<div class='sd sm'>" + num(L.length) + " prodotti · spesa " + eur(tot) + (fl.size ? " · " + num(fl.size - fuori.length) + " contrassegnati" + (fuori.length ? " + " + num(fuori.length) + " senza acquisti nel periodo" : "") : "") + "</div>";
   h += "<div class='tw'><table class='rsp tal ea-t'><thead><tr><th>⚑</th><th>Prodotto</th><th>Unità</th><th>Quantità</th><th>Più basso</th><th>Più alto</th><th>Medio</th><th>Spesa</th></tr></thead><tbody>";
+  for (const [k, nome] of fuori) h += "<tr class='bn-tappe'><td><input type='checkbox' data-ea-flag='" + escA(k) + "' checked title='Togli il contrassegno'></td>"
+    + "<td colspan='7'><b>" + esc(nome) + "</b> <span class='p sm'>contrassegnato, ma senza acquisti nel periodo scelto</span></td></tr>";
   for (const g of L.slice(0, 400)) {
     const molti = g.F.size > 1, ap = EA.aperti.has(g.k);
     h += "<tr><td><input type='checkbox' data-ea-flag='" + escA(g.k) + "'" + (fl.has(g.k) ? " checked" : "") + " title='Contrassegna per la trattativa'></td>"
@@ -1943,8 +2043,11 @@ function eaDipingi() {
       h += "<tr class='bn-tappe'><td></td><td colspan='2'>↳ " + esc(f.nome) + "</td>" + cella(f) + "</tr>";
   }
   box.innerHTML = h + "</tbody></table></div>" + (L.length > 400 ? "<div class='sd sm'>Primi 400: restringi con la ricerca o i filtri.</div>" : "");
-  box.querySelectorAll("[data-ea-flag]").forEach(c => c.onchange = () => { const f = eaFlag(); c.checked ? f.add(c.dataset.eaFlag) : f.delete(c.dataset.eaFlag); eaSalva(f); eaDipingi(); });
-  box.querySelectorAll("[data-ea-forn]").forEach(b => b.onclick = () => { const k = b.dataset.eaForn; EA.aperti.has(k) ? EA.aperti.delete(k) : EA.aperti.add(k); eaDipingi(); });
+  const nomi = new Map(tutti.map(g => [g.k, g.nome]));
+  box.querySelectorAll("[data-ea-flag]").forEach(c => c.onchange = () => { const f = eaFlagMappa(), k = eaChiave(c.dataset.eaFlag);
+    if (c.checked) f[k] = nomi.get(k) || f[k] || "Prodotto"; else delete f[k];
+    eaSalva(f); eaDipingi(); });
+  box.querySelectorAll("[data-ea-forn]").forEach(b => b.onclick = () => { const k = eaChiave(b.dataset.eaForn); EA.aperti.has(k) ? EA.aperti.delete(k) : EA.aperti.add(k); eaDipingi(); });
 }
 function eaSezione() {
   return sezApre("Elenco acquisti per gruppo", "quantità, prezzi e spesa", "al-elenco")
@@ -2407,7 +2510,7 @@ V.alert = function () {
     lega();
   };
   const nVar = () => num(nVarP) + " prodott" + (nVarP === 1 ? "o" : "i") + " nel periodo";
-  h += sezApre("Aumenti di prezzo", "ogni rialzo da +0,01 € · si carica all'apertura", "al-aum")
+  h += sezApre("Alert", "ogni rialzo da +0,01 € nel periodo · si carica all'apertura", "al-aum")
     + "<div data-aum-corpo><div class='sd'>Si carica all'apertura…</div></div>" + SEZ_CHIUDE;
   if (a.length)
     h += sezApre("Tutte le variazioni di prezzo", "nel periodo scelto · si carica all'apertura", "al-var")
@@ -2453,21 +2556,21 @@ V.alert = function () {
     eaAggancia();
     anomAggancia();
 
-    /* ---- «Aumenti di prezzo»: si calcolano all'apertura, poi chip, ordine e clic sui nomi lavorano sui dati in memoria ---- */
+    /* ---- «Alert»: si calcolano all'apertura, poi ordine e clic sui nomi lavorano sui dati in memoria. Aprire la sezione = aver visto l'alert del giorno ---- */
     const sezA = document.getElementById("al-aum");
     if (sezA) {
       const corpo = sezA.querySelector("[data-aum-corpo]");
       let ev = null;
+      const visto = () => { const al = alertDelGiorno(); if (al) alSegna(al.d); alertAvviso(true); };
       const disegna = () => {
         corpo.innerHTML = aumentiHtml(ev);
-        const nn = aumentiInFinestra(ev, AUM.win).lista.length, m = sezA.querySelector(":scope > summary .sez-m");
+        const nn = aumentiInPeriodo(ev).lista.length, m = sezA.querySelector(":scope > summary .sez-m");
         if (m) m.textContent = num(nn) + (nn === 1 ? " prodotto in aumento" : " prodotti in aumento");
       };
-      sezA._carica = () => { if (!corpo || ev) return; ev = aumentiPrezzo(); disegna(); };
+      sezA._carica = () => { if (!corpo || ev) return; ev = aumentiTutti(true); disegna(); visto(); };
       corpo.addEventListener("click", e => {
         const t = e.target.closest && e.target.closest("button");
         if (!t || !ev) return;
-        if (t.dataset.aumW) { AUM.win = t.dataset.aumW; AUM.tutti = false; return disegna(); }
         if (t.dataset.aumOrd != null) {
           const i = Number(t.dataset.aumOrd);
           if (AUM.i === i) AUM.dir = -AUM.dir; else { AUM.i = i; AUM.dir = AUM_COL[i][1] === "txt" ? 1 : -1; }

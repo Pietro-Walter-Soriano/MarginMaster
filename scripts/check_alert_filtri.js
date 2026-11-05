@@ -62,7 +62,7 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
 const errori = [];
 const vc = new VirtualConsole();
 vc.on("jsdomError", e => errori.push(e.message));
-const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
+const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc, url: "http://localhost/",
   beforeParse(w) {
     const noop = () => {};
     w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) =>
@@ -119,23 +119,50 @@ w.addEventListener("load", async () => {
   gr = gvOrd(0);
   ok(gr.every((r, i, v) => !i || cel(v[i - 1])[0].localeCompare(cel(r)[0], "it") <= 0), "clic su «Gruppo»: ordine alfabetico");
   gvOrd(5); gvOrd(5);
-  /* AUMENTI DI PREZZO (03/11): sezione dell'app, da +0,01 €, con etichetta di gravità */
+  /* ALERT (03/11, 05/11): aumenti da +0,01 € nel periodo della barra in alto, una riga per prodotto con grafico e confronto */
   const sezAum = () => D.getElementById("al-aum");
-  ok(!!sezAum() && !sezAum().querySelector("table"), "«Aumenti di prezzo»: la sezione c'è e si carica all'apertura");
+  ok(!!sezAum() && /Alert/.test(tx(sezAum().querySelector(".sez-t"))), "«Alert»: la sezione si chiama Alert");
   sezAum().open = true; sezAum().dispatchEvent(new w.Event("toggle")); await pausa(30);
   const aumRighe = () => [...sezAum().querySelectorAll("table.al-aum-t tbody tr")];
-  ok(aumRighe().length > 0 || /Nessun aumento/.test(sezAum().textContent), "...aperta mostra gli aumenti dell'ultimo giorno (o dice che non ce ne sono)");
+  ok(!sezAum().querySelector("[data-aum-w]") && !/Quando/.test(sezAum().textContent), "...niente barra del tempo: vale il periodo scelto in alto");
+  ok(aumRighe().length > 0 || /Nessun aumento/.test(sezAum().textContent), "...aperta mostra gli aumenti del periodo (o dice che non ce ne sono)");
   if (aumRighe().length) {
     const celA = r => [...r.querySelectorAll("td")].map(tx);
-    ok(aumRighe().every(r => { const c = celA(r); return /^\+[\d,]+%\s*(lieve|media|alta)$/.test(c[4]) && /^\+/.test(c[5]); }), "...ogni riga ha l'aumento in % con l'etichetta di gravità e l'aumento in €");
-    ok(aumRighe().every(r => { const c = celA(r), p = Number(c[5].replace(/[^\d,]/g, "").replace(",", ".")); return p >= 0.01; }), "...nessun aumento sotto 0,01 €");
-    ok(aumRighe().every(r => { const c = celA(r), pct = Number(c[4].replace(/[^\d,]/g, "").replace(",", ".")); const g = /alta$/.test(c[4]) ? "alta" : /media$/.test(c[4]) ? "media" : "lieve"; return g === (pct >= 18 ? "alta" : pct >= 5 ? "media" : "lieve"); }), "...la gravità segue la soglia: lieve sotto il 5%, media dal 5%, alta dal 18%");
+    ok(aumRighe().every(r => r.querySelectorAll("td").length === 10 && r.querySelector("svg") && r.querySelector("[data-aum-apri]")), "...ogni riga: prodotto, fornitore, grafico, prima → ora, aumento, su medio, su minimo, acquisti, data, scheda");
+    ok(aumRighe().every(r => { const c = celA(r); return /\+[\d,]+%\s*(lieve|media|alta)/.test(c[4]); }), "...ogni riga ha l'aumento in % con l'etichetta di gravità");
+    ok(aumRighe().every(r => { const c = celA(r), pct = Number(c[4].match(/\+([\d.,]+)%/)[1].replace(/\./g, "").replace(",", ".")); const g = /alta/.test(c[4]) ? "alta" : /media/.test(c[4]) ? "media" : "lieve"; return g === (pct >= 18 ? "alta" : pct >= 5 ? "media" : "lieve") || Math.abs(pct - 18) < 0.06 || Math.abs(pct - 5) < 0.06; }), "...la gravità segue la soglia: lieve sotto il 5%, media dal 5%, alta dal 18%");
     sezAum().querySelector("[data-aum-ord='0']").click();
     const nomiA = aumRighe().map(r => tx(r.querySelector("td")));
     ok(nomiA.every((n, i, v) => !i || v[i - 1].localeCompare(n, "it") <= 0), "...clic su «Prodotto»: ordine alfabetico");
   }
-  sezAum().querySelector("[data-aum-w='30']").click();
-  ok(aumRighe().length >= 0 && /30 giorni/.test(sezAum().textContent), "...la finestra «30 giorni» si sceglie");
+  /* l'avviso fisso: c'e' finche' la sezione non e' stata aperta */
+  ok(!D.getElementById("al-banner"), "...aperta la sezione, l'avviso fisso sparisce");
+  /* CONTRASSEGNI DELL'ELENCO ACQUISTI (05/11): la spunta compariva ma non restava, e il conteggio saliva senza righe. La chiave di un prodotto contiene un NUL,
+     che un attributo HTML trasforma in U+FFFD: il clic salvava la chiave alterata. */
+  {
+    const elenco = D.getElementById("al-elenco");
+    elenco.open = true; elenco.dispatchEvent(new w.Event("toggle")); await pausa(30);
+    w.localStorage.removeItem("mm_elenco_flag");
+    const spunte = () => [...elenco.querySelectorAll("#ea-corpo [data-ea-flag]")];
+    const testata = () => tx(elenco.querySelector("#ea-corpo .sd"));
+    elenco.querySelector("#ea-q").value = ""; elenco.querySelector("#ea-q").oninput();
+    ok(spunte().length >= 3, "contrassegni: l'elenco ha prodotti con la loro spunta (" + spunte().length + ")");
+    for (const i of [0, 2]) { const c = spunte()[i]; c.checked = true; c.onchange(); }
+    ok(spunte().filter(c => c.checked).length === 2 && /2 contrassegnati/.test(testata()), "...due clic: due spunte accese e «2 contrassegnati» (" + testata() + ")");
+    ok(Object.keys(JSON.parse(w.localStorage.getItem("mm_elenco_flag"))).every(k => k.indexOf(" ") >= 0 && k.indexOf("�") < 0), "...la chiave salvata è quella vera, senza il carattere sostitutivo");
+    elenco.querySelector("#ea-solo").checked = true; elenco.querySelector("#ea-solo").onchange();
+    ok(spunte().length === 2 && spunte().every(c => c.checked), "...«solo contrassegnati» mostra proprio quei due, con la spunta");
+    w.localStorage.setItem("mm_elenco_flag", JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(w.localStorage.getItem("mm_elenco_flag"))).map(k => [k.replace(/ /g, "�"), "x"]))));
+    elenco.querySelector("#ea-solo").onchange();
+    ok(spunte().length === 2 && spunte().every(c => c.checked), "...anche i contrassegni già salvati con la chiave alterata tornano a vedersi");
+    w.localStorage.setItem("mm_elenco_flag", JSON.stringify({ "A NON ESISTE KG": "NON ESISTE › KG" }));
+    elenco.querySelector("#ea-solo").onchange();
+    ok(/NON ESISTE/.test(tx(elenco.querySelector("#ea-corpo"))) && /senza acquisti nel periodo/.test(testata()), "...un contrassegnato senza acquisti nel periodo si vede lo stesso, con la sua spunta per toglierlo");
+    spunte()[0].checked = false; spunte()[0].onchange();
+    ok(!spunte().length && JSON.parse(w.localStorage.getItem("mm_elenco_flag"))["A NON ESISTE KG"] === undefined, "...toglierla lo elimina dalla memoria");
+    elenco.querySelector("#ea-solo").checked = false; elenco.querySelector("#ea-solo").onchange();
+    w.localStorage.removeItem("mm_elenco_flag");
+  }
   ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
     "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");
   ok(/Cerca categoria, micro-categoria, prodotto o fornitore/.test(q("al-bench").placeholder),

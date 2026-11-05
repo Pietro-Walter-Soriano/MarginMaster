@@ -340,6 +340,25 @@ th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
 .pill.g{background:#0f2e17;color:#7ee394}
 .pill.sv-l{background:var(--panel2);color:var(--tx2);border:1px solid var(--line)}
 
+/* L'AVVISO FISSO DEGLI ALERT DI PREZZO (05/11): una striscia dentro la barra del periodo (ferma in alto), in ogni pagina, finche' non si apre. */
+.al-banner{grid-column:1/-1;display:flex;align-items:center;gap:12px;width:100%;margin:6px 0 0;padding:8px 14px;
+  font:inherit;text-align:left;cursor:pointer;color:var(--tx);background:color-mix(in srgb,var(--warn) 18%,var(--panel));
+  border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));border-left:4px solid var(--warn);border-radius:var(--r);
+  box-shadow:0 6px 18px -8px rgba(0,0,0,.6)}
+.al-banner.alta{background:color-mix(in srgb,var(--bad) 18%,var(--panel));border-color:color-mix(in srgb,var(--bad) 55%,var(--line));border-left-color:var(--bad)}
+.al-banner:hover{filter:brightness(1.12)}
+.al-banner:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.al-banner svg{flex:none;color:var(--warn);animation:al-suona 2.4s ease-in-out infinite;transform-origin:50% 0}
+.al-banner.alta svg{color:var(--bad)}
+.al-b-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-b-go{flex:none;font-weight:700;color:var(--acc)}
+@keyframes al-suona{0%,70%,100%{transform:rotate(0)}74%{transform:rotate(14deg)}80%{transform:rotate(-12deg)}86%{transform:rotate(8deg)}92%{transform:rotate(-4deg)}}
+@media(prefers-reduced-motion:reduce){.al-banner svg{animation:none}}
+@media(max-width:640px){.al-b-t{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}}
+/* Alert: una riga per prodotto, tutto su una linea */
+table.al-aum-t td,table.al-aum-t th{white-space:nowrap}
+table.al-aum-t td:first-child{white-space:normal;min-width:180px;max-width:300px}
+
 canvas{display:block;width:100%}
 .lg{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--tx2)}
 .lg span{display:flex;align-items:center;gap:6px}

@@ -629,6 +629,8 @@ function render() {
   if (attBox) attBox.style.display = TAB === "alert" ? "" : "none";
 
   if (out.after) out.after();
+  /* l'avviso fisso degli aumenti di prezzo (views1.js): in ogni pagina, per chi ha la scheda Alert, finche' non lo si apre */
+  if (window.MEDUZA_ALERT_AVVISO) { try { window.MEDUZA_ALERT_AVVISO(TABS_ON.some(t => t[0] === "alert")); } catch (e) { /* un guasto dell'avviso non ferma la pagina */ } }
   if (vista) vistaDopo(sec, vista);
   /* la scheda dell'articolo aperta si riapre coi dati nuovi (D-134, views3.js) */
   if (window.MEDUZA_RIAPRI_SCHEDA) window.MEDUZA_RIAPRI_SCHEDA();
