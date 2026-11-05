@@ -177,10 +177,10 @@ V.scontrini = function () {
     + "<div class='sd'>Gli scontrini battuti in cassa nel periodo scelto in alto. Una serata resta nella sua giornata anche dopo mezzanotte. Scegli lo scontrino dall’elenco e si apre come su carta; "
     + "i dati che non stanno sullo scontrino (chi l’ha battuto, i tempi, la quadratura) sono sotto, nei dettagli.</div>"
     /* la ricerca resta ferma in alto scorrendo (Walter, 05/11); sotto di lei si fermano la striscia dei numeri e i nomi delle colonne */
-    + "<div class='sc-fisso'><div class='ft-barra'><input type='search' id='sc-q' placeholder='Cerca per numero, tavolo o piatto…' autocomplete='off' value='" + escA(S.q) + "'></div></div>"
+    + "<div class='sc-fisso'><div class='ft-barra'><input type='search' id='sc-q' placeholder='Cerca per numero, tavolo o piatto…' autocomplete='off' value='" + escA(S.q) + "'></div>"
+    + "<div id='sc-kpi' class='ft-kpi'></div></div>"
     + "<div class='card ft-filtri'>"
     + "<div id='sc-sel-f' class='ft-griglia'></div></div>"
-    + "<div id='sc-kpi' class='ft-kpi'></div>"
     + "<div id='sc-msg'></div>"
     + "<div class='sc-cols'><div id='sc-lista' class='sc-elenco'></div><div id='sc-lato' class='sc-lato'></div></div>"
     + "</div>";
@@ -250,7 +250,7 @@ function dipingiKpi() {
   const box = el("sc-kpi");
   if (!box) return;
   const d = datiOra();
-  if (!d || !d.scontrini || !d.scontrini.length) { box.innerHTML = ""; box.hidden = true; return; }
+  if (!d || !d.scontrini || !d.scontrini.length) { box.innerHTML = ""; box.hidden = true; misuraFisso(); return; }
   box.hidden = false;
   const ff = filtrati(d);
   const tot = ff.reduce((t, s) => t + s.tot, 0);
@@ -266,8 +266,8 @@ function dipingiKpi() {
     + k("Scontrini", M.num(ff.length), divisi ? M.num(conti) + " conti · " + M.num(divisi) + " parti di conti divisi" : M.num(conti) + (conti === 1 ? " conto" : " conti"))
     + k("Scontrino medio", conti ? eur(tot / conti) : "—", "per conto, i conti divisi contano una volta")
     + k("Sconti", sconti ? segno(sconti) : eur(0), sconti ? "applicati sulle righe" : "nessuno");
-  /* la striscia resta in vista scorrendo: lo scontrino a lato si ferma sotto di lei */
-  document.documentElement.style.setProperty("--sc-kpi-h", box.offsetHeight ? box.offsetHeight + "px" : "0px");
+  /* ricerca e quadranti stanno su una riga sola, ferma in alto: se ne misura l'altezza e sotto di lei si ferma il resto */
+  misuraFisso();
 }
 
 function intestazione(k, lab) {
