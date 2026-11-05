@@ -2233,6 +2233,31 @@ header{margin-bottom:0;padding-bottom:12px}
 #s-setup .st-k{margin-left:18px;border-left:1px solid var(--line);padding-left:8px}
 #s-setup .lv-macro>.st-row{font-weight:700}
 #s-setup .lv-categoria>.st-row{font-weight:650}
+/* Finestra «Stats» di Scontrini: stesso pannello delle schede (sa-ov / sa-pan), piu' larga, con il corpo che scorre */
+.st-pan{max-width:1040px}
+.st-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.st-pan h4{margin:18px 0 8px;font-size:14px}
+.st-nota{margin:10px 0;line-height:1.45}
+.st-t{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.st-t th{text-align:left;color:var(--tx3);font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+.st-t td{padding:6px 8px;border-bottom:1px solid var(--line)}
+.st-b{display:block;min-width:90px;height:8px;border-radius:4px;background:var(--panel2,rgba(128,128,128,.15));overflow:hidden}
+.st-b i{display:block;height:100%;background:var(--acc2,#3987e5);border-radius:4px}
+.st-g{padding:12px 14px;margin:10px 0}
+.st-gh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.st-r{display:grid;grid-template-columns:minmax(120px,1.4fr) minmax(80px,1fr) 44px 40px;align-items:center;gap:10px;padding:3px 0;font-size:14px}
+.st-p{text-align:right;font-variant-numeric:tabular-nums}
+.st-d{text-align:right;font-size:12.5px;color:var(--tx3);font-variant-numeric:tabular-nums}
+.st-d.su{color:var(--pz-att);font-weight:700}
+.st-d.giu{color:var(--pz-prec)}
+.st-hm td{text-align:center}
+.st-hm td:first-child{text-align:left}
+.st-hm td.medio{background:color-mix(in srgb,var(--pz-att) 18%,transparent)}
+.st-hm td.alto{background:color-mix(in srgb,var(--pz-att) 38%,transparent);font-weight:700}
+.st-hm td.basso{color:var(--tx3)}
+.st-hm td.pk{outline:2px solid var(--pz-att);outline-offset:-2px}
+.st-chip{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:640px){.st-r{grid-template-columns:1fr 70px 40px 36px;gap:6px}}
 /* Scontrini (D-219): a sinistra l'elenco del giorno (stessa tabella e stessi riquadri di Fatture), a destra lo scontrino su carta e i dettagli.
    Lo scontrino sta fermo accanto all'elenco mentre si scorre. Sul telefono l'elenco e' tutto e lo scontrino si apre a pieno schermo. */
 /* UNA RIGA SOLA, FERMA IN ALTO (05/11): barra del periodo, poi — sulla stessa riga — la ricerca (accorciata) e i quadranti coi totali, poi i nomi delle colonne.

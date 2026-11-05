@@ -125,6 +125,14 @@ async function provaApi() {
   ok(r.json.primo === g0 && r.json.ultimo === g2, "...e dice la prima e l'ultima giornata di cassa che hanno scontrini (" + r.json.primo + " → " + r.json.ultimo + ")");
   ok(r.json.nomi.fascia[3] === "CENA" && r.json.nomi.servizio[1] === "BAR" && r.json.nomi.operatore[7] === "ALBERTO" && r.json.nomi.sala[3] === "SALA ESTERNA", "i nomi decodificati: fascia, servizio, operatore, sala (la sala per codice)");
 
+  /* STATS: il conto diviso in tre vale UN conto; i coperti e le varianti non sono piatti; i conti divisi restano fuori dai calcoli per coperto */
+  r = await chiama("/api/vendite?stats=1&da=" + g1 + "&a=" + g1);
+  const st = r.json.stats;
+  ok(r.status === 200 && st && st.conti === 4 && st.scontrini === 6 && st.divisi === 1 && st.incasso === 131.5, "stats: 6 scontrini = 4 conti (le tre parti sono un conto solo), incasso 131,50, un conto diviso dichiarato");
+  ok(st.classifica.length > 0 && st.classifica.every(x => !/^coperto/i.test(x.n)) && st.classifica.every((x, i, a) => !i || a[i - 1].q >= x.q), "stats: classifica dei piatti in ordine, senza i coperti");
+  ok(st.gruppi.tav.every(x => x.k !== null) && st.settimana.giorni.length === 7 && Array.isArray(st.insieme), "stats: gruppi per coperti, sette giorni, abbinamenti");
+  ok((await chiama("/api/vendite?stats=1", { senzaCookie: true })).status === 401, "stats: senza cookie 401");
+
   r = await chiama("/api/vendite?da=" + g1 + "&a=" + g1);
   let S = r.json.scontrini || [];
   ok(r.status === 200 && S.length === 6 && S.reduce((t, x) => t + x.tot, 0) === 131.5, "la giornata di cassa g1: 6 scontrini per 131,50 € (compreso quello delle 00:10 del giorno dopo)");

@@ -224,7 +224,8 @@ function dipingiFiltri() {
     lab("Pranzo / cena", "<select id='sc-fascia'>" + opt("", "Tutti", S.fascia) + fasce.map(v => opt(v, nomi(d, "fascia", v, "fascia"), S.fascia)).join("") + "</select>")
     + lab("Servizio", "<select id='sc-servizio'>" + opt("", "Tutti", S.servizio) + servizi.map(v => opt(v, nomi(d, "servizio", v, "servizio"), S.servizio)).join("") + "</select>")
     + lab("Sala", "<select id='sc-sala'>" + opt("", "Tutte", S.sala) + sale.map(v => opt(v, nomi(d, "sala", v, "sala"), S.sala)).join("") + "</select>")
-    + (filtroAttivo() ? "<button type='button' class='btn pv-mini sc-azz' data-sc='azzera' title='Togli i filtri e la ricerca'>✕ Togli i filtri</button>" : "");
+    + (filtroAttivo() ? "<button type='button' class='btn pv-mini sc-azz' data-sc='azzera' title='Togli i filtri e la ricerca'>✕ Togli i filtri</button>" : "")
+    + "<button type='button' class='btn pv-mini sc-azz' data-st='apri' title='Statistiche del periodo: piatti, tavoli, giorni, abbinamenti'>📊 Stats</button>";
   if (fuoco && el(fuoco) && el(fuoco).tagName === "SELECT") el(fuoco).focus();
   misuraFisso();                       // con o senza il pulsante la riga puo' cambiare altezza
 }
@@ -463,5 +464,109 @@ function aggancia(root) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto && el("sc-root")) { S.aperto = false; dipingiLato(); } });
 
-window.MEDUZA_SCONTRINI = { carica, fine: () => LIMITI.ultimo, _limiti: LIMITI, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo };
+/* ------------------------------------------------------------------ finestra «Stats» */
+/* Le statistiche del periodo scelto in alto, calcolate dal server (`?stats=1`, stesso intervallo dell'elenco) sui CONTI (le parti di un conto diviso contano una volta).
+   Ogni numero dice su cosa e' calcolato; i conti divisi sono fuori dai calcoli per coperto perche' i loro coperti non si sommano (vedi sopra). */
+const ST = { aperto: false, sez: "piatti", grp: "tav", dati: null, chiave: "", errore: null, caricando: false };
+const SEZ_ST = [["piatti", "Piatti"], ["gruppi", "Chi prende cosa"], ["giorni", "Giorni"], ["insieme", "Abbinamenti"]];
+const GRP_ST = [["tav", "Per coperti"], ["fascia", "Pranzo / cena"], ["servizio", "Servizio"], ["sala", "Sala"], ["op", "Operatore"]];
+const GG_ORD = [1, 2, 3, 4, 5, 6, 0];                      // da lunedi' a domenica
+function caricaStats(forza) {
+  const iv = intervallo(), k = chiaveIv(iv);
+  if (ST.caricando && ST.chiave === k) return;
+  if (!forza && ST.dati && ST.chiave === k) return;
+  ST.dati = null; ST.errore = null; ST.caricando = true; ST.chiave = k;
+  dipingiStats();
+  api("stats=1" + (iv ? "&da=" + iv.da + "&a=" + iv.a : "")).then(j => {
+    if (ST.chiave !== k) return;
+    if (!j || !j.stats) throw new Error("risposta senza le statistiche");
+    ST.dati = j;
+  }).catch(e => { if (ST.chiave === k) ST.errore = (e && e.message) || String(e); })
+    .then(() => { if (ST.chiave === k) { ST.caricando = false; dipingiStats(); } });
+}
+const barra = (pct, max) => "<span class='st-b'><i style='width:" + Math.max(1, Math.min(100, max ? pct / max * 100 : 0)).toFixed(1) + "%'></i></span>";
+function stPiatti(s) {
+  if (!s.classifica.length) return "<p class='sm'>Nessun piatto nel periodo.</p>";
+  const m = s.classifica[0].q;
+  return "<div class='sm st-nota'>I più ordinati per quantità. «Nei conti» = in quanti conti su cento c’è almeno uno di quel piatto. I coperti e le varianti non sono piatti.</div>"
+    + "<table class='st-t'><thead><tr><th>#</th><th>Piatto</th><th></th><th>Pezzi</th><th>Nei conti</th><th>Incasso</th></tr></thead><tbody>"
+    + s.classifica.map((x, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(x.n) + "</td><td>" + barra(x.q, m) + "</td><td><b>" + M.num(x.q, x.q % 1 ? 1 : 0) + "</b></td><td>" + M.num(x.pct, 1) + "%</td><td>" + eur(x.inc) + "</td></tr>").join("")
+    + "</tbody></table>"
+    + (s.varianti.length ? "<h4>Varianti più chieste</h4><div class='st-chip'>" + s.varianti.map(v => "<span class='pill m'>" + esc(v.n) + " · " + M.num(v.q, 0) + "</span>").join(" ") + "</div>" : "");
+}
+function stGruppi(s, d) {
+  const lista = s.gruppi[ST.grp] || [];
+  const nome = k => ST.grp === "tav" ? (k >= 7 ? "Tavolo da 7+" : k === 1 ? "Una persona" : "Tavolo da " + k)
+    : nomi(d, { fascia: "fascia", servizio: "servizio", sala: "sala", op: "operatore" }[ST.grp], k, ST.grp);
+  const tabs = "<div class='pv-chips'>" + GRP_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.grp === k ? " on" : "") + "' data-st-grp='" + k + "'>" + t + "</button>").join(" ") + "</div>";
+  if (!lista.length) return tabs + "<p class='sm'>Nessun dato per questa divisione nel periodo.</p>";
+  const nota = ST.grp === "tav" ? " I conti divisi (" + M.num(s.divisi) + ") non entrano: i loro coperti non si sommano." : "";
+  return tabs + "<div class='sm st-nota'>Per ogni gruppo: quanto spende e cosa ordina più spesso. Il numero a destra dice quanti punti è sopra (o sotto) la quota di tutti i conti: <b>oltre 5 punti</b> è un’abitudine del gruppo, meno è rumore." + nota + "</div>"
+    + lista.map(g => "<div class='card st-g'><div class='st-gh'><b>" + esc(nome(g.k)) + "</b><span class='sm'>" + M.num(g.conti) + " conti · scontrino medio <b>" + eur(g.medio) + "</b>"
+      + (g.perCop != null ? " · a persona <b>" + eur(g.perCop) + "</b>" : "") + "</span></div>"
+      + (g.conti < 10 ? "<div class='sm'>pochi conti: i piatti sotto sono indicativi</div>" : "")
+      + g.top.map(x => { const dl = Math.round((x.pct - x.base) * 10) / 10; return "<div class='st-r'><span class='st-n'>" + esc(x.n) + "</span>" + barra(x.pct, 100) + "<span class='st-p'>" + M.num(x.pct, 0) + "%</span><span class='st-d " + (dl > 5 ? "su" : dl < -5 ? "giu" : "") + "'>" + (dl > 0 ? "+" : "") + M.num(dl, 0) + "</span></div>"; }).join("")
+      + "</div>").join("");
+}
+function stGiorni(s) {
+  const g = s.settimana.giorni, mx = Math.max(...g.map(x => x.incGg), 1);
+  const corti = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
+  const piatti = s.settimana.piatti;
+  return "<div class='sm st-nota'>Media per giornata di cassa. Con poche settimane nel periodo un giorno ha pochi campioni: allarga il periodo in alto per numeri più solidi.</div>"
+    + "<table class='st-t'><thead><tr><th>Giorno</th><th></th><th>Incasso medio</th><th>Conti medi</th><th>Giornate</th></tr></thead><tbody>"
+    + GG_ORD.map(i => { const x = g[i]; return "<tr><td>" + GIORNI[i] + "</td><td>" + barra(x.incGg, mx) + "</td><td><b>" + (x.giornate ? eur(x.incGg) : "—") + "</b></td><td>" + (x.giornate ? M.num(x.contiGg, 0) : "—") + "</td><td>" + x.giornate + "</td></tr>"; }).join("")
+    + "</tbody></table><h4>Quando va di più ogni piatto</h4>"
+    + "<div class='sm st-nota'>Indice: 1,0 = quel giorno il piatto pesa quanto di solito sul totale dei piatti venduti. <b>1,5</b> = una volta e mezza il normale. Evidenziato il giorno di picco.</div>"
+    + "<div class='tw'><table class='st-t st-hm'><thead><tr><th>Piatto</th>" + GG_ORD.map(i => "<th>" + corti[i] + "</th>").join("") + "<th>Picco</th></tr></thead><tbody>"
+    + piatti.map(p => "<tr><td>" + esc(p.n) + "</td>" + GG_ORD.map(i => { const v = p.idx[i]; const cl = v == null ? "" : v >= 1.4 ? "alto" : v >= 1.15 ? "medio" : v <= 0.6 ? "basso" : ""; return "<td class='" + cl + (i === p.picco ? " pk" : "") + "'>" + (v == null ? "—" : M.num(v, 2)) + "</td>"; }).join("")
+      + "<td><b>" + (p.picco >= 0 ? corti[p.picco] : "—") + "</b></td></tr>").join("")
+    + "</tbody></table></div>";
+}
+const coppieTab = l => (l.length ? "<table class='st-t'><thead><tr><th>Piatti</th><th>Insieme</th><th>Quanto più del caso</th></tr></thead><tbody>"
+  + l.map(x => "<tr><td>" + esc(x.a) + " + " + esc(x.b) + "</td><td>" + M.num(x.n) + " conti</td><td><b>×" + M.num(x.lift, 1) + "</b></td></tr>").join("") + "</tbody></table>" : "<p class='sm'>Nessuna coppia abbastanza frequente.</p>");
+function stInsieme(s) {
+  if (!s.insieme.length) return "<p class='sm'>Servono più conti per trovare piatti che escono insieme.</p>";
+  return "<div class='sm st-nota'>Coppie di piatti nello stesso conto (fra i 40 più ordinati, almeno 4 volte). «Quanto più del caso»: ×2 = escono insieme il doppio di quanto capiterebbe a caso; vicino a ×1 è solo perché sono entrambi molto ordinati.</div>"
+    + "<h4>Le coppie più legate</h4>" + coppieTab(s.insieme.filter(x => x.n >= 6).sort((a, b) => b.lift - a.lift).slice(0, 12))
+    + "<h4>Le coppie più frequenti</h4>" + coppieTab(s.insieme.slice(0, 12));
+}
+function dipingiStats() {
+  let ov = el("st-ov");
+  if (!ST.aperto) { if (ov) ov.remove(); return; }
+  const prima = ov && ov.querySelector(".st-corpo"), sc = prima ? prima.scrollTop : 0;
+  if (!ov) { ov = document.createElement("div"); ov.id = "st-ov"; ov.className = "sa-ov"; document.body.appendChild(ov); }
+  const d = ST.dati, iv = intervallo();
+  let corpo;
+  if (ST.errore) corpo = "<p>⚠️ Le statistiche non si sono caricate: " + esc(ST.errore) + " <button type='button' class='btn pv-mini' data-st='riprova'>Riprova</button></p>";
+  else if (!d) corpo = "<div style='padding:30px'><div class='spinner' role='status' aria-label='Calcolo le statistiche'></div></div>";
+  else if (!d.stats.conti) corpo = "<p>Nessuno scontrino nel periodo scelto in alto.</p>";
+  else {
+    const s = d.stats;
+    corpo = "<div class='pv-chips'>" + SEZ_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.sez === k ? " on" : "") + "' data-st-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
+      + (d.troncato ? "<div class='note'>Il periodo ha moltissimi scontrini: le statistiche usano i più recenti.</div>" : "")
+      + ({ piatti: () => stPiatti(s), gruppi: () => stGruppi(s, d), giorni: () => stGiorni(s), insieme: () => stInsieme(s) }[ST.sez])();
+  }
+  const sub = d && d.stats.conti ? M.num(d.stats.conti) + " conti (" + M.num(d.stats.scontrini) + " scontrini) · incasso " + eur(d.stats.incasso) : "";
+  ov.innerHTML = "<div class='sa-pan st-pan' role='dialog' aria-modal='true' aria-label='Statistiche degli scontrini'>"
+    + "<div class='st-top'><div><div class='lab'>Statistiche della cassa</div><h3 style='margin:2px 0 2px'>Stats</h3>"
+    + "<div class='sm'>" + (iv ? "dal " + M.dIT(iv.da) + " al " + M.dIT(iv.a) : "tutto l’archivio") + (sub ? " · " + sub : "") + "</div></div>"
+    + "<button type='button' class='btn pv-mini' data-st='chiudi'>✕ Chiudi</button></div><div class='st-corpo'>" + corpo + "</div></div>";
+  const c = ov.querySelector(".st-corpo"); if (c && sc) c.scrollTop = sc;
+}
+function apriStats() { ST.aperto = true; caricaStats(false); dipingiStats(); }
+document.addEventListener("click", e => {
+  const t = e.target.closest && e.target.closest("[data-st],[data-st-sez],[data-st-grp]");
+  if (t) {
+    if (t.dataset.stSez) { ST.sez = t.dataset.stSez; dipingiStats(); const c = el("st-ov") && el("st-ov").querySelector(".st-corpo"); if (c) c.scrollTop = 0; return; }
+    if (t.dataset.stGrp) { ST.grp = t.dataset.stGrp; return dipingiStats(); }
+    if (t.dataset.st === "chiudi") { ST.aperto = false; return dipingiStats(); }
+    if (t.dataset.st === "riprova") return caricaStats(true);
+    if (t.dataset.st === "apri") return apriStats();
+    return;
+  }
+  if (ST.aperto && e.target.id === "st-ov") { ST.aperto = false; dipingiStats(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && ST.aperto) { ST.aperto = false; dipingiStats(); } });
+
+window.MEDUZA_SCONTRINI = { carica, fine: () => LIMITI.ultimo, _limiti: LIMITI, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo, _stats: ST, apriStats };
 })();
