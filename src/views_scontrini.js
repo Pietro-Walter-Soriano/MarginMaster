@@ -483,13 +483,13 @@ function caricaStats(forza) {
   const iv = intervallo(), k = chiaveSt(iv);
   if (ST.caricando && ST.chiave === k) return;
   if (!forza && ST.dati && ST.chiave === k) return;
-  ST.dati = null; ST.errore = null; ST.caricando = true; ST.chiave = k;
+  ST.errore = null; ST.caricando = true; ST.chiave = k;           // ST.dati resta quello di prima finche' non arrivano i nuovi
   dipingiStats();
   api("stats=1" + (ST.senza ? "&senza=acqua" : "") + (iv ? "&da=" + iv.da + "&a=" + iv.a : "")).then(j => {
     if (ST.chiave !== k) return;
     if (!j || !j.stats) throw new Error("risposta senza le statistiche");
     ST.dati = j;
-  }).catch(e => { if (ST.chiave === k) ST.errore = (e && e.message) || String(e); })
+  }).catch(e => { if (ST.chiave === k) { ST.errore = (e && e.message) || String(e); ST.dati = null; } })
     .then(() => { if (ST.chiave === k) { ST.caricando = false; dipingiStats(); } });
 }
 
@@ -563,13 +563,15 @@ function stPortate(s) {
 
 /* ---- Chi prende cosa: una tabella riassuntiva ordinabile, poi per ogni gruppo le portate che lo distinguono */
 function stGruppi(s, d) {
-  const tabs = "<div class='pv-chips'>" + GRP_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.grp === k ? " on" : "") + "' data-st-grp='" + k + "'>" + t + "</button>").join(" ") + "</div>";
+  return "<div class='pv-chips'>" + GRP_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.grp === k ? " on" : "") + "' data-st-grp='" + k + "' aria-pressed='" + (ST.grp === k ? "true" : "false") + "'>" + t + "</button>").join(" ") + "</div><div id='st-grp-c'>" + stGruppiCorpo(s, d) + "</div>";
+}
+function stGruppiCorpo(s, d) {
   const lista = (s.gruppi[ST.grp] || []).map(g => Object.assign({ nome: nGruppo(d, g.k) }, g));
-  if (!lista.length) return tabs + "<p class='sm'>Nessun dato per questa divisione nel periodo.</p>";
+  if (!lista.length) return "<p class='sm'>Nessun dato per questa divisione nel periodo.</p>";
   const get = { k: x => (ST.grp === "tav" || ST.grp === "op" ? x.k : x.nome), conti: x => x.conti, medio: x => x.medio, perCop: x => x.perCop, durata: x => x.durata };
   const l = ordina(lista, "gruppi", get);
   const nota = ST.grp === "tav" ? " I conti divisi (" + M.num(s.divisi) + ") non entrano: i loro coperti non si sommano." : "";
-  return tabs + "<div class='sm st-nota'>Per ogni gruppo: quanti conti, quanto spende e cosa ordina più spesso. Il numero a destra di ogni portata dice quanti punti è sopra (o sotto) la quota di tutti i conti: <b>oltre 5 punti</b> è un’abitudine del gruppo, meno è rumore." + nota + "</div>"
+  return "<div class='sm st-nota'>Per ogni gruppo: quanti conti, quanto spende e cosa ordina più spesso. Il numero a destra di ogni portata dice quanti punti è sopra (o sotto) la quota di tutti i conti: <b>oltre 5 punti</b> è un’abitudine del gruppo, meno è rumore." + nota + "</div>"
     + "<div class='tw'><table class='st-t'><thead><tr>" + thS("gruppi", "k", "Gruppo", true) + thS("gruppi", "conti", "Conti") + thS("gruppi", "medio", "Scontrino medio") + thS("gruppi", "perCop", "A persona") + thS("gruppi", "durata", "Tempo al tavolo") + "<th>Più ordinata</th></tr></thead><tbody>"
     + l.map(g => "<tr><td><b>" + esc(g.nome) + "</b></td><td class='n'>" + M.num(g.conti) + "</td><td class='n'>" + eur(g.medio) + "</td><td class='n'>" + (g.perCop != null ? eur(g.perCop) : "—") + "</td><td class='n'>" + minTxt(g.durata) + "</td><td>" + (g.top[0] ? esc(g.top[0].n) : "—") + "</td></tr>").join("")
     + "</tbody></table></div><h4>Cosa ordina ogni gruppo</h4>"
@@ -599,6 +601,10 @@ function stGiorni(s) {
 
 /* ---- Abbinamenti: coppie nello stesso conto */
 function stInsieme(s) {
+  const chip = (k, t) => "<button type='button' class='btn pv-mini" + (ST.coppie === k ? " on" : "") + "' data-st-cop='" + k + "' aria-pressed='" + (ST.coppie === k ? "true" : "false") + "'>" + t + "</button>";
+  return "<div class='pv-chips'>" + chip("legate", "Più legate") + " " + chip("frequenti", "Più frequenti") + "</div><div id='st-cop-c'>" + stInsiemeCorpo(s) + "</div>";
+}
+function stInsiemeCorpo(s) {
   if (!s.insieme.length) return "<p class='sm'>Servono più conti per trovare portate che escono insieme.</p>";
   const get = { n: x => x.a + " + " + x.b, q: x => x.n, quota: x => x.n / s.conti, lift: x => x.lift };
   const o = ordDi("coppie"), perLift = o.k === "lift";
@@ -606,9 +612,7 @@ function stInsieme(s) {
   const base = perLift ? s.insieme.filter(x => x.n >= 5) : s.insieme;
   const l = ordina(base, "coppie", Object.assign({}, get, { n: get.n }));
   const vis = l.slice(0, ST.nCop);
-  const chip = (k, t) => "<button type='button' class='btn pv-mini" + (ST.coppie === k ? " on" : "") + "' data-st-cop='" + k + "'>" + t + "</button>";
-  return "<div class='pv-chips'>" + chip("legate", "Più legate") + " " + chip("frequenti", "Più frequenti") + "</div>"
-    + "<div class='sm st-nota'>Coppie di portate nello stesso conto (fra le 40 più ordinate). «Quanto più del caso»: ×2 = escono insieme il doppio di quanto capiterebbe a caso; vicino a ×1 è solo perché sono entrambe molto ordinate."
+  return "<div class='sm st-nota'>Coppie di portate nello stesso conto (fra le 40 più ordinate). «Quanto più del caso»: ×2 = escono insieme il doppio di quanto capiterebbe a caso; vicino a ×1 è solo perché sono entrambe molto ordinate."
     + (perLift ? " Ordinando per questa colonna si vedono solo le coppie viste almeno 5 volte." : "") + "</div>"
     + (vis.length ? "<div class='tw'><table class='st-t'><thead><tr>" + thS("coppie", "n", "Portate", true) + thS("coppie", "q", "Insieme") + thS("coppie", "quota", "% dei conti") + thS("coppie", "lift", "Quanto più del caso") + "</tr></thead><tbody>"
       + vis.map(x => "<tr><td>" + esc(x.a) + " + " + esc(x.b) + "</td><td class='n'>" + M.num(x.n) + " conti</td><td class='n'>" + M.num(x.n / s.conti * 100, 1) + "%</td><td class='n'><b>×" + M.num(x.lift, 1) + "</b></td></tr>").join("")
@@ -616,40 +620,53 @@ function stInsieme(s) {
       : "<p class='sm'>Nessuna coppia abbastanza frequente.</p>");
 }
 
-function dipingiStats() {
+/* LA FINESTRA SI AGGIORNA A PEZZI (Walter, 05/11): il guscio (titolo, interruttore acqua, schede, area dei numeri) si costruisce UNA volta; ogni clic cambia solo
+   quello che cambia: il pulsante acceso/spento, la vista sotto, le note. Mentre arrivano numeri nuovi (acqua, periodo) restano in vista quelli di prima, un po'
+   sbiaditi, e al loro posto subentrano appena pronti: niente lampo di caricamento, niente finestra rifatta, la posizione di scorrimento non si perde. */
+function guscioStats() {
   let ov = el("st-ov");
+  if (ov) return ov;
+  ov = document.createElement("div"); ov.id = "st-ov"; ov.className = "sa-ov"; document.body.appendChild(ov);
+  /* la barra del periodo resta sopra la finestra e si usa: il pannello parte sotto il suo bordo (stessa regola della scheda articolo) */
+  const barraP = document.getElementById("mdz-barra");
+  document.documentElement.style.setProperty("--sa-top", (barraP ? Math.max(0, Math.round(barraP.getBoundingClientRect().bottom)) : 0) + "px");
+  document.documentElement.classList.add("mdz-scheda"); document.body.style.overflow = "hidden";
+  ov.innerHTML = "<div class='sa-pan st-pan' role='dialog' aria-modal='true' aria-label='Statistiche degli scontrini'>"
+    + "<div class='st-top'><div><div class='lab'>Statistiche della cassa</div><h3 style='margin:2px 0 2px'>Stats</h3><div class='sm' id='st-sub'></div></div>"
+    + "<div class='st-az'><button type='button' id='st-acq' class='btn pv-mini st-acq' data-st='acqua' title='Toglie l’acqua da portate, giorni, gruppi e abbinamenti'></button>"
+    + "<button type='button' class='btn pv-mini' data-st='chiudi'>✕ Chiudi</button></div></div>"
+    + "<div class='st-corpo' id='st-corpo'><div class='pv-chips st-sez' id='st-tabs' hidden>" + SEZ_ST.map(([k, t]) => "<button type='button' class='btn pv-mini' data-st-sez='" + k + "' aria-pressed='false'>" + t + "</button>").join(" ") + "</div>"
+    + "<div id='st-avvisi'></div><div id='st-vista'></div></div></div>";
+  return ov;
+}
+/* acceso/spento: un pulsante cambia colore e stato senza che altro si muova */
+const acceso = (b, on) => { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false"); };
+function dipingiStats() {
   if (!ST.aperto) {
-    if (ov) ov.remove();
+    const v = el("st-ov");
+    if (v) v.remove();
     document.documentElement.classList.remove("mdz-scheda"); document.body.style.overflow = "";
     return;
   }
-  const prima = ov && ov.querySelector(".st-corpo"), sc = prima ? prima.scrollTop : 0;
-  if (!ov) {
-    ov = document.createElement("div"); ov.id = "st-ov"; ov.className = "sa-ov"; document.body.appendChild(ov);
-    /* la barra del periodo resta sopra la finestra e si usa: il pannello parte sotto il suo bordo (stessa regola della scheda articolo) */
-    const barraP = document.getElementById("mdz-barra");
-    document.documentElement.style.setProperty("--sa-top", (barraP ? Math.max(0, Math.round(barraP.getBoundingClientRect().bottom)) : 0) + "px");
-    document.documentElement.classList.add("mdz-scheda"); document.body.style.overflow = "hidden";
-  }
-  const d = ST.dati, iv = intervallo();
-  let corpo;
-  if (ST.errore) corpo = "<p>⚠️ Le statistiche non si sono caricate: " + esc(ST.errore) + " <button type='button' class='btn pv-mini' data-st='riprova'>Riprova</button></p>";
-  else if (!d) corpo = "<div style='padding:30px'><div class='spinner' role='status' aria-label='Calcolo le statistiche'></div></div>";
-  else if (!d.stats.conti) corpo = "<p>Nessuno scontrino nel periodo scelto in alto.</p>";
-  else {
-    const s = d.stats;
-    corpo = "<div class='pv-chips st-sez'>" + SEZ_ST.map(([k, t]) => "<button type='button' class='btn pv-mini" + (ST.sez === k ? " on" : "") + "' data-st-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
-      + (s.senzaAcqua && s.esclusi.length ? "<div class='note'>Acqua esclusa da portate, giorni, gruppi e abbinamenti: " + s.esclusi.map(x => esc(x.n) + " (" + M.num(x.q, 0) + ")").join(", ") + ". L’incasso e gli scontrini restano quelli veri.</div>" : "")
-      + (d.troncato ? "<div class='note'>Il periodo ha moltissimi scontrini: le statistiche usano i più recenti.</div>" : "")
-      + ({ panoramica: () => stPanoramica(s), portate: () => stPortate(s), gruppi: () => stGruppi(s, d), giorni: () => stGiorni(s), insieme: () => stInsieme(s) }[ST.sez])();
-  }
-  const sub = d && d.stats.conti ? M.num(d.stats.conti) + " conti (" + M.num(d.stats.scontrini) + " scontrini) · incasso " + eur(d.stats.incasso) : "";
-  ov.innerHTML = "<div class='sa-pan st-pan' role='dialog' aria-modal='true' aria-label='Statistiche degli scontrini'>"
-    + "<div class='st-top'><div><div class='lab'>Statistiche della cassa</div><h3 style='margin:2px 0 2px'>Stats</h3>"
-    + "<div class='sm'>" + (iv ? "dal " + M.dIT(iv.da) + " al " + M.dIT(iv.a) : "tutto l’archivio") + (sub ? " · " + sub : "") + "</div></div>"
-    + "<div class='st-az'><button type='button' class='btn pv-mini st-acq" + (ST.senza ? " on" : "") + "' data-st='acqua' aria-pressed='" + (ST.senza ? "true" : "false") + "' title='Toglie l’acqua da portate, giorni, gruppi e abbinamenti'>" + (ST.senza ? "💧 Acqua esclusa" : "💧 Escludi acqua") + "</button>"
-    + "<button type='button' class='btn pv-mini' data-st='chiudi'>✕ Chiudi</button></div></div><div class='st-corpo'>" + corpo + "</div></div>";
-  const c = ov.querySelector(".st-corpo"); if (c && sc) c.scrollTop = sc;
+  const ov = guscioStats(), d = ST.dati, iv = intervallo(), pronto = !!(d && d.stats && d.stats.conti);
+  /* testata: periodo e conteggi; l'interruttore dell'acqua */
+  const sub = pronto && !ST.caricando ? M.num(d.stats.conti) + " conti (" + M.num(d.stats.scontrini) + " scontrini) · incasso " + eur(d.stats.incasso) : "";
+  el("st-sub").innerHTML = (iv ? "dal " + M.dIT(iv.da) + " al " + M.dIT(iv.a) : "tutto l’archivio") + (sub ? " · " + sub : "") + (ST.caricando ? " · <span class='st-agg'>aggiorno…</span>" : "");
+  const acq = el("st-acq"); acceso(acq, ST.senza); acq.textContent = ST.senza ? "💧 Acqua esclusa" : "💧 Escludi acqua";
+  /* schede */
+  const tabs = el("st-tabs"); tabs.hidden = !pronto;
+  tabs.querySelectorAll("[data-st-sez]").forEach(b => acceso(b, b.dataset.stSez === ST.sez));
+  /* numeri di prima ancora in vista mentre ne arrivano di nuovi */
+  el("st-corpo").classList.toggle("st-carica", !!(ST.caricando && d));
+  if (ST.caricando && d) return;
+  const s = pronto ? d.stats : null;
+  el("st-avvisi").innerHTML = s ? (s.senzaAcqua && s.esclusi.length ? "<div class='note'>Acqua esclusa da portate, giorni, gruppi e abbinamenti: " + s.esclusi.map(x => esc(x.n) + " (" + M.num(x.q, 0) + ")").join(", ") + ". L’incasso e gli scontrini restano quelli veri.</div>" : "")
+    + (d.troncato ? "<div class='note'>Il periodo ha moltissimi scontrini: le statistiche usano i più recenti.</div>" : "") : "";
+  const vista = el("st-vista");
+  if (ST.errore) vista.innerHTML = "<p>⚠️ Le statistiche non si sono caricate: " + esc(ST.errore) + " <button type='button' class='btn pv-mini' data-st='riprova'>Riprova</button></p>";
+  else if (!d) vista.innerHTML = "<div style='padding:30px'><div class='spinner' role='status' aria-label='Calcolo le statistiche'></div></div>";
+  else if (!pronto) vista.innerHTML = "<p>Nessuno scontrino nel periodo scelto in alto.</p>";
+  else vista.innerHTML = ({ panoramica: () => stPanoramica(s), portate: () => stPortate(s), gruppi: () => stGruppi(s, d), giorni: () => stGiorni(s), insieme: () => stInsieme(s) }[ST.sez])();
 }
 function chiudiStats() { if (!ST.aperto) return; ST.aperto = false; dipingiStats(); }
 function apriStats() { ST.aperto = true; caricaStats(false); dipingiStats(); }
@@ -660,14 +677,19 @@ window.MEDUZA_RICERCHE.scontrini = () => { S.q = ""; ST.q = ""; chiudiStats(); }
 document.addEventListener("click", e => {
   const t = e.target.closest && e.target.closest("[data-st],[data-st-sez],[data-st-grp],[data-st-ord],[data-st-cop]");
   if (t) {
-    if (t.dataset.stSez) { ST.sez = t.dataset.stSez; dipingiStats(); const c = el("st-ov") && el("st-ov").querySelector(".st-corpo"); if (c) c.scrollTop = 0; return; }
-    if (t.dataset.stGrp) { ST.grp = t.dataset.stGrp; return dipingiStats(); }
+    if (t.dataset.stSez) { ST.sez = t.dataset.stSez; dipingiStats(); if (el("st-ov")) el("st-ov").scrollTop = 0; return; }
+    if (t.dataset.stGrp) { ST.grp = t.dataset.stGrp; t.parentNode.querySelectorAll("[data-st-grp]").forEach(b => acceso(b, b === t)); const c = el("st-grp-c"); if (c && ST.dati) c.innerHTML = stGruppiCorpo(ST.dati.stats, ST.dati); return; }
     if (t.dataset.stOrd) {
       const [tab, k] = t.dataset.stOrd.split("|"), o = ordDi(tab);
       ST.ord[tab] = o.k === k ? { k, dir: -o.dir } : { k, dir: (k === "n" || k === "k" || k === "ord") ? 1 : -1 };
       return dipingiStats();
     }
-    if (t.dataset.stCop) { ST.coppie = t.dataset.stCop; ST.ord.coppie = { k: t.dataset.stCop === "legate" ? "lift" : "q", dir: -1 }; ST.nCop = 25; return dipingiStats(); }
+    if (t.dataset.stCop) {
+      ST.coppie = t.dataset.stCop; ST.ord.coppie = { k: t.dataset.stCop === "legate" ? "lift" : "q", dir: -1 }; ST.nCop = 25;
+      t.parentNode.querySelectorAll("[data-st-cop]").forEach(b => acceso(b, b === t));
+      const c = el("st-cop-c"); if (c && ST.dati) c.innerHTML = stInsiemeCorpo(ST.dati.stats);
+      return;
+    }
     const a = t.dataset.st;
     if (a === "chiudi") return chiudiStats();
     if (a === "riprova") return caricaStats(true);

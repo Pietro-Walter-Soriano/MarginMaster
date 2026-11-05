@@ -2238,7 +2238,13 @@ header{margin-bottom:0;padding-bottom:12px}
 .st-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 .st-az{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .st-acq{border-radius:999px;padding:7px 14px}
-.st-acq.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+/* pulsante ACCESO (schede, divisioni, acqua): colore pieno dell'accento, cosi' si vede a colpo d'occhio cosa e' attivo */
+.st-pan .btn.pv-mini{transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s}
+.st-pan .btn.pv-mini.on{background:var(--acc);border-color:var(--acc);color:var(--su-acc,#06101d);font-weight:600;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+.st-pan .btn.pv-mini.on:hover{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 34%,transparent)}
+.st-corpo{transition:opacity .15s}
+.st-corpo.st-carica{opacity:.5;pointer-events:none}
+.st-agg{color:var(--acc);font-weight:600}
 .st-sez{position:sticky;top:-1px;z-index:2;padding:6px 0;background:var(--sa-bg)}
 .st-pan h4{margin:20px 0 8px;font-size:14px}
 .st-nota{margin:10px 0;line-height:1.45}
