@@ -2183,7 +2183,12 @@ header{margin-bottom:0;padding-bottom:12px}
    (logo + Indietro = 88px) ma le pillole sono 40px e stanno al centro, quindi sopra e sotto restava una fascia trasparente in cui si leggeva il
    contenuto che scorre. Da ferma la barra ha uno sfondo pieno e continuo che sfuma verso le barre fisse sotto (stesso colore di `.art-fisso`),
    e le pillole restano allineate in alto: la barra periodo e la barra di ricerca diventano UNA fascia sola, senza buchi. */
-.perbar.fisso{background:linear-gradient(var(--bg),var(--bg));box-shadow:0 1px 0 var(--line),0 10px 22px -16px rgba(0,0,0,.7)}
+.perbar.fisso{background:linear-gradient(var(--bg),var(--bg));box-shadow:0 1px 0 var(--line),0 10px 22px -16px rgba(0,0,0,.7);
+  /* l'altezza persa accorciandosi si restituisce come margine: la pagina non cambia altezza all'aggancio (views2.js, `fermo`) */
+  margin-bottom:calc(18px + var(--perbar-comp,0px))}
+@media(max-width:640px){.perbar.fisso{margin-bottom:calc(12px + var(--perbar-comp,0px))}}
+/* la barra ha gia' lo sfondo PIENO (pastiglie e calendario sono opachi): il vetro sfocato qui non si vede e costa a ogni fotogramma di scorrimento */
+.perbar .seg,.perbar .cal,.perbar .tema{backdrop-filter:none;-webkit-backdrop-filter:none}
 @media(min-width:861px){
   .perbar.fisso{align-items:start;padding-bottom:10px}
   .perbar.fisso .per-sx{flex-direction:row;gap:8px;align-items:center}

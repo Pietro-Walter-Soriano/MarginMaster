@@ -99,6 +99,16 @@ const attendi = ms => new Promise(f => setTimeout(f, ms));
   ok(!/position:sticky/.test(regola(".sez>.sez-h")), "il titolo «Acquisti per merceologia…» non e' fermo");
   const v1 = fs.readFileSync(path.join(__dirname, "..", "src", "views1.js"), "utf8");
   ok(/const barra = b \? b\.offsetHeight : 0;/.test(v1), "--mdz-barra e' l'altezza della barra, non la sua posizione");
+  /* 05/11: l'aggancio senza salti. Misurato in Chrome pixel per pixel: all'aggancio la barra passava da 100 a 56 px e la pagina si accorciava di 44px di colpo
+     (il contenuto saltava, soprattutto scorrendo piano). Ora l'altezza persa si restituisce come margine e --mdz-barra si aggiorna nello stesso fotogramma. */
+  const v2 = fs.readFileSync(path.join(__dirname, "..", "src", "views2.js"), "utf8");
+  ok(/--perbar-comp/.test(regola(".perbar.fisso") + css.slice(css.indexOf(".perbar.fisso{"), css.indexOf(".perbar.fisso{") + 600)) && /margin-bottom:calc\(18px \+ var\(--perbar-comp,0px\)\)/.test(css),
+    "da ferma la barra restituisce come margine l'altezza persa (la pagina non cambia altezza all'aggancio)");
+  ok(/barra\.style\.setProperty\("--perbar-comp"/.test(v2) && /V\._aggiornaFissi\(\)/.test(v2) && /V\._aggiornaFissi = aggiorna/.test(v1),
+    "all'aggancio --mdz-barra e gli elementi fermi si riallineano nello stesso fotogramma, non al colpo di scorrimento dopo");
+  const soglie = /SOGLIA_ON = (\d+), SOGLIA_OFF = (\d+)/.exec(v2);
+  ok(soglie && +soglie[2] > +soglie[1] && +soglie[1] <= 4, "il cambio avviene all'aggancio con una soglia di ritorno piu' alta (non rimbalza fra due stati)");
+  ok(/\.perbar \.seg,\.perbar \.cal,\.perbar \.tema\{backdrop-filter:none/.test(css), "la barra non ha il vetro sfocato (e' gia' opaca): meno lavoro a ogni fotogramma di scorrimento");
   ok(!errori.length, "nessun errore JavaScript" + (errori.length ? ": " + errori.join(" | ") : ""));
   console.log("\n" + (n - ko) + "/" + n + (ko ? " — " + ko + " FALLITI" : " ok"));
   process.exit(ko ? 1 : 0);

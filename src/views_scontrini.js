@@ -117,7 +117,9 @@ function carica(forza) {
   dipingiTutto();
   api(iv ? "da=" + iv.da + "&a=" + iv.a : "").then(j => {
     if (R.chiave !== k) return;                 // nel frattempo la barra e' cambiata: questa risposta e' vecchia
+    if (!j || (j.schema_ok !== false && !Array.isArray(j.scontrini))) throw new Error("risposta senza l'elenco degli scontrini");
     R.dati = j;
+    if (!Array.isArray(j.scontrini)) j.scontrini = [];
     if (!(j.scontrini || []).some(s => s.id === S.sel)) { S.sel = null; S.aperto = false; }
   }).catch(e => { if (R.chiave === k) { R.errore = (e && e.message) || String(e); R.dati = null; } })
     .then(() => { if (R.chiave === k) { R.caricando = false; dipingiTutto(); } });
@@ -132,7 +134,9 @@ function caricaScontrino(s) {
     .catch(x => { e.errore = (x && x.message) || String(x); })
     .then(() => { e.caricando = false; if (S.sel === s.id) dipingiLato(); });
 }
-const datiOra = () => S.srv.dati;
+/* I dati dell'elenco, o null. Una risposta che non e' un elenco (server che risponde {} o un errore travestito da «ok») non deve rompere la pagina:
+   la si tratta come un errore di caricamento, con «Riprova». */
+const datiOra = () => (S.srv.dati && Array.isArray(S.srv.dati.scontrini) ? S.srv.dati : null);
 const sceltoOra = () => { const d = datiOra(); return d && d.scontrini.find(x => x.id === S.sel) || null; };
 
 /* «SALA PRINCIPALE» -> «Sala principale», «ASPORTO E DOMICILIO» -> «Asporto e domicilio»; un nome che l'anagrafica non ha (ancora) resta il suo numero:

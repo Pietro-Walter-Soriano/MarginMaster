@@ -691,11 +691,29 @@ window.MEDUZA_NAV = function (tab, opts) {
   };
   document.addEventListener("click", e => { if (barra && barra.classList.contains("aperto") && !barra.contains(e.target)) perChiudi(); });
   let inCoda = false;
+  /* L'AGGANCIO IN ALTO SENZA SALTI (Walter, 05/11: «la barra non si aggancia bene al bordo superiore, lag e perdita di fluidita', specialmente nello
+     scorrimento lento»). Misurato in Chrome, un pixel alla volta, c'erano tre difetti:
+       1. da ferma la barra e' compatta (56px: logo e «Indietro» in riga) e da libera e' alta (100px: in colonna). Al cambio la pagina si accorciava di
+          44px di colpo, il contenuto saltava, e su una pagina corta lo scorrimento si accorciava insieme e la barra tornava libera: un anello;
+       2. il cambio avveniva quando la barra TOCCAVA la cima, ma lo `sticky` la ferma gia' il fotogramma prima: per un attimo restava ferma ma alta;
+       3. `--mdz-barra` (la sua altezza, da cui dipendono tabelle e riquadri fermi sotto di lei) si aggiornava solo al colpo di scorrimento DOPO, e con
+          lo scorrimento lento (o fermo) restava quello vecchio: 44px di scarto fra la barra e cio' che le sta sotto.
+     Ora: (a) lo spazio che la barra perde accorciandosi si restituisce subito come margine (`--perbar-comp`), cosi' la pagina NON cambia altezza e il
+     contenuto non si muove di un pixel (era la causa vera); (b) il cambio avviene esattamente all'aggancio, con una soglia di ritorno di 2px piu' alta
+     perche' non rimbalzi; (c) nello stesso fotogramma si aggiorna `--mdz-barra` e si riposizionano gli elementi fermi (views1.js). */
+  const SOGLIA_ON = 1, SOGLIA_OFF = 3;
   const fermo = () => {
     inCoda = false;
     if (!barra) return;
-    const f = barra.getBoundingClientRect().top <= 0.5 && window.scrollY > 0;
-    if (barra.classList.contains("fisso") !== f) barra.classList.toggle("fisso", f);
+    const era = barra.classList.contains("fisso");
+    const f = window.scrollY > 0 && barra.getBoundingClientRect().top <= (era ? SOGLIA_OFF : SOGLIA_ON);
+    if (f === era) return;
+    const h0 = barra.offsetHeight;
+    barra.classList.toggle("fisso", f);
+    /* quanto spazio ha perso (o riguadagnato): lo si rimette come margine sotto la barra, a pagina ferma in altezza */
+    const comp = f ? Math.max(0, h0 - barra.offsetHeight) : 0;
+    barra.style.setProperty("--perbar-comp", comp + "px");
+    if (V._aggiornaFissi) V._aggiornaFissi();
   };
   window.addEventListener("scroll", () => { if (!inCoda) { inCoda = true; requestAnimationFrame(fermo); } }, { passive: true });
   fermo();

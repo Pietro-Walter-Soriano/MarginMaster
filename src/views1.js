@@ -205,6 +205,9 @@ V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";
   /* dopo ogni render: i thead nuovi partono da fermi, quelli vecchi possono essere spariti */
   new MutationObserver(coda).observe(document.documentElement, { childList: true, subtree: true });
   coda();
+  /* la barra del periodo cambia altezza (compatta/alta) e lo dice qui, nello stesso fotogramma: `--mdz-barra` e tutto cio' che e' fermo sotto di
+     lei si riallineano subito, senza aspettare il prossimo colpo di scorrimento (views2.js, `fermo`) */
+  V._aggiornaFissi = aggiorna;
 })();
 
 /* ============ BARRA DI SCORRIMENTO ORIZZONTALE FERMA IN BASSO (D-131, richiesta del cliente) ============
