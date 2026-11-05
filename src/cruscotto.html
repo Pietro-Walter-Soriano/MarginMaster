@@ -1617,15 +1617,22 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
   --ombra:0 1px 2px rgba(15,23,42,.06),0 12px 28px -14px rgba(15,23,42,.18)}
 html,body{font-family:"Inter var","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss01"}
-:root:not([data-tema="chiaro"]) body{background:
+/* LO SFONDO FERMO NON SI RIDIPINGE A OGNI SCORRIMENTO (05/11, Walter: «valuta se sono possibili migliorie per aumentare gli FPS»). Con
+   `background-attachment:fixed` Chrome ridipinge i tre gradienti (e tutto cio' che e' trasparente sopra di loro) a ogni passo di scorrimento:
+   misurato, nel Quadro analitico meta' dei fotogrammi superava i 24 ms. Lo stesso identico disegno su un livello proprio, fisso e senza eventi
+   (`body::before`), si dipinge una volta e poi lo muove la scheda video. Confrontato a pixel prima/dopo, nei due temi: nessuna differenza visibile.
+   Il colore pieno sta su `html` (nessun lampo bianco) e il `body` e' trasparente: se il `body` avesse un suo sfondo, il livello dei gradienti
+   (z-index -1) finirebbe DIETRO di lui e sparirebbe (provato: il 46% dei pixel cambia). */
+:root:not([data-tema="chiaro"]){background:#070b14}
+:root[data-tema="chiaro"]{background:#f6f8fb}
+:root:not([data-tema="chiaro"]) body,:root[data-tema="chiaro"] body{background:transparent}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;contain:strict}:root:not([data-tema="chiaro"]) body::before{background:
   radial-gradient(1100px 600px at 12% -8%,rgba(56,189,248,.16),transparent 60%),
   radial-gradient(900px 520px at 100% 0%,rgba(167,139,250,.14),transparent 60%),
-  radial-gradient(800px 700px at 50% 115%,rgba(34,211,238,.07),transparent 60%),#070b14;
-  background-attachment:fixed}
-:root[data-tema="chiaro"] body{background:
+  radial-gradient(800px 700px at 50% 115%,rgba(34,211,238,.07),transparent 60%),#070b14}
+:root[data-tema="chiaro"] body::before{background:
   radial-gradient(1000px 520px at 10% -10%,rgba(14,165,233,.10),transparent 60%),
-  radial-gradient(900px 500px at 100% 0%,rgba(139,92,246,.08),transparent 60%),#f6f8fb;
-  background-attachment:fixed}
+  radial-gradient(900px 500px at 100% 0%,rgba(139,92,246,.08),transparent 60%),#f6f8fb}
 
 /* testata: titolo con gradiente, nav a capsule di vetro */
 header{border-bottom:0;margin-bottom:8px}
