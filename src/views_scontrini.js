@@ -510,7 +510,7 @@ const thS = (tab, k, lab, sx) => {
   return "<th" + (sx ? "" : " class='n'") + " aria-sort='" + (on ? (o.dir > 0 ? "ascending" : "descending") : "none") + "'><button type='button' class='ft-th st-th" + (on ? " on" : "") + "' data-st-ord='" + tab + "|" + k + "' title='Ordina per “" + escA(lab) + "”'>"
     + esc(lab) + (on ? (o.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
 };
-const barra = (pct, max) => "<span class='st-b'><i style='width:" + Math.max(1, Math.min(100, max ? pct / max * 100 : 0)).toFixed(1) + "%'></i></span>";
+const barra = (pct, max) => "<span class='sc-bar'><i style='width:" + Math.max(1, Math.min(100, max ? pct / max * 100 : 0)).toFixed(1) + "%'></i></span>";
 const minTxt = m => (m == null ? "—" : durata(m));
 const nGruppo = (d, k) => ST.grp === "tav" ? (k >= 7 ? "Tavolo da 7+" : k === 1 ? "Una persona" : "Tavolo da " + k)
   : nomi(d, { fascia: "fascia", servizio: "servizio", sala: "sala", op: "operatore" }[ST.grp], k, ST.grp);

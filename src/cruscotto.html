@@ -2283,8 +2283,9 @@ header{margin-bottom:0;padding-bottom:12px}
 .st-t tbody tr:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .st-th{padding:2px 0!important;font-weight:600}
 .st-th:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
-.st-b{display:block;min-width:90px;height:8px;border-radius:4px;background:var(--panel2,rgba(128,128,128,.15));overflow:hidden}
-.st-b i{display:block;height:100%;background:var(--acc2,#3987e5);border-radius:4px}
+/* la barretta dei grafici di Stats: NON si chiama .st-b, quella e' dei pulsanti piccoli di Setup (la regola globale li schiacciava a 8px) */
+.sc-bar{display:block;min-width:90px;height:8px;border-radius:4px;background:var(--panel2,rgba(128,128,128,.15));overflow:hidden}
+.sc-bar i{display:block;height:100%;background:var(--acc2,#3987e5);border-radius:4px}
 .st-g{padding:12px 14px;margin:10px 0}
 .st-gh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .st-r{display:grid;grid-template-columns:minmax(120px,1.4fr) minmax(80px,1fr) 44px 40px;align-items:center;gap:10px;padding:3px 0;font-size:14px}
