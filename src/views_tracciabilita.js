@@ -1972,6 +1972,7 @@ function stampaEtichetta(id) {
     chiudi = function() {
       chiusa = true;
       try { win._nbClient && win._nbClient.disconnect(); } catch (e) {}
+      try { window._nbClient && window._nbClient.disconnect(); } catch (e) {}
       if (vel.parentNode) vel.parentNode.removeChild(vel);
     };
   } else {
@@ -2150,7 +2151,11 @@ function scriviEtichetta(win, sc, chiudi) {
   if (bN) {
     /* La libreria si scarica ORA, all'apertura: se partisse al tocco il download consumerebbe il tempo
        in cui il browser concede la finestra di scelta della stampante (su iPhone circa 1 s). */
-    try { EtichettaNiimbot.carica(win, window.location.origin).catch(function() {}); } catch (e) {}
+    /* iPhone/iPad: l'etichetta e' in un riquadro, ma TUTTA la parte Bluetooth (libreria, canvas, collegamento)
+       gira nella pagina principale: i dati creati nel riquadro sono «di un'altra finestra» e Bluefy li rifiuta
+       («writeValue needs an ArrayBuffer or View»). */
+    var winBt = ePiattaformaApple() ? window : win;
+    try { EtichettaNiimbot.carica(winBt, window.location.origin).catch(function() {}); } catch (e) {}
     var stN = doc.getElementById("st-niimbot"), via = doc.getElementById("in-via");
     function dire(t, errore) { stN.hidden = !t; stN.textContent = t || ""; stN.style.color = errore ? "#b42318" : "#666"; stN.style.fontWeight = errore ? "600" : "400"; }
     bN.onclick = function() {
@@ -2164,10 +2169,8 @@ function scriviEtichetta(win, sc, chiudi) {
         dec: m18
       };
       bN.disabled = true; dire("Preparo la stampa…");
-      EtichettaNiimbot.stampa(win, dati, {
-        via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire,
-        /* iPhone/iPad: l'etichetta e' in un riquadro, il Bluetooth va chiesto alla pagina principale */
-        navigator: ePiattaformaApple() ? window.navigator : undefined
+      EtichettaNiimbot.stampa(winBt, dati, {
+        via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire
       }).then(function(r) {
         dire("Stampata su " + r.modello + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + ".");
       }).catch(function(e) {

@@ -187,7 +187,7 @@ var EtichettaNiimbot = (function() {
 
   /* Il collegamento vale per UNA stampa: stampa() lo molla alla fine (vedi rilascia). Se la finestra
      si chiude nel mezzo, lo molla pagehide. */
-  function collega(win, NB, via, nome, stato, navPagina) {
+  function collega(win, NB, via, nome, stato) {
     var c = win._nbClient;
     if (c && c.isConnected && c.isConnected()) return Promise.resolve(c);
     var usb = via === "usb";
@@ -198,9 +198,7 @@ var EtichettaNiimbot = (function() {
       win.addEventListener("pagehide", function() { try { win._nbClient && win._nbClient.disconnect(); } catch (e) {} });
     }
     stato(usb ? "Collegamento USB: scegli la stampante nella finestra del browser…" : "Collegamento a " + nome + "…");
-    /* Su iPhone l'etichetta sta in un riquadro (iframe): il Bluetooth si chiama dalla PAGINA PRINCIPALE, perche'
-       la scelta della stampante nel riquadro non restituiva la risposta (si fermava dopo la scelta). */
-    var nav = navPagina || win.navigator;
+    var nav = win.navigator;
     /* USB: la porta gia' autorizzata, altrimenti la scelta a mano */
     if (usb) {
       var pp = nav.serial && nav.serial.getPorts ? nav.serial.getPorts() : Promise.resolve([]);
@@ -319,7 +317,7 @@ var EtichettaNiimbot = (function() {
     var NB, client;
     return carica(win, opz.base).then(function(lib) {
       NB = lib;
-      return collega(win, NB, opz.via, opz.nome || NOME_STAMPANTE, stato, opz.navigator);
+      return collega(win, NB, opz.via, opz.nome || NOME_STAMPANTE, stato);
     }).then(function(c) {
       client = c;
       var meta = client.getModelMetadata && client.getModelMetadata();
