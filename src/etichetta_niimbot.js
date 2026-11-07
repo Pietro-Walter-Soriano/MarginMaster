@@ -255,7 +255,10 @@ var EtichettaNiimbot = (function() {
           stato("Scelta: " + (d && d.name) + ". Mi collego (max 15 s)…");
           return conTempo(c.connect({ authorizedDevice: d }), 15000, "connessione dopo la scelta (" + (d && d.name) + ")");
         })
-        .then(function(r) { stato("Collegata. Preparo l'etichetta…"); return r; });
+        /* SEMPRE il client, mai il risultato di connect(): i percorsi che chiamano scegli() direttamente
+           (iPhone, secondo tocco) non passano dal .then(function() { return c; }) finale, e stampa()
+           riceverebbe l'oggetto sbagliato («modello non riconosciuto (id undefined)») */
+        .then(function() { stato("Collegata. Preparo l'etichetta…"); return c; });
     }
     return acceso.then(function(ok) {
       if (!ok) throw spento();

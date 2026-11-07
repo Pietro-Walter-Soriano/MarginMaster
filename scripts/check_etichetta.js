@@ -161,6 +161,54 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   dI.getElementById("b-chiudi").click();
   ok(!D.getElementById("tr-vel-etichetta"), "Chiudi toglie il riquadro e si torna alla pagina");
 
+  /* D-226: il MODULO VERO (non finto) con una stampante e un Bluetooth finti. Ha già preso un guasto che nessun
+     test vedeva: sul percorso iPhone collega() restituiva il risultato della connessione e non il client, e la
+     stampa moriva con «modello non riconosciuto (id undefined)». Qui si prova che ogni percorso arrivi a stampare. */
+  async function provaModulo(titolo, { ua, secondoTocco }) {
+    const w2 = new JSDOM("<!DOCTYPE html><body></body>", { runScripts: "outside-only", pretendToBeVisual: true }).window;
+    w2.eval(fs.readFileSync(path.join(ROOT, "src", "etichetta_niimbot.js"), "utf8"));
+    if (ua) Object.defineProperty(w2.navigator, "userAgent", { value: ua, configurable: true });
+    const registro = [];
+    const compito = { calls: [], printInit() { this.calls.push("init"); return Promise.resolve(); },
+      printPage(img, q) { this.calls.push("page " + q); return Promise.resolve(); },
+      waitForPageFinished() { this.calls.push("pgfin"); return Promise.resolve(); },
+      waitForFinished() { this.calls.push("fin"); return Promise.resolve(); },
+      printEnd() { this.calls.push("end"); return Promise.resolve(); } };
+    w2.niimbluelib = {
+      PageColorType: { SingleColor: 0 },
+      ImageEncoder: { encodeCanvas: () => ({ cols: 560, rows: 354 }) },
+      instantiateClient: () => {
+        const cl = { on() {}, getServiceUuidFilter: () => [], ok: false,
+          connect: async () => { cl.ok = true; registro.push("connect"); return { deviceName: "B1", result: 3 }; },
+          disconnect: async () => { cl.ok = false; registro.push("disconnect"); },
+          isConnected: () => cl.ok,
+          getModelMetadata: () => cl.ok ? { model: "B1_PRO", densityMin: 1, densityMax: 5, densityDefault: 3, printDirection: "top" } : undefined,
+          getPrintTaskType: () => cl.ok ? "D110M_V4" : undefined,
+          getPrinterInfo: () => ({}), protocol: { newPrintTask: () => compito } };
+        return cl;
+      },
+    };
+    /* Bluefy: getDevices() non risponde mai */
+    Object.defineProperty(w2.navigator, "bluetooth", { configurable: true, value: {
+      getAvailability: async () => true, getDevices: () => new Promise(() => {}),
+      requestDevice: async () => ({ name: "B1 Pro-I312030341" }) } });
+    const ctx = { font: "10px Arial", measureText(t) { const px = +(/(\d+)px/.exec(this.font) || [0, 10])[1]; return { width: String(t).length * px * 0.5 }; },
+      fillText() {}, fillRect() {}, putImageData() {}, getImageData: (x, y, W, H) => ({ data: new Uint8ClampedArray(W * H * 4).fill(255) }) };
+    const creaOrig = w2.document.createElement.bind(w2.document);
+    w2.document.createElement = tag => tag === "canvas" ? { width: 0, height: 0, getContext: () => ctx } : creaOrig(tag);
+    if (secondoTocco) w2._nbScegli = true;
+    const dati = { nome: "Brodo di pesce", lotto: "026-05-10, BRODO", prep: "05/10/2026", abb: "05/10/2026", scad: "17/10/2026",
+      allergeni: ["Pesce", "Sedano"], cons: "Conservare a -18°C. Decongelato: +2°C, max 24 ore", dec: true };
+    let esito;
+    try { esito = await w2.EtichettaNiimbot.stampa(w2, dati, { via: "ble", copie: 1, base: "http://x", stato() {} }); }
+    catch (e) { esito = { errore: e.message }; }
+    ok(esito && esito.modello === "B1_PRO" && compito.calls.join(",") === "init,page 1,pgfin,fin,end" && registro[registro.length - 1] === "disconnect",
+      titolo + " → stampa e poi molla la stampante: " + JSON.stringify(esito) + " " + compito.calls.join(","));
+  }
+  await provaModulo("modulo vero, iPhone (scelta subito)", { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)" });
+  await provaModulo("modulo vero, iPhone, secondo tocco", { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", secondoTocco: true });
+  await provaModulo("modulo vero, PC/Android (getDevices muto, poi scelta)", {});
+
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);
 })();
