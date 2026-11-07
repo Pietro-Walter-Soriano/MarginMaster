@@ -193,6 +193,10 @@ var EtichettaNiimbot = (function() {
     var usb = via === "usb";
     c = NB.instantiateClient(usb ? "serial" : "bluetooth");
     win._nbClient = c;
+    /* conteggio dei pacchetti che arrivano dalla stampante: serve a dire, se il modello non risulta, se la
+       stampante ha risposto o no */
+    win._nbRx = 0; win._nbDisc = 0;
+    try { c.on("packetreceived", function() { win._nbRx++; }); c.on("disconnect", function() { win._nbDisc++; }); } catch (e) {}
     if (!win._nbChiudi) {
       win._nbChiudi = true;
       win.addEventListener("pagehide", function() { try { win._nbClient && win._nbClient.disconnect(); } catch (e) {} });
@@ -320,11 +324,22 @@ var EtichettaNiimbot = (function() {
       return collega(win, NB, opz.via, opz.nome || NOME_STAMPANTE, stato);
     }).then(function(c) {
       client = c;
-      var meta = client.getModelMetadata && client.getModelMetadata();
-      var tipo = client.getPrintTaskType && client.getPrintTaskType();
+      function leggi() {
+        return { meta: client.getModelMetadata && client.getModelMetadata(), tipo: client.getPrintTaskType && client.getPrintTaskType() };
+      }
+      var m0 = leggi();
+      /* modello non letto alla connessione: un secondo tentativo, se la stampante e' ancora li' */
+      var ripr = (!m0.meta || !m0.tipo) && client.isConnected && client.isConnected() && client.fetchPrinterInfo
+        ? (stato("Leggo il modello della stampante…"), conTempo(client.fetchPrinterInfo(), 8000, "lettura del modello").catch(function() {}))
+        : Promise.resolve();
+      return ripr.then(function() { return leggi(); });
+    }).then(function(m1) {
+      var meta = m1.meta, tipo = m1.tipo;
       if (!meta || !tipo) {
         var info = client.getPrinterInfo ? client.getPrinterInfo() : {};
-        throw new Error("modello di stampante non riconosciuto (id " + (info && info.modelId) + ", protocollo " + (info && info.protocolVersion) + ")");
+        throw new Error("modello di stampante non riconosciuto (id " + (info && info.modelId) + ", protocollo " + (info && info.protocolVersion)
+          + "; collegata: " + (client.isConnected && client.isConnected() ? "si" : "NO, si e' scollegata") + ", risposte ricevute: " + (win._nbRx | 0)
+          + ", scollegamenti: " + (win._nbDisc | 0) + ")");
       }
       var cv = win.document.createElement("canvas");
       cv.width = ET_PX.w; cv.height = ET_PX.h;
