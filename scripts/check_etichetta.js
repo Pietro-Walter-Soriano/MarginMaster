@@ -96,7 +96,7 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
     supportato: () => true,
     stampa: (win, dati, opz) => { chiamate.push({ dati, opz }); return Promise.resolve({ modello: "B1_PRO", copie: +opz.copie }); },
   };
-  const { fd: fd3 } = await apri(1), d3 = fd3.document;
+  const { fd: fd3, finta: finta3 } = await apri(1), d3 = fd3.document;
   ok(d3.getElementById("b-niimbot") && txt(d3.getElementById("b-niimbot")) === "Stampa" && !d3.getElementById("b-stampa")
     && d3.getElementById("in-via").value === "ble",
     "con Bluetooth/USB: un solo pulsante «Stampa», e il collegamento di partenza è il Bluetooth");
@@ -120,6 +120,13 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   d3.getElementById("b-niimbot").click();
   await new Promise(f => setTimeout(f, 50));
   ok(/Stampa non riuscita: Network Error/.test(txt(d3.getElementById("st-niimbot"))), "errore detto in chiaro");
+  /* Bluetooth spento: avviso «Attivare Bluetooth», nessun «Stampa non riuscita» */
+  const avvisi = []; finta3.alert = m => avvisi.push(m);
+  w.EtichettaNiimbot.stampa = () => Promise.reject(Object.assign(new Error("Attivare Bluetooth"), { bluetoothSpento: true }));
+  d3.getElementById("b-niimbot").click();
+  await new Promise(f => setTimeout(f, 50));
+  ok(avvisi.length === 1 && avvisi[0] === "Attivare Bluetooth" && txt(d3.getElementById("st-niimbot")) === "Attivare Bluetooth" && !d3.getElementById("b-niimbot").disabled,
+    "Bluetooth spento: avviso «Attivare Bluetooth» e pulsante di nuovo attivo");
   w.EtichettaNiimbot.supportato = () => false;
   const { fd: fd4 } = await apri(2);
   ok(!fd4.document.getElementById("b-niimbot") && /Stampa etichetta/.test(txt(fd4.document.getElementById("b-stampa"))),

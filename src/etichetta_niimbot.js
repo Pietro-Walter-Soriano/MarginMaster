@@ -200,12 +200,19 @@ var EtichettaNiimbot = (function() {
     }
     /* Bluetooth, sempre la stessa stampante: prima quella gia' abbinata a questo browser (nessuna
        finestra), altrimenti la finestra di scelta con SOLO lei in elenco (un clic su «Associa»). */
-    var giaAbbinata = nav.bluetooth && nav.bluetooth.getDevices
-      ? nav.bluetooth.getDevices().then(function(l) { return (l || []).filter(function(x) { return x.name === nome; })[0]; }).catch(function() {})
-      : Promise.resolve();
-    return giaAbbinata.then(function(dev) {
+    function spento() { var e = new Error("Attivare Bluetooth"); e.bluetoothSpento = true; return e; }
+    /* Bluetooth spento (o PC senza scheda): getAvailability() dice false. Se il browser non lo sa dire, si prova lo stesso. */
+    var acceso = nav.bluetooth && nav.bluetooth.getAvailability
+      ? nav.bluetooth.getAvailability().catch(function() { return true; }) : Promise.resolve(true);
+    return acceso.then(function(ok) {
+      if (!ok) throw spento();
+      return nav.bluetooth && nav.bluetooth.getDevices
+        ? nav.bluetooth.getDevices().then(function(l) { return (l || []).filter(function(x) { return x.name === nome; })[0]; }).catch(function() {})
+        : undefined;
+    }).then(function(dev) {
       if (dev) return dev;
-      return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() });
+      return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
+        .catch(function(e) { throw /adapter/i.test(String(e && e.message)) ? spento() : e; });
     }).then(function(dev) { return c.connect({ authorizedDevice: dev }); }).then(function() { return c; });
   }
 

@@ -2113,6 +2113,8 @@ function scriviEtichetta(win, sc) {
         dire("Stampata su " + r.modello + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + ".");
       }).catch(function(e) {
         var m = String((e && e.message) || e);
+        /* Bluetooth spento: avviso a parte, la stampa non parte */
+        if (e && e.bluetoothSpento) { dire("Attivare Bluetooth", true); try { win.alert("Attivare Bluetooth"); } catch (x) {} return; }
         /* chiudere la finestra di scelta della stampante non e' un guasto */
         dire(/cancel|chosen|no device|NotFound|abort/i.test(m) ? "Nessuna stampante scelta." : "Stampa non riuscita: " + m + ".", !/cancel|chosen|no device|NotFound|abort/i.test(m));
       }).then(function() { bN.disabled = false; });
