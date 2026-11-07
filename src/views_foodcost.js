@@ -922,6 +922,8 @@ function salva() {
 }
 
 /* ================================================================== VISTA */
+/* LA SINCRONIA (D-224): le distinte salvate da un altro computer compaiono nell'elenco. carica() non tocca la distinta aperta e non salvata. */
+window.MEDUZA_FOODCOST = { rileggi: () => { if (el("fc-root")) carica(true); } };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; };
 V.foodcost = function () {

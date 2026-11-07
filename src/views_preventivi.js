@@ -897,6 +897,7 @@ function eliminaRichiesta(id) {
 /* ------------------------------------------- dalla scheda di un articolo (Articoli, D-102) */
 /* «+ Preventivo» nella scheda: mette l'articolo nella lista senza lasciare Articoli. */
 window.MEDUZA_PREVENTIVI = {
+  rileggi: () => { if (el("pv-root") || document.querySelector("#s-preventivi .card")) carica(true); },
   puo: () => PUO,
   ha: x => inLista(chiaveArt(x)),
   /* true = aggiunto, false = c'era gia' o la lista e' piena */

@@ -1377,6 +1377,15 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .rp-arr-r{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:5px 4px;border-bottom:1px solid var(--line);font-size:14px}
 .rp-arr-ok{color:var(--ok);font-weight:700}
 .rp-arr-r .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* L'AVVISO DELLA SINCRONIA (D-224): piccolo, in basso a destra, non ruba il fuoco e sparisce da solo */
+.sy-avviso{position:fixed;right:16px;bottom:16px;z-index:9300;display:flex;align-items:center;gap:10px;max-width:min(360px,calc(100vw - 32px));padding:9px 14px;
+  background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:var(--r);box-shadow:0 10px 28px -10px rgba(0,0,0,.6);
+  font-size:13.5px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .25s,transform .25s}
+.sy-avviso.on{opacity:1;transform:none;pointer-events:auto}
+.sy-pt{flex:none;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.sy-t{display:flex;flex-direction:column;min-width:0}.sy-t small{color:var(--tx3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sy-b{flex:none;font:inherit;font-size:13px;padding:3px 10px;border:1px solid var(--acc);border-radius:6px;background:none;color:var(--acc);cursor:pointer}
+@media(prefers-reduced-motion:reduce){.sy-avviso{transition:none}}
 .or-info{margin:8px 0 10px;padding:10px 14px;border:1px solid var(--acc);border-radius:8px;background:var(--panel2);font-size:13.5px;line-height:1.5;max-width:860px}.or-info p{margin:6px 0 0}
 .or-fb{position:sticky;top:var(--mdz-barra,0px);z-index:5;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 10px;margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .or-fb-p{display:inline-flex;gap:6px;align-items:center;font:inherit;font-size:13.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--tx);cursor:pointer}

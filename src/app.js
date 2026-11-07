@@ -2348,7 +2348,30 @@ function serieMese(nMax) {
   return { ms, labels: ms.map(ymLabel), fatt, mat, cop, fissi: ms.map(() => fissiTot) };
 }
 
-window.MEDUZA = { D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, categorieElenco, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
+/* LA SINCRONIA FRA COMPUTER (D-224). Le scelte condivise (benchmark, zone, unita', pesi, classi, nomi, emoji, categorie create ed eliminate, cestino,
+   fatture e righe escluse) stanno in variabili globali scritte da boot.js. Quando un altro computer le cambia, src/sync.js le riscrive e chiama
+   QUESTA: ricostruisce tutti gli indici e le passate sulle righe, nell'ordine in cui lo fa il primo avvio, e invalida le cache dei calcoli
+   (`_biVer`). Ritorna { ricarica }: true se serve ricaricare la pagina, perche' un prodotto TOLTO dal cestino non si puo' rimettere in memoria
+   (le sue righe sono state tolte sul posto all'avvio). */
+function rileggiScelte(prima) {
+  _emoIdx = null; _nomiIdx = null; _zmIdx = null; _vociIdx = null; _umIdx = null; _pmIdx = null; _urIdx = null;
+  _cmIdx = null; _elIdx = null; _alberoC = null; _famIdx = null;
+  applicaEscluse();
+  applicaRigheEscluse();
+  applicaCreate();
+  applicaClassi();
+  applicaUnita();
+  let ricarica = false;
+  const ora = new Set((Array.isArray(window.CESTINO_DB) ? window.CESTINO_DB : []).filter(e => e && e[0] && e[1]).map(e => urChiave(e[0], e[1])));
+  for (const k of (prima && prima.cestino) || []) if (!ora.has(k)) ricarica = true;
+  escludiCestinati();
+  if (window._MEDUZA_BASE && window._MEDUZA_BASE.rileggi) window._MEDUZA_BASE.rileggi();
+  _biVer++;
+  return { ricarica };
+}
+const cestinoChiavi = () => (Array.isArray(window.CESTINO_DB) ? window.CESTINO_DB : []).filter(e => e && e[0] && e[1]).map(e => urChiave(e[0], e[1]));
+
+window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, categorieElenco, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,

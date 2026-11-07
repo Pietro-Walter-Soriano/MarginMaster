@@ -1398,26 +1398,17 @@ function cercaConfronto(idx, q, cat) {
  * stringa dell'input (normalizzata in float al momento del calcolo).
  * Oggetto a livello di modulo per la stessa ragione di AL_ATT: sopravvive ai render.
  * Inizializzato con i dati del DB se boot.js ha già fatto la fetch. */
-let AL_BASE = (function () {
-  const db = window.PREZZI_BASE_DB;
-  if (!db || typeof db !== "object") return {};
-  const o = {};
-  Object.keys(db).forEach(k => {
-    const n = db[k];
-    if (n > 0) o[k] = String(n).replace(".", ",");
-  });
-  return o;
-}());
-/* Unità salvate nel DB per ogni chiave: popolate da boot.js via PREZZI_BASE_UM. */
-let AL_BASE_UM = (function () {
-  const db = window.PREZZI_BASE_UM;
-  return (db && typeof db === "object") ? Object.assign({}, db) : {};
-}());
-/* Note/promemoria salvate nel DB per ogni chiave. */
-let AL_BASE_NOTE = (function () {
-  const db = window.PREZZI_BASE_NOTE;
-  return (db && typeof db === "object") ? Object.assign({}, db) : {};
-}());
+let AL_BASE = {}, AL_BASE_UM = {}, AL_BASE_NOTE = {};
+/* Si leggono dalle variabili che boot.js riempie (e che src/sync.js riscrive quando un altro computer cambia un benchmark, D-224). */
+function leggiBaseDaDb() {
+  const o = {}, db = window.PREZZI_BASE_DB;
+  if (db && typeof db === "object") Object.keys(db).forEach(k => { const n = db[k]; if (n > 0) o[k] = String(n).replace(".", ","); });
+  AL_BASE = o;
+  /* Unità e note salvate nel DB per ogni chiave: PREZZI_BASE_UM e PREZZI_BASE_NOTE. */
+  AL_BASE_UM = (window.PREZZI_BASE_UM && typeof window.PREZZI_BASE_UM === "object") ? Object.assign({}, window.PREZZI_BASE_UM) : {};
+  AL_BASE_NOTE = (window.PREZZI_BASE_NOTE && typeof window.PREZZI_BASE_NOTE === "object") ? Object.assign({}, window.PREZZI_BASE_NOTE) : {};
+  riallineaFornitoriBase();
+}
 
 /* UN FORNITORE, UN NOME (D-087). Nel payload ogni fornitore ha ormai un nome solo
  * (src/fornitore.js), ma benchmark e promemoria salvati prima portano nella chiave
@@ -1425,7 +1416,7 @@ let AL_BASE_NOTE = (function () {
  * Si riportano al nome del payload, confrontando lettere e cifre: vale la chiave gia' giusta se
  * c'e', altrimenti quella vecchia. Il database non si tocca: al prossimo salvataggio la chiave
  * scritta sara' quella nuova. */
-(function () {
+function riallineaFornitoriBase() {
   const chiaveF = s => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toUpperCase().replace(/[^A-Z0-9]/g, "");
   /* una normalizzazione per nome di fornitore, non due per fattura (D-116): le fatture sono migliaia,
@@ -1454,11 +1445,13 @@ let AL_BASE_NOTE = (function () {
       delete o[k];
     }
   }
-}());
+}
+leggiBaseDaDb();
 
 /* Esponi AL_BASE e la logica di salvataggio su window: views3.js (merceologia)
  * le usa per leggere/scrivere benchmark e note direttamente dalla tabella referenze. */
 window._MEDUZA_BASE = {
+  rileggi: leggiBaseDaDb,
   get:     function (k) { return AL_BASE[k] || ""; },
   /* Restituisce l'array di promemoria [{prezzo,unita,fornitore,data}, …] o [] */
   getNota: function (k) {
@@ -1502,11 +1495,12 @@ window._MEDUZA_BASE = {
       return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
     }).then(function (x) {
       if (x.ok && x.j.scritto) {
+        const gP = window.PREZZI_BASE_DB || (window.PREZZI_BASE_DB = {}), gU = window.PREZZI_BASE_UM || (window.PREZZI_BASE_UM = {}), gN = window.PREZZI_BASE_NOTE || (window.PREZZI_BASE_NOTE = {});
         Object.keys(x.j.scritto).forEach(function (k) {
           const w = x.j.scritto[k];
-          if (w.prezzo > 0) AL_BASE[k] = String(w.prezzo).replace(".", ","); else delete AL_BASE[k];
-          if (w.unita) AL_BASE_UM[k] = w.unita; else delete AL_BASE_UM[k];
-          if (w.nota) AL_BASE_NOTE[k] = w.nota; else delete AL_BASE_NOTE[k];
+          if (w.prezzo > 0) { AL_BASE[k] = String(w.prezzo).replace(".", ","); gP[k] = Number(w.prezzo); } else { delete AL_BASE[k]; delete gP[k]; }
+          if (w.unita) { AL_BASE_UM[k] = w.unita; gU[k] = w.unita; } else { delete AL_BASE_UM[k]; delete gU[k]; }
+          if (w.nota) { AL_BASE_NOTE[k] = w.nota; gN[k] = w.nota; } else { delete AL_BASE_NOTE[k]; delete gN[k]; }
         });
       }
       if (onDone) onDone(!!x.ok, x.j && x.j.errore);

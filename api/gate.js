@@ -52,6 +52,7 @@ const ROTTE = {
   prezzi_base:     () => require("./_rotte/prezzi_base.js"),
   preventivi:      () => require("./_rotte/preventivi.js"),
   reparti:         () => require("./_rotte/reparti.js"),
+  sync:            () => require("./_rotte/sync.js"),
   vendite:         () => require("./_rotte/vendite.js"),
 };
 /* /api/<nome> -> il suo handler, o una risposta JSON se non c'e' o non si carica. `logout` e `gate`

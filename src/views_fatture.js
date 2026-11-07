@@ -209,6 +209,9 @@ function filtrate(ivX) {
   });
   return out;
 }
+/* LA SINCRONIA (D-224): chi segna una fattura pagata da un altro computer, qui si vede senza ricaricare. Solo se la pagina Fatture e' in vista e
+   nessuna fattura e' in modifica (la nota che si sta scrivendo non si butta via). */
+window.MEDUZA_FATTURE = { carica: forza => { if (!el("ft-sel-f") || S.edit) return; return carica(forza); } };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.fatture = () => { S.q = ""; S.forn = ""; };
 const filtroAttivo = () => !!(S.q.trim() || S.forn.trim() || S.stato !== "tutte" || S.tipo || S.altro

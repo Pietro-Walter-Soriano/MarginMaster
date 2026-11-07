@@ -650,5 +650,5 @@ function aggancia(root) {
   });
 }
 
-window.MEDUZA_FORNITORI = { carica, _aff: righeAff, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _omaggi: omaggiDi, _chiave: chiaveForn };
+window.MEDUZA_FORNITORI = { carica: forza => (document.getElementById("fo-root") ? carica(forza) : undefined), _aff: righeAff, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _omaggi: omaggiDi, _chiave: chiaveForn };
 })();
