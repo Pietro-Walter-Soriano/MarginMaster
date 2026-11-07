@@ -2112,11 +2112,16 @@ function scriviEtichetta(win, sc, chiudi) {
     if (vAbb) vAbb.innerHTML = dataEt(inAbb.value);
     doc.getElementById("v-scad").innerHTML = dataEt(inScad.value);
     /* Il testo scende finché ci sta tutto: un allergene tagliato in fondo non si deve stampare */
+    /* si misura a grandezza vera (zoom 1): sull'iPhone lo zoom dell'anteprima falsa scrollHeight/clientHeight e
+       l'avviso usciva anche con l'etichetta a posto. 1px di tolleranza per gli arrotondamenti. */
+    var zoom0 = et.style.zoom;
+    et.style.zoom = "1";
     for (var pt = 8; pt >= 5; pt -= 0.25) {
       et.style.fontSize = pt + "pt";
-      if (et.scrollHeight <= et.clientHeight) break;
+      if (et.scrollHeight <= et.clientHeight + 1) break;
     }
-    avviso.hidden = et.scrollHeight <= et.clientHeight;
+    avviso.hidden = et.scrollHeight <= et.clientHeight + 1;
+    et.style.zoom = zoom0;
     if (!manca.hidden && inScad.value && (!ck.abb || inAbb.value)) manca.hidden = true;
   }
   inAbb.oninput = inAbb.onchange = aggiorna;

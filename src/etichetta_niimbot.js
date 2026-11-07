@@ -211,8 +211,9 @@ var EtichettaNiimbot = (function() {
     var perche = "";
     function spento() { var e = new Error("Attivare Bluetooth"); e.bluetoothSpento = true; return e; }
     /* Bluetooth spento (o PC senza scheda): getAvailability() dice false. Se il browser non lo sa dire, si prova lo stesso. */
+    stato("Controllo il Bluetooth…");
     var acceso = nav.bluetooth && nav.bluetooth.getAvailability
-      ? nav.bluetooth.getAvailability().catch(function() { return true; }) : Promise.resolve(true);
+      ? conTempo(nav.bluetooth.getAvailability(), 4000, "controllo Bluetooth").catch(function() { return true; }) : Promise.resolve(true);
     /* Chrome apre la finestra di scelta solo entro pochi secondi da un tocco. Dopo i tentativi falliti il tocco
        e' scaduto: invece di un errore incomprensibile si chiede di toccare di nuovo «Stampa», e quel secondo
        tocco va DRITTO alla scelta (win._nbScegli), senza rifare i tentativi. */
@@ -233,7 +234,8 @@ var EtichettaNiimbot = (function() {
       if (!ok) throw spento();
       if (win._nbScegli) return "scegli";
       if (!nav.bluetooth || !nav.bluetooth.getDevices) { perche = "questo Chrome non puo' ricordare la stampante (manca getDevices)"; return undefined; }
-      return nav.bluetooth.getDevices().then(function(l) {
+      stato("Cerco la stampante già abbinata…");
+      return conTempo(nav.bluetooth.getDevices(), 5000, "elenco stampanti abbinate").then(function(l) {
         l = l || [];
         var d = l.filter(function(x) { return x.name === nome; })[0];
         if (!d) perche = l.length ? "Chrome ricorda altre " + l.length + " periferiche ma non " + nome : "Chrome non ha nessuna stampante gia' abbinata a questo sito";
