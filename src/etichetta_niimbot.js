@@ -241,13 +241,17 @@ var EtichettaNiimbot = (function() {
       var ua = nav.userActivation;
       if (ua && ua.isActive === false) throw serveTocco();
       win._nbScegli = false;
-      stato("Abbinamento richiesto: " + (perche || "la stampante ricordata non risponde"));
+      stato("Scegli la stampante nella finestra del browser (" + (perche || "scelta a mano") + ")…");
       return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
         .catch(function(e) {
           if (/user gesture/i.test(String(e && e.message))) throw serveTocco();
           throw /adapter/i.test(String(e && e.message)) ? spento() : e;
         })
-        .then(function(d) { return c.connect({ authorizedDevice: d }); });
+        .then(function(d) {
+          stato("Scelta: " + (d && d.name) + ". Mi collego (max 15 s)…");
+          return conTempo(c.connect({ authorizedDevice: d }), 15000, "connessione dopo la scelta (" + (d && d.name) + ")");
+        })
+        .then(function(r) { stato("Collegata. Preparo l'etichetta…"); return r; });
     }
     return acceso.then(function(ok) {
       if (!ok) throw spento();
