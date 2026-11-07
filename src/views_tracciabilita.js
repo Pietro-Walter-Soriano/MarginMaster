@@ -1949,16 +1949,43 @@ function sommaGiorni(iso, n) {
   return p.length === 3 && !isNaN(d) ? d.toISOString().slice(0, 10) : "";
 }
 
+/* iPhone/iPad (Safari, Bluefy…): window.open() non da' una finestra su cui scrivere (Bluefy apre la pagina
+ * iniziale di Google, Safari un'altra scheda). L'etichetta si apre in un riquadro a tutto schermo DENTRO la
+ * pagina: stesso sito, quindi il Bluetooth e la stampa funzionano allo stesso modo. */
+function ePiattaformaApple() {
+  var ua = String((navigator && navigator.userAgent) || "");
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+}
+
 function stampaEtichetta(id) {
-  /* La finestra si apre subito, dentro il click: aperta dopo il fetch il browser la
-     tratta come popup non richiesto e la blocca */
-  var win = window.open("", "_blank", "width=480,height=680");
-  if (!win) { alert("Abilita i popup per stampare l'etichetta."); return; }
+  var win, chiudi, chiusa = false;
+  if (ePiattaformaApple()) {
+    var vel = document.createElement("div");
+    vel.id = "tr-vel-etichetta";
+    vel.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:#e5e7eb";
+    var fr = document.createElement("iframe");
+    fr.style.cssText = "border:0;width:100%;height:100%;display:block;background:#fff";
+    fr.setAttribute("allow", "bluetooth; serial");
+    vel.appendChild(fr);
+    document.body.appendChild(vel);
+    win = fr.contentWindow;
+    chiudi = function() {
+      chiusa = true;
+      try { win._nbClient && win._nbClient.disconnect(); } catch (e) {}
+      if (vel.parentNode) vel.parentNode.removeChild(vel);
+    };
+  } else {
+    /* La finestra si apre subito, dentro il click: aperta dopo il fetch il browser la
+       tratta come popup non richiesto e la blocca */
+    win = window.open("", "_blank", "width=480,height=680");
+    if (!win) { alert("Abilita i popup per stampare l'etichetta."); return; }
+    chiudi = function() { chiusa = true; win.close(); };
+  }
   win.document.write("<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><title>Etichetta</title></head>"
     + "<body style='font-family:Arial,Helvetica,sans-serif;padding:24px;color:#555'>Carico…</body></html>");
   win.document.close();
   apiFetch("/api/preparazione?id=" + id)
-    .then(function(d) { if (!win.closed) scriviEtichetta(win, d.scheda); })
+    .then(function(d) { if (!chiusa && !win.closed) scriviEtichetta(win, d.scheda, chiudi); })
     .catch(function(e) {
       /* l'errore si scrive nella finestra stessa: su telefono chiuderla o fare un alert nell'altra scheda
          lascia solo «Carico…» e nessuna spiegazione */
@@ -1968,11 +1995,15 @@ function stampaEtichetta(id) {
         p.style.cssText = "font-family:Arial,Helvetica,sans-serif;padding:24px;color:#b42318;font-weight:600";
         p.textContent = "Errore con l'etichetta: " + ((e && e.message) || e);
         win.document.body.appendChild(p);
-      } catch (x) { win.close(); alert("Errore caricamento scheda: " + ((e && e.message) || e)); }
+        var bc = win.document.createElement("button");
+        bc.textContent = "Chiudi"; bc.style.cssText = "margin:0 24px;font:inherit;padding:8px 16px";
+        bc.onclick = chiudi;
+        win.document.body.appendChild(bc);
+      } catch (x) { chiudi(); alert("Errore caricamento scheda: " + ((e && e.message) || e)); }
     });
 }
 
-function scriviEtichetta(win, sc) {
+function scriviEtichetta(win, sc, chiudi) {
   var ck = consDi(sc), m18 = ck.cons === "-18";
   var prep = String(sc.data_prep || "").slice(0, 10);
   var giorni = GIORNI_SCADENZA[ck.cons];
@@ -2005,6 +2036,8 @@ function scriviEtichetta(win, sc) {
     + "margin:16px auto;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:8pt;line-height:1.15}"
     /* a schermo 50×30 mm sono un francobollo: l'anteprima si ingrandisce, la stampa no */
     + "@media screen{.et{zoom:2.2}}"
+    /* telefono: 50 mm × 2,2 sono piu' larghi dello schermo */
+    + "@media screen and (max-width:430px){.et{zoom:1.7}}"
     + ".nome{font-size:1.3em;font-weight:700;line-height:1;text-transform:uppercase;overflow-wrap:anywhere}"
     + ".lotto{overflow-wrap:anywhere}"
     + ".riga{display:flex;justify-content:space-between;gap:1.5mm;white-space:nowrap;border-top:.25mm solid #000;margin-top:.5mm;padding-top:.3mm}"
@@ -2143,7 +2176,7 @@ function scriviEtichetta(win, sc) {
       }).then(function() { bN.disabled = false; });
     };
   }
-  doc.getElementById("b-chiudi").onclick = function() { win.close(); };
+  doc.getElementById("b-chiudi").onclick = function() { (chiudi || function() { win.close(); })(); };
   aggiorna();
   win.focus();
   /* senza Bluetooth (iPhone, Safari) non c'e' nessun pulsante di stampa: niente da mettere a fuoco */

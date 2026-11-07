@@ -146,6 +146,21 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   ok(allarmi.length === 0 && !/Errore con l'etichetta|Carico/.test(txt(fd4.document.body)),
     "e la pagina si scrive fino in fondo, senza errori (era un .focus() su un pulsante che non c'è): «" + txt(fd4.document.body).slice(0, 60) + "»");
 
+  /* iPhone (Safari, Bluefy): window.open non da' una finestra utilizzabile -> riquadro dentro la pagina */
+  Object.defineProperty(w.navigator, "userAgent", { value: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", configurable: true });
+  let aperture = 0; w.open = () => { aperture++; return null; };
+  V._trStato = { vistaForm: false, schede, totale: schede.length, caricando: false, errore: null, dal: "", al: "", _rngKey: "all" };
+  const rA = V.tracciabilita(); sec.innerHTML = rA.html; if (rA.after) rA.after();
+  sec.querySelector("[data-tr-etichetta='1']").click();
+  await new Promise(f => setTimeout(f, 300));
+  const vel = D.getElementById("tr-vel-etichetta"), fr = vel && vel.querySelector("iframe");
+  const dI = fr && fr.contentDocument;
+  ok(aperture === 0 && vel && dI && /Brodo di pesce/i.test(txt(dI.getElementById("et"))),
+    "iPhone: nessun window.open, l'etichetta si apre in un riquadro nella stessa pagina");
+  ok(dI && !/Carico|Errore con l'etichetta/.test(txt(dI.body)) && dI.getElementById("senza-bt"), "iPhone: la pagina si scrive fino in fondo (messaggio «Chrome o Edge» se non c'è il Bluetooth)");
+  dI.getElementById("b-chiudi").click();
+  ok(!D.getElementById("tr-vel-etichetta"), "Chiudi toglie il riquadro e si torna alla pagina");
+
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);
 })();
