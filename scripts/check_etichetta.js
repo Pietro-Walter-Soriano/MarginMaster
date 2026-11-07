@@ -139,8 +139,9 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
     "Bluetooth spento: avviso «Attivare Bluetooth» e pulsante di nuovo attivo");
   w.EtichettaNiimbot.supportato = () => false;
   const { fd: fd4 } = await apri(2);
-  ok(!fd4.document.getElementById("b-niimbot") && /Stampa etichetta/.test(txt(fd4.document.getElementById("b-stampa"))),
-    "browser senza Bluetooth/USB (Safari, iPad): resta solo la stampa di sistema, come prima");
+  ok(!fd4.document.getElementById("b-niimbot") && !fd4.document.getElementById("b-stampa")
+    && /non può stampare sull'etichettatrice.*Chrome o Edge/.test(txt(fd4.document.getElementById("senza-bt"))),
+    "browser senza Bluetooth/USB (Safari, iPhone, iPad): nessun pulsante, un messaggio che dice di usare Chrome o Edge");
 
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);

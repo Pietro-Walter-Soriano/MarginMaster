@@ -1969,7 +1969,11 @@ function scriviEtichetta(win, sc) {
   var W = ETICHETTA_MM.w, H = ETICHETTA_MM.h;
   /* Chiave sconosciuta stampata com'è: un allergene non si scarta mai in silenzio */
   var allergeni = (sc.allergeni || []).map(function(k) { return ALLERG_MAP[k] ? ALLERG_MAP[k].lab : k; });
-  var niimbotOk = typeof EtichettaNiimbot !== "undefined" && EtichettaNiimbot.supportato(win);
+  var haModulo = typeof EtichettaNiimbot !== "undefined";
+  var niimbotOk = haModulo && EtichettaNiimbot.supportato(win);
+  /* Il modulo c'e' ma il browser non ha Bluetooth ne' USB (Safari, iPhone, iPad, Firefox): niente pulsante che
+     porterebbe alla stampa di sistema, dove la B1 Pro non compare. Si dice cosa fare. */
+  var senzaBt = haModulo && !niimbotOk;
   var doc = win.document;
   doc.open();
   doc.write("<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'>"
@@ -2016,12 +2020,14 @@ function scriviEtichetta(win, sc) {
     + "' min='" + esc(prep) + "'></label>"
     + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
     /* Stampa diretta sulla NIIMBOT (D-226): senza PDF e senza l'app. Solo dove il browser sa fare
-       Bluetooth o USB; altrove (Safari, iPad) resta la stampa di sistema, l'unica possibile li'. */
+       Bluetooth o USB; altrove (Safari, iPhone, iPad) un messaggio dice di usare Chrome o Edge: la stampa di sistema non vede la B1 Pro. */
     + (niimbotOk
         ? "<label>Collegamento<select id='in-via'><option value='ble'>Bluetooth</option><option value='usb'>Cavo USB</option></select></label>"
           + "<label>Copie<input type='number' id='in-copie' min='1' max='50' value='1' style='width:56px'></label>"
           + "<button id='b-niimbot' class='primario'>Stampa</button>"
-        : "<button id='b-stampa' class='primario'>Stampa etichetta</button>")
+        : senzaBt
+          ? "<div class='avviso' id='senza-bt'>Questo dispositivo non può stampare sull'etichettatrice. Apri il gestionale con Chrome o Edge da PC o Android.</div>"
+          : "<button id='b-stampa' class='primario'>Stampa etichetta</button>")
     + "<button id='b-chiudi'>Chiudi</button>"
     + "<div class='nota' id='st-niimbot' hidden></div>"
     + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
