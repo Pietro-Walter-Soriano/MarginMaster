@@ -138,10 +138,13 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   ok(avvisi.length === 1 && avvisi[0] === "Attivare Bluetooth" && txt(d3.getElementById("st-niimbot")) === "Attivare Bluetooth" && !d3.getElementById("b-niimbot").disabled,
     "Bluetooth spento: avviso «Attivare Bluetooth» e pulsante di nuovo attivo");
   w.EtichettaNiimbot.supportato = () => false;
+  const allarmi = []; w.alert = m => allarmi.push(m);
   const { fd: fd4 } = await apri(2);
   ok(!fd4.document.getElementById("b-niimbot") && !fd4.document.getElementById("b-stampa")
     && /non può stampare sull'etichettatrice.*Chrome o Edge/.test(txt(fd4.document.getElementById("senza-bt"))),
     "browser senza Bluetooth/USB (Safari, iPhone, iPad): nessun pulsante, un messaggio che dice di usare Chrome o Edge");
+  ok(allarmi.length === 0 && !/Errore con l'etichetta|Carico/.test(txt(fd4.document.body)),
+    "e la pagina si scrive fino in fondo, senza errori (era un .focus() su un pulsante che non c'è): «" + txt(fd4.document.body).slice(0, 60) + "»");
 
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);

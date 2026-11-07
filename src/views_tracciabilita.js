@@ -1959,7 +1959,17 @@ function stampaEtichetta(id) {
   win.document.close();
   apiFetch("/api/preparazione?id=" + id)
     .then(function(d) { if (!win.closed) scriviEtichetta(win, d.scheda); })
-    .catch(function(e) { win.close(); alert("Errore caricamento scheda: " + e.message); });
+    .catch(function(e) {
+      /* l'errore si scrive nella finestra stessa: su telefono chiuderla o fare un alert nell'altra scheda
+         lascia solo «Carico…» e nessuna spiegazione */
+      try {
+        win.document.body.innerHTML = "";
+        var p = win.document.createElement("p");
+        p.style.cssText = "font-family:Arial,Helvetica,sans-serif;padding:24px;color:#b42318;font-weight:600";
+        p.textContent = "Errore con l'etichetta: " + ((e && e.message) || e);
+        win.document.body.appendChild(p);
+      } catch (x) { win.close(); alert("Errore caricamento scheda: " + ((e && e.message) || e)); }
+    });
 }
 
 function scriviEtichetta(win, sc) {
@@ -2136,7 +2146,9 @@ function scriviEtichetta(win, sc) {
   doc.getElementById("b-chiudi").onclick = function() { win.close(); };
   aggiorna();
   win.focus();
-  (doc.getElementById("b-niimbot") || doc.getElementById("b-stampa")).focus();
+  /* senza Bluetooth (iPhone, Safari) non c'e' nessun pulsante di stampa: niente da mettere a fuoco */
+  var fuoco = doc.getElementById("b-niimbot") || doc.getElementById("b-stampa");
+  if (fuoco) fuoco.focus();
 }
 
 })();
