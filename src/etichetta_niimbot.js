@@ -245,12 +245,12 @@ var EtichettaNiimbot = (function() {
       if (!ok) throw spento();
       if (!nav.bluetooth || !nav.bluetooth.getDevices) { perche = "questo Chrome non puo' ricordare la stampante (manca getDevices)"; return undefined; }
       stato("Cerco la stampante già abbinata…");
-      return conTempo(nav.bluetooth.getDevices(), 5000, "elenco stampanti abbinate").then(function(l) {
+      return conTempo(nav.bluetooth.getDevices(), 1500, "elenco stampanti abbinate").then(function(l) {
         l = l || [];
         var d = l.filter(function(x) { return x.name === nome; })[0];
         if (!d) perche = l.length ? "Chrome ricorda altre " + l.length + " periferiche ma non " + nome : "Chrome non ha nessuna stampante gia' abbinata a questo sito";
         return d;
-      }).catch(function(e) { perche = "getDevices non riesce (" + (e && e.name) + ")"; });
+      }).catch(function(e) { perche = "getDevices non riesce (" + String((e && e.message) || (e && e.name) || e).slice(0, 70) + ")"; });
     }).then(function(dev) {
       if (!dev || dev === "scegli") return scegli();
       /* Stampante gia' abbinata: ci si collega senza finestra. Subito dopo una stampa la B1 Pro impiega
