@@ -169,10 +169,11 @@ module.exports = async function reparti(req, res) {
         lista = l.rows.map(x => [x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita)]);
 
         const c = await p.query(
-          `SELECT to_char(c.data, 'YYYY-MM-DD') AS d, r.fornitore, r.descrizione, r.reparto_id, r.quantita, c.ordine_id
+          `SELECT to_char(c.data, 'YYYY-MM-DD') AS d, r.fornitore, r.descrizione, r.reparto_id, r.quantita, c.ordine_id, r.unita, o.anno, o.numero
              FROM consegna_riga r JOIN consegna c ON c.tenant_id = r.tenant_id AND c.id = r.consegna_id
+             JOIN ordine o ON o.tenant_id = c.tenant_id AND o.id = c.ordine_id
             WHERE r.tenant_id = $1 AND c.data >= current_date - 800 ORDER BY c.data`, [tenant]);
-        consegne = c.rows.map(x => [x.d, x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita), Number(x.ordine_id)]);
+        consegne = c.rows.map(x => [x.d, x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita), Number(x.ordine_id), x.unita || "", x.numero == null ? null : Number(x.numero), x.anno == null ? null : Number(x.anno)]);
         const o = await p.query(
           `SELECT to_char(o.creato AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS d, o.fornitore, r.descrizione, r.reparto_id, r.quantita, o.id
              FROM ordine_riga r JOIN ordine o ON o.tenant_id = r.tenant_id AND o.id = r.ordine_id

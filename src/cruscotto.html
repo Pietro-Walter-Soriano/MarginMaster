@@ -1362,6 +1362,21 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .or-arc-f{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:8px 0}.or-arc-f input[type=search]{flex:1 1 260px;min-width:0}.or-arc-p{display:flex;gap:10px;align-items:center;justify-content:center;margin:10px 0}.or-arc-o{margin-top:8px}
 .or-ib{font:inherit;font-size:15px;line-height:1;padding:1px 6px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--tx2);cursor:pointer;vertical-align:baseline}
 .or-ib:hover,.or-ib.on{color:var(--acc);border-color:var(--acc)}
+/* ORDINI DA FARE / INVIATI (07/11): le due viste in un solo selettore, e i dettagli dell'ordine inviato tenuti chiusi sotto la sua riga di spunte */
+.or-vista{display:inline-flex;margin:0 0 14px;max-width:100%}
+.or-vista button{display:inline-flex;gap:8px;align-items:center}
+.or-vn{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:var(--panel2);color:var(--tx);font-size:12px;font-weight:700;line-height:20px;text-align:center}
+.or-vista button.on .or-vn{background:rgba(0,0,0,.25);color:inherit}
+.or-ord-in{margin:2px 0 6px;padding:6px 0 2px;border-bottom:1px solid var(--line)}
+.or-ord-in>summary{cursor:pointer;font-size:13.5px}
+/* la merce arrivata dentro un centro */
+.rp-arr{margin:10px 0 2px;border-top:1px solid var(--line);padding-top:8px}
+.rp-arr>summary{cursor:pointer}
+.rp-arr-g{margin:8px 0 4px}
+.rp-arr-d{font-size:12px;color:var(--tx3);text-transform:uppercase;letter-spacing:.4px;padding:2px 4px}
+.rp-arr-r{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:5px 4px;border-bottom:1px solid var(--line);font-size:14px}
+.rp-arr-ok{color:var(--ok);font-weight:700}
+.rp-arr-r .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .or-info{margin:8px 0 10px;padding:10px 14px;border:1px solid var(--acc);border-radius:8px;background:var(--panel2);font-size:13.5px;line-height:1.5;max-width:860px}.or-info p{margin:6px 0 0}
 .or-fb{position:sticky;top:var(--mdz-barra,0px);z-index:5;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 10px;margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .or-fb-p{display:inline-flex;gap:6px;align-items:center;font:inherit;font-size:13.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--tx);cursor:pointer}

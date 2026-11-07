@@ -98,11 +98,11 @@ function carica(forza) {
 /* I flussi (consegne e ordini) per prodotto: Map(chiave del prodotto → [{d, rep, q, oid}]), gia' in ordine di data. */
 function indiceFlusso(righe) {
   const m = new Map();
-  for (const [d, f, desc, rep, q, oid] of righe || []) {
+  for (const [d, f, desc, rep, q, oid, um, num, anno] of righe || []) {
     const k = M.urChiave(desc, f);
     let a = m.get(k);
     if (!a) m.set(k, a = []);
-    a.push({ d, rep, q, oid });
+    a.push({ d, rep, q, oid, f, desc, um: um || "", num: num == null ? null : num, anno: anno == null ? null : anno });
   }
   return m;
 }
@@ -574,7 +574,39 @@ function cardReparto(C, d, r) {
     + "<div class='rp-rh rp-r5'><span>Voce</span><span class='num'>Speso</span><span class='num'>Budget</span><span class='num'>Usato</span><span></span></div>"
     + tot
     + (cats.length ? cats.map(([c, cn]) => ramo(d, r, cn, "categoria", [c], 0, b.v)).join("")
-      : "<div class='sd' style='margin:8px 2px'>Nessuna spesa assegnata a questo centro nel periodo.</div>") + "</details>";
+      : "<div class='sd' style='margin:8px 2px'>Nessuna spesa assegnata a questo centro nel periodo.</div>")
+    + arrivatoHtml(C, d, r) + "</details>";
+}
+/* LA MERCE ARRIVATA IN QUESTO CENTRO (Walter, 07/11: «cliccando nel centro vedere li' dentro quali sono gli ordini arrivati»). Le consegne registrate
+   (spunta «arrivato» in Ordini) con la quantita' di QUESTO centro, nel periodo della barra in alto: per giorno, con l'ordine e il fornitore. Minimale:
+   chiusa di partenza, una riga per prodotto. Cio' che e' stato ordinato e non e' ancora arrivato non c'e': sta in Ordini inviati. */
+function arrivatoDi(d, r, w) {
+  const per = new Map();
+  for (const [k, arr] of d.cons) for (const x of arr) {
+    if (x.rep !== r.id || x.d < w.from || x.d > w.to) continue;
+    const g = per.get(x.d) || per.set(x.d, new Map()).get(x.d);
+    const kk = x.oid + "|" + k;
+    const y = g.get(kk) || g.set(kk, { desc: x.desc, f: x.f, um: x.um, q: 0, oid: x.oid, num: x.num, anno: x.anno }).get(kk);
+    y.q += x.q;
+  }
+  return [...per.entries()].sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
+}
+function arrivatoHtml(C, d, r) {
+  const k = "arr:" + r.id, giorni = arrivatoDi(d, r, C.w);
+  const nProd = giorni.reduce((t, g) => t + g[1].size, 0), nOrd = new Set(giorni.flatMap(g => [...g[1].values()].map(y => y.oid))).size;
+  const aperto = S.ui.aperte.has(k);
+  return "<details class='rp-arr' data-rp-k='" + k + "'" + (aperto ? " open" : "") + "><summary><b>📦 Merce arrivata</b> <span class='fl'>"
+    + (nProd ? nProd + (nProd === 1 ? " prodotto" : " prodotti") + " da " + nOrd + (nOrd === 1 ? " ordine" : " ordini") + " nel periodo" : "nessuna nel periodo") + "</span></summary>"
+    + "<div data-rp-arrc>" + (aperto ? arrivatoCorpo(giorni) : "") + "</div></details>";
+}
+/* il corpo si disegna quando il riquadro e' aperto e si riempie QUI DENTRO (come la previsione): la pagina non si ridisegna all'apertura */
+function arrivatoCorpo(giorni) {
+  return (giorni.length
+      ? giorni.map(([g, m]) => "<div class='rp-arr-g'><div class='rp-arr-d'>" + esc(M.dIT(g)) + "</div>"
+        + [...m.values()].sort((a, b) => a.desc.localeCompare(b.desc, "it")).map(y => "<div class='rp-arr-r'><span class='rp-arr-ok' aria-hidden='true'>✓</span><span class='rp-arr-n'><b>"
+          + esc(y.desc) + "</b> <span class='fl'>" + esc(y.f) + (y.num != null ? " · ordine n. " + y.num + "/" + y.anno : "") + "</span></span><span class='num'>" + itn(M.r2(y.q))
+          + (y.um ? " " + esc(String(y.um).toLowerCase()) : "") + "</span></div>").join("") + "</div>").join("")
+      : "<div class='sd' style='margin:6px 2px'>Nessuna merce registrata come arrivata per questo centro nel periodo scelto. Si segna in <b>Ordini e consegne → Ordini inviati</b>.</div>");
 }
 function ramo(d, r, cn, liv, path, prof, totBud) {
   const voce = path.join(SEP), nome = path[path.length - 1];
@@ -733,6 +765,10 @@ function aggancia(root) {
     if (e.target.open) S.ui.aperte.add(k); else S.ui.aperte.delete(k);
     /* la previsione si riempie dentro il suo blocco, MAI ridisegnando la pagina: un ridisegno ricrea il <details> gia' aperto e
        fa ripartire questo stesso evento (il ciclo che bloccava i clic successivi) */
+    if (/^arr:/.test(k) && e.target.open && S.srv.dati && S.calc) {
+      const c = e.target.querySelector("[data-rp-arrc]"), r = S.srv.dati.perId.get(Number(k.slice(4)));
+      if (c && r && !c.firstChild) c.innerHTML = arrivatoCorpo(arrivatoDi(S.srv.dati, r, S.calc.w));
+    }
     if (k === "previsione" && e.target.open && S.srv.dati && S.calc) {
       const c = e.target.querySelector("[data-rp-pvc]");
       if (c && !c.firstChild) {
@@ -898,10 +934,12 @@ function agganciaArticolo(K, x, riga) {
     if (!d) h = R.errore ? "<div class='sm'>⚠ I centri non si sono caricati: " + esc(R.errore) + "</div>" : "<div class='sm'>Carico i centri…</div>";
     else if (!d.schema_ok) h = "<div class='sm'>Non ancora disponibile: manca lo schema delle tabelle sul database (lo applica il server).</div>";
     else {
-      const I = infoArticolo(riga, d);
-      if (!model) model = nuovoModello(quoteDaRegola((I.manuale || I.regola || { q: [] }).q));
+      const I = infoArticolo(riga, d), laLista = d.lista.get(chiaveRiga(riga)) || null;
+      /* IL CENTRO SI IMPOSTA DA SOLO DALLA LISTA DELLA SPESA (Walter, 07/11): se il prodotto e' nella lista, le percentuali partono da quelle delle quantita' scritte li'
+         (la stessa divisione che i numeri dei centri gia' usano), non da una vecchia scelta a mano o da una regola. Resta modificabile e salvabile come prima. */
+      if (!model) model = nuovoModello(quoteDaRegola((laLista || (I.manuale || I.regola || { q: [] }).q)));
       const righe = [];
-      righe.push("<b>Lista della spesa:</b> " + (d.lista.get(chiaveRiga(riga)) ? testoQuote(d.lista.get(chiaveRiga(riga)), d) + " <span class='fl'>(automatica, vale finché il prodotto è nella lista)</span>" : "<span class='fl'>il prodotto non è nella lista</span>"));
+      righe.push("<b>Lista della spesa:</b> " + (laLista ? testoQuote(laLista, d) + " <span class='fl'>(compilata da sola nei campi qui sotto; vale finché il prodotto è nella lista)</span>" : "<span class='fl'>il prodotto non è nella lista</span>"));
       righe.push("<b>Scelta a mano:</b> " + (I.manuale ? testoQuote(I.manuale.q, d) : "nessuna"));
       righe.push("<b>Regola di categoria:</b> " + (I.regola ? esc(I.regola.v) + " → " + testoQuote(I.regola.q, d) : "nessuna"));
       righe.push("<b>Abitudine appresa:</b> " + (I.ap ? testoQuote(I.ap.quote, d) + " <span class='fl'>(su " + I.ap.n + " consegne)</span>"
