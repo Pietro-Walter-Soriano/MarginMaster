@@ -177,6 +177,14 @@ var EtichettaNiimbot = (function() {
     });
   }
 
+  /* Un passo che non risponde non deve lasciare «Collegamento…» per sempre: dopo `ms` si ferma e dice QUALE passo era. */
+  function conTempo(pr, ms, passo) {
+    return new Promise(function(ok, ko) {
+      var t = setTimeout(function() { ko(new Error("nessuna risposta in " + Math.round(ms / 1000) + " s al passo: " + passo)); }, ms);
+      Promise.resolve(pr).then(function(v) { clearTimeout(t); ok(v); }, function(e) { clearTimeout(t); ko(e); });
+    });
+  }
+
   /* Il collegamento vale per UNA stampa: stampa() lo molla alla fine (vedi rilascia). Se la finestra
      si chiude nel mezzo, lo molla pagehide. */
   function collega(win, NB, via, nome, stato) {
@@ -266,7 +274,8 @@ var EtichettaNiimbot = (function() {
         stato("Collegamento a " + nome + (tentativo ? " (tentativo " + (tentativo + 1) + ")" : "") + "…");
         return vistaInAria().then(function(esito) {
           esitoAria = esito;
-          return c.connect({ authorizedDevice: dev });
+          stato("Collegamento a " + nome + ": annuncio — " + esito + "; connessione…");
+          return conTempo(c.connect({ authorizedDevice: dev }), 15000, "connessione alla stampante");
         }).catch(function(e) {
           if (++tentativo < 3) return new Promise(function(f) { setTimeout(f, 1200); }).then(prova);
           perche = "la stampante ricordata non risponde (" + esitoAria + "; " + String((e && e.message) || e).slice(0, 60) + ")";
@@ -307,11 +316,11 @@ var EtichettaNiimbot = (function() {
         totalPages: copie, statusPollIntervalMs: 100, statusTimeoutMs: 8000,
         pageColor: NB.PageColorType.SingleColor, density: dens
       });
-      stato("Stampa in corso (" + meta.model + ", " + tipo + ", intensità " + dens + ")…");
-      return task.printInit()
-        .then(function() { return task.printPage(img, copie); })
-        .then(function() { return task.waitForPageFinished(); })
-        .then(function() { return task.waitForFinished(); })
+      stato("Collegata (" + meta.model + ", " + tipo + "). Invio l'etichetta…");
+      return conTempo(task.printInit(), 10000, "avvio stampa")
+        .then(function() { stato("Invio dell'immagine…"); return conTempo(task.printPage(img, copie), 30000, "invio dell'immagine"); })
+        .then(function() { stato("Attendo la stampante…"); return conTempo(task.waitForPageFinished(), 20000, "pagina stampata"); })
+        .then(function() { return conTempo(task.waitForFinished(), 20000, "fine stampa"); })
         .then(function() { return task.printEnd(); }, function(e) {
           return Promise.resolve().then(function() { return task.printEnd(); }).catch(function() {}).then(function() { throw e; });
         })
