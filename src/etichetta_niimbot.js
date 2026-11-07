@@ -237,11 +237,39 @@ var EtichettaNiimbot = (function() {
          qualche secondo a rimettersi in ascolto («no longer in range»): si riprova un paio di volte, e
          se non risponde si chiede un nuovo tocco. */
       var tentativo = 0;
+      /* Una periferica ricordata (getDevices) NON si collega finche' Chrome non l'ha vista annunciarsi:
+         su Android e' la causa tipica di «no longer in range». Si ascolta l'annuncio (watchAdvertisements)
+         e si collega appena arriva; se non arriva entro 6 s si prova lo stesso. */
+      function vistaInAria() {
+        if (!dev.watchAdvertisements) return Promise.resolve("senza watchAdvertisements");
+        return new Promise(function(fine) {
+          var ac = typeof win.AbortController === "function" ? new win.AbortController() : null;
+          var finito = false;
+          function chiudi(esito) {
+            if (finito) return; finito = true;
+            clearTimeout(t);
+            try { dev.removeEventListener("advertisementreceived", visto); } catch (e) {}
+            try { ac && ac.abort(); } catch (e) {}
+            fine(esito);
+          }
+          function visto() { chiudi("annuncio ricevuto"); }
+          var t = setTimeout(function() { chiudi("nessun annuncio in 6 s"); }, 6000);
+          dev.addEventListener("advertisementreceived", visto);
+          try {
+            var pr = dev.watchAdvertisements(ac ? { signal: ac.signal } : undefined);
+            if (pr && pr.catch) pr.catch(function(e) { chiudi("watchAdvertisements: " + (e && e.name)); });
+          } catch (e) { chiudi("watchAdvertisements: " + (e && e.name)); }
+        });
+      }
+      var esitoAria = "";
       function prova() {
         stato("Collegamento a " + nome + (tentativo ? " (tentativo " + (tentativo + 1) + ")" : "") + "…");
-        return c.connect({ authorizedDevice: dev }).catch(function(e) {
+        return vistaInAria().then(function(esito) {
+          esitoAria = esito;
+          return c.connect({ authorizedDevice: dev });
+        }).catch(function(e) {
           if (++tentativo < 3) return new Promise(function(f) { setTimeout(f, 1200); }).then(prova);
-          perche = "la stampante ricordata non risponde (" + String((e && e.message) || e).slice(0, 60) + ")";
+          perche = "la stampante ricordata non risponde (" + esitoAria + "; " + String((e && e.message) || e).slice(0, 60) + ")";
           return scegli();
         });
       }
