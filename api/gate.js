@@ -355,6 +355,22 @@ module.exports = async function gate(req, res) {
     return res.end(corpo);
   }
 
+  /* ---- libreria di stampa NIIMBOT (D-226) ----
+   * niimbluelib (MIT) e' codice di terzi, non dati: ma vale la regola di app.js, niente nella web root
+   * pubblica. Sta in private/ e si serve qui, DOPO il controllo del cookie. Nome con la versione dentro:
+   * un aggiornamento e' un file nuovo, non una cache da invalidare. */
+  if (url === "/niimbluelib-0.49.1.min.js") {
+    let js;
+    try { js = fs.readFileSync(path.join(PRIV, "niimbluelib-0.49.1.min.js")); }
+    catch { res.statusCode = 404; res.setHeader("Content-Type", "text/plain; charset=utf-8"); return res.end("libreria di stampa assente nel deploy"); }
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("Content-Length", String(js.length));
+    if (req.method === "HEAD") return res.end();
+    return res.end(js);
+  }
+
   /* ---- autenticato: si serve il cruscotto ---- */
   let html;
   try { html = fs.readFileSync(HTML, "utf8"); }

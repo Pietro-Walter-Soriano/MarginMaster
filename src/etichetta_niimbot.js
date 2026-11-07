@@ -1,0 +1,249 @@
+/* MEDUZA · stampa diretta dell'etichetta sulla NIIMBOT B1 Pro (D-226).
+ *
+ * Il browser parla con la stampante da solo (Web Bluetooth o Web Serial/USB): niente PDF, niente
+ * app NIIMBOT. Il protocollo e' della libreria open source niimbluelib (MIT), copiata in
+ * private/niimbluelib-0.49.1.min.js, servita dal gate solo dopo il login (api/gate.js): nessun dato esce
+ * dal computer, va tutto dal browser alla stampante.
+ *
+ *   EtichettaNiimbot.supportato(win)          il browser sa fare Bluetooth o USB?
+ *   EtichettaNiimbot.disegna(ctx, dati, W, H) disegna l'etichetta (testo che si rimpicciolisce finche'
+ *                                             ci sta tutto); {ok:false} se non ci sta nemmeno al minimo
+ *   EtichettaNiimbot.stampa(win, dati, opz)   collega, disegna su canvas, stampa; Promise
+ *
+ * `dati` = { nome, lotto, prep, abb (stringa o null), scad, allergeni[], cons, dec (bool) }, tutto gia'
+ * formattato: qui si disegna soltanto.
+ *
+ * Formato: rotolo 50×30 mm, testina B1 Pro 567 px a 300 dpi (≈11,8 px/mm). Il canvas e' largo 560 (multiplo
+ * di 8, 47 mm) e alto 354 (30 mm): la larghezza dell'etichetta sta sulla testina, la stampa esce in orizzontale.
+ * Se il rotolo cambia, si toccano ET_PX e ETICHETTA_MM in views_tracciabilita.js insieme. */
+var EtichettaNiimbot = (function() {
+  "use strict";
+  var ET_PX = { w: 560, h: 354 };
+  var LIB = "/niimbluelib-0.49.1.min.js";
+  var FONT = "Arial, Helvetica, sans-serif";
+  var PAD_X = 12, PAD_Y = 10, FILO = 3;
+
+  function font(ctx, u, k, b) { ctx.font = (b ? "bold " : "") + Math.round(u * k) + "px " + FONT; }
+
+  /* Spezza i pezzi di testo in righe larghe al massimo maxW: per parole, e una parola piu' larga della
+     riga (un lotto senza spazi) si spezza a caratteri. Ritorna [{parti:[{t,b}], w}]. */
+  function righe(ctx, segs, u, k, maxW) {
+    var out = [{ parti: [], w: 0 }];
+    function riga() { return out[out.length - 1]; }
+    function metti(t, b, w) {
+      var r = riga();
+      var ult = r.parti[r.parti.length - 1];
+      if (ult && ult.b === b) ult.t += t; else r.parti.push({ t: t, b: b });
+      r.w += w;
+    }
+    function nuova() { out.push({ parti: [], w: 0 }); }
+    segs.forEach(function(s) {
+      font(ctx, u, k, s.b);
+      var tok = String(s.t).match(/\S+\s*|\s+/g) || [];
+      tok.forEach(function(t) {
+        var nudo = t.replace(/\s+$/, "");
+        var w = ctx.measureText(t).width, wn = ctx.measureText(nudo).width;
+        if (riga().w > 0 && riga().w + wn > maxW) nuova();
+        if (riga().w === 0 && /^\s+$/.test(t)) return;
+        if (wn <= maxW - riga().w) { metti(t, s.b, w); return; }
+        /* parola piu' larga della riga: a caratteri */
+        for (var i = 0; i < t.length; i++) {
+          var c = t.charAt(i), wc = ctx.measureText(c).width;
+          if (riga().w > 0 && riga().w + wc > maxW) nuova();
+          metti(c, s.b, wc);
+        }
+      });
+    });
+    out.forEach(function(r) {
+      var ult = r.parti[r.parti.length - 1];
+      if (ult) { var t = ult.t.replace(/\s+$/, ""); if (t !== ult.t) { font(ctx, u, k, ult.b); r.w -= ctx.measureText(ult.t).width - ctx.measureText(t).width; ult.t = t; } }
+    });
+    return out;
+  }
+
+  /* Una passata di impaginazione con corpo base `u` px. disegna=false: misura soltanto.
+     Ritorna { ok, hAlto, hBasso } — l'altezza del blocco in alto e di quello ancorato al fondo. */
+  function passata(ctx, d, u, W, H, disegna, yFondo) {
+    var maxW = W - 2 * PAD_X, ok = true;
+    function filo(y) { if (disegna) ctx.fillRect(PAD_X, y, maxW, FILO); return y + FILO; }
+    function testo(y, segs, k, lh) {
+      var rr = righe(ctx, segs, u, k, maxW);
+      rr.forEach(function(r) {
+        if (r.w > maxW + 0.5) ok = false;
+        if (disegna) {
+          var x = PAD_X;
+          ctx.textBaseline = "top";
+          r.parti.forEach(function(p) { font(ctx, u, k, p.b); ctx.fillText(p.t, x, y); x += ctx.measureText(p.t).width; });
+        }
+        y += Math.round(u * k * lh);
+      });
+      return y;
+    }
+    /* due testi sulla stessa riga: uno a sinistra, uno a destra */
+    function coppia(y, sx, dx, k) {
+      var wS = 0, wD = 0;
+      sx.forEach(function(p) { font(ctx, u, k, p.b); wS += ctx.measureText(p.t).width; });
+      dx.forEach(function(p) { font(ctx, u, k, p.b); wD += ctx.measureText(p.t).width; });
+      if (wS + wD + u * 0.6 > maxW) ok = false;
+      if (disegna) {
+        ctx.textBaseline = "top";
+        var x = PAD_X;
+        sx.forEach(function(p) { font(ctx, u, k, p.b); ctx.fillText(p.t, x, y); x += ctx.measureText(p.t).width; });
+        x = PAD_X + maxW - wD;
+        dx.forEach(function(p) { font(ctx, u, k, p.b); ctx.fillText(p.t, x, y); x += ctx.measureText(p.t).width; });
+      }
+      return y + Math.round(u * k * 1.12);
+    }
+    var gap = Math.max(2, Math.round(u * 0.08));
+
+    /* blocco in alto */
+    var y = PAD_Y;
+    y = testo(y, [{ t: String(d.nome || "").toUpperCase(), b: true }], 1.3, 1.05);
+    y = testo(y, [{ t: "Lotto: " }, { t: d.lotto || "", b: true }], 1, 1.12);
+    y += gap; y = filo(y) + gap;
+    y = coppia(y, [{ t: "Prep. " }, { t: d.prep || "", b: true }],
+      d.abb ? [{ t: "Abb. " }, { t: d.abb, b: true }] : [], 1);
+    y += gap; y = filo(y) + gap;
+    y = coppia(y, [{ t: "SCADENZA", b: true }], [{ t: d.scad || "", b: true }], 1.2);
+    y += gap; y = filo(y) + gap;
+    var all = (d.allergeni || []).length ? String(d.allergeni.join(", ")).toUpperCase() : "";
+    y = testo(y, [{ t: "Allergeni: " }, all ? { t: all, b: true } : { t: "nessuno dichiarato" }], 1, 1.12);
+    var hAlto = y - PAD_Y;
+
+    /* blocco ancorato al fondo: conservazione e, a -18, la riga del decongelamento */
+    var yb = disegna ? yFondo : 0;
+    yb += gap; yb = filo(yb) + gap;
+    yb = testo(yb, [{ t: d.cons || "", b: true }], 1, 1.12);
+    if (d.dec) {
+      var yd = yb + gap, hd = Math.round(u * 1.3);
+      font(ctx, u, 1, false);
+      var wt = ctx.measureText("Decongelato il ").width;
+      if (wt + u * 4 > maxW) ok = false;
+      if (disegna) {
+        ctx.textBaseline = "top";
+        ctx.fillText("Decongelato il", PAD_X, yd + hd - Math.round(u * 1.05));
+        ctx.fillRect(PAD_X + wt, yd + hd - 2, maxW - wt, 2);
+      }
+      yb = yd + hd;
+    }
+    return { ok: ok, hAlto: hAlto, hBasso: yb - (disegna ? yFondo : 0) };
+  }
+
+  /* Disegna l'etichetta su un contesto 2D gia' bianco. Ritorna { ok, u } */
+  function disegna(ctx, d, W, H) {
+    W = W || ET_PX.w; H = H || ET_PX.h;
+    var u = 32, p;
+    for (; u >= 16; u--) {
+      p = passata(ctx, d, u, W, H, false, 0);
+      if (p.ok && PAD_Y + p.hAlto + p.hBasso <= H - PAD_Y) break;
+    }
+    p = passata(ctx, d, u, W, H, false, 0);
+    var entra = p.ok && PAD_Y + p.hAlto + p.hBasso <= H - PAD_Y;
+    ctx.fillStyle = "#000";
+    passata(ctx, d, u, W, H, true, H - PAD_Y - p.hBasso);
+    return { ok: entra, u: u };
+  }
+
+  /* Il codificatore della libreria tratta ogni pixel non bianco come nero: il testo antialias
+     (grigi) uscirebbe impastato. Si riduce a bianco/nero puro prima di mandarlo. */
+  function soglia(ctx, W, H) {
+    var im = ctx.getImageData(0, 0, W, H), px = im.data;
+    for (var i = 0; i < px.length; i += 4) {
+      var lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      var v = lum < 170 ? 0 : 255;
+      px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0);
+  }
+
+  function supportato(win) {
+    var n = win && win.navigator;
+    return !!(n && (n.bluetooth || n.serial) && win.isSecureContext !== false);
+  }
+
+  /* La libreria si carica DENTRO la finestra dell'etichetta: Web Bluetooth/Serial vogliono il click
+     (l'attivazione) nella stessa finestra che chiama requestDevice/requestPort. */
+  function carica(win, base) {
+    return new Promise(function(ok, ko) {
+      if (win.niimbluelib) return ok(win.niimbluelib);
+      var s = win.document.createElement("script");
+      /* la finestra e' about:blank (location.origin = "null"): l'indirizzo del sito lo da' chi l'ha aperta */
+      s.src = (base || win.location.origin) + LIB;
+      s.onload = function() { win.niimbluelib ? ok(win.niimbluelib) : ko(new Error("libreria di stampa non valida")); };
+      s.onerror = function() { ko(new Error("libreria di stampa non raggiungibile (" + LIB + ")")); };
+      win.document.head.appendChild(s);
+    });
+  }
+
+  /* Riusa lo stesso collegamento finche' la finestra e' aperta: la stampante resta agganciata e
+     i click successivi non rifanno la ricerca. Chiusa la finestra, si molla la stampante. */
+  function collega(win, NB, via, stato) {
+    var c = win._nbClient;
+    if (c && c.isConnected && c.isConnected()) return Promise.resolve(c);
+    var usb = via === "usb";
+    c = NB.instantiateClient(usb ? "serial" : "bluetooth");
+    win._nbClient = c;
+    if (!win._nbChiudi) {
+      win._nbChiudi = true;
+      win.addEventListener("pagehide", function() { try { win._nbClient && win._nbClient.disconnect(); } catch (e) {} });
+    }
+    stato(usb ? "Collegamento USB: scegli la stampante nella finestra del browser…" : "Collegamento Bluetooth: scegli la stampante nella finestra del browser…");
+    /* prima la stampante gia' autorizzata (nessuna finestra di scelta), poi la scelta a mano */
+    var prima = usb
+      ? (win.navigator.serial && win.navigator.serial.getPorts ? win.navigator.serial.getPorts().then(function(p) { return p[0] ? { authorizedPort: p[0] } : undefined; }) : Promise.resolve())
+      : (win.navigator.bluetooth && win.navigator.bluetooth.getDevices ? win.navigator.bluetooth.getDevices().then(function(l) {
+          var b = (l || []).filter(function(x) { return /^(B1|B21|D1|NIIMBOT)/i.test(x.name || ""); })[0];
+          return b ? { authorizedDevice: b } : undefined;
+        }).catch(function() {}) : Promise.resolve());
+    return prima.catch(function() {}).then(function(opz) {
+      return c.connect(opz).catch(function(e) {
+        if (!opz) throw e;
+        return c.connect();
+      });
+    }).then(function() { return c; });
+  }
+
+  function stampa(win, dati, opz) {
+    opz = opz || {};
+    var stato = opz.stato || function() {};
+    var copie = Math.max(1, Math.min(50, Math.round(opz.copie) || 1));
+    var NB, client;
+    return carica(win, opz.base).then(function(lib) {
+      NB = lib;
+      return collega(win, NB, opz.via, stato);
+    }).then(function(c) {
+      client = c;
+      var meta = client.getModelMetadata && client.getModelMetadata();
+      var tipo = client.getPrintTaskType && client.getPrintTaskType();
+      if (!meta || !tipo) {
+        var info = client.getPrinterInfo ? client.getPrinterInfo() : {};
+        throw new Error("modello di stampante non riconosciuto (id " + (info && info.modelId) + ", protocollo " + (info && info.protocolVersion) + ")");
+      }
+      var cv = win.document.createElement("canvas");
+      cv.width = ET_PX.w; cv.height = ET_PX.h;
+      var ctx = cv.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      var r = disegna(ctx, dati, cv.width, cv.height);
+      /* un allergene tagliato in fondo non si stampa mai */
+      if (!r.ok) throw new Error("il testo non entra nell'etichetta nemmeno al carattere minimo: accorcia il nome o il lotto");
+      soglia(ctx, cv.width, cv.height);
+      var dens = Math.max(meta.densityMin, Math.min(meta.densityMax, Math.round(opz.densita) || meta.densityDefault));
+      var img = NB.ImageEncoder.encodeCanvas(cv, NB.PageColorType.SingleColor, meta.printDirection);
+      var task = client.protocol.newPrintTask(tipo, {
+        totalPages: copie, statusPollIntervalMs: 100, statusTimeoutMs: 8000,
+        pageColor: NB.PageColorType.SingleColor, density: dens
+      });
+      stato("Stampa in corso (" + meta.model + ", " + tipo + ", intensità " + dens + ")…");
+      return task.printInit()
+        .then(function() { return task.printPage(img, copie); })
+        .then(function() { return task.waitForPageFinished(); })
+        .then(function() { return task.waitForFinished(); })
+        .then(function() { return task.printEnd(); }, function(e) {
+          return Promise.resolve().then(function() { return task.printEnd(); }).catch(function() {}).then(function() { throw e; });
+        })
+        .then(function() { return { modello: meta.model, copie: copie }; });
+    });
+  }
+
+  return { ET_PX: ET_PX, disegna: disegna, soglia: soglia, stampa: stampa, supportato: supportato, carica: carica };
+})();

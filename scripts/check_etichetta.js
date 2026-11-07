@@ -88,6 +88,42 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   ok(!d2.getElementById("in-dec") && !d2.getElementById("dec") && !/decongel/i.test(txt(d2.getElementById("et"))),
     "+2: nessun campo e nessuna riga di decongelamento");
 
+  /* D-226: stampa diretta sulla NIIMBOT. Qui il modulo e' finto (JSDOM non ha canvas ne' Bluetooth):
+     si prova che il pulsante compare solo dove il browser sa fare Bluetooth/USB, che i dati arrivano
+     al modulo gia' formattati, e che senza date la stampante non viene toccata. */
+  const chiamate = [];
+  w.EtichettaNiimbot = {
+    supportato: () => true,
+    stampa: (win, dati, opz) => { chiamate.push({ dati, opz }); return Promise.resolve({ modello: "B1_PRO", copie: +opz.copie }); },
+  };
+  const { fd: fd3 } = await apri(1), d3 = fd3.document;
+  ok(d3.getElementById("b-niimbot") && d3.getElementById("b-stampa") && /sistema/i.test(txt(d3.getElementById("b-stampa"))),
+    "con Bluetooth/USB: «Stampa su NIIMBOT» e, accanto, la stampa di sistema come ripiego");
+  const vs3 = d3.getElementById("v-scad");
+  vs3.dispatchEvent(new fd3.MouseEvent("click", { bubbles: true }));
+  const e3 = vs3.querySelector("input.ed-inp"); e3.value = ""; tasto(fd3, e3, "Enter");
+  d3.getElementById("b-niimbot").click();
+  ok(chiamate.length === 0 && /Manca la data di scadenza/.test(txt(d3.getElementById("manca"))), "senza scadenza la NIIMBOT non parte");
+  vs3.dispatchEvent(new fd3.MouseEvent("click", { bubbles: true }));
+  const e3b = vs3.querySelector("input.ed-inp"); e3b.value = "2026-10-17"; tasto(fd3, e3b, "Enter");
+  d3.getElementById("in-copie").value = "3"; d3.getElementById("in-via").value = "ble";
+  d3.getElementById("b-niimbot").click();
+  await new Promise(f => setTimeout(f, 50));
+  const c0 = chiamate[0];
+  ok(c0 && c0.dati.nome === "Brodo di pesce" && c0.dati.scad === "17/10/2026" && c0.dati.abb === "05/10/2026" && c0.dati.dec === true
+    && /-18/.test(c0.dati.cons) && c0.opz.via === "ble" && +c0.opz.copie === 3,
+    "i dati arrivano al modulo già formattati (date gg/mm/aaaa, -18 con decongelamento, 3 copie, Bluetooth)");
+  ok(/Stampata su B1_PRO \(3 copie\)/.test(txt(d3.getElementById("st-niimbot"))) && !d3.getElementById("b-niimbot").disabled,
+    "esito mostrato e pulsante di nuovo attivo: «" + txt(d3.getElementById("st-niimbot")) + "»");
+  w.EtichettaNiimbot.stampa = () => Promise.reject(new Error("Network Error"));
+  d3.getElementById("b-niimbot").click();
+  await new Promise(f => setTimeout(f, 50));
+  ok(/Stampa non riuscita: Network Error.*Stampa di sistema/.test(txt(d3.getElementById("st-niimbot"))), "errore detto in chiaro, con il ripiego");
+  w.EtichettaNiimbot.supportato = () => false;
+  const { fd: fd4 } = await apri(2);
+  ok(!fd4.document.getElementById("b-niimbot") && /Stampa etichetta/.test(txt(fd4.document.getElementById("b-stampa"))),
+    "browser senza Bluetooth/USB (Safari, iPad): resta solo la stampa di sistema, come prima");
+
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);
 })();

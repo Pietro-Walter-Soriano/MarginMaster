@@ -1969,6 +1969,7 @@ function scriviEtichetta(win, sc) {
   var W = ETICHETTA_MM.w, H = ETICHETTA_MM.h;
   /* Chiave sconosciuta stampata com'è: un allergene non si scarta mai in silenzio */
   var allergeni = (sc.allergeni || []).map(function(k) { return ALLERG_MAP[k] ? ALLERG_MAP[k].lab : k; });
+  var niimbotOk = typeof EtichettaNiimbot !== "undefined" && EtichettaNiimbot.supportato(win);
   var doc = win.document;
   doc.open();
   doc.write("<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'>"
@@ -1980,7 +1981,7 @@ function scriviEtichetta(win, sc) {
     + "body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#e5e7eb}"
     + ".barra{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:12px 14px;background:#fff;border-bottom:1px solid #d1d5db;font-size:13px}"
     + ".barra label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#555}"
-    + ".barra input{font:inherit;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:4px;color:#000}"
+    + ".barra input,.barra select{font:inherit;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:4px;color:#000;background:#fff}"
     + ".barra button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer}"
     + ".barra .primario{background:#111;border-color:#111;color:#fff;font-weight:600}"
     + ".nota{flex-basis:100%;font-size:11px;color:#666}"
@@ -2014,8 +2015,16 @@ function scriviEtichetta(win, sc) {
     + "<label" + (ck.abb ? "" : " hidden") + ">Data abbattimento<input type='date' id='in-abb' value='" + (ck.abb ? esc(prep) : "")
     + "' min='" + esc(prep) + "'></label>"
     + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
-    + "<button id='b-stampa' class='primario'>Stampa etichetta</button>"
+    /* Stampa diretta sulla NIIMBOT (D-226): senza PDF e senza l'app. Solo dove il browser sa fare
+       Bluetooth o USB; altrove resta la stampa di sistema, che e' anche il ripiego se la NIIMBOT non risponde. */
+    + (niimbotOk
+        ? "<label>Collegamento<select id='in-via'><option value='usb'>Cavo USB</option><option value='ble'>Bluetooth</option></select></label>"
+          + "<label>Copie<input type='number' id='in-copie' min='1' max='50' value='1' style='width:56px'></label>"
+          + "<button id='b-niimbot' class='primario'>Stampa su NIIMBOT</button>"
+          + "<button id='b-stampa'>Stampa di sistema</button>"
+        : "<button id='b-stampa' class='primario'>Stampa etichetta</button>")
     + "<button id='b-chiudi'>Chiudi</button>"
+    + "<div class='nota' id='st-niimbot' hidden></div>"
     + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
     + (m18 ? " (conservazione a -18°C)" : ck.cons === "amb" ? " (temperatura ambiente: verifica la data)" : "")
     + ". Clic su una data dell'etichetta, o qui sopra, per correggerla prima di stampare."
@@ -2072,14 +2081,45 @@ function scriviEtichetta(win, sc) {
     editaInLinea(doc, el, inp.type, inp.value, function(v) { inp.value = v; aggiorna(); });
   };
   /* Abbattimento e scadenza non si scrivono a penna: senza (l'abbattimento se c'e') non si stampa */
-  doc.getElementById("b-stampa").onclick = function() {
+  function pronta() {
     var vuote = [];
     if (ck.abb && !inAbb.value) vuote.push("la data di abbattimento");
     if (!inScad.value) vuote.push("la data di scadenza");
     manca.hidden = !vuote.length;
-    if (vuote.length) { manca.textContent = "Manca " + vuote.join(" e ") + ": clic sull'etichetta per scriverla, poi Stampa."; return; }
-    win.print();
-  };
+    if (vuote.length) { manca.textContent = "Manca " + vuote.join(" e ") + ": clic sull'etichetta per scriverla, poi Stampa."; return false; }
+    return true;
+  }
+  doc.getElementById("b-stampa").onclick = function() { if (pronta()) win.print(); };
+
+  /* Stampa diretta sulla NIIMBOT: stessi dati dell'anteprima, disegnati su canvas dal modulo */
+  var bN = doc.getElementById("b-niimbot");
+  if (bN) {
+    var stN = doc.getElementById("st-niimbot"), via = doc.getElementById("in-via");
+    function dire(t, errore) { stN.hidden = !t; stN.textContent = t || ""; stN.style.color = errore ? "#b42318" : "#666"; stN.style.fontWeight = errore ? "600" : "400"; }
+    try { var v0 = window.localStorage.getItem("tr_niimbot_via"); if (v0 === "usb" || v0 === "ble") via.value = v0; } catch (e) {}
+    bN.onclick = function() {
+      if (!pronta()) return;
+      var dati = {
+        nome: sc.nome, lotto: sc.lotto_interno || "", prep: fData(prep),
+        abb: ck.abb ? fData(inAbb.value) : null, scad: fData(inScad.value),
+        allergeni: allergeni,
+        cons: m18 ? "Conservare a -18°C. Decongelato: +2°C, max 24 ore"
+          : ck.cons === "amb" ? "Conservare a temperatura ambiente" : "Conservare a +2°C",
+        dec: m18
+      };
+      try { window.localStorage.setItem("tr_niimbot_via", via.value); } catch (e) {}
+      bN.disabled = true; dire("Preparo la stampa…");
+      EtichettaNiimbot.stampa(win, dati, {
+        via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire
+      }).then(function(r) {
+        dire("Stampata su " + r.modello + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + ".");
+      }).catch(function(e) {
+        var m = String((e && e.message) || e);
+        /* chiudere la finestra di scelta della stampante non e' un guasto */
+        dire(/cancel|chosen|no device|NotFound|abort/i.test(m) ? "Nessuna stampante scelta." : "Stampa non riuscita: " + m + ". Puoi usare «Stampa di sistema».", !/cancel|chosen|no device|NotFound|abort/i.test(m));
+      }).then(function() { bN.disabled = false; });
+    };
+  }
   doc.getElementById("b-chiudi").onclick = function() { win.close(); };
   aggiorna();
   win.focus();
