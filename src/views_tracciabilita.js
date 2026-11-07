@@ -2148,6 +2148,9 @@ function scriviEtichetta(win, sc, chiudi) {
   /* Stampa diretta sulla NIIMBOT: stessi dati dell'anteprima, disegnati su canvas dal modulo */
   var bN = doc.getElementById("b-niimbot");
   if (bN) {
+    /* La libreria si scarica ORA, all'apertura: se partisse al tocco il download consumerebbe il tempo
+       in cui il browser concede la finestra di scelta della stampante (su iPhone circa 1 s). */
+    try { EtichettaNiimbot.carica(win, window.location.origin).catch(function() {}); } catch (e) {}
     var stN = doc.getElementById("st-niimbot"), via = doc.getElementById("in-via");
     function dire(t, errore) { stN.hidden = !t; stN.textContent = t || ""; stN.style.color = errore ? "#b42318" : "#666"; stN.style.fontWeight = errore ? "600" : "400"; }
     bN.onclick = function() {

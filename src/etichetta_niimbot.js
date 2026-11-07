@@ -215,6 +215,14 @@ var EtichettaNiimbot = (function() {
        Chrome/Bluefy la concedono solo per pochi secondi dopo un tocco: ogni controllo fatto prima (Bluetooth
        acceso, stampanti abbinate) puo' consumarli e si ricadrebbe per sempre nello stesso messaggio. */
     if (win._nbScegli) { perche = win._nbMotivo || "scelta a mano"; return scegli(); }
+    /* iPhone/iPad (Bluefy, Safari): misurato che getDevices() non risponde mai, e WebKit concede il tocco per
+       ~1 s: ogni controllo prima di requestDevice lo consuma. Qui si apre SUBITO la scelta della stampante
+       (con un solo tocco su «Associa»); Bluetooth spento = errore «adapter» di requestDevice, gia' gestito. */
+    var uaStr = String((nav && nav.userAgent) || "");
+    if (/iPhone|iPad|iPod/.test(uaStr) || (/Macintosh/.test(uaStr) && (nav.maxTouchPoints || 0) > 1)) {
+      perche = "iPhone/iPad: il browser non ricorda la stampante, va scelta a ogni stampa";
+      return scegli();
+    }
     stato("Controllo il Bluetooth…");
     var acceso = nav.bluetooth && nav.bluetooth.getAvailability
       ? conTempo(nav.bluetooth.getAvailability(), 4000, "controllo Bluetooth").catch(function() { return true; }) : Promise.resolve(true);
