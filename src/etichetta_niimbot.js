@@ -211,13 +211,24 @@ var EtichettaNiimbot = (function() {
     var perche = "";
     function spento() { var e = new Error("Attivare Bluetooth"); e.bluetoothSpento = true; return e; }
     /* Bluetooth spento (o PC senza scheda): getAvailability() dice false. Se il browser non lo sa dire, si prova lo stesso. */
+    /* SECONDO TOCCO dopo «La stampante non risponde»: la finestra di scelta va aperta SUBITO, dentro il tocco.
+       Chrome/Bluefy la concedono solo per pochi secondi dopo un tocco: ogni controllo fatto prima (Bluetooth
+       acceso, stampanti abbinate) puo' consumarli e si ricadrebbe per sempre nello stesso messaggio. */
+    if (win._nbScegli) { perche = win._nbMotivo || "scelta a mano"; return scegli(); }
     stato("Controllo il Bluetooth…");
     var acceso = nav.bluetooth && nav.bluetooth.getAvailability
       ? conTempo(nav.bluetooth.getAvailability(), 4000, "controllo Bluetooth").catch(function() { return true; }) : Promise.resolve(true);
     /* Chrome apre la finestra di scelta solo entro pochi secondi da un tocco. Dopo i tentativi falliti il tocco
        e' scaduto: invece di un errore incomprensibile si chiede di toccare di nuovo «Stampa», e quel secondo
        tocco va DRITTO alla scelta (win._nbScegli), senza rifare i tentativi. */
-    function serveTocco() { var e = new Error("Stampante non raggiunta: tocca ancora Stampa per sceglierla"); e.serveTocco = true; win._nbScegli = true; return e; }
+    function serveTocco() {
+      var e = new Error("Stampante non raggiunta: tocca ancora Stampa per sceglierla");
+      e.serveTocco = true; win._nbScegli = true;
+      /* il motivo dei tentativi falliti si ricorda: al tocco dopo non si rifanno, ma va detto lo stesso */
+      if (perche) win._nbMotivo = perche;
+      e.motivo = win._nbMotivo || "";
+      return e;
+    }
     function scegli() {
       var ua = nav.userActivation;
       if (ua && ua.isActive === false) throw serveTocco();
@@ -232,7 +243,6 @@ var EtichettaNiimbot = (function() {
     }
     return acceso.then(function(ok) {
       if (!ok) throw spento();
-      if (win._nbScegli) return "scegli";
       if (!nav.bluetooth || !nav.bluetooth.getDevices) { perche = "questo Chrome non puo' ricordare la stampante (manca getDevices)"; return undefined; }
       stato("Cerco la stampante già abbinata…");
       return conTempo(nav.bluetooth.getDevices(), 5000, "elenco stampanti abbinate").then(function(l) {
