@@ -200,17 +200,23 @@ var EtichettaNiimbot = (function() {
     }
     /* Bluetooth, sempre la stessa stampante: prima quella gia' abbinata a questo browser (nessuna
        finestra), altrimenti la finestra di scelta con SOLO lei in elenco (un clic su «Associa»). */
+    var perche = "";
     function spento() { var e = new Error("Attivare Bluetooth"); e.bluetoothSpento = true; return e; }
     /* Bluetooth spento (o PC senza scheda): getAvailability() dice false. Se il browser non lo sa dire, si prova lo stesso. */
     var acceso = nav.bluetooth && nav.bluetooth.getAvailability
       ? nav.bluetooth.getAvailability().catch(function() { return true; }) : Promise.resolve(true);
     return acceso.then(function(ok) {
       if (!ok) throw spento();
-      return nav.bluetooth && nav.bluetooth.getDevices
-        ? nav.bluetooth.getDevices().then(function(l) { return (l || []).filter(function(x) { return x.name === nome; })[0]; }).catch(function() {})
-        : undefined;
+      if (!nav.bluetooth || !nav.bluetooth.getDevices) { perche = "questo Chrome non puo' ricordare la stampante (manca getDevices)"; return undefined; }
+      return nav.bluetooth.getDevices().then(function(l) {
+        l = l || [];
+        var d = l.filter(function(x) { return x.name === nome; })[0];
+        if (!d) perche = l.length ? "Chrome ricorda altre " + l.length + " periferiche ma non " + nome : "Chrome non ha nessuna stampante gia' abbinata a questo sito";
+        return d;
+      }).catch(function(e) { perche = "getDevices non riesce (" + (e && e.name) + ")"; });
     }).then(function(dev) {
       if (dev) return dev;
+      stato("Abbinamento richiesto: " + perche);
       return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
         .catch(function(e) { throw /adapter/i.test(String(e && e.message)) ? spento() : e; });
     }).then(function(dev) { return c.connect({ authorizedDevice: dev }); }).then(function() { return c; });
