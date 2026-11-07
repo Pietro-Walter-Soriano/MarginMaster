@@ -177,8 +177,8 @@ var EtichettaNiimbot = (function() {
     });
   }
 
-  /* Riusa lo stesso collegamento finche' la finestra e' aperta: la stampante resta agganciata e
-     i click successivi non rifanno la ricerca. Chiusa la finestra, si molla la stampante. */
+  /* Il collegamento vale per UNA stampa: stampa() lo molla alla fine (vedi rilascia). Se la finestra
+     si chiude nel mezzo, lo molla pagehide. */
   function collega(win, NB, via, nome, stato) {
     var c = win._nbClient;
     if (c && c.isConnected && c.isConnected()) return Promise.resolve(c);
@@ -215,11 +215,27 @@ var EtichettaNiimbot = (function() {
         return d;
       }).catch(function(e) { perche = "getDevices non riesce (" + (e && e.name) + ")"; });
     }).then(function(dev) {
-      if (dev) return dev;
-      stato("Abbinamento richiesto: " + perche);
-      return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
-        .catch(function(e) { throw /adapter/i.test(String(e && e.message)) ? spento() : e; });
-    }).then(function(dev) { return c.connect({ authorizedDevice: dev }); }).then(function() { return c; });
+      function scegli() {
+        stato("Abbinamento richiesto: " + (perche || "la stampante ricordata non risponde"));
+        return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
+          .catch(function(e) { throw /adapter/i.test(String(e && e.message)) ? spento() : e; })
+          .then(function(d) { return c.connect({ authorizedDevice: d }); });
+      }
+      if (!dev) return scegli();
+      /* Stampante gia' abbinata: ci si collega senza finestra. Subito dopo una stampa la B1 Pro impiega
+         qualche secondo a rimettersi in ascolto («no longer in range»): si riprova un paio di volte, poi
+         si ricade sulla scelta a mano, che la cerca davvero. */
+      var tentativo = 0;
+      function prova() {
+        stato("Collegamento a " + nome + (tentativo ? " (tentativo " + (tentativo + 1) + ")" : "") + "…");
+        return c.connect({ authorizedDevice: dev }).catch(function(e) {
+          if (++tentativo < 3) return new Promise(function(f) { setTimeout(f, 1200); }).then(prova);
+          perche = "la stampante ricordata non risponde (" + String((e && e.message) || e).slice(0, 60) + ")";
+          return scegli();
+        });
+      }
+      return prova();
+    }).then(function() { return c; });
   }
 
   function stampa(win, dati, opz) {
@@ -261,7 +277,18 @@ var EtichettaNiimbot = (function() {
           return Promise.resolve().then(function() { return task.printEnd(); }).catch(function() {}).then(function() { throw e; });
         })
         .then(function() { return { modello: meta.model, copie: copie }; });
-    });
+    }).then(function(r) { return rilascia(win).then(function() { return r; }); },
+            function(e) { return rilascia(win).then(function() { throw e; }); });
+  }
+
+  /* La B1 Pro parla con un dispositivo alla volta e, agganciata, smette di annunciarsi: tenerla aperta
+     dopo la stampa la nasconde al telefono («Bluetooth device is no longer in range»). Si molla sempre,
+     a stampa finita o fallita; la prossima stampa si ricollega da sola, senza finestre. */
+  function rilascia(win) {
+    var c = win._nbClient;
+    win._nbClient = null;
+    if (!c) return Promise.resolve();
+    try { return Promise.resolve(c.disconnect()).catch(function() {}); } catch (e) { return Promise.resolve(); }
   }
 
   return { ET_PX: ET_PX, disegna: disegna, soglia: soglia, stampa: stampa, supportato: supportato, carica: carica };

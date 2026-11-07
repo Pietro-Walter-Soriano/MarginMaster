@@ -120,6 +120,11 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   d3.getElementById("b-niimbot").click();
   await new Promise(f => setTimeout(f, 50));
   ok(/Stampa non riuscita: Network Error/.test(txt(d3.getElementById("st-niimbot"))), "errore detto in chiaro");
+  w.EtichettaNiimbot.stampa = () => Promise.reject(new Error("Bluetooth Device is no longer in range."));
+  d3.getElementById("b-niimbot").click();
+  await new Promise(f => setTimeout(f, 50));
+  ok(/La stampante non si vede.*altro dispositivo/.test(txt(d3.getElementById("st-niimbot"))) && !d3.getElementById("b-niimbot").disabled,
+    "«no longer in range»: messaggio in italiano che dice di scollegare l'altro dispositivo");
   /* Bluetooth spento: avviso «Attivare Bluetooth», nessun «Stampa non riuscita» */
   const avvisi = []; finta3.alert = m => avvisi.push(m);
   w.EtichettaNiimbot.stampa = () => Promise.reject(Object.assign(new Error("Attivare Bluetooth"), { bluetoothSpento: true }));

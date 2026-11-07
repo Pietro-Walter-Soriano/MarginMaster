@@ -2113,6 +2113,11 @@ function scriviEtichetta(win, sc) {
         dire("Stampata su " + r.modello + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + ".");
       }).catch(function(e) {
         var m = String((e && e.message) || e);
+        /* La stampante non si vede: quasi sempre e' agganciata a un altro dispositivo (un PC, l'app NIIMBOT) */
+        if (/no longer in range|out of range|not in range/i.test(m)) {
+          dire("La stampante non si vede: è collegata a un altro dispositivo (PC o app NIIMBOT)? Scollegala, oppure spegni e riaccendi la stampante, poi riprova.", true);
+          return;
+        }
         /* Bluetooth spento: avviso a parte, la stampa non parte */
         if (e && e.bluetoothSpento) { dire("Attivare Bluetooth", true); try { win.alert("Attivare Bluetooth"); } catch (x) {} return; }
         /* chiudere la finestra di scelta della stampante non e' un guasto */
