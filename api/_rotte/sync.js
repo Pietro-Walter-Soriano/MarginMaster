@@ -30,20 +30,36 @@ const TENUTA_MS = 2000;
 const memo = new Map();                      // locale -> { quando, esito }
 const verso = n => (n == null ? null : String(n).slice(0, 80));
 
+/* UN SOLO VIAGGIO AL DATABASE (D-225): ultima modifica del locale, ultima degli account e momento dei dati delle fatture escono dalla stessa
+   istruzione. Ogni viaggio verso Neon costa piu' del lavoro che fa; due erano il doppio di uno. Se la tabella dei payload manca (database
+   non ancora aggiornato) si ricade sulla sola lettura del registro, e il segnale delle fatture nuove semplicemente non c'e'. */
+const SQL_COMPLETA = `SELECT x.id, x.chi, x.entita, x.etichetta,
+       (SELECT max(generato) FROM payload_cache WHERE tenant_id = $1) AS g
+  FROM (
+    (SELECT id, chi, entita, etichetta FROM audit WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1)
+    UNION ALL
+    (SELECT id, chi, entita, etichetta FROM audit WHERE tenant_id = $2 ORDER BY id DESC LIMIT 1)
+  ) x ORDER BY x.id DESC LIMIT 1`;
+const SQL_SOLO_REGISTRO = `SELECT id, chi, entita, etichetta, NULL AS g FROM (
+    (SELECT id, chi, entita, etichetta FROM audit WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1)
+    UNION ALL
+    (SELECT id, chi, entita, etichetta FROM audit WHERE tenant_id = $2 ORDER BY id DESC LIMIT 1)
+  ) x ORDER BY id DESC LIMIT 1`;
 async function leggi(p, locale) {
   const t = [locale, A.tenant()];
-  const r = await p.query(
-    `SELECT id, chi, entita, etichetta FROM (
-       (SELECT id, chi, entita, etichetta FROM audit WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1)
-       UNION ALL
-       (SELECT id, chi, entita, etichetta FROM audit WHERE tenant_id = $2 ORDER BY id DESC LIMIT 1)
-     ) x ORDER BY id DESC LIMIT 1`, t);
+  let r;
+  try { r = await p.query(SQL_COMPLETA, t); }
+  catch (e) { r = await p.query(SQL_SOLO_REGISTRO, t); }
   const u = r.rows[0] || null;
   let d = null;
-  try {
-    const g = await p.query("SELECT max(generato) AS g FROM payload_cache WHERE tenant_id = $1", [locale]);
-    d = g.rows[0] && g.rows[0].g ? new Date(g.rows[0].g).toISOString() : null;
-  } catch (e) { /* senza la tabella non c'e' il segnale delle fatture nuove, il resto funziona */ }
+  if (u && u.g) d = new Date(u.g).toISOString();
+  else if (!u) {
+    /* registro vuoto: il segnale delle fatture comunque c'e' (un locale nuovo non ha ancora modifiche) */
+    try {
+      const g = await p.query("SELECT max(generato) AS g FROM payload_cache WHERE tenant_id = $1", [locale]);
+      d = g.rows[0] && g.rows[0].g ? new Date(g.rows[0].g).toISOString() : null;
+    } catch (e) { /* nessun segnale: il resto funziona */ }
+  }
   return { v: u ? Number(u.id) || 0 : 0, chi: u ? u.chi || null : null, cosa: u ? verso(u.etichetta || u.entita) : null, d };
 }
 

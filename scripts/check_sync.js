@@ -110,7 +110,19 @@ async function provaServer() {
   r = await chiama(OR, "POST", { azione: "riga-aggiungi", reparto: Number(rep), descrizione: "FARINA", fornitore: "MULINO", unita: "KG", quantita: 3 });
   const v6 = await sync();
   ok(r.status !== 200 || v6.v > v5.v, "anche la lista della spesa fa salire il numero (" + r.status + ")");
-  ok(typeof v6.d === "object" || typeof v6.d === "string", "la risposta porta anche `d` (quando il Pi ha rigenerato le fatture): " + v6.d);
+  ok(v6.d === null, "senza nessun payload nel database `d` e' vuoto (" + v6.d + ")");
+  /* il Pi scrive i dati delle fatture: `d` diventa il momento, nella STESSA risposta (una query sola, D-225), e cambia se il Pi li riscrive */
+  await pg.query("INSERT INTO payload_cache (tenant_id, finestra, generato, dal, al, fonte, fatture, righe, byte_json, gz) VALUES ('meduza', 'tutto', '2026-01-01T03:00:00Z', '2020-01-01', '2026-01-01', 'aruba', 1, 1, 1, ''::bytea)");
+  const v7 = await sync();
+  ok(v7.d === "2026-01-01T03:00:00.000Z" && v7.v === v6.v, "dopo che il Pi ha scritto i dati, `d` e' il momento (" + v7.d + ") e `v` non si muove");
+  await pg.query("UPDATE payload_cache SET generato = '2026-01-02T03:00:00Z' WHERE tenant_id = 'meduza'");
+  const v8 = await sync();
+  ok(v8.d === "2026-01-02T03:00:00.000Z", "...e se il Pi li riscrive `d` cambia (" + v8.d + ")");
+  /* registro vuoto (un locale nuovo): il segnale delle fatture c'e' lo stesso */
+  await pg.query("INSERT INTO payload_cache (tenant_id, finestra, generato, dal, al, fonte, fatture, righe, byte_json, gz) VALUES ('altro', 'tutto', '2026-03-03T03:00:00Z', '2020-01-01', '2026-01-01', 'aruba', 1, 1, 1, ''::bytea)");
+  await pg.query("DELETE FROM audit WHERE tenant_id = 'altro'");
+  const nuovoLocale = (await (async () => { SYNC._azzera(); const rr = await chiama(SYNC, "GET"); return rr.json; })());
+  ok(nuovoLocale && nuovoLocale.v >= 0, "la risposta arriva anche quando il registro del locale e' vuoto");
 }
 
 /* ============================================================ 2. due computer collegati allo stesso server */

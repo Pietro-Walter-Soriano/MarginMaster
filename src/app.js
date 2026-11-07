@@ -681,7 +681,28 @@ const _urDesc = s => {
   const t = _urTesto(s), x = t.replace(/\s*(?:\/\/\s*)?\bLOTTO(?![A-Z]).*$/, "").trim();
   return x || t;
 };
-const urChiave = (desc, forn) => _urDesc(desc) + "|" + _urForn(forn);
+/* MEMOIZZATA (D-225). Normalizzare costa sette espressioni regolari, e le passate sulle righe (classi, unita', peso, escluse, cestino) la
+   chiedevano per OGNI riga, ogni volta: su 60.000 righe, 120 ms a ogni rilettura. Le coppie descrizione+fornitore distinte sono poche
+   migliaia (una per prodotto), e il risultato dipende solo dai due testi: si ricorda per fornitore, poi per descrizione. Tetto a 50.000
+   voci: oltre, si svuota (un uso anomalo non fa crescere la memoria senza limite). */
+const _urMemo = new Map();
+const _urMemoF = new Map();
+function urChiave(desc, forn) {
+  const f = forn == null ? "" : forn;
+  let mf = _urMemo.get(f);
+  if (mf === undefined) {
+    if (_urMemo.size > 5000) { _urMemo.clear(); _urMemoF.clear(); }
+    _urMemo.set(f, mf = new Map());
+    _urMemoF.set(f, "|" + _urForn(f));
+  }
+  const d = desc == null ? "" : desc;
+  let k = mf.get(d);
+  if (k === undefined) {
+    if (mf.size > 50000) mf.clear();
+    mf.set(d, k = _urDesc(d) + _urMemoF.get(f));
+  }
+  return k;
+}
 let _urIdx = null;
 /* `descrizioni`: una stringa, o l'elenco delle descrizioni in fattura di una referenza.
    Se piu' descrizioni hanno eccezioni DISACCORDI non si sceglie a caso: vale la macro. */
@@ -1265,10 +1286,7 @@ const pkConv = v => typeof v === "number" ? { a: "KG", f: v }
    window.PESO_MAN_DB, righe [descrizione, fornitore, unita, kg|"fattura", a_unita?]).
    Stessa chiave normalizzata di zone e unita' (`urChiave`), piu' l'unita': lo stesso articolo a PZ e a CT
    pesa diverso. Due righe che dopo la normalizzazione dicono cose diverse non decidono niente. */
-let _pmIdx = null;
-/* la chiave normalizzata costa sei espressioni regolari: si calcola una volta per descrizione + fornitore,
-   non una per riga (applicaUnita le passa tutte a ogni scelta) */
-const _pmChiavi = new Map();
+let _pmIdx = null, _pmCoppie = null;
 function pesoManuale(desc, forn, um) {
   if (!_pmIdx) {
     _pmIdx = new Map();
@@ -1283,11 +1301,14 @@ function pesoManuale(desc, forn, um) {
       _pmIdx.set(k, v);
     }
     for (const k of doppie) _pmIdx.delete(k);
+    /* le coppie descrizione|fornitore che hanno ALMENO un peso scelto (D-225): sono poche centinaia. Le altre ~59.000 righe escono da qui con
+       UN lookup nella chiave gia' memoizzata, senza comporre la chiave per unita' ne' toccare la mappa grande. */
+    _pmCoppie = new Set();
+    for (const k of _pmIdx.keys()) _pmCoppie.add(k.slice(0, k.lastIndexOf("|")));
   }
   if (!_pmIdx.size) return undefined;
-  const kc = desc + "\u0000" + forn;
-  let c = _pmChiavi.get(kc);
-  if (c === undefined) _pmChiavi.set(kc, c = urChiave(desc, forn));
+  const c = urChiave(desc, forn);
+  if (!_pmCoppie.has(c)) return undefined;
   const k = c + "|" + umNorm(um);
   return _pmIdx.has(k) ? _pmIdx.get(k) : undefined;
 }
@@ -1658,7 +1679,7 @@ function pesoManualeScritto(righe) {
     for (let i = db.length - 1; i >= 0; i--) if (urChiave(db[i][0], db[i][1]) + "|" + umNorm(db[i][2]) === k) db.splice(i, 1);
     if (kg != null) db.push(a ? [d, f, u, kg, a] : [d, f, u, kg]);
   }
-  _pmIdx = null;
+  _pmIdx = null; _pmCoppie = null;
   applicaUnita();
   _biVer++;
 }
@@ -2354,7 +2375,7 @@ function serieMese(nMax) {
    (`_biVer`). Ritorna { ricarica }: true se serve ricaricare la pagina, perche' un prodotto TOLTO dal cestino non si puo' rimettere in memoria
    (le sue righe sono state tolte sul posto all'avvio). */
 function rileggiScelte(prima) {
-  _emoIdx = null; _nomiIdx = null; _zmIdx = null; _vociIdx = null; _umIdx = null; _pmIdx = null; _urIdx = null;
+  _emoIdx = null; _nomiIdx = null; _zmIdx = null; _vociIdx = null; _umIdx = null; _pmIdx = null; _pmCoppie = null; _urIdx = null;
   _cmIdx = null; _elIdx = null; _alberoC = null; _famIdx = null;
   applicaEscluse();
   applicaRigheEscluse();

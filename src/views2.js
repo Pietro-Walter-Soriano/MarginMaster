@@ -834,6 +834,8 @@ if (!SENZA_CONTABILI && D.meta.fonte !== "aruba") {
    (window.MEDUZA_STATO_VISTA, chiamata dallo script del selettore in api/gate.js) e si rimettono qui, una
    volta sola. Se la scheda non e' permessa nell'altro locale, render() ripiega sulla prima permessa. */
 window.MEDUZA_STATO_VISTA = function () { return { tab: TAB, per: M.getPer(), custom: M.getCustom() }; };
+/* la scheda in vista, per chi deve sapere cosa si sta guardando (la sincronia fra computer, src/sync.js, D-225) */
+window.MEDUZA_TAB = function () { return TAB; };
 try {
   const salvato = sessionStorage.getItem("mdz-vista-locale");
   sessionStorage.removeItem("mdz-vista-locale");

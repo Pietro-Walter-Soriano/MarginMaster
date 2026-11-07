@@ -83,21 +83,27 @@ function applicaScelte(pb) {
 }
 
 /* ------------------------------------------------------------------ il giro */
-function qualcosaDaRifare() { return S.aspetta; }
 function ridisegna() {
   /* tiene sezioni aperte e scroll; i moduli con dati propri si rileggono da soli (sotto) */
   (window.MEDUZA_RENDER_TIENI || window.MEDUZA_RENDER || function () {})();
 }
+/* Quale modulo serve a quale scheda. Si rilegge SOLO quello della pagina che si sta guardando: gli altri non li guarda nessuno, e quando ci si
+   entra, `carica()` rilegge da solo se sono passati piu' di 30-60 secondi (D-225: prima erano 6 richieste a ogni modifica di un collega,
+   5 sprecate). */
+const MODULI = {
+  ordini: [["MEDUZA_ORDINI", O => O.sincronizza && O.sincronizza(true)], ["MEDUZA_REPARTI", R => R.carica && R.carica(true)]],
+  reparti: [["MEDUZA_REPARTI", R => R.carica && R.carica(true)]],
+  fatture: [["MEDUZA_FATTURE", F => F.carica && F.carica(true)]],
+  fornitori: [["MEDUZA_FORNITORI", F => F.carica && F.carica(true)]],
+  preventivi: [["MEDUZA_PREVENTIVI", P => P.rileggi && P.rileggi()]],
+  foodcost: [["MEDUZA_FOODCOST", F => F.rileggi && F.rileggi()]],
+};
 function rileggiModuli() {
-  /* i moduli con una API propria: ognuno rilegge e si ridisegna da se' solo se ha qualcosa di diverso (le loro carica(true) lo gestiscono) */
+  const tab = window.MEDUZA_TAB ? window.MEDUZA_TAB() : null;
   const lavori = [];
-  const prova = (nome, fn) => { try { const x = window[nome] && fn(window[nome]); if (x && x.then) lavori.push(x.catch(() => {})); } catch (e) { /* un modulo che non risponde non ferma gli altri */ } };
-  prova("MEDUZA_ORDINI", O => O.sincronizza && O.sincronizza(true));
-  prova("MEDUZA_REPARTI", R => R.carica && R.carica(true));
-  prova("MEDUZA_FATTURE", F => F.carica && F.carica(true));
-  prova("MEDUZA_FORNITORI", F => F.carica && F.carica(true));
-  prova("MEDUZA_PREVENTIVI", P => P.rileggi && P.rileggi());
-  prova("MEDUZA_FOODCOST", F => F.rileggi && F.rileggi());
+  for (const [nome, fn] of MODULI[tab] || []) {
+    try { const x = window[nome] && fn(window[nome]); if (x && x.then) lavori.push(x.catch(() => {})); } catch (e) { /* un modulo che non risponde non ferma gli altri */ }
+  }
   return Promise.all(lavori);
 }
 async function rileggi(chi, cosa) {

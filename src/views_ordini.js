@@ -289,19 +289,10 @@ V.ordini = function () {
     dipingi();
     if (window.MEDUZA_REPARTI) window.MEDUZA_REPARTI.carica(false).then(dipingi);
     carica(false);
-    avviaSincronia();
+    /* Il rinfresco da solo lo fa il giro unico di src/sync.js (D-224/D-225): un controllo leggero ogni ~5 s, e si rilegge la pagina solo se qualcuno ha
+       cambiato qualcosa. Il timer che questa pagina aveva (ogni 30 s, D-223) faceva richieste in piu' per lo stesso risultato: tolto. */
   }};
 };
-/* Il giro dell'aggiornamento: un solo timer per tutta la sessione, e un solo ascolto del ritorno sulla scheda (la pagina si ricrea a ogni apertura, loro no). */
-let _sync = 0, _syncOn = false;
-function avviaSincronia() {
-  if (_syncOn) return;
-  _syncOn = true;
-  _sync = setInterval(() => { sincronizza(false); }, SYNC_MS);
-  const torna = () => { if (!document.hidden) sincronizza(false); };
-  document.addEventListener("visibilitychange", torna);
-  window.addEventListener("focus", torna);
-}
 const msgHtml = () => S.ui.msg ? "<div class='ft-msg " + (S.ui.msg.ok ? "ok" : "ko") + "' role='status'>" + esc(S.ui.msg.testo) + "</div>" : "";
 function dipingi() {
   const box = el("or-body");

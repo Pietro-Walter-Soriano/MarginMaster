@@ -200,8 +200,16 @@ async function impostaPermessoUtente(db, tenant, username, permesso, concesso, c
 /* ---------------------------------------------------------------- locali (D-165) */
 
 /** I locali che esistono (le righe di `tenant`), il piu' vecchio per primo. */
-async function locali(db) {
+/* L'ELENCO DEI LOCALI SI RICORDA 30 SECONDI (D-225). Lo chiede la sessione dell'account di emergenza a OGNI richiesta, e cambia una volta ogni
+   mesi (si aggiunge un locale): una query per richiesta, di cui ogni computer ne fa ~12 al minuto, per un dato quasi fisso. La memoria sta
+   nell'istanza (globalThis, come il pool): dopo 30 s si rilegge. Un locale nuovo (tabella `tenant`, lo crea il Pi, non il web) compare quindi
+   entro mezzo minuto. Il pannello Accessi, che deve vedere i locali com'e' adesso, legge sempre fresco: `fresco`. */
+const MEMO_LOCALI_MS = 30000;
+async function locali(db, fresco) {
+  const g = globalThis, m = g.__mdz_locali__;
+  if (!fresco && m && Date.now() - m.t < MEMO_LOCALI_MS) return m.rows;
   const r = await db.query("SELECT tenant_id AS id, nome, piva FROM tenant ORDER BY creato, tenant_id");
+  g.__mdz_locali__ = { t: Date.now(), rows: r.rows };
   return r.rows;
 }
 

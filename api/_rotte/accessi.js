@@ -79,7 +79,7 @@ async function stato(p, tenant, io, cfg) {
   }
   /* Accesso per locale (D-165): i locali che esistono e, per ogni persona, quelli consentiti (default: tutti;
      si salva solo l'eccezione «no»). */
-  const locali = (await U.locali(p)).map(l => ({ id: l.id, nome: l.nome }));
+  const locali = (await U.locali(p, true)).map(l => ({ id: l.id, nome: l.nome }));
   const no = new Map();
   for (const r of await U.righeAccessoLocale(p, tenant))
     if (r.consentito === false) { if (!no.has(r.username)) no.set(r.username, new Set()); no.get(r.username).add(r.locale); }
@@ -346,7 +346,7 @@ module.exports = async function accessi(req, res) {
       await DB.transazione(p, async cli => {
         const u = await U.uno(cli, tenant, username);
         if (!u) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
-        const esistenti = (await U.locali(cli)).map(l => l.id);
+        const esistenti = (await U.locali(cli, true)).map(l => l.id);
         if (d.locali.some(x => !esistenti.includes(x))) throw new DB.Rifiuto(400, "locale sconosciuto");
         if (!d.locali.length) throw new DB.Rifiuto(400, "serve almeno un locale");
         if (stessoUtente && !d.locali.includes(io.locale))
