@@ -2165,7 +2165,9 @@ function scriviEtichetta(win, sc, chiudi) {
       };
       bN.disabled = true; dire("Preparo la stampa…");
       EtichettaNiimbot.stampa(win, dati, {
-        via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire
+        via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire,
+        /* iPhone/iPad: l'etichetta e' in un riquadro, il Bluetooth va chiesto alla pagina principale */
+        navigator: ePiattaformaApple() ? window.navigator : undefined
       }).then(function(r) {
         dire("Stampata su " + r.modello + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + ".");
       }).catch(function(e) {
