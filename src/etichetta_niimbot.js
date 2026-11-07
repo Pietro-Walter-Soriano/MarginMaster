@@ -21,6 +21,8 @@ var EtichettaNiimbot = (function() {
   var ET_PX = { w: 560, h: 354 };
   var LIB = "/niimbluelib-0.49.1.min.js";
   var FONT = "Arial, Helvetica, sans-serif";
+  /* La stampante della cucina: e' la sola che il browser propone. Per cambiarla basta il nome qui. */
+  var NOME_STAMPANTE = "B1 Pro-I312030341";
   var PAD_X = 12, PAD_Y = 10, FILO = 3;
 
   function font(ctx, u, k, b) { ctx.font = (b ? "bold " : "") + Math.round(u * k) + "px " + FONT; }
@@ -177,7 +179,7 @@ var EtichettaNiimbot = (function() {
 
   /* Riusa lo stesso collegamento finche' la finestra e' aperta: la stampante resta agganciata e
      i click successivi non rifanno la ricerca. Chiusa la finestra, si molla la stampante. */
-  function collega(win, NB, via, stato) {
+  function collega(win, NB, via, nome, stato) {
     var c = win._nbClient;
     if (c && c.isConnected && c.isConnected()) return Promise.resolve(c);
     var usb = via === "usb";
@@ -187,20 +189,24 @@ var EtichettaNiimbot = (function() {
       win._nbChiudi = true;
       win.addEventListener("pagehide", function() { try { win._nbClient && win._nbClient.disconnect(); } catch (e) {} });
     }
-    stato(usb ? "Collegamento USB: scegli la stampante nella finestra del browser…" : "Collegamento Bluetooth: scegli la stampante nella finestra del browser…");
-    /* prima la stampante gia' autorizzata (nessuna finestra di scelta), poi la scelta a mano */
-    var prima = usb
-      ? (win.navigator.serial && win.navigator.serial.getPorts ? win.navigator.serial.getPorts().then(function(p) { return p[0] ? { authorizedPort: p[0] } : undefined; }) : Promise.resolve())
-      : (win.navigator.bluetooth && win.navigator.bluetooth.getDevices ? win.navigator.bluetooth.getDevices().then(function(l) {
-          var b = (l || []).filter(function(x) { return /^(B1|B21|D1|NIIMBOT)/i.test(x.name || ""); })[0];
-          return b ? { authorizedDevice: b } : undefined;
-        }).catch(function() {}) : Promise.resolve());
-    return prima.catch(function() {}).then(function(opz) {
-      return c.connect(opz).catch(function(e) {
-        if (!opz) throw e;
-        return c.connect();
-      });
-    }).then(function() { return c; });
+    stato(usb ? "Collegamento USB: scegli la stampante nella finestra del browser…" : "Collegamento a " + nome + "…");
+    var nav = win.navigator;
+    /* USB: la porta gia' autorizzata, altrimenti la scelta a mano */
+    if (usb) {
+      var pp = nav.serial && nav.serial.getPorts ? nav.serial.getPorts() : Promise.resolve([]);
+      return pp.catch(function() { return []; }).then(function(l) {
+        return c.connect(l && l[0] ? { authorizedPort: l[0] } : undefined);
+      }).then(function() { return c; });
+    }
+    /* Bluetooth, sempre la stessa stampante: prima quella gia' abbinata a questo browser (nessuna
+       finestra), altrimenti la finestra di scelta con SOLO lei in elenco (un clic su «Associa»). */
+    var giaAbbinata = nav.bluetooth && nav.bluetooth.getDevices
+      ? nav.bluetooth.getDevices().then(function(l) { return (l || []).filter(function(x) { return x.name === nome; })[0]; }).catch(function() {})
+      : Promise.resolve();
+    return giaAbbinata.then(function(dev) {
+      if (dev) return dev;
+      return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() });
+    }).then(function(dev) { return c.connect({ authorizedDevice: dev }); }).then(function() { return c; });
   }
 
   function stampa(win, dati, opz) {
@@ -210,7 +216,7 @@ var EtichettaNiimbot = (function() {
     var NB, client;
     return carica(win, opz.base).then(function(lib) {
       NB = lib;
-      return collega(win, NB, opz.via, stato);
+      return collega(win, NB, opz.via, opz.nome || NOME_STAMPANTE, stato);
     }).then(function(c) {
       client = c;
       var meta = client.getModelMetadata && client.getModelMetadata();

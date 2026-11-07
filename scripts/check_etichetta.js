@@ -97,8 +97,9 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
     stampa: (win, dati, opz) => { chiamate.push({ dati, opz }); return Promise.resolve({ modello: "B1_PRO", copie: +opz.copie }); },
   };
   const { fd: fd3 } = await apri(1), d3 = fd3.document;
-  ok(d3.getElementById("b-niimbot") && d3.getElementById("b-stampa") && /sistema/i.test(txt(d3.getElementById("b-stampa"))),
-    "con Bluetooth/USB: «Stampa su NIIMBOT» e, accanto, la stampa di sistema come ripiego");
+  ok(d3.getElementById("b-niimbot") && txt(d3.getElementById("b-niimbot")) === "Stampa" && !d3.getElementById("b-stampa")
+    && d3.getElementById("in-via").value === "ble",
+    "con Bluetooth/USB: un solo pulsante «Stampa», e il collegamento di partenza è il Bluetooth");
   const vs3 = d3.getElementById("v-scad");
   vs3.dispatchEvent(new fd3.MouseEvent("click", { bubbles: true }));
   const e3 = vs3.querySelector("input.ed-inp"); e3.value = ""; tasto(fd3, e3, "Enter");
@@ -118,7 +119,7 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   w.EtichettaNiimbot.stampa = () => Promise.reject(new Error("Network Error"));
   d3.getElementById("b-niimbot").click();
   await new Promise(f => setTimeout(f, 50));
-  ok(/Stampa non riuscita: Network Error.*Stampa di sistema/.test(txt(d3.getElementById("st-niimbot"))), "errore detto in chiaro, con il ripiego");
+  ok(/Stampa non riuscita: Network Error/.test(txt(d3.getElementById("st-niimbot"))), "errore detto in chiaro");
   w.EtichettaNiimbot.supportato = () => false;
   const { fd: fd4 } = await apri(2);
   ok(!fd4.document.getElementById("b-niimbot") && /Stampa etichetta/.test(txt(fd4.document.getElementById("b-stampa"))),

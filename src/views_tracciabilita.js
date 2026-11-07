@@ -2016,12 +2016,11 @@ function scriviEtichetta(win, sc) {
     + "' min='" + esc(prep) + "'></label>"
     + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
     /* Stampa diretta sulla NIIMBOT (D-226): senza PDF e senza l'app. Solo dove il browser sa fare
-       Bluetooth o USB; altrove resta la stampa di sistema, che e' anche il ripiego se la NIIMBOT non risponde. */
+       Bluetooth o USB; altrove (Safari, iPad) resta la stampa di sistema, l'unica possibile li'. */
     + (niimbotOk
-        ? "<label>Collegamento<select id='in-via'><option value='usb'>Cavo USB</option><option value='ble'>Bluetooth</option></select></label>"
+        ? "<label>Collegamento<select id='in-via'><option value='ble'>Bluetooth</option><option value='usb'>Cavo USB</option></select></label>"
           + "<label>Copie<input type='number' id='in-copie' min='1' max='50' value='1' style='width:56px'></label>"
-          + "<button id='b-niimbot' class='primario'>Stampa su NIIMBOT</button>"
-          + "<button id='b-stampa'>Stampa di sistema</button>"
+          + "<button id='b-niimbot' class='primario'>Stampa</button>"
         : "<button id='b-stampa' class='primario'>Stampa etichetta</button>")
     + "<button id='b-chiudi'>Chiudi</button>"
     + "<div class='nota' id='st-niimbot' hidden></div>"
@@ -2089,14 +2088,14 @@ function scriviEtichetta(win, sc) {
     if (vuote.length) { manca.textContent = "Manca " + vuote.join(" e ") + ": clic sull'etichetta per scriverla, poi Stampa."; return false; }
     return true;
   }
-  doc.getElementById("b-stampa").onclick = function() { if (pronta()) win.print(); };
+  var bS = doc.getElementById("b-stampa");
+  if (bS) bS.onclick = function() { if (pronta()) win.print(); };
 
   /* Stampa diretta sulla NIIMBOT: stessi dati dell'anteprima, disegnati su canvas dal modulo */
   var bN = doc.getElementById("b-niimbot");
   if (bN) {
     var stN = doc.getElementById("st-niimbot"), via = doc.getElementById("in-via");
     function dire(t, errore) { stN.hidden = !t; stN.textContent = t || ""; stN.style.color = errore ? "#b42318" : "#666"; stN.style.fontWeight = errore ? "600" : "400"; }
-    try { var v0 = window.localStorage.getItem("tr_niimbot_via"); if (v0 === "usb" || v0 === "ble") via.value = v0; } catch (e) {}
     bN.onclick = function() {
       if (!pronta()) return;
       var dati = {
@@ -2107,7 +2106,6 @@ function scriviEtichetta(win, sc) {
           : ck.cons === "amb" ? "Conservare a temperatura ambiente" : "Conservare a +2°C",
         dec: m18
       };
-      try { window.localStorage.setItem("tr_niimbot_via", via.value); } catch (e) {}
       bN.disabled = true; dire("Preparo la stampa…");
       EtichettaNiimbot.stampa(win, dati, {
         via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire
@@ -2116,14 +2114,14 @@ function scriviEtichetta(win, sc) {
       }).catch(function(e) {
         var m = String((e && e.message) || e);
         /* chiudere la finestra di scelta della stampante non e' un guasto */
-        dire(/cancel|chosen|no device|NotFound|abort/i.test(m) ? "Nessuna stampante scelta." : "Stampa non riuscita: " + m + ". Puoi usare «Stampa di sistema».", !/cancel|chosen|no device|NotFound|abort/i.test(m));
+        dire(/cancel|chosen|no device|NotFound|abort/i.test(m) ? "Nessuna stampante scelta." : "Stampa non riuscita: " + m + ".", !/cancel|chosen|no device|NotFound|abort/i.test(m));
       }).then(function() { bN.disabled = false; });
     };
   }
   doc.getElementById("b-chiudi").onclick = function() { win.close(); };
   aggiorna();
   win.focus();
-  doc.getElementById("b-stampa").focus();
+  (doc.getElementById("b-niimbot") || doc.getElementById("b-stampa")).focus();
 }
 
 })();
