@@ -125,6 +125,11 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   await new Promise(f => setTimeout(f, 50));
   ok(/La stampante non si vede.*altro dispositivo/.test(txt(d3.getElementById("st-niimbot"))) && !d3.getElementById("b-niimbot").disabled,
     "«no longer in range»: messaggio in italiano che dice di scollegare l'altro dispositivo");
+  w.EtichettaNiimbot.stampa = () => Promise.reject(Object.assign(new Error("Stampante non raggiunta: tocca ancora Stampa per sceglierla"), { serveTocco: true }));
+  d3.getElementById("b-niimbot").click();
+  await new Promise(f => setTimeout(f, 50));
+  ok(/Tocca ancora «Stampa»/.test(txt(d3.getElementById("st-niimbot"))) && !/non riuscita/.test(txt(d3.getElementById("st-niimbot"))),
+    "tocco scaduto: non è un errore, dice di toccare ancora Stampa");
   /* Bluetooth spento: avviso «Attivare Bluetooth», nessun «Stampa non riuscita» */
   const avvisi = []; finta3.alert = m => avvisi.push(m);
   w.EtichettaNiimbot.stampa = () => Promise.reject(Object.assign(new Error("Attivare Bluetooth"), { bluetoothSpento: true }));

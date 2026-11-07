@@ -2113,6 +2113,8 @@ function scriviEtichetta(win, sc) {
         dire("Stampata su " + r.modello + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + ".");
       }).catch(function(e) {
         var m = String((e && e.message) || e);
+        /* Il tocco e' scaduto durante i tentativi: niente errore, si chiede di toccare ancora */
+        if (e && e.serveTocco) { dire("La stampante non risponde. Tocca ancora «Stampa» per sceglierla dall'elenco."); return; }
         /* La stampante non si vede: quasi sempre e' agganciata a un altro dispositivo (un PC, l'app NIIMBOT) */
         if (/no longer in range|out of range|not in range/i.test(m)) {
           dire("La stampante non si vede: è collegata a un altro dispositivo (PC o app NIIMBOT)? Scollegala, oppure spegni e riaccendi la stampante, poi riprova.", true);

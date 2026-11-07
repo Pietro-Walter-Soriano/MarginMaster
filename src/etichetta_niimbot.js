@@ -205,8 +205,25 @@ var EtichettaNiimbot = (function() {
     /* Bluetooth spento (o PC senza scheda): getAvailability() dice false. Se il browser non lo sa dire, si prova lo stesso. */
     var acceso = nav.bluetooth && nav.bluetooth.getAvailability
       ? nav.bluetooth.getAvailability().catch(function() { return true; }) : Promise.resolve(true);
+    /* Chrome apre la finestra di scelta solo entro pochi secondi da un tocco. Dopo i tentativi falliti il tocco
+       e' scaduto: invece di un errore incomprensibile si chiede di toccare di nuovo «Stampa», e quel secondo
+       tocco va DRITTO alla scelta (win._nbScegli), senza rifare i tentativi. */
+    function serveTocco() { var e = new Error("Stampante non raggiunta: tocca ancora Stampa per sceglierla"); e.serveTocco = true; win._nbScegli = true; return e; }
+    function scegli() {
+      var ua = nav.userActivation;
+      if (ua && ua.isActive === false) throw serveTocco();
+      win._nbScegli = false;
+      stato("Abbinamento richiesto: " + (perche || "la stampante ricordata non risponde"));
+      return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
+        .catch(function(e) {
+          if (/user gesture/i.test(String(e && e.message))) throw serveTocco();
+          throw /adapter/i.test(String(e && e.message)) ? spento() : e;
+        })
+        .then(function(d) { return c.connect({ authorizedDevice: d }); });
+    }
     return acceso.then(function(ok) {
       if (!ok) throw spento();
+      if (win._nbScegli) return "scegli";
       if (!nav.bluetooth || !nav.bluetooth.getDevices) { perche = "questo Chrome non puo' ricordare la stampante (manca getDevices)"; return undefined; }
       return nav.bluetooth.getDevices().then(function(l) {
         l = l || [];
@@ -215,16 +232,10 @@ var EtichettaNiimbot = (function() {
         return d;
       }).catch(function(e) { perche = "getDevices non riesce (" + (e && e.name) + ")"; });
     }).then(function(dev) {
-      function scegli() {
-        stato("Abbinamento richiesto: " + (perche || "la stampante ricordata non risponde"));
-        return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
-          .catch(function(e) { throw /adapter/i.test(String(e && e.message)) ? spento() : e; })
-          .then(function(d) { return c.connect({ authorizedDevice: d }); });
-      }
-      if (!dev) return scegli();
+      if (!dev || dev === "scegli") return scegli();
       /* Stampante gia' abbinata: ci si collega senza finestra. Subito dopo una stampa la B1 Pro impiega
-         qualche secondo a rimettersi in ascolto («no longer in range»): si riprova un paio di volte, poi
-         si ricade sulla scelta a mano, che la cerca davvero. */
+         qualche secondo a rimettersi in ascolto («no longer in range»): si riprova un paio di volte, e
+         se non risponde si chiede un nuovo tocco. */
       var tentativo = 0;
       function prova() {
         stato("Collegamento a " + nome + (tentativo ? " (tentativo " + (tentativo + 1) + ")" : "") + "…");
