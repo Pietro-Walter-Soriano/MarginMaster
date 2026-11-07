@@ -13,7 +13,7 @@
  * colpa tua e' lo stesso che il giro trova subito dopo. Per non ridisegnare a vuoto, la rilettura confronta il CONTENUTO: se identico, niente.
  *
  * DISCRETO. Mai mentre scrivi in un campo (il ridisegno ti toglierebbe il cursore), mai a pagina nascosta, mai con una scheda articolo aperta in
- * modifica; in quel caso aspetta e lo fa appena ti fermi. Dopo 5 minuti senza nemmeno un movimento del mouse o un tasto, il giro si ferma (a
+ * modifica; in quel caso aspetta e lo fa appena ti fermi. Dopo 2 minuti senza nemmeno un movimento del mouse o un tasto, il giro si ferma (a
  * Neon fa bene dormire la notte) e riparte al primo movimento. Un errore di rete e' muto: resta quello che si vede.
  * Un avviso piccolo in basso a destra dice «Mario ha aggiornato i dati» quando cambia qualcosa per mano d'altri.
  *
@@ -26,7 +26,7 @@ const M = window.MEDUZA;
 if (!M || !M.rileggiScelte) return;
 
 const GIRO_MS = 5000;               // ogni quanto si chiede se e' cambiato qualcosa
-const SPENTO_DOPO_MS = 5 * 60 * 1000;
+const SPENTO_DOPO_MS = 2 * 60 * 1000;
 /* le variabili globali che portano le scelte condivise: [campo della risposta di /api/prezzi_base, variabile, "lista"|"oggetto"|"bool"] */
 const CAMPI = [
   ["prezzi", "PREZZI_BASE_DB", "oggetto"], ["unita", "PREZZI_BASE_UM", "oggetto"], ["note", "PREZZI_BASE_NOTE", "oggetto"],

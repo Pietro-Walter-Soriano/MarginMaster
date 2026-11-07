@@ -11,7 +11,7 @@
  * 2. Due "computer" in JSDOM collegati allo STESSO server finto: A scrive un benchmark, una zona, un'unita', una fattura esclusa, un prodotto
  *    nel cestino; B, senza toccare niente, entro un giro li vede, con gli indici dell'app ricostruiti e la pagina ridisegnata.
  * 3. Le regole di buona educazione: B non si ridisegna mentre scrive in un campo (e lo fa appena si ferma), una modifica propria non lancia
- *    l'avviso, a riposo dopo 5 minuti senza movimenti il giro non chiede niente e riparte al primo movimento, a scheda nascosta non chiede.
+ *    l'avviso, a riposo dopo 2 minuti senza movimenti il giro non chiede niente e riparte al primo movimento, a scheda nascosta non chiede.
  */
 "use strict";
 const fs = require("fs");
@@ -217,11 +217,16 @@ async function provaDueComputer() {
   await wB.MEDUZA_SYNC.giro(false); await attendi(80);
   ok(wB._MEDUZA_BASE.get("PASTA|BARILLA|KG") === "0,9", "appena B si ferma, la modifica di A arriva");
 
-  /* a riposo dopo 5 minuti senza movimenti */
-  const c0 = wB.__chiamate.length;
-  wB.MEDUZA_SYNC._stato.ultimo = Date.now() - 6 * 60 * 1000;
+  /* a 90 secondi di calma il giro e' ancora attivo: ci si ferma solo oltre i 2 minuti */
+  const cA = wB.__chiamate.length;
+  wB.MEDUZA_SYNC._stato.ultimo = Date.now() - 90 * 1000;
   await wB.MEDUZA_SYNC.giro(false);
-  ok(wB.__chiamate.length === c0, "dopo 5 minuti senza movimenti il giro NON chiede niente (a Neon fa bene dormire)");
+  ok(wB.__chiamate.length > cA, "dopo 90 secondi senza movimenti il giro e' ancora attivo (la soglia e' 2 minuti)");
+  /* a riposo dopo 2 minuti senza movimenti */
+  const c0 = wB.__chiamate.length;
+  wB.MEDUZA_SYNC._stato.ultimo = Date.now() - 3 * 60 * 1000;
+  await wB.MEDUZA_SYNC.giro(false);
+  ok(wB.__chiamate.length === c0, "dopo 2 minuti senza movimenti il giro NON chiede niente (a Neon fa bene dormire)");
   wB.dispatchEvent(new wB.MouseEvent("mousemove")); await attendi(80);
   ok(wB.__chiamate.length > c0, "...e al primo movimento del mouse riparte subito");
 

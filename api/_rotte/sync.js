@@ -17,7 +17,7 @@
  * Il browser confronta `v` con l'ultimo che ha visto; se e' cambiato, rilegge le scelte condivise e il modulo che sta guardando.
  *
  * COSTO. Due ricerche per indice (l'ultima riga di ogni registro) e una sul payload: non crescono con la storia. In piu', l'esito si tiene
- * 2 secondi in memoria dell'istanza: tre computer che chiedono insieme fanno UNA query. Il browser smette di chiedere dopo 5 minuti senza
+ * 2 secondi in memoria dell'istanza: tre computer che chiedono insieme fanno UNA query. Il browser smette di chiedere dopo 2 minuti senza
  * che nessuno tocchi la pagina (e a scheda in background), cosi' Neon puo' spegnersi la notte.
  *
  * PERMESSO. Basta una sessione valida: non porta nessun dato contabile, solo un numero e, di una modifica, chi e cosa.
