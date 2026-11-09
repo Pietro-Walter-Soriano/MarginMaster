@@ -32,7 +32,7 @@ const CAMPI = [
   ["prezzi", "PREZZI_BASE_DB", "oggetto"], ["unita", "PREZZI_BASE_UM", "oggetto"], ["note", "PREZZI_BASE_NOTE", "oggetto"],
   ["unita_rif", "UNITA_RIF_DB", "lista"], ["zone_man", "ZONE_MAN_DB", "lista"], ["zone_voci", "ZONE_VOCI_DB", "lista"],
   ["nomi", "NOMI_DB", "lista"], ["emoji", "EMOJI_DB", "lista"], ["create", "CREATE_DB", "lista"], ["eliminate", "ELIMINATE_DB", "lista"],
-  ["cestino", "CESTINO_DB", "lista"], ["unita_man", "UNITA_MAN_DB", "lista"], ["peso_man", "PESO_MAN_DB", "lista"],
+  ["cestino", "CESTINO_DB", "lista"], ["unita_man", "UNITA_MAN_DB", "lista"], ["peso_man", "PESO_MAN_DB", "lista"], ["scarti", "SCARTO_DB", "lista"],
   ["classi_man", "CLASSI_MAN_DB", "lista"], ["fatt_escluse", "FATT_ESCLUSE_DB", "lista"], ["riga_escluse", "RIGA_ESCLUSE_DB", "lista"],
   ["bench_scelti", "BENCH_SCELTI_DB", "lista"],
 ];

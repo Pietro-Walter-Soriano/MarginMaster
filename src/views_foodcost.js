@@ -1676,6 +1676,29 @@ function dipingiSug() {
 }
 /* La scelta dalla lista: una riga nuova, o la sostituzione di quella in cambio (stessa quantita' e
    stesso scarto, e il nome del foglio resta come etichetta). */
+/* LO SCARTO RICORDATO (Walter, 09/11): la % scritta una volta per un prodotto (descrizione + fornitore) si ripropone ogni volta che il prodotto entra in una
+   distinta. Solo i prodotti comprati con fattura (`acq`): hanno una chiave. Una proposta, non un obbligo: nella riga si puo' cambiare o azzerare. */
+function scartoRicordato(r) {
+  if (!r || r.t !== "acq") return "";
+  const v = M.scartoProdotto(r.desc, r.forn);
+  return v == null ? "" : inCampo(v);
+}
+/* ...e si ricorda quando la persona lo scrive: parte a pausa dalla digitazione e solo se e' cambiato rispetto a quello gia' ricordato. */
+const _scInvio = new Map();
+function ricordaScarto(rg) {
+  if (!rg || rg.t !== "acq" || !rg.forn || !rg.desc || !S.srv.pronto) return;
+  const v = numIt(rg.scarto), nuovo = v != null && v > 0 && v < 100 ? Math.round(v * 100) / 100 : null;
+  const gia = M.scartoProdotto(rg.desc, rg.forn);
+  if ((gia == null ? null : gia) === nuovo) return;
+  if (window.SCARTO_OK === false) return;              // la tabella non c'e' ancora: lo scarto resta nella distinta, ma non si ricorda
+  const k = chiaveProd(rg.forn, rg.desc);
+  clearTimeout(_scInvio.get(k));
+  _scInvio.set(k, setTimeout(() => {
+    api("POST", "", { azione: "scarto", forn: rg.forn, desc: rg.desc, scarto: nuovo })
+      .then(j => { M.scartoScritto(j.scritto); })
+      .catch(e => { if (e.status === 503) window.SCARTO_OK = false; });
+  }, 700));
+}
 function scegli(x) {
   const ed = S.ed;
   if (!ed || !x) return;
@@ -1694,11 +1717,13 @@ function scegli(x) {
        100 g anche se l'unita' proposta da sola ora e' il kg (28/10) */
     if (vecchia.u && vecchia.u !== nuova.u && fattoreQ(vecchia.u, nuova.um || "KG") != null && famU(vecchia.u) === famU(nuova.u)) nuova.u = vecchia.u;
     nuova.q = vecchia.u === nuova.u ? vecchia.q : ""; nuova.scarto = vecchia.scarto;
+    /* sostituendo il prodotto lo scarto della riga resta se c'e'; se la riga non ne aveva, si propone quello ricordato per il NUOVO prodotto */
+    if (!nuova.scarto) nuova.scarto = scartoRicordato(nuova);
     if (vecchia.nome && x.tipo === "acq") nuova.nome = vecchia.nome;
     ed.righe[per] = nuova;
   } else {
     if (ed.righe.length >= MAX_RIGHE) return;
-    nuova.q = ""; nuova.scarto = "";
+    nuova.q = ""; nuova.scarto = scartoRicordato(nuova);
     ed.righe.push(nuova);
   }
   const dove = per != null ? per : ed.righe.length - 1;
@@ -1977,6 +2002,7 @@ function aggancia(root) {
     const campo = t.dataset && t.dataset.fcIn, i = Number(t.dataset && t.dataset.r);
     if (!campo || !ed.righe[i] || t.tagName === "SELECT") return;
     ed.righe[i][campo] = t.value;
+    if (campo === "scarto") ricordaScarto(ed.righe[i]);
     dipingiCalcoli();
     if (campo === "nome") {
       clearTimeout(T_SUGG);

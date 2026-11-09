@@ -2330,6 +2330,25 @@ function schedaArticolo(x, K, fermo) {
       : "<button type='button' class='sa-link' data-sa-min title='Apri la scheda di questo articolo'>"
         + esc(auto.desc) + " · " + esc(auto.f) + " · " + esc(dIT(auto.d))
         + (auto.conv ? " · " + esc(M.convTxt(auto.conv.kg, auto.conv.a)) + " per " + esc(auto.conv.da) : "") + " ↗</button>");
+  /* LO SCARTO E IL PREZZO REALE (Walter, 09/11: «nell'anagrafica del prodotto la sua % di scarto e il relativo prezzo reale d'acquisto al netto dello
+     scarto»). Lo scarto lo scrive chi compone la distinta nel Food cost e qui si legge, per ogni descrizione + fornitore dell'articolo che ne ha uno:
+     la % e il prezzo dell'ultima fattura portato al netto (10 €/kg con il 10% di scarto = 11,00 €/kg utilizzabili, la formula delle distinte).
+     Il prezzo e' quello dell'unita' dei prezzi qui sopra (`px.unita`): senza prezzi nel periodo si dice solo la %. */
+  const scartiHtml = (() => {
+    const voci = [];
+    for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) {
+      const s = M.scartoProdotto(d, f);
+      if (s != null) voci.push({ d, f, s });
+    }
+    if (!voci.length) return "";
+    return "<div class='sa-scarto'><div class='sa-kl'><span>Scarto</span></div>" + voci.map(v => {
+      const reale = px ? M.prezzoNettoScarto(px.ult.p, v.s) : null;
+      return "<div class='sa-scarto-r'><b>" + esc(M.nfmt(v.s, 0, 2)) + "%</b>"
+        + (reale != null ? " · prezzo reale <b>" + esc(M.nfmt(reale, 2, 2)) + " €" + umPx + "</b> <span class='fl'>(ultimo " + esc(M.nfmt(px.ult.p, 2, 2)) + " € + scarto)</span>" : "")
+        + (voci.length > 1 || (x.fornitori && x.fornitori.length > 1) ? " <span class='fl'>· " + esc(v.d) + " · " + esc(v.f) + "</span>" : "")
+        + "</div>";
+    }).join("") + "<div class='sa-nota'>Lo scarto si scrive nel Food cost, nella riga dell’ingrediente, e viene ricordato per questo prodotto di questo fornitore.</div></div>";
+  })();
   const bnHtml = "<div class='sa-bn'>"
     + "<div class='sa-bn-v'><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
     + "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
@@ -2441,6 +2460,7 @@ function schedaArticolo(x, K, fermo) {
     + (RP ? RP.pannelloHtml() : "")
     + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
+    + scartiHtml
     + "<div class='sa-ch'>"
     + "<div class='sa-ch-h'><span class='sa-ch-t'>Storico prezzi</span><span class='sa-ch-s'>€" + umPx
     + (serie.length ? " · " + num(serie.length) + (serie.length === 1 ? " data" : " date") + " · " + esc(dIT(d0))

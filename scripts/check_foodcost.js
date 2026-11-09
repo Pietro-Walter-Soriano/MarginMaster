@@ -511,6 +511,36 @@ async function provaVista(DB) {
   ok(vicino(F.calcola(F.stato().ed).righe[0].costo, pxM * 110 / 1000, 1e-12), "il costo e' il costo al kg × i grammi lordi");
   ok(txt($("#fc-c-0")).indexOf(M.eur(atteso, 2)) === 0 && txt($("#fc-k-costo")) === M.eur(atteso, 2),
     "0,1 kg con lo scarto del 10%: " + M.eur(atteso, 2) + " nella riga e nel costo ricetta, subito");
+  /* 09/11 · LO SCARTO SI RICORDA: scritto in una riga, si salva per quel prodotto di quel fornitore e si ripropone la volta dopo */
+  await attendi(900);
+  const scr = (await DB.pg.query("SELECT descrizione, fornitore, scarto, chi FROM scarto_prodotto WHERE tenant_id='meduza'")).rows;
+  ok(scr.length === 1 && scr[0].descrizione === mozz.desc && scr[0].fornitore === mozz.forn && Number(scr[0].scarto) === 10 && scr[0].chi === "meduza",
+    "09/11 · lo scarto 10% scritto in una riga si ricorda per il prodotto (descrizione + fornitore), con chi l'ha scritto (" + JSON.stringify(scr) + ")");
+  ok(M.scartoProdotto(mozz.desc, mozz.forn) === 10 && vicino(M.prezzoNettoScarto(10, 10), 11, 1e-9), "...il browser lo sa subito (10) e il prezzo reale al netto dello scarto di 10 € e' 11 €");
+  /* lo stesso prodotto aggiunto di nuovo (a un altro piatto) riparte con il 10% gia' scritto */
+  scrivi($("#fc-cerca"), "mozzarella fior"); tasto($("#fc-cerca"), "Enter"); await attendi(60);
+  const nR = F.stato().ed.righe.length - 1;
+  ok(F.stato().ed.righe[nR].scarto === "10" && $("[data-fc-in='scarto'][data-r='" + nR + "']").value === "10",
+    "09/11 · aggiungendo di nuovo lo stesso prodotto lo scarto e' gia' 10 (riproposto), modificabile");
+  /* azzerarlo lo toglie */
+  scrivi($("[data-fc-in='scarto'][data-r='" + nR + "']"), "");
+  await attendi(900);
+  ok(!(await DB.pg.query("SELECT 1 FROM scarto_prodotto WHERE tenant_id='meduza'")).rows.length && M.scartoProdotto(mozz.desc, mozz.forn) === null,
+    "09/11 · svuotando il campo lo scarto ricordato si toglie (e il browser lo dimentica)");
+  scrivi($("[data-fc-in='scarto'][data-r='" + nR + "']"), "10"); await attendi(900);
+  tasto($("#fc-cerca"), "Escape");
+  $("[data-fc='togli'][data-r='" + nR + "']").click(); await attendi(30);
+  /* l'API: validazioni */
+  let rs = await DB.chiama("POST", "/api/foodcost", { azione: "scarto", forn: "F", desc: "D", scarto: 100 });
+  ok(rs.status === 400, "09/11 · API: scarto 100% rifiutato");
+  rs = await DB.chiama("POST", "/api/foodcost", { azione: "scarto", forn: "F", desc: "D", scarto: -1 });
+  ok(rs.status === 400, "09/11 · API: scarto negativo rifiutato");
+  rs = await DB.chiama("POST", "/api/foodcost", { azione: "scarto", forn: "", desc: "D", scarto: 5 });
+  ok(rs.status === 400, "09/11 · API: senza fornitore rifiutato");
+  rs = await DB.chiama("POST", "/api/foodcost", { azione: "scarto", forn: "F", desc: "D", scarto: 5.555 });
+  ok(rs.status === 200 && rs.json.scritto[2] === 5.56, "09/11 · API: due decimali (5,555 -> 5,56)");
+  ok((await DB.pg.query("SELECT 1 FROM audit WHERE entita='scarto_prodotto'")).rows.length >= 2, "09/11 · API: ogni cambio lascia la sua riga nel registro");
+  await DB.chiama("POST", "/api/foodcost", { azione: "scarto", forn: "F", desc: "D", scarto: null });
   /* l'olio, a litri */
   scrivi($("#fc-cerca"), "olio evo");
   tasto($("#fc-cerca"), "Enter");

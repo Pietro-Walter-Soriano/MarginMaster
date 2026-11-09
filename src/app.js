@@ -1327,6 +1327,33 @@ function pesoManuale(desc, forn, um) {
   const k = c + "|" + umNorm(um);
   return _pmIdx.has(k) ? _pmIdx.get(k) : undefined;
 }
+/* LO SCARTO % DI UN PRODOTTO (Walter, 09/11): scritto in una distinta del Food cost, si ricorda per descrizione + fornitore (stessa chiave normalizzata di
+   pesi e unita') e si ripropone ogni volta che il prodotto entra in una distinta; la scheda dell'articolo lo mostra con il PREZZO REALE al netto dello
+   scarto. Sta su Neon (`scarto_prodotto`), arriva con /api/prezzi_base (boot.js -> window.SCARTO_DB, righe [descrizione, fornitore, scarto]).
+   Due righe che dopo la normalizzazione cadono sulla stessa chiave: vale l'ultima (arrivano dalla piu' vecchia alla piu' recente). */
+let _scIdx = null;
+function scartoProdotto(desc, forn) {
+  if (!_scIdx) {
+    _scIdx = new Map();
+    for (const e of (Array.isArray(window.SCARTO_DB) ? window.SCARTO_DB : [])) if (e && e[0] && e[1] && Number(e[2]) > 0) _scIdx.set(urChiave(e[0], e[1]), Number(e[2]));
+  }
+  const v = _scIdx.get(urChiave(desc, forn));
+  return v === undefined ? null : v;
+}
+/* Dopo un salvataggio: `scritto` = [descrizione, fornitore, scarto | null] (null = tolto). */
+function scartoScritto(r) {
+  if (!r || !r[0] || !r[1]) return;
+  if (!Array.isArray(window.SCARTO_DB)) window.SCARTO_DB = [];
+  const db = window.SCARTO_DB, k = urChiave(r[0], r[1]);
+  for (let i = db.length - 1; i >= 0; i--) if (urChiave(db[i][0], db[i][1]) === k) db.splice(i, 1);
+  if (Number(r[2]) > 0) db.push([r[0], r[1], Number(r[2])]);
+  _scIdx = null;
+}
+/* Il prezzo REALE d'acquisto al netto dello scarto: quanto costa 1 unita' UTILIZZABILE. Stessa formula del Food cost (D-149, Walter 19/10: lo scarto e' una
+   percentuale SUL NETTO e si aggiunge: lordo = netto × (1 + scarto%)): per avere 1 kg buono se ne comprano 1,10 col 10% di scarto, quindi 10 €/kg
+   pagati diventano 11,00 €/kg utilizzabili. Cosi' la scheda dell'articolo e le distinte dicono lo stesso numero. */
+const prezzoNettoScarto = (p, s) => (p > 0 && s > 0 && s < 100 ? p * (1 + s / 100) : null);
+
 /* Come si conta una riga: { kg, a, man } per portarla in KG (o nell'unita' `a` scelta a mano, D-136: `kg` e'
    allora quante `a` per unita' della fattura), false se una persona ha scelto «come in fattura», null se
    resta com'e'. Vale per le righe e per le serie del notturno. */
@@ -2390,7 +2417,7 @@ function serieMese(nMax) {
    (`_biVer`). Ritorna { ricarica }: true se serve ricaricare la pagina, perche' un prodotto TOLTO dal cestino non si puo' rimettere in memoria
    (le sue righe sono state tolte sul posto all'avvio). */
 function rileggiScelte(prima) {
-  _emoIdx = null; _nomiIdx = null; _zmIdx = null; _vociIdx = null; _umIdx = null; _pmIdx = null; _pmCoppie = null; _urIdx = null;
+  _scIdx = null; _emoIdx = null; _nomiIdx = null; _zmIdx = null; _vociIdx = null; _umIdx = null; _pmIdx = null; _pmCoppie = null; _urIdx = null;
   _cmIdx = null; _elIdx = null; _alberoC = null; _famIdx = null;
   applicaEscluse();
   applicaRigheEscluse();
@@ -2415,6 +2442,7 @@ window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, 
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,
+  scartoProdotto, scartoScritto, prezzoNettoScarto,
   pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
   contiPer, pkVal, pkConv, convTxt, UNITA_PZ, famUm,
   convUnica,

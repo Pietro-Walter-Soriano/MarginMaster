@@ -416,7 +416,7 @@ async function api() {
     if (/^DELETE FROM riga_esclusa/.test(q)) { rEscl.delete(v[1] + "|" + v[2] + "|" + v[3]); return { rows: [] }; }
     if (/^INSERT INTO fattura_esclusa/.test(q)) { escluse.set(v[1], v[2]); return { rows: [] }; }
     if (/^DELETE FROM fattura_esclusa/.test(q)) { escluse.delete(v[1]); return { rows: [] }; }
-    if (/FROM (prezzi_base|unita_riferimento|zona_manuale|unita_manuale|peso_manuale|classe_manuale)/.test(q)) return { rows: [] };
+    if (/FROM (prezzi_base|unita_riferimento|zona_manuale|unita_manuale|peso_manuale|scarto_prodotto|classe_manuale)/.test(q)) return { rows: [] };
     return { rows: [] };
   } };
   finto(lib("auth.js"), Object.assign({}, require(lib("auth.js")), { config: () => ({ errore: null }), accesso: async () => ({ sess }) }));

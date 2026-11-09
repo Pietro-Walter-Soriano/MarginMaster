@@ -202,6 +202,16 @@ module.exports = async function prezzi_base(req, res) {
       peso_man_ok = false;
       console.error("prezzi_base GET peso_manuale:", e && e.message);
     }
+    /* Lo scarto % di un prodotto, ricordato dal Food cost (09/11), righe [descrizione, fornitore, scarto]: dal piu' vecchio al piu' recente, cosi' se due
+     * scritture diverse finiscono sulla stessa chiave normalizzata vale l'ultima. `scarti_ok` false = la tabella non c'e' ancora (schema non applicato). */
+    let scarti = [], scarti_ok = true;
+    try {
+      const r = await p.query("SELECT descrizione, fornitore, scarto FROM scarto_prodotto WHERE tenant_id=$1 ORDER BY quando, descrizione", [tenant]);
+      scarti = r.rows.map(x => [x.descrizione, x.fornitore, Number(x.scarto)]);
+    } catch (e) {
+      scarti_ok = false;
+      console.error("prezzi_base GET scarto_prodotto:", e && e.message);
+    }
     /* La classificazione scelta a mano (D-144), stessa tolleranza: `classi_man_ok` false = la tabella
      * non c'e' ancora (schema non applicato dal Pi) e lo «Sposta» della scheda resta spento. */
     let classi_man = [], classi_man_ok = true;
@@ -246,7 +256,7 @@ module.exports = async function prezzi_base(req, res) {
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
-      peso_man, peso_man_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
+      peso_man, peso_man_ok, scarti, scarti_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
       bench_scelti, bench_scelti_ok }));
   }
 

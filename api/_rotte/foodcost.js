@@ -17,6 +17,9 @@
  * POST   body { azione: "archivia", id, archivia: true|false }  → { ok, distinta }   disattiva una distinta
  *        (la mette in archivio: resta, non conta nei confronti) o la riattiva (D-125). Il GET porta
  *        `archiviata`/`archiviata_da` su ogni distinta e `archivio_pronto` (la colonna c'e').
+ * POST   body { azione: "scarto", forn, desc, scarto }  → { ok, scritto: [desc, forn, scarto|null] }   lo SCARTO % di un prodotto (09/11): quello
+ *        scritto in una distinta si ricorda per descrizione + fornitore e si ripropone alla prossima volta che il prodotto entra in una distinta.
+ *        `scarto` da 0 (escluso) a 99,99, due decimali; null o 0 lo toglie. Tabella `scarto_prodotto`; senza (schema non applicato) risponde 503.
  * DELETE ?id=<id>  → { ok }   toglie una distinta, se nessun'altra la usa come ingrediente.
  * DELETE ?gruppo=<nome> → { ok, cancellate }   toglie tutte le distinte del gruppo (vuoto = quelle senza
  *        gruppo), se nessuna distinta FUORI dal gruppo ne usa una come ingrediente (D-120).
@@ -331,6 +334,36 @@ module.exports = async function foodcost(req, res) {
     return res.end(JSON.stringify({ ok: true, distinte: righe.map(distOut) }));
   }
 
+  /* ---- POST scarto: la % di scarto di un prodotto, ricordata (09/11) ---- */
+  if (corpo.azione === "scarto") {
+    const e = testo(corpo.forn, "fornitore", 300, true) || testo(corpo.desc, "prodotto", 500, true);
+    if (e) return male(400, e);
+    const v = corpo.scarto;
+    if (v !== null && v !== undefined && !(typeof v === "number" && isFinite(v) && v >= 0 && v < 100))
+      return male(400, "lo scarto è una percentuale da 0 a 99,99, o vuoto per toglierlo");
+    const sc = v == null || v === 0 ? null : Math.round(v * 100) / 100;
+    const k = [tenant, corpo.desc, corpo.forn];
+    try {
+      await DB.transazione(p, async (cli) => {
+        const cur = await cli.query("SELECT scarto FROM scarto_prodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 FOR UPDATE", k);
+        const prima = cur.rowCount ? Number(cur.rows[0].scarto) : null;
+        if (prima === sc) return;
+        if (sc === null) await cli.query("DELETE FROM scarto_prodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3", k);
+        else await cli.query(
+          `INSERT INTO scarto_prodotto (tenant_id, descrizione, fornitore, scarto, chi, quando) VALUES ($1,$2,$3,$4,$5,now())
+           ON CONFLICT (tenant_id, descrizione, fornitore) DO UPDATE SET scarto=EXCLUDED.scarto, chi=EXCLUDED.chi, quando=now()`, k.concat([sc, acc.sess.utente]));
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: prima === null ? "crea" : sc === null ? "cancella" : "modifica", entita: "scarto_prodotto",
+          chiave: corpo.desc + "|" + corpo.forn, etichetta: corpo.desc + " (" + corpo.forn + ")", campi: AUD.delta({ scarto: prima }, { scarto: sc }) });
+      });
+    } catch (err) {
+      if (SENZA_TABELLA(err)) return male(503, "lo scarto non si ricorda ancora: manca la tabella nel database (va creata dal Pi con sync.js --schema)");
+      console.error("foodcost POST scarto:", err && err.message);
+      return male(502, "non salvato: lo scarto del prodotto è com'era");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, scritto: [corpo.desc, corpo.forn, sc] }));
+  }
+
   /* ---- POST benchmark: il food cost di riferimento, scelto a mano (D-123) ---- */
   if (corpo.azione === "benchmark") {
     const v = corpo.fc;
@@ -396,7 +429,7 @@ module.exports = async function foodcost(req, res) {
     return res.end(JSON.stringify({ ok: true, distinta: distOut(x) }));
   }
 
-  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva, gruppo, benchmark o archivia");
+  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva, gruppo, scarto, benchmark o archivia");
 
   const id = corpo.id == null ? null : idDi(corpo.id);
   if (corpo.id != null && !id) return male(400, "'id' non valido");

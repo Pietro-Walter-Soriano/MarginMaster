@@ -424,6 +424,18 @@ CREATE TABLE IF NOT EXISTS peso_manuale (
 -- per unita' della fattura; NULL = KG, com'era.
 ALTER TABLE peso_manuale ADD COLUMN IF NOT EXISTS a_unita text;
 
+-- LO SCARTO % DI UN PRODOTTO (Walter, 09/11): scritto in una distinta del Food cost, si ricorda per descrizione + fornitore COME IN FATTURA e si
+-- ripropone la volta dopo; la scheda dell'articolo lo mostra con il prezzo reale al netto dello scarto. Input umano: non si rigenera dagli XML.
+CREATE TABLE IF NOT EXISTS scarto_prodotto (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  scarto      numeric     NOT NULL,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore)
+);
+
 -- Traccia delle sincronizzazioni: senza, "il sito e' aggiornato?" e' un'opinione.
 CREATE TABLE IF NOT EXISTS sync_log (
   id         bigserial PRIMARY KEY,
@@ -1141,7 +1153,7 @@ DECLARE
 BEGIN
   FOR t IN SELECT * FROM (VALUES
     ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_creata', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
-    ('unita_manuale', ''), ('peso_manuale', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
+    ('unita_manuale', ''), ('peso_manuale', ''), ('scarto_prodotto', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
