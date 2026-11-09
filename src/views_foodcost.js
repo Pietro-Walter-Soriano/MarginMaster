@@ -268,6 +268,8 @@ const S = {
   stato: { fase: "pulita" }, // pulita | sporca | salvo | ok | ko | nome | schema
   timer: null, coda: Promise.resolve(),
   rincariTutti: false,       // l'elenco dei rincari: le prime 8 o tutte
+  rincariApri: false,        // i rincari si vedono solo a richiesta (Walter, 09/11): all'apertura della sezione sono nascosti
+  sposta: null,              // la distinta che si sta spostando in un altro gruppo: { id, g, nuovo, errore, corso }
   q: "",                     // ricerca nell'elenco
   solo: null,                // "completare": l'elenco mostra solo le distinte da completare (D-185)
   cerca: { q: "", aperto: false, ev: 0, per: null },   // ricerca dell'ingrediente; per = riga da sostituire
@@ -485,9 +487,9 @@ function calcola(d, visti, al) {
 }
 /* Il food cost medio dei piatti col prezzo di vendita, la distinta aperta com'e' adesso: un'informazione
    (e una proposta per il benchmark), non una soglia. */
-function mediaMenu() {
+function mediaMenu(elenco) {
   let s = 0, n = 0;
-  for (const d of attive()) { const c = calcola(distintaDi(d.id)); if (c.fc != null) { s += c.fc; n++; } }
+  for (const d of elenco || attive()) { const c = calcola(distintaDi(d.id)); if (c.fc != null) { s += c.fc; n++; } }
   return { n, valore: n ? s / n : null };
 }
 /* ------------------------------------------------------------------ rincari e storico (D-149) */
@@ -536,11 +538,19 @@ function dipingiRincari() {
   if (!box) return;
   const per = periodoFc(), dd = attive();
   if (!per || !dd.length) { box.innerHTML = ""; return; }
+  /* A RICHIESTA (Walter, 09/11: «iniziare a minimizzare le informazioni, mostrate solo su richiesta»): all'apertura c'e' solo il tasto, e il
+     confronto dei prezzi si calcola quando lo si apre */
+  if (!S.rincariApri) {
+    box.innerHTML = "<div style='margin:0 0 12px'><button type='button' class='btn fc-mini' data-fc='rincari-apri' aria-expanded='false'"
+      + " title='Le distinte che costano di più rispetto all’inizio del periodo in alto'>⚠️ Mostra i rincari nel periodo</button></div>";
+    return;
+  }
   const tutte = dd.map(d => ({ d, k: confronto(d, per) })).filter(x => x.k);
   const su = tutte.filter(x => r2(x.k.dP) > 0).sort((a, b) => b.k.dP - a.k.dP);
   const giu = tutte.filter(x => r2(x.k.dP) < 0).length;
   const titolo = "dal " + dIT(per.da) + " al " + dIT(per.a) + " <span class='fc-sub' style='display:inline'>(periodo in alto)</span>";
-  let h = "<div class='card fc-blocco fc-rinc" + (su.length ? " fc-rinc-su" : "") + "'><h3>Rincari nel periodo · " + titolo + "</h3>";
+  const chiudi = "<button type='button' class='btn fc-mini' data-fc='rincari-apri' aria-expanded='true' style='float:right'>Nascondi i rincari</button>";
+  let h = "<div class='card fc-blocco fc-rinc" + (su.length ? " fc-rinc-su" : "") + "'>" + chiudi + "<h3>Rincari nel periodo · " + titolo + "</h3>";
   if (!su.length) {
     h += "<div class='sd'>" + (tutte.length ? "Nessuna distinta costa di più di " + dIT(per.da) + "." + (giu ? " " + M.num(giu) + (giu === 1 ? " costa" : " costano") + " di meno." : "")
       : "Nessuna distinta ha prezzi di fattura da confrontare in questo periodo.") + "</div></div>";
@@ -938,6 +948,10 @@ V.foodcost = function () {
   }};
 };
 
+/* un gruppo scelto che non c'e' piu' (rinominato altrove, svuotato, cancellato): si torna a tutti */
+function doveValido() {
+  if (S.dove !== "*" && !attive().some(d => chiaveGruppo(d.sezione) === S.dove)) S.dove = "*";
+}
 function dipingi() {
   const root = el("fc-root");
   if (!root) return;
@@ -975,18 +989,23 @@ function htmlElenco() {
       + "il food cost si calcola mentre scrivi.</span></button></div>") + "<div id='fc-archivio'></div>";
   }
 
-  const cc = dd.map(d => ({ d, c: calcola(d) }));
+  /* I CINQUE RIQUADRI SEGUONO IL GRUPPO CHE SI GUARDA (Walter, 09/11): con «Solo in…» contano le distinte di quel gruppo, non tutto il menu.
+     Il benchmark e' uno solo per il menu: resta quello, ma «Sopra il benchmark» lo confronta con le distinte del gruppo. */
+  doveValido();
+  const vis = S.dove === "*" ? dd : dd.filter(d => chiaveGruppo(d.sezione) === S.dove);
+  const cc = vis.map(d => ({ d, c: calcola(d) }));
   if (dd.length) {
-    const mm = mediaMenu(), b = benchmark();
+    const mm = mediaMenu(vis), b = benchmark();
     const sopra = b == null ? 0 : cc.filter(x => x.c.fc != null && r2(x.c.fc) > b).length;
     const daFare = cc.filter(daCompletare).length;
     const nGr = new Set(dd.map(d => chiaveGruppo(d.sezione)).filter(Boolean)).size;
+    const gSel = S.dove === "*" ? null : gruppiElenco().find(g => g.k === S.dove);
     const card = V._card;
     h += "<div class='grid fc-k5'>"
-      + card("Distinte", M.num(dd.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
-        + (nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
+      + card(gSel ? "Distinte · " + (gSel.k ? conPizza(gSel.nome) : "Senza gruppo") : "Distinte", M.num(vis.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
+        + (gSel ? " · su " + M.num(dd.length) + " in tutto" : nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
       + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
-        "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo" : "nessun piatto col prezzo") + "</span>")
+        "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo" : "nessun piatto col prezzo") + (gSel ? " del gruppo" : "") + "</span>")
       + cardBenchmark(mm)
       + card("Sopra il benchmark", b == null ? "—" : M.num(sopra), b == null ? "<span class='fl'>scegli prima il benchmark</span>" : "")
       + cardDaCompletare(daFare)
@@ -1105,8 +1124,7 @@ function dipingiLista() {
   if (!box) return;
   const parole = piega(S.q).split(/\s+/).filter(Boolean);
   const bm = benchmark();
-  /* un gruppo scelto che non c'e' piu' (rinominato altrove, cancellato): si torna a tutti */
-  if (S.dove !== "*" && !attive().some(d => chiaveGruppo(d.sezione) === S.dove)) S.dove = "*";
+  doveValido();
   /* mentre si cerca (o si guarda un gruppo solo) i gruppi si vedono aperti; chiuderne uno vale per questa
      ricerca, e i chiusi di sempre tornano quando si smette */
   const cercando = !!parole.length || S.dove !== "*";
@@ -1165,10 +1183,13 @@ function dipingiLista() {
     for (const { d, c } of ordina(g.rr)) {
       corpo += "<tr data-fc='apri' data-id='" + d.id + "' class='fc-apri' tabindex='0'>"
         + "<td data-lab='Distinta'><b>" + esc(d.nome) + "</b>"
+        + "<button type='button' class='fc-ico fc-sposta' data-fc='sposta-apri' data-id='" + d.id + "' title='Sposta «" + esc(d.nome) + "» in un altro gruppo, o in uno nuovo'"
+        + " aria-label='Sposta " + esc(d.nome) + " in un altro gruppo'>📂</button>"
         + (c.incompleta || !d.righe.length ? " <span class='pill m' title='" + esc(c.problemi ? c.problemi + " ingredienti senza costo o quantità" : "da completare") + "'>da completare</span>" : "")
         + (soloC ? problemiDi(d, c) : "")
         + "<span class='fc-sub'>" + M.num(d.righe.length) + (d.righe.length === 1 ? " ingrediente" : " ingredienti")
-        + (d.resa !== 1 || d.resa_um !== "PORZ" ? " · ricetta per " + esc(resaTxt(d.resa, d.resa_um)) : "") + "</span></td>"
+        + (d.resa !== 1 || d.resa_um !== "PORZ" ? " · ricetta per " + esc(resaTxt(d.resa, d.resa_um)) : "") + "</span>"
+        + (S.sposta && S.sposta.id === d.id ? formSposta() : "") + "</td>"
         + "<td data-lab='Costo ricetta'>" + (c.unita == null ? "—" : eur2(c.unita) + (d.resa_um !== "PORZ" ? "/" + esc(umTxt(d.resa_um)) : "")) + "</td>"
         + "<td data-lab='Prezzo vendita'>" + (c.prezzo == null ? "<span class='fl'>—</span>" : eur2(c.prezzo)) + "</td>"
         + "<td data-lab='Moltiplicatore'>" + (c.molt == null ? "—" : M.num(c.molt, 2)) + "</td>"
@@ -1189,6 +1210,61 @@ function problemiDi(d, c) {
     else if (x.avviso && x.dist) li.push("<li><b>" + esc(nome) + "</b>: " + esc(x.avviso) + "</li>");
   });
   return li.length ? "<ul class='fc-probl'>" + li.join("") + "</ul>" : "";
+}
+/* SPOSTARE UNA DISTINTA IN UN ALTRO GRUPPO, O IN UNO NUOVO (Walter, 09/11: «inserire e spostare, riorganizzando i food cost in categorie»).
+   Il gruppo e' il campo `sezione` della distinta: spostarla e' riscriverlo, con lo stesso salvataggio dell'editor (stessa versione, stesso audit).
+   Un gruppo nuovo nasce cosi', scrivendone il nome. Il form sta sotto il nome della distinta; i suoi campi non aprono la distinta. */
+function formSposta() {
+  const X = S.sposta, gg = gruppiElenco();
+  const nuovo = X.g === "__nuovo__";
+  return "<div class='fc-sp-form' data-fc='ferma'><label class='fc-sp-l'>Sposta in "
+    + "<select id='fc-sp-g' aria-label='Gruppo di destinazione'>"
+    + gg.map(g => "<option value='g:" + esc(g.k) + "'" + (X.g === g.k ? " selected" : "") + ">" + esc(g.k ? conPizza(g.nome) : "Senza gruppo") + "</option>").join("")
+    + (gg.some(g => g.k === "") ? "" : "<option value='g:'" + (X.g === "" ? " selected" : "") + ">Senza gruppo</option>")
+    + "<option value='__nuovo__'" + (nuovo ? " selected" : "") + ">✍️ Nuovo gruppo…</option></select></label>"
+    + (nuovo ? " <input type='text' id='fc-sp-n' maxlength='" + MAX_GRUPPO + "' autocomplete='off' placeholder='Nome del nuovo gruppo (es. Primi)' value='" + esc(X.nuovo) + "'>" : "")
+    + " <button type='button' class='btn fc-pri fc-mini' data-fc='sposta-salva'" + (X.corso ? " disabled" : "") + ">" + (X.corso ? "Sposto…" : "Sposta") + "</button>"
+    + " <button type='button' class='btn fc-mini' data-fc='sposta-annulla'>Annulla</button>"
+    + (X.errore ? "<div class='fc-sub dn'>✗ " + esc(X.errore) + "</div>" : "") + "</div>";
+}
+function spostaApri(id) {
+  const d = lista().find(x => x.id === id);
+  if (!d) return;
+  S.sposta = { id, g: chiaveGruppo(d.sezione), nuovo: "", errore: null, corso: false };
+  S.msg = null;
+  dipingiLista();
+  const sel = el("fc-sp-g");
+  if (sel) sel.focus();
+}
+function spostaSalva() {
+  const X = S.sposta;
+  if (!X || X.corso) return;
+  const d = lista().find(x => x.id === X.id);
+  if (!d) { S.sposta = null; dipingiLista(); return; }
+  let dest;                                     // il gruppo di arrivo, come si scrive nel campo `sezione`
+  if (X.g === "__nuovo__") {
+    dest = pulisciGruppo(X.nuovo);
+    if (!chiaveGruppo(dest)) { X.errore = "scrivi il nome del nuovo gruppo"; dipingiLista(); return; }
+    if (dest.length > MAX_GRUPPO) { X.errore = "il nome è troppo lungo (massimo " + MAX_GRUPPO + " caratteri)"; dipingiLista(); return; }
+    dest = gruppoCanonico(dest);                // se esiste gia' (anche con un'altra emoji) si entra in quello
+  } else {
+    const g = gruppiElenco().find(x => x.k === X.g);
+    dest = g ? (g.nome || null) : null;
+  }
+  if (chiaveGruppo(dest) === chiaveGruppo(d.sezione)) { S.sposta = null; dipingiLista(); return; }
+  X.corso = true; X.errore = null;
+  dipingiLista();
+  const ed = inEditor(d);
+  ed.sezione = dest || "";
+  return api("POST", "", perServer(ed)).then(j => {
+    aggiornaLista(j.distinta);
+    S.sposta = null;
+    const k = chiaveGruppo(dest);
+    if (S.chiusi.delete(k)) salvaChiusi();
+    S.chiusiQ.delete(k);
+    S.msg = { ok: true, testo: "«" + d.nome + "» spostata in " + (k ? "«" + conPizza(dest) + "»" : "«Senza gruppo»") + "." };
+  }).catch(e => { if (S.sposta === X) { X.corso = false; X.errore = e.message; } })
+    .then(() => dipingi());
 }
 function cambiaOrdine(k, dir) {
   if (dir == null) dir = S.ord.k === k ? -S.ord.dir : (k === "nome" ? 1 : -1);
@@ -1654,6 +1730,8 @@ function apri(id) {
 function nuova(nome) {
   if (S.ed) salva();
   S.ed = vuota(); S.ed.nome = nome || "";
+  /* se si sta guardando un gruppo, la distinta nuova nasce li' (si cambia dal campo «Gruppo») */
+  if (S.dove !== "*") { const g = gruppiElenco().find(x => x.k === S.dove); if (g && g.nome) S.ed.sezione = g.nome; }
   S.stato = { fase: "nome" }; S.vista = "distinta"; S.msg = null; S.imp = null;
   S.cerca = { q: "", aperto: false, ev: 0, per: null };
   dipingi();
@@ -1765,6 +1843,7 @@ function aggancia(root) {
       S.cerca.vecchiSi = az === "mostra-vecchi"; S.cerca.aperto = true; S.cerca.ev = 0;
       dipingiSug();
       const inp = el("fc-cerca"); if (inp) inp.focus();
+    } else if (az === "rincari-apri") { S.rincariApri = !S.rincariApri; dipingiRincari();
     } else if (az === "rincari-tutti") { S.rincariTutti = !S.rincariTutti; dipingiRincari();
     } else if ((az === "prezzo-man" || az === "prezzo-auto") && ed && ed.righe[i] && ed.righe[i].t === "acq") {
       const rg = ed.righe[i];
@@ -1815,6 +1894,9 @@ function aggancia(root) {
       dipingiLista();
     }
     else if (az === "elimina-gruppo") eliminaGruppo(b.dataset.g);
+    else if (az === "sposta-apri") spostaApri(Number(b.dataset.id));
+    else if (az === "sposta-salva") spostaSalva();
+    else if (az === "sposta-annulla") { S.sposta = null; dipingiLista(); }
     else if (az === "rinomina-gruppo") {
       S.rin = { da: b.dataset.g, nome: nomeGruppo(b.dataset.g), emoji: emojiDi(conPizza(b.dataset.g)), errore: null, corso: false };
       S.msg = null;
@@ -1842,6 +1924,11 @@ function aggancia(root) {
       else if (e.key === "Escape") { S.bed = null; dipingi(); }
       return;
     }
+    if (e.target.id === "fc-sp-n") {
+      if (e.key === "Enter") { e.preventDefault(); spostaSalva(); }
+      else if (e.key === "Escape") { S.sposta = null; dipingiLista(); }
+      return;
+    }
     if (e.target.id === "fc-rin-n") {
       if (e.key === "Enter") { e.preventDefault(); salvaGruppo(); }
       else if (e.key === "Escape") { S.rin = null; dipingiLista(); }
@@ -1861,6 +1948,7 @@ function aggancia(root) {
     const t = e.target, ed = S.ed;
     if (t.id === "fc-q") { S.q = t.value; S.chiusiQ = new Set(); dipingiLista(); dipingiArchivio(); return; }
     if (t.id === "fc-rin-n" && S.rin) { S.rin.nome = t.value; return; }
+    if (t.id === "fc-sp-n" && S.sposta) { S.sposta.nuovo = t.value; return; }
     if (t.id === "fc-bench-in" && S.bed) { S.bed.testo = t.value; return; }
     if (t.id === "fc-imp-g" && S.imp) { S.imp.gruppo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(dipingiImportaGruppi, 250); return; }
     if (t.id === "fc-cerca") {
@@ -1895,8 +1983,14 @@ function aggancia(root) {
   root.addEventListener("change", e => {
     const t = e.target, ed = S.ed;
     if (t.id === "fc-imp-f") { leggiFile(t.files && t.files[0]); t.value = ""; return; }
+    if (t.id === "fc-sp-g" && S.sposta) {
+      S.sposta.g = t.value === "__nuovo__" ? "__nuovo__" : t.value.slice(2); S.sposta.errore = null;
+      dipingiLista();
+      const n = el("fc-sp-n"); if (n) n.focus();
+      return;
+    }
     if (t.id === "fc-ord-m") { const [k, dir] = t.value.split(":"); cambiaOrdine(k, Number(dir)); return; }
-    if (t.id === "fc-dove") { S.dove = t.value === "*" ? "*" : t.value.slice(2); S.chiusiQ = new Set(); dipingiLista(); return; }
+    if (t.id === "fc-dove") { S.dove = t.value === "*" ? "*" : t.value.slice(2); S.chiusiQ = new Set(); dipingi(); return; }
     if (t.dataset && t.dataset.scelta != null && S.imp && S.imp.blocchi) { S.imp.blocchi[Number(t.dataset.scelta)].scelta = t.value; dipingiImporta(); return; }
     if (t.dataset && t.dataset.imp != null && S.imp && S.imp.blocchi) { S.imp.blocchi[Number(t.dataset.imp)].scegli = t.checked; dipingiImporta(); return; }
     if (!ed) return;

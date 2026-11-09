@@ -488,7 +488,8 @@ async function provaPagina() {
   await attendi(250);
   ok($("#per button.on") && $("#per button.on").dataset.k === "15", "...e rientrando riparte da 15 giorni");
   ok(w.MEDUZA.range(0).to === fine && /15 giorni/.test(txt($("#per button.on"))), "(rientrando la barra finisce di nuovo sull'ultimo giorno di cassa e riparte da 15 giorni)");
-  $("#nav button[data-t='fatture']").click();
+  /* (Fatture ha di proposito il calendario oltre l'ultima fattura, per le scadenze: l'uscita si verifica verso un'altra schermata) */
+  $("#nav button[data-t='cockpit']").click();
   await attendi(250);
   ok(w.MEDUZA.range(0).to === fatture && w.MEDUZA.LIMITI.a === fatture && w.MEDUZA.ancora().getTime() === w.MEDUZA.dparse(fatture).getTime(), "uscendo, tutto il resto torna alle fatture: la fine dei periodi e il limite del calendario sono l'ultima fattura (" + fatture + ")");
   ok(D.querySelector("#d-a").max === fatture, "...e il calendario in alto non offre piu' giorni oltre l'ultima fattura");

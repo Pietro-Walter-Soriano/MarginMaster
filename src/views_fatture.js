@@ -79,6 +79,7 @@ const S = {
   idx: null, idxDi: null,              // sdi -> { cats: Map(cat -> {macro, h}), testo } dalle righe del payload
   q: "", forn: "", stato: "tutte", tipo: "", altro: "",
   min: "", max: "",
+  campoData: "d",                     // a cosa vale il periodo in alto: "d" data della fattura, "sc" scadenza (09/11)
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
   sel: new Set(), edit: null,          // edit: { s, il, nota, metodo, errore, salvo }
   selIl: "", selMetodo: "", occupato: false, msg: null,
@@ -178,7 +179,7 @@ function filtrate(ivX) {
     if (S.tipo && S.tipo !== "fatture" && S.tipo !== "nc" && x.t !== S.tipo) continue;
     if (fo && !piega(x.f).includes(fo) && !(x.p && x.p.includes(fo))) continue;
     if (iv) {
-      const d = x.d;
+      const d = S.campoData === "sc" ? x.sc : x.d;
       if (!d || (iv.da && d < iv.da) || (iv.a && d > iv.a)) continue;
     }
     if (mn != null && !(x.nes != null && x.nes >= mn)) continue;
@@ -215,9 +216,9 @@ window.MEDUZA_FATTURE = { carica: forza => { if (!el("ft-sel-f") || S.edit) retu
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.fatture = () => { S.q = ""; S.forn = ""; };
 const filtroAttivo = () => !!(S.q.trim() || S.forn.trim() || S.stato !== "tutte" || S.tipo || S.altro
-  || S.min.trim() || S.max.trim());
+  || S.min.trim() || S.max.trim() || S.campoData !== "d");
 function azzera() {
-  Object.assign(S, { q: "", forn: "", stato: "tutte", tipo: "", altro: "",
+  Object.assign(S, { q: "", forn: "", stato: "tutte", tipo: "", altro: "", campoData: "d",
     min: "", max: "", mostra: PAGINA });
 }
 
@@ -259,7 +260,9 @@ function dipingiFiltri() {
   const tipi = R ? [...new Set(R.fatture.map(x => x.t).filter(Boolean))].sort() : [];
   const lab = (t, inner) => "<label class='ft-campo'><span class='fl2'>" + t + "</span>" + inner + "</label>";
   box.innerHTML =
-    lab("Stato", "<select id='ft-stato'>" + opt("tutte", "Tutte", S.stato) + opt("da", "Da pagare", S.stato)
+    lab("Il periodo vale sulla", "<select id='ft-vale-su' title='Il periodo scelto in alto conta sulla data della fattura o sulla sua scadenza: con la scadenza si vedono anche le fatture da pagare nei giorni a venire'>"
+      + opt("d", "Data fattura", S.campoData) + opt("sc", "Scadenza (anche future)", S.campoData) + "</select>")
+    + lab("Stato", "<select id='ft-stato'>" + opt("tutte", "Tutte", S.stato) + opt("da", "Da pagare", S.stato)
       + opt("pagate", "Pagate", S.stato) + opt("scadute", "Scadute e non pagate", S.stato) + "</select>")
     + lab("Tipo di documento", "<select id='ft-tipo'>" + opt("", "Tutti", S.tipo) + opt("fatture", "Solo fatture (senza note di credito)", S.tipo)
       + opt("nc", "Solo note di credito", S.tipo) + tipi.map(t => opt(t, t + " · " + tipoTxt(t), S.tipo)).join("") + "</select>")
@@ -335,13 +338,13 @@ function dipingiKpi(ff) {
   const iv = intervallo();
   /* D-168: sotto l'importo c'e' il periodo (dal ... al ...), non il numero di fatture, che sta gia' sopra l'elenco. Con «Tutto»
      (nessun intervallo) si dice «Tutto l'archivio». */
-  const per = iv ? "dal <b>" + dIT(iv.da) + "</b> al <b>" + dIT(iv.a) + "</b>" : "<b>Tutto l’archivio</b>";
+  const per = iv ? (S.campoData === "sc" ? "scadenza " : "") + "dal <b>" + dIT(iv.da) + "</b> al <b>" + dIT(iv.a) + "</b>" : "<b>Tutto l’archivio</b>";
   const k = (stato, lab, n, euro, extra, cl) => "<button type='button' class='card ft-k" + (S.stato === stato ? " on" : "")
     + "' data-ft-stato='" + stato + "' title='" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "'><span class='lab'>" + lab + "</span>" + (extra || "") + "<b"
     + (cl ? " class='" + cl + "'" : "") + ">" + M.eur(euro, 2) + "</b><span class='dl'>" + M.num(n) + (n === 1 ? " fattura" : " fatture") + "</span><span class='dl'>" + per + "</span></button>";
   /* Ricevute: quanto pesano gli acquisti sul fatturato dello stesso periodo. Imponibile contro imponibile (il fatturato e' senza
      IVA); senza fonte ricavi, o a fatturato zero, il dato non c'e' e si dice, niente stima. */
-  const fatt = M.haRicavi ? M.sum(M.ricaviIn(M.range(0)), x => x.imponibile) : null;
+  const fatt = M.haRicavi && S.campoData !== "sc" ? M.sum(M.ricaviIn(M.range(0)), x => x.imponibile) : null;
   const pf = fatt > 0 ? somma(ff, "ims") / fatt * 100 : null;
   const extraPf = "<span class='ft-tr ft-pf' title='Imponibile delle fatture ricevute diviso il fatturato (senza IVA) dello stesso periodo'>"
     + (pf == null ? "n/d" : "<b>" + M.num(pf, 1) + "%</b> del fatturato") + "</span>";
@@ -586,7 +589,7 @@ function aggancia(root) {
   });
   root.addEventListener("change", function (e) {
     const t = e.target;
-    const sel = { "ft-stato": "stato", "ft-tipo": "tipo", "ft-campo-d": "campoData",
+    const sel = { "ft-stato": "stato", "ft-tipo": "tipo", "ft-vale-su": "campoData",
       "ft-cat": "cat", "ft-altro": "altro" }[t.id];
     if (sel) { S[sel] = t.value; return cambiato(true); }
     if (t.id === "ft-ord") { const [k, d] = t.value.split(":"); S.ord = { k, dir: +d }; return cambiato(false); }

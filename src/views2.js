@@ -307,8 +307,20 @@ let TAB = TABS_ON.length ? TABS_ON[0][0] : "cockpit";
  * tutte le sezioni che ne discendono. Vedi D-044. */
 let NOTA = "";                     // avviso dell'ultima validazione (es. intervallo ristretto)
 
+/* IL CALENDARIO OLTRE I DATI (Walter, 09/11): in Fatture si guardano anche le scadenze future, quindi il calendario arriva fino a due anni dopo oggi.
+   Si rimette ogni volta che si ridisegna la barra, cosi' vale anche se la sezione si apre senza passare da vaiA (pagina ricaricata). Uscendone,
+   un intervallo scelto che andava oltre i dati si stringe di nuovo ai dati, come ha sempre fatto il calendario. */
+const CALENDARIO_AVANTI = { fatture: 730 };
+function limiteCalendario() {
+  const gg = CALENDARIO_AVANTI[TAB];
+  if (!gg) { M.setLimiteA(null); return; }
+  const d = new Date(); d.setDate(d.getDate() + gg);
+  M.setLimiteA(M.isoD(d));
+}
 function dipingiPeriodo() {
-  const cust = M.getCustom();
+  limiteCalendario();
+  let cust = M.getCustom();
+  if (cust && cust.to > M.LIMITI.a) { NOTA = M.setCustom({ from: cust.from, to: cust.to }) || ""; cust = M.getCustom(); }
   document.getElementById("per").innerHTML = M.PERIODI.map(p =>
     "<button data-k='" + p.k + "'"
     /* Con un intervallo a calendario attivo i preset NON restano accesi: mostrare

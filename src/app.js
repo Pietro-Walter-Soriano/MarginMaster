@@ -197,9 +197,24 @@ const ancora = () => (CUSTOM ? dparse(CUSTOM.to) : FINE_SEZ ? dparse(FINE_SEZ) :
    trova dentro: `views2.js` la toglie uscendo. Allarga anche il limite del calendario (LIM.a), che non puo' restare indietro rispetto ai dati che la sezione ha.
    Le altre schermate non la vedono mai: leggono END come prima. */
 const LIM_A_ORIG = LIM.a;
+/* ...e IL CALENDARIO PUO' ANDARE OLTRE I DATI (Walter, 09/11: in Fatture «il calendario non va oltre la data corrente», e cosi' non si vedono le
+   fatture da pagare con scadenza successiva). Una sezione puo' allargare SOLO il limite del calendario (`setLimiteA`), senza spostare la fine dei
+   preset: serve a chi guarda date che stanno nel futuro (le scadenze). Uscendone il limite torna quello dei dati. */
+let LIM_EXTRA = null;
+const _isoOk = iso => typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso);
+function _limA() {
+  let a = LIM_A_ORIG;
+  if (FINE_SEZ && FINE_SEZ > a) a = FINE_SEZ;
+  if (LIM_EXTRA && LIM_EXTRA > a) a = LIM_EXTRA;
+  LIM.a = a;
+}
 function setFineSezione(iso) {
-  if (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso)) { FINE_SEZ = iso; LIM.a = iso > LIM_A_ORIG ? iso : LIM_A_ORIG; }
-  else { FINE_SEZ = null; LIM.a = LIM_A_ORIG; }
+  FINE_SEZ = _isoOk(iso) ? iso : null;
+  _limA();
+}
+function setLimiteA(iso) {
+  LIM_EXTRA = _isoOk(iso) ? iso : null;
+  _limA();
 }
 
 /** Imposta l'intervallo. `null` torna ai preset. Ritorna null se ok, un messaggio se no.
@@ -2409,6 +2424,6 @@ window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, 
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; }, nomePrec,
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),
-  setCustom, ancora, setFineSezione, LIMITI: LIM,
+  setCustom, ancora, setFineSezione, setLimiteA, LIMITI: LIM,
   perGg };
 })();

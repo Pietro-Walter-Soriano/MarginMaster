@@ -727,6 +727,10 @@ async function provaVista(DB) {
   fc("indietro").click();
   await attendi(30);
   /* D-149 · nell'elenco: «Rincari nel periodo», sempre col periodo in alto; o dice che nulla costa di piu' */
+  /* 09/11 · i rincari sono a richiesta: all'apertura c'e' solo il tasto, il confronto non si disegna */
+  ok(!$("#fc-rincari .fc-rinc") && !!$("#fc-rincari [data-fc='rincari-apri']") && !/costa(no)? di più/.test(txt($("#fc-rincari"))),
+    "elenco: i rincari sono nascosti all'apertura, c'e' solo il tasto «Mostra i rincari nel periodo»");
+  $("#fc-rincari [data-fc='rincari-apri']").click(); await attendi(20);
   ok(!!$("#fc-rincari .fc-rinc") && /Rincari nel periodo/.test(txt($("#fc-rincari"))) && /dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}/.test(txt($("#fc-rincari h3")))
     && (/Nessuna distinta costa di più/.test(txt($("#fc-rincari"))) || /costa(no)? di più/.test(txt($("#fc-rincari")))),
     "elenco: il riquadro «Rincari nel periodo» c'e', col periodo in alto e il verdetto");
@@ -734,6 +738,7 @@ async function provaVista(DB) {
   let conRincari = null;
   for (const b of $$("#per button[data-k]")) {
     b.click(); await attendi(20);
+    if (!$("#fc-rincari .fc-rinc") && $("#fc-rincari [data-fc='rincari-apri']")) { $("#fc-rincari [data-fc='rincari-apri']").click(); await attendi(10); }
     if ($("#fc-rincari tbody tr")) { conRincari = b.dataset.k; break; }
   }
   if (conRincari) ok(/⚠️/.test(txt($("#fc-rincari"))) && /\+\d+,\d%/.test(txt($("#fc-rincari tbody"))) && /→/.test(txt($("#fc-rincari tbody"))),
@@ -931,7 +936,35 @@ async function provaVista(DB) {
   ok(nomi().sort().join("|") === "Insalata di mare|MARGHERITA|MARINARA", "«olio» in tutti i gruppi: Insalata, Margherita, Marinara");
   cambia($("#fc-dove"), "g:insalate");
   ok(nomi().join("|") === "Insalata di mare" && $$("#fc-lista tr.fc-grp").length === 1, "...solo nelle Insalate: l'Insalata");
+  /* 09/11 · i cinque riquadri seguono il gruppo che si guarda: «Distinte» conta quelle del gruppo, non tutto il menu */
+  const kpiDistinte = () => txt($(".fc-k5 .card"));
+  const kpiVal = () => txt($(".fc-k5 .card .val"));
+  ok(/^Distinte · Insalate/.test(kpiDistinte()) && kpiVal() === "1" && /su 4 in tutto/.test(txt($(".fc-k5"))),
+    "riquadri: con «Solo in Insalate» contano le distinte del gruppo (1 su 4), col suo nome");
   cambia($("#fc-dove"), "*");
+  ok(!/Distinte ·/.test(kpiDistinte()) && kpiVal() === "4", "...e tornando a «In tutti i gruppi» contano tutte (4)");
+  /* 09/11 · inserire e spostare le distinte fra i gruppi, dall'elenco */
+  const idIns = insalata.id;
+  $("[data-fc='sposta-apri'][data-id='" + idIns + "']").click();
+  ok(!!$("#fc-sp-g") && !$("#fc-sp-n"), "📂 apre il form «Sposta in…» sotto la distinta, con i gruppi esistenti");
+  cambia($("#fc-sp-g"), "g:pizze");
+  $("[data-fc='sposta-salva']").click();
+  await attendi(60);
+  const gDi = id => F.stato().srv.lista.find(x => x.id === id).sezione;
+  ok(/Pizze/.test(gDi(idIns)) && !$("#fc-sp-g") && /spostata in/.test(txt($("#fc-root"))), "spostata in un gruppo esistente: salvata, il form si chiude (" + gDi(idIns) + ")");
+  ok(!$$("#fc-lista tr.fc-grp").some(t => /Insalate/.test(txt(t))), "...e il gruppo rimasto vuoto sparisce dall'elenco");
+  $("[data-fc='sposta-apri'][data-id='" + idIns + "']").click();
+  cambia($("#fc-sp-g"), "__nuovo__");
+  ok(!!$("#fc-sp-n"), "«Nuovo gruppo…» mostra il campo per il nome");
+  $("[data-fc='sposta-salva']").click();
+  ok(/nome del nuovo gruppo/.test(txt($("#fc-root"))) && /Pizze/.test(gDi(idIns)), "senza nome non parte, e lo dice");
+  scrivi($("#fc-sp-n"), "Insalate");
+  $("[data-fc='sposta-salva']").click();
+  await attendi(60);
+  ok(gDi(idIns) === "Insalate" && $$("#fc-lista tr.fc-grp").some(t => /Insalate/.test(txt(t))), "in un gruppo nuovo: nasce col nome scritto");
+  $("[data-fc='sposta-apri'][data-id='" + idIns + "']").click();
+  $("[data-fc='sposta-annulla']").click();
+  ok(!$("#fc-sp-g"), "«Annulla» chiude il form senza toccare niente");
   scrivi($("#fc-q"), "");
   const grPizze = () => $$("#fc-lista tr.fc-grp").find(t => /Pizze/.test(txt(t)));
   grPizze().querySelector("[data-fc='gruppo-apri']").click();

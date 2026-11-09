@@ -326,9 +326,22 @@ async function provaVista() {
   ok(numeri().join() === "7", "per tipo esatto (TD24 fattura differita)");
   scegli($("#ft-tipo"), "");
   /* le date: niente filtro proprio, comanda il periodo in alto e l'elenco lo segue a ogni scelta (D-145) */
-  ok(!$("#ft-quando") && !$("#ft-dal") && !$("#ft-al") && !$("#ft-campo-d") && !$("#ft-ord") && !$("#ft-cat"), "niente campo «Date», «Data di», «Ordina per» né tendina categorie");
+  ok(!$("#ft-quando") && !$("#ft-dal") && !$("#ft-al") && !$("#ft-ord") && !$("#ft-cat"), "niente campo «Date», «Data di», «Ordina per» né tendina categorie");
   ok($$(".ft-k").length === 4 && /Ricevute/.test(txt($$(".ft-k")[0])) && !/Trovate/.test(txt($(".ft-kpi"))) && /Da pagare/.test(txt($$(".ft-k")[1])), "in alto «Ricevute» (non «Trovate»), «Da pagare», «Pagate» e «Scadute»");
   const periodoAlto = (da, a) => { D.getElementById("d-da").value = da; D.getElementById("d-a").value = a; D.getElementById("d-go").click(); };
+  /* 09/11 · il calendario in alto non si ferma all'ultima fattura: in Fatture arriva ai due anni a venire, e il periodo puo' valere sulla scadenza,
+     cosi' le fatture da pagare nei giorni a venire si vedono */
+  ok(D.getElementById("d-a").max > "2026-10-15", "calendario: il limite massimo va oltre l'ultima fattura (" + D.getElementById("d-a").max + ")");
+  ok(!!$("#ft-vale-su") && $$("#ft-vale-su option").map(o => o.value).join() === "d,sc", "c'e' «Il periodo vale sulla»: data fattura o scadenza");
+  periodoAlto("2026-11-01", "2026-11-30");
+  ok(D.getElementById("d-a").value === "2026-11-30" && !/ristretto/.test(txt(D.getElementById("pernota"))), "un periodo dopo l'ultima fattura (novembre) non si stringe ai dati");
+  ok(numeri().join() === "", "...sulla data della fattura novembre e' vuoto");
+  scegli($("#ft-vale-su"), "sc");
+  ok(numeri().join() === "7", "...sulla scadenza c'e' la fattura da pagare entro l'11/11 (" + numeri().join() + ")");
+  ok(/scadenza dal/.test(txt($(".ft-kpi"))), "i riquadri dicono che il periodo e' sulla scadenza");
+  ok(/✕ Togli i filtri/.test(txt($("#ft-sel-f"))), "la scelta «scadenza» conta come filtro e si toglie con «Togli i filtri»");
+  $("[data-ft='azzera']").click();
+  ok($("#ft-vale-su").value === "d", "«Togli i filtri» riporta il periodo alla data della fattura");
   periodoAlto("2026-09-01", "2026-09-30");
   ok(numeri().join() === "FT/12", "periodo in alto 01/09 – 30/09: solo la fattura del 30/09, senza toccare i filtri");
   {
