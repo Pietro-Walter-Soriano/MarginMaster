@@ -2027,48 +2027,49 @@ function scriviEtichetta(win, sc, chiudi) {
     + "@page{size:" + W + "mm " + H + "mm;margin:0}"
     + "*{box-sizing:border-box}"
     + "html,body{margin:0;padding:0}"
-    /* PAGINA PENSATA PER IL TELEFONO (09/11): in alto il nome e «Chiudi», poi l'ANTEPRIMA grande quanto lo schermo, poi i campi grandi da toccare,
-       e in fondo, sempre in vista, il pulsante «Stampa». Dal tablet in su gli stessi pezzi restano in una colonna centrale. */
+    /* UNA SOLA VIDEATA (09/11, Walter: «troppo zoomata, il pulsante Stampa sta sotto e non esce subito»). La pagina e' alta quanto lo schermo e non scorre:
+       in alto il titolo, al centro l'ANTEPRIMA che prende tutto lo spazio che avanza (lo zoom lo calcola adatta() sull'altezza E sulla larghezza),
+       sotto i campi, e in fondo il pulsante «Stampa». L'altezza la fissa adatta() in pixel (innerHeight): sul telefono 100vh e' piu' alto dello
+       schermo visibile quando c'e' la barra dell'indirizzo, e il pulsante finiva sotto. */
     + "body{font-family:Arial,Helvetica,sans-serif;color:#111;background:#e5e7eb;font-size:16px;-webkit-text-size-adjust:100%;"
-    +   "padding-bottom:calc(var(--bh,150px) + env(safe-area-inset-bottom))}"
-    + ".top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px 8px 16px;"
-    +   "background:#fff;border-bottom:1px solid #d1d5db;min-height:56px}"
+    +   "display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}"
+    + ".top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px 6px 16px;"
+    +   "background:#fff;border-bottom:1px solid #d1d5db;min-height:52px}"
     + ".top .tit{min-width:0;display:flex;flex-direction:column;line-height:1.2}"
-    + ".top .tit b{font-size:18px}"
+    + ".top .tit b{font-size:17px}"
     + ".top .tit span{font-size:14px;color:#555;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-    + ".top button{flex:none;font:inherit;font-size:16px;font-weight:600;min-height:44px;padding:0 16px;border:1px solid #9ca3af;border-radius:10px;background:#fff;color:#111}"
-    + ".anteprima{padding:12px 16px 4px}"
-    + ".anteprima .cap{font-size:14px;color:#374151;text-align:center;margin:0 0 2px}"
+    + ".top button{flex:none;font:inherit;font-size:16px;font-weight:600;min-height:42px;padding:0 14px;border:1px solid #9ca3af;border-radius:10px;background:#fff;color:#111}"
+    + ".anteprima{flex:1 1 0;min-height:0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 16px;overflow:hidden}"
+    + ".anteprima .cap{flex:none;font-size:13px;color:#374151;text-align:center}"
     /* H-1: con l'altezza esatta del foglio l'arrotondamento può far uscire una seconda etichetta bianca */
-    + ".et{display:flex;flex-direction:column;width:" + W + "mm;height:" + (H - 1) + "mm;padding:1.2mm 1.5mm;overflow:hidden;"
-    + "margin:10px auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.35);font-size:8pt;line-height:1.15}"
-    /* a schermo 50×30 mm sono un francobollo: l'anteprima si ingrandisce, la stampa no. Lo zoom esatto lo calcola la pagina (adatta()) per riempire la
-       larghezza dello schermo; questo e' solo il valore di partenza. */
+    + ".et{flex:none;display:flex;flex-direction:column;width:" + W + "mm;height:" + (H - 1) + "mm;padding:1.2mm 1.5mm;overflow:hidden;"
+    + "margin:0;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.35);font-size:8pt;line-height:1.15}"
+    /* a schermo 50×30 mm sono un francobollo: l'anteprima si ingrandisce, la stampa no. Lo zoom esatto lo calcola adatta(); questo e' il valore di partenza. */
     + "@media screen{.et{zoom:1.7}}"
-    + ".barra{padding:8px 16px 4px}"
-    + ".campi{display:flex;flex-wrap:wrap;gap:12px}"
-    + ".barra label{flex:1 1 150px;display:flex;flex-direction:column;gap:5px;font-size:15px;font-weight:600;color:#1f2937}"
+    + ".barra{flex:none;padding:6px 16px 0}"
+    + ".campi{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}"
+    + ".barra label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:14px;font-weight:600;color:#1f2937}"
     + ".barra label[hidden]{display:none}"
-    + ".barra input,.barra select{font:inherit;font-size:18px;font-weight:400;min-height:50px;padding:6px 10px;border:1px solid #9ca3af;border-radius:10px;color:#111;background:#fff;width:100%}"
-    + ".copie{display:flex;gap:8px}"
-    + ".copie input{text-align:center;font-weight:700}"
-    + ".copie button{flex:none;width:50px;min-height:50px;font:inherit;font-size:26px;line-height:1;border:1px solid #9ca3af;border-radius:10px;background:#fff;color:#111;padding:0}"
-    + ".nota{font-size:13px;color:#4b5563;margin:12px 0 0}"
-    + ".avviso{margin:10px 16px 0;padding:10px 12px;font-size:15px;color:#7a1a10;background:#fee4e2;border:1px solid #f4a7a0;border-radius:10px;font-weight:600}"
+    + ".barra input,.barra select{font:inherit;font-size:17px;font-weight:400;min-height:46px;padding:4px 10px;border:1px solid #9ca3af;border-radius:10px;color:#111;background:#fff;width:100%;min-width:0}"
+    + ".copie{display:flex;gap:6px}"
+    + ".copie input{text-align:center;font-weight:700;padding:4px 2px}"
+    + ".copie button{flex:none;width:46px;min-height:46px;font:inherit;font-size:24px;line-height:1;border:1px solid #9ca3af;border-radius:10px;background:#fff;color:#111;padding:0}"
+    + ".nota{font-size:12px;color:#4b5563;margin:6px 0 0}"
+    /* schermo basso: la nota esplicativa lascia il posto all'anteprima */
+    + "@media (max-height:760px){.nota{display:none}}"
+    + ".avviso{flex:none;margin:8px 16px 0;padding:8px 12px;font-size:15px;color:#7a1a10;background:#fee4e2;border:1px solid #f4a7a0;border-radius:10px;font-weight:600}"
     + ".avviso[hidden]{display:none}"
-    /* LA BARRA IN FONDO: sempre in vista, anche scorrendo. Il pulsante e' largo quanto lo schermo e alto abbastanza da non sbagliare il tocco. */
-    + ".azioni{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #d1d5db;"
-    +   "box-shadow:0 -4px 14px rgba(0,0,0,.14)}"
-    + ".azioni .avviso{margin:0 0 8px}"
-    + ".stato{font-size:15px;line-height:1.35;color:#374151;margin:0 0 8px;padding:8px 12px;background:#f3f4f6;border-radius:10px}"
+    /* LA BARRA IN FONDO: l'ultimo pezzo della videata, mai sotto la piega. Il pulsante e' largo quanto lo schermo e alto abbastanza da non sbagliare il tocco. */
+    + ".azioni{flex:none;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #d1d5db;box-shadow:0 -4px 14px rgba(0,0,0,.12)}"
+    + ".azioni .avviso{margin:0 0 6px}"
+    + ".stato{font-size:14px;line-height:1.3;color:#374151;margin:0 0 6px;padding:6px 10px;background:#f3f4f6;border-radius:10px}"
     + ".stato[hidden]{display:none}"
     + ".stato.err{color:#7a1a10;background:#fee4e2;font-weight:600}"
-    + ".primario{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:62px;font:inherit;font-size:22px;font-weight:700;"
+    + ".primario{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:60px;font:inherit;font-size:22px;font-weight:700;"
     +   "border:0;border-radius:14px;background:#1d4ed8;color:#fff;cursor:pointer;letter-spacing:.2px}"
     + ".primario svg{width:26px;height:26px;flex:none}"
     + ".primario:active{background:#1e3a8a}"
     + ".primario:disabled{background:#6b7280;cursor:default}"
-    + ".chiudi2{display:block;width:100%;margin-top:8px;min-height:50px;font:inherit;font-size:17px;font-weight:600;border:1px solid #9ca3af;border-radius:12px;background:#fff;color:#111}"
     + ".nome{font-size:1.3em;font-weight:700;line-height:1;text-transform:uppercase;overflow-wrap:anywhere}"
     + ".lotto{overflow-wrap:anywhere}"
     + ".riga{display:flex;justify-content:space-between;gap:1.5mm;white-space:nowrap;border-top:.25mm solid #000;margin-top:.5mm;padding-top:.3mm}"
@@ -2086,16 +2087,19 @@ function scriviEtichetta(win, sc, chiudi) {
     + ".ed:hover{outline:.5mm solid #4472c4}"
     + ".manca{color:#b42318;font-weight:400;font-style:italic;font-size:.85em}"
     + ".ed-inp{font:inherit;font-size:10pt;max-width:100%;padding:1px 2px;border:1px solid #4472c4;border-radius:3px}"
-    /* tablet e computer: colonna centrale, barra in fondo della stessa larghezza */
-    + "@media (min-width:700px){.top,.anteprima,.barra{max-width:760px;margin-left:auto;margin-right:auto}"
-    +   ".azioni{left:50%;right:auto;width:760px;transform:translateX(-50%);border-radius:14px 14px 0 0}.chiudi2{display:none}}"
-    + "@media print{body{background:#fff;padding:0}.top,.barra,.azioni,.anteprima .cap,.avviso{display:none!important}"
-    +   ".anteprima{padding:0;max-width:none}.et{margin:0;box-shadow:none}.ed{text-decoration:none}.ed:hover{outline:none}}"
+    /* TELEFONO IN ORIZZONTALE (altezza < 520 px): due colonne, anteprima a sinistra, campi e «Stampa» a destra: stanno nella stessa videata */
+    + "@media (orientation:landscape) and (max-height:520px){body{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr auto}"
+    +   ".top,.avviso{grid-column:1/-1}.anteprima{grid-column:1;grid-row:3/5}.barra{grid-column:2;grid-row:3;overflow:auto}.azioni{grid-column:2;grid-row:4}.nota{display:none}}"
+    /* tablet e computer: la videata resta una colonna centrale */
+    + "@media (min-width:700px) and (min-height:521px){body{width:760px;max-width:100%;margin:0 auto}}"
+    + "@media print{html,body{height:auto!important;overflow:visible!important;display:block!important;width:auto!important;background:#fff}"
+    +   ".top,.barra,.azioni,.anteprima .cap,.avviso{display:none!important}"
+    +   ".anteprima{display:block;padding:0;overflow:visible}.et{margin:0;box-shadow:none}.ed{text-decoration:none}.ed:hover{outline:none}}"
     + "</style></head><body>"
     + "<div class='top'><div class='tit'><b>Etichetta</b><span>" + esc(sc.nome) + "</span></div>"
     + "<button id='b-chiudi' type='button' aria-label='Chiudi la pagina dell’etichetta'>✕ Chiudi</button></div>"
     + "<div class='avviso' id='avviso' hidden>Il testo non entra nell'etichetta nemmeno al carattere minimo: controlla l'anteprima prima di stampare.</div>"
-    + "<div class='anteprima'><div class='cap'>Anteprima · tocca una data per correggerla</div>"
+    + "<div class='anteprima' id='anteprima'><div class='cap'>Anteprima · tocca una data per correggerla</div>"
     + "<div class='et' id='et'>"
     + "<div class='nome'>" + esc(sc.nome) + "</div>"
     + "<div class='lotto'>Lotto: <b>" + esc(sc.lotto_interno || "") + "</b></div>"
@@ -2135,7 +2139,7 @@ function scriviEtichetta(win, sc, chiudi) {
     + ". Tocca una data dell'etichetta, o qui sopra, per correggerla prima di stampare."
     + (m18 ? " «Decongelato il» esce con la riga vuota: si scrive a penna quando si decongela." : "") + "</div>"
     + "</div>"
-    /* La barra in fondo, sempre in vista: cosa manca / com'e' andata, il pulsante, e (solo telefono) un secondo «Chiudi» sotto. */
+    /* La barra in fondo: cosa manca / com'e' andata, e il pulsante. Ultimo pezzo della videata: si vede subito, senza scorrere. */
     + "<div class='azioni' id='azioni'>"
     + "<div class='avviso' id='manca' hidden></div>"
     + "<div class='stato' id='st-niimbot' role='status' aria-live='polite' hidden></div>"
@@ -2145,7 +2149,6 @@ function scriviEtichetta(win, sc, chiudi) {
         : senzaBt
           ? "<div class='avviso' id='senza-bt'>Questo dispositivo non può stampare sull'etichettatrice. Apri il gestionale con Chrome o Edge da PC o Android.</div>"
           : "<button id='b-stampa' type='button' class='primario'>Stampa etichetta</button>")
-    + "<button id='b-chiudi2' type='button' class='chiudi2'>Chiudi</button>"
     + "</div>"
     + "</body></html>");
   doc.close();
@@ -2173,18 +2176,27 @@ function scriviEtichetta(win, sc, chiudi) {
   }
   inAbb.oninput = inAbb.onchange = aggiorna;
   inScad.oninput = inScad.onchange = aggiorna;
-  /* L'ANTEPRIMA RIEMPIE LO SCHERMO (09/11): 50 mm sono ~189 px; sul telefono (360-430 px) si ingrandisce fino a riempire la larghezza, senza uscirne.
-     Si ricalcola quando la finestra cambia (rotazione). La barra in fondo e' fissa: il corpo della pagina le lascia il posto in basso (--bh). */
+  /* UNA SOLA VIDEATA (09/11, Walter: «di default esce troppo zoomata e il pulsante Stampa sta sotto»). La pagina e' alta quanto lo schermo VISIBILE
+     (window.innerHeight: sul telefono 100vh conta anche la barra dell'indirizzo che si nasconde, e il pulsante finiva sotto) e non scorre. L'anteprima
+     prende lo spazio che resta tra titolo e campi: lo zoom e' il piu' grande che ci sta sia IN LARGHEZZA sia IN ALTEZZA, cosi' etichetta, campi e
+     pulsante si vedono insieme. Non si ingrandisce oltre 2,4 (a 50 mm sono gia' ~450 px) ne' sotto 1. Si ricalcola quando la finestra cambia
+     (rotazione, tastiera, barra dell'indirizzo) e quando la barra in fondo cambia altezza (un messaggio d'errore). */
   function adatta() {
-    var vw = doc.documentElement.clientWidth || win.innerWidth || 360;
-    var colonna = Math.min(vw, 760) - 32;                     // 16 px di margine per lato
-    var larg = et.offsetWidth / (parseFloat(et.style.zoom) || 1) || 189;
-    var z = Math.max(1, Math.min(3.2, colonna / larg));
-    et.style.zoom = String(Math.round(z * 100) / 100);
-    var az = doc.getElementById("azioni");
-    if (az) doc.body.style.setProperty("--bh", az.offsetHeight + "px");
+    var vv = win.visualViewport;
+    var alt = Math.round((vv && vv.height) || win.innerHeight || doc.documentElement.clientHeight || 640);
+    doc.body.style.height = alt + "px";
+    var area = doc.getElementById("anteprima"), cap = area.querySelector(".cap");
+    et.style.zoom = "1";
+    var l0 = et.offsetWidth || 189, h0 = et.offsetHeight || 113;
+    var cs = win.getComputedStyle ? win.getComputedStyle(area) : null;
+    var padX = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 32;
+    var padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 16;
+    var libL = area.clientWidth - padX, libA = area.clientHeight - padY - (cap ? cap.offsetHeight + 4 : 0);
+    var z = 1.7;
+    if (libL > 0 && libA > 0) z = Math.max(1, Math.min(2.4, libL / l0, libA / h0));
+    et.style.zoom = String(Math.floor(z * 100) / 100);
   }
-  try { win.addEventListener("resize", adatta); } catch (e) { /* senza ridimensionamento l'anteprima resta com'e': la pagina si scrive lo stesso */ }
+  try { win.addEventListener("resize", adatta); if (win.visualViewport) win.visualViewport.addEventListener("resize", adatta); } catch (e) { /* senza ridimensionamento l'anteprima resta com'e': la pagina si scrive lo stesso */ }
   /* Clic su una data dell'etichetta: si corregge li', e il campo della barra la segue */
   et.onclick = function(e) {
     var el = e.target.closest("[data-ed]");
@@ -2247,9 +2259,8 @@ function scriviEtichetta(win, sc, chiudi) {
       }).then(function() { bN.disabled = false; if (bN.dataset.testo) bN.innerHTML = bN.dataset.testo; });
     };
   }
-  var bC = doc.getElementById("b-chiudi"), bC2 = doc.getElementById("b-chiudi2");
+  var bC = doc.getElementById("b-chiudi");
   bC.onclick = function() { (chiudi || function() { win.close(); })(); };
-  if (bC2) bC2.onclick = bC.onclick;
   /* copie: − e + accanto al numero (su telefono il campo numerico piccolo e' scomodo) */
   var inCopie = doc.getElementById("in-copie");
   function copie(d) { var v = parseInt(inCopie.value, 10); v = (isNaN(v) ? 1 : v) + d; inCopie.value = Math.max(1, Math.min(50, v)); }

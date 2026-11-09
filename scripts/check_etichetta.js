@@ -104,13 +104,22 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   const h3 = d3.documentElement.outerHTML;
   ok(/<meta name="viewport" content="width=device-width,initial-scale=1/.test(h3),
     "09/11 · la pagina dichiara il viewport: senza, Android la apre larga come un desktop e la rimpicciolisce (era la causa di tutto)");
-  ok(d3.getElementById("azioni").contains(d3.getElementById("b-niimbot")) && /\.azioni\{[^}]*position:fixed[^}]*bottom:0/.test(h3),
-    "09/11 · il pulsante «Stampa» sta in una barra FISSA in fondo allo schermo: si vede sempre, senza scorrere e senza zoom");
+  const bodyCss = (/body\{(font-family[^}]*)\}/.exec(h3) || [])[1] || "";
+  ok(d3.getElementById("azioni").contains(d3.getElementById("b-niimbot")) && /display:flex/.test(bodyCss) && /flex-direction:column/.test(bodyCss)
+    && /height:100dvh/.test(bodyCss) && /overflow:hidden/.test(bodyCss) && /\.anteprima\{[^}]*flex:1 1 0/.test(h3),
+    "09/11 · UNA SOLA VIDEATA: la pagina e' alta quanto lo schermo e non scorre, l'anteprima prende lo spazio che avanza, il pulsante e' l'ultimo pezzo (mai sotto la piega)");
   ok(/\.primario\{[^}]*width:100%[^}]*min-height:(6\d|[7-9]\d)px[^}]*font-size:(2\d)px/.test(h3),
     "09/11 · il pulsante e' largo quanto lo schermo, alto almeno 60 px e col testo grande (22 px)");
   const campiCss = (/\.barra input,\.barra select\{([^}]*)\}/.exec(h3) || [])[1] || "";
-  ok(/min-height:50px/.test(campiCss) && /font-size:18px/.test(campiCss) && !/font-size:11px/.test(h3),
-    "09/11 · campi alti 50 px e a 18 px (il browser non zooma da solo sui campi); niente piu' etichette da 11 px");
+  ok(/min-height:4[6-9]px|min-height:5\dpx/.test(campiCss) && /font-size:1[78]px/.test(campiCss) && !/font-size:11px/.test(h3) && /\.campi\{[^}]*grid-template-columns:1fr 1fr/.test(h3),
+    "09/11 · campi alti almeno 46 px e a 17 px (il browser non zooma da solo sui campi), su DUE colonne per stare nella videata; niente piu' etichette da 11 px");
+  ok(/@media screen\{\.et\{zoom:1\.7\}\}/.test(h3), "09/11 · l'anteprima parte da uno zoom moderato (1,7), non dal massimo");
+  /* lo zoom finale lo sceglie adatta() nel browser: il piu' grande che ci sta in larghezza E in altezza, tra 1 e 2,4. jsdom non fa il layout, quindi si prova il
+     codice sorgente (le due misure e i due limiti) e il risultato su schermi veri e' in DECISIONS D-229. */
+  const sorg = fs.readFileSync(path.join(ROOT, "src", "views_tracciabilita.js"), "utf8").split("\r\n").join("\n");
+  const adatta = (/function adatta\(\) \{([\s\S]*?)\n  \}\n/.exec(sorg) || [])[1] || "";
+  ok(/libL \/ l0/.test(adatta) && /libA \/ h0/.test(adatta) && /Math\.max\(1, Math\.min\(2\.4,/.test(adatta) && /innerHeight/.test(adatta) && /visualViewport/.test(adatta),
+    "09/11 · adatta(): lo zoom e' il minimo tra larghezza e altezza libere (tra 1 e 2,4) e l'altezza e' quella dello schermo VISIBILE, non 100vh");
   ok(d3.getElementById("in-meno") && d3.getElementById("in-piu") && d3.getElementById("in-copie").getAttribute("inputmode") === "numeric",
     "09/11 · le copie hanno − e + da toccare e la tastiera numerica");
   d3.getElementById("in-piu").click(); d3.getElementById("in-piu").click(); d3.getElementById("in-meno").click();
@@ -118,8 +127,8 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   for (let i = 0; i < 5; i++) d3.getElementById("in-meno").click();
   ok(d3.getElementById("in-copie").value === "1", "09/11 · …e non scendono sotto 1");
   d3.getElementById("in-copie").value = "1";
-  ok(!!d3.querySelector(".top #b-chiudi") && !!d3.getElementById("b-chiudi2") && d3.querySelector(".top .tit span").textContent === "Brodo di pesce",
-    "09/11 · in alto il nome del preparato e «Chiudi»; un secondo «Chiudi» in fondo, sotto il pulsante, per il pollice");
+  ok(!!d3.querySelector(".top #b-chiudi") && !d3.getElementById("b-chiudi2") && d3.querySelector(".top .tit span").textContent === "Brodo di pesce",
+    "09/11 · in alto il nome del preparato e «Chiudi» (un solo «Chiudi»: la barra in fondo e' piu' bassa, per far stare tutto in una videata)");
   const ordine = [".top", ".anteprima", ".barra", ".azioni"].map(q => d3.documentElement.outerHTML.indexOf(q.slice(1) === "top" ? "class=\"top\"" : "class=\"" + q.slice(1)));
   ok(ordine.every((x, i) => x > 0 && (i === 0 || x > ordine[i - 1])), "09/11 · l'ordine dall'alto: titolo, anteprima, campi, azioni");
   const stampaCss = h3.slice(h3.lastIndexOf("@media print"));
