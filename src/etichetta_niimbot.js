@@ -210,26 +210,27 @@ var EtichettaNiimbot = (function() {
         return c.connect(l && l[0] ? { authorizedPort: l[0] } : undefined);
       }).then(function() { return c; });
     }
-    /* Bluetooth, sempre la stessa stampante: prima quella gia' abbinata a questo browser (nessuna
-       finestra), altrimenti la finestra di scelta con SOLO lei in elenco (un clic su «Associa»). */
+    /* Bluetooth, PIU' STAMPANTI (D-227). Un sito non puo' elencare i dispositivi Bluetooth: puo' usare solo quelli
+       che il browser ricorda (getDevices) o che si scelgono dalla finestra. Si riconosce quindi OGNI NIIMBOT dal
+       nome (B1, B21, D11…), si ascoltano tutte insieme e si usa la prima che si annuncia; se non si collega
+       si passa alla successiva. Solo se nessuna risponde si apre la scelta a mano. */
     var perche = "";
-    function spento() { var e = new Error("Attivare Bluetooth"); e.bluetoothSpento = true; return e; }
-    /* Bluetooth spento (o PC senza scheda): getAvailability() dice false. Se il browser non lo sa dire, si prova lo stesso. */
-    /* SECONDO TOCCO dopo «La stampante non risponde»: la finestra di scelta va aperta SUBITO, dentro il tocco.
-       Chrome/Bluefy la concedono solo per pochi secondi dopo un tocco: ogni controllo fatto prima (Bluetooth
-       acceso, stampanti abbinate) puo' consumarli e si ricadrebbe per sempre nello stesso messaggio. */
-    if (win._nbScegli) { perche = win._nbMotivo || "scelta a mano"; return scegli(); }
-    /* iPhone/iPad (Bluefy, Safari): misurato che getDevices() non risponde mai, e WebKit concede il tocco per
-       ~1 s: ogni controllo prima di requestDevice lo consuma. Qui si apre SUBITO la scelta della stampante
-       (con un solo tocco su «Associa»); Bluetooth spento = errore «adapter» di requestDevice, gia' gestito. */
-    var uaStr = String((nav && nav.userAgent) || "");
-    if (/iPhone|iPad|iPod/.test(uaStr) || (/Macintosh/.test(uaStr) && (nav.maxTouchPoints || 0) > 1)) {
-      perche = "iPhone/iPad: il browser non ricorda la stampante, va scelta a ogni stampa";
-      return scegli();
+    function prefissi() {
+      var m = {};
+      try { (NB.modelsLibrary || []).forEach(function(x) { m[String(x.model).split("_")[0]] = 1; }); } catch (e) {}
+      var l = Object.keys(m);
+      return l.length ? l : ["B1", "B21", "B3", "B11", "D11", "D110", "K3", "M2"];
     }
-    stato("Controllo il Bluetooth…");
-    var acceso = nav.bluetooth && nav.bluetooth.getAvailability
-      ? conTempo(nav.bluetooth.getAvailability(), 4000, "controllo Bluetooth").catch(function() { return true; }) : Promise.resolve(true);
+    function eNiimbot(n) { n = String(n || ""); return prefissi().some(function(p) { return n.indexOf(p) === 0; }); }
+    function ultimaUsata() { try { return win.localStorage.getItem("tr_niimbot_ultima") || ""; } catch (e) { return ""; } }
+    function ricorda(n) { try { win.localStorage.setItem("tr_niimbot_ultima", n || ""); } catch (e) {} }
+    /* ordine di preferenza: l'ultima che ha funzionato, poi quella storica della cucina, poi le altre */
+    function ordina(l) {
+      var u = ultimaUsata();
+      function peso(d) { return d.name === u ? 0 : d.name === nome ? 1 : 2; }
+      return l.slice().sort(function(a, b) { return peso(a) - peso(b); });
+    }
+    function spento() { var e = new Error("Attivare Bluetooth"); e.bluetoothSpento = true; return e; }
     /* Chrome apre la finestra di scelta solo entro pochi secondi da un tocco. Dopo i tentativi falliti il tocco
        e' scaduto: invece di un errore incomprensibile si chiede di toccare di nuovo «Stampa», e quel secondo
        tocco va DRITTO alla scelta (win._nbScegli), senza rifare i tentativi. */
@@ -246,74 +247,118 @@ var EtichettaNiimbot = (function() {
       if (ua && ua.isActive === false) throw serveTocco();
       win._nbScegli = false;
       stato("Scegli la stampante nella finestra del browser (" + (perche || "scelta a mano") + ")…");
-      return nav.bluetooth.requestDevice({ filters: [{ name: nome }], optionalServices: c.getServiceUuidFilter() })
+      return nav.bluetooth.requestDevice({ filters: prefissi().map(function(p) { return { namePrefix: p }; }), optionalServices: c.getServiceUuidFilter() })
         .catch(function(e) {
           if (/user gesture/i.test(String(e && e.message))) throw serveTocco();
           throw /adapter/i.test(String(e && e.message)) ? spento() : e;
         })
         .then(function(d) {
           stato("Scelta: " + (d && d.name) + ". Mi collego (max 15 s)…");
-          return conTempo(c.connect({ authorizedDevice: d }), 15000, "connessione dopo la scelta (" + (d && d.name) + ")");
+          return conTempo(c.connect({ authorizedDevice: d }), 15000, "connessione dopo la scelta (" + (d && d.name) + ")")
+            .then(function() { ricorda(d && d.name); win._nbNome = d && d.name; });
         })
         /* SEMPRE il client, mai il risultato di connect(): i percorsi che chiamano scegli() direttamente
            (iPhone, secondo tocco) non passano dal .then(function() { return c; }) finale, e stampa()
            riceverebbe l'oggetto sbagliato («modello non riconosciuto (id undefined)») */
         .then(function() { stato("Collegata. Preparo l'etichetta…"); return c; });
     }
+    /* SECONDO TOCCO dopo «La stampante non risponde»: la finestra di scelta va aperta SUBITO, dentro il tocco.
+       Chrome/Bluefy la concedono solo per pochi secondi dopo un tocco: ogni controllo fatto prima (Bluetooth
+       acceso, stampanti abbinate) puo' consumarli e si ricadrebbe per sempre nello stesso messaggio. */
+    if (win._nbScegli) { perche = win._nbMotivo || "scelta a mano"; return scegli(); }
+    /* iPhone/iPad (Bluefy, Safari): misurato che getDevices() non risponde mai, e WebKit concede il tocco per
+       ~1 s: ogni controllo prima di requestDevice lo consuma. Qui si apre SUBITO la scelta della stampante
+       (con un solo tocco su «Associa»); Bluetooth spento = errore «adapter» di requestDevice, gia' gestito. */
+    var uaStr = String((nav && nav.userAgent) || "");
+    if (/iPhone|iPad|iPod/.test(uaStr) || (/Macintosh/.test(uaStr) && (nav.maxTouchPoints || 0) > 1)) {
+      perche = "iPhone/iPad: il browser non ricorda la stampante, va scelta a ogni stampa";
+      return scegli();
+    }
+    stato("Controllo il Bluetooth…");
+    var acceso = nav.bluetooth && nav.bluetooth.getAvailability
+      ? conTempo(nav.bluetooth.getAvailability(), 4000, "controllo Bluetooth").catch(function() { return true; }) : Promise.resolve(true);
+
+    /* Ascolta insieme gli annunci di tutte le stampanti ricordate. Una periferica ricordata NON si collega finche'
+       Chrome non l'ha vista annunciarsi (su Android e' la causa tipica di «no longer in range»). Ritorna quelle viste,
+       nell'ordine di preferenza; si ferma 0,6 s dopo la prima per dare tempo anche alle altre. */
+    function cercaInAria(devs, ms) {
+      var daAscoltare = devs.filter(function(d) { return d.watchAdvertisements; });
+      if (!daAscoltare.length) return Promise.resolve([]);
+      return new Promise(function(fine) {
+        var ac = typeof win.AbortController === "function" ? new win.AbortController() : null;
+        var visti = [], finito = false, t2 = null;
+        function chiudi() {
+          if (finito) return; finito = true;
+          clearTimeout(t); clearTimeout(t2);
+          daAscoltare.forEach(function(d) { try { d.removeEventListener("advertisementreceived", d._nbV); } catch (e) {} });
+          try { ac && ac.abort(); } catch (e) {}
+          fine(ordina(visti));
+        }
+        var t = setTimeout(chiudi, ms || 6000);
+        daAscoltare.forEach(function(d) {
+          d._nbV = function() { if (visti.indexOf(d) < 0) visti.push(d); if (!t2) t2 = setTimeout(chiudi, 600); };
+          d.addEventListener("advertisementreceived", d._nbV);
+          try {
+            var pr = d.watchAdvertisements(ac ? { signal: ac.signal } : undefined);
+            if (pr && pr.catch) pr.catch(function() {});
+          } catch (e) {}
+        });
+      });
+    }
+    /* Collega UNA stampante: piu' tentativi se si e' vista in aria, uno solo se ce ne sono altre da provare. */
+    function provaUna(dev, viste, tutte) {
+      var visto = viste.indexOf(dev) >= 0;
+      var tentativi = visto ? 2 : (tutte.length === 1 ? 3 : 1), n = 0;
+      function giro() {
+        stato("Collegamento a " + dev.name + (n ? " (tentativo " + (n + 1) + ")" : "") + (visto ? "" : " (non si annuncia)") + "…");
+        return conTempo(c.connect({ authorizedDevice: dev }), 15000, "connessione a " + dev.name).then(function() {
+          /* collegata ma il modello non e' stato letto: non e' utilizzabile, si passa alla prossima */
+          if (c.getModelMetadata && !c.getModelMetadata()) {
+            try { c.disconnect(); } catch (e) {}
+            throw new Error("modello non letto");
+          }
+          ricorda(dev.name); win._nbNome = dev.name;
+          return c;
+        }).catch(function(e) {
+          if (++n < tentativi) return new Promise(function(f) { setTimeout(f, 1200); }).then(giro);
+          throw e;
+        });
+      }
+      return giro();
+    }
+    function provaTutte(devs) {
+      var errori = [];
+      stato("Cerco le stampanti accese (" + devs.map(function(d) { return d.name; }).join(", ") + ")…");
+      return cercaInAria(devs, 6000).then(function(viste) {
+        var ordine = viste.concat(ordina(devs.filter(function(d) { return viste.indexOf(d) < 0; })));
+        var i = 0;
+        function prossima() {
+          if (i >= ordine.length) {
+            perche = "nessuna stampante risponde (" + errori.join("; ").slice(0, 160) + ")";
+            return scegli();
+          }
+          var dev = ordine[i++];
+          return provaUna(dev, viste, ordine).catch(function(e) {
+            errori.push(dev.name + ": " + String((e && e.message) || e).slice(0, 60));
+            if (i < ordine.length) stato(dev.name + " non risponde: provo " + ordine[i].name + "…");
+            return prossima();
+          });
+        }
+        return prossima();
+      });
+    }
     return acceso.then(function(ok) {
       if (!ok) throw spento();
-      if (!nav.bluetooth || !nav.bluetooth.getDevices) { perche = "questo Chrome non puo' ricordare la stampante (manca getDevices)"; return undefined; }
-      stato("Cerco la stampante già abbinata…");
+      if (!nav.bluetooth || !nav.bluetooth.getDevices) { perche = "questo Chrome non puo' ricordare la stampante (manca getDevices)"; return []; }
+      stato("Cerco le stampanti già abbinate…");
       return conTempo(nav.bluetooth.getDevices(), 1500, "elenco stampanti abbinate").then(function(l) {
-        l = l || [];
-        var d = l.filter(function(x) { return x.name === nome; })[0];
-        if (!d) perche = l.length ? "Chrome ricorda altre " + l.length + " periferiche ma non " + nome : "Chrome non ha nessuna stampante gia' abbinata a questo sito";
-        return d;
-      }).catch(function(e) { perche = "getDevices non riesce (" + String((e && e.message) || (e && e.name) || e).slice(0, 70) + ")"; });
-    }).then(function(dev) {
-      if (!dev || dev === "scegli") return scegli();
-      /* Stampante gia' abbinata: ci si collega senza finestra. Subito dopo una stampa la B1 Pro impiega
-         qualche secondo a rimettersi in ascolto («no longer in range»): si riprova un paio di volte, e
-         se non risponde si chiede un nuovo tocco. */
-      var tentativo = 0;
-      /* Una periferica ricordata (getDevices) NON si collega finche' Chrome non l'ha vista annunciarsi:
-         su Android e' la causa tipica di «no longer in range». Si ascolta l'annuncio (watchAdvertisements)
-         e si collega appena arriva; se non arriva entro 6 s si prova lo stesso. */
-      function vistaInAria() {
-        if (!dev.watchAdvertisements) return Promise.resolve("senza watchAdvertisements");
-        return new Promise(function(fine) {
-          var ac = typeof win.AbortController === "function" ? new win.AbortController() : null;
-          var finito = false;
-          function chiudi(esito) {
-            if (finito) return; finito = true;
-            clearTimeout(t);
-            try { dev.removeEventListener("advertisementreceived", visto); } catch (e) {}
-            try { ac && ac.abort(); } catch (e) {}
-            fine(esito);
-          }
-          function visto() { chiudi("annuncio ricevuto"); }
-          var t = setTimeout(function() { chiudi("nessun annuncio in 6 s"); }, 6000);
-          dev.addEventListener("advertisementreceived", visto);
-          try {
-            var pr = dev.watchAdvertisements(ac ? { signal: ac.signal } : undefined);
-            if (pr && pr.catch) pr.catch(function(e) { chiudi("watchAdvertisements: " + (e && e.name)); });
-          } catch (e) { chiudi("watchAdvertisements: " + (e && e.name)); }
-        });
-      }
-      var esitoAria = "";
-      function prova() {
-        stato("Collegamento a " + nome + (tentativo ? " (tentativo " + (tentativo + 1) + ")" : "") + "…");
-        return vistaInAria().then(function(esito) {
-          esitoAria = esito;
-          stato("Collegamento a " + nome + ": annuncio — " + esito + "; connessione…");
-          return conTempo(c.connect({ authorizedDevice: dev }), 15000, "connessione alla stampante");
-        }).catch(function(e) {
-          if (++tentativo < 3) return new Promise(function(f) { setTimeout(f, 1200); }).then(prova);
-          perche = "la stampante ricordata non risponde (" + esitoAria + "; " + String((e && e.message) || e).slice(0, 60) + ")";
-          return scegli();
-        });
-      }
-      return prova();
+        var mie = ordina((l || []).filter(function(x) { return eNiimbot(x.name); }));
+        if (!mie.length) perche = (l && l.length) ? "Chrome ricorda " + l.length + " periferiche ma nessuna e' una stampante NIIMBOT" : "Chrome non ha nessuna stampante gia' abbinata a questo sito";
+        return mie;
+      }).catch(function(e) { perche = "getDevices non riesce (" + String((e && e.message) || (e && e.name) || e).slice(0, 70) + ")"; return []; });
+    }).then(function(devs) {
+      if (!devs.length) return scegli();
+      return provaTutte(devs);
     }).then(function() { return c; });
   }
 
@@ -366,7 +411,7 @@ var EtichettaNiimbot = (function() {
         .then(function() { return task.printEnd(); }, function(e) {
           return Promise.resolve().then(function() { return task.printEnd(); }).catch(function() {}).then(function() { throw e; });
         })
-        .then(function() { return { modello: meta.model, copie: copie }; });
+        .then(function() { return { modello: meta.model, copie: copie, nome: win._nbNome || "" }; });
     }).then(function(r) { return rilascia(win).then(function() { return r; }); },
             function(e) { return rilascia(win).then(function() { throw e; }); });
   }

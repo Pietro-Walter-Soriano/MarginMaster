@@ -197,7 +197,7 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   /* D-226: il MODULO VERO (non finto) con una stampante e un Bluetooth finti. Ha già preso un guasto che nessun
      test vedeva: sul percorso iPhone collega() restituiva il risultato della connessione e non il client, e la
      stampa moriva con «modello non riconosciuto (id undefined)». Qui si prova che ogni percorso arrivi a stampare. */
-  async function provaModulo(titolo, { ua, secondoTocco }) {
+  async function provaModulo(titolo, { ua, secondoTocco, ricordate, funzionano, atteso }) {
     const w2 = new JSDOM("<!DOCTYPE html><body></body>", { runScripts: "outside-only", pretendToBeVisual: true }).window;
     w2.eval(fs.readFileSync(path.join(ROOT, "src", "etichetta_niimbot.js"), "utf8"));
     if (ua) Object.defineProperty(w2.navigator, "userAgent", { value: ua, configurable: true });
@@ -212,7 +212,12 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
       ImageEncoder: { encodeCanvas: () => ({ cols: 560, rows: 354 }) },
       instantiateClient: () => {
         const cl = { on() {}, getServiceUuidFilter: () => [], ok: false,
-          connect: async () => { cl.ok = true; registro.push("connect"); return { deviceName: "B1", result: 3 }; },
+          connect: async (o) => {
+            const nome = o && o.authorizedDevice && o.authorizedDevice.name;
+            registro.push("connect " + nome);
+            if (funzionano && nome && !funzionano.includes(nome)) throw new Error("fuori portata");
+            cl.ok = true; return { deviceName: nome || "B1", result: 3 };
+          },
           disconnect: async () => { cl.ok = false; registro.push("disconnect"); },
           isConnected: () => cl.ok,
           getModelMetadata: () => cl.ok ? { model: "B1_PRO", densityMin: 1, densityMax: 5, densityDefault: 3, printDirection: "top" } : undefined,
@@ -223,7 +228,8 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
     };
     /* Bluefy: getDevices() non risponde mai */
     Object.defineProperty(w2.navigator, "bluetooth", { configurable: true, value: {
-      getAvailability: async () => true, getDevices: () => new Promise(() => {}),
+      getAvailability: async () => true,
+      getDevices: ricordate ? async () => ricordate.map(n => ({ name: n, watchAdvertisements: async () => {}, addEventListener() {}, removeEventListener() {} })) : () => new Promise(() => {}),
       requestDevice: async () => ({ name: "B1 Pro-I312030341" }) } });
     const ctx = { font: "10px Arial", measureText(t) { const px = +(/(\d+)px/.exec(this.font) || [0, 10])[1]; return { width: String(t).length * px * 0.5 }; },
       fillText() {}, fillRect() {}, putImageData() {}, getImageData: (x, y, W, H) => ({ data: new Uint8ClampedArray(W * H * 4).fill(255) }) };
@@ -235,12 +241,19 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
     let esito;
     try { esito = await w2.EtichettaNiimbot.stampa(w2, dati, { via: "ble", copie: 1, base: "http://x", stato() {} }); }
     catch (e) { esito = { errore: e.message }; }
-    ok(esito && esito.modello === "B1_PRO" && compito.calls.join(",") === "init,page 1,pgfin,fin,end" && registro[registro.length - 1] === "disconnect",
-      titolo + " → stampa e poi molla la stampante: " + JSON.stringify(esito) + " " + compito.calls.join(","));
+    ok(esito && esito.modello === "B1_PRO" && compito.calls.join(",") === "init,page 1,pgfin,fin,end" && registro[registro.length - 1] === "disconnect"
+      && (!atteso || esito.nome === atteso),
+      titolo + " → stampa e poi molla la stampante: " + JSON.stringify(esito) + " " + compito.calls.join(",") + (atteso ? " [" + registro.filter(r => /^connect/.test(r)).join(" > ") + "]" : ""));
   }
   await provaModulo("modulo vero, iPhone (scelta subito)", { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)" });
   await provaModulo("modulo vero, iPhone, secondo tocco", { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", secondoTocco: true });
   await provaModulo("modulo vero, PC/Android (getDevices muto, poi scelta)", {});
+
+  /* D-227: più stampanti. Ricordate dal browser: la A (la storica) e la B; la A non è raggiungibile -> si passa alla B. */
+  await provaModulo("due stampanti, la prima fuori portata → usa la seconda", { ricordate: ["B1 Pro-I312030341", "B21-X999"], funzionano: ["B21-X999"], atteso: "B21-X999" });
+  await provaModulo("due stampanti, funziona la prima → usa quella", { ricordate: ["B1 Pro-I312030341", "B21-X999"], funzionano: ["B1 Pro-I312030341", "B21-X999"], atteso: "B1 Pro-I312030341" });
+  await provaModulo("una sola stampante ricordata e raggiungibile", { ricordate: ["B1 Pro-I312030341"], funzionano: ["B1 Pro-I312030341"], atteso: "B1 Pro-I312030341" });
+  await provaModulo("altri dispositivi Bluetooth ricordati (cuffie) vengono ignorati", { ricordate: ["WH-CH520", "HUAWEI FreeBuds SE 3", "B21-X999"], funzionano: ["B21-X999"], atteso: "B21-X999" });
 
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);
