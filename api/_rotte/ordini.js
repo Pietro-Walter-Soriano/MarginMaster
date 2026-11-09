@@ -9,7 +9,7 @@
  *   POST body { azione, … }  → { ok, …lo stato di GET }
  *        contatto          { fornitore, whatsapp, note? }     il numero WhatsApp di un fornitore (vuoto = toglie)
  *        riga-aggiungi     { reparto, descrizione, fornitore, unita?, quantita, nota? }   un prodotto nella lista di un centro (somma se c'e' gia')
- *        riga-modifica     { id, quantita?, nota?, fornitore? }                           (quantita 0 = toglie)
+ *        riga-modifica     { id, quantita?, unita?, nota?, fornitore? }                   (quantita 0 = toglie; unita null = nessuna)
  *        riga-togli        { id }
  *        ordine-crea       { fornitore }                      raccoglie le righe di quel fornitore di TUTTI i centri in un ordine
  *        ordine-testo      { id, testo }                      il messaggio, come lo ha scritto chi lo manda
@@ -369,7 +369,8 @@ async function rigaModifica(cli, tenant, sess, c) {
     await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "lista_riga", chiave: id, etichetta, campi: { quantita: { da: Number(cur.quantita), a: null } } });
     return;
   }
-  let quantita = Number(cur.quantita), nota = cur.nota || null, forn = cur.fornitore;
+  let quantita = Number(cur.quantita), nota = cur.nota || null, forn = cur.fornitore, unita = cur.unita || null;
+  if (c.unita !== undefined) { const u = riga(c.unita, 20, false); if (u === null) rifiuta(400, "unità: al massimo 20 caratteri"); unita = u || null; }
   if (c.quantita !== undefined) { if (!quantitaOk(c.quantita)) rifiuta(400, "quantità: un numero maggiore di zero (0 la toglie)"); quantita = q3(c.quantita); }
   if (c.nota !== undefined) { const n = riga(c.nota, 300, false); if (n === null) rifiuta(400, "nota: al massimo 300 caratteri, su una riga"); nota = n || null; }
   if (c.fornitore !== undefined) { const f = riga(c.fornitore, 300, true); if (!f) rifiuta(400, "fornitore: da 1 a 300 caratteri, su una riga"); forn = f; }
@@ -377,9 +378,9 @@ async function rigaModifica(cli, tenant, sess, c) {
     const dup = (await cli.query("SELECT 1 FROM lista_riga WHERE tenant_id=$1 AND reparto_id=$2 AND descrizione=$3 AND fornitore=$4 AND id <> $5", [tenant, cur.reparto_id, cur.descrizione, forn, id])).rows.length;
     if (dup) rifiuta(409, "questo prodotto c'è già nella lista di questo centro con quel fornitore");
   }
-  const diff = AUD.delta({ quantita: Number(cur.quantita), nota: cur.nota || null, fornitore: cur.fornitore }, { quantita, nota, fornitore: forn });
+  const diff = AUD.delta({ quantita: Number(cur.quantita), unita: cur.unita || null, nota: cur.nota || null, fornitore: cur.fornitore }, { quantita, unita, nota, fornitore: forn });
   if (!diff) return;
-  await cli.query("UPDATE lista_riga SET quantita=$3, nota=$4, fornitore=$5, chi=$6, quando=now() WHERE tenant_id=$1 AND id=$2", [tenant, id, quantita, nota, forn, sess.utente]);
+  await cli.query("UPDATE lista_riga SET quantita=$3, nota=$4, fornitore=$5, unita=$7, chi=$6, quando=now() WHERE tenant_id=$1 AND id=$2", [tenant, id, quantita, nota, forn, sess.utente, unita]);
   await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "lista_riga", chiave: id, etichetta, campi: diff });
 }
 

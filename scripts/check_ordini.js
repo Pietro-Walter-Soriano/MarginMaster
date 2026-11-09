@@ -193,6 +193,14 @@ async function provaApi() {
   r = await O("POST", { azione: "riga-modifica", id: idCucina, quantita: 7.5, nota: "senza buccia" });
   ok(r.json.lista.find(l => l.id === idCucina).quantita === 7.5 && r.json.lista.find(l => l.id === idCucina).nota === "senza buccia", "quantita' con i decimali e nota");
   await O("POST", { azione: "riga-modifica", id: idCucina, quantita: 10, nota: "" });
+  /* 09/11 · l'unita' si cambia dalla tendina della riga: riga-modifica la scrive (e null la toglie), con il suo segno nel registro */
+  r = await O("POST", { azione: "riga-modifica", id: idCucina, unita: "KG" });
+  ok(r.json.lista.find(l => l.id === idCucina).unita === "KG" && r.json.lista.find(l => l.id === idCucina).quantita === 10, "riga-modifica cambia solo l'unita' (CT -> KG), la quantita' resta");
+  ok((await audit()).some(a => a.entita === "lista_riga" && a.campi && a.campi.unita), "...e il registro dice che l'unita' e' cambiata");
+  r = await O("POST", { azione: "riga-modifica", id: idCucina, unita: null });
+  ok(r.json.lista.find(l => l.id === idCucina).unita === "", "unita' null: la riga resta senza unita'");
+  await errore({ azione: "riga-modifica", id: idCucina, unita: "X".repeat(21) }, 400, "unita' oltre i 20 caratteri in modifica");
+  await O("POST", { azione: "riga-modifica", id: idCucina, unita: "CT" });
   const nA = (await audit()).length;
   await O("POST", { azione: "riga-modifica", id: idCucina, quantita: 10 });
   ok((await audit()).length === nA, "riscrivere la stessa quantita' non sporca il registro");
@@ -898,6 +906,8 @@ async function provaCarrello() {
   ok(!!pop.querySelector("[data-pop-f='rep']") && !!pop.querySelector("[data-pop-f='q']") && !!pop.querySelector("[data-pop-f='unita']") && !!pop.querySelector("[data-pop-f='nota']"),
     "ha le stesse informazioni di Ordini e consegne: centro, quantita', unita', nota");
   ok(pop.querySelector("[data-pop-f='unita']").value === "KG", "l'unita' parte da quella del prodotto (KG)");
+  ok(OR._unitaAcquisto("MENTA FRESCA", "ORTO SRL").indexOf("KG") === 0 && [...pop.querySelector("[data-pop-f='unita']").options].map(o => o.value).join() === "KG,LT,PZ,CT",
+    "09/11 · la tendina offre KG, LT, PZ, CT e parte da come il prodotto e' stato comprato in fattura (" + OR._unitaAcquisto("MENTA FRESCA", "ORTO SRL").join() + ")");
   /* 28/10: l'unita' e' una tendina (kg, lt, pz, ct), non un campo da scrivere */
   const selU = pop.querySelector("[data-pop-f='unita']");
   ok(selU.tagName === "SELECT" && [...selU.options].map(o => o.value).join() === "KG,LT,PZ,CT", "l'unità è una tendina con kg, lt, pz, ct (" + [...selU.options].map(o => o.value).join() + ")");
@@ -1189,6 +1199,20 @@ async function provaArrivoEArchivio() {
   ok(!!tab("da-fare") && !!tab("inviati") && /Ordini da fare/.test(txt(tab("da-fare"))) && /Ordini inviati/.test(txt(tab("inviati"))), "in cima ci sono le due viste: «Ordini da fare» e «Ordini inviati»");
   ok(tab("da-fare").classList.contains("on") && !!$(".or-agg") && !$(".or-arr-o"), "...di partenza si vede il da fare (la lista della spesa) e non gli ordini in attesa di merce");
   ok(/1/.test(txt(tab("inviati").querySelector(".or-vn"))), "...e il numero sull'etichetta dice quanti ordini inviati aspettano merce (1)");
+  /* 09/11 · nella lista della spesa si scrive solo la quantita': l'unita' e' una tendina (KG, LT, PZ, CT piu' quelle della fattura) */
+  const selU = $("select[data-or-u]");
+  if (selU) {
+    ok(!!selU && !$("input[data-or-u]") && ["KG", "LT", "PZ", "CT"].every(u => [...selU.options].some(o => o.value === u)),
+      "09/11 · ogni riga della lista ha l'unita' in una tendina con KG, LT, PZ, CT (" + [...selU.options].map(o => o.value).join() + ")");
+    const idRiga = Number(selU.dataset.orU), unPrima = selU.value, nuova = unPrima === "KG" ? "PZ" : "KG";
+    /* il server di questa prova e' finto (dati fissi): si guarda la richiesta che parte, la scrittura vera e' provata sull'API */
+    const spedite = [], f0 = w.fetch;
+    w.fetch = (url, o) => { if (o && o.method === "POST") spedite.push(JSON.parse(o.body)); return f0(url, o); };
+    selU.value = nuova; selU.dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(120);
+    w.fetch = f0;
+    ok(spedite.length === 1 && spedite[0].azione === "riga-modifica" && spedite[0].id === idRiga && spedite[0].unita === nuova && spedite[0].quantita === undefined,
+      "...e sceglierne un'altra manda al server solo il cambio d'unita' (" + unPrima + " -> " + nuova + "): " + JSON.stringify(spedite));
+  } else ok(false, "09/11 · la lista della spesa ha le righe con la tendina dell'unita'");
   tab("inviati").click(); await attendi(40);
   const arr = $(".or-arr");
   ok(!!arr && /Ordini inviati/.test(txt(arr)) && /1 ordine in attesa/.test(txt(arr)), "«Ordini inviati» mostra l'ordine in attesa di merce");
