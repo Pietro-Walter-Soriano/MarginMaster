@@ -389,14 +389,23 @@ var EtichettaNiimbot = (function() {
           + "; collegata: " + (client.isConnected && client.isConnected() ? "si" : "NO, si e' scollegata") + ", risposte ricevute: " + (win._nbRx | 0)
           + ", scollegamenti: " + (win._nbDisc | 0) + ")");
       }
+      /* Misura del disegno PER STAMPANTE (D-227): la B1 Pro e' 300 dpi con testina da 567 px, una B1/B21 normale
+         e' 203 dpi con testina da 384 px. Un disegno largo 560 px su una testina da 384 esce dalla testina e la
+         stampa puo' venire bianca. Si parte dalla misura vera dell'etichetta (47,5 × 30 mm) in punti della
+         stampante, la larghezza resta dentro la testina e multipla di 8; il disegno si scala di conseguenza. */
+      var dpi = meta.dpi || 300, testina = meta.printheadPixels || ET_PX.w;
+      var cw = Math.floor(Math.min(testina, 47.5 * dpi / 25.4) / 8) * 8;
+      var ch = Math.round(30 * dpi / 25.4);
       var cv = win.document.createElement("canvas");
-      cv.width = ET_PX.w; cv.height = ET_PX.h;
+      cv.width = cw; cv.height = ch;
       var ctx = cv.getContext("2d");
-      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
-      var r = disegna(ctx, dati, cv.width, cv.height);
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cw, ch);
+      if (ctx.scale) ctx.scale(cw / ET_PX.w, ch / ET_PX.h);
+      win._nbMisura = meta.model + " " + cw + "×" + ch + " px, " + dpi + " dpi";
+      var r = disegna(ctx, dati, ET_PX.w, ET_PX.h);
       /* un allergene tagliato in fondo non si stampa mai */
       if (!r.ok) throw new Error("il testo non entra nell'etichetta nemmeno al carattere minimo: accorcia il nome o il lotto");
-      soglia(ctx, cv.width, cv.height);
+      soglia(ctx, cw, ch);
       var dens = Math.max(meta.densityMin, Math.min(meta.densityMax, Math.round(opz.densita) || meta.densityDefault));
       var img = NB.ImageEncoder.encodeCanvas(cv, NB.PageColorType.SingleColor, meta.printDirection);
       var task = client.protocol.newPrintTask(tipo, {
@@ -411,7 +420,7 @@ var EtichettaNiimbot = (function() {
         .then(function() { return task.printEnd(); }, function(e) {
           return Promise.resolve().then(function() { return task.printEnd(); }).catch(function() {}).then(function() { throw e; });
         })
-        .then(function() { return { modello: meta.model, copie: copie, nome: win._nbNome || "" }; });
+        .then(function() { return { modello: meta.model, copie: copie, nome: win._nbNome || "", misura: win._nbMisura || "" }; });
     }).then(function(r) { return rilascia(win).then(function() { return r; }); },
             function(e) { return rilascia(win).then(function() { throw e; }); });
   }

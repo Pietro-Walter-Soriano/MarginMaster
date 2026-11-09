@@ -197,11 +197,11 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   /* D-226: il MODULO VERO (non finto) con una stampante e un Bluetooth finti. Ha già preso un guasto che nessun
      test vedeva: sul percorso iPhone collega() restituiva il risultato della connessione e non il client, e la
      stampa moriva con «modello non riconosciuto (id undefined)». Qui si prova che ogni percorso arrivi a stampare. */
-  async function provaModulo(titolo, { ua, secondoTocco, ricordate, funzionano, atteso }) {
+  async function provaModulo(titolo, { ua, secondoTocco, ricordate, funzionano, atteso, modello, larghezzaMax }) {
     const w2 = new JSDOM("<!DOCTYPE html><body></body>", { runScripts: "outside-only", pretendToBeVisual: true }).window;
     w2.eval(fs.readFileSync(path.join(ROOT, "src", "etichetta_niimbot.js"), "utf8"));
     if (ua) Object.defineProperty(w2.navigator, "userAgent", { value: ua, configurable: true });
-    const registro = [];
+    const registro = [], misure = [];
     const compito = { calls: [], printInit() { this.calls.push("init"); return Promise.resolve(); },
       printPage(img, q) { this.calls.push("page " + q); return Promise.resolve(); },
       waitForPageFinished() { this.calls.push("pgfin"); return Promise.resolve(); },
@@ -209,7 +209,7 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
       printEnd() { this.calls.push("end"); return Promise.resolve(); } };
     w2.niimbluelib = {
       PageColorType: { SingleColor: 0 },
-      ImageEncoder: { encodeCanvas: () => ({ cols: 560, rows: 354 }) },
+      ImageEncoder: { encodeCanvas: cv => { misure.push(cv.width + "x" + cv.height); return { cols: cv.width, rows: cv.height }; } },
       instantiateClient: () => {
         const cl = { on() {}, getServiceUuidFilter: () => [], ok: false,
           connect: async (o) => {
@@ -220,7 +220,7 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
           },
           disconnect: async () => { cl.ok = false; registro.push("disconnect"); },
           isConnected: () => cl.ok,
-          getModelMetadata: () => cl.ok ? { model: "B1_PRO", densityMin: 1, densityMax: 5, densityDefault: 3, printDirection: "top" } : undefined,
+          getModelMetadata: () => cl.ok ? Object.assign({ model: "B1_PRO", dpi: 300, printheadPixels: 567, densityMin: 1, densityMax: 5, densityDefault: 3, printDirection: "top" }, modello) : undefined,
           getPrintTaskType: () => cl.ok ? "D110M_V4" : undefined,
           getPrinterInfo: () => ({}), protocol: { newPrintTask: () => compito } };
         return cl;
@@ -232,7 +232,7 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
       getDevices: ricordate ? async () => ricordate.map(n => ({ name: n, watchAdvertisements: async () => {}, addEventListener() {}, removeEventListener() {} })) : () => new Promise(() => {}),
       requestDevice: async () => ({ name: "B1 Pro-I312030341" }) } });
     const ctx = { font: "10px Arial", measureText(t) { const px = +(/(\d+)px/.exec(this.font) || [0, 10])[1]; return { width: String(t).length * px * 0.5 }; },
-      fillText() {}, fillRect() {}, putImageData() {}, getImageData: (x, y, W, H) => ({ data: new Uint8ClampedArray(W * H * 4).fill(255) }) };
+      fillText() {}, fillRect() {}, putImageData() {}, scale() {}, getImageData: (x, y, W, H) => ({ data: new Uint8ClampedArray(W * H * 4).fill(255) }) };
     const creaOrig = w2.document.createElement.bind(w2.document);
     w2.document.createElement = tag => tag === "canvas" ? { width: 0, height: 0, getContext: () => ctx } : creaOrig(tag);
     if (secondoTocco) w2._nbScegli = true;
@@ -241,7 +241,8 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
     let esito;
     try { esito = await w2.EtichettaNiimbot.stampa(w2, dati, { via: "ble", copie: 1, base: "http://x", stato() {} }); }
     catch (e) { esito = { errore: e.message }; }
-    ok(esito && esito.modello === "B1_PRO" && compito.calls.join(",") === "init,page 1,pgfin,fin,end" && registro[registro.length - 1] === "disconnect"
+    if (larghezzaMax) { const [cw, ch] = (misure[0] || "0x0").split("x").map(Number); ok(cw > 0 && cw <= larghezzaMax && cw % 8 === 0 && ch > 0, titolo + " → il disegno sta nella testina (" + misure[0] + ", testina " + larghezzaMax + ")"); }
+    ok(esito && esito.modello === (modello && modello.model || "B1_PRO") && compito.calls.join(",") === "init,page 1,pgfin,fin,end" && registro[registro.length - 1] === "disconnect"
       && (!atteso || esito.nome === atteso),
       titolo + " → stampa e poi molla la stampante: " + JSON.stringify(esito) + " " + compito.calls.join(",") + (atteso ? " [" + registro.filter(r => /^connect/.test(r)).join(" > ") + "]" : ""));
   }
@@ -254,6 +255,10 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   await provaModulo("due stampanti, funziona la prima → usa quella", { ricordate: ["B1 Pro-I312030341", "B21-X999"], funzionano: ["B1 Pro-I312030341", "B21-X999"], atteso: "B1 Pro-I312030341" });
   await provaModulo("una sola stampante ricordata e raggiungibile", { ricordate: ["B1 Pro-I312030341"], funzionano: ["B1 Pro-I312030341"], atteso: "B1 Pro-I312030341" });
   await provaModulo("altri dispositivi Bluetooth ricordati (cuffie) vengono ignorati", { ricordate: ["WH-CH520", "HUAWEI FreeBuds SE 3", "B21-X999"], funzionano: ["B21-X999"], atteso: "B21-X999" });
+
+  /* D-227: una stampante a 203 dpi con testina da 384 px (B1/B21): il disegno non deve uscire dalla testina */
+  await provaModulo("stampante 203 dpi, testina 384 px", { ricordate: ["B21-X999"], funzionano: ["B21-X999"], atteso: "B21-X999", modello: { model: "B21", dpi: 203, printheadPixels: 384 }, larghezzaMax: 384 });
+  await provaModulo("B1 Pro 300 dpi, testina 567 px", { ricordate: ["B1 Pro-I312030341"], funzionano: ["B1 Pro-I312030341"], atteso: "B1 Pro-I312030341", larghezzaMax: 567 });
 
   console.log((ko ? "FALLITO" : "OK") + " — " + (n - ko) + "/" + n);
   process.exit(ko ? 1 : 0);

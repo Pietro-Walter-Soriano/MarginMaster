@@ -2242,7 +2242,7 @@ function scriviEtichetta(win, sc, chiudi) {
       EtichettaNiimbot.stampa(winBt, dati, {
         via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire
       }).then(function(r) {
-        dire("Stampata su " + (r.nome || r.modello) + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + ".");
+        dire("Stampata su " + (r.nome || r.modello) + (r.copie > 1 ? " (" + r.copie + " copie)" : "") + (r.misura ? " [" + r.misura + "]" : "") + ".");
       }).catch(function(e) {
         var m = String((e && e.message) || e);
         /* Il tocco e' scaduto durante i tentativi: niente errore, si chiede di toccare ancora */
