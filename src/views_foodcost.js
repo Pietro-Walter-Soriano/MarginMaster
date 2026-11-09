@@ -766,6 +766,9 @@ function pianificaStorico() {
 function dipingiStorico() {
   const box = el("fc-storico"), ed = S.ed;
   if (!box || !ed) return;
+  /* la media del periodo nel riquadro del food cost: si riempie qui, dove il calcolo dei giorni c'e' gia' (e a pausa dalla digitazione) */
+  const media = t => { const m = el("fc-k-media"); if (m) m.innerHTML = t; };
+  media("");
   const aperto = !!box.querySelector("details[open]");
   const per = periodoStorico(ed);
   if (!per || !ed.righe.length) { box.innerHTML = ""; return; }
@@ -784,6 +787,8 @@ function dipingiStorico() {
     pts.forEach((p, i) => { const g = (i + 1 < pts.length ? pts[i + 1].n : gg + 1) - p.n; if (g > 0) { sp += p.fc * g; sg += g; } });
     fcMedio = sg ? sp / sg : null;
   }
+  if (fcMedio != null) media("<span title='Ogni food cost pesa per i giorni in cui è rimasto in vigore'>Media del periodo, dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a))
+    + ": <b>" + esc(M.pct(fcMedio, 2)) + "</b></span>");
   let h = "<h3>Andamento dalla creazione · dal " + esc(dIT(per.da)) + " al " + esc(dIT(per.a)) + "</h3>"
     + "<div class='fc-st-kpi'>"
     + "<span>Costo ricetta <b>" + eur2(k.c0.unita) + " → " + eur2(k.c1.unita) + "</b> <span class='" + (r2(k.dP) > 0 ? "dn" : r2(k.dP) < 0 ? "up" : "fl") + "'>"
@@ -1349,12 +1354,12 @@ function htmlEditor() {
     + "<div class='card fc-blocco' id='fc-storico'></div>"
     /* i conti del foglio, nello stesso ordine: costo ricetta, prezzo vendita, prezzo netto, moltiplicatore, food cost */
     + "<div class='fc-kpi'>"
-    + "<div class='card fc-k'><div class='lab'>Costo ricetta</div><div class='v' id='fc-k-costo'>—</div><div class='s' id='fc-k-costo-s'></div></div>"
+    + "<div class='card fc-k'><div class='lab'>Costo ricetta</div><span class='fc-ini' id='fc-k-costo-ini'></span><div class='v' id='fc-k-costo'>—</div><div class='s' id='fc-k-costo-s'></div></div>"
     + "<div class='card fc-k'><div class='lab'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
     + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div></div>"
     + "<div class='card fc-k'><div class='lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div></div>"
     + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div></div>"
-    + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost <span id='fc-k-ini'></span></div><div class='v' id='fc-k-fc'>—</div><div class='s' id='fc-k-fc-s'></div></div>"
+    + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost</div><span class='fc-ini' id='fc-k-ini'></span><div class='v' id='fc-k-fc'>—</div><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div>"
     + "</div>"
 
     + "<div class='card fc-blocco'><h3>Ingredienti</h3>"
@@ -1508,15 +1513,16 @@ function dipingiCalcoli() {
     : b == null ? ""
     : r2(c.fc) > b ? distanza(c.fc, b) + " (" + bT + "): per tornarci il prezzo dovrebbe essere almeno " + eur2(prezzoPer(c, b))
     : distanza(c.fc, b) + " (" + bT + ") · margine " + eur2(c.margine) + " " + perU);
-  /* il food cost di partenza: il costo della ricetta al giorno della creazione, dentro una «i» */
-  const ini = (() => {
-    const per = ed.righe.length ? periodoStorico(ed) : null;
-    const c0 = per ? calcola(ed, null, per.da) : null;
-    if (!c0 || c0.unita == null) return "";
-    return "<span class='fc-info' tabindex='0' role='img' aria-label='Food cost iniziale' title='Food cost iniziale: " + esc(eur2(c0.unita))
-      + (c0.fc != null ? " (" + esc(M.pct(c0.fc, 2)) + ")" : "") + " per " + (ed.resa_um === "PORZ" ? "porzione" : esc(umTxt(ed.resa_um))) + ", al giorno della creazione'>ⓘ</span>";
+  /* LA PARTENZA (Walter, 09/11): in alto a destra del riquadro del food cost la percentuale che la distinta aveva al giorno della creazione, e
+     in quello del costo il costo di allora. Solo per una distinta con la sua data di creazione: senza, «partenza» non vorrebbe dire niente. */
+  const c0 = (() => {
+    const per = ed.righe.length && ed.creato ? periodoStorico(ed) : null;
+    const x = per ? calcola(ed, null, per.da) : null;
+    return x && x.unita != null ? { c: x, da: per.da } : null;
   })();
-  set("fc-k-ini", ini);
+  const partenza = (v, lab) => v == null ? "" : "<span title='" + esc(lab + " al giorno della creazione, " + dIT(c0.da)) + "'>partenza <b>" + esc(v) + "</b></span>";
+  set("fc-k-costo-ini", c0 ? partenza(eur2(c0.c.unita), "Costo della ricetta") : "");
+  set("fc-k-ini", c0 && c0.c.fc != null ? partenza(M.pct(c0.c.fc, 2), "Food cost") : "");
   const k = el("fc-k-fc-c");
   const fa = fascia(c.fc, b);
   if (k) k.className = "card fc-k fc-k-fc" + (fa ? " fc-" + fa : "");

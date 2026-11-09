@@ -598,7 +598,11 @@ async function provaVista(DB) {
   ok(txt($("#fc-k-netto")) === M.eur(7 / 1.1, 2) && txt($("#fc-k-molt")) === M.num(7 / c.unita, 2) && txt($("#fc-k-fc")) === M.pct(c.fc, 2),
     "prezzo 7: netto " + txt($("#fc-k-netto")) + ", moltiplicatore " + txt($("#fc-k-molt")) + ", food cost " + txt($("#fc-k-fc")));
   ok(!/prezzo vendita ÷ costo/.test(txt($("#fc-k-molt").parentElement)), "il riquadro Moltiplicatore non ha più la scritta «prezzo vendita ÷ costo»");
-  ok(!!$("#fc-k-ini .fc-info") && /Food cost iniziale: \d/.test($("#fc-k-ini .fc-info").title), "Food cost: il food cost iniziale sta in una «i» (" + ($("#fc-k-ini .fc-info") && $("#fc-k-ini .fc-info").title) + ")");
+  ok(/^partenza \d+,\d\d%$/.test(txt($("#fc-k-ini"))) && /^partenza \d+,\d\d\s?€$/.test(txt($("#fc-k-costo-ini")).replace(/ /g, " ")),
+    "09/11 · in alto a destra: la percentuale di partenza nel riquadro del food cost e il costo di partenza in quello del costo (" + txt($("#fc-k-ini")) + " · " + txt($("#fc-k-costo-ini")) + ")");
+  await attendi(250);
+  ok(/^Media del periodo, dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}: \d+,\d\d%$/.test(txt($("#fc-k-media"))),
+    "09/11 · il riquadro del food cost dice la media del periodo (" + txt($("#fc-k-media")) + ")");
   const mappa = (((w.MEDUZA_DATI || {}).merceologia || {}).macro || {}).mappa;
   ok(F.indice().voci.length > 0 && F.indice().voci.every(x => ["FOOD", "BEVERAGE"].indexOf(M.famMacro(x.macro)) >= 0 || !mappa || !Object.keys(mappa).length), "nei prodotti trovati solo macro Food e Beverage (dove c'è la mappa delle macro)");
   ok(!/fc-[agm]\b/.test($("#fc-k-fc-c").className) && !/benchmark non scelto|margine/.test(txt($("#fc-k-fc-s")))
