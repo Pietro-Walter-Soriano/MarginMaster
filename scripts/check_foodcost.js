@@ -457,6 +457,7 @@ async function provaConti(F) {
     "un foglio con le quantità in kg (0,03) arriva in grammi (30 g): lo dice il suo COSTO TOT.");
 }
 
+const numeroScarto = r => { const v = parseFloat(String(r.scarto == null ? "" : r.scarto).replace(",", ".")); return isFinite(v) ? v : 0; };
 async function provaVista(DB) {
   const X = await carico(apriDom(DB));
   const { w, RETE } = X, D = w.document, M = w.MEDUZA, F = w.VIEWS._foodcost;
@@ -530,6 +531,48 @@ async function provaVista(DB) {
   scrivi($("[data-fc-in='scarto'][data-r='" + nR + "']"), "10"); await attendi(900);
   tasto($("#fc-cerca"), "Escape");
   $("[data-fc='togli'][data-r='" + nR + "']").click(); await attendi(30);
+  /* 09/11 · IL RECUPERO: gli scarti scritti nelle distinte PRIMA di questa funzione diventano lo scarto ricordato del prodotto */
+  await DB.pg.query("DELETE FROM scarto_prodotto WHERE tenant_id='meduza'");
+  const mk = (nome, scarto, extra) => ({ azione: "salva", nome, prezzo: 5, iva: 10, resa: 1, resa_um: "PORZ",
+    righe: [Object.assign({ t: "acq", forn: "ITTICA SUD SRL", desc: "COZZE ALLEVATE SPAGNA (MSM)", um: "KG", q: 0.2, u: "kg", scarto }, extra || {})] });
+  const dA = (await DB.chiama("POST", "/api/foodcost", mk("RECUPERO A", 10))).json.distinta;
+  await attendi(30);
+  const dB = (await DB.chiama("POST", "/api/foodcost", mk("RECUPERO B", 25))).json.distinta;
+  await DB.chiama("POST", "/api/foodcost", { azione: "salva", id: dA.id, versione: dA.versione, nome: "RECUPERO A", prezzo: 5, iva: 10, resa: 1, resa_um: "PORZ",
+    righe: dA.righe });                                       // A modificata per ultima: il suo 10 decide
+  await DB.chiama("POST", "/api/foodcost", { azione: "salva", nome: "RECUPERO C", prezzo: 5, iva: 10, resa: 1, resa_um: "PORZ",
+    righe: [{ t: "acq", forn: "F2 SRL", desc: "ALTRO PRODOTTO", um: "KG", q: 1, u: "kg", scarto: 7.5 }, { t: "man", nome: "SALE", um: "KG", p: 1, q: 1, u: "kg", scarto: 50 },
+      { t: "acq", forn: "F2 SRL", desc: "SENZA SCARTO", um: "KG", q: 1, u: "kg" }] });
+  let rc = await DB.chiama("POST", "/api/foodcost", { azione: "scarti-da-distinte" });
+  const rows = (await DB.pg.query("SELECT descrizione, fornitore, scarto FROM scarto_prodotto WHERE tenant_id='meduza' ORDER BY descrizione")).rows;
+  ok(rc.status === 200 && rows.length === 3 && Number(rows.find(x => /COZZE/.test(x.descrizione)).scarto) === 10 && Number(rows.find(x => /ALTRO/.test(x.descrizione)).scarto) === 7.5,
+    "09/11 · recupero: gli scarti gia' nelle distinte diventano ricordati (cozze 10, altro prodotto 7,5, e la mozzarella gia' scritta nella MARGHERITA); le righe a mano e quelle senza scarto no (" + JSON.stringify(rows) + ")");
+  ok(rc.json.conflitti.length === 1 && /COZZE/.test(rc.json.conflitti[0].desc) && rc.json.conflitti[0].scelto === 10 && rc.json.conflitti[0].altri.join() === "25",
+    "09/11 · recupero: lo stesso prodotto con scarti diversi (10 e 25) prende quello della distinta modificata per ultima, e l'altro e' elencato fra i conflitti");
+  rc = await DB.chiama("POST", "/api/foodcost", { azione: "scarti-da-distinte" });
+  ok(rc.status === 200 && rc.json.scritti.length === 0, "09/11 · recupero: ripetuto non scrive niente (idempotente)");
+  await DB.pg.query("UPDATE scarto_prodotto SET scarto=40 WHERE tenant_id='meduza' AND descrizione LIKE 'COZZE%'");
+  await DB.chiama("POST", "/api/foodcost", { azione: "scarti-da-distinte" });
+  ok(Number((await DB.pg.query("SELECT scarto FROM scarto_prodotto WHERE descrizione LIKE 'COZZE%'")).rows[0].scarto) === 40,
+    "09/11 · recupero: non sovrascrive mai uno scarto gia' ricordato (40 resta 40)");
+  ok((await DB.pg.query("SELECT 1 FROM audit WHERE entita='scarto_prodotto' AND azione='crea'")).rows.length >= 2, "09/11 · recupero: ogni scarto recuperato lascia la sua riga nel registro");
+  await DB.pg.query("DELETE FROM scarto_prodotto WHERE tenant_id='meduza'");
+  for (const d of [dA, dB]) { const g = (await DB.chiama("GET", "/api/foodcost")).json.distinte.find(x => x.nome === d.nome); if (g) await DB.chiama("DELETE", "/api/foodcost?id=" + g.id); }
+  for (const nome of ["RECUPERO C"]) { const g = (await DB.chiama("GET", "/api/foodcost")).json.distinte.find(x => x.nome === nome); if (g) await DB.chiama("DELETE", "/api/foodcost?id=" + g.id); }
+  /* 09/11 · il recupero PARTE DA SOLO aprendo il Food cost: lo scarto della distinta c'e', quello ricordato no (come per i prodotti scritti prima) */
+  await DB.pg.query("DELETE FROM scarto_prodotto WHERE tenant_id='meduza'");
+  w.SCARTO_DB = []; M.scartoScritto([mozz.desc, mozz.forn, null]);
+  ok(M.scartoProdotto(mozz.desc, mozz.forn) === null && F.stato().srv.lista.some(d => d.righe.some(r => r.t === "acq" && numeroScarto(r) > 0)),
+    "09/11 · partenza: la distinta ha lo scarto ma il prodotto non lo ricorda");
+  const nPost0 = post().length;
+  F.stato().srv.quando = 0; w.MEDUZA_FOODCOST.rileggi();
+  await attendi(400);
+  ok(M.scartoProdotto(mozz.desc, mozz.forn) === 10 && post().length > nPost0 && post().some(v => v.corpo && v.corpo.azione === "scarti-da-distinte"),
+    "09/11 · aprendo il Food cost lo scarto della distinta e' ricordato da solo (10), con UNA richiesta di recupero");
+  const nPost1 = post().length;
+  F.stato().srv.quando = 0; w.MEDUZA_FOODCOST.rileggi();
+  await attendi(300);
+  ok(post().length === nPost1, "09/11 · una volta recuperato non si richiede piu' (nessuna richiesta in piu')");
   /* l'API: validazioni */
   let rs = await DB.chiama("POST", "/api/foodcost", { azione: "scarto", forn: "F", desc: "D", scarto: 100 });
   ok(rs.status === 400, "09/11 · API: scarto 100% rifiutato");

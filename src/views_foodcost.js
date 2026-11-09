@@ -381,6 +381,7 @@ function carica(forza) {
       const d = R.lista.find(x => x.id === ed.id);
       if (d && d.versione > ed.versione) { S.ed = inEditor(d); S.ed._firma = firma(S.ed); }
     }
+    recuperaScarti();
   }).catch(e => { R.errore = e.message || String(e); })
     .then(() => {
       R.caricando = false;
@@ -1684,6 +1685,31 @@ function scartoRicordato(r) {
   return v == null ? "" : inCampo(v);
 }
 /* ...e si ricorda quando la persona lo scrive: parte a pausa dalla digitazione e solo se e' cambiato rispetto a quello gia' ricordato. */
+/* IL RECUPERO (Walter, 09/11: «devi farlo anche per i prodotti che gia' stavano nel food cost, non solo sui nuovi scarti»). Gli scarti scritti nelle distinte
+   PRIMA che il Food cost li ricordasse per prodotto non sono mai stati salvati: la scheda dell'articolo non li vede. Aprendo il Food cost, se c'e' una riga
+   comprata con uno scarto che il browser non conosce, si chiede al server di recuperarli tutti (una volta per caricamento; il server non sovrascrive mai
+   uno scarto gia' ricordato, ed e' idempotente). Se non c'e' niente da recuperare la richiesta non parte. */
+let _recuperoFatto = false;
+function recuperaScarti() {
+  if (_recuperoFatto || !PUO || window.SCARTO_OK === false || !S.srv.pronto) return;
+  const manca = lista().some(d => (d.righe || []).some(r => r && r.t === "acq" && r.forn && r.desc && numIt(r.scarto) > 0 && numIt(r.scarto) < 100
+    && M.scartoProdotto(r.desc, r.forn) == null));
+  if (!manca) return;
+  _recuperoFatto = true;
+  api("POST", "", { azione: "scarti-da-distinte" })
+    .then(j => {
+      for (const e of j.scritti || []) M.scartoScritto(e);
+      const n = (j.scritti || []).length, cf = j.conflitti || [];
+      if (!n) return;
+      /* lo si dice: sono dati scritti al posto di chi ha compilato le distinte, e dove due distinte non erano d'accordo si elenca il caso */
+      S.msg = { ok: true, testo: "Recuperati " + n + (n === 1 ? " scarto" : " scarti") + " già scritti nelle distinte: ora sono ricordati per prodotto e li trovi nella scheda dell'articolo."
+        + (cf.length ? " " + cf.length + (cf.length === 1 ? " prodotto aveva" : " prodotti avevano") + " scarti diversi in distinte diverse, ho preso quello della distinta modificata per ultima: "
+          + cf.slice(0, 5).map(c => c.desc + " " + String(c.scelto).replace(".", ",") + "% (anche " + c.altri.map(v => String(v).replace(".", ",") + "%").join(", ") + ")").join("; ")
+          + (cf.length > 5 ? "…" : "") + "." : "") };
+      if (S.vista === "elenco") dipingi();
+    })
+    .catch(e => { _recuperoFatto = e.status !== 503 && e.status !== 502 ? true : false; if (e.status === 503) window.SCARTO_OK = false; });
+}
 const _scInvio = new Map();
 function ricordaScarto(rg) {
   if (!rg || rg.t !== "acq" || !rg.forn || !rg.desc || !S.srv.pronto) return;

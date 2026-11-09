@@ -29,6 +29,8 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
 const tx = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
 
 const F1 = "ORTO FRESCO SRL", PROD = "ZUCCHINE TRIFOLATE 5KG", ALTRO = "CIPOLLE ROSSE";
+/* il caso di Walter (09/11): cozze «a peso variabile», venduto a pezzi ma con il peso scritto fra parentesi nella descrizione */
+const F2 = "ITTICA SUD SRL", COZZE = "COZZE O MITILI - ALLEVATO SPAGNA (MSM) - Peso var.";
 const html = fs.readFileSync(file, "utf8").replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   const DATA = JSON.parse(j);
   const MC = require(path.join(ROOT, "config", "merceologia.json")).macro;
@@ -41,6 +43,8 @@ const html = fs.readFileSync(file, "utf8").replace(/var DATA = (\{.*\});\s*$/m, 
   compra(20, F1, PROD, "Ortofrutta", "Verdura fresca", "KG", 2.0, 10);
   compra(5, F1, PROD, "Ortofrutta", "Verdura fresca", "KG", 2.5, 10);          // ultimo prezzo: 2,50 €/kg
   compra(6, F1, ALTRO, "Ortofrutta", "Verdura fresca", "KG", 1.2, 10);
+  compra(8, F2, COZZE, "Pesce", "Molluschi", "KG", 3.2, 20);
+  compra(2, F2, COZZE, "Pesce", "Molluschi", "KG", 3.5, 20);
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
@@ -94,6 +98,12 @@ function apri(scarti) {
   w.MEDUZA_APRI_ARTICOLO({ prodotto: ALTRO, fornitore: F1 });
   await pausa(60);
   ok(!!sc() && /20%/.test(tx(sc())) && /1,44\s*€\/KG/.test(tx(sc())), "scritto uno scarto del 20% (1,20 €/kg), la scheda dice 1,44 €/KG (" + tx(sc()) + ")");
+  /* ---- 5. il caso delle cozze: lo scarto ricordato (anche recuperato dalle distinte) compare nella scheda ---- */
+  M.scartoScritto([COZZE, F2, 10]);
+  w.MEDUZA_APRI_ARTICOLO({ prodotto: COZZE, fornitore: F2 });
+  await pausa(60);
+  ok(!!sc() && /10%/.test(tx(sc())) && /prezzo reale/.test(tx(sc())) && /3,85\s*€\/KG/.test(tx(sc())),
+    "09/11 · cozze «Peso var.»: con lo scarto 10% la scheda dice 10% e prezzo reale 3,85 €/KG (ultimo 3,50 + 10%) (" + tx(sc()) + ")");
   ok(!errori.length, "nessun errore JavaScript" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   w.close();
   console.log("\n" + (n - ko) + "/" + n + " ok");

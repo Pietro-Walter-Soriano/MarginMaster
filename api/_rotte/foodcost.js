@@ -20,6 +20,10 @@
  * POST   body { azione: "scarto", forn, desc, scarto }  → { ok, scritto: [desc, forn, scarto|null] }   lo SCARTO % di un prodotto (09/11): quello
  *        scritto in una distinta si ricorda per descrizione + fornitore e si ripropone alla prossima volta che il prodotto entra in una distinta.
  *        `scarto` da 0 (escluso) a 99,99, due decimali; null o 0 lo toglie. Tabella `scarto_prodotto`; senza (schema non applicato) risponde 503.
+ * POST   body { azione: "scarti-da-distinte" }  → { ok, scritti: [[desc, forn, scarto]…], conflitti: [{desc, forn, scelto, altri:[…]}] }   RECUPERO: gli scarti gia'
+ *        scritti nelle righe delle distinte (prima che il Food cost li ricordasse per prodotto) diventano lo scarto ricordato del prodotto. Mai sopra uno scarto
+ *        gia' ricordato (INSERT … DO NOTHING). Se lo stesso prodotto ha scarti diversi in distinte diverse vale quello della distinta attiva modificata per ultima,
+ *        e gli altri valori sono elencati in `conflitti`. Idempotente: la seconda volta non trova niente da scrivere.
  * DELETE ?id=<id>  → { ok }   toglie una distinta, se nessun'altra la usa come ingrediente.
  * DELETE ?gruppo=<nome> → { ok, cancellate }   toglie tutte le distinte del gruppo (vuoto = quelle senza
  *        gruppo), se nessuna distinta FUORI dal gruppo ne usa una come ingrediente (D-120).
@@ -334,6 +338,47 @@ module.exports = async function foodcost(req, res) {
     return res.end(JSON.stringify({ ok: true, distinte: righe.map(distOut) }));
   }
 
+  /* ---- POST scarti-da-distinte: il recupero degli scarti gia' scritti (09/11) ---- */
+  if (corpo.azione === "scarti-da-distinte") {
+    let esito;
+    try {
+      esito = await DB.transazione(p, async (cli) => {
+        const r = await cli.query(`SELECT nome, righe, modificato${arch ? ", archiviata" : ""} FROM distinta WHERE tenant_id=$1`, [tenant]);
+        /* distinte attive prima, poi le piu' recenti: la prima che nomina un prodotto con uno scarto decide */
+        const dd = r.rows.slice().sort((a, b) => (!!a.archiviata - !!b.archiviata) || (new Date(b.modificato) - new Date(a.modificato)));
+        const per = new Map();
+        for (const d of dd) for (const rg of Array.isArray(d.righe) ? d.righe : []) {
+          const v = Number(rg && rg.scarto);
+          if (!rg || rg.t !== "acq" || !rg.forn || !rg.desc || !(v > 0 && v < 100)) continue;
+          const sc = Math.round(v * 100) / 100, k = rg.desc + " " + rg.forn;
+          const e = per.get(k) || { desc: rg.desc, forn: rg.forn, scelto: sc, altri: [] };
+          if (!per.has(k)) per.set(k, e); else if (e.scelto !== sc && e.altri.indexOf(sc) < 0) e.altri.push(sc);
+        }
+        const gia = new Set((await cli.query("SELECT descrizione, fornitore FROM scarto_prodotto WHERE tenant_id=$1", [tenant])).rows.map(x => x.descrizione + " " + x.fornitore));
+        const scritti = [], conflitti = [], audit = [];
+        for (const [k, e] of per) {
+          if (gia.has(k)) continue;
+          const ins = await cli.query(
+            `INSERT INTO scarto_prodotto (tenant_id, descrizione, fornitore, scarto, chi, quando) VALUES ($1,$2,$3,$4,$5,now())
+             ON CONFLICT (tenant_id, descrizione, fornitore) DO NOTHING`, [tenant, e.desc, e.forn, e.scelto, acc.sess.utente]);
+          if (!ins.rowCount) continue;
+          scritti.push([e.desc, e.forn, e.scelto]);
+          if (e.altri.length) conflitti.push({ desc: e.desc, forn: e.forn, scelto: e.scelto, altri: e.altri });
+          audit.push({ azione: "crea", entita: "scarto_prodotto", chiave: e.desc + "|" + e.forn, etichetta: e.desc + " (" + e.forn + ")",
+            campi: AUD.delta({ scarto: null }, { scarto: e.scelto }) });
+        }
+        await AUD.scriviMolte(cli, tenant, acc.sess, audit);
+        return { scritti, conflitti };
+      });
+    } catch (err) {
+      if (SENZA_TABELLA(err)) return male(503, "lo scarto non si ricorda ancora: manca la tabella nel database (va creata dal Pi con sync.js --schema)");
+      console.error("foodcost POST scarti-da-distinte:", err && err.message);
+      return male(502, "recupero non riuscito: gli scarti ricordati sono com'erano");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, scritti: esito.scritti, conflitti: esito.conflitti }));
+  }
+
   /* ---- POST scarto: la % di scarto di un prodotto, ricordata (09/11) ---- */
   if (corpo.azione === "scarto") {
     const e = testo(corpo.forn, "fornitore", 300, true) || testo(corpo.desc, "prodotto", 500, true);
@@ -429,7 +474,7 @@ module.exports = async function foodcost(req, res) {
     return res.end(JSON.stringify({ ok: true, distinta: distOut(x) }));
   }
 
-  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva, gruppo, scarto, benchmark o archivia");
+  if (corpo.azione !== "salva") return male(400, "azione sconosciuta: salva, gruppo, scarto, scarti-da-distinte, benchmark o archivia");
 
   const id = corpo.id == null ? null : idDi(corpo.id);
   if (corpo.id != null && !id) return male(400, "'id' non valido");
