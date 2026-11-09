@@ -2019,26 +2019,56 @@ function scriviEtichetta(win, sc, chiudi) {
   var doc = win.document;
   doc.open();
   doc.write("<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'>"
+    /* SENZA QUESTO TAG Android apre la pagina larga come un desktop (980 px) e la rimpicciolisce: tutto sembra minuscolo e il pulsante
+       si trova solo ingrandendo (Walter, 09/11). */
+    + "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
     + "<title>Etichetta — " + esc(sc.nome) + "</title>"
     + "<style>"
     + "@page{size:" + W + "mm " + H + "mm;margin:0}"
     + "*{box-sizing:border-box}"
     + "html,body{margin:0;padding:0}"
-    + "body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#e5e7eb}"
-    + ".barra{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:12px 14px;background:#fff;border-bottom:1px solid #d1d5db;font-size:13px}"
-    + ".barra label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#555}"
-    + ".barra input,.barra select{font:inherit;font-size:14px;padding:4px 6px;border:1px solid #bbb;border-radius:4px;color:#000;background:#fff}"
-    + ".barra button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer}"
-    + ".barra .primario{background:#111;border-color:#111;color:#fff;font-weight:600}"
-    + ".nota{flex-basis:100%;font-size:11px;color:#666}"
-    + ".avviso{flex-basis:100%;font-size:12px;color:#b42318;font-weight:600}"
+    /* PAGINA PENSATA PER IL TELEFONO (09/11): in alto il nome e «Chiudi», poi l'ANTEPRIMA grande quanto lo schermo, poi i campi grandi da toccare,
+       e in fondo, sempre in vista, il pulsante «Stampa». Dal tablet in su gli stessi pezzi restano in una colonna centrale. */
+    + "body{font-family:Arial,Helvetica,sans-serif;color:#111;background:#e5e7eb;font-size:16px;-webkit-text-size-adjust:100%;"
+    +   "padding-bottom:calc(var(--bh,150px) + env(safe-area-inset-bottom))}"
+    + ".top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px 8px 16px;"
+    +   "background:#fff;border-bottom:1px solid #d1d5db;min-height:56px}"
+    + ".top .tit{min-width:0;display:flex;flex-direction:column;line-height:1.2}"
+    + ".top .tit b{font-size:18px}"
+    + ".top .tit span{font-size:14px;color:#555;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    + ".top button{flex:none;font:inherit;font-size:16px;font-weight:600;min-height:44px;padding:0 16px;border:1px solid #9ca3af;border-radius:10px;background:#fff;color:#111}"
+    + ".anteprima{padding:12px 16px 4px}"
+    + ".anteprima .cap{font-size:14px;color:#374151;text-align:center;margin:0 0 2px}"
     /* H-1: con l'altezza esatta del foglio l'arrotondamento può far uscire una seconda etichetta bianca */
     + ".et{display:flex;flex-direction:column;width:" + W + "mm;height:" + (H - 1) + "mm;padding:1.2mm 1.5mm;overflow:hidden;"
-    + "margin:16px auto;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:8pt;line-height:1.15}"
-    /* a schermo 50×30 mm sono un francobollo: l'anteprima si ingrandisce, la stampa no */
-    + "@media screen{.et{zoom:2.2}}"
-    /* telefono: 50 mm × 2,2 sono piu' larghi dello schermo */
-    + "@media screen and (max-width:430px){.et{zoom:1.7}}"
+    + "margin:10px auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.35);font-size:8pt;line-height:1.15}"
+    /* a schermo 50×30 mm sono un francobollo: l'anteprima si ingrandisce, la stampa no. Lo zoom esatto lo calcola la pagina (adatta()) per riempire la
+       larghezza dello schermo; questo e' solo il valore di partenza. */
+    + "@media screen{.et{zoom:1.7}}"
+    + ".barra{padding:8px 16px 4px}"
+    + ".campi{display:flex;flex-wrap:wrap;gap:12px}"
+    + ".barra label{flex:1 1 150px;display:flex;flex-direction:column;gap:5px;font-size:15px;font-weight:600;color:#1f2937}"
+    + ".barra label[hidden]{display:none}"
+    + ".barra input,.barra select{font:inherit;font-size:18px;font-weight:400;min-height:50px;padding:6px 10px;border:1px solid #9ca3af;border-radius:10px;color:#111;background:#fff;width:100%}"
+    + ".copie{display:flex;gap:8px}"
+    + ".copie input{text-align:center;font-weight:700}"
+    + ".copie button{flex:none;width:50px;min-height:50px;font:inherit;font-size:26px;line-height:1;border:1px solid #9ca3af;border-radius:10px;background:#fff;color:#111;padding:0}"
+    + ".nota{font-size:13px;color:#4b5563;margin:12px 0 0}"
+    + ".avviso{margin:10px 16px 0;padding:10px 12px;font-size:15px;color:#7a1a10;background:#fee4e2;border:1px solid #f4a7a0;border-radius:10px;font-weight:600}"
+    + ".avviso[hidden]{display:none}"
+    /* LA BARRA IN FONDO: sempre in vista, anche scorrendo. Il pulsante e' largo quanto lo schermo e alto abbastanza da non sbagliare il tocco. */
+    + ".azioni{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #d1d5db;"
+    +   "box-shadow:0 -4px 14px rgba(0,0,0,.14)}"
+    + ".azioni .avviso{margin:0 0 8px}"
+    + ".stato{font-size:15px;line-height:1.35;color:#374151;margin:0 0 8px;padding:8px 12px;background:#f3f4f6;border-radius:10px}"
+    + ".stato[hidden]{display:none}"
+    + ".stato.err{color:#7a1a10;background:#fee4e2;font-weight:600}"
+    + ".primario{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:62px;font:inherit;font-size:22px;font-weight:700;"
+    +   "border:0;border-radius:14px;background:#1d4ed8;color:#fff;cursor:pointer;letter-spacing:.2px}"
+    + ".primario svg{width:26px;height:26px;flex:none}"
+    + ".primario:active{background:#1e3a8a}"
+    + ".primario:disabled{background:#6b7280;cursor:default}"
+    + ".chiudi2{display:block;width:100%;margin-top:8px;min-height:50px;font:inherit;font-size:17px;font-weight:600;border:1px solid #9ca3af;border-radius:12px;background:#fff;color:#111}"
     + ".nome{font-size:1.3em;font-weight:700;line-height:1;text-transform:uppercase;overflow-wrap:anywhere}"
     + ".lotto{overflow-wrap:anywhere}"
     + ".riga{display:flex;justify-content:space-between;gap:1.5mm;white-space:nowrap;border-top:.25mm solid #000;margin-top:.5mm;padding-top:.3mm}"
@@ -2052,35 +2082,20 @@ function scriviEtichetta(win, sc, chiudi) {
     + ".dec i{flex:1;min-width:10mm;height:2.5mm;border-bottom:.25mm solid #000}"
     /* solo a schermo (09/10, «mai nulla a penna»): le date si toccano per correggerle; una data che
        manca si dice, e la stampa non parte */
-    + ".ed{cursor:pointer;border-radius:1mm}"
+    + ".ed{cursor:pointer;border-radius:1mm;text-decoration:underline dotted #4472c4;text-underline-offset:.4mm}"
     + ".ed:hover{outline:.5mm solid #4472c4}"
     + ".manca{color:#b42318;font-weight:400;font-style:italic;font-size:.85em}"
     + ".ed-inp{font:inherit;font-size:10pt;max-width:100%;padding:1px 2px;border:1px solid #4472c4;border-radius:3px}"
-    + "@media print{body{background:#fff}.barra{display:none}.et{margin:0;box-shadow:none}.ed:hover{outline:none}}"
+    /* tablet e computer: colonna centrale, barra in fondo della stessa larghezza */
+    + "@media (min-width:700px){.top,.anteprima,.barra{max-width:760px;margin-left:auto;margin-right:auto}"
+    +   ".azioni{left:50%;right:auto;width:760px;transform:translateX(-50%);border-radius:14px 14px 0 0}.chiudi2{display:none}}"
+    + "@media print{body{background:#fff;padding:0}.top,.barra,.azioni,.anteprima .cap,.avviso{display:none!important}"
+    +   ".anteprima{padding:0;max-width:none}.et{margin:0;box-shadow:none}.ed{text-decoration:none}.ed:hover{outline:none}}"
     + "</style></head><body>"
-    + "<div class='barra'>"
-    /* Senza abbattimento la data resta, vuota e nascosta: l'etichetta non stampa la riga */
-    + "<label" + (ck.abb ? "" : " hidden") + ">Data abbattimento<input type='date' id='in-abb' value='" + (ck.abb ? esc(prep) : "")
-    + "' min='" + esc(prep) + "'></label>"
-    + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
-    /* Stampa diretta sulla NIIMBOT (D-226): senza PDF e senza l'app. Solo dove il browser sa fare
-       Bluetooth o USB; altrove (Safari, iPhone, iPad) un messaggio dice di usare Chrome o Edge: la stampa di sistema non vede la B1 Pro. */
-    + (niimbotOk
-        ? "<label>Collegamento<select id='in-via'><option value='ble'>Bluetooth</option><option value='usb'>Cavo USB</option></select></label>"
-          + "<label>Copie<input type='number' id='in-copie' min='1' max='50' value='1' style='width:56px'></label>"
-          + "<button id='b-niimbot' class='primario'>Stampa</button>"
-        : senzaBt
-          ? "<div class='avviso' id='senza-bt'>Questo dispositivo non può stampare sull'etichettatrice. Apri il gestionale con Chrome o Edge da PC o Android.</div>"
-          : "<button id='b-stampa' class='primario'>Stampa etichetta</button>")
-    + "<button id='b-chiudi'>Chiudi</button>"
-    + "<div class='nota' id='st-niimbot' hidden></div>"
-    + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
-    + (m18 ? " (conservazione a -18°C)" : ck.cons === "amb" ? " (temperatura ambiente: verifica la data)" : "")
-    + ". Clic su una data dell'etichetta, o qui sopra, per correggerla prima di stampare."
-    + (m18 ? " «Decongelato il» esce con la riga vuota: si scrive a penna quando si decongela." : "") + "</div>"
-    + "<div class='avviso' id='manca' hidden></div>"
+    + "<div class='top'><div class='tit'><b>Etichetta</b><span>" + esc(sc.nome) + "</span></div>"
+    + "<button id='b-chiudi' type='button' aria-label='Chiudi la pagina dell’etichetta'>✕ Chiudi</button></div>"
     + "<div class='avviso' id='avviso' hidden>Il testo non entra nell'etichetta nemmeno al carattere minimo: controlla l'anteprima prima di stampare.</div>"
-    + "</div>"
+    + "<div class='anteprima'><div class='cap'>Anteprima · tocca una data per correggerla</div>"
     + "<div class='et' id='et'>"
     + "<div class='nome'>" + esc(sc.nome) + "</div>"
     + "<div class='lotto'>Lotto: <b>" + esc(sc.lotto_interno || "") + "</b></div>"
@@ -2100,6 +2115,37 @@ function scriviEtichetta(win, sc, chiudi) {
        la riga esce sempre, vuota. Prima (09/10) era un campo data e ora da scrivere prima di stampare,
        e vuoto la riga non si stampava. */
     + (m18 ? "<div class='dec' id='dec'>Decongelato il <i></i></div>" : "")
+    + "</div></div>"
+    + "<div class='barra'><div class='campi'>"
+    /* Senza abbattimento la data resta, vuota e nascosta: l'etichetta non stampa la riga */
+    + "<label" + (ck.abb ? "" : " hidden") + ">Data abbattimento<input type='date' id='in-abb' value='" + (ck.abb ? esc(prep) : "")
+    + "' min='" + esc(prep) + "'></label>"
+    + "<label>Data scadenza<input type='date' id='in-scad' value='" + esc(sommaGiorni(prep, giorni)) + "' min='" + esc(prep) + "'></label>"
+    /* Stampa diretta sulla NIIMBOT (D-226): senza PDF e senza l'app. Solo dove il browser sa fare
+       Bluetooth o USB; altrove (Safari, iPhone, iPad) un messaggio dice di usare Chrome o Edge: la stampa di sistema non vede la B1 Pro. */
+    + (niimbotOk
+        ? "<label>Collegamento<select id='in-via'><option value='ble'>Bluetooth</option><option value='usb'>Cavo USB</option></select></label>"
+          + "<label>Copie<span class='copie'><button type='button' id='in-meno' aria-label='Una copia in meno'>−</button>"
+          + "<input type='number' id='in-copie' inputmode='numeric' min='1' max='50' value='1' aria-label='Numero di copie'>"
+          + "<button type='button' id='in-piu' aria-label='Una copia in più'>+</button></span></label>"
+        : "")
+    + "</div>"
+    + "<div class='nota'>Scadenza proposta: preparazione + " + giorni + " giorni"
+    + (m18 ? " (conservazione a -18°C)" : ck.cons === "amb" ? " (temperatura ambiente: verifica la data)" : "")
+    + ". Tocca una data dell'etichetta, o qui sopra, per correggerla prima di stampare."
+    + (m18 ? " «Decongelato il» esce con la riga vuota: si scrive a penna quando si decongela." : "") + "</div>"
+    + "</div>"
+    /* La barra in fondo, sempre in vista: cosa manca / com'e' andata, il pulsante, e (solo telefono) un secondo «Chiudi» sotto. */
+    + "<div class='azioni' id='azioni'>"
+    + "<div class='avviso' id='manca' hidden></div>"
+    + "<div class='stato' id='st-niimbot' role='status' aria-live='polite' hidden></div>"
+    + (niimbotOk
+        ? "<button id='b-niimbot' type='button' class='primario'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+          + "<path d='M6 9V3h12v6'/><path d='M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2'/><rect x='6' y='14' width='12' height='7'/></svg>Stampa</button>"
+        : senzaBt
+          ? "<div class='avviso' id='senza-bt'>Questo dispositivo non può stampare sull'etichettatrice. Apri il gestionale con Chrome o Edge da PC o Android.</div>"
+          : "<button id='b-stampa' type='button' class='primario'>Stampa etichetta</button>")
+    + "<button id='b-chiudi2' type='button' class='chiudi2'>Chiudi</button>"
     + "</div>"
     + "</body></html>");
   doc.close();
@@ -2127,6 +2173,18 @@ function scriviEtichetta(win, sc, chiudi) {
   }
   inAbb.oninput = inAbb.onchange = aggiorna;
   inScad.oninput = inScad.onchange = aggiorna;
+  /* L'ANTEPRIMA RIEMPIE LO SCHERMO (09/11): 50 mm sono ~189 px; sul telefono (360-430 px) si ingrandisce fino a riempire la larghezza, senza uscirne.
+     Si ricalcola quando la finestra cambia (rotazione). La barra in fondo e' fissa: il corpo della pagina le lascia il posto in basso (--bh). */
+  function adatta() {
+    var vw = doc.documentElement.clientWidth || win.innerWidth || 360;
+    var colonna = Math.min(vw, 760) - 32;                     // 16 px di margine per lato
+    var larg = et.offsetWidth / (parseFloat(et.style.zoom) || 1) || 189;
+    var z = Math.max(1, Math.min(3.2, colonna / larg));
+    et.style.zoom = String(Math.round(z * 100) / 100);
+    var az = doc.getElementById("azioni");
+    if (az) doc.body.style.setProperty("--bh", az.offsetHeight + "px");
+  }
+  try { win.addEventListener("resize", adatta); } catch (e) { /* senza ridimensionamento l'anteprima resta com'e': la pagina si scrive lo stesso */ }
   /* Clic su una data dell'etichetta: si corregge li', e il campo della barra la segue */
   et.onclick = function(e) {
     var el = e.target.closest("[data-ed]");
@@ -2157,7 +2215,7 @@ function scriviEtichetta(win, sc, chiudi) {
     var winBt = ePiattaformaApple() ? window : win;
     try { EtichettaNiimbot.carica(winBt, window.location.origin).catch(function() {}); } catch (e) {}
     var stN = doc.getElementById("st-niimbot"), via = doc.getElementById("in-via");
-    function dire(t, errore) { stN.hidden = !t; stN.textContent = t || ""; stN.style.color = errore ? "#b42318" : "#666"; stN.style.fontWeight = errore ? "600" : "400"; }
+    function dire(t, errore) { stN.hidden = !t; stN.textContent = t || ""; stN.className = "stato" + (errore ? " err" : ""); }
     bN.onclick = function() {
       if (!pronta()) return;
       var dati = {
@@ -2168,7 +2226,7 @@ function scriviEtichetta(win, sc, chiudi) {
           : ck.cons === "amb" ? "Conservare a temperatura ambiente" : "Conservare a +2°C",
         dec: m18
       };
-      bN.disabled = true; dire("Preparo la stampa…");
+      bN.disabled = true; bN.dataset.testo = bN.dataset.testo || bN.innerHTML; bN.textContent = "Stampo…"; dire("Preparo la stampa…");
       EtichettaNiimbot.stampa(winBt, dati, {
         via: via.value, copie: doc.getElementById("in-copie").value, base: window.location.origin, stato: dire
       }).then(function(r) {
@@ -2186,11 +2244,20 @@ function scriviEtichetta(win, sc, chiudi) {
         if (e && e.bluetoothSpento) { dire("Attivare Bluetooth", true); try { win.alert("Attivare Bluetooth"); } catch (x) {} return; }
         /* chiudere la finestra di scelta della stampante non e' un guasto */
         dire(/cancel|chosen|no device|NotFound|abort/i.test(m) ? "Nessuna stampante scelta." : "Stampa non riuscita: " + m + ".", !/cancel|chosen|no device|NotFound|abort/i.test(m));
-      }).then(function() { bN.disabled = false; });
+      }).then(function() { bN.disabled = false; if (bN.dataset.testo) bN.innerHTML = bN.dataset.testo; });
     };
   }
-  doc.getElementById("b-chiudi").onclick = function() { (chiudi || function() { win.close(); })(); };
+  var bC = doc.getElementById("b-chiudi"), bC2 = doc.getElementById("b-chiudi2");
+  bC.onclick = function() { (chiudi || function() { win.close(); })(); };
+  if (bC2) bC2.onclick = bC.onclick;
+  /* copie: − e + accanto al numero (su telefono il campo numerico piccolo e' scomodo) */
+  var inCopie = doc.getElementById("in-copie");
+  function copie(d) { var v = parseInt(inCopie.value, 10); v = (isNaN(v) ? 1 : v) + d; inCopie.value = Math.max(1, Math.min(50, v)); }
+  if (inCopie) { doc.getElementById("in-meno").onclick = function() { copie(-1); }; doc.getElementById("in-piu").onclick = function() { copie(1); }; }
   aggiorna();
+  adatta();
+  /* i messaggi in fondo cambiano l'altezza della barra: il corpo si rimisura */
+  try { if (win.MutationObserver) new win.MutationObserver(adatta).observe(doc.getElementById("azioni"), { childList: true, subtree: true, attributes: true, characterData: true }); } catch (e) { /* idem */ }
   win.focus();
   /* senza Bluetooth (iPhone, Safari) non c'e' nessun pulsante di stampa: niente da mettere a fuoco */
   var fuoco = doc.getElementById("b-niimbot") || doc.getElementById("b-stampa");

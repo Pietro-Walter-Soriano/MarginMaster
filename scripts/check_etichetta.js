@@ -100,6 +100,30 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   ok(d3.getElementById("b-niimbot") && txt(d3.getElementById("b-niimbot")) === "Stampa" && !d3.getElementById("b-stampa")
     && d3.getElementById("in-via").value === "ble",
     "con Bluetooth/USB: un solo pulsante «Stampa», e il collegamento di partenza è il Bluetooth");
+  /* 09/11 · PAGINA PER IL TELEFONO (Walter: «da Android e' troppo piccola, il pulsante Stampa si vede solo con lo zoom»). Si pretende che: */
+  const h3 = d3.documentElement.outerHTML;
+  ok(/<meta name="viewport" content="width=device-width,initial-scale=1/.test(h3),
+    "09/11 · la pagina dichiara il viewport: senza, Android la apre larga come un desktop e la rimpicciolisce (era la causa di tutto)");
+  ok(d3.getElementById("azioni").contains(d3.getElementById("b-niimbot")) && /\.azioni\{[^}]*position:fixed[^}]*bottom:0/.test(h3),
+    "09/11 · il pulsante «Stampa» sta in una barra FISSA in fondo allo schermo: si vede sempre, senza scorrere e senza zoom");
+  ok(/\.primario\{[^}]*width:100%[^}]*min-height:(6\d|[7-9]\d)px[^}]*font-size:(2\d)px/.test(h3),
+    "09/11 · il pulsante e' largo quanto lo schermo, alto almeno 60 px e col testo grande (22 px)");
+  const campiCss = (/\.barra input,\.barra select\{([^}]*)\}/.exec(h3) || [])[1] || "";
+  ok(/min-height:50px/.test(campiCss) && /font-size:18px/.test(campiCss) && !/font-size:11px/.test(h3),
+    "09/11 · campi alti 50 px e a 18 px (il browser non zooma da solo sui campi); niente piu' etichette da 11 px");
+  ok(d3.getElementById("in-meno") && d3.getElementById("in-piu") && d3.getElementById("in-copie").getAttribute("inputmode") === "numeric",
+    "09/11 · le copie hanno − e + da toccare e la tastiera numerica");
+  d3.getElementById("in-piu").click(); d3.getElementById("in-piu").click(); d3.getElementById("in-meno").click();
+  ok(d3.getElementById("in-copie").value === "2", "09/11 · − e + cambiano le copie (1 → 3 → 2, mai sotto 1)");
+  for (let i = 0; i < 5; i++) d3.getElementById("in-meno").click();
+  ok(d3.getElementById("in-copie").value === "1", "09/11 · …e non scendono sotto 1");
+  d3.getElementById("in-copie").value = "1";
+  ok(!!d3.querySelector(".top #b-chiudi") && !!d3.getElementById("b-chiudi2") && d3.querySelector(".top .tit span").textContent === "Brodo di pesce",
+    "09/11 · in alto il nome del preparato e «Chiudi»; un secondo «Chiudi» in fondo, sotto il pulsante, per il pollice");
+  const ordine = [".top", ".anteprima", ".barra", ".azioni"].map(q => d3.documentElement.outerHTML.indexOf(q.slice(1) === "top" ? "class=\"top\"" : "class=\"" + q.slice(1)));
+  ok(ordine.every((x, i) => x > 0 && (i === 0 || x > ordine[i - 1])), "09/11 · l'ordine dall'alto: titolo, anteprima, campi, azioni");
+  const stampaCss = h3.slice(h3.lastIndexOf("@media print"));
+  ok(/\.top,\.barra,\.azioni[^{]*\{display:none!important\}/.test(stampaCss), "09/11 · in stampa di sistema spariscono titolo, campi e barra: resta la sola etichetta");
   const vs3 = d3.getElementById("v-scad");
   vs3.dispatchEvent(new fd3.MouseEvent("click", { bubbles: true }));
   const e3 = vs3.querySelector("input.ed-inp"); e3.value = ""; tasto(fd3, e3, "Enter");
