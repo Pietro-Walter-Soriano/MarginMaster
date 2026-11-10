@@ -60,7 +60,7 @@ const MAX_RIGHE = 80;
 const MAX_GRUPPO = 120;
 const CTRL = /[\u0000-\u001f\u007f]/;
 const CTRL_TUTTI = /[\u0000-\u001f\u007f]/g;
-const TIPI = new Set(["acq", "man", "dis"]);
+const TIPI = new Set(["acq", "man", "dis", "sot"]);
 const RESA_UM = new Set(["PORZ", "KG", "LT"]);
 /* Le colonne che escono: una sola lista, per GET e per le risposte di POST. */
 const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, creato, modificato, modificato_da";
@@ -129,7 +129,7 @@ function righeDa(rr) {
     const q = numero(r.q, "quantità", 0, 1e6, false);
     const sc = numero(r.scarto, "scarto %", 0, 99, false);
     const e = q.errore || sc.errore || testo(r.u, "unità della quantità", 10, false)
-      || testo(r.nome, "nome", 200, r.t !== "acq");
+      || testo(r.nome, "nome", 200, r.t !== "acq" && r.t !== "sot");
     if (e) return { errore: n + e };
     const x = { t: r.t };
     if (r.nome && r.nome.trim()) x.nome = r.nome.trim();
@@ -142,6 +142,13 @@ function righeDa(rr) {
       if (pa.errore) return { errore: n + pa.errore };
       x.forn = r.forn; x.desc = r.desc; x.um = r.um;
       if (pa.v != null) x.p = pa.v;
+    } else if (r.t === "sot") {
+      /* D-232: un SOTTOPRODOTTO (taglio) di un prodotto comprato: il prodotto per descrizione + fornitore come in fattura, e il nome del taglio.
+         Il costo non si salva: si calcola dal prezzo dell'intero e dalla resa scelta nella scheda dell'articolo. */
+      r.forn = pulito(r.forn); r.desc = pulito(r.desc); r.taglio = pulito(r.taglio);
+      const e2 = testo(r.forn, "fornitore", 200, true) || testo(r.desc, "descrizione", 300, true) || testo(r.taglio, "sottoprodotto", 60, true);
+      if (e2) return { errore: n + e2 };
+      x.forn = r.forn; x.desc = r.desc; x.taglio = r.taglio; x.um = "KG";
     } else if (r.t === "man") {
       const p = numero(r.p, "prezzo", 0, 1e6, false);
       const e2 = p.errore || testo(r.um, "unità del prezzo", 20, true);
@@ -187,7 +194,7 @@ const distOut = x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, prez
   archiviata: x.archiviata || null, archiviata_da: x.archiviata_da || null });
 /* La composizione nell'audit: leggibile da una riga («MOZZARELLA 100 g, OLIO 5 ml»), tagliata da AUD
    se lunga. Il prezzo di fattura non c'e' perche' non si salva. */
-const composizione = rr => rr.map(r => (r.nome || r.desc || "?") + (r.q != null ? " " + r.q + (r.u ? " " + r.u : "") : "")
+const composizione = rr => rr.map(r => (r.nome || (r.t === "sot" ? r.taglio + " di " + r.desc : r.desc) || "?") + (r.q != null ? " " + r.q + (r.u ? " " + r.u : "") : "")
   + (r.scarto ? " (scarto " + r.scarto + "%)" : "") + (r.p != null && r.t !== "dis" ? " a " + r.p + " €/" + r.um : "")).join(", ");
 const perAudit = d => ({ nome: d.nome, sezione: d.sezione, prezzo: d.prezzo, iva: d.iva,
   resa: d.resa + " " + d.resa_um, composizione: composizione(d.righe) });

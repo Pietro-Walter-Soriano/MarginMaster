@@ -289,8 +289,8 @@ function categoriePerLivello(d) {
     .concat([2, 3].map(l => ({ col: String(l), titolo: "Livello " + l + (nasc(l) ? " <span class='sm'>(" + nasc(l) + " nascoste)</span>" : ""),
       valore: k => valoreLivello(d, l, PREF_CAT + k), attr: "data-acc-catliv='" + l + "'" })));
   return "<div class='sh'>Categorie visibili per livello</div>"
-    + "<div class='sd'>Togli la spunta a una categoria per nasconderla al livello: sparisce da Articoli, Acquisti, Alert, "
-    + "Confronto, Conto economico e Struttura costi, con le sue fatture e i suoi totali. È una maschera di lettura, come "
+    + "<div class='sd'>Togli la spunta a una categoria per nasconderla al livello: sparisce da Articoli, Alert, "
+    + "Confronto e Conto economico, con le sue fatture e i suoi totali. È una maschera di lettura, come "
     + "i totali per categoria: il livello 1 vede sempre tutto. Per una sola persona: «Permessi» nella sua riga.</div>"
     + "<div class='card'>" + tabellaCategorie(d, colonne, dis) + "</div>";
 }
@@ -493,7 +493,7 @@ window.MEDUZA_RICERCHE.accessi = () => { S.reg.q = ""; S.reg.mostra = REG_PAGINA
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Benchmark",
   utente: "Utente", permesso: "Permessi di un livello", permesso_utente: "Permessi di una persona", zona_manuale: "Zona di un prodotto",
-  unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", scarto_prodotto: "Scarto % di un prodotto", abbattimento: "Scheda di abbattimento",
+  unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", scarto_prodotto: "Scarto % di un prodotto", sottoprodotto: "Sottoprodotto di un prodotto (taglio, resa)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
   pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto", zona_voce: "Sottogruppo di un gruppo", nome_voce: "Nome di una categoria o di un gruppo", voce_emoji: "Emoji di una categoria o di un gruppo", voce_creata: "Macro, categoria o gruppo creato", voce_eliminata: "Categoria o gruppo eliminato", prodotto_cestinato: "Prodotto nel cestino", ripristino: "Ripristino di una modifica",

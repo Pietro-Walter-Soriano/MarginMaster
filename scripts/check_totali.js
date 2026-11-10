@@ -92,17 +92,6 @@ const sessione = (livello, salvati) => ({ utente: "prova", nome: "Prova", livell
     const sotto = righe.slice(mp + 1, ml);
     ok(mp >= 0 && /€/.test(righe[mp].textContent) && sotto.length && sotto.every(tr => /•••/.test(tx(tr)) && !/€/.test(tr.textContent)),
       "Conto economico: il totale delle materie prime resta, le " + sotto.length + " righe per categoria sono «•••»");
-    vai(w, "acquisti");
-    const bc = D.querySelector("#a-mode button[data-m='categoria']");
-    if (bc) bc.click();
-    const ra = [...D.querySelectorAll("#s-acquisti tbody tr")];
-    ok(bc && ra.length && ra.every(tr => /•••/.test(tx(tr)) && !/€/.test(tr.textContent)), "Acquisti raggruppati per categoria: ogni riga «•••»");
-    const bp = D.querySelector("#a-mode button[data-m='prodotto']");
-    if (bp) bp.click();
-    ok([...D.querySelectorAll("#s-acquisti tbody tr")].some(tr => /€/.test(tr.textContent)), "Acquisti per prodotto: gli euro ci sono");
-    vai(w, "costi");
-    const rc = [...D.querySelectorAll("#s-costi tbody tr")].filter(tr => /Variabile/.test(tx(tr)));
-    ok(rc.length && rc.every(tr => /•••/.test(tx(tr))), "Struttura costi: le categorie d'acquisto «•••», le voci fisse restano");
     ok(!errori.length, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 2).join(" | ") : ""));
   }
 

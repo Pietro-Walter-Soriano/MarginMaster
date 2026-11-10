@@ -436,6 +436,24 @@ CREATE TABLE IF NOT EXISTS scarto_prodotto (
   PRIMARY KEY (tenant_id, descrizione, fornitore)
 );
 
+-- I SOTTOPRODOTTI DI UN PRODOTTO (Walter, 10/11, D-232): una pistola o una mezzena si compra intera (un solo articolo in fattura) e si divide in tagli
+-- scelti dalla persona, con nomi liberi: «60% lombata, 40% polpa, e picanha». Una riga per taglio, legata al prodotto per descrizione + fornitore
+-- COME SCRITTI IN FATTURA (come scarto_prodotto e peso_manuale: il confronto normalizzato lo fa l'app alla lettura). `resa` = percentuale del peso
+-- dell'intero (la somma non supera 100: il resto e' calo). `valore` = coefficiente facoltativo per il costo (1 = a peso; 2 = al kg vale il doppio).
+-- Input umano: non si rigenera dagli XML.
+CREATE TABLE IF NOT EXISTS sottoprodotto (
+  tenant_id   text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text        NOT NULL,
+  fornitore   text        NOT NULL,
+  nome        text        NOT NULL,
+  resa        numeric     NOT NULL,
+  valore      numeric     NOT NULL DEFAULT 1,
+  ordine      integer     NOT NULL DEFAULT 0,
+  chi         text,
+  quando      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, descrizione, fornitore, nome)
+);
+
 -- Traccia delle sincronizzazioni: senza, "il sito e' aggiornato?" e' un'opinione.
 CREATE TABLE IF NOT EXISTS sync_log (
   id         bigserial PRIMARY KEY,
@@ -1153,7 +1171,7 @@ DECLARE
 BEGIN
   FOR t IN SELECT * FROM (VALUES
     ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_creata', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
-    ('unita_manuale', ''), ('peso_manuale', ''), ('scarto_prodotto', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
+    ('unita_manuale', ''), ('peso_manuale', ''), ('scarto_prodotto', ''), ('sottoprodotto', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),

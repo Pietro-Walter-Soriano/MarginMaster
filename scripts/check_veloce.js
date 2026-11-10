@@ -119,21 +119,6 @@ function apri(pagina, opz) {
   ok(a1 === a2 && a3 !== a1 && JSON.stringify(a3.map(c => [c.k, c.tot, c.n])) === JSON.stringify(a1.map(c => [c.k, c.tot, c.n])),
     "l'albero del periodo si ricorda, e una scelta a mano lo rifa' (stessi totali)");
 
-  /* ------------------------------------------------------------- 3. Acquisti */
-  D.querySelector("#per button[data-k='90']").click();
-  D.querySelector("#nav button[data-t='acquisti']").click();
-  const sA = () => D.getElementById("s-acquisti");
-  const righeA = () => sA().querySelectorAll("table.rsp tbody tr").length;
-  const testa = tx(sA().querySelector(".sd"));
-  const bA = D.getElementById("a-tutti");
-  ok(righeA() === 150 && bA && /^Mostra tutti i \d+/.test(tx(bA)) && /Se ne vedono i primi 150 per spesa, su \d+/.test(tx(bA.parentElement)),
-    "Acquisti: 150 righe per spesa e «Mostra tutti i N» (" + righeA() + ", «" + tx(bA) + "»)");
-  const nTot = +tx(bA).match(/(\d[\d.]*)$/)[1].replace(/\./g, "");
-  bA.click();
-  ok(righeA() === nTot && tx(sA().querySelector(".sd")) === testa && /Mostra solo i primi 150/.test(tx(D.getElementById("a-tutti"))),
-    "«Mostra tutti»: tutte le " + nTot + " righe, e la testata coi totali non cambia");
-  D.getElementById("a-tutti").click();
-
   /* ------------------------------------------------------------- 4. Tutte le variazioni */
   D.querySelector("#nav button[data-t='alert']").click();
   const sv = () => D.getElementById("al-var");

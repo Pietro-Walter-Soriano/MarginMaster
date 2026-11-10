@@ -9,7 +9,7 @@ const OUT = path.join(__dirname, "..", "dist", "shots");
 fs.mkdirSync(OUT, { recursive: true });
 
 const TABS = process.argv[2] ? process.argv[2].split(",")
-  : ["overview", "ce", "acquisti", "foodcost", "stress"];
+  : ["overview", "ce", "magazzino", "foodcost", "stress"];
 
 (async () => {
   const b = await chromium.launch({ executablePath: "/usr/bin/chromium",

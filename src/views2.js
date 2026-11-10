@@ -8,38 +8,50 @@ const card = V._card, canvasCard = V._canvasCard, tbl = V._tbl;
 
 /* ============================================================ MAGAZZINO */
 V.magazzino = function () {
-  const mg = D.magazzino;
+  const mg = D.magazzino || [];
+  /* D-232 (10/11): scheda «LAVORI IN CORSO». Coi dati veri ci sono i CARICHI (carico_45gg, valore, ultimo_carico) ma non la giacenza: `giacenza`
+     e `copertura_gg` sono null per costruzione (build_reale.js: mancano gli scarichi). Nella demo invece ci sono (simulati). Si mostra quello che c'e'. */
+  const conGiac = mg.some(x => x.giacenza != null);
   const val = sum(mg, x => x.valore);
-  const maxV = mg.length ? mg[0].valore : 1;
-  const critici = mg.filter(x => x.copertura_gg < 3).length;
+  const maxV = mg.reduce((m, x) => Math.max(m, x.valore || 0), 0) || 1;
+  const critici = conGiac ? mg.filter(x => x.copertura_gg != null && x.copertura_gg < 3).length : 0;
 
   /* Finestra PROPRIA (45 gg di carichi), decisa da build_reale.js e non dal selettore.
      Va dichiarato: una tendina che sembra filtrare e non filtra e' il modo di far leggere
      al cliente i numeri di un periodo diverso da quello che crede (D-044). */
   let h = "<div class='sh'>Magazzino<span class='mod'>M4 · dip. D1</span></div>"
-    + "<div class='sd'>Giacenze valorizzate a prezzo medio di carico · ultimi 45 giorni di movimenti</div>"
+    + "<div class='sd'>" + (conGiac ? "Giacenze valorizzate a prezzo medio di carico" : "Merce arrivata, valorizzata al prezzo di fattura") + " · ultimi 45 giorni di movimenti</div>"
     + V._periodoAltrove("Carichi degli ultimi 45 giorni, finestra fissa",
         (D.meta.periodo && D.meta.periodo.a) ? M.isoD(new Date(M.dparse(D.meta.periodo.a) - 44 * 864e5)) : null,
         D.meta.periodo && D.meta.periodo.a)
-    + "<div class='gapb'><b>Questo è il modulo più fragile del perimetro.</b> I <b>carichi</b> arrivano dalle fatture "
-    + "(fonte solida). Gli <b>scarichi</b> no: servono lo scarico da ricetta a ogni piatto venduto (POS + anagrafica ricette, "
-    + "cioè D3+D1) oppure l'inventario periodico manuale. Nei numeri qui sotto il consumo è <b>simulato</b>. "
-    + "Senza decidere quale dei due meccanismi si adotta, \"giacenza in tempo reale\" non è consegnabile.</div>";
-
-  h += "<div class='grid g4'>"
-    + card("Valore giacenza", eur(val))
-    + card("Articoli", num(mg.length))
-    + card("Copertura media", num(sum(mg, x => x.copertura_gg) / (mg.length || 1), 1) + " gg")
-    + card("Sotto 3 gg copertura", num(critici), critici ? "<span class='dn'>rischio rottura stock</span>" : "<span class='up'>ok</span>")
+    + "<div class='gapb'><b>Lavori in corso.</b> I <b>carichi</b> arrivano dalle fatture (fonte solida). "
+    + (conGiac
+      ? "Gli <b>scarichi</b> no: nei numeri qui sotto il consumo è <b>simulato</b>."
+      : "La <b>giacenza</b> e gli <b>scarichi</b> non ci sono ancora: servono lo scarico da ricetta a ogni piatto venduto (POS + ricette) oppure un inventario periodico. "
+        + "Qui sotto vedi la merce <b>arrivata</b> negli ultimi 45 giorni, non quanto c'è in cella.")
     + "</div>";
 
+  h += "<div class='grid " + (conGiac ? "g4" : "g3") + "'>"
+    + card(conGiac ? "Valore giacenza" : "Valore arrivato (45 gg)", eur(val))
+    + card("Articoli", num(mg.length))
+    + (conGiac
+      ? card("Copertura media", num(sum(mg, x => x.copertura_gg || 0) / (mg.length || 1), 1) + " gg")
+        + card("Sotto 3 gg copertura", num(critici), critici ? "<span class='dn'>rischio rottura stock</span>" : "<span class='up'>ok</span>")
+      : card("Ultimo carico", mg.length ? dIT(mg.reduce((m, x) => (x.ultimo_carico > m ? x.ultimo_carico : m), "")) : "—"))
+    + "</div>";
+
+  const colonne = conGiac
+    ? ["Prodotto", "Categoria", "Giacenza", "Valore", "Copertura", "Ultimo lotto", "Ultimo carico", ""]
+    : ["Prodotto", "Categoria", "Arrivato (45 gg)", "Valore", "Ultimo carico", ""];
+  const riga = x => conGiac
+    ? { c: [esc(x.prodotto), "<span class='p'>" + esc(x.categoria) + "</span>",
+        (x.giacenza == null ? "—" : num(x.giacenza, 1) + " " + x.unita), eur(x.valore),
+        x.copertura_gg == null ? "—" : "<span class='pill " + (x.copertura_gg < 3 ? "a" : x.copertura_gg < 7 ? "m" : "g") + "'>" + num(x.copertura_gg, 1) + " gg</span>",
+        "<span class='p'>" + esc(x.ultimo_lotto || "—") + "</span>", dIT(x.ultimo_carico), bar(x.valore, maxV)] }
+    : { c: [esc(x.prodotto), "<span class='p'>" + esc(x.categoria) + "</span>",
+        (x.carico_45gg == null ? "—" : num(x.carico_45gg, 1) + " " + x.unita), eur(x.valore), dIT(x.ultimo_carico), bar(x.valore, maxV)] };
   h += "<div class='card' style='margin-top:14px'>"
-    + tbl(["Prodotto", "Categoria", "Giacenza", "Valore", "Copertura", "Ultimo lotto", "Ultimo carico", ""],
-        mg.map(x => ({ c: [esc(x.prodotto), "<span class='p'>" + esc(x.categoria) + "</span>",
-          num(x.giacenza, 1) + " " + x.unita, eur(x.valore),
-          "<span class='pill " + (x.copertura_gg < 3 ? "a" : x.copertura_gg < 7 ? "m" : "g") + "'>"
-            + num(x.copertura_gg, 1) + " gg</span>",
-          "<span class='p'>" + esc(x.ultimo_lotto) + "</span>", dIT(x.ultimo_carico), bar(x.valore, maxV)] })))
+    + (mg.length ? tbl(colonne, mg.map(riga)) : "<div class='sd'>Nessun carico negli ultimi 45 giorni.</div>")
     + "</div>";
   return { html: h };
 };
@@ -216,9 +228,6 @@ const TABS = [
   ["tracciabilita", "HACCP", "s-tracciabilita"],
   /* Promemoria (09/10, richiesta del cliente): dopo Tracciabilita', senza emoji nel nome. */
   ["promemoria", "Promemoria", "s-promemoria"],
-  /* Sezioni in lavorazione: spostate alla fine */
-  ["acquisti", "\uD83D\uDEA7 Acquisti \u2014 WIP", "s-acquisti"],
-  ["costi", "\uD83D\uDEA7 Struttura costi \u2014 WIP", "s-costi"],
   /* Setup (D-209): macro, categorie, gruppi, emoji, cestino e le scelte fatte a mano, tutto modificabile in un posto. Permesso dei benchmark. */
   ["setup", "\u2699\uFE0F Setup", "s-setup"],
   /* Gestione accessi (D-072): la vede solo il livello 1. */
@@ -234,13 +243,14 @@ const TABS = [
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
   ["Panoramica", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
-  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "alert", "preventivi", "acquisti", "costi"]],
+  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "alert", "preventivi"]],
   ["Cucina e magazzino", ["magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
   ["Amministrazione", ["setup", "accessi"]],
 ];
-const WIP = { acquisti: 1, costi: 1 };
+/* Le schede con il badge: chiave -> testo (il CSS `.nb` lo mette in maiuscolo). Magazzino e' un lavoro in corso (D-232). */
+const WIP = { magazzino: "Lavori in corso" };
 /* La domanda a cui risponde ogni pagina: sta sotto il titolo, cosi' chi entra sa cosa guarda. */
 const DOMANDA = {
   cockpit: "Come sta andando adesso: incassi, costi e margine a colpo d'occhio.",
@@ -255,9 +265,7 @@ const DOMANDA = {
   ordini: "La lista della spesa di ogni centro, l'ordine ai fornitori e la merce arrivata.",
   alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",
   preventivi: "Chiedi prezzi ad altri fornitori e confrontali con quelli che paghi.",
-  acquisti: "Spesa per prodotto, fornitore e categoria, contro il periodo precedente.",
-  costi: "Come si divide la spesa e quanto pesa ogni voce.",
-  magazzino: "Giacenze e rotazione della merce.",
+  magazzino: "Cosa è arrivato in cucina e, a lavori finiti, quanto ne resta.",
   foodcost: "Quanto costa ogni piatto, dai prezzi che paghi, e quanto pesa sul prezzo di vendita.",
   confronto: "Due periodi a confronto, voce per voce.",
   budget: "Obiettivi contro risultato.",
@@ -288,6 +296,8 @@ const SPENTE = Object.assign({}, (D.meta && D.meta.viste_spente) || {});
    delle fatture gia' nel payload. Il notturno (build_reale.js) la dichiara ancora spenta perche' non
    calcola piatti, ed e' vero: non toccarlo vuol dire non cambiare il contratto dei dati. */
 delete SPENTE.foodcost;
+/* ...e il Magazzino (D-232): scheda attiva, con il badge «Lavori in corso». I carichi sono veri, le giacenze ancora no: lo dice la pagina. */
+delete SPENTE.magazzino;
 const TABS_ON = TABS_OK.filter(t => !SPENTE[t[0]]);
 const SPENTE_N = TABS_OK.length - TABS_ON.length;
 let NAV_SPENTE = false;
@@ -540,7 +550,7 @@ function render() {
      del bottone e' il nome pulito (niente emoji, che sul Pi diventano quadratini); "WIP"
      diventa un'etichetta "in lavorazione". */
   const voce = (k, lab) => "<button data-t='" + k + "'" + (TAB === k ? " class='on' aria-current='page'" : "") + ">"
-    + esc(pulito(lab)) + (WIP[k] ? "<span class='nb'>in lavorazione</span>" : "") + "</button>";
+    + esc(pulito(lab)) + (WIP[k] ? "<span class='nb'>" + esc(WIP[k]) + "</span>" : "") + "</button>";
   const visti = new Set();
   let navH = "";
   for (const [nome, chiavi] of GRUPPI) {
@@ -629,7 +639,7 @@ function render() {
   if (ph) {
     const g = GRUPPI.find(x => x[1].includes(tab[0]));
     ph.innerHTML = "<div class='ph-a'>" + (g ? g[0] : "") + "</div><h2>" + esc(pulito(tab[1]))
-      + (WIP[tab[0]] ? " <span class='nb'>in lavorazione</span>" : "") + "</h2>"
+      + (WIP[tab[0]] ? " <span class='nb'>" + esc(WIP[tab[0]]) + "</span>" : "") + "</h2>"
       + (DOMANDA[tab[0]] ? "<p>" + DOMANDA[tab[0]] + "</p>" : "");
   }
   const vista = tieni ? vistaPrima(sec) : null;

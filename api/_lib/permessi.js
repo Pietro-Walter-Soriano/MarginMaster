@@ -26,7 +26,7 @@
 const CATALOGO = [
   { id: "contabili", nome: "Dati contabili — vedere",
     desc: "Cruscotto, Quadro analitico, Articoli, Alert prezzi, Confronto A/B, Promemoria, "
-      + "Acquisti, Struttura costi. Sono un blocco unico: chi ne vede una riceve tutti i numeri "
+      + "Magazzino. Sono un blocco unico: chi ne vede una riceve tutti i numeri "
       + "contabili (fatturato, costi, margini, prezzi dei fornitori).",
     dipende: null },
   /* D-129 (13/10, Walter): «mascherare al livello 2, di default mascherato, i totali delle macro,
@@ -34,7 +34,7 @@ const CATALOGO = [
      segreto: i prodotti si vedono, quindi la somma si puo' rifare a mano. Il pannello lo dice. */
   { id: "totali_categorie", nome: "Totali per categoria — vedere",
     desc: "Spesa, quantità e percentuali sommate per macro, categoria, sottocategoria e micro-categoria "
-      + "(Articoli, Alert prezzi, Conto economico, Acquisti, Struttura costi). Senza, al loro posto «•••»; "
+      + "(Articoli, Alert prezzi, Conto economico). Senza, al loro posto «•••»; "
       + "i prezzi e la spesa del singolo prodotto si vedono comunque, quindi è una maschera, non un segreto.",
     dipende: "contabili" },
   { id: "promemoria", nome: "Promemoria — scrivere",

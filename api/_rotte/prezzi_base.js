@@ -212,6 +212,16 @@ module.exports = async function prezzi_base(req, res) {
       scarti_ok = false;
       console.error("prezzi_base GET scarto_prodotto:", e && e.message);
     }
+    /* I sottoprodotti di un prodotto (D-232), righe [descrizione, fornitore, nome, resa %, valore, ordine]. Stessa tolleranza: `sottoprodotti_ok`
+     * false = la tabella non c'e' ancora (schema non applicato dal Pi) e il blocco «Dividi in sottoprodotti» resta spento. */
+    let sottoprodotti = [], sottoprodotti_ok = true;
+    try {
+      const r = await p.query("SELECT descrizione, fornitore, nome, resa, valore, ordine FROM sottoprodotto WHERE tenant_id=$1 ORDER BY descrizione, fornitore, ordine, nome", [tenant]);
+      sottoprodotti = r.rows.map(x => [x.descrizione, x.fornitore, x.nome, Number(x.resa), Number(x.valore), Number(x.ordine)]);
+    } catch (e) {
+      sottoprodotti_ok = false;
+      console.error("prezzi_base GET sottoprodotto:", e && e.message);
+    }
     /* La classificazione scelta a mano (D-144), stessa tolleranza: `classi_man_ok` false = la tabella
      * non c'e' ancora (schema non applicato dal Pi) e lo «Sposta» della scheda resta spento. */
     let classi_man = [], classi_man_ok = true;
@@ -257,7 +267,7 @@ module.exports = async function prezzi_base(req, res) {
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
       peso_man, peso_man_ok, scarti, scarti_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
-      bench_scelti, bench_scelti_ok }));
+      bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok }));
   }
 
   /* ---- POST ---- */
@@ -294,6 +304,8 @@ module.exports = async function prezzi_base(req, res) {
   if (data.unita_man != null) return salvaUnitaMan(data.unita_man, acc, tenant, p, male, res);
   /* PESO DI UN CIBO (D-114): idem. */
   if (data.peso_man != null) return salvaPesoMan(data.peso_man, acc, tenant, p, male, res);
+  /* SOTTOPRODOTTI DI UN PRODOTTO (D-232): idem. */
+  if (data.sottoprodotti != null) return salvaSottoprodotti(data.sottoprodotti, acc, tenant, p, male, res);
   /* CLASSIFICAZIONE A MANO (D-144): idem. */
   if (data.classi_man != null) return salvaClassi(data.classi_man, acc, tenant, p, male, res);
   /* FATTURE ESCLUSE DAI PREZZI (D-154): idem. */
@@ -990,6 +1002,89 @@ async function salvaPesoMan(lista, acc, tenant, p, male, res) {
   } catch (e) {
     console.error("prezzi_base POST peso_man:", e && e.message);
     return male(502, "salvataggio non riuscito: nessuna scelta è stata scritta");
+  }
+  res.statusCode = 200;
+  return res.end(JSON.stringify({ ok: true, scritto }));
+}
+
+/* ---- POST sottoprodotti: un prodotto comprato intero, diviso in tagli (D-232) ----
+ * body { sottoprodotti: [{ descrizione, fornitore, tagli: [{ nome, resa, valore? }] }] }, per descrizione + fornitore COME IN FATTURA.
+ * `tagli` SOSTITUISCE l'elenco del prodotto (vuoto = tolta la divisione). Nomi liberi (1-60 caratteri, niente caratteri di controllo,
+ * senza doppioni a meno di maiuscole), `resa` = percentuale del peso dell'intero (0 < resa <= 100, due decimali), `valore` = coefficiente del costo
+ * (0,1-10; 1 = a peso). La somma delle rese non supera 100: il resto e' calo. Al massimo 12 tagli. Solo per prodotti che contengono «pistola» o «mezzena»:
+ * la regola sta in `PRODOTTI_DIVISIBILI`. Stesso permesso dei benchmark: cambia i costi che vedono tutti. Tutto in una transazione, audit compreso.
+ * → { ok, scritto: [[descrizione, fornitore, [[nome, resa, valore, ordine], …]], …] } */
+const PRODOTTI_DIVISIBILI = /\b(PISTOLA|PISTOLE|MEZZENA|MEZZENE|MEZZANA|MEZZANE)\b/i;
+async function salvaSottoprodotti(lista, acc, tenant, p, male, res) {
+  if (!P.puo(acc.sess, "prezzi_base"))
+    return male(403, "non autorizzato: il tuo livello non puo' dividere i prodotti in sottoprodotti");
+  if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'sottoprodotti' non valido");
+  if (lista.length > 20) return male(400, "troppe scelte in una sola richiesta");
+  const ctrl = /[\u0000-\u001f\u007f]/;
+  const op = [];
+  for (const x of lista) {
+    if (!x || typeof x !== "object") return male(400, "scelta non valida");
+    const testo = (v, max) => typeof v === "string" && v.trim() && v.length <= max;
+    if (!testo(x.descrizione, 500) || !testo(x.fornitore, 300)) return male(400, "scelta senza descrizione o fornitore");
+    if (ctrl.test(x.descrizione) || ctrl.test(x.fornitore)) return male(400, "descrizione o fornitore con caratteri non ammessi");
+    if (!PRODOTTI_DIVISIBILI.test(x.descrizione)) return male(400, "solo pistola e mezzena si dividono in sottoprodotti: \"" + x.descrizione + "\" no");
+    if (!Array.isArray(x.tagli)) return male(400, "'tagli' deve essere un elenco");
+    if (x.tagli.length > 12) return male(400, "al massimo 12 sottoprodotti per prodotto");
+    const visti = new Set(), tagli = [];
+    let somma = 0;
+    for (let i = 0; i < x.tagli.length; i++) {
+      const t = x.tagli[i], n = "sottoprodotto " + (i + 1) + ": ";
+      if (!t || typeof t !== "object") return male(400, n + "non valido");
+      const nome = typeof t.nome === "string" ? t.nome.replace(/\s+/g, " ").trim() : "";
+      if (!nome) return male(400, n + "scrivi il nome");
+      if (nome.length > 60) return male(400, n + "nome: massimo 60 caratteri");
+      if (ctrl.test(nome)) return male(400, n + "nome: caratteri non ammessi");
+      if (visti.has(nome.toLowerCase())) return male(400, n + "«" + nome + "» c'è già");
+      visti.add(nome.toLowerCase());
+      if (typeof t.resa !== "number" || !isFinite(t.resa) || t.resa <= 0 || t.resa > 100) return male(400, n + "«" + nome + "»: la resa è una percentuale sopra 0 e fino a 100");
+      const resa = Math.round(t.resa * 100) / 100;
+      let valore = 1;
+      if (t.valore != null) {
+        if (typeof t.valore !== "number" || !isFinite(t.valore) || t.valore < 0.1 || t.valore > 10) return male(400, n + "«" + nome + "»: il coefficiente di valore va da 0,1 a 10");
+        valore = Math.round(t.valore * 100) / 100;
+      }
+      somma += resa;
+      tagli.push({ nome, resa, valore, ordine: i });
+    }
+    if (somma > 100.0001) return male(400, "le rese sommano " + (Math.round(somma * 100) / 100) + "%: non possono superare 100% (il resto è calo)");
+    op.push({ descrizione: x.descrizione, fornitore: x.fornitore, tagli });
+  }
+  const leggibile = tt => tt.length ? tt.map(t => t.nome + " " + t.resa + "%" + (t.valore !== 1 ? " (×" + t.valore + ")" : "")).join(", ") : "nessuno";
+  let scritto;
+  try {
+    scritto = await DB.transazione(p, async (cli) => {
+      const out = [];
+      for (const o of op) {
+        const k = [tenant, o.descrizione, o.fornitore];
+        const cur = await cli.query(
+          "SELECT nome, resa, valore, ordine FROM sottoprodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 ORDER BY ordine, nome FOR UPDATE", k);
+        const prima = cur.rows.map(x => ({ nome: x.nome, resa: Number(x.resa), valore: Number(x.valore), ordine: Number(x.ordine) }));
+        const uguale = JSON.stringify(prima) === JSON.stringify(o.tagli);
+        if (!uguale) {
+          await cli.query("DELETE FROM sottoprodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3", k);
+          for (const t of o.tagli)
+            await cli.query(
+              `INSERT INTO sottoprodotto (tenant_id, descrizione, fornitore, nome, resa, valore, ordine, chi, quando) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now())`,
+              k.concat([t.nome, t.resa, t.valore, t.ordine, acc.sess.utente]));
+          await AUD.scrivi(cli, tenant, acc.sess, {
+            azione: !prima.length ? "crea" : (!o.tagli.length ? "cancella" : "modifica"), entita: "sottoprodotto",
+            chiave: o.descrizione + "|" + o.fornitore, etichetta: o.descrizione + " (" + o.fornitore + ")",
+            campi: { sottoprodotti: { da: leggibile(prima), a: leggibile(o.tagli) } } });
+        }
+        out.push([o.descrizione, o.fornitore, o.tagli.map(t => [t.nome, t.resa, t.valore, t.ordine])]);
+      }
+      return out;
+    });
+  } catch (e) {
+    if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
+    if (e && e.code === "42P01") return male(503, "la tabella dei sottoprodotti non c'è ancora: va creata dal Pi con sync.js --schema");
+    console.error("prezzi_base POST sottoprodotti:", e && e.message);
+    return male(502, "salvataggio non riuscito: i sottoprodotti sono com'erano");
   }
   res.statusCode = 200;
   return res.end(JSON.stringify({ ok: true, scritto }));

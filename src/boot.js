@@ -211,6 +211,9 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       /* lo scarto % ricordato per prodotto (09/11), letto da views_foodcost.js e dalla scheda dell'articolo; `scarti_ok` false = tabella non ancora creata */
       if (pb && Array.isArray(pb.scarti)) window.SCARTO_DB = pb.scarti;
       if (pb && typeof pb.scarti_ok === "boolean") window.SCARTO_OK = pb.scarti_ok;
+      /* i sottoprodotti di un prodotto (D-232), letti da app.js `sottoprodotti`; `sottoprodotti_ok` false = tabella non ancora creata */
+      if (pb && Array.isArray(pb.sottoprodotti)) window.SOTTOPRODOTTI_DB = pb.sottoprodotti;
+      if (pb && typeof pb.sottoprodotti_ok === "boolean") window.SOTTOPRODOTTI_OK = pb.sottoprodotti_ok;
       /* prodotti spostati a mano in un'altra categoria (D-144), letti da app.js `applicaClassi` */
       if (pb && Array.isArray(pb.classi_man)) window.CLASSI_MAN_DB = pb.classi_man;
       if (pb && typeof pb.classi_man_ok === "boolean") window.CLASSI_MAN_OK = pb.classi_man_ok;

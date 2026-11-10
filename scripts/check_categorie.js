@@ -109,13 +109,10 @@ const sessione = (livello, nascoste) => ({ utente: "prova", nome: "Prova", livel
     ok(!M.alberoClassi().some(c => c.c === CAT) && M.categorieElenco().some(c => c.c === ALTRA), "l'albero offre le altre categorie, non " + CAT);
     const k = M.kpis(0), tot = M.righeIn(k.r).reduce((s, r) => s + r.totale, 0);
     ok(Math.abs(k.materie - tot) < 0.01, "le materie prime del cruscotto sono la somma delle righe che si vedono");
-    for (const t of ["referenze", "acquisti", "alert", "ce", "costi", "confronto", "cruscotto"]) vai(w, t);
+    for (const t of ["referenze", "alert", "ce", "confronto", "cruscotto"]) vai(w, t);
     vai(w, "referenze");
     ok(!D.querySelector("#s-referenze details[data-cat='" + CAT + "']") && D.querySelector("#s-referenze details[data-cat='" + ALTRA + "']"),
       "Articoli non ha " + CAT + " e ha ancora " + ALTRA);
-    vai(w, "acquisti");
-    const bc = D.querySelector("#a-mode button[data-m='categoria']"); if (bc) bc.click();
-    ok(![...D.querySelectorAll("#s-acquisti tbody tr")].some(tr => new RegExp("^" + CAT + "\\b").test(tx(tr))), "Acquisti per categoria: " + CAT + " non c'e'");
     ok(!errori.length, "nessun errore JS in nessuna scheda" + (errori.length ? ": " + errori.slice(0, 2).join(" | ") : ""));
   }
   {

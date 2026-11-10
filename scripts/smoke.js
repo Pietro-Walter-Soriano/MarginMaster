@@ -51,7 +51,7 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   if (tabs.length !== 13) fail("attesi 13 tab, trovati " + tabs.length);
   if (tabs[0].dataset.t !== "cockpit") fail("il primo tab deve essere il cockpit, trovato " + tabs[0].dataset.t);
   // le 4 viste che chiudono la gap analysis sui requisiti del cliente
-  for (const t of ["referenze", "costi", "confronto"]) {
+  for (const t of ["referenze", "magazzino", "confronto"]) {
     if (!tabs.some(b => b.dataset.t === t)) fail("manca il tab '" + t + "'");
   }
   if (tabs.some(b => b.dataset.t === "marketing")) fail("il tab marketing e' fuori contratto: non deve esistere");
@@ -162,14 +162,6 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   if (doc.querySelectorAll("#s-cockpit canvas .i-i, #s-cockpit canvas .i-x").length)
     fail("info dentro il vetro del quadrante: dentro il cerchio solo scala, lancetta e display (D-008)");
 
-  // raggruppamenti acquisti
-  doc.querySelector("#nav button[data-t='acquisti']").click();
-  for (const m of ["fornitore", "categoria", "prodotto"]) {
-    const b = doc.querySelector("#a-mode button[data-m='" + m + "']");
-    if (!b) { fail("manca il selettore acquisti mode=" + m); continue; }
-    b.click();
-  }
-
   // leve stress test
   doc.querySelector("#nav button[data-t='stress']").click();
   for (const [id, val] of [["ric", -25], ["mat", 35], ["fissi", 20], ["cop", -20], ["prezzi", 15]]) {
@@ -231,23 +223,6 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
     if (!cfTxt.includes(w2)) fail("confronto senza la voce '" + w2 + "'");
   }
 
-  // costi: % sui costi totali E % di incidenza sui ricavi, entrambe richieste
-  doc.querySelector("#nav button[data-t='costi']").click();
-  const coTxt = doc.querySelector("#s-costi").textContent;
-  for (const w2 of ["% costi tot.", "% su ricavi", "Costi per natura"]) {
-    if (!coTxt.includes(w2)) fail("costi senza la voce '" + w2 + "'");
-  }
-  /* "Tassazione su lavoro" e' una natura di costo che esiste solo se il payload porta
-     costi di personale. Nei dati SINTETICI c'e' sempre; nei dati REALI da fatture
-     elettroniche NON c'e' e non deve esserci, perche' i cedolini non passano da
-     FatturaPA. Pretenderla sempre significherebbe pretendere che il cruscotto
-     inventi una voce che nessuna fonte gli ha dato. */
-  // `DATA` e' un const dentro una IIFE: non sta su window. Il payload si legge dal
-  // namespace pubblico dell'app, l'unico appiglio stabile.
-  const sintetico = !(w.MEDUZA && w.MEDUZA.D.meta.fonte === "aruba");
-  if (sintetico && !coTxt.includes("Tassazione su lavoro"))
-    fail("costi senza la voce 'Tassazione su lavoro' (payload sintetico)");
-
   if (errors.length) fail("errori JS runtime:\n" + errors.join("\n"));
-  if (!process.exitCode) console.log("SMOKE OK — 13 tab x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 3 raggruppamenti acquisti, 3 segmentazioni referenze, 2 finestre A/B, 5 leve, 0 errori JS");
+  if (!process.exitCode) console.log("SMOKE OK — 13 tab x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 3 segmentazioni referenze, 2 finestre A/B, 5 leve, 0 errori JS");
 })();

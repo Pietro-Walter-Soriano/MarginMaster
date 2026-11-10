@@ -1349,6 +1349,48 @@ function scartoScritto(r) {
   if (Number(r[2]) > 0) db.push([r[0], r[1], Number(r[2])]);
   _scIdx = null;
 }
+/* I SOTTOPRODOTTI DI UN PRODOTTO (Walter, 10/11, D-232): una pistola o una mezzena si compra intera e si divide in tagli scelti dalla persona
+   (60% lombata, 40% polpa, picanha…). Stanno su Neon (`sottoprodotto`), arrivano con /api/prezzi_base (boot.js -> window.SOTTOPRODOTTI_DB, righe
+   [descrizione, fornitore, nome, resa %, valore, ordine]) e si legano al prodotto con la stessa chiave normalizzata di scarto, pesi e unita'.
+   Il costo di un taglio e' un COSTO CONGIUNTO ripartito a peso: 1 kg d'intero produce `resa/100` kg di ogni taglio e il calo (100 − somma delle rese) non
+   vale niente, quindi un kg di taglio costa costo-dell'intero / (somma delle rese / 100). Con 60% lombata e 40% polpa (calo 0) lombata e polpa costano
+   quanto l'intero al kg; con il 10% di calo, l'11% in piu'. Il coefficiente `valore` (1 = a peso) sposta il costo verso i tagli piu' pregiati:
+   costo del taglio = costo-intero × valore / somma(resa/100 × valore). Il costo dell'intero lo pagano comunque i tagli, mai il calo. */
+const SOTTOPRODOTTI_DIVISIBILI = /\b(PISTOLA|PISTOLE|MEZZENA|MEZZENE|MEZZANA|MEZZANE)\b/i;
+let _spIdx = null;
+function sottoprodotti(desc, forn) {
+  if (!_spIdx) {
+    _spIdx = new Map();
+    for (const e of (Array.isArray(window.SOTTOPRODOTTI_DB) ? window.SOTTOPRODOTTI_DB : [])) {
+      if (!(e && e[0] && e[1] && e[2] && Number(e[3]) > 0)) continue;
+      const k = urChiave(e[0], e[1]);
+      if (!_spIdx.has(k)) _spIdx.set(k, []);
+      _spIdx.get(k).push({ nome: e[2], resa: Number(e[3]), valore: Number(e[4]) > 0 ? Number(e[4]) : 1, ordine: Number(e[5]) || 0 });
+    }
+    for (const v of _spIdx.values()) v.sort((a, b) => a.ordine - b.ordine);
+  }
+  const v = _spIdx.get(urChiave(desc, forn));
+  return v ? v.slice() : [];
+}
+/* Si puo' dividere? Il nome del prodotto dice «pistola» o «mezzena»: la regola decide il prodotto, non la sottocategoria. */
+const sottoprodottiAmmessi = desc => SOTTOPRODOTTI_DIVISIBILI.test(String(desc == null ? "" : desc));
+/* Dopo un salvataggio: `scritto` = [descrizione, fornitore, [[nome, resa, valore, ordine]…]] (elenco vuoto = tolta la divisione). */
+function sottoprodottiScritti(r) {
+  if (!r || !r[0] || !r[1]) return;
+  if (!Array.isArray(window.SOTTOPRODOTTI_DB)) window.SOTTOPRODOTTI_DB = [];
+  const db = window.SOTTOPRODOTTI_DB, k = urChiave(r[0], r[1]);
+  for (let i = db.length - 1; i >= 0; i--) if (urChiave(db[i][0], db[i][1]) === k) db.splice(i, 1);
+  for (const t of Array.isArray(r[2]) ? r[2] : []) db.push([r[0], r[1], t[0], Number(t[1]), Number(t[2]), Number(t[3])]);
+  _spIdx = null;
+}
+/* Il costo di UN kg di ogni taglio, dato il costo di un kg dell'intero. Ritorna [{ nome, resa, valore, costoKg }] o [] se non si puo' calcolare. */
+function costoSottoprodotti(tagli, costoKgIntero) {
+  if (!Array.isArray(tagli) || !tagli.length || !(costoKgIntero > 0)) return [];
+  /* il costo di 1 kg d'intero ripartito sul valore: ogni kg intero produce `resa/100` kg di taglio, che vale `valore` volte un taglio "a peso" */
+  const pesoValore = tagli.reduce((s, t) => s + (t.resa / 100) * t.valore, 0);
+  if (!(pesoValore > 0)) return [];
+  return tagli.map(t => ({ nome: t.nome, resa: t.resa, valore: t.valore, costoKg: costoKgIntero * t.valore / pesoValore }));
+}
 /* Il prezzo REALE d'acquisto al netto dello scarto: quanto costa 1 unita' UTILIZZABILE. Stessa formula del Food cost (D-149, Walter 19/10: lo scarto e' una
    percentuale SUL NETTO e si aggiunge: lordo = netto × (1 + scarto%)): per avere 1 kg buono se ne comprano 1,10 col 10% di scarto, quindi 10 €/kg
    pagati diventano 11,00 €/kg utilizzabili. Cosi' la scheda dell'articolo e le distinte dicono lo stesso numero. */
@@ -2417,7 +2459,7 @@ function serieMese(nMax) {
    (`_biVer`). Ritorna { ricarica }: true se serve ricaricare la pagina, perche' un prodotto TOLTO dal cestino non si puo' rimettere in memoria
    (le sue righe sono state tolte sul posto all'avvio). */
 function rileggiScelte(prima) {
-  _scIdx = null; _emoIdx = null; _nomiIdx = null; _zmIdx = null; _vociIdx = null; _umIdx = null; _pmIdx = null; _pmCoppie = null; _urIdx = null;
+  _scIdx = null; _spIdx = null; _emoIdx = null; _nomiIdx = null; _zmIdx = null; _vociIdx = null; _umIdx = null; _pmIdx = null; _pmCoppie = null; _urIdx = null;
   _cmIdx = null; _elIdx = null; _alberoC = null; _famIdx = null;
   applicaEscluse();
   applicaRigheEscluse();
@@ -2442,7 +2484,7 @@ window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, 
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,
-  scartoProdotto, scartoScritto, prezzoNettoScarto,
+  scartoProdotto, scartoScritto, prezzoNettoScarto, sottoprodotti, sottoprodottiAmmessi, sottoprodottiScritti, costoSottoprodotti,
   pesoLetto, pesoPer, pesoManuale, pesoManualeScritto, pesoDaScegliere, haPesoDaScegliere, pesoNota, kgTxt,
   contiPer, pkVal, pkConv, convTxt, UNITA_PZ, famUm,
   convUnica,

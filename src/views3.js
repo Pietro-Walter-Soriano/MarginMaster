@@ -2349,6 +2349,34 @@ function schedaArticolo(x, K, fermo) {
         + "</div>";
     }).join("") + "<div class='sa-nota'>Lo scarto si scrive nel Food cost, nella riga dell’ingrediente, e viene ricordato per questo prodotto di questo fornitore.</div></div>";
   })();
+  /* I SOTTOPRODOTTI (Walter, 10/11, D-232): una pistola o una mezzena si compra intera e si divide in tagli scelti dalla persona (60% lombata,
+     40% polpa, picanha…). Il blocco compare per i prodotti il cui nome dice «pistola» o «mezzena», qualunque sia la loro sottocategoria. I nomi sono liberi;
+     la resa e' la percentuale del peso dell'intero; il coefficiente (facoltativo, 1 = a peso) sposta il costo verso i tagli piu' pregiati. */
+  const sptRiga = (t) => "<div class='sa-spt-r' data-spt-r><input type='text' data-spt-n maxlength='60' placeholder='Nome (es. polpa)' value='" + esc(t ? t.nome : "") + "'" + RO_BASE + ">"
+    + "<span class='sa-spt-f'><input type='text' inputmode='decimal' data-spt-p placeholder='%' value='" + esc(t ? String(t.resa).replace(".", ",") : "") + "'" + RO_BASE + "><i>%</i></span>"
+    + "<span class='sa-spt-f' title='Coefficiente di valore: 1 = costa a peso, 2 = al kg vale il doppio'><i>×</i><input type='text' inputmode='decimal' data-spt-v placeholder='1' value='"
+    + esc(t && t.valore !== 1 ? String(t.valore).replace(".", ",") : "") + "'" + RO_BASE + "></span>"
+    + "<span class='fl sa-spt-c' data-spt-c></span>"
+    + (PUO_BASE ? "<button type='button' class='sa-link' data-spt-del title='Togli questo sottoprodotto'>✕</button>" : "") + "</div>";
+  const sottoHtml = (() => {
+    if (!M.sottoprodottiAmmessi) return "";
+    const voci = [];
+    for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) if (M.sottoprodottiAmmessi(d)) voci.push({ d, f });
+    if (!voci.length) return "";
+    const spOk = window.SOTTOPRODOTTI_OK !== false;
+    return "<div class='sa-spt'><div class='sa-kl'><span>Sottoprodotti</span></div>" + voci.map((v, i) => {
+      const tagli = M.sottoprodotti(v.d, v.f);
+      return "<div class='sa-spt-b' data-spt-box='" + i + "'><div class='sa-spt-t'>" + esc(v.d) + " <span class='fl'>· " + esc(v.f) + "</span></div>"
+        + (spOk
+          ? "<div data-spt-righe>" + (tagli.length ? tagli.map(sptRiga).join("") : (PUO_BASE ? sptRiga(null) : "<div class='fl'>Nessuna divisione.</div>")) + "</div>"
+            + "<div class='sa-spt-s' data-spt-somma></div>"
+            + (PUO_BASE ? "<div class='sa-spt-a'><button type='button' class='btn pv-mini' data-spt-add>+ Aggiungi sottoprodotto</button> "
+              + "<button type='button' class='btn pv-mini' data-spt-save>Salva</button> <span class='fl' data-spt-st></span></div>" : "")
+          : "<div class='sa-nota'>La divisione in sottoprodotti si attiva quando il database avrà la tabella nuova.</div>")
+        + "</div>";
+    }).join("") + "<div class='sa-nota'>Le rese sono la percentuale del peso dell’intero; quello che manca a 100 è calo. Il costo di ogni taglio si calcola dal prezzo dell’intero "
+      + "e lo trovi nel Food cost, cercando il taglio come ingrediente.</div></div>";
+  })();
   const bnHtml = "<div class='sa-bn'>"
     + "<div class='sa-bn-v'><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
     + "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
@@ -2461,6 +2489,7 @@ function schedaArticolo(x, K, fermo) {
     + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
     + scartiHtml
+    + sottoHtml
     + "<div class='sa-ch'>"
     + "<div class='sa-ch-h'><span class='sa-ch-t'>Storico prezzi</span><span class='sa-ch-s'>€" + umPx
     + (serie.length ? " · " + num(serie.length) + (serie.length === 1 ? " data" : " date") + " · " + esc(dIT(d0))
@@ -2625,6 +2654,59 @@ function schedaArticolo(x, K, fermo) {
   });
   const pkBox = K.inner.querySelector("[data-pk-box]");
   if (pkBox) agganciaPeso(pkBox, pk, function () { window.MEDUZA_RENDER_TIENI(); });
+
+  /* sottoprodotti (D-232): righe aggiunte e tolte a schermo, il costo di ogni taglio che si aggiorna mentre si scrive, e un solo salvataggio */
+  const vociSpt = [];
+  for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) if (M.sottoprodottiAmmessi && M.sottoprodottiAmmessi(d)) vociSpt.push({ d: d, f: f });
+  K.inner.querySelectorAll("[data-spt-box]").forEach(function (box) {
+    const v = vociSpt[+box.dataset.sptBox];
+    if (!v) return;
+    const num = t => { const s = String(t || "").replace(/\s/g, "").replace(",", "."); return s !== "" && isFinite(s) ? Number(s) : NaN; };
+    const leggi = () => [...box.querySelectorAll("[data-spt-r]")].map(r => ({
+      nome: r.querySelector("[data-spt-n]").value.replace(/\s+/g, " ").trim(),
+      resa: num(r.querySelector("[data-spt-p]").value), vTxt: r.querySelector("[data-spt-v]").value.trim(),
+      valore: r.querySelector("[data-spt-v]").value.trim() === "" ? 1 : num(r.querySelector("[data-spt-v]").value), riga: r }));
+    const ricalcola = () => {
+      const tt = leggi(), buoni = tt.filter(t => t.nome && t.resa > 0 && t.valore > 0);
+      const somma = tt.reduce((s, t) => s + (t.resa > 0 ? t.resa : 0), 0);
+      const sm = box.querySelector("[data-spt-somma]");
+      if (sm) sm.innerHTML = tt.length ? "Rese: <b>" + esc(M.nfmt(somma, 0, 2)) + "%</b>" + (somma > 100.0001 ? " <span class='dn'>— oltre 100%</span>" : somma < 99.9999 ? " · calo " + esc(M.nfmt(100 - somma, 0, 2)) + "%" : "") : "";
+      /* il costo al kg di ogni taglio, se l'ultimo prezzo e' al kg */
+      const costi = px && px.unita === "KG" && px.ult && M.costoSottoprodotti ? M.costoSottoprodotti(buoni.map(t => ({ nome: t.nome, resa: t.resa, valore: t.valore })), px.ult.p) : [];
+      tt.forEach(t => {
+        const c = t.riga.querySelector("[data-spt-c]"), k = t.nome ? costi.find(y => y.nome === t.nome) : null;
+        if (c) c.textContent = k ? M.nfmt(k.costoKg, 2, 2) + " €/kg" : "";
+      });
+    };
+    box.addEventListener("input", ricalcola);
+    box.addEventListener("click", function (e) {
+      const b = e.target.closest && e.target.closest("button[data-spt-add], button[data-spt-del], button[data-spt-save]");
+      if (!b || !box.contains(b) || b.disabled) return;
+      if (b.hasAttribute("data-spt-add")) { box.querySelector("[data-spt-righe]").insertAdjacentHTML("beforeend", sptRiga(null)); ricalcola(); const n = box.querySelectorAll("[data-spt-n]"); n[n.length - 1].focus(); return; }
+      if (b.hasAttribute("data-spt-del")) { b.closest("[data-spt-r]").remove(); ricalcola(); return; }
+      /* Salva */
+      const st = box.querySelector("[data-spt-st]"), no = m => { if (st) st.textContent = "⚠️ " + m; };
+      const tt = leggi().filter(t => t.nome || t.vTxt !== "" || !isNaN(t.resa));
+      for (const t of tt) {
+        if (!t.nome) return no("scrivi il nome di ogni sottoprodotto");
+        if (!(t.resa > 0 && t.resa <= 100)) return no("«" + t.nome + "»: la resa è una percentuale sopra 0 e fino a 100");
+        if (!(t.valore >= 0.1 && t.valore <= 10)) return no("«" + t.nome + "»: il coefficiente va da 0,1 a 10");
+      }
+      if (new Set(tt.map(t => t.nome.toLowerCase())).size !== tt.length) return no("due sottoprodotti hanno lo stesso nome");
+      if (tt.reduce((s, t) => s + t.resa, 0) > 100.0001) return no("le rese non possono superare 100%");
+      if (st) st.textContent = "salvo…";
+      box.querySelectorAll("button, input").forEach(y => { y.disabled = true; });
+      postPb({ sottoprodotti: [{ descrizione: v.d, fornitore: v.f, tagli: tt.map(t => ({ nome: t.nome, resa: t.resa, valore: t.valore })) }] }).then(function (j) {
+        M.sottoprodottiScritti((j.scritto || [])[0]);
+        aperta.msg = "✓ sottoprodotti salvati"; aperta.msgSel = "[data-spt-st]";
+        window.MEDUZA_RENDER_TIENI();
+      }).catch(function (err) {
+        box.querySelectorAll("button, input").forEach(y => { y.disabled = false; });
+        if (st) st.textContent = "non salvato: " + (err && err.message ? err.message : "errore");
+      });
+    });
+    ricalcola();
+  });
 
   /* «+ Preventivo»: un clic la mette nella lista, un altro la toglie; «Apri Preventivi» porta alla scheda */
   const btnPrev = K.inner.querySelector("[data-prev-add]"), btnPrevApri = K.inner.querySelector("[data-prev-apri]");
@@ -3681,117 +3763,6 @@ function agganciaBaseInputs(container) {
   });
 }
 
-
-/* ================================================================ COSTI */
-/* "Suddivisione dei costi per categoria e relativa percentuale sui costi totali e
-    percentuale di incidenza su ricavi. Relazione tra i ricavi ed i costi della stessa
-    categoria e contribuzione al fatturato per ciascuna categoria." */
-V.costi = function () {
-  const r = M.range(0), rP = M.range(1);
-  const list = M.costiCat(r), listP = M.costiCat(rP);
-  const a = M.aggWindow(r), aP = M.aggWindow(rP);
-  const prevIdx = {}; for (const x of listP) prevIdx[x.cat] = x;
-  const tot = sum(list, x => x.importo), totP = sum(listP, x => x.importo);
-  const maxI = list.length ? list[0].importo : 1;
-
-  /* aggregazione per natura: variabile / personale / tassazione / ammortamenti / fisso */
-  const nat = {};
-  for (const x of list) (nat[x.natura] = nat[x.natura] || { natura: x.natura, importo: 0, n: 0 }),
-    nat[x.natura].importo += x.importo, nat[x.natura].n++;
-  const natL = Object.values(nat).sort(byDesc(x => x.importo));
-  const NAT_COL = { "Variabile": "#f778ba", "Personale": "#d29922",
-    "Tassazione su lavoro": "#f85149", "Ammortamenti": "#8b949e",
-    "Fisso": "#58a6ff", "Servizi": "#39c5cf", "Struttura": "#bc8cff" };
-
-  let h = "<div class='sh'>Struttura dei costi<span class='mod'>M2 · M5</span></div>"
-    + "<div class='sd'>" + dIT(r.from) + " → " + dIT(r.to) + " · " + num(list.length)
-    + " voci di costo · confronto con i " + rP.gg + " gg precedenti</div>";
-
-  h += "<div class='grid g4'>"
-    + card("Costi totali", eur(tot), dlHtml(delta(tot, totP)))
-    + card("Incidenza sui ricavi", pct(a.fatt ? tot / a.fatt * 100 : null),
-        dlHtml(delta(a.fatt ? tot / a.fatt * 100 : null, aP.fatt ? totP / aP.fatt * 100 : null)))
-    + card("Costi variabili", pct(tot ? (nat["Variabile"] ? nat["Variabile"].importo : 0) / tot * 100 : null),
-        "", "materie prime / costi totali")
-    + card("EBITDA", eur(a.ebitda), "", pct(a.ebitdaPct) + " sul fatturato")
-    + "</div>";
-
-  h += "<div class='card' style='margin-top:14px'><h3>Costi per natura</h3>"
-    + "<div class='hint'>Come li chiede il cliente: fissi, variabili, personale, tassazione su lavoro, ammortamenti</div>";
-  const nmax = natL.length ? natL[0].importo : 1;
-  h += natL.map(x => "<div class='sl'><div class='r'><span>" + esc(x.natura)
-    + " <span class='fl'>(" + x.n + (x.n === 1 ? " voce" : " voci") + ")</span></span><b>"
-    + eur(x.importo) + " · " + pct(tot ? x.importo / tot * 100 : null)
-    + " tot · " + pct(a.fatt ? x.importo / a.fatt * 100 : null) + " ricavi</b></div>"
-    + bar(x.importo, nmax, NAT_COL[x.natura] || "var(--acc)") + "</div>").join("") + "</div>";
-
-  h += "<div class='card' style='margin-top:14px'><h3>Dettaglio per categoria di costo</h3>"
-    + "<div class='hint'>Percentuale sui costi totali e incidenza sui ricavi del periodo</div>"
-    + tbl(["Categoria", "Natura", "Importo", "% costi tot.", "% su ricavi", "Δ vs prec.", ""],
-        /* D-129: le categorie d'acquisto (Variabile) sono totali di categoria; le voci fisse no */
-        list.map(x => x.natura === "Variabile" && !M.VEDE_TOT ? { c: ["<b>" + esc(x.cat) + "</b>",
-          "<span class='pill m'>" + esc(x.natura) + "</span>", M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA, M.TOT_MASCHERA, ""] }
-        : ({ c: [
-          "<b>" + esc(x.cat) + "</b>",
-          "<span class='pill " + (x.natura === "Variabile" ? "m" : "g") + "'>" + esc(x.natura) + "</span>",
-          eur(x.importo), pct(tot ? x.importo / tot * 100 : null),
-          pct(a.fatt ? x.importo / a.fatt * 100 : null),
-          /* Solo i costi variabili hanno una fonte con data (le fatture). I fissi sono
-             canoni di configurazione: un Delta 0,0% fingerebbe un confronto che non esiste
-             finche' non arriva l'export dei mastrini dal commercialista. */
-          x.natura === "Variabile"
-            ? dlHtml(delta(x.importo, prevIdx[x.cat] ? prevIdx[x.cat].importo : null))
-            : "<span class='fl'>n/d</span>",
-          bar(x.importo, maxI, NAT_COL[x.natura] || "var(--acc)")] })))
-    + "<div class='hint' style='margin-top:10px'>Il Δ è calcolato solo sui <b>costi variabili</b>, "
-    + "che hanno una data certa dalle fatture. I costi fissi sono canoni di configurazione: "
-    + "avranno una serie storica solo con l'export dei mastrini (domanda aperta n.2 al cliente).</div>"
-    + "</div>";
-
-  /* relazione ricavi/costi della stessa categoria + contribuzione al fatturato */
-  const ref = M.refAgg(r);
-  const cm = {};
-  for (const x of ref) {
-    const o = cm[x.cat_menu] || (cm[x.cat_menu] = { cat: x.cat_menu, fatt: 0, marg: 0 });
-    o.fatt += x.fatturato; o.marg += x.margine;
-  }
-  const cmL = Object.values(cm).sort(byDesc(x => x.fatt));
-  const tFatt = sum(cmL, x => x.fatt);
-
-  h += "<div class='card' style='margin-top:14px'>"
-    + "<h3>Relazione ricavi ↔ costi per categoria<span class='mod'>dip. D3</span></h3>"
-    + "<div class='hint'>Contribuzione di ogni categoria al fatturato e costo materie della stessa categoria</div>"
-    + tbl(["Categoria menu", "Ricavi", "Costo materie", "Margine", "Margine %",
-        "Contrib. al fatturato", ""],
-        cmL.map(x => {
-          const costo = x.fatt - x.marg;
-          return { c: [esc(x.cat), eur(x.fatt), eur(costo), eur(x.marg),
-            pct(x.fatt ? x.marg / x.fatt * 100 : null),
-            pct(tFatt ? x.fatt / tFatt * 100 : null),
-            bar(x.fatt, cmL.length ? cmL[0].fatt : 1, "#3fb950")] };
-        }))
-    + "</div>";
-
-  h += "<div class='grid g2' style='margin-top:14px'>"
-    + canvasCard("Top 10 categorie di costo", "Importo nel periodo", "c-co1")
-    + canvasCard("Incidenza costi sui ricavi", "Serie mensile, ultimi 14 mesi", "c-co2")
-    + "</div>";
-
-  return { html: h, after: function () {
-    /* D-129: senza i totali per categoria il grafico ha le sole voci fisse */
-    const top = list.filter(x => M.VEDE_TOT || x.natura !== "Variabile").slice(0, 10);
-    const s1 = [{ lab: "Costo", v: top.map(x => x.importo), c: "#f85149" }];
-    chart(document.getElementById("c-co1"), s1, { labels: top.map(x => x.cat), bars: 1 });
-    document.getElementById("c-co1-lg").innerHTML = legend(s1);
-    const s = M.serieMese(14);
-    const incid = s.fatt.map((f, i) => f ? (s.mat[i] + s.fissi[i]) / f * 100 : 0);
-    const s2 = [{ lab: "Costi / ricavi %", v: incid, c: "#d29922", fill: 1 }];
-    chart(document.getElementById("c-co2"), s2, { labels: s.labels, fmt: v => num(v, 0) + "%" });
-    document.getElementById("c-co2-lg").innerHTML = legend(s2)
-      + "<div class='hint' style='margin-top:8px'>Sopra il 100% l'attività brucia cassa. "
-      + "La stagionalità del Lido rende i mesi invernali strutturalmente negativi.</div>";
-  }};
-};
 
 /* ============================================================= CONFRONTO */
 /* "Mettere questi dati in relazione agli anni precedenti attraverso 2 finestre di

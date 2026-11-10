@@ -325,6 +325,7 @@ function perServer(ed) {
       const o = { t: r.t };
       if (r.nome && String(r.nome).trim()) o.nome = String(r.nome).trim();
       if (r.t === "acq") { o.forn = senzaCtrl(r.forn); o.desc = senzaCtrl(r.desc); o.um = senzaCtrl(r.um); if (n(r.p) != null) o.p = n(r.p); }
+      else if (r.t === "sot") { o.forn = senzaCtrl(r.forn); o.desc = senzaCtrl(r.desc); o.taglio = senzaCtrl(r.taglio); o.um = "KG"; }
       else if (r.t === "man") { o.um = r.um; if (n(r.p) != null) o.p = n(r.p); }
       else o.id = r.id;
       if (n(r.q) != null) o.q = n(r.q);
@@ -436,6 +437,22 @@ function costoRiga(rg, visti, al) {
       if (pm != null) { o.p = pm; o.manuale = true; }
       else if (!px) o.problema = "ora si compra a " + umTxt(s.umUlt) + ": scegli di nuovo il prodotto";
       else { o.p = px.p; if (!al && vecchio(px.d)) o.avviso = "prezzo di più di 6 mesi fa"; }
+    }
+  } else if (rg.t === "sot") {
+    /* D-232: il costo al kg del taglio = costo al kg dell'intero (ultima fattura) × valore / somma(resa/100 × valore), le rese scelte nella scheda
+       dell'articolo del prodotto. Se la divisione e' cambiata o tolta lo dice invece di inventare un costo. */
+    o.um = "KG";
+    const s = indice().per.get(chiaveProd(rg.forn, rg.desc));
+    const tagli = M.sottoprodotti(rg.desc, rg.forn), mio = tagli.find(t => piega(t.nome) === piega(rg.taglio));
+    const px = s ? (al ? prezzoAl(s, "KG", al) : prezzoDi(s, "KG")) : null;
+    if (s) o.s = s;
+    if (!s) o.problema = "il prodotto non si trova più nelle fatture";
+    else if (!mio) o.problema = "«" + rg.taglio + "» non è più fra i sottoprodotti di " + rg.desc + ": si decide nella scheda dell’articolo";
+    else if (!px) o.problema = "il prodotto intero non si compra più al kg: scegli di nuovo il prodotto";
+    else {
+      const k = M.costoSottoprodotti(tagli, px.p).find(t => piega(t.nome) === piega(rg.taglio));
+      if (k) { o.p = k.costoKg; o.d = px.d; o.r = px.r; o.taglioDi = { resa: mio.resa, valore: mio.valore, intero: px.p }; if (!al && vecchio(px.d)) o.avviso = "prezzo dell’intero di più di 6 mesi fa"; }
+      else o.problema = "il costo del sottoprodotto non si calcola";
     }
   } else if (rg.t === "man") {
     o.p = numIt(rg.p);
@@ -604,6 +621,10 @@ function dateCambi(d, per, visti, out) {
   for (const rg of d.righe || []) {
     if (rg.t === "acq" && numIt(rg.p) == null) {
       const s = indice().per.get(chiaveProd(rg.forn, rg.desc)), st = s && s.px[rg.um] && s.px[rg.um].st;
+      for (const x of st || []) if (x[0] > per.da && x[0] <= per.a) out.add(x[0]);
+    } else if (rg.t === "sot") {
+      /* il costo di un taglio cambia quando cambia il prezzo al kg dell'intero (D-232) */
+      const s = indice().per.get(chiaveProd(rg.forn, rg.desc)), st = s && s.px.KG && s.px.KG.st;
       for (const x of st || []) if (x[0] > per.da && x[0] <= per.a) out.add(x[0]);
     } else if (rg.t === "dis" && !v.has(rg.id)) {
       const dd = distintaDi(rg.id);
@@ -1437,6 +1458,12 @@ function rigaHtml(rg, i) {
         + "<button type='button' class='fc-link' data-fc='prezzo-man'" + da + ">modifica prezzo</button>"
         /* un prodotto a conteggio (cartoni, pezzi…): quanto pesa o quanti ml contiene si indica nella scheda dell'articolo (D-188) */
         + (!A_PESO(um) ? "<button type='button' class='fc-link' data-fc='apri-art'" + da + " title='Apre la scheda dell’articolo: ⚖️ Scegli unità e quantità'>quanto pesa un " + esc(contaTxt(um)) + "?</button>" : "");
+  } else if (rg.t === "sot") {
+    nome = "<b>" + esc(rg.nome || rg.taglio) + "</b><span class='fc-sub'>sottoprodotto di " + esc(rg.desc) + " · " + esc(rg.forn) + "</span>"
+      + "<button type='button' class='fc-link' data-fc='apri-art' data-r='" + i + "' title='Apre la scheda dell’articolo: lì si dividono i sottoprodotti'>cambia la divisione</button>";
+    const fattura = c.r ? M.linkFattura(c.r.sdi, c.r.descrizione || c.r.prodotto, esc(dIT(c.d))) : (c.d ? esc(dIT(c.d)) : "");
+    prezzo = c.p == null ? "<span class='fl'>—</span>"
+      : "<b>" + eurU(c.p, "KG") + "</b><span class='fc-sub'>" + (c.taglioDi ? M.nfmt(c.taglioDi.resa, 0, 2) + "% dell’intero a " + eurU(c.taglioDi.intero, "KG") + (fattura ? " · " + fattura : "") : "") + "</span>";
   } else if (rg.t === "man") {
     nome = "<input type='text' data-fc-in='nome'" + da + " maxlength='200' placeholder='Nome dell’ingrediente' value='" + esc(rg.nome) + "'>"
       + "<span class='fc-sub'>costo scritto a mano</span><span class='fc-sugg' id='fc-s-" + i + "'>" + suggerimento(rg, i) + "</span>";
@@ -1631,7 +1658,17 @@ function proposte() {
   /* con il clic su «N prodotti più vecchi» (S.cerca.vecchiSi) i datati si aggiungono in coda, e si scelgono come gli altri */
   const prod = rec.slice(0, SUG_MAX).map(s => ({ tipo: "acq", s }))
     .concat(S.cerca.vecchiSi ? vecchi.slice(0, SUG_MAX).map(s => ({ tipo: "acq", s, datato: true })) : []);
-  return dis.concat(prod).concat([{ tipo: "man", nome: q }]);
+  /* D-232: i SOTTOPRODOTTI dei prodotti divisi (polpa di pistola…), cercati per nome del taglio e del prodotto */
+  const tagli = [];
+  /* si scorrono i prodotti DIVISI (non quelli che la ricerca ha trovato per il nome: «polpa» non e' nel nome della pistola) */
+  if (M.sottoprodotti && Array.isArray(window.SOTTOPRODOTTI_DB) && window.SOTTOPRODOTTI_DB.length) {
+    for (const s of indice().voci) {
+      if (tagli.length >= 8) break;
+      if (!M.sottoprodottiAmmessi(s.desc) || !s.umUlt) continue;
+      for (const t of M.sottoprodotti(s.desc, s.forn)) if (tagli.length < 8 && parole.every(p => piega(t.nome + " " + s.desc + " " + s.forn).indexOf(p) >= 0)) tagli.push({ tipo: "sot", s, t });
+    }
+  }
+  return dis.concat(tagli).concat(prod).concat([{ tipo: "man", nome: q }]);
 }
 function dipingiSug() {
   const box = el("fc-sug"), inp = el("fc-cerca");
@@ -1650,6 +1687,7 @@ function dipingiSug() {
     if (x.tipo !== gruppo) {
       gruppo = x.tipo;
       if (x.tipo === "dis") h += "<div class='fc-gr'>Le tue distinte</div>";
+      if (x.tipo === "sot") h += "<div class='fc-gr'>Sottoprodotti</div>";
       if (x.tipo === "acq") h += "<div class='fc-gr'>Prodotti comprati" + (nAcq >= SUG_MAX ? " — i primi " + SUG_MAX + ", scrivi per restringere" : "") + "</div>";
     }
     const on = i === S.cerca.ev ? " on" : "";
@@ -1659,6 +1697,11 @@ function dipingiSug() {
         + "<span class='fc-sub'>distinta · ricetta per " + esc(resaTxt(x.d.resa, x.d.resa_um))
         + (umResa(x.d) === "PORZ" ? " · per porzioni: la quantità si conta in porzioni" : "") + "</span></span>"
         + "<span class='fc-opt-p'>" + (c.unita == null ? "—" : eurU(c.unita, umResa(x.d))) + "</span></div>";
+    } else if (x.tipo === "sot") {
+      const px = prezzoDi(x.s, "KG"), k = px ? M.costoSottoprodotti(M.sottoprodotti(x.s.desc, x.s.forn), px.p).find(y => piega(y.nome) === piega(x.t.nome)) : null;
+      h += "<div class='fc-opt" + on + "' role='option' data-opt='" + i + "'><span><b>" + esc(x.t.nome) + "</b>"
+        + "<span class='fc-sub'>" + esc(x.s.desc) + " · " + esc(x.s.forn) + " · " + esc(M.nfmt(x.t.resa, 0, 2)) + "% dell’intero</span></span>"
+        + "<span class='fc-opt-p'>" + (k ? eurU(k.costoKg, "KG") : "—") + "</span></div>";
     } else if (x.tipo === "acq") {
       const s = x.s, px = prezzoDi(s, s.umUlt);
       h += "<div class='fc-opt" + on + (x.datato ? " fc-datato" : "") + "' role='option' data-opt='" + i + "'><span><b>" + esc(s.desc) + "</b>"
@@ -1738,6 +1781,7 @@ function scegli(x) {
   if (!ed || !x) return;
   let nuova;
   if (x.tipo === "acq") nuova = { t: "acq", forn: x.s.forn, desc: x.s.desc, um: x.s.umUlt };
+  else if (x.tipo === "sot") nuova = { t: "sot", forn: x.s.forn, desc: x.s.desc, taglio: x.t.nome, um: "KG", nome: x.t.nome };
   else if (x.tipo === "dis") nuova = { t: "dis", id: x.d.id, nome: x.d.nome };
   else nuova = { t: "man", nome: x.nome, um: "KG", p: "" };
   const per = S.cerca.per;

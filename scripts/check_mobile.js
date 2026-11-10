@@ -38,7 +38,7 @@ const mS = guscio.match(/@media\(max-width:(\d+)px\)\{\s*\n?\s*table\.rsp\{displ
 const SOGLIA = mS ? Number(mS[1]) : 640;
 console.log("     soglia schedine letta dal guscio: " + SOGLIA + "px");
 
-const sezioni = ["Alert", "Acquisti", "Articoli", "Struttura costi"];
+const sezioni = ["Alert", "Magazzino", "Articoli"];
 
 (async () => {
   const b = await chromium.launch({ executablePath: "/usr/bin/chromium",
