@@ -315,6 +315,8 @@ function inEditor(d) {
     }) };
 }
 /* Dalla copia di lavoro al corpo per /api/foodcost: chiavi a lista chiusa, numeri veri. */
+/* D-231: tab, a capo e simili nei testi presi dalla fattura non devono bloccare il salvataggio (il server li rifiuterebbe): uno spazio. */
+const senzaCtrl = s => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
 function perServer(ed) {
   const n = v => { const x = numIt(v); return x == null ? null : x; };
   return { azione: "salva", id: ed.id, versione: ed.versione, nome: ed.nome.trim(), sezione: gruppoCanonico(ed.sezione, ed.id),
@@ -322,7 +324,7 @@ function perServer(ed) {
     righe: ed.righe.map(r => {
       const o = { t: r.t };
       if (r.nome && String(r.nome).trim()) o.nome = String(r.nome).trim();
-      if (r.t === "acq") { o.forn = r.forn; o.desc = r.desc; o.um = r.um; if (n(r.p) != null) o.p = n(r.p); }
+      if (r.t === "acq") { o.forn = senzaCtrl(r.forn); o.desc = senzaCtrl(r.desc); o.um = senzaCtrl(r.um); if (n(r.p) != null) o.p = n(r.p); }
       else if (r.t === "man") { o.um = r.um; if (n(r.p) != null) o.p = n(r.p); }
       else o.id = r.id;
       if (n(r.q) != null) o.q = n(r.q);
@@ -367,8 +369,14 @@ function api(metodo, query, corpo) {
 function carica(forza) {
   const R = S.srv;
   if (R.caricando || (!forza && R.lista && Date.now() - R.quando < 30000)) return;
+  /* D-230: se il server risponde le stesse cose di prima non si ridisegna (la distinta che si sta scrivendo non perde ricerca e cursore) */
+  const eraErrore = !!R.errore;
+  let uguale = false;
   R.caricando = true; R.errore = null;
   api("GET").then(j => {
+    const firmaJ = JSON.stringify(j);
+    if (R.lista && firmaJ === R.firma) { uguale = true; R.quando = Date.now(); return; }
+    R.firma = firmaJ;
     R.lista = Array.isArray(j.distinte) ? j.distinte : [];
     R.pronto = j.pronto !== false;
     R.bench = j.benchmark && j.benchmark.fc > 0 ? j.benchmark : null;
@@ -385,7 +393,7 @@ function carica(forza) {
   }).catch(e => { R.errore = e.message || String(e); })
     .then(() => {
       R.caricando = false;
-      dipingi();
+      if (!(uguale && !eraErrore && !R.errore)) dipingi();
       /* una bozza rimasta nel browser riparte appena si sa che il server c'e' */
       if (S.ed && S.stato.fase === "sporca" && !R.errore) salva();
     });
@@ -1720,7 +1728,7 @@ function ricordaScarto(rg) {
   const k = chiaveProd(rg.forn, rg.desc);
   clearTimeout(_scInvio.get(k));
   _scInvio.set(k, setTimeout(() => {
-    api("POST", "", { azione: "scarto", forn: rg.forn, desc: rg.desc, scarto: nuovo })
+    api("POST", "", { azione: "scarto", forn: senzaCtrl(rg.forn), desc: senzaCtrl(rg.desc), scarto: nuovo })
       .then(j => { M.scartoScritto(j.scritto); })
       .catch(e => { if (e.status === 503) window.SCARTO_OK = false; });
   }, 700));

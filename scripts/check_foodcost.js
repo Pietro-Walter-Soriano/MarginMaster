@@ -217,6 +217,15 @@ async function provaApi(DB) {
   await errore(S({ righe: Array.from({ length: 81 }, (_, i) => ({ t: "man", nome: "x" + i, um: "KG" })) }), 400, "81 ingredienti");
   ok(!(await pg.query("SELECT count(*)::int n FROM distinta")).rows[0].n, "...e nessuna distinta e' nata dai rifiuti");
 
+  /* D-231: tab, a capo e simili nei testi presi dalla fattura non bloccano il salvataggio: diventano uno spazio (prima «ingrediente 9: descrizione: caratteri non ammessi») */
+  r = await chiama("POST", "/api/foodcost", S({ nome: "Prova caratteri", righe: [{ t: "acq", forn: "Caseificio\tMurgia", desc: "MOZZARELLA\r\nFIOR\u0000DI   LATTE", um: "KG\t", q: 100, u: "g" }] }));
+  const rc = r.json && r.json.distinta && r.json.distinta.righe && r.json.distinta.righe[0];
+  ok(r.status === 200 && rc && rc.desc === "MOZZARELLA FIOR DI LATTE" && rc.forn === "Caseificio Murgia" && rc.um === "KG",
+    "descrizione, fornitore e unita' con tab, a capo o caratteri di controllo: si salva, ripulita (" + (r.json && (r.json.errore || (rc && rc.desc))) + ")");
+  await errore(S({ nome: "Altra prova", righe: [{ t: "man", nome: "Olio\tx", um: "KG", q: 5 }] }), 400, "il NOME di un ingrediente a mano con un tab si rifiuta ancora (lo scrive una persona)");
+  await pg.query("DELETE FROM distinta WHERE nome='Prova caratteri'");
+  await pg.query("DELETE FROM audit WHERE entita='distinta'");
+
   const righe = [
     { t: "man", nome: "IMPASTO", um: "KG", p: 8, q: 30, u: "g" },
     { t: "acq", forn: "Caseificio Murgia", desc: "MOZZARELLA FIOR DI LATTE", um: "KG", q: 100, u: "g", scarto: 10, p: 99, cattivo: "<script>" },

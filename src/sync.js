@@ -53,7 +53,7 @@ function inModifica() {
   const d = document.documentElement;
   if (d.classList.contains("mdz-scheda")) return true;       // la scheda articolo e' aperta sopra la pagina
   if (finestraAperta()) return true;                         // qualunque finestra sopra la pagina (fornitore, scontrini, articolo…)
-  return !!document.querySelector("#s-foodcost .fc-ed:not([hidden]), .sa-ov [data-esc-form], .or-form, .or-ct-ed");
+  return !!document.querySelector("#s-foodcost #fc-stato, .sa-ov [data-esc-form], .or-form, .or-ct-ed");
 }
 /* una finestra (.sa-ov) davvero visibile: quelle create a priori ma nascoste (display:none) non contano */
 function finestraAperta() {

@@ -59,6 +59,7 @@ const MAX_RIGHE = 80;
 /* il nome del gruppo e' il titolo del file Excel, intero (D-123): fino a 120 caratteri */
 const MAX_GRUPPO = 120;
 const CTRL = /[\u0000-\u001f\u007f]/;
+const CTRL_TUTTI = /[\u0000-\u001f\u007f]/g;
 const TIPI = new Set(["acq", "man", "dis"]);
 const RESA_UM = new Set(["PORZ", "KG", "LT"]);
 /* Le colonne che escono: una sola lista, per GET e per le risposte di POST. */
@@ -103,6 +104,10 @@ function testo(v, nome, max, obbl) {
   if (CTRL.test(v)) return nome + ": caratteri non ammessi";
   return null;
 }
+/* D-231: i testi che vengono dalle FATTURE (fornitore, descrizione, unita') possono portare tab, a capo o altri caratteri di controllo:
+   non sono un errore di chi compila la distinta, e rifiutarli bloccava il salvataggio di tutta la distinta («ingrediente 9: descrizione:
+   caratteri non ammessi»). Si sostituiscono con uno spazio e gli spazi si riducono a uno, come fa l'app quando confronta le descrizioni. */
+const pulito = v => (typeof v === "string" ? v.replace(CTRL_TUTTI, " ").replace(/\s+/g, " ").trim() : v);
 /* Numero finito dentro [min, max], o null se vuoto. Ritorna { v } o { errore }. */
 function numero(v, nome, min, max, obbl) {
   if (v == null || v === "") return obbl ? { errore: nome + " obbligatorio" } : { v: null };
@@ -129,6 +134,7 @@ function righeDa(rr) {
     const x = { t: r.t };
     if (r.nome && r.nome.trim()) x.nome = r.nome.trim();
     if (r.t === "acq") {
+      r.forn = pulito(r.forn); r.desc = pulito(r.desc); r.um = pulito(r.um);
       const e2 = testo(r.forn, "fornitore", 200, true) || testo(r.desc, "descrizione", 300, true)
         || testo(r.um, "unità del prezzo", 20, true);
       if (e2) return { errore: n + e2 };
@@ -381,6 +387,7 @@ module.exports = async function foodcost(req, res) {
 
   /* ---- POST scarto: la % di scarto di un prodotto, ricordata (09/11) ---- */
   if (corpo.azione === "scarto") {
+    corpo.forn = pulito(corpo.forn); corpo.desc = pulito(corpo.desc);
     const e = testo(corpo.forn, "fornitore", 300, true) || testo(corpo.desc, "prodotto", 500, true);
     if (e) return male(400, e);
     const v = corpo.scarto;
