@@ -88,12 +88,21 @@ function api(metodo, corpo) {
 function carica(forza) {
   const R = S.srv;
   if (R.caricando || (!forza && R.dati && Date.now() - R.quando < 60000)) return Promise.resolve();
+  /* D-230: se il server risponde le stesse cose di prima non si ridisegna niente (una finestra aperta o uno scroll non vengono toccati
+     dalla modifica di un collega che riguarda altro). Un errore, prima o dopo, ridisegna sempre. */
+  const eraErrore = !!R.errore;
+  let uguale = false;
   R.caricando = true; R.errore = null;
   let p;
   try { p = api("GET"); } catch (e) { p = Promise.reject(e); }
-  return p.then(j => { applica(j); R.quando = Date.now(); })
+  return p.then(j => {
+    const f = JSON.stringify(j);
+    R.quando = Date.now();
+    if (R.dati && f === R.firma) { uguale = true; return; }
+    applica(j); R.firma = f;
+  })
     .catch(e => { R.errore = (e && e.message) || String(e); })
-    .then(() => { R.caricando = false; ripaint(); });
+    .then(() => { R.caricando = false; if (!(uguale && !eraErrore && !R.errore)) ripaint(); });
 }
 /* I flussi (consegne e ordini) per prodotto: Map(chiave del prodotto → [{d, rep, q, oid}]), gia' in ordine di data. */
 function indiceFlusso(righe) {

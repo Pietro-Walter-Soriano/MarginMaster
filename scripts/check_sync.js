@@ -175,7 +175,7 @@ async function provaDueComputer() {
 
   /* primo giro: serve solo a sapere da dove si parte, non deve fare rumore */
   await wA.MEDUZA_SYNC.giro(true); await wB.MEDUZA_SYNC.giro(true);
-  ok(!dA.querySelector(".sy-avviso.on") && !dB.querySelector(".sy-avviso.on"), "il primo giro non avvisa niente: si impara solo il punto di partenza");
+  ok(!dA.querySelector(".sy-avviso") && !dB.querySelector(".sy-avviso"), "il primo giro non avvisa niente: si impara solo il punto di partenza");
   const lettureB0 = wB.__chiamate.filter(c => /prezzi_base/.test(c) && /^GET/.test(c)).length;
   await wB.MEDUZA_SYNC.giro(true);
   ok(wB.__chiamate.filter(c => /prezzi_base/.test(c) && /^GET/.test(c)).length === lettureB0, "se nessuno ha cambiato niente, il giro NON rilegge le scelte (solo il numero)");
@@ -188,12 +188,10 @@ async function provaDueComputer() {
   ok(!wB._MEDUZA_BASE.get("POMODORI PELATI|ROSSI SRL|KG"), "B, che non ha toccato niente, ancora non lo vede (prima del giro)");
   await wB.MEDUZA_SYNC.giro(false); await attendi(80);
   ok(wB._MEDUZA_BASE.get("POMODORI PELATI|ROSSI SRL|KG") === "1,8", "al giro di B il benchmark dei pomodori e' 1,8: B lo vede SENZA aggiornare la pagina");
-  ok(/anna ha aggiornato i dati/.test(dB.querySelector(".sy-avviso.on") ? dB.querySelector(".sy-avviso.on").textContent : ""), "B legge un avviso discreto: «anna ha aggiornato i dati» (" + (dB.querySelector(".sy-avviso") && dB.querySelector(".sy-avviso").textContent) + ")");
-  ok(/Benchmark POMODORI/i.test(dB.querySelector(".sy-avviso") ? dB.querySelector(".sy-avviso").textContent : ""), "...e dice anche cosa: il benchmark dei pomodori");
+  ok(!dB.querySelector(".sy-avviso"), "nessun avviso a schermo: B si aggiorna in silenzio (Walter, 10/11)");
 
   /* --- una modifica propria non lancia l'avviso a chi l'ha fatta --- */
   await wA.MEDUZA_SYNC.giro(false); await attendi(60);
-  ok(!/anna ha aggiornato/.test(dA.querySelector(".sy-avviso") ? dA.querySelector(".sy-avviso").textContent : ""), "A, che ha scritto lui, non legge «anna ha aggiornato i dati»");
 
   /* --- ancora: B cambia, A lo vede; poi il valore cambia di nuovo --- */
   await new Promise(f => wB._MEDUZA_BASE.salva("POMODORI PELATI|ROSSI SRL|KG", "2,2", f)); await attendi(60);
@@ -255,15 +253,24 @@ async function provaDueComputer() {
   ok(wB.MEDUZA.cestinoChiavi().length === 1 && !wB.MEDUZA_SYNC._stato.daRicaricare, "A cestina un prodotto: B lo ha nel cestino, senza dover ricaricare");
   SRV.cestino.length = 0; SRV.v++; SRV.chi = "anna"; SRV.cosa = "Ripristino";
   await wB.MEDUZA_SYNC.giro(false); await attendi(80);
-  const avR = dB.querySelector(".sy-avviso.on");
-  ok(wB.MEDUZA_SYNC._stato.daRicaricare === true && avR && /cestino/i.test(avR.textContent) && !!avR.querySelector(".sy-b"), "A lo ripristina: B legge «ha ripristinato un prodotto dal cestino» con il tasto «Aggiorna»");
+  ok(wB.MEDUZA_SYNC._stato.daRicaricare === true && !dB.querySelector(".sy-avviso"), "A lo ripristina: B lo segna da ricaricare, senza avviso a schermo");
   wB.MEDUZA_SYNC._stato.daRicaricare = false;
 
   /* fatture nuove dal Pi: si dice, non si ricaricano 24 MB da soli */
   SRV.d = "2026-01-02T03:00:00Z"; SRV.v++; SRV.chi = null; SRV.cosa = null;
   await wB.MEDUZA_SYNC.giro(false); await attendi(80);
-  const av = dB.querySelector(".sy-avviso.on");
-  ok(av && /fatture nuove/i.test(av.textContent) && !!av.querySelector(".sy-b"), "se il Pi ha caricato fatture nuove l'avviso lo dice, con un tasto «Aggiorna»");
+  ok(!dB.querySelector(".sy-avviso"), "se il Pi ha caricato fatture nuove non compare nessun avviso");
+
+  /* D-230: con una finestra aperta niente si rilegge e niente si ridisegna; appena si chiude, arriva */
+  const ov = dB.createElement("div"); ov.className = "sa-ov"; ov.id = "ov-prova"; dB.body.appendChild(ov);
+  const prima = wB.__chiamate.filter(c => /prezzi_base/.test(c) && /^GET/.test(c)).length;
+  SRV.prezzi["RISO|SCOTTI|KG"] = 1.4; SRV.v++; SRV.chi = "anna"; SRV.cosa = "Benchmark RISO";
+  await wB.MEDUZA_SYNC.giro(false); await attendi(60);
+  ok(wB.__chiamate.filter(c => /prezzi_base/.test(c) && /^GET/.test(c)).length === prima && !wB._MEDUZA_BASE.get("RISO|SCOTTI|KG"), "finestra aperta in B: nessuna rilettura, la pagina non cambia");
+  ok(wB.MEDUZA_SYNC._stato.aspetta === true, "...la modifica di A e' messa da parte");
+  ov.remove();
+  await wB.MEDUZA_SYNC.giro(false); await attendi(80);
+  ok(wB._MEDUZA_BASE.get("RISO|SCOTTI|KG") === "1,4", "chiusa la finestra, la modifica di A arriva");
 
   ok(!A.errori.length && !B.errori.length, "...senza errori JavaScript in nessuno dei due (" + A.errori.concat(B.errori).slice(0, 2).join(" | ") + ")");
 }

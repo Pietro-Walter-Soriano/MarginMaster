@@ -102,9 +102,15 @@ function api(metodo, corpo) {
 function carica(forza) {
   const R = S.srv;
   if (R.caricando || (!forza && R.dati && Date.now() - R.quando < 60000)) return;
+  /* D-230: dati identici a quelli gia' in pagina = niente ridisegno (non si perdono selezione, filtri aperti e scroll) */
+  const eraErrore = !!R.errore;
+  let uguale = false;
   R.caricando = true; R.errore = null;
   if (!R.dati) dipingiTutto();
   api("GET").then(j => {
+    const f = JSON.stringify(j);
+    if (R.dati && f === R.firma) { uguale = true; R.quando = Date.now(); return; }
+    R.firma = f;
     const pag = new Map((j.pagate || []).map(p => [String(p.s), p]));
     const ff = (j.fatture || []).map(x => prepara(x, pag.get(String(x.s)) || null, j.oggi));
     R.dati = { fatture: ff, per: new Map(ff.map(x => [x.s, x])), pag_ok: j.pag_ok !== false,
@@ -112,7 +118,7 @@ function carica(forza) {
     R.quando = Date.now();
     for (const s of [...S.sel]) if (!R.dati.per.has(s)) S.sel.delete(s);
   }).catch(e => { R.errore = e.message || String(e); })
-    .then(() => { R.caricando = false; dipingiTutto(); });
+    .then(() => { R.caricando = false; if (!(uguale && !eraErrore && !R.errore)) dipingiTutto(); });
 }
 /* Il segno del credito sugli importi, e cio' che serve a filtri e ordine calcolato una volta. */
 function prepara(x, pag, oggi) {

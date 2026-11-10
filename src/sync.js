@@ -15,7 +15,8 @@
  * DISCRETO. Mai mentre scrivi in un campo (il ridisegno ti toglierebbe il cursore), mai a pagina nascosta, mai con una scheda articolo aperta in
  * modifica; in quel caso aspetta e lo fa appena ti fermi. Dopo 2 minuti senza nemmeno un movimento del mouse o un tasto, il giro si ferma (a
  * Neon fa bene dormire la notte) e riparte al primo movimento. Un errore di rete e' muto: resta quello che si vede.
- * Un avviso piccolo in basso a destra dice «Mario ha aggiornato i dati» quando cambia qualcosa per mano d'altri.
+ * Nessun avviso a schermo (10/11): si aggiorna in silenzio. Con una finestra aperta (fornitore, scontrini, scheda articolo…) non si rilegge e non si
+ * ridisegna niente, nemmeno i moduli: si aspetta che la si chiuda (D-230).
  *
  * Le scelte condivise sono variabili globali scritte da boot.js (BENCH_SCELTI_DB, ZONE_MAN_DB…). Qui si riscrivono con la stessa tabella di
  * boot.js e si dice all'app di ricostruire i suoi indici (MEDUZA.rileggiScelte, app.js): niente fra le due liste deve divergere.
@@ -39,7 +40,7 @@ const CAMPI = [
 const stabile = x => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Array.isArray(v)
   ? Object.keys(v).sort().reduce((o, c) => { o[c] = v[c]; return o; }, {}) : v));
 
-const S = { daRicaricare: false, v: null, ultimo: Date.now(), timer: 0, inCorso: false, ripresa: false, firma: null, avviso: null, tAvviso: 0, aspetta: false };
+const S = { daRicaricare: false, v: null, ultimo: Date.now(), timer: 0, inCorso: false, ripresa: false, firma: null, aspetta: false };
 
 /* ------------------------------------------------------------------ cosa si puo' ridisegnare adesso */
 function staScrivendo() {
@@ -51,7 +52,17 @@ function inModifica() {
   if (staScrivendo()) return true;
   const d = document.documentElement;
   if (d.classList.contains("mdz-scheda")) return true;       // la scheda articolo e' aperta sopra la pagina
+  if (finestraAperta()) return true;                         // qualunque finestra sopra la pagina (fornitore, scontrini, articolo…)
   return !!document.querySelector("#s-foodcost .fc-ed:not([hidden]), .sa-ov [data-esc-form], .or-form, .or-ct-ed");
+}
+/* una finestra (.sa-ov) davvero visibile: quelle create a priori ma nascoste (display:none) non contano */
+function finestraAperta() {
+  for (const o of document.querySelectorAll(".sa-ov")) {
+    if (!o.isConnected) continue;
+    const st = window.getComputedStyle ? window.getComputedStyle(o) : o.style;
+    if (st.display !== "none" && st.visibility !== "hidden") return true;
+  }
+  return false;
 }
 
 /* ------------------------------------------------------------------ rileggere le scelte condivise */
@@ -108,6 +119,9 @@ function rileggiModuli() {
 }
 async function rileggi(chi, cosa) {
   let cambiato = false;
+  /* D-230: mentre si scrive o c'e' una finestra aperta NIENTE si rilegge e niente si ridisegna, nemmeno i moduli (fatture, fornitori, centri…):
+     il ridisegno chiudeva la finestra e riportava in cima. Si fa appena ci si ferma (S.aspetta, al giro dopo). */
+  if (inModifica()) { S.aspetta = true; return false; }
   try {
     const pb = await leggi("/api/prezzi_base");
     if (scelteCambiate(pb)) {
@@ -134,35 +148,12 @@ async function giro(forza) {
     const nuovo = j.v + "|" + (j.d || "");
     if (S.v === null) { S.v = nuovo; return; }
     if (nuovo === S.v) return;
-    const dalle = S.v;
     S.v = nuovo;
-    const cambiato = await rileggi(j.chi, j.cosa);
-    /* le fatture nuove (il Pi ha rigenerato i dati) non si riapplicano da qui: pesano 24 MB. Si dice e basta. */
-    const fatture = (dalle.split("|")[1] || "") !== (j.d || "") && dalle.split("|")[1] !== undefined && j.d;
-    if (S.daRicaricare) avvisa((j.chi || "Un collega") + " ha ripristinato un prodotto dal cestino.", "Aggiorna la pagina per rivederlo", true);
-    else if (fatture) avvisa("Ci sono fatture nuove.", "Aggiorna la pagina per vederle", true);
-    else if (cambiato || j.chi) avvisa(j.chi && j.chi !== (window.MEDUZA_SESSIONE || {}).utente ? j.chi + " ha aggiornato i dati" : "Dati aggiornati", j.cosa, false);
+    /* niente avvisi a schermo (Walter, 10/11): la pagina si aggiorna in silenzio. Le fatture nuove dal Pi (24 MB) e un prodotto tolto dal
+       cestino da un altro computer si vedono al prossimo caricamento della pagina; S.daRicaricare resta segnato per chi ne ha bisogno. */
+    await rileggi(j.chi, j.cosa);
   } catch (e) { /* di notte, senza rete o col server giu': si riprova al giro dopo */ }
   finally { S.inCorso = false; }
-}
-
-/* ------------------------------------------------------------------ l'avviso discreto */
-function avvisa(testo, sotto, aggiorna) {
-  if (!document.body) return;
-  let b = S.avviso;
-  if (!b || !b.isConnected) {
-    b = S.avviso = document.createElement("div");
-    b.className = "sy-avviso"; b.setAttribute("role", "status"); b.setAttribute("aria-live", "polite");
-    document.body.appendChild(b);
-  }
-  b.innerHTML = "<span class='sy-pt' aria-hidden='true'></span><span class='sy-t'><b></b><small></small></span>" + (aggiorna ? "<button type='button' class='sy-b'>Aggiorna</button>" : "");
-  b.querySelector("b").textContent = testo;
-  b.querySelector("small").textContent = sotto || "";
-  const bt = b.querySelector(".sy-b");
-  if (bt) bt.onclick = () => location.reload();
-  b.classList.add("on");
-  clearTimeout(S.tAvviso);
-  if (!aggiorna) S.tAvviso = setTimeout(() => b.classList.remove("on"), 4500);
 }
 
 /* ------------------------------------------------------------------ avvio */

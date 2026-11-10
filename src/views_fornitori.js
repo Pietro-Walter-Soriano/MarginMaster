@@ -65,9 +65,16 @@ function applica(j) {
 function carica(forza) {
   const R = S.srv;
   if (R.caricando || (!forza && R.dati)) return Promise.resolve();
+  /* D-230: dati identici a quelli gia' in pagina = niente ridisegno (la finestra del fornitore non si chiude e lo scroll non salta) */
+  const eraErrore = !!R.errore;
+  let uguale = false;
   R.caricando = true; R.errore = null;
-  return api("GET").then(applica).catch(e => { R.errore = (e && e.message) || String(e); })
-    .then(() => { R.caricando = false; dipingi(); });
+  return api("GET").then(j => {
+    const f = JSON.stringify(j);
+    if (R.dati && f === R.firma) { uguale = true; return; }
+    applica(j); R.firma = f;
+  }).catch(e => { R.errore = (e && e.message) || String(e); })
+    .then(() => { R.caricando = false; if (!(uguale && !eraErrore && !R.errore)) dipingi(); });
 }
 function posta(corpo) {
   return api("POST", corpo).then(j => { applica(j); return j; });
