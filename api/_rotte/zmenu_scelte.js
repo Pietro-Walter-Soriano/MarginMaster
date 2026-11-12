@@ -1,12 +1,13 @@
 /* MEDUZA · /api/zmenu_scelte — quali dati di ZMenu servono davvero (sezione «Dati ZMenu»).
  *
- *   GET  → { schema_ok, scelte_ok, struttura_ok, tabelle: [ {tabella, nome, desc, quando, scaricata, righe_n, n_colonne, scelta, colonne: [...]} ] }
- *   POST { tabella, colonna?, serve?: true|false|null, nota?: testo|null }   segna una tabella (colonna assente) o una colonna; serve null = «da decidere».
+ *   GET  → { schema_ok, scelte_ok, struttura_ok, usati, argomenti: [...], anagrafiche: [...], altri: [...] }
+ *        argomenti = cio' che scarichiamo e non usiamo, raggruppato per argomento (una scelta ciascuno); anagrafiche = tabelle intere scaricate e non usate;
+ *        altri = per ogni tabella, quanti dati NON conosciamo, solo in aggregato (famiglie), con una domanda sola: «manca qualcosa?».
+ *   POST { tabella, colonna?, serve?: true|false|null, nota?: testo|null }   segna una voce: un argomento (tabella «_argomento», colonna = id), una
+ *        anagrafica (la tabella, colonna assente) o i dati non conosciuti di una tabella (la tabella, colonna «_altri»); serve null = «da decidere».
  *        `serve` e `nota` sono indipendenti: quello che manca resta com'era.
- *   POST { tabella, tutte: true, serve }   la stessa scelta su tutte le colonne che scarichiamo di quella tabella
  *
- * Permesso «zmenu_scelte». Chi lo ha vede nomi di tabelle e colonne di ZMenu e UN esempio di valore per colonna (preso dalle 3 righe di
- * campione che il plugin manda con la struttura; le colonne riservate e le tabelle che non scarichiamo non mostrano esempi).
+ * Permesso «zmenu_scelte». NIENTE valori di esempio: la pagina mostra solo nomi di campi, spiegazioni e conteggi (Walter, 12/11).
  * Le scelte sono input umano: una riga di registro (audit) nella STESSA transazione, copia per il ripristino dal trigger (D-202).
  * Senza la tabella `zmenu_scelta` (schema non ancora applicato dal Pi) la pagina si apre in sola lettura e lo dice.
  */
@@ -15,7 +16,6 @@ const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
 const CAT = require("../_lib/zmenu_catalogo.js");
-const { COLONNE } = require("./zmenu.js");
 
 const manca = e => !!e && (e.code === "42P01" || /relation .* does not exist/i.test(String(e.message || "")));
 const CTRL = /[\u0000-\u001f\u007f]/;
@@ -34,11 +34,12 @@ function leggiBody(req) {
 
 async function leggiStato(db, tenant) {
   let struttura = [], scelte = [], struttura_ok = true, scelte_ok = true;
-  try { struttura = (await db.query("SELECT tabella, colonne, righe_n::float8 AS righe_n, campione FROM zmenu_struttura WHERE tenant_id = $1 ORDER BY tabella", [tenant])).rows; }
+  /* il campione (le 3 righe di esempio) NON si legge piu': la pagina non mostra valori, solo nomi e conteggi */
+  try { struttura = (await db.query("SELECT tabella, colonne, righe_n::float8 AS righe_n FROM zmenu_struttura WHERE tenant_id = $1 ORDER BY tabella", [tenant])).rows; }
   catch (e) { if (!manca(e)) throw e; struttura_ok = false; }
   try { scelte = (await db.query("SELECT tabella, colonna, serve, nota, chi, quando FROM zmenu_scelta WHERE tenant_id = $1", [tenant])).rows; }
   catch (e) { if (!manca(e)) throw e; scelte_ok = false; }
-  return CAT.componi({ struttura, scelte, colonneScaricate: COLONNE, scelte_ok, struttura_ok });
+  return CAT.componi({ struttura, scelte, scelte_ok, struttura_ok });
 }
 
 module.exports = async function zmenuScelte(req, res) {
@@ -81,9 +82,6 @@ module.exports = async function zmenuScelte(req, res) {
     if (t.length > MAX_NOTA || CTRL.test(t.replace(/\n/g, " "))) return male(400, "nota: al massimo " + MAX_NOTA + " caratteri, senza caratteri strani");
     nota = t === "" ? null : t;
   }
-  const tutte = c.tutte === true;
-  if (tutte && (colonna !== "" || !haServe || haNota)) return male(400, "«tutte» vale per una tabella intera e cambia solo «serve»");
-
   /* PRIMA della transazione: una SELECT su una tabella che non c'e' aborta la transazione, e il 503 chiaro diventerebbe un 502 */
   try {
     const pre = await leggiStato(p, tenant);
@@ -119,15 +117,8 @@ module.exports = async function zmenuScelte(req, res) {
           voci.push({ azione: cur ? "modifica" : "crea", entita: "zmenu_scelta", chiave: etichetta, etichetta, campi });
         }
       };
-      if (tutte) {
-        /* tutte le colonne che SCARICHIAMO di questa tabella (le altre, quelle da aggiungere, si scelgono una per una) */
-        const t = attuale.tabelle.find(x => x.tabella === tabella);
-        if (!t || !t.scaricata) throw new DB.Rifiuto(404, "questa tabella non c'è nell'elenco di quelle scaricate");
-        for (const col of t.colonne) if (col.scaricata) await una(col.nome);
-      } else {
-        if (!valide.has(tabella + CAT.SEP + colonna)) throw new DB.Rifiuto(404, "questa voce non c'è nell'elenco");
-        await una(colonna);
-      }
+      if (!valide.has(tabella + CAT.SEP + colonna)) throw new DB.Rifiuto(404, "questa voce non c'è nell'elenco");
+      await una(colonna);
       await AUD.scriviMolte(cli, tenant, acc.sess, voci);
       return leggiStato(cli, tenant);
     });

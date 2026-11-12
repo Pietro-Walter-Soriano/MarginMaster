@@ -1,47 +1,49 @@
 /* MEDUZA · il catalogo dei dati ZMenu che scarichiamo, spiegato in italiano (sezione «Dati ZMenu»).
  *
- * A cosa serve. Tony (o chi conosce la cassa) deve poter dire, voce per voce, quali dati di ZMenu servono davvero. Per
- * farlo gli si mostra l'elenco di cio' che il plugin del locale scarica (api/_rotte/zmenu.js: ANAGRAFICA e COLONNE) con
- * una spiegazione leggibile, l'esempio di un valore vero e, per le tabelle grandi, anche le colonne che OGGI non scarichiamo.
+ * A cosa serve. Chi conosce la cassa (Tony) deve dire quali dati di ZMenu ci servono davvero. La pagina e' CORTA di proposito (Walter, 12/11):
+ *   1. cio' che l'app usa gia' (Scontrini e Stats) NON si mostra: e' deciso. L'elenco USATE e' ricavato da api/_rotte/vendite.js e lo controlla la prova.
+ *   2. cio' che scarichiamo e NON usiamo si mostra AGGREGATO, per argomento («Documento fiscale», «Sconti e prezzi cambiati»…): una sola scelta per
+ *      argomento, e i campi che lo compongono come dettaglio da aprire. Niente esempi di valori.
+ *   3. le anagrafiche intere che scarichiamo e non usiamo (tavoli, gruppi, reparti, pagamenti) sono una voce ciascuna, senza elencare le colonne.
+ *   4. di ogni tabella, i dati che NON scarichiamo e che nessuno sa spiegare si danno SOLO in aggregato (quanti sono, di che famiglia) con una domanda
+ *      sola: «manca qualcosa?». Le altre tabelle di ZMenu (centinaia) non si mostrano.
+ * Le descrizioni sono DEDOTTE DAI NOMI dei campi (nessuna documentazione ufficiale): la pagina lo dice.
  *
- * Le descrizioni sono DEDOTTE DAI NOMI dei campi di ZMenu (nessuna documentazione ufficiale): la pagina lo dice, e chi sa
- * correggere lo scrive nella nota. Le COLONNE scaricate non sono scritte qui: arrivano da zmenu.js (una sola fonte), qui
- * c'e' solo il testo; check_zmenu_scelte.js pretende che ogni colonna scaricata abbia la sua descrizione.
+ * Le COLONNE scaricate non sono scritte qui (una sola fonte, api/_rotte/zmenu.js: COLONNE); qui ci sono i testi, quali sono USATE e come si raggruppano
+ * le altre. check_zmenu_scelte.js pretende che ogni colonna scaricata sia o usata o in un argomento, e mai in due.
  *
- * `componi` e' pura: prende cio' che c'e' sul database (struttura arrivata dal plugin, scelte fatte) e restituisce la
- * pagina gia' pronta. Niente accesso al database qui, cosi' si prova senza.
+ * Le scelte si salvano in `zmenu_scelta`: un argomento = (tabella «_argomento», colonna = id dell'argomento); un'anagrafica = (la sua tabella, «»);
+ * i dati non scaricati di una tabella = (la tabella, «_altri»).
+ *
+ * `componi` e' pura: prende cio' che c'e' sul database (struttura arrivata dal plugin, scelte fatte) e restituisce la pagina gia' pronta.
  */
 "use strict";
 
-/* Le tabelle che il plugin manda, nell'ordine in cui le si mostra. `quando`: ogni giorno = giorno per giorno; intera = riletta
-   tutta a ogni giro (sono tabelle piccole). */
+const ARGOMENTO = "_argomento", ALTRI = "_altri";
+
+/* Le tabelle che il plugin manda. `usata`: la legge la sezione Scontrini (vendite.js). Quelle non usate sono voci a se' nella pagina. */
 const TABELLE = [
-  { tabella: "transactions", nome: "Scontrini (testata)", quando: "ogni giorno",
-    desc: "Una riga per scontrino: quando è stato battuto, da chi, il totale, quanti coperti, in che fascia e con che servizio." },
-  { tabella: "trans_articles", nome: "Righe degli scontrini", quando: "ogni giorno",
-    desc: "Una riga per ogni piatto o bevanda battuto: quantità, prezzo, sconto, IVA, chi l'ha battuto e a che ora è stato ordinato e portato." },
-  { tabella: "trans_tables", nome: "Tavolo di ogni scontrino", quando: "ogni giorno",
-    desc: "A quale sala e a quale tavolo appartiene lo scontrino, e quando il tavolo è stato aperto." },
-  { tabella: "articles", nome: "Articoli (piatti e prodotti)", quando: "intera, a ogni giro",
-    desc: "L'anagrafica di tutto ciò che si può battere: codice, nome, gruppi, reparto, IVA, unità di misura." },
-  { tabella: "restaurant_halls", nome: "Sale", quando: "intera, a ogni giro",
-    desc: "Le sale del locale (sala principale, esterno…)." },
-  { tabella: "restaurant_tables", nome: "Tavoli del locale", quando: "intera, a ogni giro",
-    desc: "I tavoli di ogni sala." },
-  { tabella: "groups", nome: "Gruppi dei piatti", quando: "intera, a ogni giro",
-    desc: "I nomi dei gruppi e delle categorie con cui sono organizzati gli articoli (antipasti, pizze, birre…)." },
-  { tabella: "production_centers", nome: "Reparti di produzione", quando: "intera, a ogni giro",
-    desc: "I reparti a cui va la comanda (cucina, forno, bar…)." },
-  { tabella: "operators", nome: "Operatori", quando: "intera, a ogni giro",
-    desc: "Camerieri e cassieri che battono gli scontrini. Cognomi, telefoni e indirizzi non escono mai dal PC del locale." },
-  { tabella: "foxmenu_time_slots", nome: "Fasce orarie", quando: "intera, a ogni giro",
-    desc: "Le fasce della giornata (pranzo, cena…)." },
-  { tabella: "foxmenu_service_types", nome: "Tipi di servizio", quando: "intera, a ogni giro",
-    desc: "Come si serve (tavoli, bar, asporto, domicilio…)." },
-  { tabella: "transaction_causals", nome: "Causali degli scontrini", quando: "intera, a ogni giro",
-    desc: "I motivi particolari di uno scontrino (pranzo di lavoro, omaggio, conto diviso…)." },
-  { tabella: "payments", nome: "Pagamenti", quando: "intera, a ogni giro",
-    desc: "Le forme di pagamento registrate (contanti, carta…)." },
+  { tabella: "transactions", nome: "Scontrini (testata)", usata: true },
+  { tabella: "trans_articles", nome: "Righe degli scontrini", usata: true },
+  { tabella: "trans_tables", nome: "Tavolo di ogni scontrino", usata: true },
+  { tabella: "articles", nome: "Articoli (piatti e prodotti)", usata: true },
+  { tabella: "restaurant_halls", nome: "Sale", usata: true },
+  { tabella: "operators", nome: "Operatori", usata: true },
+  { tabella: "foxmenu_time_slots", nome: "Fasce orarie", usata: true },
+  { tabella: "foxmenu_service_types", nome: "Tipi di servizio", usata: true },
+  { tabella: "transaction_causals", nome: "Causali degli scontrini", usata: true },
+  { tabella: "restaurant_tables", nome: "Tavoli del locale", usata: false,
+    desc: "I tavoli di ogni sala, con il loro codice.",
+    perche: "Servirebbe a leggere le vendite per tavolo e per sala (oggi leggiamo solo il numero del tavolo scritto sullo scontrino)." },
+  { tabella: "groups", nome: "Gruppi dei piatti", usata: false,
+    desc: "I nomi dei gruppi e delle categorie con cui sono organizzati gli articoli (antipasti, pizze, birre…).",
+    perche: "Servirebbe a dare un nome ai gruppi degli articoli e a raggruppare le vendite per categoria." },
+  { tabella: "production_centers", nome: "Reparti di produzione", usata: false,
+    desc: "I reparti a cui va la comanda (cucina, forno, bar…).",
+    perche: "Servirebbe a collegare le vendite ai centri di costo (pizzeria, braceria, bar…)." },
+  { tabella: "payments", nome: "Pagamenti", usata: false,
+    desc: "Le forme di pagamento registrate (contanti, carta…).",
+    perche: "Servirebbe a sapere come pagano i clienti e a riconciliare gli incassi." },
 ];
 
 /* Cosa significa ogni colonna che scarichiamo dalle tre tabelle grandi. */
@@ -145,90 +147,153 @@ const DESC = {
   },
 };
 
+/* COSA L'APP USA GIA' (sezione Scontrini e Stats, api/_rotte/vendite.js): non si chiede a nessuno, e' deciso. Per le tabelle piccole (decodifiche) le colonne che
+   vendite.js legge davvero. check_zmenu_scelte.js controlla che ogni nome compaia in vendite.js. */
+const USATE = {
+  transactions: ["id", "trans_num", "split_num", "trans_date", "bookkeeping_date", "total_amount", "guests_num", "till_id", "operator_id",
+    "transaction_causal_id", "foxmenu_time_slot_id", "foxmenu_service_type_id"],
+  trans_articles: ["transaction_id", "hash_code", "article_id", "qty_weight", "price", "vat_percent", "discount", "input_timestamp", "foxmenu_order_time",
+    "foxmenu_call_time", "owner_hash_code"],
+  articles: ["id", "description"],
+  trans_tables: ["transaction_id", "hall_num", "table_num", "opening_time"],
+  restaurant_halls: ["id", "code", "description"],
+  operators: ["id", "description"],
+  foxmenu_time_slots: ["id", "description"],
+  foxmenu_service_types: ["id", "description"],
+  transaction_causals: ["id", "description"],
+};
+
+/* COSA SCARICHIAMO E NON USIAMO, per argomento: UNA scelta per argomento («serve / non serve»), i campi come dettaglio. Solo colonne con una spiegazione
+   dedotta dal nome: le altre non si chiedono. Un argomento puo' toccare piu' tabelle: [tabella, colonna]. */
+const GRUPPI = [
+  { id: "fiscale", nome: "Documento fiscale",
+    desc: "Se lo scontrino è fiscale, una fattura, una nota di credito o un conto non fiscale.",
+    perche: "Servirebbe a separare gli incassi veri dai conti non fiscali e a trovare fatture e note di credito.",
+    voci: [["transactions", "fiscal_receipt"], ["transactions", "fiscal_invoice"], ["transactions", "fiscal_credit_note"], ["transactions", "fiscal_bill"]] },
+  { id: "importi", nome: "Importi, IVA e servizio",
+    desc: "Oltre al totale: IVA dello scontrino, spese aggiunte, importo non stampato; e per ogni riga imponibile, codice IVA, servizio e importo agevolato.",
+    perche: "Servirebbe a dividere imponibile e IVA per aliquota esatta e a sapere quanto servizio si incassa.",
+    voci: [["transactions", "tax_amount"], ["transactions", "total_expenses"], ["transactions", "notprinted_amount"], ["trans_articles", "taxable_amount"],
+      ["trans_articles", "vat_id"], ["trans_articles", "service"], ["trans_articles", "service_percent"], ["trans_articles", "subsidized_amount"]] },
+  { id: "sconti", nome: "Sconti, promozioni e prezzi cambiati",
+    desc: "Sconto da promozione, prezzo di listino, prezzo modificato a mano e il motivo della modifica.",
+    perche: "Servirebbe a vedere quanto si perde in promozioni e a controllare i prezzi cambiati in cassa.",
+    voci: [["trans_articles", "promotion_discount"], ["trans_articles", "reference_price"], ["trans_articles", "pricelevel_unit_price"], ["trans_articles", "price_overridden"],
+      ["trans_articles", "price_modification_causal_id"], ["transactions", "pricelevel_id"]] },
+  { id: "consegna", nome: "Asporto, domicilio e prenotazioni",
+    desc: "Tipo e canale dell'ordine (asporto, domicilio) e prenotazione collegata.",
+    perche: "Servirebbe a separare i ricavi del tavolo da quelli di asporto e delivery e a collegare le prenotazioni.",
+    voci: [["transactions", "foxmenu_tad_typeorder"], ["transactions", "foxmenu_tad_channel"], ["transactions", "foxmenu_booking_id"]] },
+  { id: "chi", nome: "Chi ha servito, chi ha battuto e da quale cassa",
+    desc: "L'operatore che serviva il tavolo e quello di cassa; per ogni riga operatore, cassa, fascia e causale (omaggio, storno…); punto vendita.",
+    perche: "Servirebbe a valutare i camerieri sul servizio al tavolo e a controllare chi fa omaggi e storni.",
+    voci: [["transactions", "table_operator_id"], ["transactions", "foxmenu_cash_operator_id"], ["transactions", "shop_id"], ["transactions", "foxmenu_till_id"],
+      ["trans_articles", "operator_id"], ["trans_articles", "till_id"], ["trans_articles", "foxmenu_till_id"], ["trans_articles", "causal_id"],
+      ["trans_articles", "causal_operator_id"], ["trans_articles", "foxmenu_time_slot_id"]] },
+  { id: "tempi", nome: "Apertura del tavolo e numero di righe",
+    desc: "L'ora in cui il tavolo è stato aperto e quante righe ha lo scontrino.",
+    perche: "Servirebbe a misurare quanto resta un tavolo e a leggere l'affluenza per fascia oraria.",
+    voci: [["transactions", "beginning_timestamp"], ["transactions", "lines_number"]] },
+  { id: "portate", nome: "Portata e menu",
+    desc: "In che portata è stato ordinato il piatto (antipasto, primo…) e a quale menu o combinazione appartiene.",
+    perche: "Servirebbe a leggere l'ordine delle portate e a vendere i menu composti come un solo prodotto.",
+    voci: [["trans_articles", "foxmenu_course_order"], ["trans_articles", "menu_id"], ["trans_articles", "menu_order_num"], ["trans_articles", "foxmenu_combo_id"]] },
+  { id: "aggiunte", nome: "Aggiunte, supplementi e contenitori",
+    desc: "Il collegamento di aggiunte e supplementi al loro piatto (oltre alle varianti, che già leggiamo) e se una voce è cibo, aggiunta o contenitore.",
+    perche: "Servirebbe a sapere quanto rende ogni aggiunta e a non contarla come un piatto nelle classifiche.",
+    voci: [["trans_articles", "addition_article_hash_code"], ["trans_articles", "supplement_article_hash_code"], ["articles", "addition_article_id"],
+      ["articles", "is_addition"], ["articles", "is_supplement"], ["articles", "is_container"], ["articles", "non_food"]] },
+  { id: "categoria", nome: "Categoria, centro di costo e unità di misura",
+    desc: "La categoria e il centro di costo assegnati alla riga dalla cassa, e l'unità in cui si vende (pezzo, peso, litro).",
+    perche: "Servirebbe a incrociare le vendite con i centri di costo e a sommare le quantità vendute in modo corretto.",
+    voci: [["trans_articles", "foxmenu_cost_center_id"], ["trans_articles", "article_category"], ["trans_articles", "uom_id"], ["articles", "measure_unit"],
+      ["articles", "measure_unit_id"], ["articles", "uom_group_id"]] },
+  { id: "gruppi_articolo", nome: "Gruppi e reparto del piatto",
+    desc: "A quali gruppi, categoria, portata e reparto di produzione appartiene ogni piatto o prodotto.",
+    perche: "Servirebbe a raggruppare le vendite per categoria (pizze, birre…) e per reparto, e a collegarle ai centri di costo.",
+    voci: [["articles", "group_a_id"], ["articles", "group_b_id"], ["articles", "group_c_id"], ["articles", "group_d_id"], ["articles", "group_e_id"], ["articles", "group_f_id"],
+      ["articles", "abc_group_id"], ["articles", "production_center_id"], ["articles", "course_id"], ["articles", "article_type"]] },
+  { id: "listino", nome: "Prezzo di listino e IVA del piatto",
+    desc: "Il prezzo di listino dell'articolo e i suoi codici IVA.",
+    perche: "Servirebbe a confrontare il prezzo di listino con quello battuto e a conoscere l'IVA di ogni piatto.",
+    voci: [["articles", "reference_price"], ["articles", "vat1_id"], ["articles", "vat2_id"], ["articles", "vat3_id"], ["articles", "vat4_id"]] },
+  { id: "carta", nome: "Piatti ancora in carta, nome breve e codice",
+    desc: "Se l'articolo è ancora in uso, fra quali date è valido, il suo codice e il nome breve.",
+    perche: "Servirebbe a distinguere i piatti in carta da quelli tolti e a vedere quando sono stati introdotti.",
+    voci: [["articles", "is_valid"], ["articles", "valid_from"], ["articles", "valid_to"], ["articles", "code"], ["articles", "short_description"]] },
+  { id: "tracciabilita", nome: "Conservazione e tracciabilità",
+    desc: "I giorni di conservazione dell'articolo, se è tracciabile e se non si può scontare.",
+    perche: "Servirebbe a collegare i piatti alla tracciabilità (HACCP) e alle scadenze.",
+    voci: [["articles", "conservation_days"], ["articles", "traceable"], ["articles", "no_discount"]] },
+];
+
 /* Stesso criterio del plugin (plugin_zmenu/main.py: SENSIBILE): i valori di queste colonne escono dal PC del locale come «***». */
 const SENSIBILE = /pass|pwd|secret|token|iban|card|carta|cvv|(^|_)pin($|_)|mail|phone|telefon|cellul|mobile|indirizz|address|fiscal|codfisc|surname|cognome/i;
 
 const SEP = "\u0001";
-const MAX_ESEMPIO = 48;
-
-function esempioDi(campione, nome) {
-  if (!Array.isArray(campione)) return null;
-  for (const r of campione) {
-    if (!r || typeof r !== "object" || !(nome in r)) continue;
-    const v = r[nome];
-    if (v === null || v === undefined || v === "") continue;
-    const t = typeof v === "object" ? JSON.stringify(v) : String(v);
-    return t.length > MAX_ESEMPIO ? t.slice(0, MAX_ESEMPIO) + "…" : t;
-  }
-  return null;
-}
 const isoDi = v => (v instanceof Date ? v.toISOString() : v == null ? null : String(v));
+const famiglia = nome => (SENSIBILE.test(nome) ? "dati riservati" : String(nome).split("_")[0].toLowerCase());
+
+/** Le colonne che una tabella scarica (le sa il filtro del server) e quelle che conosciamo (usate o in un argomento). */
+function colonneNote(tabella) {
+  const s = new Set(USATE[tabella] || []);
+  for (const g of GRUPPI) for (const [t, c] of g.voci) if (t === tabella) s.add(c);
+  return s;
+}
 
 /**
- * @param {object} p
- * @param {object[]} p.struttura    righe di zmenu_struttura {tabella, colonne:[{nome,tipo}], righe_n, campione, agg}
- * @param {object[]} p.scelte       righe di zmenu_scelta {tabella, colonna, serve, nota, chi, quando}
- * @param {object}   p.colonneScaricate  zmenu.js COLONNE: {tabella: Set(colonne)}; una tabella assente da qui si scarica per intero
+ * @param {object[]} p.struttura  righe di zmenu_struttura {tabella, colonne:[{nome,tipo}], righe_n}
+ * @param {object[]} p.scelte     righe di zmenu_scelta {tabella, colonna, serve, nota, chi, quando}
  */
-function componi({ struttura, scelte, colonneScaricate, scelte_ok, struttura_ok }) {
+function componi({ struttura, scelte, scelte_ok, struttura_ok }) {
   const mS = new Map((struttura || []).map(r => [r.tabella, r]));
   const mSc = new Map((scelte || []).map(r => [r.tabella + SEP + r.colonna, r]));
   const sceltaDi = (t, c) => {
     const r = mSc.get(t + SEP + c);
     return r ? { serve: r.serve === true ? true : r.serve === false ? false : null, nota: r.nota || "", chi: r.chi || null, quando: isoDi(r.quando) } : null;
   };
-  const filtrate = colonneScaricate || {};
-  const tabelle = [];
+  const nomiT = new Map(TABELLE.map(t => [t.tabella, t.nome]));
 
-  for (const T of TABELLE) {
-    const s = mS.get(T.tabella);
-    const colS = s && Array.isArray(s.colonne) ? s.colonne : [];
-    const tipo = new Map(colS.map(c => [c.nome, c.tipo]));
-    /* una colonna riservata parte gia' mascherata («***»): l'esempio non dice niente, e si dichiara */
-    const riga = (nome, scaricata) => {
-      const riservata = SENSIBILE.test(nome);
-      return { nome, tipo: tipo.get(nome) || null, desc: (DESC[T.tabella] || {})[nome] || "", scaricata,
-        riservata, esempio: s && !riservata ? esempioDi(s.campione, nome) : null, scelta: sceltaDi(T.tabella, nome) };
-    };
-    let colonne;
-    if (filtrate[T.tabella]) {
-      /* tabella filtrata dal server: scarichiamo solo alcune colonne, ordinate come nella descrizione; il resto e' "non scaricato" */
-      const giu = [...filtrate[T.tabella]];
-      const ordine = Object.keys(DESC[T.tabella] || {});
-      giu.sort((a, b) => { const x = ordine.indexOf(a), y = ordine.indexOf(b); return (x < 0 ? 999 : x) - (y < 0 ? 999 : y); });
-      const set = new Set(giu);
-      colonne = giu.map(n => riga(n, true)).concat(colS.filter(c => !set.has(c.nome)).map(c => riga(c.nome, false)));
-    } else {
-      /* tabella intera: scarichiamo tutte le colonne che ha (le conosciamo solo dopo che il plugin ha mandato la struttura) */
-      colonne = colS.map(c => riga(c.nome, true));
-    }
-    tabelle.push({
-      tabella: T.tabella, nome: T.nome, desc: T.desc, quando: T.quando, scaricata: true,
-      righe_n: s && s.righe_n != null ? Number(s.righe_n) : null, n_colonne: colonne.length,
-      in_struttura: !!s, scelta: sceltaDi(T.tabella, ""), colonne,
-    });
+  /* 1. gli argomenti: cio' che scarichiamo e non usiamo */
+  const argomenti = GRUPPI.map(g => ({
+    id: g.id, nome: g.nome, desc: g.desc, perche: g.perche,
+    campi: g.voci.map(([t, c]) => ({ tabella: t, tabella_nome: nomiT.get(t) || t, nome: c, desc: (DESC[t] || {})[c] || "" })),
+    scelta: sceltaDi(ARGOMENTO, g.id),
+  }));
+
+  /* 2. le anagrafiche intere scaricate e non usate */
+  const anagrafiche = TABELLE.filter(t => !t.usata).map(t => {
+    const s = mS.get(t.tabella);
+    return { tabella: t.tabella, nome: t.nome, desc: t.desc, perche: t.perche, righe_n: s && s.righe_n != null ? Number(s.righe_n) : null,
+      in_struttura: !!s, scelta: sceltaDi(t.tabella, "") };
+  });
+
+  /* 3. di ogni tabella che leggiamo, quanto NON conosciamo: solo aggregato (quanti, di che famiglia). Serve a capire se ci perdiamo qualcosa. */
+  const altri = [];
+  for (const t of TABELLE.filter(x => x.usata)) {
+    const s = mS.get(t.tabella);
+    if (!s || !Array.isArray(s.colonne)) continue;
+    const note = colonneNote(t.tabella);
+    const resto = s.colonne.map(c => c.nome).filter(n => !note.has(n));
+    if (!resto.length) continue;
+    const fam = new Map();
+    for (const n of resto) { const f = famiglia(n); fam.set(f, (fam.get(f) || 0) + 1); }
+    const ord = [...fam.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    altri.push({ tabella: t.tabella, nome: t.nome, n: resto.length, totale: s.colonne.length, righe_n: s.righe_n != null ? Number(s.righe_n) : null,
+      famiglie: ord.slice(0, 6).map(([f, n]) => ({ f, n })), altre_famiglie: Math.max(0, ord.length - 6), scelta: sceltaDi(t.tabella, ALTRI) });
   }
 
-  /* le altre tabelle di ZMenu: oggi non le scarichiamo. Si vedono solo nomi e tipi delle colonne (mai un esempio di valore: non le abbiamo
-     mai scelte, e potrebbero contenere dati di clienti), e si puo' dire se una tabella o una colonna serve. */
-  const note = new Set(TABELLE.map(t => t.tabella));
-  for (const s of (struttura || [])) {
-    if (note.has(s.tabella)) continue;
-    const cols = Array.isArray(s.colonne) ? s.colonne : [];
-    tabelle.push({
-      tabella: s.tabella, nome: s.tabella, desc: "", quando: "non scaricata", scaricata: false,
-      righe_n: s.righe_n != null ? Number(s.righe_n) : null, n_colonne: cols.length, in_struttura: true, scelta: sceltaDi(s.tabella, ""),
-      colonne: cols.map(c => ({ nome: c.nome, tipo: c.tipo || null, desc: "", scaricata: false, riservata: SENSIBILE.test(c.nome), esempio: null, scelta: sceltaDi(s.tabella, c.nome) })),
-    });
-  }
-  return { schema_ok: true, scelte_ok: scelte_ok !== false, struttura_ok: struttura_ok !== false, tabelle };
+  const usati = Object.values(USATE).reduce((a, l) => a + l.length, 0);
+  return { schema_ok: true, scelte_ok: scelte_ok !== false, struttura_ok: struttura_ok !== false, usati, argomenti, anagrafiche, altri };
 }
 
-/** Le voci su cui si puo' scegliere: ogni tabella (colonna «») e ogni sua colonna elencata. */
+/** Le voci su cui si puo' scegliere: (tabella, colonna) come li salva `zmenu_scelta`. */
 function vociValide(stato) {
   const s = new Set();
-  for (const t of stato.tabelle) { s.add(t.tabella + SEP); for (const c of t.colonne) s.add(t.tabella + SEP + c.nome); }
+  for (const a of stato.argomenti) s.add(ARGOMENTO + SEP + a.id);
+  for (const a of stato.anagrafiche) s.add(a.tabella + SEP);
+  for (const a of stato.altri) s.add(a.tabella + SEP + ALTRI);
   return s;
 }
 
-module.exports = { TABELLE, DESC, SENSIBILE, SEP, componi, vociValide };
+module.exports = { TABELLE, DESC, USATE, GRUPPI, SENSIBILE, SEP, ARGOMENTO, ALTRI, componi, vociValide };
