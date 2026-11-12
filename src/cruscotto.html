@@ -1361,14 +1361,17 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-in2{display:inline-flex;gap:4px;align-items:center;min-width:0}
 .fc-in2 input{width:72px;min-width:0;text-align:right}
 #fc-resa{width:60px}
-.fc-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.5fr);gap:14px;margin-top:14px}
+.fc-kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) repeat(2,minmax(0,1fr)) minmax(0,1.5fr);gap:14px;margin-top:14px}
+@media(max-width:1500px) and (min-width:1081px){.fc-kpi{grid-template-columns:repeat(4,minmax(0,1fr))}.fc-k-fc{grid-column:1/-1;order:-1}}
 .fc-k .lab{color:var(--tx3);font-size:13px;text-transform:uppercase;letter-spacing:.6px}
 .fc-k .v{font-size:26.5px;font-weight:650;letter-spacing:-.5px;margin:6px 0 2px;font-variant-numeric:tabular-nums}
 .fc-k .s{font-size:13.5px;color:var(--tx3)}
 .fc-k{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-content:start}
 .fc-k>*{grid-column:1/-1}
-.fc-k>.lab{grid-column:1;grid-row:1}
-.fc-ini{grid-column:2!important;grid-row:1;align-self:start;font-size:12.5px;color:var(--tx3);text-align:right;line-height:1.25;white-space:nowrap}
+.fc-k>.lab{grid-column:1;grid-row:1;min-width:0;line-height:1.25}
+/* LA «PARTENZA» STA SEMPRE IN ALTO A DESTRA del riquadro (Walter, 12/11). L'etichetta e la partenza dividono la prima riga: se non ci stanno
+   insieme la partenza resta a destra e l'etichetta va a capo, mai una sopra l'altra. */
+.fc-ini{grid-column:2!important;grid-row:1;align-self:start;justify-self:end;font-size:12.5px;color:var(--tx3);text-align:right;line-height:1.25;white-space:nowrap}
 .fc-ini b{color:var(--tx2);font-weight:650;font-variant-numeric:tabular-nums}
 .fc-ini:empty{display:none}
 /* ---- Dati ZMenu: l'elenco da spuntare. Tre stati con colore E parola (mai solo il colore): Serve = verde, Non serve = rosso spento, Da decidere = neutro. */
@@ -1443,6 +1446,45 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
   #s-zmenu .zm-conta,#s-zmenu .zm-barra{grid-column:1;grid-row:auto;text-align:left}
   #s-zmenu .zm-fisso{position:static}
 }
+/* Crea ▸ Distinta | Gruppo (12/11) */
+.fc-crea{position:relative;display:inline-block}
+.fc-crea>summary{list-style:none;cursor:pointer;display:inline-block;user-select:none}
+.fc-crea>summary::-webkit-details-marker{display:none}
+.fc-crea[open]>summary{border-color:var(--acc)}
+/* il menu aperto sta SOPRA le intestazioni della tabella: la barra ferma (z-index 9) le sovrastava solo da chiuso */
+.fc-fisso:has(.fc-crea[open]){z-index:60}
+:root[data-tema="chiaro"] .fc-crea-m{background:#fff}
+.fc-crea-m{position:absolute;left:0;top:calc(100% + 6px);z-index:30;min-width:280px;background:#111827;border:1px solid var(--line);border-radius:10px;padding:6px;
+  box-shadow:0 12px 28px -8px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:2px}
+.fc-crea-m button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:none;border:0;border-radius:7px;padding:9px 11px;font:inherit;color:var(--tx);cursor:pointer}
+.fc-crea-m button:hover,.fc-crea-m button:focus-visible{background:var(--hov,var(--panel2));outline:none}
+.fc-crea-m button b{font-size:15px}
+.fc-crea-m button span{font-size:13px;color:var(--tx3)}
+/* flag «lista», benchmark del gruppo, media dei gruppi spuntati (12/11) */
+.fc-lista-c{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:13px;color:var(--tx3);cursor:pointer;padding:2px 8px 2px 4px;border:1px solid var(--line);border-radius:7px;margin-right:8px}
+.fc-lista-c input{accent-color:var(--acc);width:16px;height:16px;margin:0;cursor:pointer}
+.fc-lista-c:hover{border-color:var(--acc);color:var(--tx)}
+.fc-tab tr.fc-grp .fc-grp-r{justify-content:flex-start;flex-wrap:wrap}
+.fc-tab tr.fc-grp .fc-grp-az{margin-left:auto}
+.fc-bg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:4px 10px 0 38px;font-size:13.5px}
+.fc-bg input{width:92px;font:inherit;font-size:14px;text-align:right;padding:4px 8px;border-radius:7px;border:1px solid var(--line);background:var(--sa-bg);color:var(--tx)}
+.fc-bg-on{padding-top:8px}
+.fc-ml{margin:0 0 12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;border-color:var(--acc)}
+.fc-ml .lab{color:var(--tx3);font-size:13px;text-transform:uppercase;letter-spacing:.6px;flex:1 1 100%}
+.fc-ml-v{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums}
+.fc-ml .fc-sub{flex:1 1 240px;display:block}
+.fc-gn{margin:0 0 12px}
+.fc-sc-t{font-size:11.5px;margin-top:2px}
+/* l'andamento e' un riquadro chiuso (12/11) */
+.fc-st-box>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.fc-st-box>summary::-webkit-details-marker{display:none}
+.fc-st-box>summary h3{margin:0;display:inline-flex;align-items:baseline;gap:8px}
+.fc-st-box>summary h3::before{content:"";width:7px;height:7px;border-right:2px solid var(--acc);border-bottom:2px solid var(--acc);transform:rotate(-45deg);transition:transform .15s;align-self:center}
+.fc-st-box[open]>summary h3::before{transform:rotate(45deg)}
+.fc-st-box[open]>summary{margin-bottom:8px}
+.fc-st-sum{font-size:13px}
+.fc-st-box[open] .fc-st-sum{display:none}
+@media(max-width:640px){.fc-crea-m{min-width:min(280px,calc(100vw - 48px))}.fc-bg{padding-left:0}}
 .fc-media{margin-top:4px}
 .fc-media b{color:var(--tx2);font-variant-numeric:tabular-nums}
 .fc-media:empty{display:none}

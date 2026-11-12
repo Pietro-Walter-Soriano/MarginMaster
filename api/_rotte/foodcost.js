@@ -14,6 +14,10 @@
  *        (D-123): un numero fra 0 e 100 con due decimali, o null per toglierlo. Il GET lo porta in
  *        `benchmark` ({ fc, modificato, modificato_da } o null) e dice in `benchmark_pronto` se la sua
  *        tabella c'e'.
+ * POST   body { azione: "benchmark", fc, gruppo? }  col campo `gruppo` (la CHIAVE del gruppo, 12/11) il benchmark vale per quel gruppo soltanto; senza, per tutto il menu.
+ *        Il GET porta `benchmark_gruppi`: { chiave: { fc, modificato, modificato_da } } per i gruppi che ne hanno uno.
+ * POST   body { azione: "gruppo-nuovo", nome }  → { ok, gruppi }   crea un gruppo VUOTO (12/11): tabella `foodcost_gruppo`. Il GET porta `gruppi_vuoti`
+ *        ([{chiave, nome}]) e `gruppi_pronto` (la tabella c'e'). Una distinta che nomina il gruppo lo riempie e il gruppo smette di essere "vuoto".
  * POST   body { azione: "archivia", id, archivia: true|false }  → { ok, distinta }   disattiva una distinta
  *        (la mette in archivio: resta, non conta nei confronti) o la riattiva (D-125). Il GET porta
  *        `archiviata`/`archiviata_da` su ogni distinta e `archivio_pronto` (la colonna c'e').
@@ -79,6 +83,8 @@ async function haArchivio(db) {
 const colonne = arch => COL + (arch ? ", archiviata, archiviata_da" : "");
 /* 42P01 = tabella inesistente: lo schema nuovo non e' ancora stato applicato dal Pi (D-063). */
 const SENZA_TABELLA = e => e && e.code === "42P01";
+/* La tabella dei gruppi vuoti c'e'? In Postgres una SELECT su una tabella inesistente ABORTA la transazione (un catch dopo non basta): si chiede prima. */
+const haTabella = async (db, nome) => !!(await db.query("SELECT to_regclass($1) IS NOT NULL AS ok", [nome])).rows[0].ok;
 const MSG_SCHEMA = "le distinte non si salvano ancora: manca la tabella nel database "
   + "(va creata dal Pi con sync.js --schema). Il calcolo funziona lo stesso.";
 /* La chiave del gruppo: senza l'emoji davanti, spazi ripuliti, minuscolo. Identica a quella del client. */
@@ -240,6 +246,21 @@ module.exports = async function foodcost(req, res) {
       if (!SENZA_TABELLA(e)) console.error("foodcost GET benchmark:", e && e.message);
       fuori.benchmark_pronto = false;
     }
+    /* i benchmark dei singoli gruppi (12/11): stessa tabella, `gruppo` = la chiave del gruppo */
+    fuori.benchmark_gruppi = {};
+    try {
+      const bg = await p.query("SELECT gruppo, fc, modificato, modificato_da FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo <> ''", [tenant]);
+      for (const x of bg.rows) fuori.benchmark_gruppi[x.gruppo] = { fc: Number(x.fc), modificato: x.modificato, modificato_da: x.modificato_da };
+    } catch (e) { if (!SENZA_TABELLA(e)) console.error("foodcost GET benchmark gruppi:", e && e.message); }
+    /* i gruppi creati senza distinte (12/11) */
+    fuori.gruppi_vuoti = []; fuori.gruppi_pronto = true;
+    try {
+      const gv = await p.query("SELECT chiave, nome FROM foodcost_gruppo WHERE tenant_id=$1 ORDER BY chiave", [tenant]);
+      fuori.gruppi_vuoti = gv.rows.map(x => ({ chiave: x.chiave, nome: x.nome }));
+    } catch (e) {
+      if (!SENZA_TABELLA(e)) console.error("foodcost GET gruppi:", e && e.message);
+      fuori.gruppi_pronto = false;
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify(fuori));
@@ -255,6 +276,15 @@ module.exports = async function foodcost(req, res) {
         const G = await delGruppo(cli, tenant, g, true, arch);
         /* le distinte in archivio del gruppo restano (D-125): sono state messe da parte per tenerle */
         G.dentro = G.dentro.filter(x => !x.archiviata);
+        /* un gruppo vuoto (12/11) si elimina da solo, col suo benchmark */
+        const tabG = await haTabella(cli, "foodcost_gruppo");
+        const vuoto = tabG && (await cli.query("SELECT 1 FROM foodcost_gruppo WHERE tenant_id=$1 AND chiave=$2 FOR UPDATE", [tenant, G.k])).rowCount > 0;
+        if (!G.dentro.length && vuoto) {
+          await cli.query("DELETE FROM foodcost_gruppo WHERE tenant_id=$1 AND chiave=$2", [tenant, G.k]);
+          await cli.query("DELETE FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=$2", [tenant, G.k]);
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "foodcost_gruppo", chiave: "gruppo:" + G.k, etichetta: "Gruppo " + (g || "senza nome") + " (vuoto)", campi: null });
+          return;
+        }
         if (!G.dentro.length) throw new DB.Rifiuto(404, "nel gruppo non c'è nessuna distinta attiva: forse è già stato tolto");
         /* una distinta del gruppo usata come ingrediente da una FUORI dal gruppo: cancellarla lascerebbe
            quella con un buco nel costo. Dentro il gruppo no: se ne vanno insieme. */
@@ -266,6 +296,9 @@ module.exports = async function foodcost(req, res) {
         for (const x of G.dentro)
           await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "distinta", chiave: "distinta:" + x.id,
             etichetta: x.nome + " (gruppo " + (pulisciGruppo(x.sezione) || "senza gruppo") + ")", campi: null });
+        /* il gruppo non c'e' piu': via anche il suo benchmark e l'eventuale riga di gruppo vuoto */
+        if (tabG) await cli.query("DELETE FROM foodcost_gruppo WHERE tenant_id=$1 AND chiave=$2", [tenant, G.k]);
+        if (G.k) await cli.query("DELETE FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=$2", [tenant, G.k]);
         n = G.dentro.length;
       });
     } catch (e) {
@@ -327,7 +360,26 @@ module.exports = async function foodcost(req, res) {
     try {
       righe = await DB.transazione(p, async (cli) => {
         const G = await delGruppo(cli, tenant, da, true, arch);
+        /* un gruppo vuoto (12/11) si rinomina nella sua tabella; i benchmark per gruppo seguono il nome nuovo */
+        const tabG = await haTabella(cli, "foodcost_gruppo");
+        const vuoto = tabG ? (await cli.query("SELECT chiave FROM foodcost_gruppo WHERE tenant_id=$1 AND chiave=$2 FOR UPDATE", [tenant, G.k])).rows[0] || null : null;
+        if (!G.dentro.length && vuoto) {
+          const k1 = chiaveGruppo(a);
+          if (k1 !== G.k) {
+            if ((await cli.query("SELECT 1 FROM foodcost_gruppo WHERE tenant_id=$1 AND chiave=$2", [tenant, k1])).rowCount) throw new DB.Rifiuto(409, "c'e' gia' un gruppo con quel nome");
+            if ((await delGruppo(cli, tenant, a, false, arch)).dentro.length) throw new DB.Rifiuto(409, "c'e' gia' un gruppo con quel nome");
+          }
+          await cli.query("UPDATE foodcost_gruppo SET chiave=$3, nome=$4 WHERE tenant_id=$1 AND chiave=$2", [tenant, G.k, k1, a]);
+          await cli.query("UPDATE foodcost_benchmark SET gruppo=$3 WHERE tenant_id=$1 AND gruppo=$2 AND NOT EXISTS (SELECT 1 FROM foodcost_benchmark z WHERE z.tenant_id=$1 AND z.gruppo=$3)", [tenant, G.k, k1]);
+          await AUD.scrivi(cli, tenant, acc.sess, { azione: "modifica", entita: "foodcost_gruppo", chiave: "gruppo:" + k1, etichetta: "Gruppo " + a, campi: AUD.delta({ nome: da }, { nome: a }) });
+          return [];
+        }
         if (!G.dentro.length) throw new DB.Rifiuto(404, "nel gruppo non c'è nessuna distinta: forse è stato cambiato da un altro dispositivo");
+        const k1 = chiaveGruppo(a);
+        if (k1 !== G.k) {
+          /* il benchmark del gruppo segue il nome nuovo (se il gruppo nuovo non ne ha gia' uno) */
+          await cli.query("UPDATE foodcost_benchmark SET gruppo=$3 WHERE tenant_id=$1 AND gruppo=$2 AND NOT EXISTS (SELECT 1 FROM foodcost_benchmark z WHERE z.tenant_id=$1 AND z.gruppo=$3)", [tenant, G.k, k1]);
+        }
         const cambia = G.dentro.filter(x => pulisciGruppo(x.sezione) !== a);
         if (!cambia.length) return [];
         const r = await cli.query(
@@ -349,6 +401,35 @@ module.exports = async function foodcost(req, res) {
     }
     res.statusCode = 200;
     return res.end(JSON.stringify({ ok: true, distinte: righe.map(distOut) }));
+  }
+
+  /* ---- POST gruppo-nuovo: un gruppo vuoto, da riempire (12/11) ---- */
+  if (corpo.azione === "gruppo-nuovo") {
+    const nome = typeof corpo.nome === "string" ? pulisciGruppo(corpo.nome) : null;
+    const e = testo(nome, "nome del gruppo", MAX_GRUPPO, true);
+    if (e) return male(400, e);
+    const chiave = chiaveGruppo(nome);
+    if (!chiave) return male(400, "il gruppo ha bisogno di un nome, non solo dell'emoji");
+    let gruppi;
+    try {
+      gruppi = await DB.transazione(p, async (cli) => {
+        /* esiste gia' (come gruppo vuoto o perche' una distinta lo nomina): non se ne apre un gemello */
+        const gia = await cli.query("SELECT 1 FROM foodcost_gruppo WHERE tenant_id=$1 AND chiave=$2", [tenant, chiave]);
+        if (gia.rowCount) throw new DB.Rifiuto(409, "il gruppo «" + nome + "» c'e' gia'");
+        const dd = await delGruppo(cli, tenant, nome, false, arch);
+        if (dd.dentro.length) throw new DB.Rifiuto(409, "il gruppo «" + nome + "» c'e' gia', con " + dd.dentro.length + (dd.dentro.length === 1 ? " distinta" : " distinte"));
+        await cli.query("INSERT INTO foodcost_gruppo (tenant_id, chiave, nome, creato_da) VALUES ($1,$2,$3,$4)", [tenant, chiave, nome, acc.sess.utente]);
+        await AUD.scrivi(cli, tenant, acc.sess, { azione: "crea", entita: "foodcost_gruppo", chiave: "gruppo:" + chiave, etichetta: "Gruppo " + nome, campi: null });
+        return (await cli.query("SELECT chiave, nome FROM foodcost_gruppo WHERE tenant_id=$1 ORDER BY chiave", [tenant])).rows;
+      });
+    } catch (err) {
+      if (err instanceof DB.Rifiuto) return male(err.codice, err.message);
+      if (SENZA_TABELLA(err)) return male(503, "i gruppi vuoti non si salvano ancora: manca la tabella nel database (va creata dal Pi con sync.js --schema)");
+      console.error("foodcost POST gruppo-nuovo:", err && err.message);
+      return male(502, "non salvato: il gruppo non è stato creato");
+    }
+    res.statusCode = 200;
+    return res.end(JSON.stringify({ ok: true, gruppi_vuoti: gruppi.map(x => ({ chiave: x.chiave, nome: x.nome })) }));
   }
 
   /* ---- POST scarti-da-distinte: il recupero degli scarti gia' scritti (09/11) ---- */
@@ -425,6 +506,9 @@ module.exports = async function foodcost(req, res) {
 
   /* ---- POST benchmark: il food cost di riferimento, scelto a mano (D-123) ---- */
   if (corpo.azione === "benchmark") {
+    /* `gruppo` = la chiave di un gruppo (nome senza emoji, minuscolo): senza, il benchmark e' quello di tutto il menu ('') */
+    const gk = corpo.gruppo == null || corpo.gruppo === "" ? "" : typeof corpo.gruppo === "string" ? chiaveGruppo(corpo.gruppo) : null;
+    if (gk === null || gk.length > MAX_GRUPPO || CTRL.test(gk)) return male(400, "gruppo non valido");
     const v = corpo.fc;
     if (v !== null && !(typeof v === "number" && isFinite(v) && v > 0 && v <= 100))
       return male(400, "il benchmark è un food cost fra 0 e 100%, o vuoto per toglierlo");
@@ -432,20 +516,20 @@ module.exports = async function foodcost(req, res) {
     let b = null;
     try {
       b = await DB.transazione(p, async (cli) => {
-        const cur = await cli.query("SELECT fc FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo='' FOR UPDATE", [tenant]);
+        const cur = await cli.query("SELECT fc FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=$2 FOR UPDATE", [tenant, gk]);
         const prima = cur.rowCount ? Number(cur.rows[0].fc) : null;
         if (prima === fc) {
           if (fc === null) return null;
-          return (await cli.query("SELECT fc, modificato, modificato_da FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=''", [tenant])).rows[0];
+          return (await cli.query("SELECT fc, modificato, modificato_da FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=$2", [tenant, gk])).rows[0];
         }
         let x = null;
-        if (fc === null) await cli.query("DELETE FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=''", [tenant]);
+        if (fc === null) await cli.query("DELETE FROM foodcost_benchmark WHERE tenant_id=$1 AND gruppo=$2", [tenant, gk]);
         else x = (await cli.query(
-          `INSERT INTO foodcost_benchmark (tenant_id, gruppo, fc, modificato_da) VALUES ($1, '', $2, $3)
+          `INSERT INTO foodcost_benchmark (tenant_id, gruppo, fc, modificato_da) VALUES ($1, $4, $2, $3)
            ON CONFLICT (tenant_id, gruppo) DO UPDATE SET fc=EXCLUDED.fc, modificato=clock_timestamp(), modificato_da=EXCLUDED.modificato_da
-           RETURNING fc, modificato, modificato_da`, [tenant, fc, acc.sess.utente])).rows[0];
+           RETURNING fc, modificato, modificato_da`, [tenant, fc, acc.sess.utente, gk])).rows[0];
         await AUD.scrivi(cli, tenant, acc.sess, { azione: prima === null ? "crea" : fc === null ? "cancella" : "modifica",
-          entita: "foodcost_benchmark", chiave: "benchmark:menu", etichetta: "Benchmark del food cost",
+          entita: "foodcost_benchmark", chiave: gk ? "benchmark:" + gk : "benchmark:menu", etichetta: gk ? "Benchmark del food cost · gruppo " + gk : "Benchmark del food cost",
           campi: AUD.delta({ benchmark: prima }, { benchmark: fc }) });
         return x;
       });

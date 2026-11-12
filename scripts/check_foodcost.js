@@ -360,6 +360,56 @@ async function provaApi(DB) {
   r = await chiama("POST", "/api/foodcost", "{\"azione\":\"salva\",\"nome\":\"" + "x".repeat(300000) + "\"}");
   ok(r.status === 400, "corpo oltre 256 KB: 400");
 
+  /* ---- 12/11 · gruppi vuoti e benchmark per gruppo ---- */
+  const auG = async () => (await pg.query("SELECT azione, entita, chiave, etichetta FROM audit WHERE entita IN ('foodcost_gruppo','foodcost_benchmark') ORDER BY id")).rows;
+  await errore({ azione: "gruppo-nuovo", nome: "" }, 400, "gruppo nuovo senza nome");
+  await errore({ azione: "gruppo-nuovo", nome: "🍕" }, 400, "gruppo nuovo con la sola emoji");
+  await errore({ azione: "gruppo-nuovo", nome: "x".repeat(121) }, 400, "gruppo nuovo con un nome oltre 120 caratteri");
+  r = await chiama("POST", "/api/foodcost", { azione: "gruppo-nuovo", nome: "  🥗   Antipasti " });
+  ok(r.status === 200 && r.json.gruppi_vuoti.length === 1 && r.json.gruppi_vuoti[0].chiave === "antipasti" && r.json.gruppi_vuoti[0].nome === "🥗 Antipasti",
+    "gruppo nuovo: creato vuoto, chiave senza emoji e minuscola, nome ripulito (" + JSON.stringify(r.json.gruppi_vuoti) + ")");
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.gruppi_pronto === true && r.json.gruppi_vuoti.some(g => g.chiave === "antipasti"), "...il GET lo riporta fra i gruppi vuoti");
+  await errore({ azione: "gruppo-nuovo", nome: "antipasti" }, 409, "lo stesso gruppo due volte (anche senza emoji e in minuscolo)");
+  const aug = await auG();
+  ok(aug.length >= 1 && aug.some(x => x.azione === "crea" && x.entita === "foodcost_gruppo" && /Antipasti/.test(x.etichetta)), "...e lascia la sua riga nel registro (" + aug.map(x => x.azione + ":" + x.entita).join(", ") + ")");
+  ok((await pg.query("SELECT count(*)::int AS c FROM pg_trigger WHERE tgname='zz_mdz_istantanea' AND tgrelid='foodcost_gruppo'::regclass")).rows[0].c === 1, "foodcost_gruppo ha il trigger del ripristino");
+  /* una distinta che nomina il gruppo: errore se il gruppo c'e' gia' con distinte */
+  r = await chiama("POST", "/api/foodcost", S({ nome: "Bruschetta", sezione: "🥗 Antipasti", prezzo: 5 }));
+  ok(r.status === 200, "una distinta nel gruppo vuoto: salvata");
+  await errore({ azione: "gruppo-nuovo", nome: "Antipasti" }, 409, "un gruppo che ha gia' una distinta");
+  /* benchmark per gruppo */
+  await errore({ azione: "benchmark", gruppo: 5, fc: 30 }, 400, "benchmark con un gruppo che non e' un testo");
+  r = await chiama("POST", "/api/foodcost", { azione: "benchmark", gruppo: "🥗 Antipasti", fc: 24.5 });
+  ok(r.status === 200 && r.json.benchmark.fc === 24.5, "benchmark del gruppo: 24,50 (chiave dal nome con l'emoji)");
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.benchmark_gruppi.antipasti && r.json.benchmark_gruppi.antipasti.fc === 24.5 && r.json.benchmark === null, "...il GET lo porta per gruppo, e il benchmark del menu resta vuoto");
+  await chiama("POST", "/api/foodcost", { azione: "benchmark", fc: 28 });
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.benchmark.fc === 28 && r.json.benchmark_gruppi.antipasti.fc === 24.5, "...il benchmark del menu e quello del gruppo convivono");
+  const augb = await auG();
+  ok(augb.some(a => a.entita === "foodcost_benchmark" && a.chiave === "benchmark:antipasti") && augb.some(a => a.chiave === "benchmark:menu"), "...ognuno con la sua riga di registro");
+  /* rinomina: il benchmark segue il nome */
+  r = await chiama("POST", "/api/foodcost", { azione: "gruppo", da: "antipasti", a: "🥗 Antipasti caldi" });
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.benchmark_gruppi["antipasti caldi"] && r.json.benchmark_gruppi["antipasti caldi"].fc === 24.5 && !r.json.benchmark_gruppi.antipasti, "rinominando il gruppo il suo benchmark lo segue");
+  await chiama("POST", "/api/foodcost", { azione: "benchmark", gruppo: "antipasti caldi", fc: null });
+  r = await chiama("GET", "/api/foodcost");
+  ok(!r.json.benchmark_gruppi["antipasti caldi"], "benchmark del gruppo tolto con fc null");
+  /* un gruppo vuoto si rinomina e si elimina */
+  await chiama("POST", "/api/foodcost", { azione: "gruppo-nuovo", nome: "Dolci" });
+  r = await chiama("POST", "/api/foodcost", { azione: "gruppo", da: "dolci", a: "🍰 Dolci" });
+  r = await chiama("GET", "/api/foodcost");
+  ok(r.json.gruppi_vuoti.some(g => g.chiave === "dolci" && g.nome === "🍰 Dolci"), "un gruppo vuoto si rinomina (con l'emoji)");
+  await errore({ azione: "gruppo", da: "dolci", a: "Antipasti caldi" }, 409, "...ma non nel nome di un gruppo che c'e' gia'");
+  r = await chiama("DELETE", "/api/foodcost?gruppo=" + encodeURIComponent("🍰 Dolci"));
+  ok(r.status === 200 && r.json.cancellate === 0, "un gruppo vuoto si elimina (0 distinte)");
+  r = await chiama("GET", "/api/foodcost");
+  ok(!r.json.gruppi_vuoti.some(g => g.chiave === "dolci"), "...e sparisce");
+  ok((await chiama("DELETE", "/api/foodcost?gruppo=Inesistente")).status === 404, "un gruppo che non c'e' da nessuna parte: 404");
+  await chiama("DELETE", "/api/foodcost?gruppo=" + encodeURIComponent("🥗 Antipasti caldi"));
+  await pg.exec("DELETE FROM foodcost_benchmark; DELETE FROM foodcost_gruppo;");
+
   /* tabella assente: il Pi non ha ancora applicato lo schema */
   await pg.exec("DROP TABLE distinta");
   r = await chiama("GET", "/api/foodcost");
@@ -471,7 +521,10 @@ async function provaVista(DB) {
   const X = await carico(apriDom(DB));
   const { w, RETE } = X, D = w.document, M = w.MEDUZA, F = w.VIEWS._foodcost;
   const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
-  const $ = s => D.querySelector(s), $$ = s => [...D.querySelectorAll(s)];
+  const $ = s => D.querySelector(s);
+  /* 12/11 · i gruppi del Food cost partono CHIUSI: chi cerca le righe delle distinte (tr.fc-apri) apre prima, con un clic, i gruppi chiusi */
+  const apriGruppi = () => { for (let i = 0; i < 20; i++) { const c = D.querySelector("#fc-lista tr.fc-grp.fc-chiuso [data-fc='gruppo-apri']"); if (!c) break; c.click(); } };
+  const $$ = s => { if (/tr.fc-apri/.test(s)) apriGruppi(); return [...D.querySelectorAll(s)]; };
   const scrivi = (el, v) => { el.value = v; el.dispatchEvent(new w.Event("input", { bubbles: true })); };
   const cambia = (el, v) => { if (v != null) el.value = v; el.dispatchEvent(new w.Event("change", { bubbles: true })); };
   const tasto = (el, k) => el.dispatchEvent(new w.KeyboardEvent("keydown", { key: k, bubbles: true }));
@@ -768,6 +821,13 @@ async function provaVista(DB) {
   ok(kc && kc.c0.unita > 0 && kc.c1.unita > 0 && vicino(kc.dE, kc.c1.unita - kc.c0.unita, 1e-12) && vicino(kc.dP, kc.dE / kc.c0.unita * 100, 1e-9),
     "il confronto fra inizio e fine periodo: aumento in € e in % sul costo di inizio");
   await attendi(250);
+  /* 12/11 · il grafico dell'andamento NON si vede subito: il riquadro e' chiuso, con titolo e riassunto; si disegna quando lo si apre */
+  const boxSt = $("#fc-st-box");
+  ok(!!boxSt && !boxSt.open && /Andamento dalla creazione/.test(txt(boxSt.querySelector("summary"))) && /clic per vedere il grafico/.test(txt(boxSt.querySelector("summary"))) && !$("#fc-g1 svg"),
+    "12/11 · l'andamento parte CHIUSO (si legge il titolo e «clic per vedere il grafico»), il grafico non e' ancora disegnato");
+  boxSt.open = true; boxSt.dispatchEvent(new w.Event("toggle"));
+  await attendi(30);
+  ok(!!$("#fc-g1 svg.fc-svg"), "12/11 · aprendo il riquadro il grafico si disegna");
   const GR = "#fc-g1 svg.fc-svg";
   ok(!!$(GR) && /Andamento dalla creazione/.test(txt($("#fc-storico"))) && /Food cost %/.test(txt($("#fc-storico .fc-st-t"))),
     "nella distinta: «Andamento nel periodo» col grafico del food cost (SVG, non piu' un'immagine)");
@@ -831,6 +891,11 @@ async function provaVista(DB) {
     "periodo «" + conRincari + "»: la tabella dei rincari mostra distinta, aumento in % ed €, food cost prima → ora e chi l'ha spinto");
   else ok(true, "(nei dati sintetici nessun periodo del selettore ha una distinta piu' cara: la tabella non si disegna)");
   $("#per button[data-k='365']").click(); await attendi(20);
+  /* 12/11 · di default TUTTI i gruppi partono chiusi: si vedono solo le intestazioni (nessuna distinta), e la colonna si chiama «Categoria» */
+  ok(D.querySelectorAll("#fc-lista tr.fc-grp").length >= 1 && D.querySelectorAll("#fc-lista tr.fc-apri").length === 0 && [...D.querySelectorAll("#fc-lista tr.fc-grp")].every(t => t.classList.contains("fc-chiuso")),
+    "12/11 · all'apertura tutti i gruppi sono chiusi: solo le intestazioni, nessuna distinta in vista");
+  ok(/^Categoria/.test(txt($("#fc-lista thead th"))), "12/11 · la prima colonna si chiama «Categoria» (non piu' «Distinta»)");
+  $("#fc-lista tr.fc-grp [data-fc='gruppo-apri']").click();
   const riga = $$("#fc-lista tr.fc-apri")[0];
   ok(riga && /Pizza margherita/.test(txt(riga)) && txt(riga).indexOf(M.pct(F.calcola(F.stato().srv.lista[0]).fc, 2)) >= 0,
     "nell'elenco: la distinta col suo food cost");
@@ -904,7 +969,7 @@ async function provaVista(DB) {
 
   /* ---- ordinamento per ogni colonna ---- */
   const ordine = () => $$("#fc-lista tr.fc-apri").map(t => txt(t.querySelector("td b")));
-  for (const [k, lab] of [["nome", "Distinta"], ["costo", "Costo ricetta"], ["prezzo", "Prezzo vendita"], ["molt", "Moltiplicatore"], ["fc", "Food cost %"]]) {
+  for (const [k, lab] of [["nome", "Categoria"], ["costo", "Costo ricetta"], ["prezzo", "Prezzo vendita"], ["molt", "Moltiplicatore"], ["fc", "Food cost %"]]) {
     const b = $("[data-fc='ordina'][data-k='" + k + "']");
     ok(b && txt(b).indexOf(lab) === 0, "«" + lab + "» si ordina col clic");
   }
@@ -915,7 +980,7 @@ async function provaVista(DB) {
   await attendi(30);
   $("[data-fc='ordina'][data-k='nome']").click();
   ok(ordine().join("|") === "MARGHERITA|Pizza margherita" && $("th[aria-sort]") && $("th[aria-sort]").getAttribute("aria-sort") === "ascending",
-    "Distinta: A→Z al primo clic");
+    "Categoria: A→Z al primo clic");
   $("[data-fc='ordina'][data-k='nome']").click();
   ok(ordine().join("|") === "Pizza margherita|MARGHERITA" && $("th[aria-sort]").getAttribute("aria-sort") === "descending", "...Z→A al secondo");
   $("[data-fc='ordina'][data-k='costo']").click();
@@ -1052,13 +1117,29 @@ async function provaVista(DB) {
   $("[data-fc='sposta-annulla']").click();
   ok(!$("#fc-sp-g"), "«Annulla» chiude il form senza toccare niente");
   scrivi($("#fc-q"), "");
-  const grPizze = () => $$("#fc-lista tr.fc-grp").find(t => /Pizze/.test(txt(t)));
-  grPizze().querySelector("[data-fc='gruppo-apri']").click();
-  ok(grPizze().classList.contains("fc-chiuso") && grPizze().querySelector("[aria-expanded='false']") && nomi().join("|") === "Insalata di mare"
-    && JSON.parse(w.localStorage.getItem("meduza.foodcost.chiusi")).indexOf("pizze") >= 0, "il gruppo si chiude: resta l'intestazione, e lo ricorda il browser");
+  const grPizze = () => [...D.querySelectorAll("#fc-lista tr.fc-grp")].find(t => /Pizze/.test(txt(t)));
+  const grIns = () => [...D.querySelectorAll("#fc-lista tr.fc-grp")].find(t => /Insalate/.test(txt(t)));
+  const righeDi = () => [...D.querySelectorAll("#fc-lista tr.fc-apri")].map(t => txt(t.querySelector("td b")));
+  /* 12/11 · tutti i gruppi PARTONO chiusi; aprirne uno NON chiude gli altri; ricaricando la sezione tornano tutti chiusi (non si ricordano) */
+  scrivi($("#fc-q"), "");
+  F.stato().aperti.clear();                 // lo spostamento qui sopra aveva aperto il gruppo di arrivo (voluto: si vede dov'e' finita); riparto da zero
   w.MEDUZA_RENDER();
   await attendi(30);
-  ok(grPizze().classList.contains("fc-chiuso"), "...e resta chiuso tornando nella sezione");
+  ok(grPizze().classList.contains("fc-chiuso") && grIns().classList.contains("fc-chiuso") && righeDi().length === 0,
+    "12/11 · tornando nella sezione i gruppi sono tutti chiusi");
+  grPizze().querySelector("[data-fc='gruppo-apri']").click();
+  ok(!grPizze().classList.contains("fc-chiuso") && grPizze().querySelector("[aria-expanded='true']") && grIns().classList.contains("fc-chiuso") && righeDi().length === 3,
+    "12/11 · si apre «Pizze»: le sue 3 distinte si vedono, «Insalate» resta com'era (righe: " + righeDi().join("|") + ")");
+  grIns().querySelector("[data-fc='gruppo-apri']").click();
+  ok(!grPizze().classList.contains("fc-chiuso") && !grIns().classList.contains("fc-chiuso") && righeDi().length === 4,
+    "12/11 · si apre anche «Insalate»: «Pizze» NON si chiude (prima aprirne uno ne chiudeva un altro)");
+  grPizze().querySelector("[data-fc='gruppo-apri']").click();
+  ok(grPizze().classList.contains("fc-chiuso") && !grIns().classList.contains("fc-chiuso") && righeDi().join("|") === "Insalata di mare", "un clic sul gruppo aperto lo chiude, gli altri restano");
+  ok(w.localStorage.getItem("meduza.foodcost.chiusi") === null, "12/11 · lo stato aperto/chiuso non si ricorda nel browser");
+  F.stato().aperti.clear();               // il 'ricaricare' vero e' una nuova visita: lo stato dei gruppi aperti non sopravvive
+  w.MEDUZA_RENDER();
+  await attendi(30);
+  ok(grPizze().classList.contains("fc-chiuso") && grIns().classList.contains("fc-chiuso"), "...tornando nella sezione sono di nuovo tutti chiusi (" + [...D.querySelectorAll("#fc-lista tr.fc-grp")].map(t => txt(t).slice(0,30) + ":" + t.className).join(" / ") + ")");
   scrivi($("#fc-q"), "marinara");
   ok(nomi().join("|") === "MARINARA" && /1 trovata su 3/.test(txt(grPizze())), "con una ricerca il gruppo chiuso si apre e dice quante ne ha trovate");
   scrivi($("#fc-q"), "");
@@ -1252,6 +1333,87 @@ async function provaVista(DB) {
   ok(!dopo.some(d => /Bar/.test(d.sezione || "")) && !F.stato().srv.lista.some(d => d.nome === "Spritz")
     && /Gruppo «🍹 Bar» eliminato: 2 distinte/.test(txt($("#fc-root"))) && !$$("#fc-lista tr.fc-grp").some(t => /Bar/.test(txt(t))),
     "cestino: il gruppo e le sue 2 distinte se ne vanno, e lo si dice");
+
+  /* ---- 12/11 · Crea ▸ Distinta | Gruppo, flag «lista», benchmark per gruppo, scarto uguale ovunque ---- */
+  if (!$("#fc-lista")) { w.MEDUZA_RENDER(); await attendi(30); }
+  const menuCrea = $("#fc-crea");
+  ok(!!menuCrea && /Crea/.test(txt(menuCrea.querySelector("summary"))) && !$("[data-fc='nuova'][class*='fc-pri']"), "12/11 · un solo pulsante «+ Crea» al posto di «+ Nuova distinta»");
+  ok([...menuCrea.querySelectorAll("[role='menuitem']")].map(b => txt(b.querySelector("b"))).join("|") === "Distinta|Gruppo", "12/11 · «Crea» offre due voci: Distinta e Gruppo");
+  menuCrea.open = true;
+  menuCrea.querySelector("[data-fc='gruppo-nuovo']").click();
+  ok(!menuCrea.open && !!$("#fc-gn-n") && D.activeElement === $("#fc-gn-n"), "12/11 · «Gruppo»: il menu si chiude e compare il campo del nome, col cursore dentro");
+  scrivi($("#fc-gn-n"), "  ");
+  $("[data-fc='gn-salva']").click();
+  ok(/scrivi il nome del gruppo/.test(txt($("#fc-root"))) && !F.stato().srv.vuoti.length, "12/11 · senza nome non parte, e lo dice");
+  scrivi($("#fc-gn-n"), "Pizze");
+  $("[data-fc='gn-salva']").click();
+  ok(/c’è già/.test(txt($("#fc-root"))), "12/11 · un nome gia' usato (Pizze) lo dice, senza aprire un gruppo gemello");
+  scrivi($("#fc-gn-n"), "Dessert");
+  tasto($("#fc-gn-n"), "Enter");
+  await attendi(80);
+  ok(!$("#fc-gn-n") && F.stato().srv.vuoti.some(g => g.chiave === "dessert") && /Gruppo «Dessert» creato/.test(txt($("#fc-root"))), "12/11 · Invio crea il gruppo «Dessert», salvato sul server, e lo dice");
+  const grDessert = () => [...D.querySelectorAll("#fc-lista tr.fc-grp")].find(t => /Dessert/.test(txt(t)));
+  ok(!!grDessert() && /nessuna distinta ancora/.test(txt(grDessert())), "12/11 · il gruppo vuoto compare nell'elenco, con «nessuna distinta ancora»");
+  ok($$("#fc-dove option").some(o => /Dessert/.test(txt(o))), "12/11 · ...e si puo' scegliere in «Dove cercare» e fra i gruppi dove spostare una distinta");
+  /* nel nuovo gruppo si crea una distinta con «Crea ▸ Distinta» mentre si guarda quel gruppo */
+  cambia($("#fc-dove"), "g:dessert");
+  ok(F.stato().dove === "dessert", "(prova) «Solo in Dessert» scelto: dove = " + F.stato().dove + "; select = " + JSON.stringify($("#fc-dove").value) + "; opzioni: " + $$("#fc-dove option").map(o => JSON.stringify(o.value)).join(","));
+  fc("nuova").click();
+  ok(F.stato().ed && F.stato().ed.sezione === "Dessert", "12/11 · «Distinta» creata mentre si guarda «Dessert»: nasce gia' nel gruppo (" + (F.stato().ed && JSON.stringify(F.stato().ed.sezione)) + ")");
+  fc("indietro").click();
+  await attendi(40);
+  cambia($("#fc-dove"), "*");
+  /* il flag «lista» e la media */
+  ok(D.querySelectorAll(".fc-lista-c input[data-fc-lista]").length >= 2 && !$("#fc-media-lista .fc-ml"), "12/11 · ogni gruppo ha il flag «lista»; senza flag non c'e' nessun riquadro di media");
+  const flag = k => $("input[data-fc-lista='" + k + "']");
+  flag("pizze").checked = true; flag("pizze").dispatchEvent(new w.Event("change", { bubbles: true }));
+  const ml = $("#fc-media-lista .fc-ml");
+  const dPizze = F.stato().srv.lista.filter(d => /Pizze/.test(d.sezione || "") && !d.archiviata);
+  const mPizze = F.mediaMenu(dPizze);
+  ok(!!ml && mPizze.valore != null && txt(ml.querySelector(".fc-ml-v")) === M.pct(mPizze.valore, 2) && /Pizze/.test(txt(ml)),
+    "12/11 · spuntando «Pizze» compare il food cost medio aggregato (" + (ml && txt(ml.querySelector(".fc-ml-v"))) + "), con i nomi dei gruppi");
+  ok(JSON.parse(w.localStorage.getItem("meduza.foodcost.lista")).indexOf("pizze") >= 0, "12/11 · la scelta dei gruppi in lista la ricorda il browser");
+  const antes = txt($("#fc-media-lista .fc-ml-v"));
+  flag("dessert").checked = true; flag("dessert").dispatchEvent(new w.Event("change", { bubbles: true }));
+  ok(txt($("#fc-media-lista .fc-ml-v")) === antes && /Dessert/.test(txt($("#fc-media-lista"))), "12/11 · un secondo gruppo (vuoto) in lista: la media non cambia, e il suo nome compare");
+  $("[data-fc='lista-svuota']").click();
+  ok(!$("#fc-media-lista .fc-ml") && !flag("pizze").checked, "12/11 · «toglie tutti i flag» svuota la lista e il riquadro sparisce");
+  /* benchmark per gruppo, dalla riga del gruppo */
+  const bgDi = k => [...D.querySelectorAll("#fc-lista tr.fc-grp")].find(t => t.querySelector("[data-fc='gruppo-apri'][data-k='" + k + "']"));
+  ok(/Benchmark.*scegli/.test(txt(bgDi("pizze").querySelector(".fc-bg"))), "12/11 · nella riga del gruppo c'e' il suo benchmark, da scegliere");
+  bgDi("pizze").querySelector("[data-fc='bg-apri']").click();
+  ok(!!$("#fc-bg-in") && D.activeElement === $("#fc-bg-in"), "12/11 · «scegli» apre il campo del benchmark del gruppo, col cursore dentro");
+  scrivi($("#fc-bg-in"), "abc");
+  $("[data-fc='bg-salva']").click();
+  ok(/food cost fra 0 e 100/.test(txt($("#fc-root"))), "12/11 · un valore non valido lo dice");
+  scrivi($("#fc-bg-in"), "27,5");
+  tasto($("#fc-bg-in"), "Enter");
+  await attendi(80);
+  ok(F.stato().srv.benchG.pizze && F.stato().srv.benchG.pizze.fc === 27.5 && /27,50%/.test(txt(bgDi("pizze").querySelector(".fc-bg"))), "12/11 · Invio salva il benchmark delle Pizze: 27,50%, sul server");
+  const post0 = post().filter(x => x.corpo && x.corpo.azione === "benchmark").pop();
+  ok(post0 && post0.corpo.gruppo === "pizze" && post0.corpo.fc === 27.5, "12/11 · la richiesta porta il gruppo e il valore");
+  const dCol = F.stato().srv.lista.find(d => /Pizze/.test(d.sezione || "") && !d.archiviata && F.calcola(d).fc != null);
+  const pillP = dCol && $$("#fc-lista tr.fc-apri").find(t => t.dataset.id === String(dCol.id));
+  const fcPm = dCol ? F.calcola(dCol).fc : null;
+  ok(!!pillP && pillP.querySelector(".pill:last-child").className.indexOf(fcPm > 27.5 ? "a" : "g") >= 0, "12/11 · le distinte del gruppo si colorano col benchmark del GRUPPO (" + (dCol && dCol.nome) + ": " + M.pct(fcPm, 2) + " contro 27,50%)");
+  bgDi("pizze").querySelector("[data-fc='bg-apri']").click();
+  $("[data-fc='bg-togli']").click();
+  await attendi(80);
+  ok(!F.stato().srv.benchG.pizze && /Benchmark.*scegli/.test(txt(bgDi("pizze").querySelector(".fc-bg"))), "12/11 · «Togli»: il gruppo torna a usare il benchmark del menu");
+  /* il gruppo vuoto si elimina */
+  grDessert().querySelector("[data-fc='elimina-gruppo']").click();
+  await attendi(80);
+  ok(!grDessert() && !F.stato().srv.vuoti.some(g => g.chiave === "dessert"), "12/11 · il gruppo vuoto si elimina (anche dal server)");
+
+  /* lo SCARTO e' del prodotto: la stessa % su ogni distinta che lo usa */
+  const mozzS = F.stato().srv.lista.flatMap(d => d.righe).find(r => r.t === "acq" && /MOZZARELLA/.test(r.desc));
+  if (mozzS) {
+    M.scartoScritto([mozzS.desc, mozzS.forn, 15]);
+    const altre = F.stato().srv.lista.filter(d => d.righe.some(r => r.t === "acq" && r.desc === mozzS.desc && r.forn === mozzS.forn));
+    ok(altre.length >= 1 && altre.every(d => F.calcola(d).righe.filter((x, i) => d.righe[i].desc === mozzS.desc).every(x => x.lordo == null || vicino(x.lordo / x.netto, 1.15, 1e-9))),
+      "12/11 · scarto del prodotto a 15%: OGNI distinta che lo usa lo applica (lordo = netto × 1,15), anche dove la riga ne aveva un altro (" + altre.length + " distinte)");
+    M.scartoScritto([mozzS.desc, mozzS.forn, null]);
+  } else ok(true, "(nessuna mozzarella comprata nelle distinte di prova)");
 
   /* ---- l'archivio: disattivare senza eliminare (D-125) ---- */
   const prima = F.mediaMenu();

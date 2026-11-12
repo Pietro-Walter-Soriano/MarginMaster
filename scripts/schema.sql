@@ -801,6 +801,19 @@ CREATE TABLE IF NOT EXISTS foodcost_benchmark (
   CHECK (fc > 0 AND fc <= 100)
 );
 
+-- I GRUPPI VUOTI DEL FOOD COST (Walter, 12/11): un gruppo di distinte (Pizze, Antipasti…) esiste perche' una distinta lo nomina nel campo `sezione`;
+-- per crearne uno PRIMA di avere le distinte serve ricordarlo. `chiave` = il nome senza emoji, minuscolo (la stessa regola del client e di
+-- api/_rotte/foodcost.js); `nome` = come si scrive, emoji compresa. Un gruppo creato qui resta anche quando si svuota; uno nato solo da una
+-- distinta sparisce con l'ultima. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS foodcost_gruppo (
+  tenant_id     text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  chiave        text        NOT NULL,
+  nome          text        NOT NULL,
+  creato        timestamptz NOT NULL DEFAULT now(),
+  creato_da     text,
+  PRIMARY KEY (tenant_id, chiave),
+  CHECK (chiave <> '')
+);
 -- FATTURA PAGATA (D-141): il segno «pagata» dell'archivio Fatture, messo a mano. Una riga = pagata
 -- (`pagata_il` e' il giorno del pagamento), nessuna riga = da pagare. `fonte` e' 'manuale' per tutte
 -- oggi: c'e' perche' un domani il pagamento potra' arrivare dalla banca, e allora si dovra' sapere chi
@@ -1177,7 +1190,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);

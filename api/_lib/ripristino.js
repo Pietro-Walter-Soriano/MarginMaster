@@ -25,7 +25,7 @@ const TABELLE = new Set(["prezzi_base", "unita_riferimento", "zona_manuale", "zo
   "permesso_livello", "permesso_utente", "accesso_locale", "utente", "fornitore_scheda", "fornitore_contatto",
   "fornitore_obiettivo", "reparto", "reparto_regola", "reparto_articolo", "reparto_budget", "reparto_accesso", "preparazione",
   "preparazione_ingrediente", "abbattimento_riga", "preventivo_fornitore", "preventivo_richiesta", "preventivo_invio",
-  "lista_riga", "ordine", "ordine_riga", "consegna", "consegna_riga", "zmenu_scelta"]);
+  "lista_riga", "ordine", "ordine_riga", "consegna", "consegna_riga", "zmenu_scelta", "foodcost_gruppo"]);
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
 const stabile = v => JSON.stringify(v === undefined ? null : v);
