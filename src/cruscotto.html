@@ -1364,8 +1364,10 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-k .lab{color:var(--tx3);font-size:13px;text-transform:uppercase;letter-spacing:.6px}
 .fc-k .v{font-size:26.5px;font-weight:650;letter-spacing:-.5px;margin:6px 0 2px;font-variant-numeric:tabular-nums}
 .fc-k .s{font-size:13.5px;color:var(--tx3)}
-.fc-k{display:flex;flex-direction:column}
-.fc-ini{order:9;margin-top:6px;font-size:12.5px;color:var(--tx3);line-height:1.25}
+.fc-k{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-content:start}
+.fc-k>*{grid-column:1/-1}
+.fc-k>.lab{grid-column:1;grid-row:1}
+.fc-ini{grid-column:2!important;grid-row:1;align-self:start;font-size:12.5px;color:var(--tx3);text-align:right;line-height:1.25;white-space:nowrap}
 .fc-ini b{color:var(--tx2);font-weight:650;font-variant-numeric:tabular-nums}
 .fc-ini:empty{display:none}
 .fc-media{margin-top:4px}
