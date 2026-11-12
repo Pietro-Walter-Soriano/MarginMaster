@@ -1177,7 +1177,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);
@@ -1261,5 +1261,29 @@ CREATE TABLE IF NOT EXISTS zmenu_struttura (
   agg       timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, tabella)
 );
+
+-- DATI ZMENU: COSA SERVE (Walter, 12/11/2026). Chi conosce la cassa (Tony) spunta, voce per voce, quali dati di ZMenu servono davvero:
+-- ogni tabella e ogni colonna che scarichiamo, e anche tabelle e colonne che oggi NON scarichiamo (se servono, vanno aggiunte).
+-- `colonna` vuota = la scelta e' sulla tabella intera. `serve` NULL = non deciso (la riga esiste solo per tenere una nota). Nessuna riga = non deciso.
+-- INPUT UMANO NON RIGENERABILE: va nei backup e nel ripristino (trigger sotto).
+CREATE TABLE IF NOT EXISTS zmenu_scelta (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  tabella   text        NOT NULL,
+  colonna   text        NOT NULL DEFAULT '',
+  serve     boolean,
+  nota      text,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, tabella, colonna)
+);
+-- Il trigger del ripristino subito qui: il blocco generale piu' in alto gira PRIMA che questa tabella esista.
+DO $$
+BEGIN
+  DROP TRIGGER IF EXISTS zz_mdz_istantanea ON zmenu_scelta;
+  CREATE TRIGGER zz_mdz_istantanea AFTER INSERT OR UPDATE OR DELETE ON zmenu_scelta FOR EACH ROW EXECUTE FUNCTION mdz_istantanea('');
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'trigger del ripristino di zmenu_scelta NON creato (%): %', SQLSTATE, SQLERRM;
+END
+$$;
 
 COMMIT;

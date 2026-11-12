@@ -830,7 +830,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 /* ---------------------------------------------------------- FATTURE (D-141)
    L'archivio: barra di ricerca, griglia di filtri, riquadri dei totali (cliccabili: filtrano lo
    stato), tabella che sotto gli 860px diventa schedine come tutte le altre (`table.rsp`). */
-#sc-root input[type=search],#sc-root select,#st-root input[type=search],#st-root input[type=text],#st-root select,#fo-root input[type=search],#fo-root input[type=date],#fo-root input[type=text],#fo-root input[type=file],#fo-root select,#fo-root textarea,#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+#zm-root input[type=search],#sc-root input[type=search],#sc-root select,#st-root input[type=search],#st-root input[type=text],#st-root select,#fo-root input[type=search],#fo-root input[type=date],#fo-root input[type=text],#fo-root input[type=file],#fo-root select,#fo-root textarea,#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
   border-radius:7px;padding:7px 10px;font:inherit;font-size:14px;min-width:0}
 :root[data-tema="chiaro"] #ft-root input[type=date]{color-scheme:light}
 :root[data-tema="chiaro"] #fo-root input[type=date]{color-scheme:light}
@@ -870,6 +870,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 @media(max-width:640px){.fo-nh{display:none}.fo-q,.fo-pm,.fo-t,.fo-p{flex:1 1 auto;text-align:left}}
 .ft-barra>#st-q,.ft-barra>#st-qr{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#sc-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
+.ft-barra>#zm-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-forn{flex:1 1 220px;font-size:15px!important;padding:12px 12px!important}
 .ft-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}
 .ft-campo{display:flex;flex-direction:column;min-width:0}
@@ -1370,6 +1371,78 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-ini{grid-column:2!important;grid-row:1;align-self:start;font-size:12.5px;color:var(--tx3);text-align:right;line-height:1.25;white-space:nowrap}
 .fc-ini b{color:var(--tx2);font-weight:650;font-variant-numeric:tabular-nums}
 .fc-ini:empty{display:none}
+/* ---- Dati ZMenu: l'elenco da spuntare. Tre stati con colore E parola (mai solo il colore): Serve = verde, Non serve = rosso spento, Da decidere = neutro. */
+#s-zmenu{--zm-ok:var(--ok);--zm-no:var(--bad)}
+#s-zmenu .zm-intro{padding:14px 16px;margin-bottom:12px}
+#s-zmenu .zm-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:9;padding:8px 0 4px;background:linear-gradient(var(--bg),var(--bg));box-shadow:0 8px 14px -12px rgba(0,0,0,.6)}
+#s-zmenu .zm-tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
+#s-zmenu .zm-k{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;align-items:baseline;gap:8px}
+#s-zmenu .zm-k b{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+#s-zmenu .zm-k span{color:var(--tx3);font-size:13px}
+#s-zmenu .zm-k.ok b,#s-zmenu .zm-conta b.ok{color:var(--zm-ok)}
+#s-zmenu .zm-k.no b,#s-zmenu .zm-conta b.no{color:var(--zm-no)}
+#s-zmenu .zm-filtri{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+#s-zmenu .zm-filtri .ft-barra{flex:1 1 260px;min-width:160px;margin:0;display:flex}
+#s-zmenu .zm-filtri .ft-barra input{flex:1}
+#s-zmenu .zm-fb{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#s-zmenu .zm-f{background:var(--panel2);color:var(--tx2);border:0;border-right:1px solid var(--line);padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer}
+#s-zmenu .zm-f:last-child{border-right:0}
+#s-zmenu .zm-f.on{background:var(--acc);color:var(--su-acc,#06101d);font-weight:650}
+#s-zmenu .zm-tab{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+#s-zmenu .zm-tab[open]{border-color:var(--acc)}
+#s-zmenu .zm-non{opacity:.92}
+#s-zmenu .zm-t{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:12px 16px;cursor:pointer;list-style:none;align-items:center}
+#s-zmenu .zm-t::-webkit-details-marker{display:none}
+#s-zmenu .zm-t::before{content:"▸";position:absolute;margin-left:-12px;color:var(--tx3)}
+#s-zmenu .zm-tab[open]>.zm-t::before{content:"▾"}
+#s-zmenu .zm-t{position:relative;padding-left:26px}
+#s-zmenu .zm-t::before{left:14px;margin:0;top:14px}
+#s-zmenu .zm-tn{font-size:16px;font-weight:650;grid-column:1}
+#s-zmenu .zm-id{color:var(--tx3);font-weight:400;margin-left:4px}
+#s-zmenu .zm-tm{grid-column:1;color:var(--tx3);font-size:13px}
+#s-zmenu .zm-q{color:var(--tx3);font-size:12.5px}
+#s-zmenu .zm-conta{grid-column:2;grid-row:1;color:var(--tx3);font-size:13px;text-align:right}
+#s-zmenu .zm-barra{grid-column:2;grid-row:2;height:6px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);display:flex;overflow:hidden;min-width:160px}
+#s-zmenu .zm-barra i{display:block;height:100%}
+#s-zmenu .zm-barra i.ok{background:var(--zm-ok)}
+#s-zmenu .zm-barra i.no{background:var(--zm-no)}
+#s-zmenu .zm-corpo{padding:0 16px 14px;border-top:1px solid var(--line)}
+#s-zmenu .zm-td{color:var(--tx2);font-size:14px;margin:12px 0 8px}
+#s-zmenu .zm-tutte{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px;color:var(--tx3);font-size:13px}
+#s-zmenu .zm-altre-t{margin:18px 0 2px;font-weight:650;border-top:1px dashed var(--line);padding-top:12px}
+#s-zmenu .zm-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+#s-zmenu .zm-r:first-of-type{border-top:0}
+#s-zmenu .zm-r.st-serve{box-shadow:inset 3px 0 0 var(--zm-ok);padding-left:10px}
+#s-zmenu .zm-r.st-non-serve{box-shadow:inset 3px 0 0 var(--zm-no);padding-left:10px}
+#s-zmenu .zm-r.st-non-serve .zm-nm,#s-zmenu .zm-r.st-non-serve .zm-ds{opacity:.65}
+#s-zmenu .zm-nm{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#s-zmenu .zm-nm .mono{font-size:14px;font-weight:600}
+#s-zmenu .zm-tp{color:var(--tx3);font-size:12px}
+#s-zmenu .zm-ds{color:var(--tx2);font-size:14px;margin-top:2px}
+#s-zmenu .zm-nd{color:var(--tx3);font-style:italic}
+#s-zmenu .zm-es{color:var(--tx3);font-size:13px;margin-top:2px;overflow-wrap:anywhere}
+#s-zmenu .zm-es b{color:var(--tx2);font-weight:600}
+#s-zmenu .zm-chi{color:var(--tx3);font-size:12px;margin-top:4px}
+#s-zmenu .zm-nota{margin-top:6px;font-size:13px}
+#s-zmenu .zm-nota summary{color:var(--acc);cursor:pointer;width:max-content}
+#s-zmenu .zm-nota textarea{display:block;width:100%;max-width:560px;margin:6px 0;box-sizing:border-box;font:inherit;font-size:13.5px;padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--sa-bg);color:var(--tx)}
+#s-zmenu .zm-bb{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;white-space:nowrap}
+#s-zmenu .zm-b{background:var(--panel2);color:var(--tx2);border:0;border-right:1px solid var(--line);padding:8px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:36px}
+#s-zmenu .zm-b:last-child{border-right:0}
+#s-zmenu .zm-b:hover:not(:disabled){color:var(--tx)}
+#s-zmenu .zm-b.ok.on{background:var(--zm-ok);color:#04130a;font-weight:650}
+#s-zmenu .zm-b.no.on{background:var(--zm-no);color:#1a0504;font-weight:650}
+#s-zmenu .zm-b.nd.on{background:var(--tx3);color:var(--bg);font-weight:650}
+#s-zmenu .zm-b:disabled{opacity:.6;cursor:progress}
+#s-zmenu .ok-msg{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--zm-ok);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:13.5px}
+@media(max-width:860px){
+  #s-zmenu .zm-tot{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #s-zmenu .zm-r{grid-template-columns:minmax(0,1fr)}
+  #s-zmenu .zm-bb{display:flex;width:100%}#s-zmenu .zm-b{flex:1;padding:10px 4px}
+  #s-zmenu .zm-t{grid-template-columns:minmax(0,1fr)}
+  #s-zmenu .zm-conta,#s-zmenu .zm-barra{grid-column:1;grid-row:auto;text-align:left}
+  #s-zmenu .zm-fisso{position:static}
+}
 .fc-media{margin-top:4px}
 .fc-media b{color:var(--tx2);font-variant-numeric:tabular-nums}
 .fc-media:empty{display:none}
@@ -2543,6 +2616,7 @@ table.rsp.sc-t td:first-child{min-width:0}
 <section id="s-referenze"></section>
 <section id="s-fatture"></section>
 <section id="s-scontrini"></section>
+<section id="s-zmenu"></section>
 <section id="s-reparti"></section>
 <section id="s-ordini"></section>
 <section id="s-fornitori"></section>

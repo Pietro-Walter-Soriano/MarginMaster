@@ -82,6 +82,12 @@ const CATALOGO = [
     desc: "Gli scontrini battuti in cassa (ZMenu), giorno per giorno: cosa è stato venduto, a che tavolo, quanti coperti, l'operatore e i totali. "
       + "Sola lettura. Non richiede i dati contabili.",
     dipende: null },
+  /* Dati ZMenu (Walter, 12/11): l'elenco dei dati che scarichiamo dalla cassa, da spuntare («serve / non serve»). Chi lo vede puo' anche spuntare:
+     e' una lista di scelte, non un dato sensibile. Mostra solo nomi di colonne e un esempio di valore (mai le colonne riservate). Non richiede i contabili. */
+  { id: "zmenu_scelte", nome: "Dati ZMenu — scegliere cosa serve",
+    desc: "Vedere l'elenco dei dati che scarichiamo dalla cassa (ZMenu), con un esempio di ciascuno, e segnare quali servono e quali no. "
+      + "Non richiede i dati contabili.",
+    dipende: null },
   { id: "tracciabilita", nome: "Tracciabilità — vedere",
     desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",
     dipende: null },
@@ -112,8 +118,8 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, zmenu_scelte: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, zmenu_scelte: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);

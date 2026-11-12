@@ -231,6 +231,8 @@ const TABS = [
   /* Setup (D-209): macro, categorie, gruppi, emoji, cestino e le scelte fatte a mano, tutto modificabile in un posto. Permesso dei benchmark. */
   ["setup", "\u2699\uFE0F Setup", "s-setup"],
   /* Gestione accessi (D-072): la vede solo il livello 1. */
+  /* Dati ZMenu (12/11): l'elenco di cio' che scarichiamo dalla cassa, da spuntare (\u00ABserve / non serve\u00BB). Permesso proprio, \u00ABzmenu_scelte\u00BB. */
+  ["zmenu", "Dati ZMenu", "s-zmenu"],
   ["accessi", "\uD83D\uDD11 Accessi", "s-accessi"],
 ];
 /* ------------------------------------------------------- schede per permesso (D-072)
@@ -247,7 +249,7 @@ const GRUPPI = [
   ["Cucina e magazzino", ["magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
-  ["Amministrazione", ["setup", "accessi"]],
+  ["Amministrazione", ["setup", "zmenu", "accessi"]],
 ];
 /* Le schede con il badge: chiave -> testo (il CSS `.nb` lo mette in maiuscolo). Magazzino e' un lavoro in corso (D-232). */
 const WIP = { magazzino: "Lavori in corso" };
@@ -272,12 +274,13 @@ const DOMANDA = {
   stress: "Cosa succede al margine se cambiano prezzi o volumi.",
   tracciabilita: "Registro HACCP della merce in arrivo.",
   promemoria: "I prezzi che hai annotato, prodotto per prodotto.",
+  zmenu: "Quali dati della cassa ZMenu scarichiamo e quali servono davvero: spunta, voce per voce.",
   accessi: "Chi entra e cosa pu\u00f2 vedere.",
   setup: "Modifica nomi, emoji, categorie, cestino e tutte le scelte fatte a mano: valgono anche per le fatture che arriveranno.",
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : k === "scontrini" ? "cassa" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
+const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : k === "scontrini" ? "cassa" : k === "zmenu" ? "zmenu_scelte" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
 /* Ordini e consegne (D-217): si apre con «tutto» (reparti), con «Ordini — creare» o con «Consegne — registrare». Gli altri permessi restano uno solo. */
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna")) : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));

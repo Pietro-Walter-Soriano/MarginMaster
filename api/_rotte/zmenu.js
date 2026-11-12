@@ -298,5 +298,6 @@ module.exports = async function zmenu(req, res) {
 };
 
 module.exports.snella = snella;
+module.exports.COLONNE = COLONNE;
 
 module.exports.localeDaChiave = localeDaChiave;
