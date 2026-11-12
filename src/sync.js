@@ -103,7 +103,7 @@ function ridisegna() {
    5 sprecate). */
 const MODULI = {
   ordini: [["MEDUZA_ORDINI", O => O.sincronizza && O.sincronizza(true)], ["MEDUZA_REPARTI", R => R.carica && R.carica(true)]],
-  reparti: [["MEDUZA_REPARTI", R => R.carica && R.carica(true)]],
+  reparti: [["MEDUZA_REPARTI", R => R.carica && R.carica(true)], ["MEDUZA_ORDINI", O => O.carica && O.carica(true)]],   // gli ordini inviati in cima ai centri (D-236)
   fatture: [["MEDUZA_FATTURE", F => F.carica && F.carica(true)]],
   fornitori: [["MEDUZA_FORNITORI", F => F.carica && F.carica(true)]],
   preventivi: [["MEDUZA_PREVENTIVI", P => P.rileggi && P.rileggi()]],

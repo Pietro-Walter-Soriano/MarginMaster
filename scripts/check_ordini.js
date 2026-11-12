@@ -512,7 +512,7 @@ async function provaApi() {
   const ARC = q => O("GET", undefined, { url: "/api/ordini?archivio=1" + (q ? "&" + q : "") });
   r = await ARC();
   ok(r.status === 200 && r.json.schema_ok === true && r.json.totale >= 1 && r.json.pagina === 1 && r.json.per_pagina === 25 && r.json.ordini.length === Math.min(25, r.json.totale), "archivio: gli ordini conclusi, con totale e pagina (" + r.json.totale + ")");
-  ok(r.json.ordini.every(o => o.stato === "consegnato" || o.stato === "chiuso"), "...solo conclusi (consegnati o chiusi)");
+  ok(r.json.ordini.every(o => o.stato === "consegnato" || o.stato === "chiuso" || !!o.inviato_il), "...solo conclusi (consegnati o chiusi) o inviati");
   ok(r.json.ordini.every((o, i, a) => !i || a[i - 1].id > o.id), "...dal piu' recente");
   ok(r.json.ordini.every(o => Array.isArray(o.righe) && Array.isArray(o.consegne)), "...ognuno con le sue righe e le sue consegne");
   const statoLavoro = (await O("GET")).json.ordini;
@@ -547,6 +547,47 @@ async function provaApi() {
   ok(r.json.ordini.length === 25 && r.json.pagine === 2 && r.json.totale >= 30, "con piu' di 25 ordini l'archivio va a pagine di 25 (" + r.json.pagine + " pagine)");
   const p2 = await ARC("pagina=2");
   ok(p2.json.pagina === 2 && p2.json.ordini.length >= 1 && !p2.json.ordini.some(o => r.json.ordini.some(x => x.id === o.id)), "la seconda pagina non ripete la prima");
+  /* 12/11 · IL VALORE DELL'ORDINE: ogni riga porta l'ultimo prezzo di fattura (null se mai fatturato), ma SOLO a chi crea gli ordini */
+  {
+    const vecchioP = A.accesso, conf = perm => { A.accesso = async (req, cfg, pp) => { const ss = { sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: perm } }; return !pp || P.puo(ss.sess, pp) ? ss : { codice: 403, errore: "non autorizzato" }; }; };
+    await pg.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, unita, quantita) VALUES ('meduza', $1, 'MOZZARELLA', 'CASEIFICIO SRL', 'KG', 10), ('meduza', $1, 'PRODOTTO MAI FATTURATO', 'CASEIFICIO SRL', 'KG', 2)", [ID.Pizzeria]);
+    r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x", forza: true });
+    const oP = r.json.ordini.filter(x => x.fornitore === "CASEIFICIO SRL").sort((a, b) => b.id - a.id)[0];
+    const rMoz = oP.righe.find(x => x.descrizione === "MOZZARELLA"), rMai = oP.righe.find(x => x.descrizione === "PRODOTTO MAI FATTURATO");
+    ok(rMoz && rMoz.prezzo === 6, "chi crea gli ordini: la riga di mozzarella porta l'ultimo prezzo di fattura, 6 €/KG (600 € ÷ 100 kg): " + (rMoz && rMoz.prezzo));
+    ok(rMai && rMai.prezzo === null, "...e un prodotto mai fatturato ha prezzo null (non si inventa)");
+    ok(Math.round(oP.righe.reduce((t, x) => t + x.quantita * (x.prezzo || 0), 0) * 100) / 100 === 60, "...quindi il valore dell'ordine e' 10 × 6 = 60 € (il mai fatturato non pesa)");
+    conf({ ordini_consegna: true });
+    r = await O("GET");
+    ok(r.status === 200 && r.json.ordini.length > 0 && r.json.ordini.every(x => x.righe.every(y => !("prezzo" in y))), "chi registra SOLO le consegne non riceve nessun prezzo (nemmeno null)");
+    r = await ARC();
+    ok(r.status === 200 && r.json.ordini.every(x => x.righe.every(y => !("prezzo" in y))), "...ne' dall'archivio");
+    conf({ ordini_crea: true });
+    r = await ARC();
+    ok(r.json.ordini.length > 0 && r.json.ordini.every(x => x.righe.every(y => "prezzo" in y)), "chi crea gli ordini i prezzi li riceve anche dall'archivio");
+    A.accesso = vecchioP;
+    r = await O("POST", { azione: "ordine-elimina", id: oP.id });
+    ok(r.status === 200, "(pulizia dell'ordine di prova)");
+  }
+  /* 12/11 · L'ARCHIVIO contiene ogni ordine INVIATO, anche se la merce deve ancora arrivare; i non inviati e ancora aperti no */
+  {
+    await O("POST", { azione: "riga-aggiungi", reparto: ID.Pizzeria, descrizione: "MOZZARELLA", fornitore: "ARCH SRL", unita: "KG", quantita: 1 });
+    r = await O("POST", { azione: "ordine-crea", fornitore: "ARCH SRL", testo: "x", forza: true });
+    const oA = r.json.ordini.find(x => x.fornitore === "ARCH SRL");
+    r = await ARC("q=ARCH");
+    ok(r.json.totale === 0, "un ordine preparato e NON inviato non e' in archivio");
+    await O("POST", { azione: "ordine-inviato", id: oA.id, inviato: true });
+    r = await ARC("q=ARCH");
+    ok(r.json.totale === 1 && r.json.ordini[0].id === oA.id && r.json.ordini[0].stato === "aperto" && !!r.json.ordini[0].inviato_il, "segnato «inviato» entra in archivio subito, ancora «aperto» (merce da ricevere)");
+    r = await ARC("q=ARCH&stato=attesa");
+    ok(r.json.totale === 1, "...e il filtro «in attesa di merce» lo trova");
+    r = await ARC("q=ARCH&stato=consegnato");
+    ok(r.json.totale === 0, "...mentre fra i «consegnati» non c'e' ancora");
+    await O("POST", { azione: "ordine-inviato", id: oA.id, inviato: false });
+    r = await ARC("q=ARCH");
+    ok(r.json.totale === 0, "tolta la spunta «inviato» esce dall'archivio");
+    await O("POST", { azione: "ordine-elimina", id: oA.id });
+  }
   /* un altro locale non si vede */
   await pg.query("INSERT INTO ordine (tenant_id, fornitore, stato, anno, numero) VALUES ('altro', 'SEGRETO SRL', 'consegnato', 2026, 1)");
   r = await ARC("q=SEGRETO");
@@ -1106,10 +1147,12 @@ async function provaUnSoloPermesso() {
   const ordine = (fine, inviato) => ({ id: inviato ? 8 : 7, anno: 2026, numero: inviato ? 2 : 1, fornitore: inviato ? "BIANCHI SRL" : "ROSSI SRL", stato: "aperto", testo: "Buongiorno", creato: fine + "T09:00:00Z", creato_da: "t",
     inviato_il: inviato ? fine + "T10:00:00Z" : null, inviato_da: inviato ? "t" : "", chiuso_il: null, motivo_chiusura: "",
     righe: [{ id: 11, reparto: 1, descrizione: "POMODORO PELATO", unita: "CT", quantita: 10, nota: "" }], consegne: [] });
+  const conPrezzo = o => { o.righe.forEach(r => { r.prezzo = 1.25; }); return o; };
   async function apri(permessi) {
+    const vede = !!(permessi.ordini_crea || permessi.reparti);
     const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
       (w, metodo) => ({ schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: [["ROSSI SRL", "333 123 4567", ""]],
-        lista: [{ id: 1, reparto: 1, descrizione: "FARINA", fornitore: "MULINO", unita: "SC", quantita: 3, nota: "" }], ordini: [ordine(w.__FINE), ordine(w.__FINE, true)],
+        lista: [{ id: 1, reparto: 1, descrizione: "FARINA", fornitore: "MULINO", unita: "SC", quantita: 3, nota: "" }], ordini: [ordine(w.__FINE), ordine(w.__FINE, true)].map(o => vede ? conPrezzo(o) : o),
         budget: { mese: w.__FINE.slice(0, 7), righe: [[1, w.__FINE.slice(0, 7), 100]], centri: [{ reparto: 1, nome: "Pizzeria", budget: 100, ordinato: 10, senza_prezzo: 0, in_lista: 0, lista_senza_prezzo: 0 }], prodotti: [], voci: [], anteprima: [] } }),
       null, permessi));
     const { w } = X, D = w.document;
@@ -1125,33 +1168,35 @@ async function provaUnSoloPermesso() {
   ok(!P1.$("#or-cerca") && !P1.$("[data-or-a='aggiungi']"), "...non vede il modulo per aggiungere alla lista");
   ok(!P1.$("[data-or-a='ordine-crea']") && !P1.$(".or-pre"), "...non vede «Prepara l'ordine»");
   ok(!P1.$("[data-or-k='budget']") && !P1.$(".or-fb"), "...non vede i budget");
-  ok(P1.$("[data-or-a='vista'].on") && P1.$("[data-or-a='vista'].on").dataset.v === "inviati", "...e la pagina si apre sugli «Ordini inviati», dove si spunta cosa arriva");
+  ok(P1.$("[data-or-a='vista'].on") && P1.$("[data-or-a='vista'].on").dataset.v === "consegna", "...e la pagina si apre su «In consegna», dove si verifica cosa arriva");
   P1.$("[data-or-a='vista'][data-v='da-fare']").click(); await attendi(30);
   ok(!P1.$("[data-or-a='riga-piu']") && /sola lettura/.test(P1.txt(P1.$(".or-agg"))), "...nella vista «da fare» vede la lista della spesa, ma in sola lettura");
-  P1.$("[data-or-a='vista'][data-v='inviati']").click(); await attendi(30);
-  ok(!!P1.$("[data-or-a='cons-apri']") && !!P1.$("input[data-or-sp]"), "...e puo' registrare la consegna (spunte e dettagli)");
+  P1.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
+  ok(!!P1.$("[data-or-a='cons-apri']") && !!P1.$("[data-or-a='arr-set']"), "...e puo' registrare la consegna (verifica e dettagli)");
   ok(!P1.$("[data-or-testo]") && !P1.$("[data-or-a='ordine-elimina']"), "...ma non vede il messaggio al fornitore ne' «Elimina l'ordine»");
+  ok(!/€/.test(P1.txt(P1.$("#or-body"))) && !P1.$(".or-val"), "...e non vede i prezzi: nessun valore dell'ordine (il server non glieli manda)");
   ok(!P1.errori.length, "...senza errori JavaScript (" + P1.errori.slice(0, 2).join(" | ") + ")");
   /* solo ordini */
   let P2 = await apri({ ordini_crea: true });
   ok(/creare gli ordini/.test(P2.txt(P2.$(".or-ruolo"))), "chi ha solo «Ordini» legge cosa puo' fare");
   ok(!!P2.$("#or-cerca") && !!P2.$("[data-or-a='ordine-crea']") && !!P2.$("[data-or-testo]"), "...compila la lista, prepara l'ordine e vede il messaggio (in «da fare»)");
-  P2.$("[data-or-a='vista'][data-v='inviati']").click(); await attendi(30);
-  ok(!P2.$("[data-or-a='cons-apri']") && !P2.$("input[data-or-sp]"), "...ma non registra la consegna: negli inviati niente spunte ne' «Registra la consegna»");
+  P2.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
+  ok(!P2.$("[data-or-a='cons-apri']") && !P2.$("[data-or-a='arr-set']") && !!P2.$(".or-pr"), "...ma non registra la consegna: in consegna vede i prodotti ma niente scelte ne' «Registra la consegna»");
+  ok(/12,50|12,5/.test(P2.txt(P2.$(".or-val"))), "...e vede il valore dell'ordine (10 × 1,25 € = 12,50 €): " + P2.txt(P2.$(".or-val")));
   ok(!P2.errori.length, "...senza errori JavaScript (" + P2.errori.slice(0, 2).join(" | ") + ")");
   /* tutti e due: nessuna riga di avviso */
   let P3 = await apri({ ordini_crea: true, ordini_consegna: true });
   ok(!P3.$(".or-ruolo") && !!P3.$("#or-cerca"), "con entrambi non c'e' nessuna restrizione ne' avviso");
-  P3.$("[data-or-a='vista'][data-v='inviati']").click(); await attendi(30);
-  ok(!!P3.$("[data-or-a='cons-apri']") && !!P3.$("input[data-or-sp]"), "...e negli inviati spunta l'arrivo e registra la consegna");
+  P3.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
+  ok(!!P3.$("[data-or-a='cons-apri']") && !!P3.$("[data-or-a='arr-set']"), "...e in consegna verifica l'arrivo e registra la consegna");
   /* tutto («reparti») */
   let P4 = await apri({ reparti: true });
   ok(!P4.$(".or-ruolo") && !!P4.$("#or-cerca"), "chi ha «Centri di costo e ordini — tutto» ha la pagina completa");
-  P4.$("[data-or-a='vista'][data-v='inviati']").click(); await attendi(30);
-  ok(!!P4.$("[data-or-a='cons-apri']") && !!P4.$("input[data-or-sp]"), "...anche negli inviati: spunte e consegna");
+  P4.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
+  ok(!!P4.$("[data-or-a='cons-apri']") && !!P4.$("[data-or-a='arr-set']"), "...anche in consegna: verifica e consegna");
 }
 
-/* ============================================================ 9. «In arrivo» con le spunte, e l'archivio (03/11) */
+/* ============================================================ 9. «In consegna» con verde/giallo/rosso, la segnalazione, l'archivio (12/11) */
 async function provaArrivoEArchivio() {
   if (!fs.existsSync(fileHtml)) return;
   const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }, { id: 2, nome: "Cucina", emoji: "", colore: 1, attivo: true }];
@@ -1196,9 +1241,9 @@ async function provaArrivoEArchivio() {
   /* DUE VISTE (07/11): «Ordini da fare» (lista, pronti, non ancora inviati) e «Ordini inviati» (spunte di cosa e' arrivato).
      L'ordine di prova e' gia' inviato: si apre sugli inviati? No: c'e' la lista da ordinare, quindi parte da «da fare». */
   const tab = k => $("[data-or-a='vista'][data-v='" + k + "']");
-  ok(!!tab("da-fare") && !!tab("inviati") && /Ordini da fare/.test(txt(tab("da-fare"))) && /Ordini inviati/.test(txt(tab("inviati"))), "in cima ci sono le due viste: «Ordini da fare» e «Ordini inviati»");
-  ok(tab("da-fare").classList.contains("on") && !!$(".or-agg") && !$(".or-arr-o"), "...di partenza si vede il da fare (la lista della spesa) e non gli ordini in attesa di merce");
-  ok(/1/.test(txt(tab("inviati").querySelector(".or-vn"))), "...e il numero sull'etichetta dice quanti ordini inviati aspettano merce (1)");
+  ok(!!tab("da-fare") && !!tab("consegna") && !!tab("archivio") && /Da ordinare/.test(txt(tab("da-fare"))) && /In consegna/.test(txt(tab("consegna"))) && /Archivio/.test(txt(tab("archivio"))), "in cima ci sono le tre viste: «Da ordinare», «In consegna», «Archivio»");
+  ok(tab("da-fare").classList.contains("on") && !!$(".or-agg") && !$(".or-card"), "...di partenza si vede il da ordinare (la lista della spesa) e non gli ordini in attesa di merce");
+  ok(/1/.test(txt(tab("consegna").querySelector(".or-vn"))), "...e il numero sull'etichetta dice quanti ordini inviati aspettano merce (1)");
   /* 09/11 · nella lista della spesa si scrive solo la quantita': l'unita' e' una tendina (KG, LT, PZ, CT piu' quelle della fattura) */
   const selU = $("select[data-or-u]");
   if (selU) {
@@ -1213,69 +1258,82 @@ async function provaArrivoEArchivio() {
     ok(spedite.length === 1 && spedite[0].azione === "riga-modifica" && spedite[0].id === idRiga && spedite[0].unita === nuova && spedite[0].quantita === undefined,
       "...e sceglierne un'altra manda al server solo il cambio d'unita' (" + unPrima + " -> " + nuova + "): " + JSON.stringify(spedite));
   } else ok(false, "09/11 · la lista della spesa ha le righe con la tendina dell'unita'");
-  tab("inviati").click(); await attendi(40);
-  const arr = $(".or-arr");
-  ok(!!arr && /Ordini inviati/.test(txt(arr)) && /1 ordine in attesa/.test(txt(arr)), "«Ordini inviati» mostra l'ordine in attesa di merce");
+  tab("consegna").click(); await attendi(40);
+  const cards = () => $$(".or-card");
+  ok(cards().length === 1 && /In consegna/.test(txt(tab("consegna"))) && /1 ordine in attesa di merce/.test(txt($("#or-body"))), "«In consegna» mostra l'ordine in attesa di merce, con la stessa scheda degli altri");
   ok(!$(".or-agg") && !$(".or-pre"), "...e non porta con se' la lista della spesa ne' i fornitori da ordinare (e' un'altra vista)");
   ok(/dettagli/i.test(txt($(".or-ord-in"))) && !$(".or-ord-in").open, "...i dettagli (messaggio, consegne, DDT) restano chiusi sotto");
-  ok(/ROSSI SRL/.test(txt(arr)) && /n\. 4\/2026/.test(txt(arr)) && /0 prodotti su 2|0 prodotti su 3/.test(txt(arr)), "...mostra il numero dell'ordine, il fornitore e quanti prodotti sono arrivati");
-  const righe = $$(".or-arr-tb tbody tr");
-  ok(righe.length === 2 && /POMODORO PELATO/.test(txt(righe[0])) && /15/.test(txt(righe[0])) && /OLIO/.test(txt(righe[1])), "ordinato contro arrivato: pelato 15 (10 + 5 dei due centri) e olio 8");
-  ok(/Pizzeria 10/.test(txt(righe[0])) && /Cucina 5/.test(txt(righe[0])), "...con chi l'ha chiesto, per centro");
-  ok($("[data-or-a='arr-conferma']").disabled, "senza nessuna spunta «Conferma l'arrivo» e' spento");
+  const c0 = txt(cards()[0]);
+  ok(/ROSSI SRL/.test(c0) && /n\. 4\/2026/.test(c0) && /0 su 2 prodotti arrivati/.test(c0), "...mostra il numero dell'ordine, il fornitore e quanti prodotti sono arrivati");
+  ok(/Inviato il/.test(txt($(".or-th .pill.g"))), "...e in alto la DATA DI INVIO su fondo verde: " + txt($(".or-th .pill.g")));
+  const prod = () => $$(".or-pr");
+  ok(prod().length === 2 && /POMODORO PELATO/.test(txt(prod()[0])) && /15 CT ordinati/.test(txt(prod()[0])) && /OLIO/.test(txt(prod()[1])), "ordinato: pelato 15 (10 + 5 dei due centri) e olio 8");
+  ok(prod().every(r => r.classList.contains("s-n")), "prima di controllare niente e' colorato (ne' verde ne' rosso: non si sa ancora)");
+  ok($("[data-or-a='arr-conferma']").disabled, "senza nessuna scelta «Conferma verifica» e' spento");
   /* LE «i» CHE SPIEGANO LE REGOLE (03/11): budget (con la proposta dalle vendite) e cosa succede a ordine concluso */
   {
     const ib = k => $("[data-or-a='info'][data-k='" + k + "']");
-    ok(!!ib("arr") && !$(".or-info"), "«In arrivo» ha la ⓘ, e di partenza il riquadro e' chiuso");
+    ok(!!ib("arr") && !$(".or-info"), "«In consegna» ha la ⓘ, e di partenza il riquadro e' chiuso");
     ib("arr").click(); await attendi(30);
     const ia = txt($(".or-info"));
-    ok(/Cosa succede quando un ordine è arrivato/.test(ia), "la ⓘ di «In arrivo» si apre e ha un titolo");
-    ok(/Archivio/.test(ia) && /continua a contare/.test(ia) && /Centri di costo/.test(ia) && /fatture/.test(ia) && /data di oggi/.test(ia),
-      "...e dice: va in archivio, il budget continua a contarlo, i Centri seguono le fatture, la consegna e' di oggi");
+    ok(/Cosa succede quando un ordine è arrivato/.test(ia), "la ⓘ si apre e ha un titolo");
+    ok(/Archivio/.test(ia) && /continua a contare/.test(ia) && /Centri di costo/.test(ia) && /fatture/.test(ia) && /data di oggi/.test(ia) && /giallo/.test(ia) && /Segnala anomalia/.test(ia) && /ultimo prezzo di fattura/.test(ia),
+      "...e dice: verde/giallo/rosso, la segnalazione, il valore, l'archivio, il budget, i Centri, la consegna di oggi");
     ok($(".or-info").getAttribute("role") === "note" && ib("arr").getAttribute("aria-expanded") === "true", "...ed e' accessibile (aria-expanded vero)");
     ib("arr").click(); await attendi(30);
     ok(!$(".or-info") && ib("arr").getAttribute("aria-expanded") === "false", "un secondo clic la richiude");
   }
-  /* spunto il pelato */
-  $("input[data-or-sp]").click(); await attendi(40);
-  ok($("input[data-or-sp]").checked, "la spunta «arrivato tutto» si segna");
-  ok(!$("[data-or-a='arr-conferma']").disabled && /1 prodotto/.test(txt($("[data-or-a='arr-conferma']"))), "...e «Conferma l'arrivo (1 prodotto)» si accende");
+  /* il pelato arriva tutto */
+  const set = (i, st) => { prod()[i].querySelector("[data-s='" + st + "']").click(); };
+  set(0, "tutto"); await attendi(30);
+  ok(prod()[0].classList.contains("s-g") && prod()[0].querySelector(".or-sg.g.on"), "«Arrivato» sul pelato: la riga diventa VERDE");
+  ok($("[data-or-a='arr-conferma']").disabled && /1 di 2 prodotti controllati/.test(txt($(".or-conf-n"))), "...ma la verifica non e' finita (1 di 2): «Conferma verifica» resta spento");
+  set(1, "zero"); await attendi(30);
+  ok(prod()[1].classList.contains("s-r"), "«Non arrivato» sull'olio: la riga diventa ROSSA");
+  ok(!$("[data-or-a='arr-conferma']").disabled, "...controllati tutti e due: «Conferma verifica» si accende");
   const prima = posts.length;
   $("[data-or-a='arr-conferma']").click(); await attendi(120);
   const cons = posts.slice(prima).filter(p => p.azione === "consegna");
-  ok(cons.length === 1 && cons[0].ordine === 7 && cons[0].righe.length === 2 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5" && cons[0].data === fineG, "la conferma manda UNA consegna di oggi: 10 alla pizzeria e 5 alla cucina");
-  ok(/ancora merce da ricevere/.test(txt($(".ft-msg"))) && /1 prodotti su 2|1 prodotti su 3|1 prodott/.test(txt($(".or-arr"))), "l'ordine ha ancora l'olio da ricevere: resta in «In arrivo» (1 su 2 arrivati)");
-  ok(/arrivato/.test(txt($(".or-arr-ok"))) && /✓/.test(txt($(".or-arr-ok"))), "...e il pelato risulta ✓ arrivato");
+  ok(cons.length === 1 && cons[0].ordine === 7 && cons[0].righe.length === 2 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5" && cons[0].data === fineG, "la conferma manda UNA consegna di oggi: 10 alla pizzeria e 5 alla cucina (il rosso non registra niente)");
+  ok(/ancora merce da ricevere/.test(txt($(".ft-msg"))) && /1 su 2 prodotti arrivati/.test(txt($(".or-card"))), "l'ordine ha ancora l'olio da ricevere: resta in «In consegna» (1 su 2 arrivati)");
+  ok(prod()[0].classList.contains("s-g") && /✓ Arrivato/.test(txt(prod()[0])) && prod()[1].classList.contains("s-r"), "...il pelato e' ✓ verde, l'olio e' ROSSO (controllato e non arrivato)");
+  ok(/Consegna incompleta/.test(txt($(".or-anom"))) && /non arrivato/.test(txt($(".or-anom"))), "...e compare l'avviso «Consegna incompleta»");
+  ok(/Ordini parzialmente consegnati/.test(txt($(".or-sez>h3"))), "...sotto la sezione «Ordini parzialmente consegnati»");
+  const wa = $(".or-anom a.or-wa");
+  ok(!!wa && /Segnala anomalia al fornitore/.test(txt(wa)) && /^https:\/\/wa\.me\/393331234567\?text=/.test(wa.getAttribute("href")), "...con «Segnala anomalia al fornitore» che apre WhatsApp col numero del fornitore");
+  const tAn = decodeURIComponent(wa.getAttribute("href").split("text=")[1]);
+  ok(/OLIO — ordinati 8 LT, arrivati 0, mancano 8/.test(tAn) && /4\/2026/.test(tAn) && !/POMODORO/.test(tAn), "...e il messaggio dice cosa manca (olio 8 su 8) e non cita il pelato arrivato: " + tAn.split("\n").slice(0, 4).join(" | "));
   /* arrivo in parte: 3 litri d'olio su 8 */
-  $("[data-or-a='arr-parte']").click(); await attendi(30);
-  const q = $("[data-or-spq]"); ok(!!q, "«in parte…» apre la quantita' per centro");
-  q.value = "3"; q.dispatchEvent(new w.Event("input", { bubbles: true }));
-  $("[data-or-a='arr-parte-ok']").click(); await attendi(30);
+  set(1, "parte"); await attendi(30);
+  ok(prod()[1].classList.contains("s-y") && !!$("[data-or-arrq]"), "«Parziale» sull'olio: la riga diventa GIALLA e chiede quanti ne sono arrivati");
+  ok($("[data-or-a='arr-conferma']").disabled, "...finche' non si scrive la quantita' «Conferma verifica» e' spento");
+  const q = $("[data-or-arrq]"); q.value = "3"; q.dispatchEvent(new w.Event("input", { bubbles: true })); await attendi(20);
+  ok(!$("[data-or-a='arr-conferma']").disabled && !!$("[data-or-arrq]") && $("[data-or-arrq]").value === "3", "...scritto 3 si accende senza ridisegnare la pagina (il campo resta com'e')");
   const p2 = posts.length;
   $("[data-or-a='arr-conferma']").click(); await attendi(120);
   const c2 = posts.slice(p2).filter(p => p.azione === "consegna");
   ok(c2.length === 1 && c2[0].righe.length === 1 && c2[0].righe[0].quantita === 3, "arrivati 3 litri su 8: si registrano 3");
-  ok(/mancano ancora 5/.test(txt($(".or-arr"))) && !!$(".or-arr"), "...e l'ordine resta in arrivo con «mancano ancora 5»");
+  ok(prod()[1].classList.contains("s-y") && /mancano 5/.test(txt(prod()[1])) && /Consegna incompleta/.test(txt($(".or-anom"))), "...l'olio resta GIALLO con «mancano 5» e l'avviso resta");
   /* il resto: tutto, e l'ordine esce */
-  $("input[data-or-sp]").click(); await attendi(40);
+  set(1, "tutto"); await attendi(30);
   $("[data-or-a='arr-conferma']").click(); await attendi(150);
-  ok(!$(".or-arr-o") && /nessun ordine in attesa/.test(txt($(".or-arr"))), "arrivato tutto: l'ordine ESCE dalla pagina di lavoro, «Ordini inviati» torna vuota");
-  ok(/in archivio/.test(txt($(".ft-msg"))), "...e il messaggio dice che e' in archivio e la pagina riparte pulita");
+  ok(!$(".or-card") && /Nessun ordine in attesa di merce/.test(txt($("#or-body"))), "arrivato tutto: l'ordine ESCE da «In consegna», che torna vuota");
+  ok(/in archivio/.test(txt($(".ft-msg"))), "...e il messaggio dice che e' in archivio");
   ok(!$$(".or-ord").length, "...e non c'e' piu' nessun ordine aperto fra le schede");
   /* l'archivio */
-  const arc = $("[data-or-k='archivio']");
-  ok(!!arc && /Archivio degli ordini/.test(txt(arc)) && !arc.open && gets.length === 0, "l'archivio c'e', chiuso, e non ha ancora chiesto niente al server");
-  arc.open = true; arc.dispatchEvent(new w.Event("toggle")); await attendi(200);
-  ok(gets.length >= 1 && /archivio=1/.test(gets[0]), "aprendolo chiede al server gli ordini conclusi");
-  ok(/ROSSI SRL/.test(txt($("[data-or-k='archivio']"))) && /consegnato/.test(txt($("[data-or-k='archivio']"))) && /1 ordine concluso/.test(txt($("[data-or-k='archivio']"))), "l'ordine appena concluso e' nell'archivio, «consegnato»");
-  const det = $(".or-arc-o"); det.open = true; await attendi(20);
-  ok(/POMODORO PELATO/.test(txt(det)) && /OLIO/.test(txt(det)) && /Consegne/.test(txt(det)) && /3 consegne|10 POMODORO/.test(txt(det)), "aprendolo si vede cosa e' arrivato, per centro, e le consegne");
   const g0 = gets.length;
+  tab("archivio").click(); await attendi(250);
+  ok(gets.length > g0 && /archivio=1/.test(gets[gets.length - 1]), "aprendo «Archivio» chiede al server gli ordini");
+  ok(/ROSSI SRL/.test(txt($(".or-arc"))) && /consegnato/.test(txt($(".or-arc"))) && /1 ordine in tutto/.test(txt($(".or-arc"))), "l'ordine appena concluso e' nell'archivio, «consegnato»");
+  ok(/inviato il/.test(txt($(".or-arc-o summary"))), "...con la data di invio sulla riga");
+  const det = $(".or-arc-o"); det.open = true; await attendi(20);
+  ok(/POMODORO PELATO/.test(txt(det)) && /OLIO/.test(txt(det)) && /Consegne/.test(txt(det)), "aprendolo si vede cosa e' arrivato, per centro, e le consegne");
+  const g1 = gets.length;
   const sc = $("#or-arc-q"); sc.value = "zzz"; sc.dispatchEvent(new w.Event("input", { bubbles: true })); await attendi(500);
-  ok(gets.length > g0 && /q=zzz/.test(gets[gets.length - 1]), "la ricerca chiede al server col testo scritto (dopo una breve pausa)");
-  ok(/Nessun ordine concluso con questi filtri/.test(txt($("[data-or-k='archivio']"))), "...e se non trova niente lo dice");
+  ok(gets.length > g1 && /q=zzz/.test(gets[gets.length - 1]), "la ricerca chiede al server col testo scritto (dopo una breve pausa)");
+  ok(/Nessun ordine con questi filtri/.test(txt($(".or-arc"))), "...e se non trova niente lo dice");
   $("[data-or-a='arc-pulisci']").click(); await attendi(150);
-  ok(/1 ordine concluso/.test(txt($("[data-or-k='archivio']"))), "«Azzera i filtri» li toglie e riporta l'ordine");
+  ok(/1 ordine in tutto/.test(txt($(".or-arc"))), "«Azzera i filtri» li toglie e riporta l'ordine");
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
 }
 
@@ -1286,7 +1344,7 @@ async function provaViste() {
   const posts = [];
   const mk = (id, forn, inviato, extra) => Object.assign({ id, anno: 2026, numero: id, fornitore: forn, stato: "aperto", testo: "Buongiorno", creato: "2026-01-01T09:00:00Z", creato_da: "t",
     inviato_il: inviato ? "2026-01-01T10:00:00Z" : null, inviato_da: inviato ? "t" : "", chiuso_il: null, motivo_chiusura: "",
-    righe: [{ id: id * 10 + 1, reparto: 1, descrizione: "POMODORO " + forn, unita: "CT", quantita: 10, nota: "" }, { id: id * 10 + 2, reparto: 2, descrizione: "POMODORO " + forn, unita: "CT", quantita: 5, nota: "" }],
+    righe: [{ id: id * 10 + 1, reparto: 1, descrizione: "POMODORO " + forn, unita: "CT", quantita: 10, nota: "", prezzo: 2 }, { id: id * 10 + 2, reparto: 2, descrizione: "POMODORO " + forn, unita: "CT", quantita: 5, nota: "", prezzo: 2 }],
     consegne: [] }, extra || {});
   const SRV = { ordini: [mk(1, "ROSSI SRL", false), mk(2, "BIANCHI SRL", true)], lista: [], volte: 0 };
   let fineG = null;
@@ -1317,12 +1375,12 @@ async function provaViste() {
   const OR = w.MEDUZA_ORDINI, tab = k => $("[data-or-a='vista'][data-v='" + k + "']");
 
   /* --- le due viste: l'ordine non ancora mandato e' in «da fare», quello mandato in «inviati» --- */
-  ok(!!tab("da-fare") && !!tab("inviati"), "ci sono le due viste «Ordini da fare» e «Ordini inviati»");
+  ok(!!tab("da-fare") && !!tab("consegna") && !!tab("archivio"), "ci sono le tre viste «Da ordinare», «In consegna», «Archivio»");
   ok(tab("da-fare").classList.contains("on") && /ROSSI SRL/.test(txt($("#or-body"))) && !/BIANCHI SRL/.test(txt($(".or-ord"))), "«da fare» mostra l'ordine preparato e NON mandato (Rossi), non quello inviato");
-  ok(/1/.test(txt(tab("da-fare").querySelector(".or-vn"))) && /1/.test(txt(tab("inviati").querySelector(".or-vn"))), "i numeri sulle etichette: 1 da fare, 1 inviato");
-  tab("inviati").click(); await attendi(30);
-  ok(/BIANCHI SRL/.test(txt($(".or-arr"))) && !/ROSSI SRL/.test(txt($(".or-arr"))) && !!$("input[data-or-sp]"), "«inviati» mostra solo quello mandato (Bianchi), con la spunta «arrivato»");
-  ok(tab("inviati").classList.contains("on") && tab("inviati").getAttribute("aria-selected") === "true", "...e la vista scelta e' segnata (accessibile)");
+  ok(/1/.test(txt(tab("da-fare").querySelector(".or-vn"))) && /1/.test(txt(tab("consegna").querySelector(".or-vn"))), "i numeri sulle etichette: 1 da ordinare, 1 in consegna");
+  tab("consegna").click(); await attendi(30);
+  ok(/BIANCHI SRL/.test(txt($("#or-body"))) && !/ROSSI SRL/.test(txt($("#or-body"))) && !!$("[data-or-a='arr-set']"), "«In consegna» mostra solo quello mandato (Bianchi), con le scelte «Arrivato / Parziale / Non arrivato»");
+  ok(tab("consegna").classList.contains("on") && tab("consegna").getAttribute("aria-selected") === "true", "...e la vista scelta e' segnata (accessibile)");
   tab("da-fare").click(); await attendi(30);
 
   /* --- «inviato» sposta l'ordine da una vista all'altra --- */
@@ -1330,17 +1388,17 @@ async function provaViste() {
   ok(!!inv && !inv.checked, "nell'ordine da fare c'e' la spunta «inviato»");
   inv.checked = true; inv.dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(80);
   ok(posts.some(p => p.azione === "ordine-inviato" && p.id === 1 && p.inviato === true), "spuntarla manda «inviato» al server");
-  ok(!$$(".or-ord").some(o => /ROSSI SRL/.test(txt(o))) && /Ordini inviati/.test(txt($(".ft-msg"))), "...l'ordine esce da «da fare» e un messaggio dice dov'e' andato");
-  ok(/2/.test(txt(tab("inviati").querySelector(".or-vn"))), "...e gli inviati diventano 2");
-  tab("inviati").click(); await attendi(30);
-  ok(/ROSSI SRL/.test(txt($(".or-arr"))) && /BIANCHI SRL/.test(txt($(".or-arr"))), "...ora Rossi e Bianchi sono tutti e due fra gli inviati");
+  ok(!$$(".or-ord").some(o => /ROSSI SRL/.test(txt(o))) && /In consegna/.test(txt($(".ft-msg"))), "...l'ordine esce da «da ordinare» e un messaggio dice dov'e' andato");
+  ok(/2/.test(txt(tab("consegna").querySelector(".or-vn"))), "...e quelli in consegna diventano 2");
+  tab("consegna").click(); await attendi(30);
+  ok(/ROSSI SRL/.test(txt($("#or-body"))) && /BIANCHI SRL/.test(txt($("#or-body"))), "...ora Rossi e Bianchi sono tutti e due in consegna");
 
-  /* --- la spunta semplice «arrivato», e l'arrivo che va nel centro --- */
-  $("input[data-or-sp^='2:']").click(); await attendi(30);
+  /* --- «Tutto arrivato» + conferma, e l'arrivo che va nel centro --- */
+  $("[data-or-ord='2'] [data-or-a='arr-tutti']").click(); await attendi(30);
   $("[data-or-a='arr-conferma'][data-id='2']").click(); await attendi(150);
   const cons = posts.filter(p => p.azione === "consegna" && p.ordine === 2);
-  ok(cons.length === 1 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5", "«arrivato» + conferma: una consegna di oggi, 10 alla pizzeria e 5 alla cucina");
-  ok(!/BIANCHI SRL/.test(txt($(".or-arr"))) && /ROSSI SRL/.test(txt($(".or-arr"))), "...Bianchi, completo, esce dagli inviati");
+  ok(cons.length === 1 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5", "«Tutto arrivato» + conferma: una consegna di oggi, 10 alla pizzeria e 5 alla cucina");
+  ok(!/BIANCHI SRL/.test(txt($("#or-body"))) && /ROSSI SRL/.test(txt($("#or-body"))), "...Bianchi, completo, esce da «In consegna»");
 
   /* --- DENTRO IL CENTRO: la merce arrivata --- */
   D.querySelector("#nav button[data-t='reparti']").click(); await attendi(80);
@@ -1357,6 +1415,27 @@ async function provaViste() {
   const riqC = cardC && cardC.querySelector("details.rp-arr");
   riqC.open = true; riqC.dispatchEvent(new w.Event("toggle")); await attendi(40);
   ok(riqC && /5 ct/.test(txt(riqC)) && !/10 ct/.test(txt(riqC)), "...e la cucina vede i SUOI 5, non i 10 della pizzeria");
+
+  /* --- IL CENTRO DIVENTA VERDE all'invio (12/11): id, data di invio e valore in alto sul riquadro --- */
+  D.querySelector("#nav button[data-t='reparti']").click(); await attendi(80);
+  await w.MEDUZA_REPARTI._carica(true); await w.MEDUZA_ORDINI.carica(true); await attendi(80);
+  const cP = () => $$("details.rp-rep").find(d => /Pizzeria/.test(txt(d.querySelector("summary")))), cC = () => $$("details.rp-rep").find(d => /Cucina/.test(txt(d.querySelector("summary"))));
+  ok(!!cP() && cP().classList.contains("rp-inv"), "la Pizzeria ha un ordine inviato in attesa di merce (Rossi): il riquadro e' VERDE");
+  const rv = cP().querySelector(".rp-ordv-r");
+  ok(!!rv && /n\. 1\/2026/.test(txt(rv)) && /ROSSI SRL/.test(txt(rv)), "...in alto c'e' l'id dell'ordine e il fornitore: " + txt(rv));
+  ok(/Inviato il/.test(txt(rv.querySelector(".pill.g"))) && /\d{2}\/\d{2}\/\d{4}/.test(txt(rv.querySelector(".pill.g"))), "...la DATA DI INVIO (gg/mm/aaaa): " + txt(rv.querySelector(".pill.g")));
+  ok(/20/.test(txt(rv.querySelector(".rp-ordv-v"))) && /€/.test(txt(rv.querySelector(".rp-ordv-v"))) && /ordine .*30/.test(txt(rv)), "...e il valore: 10 × 2 € = 20 € di questo centro (e 30 € l'intero ordine, che tocca due centri): " + txt(rv));
+  const rc = cC().querySelector(".rp-ordv-r");
+  ok(!!rc && /10/.test(txt(rc.querySelector(".rp-ordv-v"))), "...la Cucina vede il SUO valore, 5 × 2 € = 10 €: " + txt(rc));
+  /* una volta arrivato tutto, il centro torna normale */
+  D.querySelector("#nav button[data-t='ordini']").click(); await attendi(60);
+  tab("consegna").click(); await attendi(30);
+  $("[data-or-ord='1'] [data-or-a='arr-tutti']").click(); await attendi(30);
+  $("[data-or-a='arr-conferma'][data-id='1']").click(); await attendi(150);
+  D.querySelector("#nav button[data-t='reparti']").click(); await attendi(80);
+  ok(!cP().querySelector(".rp-ordv") && !cP().classList.contains("rp-inv"), "arrivata tutta la merce, il riquadro della Pizzeria torna normale (l'ordine e' in «Merce arrivata»)");
+  D.querySelector("#nav button[data-t='ordini']").click(); await attendi(60);
+
 
   /* --- AGGIORNAMENTO DA SOLO: un'altra persona aggiunge una lista, la pagina la mostra senza ricaricare --- */
   D.querySelector("#nav button[data-t='ordini']").click(); await attendi(60);

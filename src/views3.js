@@ -3684,7 +3684,7 @@ function refTbl(refs, zc) {
           + "' title='Seleziona per spostare più articoli insieme'> " : "")
         + "<span data-ref-k='" + esc(k) + "' class='rb-nome' title='Clicca per i dettagli'>"
         + esc(x.k) + "</span>" + selZona(x, zc)
-        /* il carrello (D-191): aggiunge il prodotto alla lista della spesa di un centro, come in Ordini e consegne. Solo con il permesso. */
+        /* il carrello (D-191): aggiunge il prodotto alla lista della spesa di un centro, come in Ordini. Solo con il permesso. */
         + (window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? " <button type='button' class='rb-cart' data-cart title='Aggiungi al carrello (lista della spesa)' aria-label='Aggiungi al carrello: "
           + escA(x.k) + "'>🛒</button>" : ""),
         forn ? "<span class='p' style='font-size:13.5px'>" + esc(forn) + "</span>"

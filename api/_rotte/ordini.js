@@ -3,7 +3,8 @@
  *   GET  → { schema_ok, oggi, locale, contatti: [ [fornitore, whatsapp, note], … ],
  *            lista:    [ {id, reparto, descrizione, fornitore, unita, quantita, nota} ],
  *            ordini:   [ {id, fornitore, stato, testo, creato, inviato_il, inviato_da, chiuso_il, motivo_chiusura,
- *                         righe: [ {id, reparto, descrizione, unita, quantita, nota} ],      (una per centro e prodotto)
+ *                         righe: [ {id, reparto, descrizione, unita, quantita, nota, prezzo?} ],      (una per centro e prodotto; `prezzo` = ultimo prezzo
+ *                                 unitario di fattura, null se mai fatturato: c'e' SOLO per chi crea gli ordini, chi registra le consegne non vede i prezzi)
  *                         consegne: [ {id, data, ddt, nota, chi, righe: [ {id, ordine_riga, reparto, descrizione, unita, quantita} ]} ] } ] }
  *        (gli ordini: tutti gli aperti/parziali e gli ultimi 60 chiusi)
  *   POST body { azione, … }  → { ok, …lo stato di GET }
@@ -87,9 +88,17 @@ const normForn = s => String(s == null ? "" : s).toUpperCase().replace(/\./g, ""
   .replace(/,/g, " ").replace(/\s+/g, " ").trim();
 
 /* Le righe del DB degli ordini -> ordini completi di righe e consegne. Una sola implementazione per lo stato di lavoro e per l'archivio. */
-async function caricaOrdini(db, tenant, rows) {
+async function caricaOrdini(db, tenant, rows, conPrezzi) {
   const ids = rows.map(x => Number(x.id));
   const rg = ids.length ? await db.query("SELECT id, ordine_id, reparto_id, descrizione, unita, quantita, nota FROM ordine_riga WHERE tenant_id=$1 AND ordine_id = ANY($2::bigint[]) ORDER BY id", [tenant, ids]) : { rows: [] };
+  /* IL VALORE DELL'ORDINE (Walter, 12/11: «sommando l'ultimo prezzo di ogni prodotto ordinato»): ogni riga porta `prezzo`, l'ultimo prezzo unitario di fattura di quel
+     prodotto (stesso fornitore, stessa unita', come nel budget), o null se non e' mai stato fatturato. Solo a chi crea gli ordini: chi valida la consegna non vede i prezzi. */
+  let prezzi = null;
+  if (conPrezzi && rg.rows.length) {
+    const fo = new Map(rows.map(x => [Number(x.id), x.fornitore]));
+    prezzi = await ultimiPrezzi(db, tenant, rg.rows.map(x => ({ descrizione: x.descrizione, fornitore: fo.get(Number(x.ordine_id)), unita: x.unita })));
+  }
+  const fornDi = new Map(rows.map(x => [Number(x.id), x.fornitore]));
   const cs = ids.length ? await db.query("SELECT id, ordine_id, to_char(data,'YYYY-MM-DD') AS data, ddt, nota, chi, quando FROM consegna WHERE tenant_id=$1 AND ordine_id = ANY($2::bigint[]) ORDER BY id", [tenant, ids]) : { rows: [] };
   const cids = cs.rows.map(x => Number(x.id));
   const cr = cids.length ? await db.query("SELECT id, consegna_id, ordine_riga_id, reparto_id, descrizione, unita, quantita FROM consegna_riga WHERE tenant_id=$1 AND consegna_id = ANY($2::bigint[]) ORDER BY id", [tenant, cids]) : { rows: [] };
@@ -99,13 +108,14 @@ async function caricaOrdini(db, tenant, rows) {
   const csPer = new Map();
   for (const x of cs.rows) { const k = Number(x.ordine_id); if (!csPer.has(k)) csPer.set(k, []); csPer.get(k).push({ id: Number(x.id), data: x.data, ddt: x.ddt || "", nota: x.nota || "", chi: x.chi || "", righe: crPer.get(Number(x.id)) || [] }); }
   const rgPer = new Map();
-  for (const x of rg.rows) { const k = Number(x.ordine_id); if (!rgPer.has(k)) rgPer.set(k, []); rgPer.get(k).push({ id: Number(x.id), reparto: Number(x.reparto_id), descrizione: x.descrizione, unita: x.unita || "", quantita: Number(x.quantita), nota: x.nota || "" }); }
+  for (const x of rg.rows) { const k = Number(x.ordine_id); if (!rgPer.has(k)) rgPer.set(k, []); rgPer.get(k).push(Object.assign({ id: Number(x.id), reparto: Number(x.reparto_id), descrizione: x.descrizione, unita: x.unita || "", quantita: Number(x.quantita), nota: x.nota || "" },
+    prezzi ? { prezzo: (pz => pz == null ? null : Math.round(pz * 10000) / 10000)(prezzoDi(prezzi, { fornitore: fornDi.get(k), descrizione: x.descrizione, unita: x.unita })) } : {})); }
   return rows.map(x => ({ id: Number(x.id), anno: x.anno == null ? null : Number(x.anno), numero: x.numero == null ? null : Number(x.numero), fornitore: x.fornitore, stato: x.stato, testo: x.testo, creato: x.creato, creato_da: x.creato_da || "",
     inviato_il: x.inviato_il, inviato_da: x.inviato_da || "", chiuso_il: x.chiuso_il, motivo_chiusura: x.motivo_chiusura || "",
     righe: rgPer.get(Number(x.id)) || [], consegne: csPer.get(Number(x.id)) || [] }));
 }
 
-async function leggiStato(db, tenant) {
+async function leggiStato(db, tenant, conPrezzi) {
   const t = await db.query("SELECT nome FROM tenant WHERE tenant_id=$1", [tenant]);
   const c = await db.query("SELECT fornitore, whatsapp, note FROM fornitore_contatto WHERE tenant_id=$1 ORDER BY fornitore", [tenant]);
   const l = await db.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, nota FROM lista_riga WHERE tenant_id=$1 ORDER BY id", [tenant]);
@@ -113,7 +123,7 @@ async function leggiStato(db, tenant) {
     `SELECT id, anno, numero, fornitore, stato, testo, creato, creato_da, inviato_il, inviato_da, chiuso_il, motivo_chiusura FROM ordine
       WHERE tenant_id=$1 AND stato IN ('aperto','parziale')
       ORDER BY id DESC`, [tenant]);
-  const ordiniOut = await caricaOrdini(db, tenant, o.rows);
+  const ordiniOut = await caricaOrdini(db, tenant, o.rows, conPrezzi);
   const budget = (await haBudget(db)) ? await leggiBudget(db, tenant) : null;
   return {
     schema_ok: true, oggi: oggi(), locale: t.rows.length ? t.rows[0].nome : "", budget,
@@ -141,14 +151,16 @@ async function leggiBudget(db, tenant) {
 /* L'ARCHIVIO DI TUTTI GLI ORDINI (03/11): gli ordini conclusi (consegnati o chiusi) di sempre, a pagine di ARCH_PAGINA, dal piu' recente. Filtri: `q`
    (fornitore, numero o prodotto), `stato` (consegnato | chiuso), `dal`/`al` (data di creazione). Chi usa solo alcuni centri vede solo gli ordini che li riguardano
    e solo le loro righe, come nello stato di lavoro. Non si carica insieme alla pagina: lo chiede il browser quando si apre la sezione. */
-async function leggiArchivio(db, tenant, sp, ok) {
+async function leggiArchivio(db, tenant, sp, ok, conPrezzi) {
   const q = String(sp.get("q") || "").trim().slice(0, 100), stato = sp.get("stato"), dal = sp.get("dal"), al = sp.get("al");
-  if (stato && stato !== "consegnato" && stato !== "chiuso") throw new DB.Rifiuto(400, "stato: consegnato o chiuso");
+  if (stato && stato !== "attesa" && stato !== "consegnato" && stato !== "chiuso") throw new DB.Rifiuto(400, "stato: attesa, consegnato o chiuso");
   for (const d of [dal, al]) if (d && !ISO.test(d)) throw new DB.Rifiuto(400, "data non valida (AAAA-MM-GG)");
   const pagina = Math.max(1, Math.min(100000, parseInt(sp.get("pagina"), 10) || 1));
-  const cond = ["o.tenant_id = $1", "o.stato IN ('consegnato','chiuso')"], par = [tenant];
+  /* L'ARCHIVIO (12/11): ogni ordine INVIATO (anche se la merce deve ancora arrivare) e ogni ordine concluso. `attesa` = inviati con merce da ricevere. */
+  const cond = ["o.tenant_id = $1", "(o.inviato_il IS NOT NULL OR o.stato IN ('consegnato','chiuso'))"], par = [tenant];
   const add = (sql, v) => { par.push(v); cond.push(sql.replace("?", "$" + par.length)); };
-  if (stato) add("o.stato = ?", stato);
+  if (stato === "attesa") cond.push("o.stato IN ('aperto','parziale')");
+  else if (stato) add("o.stato = ?", stato);
   if (dal) add("o.creato >= (?::date)::timestamptz", dal);
   if (al) add("o.creato < ((?::date) + 1)::timestamptz", al);
   if (q) {
@@ -167,7 +179,7 @@ async function leggiArchivio(db, tenant, sp, ok) {
   const righe = (await db.query(
     `SELECT o.id, o.anno, o.numero, o.fornitore, o.stato, o.testo, o.creato, o.creato_da, o.inviato_il, o.inviato_da, o.chiuso_il, o.motivo_chiusura FROM ordine o
       WHERE ${dove} ORDER BY o.id DESC LIMIT ${ARCH_PAGINA} OFFSET ${(pg - 1) * ARCH_PAGINA}`, par)).rows;
-  const ordini = await caricaOrdini(db, tenant, righe);
+  const ordini = await caricaOrdini(db, tenant, righe, conPrezzi);
   const filtrati = ok ? perCentri({ lista: [], ordini }, ok).ordini : ordini;
   return { schema_ok: true, ordini: filtrati, totale: tot, pagina: pg, pagine, per_pagina: ARCH_PAGINA };
 }
@@ -203,7 +215,7 @@ module.exports = async function ordini(req, res) {
 
   if ((req.method === "GET" || req.method === "HEAD") && /[?&]archivio=1\b/.test(String(req.url || ""))) {
     let ar;
-    try { ar = await leggiArchivio(p, tenant, new URL(req.url, "http://x").searchParams, await centriDi(p, tenant, acc.sess)); }
+    try { ar = await leggiArchivio(p, tenant, new URL(req.url, "http://x").searchParams, await centriDi(p, tenant, acc.sess), ordP); }
     catch (e) {
       if (manca(e)) { res.statusCode = 200; return res.end(JSON.stringify({ schema_ok: false, ordini: [], totale: 0, pagina: 1, pagine: 1 })); }
       if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
@@ -215,7 +227,7 @@ module.exports = async function ordini(req, res) {
   }
   if (req.method === "GET" || req.method === "HEAD") {
     let stato;
-    try { stato = await leggiStato(p, tenant); }
+    try { stato = await leggiStato(p, tenant, ordP); }
     catch (e) {
       if (!manca(e)) { console.error("ordini GET:", e && e.message); return male(502, "database non raggiungibile"); }
       stato = { schema_ok: false, oggi: oggi(), locale: "", contatti: [], lista: [], ordini: [] };
@@ -244,7 +256,7 @@ module.exports = async function ordini(req, res) {
     stato = await DB.transazione(p, async (cli) => {
       if (mioElenco) await controllaCentri(cli, tenant, mioElenco, c);
       await fn(cli, tenant, acc.sess, c);
-      return perCentri(await leggiStato(cli, tenant), mioElenco);
+      return perCentri(await leggiStato(cli, tenant, ordP), mioElenco);
     });
   } catch (e) {
     if (e instanceof DB.Rifiuto) return male(e.codice, e.message, e.extra);

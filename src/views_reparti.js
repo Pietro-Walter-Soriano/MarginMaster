@@ -439,6 +439,9 @@ V.reparti = function () {
     S.calc = calcola();
     dipingi();
     carica(false);
+    /* gli ordini inviati in cima ai centri (12/11): si leggono qui e la pagina si ridisegna quando cambiano (invio, consegna, rilettura) */
+    const O = window.MEDUZA_ORDINI;
+    if (O && O.carica) { if (!S.agganciatoOrdini && O.osserva) { S.agganciatoOrdini = true; O.osserva(() => { if (el("rp-body")) dipingi(); else S.agganciatoOrdini = false; return !!el("rp-body"); }); } O.carica(false); }
   }};
 };
 function ripaint() {
@@ -575,20 +578,37 @@ function cardReparto(C, d, r) {
   const ed = S.ui.budget && S.ui.budget.id === r.id ? editorBudget(C, d, r) : "";
   const cats = [...n.k.entries()].sort((a, b2) => b2[1].t - a[1].t);
   const tot = rigaBudget(d, r, "totale", "", "Tutto il centro", n.t, rif(r.id, []), null, -1, false, true);
-  return "<details class='card rp-rep' data-rp-k='" + k + "'" + (S.ui.aperte.has(k) || ed ? " open" : "") + " style='--rp:var(--rp-" + r.colore + ")'>"
+  const inv = inviatiHtml(r);
+  return "<details class='card rp-rep" + (inv ? " rp-inv" : "") + "' data-rp-k='" + k + "'" + (S.ui.aperte.has(k) || ed ? " open" : "") + " style='--rp:var(--rp-" + r.colore + ")'>"
     + "<summary><i class='rp-dot'></i><b>" + esc((r.emoji ? r.emoji + " " : "") + r.nome) + "</b> · " + eur0(n.t)
     + (st.pct == null ? "" : " · <span class='" + st.cls + "'>" + st.sym + " " + Math.round(st.pct) + "% del budget</span>")
     + (r.attivo ? "" : " <span class='pill m'>archiviato</span>") + "</summary>"
-    + ed
+    + inv + ed
     + "<div class='rp-rh rp-r5'><span>Voce</span><span class='num'>Speso</span><span class='num'>Budget</span><span class='num'>Usato</span><span></span></div>"
     + tot
     + (cats.length ? cats.map(([c, cn]) => ramo(d, r, cn, "categoria", [c], 0, b.v)).join("")
       : "<div class='sd' style='margin:8px 2px'>Nessuna spesa assegnata a questo centro nel periodo.</div>")
     + arrivatoHtml(C, d, r) + "</details>";
 }
+/* GLI ORDINI INVIATI (Walter, 12/11: «quando invio l'ordine deve diventare verde, nel centro di costo»; «data di invio ordine, in alto su ogni riquadro del centro, con
+   id-ordine e valore»). Per ogni ordine inviato che aspetta ancora la merce e ha righe di questo centro: una riga verde con id, fornitore, DATA DI INVIO e valore (le righe
+   del centro, ultimo prezzo di fattura; se l'ordine tocca piu' centri, il totale resta fra parentesi). Quando la merce e' arrivata tutta la riga sparisce e resta in «Merce arrivata». */
+function inviatiHtml(r) {
+  const O = window.MEDUZA_ORDINI;
+  const lista = O && O.inviatiDiCentro ? O.inviatiDiCentro(r.id) : [];
+  if (!lista.length) return "";
+  return "<div class='rp-ordv' role='status' aria-label='Ordini inviati a questo centro'>" + lista.map(x => {
+    const v = x.valore, valore = v.ok ? "<b class='rp-ordv-v' title='Righe di questo centro: quantità × ultimo prezzo di fattura'>" + eur2(v.tot) + "</b>"
+      + (x.centri > 1 && x.totale.ok ? " <span class='fl' title='Valore dell’intero ordine, tutti i centri'>(ordine " + eur2(x.totale.tot) + ")</span>" : "")
+      + (v.senza ? " <span class='fl'>+ " + v.senza + " senza prezzo</span>" : "") : "";
+    return "<div class='rp-ordv-r'><span class='rp-ordv-i' aria-hidden='true'>✓</span><span class='rp-ordv-n'><b>" + esc(x.numero) + "</b> · " + esc(x.fornitore) + "</span>"
+      + "<span class='pill g'>Inviato il " + esc(x.giorno ? M.dIT(x.giorno) : "—") + "</span>" + valore + "</div>";
+  }).join("") + "</div>";
+}
+const eur2 = v => M.eur(v, 2);
 /* LA MERCE ARRIVATA IN QUESTO CENTRO (Walter, 07/11: «cliccando nel centro vedere li' dentro quali sono gli ordini arrivati»). Le consegne registrate
    (spunta «arrivato» in Ordini) con la quantita' di QUESTO centro, nel periodo della barra in alto: per giorno, con l'ordine e il fornitore. Minimale:
-   chiusa di partenza, una riga per prodotto. Cio' che e' stato ordinato e non e' ancora arrivato non c'e': sta in Ordini inviati. */
+   chiusa di partenza, una riga per prodotto. Cio' che e' stato ordinato e non e' ancora arrivato non c'e' qui: sta nella riga verde degli ordini inviati, in cima al centro, e in Ordini → In consegna. */
 function arrivatoDi(d, r, w) {
   const per = new Map();
   for (const [k, arr] of d.cons) for (const x of arr) {
@@ -615,7 +635,7 @@ function arrivatoCorpo(giorni) {
         + [...m.values()].sort((a, b) => a.desc.localeCompare(b.desc, "it")).map(y => "<div class='rp-arr-r'><span class='rp-arr-ok' aria-hidden='true'>✓</span><span class='rp-arr-n'><b>"
           + esc(y.desc) + "</b> <span class='fl'>" + esc(y.f) + (y.num != null ? " · ordine n. " + y.num + "/" + y.anno : "") + "</span></span><span class='num'>" + itn(M.r2(y.q))
           + (y.um ? " " + esc(String(y.um).toLowerCase()) : "") + "</span></div>").join("") + "</div>").join("")
-      : "<div class='sd' style='margin:6px 2px'>Nessuna merce registrata come arrivata per questo centro nel periodo scelto. Si segna in <b>Ordini e consegne → Ordini inviati</b>.</div>");
+      : "<div class='sd' style='margin:6px 2px'>Nessuna merce registrata come arrivata per questo centro nel periodo scelto. Si verifica in <b>Ordini → In consegna</b>.</div>");
 }
 function ramo(d, r, cn, liv, path, prof, totBud) {
   const voce = path.join(SEP), nome = path[path.length - 1];

@@ -212,7 +212,7 @@ const TABS = [
   /* Centri di costo (D-190/D-191): spesa e budget per reparto, con un solo permesso, «reparti». */
   ["reparti", "Centri di costo", "s-reparti"],
   /* Ordini e consegne (D-191): lista della spesa per centro, ordini ai fornitori su WhatsApp, merce arrivata. Stesso permesso dei centri. */
-  ["ordini", "Ordini e consegne", "s-ordini"],
+  ["ordini", "Ordini", "s-ordini"],
   /* Fornitori (D-193): la scheda del fornitore, con dati bancari e contratti: solo il livello 1 (permesso «accessi»). */
   ["fornitori", "Fornitori", "s-fornitori"],
   ["alert", "Alert prezzi", "s-alert"],

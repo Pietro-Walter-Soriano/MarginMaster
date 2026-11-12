@@ -1482,6 +1482,45 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .or-vista button.on .or-vn{background:rgba(0,0,0,.25);color:inherit}
 .or-ord-in{margin:2px 0 6px;padding:6px 0 2px;border-bottom:1px solid var(--line)}
 .or-ord-in>summary{cursor:pointer;font-size:13.5px}
+/* ORDINI, 12/11: tre viste (Da ordinare / In consegna / Archivio), scheda minimale per ordine, righe verde-giallo-rosso, tutto il resto in «Dettagli» chiusi */
+.or-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:2px 0 12px;color:var(--tx2);font-size:14px}
+.or-vuoto{padding:28px 16px;text-align:center;border:1px dashed var(--line);border-radius:var(--r);color:var(--tx2)}
+.or-sez{margin:0 0 22px}.or-sez>h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:var(--tx3)}
+.or-card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:var(--r);padding:14px 16px;margin:0 0 12px}
+.or-card.sent{border-left-color:var(--ok)}
+.or-th{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 14px}
+.or-th-1,.or-th-2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.or-num{font-variant-numeric:tabular-nums;font-size:15px}.or-fn{color:var(--tx2);overflow-wrap:anywhere}
+.or-val{font-weight:700;font-variant-numeric:tabular-nums}
+.or-prog{height:3px;border-radius:3px;background:var(--panel2);margin:10px 0 6px;overflow:hidden}.or-prog i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.or-prs{display:flex;flex-direction:column;margin:6px 0 2px}
+.or-pr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:9px 10px 9px 12px;border-left:3px solid transparent;border-radius:6px;margin:2px 0}
+.or-pr+.or-pr{border-top:1px solid var(--line)}
+.or-pr-d{display:flex;flex-direction:column;min-width:0;flex:1 1 200px;font-size:14px;overflow-wrap:anywhere}.or-pr-d .fl{font-size:12.5px}
+.or-pr.s-g{border-left-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.or-pr.s-y{border-left-color:var(--warn);background:color-mix(in srgb,var(--warn) 13%,transparent)}
+.or-pr.s-r{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 11%,transparent)}
+.or-pr.done .or-pr-d b{font-weight:500}
+.or-chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:600;border:1px solid var(--line);color:var(--tx2)}
+.or-chip.g{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}.or-chip.y{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}.or-chip.r{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.or-sgs{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.or-sg{background:var(--panel);border:0;border-right:1px solid var(--line);color:var(--tx2);padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:34px}
+.or-sg:last-child{border-right:0}.or-sg:hover{background:var(--panel2);color:var(--tx)}
+.or-sg.g.on{background:var(--ok);color:#fff;font-weight:600}.or-sg.y.on{background:var(--warn);color:#fff;font-weight:600}.or-sg.r.on{background:var(--bad);color:#fff;font-weight:600}
+.or-pq{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-top:2px}.or-pq label{flex-direction:row!important;align-items:center;gap:8px!important;font-size:13px!important;color:var(--tx2)!important}.or-pq input{width:84px}
+.or-anom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:10px 0 2px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line))}
+.or-conf{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}.or-conf:disabled{background:var(--panel2);border-color:var(--line);color:var(--tx3);font-weight:400}
+.or-card .or-ord-in{margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--line);border-bottom:0}
+.or-card .or-ord-in>summary{color:var(--tx3);font-size:13px;list-style:none}.or-card .or-ord-in>summary::-webkit-details-marker{display:none}
+.or-card .or-ord-in>summary::before{content:"▸ ";font-size:11px}.or-card .or-ord-in[open]>summary::before{content:"▾ "}
+.or-arc-o{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin:0 0 8px}.or-arc-o.sent{border-left:3px solid var(--ok)}
+.or-arc-o>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+@media(max-width:640px){.or-sgs{width:100%}.or-sg{flex:1 1 auto;padding:9px 6px}.or-card{padding:12px}}
+/* il riquadro di un centro, quando ha ordini inviati in attesa di merce: verde, con id, data di invio e valore */
+.rp-rep.rp-inv{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 6%,var(--panel))}
+.rp-ordv{display:flex;flex-direction:column;gap:2px;margin:6px 0 10px}
+.rp-ordv-r{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,var(--ok) 14%,transparent);font-size:14px}
+.rp-ordv-i{color:var(--ok);font-weight:700}.rp-ordv-n{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}.rp-ordv-v{font-variant-numeric:tabular-nums}
 /* la merce arrivata dentro un centro */
 .rp-arr{margin:10px 0 2px;border-top:1px solid var(--line);padding-top:8px}
 .rp-arr>summary{cursor:pointer}
