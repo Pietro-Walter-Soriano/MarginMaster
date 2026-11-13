@@ -140,7 +140,8 @@ function apri(pagina, opz) {
   bV().click();
   ok(righeV().length === 300 && tx(bV()) === "Mostra solo i primi 150", "«Mostra tutti»: le 300 trovate, tutte in pagina");
   bV().click();
-  const th = sv().querySelector("thead th");
+  /* dall'1/11 la sezione ha prima la tabella «Per gruppo»: l'intestazione da cliccare e' quella della tabella delle righe dei prodotti */
+  const th = righeV()[0].closest("table").querySelector("thead th");
   th.click();
   ok(righeV().length === 150 && /ALERT N1\b|ALERT N10\b|ALERT N100\b/.test(righeV()[0].textContent),
     "ordinare per nome riordina fra tutte le trovate, non fra le 150 in pagina (" + tx(righeV()[0].cells[0]).slice(0, 20) + ")");
@@ -228,11 +229,14 @@ async function avvio() {
   datiS.meta.fonte = datiS.meta.fonte || "prova";
   const prova = async conApp => {
     const ord = [];
-    const t0 = Date.now();
+    /* i tempi si contano dalla PRIMA richiesta, non da prima del parsing della pagina in JSDOM (3 MB: da 0,2 a 0,8 s secondo il carico
+       della macchina): il punto e' che le tre partano insieme, non quanto ci mette JSDOM a leggere */
+    let t0 = null;
     const risp = (status, corpo, testo) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null },
       json: () => Promise.resolve(JSON.parse(JSON.stringify(corpo))), text: () => Promise.resolve(testo) });
     const p = await apri(pagina, { fetch: () => url => {
       const u = String(url);
+      if (t0 === null) t0 = Date.now();
       ord.push([u.split("?")[0], Date.now() - t0]);
       if (u.startsWith("/api/dati")) return new Promise(f => setTimeout(() => f(risp(200, datiS)), 150));
       if (u.startsWith("/api/prezzi_base")) return Promise.resolve(risp(200, { prezzi: {}, unita: {}, note: {} }));

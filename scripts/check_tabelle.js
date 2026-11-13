@@ -27,7 +27,10 @@ const cache = path.join(ROOT, "tmp", "payload_test.json");
 let DATA;
 if (fs.existsSync(cache)) DATA = JSON.parse(fs.readFileSync(cache, "utf8"));
 else {
-  const html = fs.readFileSync(path.join(ROOT, "dist", "meduza-reale.html"), "utf8");
+  /* il payload vero esiste solo sul Pi (dist/meduza-reale.html, dati reali fuori da git): su un'altra macchina si prova sul sintetico di seed.py,
+     le stesse viste con dati inventati. Le asserzioni sono sulla struttura delle tabelle, non sui valori. */
+  const reale = path.join(ROOT, "dist", "meduza-reale.html");
+  const html = fs.readFileSync(fs.existsSync(reale) ? reale : path.join(ROOT, "dist", "meduza-cruscotto.html"), "utf8");
   DATA = JSON.parse(html.match(/DATA\s*=\s*(\{[\s\S]*?\});\s*\n/)[1]);
 }
 
@@ -146,7 +149,8 @@ ok(!!sezVar, "Alert: manca la sezione «Tutte le variazioni di prezzo»");
 if (sezVar) { sezVar.open = true; if (sezVar._carica) sezVar._carica(); }
 const bPiu = sezVar && sezVar.querySelector("button[data-lunga-tutti]");
 if (bPiu && /Mostra tutti/.test(bPiu.textContent)) bPiu.click();
-const righe = sezVar ? sezVar.querySelectorAll("tbody tr").length : 0;
+/* dall'1/11 la sezione ha prima la tabella «Per gruppo»: le righe dei PRODOTTI sono quelle con la chiave di ricerca (data-fq) */
+const righe = sezVar ? sezVar.querySelectorAll("tbody tr[data-fq]").length : 0;
 const dichiarate = sezVar ? Number(((sezVar.querySelector(":scope > summary .sez-m") || {}).textContent || "").replace(/\./g, "").match(/^\s*(\d+)/)?.[1]) : NaN;
 const nAlert = (DATA.alert_prezzi || []).length;
 ok(righe > 0 && righe === dichiarate, "Alert: " + righe + " righe a schermo (Mostra tutti) per " + dichiarate
@@ -154,9 +158,12 @@ ok(righe > 0 && righe === dichiarate, "Alert: " + righe + " righe a schermo (Mos
 /* e le due schede devono sommare al totale: una riga ne' attiva ne' dismessa resterebbe
    invisibile in entrambe, che e' il modo silenzioso di perdere dati. */
 const MA = DATA.alert_meta || {};
-ok(MA.attivi_n + MA.dismessi_n === nAlert,
-  "Alert: attivi (" + MA.attivi_n + ") + non piu' attivi (" + MA.dismessi_n + ") devono fare "
-  + nAlert + ": una riga fuori da entrambe le schede e' invisibile");
+/* il conteggio lo scrive il payload vero (build_reale.js); quello sintetico di seed.py non lo ha: senza, non c'e' niente da sommare */
+if (MA.attivi_n != null && MA.dismessi_n != null)
+  ok(MA.attivi_n + MA.dismessi_n === nAlert,
+    "Alert: attivi (" + MA.attivi_n + ") + non piu' attivi (" + MA.dismessi_n + ") devono fare "
+    + nAlert + ": una riga fuori da entrambe le schede e' invisibile");
+else console.log("salto: il payload sintetico non dichiara attivi_n / dismessi_n (si controlla sul Pi, col payload vero)");
 const primaCella = D.querySelector("#al-var tbody tr td");
 ok(primaCella && primaCella.textContent.trim().length > 0,
   "la prima colonna (nome prodotto) non puo' essere vuota: e' il titolo della schedina su mobile");

@@ -6,7 +6,7 @@
  *
  * Walter, 09/10: «mai nulla deve essere scritto a penna, al massimo modificabile prima della stampa
  * con un clic sull'etichetta incriminata». Sulla vista vera di Tracciabilita', in JSDOM:
- *  - -18: «Data decongelamento ____» esce sempre, con la riga vuota da scrivere a penna (Walter, 13/10:
+ *  - -18: «Decongelato il ____» (dal 16/10, etichetta 50x30; prima «Data decongelamento») esce sempre, con la riga vuota da scrivere a penna (Walter, 13/10:
  *    «deve essere scritta manualmente a penna»); nella barra nessun campo e nessun «Adesso»;
  *  - un clic su una data dell'etichetta la apre in un campo sul posto: Invio salva (e la barra la
  *    segue), Esc annulla;
@@ -55,13 +55,13 @@ const tasto = (fd, el, key) => el.dispatchEvent(new fd.KeyboardEvent("keydown", 
   const dec = d.getElementById("dec");
   const css = [...d.querySelectorAll("style")].map(s => s.textContent).join("");
   const stampa = css.slice(css.lastIndexOf("@media print"));
-  ok(dec && txt(dec) === "Data decongelamento" && dec.querySelector("i") && /\.dec i\{[^}]*border-bottom/.test(css),
-    "-18: sull'etichetta «Data decongelamento» con la riga vuota da scrivere a penna");
+  ok(dec && txt(dec) === "Decongelato il" && dec.querySelector("i") && /\.dec i\{[^}]*border-bottom/.test(css),
+    "-18: sull'etichetta «Decongelato il» con la riga vuota da scrivere a penna");
   ok(!/\.dec/.test(stampa) && !dec.classList.contains("vuota") && !dec.querySelector(".ed"),
     "la riga si stampa sempre, e non è un campo da cliccare");
   ok(!d.getElementById("in-dec") && !d.getElementById("b-dec-ora") && ![...d.querySelectorAll(".barra label, .barra button")].some(l => /decongel|adesso/i.test(txt(l))),
     "nella barra niente campo né «Adesso» per il decongelamento");
-  ok(/«Data decongelamento» esce con la riga vuota: si scrive a penna/.test(txt(d.querySelector(".nota"))), "la nota lo dice");
+  ok(/«Decongelato il» esce con la riga vuota: si scrive a penna/.test(txt(d.querySelector(".nota"))), "la nota lo dice");
 
   /* clic sull'etichetta */
   const vs = d.getElementById("v-scad"), scad0 = txt(vs);

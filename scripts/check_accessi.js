@@ -811,7 +811,9 @@ async function modoLocale() {
       const D = w.document;
       const nav = () => [...D.querySelectorAll("#nav button[data-t]")].map(b => b.dataset.t);
       const vai = t => { const b = D.querySelector("#nav button[data-t='" + t + "']"); if (b) b.click(); return !!b; };
-      return { w, D, chiamate, errori, partita, nav, vai, chiudi: () => w.close() };
+      return { w, D, chiamate, errori, partita, nav, vai, /* la finestra si chiude dopo che le richieste partite all'avvio (la lista degli ordini ridisegna a risposta arrivata) hanno finito:
+         chiusa subito, il loro ridisegno trova `document` sparito e Node cade con un errore che nel browser non esiste */
+      chiudi: () => { setTimeout(() => { try { w.close(); } catch (e) {} }, 400); } };
     }
 
     /* LV3 cucina: niente contabili, nessuna fetch dei numeri */

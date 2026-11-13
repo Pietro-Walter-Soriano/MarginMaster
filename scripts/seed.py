@@ -8,7 +8,7 @@ il cliente deve poter aprire il file con doppio click).
 
 Deterministico: seed fisso -> stessa demo ogni volta.
 """
-import json, math, random, datetime as dt, pathlib, sys
+import json, math, random, re, datetime as dt, pathlib, sys
 
 random.seed(20260821)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -558,9 +558,14 @@ html = tpl.replace("/*__DATA__*/null", json.dumps(payload, ensure_ascii=False, s
 
 # app layer: app.js (utils+chart) -> views1.js -> views2.js (viste + bootstrap)
 # match.js prima delle viste: espone MEDUZA_MATCH, che le viste usano per la coda.
-app_js = "\n".join((ROOT / "src" / f).read_text(**UTF8)
-                   for f in ("match.js", "app.js", "views1.js", "views3.js", "views_prezzi.js",
-                             "cockpit.js", "views_preventivi.js", "views_foodcost.js", "views_fatture.js", "views_scontrini.js", "views_zmenu.js","reparti_calc.js", "views_reparti.js", "views_ordini.js", "affidabilita.js", "views_fornitori.js", "views_setup.js", "sync.js", "views2.js"))
+# L'ELENCO DEI FILE E' QUELLO DEL SITO, scritto una volta sola in scripts/bundle.js (come dice il suo commento): qui se ne teneva una copia che
+# restava indietro (mancavano views_tracciabilita.js, views_accessi.js, etichetta_niimbot.js) e lo smoke provava un'app senza due schede.
+_ordine = (ROOT / "scripts" / "bundle.js").read_text(**UTF8)
+_ordine = re.search(r"const ORDINE = \[(.*?)\];", _ordine, re.S).group(1)
+_file = re.findall(r'"([^"]+\.js)"', _ordine)
+if not _file or "views2.js" not in _file:
+    sys.exit("ERRORE: non leggo l'elenco dei file da scripts/bundle.js")
+app_js = "\n".join((ROOT / "src" / f).read_text(**UTF8) for f in _file)
 if "/*__APP__*/" not in html:
     sys.exit("ERRORE: placeholder /*__APP__*/ assente in src/cruscotto.html")
 html = html.replace("/*__APP__*/", app_js)

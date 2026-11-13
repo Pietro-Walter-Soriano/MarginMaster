@@ -166,7 +166,7 @@ async function api() {
   const lib = p => path.join(ROOT, "api", "_lib", p);
   const finto = (f, exp) => { require.cache[f] = { id: f, filename: f, loaded: true, exports: exp }; };
   const query = [], audit = [];
-  let sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  let sess = { utente: "prova", livello: 2, locale: "meduza", permessi: { contabili: true, prezzi_base: true } };
   let attuale = null;
   const cli = { query: async (sql, v) => {
     query.push([sql.replace(/\s+/g, " ").trim(), v]);
@@ -193,10 +193,10 @@ async function api() {
     r = await chiama("POST", um(brutta));
     ok(r.code === 400, "API: «" + brutta + "» non e' un'unita' scritta come il payload le scrive (400)");
   }
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: false } };
+  sess = { utente: "prova", livello: 2, locale: "meduza", permessi: { contabili: true, prezzi_base: false } };
   r = await chiama("POST", um("KG"));
   ok(r.code === 403, "API: senza il permesso dei prezzi base si rifiuta (403)");
-  sess = { utente: "prova", livello: 2, permessi: { contabili: true, prezzi_base: true } };
+  sess = { utente: "prova", livello: 2, locale: "meduza", permessi: { contabili: true, prezzi_base: true } };
   query.length = 0;
   r = await chiama("POST", um("KG"));
   ok(r.code === 200 && r.j.scritto[0][2] === "KG"

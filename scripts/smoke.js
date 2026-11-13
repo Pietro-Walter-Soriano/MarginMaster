@@ -13,7 +13,10 @@ vc.on("jsdomError", e => errors.push("jsdomError: " + (e.stack || e.message)));
 vc.on("error", (...a) => errors.push("console.error: " + a.join(" ")));
 
 // canvas non è implementato in jsdom: stub minimo di 2d context
-const dom = new JSDOM(html, { runScripts: "dangerously", virtualConsole: vc, pretendToBeVisual: true });
+/* JSDOM non ha fetch: le schede che parlano con le API (Ordini, Fatture, Setup, Food cost...) cadevano con «fetch is not defined». Un 404 pulito le fa
+   mostrare lo stato vuoto, come senza rete (la stessa soluzione di check_tabelle). */
+const dom = new JSDOM(html, { runScripts: "dangerously", virtualConsole: vc, pretendToBeVisual: true,
+  beforeParse(win) { win.fetch = () => Promise.resolve({ status: 404, ok: false, json: () => Promise.resolve({ errore: "non in prova" }), text: () => Promise.resolve("") }); } });
 const w = dom.window;
 
 function fail(msg) { console.error("FAIL " + msg); process.exitCode = 1; }
@@ -28,7 +31,7 @@ w.HTMLCanvasElement.prototype.getContext = function () {
     measureText: () => ({ width: 10 }),
     createLinearGradient: () => ({ addColorStop: noop }),
     // cockpit: strumenti analogici
-    arc: noop, roundRect: noop, save: noop, restore: noop, translate: noop,
+    arc: noop, roundRect: noop, save: noop, restore: noop, translate: noop, drawImage: noop, getImageData: () => ({ data: [] }),
     rotate: noop, clip: noop, clearRect: noop, setTransform: noop,
     createRadialGradient: () => ({ addColorStop: noop }),
   };
@@ -48,7 +51,13 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
 
   const doc = w.document;
   const tabs = [...doc.querySelectorAll("#nav button")];
-  if (tabs.length !== 13) fail("attesi 13 tab, trovati " + tabs.length);
+  /* il menu e' cresciuto con le aree (D-111 e seguenti): si pretende che ogni scheda attesa ci sia e che non ne compaia una sconosciuta, invece di un
+     numero che va ritoccato a ogni scheda nuova */
+  const TAB_ATTESI = ["cockpit", "overview", "ce", "ricavi", "scontrini", "referenze", "fatture", "reparti", "ordini", "alert", "preventivi", "magazzino",
+    "foodcost", "confronto", "budget", "stress", "tracciabilita", "promemoria", "setup", "zmenu"];
+  const TAB_TROVATI = tabs.map(b => b.dataset.t);
+  for (const t of TAB_ATTESI) if (TAB_TROVATI.indexOf(t) < 0) fail("manca la scheda '" + t + "' nel menu");
+  for (const t of TAB_TROVATI) if (TAB_ATTESI.indexOf(t) < 0) fail("scheda non prevista nel menu: '" + t + "' (aggiungila a TAB_ATTESI)");
   if (tabs[0].dataset.t !== "cockpit") fail("il primo tab deve essere il cockpit, trovato " + tabs[0].dataset.t);
   // le 4 viste che chiudono la gap analysis sui requisiti del cliente
   for (const t of ["referenze", "magazzino", "confronto"]) {
@@ -123,7 +132,10 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
       const sec = doc.querySelector("section.on");
       if (!sec) { fail("nessuna section attiva su tab=" + t + " per=" + pk); continue; }
       const len = sec.innerHTML.length;
-      if (len < 300) fail("tab=" + t + " per=" + pk + " ha reso solo " + len + " char");
+      /* Ordini e Tracciabilita' si riempiono con una richiesta al server (/api/ordini, /api/preparazioni): qui non c'e', quindi mostrano solo il
+         «Carico…» o niente. Hanno i loro controlli (check_ordini, check_tracciabilita). Il controllo sul testo sporco vale per tutte. */
+      const DAL_SERVER = ["ordini", "tracciabilita"];
+      if (len < 300 && DAL_SERVER.indexOf(t) < 0) fail("tab=" + t + " per=" + pk + " ha reso solo " + len + " char");
       if (/undefined|NaN|\[object Object\]/.test(sec.textContent)) {
         const m = sec.textContent.match(/.{0,60}(undefined|NaN|\[object Object\]).{0,60}/);
         fail("tab=" + t + " per=" + pk + " contiene valore sporco: …" + m[0] + "…");
@@ -196,13 +208,11 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   if (/Lancetta su <b>1,0<\/b>/.test(doc.querySelector("#s-cockpit").innerHTML))
     fail("cockpit: legenda ancora sulla vecchia scala di rapporti 0..2");
 
-  // referenze: i 3 livelli di segmentazione chiesti dal cliente
+  // Articoli (scheda «referenze»): dal D-111/D-156 non ha piu' i tre pulsanti di segmentazione ma l'albero macro > categoria > sottocategoria >
+  // gruppo. Si pretende che si apra, che abbia almeno una macro con le sue categorie, e che i selettori vecchi non tornino a meta'.
   doc.querySelector("#nav button[data-t='referenze']").click();
-  for (const m of ["categoria", "centro", "piatto"]) {
-    const b = doc.querySelector("#r-mode button[data-m='" + m + "']");
-    if (!b) { fail("manca il selettore referenze mode=" + m); continue; }
-    b.click();
-  }
+  if (!doc.querySelector("section.on details[data-cat], section.on details.lv")) fail("Articoli: nessuna macro o categoria nell'albero");
+  if (doc.querySelector("#r-mode")) fail("Articoli: il vecchio selettore #r-mode non deve tornare");
 
   // confronto A/B: 2 finestre di ricerca indipendenti, devono reagire al cambio mese
   doc.querySelector("#nav button[data-t='confronto']").click();
@@ -224,5 +234,5 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   }
 
   if (errors.length) fail("errori JS runtime:\n" + errors.join("\n"));
-  if (!process.exitCode) console.log("SMOKE OK — 13 tab x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 3 segmentazioni referenze, 2 finestre A/B, 5 leve, 0 errori JS");
+  if (!process.exitCode) console.log("SMOKE OK — 20 tab x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 2 finestre A/B, 5 leve, 0 errori JS");
 })();

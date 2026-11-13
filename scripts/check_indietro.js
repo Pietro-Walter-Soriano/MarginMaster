@@ -73,30 +73,35 @@ dom.window.addEventListener("load", async () => {
   b().click(); await att(60);
   ok(h2() !== titoloB && I.pila().length === 0 && b().disabled, "un clic riporta a " + A + " (titolo «" + h2() + "») e la freccia si spegne");
 
-  /* ---- 2b. il menu laterale si chiude da solo a ogni pagina aperta dal menu; il pulsante ambra lo riapre */
+  /* ---- 2b. il menu laterale NON si chiude da solo (D-208, 31/10, Walter: «se entro in una sezione non chiudere sempre di default la barra
+     laterale»): si chiude e si riapre solo col pulsante ambra, e la scelta si ricorda. Prima (D-199) si chiudeva a ogni pagina. */
   Object.defineProperty(w, "innerWidth", { value: 1400, configurable: true });
   const app = () => D.querySelector(".app");
   app().classList.remove("chiuso"); w.localStorage.setItem("meduza.menu", "aperto");
   w.MEDUZA_INDIETRO.aggiorna();
   await vai(T[0]);
-  ok(app().classList.contains("chiuso"), "aperta una pagina dal menu, il menu laterale si chiude da solo");
-  ok(w.localStorage.getItem("meduza.menu") === "aperto", "...ma non lo ricorda: ricaricando la pagina il menu è come l'ha lasciato la scelta a mano");
-  ok(/Apri il menu/.test(latoBtn.title) && latoBtn.getAttribute("aria-expanded") === "false", "il pulsante ambra dice «Apri il menu delle sezioni»");
+  ok(!app().classList.contains("chiuso"), "aperta una pagina dal menu, il menu laterale resta aperto");
+  await vai(T[1]);
+  ok(!app().classList.contains("chiuso"), "...e anche alla pagina dopo");
+  ok(/Chiudi il menu/.test(latoBtn.title) && latoBtn.getAttribute("aria-expanded") === "true", "il pulsante ambra dice «Chiudi il menu delle sezioni»");
+  latoBtn.click(); await att(400);
   const colonna = D.querySelector("#mdz-barra .per-sx");
+  ok(app().classList.contains("chiuso") && w.localStorage.getItem("meduza.menu") === "chiuso", "un clic sul pulsante ambra lo chiude, e la scelta si ricorda");
+  ok(/Apri il menu/.test(latoBtn.title) && latoBtn.getAttribute("aria-expanded") === "false", "il pulsante ora dice «Apri il menu delle sezioni»");
   ok(latoBtn.parentNode === colonna && [...colonna.children].map(x => x.id || x.className.split(" ")[0]).join() === "per-logo,mdz-indietro,nav-lato",
     "a menu chiuso i tre sono in UNA colonna, in quest'ordine: logo, «Indietro», pulsante del menu");
+  await vai(T[0]);
+  ok(app().classList.contains("chiuso"), "da chiuso, cambiare pagina non lo riapre");
   latoBtn.click(); await att(400);
-  ok(!app().classList.contains("chiuso") && /Chiudi il menu/.test(latoBtn.title), "un clic sul pulsante ambra riapre il menu");
+  ok(!app().classList.contains("chiuso") && /Chiudi il menu/.test(latoBtn.title), "un clic sul pulsante ambra lo riapre");
   ok(latoBtn.parentNode !== colonna && latoBtn.nextElementSibling === D.getElementById("nav"), "e a menu aperto il pulsante torna nell'angolo del menu");
-  await vai(T[1]);
-  ok(app().classList.contains("chiuso"), "e alla pagina dopo si richiude");
-  latoBtn.click(); await att(400);
   while (!b().disabled) { b().click(); await att(30); }
   await vai(T[0]); await vai(T[0]);
   ok(I.pila().length === 0, "(pulizia) la pila è vuota prima delle prove seguenti");
   latoBtn.click(); await att(400);
   b().click(); await att(30);
-  ok(!app().classList.contains("chiuso"), "la freccia «Indietro» non tocca il menu laterale (due pulsanti, due compiti)");
+  ok(app().classList.contains("chiuso"), "la freccia «Indietro» non tocca il menu laterale (due pulsanti, due compiti)");
+  latoBtn.click(); await att(400);
 
   /* ---- 3. tornare indietro non mette in pila: A→B→C, indietro, indietro */
   await vai(B); await vai(C);

@@ -109,8 +109,11 @@ w.addEventListener("load", async () => {
 
   /* categoria, sottocategoria e gruppo nuovi */
   cambia(q("[data-sp-cat]"), "__nuova__");
-  ok(!q("[data-sp-cat-n]").hidden && !q("[data-sp-macro]").hidden && !q("[data-sp-sub-n]").hidden && q("[data-sp-sub]").value === "__nuova__",
-    "«➕ Nuova categoria»: il campo del nome, la macro, e la sottocategoria e' per forza nuova");
+  /* dall'1/11 (1bbf849) la sottocategoria e il gruppo sono facoltativi: una categoria nuova parte «senza sottocategoria» e il campo non c'e' */
+  ok(!q("[data-sp-cat-n]").hidden && !q("[data-sp-macro]").hidden && q("[data-sp-sub]").value === "__nessuno__" && q("[data-sp-sub-n]").hidden,
+    "«➕ Nuova categoria»: il campo del nome e la macro; la sottocategoria parte «senza sottocategoria» (e' facoltativa)");
+  cambia(q("[data-sp-sub]"), "__nuova__");
+  ok(!q("[data-sp-sub-n]").hidden, "…e «➕ Nuova sottocategoria» apre il suo campo");
   q("[data-sp-ok]").click();
   ok(/scrivi il nome di categoria/.test(txt(q("[data-sp-st]"))) && !inviati.length, "senza nome non parte niente: lo dice");
   q("[data-sp-cat-n]").value = "  Surgelati   speciali ";
