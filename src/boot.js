@@ -214,6 +214,9 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       /* i sottoprodotti di un prodotto (D-232), letti da app.js `sottoprodotti`; `sottoprodotti_ok` false = tabella non ancora creata */
       if (pb && Array.isArray(pb.sottoprodotti)) window.SOTTOPRODOTTI_DB = pb.sottoprodotti;
       if (pb && typeof pb.sottoprodotti_ok === "boolean") window.SOTTOPRODOTTI_OK = pb.sottoprodotti_ok;
+      /* i costi fuori fattura (D-242): fitto, assicurazioni, commissioni POS... letti da app.js `costiExtraIn` e dalla pagina «Costi fuori fattura» */
+      if (pb && Array.isArray(pb.costi_extra)) window.COSTI_EXTRA_DB = pb.costi_extra;
+      if (pb && typeof pb.costi_extra_ok === "boolean") window.COSTI_EXTRA_OK = pb.costi_extra_ok;
       /* prodotti spostati a mano in un'altra categoria (D-144), letti da app.js `applicaClassi` */
       if (pb && Array.isArray(pb.classi_man)) window.CLASSI_MAN_DB = pb.classi_man;
       if (pb && typeof pb.classi_man_ok === "boolean") window.CLASSI_MAN_OK = pb.classi_man_ok;

@@ -64,10 +64,13 @@ V.magazzino = function () {
 V.budget = function () {
   const r = M.range(0);
   const gg = r.gg;
+  /* le voci delle fatture hanno un budget (= l'osservato); quelle fuori fattura (D-242) no: il budget e' quanto era stato pianificato, e per un costo scritto a
+     mano la pianificazione e' lui stesso. Il loro scostamento e' zero: compaiono perche' pesano nel totale, non perche' si possano «sforare». */
+  const extra = M.costiExtraIn(r).map(x => ({ voce: x.voce, eff: x.importo, bud: x.importo, d: 0 }));
   const rows = Object.entries(D.costi_fissi).map(([voce, v]) => {
     const eff = v * gg / 30, bud = D.budget[voce] * gg / 30;
     return { voce, eff, bud, d: eff - bud };
-  }).sort(byDesc(x => Math.abs(x.d)));
+  }).concat(extra).sort(byDesc(x => Math.abs(x.d)));
   const totEff = sum(rows, x => x.eff), totBud = sum(rows, x => x.bud);
 
   const s = M.serieMese(12);
@@ -111,7 +114,7 @@ V.budget = function () {
 const SC = { ric: 0, mat: 0, fissi: 0, cop: 0, prezzi: 0 };
 V.stress = function () {
   const k = M.kpis(0);
-  const annual = { fatt: k.fatt / k.r.gg * 365, mat: k.materie / k.r.gg * 365, fissi: M.fissiTot * 12 };
+  const annual = { fatt: k.fatt / k.r.gg * 365, mat: k.materie / k.r.gg * 365, fissi: M.fissiTot * 12 + M.costiExtraAnnuo(k.r) };
 
   const sliders = [
     ["ric", "Variazione ricavi", -30, 30],
@@ -215,6 +218,8 @@ const TABS = [
   ["ordini", "Ordini", "s-ordini"],
   /* Fornitori (D-193): la scheda del fornitore, con dati bancari e contratti: solo il livello 1 (permesso «accessi»). */
   ["fornitori", "Fornitori", "s-fornitori"],
+  /* Costi fuori fattura (D-242): fitto, assicurazioni, commissioni POS, imposte, rimborsi km: i costi che il cassetto fiscale non vede. Si vede con i contabili, si scrive con «costi_extra». */
+  ["costiextra", "Costi fuori fattura", "s-costiextra"],
   ["alert", "Alert prezzi", "s-alert"],
   /* Preventivi (D-108): richieste di prezzo ad altri fornitori, con un permesso proprio. */
   ["preventivi", "Preventivi", "s-preventivi"],
@@ -245,7 +250,7 @@ const TABS = [
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
   ["Panoramica", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
-  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "alert", "preventivi"]],
+  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "costiextra", "alert", "preventivi"]],
   ["Cucina e magazzino", ["magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
@@ -264,6 +269,7 @@ const DOMANDA = {
   fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
   fornitori: "Anagrafica, dati bancari, contratti e obiettivi di ogni fornitore, e quanto compri da lui per gruppo.",
+  costiextra: "Fitto, assicurazioni, commissioni POS, imposte, rimborsi: i costi che non arrivano come fattura elettronica e che finiscono nel Conto economico.",
   ordini: "La lista della spesa di ogni centro, l'ordine ai fornitori e la merce arrivata.",
   alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",
   preventivi: "Chiedi prezzi ad altri fornitori e confrontali con quelli che paghi.",

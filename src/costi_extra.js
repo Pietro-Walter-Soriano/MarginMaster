@@ -1,0 +1,137 @@
+/* MEDUZA — I costi che NON passano dal cassetto fiscale (D-242): assicurazioni, commissioni POS, fatture estere, carte di credito, fitto,
+ * imposte e tasse, rimborsi km, ecc. Nessuna dipendenza, nessun DOM: gira nel browser (window.MEDUZA_COSTI), nel server (api/_rotte/costi_extra.js)
+ * e nei test. Un posto solo per le regole, cosi' la pagina, l'API e i conti non divergono.
+ *
+ * COME SI CALCOLA IL COSTO DI UN PERIODO. Un costo ha un importo, una data di inizio e una FREQUENZA:
+ *   - «una volta»  : l'importo cade nel giorno di inizio (una commissione, una multa, un rimborso);
+ *   - «mensile»    : l'importo cade il giorno `giorno` di ogni mese, dal mese di inizio al mese di fine (o senza fine);
+ *   - «trimestrale»/«semestrale»/«annuale»: lo stesso, ogni 3, 6 o 12 mesi dal mese di inizio.
+ * Il costo di un periodo [da, a] e' la SOMMA degli importi che cadono dentro (estremi compresi): una scadenza reale, non una media. Un affitto di
+ * 1.200 € al mese pesa 1.200 € nel mese in cui cade, anche se il periodo scelto e' di 5 giorni: e' il modo in cui si paga davvero. Chi vuole
+ * una media guarda un periodo lungo. `giorno` oltre la fine del mese (31 in febbraio) cade nell'ultimo giorno del mese.
+ *
+ * COSA NON FA: non prevede, non inventa importi, non conosce gli aumenti futuri. Un importo che cambia (il fitto sale) si registra come due costi
+ * (il primo con una data di fine, il secondo con un inizio nuovo): la storia resta leggibile.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.MEDUZA_COSTI = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const FREQUENZE = ["una_volta", "mensile", "trimestrale", "semestrale", "annuale"];
+  const NOME_FREQ = { una_volta: "una volta", mensile: "ogni mese", trimestrale: "ogni 3 mesi", semestrale: "ogni 6 mesi", annuale: "ogni anno" };
+  const OGNI = { mensile: 1, trimestrale: 3, semestrale: 6, annuale: 12 };
+  /* Le voci tipiche, per la tendina: il resto si scrive. `natura` decide dove va nel Conto economico (come D.fissi_class: Struttura, Servizi,
+     Personale, Tassazione su lavoro, Ammortamenti). */
+  const TIPI = [
+    { k: "assicurazione", nome: "Assicurazioni", natura: "Struttura" },
+    { k: "pos", nome: "Commissioni POS e banca", natura: "Servizi" },
+    { k: "estera", nome: "Fatture estere", natura: "Servizi" },
+    { k: "carta", nome: "Carte di credito", natura: "Servizi" },
+    { k: "fitto", nome: "Fitto", natura: "Struttura" },
+    { k: "imposte", nome: "Imposte e tasse", natura: "Tassazione su lavoro" },
+    { k: "rimborso", nome: "Rimborsi chilometrici", natura: "Personale" },
+    { k: "altro", nome: "Altro", natura: "Servizi" },
+  ];
+  const NATURE = ["Struttura", "Servizi", "Personale", "Tassazione su lavoro", "Ammortamenti"];
+
+  const T = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const ggMese = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();                 // m = 1..12
+  const iso = (y, m, g) => y + "-" + String(m).padStart(2, "0") + "-" + String(g).padStart(2, "0");
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+  /* Le date in cui un costo cade dentro [da, a] (estremi compresi), in ordine. Un costo senza `fine` non finisce; la `fine` e' l'ultimo giorno utile. */
+  function scadenze(c, da, a) {
+    if (!c || !ISO.test(c.inizio || "") || !ISO.test(da) || !ISO.test(a) || a < da) return [];
+    const fine = c.fine && ISO.test(c.fine) ? c.fine : "9999-12-31";
+    const lim = fine < a ? fine : a;
+    if (c.inizio > lim) return [];
+    if (c.frequenza === "una_volta") return c.inizio >= da && c.inizio <= lim ? [c.inizio] : [];
+    const passo = OGNI[c.frequenza];
+    if (!passo) return [];
+    const g0 = c.giorno >= 1 && c.giorno <= 31 ? c.giorno : +c.inizio.slice(8, 10);
+    const out = [];
+    let y = +c.inizio.slice(0, 4), m = +c.inizio.slice(5, 7);
+    for (let n = 0; n < 2400; n++) {                                      // tetto: 200 anni di mesi, mai un giro infinito
+      const g = Math.min(g0, ggMese(y, m)), d = iso(y, m, g);
+      if (d > lim) break;
+      if (d >= da && d >= c.inizio) out.push(d);
+      m += passo; while (m > 12) { m -= 12; y++; }
+    }
+    return out;
+  }
+  /* L'importo di un costo in un periodo: somma degli importi che cadono dentro. */
+  const importoIn = (c, da, a) => scadenze(c, da, a).length * (Number(c.importo) || 0);
+
+  /* LA MEDIA ANNUA, per chi proietta (Stress test, break-even): i costi che cadono in 12 mesi interi che finiscono a `fino` (estremi compresi). Un periodo
+     corto (15 giorni) con una scadenza dentro direbbe «fitto 1.200 € in 15 giorni = 29.200 l'anno»; senza scadenza direbbe zero: sbaglia in tutti e due i modi.
+     Dodici mesi interi contengono ogni scadenza esattamente il numero di volte che le spetta: un costo nato 10 mesi fa ne ha 10, non 12 (e' cio' che e'
+     stato davvero pagato, non una promessa); uno che finisce prima di `fino` ne ha solo fino alla sua fine. */
+  function annuoA(costi, fino) {
+    if (!ISO.test(fino || "")) return 0;
+    const y = +fino.slice(0, 4), m = +fino.slice(5, 7), g = +fino.slice(8, 10);
+    const da = iso(y - 1, m, Math.min(g, ggMese(y - 1, m)));
+    const dopo = new Date(T(da) + 864e5).toISOString().slice(0, 10);                    // il giorno dopo: 12 mesi esatti, senza contare due volte il confine
+    return (costi || []).reduce((t, c) => t + importoIn(c, dopo, fino), 0);
+  }
+  /* I costi di un periodo, per voce di Conto economico: [{ voce, natura, importo, n }]. La voce e' il nome del tipo (o la voce scritta a mano). */
+  function perVoce(costi, da, a) {
+    const m = new Map();
+    for (const c of costi || []) {
+      const imp = importoIn(c, da, a);
+      if (!imp) continue;
+      const voce = voceDi(c);
+      const x = m.get(voce) || { voce, natura: naturaDi(c), importo: 0, n: 0 };
+      x.importo += imp; x.n += scadenze(c, da, a).length;
+      m.set(voce, x);
+    }
+    return [...m.values()].sort((p, q) => q.importo - p.importo);
+  }
+  const tipoDi = c => TIPI.find(t => t.k === c.tipo) || TIPI[TIPI.length - 1];
+  const voceDi = c => (c.voce && String(c.voce).trim()) || tipoDi(c).nome;
+  const naturaDi = c => (NATURE.indexOf(c.natura) >= 0 ? c.natura : tipoDi(c).natura);
+
+  /* Controlli di una riga (stessi nel browser e nel server). Ritorna { errore } o { costo } ripulito. */
+  function valida(x) {
+    const e = m => ({ errore: m });
+    if (!x || typeof x !== "object") return e("costo non valido");
+    const descr = typeof x.descrizione === "string" ? x.descrizione.trim().replace(/\s+/g, " ") : "";
+    if (!descr || descr.length > 200) return e("descrizione: da 1 a 200 caratteri");
+    if (/[\u0000-\u001f\u007f]/.test(descr)) return e("descrizione: caratteri non ammessi");
+    if (typeof x.importo !== "number" || !isFinite(x.importo) || x.importo <= 0 || x.importo > 10000000) return e("importo: un numero maggiore di zero (fino a 10.000.000 €)");
+    const importo = Math.round(x.importo * 100) / 100;
+    if (FREQUENZE.indexOf(x.frequenza) < 0) return e("frequenza: una volta, mensile, trimestrale, semestrale o annuale");
+    if (!ISO.test(x.inizio || "") || isNaN(T(x.inizio)) || new Date(T(x.inizio)).toISOString().slice(0, 10) !== x.inizio || x.inizio < "2000-01-01" || x.inizio > "2100-12-31") return e("data di inizio: AAAA-MM-GG");
+    let fine = null;
+    if (x.fine != null && x.fine !== "") {
+      if (x.frequenza === "una_volta") return e("un costo «una volta» non ha una data di fine");
+      if (!ISO.test(x.fine) || new Date(T(x.fine)).toISOString().slice(0, 10) !== x.fine || x.fine > "2100-12-31") return e("data di fine: AAAA-MM-GG");
+      if (x.fine < x.inizio) return e("la data di fine è prima di quella di inizio");
+      fine = x.fine;
+    }
+    let giorno = null;
+    if (x.giorno != null && x.giorno !== "") {
+      if (!Number.isInteger(x.giorno) || x.giorno < 1 || x.giorno > 31) return e("giorno del mese: da 1 a 31");
+      if (x.frequenza === "una_volta") return e("un costo «una volta» non ha un giorno del mese");
+      giorno = x.giorno;
+    }
+    if (TIPI.every(t => t.k !== x.tipo)) return e("tipo: scegli una voce della lista");
+    let voce = null;
+    if (x.voce != null && String(x.voce).trim() !== "") {
+      voce = String(x.voce).trim().replace(/\s+/g, " ");
+      if (voce.length > 80 || /[\u0000-\u001f\u007f]/.test(voce)) return e("voce: al massimo 80 caratteri");
+    }
+    let natura = null;
+    if (x.natura != null && x.natura !== "") { if (NATURE.indexOf(x.natura) < 0) return e("natura: " + NATURE.join(", ")); natura = x.natura; }
+    let nota = null;
+    if (x.nota != null && String(x.nota).trim() !== "") {
+      nota = String(x.nota).trim();
+      if (nota.length > 400 || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(nota)) return e("nota: al massimo 400 caratteri");
+    }
+    return { costo: { descrizione: descr, importo, frequenza: x.frequenza, inizio: x.inizio, fine, giorno, tipo: x.tipo, voce, natura, nota } };
+  }
+
+  return { FREQUENZE, NOME_FREQ, TIPI, NATURE, scadenze, importoIn, annuoA, perVoce, tipoDi, voceDi, naturaDi, valida };
+});

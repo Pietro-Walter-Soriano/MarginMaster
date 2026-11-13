@@ -367,9 +367,19 @@ const haRicavi = !!(D.ricavi && D.ricavi.length);
 
 /* costi fissi = mensili → prorata sui giorni del periodo */
 const fissiTot = sum(Object.values(D.costi_fissi || {}));
-function fissiIn(r) { return fissiTot * r.gg / 30.0; }
+/* I COSTI FUORI FATTURA (D-242): assicurazioni, commissioni POS, fitto, imposte, rimborsi km... che il cassetto fiscale non vede. Li scrive la gente (tabella
+   `costo_extra`, letti da boot.js in COSTI_EXTRA_DB) e a differenza dei fissi delle fatture NON sono una media: un costo cade in una data e pesa nel periodo che la
+   contiene (src/costi_extra.js). Entrano qui perche' Conto economico, KPI, Budget e Cruscotto leggono tutti `fissiIn` / `fissiDettIn`: una modifica sola.
+   Un costo gia' presente nelle fatture non va registrato due volte: lo dice la pagina («Costi fuori fattura»). */
+const COSTI = (typeof window !== "undefined" && window.MEDUZA_COSTI) || null;
+const costiExtra = () => (Array.isArray(window.COSTI_EXTRA_DB) ? window.COSTI_EXTRA_DB : []);
+function costiExtraIn(r) { return COSTI && r && r.gg > 0 && costiExtra().length ? COSTI.perVoce(costiExtra(), r.from, r.to) : []; }
+/* la media annua dei costi fuori fattura, per le proiezioni (Stress test, punto di pareggio): 12 mesi interi che finiscono dove finisce il periodo scelto */
+const costiExtraAnnuo = r => (COSTI && r && r.gg > 0 && costiExtra().length ? COSTI.annuoA(costiExtra(), r.to) : 0);
+function fissiIn(r) { return fissiTot * r.gg / 30.0 + costiExtraIn(r).reduce((t, x) => t + x.importo, 0); }
 function fissiDettIn(r) {
-  return Object.entries(D.costi_fissi).map(([k, v]) => ({ voce: k, importo: v * r.gg / 30.0 }));
+  return Object.entries(D.costi_fissi).map(([k, v]) => ({ voce: k, importo: v * r.gg / 30.0 }))
+    .concat(costiExtraIn(r).map(x => ({ voce: x.voce, importo: x.importo, extra: true })));
 }
 
 /* Senza una fonte ricavi NON esistono fatturato, margine ed EBITDA: esistono solo i
@@ -2432,6 +2442,8 @@ function costiCat(w) {
     add(voce, nat === "Personale" || nat === "Tassazione su lavoro" || nat === "Ammortamenti" ? nat : "Fisso",
       v * w.gg / 30);
   }
+  /* i costi fuori fattura (D-242): con la natura che ha scelto chi li ha scritti */
+  for (const x of costiExtraIn(w)) add(x.voce, x.natura === "Personale" || x.natura === "Tassazione su lavoro" || x.natura === "Ammortamenti" ? x.natura : "Fisso", x.importo);
   return Object.values(out).sort((a, b) => b.importo - a.importo);
 }
 
@@ -2440,7 +2452,7 @@ function aggWindow(w) {
   const ric = ricaviIn(w), rg = righeIn(w);
   const fatt = haRicavi ? sum(ric, x => x.imponibile) : null;
   const materie = sum(rg, x => x.totale);
-  const fissi = fissiTot * w.gg / 30;
+  const fissi = fissiIn(w);
   const coperti = haRicavi ? sum(ric, x => x.coperti) : null;
   return { w, fatt, materie, fissi, coperti,
     ticket: coperti ? fatt / coperti : null,
@@ -2458,7 +2470,9 @@ function serieMese(nMax) {
   const fatt = ms.map(() => 0), mat = ms.map(() => 0), cop = ms.map(() => 0);
   for (const x of D.ricavi) { const i = idx[x.data.slice(0, 7)]; if (i != null) { fatt[i] += x.imponibile; cop[i] += x.coperti; } }
   for (const f of D.acquisti) { const i = idx[f.data.slice(0, 7)]; if (i != null) mat[i] += f.totale; }
-  return { ms, labels: ms.map(ymLabel), fatt, mat, cop, fissi: ms.map(() => fissiTot) };
+  /* i fissi di ogni mese: la media delle fatture + i costi fuori fattura che cadono in QUEL mese (D-242) */
+  const fissiM = ms.map(m => { const y = +m.slice(0, 4), mm = +m.slice(5, 7); return fissiTot + costiExtraIn({ from: m + "-01", to: m + "-" + String(new Date(Date.UTC(y, mm, 0)).getUTCDate()).padStart(2, "0"), gg: 30 }).reduce((t, x) => t + x.importo, 0); });
+  return { ms, labels: ms.map(ymLabel), fatt, mat, cop, fissi: fissiM };
 }
 
 /* LA SINCRONIA FRA COMPUTER (D-224). Le scelte condivise (benchmark, zone, unita', pesi, classi, nomi, emoji, categorie create ed eliminate, cestino,
@@ -2485,7 +2499,7 @@ function rileggiScelte(prima) {
 const cestinoChiavi = () => (Array.isArray(window.CESTINO_DB) ? window.CESTINO_DB : []).filter(e => e && e[0] && e[1]).map(e => urChiave(e[0], e[1]));
 
 window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, categorieElenco, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
-  range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
+  range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, costiExtraIn, costiExtraAnnuo, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
   emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, creaScritte, creaLista, eCreata, famMacro, elimScritte, elimElenco, eliminataVoce, voceVuota, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,

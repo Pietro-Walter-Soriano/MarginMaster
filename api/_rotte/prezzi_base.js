@@ -263,11 +263,23 @@ module.exports = async function prezzi_base(req, res) {
       bench_scelti_ok = false;
       console.error("prezzi_base GET benchmark_scelto:", e && e.message);
     }
+    /* I costi fuori fattura (D-242): entrano nel Conto economico di chiunque lo veda, quindi viaggiano col resto delle scelte condivise e la sincronia fra computer
+     * li rilegge da sola. `costi_extra_ok` false = la tabella non c'e' ancora (schema non applicato dal Pi) e la pagina si apre in sola lettura. */
+    let costi_extra = [], costi_extra_ok = true;
+    try {
+      const r = await p.query(
+        `SELECT id, descrizione, importo, frequenza, to_char(inizio,'YYYY-MM-DD') AS inizio, to_char(fine,'YYYY-MM-DD') AS fine, giorno, tipo, voce, natura, fornitore, nota
+           FROM costo_extra WHERE tenant_id=$1 ORDER BY inizio DESC, id DESC`, [tenant]);
+      costi_extra = r.rows.map(x => Object.assign({}, x, { id: Number(x.id), importo: Number(x.importo), giorno: x.giorno == null ? null : Number(x.giorno) }));
+    } catch (e) {
+      costi_extra_ok = false;
+      console.error("prezzi_base GET costo_extra:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
       peso_man, peso_man_ok, scarti, scarti_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
-      bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok }));
+      bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok, costi_extra, costi_extra_ok }));
   }
 
   /* ---- POST ---- */

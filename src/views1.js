@@ -375,9 +375,12 @@ V.ce = function () {
   }
   line("MARGINE LORDO", k.ml, p.ml, "tot");
   line("Costi fissi e struttura", -k.fissi, -p.fissi, "tot");
-  for (const f of M.fissiDettIn(k.r)) {
-    line(f.voce, -f.importo, -(D.costi_fissi[f.voce] * p.r.gg / 30), "ind");
-  }
+  /* il periodo precedente della stessa voce: la media mensile delle fatture, o (D-242) i costi fuori fattura che cadono nel periodo precedente */
+  const fPrec = new Map(M.fissiDettIn(p.r).map(x => [x.voce, x.importo]));
+  const fVoci = new Map();
+  for (const f of M.fissiDettIn(k.r)) fVoci.set(f.voce, f.importo);
+  for (const [voce, imp] of fPrec) if (!fVoci.has(voce) && imp > 0.005) fVoci.set(voce, 0);       // una voce che c'era e adesso non c'e' (un costo finito)
+  for (const [voce, importo] of fVoci) line(voce, -importo, -(fPrec.get(voce) || 0), "ind");
   line("EBITDA", k.ebitda, p.ebitda, "tot");
 
   let h = "<div class='sh'>Conto economico gestionale<span class='mod'>M1 · M5</span></div>"

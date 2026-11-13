@@ -1137,6 +1137,31 @@ CREATE TABLE IF NOT EXISTS reparto_accesso (
   FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
 );
 
+-- COSTI FUORI FATTURA (D-242): i costi che il cassetto fiscale non vede (assicurazioni, commissioni POS, fatture estere, carte di credito, fitto,
+-- imposte e tasse, rimborsi km...). Una riga = un costo con importo, data di inizio e FREQUENZA (una volta, mensile, trimestrale, semestrale,
+-- annuale): il costo di un periodo e' la somma degli importi che cadono dentro (src/costi_extra.js). `fornitore` e' il nome COME SCRITTO: lo
+-- aggancia alla scheda fornitore la stessa chiave normalizzata di fornitore_scheda (api/_lib/fornitore_chiave.js). INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS costo_extra (
+  tenant_id   text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          bigserial     NOT NULL,
+  descrizione text          NOT NULL,
+  importo     numeric(12,2) NOT NULL CHECK (importo > 0),
+  frequenza   text          NOT NULL CHECK (frequenza IN ('una_volta','mensile','trimestrale','semestrale','annuale')),
+  inizio      date          NOT NULL,
+  fine        date,
+  giorno      smallint      CHECK (giorno IS NULL OR giorno BETWEEN 1 AND 31),
+  tipo        text          NOT NULL,
+  voce        text,
+  natura      text,
+  fornitore   text,
+  nota        text,
+  chi         text,
+  quando      timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  CHECK (fine IS NULL OR fine >= inizio)
+);
+CREATE INDEX IF NOT EXISTS costo_extra_inizio_idx ON costo_extra (tenant_id, inizio);
+
 -- RIPRISTINO DELLE MODIFICHE (D-202): dal Registro modifiche di Accessi, l'icona ↩ riporta i dati com'erano prima di
 -- quella operazione. Il registro (`audit`) dice COSA e' cambiato; per tornare indietro serve lo stato intero delle righe,
 -- che l'audit non tiene (tronca i valori lunghi e non registra le password). Lo tiene questa tabella: un trigger per ogni
@@ -1190,7 +1215,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);
