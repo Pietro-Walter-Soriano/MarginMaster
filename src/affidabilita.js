@@ -75,7 +75,22 @@
     return [...S.values()].map(s => {
       const pg = prezziGiorno(s.punti), pas = passaggi(pg);
       const su = pas.filter(x => x.pc > 0), giu = pas.filter(x => x.pc < 0);
+      /* I SOLDI (D-241, Walter 13/11: «la situazione in % ed in soldi degli aumenti»). Non una stima: quanto e' stato PAGATO in piu' rispetto al primo prezzo
+         del periodo, acquisto per acquisto. Una riga da `t` euro a prezzo `p` ha quantita' t/p; al primo prezzo `p0` quella quantita' sarebbe costata t·p0/p.
+         extra = Σ (t − t·p0/p) sulle righe piu' care del primo prezzo di oltre la tolleranza; ribasso = lo stesso al contrario; base = Σ t·p0/p (la
+         spesa a prezzo fermo). Per riga extra < t: non puo' mai superare i soldi usciti (D-047). Le righe del primo giorno sono il prezzo di partenza. */
+      const p0 = pg[0] ? pg[0].p : null, d0 = pg[0] ? pg[0].d : null;
+      let extra = 0, ribasso = 0, base = 0;
+      if (p0 > 0) for (const x of s.punti) {
+        if (!(x.t > 0) || !(x.p > 0)) continue;
+        const fermo = x.t * p0 / x.p;
+        base += fermo;
+        if (x.d === d0) continue;
+        const pc = (x.p - p0) / p0 * 100;
+        if (pc >= TOL_PCT) extra += x.t - fermo; else if (pc <= -TOL_PCT) ribasso += fermo - x.t;
+      }
       return {
+        extra, ribasso, base, ultimoRincaro: su.length ? su[su.length - 1].a : null,
         fornitore: s.fornitore, prodotto: s.prodotto, unita: s.unita, tot: s.tot, acquisti: pg.length,
         passaggi: pas.length, rincari: su.length, ribassi: giu.length, fermi: pas.length - su.length - giu.length,
         rincaroMedio: su.length ? su.reduce((a, x) => a + x.pc, 0) / su.length : 0,
@@ -110,11 +125,23 @@
     return { score: Math.round(sc), banda: banda(sc), serie: v.length, saliti: nSaliti, passaggi: pas, rincari: nRinc,
       frequenza: r1(f * 100), rincaroMedio: r1(e) };
   }
+  /* GLI AUMENTI DI UN FORNITORE nel periodo, in % e in soldi (D-241): la somma sulle sue serie con almeno 2 acquisti (le altre non hanno un «prima»). Si legge anche dove lo
+     score e' null: un fornitore con pochi prodotti ha comunque pagato di piu' (o no). `pct` = soldi in piu' / spesa a prezzo fermo. */
+  function aumenti(ss) {
+    let extra = 0, ribasso = 0, base = 0, saliti = 0, serie = 0, ultimo = null;
+    for (const s of ss) {
+      if (!(s.passaggi > 0)) continue;
+      serie++; extra += s.extra; ribasso += s.ribasso; base += s.base;
+      if (s.rincari > 0) saliti++;
+      if (s.ultimoRincaro && (!ultimo || s.ultimoRincaro > ultimo)) ultimo = s.ultimoRincaro;
+    }
+    return { extra, ribasso, base, netto: extra - ribasso, pct: base > 0 ? extra / base * 100 : 0, pctRibasso: base > 0 ? ribasso / base * 100 : 0, saliti, serie, ultimo };
+  }
   /* tutti i fornitori: [{ fornitore, ...score, spesa, serie: [...] }], dal più basso (i più preoccupanti prima); i senza score in coda */
   function perFornitore(righe) {
     const S = serie(righe), per = new Map();
     for (const s of S) { const a = per.get(s.fornitore); if (a) a.push(s); else per.set(s.fornitore, [s]); }
-    const out = [...per.entries()].map(([fornitore, ss]) => Object.assign({ fornitore, spesa: ss.reduce((a, s) => a + s.tot, 0), prodotti: ss }, score(ss)));
+    const out = [...per.entries()].map(([fornitore, ss]) => Object.assign({ fornitore, spesa: ss.reduce((a, s) => a + s.tot, 0), prodotti: ss, aum: aumenti(ss) }, score(ss)));
     return out.sort((a, b) => (a.score == null) - (b.score == null) || (a.score || 0) - (b.score || 0) || b.spesa - a.spesa);
   }
   /* i prodotti che cambiano più spesso prezzo: dalle serie valutabili, per numero di cambi e poi per rincaro medio */
@@ -125,5 +152,5 @@
       .sort((a, b) => b.cambi - a.cambi || b.rincaroMedio - a.rincaroMedio || b.tot - a.tot);
   }
   return { NON_MERCE, eMerce, TOL_PCT, MIN_ACQUISTI, MIN_SERIE, MIN_PASSAGGI, PESO_FREQ, PESO_ENTITA, RINCARO_PIENO, BANDE, banda,
-    prezziGiorno, passaggi, serie, score, perFornitore, prodottiInstabili };
+    prezziGiorno, passaggi, serie, score, aumenti, perFornitore, prodottiInstabili };
 });

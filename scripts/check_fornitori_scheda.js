@@ -337,6 +337,60 @@ async function provaVista() {
   ok(righeEl().length >= 3, "clic su «Rincaro medio»: l'elenco si riordina senza perdere righe");
   D.querySelector("#fo-el-r [data-fo-ord='spesa']").click(); await att(120);
 
+  /* ---- D-241 · gli aumenti per fornitore, in % e in soldi: la sezione in Fornitori e il blocco nell'anagrafica ---- */
+  w.MEDUZA_NAV("fornitori"); await att(250);
+  const aum = D.querySelector("#fo-aum");
+  ok(!!aum && !aum.open && !D.querySelector("#fo-aum-r table"), "«Aumenti per fornitore»: sezione chiusa di partenza, senza calcolo finché non si apre");
+  aum.open = true; aum.dispatchEvent(new w.Event("toggle")); await att(80);
+  const tabA = () => D.querySelector("#fo-aum-r table");
+  ok(!!tabA() && [...tabA().querySelectorAll("thead th")].map(t => t.textContent.replace(/[↑↓]/g, "").trim()).join() === "Fornitore,Aumento %,Soldi in più,Ribassi,Prodotti saliti,Ultimo aumento,Spesa",
+    "aperta: tabella con Fornitore, Aumento %, Soldi in più, Ribassi, Prodotti saliti, Ultimo aumento, Spesa");
+  const righeA = () => [...tabA().querySelectorAll("tbody tr")].filter(r => r.querySelector("[data-fo-aum-apri]"));
+  const dati = F._aumRighe();
+  ok(dati.length >= 1 && righeA().length === Math.min(25, dati.length), "una riga per fornitore con almeno un prodotto acquistato due volte, 25 alla volta (" + righeA().length + " di " + dati.length + ")");
+  const col = i => righeA().map(r => r.querySelectorAll("td")[i].textContent.replace(/\s+/g, " ").trim());
+  const nA = t => { const m = String(t).replace(/\./g, "").match(/-?\d+(,\d+)?/); return m ? Number(m[0].replace(",", ".")) : 0; };
+  const clicA = k => D.querySelector("#fo-aum [data-fo-aumord='" + k + "']").click();
+  const soldi0 = col(2).map(nA);
+  ok(soldi0.length > 1 && soldi0.every((v, i, a) => !i || a[i - 1] >= v), "all'inizio: per soldi in più, dal più alto");
+  clicA("pct");
+  const pct = col(1).map(nA);
+  ok(pct.every((v, i, a) => !i || a[i - 1] >= v), "clic su «Aumento %»: dalla percentuale più alta");
+  clicA("pct");
+  ok(col(1).map(nA).every((v, i, a) => !i || a[i - 1] <= v), "…un secondo clic: dalla più bassa");
+  clicA("fornitore");
+  const nomiA = col(0);
+  ok(nomiA.every((n, i, v) => !i || v[i - 1].localeCompare(n, "it") <= 0), "clic su «Fornitore»: ordine alfabetico dalla A");
+  clicA("fornitore");
+  ok(col(0).every((n, i, v) => !i || v[i - 1].localeCompare(n, "it") >= 0), "…un secondo clic: dalla Z");
+  clicA("data");
+  const dd = righeA().map(r => { const m = r.querySelectorAll("td")[5].textContent.trim().match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + m[2] + m[1] : ""; });
+  const conData = dd.filter(Boolean);
+  ok(conData.every((v, i, a) => !i || a[i - 1] >= v) && dd.slice(conData.length).every(v => v === ""), "clic su «Ultimo aumento»: dalla data più recente, chi non ha aumenti in fondo");
+  clicA("eur");
+  D.querySelector("#fo-aum-q").value = "zzzzzz"; D.querySelector("#fo-aum-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(220);
+  ok(/Nessun fornitore corrisponde/.test(D.querySelector("#fo-aum-r").textContent), "una ricerca senza risultati lo dice");
+  const campoQ = D.querySelector("#fo-aum-q");
+  D.querySelector("#fo-aum-q").value = dati[0].fornitore.slice(0, 4); D.querySelector("#fo-aum-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(220);
+  ok(D.querySelector("#fo-aum-q") === campoQ && righeA().length >= 1 && righeA().every(r => r.querySelectorAll("td")[0].textContent.toLowerCase().indexOf(dati[0].fornitore.slice(0, 4).toLowerCase()) >= 0),
+    "scrivendo si ridisegna solo la tabella (il campo resta lo stesso) e restano i fornitori che c'entrano");
+  D.querySelector("#fo-aum-q").value = ""; D.querySelector("#fo-aum-q").dispatchEvent(new w.Event("input", { bubbles: true })); await att(220);
+  /* la % e i soldi della prima riga tornano con il calcolo (stessa fonte: affidabilita.js) */
+  const top = dati.slice().sort((a, b) => b.aum.extra - a.aum.extra)[0];
+  const rTop = righeA().find(r => r.querySelectorAll("td")[0].textContent.trim() === top.fornitore);
+  ok(!rTop || Math.abs(nA(rTop.querySelectorAll("td")[2].textContent) - Math.round(top.aum.extra * 100) / 100) < 0.011, "i soldi in più di " + top.fornitore + " in tabella = quelli del calcolo (" + top.aum.extra.toFixed(2) + ")");
+  /* un clic sul nome apre la scheda direttamente sull'anagrafica, col blocco degli aumenti */
+  D.querySelector("[data-fo-aum-apri]").click(); await att(60);
+  ok(!!D.querySelector("#fo-scheda") && !!D.querySelector("#fo-scheda .fo-aum") && !!D.querySelector("#fo-iban"), "dall'elenco degli aumenti la scheda si apre sull'anagrafica, con il blocco «Aumenti nel periodo» in cima");
+  ok(/Aumento/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Soldi in più/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Ribassi/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Prodotti saliti/.test(D.querySelector("#fo-scheda .fo-aum").textContent),
+    "il blocco ha Aumento (%), Soldi in più, Ribassi e Prodotti saliti");
+  const nomeScheda = D.querySelector("#fo-scheda h3").textContent.trim();
+  const fSel = F._aumRighe().find(x => x.fornitore === nomeScheda);
+  const cifra = v => Math.abs(v).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\s/g, "");
+  const testoBlocco = D.querySelector("#fo-scheda .fo-aum").textContent.replace(/\s| /g, "");
+  ok(!!fSel && (fSel.aum.extra < 0.005 || testoBlocco.indexOf(cifra(fSel.aum.extra)) >= 0), "i soldi in più nel blocco (" + (fSel ? cifra(fSel.aum.extra) : "?") + " €) sono quelli dell'elenco e del calcolo, per " + nomeScheda);
+  D.querySelector("[data-fo='chiudi']").click(); await att(40);
+
   /* ---- «Prodotti che cambiano prezzo più spesso» in Alert prezzi ---- */
   w.MEDUZA_NAV("alert"); await att(250);
   const pi = D.querySelector("#al-pi");

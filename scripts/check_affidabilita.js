@@ -78,5 +78,35 @@ ok(cam.cambi === 3 && cam.quotaCambi === 100 && cam.rincari === 2 && cam.ribassi
 ok(A.prodottiInstabili([...giorni("F", "RIB", [10, 9, 8, 7])], true).length === 0 && A.prodottiInstabili([...giorni("F", "RIB", [10, 9, 8, 7])], false).length === 1, "«solo rincari» toglie chi ha solo ribassi");
 ok(A.banda(80) === "stabile" && A.banda(79) === "da tenere d'occhio" && A.banda(55) === "da tenere d'occhio" && A.banda(54) === "sale spesso" && A.banda(null) === "dati insufficienti", "le bande: 80, 55 e i bordi");
 
+/* ---- D-241 · gli aumenti in soldi e in %: quanto e' stato PAGATO IN PIU' rispetto al primo prezzo del periodo */
+{
+  /* 10 kg a 10 € (100), 10 kg a 11 € (110), 10 kg a 12 € (120). A prezzo fermo (10 €/kg) i 30 kg costavano 300: pagati 330, cioe' 30 € in piu' (10%). */
+  const R3 = (d, p) => R("F", "MOZZARELLA", d, p, p * 10);
+  const sa = A.serie([R3("2026-01-10", 10), R3("2026-02-10", 11), R3("2026-03-10", 12)])[0];
+  ok(Math.abs(sa.extra - 30) < 1e-9 && Math.abs(sa.base - 300) < 1e-9 && sa.ribasso === 0, "10 → 11 → 12 €/kg su 10 kg: 30 € in piu' su 300 a prezzo fermo (extra " + sa.extra + ", base " + sa.base + ")");
+  const fa = A.perFornitore([R3("2026-01-10", 10), R3("2026-02-10", 11), R3("2026-03-10", 12)])[0].aum;
+  ok(Math.abs(fa.pct - 10) < 1e-9 && fa.saliti === 1 && fa.serie === 1 && fa.ultimo === "2026-03-10" && Math.abs(fa.netto - 30) < 1e-9, "per fornitore: +10%, un prodotto salito su uno, ultimo aumento il 10/03");
+  /* il ribasso: 10 kg a 10, poi 10 a 9 e 10 a 9. Le due righe dopo la prima, a 10 €/kg, costavano 200: pagati 180, risparmiati 20. Nessun «in piu'». */
+  const sr = A.serie([R3("2026-01-10", 10), R3("2026-02-10", 9), R3("2026-03-10", 9)])[0];
+  ok(Math.abs(sr.ribasso - 20) < 1e-9 && sr.extra === 0, "10 → 9 → 9: 20 € risparmiati, nessun aumento");
+  /* sotto l'1%: arrotondamento di fattura, non e' un aumento */
+  const st = A.serie([R3("2026-01-10", 10), R3("2026-02-10", 10.05), R3("2026-03-10", 10.05)])[0];
+  ok(st.extra === 0 && st.ribasso === 0, "+0,5% non conta come aumento (tolleranza dell'1%)");
+  /* un aumento che poi torna indietro: 10 → 12 → 10. Pagati: 100 + 120 + 100 = 320; a prezzo fermo 300. In piu' 20, ribasso 0 (il terzo acquisto e' a 10: come il primo). */
+  const sb = A.serie([R3("2026-01-10", 10), R3("2026-02-10", 12), R3("2026-03-10", 10)])[0];
+  ok(Math.abs(sb.extra - 20) < 1e-9 && sb.ribasso === 0, "10 → 12 → 10: l'aumento di un acquisto e' 20 €, il ritorno al prezzo di partenza non e' un ribasso");
+  /* i soldi in piu' non possono superare i soldi usciti, mai (D-047) */
+  const sx = A.serie([R("F", "X", "2026-01-10", 0.02, 0.2), R("F", "X", "2026-02-10", 12, 120), R("F", "X", "2026-03-10", 12, 120)])[0];
+  ok(sx.extra < sx.tot, "con un primo prezzo minuscolo l'aumento resta sotto il totale pagato (" + sx.extra.toFixed(2) + " < " + sx.tot + ")");
+  /* piu' prodotti dello stesso fornitore: i soldi si sommano, le % si pesano sulla spesa a prezzo fermo. Qui ogni acquisto vale 100 € (non 10 kg fissi):
+     A a 11 €/kg = 9,0909 kg, che a 10 costerebbero 90,91; a 12 €/kg = 8,3333 kg → 83,33. Spesa a prezzo fermo di A = 100 + 90,91 + 83,33 = 274,24; di B (sempre a 10) = 300.
+     In piu' per A = (100 − 90,91) + (100 − 83,33) = 9,09 + 16,67 = 25,76. Percentuale = 25,76 / 574,24 = 4,49%. */
+  const fm = A.perFornitore([].concat(giorni("G", "A", [10, 11, 12], 100), giorni("G", "B", [10, 10, 10], 100)))[0].aum;
+  ok(fm.serie === 2 && fm.saliti === 1 && Math.abs(fm.base - 574.2424) < 0.001 && Math.abs(fm.extra - 25.7576) < 0.001 && Math.abs(fm.pct - 4.4855) < 0.001,
+    "due prodotti, uno sale e uno no: 25,76 € in piu' su 574,24 a prezzo fermo = 4,49% (" + fm.extra.toFixed(4) + " su " + fm.base.toFixed(4) + ")");
+  /* una serie con un solo acquisto non ha un «prima»: non entra */
+  ok(A.aumenti(A.serie([R3("2026-01-10", 10)])).serie === 0, "un prodotto acquistato una sola volta non ha un prezzo di partenza: non entra");
+}
+
 console.log("\n" + (ko ? "✗ " + ko + " su " + n + " falliti" : "✓ " + n + " controlli verdi"));
 process.exit(ko ? 1 : 0);
