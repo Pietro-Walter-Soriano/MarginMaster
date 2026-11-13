@@ -427,6 +427,57 @@ async function provaVista() {
   SRV.dati.lista = [];
   await RP._carica(true); await attendi(40);
   ok(RP._quoteDi({ descrizione: "entrecote", fornitore: "macello srl", categoria: "Carne", sottocategoria: "Bovino", gruppo: null, prodotto: "x" }, RP._stato.srv.dati).f === "articolo", "tolto dalla lista, torna la scelta a mano");
+  /* IL CENTRO CHE ORDINA (D-240, Walter 13/11): «se viene ordinata la farina da un centro di costo lo stesso articolo si posiziona in quel centro».
+     La farina del mulino non ha ne' scelta a mano ne' regola: senza ordini e' «non ripartita». La fattura e' di 3 giorni fa; gli ordini sono di mesi fa
+     (fuori dai giorni intorno alla fattura: li' non li vede il flusso, li vede solo la memoria del centro che ordina). */
+  const farina = { descrizione: "FARINA 00", fornitore: "MULINO SRL", categoria: "Farine e pasta", sottocategoria: "Farine", gruppo: null, prodotto: "FARINA 00" };
+  const giorniFa = g => { const d = new Date(w.MEDUZA.LIMITI.a + "T12:00:00"); d.setDate(d.getDate() - g); return d.toISOString().slice(0, 10); };
+  SRV.dati.articoli = []; SRV.dati.lista = []; SRV.dati.consegne = []; SRV.dati.ordini = [];
+  await RP._carica(true); await attendi(40);
+  ok(RP._quoteDi(farina, RP._stato.srv.dati) === null, "senza ordini la farina non e' assegnata a nessun centro (nessuna regola)");
+  SRV.dati.ordini = [[giorniFa(200), "MULINO SRL", "FARINA 00", pizzeria.id, 10, 901, "KG"]];
+  await RP._carica(true); await attendi(40);
+  const qO = RP._quoteDi(farina, RP._stato.srv.dati);
+  ok(qO && qO.f === "ordinato" && qO.q.length === 1 && qO.q[0][0] === pizzeria.id && qO.q[0][1] === 100, "ordinata dalla pizzeria 200 giorni fa: la farina e' della pizzeria (" + JSON.stringify(qO) + ")");
+  C = RP._calcola();
+  const eraPizz = C.cur.nodi.has(pizzeria.id) ? C.cur.nodi.get(pizzeria.id).t : 0;
+  ok(C.cur.fonti["centro che lo ordina"] > 599 && C.cur.fonti["centro che lo ordina"] < 601, "…e nei numeri della pagina i 600 € di farina sono «centro che lo ordina» (" + (C.cur.fonti["centro che lo ordina"] || 0).toFixed(2) + ")");
+  ok(eraPizz >= 599, "…e finiscono nella pizzeria (" + eraPizz.toFixed(2) + " €)");
+  SRV.dati.ordini.push([giorniFa(100), "MULINO SRL", "farina 00", cucina.id, 5, 902, "KG"]);
+  await RP._carica(true); await attendi(40);
+  const q2 = RP._quoteDi(farina, RP._stato.srv.dati);
+  ok(q2 && q2.f === "ordinato" && q2.q.length === 2 && q2.q.find(x => x[0] === pizzeria.id)[1] > 66 && q2.q.find(x => x[0] === pizzeria.id)[1] < 67 && q2.n === 2,
+    "pizzeria 10 kg + cucina 5 kg (scritta con maiuscole diverse): 66,67% e 33,33%, su 2 ordini (" + JSON.stringify(q2 && q2.q) + ")");
+  ok(vicino(q2.q.reduce((t, x) => t + x[1], 0), 100), "le quote sommano 100");
+  SRV.dati.ordini.push([giorniFa(90), "MULINO SRL", "FARINA 00", braceria.id, 2, 903, "CT"]);
+  await RP._carica(true); await attendi(40);
+  const q3 = RP._quoteDi(farina, RP._stato.srv.dati);
+  ok(q3 && q3.q.length === 2 && !q3.q.find(x => x[0] === braceria.id), "le quantita' di unita' diverse non si sommano: i 2 CT della braceria non contano contro i KG (" + JSON.stringify(q3 && q3.q) + ")");
+  SRV.dati.articoli = [["FARINA 00", "MULINO SRL", braceria.id, 100]];
+  await RP._carica(true); await attendi(40);
+  ok(RP._quoteDi(farina, RP._stato.srv.dati).f === "articolo", "una scelta a mano sul prodotto vince sempre sul centro che ordina");
+  SRV.dati.articoli = [];
+  SRV.dati.lista = [["MULINO SRL", "FARINA 00", cucina.id, 1]];
+  await RP._carica(true); await attendi(40);
+  ok(RP._quoteDi(farina, RP._stato.srv.dati).f === "lista", "…e la lista della spesa di adesso vince su tutto");
+  SRV.dati.lista = [];
+  SRV.dati.consegne = [[giorniFa(3), "MULINO SRL", "FARINA 00", braceria.id, 7, 904, "KG", 1, 2026]];
+  await RP._carica(true); await attendi(40);
+  /* il flusso guarda i giorni intorno alla DATA della riga di fattura: la riga di 3 giorni fa e' coperta dalla consegna di 3 giorni fa; quella di 41, no */
+  const farinaRecente = Object.assign({}, farina, { data: giorniFa(3) }), farinaVecchia = Object.assign({}, farina, { data: giorniFa(41) });
+  ok(RP._quoteDi(farinaRecente, RP._stato.srv.dati).f === "consegna", "una consegna registrata vicino alla fattura vale piu' dell'ordine (e' il fatto, l'ordine l'intenzione)");
+  ok(RP._quoteDi(farinaVecchia, RP._stato.srv.dati).f === "ordinato", "…ma la fattura di 41 giorni fa, fuori da quella finestra, resta al centro che ordina");
+  SRV.dati.consegne = [];
+  await RP._carica(true); await attendi(40);
+  SRV.dati.ordini = [[giorniFa(200), "MULINO SRL", "FARINA 00", pizzeria.id, 10, 901, "KG"]];
+  await RP._carica(true); await attendi(40);
+  vai("reparti"); await attendi(60);
+  ok(/centro che lo ordina/.test(txt($("#s-reparti"))), "la pagina Centri, in «Quanto e' sicura la divisione», dice «centro che lo ordina» e quanto vale");
+  SRV.dati.ordini = []; SRV.dati.articoli = []; SRV.dati.lista = []; SRV.dati.consegne = [];
+  await RP._carica(true); await attendi(40);
+  SRV.dati.articoli = [["ENTRECOTE", "MACELLO SRL", braceria.id, 50], ["ENTRECOTE", "MACELLO SRL", cucina.id, 50]];
+  await RP._carica(true); await attendi(40);
+
   /* LA PROPOSTA DI BUDGET DEGLI ORDINI (03/11): spesa fatturata dello stesso mese dell'anno prima, della parte del centro */
   {
     const annoPrima = (() => { const d = new Date(w.MEDUZA.LIMITI.a + "T12:00:00"); d.setDate(d.getDate() - 367); return d.toISOString().slice(0, 7); })();
@@ -557,6 +608,7 @@ async function provaVista() {
   ok(!pan.hidden && /Scelta a mano: Braceria 50%, Cucina 50%/.test(txt(pan)) && /Regola di categoria: Carne → Braceria 100%/.test(txt(pan)),
     "si apre e dice la scelta a mano, la regola di categoria e l'abitudine appresa (" + txt(pan).slice(0, 140) + ")");
   ok(/Abitudine appresa: nessuna consegna ancora/.test(txt(pan)), "senza consegne l'abitudine dice «nessuna consegna ancora», non un numero");
+  ok(/Ordinato da: nessun centro lo ha ancora ordinato/.test(txt(pan)) && /poi il centro che lo ordina/.test(txt(pan)), "senza ordini il pannello dice che nessun centro lo ha ordinato, e il «Vale in ordine» nomina il nuovo livello");
   ok($("[data-rp] [data-rp-qv='" + braceria.id + "']").value === "50" && $("[data-rp] [data-rp-qv='" + cucina.id + "']").value === "50", "mostra la divisione attuale 50/50");
   const campo = $("[data-rp] [data-rp-qv='" + braceria.id + "']");
   campo.value = "70"; campo.dispatchEvent(new w.Event("input", { bubbles: true }));

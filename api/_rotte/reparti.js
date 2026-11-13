@@ -175,10 +175,10 @@ module.exports = async function reparti(req, res) {
             WHERE r.tenant_id = $1 AND c.data >= current_date - 800 ORDER BY c.data`, [tenant]);
         consegne = c.rows.map(x => [x.d, x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita), Number(x.ordine_id), x.unita || "", x.numero == null ? null : Number(x.numero), x.anno == null ? null : Number(x.anno)]);
         const o = await p.query(
-          `SELECT to_char(o.creato AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS d, o.fornitore, r.descrizione, r.reparto_id, r.quantita, o.id
+          `SELECT to_char(o.creato AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS d, o.fornitore, r.descrizione, r.reparto_id, r.quantita, o.id, r.unita
              FROM ordine_riga r JOIN ordine o ON o.tenant_id = r.tenant_id AND o.id = r.ordine_id
             WHERE r.tenant_id = $1 AND o.creato > now() - interval '800 days' ORDER BY o.creato`, [tenant]);
-        ordini = o.rows.map(x => [x.d, x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita), Number(x.id)]);
+        ordini = o.rows.map(x => [x.d, x.fornitore, x.descrizione, Number(x.reparto_id), Number(x.quantita), Number(x.id), x.unita || ""]);
       } catch (e) { if (!manca(e)) console.error("reparti GET flussi:", e && e.message); }
     }
     res.statusCode = 200;

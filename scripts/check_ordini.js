@@ -310,8 +310,8 @@ async function provaApi() {
 
   /* --- i flussi che alimentano la divisione (/api/reparti) --- */
   r = await R("GET");
-  ok(r.json.consegne.length >= 2 && r.json.consegne.every(x => x.length === 9 && /^\d{4}-\d{2}-\d{2}$/.test(x[0])) && r.json.ordini.length >= 2 && r.json.ordini.every(x => x.length === 6),
-    "/api/reparti porta consegne [data, fornitore, prodotto, centro, quantita, ordine, unita, numero, anno] e ordini [..., ordine] come righe piatte (" + r.json.consegne.length + " consegne, " + r.json.ordini.length + " ordini)");
+  ok(r.json.consegne.length >= 2 && r.json.consegne.every(x => x.length === 9 && /^\d{4}-\d{2}-\d{2}$/.test(x[0])) && r.json.ordini.length >= 2 && r.json.ordini.every(x => x.length === 7 && typeof x[6] === "string"),
+    "/api/reparti porta consegne [data, fornitore, prodotto, centro, quantita, ordine, unita, numero, anno] e ordini [data, fornitore, prodotto, centro, quantita, ordine, unita] come righe piatte (D-240: l'unita' serve al centro che ordina) (" + r.json.consegne.length + " consegne, " + r.json.ordini.length + " ordini)");
   ok(r.json.consegne.every(x => typeof x[3] === "number" && typeof x[4] === "number"), "e il centro e la quantita' sono numeri, non testo");
   ok(r.json.consegne.some(x => x[1] === "ROSSI SRL" && x[2] === "POMODORO PELATO" && x[3] === ID.Pizzeria && x[4] === 10), "e dentro c'e' la consegna di 10 pelati alla pizzeria");
 

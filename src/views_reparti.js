@@ -52,7 +52,7 @@ const BASE = [["🍕", "Pizzeria"], ["🔥", "Braceria"], ["🍳", "Cucina"], ["
 /* La lista da cui si sceglie con cosa confrontare (e su cosa si basa il budget automatico) */
 const CONF = [["prec", "Periodo immediatamente precedente"], ["anno", "Stesso periodo dell’anno precedente"], ["prev", "Previsione dal passato (algoritmo)"]];
 const K_CONF = "meduza.reparti.confronto";
-const FONTI = { lista: "lista della spesa", consegna: "consegne confermate", ordine: "ordini", articolo: "scelta a mano sul prodotto", appreso: "abitudine appresa dalle consegne",
+const FONTI = { lista: "lista della spesa", consegna: "consegne confermate", ordine: "ordini", articolo: "scelta a mano sul prodotto", ordinato: "centro che lo ordina", appreso: "abitudine appresa dalle consegne",
   gruppo: "regole di categoria", sottocategoria: "regole di categoria", categoria: "regole di categoria", nd: "non ripartito" };
 
 const itn = n => String(n).replace(".", ",");
@@ -129,6 +129,30 @@ function indiceLista(righe) {
   for (const [k, x] of q) { const v = RC.quoteDaQuantita(x, 0); if (v) m.set(k, v); }
   return m;
 }
+/* IL CENTRO CHE ORDINA (D-240): per ogni prodotto, in quali centri e in che quantita' e' stato ordinato. Tutti gli ordini che il server manda (gli ultimi 800
+   giorni, anche quelli ancora aperti o chiusi con mancanze: l'ordine e' l'intenzione, e l'intenzione basta a dire a quale centro appartiene il prodotto).
+   Map(chiave del prodotto → { quote: [[centro, %]…], n: quanti ordini }). Le quantita' di unita' diverse non si confrontano (10 KG e 2 CT): si somma
+   solo nell'unita' piu' usata dal prodotto, come fa il resto della pagina. Un centro che ha ordinato meno di 1% resta fuori (rumore). */
+function indiceOrdinato(righe) {
+  const per = new Map();
+  for (const [, f, desc, rep, q, oid, um] of righe || []) {
+    const k = M.urChiave(desc, f);
+    let p = per.get(k);
+    if (!p) per.set(k, p = { u: new Map(), ord: new Set() });
+    const u = String(um || "").toUpperCase();
+    let a = p.u.get(u);
+    if (!a) p.u.set(u, a = { n: 0, q: {} });
+    a.n++; a.q[rep] = (a.q[rep] || 0) + q;
+    p.ord.add(oid);
+  }
+  const m = new Map();
+  for (const [k, p] of per) {
+    const u = [...p.u.values()].sort((a, b) => b.n - a.n)[0];
+    const v = u && RC.quoteDaQuantita(u.q, 1);
+    if (v) m.set(k, { quote: v, n: p.ord.size });
+  }
+  return m;
+}
 /* Lo stato che il server manda (anche dopo ogni scrittura) diventa l'unico stato: niente copie da riallineare. */
 function applica(j) {
   const reparti = (j.reparti || []).map(r => Object.assign({}, r));
@@ -156,7 +180,7 @@ function applica(j) {
   S.srv.dati = {
     schema_ok: j.schema_ok !== false, puoMod: j.puo_modificare !== false, reparti,
     perId: new Map(reparti.map(r => [r.id, r])), regole, artic, budget, nArtic: grezzo.size,
-    cons: indiceFlusso(j.consegne), ord: indiceFlusso(j.ordini), appr: new Map(), lista: indiceLista(j.lista),
+    cons: indiceFlusso(j.consegne), ord: indiceFlusso(j.ordini), appr: new Map(), lista: indiceLista(j.lista), ordinato: indiceOrdinato(j.ordini),
   };
   S.ver++;
   S.calc = calcola();
@@ -223,6 +247,11 @@ function quoteDi(r, I) {
     const a = I.artic.get(k);
     if (a) return { q: a.q, f: "articolo", v: null };
   }
+  /* D-240 (Walter, 13/11, punto 18): «se viene ordinata la farina da un centro di costo lo stesso articolo si posiziona automaticamente in quel centro». Gli
+     ordini ricordano il centro anche quando la fattura arriva mesi dopo (i flussi di sopra guardano solo i giorni intorno alla fattura): il prodotto va nei
+     centri che lo hanno ordinato, in proporzione alle quantita'. Una scelta a mano sul prodotto vince sempre (sta sopra). */
+  const od = I.ordinato && I.ordinato.get(k);
+  if (od) return { q: od.quote, f: "ordinato", v: null, n: od.n };
   if (I.cons.size) {
     const p = appreso(I, k);
     if (p) return { q: p.quote, f: "appreso", v: null, n: p.n };
@@ -540,7 +569,7 @@ function divisione(C, d) {
 
 /* ---- da dove viene la divisione: quanto e' certo cio' che si vede */
 function fontiHtml(C) {
-  const ordine = ["consegne confermate", "ordini", "scelta a mano sul prodotto", "abitudine appresa dalle consegne", "regole di categoria", "non ripartito"];
+  const ordine = ["consegne confermate", "ordini", "scelta a mano sul prodotto", "centro che lo ordina", "abitudine appresa dalle consegne", "regole di categoria", "non ripartito"];
   const voci = ordine.filter(k => (C.cur.fonti[k] || 0) > 0.005);
   if (!voci.length || !(C.cur.tot > 0)) return "";
   return "<details class='card rp-fonti' data-rp-k='fonti'" + (S.ui.aperte.has("fonti") ? " open" : "") + "><summary><b>Quanto è sicura la divisione</b> <span class='fl'>"
@@ -942,7 +971,7 @@ function infoArticolo(riga, d) {
   const k = chiaveRiga(riga);
   const manuale = d.artic.get(k) || null, regola = dallaRegola(riga, d);
   const ap = appreso(d, k), nc = d.cons.has(k) ? new Set(d.cons.get(k).map(x => x.oid)).size : 0;
-  return { manuale, regola, ap, nc };
+  return { manuale, regola, ap, nc, ordinato: (d.ordinato && d.ordinato.get(k)) || null };
 }
 function pannelloHtml() {
   return "<div class='sa-sp' data-rp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)'></div>";
@@ -970,12 +999,13 @@ function agganciaArticolo(K, x, riga) {
       const righe = [];
       righe.push("<b>Lista della spesa:</b> " + (laLista ? testoQuote(laLista, d) + " <span class='fl'>(compilata da sola nei campi qui sotto; vale finché il prodotto è nella lista)</span>" : "<span class='fl'>il prodotto non è nella lista</span>"));
       righe.push("<b>Scelta a mano:</b> " + (I.manuale ? testoQuote(I.manuale.q, d) : "nessuna"));
+      righe.push("<b>Ordinato da:</b> " + (I.ordinato ? testoQuote(I.ordinato.quote, d) + " <span class='fl'>(" + I.ordinato.n + (I.ordinato.n === 1 ? " ordine" : " ordini") + "; vale da solo, senza regole)</span>" : "<span class='fl'>nessun centro lo ha ancora ordinato</span>"));
       righe.push("<b>Regola di categoria:</b> " + (I.regola ? esc(I.regola.v) + " → " + testoQuote(I.regola.q, d) : "nessuna"));
       righe.push("<b>Abitudine appresa:</b> " + (I.ap ? testoQuote(I.ap.quote, d) + " <span class='fl'>(su " + I.ap.n + " consegne)</span>"
         : I.nc ? "<span class='fl'>ancora poche consegne (" + I.nc + "): ne servono almeno 3</span>" : "<span class='fl'>nessuna consegna ancora</span>"));
       h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di costo</b></div>"
         + "<div class='rp-info'>" + righe.map(t => "<div>" + t + "</div>").join("") + "</div>"
-        + "<div class='p sm' style='margin:4px 0 8px'>Vale in ordine: la lista della spesa (se il prodotto c’è), poi le consegne e gli ordini, poi la tua scelta.</div>"
+        + "<div class='p sm' style='margin:4px 0 8px'>Vale in ordine: la lista della spesa (se il prodotto c’è), poi le consegne e gli ordini vicini alla fattura, poi la tua scelta, poi il centro che lo ordina, poi l’abitudine, poi la regola di categoria. Il centro si assegna da solo appena un centro ordina il prodotto; puoi sempre cambiarlo qui sotto e la tua scelta vince.</div>"
         + "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div>"
         + "<div class='ed-az'>"
         + "<button type='button' class='sa-btn on' data-rp-ok" + (occupato ? " disabled" : "") + ">Salva</button>"
