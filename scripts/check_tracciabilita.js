@@ -144,8 +144,8 @@ function mockReqRes(method, url, body) {
     const r = w.VIEWS.tracciabilita();
     htmlDett = r && r.html ? r.html : "";
   } catch (e) { errDett = e; }
-  ok(!errDett && htmlDett.includes("Creata da") && htmlDett.includes("Ultima modifica di"),
-    "Dettaglio di una scheda esistente: firma creazione/modifica senza errori"
+  ok(!errDett && !htmlDett.includes("Creata da") && !htmlDett.includes("Ultima modifica") && !htmlDett.includes("tr-storico"),
+    "Dettaglio di una scheda esistente: nessuna firma creazione/modifica (solo in Accessi > Registro modifiche)"
       + (errDett ? " — " + errDett.message : ""));
   let htmlRiga = "", errRiga = null;
   try {
@@ -154,8 +154,8 @@ function mockReqRes(method, url, body) {
     const r = w.VIEWS.tracciabilita();
     htmlRiga = r && r.html ? r.html : "";
   } catch (e) { errRiga = e; }
-  ok(!errRiga && htmlRiga.includes("data-tr-apri='7'"),
-    "Lista con una scheda modificata: colonna Ultima modifica senza errori"
+  ok(!errRiga && htmlRiga.includes("data-tr-apri='7'") && !htmlRiga.includes("Ultima modifica"),
+    "Lista con una scheda modificata: nessuna colonna Ultima modifica"
       + (errRiga ? " — " + errRiga.message : ""));
 
   /* Verifica TABS in views2.js */

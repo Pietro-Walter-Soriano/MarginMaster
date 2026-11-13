@@ -370,7 +370,6 @@ V.tracciabilita = function () {
         + thSort("data",  "Data prep.")
         + "<th style='" + thStatic + "'>Conserv.</th>"
         + "<th style='" + thStatic + "'>Allergeni</th>"
-        + "<th style='" + thStatic + "'>Ultima modifica</th>"
         + "<th style='" + thStatic + "'></th>"
         + "</tr></thead><tbody>"
         + schedeOrd.map(function(sc) {
@@ -392,11 +391,6 @@ V.tracciabilita = function () {
             + "<td data-lab='Data' style='" + tdS + ";white-space:nowrap'>" + fData(sc.data_prep) + "</td>"
             + "<td data-lab='Conservazione' style='" + tdS + ";white-space:nowrap'>" + consPill(sc) + "</td>"
             + "<td data-lab='Allergeni' style='" + tdS + "'>" + allCell + "</td>"
-            + "<td data-lab='Ultima modifica' style='" + tdS + ";white-space:nowrap;font-size:13.5px'>"
-            + (sc.modificato_da
-                ? esc(sc.modificato_da) + "<br><span style='color:var(--tx2)'>"
-                  + esc(sc.modificato ? dtIT(String(sc.modificato)) : "") + "</span>"
-                : "<span style='color:var(--tx2)'>—</span>") + "</td>"
             + "<td data-lab='Azioni' style='" + tdS + ";max-width:230px'>"
             + "<button data-tr-stampa='" + sc.id + "' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Stampa</button>"
             + "<button data-tr-etichetta='" + sc.id + "' title='Etichetta da applicare sul contenitore' style='font:inherit;border:1px solid var(--line);border-radius:5px;padding:3px 10px;background:none;color:var(--tx2);cursor:pointer;margin-right:4px' onclick='event.stopPropagation()'>Etichetta</button>"
@@ -598,10 +592,6 @@ function formScheda(id) {
   var ingredienti = sc ? (sc.ingredienti || []) : [];
 
   if (!SCRIVE) h += "<div class='sd'>Il tuo livello può consultare e stampare le schede, non modificarle.</div>";
-  /* Chi ha toccato per ultimo questa scheda (D-074). Sta in ALTO e non in fondo: su un
-     registro HACCP "chi l'ha compilata" e "chi l'ha cambiata dopo" sono la prima domanda di
-     un controllo, non un dettaglio. Il pulsante apre l'elenco completo delle modifiche. */
-  if (sc && id) h += firmaScheda(sc);
   h += "<div class='card'>";
   if (!SCRIVE) h += "<fieldset disabled style='border:0;margin:0;padding:0;min-width:0'>";
   h += "<div style='display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px'>";
@@ -716,71 +706,6 @@ function formScheda(id) {
   h += "</div>";
 
   return h;
-}
-
-/* "Ultima modifica: Mario Rossi, 30/09/2026 14:12" + storico a richiesta.
- * `modificato_da` puo' essere vuoto sulle schede create prima del D-074: in quel caso si
- * dice "non registrato" e non si finge di sapere. Una data senza un nome accanto, o un nome
- * inventato dal campo `chi` della creazione, sarebbero peggio del buco dichiarato. */
-function firmaScheda(sc) {
-  var chi = sc.modificato_da || null;
-  var quando = sc.modificato || null;
-  var creata = "Creata da <b>" + esc(sc.chi || "non registrato") + "</b>"
-    + (sc.creato ? " il " + esc(dtIT(String(sc.creato))) : "");
-  var ultima = chi
-    ? "Ultima modifica di <b>" + esc(chi) + "</b>" + (quando ? " il " + esc(dtIT(String(quando))) : "")
-    : "Ultima modifica: <span style='color:var(--tx2)'>non registrata</span> "
-      + "<span style='font-size:12.5px;color:var(--tx2)'>(scheda anteriore al registro modifiche)</span>";
-  return "<div class='card' style='margin-bottom:12px;padding:10px 14px;font-size:14px;"
-    + "display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center'>"
-    + "<span>" + ultima + "</span>"
-    + "<span style='color:var(--tx2)'>" + creata + "</span>"
-    + "<button id='tr-storico' data-id='" + sc.id + "' style='font:inherit;font-size:13.5px;"
-    + "border:1px solid var(--line);border-radius:6px;padding:3px 10px;background:none;"
-    + "color:var(--tx2);cursor:pointer;margin-left:auto'>Cosa è cambiato</button>"
-    + "<div id='tr-storico-box' style='display:none;width:100%;margin-top:8px;"
-    + "border-top:1px solid var(--line);padding-top:8px'></div></div>";
-}
-
-/* Nome leggibile dei campi: nell'audit stanno col nome della colonna, e "data_prep" a
- * schermo e' gergo nostro, non italiano. */
-var CAMPI_IT = {
-  nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno",
-  note: "Note", allergeni: "Allergeni", conservazione: "Conservazione", abbattimento: "Abbattimento",
-  ingredienti: "Numero di ingredienti", password: "Password", livello: "Livello",
-  attivo: "Attivo", username: "Utente", prezzo: "Prezzo", unita: "Unità", nota: "Promemoria",
-};
-
-/* Un valore dell'audit reso leggibile: null = "(vuoto)", array = elenco, booleano = sì/no. */
-function valAudit(v) {
-  if (v === null || v === undefined || v === "") return "<i style='color:var(--tx2)'>(vuoto)</i>";
-  if (Array.isArray(v)) return v.length ? esc(v.join(", ")) : "<i style='color:var(--tx2)'>(nessuno)</i>";
-  if (v === true) return "sì";
-  if (v === false) return "no";
-  return esc(String(v));
-}
-
-/* Le righe di /api/audit come elenco "campo: da -> a". */
-function righeAudit(righe) {
-  if (!righe || !righe.length)
-    return "<div style='font-size:13.5px;color:var(--tx2)'>Nessuna modifica registrata.</div>";
-  var AZ = { crea: "creata", modifica: "modificata", cancella: "cancellata" };
-  return righe.map(function(r) {
-    var campi = r.campi && typeof r.campi === "object" ? Object.keys(r.campi) : [];
-    var det = campi.length
-      ? "<ul style='margin:4px 0 0;padding-left:18px'>" + campi.map(function(k) {
-          var c = r.campi[k];
-          return "<li>" + esc(CAMPI_IT[k] || k) + ": " + valAudit(c.da)
-            + " <span style='color:var(--tx2)'>→</span> <b>" + valAudit(c.a) + "</b></li>";
-        }).join("") + "</ul>"
-      : "";
-    return "<div style='padding:6px 0;border-bottom:1px solid var(--line);font-size:14px'>"
-      + "<b>" + esc(r.chi) + "</b>"
-      + (r.fonte === "env" ? " <span style='font-size:12.5px;color:var(--tx2)'>(assistenza)</span>" : "")
-      + " ha " + esc(AZ[r.azione] || r.azione) + " questa scheda"
-      + " <span style='color:var(--tx2)'>il " + esc(dtIT(String(r.quando))) + "</span>"
-      + det + "</div>";
-  }).join("");
 }
 
 function renderIngredienti(lista) {
@@ -1244,27 +1169,6 @@ function agganciForm(apriForm) {
         var idDaReplicare = s.idForm;
         apriForm(null, idDaReplicare);
       }
-    };
-  }
-
-  /* "Cosa è cambiato": lo storico si chiede al server SOLO al clic (D-074). Caricarlo col
-     form vorrebbe dire una richiesta in piu' su ogni apertura di scheda per un pannello che
-     quasi nessuno apre. Se il livello non puo' leggerlo (403) lo dice, non finge di non
-     avere modifiche. */
-  var storicoBtn = document.getElementById("tr-storico");
-  if (storicoBtn) {
-    storicoBtn.onclick = function() {
-      var box = document.getElementById("tr-storico-box");
-      if (!box) return;
-      if (box.style.display !== "none") { box.style.display = "none"; return; }
-      box.style.display = "block";
-      box.innerHTML = "<div style='font-size:13.5px;color:var(--tx2)'>Carico…</div>";
-      apiFetch("/api/audit?entita=preparazione&chiave=" + encodeURIComponent(storicoBtn.dataset.id))
-        .then(function(d) { box.innerHTML = righeAudit(d.righe); })
-        .catch(function(e) {
-          box.innerHTML = "<div style='font-size:13.5px;color:var(--tx2)'>Storico non disponibile: "
-            + esc(e.message) + "</div>";
-        });
     };
   }
 
