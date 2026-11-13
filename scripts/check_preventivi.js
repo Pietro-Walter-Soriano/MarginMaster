@@ -501,7 +501,7 @@ async function provaVista() {
   await attendi(20);
   const vSegna = SRV.viste.filter(v => v.corpo && v.corpo.azione === "segna").pop();
   ok(vSegna && vSegna.corpo.invio === idInvRossi && vSegna.corpo.inviata === true
-    && /WhatsApp aperto il .* inviata Segna come non inviata/.test(txt(dest(1))) && /segnata da meduza/.test(txt(dest(1)))
+    && /WhatsApp aperto il .* inviata Segna come non inviata/.test(txt(dest(1))) && !/segnata da/.test(txt(dest(1)))
     && /1 inviata su 2/.test(txt($("#pv-storico"))) && /· inviata/.test(txt($$(".pv-forn").find(f => /Ortofrutta Rossi/.test(f.textContent)))),
     "«Segna come inviata»: la spunta va al server e torna ovunque (invio, storico, rubrica), con chi l'ha segnata");
   SRV.giu = true;

@@ -1152,8 +1152,7 @@ function cardBenchmark(mm) {
     + "<div class='lab'>Benchmark</div><div class='val'>" + (b == null ? "—" : M.pct(b, 2)) + "</div><div class='dl'>"
     + (!R.benchPronto ? "<span class='fl'>si sceglie dopo l'aggiornamento del database</span>"
       : b == null ? "<span class='fc-link-t'>non scelto: clic per sceglierlo</span>"
-      : "<span class='fl'>scelto" + (R.bench.modificato_da ? " da " + esc(R.bench.modificato_da) : "")
-        + (R.bench.modificato ? " il " + esc(dtIT(String(R.bench.modificato))) : "") + " · clic per cambiarlo</span>")
+      : "<span class='fl'>scelto · clic per cambiarlo</span>")
     + "</div></button>";
 }
 function salvaBenchmark(valore) {
@@ -1517,8 +1516,7 @@ function htmlEditor() {
   const rUm = RESE.find(x => x[0] === ed.resa_um) || RESE[0];
   return "<div class='fc-nav'><button type='button' class='btn fc-mini' data-fc='indietro'>← Tutte le distinte</button>"
     + "<span id='fc-stato' class='fc-stato'></span></div>"
-    + (ed.archiviata ? "<div class='note fc-arch-n'>In archivio dal " + esc(dtIT(String(ed.archiviata))) + (ed.archiviata_da ? " (" + esc(ed.archiviata_da) + ")" : "")
-      + ": non conta nell'elenco, nei riquadri né nel confronto col benchmark. <button type='button' class='btn fc-mini fc-pri' data-fc='riattiva'>Riattiva</button></div>" : "")
+    + (ed.archiviata ? "<div class='note fc-arch-n'>In archivio: non conta nell'elenco, nei riquadri né nel confronto col benchmark. <button type='button' class='btn fc-mini fc-pri' data-fc='riattiva'>Riattiva</button></div>" : "")
     + "<div class='card fc-testa'>"
     + "<input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'>"
     + "<div class='fc-testa-r'>"
@@ -1787,7 +1785,7 @@ function dipingiStato() {
     : f === "schema" ? "Non si salva ancora: il database va aggiornato. La distinta resta in questo browser."
     : f === "ko" ? "✗ Non salvata: " + esc(S.stato.msg || "") + " <button type='button' class='btn fc-mini' data-fc='riprova'>Riprova</button>"
       + (S.stato.conflitto ? " <button type='button' class='btn fc-mini' data-fc='rileggi'>Prendi la versione salvata</button>" : "")
-    : ed.id ? "✓ Salvata" + (ed.modificato ? " il " + esc(dtIT(String(ed.modificato))) + (ed.modificato_da ? " da " + esc(ed.modificato_da) : "") : "")
+    : ed.id ? "✓ Salvata"
     : "";
 }
 
@@ -2698,7 +2696,7 @@ function dipingiArchivio() {
     + (aa.length ? "<div class='fc-arch-l'>" + aa.map(d => "<div class='fc-arch-r'>"
       + "<button type='button' class='fc-link fc-arch-nome' data-fc='apri' data-id='" + d.id + "'><b>" + esc(d.nome) + "</b></button>"
       + (d.sezione ? " <span class='fc-sez'>" + esc(gruppoCanonico(d.sezione)) + "</span>" : "")
-      + "<span class='fc-sub'>in archivio dal " + esc(dtIT(String(d.archiviata))) + (d.archiviata_da ? " · " + esc(d.archiviata_da) : "") + "</span>"
+      + "<span class='fc-sub'>in archivio</span>"
       + "<button type='button' class='btn fc-mini' data-fc='riattiva-id' data-id='" + d.id + "'>Riattiva</button></div>").join("") + "</div>"
       : "<div class='sd' style='margin:8px 0 0'>Nessuna distinta in archivio corrisponde alla ricerca.</div>")
     + "</details>";

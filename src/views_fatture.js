@@ -402,7 +402,7 @@ function cellaStato(x, R) {
       + (E.errore ? "<div class='ft-err'>" + esc(E.errore) + "</div>" : "") + "</div>";
   }
   const puo = R.puo && R.pag_ok;
-  const titolo = x.pag ? (x.pag.chi ? "segnata da " + x.pag.chi + (x.pag.quando ? " il " + M.dtIT(x.pag.quando) : "") : "") : "";
+  const titolo = "";
   const pill = x.pag
     ? "<span class='pill g' title='" + esc(titolo) + "'>✓ " + siLab + " il " + dIT(x.pag.il) + "</span>"
     : x.scaduta ? "<span class='pill a'>Scaduta · " + daLab.toLowerCase() + "</span>"

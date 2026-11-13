@@ -64,7 +64,7 @@ function notaHtml(tabella, colonna, sc) {
     + "<textarea rows='2' maxlength='400' data-zm-nota='" + escA(k) + "' placeholder='Per esempio: serve solo per l’asporto, o la descrizione giusta è…'" + (S.occupato ? " disabled" : "") + ">" + esc(nota) + "</textarea>"
     + "<button type='button' class='btn' data-zm='nota' data-t='" + escA(tabella) + "' data-c='" + escA(colonna) + "'" + (S.occupato ? " disabled" : "") + ">Salva la nota</button></details>";
 }
-const chi = sc => (sc && sc.chi && sc.quando ? "<div class='zm-chi'>" + esc(sc.chi) + " · " + esc(dtIT(sc.quando)) + "</div>" : "");
+const chi = () => "";
 const passa = sc => S.filtro === "tutti" || statoDi(sc) === S.filtro;
 
 function rigaVoce(titolo, corpo, tabella, colonna, sc) {

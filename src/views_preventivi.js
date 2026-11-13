@@ -144,7 +144,6 @@ function rigaInvio(x, conNome) {
     + " <span class='pill " + (x.inviata ? "g'>inviata" : "m'>non inviata") + "</span> "
     + "<button type='button' class='btn pv-mini' data-pv='segna' data-i='" + x.id + "' data-v='" + (x.inviata ? "0" : "1") + "'"
     + (S.occupato["i:" + x.id] ? " disabled" : "") + ">" + (x.inviata ? "Segna come non inviata" : "Segna come inviata") + "</button>"
-    + (x.inviata && x.segnata ? "<span class='pv-sub'>segnata da " + esc(x.segnata_da || "?") + " il " + esc(dtIT(String(x.segnata))) + "</span>" : "")
     + (S.errSegna[x.id] ? "<span class='pv-sub dn'>✗ " + esc(S.errSegna[x.id]) + "</span>" : "")
     + "</span>";
 }
@@ -653,7 +652,7 @@ function dipingiStorico() {
     const n = x.righe.length, nInv = x.invii.filter(v => v.inviata).length;
     return "<div class='pv-rich'>"
       + "<div class='pv-rich-t'><b>n. " + x.id + "</b> · " + esc(dtIT(String(x.creato)))
-      + (x.creato_da ? " · " + esc(x.creato_da) : "") + " · " + n + (n === 1 ? " prodotto" : " prodotti")
+      + " · " + n + (n === 1 ? " prodotto" : " prodotti")
       + (x.invii.length ? " · " + nInv + (nInv === 1 ? " inviata" : " inviate") + " su " + x.invii.length : "")
       + (S.bozza.rid === x.id ? " <span class='pill g'>in lista ora</span>" : "") + "</div>"
       + (x.invii.length ? x.invii.map(v => rigaInvio(v, true)).join("") : "<div class='pv-sub'>nessun invio</div>")

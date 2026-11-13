@@ -946,7 +946,7 @@ async function provaVista(DB) {
   tasto($("#fc-bench-in"), "Enter");
   await attendi(60);
   const pb = post()[post().length - 1].corpo;
-  ok(pb.azione === "benchmark" && pb.fc === 26.52 && txt(carte()[2].querySelector(".val")) === "26,52%" && /scelto da meduza/.test(txt(carte()[2])),
+  ok(pb.azione === "benchmark" && pb.fc === 26.52 && txt(carte()[2].querySelector(".val")) === "26,52%" && /scelto · clic per cambiarlo/.test(txt(carte()[2])) && !/meduza/.test(txt(carte()[2])),
     "Invio: benchmark 26,52% salvato, con chi l'ha scelto");
   ok(pillM().classList.contains("g") && Math.round(FC_M * 100) / 100 === 26.52, "MARGHERITA a 26,522…% contro 26,52%: al centesimo è uguale, quindi verde (non sopra)");
   const sopraB = [fcP, FC_M].filter(v => Math.round(v * 100) / 100 > 26.52).length;

@@ -814,7 +814,7 @@ function ordineHtml(d, o, dettagli) {
       : "<button type='button' class='btn' data-or-a='contatto-apri' data-f='" + escA(o.fornitore) + "'>Inserisci il numero WhatsApp</button>")
     + "<button type='button' class='btn pv-mini' data-or-a='testo-rifai' data-id='" + o.id + "' title='Rifà il testo dalle righe dell’ordine'>Rifai il testo</button>"
     + "<button type='button' class='btn pv-mini' data-or-a='copia' data-id='" + o.id + "'>Copia testo</button>"
-    + "<label class='or-inv'><input type='checkbox' data-or-inv='" + o.id + "'" + (o.inviato_il ? " checked" : "") + "> ho inviato l’ordine" + (o.inviato_il ? " (" + esc(o.inviato_da || "—") + ")" : "") + "</label></div>"
+    + "<label class='or-inv'><input type='checkbox' data-or-inv='" + o.id + "'" + (o.inviato_il ? " checked" : "") + "> ho inviato l’ordine</label></div>"
     + "<div class='sm fl'>Il gestionale non spedisce: apre WhatsApp col testo pronto, lo manda la persona e poi spunta «ho inviato l’ordine».</div></div>")
     /* le consegne */
     + (o.consegne.length ? "<div class='or-cons'><b>Consegne registrate</b>" + o.consegne.map(c2 => "<div class='or-cons-r'><span>" + dataIT(c2.data) + (c2.ddt ? " · DDT " + esc(c2.ddt) : "") + " · "

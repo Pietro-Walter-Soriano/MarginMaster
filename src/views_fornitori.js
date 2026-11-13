@@ -505,7 +505,7 @@ function documentiHtml(f) {
         const scad = d.scade ? (d.scade < M.dIT && false ? "" : esc(M.dIT(d.scade))) : "—";
         return "<tr><td data-lab='Documento'><a href='" + escA(API + "?documento=" + d.id) + "' target='_blank' rel='noopener noreferrer'><b>" + esc(d.nome) + "</b></a> <span class='p sm'>" + kb(d.dimensione) + "</span></td>"
           + "<td data-lab='Tipo'>" + esc(TIPO_DOC[d.tipo] || d.tipo) + "</td><td data-lab='Scade'>" + scad + "</td>"
-          + "<td data-lab='Caricato'>" + esc(String(d.quando || "").slice(0, 10)) + (d.chi ? " · " + esc(d.chi) : "") + "</td>"
+          + "<td data-lab='Caricato'>" + esc(String(d.quando || "").slice(0, 10)) + "</td>"
           + "<td data-lab=''><button type='button' class='btn pv-mini fc-rosso' data-fo-doc-del='" + d.id + "'>Elimina</button></td></tr>";
       }).join("") + "</tbody></table></div>" : "<div class='fl' style='margin:8px 0'>Nessun documento.</div>")
     + (ok ? "<div style='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end'>"
