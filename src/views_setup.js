@@ -74,6 +74,17 @@ function struttura() {
   ).join(""), cats.length + (cats.length === 1 ? " categoria" : " categorie"))).join("");
 }
 
+/* le voci create da Setup che stanno DENTRO una voce (anche create), dal fondo: prima i gruppi, poi le sottocategorie, poi le categorie. Servono a «Togli»:
+   una categoria creata con dentro sottocategorie vuote si toglie in una volta sola. */
+function vociCreateDentro(liv, voce) {
+  const cr = M.creaLista();
+  const cats = liv === "macro" ? cr.filter(e => e[0] === "categoria" && e[3] === voce).map(e => e[2]) : liv === "categoria" ? [voce] : [];
+  const subs = liv === "sottocategoria" ? [voce] : cr.filter(e => e[0] === "sottocategoria" && cats.indexOf(e[1]) >= 0).map(e => e[2]);
+  const grp = cr.filter(e => e[0] === "gruppo" && subs.indexOf(e[1]) >= 0).map(e => ({ livello: "gruppo", voce: e[2], padre: e[1] }));
+  const sot = liv === "sottocategoria" ? [] : cr.filter(e => e[0] === "sottocategoria" && cats.indexOf(e[1]) >= 0).map(e => ({ livello: "sottocategoria", voce: e[2], padre: e[1] }));
+  const cat = liv === "macro" ? cr.filter(e => e[0] === "categoria" && e[3] === voce).map(e => ({ livello: "categoria", voce: e[2], padre: "" })) : [];
+  return grp.concat(sot, cat);
+}
 /* ------------------------------------------------------------------ 2. voci eliminate */
 const LIV_IT = { categoria: "Categoria", sottocategoria: "Sottocategoria", gruppo: "Gruppo" };
 function eliminateHtml() {
@@ -81,7 +92,8 @@ function eliminateHtml() {
   if (!L.length) return "<div class='p sm'>Nessuna voce eliminata.</div>";
   return "<div class='tw'><table class='rsp tal'><thead><tr><th>Voce eliminata</th><th>I prodotti vanno in</th><th></th></tr></thead><tbody>"
     + L.map((x, i) => "<tr><td data-lab='Voce eliminata'><b>" + esc(LIV_IT[x.livello]) + "</b> · " + esc((x.padre ? x.padre + " › " : "") + x.voce) + "</td>"
-      + "<td data-lab='I prodotti vanno in'>" + esc(x.dest.c + " › " + x.dest.s + (x.dest.g ? " › " + x.dest.g : "")) + "</td>"
+      + "<td data-lab='I prodotti vanno in'>" + (x.dest.c === "Non classificato" && x.dest.s === "Non classificato" ? "<span class='fl'>era vuota: nessun prodotto da spostare</span>"
+        : esc(x.dest.c + " › " + x.dest.s + (x.dest.g ? " › " + x.dest.g : ""))) + "</td>"
       + "<td><button type='button' class='sa-btn' data-st-rip-el='" + i + "'" + dis() + ">↩ Ripristina</button><span class='p sm' data-st-esito></span></td></tr>").join("")
     + "</tbody></table></div>";
 }
@@ -398,19 +410,36 @@ function aggancia(root) {
           .then(fine, x => err(x.message));
       });
     } else if (azione === "togli") {
+      /* D-239: si toglie anche con dentro altre voci create da Setup, purche' siano vuote: partono nella stessa richiesta, dal fondo */
+      const dentro = vociCreateDentro(liv, voce);
       box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Togli «" + esc(nm(liv, voce, padre)) + "»</b> · l’hai creata tu da Setup</div>"
-        + "<div class='ed-r'><div class='ed-c'><span class='p sm'>Non si cancella niente dalle fatture. Si toglie solo se non ha più niente dentro.</span></div>" + bott("Togli") + "</div>"
+        + "<div class='ed-r'><div class='ed-c'><span class='p sm'>Non si cancella niente dalle fatture."
+        + (dentro.length ? " Si tolgono anche le " + dentro.length + (dentro.length === 1 ? " voce" : " voci") + " create qui dentro, se sono vuote." : " Si toglie solo se non ha più niente dentro.") + "</span></div>" + bott("Togli") + "</div>"
         + "<div class='p sm' style='margin-top:6px' data-st-msg></div>";
       box.addEventListener("click", function (ev) {
         const b = ev.target.closest("button"); if (!b) return;
         if (b.hasAttribute("data-st-no")) return chiudi();
         if (!b.hasAttribute("data-st-ok")) return;
         occupato();
-        post({ voci_nuove: [{ azione: "togli", livello: liv, voce, padre: liv === "macro" || liv === "categoria" ? undefined : padre }] })
+        const catena = dentro.concat([{ livello: liv, voce, padre }]).map(e => ({ azione: "togli", livello: e.livello, voce: e.voce, padre: e.livello === "macro" || e.livello === "categoria" ? undefined : e.padre }));
+        post({ voci_nuove: catena })
           .then(j => { M.creaScritte(j.scritto); fine(); }, x => err(x.message));
       });
     } else {
-      /* elimina: dove vanno i prodotti */
+      /* elimina: dove vanno i prodotti. Una voce VUOTA (nessuna fattura dentro) non ha prodotti da spostare: si elimina e basta (D-239) */
+      if (M.voceVuota(liv, padre, voce)) {
+        box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Elimina " + esc(LIV_IT[liv].toLowerCase()) + " «" + esc(nm(liv, voce, padre)) + "»</b> · è vuota</div>"
+          + "<div class='ed-r'><div class='ed-c'><span class='p sm'>Non ha nessun prodotto dentro: non c’è niente da spostare. Sparisce dall’albero e dalle liste; si può ripristinare da «Voci eliminate».</span></div>" + bott("Elimina") + "</div>"
+          + "<div class='p sm' style='margin-top:4px' data-st-msg></div>";
+        box.addEventListener("click", function (ev) {
+          const b = ev.target.closest("button"); if (!b) return;
+          if (b.hasAttribute("data-st-no")) return chiudi();
+          if (!b.hasAttribute("data-st-ok")) return;
+          occupato();
+          post({ voci_elim: [{ azione: "elimina", livello: liv, padre: liv === "categoria" ? undefined : padre, voce, vuota: true }] })
+            .then(j => { M.elimScritte(j.scritto); fine(); }, x => err(x.message));
+        });
+      } else {
       if (!P) return;
       box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Elimina " + esc(LIV_IT[liv].toLowerCase()) + " «" + esc(nm(liv, voce, padre)) + "»</b> · scegli dove vanno i suoi prodotti</div>"
         + "<div class='ed-r'><div class='ed-c'>" + P.tendineHtml("") + "</div>" + bott("Elimina") + "</div>"
@@ -429,6 +458,7 @@ function aggancia(root) {
           .then(j => { M.elimScritte(j.scritto); return P.salvaEmojiNuove(v.emo); })
           .then(fine, x => err(x.message));
       });
+      }
     }
     if (!n) riga.insertAdjacentElement("beforebegin", box);
     else if (riga) riga.insertAdjacentElement("afterend", box); else n.appendChild(box);

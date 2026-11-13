@@ -175,6 +175,39 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
   const regC = (await chiama(apiAu, "GET", "/api/audit?limite=200", undefined, L)).j.righe.filter(x => x.entita === "voce_creata");
   ok(regC.length >= 8, "ogni creazione e rimozione e' nel registro (" + regC.length + ")");
 
+  /* ---- D-239 · eliminare una voce VUOTA: nessuna destinazione, il server controlla che lo sia davvero */
+  await pg.query("INSERT INTO fattura (tenant_id, id_sdi, data, netto_a_pagare, fornitore) VALUES ('meduza','F-V1','2026-11-01',10,'ORTO')");
+  await pg.query("INSERT INTO riga (tenant_id, id_sdi, n, descrizione, totale, categoria, sottocategoria) VALUES ('meduza','F-V1',1,'PRODOTTO PIENO',10,'Piena','Dentro')");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Vuota senza prodotti", vuota: true }] });
+  ok(r.s === 200 && r.j.scritto[0].vuota === true && r.j.scritto[0].dest.categoria === "Non classificato", "elimina una categoria vuota senza destinazione (" + r.s + " " + (r.j && r.j.errore || "") + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Piena", vuota: true }] });
+  ok(r.s === 409 && /non è vuota/.test(r.j.errore), "una categoria con righe di fattura dentro NON si elimina come vuota: 409 (" + r.s + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "sottocategoria", padre: "Piena", voce: "Dentro", vuota: true }] });
+  ok(r.s === 409, "…neppure la sua sottocategoria: 409 (" + r.s + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "sottocategoria", padre: "Piena", voce: "Altra", vuota: true }] });
+  ok(r.s === 200, "una sottocategoria vuota della stessa categoria si elimina (" + r.s + ")");
+  await POST({ classi_man: [{ descrizione: "PANINO Z", fornitore: "F", categoria: "Pesce", sottocategoria: "Crostacei", gruppo: "Gambero" }] });
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "gruppo", padre: "Crostacei", voce: "Gambero", vuota: true }] });
+  ok(r.s === 409, "un gruppo con un prodotto spostato a mano dentro non e' vuoto: 409 (" + r.s + ")");
+  await POST({ classi_man: [{ descrizione: "PANINO Z", fornitore: "F", categoria: null }] });
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Carne", dest: { categoria: "Vuota senza prodotti", sottocategoria: "x", macro: "FOOD" } }] });
+  ok(r.s === 409, "una categoria eliminata non si offre come destinazione, anche se era vuota: 409 (" + r.s + ")");
+  r = await POST({ voci_elim: [{ azione: "ripristina", livello: "categoria", voce: "Vuota senza prodotti" }] });
+  ok(r.s === 200, "una voce eliminata come vuota si ripristina (" + r.s + ")");
+  const regV = (await chiama(apiAu, "GET", "/api/audit?limite=200", undefined, L)).j.righe.filter(x => x.entita === "voce_eliminata" && /Vuota senza prodotti/.test(x.etichetta || ""));
+  ok(regV.length >= 1 && /vuota/.test(JSON.stringify(regV[0].campi || regV[0])), "il registro dice che era vuota (" + regV.length + ")");
+  /* togliere una categoria CREATA con dentro una sottocategoria creata e un gruppo creato, tutti vuoti: una richiesta sola, dal fondo */
+  await NUOVA({ azione: "crea", livello: "macro", voce: "MACRO V" });
+  await NUOVA({ azione: "crea", livello: "categoria", voce: "Cat V", macro: "MACRO V" });
+  await NUOVA({ azione: "crea", livello: "sottocategoria", padre: "Cat V", voce: "Sub V" });
+  await NUOVA({ azione: "crea", livello: "gruppo", padre: "Sub V", voce: "Grp V" });
+  r = await NUOVA({ azione: "togli", livello: "sottocategoria", padre: "Cat V", voce: "Sub V" });
+  ok(r.s === 409 && /gruppi dentro/.test(r.j.errore), "una sottocategoria creata con un gruppo creato dentro non si toglie da sola: 409 (" + r.s + ")");
+  r = await POST({ voci_nuove: [
+    { azione: "togli", livello: "gruppo", padre: "Sub V", voce: "Grp V" }, { azione: "togli", livello: "sottocategoria", padre: "Cat V", voce: "Sub V" },
+    { azione: "togli", livello: "categoria", voce: "Cat V" }, { azione: "togli", livello: "macro", voce: "MACRO V" }] });
+  ok(r.s === 200 && r.j.scritto.length === 4, "…ma in una richiesta sola, dal fondo, si toglie tutto il ramo vuoto (" + r.s + " " + (r.j && r.j.errore || "") + ")");
+
   /* ---- permessi: senza il permesso dei benchmark niente di tutto questo */
   const sess = require(path.join(ROOT, "api", "_lib", "permessi.js"));
   ok(typeof sess.puo === "function", "il permesso e' quello dei benchmark (prezzi_base)");

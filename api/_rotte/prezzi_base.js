@@ -723,6 +723,24 @@ async function salvaEmoji(lista, acc, tenant, p, male, res) {
  * (sarebbe un giro a vuoto). Ripristinare toglie la regola: i prodotti tornano dove li metteva la classificazione. Stesso permesso
  * di spostare i prodotti. → { ok, scritto: [{ azione, livello, padre, voce, dest | null }] } */
 const LIV_ELIM = ["categoria", "sottocategoria", "gruppo"];
+const NC_DEST = "Non classificato";
+/* la voce e' vuota? Nessuna riga di fattura la usa (categoria e sottocategoria stanno su `riga`; il gruppo no: si calcola, e qui si guarda
+   solo cio' che e' stato scelto a mano), nessun prodotto spostato a mano ci sta, e nessun'altra voce eliminata rinvia a lei. */
+async function voceVuota(cli, tenant, o) {
+  const uno = async (sql, par) => (await cli.query(sql + " LIMIT 1", par)).rows.length > 0;
+  if (o.livello === "categoria") {
+    if (await uno("SELECT 1 FROM riga WHERE tenant_id=$1 AND categoria=$2", [tenant, o.voce])) return false;
+    if (await uno("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND categoria=$2", [tenant, o.voce])) return false;
+    return !(await uno("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND dest_cat=$2", [tenant, o.voce]));
+  }
+  if (o.livello === "sottocategoria") {
+    if (await uno("SELECT 1 FROM riga WHERE tenant_id=$1 AND categoria=$2 AND sottocategoria=$3", [tenant, o.padre, o.voce])) return false;
+    if (await uno("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND categoria=$2 AND sottocategoria=$3", [tenant, o.padre, o.voce])) return false;
+    return !(await uno("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND dest_cat=$2 AND dest_sub=$3", [tenant, o.padre, o.voce]));
+  }
+  if (await uno("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND sottocategoria=$2 AND gruppo=$3", [tenant, o.padre, o.voce])) return false;
+  return !(await uno("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND dest_sub=$2 AND dest_grp=$3", [tenant, o.padre, o.voce]));
+}
 async function salvaEliminate(lista, acc, tenant, p, male, res) {
   if (!P.puo(acc.sess, "prezzi_base"))
     return male(403, "non autorizzato: il tuo livello non puo' eliminare le categorie");
@@ -744,6 +762,14 @@ async function salvaEliminate(lista, acc, tenant, p, male, res) {
     if (viste.has(k)) return male(400, "voce ripetuta nella stessa richiesta");
     viste.add(k);
     if (v.azione === "ripristina") { op.push({ azione: "ripristina", livello: v.livello, padre, voce: v.voce }); continue; }
+    /* D-239 (Walter, 13/11: «nel Setup non e' possibile eliminare le categorie vuote»): una voce VUOTA non ha prodotti da spostare, quindi non chiede
+       dove vanno. Il server controlla che sia vuota davvero (sotto). La regola di rinvio punta a «Non classificato»: se in futuro una fattura
+       porta li' un prodotto, resta da classificare invece di sparire o di finire in una categoria scelta a caso. */
+    if (v.vuota === true) {
+      op.push({ azione: "elimina", livello: v.livello, padre, voce: v.voce, vuota: true,
+        dest: { categoria: NC_DEST, sottocategoria: NC_DEST, gruppo: null, macro: null } });
+      continue;
+    }
     const d = v.dest;
     if (!d || typeof d !== "object" || !nomeClasse(d.categoria) || !nomeClasse(d.sottocategoria))
       return male(400, "scegli dove vanno i prodotti: categoria e sottocategoria");
@@ -762,7 +788,8 @@ async function salvaEliminate(lista, acc, tenant, p, male, res) {
       dest: { categoria: d.categoria, sottocategoria: d.sottocategoria, gruppo: d.gruppo == null ? null : d.gruppo, macro } });
   }
   const errore = (http, msg) => Object.assign(new Error(msg), { http });
-  const leggibile = o => !o ? "—" : o.dest_cat + " › " + o.dest_sub + (o.dest_grp ? " › " + o.dest_grp : "");
+  const leggibile = o => !o ? "—" : o.dest_cat === NC_DEST && o.dest_sub === NC_DEST ? "voce vuota (nessun prodotto)"
+    : o.dest_cat + " › " + o.dest_sub + (o.dest_grp ? " › " + o.dest_grp : "");
   let scritto;
   try {
     scritto = await DB.transazione(p, async (cli) => {
@@ -781,8 +808,12 @@ async function salvaEliminate(lista, acc, tenant, p, male, res) {
           out.push({ azione: "ripristina", livello: o.livello, padre: o.padre, voce: o.voce, dest: null });
           continue;
         }
-        const dc = await cli.query("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND livello='categoria' AND voce=$2", [tenant, o.dest.categoria]);
-        if (dc.rows.length) throw errore(409, `«${o.dest.categoria}» è una categoria eliminata: scegli un'altra destinazione`);
+        if (o.vuota) {
+          if (!(await voceVuota(cli, tenant, o))) throw errore(409, "«" + o.voce + "» non è vuota: ha prodotti dentro, scegli dove vanno");
+        } else {
+          const dc = await cli.query("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND livello='categoria' AND voce=$2", [tenant, o.dest.categoria]);
+          if (dc.rows.length) throw errore(409, `«${o.dest.categoria}» è una categoria eliminata: scegli un'altra destinazione`);
+        }
         await cli.query(
           `INSERT INTO voce_eliminata (tenant_id, livello, padre, voce, dest_cat, dest_sub, dest_grp, dest_macro, chi, quando)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
@@ -1174,6 +1205,8 @@ async function salvaNuove(lista, acc, tenant, p, male, res) {
         const chiave = o.livello + "|" + o.padre + "|" + o.voce;
         if (o.azione === "togli") {
           if (!cur.rows.length) throw errore(404, "«" + o.voce + "» non è stata creata da Setup: non si toglie");
+          /* D-239: una voce creata e vuota si toglie anche se dentro ha altre voci create (vuote anch'esse): la richiesta le porta prima, dal
+             fondo (gruppi, sottocategorie, categorie), quindi qui non deve restare niente sotto. Il controllo sui PRODOTTI resta. */
           if (o.livello === "macro") {
             const sotto = await cli.query("SELECT 1 FROM voce_creata WHERE tenant_id=$1 AND livello='categoria' AND macro=$2 LIMIT 1", [tenant, o.voce]);
             const usata = await cli.query("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND macro=$2 LIMIT 1", [tenant, o.voce]);
@@ -1183,6 +1216,10 @@ async function salvaNuove(lista, acc, tenant, p, male, res) {
             const sotto = await cli.query("SELECT 1 FROM voce_creata WHERE tenant_id=$1 AND livello='sottocategoria' AND padre=$2 LIMIT 1", [tenant, o.voce]);
             const usata = await cli.query("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND categoria=$2 LIMIT 1", [tenant, o.voce]);
             if (sotto.rows.length || usata.rows.length) throw errore(409, "«" + o.voce + "» ha ancora sottocategorie o prodotti dentro: spostali prima");
+          }
+          if (o.livello === "sottocategoria") {
+            const sotto = await cli.query("SELECT 1 FROM voce_creata WHERE tenant_id=$1 AND livello='gruppo' AND padre=$2 LIMIT 1", [tenant, o.voce]);
+            if (sotto.rows.length) throw errore(409, "«" + o.voce + "» ha ancora gruppi dentro: toglili prima");
           }
           await cli.query("DELETE FROM voce_creata WHERE tenant_id=$1 AND livello=$2 AND padre=$3 AND voce=$4", k);
           await AUD.scrivi(cli, tenant, acc.sess, { azione: "cancella", entita: "voce_creata", chiave, etichetta, campi: { voce: { da: o.voce, a: null } } });

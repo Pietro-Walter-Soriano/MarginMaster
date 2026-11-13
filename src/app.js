@@ -1475,6 +1475,14 @@ function rinvioDi(c, s, g) {
   return mosso ? cur : null;
 }
 const eliminataVoce = (liv, padre, voce) => elimMappa().has(_ek2(liv, padre, voce));
+/* La voce e' VUOTA se nessuna riga di fattura ci sta dentro (D-239): una categoria, sottocategoria o gruppo senza prodotti si elimina senza dire dove
+   vanno i prodotti (non ce ne sono). Si guarda dove le righe stanno ADESSO, cioe' dopo gli spostamenti a mano e i rinvii delle voci eliminate. */
+function voceVuota(liv, padre, voce) {
+  for (const r of _RIGHE) {
+    if (liv === "categoria" ? r.categoria === voce : liv === "sottocategoria" ? (r.categoria === padre && r.sottocategoria === voce) : (r.sottocategoria === padre && r.gruppo === voce)) return false;
+  }
+  return true;
+}
 /* l'elenco per Setup: [{ livello, padre, voce, dest: { c, s, g } }] */
 function elimElenco() { return [...elimMappa().entries()].map(([k, d]) => { const p = k.split("\u0000"); return { livello: p[0], padre: p[1], voce: p[2], dest: d }; }); }
 function elimScritte(scritto) {
@@ -2480,7 +2488,7 @@ window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, 
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
-  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, creaScritte, creaLista, eCreata, famMacro, elimScritte, elimElenco, eliminataVoce, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,
+  emoMacro, emoCat, emoSub, emoGrp, macroDiCat, MACRO_NC, ZONA_ND, SENZA_SOTT, r2, zonaManuale, zonaManualeScritta, zoneVociScritte, zoneGruppo, vociGruppo, zonaRiga, nomeVoce, nomiScritti, NOMI_LIV, emojiScritte, creaScritte, creaLista, eCreata, famMacro, elimScritte, elimElenco, eliminataVoce, voceVuota, cestinoVoci, cestinoScritto, ricaricaVista, CESTINO_GIORNI, UNITA_BASE,
   classeManuale, classiManualiScritte, alberoClassi, classeDi, MACRO_ORDINE,
   unitaManuale, unitaManualeScritta, senzaUnita, haSenzaUnita, unitaScelte,
   unitaRif, urChiave, UNITA_MACRO, MACRO_FB, UNITA_GRUPPO,

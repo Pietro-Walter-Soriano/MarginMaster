@@ -34,9 +34,9 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   const M0 = DATA.merceologia || {};
   DATA.merceologia = Object.assign({}, M0, {
-    macro: Object.assign({}, M0.macro || {}, { mappa: { Pesce: "FOOD", Carne: "FOOD" }, ordine: ["FOOD", "BEVERAGE", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }),
+    macro: Object.assign({}, M0.macro || {}, { mappa: { Pesce: "FOOD", Carne: "FOOD", Gelati: "FOOD" }, ordine: ["FOOD", "BEVERAGE", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }),
     emoji: Object.assign({}, M0.emoji || {}, { categorie: { Pesce: "🐟", Carne: "🥩" }, macro: { FOOD: "🍽️" } }),
-    albero: { Pesce: { Crostacei: ["Gambero"], "Pesce fresco": ["Orata"] }, Carne: { Bovino: ["Manzo"] } } });
+    albero: { Pesce: { Crostacei: ["Gambero", "Mazzancolla"], "Pesce fresco": ["Orata"] }, Carne: { Bovino: ["Manzo"] }, Gelati: { Coppe: ["Coppa"] } } });
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
 
@@ -61,7 +61,7 @@ const dom = new JSDOM(html, { runScripts: "dangerously", pretendToBeVisual: true
         if (b.emoji) scritto = b.emoji;
         if (b.nomi) scritto = b.nomi;
         if (b.unita_man) scritto = b.unita_man.map(x => [x.descrizione, x.fornitore, x.unita]);
-        if (b.voci_elim) scritto = b.voci_elim.map(x => Object.assign({ padre: "" }, x, { dest: x.dest || null }));
+        if (b.voci_elim) scritto = b.voci_elim.map(x => Object.assign({ padre: "" }, x, { dest: x.dest || (x.vuota ? { categoria: "Non classificato", sottocategoria: "Non classificato", gruppo: null, macro: null } : null) }));
         if (b.voci_nuove) scritto = b.voci_nuove.map(x => ({ azione: x.azione, livello: x.livello, padre: x.padre || "", voce: x.voce, comporta: x.comporta || null, macro: x.livello === "categoria" ? x.macro : x.livello === "macro" ? x.voce : null }));
         if (b.cestino) scritto = b.cestino.map(x => [x.azione, x.descrizione, x.fornitore, x.prodotto || null, x.categoria || null, x.azione === "cestina" ? new Date().toISOString() : null]);
         return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, scritto }) });
@@ -186,6 +186,25 @@ w.addEventListener("load", async () => {
   await dopo(30);
   ok(/scegli la categoria/.test(txt(bx2.querySelector("[data-st-msg]"))) || !!bx2.parentElement, "senza destinazione non parte (" + txt(bx2.querySelector("[data-st-msg]")) + ")");
   ok(!inviati.some(b => b.voci_elim), "…e il server non e' stato chiamato");
+  /* D-239 · una voce VUOTA si elimina senza destinazione. «Gelati» e' una categoria del config senza nessuna fattura nel test (l'albero ha anche
+     Carne e Pesce, che ne hanno) */
+  ok(M.voceVuota("categoria", "", "Gelati") === true && M.voceVuota("categoria", "", "Pesce") === false, "voceVuota: Gelati (nessuna fattura) e' vuota, Pesce (ne ha) no");
+  ok(M.voceVuota("sottocategoria", "Pesce", "Pesce fresco") === false && M.voceVuota("sottocategoria", "Pesce", "Crostacei") === true && M.voceVuota("gruppo", "Pesce fresco", "Orata") === false && M.voceVuota("gruppo", "Crostacei", "Mazzancolla") === true,
+    "…e lo stesso per la sua sottocategoria e il suo gruppo (Pesce fresco e Orata hanno fatture; Crostacei e Mazzancolla no)");
+  const nGel = D.querySelector("#st-albero .st-n[data-liv='categoria'][data-voce='Gelati']");
+  ok(!!nGel && !!nGel.querySelector("[data-st='elimina']"), "la categoria vuota del config ha il suo 🗑");
+  nGel.querySelector("[data-st='elimina']").click();
+  const bxV = nGel.querySelector("[data-st-box='elimina']");
+  ok(bxV && /è vuota/.test(txt(bxV)) && !bxV.querySelector("[data-sp-cat]") && bxV.querySelector("[data-st-ok]"), "🗑 su una categoria vuota NON chiede la destinazione: dice che è vuota e basta un clic");
+  const prima = inviati.length;
+  bxV.querySelector("[data-st-ok]").click();
+  await dopo(80);
+  const evV = inviati.slice(prima).find(b => b.voci_elim);
+  ok(evV && evV.voci_elim[0].vuota === true && evV.voci_elim[0].voce === "Gelati" && !evV.voci_elim[0].dest, "parte {vuota: true} senza dest (" + JSON.stringify(evV && evV.voci_elim) + ")");
+  ok(M.eliminataVoce("categoria", "", "Gelati") && M.alberoClassi().every(c => c.c !== "Gelati"), "la categoria vuota esce dall'albero e dalle destinazioni");
+  ok(/era vuota/.test(txt(D.querySelector("#st-elim"))), "e in «Voci eliminate» si legge che era vuota, non una destinazione finta");
+  M.elimScritte([{ azione: "ripristina", livello: "categoria", padre: "", voce: "Gelati" }]);
+  ok(!M.eliminataVoce("categoria", "", "Gelati"), "…e si ripristina come le altre");
   const cerca = D.querySelector("#st-q");
   cerca.value = "bovino"; cerca.dispatchEvent(new w.Event("input", { bubbles: true }));
   ok(D.querySelector("#st-albero .st-n[data-voce='Pesce']").hidden && !D.querySelector("#st-albero .st-n[data-voce='Bovino']").hidden, "la ricerca nasconde cio' che non c'entra e apre il ramo giusto");
