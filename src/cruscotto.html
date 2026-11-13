@@ -1073,6 +1073,14 @@ details.card[open]>summary::before{transform:rotate(90deg)}
 .ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc)}
 .ft-sub{color:var(--tx3);font-size:13.5px}
 .ft-inl{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--tx2)}
+/* la «i» accanto al titolo «Rincaro medio» dell'elenco Fornitori (D-237) e la spiegazione che apre sopra la tabella */
+.fo-i{margin-left:6px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--acc);background:none;color:var(--acc);
+  font:italic 700 13px/17px Georgia,'Times New Roman',serif;text-align:center;cursor:pointer;padding:0;vertical-align:middle}
+.fo-i:hover,.fo-i.on{background:var(--acc);color:var(--su-acc,#06101d)}
+.fo-info{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;background:var(--sa-k,var(--panel));
+  font-size:13.5px;line-height:1.5;color:var(--tx2)}
+.fo-info ul{margin:6px 0 0;padding-left:18px}
+.fo-info li{margin:3px 0}
 .ft-msg{padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:14px;border:1px solid var(--line)}
 .ft-msg.ok{border-color:var(--ok);color:var(--ok)}
 .ft-msg.ko{border-color:var(--bad);color:var(--bad)}

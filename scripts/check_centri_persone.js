@@ -148,6 +148,36 @@ async function main() {
   /* altro locale */
   await pg.query("INSERT INTO reparto (tenant_id, nome) VALUES ('altro','Reparto altrui')");
   ok(!JSON.stringify((await R("GET")).json).includes("Reparto altrui"), "i centri di un altro locale non compaiono");
+  /* D-237 (Walter, 13/11): i centri di TUTTE le societa' nello stesso pannello, e a una persona si assegna «cucina» di una e «pizzeria» dell'altra.
+     Ogni societa' ha le sue regole: nessuna spunta in una societa' = in quella usa tutti i suoi centri. */
+  come("walter", 1);
+  await pg.query("DELETE FROM reparto WHERE tenant_id='altro'");
+  await pg.query("INSERT INTO reparto (tenant_id, nome) VALUES ('altro','Cucina Altro'), ('altro','Sala Altro')");
+  const IDA = Object.fromEntries((await pg.query("SELECT id, nome FROM reparto WHERE tenant_id='altro'")).rows.map(x => [x.nome, Number(x.id)]));
+  await assegna("valerio", []);
+  r = await AC("GET");
+  ok(r.json.centri.length === 4 && r.json.centri.every(c => c.locale && c.locale_nome), "lo stato di Accessi porta i centri di tutte le societa', ognuno con la sua (" + r.json.centri.map(c => c.locale + ":" + c.nome) + ")");
+  const locOrd = r.json.centri.map(c => c.locale).filter((l, i, a) => !i || a[i - 1] !== l);
+  ok(locOrd.length === 2 && new Set(locOrd).size === 2, "i centri arrivano raggruppati per societa': ogni societa' e' un blocco unico (" + locOrd.join(" → ") + ")");
+  r = await assegna("valerio", [ID.Pizzeria, IDA["Cucina Altro"]]);
+  ok(r.status === 200 && r.json.utenti.find(u => u.username === "valerio").centri.slice().sort().join() === [ID.Pizzeria, IDA["Cucina Altro"]].sort().join(),
+    "un'unica richiesta assegna a Valerio la pizzeria di una societa' e la cucina dell'altra");
+  const righe2 = (await pg.query("SELECT tenant_id, reparto_id FROM reparto_accesso WHERE username='valerio' ORDER BY tenant_id")).rows;
+  ok(righe2.length === 2 && righe2.find(x => x.tenant_id === "altro") && Number(righe2.find(x => x.tenant_id === "altro").reparto_id) === IDA["Cucina Altro"]
+    && Number(righe2.find(x => x.tenant_id === "meduza").reparto_id) === ID.Pizzeria, "ogni assegnazione e' scritta nella societa' del suo centro");
+  ok((await pg.query("SELECT count(*)::int AS n FROM audit WHERE entita='reparto_accesso' AND tenant_id='altro'")).rows[0].n === 1, "e il registro dice chi ha toccato quale societa'");
+  /* nella societa' Meduza Valerio vede solo la pizzeria; l'altra societa' ha la sua regola */
+  come("valerio", 3);
+  ok((await R("GET")).json.reparti.map(x => x.nome).join() === "Pizzeria", "nella societa' Meduza vede solo la Pizzeria");
+  SESS = { utente: "valerio", livello: 3, locale: "altro", fonte: "db", permessi: { reparti: true } };
+  ok((await R("GET")).json.reparti.map(x => x.nome).join() === "Cucina Altro", "nell'altra societa' vede solo la Cucina");
+  come("walter", 1);
+  r = await assegna("valerio", [ID.Pizzeria]);
+  ok(r.status === 200 && (await pg.query("SELECT count(*)::int AS n FROM reparto_accesso WHERE username='valerio' AND tenant_id='altro'")).rows[0].n === 0, "tolta la spunta in una societa', in quella torna a usare tutti i centri");
+  const x1 = await assegna("valerio", [ID.Pizzeria, 999999]);
+  ok(x1.status === 400, "un centro che non esiste in nessuna societa' si rifiuta (" + x1.status + ")");
+  await pg.query("DELETE FROM reparto WHERE tenant_id='altro'");
+  await assegna("valerio", [ID.Pizzeria, ID.Drink]);
   /* senza tabella */
   await pg.exec("DROP TABLE reparto_accesso");
   come("valerio", 3);

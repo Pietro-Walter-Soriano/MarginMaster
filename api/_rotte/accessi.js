@@ -2,7 +2,7 @@
  *
  *   GET                                   utenti, catalogo dei permessi, matrice per livello
  *   POST {azione:"crea", username, nome, livello, password}
- *   POST {azione:"centri_utente", username, reparti:[id…]}   i centri di costo che la persona usa (D-196); [] = tutti
+ *   POST {azione:"centri_utente", username, reparti:[id…]}   i centri di costo che la persona usa, di tutte le societa' (D-196, D-237); nessun centro di una societa' = tutti i suoi
  *   POST {azione:"modifica", username, nome?, livello?, attivo?, nuovo_username?, password?, telegram_id?}
  *        telegram_id: il codice numerico Telegram per il bot (D-147); "" lo toglie.
  *   POST {azione:"password", username, password}
@@ -88,11 +88,22 @@ async function stato(p, tenant, io, cfg) {
      le tabelle (schema non ancora applicato) l'elenco e' vuoto e la colonna non compare. */
   let centri = [];
   try {
-    const rc = await p.query("SELECT id, nome, emoji, attivo FROM reparto WHERE tenant_id=$1 ORDER BY id", [io.locale || tenant]);
-    centri = rc.rows.filter(x => x.attivo).map(x => ({ id: Number(x.id), nome: x.nome, emoji: x.emoji || "" }));
-    const ra = await p.query("SELECT username, reparto_id FROM reparto_accesso WHERE tenant_id=$1", [io.locale || tenant]);
+    /* D-237 (Walter, 13/11: «nel setup assegnare nei centri di costo anche la societa'»: all'operatore del Tuka la cucina, a quello del Meduza solo la
+       pizzeria): i centri di TUTTE le societa' (i locali), ognuno con la sua. Un centro appartiene a un locale, quindi l'assegnazione resta per locale
+       (`reparto_accesso.tenant_id`): nessuno schema nuovo. */
+    const rc = await p.query("SELECT tenant_id, id, nome, emoji, attivo FROM reparto ORDER BY tenant_id, id");
+    const nomiLoc = new Map(locali.map(l => [l.id, l.nome]));
+    const ordLoc = new Map(locali.map((l, i) => [l.id, i]));
+    centri = rc.rows.filter(x => x.attivo && nomiLoc.has(x.tenant_id))
+      .map(x => ({ id: Number(x.id), nome: x.nome, emoji: x.emoji || "", locale: x.tenant_id, locale_nome: nomiLoc.get(x.tenant_id) }))
+      .sort((a, b) => ordLoc.get(a.locale) - ordLoc.get(b.locale) || a.id - b.id);
+    const ra = await p.query("SELECT username, reparto_id, tenant_id FROM reparto_accesso");
     const mio = new Map();
-    for (const r of ra.rows) { if (!mio.has(r.username)) mio.set(r.username, []); mio.get(r.username).push(Number(r.reparto_id)); }
+    for (const r of ra.rows) {
+      if (!nomiLoc.has(r.tenant_id)) continue;
+      if (!mio.has(r.username)) mio.set(r.username, []);
+      mio.get(r.username).push(Number(r.reparto_id));
+    }
     for (const u of utenti) u.centri = mio.get(u.username) || [];
   } catch (e) {
     if (!(e && (e.code === "42P01" || /does not exist/i.test(String(e.message))))) console.error("accessi centri:", e && e.message);
@@ -319,23 +330,31 @@ module.exports = async function accessi(req, res) {
       });
 
     } else if (d.azione === "centri_utente") {
-      /* D-196: i centri di costo che la persona usa, nel locale attivo di chi assegna. Nessun centro = li usa tutti. Il livello 1 non ne ha bisogno. */
-      if (!Array.isArray(d.reparti) || d.reparti.length > 20 || !d.reparti.every(x => Number.isInteger(x) && x > 0))
+      /* D-196, D-237: i centri di costo che la persona usa, in TUTTE le societa' (locali). `reparti` = tutti gli id spuntati, di qualunque
+         societa'; gli id dei centri sono unici fra le societa' (una sola sequenza). Per ogni societa' vale la regola di prima: nessun centro
+         spuntato in quella societa' = li usa tutti. Il livello 1 non ne ha bisogno. */
+      if (!Array.isArray(d.reparti) || d.reparti.length > 60 || !d.reparti.every(x => Number.isInteger(x) && x > 0))
         return male(400, "reparti: elenco di numeri");
-      const loc = io.locale || tenant;
       await DB.transazione(p, async cli => {
         const u = await U.uno(cli, tenant, username);
         if (!u) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
         if (u.livello === 1) throw new DB.Rifiuto(400, "il livello 1 usa sempre tutti i centri");
         const ids = [...new Set(d.reparti)].sort((a, b) => a - b);
-        const noti = new Map((await cli.query("SELECT id, nome, attivo FROM reparto WHERE tenant_id=$1", [loc])).rows.map(x => [Number(x.id), x]));
-        if (ids.some(i => !noti.get(i) || !noti.get(i).attivo)) throw new DB.Rifiuto(400, "un centro non esiste o \u00e8 archiviato");
-        const prima = (await cli.query("SELECT reparto_id FROM reparto_accesso WHERE tenant_id=$1 AND username=$2 ORDER BY reparto_id FOR UPDATE", [loc, username])).rows.map(x => Number(x.reparto_id));
-        if (JSON.stringify(prima) === JSON.stringify(ids)) return;
-        await cli.query("DELETE FROM reparto_accesso WHERE tenant_id=$1 AND username=$2", [loc, username]);
-        for (const id of ids) await cli.query("INSERT INTO reparto_accesso (tenant_id, username, reparto_id, chi) VALUES ($1,$2,$3,$4)", [loc, username, id, chi]);
-        const txt = l => l.length ? l.map(i => (noti.get(i) && noti.get(i).nome) || "centro " + i).join(", ") : "tutti i centri";
-        await AUD.scrivi(cli, loc, io, { azione: prima.length ? "modifica" : "crea", entita: "reparto_accesso", chiave: username, etichetta: u.nome, campi: { centri: { da: txt(prima), a: txt(ids) } } });
+        const locEsist = new Set((await U.locali(cli, true)).map(l => l.id));
+        const noti = new Map((await cli.query("SELECT tenant_id, id, nome, attivo FROM reparto")).rows
+          .filter(x => locEsist.has(x.tenant_id)).map(x => [Number(x.id), x]));
+        if (ids.some(i => !noti.get(i) || !noti.get(i).attivo)) throw new DB.Rifiuto(400, "un centro non esiste o è archiviato");
+        const perLoc = new Map();
+        for (const i of ids) { const l = noti.get(i).tenant_id; if (!perLoc.has(l)) perLoc.set(l, []); perLoc.get(l).push(i); }
+        for (const loc of locEsist) {
+          const nuovi = perLoc.get(loc) || [];
+          const prima = (await cli.query("SELECT reparto_id FROM reparto_accesso WHERE tenant_id=$1 AND username=$2 ORDER BY reparto_id FOR UPDATE", [loc, username])).rows.map(x => Number(x.reparto_id));
+          if (JSON.stringify(prima) === JSON.stringify(nuovi)) continue;
+          await cli.query("DELETE FROM reparto_accesso WHERE tenant_id=$1 AND username=$2", [loc, username]);
+          for (const id of nuovi) await cli.query("INSERT INTO reparto_accesso (tenant_id, username, reparto_id, chi) VALUES ($1,$2,$3,$4)", [loc, username, id, chi]);
+          const txt = l => l.length ? l.map(i => (noti.get(i) && noti.get(i).nome) || "centro " + i).join(", ") : "tutti i centri";
+          await AUD.scrivi(cli, loc, io, { azione: prima.length ? "modifica" : "crea", entita: "reparto_accesso", chiave: username, etichetta: u.nome, campi: { centri: { da: txt(prima), a: txt(nuovi) } } });
+        }
       });
 
     } else if (d.azione === "locali_utente") {

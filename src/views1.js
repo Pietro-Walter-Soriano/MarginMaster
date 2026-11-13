@@ -2427,6 +2427,10 @@ V.alert = function () {
   const nVar = () => num(nVarP) + " prodott" + (nVarP === 1 ? "o" : "i") + " nel periodo";
   h += sezApre("Alert", "ogni rialzo da +0,01 € nel periodo · si carica all'apertura", "al-aum")
     + "<div data-aum-corpo><div class='sd'>Si carica all'apertura…</div></div>" + SEZ_CHIUDE;
+  /* «Prodotti che cambiano prezzo più spesso» (D-237, Walter 13/11): spostata qui da Fornitori, in attesa di una sistemazione definitiva.
+     La tabella e il suo calcolo restano in views_fornitori.js (stesse serie dell'affidabilità), qui si monta soltanto la sezione. */
+  const PI = window.MEDUZA_FORNITORI;
+  if (PI && PI.prodottiInstabiliHtml) h += PI.prodottiInstabiliHtml(sezApre, SEZ_CHIUDE);
   if (a.length)
     h += sezApre("Tutte le variazioni di prezzo", "nel periodo scelto · si carica all'apertura", "al-var")
       + "<div data-var-corpo><div class='sd'>Si carica all'apertura…</div></div>" + SEZ_CHIUDE;
@@ -2470,6 +2474,7 @@ V.alert = function () {
     bnAggancia();
     eaAggancia();
     anomAggancia();
+    if (PI && PI.agganciaProdottiInstabili) PI.agganciaProdottiInstabili(document.getElementById("al-pi"));
 
     /* ---- «Alert»: si calcolano all'apertura, poi ordine e clic sui nomi lavorano sui dati in memoria. Aprire la sezione = aver visto l'alert del giorno ---- */
     const sezA = document.getElementById("al-aum");

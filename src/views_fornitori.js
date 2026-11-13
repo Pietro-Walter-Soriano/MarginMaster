@@ -24,11 +24,13 @@ const AF = window.MEDUZA_AFFID;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, mostra: 40, affOpen: false, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, ordF: { k: "punteggio", dir: 1 }, ordP: { k: "cambi", dir: -1 }, affMostra: 15, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, alb: new Set() },
+  ui: { forn: null, mostra: 40, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, ordP: { k: "cambi", dir: -1 }, prodMostra: 15, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, alb: new Set() },
 };
 
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
-window.MEDUZA_RICERCHE.fornitori = () => { S.ui.cerca = ""; S.ui.affCerca = ""; S.ui.mostra = 40; S.ui.affMostra = 15; S.ui.prodMostra = 15; };
+window.MEDUZA_RICERCHE.fornitori = () => { S.ui.cerca = ""; S.ui.affCerca = ""; S.ui.mostra = 40; S.ui.prodMostra = 15; };
+/* la ricerca dei «prodotti che cambiano prezzo» sta ora in Alert prezzi (D-237): si azzera con la sua pagina */
+{ const prima = window.MEDUZA_RICERCHE.alert; window.MEDUZA_RICERCHE.alert = () => { if (prima) prima(); S.ui.affCerca = ""; S.ui.prodMostra = 15; }; }
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const _ck = new Map();
 const chiaveForn = s => {
@@ -86,7 +88,7 @@ function posta(corpo) {
 let _cache = null;
 function cache() {
   const w = M.range(0), k = w.from + "|" + w.to;
-  if (!_cache || _cache.k !== k) _cache = { k, tutti: null, aff: null, albero: null };
+  if (!_cache || _cache.k !== k) _cache = { k, tutti: null, aff: null, prodInst: null, albero: null };
   return _cache;
 }
 function elenco() {
@@ -129,24 +131,32 @@ function righeAff() {
   }
   return { righe: out, da: w.from, a: w.to };
 }
-/* Il calcolo si fa UNA volta per periodo e solo quando la sezione si apre (poi si filtra e si impagina su quello che c'e').
-   Le chiavi di ricerca sono pronte: scrivendo nel campo non si rifa nessuna normalizzazione. */
-function affDati() {
+/* L'AFFIDABILITA' DI OGNI FORNITORE sta nell'elenco principale (D-237, Walter 13/11: «spostare l'indice di affidabilita' sulla schermata iniziale
+   dove e' presente tutto l'elenco: punteggio, giudizio, rincaro medio, spesa, percentuale di acquisto»). Si calcola una volta per periodo e si
+   aggancia al fornitore con la stessa chiave dell'elenco. */
+function affFornitori() {
   const c = cache();
   if (!c.aff) {
-    const W = righeAff();
-    const forn = AF.perFornitore(W.righe);
-    for (const f of forn) f._p = piega(f.fornitore);
-    const prod = AF.prodottiInstabili(W.righe, false);
-    for (const x of prod) x._p = piega(x.prodotto + " " + x.fornitore);
-    c.aff = { W, forn, prod };
+    const m = new Map();
+    if (AF) for (const f of AF.perFornitore(righeAff().righe)) m.set(chiaveForn(f.fornitore), f);
+    c.aff = m;
   }
   return c.aff;
 }
-/* Le colonne ordinabili delle due tabelle di Affidabilita' (richiesta del 03/11). Testo dalla A, numeri dal piu' alto; un valore mancante (un fornitore
-   senza punteggio) va SEMPRE in fondo, qualunque sia il verso. A parita' si tiene l'ordine di prima (punteggio piu' basso / piu' cambi). */
-const COL_F = { fornitore: [f => f.fornitore, "txt"], punteggio: [f => f.score], giudizio: [f => f.score == null ? null : -f.score],
-  rincari: [f => (f.score == null ? null : f.frequenza)], rincaro: [f => (f.score == null ? null : f.rincaroMedio)], spesa: [f => f.spesa] };
+/* I prodotti che cambiano prezzo piu' spesso: solo quando si apre la sezione, in Alert prezzi (D-237: «spostarla nella sezione alert prezzi,
+   poi troveremo una sistemazione definitiva»). Chiavi di ricerca pronte: scrivendo nel campo non si rifa nessuna normalizzazione. */
+function affProdotti() {
+  const c = cache();
+  if (!c.prodInst) {
+    const W = righeAff();
+    const prod = AF ? AF.prodottiInstabili(W.righe, false) : [];
+    for (const x of prod) x._p = piega(x.prodotto + " " + x.fornitore);
+    c.prodInst = { W, prod };
+  }
+  return c.prodInst;
+}
+/* Le colonne ordinabili della tabella dei prodotti. Testo dalla A, numeri dal piu' alto; un valore mancante va SEMPRE in fondo, qualunque
+   sia il verso. A parita' si tiene l'ordine di prima (piu' cambi). */
 const COL_P = { prodotto: [x => x.prodotto, "txt"], cambi: [x => x.cambi], rincari: [x => x.rincari], rincaro: [x => (x.rincari ? x.rincaroMedio : null)], totale: [x => x.totale] };
 function ordinaPer(lista, def, o) {
   const [f, tipo] = def[o.k] || def[Object.keys(def)[0]];
@@ -162,24 +172,25 @@ const thAff = (tab, k, lab, o, nome) => "<th data-lab='" + lab + "'" + (nome ? "
   + "' title='Ordina per " + lab.toLowerCase() + "'>" + lab + (o.k === k ? (o.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
 const pcS = v => (v > 0 ? "+" : v < 0 ? "−" : "") + numIT(Math.abs(v), 1) + "%";
 const COL_BANDA = { "stabile": "g", "da tenere d'occhio": "m", "sale spesso": "a", "dati insufficienti": "m" };
-/* Le due tabelle (fornitori, prodotti): e' l'unica parte che cambia scrivendo nel campo, spuntando «solo saliti» o chiedendo altre righe. */
-function affRisultati() {
-  const U = S.ui, { forn, prod: prodTutti } = affDati(), q = piega(U.affCerca).split(/\s+/).filter(Boolean);
-  const fv = ordinaPer(q.length ? forn.filter(f => q.every(w => f._p.indexOf(w) >= 0)) : forn, COL_F, U.ordF);
+/* La spiegazione dietro la «i» del rincaro medio (D-237): dove si leggono i rincari, come si calcolano il punteggio e il giudizio. */
+function infoRincari() {
+  const W = righeAff();
+  return "<div class='fo-info' role='note'><b>Come si leggono i rincari</b> · nel periodo scelto in alto, dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>: "
+    + "i fornitori senza acquisti in questo periodo non hanno cifre."
+    + "<ul><li><b>Rincaro medio</b>: di quanto sale in media ogni rincaro (un acquisto più caro del precedente, sullo stesso prodotto), contando di più i prodotti su cui spendi di più. Il segno + è un aumento.</li>"
+    + "<li><b>Punteggio</b>, da 0 a 100: parte da 100 e scende quanto più spesso il fornitore rincara un prodotto fra un acquisto e il successivo (peso 60) e di quanto rincara in media (peso 40, pieno a +20%).</li>"
+    + "<li><b>Giudizio</b>: da 80 «stabile», 55-79 «da tenere d’occhio», sotto 55 «sale spesso». Soglie fisse, uguali per tutti e in ogni periodo.</li>"
+    + "<li>Un cambio sotto l’1% è arrotondamento di fattura e non conta; i ribassi non alzano il punteggio. Servono almeno 3 prodotti con 3 acquisti ciascuno nel periodo: con un periodo corto molti fornitori restano senza cifra, allarga il periodo.</li>"
+    + "<li>Cauzioni, diritti, manodopera, servizi, trasporti e canoni non sono merce e non contano.</li>"
+    + "<li>Sotto il rincaro medio, in piccolo, la frequenza: quanti passaggi hanno rincarato e quanti prodotti sono saliti. I prodotti che cambiano prezzo più spesso sono in <b>Alert prezzi</b>.</li></ul></div>";
+}
+/* I PRODOTTI CHE CAMBIANO PREZZO PIU' SPESSO, per Alert prezzi: la tabella con la ricerca e «solo saliti». */
+function piRisultati() {
+  const U = S.ui, { prod: prodTutti } = affProdotti(), q = piega(U.affCerca).split(/\s+/).filter(Boolean);
   const prod = ordinaPer(prodTutti.filter(x => (!U.soloRincari || x.rincari > 0) && q.every(w => x._p.indexOf(w) >= 0)), COL_P, U.ordP);
-  const oF = U.ordF, oP = U.ordP;
-  let h = "<h4 style='margin:10px 0 6px'>Fornitori nel periodo <span class='fl'>(" + numIT(fv.length, 0) + ") · clicca un titolo per ordinare</span></h4><div class='tw'><table class='rsp tal'><thead><tr>"
-    + thAff("f", "fornitore", "Fornitore", oF) + thAff("f", "punteggio", "Punteggio", oF) + thAff("f", "giudizio", "Giudizio", oF) + thAff("f", "rincari", "Rincari", oF)
-    + thAff("f", "rincaro", "Rincaro medio", oF) + thAff("f", "spesa", "Spesa", oF) + "</tr></thead><tbody>"
-    + fv.slice(0, U.affMostra).map(f => "<tr><td data-lab='Fornitore'><b>" + esc(f.fornitore) + "</b></td>"
-      + "<td data-lab='Punteggio'>" + (f.score == null ? "<span class='fl'>—</span>" : "<b>" + f.score + "</b><span class='p sm'> / 100</span>") + "</td>"
-      + "<td data-lab='Giudizio'><span class='pill " + (COL_BANDA[f.banda] || "m") + "'>" + esc(f.banda) + "</span></td>"
-      + "<td data-lab='Rincari'>" + (f.score == null ? "<span class='fl'>" + numIT(f.serie, 0) + " prodotti valutabili</span>" : numIT(f.frequenza, 1) + "% dei passaggi <span class='p sm'>(" + numIT(f.rincari, 0) + " su " + numIT(f.passaggi, 0) + "), saliti " + numIT(f.saliti, 0) + " prodotti su " + numIT(f.serie, 0) + "</span>") + "</td>"
-      + "<td data-lab='Rincaro medio'>" + (f.score == null ? "—" : pcS(f.rincaroMedio)) + "</td><td data-lab='Spesa'>" + eur0(f.spesa) + "</td></tr>").join("")
-    + (fv.length ? "" : "<tr><td colspan='6' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
-    + (fv.length > U.affMostra ? "<button type='button' class='btn pv-mini ft-altre' data-fo='aff-altri'>Mostra altri " + numIT(Math.min(15, fv.length - U.affMostra), 0) + " (ne restano " + numIT(fv.length - U.affMostra, 0) + ")</button>" : "");
-  h += "<h4 style='margin:18px 0 6px'>Prodotti che cambiano prezzo più spesso nel periodo <span class='fl'>(" + numIT(prod.length, 0) + ")</span></h4>"
-    + "<label class='ft-inl' style='margin-bottom:6px'><input type='checkbox' id='fo-solo-rinc'" + (U.soloRincari ? " checked" : "") + "> solo i prodotti che sono saliti almeno una volta</label>"
+  const oP = U.ordP;
+  return "<h4 style='margin:10px 0 6px'>Prodotti che cambiano prezzo più spesso nel periodo <span class='fl'>(" + numIT(prod.length, 0) + ") · clicca un titolo per ordinare</span></h4>"
+    + "<label class='ft-inl' style='margin-bottom:6px'><input type='checkbox' id='al-pi-solo'" + (U.soloRincari ? " checked" : "") + "> solo i prodotti che sono saliti almeno una volta</label>"
     + "<div class='tw'><table class='rsp tal'><thead><tr>" + thAff("p", "prodotto", "Prodotto", oP) + thAff("p", "cambi", "Cambi di prezzo", oP) + thAff("p", "rincari", "Rincari", oP)
     + thAff("p", "rincaro", "Rincaro medio", oP) + thAff("p", "totale", "Dal primo all’ultimo", oP) + "</tr></thead><tbody>"
     + prod.slice(0, U.prodMostra).map(x => "<tr><td data-lab='Prodotto'><b>" + esc(x.prodotto) + "</b><div class='p sm'>" + esc(x.fornitore) + " · " + esc(String(x.unita).toLowerCase() || "unità n.d.") + "</div></td>"
@@ -188,26 +199,44 @@ function affRisultati() {
       + "<td data-lab='Rincaro medio'>" + (x.rincari ? "<span class='dn'>" + pcS(x.rincaroMedio) + "</span>" : "—") + "</td>"
       + "<td data-lab='In tutto'><span class='" + (x.totale > 0.5 ? "dn" : x.totale < -0.5 ? "up" : "fl") + "'>" + pcS(x.totale) + "</span> <span class='p sm'>" + eur2(x.primo) + " → " + eur2(x.ultimo) + "</span></td></tr>").join("")
     + (prod.length ? "" : "<tr><td colspan='5' class='p'>Nessun prodotto con almeno 3 acquisti e un cambio di prezzo nel periodo scelto.</td></tr>") + "</tbody></table></div>"
-    + (prod.length > U.prodMostra ? "<button type='button' class='btn pv-mini ft-altre' data-fo='prod-altri'>Mostra altri " + numIT(Math.min(15, prod.length - U.prodMostra), 0) + " (ne restano " + numIT(prod.length - U.prodMostra, 0) + ")</button>" : "");
-  return h;
+    + (prod.length > U.prodMostra ? "<button type='button' class='btn pv-mini ft-altre' data-pi='altri'>Mostra altri " + numIT(Math.min(15, prod.length - U.prodMostra), 0) + " (ne restano " + numIT(prod.length - U.prodMostra, 0) + ")</button>" : "");
 }
-function affCorpo() {
-  const { W } = affDati();
-  return "<div class='sd'>Nel periodo scelto in alto, dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>: i fornitori e i prodotti che non hanno acquisti in questo periodo non compaiono. "
-    + "Il <b>punteggio</b> va da 0 a 100 e parte da 100: scende quanto più spesso il fornitore rincara un prodotto fra un acquisto e il successivo (peso 60) e di quanto rincara in media "
-    + "(peso 40, pieno a +20%), contando di più i prodotti su cui spendi di più. Un cambio sotto l’1% è arrotondamento di fattura e non conta; i ribassi non alzano il punteggio. "
-    + "Servono almeno 3 prodotti con 3 acquisti ciascuno nel periodo: con un periodo corto molti fornitori restano senza cifra, allarga il periodo. "
-    + "Cauzioni, diritti, manodopera, servizi, trasporti e canoni non sono merce e non contano. Le fasce (da 80 stabile, 55-79 da tenere d’occhio, sotto 55 sale spesso) sono soglie fisse, uguali per tutti e in ogni periodo.</div>"
-    + "<div class='ft-barra'><input type='search' id='fo-aff-q' placeholder='Cerca fornitore o prodotto…' autocomplete='off' value='" + escA(S.ui.affCerca) + "'></div>"
-    + "<div id='fo-aff-r'>" + affRisultati() + "</div>";
+function piCorpo() {
+  const { W } = affProdotti();
+  return "<div class='sd'>Nel periodo scelto in alto, dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>: i prodotti senza almeno 3 acquisti nel periodo non compaiono. "
+    + "Un cambio sotto l’1% è arrotondamento di fattura e non conta. Cauzioni, diritti, manodopera, servizi, trasporti e canoni non sono merce. "
+    + "Il punteggio di ogni fornitore è nella pagina <b>Fornitori</b>.</div>"
+    + "<div class='ft-barra'><input type='search' id='al-pi-q' placeholder='Cerca prodotto o fornitore…' autocomplete='off' value='" + escA(S.ui.affCerca) + "'></div>"
+    + "<div data-pi-r>" + piRisultati() + "</div>";
 }
-/* La sezione: il <details> NON si ridisegna mai quando si apre o si chiude (ricrearlo gia' aperto rilancia l'evento «toggle» e la pagina
-   entrava in un ciclo: era il lag, e la sezione che non si richiudeva). Si riempie solo il suo corpo, e solo la prima volta. */
-function affidabilitaHtml() {
+/* La sezione per Alert prezzi (D-237): titolo, riga di spiegazione e un corpo che si calcola alla prima apertura, come «Tutte le variazioni di prezzo». */
+function prodottiInstabiliHtml(sezApre, chiude) {
   if (!AF) return "";
-  return "<details class='sez' id='fo-aff'" + (S.ui.affOpen ? " open" : "") + "><summary><span class='sez-f' aria-hidden='true'></span><span class='sez-t'>Affidabilità e aumenti</span>"
-    + "<span class='sez-m'>punteggio di ogni fornitore e prodotti che cambiano prezzo · nel periodo scelto</span></summary>"
-    + "<div class='sez-b'><div id='fo-aff-b'>" + (S.ui.affOpen ? affCorpo() : "") + "</div></div></details>";
+  _cache = null;                              // Alert si ridisegna dopo ogni cambio di dati o di periodo: niente cifre vecchie
+  return sezApre("Prodotti che cambiano prezzo più spesso", "nel periodo scelto · si carica all'apertura", "al-pi")
+    + "<div data-pi-corpo><div class='sd'>Si carica all'apertura…</div></div>" + chiude;
+}
+function agganciaProdottiInstabili(sez) {
+  const corpo = sez && sez.querySelector("[data-pi-corpo]");
+  if (!corpo) return;
+  let tq = 0;
+  const rifa = () => { const r = corpo.querySelector("[data-pi-r]"); if (r) r.innerHTML = piRisultati(); };
+  const carica = () => { if (corpo.dataset.fatto) return; corpo.dataset.fatto = "1"; corpo.innerHTML = piCorpo(); };
+  sez._carica = carica;
+  sez.addEventListener("toggle", () => { if (sez.open) carica(); });
+  if (sez.open) carica();
+  corpo.addEventListener("input", e => { if (e.target && e.target.id === "al-pi-q") { S.ui.affCerca = e.target.value; S.ui.prodMostra = 15; clearTimeout(tq); tq = setTimeout(rifa, 120); } });
+  corpo.addEventListener("change", e => { if (e.target && e.target.id === "al-pi-solo") { S.ui.soloRincari = e.target.checked; S.ui.prodMostra = 15; rifa(); } });
+  corpo.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("button"); if (!b) return;
+    if (b.dataset.foAord) {
+      const k = b.dataset.foAord.split(":")[1], o = S.ui.ordP;
+      if (!COL_P[k]) return;
+      if (o.k === k) o.dir = -o.dir; else { o.k = k; o.dir = COL_P[k][1] === "txt" ? 1 : -1; }
+      return void rifa();
+    }
+    if (b.dataset.pi === "altri") { S.ui.prodMostra += 15; rifa(); }
+  });
 }
 
 /* i gruppi di acquisto di un fornitore (Vino rosso, Vino rosato…) con spesa, quantita' per unita' e prezzo medio, su una finestra data.
@@ -335,7 +364,7 @@ function corpo() {
   const tutti = elenco();
   const f = S.ui.forn && tutti.find(x => x.k === S.ui.forn);
   return msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
-    + affidabilitaHtml() + elencoHtml() + (f ? schedaHtml(f) : "");
+    + elencoHtml() + (f ? schedaHtml(f) : "");
 }
 const FILTRO_SCHEDA = [["", "Tutti"], ["si", "Scheda compilata"], ["no", "Scheda da compilare"]];
 const optS = (lista, v) => lista.map(([k, t]) => "<option value='" + k + "'" + (k === v ? " selected" : "") + ">" + esc(t) + "</option>").join("");
@@ -348,26 +377,50 @@ function elencoHtml() {
     + "</div></div>"
     + "<div id='fo-el-r'>" + elencoRisultati() + "</div>";
 }
-/* Solo l'elenco: e' l'unica parte che cambia scrivendo nel campo (il campo non si ridisegna, quindi non perde il cursore e non lagga). */
+/* Solo l'elenco: e' l'unica parte che cambia scrivendo nel campo (il campo non si ridisegna, quindi non perde il cursore e non lagga).
+   D-237: l'elenco porta anche l'affidabilita' (punteggio, giudizio, rincaro medio con la sua «i»). Le cifre si calcolano un attimo dopo il primo
+   disegno, cosi' l'elenco compare subito. */
+const COL_EL = { punteggio: a => (a && a.score != null ? a.score : null), giudizio: a => (a && a.score != null ? a.score : null), rincaro: a => (a && a.score != null ? a.rincaroMedio : null) };
 function elencoRisultati() {
   const tutti = elenco(), D = S.srv.dati;
   const U = S.ui, q = piega(U.cerca).split(/\s+/).filter(Boolean), min = numDa(U.fMin) || 0;
+  const pronta = !!cache().aff;
+  if (!pronta) setTimeout(() => { affFornitori(); const r = el("fo-el-r"); if (r) r.innerHTML = elencoRisultati(); }, 0);
+  const aff = pronta ? affFornitori() : new Map();
   /* Si cerca ovunque (31/10: via «Cerca in»): nome, prodotti, categorie e gruppi insieme; ogni parola deve esserci */
   const dove = f => f._p + " " + f._pr + " " + f._ct;
   const totAcq = tutti.reduce((t, f) => t + f.tot, 0);
   let vis = tutti.filter(f => (!q.length || q.every(w => dove(f).indexOf(w) >= 0)) && f.tot >= min
     && (U.fScheda === "si" ? D.schede.has(f.k) : U.fScheda === "no" ? !D.schede.has(f.k) : true));
-  /* l'ordine si sceglie cliccando l'intestazione di una colonna: un secondo clic lo inverte */
+  /* l'ordine si sceglie cliccando l'intestazione di una colonna: un secondo clic lo inverte. Un valore che manca (fornitore senza punteggio) va
+     SEMPRE in fondo, qualunque sia il verso */
   const o = U.ord, dir = o.dir;
-  vis = vis.slice().sort((a, b) => (o.k === "az" ? a.nome.localeCompare(b.nome, "it") * dir : o.k === "quota" ? (a.tot - b.tot) * dir : o.k === "righe" ? (a.n - b.n) * dir
-    : o.k === "scheda" ? ((D.schede.has(a.k) ? 1 : 0) - (D.schede.has(b.k) ? 1 : 0)) * dir : (a.tot - b.tot) * dir) || b.tot - a.tot || a.nome.localeCompare(b.nome, "it"));
-  const th = (k, lab) => "<th data-lab='" + lab + "'><button type='button' class='ft-th" + (o.k === k ? " on" : "") + "' data-fo-ord='" + k + "' title='Ordina per " + lab.toLowerCase() + "'>"
-    + lab + (o.k === k ? (dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
+  const dc = COL_EL[o.k];
+  vis = vis.slice().sort((a, b) => {
+    if (dc) {
+      const va = dc(aff.get(a.k)), vb = dc(aff.get(b.k));
+      if ((va == null) !== (vb == null)) return va == null ? 1 : -1;
+      if (va != null && va !== vb) return (va - vb) * dir;
+      return b.tot - a.tot || a.nome.localeCompare(b.nome, "it");
+    }
+    return (o.k === "az" ? a.nome.localeCompare(b.nome, "it") * dir : o.k === "quota" ? (a.tot - b.tot) * dir : o.k === "righe" ? (a.n - b.n) * dir
+      : o.k === "scheda" ? ((D.schede.has(a.k) ? 1 : 0) - (D.schede.has(b.k) ? 1 : 0)) * dir : (a.tot - b.tot) * dir) || b.tot - a.tot || a.nome.localeCompare(b.nome, "it");
+  });
+  const th = (k, lab, extra) => "<th data-lab='" + lab + "'><button type='button' class='ft-th" + (o.k === k ? " on" : "") + "' data-fo-ord='" + k + "' title='Ordina per " + lab.toLowerCase() + "'>"
+    + lab + (o.k === k ? (dir > 0 ? " ↑" : " ↓") : "") + "</button>" + (extra || "") + "</th>";
+  /* la «i» del rincaro medio: apre sotto la tabella la spiegazione dei rincari */
+  const iRinc = "<button type='button' class='fo-i" + (U.infoRincari ? " on" : "") + "' data-fo='info-rinc' aria-expanded='" + (U.infoRincari ? "true" : "false") + "' title='Come si leggono i rincari'>i</button>";
   const parte = vis.slice(0, U.mostra);
-  return "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr>" + th("az", "Fornitore") + th("spesa", "Spesa") + "" + th("quota", "% acquisti") + "" + "</tr></thead><tbody>"
+  const cifra = (f, fn) => { const a = aff.get(f.k); return !pronta ? "<span class='fl'>…</span>" : fn(a); };
+  return "<div class='card ft-card'>" + (U.infoRincari ? infoRincari() : "") + "<div class='tw'><table class='rsp tal'><thead><tr>" + th("az", "Fornitore") + th("punteggio", "Punteggio") + th("giudizio", "Giudizio")
+    + th("rincaro", "Rincaro medio", iRinc) + th("spesa", "Spesa") + th("quota", "% acquisti") + "</tr></thead><tbody>"
     + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
+      + "<td data-lab='Punteggio'>" + cifra(f, a => !a || a.score == null ? "<span class='fl' title='Servono almeno 3 prodotti con 3 acquisti nel periodo'>—</span>" : "<b>" + a.score + "</b><span class='p sm'> / 100</span>") + "</td>"
+      + "<td data-lab='Giudizio'>" + cifra(f, a => !a || a.score == null ? "<span class='fl'>dati insufficienti</span>" : "<span class='pill " + (COL_BANDA[a.banda] || "m") + "'>" + esc(a.banda) + "</span>") + "</td>"
+      + "<td data-lab='Rincaro medio'>" + cifra(f, a => !a || a.score == null ? "—" : "<span class='" + (a.rincaroMedio > 0 ? "dn" : "") + "'>" + pcS(a.rincaroMedio) + "</span>"
+        + "<div class='p sm' title='Passaggi in cui il prezzo di un prodotto è salito, sul totale dei passaggi; prodotti saliti sul totale dei prodotti valutati'>" + numIT(a.frequenza, 0) + "% dei passaggi · " + numIT(a.saliti, 0) + " prodotti su " + numIT(a.serie, 0) + "</div>") + "</td>"
       + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='% acquisti'>" + (totAcq > 0 ? numIT(f.tot / totAcq * 100, 1) + "%" : "—") + "</td></tr>").join("")
-    + (vis.length ? "" : "<tr><td colspan='3' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
+    + (vis.length ? "" : "<tr><td colspan='6' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
     + (vis.length > parte.length ? "<button type='button' class='btn pv-mini ft-altre' data-fo='altri'>Mostra altri " + numIT(Math.min(40, vis.length - parte.length), 0) + " (ne restano " + numIT(vis.length - parte.length, 0) + ")</button>" : "")
     + "</div>";
 }
@@ -571,45 +624,29 @@ function corpoScheda(nome, campi) {
 }
 function aggancia(root) {
   /* scrivendo si ridisegna SOLO la tabella dei risultati, e solo quando si smette per un attimo: il campo non si tocca (niente cursore perso) */
-  let tAff = 0, tEl = 0;
-  const rifaAff = () => { const r = el("fo-aff-r"); if (r) r.innerHTML = affRisultati(); };
+  let tEl = 0;
   const rifaEl = () => { const r = el("fo-el-r"); if (r) r.innerHTML = elencoRisultati(); };
   root.addEventListener("input", e => {
     const id = e.target && e.target.id;
-    if (id === "fo-aff-q") { S.ui.affCerca = e.target.value; S.ui.affMostra = 15; S.ui.prodMostra = 15; clearTimeout(tAff); tAff = setTimeout(rifaAff, 120); }
-    else if (id === "fo-f-min") { S.ui.fMin = e.target.value; S.ui.mostra = 40; clearTimeout(tEl); tEl = setTimeout(rifaEl, 120); }
+    if (id === "fo-f-min") { S.ui.fMin = e.target.value; S.ui.mostra = 40; clearTimeout(tEl); tEl = setTimeout(rifaEl, 120); }
     else if (id === "fo-q") { S.ui.cerca = e.target.value; S.ui.mostra = 40; clearTimeout(tEl); tEl = setTimeout(rifaEl, 120); }
   });
   /* aprire o chiudere la sezione NON ridisegna la pagina: ricreare un <details> gia' aperto rilancia «toggle» e si girava a vuoto */
   root.addEventListener("toggle", e => {
     const kn = e.target && e.target.dataset && e.target.dataset.foN;
     if (kn !== undefined) { if (e.target.open) S.ui.alb.add(kn); else S.ui.alb.delete(kn); return; }
-    if (!e.target || e.target.id !== "fo-aff") return;
-    S.ui.affOpen = e.target.open;
-    const b = el("fo-aff-b");
-    if (e.target.open && b && !b.firstChild) {
-      b.innerHTML = "<div class='sd'>Calcolo\u2026</div>";
-      setTimeout(() => { const b2 = el("fo-aff-b"); if (b2 && S.ui.affOpen) b2.innerHTML = affCorpo(); }, 0);
-    }
   }, true);
   root.addEventListener("change", e => {
     const id = e.target && e.target.id;
     if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
 
   });
-  root.addEventListener("change", e => { if (e.target && e.target.id === "fo-solo-rinc") { S.ui.soloRincari = e.target.checked; S.ui.prodMostra = 15; rifaAff(); } });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && S.ui.forn && el("fo-ov") && !(e.target && e.target.closest && e.target.closest("input,textarea,select"))) { S.ui.forn = null; S.ui.msg = null; dipingi(); } });
   root.addEventListener("click", e => {
     if (e.target && e.target.id === "fo-ov") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
     const b = e.target.closest("button"); if (!b) return;
     const D = S.srv.dati, nome = nomeSel();
-    if (b.dataset.foAord) {
-      const [tab, k] = b.dataset.foAord.split(":"), o = tab === "f" ? S.ui.ordF : S.ui.ordP, def = tab === "f" ? COL_F : COL_P;
-      if (!def[k]) return;
-      if (o.k === k) o.dir = -o.dir; else { o.k = k; o.dir = (def[k][1] === "txt") ? 1 : (tab === "f" && (k === "punteggio" || k === "giudizio") ? 1 : -1); }
-      return void rifaAff();
-    }
-    if (b.dataset.foOrd) { const k = b.dataset.foOrd, o = S.ui.ord; S.ui.ord = o.k === k ? { k, dir: -o.dir } : { k, dir: k === "az" ? 1 : -1 }; S.ui.mostra = 40; rifaEl(); return; }
+    if (b.dataset.foOrd) { const k = b.dataset.foOrd, o = S.ui.ord; S.ui.ord = o.k === k ? { k, dir: -o.dir } : { k, dir: k === "az" || k === "punteggio" || k === "giudizio" ? 1 : -1 }; S.ui.mostra = 40; rifaEl(); return; }
     if (b.dataset.foApri) { S.ui.forn = b.dataset.foApri; S.ui.sez = "gruppi"; S.ui.msg = null; S.ui.formObb = null; S.ui.anima = true; dipingi(); return; }
     if (b.dataset.foSez) { S.ui.sez = b.dataset.foSez; S.ui.msg = null; dipingi(); return; }
     if (b.dataset.foForma) { S.ui.forma = b.dataset.foForma; S.ui.anima = true; dipingi(); return; }
@@ -619,8 +656,7 @@ function aggancia(root) {
     const az = b.dataset.fo;
     if (!az) return;
     if (az === "ricarica") return void carica(true);
-    if (az === "aff-altri") { S.ui.affMostra += 15; return void rifaAff(); }
-    if (az === "prod-altri") { S.ui.prodMostra += 15; return void rifaAff(); }
+    if (az === "info-rinc") { S.ui.infoRincari = !S.ui.infoRincari; return void rifaEl(); }
     if (az === "altri") { S.ui.mostra += 40; return void rifaEl(); }
     if (az === "chiudi") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
     if (S.ui.occupato || !nome) return;
@@ -657,5 +693,5 @@ function aggancia(root) {
   });
 }
 
-window.MEDUZA_FORNITORI = { carica: forza => (document.getElementById("fo-root") ? carica(forza) : undefined), _aff: righeAff, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _omaggi: omaggiDi, _chiave: chiaveForn };
+window.MEDUZA_FORNITORI = { carica: forza => (document.getElementById("fo-root") ? carica(forza) : undefined), _aff: righeAff, _affForn: affFornitori, _affProd: affProdotti, prodottiInstabiliHtml, agganciaProdottiInstabili, _stato: S, _perGruppo: perGruppo, _elenco: elenco, _consumo: consumo, _omaggi: omaggiDi, _chiave: chiaveForn };
 })();

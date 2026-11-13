@@ -94,9 +94,9 @@ w.addEventListener("load", async () => {
   ok(apriScheda("MAZZANCOLLA SGUSCIATA 20/30"), "la scheda del prodotto si apre");
   const btn = () => scheda().querySelector("[data-sgp-apri]");
   const box = () => scheda().querySelector("[data-sgp]");
-  ok(btn() && /Sottogruppo/.test(txt(btn())), "«📍 Sottogruppo» sta nella scheda del prodotto, accanto a «Sposta»");
+  ok(btn() && /Sottogruppo/.test(txt(btn())), "«📍 Sottogruppo» sta nella scheda del prodotto, dentro «Sposta»");
   ok(box() && box().hidden, "il pannello e' chiuso finche' non si clicca");
-  ok(btn().previousElementSibling && btn().previousElementSibling.parentElement === scheda().querySelector("[data-sp-apri]").parentElement, "e' accanto a «Sposta»");
+  ok(!scheda().querySelector(".sa-az").contains(btn()) && scheda().querySelector("[data-sp]").contains(btn()), "D-237: sta dentro il pannello «Sposta», non fra i tasti in vista della scheda");
   btn().click();
   ok(!box().hidden && /Sottogruppo di questo prodotto/.test(txt(box())) && /in nessun sottogruppo/.test(txt(box())),
     "il clic apre il pannello e dice che il prodotto non e' in nessun sottogruppo");

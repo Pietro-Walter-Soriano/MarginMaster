@@ -2049,11 +2049,15 @@ function tendineHtml(extra) {
     + (extra || "")
     + "</div>";
 }
-function spostaHtml(x, cl) {
+/* `dentro` (D-237, Walter 13/11: «tasto sottogruppo e unità e quantità visibili all'interno della cartella Sposta, non all'esterno»):
+   i tasti «📍 Sottogruppo» e «⚖️ Unità e quantità» e i loro pannelli stanno in fondo al pannello «Sposta»; fuori resta il solo «📂 Sposta».
+   Il pannello si apre da solo se uno dei due era aperto (la scheda si ridisegna dopo ogni salvataggio). */
+function spostaHtml(x, cl, dentro) {
   if (!cl) return "";
   const ora = cl.ora, auto = cl.auto;
   const via = (c, s, g) => esc(viaTesto(c, s, g));
-  return "<div class='sa-sp' data-sp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
+  const d = dentro || {};
+  return "<div class='sa-sp' data-sp" + (d.aperto ? "" : " hidden") + " style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
     + "<div style='font-size:13.5px;margin-bottom:8px'><div><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
     + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
@@ -2065,7 +2069,10 @@ function spostaHtml(x, cl) {
     + (cl.man ? "<button type='button' class='sa-btn' data-sp-auto>Torna all'automatica</button>" : "")
     + "<span class='p sm' data-sp-st></span></div>"
     + "<div class='p sm' style='margin-top:6px'>Vale per le " + "fatture di questo prodotto, anche quelle che arriveranno, "
-    + "per tutti i dispositivi.</div></div>";
+    + "per tutti i dispositivi.</div>"
+    + (d.sgBtn || d.uqBtn ? "<div data-sp-altri style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)'>"
+      + (d.sgBtn || "") + (d.uqBtn || "") + "</div>" + (d.sgPan || "") + (d.uqPan || "") : "")
+    + "</div>";
 }
 /* Dà vita alle tendine di `box`. `ora` = { c, s, g } da cui partire, oppure null (selezione multipla: nessun punto di
    partenza, la categoria va scelta). `leggi()` valida la scelta e la restituisce; l'errore e' gia' una frase. */
@@ -2445,6 +2452,7 @@ function schedaArticolo(x, K, fermo) {
   const rigaCl = PX.reduce((t, p) => t || (p.righe && p.righe[0]) || null, null) || (x.rr && x.rr[0]) || null;
   const cl = M.classeDi ? M.classeDi(rigaCl) : null;
   const spOk = window.CLASSI_MAN_OK !== false;
+  const dentroSp = !!cl && PUO_BASE && spOk;     // D-237: «Sottogruppo» e «Unità e quantità» stanno dentro il pannello Sposta, quando c'e'
   const spBtn = !cl ? "" : "<button type='button' class='sa-btn' data-sp-apri"
     + (PUO_BASE && spOk ? " title='Sposta in un’altra categoria, sottocategoria o gruppo, anche nuovi'"
       : " disabled title='" + (PUO_BASE ? "Non ancora disponibile: manca la tabella sul database"
@@ -2475,18 +2483,20 @@ function schedaArticolo(x, K, fermo) {
     + spBtn
     + (PUO_BASE && window.CESTINO_OK !== false && x.descForn
       ? "<button type='button' class='sa-btn' data-cest-apri title='Metti il prodotto nel cestino: esce da Articoli, prezzi e alert. Per 30 giorni si ripristina'>🗑 Cestina</button>" : "")
-    + (sgOn(x) ? sgBottone(x, aperta.sg) : "")
     /* «📊 Centri» (D-190): a quale centro di costo va la spesa del prodotto, accanto allo «Sposta» */
     + (RP ? RP.bottoneHtml() : "")
-    + uqBottone(aperta.uq)
+    /* Dove lo «Sposta» non si puo' aprire (sola lettura, tabella mancante, prodotto senza righe) i due tasti restano fuori, come prima:
+       «Unità e quantità» si legge anche in sola lettura e non deve sparire con lui */
+    + (dentroSp ? "" : (sgOn(x) ? sgBottone(x, aperta.sg) : "") + uqBottone(aperta.uq))
     + "</div></div>"
     + ncTxt
     + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
       + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
-    + (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
-    + (sgOn(x) ? sgPannello(aperta.sg) : "")
+    + (dentroSp ? spostaHtml(x, cl, { aperto: aperta.sg || aperta.uq, sgBtn: sgOn(x) ? sgBottone(x, aperta.sg) : "", sgPan: sgOn(x) ? sgPannello(aperta.sg) : "",
+      uqBtn: uqBottone(aperta.uq), uqPan: uqPannello(x, umc, pk, aperta.uq) }) : (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
+      + (sgOn(x) ? sgPannello(aperta.sg) : ""))
+    + (dentroSp ? "" : uqPannello(x, umc, pk, aperta.uq))
     + (RP ? RP.pannelloHtml() : "")
-    + uqPannello(x, umc, pk, aperta.uq)
     + pxHtml
     + scartiHtml
     + sottoHtml

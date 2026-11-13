@@ -245,11 +245,13 @@ w.addEventListener("load", async () => {
   const barraAz = sc => sc && sc.querySelector(".sa-az");
   sch = await apriProd(/^POLPO VERACE SENEGAL T5/);
   const uqBtn = () => scheda() && scheda().querySelector("button[data-uq-apri]");
-  ok(sch && barraAz(sch).contains(uqBtn()) && /Scegli unità e quantità/.test(txt(uqBtn())) && /⚖️/.test(txt(uqBtn())),
-    "il pulsante «⚖️ Scegli unità e quantità» sta nella riga di «Alert prezzi», «+ Preventivo», «Sposta» (" + txt(barraAz(sch)) + ")");
-  const ordine = [...barraAz(sch).querySelectorAll("button")].map(b => txt(b));
-  ok(ordine.findIndex(t => /Sposta/.test(t)) >= 0 && ordine.findIndex(t => /Scegli unità/.test(t)) > ordine.findIndex(t => /Sposta/.test(t)),
-    "…dopo «Sposta» (e «Centri», se c'è)");
+  ok(sch && uqBtn() && /Scegli unità e quantità/.test(txt(uqBtn())) && /⚖️/.test(txt(uqBtn())),
+    "il pulsante «⚖️ Scegli unità e quantità» c'è nella scheda di ogni prodotto");
+  ok(!barraAz(sch).contains(uqBtn()) && sch.querySelector("[data-sp]").contains(uqBtn()),
+    "D-237: sta dentro il pannello «Sposta», non fra i tasti in vista (" + txt(barraAz(sch)) + ")");
+  ok(sch.querySelector("[data-sp]").hidden, "…e il pannello «Sposta» è chiuso finché non lo si apre");
+  sch.querySelector("[data-sp-apri]").click();
+  ok(!sch.querySelector("[data-sp]").hidden, "…si apre dal tasto «Sposta»");
   ok(sch.querySelector("[data-uq]").hidden, "il pannello è chiuso finché non lo si apre");
   uqBtn().click();
   ok(!sch.querySelector("[data-uq]").hidden, "al clic si apre");

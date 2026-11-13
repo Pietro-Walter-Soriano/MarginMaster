@@ -150,7 +150,7 @@ function tabellaUtenti(d, io) {
   const dis = S.occupato ? " disabled" : "";
   const env = io.fonte === "env";
   const locali = d.locali || [], multi = locali.length > 1;
-  const centri = d.centri || [];     // D-196: i centri di costo del locale attivo; la colonna c'e' solo se ce ne sono     // D-165: la colonna c'e' solo con piu' di un locale
+  const centri = d.centri || [];     // D-196, D-237: i centri di costo di tutte le societa'; la colonna c'e' solo se ce ne sono     // D-165: la colonna c'e' solo con piu' di un locale
   /* D-152. La tabella sta nella larghezza dello schermo, senza scorrere di lato: il nome e l'utente vanno a capo
      dove serve (`.acc-ut`, in cruscotto.html), l'ultimo accesso e l'ultima modifica sono una cella sola a due
      righe, lo stato e' un pallino colorato con la parola per esteso solo per gli utenti disattivati, la
@@ -201,11 +201,20 @@ function tabellaUtenti(d, io) {
 function cellaCentri(u, centri, dis) {
   if (u.livello === 1) return "<span class='sm' style='color:var(--tx3)'>tutti</span>";
   const mio = new Set(u.centri || []);
-  return "<span class='acc-loc'>" + centri.map(c =>
-    "<label style='display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap'>"
-    + "<input type='checkbox' data-acc-cen='" + esc(u.username) + "' data-c='" + c.id + "'" + (mio.has(c.id) ? " checked" : "") + (dis ? " disabled" : "") + "> "
-    + esc((c.emoji ? c.emoji + " " : "") + c.nome) + "</label>").join("")
-    + "</span><div class='sm' style='color:var(--tx3)'>" + (mio.size ? "solo " + (mio.size === 1 ? "questo centro" : mio.size + " centri") : "nessuna spunta = tutti i centri") + "</div>";
+  /* D-237 (Walter, 13/11): i centri sono raggruppati per SOCIETA': a una persona si dà «cucina» del Tuka e solo «pizzeria» del Meduza.
+     Nessuna spunta in una società = in quella società li usa tutti. */
+  const soc = [];
+  for (const c of centri) { let g = soc.find(x => x.id === c.locale); if (!g) soc.push(g = { id: c.locale, nome: c.locale_nome || c.locale, centri: [] }); g.centri.push(c); }
+  const molte = soc.length > 1;
+  return soc.map(g => {
+    const n = g.centri.filter(c => mio.has(c.id)).length;
+    return "<div class='acc-soc' style='margin-bottom:6px'>" + (molte ? "<div class='sm' style='font-weight:650;color:var(--tx2)'>" + esc(g.nome) + "</div>" : "")
+      + "<span class='acc-loc'>" + g.centri.map(c =>
+        "<label style='display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap'>"
+        + "<input type='checkbox' data-acc-cen='" + esc(u.username) + "' data-c='" + c.id + "'" + (n && mio.has(c.id) ? " checked" : "") + (dis ? " disabled" : "") + "> "
+        + esc((c.emoji ? c.emoji + " " : "") + c.nome) + "</label>").join("")
+      + "</span><div class='sm' style='color:var(--tx3)'>" + (n ? "solo " + (n === 1 ? "questo centro" : n + " centri") : "nessuna spunta = tutti i centri") + "</div></div>";
+  }).join("");
 }
 
 /* D-165: a quali locali puo' entrare la persona. Una casella per locale; di default tutte spuntate. Non si puo'
@@ -912,7 +921,8 @@ function aggancia() {
     if (!u) return;
     const nuovi = Array.from(s.querySelectorAll("[data-acc-cen]")).filter(c => c.dataset.accCen === nome && c.checked).map(c => Number(c.dataset.c));
     posta({ azione: "centri_utente", username: nome, reparti: nuovi },
-      nuovi.length ? esc(u.nome) + " ora usa solo " + esc((S.dati.centri || []).filter(c => nuovi.includes(c.id)).map(c => c.nome).join(" e ")) + "."
+      nuovi.length ? esc(u.nome) + " ora usa " + esc((S.dati.centri || []).filter(c => nuovi.includes(c.id))
+        .map(c => ((S.dati.centri || []).some(y => y.locale !== c.locale) ? c.locale_nome + ": " : "") + c.nome).join(", ")) + "."
         : esc(u.nome) + " ora usa tutti i centri.");
   });
 
