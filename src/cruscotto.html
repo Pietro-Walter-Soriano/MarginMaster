@@ -1429,6 +1429,41 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-zmenu .zm-b.nd.on{background:var(--tx3);color:var(--bg);font-weight:650}
 #s-zmenu .zm-b:disabled{opacity:.6;cursor:progress}
 #s-zmenu .ok-msg{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--zm-ok);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:13.5px}
+/* Ordini di servizio (D-243) */
+#s-servizio .sv-tabs{display:flex;gap:8px;flex-wrap:wrap}
+#s-servizio .sv-r{cursor:pointer}
+#s-servizio .sv-r:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+#s-servizio .ok-msg{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--ok);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:13.5px}
+#s-servizio .sv-stat{margin-bottom:12px}
+#s-servizio .sv-stat summary{cursor:pointer;font-size:15px}
+#s-servizio .sv-stat .grid{margin-top:4px}
+#s-servizio .sv-testa{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+#s-servizio .sv-pers{display:flex;align-items:baseline;gap:12px;margin-top:10px}
+#s-servizio .sv-n{display:flex;align-items:baseline;gap:6px}
+#s-servizio .sv-n b{font-size:34px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.8px}
+#s-servizio .sv-n span{color:var(--tx3);font-size:15px}
+#s-servizio .sv-sez{margin:8px 0 12px}
+#s-servizio .sv-sez-t{color:var(--tx3);font-size:12.5px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px}
+#s-servizio .sv-piatto{font-size:17px;padding:3px 0}
+#s-servizio .sv-nota{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:10px 12px;margin-top:4px;font-size:15px}
+#s-servizio .sv-azioni{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#s-servizio .sv-festa,#s-servizio .card{margin-bottom:12px}
+#s-servizio .sv-conti{border-collapse:collapse;margin-top:6px;min-width:280px}
+#s-servizio .sv-conti td{padding:5px 18px 5px 0;font-variant-numeric:tabular-nums}
+#s-servizio .sv-conti td:last-child{text-align:right;padding-right:0}
+#s-servizio .sv-tot-r td{border-top:1px solid var(--line);font-size:16px}
+#s-servizio .sv-menu{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+#s-servizio .sv-riga{display:grid;grid-template-columns:130px minmax(160px,1fr) minmax(160px,1fr) auto auto;gap:8px;align-items:center}
+#s-servizio .sv-riga input,#s-servizio .sv-riga select{width:100%;box-sizing:border-box;min-width:0}
+#s-servizio .sv-q{display:flex;align-items:center;gap:6px;color:var(--tx3);font-size:13px;white-space:nowrap}
+#s-servizio .sv-q input{width:62px}
+#s-servizio .sv-live{margin-top:10px}
+#s-servizio .sv-tot-spesa{display:flex;gap:28px;flex-wrap:wrap;margin:6px 0 10px;font-size:15px}
+#s-servizio .sv-forn td{background:var(--panel2);padding-top:8px;padding-bottom:8px}
+#s-servizio .sv-ok td{opacity:.62}
+#s-servizio .sv-ok td:nth-child(2) b{text-decoration:line-through}
+#s-servizio input[type=checkbox]{width:20px;height:20px;cursor:pointer}
+@media(max-width:860px){#s-servizio .sv-riga{grid-template-columns:1fr 1fr;}#s-servizio .sv-riga>input:nth-child(2),#s-servizio .sv-riga>select{grid-column:1/-1}}
 @media(max-width:860px){
   #s-zmenu .zm-tot{grid-template-columns:repeat(2,minmax(0,1fr))}
   #s-zmenu .zm-r{grid-template-columns:minmax(0,1fr)}
@@ -2691,6 +2726,7 @@ table.rsp.sc-t td:first-child{min-width:0}
 <section id="s-ordini"></section>
 <section id="s-fornitori"></section>
 <section id="s-costiextra"></section>
+<section id="s-servizio"></section>
 <section id="s-setup"></section>
 <section id="s-promemoria"></section>
 <section id="s-alert"></section>

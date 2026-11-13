@@ -1162,6 +1162,54 @@ CREATE TABLE IF NOT EXISTS costo_extra (
 );
 CREATE INDEX IF NOT EXISTS costo_extra_inizio_idx ON costo_extra (tenant_id, inizio);
 
+-- ORDINI DI SERVIZIO (D-243): i menu delle feste contrattualizzate, letti dalla cucina. Una riga = una festa: data, occasione, cliente, quante persone da contratto e
+-- quante partecipano, il menu (jsonb: [{sez, nome, distinta, q}], `distinta` = id di una distinta del Food cost, `q` = quantita' a persona) e una nota.
+-- `prezzo_persona` e' il costo a persona del contratto: lo vede e lo scrive SOLO il livello 1 (lo impone api/_rotte/ordini_servizio.js). `spesa_ospiti`/`spesa_il` =
+-- per quante persone e quando e' stata generata l'ultima lista della spesa. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS ordine_servizio (
+  tenant_id        text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id               bigserial     NOT NULL,
+  data             date          NOT NULL,
+  titolo           text          NOT NULL,
+  cliente          text,
+  stato            text          NOT NULL DEFAULT 'confermata' CHECK (stato IN ('confermata','svolta','annullata')),
+  ospiti_contratto integer       NOT NULL CHECK (ospiti_contratto >= 1),
+  ospiti           integer       NOT NULL CHECK (ospiti >= 0),
+  prezzo_persona   numeric(10,2) CHECK (prezzo_persona IS NULL OR prezzo_persona > 0),
+  menu             jsonb         NOT NULL DEFAULT '[]'::jsonb,
+  nota             text,
+  spesa_ospiti     integer,
+  spesa_il         timestamptz,
+  creato           timestamptz   NOT NULL DEFAULT now(),
+  creato_da        text,
+  modificato       timestamptz   NOT NULL DEFAULT now(),
+  modificato_da    text,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS ordine_servizio_data_idx ON ordine_servizio (tenant_id, data);
+
+-- LA LISTA DELLA SPESA DI UNA FESTA (D-243): nasce dalle distinte del Food cost moltiplicate per i partecipanti (il browser la calcola, il server la tiene). Ogni riga si
+-- CONFERMA (flag) in tutto o in parte: `confermata` = e' stata comprata; `costo` e' il costo di QUELLA quantita' al prezzo di fattura del momento, e per le righe
+-- confermate resta com'e': e' la spesa vera della festa, anche se il prezzo cambia dopo. La somma dei `costo` confermati e' la materia prima spesa per l'evento
+-- (serve ai moduli del margine). Rigenerare non tocca le righe confermate. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS servizio_spesa (
+  tenant_id     text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id            bigserial     NOT NULL,
+  servizio_id   bigint        NOT NULL,
+  descrizione   text          NOT NULL,
+  fornitore     text          NOT NULL DEFAULT '',
+  unita         text          NOT NULL DEFAULT '',
+  quantita      numeric(14,3) NOT NULL CHECK (quantita > 0),
+  costo         numeric(12,2) CHECK (costo IS NULL OR costo >= 0),
+  per           text,
+  confermata    boolean       NOT NULL DEFAULT false,
+  confermata_il timestamptz,
+  confermata_da text,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, servizio_id) REFERENCES ordine_servizio (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS servizio_spesa_servizio_idx ON servizio_spesa (tenant_id, servizio_id);
+
 -- RIPRISTINO DELLE MODIFICHE (D-202): dal Registro modifiche di Accessi, l'icona ↩ riporta i dati com'erano prima di
 -- quella operazione. Il registro (`audit`) dice COSA e' cambiato; per tornare indietro serve lo stato intero delle righe,
 -- che l'audit non tiene (tronca i valori lunghi e non registra le password). Lo tiene questa tabella: un trigger per ogni
@@ -1215,7 +1263,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('ordine_servizio', ''), ('servizio_spesa', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);

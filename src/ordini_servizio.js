@@ -1,0 +1,207 @@
+/* MEDUZA — ORDINI DI SERVIZIO (D-243): i menù delle feste contrattualizzate, letti dalla cucina.
+ * Nessuna dipendenza, nessun DOM: gira nel browser (window.MEDUZA_SERVIZIO), nel server (api/_rotte/ordini_servizio.js) e nei test. Un posto solo per le
+ * regole, cosi' la pagina, l'API e i conti non divergono.
+ *
+ * COSA E' UN ORDINE DI SERVIZIO. Una festa gia' contrattualizzata: data, occasione, cliente, quante persone ha firmato (`ospiti_contratto`), quante ne
+ * partecipano (`ospiti`), il menu scelto e una nota per la cucina. Il menu e' una lista di righe {sez, nome, distinta, q}: `distinta` collega la riga a una
+ * distinta del Food cost (da li' nasce la lista della spesa), `q` e' la quantita' A PERSONA nell'unita' della ricetta (1 = una porzione a testa). Una riga
+ * senza distinta e' libera: la cucina la legge, ma non entra nella lista della spesa.
+ *
+ * I SOLDI (solo livello 1, lo impone il server). `prezzo_persona` e' il costo a persona del contratto.
+ *   persone fatturate = il maggiore fra quelle contrattualizzate e quelle che partecipano  (il contratto e' un MINIMO: meno persone non abbassano il conto)
+ *   extra             = partecipanti oltre il contratto (mai negativo)
+ *   totale            = prezzo a persona × persone fatturate = prezzo × contratto + prezzo × extra
+ * Questa e' una lettura del testo di Walter («se ci sono extra rispetto a quello contrattualizzato ed il relativo totale»): se i contratti di Meduza
+ * prevedono altro (meno persone = meno incasso, un prezzo diverso per gli extra), si cambia qui e solo qui.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.MEDUZA_SERVIZIO = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const STATI = ["confermata", "svolta", "annullata"];
+  const NOME_STATO = { confermata: "Confermata", svolta: "Svolta", annullata: "Annullata" };
+  /* le sezioni di un menu, per la tendina: il resto si scrive */
+  const SEZIONI = ["Antipasti", "Primi", "Secondi", "Contorni", "Dolci", "Bevande", "Altro"];
+  const UM_MENU = ["PORZ", "KG", "LT"];
+  const MAX_OSPITI = 5000, MAX_RIGHE_MENU = 80, MAX_PREZZO = 100000, MAX_RIGHE_SPESA = 300;
+
+  const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
+  const r3 = v => Math.round((v + Number.EPSILON) * 1000) / 1000;
+  const CTRL = /[\u0000-\u001f\u007f]/;
+  const CTRL_NOTA = /[\u0000-\u0008\u000b-\u001f\u007f]/;       // l'a capo si', il resto no
+
+  function dataOk(s) {
+    if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const y = +s.slice(0, 4), m = +s.slice(5, 7), d = +s.slice(8, 10), t = new Date(Date.UTC(y, m - 1, d));
+    return y >= 2000 && y <= 2100 && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+  }
+  const pulito = s => String(s).trim().replace(/\s+/g, " ");
+
+  /** Un ordine di servizio ripulito, o { errore }. `opz.prezzo` = chi scrive puo' decidere il prezzo (livello 1): senza, `prezzo_persona` non entra mai. */
+  function valida(x, opz) {
+    const e = m => ({ errore: m });
+    if (!x || typeof x !== "object") return e("ordine non valido");
+    if (!dataOk(x.data)) return e("data: scrivila come gg/mm/aaaa (una data che esiste)");
+    if (typeof x.titolo !== "string" || !pulito(x.titolo)) return e("scrivi l'occasione (es. «Compleanno 18 anni»)");
+    const titolo = pulito(x.titolo);
+    if (titolo.length > 160 || CTRL.test(titolo)) return e("occasione: al massimo 160 caratteri");
+    let cliente = null;
+    if (x.cliente != null && String(x.cliente).trim() !== "") {
+      cliente = pulito(x.cliente);
+      if (cliente.length > 160 || CTRL.test(cliente)) return e("cliente: al massimo 160 caratteri");
+    }
+    const stato = x.stato == null || x.stato === "" ? "confermata" : x.stato;
+    if (STATI.indexOf(stato) < 0) return e("stato: " + STATI.join(", "));
+    const ospC = x.ospiti_contratto;
+    if (!Number.isInteger(ospC) || ospC < 1 || ospC > MAX_OSPITI) return e("persone da contratto: un numero intero da 1 a " + MAX_OSPITI);
+    const ospiti = x.ospiti == null || x.ospiti === "" ? ospC : x.ospiti;
+    if (!Number.isInteger(ospiti) || ospiti < 0 || ospiti > MAX_OSPITI) return e("partecipanti: un numero intero da 0 a " + MAX_OSPITI);
+    let prezzo = null;
+    if (opz && opz.prezzo && x.prezzo_persona != null && x.prezzo_persona !== "") {
+      if (typeof x.prezzo_persona !== "number" || !isFinite(x.prezzo_persona) || x.prezzo_persona <= 0 || x.prezzo_persona > MAX_PREZZO) return e("prezzo a persona: un importo positivo");
+      prezzo = r2(x.prezzo_persona);
+      if (prezzo <= 0) return e("prezzo a persona: un importo positivo");
+    }
+    let nota = null;
+    if (x.nota != null && String(x.nota).trim() !== "") {
+      nota = String(x.nota).trim();
+      if (nota.length > 2000 || CTRL_NOTA.test(nota)) return e("nota: al massimo 2000 caratteri");
+    }
+    const menu = [];
+    if (x.menu != null) {
+      if (!Array.isArray(x.menu)) return e("menu non valido");
+      if (x.menu.length > MAX_RIGHE_MENU) return e("troppe righe nel menu (al massimo " + MAX_RIGHE_MENU + ")");
+      for (let i = 0; i < x.menu.length; i++) {
+        const r = x.menu[i], n = "riga " + (i + 1) + " del menu: ";
+        if (!r || typeof r !== "object" || Array.isArray(r)) return e(n + "non valida");
+        const nome = typeof r.nome === "string" ? pulito(r.nome) : "";
+        if (!nome) return e(n + "scrivi il nome del piatto");
+        if (nome.length > 160 || CTRL.test(nome)) return e(n + "nome: al massimo 160 caratteri");
+        let sez = "";
+        if (r.sez != null && String(r.sez).trim() !== "") {
+          sez = pulito(r.sez);
+          if (sez.length > 60 || CTRL.test(sez)) return e(n + "sezione: al massimo 60 caratteri");
+        }
+        let distinta = null;
+        if (r.distinta != null && r.distinta !== "") {
+          if (!Number.isInteger(r.distinta) || r.distinta < 1) return e(n + "distinta non valida");
+          distinta = r.distinta;
+        }
+        const q = r.q == null || r.q === "" ? 1 : r.q;
+        if (typeof q !== "number" || !isFinite(q) || q <= 0 || q > 1000) return e(n + "quantità a persona: un numero maggiore di zero");
+        /* l'unita' della quantita' (porzioni, kg, lt) si ricorda nella riga: la cucina la legge anche senza i permessi del Food cost */
+        const um = r.um == null || r.um === "" ? "PORZ" : r.um;
+        if (UM_MENU.indexOf(um) < 0) return e(n + "unità: " + UM_MENU.join(", "));
+        menu.push({ sez, nome, distinta, q: r3(q), um });
+      }
+    }
+    return { ordine: { data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota } };
+  }
+
+  /** I conti di una festa. Senza prezzo i soldi sono null (non zero: un numero che non c'e' non si inventa). */
+  function economia(o) {
+    const c = Number(o.ospiti_contratto) || 0, p = Number(o.ospiti) || 0;
+    const pagati = Math.max(c, p), extra = Math.max(0, p - c);
+    const prezzo = o.prezzo_persona != null && Number(o.prezzo_persona) > 0 ? Number(o.prezzo_persona) : null;
+    if (prezzo == null) return { pagati, extra, prezzo: null, base: null, extraTot: null, totale: null };
+    return { pagati, extra, prezzo, base: r2(prezzo * c), extraTot: r2(prezzo * extra), totale: r2(prezzo * pagati) };
+  }
+
+  /** La spesa di materia prima di una festa: la somma dei costi delle righe CONFERMATE. `senzaCosto` = confermate di cui non si conosce il costo. */
+  function speso(righe) {
+    let tot = 0, n = 0, senzaCosto = 0, totLista = 0;
+    for (const r of Array.isArray(righe) ? righe : []) {
+      if (r.costo != null) totLista += Number(r.costo);
+      if (!r.confermata) continue;
+      n++;
+      if (r.costo == null) senzaCosto++; else tot += Number(r.costo);
+    }
+    return { speso: r2(tot), confermate: n, senzaCosto, totLista: r2(totLista), righe: (righe || []).length };
+  }
+
+  /** Il menu in una riga di testo, per il registro modifiche e per le anteprime: «Antipasti: Bruschetta · Primi: Tagliolini ai frutti di mare (0,5)…» */
+  function menuTesto(menu) {
+    const l = Array.isArray(menu) ? menu : [];
+    if (!l.length) return "(menu vuoto)";
+    return l.length + (l.length === 1 ? " piatto: " : " piatti: ") + l.map(r => (r.sez ? r.sez + ": " : "") + r.nome + (r.q !== 1 ? " (" + String(r.q).replace(".", ",") + " a testa)" : "")).join(" · ");
+  }
+
+  /** La chiave di un prodotto della lista della spesa: descrizione + fornitore + unita', senza maiuscole ne' spazi doppi. */
+  const chiaveRiga = r => [r.descrizione, r.fornitore || "", r.unita || ""].map(s => String(s).trim().replace(/\s+/g, " ").toLowerCase()).join("|");
+
+  /** Le righe della lista della spesa ripulite (stesso schema per browser e server), o { errore }. Righe con la stessa chiave si sommano. */
+  function validaSpesa(rr) {
+    const e = m => ({ errore: m });
+    if (!Array.isArray(rr) || !rr.length) return e("la lista della spesa è vuota");
+    if (rr.length > MAX_RIGHE_SPESA * 2) return e("troppi prodotti nella lista");
+    const per = new Map();
+    for (let i = 0; i < rr.length; i++) {
+      const r = rr[i], n = "riga " + (i + 1) + ": ";
+      if (!r || typeof r !== "object" || Array.isArray(r)) return e(n + "non valida");
+      const desc = typeof r.descrizione === "string" ? pulito(r.descrizione) : "";
+      if (!desc) return e(n + "manca il prodotto");
+      if (desc.length > 300 || CTRL.test(desc)) return e(n + "prodotto: al massimo 300 caratteri");
+      const forn = r.fornitore == null || r.fornitore === "" ? "" : pulito(String(r.fornitore));
+      if (forn.length > 300 || CTRL.test(forn)) return e(n + "fornitore: al massimo 300 caratteri");
+      const unita = r.unita == null || r.unita === "" ? "" : pulito(String(r.unita));
+      if (unita.length > 20 || CTRL.test(unita)) return e(n + "unità: al massimo 20 caratteri");
+      if (typeof r.quantita !== "number" || !isFinite(r.quantita) || r.quantita <= 0 || r.quantita > 1e7) return e(n + "quantità: un numero maggiore di zero");
+      let costo = null;
+      if (r.costo != null) {
+        if (typeof r.costo !== "number" || !isFinite(r.costo) || r.costo < 0 || r.costo > 1e7) return e(n + "costo non valido");
+        costo = r2(r.costo);
+      }
+      let perTxt = null;
+      if (r.per != null && String(r.per).trim() !== "") { perTxt = String(r.per).trim().replace(/\s+/g, " ").slice(0, 300); if (CTRL.test(perTxt)) return e(n + "caratteri non ammessi"); }
+      const riga = { descrizione: desc, fornitore: forn, unita, quantita: r3(r.quantita), costo, per: perTxt };
+      const k = chiaveRiga(riga), x = per.get(k);
+      if (!x) per.set(k, riga);
+      else { x.quantita = r3(x.quantita + riga.quantita); x.costo = x.costo == null && riga.costo == null ? null : r2((x.costo || 0) + (riga.costo || 0)); if (riga.per && (!x.per || x.per.indexOf(riga.per) < 0)) x.per = ((x.per ? x.per + ", " : "") + riga.per).slice(0, 300); }
+    }
+    if (per.size > MAX_RIGHE_SPESA) return e("troppi prodotti nella lista (al massimo " + MAX_RIGHE_SPESA + ")");
+    return { righe: [...per.values()] };
+  }
+
+  /** Rigenerare la lista NON butta quello che e' gia' stato confermato: di ogni prodotto resta da prendere solo la differenza fra il fabbisogno nuovo e il
+   *  gia' confermato (arrivano 10 ospiti in piu': si prende il 10% in piu', non tutto da capo). `nuove` = righe validate, `confermate` = quelle gia' flaggate
+   *  ({descrizione, fornitore, unita, quantita}). Ritorna le righe da inserire. */
+  function integra(nuove, confermate) {
+    const conf = new Map();
+    for (const c of confermate || []) conf.set(chiaveRiga(c), (conf.get(chiaveRiga(c)) || 0) + Number(c.quantita));
+    const out = [];
+    for (const r of nuove) {
+      const c = conf.get(chiaveRiga(r)) || 0, resto = r3(r.quantita - c);
+      if (resto <= 0) continue;
+      out.push(Object.assign({}, r, { quantita: resto, costo: r.costo == null ? null : r2(r.costo * resto / r.quantita), integrazione: c > 0 }));
+    }
+    return out;
+  }
+
+  /** I numeri delle feste SVOLTE (di un anno, o di tutti): quante, quante persone, quanto incassato, lo scontrino medio. Una festa senza prezzo
+   *  non entra negli incassi e nelle medie (e viene contata a parte): un incasso che non si conosce non vale zero. */
+  function statistiche(ordini, anno) {
+    const l = (Array.isArray(ordini) ? ordini : []).filter(o => o.stato === "svolta" && (!anno || String(o.data).slice(0, 4) === String(anno)))
+      .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id || 0) - (b.id || 0)));
+    let persone = 0, pagati = 0, incassato = 0, conPrezzo = 0, personeConPrezzo = 0, spesoTot = 0, conSpesa = 0;
+    const festa = [];
+    for (const o of l) {
+      persone += Number(o.ospiti) || 0;
+      const e = economia(o);
+      if (e.totale != null) { incassato += e.totale; pagati += e.pagati; conPrezzo++; personeConPrezzo += Number(o.ospiti) || 0; }
+      const s = o.speso != null ? Number(o.speso) : null;
+      if (s != null && o.n_confermate > 0) { spesoTot += s; conSpesa++; }
+      festa.push({ id: o.id, data: o.data, titolo: o.titolo, ospiti: Number(o.ospiti) || 0, pagati: e.pagati, extra: e.extra, totale: e.totale, speso: o.n_confermate > 0 ? s : null });
+    }
+    return {
+      feste: l.length, persone, pagati, incassato: r2(incassato), conPrezzo, senzaPrezzo: l.length - conPrezzo,
+      medioPersona: pagati > 0 ? r2(incassato / pagati) : null,         // lo «scontrino medio»: incasso diviso persone fatturate
+      medioFesta: conPrezzo > 0 ? r2(incassato / conPrezzo) : null,
+      speso: r2(spesoTot), conSpesa, festa,
+    };
+  }
+
+  return { STATI, NOME_STATO, SEZIONI, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, dataOk, valida, validaSpesa, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
+});

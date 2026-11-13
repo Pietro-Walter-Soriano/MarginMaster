@@ -509,7 +509,7 @@ const NOMI_ENT = {
   fattura_esclusa: "Fattura esclusa dai prezzi",
   riga_esclusa: "Riga di fattura esclusa dai prezzi",
   benchmark_scelto: "Prodotto scelto come benchmark",
-  zmenu_scelta: "Dato ZMenu: serve o no", costo_extra: "Costo fuori fattura", foodcost_gruppo: "Gruppo del food cost", reparto: "Centro di costo", reparto_regola: "Divisione di una categoria tra i centri",
+  zmenu_scelta: "Dato ZMenu: serve o no", costo_extra: "Costo fuori fattura", ordine_servizio: "Ordine di servizio (festa)", servizio_spesa: "Lista della spesa di una festa", foodcost_gruppo: "Gruppo del food cost", reparto: "Centro di costo", reparto_regola: "Divisione di una categoria tra i centri",
   reparto_articolo: "Divisione di un prodotto tra i centri", reparto_budget: "Budget di un centro",
   reparto_accesso: "Centri di costo di una persona", lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
 };
@@ -520,6 +520,7 @@ const CAMPI_IT = {
   prezzo: "Prezzo", benchmark: "Benchmark scelto", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona", kg: "Come si conta",
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark",
   tracciabilita: "HACCP — vedere", tracciabilita_modifica: "HACCP — compilare", zmenu_scelte: "Dati ZMenu — scegliere cosa serve",
+  servizio: "Ordini di servizio — vedere", servizio_modifica: "Ordini di servizio — compilare", servizio_spesa: "Ordini di servizio — lista della spesa",
   /* le celle della scheda di abbattimento (D-106) */
   ab_tipo: "Tipo di prodotto", ab_ident: "Identificazione", ab_pezzi: "N° pezzi o peso",
   ab_scad: "Scadenza del prodotto abbattuto", ab_abb: "Data abbattimento", ab_ini: "Ora inizio abbattimento",

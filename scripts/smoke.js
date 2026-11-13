@@ -54,7 +54,7 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   /* il menu e' cresciuto con le aree (D-111 e seguenti): si pretende che ogni scheda attesa ci sia e che non ne compaia una sconosciuta, invece di un
      numero che va ritoccato a ogni scheda nuova */
   const TAB_ATTESI = ["cockpit", "overview", "ce", "ricavi", "scontrini", "referenze", "fatture", "reparti", "ordini", "alert", "preventivi", "magazzino",
-    "foodcost", "confronto", "budget", "stress", "tracciabilita", "promemoria", "setup", "zmenu", "costiextra"];
+    "foodcost", "confronto", "budget", "stress", "tracciabilita", "promemoria", "setup", "zmenu", "costiextra", "servizio"];
   const TAB_TROVATI = tabs.map(b => b.dataset.t);
   for (const t of TAB_ATTESI) if (TAB_TROVATI.indexOf(t) < 0) fail("manca la scheda '" + t + "' nel menu");
   for (const t of TAB_TROVATI) if (TAB_ATTESI.indexOf(t) < 0) fail("scheda non prevista nel menu: '" + t + "' (aggiungila a TAB_ATTESI)");
@@ -132,9 +132,9 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
       const sec = doc.querySelector("section.on");
       if (!sec) { fail("nessuna section attiva su tab=" + t + " per=" + pk); continue; }
       const len = sec.innerHTML.length;
-      /* Ordini e Tracciabilita' si riempiono con una richiesta al server (/api/ordini, /api/preparazioni): qui non c'e', quindi mostrano solo il
+      /* Ordini, Tracciabilita' e Ordini di servizio si riempiono con una richiesta al server (/api/ordini, /api/preparazioni, /api/ordini_servizio): qui non c'e', quindi mostrano solo il
          «Carico…» o niente. Hanno i loro controlli (check_ordini, check_tracciabilita). Il controllo sul testo sporco vale per tutte. */
-      const DAL_SERVER = ["ordini", "tracciabilita"];
+      const DAL_SERVER = ["ordini", "tracciabilita", "servizio"];
       if (len < 300 && DAL_SERVER.indexOf(t) < 0) fail("tab=" + t + " per=" + pk + " ha reso solo " + len + " char");
       if (/undefined|NaN|\[object Object\]/.test(sec.textContent)) {
         const m = sec.textContent.match(/.{0,60}(undefined|NaN|\[object Object\]).{0,60}/);
@@ -234,5 +234,5 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   }
 
   if (errors.length) fail("errori JS runtime:\n" + errors.join("\n"));
-  if (!process.exitCode) console.log("SMOKE OK — 21 tab x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 2 finestre A/B, 5 leve, 0 errori JS");
+  if (!process.exitCode) console.log("SMOKE OK — 22 tab x 7 periodi (24 mesi inclusi), cockpit 6 quadranti + 4 spie, 2 finestre A/B, 5 leve, 0 errori JS");
 })();

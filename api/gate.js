@@ -47,6 +47,7 @@ const ROTTE = {
   "lotto-check":   () => require("./_rotte/lotto-check.js"),
   materie_prime:   () => require("./_rotte/materie_prime.js"),
   ordini:          () => require("./_rotte/ordini.js"),
+  ordini_servizio: () => require("./_rotte/ordini_servizio.js"),
   zmenu:           () => require("./_rotte/zmenu.js"),
   zmenu_scelte:    () => require("./_rotte/zmenu_scelte.js"),
   preparazione:    () => require("./_rotte/preparazione.js"),

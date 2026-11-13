@@ -238,6 +238,8 @@ const TABS = [
   /* Gestione accessi (D-072): la vede solo il livello 1. */
   /* Dati ZMenu (12/11): l'elenco di cio' che scarichiamo dalla cassa, da spuntare (\u00ABserve / non serve\u00BB). Permesso proprio, \u00ABzmenu_scelte\u00BB. */
   ["zmenu", "Dati ZMenu", "s-zmenu"],
+  /* Ordini di servizio (D-243): i menu delle feste contrattualizzate, letti dalla cucina. Permesso proprio, «servizio»; non dipende dai dati contabili. */
+  ["servizio", "Ordini di servizio", "s-servizio"],
   ["accessi", "\uD83D\uDD11 Accessi", "s-accessi"],
 ];
 /* ------------------------------------------------------- schede per permesso (D-072)
@@ -251,7 +253,7 @@ const TABS = [
 const GRUPPI = [
   ["Panoramica", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
   ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "costiextra", "alert", "preventivi"]],
-  ["Cucina e magazzino", ["magazzino", "foodcost"]],
+  ["Cucina e magazzino", ["servizio", "magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
   ["Amministrazione", ["setup", "zmenu", "accessi"]],
@@ -269,6 +271,7 @@ const DOMANDA = {
   fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
   fornitori: "Anagrafica, dati bancari, contratti e obiettivi di ogni fornitore, e quanto compri da lui per gruppo.",
+  servizio: "I menu delle feste: cosa ha scelto il cliente, quante persone, la lista della spesa e, per il livello 1, quanto vale la festa.",
   costiextra: "Fitto, assicurazioni, commissioni POS, imposte, rimborsi: i costi che non arrivano come fattura elettronica e che finiscono nel Conto economico.",
   ordini: "La lista della spesa di ogni centro, l'ordine ai fornitori e la merce arrivata.",
   alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",
@@ -286,7 +289,7 @@ const DOMANDA = {
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : k === "scontrini" ? "cassa" : k === "zmenu" ? "zmenu_scelte" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
+const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : k === "scontrini" ? "cassa" : k === "zmenu" ? "zmenu_scelte" : k === "servizio" ? "servizio" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
 /* Ordini e consegne (D-217): si apre con «tutto» (reparti), con «Ordini — creare» o con «Consegne — registrare». Gli altri permessi restano uno solo. */
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna")) : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));
