@@ -138,6 +138,7 @@
     return m ? m[0] : (s || null);
   }
   const r2 = x => (x == null ? null : Math.round(x * 100) / 100);
+  const r4 = x => (x == null ? null : Math.round(x * 10000) / 10000);
 
   /* ================================================== 4. segno del documento */
 
@@ -490,7 +491,10 @@
         righe: f.righe.map(r => ({
           descrizione: r.descrizione,
           unita: r.unita_misura,
-          qty: r.quantita == null ? null : r2(r.quantita * f.segno),
+          /* LA QUANTITA' NON SI ARROTONDA A 2 DECIMALI (D-249). Il fornitore la scrive a 3-4 decimali («1.744 KG» a 6,50 = 11,34) e il database la tiene a 4
+             (`numeric(14,4)`): a 2 diventava 1,74, e «1,74 x 6,50 = 11,31 ≠ 11,34» faceva scartare il PrezzoUnitario scritto in fattura (D-176) a favore del
+             quoziente 11,34 / 1,74 = 6,517. Il prezzo che si vede deve essere quello scritto, non uno ricavato da due numeri gia' arrotondati. */
+          qty: r.quantita == null ? null : r4(r.quantita * f.segno),
           totale: r.prezzo_totale == null ? null : r2(r.prezzo_totale * f.segno),
           prezzo_unitario: r.prezzo_unitario,
           codice_articolo: r.codice_articolo ? r.codice_articolo.valore : null,

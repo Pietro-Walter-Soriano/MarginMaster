@@ -139,6 +139,26 @@ av1.length === 0
    ignorasse lo sconto segnalerebbe un falso errore.                          */
 ok("riga con sconto % non genera falso allarme di quadratura");
 
+console.log("--- 3b. la quantita' a 3 decimali NON si arrotonda a 2 (14/11): il prezzo scritto in fattura resta quello scritto");
+{
+  /* «PANCETTA STUFATA» di Buonomo: 1,744 KG a 6,50 = 11,336, scritto in fattura 11,34. A 2 decimali la quantita' diventava 1,74 (1,74 x 6,50 = 11,31 ≠ 11,34):
+     il PrezzoUnitario non tornava piu' col totale, veniva scartato (D-176) e nella lista dell'articolo compariva il quoziente 11,34 / 1,74 = 6,52. */
+  const riga = (q, t) => "<DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>PANCETTA STUFATA</Descrizione><Quantita>" + q + "</Quantita><UnitaMisura>KG</UnitaMisura>"
+    + "<PrezzoUnitario>6.50</PrezzoUnitario><PrezzoTotale>" + t + "</PrezzoTotale><AliquotaIVA>10.00</AliquotaIVA></DettaglioLinee>";
+  const xml = r => FT1.replace(/<DettaglioLinee>[\s\S]*<\/DettaglioLinee>/, r);
+  const q = (qty, tot) => F.ingerisci(xml(riga(qty, tot))).fatture[0].righe[0];
+  const a1 = q("1.744", "11.34");
+  eq(a1.qty, 1.744, "quantita' 1.744 resta 1,744 (non 1,74)");
+  eq(a1.prezzo_unitario, 6.5, "il PrezzoUnitario scritto e' 6,50");
+  ok("1,744 x 6,50 = " + (a1.qty * 6.5).toFixed(3) + " torna col totale 11,34 entro un centesimo: il prezzo scritto vale, non 11,34 / qty");
+  if (Math.abs(a1.qty * a1.prezzo_unitario - a1.totale) >= 0.01) fail("il PrezzoUnitario non torna col totale: sarebbe scartato");
+  for (const [qq, tt] of [["2.318", "15.07"], ["0.742", "4.82"], ["5.10", "33.15"]]) {
+    const r = q(qq, tt);
+    if (Math.abs(r.qty * r.prezzo_unitario - r.totale) >= 0.01) fail("qty " + qq + ": il PU scritto non torna col totale");
+  }
+  ok("anche 2,318 / 0,742 / 5,10 tornano: il PU scritto non viene scartato");
+}
+
 console.log("--- 4. NOTA DI CREDITO: il caso che gonfia i costi se sbagliato");
 const NC = FT1
   .replace("<TipoDocumento>TD01</TipoDocumento>", "<TipoDocumento>TD04</TipoDocumento>")
