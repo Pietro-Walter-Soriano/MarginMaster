@@ -1299,6 +1299,9 @@ async function provaArrivoEArchivio() {
   ok(prod()[0].classList.contains("s-g") && /✓ Arrivato/.test(txt(prod()[0])) && prod()[1].classList.contains("s-r"), "...il pelato e' ✓ verde, l'olio e' ROSSO (controllato e non arrivato)");
   ok(/Consegna incompleta/.test(txt($(".or-anom"))) && /non arrivato/.test(txt($(".or-anom"))), "...e compare l'avviso «Consegna incompleta»");
   ok(/Ordini parzialmente consegnati/.test(txt($(".or-sez>h3"))), "...sotto la sezione «Ordini parzialmente consegnati»");
+  /* 14/11: le schede in consegna stavano dentro un <section>, e il CSS della pagina nasconde ogni <section> che non sia la scheda attiva (`section{display:none}`):
+     «In consegna 2» e nessuna scheda sotto. JSDOM non applica il CSS, quindi lo si vede cosi': dentro il corpo della pagina non ci deve essere nessun <section>. */
+  ok(!$("#or-body section") && !D.querySelector("#s-ordini section"), "...e dentro la pagina Ordini non c'e' nessun <section> (il CSS lo nasconderebbe: schede in consegna invisibili)");
   const wa = $(".or-anom a.or-wa");
   ok(!!wa && /Segnala anomalia al fornitore/.test(txt(wa)) && /^https:\/\/wa\.me\/393331234567\?text=/.test(wa.getAttribute("href")), "...con «Segnala anomalia al fornitore» che apre WhatsApp col numero del fornitore");
   const tAn = decodeURIComponent(wa.getAttribute("href").split("text=")[1]);

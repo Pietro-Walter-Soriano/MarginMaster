@@ -400,7 +400,7 @@ function consegnaHtml(d) {
     + "</span>" + infoBtn("arr") + "</div>" + infoBox("arr");
   if (!inv.length) return top + "<div class='or-vuoto'><b>Tutto a posto.</b><div class='fl'>Un ordine segnato «inviato» compare qui finché non è arrivato tutto; poi resta nell’archivio.</div></div>";
   const parz = inv.filter(parzialmenteConsegnato), attesa = inv.filter(o => !parzialmenteConsegnato(o));
-  const sez = (titolo, lista) => lista.length ? "<section class='or-sez'><h3>" + titolo + " <span class='or-vn'>" + lista.length + "</span></h3>" + lista.map(o => cardConsegna(d, o, puo)).join("") + "</section>" : "";
+  const sez = (titolo, lista) => lista.length ? "<div class='or-sez'><h3>" + titolo + " <span class='or-vn'>" + lista.length + "</span></h3>" + lista.map(o => cardConsegna(d, o, puo)).join("") + "</div>" : "";
   return top + sez("In attesa di merce", attesa) + sez("Ordini parzialmente consegnati", parz);
 }
 /* «parzialmente consegnato» = e' gia' stata registrata una consegna e manca ancora qualcosa (anche un prodotto del tutto assente: dopo la verifica e' rosso) */
