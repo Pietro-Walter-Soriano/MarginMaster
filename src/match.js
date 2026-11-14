@@ -707,6 +707,14 @@
   const NP_ANNO = "(?:19|20)[0-9]{2}";
   const NP_PERIODO = new RegExp("[\\s\\-\\u2013\\/:,.(]*(?:(?:(?:di|del|dal|nel|per)\\s+)?(?:mese\\s+(?:di\\s+)?|periodo\\s+)?)(?:" + NP_MESE + "\\b\\.?(?:\\s*[\\-\\u2013\\/&e]\\s*" + NP_MESE
     + "\\b\\.?)?(?:\\s+" + NP_ANNO + ")?|(?:0?[1-9]|1[0-2])\\s*[\\/\\-.]\\s*" + NP_ANNO + "|" + NP_ANNO + ")[\\s)]*$", "i");
+  /* L'INTERVALLO DI DATE NEL NOME (Walter, 14/11): «TIM Full Fibra 2,5 GIGA 01/11/25 - 30/11/25», «... 01/12/25 - 31/12/25» sono il canone di un mese:
+     lo stesso prodotto, che deve chiamarsi «TIM Full Fibra 2,5 GIGA». Si toglie in coda UN periodo scritto con le date (gg/mm/aa o gg/mm/aaaa, con / - o .),
+     da solo («01/11/25 - 30/11/25», «dal 01/11/25 al 30/11/25») o una data sola in coda dopo «al/del/dal». Va PRIMA del periodo a mesi e a anni
+     (che altrimenti mangia solo «30/11/2025» lasciando «01/11/2025 -»). Prudenza come le altre: serve del testo vero davanti, e una data sola senza
+     «dal/del/al» davanti resta com'e' (puo' essere una scadenza o un lotto, gia' trattati altrove). */
+  const NP_DATA = "(?:0?[1-9]|[12][0-9]|3[01])\\s*[\\/.\\-]\\s*(?:0?[1-9]|1[0-2])\\s*[\\/.\\-]\\s*(?:" + NP_ANNO + "|[0-9]{2})";
+  const NP_INTERVALLO = new RegExp("[\\s\\-\\u2013\\/:,.(]*(?:(?:dal|del|periodo|per\\s+il\\s+periodo)\\s+)?" + NP_DATA + "\\s*(?:[\\-\\u2013]|\\ba\\b|\\bal\\b)\\s*" + NP_DATA + "[\\s)]*$", "i");
+  const NP_AL_DATA = new RegExp("[\\s\\-\\u2013\\/:,.(]*\\b(?:al|del|dal)\\s+" + NP_DATA + "[\\s)]*$", "i");
   function nomeProdotto(d) {
     const t = String(d == null ? "" : d).replace(/\s+/g, " ").trim();
     if (!t || NP_GLI_ALTRI.test(t)) return t;
@@ -715,6 +723,8 @@
     prova(NP_LOTTO);
     prova(NP_SCAD);
     prova(NP_DDT);
+    prova(NP_INTERVALLO);
+    prova(NP_AL_DATA);
     prova(NP_PERIODO);
     prova(/\s*\(::.*$/);                                   // Foodinho: "PRODUCTS (::P880258::2025-11-01:2025-11-15)"
     x = x.replace(/^NIP[0-9]{4,}\s+(?=\S)/i, "");          // Nuova Ceramica: "NIP241258 CURVA D 50 87"

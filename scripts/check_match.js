@@ -362,6 +362,14 @@ a1 === a2 ? ok("motore deterministico") : fail("output non deterministico");
   const casi = [["Canone di marzo 2026", "Canone"], ["Affitto novembre/dicembre 2025", "Affitto"], ["FORNITURA GAS 01/2026", "FORNITURA GAS"],
     ["Compenso del mese di aprile", "Compenso"], ["Servizio set 2026", "Servizio"], ["VINO ROSSO 2019", "VINO ROSSO"]];
   for (const [i, o] of casi) np(i) === o ? ok("periodo tolto in coda: " + i + " → " + o) : fail("periodo: " + i + " → " + np(i));
+  /* l'intervallo di date (14/11): il canone TIM di ogni mese e' lo stesso prodotto */
+  const tim = ["TIM Full Fibra 2,5 GIGA", "TIM Full Fibra 2,5 GIGA 01/11/25 - 30/11/25", "TIM Full Fibra 2,5 GIGA 01/12/25 - 31/12/25", "TIM Full Fibra 2,5 GIGA 01/11/2025 - 30/11/2025",
+    "TIM Full Fibra 2,5 GIGA dal 01/12/25 al 31/12/25", "TIM Full Fibra 2,5 GIGA 01.11.25-30.11.25"];
+  new Set(tim.map(chiave)).size === 1 && np(tim[0]) === "TIM Full Fibra 2,5 GIGA"
+    ? ok("«TIM Full Fibra 2,5 GIGA» con l'intervallo di date: una scheda sola")
+    : fail("intervallo di date: " + JSON.stringify(tim.map(np)));
+  for (const [i, o] of [["Canone del 05/11/25", "Canone"], ["Canone dal 01/11/25", "Canone"]]) np(i) === o ? ok("data dopo dal/del/al tolta: " + i) : fail("data: " + i + " → " + np(i));
+  for (const i of ["FARINA 00 25/11/25", "01/11/25 - 30/11/25"]) np(i) === i ? ok("resta com'è (una data sola non e' un periodo): " + i) : fail("non doveva cambiare: " + i + " → " + np(i));
   /* prudenza: un mese in mezzo al nome, un nome fatto solo di mese o di anno, una misura: restano come sono */
   for (const i of ["SALSICCIA DI MAGGIO FRESCA", "PIZZA MARZO 12", "MARZO", "2026", "ACQUA 0,5 LT", "PASSATA 3 KG"])
     np(i) === i ? ok("resta com'è: " + i) : fail("non doveva cambiare: " + i + " → " + np(i));

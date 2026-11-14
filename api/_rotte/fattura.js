@@ -96,7 +96,11 @@ module.exports = async function fattura(req, res) {
   /* La codifica la dichiara il file: quasi sempre UTF-8, qualche gestionale scrive ancora
      ISO-8859-1, e letto come UTF-8 ogni lettera accentata diventerebbe un rombo. */
   const dich = /encoding\s*=\s*["']([\w.-]+)["']/i.exec(xml.toString("latin1", 0, 200));
-  const latin = dich && /8859-1|latin-?1|1252/i.test(dich[1]);
+  /* ...ma la dichiarazione puo' mentire (14/11: «SV §» letto «SV Â§»): un file che dice ISO-8859-1 e contiene byte UTF-8 validi e' UTF-8, e letto
+     come latin1 ogni «§», «à», «€» diventa due caratteri e l'evidenziazione della riga (confronto esatto con la descrizione) non la trova piu'.
+     Un vero latin1 con accentate non e' mai UTF-8 valido (0xC8 seguito da una lettera), quindi la prova e' sicura. */
+  const utf8Valido = (() => { try { new TextDecoder("utf-8", { fatal: true }).decode(xml); return true; } catch (e) { return false; } })();
+  const latin = dich && /8859-1|latin-?1|1252/i.test(dich[1]) && !utf8Valido;
   let doc;
   try { doc = FPA.parse(xml.toString(latin ? "latin1" : "utf8")); }
   catch (e) { return pagina(500, "Documento non leggibile", "L'XML della fattura non si lascia leggere: scaricalo e aprilo con un visualizzatore."); }

@@ -138,6 +138,8 @@ const DB = require(path.join(ROOT, "api", "_lib", "db.js"));
 const DOCS = {
   "40000083": { xml: Buffer.from(xmlDi({ allegati: [{ nome: "c.pdf", b64: B64 }] }), "utf8"), allegati: [{ nome: "c.pdf", byte: 3000 }] },
   "50000001": { xml: Buffer.from(xmlDi({ enc: "ISO-8859-1", forn: "CAFFÈ PERCIÒ" }), "latin1"), allegati: [] },
+  /* dichiara ISO-8859-1 ma i byte sono UTF-8 (file etichettato male): «SV §» deve restare «SV §», non «SV Â§» */
+  "50000002": { xml: Buffer.from(xmlDi({ enc: "ISO-8859-1", righe: [{ d: "FARINA POLENTA ISTANTANEA G500 SV §", q: "1.00", u: "PZ", p: "2.00", t: "2.00" }] }), "utf8"), allegati: [] },
 };
 const query = [];
 const poolVero = DB.pool;
@@ -182,6 +184,10 @@ async function chiamaApi(url, cookie, metodo) {
 
   r = await chiamaApi("/api/fattura?sdi=50000001", cookieEnv);
   ok(r.status === 200 && r.testo.includes("CAFFÈ PERCIÒ"), "XML dichiarato ISO-8859-1: le accentate si leggono giuste");
+
+  r = await chiamaApi("/api/fattura?sdi=50000002&evid=" + encodeURIComponent("FARINA POLENTA ISTANTANEA G500 SV §"), cookieEnv);
+  ok(r.status === 200 && r.testo.includes("SV §") && !r.testo.includes("Â§") && /<tr class='evid'>/.test(r.testo),
+    "XML che dichiara ISO-8859-1 ma e' UTF-8: «SV §» resta «SV §» e la riga si evidenzia");
 
   r = await chiamaApi("/api/fattura?sdi=40000083&formato=xml", cookieEnv);
   ok(r.status === 200 && r.h["content-type"] === "application/xml" && /^attachment; filename="Fattura_77_A_OLEIFICIO_2026-09-12\.xml"$/.test(r.h["content-disposition"] || "")
