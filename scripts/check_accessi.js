@@ -821,7 +821,8 @@ async function modoLocale() {
     ok(pg.partita && !pg.errori.length, "LV3: l'app parte senza errori" + (pg.errori.length ? " — " + pg.errori.slice(0, 3).join(" | ") : ""));
     ok(!pg.chiamate.some(c => /\/api\/(dati|prezzi_base)/.test(c)), "LV3: il browser non chiede nemmeno /api/dati ne' /api/prezzi_base");
     ok(pg.w.DATA && pg.w.DATA.meta.senza_contabili === true && !pg.w.DATA.acquisti.length, "LV3: payload vuoto che si dichiara tale");
-    ok(pg.nav().join() === "tracciabilita", "LV3: nel menu c'e' solo Tracciabilita' (visto: " + pg.nav().join(",") + ")");
+    /* D-243: la cucina vede anche gli Ordini di servizio (permesso «servizio», acceso di default a LV2 e LV3: legge i menu delle feste, mai un prezzo) */
+    ok(pg.nav().join() === "servizio,tracciabilita", "LV3: nel menu ci sono Ordini di servizio e Tracciabilita' (visto: " + pg.nav().join(",") + ")");
     ok(pg.D.getElementById("banda").hidden, "LV3: nessuna banda 'ambiente dimostrativo' su una pagina senza numeri");
     ok(!pg.D.getElementById("nav-spente"), "LV3: le schede non permesse non compaiono nemmeno fra le 'non attive'");
     await attendi(() => pg.D.getElementById("tr-nuova"), 1500);
@@ -832,17 +833,17 @@ async function modoLocale() {
     pg = await apri(CU, false);
     await attendi(() => pg.D.querySelector("#s-tracciabilita.on"), 1500);
     await new Promise(r => setTimeout(r, 200));
-    ok(pg.nav().join() === "tracciabilita" && !pg.D.getElementById("tr-nuova") && !pg.D.querySelector("[data-tr-elimina-id],[data-tr-replica]"),
+    ok(pg.nav().join() === "servizio,tracciabilita" && !pg.D.getElementById("tr-nuova") && !pg.D.querySelector("[data-tr-elimina-id],[data-tr-replica]"),
       "LV3 senza 'compilare': Tracciabilita' si apre, senza Nuova scheda, Rifai ed Elimina");
     ok(!pg.errori.length, "LV3 in sola lettura: nessun errore" + (pg.errori.length ? " — " + pg.errori.slice(0, 3).join(" | ") : ""));
     pg.chiudi();
 
-    await perm(T2, 3, { tracciabilita: false });
+    await perm(T2, 3, { tracciabilita: false, servizio: false });
     pg = await apri(CU, false);
     ok(!pg.nav().length && /non ha ancora accesso a nessuna sezione/.test(pg.D.body.textContent),
       "LV3 senza alcun permesso: lo dice, invece di una pagina vuota che sembra un guasto");
     pg.chiudi();
-    await perm(T2, 3, { tracciabilita: true, tracciabilita_modifica: true });
+    await perm(T2, 3, { tracciabilita: true, tracciabilita_modifica: true, servizio: true });
 
     if (!DATA) console.log("skip DOM LV1/LV2: manca dist/meduza-cruscotto.html (payload locale)");
     else {

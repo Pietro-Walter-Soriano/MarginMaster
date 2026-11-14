@@ -157,7 +157,7 @@ function tabellaUtenti(d, io) {
      password e' una riga con l'occhio, e le azioni sono tre pulsanti piccoli. */
   h += "<div class='card'><table class='rsp acc-ut'><thead><tr>"
     + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
-    + "<th>Livello</th>" + (multi ? "<th>Locali</th>" : "") + (centri.length ? "<th>Centri di costo</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
+    + "<th>Livello</th>" + (multi || centri.length ? "<th>" + (multi ? "Locali e centri di costo" : "Centri di costo") + "</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
     + "</tr></thead><tbody>";
   for (const u of ut) {
     const io_ = io.fonte === "db" && u.username === io.utente;
@@ -187,8 +187,7 @@ function tabellaUtenti(d, io) {
       + "<td data-lab='Utente'><span class='mono'>" + esc(u.username) + "</span></td>"
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
-      + (multi ? "<td data-lab='Locali'>" + cellaLocali(u, locali, dis) + "</td>" : "")
-      + (centri.length ? "<td data-lab='Centri di costo'>" + cellaCentri(u, centri, dis) + "</td>" : "")
+      + (multi || centri.length ? "<td data-lab='" + (multi ? "Locali e centri di costo" : "Centri di costo") + "'>" + cellaAccesso(u, locali, centri, dis, multi) + "</td>" : "")
       + "<td data-lab='Stato'>" + stato + "</td>"
       + "<td data-lab='Accesso e modifica'>" + quando + "</td>"
       + "<td data-lab=''>" + azioni + "</td></tr>";
@@ -196,35 +195,36 @@ function tabellaUtenti(d, io) {
   return h + "</tbody></table></div>" + schedaModifica(d, io) + schedaPermessi(d);
 }
 
-/* D-196: i centri di costo che la persona usa («l'operatore Valerio usa solo la pizzeria»). Nessuna casella spuntata = li usa tutti; con una o
-   piu' spuntate, solo quelli: vede e scrive solo su quelli (centri, liste della spesa, consegne). Il livello 1 li usa sempre tutti. */
-function cellaCentri(u, centri, dis) {
-  if (u.livello === 1) return "<span class='sm' style='color:var(--tx3)'>tutti</span>";
-  const mio = new Set(u.centri || []);
-  /* D-237 (Walter, 13/11): i centri sono raggruppati per SOCIETA': a una persona si dà «cucina» del Tuka e solo «pizzeria» del Meduza.
-     Nessuna spunta in una società = in quella società li usa tutti. */
-  const soc = [];
-  for (const c of centri) { let g = soc.find(x => x.id === c.locale); if (!g) soc.push(g = { id: c.locale, nome: c.locale_nome || c.locale, centri: [] }); g.centri.push(c); }
-  const molte = soc.length > 1;
-  return soc.map(g => {
-    const n = g.centri.filter(c => mio.has(c.id)).length;
-    return "<div class='acc-soc' style='margin-bottom:6px'>" + (molte ? "<div class='sm' style='font-weight:650;color:var(--tx2)'>" + esc(g.nome) + "</div>" : "")
-      + "<span class='acc-loc'>" + g.centri.map(c =>
-        "<label style='display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap'>"
-        + "<input type='checkbox' data-acc-cen='" + esc(u.username) + "' data-c='" + c.id + "'" + (n && mio.has(c.id) ? " checked" : "") + (dis ? " disabled" : "") + "> "
-        + esc((c.emoji ? c.emoji + " " : "") + c.nome) + "</label>").join("")
-      + "</span><div class='sm' style='color:var(--tx3)'>" + (n ? "solo " + (n === 1 ? "questo centro" : n + " centri") : "nessuna spunta = tutti i centri") + "</div></div>";
-  }).join("");
-}
-
-/* D-165: a quali locali puo' entrare la persona. Una casella per locale; di default tutte spuntate. Non si puo'
-   togliere l'ultimo (il server lo rifiuta comunque). */
-function cellaLocali(u, locali, dis) {
-  const ok = new Set(u.locali || []);
-  return "<span class='acc-loc'>" + locali.map(l =>
-    "<label style='display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap'>"
-    + "<input type='checkbox' data-acc-loc='" + esc(u.username) + "' data-l='" + esc(l.id) + "'"
-    + (ok.has(l.id) ? " checked" : "") + (dis ? " disabled" : "") + "> " + esc(l.nome) + "</label>").join("") + "</span>";
+/* ACCESSO PER LOCALE (D-165, D-196, D-237; ridisegnato il 14/11). Un riquadro per locale: in alto la casella «puo' entrare in questo locale», sotto i centri di
+   costo DI QUEL LOCALE come pulsanti da accendere. Cosi' «A usa la cucina del Tuka e la sala del Meduza» si legge in un colpo d'occhio, senza due colonne
+   da accoppiare a mente. Le regole non cambiano:
+   - nessun centro acceso in un locale = in quel locale la persona li usa TUTTI; con uno o piu' accesi, solo quelli (vede e scrive solo su quelli);
+   - un locale spento non si usa: i suoi centri restano com'erano (grigi, non modificabili) e tornano buoni se il locale si riaccende;
+   - non si puo' spegnere l'ultimo locale (il server lo rifiuta comunque); il livello 1 entra ovunque e usa tutti i centri.
+   Con un locale solo (`multi` falso) non c'e' la casella del locale: restano i centri. */
+function cellaAccesso(u, locali, centri, dis, multi) {
+  const mio = new Set(u.centri || []), ok = new Set(u.locali || []);
+  const uno = u.livello === 1;
+  const blocchi = locali.map(l => {
+    const dei = centri.filter(c => c.locale === l.id), dentro = !multi || ok.has(l.id);
+    const n = dei.filter(c => mio.has(c.id)).length;
+    const testa = multi
+      ? "<label class='acc-sc-t'><input type='checkbox' data-acc-loc='" + esc(u.username) + "' data-l='" + esc(l.id) + "'" + (ok.has(l.id) ? " checked" : "") + (dis ? " disabled" : "") + "> "
+        + esc(l.nome) + "</label>"
+      : "";
+    let corpo;
+    if (!dei.length) corpo = multi ? "<div class='acc-hint'>nessun centro di costo creato</div>" : "";
+    else if (uno) corpo = "<div class='acc-hint'>tutti i centri</div>";
+    else {
+      const fermi = dis || !dentro;
+      corpo = "<div class='acc-chips'>" + dei.map(c =>
+        "<label class='acc-chip' title='" + esc((c.emoji ? c.emoji + " " : "") + c.nome) + "'><input type='checkbox' data-acc-cen='" + esc(u.username) + "' data-c='" + c.id + "'"
+        + (mio.has(c.id) ? " checked" : "") + (fermi ? " disabled" : "") + "><span>" + esc((c.emoji ? c.emoji + " " : "") + c.nome) + "</span></label>").join("") + "</div>"
+        + "<div class='acc-hint'>" + (!dentro ? "locale spento: non entra" : n ? "solo " + (n === 1 ? "questo centro" : n + " di " + dei.length + " centri") : "nessuna scelta: usa tutti i centri") + "</div>";
+    }
+    return "<div class='acc-sc" + (dentro ? "" : " off") + "'>" + testa + corpo + "</div>";
+  });
+  return "<div class='acc-acc'>" + blocchi.join("") + "</div>";
 }
 
 /* D-148: la flag-list di UNA persona. Ogni casella mostra cio' che vale per lei; cambiarla crea
