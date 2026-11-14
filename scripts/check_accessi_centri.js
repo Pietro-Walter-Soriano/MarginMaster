@@ -70,44 +70,63 @@ async function apri(locali, centri) {
   const th = [...D.querySelectorAll("table.acc-ut thead th")].map(x => x.textContent.trim());
   ok(th.includes("Locali e centri di costo") && !th.includes("Locali") && !th.includes("Centri di costo"), "una colonna sola «Locali e centri di costo» (visto: " + th.join(" | ") + ")");
 
-  const a = riga("anna");
-  const blocchi = [...a.querySelectorAll(".acc-sc")];
-  ok(blocchi.length === 2 && /Tuka/.test(P.txt(blocchi[0])) && /Meduza/.test(P.txt(blocchi[1])), "per Anna due riquadri, uno per locale: Tuka e Meduza");
+  /* LA TABELLA: un riassunto leggibile e il pulsante per cambiare */
+  const a = riga("anna"), ra = P.txt(a.querySelector(".acc-acc"));
+  ok(/Tuka — Bisceglie 🍳 Cucina/.test(ra) && /Meduza Sala/.test(ra), "nella tabella Anna e' riassunta: «Tuka: Cucina», «Meduza: Sala» (il caso di Walter) — " + ra);
+  ok(!!a.querySelector("[data-acc-centri='anna']") && /Clicca per cambiare locali e centri/.test(P.txt(a.querySelector("[data-acc-centri]"))), "…con il pulsante «Clicca per cambiare locali e centri»");
+  ok(!a.querySelector("input[type=checkbox]") && !D.getElementById("acc-modale"), "…senza caselle nella tabella e senza finestra aperta");
+  ok(/Tuka — Bisceglie tutti i centri/.test(P.txt(riga("bruno"))) && /non entra/.test(P.txt(riga("carla"))), "Bruno senza scelte: «tutti i centri»; Carla fuori dal Tuka: «non entra»");
+  ok(/tutti i centri/.test(P.txt(riga("walter"))), "il livello 1: «tutti i centri»");
+
+  /* LA FINESTRA: il pulsante la apre sopra la pagina, con accesso, centri e permessi insieme */
+  const yPrima = P.w.scrollY;
+  a.querySelector("[data-acc-centri]").click(); await attendi(150);
+  const M = D.getElementById("acc-modale");
+  ok(!!M && M.classList.contains("sa-ov") && /Anna/.test(P.txt(M.querySelector(".acc-pan-t"))), "il pulsante apre una finestra sopra la pagina, intestata «Anna»");
+  ok(!!M.querySelector("#acc-e-pw") && !!M.querySelector("#acc-centri-box") && !!M.querySelector("#acc-pp-card"), "…con nome/utente/password, locali e centri e permessi: tutto nello stesso punto");
+  ok(P.w.scrollY === yPrima, "…e la pagina sotto non si e' mossa (niente salto in fondo)");
+  ok(!D.querySelector("#s-accessi > #acc-e-card") && !D.querySelector("#s-accessi > #acc-pp-card"), "…le vecchie schede in fondo alla pagina non ci sono piu'");
+  const blocchi = [...M.querySelectorAll(".acc-sc")];
+  ok(blocchi.length === 2 && /Tuka/.test(P.txt(blocchi[0])) && /Meduza/.test(P.txt(blocchi[1])), "nella finestra due riquadri, uno per locale");
   const sel = b => [...b.querySelectorAll(".acc-chip input")].filter(i => i.checked).map(i => P.txt(i.parentNode));
-  ok(JSON.stringify(sel(blocchi[0])) === JSON.stringify(["🍳 Cucina"]) && JSON.stringify(sel(blocchi[1])) === JSON.stringify(["Sala"]), "Anna: «Cucina» accesa nel Tuka e «Sala» nel Meduza (il caso di Walter)");
-  ok(blocchi[0].querySelectorAll(".acc-chip").length === 3 && blocchi[1].querySelectorAll(".acc-chip").length === 2, "…e ogni riquadro ha SOLO i centri del suo locale (3 del Tuka, 2 del Meduza)");
-  ok(/solo questo centro/.test(P.txt(blocchi[0])) && /solo questo centro/.test(P.txt(blocchi[1])), "…con la scritta «solo questo centro»");
-  ok(!!blocchi[0].querySelector("[data-acc-loc]") && blocchi[0].querySelector("[data-acc-loc]").checked, "…e la casella «può entrare» del locale, accesa");
+  ok(JSON.stringify(sel(blocchi[0])) === JSON.stringify(["🍳 Cucina"]) && JSON.stringify(sel(blocchi[1])) === JSON.stringify(["Sala"]), "Anna: «Cucina» accesa nel Tuka e «Sala» nel Meduza");
+  ok(blocchi[0].querySelectorAll(".acc-chip").length === 3 && blocchi[1].querySelectorAll(".acc-chip").length === 2, "…ogni riquadro ha SOLO i centri del suo locale (3 del Tuka, 2 del Meduza)");
 
-  const b = riga("bruno");
-  ok(/nessuna scelta: usa tutti i centri/.test(P.txt(b)) && [...b.querySelectorAll(".acc-chip input")].every(i => !i.checked), "Bruno, nessun centro scelto: lo dice, «usa tutti i centri»");
-  const w = riga("walter");
-  ok(/tutti i centri/.test(P.txt(w)) && !w.querySelector(".acc-chip"), "il livello 1 non ha pulsanti: «tutti i centri»");
-  const c = riga("carla"), bc = [...c.querySelectorAll(".acc-sc")];
-  ok(bc[0].classList.contains("off") && /locale spento/.test(P.txt(bc[0])) && [...bc[0].querySelectorAll(".acc-chip input")].every(i => i.disabled), "Carla non entra nel Tuka: il riquadro è grigio, «locale spento» e i suoi centri sono fermi");
-  ok(!bc[1].classList.contains("off") && JSON.stringify(sel(bc[1])) === JSON.stringify(["🔥 Braceria"]), "…nel Meduza ha la Braceria");
-
-  /* un clic: Anna aggiunge Pizzeria (Tuka); parte l'elenco di TUTTI i locali insieme */
+  /* un clic sui centri: parte l'elenco di TUTTI i locali insieme, e la finestra RESTA aperta */
   [...blocchi[0].querySelectorAll(".acc-chip input")].find(i => /Pizzeria/.test(P.txt(i.parentNode))).click(); await attendi(250);
   const p1 = P.posts.find(x => x.azione === "centri_utente");
-  ok(p1 && p1.username === "anna" && JSON.stringify(p1.reparti.slice().sort((x, y) => x - y)) === "[1,2,11]", "un clic su «Pizzeria» manda a /api/accessi gli id di tutti i locali: 1, 2 (Tuka) e 11 (Meduza) (" + JSON.stringify(p1 && p1.reparti) + ")");
-  ok(JSON.stringify(sel([...riga("anna").querySelectorAll(".acc-sc")][0]).sort()) === JSON.stringify(["🍕 Pizzeria", "🍳 Cucina"].sort()) && /2 di 3 centri/.test(P.txt(riga("anna"))), "la schermata si ridisegna dalla risposta: «2 di 3 centri»");
-  /* togliere l'ultimo centro di un locale = di nuovo tutti in quel locale */
-  const a2 = riga("anna"); [...a2.querySelectorAll(".acc-sc")][1].querySelector(".acc-chip input").click(); await attendi(250);
+  ok(p1 && p1.username === "anna" && JSON.stringify(p1.reparti.slice().sort((x, y) => x - y)) === "[1,2,11]", "un clic su «Pizzeria» manda gli id di tutti i locali: 1, 2 (Tuka) e 11 (Meduza) (" + JSON.stringify(p1 && p1.reparti) + ")");
+  ok(!!D.getElementById("acc-modale") && /2 di 3 centri/.test(P.txt(D.getElementById("acc-centri-box"))), "la finestra resta aperta e mostra «2 di 3 centri»");
+  [...D.getElementById("acc-modale").querySelectorAll(".acc-sc")][1].querySelector(".acc-chip input").click(); await attendi(250);
   const p2 = P.posts.filter(x => x.azione === "centri_utente").pop();
-  ok(JSON.stringify(p2.reparti.slice().sort((x, y) => x - y)) === "[1,2]" && /nessuna scelta/.test(P.txt([...riga("anna").querySelectorAll(".acc-sc")][1])), "tolta «Sala», nel Meduza non resta nessuna scelta: torna «usa tutti i centri»");
-  /* togliere un locale */
-  [...riga("bruno").querySelectorAll("[data-acc-loc]")].find(i => i.dataset.l === "tuka").click(); await attendi(250);
+  ok(JSON.stringify(p2.reparti.slice().sort((x, y) => x - y)) === "[1,2]" && /nessuna scelta/.test(P.txt([...D.getElementById("acc-modale").querySelectorAll(".acc-sc")][1])), "tolta «Sala», nel Meduza non resta nessuna scelta: «usa tutti i centri»");
+  /* togliere un locale, dalla finestra */
+  [...D.getElementById("acc-modale").querySelectorAll("[data-acc-loc]")].find(i => i.dataset.l === "tuka").click(); await attendi(250);
   const p3 = P.posts.find(x => x.azione === "locali_utente");
-  ok(p3 && p3.username === "bruno" && JSON.stringify(p3.locali) === '["meduza"]', "togliere il Tuka a Bruno manda i locali rimasti: [meduza]");
-  ok([...riga("bruno").querySelectorAll(".acc-sc")][0].classList.contains("off"), "…e il riquadro del Tuka diventa grigio");
+  ok(p3 && p3.username === "anna" && JSON.stringify(p3.locali) === '["meduza"]', "togliere il Tuka dalla finestra manda i locali rimasti: [meduza]");
+  ok([...D.getElementById("acc-modale").querySelectorAll(".acc-sc")][0].classList.contains("off") && [...D.getElementById("acc-modale").querySelectorAll(".acc-sc")][0].querySelectorAll(".acc-chip input:not(:disabled)").length === 0,
+    "…il riquadro del Tuka diventa grigio e i suoi centri sono fermi");
+  /* chiudere */
+  D.getElementById("acc-m-chiudi").click(); await attendi(100);
+  ok(!D.getElementById("acc-modale"), "la X chiude la finestra");
+  riga("anna").querySelector("[data-acc-mod]").click(); await attendi(100);
+  ok(!!D.getElementById("acc-modale") && !!D.getElementById("acc-e-pw") && !!D.getElementById("acc-pp-card"), "«Modifica» apre la STESSA finestra, con password, centri e permessi");
+  D.dispatchEvent(new P.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await attendi(100);
+  ok(!D.getElementById("acc-modale"), "Esc la chiude");
+  riga("anna").querySelector("[data-acc-pp]").click(); await attendi(100);
+  ok(!!D.getElementById("acc-modale") && !!D.getElementById("acc-centri-box"), "«Permessi» apre la stessa finestra");
+  D.getElementById("acc-modale").dispatchEvent(new P.w.MouseEvent("mousedown", { bubbles: true })); await attendi(100);
+  ok(!D.getElementById("acc-modale"), "un clic fuori dal pannello la chiude");
+  riga("walter").querySelector("[data-acc-mod]").click(); await attendi(100);
+  ok(!!D.getElementById("acc-e-pw") && !D.getElementById("acc-pp-card") && /tutti i centri/.test(P.txt(D.getElementById("acc-centri-box"))), "il livello 1: finestra con la password, senza permessi, centri «tutti»");
   ok(!P.errori.length, "nessun errore JS" + (P.errori.length ? ": " + P.errori.slice(0, 2).join(" | ") : ""));
 
   /* un locale solo: niente casella del locale, restano i centri */
   P = await apri([LOCALI[1]], CENTRI.filter(x => x.locale === "meduza"));
   const r1 = [...P.D.querySelectorAll("table.acc-ut tbody tr")].find(r => r.querySelector("td .mono").textContent === "carla");
-  ok([...P.D.querySelectorAll("table.acc-ut thead th")].some(x => x.textContent.trim() === "Centri di costo") && !r1.querySelector("[data-acc-loc]") && r1.querySelectorAll(".acc-chip").length === 2,
-    "con un locale solo: colonna «Centri di costo», nessuna casella del locale, i centri come pulsanti");
+  ok([...P.D.querySelectorAll("table.acc-ut thead th")].some(x => x.textContent.trim() === "Centri di costo") && /Braceria/.test(P.txt(r1.querySelector(".acc-acc"))), "con un locale solo: colonna «Centri di costo» col riassunto");
+  r1.querySelector("[data-acc-centri]").click(); await attendi(100);
+  ok(!P.D.querySelector("#acc-modale [data-acc-loc]") && P.D.querySelectorAll("#acc-modale .acc-chip").length === 2, "…e nella finestra nessuna casella del locale, i centri come pulsanti");
   ok(!P.errori.length, "nessun errore JS (un locale)");
 
   console.log("\n" + (ko ? "✗ " + ko + " su " + n + " falliti" : "✓ " + n + " controlli verdi"));

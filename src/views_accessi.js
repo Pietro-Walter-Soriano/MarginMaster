@@ -77,7 +77,10 @@ function visibile() { const s = sezione(); return !!(s && s.classList.contains("
 function dipingi() {
   if (!visibile()) return;
   const s = sezione();
+  const prima = s.querySelector("#acc-modale"), y = prima ? prima.scrollTop : 0;      // un clic dentro la finestra la ridisegna: resta dov'era
   s.innerHTML = contenuto();
+  const dopo = s.querySelector("#acc-modale");
+  if (dopo && y) dopo.scrollTop = y;
   aggancia();
 }
 
@@ -137,7 +140,7 @@ function contenuto() {
   }
 
   h += tabellaUtenti(d, io) + formNuovo(d) + matricePermessi(d) + categoriePerLivello(d) + registro() + comeFunziona();
-  return h;
+  return h + finestraPersona(d, io);
 }
 
 function tabellaUtenti(d, io) {
@@ -170,7 +173,6 @@ function tabellaUtenti(d, io) {
     const azioni = "<span class='acc-az'>"
       + "<button class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + ">Modifica</button>"
       + (u.livello === 1 ? "" : "<button class='btn' data-acc-pp='" + esc(u.username) + "'" + dis
-        + (S.perm === u.username ? " style='border-color:var(--acc)'" : "")
         + " title='Permessi di questa persona, sopra quelli del suo livello'>Permessi"
         + (nPers ? " <span class='pill a'>" + nPers + "</span>" : "") + "</button>")
       + (io_ ? "" : "<button class='btn' data-acc-att='" + esc(u.username) + "' data-v='" + (u.attivo ? "0" : "1")
@@ -187,12 +189,28 @@ function tabellaUtenti(d, io) {
       + "<td data-lab='Utente'><span class='mono'>" + esc(u.username) + "</span></td>"
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
-      + (multi || centri.length ? "<td data-lab='" + (multi ? "Locali e centri di costo" : "Centri di costo") + "'>" + cellaAccesso(u, locali, centri, dis, multi) + "</td>" : "")
+      + (multi || centri.length ? "<td data-lab='" + (multi ? "Locali e centri di costo" : "Centri di costo") + "'>" + riassuntoAccesso(u, locali, centri, dis, multi) + "</td>" : "")
       + "<td data-lab='Stato'>" + stato + "</td>"
       + "<td data-lab='Accesso e modifica'>" + quando + "</td>"
       + "<td data-lab=''>" + azioni + "</td></tr>";
   }
-  return h + "</tbody></table></div>" + schedaModifica(d, io) + schedaPermessi(d);
+  return h + "</tbody></table></div>";
+}
+
+/* LA FINESTRA DI UNA PERSONA (14/11). «Modifica», «Permessi» e «Cambia centri» aprono la STESSA finestra sopra la pagina, senza portarti in fondo:
+   accesso (nome, utente, password, Telegram), locali e centri di costo, permessi. Tutto nello stesso punto. Si chiude con Annulla, X, Esc o un clic fuori. */
+function riassuntoAccesso(u, locali, centri, dis, multi) {
+  const mio = new Set(u.centri || []), ok = new Set(u.locali || []);
+  const righe = locali.map(l => {
+    const dei = centri.filter(c => c.locale === l.id), dentro = !multi || ok.has(l.id);
+    let t;
+    if (!dentro) t = "<span class='acc-no'>non entra</span>";
+    else if (u.livello === 1 || !dei.length) t = dei.length ? "tutti i centri" : "<span class='fl'>nessun centro creato</span>";
+    else { const sc = dei.filter(c => mio.has(c.id)); t = sc.length ? sc.map(c => esc((c.emoji ? c.emoji + " " : "") + c.nome)).join(", ") : "tutti i centri"; }
+    return "<div class='acc-r'>" + (multi ? "<b>" + esc(l.nome) + "</b> " : "") + t + "</div>";
+  });
+  return "<div class='acc-acc'>" + righe.join("") + "<button type='button' class='btn acc-cambia' data-acc-centri='" + esc(u.username) + "'" + dis
+    + " title='Apre la finestra con i locali, i centri di costo e i permessi di " + esc(u.nome) + "'>✎ Clicca per cambiare locali e centri</button></div>";
 }
 
 /* ACCESSO PER LOCALE (D-165, D-196, D-237; ridisegnato il 14/11). Un riquadro per locale: in alto la casella «puo' entrare in questo locale», sotto i centri di
@@ -226,6 +244,27 @@ function cellaAccesso(u, locali, centri, dis, multi) {
   });
   return "<div class='acc-acc'>" + blocchi.join("") + "</div>";
 }
+
+function finestraPersona(d, io) {
+  if (!S.edit && !S.perm) return "";
+  const nome = S.edit ? S.edit.username : S.perm;
+  const u = (d.utenti || []).find(x => x.username === nome);
+  if (!u) { S.edit = null; S.perm = null; return ""; }
+  const dis = S.occupato ? " disabled" : "";
+  const locali = d.locali || [], centri = d.centri || [], multi = locali.length > 1;
+  const sez = (id, titolo, corpo) => "<div class='acc-fs' id='" + id + "'><div class='acc-fs-t'>" + titolo + "</div>" + corpo + "</div>";
+  return "<div class='sa-ov' id='acc-modale' role='dialog' aria-modal='true' aria-label='" + esc(u.nome) + "'><div class='sa-pan acc-pan'>"
+    + "<div class='acc-pan-t'><div><b style='font-size:18px'>" + esc(u.nome) + "</b> <span class='mod'>" + esc(NOMI_LIV[u.livello]) + "</span></div>"
+    + "<button type='button' class='btn' id='acc-m-chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
+    + (S.msg ? "<div class='card' role='status' style='margin:0 0 12px;border-left:3px solid " + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>" : "")
+    + (S.edit ? schedaModifica(d, io) : "")
+    + (multi || centri.length ? sez("acc-centri-box", "Locali e centri di costo",
+      "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Un riquadro per locale: accendi il locale in cui può entrare e, sotto, i centri di costo che usa lì. "
+      + "Nessun centro acceso = in quel locale li usa tutti. Si salva al clic.</div>" + cellaAccesso(u, locali, centri, dis, multi)) : "")
+    + (S.perm ? schedaPermessi(d) : "")
+    + "</div></div>";
+}
+
 
 /* D-148: la flag-list di UNA persona. Ogni casella mostra cio' che vale per lei; cambiarla crea
    un'eccezione al suo livello, e riportarla al valore del livello la toglie (la persona torna a
@@ -329,7 +368,7 @@ function schedaPermessi(d) {
   const nomeDi = id => { const p = cat.find(x => x.id === id); return p ? p.nome : id; };
   const pers = u.personali || {}, det = u.personali_dettagli || {}, eff = u.effettivi || {};
   const dis = S.occupato ? " disabled" : "";
-  let h = "<div class='card' id='acc-pp-card' style='margin-top:12px;border-left:3px solid var(--acc)'>"
+  let h = "<div class='card acc-fs' id='acc-pp-card' style='margin:12px 0 0;border-left:3px solid var(--acc)'>"
     + "<div style='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px'>"
     + "<b>Permessi di " + esc(u.nome) + "</b><span class='mod'>" + esc(NOMI_LIV[u.livello]) + "</span>"
     + "<span style='flex:1'></span>"
@@ -391,8 +430,8 @@ function schedaModifica(d, io) {
   const io_ = io.fonte === "db" && u.username === io.utente;
   const campo = "font:inherit;width:100%;box-sizing:border-box";
   const dis = S.occupato ? " disabled" : "";
-  return "<div class='card' id='acc-e-card' style='margin-top:12px;border-left:3px solid var(--acc)'>"
-    + "<div style='font-weight:600;margin-bottom:10px'>Modifica " + esc(u.nome) + "</div>"
+  return "<div class='card acc-fs' id='acc-e-card' style='margin:0 0 12px;border-left:3px solid var(--acc)'>"
+    + "<div class='acc-fs-t'>Accesso: nome, utente, password</div>"
     + "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px'>"
     + "<div><label class='fl2' for='acc-e-nome'>Nome e cognome</label>"
     + "<input type='text' id='acc-e-nome' maxlength='60' autocomplete='off' value='" + esc(e.nome) + "' style='" + campo + "'></div>"
@@ -941,17 +980,30 @@ function aggancia() {
     dipingi();
   });
 
-  s.querySelectorAll("[data-acc-mod]").forEach(el => el.onclick = () => {
-    const u = (S.dati.utenti || []).find(x => x.username === el.dataset.accMod);
+  /* una finestra sola per «Modifica», «Permessi» e «Cambia centri» (14/11): accesso, locali e centri, permessi, tutto nello stesso punto */
+  const apri = (nome, dove) => {
+    const u = (S.dati.utenti || []).find(x => x.username === nome);
     if (!u) return;
     const pw = u.password != null ? u.password : "";
-    S.edit = { username: u.username, nome: u.nome, nuovo: u.username, password: pw, pwOrig: pw,
-      tg: u.telegram_id || "" };
+    S.edit = { username: u.username, nome: u.nome, nuovo: u.username, password: pw, pwOrig: pw, tg: u.telegram_id || "" };
+    S.perm = u.livello === 1 ? null : u.username;
     S.msg = null;
     dipingi();
-    const c = document.getElementById("acc-e-card");
-    if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
-  });
+    const m = document.getElementById("acc-modale"), t = dove && document.getElementById(dove);
+    if (m) m.scrollTop = 0;
+    if (t && m) m.scrollTop = Math.max(0, t.getBoundingClientRect().top - m.getBoundingClientRect().top - 12);
+  };
+  const chiudiFinestra = () => { S.edit = null; S.perm = null; S.msg = null; dipingi(); };
+  s.querySelectorAll("[data-acc-mod]").forEach(el => el.onclick = () => apri(el.dataset.accMod));
+  s.querySelectorAll("[data-acc-centri]").forEach(el => el.onclick = () => apri(el.dataset.accCentri, "acc-centri-box"));
+  const mChiudi = document.getElementById("acc-m-chiudi");
+  if (mChiudi) mChiudi.onclick = chiudiFinestra;
+  const mOv = document.getElementById("acc-modale");
+  if (mOv) mOv.onmousedown = e => { if (e.target === mOv) chiudiFinestra(); };
+  if (!window.__accEsc) {
+    window.__accEsc = true;
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && (S.edit || S.perm) && document.getElementById("acc-modale")) { e.preventDefault(); S.edit = null; S.perm = null; dipingi(); } });
+  }
 
   const eNome = document.getElementById("acc-e-nome"), eUser = document.getElementById("acc-e-user");
   const ePw = document.getElementById("acc-e-pw");
@@ -963,12 +1015,12 @@ function aggancia() {
   const eGen = document.getElementById("acc-e-gen");
   if (eGen) eGen.onclick = () => { S.edit.password = generaPassword(); if (ePw) ePw.value = S.edit.password; };
   const eAnn = document.getElementById("acc-e-annulla");
-  if (eAnn) eAnn.onclick = () => { S.edit = null; dipingi(); };
+  if (eAnn) eAnn.onclick = () => { S.edit = null; S.perm = null; dipingi(); };
   const eSalva = document.getElementById("acc-e-salva");
   if (eSalva) eSalva.onclick = () => {
     const e = S.edit, io = S.dati.io || {};
     const u = (S.dati.utenti || []).find(x => x.username === e.username);
-    if (!u) { S.edit = null; return dipingi(); }
+    if (!u) { S.edit = null; S.perm = null; return dipingi(); }
     const nome = e.nome.trim(), nuovo = e.nuovo.trim().toLowerCase(), pass = e.password;
     const min = S.dati.min_password || 10;
     if (!nome || !nuovo) { S.msg = { ok: false, html: "Servono nome e utente." }; return dipingi(); }
@@ -982,7 +1034,7 @@ function aggancia() {
       corpo.password = pass;
     }
     if (Object.keys(corpo).length === 2) {
-      S.edit = null;
+      S.edit = null; S.perm = null;
       S.msg = { ok: true, html: "Niente da salvare: " + esc(u.nome) + " è rimasto com'era." };
       return dipingi();
     }
@@ -997,19 +1049,13 @@ function aggancia() {
         ? (se ? " Le tue sessioni sugli altri dispositivi sono chiuse." : " Le sue sessioni aperte sono chiuse: rientra con i dati nuovi.")
         : "")
       + (corpo.password ? (io.fonte === "env" ? " La password resta nella colonna Password." : " Comunicala di persona: qui non si rivedrà.") : "");
-    posta(corpo, esito).then(ok => { if (ok) { S.edit = null; dipingi(); } });
+    posta(corpo, esito).then(ok => { if (ok) { S.edit = null; S.perm = null; dipingi(); } });
   };
 
   /* D-148: la flag-list personale */
-  s.querySelectorAll("[data-acc-pp]").forEach(el => el.onclick = () => {
-    S.perm = S.perm === el.dataset.accPp ? null : el.dataset.accPp;
-    S.msg = null;
-    dipingi();
-    const c = document.getElementById("acc-pp-card");
-    if (c && c.scrollIntoView) c.scrollIntoView({ block: "nearest" });
-  });
+  s.querySelectorAll("[data-acc-pp]").forEach(el => el.onclick = () => apri(el.dataset.accPp, "acc-pp-card"));
   const ppChiudi = document.getElementById("acc-pp-chiudi");
-  if (ppChiudi) ppChiudi.onclick = () => { S.perm = null; dipingi(); };
+  if (ppChiudi) ppChiudi.onclick = chiudiFinestra;
   const utPerm = () => (S.dati.utenti || []).find(x => x.username === S.perm);
   const nomePerm = id => { const p = (S.dati.catalogo || []).find(x => x.id === id); return p ? p.nome : id; };
   s.querySelectorAll("[data-acc-pu]").forEach(el => el.onchange = () => {
