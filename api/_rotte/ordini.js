@@ -227,14 +227,21 @@ module.exports = async function ordini(req, res) {
   }
   if (req.method === "GET" || req.method === "HEAD") {
     let stato;
+    /* I TEMPI, visibili in DevTools > Network > /api/ordini > Timing > «Server Timing» (14/11: «la sezione Ordini e' lenta»): stato = le query degli ordini,
+       centri = l'elenco dei centri della persona. Nessun dato, solo millisecondi. */
+    const t0 = Date.now();
     try { stato = await leggiStato(p, tenant, ordP); }
     catch (e) {
       if (!manca(e)) { console.error("ordini GET:", e && e.message); return male(502, "database non raggiungibile"); }
       stato = { schema_ok: false, oggi: oggi(), locale: "", contatti: [], lista: [], ordini: [] };
     }
+    const t1 = Date.now();
+    const centri = await centriDi(p, tenant, acc.sess), t2 = Date.now();
+    res.setHeader("Server-Timing", "stato;dur=" + (t1 - t0) + ", centri;dur=" + (t2 - t1) + ", totale;dur=" + (t2 - t0));
+    if (t2 - t0 > 3000) console.warn("ordini GET lento: stato " + (t1 - t0) + " ms, centri " + (t2 - t1) + " ms, ordini " + (stato.ordini || []).length + ", lista " + (stato.lista || []).length);
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify(perCentri(stato, await centriDi(p, tenant, acc.sess))));
+    return res.end(JSON.stringify(perCentri(stato, centri)));
   }
 
   if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return male(415, "serve Content-Type: application/json");
