@@ -54,7 +54,7 @@ Object.defineProperty(w.HTMLElement.prototype, "clientWidth", { get: () => 1200,
   /* il menu e' cresciuto con le aree (D-111 e seguenti): si pretende che ogni scheda attesa ci sia e che non ne compaia una sconosciuta, invece di un
      numero che va ritoccato a ogni scheda nuova */
   const TAB_ATTESI = ["cockpit", "overview", "ce", "ricavi", "scontrini", "referenze", "fatture", "reparti", "ordini", "alert", "preventivi", "magazzino",
-    "foodcost", "confronto", "budget", "stress", "tracciabilita", "promemoria", "setup", "zmenu", "costiextra", "servizio"];
+    "foodcost", "confronto", "budget", "stress", "tracciabilita", "promemoria", "setup", "zmenu", "costiextra", "noteart", "servizio"];
   const TAB_TROVATI = tabs.map(b => b.dataset.t);
   for (const t of TAB_ATTESI) if (TAB_TROVATI.indexOf(t) < 0) fail("manca la scheda '" + t + "' nel menu");
   for (const t of TAB_TROVATI) if (TAB_ATTESI.indexOf(t) < 0) fail("scheda non prevista nel menu: '" + t + "' (aggiungila a TAB_ATTESI)");

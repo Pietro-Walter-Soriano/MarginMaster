@@ -1162,6 +1162,35 @@ CREATE TABLE IF NOT EXISTS costo_extra (
 );
 CREATE INDEX IF NOT EXISTS costo_extra_inizio_idx ON costo_extra (tenant_id, inizio);
 
+-- NOTE SUGLI ARTICOLI (D-246): dalla scheda di un articolo lo si SEGNALA (flag) e finisce nella pagina «Note articoli», dove si aggiungono commenti. Una riga =
+-- un articolo segnalato (una sola per nome, senza badare alle maiuscole); `stato` aperta | risolta (una nota risolta resta nell'archivio e si puo' riaprire).
+-- I commenti sono righe a parte, in ordine di tempo. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS nota_articolo (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id         bigserial   NOT NULL,
+  prodotto   text        NOT NULL,
+  fornitore  text,
+  unita      text,
+  stato      text        NOT NULL DEFAULT 'aperta' CHECK (stato IN ('aperta','risolta')),
+  chi        text,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  risolta_da text,
+  risolta_il timestamptz,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS nota_articolo_prodotto_uq ON nota_articolo (tenant_id, upper(prodotto));
+CREATE TABLE IF NOT EXISTS nota_articolo_commento (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id        bigserial   NOT NULL,
+  nota_id   bigint      NOT NULL,
+  testo     text        NOT NULL,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, nota_id) REFERENCES nota_articolo(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS nota_articolo_commento_nota_idx ON nota_articolo_commento (tenant_id, nota_id, id);
+
 -- ORDINI DI SERVIZIO (D-243): i menu delle feste contrattualizzate, letti dalla cucina. Una riga = una festa: data, occasione, cliente, quante persone da contratto e
 -- quante partecipano, il menu (jsonb: [{sez, nome, distinta, q}], `distinta` = id di una distinta del Food cost, `q` = quantita' a persona) e una nota.
 -- `prezzo_persona` e' il costo a persona del contratto: lo vede e lo scrive SOLO il livello 1 (lo impone api/_rotte/ordini_servizio.js). `spesa_ospiti`/`spesa_il` =
@@ -1263,7 +1292,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('ordine_servizio', ''), ('servizio_spesa', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('nota_articolo', ''), ('nota_articolo_commento', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);

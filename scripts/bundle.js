@@ -14,7 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const ORDINE = ["match.js", "costi_extra.js", "ordini_servizio.js", "app.js", "views1.js", "views3.js", "views_prezzi.js", "cockpit.js", "etichetta_niimbot.js", "views_tracciabilita.js", "views_accessi.js", "views_preventivi.js", "views_foodcost.js", "views_fatture.js", "views_scontrini.js", "views_zmenu.js","reparti_calc.js", "views_reparti.js", "views_ordini.js", "affidabilita.js", "views_fornitori.js", "views_setup.js", "views_costi.js", "views_servizio.js", "sync.js", "views2.js"];
+const ORDINE = ["match.js", "costi_extra.js", "ordini_servizio.js", "app.js", "views1.js", "views3.js", "views_prezzi.js", "cockpit.js", "etichetta_niimbot.js", "views_tracciabilita.js", "views_accessi.js", "views_preventivi.js", "views_foodcost.js", "views_fatture.js", "views_scontrini.js", "views_zmenu.js","reparti_calc.js", "views_reparti.js", "views_ordini.js", "affidabilita.js", "views_fornitori.js", "views_setup.js", "views_costi.js", "views_note.js", "views_servizio.js", "sync.js", "views2.js"];
 
 function appJs(root) {
   return ORDINE.map(f => fs.readFileSync(path.join(root, "src", f), "utf8")).join("\n");

@@ -46,6 +46,7 @@ const ROTTE = {
   locale:          () => require("./_rotte/locale.js"),
   "lotto-check":   () => require("./_rotte/lotto-check.js"),
   materie_prime:   () => require("./_rotte/materie_prime.js"),
+  note_articoli:   () => require("./_rotte/note_articoli.js"),
   ordini:          () => require("./_rotte/ordini.js"),
   ordini_servizio: () => require("./_rotte/ordini_servizio.js"),
   zmenu:           () => require("./_rotte/zmenu.js"),

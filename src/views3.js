@@ -2206,9 +2206,18 @@ function agganciaSposta(K, x, cl, apri) {
   const bAuto = q("[data-sp-auto]");
   if (bAuto) bAuto.onclick = function () { manda({ categoria: null }, "✓ tornato nella classificazione automatica"); };
 }
+/* Il flag «🚩 Segnala» della scheda articolo (D-246): segnalato = nota aperta o risolta; il commento si scrive in «Note articoli». */
+function notaBottone(x) {
+  const NA = window.MEDUZA_NOTE_ART, n = NA.ha(x), scr = M.puo("promemoria");
+  return "<button type='button' class='sa-btn" + (n ? " on" : "") + "' data-na-flag" + (scr || n ? "" : " disabled")
+    + " title='" + (n ? "Articolo segnalato: apri le note per commentare, o premi per togliere il flag" : scr ? "Segnala l’articolo e aggiungi commenti nelle Note articoli" : "Sola lettura per il tuo livello") + "'>"
+    + (n ? "🚩 Segnalato" + (n.commenti.length ? " (" + n.commenti.length + ")" : "") : "🚩 Segnala") + "</button>"
+    + (n ? "<button type='button' class='sa-btn' data-na-apri>↗ Note</button>" : "") + "<span class='p sm' data-na-msg></span>";
+}
 function schedaArticolo(x, K, fermo) {
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const RP = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? window.MEDUZA_REPARTI : null;
+  const NA = window.MEDUZA_NOTE_ART && window.MEDUZA_NOTE_ART.puo() ? window.MEDUZA_NOTE_ART : null;
   const forn = x.fornitori && x.fornitori.length ? x.fornitori.join(", ") : "n/d";
   const forn0 = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
   const um0   = x.unita || "";
@@ -2480,6 +2489,8 @@ function schedaArticolo(x, K, fermo) {
     + (PV ? "<button type='button' class='sa-btn" + (PV.ha(x) ? " on" : "") + "' data-prev-add>"
       + (PV.ha(x) ? "✓ Nella lista dei preventivi" : "+ Preventivo") + "</button>"
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
+    /* «🚩 Segnala» (D-246): l'articolo va fra le Note articoli, dove si aggiungono i commenti */
+    + (NA ? notaBottone(x) : "")
     + spBtn
     + (PUO_BASE && window.CESTINO_OK !== false && x.descForn
       ? "<button type='button' class='sa-btn' data-cest-apri title='Metti il prodotto nel cestino: esce da Articoli, prezzi e alert. Per 30 giorni si ripristina'>🗑 Cestina</button>" : "")
@@ -2717,6 +2728,21 @@ function schedaArticolo(x, K, fermo) {
     });
     ricalcola();
   });
+
+  /* «🚩 Segnala»: un clic segnala l'articolo, un altro toglie il flag (con i suoi commenti: chiede conferma se ce ne sono) */
+  const btnNa = K.inner.querySelector("[data-na-flag]"), btnNaApri = K.inner.querySelector("[data-na-apri]");
+  if (window.MEDUZA_NOTE_ART && window.MEDUZA_NOTE_ART.puo()) {
+    const NA = window.MEDUZA_NOTE_ART, msg = K.inner.querySelector("[data-na-msg]");
+    if (!NA._caricate) { NA._caricate = true; NA.carica().then(() => { if (_aperta === aperta && K.inner.contains(btnNa)) schedaArticolo(x, K, true); }); }
+    if (btnNa) btnNa.onclick = function () {
+      const n = NA.ha(x);
+      if (n && n.commenti.length && !confirm("Togliere il flag cancella la nota e i suoi " + n.commenti.length + " commenti. Continuare?")) return;
+      btnNa.disabled = true;
+      (n ? NA.togli(x) : NA.segnala(x)).then(function () { if (_aperta === aperta) schedaArticolo(x, K, true); })
+        .catch(function (e) { btnNa.disabled = false; if (msg) msg.textContent = "non salvato: " + (e && e.message ? e.message : "errore"); });
+    };
+    if (btnNaApri) btnNaApri.onclick = function () { chiudiModale(); if (window.MEDUZA_NAV) window.MEDUZA_NAV("noteart"); };
+  }
 
   /* «+ Preventivo»: un clic la mette nella lista, un altro la toglie; «Apri Preventivi» porta alla scheda */
   const btnPrev = K.inner.querySelector("[data-prev-add]"), btnPrevApri = K.inner.querySelector("[data-prev-apri]");
