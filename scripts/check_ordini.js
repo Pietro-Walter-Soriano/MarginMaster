@@ -1329,7 +1329,9 @@ async function provaArrivoEArchivio() {
   const prod = () => $$(".or-pr");
   ok(prod().length === 2 && /POMODORO PELATO/.test(txt(prod()[0])) && /15 CT ordinati/.test(txt(prod()[0])) && /OLIO/.test(txt(prod()[1])), "ordinato: pelato 15 (10 + 5 dei due centri) e olio 8");
   ok(prod().every(r => r.classList.contains("s-n")), "prima di controllare niente e' colorato (ne' verde ne' rosso: non si sa ancora)");
-  ok($("[data-or-a='arr-conferma']").disabled, "senza nessuna scelta «Conferma verifica» e' spento");
+  ok(!$("[data-or-a='arr-conferma']") && !/Conferma verifica/.test(txt($("#or-body"))), "non esiste piu' «Conferma verifica»: ogni scelta si registra da sola");
+  ok(!!$("[data-or-a='arr-tutti']") && /Tutto arrivato/.test(txt($("[data-or-a='arr-tutti']"))), "con due prodotti da ricevere c'e' «Tutto arrivato»");
+  ok(prod().every(r => r.querySelectorAll(".or-sg").length === 2 && !r.querySelector(".or-sg.r")), "...e ogni prodotto ha solo «Arrivato» e «Parziale» (niente «Non arrivato»)");
   /* LE «i» CHE SPIEGANO LE REGOLE (03/11): budget (con la proposta dalle vendite) e cosa succede a ordine concluso */
   {
     const ib = k => $("[data-or-a='info'][data-k='" + k + "']");
@@ -1343,20 +1345,15 @@ async function provaArrivoEArchivio() {
     ib("arr").click(); await attendi(30);
     ok(!$(".or-info") && ib("arr").getAttribute("aria-expanded") === "false", "un secondo clic la richiude");
   }
-  /* il pelato arriva tutto */
+  /* il pelato arriva tutto: un clic su «Arrivato» e si registra subito */
   const set = (i, st) => { prod()[i].querySelector("[data-s='" + st + "']").click(); };
-  set(0, "tutto"); await attendi(30);
-  ok(prod()[0].classList.contains("s-g") && prod()[0].querySelector(".or-sg.g.on"), "«Arrivato» sul pelato: la riga diventa VERDE");
-  ok($("[data-or-a='arr-conferma']").disabled && /1 di 2 prodotti controllati/.test(txt($(".or-conf-n"))), "...ma la verifica non e' finita (1 di 2): «Conferma verifica» resta spento");
-  set(1, "zero"); await attendi(30);
-  ok(prod()[1].classList.contains("s-r"), "«Non arrivato» sull'olio: la riga diventa ROSSA");
-  ok(!$("[data-or-a='arr-conferma']").disabled, "...controllati tutti e due: «Conferma verifica» si accende");
   const prima = posts.length;
-  $("[data-or-a='arr-conferma']").click(); await attendi(120);
+  set(0, "tutto"); await attendi(120);
   const cons = posts.slice(prima).filter(p => p.azione === "consegna");
-  ok(cons.length === 1 && cons[0].ordine === 7 && cons[0].righe.length === 2 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5" && cons[0].data === fineG, "la conferma manda UNA consegna di oggi: 10 alla pizzeria e 5 alla cucina (il rosso non registra niente)");
-  ok(/ancora merce da ricevere/.test(txt($(".ft-msg"))) && /1 su 2 prodotti arrivati/.test(txt($(".or-card"))), "l'ordine ha ancora l'olio da ricevere: resta in «In consegna» (1 su 2 arrivati)");
-  ok(prod()[0].classList.contains("s-g") && /✓ Arrivato/.test(txt(prod()[0])) && prod()[1].classList.contains("s-r"), "...il pelato e' ✓ verde, l'olio e' ROSSO (controllato e non arrivato)");
+  ok(cons.length === 1 && cons[0].ordine === 7 && cons[0].righe.length === 2 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5" && cons[0].data === fineG, "«Arrivato» sul pelato registra SUBITO una consegna di oggi: 10 alla pizzeria e 5 alla cucina");
+  ok(/ancora merce da ricevere/.test(txt($(".ft-msg"))) && /1 su 2 prodotti arrivati/.test(txt($(".or-card"))), "l'ordine ha ancora l'olio da ricevere: resta in «In transito» (1 su 2 arrivati)");
+  ok(prod()[0].classList.contains("s-g") && /✓ Arrivato/.test(txt(prod()[0])) && prod()[1].classList.contains("s-r"), "...il pelato e' ✓ verde, l'olio (ancora non arrivato) e' ROSSO");
+  ok(!$("[data-or-a='arr-tutti']"), "...resta un solo prodotto da ricevere: «Tutto arrivato» non compare piu'");
   ok(/Consegna incompleta/.test(txt($(".or-anom"))) && /non arrivato/.test(txt($(".or-anom"))), "...e compare l'avviso «Consegna incompleta»");
   ok(/Arrivati in parte/.test(txt($(".or-sez>h3"))), "...sotto la sezione «Arrivati in parte — restano qui finché non arriva il resto» (D-250: i parziali restano in «In transito»)");
   /* 14/11: le schede in consegna stavano dentro un <section>, e il CSS della pagina nasconde ogni <section> che non sia la scheda attiva (`section{display:none}`):
@@ -1368,18 +1365,22 @@ async function provaArrivoEArchivio() {
   ok(/OLIO — ordinati 8 LT, arrivati 0, mancano 8/.test(tAn) && /4\/2026/.test(tAn) && !/POMODORO/.test(tAn), "...e il messaggio dice cosa manca (olio 8 su 8) e non cita il pelato arrivato: " + tAn.split("\n").slice(0, 4).join(" | "));
   /* arrivo in parte: 3 litri d'olio su 8 */
   set(1, "parte"); await attendi(30);
-  ok(prod()[1].classList.contains("s-y") && !!$("[data-or-arrq]"), "«Parziale» sull'olio: la riga diventa GIALLA e chiede quanti ne sono arrivati");
-  ok($("[data-or-a='arr-conferma']").disabled, "...finche' non si scrive la quantita' «Conferma verifica» e' spento");
+  ok(prod()[1].classList.contains("s-y") && !!$("[data-or-arrq]") && !!$("[data-or-a='arr-parte']"), "«Parziale» sull'olio: la riga diventa GIALLA e chiede quanti ne sono arrivati, con «Registra»");
+  const p0 = posts.length;
+  $("[data-or-a='arr-parte']").click(); await attendi(40);
+  ok(posts.length === p0 && /Scrivi quanti/.test(txt($(".ft-msg"))), "...senza quantita' «Registra» non manda niente e lo dice");
+  set(1, "parte"); await attendi(30);
+  if (!$("[data-or-arrq]")) set(1, "parte");
+  await attendi(30);
   const q = $("[data-or-arrq]"); q.value = "3"; q.dispatchEvent(new w.Event("input", { bubbles: true })); await attendi(20);
-  ok(!$("[data-or-a='arr-conferma']").disabled && !!$("[data-or-arrq]") && $("[data-or-arrq]").value === "3", "...scritto 3 si accende senza ridisegnare la pagina (il campo resta com'e')");
+  ok(!!$("[data-or-arrq]") && $("[data-or-arrq]").value === "3", "...scritto 3 il campo resta com'e' (la pagina non si ridisegna)");
   const p2 = posts.length;
-  $("[data-or-a='arr-conferma']").click(); await attendi(120);
+  $("[data-or-a='arr-parte']").click(); await attendi(120);
   const c2 = posts.slice(p2).filter(p => p.azione === "consegna");
-  ok(c2.length === 1 && c2[0].righe.length === 1 && c2[0].righe[0].quantita === 3, "arrivati 3 litri su 8: si registrano 3");
+  ok(c2.length === 1 && c2[0].righe.length === 1 && c2[0].righe[0].quantita === 3, "«Registra»: arrivati 3 litri su 8, si registrano 3");
   ok(prod()[1].classList.contains("s-y") && /mancano 5/.test(txt(prod()[1])) && /Consegna incompleta/.test(txt($(".or-anom"))), "...l'olio resta GIALLO con «mancano 5» e l'avviso resta");
-  /* il resto: tutto, e l'ordine esce */
-  set(1, "tutto"); await attendi(30);
-  $("[data-or-a='arr-conferma']").click(); await attendi(150);
+  /* il resto: «Arrivato» e l'ordine esce */
+  set(1, "tutto"); await attendi(150);
   ok(!$(".or-card") && /Niente in transito/.test(txt($("#or-body"))), "arrivato tutto: l'ordine ESCE da «In transito», che torna vuota");
   ok(/in archivio/.test(txt($(".ft-msg"))), "...e il messaggio dice che e' in archivio");
   ok(!$$(".or-ord").length, "...e non c'e' piu' nessun ordine aperto fra le schede");
@@ -1457,10 +1458,9 @@ async function provaViste() {
   ok(/ROSSI SRL/.test(txt($("#or-body"))) && /BIANCHI SRL/.test(txt($("#or-body"))), "...ora Rossi e Bianchi sono tutti e due in transito");
 
   /* --- «Tutto arrivato» + conferma, e l'arrivo che va nel centro --- */
-  $("[data-or-ord='2'] [data-or-a='arr-tutti']").click(); await attendi(30);
-  $("[data-or-a='arr-conferma'][data-id='2']").click(); await attendi(150);
+  $("[data-or-ord='2'] .or-sg.g").click(); await attendi(150);
   const cons = posts.filter(p => p.azione === "consegna" && p.ordine === 2);
-  ok(cons.length === 1 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5", "«Tutto arrivato» + conferma: una consegna di oggi, 10 alla pizzeria e 5 alla cucina");
+  ok(cons.length === 1 && cons[0].righe.map(r => r.quantita).sort().join() === "10,5", "«Arrivato» (un solo prodotto, niente «Tutto arrivato»): una consegna di oggi, 10 alla pizzeria e 5 alla cucina");
   ok(!/BIANCHI SRL/.test(txt($("#or-body"))) && /ROSSI SRL/.test(txt($("#or-body"))), "...Bianchi, completo, esce da «In transito»");
 
   /* --- DENTRO IL CENTRO: la merce arrivata --- */
@@ -1493,8 +1493,7 @@ async function provaViste() {
   /* una volta arrivato tutto, il centro torna normale */
   D.querySelector("#nav button[data-t='ordini']").click(); await attendi(60);
   tab("transito").click(); await attendi(30);
-  $("[data-or-ord='1'] [data-or-a='arr-tutti']").click(); await attendi(30);
-  $("[data-or-a='arr-conferma'][data-id='1']").click(); await attendi(150);
+  $("[data-or-ord='1'] .or-sg.g").click(); await attendi(150);
   D.querySelector("#nav button[data-t='reparti']").click(); await attendi(80);
   ok(!cP().querySelector(".rp-ordv") && !cP().classList.contains("rp-inv"), "arrivata tutta la merce, il riquadro della Pizzeria torna normale (l'ordine e' in «Merce arrivata»)");
   D.querySelector("#nav button[data-t='ordini']").click(); await attendi(60);
