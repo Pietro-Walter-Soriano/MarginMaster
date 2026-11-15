@@ -338,7 +338,7 @@ function corpo() {
     + (vista === "consegna" ? consegnePaginaHtml(d) + scostamentiHtml()
       : vista === "transito" ? transitoHtml(d)
       : vista === "archivio" ? archivioHtml(d)
-      : (puoOrdinare() ? fasciaBudgetHtml(d) + quadrantiOrdiniHtml(d) + preparazioneHtml(d) + budgetHtml(d) + contattiHtml(d) : listaSolaLetturaHtml(d)));
+      : (puoOrdinare() ? fasciaBudgetHtml(d) + quadrantiOrdiniHtml(d) + preparazioneHtml(d) + (S.ui.aperti.has("budget") || S.ui.budget ? budgetHtml(d) : "") + (S.ui.aperti.has("contatti") || S.ui.contatto ? contattiHtml(d) : "") : listaSolaLetturaHtml(d)));
 }
 
 /* ---- LE TRE VISTE (Walter, 12/11: «migliorare la sezione ordini inviati e consegna»; prima, 07/11: «dividere ordini da consegne perche' cosi' e' un manicomio»).
@@ -844,9 +844,9 @@ function preparazioneHtml(d) {
   const ap = ordiniDaInviare(d);
   const nProd = daFare.reduce((t, x) => t + RC.sommaPerProdotto(x.righe).length, 0) + ap.reduce((t, o) => t + riepilogoOrdine(o).prodotti.length, 0);
   const tutti = daFare.length + ap.length;
-  let h = "<div class='or-prepH'><div class='or-prepT'><h3>Preparazione ordini</h3>" + (tutti ? "<span class='or-vn b'>" + tutti + (tutti === 1 ? " fornitore" : " fornitori") + " · " + nProd + (nProd === 1 ? " prodotto" : " prodotti") + "</span>" : "") + "</div>"
-    + (tutti > 1 ? "<button type='button' class='btn ok' data-or-a='invia-tutti-ordini'" + (S.ui.occupato ? " disabled" : "") + ">Invia tutti gli ordini (" + tutti + ")</button>" : "") + "</div>";
-  if (!tutti) return h + "<div class='or-vuoto'><b>Niente in preparazione.</b><div class='fl'>Premi «Invia →» su un prodotto, o «Invia tutto» su un centro: qui compare l’ordine per ogni fornitore.</div></div>";
+  let h = "<details class='or-prep' data-or-k='prep'" + (S.ui.aperti.has("prep") ? " open" : "") + "><summary class='or-prepH'><div class='or-prepT'><h3>Preparazione ordini</h3>" + (tutti ? "<span class='or-vn b'>" + tutti + (tutti === 1 ? " fornitore" : " fornitori") + " · " + nProd + (nProd === 1 ? " prodotto" : " prodotti") + "</span>" : "") + "</div></summary>"
+    + (tutti > 1 ? "<div class='or-prepB'>" + "<button type='button' class='btn ok' data-or-a='invia-tutti-ordini'" + (S.ui.occupato ? " disabled" : "") + ">Invia tutti gli ordini (" + tutti + ")</button></div>" : "");
+  if (!tutti) return h + "<div class='or-vuoto'><b>Niente in preparazione.</b><div class='fl'>Premi «Invia →» su un prodotto, o «Invia tutto» su un centro: qui compare l’ordine per ogni fornitore.</div></div></details>";
   h += daFare.map(x => {
     const tot = RC.sommaPerProdotto(x.righe), c = d.contatti.get(chiaveForn(x.f));
     const an = anteprimaDi(d, x.righe), sfora = !!(an && an.sforo.length), modo = modoDi(d, x.f), kf = chiaveForn(x.f);
@@ -865,7 +865,7 @@ function preparazioneHtml(d) {
       + "<button type='button' class='btn out' data-or-a='riporta' data-f='" + escA(x.f) + "' title='Rimetti questi prodotti nella lista dei centri'>↺ Rimetti in lista</button></div></div>";
   }).join("");
   h += ap.map(o => ordineHtml(d, o)).join("");
-  return h;
+  return h + "</details>";
 }
 /* la modalita' d'invio di un fornitore: tre pulsanti; senza numero WhatsApp quel pulsante e' spento e dice perche' */
 function modoSeg(f, modo, c) {

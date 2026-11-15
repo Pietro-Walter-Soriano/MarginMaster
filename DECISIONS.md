@@ -4054,3 +4054,7 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 - **Decisione.** Tolti il sottotitolo di Accessi, il riquadro «Da sapere» e il pulsante «Clicca per cambiare locali e centri» (c'è «Modifica»). «Nuovo utente» diventa il pulsante verde «+ Utente» che apre il modulo sopra la pagina (come la scheda prodotto). «Cosa vede ogni livello» e «Categorie visibili per livello» sono tendine chiuse (stato ricordato tra i ridisegni).
 - **Perché.** Meno rumore; il modulo di creazione serve di rado. Nessuno schema toccato.
 - **Prova.** check_accessi 228, check_accessi_centri 33, check_categorie 43. Deploy READY.
+
+## D-253 — Ordini: via «Budget degli ordini» e «WhatsApp ed e-mail dei fornitori» dalla pagina; «Preparazione ordini» parte chiusa (15/11/2026)
+- **Decisione.** Le due sezioni non compaiono più in fondo a Ordini; si aprono solo da chi le richiama («Aggiungi l'e-mail/il numero», «Imposta/Modifica» budget, fascia budget). «Preparazione ordini» è una tendina chiusa di default (l'intestazione mostra comunque fornitori e prodotti). Nessuno schema toccato.
+- **Perché.** Pagina più leggera: i quattro quadranti sono la visuale principale.
