@@ -844,25 +844,32 @@ function preparazioneHtml(d) {
   const ap = ordiniDaInviare(d);
   const nProd = daFare.reduce((t, x) => t + RC.sommaPerProdotto(x.righe).length, 0) + ap.reduce((t, o) => t + riepilogoOrdine(o).prodotti.length, 0);
   const tutti = daFare.length + ap.length;
-  let h = "<details class='or-prep' data-or-k='prep'" + (S.ui.aperti.has("prep") ? " open" : "") + "><summary class='or-prepH'><div class='or-prepT'><h3>Preparazione ordini</h3>" + (tutti ? "<span class='or-vn b'>" + tutti + (tutti === 1 ? " fornitore" : " fornitori") + " · " + nProd + (nProd === 1 ? " prodotto" : " prodotti") + "</span>" : "") + "</div></summary>"
-    + (tutti > 1 ? "<div class='or-prepB'>" + "<button type='button' class='btn ok' data-or-a='invia-tutti-ordini'" + (S.ui.occupato ? " disabled" : "") + ">Invia tutti gli ordini (" + tutti + ")</button></div>" : "");
+  const valoreTot = daFare.reduce((t, x) => { const an = anteprimaDi(d, x.righe); return t + (an && an.valore > 0 ? an.valore : 0); }, 0);
+  let h = "<details class='or-prep' data-or-k='prep'" + (S.ui.aperti.has("prep") ? " open" : "") + "><summary class='or-prepH'><span class='or-prepT'><span class='or-prepC' aria-hidden='true'></span><h3>Preparazione ordini</h3>"
+    + (tutti ? "<span class='or-vn b'>" + tutti + (tutti === 1 ? " fornitore" : " fornitori") + " · " + nProd + (nProd === 1 ? " prodotto" : " prodotti") + "</span>" : "") + "</span>"
+    + (valoreTot > 0 ? "<span class='or-prepV'>circa <b>" + M.eur(valoreTot, 2) + "</b></span>" : "") + "</summary>"
+    + (tutti > 1 ? "<div class='or-prepB'><span class='fl'>Hai " + tutti + " ordini pronti: mandali uno per uno, o tutti insieme.</span><button type='button' class='btn ok' data-or-a='invia-tutti-ordini'" + (S.ui.occupato ? " disabled" : "") + ">Invia tutti gli ordini (" + tutti + ") →</button></div>" : "");
   if (!tutti) return h + "<div class='or-vuoto'><b>Niente in preparazione.</b><div class='fl'>Premi «Invia →» su un prodotto, o «Invia tutto» su un centro: qui compare l’ordine per ogni fornitore.</div></div></details>";
   h += daFare.map(x => {
     const tot = RC.sommaPerProdotto(x.righe), c = d.contatti.get(chiaveForn(x.f));
     const an = anteprimaDi(d, x.righe), sfora = !!(an && an.sforo.length), modo = modoDi(d, x.f), kf = chiaveForn(x.f);
     const aperto = S.ui.aperti.has("msg:" + kf);
     const testo = RC.messaggioOrdine({ fornitore: x.f, locale: d.locale, righe: tot });
-    return "<div class='card or-fo' data-or-forn='" + escA(kf) + "'><div class='or-fo-h'><div><b class='or-fo-n'>" + esc(x.f) + "</b> <span class='fl'>" + tot.length + (tot.length === 1 ? " prodotto" : " prodotti") + "</span>"
-      + (c && (c.wa || c.email) ? "" : " <span class='or-chip y'>senza WhatsApp né e-mail</span>")
-      + (an && an.valore > 0 ? "<div class='or-an'>Vale circa <b>" + M.eur(an.valore, 2) + "</b>" + (an.senza_prezzo ? " <span class='fl'>(" + an.senza_prezzo + (an.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + ")</span>" : "")
-        + (sfora ? " · <span class='dn'>⚠ " + esc(an.sforo.map(z => z.nome + (z.prodotto ? " · " + z.prodotto : "") + " oltre di " + (z.um === "EUR" ? M.eur(z.oltre, 2) : M.num(z.oltre, 2) + " " + String(z.um).toLowerCase())).join("; ")) + "</span>" : "") + "</div>" : "") + "</div></div>"
-      + "<div class='or-fo-r'>" + tot.map(t => "<div class='or-fo-p'><span>" + esc(t.descrizione) + "</span><span class='num'>" + itn(t.quantita) + " " + esc(t.unita || "") + "</span><span class='or-cd'>"
+    const senzaC = !(c && (c.wa || c.email));
+    const stato = sfora ? " fo-r" : senzaC ? " fo-y" : "";
+    const sforoTxt = sfora ? an.sforo.map(z => z.nome + (z.prodotto ? " · " + z.prodotto : "") + " oltre di " + (z.um === "EUR" ? M.eur(z.oltre, 2) : M.num(z.oltre, 2) + " " + String(z.um).toLowerCase())).join("; ") : "";
+    return "<div class='card or-fo" + stato + "' data-or-forn='" + escA(kf) + "'><div class='or-fo-h'><div class='or-fo-t'><b class='or-fo-n'>" + esc(x.f) + "</b> <span class='fl'>" + tot.length + (tot.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
+      + (an && an.valore > 0 ? "<div class='or-an'>Vale circa <b>" + M.eur(an.valore, 2) + "</b>" + (an.senza_prezzo ? "<span class='fl'>" + an.senza_prezzo + (an.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + "</span>" : "") + "</div>" : "") + "</div>"
+      + (sfora ? "<div class='or-ban r' role='alert'>⚠ <span>Supera il budget: " + esc(sforoTxt) + "</span></div>" : "")
+      + (senzaC ? "<div class='or-ban y'>Mancano WhatsApp ed e-mail di questo fornitore: aggiungili per poter inviare.</div>" : "")
+      + "<div class='or-fo-r'>" + tot.map(t => "<div class='or-fo-p'><span class='or-fo-d'>" + esc(t.descrizione) + "</span><span class='or-fo-q'>" + itn(t.quantita) + " " + esc(t.unita || "") + "</span><span class='or-cd'>"
         + x.righe.filter(l => l.descrizione === t.descrizione && (l.unita || "") === (t.unita || "")).map(l => dotRep(rep(l.reparto))).join("") + "</span></div>").join("") + "</div>"
-      + "<details class='or-fo-m' data-or-k='msg:" + escA(kf) + "'" + (aperto ? " open" : "") + "><summary>Messaggio al fornitore <span class='fl'>· si apre per leggerlo o modificarlo</span></summary>"
+      + "<details class='or-fo-m' data-or-k='msg:" + escA(kf) + "'" + (aperto ? " open" : "") + "><summary>Messaggio al fornitore <span class='fl'>· tocca per leggerlo</span></summary>"
       + "<textarea readonly rows='" + Math.min(10, testo.split("\n").length + 1) + "' aria-label='Messaggio a " + escA(x.f) + "'>" + esc(testo) + "</textarea><div class='sm fl'>Si scrive da sé dai prodotti; dopo «Invia» resta modificabile nell’ordine.</div></details>"
-      + "<div class='or-fo-a'>" + modoSeg(x.f, modo, c) + "<button type='button' class='btn pri or-fo-go' data-or-a='ordine-crea' data-f='" + escA(x.f) + "' data-solo='1'" + (S.ui.occupato ? " disabled" : "")
+      + "<div class='or-fo-a'><div class='or-fo-via'><span class='or-fo-l'>Invia con</span>" + modoSeg(x.f, modo, c) + "</div>"
+      + "<button type='button' class='btn " + (sfora ? "pri" : "ok") + " or-fo-go' data-or-a='ordine-crea' data-f='" + escA(x.f) + "' data-solo='1'" + (S.ui.occupato ? " disabled" : "")
       + (sfora ? " title='Supera il budget: " + (livello1() ? "puoi forzarlo dopo una conferma" : "solo il livello 1 può forzarlo") + "'" : "") + ">" + (sfora ? (livello1() ? "Invia (oltre il budget)…" : "Oltre il budget") : "Invia questo ordine →") + "</button>"
-      + "<button type='button' class='btn out' data-or-a='riporta' data-f='" + escA(x.f) + "' title='Rimetti questi prodotti nella lista dei centri'>↺ Rimetti in lista</button></div></div>";
+      + "<button type='button' class='btn or-fo-rm' data-or-a='riporta' data-f='" + escA(x.f) + "' title='Rimetti questi prodotti nella lista dei centri'>↺ Rimetti in lista</button></div></div>";
   }).join("");
   h += ap.map(o => ordineHtml(d, o)).join("");
   return h + "</details>";

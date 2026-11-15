@@ -4062,3 +4062,8 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 ## D-254 — Ordini: «+ Aggiungi prodotto» verde su ogni centro, niente modulo fisso; «Preparazione ordini» con freccia (15/11/2026)
 - **Decisione.** Tolto il riquadro «Aggiungi un prodotto alla lista / cerca tra…». Su ogni centro resta il solo pulsante verde «+ Aggiungi prodotto»: al clic compare il modulo (centro già scelto, ricerca, quantità, suggerimenti) con una ✕ per chiuderlo. «Preparazione ordini» mostra la freccia ▸/▾ che indica l'espansione. Nessuno schema toccato.
 - **Prova.** check_ordini 478/478.
+
+## D-255 — «Preparazione ordini» ridisegnata (15/11/2026)
+- **Decisione.** Intestazione a barra con cerchietto ▸/▾, conteggio e **valore totale** («circa X €»). Sotto, una fascia verde con «Invia tutti gli ordini (N) →» solo se ci sono più ordini. Ogni fornitore è una scheda con **barra colorata a sinistra** (blu normale, **giallo** senza WhatsApp/e-mail, **rosso** se sfora il budget), valore in alto a destra, avvisi in riquadri (budget rosso, contatti giallo), prodotti con quantità in pillola e pallini dei centri, messaggio chiuso, e **in fondo una barra d'azione**: «Invia con» + WhatsApp/E-mail/Copia testo a sinistra, «Invia questo ordine →» **verde** a destra (blu «Invia oltre il budget…» se sfora), «↺ Rimetti in lista» discreto. Sul telefono tutto in colonna, pulsanti a tutta larghezza.
+- **Perché.** Il pulsante principale era in mezzo ad altri tre di pari peso; ora c'è una sola azione evidente per scheda e i problemi si vedono dal colore. Nessuno schema toccato.
+- **Prova.** check_ordini 478/478; verifica a schermo con Chrome (PC).
