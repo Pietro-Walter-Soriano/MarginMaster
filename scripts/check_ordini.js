@@ -1076,6 +1076,8 @@ async function provaBudget() {
   D.querySelector("#nav button[data-t='ordini']").click();
   await attendi(50);
   await w.MEDUZA_ORDINI.carica(true); await attendi(40);
+  ok(!$("[data-or-k='budget']") && !$("[data-or-k='contatti']"), "Budget e rubrica dei fornitori non sono in pagina finche' non li si chiama");
+  { const bv = $("[data-or-a='budget-vai']"); if (bv) { bv.click(); await attendi(40); } }
   const bud = $("[data-or-k='budget']");
   ok(!!bud && /Budget degli ordini/.test(txt(bud)), "la pagina ha il riquadro «Budget degli ordini»");
   bud.open = true; bud.dispatchEvent(new w.Event("toggle")); await attendi(20);
@@ -1166,6 +1168,8 @@ async function provaDoppioEPermessi() {
   await w.MEDUZA_ORDINI.carica(true); await attendi(40);
   const O_ = w.MEDUZA_ORDINI._stato;
   /* un prodotto e una quantita' */
+  ok(!$("#or-cerca") && !!$("[data-or-a='aggiungi-in']") && /Aggiungi prodotto/.test(txt($("[data-or-a='aggiungi-in']"))), "il modulo non e' in pagina: su ogni centro c'e' solo «+ Aggiungi prodotto»");
+  $("[data-or-a='aggiungi-in']").click(); await attendi(40);
   const cerca = $("#or-cerca"); cerca.value = "menta"; cerca.dispatchEvent(new w.Event("input", { bubbles: true })); await attendi(200);
   $("[data-or-a='scegli']").click(); await attendi(30);
   $("#or-aq").value = "5"; $("#or-aq").dispatchEvent(new w.Event("input", { bubbles: true }));
@@ -1233,19 +1237,19 @@ async function provaUnSoloPermesso() {
   /* solo ordini */
   let P2 = await apri({ ordini_crea: true });
   ok(/creare gli ordini/.test(P2.txt(P2.$(".or-ruolo"))), "chi ha solo «Ordini» legge cosa puo' fare");
-  ok(!!P2.$("#or-cerca") && !!P2.$("[data-or-a='invia']") && !!P2.$("[data-or-a='invia-tutto']"), "...compila la lista e ha «Invia →» e «Invia tutto» (in «Ordini»)");
+  ok(!!P2.$("[data-or-a='aggiungi-in']") && !!P2.$("[data-or-a='invia']") && !!P2.$("[data-or-a='invia-tutto']"), "...compila la lista e ha «Invia →» e «Invia tutto» (in «Ordini»)");
   P2.$("[data-or-a='vista'][data-v='transito']").click(); await attendi(30);
   ok(!P2.$("[data-or-a='cons-apri']") && !P2.$("[data-or-a='arr-set']") && !!P2.$(".or-pr"), "...ma non registra la consegna: in transito vede i prodotti ma niente scelte ne' «Registra la consegna»");
   ok(/12,50|12,5/.test(P2.txt(P2.$(".or-val"))), "...e vede il valore dell'ordine (10 × 1,25 € = 12,50 €): " + P2.txt(P2.$(".or-val")));
   ok(!P2.errori.length, "...senza errori JavaScript (" + P2.errori.slice(0, 2).join(" | ") + ")");
   /* tutti e due: nessuna riga di avviso */
   let P3 = await apri({ ordini_crea: true, ordini_consegna: true });
-  ok(!P3.$(".or-ruolo") && !!P3.$("#or-cerca"), "con entrambi non c'e' nessuna restrizione ne' avviso");
+  ok(!P3.$(".or-ruolo") && !!P3.$("[data-or-a='aggiungi-in']"), "con entrambi non c'e' nessuna restrizione ne' avviso");
   P3.$("[data-or-a='vista'][data-v='transito']").click(); await attendi(30);
   ok(!!P3.$("[data-or-a='cons-apri']") && !!P3.$("[data-or-a='arr-set']"), "...e in transito verifica l'arrivo e registra la consegna");
   /* tutto («reparti») */
   let P4 = await apri({ reparti: true });
-  ok(!P4.$(".or-ruolo") && !!P4.$("#or-cerca"), "chi ha «Centri di costo e ordini — tutto» ha la pagina completa");
+  ok(!P4.$(".or-ruolo") && !!P4.$("[data-or-a='aggiungi-in']"), "chi ha «Centri di costo e ordini — tutto» ha la pagina completa");
   P4.$("[data-or-a='vista'][data-v='transito']").click(); await attendi(30);
   ok(!!P4.$("[data-or-a='cons-apri']") && !!P4.$("[data-or-a='arr-set']"), "...anche in transito: verifica e consegna");
 }
@@ -1511,6 +1515,7 @@ async function provaViste() {
   const uguale = await OR.sincronizza(false); await attendi(30);
   ok(uguale === false && SRV.volte === g1 + 1, "...se non e' cambiato niente rilegge ma NON ridisegna (nessun lampeggio)");
   /* mentre scrivi in un campo la pagina non ti si ridisegna sotto le dita */
+  $("[data-or-a='aggiungi-in']").click(); await attendi(40);
   SRV.lista.push({ id: 10, reparto: 2, descrizione: "SALE GROSSO", fornitore: "MULINO SRL", unita: "KG", quantita: 1, nota: "" });
   const campo = $("#or-cerca"); campo.focus();
   const g2 = SRV.volte; OR._stato.srv.quando = Date.now() - 60000;
@@ -1687,7 +1692,7 @@ async function provaEmailERitardo() {
   const mail = aperti.find(u => /^mailto:/.test(u));
   ok(!!mail && /^mailto:info@molino\.it\?subject=/.test(mail) && /body=/.test(mail), "«Invia questo ordine» in modalita' e-mail apre la posta COL DESTINATARIO: " + (mail || "").slice(0, 60));
   /* --- il modulo dei contatti: WhatsApp ed e-mail --- */
-  D.querySelector("[data-or-k='contatti']").open = true;
+  if (!D.querySelector("[data-or-k='contatti']")) { $("[data-or-a='numeri']").click(); await attendi(40); }
   const ap = $("[data-or-a='contatto-apri'][data-f='ITTICA SRL']") || $$("[data-or-a='contatto-apri']").find(b => b.dataset.f === "ITTICA SRL");
   ap.click(); await attendi(30);
   ok(!!$("#or-ct-wa") && !!$("#or-ct-em") && $("#or-ct-em").type === "email", "il modulo ha due campi: WhatsApp ed e-mail");

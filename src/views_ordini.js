@@ -614,11 +614,11 @@ function quadrantiOrdiniHtml(d) {
   const scelto = U.agg.k ? prodotti().find(x => x.k === U.agg.k) || null : null;
   const cerca = U.cerca.trim() ? perDescrizione(U.cerca).slice(0, 8) : [];
   const senzaNumero = [...new Set(d.lista.concat(d.ordini).map(x => x.fornitore))].filter(f => { const c = d.contatti.get(chiaveForn(f)); return !(c && (c.wa || c.email)); });
-  const aperto = U.aperti.has("aggiungi") || !!scelto || !!U.cerca.trim();
+  const aperto = U.aperti.has("aggiungi");
   return (senzaNumero.length ? "<div class='or-avviso' role='note'><span><b>" + senzaNumero.length + (senzaNumero.length === 1 ? " fornitore senza" : " fornitori senza") + " WhatsApp né e-mail.</b> <span class='fl'>Aggiungili una volta: restano salvati per gli ordini futuri.</span></span>"
       + "<button type='button' class='btn pv-mini' data-or-a='numeri'>Aggiungi i contatti</button></div>" : "")
     + "<div class='or-quads'>" + att.map(r => quadranteHtml(d, r)).join("") + "</div>"
-    + "<details class='card or-agg' data-or-k='aggiungi'" + (aperto ? " open" : "") + "><summary><b>Aggiungi un prodotto alla lista</b> <span class='fl'>cerca tra quelli comprati nell’ultimo anno</span></summary>"
+    + (!aperto ? "" : "<div class='card or-agg' data-or-k='aggiungi'><div class='or-agg-h'><b>Aggiungi prodotto</b><button type='button' class='or-x' data-or-a='aggiungi-chiudi' title='Chiudi' aria-label='Chiudi'>✕</button></div>"
     + "<div class='or-agg-r'><label>Centro<select data-or-rep>" + att.map(r => "<option value='" + r.id + "'" + (r.id === sel ? " selected" : "") + ">" + esc(nomeRep(r)) + "</option>").join("") + "</select></label></div>"
     + "<div class='ft-barra'><input type='search' id='or-cerca' autocomplete='off' aria-label='Prodotto' placeholder='Cerca un prodotto tra quelli comprati nell’ultimo anno…' value='" + escA(U.cerca) + "'></div>"
     + (scelto ? "<div class='or-ris'><div class='or-p' style='cursor:default;border-color:var(--acc)'><b>" + esc(scelto.descrizione) + "</b> <span class='fl'>" + esc(scelto.fornitore) + (scelto.unita ? " · " + esc(scelto.unita) : "") + "</span> "
@@ -634,7 +634,7 @@ function quadrantiOrdiniHtml(d) {
     + "<button type='button' class='btn pri' data-or-a='aggiungi' style='align-self:flex-end'" + (scelto && !U.aggiungendo ? "" : " disabled") + ">" + (U.aggiungendo ? "Aggiungo…" : "Aggiungi") + "</button>"
     + "<span class='fl' style='align-self:flex-end;padding-bottom:6px'>" + (scelto ? "Scrivi la quantità e premi Aggiungi; poi si cambia con − e +." : "Prima scegli il prodotto dall’elenco, poi la quantità.") + "</span></div>"
     + "<div class='or-agg-r'><button type='button' class='btn pv-mini' data-or-a='sugg'>" + (U.sugg ? "Nascondi i suggerimenti" : "💡 Cosa si compra di solito in questi giorni") + "</button></div>"
-    + (sug ? suggeritiHtml(sug) : "") + "</details>";
+    + (sug ? suggeritiHtml(sug) : "") + "</div>");
 }
 function suggeritiHtml(sug) {
   if (!sug.length) return "<div class='fl or-vuota'>Nessun prodotto con un ritmo d’acquisto regolare in scadenza nei prossimi 7 giorni.</div>";
@@ -1130,6 +1130,7 @@ function azione(a, b) {
     U.occupato = true;
     return posta({ azione: "riga-prepara", id: ids, prepara: false }).then(() => { U.occupato = false; }, ko).then(dipingi);
   }
+  if (a === "aggiungi-chiudi") { U.aperti.delete("aggiungi"); U.agg.k = null; U.agg.q = ""; U.cerca = ""; return dipingi(); }
   if (a === "aggiungi-in") {
     U.agg.rep = Number(b.dataset.r); U.aperti.add("aggiungi"); dipingi();
     const ci = el("or-cerca"); if (ci) { ci.focus(); if (ci.scrollIntoView) ci.scrollIntoView({ block: "center", behavior: "smooth" }); }

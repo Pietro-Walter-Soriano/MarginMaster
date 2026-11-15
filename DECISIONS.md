@@ -4058,3 +4058,7 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 ## D-253 — Ordini: via «Budget degli ordini» e «WhatsApp ed e-mail dei fornitori» dalla pagina; «Preparazione ordini» parte chiusa (15/11/2026)
 - **Decisione.** Le due sezioni non compaiono più in fondo a Ordini; si aprono solo da chi le richiama («Aggiungi l'e-mail/il numero», «Imposta/Modifica» budget, fascia budget). «Preparazione ordini» è una tendina chiusa di default (l'intestazione mostra comunque fornitori e prodotti). Nessuno schema toccato.
 - **Perché.** Pagina più leggera: i quattro quadranti sono la visuale principale.
+
+## D-254 — Ordini: «+ Aggiungi prodotto» verde su ogni centro, niente modulo fisso; «Preparazione ordini» con freccia (15/11/2026)
+- **Decisione.** Tolto il riquadro «Aggiungi un prodotto alla lista / cerca tra…». Su ogni centro resta il solo pulsante verde «+ Aggiungi prodotto»: al clic compare il modulo (centro già scelto, ricerca, quantità, suggerimenti) con una ✕ per chiuderlo. «Preparazione ordini» mostra la freccia ▸/▾ che indica l'espansione. Nessuno schema toccato.
+- **Prova.** check_ordini 478/478.
