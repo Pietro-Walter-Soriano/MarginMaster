@@ -9,8 +9,11 @@
  *        (gli ordini: tutti gli aperti/parziali)
  *        recenti: [ …come gli ordini… ]   gli ordini consegnati o chiusi degli ultimi 30 giorni (D-250): servono alla scheda «Consegne», che mostra anche cio' che e' gia' arrivato
  *        lista[].preparata: bool   il prodotto e' stato «inviato» alla preparazione degli ordini (D-250)
+ *        contatti: [ [fornitore, whatsapp, note, email], … ]   (l'e-mail e' il quarto campo, D-251)
+ *        giorni_ritardo: n   i giorni dopo cui un prodotto non arrivato e' «in ritardo» (3 se non scelto; 0 = mai)
  *   POST body { azione, … }  → { ok, …lo stato di GET }
- *        contatto          { fornitore, whatsapp, note? }     il numero WhatsApp di un fornitore (vuoto = toglie)
+ *        contatto          { fornitore, whatsapp?, email?, note? }   il numero WhatsApp e/o l'indirizzo e-mail di un fornitore (vuoti = toglie; D-251)
+ *        ritardo           { giorni }                         dopo quanti giorni dall'invio un prodotto non arrivato e' «in ritardo»; 0 = mai (D-251). Solo chi puo' modificare i benchmark (Setup)
  *        riga-aggiungi     { reparto, descrizione, fornitore, unita?, quantita, nota? }   un prodotto nella lista di un centro (somma se c'e' gia')
  *        riga-modifica     { id, quantita?, unita?, nota?, fornitore? }                   (quantita 0 = toglie; unita null = nessuna)
  *        riga-togli        { id }
@@ -120,7 +123,12 @@ async function caricaOrdini(db, tenant, rows, conPrezzi) {
 
 async function leggiStato(db, tenant, conPrezzi) {
   const t = await db.query("SELECT nome FROM tenant WHERE tenant_id=$1", [tenant]);
-  const c = await db.query("SELECT fornitore, whatsapp, note FROM fornitore_contatto WHERE tenant_id=$1 ORDER BY fornitore", [tenant]);
+  /* l'e-mail e il ritardo (D-251) sono colonne/tabelle piu' recenti: se lo schema non e' ancora aggiornato si legge come prima, senza rompere la pagina */
+  let c, ritardo = 3;
+  try { c = await db.query("SELECT fornitore, whatsapp, note, email FROM fornitore_contatto WHERE tenant_id=$1 ORDER BY fornitore", [tenant]); }
+  catch (e) { if (!manca(e) && !/column .*email/i.test(String(e.message))) throw e; c = await db.query("SELECT fornitore, whatsapp, note FROM fornitore_contatto WHERE tenant_id=$1 ORDER BY fornitore", [tenant]); }
+  try { const ri = await db.query("SELECT giorni_ritardo FROM ordini_impostazione WHERE tenant_id=$1", [tenant]); if (ri.rows.length) ritardo = Number(ri.rows[0].giorni_ritardo); }
+  catch (e) { if (!manca(e)) throw e; }
   const l = await db.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, nota, in_prep FROM lista_riga WHERE tenant_id=$1 ORDER BY id", [tenant]);
   const o = await db.query(
     `SELECT id, anno, numero, fornitore, stato, testo, creato, creato_da, inviato_il, inviato_da, chiuso_il, motivo_chiusura FROM ordine
@@ -136,7 +144,7 @@ async function leggiStato(db, tenant, conPrezzi) {
   const budget = (await haBudget(db)) ? await leggiBudget(db, tenant) : null;
   return {
     schema_ok: true, oggi: oggi(), locale: t.rows.length ? t.rows[0].nome : "", budget,
-    contatti: c.rows.map(x => [x.fornitore, x.whatsapp || "", x.note || ""]),
+    contatti: c.rows.map(x => [x.fornitore, x.whatsapp || "", x.note || "", x.email || ""]), giorni_ritardo: ritardo,
     lista: l.rows.map(x => ({ id: Number(x.id), reparto: Number(x.reparto_id), descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita || "", quantita: Number(x.quantita), nota: x.nota || "", preparata: x.in_prep === true })),
     ordini: ordiniOut, recenti: recentiOut,
   };
@@ -218,7 +226,9 @@ module.exports = async function ordini(req, res) {
   const acc = await A.accesso(req, cfg, null);
   if (!acc.sess) return male(acc.codice, acc.errore);
   const ordP = PER.puo(acc.sess, "reparti") || PER.puo(acc.sess, "ordini_crea"), conP = PER.puo(acc.sess, "reparti") || PER.puo(acc.sess, "ordini_consegna");
-  if (!ordP && !conP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
+  /* chi ha il permesso di Setup (benchmark) puo' scrivere i giorni di ritardo anche senza poter ordinare: e' un'impostazione, non un ordine (D-251) */
+  const setupP = PER.puo(acc.sess, "prezzi_base") || acc.sess.livello === 1 || acc.sess.fonte === "env";
+  if (!ordP && !conP && !setupP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = acc.sess.locale;
@@ -258,14 +268,16 @@ module.exports = async function ordini(req, res) {
   let c;
   try { c = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
-  const AZ = { contatto, "riga-aggiungi": rigaAggiungi, "riga-modifica": rigaModifica, "riga-togli": rigaTogli, "riga-prepara": rigaPrepara, "ordine-crea": ordineCrea,
+  const AZ = { contatto, "riga-aggiungi": rigaAggiungi, "riga-modifica": rigaModifica, "riga-togli": rigaTogli, "riga-prepara": rigaPrepara, ritardo, "ordine-crea": ordineCrea,
     "ordine-testo": ordineTesto, "ordine-inviato": ordineInviato, "ordine-chiudi": ordineChiudi, "ordine-riapri": ordineRiapri,
     "ordine-elimina": ordineElimina, "budget-imposta": budgetImposta, consegna: consegnaAzione, "consegna-elimina": consegnaElimina };
   const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
   if (!fn) return male(400, "azione non riconosciuta");
   /* chi puo' solo consegnare scrive soltanto consegne; chi puo' solo ordinare scrive tutto tranne le consegne. I budget restano del livello 1 (lo dice l'azione stessa). */
   const eConsegna = c.azione === "consegna" || c.azione === "consegna-elimina";
-  if (eConsegna ? !conP : !ordP)
+  if (c.azione === "ritardo") { if (!setupP) return male(403, "non autorizzato: il ritardo si imposta da Setup, con il permesso dei benchmark"); }
+  else if (!ordP && !conP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
+  else if (eConsegna ? !conP : !ordP)
     return male(403, eConsegna ? "non autorizzato: serve il permesso «Consegne — registrare»" : "non autorizzato: serve il permesso «Ordini — creare»");
   const mioElenco = await centriDi(p, tenant, acc.sess);
   let stato;
@@ -292,7 +304,7 @@ async function controllaCentri(cli, tenant, ok, c) {
   const no = () => { throw new DB.Rifiuto(403, "non autorizzato: il tuo accesso è limitato ad alcuni centri e questo non è fra i tuoi"); };
   const az = c.azione;
   if (az === "contatto") return;
-  if (az === "budget-imposta") no();
+  if (az === "budget-imposta" || az === "ritardo") no();
   if (az === "riga-aggiungi") { if (!ok.has(Number(c.reparto))) no(); return; }
   if (az === "riga-prepara") {
     if (c.reparto != null) { if (!ok.has(Number(c.reparto))) no(); return; }
@@ -353,23 +365,26 @@ async function contatto(cli, tenant, sess, c) {
   if (wa && !numeroValido(wa)) rifiuta(400, "numero WhatsApp non valido: un numero italiano o con il prefisso (+39…, 0039…), da 8 a 15 cifre; si può scrivere con spazi e trattini");
   const note = riga(c.note, 300, false);
   if (note === null) rifiuta(400, "nota: al massimo 300 caratteri, su una riga");
+  /* l'indirizzo e-mail (D-251): uno solo, scritto come si scrive, senza spazi; si tiene in minuscolo */
+  const email = c.email == null ? "" : String(c.email).trim().toLowerCase();
+  if (email && !(email.length <= 200 && /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/.test(email))) rifiuta(400, "indirizzo e-mail non valido: ne serve uno solo, nella forma nome@dominio.it");
   /* il fornitore e' quello delle fatture, ma due scritture con nomi che dopo la normalizzazione coincidono sono lo stesso */
-  const tutti = (await cli.query("SELECT fornitore, whatsapp, note FROM fornitore_contatto WHERE tenant_id=$1 FOR UPDATE", [tenant])).rows;
+  const tutti = (await cli.query("SELECT fornitore, whatsapp, note, email FROM fornitore_contatto WHERE tenant_id=$1 FOR UPDATE", [tenant])).rows;
   const k = normForn(forn);
   const stesso = tutti.filter(x => normForn(x.fornitore) === k);
   const prima = stesso[0] || null;
-  if (!wa && !note) {
+  if (!wa && !note && !email) {
     for (const x of stesso) await cli.query("DELETE FROM fornitore_contatto WHERE tenant_id=$1 AND fornitore=$2", [tenant, x.fornitore]);
-    if (prima && prima.whatsapp) await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "fornitore_contatto", chiave: forn, etichetta: forn, campi: { whatsapp: { da: prima.whatsapp, a: null } } });
+    if (prima && (prima.whatsapp || prima.email)) await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "fornitore_contatto", chiave: forn, etichetta: forn, campi: { whatsapp: { da: prima.whatsapp || null, a: null }, email: { da: prima.email || null, a: null } } });
     return;
   }
   const nome = prima ? prima.fornitore : forn;
   await cli.query(
-    `INSERT INTO fornitore_contatto (tenant_id, fornitore, whatsapp, note, chi) VALUES ($1,$2,$3,$4,$5)
-     ON CONFLICT (tenant_id, fornitore) DO UPDATE SET whatsapp=EXCLUDED.whatsapp, note=EXCLUDED.note, chi=EXCLUDED.chi, quando=now()`,
-    [tenant, nome, wa || null, note || null, sess.utente]);
+    `INSERT INTO fornitore_contatto (tenant_id, fornitore, whatsapp, note, email, chi) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (tenant_id, fornitore) DO UPDATE SET whatsapp=EXCLUDED.whatsapp, note=EXCLUDED.note, email=EXCLUDED.email, chi=EXCLUDED.chi, quando=now()`,
+    [tenant, nome, wa || null, note || null, email || null, sess.utente]);
   for (const x of stesso) if (x.fornitore !== nome) await cli.query("DELETE FROM fornitore_contatto WHERE tenant_id=$1 AND fornitore=$2", [tenant, x.fornitore]);
-  const diff = AUD.delta(prima ? { whatsapp: prima.whatsapp || null, note: prima.note || null } : { whatsapp: null, note: null }, { whatsapp: wa || null, note: note || null });
+  const diff = AUD.delta(prima ? { whatsapp: prima.whatsapp || null, note: prima.note || null, email: prima.email || null } : { whatsapp: null, note: null, email: null }, { whatsapp: wa || null, note: note || null, email: email || null });
   if (diff) await AUD.scrivi(cli, tenant, sess, { azione: prima ? "modifica" : "crea", entita: "fornitore_contatto", chiave: nome, etichetta: nome, campi: diff });
 }
 
@@ -656,6 +671,20 @@ async function ordineCrea(cli, tenant, sess, c) {
   await cli.query("DELETE FROM lista_riga WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, ids]);
   const tot = righe.length;
   await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ordine", chiave: oid, etichetta: "Ordine n. " + numero + "/" + anno + " a " + forn, campi: { numero: { da: null, a: numero + "/" + anno }, righe: { da: null, a: tot } } });
+}
+
+/* DOPO QUANTI GIORNI UN PRODOTTO E' «IN RITARDO» (D-251, Walter 15/11): si imposta da Setup. 0 = nessun prodotto e' mai in ritardo. Uno per locale. */
+async function ritardo(cli, tenant, sess, c) {
+  if (!(PER.puo(sess, "prezzi_base") || sess.livello === 1 || sess.fonte === "env")) rifiuta(403, "non autorizzato: il ritardo si imposta da Setup, con il permesso dei benchmark");
+  const g = c.giorni;
+  if (!(Number.isInteger(g) && g >= 0 && g <= 60)) rifiuta(400, "giorni: un numero intero da 0 a 60 (0 = nessun ritardo)");
+  const prima = (await cli.query("SELECT giorni_ritardo FROM ordini_impostazione WHERE tenant_id=$1 FOR UPDATE", [tenant])).rows[0];
+  const era = prima ? Number(prima.giorni_ritardo) : 3;
+  await cli.query(
+    `INSERT INTO ordini_impostazione (tenant_id, giorni_ritardo, chi) VALUES ($1,$2,$3)
+     ON CONFLICT (tenant_id) DO UPDATE SET giorni_ritardo=EXCLUDED.giorni_ritardo, chi=EXCLUDED.chi, quando=now()`, [tenant, g, sess.utente]);
+  if (era !== g) await AUD.scrivi(cli, tenant, sess, { azione: prima ? "modifica" : "crea", entita: "ordini_impostazione", chiave: tenant, etichetta: "Ordini · giorni di ritardo",
+    campi: { giorni_ritardo: { da: era, a: g } } });
 }
 
 /* «Invia →» (D-250): un prodotto, o tutti quelli di un centro, passano alla preparazione degli ordini (o tornano in lista). Un segno sulla riga, non un ordine. */

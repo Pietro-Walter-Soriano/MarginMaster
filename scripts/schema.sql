@@ -970,6 +970,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS lista_riga_uq ON lista_riga (tenant_id, repart
 -- «IN PREPARAZIONE» (D-250, Walter 15/11): premere «Invia →» su un prodotto della lista (o «Invia tutto» su un centro) lo mette in preparazione: da li' si compone
 -- l'ordine per fornitore (messaggio, WhatsApp / e-mail / copia). E' un segno sulla riga, non un ordine: si toglie con un clic e sopravvive al cambio di dispositivo.
 ALTER TABLE lista_riga ADD COLUMN IF NOT EXISTS in_prep boolean NOT NULL DEFAULT false;
+-- L'INDIRIZZO E-MAIL DEL FORNITORE (D-251): accanto al numero WhatsApp, per la modalita' d'invio «E-mail» della preparazione degli ordini (apre la posta col destinatario).
+ALTER TABLE fornitore_contatto ADD COLUMN IF NOT EXISTS email text;
+-- LE IMPOSTAZIONI DEGLI ORDINI, UNA RIGA PER LOCALE (D-251). `giorni_ritardo` = dopo quanti giorni dall'invio un prodotto non ancora arrivato e' «in ritardo» (rosso, nelle
+-- Consegne e in «In transito»). 0 = nessun prodotto e' mai in ritardo. Si cambia da Setup. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS ordini_impostazione (
+  tenant_id       text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  giorni_ritardo  smallint    NOT NULL DEFAULT 3 CHECK (giorni_ritardo BETWEEN 0 AND 60),
+  chi             text,
+  quando          timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id)
+);
 
 -- ORDINE AL FORNITORE (D-191): nasce dal carrello di tutti i centri, UNO per fornitore. `stato` riguarda la CONSEGNA, non l'invio:
 -- aperto (niente arrivato), parziale (arrivato qualcosa), consegnato (tutto), chiuso (chiuso a mano con delle mancanze). L'invio e'
@@ -1295,7 +1306,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('nota_articolo', ''), ('nota_articolo_commento', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);

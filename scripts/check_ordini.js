@@ -1552,7 +1552,7 @@ async function provaQuadranti() {
   ];
   const recenti = [Object.assign(mkOrd(6, "BEVANDE DISTR", "x", [{ id: 61, reparto: 4, descrizione: "ACQUA", unita: "CT", quantita: 30, nota: "" }],
     [{ id: 5, data: "2026-08-20", ddt: "", nota: "", chi: "t", righe: [{ id: 9, ordine_riga: 61, reparto: 4, descrizione: "ACQUA", unita: "CT", quantita: 30 }] }], true), { stato: "consegnato" })];
-  const stato = { lista, contatti: [["MACELLO SRL", "333 123 4567", ""], ["MOLINO ROSSI", "", "info@molino.it"]] };
+  const stato = { lista, contatti: [["MACELLO SRL", "333 123 4567", "", ""], ["MOLINO ROSSI", "", "", "info@molino.it"]], giorni_ritardo: 3 };
   const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
     (w, metodo, corpo) => {
       if (metodo === "POST") {
@@ -1562,7 +1562,7 @@ async function provaQuadranti() {
           for (const l of stato.lista) if (ids.indexOf(l.id) >= 0) l.preparata = corpo.prepara;
         }
       }
-      return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: stato.contatti, lista: JSON.parse(JSON.stringify(stato.lista)), ordini: JSON.parse(JSON.stringify(ordini)).map(o => { const d = new Date(w.__FINE + "T12:00:00"); d.setDate(d.getDate() - 4); const g = d.toISOString().slice(0, 10); o.creato = g + "T09:00:00Z"; o.inviato_il = g + "T10:00:00Z"; return o; }),
+      return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: stato.contatti, giorni_ritardo: stato.giorni_ritardo, lista: JSON.parse(JSON.stringify(stato.lista)), ordini: JSON.parse(JSON.stringify(ordini)).map(o => { const d = new Date(w.__FINE + "T12:00:00"); d.setDate(d.getDate() - 4); const g = d.toISOString().slice(0, 10); o.creato = g + "T09:00:00Z"; o.inviato_il = g + "T10:00:00Z"; return o; }),
         recenti: JSON.parse(JSON.stringify(recenti)).map(o => { const d = new Date(w.__FINE + "T12:00:00"); d.setDate(d.getDate() - 4); o.creato = d.toISOString().slice(0, 10) + "T09:00:00Z"; o.inviato_il = o.creato; return o; }), budget: null };
     }));
   const { w, errori } = X, D = w.document;
@@ -1581,7 +1581,7 @@ async function provaQuadranti() {
   ok($$(".or-q4").map(q => txt(q.querySelector(".or-q4-t"))).join("|").replace(/\s+/g, " ").indexOf("Pizzeria") >= 0 && $$(".or-q4 [data-or-a='invia']").length === 5, "...ogni prodotto ha il suo «Invia →» (5) e ogni centro «Invia tutto»: " + $$(".or-q4 [data-or-a='invia-tutto']").length);
   ok(/Invia tutto \(2\)/.test(txt($$(".or-q4")[0])) && /Invia tutto \(1\)/.test(txt($$(".or-q4")[1])), "...«Invia tutto (2)» alla pizzeria (due prodotti) e «(1)» alla braceria");
   ok(!$(".or-pre") && /Niente in preparazione/.test(txt($(".or-prepH").parentNode)), "...e la preparazione ordini e' VUOTA finche' non si invia niente");
-  ok(/2 fornitori senza numero WhatsApp|senza numero WhatsApp/.test(txt($(".or-avviso"))) && $$(".or-avviso").length === 1, "un SOLO avviso sui numeri mancanti (non uno per fornitore)");
+  ok(/senza WhatsApp né e-mail/.test(txt($(".or-avviso"))) && $$(".or-avviso").length === 1 && !/MOLINO/.test(txt($(".or-avviso"))), "un SOLO avviso sui contatti mancanti (non uno per fornitore): conta chi non ha ne' WhatsApp ne' e-mail (Molino ha l'e-mail: non e' fra questi)");
   /* --- «Invia →» su un prodotto --- */
   let p0 = posts.length;
   $("[data-or-a='invia'][data-id='1']").click(); await attendi(60);
@@ -1597,10 +1597,18 @@ async function provaQuadranti() {
   /* --- la modalita' d'invio: WhatsApp, e-mail, copia --- */
   const modi = $$(".or-fo .or-modo button");
   ok(modi.length === 3 && modi.map(b => txt(b)).join("|") === "WhatsApp|E-mail|Copia testo", "tre modalita' d'invio: WhatsApp, E-mail, Copia testo");
-  ok(modi[0].classList.contains("off") && /Manca il numero/.test(modi[0].title || "") && modi[1].classList.contains("on"), "senza numero WhatsApp quel pulsante e' sbarrato e dice perche'; la prima scelta e' l'e-mail (il fornitore ne ha una)");
+  ok(modi[0].classList.contains("off") && /Manca il numero/.test(modi[0].title || "") && modi[1].classList.contains("on") && !modi[1].classList.contains("off"), "senza numero WhatsApp quel pulsante e' sbarrato e dice perche'; la prima scelta e' l'e-mail (Molino ha info@molino.it)");
   $(".or-fo .or-modo button[data-m='copia']").click(); await attendi(30);
   ok($(".or-fo .or-modo button[data-m='copia']").classList.contains("on") && !$(".or-fo .or-modo button[data-m='mail']").classList.contains("on"), "cliccando «Copia testo» diventa la modalita' scelta");
   ok(/Invia questo ordine/.test(txt($(".or-fo-go"))), "...il bottone che manda l'ordine e' «Invia questo ordine →»");
+  /* --- (D-251) l'e-mail: la posta si apre COL DESTINATARIO; senza indirizzo il pulsante e' sbarrato e c'e' «Aggiungi l'e-mail» --- */
+  {
+    const aperti = [], wo = w.open; w.open = (u, t) => { aperti.push(u); return null; };
+    $(".or-fo .or-modo button[data-m='mail']").click(); await attendi(30);
+    ok(!!$(".or-fo [data-or-a='contatto-apri']") === false, "con un indirizzo salvato la modalita' e-mail non chiede di aggiungerlo");
+    w.open = wo;
+    $(".or-fo .or-modo button[data-m='copia']").click(); await attendi(30);
+  }
   /* --- «Invia tutto» di un centro, e «Rimetti in lista» --- */
   p0 = posts.length;
   $("[data-or-a='invia-tutto'][data-r='1']").click(); await attendi(60);
@@ -1634,6 +1642,74 @@ async function provaQuadranti() {
   ok(riga("LIEVITO").classList.contains("s-g") && riga("COSTATA").classList.contains("s-r") && riga("ACQUA").classList.contains("s-g"), "il lievito e l'acqua (anche da un ordine gia' concluso) sono VERDI, la costata e' ROSSA (in viaggio da 4 giorni: oltre i 3 di tolleranza)");
   ok($$(".or-leg i").length === 4, "...e c'e' una legenda con i quattro colori");
   /* --- chi ha solo «Consegne» vede ma non invia --- */
+  ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
+}
+
+/* ============================================================ 12. l'e-mail del fornitore e i giorni di ritardo (D-251, 15/11) */
+async function provaEmailERitardo() {
+  if (!fs.existsSync(fileHtml)) return;
+  const reparti = [{ id: 1, nome: "Pizzeria", emoji: "", colore: 0, attivo: true }];
+  const posts = [], lista = [{ id: 1, reparto: 1, descrizione: "FARINA", fornitore: "MOLINO ROSSI", unita: "SC", quantita: 6, nota: "", preparata: true },
+    { id: 2, reparto: 1, descrizione: "POLPO", fornitore: "ITTICA SRL", unita: "KG", quantita: 4, nota: "", preparata: true }];
+  const stato = { contatti: [["MOLINO ROSSI", "", "", "info@molino.it"]], giorni: 3 };
+  const ordineVecchio = g => ({ id: 20, anno: 2026, numero: 20, fornitore: "MACELLO SRL", stato: "aperto", testo: "x", creato: g + "T09:00:00Z", creato_da: "t", inviato_il: g + "T10:00:00Z", inviato_da: "t", chiuso_il: null, motivo_chiusura: "",
+    righe: [{ id: 201, reparto: 1, descrizione: "COSTATA", unita: "KG", quantita: 9, nota: "" }], consegne: [] });
+  const X = await carico(costruisci(w => ({ schema_ok: true, puo_modificare: true, reparti, regole: [], articoli: [], budget: [], consegne: [], ordini: [] }),
+    (w, metodo, corpo) => {
+      if (metodo === "POST") {
+        posts.push(corpo);
+        if (corpo.azione === "contatto") stato.contatti = [["MOLINO ROSSI", "", "", "info@molino.it"], [corpo.fornitore, corpo.whatsapp || "", corpo.note || "", corpo.email || ""]];
+        if (corpo.azione === "ritardo") stato.giorni = corpo.giorni;
+        if (corpo.azione === "ordine-crea") stato.nuovo = { id: 21, anno: 2026, numero: 21, fornitore: corpo.fornitore, stato: "bozza", testo: "", creato: w.__FINE + "T09:00:00Z", creato_da: "t", inviato_il: null, inviato_da: null, chiuso_il: null, motivo_chiusura: "",
+          righe: [{ id: 211, reparto: 1, descrizione: "FARINA", unita: "SC", quantita: 6, nota: "" }], consegne: [] };
+        if (corpo.azione === "ordine-inviato") stato.nuovo = null;
+      }
+      const d = new Date(w.__FINE + "T12:00:00"); d.setDate(d.getDate() - 5);
+      const ords = [ordineVecchio(d.toISOString().slice(0, 10))]; if (stato.nuovo) ords.push(JSON.parse(JSON.stringify(stato.nuovo)));
+      return { schema_ok: true, oggi: w.__FINE, locale: "Meduza", contatti: stato.contatti, giorni_ritardo: stato.giorni, lista: JSON.parse(JSON.stringify(lista)), ordini: ords, recenti: [], budget: null };
+    }));
+  const { w, errori } = X, D = w.document;
+  const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
+  const $ = s => D.querySelector(s), $$ = s => [...D.querySelectorAll(s)];
+  const OR = w.MEDUZA_ORDINI, tab = k => $("[data-or-a='vista'][data-v='" + k + "']");
+  D.querySelector("#nav button[data-t='ordini']").click(); await attendi(60);
+  await OR.carica(true); await attendi(40);
+  /* --- la posta si apre col destinatario --- */
+  const aperti = []; w.open = (u) => { aperti.push(u); return null; };
+  const fo = n => $$(".or-fo").find(f => new RegExp(n).test(txt(f.querySelector(".or-fo-n"))));
+  tab("da-fare").click(); await attendi(40);
+  ok(!!fo("MOLINO") && fo("MOLINO").querySelector(".or-modo button[data-m='mail']").classList.contains("off") === false, "Molino ha l'e-mail: il pulsante E-mail e' attivo");
+  ok(fo("ITTICA").querySelector(".or-modo button[data-m='mail']").classList.contains("off") && /Manca l.indirizzo e-mail/.test(fo("ITTICA").querySelector(".or-modo button[data-m='mail']").title), "Ittica non ce l'ha: E-mail sbarrato, e dice «Manca l'indirizzo e-mail»");
+  fo("ITTICA").querySelector(".or-modo button[data-m='mail']").click(); await attendi(30);
+  ok(!!fo("ITTICA").querySelector("[data-or-a='contatto-apri']") && /Aggiungi l.e-mail/.test(txt(fo("ITTICA"))), "...scelta comunque, compare «+ Aggiungi l'e-mail»");
+  fo("MOLINO").querySelector(".or-modo button[data-m='mail']").click(); await attendi(30);
+  $("[data-or-a='ordine-crea'][data-f='MOLINO ROSSI']").click(); await attendi(150);
+  const mail = aperti.find(u => /^mailto:/.test(u));
+  ok(!!mail && /^mailto:info@molino\.it\?subject=/.test(mail) && /body=/.test(mail), "«Invia questo ordine» in modalita' e-mail apre la posta COL DESTINATARIO: " + (mail || "").slice(0, 60));
+  /* --- il modulo dei contatti: WhatsApp ed e-mail --- */
+  D.querySelector("[data-or-k='contatti']").open = true;
+  const ap = $("[data-or-a='contatto-apri'][data-f='ITTICA SRL']") || $$("[data-or-a='contatto-apri']").find(b => b.dataset.f === "ITTICA SRL");
+  ap.click(); await attendi(30);
+  ok(!!$("#or-ct-wa") && !!$("#or-ct-em") && $("#or-ct-em").type === "email", "il modulo ha due campi: WhatsApp ed e-mail");
+  $("#or-ct-em").value = "non-una-mail"; $("#or-ct-em").dispatchEvent(new w.Event("input", { bubbles: true }));
+  const n0 = posts.length; $("[data-or-a='contatto-salva']").click(); await attendi(30);
+  ok(posts.length === n0 && /E-mail non valida/.test(txt($("#or-ct-st"))), "un indirizzo sbagliato non parte e dice perche'");
+  $("#or-ct-em").value = "  Ordini@Ittica.IT "; $("#or-ct-em").dispatchEvent(new w.Event("input", { bubbles: true }));
+  $("[data-or-a='contatto-salva']").click(); await attendi(60);
+  const pc = posts.slice(n0).find(p => p.azione === "contatto");
+  ok(pc && pc.fornitore === "ITTICA SRL" && pc.email === "Ordini@Ittica.IT" && pc.whatsapp === "", "salvato: parte «contatto» con il fornitore e l'e-mail (il server la porta in minuscolo)");
+  /* --- IL RITARDO: dai giorni scelti; 0 = mai --- */
+  tab("consegna").click(); await attendi(40);
+  const stCostata = () => { const r = $$(".or-cr").find(x => /COSTATA/.test(txt(x))); return r ? [...r.classList].find(c => /^s-/.test(c)) : null; };
+  ok(stCostata() === "s-r", "con 3 giorni di soglia un ordine inviato 5 giorni fa e' in RITARDO (rosso)");
+  stato.giorni = 7; await OR.carica(true); await attendi(40);
+  ok(stCostata() === "s-b", "con soglia 7 giorni lo stesso ordine (5 giorni) e' ancora «in transito» (blu)");
+  stato.giorni = 0; await OR.carica(true); await attendi(40);
+  ok(stCostata() === "s-b" && !$$(".or-cr").some(x => x.classList.contains("s-r")), "con 0 NESSUN prodotto e' mai in ritardo: resta blu anche a 5 giorni");
+  tab("transito").click(); await attendi(40);
+  ok(!/in ritardo/.test(txt($(".or-top"))), "...e «In transito» non conta ritardi");
+  stato.giorni = 3; await OR.carica(true); await attendi(40);
+  ok(/1 in ritardo/.test(txt($(".or-top"))), "rimessa a 3, «In transito» conta 1 in ritardo");
   ok(!errori.length, "nessun errore JavaScript (" + errori.slice(0, 2).join(" | ") + ")");
 }
 
@@ -1676,6 +1752,7 @@ async function provaCentroDallaLista() {
   try { await provaUnSoloPermesso(); } catch (e) { ok(false, "parte 8 interrotta: " + (e && e.stack || e)); }
   try { await provaArrivoEArchivio(); } catch (e) { ok(false, "parte 9 interrotta: " + (e && e.stack || e)); }
   try { await provaViste(); } catch (e) { ok(false, "parte 10 interrotta: " + (e && e.stack || e)); }
+  try { await provaEmailERitardo(); } catch (e) { ok(false, "parte 13 (e-mail e ritardo) interrotta: " + (e && e.stack || e)); }
   try { await provaQuadranti(); } catch (e) { ok(false, "parte 11 (quadranti) interrotta: " + (e && e.stack || e)); }
   try { await provaCentroDallaLista(); } catch (e) { ok(false, "parte 12 interrotta: " + (e && e.stack || e)); }
   console.log("\n" + (n - ko) + "/" + n + " verifiche superate" + (ko ? ", " + ko + " FALLITE" : ""));

@@ -10,6 +10,7 @@
  *   3. Cestino dei prodotti: 30 giorni per ripristinarli.
  *   4. Prodotti spostati a mano: ↩ Torna all'automatica.
  *   5. Unità scelte a mano: si cambiano o si tolgono.
+ *   6. Ordini (D-251): dopo quanti giorni un prodotto inviato e non arrivato e' «in ritardo» (0 = mai). Parla con /api/ordini, non con /api/prezzi_base.
  * Tutto il lavoro vero e' in app.js (memoria) e prezzi_base.js (database); qui si disegna e si aggancia. Permesso: quello dei benchmark.
  */
 (function () {
@@ -24,7 +25,28 @@ const piega = s => String(s == null ? "" : s).toLowerCase().normalize("NFD").rep
 const SEL = "font:inherit;font-size:13.5px;padding:4px 6px;border-radius:5px;border:1px solid var(--line);background:var(--sa-bg);color:var(--tx);max-width:100%";
 const LIMITE = 60;
 
-const S = { cerca: "", qR: "", mostra: { classi: LIMITE, unita: LIMITE } };
+const S = { cerca: "", qR: "", mostra: { classi: LIMITE, unita: LIMITE }, ritardo: { v: null, errore: "", caricando: false, salvando: false, esito: "" } };
+/* I GIORNI DI RITARDO degli ordini (D-251, Walter 15/11): «se lasciato a 0, nessun prodotto sara' mai in ritardo». Il valore sta in /api/ordini (una riga per locale): si legge
+   quando si apre Setup e si scrive col pulsante. Chi non puo' ordinare ne' consegnare ma ha il permesso di Setup lo legge e lo scrive lo stesso. */
+function leggiRitardo() {
+  const R = S.ritardo;
+  if (R.caricando || R.v != null) return;
+  R.caricando = true; R.errore = "";
+  fetch("/api/ordini", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    .then(r => { if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); } return r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status); return j; }); })
+    .then(j => { R.v = Number.isInteger(j.giorni_ritardo) ? j.giorni_ritardo : 3; if (j.schema_ok === false) R.errore = "Gli ordini non sono ancora attivi su questo database."; })
+    .catch(e => { R.errore = (e && e.message) || String(e); })
+    .then(() => { R.caricando = false; const b = el("st-ritardo-c"); if (b) b.innerHTML = ritardoHtml(); });
+}
+function ritardoHtml() {
+  const R = S.ritardo;
+  if (R.v == null) return R.errore ? "<div class='note'>⚠️ " + esc(R.errore) + " <button type='button' class='sa-btn' data-st-ritardo='ricarica'>Riprova</button></div>" : "<div class='sd'>Carico…</div>";
+  return "<div style='display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end'>"
+    + "<label style='display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--tx3)'>Giorni dall’invio<input type='number' min='0' max='60' step='1' inputmode='numeric' id='st-ritardo-g' value='" + escA(String(R.v)) + "' style='width:96px;" + "font:inherit;font-size:16px;padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:var(--sa-bg);color:var(--tx)'" + (PUO ? "" : " disabled") + "></label>"
+    + (PUO ? "<button type='button' class='sa-btn on' data-st-ritardo='salva'" + (R.salvando ? " disabled" : "") + ">" + (R.salvando ? "Salvo…" : "Salva") + "</button>" : "")
+    + "<span class='sm' id='st-ritardo-e' role='status'>" + esc(R.esito || "") + "</span></div>"
+    + "<div class='sd' style='margin-top:8px'>" + (R.v === 0 ? "<b>Nessun ritardo:</b> con 0 nessun prodotto è mai considerato «in ritardo»; resta «in transito» finché non arriva." : "Un prodotto inviato e non ancora arrivato è «in ritardo» (rosso) dopo <b>" + R.v + (R.v === 1 ? " giorno" : " giorni") + "</b> dall’invio dell’ordine. I parziali restano gialli.") + "</div>";
+}
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.setup = () => { S.cerca = ""; S.qR = ""; S.mostra = { classi: LIMITE, unita: LIMITE }; };
 
@@ -196,8 +218,10 @@ V.setup = function () {
       "<div class='ft-barra' style='margin-bottom:8px'><input type='search' id='st-qr' placeholder='Cerca un prodotto o un fornitore…' autocomplete='off' value='" + escA(S.qR) + "'></div><div id='st-classi-c'>" + classiHtml() + "</div>")
     + sez("st-um", "📏 Unità scelte a mano · " + unitaMan().length, "Per i prodotti la cui fattura non dice l’unità. Si cambia o si toglie; vale per le fatture nuove con la stessa descrizione dello stesso fornitore.",
       "<div id='st-um-c'>" + unitaHtml() + "</div>")
+    + sez("st-ritardo", "🚚 Ordini · quando un prodotto è «in ritardo»", "Dopo quanti giorni dall’invio un prodotto non ancora arrivato diventa rosso («in ritardo») nelle Consegne e in «In transito». <b>0 = mai.</b> Vale per questo locale.",
+      "<div id='st-ritardo-c'>" + ritardoHtml() + "</div>")
     + "</div>";
-  return { html: h, after: function () { const r = el("st-root"); if (r) aggancia(r); } };
+  return { html: h, after: function () { const r = el("st-root"); if (r) { aggancia(r); leggiRitardo(); } } };
 };
 
 /* ------------------------------------------------------------------ i clic */
@@ -249,6 +273,26 @@ function aggancia(root) {
   const cRidisegna = () => { const c = cBox(); if (c) c.innerHTML = centriHtml(); };
   if (window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.carica) window.MEDUZA_REPARTI.carica(false).then(cRidisegna);
   root.addEventListener("click", function (e) {
+    const rb = e.target.closest && e.target.closest("[data-st-ritardo]");
+    if (rb) {
+      const R = S.ritardo, box = el("st-ritardo-c");
+      if (rb.dataset.stRitardo === "ricarica") { R.v = null; R.errore = ""; if (box) box.innerHTML = ritardoHtml(); return leggiRitardo(); }
+      if (R.salvando) return;
+      const inp = el("st-ritardo-g"), t = inp ? String(inp.value).trim() : "";
+      const n = /^\d+$/.test(t) ? Number(t) : NaN;
+      if (!(n >= 0 && n <= 60)) { R.esito = "⚠ scrivi un numero intero da 0 a 60 (0 = mai in ritardo)"; if (el("st-ritardo-e")) el("st-ritardo-e").textContent = R.esito; return; }
+      R.salvando = true; R.esito = ""; if (box) box.innerHTML = ritardoHtml();
+      fetch("/api/ordini", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ azione: "ritardo", giorni: n }) })
+        .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status); return j; }))
+        .then(j => {
+          R.v = Number.isInteger(j.giorni_ritardo) ? j.giorni_ritardo : n; R.esito = "✓ Salvato";
+          /* la pagina Ordini, se e' gia' stata aperta, rilegge subito: il ritardo cambia i colori delle Consegne */
+          if (window.MEDUZA_ORDINI && window.MEDUZA_ORDINI.carica) window.MEDUZA_ORDINI.carica(true);
+        })
+        .catch(err => { R.esito = "⚠ non salvato: " + err.message; })
+        .then(() => { R.salvando = false; const b = el("st-ritardo-c"); if (b) b.innerHTML = ritardoHtml(); });
+      return;
+    }
     const t = e.target.closest && e.target.closest("button");
     if (!t || !root.contains(t) || t.disabled) return;
     const rigaC = t.closest(".st-cr");

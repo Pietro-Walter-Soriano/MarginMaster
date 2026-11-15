@@ -87,8 +87,8 @@ function api(metodo, corpo) {
 }
 function applica(j) {
   const contatti = new Map();
-  for (const [f, wa, note] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note });
-  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, lista: j.lista || [], ordini: j.ordini || [], recenti: j.recenti || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [], anteprima: [] }, j.budget) : null };
+  for (const [f, wa, note, email] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note, email: email || "" });
+  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, giorni_ritardo: Number.isInteger(j.giorni_ritardo) ? j.giorni_ritardo : 3, lista: j.lista || [], ordini: j.ordini || [], recenti: j.recenti || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [], anteprima: [] }, j.budget) : null };
 }
 function carica(forza) {
   const R = S.srv;
@@ -418,11 +418,13 @@ function testaOrdine(o, avanzamento) {
 /* IN TRANSITO (D-250): gli ordini INVIATI che aspettano ancora merce, per fornitore. Ogni prodotto non ancora arrivato ha il suo stato: in attesa (blu), arrivato in parte (giallo,
    con quanto manca), in ritardo (rosso: l'ordine e' di piu' di 3 giorni). I parziali RESTANO qui finche' non arriva il resto, con «Segnala al fornitore». Chi puo' registrare le
    consegne controlla qui ogni prodotto e conferma (come nella vecchia «In consegna»): la merce arrivata passa alle «Consegne». */
-const GG_RITARDO = 3;
+/* DOPO QUANTI GIORNI UN PRODOTTO E' «IN RITARDO» (D-251, Walter 15/11): lo sceglie chi usa Setup. 0 = nessun prodotto e' mai in ritardo. Senza il dato (server vecchio) valgono 3. */
+const ggRitardo = d => (d && Number.isInteger(d.giorni_ritardo) ? d.giorni_ritardo : 3);
+const inRitardo = (d, o) => { const g = ggRitardo(d); return g > 0 && giorniDa(d, o) >= g; };
 function giorniDa(d, o) { const g = (Date.parse(d.oggi) - Date.parse(giornoRoma(o.inviato_il) || String(o.creato).slice(0, 10))) / 864e5; return isFinite(g) ? Math.round(g) : 0; }
 function transitoHtml(d) {
   const inv = ordiniInviati(d), puo = puoConsegnare();
-  const nParz = inv.filter(parzialmenteConsegnato).length, nRit = inv.filter(o => giorniDa(d, o) >= GG_RITARDO && !parzialmenteConsegnato(o)).length;
+  const nParz = inv.filter(parzialmenteConsegnato).length, nRit = inv.filter(o => inRitardo(d, o) && !parzialmenteConsegnato(o)).length;
   const nProd = inv.reduce((t, o) => t + riepilogoOrdine(o).prodotti.filter(p => p.manca > TOL).length, 0);
   const top = "<div class='or-top'><span class='or-top-t'><span class='or-ic big'>" + ICONE.transito + "</span><b>" + (inv.length ? nProd + (nProd === 1 ? " prodotto in transito" : " prodotti in transito") : "Niente in transito") + "</b>"
     + (nParz ? " <span class='or-chip y'>" + nParz + (nParz === 1 ? " parziale" : " parziali") + "</span>" : "") + (nRit ? " <span class='or-chip r'>" + nRit + (nRit === 1 ? " in ritardo" : " in ritardo") + "</span>" : "")
@@ -438,7 +440,7 @@ function righeConsegne(d) {
   const out = [];
   for (const o of d.ordini.concat(d.recenti || [])) {
     if (!inviato(o)) continue;
-    const arr = arrivatoPerRiga(o), rit = giorniDa(d, o) >= GG_RITARDO;
+    const arr = arrivatoPerRiga(o), rit = inRitardo(d, o);
     for (const r of o.righe) {
       const a = arr.get(r.id) || 0, manca = Math.max(0, r.quantita - a);
       const st = manca <= TOL ? "g" : a > TOL ? "y" : o.stato === "chiuso" ? "r" : rit ? "r" : "b";
@@ -611,10 +613,10 @@ function quadrantiOrdiniHtml(d) {
   const sug = U.sugg ? suggeriti(d.oggi, 7) : null;
   const scelto = U.agg.k ? prodotti().find(x => x.k === U.agg.k) || null : null;
   const cerca = U.cerca.trim() ? perDescrizione(U.cerca).slice(0, 8) : [];
-  const senzaNumero = [...new Set(d.lista.concat(d.ordini).map(x => x.fornitore))].filter(f => { const c = d.contatti.get(chiaveForn(f)); return !(c && c.wa); });
+  const senzaNumero = [...new Set(d.lista.concat(d.ordini).map(x => x.fornitore))].filter(f => { const c = d.contatti.get(chiaveForn(f)); return !(c && (c.wa || c.email)); });
   const aperto = U.aperti.has("aggiungi") || !!scelto || !!U.cerca.trim();
-  return (senzaNumero.length ? "<div class='or-avviso' role='note'><span><b>" + senzaNumero.length + (senzaNumero.length === 1 ? " fornitore senza" : " fornitori senza") + " numero WhatsApp.</b> <span class='fl'>Aggiungilo una volta: resta salvato per gli ordini futuri.</span></span>"
-      + "<button type='button' class='btn pv-mini' data-or-a='numeri'>Aggiungi i numeri</button></div>" : "")
+  return (senzaNumero.length ? "<div class='or-avviso' role='note'><span><b>" + senzaNumero.length + (senzaNumero.length === 1 ? " fornitore senza" : " fornitori senza") + " WhatsApp né e-mail.</b> <span class='fl'>Aggiungili una volta: restano salvati per gli ordini futuri.</span></span>"
+      + "<button type='button' class='btn pv-mini' data-or-a='numeri'>Aggiungi i contatti</button></div>" : "")
     + "<div class='or-quads'>" + att.map(r => quadranteHtml(d, r)).join("") + "</div>"
     + "<details class='card or-agg' data-or-k='aggiungi'" + (aperto ? " open" : "") + "><summary><b>Aggiungi un prodotto alla lista</b> <span class='fl'>cerca tra quelli comprati nell’ultimo anno</span></summary>"
     + "<div class='or-agg-r'><label>Centro<select data-or-rep>" + att.map(r => "<option value='" + r.id + "'" + (r.id === sel ? " selected" : "") + ">" + esc(nomeRep(r)) + "</option>").join("") + "</select></label></div>"
@@ -828,7 +830,7 @@ function caricaArchivio() {
    si modifica); la modalita' d'invio si sceglie con tre pulsanti: WhatsApp, e-mail, copia testo. Il gestionale non spedisce niente (D-108): apre l'app e lo manda la persona.
    «Invia questo ordine» crea l'ordine (con solo i prodotti inviati) e lo mette in transito; «Invia tutti gli ordini» lo fa per ogni fornitore con un invio possibile. */
 const MODI = [["wa", "WhatsApp"], ["mail", "E-mail"], ["copia", "Copia testo"]];
-const modoDi = (d, f) => { const c = d.contatti.get(chiaveForn(f)); const m = S.ui.modo[chiaveForn(f)]; return m || (c && c.wa ? "wa" : c && /@/.test(c.note || "") ? "mail" : "copia"); };
+const modoDi = (d, f) => { const c = d.contatti.get(chiaveForn(f)); const m = S.ui.modo[chiaveForn(f)]; return m || (c && c.wa ? "wa" : c && c.email ? "mail" : "copia"); };
 function preparazioneHtml(d) {
   const perForn = new Map();
   for (const l of d.lista) {
@@ -851,7 +853,7 @@ function preparazioneHtml(d) {
     const aperto = S.ui.aperti.has("msg:" + kf);
     const testo = RC.messaggioOrdine({ fornitore: x.f, locale: d.locale, righe: tot });
     return "<div class='card or-fo' data-or-forn='" + escA(kf) + "'><div class='or-fo-h'><div><b class='or-fo-n'>" + esc(x.f) + "</b> <span class='fl'>" + tot.length + (tot.length === 1 ? " prodotto" : " prodotti") + "</span>"
-      + (c && c.wa ? "" : " <span class='or-chip y'>senza numero WhatsApp</span>")
+      + (c && (c.wa || c.email) ? "" : " <span class='or-chip y'>senza WhatsApp né e-mail</span>")
       + (an && an.valore > 0 ? "<div class='or-an'>Vale circa <b>" + M.eur(an.valore, 2) + "</b>" + (an.senza_prezzo ? " <span class='fl'>(" + an.senza_prezzo + (an.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + ")</span>" : "")
         + (sfora ? " · <span class='dn'>⚠ " + esc(an.sforo.map(z => z.nome + (z.prodotto ? " · " + z.prodotto : "") + " oltre di " + (z.um === "EUR" ? M.eur(z.oltre, 2) : M.num(z.oltre, 2) + " " + String(z.um).toLowerCase())).join("; ")) + "</span>" : "") + "</div>" : "") + "</div></div>"
       + "<div class='or-fo-r'>" + tot.map(t => "<div class='or-fo-p'><span>" + esc(t.descrizione) + "</span><span class='num'>" + itn(t.quantita) + " " + esc(t.unita || "") + "</span><span class='or-cd'>"
@@ -867,9 +869,12 @@ function preparazioneHtml(d) {
 }
 /* la modalita' d'invio di un fornitore: tre pulsanti; senza numero WhatsApp quel pulsante e' spento e dice perche' */
 function modoSeg(f, modo, c) {
-  const kf = chiaveForn(f), senzaWa = !(c && c.wa);
-  return "<span class='or-modo' role='group' aria-label='Come inviare'>" + MODI.map(([k, t]) => "<button type='button' class='" + (modo === k ? "on" : "") + (k === "wa" && senzaWa ? " off" : "") + "' data-or-a='modo' data-f='" + escA(kf) + "' data-m='" + k + "' aria-pressed='" + (modo === k ? "true" : "false") + "'"
-    + (k === "wa" && senzaWa ? " title='Manca il numero WhatsApp di questo fornitore'" : "") + ">" + t + "</button>").join("") + "</span>";
+  const kf = chiaveForn(f), senzaWa = !(c && c.wa), senzaMail = !(c && c.email);
+  const manca = k => (k === "wa" && senzaWa ? "Manca il numero WhatsApp di questo fornitore" : k === "mail" && senzaMail ? "Manca l’indirizzo e-mail di questo fornitore: si apre la posta senza destinatario" : "");
+  return "<span class='or-modo' role='group' aria-label='Come inviare'>" + MODI.map(([k, t]) => "<button type='button' class='" + (modo === k ? "on" : "") + (manca(k) ? " off" : "") + "' data-or-a='modo' data-f='" + escA(kf) + "' data-m='" + k + "' aria-pressed='" + (modo === k ? "true" : "false") + "'"
+    + (manca(k) ? " title='" + escA(manca(k)) + "'" : "") + ">" + t + "</button>").join("") + "</span>"
+    + (modo === "mail" && senzaMail ? "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>+ Aggiungi l’e-mail</button>" : "")
+    + (modo === "wa" && senzaWa ? "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>+ Aggiungi il numero</button>" : "");
 }
 function ordineHtml(d, o, dettagli) {
   const c = d.contatti.get(chiaveForn(o.fornitore)), st = STATI[o.stato] || [o.stato, "m"];
@@ -982,14 +987,15 @@ function contattiHtml(d) {
   const C = S.ui.contatto;
   const righe = [...forn.entries()].sort((a, b) => a[1].localeCompare(b[1], "it")).map(([k, f]) => {
     const c = d.contatti.get(k);
-    if (C && C.f === f) return "<div class='or-ct or-ct-ed'><b>" + esc(f) + "</b><input type='text' inputmode='tel' id='or-ct-wa' value='" + escA(C.wa) + "' placeholder='es. 333 123 4567 oppure +39 080 123456'>"
+    if (C && C.f === f) return "<div class='or-ct or-ct-ed'><b>" + esc(f) + "</b><input type='text' inputmode='tel' id='or-ct-wa' value='" + escA(C.wa) + "' placeholder='WhatsApp: 333 123 4567 oppure +39 080 123456' aria-label='Numero WhatsApp'>"
+      + "<input type='email' id='or-ct-em' value='" + escA(C.email || "") + "' maxlength='200' placeholder='E-mail: ordini@fornitore.it' autocomplete='off' aria-label='Indirizzo e-mail'>"
       + "<input type='text' id='or-ct-nt' value='" + escA(C.note) + "' maxlength='300' placeholder='nota (facoltativa)'>"
       + "<button type='button' class='btn pv-mini' data-or-a='contatto-salva'>Salva</button><button type='button' class='btn pv-mini' data-or-a='contatto-annulla'>Annulla</button><span class='sm' id='or-ct-st'>" + esc(C.errore || "") + "</span></div>";
-    return "<div class='or-ct'><b>" + esc(f) + "</b><span>" + (c && c.wa ? esc(c.wa) : "<span class='fl'>nessun numero</span>") + (c && c.note ? " <span class='fl'>· " + esc(c.note) + "</span>" : "") + "</span>"
-      + "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>" + (c && c.wa ? "Modifica" : "Inserisci") + "</button></div>";
+    return "<div class='or-ct'><b>" + esc(f) + "</b><span>" + (c && c.wa ? esc(c.wa) : "<span class='fl'>nessun numero</span>") + " · " + (c && c.email ? esc(c.email) : "<span class='fl'>nessuna e-mail</span>") + (c && c.note ? " <span class='fl'>· " + esc(c.note) + "</span>" : "") + "</span>"
+      + "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>" + (c && (c.wa || c.email) ? "Modifica" : "Inserisci") + "</button></div>";
   }).join("");
   const nuovo = C && !forn.has(chiaveForn(C.f)) ? "" : "";
-  return "<details class='card' data-or-k='contatti'" + (S.ui.aperti.has("contatti") || C ? " open" : "") + " style='margin-top:20px'><summary><b>Numeri WhatsApp dei fornitori</b> <span class='fl'>"
+  return "<details class='card' data-or-k='contatti'" + (S.ui.aperti.has("contatti") || C ? " open" : "") + " style='margin-top:20px'><summary><b>WhatsApp ed e-mail dei fornitori</b> <span class='fl'>"
     + [...forn.keys()].filter(k => d.contatti.has(k) && d.contatti.get(k).wa).length + " su " + forn.size + "</span></summary>"
     + "<div class='sd' style='margin:6px 0 8px'>Si salvano una volta e servono ogni volta che si manda un ordine. Un numero senza +39 si intende italiano. Compaiono i fornitori che hai in lista o in ordine; per aggiungerne un altro, mettilo prima in una lista.</div>"
     + (righe || "<div class='fl or-vuota'>Nessun fornitore ancora.</div>") + nuovo + "</details>";
@@ -1030,6 +1036,7 @@ function aggancia(root) {
     /* il numero di un fornitore che si sta scrivendo si tiene anche se nel frattempo la pagina si ridisegna */
     if (U.contatto) {
       if (t.id === "or-ct-wa") { U.contatto.wa = t.value; return; }
+      if (t.id === "or-ct-em") { U.contatto.email = t.value; return; }
       if (t.id === "or-ct-nt") { U.contatto.note = t.value; return; }
     }
     if (!U.cons) return;
@@ -1316,7 +1323,7 @@ function azione(a, b) {
   /* ---- numeri dei fornitori */
   if (a === "contatto-apri") {
     const c = d.contatti.get(chiaveForn(b.dataset.f));
-    U.contatto = { f: c ? c.f : b.dataset.f, wa: c ? c.wa : "", note: c ? c.note : "", errore: "" };
+    U.contatto = { f: c ? c.f : b.dataset.f, wa: c ? c.wa : "", email: c ? c.email : "", note: c ? c.note : "", errore: "" };
     U.aperti.add("contatti"); dipingi();
     const i = el("or-ct-wa"); if (i) { i.focus(); if (i.scrollIntoView) i.scrollIntoView({ block: "center" }); }
     return;
@@ -1325,10 +1332,12 @@ function azione(a, b) {
   if (a === "contatto-salva") {
     const C = U.contatto;
     if (!C) return;
-    C.wa = (el("or-ct-wa") || {}).value || ""; C.note = (el("or-ct-nt") || {}).value || "";
-    if (C.wa.trim() && !RC.numeroWa(C.wa)) { C.errore = "Numero non valido: servono da 8 a 15 cifre."; const s = el("or-ct-st"); if (s) s.textContent = C.errore; return; }
-    return posta({ azione: "contatto", fornitore: C.f, whatsapp: C.wa.trim(), note: C.note.trim() })
-      .then(() => { U.contatto = null; ok("Numero di " + C.f + " salvato."); }, e => { ko(e); C.errore = e.message; }).then(dipingi);
+    C.wa = (el("or-ct-wa") || {}).value || ""; C.email = ((el("or-ct-em") || {}).value || "").trim(); C.note = (el("or-ct-nt") || {}).value || "";
+    const errC = t => { C.errore = t; const s = el("or-ct-st"); if (s) s.textContent = t; };
+    if (C.wa.trim() && !RC.numeroWa(C.wa)) return errC("Numero non valido: servono da 8 a 15 cifre.");
+    if (C.email && !/^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/.test(C.email)) return errC("E-mail non valida: ne serve una sola, come ordini@fornitore.it.");
+    return posta({ azione: "contatto", fornitore: C.f, whatsapp: C.wa.trim(), email: C.email, note: C.note.trim() })
+      .then(() => { U.contatto = null; ok("Contatti di " + C.f + " salvati."); }, e => { ko(e); C.errore = e.message; }).then(dipingi);
   }
 }
 /* «Invia questo ordine» crea l'ordine e lo segna inviato SUBITO, poi apre l'app scelta (WhatsApp, e-mail) o copia il testo: il gestionale non spedisce, lo manda la persona.
@@ -1336,7 +1345,7 @@ function azione(a, b) {
 function aprireApp(d, o, modo) {
   const c = d.contatti.get(chiaveForn(o.fornitore)), testo = o.testo || "";
   if (modo === "wa" && c && c.wa) { const l = RC.linkWa(c.wa, testo); if (l) { window.open(l, "_blank", "noopener"); return "WhatsApp aperto con il testo pronto"; } }
-  if (modo === "mail") { window.open("mailto:?subject=" + encodeURIComponent("Ordine " + (numOrd(o) || "") + " — " + (d.locale || "")) + "&body=" + encodeURIComponent(testo), "_self"); return "e-mail aperta con il testo pronto"; }
+  if (modo === "mail") { window.open("mailto:" + (c && c.email ? encodeURIComponent(c.email).replace(/%40/g, "@") : "") + "?subject=" + encodeURIComponent("Ordine " + (numOrd(o) || "") + " — " + (d.locale || "")) + "&body=" + encodeURIComponent(testo), "_self"); return "e-mail aperta con il testo pronto"; }
   if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(testo).catch(() => {}); return "testo copiato"; }
   return "testo pronto nell’ordine (copialo a mano)";
 }
