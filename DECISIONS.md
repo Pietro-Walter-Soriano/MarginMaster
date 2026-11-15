@@ -4072,3 +4072,9 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 - **Decisione.** Ogni prodotto in transito ha due soli pulsanti: **«Arrivato»** (registra subito tutto ciò che manca) e **«Parziale»** (apre la quantità: si scrive e si preme **«Registra»**). Tolti «Conferma verifica», «Non arrivato» e «Togli le scelte». **«Tutto arrivato»** compare solo se i prodotti ancora da ricevere sono più di uno. Un prodotto non arrivato non richiede nessun gesto: resta com'è (rosso dopo la prima consegna).
 - **Perché.** Tre pulsanti dicevano la stessa cosa e «Conferma verifica» era un passo in più senza significato per chi riceve la merce (Walter, 15/11). Ogni arrivo è una consegna con la data di oggi, come prima; nessuno schema toccato.
 - **Prova.** check_ordini 477/477.
+
+## D-257 — Ordini/Consegne da telefono: pulsanti grandi, filtri Archivio in colonna (15/11/2026)
+- **Decisione.** Sotto i 600 px in `#s-ordini`: pulsanti da 46-52 px, «Arrivato»/«Parziale» a tutta riga, «Segnala anomalia» centrato, filtri dell'Archivio uno sotto l'altro a tutta larghezza.
+- **Perché.** Lo screenshot a 390 px mostrava pulsanti stretti, testo non centrato e filtri schiacciati (Walter, 15/11). Solo CSS in `src/cruscotto.html`.
+- **Alternativa scartata.** Toccare i `<b>` che sforano a 700 px su Alert/Magazzino/Articoli: fallimento già presente prima di questa modifica (verificato con stash), fuori perimetro.
+- **Prova.** check_ordini senza FAIL; 0 px di overflow e 0 elementi <40 px a 390 px su Consegna e Archivio; deploy `9d7f3a6` Ready Production.
