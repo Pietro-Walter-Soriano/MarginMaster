@@ -323,7 +323,8 @@ let NAV_APERTO = false;           // menu a tendina sul telefono (D-111)
 const K_LATO = "meduza.menu";
 let LATO_CHIUSO = (() => { try { return localStorage.getItem(K_LATO) === "chiuso"; } catch (e) { return false; } })();
 let LATO_T = null;
-let TAB = TABS_ON.length ? TABS_ON[0][0] : "cockpit";
+/* Si parte sempre da Articoli (Walter, 15/11); se il livello non la vede, dalla prima permessa. */
+let TAB = TABS_ON.some(t => t[0] === "referenze") ? "referenze" : (TABS_ON.length ? TABS_ON[0][0] : "cockpit");
 
 /* ------------------------------------------------- selettore periodo (preset + calendario)
  * Vive QUI, nell'header, e non dentro le viste: una tendina per vista significa tredici
@@ -628,9 +629,21 @@ function render() {
       if (ph && window.innerWidth <= 860 && typeof ph.scrollIntoView === "function") ph.scrollIntoView({ block: "start" });
     });
   const bAp = document.getElementById("nav-apri");
-  if (bAp) bAp.onclick = () => { NAV_APERTO = !NAV_APERTO; render(); };
+  /* Apri/chiudi il menu e «Non attive» NON ridisegnano la pagina: su Articoli (4 MB di HTML) ogni apertura costava 2 s sul computer, molti di piu' sul telefono. Si
+     tocca solo il menu. */
+  if (bAp) bAp.onclick = () => {
+    NAV_APERTO = !NAV_APERTO;
+    navEl.className = NAV_APERTO ? "aperto" : "";
+    bAp.setAttribute("aria-expanded", NAV_APERTO ? "true" : "false");
+    bAp.classList.toggle("aperto", NAV_APERTO);
+  };
   const bSp = document.getElementById("nav-spente");
-  if (bSp) bSp.onclick = () => { NAV_SPENTE = !NAV_SPENTE; render(); };
+  if (bSp) bSp.onclick = () => {
+    NAV_SPENTE = !NAV_SPENTE;
+    bSp.setAttribute("aria-expanded", NAV_SPENTE ? "true" : "false");
+    bSp.textContent = NAV_SPENTE ? "Nascondi non attive" : "Non attive (" + SPENTE_N + ")";
+    const l = navEl.querySelector(".spente-l"); if (l) l.hidden = !NAV_SPENTE;
+  };
 
   document.querySelectorAll("section").forEach(s => s.className = "");
   /* Nessuna scheda per questo livello: lo si dice, invece di aprire una pagina vuota che

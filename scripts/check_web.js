@@ -79,7 +79,7 @@ function chiama(opts = {}) {
   });
 }
 
-const CRUSCOTTO = "Cruscotto di controllo";
+const CRUSCOTTO = '<nav id="nav"';   // marcatore del cruscotto: la pagina di login non lo contiene
 
 (async () => {
   await new Promise(r => srv.listen(0, "127.0.0.1", r));

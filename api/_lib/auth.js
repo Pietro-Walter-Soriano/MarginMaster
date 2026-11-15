@@ -177,9 +177,11 @@ const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 /** Locali dell'utente e locale attivo (D-165). `richiesto` = quello nel cookie (o nell'header del bot): vale solo
  *  se l'utente e' ancora abilitato; altrimenti il tenant del deploy, se consentito; altrimenti il primo consentito;
  *  se non gliene resta nessuno `attivo` e' null e `accesso()` risponde 403. */
+/* Senza una scelta nel cookie (accesso appena fatto) si parte dal locale Meduza (Walter, 15/11), se l'utente ci puo' entrare. */
+const LOCALE_DI_PARTENZA = "meduza";
 function scegliLocale(consentiti, richiesto) {
   const ids = consentiti.map(l => l.id);
-  const attivo = ids.includes(richiesto) ? richiesto : ids.includes(tenant()) ? tenant() : (ids[0] || null);
+  const attivo = ids.includes(richiesto) ? richiesto : ids.includes(LOCALE_DI_PARTENZA) ? LOCALE_DI_PARTENZA : ids.includes(tenant()) ? tenant() : (ids[0] || null);
   return { locale: attivo, locali: consentiti };
 }
 
