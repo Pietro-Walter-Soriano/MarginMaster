@@ -913,8 +913,10 @@ async function modoLocale() {
          nome, si sceglie il livello, si clicca. Poi quell'utente deve entrare dal login. */
       pg = await apri(envCookie, true);
       pg.vai("accessi");
+      await attendi(() => pg.D.getElementById("acc-n-apri"), 3000);
+      pg.D.getElementById("acc-n-apri").click();
       await attendi(() => pg.D.getElementById("acc-n-crea"), 3000);
-      const scrivi = (id, v, ev) => { const el = pg.D.getElementById(id); el.value = v; el.dispatchEvent(new pg.w.Event(ev || "input")); };
+      const scrivi =(id, v, ev) => { const el = pg.D.getElementById(id); el.value = v; el.dispatchEvent(new pg.w.Event(ev || "input")); };
       scrivi("acc-n-nome", "Nuovo Dirigente");
       scrivi("acc-n-liv", "1", "change");
       const pwUI = pg.D.getElementById("acc-n-pw").value;
@@ -1000,6 +1002,8 @@ async function modoLocale() {
       ok((await login("anna.bianchi", pwNuova)).status === 303, "...e Anna entra con i dati nuovi");
 
       pg.w.confirm = () => false;
+      pg.D.getElementById("acc-n-apri").click();
+      await attendi(() => pg.D.getElementById("acc-n-crea"), 3000);
       scrivi(pg, "acc-n-nome", "Senza Conferma");
       const liv = pg.D.getElementById("acc-n-liv"); liv.value = "1"; liv.dispatchEvent(new pg.w.Event("change"));
       pg.D.getElementById("acc-n-crea").click();

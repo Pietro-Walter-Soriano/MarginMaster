@@ -26,6 +26,8 @@ const S = {
   dati: null, errore: null, caricando: false, occupato: false,
   msg: null,                 // { ok, html } ultimo esito, a schermo finche' non se ne produce un altro
   form: { nome: "", username: "", livello: "3", password: "", usernameAMano: false },
+  nuovo: false,              // la finestra «+ Utente» e' aperta
+  aperte: {},                // tendine aperte: mat, cat
   edit: null,                // la scheda "Modifica" aperta: { username, nome, nuovo, password, pwOrig }
   vedi: {},                  // username -> true: password mostrata in chiaro (solo account di emergenza)
   perm: null,                // username della flag-list personale aperta (D-148)
@@ -114,9 +116,7 @@ const NOMI_LIV = { 1: "Livello 1 · dirigente", 2: "Livello 2", 3: "Livello 3" }
 const NOMI_LIV_BREVI = { 1: "1 · dirigente", 2: "2", 3: "3" };
 
 function contenuto() {
-  let h = "<div class='sh'>Accessi<span class='mod'>solo livello 1</span></div>"
-    + "<div class='sd'>Chi entra nel gestionale e cosa vede. Ogni modifica vale dal clic "
-    + "successivo della persona: non serve che esca e rientri.</div>";
+  let h = "";
 
   if (S.caricando && !S.dati) return h + "<div class='card' style='padding:28px;text-align:center'>Carico…</div>";
   if (S.errore && !S.dati)
@@ -139,16 +139,17 @@ function contenuto() {
       + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>";
   }
 
-  h += tabellaUtenti(d, io) + formNuovo(d) + matricePermessi(d) + categoriePerLivello(d) + registro() + comeFunziona();
-  return h + finestraPersona(d, io);
+  h += tabellaUtenti(d, io) + matricePermessi(d) + categoriePerLivello(d) + registro();
+  return h + finestraPersona(d, io) + finestraNuovo(d);
 }
 
 function tabellaUtenti(d, io) {
   const ut = d.utenti || [];
-  let h = "<div class='sh'>Utenti</div>";
+  let h = "<div class='sh' style='display:flex;align-items:center;gap:12px'>Utenti<span style='flex:1'></span>"
+    + "<button class='btn ok' id='acc-n-apri' type='button'" + (S.occupato ? " disabled" : "") + ">+ Utente</button></div>";
   if (!ut.length) {
     return h + "<div class='card' style='padding:20px;text-align:center'>Nessun utente ancora. "
-      + "Crea il primo qui sotto.</div>";
+      + "Crea il primo con «+ Utente».</div>";
   }
   const dis = S.occupato ? " disabled" : "";
   const env = io.fonte === "env";
@@ -209,8 +210,7 @@ function riassuntoAccesso(u, locali, centri, dis, multi) {
     else { const sc = dei.filter(c => mio.has(c.id)); t = sc.length ? sc.map(c => esc((c.emoji ? c.emoji + " " : "") + c.nome)).join(", ") : "tutti i centri"; }
     return "<div class='acc-r'>" + (multi ? "<b>" + esc(l.nome) + "</b> " : "") + t + "</div>";
   });
-  return "<div class='acc-acc'>" + righe.join("") + "<button type='button' class='btn acc-cambia' data-acc-centri='" + esc(u.username) + "'" + dis
-    + " title='Apre la finestra con i locali, i centri di costo e i permessi di questa persona'>✎ Clicca per cambiare locali e centri</button></div>";
+  return "<div class='acc-acc'>" + righe.join("") + "</div>";
 }
 
 /* ACCESSO PER LOCALE (D-165, D-196, D-237; ridisegnato il 14/11). Un riquadro per locale: in alto la casella «puo' entrare in questo locale», sotto i centri di
@@ -336,11 +336,11 @@ function categoriePerLivello(d) {
   const colonne = [{ col: "1", titolo: "Livello 1", valore: () => true, attr: "", fisso: true }]
     .concat([2, 3].map(l => ({ col: String(l), titolo: "Livello " + l + (nasc(l) ? " <span class='sm'>(" + nasc(l) + " nascoste)</span>" : ""),
       valore: k => valoreLivello(d, l, PREF_CAT + k), attr: "data-acc-catliv='" + l + "'" })));
-  return "<div class='sh'>Categorie visibili per livello</div>"
+  return "<details data-acc-det='cat'" + (S.aperte.cat ? " open" : "") + " class='acc-det'><summary class='sh'>Categorie visibili per livello</summary>"
     + "<div class='sd'>Togli la spunta a una categoria per nasconderla al livello: sparisce da Articoli, Alert, "
     + "Confronto e Conto economico, con le sue fatture e i suoi totali. È una maschera di lettura, come "
     + "i totali per categoria: il livello 1 vede sempre tutto. Per una sola persona: «Permessi» nella sua riga.</div>"
-    + "<div class='card'>" + tabellaCategorie(d, colonne, dis) + "</div>";
+    + "<div class='card'>" + tabellaCategorie(d, colonne, dis) + "</div></details>";
 }
 /* la stessa tabella dentro la scheda «Permessi» di una persona: il livello (sola lettura) e lei */
 function categoriePerPersona(d, u) {
@@ -454,13 +454,20 @@ function schedaModifica(d, io) {
     + esc(u.nome) + ".</span></div></div>";
 }
 
+function finestraNuovo(d) {
+  if (!S.nuovo) return "";
+  return "<div class='sa-ov' id='acc-nuovo' role='dialog' aria-modal='true' aria-label='Nuovo utente'><div class='sa-pan acc-pan' style='max-width:640px'>"
+    + "<div class='acc-pan-t'><b style='font-size:18px'>Nuovo utente</b>"
+    + "<button type='button' class='btn' id='acc-n-chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
+    + (S.msg ? "<div class='card' role='status' style='margin:0 0 12px;border-left:3px solid " + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>" : "")
+    + formNuovo(d) + "</div></div>";
+}
 function formNuovo(d) {
   const f = S.form;
   if (!f.password) f.password = generaPassword();
   const campo = "font:inherit;width:100%;box-sizing:border-box";
   const dis = S.occupato ? " disabled" : "";
-  return "<div class='sh'>Nuovo utente</div>"
-    + "<div class='card'><div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px'>"
+  return "<div><div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px'>"
     + "<div><label class='fl2' for='acc-n-nome'>Nome e cognome</label>"
     + "<input type='text' id='acc-n-nome' maxlength='60' autocomplete='off' value='" + esc(f.nome) + "' style='" + campo + "'></div>"
     + "<div><label class='fl2' for='acc-n-user'>Utente (per entrare)</label>"
@@ -488,7 +495,7 @@ function matricePermessi(d) {
   const quanti = l => (d.utenti || []).filter(u => u.livello === l && u.attivo).length;
   const nomeDi = id => { const p = cat.find(x => x.id === id); return p ? p.nome : id; };
   const dis = S.occupato ? " disabled" : "";
-  let h = "<div class='sh'>Cosa vede ogni livello</div>"
+  let h = "<details data-acc-det='mat'" + (S.aperte.mat ? " open" : "") + " class='acc-det'><summary class='sh'>Cosa vede ogni livello</summary>"
     + "<div class='sd'>Il livello 1 ha sempre tutto e non si può limitare. Le caselle dei livelli 2 e 3 "
     + "si salvano al clic. Per una sola persona: «Permessi» nella sua riga.</div>"
     + "<div class='card'><div class='tw'><table class='rsp'><thead><tr><th>Permesso</th>"
@@ -518,7 +525,7 @@ function matricePermessi(d) {
     }
     h += "</tr>";
   }
-  return h + "</tbody></table></div></div>";
+  return h + "</tbody></table></div></div></details>";
 }
 
 /* ------------------------------------------------- registro modifiche (D-074, D-079)
@@ -858,17 +865,6 @@ function caricaRegistro() {
     .then(() => { S.reg.caricando = false; dipingi(); });
 }
 
-function comeFunziona() {
-  return "<div class='sh'>Da sapere</div><div class='card sm' style='font-size:14px;line-height:1.6'>"
-    + "<b>«Dati contabili» è un blocco unico.</b> Cruscotto, Articoli, Alert, Confronto, "
-    + "Promemoria e le altre schede contabili leggono gli stessi numeri: chi ne vede una li riceve tutti "
-    + "(fatturato, costi, margini, prezzi dei fornitori). Per questo non si concedono una per una.<br>"
-    + "<b>Nessun utente si cancella</b>: si disattiva. Il suo nome resta sulle schede di tracciabilità "
-    + "che ha compilato, e una scheda HACCP firmata da nessuno non va bene.<br>"
-    + "<b>Cambiare utente o password</b>, o <b>disattivare</b>, chiude subito le sessioni aperte di quella "
-    + "persona, anche su un telefono dimenticato acceso.</div>";
-}
-
 /* ------------------------------------------------------------------ azioni */
 function aggancia() {
   const s = sezione();
@@ -901,6 +897,14 @@ function aggancia() {
   const gen = document.getElementById("acc-n-gen");
   if (gen) gen.onclick = () => { S.form.password = generaPassword(); if (pw) pw.value = S.form.password; };
 
+  const nApri = document.getElementById("acc-n-apri");
+  if (nApri) nApri.onclick = () => { S.nuovo = true; S.edit = null; S.perm = null; S.msg = null; dipingi(); const n = document.getElementById("acc-n-nome"); if (n) n.focus(); };
+  const chiudiNuovo = () => { S.nuovo = false; S.msg = null; dipingi(); };
+  const nChiudi = document.getElementById("acc-n-chiudi");
+  if (nChiudi) nChiudi.onclick = chiudiNuovo;
+  const nOv = document.getElementById("acc-nuovo");
+  if (nOv) nOv.onmousedown = e => { if (e.target === nOv) chiudiNuovo(); };
+  s.querySelectorAll("details[data-acc-det]").forEach(el => el.addEventListener("toggle", () => { S.aperte[el.dataset.accDet] = el.open; }));
   const crea = document.getElementById("acc-n-crea");
   if (crea) crea.onclick = () => {
     const f = S.form, l = +f.livello, username = f.username.trim().toLowerCase(), pass = f.password;
@@ -923,6 +927,7 @@ function aggancia() {
     posta({ azione: "crea", nome: f.nome.trim(), username, livello: l, password: pass }, esito).then(ok => {
       if (!ok) return;
       S.form = { nome: "", username: "", livello: f.livello, password: "", usernameAMano: false };
+      S.nuovo = false;
       dipingi();
     });
   };
@@ -1002,7 +1007,8 @@ function aggancia() {
   if (mOv) mOv.onmousedown = e => { if (e.target === mOv) chiudiFinestra(); };
   if (!window.__accEsc) {
     window.__accEsc = true;
-    document.addEventListener("keydown", e => { if (e.key === "Escape" && (S.edit || S.perm) && document.getElementById("acc-modale")) { e.preventDefault(); S.edit = null; S.perm = null; dipingi(); } });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && S.nuovo && document.getElementById("acc-nuovo")) { e.preventDefault(); S.nuovo = false; S.msg = null; dipingi(); }
+      else if (e.key === "Escape" && (S.edit || S.perm) && document.getElementById("acc-modale")) { e.preventDefault(); S.edit = null; S.perm = null; dipingi(); } });
   }
 
   const eNome = document.getElementById("acc-e-nome"), eUser = document.getElementById("acc-e-user");

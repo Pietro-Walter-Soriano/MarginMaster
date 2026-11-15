@@ -73,16 +73,24 @@ async function apri(locali, centri) {
   /* LA TABELLA: un riassunto leggibile e il pulsante per cambiare */
   const a = riga("anna"), ra = P.txt(a.querySelector(".acc-acc"));
   ok(/Tuka — Bisceglie 🍳 Cucina/.test(ra) && /Meduza Sala/.test(ra), "nella tabella Anna e' riassunta: «Tuka: Cucina», «Meduza: Sala» (il caso di Walter) — " + ra);
-  ok(!!a.querySelector("[data-acc-centri='anna']") && /Clicca per cambiare locali e centri/.test(P.txt(a.querySelector("[data-acc-centri]"))), "…con il pulsante «Clicca per cambiare locali e centri»");
+  ok(!a.querySelector("[data-acc-centri]") && !!a.querySelector("[data-acc-mod]"), "…senza il pulsante «Clicca per cambiare» (c'e' gia' «Modifica»)");
+  ok(!/Da sapere|Chi entra nel gestionale/.test(P.txt(D.getElementById("s-accessi"))), "niente «Da sapere» ne' il sottotitolo");
+  ok(!!D.getElementById("acc-n-apri") && D.getElementById("acc-n-apri").classList.contains("ok") && /\+ Utente/.test(P.txt(D.getElementById("acc-n-apri"))) && !D.getElementById("acc-n-nome"), "«+ Utente» verde, e il modulo non e' in pagina");
+  D.getElementById("acc-n-apri").click(); await attendi(100);
+  ok(!!D.getElementById("acc-nuovo") && !!D.getElementById("acc-n-nome") && !!D.getElementById("acc-n-crea"), "…al clic si apre il modulo sopra la pagina");
+  D.getElementById("acc-n-chiudi").click(); await attendi(60);
+  ok(!D.getElementById("acc-nuovo"), "…e la X lo chiude");
+  const dets = [...D.querySelectorAll("details[data-acc-det]")];
+  ok(dets.length === 2 && dets.every(x => !x.open) && /Cosa vede ogni livello/.test(P.txt(dets[0])) && /Categorie visibili per livello/.test(P.txt(dets[1])), "«Cosa vede ogni livello» e «Categorie visibili per livello» sono tendine chiuse");
   ok(!a.querySelector("input[type=checkbox]") && !D.getElementById("acc-modale"), "…senza caselle nella tabella e senza finestra aperta");
   ok(/Tuka — Bisceglie tutti i centri/.test(P.txt(riga("bruno"))) && /non entra/.test(P.txt(riga("carla"))), "Bruno senza scelte: «tutti i centri»; Carla fuori dal Tuka: «non entra»");
   ok(/tutti i centri/.test(P.txt(riga("walter"))), "il livello 1: «tutti i centri»");
 
   /* LA FINESTRA: il pulsante la apre sopra la pagina, con accesso, centri e permessi insieme */
   const yPrima = P.w.scrollY;
-  a.querySelector("[data-acc-centri]").click(); await attendi(150);
+  riga("anna").querySelector("[data-acc-mod]").click(); await attendi(150);
   const M = D.getElementById("acc-modale");
-  ok(!!M && M.classList.contains("sa-ov") && /Anna/.test(P.txt(M.querySelector(".acc-pan-t"))), "il pulsante apre una finestra sopra la pagina, intestata «Anna»");
+  ok(!!M && M.classList.contains("sa-ov") && /Anna/.test(P.txt(M.querySelector(".acc-pan-t"))), "«Modifica» apre una finestra sopra la pagina, intestata «Anna»");
   ok(!!M.querySelector("#acc-e-pw") && !!M.querySelector("#acc-centri-box") && !!M.querySelector("#acc-pp-card"), "…con nome/utente/password, locali e centri e permessi: tutto nello stesso punto");
   ok(P.w.scrollY === yPrima, "…e la pagina sotto non si e' mossa (niente salto in fondo)");
   ok(!D.querySelector("#s-accessi > #acc-e-card") && !D.querySelector("#s-accessi > #acc-pp-card"), "…le vecchie schede in fondo alla pagina non ci sono piu'");
@@ -125,7 +133,7 @@ async function apri(locali, centri) {
   P = await apri([LOCALI[1]], CENTRI.filter(x => x.locale === "meduza"));
   const r1 = [...P.D.querySelectorAll("table.acc-ut tbody tr")].find(r => r.querySelector("td .mono").textContent === "carla");
   ok([...P.D.querySelectorAll("table.acc-ut thead th")].some(x => x.textContent.trim() === "Centri di costo") && /Braceria/.test(P.txt(r1.querySelector(".acc-acc"))), "con un locale solo: colonna «Centri di costo» col riassunto");
-  r1.querySelector("[data-acc-centri]").click(); await attendi(100);
+  r1.querySelector("[data-acc-mod]").click(); await attendi(100);
   ok(!P.D.querySelector("#acc-modale [data-acc-loc]") && P.D.querySelectorAll("#acc-modale .acc-chip").length === 2, "…e nella finestra nessuna casella del locale, i centri come pulsanti");
   ok(!P.errori.length, "nessun errore JS (un locale)");
 

@@ -287,7 +287,7 @@ const DOMANDA = {
   tracciabilita: "Registro HACCP della merce in arrivo.",
   promemoria: "I prezzi che hai annotato, prodotto per prodotto.",
   zmenu: "Quali dati della cassa ZMenu scarichiamo e quali servono davvero: spunta, voce per voce.",
-  accessi: "Chi entra e cosa pu\u00f2 vedere.",
+  accessi: "",
   setup: "Modifica nomi, emoji, categorie, cestino e tutte le scelte fatte a mano: valgono anche per le fatture che arriveranno.",
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */

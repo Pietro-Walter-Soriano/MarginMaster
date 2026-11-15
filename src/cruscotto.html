@@ -797,6 +797,10 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .acc-cambia{margin-top:6px;padding:5px 10px;font-size:12.5px;border-color:var(--acc);color:var(--acc);white-space:normal;text-align:left}
 .acc-cambia:hover{background:color-mix(in srgb,var(--acc) 12%,transparent)}
 .acc-pan{max-width:980px;text-align:left}
+.acc-det>summary{cursor:pointer;list-style:none}
+.acc-det>summary::-webkit-details-marker{display:none}
+.acc-det>summary::before{content:"▸";margin-right:8px;color:var(--tx2)}
+.acc-det[open]>summary::before{content:"▾"}
 .acc-pan-t{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
 .acc-fs-t{font-weight:650;font-size:14.5px;margin-bottom:8px}
 .acc-fs{margin-bottom:16px}
