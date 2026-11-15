@@ -967,6 +967,9 @@ CREATE TABLE IF NOT EXISTS lista_riga (
   FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS lista_riga_uq ON lista_riga (tenant_id, reparto_id, descrizione, fornitore);
+-- «IN PREPARAZIONE» (D-250, Walter 15/11): premere «Invia →» su un prodotto della lista (o «Invia tutto» su un centro) lo mette in preparazione: da li' si compone
+-- l'ordine per fornitore (messaggio, WhatsApp / e-mail / copia). E' un segno sulla riga, non un ordine: si toglie con un clic e sopravvive al cambio di dispositivo.
+ALTER TABLE lista_riga ADD COLUMN IF NOT EXISTS in_prep boolean NOT NULL DEFAULT false;
 
 -- ORDINE AL FORNITORE (D-191): nasce dal carrello di tutti i centri, UNO per fornitore. `stato` riguarda la CONSEGNA, non l'invio:
 -- aperto (niente arrivato), parziale (arrivato qualcosa), consegnato (tutto), chiuso (chiuso a mano con delle mancanze). L'invio e'

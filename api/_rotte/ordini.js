@@ -6,13 +6,16 @@
  *                         righe: [ {id, reparto, descrizione, unita, quantita, nota, prezzo?} ],      (una per centro e prodotto; `prezzo` = ultimo prezzo
  *                                 unitario di fattura, null se mai fatturato: c'e' SOLO per chi crea gli ordini, chi registra le consegne non vede i prezzi)
  *                         consegne: [ {id, data, ddt, nota, chi, righe: [ {id, ordine_riga, reparto, descrizione, unita, quantita} ]} ] } ] }
- *        (gli ordini: tutti gli aperti/parziali e gli ultimi 60 chiusi)
+ *        (gli ordini: tutti gli aperti/parziali)
+ *        recenti: [ …come gli ordini… ]   gli ordini consegnati o chiusi degli ultimi 30 giorni (D-250): servono alla scheda «Consegne», che mostra anche cio' che e' gia' arrivato
+ *        lista[].preparata: bool   il prodotto e' stato «inviato» alla preparazione degli ordini (D-250)
  *   POST body { azione, … }  → { ok, …lo stato di GET }
  *        contatto          { fornitore, whatsapp, note? }     il numero WhatsApp di un fornitore (vuoto = toglie)
  *        riga-aggiungi     { reparto, descrizione, fornitore, unita?, quantita, nota? }   un prodotto nella lista di un centro (somma se c'e' gia')
  *        riga-modifica     { id, quantita?, unita?, nota?, fornitore? }                   (quantita 0 = toglie; unita null = nessuna)
  *        riga-togli        { id }
- *        ordine-crea       { fornitore }                      raccoglie le righe di quel fornitore di TUTTI i centri in un ordine
+ *        riga-prepara      { id[] | reparto, prepara: bool }  «Invia →» (D-250): mette in preparazione (o rimette in lista) i prodotti indicati, o tutti quelli di un centro
+ *        ordine-crea       { fornitore, solo_preparati? }     raccoglie le righe di quel fornitore di TUTTI i centri in un ordine (con `solo_preparati`: solo quelle in preparazione, D-250)
  *        ordine-testo      { id, testo }                      il messaggio, come lo ha scritto chi lo manda
  *        ordine-inviato    { id, inviato: bool }              «inviato» lo segna a mano chi ha mandato davvero il messaggio (D-109)
  *        ordine-chiudi     { id, motivo? }                    chiude con le mancanze: non arriveranno
@@ -118,18 +121,24 @@ async function caricaOrdini(db, tenant, rows, conPrezzi) {
 async function leggiStato(db, tenant, conPrezzi) {
   const t = await db.query("SELECT nome FROM tenant WHERE tenant_id=$1", [tenant]);
   const c = await db.query("SELECT fornitore, whatsapp, note FROM fornitore_contatto WHERE tenant_id=$1 ORDER BY fornitore", [tenant]);
-  const l = await db.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, nota FROM lista_riga WHERE tenant_id=$1 ORDER BY id", [tenant]);
+  const l = await db.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, nota, in_prep FROM lista_riga WHERE tenant_id=$1 ORDER BY id", [tenant]);
   const o = await db.query(
     `SELECT id, anno, numero, fornitore, stato, testo, creato, creato_da, inviato_il, inviato_da, chiuso_il, motivo_chiusura FROM ordine
       WHERE tenant_id=$1 AND stato IN ('aperto','parziale')
       ORDER BY id DESC`, [tenant]);
   const ordiniOut = await caricaOrdini(db, tenant, o.rows, conPrezzi);
+  /* gli ordini finiti da poco (D-250): la scheda «Consegne» mostra anche cio' che e' gia' arrivato, per centro */
+  const rc = await db.query(
+    `SELECT id, anno, numero, fornitore, stato, testo, creato, creato_da, inviato_il, inviato_da, chiuso_il, motivo_chiusura FROM ordine
+      WHERE tenant_id=$1 AND stato IN ('consegnato','chiuso') AND creato > now() - interval '30 days'
+      ORDER BY id DESC LIMIT 80`, [tenant]);
+  const recentiOut = await caricaOrdini(db, tenant, rc.rows, conPrezzi);
   const budget = (await haBudget(db)) ? await leggiBudget(db, tenant) : null;
   return {
     schema_ok: true, oggi: oggi(), locale: t.rows.length ? t.rows[0].nome : "", budget,
     contatti: c.rows.map(x => [x.fornitore, x.whatsapp || "", x.note || ""]),
-    lista: l.rows.map(x => ({ id: Number(x.id), reparto: Number(x.reparto_id), descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita || "", quantita: Number(x.quantita), nota: x.nota || "" })),
-    ordini: ordiniOut,
+    lista: l.rows.map(x => ({ id: Number(x.id), reparto: Number(x.reparto_id), descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita || "", quantita: Number(x.quantita), nota: x.nota || "", preparata: x.in_prep === true })),
+    ordini: ordiniOut, recenti: recentiOut,
   };
 }
 
@@ -138,14 +147,14 @@ const haBudget = async db => !!(await db.query("SELECT to_regclass('budget_ordin
    e per ogni fornitore della lista l'ANTEPRIMA di «Prepara l'ordine» (valore e eventuale sforamento), cosi' l'avviso c'e' prima del clic. */
 async function leggiBudget(db, tenant) {
   const mese = meseDi(oggi());
-  const lista = (await db.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita FROM lista_riga WHERE tenant_id=$1", [tenant])).rows;
+  const lista = (await db.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, in_prep FROM lista_riga WHERE tenant_id=$1", [tenant])).rows;
   const righe = (await db.query("SELECT reparto_id, mese, importo FROM budget_ordini WHERE tenant_id=$1 AND voce='' ORDER BY mese, reparto_id", [tenant])).rows;
   const voci = (await db.query("SELECT reparto_id, mese, voce, importo FROM budget_ordini WHERE tenant_id=$1 AND voce <> '' ORDER BY mese, reparto_id, voce", [tenant])).rows;
   const reparti = (await db.query("SELECT id, nome FROM reparto WHERE tenant_id=$1 AND attivo ORDER BY id", [tenant])).rows;
   const ctx = await contestoBudget(db, tenant, mese, lista);
   const corrente = statoBudgetCon(ctx, reparti, lista);
   return { mese, righe: righe.map(x => [Number(x.reparto_id), x.mese, Number(x.importo)]), centri: corrente.centri, prodotti: corrente.prodotti,
-    voci: voci.map(x => [Number(x.reparto_id), x.mese, x.voce, Number(x.importo)]), anteprima: anteprimaOrdini(ctx, lista) };
+    voci: voci.map(x => [Number(x.reparto_id), x.mese, x.voce, Number(x.importo)]), anteprima: anteprimaOrdini(ctx, lista.filter(x => x.in_prep === true)) };
 }
 
 /* L'ARCHIVIO DI TUTTI GLI ORDINI (03/11): gli ordini conclusi (consegnati o chiusi) di sempre, a pagine di ARCH_PAGINA, dal piu' recente. Filtri: `q`
@@ -188,12 +197,13 @@ async function leggiArchivio(db, tenant, sp, ok, conPrezzi) {
 function perCentri(stato, ok) {
   if (!ok || !stato.lista) return stato;
   const mio = x => ok.has(x.reparto);
-  const ordini = (stato.ordini || []).map(o => Object.assign({}, o, {
+  const soloMiei = lista => (lista || []).map(o => Object.assign({}, o, {
     righe: o.righe.filter(mio),
     consegne: o.consegne.map(c => Object.assign({}, c, { righe: c.righe.filter(mio) })).filter(c => c.righe.length),
   })).filter(o => o.righe.length);
+  const ordini = soloMiei(stato.ordini), recenti = soloMiei(stato.recenti);
   const budget = stato.budget ? Object.assign({}, stato.budget, { righe: stato.budget.righe.filter(x => ok.has(x[0])), centri: stato.budget.centri.filter(x => ok.has(x.reparto)), prodotti: stato.budget.prodotti.filter(x => ok.has(x.reparto)), voci: stato.budget.voci.filter(x => ok.has(x[0])), anteprima: [] }) : stato.budget;
-  return Object.assign({}, stato, { lista: stato.lista.filter(mio), ordini, budget });
+  return Object.assign({}, stato, { lista: stato.lista.filter(mio), ordini, recenti, budget });
 }
 
 module.exports = async function ordini(req, res) {
@@ -248,7 +258,7 @@ module.exports = async function ordini(req, res) {
   let c;
   try { c = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
-  const AZ = { contatto, "riga-aggiungi": rigaAggiungi, "riga-modifica": rigaModifica, "riga-togli": rigaTogli, "ordine-crea": ordineCrea,
+  const AZ = { contatto, "riga-aggiungi": rigaAggiungi, "riga-modifica": rigaModifica, "riga-togli": rigaTogli, "riga-prepara": rigaPrepara, "ordine-crea": ordineCrea,
     "ordine-testo": ordineTesto, "ordine-inviato": ordineInviato, "ordine-chiudi": ordineChiudi, "ordine-riapri": ordineRiapri,
     "ordine-elimina": ordineElimina, "budget-imposta": budgetImposta, consegna: consegnaAzione, "consegna-elimina": consegnaElimina };
   const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
@@ -284,6 +294,15 @@ async function controllaCentri(cli, tenant, ok, c) {
   if (az === "contatto") return;
   if (az === "budget-imposta") no();
   if (az === "riga-aggiungi") { if (!ok.has(Number(c.reparto))) no(); return; }
+  if (az === "riga-prepara") {
+    if (c.reparto != null) { if (!ok.has(Number(c.reparto))) no(); return; }
+    const ids = Array.isArray(c.id) ? c.id.map(Number).filter(Number.isInteger) : [];
+    if (ids.length) {
+      const rr = (await cli.query("SELECT DISTINCT reparto_id FROM lista_riga WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, ids])).rows;
+      if (rr.some(r => !ok.has(Number(r.reparto_id)))) no();
+    }
+    return;
+  }
   if (az === "riga-modifica" || az === "riga-togli") {
     const r = (await cli.query("SELECT reparto_id FROM lista_riga WHERE tenant_id=$1 AND id=$2", [tenant, Number(c.id)])).rows[0];
     if (r && !ok.has(Number(r.reparto_id))) no();
@@ -603,9 +622,10 @@ async function ordineCrea(cli, tenant, sess, c) {
      cosi' e il messaggio contiene i prodotti di tutte le grafie. Anche qui, altrimenti l'ordine registrato non coincide col testo
      inviato e le righe dell'altra grafia restano in lista e si riordinano due volte. */
   const k = normForn(forn);
-  const tutte = (await cli.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, nota FROM lista_riga WHERE tenant_id=$1 ORDER BY id FOR UPDATE", [tenant])).rows;
-  const righe = tutte.filter(x => normForn(x.fornitore) === k);
-  if (!righe.length) rifiuta(400, "nella lista non c'è niente da ordinare a questo fornitore");
+  const tutte = (await cli.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, nota, in_prep FROM lista_riga WHERE tenant_id=$1 ORDER BY id FOR UPDATE", [tenant])).rows;
+  /* `solo_preparati` (D-250): l'ordine raccoglie SOLO i prodotti che sono stati «inviati» alla preparazione; gli altri restano nella lista del loro centro */
+  const righe = tutte.filter(x => normForn(x.fornitore) === k && (c.solo_preparati !== true || x.in_prep === true));
+  if (!righe.length) rifiuta(400, c.solo_preparati === true ? "per questo fornitore non c'è niente in preparazione" : "nella lista non c'è niente da ordinare a questo fornitore");
   const testo = c.testo == null ? "" : String(c.testo);
   if (testo.length > 4000 || CTRL_RIGHE.test(testo)) rifiuta(400, "testo del messaggio non valido (al massimo 4000 caratteri)");
   /* IL BUDGET: oltre il limite del centro per il mese l'ordine non parte. Solo il livello 1 puo' forzarlo (`forza`), e resta scritto. */
@@ -636,6 +656,28 @@ async function ordineCrea(cli, tenant, sess, c) {
   await cli.query("DELETE FROM lista_riga WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, ids]);
   const tot = righe.length;
   await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ordine", chiave: oid, etichetta: "Ordine n. " + numero + "/" + anno + " a " + forn, campi: { numero: { da: null, a: numero + "/" + anno }, righe: { da: null, a: tot } } });
+}
+
+/* «Invia →» (D-250): un prodotto, o tutti quelli di un centro, passano alla preparazione degli ordini (o tornano in lista). Un segno sulla riga, non un ordine. */
+async function rigaPrepara(cli, tenant, sess, c) {
+  if (typeof c.prepara !== "boolean") rifiuta(400, "prepara: vero o falso");
+  let righe;
+  if (c.reparto != null) {
+    const rp = await repAttivo(cli, tenant, c.reparto);
+    righe = (await cli.query("SELECT id, descrizione, in_prep FROM lista_riga WHERE tenant_id=$1 AND reparto_id=$2 ORDER BY id FOR UPDATE", [tenant, rp.id])).rows.map(x => Object.assign(x, { nome: rp.nome }));
+  } else {
+    const ids = Array.isArray(c.id) ? [...new Set(c.id.map(Number))] : [];
+    if (!ids.length || ids.length > 300 || ids.some(n => !(Number.isInteger(n) && n > 0))) rifiuta(400, "righe non valide (da 1 a 300)");
+    const nomi = await nomiReparti(cli, tenant);
+    righe = (await cli.query("SELECT id, reparto_id, descrizione, in_prep FROM lista_riga WHERE tenant_id=$1 AND id = ANY($2::bigint[]) ORDER BY id FOR UPDATE", [tenant, ids])).rows
+      .map(x => Object.assign(x, { nome: nomi.get(Number(x.reparto_id)) || "centro" }));
+    if (righe.length !== ids.length) rifiuta(404, "qualche prodotto non è più nella lista: ricarica la pagina");
+  }
+  const da = righe.filter(x => (x.in_prep === true) !== c.prepara);
+  if (!da.length) return;
+  await cli.query("UPDATE lista_riga SET in_prep=$3 WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, da.map(x => Number(x.id)), c.prepara]);
+  await AUD.scriviMolte(cli, tenant, sess, da.map(x => ({ azione: "modifica", entita: "lista_riga", chiave: Number(x.id), etichetta: x.nome + " · " + x.descrizione,
+    campi: { preparazione: { da: c.prepara ? "in lista" : "in preparazione", a: c.prepara ? "in preparazione" : "in lista" } } })));
 }
 
 async function ordineTesto(cli, tenant, sess, c) {

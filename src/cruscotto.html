@@ -1600,6 +1600,100 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .or-arc-o{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin:0 0 8px}.or-arc-o.sent{border-left:3px solid var(--ok)}
 .or-arc-o>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 @media(max-width:640px){.or-sgs{width:100%}.or-sg{flex:1 1 auto;padding:9px 6px}.or-card{padding:12px}}
+/* ORDINI E CONSEGNE, 15/11 (D-250): le quattro schede fisse in alto, i quattro quadranti 2 x 2, la preparazione degli ordini, «In transito». Tutto con i colori del prodotto:
+   il testo secondario e' piu' chiaro del solito in questa pagina (6:1 e non 3,8:1) e ogni bersaglio da toccare e' alto almeno 40 px. */
+#s-ordini{--tx3:#8d9aa8}
+:root[data-tema="chiaro"] #s-ordini{--tx3:#5b6672}
+#or-root .fl{color:var(--tx3)}
+/* le schede restano ferme sotto la barra del periodo mentre si scorre */
+.or-tabsbar{position:sticky;top:var(--mdz-barra,0px);z-index:22;margin:0 -2px 14px;padding:8px 2px;background:linear-gradient(var(--bg),var(--bg));box-shadow:0 10px 16px -14px rgba(0,0,0,.7)}
+.or-tabsbar .or-vista{display:flex;margin:0;width:100%}
+.or-tabsbar .or-vista button{flex:1 1 0;justify-content:center;min-height:46px;padding:0 14px;font-size:15px;gap:9px;white-space:nowrap}
+.or-ic{display:inline-flex;align-items:center;flex:none}.or-ic.big{margin-right:4px;color:var(--acc)}
+.or-ic.big svg{width:24px;height:24px}
+.or-vn.b{background:color-mix(in srgb,var(--acc) 22%,transparent);color:#79b8ff;line-height:22px}
+.or-vista button.on .or-vn.b{background:rgba(0,0,0,.25);color:inherit}
+/* i quattro quadranti: due per riga */
+.or-quads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:10px 0 16px;align-items:start}
+.or-q4{padding:0;overflow:hidden;border-top:3px solid var(--rp)}
+.or-q4-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;padding:12px 16px}
+.or-q4-t{display:flex;align-items:center;gap:6px;font-size:17px}
+.or-q4-t .rp-dot{width:13px;height:13px;background:var(--rp)}
+.or-r4{padding:10px 16px;border-top:1px solid var(--line);align-items:center;gap:8px 12px}
+.or-r4.sent{background:color-mix(in srgb,var(--ok) 6%,transparent)}
+.or-r4 .or-r-d{flex:1 1 170px}
+.or-r4-a{display:flex;align-items:center;gap:6px;margin-left:auto}
+.btn.pri,.btn.ok{color:#06101d;font-weight:650}
+.btn.pri{background:var(--acc);border-color:var(--acc)}.btn.pri:hover{filter:brightness(1.08)}
+.btn.ok{background:var(--ok);border-color:var(--ok)}
+.btn.out{background:transparent}
+.or-invia{min-height:38px}.or-invia1{min-height:38px;padding:0 14px;font-weight:600;color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
+.or-invia1:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.or-chipb{font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;min-height:34px;padding:0 12px;background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.or-chipb:hover{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 20%,transparent)}
+.or-q4-add{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--acc);font:inherit;font-size:14px;font-weight:600;padding:11px 16px;cursor:pointer;min-height:44px}
+.or-q4-add:hover{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.or-pm{width:36px;height:36px;font-size:18px}.or-x{width:34px;height:34px;font-size:14px}.or-qi{width:62px;height:36px;font-size:15px;font-weight:650}
+.or-un-s{min-height:36px}
+.or-avviso{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:2px 0 4px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--warn) 12%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));font-size:14px}
+.or-agg>summary{cursor:pointer;padding:2px 0;min-height:30px}
+.or-agg{padding:12px 16px}
+/* la preparazione degli ordini */
+.or-prepH{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 14px;margin:22px 0 10px}
+.or-prepT{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.or-prepT h3{font-size:20px;margin:0}
+.or-fo{padding:14px 16px;margin:0 0 10px}
+.or-fo-h{display:flex;justify-content:space-between;gap:8px 14px;align-items:flex-start;margin-bottom:6px}
+.or-fo-n{font-size:17px}
+.or-an{font-size:13.5px;color:var(--tx2);margin-top:2px}
+.or-fo-r{margin:4px 0 8px}
+.or-fo-p{display:grid;grid-template-columns:1fr auto 54px;gap:10px;align-items:center;padding:5px 0;font-size:14.5px}
+.or-fo-p .num{color:var(--tx2);font-variant-numeric:tabular-nums}
+.or-cd{display:flex;justify-content:flex-end;gap:2px}.or-cd .rp-dot{margin-right:0;background:var(--rp)}
+.or-fo-m{border-top:1px dashed var(--line);padding-top:8px;margin-top:6px}
+.or-fo-m>summary{cursor:pointer;color:var(--tx2);font-size:13.5px;min-height:30px;display:flex;align-items:center}
+.or-fo-m>summary::marker{color:var(--acc)}
+.or-fo-m textarea{width:100%;min-height:90px;margin:8px 0 4px;background:var(--panel2);border:1px solid var(--line);color:var(--tx);border-radius:9px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.5}
+.or-fo-a{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.or-fo-go{margin-left:auto;min-height:42px;padding:0 20px}
+.or-modo{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.or-modo button{background:none;border:0;border-right:1px solid var(--line);color:var(--tx2);font:inherit;font-size:13.5px;font-weight:600;padding:0 14px;min-height:42px;cursor:pointer}
+.or-modo button:last-child{border-right:0}.or-modo button:hover{background:var(--panel2);color:var(--tx)}
+.or-modo button.on{background:color-mix(in srgb,var(--acc) 22%,transparent);color:#79b8ff;box-shadow:inset 0 0 0 1.5px var(--acc)}
+.or-modo button.off:not(.on){opacity:.5;text-decoration:line-through}
+/* In transito e Consegne */
+.or-top-t{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;color:var(--tx)}
+.or-trs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.or-trs .or-card{margin:0}
+.or-leg{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:2px 0 12px;font-size:13.5px;color:var(--tx2)}
+.or-leg span{display:inline-flex;align-items:center;gap:7px}.or-leg i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.or-leg i.g,.or-cr.s-g .or-cb{background:var(--ok)}.or-leg i.y,.or-cr.s-y .or-cb{background:var(--warn)}.or-leg i.b,.or-cr.s-b .or-cb{background:var(--acc)}.or-leg i.r,.or-cr.s-r .or-cb{background:var(--bad)}
+.or-conta{display:flex;gap:6px;flex-wrap:wrap}
+.or-cr{display:grid;grid-template-columns:5px 1fr auto;gap:12px;align-items:center;padding:9px 16px 9px 12px;border-top:1px solid var(--line)}
+.or-cr .or-cb{align-self:stretch;border-radius:3px}
+.or-cr.s-g{background:color-mix(in srgb,var(--ok) 7%,transparent)}.or-cr.s-y{background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.or-cr.s-b{background:color-mix(in srgb,var(--acc) 6%,transparent)}.or-cr.s-r{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.or-chip.b{color:#79b8ff;border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
+.or-chip.y,.or-chip.g,.or-chip.r,.or-chip.b{white-space:nowrap}
+.or-sg{min-height:42px;padding:0 14px;font-size:14px}
+.or-sg.g.on,.or-sg.y.on,.or-sg.r.on{color:#06101d;font-weight:700}
+.or-conf{min-height:44px;color:#06101d}.or-conf:disabled{color:var(--tx3)}
+/* telefono: i quadranti vanno in colonna, le schede restano ferme e piu' piccole (solo icona + numero + parola corta), niente testo che esce dallo schermo */
+@media(max-width:860px){
+  .or-quads,.or-trs{grid-template-columns:1fr}
+  .or-fo-go{margin-left:0;flex:1 1 100%}.or-fo-a .or-modo{flex:1 1 100%}.or-modo button{flex:1 1 0;padding:0 8px}
+  .or-fo-a .btn.out{flex:1 1 100%}
+  .or-prepH .btn{flex:1 1 100%}
+}
+@media(max-width:640px){
+  .or-tabsbar .or-vista{flex-wrap:nowrap}.or-tabsbar .or-vista button{flex:1 1 0;min-width:0;overflow:hidden;flex-direction:column;gap:2px;padding:4px 1px;min-height:54px;font-size:11.5px}
+  .or-tabsbar .or-vista .or-tt{font-size:11.5px;line-height:1.1}
+  .or-tabsbar .or-vista .or-vn{position:absolute;top:3px;right:6px;min-width:18px;line-height:18px;font-size:11px;padding:0 5px}
+  .or-tabsbar .or-vista button{position:relative}
+  .or-r4{flex-direction:column;align-items:stretch;gap:8px}.or-r4 .or-r-d{flex:0 0 auto}.or-r4 .or-q{width:100%;justify-content:flex-start;flex-wrap:wrap}.or-r4-a{margin-left:0;justify-content:space-between}
+  .or-invia1{flex:1}
+  .or-q4-h{padding:12px}.or-r4,.or-cr{padding-left:12px;padding-right:12px}
+  .or-fo{padding:12px}.or-fo-p{grid-template-columns:1fr auto 40px;font-size:14px}
+  .or-card .or-sgs{width:100%}.or-card .or-sg{flex:1 1 0}
+}
 /* il riquadro di un centro, quando ha ordini inviati in attesa di merce: verde, con id, data di invio e valore */
 .rp-rep.rp-inv{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 6%,var(--panel))}
 .rp-ordv{display:flex;flex-direction:column;gap:2px;margin:6px 0 10px}

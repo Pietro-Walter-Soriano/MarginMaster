@@ -210,7 +210,7 @@ function riassuntoAccesso(u, locali, centri, dis, multi) {
     return "<div class='acc-r'>" + (multi ? "<b>" + esc(l.nome) + "</b> " : "") + t + "</div>";
   });
   return "<div class='acc-acc'>" + righe.join("") + "<button type='button' class='btn acc-cambia' data-acc-centri='" + esc(u.username) + "'" + dis
-    + " title='Apre la finestra con i locali, i centri di costo e i permessi di " + esc(u.nome) + "'>✎ Clicca per cambiare locali e centri</button></div>";
+    + " title='Apre la finestra con i locali, i centri di costo e i permessi di questa persona'>✎ Clicca per cambiare locali e centri</button></div>";
 }
 
 /* ACCESSO PER LOCALE (D-165, D-196, D-237; ridisegnato il 14/11). Un riquadro per locale: in alto la casella «puo' entrare in questo locale», sotto i centri di
@@ -253,7 +253,7 @@ function finestraPersona(d, io) {
   const dis = S.occupato ? " disabled" : "";
   const locali = d.locali || [], centri = d.centri || [], multi = locali.length > 1;
   const sez = (id, titolo, corpo) => "<div class='acc-fs' id='" + id + "'><div class='acc-fs-t'>" + titolo + "</div>" + corpo + "</div>";
-  return "<div class='sa-ov' id='acc-modale' role='dialog' aria-modal='true' aria-label='" + esc(u.nome) + "'><div class='sa-pan acc-pan'>"
+  return "<div class='sa-ov' id='acc-modale' role='dialog' aria-modal='true' aria-label='Modifica persona'><div class='sa-pan acc-pan'>"
     + "<div class='acc-pan-t'><div><b style='font-size:18px'>" + esc(u.nome) + "</b> <span class='mod'>" + esc(NOMI_LIV[u.livello]) + "</span></div>"
     + "<button type='button' class='btn' id='acc-m-chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + (S.msg ? "<div class='card' role='status' style='margin:0 0 12px;border-left:3px solid " + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>" : "")
