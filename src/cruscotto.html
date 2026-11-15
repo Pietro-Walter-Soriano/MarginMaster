@@ -1712,6 +1712,41 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
   .or-fo-h{padding:12px 12px 6px}.or-fo-r,.or-ban,.or-fo-m{margin-left:12px;margin-right:12px}.or-fo-a{padding:12px}.or-fo-p{grid-template-columns:1fr auto 40px;font-size:14px}
   .or-card .or-sgs{width:100%}.or-card .or-sg{flex:1 1 0}
 }
+/* TELEFONO (15/11, Walter): su Ordini e Consegne ogni cosa da toccare e' alta almeno 44 px (48 per le azioni che contano), le scelte «Arrivato / Parziale» e le azioni
+   principali occupano tutta la riga, nessun pulsante piccolo o stretto da centrare col dito */
+@media(max-width:640px){
+  #s-ordini .btn,#s-ordini .or-invia,#s-ordini .or-invia1,#s-ordini button.or-p,.or-pop .btn{min-height:46px;padding-top:0;padding-bottom:0;font-size:15px}
+  #s-ordini .or-pm,#s-ordini .or-x{width:46px;height:46px;font-size:20px}
+  #s-ordini .or-qi{width:76px;height:46px;font-size:17px}
+  #s-ordini .or-un-s{min-height:46px;font-size:15px;max-width:96px}
+  #s-ordini .or-invia1{flex:1 1 auto;font-size:16px;min-height:48px}
+  #s-ordini .or-q4-h .btn{flex:1 1 100%;min-height:50px;font-size:16px}
+  #s-ordini .or-chipb{min-height:44px;font-size:14px;padding:0 14px}
+  #s-ordini .or-q4-add{min-height:52px;font-size:16px}
+  #s-ordini .or-pr{flex-direction:column;align-items:stretch}
+  #s-ordini .or-pr .or-sgs,#s-ordini .or-pr .or-sg{width:100%}
+  #s-ordini .or-sg{min-height:50px;font-size:16px;font-weight:600}
+  #s-ordini .or-conf,#s-ordini .or-anom .btn,#s-ordini .or-card>.btn,#s-ordini .or-card .or-az .btn{width:100%;min-height:50px;font-size:16px}
+  #s-ordini .or-anom{flex-direction:column;align-items:stretch}
+  #s-ordini .or-modo button{min-height:48px;font-size:15px}
+  #s-ordini .or-fo-go{min-height:52px;font-size:16px}
+  #s-ordini .or-prepB .btn{min-height:50px}
+  #s-ordini summary{min-height:46px;display:flex;align-items:center}
+  #s-ordini .or-ib{min-width:36px;min-height:36px;font-size:17px}
+  #s-ordini .or-arc-f input,#s-ordini .or-arc-f select{min-height:46px;font-size:16px}
+  #s-ordini .or-cb button,#s-ordini .or-cb .btn{flex:1 1 calc(50% - 6px)}
+  #s-ordini input[type=checkbox]{width:22px;height:22px}
+  #s-ordini input[type=text],#s-ordini input[type=search],#s-ordini input[type=number],#s-ordini input[type=date],#s-ordini select,#s-ordini textarea{font-size:16px}
+  .or-tabsbar .or-vista button{min-height:60px}
+  #s-ordini .or-pr-d{flex:0 0 auto;width:100%}
+  #s-ordini .or-arc-f>*{flex:none!important}
+  #s-ordini .or-anom>*{flex:none}
+  #s-ordini .or-conf,#s-ordini .or-anom .btn,#s-ordini .or-card .or-az .btn{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2}
+  #s-ordini .or-arc-f{flex-direction:column;align-items:stretch;gap:10px}
+  #s-ordini .or-arc-f label{display:flex;flex-direction:column;align-items:stretch;gap:4px;font-size:13px;color:var(--tx3)}
+  #s-ordini .or-arc-f input,#s-ordini .or-arc-f select{width:100%;background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:0 12px;color-scheme:dark}
+  #s-ordini .or-arc-p .btn{min-width:110px}
+}
 /* il riquadro di un centro, quando ha ordini inviati in attesa di merce: verde, con id, data di invio e valore */
 .rp-rep.rp-inv{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 6%,var(--panel))}
 .rp-ordv{display:flex;flex-direction:column;gap:2px;margin:6px 0 10px}
