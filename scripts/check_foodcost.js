@@ -738,6 +738,12 @@ async function provaVista(DB) {
   await attendi(250);
   ok(/^Media del periodo, dal \d\d\/\d\d\/\d{4} al \d\d\/\d\d\/\d{4}: \d+,\d\d%$/.test(txt($("#fc-k-media"))),
     "09/11 · il riquadro del food cost dice la media del periodo (" + txt($("#fc-k-media")) + ")");
+  /* 16/11 · la distanza dal benchmark e la media del periodo stanno dietro una «i»: chiuse di partenza, si aprono con un clic */
+  ok(!!$("#fc-k-fc-c .fc-i") && $("#fc-k-info").hidden === true, "16/11 · nel riquadro del food cost c'è la «i», e la riga con media e distanza dal benchmark è chiusa di partenza");
+  $("#fc-k-fc-c .fc-i").click();
+  ok($("#fc-k-info").hidden === false && /Media del periodo/.test(txt($("#fc-k-info"))) && $("#fc-k-fc-c .fc-i").getAttribute("aria-expanded") === "true", "16/11 · un clic sulla «i» apre le due righe (media del periodo e distanza dal benchmark)");
+  $("#fc-k-fc-c .fc-i").click();
+  ok($("#fc-k-info").hidden === true, "16/11 · un secondo clic le richiude");
   const mappa = (((w.MEDUZA_DATI || {}).merceologia || {}).macro || {}).mappa;
   ok(F.indice().voci.length > 0 && F.indice().voci.every(x => ["FOOD", "BEVERAGE"].indexOf(M.famMacro(x.macro)) >= 0 || !mappa || !Object.keys(mappa).length), "nei prodotti trovati solo macro Food e Beverage (dove c'è la mappa delle macro)");
   ok(!/fc-[agm]\b/.test($("#fc-k-fc-c").className) && !/benchmark non scelto|margine/.test(txt($("#fc-k-fc-s")))
@@ -1363,21 +1369,24 @@ async function provaVista(DB) {
   fc("indietro").click();
   await attendi(40);
   cambia($("#fc-dove"), "*");
-  /* il flag «lista» e la media */
-  ok(D.querySelectorAll(".fc-lista-c input[data-fc-lista]").length >= 2 && !$("#fc-media-lista .fc-ml"), "12/11 · ogni gruppo ha il flag «lista»; senza flag non c'e' nessun riquadro di media");
+  /* 16/11 · il flag «lista» sceglie quali gruppi contano nei riquadri in alto; la riga «Food cost medio dei gruppi in lista» non c'è più */
+  ok(D.querySelectorAll(".fc-lista-c input[data-fc-lista]").length >= 2 && !$("#fc-media-lista") && !/medio dei gruppi in lista/.test(txt($("#fc-root"))),
+    "16/11 · ogni gruppo ha il flag «lista»; la riga «Food cost medio dei gruppi in lista» non c'è più");
   const flag = k => $("input[data-fc-lista='" + k + "']");
+  const card = i => txt($$("#fc-kpi .fc-k5 .card")[i]);
+  ok(!/riquadri contano solo/.test(txt($("#fc-kpi"))) && /^Distinte/.test(card(0)) && !/Distinte ·/.test(card(0)), "senza flag i riquadri in alto contano tutto il menu");
   flag("pizze").checked = true; flag("pizze").dispatchEvent(new w.Event("change", { bubbles: true }));
-  const ml = $("#fc-media-lista .fc-ml");
   const dPizze = F.stato().srv.lista.filter(d => /Pizze/.test(d.sezione || "") && !d.archiviata);
   const mPizze = F.mediaMenu(dPizze);
-  ok(!!ml && mPizze.valore != null && txt(ml.querySelector(".fc-ml-v")) === M.pct(mPizze.valore, 2) && /Pizze/.test(txt(ml)),
-    "12/11 · spuntando «Pizze» compare il food cost medio aggregato (" + (ml && txt(ml.querySelector(".fc-ml-v"))) + "), con i nomi dei gruppi");
+  ok(/riquadri contano solo i gruppi spuntati/.test(txt($("#fc-kpi"))) && /^Distinte · .*Pizze/.test(card(0)) && mPizze.valore != null && card(1).indexOf(M.pct(mPizze.valore, 2)) >= 0,
+    "16/11 · spuntando «Pizze» i riquadri in alto contano solo le Pizze: food cost medio " + M.pct(mPizze.valore, 2) + ", col nome del gruppo (" + card(0) + ")");
   ok(JSON.parse(w.localStorage.getItem("meduza.foodcost.lista")).indexOf("pizze") >= 0, "12/11 · la scelta dei gruppi in lista la ricorda il browser");
-  const antes = txt($("#fc-media-lista .fc-ml-v"));
+  const valMedio = () => txt($$("#fc-kpi .fc-k5 .card")[1].querySelector(".val"));
+  const antes = valMedio();
   flag("dessert").checked = true; flag("dessert").dispatchEvent(new w.Event("change", { bubbles: true }));
-  ok(txt($("#fc-media-lista .fc-ml-v")) === antes && /Dessert/.test(txt($("#fc-media-lista"))), "12/11 · un secondo gruppo (vuoto) in lista: la media non cambia, e il suo nome compare");
-  $("[data-fc='lista-svuota']").click();
-  ok(!$("#fc-media-lista .fc-ml") && !flag("pizze").checked, "12/11 · «toglie tutti i flag» svuota la lista e il riquadro sparisce");
+  ok(valMedio() === antes && /Dessert/.test(txt($("#fc-kpi"))), "16/11 · un secondo gruppo (vuoto) spuntato: la media non cambia, e il suo nome compare nei riquadri");
+  $("#fc-kpi [data-fc='lista-svuota']").click();
+  ok(!/riquadri contano solo/.test(txt($("#fc-kpi"))) && !flag("pizze").checked, "16/11 · «mostra tutti» toglie i flag: i riquadri tornano su tutto il menu");
   /* benchmark per gruppo, dalla riga del gruppo */
   const bgDi = k => [...D.querySelectorAll("#fc-lista tr.fc-grp")].find(t => t.querySelector("[data-fc='gruppo-apri'][data-k='" + k + "']"));
   ok(/Benchmark.*scegli/.test(txt(bgDi("pizze").querySelector(".fc-bg"))), "12/11 · nella riga del gruppo c'e' il suo benchmark, da scegliere");

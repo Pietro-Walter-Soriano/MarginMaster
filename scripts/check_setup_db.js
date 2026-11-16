@@ -196,6 +196,19 @@ const ok = (c, m) => { n++; if (c) console.log("ok   " + m); else { ko++; consol
   ok(r.s === 200, "una voce eliminata come vuota si ripristina (" + r.s + ")");
   const regV = (await chiama(apiAu, "GET", "/api/audit?limite=200", undefined, L)).j.righe.filter(x => x.entita === "voce_eliminata" && /Vuota senza prodotti/.test(x.etichetta || ""));
   ok(regV.length >= 1 && /vuota/.test(JSON.stringify(regV[0].campi || regV[0])), "il registro dice che era vuota (" + regV.length + ")");
+  /* D-259 (16/11): le righe di prodotti nel CESTINO o SPOSTATI A MANO altrove non contano: a schermo non sono piu' li', e la voce risulta vuota anche per il server */
+  await pg.query("INSERT INTO fattura (tenant_id, id_sdi, data, netto_a_pagare, fornitore) VALUES ('meduza','F-V2','2026-11-02',20,'ORTO2')");
+  await pg.query("INSERT INTO riga (tenant_id, id_sdi, n, descrizione, totale, categoria, sottocategoria) VALUES ('meduza','F-V2',1,'ATTREZZO CESTINATO',10,'Attrezzi D259','Grandi D259'),('meduza','F-V2',2,'ATTREZZO SPOSTATO',10,'Attrezzi D259','Grandi D259')");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Attrezzi D259", vuota: true }] });
+  ok(r.s === 409 && /non è vuota/.test(r.j.errore), "D-259 · con due prodotti ancora dentro la categoria non è vuota: 409 (" + r.s + ")");
+  r = await POST({ cestino: [{ azione: "cestina", descrizione: "ATTREZZO CESTINATO", fornitore: "ORTO2" }] });
+  ok(r.s === 200, "D-259 · un prodotto va nel cestino (" + r.s + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Attrezzi D259", vuota: true }] });
+  ok(r.s === 409, "D-259 · cestinato uno, resta l'altro: ancora 409 (" + r.s + ")");
+  r = await POST({ classi_man: [{ descrizione: "ATTREZZO SPOSTATO", fornitore: "ORTO2", categoria: "Pesce", sottocategoria: "Crostacei", gruppo: null }] });
+  ok(r.s === 200, "D-259 · l'altro prodotto si sposta a mano in un'altra categoria (" + r.s + ")");
+  r = await POST({ voci_elim: [{ azione: "elimina", livello: "categoria", voce: "Attrezzi D259", vuota: true }] });
+  ok(r.s === 200, "D-259 · una categoria che ha solo righe di prodotti cestinati o spostati altrove si elimina come vuota (" + r.s + " " + (r.j && r.j.errore || "") + ")");
   /* togliere una categoria CREATA con dentro una sottocategoria creata e un gruppo creato, tutti vuoti: una richiesta sola, dal fondo */
   await NUOVA({ azione: "crea", livello: "macro", voce: "MACRO V" });
   await NUOVA({ azione: "crea", livello: "categoria", voce: "Cat V", macro: "MACRO V" });

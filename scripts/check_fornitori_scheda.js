@@ -343,8 +343,8 @@ async function provaVista() {
   ok(!!aum && !aum.open && !D.querySelector("#fo-aum-r table"), "«Aumenti per fornitore»: sezione chiusa di partenza, senza calcolo finché non si apre");
   aum.open = true; aum.dispatchEvent(new w.Event("toggle")); await att(80);
   const tabA = () => D.querySelector("#fo-aum-r table");
-  ok(!!tabA() && [...tabA().querySelectorAll("thead th")].map(t => t.textContent.replace(/[↑↓]/g, "").trim()).join() === "Fornitore,Aumento %,Soldi in più,Ribassi,Prodotti saliti,Ultimo aumento,Spesa",
-    "aperta: tabella con Fornitore, Aumento %, Soldi in più, Ribassi, Prodotti saliti, Ultimo aumento, Spesa");
+  ok(!!tabA() && [...tabA().querySelectorAll("thead th")].map(t => t.textContent.replace(/[↑↓]/g, "").trim()).join() === "Fornitore,Aumento %,Aumenti €,Ribassi,Prodotti saliti,Ultimo aumento,Differenza",
+    "aperta: tabella con Fornitore, Aumento %, Aumenti €, Ribassi, Prodotti saliti, Ultimo aumento, Differenza (16/11: «Soldi in più» → «Aumenti €», «Spesa» → aumenti meno ribassi)");
   const righeA = () => [...tabA().querySelectorAll("tbody tr")].filter(r => r.querySelector("[data-fo-aum-apri]"));
   const dati = F._aumRighe();
   ok(dati.length >= 1 && righeA().length === Math.min(25, dati.length), "una riga per fornitore con almeno un prodotto acquistato due volte, 25 alla volta (" + righeA().length + " di " + dati.length + ")");
@@ -381,9 +381,11 @@ async function provaVista() {
   ok(!rTop || Math.abs(nA(rTop.querySelectorAll("td")[2].textContent) - Math.round(top.aum.extra * 100) / 100) < 0.011, "i soldi in più di " + top.fornitore + " in tabella = quelli del calcolo (" + top.aum.extra.toFixed(2) + ")");
   /* un clic sul nome apre la scheda direttamente sull'anagrafica, col blocco degli aumenti */
   D.querySelector("[data-fo-aum-apri]").click(); await att(60);
-  ok(!!D.querySelector("#fo-scheda") && !!D.querySelector("#fo-scheda .fo-aum") && !!D.querySelector("#fo-iban"), "dall'elenco degli aumenti la scheda si apre sull'anagrafica, con il blocco «Aumenti nel periodo» in cima");
-  ok(/Aumento/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Soldi in più/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Ribassi/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Prodotti saliti/.test(D.querySelector("#fo-scheda .fo-aum").textContent),
-    "il blocco ha Aumento (%), Soldi in più, Ribassi e Prodotti saliti");
+  ok(!!D.querySelector("#fo-scheda") && !!D.querySelector("#fo-scheda .fo-aum") && !D.querySelector("#fo-iban"), "dall'elenco degli aumenti la scheda si apre sulla «Variazione prezzi» (16/11: separata dall'anagrafica)");
+  ok(/Variazione prezzi/.test(D.querySelector("#fo-scheda .fo-aum .lab").textContent) && D.querySelector("[data-fo-sez='variazioni']").classList.contains("on"), "il blocco si chiama «Variazione prezzi» e la sua scheda è quella attiva");
+  ok([...D.querySelectorAll("#fo-scheda [data-fo-sez]")].map(b => b.textContent.trim()).join("|") === "Acquisti per gruppo|Variazione prezzi|Anagrafica|Omaggi", "le schede sono: Acquisti per gruppo, Variazione prezzi, Anagrafica, Omaggi (pagamento, documenti e obiettivi stanno in Anagrafica)");
+  ok(/Aumento/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Aumenti €/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && !/Soldi in più/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Differenza/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Ribassi/.test(D.querySelector("#fo-scheda .fo-aum").textContent) && /Prodotti saliti/.test(D.querySelector("#fo-scheda .fo-aum").textContent),
+    "il blocco ha Aumento (%), Aumenti €, Differenza, Ribassi e Prodotti saliti");
   const nomeScheda = D.querySelector("#fo-scheda h3").textContent.trim();
   const fSel = F._aumRighe().find(x => x.fornitore === nomeScheda);
   const cifra = v => Math.abs(v).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\s/g, "");
@@ -472,7 +474,9 @@ async function provaVista() {
   stato.json.obiettivi = [{ id: 7, chiave: prima.k, descrizione: "Obiettivo quantità", grandezza: "quantita", unita: u0, gruppo: g0.nome, valore: g0.principale.q * 2, da, a },
     { id: 8, chiave: prima.k, descrizione: "Obiettivo spesa", grandezza: "spesa", unita: null, gruppo: null, valore: pg.tot / 2, da, a }];
   await F.carica(true);
-  D.querySelector("[data-fo-sez='obiettivi']").click(); await att(30);
+  D.querySelector("[data-fo-sez='anagrafica']").click(); await att(30);
+  ok(!!D.querySelector("#fo-pag_giorni") && !!D.querySelector("#fo-file") && !!D.querySelector("[data-fo='nuovo-ob']") && !!D.querySelector("#fo-iban"),
+    "16/11 · l'anagrafica porta anche pagamento, documenti e obiettivi, uno sotto l'altro");
   const cons = F._consumo(stato.json.obiettivi[0], prima.k), consS = F._consumo(stato.json.obiettivi[1], prima.k);
   ok(Math.abs(cons - g0.principale.q) < 0.01, "monitoraggio quantità: quanto comprato nel gruppo = " + cons.toFixed(2) + " " + u0);
   ok(Math.abs(consS - pg.tot) < 0.01, "monitoraggio spesa: quanto speso da quel fornitore nel periodo = " + Math.round(consS) + " €");
@@ -484,7 +488,6 @@ async function provaVista() {
   ok(/maggiore di zero/.test(D.querySelector("#fo-body").textContent), "un obiettivo con valore 0 non parte: lo si dice");
 
   /* pagamento */
-  D.querySelector("[data-fo-sez='pagamento']").click(); await att(30);
   D.querySelector("#fo-pag_giorni").value = "abc"; D.querySelector("[data-fo='salva-pag']").click(); await att(30);
   ok(/numero intero/.test(D.querySelector("#fo-body").textContent), "giorni di pagamento non numerici: non parte");
   D.querySelector("#fo-pag_giorni").value = "60";
@@ -512,7 +515,7 @@ async function provaVista() {
   ok(/Omaggi|omaggio|Valore regalato/.test(D.querySelector("#fo-scheda").textContent), "omaggi: la sezione si apre e dice cosa mostra");
 
   /* documenti */
-  D.querySelector("[data-fo-sez='documenti']").click(); await att(30);
+  D.querySelector("[data-fo-sez='anagrafica']").click(); await att(30);
   ok(!!D.querySelector("#fo-file") && /Nessun documento/.test(D.querySelector("#fo-body").textContent), "documenti: nessuno, con il campo per caricarne");
   D.querySelector("[data-fo='carica-doc']").click(); await att(30);
   ok(/Scegli un file/.test(D.querySelector("#fo-body").textContent), "«Carica» senza file: lo dice");

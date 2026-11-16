@@ -291,6 +291,7 @@ const S = {
   })(),
   nuovoGr: null,             // il gruppo che si sta creando: { nome, errore, corso }
   bg: null,                  // il benchmark di un gruppo in modifica dalla tabella: { k, testo, errore, corso }
+  infoFc: false,             // la «i» del riquadro del food cost: distanza dal benchmark e media del periodo (16/11)
   graficoApri: false,        // il grafico dell’andamento si vede solo a richiesta (12/11)
   /* l'ordine dell'elenco, dentro ogni gruppo: colonna e verso. Lo ricorda il browser. */
   ord: (() => {
@@ -1095,7 +1096,7 @@ function dipingi() {
   if (pb) pb.style.display = S.vista === "distinta" && S.ed ? "none" : "";
   root.innerHTML = S.vista === "distinta" && S.ed ? htmlEditor() : htmlElenco();
   if (S.vista === "distinta" && S.ed) { dipingiRighe(); dipingiCalcoli(); dipingiStato(); dipingiSug(); }
-  else { dipingiRincari(); dipingiMediaLista(); dipingiLista(); dipingiImporta(); dipingiArchivio(); }
+  else { dipingiRincari(); dipingiKpi(); dipingiLista(); dipingiImporta(); dipingiArchivio(); }
   misuraFisso();
 }
 
@@ -1123,34 +1124,53 @@ function htmlElenco() {
       + "il food cost si calcola mentre scrivi.</span></button></div>") + "<div id='fc-archivio'></div>";
   }
 
-  /* I CINQUE RIQUADRI SEGUONO IL GRUPPO CHE SI GUARDA (Walter, 09/11): con «Solo in…» contano le distinte di quel gruppo, non tutto il menu.
-     Il benchmark e' uno solo per il menu: resta quello, ma «Sopra il benchmark» lo confronta con le distinte del gruppo. */
   doveValido();
-  const vis = S.dove === "*" ? dd : dd.filter(d => chiaveGruppo(d.sezione) === S.dove);
-  const cc = vis.map(d => ({ d, c: calcola(d) }));
-  if (dd.length) {
-    const mm = mediaMenu(vis), b = benchmarkMenu();
-    /* ogni distinta si confronta col benchmark del SUO gruppo (12/11), se ce l'ha, altrimenti con quello del menu */
-    const sopra = cc.filter(x => { const bx = benchmark(chiaveGruppo(x.d.sezione)); return bx != null && x.c.fc != null && r2(x.c.fc) > bx; }).length;
-    const haBenchmark = b != null || Object.keys(S.srv.benchG || {}).length > 0;
-    const daFare = cc.filter(daCompletare).length;
-    const nGr = new Set(dd.map(d => chiaveGruppo(d.sezione)).filter(Boolean)).size;
-    const gSel = S.dove === "*" ? null : gruppiElenco().find(g => g.k === S.dove);
-    const card = V._card;
-    h += "<div class='grid fc-k5'>"
-      + card(gSel ? "Distinte · " + (gSel.k ? conPizza(gSel.nome) : "Senza gruppo") : "Distinte", M.num(vis.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
-        + (gSel ? " · su " + M.num(dd.length) + " in tutto" : nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
-      + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
-        "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo" : "nessun piatto col prezzo") + (gSel ? " del gruppo" : "") + "</span>")
-      + cardBenchmark(mm)
-      + card("Sopra il benchmark", !haBenchmark ? "—" : M.num(sopra), !haBenchmark ? "<span class='fl'>scegli prima il benchmark</span>" : "")
-      + cardDaCompletare(daFare)
-      + "</div><div id='fc-rincari'></div>";
-  }
+  if (dd.length) h += "<div id='fc-kpi'>" + kpiHtml() + "</div><div id='fc-rincari'></div>";
   /* D-186: ferme restano SOLO la barra di ricerca e i nomi delle colonne (i riquadri scorrono): la barra e' qui, sola, e la tabella
      sta nel riquadro sotto */
-  h += barraRicerca() + (S.nuovoGr ? formGruppoNuovo() : "") + "<div id='fc-media-lista'></div><div class='card fc-blocco'><div id='fc-imp'></div><div id='fc-lista'></div></div><div id='fc-archivio'></div>";
+  h += barraRicerca() + (S.nuovoGr ? formGruppoNuovo() : "") + "<div class='card fc-blocco'><div id='fc-imp'></div><div id='fc-lista'></div></div><div id='fc-archivio'></div>";
   return h;
+}
+/* I RIQUADRI IN ALTO SEGUONO I GRUPPI SPUNTATI (Walter, 16/11: «adattare i risultati alla riga in alto, che non deve piu' contenere sempre tutti i dati ma solo
+   quelli selezionati; tutti, quando non viene selezionato nulla»). Con uno o piu' flag «lista» contano le distinte di quei gruppi; senza flag, quelle del gruppo
+   scelto in «Solo in…» (09/11) o, se non c'e', tutto il menu. Il benchmark e' uno solo per il menu; ogni distinta si confronta con quello del suo gruppo. */
+function gruppiRiquadri() {
+  const k = [...S.lista].filter(x => gruppiElenco().some(g => g.k === x));
+  return k;
+}
+function kpiHtml() {
+  const dd = attive();
+  if (!dd.length) return "";
+  const sel = gruppiRiquadri();
+  const vis = sel.length ? dd.filter(d => sel.indexOf(chiaveGruppo(d.sezione)) >= 0)
+    : S.dove === "*" ? dd : dd.filter(d => chiaveGruppo(d.sezione) === S.dove);
+  const cc = vis.map(d => ({ d, c: calcola(d) }));
+  const mm = mediaMenu(vis), b = benchmarkMenu();
+  /* ogni distinta si confronta col benchmark del SUO gruppo (12/11), se ce l'ha, altrimenti con quello del menu */
+  const sopra = cc.filter(x => { const bx = benchmark(chiaveGruppo(x.d.sezione)); return bx != null && x.c.fc != null && r2(x.c.fc) > bx; }).length;
+  const haBenchmark = b != null || Object.keys(S.srv.benchG || {}).length > 0;
+  const daFare = cc.filter(daCompletare).length;
+  const nGr = new Set(dd.map(d => chiaveGruppo(d.sezione)).filter(Boolean)).size;
+  const nomiG = sel.length ? gruppiElenco().filter(g => sel.indexOf(g.k) >= 0).map(g => g.k ? conPizza(g.nome) : "Senza gruppo")
+    : S.dove !== "*" ? gruppiElenco().filter(g => g.k === S.dove).map(g => g.k ? conPizza(g.nome) : "Senza gruppo") : [];
+  const filtrato = nomiG.length > 0;
+  const card = V._card;
+  return (sel.length ? "<div class='fc-sub fc-kpi-sel'>I riquadri contano solo i gruppi spuntati: <b>" + nomiG.map(esc).join(", ") + "</b> "
+      + "<button type='button' class='fc-link' data-fc='lista-svuota'>mostra tutti</button></div>" : "")
+    + "<div class='grid fc-k5'>"
+    + card(filtrato ? "Distinte · " + nomiG.map(esc).join(", ") : "Distinte", M.num(vis.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
+      + (filtrato ? " · su " + M.num(dd.length) + " in tutto" : nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
+    + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
+      "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo" : "nessun piatto col prezzo") + (filtrato ? (sel.length > 1 ? " dei gruppi scelti" : " del gruppo") : "") + "</span>")
+    + cardBenchmark(mm)
+    + card("Sopra il benchmark", !haBenchmark ? "—" : M.num(sopra), !haBenchmark ? "<span class='fl'>scegli prima il benchmark</span>" : "")
+    + cardDaCompletare(daFare)
+    + "</div>";
+}
+/* Ridisegna solo i riquadri in alto (un flag «lista» e' cambiato): niente ridisegno dell'elenco, il cursore e le righe aperte restano */
+function dipingiKpi() {
+  const box = el("fc-kpi");
+  if (box) box.innerHTML = kpiHtml();
 }
 /* L'altezza della barra ferma: i nomi delle colonne si agganciano subito sotto di lei (`--fc-barra-h`, come `--ft-kpi-h` in Fatture).
    Sotto gli 860px la barra non e' ferma e le colonne non si vedono (schedine): 0. */
@@ -1303,13 +1323,6 @@ function gruppiElenco() {
 function salvaLista() { try { localStorage.setItem(K_LISTA, JSON.stringify([...S.lista])); } catch (e) {} }
 /* UN GRUPPO SENZA DISTINTE (12/11): creato con «Crea ▸ Gruppo» e ancora vuoto. Esiste solo se la distinta non lo nomina gia'. */
 const gruppiVuoti = () => (S.srv.vuoti || []).filter(v => v && v.chiave && !attive().some(d => chiaveGruppo(d.sezione) === v.chiave));
-/* LA MEDIA DEI GRUPPI SPUNTATI (12/11): il food cost medio tra le distinte di tutti i gruppi in «lista». Le distinte senza prezzo non entrano. */
-function mediaLista() {
-  const k = [...S.lista].filter(x => gruppiElenco().some(g => g.k === x));
-  const dd = attive().filter(d => k.indexOf(chiaveGruppo(d.sezione)) >= 0);
-  const m = mediaMenu(dd);
-  return { gruppi: k, distinte: dd.length, n: m.n, valore: m.valore };
-}
 /* L'ordine dentro ogni gruppo: la colonna scelta, i vuoti sempre in fondo, a parita' A→Z. */
 function ordina(rr) {
   const col = COLONNE.find(c => c[0] === S.ord.k) || COLONNE[4], dir = S.ord.dir;
@@ -1323,20 +1336,6 @@ function ordina(rr) {
 const CESTINO = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
   + "<path d='M3 6h18'/><path d='M8 6V4h8v2'/><path d='M19 6l-1 14H6L5 6'/><path d='M10 11v6'/><path d='M14 11v6'/></svg>";
 
-/* LA MEDIA DEI GRUPPI SPUNTATI (12/11). Il flag «lista» in testa a ogni gruppo sceglie quali gruppi mettere insieme: qui il food cost medio tra le distinte
-   di tutti i gruppi spuntati (le distinte senza prezzo di vendita non entrano). Senza gruppi spuntati il riquadro non c'e'. */
-function dipingiMediaLista() {
-  const box = el("fc-media-lista");
-  if (!box) return;
-  const m = mediaLista();
-  if (!m.gruppi.length) { box.innerHTML = ""; return; }
-  const nomi = gruppiElenco().filter(g => m.gruppi.indexOf(g.k) >= 0).map(g => g.nome ? conPizza(g.nome) : "Senza gruppo");
-  box.innerHTML = "<div class='card fc-ml'><div class='lab'>Food cost medio dei gruppi in lista</div>"
-    + "<div class='fc-ml-v'>" + (m.valore == null ? "—" : M.pct(m.valore, 2)) + "</div>"
-    + "<div class='fc-sub'>" + (m.n ? "media di " + M.num(m.n) + (m.n === 1 ? " piatto col prezzo" : " piatti col prezzo") + " su " + M.num(m.distinte) + (m.distinte === 1 ? " distinta" : " distinte")
-      : "nessuna distinta dei gruppi in lista ha il prezzo di vendita") + " · " + nomi.map(esc).join(", ") + "</div>"
-    + "<button type='button' class='fc-link' data-fc='lista-svuota'>toglie tutti i flag</button></div>";
-}
 /* IL BENCHMARK DI UN GRUPPO, modificabile a mano nella riga del gruppo (12/11). Chiuso: «Benchmark 28,00% · cambia» (o «uguale al menu» / «scegli»).
    Aperto: un campo e Salva / Togli / Annulla. Senza benchmark proprio il gruppo usa quello di tutto il menu, e lo dice. */
 function benchGruppoHtml(k, proprio, effettivo) {
@@ -1404,8 +1403,8 @@ function dipingiLista() {
        quando si smette torna com'era */
     const chiuso = cercando ? S.chiusiQ.has(g.k) : !S.aperti.has(g.k);
     corpo += "<tr class='fc-grp" + (chiuso ? " fc-chiuso" : "") + "'><td colspan='" + COLONNE.length + "' data-lab=''><div class='fc-grp-r'>"
-      + (inCambio ? formGruppo() : (g.k ? "<label class='fc-lista-c' title='Includi questo gruppo nella media aggregata in alto'><input type='checkbox' data-fc-lista='" + esc(g.k) + "'" + (S.lista.has(g.k) ? " checked" : "")
-        + " aria-label='Includi " + esc(titolo) + " nella media aggregata'><span>lista</span></label>" : "")
+      + (inCambio ? formGruppo() : (g.k ? "<label class='fc-lista-c' title='Mostra nei riquadri in alto solo i gruppi spuntati'><input type='checkbox' data-fc-lista='" + esc(g.k) + "'" + (S.lista.has(g.k) ? " checked" : "")
+        + " aria-label='Mostra " + esc(titolo) + " nei riquadri in alto'><span>lista</span></label>" : "")
       + "<button type='button' class='fc-grp-t' data-fc='gruppo-apri' data-k='" + esc(g.k) + "'"
       + " aria-expanded='" + (chiuso ? "false" : "true") + "' title='" + (chiuso ? "Apri" : "Chiudi") + " il gruppo'>"
       + "<span class='fc-chev' aria-hidden='true'></span><b>" + esc(titolo) + "</b><span class='fc-sub'>"
@@ -1599,7 +1598,9 @@ function htmlEditor() {
     + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div></div>"
     + "<div class='card fc-k'><div class='lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div></div>"
     + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div></div>"
-    + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost</div><span class='fc-ini' id='fc-k-ini'></span><div class='v' id='fc-k-fc'>—</div><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div>"
+    + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost <button type='button' class='fo-i fc-i" + (S.infoFc ? " on" : "") + "' data-fc='info-fc' aria-expanded='" + (S.infoFc ? "true" : "false") + "' aria-controls='fc-k-info' title='Distanza dal benchmark, margine e media del periodo'>i</button></div><span class='fc-ini' id='fc-k-ini'></span><div class='v' id='fc-k-fc'>—</div>"
+    /* LE DUE RIGHE LUNGHE STANNO DIETRO LA «i» (Walter, 16/11): distanza dal benchmark e margine, media del periodo */
+    + "<div class='fc-info' id='fc-k-info'" + (S.infoFc ? "" : " hidden") + "><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div></div>"
     + "</div>"
 
     + "<div class='card fc-blocco'><h3>Ingredienti</h3>"
@@ -1984,7 +1985,7 @@ function ricordaScarto(rg) {
   clearTimeout(_scInvio.get(k));
   _scInvio.set(k, setTimeout(() => {
     api("POST", "", { azione: "scarto", forn: senzaCtrl(rg.forn), desc: senzaCtrl(rg.desc), scarto: nuovo })
-      .then(j => { M.scartoScritto(j.scritto); if (S.vista === "elenco") { dipingiRincari(); dipingiMediaLista(); dipingiLista(); } else dipingiCalcoli(); })
+      .then(j => { M.scartoScritto(j.scritto); if (S.vista === "elenco") { dipingiRincari(); dipingiKpi(); dipingiLista(); } else dipingiCalcoli(); })
       .catch(e => { if (e.status === 503) window.SCARTO_OK = false; });
   }, 700));
 }
@@ -2230,7 +2231,8 @@ function aggancia(root) {
     else if (az === "bg-togli") salvaBenchGruppo(null);
     else if (az === "bg-annulla") { S.bg = null; dipingiLista(); }
     else if (az === "grafico-apri") { S.graficoApri = !S.graficoApri; }
-    else if (az === "lista-svuota") { S.lista.clear(); salvaLista(); dipingiMediaLista(); dipingiLista(); }
+    else if (az === "info-fc") { S.infoFc = !S.infoFc; const i = el("fc-k-info"); if (i) i.hidden = !S.infoFc; b.classList.toggle("on", S.infoFc); b.setAttribute("aria-expanded", S.infoFc ? "true" : "false"); }
+    else if (az === "lista-svuota") { S.lista.clear(); salvaLista(); dipingiKpi(); dipingiLista(); }
     else if (az === "elimina-gruppo") eliminaGruppo(b.dataset.g);
     else if (az === "sposta-apri") spostaApri(Number(b.dataset.id));
     else if (az === "sposta-salva") spostaSalva();
@@ -2342,7 +2344,7 @@ function aggancia(root) {
     }
     if (t.dataset && t.dataset.fcLista != null) {
       if (t.checked) S.lista.add(t.dataset.fcLista); else S.lista.delete(t.dataset.fcLista);
-      salvaLista(); dipingiMediaLista(); return;
+      salvaLista(); dipingiKpi(); return;
     }
     if (t.id === "fc-ord-m") { const [k, dir] = t.value.split(":"); cambiaOrdine(k, Number(dir)); return; }
     if (t.id === "fc-dove") { S.dove = t.value === "*" ? "*" : t.value.slice(2); S.chiusiQ = new Set(); dipingi(); return; }

@@ -1829,10 +1829,28 @@ function merceoAfter(mb) {
     return hits.map((x, i) => ({ x, i, v: vn(x) })).sort((a, b) => a.v - b.v || a.i - b.i).map(o => o.x);
   }
 
+  /* LA RICERCA MOSTRA I PRODOTTI RECENTI (Walter, 16/11): solo quelli ordinati negli ultimi 3 mesi (contati dall'ultimo giorno dei dati); sotto, una freccia apre
+     «Prodotti ordinati oltre 3 mesi fa». Un articolo senza date di riga conta come recente (non si nasconde per un dato che manca). */
+  const MESI_RECENTI = 3;
+  const sogliaRecenti = (() => {
+    const e = D.meta && D.meta.periodo && D.meta.periodo.a;
+    if (!e) return "";
+    const d = M.dparse(e); d.setMonth(d.getMonth() - MESI_RECENTI);
+    return M.isoD(d);
+  })();
+  const ultimoAcq = x => {
+    if (x._ult === undefined) { let u = ""; for (const r of x.rr || []) if (r.data && r.data > u) u = r.data; x._ult = u; }
+    return x._ult;
+  };
+  const eRecente = x => { const u = ultimoAcq(x); return !sogliaRecenti || !u || u >= sogliaRecenti; };
+  let vecchiAperti = false;
   function aggiornaSug(q) {
     const selVal = catSel ? catSel.value : "";
-    if (!q) { sug.style.display = "none"; return; }
-    const hits = calcHits(q, selVal);
+    if (!q) { sug.style.display = "none"; vecchiAperti = false; return; }
+    const tuttiHits = calcHits(q, selVal);
+    const nVecchi = tuttiHits.filter(x => !eRecente(x)).length;
+    const hits = tuttiHits.filter(eRecente).concat(tuttiHits.filter(x => !eRecente(x)));
+    const nRec = hits.length - nVecchi;
     const liv = calcLivelli(q);
     if (!hits.length && !liv.length) { sug.style.display = "none"; return; }
     const pm = (e, t) => (e ? e + " " : "") + esc(t);
@@ -1845,14 +1863,20 @@ function merceoAfter(mb) {
       + "<div style='font-size:13.5px;color:var(--tx2);margin-top:2px'>"
       + (v.path.length ? v.path.map(esc).join(" › ") + " · " : "")
       + num(v.cnt.n) + (v.cnt.n === 1 ? " articolo" : " articoli") + " · " + M.totCat(eur(v.cnt.tot)) + "</div></div>"
-    ).join("") + hits.map((x, i) =>
-      "<div data-i='" + i + "' style='padding:8px 12px;cursor:pointer;"
-      + "border-bottom:1px solid var(--bd,#e5e7eb)'>"
-      + "<div style='font-weight:600;font-size:14.5px'>" + esc(x.nome) + "</div>"
-      + "<div style='margin-top:2px'>" + breadcrumb(x)
-      + (x.fornitori.length ? "<span style='font-size:12.5px;color:var(--tx2)'> \u00b7 " + esc(x.fornitori[0]) + "</span>" : "")
-      + "</div></div>"
-    ).join("");
+    ).join("") + (() => {
+      const riga = (x, i) => "<div data-i='" + i + "' style='padding:8px 12px;cursor:pointer;"
+        + "border-bottom:1px solid var(--bd,#e5e7eb)'>"
+        + "<div style='font-weight:600;font-size:14.5px'>" + esc(x.nome) + "</div>"
+        + "<div style='margin-top:2px'>" + breadcrumb(x)
+        + (x.fornitori.length ? "<span style='font-size:12.5px;color:var(--tx2)'> \u00b7 " + esc(x.fornitori[0]) + "</span>" : "")
+        + "</div></div>";
+      const rec = hits.slice(0, nRec).map((x, i) => riga(x, i)).join(""), vec = hits.slice(nRec).map((x, i) => riga(x, nRec + i)).join("");
+      if (!vec) return rec;
+      return rec + (nRec ? "" : "<div style='padding:8px 12px;font-size:13.5px;color:var(--tx2);border-bottom:1px solid var(--bd,#e5e7eb)'>Nessun prodotto ordinato negli ultimi " + MESI_RECENTI + " mesi.</div>")
+        + "<div data-vecchi-t style='padding:8px 12px;cursor:pointer;font-size:13.5px;font-weight:600;color:var(--acc,#58a6ff);border-bottom:1px solid var(--bd,#e5e7eb);display:flex;align-items:center;gap:6px;user-select:none'>"
+        + "<span data-vecchi-f aria-hidden='true' style='display:inline-block;transition:transform .15s'>\u25b8</span>Prodotti ordinati oltre " + MESI_RECENTI + " mesi fa <span style='font-weight:400;color:var(--tx2)'>(" + num(nVecchi) + ")</span></div>"
+        + "<div data-vecchi style='display:none'>" + vec + "</div>";
+    })();
     sug.style.display = "block";
     sug.scrollTop = 0;
     /* Salva hits correnti sul nodo per il click */
@@ -1864,6 +1888,13 @@ function merceoAfter(mb) {
     sug.querySelectorAll("[data-l]").forEach(el => {
       el.onmousedown = e => { e.preventDefault(); vaiALivello(sug._liv[+el.dataset.l]); };
     });
+    /* la freccia dei prodotti vecchi: apre e chiude senza togliere il fuoco dal campo (mousedown, come le altre righe) */
+    const tv = sug.querySelector("[data-vecchi-t]"), bv = sug.querySelector("[data-vecchi]");
+    if (tv && bv) {
+      const mostraV = () => { bv.style.display = vecchiAperti ? "block" : "none"; const f = tv.querySelector("[data-vecchi-f]"); if (f) f.style.transform = vecchiAperti ? "rotate(90deg)" : ""; };
+      mostraV();
+      tv.onmousedown = e => { e.preventDefault(); vecchiAperti = !vecchiAperti; mostraV(); };
+    }
   }
 
   /* Filtra la gerarchia visibile in base alla selezione categoria/sottocategoria.

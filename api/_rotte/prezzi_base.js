@@ -740,13 +740,20 @@ const NC_DEST = "Non classificato";
    solo cio' che e' stato scelto a mano), nessun prodotto spostato a mano ci sta, e nessun'altra voce eliminata rinvia a lei. */
 async function voceVuota(cli, tenant, o) {
   const uno = async (sql, par) => (await cli.query(sql + " LIMIT 1", par)).rows.length > 0;
+  /* D-259: le righe che a schermo NON sono piu' li' non contano. Un prodotto nel CESTINO (D-209) non e' in nessuna lista; uno SPOSTATO A MANO (classe_manuale) sta
+     altrove: la sua riga di fattura conserva la vecchia categoria, ma il client lo vede gia' nella nuova. Senza questo, una voce a schermo vuota veniva
+     rifiutata per righe che nessuno vede piu'. Se il prodotto e' stato spostato DENTRO la voce, lo trovano i controlli su classe_manuale qui sotto. */
+  const NON_ALTROVE = " AND NOT EXISTS (SELECT 1 FROM fattura f JOIN prodotto_cestinato c ON c.tenant_id=f.tenant_id AND c.fornitore=f.fornitore AND c.descrizione=riga.descrizione"
+    + " WHERE f.tenant_id=riga.tenant_id AND f.id_sdi=riga.id_sdi)"
+    + " AND NOT EXISTS (SELECT 1 FROM fattura f JOIN classe_manuale m ON m.tenant_id=f.tenant_id AND m.fornitore=f.fornitore AND m.descrizione=riga.descrizione"
+    + " WHERE f.tenant_id=riga.tenant_id AND f.id_sdi=riga.id_sdi)";
   if (o.livello === "categoria") {
-    if (await uno("SELECT 1 FROM riga WHERE tenant_id=$1 AND categoria=$2", [tenant, o.voce])) return false;
+    if (await uno("SELECT 1 FROM riga WHERE tenant_id=$1 AND categoria=$2" + NON_ALTROVE, [tenant, o.voce])) return false;
     if (await uno("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND categoria=$2", [tenant, o.voce])) return false;
     return !(await uno("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND dest_cat=$2", [tenant, o.voce]));
   }
   if (o.livello === "sottocategoria") {
-    if (await uno("SELECT 1 FROM riga WHERE tenant_id=$1 AND categoria=$2 AND sottocategoria=$3", [tenant, o.padre, o.voce])) return false;
+    if (await uno("SELECT 1 FROM riga WHERE tenant_id=$1 AND categoria=$2 AND sottocategoria=$3" + NON_ALTROVE, [tenant, o.padre, o.voce])) return false;
     if (await uno("SELECT 1 FROM classe_manuale WHERE tenant_id=$1 AND categoria=$2 AND sottocategoria=$3", [tenant, o.padre, o.voce])) return false;
     return !(await uno("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND dest_cat=$2 AND dest_sub=$3", [tenant, o.padre, o.voce]));
   }

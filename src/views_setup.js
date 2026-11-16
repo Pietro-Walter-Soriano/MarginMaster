@@ -373,7 +373,7 @@ function aggancia(root) {
     }
   });
 
-  function apriPannello(n, riga, azione, P) {
+  function apriPannello(n, riga, azione, P, nonVuota) {
     const liv = n ? n.dataset.liv : "", voce = n ? n.dataset.voce : "", padre = n ? n.dataset.padre : "";
     const box = document.createElement("div");
     box.setAttribute("data-st-box", azione);
@@ -471,9 +471,15 @@ function aggancia(root) {
       });
     } else {
       /* elimina: dove vanno i prodotti. Una voce VUOTA (nessuna fattura dentro) non ha prodotti da spostare: si elimina e basta (D-239) */
-      if (M.voceVuota(liv, padre, voce)) {
+      if (!nonVuota && M.voceVuota(liv, padre, voce)) {
+        /* D-259: cosa porta via con se' (sottocategorie e gruppi, tutti senza prodotti) */
+        const alb = M.alberoClassi().find(c => c.c === (liv === "categoria" ? voce : padre));
+        const subs = liv === "categoria" ? (alb ? alb.subs : []) : alb ? alb.subs.filter(s => s.s === voce) : [];
+        const nSub = liv === "categoria" ? subs.length : 0, nGr = subs.reduce((t, s) => t + s.gruppi.length, 0);
+        const dentro = (nSub ? " e le sue " + nSub + (nSub === 1 ? " sottocategoria" : " sottocategorie") : "") + (nGr ? (nSub ? " con " : " e i suoi ") + nGr + (nGr === 1 ? " gruppo" : " gruppi") : "");
         box.innerHTML = "<div style='font-size:13.5px;margin-bottom:6px'><b>Elimina " + esc(LIV_IT[liv].toLowerCase()) + " «" + esc(nm(liv, voce, padre)) + "»</b> · è vuota</div>"
-          + "<div class='ed-r'><div class='ed-c'><span class='p sm'>Non ha nessun prodotto dentro: non c’è niente da spostare. Sparisce dall’albero e dalle liste; si può ripristinare da «Voci eliminate».</span></div>" + bott("Elimina") + "</div>"
+          + "<div class='ed-r'><div class='ed-c'><span class='p sm'>Non ha nessun prodotto dentro: non c’è niente da spostare. " + (dentro ? "Si eliminano insieme" + esc(dentro) + " (nessuno ha prodotti). " : "")
+          + "Sparisce dall’albero e dalle liste; si può ripristinare da «Voci eliminate».</span></div>" + bott("Elimina") + "</div>"
           + "<div class='p sm' style='margin-top:4px' data-st-msg></div>";
         box.addEventListener("click", function (ev) {
           const b = ev.target.closest("button"); if (!b) return;
@@ -481,7 +487,11 @@ function aggancia(root) {
           if (!b.hasAttribute("data-st-ok")) return;
           occupato();
           post({ voci_elim: [{ azione: "elimina", livello: liv, padre: liv === "categoria" ? undefined : padre, voce, vuota: true }] })
-            .then(j => { M.elimScritte(j.scritto); fine(); }, x => err(x.message));
+            .then(j => { M.elimScritte(j.scritto); fine(); }, x => {
+              /* D-259: a schermo e' vuota ma il server ha righe che qui non si vedono (fatture fuori dal periodo caricato): si passa alla scelta della destinazione */
+              if (/non è vuota/.test(x.message)) { box.remove(); apriPannello(n, riga, azione, P, true); const m = n && n.querySelector("[data-st-box] [data-st-msg]"); if (m) m.textContent = "ℹ️ Ha prodotti di fatture non caricate in questo periodo: scegli dove vanno."; return; }
+              err(x.message);
+            });
         });
       } else {
       if (!P) return;
