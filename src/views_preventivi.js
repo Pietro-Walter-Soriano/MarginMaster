@@ -155,7 +155,7 @@ function articoli() {
   const r = M.range(0);
   const ch = r.from + "|" + r.to;
   if (!S.ind || S.ind.chiave !== ch) {
-    const voci = V._indiceArticoli ? V._indiceArticoli(M.merceoPerMacro(M.merceoAgg(r))) : [];
+    const voci = (V._indiceArticoli ? V._indiceArticoli(M.merceoPerMacro(M.merceoAgg(r))) : []).filter(x => !(x.rr && x.rr[0] && x.rr[0]._cx));      // i costi fuori fattura (D-260) non sono prodotti
     const nodi = new Map();
     for (const x of voci) {
       x._k = chiaveArt(x);

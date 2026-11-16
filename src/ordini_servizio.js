@@ -122,6 +122,45 @@
     return { speso: r2(tot), confermate: n, senzaCosto, totLista: r2(totLista), righe: (righe || []).length };
   }
 
+  /** Gli EXTRA di una festa (D-260): spese di materia prima fuori dal menu, scritte a mano con una cifra e un'etichetta («50 cocktail in piu' rispetto al preventivo»).
+   *  [{ descrizione, importo }] ripulite, o { errore }. Un importo e' sempre maggiore di zero: una spesa che non c'e' non si scrive. */
+  const MAX_EXTRA = 30, MAX_IMPORTO_EXTRA = 1000000;
+  function validaExtra(rr) {
+    const e = m => ({ errore: m });
+    if (rr == null) return { extra: [] };
+    if (!Array.isArray(rr)) return e("extra non validi");
+    if (rr.length > MAX_EXTRA) return e("troppi extra (al massimo " + MAX_EXTRA + ")");
+    const out = [];
+    for (let i = 0; i < rr.length; i++) {
+      const x = rr[i], n = "extra " + (i + 1) + ": ";
+      if (!x || typeof x !== "object" || Array.isArray(x)) return e(n + "non valido");
+      const d = typeof x.descrizione === "string" ? pulito(x.descrizione) : "";
+      if (!d) return e(n + "scrivi cos'è (es. «50 cocktail in più»)");
+      if (d.length > 120 || CTRL.test(d)) return e(n + "descrizione: al massimo 120 caratteri");
+      if (typeof x.importo !== "number" || !isFinite(x.importo) || x.importo <= 0 || x.importo > MAX_IMPORTO_EXTRA) return e(n + "importo: un numero maggiore di zero");
+      out.push({ descrizione: d, importo: r2(x.importo) });
+    }
+    return { extra: out };
+  }
+  const sommaExtra = rr => r2((Array.isArray(rr) ? rr : []).reduce((t, x) => t + (Number(x && x.importo) || 0), 0));
+
+  /** La QUANTITA' di una riga della lista corretta a mano (D-260): il costo la segue, allo stesso prezzo unitario. Senza costo (prodotto mai comprato) resta senza. */
+  function quantitaNuova(riga, q) {
+    if (typeof q !== "number" || !isFinite(q) || q <= 0 || q > 1e7) return { errore: "quantità: un numero maggiore di zero" };
+    const nuova = r3(q), vecchia = Number(riga.quantita);
+    if (nuova <= 0) return { errore: "quantità: troppo piccola" };
+    return { quantita: nuova, costo: riga.costo == null || !(vecchia > 0) ? null : r2(Number(riga.costo) * nuova / vecchia) };
+  }
+
+  /** Il FOOD COST di una festa (D-260): quanto costa la materia prima di tutta la festa = la lista della spesa (da comprare + comprata) + gli extra.
+   *  `speso` = cio' che e' gia' uscito (righe confermate + extra). Percentuale e totale solo se il costo a persona c'e' (livello 1). */
+  function foodCost(o) {
+    const lista = r2(Number(o.lista_tot) || 0), extra = r2(Number(o.extra_tot) || 0), tot = r2(lista + extra);
+    const persone = Number(o.ospiti) || 0, e = economia(o);
+    return { lista, extra, tot, speso: r2((Number(o.speso) || 0) + extra), perPersona: persone > 0 && tot > 0 ? r2(tot / persone) : null,
+      pct: e.totale > 0 && tot > 0 ? Math.round(tot / e.totale * 1000) / 10 : null, senzaPrezzo: Number(o.n_senza_prezzo) || 0, incasso: e.totale };
+  }
+
   /** Il menu in una riga di testo, per il registro modifiche e per le anteprime: «Antipasti: Bruschetta · Primi: Tagliolini ai frutti di mare (0,5)…» */
   function menuTesto(menu) {
     const l = Array.isArray(menu) ? menu : [];
@@ -181,27 +220,42 @@
   }
 
   /** I numeri delle feste SVOLTE (di un anno, o di tutti): quante, quante persone, quanto incassato, lo scontrino medio. Una festa senza prezzo
-   *  non entra negli incassi e nelle medie (e viene contata a parte): un incasso che non si conosce non vale zero. */
+   *  non entra negli incassi e nelle medie (e viene contata a parte): un incasso che non si conosce non vale zero.
+   *  D-260: la materia prima spesa comprende gli EXTRA scritti a mano; il food cost % e il margine sulla materia prima contano solo le feste che hanno
+   *  sia l'incasso sia la spesa (una festa senza uno dei due non si stima); `mesi` = gli stessi numeri mese per mese, per il cruscotto. */
   function statistiche(ordini, anno) {
     const l = (Array.isArray(ordini) ? ordini : []).filter(o => o.stato === "svolta" && (!anno || String(o.data).slice(0, 4) === String(anno)))
       .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id || 0) - (b.id || 0)));
-    let persone = 0, pagati = 0, incassato = 0, conPrezzo = 0, personeConPrezzo = 0, spesoTot = 0, conSpesa = 0;
-    const festa = [];
+    let persone = 0, pagati = 0, incassato = 0, conPrezzo = 0, personeConPrezzo = 0, spesoTot = 0, conSpesa = 0, extraPersone = 0, extraIncasso = 0, extraMateria = 0;
+    let fcIncasso = 0, fcSpeso = 0, fcFeste = 0, fcPersone = 0;
+    const festa = [], mesi = new Map();
     for (const o of l) {
       persone += Number(o.ospiti) || 0;
       const e = economia(o);
       if (e.totale != null) { incassato += e.totale; pagati += e.pagati; conPrezzo++; personeConPrezzo += Number(o.ospiti) || 0; }
-      const s = o.speso != null ? Number(o.speso) : null;
-      if (s != null && o.n_confermate > 0) { spesoTot += s; conSpesa++; }
-      festa.push({ id: o.id, data: o.data, titolo: o.titolo, ospiti: Number(o.ospiti) || 0, pagati: e.pagati, extra: e.extra, totale: e.totale, speso: o.n_confermate > 0 ? s : null });
+      extraPersone += e.extra; if (e.extraTot != null) extraIncasso += e.extraTot;
+      const ext = Number(o.extra_tot) || 0; extraMateria += ext;
+      const haSpesa = (o.n_confermate > 0) || ext > 0;
+      const s = haSpesa ? r2((Number(o.speso) || 0) + ext) : null;
+      if (s != null) { spesoTot += s; conSpesa++; }
+      if (s != null && e.totale != null) { fcIncasso += e.totale; fcSpeso += s; fcFeste++; fcPersone += Number(o.ospiti) || 0; }
+      festa.push({ id: o.id, data: o.data, titolo: o.titolo, ospiti: Number(o.ospiti) || 0, contratto: Number(o.ospiti_contratto) || 0, pagati: e.pagati, extra: e.extra, totale: e.totale, extraTot: e.extraTot, speso: s, extraMateria: ext,
+        fcPct: s != null && e.totale > 0 ? Math.round(s / e.totale * 1000) / 10 : null, resta: s != null && e.totale != null ? r2(e.totale - s) : null });
+      const ym = String(o.data).slice(0, 7), m = mesi.get(ym) || { ym, feste: 0, persone: 0, incassato: 0, speso: 0 };
+      m.feste++; m.persone += Number(o.ospiti) || 0; if (e.totale != null) m.incassato += e.totale; if (s != null) m.speso += s;
+      mesi.set(ym, m);
     }
     return {
       feste: l.length, persone, pagati, incassato: r2(incassato), conPrezzo, senzaPrezzo: l.length - conPrezzo,
       medioPersona: pagati > 0 ? r2(incassato / pagati) : null,         // lo «scontrino medio»: incasso diviso persone fatturate
       medioFesta: conPrezzo > 0 ? r2(incassato / conPrezzo) : null,
       speso: r2(spesoTot), conSpesa, festa,
+      extraPersone, extraIncasso: r2(extraIncasso), extraMateria: r2(extraMateria),
+      fc: { feste: fcFeste, incassato: r2(fcIncasso), speso: r2(fcSpeso), pct: fcIncasso > 0 ? Math.round(fcSpeso / fcIncasso * 1000) / 10 : null,
+        resta: fcFeste ? r2(fcIncasso - fcSpeso) : null, restaPersona: fcPersone > 0 ? r2((fcIncasso - fcSpeso) / fcPersone) : null },
+      mesi: [...mesi.values()].sort((a, b) => (a.ym < b.ym ? -1 : 1)).map(m => Object.assign(m, { incassato: r2(m.incassato), speso: r2(m.speso) })),
     };
   }
 
-  return { STATI, NOME_STATO, SEZIONI, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, dataOk, valida, validaSpesa, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
+  return { STATI, NOME_STATO, SEZIONI, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
 });

@@ -90,8 +90,24 @@
     return [...m.values()].sort((p, q) => q.importo - p.importo);
   }
   const tipoDi = c => TIPI.find(t => t.k === c.tipo) || TIPI[TIPI.length - 1];
-  const voceDi = c => (c.voce && String(c.voce).trim()) || tipoDi(c).nome;
+  /* LA SOTTOCATEGORIA (D-260, Walter 16/11): le spese fuori fattura stanno in «Servizi» (macro FORNITURE GENERALI) e ognuna ha una sottocategoria, scelta fra
+     quelle di sempre o CREATA scrivendola (Assicurazioni, POS, Carte di credito...). E' il nome con cui il costo compare in Articoli e, se non c'e' una voce
+     scritta a mano, nel Conto economico. Senza, vale il nome del tipo (i costi scritti prima di D-260). */
+  const CATEGORIA = "Servizi";
+  const pulisci = s => String(s == null ? "" : s).trim().replace(/\s+/g, " ");
+  const sottoDi = c => pulisci(c && c.sottocategoria) || tipoDi(c || {}).nome;
+  const voceDi = c => pulisci(c.voce) || sottoDi(c);
   const naturaDi = c => (NATURE.indexOf(c.natura) >= 0 ? c.natura : tipoDi(c).natura);
+  const piega = s => pulisci(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  /* il tipo che corrisponde a un nome di sottocategoria («assicurazioni» = Assicurazioni), altrimenti «altro»: serve a dare la natura giusta nel Conto economico */
+  const tipoDaSotto = nome => { const q = piega(nome); const t = TIPI.find(x => piega(x.nome) === q); return t ? t.k : "altro"; };
+  /* le sottocategorie che si possono scegliere: quelle di base e quelle gia' usate da un costo, in ordine alfabetico («Altro» in fondo) */
+  function sottocategorie(costi) {
+    const m = new Map();
+    for (const t of TIPI) m.set(piega(t.nome), t.nome);
+    for (const c of costi || []) { const n = pulisci(c && c.sottocategoria); if (n && !m.has(piega(n))) m.set(piega(n), n); }
+    return [...m.values()].sort((a, b) => (a === "Altro") - (b === "Altro") || a.localeCompare(b, "it"));
+  }
 
   /* Controlli di una riga (stessi nel browser e nel server). Ritorna { errore } o { costo } ripulito. */
   function valida(x) {
@@ -117,7 +133,14 @@
       if (x.frequenza === "una_volta") return e("un costo «una volta» non ha un giorno del mese");
       giorno = x.giorno;
     }
-    if (TIPI.every(t => t.k !== x.tipo)) return e("tipo: scegli una voce della lista");
+    let sotto = null;
+    if (x.sottocategoria != null && String(x.sottocategoria).trim() !== "") {
+      sotto = pulisci(x.sottocategoria);
+      if (sotto.length > 80 || /[\u0000-\u001f\u007f]/.test(sotto) || sotto === "—") return e("sottocategoria: da 1 a 80 caratteri");
+    }
+    /* senza tipo (la pagina nuova manda solo la sottocategoria) il tipo si ricava dal nome */
+    const tipo = x.tipo == null || x.tipo === "" ? (sotto ? tipoDaSotto(sotto) : null) : x.tipo;
+    if (TIPI.every(t => t.k !== tipo)) return e("tipo: scegli una voce della lista");
     let voce = null;
     if (x.voce != null && String(x.voce).trim() !== "") {
       voce = String(x.voce).trim().replace(/\s+/g, " ");
@@ -130,8 +153,8 @@
       nota = String(x.nota).trim();
       if (nota.length > 400 || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(nota)) return e("nota: al massimo 400 caratteri");
     }
-    return { costo: { descrizione: descr, importo, frequenza: x.frequenza, inizio: x.inizio, fine, giorno, tipo: x.tipo, voce, natura, nota } };
+    return { costo: { descrizione: descr, importo, frequenza: x.frequenza, inizio: x.inizio, fine, giorno, tipo, sottocategoria: sotto, voce, natura, nota } };
   }
 
-  return { FREQUENZE, NOME_FREQ, TIPI, NATURE, scadenze, importoIn, annuoA, perVoce, tipoDi, voceDi, naturaDi, valida };
+  return { FREQUENZE, NOME_FREQ, TIPI, NATURE, CATEGORIA, scadenze, importoIn, annuoA, perVoce, tipoDi, voceDi, sottoDi, sottocategorie, tipoDaSotto, naturaDi, valida };
 });

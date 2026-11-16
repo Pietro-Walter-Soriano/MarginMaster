@@ -9,7 +9,10 @@
  *   POST { azione: "ordine-elimina", id }                      solo se nessun acquisto e' stato confermato (altrimenti si annulla)
  *   POST { azione: "spesa-genera", id, ospiti, righe }         la lista della spesa, calcolata dal browser dalle distinte del Food cost × i partecipanti
  *   POST { azione: "spesa-flag", id, righe: [ids] | tutte: true, confermata }   conferma (o ritira) l'acquisto di una riga, in tutto o in parte
- *        → { ok, …lo stato di GET, spesa? }
+ *   POST { azione: "spesa-quantita", id, riga, quantita }      D-260: corregge a mano la quantita' di una riga; il costo la segue (stesso prezzo unitario)
+ *   POST { azione: "spesa-extra", id, extra: [{descrizione, importo}] }   D-260: gli EXTRA della festa (spese fuori dal menu, es. «50 cocktail in piu'»), sostituiscono i precedenti
+ *   POST { azione: "spesa-ordini", id, righe: [ids] | tutte: true }       D-260: manda la lista al centro di costo «Feste private» (Ordini): le righe diventano la sua lista della spesa
+ *        → { ok, …lo stato di GET, spesa?, esito? }
  *
  * PERMESSI (D-243). `servizio` legge (la cucina: menu, persone, note); `servizio_modifica` scrive gli ordini; `servizio_spesa` genera la lista, vede i costi e
  * conferma gli acquisti (dipende dal Food cost, che a sua volta dipende dai dati contabili: i costi nascono dai prezzi di fattura); il COSTO A PERSONA, i
@@ -57,7 +60,11 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id) AS n_righe,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata) AS n_confermate,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata AND s.costo IS NULL) AS n_senza_costo,
-            (SELECT COALESCE(sum(s.costo), 0) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata) AS speso
+            (SELECT COALESCE(sum(s.costo), 0) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata) AS speso,
+            (SELECT COALESCE(sum(s.costo), 0) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id) AS lista_tot,
+            (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.costo IS NULL) AS n_senza_prezzo,
+            (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.in_ordini_il IS NOT NULL) AS n_in_ordini,
+            o.extra
        FROM ordine_servizio o WHERE o.tenant_id = $1 ORDER BY o.data DESC, o.id DESC LIMIT ${MAX_ORDINI}`, [tenant]);
   const ordini = r.rows.map(x => {
     const o = { id: Number(x.id), data: x.data, titolo: x.titolo, cliente: x.cliente, stato: x.stato, ospiti_contratto: Number(x.ospiti_contratto), ospiti: Number(x.ospiti),
@@ -66,16 +73,19 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
     if (w.spesa) {
       o.spesa_ospiti = x.spesa_ospiti == null ? null : Number(x.spesa_ospiti); o.spesa_il = x.spesa_il;
       o.n_righe = Number(x.n_righe); o.n_confermate = Number(x.n_confermate); o.n_senza_costo = Number(x.n_senza_costo); o.speso = SV.r2(Number(x.speso));
+      o.lista_tot = SV.r2(Number(x.lista_tot)); o.n_senza_prezzo = Number(x.n_senza_prezzo); o.n_in_ordini = Number(x.n_in_ordini);
+      o.extra = Array.isArray(x.extra) ? x.extra : []; o.extra_tot = SV.sommaExtra(o.extra);
     }
     return o;
   });
   const out = { schema_ok: true, puo: w, ordini };
   if (w.spesa && idDettaglio != null) {
     const s = await db.query(
-      `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, confermata_il, confermata_da
+      `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, confermata_il, confermata_da, manuale, in_ordini_il, in_ordini_da
          FROM servizio_spesa WHERE tenant_id = $1 AND servizio_id = $2 ORDER BY fornitore, descrizione, id`, [tenant, idDettaglio]);
     out.spesa = { id: Number(idDettaglio), righe: s.rows.map(x => ({ id: Number(x.id), descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, quantita: Number(x.quantita),
-      costo: x.costo == null ? null : Number(x.costo), per: x.per, confermata: x.confermata === true, confermata_il: x.confermata_il, confermata_da: x.confermata_da })) };
+      costo: x.costo == null ? null : Number(x.costo), per: x.per, confermata: x.confermata === true, confermata_il: x.confermata_il, confermata_da: x.confermata_da,
+      manuale: x.manuale === true, in_ordini_il: x.in_ordini_il || null, in_ordini_da: x.in_ordini_da || null })) };
   }
   return out;
 }
@@ -90,11 +100,11 @@ const comeScritto = (o, economia) => {
 };
 async function carica(cli, tenant, id, blocca) {
   const r = (await cli.query(
-    `SELECT id, to_char(data,'YYYY-MM-DD') AS data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, spesa_ospiti
+    `SELECT id, to_char(data,'YYYY-MM-DD') AS data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, spesa_ospiti, extra
        FROM ordine_servizio WHERE tenant_id = $1 AND id = $2${blocca ? " FOR UPDATE" : ""}`, [tenant, id])).rows[0];
   if (!r) throw new DB.Rifiuto(404, "ordine di servizio non trovato");
   return Object.assign({}, r, { id: Number(r.id), ospiti_contratto: Number(r.ospiti_contratto), ospiti: Number(r.ospiti), spesa_ospiti: r.spesa_ospiti == null ? null : Number(r.spesa_ospiti),
-    prezzo_persona: r.prezzo_persona == null ? null : Number(r.prezzo_persona), menu: Array.isArray(r.menu) ? r.menu : [] });
+    prezzo_persona: r.prezzo_persona == null ? null : Number(r.prezzo_persona), menu: Array.isArray(r.menu) ? r.menu : [], extra: Array.isArray(r.extra) ? r.extra : [] });
 }
 const idValido = v => { const n = Number(v); if (!Number.isInteger(n) || n < 1) throw new DB.Rifiuto(400, "ordine non valido"); return n; };
 
@@ -143,8 +153,10 @@ async function ordineStato(cli, tenant, sess, c, w) {
 async function ordineElimina(cli, tenant, sess, c, w) {
   if (!w.modifica) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — compilare»");
   const id = idValido(c.id), o = await carica(cli, tenant, id, true);
-  const conf = Number((await cli.query("SELECT count(*)::int AS n FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND confermata", [tenant, id])).rows[0].n);
-  if (conf > 0) throw new DB.Rifiuto(409, "Questo ordine ha " + conf + (conf === 1 ? " acquisto confermato" : " acquisti confermati") + ": la spesa fatta non si cancella. Segnalo come annullato.");
+  const conf = Number((await cli.query("SELECT count(*)::int AS n FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND (confermata OR in_ordini_il IS NOT NULL)", [tenant, id])).rows[0].n);
+  if (conf > 0) throw new DB.Rifiuto(409, "Questo ordine ha " + conf + (conf === 1 ? " acquisto confermato o già mandato agli Ordini" : " acquisti confermati o già mandati agli Ordini") + ": la spesa fatta non si cancella. Segnalo come annullato.");
+  const ext = SV.sommaExtra(o.extra);
+  if (ext > 0) throw new DB.Rifiuto(409, "Questo ordine ha extra di materia prima scritti (" + eur(ext) + "): la spesa fatta non si cancella. Segnalo come annullato.");
   await cli.query("DELETE FROM ordine_servizio WHERE tenant_id=$1 AND id=$2", [tenant, id]);
   await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(o),
     campi: { ordine: { da: etichettaDi(o) + " · " + o.ospiti + " persone", a: null } } });
@@ -161,12 +173,14 @@ async function spesaGenera(cli, tenant, sess, c, w) {
   const v = SV.validaSpesa(c.righe);
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const prima = (await cli.query(
-    `SELECT descrizione, fornitore, unita, quantita, costo, confermata FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 FOR UPDATE`, [tenant, id])).rows;
-  const conf = prima.filter(r => r.confermata).map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore, unita: r.unita, quantita: Number(r.quantita) }));
+    `SELECT descrizione, fornitore, unita, quantita, costo, confermata, manuale, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 FOR UPDATE`, [tenant, id])).rows;
+  /* restano com'erano le righe CONFERMATE, quelle con la quantita' scritta a mano e quelle gia' mandate agli Ordini (D-260): sono scelte di una persona o ordini gia' partiti */
+  const tieni = r => r.confermata || r.manuale || r.in_ordini_il != null;
+  const conf = prima.filter(tieni).map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore, unita: r.unita, quantita: Number(r.quantita) }));
   const daInserire = SV.integra(v.righe, conf);
   const integrazioni = daInserire.filter(r => r.integrazione).length;
   const eccedenti = v.righe.length - daInserire.length;
-  await cli.query("DELETE FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND NOT confermata", [tenant, id]);
+  await cli.query("DELETE FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND NOT confermata AND NOT manuale AND in_ordini_il IS NULL", [tenant, id]);
   for (const r of daInserire) {
     const per = r.integrazione ? ("aggiunta (" + (r.per ? r.per + "; " : "") + "il resto è già confermato)").slice(0, 300) : r.per;
     await cli.query(
@@ -177,7 +191,7 @@ async function spesaGenera(cli, tenant, sess, c, w) {
   const daPrima = prima.length - conf.length;
   await AUD.scrivi(cli, tenant, sess, { azione: prima.length ? "modifica" : "crea", entita: "servizio_spesa", chiave: String(id), etichetta: etichettaDi(o),
     campi: { lista: { da: prima.length ? daPrima + " da comprare, " + conf.length + " confermate" : null, a: daInserire.length + " da comprare per " + o.ospiti + " persone, " + conf.length + " già confermate" } } });
-  return { id, esito: { nuove: daInserire.length - integrazioni, integrazioni, eccedenti, confermate: conf.length } };
+  return { id, esito: { nuove: daInserire.length - integrazioni, integrazioni, eccedenti, confermate: prima.filter(r => r.confermata).length, mantenute: conf.length } };
 }
 
 async function spesaFlag(cli, tenant, sess, c, w) {
@@ -205,6 +219,110 @@ async function spesaFlag(cli, tenant, sess, c, w) {
   if (dopo.n !== prima.n || dopo.t !== prima.t) await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "servizio_spesa", chiave: String(id), etichetta: etichettaDi(o),
     campi: { confermate: { da: prima.n, a: dopo.n }, speso: { da: eur(prima.t), a: eur(dopo.t) } } });
   return { id };
+}
+
+
+/* D-260. La QUANTITA' di una riga della lista, scritta a mano: il costo la segue (stesso prezzo unitario). Una riga corretta a mano non si tocca piu' rigenerando.
+   Una riga gia' mandata agli Ordini non si cambia qui: e' gia' nella lista del centro. */
+async function spesaQuantita(cli, tenant, sess, c, w) {
+  if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
+  const id = idValido(c.id), o = await carica(cli, tenant, id, true), rid = Number(c.riga);
+  if (!Number.isInteger(rid) || rid < 1) throw new DB.Rifiuto(400, "riga non valida");
+  const r = (await cli.query("SELECT id, descrizione, unita, quantita, costo, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND id=$3 FOR UPDATE", [tenant, id, rid])).rows[0];
+  if (!r) throw new DB.Rifiuto(404, "riga non trovata: ricarica la pagina");
+  if (r.in_ordini_il) throw new DB.Rifiuto(409, "Questa riga è già negli Ordini di «Feste private»: la quantità si cambia lì.");
+  const n = SV.quantitaNuova({ quantita: Number(r.quantita), costo: r.costo == null ? null : Number(r.costo) }, c.quantita);
+  if (n.errore) throw new DB.Rifiuto(400, n.errore);
+  if (n.quantita === Number(r.quantita)) return { id };
+  await cli.query("UPDATE servizio_spesa SET quantita=$4, costo=$5, manuale=true WHERE tenant_id=$1 AND servizio_id=$2 AND id=$3", [tenant, id, rid, n.quantita, n.costo]);
+  await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "servizio_spesa", chiave: String(rid), etichetta: etichettaDi(o) + " · " + r.descrizione,
+    campi: { quantita: { da: String(Number(r.quantita)).replace(".", ",") + " " + r.unita, a: String(n.quantita).replace(".", ",") + " " + r.unita },
+      costo: { da: r.costo == null ? null : eur(r.costo), a: n.costo == null ? null : eur(n.costo) } } });
+  return { id };
+}
+
+/* D-260. Gli EXTRA di materia prima della festa («50 cocktail in piu' rispetto al preventivo»): una cifra e un'etichetta ciascuno. Sostituiscono la lista precedente;
+   si sommano al food cost e alla materia prima spesa. */
+async function spesaExtra(cli, tenant, sess, c, w) {
+  if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
+  const id = idValido(c.id), o = await carica(cli, tenant, id, true);
+  const v = SV.validaExtra(c.extra);
+  if (v.errore) throw new DB.Rifiuto(400, v.errore);
+  const txt = l => l.length ? l.map(x => x.descrizione + " " + eur(x.importo)).join(" · ") : null;
+  const da = txt(o.extra), a = txt(v.extra);
+  if (da === a) return { id };
+  await cli.query("UPDATE ordine_servizio SET extra=$3::jsonb, modificato=now(), modificato_da=$4 WHERE tenant_id=$1 AND id=$2", [tenant, id, JSON.stringify(v.extra), sess.utente || "?"]);
+  await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(o),
+    campi: { extra: { da, a }, extra_totale: { da: SV.sommaExtra(o.extra) ? eur(SV.sommaExtra(o.extra)) : null, a: SV.sommaExtra(v.extra) ? eur(SV.sommaExtra(v.extra)) : null } } });
+  return { id };
+}
+
+/* D-260. La lista della festa va al centro di costo «Feste private»: ogni riga con un fornitore diventa una riga della sua lista della spesa (Ordini), dove si compone
+   l'ordine al fornitore e i prezzi sono quelli dell'ultima fattura (la descrizione e il fornitore sono quelli della fattura). Una riga gia' mandata non si rimanda
+   (raddoppierebbe l'ordine); una senza fornitore (ingrediente scritto a mano) o con un'unita' diversa da quella gia' in lista si salta e si dichiara. Il centro
+   si crea se non c'e'; se e' archiviato si ferma. Chi usa solo alcuni centri deve avere questo fra i suoi. */
+const CENTRO_FESTE = "Feste private", MAX_LISTA = 400, MAX_CENTRI = 8;
+async function spesaOrdini(cli, tenant, sess, c, w) {
+  if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
+  const id = idValido(c.id), o = await carica(cli, tenant, id, true);
+  if (o.stato === "annullata") throw new DB.Rifiuto(409, "L'ordine è annullato: non si manda niente agli Ordini.");
+  let ids = null;
+  if (c.tutte !== true) {
+    if (!Array.isArray(c.righe) || !c.righe.length || c.righe.length > 400 || c.righe.some(n => !Number.isInteger(n) || n < 1)) throw new DB.Rifiuto(400, "righe non valide");
+    ids = c.righe;
+  }
+  const rr = (await cli.query(
+    `SELECT id, descrizione, fornitore, unita, quantita, costo, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 ${ids ? "AND id = ANY($3::bigint[])" : ""} ORDER BY id FOR UPDATE`,
+    ids ? [tenant, id, ids] : [tenant, id])).rows;
+  if (ids && rr.length !== new Set(ids).size) throw new DB.Rifiuto(404, "qualche riga non c'è più: ricarica la pagina");
+  const da = rr.filter(r => !r.in_ordini_il), gia = rr.length - da.length;
+  const senzaForn = da.filter(r => !String(r.fornitore || "").trim()), buone = da.filter(r => String(r.fornitore || "").trim());
+  if (!buone.length) throw new DB.Rifiuto(409, gia && !senzaForn.length ? "Queste righe sono già negli Ordini." : senzaForn.length ? "Le righe senza fornitore (ingredienti scritti a mano) non si possono ordinare: scegli un prodotto da fattura nella distinta." : "Non c'è niente da mandare agli Ordini.");
+  /* il centro «Feste private» */
+  let rep = (await cli.query("SELECT id, nome, attivo, colore FROM reparto WHERE tenant_id=$1 AND lower(btrim(nome))=lower($2) FOR UPDATE", [tenant, CENTRO_FESTE])).rows[0];
+  let creato = false;
+  if (rep && !rep.attivo) throw new DB.Rifiuto(409, "Il centro «" + rep.nome + "» è archiviato: riattivalo da Centri di costo e riprova.");
+  if (!rep) {
+    const usati = new Set((await cli.query("SELECT colore FROM reparto WHERE tenant_id=$1 AND attivo", [tenant])).rows.map(x => Number(x.colore)));
+    let slot = -1; for (let k = 0; k < MAX_CENTRI; k++) if (!usati.has(k)) { slot = k; break; }
+    if (slot < 0) throw new DB.Rifiuto(400, "Il centro «" + CENTRO_FESTE + "» non c'è e i centri attivi sono già " + MAX_CENTRI + ": archiviane uno e riprova.");
+    const n = await cli.query("INSERT INTO reparto (tenant_id, nome, emoji, colore, attivo, chi) VALUES ($1,$2,$3,$4,true,$5) RETURNING id, nome", [tenant, CENTRO_FESTE, "🎉", slot, sess.utente || "?"]);
+    rep = { id: Number(n.rows[0].id), nome: n.rows[0].nome };
+    creato = true;
+    await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "reparto", chiave: rep.id, etichetta: CENTRO_FESTE, campi: { nome: { da: null, a: CENTRO_FESTE }, emoji: { da: null, a: "🎉" } } });
+  }
+  rep.id = Number(rep.id);
+  /* chi usa solo alcuni centri: questo deve essere uno dei suoi (come in /api/ordini) */
+  if (sess.livello !== 1 && sess.fonte !== "env") {
+    const acc = (await cli.query("SELECT reparto_id FROM reparto_accesso WHERE tenant_id=$1 AND username=$2", [tenant, sess.utente])).rows;
+    if (acc.length && !acc.some(x => Number(x.reparto_id) === rep.id)) throw new DB.Rifiuto(403, "non autorizzato: il tuo accesso è limitato ad alcuni centri e «" + CENTRO_FESTE + "» non è fra i tuoi");
+  }
+  const nLista = Number((await cli.query("SELECT count(*)::int AS n FROM lista_riga WHERE tenant_id=$1", [tenant])).rows[0].n);
+  const nota = ("Festa «" + o.titolo + "» " + dIT(o.data)).slice(0, 280);
+  let inviate = 0, perUnita = 0, nuoveRighe = 0;
+  const fatte = [];
+  for (const r of buone) {
+    const cur = (await cli.query("SELECT id, quantita, unita, nota FROM lista_riga WHERE tenant_id=$1 AND reparto_id=$2 AND descrizione=$3 AND fornitore=$4 FOR UPDATE", [tenant, rep.id, r.descrizione, r.fornitore])).rows[0];
+    const um = String(r.unita || "").trim();
+    if (cur) {
+      const umCur = String(cur.unita || "").trim();
+      if (umCur && um && umCur.toLowerCase() !== um.toLowerCase()) { perUnita++; continue; }                // «kg» in lista e «pz» qui: non si sommano
+      const nuovaQ = SV.r3(Number(cur.quantita) + Number(r.quantita));
+      const nt = cur.nota && cur.nota.indexOf(nota) >= 0 ? cur.nota : ((cur.nota ? cur.nota + " · " : "") + nota).slice(0, 300);
+      await cli.query("UPDATE lista_riga SET quantita=$3, unita=coalesce(nullif($4,''), unita), nota=$5, chi=$6, quando=now() WHERE tenant_id=$1 AND id=$2", [tenant, cur.id, nuovaQ, um, nt, sess.utente || "?"]);
+    } else {
+      if (nLista + nuoveRighe >= MAX_LISTA) throw new DB.Rifiuto(400, "la lista della spesa dei centri ha troppe righe (al massimo " + MAX_LISTA + "): crea gli ordini in Ordini e riprova");
+      await cli.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, unita, quantita, nota, chi) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+        [tenant, rep.id, r.descrizione, r.fornitore, um || null, SV.r3(Number(r.quantita)), nota, sess.utente || "?"]);
+      nuoveRighe++;
+    }
+    fatte.push(Number(r.id)); inviate++;
+  }
+  if (!fatte.length) throw new DB.Rifiuto(409, "Nessuna riga mandata: l'unità è diversa da quella già nella lista di «" + rep.nome + "». Cambiala da Ordini.");
+  await cli.query("UPDATE servizio_spesa SET in_ordini_il=now(), in_ordini_da=$3 WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, fatte, sess.utente || "?"]);
+  await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "servizio_spesa", chiave: String(id), etichetta: etichettaDi(o),
+    campi: { ordini: { da: null, a: inviate + (inviate === 1 ? " prodotto" : " prodotti") + " nella lista di «" + rep.nome + "»" + (creato ? " (centro creato ora)" : "") } } });
+  return { id, esito: { inviate, gia, senza_fornitore: senzaForn.length, per_unita: perUnita, centro: rep.nome, centro_creato: creato } };
 }
 
 module.exports = async function ordiniServizio(req, res) {
@@ -239,7 +357,7 @@ module.exports = async function ordiniServizio(req, res) {
   let c;
   try { c = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
-  const AZ = { ordine, "ordine-stato": ordineStato, "ordine-elimina": ordineElimina, "spesa-genera": spesaGenera, "spesa-flag": spesaFlag };
+  const AZ = { ordine, "ordine-stato": ordineStato, "ordine-elimina": ordineElimina, "spesa-genera": spesaGenera, "spesa-flag": spesaFlag, "spesa-quantita": spesaQuantita, "spesa-extra": spesaExtra, "spesa-ordini": spesaOrdini };
   const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
   if (!fn) return male(400, "azione non riconosciuta");
   let stato, extra = {};

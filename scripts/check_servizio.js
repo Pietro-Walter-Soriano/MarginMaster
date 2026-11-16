@@ -54,6 +54,31 @@ function provaRegole() {
   ok(s.feste === 4 && s.incassato === 4750 + 1000, "su tutti gli anni: 4 feste, 5.750 € (anche i 1.000 € del 2025)");
   s = SV.statistiche([], "2026");
   ok(s.feste === 0 && s.medioPersona === null && s.incassato === 0, "senza feste: nessuna media inventata");
+  /* D-260: extra, quantita' a mano, food cost, cruscotto */
+  ok(SV.validaExtra([{ descrizione: "  50 cocktail   in più ", importo: 180 }]).extra[0].descrizione === "50 cocktail in più" && SV.validaExtra(null).extra.length === 0, "extra: la descrizione si ripulisce, e senza extra la lista e' vuota");
+  ok(!!SV.validaExtra([{ descrizione: "x", importo: 0 }]).errore && !!SV.validaExtra([{ descrizione: "", importo: 5 }]).errore && !!SV.validaExtra([{ descrizione: "x", importo: "5" }]).errore && !!SV.validaExtra("boh").errore, "extra: importo zero, senza descrizione, non numerico o non una lista → rifiutato");
+  ok(!!SV.validaExtra(Array.from({ length: 31 }, () => ({ descrizione: "x", importo: 1 }))).errore, "extra: al massimo 30 voci");
+  ok(SV.sommaExtra([{ importo: 180 }, { importo: 20.5 }]) === 200.5 && SV.sommaExtra(undefined) === 0, "la somma degli extra: 180 + 20,50 = 200,50");
+  let qn = SV.quantitaNuova({ quantita: 10, costo: 40 }, 12);
+  ok(qn.quantita === 12 && qn.costo === 48, "una quantita' corretta a mano: 10 kg a 40 € → 12 kg a 48 € (il costo segue, stesso prezzo unitario)");
+  ok(SV.quantitaNuova({ quantita: 10, costo: null }, 12).costo === null && !!SV.quantitaNuova({ quantita: 10, costo: 1 }, 0).errore && !!SV.quantitaNuova({ quantita: 10, costo: 1 }, -2).errore, "senza prezzo resta senza; zero o negativa → rifiutata");
+  let fcn = SV.foodCost({ lista_tot: 900, extra_tot: 180, ospiti: 60, speso: 400, n_senza_prezzo: 2, prezzo_persona: 50, ospiti_contratto: 50 });
+  ok(fcn.tot === 1080 && fcn.perPersona === 18 && fcn.pct === 36 && fcn.speso === 580 && fcn.incasso === 3000 && fcn.senzaPrezzo === 2, "food cost della festa: 900 di lista + 180 di extra = 1.080 €, 18 € a persona, 36 % di 3.000 € incassati; speso 400 + 180 = 580");
+  fcn = SV.foodCost({ lista_tot: 100, extra_tot: 0, ospiti: 10, speso: 0 });
+  ok(fcn.pct === null && fcn.perPersona === 10, "senza costo a persona la percentuale non c'e' (null), non zero");
+  const Lx = [
+    { id: 1, data: "2026-03-10", stato: "svolta", ospiti_contratto: 40, ospiti: 47, prezzo_persona: 50, speso: 700, n_confermate: 5, extra_tot: 100, titolo: "A" },
+    { id: 2, data: "2026-03-20", stato: "svolta", ospiti_contratto: 60, ospiti: 55, prezzo_persona: 40, speso: 900, n_confermate: 4, titolo: "B" },
+    { id: 3, data: "2026-05-01", stato: "svolta", ospiti_contratto: 20, ospiti: 20, prezzo_persona: null, speso: 300, n_confermate: 2, titolo: "C" },
+    { id: 4, data: "2026-05-09", stato: "svolta", ospiti_contratto: 10, ospiti: 10, prezzo_persona: 100, extra_tot: 50, n_confermate: 0, titolo: "D" },
+  ];
+  const sx = SV.statistiche(Lx, "2026");
+  ok(sx.festa.find(f => f.id === 1).speso === 800 && sx.festa.find(f => f.id === 4).speso === 50, "la materia prima spesa comprende gli extra: festa A 700 + 100 = 800; festa D (solo extra) 50");
+  ok(sx.festa.find(f => f.id === 1).fcPct === 34 && sx.festa.find(f => f.id === 1).resta === 1550, "festa A: incassa 2.350, spende 800 → food cost 34 %, restano 1.550 €");
+  ok(sx.fc.feste === 3 && sx.fc.incassato === 2350 + 2400 + 1000 && sx.fc.speso === 800 + 900 + 50 && sx.fc.resta === 5750 - 1750, "il food cost totale conta solo le feste con incasso E spesa (la C non ha il prezzo): 3 feste, 5.750 € spesi 1.750");
+  ok(sx.fc.pct === Math.round(1750 / 5750 * 1000) / 10 && sx.fc.restaPersona === Math.round(((5750 - 1750) / (47 + 55 + 10)) * 100) / 100, "…percentuale " + sx.fc.pct + " % e quanto resta a persona " + sx.fc.restaPersona + " €");
+  ok(sx.extraPersone === 7 && sx.extraIncasso === 350 && sx.extraMateria === 150, "extra: 7 persone oltre il contratto (350 € incassati) e 150 € di acquisti extra");
+  ok(sx.mesi.length === 2 && sx.mesi[0].ym === "2026-03" && sx.mesi[0].feste === 2 && sx.mesi[0].persone === 102 && sx.mesi[0].incassato === 4750 && sx.mesi[0].speso === 1700, "i mesi: marzo 2 feste, 102 persone, 4.750 € incassati, 1.700 € spesi");
   /* validazione */
   const b = { data: "2026-07-04", titolo: "Compleanno", ospiti_contratto: 40, ospiti: 40, menu: [{ sez: "Antipasti", nome: "Bruschetta", distinta: 3, q: 1 }] };
   const bad = (o, re, m, opz) => { const r = SV.valida(Object.assign({}, b, o), opz); ok(!!r.errore && re.test(r.errore), "valida: " + m + (r.errore ? " (" + r.errore + ")" : "")); };
@@ -229,6 +254,99 @@ async function provaApi() {
   ok(r.s === 200 && r.j.ordini.find(o => o.id === id).n_confermate === rg2.length, "«Conferma tutto» conferma ogni riga");
   r = await POST({ azione: "spesa-flag", id, tutte: true, confermata: false });
   ok(r.s === 200 && r.j.ordini.find(o => o.id === id).n_confermate === 0 && r.j.ordini.find(o => o.id === id).speso === 0, "«Togli tutte le conferme» le toglie e la spesa torna a zero");
+  /* D-260 — la quantita' a mano */
+  SESS = staff({ servizio: true, servizio_spesa: true });
+  r = await GET(null, id);
+  const cz = r.j.spesa.righe.find(x => x.descrizione === "Cozze" && x.quantita === 2), tg = r.j.spesa.righe.find(x => x.descrizione === "Tagliolini freschi");
+  ok(cz && cz.quantita === 2 && cz.costo === 8 && tg && tg.manuale === false, "(le cozze da prendere: 2 kg a 8 €)");
+  r = await POST({ azione: "spesa-quantita", id, riga: tg.id, quantita: 10 });
+  const tg2 = r.s === 200 && r.j.spesa.righe.find(x => x.id === tg.id);
+  ok(r.s === 200 && tg2.quantita === 10 && vicino(tg2.costo, tg.costo * 10 / tg.quantita) && tg2.manuale === true, "la quantita' si scrive a mano: il costo la segue allo stesso prezzo unitario (" + tg.quantita + " → 10 kg: " + tg.costo + " → " + (tg2 && tg2.costo) + " €)");
+  ok(vicino(r.j.ordini.find(o => o.id === id).lista_tot, r.j.spesa.righe.reduce((t, x) => t + (x.costo || 0), 0)), "…e il food cost della festa (lista_tot) lo segue");
+  r = await POST({ azione: "spesa-quantita", id, riga: tg.id, quantita: 0 }); ok(r.s === 400, "quantita' zero → 400");
+  r = await POST({ azione: "spesa-quantita", id, riga: tg.id, quantita: "tanta" }); ok(r.s === 400, "quantita' non numerica → 400");
+  r = await POST({ azione: "spesa-quantita", id, riga: 987654, quantita: 3 }); ok(r.s === 404, "una riga che non c'e' → 404");
+  SESS = staff({ servizio: true, servizio_modifica: true });
+  r = await POST({ azione: "spesa-quantita", id, riga: tg.id, quantita: 3 }); ok(r.s === 403, "senza «lista della spesa» non si cambia una quantita' (403)");
+  SESS = LV1();
+  const regQ = (await chiama(AU, "GET", undefined)).j.righe.filter(x => x.entita === "servizio_spesa" && x.campi && x.campi.quantita);
+  ok(regQ.length === 1 && /8,4/.test(regQ[0].campi.quantita.da) && /10/.test(regQ[0].campi.quantita.a) && regQ[0].campi.costo.da && regQ[0].campi.costo.a, "il registro tiene quantita' e costo, prima e dopo");
+  SESS = staff({ servizio: true, servizio_spesa: true });
+  r = await POST({ azione: "spesa-genera", id, ospiti: 62, righe: lista62 });
+  ok(r.s === 200 && r.j.spesa.righe.find(x => x.descrizione === "Tagliolini freschi" && x.manuale).quantita === 10, "rigenerare NON tocca una quantita' scritta a mano (10 kg restano 10 kg)");
+  /* D-260 — gli extra */
+  r = await POST({ azione: "spesa-extra", id, extra: [{ descrizione: "50 cocktail in più rispetto al preventivo", importo: 180 }, { descrizione: "Ghiaccio", importo: 20.5 }] });
+  const oe = r.s === 200 && r.j.ordini.find(o => o.id === id);
+  ok(r.s === 200 && oe.extra.length === 2 && oe.extra_tot === 200.5, "gli extra si scrivono: «50 cocktail in più…» 180 € + ghiaccio 20,50 € = 200,50 €");
+  ok(vicino(oe.lista_tot, r.j.spesa.righe.reduce((t, x) => t + (x.costo || 0), 0)) && oe.speso === 0, "…il food cost = lista + extra (extra_tot a parte, la lista non cambia)");
+  r = await POST({ azione: "spesa-extra", id, extra: [{ descrizione: "x", importo: -3 }] }); ok(r.s === 400, "un extra con importo negativo → 400");
+  r = await POST({ azione: "spesa-extra", id, extra: [{ descrizione: "", importo: 3 }] }); ok(r.s === 400, "un extra senza descrizione → 400");
+  r = await POST({ azione: "spesa-extra", id, extra: "boh" }); ok(r.s === 400, "extra non e' una lista → 400");
+  SESS = staff({ servizio: true });
+  r = await GET();
+  ok(!JSON.stringify(r.j).includes("cocktail") && !("extra" in r.j.ordini.find(o => o.id === id)), "la cucina NON riceve gli extra (sono soldi): il campo non esiste nella sua risposta");
+  SESS = staff({ servizio: true, servizio_modifica: true });
+  r = await POST({ azione: "spesa-extra", id, extra: [] }); ok(r.s === 403, "chi compila senza «lista della spesa» non scrive extra (403)");
+  SESS = LV1();
+  const regE = (await chiama(AU, "GET", undefined)).j.righe.filter(x => x.entita === "ordine_servizio" && x.campi && x.campi.extra);
+  ok(regE.length === 1 && /cocktail/.test(regE[0].campi.extra.a) && regE[0].campi.extra_totale.a === "200,50 €", "il registro tiene gli extra scritti");
+  /* D-260 — la lista agli Ordini di «Feste private» */
+  SESS = staff({ servizio: true, servizio_modifica: true });
+  r = await POST({ azione: "spesa-ordini", id, tutte: true }); ok(r.s === 403, "senza «lista della spesa» non si manda agli Ordini (403)");
+  SESS = staff({ servizio: true, servizio_spesa: true });
+  r = await GET(null, id);
+  const rr0 = r.j.spesa.righe, conForn = rr0.filter(x => x.fornitore), tuttePrima = rr0.length;
+  r = await POST({ azione: "spesa-ordini", id, tutte: true });
+  ok(r.s === 200 && r.j.esito.centro === "Feste private" && r.j.esito.centro_creato === true && r.j.esito.inviate === conForn.length, "«Manda agli Ordini»: il centro «Feste private» nasce da solo e riceve " + conForn.length + " prodotti");
+  let cen = await q("SELECT id, nome, emoji FROM reparto WHERE tenant_id='meduza' AND nome='Feste private'");
+  let ll = await q("SELECT descrizione, fornitore, unita, quantita, nota FROM lista_riga WHERE tenant_id='meduza' AND reparto_id=" + cen.rows[0].id + " ORDER BY descrizione");
+  ok(cen.rows.length === 1 && ll.rows.length === conForn.length && ll.rows.every(x => /Compleanno/.test(x.nota)), "…le righe sono nella lista della spesa del centro (col nome della festa nella nota)");
+  const tag = ll.rows.find(x => x.descrizione === "Tagliolini freschi");
+  ok(tag && Number(tag.quantita) === 10 && tag.fornitore === "Pastificio" && tag.unita === "kg", "…con la quantita' scritta a mano (10 kg), il fornitore e l'unita' della fattura");
+  ok(r.j.spesa.righe.filter(x => x.in_ordini_il).length === conForn.length, "…e la lista della festa segna cosa e' gia' negli Ordini");
+  r = await POST({ azione: "spesa-ordini", id, tutte: true });
+  ok(r.s === 409 && /già/.test(r.j.errore), "rimandare le stesse righe → 409: non si raddoppia l'ordine");
+  r = await POST({ azione: "spesa-quantita", id, riga: tag ? rr0.find(x => x.descrizione === "Tagliolini freschi").id : 1, quantita: 3 });
+  ok(r.s === 409 && /Ordini/.test(r.j.errore), "una riga gia' negli Ordini non si cambia dalla festa (409): la quantita' si cambia da Ordini");
+  r = await POST({ azione: "spesa-genera", id, ospiti: 62, righe: lista62 });
+  ok(r.s === 200 && r.j.spesa.righe.filter(x => x.in_ordini_il).length === conForn.length, "rigenerare non butta le righe gia' negli Ordini");
+  /* una festa nuova che ordina lo stesso prodotto: si somma alla riga che c'e' */
+  SESS = LV1();
+  r = await POST(Object.assign({}, festa, { titolo: "Cena", data: "2026-09-09", ospiti_contratto: 20, ospiti: 20 }));
+  const id2 = r.j.id;
+  SESS = staff({ servizio: true, servizio_spesa: true });
+  r = await POST({ azione: "spesa-genera", id: id2, ospiti: 20, righe: [riga("Cozze", "Pescheria", "kg", 4, 16), riga("Limoni", "", "kg", 1, 2), riga("Vongole", "Pescheria", "pz", 3, 9)] });
+  ok(r.s === 200 && r.j.spesa.righe.length === 3, "(una seconda festa con tre prodotti: uno senza fornitore, uno con un'unita' diversa)");
+  const cozzePrima = Number((await q("SELECT quantita FROM lista_riga WHERE tenant_id='meduza' AND reparto_id=" + cen.rows[0].id + " AND descrizione='Cozze'")).rows[0].quantita);
+  r = await POST({ azione: "spesa-ordini", id: id2, tutte: true });
+  ll = await q("SELECT quantita, unita, nota FROM lista_riga WHERE tenant_id='meduza' AND reparto_id=" + cen.rows[0].id + " AND descrizione='Cozze'");
+  ok(r.s === 200 && r.j.esito.inviate === 1 && r.j.esito.senza_fornitore === 1 && r.j.esito.per_unita === 1, "i prodotti senza fornitore e con un'unita' diversa da quella gia' in lista si saltano e si dichiarano (inviati 1, senza fornitore 1, unita' diversa 1)");
+  ok(ll.rows.length === 1 && Number(ll.rows[0].quantita) === cozzePrima + 4 && cozzePrima > 4 && /Compleanno/.test(ll.rows[0].nota) && /Cena/.test(ll.rows[0].nota), "…lo stesso prodotto di due feste si SOMMA nella lista del centro (" + cozzePrima + " + 4 = " + (cozzePrima + 4) + " kg) e la nota dice di quali feste");
+  r = await POST({ azione: "spesa-ordini", id: id2, righe: [r.j.spesa.righe.find(x => x.descrizione === "Limoni").id] });
+  ok(r.s === 409 && /fornitore/.test(r.j.errore), "una riga senza fornitore da sola non si puo' ordinare: 409 con la spiegazione");
+  r = await POST({ azione: "spesa-ordini", id: id2, righe: [424242] }); ok(r.s === 404, "una riga che non c'e' → 404");
+  SESS = LV1();
+  r = await POST({ azione: "ordine-stato", id: id2, stato: "annullata" });
+  SESS = staff({ servizio: true, servizio_spesa: true });
+  r = await POST({ azione: "spesa-ordini", id: id2, tutte: true }); ok(r.s === 409 && /annullat/.test(r.j.errore), "una festa annullata non manda niente agli Ordini (409)");
+  /* centro archiviato / limitato */
+  SESS = LV1();
+  await pg.query("UPDATE reparto SET attivo=false WHERE tenant_id='meduza' AND nome='Feste private'");
+  r = await POST({ azione: "ordine-stato", id: id2, stato: "confermata" });
+  SESS = staff({ servizio: true, servizio_spesa: true });
+  r = await POST({ azione: "spesa-genera", id: id2, ospiti: 20, righe: [riga("Cozze", "Pescheria", "kg", 4, 16), riga("Limoni", "", "kg", 1, 2), riga("Vongole", "Pescheria", "pz", 3, 9)] });
+  r = await POST({ azione: "spesa-ordini", id: id2, righe: [r.j.spesa.righe.find(x => x.descrizione === "Vongole").id] });
+  ok(r.s === 409 && /archiviato/.test(r.j.errore), "se il centro «Feste private» e' archiviato non si manda niente e lo dice (409)");
+  await pg.query("UPDATE reparto SET attivo=true WHERE tenant_id='meduza' AND nome='Feste private'");
+  await pg.query("INSERT INTO reparto (tenant_id, nome, colore, attivo) VALUES ('meduza','Altro centro',6,true)");
+  const altro = (await q("SELECT id FROM reparto WHERE tenant_id='meduza' AND nome='Altro centro'")).rows[0].id;
+  await pg.query("INSERT INTO reparto_accesso (tenant_id, username, reparto_id) VALUES ('meduza','mario'," + altro + ")");
+  r = await POST({ azione: "spesa-ordini", id: id2, tutte: true });
+  ok(r.s === 403 && /centri/.test(r.j.errore), "chi usa solo alcuni centri (non «Feste private») non ci manda niente (403)");
+  await pg.query("DELETE FROM reparto_accesso WHERE tenant_id='meduza' AND username='mario'");
+  SESS = LV1();
+  r = await POST({ azione: "ordine-elimina", id });
+  ok(r.s === 409, "una festa con righe mandate agli Ordini non si elimina");
   /* eliminare */
   SESS = LV1();
   await POST({ azione: "spesa-flag", id, righe: [rg2[0].id], confermata: true });
@@ -236,8 +354,18 @@ async function provaApi() {
   r = await POST({ azione: "ordine-elimina", id });
   ok(r.s === 409 && /acquist/.test(r.j.errore), "una festa con acquisti confermati NON si elimina (409): la spesa fatta non si cancella, si annulla");
   SESS = LV1();
+  r = await POST(Object.assign({}, festa, { titolo: "Solo extra", data: "2026-10-10" }));
+  const idX = r.j.id;
+  SESS = staff({ servizio: true, servizio_spesa: true, servizio_modifica: true });
+  await POST({ azione: "spesa-extra", id: idX, extra: [{ descrizione: "Cocktail", importo: 10 }] });
+  r = await POST({ azione: "ordine-elimina", id: idX });
+  ok(r.s === 409 && /extra/.test(r.j.errore), "anche una festa con extra scritti non si elimina (409): e' spesa fatta");
+  await POST({ azione: "spesa-extra", id: idX, extra: [] });
+  r = await POST({ azione: "ordine-elimina", id: idX });
+  ok(r.s === 200, "…tolti gli extra, si elimina");
+  SESS = LV1();
   r = await POST({ azione: "ordine-elimina", id: mat.id });
-  ok(r.s === 200 && r.j.ordini.length === 1 && !r.j.ordini.some(o => o.titolo === "Matrimonio"), "una festa senza acquisti si elimina");
+  ok(r.s === 200 && !r.j.ordini.some(o => o.titolo === "Matrimonio"), "una festa senza acquisti si elimina");
   r = await POST({ azione: "ordine-elimina", id: mat.id }); ok(r.s === 404, "eliminarla di nuovo → 404");
   r = await POST({ azione: "ordine-stato", id, stato: "annullata" });
   ok(r.s === 200, "…quella con la spesa si annulla");
@@ -295,7 +423,7 @@ function nuovaPagina(opt) {
       const risp = (status, corpo) => Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve(JSON.parse(JSON.stringify(corpo))), text: () => Promise.resolve("") });
       const vista = () => {
         const eco = !!opt.permessi.accessi, sp = !!opt.permessi.servizio_spesa;
-        const ordini = stato.ordini.map(o => { const x = Object.assign({}, o); if (!eco) delete x.prezzo_persona; if (!sp) { for (const k of ["speso", "n_righe", "n_confermate", "n_senza_costo", "spesa_ospiti", "spesa_il"]) delete x[k]; } return x; });
+        const ordini = stato.ordini.map(o => { const x = Object.assign({}, o); if (!eco) delete x.prezzo_persona; if (!sp) { for (const k of ["speso", "n_righe", "n_confermate", "n_senza_costo", "spesa_ospiti", "spesa_il", "lista_tot", "n_senza_prezzo", "n_in_ordini", "extra", "extra_tot"]) delete x[k]; } return x; });
         return { schema_ok: true, puo: { modifica: !!opt.permessi.servizio_modifica, spesa: sp, economia: eco }, ordini };
       };
       w.fetch = (url, o) => {
@@ -316,8 +444,23 @@ function nuovaPagina(opt) {
             if (b.azione === "ordine-elimina") { stato.ordini = stato.ordini.filter(x => x.id !== b.id); return risp(200, Object.assign({ ok: true }, vista())); }
             if (b.azione === "spesa-genera") {
               stato.spesa = { id: b.id, righe: b.righe.map((r, i) => Object.assign({ id: 500 + i, confermata: false, confermata_il: null, confermata_da: null }, r)) };
-              const x = stato.ordini.find(q => q.id === b.id); x.n_righe = b.righe.length; x.spesa_ospiti = b.ospiti;
+              const x = stato.ordini.find(q => q.id === b.id); x.n_righe = b.righe.length; x.spesa_ospiti = b.ospiti; x.lista_tot = SV.r2(b.righe.reduce((t, r) => t + (r.costo || 0), 0)); x.n_senza_prezzo = b.righe.filter(r => r.costo == null).length;
               return risp(200, Object.assign({ ok: true, id: b.id, spesa: stato.spesa, esito: { nuove: b.righe.length, integrazioni: 0, eccedenti: 0, confermate: 0 } }, vista()));
+            }
+            if (b.azione === "spesa-extra") {
+              const x = stato.ordini.find(q => q.id === b.id); x.extra = b.extra; x.extra_tot = SV.sommaExtra(b.extra);
+              return risp(200, Object.assign({ ok: true, id: b.id, spesa: stato.spesa }, vista()));
+            }
+            if (b.azione === "spesa-quantita") {
+              const rg = stato.spesa.righe.find(r => r.id === b.riga), n = SV.quantitaNuova(rg, b.quantita);
+              rg.quantita = n.quantita; rg.costo = n.costo; rg.manuale = true;
+              const x = stato.ordini.find(q => q.id === b.id); x.lista_tot = SV.r2(stato.spesa.righe.reduce((t, r) => t + (r.costo || 0), 0));
+              return risp(200, Object.assign({ ok: true, id: b.id, spesa: stato.spesa }, vista()));
+            }
+            if (b.azione === "spesa-ordini") {
+              const sel = (b.tutte ? stato.spesa.righe : stato.spesa.righe.filter(r => b.righe.indexOf(r.id) >= 0)).filter(r => r.fornitore && !r.in_ordini_il);
+              for (const r of sel) r.in_ordini_il = "2026-07-01T10:00:00Z";
+              return risp(200, Object.assign({ ok: true, id: b.id, spesa: stato.spesa, esito: { inviate: sel.length, gia: 0, senza_fornitore: 0, per_unita: 0, centro: "Feste private", centro_creato: true } }, vista()));
             }
             if (b.azione === "spesa-flag") {
               const sel = b.tutte ? stato.spesa.righe : stato.spesa.righe.filter(r => b.righe.indexOf(r.id) >= 0);
@@ -378,9 +521,9 @@ async function provaPagina() {
   if (!fs.existsSync(file)) return;
   const festaA = { id: 1, data: "2026-07-04", titolo: "Compleanno 18 anni", cliente: "Famiglia Rossi", stato: "confermata", ospiti_contratto: 40, ospiti: 47, prezzo_persona: 50,
     menu: [{ sez: "Antipasti", nome: "Bruschetta", distinta: null, q: 1, um: "PORZ" }, { sez: "Primi", nome: "Penne al sugo", distinta: 3, q: 1, um: "PORZ" }], nota: "2 celiaci, tavolo 4",
-    n_righe: 0, n_confermate: 0, n_senza_costo: 0, speso: 0, spesa_ospiti: null, spesa_il: null, modificato: null, modificato_da: null };
+    n_righe: 0, n_confermate: 0, n_senza_costo: 0, speso: 0, lista_tot: 0, n_senza_prezzo: 0, n_in_ordini: 0, extra: [], extra_tot: 0, spesa_ospiti: null, spesa_il: null, modificato: null, modificato_da: null };
   const festaB = { id: 2, data: "2026-03-10", titolo: "Cena aziendale", cliente: "Acme", stato: "svolta", ospiti_contratto: 30, ospiti: 30, prezzo_persona: 60, menu: [], nota: null,
-    n_righe: 3, n_confermate: 3, n_senza_costo: 0, speso: 600, spesa_ospiti: 30, spesa_il: null, modificato: null, modificato_da: null };
+    n_righe: 3, n_confermate: 3, n_senza_costo: 0, speso: 600, lista_tot: 600, n_senza_prezzo: 0, n_in_ordini: 0, extra: [{ descrizione: "Ghiaccio", importo: 40 }], extra_tot: 40, spesa_ospiti: 30, spesa_il: null, modificato: null, modificato_da: null };
   const man = (nome, p, g) => ({ t: "man", nome, um: "KG", p: String(p), q: String(g), u: "g" });
   const penne = { id: 3, nome: "Penne al sugo", sezione: "Primi", prezzo: 12, iva: 10, resa: 1, resa_um: "PORZ", versione: 1, righe: [man("Penne", 3, 100), man("Sugo", 5, 150)] };
   const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
@@ -394,12 +537,17 @@ async function provaPagina() {
   w.MEDUZA_NAV("servizio"); await attendi(200);
   let s = txt(D.querySelector("#s-servizio"));
   ok(/Compleanno 18 anni/.test(s) && /47/.test(s) && !/Nuova festa/.test(s), "la cucina vede l'elenco delle feste e non ha «+ Nuova festa»");
-  ok(!/50,00|2\.350|Costo a persona|Totale|Scontrino medio|Incassato/.test(s) && !/Le feste svolte/.test(s), "…e in tutta la pagina NON c'e' un prezzo, un totale o un incasso");
+  ok(!/50,00|2\.350|Costo a persona|Totale|Scontrino medio|Incassato/.test(s) && !/Cruscotto feste private/.test(s), "…e in tutta la pagina NON c'e' un prezzo, un totale o un incasso");
   D.querySelector("tr[data-id='1']").click(); await attendi(100);
   s = txt(D.querySelector("#s-servizio"));
   ok(/Bruschetta/.test(s) && /Penne al sugo/.test(s) && /2 celiaci, tavolo 4/.test(s) && /da contratto 40/.test(s) && /7 in più/.test(s), "aperta una festa: menu per sezione, 47 persone (7 in piu' del contratto) e le note per la cucina");
   ok(!D.querySelector("[data-sv='modifica']") && !D.querySelector("#sv-spesa") && !/Conti della festa/.test(s) && !/50,00/.test(s), "…senza «Modifica», senza lista della spesa e senza i conti");
   ok(w.document.getElementById("perbox").style.display !== "none", "la barra del periodo resta com'e' (regola D-044: non si nasconde su nessuna scheda)");
+  ok(!!D.querySelector("[data-sv='stampa']"), "la cucina ha «Stampa il foglio» (le serve piu' di tutti)");
+  D.querySelector("[data-sv='stampa']").click(); await attendi(100);
+  const fgC = txt(D.getElementById("sv-foglio-fr").contentDocument.body);
+  ok(/Compleanno 18 anni/.test(fgC) && /47/.test(fgC) && /Bruschetta/.test(fgC) && /2 celiaci, tavolo 4/.test(fgC) && !/€|50,00|Totale|Costo|Food/.test(fgC), "il foglio della cucina: data, persone, menu e note, senza un costo");
+  w.postMessage("chiudi-foglio", "*"); await attendi(60);
   ok(P1.errori.length === 0, "nessun errore JS (cucina)" + (P1.errori.length ? ": " + P1.errori.slice(0, 2).join(" | ") : ""));
   /* finestra lasciata aperta: process.exit la chiude, e JSDOM con pretendToBeVisual cade se si chiude con un rAF in coda */
 
@@ -410,9 +558,20 @@ async function provaPagina() {
   await new Promise(f => w.addEventListener("load", f)); await attendi(150);
   w.MEDUZA_NAV("servizio"); await attendi(250);
   s = txt(D.querySelector("#s-servizio"));
-  ok(/Le feste svolte/.test(s) && /Feste fatte/.test(s) && /Scontrino medio/.test(s), "il livello 1 vede in cima i numeri delle feste svolte");
+  ok(/Cruscotto feste private/.test(s) && /Feste fatte/.test(s) && /Scontrino medio/.test(s), "il livello 1 vede in cima il cruscotto delle feste private, a caselle");
   ok(/Incassato1\.?800,00 €/.test(s) && /Feste fatte1/.test(s) && /in media 1\.?800,00 € a festa/.test(s) && /Scontrino medio60,00 €/.test(s), "una festa svolta (30 x 60 €): incassato 1.800 €, scontrino medio 60 € a persona");
+  ok(/Food cost35,6 %/.test(s) && /640,00 € su 1 festa/.test(s) && /Margine sulla materia prima1\.?160,00 €/.test(s), "il cruscotto ha il food cost: 600 € di spesa + 40 € di extra = 640 € su 1.800 € incassati = 35,6 %, restano 1.160 €");
+  ok(D.querySelectorAll("#sv-stat button.sv-cas").length === 7 && !D.querySelector(".sv-dett"), "le caselle principali sono 7 e il dettaglio e' chiuso: prima i numeri, poi si approfondisce");
+  D.querySelector("button.sv-cas[data-k='fc']").click(); await attendi(60);
+  ok(!!D.querySelector(".sv-dett") && /Food cost, festa per festa/.test(txt(D.querySelector(".sv-dett"))) && /Cena aziendale/.test(txt(D.querySelector(".sv-dett"))) && /di cui extra 40,00 €/.test(txt(D.querySelector(".sv-dett"))), "cliccando «Food cost» si apre il dettaglio festa per festa, con gli extra evidenziati");
+  D.querySelector("button.sv-cas[data-k='persone']").click(); await attendi(60);
+  ok(/Persone, festa per festa/.test(txt(D.querySelector(".sv-dett"))) && D.querySelectorAll(".sv-dett").length === 1, "cliccando un'altra casella il dettaglio cambia (uno solo aperto)");
+  D.querySelector("button.sv-cas[data-k='persone']").click(); await attendi(60);
+  ok(!D.querySelector(".sv-dett"), "cliccando di nuovo la stessa casella si richiude");
   ok(/Costo a persona/.test(s) && /2\.?350,00 €/.test(s), "nell'elenco ci sono costo a persona e totale (47 su 40 a 50 € = 2.350 €)");
+  D.querySelector("[data-sv='filtro'][data-k='svolte']").click(); await attendi(60);
+  ok(/640,00 € food cost \(extra 40,00 €\)/.test(txt(D.querySelector("tr[data-id='2']"))), "…e la colonna «Spesa materia prima» mostra il food cost della festa svolta con gli extra (600 + 40 = 640 €)");
+  D.querySelector("[data-sv='filtro'][data-k='programma']").click(); await attendi(60);
   D.querySelector("tr[data-id='1'] [data-sv='apri']").click(); await attendi(150);
   s = txt(D.querySelector("#s-servizio"));
   ok(/Conti della festa/.test(s) && /Da contratto 40 persone2\.?000,00 €/.test(s) && /Extra 7 persone350,00 €/.test(s) && /Totale2\.?350,00 €/.test(s), "aperta la festa: costo a persona 50, da contratto 2.000, extra 7 persone 350, totale 2.350 €");
@@ -424,12 +583,52 @@ async function provaPagina() {
   ok(inv && vicino(inv.righe.find(r => r.descrizione === "Penne").costo, 14.1) && vicino(inv.righe.find(r => r.descrizione === "Sugo").costo, 35.25), "…con i costi: penne 4,7 kg x 3 € = 14,10 €, sugo 7,05 kg x 5 € = 35,25 €");
   s = txt(D.querySelector("#s-servizio"));
   ok(/Lista calcolata per 47 persone: 2 righe da comprare/.test(s) && /Da comprare2 righe · 49,35 €/.test(s), "la pagina dice cosa ha fatto e mostra il da comprare: 2 righe, 49,35 €");
+  ok(/Food cost della festa/.test(s) && /Food cost totale/.test(s) && /Lista della spesa/.test(s) && /Extra/.test(s), "aperta la festa c'e' il blocco «Food cost della festa»: totale, lista, extra, % sull'incasso");
+  ok(/Food cost totale49,35 €/.test(s) && /Sull'incasso2,1 %/.test(s) && /su 2\.?350,00 €/.test(s), "il food cost della festa (49,35 €) e la sua % sull'incasso (2,1 % di 2.350 €)");
+  P2.stato.spesa.righe.forEach(r => { r.fornitore = "Pastificio"; });         // come un prodotto da fattura: ha un fornitore e si puo' ordinare
+  /* gli extra */
+  D.querySelector("[data-sv='extra-aggiungi']").click(); await attendi(40);
+  const exD = D.querySelector("[data-sv-ex='d'][data-i='0']"), exI = D.querySelector("[data-sv-ex='i'][data-i='0']");
+  exD.value = "50 cocktail in più rispetto al preventivo"; exD.dispatchEvent(new w.Event("input", { bubbles: true }));
+  exI.value = "180,50"; exI.dispatchEvent(new w.Event("input", { bubbles: true }));
+  ok(/Salva gli extra/.test(txt(D.querySelector("#sv-spesa"))), "«+ Aggiungi un extra» apre una riga: cosa e quanto, con «Salva gli extra»");
+  D.querySelector("[data-sv='extra-salva']").click(); await attendi(150);
+  const pe = P2.inviati.find(b => b.azione === "spesa-extra");
+  ok(pe && pe.id === 1 && pe.extra.length === 1 && pe.extra[0].importo === 180.5 && pe.extra[0].descrizione === "50 cocktail in più rispetto al preventivo", "gli extra partono col testo e la cifra (180,50 €)");
+  s = txt(D.querySelector("#s-servizio"));
+  ok(/Extra180,50 €/.test(s) && /Food cost totale229,85 €/.test(s) && /Extra salvati/.test(s), "il food cost sale di 180,50 € (49,35 + 180,50 = 229,85 €) e la pagina dice «salvati»");
+  /* la quantita' scritta a mano */
+  const qin = D.querySelector("input[data-sv-q='500']");
+  ok(!!qin && qin.value === "4,7", "ogni riga ha la quantita' scritta in un campo (penne: 4,7)");
+  qin.value = "9,4"; qin.dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(200);
+  const pq = P2.inviati.find(b => b.azione === "spesa-quantita");
+  s = txt(D.querySelector("#s-servizio"));
+  ok(pq && pq.riga === 500 && pq.quantita === 9.4, "cambiare la quantita' manda la nuova cifra (9,4 kg)");
+  ok(/28,20 €/.test(s) && /Food cost totale243,95 €/.test(s) && !!D.querySelector("input[data-sv-q='500']") && D.querySelector("input[data-sv-q='500']").value === "9,4", "il costo la segue (4,7 kg a 14,10 € → 9,4 kg a 28,20 €) e il food cost sale (63,45 + 180,50 = 243,95 €)");
+  D.querySelector("input[data-sv-q='500']").value = "0"; D.querySelector("input[data-sv-q='500']").dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(80);
+  ok(/Quantità non valida/.test(txt(D.querySelector("#s-servizio"))), "una quantita' zero si ferma nel browser, con il motivo");
+  /* gli ordini */
+  D.querySelector("[data-sv='ordini-tutto']") && D.querySelector("[data-sv='ordini-tutto']").click(); await attendi(200);
+  ok(P2.inviati.some(b => b.azione === "spesa-ordini" && b.tutte === true), "«→ Manda agli Ordini» chiama il server per tutta la lista");
+  s = txt(D.querySelector("#s-servizio"));
+  ok(/mandati alla lista di «Feste private» in Ordini/.test(s) && /negli Ordini/.test(s) && !D.querySelector("input[data-sv-q='500']"), "la pagina dice dove sono andati, segna le righe «negli Ordini» e non lascia piu' cambiare la loro quantita'");
   D.querySelector("[data-sv-chk='500']").checked = true; D.querySelector("[data-sv-chk='500']").dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(200);
   s = txt(D.querySelector("#s-servizio"));
-  ok(P2.inviati.some(b => b.azione === "spesa-flag" && b.righe.length === 1 && b.confermata === true) && /Confermato · speso1 riga · 14,10 €/.test(s), "il flag su una riga la conferma: speso 14,10 € (in parte, non tutto)");
+  ok(P2.inviati.some(b => b.azione === "spesa-flag" && b.righe.length === 1 && b.confermata === true) && /Confermato · speso1 riga · 28,20 €/.test(s), "il flag su una riga la conferma: speso 28,20 € (in parte, non tutto)");
   D.querySelector("[data-sv='conferma-tutto']").click(); await attendi(200);
   s = txt(D.querySelector("#s-servizio"));
-  ok(/Confermato · speso2 righe · 49,35 €/.test(s), "«Conferma tutto»: speso 49,35 €");
+  ok(/Confermato · speso2 righe · 63,45 €/.test(s), "«Conferma tutto»: speso 63,45 €");
+  /* la stampa del foglio: il livello 1 vede i soldi in pagina, ma sul foglio non ce ne sono */
+  ok(!!D.querySelector("[data-sv='stampa']"), "c'e' «Stampa il foglio»");
+  D.querySelector("[data-sv='stampa']").click(); await attendi(100);
+  const fr = D.getElementById("sv-foglio-fr");
+  const fg = fr && fr.contentDocument ? txt(fr.contentDocument.body) : "";
+  ok(!!fr && /Compleanno 18 anni/.test(fg) && /47/.test(fg) && /contratto 40, 7 in più/.test(fg) && /Primi/.test(fg) && /Penne al sugo/.test(fg) && /Bruschetta/.test(fg) && /2 celiaci, tavolo 4/.test(fg) && /luglio|04\/07\/2026/.test(fg),
+    "il foglio ha data, occasione, persone (47, con il contratto), menu per sezione e le note della cucina");
+  ok(!/€|euro|50,00|2\.?350|costo|Costo|totale|Totale|food|Food|extra\b.*€|cocktail/.test(fg) && !/Ghiaccio/.test(fg), "…e NESSUN costo, prezzo, totale, food cost o extra: nemmeno per il livello 1 che li vede in pagina");
+  ok(!!fr.contentDocument.querySelector(".barra button.p") && /Stampa/.test(txt(fr.contentDocument.querySelector(".barra"))), "il foglio ha il suo tasto «Stampa» (e «Chiudi»)");
+  w.postMessage("chiudi-foglio", "*"); await attendi(60);
+  ok(!D.getElementById("sv-vel-foglio"), "«Chiudi» toglie il foglio e si torna alla festa");
   D.querySelector("[data-sv='stato'][data-s='svolta']").click(); await attendi(150);
   ok(P2.inviati.some(b => b.azione === "ordine-stato" && b.stato === "svolta") && /Svolta/.test(txt(D.querySelector(".sv-testa"))), "«Segna come svolta» cambia lo stato");
   D.querySelector("[data-sv='elenco']").click(); await attendi(100);

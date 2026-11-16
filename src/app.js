@@ -1912,9 +1912,26 @@ function merceoAgg(w) {
   _maCache = { ck, v };
   return v;
 }
+/* I COSTI FUORI FATTURA IN ARTICOLI (D-260, Walter 16/11). Ogni scadenza di un costo dentro il periodo diventa UNA riga sintetica in «Servizi» (macro FORNITURE GENERALI),
+   sotto la sua sottocategoria (Assicurazioni, POS, Carte di credito, quelle create...). Entrano SOLO qui, nell'albero di Articoli: non in `_RIGHE`, quindi non toccano
+   Food cost, alert, fatture, acquisti dei KPI, ne' i centri di costo (nei conti ci sono gia' una volta sola, dentro `fissiIn`). La riga porta `_cx` (e' sintetica). */
+function righeCostiExtra(w) {
+  if (!COSTI || !w || !costiExtra().length || NASCOSTE.has(COSTI.CATEGORIA)) return [];
+  const out = [];
+  for (const c of costiExtra()) {
+    const sotto = COSTI.sottoDi(c);
+    for (const d of COSTI.scadenze(c, w.from, w.to))
+      out.push({ data: d, fornitore: c.fornitore || "Fuori fattura", categoria: COSTI.CATEGORIA, sottocategoria: sotto, gruppo: null, prodotto: c.descrizione,
+        descrizione: c.descrizione, qty: 1, unita: "PZ", totale: Number(c.importo) || 0, nc: false, sdi: null, num: null, codice: null, _cx: true, _cxId: c.id });
+  }
+  return out;
+}
 function merceoAggCalcola(w) {
   const cats = {};
-  for (const r of righeIn(w)) {
+  const ex = righeCostiExtra(w);
+  /* le righe devono restare in ordine di data (l'ultimo giorno si azzera solo in avanti): con i costi in mezzo si riordina, il sort e' stabile */
+  const righeAlbero = ex.length ? righeIn(w).concat(ex).sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0)) : righeIn(w);
+  for (const r of righeAlbero) {
     const ck = r.categoria || "Non classificato";
     const c = cats[ck] || (cats[ck] = { k: ck, macro: macroDiCat(r.categoria), tot: 0, n: 0, qum: {}, subs: {} });
     c.tot += r.totale; c.n++;

@@ -1176,6 +1176,26 @@ CREATE TABLE IF NOT EXISTS costo_extra (
 );
 CREATE INDEX IF NOT EXISTS costo_extra_inizio_idx ON costo_extra (tenant_id, inizio);
 
+-- D-260 (Walter, 16/11): le spese fuori fattura stanno in «Servizi» (macro FORNITURE GENERALI) e hanno una SOTTOCATEGORIA scelta o creata da chi le scrive
+-- (Assicurazioni, POS, Carte di credito, ...). Il nome e' quello della sottocategoria di Servizi: le create nascono anche in `voce_creata` e compaiono in Setup e in Articoli.
+ALTER TABLE costo_extra ADD COLUMN IF NOT EXISTS sottocategoria text;
+-- I FILE ALLEGATI A UN COSTO (D-260): la polizza, la ricevuta, la fattura estera in PDF o una foto. Il file sta qui, come bytea (tetto 3 MB, lo fa rispettare l'API).
+-- Il costo che si elimina porta via i suoi file. NON ha il trigger del ripristino (come fornitore_documento): il registro dice chi ha caricato o tolto cosa.
+CREATE TABLE IF NOT EXISTS costo_extra_documento (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id         bigserial   NOT NULL,
+  costo_id   bigint      NOT NULL,
+  nome       text        NOT NULL,
+  mime       text        NOT NULL,
+  dimensione integer     NOT NULL,
+  contenuto  bytea       NOT NULL,
+  chi        text,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, costo_id) REFERENCES costo_extra (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS costo_extra_documento_costo_idx ON costo_extra_documento (tenant_id, costo_id);
+
 -- NOTE SUGLI ARTICOLI (D-246): dalla scheda di un articolo lo si SEGNALA (flag) e finisce nella pagina «Note articoli», dove si aggiungono commenti. Una riga =
 -- un articolo segnalato (una sola per nome, senza badare alle maiuscole); `stato` aperta | risolta (una nota risolta resta nell'archivio e si puo' riaprire).
 -- I commenti sono righe a parte, in ordine di tempo. INPUT UMANO NON RIGENERABILE.
@@ -1252,6 +1272,15 @@ CREATE TABLE IF NOT EXISTS servizio_spesa (
   FOREIGN KEY (tenant_id, servizio_id) REFERENCES ordine_servizio (tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS servizio_spesa_servizio_idx ON servizio_spesa (tenant_id, servizio_id);
+
+-- D-260 (Walter, 16/11). EXTRA della festa: spese di materia prima fuori dal menu, scritte a mano con una cifra e un'etichetta («50 cocktail in piu' rispetto al preventivo»):
+-- [{descrizione, importo}]. Si sommano al food cost della festa. Le scrive chi ha «servizio_spesa».
+ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '[]'::jsonb;
+-- La quantita' di una riga della lista si corregge a mano (il costo la segue): `manuale` = scritta da una persona, rigenerare la lista non la tocca.
+-- `in_ordini_il` = la riga e' stata mandata alla lista della spesa del centro di costo «Feste private» (Ordini): da li' segue la strada degli ordini ai fornitori.
+ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS manuale boolean NOT NULL DEFAULT false;
+ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS in_ordini_il timestamptz;
+ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS in_ordini_da text;
 
 -- RIPRISTINO DELLE MODIFICHE (D-202): dal Registro modifiche di Accessi, l'icona ↩ riporta i dati com'erano prima di
 -- quella operazione. Il registro (`audit`) dice COSA e' cambiato; per tornare indietro serve lo stato intero delle righe,

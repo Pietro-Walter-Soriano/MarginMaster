@@ -72,6 +72,15 @@ function provaCalcolo() {
   bad({ tipo: "pizza" }, /tipo/, "tipo sconosciuto rifiutato");
   bad({ natura: "Stipendi" }, /natura/, "natura sconosciuta rifiutata");
   ok(CE.valida(Object.assign({}, base, { importo: 10.005 })).costo.importo === 10.01, "valida: l'importo si arrotonda ai centesimi (10,005 → 10,01)");
+  /* D-260: la sottocategoria di Servizi */
+  const sc = x => CE.valida(Object.assign({}, base, { tipo: undefined }, x));
+  ok(sc({ sottocategoria: "  carte di CREDITO " }).costo.tipo === "carta" && sc({ sottocategoria: "carte di CREDITO" }).costo.sottocategoria === "carte di CREDITO", "sottocategoria: un nome di base («carte di credito») dà il suo tipo e resta com'è scritto");
+  ok(sc({ sottocategoria: "Leasing auto" }).costo.tipo === "altro" && CE.naturaDi(sc({ sottocategoria: "Leasing auto" }).costo) === "Servizi", "una sottocategoria nuova («Leasing auto») vale «altro» e va nei Servizi del Conto economico");
+  ok(CE.sottoDi({ tipo: "pos" }) === "Commissioni POS e banca" && CE.voceDi({ tipo: "pos", sottocategoria: "POS Nexi" }) === "POS Nexi", "un costo scritto prima (senza sottocategoria) vale il nome del suo tipo; col nome nuovo, la voce nel conto lo segue");
+  ok(CE.voceDi({ tipo: "pos", sottocategoria: "POS Nexi", voce: "Nexi canone" }) === "Nexi canone", "una voce scritta a mano nel Conto economico vince sulla sottocategoria");
+  ok(CE.sottocategorie([{ sottocategoria: "Leasing" }, { sottocategoria: "leasing" }, { sottocategoria: "assicurazioni" }]).filter(n => /leasing/i.test(n)).length === 1
+    && CE.sottocategorie([{ sottocategoria: "Leasing" }]).slice(-1)[0] === "Altro", "le sottocategorie: niente doppioni (maiuscole e accenti non contano), «Altro» in fondo");
+  ok(!!sc({ sottocategoria: "x".repeat(81) }).errore && !!sc({ sottocategoria: "a\u0000b" }).errore, "una sottocategoria troppo lunga o con caratteri di controllo si rifiuta");
 }
 
 /* ============================================================ 2. l'API */
@@ -98,11 +107,11 @@ async function provaApi() {
   let SESS = { utente: "walter", livello: 1, locale: "meduza", fonte: "db", permessi: P.tutti() };
   A.accesso = async (req, cfg, perm) => (perm && !P.puo(SESS, perm) ? { codice: 403, errore: "non autorizzato: il tuo livello non ha questo permesso" } : { sess: SESS });
   /* il locale passato vale per UNA chiamata sola: dopo la sessione torna a Meduza (altrimenti ogni lettura «di un altro locale» sposterebbe le prove seguenti) */
-  const chiama = (fn, metodo, corpo, loc) => new Promise(f => {
+  const chiama = (fn, metodo, corpo, loc, url) => new Promise(f => {
     const prima = SESS;
     SESS = Object.assign({}, SESS, { locale: loc || SESS.locale });
-    const req = { method: metodo, url: "/api/x", headers: corpo !== undefined ? { "content-type": "application/json" } : {}, body: corpo === undefined ? undefined : JSON.stringify(corpo) };
-    const res = { statusCode: 200, setHeader() {}, end(x) { let j = null; try { j = JSON.parse(x || "null"); } catch (e) { /* vuoto */ } SESS = prima; f({ s: this.statusCode, j }); } };
+    const req = { method: metodo, url: url || "/api/x", headers: corpo !== undefined ? { "content-type": "application/json" } : {}, body: corpo === undefined ? undefined : JSON.stringify(corpo) };
+    const res = { statusCode: 200, setHeader() {}, end(x) { let j = null; const raw = ArrayBuffer.isView(x) ? Buffer.from(x.buffer, x.byteOffset, x.byteLength).toString("latin1") : x; try { j = JSON.parse(raw || "null"); } catch (e) { /* vuoto o un file */ } SESS = prima; f({ s: this.statusCode, j, raw }); } };
     fn(req, res).catch(e => { SESS = prima; f({ s: 599, j: { errore: String(e) } }); });
   });
   const GET = loc => chiama(API, "GET", undefined, loc), POST = c => chiama(API, "POST", c);
@@ -142,6 +151,56 @@ async function provaApi() {
   r = await POST(Object.assign({}, fitto, { descrizione: "Polizza", importo: 3000, frequenza: "annuale", tipo: "assicurazione", fornitore: null }));
   ok(r.s === 200 && r.j.costi.length === 2, "con il permesso un livello 2 scrive (2 costi)");
   SESS = { utente: "walter", livello: 1, locale: "meduza", fonte: "db", permessi: P.tutti() };
+  /* D-260: la sottocategoria nuova nasce in voce_creata (come da Setup) e i costi la portano */
+  const mini = Object.assign({}, fitto, { descrizione: "Canone POS", importo: 25, frequenza: "mensile", tipo: undefined, sottocategoria: "Terminali POS" });
+  r = await POST(mini);
+  const cPos = r.s === 200 && r.j.costi.find(c => c.descrizione === "Canone POS");
+  ok(r.s === 200 && cPos && cPos.sottocategoria === "Terminali POS" && cPos.tipo === "altro" && r.j.create_nuove && r.j.create_nuove[0] === "Terminali POS" && r.j.id === cPos.id,
+    "una sottocategoria nuova si crea scrivendola: il costo la porta e la risposta dice quale e' nata (" + r.s + ")");
+  let vc = await q("SELECT livello, padre, voce FROM voce_creata WHERE tenant_id='meduza' AND voce='Terminali POS'");
+  ok(vc.rows.length === 1 && vc.rows[0].livello === "sottocategoria" && vc.rows[0].padre === "Servizi", "…ed e' in voce_creata come sottocategoria di «Servizi»: la vedono Articoli, Setup e lo «Sposta»");
+  r = await POST(Object.assign({}, mini, { id: cPos.id, descrizione: "Canone POS 2", sottocategoria: "  terminali pos " }));
+  vc = await q("SELECT 1 FROM voce_creata WHERE tenant_id='meduza' AND lower(voce)='terminali pos'");
+  ok(r.s === 200 && !r.j.create_nuove && vc.rows.length === 1, "lo stesso nome (maiuscole e spazi non contano) non si crea due volte");
+  r = await POST(Object.assign({}, mini, { descrizione: "Polizza base", sottocategoria: "Noleggi" }));
+  vc = await q("SELECT 1 FROM voce_creata WHERE tenant_id='meduza' AND voce='Noleggi'");
+  ok(r.s === 200 && !r.j.create_nuove && vc.rows.length === 0, "una sottocategoria che esiste gia' nel config di Servizi («Noleggi») non si ricrea");
+  r = await POST(Object.assign({}, mini, { sottocategoria: "x".repeat(81) }));
+  ok(r.s === 400 && /sottocategoria/.test(r.j.errore), "una sottocategoria troppo lunga → 400");
+  /* i file del costo */
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF").toString("base64");
+  r = await POST({ azione: "documento", costo: cPos.id, nome: "polizza.pdf", mime: "application/pdf", base64: pdf });
+  const dPos = r.s === 200 && r.j.costi.find(c => c.id === cPos.id).documenti[0];
+  ok(r.s === 200 && dPos && dPos.nome === "polizza.pdf" && dPos.dimensione > 10, "un PDF si allega al costo e torna nell'elenco (" + r.s + ")");
+  r = await chiama(API, "GET", undefined, undefined, "/api/costi_extra?documento=" + (dPos && dPos.id));
+  ok(r.s === 200 && /%PDF/.test(r.raw || ""), "e si riscarica");
+  r = await POST({ azione: "documento", costo: cPos.id, nome: "finto.pdf", mime: "application/pdf", base64: Buffer.from("non sono un pdf").toString("base64") });
+  ok(r.s === 400 && /non corrisponde/.test(r.j.errore), "un file che non e' quello che dice → 400");
+  r = await POST({ azione: "documento", costo: cPos.id, nome: "x.exe", mime: "application/x-msdownload", base64: pdf });
+  ok(r.s === 400, "un tipo di file non ammesso → 400");
+  r = await POST({ azione: "documento", costo: cPos.id, nome: "enorme.pdf", mime: "application/pdf", base64: Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(3 * 1024 * 1024)]).toString("base64") });
+  ok(r.s === 413, "oltre 3 MB → 413");
+  r = await POST({ azione: "documento", costo: 999999, nome: "a.pdf", mime: "application/pdf", base64: pdf });
+  ok(r.s === 404, "un costo che non c'e' → 404");
+  SESS = { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: { contabili: true, costi_extra: false } };
+  r = await POST({ azione: "documento", costo: cPos.id, nome: "a.pdf", mime: "application/pdf", base64: pdf });
+  ok(r.s === 403, "senza il permesso di scrivere non si carica niente");
+  r = await chiama(API, "GET", undefined, undefined, "/api/costi_extra?documento=" + (dPos && dPos.id));
+  ok(r.s === 200, "…ma chi legge i conti puo' aprire il file");
+  SESS = { utente: "walter", livello: 1, locale: "meduza", fonte: "db", permessi: P.tutti() };
+  r = await chiama(API, "GET", undefined, "tuka", "/api/costi_extra?documento=" + (dPos && dPos.id));
+  ok(r.s === 404, "un altro locale non vede il file");
+  const regD = (await chiama(AU, "GET", undefined)).j.righe.filter(x => x.entita === "costo_extra_documento");
+  ok(regD.length === 1 && regD[0].azione === "crea", "il caricamento e' nel registro");
+  r = await POST({ azione: "documento-elimina", id: dPos.id });
+  ok(r.s === 200 && r.j.costi.find(c => c.id === cPos.id).documenti.length === 0, "il file si toglie");
+  r = await POST({ azione: "documento-elimina", id: dPos.id });
+  ok(r.s === 404, "togliere un file gia' tolto → 404");
+  r = await POST({ azione: "documento", costo: cPos.id, nome: "ricevuta.pdf", mime: "application/pdf", base64: pdf });
+  r = await POST({ azione: "costo-elimina", id: cPos.id });
+  const resto = await q("SELECT count(*)::int c FROM costo_extra_documento WHERE costo_id=" + cPos.id);
+  ok(r.s === 200 && resto.rows[0].c === 0, "eliminando il costo si portano via anche i suoi file");
+  r = await POST({ azione: "costo-elimina", id: (await GET()).j.costi.find(c => c.descrizione === "Polizza base").id });
   /* un altro locale non vede i costi di questo */
   r = await GET("tuka");
   ok(r.s === 200 && r.j.costi.length === 0, "l'altro locale non vede i costi di Meduza");
@@ -165,7 +224,7 @@ async function provaApi() {
   r = await POST(Object.assign({}, fitto, { descrizione: "il duemillesimo" }));
   ok(r.s === 400 && /troppi/.test(r.j.errore), "oltre 2.000 costi il server dice basta (" + r.s + ")");
   /* senza la tabella */
-  await pg.exec("DROP TABLE costo_extra");
+  await pg.exec("DROP TABLE costo_extra_documento; DROP TABLE costo_extra");
   r = await GET();
   ok(r.s === 200 && r.j.schema_ok === false && r.j.costi.length === 0, "senza la tabella (schema non applicato) GET risponde 200 con schema_ok false: la pagina si apre in sola lettura");
   r = await POST(fitto);
@@ -198,7 +257,10 @@ async function provaPagina() {
             const riga = Object.assign({ id: b.id || DB.sedia++, fornitore: b.fornitore || null }, v.costo);
             DB.costi = DB.costi.filter(x => x.id !== riga.id).concat([riga]);
           } else if (b.azione === "costo-elimina") DB.costi = DB.costi.filter(x => x.id !== b.id);
-          return risp(200, { ok: true, schema_ok: true, puo_scrivere: true, costi: DB.costi });
+          else if (b.azione === "documento") { const c = DB.costi.find(x => x.id === b.costo); c.documenti = (c.documenti || []).concat([{ id: DB.sedia++, nome: b.nome, mime: b.mime, dimensione: 1234 }]); }
+          else if (b.azione === "documento-elimina") DB.costi.forEach(c => { c.documenti = (c.documenti || []).filter(d => d.id !== b.id); });
+          const nuove = b.azione === "costo" && b.sottocategoria && !CE.TIPI.some(t => t.nome.toLowerCase() === b.sottocategoria.toLowerCase()) ? [b.sottocategoria] : undefined;
+          return risp(200, { ok: true, schema_ok: true, puo_scrivere: true, costi: DB.costi, create_nuove: nuove });
         }
         if (u === "/api/fornitori" && o && o.method === "POST") {
           const b = JSON.parse(o.body); inviati.push(b);
@@ -222,7 +284,8 @@ async function provaPagina() {
   w.MEDUZA_NAV("costiextra"); await attendi(120);
   ok(/Nessun costo registrato/.test(txt(D.querySelector("#s-costiextra"))) && !!D.querySelector("[data-co='nuovo']"), "pagina vuota: dice «nessun costo» e offre «+ Nuovo costo»");
   D.querySelector("[data-co='nuovo']").click(); await attendi(30);
-  ok(!!D.querySelector("#co-form") && D.querySelectorAll("#co-tipo-f option").length === CE.TIPI.length, "il modulo ha tutte le voci: " + CE.TIPI.map(t => t.nome).join(", "));
+  ok(!!D.querySelector("#co-form") && D.querySelectorAll("#co-sotto-f option").length === CE.TIPI.length + 1 && D.getElementById("co-sotto-f").value === "Fitto",
+    "il modulo ha tutte le sottocategorie di Servizi + «Crea nuova»: " + CE.TIPI.map(t => t.nome).join(", "));
   const imposta = (id, v, ev) => { const e = D.getElementById(id); e.value = v; e.dispatchEvent(new w.Event(ev || "input", { bubbles: true })); };
   imposta("co-descrizione", "Fitto locale"); imposta("co-importo", "1.200,50"); imposta("co-inizio", oggi, "change");
   imposta("co-freq", "una_volta", "change"); await attendi(30);
@@ -239,6 +302,50 @@ async function provaPagina() {
     "il Conto economico ha la riga «Fitto» da -1201 € (1.200,50 arrotondato) e nel periodo precedente «n/d»: li' il costo non c'era");
   w.MEDUZA_NAV("budget"); await attendi(120);
   ok(/Fitto/.test(txt(D.querySelector("#s-budget"))), "il Budget ha la riga «Fitto»");
+  /* D-260: la sottocategoria nel modulo, la creazione al volo, i file */
+  w.MEDUZA_NAV("costiextra"); await attendi(80);
+  D.querySelector("[data-co='modifica']").click(); await attendi(30);
+  ok(D.getElementById("co-sotto-f").value === "Fitto" && /Servizi/.test(txt(D.querySelector("#co-form"))), "il modulo dice che la spesa va in «Servizi» e propone la sottocategoria (Fitto)");
+  imposta("co-sotto-f", "__nuova__", "change"); await attendi(30);
+  ok(!!D.getElementById("co-sotto-nuova"), "«+ Crea una sottocategoria nuova…» apre il campo per il nome");
+  D.querySelector("[data-co='salva']").click(); await attendi(30);
+  ok(/nome della nuova sottocategoria/.test(txt(D.getElementById("co-esito"))) && inviati.length === 1, "senza il nome della nuova sottocategoria non parte niente");
+  imposta("co-sotto-nuova", "Leasing auto"); D.querySelector("[data-co='salva']").click(); await attendi(100);
+  const pLeasing = inviati.find(b => b.azione === "costo" && b.sottocategoria === "Leasing auto");
+  ok(pLeasing && pLeasing.tipo === "altro" && /Nuova sottocategoria in Servizi: «Leasing auto»/.test(txt(D.querySelector("#s-costiextra"))), "la sottocategoria nuova parte col costo e la pagina dice che e' nata in Servizi");
+  ok(M.creaLista().some(e => e[0] === "sottocategoria" && e[1] === "Servizi" && e[2] === "Leasing auto"), "…e e' subito nelle voci create (Setup, Sposta, Articoli) senza ricaricare");
+  ok(/Leasing auto/.test(txt(D.querySelector("#co-tipo"))) && D.querySelector("#co-tipo option[value='Leasing auto']"), "il filtro dell'elenco ha la sottocategoria nuova");
+  imposta("co-tipo", "Leasing auto", "change"); await attendi(40);
+  ok(/Fitto locale/.test(txt(D.querySelector("#s-costiextra"))) && D.querySelectorAll("#s-costiextra tbody tr").length === 1, "filtrando per sottocategoria si vede solo il suo costo");
+  imposta("co-tipo", "", "change"); await attendi(40);
+  /* i file */
+  D.querySelector("[data-co='modifica']").click(); await attendi(30);
+  ok(!!D.getElementById("co-file") && !!D.querySelector("[data-co='doc-carica']"), "aprendo un costo salvato c'e' «Carica il file»");
+  D.querySelector("[data-co='doc-carica']").click(); await attendi(30);
+  ok(/scegli un file/.test(txt(D.getElementById("co-esito"))), "senza file scelto lo dice");
+  D.querySelector("[data-co='annulla']").click(); await attendi(30);
+
+  /* Articoli: ogni scadenza e' una riga in Servizi, sotto la sua sottocategoria */
+  const dbSalvato = w.COSTI_EXTRA_DB.slice();
+  M.rileggiScelte({ cestino: [] });
+  const rr = M.range(0);
+  w.COSTI_EXTRA_DB = [{ id: 1, descrizione: "Polizza incendio", importo: 600, frequenza: "una_volta", inizio: rr.to, fine: null, giorno: null, tipo: "assicurazione", sottocategoria: "Assicurazioni", voce: null, natura: null, nota: null, fornitore: "Adriatica", documenti: [] },
+    { id: 2, descrizione: "Canone POS", importo: 25, frequenza: "mensile", inizio: rr.from, fine: null, giorno: +rr.to.slice(8, 10), tipo: "altro", sottocategoria: "Terminali POS", voce: null, natura: null, nota: null, fornitore: null, documenti: [] }];
+  M.rileggiScelte({ cestino: [] });
+  const albero = M.merceoPerMacro(M.merceoAgg(rr));
+  const serv = albero.flatMap(m => m.cats).find(c => c.k === "Servizi");
+  const sott = serv && serv.subs.find(x => x.k === "Assicurazioni"), sott2 = serv && serv.subs.find(x => x.k === "Terminali POS");
+  ok(sott && sott.tot === 600 && sott.refs[0].k === "Polizza incendio", "in Articoli, sotto Servizi, c'e' la sottocategoria «Assicurazioni» con la polizza (600 €)");
+  ok(sott2 && sott2.tot >= 25 && sott2.refs[0].k === "Canone POS", "…e una sottocategoria creata a mano («Terminali POS») col suo canone");
+  ok(albero.find(m => m.cats.some(c => c.k === "Servizi")).k === "FORNITURE GENERALI", "Servizi sta nella macro FORNITURE GENERALI");
+  /* non sporcano gli altri conti: nessuna riga sintetica nelle righe delle fatture */
+  const K0b = M.kpis(0);
+  w.COSTI_EXTRA_DB = []; M.rileggiScelte({ cestino: [] });
+  const K1b = M.kpis(0);
+  ok(vicino(K0b.materie, K1b.materie) && K0b.nFatture === K1b.nFatture, "i costi fuori fattura NON entrano negli acquisti, nel food cost % ne' nel conto delle fatture (stanno una volta sola nei costi fissi)");
+  ok(!M.merceoPerMacro(M.merceoAgg(rr)).flatMap(m => m.cats).some(c => c.subs.some(x => x.k === "Assicurazioni")), "tolti i costi, la sottocategoria sparisce da Articoli");
+  w.COSTI_EXTRA_DB = dbSalvato; M.rileggiScelte({ cestino: [] });
+
   /* un costo FUORI dal periodo non pesa */
   const prima = M.kpis(0).fissi;
   const vecchio = { id: 77, descrizione: "Vecchio", importo: 5000, frequenza: "una_volta", inizio: "2019-01-01", fine: null, giorno: null, tipo: "altro", voce: null, natura: null, nota: null, fornitore: null };
@@ -249,10 +356,11 @@ async function provaPagina() {
   w.MEDUZA_NAV("costiextra"); await attendi(80);
   D.querySelector("[data-co='modifica']").click(); await attendi(30);
   ok(D.getElementById("co-importo").value === "1200,5" && D.getElementById("co-descrizione").value === "Fitto locale" && !!D.querySelector("[data-co='elimina']"), "«Modifica» riapre il modulo con i valori e offre «Elimina»");
+  const nPrima = inviati.length;
   imposta("co-importo", "-3"); D.querySelector("[data-co='salva']").click(); await attendi(40);
-  ok(/importo/.test(txt(D.getElementById("co-esito"))) && inviati.length === 1, "un importo sbagliato si ferma nel browser, senza chiamare il server (" + txt(D.getElementById("co-esito")) + ")");
+  ok(/importo/.test(txt(D.getElementById("co-esito"))) && inviati.length === nPrima, "un importo sbagliato si ferma nel browser, senza chiamare il server (" + txt(D.getElementById("co-esito")) + ")");
   D.querySelector("[data-co='elimina']").click(); await attendi(80);
-  ok(inviati.length === 2 && inviati[1].azione === "costo-elimina" && vicino(M.kpis(0).fissi, fissi0), "«Elimina» toglie il costo e i conti tornano com'erano");
+  ok(inviati.length === nPrima + 1 && inviati[nPrima].azione === "costo-elimina" && vicino(M.kpis(0).fissi, fissi0), "«Elimina» toglie il costo e i conti tornano com'erano");
   /* il periodo lungo: un costo mensile pesa tutte le sue scadenze */
   w.COSTI_EXTRA_DB = [{ id: 1, descrizione: "Fitto", importo: 1000, frequenza: "mensile", inizio: M.range(0).to.slice(0, 4) + "-01-05", fine: null, giorno: 5, tipo: "fitto", voce: null, natura: null, nota: null, fornitore: null }];
   M.rileggiScelte({ cestino: [] });

@@ -13,6 +13,9 @@
  *      (anagrafica, banca, pagamento), stessa chiave normalizzata. Da quel momento compare nell'elenco di Fornitori come ogni altro e i suoi costi si
  *      collegano per nome.
  *
+ * D-260 (Walter, 16/11): le spese stanno in «Servizi» (sotto FORNITURE GENERALI) con una SOTTOCATEGORIA scelta o creata scrivendola (assicurazioni, POS, carte di
+ * credito...): e' anche il filtro dell'elenco e il nome con cui il costo compare in Articoli. Ogni costo puo' avere dei FILE (polizza, ricevuta, fattura estera).
+ *
  * Legge /api/costi_extra e /api/fornitori. Un costo gia' presente nelle fatture (una bolletta della luce che arriva via SdI) NON si scrive qui: andrebbe
  * contato due volte, e la pagina lo dice.
  */
@@ -52,6 +55,9 @@ function api(url, metodo, corpo) {
 /* dopo ogni scrittura la memoria segue lo stato che il server ha scritto davvero, e tutta l'app ricalcola (Conto economico, KPI, Budget) */
 function applica(stato) {
   window.COSTI_EXTRA_DB = stato.costi || [];
+  /* una sottocategoria nata ora e' gia' nel database (voce_creata): la memoria la segue, cosi' compare in Articoli e in Setup senza ricaricare */
+  if (stato.create_nuove && stato.create_nuove.length && M.creaScritte)
+    M.creaScritte(stato.create_nuove.map(n => ({ azione: "crea", livello: "sottocategoria", padre: CE.CATEGORIA, voce: n, macro: null })));
   if (M.rileggiScelte) M.rileggiScelte({ cestino: M.cestinoChiavi ? M.cestinoChiavi() : [] });
 }
 function posta(corpo) { return api(API, "POST", corpo).then(j => { applica(j); return j; }); }
@@ -61,7 +67,7 @@ const periodo = () => M.range(0);
 const dIT = s => (s ? M.dIT(s) : "");
 
 /* ------------------------------------------------------------------ elenco */
-const COL = { inizio: [c => c.inizio, "txt"], descrizione: [c => c.descrizione, "txt"], tipo: [c => CE.voceDi(c), "txt"], importo: [c => c.importo],
+const COL = { inizio: [c => c.inizio, "txt"], descrizione: [c => c.descrizione, "txt"], tipo: [c => CE.sottoDi(c), "txt"], importo: [c => c.importo],
   periodo: [c => CE.importoIn(c, periodo().from, periodo().to)], frequenza: [c => CE.FREQUENZE.indexOf(c.frequenza)] };
 function ordinati(l) {
   const o = S.ui.ord, [f, tipo] = COL[o.k] || COL.inizio;
@@ -72,8 +78,8 @@ function ordinati(l) {
 }
 function filtrati() {
   const U = S.ui, q = piega(U.cerca).split(/\s+/).filter(Boolean), f = U.forn ? chiaveForn(U.forn) : "";
-  return lista().filter(c => (!U.tipo || c.tipo === U.tipo) && (!f || chiaveForn(c.fornitore) === f)
-    && q.every(w => piega([c.descrizione, CE.voceDi(c), c.fornitore, c.nota].join(" ")).indexOf(w) >= 0));
+  return lista().filter(c => (!U.tipo || piega(CE.sottoDi(c)) === piega(U.tipo)) && (!f || chiaveForn(c.fornitore) === f)
+    && q.every(w => piega([c.descrizione, CE.voceDi(c), CE.sottoDi(c), c.fornitore, c.nota].join(" ")).indexOf(w) >= 0));
 }
 const th = (k, lab) => "<th data-lab='" + lab + "'><button type='button' class='ft-th" + (S.ui.ord.k === k ? " on" : "") + "' data-co-ord='" + k + "' title='Ordina per " + lab.toLowerCase() + "'>"
   + lab + (S.ui.ord.k === k ? (S.ui.ord.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
@@ -92,24 +98,45 @@ function elencoHtml() {
   const righe = l.slice(0, U.mostra).map(c => {
     const imp = CE.importoIn(c, w.from, w.to), ns = CE.scadenze(c, w.from, w.to).length;
     return "<tr><td data-lab='Dal'>" + esc(dIT(c.inizio)) + (c.fine ? "<div class='p sm'>fino al " + esc(dIT(c.fine)) + "</div>" : "") + "</td>"
-      + "<td data-lab='Costo'><b>" + esc(c.descrizione) + "</b>" + (c.fornitore ? "<div class='p sm'>" + esc(c.fornitore) + "</div>" : "") + (c.nota ? "<div class='p sm fl'>" + esc(c.nota) + "</div>" : "") + "</td>"
-      + "<td data-lab='Voce'>" + esc(CE.voceDi(c)) + "<div class='p sm'>" + esc(CE.naturaDi(c)) + "</div></td>"
+      + "<td data-lab='Costo'><b>" + esc(c.descrizione) + "</b>" + (c.fornitore ? "<div class='p sm'>" + esc(c.fornitore) + "</div>" : "") + (c.nota ? "<div class='p sm fl'>" + esc(c.nota) + "</div>" : "") + fileLink(c) + "</td>"
+      + "<td data-lab='Sottocategoria'>" + esc(CE.sottoDi(c)) + "<div class='p sm'>Servizi" + (CE.voceDi(c) !== CE.sottoDi(c) ? " · in conto: " + esc(CE.voceDi(c)) : "") + "</div></td>"
       + "<td data-lab='Importo'><b>" + eur2(c.importo) + "</b></td>"
       + "<td data-lab='Quando'>" + esc(CE.NOME_FREQ[c.frequenza]) + (c.frequenza !== "una_volta" && c.giorno ? " <span class='p sm'>il " + c.giorno + "</span>" : "") + "</td>"
       + "<td data-lab='Nel periodo'>" + (imp > 0 ? "<b>" + eur2(imp) + "</b>" + (ns > 1 ? " <span class='p sm'>(" + ns + " volte)</span>" : "") : "<span class='fl'>—</span>") + "</td>"
       + "<td>" + (scrive ? "<button type='button' class='btn pv-mini' data-co='modifica' data-id='" + c.id + "'>Modifica</button>" : "") + "</td></tr>";
   }).join("");
   return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='co-q' placeholder='Cerca un costo, una voce o un fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'></div>"
-    + "<div class='ft-griglia'><label class='fo-c'><span class='fl'>Voce</span><select id='co-tipo'><option value=''>Tutte</option>"
-    + CE.TIPI.map(t => "<option value='" + t.k + "'" + (U.tipo === t.k ? " selected" : "") + ">" + esc(t.nome) + (tutti.some(c => c.tipo === t.k) ? "" : " (nessuno)") + "</option>").join("") + "</select></label></div></div>"
+    + "<div class='ft-griglia'><label class='fo-c'><span class='fl'>Sottocategoria</span><select id='co-tipo'><option value=''>Tutte</option>"
+    + CE.sottocategorie(tutti).map(n => "<option value='" + escA(n) + "'" + (piega(U.tipo) === piega(n) ? " selected" : "") + ">" + esc(n) + (tutti.some(c => piega(CE.sottoDi(c)) === piega(n)) ? "" : " (nessuno)") + "</option>").join("") + "</select></label></div></div>"
     + (tutti.length ? riepilogo(tutti, w) : "")
-    + "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr>" + th("inizio", "Dal") + th("descrizione", "Costo") + th("tipo", "Voce") + th("importo", "Importo")
+    + "<div class='card ft-card'><div class='tw'><table class='rsp tal'><thead><tr>" + th("inizio", "Dal") + th("descrizione", "Costo") + th("tipo", "Sottocategoria") + th("importo", "Importo")
     + th("frequenza", "Quando") + th("periodo", "Nel periodo") + "<th></th></tr></thead><tbody>" + righe
     + (l.length ? "" : "<tr><td colspan='7' class='p'>" + (tutti.length ? "Nessun costo corrisponde ai filtri." : "Nessun costo registrato.") + "</td></tr>") + "</tbody></table></div>"
     + (l.length > U.mostra ? "<button type='button' class='btn pv-mini ft-altre' data-co='altri'>Mostra altri " + Math.min(50, l.length - U.mostra) + " (ne restano " + (l.length - U.mostra) + ")</button>" : "") + "</div>";
 }
 
 /* ------------------------------------------------------------------ modulo di un costo */
+const NUOVA = "__nuova__";            // un valore ASCII: un NUL dentro value='…' il parser HTML lo sostituisce e la scelta non combacerebbe mai
+/* le sottocategorie del modulo: quelle di base, quelle gia' usate, quella del costo che si sta modificando, e «+ Crea nuova» */
+function sottoOpzioni(F) {
+  const ora = F.sotto && F.sotto !== NUOVA ? F.sotto : "";
+  const nomi = CE.sottocategorie(lista().concat(ora ? [{ sottocategoria: ora }] : []));
+  return nomi.map(n => "<option value='" + escA(n) + "'" + (piega(ora) === piega(n) ? " selected" : "") + ">" + esc(n) + "</option>").join("")
+    + "<option value='" + NUOVA + "'" + (F.sotto === NUOVA ? " selected" : "") + ">+ Crea una sottocategoria nuova…</option>";
+}
+/* i file di un costo, nell'elenco e nel modulo */
+const kb = n => (n >= 1048576 ? M.num(n / 1048576, 1) + " MB" : M.num(Math.max(1, Math.round(n / 1024)), 0) + " KB");
+const fileLink = c => (c.documenti && c.documenti.length ? "<div class='p sm'>" + c.documenti.map(d => "<a href='" + escA(API + "?documento=" + d.id) + "' target='_blank' rel='noopener noreferrer'>📎 " + esc(d.nome) + "</a>").join(" · ") + "</div>" : "");
+function fileForm(F) {
+  if (!F.id) return "<div class='p sm' style='grid-column:1/-1'>I file (polizza, ricevuta, fattura estera) si aggiungono dopo aver salvato il costo.</div>";
+  const c = lista().find(x => x.id === F.id), docs = (c && c.documenti) || [];
+  return "<div style='grid-column:1/-1'><div class='fl'>File del costo</div>"
+    + (docs.length ? docs.map(d => "<div class='co-doc'><a href='" + escA(API + "?documento=" + d.id) + "' target='_blank' rel='noopener noreferrer'><b>📎 " + esc(d.nome) + "</b></a> <span class='p sm'>" + kb(d.dimensione) + "</span>"
+      + " <button type='button' class='btn pv-mini' data-co='doc-elimina' data-doc='" + d.id + "'>Togli</button></div>").join("") : "<div class='fl'>Nessun file.</div>")
+    + "<div style='margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'><input type='file' id='co-file' accept='application/pdf,image/png,image/jpeg'>"
+    + "<button type='button' class='btn pv-mini' data-co='doc-carica'" + (S.ui.occupato ? " disabled" : "") + ">Carica il file</button></div>"
+    + "<div class='p sm'>PDF, PNG o JPG, fino a 3 MB.</div></div>";
+}
 const campo = (id, lab, v, extra) => "<label class='fo-c'><span class='fl'>" + esc(lab) + "</span><input type='text' id='co-" + id + "' value='" + escA(v == null ? "" : v) + "' autocomplete='off'" + (extra || "") + "></label>";
 function formHtml() {
   const F = S.ui.form;
@@ -118,7 +145,9 @@ function formHtml() {
   const forn = fornitoriNomi();
   return "<div class='card co-form' id='co-form'><div class='lab'>" + (F.id ? "Modifica il costo" : "Nuovo costo") + "</div>"
     + "<div class='ft-griglia' style='margin-top:8px'>"
-    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Voce</span><select id='co-tipo-f'>" + CE.TIPI.map(t => "<option value='" + t.k + "'" + (F.tipo === t.k ? " selected" : "") + ">" + esc(t.nome) + "</option>").join("") + "</select></label>"
+    + "<div class='p sm' style='grid-column:1/-1;margin:0'>La spesa va in <b>Servizi</b> (nelle Forniture generali): scegli la sottocategoria o creane una nuova. La ritrovi anche in <b>Articoli</b>.</div>"
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Sottocategoria</span><select id='co-sotto-f'>" + sottoOpzioni(F) + "</select></label>"
+    + (F.sotto === NUOVA ? "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nome della nuova sottocategoria (es. «Leasing», «Abbonamenti»)</span><input type='text' id='co-sotto-nuova' value='" + escA(F.sottoNuova || "") + "' maxlength='80' autocomplete='off'></label>" : "")
     + campo("descrizione", "Cos'è (es. «Fitto locale via Roma», «Polizza incendio»)", F.descrizione, " maxlength='200'")
     + campo("importo", "Importo (€)", F.importo, " inputmode='decimal' placeholder='es. 1200,00'")
     + "<label class='fo-c'><span class='fl'>Quando si paga</span><select id='co-freq'>" + CE.FREQUENZE.map(f => "<option value='" + f + "'" + (F.frequenza === f ? " selected" : "") + ">" + esc(CE.NOME_FREQ[f]) + "</option>").join("") + "</select></label>"
@@ -127,10 +156,11 @@ function formHtml() {
       + campo("giorno", "Giorno del mese (vuoto = quello della data)", F.giorno, " inputmode='numeric' maxlength='2' placeholder='es. 5'"))
     + "<label class='fo-c'><span class='fl'>Fornitore (facoltativo)</span><input type='text' id='co-forn' list='co-forn-l' value='" + escA(F.fornitore || "") + "' autocomplete='off' maxlength='300' placeholder='scrivi o scegli'>"
     + "<datalist id='co-forn-l'>" + forn.map(n => "<option value='" + escA(n) + "'>").join("") + "</datalist></label>"
-    + "<label class='fo-c'><span class='fl'>Dove va nel Conto economico</span><select id='co-natura'><option value=''>Come la voce (" + esc(CE.TIPI.find(t => t.k === (F.tipo || "altro")).natura) + ")</option>"
+    + "<label class='fo-c'><span class='fl'>Dove va nel Conto economico</span><select id='co-natura'><option value=''>Come la voce (" + esc(CE.tipoDi({ tipo: F.tipo || CE.tipoDaSotto(F.sotto && F.sotto !== NUOVA ? F.sotto : (F.sottoNuova || "")) }).natura) + ")</option>"
     + CE.NATURE.map(n => "<option value='" + escA(n) + "'" + (F.natura === n ? " selected" : "") + ">" + esc(n) + "</option>").join("") + "</select></label>"
     + campo("voce", "Nome della riga nel Conto economico (vuoto = nome della voce)", F.voce, " maxlength='80'")
-    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nota</span><input type='text' id='co-nota' value='" + escA(F.nota || "") + "' maxlength='400' autocomplete='off'></label></div>"
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nota</span><input type='text' id='co-nota' value='" + escA(F.nota || "") + "' maxlength='400' autocomplete='off'></label>"
+    + fileForm(F) + "</div>"
     + "<div class='p sm' style='margin-top:6px'>Se questo costo arriva anche come fattura elettronica (una bolletta, per esempio) <b>non scriverlo qui</b>: sarebbe contato due volte. Un importo che cambia (il fitto sale) "
     + "si registra come due costi: il primo con una data di fine, il secondo con un inizio nuovo.</div>"
     + "<div style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'><button type='button' class='btn' data-co='salva'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
@@ -153,7 +183,7 @@ function leggiForm() {
   const freq = v("freq");
   const imp = numDa(v("importo")), g = String(v("giorno")).trim();
   return { id: S.ui.form.id, descrizione: v("descrizione"), importo: isNaN(imp) ? NaN : imp, frequenza: freq, inizio: v("inizio"), fine: freq === "una_volta" ? "" : v("fine"),
-    giorno: freq === "una_volta" || g === "" ? null : Number(g), tipo: el("co-tipo-f").value, voce: v("voce"), natura: v("natura"), fornitore: v("forn"), nota: v("nota") };
+    giorno: freq === "una_volta" || g === "" ? null : Number(g), sotto: el("co-sotto-f").value, sottoNuova: v("sotto-nuova"), voce: v("voce"), natura: v("natura"), fornitore: v("forn"), nota: v("nota") };
 }
 
 /* ------------------------------------------------------------------ la scheda di un fornitore creata a mano */
@@ -219,7 +249,7 @@ V.costiextra = function () {
   return { html: h, after: function () { if (!el("co-root")) return; aggancia(el("co-root")); ridisegna(); caricaFornitori(); } };
 };
 
-function vuoto() { return { tipo: "fitto", frequenza: "mensile", inizio: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), errore: "" }; }
+function vuoto() { return { sotto: "Fitto", frequenza: "mensile", inizio: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }), errore: "" }; }
 function aggancia(root) {
   if (root.dataset.agganciato) return;
   root.dataset.agganciato = "1";
@@ -229,7 +259,7 @@ function aggancia(root) {
   root.addEventListener("change", e => {
     if (e.target.id === "co-tipo") { S.ui.tipo = e.target.value; S.ui.mostra = 50; return ridisegna(); }
     /* cambiando frequenza o voce il modulo si ridisegna, tenendo cio' che e' stato scritto (la data cambia nome, la fine sparisce per «una volta») */
-    if (S.ui.form && (e.target.id === "co-freq" || e.target.id === "co-tipo-f")) { const f = leggiForm(); S.ui.form = Object.assign(S.ui.form, f, { errore: "" }); return ridisegna(); }
+    if (S.ui.form && (e.target.id === "co-freq" || e.target.id === "co-sotto-f")) { const f = leggiForm(); S.ui.form = Object.assign(S.ui.form, f, { errore: "" }); return ridisegna(); }
   });
   root.addEventListener("click", e => {
     const b = e.target.closest("[data-co-ord]");
@@ -239,13 +269,18 @@ function aggancia(root) {
     if (a === "altri") { S.ui.mostra += 50; return ridisegna(); }
     if (a === "nuovo") { S.ui.form = vuoto(); S.ui.msg = null; return ridisegna(); }
     if (a === "annulla") { S.ui.form = null; return ridisegna(); }
-    if (a === "modifica") { const c = lista().find(x => x.id === Number(t.dataset.id)); if (c) { S.ui.form = Object.assign({}, c, { importo: String(c.importo).replace(".", ","), errore: "" }); S.ui.msg = null; ridisegna(); const f = el("co-form"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" }); } return; }
+    if (a === "modifica") { const c = lista().find(x => x.id === Number(t.dataset.id)); if (c) { S.ui.form = Object.assign({}, c, { importo: String(c.importo).replace(".", ","), sotto: CE.sottoDi(c), errore: "" }); S.ui.msg = null; ridisegna(); const f = el("co-form"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" }); } return; }
     if (a === "salva") {
       if (S.ui.occupato) return;
-      const x = leggiForm(), v = CE.valida(x);
+      const x = leggiForm(), nomeSotto = x.sotto === NUOVA ? String(x.sottoNuova || "").trim() : x.sotto;
+      if (x.sotto === NUOVA && !nomeSotto) { S.ui.form = Object.assign(S.ui.form, x, { errore: "⚠ scrivi il nome della nuova sottocategoria" }); return ridisegna(); }
+      const v = CE.valida(Object.assign({}, x, { sottocategoria: nomeSotto, tipo: undefined }));
       if (v.errore) { S.ui.form.errore = "⚠ " + v.errore; return ridisegna(); }
       S.ui.occupato = true; S.ui.form.errore = "salvo…"; ridisegna();
-      return posta(Object.assign({ azione: "costo", id: x.id || undefined, fornitore: x.fornitore || null }, v.costo)).then(() => { S.ui.form = null; S.ui.msg = { ok: true, testo: "Costo salvato." }; })
+      return posta(Object.assign({ azione: "costo", id: x.id || undefined, fornitore: x.fornitore || null }, v.costo)).then(j => {
+        S.ui.form = null;
+        S.ui.msg = { ok: true, testo: "Costo salvato." + (j.create_nuove && j.create_nuove.length ? " Nuova sottocategoria in Servizi: «" + j.create_nuove.join("», «") + "»." : "") };
+      })
         .catch(err => { S.ui.form.errore = "⚠ non salvato: " + err.message; }).then(() => { S.ui.occupato = false; ridisegna(); });
     }
     if (a === "elimina") {
@@ -254,6 +289,24 @@ function aggancia(root) {
       S.ui.occupato = true;
       return posta({ azione: "costo-elimina", id }).then(() => { S.ui.form = null; S.ui.msg = { ok: true, testo: "Costo eliminato." }; })
         .catch(err => { S.ui.form.errore = "⚠ non eliminato: " + err.message; }).then(() => { S.ui.occupato = false; ridisegna(); });
+    }
+    if (a === "doc-carica") {
+      const fi = el("co-file"), file = fi && fi.files && fi.files[0], F = S.ui.form;
+      if (!F || !F.id || S.ui.occupato) return;
+      if (!file) { F.errore = "⚠ scegli un file"; return ridisegna(); }
+      if (file.size > 3 * 1024 * 1024) { F.errore = "⚠ il file supera i 3 MB"; return ridisegna(); }
+      Object.assign(F, leggiForm(), { errore: "carico il file…" });
+      S.ui.occupato = true; ridisegna();
+      const leggi = new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ko(new Error("file non leggibile")); r.readAsDataURL(file); });
+      return leggi.then(b64 => posta({ azione: "documento", costo: F.id, nome: file.name, mime: file.type, base64: b64 })).then(() => { F.errore = "File caricato."; })
+        .catch(err => { F.errore = "⚠ non caricato: " + err.message; }).then(() => { S.ui.occupato = false; ridisegna(); });
+    }
+    if (a === "doc-elimina") {
+      const F = S.ui.form; if (!F || S.ui.occupato || !confirm("Togliere questo file?")) return;
+      Object.assign(F, leggiForm(), { errore: "" });
+      S.ui.occupato = true;
+      return posta({ azione: "documento-elimina", id: Number(t.dataset.doc) }).then(() => { F.errore = "File tolto."; })
+        .catch(err => { F.errore = "⚠ non tolto: " + err.message; }).then(() => { S.ui.occupato = false; ridisegna(); });
     }
     if (a === "nuovo-forn") { S.ui.formForn = { errore: "" }; return ridisegna(); }
     if (a === "annulla-forn") { S.ui.formForn = null; return ridisegna(); }
