@@ -34,7 +34,7 @@ const NOME_LOCALE = (() => {
 /* Il contratto fra dati e codice (D-049): questo file e' cio' che la versione DESCRIVE,
  * e la scrive nel payload che produce. Vedi config/contratto.js per il perche'. */
 const CONTRATTO = require(path.join(ROOT, "config", "contratto.js"));
-const { nomeProdotto } = require(path.join(ROOT, "src", "match.js"));   // D-208: nome prodotto senza lotto ne' progressivo
+const { nomeProdotto, aFattura, UM_FATTURA } = require(path.join(ROOT, "src", "match.js"));   // D-208: nome prodotto senza lotto ne' progressivo
 
 const morte = m => { console.error("✗ " + m); process.exit(1); };
 
@@ -223,6 +223,8 @@ for (const f of ING.fatture) {
      * ovviamente pesce o bevande. La categoria non ha bisogno dello SKU. */
     const ok = !!(c && c.ref_ok);
     const cat = !!(c && c.categoria);
+    /* D-259: un canone «a fattura» (TIM Full Fibra...) ha quantita' 1 e unita' FATTURA: il suo prezzo e' l'importo della riga */
+    const aFat = aFattura(rg.descrizione);
     if (ok) righeOk++;
     if (cat) righeCat++;
     /* La riga COMPLETA, per il calcolo interno di questo script. NON e' cio' che viaggia
@@ -247,13 +249,13 @@ for (const f of ING.fatture) {
       codice: ok ? c.codice : null,
       conto: c ? c.conto : null,
       conto_fonte: c ? c.conto_fonte : null,
-      unita: rg.unita || "n/d",
-      qty: rg.qty == null ? 0 : rg.qty,
-      prezzo_unitario: rg.prezzo_unitario == null
+      unita: aFat ? UM_FATTURA : (rg.unita || "n/d"),
+      qty: aFat ? 1 : (rg.qty == null ? 0 : rg.qty),
+      prezzo_unitario: aFat ? (rg.totale == null ? null : rg.totale) : rg.prezzo_unitario == null
         ? (rg.qty ? r2(rg.totale / rg.qty) : null) : rg.prezzo_unitario,
       /* il PrezzoUnitario SCRITTO in fattura, senza il ripiego sopra (D-176): `riclassifica.js` lo porta come `pu_dich`,
          assente se la fattura non lo compila (o se la riga viene da una cache fatta prima di D-176: `riclassifica.js --tutto`) */
-      pu_dich: rg.pu_dich == null ? null : rg.pu_dich,
+      pu_dich: aFat ? (rg.totale > 0 ? rg.totale : null) : rg.pu_dich == null ? null : rg.pu_dich,
       totale: rg.totale == null ? 0 : rg.totale,
       // il lotto NON va nel payload (D-009/D-059): e' nel DB (riga.lotto) ma non
       // spedito al cruscotto — check_ingest.js lo verifica esplicitamente.

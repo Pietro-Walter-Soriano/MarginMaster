@@ -735,7 +735,18 @@
     return x.replace(/[\s\-\u2013\/:,.]+$/, "") || t;
   }
 
-  return { P, norm, expand, hasToken, hasTokenFuzzy, variantiSeparatore,
+  /* I PRODOTTI A FATTURA (Walter, 16/11: «su TIM Full Fibra 2,5 GIGA considerare l'importo della fattura: l'unita' di misura diventa la singola fattura»).
+     Un canone mensile non si compra «a quantita'»: la riga della fattura e' l'unita', il suo importo il prezzo. Per questi prodotti il payload porta quantita' 1,
+     unita' «FATTURA» e prezzo unitario = importo della riga, cosi' variazioni di prezzo, minimo, massimo, medio e alert si calcolano fattura contro fattura.
+     L'elenco e' qui, in un posto solo: un altro canone si aggiunge con una riga (sul nome gia' ripulito da lotto e periodo, `nomeProdotto`). */
+  const A_FATTURA = [/^TIM\s+FULL\s+FIBRA(?![A-Za-z])/i];
+  const UM_FATTURA = "FATTURA";
+  function aFattura(descrizione) {
+    const n = nomeProdotto(descrizione);
+    return A_FATTURA.some(re => re.test(n));
+  }
+
+  return { P, norm, expand, hasToken, hasTokenFuzzy, variantiSeparatore, aFattura, UM_FATTURA,
     similarita, umNorm, sniffCollo, pivaNorm,
     stessaParola, unaTrasposizione, viaCodiceArticolo, hasTokenFuzzy,
     costruisci, validaConfig, matchRiga, matchFornitore, classificaRiga,

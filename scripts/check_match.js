@@ -368,6 +368,11 @@ a1 === a2 ? ok("motore deterministico") : fail("output non deterministico");
   new Set(tim.map(chiave)).size === 1 && np(tim[0]) === "TIM Full Fibra 2,5 GIGA"
     ? ok("«TIM Full Fibra 2,5 GIGA» con l'intervallo di date: una scheda sola")
     : fail("intervallo di date: " + JSON.stringify(tim.map(np)));
+  /* 16/11: i canoni «a fattura» hanno la fattura come unita' (qty 1, prezzo = importo): TIM Full Fibra, con o senza intervallo di date; non altro */
+  const MM = require(path.join(__dirname, "..", "src", "match.js"));
+  for (const d of tim) MM.aFattura(d) ? ok("a fattura: " + d) : fail("TIM doveva essere «a fattura»: " + d);
+  for (const d of ["Fibra TIM", "TIMO FRESCO 100 G", "TIM", "Abbonamento Vodafone"]) !MM.aFattura(d) ? ok("non a fattura: " + d) : fail("non doveva essere «a fattura»: " + d);
+  MM.UM_FATTURA === "FATTURA" ? ok("l'unita' si chiama FATTURA") : fail("unita': " + MM.UM_FATTURA);
   for (const [i, o] of [["Canone del 05/11/25", "Canone"], ["Canone dal 01/11/25", "Canone"]]) np(i) === o ? ok("data dopo dal/del/al tolta: " + i) : fail("data: " + i + " → " + np(i));
   for (const i of ["FARINA 00 25/11/25", "01/11/25 - 30/11/25"]) np(i) === i ? ok("resta com'è (una data sola non e' un periodo): " + i) : fail("non doveva cambiare: " + i + " → " + np(i));
   /* prudenza: un mese in mezzo al nome, un nome fatto solo di mese o di anno, una misura: restano come sono */
