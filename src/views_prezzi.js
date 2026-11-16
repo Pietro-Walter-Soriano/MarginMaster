@@ -155,6 +155,8 @@ function grafico(box, R) {
 function riempi(ph) {
   ph.dataset.fatto = "1";
   const tipo = ph.dataset.pz, k = ph.dataset.pzK;
+  /* D-261: il confronto sta dentro `.pz-corpo`, sotto il pulsante che lo apre; `ph` d'ora in poi e' quel corpo */
+  ph = ph.querySelector(".pz-corpo") || ph;
   const P = prep();
   const tit = "<div class='pz-h'><span class='pz-t'>Prezzi rispetto " + esc(M.nomePrec()) + "</span>";
   if (!P) {
@@ -251,7 +253,15 @@ function riempi(ph) {
   grafico(ph.querySelector(".pz-w"), R);
 }
 
-/* Il pannello si riempie quando si apre il riquadro che lo contiene */
+/* D-261 (Walter, 16/11): aprendo una macro o una categoria NON si vede piu' subito il grafico con le variazioni: compare solo un pulsante, e il confronto
+   (grafico, articoli che pesano, variazioni prodotti) si disegna al clic. Il segno «prezzi ▲ +3,2%» nella riga resta com'era. Un secondo clic lo richiude. */
+function preparaPulsante(ph) {
+  ph.dataset.pronto = "1";
+  ph.innerHTML = "<button type='button' class='pz-apri' aria-expanded='false' title='Mostra o nascondi il grafico dei prezzi e le variazioni dei prodotti'>"
+    + "<span class='pz-t'>Confronto prezzi</span><span class='pz-f'>rispetto " + esc(M.nomePrec()) + " · grafico e variazioni dei prodotti</span></button>"
+    + "<div class='pz-corpo' hidden></div>";
+}
+/* Il pannello si prepara quando si apre il riquadro che lo contiene; il contenuto, solo al clic sul pulsante */
 function aggancia(card) {
   if (!card || card._pzHook) return;
   card._pzHook = true;
@@ -259,8 +269,19 @@ function aggancia(card) {
     const d = e.target;
     if (!d || d.tagName !== "DETAILS" || !d.open) return;
     const ph = Array.prototype.find.call(d.children, c => c.classList && c.classList.contains("pz"));
-    if (ph && !ph.dataset.fatto) riempi(ph);
+    if (ph && !ph.dataset.pronto) preparaPulsante(ph);
   }, true);
+  card.addEventListener("click", function (e) {
+    const b = e.target.closest && e.target.closest("button.pz-apri");
+    if (!b || !card.contains(b)) return;
+    e.stopPropagation();
+    const ph = b.closest(".pz"), corpo = ph && ph.querySelector(".pz-corpo");
+    if (!ph || !corpo) return;
+    const apri = corpo.hidden;
+    corpo.hidden = !apri;                                    // prima si mostra, poi si disegna: il grafico misura la larghezza che ha
+    b.setAttribute("aria-expanded", apri ? "true" : "false");
+    if (apri && !ph.dataset.fatto) riempi(ph);
+  });
 }
 
 V._pz = { eleggibile, segnaposto, badge, riempi, aggancia };

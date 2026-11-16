@@ -91,7 +91,6 @@ V.referenze = function () {
       riapriPeso(merceoCard, mb.coppiePk);
       agganciaZebra(merceoCard);
       agganciaFisarmonica(merceoCard);
-      agganciaGrafici(merceoCard);
       agganciaBaseInputs(merceoCard);
       /* il cestino delle note: clic sulla riga = apre la fattura */
       merceoCard.querySelectorAll("#ar-cestino tr[data-ff-url]").forEach(function (tr) {
@@ -981,7 +980,7 @@ function serieCategorie(r) {
   return { n, intervalli, perCat };
 }
 /* Il grafico di una tessera: una linea sola con la sua area, 2 px, il punto dell'ultimo intervallo e, al passaggio
-   (o al focus) di ogni intervallo, la guida verticale col punto e il valore. Niente asse: la tessera dice gia' il totale,
+   (D-261: senza interazione) niente guida ne' valore. Niente asse: la tessera dice gia' il totale,
    il grafico dice FORMA e momento (primo e ultimo giorno sotto). Senza il permesso dei totali non si disegna (D-129). */
 function sparkCategoria(sp, k, piccolo) {
   return sparkVettore(sp, sp && sp.perCat.get(k), k, piccolo);
@@ -1006,52 +1005,14 @@ function sparkVettore(sp, v, k, piccolo) {
   const g = "<path class='sp-a' d='M" + X(0).toFixed(1) + "," + zero + " L" + pts.join(" L") + " L" + X(n - 1).toFixed(1) + "," + zero + " Z'/>"
     + (lo < 0 ? "<line class='sp-z' x1='0' x2='" + W + "' y1='" + zero + "' y2='" + zero + "'/>" : "")
     + "<polyline class='sp-l' points='" + pts.join(" ") + "'/>";
-  const quando = sp.intervalli.map(iv => iv.da === iv.a ? M.dIT(iv.da) : M.dIT(iv.da) + " – " + M.dIT(iv.a));
   const a = sp.intervalli[0].da, z = sp.intervalli[n - 1].a;
-  /* i dati per il suggerimento viaggiano sull'elemento: date e importi gia' scritti, e l'altezza di ogni punto in % */
-  return "<span class='ct-g" + (piccolo ? " sm" : "") + "'><span class='sp-w' data-sp-n='" + n + "'"
-    + " data-sp-q='" + esc(quando.join("|")) + "' data-sp-e='" + esc(v.map(x => M.eur(x)).join("|")) + "'"
-    + " data-sp-y='" + v.map(x => (Y(x) / H * 100).toFixed(1)).join(",") + "'>"
+  /* D-261 (Walter, 16/11): il grafico blu resta sempre visibile su macro e categorie ma e' SOLO da guardare: niente suggerimento, guida o pallino al passaggio del
+     mouse (prima c'erano, D-164). Resta il pallino dell'ultimo intervallo e, sotto, primo e ultimo giorno del periodo. */
+  return "<span class='ct-g" + (piccolo ? " sm" : "") + "'><span class='sp-w' data-sp-n='" + n + "'>"
     + "<svg class='sp' viewBox='0 0 " + W + " " + H + "' preserveAspectRatio='none' role='img' aria-label='"
     + esc("Andamento della spesa di " + k + " nel periodo, " + n + " intervalli") + "'>" + g + "</svg>"
-    + "<i class='sp-end' style='left:" + ((n - 0.5) / n * 100).toFixed(2) + "%;top:" + (Y(v[n - 1]) / H * 100).toFixed(1) + "%'></i>"
-    + "<i class='sp-gx'></i><i class='sp-dot'></i></span>"
-    + "<span class='ct-gd'><span>" + esc(M.dIT(a)) + "</span><span>" + esc(M.dIT(z)) + "</span></span></span>";
-}
-/* Il suggerimento del grafico (D-164): col mouse sopra il grafico, data e importo dell'intervallo; fuori, sparisce. Niente
-   clic, niente fuoco, niente stato: un clic sul grafico e' un clic sulla tessera e non lascia nulla di fermo. */
-function agganciaGrafici(card) {
-  if (card._graf) return;
-  card._graf = true;
-  let tip = null, corrente = null;
-  const spegni = () => {
-    if (tip) tip.hidden = true;
-    if (corrente) { corrente.classList.remove("on"); corrente = null; }
-  };
-  card.addEventListener("mousemove", function (e) {
-    const w = e.target.closest && e.target.closest(".sp-w");
-    if (!w || !card.contains(w)) return spegni();
-    const n = +w.dataset.spN, r = w.getBoundingClientRect();
-    if (!(n > 0) || !(r.width > 0)) return spegni();
-    const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)));
-    if (corrente && corrente !== w) corrente.classList.remove("on");
-    corrente = w; w.classList.add("on");
-    const y = w.dataset.spY.split(",")[i];
-    w.querySelector(".sp-gx").style.left = ((i + 0.5) / n * 100).toFixed(2) + "%";
-    const d = w.querySelector(".sp-dot");
-    d.style.left = ((i + 0.5) / n * 100).toFixed(2) + "%"; d.style.top = y + "%";
-    if (!tip) { tip = document.createElement("div"); tip.className = "sp-tip"; document.body.appendChild(tip); }
-    tip.innerHTML = "<b>" + esc(w.dataset.spE.split("|")[i]) + "</b><span>" + esc(w.dataset.spQ.split("|")[i]) + "</span>";
-    tip.hidden = false;
-    const tw = tip.offsetWidth, th = tip.offsetHeight;
-    tip.style.left = Math.max(8, Math.min(e.clientX - tw / 2, window.innerWidth - tw - 8)) + "px";
-    tip.style.top = Math.max(8, r.top - th - 10) + "px";
-  });
-  card.addEventListener("mouseleave", spegni);
-  /* un clic o un tocco non lasciano il suggerimento a meta': la tessera si apre o si chiude, il resto sparisce */
-  card.addEventListener("click", spegni);
-  document.addEventListener("scroll", spegni, { passive: true });
-  document.addEventListener("touchstart", spegni, { passive: true });
+    + "<i class='sp-end' style='left:" + ((n - 0.5) / n * 100).toFixed(2) + "%;top:" + (Y(v[n - 1]) / H * 100).toFixed(1) + "%'></i></span>"
+  + "<span class='ct-gd'><span>" + esc(M.dIT(a)) + "</span><span>" + esc(M.dIT(z)) + "</span></span></span>";
 }
 /* Le cifre di contorno della tessera della macro: quante categorie e quanti articoli */
 function statMacro(m, venduto) {

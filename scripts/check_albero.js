@@ -82,22 +82,14 @@ w.addEventListener("load", () => {
     /* D-164: nell'SVG solo la forma; niente testo, niente tabindex, niente elementi cliccabili; le date stanno nei dati */
     ok(gr.every(s => !s.querySelector("svg.sp text") && !s.querySelector("svg.sp [tabindex]") && !s.querySelector(".sp-t")),
       "l'SVG del grafico non ha testo ne' elementi che prendono il fuoco (le etichette si sovrapponevano e il clic lasciava un pallino fermo)");
-    const q = gr[0] && gr[0].querySelector(".sp-w").dataset.spQ.split("|"), e = gr[0] && gr[0].querySelector(".sp-w").dataset.spE.split("|");
-    ok(q && e && q.length === e.length && q.every(t => /\d{2}\/\d{2}\/\d{4}/.test(t)) && e.every(t => /€/.test(t)),
-      "ogni intervallo ha data (con anno) e importo (" + (q && q[0]) + " · " + (e && e[0]) + ")");
-    /* il suggerimento al passaggio del mouse: appare, dice data e importo, sparisce; il clic non lascia niente */
+    /* D-261: il grafico blu resta sempre visibile ma e' solo da guardare: niente suggerimento, guida o pallino al passaggio del mouse */
     {
       const w0 = gr[0].querySelector(".sp-w"), r0 = { left: 0, top: 100, width: 300, height: 64, right: 300, bottom: 164 };
       w0.getBoundingClientRect = () => r0;
-      const mv = x => w0.dispatchEvent(new w.MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: 120 }));
-      mv(10);
-      const tip = D.querySelector(".sp-tip");
-      ok(tip && !tip.hidden && /\d{2}\/\d{2}\/\d{4}/.test(txt(tip)) && /€/.test(txt(tip)), "passando sul grafico compare un solo suggerimento con data e importo (" + txt(tip) + ")");
-      const prima = txt(tip); mv(290);
-      ok(txt(D.querySelector(".sp-tip")) !== prima && D.querySelectorAll(".sp-tip").length === 1, "spostandosi cambia intervallo, sempre un solo suggerimento");
-      ok(w0.classList.contains("on"), "la guida e il pallino seguono il mouse");
-      clic(w0);
-      ok(D.querySelector(".sp-tip").hidden && !w0.classList.contains("on"), "il clic sul grafico non lascia fermo ne' il suggerimento ne' il pallino");
+      w0.dispatchEvent(new w.MouseEvent("mousemove", { bubbles: true, clientX: 10, clientY: 120 }));
+      ok(!D.querySelector(".sp-tip") && !w0.classList.contains("on") && !w0.querySelector(".sp-gx") && !w0.querySelector(".sp-dot") && !w0.dataset.spE && !w0.dataset.spQ,
+        "passando sul grafico non succede niente: nessun suggerimento, nessuna guida, nessun pallino, nessun dato nascosto per il mouse");
+      ok(!!w0.querySelector(".sp-end") && w.getComputedStyle(w0).pointerEvents === "none", "resta il pallino dell'ultimo intervallo, e il grafico non prende il mouse (il clic va alla tessera)");
     }
     ok(gr.every(s => s.querySelectorAll(".ct-gd span").length === 2), "sotto il grafico: primo e ultimo giorno del periodo");
   }

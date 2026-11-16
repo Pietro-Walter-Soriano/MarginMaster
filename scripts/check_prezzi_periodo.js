@@ -170,7 +170,14 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     const apriD = d => { d.open = true; d.dispatchEvent(new w.Event("toggle")); };
     apriD(mac); apriD(cat);
     await dopo(20);
-    ok(/Prezzi rispetto (al|ai) [^ ]+( precedent|.* precedent)/i.test(tx(phC.querySelector(".pz-t"))) && tx(phC.querySelector(".pz-d")) === "▲ +" + M.num(INDICE, 1) + "%",
+    /* D-261: aperta la tessera NON si vede il grafico con le variazioni: c'e' solo il pulsante; il confronto si disegna al clic */
+    ok(!!phM.querySelector("button.pz-apri") && !!phC.querySelector("button.pz-apri") && phC.querySelector(".pz-corpo").hidden && !phC.dataset.fatto && !phC.querySelector(".pz-svg") && !phC.querySelector(".pz-var"),
+      "aprendo macro e categoria si vede solo il pulsante «Confronto prezzi»: niente grafico ne' variazioni finche' non lo si preme");
+    ok(phC.querySelector("button.pz-apri").getAttribute("aria-expanded") === "false", "il pulsante dice di essere chiuso (aria-expanded)");
+    phC.querySelector("button.pz-apri").click(); phM.querySelector("button.pz-apri").click();
+    await dopo(20);
+    ok(!phC.querySelector(".pz-corpo").hidden && phC.querySelector("button.pz-apri").getAttribute("aria-expanded") === "true" && !!phC.querySelector(".pz-svg"), "il clic apre il confronto: compare il grafico");
+    ok(/Prezzi rispetto (al|ai) [^ ]+( precedent|.* precedent)/i.test(tx(phC.querySelector(".pz-corpo .pz-t"))) && tx(phC.querySelector(".pz-d")) === "▲ +" + M.num(INDICE, 1) + "%",
       "categoria: «" + tx(phC.querySelector(".pz-d")) + "» (+" + INDICE.toFixed(1) + "%)");
     ok(/Gli stessi 2 articoli/.test(tx(phC)) && /92%/.test(tx(phC)), "dice da cosa e' fatto: 2 articoli, 92% della spesa (" + tx(phC.querySelector(".pz-s")) + ")");
     ok(/Altri 1 articolo non sono stati comprati in tutti e due/.test(tx(phC)), "e cosa resta fuori");
