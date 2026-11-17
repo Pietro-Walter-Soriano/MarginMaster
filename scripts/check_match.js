@@ -371,6 +371,11 @@ a1 === a2 ? ok("motore deterministico") : fail("output non deterministico");
   /* 16/11: i canoni «a fattura» hanno la fattura come unita' (qty 1, prezzo = importo): TIM Full Fibra, con o senza intervallo di date; non altro */
   const MM = require(path.join(__dirname, "..", "src", "match.js"));
   for (const d of tim) MM.aFattura(d) ? ok("a fattura: " + d) : fail("TIM doveva essere «a fattura»: " + d);
+  /* 17/11: anche «TIM Guardian Silver Fisso» e' un canone a fattura, con o senza intervallo di date o mese */
+  const guardian = ["TIM Guardian Silver Fisso", "TIM GUARDIAN SILVER FISSO", "TIM Guardian Silver Fisso 01/11/25 - 30/11/25", "TIM Guardian Silver Fisso dal 01/12/25 al 31/12/25"];
+  for (const d of guardian) MM.aFattura(d) ? ok("a fattura: " + d) : fail("TIM Guardian doveva essere «a fattura»: " + d);
+  new Set(guardian.map(chiave)).size === 1 ? ok("«TIM Guardian Silver Fisso» con o senza intervallo di date: una scheda sola") : fail("TIM Guardian: schede diverse per lo stesso canone");
+  for (const d of ["TIM Guardian Gold", "Guardian Silver Fisso", "TIM Guardiano"]) !MM.aFattura(d) ? ok("non a fattura: " + d) : fail("non doveva essere «a fattura»: " + d);
   for (const d of ["Fibra TIM", "TIMO FRESCO 100 G", "TIM", "Abbonamento Vodafone"]) !MM.aFattura(d) ? ok("non a fattura: " + d) : fail("non doveva essere «a fattura»: " + d);
   MM.UM_FATTURA === "FATTURA" ? ok("l'unita' si chiama FATTURA") : fail("unita': " + MM.UM_FATTURA);
   for (const [i, o] of [["Canone del 05/11/25", "Canone"], ["Canone dal 01/11/25", "Canone"]]) np(i) === o ? ok("data dopo dal/del/al tolta: " + i) : fail("data: " + i + " → " + np(i));

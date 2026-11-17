@@ -739,7 +739,7 @@
      Un canone mensile non si compra «a quantita'»: la riga della fattura e' l'unita', il suo importo il prezzo. Per questi prodotti il payload porta quantita' 1,
      unita' «FATTURA» e prezzo unitario = importo della riga, cosi' variazioni di prezzo, minimo, massimo, medio e alert si calcolano fattura contro fattura.
      L'elenco e' qui, in un posto solo: un altro canone si aggiunge con una riga (sul nome gia' ripulito da lotto e periodo, `nomeProdotto`). */
-  const A_FATTURA = [/^TIM\s+FULL\s+FIBRA(?![A-Za-z])/i];
+  const A_FATTURA = [/^TIM\s+FULL\s+FIBRA(?![A-Za-z])/i, /^TIM\s+GUARDIAN\s+SILVER\s+FISSO(?![A-Za-z])/i];     // 17/11: anche «TIM Guardian Silver Fisso»
   const UM_FATTURA = "FATTURA";
   function aFattura(descrizione) {
     const n = nomeProdotto(descrizione);

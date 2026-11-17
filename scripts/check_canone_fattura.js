@@ -31,6 +31,12 @@ const mesi = [["2026-08-05", "TIM Full Fibra 2,5 GIGA 01/08/26 - 31/08/26", 1, "
   ["2026-10-05", "TIM Full Fibra 2,5 GIGA 01/10/26 - 31/10/26", 1, "", 34.9, 34.9, "T3"]];
 const fatture = mesi.map(([data, desc, qty, um, pu, tot, sdi], i) => ({ idSdi: sdi, numero: "N" + (i + 1), data, fornitore: FORN, piva: PIVA,
   righe: [{ descrizione: desc, unita: um, qty, prezzo_unitario: pu, pu_dich: pu, totale: tot }] }));
+/* 17/11: anche il canone «TIM Guardian Silver Fisso» e' a fattura: tre mesi con quantita' e unita' diverse, importi 9,90 → 9,90 → 12,90 */
+const mesiG = [["2026-08-05", "TIM Guardian Silver Fisso 01/08/26 - 31/08/26", 1, "NR", 9.9, 9.9, "G1"],
+  ["2026-09-05", "TIM Guardian Silver Fisso 01/09/26 - 30/09/26", 30, "GG", 0.33, 9.9, "G2"],
+  ["2026-10-05", "TIM Guardian Silver Fisso 01/10/26 - 31/10/26", 2, "", 6.45, 12.9, "G3"]];
+mesiG.forEach(([data, desc, qty, um, pu, tot, sdi], i) => fatture.push({ idSdi: sdi, numero: "G" + (i + 1), data, fornitore: FORN, piva: PIVA,
+  righe: [{ descrizione: desc, unita: um, qty, prezzo_unitario: pu, pu_dich: pu, totale: tot }] }));
 /* un prodotto qualsiasi dello stesso fornitore, che NON deve cambiare */
 fatture[0].righe.push({ descrizione: "ROUTER PROVA", unita: "PZ", qty: 2, prezzo_unitario: 50, pu_dich: 50, totale: 100 });
 fs.writeFileSync(path.join(T, "data", "reale", "fatture.json"), JSON.stringify({ quando: "x", rotta: "prova", fatture,
@@ -53,11 +59,19 @@ try {
   const router = righe.find(r => /ROUTER PROVA/.test(r.descrizione || r.prodotto));
   ok(router && router.qty === 2 && router.unita === "PZ", "un prodotto qualsiasi resta com'è: 2 PZ (" + (router && router.qty + " " + router.unita) + ")");
   const tot = P.acquisti.reduce((t, f) => t + f.totale, 0);
-  ok(Math.abs(tot - (29.9 + 29.9 + 34.9 + 100)) < 0.005, "i totali di fattura non cambiano (" + tot.toFixed(2) + " €)");
+  ok(Math.abs(tot - (29.9 + 29.9 + 34.9 + 100 + 9.9 + 9.9 + 12.9)) < 0.005, "i totali di fattura non cambiano (" + tot.toFixed(2) + " €)");
   const a = P.alert_prezzi.filter(x => /TIM FULL FIBRA/i.test(x.prodotto));
   ok(a.length === 1 && a[0].unita === "FATTURA" && a[0].prezzo_iniziale === 29.9 && a[0].prezzo_attuale === 34.9 && a[0].forniture === 3,
     "una serie di prezzo sola, in FATTURA, da 29,90 a 34,90 in 3 forniture (" + JSON.stringify(a.map(x => [x.unita, x.prezzo_iniziale, x.prezzo_attuale, x.forniture])) + ")");
   ok(a[0] && Math.abs(a[0].scostamento_pct - 16.7) < 0.06, "la variazione è +16,7% (" + (a[0] && a[0].scostamento_pct) + ")");
+  /* TIM Guardian Silver Fisso: stessa regola */
+  const gu = righe.filter(r => /TIM GUARDIAN SILVER FISSO/i.test(r.descrizione || r.prodotto));
+  ok(gu.length === 3 && gu.every(r => r.qty === 1 && r.unita === "FATTURA"), "TIM Guardian Silver Fisso: ogni riga è «1 FATTURA», qualunque quantità e unità avesse la fattura (" + gu.map(r => r.qty + " " + r.unita).join(" · ") + ")");
+  ok(gu.map(r => r.totale).join() === "9.9,9.9,12.9" && gu.every(r => r.pu === undefined || Math.abs(r.pu - r.totale) < 1e-9), "…con il prezzo unitario uguale all'importo della fattura");
+  const ag = P.alert_prezzi.filter(x => /TIM GUARDIAN SILVER FISSO/i.test(x.prodotto));
+  ok(ag.length === 1 && ag[0].unita === "FATTURA" && ag[0].prezzo_iniziale === 9.9 && ag[0].prezzo_attuale === 12.9 && ag[0].forniture === 3,
+    "una serie di prezzo sola in FATTURA, da 9,90 a 12,90 in 3 forniture (" + JSON.stringify(ag.map(x => [x.unita, x.prezzo_iniziale, x.prezzo_attuale, x.forniture])) + ")");
+  ok(ag[0] && Math.abs(ag[0].scostamento_pct - 30.3) < 0.06, "la variazione è +30,3% (" + (ag[0] && ag[0].scostamento_pct) + ")");
 } catch (e) {
   ok(false, "build_reale.js non è girato: " + String(e.stderr || e.message || e).slice(0, 400));
 }
