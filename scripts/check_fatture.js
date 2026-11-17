@@ -85,7 +85,8 @@ async function provaApi() {
     return { status: res.statusCode, json, h: res.h };
   }
   const audit = async () => (await pg.query("SELECT azione, entita, chiave, etichetta, campi FROM audit ORDER BY id")).rows;
-  const pagRighe = async () => (await pg.query("SELECT tenant_id, id_sdi, to_char(pagata_il,'YYYY-MM-DD') il, nota, fonte, chi FROM fattura_pagamento ORDER BY id_sdi")).rows;
+  /* D-265: i pagamenti stanno in fattura_versamento (uno o piu' per fattura); una fattura «pagata» ne ha almeno uno */
+  const pagRighe = async () => (await pg.query("SELECT tenant_id, id_sdi, to_char(pagata_il,'YYYY-MM-DD') il, importo, nota, fonte, chi FROM fattura_versamento ORDER BY id_sdi, pagata_il, id")).rows;
 
   ok((await chiama("GET", undefined, { senzaCookie: true })).status === 401, "senza cookie: 401");
   ok((await chiama("PUT", {})).status === 405, "PUT: 405");
@@ -152,6 +153,105 @@ async function provaApi() {
     && au[au.length - 1].campi.pagata.a === "no", "di nuovo da pagare: la riga sparisce, audit «cancella»");
   r = await chiama("POST", "{\"pagate\":\"" + "x".repeat(300000) + "\"}");
   ok(r.status === 400, "corpo oltre 256 KB: 400");
+  /* ===== D-265: PAGAMENTI PARZIALI, in piu' date ===== La fattura 1001 (FT/12) ha un netto di 122,00 € ed e' gia' «pagata» per intero (10/10/2026 → 11/10 dopo la modifica). */
+  const vers = async s => (await pg.query("SELECT id, to_char(pagata_il,'YYYY-MM-DD') il, importo::float8 AS importo, nota, metodo FROM fattura_versamento WHERE id_sdi=$1 ORDER BY pagata_il, id", [s])).rows;
+  const pagataIl = async s => { const x = (await chiama("GET")).json.pagate.find(p => p.s === s); return x; };
+  r = await chiama("POST", { pagate: [{ sdi: "1001", il: null }] });
+  ok(r.status === 200 && (await vers("1001")).length === 0, "(riparto: 1001 di nuovo da pagare)");
+  const au0 = (await audit()).length;
+  r = await chiama("POST", { azione: "versamento", sdi: "1001", il: "2026-10-01", importo: 40, nota: "acconto", metodo: "bonifico" });
+  let st = r.json && r.json.scritte && r.json.scritte[0];
+  ok(r.status === 200 && st.s === "1001" && st.il === null && st.vers.length === 1 && st.vers[0].importo === 40, "un acconto di 40 € su 122: la fattura NON e' pagata (il: null), c'e' un pagamento");
+  r = await chiama("POST", { azione: "versamento", sdi: "1001", il: "2026-10-05", importo: 50, metodo: "cash" });
+  st = r.json.scritte[0];
+  ok(r.status === 200 && st.il === null && st.vers.length === 2 && st.vers.map(v => v.il).join() === "2026-10-01,2026-10-05", "un secondo pagamento in un'altra data (50 €): sempre in parte, due pagamenti in ordine di data");
+  r = await chiama("POST", { azione: "versamento", sdi: "1001", il: "2026-10-09", importo: 33 });
+  ok(r.status === 409 && /supera il residuo/.test(r.json.errore) && /32,00/.test(r.json.errore), "33 € su un residuo di 32 € → 409 che dice quanto resta (32,00 €)");
+  r = await chiama("POST", { azione: "versamento", sdi: "1001", il: "2026-10-09" });
+  st = r.json.scritte[0];
+  ok(r.status === 200 && st.vers.length === 3 && st.vers[2].importo === 32 && st.il === "2026-10-09" && st.metodo === null, "senza importo = il saldo (tutto il residuo, 32 €): ora e' pagata per intero, il «pagata il» e' l'ultima data");
+  ok((await vers("1001")).reduce((t, v) => t + v.importo, 0) === 122, "i tre pagamenti sommano il netto: 40 + 50 + 32 = 122");
+  r = await chiama("POST", { azione: "versamento", sdi: "1001", il: "2026-10-10" });
+  ok(r.status === 409 && /già pagata per intero/.test(r.json.errore), "un altro pagamento su una fattura gia' pagata per intero → 409");
+  let aud = (await audit()).slice(au0);
+  ok(aud.length === 3 && aud.every(x => x.entita === "pagamento" && x.azione === "crea") && /in parte: 40,00 € di 122,00 €/.test(JSON.stringify(aud[0].campi)) && /in parte: 90,00 € di 122,00 €/.test(JSON.stringify(aud[1].campi))
+    && /sì, il 09\/10\/2026/.test(JSON.stringify(aud[2].campi)) && aud[0].campi.pagamento.a.indexOf("01/10/2026 · 40,00 € · bonifico · acconto") === 0, "audit: una riga per pagamento, con lo stato prima e dopo («in parte: 40 di 122», «in parte: 90 di 122», «sì, il 09/10») e il pagamento");
+  /* correggere e togliere */
+  const v2 = (await vers("1001"))[1];
+  r = await chiama("POST", { azione: "versamento-modifica", sdi: "1001", id: Number(v2.id), il: "2026-10-06", importo: 60 });
+  ok(r.status === 409 && /supera il residuo/.test(r.json.errore), "correggere il secondo a 60 € (50 → 60) farebbe superare il netto → 409");
+  r = await chiama("POST", { azione: "versamento-modifica", sdi: "1001", id: Number(v2.id), il: "2026-10-06", importo: 45, nota: "corretto" });
+  st = r.json.scritte[0];
+  ok(r.status === 200 && st.il === null && st.vers.find(v => v.id === Number(v2.id)).importo === 45 && st.vers.find(v => v.id === Number(v2.id)).il === "2026-10-06", "corretto a 45 € il 06/10: ora mancano 5 € e la fattura torna «in parte» (il: null)");
+  aud = await audit();
+  ok(aud[aud.length - 1].azione === "modifica" && /50,00 €/.test(JSON.stringify(aud[aud.length - 1].campi)) && /45,00 €/.test(JSON.stringify(aud[aud.length - 1].campi)) && /in parte: 117,00 € di 122,00 €/.test(JSON.stringify(aud[aud.length - 1].campi)), "audit «modifica»: importo 50 → 45 e lo stato «in parte: 117 di 122»");
+  const nAud = (await audit()).length;
+  r = await chiama("POST", { azione: "versamento-modifica", sdi: "1001", id: Number(v2.id), il: "2026-10-06", importo: 45, nota: "corretto" });
+  ok(r.status === 200 && (await audit()).length === nAud, "correggere con gli stessi valori non scrive audit");
+  r = await chiama("POST", { azione: "versamento-togli", sdi: "1001", id: Number(v2.id) });
+  st = r.json.scritte[0];
+  ok(r.status === 200 && st.vers.length === 2 && st.il === null && (await audit()).slice(-1)[0].azione === "cancella", "tolto il secondo pagamento: ne restano due e la fattura e' in parte (audit «cancella»)");
+  r = await chiama("POST", { azione: "versamento-togli", sdi: "1001", id: Number(v2.id) });
+  ok(r.status === 404, "togliere un pagamento gia' tolto → 404");
+  r = await chiama("POST", { azione: "versamento-togli", sdi: "1001" });
+  ok(r.status === 400 && /non indicato/.test(r.json.errore), "togliere senza dire quale (con piu' pagamenti) → 400");
+  /* le validazioni dei singoli campi */
+  const err = async (c, cod, msg) => { const x = await chiama("POST", Object.assign({ azione: "versamento", sdi: "1001", il: "2026-10-12" }, c)); ok(x.status === cod, "pagamento: " + msg + " → " + cod + " (" + x.status + ")"); };
+  await err({ importo: -5 }, 400, "importo negativo"); await err({ importo: 0 }, 400, "importo zero"); await err({ importo: "10" }, 400, "importo scritto come testo");
+  await err({ il: "2999-01-01" }, 400, "data nel futuro"); await err({ il: "2026-02-30" }, 400, "30 febbraio"); await err({ metodo: "baratto" }, 400, "metodo sconosciuto");
+  await err({ nota: "a\nb" }, 400, "nota su due righe"); await err({ sdi: "../x" }, 400, "id fattura non valido"); await err({ sdi: "9001" }, 404, "una fattura di un altro locale");
+  r = await chiama("POST", { azione: "boh", sdi: "1001" }); ok(r.status === 400, "azione sconosciuta → 400");
+  /* il GET porta i pagamenti e lo stato «per intero» */
+  const g1 = await pagataIl("1001");
+  ok(g1 && g1.il === null && g1.vers.length === 2 && g1.vers.reduce((t, v) => t + v.importo, 0) === 72, "il GET porta i pagamenti della fattura in parte (72 € di 122) e il: null");
+  /* in blocco: salda il RESIDUO (non l'intero netto) */
+  r = await chiama("POST", { pagate: [{ sdi: "1001", il: "2026-10-12" }, { sdi: "1003", il: "2026-10-12" }] });
+  const s1 = r.json.scritte.find(x => x.s === "1001"), s3 = r.json.scritte.find(x => x.s === "1003");
+  ok(r.status === 200 && s1.il === "2026-10-12" && s1.vers.length === 3 && s1.vers[2].importo === 50 && s3.il === "2026-10-12" && s3.vers.length === 1 && s3.vers[0].importo === 812.29,
+    "«pagate il» in blocco salda il RESIDUO: 1001 ha gia' 72 € e aggiunge 50 €; 1003, senza pagamenti, ne aggiunge uno da 812,29 €");
+  r = await chiama("POST", { pagate: [{ sdi: "1001", il: "2026-10-12" }] });
+  ok(r.status === 200 && (await vers("1001")).length === 3, "rifarlo su una fattura gia' pagata per intero con piu' pagamenti non cambia niente");
+  r = await chiama("POST", { pagate: [{ sdi: "1001", il: null }] });
+  ok(r.status === 200 && (await vers("1001")).length === 0 && r.json.scritte[0].il === null && r.json.scritte[0].vers.length === 0, "«di nuovo da pagare» toglie TUTTI i pagamenti della fattura");
+  /* il vecchio segno (una riga in fattura_pagamento) diventa un pagamento per l'intero importo alla prima scrittura */
+  await pg.query("INSERT INTO fattura_pagamento (tenant_id, id_sdi, pagata_il, nota, metodo, fonte, chi) VALUES ('meduza', '1001', '2026-09-20', 'vecchio segno', 'assegno', 'manuale', 'walter')");
+  let g2 = await pagataIl("1001");
+  ok(g2 && g2.il === "2026-09-20" && g2.vers.length === 1 && g2.vers[0].importo === 122 && g2.vers[0].id === null && g2.nota === "vecchio segno", "il GET legge ancora il vecchio segno: pagata per intero (122 €) il 20/09, senza perdere nota e metodo");
+  r = await chiama("POST", { azione: "versamento-modifica", sdi: "1001", il: "2026-09-21", importo: 100 });
+  st = r.json.scritte[0];
+  ok(r.status === 200 && st.vers.length === 1 && st.vers[0].importo === 100 && st.il === null && (await pg.query("SELECT 1 FROM fattura_pagamento WHERE id_sdi='1001'")).rows.length === 0 && st.vers[0].il === "2026-09-21",
+    "toccandola, il vecchio segno diventa un pagamento vero (la riga vecchia sparisce): corretto a 100 € il 21/09 la fattura e' in parte");
+  r = await chiama("POST", { pagate: [{ sdi: "1001", il: null }] });
+  await pg.query("INSERT INTO fattura_pagamento (tenant_id, id_sdi, pagata_il, nota, fonte, chi) VALUES ('meduza', '1001', '2026-09-20', 'x', 'manuale', 'walter')");
+  r = await chiama("POST", { azione: "versamento", sdi: "1001", il: "2026-10-12", importo: 10 });
+  ok(r.status === 409 && /supera il residuo/.test(r.json.errore) && /0,00|restano/.test(r.json.errore), "un vecchio segno «pagata per intero» + un nuovo pagamento: il residuo e' zero, quindi 409 (non si raddoppia)");
+  await pg.query("DELETE FROM fattura_versamento WHERE id_sdi='1001'"); await pg.query("DELETE FROM fattura_pagamento WHERE id_sdi='1001'");
+  /* un altro locale non vede ne' tocca i pagamenti di questo */
+  await pg.query("INSERT INTO fattura_versamento (tenant_id, id_sdi, pagata_il, importo) VALUES ('altro', '9001', '2026-10-01', 50)");
+  ok(!(await chiama("GET")).json.pagate.some(x => x.s === "9001"), "i pagamenti di un altro locale non si vedono");
+  r = await chiama("POST", { azione: "versamento-togli", sdi: "9001", id: 1 });
+  ok(r.status === 404, "…e non si toccano (la fattura non e' di questo locale: 404)");
+  await pg.query("DELETE FROM fattura_versamento WHERE tenant_id='altro'");
+  /* un pagamento senza importo noto della fattura (testata senza netto): si segna pagata lo stesso */
+  await pg.query("DELETE FROM fattura_versamento WHERE id_sdi='1003'");            // la 1003 era stata saldata dal «pagate il» in blocco qui sopra
+  await pg.query("UPDATE fattura SET netto_a_pagare = 0, importo_totale = 0 WHERE tenant_id='meduza' AND id_sdi='1003'");
+  r = await chiama("POST", { azione: "versamento", sdi: "1003", il: "2026-10-12" });
+  ok(r.status === 200 && r.json.scritte[0].il === "2026-10-12" && r.json.scritte[0].vers[0].importo === 0, "una fattura da zero euro: il pagamento si registra (importo 0) e vale «pagata»");
+  await pg.query("DELETE FROM fattura_versamento WHERE id_sdi='1003'");
+  await pg.query("UPDATE fattura SET netto_a_pagare = 812.29, importo_totale = 964.29 WHERE tenant_id='meduza' AND id_sdi='1003'");
+  /* ripristino dal registro: la tabella e' fra quelle con il trigger */
+  ok((await pg.query("SELECT count(*)::int c FROM pg_trigger WHERE tgname='zz_mdz_istantanea' AND tgrelid = to_regclass('fattura_versamento')")).rows[0].c === 1, "fattura_versamento ha il trigger del ripristino");
+  /* la lista in blocco con 400 fatture: un viaggio solo per tabella, non uno per fattura */
+  await pg.query("INSERT INTO fattura (tenant_id, id_sdi, data, numero, fornitore, netto_a_pagare) SELECT 'meduza', 'B' || g, '2026-09-01', 'N' || g, 'FORN', 10 FROM generate_series(1, 400) g");
+  const blocco = Array.from({ length: 400 }, (_, i) => ({ sdi: "B" + (i + 1), il: "2026-10-01" }));
+  const t0 = Date.now();
+  r = await chiama("POST", { pagate: blocco });
+  ok(r.status === 200 && r.json.scritte.length === 400 && r.json.scritte.every(x => x.il === "2026-10-01" && x.vers.length === 1 && x.vers[0].importo === 10), "400 fatture in blocco: tutte pagate, un pagamento da 10 € ciascuna (" + (Date.now() - t0) + " ms)");
+  await pg.query("DELETE FROM fattura WHERE id_sdi LIKE 'B%'"); await pg.query("DELETE FROM fattura_versamento WHERE id_sdi LIKE 'B%'");
+  /* tabella nuova mancante (schema non applicato): vale ancora il vecchio segno e non si rompe niente */
+  await pg.exec("DROP TABLE fattura_versamento");
+  r = await chiama("GET");
+  ok(r.status === 200 && r.json.pag_ok === true && r.json.fatture.length > 0, "senza la tabella dei pagamenti nuova (schema non applicato) l'archivio si vede lo stesso e il vecchio segno vale");
   /* tabella mancante (schema non ancora applicato dal Pi): l'archivio si vede lo stesso */
   await pg.exec("DROP TABLE fattura_pagamento");
   r = await chiama("GET");
@@ -167,7 +267,7 @@ function apriDom(opz) {
   const vc = new VirtualConsole();
   vc.on("jsdomError", e => errori.push(e.message));
   const oggi = "2026-10-15";
-  const SRV = { viste: [], pagate: new Map(), giu: false, puo: opz.puo !== false,
+  const SRV = { viste: [], pagate: new Map(), vers: new Map(), sedia: 1, giu: false, puo: opz.puo !== false,
     fatture: [
       { s: "A1", n: "FT/12", d: "2026-09-30", r: "2026-10-01", t: "TD01", f: "PESCHERIA ROSSI SRL", p: "01234567890", nc: false, ne: 122, to: 122, ri: 0, c: "merce settembre", sc: "2026-10-30", im: 100, iv: 22, nr: 2, doc: true, al: 2 },
       { s: "A2", n: "88", d: "2026-10-05", r: "2026-10-05", t: "TD04", f: "PESCHERIA ROSSI SRL", p: "01234567890", nc: true, ne: 22, to: 22, ri: 0, c: null, sc: null, im: 18.03, iv: 3.97, nr: 1, doc: true, al: 0 },
@@ -211,10 +311,39 @@ function apriDom(opz) {
         if (SRV.giu) return risp(502, { errore: "salvataggio non riuscito: nessuna fattura è stata cambiata" });
         if (m === "GET") return risp(200, { fatture: JSON.parse(JSON.stringify(SRV.fatture)),
           pagate: [...SRV.pagate.values()], pag_ok: true, puo_segnare: SRV.puo, oggi });
+        /* D-265: il server finto tiene i PAGAMENTI di ogni fattura (come fattura_versamento) e ricava «pagata per intero» dal netto */
+        const nettoDi = s => { const f = SRV.fatture.find(x => x.s === s); return f ? Math.abs(f.ne) : null; };
+        const r2 = v => Math.round(v * 100) / 100;
+        const stato = s => {
+          const vers = SRV.vers.get(s) || [], netto = nettoDi(s), somma = r2(vers.reduce((t, v) => t + v.importo, 0));
+          const intera = vers.length > 0 && (netto == null || netto - somma <= 0.005);
+          const u = vers.slice().sort((x, y) => (x.il < y.il ? -1 : x.il > y.il ? 1 : x.id - y.id))[vers.length - 1];
+          return intera ? { s, il: u.il, nota: u.nota, metodo: u.metodo, chi: "meduza", quando: "2026-10-15T09:00:00Z", vers } : { s, il: null, vers };
+        };
+        SRV.pagate = { values: () => [...SRV.vers.keys()].filter(s => SRV.vers.get(s).length).map(stato) };
+        if (corpo.azione === "versamento") {
+          const s = corpo.sdi, vers = SRV.vers.get(s) || [], netto = nettoDi(s), pagato = r2(vers.reduce((t, v) => t + v.importo, 0));
+          const importo = corpo.importo == null ? r2(netto - pagato) : corpo.importo;
+          if (netto != null && pagato + importo > netto + 0.005) return risp(409, { errore: "Il pagamento supera il residuo." });
+          vers.push({ id: SRV.sedia++, il: corpo.il, importo, nota: corpo.nota || null, metodo: corpo.metodo || null }); SRV.vers.set(s, vers);
+          return risp(200, { ok: true, scritte: [stato(s)] });
+        }
+        if (corpo.azione === "versamento-modifica") {
+          const vers = SRV.vers.get(corpo.sdi) || [], v = vers.find(x => x.id === corpo.id);
+          if (v) Object.assign(v, { il: corpo.il, importo: corpo.importo, nota: corpo.nota || null, metodo: corpo.metodo || null });
+          return risp(200, { ok: true, scritte: [stato(corpo.sdi)] });
+        }
+        if (corpo.azione === "versamento-togli") {
+          SRV.vers.set(corpo.sdi, (SRV.vers.get(corpo.sdi) || []).filter(x => x.id !== corpo.id));
+          return risp(200, { ok: true, scritte: [stato(corpo.sdi)] });
+        }
         const scritte = corpo.pagate.map(v => {
-          if (v.il) SRV.pagate.set(v.sdi, { s: v.sdi, il: v.il, nota: v.nota || null, metodo: v.metodo || null, chi: "meduza", quando: "2026-10-15T09:00:00Z" });
-          else SRV.pagate.delete(v.sdi);
-          return SRV.pagate.get(v.sdi) || { s: v.sdi, il: null };
+          if (v.il) {
+            const vers = SRV.vers.get(v.sdi) || [], netto = nettoDi(v.sdi), pagato = r2(vers.reduce((t, x) => t + x.importo, 0));
+            if (vers.length === 1 && pagato >= netto - 0.005) Object.assign(vers[0], { il: v.il, nota: v.nota || null, metodo: v.metodo || null });
+            else if (pagato < netto - 0.005 || !vers.length) { vers.push({ id: SRV.sedia++, il: v.il, importo: r2(netto - pagato), nota: v.nota || null, metodo: v.metodo || null }); SRV.vers.set(v.sdi, vers); }
+          } else SRV.vers.delete(v.sdi);
+          return stato(v.sdi);
         });
         return risp(200, { ok: true, scritte });
       };
@@ -421,7 +550,7 @@ async function provaVista() {
   $("[data-ft='ed-salva']").click();
   await attendi(20);
   const post = SRV.viste.filter(v => v.m === "POST");
-  ok(post.length === 1 && JSON.stringify(post[0].corpo) === JSON.stringify({ pagate: [{ sdi: "A3", il: "2026-09-02", nota: "bonifico", metodo: null }] }), "il POST porta fattura, data e nota (metodo non indicato)");
+  ok(post.length === 1 && JSON.stringify(post[0].corpo) === JSON.stringify({ azione: "versamento", sdi: "A3", il: "2026-09-02", nota: "bonifico", metodo: null }), "D-265: il POST porta un pagamento: fattura, data e nota (importo vuoto = saldo, metodo non indicato) (" + JSON.stringify(post[0] && post[0].corpo) + ")");
   ok(righe().length === 0 && /Nessuna fattura/.test(txt($("#ft-lista"))), "pagata: esce dalle scadute");
   scegli($("#ft-stato"), "tutte");
   const a3b = righe().find(tr => /P-3/.test(txt(tr)));
@@ -448,7 +577,7 @@ async function provaVista() {
   righe().forEach(tr => { const c = tr.querySelector("[data-ft-sel]"); c.checked = true; c.dispatchEvent(new w.Event("change", { bubbles: true })); });
   $("[data-ft='sel-da']").click();
   await attendi(20);
-  ok(SRV.viste.filter(v => v.m === "POST").pop().corpo.pagate.every(v => v.il === null) && SRV.pagate.size === 1, "«Segna da pagare» in blocco");
+  ok(SRV.viste.filter(v => v.m === "POST").pop().corpo.pagate.every(v => v.il === null) && [...SRV.vers.values()].filter(v => v.length).length === 1, "«Segna da pagare» in blocco");
   SRV.giu = true;
   $("[data-ft-ed='A1']").click();
   $("[data-ft='ed-salva']").click();
@@ -458,6 +587,105 @@ async function provaVista() {
   $("[data-ft='ed-annulla']").click();
   $("[data-ft='azzera']").click();
 
+  /* ===== D-265 · PAGAMENTI PARZIALI e la DATA che non resta =====  A1 (FT/12, netto 122 €, scade il 30/10) e A3 (P-3, netto 812,29 €, scaduta) */
+  scegli($("#ft-stato"), "tutte"); scrivi($("#ft-q"), ""); scrivi($("#ft-forn"), ""); $("#per button[data-k='365']").click();
+  const cellaDi = n => righe().find(tr => new RegExp("n\\. " + n.replace("/", "\\/") + "(\\D|$)").test(txt(tr.querySelector("td"))));
+  const statoDi = n => txt(cellaDi(n).querySelector(".ft-stc"));
+  const apriEd = s => { const b = $("[data-ft-ed='" + s + "']"); b.click(); return b; };
+  const postUlt = () => SRV.viste.filter(v => v.m === "POST").pop().corpo;
+  /* un acconto: data diversa da oggi, importo parziale */
+  apriEd("A1");
+  ok($("#ft-lista [data-fe='il']").value === "2026-10-15" && $("#ft-lista [data-fe='importo']").value === "", "aprendo un pagamento nuovo la data proposta e' OGGI (15/10) e l'importo e' vuoto (= saldo)");
+  ok(/Registra il pagamento/.test(txt($("#ft-lista .ft-ed-b"))) && /tutto: 122/.test($("#ft-lista [data-fe='importo']").placeholder), "il tasto dice «Registra il pagamento» e l'importo propone il saldo («tutto: 122»)");
+  scrivi($("#ft-lista [data-fe='il']"), "2026-10-01"); scrivi($("#ft-lista [data-fe='importo']"), "40"); scrivi($("#ft-lista [data-fe='nota']"), "acconto");
+  $("[data-ft='ed-salva']").click(); await attendi(20);
+  ok(JSON.stringify(postUlt()) === JSON.stringify({ azione: "versamento", sdi: "A1", il: "2026-10-01", importo: 40, nota: "acconto", metodo: null }), "il POST porta un pagamento da 40 € il 01/10 (" + JSON.stringify(postUlt()) + ")");
+  ok(/Pagata in parte/.test(statoDi("FT/12")) && /40,00/.test(statoDi("FT/12")) && /122,00/.test(statoDi("FT/12")) && /mancano 82,00/.test(statoDi("FT/12")), "FT/12: «Pagata in parte · 40,00 € su 122,00 €», mancano 82,00 € (" + statoDi("FT/12") + ")");
+  ok(/01\/10\/2026/.test(statoDi("FT/12")) && /acconto/.test(statoDi("FT/12")), "l'elenco dei pagamenti dice data, importo e nota");
+  ok(!cellaDi("FT/12").classList.contains("ft-pagata"), "una fattura pagata in parte NON e' verde (non e' pagata)");
+  /* il «da pagare» conta il residuo, le pagate no */
+  $("#per button[data-k='365']").click();
+  const kDa = () => txt($$(".ft-k").find(k => /Da pagare/.test(txt(k))));
+  ok(/in parte/.test(kDa()), "il riquadro «Da pagare» dice quante sono in parte (" + kDa().slice(0, 90) + ")");
+  scegli($("#ft-stato"), "parte");
+  ok(numeri().join() === "FT/12", "il filtro «Pagate in parte» mostra solo la FT/12");
+  scegli($("#ft-stato"), "da");
+  ok(numeri().includes("FT/12"), "«Da pagare» include anche quelle in parte (hanno un residuo)");
+  scegli($("#ft-stato"), "pagate");
+  ok(!numeri().includes("FT/12"), "«Pagate» NON include quella in parte");
+  scegli($("#ft-stato"), "tutte");
+  /* il secondo pagamento, in un'altra data */
+  $("[data-ft-ed='A1']").click();
+  ok(/Pagate in parte: <b>|Pagate in parte:/.test(txt($("#ft-lista .ft-ed"))) && /restano 82,00/.test(txt($("#ft-lista .ft-ed"))), "riaprendo, dice quanto e' gia' stato pagato e quanto resta (82,00 €)");
+  ok($("#ft-lista [data-fe='il']").value === "2026-10-15" && $("#ft-lista [data-fe='importo']").value === "", "e per il pagamento NUOVO la data e' di nuovo OGGI, non l'ultima scelta (01/10)");
+  scrivi($("#ft-lista [data-fe='il']"), "2026-10-08"); scrivi($("#ft-lista [data-fe='importo']"), "50"); scegli($("#ft-lista [data-fe='metodo']"), "cash");
+  $("[data-ft='ed-salva']").click(); await attendi(20);
+  ok(postUlt().azione === "versamento" && postUlt().importo === 50 && postUlt().il === "2026-10-08" && postUlt().metodo === "cash", "secondo pagamento: 50 € l'08/10, cash");
+  ok(/in parte/.test(statoDi("FT/12")) && /90,00/.test(statoDi("FT/12")) && /32,00/.test(statoDi("FT/12")) && /01\/10\/2026/.test(statoDi("FT/12")) && /08\/10\/2026/.test(statoDi("FT/12")),
+    "ora due pagamenti in due date, 90 € su 122, ne mancano 32 (" + statoDi("FT/12").slice(0, 150) + ")");
+  /* un importo oltre il residuo si ferma nel browser */
+  $("[data-ft-ed='A1']").click();
+  const nPost = SRV.viste.filter(v => v.m === "POST").length;
+  scrivi($("#ft-lista [data-fe='importo']"), "33"); $("[data-ft='ed-salva']").click(); await attendi(10);
+  ok(/supera il residuo/.test(txt($("#ft-lista .ft-err"))) && SRV.viste.filter(v => v.m === "POST").length === nPost, "33 € su un residuo di 32: lo dice e non chiama il server (" + txt($("#ft-lista .ft-err")) + ")");
+  scrivi($("#ft-lista [data-fe='importo']"), "abc"); $("[data-ft='ed-salva']").click(); await attendi(10);
+  ok(/numero maggiore di zero/.test(txt($("#ft-lista .ft-err"))), "un importo scritto male si ferma (" + txt($("#ft-lista .ft-err")) + ")");
+  /* il saldo: importo vuoto = tutto il residuo, e la fattura diventa pagata */
+  scrivi($("#ft-lista [data-fe='importo']"), ""); scrivi($("#ft-lista [data-fe='il']"), "2026-10-14");
+  $("[data-ft='ed-salva']").click(); await attendi(20);
+  ok(postUlt().azione === "versamento" && postUlt().importo === undefined && postUlt().il === "2026-10-14", "saldo: importo vuoto, 14/10");
+  ok(/Pagata il 14\/10\/2026/.test(statoDi("FT/12")) && cellaDi("FT/12").classList.contains("ft-pagata") && cellaDi("FT/12").querySelectorAll(".ft-pv li").length === 3 && /40,00/.test(statoDi("FT/12")) && /50,00/.test(statoDi("FT/12")) && /32,00/.test(statoDi("FT/12")),
+    "pagata per intero: «Pagata il 14/10/2026» (l'ultimo pagamento), riga verde, e i tre pagamenti restano elencati (" + statoDi("FT/12").slice(0, 160) + ")");
+  ok(!$("[data-ft-ed='A1'][title*='altro pagamento']") && !!$("#ft-lista .ft-pv"), "una fattura pagata per intero non offre «un altro pagamento»");
+  scegli($("#ft-stato"), "pagate"); ok(numeri().includes("FT/12"), "ora compare fra le «Pagate»"); scegli($("#ft-stato"), "tutte");
+  /* correggere e togliere un singolo pagamento */
+  $("[data-ft-pv='A1'][data-pv]").click();
+  ok(!!$("#ft-lista [data-fe='il']") && $("#ft-lista [data-fe='il']").value === "2026-10-01" && $("#ft-lista [data-fe='importo']").value === "40" && /Togli questo pagamento/.test(txt($("#ft-lista .ft-ed-b"))),
+    "✎ sul primo pagamento: si apre con i suoi valori (01/10, 40) e offre «Togli questo pagamento»");
+  scrivi($("#ft-lista [data-fe='importo']"), "30"); $("[data-ft='ed-salva']").click(); await attendi(20);
+  ok(postUlt().azione === "versamento-modifica" && postUlt().importo === 30 && typeof postUlt().id === "number", "la correzione manda «versamento-modifica» con l'id del pagamento");
+  ok(/Pagata in parte|in parte/.test(statoDi("FT/12")) && /mancano 10,00/.test(statoDi("FT/12")), "corretto a 30 €: la fattura torna in parte (mancano 10 €)");
+  $("[data-ft-pv='A1'][data-pv]").click();
+  $("[data-ft='ed-togli-pv']").click(); await attendi(20);
+  ok(postUlt().azione === "versamento-togli" && /mancano 40,00/.test(statoDi("FT/12")), "«Togli questo pagamento»: tolto il primo, mancano 40 € (50 + 32 = 82 pagati su 122)");
+  $("[data-ft-ed='A1']").click(); $("[data-ft='ed-togli']").click(); await attendi(20);
+  ok(JSON.stringify(postUlt()) === JSON.stringify({ pagate: [{ sdi: "A1", il: null }] }) && !/Pagata|in parte/.test(statoDi("FT/12")) && /Da pagare/.test(statoDi("FT/12")), "«Da pagare (toglie tutti)»: la fattura torna da pagare, senza pagamenti");
+
+  /* ===== la DATA della barra «pagate il» NON resta per le operazioni successive ===== */
+  scegli($("#ft-stato"), "tutte"); scrivi($("#ft-q"), "");
+  const selezione = ids => { righe().forEach(tr => { const c = tr.querySelector("[data-ft-sel]"); if (c.checked) { c.checked = false; c.dispatchEvent(new w.Event("change", { bubbles: true })); } });
+    ids.forEach(n => { const c = cellaDi(n).querySelector("[data-ft-sel]"); c.checked = true; c.dispatchEvent(new w.Event("change", { bubbles: true })); }); };
+  selezione(["FT/12"]);
+  ok($("#ft-sel-il").value === "2026-10-15", "la barra «pagate il» propone OGGI (15/10) quando non c'e' niente di scelto");
+  scrivi($("#ft-sel-il"), "2026-10-03"); scegli($("#ft-sel-metodo"), "bonifico");
+  ok($("#ft-sel-il").value === "2026-10-03", "scelgo il 03/10 e il bonifico");
+  $("[data-ft='sel-pagate']").click(); await attendi(20);
+  ok(postUlt().pagate[0].il === "2026-10-03" && postUlt().pagate[0].metodo === "bonifico", "segnata pagata il 03/10 con bonifico");
+  selezione(["P-3"]);
+  ok($("#ft-sel-il").value === "2026-10-15" && $("#ft-sel-metodo").value === "", "D-265: per le operazioni SUCCESSIVE la data torna a OGGI e il metodo vuoto: il 03/10 non e' rimasto (" + $("#ft-sel-il").value + ")");
+  scrivi($("#ft-sel-il"), "2026-10-09");
+  selezione([]);
+  selezione(["P-3"]);
+  ok($("#ft-sel-il").value === "2026-10-09", "se non ho ancora salvato, la data scelta resta mentre cambio la selezione (09/10)");
+  $("[data-ft='sel-via']").click();
+  /* la modifica di una singola fattura riparte sempre da OGGI, anche dopo averne usata una diversa */
+  $("[data-ft-ed='A3']").click();
+  ok($("#ft-lista [data-fe='il']").value === "2026-10-15", "e il pagamento di una singola fattura riparte da OGGI (non dalla data della barra, ne' dall'ultima usata)");
+  $("[data-ft='ed-annulla']").click();
+  /* «pagate il» su una fattura pagata in parte: salda il RESIDUO */
+  scrivi($("#ft-q"), "");
+  const A3pre = cellaDi("P-3") ? 1 : 0; ok(A3pre === 1, "(P-3 e' in elenco)");
+  if (/Pagata|Compensata/.test(statoDi("P-3"))) { $("[data-ft-ed='A3']").click(); $("[data-ft='ed-togli']").click(); await attendi(20); }       // la P-3 era stata saldata piu' sopra: riparto da «da pagare»
+  $("[data-ft-ed='A3']").click(); scrivi($("#ft-lista [data-fe='il']"), "2026-09-02"); scrivi($("#ft-lista [data-fe='importo']"), "300"); $("[data-ft='ed-salva']").click(); await attendi(20);
+  ok(/in parte/.test(statoDi("P-3")) && /mancano 512,29/.test(statoDi("P-3")) && /Scaduta/.test(statoDi("P-3")), "P-3: pagati 300 su 812,29: in parte, ne mancano 512,29 e resta SCADUTA per quello che manca");
+  scegli($("#ft-stato"), "scadute"); ok(numeri().includes("P-3"), "una fattura pagata in parte e con la scadenza passata e' fra le «Scadute e non pagate»"); scegli($("#ft-stato"), "tutte");
+  ok(/512,29/.test(txt($$(".ft-k").find(k => /Scadute/.test(txt(k))))), "e il riquadro «Scadute» conta il residuo (512,29 €), non l'intero");
+  selezione(["P-3"]); scrivi($("#ft-sel-il"), "2026-10-10"); $("[data-ft='sel-pagate']").click(); await attendi(20);
+  ok(/Pagata il 10\/10\/2026/.test(statoDi("P-3")) && /300,00/.test(statoDi("P-3")) && /512,29/.test(statoDi("P-3")), "«pagate il» in blocco su una in parte salda il residuo (512,29 €) e la fattura e' pagata, con i due pagamenti");
+  /* il CSV */
+  $("[data-ft='csv']").click();
+  ok(!errori.length, "nessun errore JavaScript nei pagamenti parziali" + (errori.length ? ": " + errori.slice(-2).join(" | ") : ""));
+  errori.length = 0;
   /* CSV */
   $("[data-ft='csv']").click();
   ok(scaricati.some(x => x === "fatture_2026-10-15.csv"), "«Scarica CSV» scarica le fatture trovate");

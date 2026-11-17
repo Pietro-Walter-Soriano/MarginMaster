@@ -830,6 +830,25 @@ CREATE TABLE IF NOT EXISTS fattura_pagamento (
   PRIMARY KEY (tenant_id, id_sdi)
 );
 
+-- I PAGAMENTI DI UNA FATTURA (D-265, Walter 17/11): una fattura si puo' pagare IN PIU' VOLTE, con importi e date diversi («parziale con piu' pagamenti in date diverse»).
+-- Una riga = un pagamento (data, importo, nota, metodo). La fattura e' pagata per intero quando la somma dei pagamenti arriva al suo netto; prima e' «pagata in parte». Il
+-- vecchio segno «pagata» (`fattura_pagamento`, una riga per fattura) diventa un pagamento per l'intero importo alla prima scrittura che tocca quella fattura (migraLegacy,
+-- api/_rotte/fatture.js); la tabella vecchia resta e si svuota da sola: niente dato perso. Niente FK verso `fattura` (e' cache, si ricarica dal Pi). INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS fattura_versamento (
+  tenant_id text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id        bigserial     NOT NULL,
+  id_sdi    text          NOT NULL,
+  pagata_il date          NOT NULL,
+  importo   numeric(14,2) NOT NULL CHECK (importo >= 0),
+  nota      text,
+  metodo    text,
+  fonte     text          NOT NULL DEFAULT 'manuale',
+  chi       text,
+  quando    timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS fattura_versamento_sdi_idx ON fattura_versamento (tenant_id, id_sdi);
+
 -- METODO DI PAGAMENTO (D-177): come e' stata pagata la fattura. Scelta fissa (cash, bonifico, addebito in
 -- conto, carta di credito, assegno); NULL = non indicato (i pagamenti segnati prima di D-177). La nota libera resta.
 ALTER TABLE fattura_pagamento ADD COLUMN IF NOT EXISTS metodo text;
@@ -1343,7 +1362,7 @@ BEGIN
   FOR t IN SELECT * FROM (VALUES
     ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_creata', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
     ('unita_manuale', ''), ('peso_manuale', ''), ('scarto_prodotto', ''), ('sottoprodotto', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
-    ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
+    ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('fattura_versamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),

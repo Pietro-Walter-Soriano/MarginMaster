@@ -551,7 +551,7 @@ const NOMI_ENT = {
   unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", scarto_prodotto: "Scarto % di un prodotto", sottoprodotto: "Sottoprodotto di un prodotto (taglio, resa)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
-  pagamento: "Fattura pagata o da pagare", classe_manuale: "Categoria di un prodotto", zona_voce: "Sottogruppo di un gruppo", nome_voce: "Nome di una categoria o di un gruppo", voce_emoji: "Emoji di una categoria o di un gruppo", voce_creata: "Macro, categoria o gruppo creato", voce_eliminata: "Categoria o gruppo eliminato", prodotto_cestinato: "Prodotto nel cestino", ripristino: "Ripristino di una modifica",
+  pagamento: "Pagamento di una fattura", fattura_versamento: "Pagamento di una fattura", classe_manuale: "Categoria di un prodotto", zona_voce: "Sottogruppo di un gruppo", nome_voce: "Nome di una categoria o di un gruppo", voce_emoji: "Emoji di una categoria o di un gruppo", voce_creata: "Macro, categoria o gruppo creato", voce_eliminata: "Categoria o gruppo eliminato", prodotto_cestinato: "Prodotto nel cestino", ripristino: "Ripristino di una modifica",
   fattura_esclusa: "Fattura esclusa dai prezzi",
   riga_esclusa: "Riga di fattura esclusa dai prezzi",
   benchmark_scelto: "Prodotto scelto come benchmark",

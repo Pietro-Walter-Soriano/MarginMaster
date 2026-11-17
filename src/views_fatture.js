@@ -24,6 +24,11 @@
  * evidenzia e sotto il fornitore compare il percorso giallo di cio' che e' stato trovato (macro > categoria
  * > sottocategoria > gruppo); il clic sul fornitore apre la fattura con le righe trovate evidenziate di giallo.
  *
+ * PAGAMENTI PARZIALI (D-265, Walter 17/11). Una fattura si puo' pagare in piu' volte, con importi e date diversi: ogni pagamento ha data, importo, nota e metodo.
+ * «Pagata» vuol dire pagata PER INTERO (la somma dei pagamenti arriva al netto): e' cio' che contano i riquadri, i filtri, il CSV e le scadute. Una fattura con pagamenti
+ * che non arrivano al netto e' «Pagata in parte»: resta da pagare per il residuo e (se la scadenza e' passata) scaduta per quello che manca.
+ * La barra «pagate il» in blocco salda il RESIDUO di ogni fattura selezionata a quella data. La data scelta li' vale per quel gruppo e poi si svuota.
+ *
  * NOTE DI CREDITO. Il netto a pagare si mostra col segno del credito (meno), cosi' le somme sono
  * debiti veri verso i fornitori; al posto di «da pagare / pagata» dicono «da compensare /
  * compensata», e non scadono.
@@ -69,7 +74,7 @@ const COL = {
   iv:  ["IVA", x => x.ivs],
   ne:  ["Netto", x => x.nes],
   sc:  ["Scadenza", x => x.sc],
-  st:  ["Stato", x => (x.pag ? "2" + x.pag.il : x.scaduta ? "0" + x.sc : "1" + (x.sc || "9"))],
+  st:  ["Stato", x => (x.pag ? "2" + x.pag.il : x.scaduta ? "0" + x.sc : "1" + (x.sc || "9"))],       // le «in parte» stanno con le da pagare (hanno ancora un residuo)
   nr:  ["Righe", x => x.nr],
 };
 
@@ -81,8 +86,8 @@ const S = {
   min: "", max: "",
   campoData: "d",                     // a cosa vale il periodo in alto: "d" data della fattura, "sc" scadenza (09/11)
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
-  sel: new Set(), edit: null,          // edit: { s, il, nota, metodo, errore, salvo }
-  selIl: "", selMetodo: "", occupato: false, msg: null,
+  sel: new Set(), edit: null,          // edit: { s, id (il pagamento che si corregge, null = uno nuovo), il, importo, nota, metodo, errore, salvo }
+  selIl: "", selMetodo: "", occupato: false, msg: null,           // selIl: la data scelta nella barra «pagate il»; si svuota dopo ogni salvataggio (D-265)
 };
 
 /* ------------------------------------------------------------------ server */
@@ -111,7 +116,7 @@ function carica(forza) {
     const f = JSON.stringify(j);
     if (R.dati && f === R.firma) { uguale = true; R.quando = Date.now(); return; }
     R.firma = f;
-    const pag = new Map((j.pagate || []).map(p => [String(p.s), p]));
+    const pag = new Map((j.pagate || []).map(p => [String(p.s), p]));          // s -> { s, il (se pagata per intero), vers: [pagamenti] }
     const ff = (j.fatture || []).map(x => prepara(x, pag.get(String(x.s)) || null, j.oggi));
     R.dati = { fatture: ff, per: new Map(ff.map(x => [x.s, x])), pag_ok: j.pag_ok !== false,
       puo: !!j.puo_segnare, oggi: j.oggi || M.isoD(new Date()) };
@@ -128,9 +133,21 @@ function prepara(x, pag, oggi) {
   impostaPag(x, pag, oggi);
   return x;
 }
+/* D-265: `pag` e' il pagamento PER INTERO (come prima, con la data dell'ultimo pagamento); `vers` sono tutti i pagamenti, `pagato` la loro somma, `residuo` quello che manca.
+   «Scaduta» = non pagata per intero e con la scadenza passata (anche se in parte). */
+const r2 = v => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
 function impostaPag(x, pag, oggi) {
+  const vers = pag && Array.isArray(pag.vers) ? pag.vers : (pag && pag.il ? [{ id: null, il: pag.il, importo: null, nota: pag.nota || null, metodo: pag.metodo || null, chi: pag.chi || null }] : []);
+  x.vers = vers;
+  const netto = x.nes != null ? Math.abs(x.nes) : null;
+  /* un pagamento senza importo noto (risposta di un server di prima) vale l'intero importo */
+  x.pagato = r2(vers.reduce((t, v) => t + (v.importo == null ? (netto || 0) : v.importo), 0));
+  x.residuo = netto == null ? null : Math.max(0, r2(netto - x.pagato));
+  x.inParte = vers.length > 0 && x.residuo != null && x.residuo > 0.005 && !(pag && pag.il);
   x.pag = pag && pag.il ? pag : null;
   x.scaduta = !x.pag && !x.nc && !!x.sc && x.sc < (oggi || (S.srv.dati && S.srv.dati.oggi) || "");
+  /* il «da pagare» di una fattura e' quello che manca, col segno del credito (come `nes`); si ricalcola a ogni cambio dei pagamenti, non solo al caricamento */
+  x.res = x.pag ? 0 : (x.nc ? -1 : 1) * (x.residuo != null ? x.residuo : Math.abs(x.ne || 0));
 }
 
 /* Le righe del payload per fattura: ogni riga con la sua descrizione e il percorso macro › categoria ›
@@ -180,6 +197,7 @@ function filtrate(ivX) {
     if (S.stato === "da" && x.pag) continue;
     if (S.stato === "pagate" && !x.pag) continue;
     if (S.stato === "scadute" && !x.scaduta) continue;
+    if (S.stato === "parte" && !x.inParte) continue;
     if (S.tipo === "fatture" && x.nc) continue;
     if (S.tipo === "nc" && !x.nc) continue;
     if (S.tipo && S.tipo !== "fatture" && S.tipo !== "nc" && x.t !== S.tipo) continue;
@@ -269,7 +287,7 @@ function dipingiFiltri() {
     lab("Il periodo vale sulla", "<select id='ft-vale-su' title='Il periodo scelto in alto conta sulla data della fattura o sulla sua scadenza: con la scadenza si vedono anche le fatture da pagare nei giorni a venire'>"
       + opt("d", "Data fattura", S.campoData) + opt("sc", "Scadenza (anche future)", S.campoData) + "</select>")
     + lab("Stato", "<select id='ft-stato'>" + opt("tutte", "Tutte", S.stato) + opt("da", "Da pagare", S.stato)
-      + opt("pagate", "Pagate", S.stato) + opt("scadute", "Scadute e non pagate", S.stato) + "</select>")
+      + opt("pagate", "Pagate", S.stato) + opt("parte", "Pagate in parte", S.stato) + opt("scadute", "Scadute e non pagate", S.stato) + "</select>")
     + lab("Tipo di documento", "<select id='ft-tipo'>" + opt("", "Tutti", S.tipo) + opt("fatture", "Solo fatture (senza note di credito)", S.tipo)
       + opt("nc", "Solo note di credito", S.tipo) + tipi.map(t => opt(t, t + " · " + tipoTxt(t), S.tipo)).join("") + "</select>")
     + lab("Netto da (€)", "<input type='text' inputmode='decimal' id='ft-min' placeholder='min' value='" + esc(S.min) + "'>")
@@ -359,9 +377,10 @@ function dipingiKpi(ff) {
   let base; try { base = filtrate(); } finally { S.stato = st; }
   const pagate = base.filter(x => x.pag), scadute = base.filter(x => x.scaduta);
   box.innerHTML = k("tutte", "Ricevute", ff.length, somma(ff, "nes"), extraPf)
-    + k("da", "Da pagare", base.filter(x => !x.pag).length, somma(base.filter(x => !x.pag), "nes"))
-    + k("pagate", "Pagate", pagate.length, somma(pagate, "nes"), "", "up")
-    + k("scadute", "Scadute e non pagate", scadute.length, somma(scadute, "nes"), "", scadute.length ? "dn" : "")
+    + k("da", "Da pagare", base.filter(x => !x.pag).length, somma(base.filter(x => !x.pag), "res"), base.some(x => x.inParte) ? "<span class='ft-tr ft-pf' title='Il «da pagare» conta il residuo: quanto manca alle fatture pagate in parte'>"
+      + base.filter(x => x.inParte).length + " in parte</span>" : "")
+    + k("pagate", "Pagate", pagate.length, somma(pagate, "nes") + somma(base.filter(x => x.inParte), "pagato"), base.some(x => x.inParte) ? "<span class='ft-tr ft-pf' title='Comprende quanto già pagato sulle fatture pagate in parte'>+ acconti</span>" : "", "up")
+    + k("scadute", "Scadute e non pagate", scadute.length, somma(scadute, "res"), "", scadute.length ? "dn" : "")
     + riquadroVariazione(ff, iv);
   /* le intestazioni della tabella ripartono sotto questa striscia */
   document.documentElement.style.setProperty("--ft-kpi-h", box.offsetHeight ? box.offsetHeight + "px" : "0px");
@@ -379,7 +398,7 @@ function dipingiAzioni(ff) {
   if (R.puo && R.pag_ok && sel.length) {
     h += "<div class='card ft-selbar'><b>" + M.num(sel.length) + (sel.length === 1 ? " selezionata" : " selezionate") + "</b>"
       + "<span class='ft-sub'>netto " + M.eur(somma(sel, "nes"), 2) + "</span>"
-      + "<label class='ft-inl'>pagate il <input type='date' id='ft-sel-il' max='" + esc(R.oggi) + "' value='" + esc(S.selIl || R.oggi) + "'></label>"
+      + "<label class='ft-inl'>pagate il <input type='date' id='ft-sel-il' max='" + esc(R.oggi) + "' value='" + esc(S.selIl || R.oggi) + "' title='Vale per questo gruppo di fatture: dopo il salvataggio si svuota'></label>"
       + "<label class='ft-inl'>metodo " + selMetodo("id='ft-sel-metodo'", S.selMetodo, "non indicato") + "</label>"
       + "<button type='button' class='btn' data-ft='sel-pagate'" + (S.occupato ? " disabled" : "") + ">✓ Segna pagate</button>"
       + "<button type='button' class='btn' data-ft='sel-da'" + (S.occupato ? " disabled" : "") + ">Segna da pagare</button>"
@@ -388,28 +407,45 @@ function dipingiAzioni(ff) {
   box.innerHTML = h;
 }
 
+/* LA CELLA DELLO STATO (D-265). Fuori dalla modifica: la pillola (da pagare / in parte / pagata) e, se ci sono pagamenti, l'elenco con data e importo. Dentro la modifica
+   si lavora su UN pagamento: nuovo («+ Aggiungi un pagamento»), corretto o tolto. La data proposta per un nuovo pagamento e' OGGI, mai l'ultima scelta (D-265). */
+const eurp = v => M.eur(v, 2);
+function righePagamenti(x, R, puo) {
+  if (!x.vers.length) return "";
+  const nc = x.nc;
+  return "<ul class='ft-pv'>" + x.vers.map(v => "<li><span class='ft-pv-d'>" + dIT(v.il) + "</span> <b>" + (v.importo == null ? "" : eurp(v.importo)) + "</b>"
+    + (v.metodo ? " <span class='sm'>" + esc(metodoTxt(v.metodo)) + "</span>" : "") + (v.nota ? " <span class='sm'>" + esc(v.nota) + "</span>" : "")
+    + (puo ? " <button type='button' class='ft-pv-m' data-ft-pv='" + esc(x.s) + "' data-pv='" + (v.id == null ? "" : v.id) + "' title='Correggi o togli questo " + (nc ? "importo compensato" : "pagamento") + "'>✎</button>" : "") + "</li>").join("")
+    + "</ul>";
+}
 function cellaStato(x, R) {
   const [daLab, siLab] = x.nc ? ["Da compensare", "Compensata"] : ["Da pagare", "Pagata"];
   const E = S.edit && S.edit.s === x.s ? S.edit : null;
+  const puo = R.puo && R.pag_ok;
   if (E) {
+    const nuovo = E.id == null || E.id === "";
+    const resto = x.residuo;
     return "<div class='ft-ed'>"
-      + "<label class='ft-inl'>" + siLab.toLowerCase() + " il <input type='date' data-fe='il' max='" + esc(R.oggi) + "' value='" + esc(E.il) + "'></label>"
+      + (x.vers.length ? "<div class='sm'>" + (x.inParte ? "Pagate in parte: " : "Già " + (x.nc ? "compensati " : "pagati ")) + "<b>" + eurp(x.pagato) + "</b> di " + eurp(Math.abs(x.nes || 0)) + (resto > 0.005 ? " · restano <b>" + eurp(resto) + "</b>" : "") + "</div>" : "")
+      + "<label class='ft-inl'>" + (nuovo ? "pagamento" : "pagamento") + " del <input type='date' data-fe='il' max='" + esc(R.oggi) + "' value='" + esc(E.il) + "'></label>"
+      + "<label class='ft-inl'>importo € <input type='text' inputmode='decimal' data-fe='importo' size='10' placeholder='" + (resto > 0.005 ? "tutto: " + String(resto).replace(".", ",") : "importo") + "' value='" + esc(E.importo) + "'></label>"
       + "<label class='ft-inl'>metodo " + selMetodo("data-fe='metodo'", E.metodo, "non indicato") + "</label>"
       + "<input type='text' data-fe='nota' maxlength='300' placeholder='nota (bonifico, assegno…)' value='" + esc(E.nota) + "'>"
-      + "<span class='ft-ed-b'><button type='button' class='btn pv-mini' data-ft='ed-salva'" + (E.salvo ? " disabled" : "") + ">Salva</button>"
-      + (x.pag ? "<button type='button' class='btn pv-mini' data-ft='ed-togli'" + (E.salvo ? " disabled" : "") + ">" + esc(daLab) + "</button>" : "")
+      + "<span class='ft-ed-b'><button type='button' class='btn pv-mini' data-ft='ed-salva'" + (E.salvo ? " disabled" : "") + ">" + (nuovo ? "Registra il pagamento" : "Salva") + "</button>"
+      + (!nuovo ? "<button type='button' class='btn pv-mini' data-ft='ed-togli-pv'" + (E.salvo ? " disabled" : "") + ">Togli questo pagamento</button>" : "")
+      + (x.vers.length > 1 || (x.vers.length && nuovo) ? "<button type='button' class='btn pv-mini' data-ft='ed-togli'" + (E.salvo ? " disabled" : "") + ">" + esc(daLab) + " (toglie tutti)</button>" : "")
       + "<button type='button' class='btn pv-mini' data-ft='ed-annulla'>Annulla</button></span>"
       + (E.errore ? "<div class='ft-err'>" + esc(E.errore) + "</div>" : "") + "</div>";
   }
-  const puo = R.puo && R.pag_ok;
-  const titolo = "";
   const pill = x.pag
-    ? "<span class='pill g' title='" + esc(titolo) + "'>✓ " + siLab + " il " + dIT(x.pag.il) + "</span>"
+    ? "<span class='pill g'>✓ " + siLab + " il " + dIT(x.pag.il) + "</span>"
+    : x.inParte ? "<span class='pill m' title='Mancano " + esc(eurp(x.residuo)) + "'>◐ " + siLab + " in parte · " + eurp(x.pagato) + " su " + eurp(Math.abs(x.nes || 0)) + "</span>"
     : x.scaduta ? "<span class='pill a'>Scaduta · " + daLab.toLowerCase() + "</span>"
     : "<span class='pill m'>" + daLab + "</span>";
-  return (puo ? "<button type='button' class='ft-st' data-ft-ed='" + esc(x.s) + "' title='Cambia lo stato'>" + pill + "</button>" : pill)
-    + (x.pag && x.pag.metodo ? "<div class='sm'><b>" + esc(metodoTxt(x.pag.metodo)) + "</b></div>" : "")
-    + (x.pag && x.pag.nota ? "<div class='sm'>" + esc(x.pag.nota) + "</div>" : "");
+  const scadParte = x.inParte && x.scaduta ? "<div class='sm'><span class='pill a'>Scaduta · mancano " + eurp(x.residuo) + "</span></div>" : x.inParte ? "<div class='sm'>mancano <b>" + eurp(x.residuo) + "</b></div>" : "";
+  return (puo ? "<button type='button' class='ft-st' data-ft-ed='" + esc(x.s) + "' title='" + (x.vers.length ? "Aggiungi un pagamento o correggi lo stato" : "Segna come pagata, o registra un pagamento parziale") + "'>" + pill + "</button>" : pill)
+    + scadParte + righePagamenti(x, R, puo)
+    + (puo && x.vers.length && !x.pag ? "<div class='sm'><button type='button' class='ft-pv-m' data-ft-ed='" + esc(x.s) + "' title='Registra un altro pagamento'>+ un altro pagamento</button></div>" : "");
 }
 
 function intestazione(k, lab) {
@@ -524,7 +560,7 @@ function salva(voci, dopo) {
   let fatte = 0;
   /* a blocchi, in fila: ogni blocco e' una transazione; se uno fallisce, i precedenti restano */
   return blocchi.reduce((pr, b) => pr.then(() => api("POST", { pagate: b }).then(j => {
-    for (const p of j.scritte || []) { const x = R.per.get(p.s); if (x) impostaPag(x, p.il ? p : null, R.oggi); }
+    for (const p of j.scritte || []) { const x = R.per.get(p.s); if (x) impostaPag(x, p.il || (p.vers && p.vers.length) ? p : null, R.oggi); }
     fatte += b.length;
   })), Promise.resolve()).then(() => fatte, e => { e.fatte = fatte; throw e; }).then(dopo);
 }
@@ -535,22 +571,40 @@ function salvaSel(il, metodo) {
   if (il && !(il <= R.oggi)) { S.msg = { ok: false, testo: "La data del pagamento non può essere dopo oggi." }; dipingiResto(); return; }
   if (ids.length > 20 && !confirm((il ? "Segnare pagate " : "Segnare da pagare ") + ids.length + " fatture?")) return;
   S.occupato = true; S.msg = null; dipingiResto();
-  /* «pagate il» su una gia' pagata la sposta a quella data e ne tiene la nota */
+  /* «pagate il» salda il RESIDUO di ogni fattura a quella data (una gia' pagata per intero con un pagamento solo viene spostata, come prima) */
   const voci = ids.map(s => il ? { sdi: s, il, nota: (R.per.get(s).pag && R.per.get(s).pag.nota) || null, metodo: metodo || null } : { sdi: s, il: null });
   salva(voci, n => {
     S.msg = { ok: true, testo: n + (n === 1 ? " fattura segnata " : " fatture segnate ") + (il ? "pagate il " + dIT(il) + (metodo ? " (" + metodoTxt(metodo).toLowerCase() + ")" : "") : "da pagare") + "." };
     S.sel.clear();
+    S.selIl = ""; S.selMetodo = "";                                      // D-265: la data (e il metodo) scelti valgono per QUEL gruppo, poi si svuotano
   }).catch(e => {
     S.msg = { ok: false, testo: "Non salvato: " + (e.message || e) + (e.fatte ? " (le prime " + e.fatte + " sì)" : "") };
   }).then(() => { S.occupato = false; dipingiResto(); });
 }
-function salvaEdit(togli) {
+const importoDa = t => { const v = String(t == null ? "" : t).trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return v === "" ? null : Number(v); };
+/* un pagamento: nuovo (azione «versamento»), corretto («versamento-modifica») o tolto («versamento-togli»); «togli» senza id = tutti i pagamenti (torna da pagare) */
+function salvaEdit(togli, soloQuesto) {
   const E = S.edit, R = S.srv.dati;
   if (!E || E.salvo) return;
+  const x = R.per.get(E.s);
+  const nuovo = E.id == null || E.id === "";
   if (!togli && !(E.il && E.il <= R.oggi)) { E.errore = "Scegli una data, al più oggi."; dipingiResto(); return; }
+  let corpo;
+  if (togli && soloQuesto) corpo = { azione: "versamento-togli", sdi: E.s, id: E.id === "" ? null : E.id };
+  else if (togli) corpo = { pagate: [{ sdi: E.s, il: null }] };
+  else {
+    const imp = importoDa(E.importo);
+    if (E.importo.trim() !== "" && !(imp > 0)) { E.errore = "L'importo deve essere un numero maggiore di zero (o vuoto per il saldo)."; dipingiResto(); return; }
+    if (!nuovo && imp == null) { E.errore = "Scrivi quanto è stato pagato."; dipingiResto(); return; }
+    if (imp != null && x.residuo != null && nuovo && imp > x.residuo + 0.005) { E.errore = "Il pagamento supera il residuo: restano " + M.eur(x.residuo, 2) + "."; dipingiResto(); return; }
+    corpo = { azione: nuovo ? "versamento" : "versamento-modifica", sdi: E.s, id: nuovo ? undefined : E.id, il: E.il, importo: imp == null ? undefined : imp, nota: E.nota.trim() || null, metodo: E.metodo || null };
+  }
   E.salvo = true; E.errore = null; dipingiResto();
-  salva([togli ? { sdi: E.s, il: null } : { sdi: E.s, il: E.il, nota: E.nota.trim() || null, metodo: E.metodo || null }], () => { S.edit = null; })
-    .catch(e => { if (S.edit) { S.edit.salvo = false; S.edit.errore = "Non salvato: " + (e.message || e); } })
+  const R2 = S.srv.dati;
+  api("POST", corpo).then(j => {
+    for (const p of j.scritte || []) { const f = R2.per.get(p.s); if (f) impostaPag(f, p.il || (p.vers && p.vers.length) ? p : null, R2.oggi); }
+    S.edit = null;
+  }).catch(e => { if (S.edit) { S.edit.salvo = false; S.edit.errore = "Non salvato: " + (e.message || e); } })
     .then(dipingiResto);
 }
 
@@ -590,7 +644,7 @@ function aggancia(root) {
     if (t.id === "ft-forn") { S.forn = t.value; return cambiato(false); }
     if (t.id === "ft-min") { S.min = t.value; return cambiato(false); }
     if (t.id === "ft-max") { S.max = t.value; return cambiato(false); }
-    if (t.dataset.fe && S.edit) { S.edit[t.dataset.fe] = t.value; return; }
+    if (t.dataset.fe && S.edit) { S.edit[t.dataset.fe === "importo" ? "importo" : t.dataset.fe] = t.value; return; }
     if (t.id === "ft-sel-il") { S.selIl = t.value; }
   });
   root.addEventListener("change", function (e) {
@@ -631,10 +685,15 @@ function aggancia(root) {
       return cambiato(true);
     }
     if (b.dataset.ftStato) { S.stato = S.stato === b.dataset.ftStato ? "tutte" : b.dataset.ftStato; return cambiato(true); }
-    if (b.dataset.ftEd) {
+    if (b.dataset.ftEd || b.dataset.ftPv) {
+      if (!b.dataset.ftEd) b.dataset.ftEd = b.dataset.ftPv;
       const x = S.srv.dati && S.srv.dati.per.get(b.dataset.ftEd);
       if (!x) return;
-      S.edit = { s: x.s, il: x.pag ? x.pag.il : S.srv.dati.oggi, nota: x.pag && x.pag.nota || "", metodo: x.pag && x.pag.metodo || "", errore: null, salvo: false };
+      /* un pagamento esistente (✎): si corregge; altrimenti ne nasce uno NUOVO, con la data di OGGI (mai l'ultima data scelta) e l'importo vuoto = saldo */
+      const pv = b.dataset.pv !== undefined ? x.vers.find(v => String(v.id == null ? "" : v.id) === b.dataset.pv) : null;
+      S.edit = pv
+        ? { s: x.s, id: pv.id == null ? "" : pv.id, il: pv.il, importo: pv.importo == null ? "" : String(pv.importo).replace(".", ","), nota: pv.nota || "", metodo: pv.metodo || "", errore: null, salvo: false }
+        : { s: x.s, id: null, il: S.srv.dati.oggi, importo: "", nota: "", metodo: "", errore: null, salvo: false };
       dipingiResto();
       const i = document.querySelector("#ft-lista [data-fe='il']"); if (i) i.focus();
       return;
@@ -649,6 +708,7 @@ function aggancia(root) {
     if (a === "sel-da") return salvaSel(null);
     if (a === "ed-salva") return salvaEdit(false);
     if (a === "ed-togli") return salvaEdit(true);
+    if (a === "ed-togli-pv") return salvaEdit(true, true);
     if (a === "ed-annulla") { S.edit = null; return dipingiResto(); }
     if (a === "csv") return csv(filtrate());
   });
