@@ -40,6 +40,7 @@ const ROTTE = {
   fatture:         () => require("./_rotte/fatture.js"),
   foodcost:        () => require("./_rotte/foodcost.js"),
   costi_extra:     () => require("./_rotte/costi_extra.js"),
+  budget_spesa:    () => require("./_rotte/budget_spesa.js"),
   fornitori:       () => require("./_rotte/fornitori.js"),
   impatto_reale:   () => require("./_rotte/impatto_reale.js"),
   io:              () => require("./_rotte/io.js"),

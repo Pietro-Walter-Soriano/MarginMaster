@@ -1273,6 +1273,19 @@ CREATE TABLE IF NOT EXISTS servizio_spesa (
 );
 CREATE INDEX IF NOT EXISTS servizio_spesa_servizio_idx ON servizio_spesa (tenant_id, servizio_id);
 
+-- BUDGET DI SPESA (D-263, Walter 17/11): un importo AL MESE per un prodotto o per una voce dell'albero di Articoli (gruppo, sottocategoria, categoria, macro; la voce e' il
+-- percorso con « › », es. «Carne › Bovino»). Nella scheda del prodotto si confronta con la spesa del periodo (verde / giallo / rosso). Una riga = un budget. Non e' un tetto
+-- che blocca ordini: e' un segnale. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS budget_spesa (
+  tenant_id text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  livello   text          NOT NULL CHECK (livello IN ('prodotto','gruppo','sottocategoria','categoria','macro')),
+  voce      text          NOT NULL,
+  importo   numeric(14,2) NOT NULL CHECK (importo > 0),
+  chi       text,
+  quando    timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, livello, voce)
+);
+
 -- D-260 (Walter, 16/11). EXTRA della festa: spese di materia prima fuori dal menu, scritte a mano con una cifra e un'etichetta («50 cocktail in piu' rispetto al preventivo»):
 -- [{descrizione, importo}]. Si sommano al food cost della festa. Le scrive chi ha «servizio_spesa».
 ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '[]'::jsonb;
@@ -1335,7 +1348,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('budget_spesa', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);

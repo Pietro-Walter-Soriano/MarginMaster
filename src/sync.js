@@ -35,7 +35,7 @@ const CAMPI = [
   ["nomi", "NOMI_DB", "lista"], ["emoji", "EMOJI_DB", "lista"], ["create", "CREATE_DB", "lista"], ["eliminate", "ELIMINATE_DB", "lista"],
   ["cestino", "CESTINO_DB", "lista"], ["unita_man", "UNITA_MAN_DB", "lista"], ["peso_man", "PESO_MAN_DB", "lista"], ["scarti", "SCARTO_DB", "lista"],
   ["classi_man", "CLASSI_MAN_DB", "lista"], ["fatt_escluse", "FATT_ESCLUSE_DB", "lista"], ["riga_escluse", "RIGA_ESCLUSE_DB", "lista"],
-  ["bench_scelti", "BENCH_SCELTI_DB", "lista"], ["sottoprodotti", "SOTTOPRODOTTI_DB", "lista"], ["costi_extra", "COSTI_EXTRA_DB", "lista"],
+  ["bench_scelti", "BENCH_SCELTI_DB", "lista"], ["sottoprodotti", "SOTTOPRODOTTI_DB", "lista"], ["costi_extra", "COSTI_EXTRA_DB", "lista"], ["budget_spesa", "BUDGET_SPESA_DB", "lista"],
 ];
 const stabile = x => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Array.isArray(v)
   ? Object.keys(v).sort().reduce((o, c) => { o[c] = v[c]; return o; }, {}) : v));

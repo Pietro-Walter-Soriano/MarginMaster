@@ -217,6 +217,9 @@ fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
       /* i costi fuori fattura (D-242): fitto, assicurazioni, commissioni POS... letti da app.js `costiExtraIn` e dalla pagina «Costi fuori fattura» */
       if (pb && Array.isArray(pb.costi_extra)) window.COSTI_EXTRA_DB = pb.costi_extra;
       if (pb && typeof pb.costi_extra_ok === "boolean") window.COSTI_EXTRA_OK = pb.costi_extra_ok;
+      /* i budget di spesa (D-263): importo al mese di un prodotto o di una voce dell'albero, letti da views3.js (scheda articolo); `budget_spesa_ok` false = tabella non ancora creata */
+      if (pb && Array.isArray(pb.budget_spesa)) window.BUDGET_SPESA_DB = pb.budget_spesa;
+      if (pb && typeof pb.budget_spesa_ok === "boolean") window.BUDGET_SPESA_OK = pb.budget_spesa_ok;
       /* prodotti spostati a mano in un'altra categoria (D-144), letti da app.js `applicaClassi` */
       if (pb && Array.isArray(pb.classi_man)) window.CLASSI_MAN_DB = pb.classi_man;
       if (pb && typeof pb.classi_man_ok === "boolean") window.CLASSI_MAN_OK = pb.classi_man_ok;

@@ -555,7 +555,7 @@ const NOMI_ENT = {
   fattura_esclusa: "Fattura esclusa dai prezzi",
   riga_esclusa: "Riga di fattura esclusa dai prezzi",
   benchmark_scelto: "Prodotto scelto come benchmark",
-  zmenu_scelta: "Dato ZMenu: serve o no", costo_extra: "Costo fuori fattura", nota_articolo: "Nota su un articolo (segnalato)", nota_articolo_commento: "Commento a una nota di articolo", ordine_servizio: "Ordine di servizio (festa)", servizio_spesa: "Lista della spesa di una festa", foodcost_gruppo: "Gruppo del food cost", reparto: "Centro di costo", reparto_regola: "Divisione di una categoria tra i centri",
+  zmenu_scelta: "Dato ZMenu: serve o no", costo_extra: "Costo fuori fattura", budget_spesa: "Budget di spesa", nota_articolo: "Nota su un articolo (segnalato)", nota_articolo_commento: "Commento a una nota di articolo", ordine_servizio: "Ordine di servizio (festa)", servizio_spesa: "Lista della spesa di una festa", foodcost_gruppo: "Gruppo del food cost", reparto: "Centro di costo", reparto_regola: "Divisione di una categoria tra i centri",
   reparto_articolo: "Divisione di un prodotto tra i centri", reparto_budget: "Budget di un centro",
   reparto_accesso: "Centri di costo di una persona", lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
 };

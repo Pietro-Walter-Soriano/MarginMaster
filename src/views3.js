@@ -2206,6 +2206,100 @@ function notaBottone(x) {
     + (n ? "🚩 Segnalato" + (n.commenti.length ? " (" + n.commenti.length + ")" : "") : "🚩 Segnala") + "</button>"
     + (n ? "<button type='button' class='sa-btn' data-na-apri>↗ Note</button>" : "") + "<span class='p sm' data-na-msg></span>";
 }
+/* ================================ BUDGET DI SPESA nella scheda del prodotto (D-263, Walter 17/11) ================================
+   «In scheda prodotto dare possibilita' di aggiungere budget di spesa, confronto live fra spesa effettuata e budget disponibile, con colori rosso/verde/giallo man mano che
+   ci avviciniamo al budget. Possibilita' di mettere budget per ogni sotto-categoria (es. di carne spendere 10k€/mese).»
+   Il budget e' un importo AL MESE per il prodotto o per una voce dell'albero (gruppo, sottocategoria, categoria, macro). La barra confronta la spesa DEL PERIODO scelto in alto
+   (la stessa che Articoli mostra sulle tessere, `merceoAgg`) con il budget proporzionato ai giorni del periodo. Si vede con i dati contabili, si scrive con «prezzi_base».
+   «Live»: salvando, il confronto si ridisegna subito e cambiando il periodo in alto si ricalcola da solo (la scheda resta aperta, D-134). Le regole sono in src/budget_spesa.js. */
+const BDG = window.MEDUZA_BUDGET_SPESA;
+const bdgLista = () => (Array.isArray(window.BUDGET_SPESA_DB) ? window.BUDGET_SPESA_DB : []);
+const bdgOk = () => !!BDG && window.BUDGET_SPESA_OK !== false;
+const bdgDi = (liv, voce) => bdgLista().find(b => b.livello === liv && b.voce === BDG.chiaveVoce(liv, voce)) || null;
+/* la spesa di ogni voce dell'albero nel periodo: una passata sulle categorie di `merceoAgg` (gia' in cache), sommando verso l'alto */
+function bdgSpese(R) {
+  const sp = { macro: new Map(), categoria: new Map(), sottocategoria: new Map(), gruppo: new Map(), prodotto: new Map() };
+  const somma = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+  for (const c of M.merceoAgg(R)) {
+    if (c.k === "Non classificato" && !c.subs.length) continue;
+    somma(sp.macro, c.macro, c.tot); somma(sp.categoria, c.k, c.tot);
+    for (const sb of c.subs) {
+      if (sb.k !== "—") somma(sp.sottocategoria, c.k + BDG.SEP + sb.k, sb.tot);
+      for (const g of sb.grps) {
+        if (sb.k !== "—" && g.k != null) somma(sp.gruppo, c.k + BDG.SEP + sb.k + BDG.SEP + g.k, g.tot);
+        for (const rf of g.refs) somma(sp.prodotto, String(rf.k).toUpperCase(), rf.tot);
+      }
+    }
+  }
+  return sp;
+}
+/* una barra: etichetta, spesa / disponibile, percentuale, colore. `voce` e' null per un livello senza budget (resta l'invito a scriverlo) */
+function bdgRigaHtml(liv, voce, nome, spesa, R) {
+  const b = bdgDi(liv, voce), id = "bs-" + liv;
+  const c = b ? BDG.confronto(spesa, b.importo, R.gg) : null;
+  const colore = c && c.stato ? c.stato : "nd";
+  const barra = c && c.stato ? "<div class='bs-bar'><i class='bs-" + c.stato + "' style='width:" + Math.min(100, Math.max(2, c.quota * 100)).toFixed(1) + "%'></i>"
+    + "<b class='bs-sg' style='left:" + (BDG.SOGLIA_GIALLO * 100) + "%' title='Dal " + Math.round(BDG.SOGLIA_GIALLO * 100) + "% si diventa gialli'></b></div>" : "";
+  const dettaglio = !b ? "<span class='fl'>nessun budget</span>"
+    : !c.stato ? "<span class='fl'>" + esc(c.motivo) + "</span>"
+    : "<b>" + esc(eur(c.spesa, 0)) + "</b> di " + esc(eur(c.disp, 0)) + " <span class='bs-pct bs-t-" + c.stato + "'>" + num(c.pct, 0) + "%</span> · "
+      + (c.resta >= 0 ? "restano <b>" + esc(eur(c.resta, 0)) + "</b>" : "sforato di <b>" + esc(eur(-c.resta, 0)) + "</b>");
+  return "<div class='bs-r bs-st-" + colore + "'><div class='bs-h'><span class='bs-n'>" + esc(BDG.NOME_LIVELLO[liv]) + " <b>" + esc(nome) + "</b></span>"
+    + "<span class='bs-d'>" + dettaglio + "</span></div>" + barra
+    + (b && c.stato ? "<div class='p sm bs-sub'>Budget " + esc(eur(b.importo, 0)) + " al mese · nel periodo (" + num(R.gg, 0) + " giorni) " + esc(eur(c.disp, 0)) + " · <span class='bs-t-" + c.stato + "'>" + esc(BDG.NOME_STATO[c.stato]) + "</span></div>" : "")
+    + (PUO_BASE ? "<div class='bs-e'><label class='fl' for='" + id + "-i'>Budget al mese (€)</label><input type='text' inputmode='decimal' id='" + id + "-i' data-bs-i='" + liv + "' value='" + escA(b ? String(b.importo).replace(".", ",") : "") + "' placeholder='es. 10000' maxlength='12'>"
+      + "<button type='button' class='sa-btn' data-bs-ok='" + liv + "'>Salva</button>" + (b ? "<button type='button' class='sa-btn' data-bs-no='" + liv + "' title='Toglie il budget di questa voce'>Togli</button>" : "")
+      + "<span class='p sm' data-bs-st='" + liv + "'></span></div>" : "")
+    + "</div>";
+}
+/* il blocco completo: una barra per il prodotto e per ogni livello sopra di lui (gruppo, sottocategoria, categoria, macro) che ha un budget; i livelli senza budget
+   restano piegati sotto «Altri livelli», cosi' un budget di «Carne» si imposta da qualunque prodotto di carne senza riempire la scheda */
+function bdgBlocco(x) {
+  if (!bdgOk() || !M.VEDE_TOT) return "";
+  const R = M.range(0), sp = bdgSpese(R), perc = BDG.percorsi(x);
+  const nomeDi = { macro: x.nMacro || x.macro, categoria: x.nCat || x.cat, sottocategoria: x.nSub || x.sub, gruppo: x.nGrp || x.grp };
+  const righe = [["prodotto", String(x.nome).toUpperCase(), x.nome, sp.prodotto.get(String(x.nome).toUpperCase()) || 0]];
+  for (const liv of ["gruppo", "sottocategoria", "categoria", "macro"]) if (perc[liv]) righe.push([liv, perc[liv], nomeDi[liv], sp[liv].get(perc[liv]) || 0]);
+  const con = righe.filter(r => bdgDi(r[0], r[1])), senza = righe.filter(r => !bdgDi(r[0], r[1]));
+  const tutte = r => bdgRigaHtml(r[0], r[1], r[2], r[3], R);
+  const stato = con.reduce((p, r) => { const c = BDG.confronto(r[3], bdgDi(r[0], r[1]).importo, R.gg).stato; return c === "rosso" || p === "rosso" ? "rosso" : c === "giallo" || p === "giallo" ? "giallo" : c || p; }, null);
+  return "<div class='bs' data-bs" + (stato ? " data-bs-stato='" + stato + "'" : "") + "><div class='bs-t'>Budget di spesa" + (stato ? " <span class='pill bs-pill-" + stato + "'>" + esc(BDG.NOME_STATO[stato]) + "</span>" : "") + "</div>"
+    + (con.length ? con.map(tutte).join("") : "<div class='p sm fl'>Nessun budget su questo prodotto né sulle sue voci" + (PUO_BASE ? ": scrivine uno qui sotto" : "") + ".</div>")
+    + (senza.length && PUO_BASE ? "<details class='bs-altri'" + (con.length ? "" : " open") + "><summary>" + (con.length ? "Altri livelli (" + senza.length + ")" : "Imposta un budget") + "</summary>" + senza.map(tutte).join("") + "</details>" : "")
+    + "</div>";
+}
+function agganciaBudget(K, x, aperta) {
+  const box = K.inner.querySelector("[data-bs]");
+  if (!box || !PUO_BASE) return;
+  const R = M.range(0), perc = BDG.percorsi(x);
+  const voceDi = liv => liv === "prodotto" ? String(x.nome).toUpperCase() : perc[liv];
+  const scrivi = (liv, importo) => {
+    const st = box.querySelector("[data-bs-st='" + liv + "']");
+    box.querySelectorAll("button,input").forEach(e => { e.disabled = true; });
+    if (st) st.textContent = "salvo…";
+    fetch("/api/budget_spesa", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ azione: "budget", livello: liv, voce: voceDi(liv), importo }) })
+      .then(r => { if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); } return r.json().then(j => ({ ok: r.ok && j && j.ok, j })); })
+      .then(e => {
+        if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
+        window.BUDGET_SPESA_DB = e.j.budget || [];
+        aperta.msg = importo == null ? "✓ budget tolto" : "✓ budget salvato"; aperta.msgSel = "[data-bs-msg]";
+        window.MEDUZA_RENDER_TIENI();
+      })
+      .catch(err => { box.querySelectorAll("button,input").forEach(e => { e.disabled = false; }); if (st) st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore"); });
+  };
+  const leggi = liv => { const i = box.querySelector("[data-bs-i='" + liv + "']"); const t = String(i ? i.value : "").trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return t === "" ? NaN : Number(t); };
+  box.addEventListener("click", e => {
+    const ok = e.target.closest && e.target.closest("[data-bs-ok]"), no = e.target.closest && e.target.closest("[data-bs-no]");
+    if (ok) {
+      const liv = ok.dataset.bsOk, v = leggi(liv), st = box.querySelector("[data-bs-st='" + liv + "']");
+      if (!(v > 0)) { if (st) st.textContent = "⚠ scrivi un importo maggiore di zero (o premi Togli)"; return; }
+      scrivi(liv, v);
+    } else if (no) scrivi(no.dataset.bsNo, null);
+  });
+  box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset && e.target.dataset.bsI) { e.preventDefault(); const b = box.querySelector("[data-bs-ok='" + e.target.dataset.bsI + "']"); if (b) b.click(); } });
+}
+
 function schedaArticolo(x, K, fermo) {
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const RP = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? window.MEDUZA_REPARTI : null;
@@ -2502,6 +2596,7 @@ function schedaArticolo(x, K, fermo) {
     + (RP ? RP.pannelloHtml() : "")
     + pxHtml
     + bnHtml                                                  // D-262: il benchmark sta in alto, sopra il grafico
+    + bdgBlocco(x)                                             // D-263: il budget di spesa e il confronto con la spesa
     + scartiHtml
     + sottoHtml
     + "<div class='sa-ch'>"
@@ -2760,6 +2855,7 @@ function schedaArticolo(x, K, fermo) {
     K.res.scrollTop = 0;
     K.inner.classList.remove("sa-anim"); void K.inner.offsetWidth; K.inner.classList.add("sa-anim");
   };
+  agganciaBudget(K, x, aperta);
   const btnSc = K.inner.querySelector("[data-bn-sc]");
   if (btnSc && !btnSc.disabled) btnSc.onclick = function () {
     const host = K.inner.querySelector("[data-bsc-host]");

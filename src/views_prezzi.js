@@ -25,7 +25,9 @@ const { esc, escA, num, eur, dIT } = M;
 const eleggibile = macro => M.MACRO_BENCH.has(M.famMacro(macro));
 const prep = () => M.pvPrepara(M.range(0), M.range(1));
 
-const SOGLIA = 0.05;                                   // sotto, e' arrotondamento: «invariato»
+/* D-263 (Walter, 17/11): sotto lo 0,5% una variazione non si mostra: e' rumore, non un movimento di prezzo. Vale per il segno nella riga, il numero grosso, i punti del
+   grafico (a 0%, con il valore vero nel suggerimento) e gli elenchi «Pesano di piu'» e «Variazioni prodotti». */
+const SOGLIA = 0.5;
 const MENO = "−";
 const sg = (v, dec) => (v > SOGLIA ? "+" : v < -SOGLIA ? MENO : "") + num(Math.abs(v), dec == null ? 1 : dec) + "%";
 const freccia = v => (v > SOGLIA ? "▲" : v < -SOGLIA ? "▼" : "·");
@@ -65,7 +67,8 @@ function grafico(box, R) {
   const W = Math.max(300, box.clientWidth || 640), H = 196, ML = 48, MR = 14, MT = 12, MB = 26;
   const iw = W - ML - MR, ih = H - MT - MB;
   let lo = 0, hi = 0;
-  for (const b of B) for (const s of [b.att, b.prec]) if (s) { if (s.v < lo) lo = s.v; if (s.v > hi) hi = s.v; }
+  const vp = v => (Math.abs(v) < SOGLIA ? 0 : v);                       // D-263: sotto lo 0,5% il punto sta sullo zero (il suggerimento dice il valore vero)
+  for (const b of B) for (const s of [b.att, b.prec]) if (s) { if (vp(s.v) < lo) lo = vp(s.v); if (vp(s.v) > hi) hi = vp(s.v); }
   if (hi - lo < 2) { hi += 1; lo -= 1; }
   const pad = (hi - lo) * 0.12;
   lo -= pad; hi += pad;
@@ -89,12 +92,12 @@ function grafico(box, R) {
     B.forEach((b, k) => {
       const s = b[key];
       if (!s) { giu = false; return; }
-      d += (giu ? "L" : "M") + f1(X(k)) + "," + f1(Y(s.v)); giu = true;
+      d += (giu ? "L" : "M") + f1(X(k)) + "," + f1(Y(vp(s.v))); giu = true;
     });
     return d;
   };
   const punti = key => B.map((b, k) => b[key]
-    ? "<circle class='dot " + key + "' data-k='" + k + "' cx='" + f1(X(k)) + "' cy='" + f1(Y(b[key].v)) + "' r='4'/>" : "").join("");
+    ? "<circle class='dot " + key + "' data-k='" + k + "' cx='" + f1(X(k)) + "' cy='" + f1(Y(vp(b[key].v))) + "' r='4'/>" : "").join("");
   const nAtt = B.filter(b => b.att).length;
   box.innerHTML = "<svg class='pz-svg' viewBox='0 0 " + W + " " + H + "' width='100%' tabindex='0' role='img'"
     + " aria-label='" + escA("Prezzi nel periodo, in percentuale sul prezzo medio del periodo precedente: " + nAtt
@@ -180,12 +183,13 @@ function riempi(ph) {
   /* ogni prodotto e' un pulsante che apre la sua scheda (D-170): i dati per ritrovarlo stanno negli attributi */
   const nomeP = m => "<button type='button' class='pz-p' data-pz-prod='" + escA(m.nome) + "' data-pz-forn='" + escA(m.fornitore)
     + "' data-pz-um='" + escA(m.unita === M.UM_ND ? "" : m.unita) + "' data-pz-desc='" + escA(m.desc) + "' title='Apri la scheda del prodotto'>" + esc(m.nome) + "</button>";
-  const mov = R.mov.map(m => "<li>" + nomeP(m) + " <span class='pz-f'>" + esc([m.desc, m.fornitore, m.unita === M.UM_ND ? "" : "€/" + m.unita].filter(Boolean).join(" · ")) + "</span> "
+  const piccola = m => Math.abs(m.pct) < SOGLIA;                       // D-263
+  const mov = R.mov.filter(m => !piccola(m)).map(m => "<li>" + nomeP(m) + " <span class='pz-f'>" + esc([m.desc, m.fornitore, m.unita === M.UM_ND ? "" : "€/" + m.unita].filter(Boolean).join(" · ")) + "</span> "
     + "<span class='" + cls(m.pct) + "'>" + freccia(m.pct) + " " + sg(m.pct) + "</span> <span class='pz-f'>"
     + (m.extra > 0 ? "+" : MENO) + esc(eur(Math.abs(m.extra))) + "</span></li>").join("");
   /* VARIAZIONI PRODOTTI: chi ha fatto salire il prezzo nel periodo. Il costo in piu' e' una somma di categoria
      (mascherata senza «Totali per categoria», D-129); il prezzo prima → dopo e la % sono del singolo prodotto. */
-  const SAL_MAX = 15, sal = R.salite || [];
+  const SAL_MAX = 15, sal = (R.salite || []).filter(m => !piccola(m));
   const rigaSal = m => "<li>" + nomeP(m) + " <span class='pz-f'>" + esc([m.desc, m.fornitore].filter(Boolean).join(" · ")) + "</span> "
     + "<span class='dn'>▲ " + sg(m.pct) + "</span> <span class='pz-f'>" + esc(eur(m.p0, 2)) + " → " + esc(eur(m.p1, 2))
     + (m.unita === M.UM_ND ? "" : " €/" + esc(m.unita)).replace(/^ €\/(.*)$/, " /$1") + " · " + M.totCat("+" + esc(eur(m.extra))) + "</span></li>";

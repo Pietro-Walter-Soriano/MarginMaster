@@ -10,7 +10,7 @@
   "functions": {
     "api/gate.js": {
       "maxDuration": 20,
-      "includeFiles": "{private/**,src/fatturapa.js,src/costi_extra.js,src/ordini_servizio.js}"
+      "includeFiles": "{private/**,src/fatturapa.js,src/costi_extra.js,src/ordini_servizio.js,src/budget_spesa.js}"
     }
   },
   "rewrites": [

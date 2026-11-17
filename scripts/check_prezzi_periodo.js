@@ -62,9 +62,14 @@ html = html.replace(/var DATA = (\{.*\});\s*$/m, (_, j) => {
   compra(10, F2, "TRANCIO PROVA", 5, 19, "Gambero");
   compra(3, F1, "SOLO ATTUALE PROVA", 4, 8, "Gambero");
   compra(45, F1, "SOLO PRECEDENTE PROVA", 6, 5, "Gambero");
+  /* D-263: una categoria a parte con una variazione minima (+0,3%) e una vera (+10%): la prima non deve comparire negli elenchi, la seconda si */
+  const compraF = (g, forn, nome, qty, prezzo) => DATA.acquisti.push({ numero: "Q" + g + nome.length, data: giorno(g), idSdi: "SDI-Q" + (sdi++),
+    fornitore: forn, totale: qty * prezzo, righe: [{ prodotto: nome, descrizione: nome, categoria: "Formaggi", sottocategoria: "Stagionati", gruppo: "Grana", unita: "KG", qty, totale: qty * prezzo }] });
+  compraF(40, F1, "MINIMA PROVA", 100, 10); compraF(5, F1, "MINIMA PROVA", 100, 10.03);
+  compraF(40, F2, "VERA PROVA", 50, 10); compraF(5, F2, "VERA PROVA", 50, 11);
   DATA.acquisti.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   DATA.merceologia = Object.assign({}, DATA.merceologia || {}, { macro: Object.assign({}, (DATA.merceologia || {}).macro || {},
-    { mappa: Object.assign({}, ((DATA.merceologia || {}).macro || {}).mappa || {}, { [CAT]: "FOOD" }),
+    { mappa: Object.assign({}, ((DATA.merceologia || {}).macro || {}).mappa || {}, { [CAT]: "FOOD", Formaggi: "FOOD" }),
       ordine: ["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI", "FORNITURE GENERALI", "NON CLASSIFICATO"], non_classificato: "NON CLASSIFICATO" }) });
   return "var DATA = " + JSON.stringify(DATA) + ";\n";
 });
@@ -226,6 +231,19 @@ const scheda = D => D.getElementById("mdz-scheda-art-inner");
     }
     ok(vp.querySelectorAll("li button.pz-p").length === nomi().length && nomi().length >= 1, "riordinare non perde prodotti: restano cliccabili");
 
+    /* D-263: sotto lo 0,5% una variazione non si mostra. Categoria «Formaggi»: MINIMA PROVA +0,3% (nascosta), VERA PROVA +10% (visibile) */
+    {
+      const catF = mac.querySelector(":scope > .cat-grid > details.lv-c[data-cat='Formaggi']");
+      apriD(catF); await dopo(20);
+      const phF = catF.querySelector(":scope > .pz");
+      phF.querySelector("button.pz-apri").click(); await dopo(20);
+      const R2 = M.pvDi(M.pvPrepara(M.range(0), M.range(1)), a => a.cat === "Formaggi", true);
+      ok(R2.nConf === 2 && R2.mov.some(m => m.nome === "MINIMA PROVA" && Math.abs(m.pct) < 0.5) && R2.mov.some(m => m.nome === "VERA PROVA" && near(m.pct, 10, 1e-6)), "(dati: MINIMA PROVA +0,3%, VERA PROVA +10%)");
+      ok(/VERA PROVA/.test(tx(phF)) && !/MINIMA PROVA/.test(tx(phF)), "variazioni sotto lo 0,5%: l'articolo non compare ne' in «Pesano di piu'» ne' in «Variazioni prodotti» (VERA si', MINIMA no)");
+      ok(/\+10,0%/.test(tx(phF)), "e una variazione vera (+10%) si vede come sempre");
+      const sm = tx(phF.querySelector(".pz-svg")), dots = [...phF.querySelectorAll(".pz-svg .dot.att")];
+      ok(dots.length >= 1 && /−?0%|0%/.test(sm), "il grafico resta sullo zero dove la variazione e' minima (nessun valore sotto lo 0,5%)");
+    }
     /* matrioska: la sottocategoria ha la sua cornice dentro la categoria */
     const sub = cat.querySelector(":scope > details.lv-s");
     ok(!!sub && sub.parentElement === cat && mac.contains(cat) && cat.contains(sub), "macro ⊃ categoria ⊃ sottocategoria: tre riquadri uno dentro l'altro");

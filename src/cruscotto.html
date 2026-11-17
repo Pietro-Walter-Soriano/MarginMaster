@@ -2420,6 +2420,24 @@ details.lv-c>summary.mt-c>span.ct-s{text-align:left;white-space:normal}
 .pz{--pz-bg:var(--panel2);margin:10px 12px 6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--pz-bg)}
 details.lv-c>.pz{--pz-bg:var(--panel)}
 .pz:empty{display:none}
+/* D-263: il budget di spesa nella scheda del prodotto: barra verde / gialla / rossa */
+.bs{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);--bs-v:var(--ok);--bs-g:var(--warn);--bs-r:var(--bad)}
+.bs[data-bs-stato='giallo']{border-color:var(--bs-g)}.bs[data-bs-stato='rosso']{border-color:var(--bs-r)}
+.bs-t{font-size:12.5px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--tx2);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bs-r{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}.bs-r:first-of-type{border-top:0;padding-top:0}
+.bs-h{display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;align-items:baseline;font-size:14px}
+.bs-n{color:var(--tx2)}.bs-n b{color:var(--tx)}
+.bs-d{font-variant-numeric:tabular-nums}
+.bs-bar{position:relative;height:12px;margin:6px 0 4px;border-radius:7px;background:var(--line);overflow:hidden}
+.bs-bar i{display:block;height:100%;border-radius:7px;transition:width .25s}
+.bs-bar i.bs-verde{background:var(--bs-v)}.bs-bar i.bs-giallo{background:var(--bs-g)}.bs-bar i.bs-rosso{background:var(--bs-r)}
+.bs-sg{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--tx3);opacity:.7}
+.bs-t-verde{color:var(--bs-v);font-weight:650}.bs-t-giallo{color:var(--bs-g);font-weight:650}.bs-t-rosso{color:var(--bs-r);font-weight:650}
+.bs-pill-verde{background:color-mix(in srgb,var(--bs-v) 22%,transparent);color:var(--bs-v)}
+.bs-pill-giallo{background:color-mix(in srgb,var(--bs-g) 22%,transparent);color:var(--bs-g)}
+.bs-pill-rosso{background:color-mix(in srgb,var(--bs-r) 22%,transparent);color:var(--bs-r)}
+.bs-e{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}.bs-e input{width:130px;text-align:right}
+.bs-altri{margin-top:8px}.bs-altri>summary{cursor:pointer;color:var(--tx2);font-size:13.5px}
 /* D-261: il pulsante che apre il confronto prezzi (il grafico e le variazioni compaiono solo al clic) */
 .pz-apri{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;width:100%;margin:0;padding:0;background:none;border:0;font:inherit;text-align:left;color:inherit;cursor:pointer}
 .pz-apri::before{content:"▸";color:var(--tx3);align-self:center}

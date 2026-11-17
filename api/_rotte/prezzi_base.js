@@ -275,11 +275,20 @@ module.exports = async function prezzi_base(req, res) {
       costi_extra_ok = false;
       console.error("prezzi_base GET costo_extra:", e && e.message);
     }
+    /* I budget di spesa (D-263): righe {livello, voce, importo}. Stessa tolleranza: `budget_spesa_ok` false = la tabella non c'e' ancora (schema non applicato dal Pi). */
+    let budget_spesa = [], budget_spesa_ok = true;
+    try {
+      const r = await p.query("SELECT livello, voce, importo FROM budget_spesa WHERE tenant_id=$1 ORDER BY livello, voce", [tenant]);
+      budget_spesa = r.rows.map(x => ({ livello: x.livello, voce: x.voce, importo: Number(x.importo) }));
+    } catch (e) {
+      budget_spesa_ok = false;
+      console.error("prezzi_base GET budget_spesa:", e && e.message);
+    }
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
       peso_man, peso_man_ok, scarti, scarti_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
-      bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok, costi_extra, costi_extra_ok }));
+      bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok, costi_extra, costi_extra_ok, budget_spesa, budget_spesa_ok }));
   }
 
   /* ---- POST ---- */
