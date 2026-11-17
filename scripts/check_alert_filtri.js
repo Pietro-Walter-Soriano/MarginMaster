@@ -178,6 +178,77 @@ w.addEventListener("load", async () => {
     ok(!spunte().length && JSON.parse(w.localStorage.getItem("mm_elenco_flag"))["A NON ESISTE KG"] === undefined, "...toglierla lo elimina dalla memoria");
     elenco.querySelector("#ea-solo").checked = false; elenco.querySelector("#ea-solo").onchange();
     w.localStorage.removeItem("mm_elenco_flag");
+    /* D-264: macro a scelta multipla, ordine crescente, quote, cumulata, taglio «il N% degli acquisti», CSV */
+    {
+      const ea = elenco.querySelector("#ea-corpo"), M = w.MEDUZA;
+      const num = t => parseFloat(String(t).replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", "."));
+      const righe = () => [...ea.querySelectorAll("tbody tr")].filter(r => r.querySelector("[data-ea-flag]") && r.querySelector(".ea-sp"));
+      const spese = () => righe().map(r => num(tx(r.querySelector(".ea-sp"))));
+      const quote = () => righe().map(r => num(tx(r.querySelector(".ea-pq"))));
+      const cum = () => righe().map(r => r.querySelector(".ea-pc") ? num(tx(r.querySelector(".ea-pc"))) : null);
+      const imposta = (id, v) => { const e = elenco.querySelector("#" + id); e.value = v; (e.onchange || e.oninput).call(e); };
+      const macroBtn = m => elenco.querySelector("[data-ea-macro='" + m + "']");
+      const somma = a => a.reduce((x, y) => x + y, 0);
+      imposta("ea-q", ""); imposta("ea-taglio", ""); imposta("ea-minp", ""); imposta("ea-ord", "spesa");
+      macroBtn("").click();
+      const macros = [...elenco.querySelectorAll("button[data-ea-macro]")].map(b => b.dataset.eaMacro).filter(Boolean);
+      ok(macros.length >= 2 && /Tutte le macro/.test(tx(macroBtn(""))), "una macro per bottone (" + macros.join(", ") + ") e «Tutte le macro»");
+      ok(macros.every(m => /€/.test(tx(macroBtn(m))) && /%/.test(tx(macroBtn(m)))), "ogni macro dice la sua spesa e la sua quota sul totale");
+      const tuttiN = righe().length, sTot = somma(spese());
+      ok(spese().every((v, i, a) => i === 0 || a[i - 1] >= v), "di partenza: dal più alto al più basso (" + tuttiN + " prodotti)");
+      ok(Math.abs(somma(quote()) - 100) < 1.5 + tuttiN * 0.05, "le quote sommano 100% sul totale degli acquisti (" + somma(quote()).toFixed(1) + ")");
+      ok(cum().every((v, i, a) => v != null && (i === 0 || a[i - 1] <= v + 0.11)) && Math.abs(cum()[cum().length - 1] - 100) < 0.2, "la % cumulata cresce fino al 100% (" + cum().slice(0, 3).join(", ") + " … " + cum()[cum().length - 1] + ")");
+      imposta("ea-ord", "spesa_su");
+      ok(spese().length === tuttiN && spese().every((v, i, a) => i === 0 || a[i - 1] <= v) && !righe().some(r => r.querySelector(".ea-pc")), "ordine «dal più basso»: crescente, e senza la cumulata (non avrebbe senso)");
+      imposta("ea-ord", "spesa");
+      /* due macro insieme */
+      const due = macros.slice(0, 2);
+      due.forEach(m => macroBtn(m).click());
+      const dueSomma = somma(spese());
+      ok(righe().length === tuttiN && elenco.querySelectorAll("button[data-ea-macro].on").length === 2, "scelte due macro (" + due.join(" + ") + "): sono tutte quelle dei dati di prova, restano tutti i prodotti (" + righe().length + ")");
+      macroBtn(due[1]).click();
+      const unaN = righe().length;
+      ok(unaN > 0 && unaN < tuttiN && elenco.querySelectorAll("button[data-ea-macro].on").length === 1 && righe().every(r => tx(r.querySelector("td:nth-child(2) > div.p.sm")).indexOf(M.nomeVoce("macro", due[0]) + " ›") === 0),
+        "scelta una macro (" + due[0] + "): restano i suoi prodotti (" + unaN + " su " + tuttiN + ") e nessun altro");
+      macroBtn(due[1]).click();
+      ok(righe().every(r => due.some(m => tx(r.querySelector("td:nth-child(2) > div.p.sm")).indexOf(M.nomeVoce("macro", m) + " ›") === 0)), "…e tutti sono di quelle due macro");
+      ok(Math.abs(somma(quote()) - 100) < 1.5 + righe().length * 0.05, "la quota si ricalcola sul totale delle due macro: torna a 100% (" + somma(quote()).toFixed(1) + ")");
+      ok(/del totale di /.test(tx(ea.querySelector(".sd"))), "la testata dice su quale totale sono le quote");
+      imposta("ea-ord", "spesa_su");
+      ok(spese().every((v, i, a) => i === 0 || a[i - 1] <= v), "le due macro in ordine crescente di importo");
+      imposta("ea-ord", "spesa");
+      /* il taglio: il 70% degli acquisti, su tutto */
+      macroBtn("").click();
+      imposta("ea-taglio", "70");
+      const n70 = righe().length, c70 = cum();
+      ok(n70 > 0 && n70 < tuttiN && c70[c70.length - 1] >= 69.9 && (c70.length < 2 || c70[c70.length - 2] < 70), "«il 70% degli acquisti» su tutto: " + n70 + " prodotti su " + tuttiN + ", l'ultimo porta la cumulata a " + c70[c70.length - 1] + "% e il penultimo è sotto il 70 (" + c70[c70.length - 2] + ")");
+      ok(/fanno il 70% degli acquisti/.test(tx(ea.querySelector(".sd"))) && /restano fuori/.test(tx(ea.querySelector(".sd"))), "la testata dice «fanno il 70%» e quanti prodotti restano fuori");
+      ok(somma(spese()) / sTot * 100 >= 69.9, "la spesa dei prodotti mostrati è almeno il 70% del totale (" + (somma(spese()) / sTot * 100).toFixed(1) + "%)");
+      /* il taglio su macro scelte: il 70% DI QUELLE MACRO, non del totale */
+      due.forEach(m => macroBtn(m).click());
+      const nM = righe().length, cM = cum();
+      ok(nM > 0 && cM[cM.length - 1] >= 69.9 && (cM.length < 2 || cM[cM.length - 2] < 70) && somma(spese()) / dueSomma * 100 >= 69.9, "il 70% su due macro è il 70% DI QUELLE macro: " + nM + " prodotti, " + (somma(spese()) / dueSomma * 100).toFixed(1) + "% del loro totale");
+      imposta("ea-taglio", "100");
+      const n100 = righe().length;
+      imposta("ea-taglio", "");
+      ok(n100 === righe().length, "taglio al 100% = tutti i prodotti delle macro scelte (" + n100 + ")");
+      /* quota minima */
+      macroBtn("").click();
+      imposta("ea-minp", "2");
+      ok(righe().length > 0 && righe().length < tuttiN && quote().every(v => v >= 1.9), "quota minima 2%: restano i prodotti che pesano almeno il 2% (" + righe().length + ")");
+      imposta("ea-minp", "");
+      /* il CSV */
+      /* il Blob lo costruisce la pagina: per leggerne il testo lo si sostituisce con un finto che tiene i pezzi (JSDOM non ha Blob.text) */
+      let csvPezzi = null; const BlobVero = w.Blob, crea = w.URL.createObjectURL, rev = w.URL.revokeObjectURL, click0 = w.HTMLAnchorElement.prototype.click;
+      w.Blob = function (pezzi) { csvPezzi = pezzi; return new BlobVero(pezzi); };
+      w.URL.createObjectURL = () => "blob:prova"; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
+      elenco.querySelector("[data-ea-csv]").click(); await pausa(1100);
+      w.Blob = BlobVero; w.URL.createObjectURL = crea; w.URL.revokeObjectURL = rev; w.HTMLAnchorElement.prototype.click = click0;
+      const testoCsv = csvPezzi ? csvPezzi.join("") : "";
+      ok(testoCsv.indexOf("Prodotto;Macro;Categoria;Fornitori;Unità;Quantità;Più basso;Più alto;Medio;Spesa;% del totale;% cumulata") === 1 && testoCsv.split("\r\n").length === tuttiN + 1, "il CSV ha le colonne (con le quote) e una riga per prodotto (" + (testoCsv.split("\r\n").length - 1) + ")");
+      imposta("ea-q", ""); imposta("ea-taglio", ""); imposta("ea-minp", "");
+      ok(righe().length === tuttiN, "tolti i filtri tornano tutti i prodotti");
+    }
   }
   ok(["al-bench", "al-var"].every(id => barra(id) && q(id)) && !D.getElementById("al-base"),
     "ogni sezione con un elenco ha la sua barra: Benchmark e Tutte le variazioni; «Variazioni rispetto al prezzo-base» non c'è più");

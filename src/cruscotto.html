@@ -2420,6 +2420,11 @@ details.lv-c>summary.mt-c>span.ct-s{text-align:left;white-space:normal}
 .pz{--pz-bg:var(--panel2);margin:10px 12px 6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--pz-bg)}
 details.lv-c>.pz{--pz-bg:var(--panel)}
 .pz:empty{display:none}
+/* D-264: Elenco acquisti per gruppo: le macro come bottoni a scelta multipla, le quote */
+.ea-macro{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.ea-macro .sa-btn.on{border-color:var(--acc)}
+.ea-t td.ea-pq,.ea-t td.ea-pc,.ea-t td.ea-sp{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ea-t td.ea-pc{color:var(--tx2)}
 /* D-263: il budget di spesa nella scheda del prodotto: barra verde / gialla / rossa */
 .bs{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);--bs-v:var(--ok);--bs-g:var(--warn);--bs-r:var(--bad)}
 .bs[data-bs-stato='giallo']{border-color:var(--bs-g)}.bs[data-bs-stato='rosso']{border-color:var(--bs-r)}

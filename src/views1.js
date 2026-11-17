@@ -1892,8 +1892,11 @@ function bnSezione(bench, orfani, labFin) {
    stesso confronto del benchmark: micro-categoria e zona, o lo stesso articolo), senza scendere ai prodotti del sottogruppo.
    Per ognuno quantita' totale, prezzo piu' basso, piu' alto, medio e spesa. Si filtra per quantita' e per spesa minime, si
    ordina, si contrassegnano gli articoli da portare alla trattativa (restano nel browser). Con piu' fornitori, il «▸» apre
-   il sottogruppo: gli stessi numeri per fornitore. */
-const EA = { ord: "spesa", q: "", minQ: "", minE: "", solo: false, aperti: new Set() };
+   il sottogruppo: gli stessi numeri per fornitore.
+   D-264 (Walter, 17/11): scelta di una o piu' MACRO (nessuna = tutte), ordine per spesa decrescente O CRESCENTE, colonna «% del totale» (sul totale delle macro scelte),
+   «% cumulata» e «Mostra i prodotti che fanno il N% degli acquisti» (il taglio alla Pareto: 70% = i prodotti piu' pesanti finche' la somma arriva al 70%, su tutto o sulle
+   macro scelte). Quota minima in %. Scarica CSV. Dichiara cio' che resta fuori dall'elenco (righe senza prezzo unitario: resi, omaggi, righe escluse). */
+const EA = { ord: "spesa", q: "", minQ: "", minE: "", minP: "", taglio: "", macro: new Set(), solo: false, aperti: new Set() };
 const EA_FLAG = "mm_elenco_flag";
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.alert = () => {
@@ -1934,47 +1937,115 @@ function eaDati() {
   }
   return [...G.values()];
 }
+const eaNum = v => parseFloat(String(v == null ? "" : v).replace(",", ".")) || 0;
+/* le righe del periodo che NON entrano nell'elenco: senza un prezzo unitario (resi, omaggi, righe o fatture escluse dai prezzi). Si dice quanto valgono, non si nascondono. */
+function eaFuoriElenco() {
+  let tot = 0, n = 0;
+  for (const r of M2.righeIn(M2.range(0))) if (M2.prezzoRiga(r) == null || M2.benchChiave(r) == null) { tot += r.totale; n++; }
+  return { tot, n };
+}
+function eaCsv(L, base, cumDi, conCum) {
+  const q = v => { const t = v == null ? "" : String(v); return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const n2 = v => (v == null || !isFinite(v) ? "" : (Math.round(v * 100) / 100).toFixed(2).replace(".", ","));
+  const testa = ["Prodotto", "Macro", "Categoria", "Fornitori", "Unità", "Quantità", "Più basso", "Più alto", "Medio", "Spesa", "% del totale"].concat(conCum ? ["% cumulata"] : []);
+  const righe = L.map(g => [g.nome, M2.nomeVoce("macro", g.macro), g.cat, [...g.F.keys()].join(" | "), g.unita, n2(g.qty), n2(g.min), n2(g.max), n2(g.qty ? g.tot / g.qty : null), n2(g.tot),
+    n2(base > 0 ? g.tot / base * 100 : null)].concat(conCum ? [cumDi.has(g.k) ? n2(cumDi.get(g.k)) : ""] : []).map(q).join(";"));
+  const blob = new Blob(["﻿" + [testa.join(";")].concat(righe).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "acquisti_per_gruppo_" + M2.range(0).to + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function eaDipingi() {
   const box = document.getElementById("ea-corpo");
   if (!box) return;
   const fl = eaFlag(), q = EA.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const minQ = parseFloat(String(EA.minQ).replace(",", ".")) || 0, minE = parseFloat(String(EA.minE).replace(",", ".")) || 0;
+  const minQ = eaNum(EA.minQ), minE = eaNum(EA.minE), minP = eaNum(EA.minP), taglio = Math.min(100, eaNum(EA.taglio));
   const tutti = eaDati(), inPeriodo = new Set(tutti.map(g => g.k));
-  let L = tutti.filter(g => (fl.has(g.k) && (EA.solo || !q.length)) || (g.qty >= minQ && g.tot >= minE && (!EA.solo || fl.has(g.k))
-    && q.every(w => (g.nome + " " + g.cat + " " + g.macro + " " + M2.nomeVoce("macro", g.macro) + " " + [...g.F.keys()].join(" ")).toLowerCase().indexOf(w) >= 0)));
-  const ord = { spesa: (a, b) => b.tot - a.tot, qty: (a, b) => b.qty - a.qty, az: (a, b) => a.nome.localeCompare(b.nome, "it") }[EA.ord];
+  /* le macro che nel periodo hanno acquisti, nell'ordine dell'app; una macro scelta che nel periodo nuovo non c'e' piu' si toglie dalla scelta */
+  const perMacro = new Map();
+  for (const g of tutti) perMacro.set(g.macro, (perMacro.get(g.macro) || 0) + g.tot);
+  for (const m of [...EA.macro]) if (!perMacro.has(m)) EA.macro.delete(m);
+  const ordMacro = (M2.MACRO_ORDINE || []).filter(m => perMacro.has(m)).concat([...perMacro.keys()].filter(m => (M2.MACRO_ORDINE || []).indexOf(m) < 0));
+  const inMacro = g => !EA.macro.size || EA.macro.has(g.macro);
+  /* LA BASE DEL 100%: il totale delle macro scelte (nessuna scelta = tutti gli acquisti dell'elenco). Le % e il taglio usano questa */
+  const base = tutti.filter(inMacro).reduce((a, g) => a + g.tot, 0);
+  const quota = g => (base > 0 ? g.tot / base * 100 : 0);
+  const S = tutti.filter(g => inMacro(g) && g.qty >= minQ && g.tot >= minE && quota(g) >= minP
+    && q.every(w => (g.nome + " " + g.cat + " " + g.macro + " " + M2.nomeVoce("macro", g.macro) + " " + [...g.F.keys()].join(" ")).toLowerCase().indexOf(w) >= 0));
+  /* la cumulata e il taglio si fanno SEMPRE dal piu' pesante: «il 70% degli acquisti» = i prodotti che pesano di piu' finche' la somma arriva al 70% */
+  const perSpesa = S.slice().sort((a, b) => b.tot - a.tot);
+  const cumDi = new Map(), dentro = new Set();
+  let cum = 0, tagliato = 0;
+  for (const g of perSpesa) {
+    if (taglio > 0 && cum >= taglio - 1e-9) { tagliato = perSpesa.length - dentro.size; break; }
+    cum += quota(g); cumDi.set(g.k, cum); dentro.add(g.k);
+  }
+  const conCum = EA.ord === "spesa";
+  /* i contrassegnati vengono sempre mostrati se si chiede «solo contrassegnati», o se non c'e' nessun filtro che li escluderebbe */
+  const senzaFiltri = !q.length && !EA.macro.size && !(taglio > 0);
+  const L = tutti.filter(g => (fl.has(g.k) && (EA.solo || senzaFiltri)) || (S.indexOf(g) >= 0 && (!EA.solo || fl.has(g.k)) && (!(taglio > 0) || dentro.has(g.k))));
+  const ord = { spesa: (a, b) => b.tot - a.tot, spesa_su: (a, b) => a.tot - b.tot, qty: (a, b) => b.qty - a.qty, az: (a, b) => a.nome.localeCompare(b.nome, "it") }[EA.ord] || ((a, b) => b.tot - a.tot);
   L.sort((a, b) => (fl.has(b.k) ? 1 : 0) - (fl.has(a.k) ? 1 : 0) || ord(a, b));          // i contrassegnati sempre in cima
   const fuori = Object.entries(eaFlagMappa()).filter(([k]) => !inPeriodo.has(k));
-  const num2 = v => M2.nfmt(v, 2, 2), cella = o => "<td>" + num(o.qty, o.qty < 10 ? 2 : 0) + "</td><td>" + eur(o.min, 2) + "</td><td>" + eur(o.max, 2)
-    + "</td><td>" + eur(o.tot / o.qty, 2) + "</td><td><b>" + eur(o.tot) + "</b></td>";
+  const ncol = 9 + (conCum ? 1 : 0);
+  const cella = (o, sub) => "<td>" + num(o.qty, o.qty < 10 ? 2 : 0) + "</td><td>" + eur(o.min, 2) + "</td><td>" + eur(o.max, 2)
+    + "</td><td>" + eur(o.tot / o.qty, 2) + "</td><td class='ea-sp'><b>" + eur(o.tot) + "</b></td>"
+    + (sub ? "<td class='ea-pq p sm'>" + pct(base > 0 ? o.tot / base * 100 : null, 1) + "</td>" : "<td class='ea-pq'>" + pct(quota(o), 1) + "</td>")
+    + (conCum ? (sub ? "<td></td>" : "<td class='ea-pc'>" + (cumDi.has(o.k) ? pct(cumDi.get(o.k), 1) : "<span class='fl'>—</span>") + "</td>") : "");
   const tot = L.reduce((a, g) => a + g.tot, 0);
-  let h = "<div class='sd sm'>" + num(L.length) + " prodotti · spesa " + eur(tot) + (fl.size ? " · " + num(fl.size - fuori.length) + " contrassegnati" + (fuori.length ? " + " + num(fuori.length) + " senza acquisti nel periodo" : "") : "") + "</div>";
-  h += "<div class='tw'><table class='rsp tal ea-t'><thead><tr><th>⚑</th><th>Prodotto</th><th>Unità</th><th>Quantità</th><th>Più basso</th><th>Più alto</th><th>Medio</th><th>Spesa</th></tr></thead><tbody>";
+  const nomeMacro = m => M2.nomeVoce("macro", m);
+  /* le macro come bottoni a scelta multipla: la spesa e la quota di ognuna, e «Tutte» per toglierle */
+  let h = "<div class='ea-macro' role='group' aria-label='Macro'>"
+    + "<button type='button' class='sa-btn" + (EA.macro.size ? "" : " on") + "' data-ea-macro='' aria-pressed='" + (!EA.macro.size) + "'>Tutte le macro</button>"
+    + ordMacro.map(m => { const t = perMacro.get(m), tt = tutti.reduce((a, g) => a + g.tot, 0);
+      return "<button type='button' class='sa-btn" + (EA.macro.has(m) ? " on" : "") + "' data-ea-macro='" + escA(m) + "' aria-pressed='" + EA.macro.has(m) + "' title='Scegli una o più macro: mostra solo i loro prodotti'>"
+        + esc(nomeMacro(m)) + " <span class='p sm'>" + eur(t, 0) + " · " + pct(tt > 0 ? t / tt * 100 : null, 0) + "</span></button>"; }).join("") + "</div>";
+  h += "<div class='sd sm'>" + num(L.length) + " prodotti · spesa " + eur(tot) + (base > 0 ? " · " + pct(tot / base * 100, 1) + " del totale " + (EA.macro.size ? "di " + [...EA.macro].map(nomeMacro).join(" + ") : "acquisti") + " (" + eur(base) + ")" : "")
+    + (fl.size ? " · " + num(fl.size - fuori.length) + " contrassegnati" + (fuori.length ? " + " + num(fuori.length) + " senza acquisti nel periodo" : "") : "")
+    + (taglio > 0 ? " · <b>fanno il " + num(taglio, taglio % 1 ? 1 : 0) + "% degli acquisti</b>" + (tagliato ? " (altri " + num(tagliato) + " prodotti, meno pesanti, restano fuori)" : "") : "") + "</div>";
+  const ext = eaFuoriElenco();
+  if (ext.n) h += "<div class='sd sm'>Fuori dall'elenco: " + num(ext.n) + (ext.n === 1 ? " riga senza" : " righe senza") + " prezzo unitario (resi, omaggi, righe escluse dai prezzi), " + eur(ext.tot) + ": non sono nel totale.</div>";
+  h += "<div style='margin:6px 0'><button type='button' class='btn pv-mini' data-ea-csv" + (L.length ? "" : " disabled") + ">⬇ Scarica CSV</button></div>";
+  h += "<div class='tw'><table class='rsp tal ea-t'><thead><tr><th>⚑</th><th>Prodotto</th><th>Unità</th><th>Quantità</th><th>Più basso</th><th>Più alto</th><th>Medio</th><th>Spesa</th>"
+    + "<th title='Quota sul totale delle macro scelte (nessuna scelta = tutti gli acquisti)'>% del totale</th>"
+    + (conCum ? "<th title='Somma delle quote dal prodotto più pesante in giù'>% cumulata</th>" : "") + "</tr></thead><tbody>";
   for (const [k, nome] of fuori) h += "<tr class='bn-tappe'><td><input type='checkbox' data-ea-flag='" + escA(k) + "' checked title='Togli il contrassegno'></td>"
-    + "<td colspan='7'><b>" + esc(nome) + "</b> <span class='p sm'>contrassegnato, ma senza acquisti nel periodo scelto</span></td></tr>";
+    + "<td colspan='" + (ncol - 1) + "'><b>" + esc(nome) + "</b> <span class='p sm'>contrassegnato, ma senza acquisti nel periodo scelto</span></td></tr>";
   for (const g of L.slice(0, 400)) {
     const molti = g.F.size > 1, ap = EA.aperti.has(g.k);
     h += "<tr><td><input type='checkbox' data-ea-flag='" + escA(g.k) + "'" + (fl.has(g.k) ? " checked" : "") + " title='Contrassegna per la trattativa'></td>"
       + "<td><b>" + esc(g.nome) + "</b>" + (molti ? " <button type='button' class='bn-link' data-ea-forn='" + escA(g.k) + "'>" + (ap ? "▾" : "▸") + " " + g.F.size + " fornitori</button>"
-        : " <span class='p sm'>" + esc([...g.F.keys()][0] || "") + "</span>") + "<div class='p sm'>" + esc(M2.nomeVoce("macro", g.macro)) + " › " + esc(g.cat) + "</div></td><td>" + esc(g.unita) + "</td>" + cella(g) + "</tr>";
+        : " <span class='p sm'>" + esc([...g.F.keys()][0] || "") + "</span>") + "<div class='p sm'>" + esc(nomeMacro(g.macro)) + " › " + esc(g.cat) + "</div></td><td>" + esc(g.unita) + "</td>" + cella(g, false) + "</tr>";
     if (molti && ap) for (const f of [...g.F.values()].sort((a, b) => a.min - b.min))
-      h += "<tr class='bn-tappe'><td></td><td colspan='2'>↳ " + esc(f.nome) + "</td>" + cella(f) + "</tr>";
+      h += "<tr class='bn-tappe'><td></td><td colspan='2'>↳ " + esc(f.nome) + "</td>" + cella(f, true) + "</tr>";
   }
-  box.innerHTML = h + "</tbody></table></div>" + (L.length > 400 ? "<div class='sd sm'>Primi 400: restringi con la ricerca o i filtri.</div>" : "");
+  box.innerHTML = h + "</tbody></table></div>" + (L.length > 400 ? "<div class='sd sm'>Primi 400 su " + num(L.length) + ": restringi con le macro, la ricerca, il taglio % o i filtri.</div>" : "");
   const nomi = new Map(tutti.map(g => [g.k, g.nome]));
   box.querySelectorAll("[data-ea-flag]").forEach(c => c.onchange = () => { const f = eaFlagMappa(), k = eaChiave(c.dataset.eaFlag);
     if (c.checked) f[k] = nomi.get(k) || f[k] || "Prodotto"; else delete f[k];
     eaSalva(f); eaDipingi(); });
   box.querySelectorAll("[data-ea-forn]").forEach(b => b.onclick = () => { const k = eaChiave(b.dataset.eaForn); EA.aperti.has(k) ? EA.aperti.delete(k) : EA.aperti.add(k); eaDipingi(); });
+  box.querySelectorAll("[data-ea-macro]").forEach(b => b.onclick = () => {
+    const m = b.dataset.eaMacro;
+    if (!m) EA.macro.clear(); else if (EA.macro.has(m)) EA.macro.delete(m); else EA.macro.add(m);
+    eaDipingi();
+  });
+  const bc = box.querySelector("[data-ea-csv]"); if (bc) bc.onclick = () => eaCsv(L, base, cumDi, conCum);
 }
 function eaSezione() {
   return sezApre("Elenco acquisti per gruppo", "quantità, prezzi e spesa", "al-elenco")
     + "<div class='sd'>Tutti i prodotti comprati nel <b>periodo scelto in alto</b>, uniti per <b>gruppo</b> (lo stesso confronto del benchmark), "
-    + "con quantità totale, prezzo più basso, più alto e medio e la spesa. Ordina per spesa, quantità o alfabeto; filtra per quantità o spesa minime; "
-    + "con ⚑ contrassegna gli articoli da portare alla trattativa col fornitore. Dove il prodotto viene da più fornitori, «▸ fornitori» apre il dettaglio per fornitore.</div>"
+    + "con quantità totale, prezzo più basso, più alto e medio, la spesa e la sua <b>quota sul totale</b>. "
+    + "<b>Scegli una o più macro</b> (nessuna = tutte), ordina per spesa <b>decrescente o crescente</b>, per quantità o alfabeto; "
+    + "con <b>«Mostra i prodotti che fanno il …% degli acquisti»</b> vedi solo i più pesanti finché la somma arriva a quella quota (es. 70), su tutto o sulle macro scelte. "
+    + "Con ⚑ contrassegna gli articoli da portare alla trattativa. Dove il prodotto viene da più fornitori, «▸ fornitori» apre il dettaglio per fornitore.</div>"
     + "<div class='al-filtro' style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0'>"
     + "<input type='text' id='ea-q' placeholder='Cerca prodotto, macro (es. beverage), categoria o fornitore…' value='" + escA(EA.q) + "' style='flex:1;min-width:200px'>"
-    + "<select id='ea-ord'><option value='spesa'>Per spesa</option><option value='qty'>Per quantità</option><option value='az'>Alfabetico</option></select>"
+    + "<select id='ea-ord' aria-label='Ordine'><option value='spesa'>Per spesa · dal più alto</option><option value='spesa_su'>Per spesa · dal più basso</option><option value='qty'>Per quantità</option><option value='az'>Alfabetico</option></select>"
+    + "<label class='ft-inl'>mostra i prodotti che fanno il <input type='text' id='ea-taglio' inputmode='decimal' placeholder='es. 70' size='4' value='" + escA(EA.taglio) + "' title='Dal più pesante in giù, finché la somma delle quote arriva a questa percentuale'> % degli acquisti</label>"
+    + "<input type='text' id='ea-minp' inputmode='decimal' placeholder='Quota min. %' size='11' value='" + escA(EA.minP) + "'>"
     + "<input type='text' id='ea-minq' inputmode='decimal' placeholder='Quantità min.' size='11' value='" + escA(EA.minQ) + "'>"
     + "<input type='text' id='ea-mine' inputmode='decimal' placeholder='Spesa min. €' size='11' value='" + escA(EA.minE) + "'>"
     + "<label class='ft-inl'><input type='checkbox' id='ea-solo'" + (EA.solo ? " checked" : "") + "> solo contrassegnati</label></div>"
@@ -1984,7 +2055,7 @@ function eaAggancia() {
   const sez = document.getElementById("al-elenco");
   if (!sez) return;
   const set = (id, k, ev) => { const e = document.getElementById(id); if (e) e[ev || "oninput"] = () => { EA[k] = e.type === "checkbox" ? e.checked : e.value; eaDipingi(); }; return e; };
-  set("ea-q", "q"); set("ea-minq", "minQ"); set("ea-mine", "minE"); set("ea-solo", "solo", "onchange");
+  set("ea-q", "q"); set("ea-minq", "minQ"); set("ea-mine", "minE"); set("ea-minp", "minP"); set("ea-taglio", "taglio"); set("ea-solo", "solo", "onchange");
   const o = set("ea-ord", "ord", "onchange"); if (o) o.value = EA.ord;
   eaDipingi();
 }
