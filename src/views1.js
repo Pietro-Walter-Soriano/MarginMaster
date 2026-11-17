@@ -1921,8 +1921,12 @@ const eaSalva = o => { try { localStorage.setItem(EA_FLAG, JSON.stringify(o)); }
 function eaDati() {
   const G = new Map();
   for (const r of M2.righeIn(M2.range(0))) {
-    const p = M2.prezzoRiga(r), k = p == null ? null : M2.benchChiave(r);
-    if (k == null) continue;
+    const p = M2.prezzoRiga(r);
+    if (p == null) continue;
+    /* D-266: il raggruppamento è quello del benchmark (gruppo e sottogruppo per il cibo a peso, stesso articolo per il resto). Le macro che il benchmark non confronta
+       (servizi, utenze, forniture generali) NON si escludono più: «tutte le macro» le comprende, e le quote sul totale devono tornare. Per loro vale lo stesso articolo. */
+    const um0 = M2.umNorm(r.unita);
+    const k = M2.benchChiave(r) || ("S\u0000" + String(r.descrizione || r.prodotto || "").toUpperCase().replace(/\s+/g, " ").trim() + "\u0000" + um0);
     let g = G.get(k);
     if (!g) {
       const pz = k.split("\u0000"), gr = pz[0] === "G";
@@ -1941,7 +1945,7 @@ const eaNum = v => parseFloat(String(v == null ? "" : v).replace(",", ".")) || 0
 /* le righe del periodo che NON entrano nell'elenco: senza un prezzo unitario (resi, omaggi, righe o fatture escluse dai prezzi). Si dice quanto valgono, non si nascondono. */
 function eaFuoriElenco() {
   let tot = 0, n = 0;
-  for (const r of M2.righeIn(M2.range(0))) if (M2.prezzoRiga(r) == null || M2.benchChiave(r) == null) { tot += r.totale; n++; }
+  for (const r of M2.righeIn(M2.range(0))) if (M2.prezzoRiga(r) == null) { tot += r.totale; n++; }
   return { tot, n };
 }
 function eaCsv(L, base, cumDi, conCum) {
@@ -2002,7 +2006,7 @@ function eaDipingi() {
     + ordMacro.map(m => { const t = perMacro.get(m), tt = tutti.reduce((a, g) => a + g.tot, 0);
       return "<button type='button' class='sa-btn" + (EA.macro.has(m) ? " on" : "") + "' data-ea-macro='" + escA(m) + "' aria-pressed='" + EA.macro.has(m) + "' title='Scegli una o più macro: mostra solo i loro prodotti'>"
         + esc(nomeMacro(m)) + " <span class='p sm'>" + eur(t, 0) + " · " + pct(tt > 0 ? t / tt * 100 : null, 0) + "</span></button>"; }).join("") + "</div>";
-  h += "<div class='sd sm'>" + num(L.length) + " prodotti · spesa " + eur(tot) + (base > 0 ? " · " + pct(tot / base * 100, 1) + " del totale " + (EA.macro.size ? "di " + [...EA.macro].map(nomeMacro).join(" + ") : "acquisti") + " (" + eur(base) + ")" : "")
+  h += "<div class='sd ea-ris'>" + num(L.length) + (L.length === 1 ? " prodotto" : " prodotti") + " · spesa " + eur(tot) + (base > 0 ? " · " + pct(tot / base * 100, 1) + " del totale " + (EA.macro.size ? "di " + [...EA.macro].map(nomeMacro).join(" + ") : "acquisti") + " (" + eur(base) + ")" : "")
     + (fl.size ? " · " + num(fl.size - fuori.length) + " contrassegnati" + (fuori.length ? " + " + num(fuori.length) + " senza acquisti nel periodo" : "") : "")
     + (taglio > 0 ? " · <b>fanno il " + num(taglio, taglio % 1 ? 1 : 0) + "% degli acquisti</b>" + (tagliato ? " (altri " + num(tagliato) + " prodotti, meno pesanti, restano fuori)" : "") : "") + "</div>";
   const ext = eaFuoriElenco();
@@ -2036,19 +2040,16 @@ function eaDipingi() {
 }
 function eaSezione() {
   return sezApre("Elenco acquisti per gruppo", "quantità, prezzi e spesa", "al-elenco")
-    + "<div class='sd'>Tutti i prodotti comprati nel <b>periodo scelto in alto</b>, uniti per <b>gruppo</b> (lo stesso confronto del benchmark), "
-    + "con quantità totale, prezzo più basso, più alto e medio, la spesa e la sua <b>quota sul totale</b>. "
-    + "<b>Scegli una o più macro</b> (nessuna = tutte), ordina per spesa <b>decrescente o crescente</b>, per quantità o alfabeto; "
-    + "con <b>«Mostra i prodotti che fanno il …% degli acquisti»</b> vedi solo i più pesanti finché la somma arriva a quella quota (es. 70), su tutto o sulle macro scelte. "
-    + "Con ⚑ contrassegna gli articoli da portare alla trattativa. Dove il prodotto viene da più fornitori, «▸ fornitori» apre il dettaglio per fornitore.</div>"
-    + "<div class='al-filtro' style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0'>"
-    + "<input type='text' id='ea-q' placeholder='Cerca prodotto, macro (es. beverage), categoria o fornitore…' value='" + escA(EA.q) + "' style='flex:1;min-width:200px'>"
-    + "<select id='ea-ord' aria-label='Ordine'><option value='spesa'>Per spesa · dal più alto</option><option value='spesa_su'>Per spesa · dal più basso</option><option value='qty'>Per quantità</option><option value='az'>Alfabetico</option></select>"
-    + "<label class='ft-inl'>mostra i prodotti che fanno il <input type='text' id='ea-taglio' inputmode='decimal' placeholder='es. 70' size='4' value='" + escA(EA.taglio) + "' title='Dal più pesante in giù, finché la somma delle quote arriva a questa percentuale'> % degli acquisti</label>"
-    + "<input type='text' id='ea-minp' inputmode='decimal' placeholder='Quota min. %' size='11' value='" + escA(EA.minP) + "'>"
-    + "<input type='text' id='ea-minq' inputmode='decimal' placeholder='Quantità min.' size='11' value='" + escA(EA.minQ) + "'>"
-    + "<input type='text' id='ea-mine' inputmode='decimal' placeholder='Spesa min. €' size='11' value='" + escA(EA.minE) + "'>"
-    + "<label class='ft-inl'><input type='checkbox' id='ea-solo'" + (EA.solo ? " checked" : "") + "> solo contrassegnati</label></div>"
+    + "<div class='sd'>Cosa hai comprato nel <b>periodo scelto in alto</b>, dal prodotto che pesa di più. Scegli le <b>macro</b> qui sotto, oppure scrivi <b>70</b> in «Solo i prodotti che fanno il…» per vedere i pochi prodotti che da soli fanno il 70% della spesa.</div>"
+    + "<div class='ea-f'>"
+    + "<label class='ea-c ea-ric'><span>Cerca</span><input type='text' id='ea-q' placeholder='prodotto, macro (es. beverage), categoria o fornitore' value='" + escA(EA.q) + "'></label>"
+    + "<label class='ea-c'><span>Ordina</span><select id='ea-ord' aria-label='Ordine'><option value='spesa'>Spesa: dalla più alta</option><option value='spesa_su'>Spesa: dalla più bassa</option><option value='qty'>Quantità</option><option value='az'>A → Z</option></select></label>"
+    + "<label class='ea-c' title='Dal prodotto che pesa di più in giù, finché la somma delle quote arriva a questa percentuale'><span>Solo i prodotti che fanno il</span><span class='ea-u'><input type='text' id='ea-taglio' inputmode='decimal' placeholder='es. 70' size='4' value='" + escA(EA.taglio) + "'> % degli acquisti</span></label>"
+    + "<details class='ea-altri'" + (EA.minP || EA.minQ || EA.minE || EA.solo ? " open" : "") + "><summary>Altri filtri</summary><div class='ea-f2'>"
+    + "<label class='ea-c'><span>Quota minima</span><span class='ea-u'><input type='text' id='ea-minp' inputmode='decimal' placeholder='es. 2' size='5' value='" + escA(EA.minP) + "'> %</span></label>"
+    + "<label class='ea-c'><span>Quantità minima</span><input type='text' id='ea-minq' inputmode='decimal' placeholder='es. 10' size='7' value='" + escA(EA.minQ) + "'></label>"
+    + "<label class='ea-c'><span>Spesa minima</span><span class='ea-u'><input type='text' id='ea-mine' inputmode='decimal' placeholder='es. 500' size='7' value='" + escA(EA.minE) + "'> €</span></label>"
+    + "<label class='ft-inl ea-sol'><input type='checkbox' id='ea-solo'" + (EA.solo ? " checked" : "") + "> solo i contrassegnati ⚑</label></div></details></div>"
     + "<div id='ea-corpo'></div>" + SEZ_CHIUDE;
 }
 function eaAggancia() {

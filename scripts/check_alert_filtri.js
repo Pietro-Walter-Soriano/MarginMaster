@@ -205,7 +205,8 @@ w.addEventListener("load", async () => {
       const due = macros.slice(0, 2);
       due.forEach(m => macroBtn(m).click());
       const dueSomma = somma(spese());
-      ok(righe().length === tuttiN && elenco.querySelectorAll("button[data-ea-macro].on").length === 2, "scelte due macro (" + due.join(" + ") + "): sono tutte quelle dei dati di prova, restano tutti i prodotti (" + righe().length + ")");
+      const dueN = righe().length;
+      ok(dueN > 0 && elenco.querySelectorAll("button[data-ea-macro].on").length === 2 && (macros.length < 3 ? dueN === tuttiN : dueN < tuttiN), "scelte due macro (" + due.join(" + ") + "): restano solo i loro prodotti (" + dueN + " su " + tuttiN + ")");
       macroBtn(due[1]).click();
       const unaN = righe().length;
       ok(unaN > 0 && unaN < tuttiN && elenco.querySelectorAll("button[data-ea-macro].on").length === 1 && righe().every(r => tx(r.querySelector("td:nth-child(2) > div.p.sm")).indexOf(M.nomeVoce("macro", due[0]) + " ›") === 0),

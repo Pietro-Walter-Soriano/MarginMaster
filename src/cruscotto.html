@@ -1153,11 +1153,43 @@ a.ft-forn:hover{color:var(--acc);text-decoration:underline}
 .ft-ed input[type=text]{width:100%;box-sizing:border-box}
 .ft-ed-b{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .ft-err{color:var(--bad);font-size:13.5px}
-/* D-265: i pagamenti di una fattura (anche parziali, in date diverse) */
-.ft-pv{list-style:none;margin:4px 0 0;padding:0;font-size:13.5px;font-variant-numeric:tabular-nums}
-.ft-pv li{padding:1px 0}.ft-pv-d{color:var(--tx2)}
-.ft-pv-m{background:none;border:0;padding:0 4px;font:inherit;color:var(--tx3);cursor:pointer}
-.ft-pv-m:hover,.ft-pv-m:focus-visible{color:var(--acc);text-decoration:underline}
+/* D-265/D-266: i pagamenti di una fattura (anche parziali, in date diverse) */
+.ft-pv{list-style:none;margin:6px 0 0;padding:0;font-size:13.5px;font-variant-numeric:tabular-nums;text-align:left}
+.ft-pv li{display:grid;grid-template-columns:auto auto 1fr auto;gap:2px 10px;align-items:baseline;padding:3px 0;border-top:1px solid var(--line)}
+.ft-pv li:first-child{border-top:0}
+.ft-pv-d{color:var(--tx2)}.ft-pv li b{text-align:right}.ft-pv li .sm{color:var(--tx3)}
+.ft-pv-m{background:none;border:1px solid var(--line);border-radius:6px;padding:1px 8px;font:inherit;font-size:12.5px;color:var(--tx2);cursor:pointer}
+.ft-pv-m:hover,.ft-pv-m:focus-visible{color:var(--acc);border-color:var(--acc)}
+/* il modulo di un pagamento: campi con l'etichetta sopra, in griglia; azioni a gruppi (principale / secondaria / distruttive staccate) */
+.ft-ed{align-items:stretch;min-width:260px;text-align:left}
+.ft-ed-t{font-weight:650;font-size:14.5px}
+.ft-ed-r{font-size:13.5px;color:var(--tx2)}.ft-ed-r b{color:var(--tx)}
+.ft-ed-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ft-ed-c{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ft-ed-c>span{font-size:12.5px;color:var(--tx3)}
+.ft-ed-c input,.ft-ed-c select{width:100%;box-sizing:border-box;min-width:0}
+.ft-ed-l{grid-column:1/-1}
+.ft-ed-h{font-size:12.5px;color:var(--tx3)}
+.ft-ed .ft-ed-b{justify-content:flex-start;align-items:center}
+.ft-ed-d{display:flex;flex-direction:column;gap:4px;align-items:flex-start;margin-top:4px;padding-top:8px;border-top:1px dashed var(--line)}
+.ft-del{background:none;border:0;padding:2px 0;font:inherit;font-size:13px;color:var(--bad);cursor:pointer;text-align:left}
+.ft-del:hover,.ft-del:focus-visible{text-decoration:underline}
+.ft-del:disabled{opacity:.5;cursor:default;text-decoration:none}
+@media(max-width:640px){.ft-ed-g{grid-template-columns:1fr}.ft-pv li{grid-template-columns:auto 1fr auto}}
+/* D-266: Elenco acquisti — filtri etichettati; Costi fuori fattura — modulo con «Altre opzioni» */
+.ea-f{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:10px 0}
+.ea-c{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ea-c>span:first-child{font-size:12.5px;color:var(--tx3)}
+.ea-ric{flex:1 1 280px}.ea-ric input{width:100%;box-sizing:border-box}
+.ea-u{display:inline-flex;align-items:center;gap:6px;color:var(--tx2);font-size:14px}
+.ea-altri{flex:1 1 100%}.ea-altri>summary{cursor:pointer;color:var(--tx2);font-size:13.5px}
+.ea-f2{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-top:8px}
+.ea-sol{align-self:flex-end;padding-bottom:6px}
+.ea-ris{margin:6px 0;color:var(--tx2)}
+.co-altre>summary{cursor:pointer;color:var(--tx2);font-size:13.5px}
+.co-avviso{margin-top:8px;padding:8px 10px;border-left:3px solid var(--warn);background:var(--panel2);border-radius:6px;font-size:13px;color:var(--tx2)}
+.co-az{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.co-az .ft-del{margin-left:auto}
+#co-root a{color:var(--acc)}#co-root a:hover{text-decoration:underline}.co-doc{margin:3px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ft-xml{color:var(--tx3);font-size:12.5px;text-decoration:none}
 .ft-t td.ft-ap{padding-right:2px}
 .ft-xml:hover{color:var(--acc)}

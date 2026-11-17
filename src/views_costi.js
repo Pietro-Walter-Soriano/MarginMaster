@@ -145,27 +145,27 @@ function formHtml() {
   const forn = fornitoriNomi();
   return "<div class='card co-form' id='co-form'><div class='lab'>" + (F.id ? "Modifica il costo" : "Nuovo costo") + "</div>"
     + "<div class='ft-griglia' style='margin-top:8px'>"
-    + "<div class='p sm' style='grid-column:1/-1;margin:0'>La spesa va in <b>Servizi</b> (nelle Forniture generali): scegli la sottocategoria o creane una nuova. La ritrovi anche in <b>Articoli</b>.</div>"
-    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Sottocategoria</span><select id='co-sotto-f'>" + sottoOpzioni(F) + "</select></label>"
-    + (F.sotto === NUOVA ? "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nome della nuova sottocategoria (es. «Leasing», «Abbonamenti»)</span><input type='text' id='co-sotto-nuova' value='" + escA(F.sottoNuova || "") + "' maxlength='80' autocomplete='off'></label>" : "")
-    + campo("descrizione", "Cos'è (es. «Fitto locale via Roma», «Polizza incendio»)", F.descrizione, " maxlength='200'")
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Che tipo di spesa è? <span class='p sm'>(finisce in Servizi, e la ritrovi in Articoli)</span></span><select id='co-sotto-f'>" + sottoOpzioni(F) + "</select></label>"
+    + (F.sotto === NUOVA ? "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nome del nuovo tipo (es. «Leasing», «Abbonamenti»)</span><input type='text' id='co-sotto-nuova' value='" + escA(F.sottoNuova || "") + "' maxlength='80' autocomplete='off'></label>" : "")
+    + campo("descrizione", "Descrizione (es. «Polizza incendio»)", F.descrizione, " maxlength='200'")
     + campo("importo", "Importo (€)", F.importo, " inputmode='decimal' placeholder='es. 1200,00'")
-    + "<label class='fo-c'><span class='fl'>Quando si paga</span><select id='co-freq'>" + CE.FREQUENZE.map(f => "<option value='" + f + "'" + (F.frequenza === f ? " selected" : "") + ">" + esc(CE.NOME_FREQ[f]) + "</option>").join("") + "</select></label>"
-    + "<label class='fo-c'><span class='fl'>" + (F.frequenza === "una_volta" ? "Data" : "Dal") + "</span><input type='date' id='co-inizio' value='" + escA(F.inizio || oggi) + "'></label>"
-    + (F.frequenza === "una_volta" ? "" : "<label class='fo-c'><span class='fl'>Fino al (vuoto = non finisce)</span><input type='date' id='co-fine' value='" + escA(F.fine || "") + "'></label>"
-      + campo("giorno", "Giorno del mese (vuoto = quello della data)", F.giorno, " inputmode='numeric' maxlength='2' placeholder='es. 5'"))
-    + "<label class='fo-c'><span class='fl'>Fornitore (facoltativo)</span><input type='text' id='co-forn' list='co-forn-l' value='" + escA(F.fornitore || "") + "' autocomplete='off' maxlength='300' placeholder='scrivi o scegli'>"
+    + "<label class='fo-c'><span class='fl'>Ogni quanto</span><select id='co-freq'>" + CE.FREQUENZE.map(f => "<option value='" + f + "'" + (F.frequenza === f ? " selected" : "") + ">" + esc(CE.NOME_FREQ[f]) + "</option>").join("") + "</select></label>"
+    + "<label class='fo-c'><span class='fl'>" + (F.frequenza === "una_volta" ? "Data" : "A partire dal") + "</span><input type='date' id='co-inizio' value='" + escA(F.inizio || oggi) + "'></label>"
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nota (facoltativa)</span><input type='text' id='co-nota' value='" + escA(F.nota || "") + "' maxlength='400' autocomplete='off'></label>"
+    + "<details class='co-altre' style='grid-column:1/-1'" + (F.fine || F.giorno || F.voce || F.natura || F.fornitore ? " open" : "") + "><summary>Altre opzioni <span class='p sm'>fornitore, fine, giorno del mese, conto economico</span></summary><div class='ft-griglia' style='margin-top:8px'>"
+    + "<label class='fo-c'><span class='fl'>Fornitore</span><input type='text' id='co-forn' list='co-forn-l' value='" + escA(F.fornitore || "") + "' autocomplete='off' maxlength='300' placeholder='scrivi o scegli'>"
     + "<datalist id='co-forn-l'>" + forn.map(n => "<option value='" + escA(n) + "'>").join("") + "</datalist></label>"
+    + (F.frequenza === "una_volta" ? "" : "<label class='fo-c'><span class='fl'>Finisce il (vuoto = non finisce)</span><input type='date' id='co-fine' value='" + escA(F.fine || "") + "'></label>"
+      + campo("giorno", "Giorno del mese (vuoto = come la data)", F.giorno, " inputmode='numeric' maxlength='2' placeholder='es. 5'"))
     + "<label class='fo-c'><span class='fl'>Dove va nel Conto economico</span><select id='co-natura'><option value=''>Come la voce (" + esc(CE.tipoDi({ tipo: F.tipo || CE.tipoDaSotto(F.sotto && F.sotto !== NUOVA ? F.sotto : (F.sottoNuova || "")) }).natura) + ")</option>"
     + CE.NATURE.map(n => "<option value='" + escA(n) + "'" + (F.natura === n ? " selected" : "") + ">" + esc(n) + "</option>").join("") + "</select></label>"
-    + campo("voce", "Nome della riga nel Conto economico (vuoto = nome della voce)", F.voce, " maxlength='80'")
-    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nota</span><input type='text' id='co-nota' value='" + escA(F.nota || "") + "' maxlength='400' autocomplete='off'></label>"
+    + campo("voce", "Nome della riga nel Conto economico", F.voce, " maxlength='80' placeholder='vuoto = come il tipo di spesa'")
+    + "</div></details>"
     + fileForm(F) + "</div>"
-    + "<div class='p sm' style='margin-top:6px'>Se questo costo arriva anche come fattura elettronica (una bolletta, per esempio) <b>non scriverlo qui</b>: sarebbe contato due volte. Un importo che cambia (il fitto sale) "
-    + "si registra come due costi: il primo con una data di fine, il secondo con un inizio nuovo.</div>"
-    + "<div style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'><button type='button' class='btn' data-co='salva'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
-    + "<button type='button' class='btn' data-co='annulla'>Annulla</button>"
-    + (F.id ? "<button type='button' class='btn' data-co='elimina' style='margin-left:auto'>Elimina</button>" : "") + "</div>"
+    + "<div class='co-avviso'>⚠ Se arriva anche come fattura elettronica (una bolletta) <b>non scriverlo qui</b>: sarebbe contato due volte. Se l'importo cambia (il fitto sale), fai due costi: il primo con una data di fine, il secondo da quella data.</div>"
+    + "<div class='co-az'><button type='button' class='btn' data-co='salva'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
+    + "<button type='button' class='btn pv-mini' data-co='annulla'>Annulla</button>"
+    + (F.id ? "<button type='button' class='ft-del' data-co='elimina'>Elimina questo costo</button>" : "") + "</div>"
     + "<div class='p sm' id='co-esito' role='status'>" + esc(F.errore || "") + "</div></div>";
 }
 /* i fornitori che si possono scegliere: quelli delle fatture e quelli con una scheda propria */

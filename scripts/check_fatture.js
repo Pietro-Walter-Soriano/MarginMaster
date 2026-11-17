@@ -596,7 +596,11 @@ async function provaVista() {
   /* un acconto: data diversa da oggi, importo parziale */
   apriEd("A1");
   ok($("#ft-lista [data-fe='il']").value === "2026-10-15" && $("#ft-lista [data-fe='importo']").value === "", "aprendo un pagamento nuovo la data proposta e' OGGI (15/10) e l'importo e' vuoto (= saldo)");
-  ok(/Registra il pagamento/.test(txt($("#ft-lista .ft-ed-b"))) && /tutto: 122/.test($("#ft-lista [data-fe='importo']").placeholder), "il tasto dice «Registra il pagamento» e l'importo propone il saldo («tutto: 122»)");
+  ok(/Registra il pagamento/.test(txt($("#ft-lista .ft-ed-t"))) && /^Registra$/.test(txt($("[data-ft='ed-salva']"))) && /tutto: 122/.test($("#ft-lista [data-fe='importo']").placeholder),
+    "il titolo dice «Registra il pagamento», il tasto «Registra» e l'importo propone il saldo («tutto: 122»)");
+  ok(!!$("#ft-lista .ft-ed-g label.ft-ed-c span") && ["Data", "Importo €", "Come", "Nota"].every((t, i) => txt($$("#ft-lista .ft-ed-c > span")[i]) === t) && /Lascia l'importo vuoto per saldare tutto/.test(txt($("#ft-lista .ft-ed-h"))),
+    "i campi hanno l'etichetta SOPRA (Data, Importo €, Come, Nota) e una riga dice come saldare o fare un acconto");
+  ok(!$("#ft-lista .ft-ed-d"), "su una fattura senza pagamenti non ci sono azioni distruttive");
   scrivi($("#ft-lista [data-fe='il']"), "2026-10-01"); scrivi($("#ft-lista [data-fe='importo']"), "40"); scrivi($("#ft-lista [data-fe='nota']"), "acconto");
   $("[data-ft='ed-salva']").click(); await attendi(20);
   ok(JSON.stringify(postUlt()) === JSON.stringify({ azione: "versamento", sdi: "A1", il: "2026-10-01", importo: 40, nota: "acconto", metodo: null }), "il POST porta un pagamento da 40 € il 01/10 (" + JSON.stringify(postUlt()) + ")");
@@ -616,7 +620,7 @@ async function provaVista() {
   scegli($("#ft-stato"), "tutte");
   /* il secondo pagamento, in un'altra data */
   $("[data-ft-ed='A1']").click();
-  ok(/Pagate in parte: <b>|Pagate in parte:/.test(txt($("#ft-lista .ft-ed"))) && /restano 82,00/.test(txt($("#ft-lista .ft-ed"))), "riaprendo, dice quanto e' gia' stato pagato e quanto resta (82,00 €)");
+  ok(/Già pagati/.test(txt($("#ft-lista .ft-ed"))) && /Nuovo pagamento/.test(txt($("#ft-lista .ft-ed-t"))) && /restano 82,00/.test(txt($("#ft-lista .ft-ed"))), "riaprendo, il titolo e' «Nuovo pagamento» e dice quanto e' gia' stato pagato e quanto resta (82,00 €)");
   ok($("#ft-lista [data-fe='il']").value === "2026-10-15" && $("#ft-lista [data-fe='importo']").value === "", "e per il pagamento NUOVO la data e' di nuovo OGGI, non l'ultima scelta (01/10)");
   scrivi($("#ft-lista [data-fe='il']"), "2026-10-08"); scrivi($("#ft-lista [data-fe='importo']"), "50"); scegli($("#ft-lista [data-fe='metodo']"), "cash");
   $("[data-ft='ed-salva']").click(); await attendi(20);
@@ -640,16 +644,17 @@ async function provaVista() {
   scegli($("#ft-stato"), "pagate"); ok(numeri().includes("FT/12"), "ora compare fra le «Pagate»"); scegli($("#ft-stato"), "tutte");
   /* correggere e togliere un singolo pagamento */
   $("[data-ft-pv='A1'][data-pv]").click();
-  ok(!!$("#ft-lista [data-fe='il']") && $("#ft-lista [data-fe='il']").value === "2026-10-01" && $("#ft-lista [data-fe='importo']").value === "40" && /Togli questo pagamento/.test(txt($("#ft-lista .ft-ed-b"))),
-    "✎ sul primo pagamento: si apre con i suoi valori (01/10, 40) e offre «Togli questo pagamento»");
+  ok(!!$("#ft-lista [data-fe='il']") && $("#ft-lista [data-fe='il']").value === "2026-10-01" && $("#ft-lista [data-fe='importo']").value === "40" && /Elimina questo pagamento/.test(txt($("#ft-lista .ft-ed-d"))) && /Correggi il pagamento/.test(txt($("#ft-lista .ft-ed-t"))),
+    "«Modifica» sul primo pagamento: si apre con i suoi valori (01/10, 40), si intitola «Correggi il pagamento» e offre «Elimina questo pagamento» staccato dalle azioni normali");
+  ok($("#ft-lista .ft-ed-d .ft-del") && !$("#ft-lista .ft-ed-b .ft-del"), "le azioni che cancellano stanno in fondo, staccate e in rosso, non accanto a «Salva»");
   scrivi($("#ft-lista [data-fe='importo']"), "30"); $("[data-ft='ed-salva']").click(); await attendi(20);
   ok(postUlt().azione === "versamento-modifica" && postUlt().importo === 30 && typeof postUlt().id === "number", "la correzione manda «versamento-modifica» con l'id del pagamento");
   ok(/Pagata in parte|in parte/.test(statoDi("FT/12")) && /mancano 10,00/.test(statoDi("FT/12")), "corretto a 30 €: la fattura torna in parte (mancano 10 €)");
   $("[data-ft-pv='A1'][data-pv]").click();
   $("[data-ft='ed-togli-pv']").click(); await attendi(20);
-  ok(postUlt().azione === "versamento-togli" && /mancano 40,00/.test(statoDi("FT/12")), "«Togli questo pagamento»: tolto il primo, mancano 40 € (50 + 32 = 82 pagati su 122)");
+  ok(postUlt().azione === "versamento-togli" && /mancano 40,00/.test(statoDi("FT/12")), "«Elimina questo pagamento»: eliminato il primo, mancano 40 € (50 + 32 = 82 pagati su 122)");
   $("[data-ft-ed='A1']").click(); $("[data-ft='ed-togli']").click(); await attendi(20);
-  ok(JSON.stringify(postUlt()) === JSON.stringify({ pagate: [{ sdi: "A1", il: null }] }) && !/Pagata|in parte/.test(statoDi("FT/12")) && /Da pagare/.test(statoDi("FT/12")), "«Da pagare (toglie tutti)»: la fattura torna da pagare, senza pagamenti");
+  ok(JSON.stringify(postUlt()) === JSON.stringify({ pagate: [{ sdi: "A1", il: null }] }) && !/Pagata|in parte/.test(statoDi("FT/12")) && /Da pagare/.test(statoDi("FT/12")), "«Torna da pagare (elimina tutti i pagamenti)»: la fattura torna da pagare, senza pagamenti");
 
   /* ===== la DATA della barra «pagate il» NON resta per le operazioni successive ===== */
   scegli($("#ft-stato"), "tutte"); scrivi($("#ft-q"), "");
