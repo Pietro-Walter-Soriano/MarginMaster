@@ -547,7 +547,7 @@ window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.accessi = () => { S.reg.q = ""; S.reg.mostra = REG_PAGINA; };
 const NOMI_ENT = {
   preparazione: "Scheda di tracciabilità", prezzi_base: "Benchmark",
-  utente: "Utente", permesso: "Permessi di un livello", permesso_utente: "Permessi di una persona", zona_manuale: "Zona di un prodotto",
+  utente: "Utente", permesso: "Permessi di un livello", permesso_utente: "Permessi di una persona", zona_manuale: "Sottogruppo di un prodotto",
   unita_manuale: "Unità di misura di un prodotto", peso_manuale: "Peso o conteggio di un prodotto (KG, PZ…)", scarto_prodotto: "Scarto % di un prodotto", sottoprodotto: "Sottoprodotto di un prodotto (taglio, resa)", abbattimento: "Scheda di abbattimento",
   preventivo: "Richiesta di preventivo", fornitore_preventivo: "Fornitore della rubrica preventivi",
   distinta: "Distinta del food cost", foodcost_benchmark: "Benchmark del food cost",
@@ -563,7 +563,7 @@ const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",
   allergeni: "Allergeni", conservazione: "Conservazione", ingredienti: "Numero di ingredienti",
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
-  prezzo: "Prezzo", benchmark: "Benchmark scelto", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Zona", kg: "Come si conta",
+  prezzo: "Prezzo", benchmark: "Benchmark scelto", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Sottogruppo", kg: "Come si conta",
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark",
   tracciabilita: "HACCP — vedere", tracciabilita_modifica: "HACCP — compilare", zmenu_scelte: "Dati ZMenu — scegliere cosa serve",
   servizio: "Ordini di servizio — vedere", servizio_modifica: "Ordini di servizio — compilare", servizio_spesa: "Ordini di servizio — lista della spesa",

@@ -1178,10 +1178,10 @@ function opzioniCategorie(voci, scelta, tutte) {
  * la ricerca unica in cima ad Alert ci scrive come nelle altre barre. Lo stato vive in AL_FILTRI:
  * cambiando periodo resta, e una voce che nel periodo nuovo non c'e' piu' torna «tutte». */
 const LIVELLI = [["macro", "fm", "Macro"], ["cat", "fc", "Categoria"], ["sub", "fs", "Sottocategoria"],
-  ["grp", "fg", "Micro-categoria"], ["zona", "fz", "Zona"]];
+  ["grp", "fg", "Micro-categoria"], ["zona", "fz", "Sottogruppo"]];
 const VISTE = {};              // id sezione -> voci del render corrente: [{ macro, cat, sub, grp, zona }]
 const emoLiv = (k, v) => k === "macro" ? M2.emoMacro(v) : k === "cat" ? M2.emoCat(v) : k === "sub" ? M2.emoSub(v)
-  : k === "grp" ? M2.emoGrp(v) : "📍";
+  : k === "grp" ? M2.emoGrp(v) : "🔹";
 /* sulla riga: macro, micro-categoria e zona (categoria e sottocategoria le scrive gia' attrFiltro) */
 const attrVista = v => " data-fm='" + escA(v.macro || "") + "' data-fg='" + escA(v.grp || "") + "' data-fz='" + escA(v.zona || "") + "'";
 function selectsVista(id) {
@@ -1850,7 +1850,7 @@ function bnSezione(bench, orfani, labFin) {
     + "<b>Articoli</b> (colonna <i>Benchmark €</i> o scheda dell'articolo), se c'è; altrimenti il <b>valore più basso</b> "
     + "pagato negli <b>ultimi 12 mesi</b> (fino alla fine del periodo scelto, qualunque sia la sua durata) per lo stesso "
     + "prodotto, fra tutti i fornitori che lo vendono. Per il cibo a peso o a volume (KG, LT) "
-    + "lo stesso prodotto è la <b>micro-categoria</b>, e la zona dove c'è: tutti i polpi del Senegal, tutti i prosciutti crudi, "
+    + "lo stesso prodotto è la <b>micro-categoria</b>, e il sottogruppo dove c'è: tutti i polpi del Senegal, tutti i prosciutti crudi, "
     + "le patate fritte da una parte e le crocchè dall'altra. "
     + "Per bevande, materiali e prodotti a pezzo o a cartone è lo <b>stesso articolo</b>: un bicchiere da 200 cc e uno da "
     + "400 cc non sono lo stesso prodotto. Sempre nella stessa unità. Accanto a un benchmark a mano resta scritto il valore "
@@ -1858,7 +1858,7 @@ function bnSezione(bench, orfani, labFin) {
     + "<b>Massimo</b> = il prezzo più alto pagato nel periodo, con la sua fattura. <b>Costo extra</b> = (prezzo pagato − "
     + "benchmark) × quantità, fattura per fattura: <b>in più</b> somma quelle sopra il benchmark, <b>in meno</b> quelle sotto, "
     + "il saldo è quanto hai speso in più rispetto a pagarlo sempre al benchmark. Divisi per <b>categoria</b> e, dentro, per "
-    + "<b>micro-categoria</b> e zona: apri una categoria per vederne i prodotti; «▸ tappe di prezzo» mostra i prezzi pagati, "
+    + "<b>micro-categoria</b> e sottogruppo: apri una categoria per vederne i prodotti; «▸ tappe di prezzo» mostra i prezzi pagati, "
     + "tappa per tappa.</div>"
     + "<div data-diff-tot class='bn-tot'></div>"
     + "<div class='al-filtro bn-barra' data-bn data-filtro='al-bench'><div class='pv-cat'>"
@@ -1924,7 +1924,7 @@ function eaDati() {
     if (!g) {
       const pz = k.split("\u0000"), gr = pz[0] === "G";
       G.set(k, g = { k, nome: gr ? [pz[2], pz[3]].filter(Boolean).join(" › ") : (r.descrizione || r.prodotto || pz[1]),
-        unita: pz[pz.length - 1], cat: r.categoria || "", qty: 0, tot: 0, min: p, max: p, F: new Map() });
+        unita: pz[pz.length - 1], cat: r.categoria || "", macro: M2.macroDiCat(r.categoria), qty: 0, tot: 0, min: p, max: p, F: new Map() });
     }
     const agg = o => { o.qty += r.qty; o.tot += r.totale; if (p < o.min) o.min = p; if (p > o.max) o.max = p; };
     agg(g);
@@ -1941,7 +1941,7 @@ function eaDipingi() {
   const minQ = parseFloat(String(EA.minQ).replace(",", ".")) || 0, minE = parseFloat(String(EA.minE).replace(",", ".")) || 0;
   const tutti = eaDati(), inPeriodo = new Set(tutti.map(g => g.k));
   let L = tutti.filter(g => (fl.has(g.k) && (EA.solo || !q.length)) || (g.qty >= minQ && g.tot >= minE && (!EA.solo || fl.has(g.k))
-    && q.every(w => (g.nome + " " + g.cat + " " + [...g.F.keys()].join(" ")).toLowerCase().indexOf(w) >= 0)));
+    && q.every(w => (g.nome + " " + g.cat + " " + g.macro + " " + M2.nomeVoce("macro", g.macro) + " " + [...g.F.keys()].join(" ")).toLowerCase().indexOf(w) >= 0)));
   const ord = { spesa: (a, b) => b.tot - a.tot, qty: (a, b) => b.qty - a.qty, az: (a, b) => a.nome.localeCompare(b.nome, "it") }[EA.ord];
   L.sort((a, b) => (fl.has(b.k) ? 1 : 0) - (fl.has(a.k) ? 1 : 0) || ord(a, b));          // i contrassegnati sempre in cima
   const fuori = Object.entries(eaFlagMappa()).filter(([k]) => !inPeriodo.has(k));
@@ -1956,7 +1956,7 @@ function eaDipingi() {
     const molti = g.F.size > 1, ap = EA.aperti.has(g.k);
     h += "<tr><td><input type='checkbox' data-ea-flag='" + escA(g.k) + "'" + (fl.has(g.k) ? " checked" : "") + " title='Contrassegna per la trattativa'></td>"
       + "<td><b>" + esc(g.nome) + "</b>" + (molti ? " <button type='button' class='bn-link' data-ea-forn='" + escA(g.k) + "'>" + (ap ? "▾" : "▸") + " " + g.F.size + " fornitori</button>"
-        : " <span class='p sm'>" + esc([...g.F.keys()][0] || "") + "</span>") + "<div class='p sm'>" + esc(g.cat) + "</div></td><td>" + esc(g.unita) + "</td>" + cella(g) + "</tr>";
+        : " <span class='p sm'>" + esc([...g.F.keys()][0] || "") + "</span>") + "<div class='p sm'>" + esc(M2.nomeVoce("macro", g.macro)) + " › " + esc(g.cat) + "</div></td><td>" + esc(g.unita) + "</td>" + cella(g) + "</tr>";
     if (molti && ap) for (const f of [...g.F.values()].sort((a, b) => a.min - b.min))
       h += "<tr class='bn-tappe'><td></td><td colspan='2'>↳ " + esc(f.nome) + "</td>" + cella(f) + "</tr>";
   }
@@ -1973,7 +1973,7 @@ function eaSezione() {
     + "con quantità totale, prezzo più basso, più alto e medio e la spesa. Ordina per spesa, quantità o alfabeto; filtra per quantità o spesa minime; "
     + "con ⚑ contrassegna gli articoli da portare alla trattativa col fornitore. Dove il prodotto viene da più fornitori, «▸ fornitori» apre il dettaglio per fornitore.</div>"
     + "<div class='al-filtro' style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0'>"
-    + "<input type='text' id='ea-q' placeholder='Cerca prodotto, categoria o fornitore…' value='" + escA(EA.q) + "' style='flex:1;min-width:200px'>"
+    + "<input type='text' id='ea-q' placeholder='Cerca prodotto, macro (es. beverage), categoria o fornitore…' value='" + escA(EA.q) + "' style='flex:1;min-width:200px'>"
     + "<select id='ea-ord'><option value='spesa'>Per spesa</option><option value='qty'>Per quantità</option><option value='az'>Alfabetico</option></select>"
     + "<input type='text' id='ea-minq' inputmode='decimal' placeholder='Quantità min.' size='11' value='" + escA(EA.minQ) + "'>"
     + "<input type='text' id='ea-mine' inputmode='decimal' placeholder='Spesa min. €' size='11' value='" + escA(EA.minE) + "'>"

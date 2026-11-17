@@ -410,7 +410,7 @@ async function provaVista() {
   $("#pv-cat-sel [data-pv='cat-x']").click();
   scrivi(cq, "senegal");
   nodi().find(n => n.dataset.nodo === kZona).dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true }));
-  ok($$(".pv-art").length === 1 && /Senegal/.test(txt($(".pv-art"))) && /Zona Senegal \(1\)/.test(txt($("#pv-cat-sel"))),
+  ok($$(".pv-art").length === 1 && /Senegal/.test(txt($(".pv-art"))) && /Sottogruppo Senegal \(1\)/.test(txt($("#pv-cat-sel"))),
     "scelta la zona Senegal: solo il polpo del Senegal");
   $("#pv-cat-sel [data-pv='cat-x']").click();
 

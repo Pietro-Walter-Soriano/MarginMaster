@@ -127,7 +127,7 @@ w.addEventListener("load", async () => {
 
   sen.querySelector("[data-ref-k]").click();
   const modale = [...D.querySelectorAll("[id$='-res-inner']")].map(txt).join(" ");
-  ok(/Molluschi cefalopodi › 🐙 Polpo › 📍 Senegal/.test(modale), "il dettaglio della referenza dice il percorso fino alla zona");
+  ok(/Molluschi cefalopodi › 🐙 Polpo › 🔹 Senegal/.test(modale), "il dettaglio della referenza dice il percorso fino alla zona");
 
   const cal = D.querySelector("details[data-grp='Calamaro e totano']");
   ok(cal && !cal.querySelector("summary.mt-z") && /20 kg/.test(txt(cal.querySelector(":scope > summary"))),
@@ -170,7 +170,7 @@ w.addEventListener("load", async () => {
     const mau = zonaEl("Mauritania");
     ok(mau && mau.open && polpo().open, "il ramo su cui si lavorava si riapre da solo dopo il salvataggio");
     const t2 = mau && mau.querySelector("select[data-zi]");
-    ok(t2 && t2.value === "Mauritania" && [...t2.options].some(o => /Togli/.test(o.textContent)) && /assegnata a mano/.test(t2.title),
+    ok(t2 && t2.value === "Mauritania" && [...t2.options].some(o => /Togli/.test(o.textContent)) && /assegnato a mano/.test(t2.title),
       "in Mauritania la riga e' segnata «assegnata a mano» e si puo' cambiare o togliere");
     ok(w.MEDUZA.zonaManuale("Polpo", "  polpo fr.ct/6", "Ittica Prova S.R.L.") === "Mauritania",
       "la scelta vale per descrizione e fornitore normalizzati: la prossima fattura la prende");
@@ -188,11 +188,11 @@ w.addEventListener("load", async () => {
   ok(R_GAMB.zona_altro === "Altro", "config: i gamberi hanno la zona «Altro» (" + R_GAMB.zona_altro + ")");
   const gr = () => D.querySelector("details[data-grp='Gambero rosso'][data-grp-sub='Crostacei']");
   const zg = () => gr() ? [...gr().querySelectorAll(":scope > details > summary.mt-z")].map(txt) : [];
-  ok(zg().length === 2 && /📍 Mediterraneo/.test(zg()[0]) && /➕ Altro/.test(zg()[1]) && !zg().some(z => z.indexOf(ZF) >= 0),
+  ok(zg().length === 2 && /🔹 Mediterraneo/.test(zg()[0]) && /➕ Altro/.test(zg()[1]) && !zg().some(z => z.indexOf(ZF) >= 0),
     "Gambero rosso: Mediterraneo e «➕ Altro» in fondo, nessun «" + ZF + "» (" + zg().join(" | ") + ")");
   const altro = gr() && gr().querySelector(":scope > details[data-zona='Altro']");
   const tg = altro && altro.querySelector("select[data-zi]");
-  ok(tg && tg.options[0].value === "" && /Assegna la zona/.test(tg.options[0].textContent)
+  ok(tg && tg.options[0].value === "" && /Assegna il sottogruppo/.test(tg.options[0].textContent)
     && [...tg.options].map(o => o.value).slice(1).join("|") === ZONE_GAMB.join("|"),
     "in «Altro» il gambero si può assegnare a mano, con le zone dei gamberi");
   if (tg) {

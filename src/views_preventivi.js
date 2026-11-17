@@ -239,7 +239,7 @@ window.MEDUZA_RICERCHE.preventivi = () => { S.q = ""; S.catQ = ""; S.mostra = PA
 /* ------------------------------------------------- categorie (D-110) */
 /* I livelli di Alert prezzi (D-101): macro › categoria › sottocategoria › micro-categoria › zona. */
 const LIVELLI = [["macro", "m", "Macro"], ["cat", "c", "Categoria"], ["sub", "s", "Sottocategoria"],
-  ["grp", "g", "Micro-categoria"], ["zona", "z", "Zona"]];
+  ["grp", "g", "Micro-categoria"], ["zona", "z", "Sottogruppo"]];
 const emoNodo = nd => (nd.liv === "macro" ? M.emoMacro(nd.nome) : nd.liv === "cat" ? M.emoCat(nd.nome)
   : nd.liv === "sub" ? M.emoSub(nd.nome) : nd.liv === "grp" ? M.emoGrp(nd.nome) : "\ud83d\udccd") || "";
 const SUG_MAX = 80;

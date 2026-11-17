@@ -146,6 +146,22 @@ w.addEventListener("load", async () => {
     const spunte = () => [...elenco.querySelectorAll("#ea-corpo [data-ea-flag]")];
     const testata = () => tx(elenco.querySelector("#ea-corpo .sd"));
     elenco.querySelector("#ea-q").value = ""; elenco.querySelector("#ea-q").oninput();
+    /* D-262: nell'Elenco acquisti si cerca anche col nome della MACRO («beverage», non solo «bevande» che e' la categoria) */
+    {
+      const cerca = t => { const q = elenco.querySelector("#ea-q"); q.value = t; q.oninput(); return tx(elenco.querySelector("#ea-corpo")); };
+      const tutti = cerca("");
+      const nTutti = elenco.querySelectorAll("#ea-corpo tbody tr").length;
+      const bev = cerca("beverage"), nBev = elenco.querySelectorAll("#ea-corpo tbody tr").length;
+      ok(nBev > 0 && nBev < nTutti && /BEVERAGE/i.test(bev), "elenco acquisti: cercando «beverage» (la macro) escono i prodotti delle bevande (" + nBev + " su " + nTutti + ")");
+      const cat = cerca("bevande"), nCat = elenco.querySelectorAll("#ea-corpo tbody tr").length;
+      ok(nCat > 0 && nCat <= nBev, "…e il nome della categoria («bevande») funziona ancora (" + nCat + ")");
+      const food = cerca("food"), nFood = elenco.querySelectorAll("#ea-corpo tbody tr").length;
+      ok(nFood > 0 && nFood + nBev <= nTutti, "…e «food» da' i prodotti del cibo, senza quelli delle bevande (" + nFood + ")");
+      cerca("");
+      const sotto = [...elenco.querySelectorAll("#ea-corpo tbody tr td:nth-child(2) > div.p.sm")].map(tx);
+      ok(sotto.length > 3 && sotto.every(t => /^.+ › .+$/.test(t)) && sotto.some(t => /^BEVERAGE › /i.test(t)), "ogni prodotto dice la sua macro e la sua categoria («Macro › Categoria»): " + sotto.slice(0, 2).join(" | "));
+      cerca("");
+    }
     ok(spunte().length >= 3, "contrassegni: l'elenco ha prodotti con la loro spunta (" + spunte().length + ")");
     for (const i of [0, 2]) { const c = spunte()[i]; c.checked = true; c.onchange(); }
     ok(spunte().filter(c => c.checked).length === 2 && /2 contrassegnati/.test(testata()), "...due clic: due spunte accese e «2 contrassegnati» (" + testata() + ")");
@@ -255,8 +271,8 @@ w.addEventListener("load", async () => {
 
   /* D-101: la vista per livelli resta in Tutte le variazioni */
   ok(["macro", "cat", "sub", "grp", "zona"].every(k => liv("al-var", k))
-    && /MACRO.*CATEGORIA.*SOTTOCATEGORIA.*MICRO-CATEGORIA.*ZONA/.test(barra("al-var").textContent),
-    "tutte le variazioni: vista per livelli macro › categoria › sottocategoria › micro-categoria › zona");
+    && /MACRO.*CATEGORIA.*SOTTOCATEGORIA.*MICRO-CATEGORIA.*SOTTOGRUPPO/.test(barra("al-var").textContent),
+    "tutte le variazioni: vista per livelli macro › categoria › sottocategoria › micro-categoria › sottogruppo");
 
   /* Tutte le variazioni (D-100): anche il +320% e' una riga come le altre, e si cerca per categoria */
   ok(opz("al-var", "cat").some(t => /Gelateria e dessert/.test(t)), "tutte le variazioni: la vista ha la categoria del +320%");

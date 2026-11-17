@@ -349,7 +349,7 @@ const SG_NUOVA = "__nuovo__", SG_NESSUNO = "__nessuno__";
 function sgBottone(x, aperto) {
   const g = x.grp, n = M.vociGruppo(g).length;
   return "<button type='button' class='sa-btn" + (aperto ? " on" : "") + "' data-sgp-apri title='Scegli o crea il sottogruppo di «" + escA(g)
-    + "» a cui appartiene questo prodotto'>📍 Sottogruppo" + (n ? " (" + n + ")" : "") + "</button><span class='p sm' data-sgp-msg></span>";
+    + "» a cui appartiene questo prodotto'>🔹 Sottogruppo" + (n ? " (" + n + ")" : "") + "</button><span class='p sm' data-sgp-msg></span>";
 }
 function sgPannello(aperto) {
   return "<div class='sa-sp' data-sgp" + (aperto ? "" : " hidden") + " style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
@@ -365,7 +365,7 @@ function sgDisegna(box, x, st) {
   const opt = (v, t, sel) => "<option value='" + escA(v) + "'" + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
   const nProd = z => (window.ZONE_MAN_DB || []).filter(e => e[0] === g && e[3] === z).length;
   const riga = z => "<li data-sg-voce='" + escA(z) + "' style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:3px 0'>"
-    + "<span data-sg-nome>📍 <b>" + esc(z) + "</b></span> <span class='p sm'>" + nProd(z) + " prodotti assegnati</span>"
+    + "<span data-sg-nome>🔹 <b>" + esc(z) + "</b></span> <span class='p sm'>" + nProd(z) + " prodotti assegnati</span>"
     + "<button type='button' class='sa-btn' data-sg-rin title='Rinomina' style='padding:0 7px'>✎</button>"
     + "<button type='button' class='sa-btn' data-sg-del title='Togli il sottogruppo' style='padding:0 7px'>✕</button></li>";
   box.innerHTML = "<div style='font-size:13.5px;margin-bottom:8px'><b>Sottogruppo di questo prodotto</b> · gruppo «" + esc(g) + "» · ora "
@@ -373,7 +373,7 @@ function sgDisegna(box, x, st) {
     + "<div class='ed-r'><div class='ed-c'><div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center'>"
     + "<select data-sgp-sel aria-label='Sottogruppo' style='" + _spSel + "'>"
     + opt(SG_NESSUNO, "— nessun sottogruppo —", !ora)
-    + tutti.map(z => opt(z, "📍 " + z, z === ora)).join("")
+    + tutti.map(z => opt(z, "🔹 " + z, z === ora)).join("")
     + opt(SG_NUOVA, "➕ Nuovo sottogruppo…") + "</select>"
     + "<input type='text' data-sgp-nuovo maxlength='80' placeholder='nome del nuovo sottogruppo (es. Sgusciata 20/30)' hidden style='" + _spSel + ";min-width:240px'>"
     + "</div></div>"
@@ -1208,7 +1208,7 @@ function merceoBlock(r) {
           for (const z of g.zone) {
             h += "<details class='lv lv-z' data-zona='" + esc(z.k) + "'>"
               + "<summary class='mt mt-z'>"
-              + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : z.altro ? "➕ " : "📍 ") + esc(z.k) + "</span>"
+              + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : z.altro ? "➕ " : "🔹 ") + esc(z.k) + "</span>"
               + cifreMt(z.qta, z.tot, g.tot, "del gruppo") + "</summary>"
               + bnBarra(z.refs, c, s, g, z) + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
           }
@@ -2012,7 +2012,7 @@ function breadcrumb(x) {
     + pm(x.emoCat, x.nCat || x.cat) + " \u203a "
     + pm(x.emoSub, x.nSub || x.sub)
     + (x.grp != null ? " \u203a " + pm(x.emoGrp, x.nGrp || x.grp) : "")
-    + (x.zona != null ? " \u203a " + pm("\ud83d\udccd", x.zona) : "") + "</span>";
+    + (x.zona != null ? " \u203a " + pm("🔹", x.zona) : "") + "</span>";
 }
 /* ================= «📂 Sposta» (D-144): il prodotto in un'altra categoria › sottocategoria › gruppo =========
    Tre tendine a cascata, ognuna con le voci che esistono (config, fatture, scelte a mano) e «➕ Nuova…» che
@@ -2501,6 +2501,7 @@ function schedaArticolo(x, K, fermo) {
     + (dentroSp ? "" : uqPannello(x, umc, pk, aperta.uq))
     + (RP ? RP.pannelloHtml() : "")
     + pxHtml
+    + bnHtml                                                  // D-262: il benchmark sta in alto, sopra il grafico
     + scartiHtml
     + sottoHtml
     + "<div class='sa-ch'>"
@@ -2514,7 +2515,6 @@ function schedaArticolo(x, K, fermo) {
         : "<div class='sd' style='margin:4px 2px 8px'>⚠️ Nel periodo nessuna riga di questo prodotto ha un prezzo per "
           + "unità (quantità mancante, note di credito od omaggi): niente grafico. La spesa totale è comunque corretta.</div>")
     + "</div>"
-    + bnHtml
     + fattureArticolo(px, umPx, canId, puoEsc, (x.rr || []).filter(r => !r.nc && !(r.totale < 0)))
     + noteCreditoArticolo(x, um0, canId)
     + escluseArticolo(x, puoEsc, PUO_BASE && escManca)
@@ -3537,14 +3537,14 @@ function selZona(x, zc) {
   if (!daDare && !aMano) return "";
   const i = coppie.length;
   coppie.push({ gruppo: g.k, righe, cat: c.k, sub: s.k, zona: z.k, torna: g.zonaTorna });
-  const opz = (daDare ? "<option value=''>📍 Assegna la zona…</option>" : "")
+  const opz = (daDare ? "<option value=''>🔹 Assegna il sottogruppo…</option>" : "")
     + g.zoneAmmesse.map(k => "<option value='" + escA(k) + "'" + (!daDare && k === z.k ? " selected" : "") + ">"
       + esc(k) + "</option>").join("")
     + (daDare ? "" : "<option value='" + ZONA_TOGLI + "'>Togli: torna in «" + esc(g.zonaTorna || M.ZONA_ND || "") + "»</option>");
   return " <span style='white-space:nowrap'><select data-zi='" + i + "'"
     + (PUO_BASE ? "" : " disabled title='Sola lettura per il tuo livello'")
     + " title='" + escA(daDare ? "La scelta vale anche per le prossime fatture con la stessa descrizione dello stesso fornitore"
-      : "Zona assegnata a mano: si può cambiare o togliere") + (righe.length > 1 ? " (" + righe.length + " descrizioni)" : "") + "'"
+      : "Sottogruppo assegnato a mano: si può cambiare o togliere") + (righe.length > 1 ? " (" + righe.length + " descrizioni)" : "") + "'"
     + " style='font:inherit;font-size:13.5px;padding:2px 4px;border-radius:5px;border:1px solid "
     + (daDare ? "var(--acc)" : "var(--line)") + ";background:var(--panel);color:var(--tx)'>" + opz + "</select>"
     + " <span class='p sm' data-zi-st></span></span>";

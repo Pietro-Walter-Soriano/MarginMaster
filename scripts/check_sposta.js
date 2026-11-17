@@ -130,7 +130,7 @@ w.addEventListener("load", async () => {
     "parte UNA richiesta per le due coppie descrizione + fornitore, coi nomi puliti e la macro");
   ok(M.macroDiCat("Surgelati speciali") === "FOOD", "la categoria nuova sta in FOOD");
   const bc = () => txt(D.querySelector(".sa-pan .sa-bc"));
-  ok(/FOOD › Surgelati speciali › Gamberi panati › .*Panati/.test(bc()) && !/📍/.test(bc()),
+  ok(/FOOD › Surgelati speciali › Gamberi panati › .*Panati/.test(bc()) && !/🔹/.test(bc()),
     "la scheda si riapre nel posto nuovo, senza zona (" + bc() + ")");
   sp = D.querySelector("[data-sp-apri]");
   ok(sp && /a mano/.test(txt(sp)) && /spostato in Surgelati speciali/.test(txt(D.querySelector("[data-sp-msg]"))),
@@ -149,7 +149,7 @@ w.addEventListener("load", async () => {
   await dopo(60);
   ok(inviati[1] && inviati[1].classi_man.length === 2 && inviati[1].classi_man.every(x => x.categoria === null),
     "«Torna all'automatica» manda categoria null per le due coppie");
-  ok(/Pesce › .*Crostacei › .*Gambero › 📍\s?Altro/.test(bc()) && !/a mano/.test(txt(D.querySelector("[data-sp-apri]"))),
+  ok(/Pesce › .*Crostacei › .*Gambero › 🔹\s?Altro/.test(bc()) && !/a mano/.test(txt(D.querySelector("[data-sp-apri]"))),
     "e il prodotto torna in Pesce › Crostacei › Gambero › Altro (" + bc() + ")");
   ok(!D.querySelector("details[data-cat='Surgelati speciali']"), "la categoria nuova, vuota, sparisce da Articoli");
 
@@ -159,7 +159,7 @@ w.addEventListener("load", async () => {
   ok(q("[data-sp-grp]").value === "Polpo", "Molluschi cefalopodi propone Polpo");
   q("[data-sp-ok]").click();
   await dopo(60);
-  ok(new RegExp("Polpo › 📍\\s?" + ZF).test(bc()), "nel Polpo, che ha zone, la zona e' «" + ZF + "» da assegnare (" + bc() + ")");
+  ok(new RegExp("Polpo › 🔹\\s?" + ZF).test(bc()), "nel Polpo, che ha zone, la zona e' «" + ZF + "» da assegnare (" + bc() + ")");
   ok(M.classeManuale("gamberoni 16/20 iqf", "Ittica Sposta S.R.L.").g === "Polpo", "la scelta vale per descrizione e fornitore normalizzati");
   D.querySelector("[data-sp-apri]").click();
   q("[data-sp-auto]").click();

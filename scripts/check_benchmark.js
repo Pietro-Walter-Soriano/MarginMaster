@@ -198,7 +198,7 @@ w.addEventListener("load", async () => {
   if (pb) {
     const c = celle(pb);
     ok(/^9,00 €/.test(c[2]) && /MARE NOSTRO SRL/.test(c[2]), "polpo T5: benchmark 9,00 di MARE NOSTRO, il più basso del Senegal (" + c[2] + ")");
-    ok(/Polpo › Senegal · 2 fornitori/.test(c[0]), "dice con cosa si confronta: «📍 Polpo › Senegal · 2 fornitori»");
+    ok(/Polpo › Senegal · 2 fornitori/.test(c[0]), "dice con cosa si confronta: «Polpo › Senegal · 2 fornitori»");
     ok(/^11,50 € 📄?\+27,8%/.test(c[3]) && /\+27,8%/.test(c[4]) && /^\+90\D/.test(c[8]),
       "massimo 11,50 (+27,8%), ultimo +27,8%; costo extra (11−9)×20 + (11,5−9)×20 = +90 €: " + c[8]);
   } else ok(false, "il polpo del Senegal più caro c'è");
@@ -272,7 +272,7 @@ w.addEventListener("load", async () => {
   const sug = () => [...D.querySelectorAll("#bn-sug .pv-nodo")];
   const grpTutti = new Set(["Polpo", "Prosciutto crudo", "Piatti e bicchieri", "Gin", "Orata", "Posate", "Tovaglioli e tovagliato"]);
   const micro = sug().filter(el => /Micro-categoria ·/.test(tx(el))).map(el => tx(el.querySelector("b")));
-  ok([...grpTutti].every(g => micro.indexOf(g) >= 0) && sug().some(el => /^📍 Senegal/.test(tx(el)) && /Zona · 2$/.test(tx(el))),
+  ok([...grpTutti].every(g => micro.indexOf(g) >= 0) && sug().some(el => /^🔹 Senegal/.test(tx(el)) && /Sottogruppo · 2$/.test(tx(el))),
     "entrando nella barra ci sono TUTTE le micro-categorie del periodo (" + micro.length + ") e le zone");
   const scegli = (cerca, nome, lab) => {
     scrivi(cerca);
@@ -280,7 +280,7 @@ w.addEventListener("load", async () => {
     if (el) el.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     return !!el;
   };
-  ok(scegli("senegal", "Senegal", "Zona") && righe().length === 2 && righe().every(tr => /SENEGAL/.test(tr.cells[0].textContent)),
+  ok(scegli("senegal", "Senegal", "Sottogruppo") && righe().length === 2 && righe().every(tr => /SENEGAL/.test(tr.cells[0].textContent)),
     "zona Senegal: i due polpi del Senegal");
   ok(scegli("pesca blu", "PESCA BLU SPA", "Fornitore") && righe().length === 1 && /POLPO VERACE SENEGAL T5/.test(righe()[0].cells[0].textContent),
     "zona Senegal + fornitore PESCA BLU: il solo T5");
@@ -311,6 +311,14 @@ w.addEventListener("load", async () => {
   ok(inpS && inpS.placeholder === "9,00" && /auto/.test(strisciaB.textContent)
     && /Minimo 12 mesi fra 2 fornitori in «Polpo › Senegal»/.test(strisciaB.textContent) && linkMin && /MARE NOSTRO SRL/.test(linkMin.textContent),
     "scheda: benchmark automatico 9,00 €/KG, «Minimo 12 mesi fra 2 fornitori in «Polpo › Senegal»», con chi e quando in un link");
+  /* D-262: nella scheda del prodotto il benchmark sta IN ALTO, sopra il grafico dello storico prezzi (e non piu' sotto) */
+  {
+    const pan = sch.closest(".sa-pan"), bn = pan.querySelector(".sa-bn"), ch = pan.querySelector(".sa-ch"), pz = pan.querySelector(".sa-px, [data-sa-pt]");
+    const prima = (a, b) => !!(a && b && (a.compareDocumentPosition(b) & w.Node.DOCUMENT_POSITION_FOLLOWING));
+    ok(bn && ch && prima(bn, ch), "scheda: il benchmark sta SOPRA il grafico dello storico prezzi");
+    ok(bn && pz && prima(pz, bn), "…e subito dopo i prezzi (minimo, massimo, medio, ultimo)");
+    ok(pan.querySelectorAll(".sa-bn").length === 1, "…ed e' uno solo (non duplicato)");
+  }
   const ultS = sch ? sch.closest(".sa-pan").querySelector("[data-sa-pt='ult']") : null;
   ok(ultS && /11,50\s€\/KG/.test(ultS.textContent) && /\+27,8%/.test(ultS.textContent), "scheda: l'ultimo prezzo 11,50 è +27,8% sul benchmark");
   /* la riga del minimo apre la sua scheda al posto di questa */
