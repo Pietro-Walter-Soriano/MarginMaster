@@ -87,6 +87,7 @@ const S = {
   campoData: "d",                     // a cosa vale il periodo in alto: "d" data della fattura, "sc" scadenza (09/11)
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
   sel: new Set(), edit: null,          // edit: { s, id (il pagamento che si corregge, null = uno nuovo), il, importo, nota, metodo, errore, salvo }
+  selParz: false, selImp: "",           // «Parziale» aperto nella barra delle selezionate e l'importo scritto
   selIl: "", selMetodo: "", occupato: false, msg: null,           // selIl: la data scelta nella barra «pagate il»; si svuota dopo ogni salvataggio (D-265)
 };
 
@@ -254,9 +255,9 @@ V.fatture = function () {
     + "Il clic sul fornitore apre la fattura com'è scritta nel file XML ricevuto dallo SdI. Il segno «pagata» si mette a mano.</div>"
     + "<div class='card ft-filtri'>"
     + "<div class='ft-barra'>"
-    + "<input type='search' id='ft-q' placeholder='Cerca fornitore, numero, P.IVA, prodotto, categoria, sottocategoria, gruppo…' autocomplete='off' value='" + esc(S.q) + "'>"
     + "<input type='search' id='ft-forn' list='ft-forn-l' placeholder='Fornitore' autocomplete='off' value='" + esc(S.forn) + "'>"
     + "<datalist id='ft-forn-l'></datalist>"
+    + "<input type='search' id='ft-q' placeholder='Cerca in tutti i filtri: numero, P.IVA, prodotto, categoria, sottocategoria, gruppo…' autocomplete='off' value='" + esc(S.q) + "'>"
     + "</div>"
     + "<div id='ft-sel-f' class='ft-griglia'></div>"
     + "</div>"
@@ -400,11 +401,20 @@ function dipingiAzioni(ff) {
       + "<span class='ft-sub'>netto " + M.eur(somma(sel, "nes"), 2) + "</span>"
       + "<label class='ft-inl'>data del pagamento <input type='date' id='ft-sel-il' max='" + esc(R.oggi) + "' value='" + esc(S.selIl || R.oggi) + "' title='Vale per questo gruppo di fatture: dopo il salvataggio si svuota'></label>"
       + "<label class='ft-inl'>metodo " + selMetodo("id='ft-sel-metodo'", S.selMetodo, "non indicato") + "</label>"
-      + "<button type='button' class='btn' data-ft='sel-pagate'" + (S.occupato ? " disabled" : "") + " title='Salda il residuo di ogni fattura scelta (a quelle già pagate in parte aggiunge quello che manca)'>✓ Salda le fatture</button>"
+      + "<span class='ft-paga'><b>Paga</b>"
+      + "<button type='button' class='btn' data-ft='sel-pagate'" + (S.occupato ? " disabled" : "") + " title='Salda il residuo di ogni fattura scelta (a quelle già pagate in parte aggiunge quello che manca)'>✓ Intera</button>"
+      + "<button type='button' class='btn" + (S.selParz ? " on" : "") + "' data-ft='sel-parz'" + (S.occupato || sel.length !== 1 ? " disabled" : "")
+      + " title='" + (sel.length === 1 ? "Registra un pagamento di una parte dell'importo" : "Il pagamento parziale si fa su una fattura per volta") + "'>Parziale</button></span>"
+      + (S.selParz && sel.length === 1 ? "<span class='ft-paga ft-parz'><label class='ft-inl'>importo € <input type='text' inputmode='decimal' id='ft-sel-imp' placeholder='"
+        + (sel[0].residuo != null ? "residuo " + String(sel[0].residuo).replace(".", ",") : "quanto paghi") + "' value='" + esc(S.selImp) + "'></label>"
+        + "<button type='button' class='btn' data-ft='sel-parz-ok'" + (S.occupato ? " disabled" : "") + ">Registra</button></span>" : "")
       + "<button type='button' class='btn' data-ft='sel-da'" + (S.occupato ? " disabled" : "") + ">Segna da pagare</button>"
       + "<button type='button' class='btn pv-mini' data-ft='sel-via'>Deseleziona</button></div>";
   }
   box.innerHTML = h;
+  /* la barra delle selezionate resta sotto i riquadri fissi: si misura la loro altezza */
+  const kpi = el("ft-kpi"), root = el("ft-root");
+  if (kpi && root) root.style.setProperty("--ft-kpi-h", kpi.offsetHeight + "px");
 }
 
 /* LA CELLA DELLO STATO (D-265). Fuori dalla modifica: la pillola (da pagare / in parte / pagata) e, se ci sono pagamenti, l'elenco con data e importo. Dentro la modifica
@@ -589,6 +599,23 @@ function salvaSel(il, metodo) {
     S.msg = { ok: false, testo: "Non salvato: " + (e.message || e) + (e.fatte ? " (le prime " + e.fatte + " sì)" : "") };
   }).then(() => { S.occupato = false; dipingiResto(); });
 }
+/* Pagamento PARZIALE dalla barra delle selezionate: un versamento di quell'importo sulla fattura scelta, senza passare dalle «pagate» (data e metodo della barra) */
+function salvaParziale() {
+  const R = S.srv.dati, id = [...S.sel].filter(s => R.per.has(s))[0], x = id && R.per.get(id);
+  if (!x || S.sel.size !== 1 || S.occupato) return;
+  const i = el("ft-sel-il"), il = (i && i.value) || R.oggi, imp = importoDa(S.selImp);
+  const ko = t => { S.msg = { ok: false, testo: t }; dipingiResto(); };
+  if (!(il <= R.oggi)) return ko("La data del pagamento non può essere dopo oggi.");
+  if (!(imp > 0)) return ko("Scrivi l'importo da pagare (maggiore di zero).");
+  if (x.residuo != null && imp > x.residuo + 0.005) return ko("Il pagamento supera il residuo: restano " + M.eur(x.residuo, 2) + ".");
+  S.occupato = true; S.msg = null; dipingiResto();
+  api("POST", { azione: "versamento", sdi: id, il, importo: imp, nota: null, metodo: S.selMetodo || null }).then(j => {
+    for (const p of j.scritte || []) { const f = R.per.get(p.s); if (f) impostaPag(f, p.il || (p.vers && p.vers.length) ? p : null, R.oggi); }
+    S.msg = { ok: true, testo: "Pagamento parziale di " + M.eur(imp, 2) + " registrato" + (x.residuo > 0.005 ? ": restano " + M.eur(x.residuo, 2) + "." : ": la fattura è saldata.") };
+    S.sel.clear(); S.selParz = false; S.selImp = ""; S.selIl = ""; S.selMetodo = "";
+  }).catch(e => { S.msg = { ok: false, testo: "Non salvato: " + (e.message || e) }; })
+    .then(() => { S.occupato = false; dipingiResto(); });
+}
 const importoDa = t => { const v = String(t == null ? "" : t).trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return v === "" ? null : Number(v); };
 /* un pagamento: nuovo (azione «versamento»), corretto («versamento-modifica») o tolto («versamento-togli»); «togli» senza id = tutti i pagamenti (torna da pagare) */
 function salvaEdit(togli, soloQuesto) {
@@ -654,6 +681,7 @@ function aggancia(root) {
     if (t.id === "ft-max") { S.max = t.value; return cambiato(false); }
     if (t.dataset.fe && S.edit) { S.edit[t.dataset.fe === "importo" ? "importo" : t.dataset.fe] = t.value; return; }
     if (t.id === "ft-sel-il") { S.selIl = t.value; }
+    if (t.id === "ft-sel-imp") { S.selImp = t.value; }
   });
   root.addEventListener("change", function (e) {
     const t = e.target;
@@ -714,6 +742,8 @@ function aggancia(root) {
     if (a === "sel-via") { S.sel.clear(); return dipingiResto(); }
     if (a === "sel-pagate") { const i = el("ft-sel-il"); return salvaSel((i && i.value) || S.srv.dati.oggi, S.selMetodo); }
     if (a === "sel-da") return salvaSel(null);
+    if (a === "sel-parz") { S.selParz = !S.selParz; return dipingiAzioni(filtrate()); }
+    if (a === "sel-parz-ok") return salvaParziale();
     if (a === "ed-salva") return salvaEdit(false);
     if (a === "ed-togli") return salvaEdit(true);
     if (a === "ed-togli-pv") return salvaEdit(true, true);

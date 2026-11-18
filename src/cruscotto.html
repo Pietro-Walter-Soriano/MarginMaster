@@ -365,9 +365,9 @@ canvas{display:block;width:100%}
 
 section{display:none}
 section.on{display:block}
-.sh{font-size:18px;font-weight:600;margin:26px 0 4px;letter-spacing:-.2px}
+.sh{font-size:18px;font-weight:600;margin:10px 0 2px;letter-spacing:-.2px}
 .sh:first-child{margin-top:0}
-.sd{color:var(--tx3);font-size:14px;margin-bottom:14px}
+.sd{color:var(--tx3);font-size:14px;margin-bottom:8px}
 .mod{display:inline-block;background:var(--panel2);border:1px solid var(--line);color:var(--tx3);
   font-size:12px;padding:1px 7px;border-radius:5px;margin-left:8px;vertical-align:middle;font-weight:600}
 
@@ -915,7 +915,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-barra>#st-q,.ft-barra>#st-qr{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#sc-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#zm-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
-.ft-barra>#ft-forn{flex:1 1 220px;font-size:15px!important;padding:12px 12px!important}
+.ft-barra>#ft-forn{flex:1 1 220px;max-width:340px;font-size:15px!important;padding:12px 12px!important}
 .ft-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}
 .ft-campo{display:flex;flex-direction:column;min-width:0}
 .ft-campo select,.ft-campo input{width:100%;box-sizing:border-box}
@@ -1115,7 +1115,10 @@ details.card[open]>summary::before{transform:rotate(90deg)}
 .or-pop-ok{background:var(--acc);border-color:var(--acc);color:var(--su-acc,#06101d);font-weight:600}
 .or-pop-msg{min-height:1.2em}
 @media(max-width:860px){.or-cols{grid-template-columns:1fr}.or-riga{align-items:flex-start;flex-direction:column}.or-q{width:100%;justify-content:flex-end}}
-.ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc)}
+.ft-selbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px;border-color:var(--acc);padding:10px 14px;position:sticky;top:calc(var(--mdz-barra,0px) + var(--ft-kpi-h,0px));z-index:19;background:var(--panel)}
+#ft-azioni{display:contents}
+.ft-paga{display:inline-flex;align-items:center;gap:6px}.ft-parz input{width:130px;text-align:right}
+.ft-paga .btn.on{border-color:var(--acc);color:var(--acc)}
 .ft-sub{color:var(--tx3);font-size:13.5px}
 .ft-inl{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--tx2)}
 /* la «i» accanto al titolo «Rincaro medio» dell'elenco Fornitori (D-237) e la spiegazione che apre sopra la tabella */
@@ -2085,7 +2088,7 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
   .sm,.sub{font-size:13.5px}
   .card{padding:14px}
   .kpi .val{font-size:25.5px}
-  .sh{font-size:18px;margin-top:20px}
+  .sh{font-size:18px;margin-top:8px}
   section input[type=text],section input[type=number],section input[type=date],section select,.btn{min-height:36px}
 }
 
