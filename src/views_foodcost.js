@@ -1158,7 +1158,7 @@ function kpiHtml() {
   return (sel.length ? "<div class='fc-sub fc-kpi-sel'>I riquadri contano solo i gruppi spuntati: <b>" + nomiG.map(esc).join(", ") + "</b> "
       + "<button type='button' class='fc-link' data-fc='lista-svuota'>mostra tutti</button></div>" : "")
     + "<div class='grid fc-k5'>"
-    + card(filtrato ? "Distinte · " + nomiG.map(esc).join(", ") : "Distinte", M.num(vis.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
+    + card("Distinte", M.num(vis.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
       + (filtrato ? " · su " + M.num(dd.length) + " in tutto" : nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
     + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
       "<span class='fl'>" + (mm.n ? "media dei " + M.num(mm.n) + " piatti col prezzo" : "nessun piatto col prezzo") + (filtrato ? (sel.length > 1 ? " dei gruppi scelti" : " del gruppo") : "") + "</span>")
@@ -1769,7 +1769,7 @@ function dipingiCalcoli() {
     const x = per ? calcola(ed, null, per.da) : null;
     return x && x.unita != null ? { c: x, da: per.da } : null;
   })();
-  const partenza = (v, lab) => v == null ? "" : "<span title='" + esc(lab + " al giorno della creazione, " + dIT(c0.da)) + "'>partenza <b>" + esc(v) + "</b></span>";
+  const partenza = (v, lab) => v == null ? "" : "<span title='" + esc(lab + " al giorno della creazione, " + dIT(c0.da)) + "'>iniziale <b>" + esc(v) + "</b></span>";
   set("fc-k-costo-ini", c0 ? partenza(eur2(c0.c.unita), "Costo della ricetta") : "");
   set("fc-k-ini", c0 && c0.c.fc != null ? partenza(M.pct(c0.c.fc, 2), "Food cost") : "");
   const k = el("fc-k-fc-c");

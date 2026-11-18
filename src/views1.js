@@ -917,7 +917,7 @@ function alertAvviso(permesso) {
   b.className = "al-banner" + (nAlta ? " alta" : "");
   b.innerHTML = "<svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
     + "<path d='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'/></svg>"
-    + "<span class='al-b-t'><b>Alert prezzi del " + esc(dIT(a.d)) + "</b>: " + num(a.lista.length) + (a.lista.length === 1 ? " prodotto" : " prodotti") + " in aumento"
+    + "<span class='al-b-t'><b>Monitoraggio statistico del " + esc(dIT(a.d)) + "</b>: " + num(a.lista.length) + (a.lista.length === 1 ? " prodotto" : " prodotti") + " in aumento"
     + " (" + num(nAlta) + " alta, " + num(nMedia) + " media, " + num(a.lista.length - nAlta - nMedia) + " lieve) · " + top + "</span>"
     + "<span class='al-b-go'>Apri ›</span>";
   b.title = "Apre gli alert di prezzo";
@@ -2280,8 +2280,8 @@ V.alert = function () {
      la parola va nella barra di ogni sezione, e le sezioni che hanno qualcosa si aprono. */
   h += "<div class='al-cerca' style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 14px'>"
     + "<input id='al-cerca' type='text' autocomplete='off' spellcheck='false' value='" + escA(AL_CERCA) + "'"
-    + " placeholder='Cerca in tutto Alert prezzi: prodotto, categoria o fornitore\u2026'"
-    + " aria-label='Cerca in tutto Alert prezzi: prodotto, categoria o fornitore' style='flex:1 1 260px;min-width:0'>"
+    + " placeholder='Cerca in tutto il monitoraggio: prodotto, categoria o fornitore\u2026'"
+    + " aria-label='Cerca in tutto il monitoraggio: prodotto, categoria o fornitore' style='flex:1 1 260px;min-width:0'>"
     + "<span id='al-cerca-n' class='p sm'></span></div>";
 
   /* ===================================================================

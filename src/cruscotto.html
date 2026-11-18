@@ -916,6 +916,8 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-barra>#sc-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#zm-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-forn{flex:1 1 220px;max-width:340px;font-size:15px!important;padding:12px 12px!important}
+.fo-c:has(#fo-iban){grid-column:1/-1}#fo-iban{font-family:ui-monospace,Consolas,monospace;letter-spacing:.04em;width:100%}
+.lv-uno>summary{display:none}.lv-uno::details-content{content-visibility:visible;display:block}
 .ft-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px;align-items:end}
 .ft-campo{display:flex;flex-direction:column;min-width:0}
 .ft-campo select,.ft-campo input{width:100%;box-sizing:border-box}
@@ -1467,8 +1469,8 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-k>.lab{grid-column:1;grid-row:1;min-width:0;line-height:1.25}
 /* LA «PARTENZA» STA SEMPRE IN ALTO A DESTRA del riquadro (Walter, 12/11). L'etichetta e la partenza dividono la prima riga: se non ci stanno
    insieme la partenza resta a destra e l'etichetta va a capo, mai una sopra l'altra. */
-.fc-ini{grid-column:2!important;grid-row:1;align-self:start;justify-self:end;font-size:12.5px;color:var(--tx3);text-align:right;line-height:1.25;white-space:nowrap}
-.fc-ini b{color:var(--tx2);font-weight:650;font-variant-numeric:tabular-nums}
+.fc-ini{grid-column:1/-1!important;grid-row:auto;order:99;align-self:end;justify-self:start;margin-top:8px;font-size:16px;color:var(--tx3);line-height:1.25;white-space:nowrap}
+.fc-ini b{color:var(--tx);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .fc-ini:empty{display:none}
 /* ---- Dati ZMenu: l'elenco da spuntare. Tre stati con colore E parola (mai solo il colore): Serve = verde, Non serve = rosso spento, Da decidere = neutro. */
 #s-zmenu{--zm-ok:var(--ok);--zm-no:var(--bad)}

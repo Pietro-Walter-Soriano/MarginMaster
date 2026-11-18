@@ -219,10 +219,10 @@ const TABS = [
   /* Fornitori (D-193): la scheda del fornitore, con dati bancari e contratti: solo il livello 1 (permesso «accessi»). */
   ["fornitori", "Fornitori", "s-fornitori"],
   /* Costi fuori fattura (D-242): fitto, assicurazioni, commissioni POS, imposte, rimborsi km: i costi che il cassetto fiscale non vede. Si vede con i contabili, si scrive con «costi_extra». */
-  ["costiextra", "Costi fuori fattura", "s-costiextra"],
+  ["costiextra", "Altri costi di gestione", "s-costiextra"],
   /* Note articoli (D-246): gli articoli segnalati con 🚩 dalla scheda, con i commenti. Si legge con i contabili, si scrive con «promemoria». */
   ["noteart", "Note articoli", "s-noteart"],
-  ["alert", "Alert prezzi", "s-alert"],
+  ["alert", "Monitoraggio statistico", "s-alert"],
   /* Preventivi (D-108): richieste di prezzo ad altri fornitori, con un permesso proprio. */
   ["preventivi", "Preventivi", "s-preventivi"],
   ["magazzino", "Magazzino", "s-magazzino"],

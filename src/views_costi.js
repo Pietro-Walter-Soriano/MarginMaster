@@ -244,7 +244,7 @@ function caricaFornitori() {
   return api("/api/fornitori", "GET").then(j => { S.srv.fornitori = j; }).catch(() => { S.srv.fornitori = { schede: [] }; }).then(ridisegna);
 }
 V.costiextra = function () {
-  const h = "<div id='co-root'><div class='sh'>Costi fuori fattura<span class='mod'>cosa non vede il cassetto fiscale</span></div>"
+  const h = "<div id='co-root'><div class='sh'>Altri costi di gestione<span class='mod'>cosa non vede il cassetto fiscale</span></div>"
     + "<div class='sd'>Fitto, assicurazioni, commissioni POS, imposte, rimborsi: i costi che non arrivano come fattura elettronica.</div><div id='co-corpo'></div></div>";
   return { html: h, after: function () { if (!el("co-root")) return; aggancia(el("co-root")); ridisegna(); caricaFornitori(); } };
 };

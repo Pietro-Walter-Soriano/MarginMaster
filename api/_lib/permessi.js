@@ -86,7 +86,7 @@ const CATALOGO = [
      e' una lista di scelte, non un dato sensibile. Mostra solo nomi di colonne e un esempio di valore (mai le colonne riservate). Non richiede i contabili. */
   /* D-242 (Walter, 13/11): i costi che il cassetto fiscale non vede (fitto, assicurazioni, commissioni POS, imposte, rimborsi km...). Entrano nel Conto economico
      e nel Budget, quindi sono numeri dell'azienda: si vedono solo con i dati contabili, e si scrivono con questo permesso, spento di partenza (come i pagamenti). */
-  { id: "costi_extra", nome: "Costi fuori fattura — registrare",
+  { id: "costi_extra", nome: "Altri costi di gestione — registrare",
     desc: "Registrare, modificare e togliere i costi che non passano dalle fatture (fitto, assicurazioni, commissioni POS, fatture estere, carte di credito, imposte e tasse, "
       + "rimborsi chilometrici). Compaiono nel Conto economico e nel Budget. Richiede i dati contabili.",
     dipende: "contabili" },

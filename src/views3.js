@@ -1173,7 +1173,7 @@ function merceoBlock(r) {
     h += "<div class='cat-grid'>";
     for (const c of m.cats) {
       const nc = c.k === "Non classificato";
-      h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + "' data-cat='" + esc(c.k) + "'>"
+      h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + (m.cats.length === 1 ? " lv-uno" : "") + "' data-cat='" + esc(c.k) + "'" + (m.cats.length === 1 ? " open" : "") + ">"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + (nc ? c.k : nm("categoria", c.k))) + "</b></span>"
@@ -2386,7 +2386,7 @@ function schedaArticolo(x, K, fermo) {
      minimo potrebbe essere un prezzo al pezzo contro dei chili. */
   const auto = px && px.unita !== M.UM_ND && M.benchDi ? M.benchDi(px.righe || [], R) : null;
   const piuForn = x.fornitori && x.fornitori.length > 1;
-  const umPx = px ? "/" + (px.unita === M.UM_ND ? "UM n.d." : esc(px.unita)) : "";
+  const umPx = px ? (px.unita === "FATTURA" ? "" : "/" + (px.unita === M.UM_ND ? "UM n.d." : esc(px.unita))) : "";
   /* il benchmark e' scritto nell'unita' della referenza: vale sui prezzi solo se e' quella dei prezzi */
   const baseGraf = baseNum > 0 && px && M.umNorm(um0) === px.unita ? baseNum : null;
   /* quello con cui si confrontano i quattro prezzi: il tuo, o l'automatico se non ne hai scritto uno */
@@ -2582,7 +2582,7 @@ function schedaArticolo(x, K, fermo) {
     + "</div>"
     + "<div class='sa-az'>"
     + "<button type='button' class='sa-btn' data-alert-prod='" + esc(x.nome) + "' data-alert-forn='" + esc(forn0) + "'>"
-    + "↗ Alert prezzi</button>"
+    + "↗ Monitoraggio</button>"
     /* «+ Preventivo» (D-108): l'articolo va nella lista da far quotare ad altri fornitori, senza
        lasciare la scheda. Solo per chi ha il permesso Preventivi. */
     + (PV ? "<button type='button' class='sa-btn" + (PV.ha(x) ? " on" : "") + "' data-prev-add>"
