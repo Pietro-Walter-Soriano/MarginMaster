@@ -14,6 +14,7 @@ Uso:
     python main.py test-db         -- testa connessione al database
     python main.py test-api        -- testa le chiavi delle destinazioni attive
     python main.py zmenu-ora       -- invia SUBITO struttura, anagrafiche e ieri a MarginMaster e mostra cosa e' arrivato
+    python main.py storico         -- recupera TUTTO lo storico (dal primo scontrino a ieri); si puo' interrompere e rilanciare
     python main.py install         -- installa come servizio Windows
     python main.py start           -- avvia il servizio Windows
     python main.py stop            -- ferma il servizio Windows
@@ -56,6 +57,7 @@ LOG_PATH = SCRIPT_DIR / "service.log"
 STATE_PATH = SCRIPT_DIR / "last_sync.txt"                    # iammi (nome storico, non si cambia)
 ZMENU_PATH = SCRIPT_DIR / "zmenu.ini"                         # MarginMaster: indirizzo e chiave (facoltativo)
 STATE_ZM_PATH = SCRIPT_DIR / "last_sync_zmenu.txt"
+STATE_STORICO_PATH = SCRIPT_DIR / "last_sync_storico.txt"       # il recupero dello storico ha il suo stato: non tocca l'invio di ogni giorno
 
 
 def carica_config() -> dict:
@@ -1025,6 +1027,61 @@ def _cmd_zmenu_ora(config: dict) -> None:
         sys.exit(1)
 
 
+def _primo_giorno_cassa(config: dict) -> "date | None":
+    """Il giorno del primo scontrino presente nel database di ZMenu (None se non ce n'e')."""
+    conn = _connetti(config)
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT MIN(trans_date) FROM transactions")
+        v = cur.fetchone()[0]
+    finally:
+        conn.close()
+    if v is None:
+        return None
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    t = str(v).strip()[:10].replace("/", "-")
+    try:
+        return date.fromisoformat(t) if "-" in t else datetime.strptime(str(v).strip()[:8], "%Y%m%d").date()
+    except ValueError:
+        return None
+
+
+def _cmd_storico(config: dict) -> None:
+    """Recupera tutto lo storico: dal primo scontrino di ZMenu fino a ieri, un giorno alla volta.
+    Si riprende da dove si e' fermato (last_sync_storico.txt): si puo' chiudere la finestra e rilanciare. L'invio normale di ogni giorno non si tocca."""
+    setup_logging(config)
+    dest = next((d for d in destinazioni(config) if isinstance(d.client, ZMenuClient)), None)
+    if dest is None:
+        print("ERRORE: zmenu.ini mancante o senza url/chiave")
+        sys.exit(1)
+    if not invia_struttura_e_anagrafica(config, dest):
+        print("ERRORE: struttura e anagrafiche non inviate, riprova.")
+        sys.exit(1)
+    primo = _primo_giorno_cassa(config)
+    if primo is None:
+        print("Nessuno scontrino nel database di ZMenu: niente da recuperare.")
+        return
+    ieri = date.today() - timedelta(days=1)
+    fatto = _leggi_stato(STATE_STORICO_PATH)
+    giorno = (fatto + timedelta(days=1)) if fatto else primo
+    totale = max(1, (ieri - primo).days + 1)
+    print(f"Storico: dal {primo.isoformat()} a {ieri.isoformat()} ({totale} giorni)." + (f" Riprendo dal {giorno.isoformat()}." if fatto else ""))
+    n = 0
+    while giorno <= ieri:
+        if not esegui_scarico_zmenu(config, giorno, dest):
+            print(f"\nFERMO al {giorno.isoformat()}: errore (vedi sopra e service.log). Rilancia STORICO.bat per riprendere da qui.")
+            sys.exit(1)
+        _salva_stato(giorno, STATE_STORICO_PATH)
+        n += 1
+        if n % 10 == 0 or giorno == ieri:
+            print(f"  {giorno.isoformat()}  ({(giorno - primo).days + 1}/{totale})")
+        giorno += timedelta(days=1)
+    print("\nSTORICO COMPLETATO: tutti i giorni dal primo scontrino a ieri sono su MarginMaster.")
+
+
 def _cmd_test_esclusi(config: dict) -> None:
     """Prova sul PC che le colonne «Non serve» non escono piu': legge gli ultimi giorni, applica il filtro vero e controlla."""
     setup_logging(config)
@@ -1105,6 +1162,15 @@ if __name__ == "__main__":
             print(f"ERRORE: {e}")
             sys.exit(1)
         _cmd_zmenu_ora(config)
+        sys.exit(0)
+
+    if cmd == "storico":
+        try:
+            config = carica_config()
+        except FileNotFoundError as e:
+            print(f"ERRORE: {e}")
+            sys.exit(1)
+        _cmd_storico(config)
         sys.exit(0)
 
     if cmd == "test-esclusi":
