@@ -1173,9 +1173,9 @@ function merceoBlock(r) {
     h += "<div class='cat-grid'>";
     for (const c of m.cats) {
       const nc = c.k === "Non classificato";
-      /* una sola categoria nella macro: non si mostra, le sue sottocategorie stanno direttamente sotto la macro */
+      /* una sola categoria nella macro: il suo riquadro non si vede (resta solo il contenitore, sempre aperto), le sottocategorie escono come tutte le altre */
       const uno = m.cats.length === 1 && !nc;
-      if (!uno) h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + "' data-cat='" + esc(c.k) + "'>"
+      h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + (uno ? " lv-uno" : "") + "' data-cat='" + esc(c.k) + "'" + (uno ? " open" : "") + ">"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + (nc ? c.k : nm("categoria", c.k))) + "</b></span>"
@@ -1219,7 +1219,7 @@ function merceoBlock(r) {
         h += "</details>";
       }
       if (nc) { h += blocUnita(senzaUm) + blocPeso(pesoDaFare); ncFatto = true; }
-      if (!uno) h += "</details>";
+      h += "</details>";
     }
     h += "</div></details>";
   }
@@ -2256,6 +2256,8 @@ function bdgRigaHtml(liv, voce, nome, spesa, R) {
 }
 /* il blocco completo: una barra per il prodotto e per ogni livello sopra di lui (gruppo, sottocategoria, categoria, macro) che ha un budget; i livelli senza budget
    restano piegati sotto «Altri livelli», cosi' un budget di «Carne» si imposta da qualunque prodotto di carne senza riempire la scheda */
+/* la categoria unica di una macro e' sempre aperta (il suo riquadro e' nascosto, v. .lv-uno): se un filtro la chiude, si riapre */
+document.addEventListener("toggle", e => { const d = e.target; if (d && d.classList && d.classList.contains("lv-uno") && !d.open) d.open = true; }, true);
 /* Le micro sezioni della scheda (benchmark, budget, scarto, sottoprodotti): chiuse, con solo il titolo e il dato; un clic le apre.
    Aperta o chiusa si ricorda anche quando la scheda si ridisegna. */
 const mcAperto = k => !!(window.MEDUZA_MC && window.MEDUZA_MC[k]);
