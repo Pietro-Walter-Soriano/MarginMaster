@@ -24,16 +24,15 @@ function url() {
     process.env.DATABASE_URL_LOCAL || null;
 }
 
-function pool() {
-  const u = url();
+function creaPool(chiave, u, nome) {
   if (!u) return null;
-  if (!globalThis[CHIAVE]) {
-    globalThis[CHIAVE] = new Pool({
+  if (!globalThis[chiave]) {
+    globalThis[chiave] = new Pool({
       connectionString: u,
       max: 1,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 8000,
-      application_name: "meduza-web",
+      application_name: nome,
       /* TLS obbligatorio verso qualunque host che non sia la macchina stessa: i dati
        * fiscali di un cliente non attraversano una rete in chiaro. `rejectUnauthorized`
        * resta attivo, cioe' un certificato non valido fa fallire la connessione invece
@@ -41,10 +40,20 @@ function pool() {
       ssl: /localhost|127\.0\.0\.1/.test(u) ? false : { rejectUnauthorized: true },
     });
   }
-  return globalThis[CHIAVE];
+  return globalThis[chiave];
 }
 
-module.exports = { pool, url };
+function pool() { return creaPool(CHIAVE, url(), "meduza-web"); }
+
+/* I DATI GREZZI DELLA CASSA ZMENU (zmenu_dato, zmenu_struttura) stanno su un SECONDO progetto Neon (D-269): il piano Free ha 512 MB per progetto e la
+ * cassa e' la parte che cresce. Se ZMENU_DATABASE_URL non c'e', tutto resta sul database di sempre (cosi' VS Code, i test e un deploy senza la variabile
+ * continuano a funzionare). Il resto del gestionale NON passa da qui. */
+function poolZmenu() {
+  const u = process.env.ZMENU_DATABASE_URL;
+  return u ? creaPool("__meduza_pg_zmenu__", u, "meduza-zmenu") : pool();
+}
+
+module.exports = { pool, poolZmenu, url };
 
 /* ============================ TRANSAZIONI (D-067) ============================
  * Unico modo ammesso di scrivere piu' di una riga dal web. Tre regole che prima

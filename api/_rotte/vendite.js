@@ -57,19 +57,19 @@ const NOMI = {
   sala: ["restaurant_halls", "code", "description"],
 };
 
-async function nomiDi(p, tenant, [tabella, id, nome]) {
-  let righe = (await p.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = $2 AND lotto = 'anagrafica'", [tenant, tabella])).rows.map(x => x.dati);
+async function nomiDi(pz, tenant, [tabella, id, nome]) {
+  let righe = (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = $2 AND lotto = 'anagrafica'", [tenant, tabella])).rows.map(x => x.dati);
   if (!righe.length) {
-    const s = await p.query("SELECT campione FROM zmenu_struttura WHERE tenant_id = $1 AND tabella = $2", [tenant, tabella]);
+    const s = await pz.query("SELECT campione FROM zmenu_struttura WHERE tenant_id = $1 AND tabella = $2", [tenant, tabella]);
     righe = (s.rows[0] && Array.isArray(s.rows[0].campione)) ? s.rows[0].campione : [];
   }
   const m = {};
   for (const d of righe) if (d && d[id] != null && d[nome]) m[d[id]] = String(d[nome]).trim();
   return m;
 }
-async function tuttiNomi(p, tenant) {
+async function tuttiNomi(pz, tenant) {
   const out = {};
-  for (const k of Object.keys(NOMI)) out[k] = await nomiDi(p, tenant, NOMI[k]);
+  for (const k of Object.keys(NOMI)) out[k] = await nomiDi(pz, tenant, NOMI[k]);
   return out;
 }
 
@@ -233,8 +233,9 @@ module.exports = async function vendite(req, res) {
   if (cfg.errore) return male(503, cfg.errore);
   const acc = await A.accesso(req, cfg, "cassa");
   if (!acc.sess) return male(acc.codice, acc.errore);
-  const p = DB.pool();
-  if (!p) return male(503, "database non configurato: manca DATABASE_URL");
+  const p = DB.pool();           // il gestionale (tenant)
+  const pz = DB.poolZmenu();     // la cassa (D-269): stesso database se ZMENU_DATABASE_URL non c'e'
+  if (!p || !pz) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = acc.sess.locale;
   const sp = new URL(req.url || "/", "http://x").searchParams;
   const id = sp.get("id"), lotto = sp.get("lotto");
@@ -243,7 +244,7 @@ module.exports = async function vendite(req, res) {
      sezione finisce sull'ultimo giorno di cassa, non sull'ultima fattura), senza scaricare l'elenco. */
   if (sp.get("limiti") !== null) {
     try {
-      const lim = await p.query(`SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
+      const lim = await pz.query(`SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
       res.statusCode = 200;
       return res.end(JSON.stringify({ ok: true, schema_ok: true, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null }));
     } catch (e) {
@@ -266,21 +267,21 @@ module.exports = async function vendite(req, res) {
     const locale = (loc.rows[0] && loc.rows[0].nome) || tenant;
     if (id !== null) {
       /* UNO scontrino, per intero */
-      const t = (await p.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND lotto = $2 AND chiave = $3", [tenant, lotto, id])).rows[0];
+      const t = (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND lotto = $2 AND chiave = $3", [tenant, lotto, id])).rows[0];
       if (!t) return male(404, "scontrino non trovato");
-      const ta = (await p.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'trans_articles' AND lotto = $2 AND dati->>'transaction_id' = $3 ORDER BY chiave", [tenant, lotto, id])).rows.map(x => x.dati);
-      const tt = (await p.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'trans_tables' AND lotto = $2 AND dati->>'transaction_id' = $3", [tenant, lotto, id])).rows.map(x => x.dati);
+      const ta = (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'trans_articles' AND lotto = $2 AND dati->>'transaction_id' = $3 ORDER BY chiave", [tenant, lotto, id])).rows.map(x => x.dati);
+      const tt = (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'trans_tables' AND lotto = $2 AND dati->>'transaction_id' = $3", [tenant, lotto, id])).rows.map(x => x.dati);
       const aid = [...new Set(ta.map(x => String(x.article_id)))];
       const art = {};
-      if (aid.length) for (const x of (await p.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica' AND chiave = ANY($2::text[])", [tenant, aid])).rows) art[x.dati.id] = x.dati;
+      if (aid.length) for (const x of (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica' AND chiave = ANY($2::text[])", [tenant, aid])).rows) art[x.dati.id] = x.dati;
       const s = costruisciGiorno({ tr: [t.dati], ta, tt, art, lotti: new Map([[t.dati.id, lotto]]) })[0];
       delete s.parte; delete s.parti;               // il conto diviso lo conosce l'elenco, che vede le altre parti
       fuori = { ok: true, schema_ok: true, scontrino: s };
     } else {
-      const nomi = await tuttiNomi(p, tenant);
+      const nomi = await tuttiNomi(pz, tenant);
       /* la giornata di cassa X sta nel lotto X o nel lotto X+1: si leggono i lotti da `da` a `a`+1 e si tengono le giornate dell'intervallo */
       const l1 = da === "0001-01-01" ? "0001-01-01" : da, l2 = a === "9999-12-31" ? a : piuGiorni(a, 1);
-      const r = await p.query(
+      const r = await pz.query(
         `WITH t AS (SELECT lotto, chiave, dati, ${SQL_GIORNATA} AS g FROM zmenu_dato
                      WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO} AND lotto >= $2 AND lotto <= $3)
          SELECT lotto, dati FROM t WHERE g >= $4 AND g <= $5 ORDER BY dati->>'trans_date' DESC, chiave DESC LIMIT ${MAX_LISTA + 1}`, [tenant, l1, l2, da, a]);
@@ -291,14 +292,14 @@ module.exports = async function vendite(req, res) {
       const lotti = [...new Set(lista.map(s => s.lotto))];
       const agg = new Map(), tav = new Map();
       if (ids.length) {
-        for (const x of (await p.query(
+        for (const x of (await pz.query(
           `SELECT ta.dati->>'transaction_id' AS tid, count(*)::int AS nr,
                   coalesce(sum(CASE WHEN ta.dati->>'discount' ~ '^-?[0-9.]+$' THEN (ta.dati->>'discount')::numeric END), 0)::float8 AS sc,
                   string_agg(DISTINCT a.dati->>'description', '|') AS pz
              FROM zmenu_dato ta LEFT JOIN zmenu_dato a ON a.tenant_id = ta.tenant_id AND a.tabella = 'articles' AND a.lotto = 'anagrafica' AND a.chiave = ta.dati->>'article_id'
             WHERE ta.tenant_id = $1 AND ta.tabella = 'trans_articles' AND ta.lotto = ANY($2::text[]) AND ta.dati->>'transaction_id' = ANY($3::text[])
             GROUP BY 1`, [tenant, lotti, ids])).rows) agg.set(x.tid, x);
-        for (const x of (await p.query(
+        for (const x of (await pz.query(
           `SELECT DISTINCT ON (dati->>'transaction_id') dati->>'transaction_id' AS tid, dati FROM zmenu_dato
             WHERE tenant_id = $1 AND tabella = 'trans_tables' AND lotto = ANY($2::text[]) AND dati->>'transaction_id' = ANY($3::text[])
             ORDER BY dati->>'transaction_id', chiave`, [tenant, lotti, ids])).rows) tav.set(x.tid, x.dati);
@@ -313,7 +314,7 @@ module.exports = async function vendite(req, res) {
       segnaParti(lista);
       if (sp.get("stats") !== null) {
         /* le statistiche: stesso periodo dell'elenco, con le righe di tutti gli scontrini (le varianti si riconoscono da owner_hash_code) */
-        const rr = ids.length ? (await p.query(
+        const rr = ids.length ? (await pz.query(
           `SELECT ta.dati->>'transaction_id' AS tid, a.dati->>'description' AS n, ta.dati->>'article_id' AS aid, ta.dati->>'qty_weight' AS q, ta.dati->>'price' AS p,
                   ta.dati->>'discount' AS s, (coalesce(ta.dati->>'owner_hash_code', '') <> '') AS v
              FROM zmenu_dato ta LEFT JOIN zmenu_dato a ON a.tenant_id = ta.tenant_id AND a.tabella = 'articles' AND a.lotto = 'anagrafica' AND a.chiave = ta.dati->>'article_id'
@@ -322,7 +323,7 @@ module.exports = async function vendite(req, res) {
         res.statusCode = 200;
         return res.end(JSON.stringify({ ok: true, schema_ok: true, locale, da, a, troncato, nomi, stats: calcolaStats(lista, righeS, { senzaAcqua: sp.get("senza") === "acqua" }) }));
       }
-      const lim = await p.query(
+      const lim = await pz.query(
         `SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
       fuori = { ok: true, schema_ok: true, locale, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista };
     }

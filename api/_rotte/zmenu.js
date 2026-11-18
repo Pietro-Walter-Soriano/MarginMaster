@@ -229,7 +229,7 @@ module.exports = async function zmenu(req, res) {
   if (req.method === "GET") {
     const sp = new URL(req.url || "/", "http://x").searchParams;
     if (!sp.get("vedi")) { res.statusCode = 200; return res.end(JSON.stringify({ ok: true, locale: tenant })); }
-    const p = DB.pool();
+    const p = DB.poolZmenu();
     if (!p) return male(503, "database non configurato: manca DATABASE_URL");
     let out;
     try { out = await vedi(p, tenant, sp); }
@@ -281,7 +281,7 @@ module.exports = async function zmenu(req, res) {
     };
   } else return male(400, "tipo puo' essere struttura, dati o compatta");
 
-  const p = DB.pool();
+  const p = DB.poolZmenu();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   /* il tetto vale solo per i dati nuovi: compattare libera spazio e deve poter girare anche a database pieno */
   if (c.tipo === "dati" && await pieno(p)) return male(507, "spazio esaurito: il database ha superato il tetto ZMENU_MAX_MB, i dati ZMenu non vengono accettati");
