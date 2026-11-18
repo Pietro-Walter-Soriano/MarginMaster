@@ -1758,6 +1758,7 @@ function stampaAbbattimento(dal0, al0) {
       .then(function(res) {
         if (win.closed || mio !== giro) return;
         var det = res[0], sv = res[1].j || { prep: {}, righe: [] };
+        if (sv.locale) localeAbb = sv.locale;
         /* Senza quanto gia' scritto il foglio si mostra lo stesso, ma lo dice: riscrivere sopra
            a dati che non si vedono e' il modo di perderli */
         errLettura = res[1].err ? "⚠ Non riesco a leggere quanto già scritto (" + res[1].err + ")" : "";
@@ -1801,6 +1802,7 @@ function cellaAbb(r, i, j, segna) {
     html: (j === 0 && r.extra ? "<button class='del' data-del='" + i + "' title='Togli questa riga'>✕</button>" : "")
       + (v ? valStampa(c.t, v) : opz ? "—" : "") + mk };
 }
+var localeAbb = "";
 function foglioAbbattimento(righe, dal, al, segna) {
   var nScelte = righe.filter(function(r) { return !r.fuori; }).length;
   /* la spunta sta in una colonna solo a schermo: sulla carta non c'è, e le righe senza non escono */
@@ -1814,7 +1816,7 @@ function foglioAbbattimento(righe, dal, al, segna) {
     }).join("") + "</tr>";
   };
   return "<table class='testa'><tr>"
-    + "<td class='lat'>SERTOURIST SRL<br>TUKA BEACH</td>"
+    + "<td class='lat'>" + (localeAbb === "meduza" ? "FOODLAND SRL<br>MEDUZA" : "SERTOURIST SRL<br>TUKA BEACH") + "</td>"
     + "<td class='tit'>Scheda di controllo prodotti abbattuti e stoccati</td>"
     + "<td class='pic'>Ed. 01<br>Rev. 00</td>"
     + "<td class='pic'>Stampata il<br>" + esc(fData(isoD(new Date()))) + "</td>"
