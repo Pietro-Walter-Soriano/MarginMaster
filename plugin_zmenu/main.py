@@ -399,6 +399,30 @@ ANAGRAFICA_BASE = [
     # i nomi che leggono i numeri delle righe (approvati da Walter il 04/11, operatori compresi): sono tabelle piccole
     "groups", "production_centers", "operators", "foxmenu_time_slots", "foxmenu_service_types", "transaction_causals", "payments",
 ]
+# COLONNE CHE NON SI SCARICANO PIU' (sezione «Dati ZMenu», scelte di Tony del 17/11: «Non serve»). Si tolgono QUI, sul PC, prima che
+# escano dal locale; il server le scarta comunque (api/_rotte/zmenu.js: COLONNE). Per riaverle: toglierle da qui E dal server, poi AGGIORNA.bat.
+ESCLUDI_COLONNE = {
+    "transactions": {
+        "tax_amount", "total_expenses", "notprinted_amount",          # importi, IVA e servizio
+        "pricelevel_id",                                              # sconti, promozioni e prezzi cambiati
+    },
+    "trans_articles": {
+        "taxable_amount", "vat_id", "service", "service_percent", "subsidized_amount",                       # importi, IVA e servizio
+        "promotion_discount", "reference_price", "pricelevel_unit_price", "price_overridden",
+        "price_modification_causal_id",                                                                      # sconti, promozioni e prezzi cambiati
+        "foxmenu_course_order", "menu_id", "menu_order_num", "foxmenu_combo_id",                             # portata e menu
+        "addition_article_hash_code", "supplement_article_hash_code",                                        # aggiunte e supplementi
+    },
+    "articles": {
+        "addition_article_id", "is_addition", "is_supplement", "is_container", "non_food",                    # aggiunte, supplementi, contenitori
+        "conservation_days", "traceable", "no_discount",                                                     # conservazione e tracciabilita'
+    },
+}
+# Le decodifiche piccole di cui serve solo id e nome (scelta «altri dati: non serve»): di queste si manda SOLO questo.
+SOLO_COLONNE = {
+    "foxmenu_service_types": {"id", "description"},
+    "transaction_causals": {"id", "description"},
+}
 TABELLE_GIORNO = {
     "transactions": "SELECT * FROM transactions WHERE trans_date >= ? AND trans_date < ?",
     "trans_articles": (
@@ -459,7 +483,7 @@ def _maschera(dati: dict) -> dict:
     return {c: ("***" if v is not None and SENSIBILE.search(c) else v) for c, v in dati.items()}
 
 
-def _righe(cursor, chiavi_primarie: list[str], max_testo: int = 2000) -> list[dict]:
+def _righe(cursor, chiavi_primarie: list[str], max_testo: int = 2000, escludi=(), solo=None) -> list[dict]:
     """Le righe di un cursore gia' eseguito -> [{chiave, dati}]. La chiave e' la chiave primaria della tabella;
     senza, e' l'impronta del contenuto (con un contatore, cosi' due righe identiche non diventano una)."""
     colonne = [d[0] for d in cursor.description]
@@ -473,7 +497,8 @@ def _righe(cursor, chiavi_primarie: list[str], max_testo: int = 2000) -> list[di
             h = hashlib.sha1(json.dumps(conv, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:24]
             visti[h] = visti.get(h, 0) + 1
             chiave = f"{h}#{visti[h]}"
-        out.append({"chiave": chiave[:200], "dati": _maschera(conv)})
+        # la chiave e' calcolata sulla riga intera (resta uguale a quella gia' conservata); le colonne escluse non escono
+        out.append({"chiave": chiave[:200], "dati": _maschera({c: v for c, v in conv.items() if c not in escludi and (solo is None or c in solo)})})
     return out
 
 
@@ -572,7 +597,7 @@ def leggi_anagrafica(config: dict, nome: str) -> "list[dict] | None":
                 logging.warning("Tabella %s non presente in questo ZMenu: saltata.", nome)
                 return None
             raise
-        return _righe(cur, pk)
+        return _righe(cur, pk, escludi=ESCLUDI_COLONNE.get(nome, ()), solo=SOLO_COLONNE.get(nome))
     finally:
         conn.close()
 
@@ -593,7 +618,7 @@ def raccogli_giorno(config: dict, giorno: date) -> dict[str, list[dict]]:
                     logging.warning("Tabella %s non presente in questo ZMenu: saltata.", tab)
                     continue
                 raise
-            out[tab] = _righe(cur, pk.get(tab, []))
+            out[tab] = _righe(cur, pk.get(tab, []), escludi=ESCLUDI_COLONNE.get(tab, ()))
         return out
     finally:
         conn.close()
@@ -995,6 +1020,33 @@ def _cmd_zmenu_ora(config: dict) -> None:
         sys.exit(1)
 
 
+def _cmd_test_esclusi(config: dict) -> None:
+    """Prova sul PC che le colonne «Non serve» non escono piu': legge gli ultimi giorni, applica il filtro vero e controlla."""
+    setup_logging(config)
+    ko = False
+    for dietro in range(1, 8):
+        giorno = date.today() - timedelta(days=dietro)
+        dati = raccogli_giorno(config, giorno)
+        if dati.get("transactions"):
+            break
+    else:
+        print("Nessuno scontrino negli ultimi 7 giorni: niente da controllare.")
+        return
+    print(f"Giorno controllato: {giorno.isoformat()}")
+    for tab, esclusi in ESCLUDI_COLONNE.items():
+        if tab == "articles":
+            righe = leggi_anagrafica(config, tab) or []
+        else:
+            righe = dati.get(tab, [])
+        presenti = {c for r in righe for c in r["dati"]}
+        rimaste = sorted(presenti & esclusi)
+        print(f"  {tab:<16} {len(righe):>6} righe, {len(presenti):>3} colonne in uscita, escluse ancora presenti: {', '.join(rimaste) if rimaste else 'nessuna'}")
+        ko = ko or bool(rimaste)
+    print("CONTROLLO NON SUPERATO" if ko else "CONTROLLO SUPERATO: le colonne escluse non escono dal PC")
+    if ko:
+        sys.exit(1)
+
+
 def _cmd_run_once(config: dict, dry_run: bool = False) -> None:
     """Esegue uno scarico delle vendite di ieri e poi esce."""
     setup_logging(config)
@@ -1048,6 +1100,15 @@ if __name__ == "__main__":
             print(f"ERRORE: {e}")
             sys.exit(1)
         _cmd_zmenu_ora(config)
+        sys.exit(0)
+
+    if cmd == "test-esclusi":
+        try:
+            config = carica_config()
+        except FileNotFoundError as e:
+            print(f"ERRORE: {e}")
+            sys.exit(1)
+        _cmd_test_esclusi(config)
         sys.exit(0)
 
     if cmd == "test-api":

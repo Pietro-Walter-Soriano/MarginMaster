@@ -74,20 +74,20 @@ const json = v => JSON.stringify(v).replace(/\\u0000/g, "");
 const COLONNE = {
   /* lo scontrino: chi, quando, dove, quanto, per quanti, in che fascia e con che servizio */
   transactions: new Set(["id", "till_id", "shop_id", "operator_id", "table_operator_id", "trans_num", "split_num", "trans_date", "bookkeeping_date",
-    "beginning_timestamp", "total_amount", "notprinted_amount", "tax_amount", "total_expenses", "pricelevel_id", "guests_num", "lines_number",
+    "beginning_timestamp", "total_amount", "guests_num", "lines_number",
     "transaction_causal_id", "foxmenu_time_slot_id", "foxmenu_service_type_id", "foxmenu_booking_id", "foxmenu_cash_operator_id", "foxmenu_till_id",
     "foxmenu_tad_typeorder", "foxmenu_tad_channel", "fiscal_receipt", "fiscal_invoice", "fiscal_credit_note", "fiscal_bill"]),
   /* la riga: cosa, quanto, a che prezzo e con che sconto, chi l'ha battuta, quando l'ha ordinata e chiamata in sala */
-  trans_articles: new Set(["transaction_id", "hash_code", "article_id", "qty_weight", "price", "vat_percent", "vat_id", "taxable_amount", "discount",
-    "promotion_discount", "service_percent", "service", "reference_price", "pricelevel_unit_price", "price_overridden", "price_modification_causal_id",
-    "input_timestamp", "operator_id", "till_id", "foxmenu_till_id", "menu_id", "menu_order_num", "causal_id", "causal_operator_id", "article_category",
-    "foxmenu_cost_center_id", "foxmenu_time_slot_id", "foxmenu_order_time", "foxmenu_call_time", "foxmenu_course_order", "foxmenu_combo_id",
-    "uom_id", "owner_hash_code", "addition_article_hash_code", "supplement_article_hash_code", "subsidized_amount"]),
+  trans_articles: new Set(["transaction_id", "hash_code", "article_id", "qty_weight", "price", "vat_percent", "discount",
+    "input_timestamp", "operator_id", "till_id", "foxmenu_till_id", "causal_id", "causal_operator_id", "article_category",
+    "foxmenu_cost_center_id", "foxmenu_time_slot_id", "foxmenu_order_time", "foxmenu_call_time", "uom_id", "owner_hash_code"]),
   /* l'articolo: nome, gruppi, reparto, IVA, unita' */
+  /* le decodifiche piccole: di queste due servono solo id e nome (Tony, 17/11: «altri dati: non serve») */
+  foxmenu_service_types: new Set(["id", "description"]),
+  transaction_causals: new Set(["id", "description"]),
   articles: new Set(["id", "code", "description", "short_description", "is_valid", "valid_from", "valid_to", "group_a_id", "group_b_id", "group_c_id",
     "group_d_id", "group_e_id", "group_f_id", "abc_group_id", "article_type", "vat1_id", "vat2_id", "vat3_id", "vat4_id", "production_center_id",
-    "reference_price", "measure_unit", "measure_unit_id", "uom_group_id", "non_food", "is_addition", "is_container", "addition_article_id",
-    "course_id", "is_supplement", "no_discount", "conservation_days", "traceable"]),
+    "reference_price", "measure_unit", "measure_unit_id", "uom_group_id", "course_id"]),
 };
 /* Scontrini e righe ANNULLATI: stesso filtro che iammi usava in produzione (`delete_operator_id IS NULL`), sullo scontrino e sulla riga. */
 const ANNULLO = { transactions: "delete_operator_id", trans_articles: "delete_operator_id" };

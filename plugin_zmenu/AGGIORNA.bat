@@ -4,19 +4,23 @@ rem config.ini del PC non viene toccato: qui dentro non c'e'.
 cd /d "%~dp0"
 
 echo.
-echo == 1/4 dipendenze
+echo == 1/5 dipendenze
 python -m pip install -q -r requirements.txt
 
 echo.
-echo == 2/4 il database di ZMenu risponde?
+echo == 2/5 il database di ZMenu risponde?
 python main.py test-db
 
 echo.
-echo == 3/4 la chiave di MarginMaster e' valida?
+echo == 3/5 la chiave di MarginMaster e' valida?
 python main.py test-api
 
 echo.
-echo == 4/4 invio di prova: struttura di ZMenu, anagrafiche e ieri
+echo == 4/5 le colonne «Non serve» non devono piu' uscire dal PC
+python main.py test-esclusi
+
+echo.
+echo == 5/5 invio di prova: struttura di ZMenu, anagrafiche e ieri
 python main.py zmenu-ora
 
 echo.
