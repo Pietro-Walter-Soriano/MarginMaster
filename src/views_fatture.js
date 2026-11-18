@@ -88,7 +88,7 @@ const S = {
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
   sel: new Set(), edit: null,          // edit: { s, id (il pagamento che si corregge, null = uno nuovo), il, importo, nota, metodo, errore, salvo }
   selParz: false, selImp: "",           // «Parziale» aperto nella barra delle selezionate e l'importo scritto
-  selIl: "", selMetodo: "", occupato: false, msg: null,           // selIl: la data scelta nella barra «pagate il»; si svuota dopo ogni salvataggio (D-265)
+  selIl: "", selMetodo: "bonifico", occupato: false, msg: null,           // selIl: la data scelta nella barra «pagate il»; si svuota dopo ogni salvataggio (D-265)
 };
 
 /* ------------------------------------------------------------------ server */
@@ -398,7 +398,7 @@ function dipingiAzioni(ff) {
   const sel = [...S.sel].map(s => R.per.get(s)).filter(Boolean);
   if (R.puo && R.pag_ok && sel.length) {
     h += "<div class='card ft-selbar'><b>" + M.num(sel.length) + (sel.length === 1 ? " selezionata" : " selezionate") + "</b>"
-      + "<span class='ft-sub'>netto " + M.eur(somma(sel, "nes"), 2) + "</span>"
+      + "<span class='ft-netto'>netto <b>" + M.eur(somma(sel, "nes"), 2) + "</b></span>"
       + "<label class='ft-inl'>data del pagamento <input type='date' id='ft-sel-il' max='" + esc(R.oggi) + "' value='" + esc(S.selIl || R.oggi) + "' title='Vale per questo gruppo di fatture: dopo il salvataggio si svuota'></label>"
       + "<label class='ft-inl'>metodo " + selMetodo("id='ft-sel-metodo'", S.selMetodo, "non indicato") + "</label>"
       + "<span class='ft-paga'><b>Paga</b>"
@@ -408,7 +408,6 @@ function dipingiAzioni(ff) {
       + (S.selParz && sel.length === 1 ? "<span class='ft-paga ft-parz'><label class='ft-inl'>importo € <input type='text' inputmode='decimal' id='ft-sel-imp' placeholder='"
         + (sel[0].residuo != null ? "residuo " + String(sel[0].residuo).replace(".", ",") : "quanto paghi") + "' value='" + esc(S.selImp) + "'></label>"
         + "<button type='button' class='btn' data-ft='sel-parz-ok'" + (S.occupato ? " disabled" : "") + ">Registra</button></span>" : "")
-      + "<button type='button' class='btn' data-ft='sel-da'" + (S.occupato ? " disabled" : "") + ">Segna da pagare</button>"
       + "<button type='button' class='btn pv-mini' data-ft='sel-via'>Deseleziona</button></div>";
   }
   box.innerHTML = h;
@@ -594,7 +593,7 @@ function salvaSel(il, metodo) {
   salva(voci, n => {
     S.msg = { ok: true, testo: n + (n === 1 ? " fattura segnata " : " fatture segnate ") + (il ? "pagate il " + dIT(il) + (metodo ? " (" + metodoTxt(metodo).toLowerCase() + ")" : "") : "da pagare") + "." };
     S.sel.clear();
-    S.selIl = ""; S.selMetodo = "";                                      // D-265: la data (e il metodo) scelti valgono per QUEL gruppo, poi si svuotano
+    S.selIl = ""; S.selMetodo = "bonifico";                                      // D-265: la data (e il metodo) scelti valgono per QUEL gruppo, poi si svuotano
   }).catch(e => {
     S.msg = { ok: false, testo: "Non salvato: " + (e.message || e) + (e.fatte ? " (le prime " + e.fatte + " sì)" : "") };
   }).then(() => { S.occupato = false; dipingiResto(); });
@@ -612,7 +611,7 @@ function salvaParziale() {
   api("POST", { azione: "versamento", sdi: id, il, importo: imp, nota: null, metodo: S.selMetodo || null }).then(j => {
     for (const p of j.scritte || []) { const f = R.per.get(p.s); if (f) impostaPag(f, p.il || (p.vers && p.vers.length) ? p : null, R.oggi); }
     S.msg = { ok: true, testo: "Pagamento parziale di " + M.eur(imp, 2) + " registrato" + (x.residuo > 0.005 ? ": restano " + M.eur(x.residuo, 2) + "." : ": la fattura è saldata.") };
-    S.sel.clear(); S.selParz = false; S.selImp = ""; S.selIl = ""; S.selMetodo = "";
+    S.sel.clear(); S.selParz = false; S.selImp = ""; S.selIl = ""; S.selMetodo = "bonifico";
   }).catch(e => { S.msg = { ok: false, testo: "Non salvato: " + (e.message || e) }; })
     .then(() => { S.occupato = false; dipingiResto(); });
 }
@@ -729,7 +728,7 @@ function aggancia(root) {
       const pv = b.dataset.pv !== undefined ? x.vers.find(v => String(v.id == null ? "" : v.id) === b.dataset.pv) : null;
       S.edit = pv
         ? { s: x.s, id: pv.id == null ? "" : pv.id, il: pv.il, importo: pv.importo == null ? "" : String(pv.importo).replace(".", ","), nota: pv.nota || "", metodo: pv.metodo || "", errore: null, salvo: false }
-        : { s: x.s, id: null, il: S.srv.dati.oggi, importo: "", nota: "", metodo: "", errore: null, salvo: false };
+        : { s: x.s, id: null, il: S.srv.dati.oggi, importo: "", nota: "", metodo: "bonifico", errore: null, salvo: false };
       dipingiResto();
       const i = document.querySelector("#ft-lista [data-fe='il']"); if (i) i.focus();
       return;

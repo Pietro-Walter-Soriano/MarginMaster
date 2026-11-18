@@ -1948,18 +1948,29 @@ function eaFuoriElenco() {
   for (const r of M2.righeIn(M2.range(0))) if (M2.prezzoRiga(r) == null) { tot += r.totale; n++; }
   return { tot, n };
 }
-function eaCsv(L, base, cumDi, conCum) {
-  const q = v => { const t = v == null ? "" : String(v); return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const n2 = v => (v == null || !isFinite(v) ? "" : (Math.round(v * 100) / 100).toFixed(2).replace(".", ","));
-  const testa = ["Prodotto", "Macro", "Categoria", "Fornitori", "Unità", "Quantità", "Più basso", "Più alto", "Medio", "Spesa", "% del totale"].concat(conCum ? ["% cumulata"] : []);
-  const righe = L.map(g => [g.nome, M2.nomeVoce("macro", g.macro), g.cat, [...g.F.keys()].join(" | "), g.unita, n2(g.qty), n2(g.min), n2(g.max), n2(g.qty ? g.tot / g.qty : null), n2(g.tot),
-    n2(base > 0 ? g.tot / base * 100 : null)].concat(conCum ? [cumDi.has(g.k) ? n2(cumDi.get(g.k)) : ""] : []).map(q).join(";"));
-  const blob = new Blob(["﻿" + [testa.join(";")].concat(righe).join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "acquisti_per_gruppo_" + M2.range(0).to + ".csv";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+/* STAMPA (PDF dal dialogo di stampa del browser): tutte le colonne dell'elenco, in ordine, con il filtro attivo nell'intestazione. */
+function eaStampa(L, base, cumDi, conCum) {
+  const n2 = v => (v == null || !isFinite(v) ? "" : (Math.round(v * 100) / 100).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const R = M2.range(0);
+  const win = window.open("", "_blank", "width=1000,height=800");
+  if (!win) { alert("Abilita i popup per stampare l'elenco."); return; }
+  const macro = EA.macro.size ? [...EA.macro].map(m => M2.nomeVoce("macro", m)).join(", ") : "tutte le macro";
+  const tot = L.reduce((a, g) => a + g.tot, 0);
+  const righe = L.map(g => "<tr><td>" + esc(g.nome) + "</td><td>" + esc(M2.nomeVoce("macro", g.macro)) + "</td><td>" + esc(g.cat) + "</td><td>" + esc([...g.F.keys()].join(", "))
+    + "</td><td>" + esc(g.unita) + "</td><td class='n'>" + n2(g.qty) + "</td><td class='n'>" + n2(g.min) + "</td><td class='n'>" + n2(g.max) + "</td><td class='n'>" + n2(g.qty ? g.tot / g.qty : null)
+    + "</td><td class='n'><b>" + n2(g.tot) + "</b></td><td class='n'>" + n2(base > 0 ? g.tot / base * 100 : null) + "</td>"
+    + (conCum ? "<td class='n'>" + (cumDi.has(g.k) ? n2(cumDi.get(g.k)) : "") + "</td>" : "") + "</tr>").join("");
+  win.document.write("<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><title>Elenco acquisti per gruppo</title><style>"
+    + "@page{size:A4 landscape;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#000;margin:0}"
+    + "h1{font-size:15px;margin:0 0 2px}.s{font-size:10.5px;color:#333;margin:0 0 8px}"
+    + "table{width:100%;border-collapse:collapse}th,td{border:1px solid #666;padding:3px 5px;vertical-align:top}"
+    + "th{background:#eee;text-align:left;font-size:9.5px}thead{display:table-header-group}tr{page-break-inside:avoid}.n{text-align:right;white-space:nowrap}"
+    + "</style></head><body><h1>Elenco acquisti per gruppo</h1>"
+    + "<div class='s'>Periodo " + esc(String(R.from || "").split("-").reverse().join("/")) + " – " + esc(String(R.to || "").split("-").reverse().join("/")) + " · " + esc(macro) + " · " + L.length + " prodotti · spesa " + n2(tot) + " €</div>"
+    + "<table><thead><tr><th>Prodotto</th><th>Macro</th><th>Categoria</th><th>Fornitori</th><th>Unità</th><th>Quantità</th><th>Più basso €</th><th>Più alto €</th><th>Medio €</th><th>Spesa €</th><th>% del totale</th>"
+    + (conCum ? "<th>% cumulata</th>" : "") + "</tr></thead><tbody>" + righe + "</tbody></table></body></html>");
+  win.document.close(); win.focus();
+  setTimeout(function () { win.print(); }, 400);
 }
 function eaDipingi() {
   const box = document.getElementById("ea-corpo");
@@ -2011,7 +2022,7 @@ function eaDipingi() {
     + (taglio > 0 ? " · <b>fanno il " + num(taglio, taglio % 1 ? 1 : 0) + "% degli acquisti</b>" + (tagliato ? " (altri " + num(tagliato) + " prodotti, meno pesanti, restano fuori)" : "") : "") + "</div>";
   const ext = eaFuoriElenco();
   if (ext.n) h += "<div class='sd sm'>Fuori dall'elenco: " + num(ext.n) + (ext.n === 1 ? " riga senza" : " righe senza") + " prezzo unitario (resi, omaggi, righe escluse dai prezzi), " + eur(ext.tot) + ": non sono nel totale.</div>";
-  h += "<div style='margin:6px 0'><button type='button' class='btn pv-mini' data-ea-csv" + (L.length ? "" : " disabled") + ">⬇ Scarica CSV</button></div>";
+  h += "<div style='margin:6px 0'><button type='button' class='btn pv-mini' data-ea-stampa" + (L.length ? "" : " disabled") + ">🖨 Stampa</button></div>";
   h += "<div class='tw'><table class='rsp tal ea-t'><thead><tr><th>⚑</th><th>Prodotto</th><th>Unità</th><th>Quantità</th><th>Più basso</th><th>Più alto</th><th>Medio</th><th>Spesa</th>"
     + "<th title='Quota sul totale delle macro scelte (nessuna scelta = tutti gli acquisti)'>% del totale</th>"
     + (conCum ? "<th title='Somma delle quote dal prodotto più pesante in giù'>% cumulata</th>" : "") + "</tr></thead><tbody>";
@@ -2036,7 +2047,7 @@ function eaDipingi() {
     if (!m) EA.macro.clear(); else if (EA.macro.has(m)) EA.macro.delete(m); else EA.macro.add(m);
     eaDipingi();
   });
-  const bc = box.querySelector("[data-ea-csv]"); if (bc) bc.onclick = () => eaCsv(L, base, cumDi, conCum);
+  const bc = box.querySelector("[data-ea-stampa]"); if (bc) bc.onclick = () => eaStampa(L, base, cumDi, conCum);
 }
 function eaSezione() {
   return sezApre("Elenco acquisti per gruppo", "quantità, prezzi e spesa", "al-elenco")
