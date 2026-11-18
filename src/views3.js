@@ -366,7 +366,7 @@ function sgDisegna(box, x, st) {
   const nProd = z => (window.ZONE_MAN_DB || []).filter(e => e[0] === g && e[3] === z).length;
   const riga = z => "<li data-sg-voce='" + escA(z) + "' style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:3px 0'>"
     + "<span data-sg-nome>🔹 <b>" + esc(z) + "</b></span> <span class='p sm'>" + nProd(z) + " prodotti assegnati</span>"
-    + "<button type='button' class='sa-btn' data-sg-rin title='Rinomina' style='padding:0 7px'>✎</button>"
+    + "<button type='button' class='sa-btn' data-sg-rin title='Rinomina' style='padding:0 7px'>✏️</button>"
     + "<button type='button' class='sa-btn' data-sg-del title='Togli il sottogruppo' style='padding:0 7px'>✕</button></li>";
   box.innerHTML = "<div style='font-size:13.5px;margin-bottom:8px'><b>Sottogruppo di questo prodotto</b> · gruppo «" + esc(g) + "» · ora "
     + (ora ? "in <b>" + esc(ora) + "</b>" : "<span class='fl'>in nessun sottogruppo</span>") + "</div>"

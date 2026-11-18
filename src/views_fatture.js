@@ -424,7 +424,7 @@ function righePagamenti(x, R, puo) {
   const nc = x.nc;
   return "<ul class='ft-pv'>" + x.vers.map(v => "<li><span class='ft-pv-d'>" + dIT(v.il) + "</span><b>" + (v.importo == null ? "" : eurp(v.importo)) + "</b>"
     + (v.metodo ? " <span class='sm'>" + esc(metodoTxt(v.metodo)) + "</span>" : "") + (v.nota ? " <span class='sm'>" + esc(v.nota) + "</span>" : "")
-    + (puo ? " <button type='button' class='ft-pv-m' data-ft-pv='" + esc(x.s) + "' data-pv='" + (v.id == null ? "" : v.id) + "' title='Correggi o elimina questo " + (nc ? "importo compensato" : "pagamento") + "' aria-label='Modifica il pagamento del " + dIT(v.il) + "'>Modifica</button>" : "") + "</li>").join("")
+    + (puo ? " <button type='button' class='ft-pv-m' data-ft-pv='" + esc(x.s) + "' data-pv='" + (v.id == null ? "" : v.id) + "' title='Correggi o elimina questo " + (nc ? "importo compensato" : "pagamento") + "' aria-label='Modifica il pagamento del " + dIT(v.il) + "'>✏️</button>" : "") + "</li>").join("")
     + "</ul>";
 }
 function cellaStato(x, R) {

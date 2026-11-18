@@ -72,7 +72,7 @@ function nodo(liv, voce, padre, figli, n) {
   const q = piega(nome + " " + voce);
   const bott = "<span class='st-az'>"
     + "<button type='button' class='sa-btn st-b' data-st='emoji'" + dis() + " title='Cambia l’emoji " + ETICHETTA[liv] + "' aria-label='Emoji'>" + (emo || "😀") + "</button>"
-    + "<button type='button' class='sa-btn st-b' data-st='nome'" + dis() + " title='Cambia il nome " + ETICHETTA[liv] + "' aria-label='Nome'>✎</button>"
+    + "<button type='button' class='sa-btn st-b' data-st='nome'" + dis() + " title='Cambia il nome " + ETICHETTA[liv] + "' aria-label='Nome'>✏️</button>"
     + (FIGLIO[liv] ? "<button type='button' class='sa-btn st-b' data-st='aggiungi'" + dis() + " title='Aggiungi " + FIGLIO[liv].art + "' aria-label='Aggiungi'>➕</button>" : "")
     + (eCreataQui(liv, voce, padre) ? "<button type='button' class='sa-btn st-b' data-st='togli'" + dis() + " title='Togli: l’hai creata tu da Setup' aria-label='Togli'>✖</button>"
       : liv === "macro" ? "" : "<button type='button' class='sa-btn st-b' data-st='elimina'" + dis() + " title='Elimina: scegli dove vanno i prodotti' aria-label='Elimina'>🗑</button>")

@@ -533,7 +533,7 @@ function budgetHtml(d) {
         + "<button type='button' class='btn pv-mini' data-or-a='budget-salva' data-id='" + r.id + "'>Salva</button> "
         + "<button type='button' class='btn pv-mini' data-or-a='budget-anno' data-id='" + r.id + "' title='Stesso importo in tutti i mesi dell’anno di " + escA(meseTxt(mese)) + ", poi li ritocchi uno per uno'>Salva per tutto " + esc(mese.slice(0, 4)) + "</button> "
         + "<button type='button' class='btn pv-mini' data-or-a='budget-annulla'>Annulla</button>"
-      : (livello1() ? "<button type='button' class='btn pv-mini' data-or-a='budget-apri' data-id='" + r.id + "'>" + (lim == null ? "Imposta" : "Modifica") + "</button> "
+      : (livello1() ? "<button type='button' class='btn pv-mini' data-or-a='budget-apri' data-id='" + r.id + "' title='" + (lim == null ? "Imposta il budget" : "Modifica il budget") + "'>" + (lim == null ? "Imposta" : "✏️") + "</button> "
         + "<button type='button' class='btn pv-mini' data-or-a='bprod-apri' data-id='" + r.id + "' title='Un limite per un singolo prodotto'>+ Prodotto</button>" : "");
     const trend = prop.ok && prop.trend ? " × vendite " + (prop.trend.v >= 1 ? "+" : "") + M.num((prop.trend.v - 1) * 100, 1) + "%" : "";
     const pTxt = prop.ok
@@ -986,7 +986,7 @@ function contattiHtml(d) {
       + "<input type='text' id='or-ct-nt' value='" + escA(C.note) + "' maxlength='300' placeholder='nota (facoltativa)'>"
       + "<button type='button' class='btn pv-mini' data-or-a='contatto-salva'>Salva</button><button type='button' class='btn pv-mini' data-or-a='contatto-annulla'>Annulla</button><span class='sm' id='or-ct-st'>" + esc(C.errore || "") + "</span></div>";
     return "<div class='or-ct'><b>" + esc(f) + "</b><span>" + (c && c.wa ? esc(c.wa) : "<span class='fl'>nessun numero</span>") + " · " + (c && c.email ? esc(c.email) : "<span class='fl'>nessuna e-mail</span>") + (c && c.note ? " <span class='fl'>· " + esc(c.note) + "</span>" : "") + "</span>"
-      + "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>" + (c && (c.wa || c.email) ? "Modifica" : "Inserisci") + "</button></div>";
+      + "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "' title='" + (c && (c.wa || c.email) ? "Modifica il contatto" : "Inserisci il contatto") + "'>" + (c && (c.wa || c.email) ? "✏️" : "Inserisci") + "</button></div>";
   }).join("");
   const nuovo = C && !forn.has(chiaveForn(C.f)) ? "" : "";
   return "<details class='card' data-or-k='contatti'" + (S.ui.aperti.has("contatti") || C ? " open" : "") + " style='margin-top:20px'><summary><b>WhatsApp ed e-mail dei fornitori</b> <span class='fl'>"

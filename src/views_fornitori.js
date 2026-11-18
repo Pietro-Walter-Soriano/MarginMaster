@@ -662,7 +662,7 @@ function cardObiettivo(o, chiave, oggi, azioni) {
       + "<div style='margin:6px 0 2px'>" + M.bar(pc, 100, pc >= 100 ? "var(--ok)" : "var(--acc)") + "</div>"
       + "<div><b>" + esc(fmt(fatto)) + "</b> di " + esc(fmt(o.valore)) + " · <b>" + numIT(pc, 0) + "%</b>"
       + (!finito && oggi >= o.da && pc < 100 ? " <span class='p sm'>(a oggi se ne attende " + numIT(atteso, 0) + "%; mancano " + esc(fmt(Math.max(0, o.valore - fatto))) + ")</span>" : "") + "</div>"
-      + (azioni ? "<div style='margin-top:6px'><button type='button' class='btn pv-mini' data-fo-ob-mod='" + o.id + "'>Modifica</button> <button type='button' class='btn pv-mini fc-rosso' data-fo-ob-del='" + o.id + "'>Elimina</button></div>" : "") + "</div>";
+      + (azioni ? "<div style='margin-top:6px'><button type='button' class='btn pv-mini' data-fo-ob-mod='" + o.id + "' title='Modifica' aria-label='Modifica'>✏️</button> <button type='button' class='btn pv-mini fc-rosso' data-fo-ob-del='" + o.id + "'>Elimina</button></div>" : "") + "</div>";
 }
 function obiettiviHtml(f) {
   const D = S.srv.dati, ob = D.obiettivi.filter(o => o.chiave === f.k), ok = D.schema_ok, oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });

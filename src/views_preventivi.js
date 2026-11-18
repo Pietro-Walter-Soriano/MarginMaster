@@ -570,7 +570,7 @@ function dipingiRubrica() {
         + " · " + (u.inviata ? "inviata" : "non inviata") + "</span>" : "")
       + "</span></label>"
       + "<span class='pv-az'>"
-      + "<button type='button' class='btn pv-mini' data-pv='modifica' data-f='" + f.id + "'>Modifica</button>"
+      + "<button type='button' class='btn pv-mini' data-pv='modifica' data-f='" + f.id + "' title='Modifica' aria-label='Modifica'>✏️</button>"
       + "<button type='button' class='btn pv-mini pv-rosso' data-pv='elimina-f' data-f='" + f.id + "'"
       + (S.occupato["f:" + f.id] ? " disabled" : "") + ">Elimina</button></span>"
       + "</div>";

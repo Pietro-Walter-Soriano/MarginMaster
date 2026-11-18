@@ -768,7 +768,7 @@ function regoleHtml(d) {
     + "(gruppo, poi sottocategoria, poi categoria).</div>"
     + (lista.length ? lista.map(([voce, x]) => "<div class='rp-rr'><span class='rp-n'>" + esc(voce) + " <span class='fl'>" + esc(x.liv) + "</span></span>"
       + "<span class='rp-rd'>" + x.q.map(([id, q]) => { const r = d.perId.get(id); return "<span><i class='rp-dot' style='--rp:var(--rp-" + (r ? r.colore : 0) + ")'></i>" + esc(r ? r.nome : "centro " + id) + " <b>" + itn(q) + "%</b></span>"; }).join("") + "</span>"
-      + "<span class='rp-ra'><button type='button' class='btn pv-mini' data-rp-a='regola-edita' data-l='" + escA(x.liv) + "' data-v='" + escA(voce) + "'>Modifica</button>"
+      + "<span class='rp-ra'><button type='button' class='btn pv-mini' data-rp-a='regola-edita' data-l='" + escA(x.liv) + "' data-v='" + escA(voce) + "' title='Modifica' aria-label='Modifica'>✏️</button>"
       + "<button type='button' class='btn pv-mini' data-rp-a='regola-togli' data-l='" + escA(x.liv) + "' data-v='" + escA(voce) + "'>Togli</button></span></div>").join("")
       : "<div class='fl' style='margin:4px 2px 8px'>Nessuna regola ancora.</div>")
     + (R ? editorRegola(d, R) : "<button type='button' class='btn' data-rp-a='regola-nuova' style='margin-top:8px'>+ Nuova regola</button>") + "</details>";

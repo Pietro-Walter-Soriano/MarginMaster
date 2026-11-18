@@ -256,7 +256,7 @@ function dettaglioHtml(o) {
   h += g.length ? g.map(x => "<div class='sv-sez'>" + (x.sez ? "<div class='sv-sez-t'>" + esc(x.sez) + "</div>" : "") + x.righe.map(r => "<div class='sv-piatto'>" + esc(r.nome) + qTxt(r) + "</div>").join("") + "</div>").join("")
     : "<div class='p fl'>Il menù non è ancora stato scritto.</div>";
   if (o.nota) h += "<div class='lab' style='margin-top:14px'>Note per la cucina</div><div class='sv-nota'>" + esc(o.nota) + "</div>";
-  h += "<div class='sv-azioni'><button type='button' class='btn' data-sv='stampa'>🖨 Stampa il foglio</button>" + (puo("modifica") ? "<button type='button' class='btn' data-sv='modifica'>Modifica</button>"
+  h += "<div class='sv-azioni'><button type='button' class='btn' data-sv='stampa'>🖨 Stampa il foglio</button>" + (puo("modifica") ? "<button type='button' class='btn' data-sv='modifica' title='Modifica' aria-label='Modifica'>✏️</button>"
     + (o.stato === "confermata" ? "<button type='button' class='btn' data-sv='stato' data-s='svolta'>Segna come svolta</button><button type='button' class='btn' data-sv='stato' data-s='annullata'>Annulla la festa</button>" : "<button type='button' class='btn' data-sv='stato' data-s='confermata'>Riapri (di nuovo confermata)</button>") : "")
     + "</div></div>";
   if (eco) h += contiHtml(o, e);

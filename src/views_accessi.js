@@ -172,7 +172,7 @@ function tabellaUtenti(d, io) {
     const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivato</span>";
     const nPers = Object.keys(u.personali || {}).length;
     const azioni = "<span class='acc-az'>"
-      + "<button class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + ">Modifica</button>"
+      + "<button class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + " title='Modifica' aria-label='Modifica'>✏️</button>"
       + (u.livello === 1 ? "" : "<button class='btn' data-acc-pp='" + esc(u.username) + "'" + dis
         + " title='Permessi di questa persona, sopra quelli del suo livello'>Permessi"
         + (nPers ? " <span class='pill a'>" + nPers + "</span>" : "") + "</button>")

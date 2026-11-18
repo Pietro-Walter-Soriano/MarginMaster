@@ -103,7 +103,7 @@ function elencoHtml() {
       + "<td data-lab='Importo'><b>" + eur2(c.importo) + "</b></td>"
       + "<td data-lab='Quando'>" + esc(CE.NOME_FREQ[c.frequenza]) + (c.frequenza !== "una_volta" && c.giorno ? " <span class='p sm'>il " + c.giorno + "</span>" : "") + "</td>"
       + "<td data-lab='Nel periodo'>" + (imp > 0 ? "<b>" + eur2(imp) + "</b>" + (ns > 1 ? " <span class='p sm'>(" + ns + " volte)</span>" : "") : "<span class='fl'>—</span>") + "</td>"
-      + "<td>" + (scrive ? "<button type='button' class='btn pv-mini' data-co='modifica' data-id='" + c.id + "'>Modifica</button>" : "") + "</td></tr>";
+      + "<td>" + (scrive ? "<button type='button' class='btn pv-mini' data-co='modifica' data-id='" + c.id + "' title='Modifica' aria-label='Modifica'>✏️</button>" : "") + "</td></tr>";
   }).join("");
   return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='co-q' placeholder='Cerca un costo, una voce o un fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'></div>"
     + "<div class='ft-griglia'><label class='fo-c'><span class='fl'>Sottocategoria</span><select id='co-tipo'><option value=''>Tutte</option>"
