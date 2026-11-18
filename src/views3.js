@@ -2479,8 +2479,14 @@ function schedaArticolo(x, K, fermo) {
     }).join("") + "<div class='sa-nota'>Le rese sono la percentuale del peso dell’intero; quello che manca a 100 è calo. Il costo di ogni taglio si calcola dal prezzo dell’intero "
       + "e lo trovi nel Food cost, cercando il taglio come ingrediente.</div></div>";
   })();
-  const bnHtml = "<div class='sa-bn'>"
-    + "<div class='sa-bn-v'><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
+  /* Il benchmark e' un riquadro piccolo e chiuso: in vista solo il valore; con un clic si apre e mostra il campo, la fonte e la scelta del prodotto.
+     Resta aperto o chiuso anche quando la scheda si ridisegna (dopo un salvataggio). */
+  const bnVista = baseNum > 0 ? baseVal : (autoInp ? num(autoInp.p, 2) : "—");
+  const bnHtml = "<details class='sa-bn' data-bn-det" + (window.MEDUZA_BN_APERTO ? " open" : "") + ">"
+    + "<summary><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
+    + "<b class='sa-bn-val'>" + esc(bnVista) + "</b><span class='sa-bn-u'>€" + (um0 ? "/" + esc(um0) : "") + "</span>"
+    + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></summary>"
+    + "<div class='sa-bn-body'><div class='sa-bn-v'>"
     + "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
     + (PUO_BASE ? " title='" + (autoInp ? "Vuoto vale l’automatico. " : "") + "Scrivi un prezzo per cambiarlo.'"
       : " title='Sola lettura per il tuo livello'")
@@ -2489,13 +2495,13 @@ function schedaArticolo(x, K, fermo) {
     + "<span class='sa-bn-u'>€" + (um0 ? "/" + esc(um0) : "") + "</span>"
     + (baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto ? "<span class='sa-tag" + (auto.scelto ? " on" : "") + "'>"
       + (auto.scelto ? "scelto" : "auto") + "</span>" : "")
-    + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></div>"
+    + "</div>"
     + (bnSrc ? "<div class='sa-bn-src'>" + bnSrc + "</div>" : "")
     + (baseDa ? "<div class='sa-bn-src'>Avevi scritto in €/" + esc(baseDa.u) + " (" + esc(baseDa.v) + "): diviso per "
       + (cu.a === "KG" ? "il peso" : "il conteggio") + " vale " + esc(baseVal) + " €/" + esc(cu.a) + ".</div>" : "")
     + (auto && auto.sceltoNo ? "<div class='sa-bn-src'>⚠️ Il prodotto scelto come benchmark non è stato comprato negli ultimi 12 mesi: vale il più basso.</div>" : "")
     + (auto && auto.k ? "<div class='sa-bn-sc'>" + bsTasto(auto.k) + "<div class='bsc' data-bsc-host hidden></div></div>" : "")
-    + "</div>";
+    + "</div></details>";
   const d0 = serie.length ? serie[0].d : "", d1 = serie.length ? serie[serie.length - 1].d : "";
   /* ⚖️ come si conta il cibo (D-114): una voce per descrizione + fornitore + unita' della fattura */
   const pk = coppiePeso(x);
@@ -2856,6 +2862,8 @@ function schedaArticolo(x, K, fermo) {
     K.inner.classList.remove("sa-anim"); void K.inner.offsetWidth; K.inner.classList.add("sa-anim");
   };
   agganciaBudget(K, x, aperta);
+  const bnDet = K.inner.querySelector("[data-bn-det]");
+  if (bnDet) bnDet.addEventListener("toggle", function () { window.MEDUZA_BN_APERTO = bnDet.open; });
   const btnSc = K.inner.querySelector("[data-bn-sc]");
   if (btnSc && !btnSc.disabled) btnSc.onclick = function () {
     const host = K.inner.querySelector("[data-bsc-host]");
