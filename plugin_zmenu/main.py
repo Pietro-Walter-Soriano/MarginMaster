@@ -14,7 +14,7 @@ Uso:
     python main.py test-db         -- testa connessione al database
     python main.py test-api        -- testa le chiavi delle destinazioni attive
     python main.py zmenu-ora       -- invia SUBITO struttura, anagrafiche e ieri a MarginMaster e mostra cosa e' arrivato
-    python main.py storico         -- recupera TUTTO lo storico (dal primo scontrino a ieri); si puo' interrompere e rilanciare
+    python main.py storico         -- programma il recupero di TUTTO lo storico: lo fa il servizio di notte (storico --ora = subito, a mano)
     python main.py install         -- installa come servizio Windows
     python main.py start           -- avvia il servizio Windows
     python main.py stop            -- ferma il servizio Windows
@@ -57,6 +57,8 @@ LOG_PATH = SCRIPT_DIR / "service.log"
 STATE_PATH = SCRIPT_DIR / "last_sync.txt"                    # iammi (nome storico, non si cambia)
 ZMENU_PATH = SCRIPT_DIR / "zmenu.ini"                         # MarginMaster: indirizzo e chiave (facoltativo)
 STATE_ZM_PATH = SCRIPT_DIR / "last_sync_zmenu.txt"
+STORICO_RICHIESTO_PATH = SCRIPT_DIR / "storico_richiesto.txt"       # c'e' = lo storico va recuperato di notte; lo toglie il servizio quando ha finito
+STORICO_ORE_NOTTE = 3                                              # al massimo 3 ore per notte, dopo lo scarico di ieri; il giorno dopo riprende
 STATE_STORICO_PATH = SCRIPT_DIR / "last_sync_storico.txt"       # il recupero dello storico ha il suo stato: non tocca l'invio di ogni giorno
 
 
@@ -918,6 +920,7 @@ def avvia_servizio(stop_event=None) -> None:
             # un giorno fallito ieri si rimanda oggi, senza buchi.
             for d in destinazioni(config):
                 esegui_backfill(config, d)
+            _storico_notturno(config, stop_event)
 
     except KeyboardInterrupt:
         logging.info("Servizio arrestato.")
@@ -1049,37 +1052,89 @@ def _primo_giorno_cassa(config: dict) -> "date | None":
         return None
 
 
-def _cmd_storico(config: dict) -> None:
-    """Recupera tutto lo storico: dal primo scontrino di ZMenu fino a ieri, un giorno alla volta.
-    Si riprende da dove si e' fermato (last_sync_storico.txt): si puo' chiudere la finestra e rilanciare. L'invio normale di ogni giorno non si tocca."""
-    setup_logging(config)
-    dest = next((d for d in destinazioni(config) if isinstance(d.client, ZMenuClient)), None)
-    if dest is None:
-        print("ERRORE: zmenu.ini mancante o senza url/chiave")
-        sys.exit(1)
+def _scarica_storico(config: dict, dest: "Destinazione", scadenza: "datetime | None" = None, stop_event=None) -> str:
+    """Un giorno alla volta, dal primo scontrino a ieri, riprendendo da last_sync_storico.txt.
+    Ritorna "completo", "scaduto" (e' finito il tempo della notte: si riprende domani), "fermato" (servizio fermato) o "errore"."""
     if not invia_struttura_e_anagrafica(config, dest):
         print("ERRORE: struttura e anagrafiche non inviate, riprova.")
-        sys.exit(1)
+        return "errore"
     primo = _primo_giorno_cassa(config)
     if primo is None:
         print("Nessuno scontrino nel database di ZMenu: niente da recuperare.")
-        return
+        return "completo"
     ieri = date.today() - timedelta(days=1)
     fatto = _leggi_stato(STATE_STORICO_PATH)
     giorno = (fatto + timedelta(days=1)) if fatto else primo
     totale = max(1, (ieri - primo).days + 1)
-    print(f"Storico: dal {primo.isoformat()} a {ieri.isoformat()} ({totale} giorni)." + (f" Riprendo dal {giorno.isoformat()}." if fatto else ""))
+    msg = f"Storico: dal {primo.isoformat()} a {ieri.isoformat()} ({totale} giorni)." + (f" Riprendo dal {giorno.isoformat()}." if fatto else "")
+    print(msg)
+    logging.info("[storico] %s", msg)
     n = 0
     while giorno <= ieri:
+        if scadenza is not None and datetime.now() >= scadenza:
+            logging.info("[storico] tempo della notte finito: fatti %d giorni, riprendo dal %s", n, giorno.isoformat())
+            return "scaduto"
+        if stop_event is not None:
+            import win32event  # noqa: PLC0415
+            if win32event.WaitForSingleObject(stop_event, 0) == win32event.WAIT_OBJECT_0:
+                return "fermato"
         if not esegui_scarico_zmenu(config, giorno, dest):
-            print(f"\nFERMO al {giorno.isoformat()}: errore (vedi sopra e service.log). Rilancia STORICO.bat per riprendere da qui.")
-            sys.exit(1)
+            print(f"\nFERMO al {giorno.isoformat()}: errore (vedi sopra e service.log). Si riprende da qui.")
+            logging.error("[storico] fermo al %s", giorno.isoformat())
+            return "errore"
         _salva_stato(giorno, STATE_STORICO_PATH)
         n += 1
         if n % 10 == 0 or giorno == ieri:
             print(f"  {giorno.isoformat()}  ({(giorno - primo).days + 1}/{totale})")
+            logging.info("[storico] %s (%d/%d)", giorno.isoformat(), (giorno - primo).days + 1, totale)
         giorno += timedelta(days=1)
-    print("\nSTORICO COMPLETATO: tutti i giorni dal primo scontrino a ieri sono su MarginMaster.")
+    logging.info("[storico] COMPLETATO: tutti i giorni dal %s a %s", primo.isoformat(), ieri.isoformat())
+    return "completo"
+
+
+def _storico_notturno(config: dict, stop_event=None) -> None:
+    """Chiamata dal servizio dopo lo scarico di ogni notte: se lo storico e' stato richiesto (STORICO.bat), ne recupera un pezzo (al massimo
+    STORICO_ORE_NOTTE ore) e riprende la notte dopo, finche' non e' tutto. A fine lavoro toglie la richiesta."""
+    if not STORICO_RICHIESTO_PATH.exists():
+        return
+    dest = next((d for d in destinazioni(config) if isinstance(d.client, ZMenuClient)), None)
+    if dest is None:
+        logging.warning("[storico] richiesto ma zmenu.ini manca o e' senza url/chiave")
+        return
+    try:
+        esito = _scarica_storico(config, dest, scadenza=datetime.now() + timedelta(hours=STORICO_ORE_NOTTE), stop_event=stop_event)
+    except Exception:
+        logging.error("[storico] errore imprevisto:\n%s", traceback.format_exc().strip())
+        return
+    if esito == "completo":
+        try:
+            STORICO_RICHIESTO_PATH.unlink()
+        except OSError:
+            pass
+        logging.info("[storico] richiesta chiusa: lo storico e' tutto su MarginMaster")
+
+
+def _cmd_storico(config: dict) -> None:
+    """STORICO.bat: NON scarica adesso. Segna che lo storico va recuperato e se ne occupa il servizio, di notte, dopo lo scarico di ieri
+    (al massimo 3 ore a notte, poi riprende la notte dopo). Con `storico --ora` lo scarica subito, in questa finestra (a mano, per le prove)."""
+    setup_logging(config)
+    if "--ora" in sys.argv:
+        dest = next((d for d in destinazioni(config) if isinstance(d.client, ZMenuClient)), None)
+        if dest is None:
+            print("ERRORE: zmenu.ini mancante o senza url/chiave")
+            sys.exit(1)
+        esito = _scarica_storico(config, dest)
+        if esito != "completo":
+            sys.exit(1)
+        print("\nSTORICO COMPLETATO: tutti i giorni dal primo scontrino a ieri sono su MarginMaster.")
+        return
+    fatto = _leggi_stato(STATE_STORICO_PATH)
+    STORICO_RICHIESTO_PATH.write_text(datetime.now().isoformat(timespec="seconds"))
+    print("Lo storico e' PROGRAMMATO: lo recupera il servizio stanotte, dopo lo scarico di ieri (alle " + config["run_time"] + ").")
+    print("Non devi tenere acceso niente tranne il servizio. Se una notte non basta, riprende la notte dopo da solo.")
+    if fatto:
+        print(f"Riprendera' dal {(fatto + timedelta(days=1)).isoformat()} (ultimo giorno gia' recuperato: {fatto.isoformat()}).")
+    print("Il servizio e il PC devono restare accesi. Per vedere come va: il file service.log (righe [storico]).")
 
 
 def _cmd_test_esclusi(config: dict) -> None:

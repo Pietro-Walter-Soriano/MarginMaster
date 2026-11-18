@@ -1,11 +1,11 @@
 @echo off
-rem Recupera TUTTO lo storico di ZMenu (dal primo scontrino a ieri) e lo manda a MarginMaster.
-rem Si lancia con doppio clic. Puo' durare a lungo: si puo' chiudere e rilanciare, riparte dall'ultimo giorno riuscito.
-rem Non tocca l'invio di ogni giorno ne' config.ini / zmenu.ini.
+rem PROGRAMMA il recupero di TUTTO lo storico di ZMenu (dal primo scontrino a ieri). NON scarica adesso: se ne occupa il servizio, di notte,
+rem dopo lo scarico di ieri (al massimo 3 ore a notte; se non basta riprende la notte dopo da solo, da dove si era fermato).
+rem Si lancia con doppio clic, dopo AGGIORNA.bat. Il servizio e il PC devono restare accesi di notte.
+rem Per scaricare subito in questa finestra (solo per prova): python main.py storico --ora
 cd /d "%~dp0"
 
 echo.
-echo == recupero dello storico (non chiudere la finestra finche' non dice COMPLETATO)
 python main.py storico
 
 echo.
