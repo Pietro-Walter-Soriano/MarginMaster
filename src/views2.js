@@ -660,6 +660,7 @@ function render() {
      ripiega sulla prima permessa invece di aprirla. */
   let tab = TABS_ON.find(t => t[0] === TAB) || TABS_OK.find(t => t[0] === TAB);
   if (!tab) { tab = TABS_ON[0]; TAB = tab[0]; }
+  try { sessionStorage.setItem("mdz-tab", TAB); } catch (e) { /* senza memoria si riparte dalla scheda di default */ }
   const sec = document.getElementById(tab[2]);
   sec.className = "on";
   /* Testata della pagina: area, nome, e la domanda a cui la pagina risponde (D-111). */
@@ -895,6 +896,9 @@ try {
     else if (v && typeof v.per === "string") M.setPer(v.per);
     if (v && typeof v.tab === "string") TAB = v.tab;
   }
+  /* Ricarica semplice (F5): si resta sulla scheda che si stava guardando. Se non e' permessa
+     in questo locale, render() ripiega sulla prima permessa. */
+  else { const t = sessionStorage.getItem("mdz-tab"); if (t) TAB = t; }
 } catch (e) { /* sessionStorage bloccato o JSON rovinato: si parte dalla vista di default */ }
 render();
 (function () {
