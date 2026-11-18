@@ -562,16 +562,19 @@ details[open]>.mt::before{transform:rotate(90deg)}
   background:color-mix(in srgb,currentColor 14%,transparent);white-space:nowrap;font-variant-numeric:tabular-nums}
 .sa-nota{margin:0 2px 10px;font-size:13.5px;color:var(--tx3)}
 /* il benchmark: il tratteggio e' quello della sua linea nel grafico */
-.sa-bn{display:block;width:fit-content;max-width:100%;padding:5px 12px;margin:0 0 4px;border-radius:999px;
-  border:1px dashed color-mix(in srgb,var(--sa-bench) 55%,transparent);background:color-mix(in srgb,var(--sa-bench) 7%,transparent);
+/* micro sezioni della scheda prodotto: pillole chiuse in una riga, un clic le apre a tutta larghezza */
+.sa-mcs{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 8px;margin:0 0 8px}
+.sa-mc{flex:0 0 auto;max-width:100%;margin:0;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2)}
+.sa-mc[open]{flex:1 1 100%;border-radius:12px;padding:8px 14px}
+.sa-mc>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;user-select:none}
+.sa-mc>summary::-webkit-details-marker{display:none}
+.sa-mc>summary::after{content:"▾";font-size:12px;color:var(--tx3);transition:transform .15s}
+.sa-mc[open]>summary::after{transform:rotate(180deg)}
+.sa-mc-body{margin-top:8px}
+.sa-bn{border:1px dashed color-mix(in srgb,var(--sa-bench) 55%,transparent);background:color-mix(in srgb,var(--sa-bench) 7%,transparent);
   animation:dz-su .45s .14s cubic-bezier(.2,.8,.2,1) both}
-.sa-bn[open]{width:auto;border-radius:12px;padding:8px 14px}
-.sa-bn>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;user-select:none}
-.sa-bn>summary::-webkit-details-marker{display:none}
-.sa-bn>summary::after{content:"▾";font-size:12px;color:var(--tx3);transition:transform .15s}
-.sa-bn[open]>summary::after{transform:rotate(180deg)}
 .sa-bn-val{font-size:16px;font-weight:700;color:var(--tx)}
-.sa-bn-body{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px}
+.sa-bn .sa-mc-body{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
 .sa-bn-v{display:flex;align-items:center;gap:8px;flex:none}
 .sa-sw-bn{display:inline-block;width:18px;border-top:2px dashed var(--sa-bench)}
 .sa-bn input[type=text]{width:86px;padding:3px 8px;font:inherit;font-size:18px;font-weight:700;text-align:right;
@@ -1053,9 +1056,9 @@ details.card[open]>summary::before{transform:rotate(90deg)}
 .or-pm:hover,.or-x:hover{border-color:var(--acc);color:var(--acc)}
 .or-x{width:28px;height:28px;font-size:13px;color:var(--tx3)}
 .or-qi{width:58px;text-align:center}
-.sa-scarto{margin:10px 0 4px;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+.sa-scarto{}
 .sa-scarto-r{margin:3px 0;font-variant-numeric:tabular-nums}
-.sa-spt{margin:10px 0 4px;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+.sa-spt{}
 .sa-spt-b{margin:8px 0 12px}.sa-spt-t{font-weight:600;margin-bottom:6px;overflow-wrap:anywhere}
 .sa-spt-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:4px 0}
 .sa-spt-r>input[data-sp-n]{flex:1 1 150px;min-width:0}
@@ -2470,7 +2473,7 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
 .ea-t td.ea-pq,.ea-t td.ea-pc,.ea-t td.ea-sp{font-variant-numeric:tabular-nums;white-space:nowrap}
 .ea-t td.ea-pc{color:var(--tx2)}
 /* D-263: il budget di spesa nella scheda del prodotto: barra verde / gialla / rossa */
-.bs{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);--bs-v:var(--ok);--bs-g:var(--warn);--bs-r:var(--bad)}
+.bs{--bs-v:var(--ok);--bs-g:var(--warn);--bs-r:var(--bad)}
 .bs[data-bs-stato='giallo']{border-color:var(--bs-g)}.bs[data-bs-stato='rosso']{border-color:var(--bs-r)}
 .bs-t{font-size:12.5px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--tx2);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bs-r{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}.bs-r:first-of-type{border-top:0;padding-top:0}

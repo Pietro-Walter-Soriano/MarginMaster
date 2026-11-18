@@ -2254,6 +2254,9 @@ function bdgRigaHtml(liv, voce, nome, spesa, R) {
 }
 /* il blocco completo: una barra per il prodotto e per ogni livello sopra di lui (gruppo, sottocategoria, categoria, macro) che ha un budget; i livelli senza budget
    restano piegati sotto «Altri livelli», cosi' un budget di «Carne» si imposta da qualunque prodotto di carne senza riempire la scheda */
+/* Le micro sezioni della scheda (benchmark, budget, scarto, sottoprodotti): chiuse, con solo il titolo e il dato; un clic le apre.
+   Aperta o chiusa si ricorda anche quando la scheda si ridisegna. */
+const mcAperto = k => !!(window.MEDUZA_MC && window.MEDUZA_MC[k]);
 function bdgBlocco(x) {
   if (!bdgOk() || !M.VEDE_TOT) return "";
   const R = M.range(0), sp = bdgSpese(R), perc = BDG.percorsi(x);
@@ -2263,10 +2266,10 @@ function bdgBlocco(x) {
   const con = righe.filter(r => bdgDi(r[0], r[1])), senza = righe.filter(r => !bdgDi(r[0], r[1]));
   const tutte = r => bdgRigaHtml(r[0], r[1], r[2], r[3], R);
   const stato = con.reduce((p, r) => { const c = BDG.confronto(r[3], bdgDi(r[0], r[1]).importo, R.gg).stato; return c === "rosso" || p === "rosso" ? "rosso" : c === "giallo" || p === "giallo" ? "giallo" : c || p; }, null);
-  return "<div class='bs' data-bs" + (stato ? " data-bs-stato='" + stato + "'" : "") + "><div class='bs-t'>Budget di spesa" + (stato ? " <span class='pill bs-pill-" + stato + "'>" + esc(BDG.NOME_STATO[stato]) + "</span>" : "") + "</div>"
+  return "<details class='sa-mc bs' data-mc='bdg' data-bs" + (mcAperto("bdg") ? " open" : "") + (stato ? " data-bs-stato='" + stato + "'" : "") + "><summary><span class='sa-kl'><span>Budget di spesa</span></span>" + (stato ? " <span class='pill bs-pill-" + stato + "'>" + esc(BDG.NOME_STATO[stato]) + "</span>" : "") + "</summary><div class='sa-mc-body'>"
     + (con.length ? con.map(tutte).join("") : "<div class='p sm fl'>Nessun budget su questo prodotto né sulle sue voci" + (PUO_BASE ? ": scrivine uno qui sotto" : "") + ".</div>")
     + (senza.length && PUO_BASE ? "<details class='bs-altri'" + (con.length ? "" : " open") + "><summary>" + (con.length ? "Altri livelli (" + senza.length + ")" : "Imposta un budget") + "</summary>" + senza.map(tutte).join("") + "</details>" : "")
-    + "</div>";
+    + "</div></details>";
 }
 function agganciaBudget(K, x, aperta) {
   const box = K.inner.querySelector("[data-bs]");
@@ -2443,13 +2446,14 @@ function schedaArticolo(x, K, fermo) {
       if (s != null) voci.push({ d, f, s });
     }
     if (!voci.length) return "";
-    return "<div class='sa-scarto'><div class='sa-kl'><span>Scarto</span></div>" + voci.map(v => {
+    return "<details class='sa-mc sa-scarto' data-mc='scarto'" + (mcAperto("scarto") ? " open" : "") + "><summary><span class='sa-kl'><span>Scarto</span></span>"
+      + "<b class='sa-bn-val'>" + esc(M.nfmt(voci[0].s, 0, 2)) + "%</b>" + (voci.length > 1 ? "<span class='fl'>+" + (voci.length - 1) + "</span>" : "") + "</summary><div class='sa-mc-body'>" + voci.map(v => {
       const reale = px ? M.prezzoNettoScarto(px.ult.p, v.s) : null;
       return "<div class='sa-scarto-r'><b>" + esc(M.nfmt(v.s, 0, 2)) + "%</b>"
         + (reale != null ? " · prezzo reale <b>" + esc(M.nfmt(reale, 2, 2)) + " €" + umPx + "</b> <span class='fl'>(ultimo " + esc(M.nfmt(px.ult.p, 2, 2)) + " € + scarto)</span>" : "")
         + (voci.length > 1 || (x.fornitori && x.fornitori.length > 1) ? " <span class='fl'>· " + esc(v.d) + " · " + esc(v.f) + "</span>" : "")
         + "</div>";
-    }).join("") + "<div class='sa-nota'>Lo scarto si scrive nel Food cost, nella riga dell’ingrediente, e viene ricordato per questo prodotto di questo fornitore.</div></div>";
+    }).join("") + "<div class='sa-nota'>Lo scarto si scrive nel Food cost, nella riga dell’ingrediente, e viene ricordato per questo prodotto di questo fornitore.</div></div></details>";
   })();
   /* I SOTTOPRODOTTI (Walter, 10/11, D-232): una pistola o una mezzena si compra intera e si divide in tagli scelti dalla persona (60% lombata,
      40% polpa, picanha…). Il blocco compare per i prodotti il cui nome dice «pistola» o «mezzena», qualunque sia la loro sottocategoria. I nomi sono liberi;
@@ -2466,7 +2470,7 @@ function schedaArticolo(x, K, fermo) {
     for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) if (M.sottoprodottiAmmessi(d)) voci.push({ d, f });
     if (!voci.length) return "";
     const spOk = window.SOTTOPRODOTTI_OK !== false;
-    return "<div class='sa-spt'><div class='sa-kl'><span>Sottoprodotti</span></div>" + voci.map((v, i) => {
+    return "<details class='sa-mc sa-spt' data-mc='spt'" + (mcAperto("spt") ? " open" : "") + "><summary><span class='sa-kl'><span>Sottoprodotti</span></span></summary><div class='sa-mc-body'>" + voci.map((v, i) => {
       const tagli = M.sottoprodotti(v.d, v.f);
       return "<div class='sa-spt-b' data-spt-box='" + i + "'><div class='sa-spt-t'>" + esc(v.d) + " <span class='fl'>· " + esc(v.f) + "</span></div>"
         + (spOk
@@ -2477,16 +2481,16 @@ function schedaArticolo(x, K, fermo) {
           : "<div class='sa-nota'>La divisione in sottoprodotti si attiva quando il database avrà la tabella nuova.</div>")
         + "</div>";
     }).join("") + "<div class='sa-nota'>Le rese sono la percentuale del peso dell’intero; quello che manca a 100 è calo. Il costo di ogni taglio si calcola dal prezzo dell’intero "
-      + "e lo trovi nel Food cost, cercando il taglio come ingrediente.</div></div>";
+      + "e lo trovi nel Food cost, cercando il taglio come ingrediente.</div></div></details>";
   })();
   /* Il benchmark e' un riquadro piccolo e chiuso: in vista solo il valore; con un clic si apre e mostra il campo, la fonte e la scelta del prodotto.
      Resta aperto o chiuso anche quando la scheda si ridisegna (dopo un salvataggio). */
   const bnVista = baseNum > 0 ? baseVal : (autoInp ? num(autoInp.p, 2) : "—");
-  const bnHtml = "<details class='sa-bn' data-bn-det" + (window.MEDUZA_BN_APERTO ? " open" : "") + ">"
+  const bnHtml = "<details class='sa-mc sa-bn' data-mc='bn' data-bn-det" + (mcAperto("bn") ? " open" : "") + ">"
     + "<summary><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
     + "<b class='sa-bn-val'>" + esc(bnVista) + "</b><span class='sa-bn-u'>€" + (um0 ? "/" + esc(um0) : "") + "</span>"
     + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></summary>"
-    + "<div class='sa-bn-body'><div class='sa-bn-v'>"
+    + "<div class='sa-mc-body'><div class='sa-bn-v'>"
     + "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
     + (PUO_BASE ? " title='" + (autoInp ? "Vuoto vale l’automatico. " : "") + "Scrivi un prezzo per cambiarlo.'"
       : " title='Sola lettura per il tuo livello'")
@@ -2601,10 +2605,8 @@ function schedaArticolo(x, K, fermo) {
     + (dentroSp ? "" : uqPannello(x, umc, pk, aperta.uq))
     + (RP ? RP.pannelloHtml() : "")
     + pxHtml
-    + bnHtml                                                  // D-262: il benchmark sta in alto, sopra il grafico
-    + bdgBlocco(x)                                             // D-263: il budget di spesa e il confronto con la spesa
-    + scartiHtml
-    + sottoHtml
+    /* Le micro sezioni in una riga ordinata sopra il grafico: benchmark (D-262), budget di spesa (D-263), scarto, sottoprodotti */
+    + "<div class='sa-mcs'>" + bnHtml + bdgBlocco(x) + scartiHtml + sottoHtml + "</div>"
     + "<div class='sa-ch'>"
     + "<div class='sa-ch-h'><span class='sa-ch-t'>Storico prezzi</span><span class='sa-ch-s'>€" + umPx
     + (serie.length ? " · " + num(serie.length) + (serie.length === 1 ? " data" : " date") + " · " + esc(dIT(d0))
@@ -2862,8 +2864,9 @@ function schedaArticolo(x, K, fermo) {
     K.inner.classList.remove("sa-anim"); void K.inner.offsetWidth; K.inner.classList.add("sa-anim");
   };
   agganciaBudget(K, x, aperta);
-  const bnDet = K.inner.querySelector("[data-bn-det]");
-  if (bnDet) bnDet.addEventListener("toggle", function () { window.MEDUZA_BN_APERTO = bnDet.open; });
+  K.inner.querySelectorAll("details[data-mc]").forEach(function (d) {
+    d.addEventListener("toggle", function () { (window.MEDUZA_MC = window.MEDUZA_MC || {})[d.dataset.mc] = d.open; });
+  });
   const btnSc = K.inner.querySelector("[data-bn-sc]");
   if (btnSc && !btnSc.disabled) btnSc.onclick = function () {
     const host = K.inner.querySelector("[data-bsc-host]");
