@@ -1173,7 +1173,9 @@ function merceoBlock(r) {
     h += "<div class='cat-grid'>";
     for (const c of m.cats) {
       const nc = c.k === "Non classificato";
-      h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + (m.cats.length === 1 ? " lv-uno" : "") + "' data-cat='" + esc(c.k) + "'" + (m.cats.length === 1 ? " open" : "") + ">"
+      /* una sola categoria nella macro: non si mostra, le sue sottocategorie stanno direttamente sotto la macro */
+      const uno = m.cats.length === 1 && !nc;
+      if (!uno) h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + "' data-cat='" + esc(c.k) + "'>"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + (nc ? c.k : nm("categoria", c.k))) + "</b></span>"
@@ -1217,7 +1219,7 @@ function merceoBlock(r) {
         h += "</details>";
       }
       if (nc) { h += blocUnita(senzaUm) + blocPeso(pesoDaFare); ncFatto = true; }
-      h += "</details>";
+      if (!uno) h += "</details>";
     }
     h += "</div></details>";
   }
