@@ -2449,11 +2449,14 @@ function schedaArticolo(x, K, fermo) {
     return "<details class='sa-mc sa-scarto' data-mc='scarto'" + (mcAperto("scarto") ? " open" : "") + "><summary><span class='sa-kl'><span>Scarto</span></span>"
       + "<b class='sa-bn-val'>" + esc(M.nfmt(voci[0].s, 0, 2)) + "%</b>" + (voci.length > 1 ? "<span class='fl'>+" + (voci.length - 1) + "</span>" : "") + "</summary><div class='sa-mc-body'>" + voci.map(v => {
       const reale = px ? M.prezzoNettoScarto(px.ult.p, v.s) : null;
-      return "<div class='sa-scarto-r'><b>" + esc(M.nfmt(v.s, 0, 2)) + "%</b>"
-        + (reale != null ? " · prezzo reale <b>" + esc(M.nfmt(reale, 2, 2)) + " €" + umPx + "</b> <span class='fl'>(ultimo " + esc(M.nfmt(px.ult.p, 2, 2)) + " € + scarto)</span>" : "")
+      const FCm = window.MEDUZA_FOODCOST, mod = !!(FCm && FCm.puo()) && window.SCARTO_OK !== false;
+      return "<div class='sa-scarto-r' data-sc-r data-sc-d='" + esc(v.d) + "' data-sc-f='" + esc(v.f) + "' data-sc-p='" + (px ? px.ult.p : "") + "' data-sc-u='" + esc(umPx) + "'>"
+        + "<span class='sa-sc-in'><input type='text' inputmode='decimal' data-sc-i value='" + esc(String(v.s).replace(".", ",")) + "'"
+        + (mod ? "" : " readonly title='Sola lettura per il tuo livello'") + "><i>%</i></span>"
+        + (px ? " · prezzo netto <b data-sc-n>" + (reale != null ? esc(M.nfmt(reale, 2, 2)) + " €" + umPx : "—") + "</b>" : "")
         + (voci.length > 1 || (x.fornitori && x.fornitori.length > 1) ? " <span class='fl'>· " + esc(v.d) + " · " + esc(v.f) + "</span>" : "")
-        + "</div>";
-    }).join("") + "<div class='sa-nota'>Lo scarto si scrive nel Food cost, nella riga dell’ingrediente, e viene ricordato per questo prodotto di questo fornitore.</div></div></details>";
+        + " <span class='fl' data-sc-st></span></div>";
+    }).join("") + "</div></details>";
   })();
   /* I SOTTOPRODOTTI (Walter, 10/11, D-232): una pistola o una mezzena si compra intera e si divide in tagli scelti dalla persona (60% lombata,
      40% polpa, picanha…). Il blocco compare per i prodotti il cui nome dice «pistola» o «mezzena», qualunque sia la loro sottocategoria. I nomi sono liberi;
@@ -2864,6 +2867,40 @@ function schedaArticolo(x, K, fermo) {
     K.inner.classList.remove("sa-anim"); void K.inner.offsetWidth; K.inner.classList.add("sa-anim");
   };
   agganciaBudget(K, x, aperta);
+  K.inner.querySelectorAll("[data-sc-r]").forEach(function (r) {
+    const inp = r.querySelector("[data-sc-i]"), st = r.querySelector("[data-sc-st]"), nn = r.querySelector("[data-sc-n]");
+    if (!inp || inp.readOnly) return;
+    const val = () => { const t = String(inp.value).trim().replace(",", "."); return t === "" ? null : Number(t); };
+    const prezzo = Number(r.dataset.scP);
+    /* il prezzo netto si aggiorna mentre si scrive; il salvataggio parte all'uscita dal campo o con Invio */
+    inp.addEventListener("input", function () {
+      const v = val();
+      if (nn) nn.textContent = (prezzo > 0 && v > 0 && v < 100) ? M.nfmt(M.prezzoNettoScarto(prezzo, v), 2, 2) + " €" + r.dataset.scU : "—";
+      if (st) st.textContent = "";
+    });
+    const salva = function () {
+      const v = val();
+      if (v !== null && !(v >= 0 && v < 100)) { if (st) st.textContent = "⚠ da 0 a 99,99"; return; }
+      const nuovo = v === null || v === 0 ? null : Math.round(v * 100) / 100;
+      const gia = M.scartoProdotto(r.dataset.scD, r.dataset.scF);
+      if ((gia == null ? null : gia) === nuovo) return;
+      inp.disabled = true; if (st) st.textContent = "salvo…";
+      fetch("/api/foodcost", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ azione: "scarto", forn: r.dataset.scF, desc: r.dataset.scD, scarto: nuovo }) })
+        .then(function (res) { if (res.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); } return res.json().then(function (j) { return { ok: res.ok, j: j }; }); })
+        .then(function (e) {
+          if (!e.ok) throw new Error((e.j && e.j.errore) || "non salvato");
+          M.scartoScritto(e.j.scritto);
+          try { if (window.MEDUZA_FOODCOST && window.MEDUZA_FOODCOST.rifaiIndice) window.MEDUZA_FOODCOST.rifaiIndice(); } catch (x2) { /* il food cost si rifa' alla prossima apertura */ }
+          /* le distinte leggono lo scarto del prodotto a ogni calcolo: ridisegnando, il food cost e' gia' quello nuovo */
+          aperta.msg = "✓ scarto salvato: food cost aggiornato"; aperta.msgSel = "[data-sc-st]";
+          window.MEDUZA_RENDER_TIENI();
+        })
+        .catch(function (err) { inp.disabled = false; if (st) st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore"); });
+    };
+    inp.addEventListener("change", salva);
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
+  });
   K.inner.querySelectorAll("details[data-mc]").forEach(function (d) {
     d.addEventListener("toggle", function () { (window.MEDUZA_MC = window.MEDUZA_MC || {})[d.dataset.mc] = d.open; });
   });
