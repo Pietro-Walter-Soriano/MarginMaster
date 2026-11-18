@@ -223,8 +223,10 @@
    *  non entra negli incassi e nelle medie (e viene contata a parte): un incasso che non si conosce non vale zero.
    *  D-260: la materia prima spesa comprende gli EXTRA scritti a mano; il food cost % e il margine sulla materia prima contano solo le feste che hanno
    *  sia l'incasso sia la spesa (una festa senza uno dei due non si stima); `mesi` = gli stessi numeri mese per mese, per il cruscotto. */
-  function statistiche(ordini, anno) {
-    const l = (Array.isArray(ordini) ? ordini : []).filter(o => o.stato === "svolta" && (!anno || String(o.data).slice(0, 4) === String(anno)))
+  /* `stati`: quali feste contano. Di default solo le svolte; «confermata» = contrattualizzata, non ancora svolta. */
+  function statistiche(ordini, anno, stati) {
+    const ok = Array.isArray(stati) && stati.length ? stati : ["svolta"];
+    const l = (Array.isArray(ordini) ? ordini : []).filter(o => ok.indexOf(o.stato) >= 0 && (!anno || String(o.data).slice(0, 4) === String(anno)))
       .sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : (a.id || 0) - (b.id || 0)));
     let persone = 0, pagati = 0, incassato = 0, conPrezzo = 0, personeConPrezzo = 0, spesoTot = 0, conSpesa = 0, extraPersone = 0, extraIncasso = 0, extraMateria = 0;
     let fcIncasso = 0, fcSpeso = 0, fcFeste = 0, fcPersone = 0;

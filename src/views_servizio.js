@@ -127,20 +127,24 @@ function elencoHtml() {
 const CASELLE = [["feste", "Feste fatte"], ["persone", "Persone"], ["incasso", "Incassato"], ["scontrino", "Scontrino medio"], ["fc", "Food cost"], ["resta", "Margine sulla materia prima"], ["extra", "Extra"]];
 function statHtml() {
   if (!puo("economia")) return "";
-  const svolte = ordini().filter(o => o.stato === "svolta");
+  /* quali feste contano (Walter, 18/11): le svolte, le contrattualizzate non ancora svolte, o tutte e due. Le annullate non contano mai */
+  const quali = S.ui.quali || "tutte", STATI_Q = { svolte: ["svolta"], contratto: ["confermata"], tutte: ["svolta", "confermata"] }[quali] || ["svolta", "confermata"];
+  const svolte = ordini().filter(o => STATI_Q.indexOf(o.stato) >= 0);
   const anni = [...new Set(svolte.map(o => o.data.slice(0, 4)))].sort().reverse();
   let anno = S.ui.anno;
   if (anno == null) anno = anni.length ? (anni.indexOf(oggi().slice(0, 4)) >= 0 ? oggi().slice(0, 4) : anni[0]) : "";
-  const st = SV.statistiche(ordini(), anno || null), U = S.ui;
+  const st = SV.statistiche(ordini(), anno || null, STATI_Q), U = S.ui;
   let h = "<details class='card sv-stat' id='sv-stat'" + (U.statAperto ? " open" : "") + "><summary><b>Cruscotto feste private</b>"
     + (anni.length ? " <span class='p sm'>— solo livello 1</span>" : "") + "</summary>";
-  if (!svolte.length) return h + "<div class='p' style='margin-top:8px'>Nessuna festa è ancora segnata come <b>svolta</b>: i numeri nascono da quelle. Apri una festa e premi «Segna come svolta».</div></details>";
-  h += "<div class='ft-barra' style='margin-top:10px'><label class='fo-c' style='max-width:180px'><span class='fl'>Anno</span><select id='sv-anno'>"
+  const selQuali = "<label class='fo-c' style='max-width:260px'><span class='fl'>Feste</span><select id='sv-quali'>"
+    + [["tutte", "Svolte + contrattualizzate"], ["svolte", "Solo svolte"], ["contratto", "Solo contrattualizzate (da svolgere)"]].map(o => "<option value='" + o[0] + "'" + (o[0] === quali ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select></label>";
+  if (!svolte.length) return h + "<div class='ft-barra' style='margin-top:10px'>" + selQuali + "</div><div class='p' style='margin-top:8px'>Nessuna festa in questa scelta: i numeri nascono dalle feste contrattualizzate o svolte.</div></details>";
+  h += "<div class='ft-barra' style='margin-top:10px'>" + selQuali + "<label class='fo-c' style='max-width:180px'><span class='fl'>Anno</span><select id='sv-anno'>"
     + "<option value=''" + (!anno ? " selected" : "") + ">Tutti gli anni</option>" + anni.map(a => "<option value='" + a + "'" + (a === anno ? " selected" : "") + ">" + a + "</option>").join("") + "</select></label></div>";
   const cas = (k, lab, val, sub, tono) => "<button type='button' class='card kpi sv-cas" + (U.dettaglio === k ? " on" : "") + (tono ? " " + tono : "") + "' data-sv='cas' data-k='" + k + "' aria-pressed='" + (U.dettaglio === k) + "' title='Clicca per approfondire'>"
     + "<div class='lab'>" + esc(lab) + "</div><div class='val'>" + val + "</div><div class='dl'>" + (sub || "&nbsp;") + "</div></button>";
   h += "<div class='grid g4 sv-cas-grid'>"
-    + cas("feste", "Feste fatte", M.num(st.feste, 0), st.senzaPrezzo ? M.num(st.senzaPrezzo, 0) + " senza prezzo" : "")
+    + cas("feste", quali === "svolte" ? "Feste fatte" : quali === "contratto" ? "Feste contrattualizzate" : "Feste (svolte + da svolgere)", M.num(st.feste, 0), st.senzaPrezzo ? M.num(st.senzaPrezzo, 0) + " senza prezzo" : "")
     + cas("persone", "Persone", M.num(st.persone, 0), st.feste ? "in media " + M.num(st.persone / st.feste, 0) + " a festa" : "")
     + cas("incasso", "Incassato", eur2(st.incassato), st.medioFesta != null ? "in media " + eur2(st.medioFesta) + " a festa" : "")
     + cas("scontrino", "Scontrino medio", st.medioPersona != null ? eur2(st.medioPersona) : "—", "per persona fatturata")
@@ -162,7 +166,7 @@ function dettaglioCasella(k, st) {
     + "<div class='tw'><table class='rsp tal'><thead><tr>" + head.map(x => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>" + corpo + "</tbody></table></div></div>";
   const sn = v => (v != null ? eur2(v) : "<span class='fl'>—</span>");
   const f = st.festa.slice().reverse();
-  if (k === "feste") return tab("Le feste svolte", ["Data", "Festa", "Persone", "Incassato"], f.map(x => riga(x, "<td data-lab='Persone'>" + M.num(x.ospiti, 0) + "</td><td data-lab='Incassato'>" + (x.totale != null ? "<b>" + eur2(x.totale) + "</b>" : "<span class='fl'>senza prezzo</span>") + "</td>")).join(""), "Clic su una festa: la apre.");
+  if (k === "feste") return tab(quali === "svolte" ? "Le feste svolte" : quali === "contratto" ? "Le feste contrattualizzate" : "Le feste svolte e contrattualizzate", ["Data", "Festa", "Persone", "Incassato"], f.map(x => riga(x, "<td data-lab='Persone'>" + M.num(x.ospiti, 0) + "</td><td data-lab='Incassato'>" + (x.totale != null ? "<b>" + eur2(x.totale) + "</b>" : "<span class='fl'>senza prezzo</span>") + "</td>")).join(""), "Clic su una festa: la apre.");
   if (k === "persone") {
     const tot = st.persone, mesi = st.mesi;
     return tab("Persone, festa per festa", ["Data", "Festa", "Da contratto", "Presenti", "Extra"], f.map(x => riga(x, "<td data-lab='Da contratto'>" + M.num(x.contratto, 0) + "</td><td data-lab='Presenti'><b>" + M.num(x.ospiti, 0) + "</b></td><td data-lab='Extra'>" + (x.extra ? "+" + M.num(x.extra, 0) : "<span class='fl'>—</span>") + "</td>")).join("")
@@ -523,6 +527,7 @@ function aggancia(root) {
   root.addEventListener("toggle", e => { if (e.target.id === "sv-stat") S.ui.statAperto = e.target.open; }, true);
   root.addEventListener("change", e => {
     const id = e.target.id, U = S.ui;
+    if (id === "sv-quali") { U.quali = e.target.value; return ridisegna(); }
     if (id === "sv-anno") { U.anno = e.target.value; return ridisegna(); }
     if (e.target.dataset && e.target.dataset.svChk != null) { return flag([Number(e.target.dataset.svChk)], false, e.target.checked); }
     if (e.target.dataset && e.target.dataset.svQ != null) { return cambiaQuantita(Number(e.target.dataset.svQ), e.target.value); }

@@ -1918,9 +1918,11 @@ function merceoAgg(w) {
 function righeCostiExtra(w) {
   if (!COSTI || !w || !costiExtra().length || NASCOSTE.has(COSTI.CATEGORIA)) return [];
   const out = [];
+  /* un periodo che arriva all'ultimo giorno di dati (l'ultima fattura) comprende anche i giorni fino a OGGI: un costo scritto con scadenza oggi (o dopo l'ultima fattura) deve vedersi */
+  const oggiIso = isoD(new Date()), fino = w.to >= isoD(END) && oggiIso > w.to ? oggiIso : w.to;
   for (const c of costiExtra()) {
     const sotto = COSTI.sottoDi(c);
-    for (const d of COSTI.scadenze(c, w.from, w.to))
+    for (const d of COSTI.scadenze(c, w.from, fino))
       out.push({ data: d, fornitore: c.fornitore || "Fuori fattura", categoria: COSTI.CATEGORIA, sottocategoria: sotto, gruppo: null, prodotto: c.descrizione,
         descrizione: c.descrizione, qty: 1, unita: "PZ", totale: Number(c.importo) || 0, nc: false, sdi: null, num: null, codice: null, _cx: true, _cxId: c.id });
   }
