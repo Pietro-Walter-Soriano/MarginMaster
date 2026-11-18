@@ -20,7 +20,7 @@ echo == 4/5 le colonne «Non serve» non devono piu' uscire dal PC
 python main.py test-esclusi
 
 echo.
-echo == 5/5 invio di prova: struttura di ZMenu, anagrafiche e ieri
+echo == 5/5 invio di prova: solo le tabelle che servono (struttura, anagrafiche) e ieri
 python main.py zmenu-ora
 
 echo.

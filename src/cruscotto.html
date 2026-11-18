@@ -1476,50 +1476,6 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-ini b{color:var(--tx);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .fc-ini:empty{display:none}
 /* ---- Dati ZMenu: l'elenco da spuntare. Tre stati con colore E parola (mai solo il colore): Serve = verde, Non serve = rosso spento, Da decidere = neutro. */
-#s-zmenu{--zm-ok:var(--ok);--zm-no:var(--bad)}
-#s-zmenu .zm-intro{padding:14px 16px;margin-bottom:12px}
-#s-zmenu .zm-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:9;padding:8px 0 4px;background:linear-gradient(var(--bg),var(--bg));box-shadow:0 8px 14px -12px rgba(0,0,0,.6)}
-#s-zmenu .zm-tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
-#s-zmenu .zm-k{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;align-items:baseline;gap:8px}
-#s-zmenu .zm-k b{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
-#s-zmenu .zm-k span{color:var(--tx3);font-size:13px}
-#s-zmenu .zm-k.ok b,#s-zmenu .zm-conta b.ok{color:var(--zm-ok)}
-#s-zmenu .zm-k.no b,#s-zmenu .zm-conta b.no{color:var(--zm-no)}
-#s-zmenu .zm-filtri{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
-#s-zmenu .zm-fb{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-#s-zmenu .zm-f{background:var(--panel2);color:var(--tx2);border:0;border-right:1px solid var(--line);padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer}
-#s-zmenu .zm-f:last-child{border-right:0}
-#s-zmenu .zm-f.on{background:var(--acc);color:var(--su-acc,#06101d);font-weight:650}
-#s-zmenu .zm-q{color:var(--tx3);font-size:12.5px}
-#s-zmenu .zm-lista{padding:4px 16px}
-#s-zmenu .zm-q{color:var(--tx3);font-size:12.5px;font-weight:400}
-#s-zmenu .zm-pq{color:var(--tx3);font-size:13px;margin-top:3px}
-#s-zmenu .zm-det{margin-top:6px;font-size:13px}
-#s-zmenu .zm-det summary{color:var(--acc);cursor:pointer;width:max-content}
-#s-zmenu .zm-campi{margin:6px 0 2px;padding-left:18px;color:var(--tx2)}
-#s-zmenu .zm-campi li{margin:2px 0}
-#s-zmenu .zm-campi .mono{font-size:12.5px;font-weight:600;color:var(--tx)}
-#s-zmenu .zm-campi .zm-ds{font-size:13px;margin:0}
-#s-zmenu .zm-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
-#s-zmenu .zm-r:first-of-type{border-top:0}
-#s-zmenu .zm-r.st-serve{box-shadow:inset 3px 0 0 var(--zm-ok);padding-left:10px}
-#s-zmenu .zm-r.st-non-serve{box-shadow:inset 3px 0 0 var(--zm-no);padding-left:10px}
-#s-zmenu .zm-r.st-non-serve .zm-nm,#s-zmenu .zm-r.st-non-serve .zm-ds{opacity:.65}
-#s-zmenu .zm-nm{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#s-zmenu .zm-ds{color:var(--tx2);font-size:14px;margin-top:2px}
-#s-zmenu .zm-chi{color:var(--tx3);font-size:12px;margin-top:4px}
-#s-zmenu .zm-nota{margin-top:6px;font-size:13px}
-#s-zmenu .zm-nota summary{color:var(--acc);cursor:pointer;width:max-content}
-#s-zmenu .zm-nota textarea{display:block;width:100%;max-width:560px;margin:6px 0;box-sizing:border-box;font:inherit;font-size:13.5px;padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--sa-bg);color:var(--tx)}
-#s-zmenu .zm-bb{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;white-space:nowrap}
-#s-zmenu .zm-b{background:var(--panel2);color:var(--tx2);border:0;border-right:1px solid var(--line);padding:8px 12px;font:inherit;font-size:13.5px;cursor:pointer;min-height:36px}
-#s-zmenu .zm-b:last-child{border-right:0}
-#s-zmenu .zm-b:hover:not(:disabled){color:var(--tx)}
-#s-zmenu .zm-b.ok.on{background:var(--zm-ok);color:#04130a;font-weight:650}
-#s-zmenu .zm-b.no.on{background:var(--zm-no);color:#1a0504;font-weight:650}
-#s-zmenu .zm-b.nd.on{background:var(--tx3);color:var(--bg);font-weight:650}
-#s-zmenu .zm-b:disabled{opacity:.6;cursor:progress}
-#s-zmenu .ok-msg{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--zm-ok);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:13.5px}
 /* Ordini di servizio (D-243) */
 #s-noteart .na-nota{margin-bottom:10px}
 #s-noteart .na-ris{opacity:.72}
@@ -1580,12 +1536,6 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-servizio .sv-dett{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
 @media(max-width:860px){#s-servizio .sv-ex-r{grid-template-columns:1fr 92px auto}#s-servizio .sv-cas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){#s-servizio .sv-riga{grid-template-columns:1fr 1fr;}#s-servizio .sv-riga>input:nth-child(2),#s-servizio .sv-riga>select{grid-column:1/-1}}
-@media(max-width:860px){
-  #s-zmenu .zm-tot{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #s-zmenu .zm-r{grid-template-columns:minmax(0,1fr)}
-  #s-zmenu .zm-bb{display:flex;width:100%}#s-zmenu .zm-b{flex:1;padding:10px 4px}
-  #s-zmenu .zm-fisso{position:static}
-}
 /* Crea ▸ Distinta | Gruppo (12/11) */
 .fc-crea{position:relative;display:inline-block}
 .fc-crea>summary{list-style:none;cursor:pointer;display:inline-block;user-select:none}
@@ -3005,7 +2955,6 @@ table.rsp.sc-t td:first-child{min-width:0}
 <section id="s-referenze"></section>
 <section id="s-fatture"></section>
 <section id="s-scontrini"></section>
-<section id="s-zmenu"></section>
 <section id="s-reparti"></section>
 <section id="s-ordini"></section>
 <section id="s-fornitori"></section>

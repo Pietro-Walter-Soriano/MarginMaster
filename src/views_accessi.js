@@ -565,7 +565,7 @@ const CAMPI_IT = {
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
   prezzo: "Prezzo", benchmark: "Benchmark scelto", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Sottogruppo", kg: "Come si conta",
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark",
-  tracciabilita: "HACCP — vedere", tracciabilita_modifica: "HACCP — compilare", zmenu_scelte: "Dati ZMenu — scegliere cosa serve",
+  tracciabilita: "HACCP — vedere", tracciabilita_modifica: "HACCP — compilare",
   servizio: "Ordini di servizio — vedere", servizio_modifica: "Ordini di servizio — compilare", servizio_spesa: "Ordini di servizio — lista della spesa",
   /* le celle della scheda di abbattimento (D-106) */
   ab_tipo: "Tipo di prodotto", ab_ident: "Identificazione", ab_pezzi: "N° pezzi o peso",

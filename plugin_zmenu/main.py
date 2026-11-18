@@ -394,10 +394,12 @@ SENSIBILE = re.compile(
     r"pass|pwd|secret|token|iban|card|carta|cvv|(^|_)pin($|_)|mail|phone|telefon|cellul|mobile|indirizz|address|fiscal|codfisc|surname|cognome",
     re.I,
 )
+# SOLO le tabelle che MarginMaster legge davvero (Scontrini e Stats). Scelta del 18/11: via tavoli, gruppi, reparti di produzione e pagamenti.
+# Per riaggiungerne una: scriverla qui (anagrafica) o in TABELLE_GIORNO (vendite), e lanciare AGGIORNA.bat.
 ANAGRAFICA_BASE = [
-    "articles", "restaurant_halls", "restaurant_tables",
+    "articles", "restaurant_halls",
     # i nomi che leggono i numeri delle righe (approvati da Walter il 04/11, operatori compresi): sono tabelle piccole
-    "groups", "production_centers", "operators", "foxmenu_time_slots", "foxmenu_service_types", "transaction_causals", "payments",
+    "operators", "foxmenu_time_slots", "foxmenu_service_types", "transaction_causals",
 ]
 # COLONNE CHE NON SI SCARICANO PIU' (sezione «Dati ZMenu», scelte di Tony del 17/11: «Non serve»). Si tolgono QUI, sul PC, prima che
 # escano dal locale; il server le scarta comunque (api/_rotte/zmenu.js: COLONNE). Per riaverle: toglierle da qui E dal server, poi AGGIORNA.bat.
@@ -562,7 +564,10 @@ def leggi_struttura(config: dict) -> list[dict]:
             elenco = [(nome, None) for nome in colonne]
         out: list[dict] = []
         saltate = 0
+        utili = set(ANAGRAFICA_BASE) | set(TABELLE_GIORNO) | set(config.get("zm_extra", []))
         for nome, n in elenco:
+            if nome not in utili:          # le centinaia di altre tabelle di ZMenu NON escono dal PC, nemmeno come struttura
+                continue
             if not NOME_OK.match(nome):
                 saltate += 1
                 continue

@@ -102,10 +102,6 @@ const CATALOGO = [
   { id: "servizio_spesa", nome: "Ordini di servizio — lista della spesa",
     desc: "Generare la lista della spesa di una festa dalle distinte del Food cost, vedere quanto costa la materia prima e confermare gli acquisti. Richiede «Food cost — distinte».",
     dipende: "foodcost" },
-  { id: "zmenu_scelte", nome: "Dati ZMenu — scegliere cosa serve",
-    desc: "Vedere l'elenco dei dati che scarichiamo dalla cassa (ZMenu), con un esempio di ciascuno, e segnare quali servono e quali no. "
-      + "Non richiede i dati contabili.",
-    dipende: null },
   { id: "tracciabilita", nome: "Tracciabilità — vedere",
     desc: "Schede di preparazione, lotti, materie prime (senza prezzi).",
     dipende: null },
@@ -136,8 +132,8 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_modifica: false, servizio_spesa: false, zmenu_scelte: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_modifica: false, servizio_spesa: false, zmenu_scelte: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
