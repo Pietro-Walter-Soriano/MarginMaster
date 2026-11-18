@@ -82,7 +82,7 @@ module.exports = async function preparazione(req, res) {
 
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify({ scheda }));
+    return res.end(JSON.stringify({ scheda, locale: tenant }));
   }
 
   /* ---- DELETE ---- */

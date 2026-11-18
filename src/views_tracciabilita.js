@@ -1237,6 +1237,11 @@ function stampaScheda(id) {
   apiFetch("/api/preparazione?id=" + id)
     .then(function(d) {
       var sc = d.scheda;
+      /* Intestazione e firma del responsabile HACCP dipendono dal locale (D-267) */
+      var meduza = d.locale === "meduza";
+      var ragSoc = meduza ? "FOODLAND SRL" : "SERTOURIST SRL - TUKA BEACH";
+      var indir = meduza ? "Via Porto, 27 — 76011 Bisceglie (BT)" : "Via Vito Siciliani — 76011 Bisceglie (BT)";
+      var firmaImg = meduza ? "/firma-stefania.png" : "/firma-simone.png";
       var win = window.open("", "_blank", "width=800,height=700");
       if (!win) { alert("Abilita i popup per stampare la scheda."); return; }
       var ingredientiRighe = (sc.ingredienti || []).map(function(ing) {
@@ -1275,8 +1280,8 @@ function stampaScheda(id) {
         + "<span>Manuale Aziendale di Autocontrollo</span>"
         + "<span style='text-align:right'>Ed: 01 - Rev: 00<br>Data: " + esc(sc.data_prep ? fData(sc.data_prep) : "") + "<br>Mod 9.01</span>"
         + "</div>"
-        + "<h2>SERTOURIST SRL - TUKA BEACH</h2>"
-        + "<div class='indirizzo'>Via Vito Siciliani — 76011 Bisceglie (BT)</div>"
+        + "<h2>" + esc(ragSoc) + "</h2>"
+        + "<div class='indirizzo'>" + esc(indir) + "</div>"
         + "<div style='font-size:13px;font-weight:bold;margin-top:8px;border-top:1px solid #333;padding-top:6px'>Cap. 9: TRACCIABILITÀ E RINTRACCIABILITÀ</div>"
         + "</div></div>"
         + "<h3 style='margin-top:14px'>Registro tracciabilità</h3>"
@@ -1311,7 +1316,7 @@ function stampaScheda(id) {
         + "<div class='firma'>"
         + "<div style='width:42%'>"
         + "<div class='firma-box' style='width:100%;min-height:35px'>"
-        + "<img class='firma-img' src='/firma-simone.png' alt='Firma'>"
+        + "<img class='firma-img' src='" + firmaImg + "' alt='Firma'>"
         + "</div>"
         + "<div class='firma-label'>Firma responsabile H.A.C.C.P.</div>"
         + "</div>"
