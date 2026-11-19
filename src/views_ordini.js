@@ -298,7 +298,7 @@ function scostamentiHtml() {
 /* ------------------------------------------------------------------ pagina */
 V.ordini = function () {
   const h = "<div id='or-root'>"
-    + "<div class='sh'>Ordini<span class='mod'>da ordinare, in consegna, archivio</span></div>"
+    + "<div class='sh'>Ordini<span class='mod'>da ordinare, consegne, archivio</span></div>"
     + "<div id='or-body'></div></div>";
   return { html: h, after: function () {
     const root = el("or-root");
@@ -336,7 +336,6 @@ function corpo() {
   const vista = vistaCorrente(d);
   return tabsHtml(d, vista) + msgHtml() + avvisoRuoloHtml()
     + (vista === "consegna" ? consegnePaginaHtml(d) + scostamentiHtml()
-      : vista === "transito" ? transitoHtml(d)
       : vista === "archivio" ? archivioHtml(d)
       : (puoOrdinare() ? fasciaBudgetHtml(d) + quadrantiOrdiniHtml(d) + preparazioneHtml(d) + (S.ui.aperti.has("budget") || S.ui.budget ? budgetHtml(d) : "") + (S.ui.aperti.has("contatti") || S.ui.contatto ? contattiHtml(d) : "") : listaSolaLetturaHtml(d)));
 }
@@ -353,7 +352,7 @@ const ordiniInviati = d => d.ordini.filter(o => inAttesa(o) && inviato(o));
 const K_VISTA = "meduza.ordini.vista";
 /* LE QUATTRO SCHEDE (D-250, Walter 15/11): ORDINI (i quadranti dei centri e la preparazione degli ordini) · IN TRANSITO (gli ordini inviati, la merce non ancora arrivata,
    i parziali da segnalare) · CONSEGNE (gli stessi quadranti, coi prodotti colorati per stato) · ARCHIVIO. Le chiavi vecchie («da-fare», «consegna») si leggono ancora. */
-const VISTE = ["da-fare", "transito", "consegna", "archivio"];
+const VISTE = ["da-fare", "consegna", "archivio"];
 /* Il GIORNO in cui e' stato inviato, a Roma: un ordine mandato dopo mezzanotte (al ristorante succede) non deve risultare del giorno prima. */
 function giornoRoma(ts) {
   if (!ts) return "";
@@ -368,8 +367,8 @@ function nDaFare(d) {
 function vistaCorrente(d) {
   let v = S.ui.vista;
   if (!v) { try { v = localStorage.getItem(K_VISTA); } catch (e) { v = null; } }
-  if (v === "inviati") v = "transito";                        // il nome che la vista aveva prima del 12/11
-  if (VISTE.indexOf(v) < 0) v = !puoOrdinare() ? "consegna" : (!nDaFare(d) && ordiniInviati(d).length ? "transito" : "da-fare");
+  if (v === "inviati" || v === "transito") v = "consegna";     // «In transito» non esiste piu' (19/11): le sue schede sono in Consegne
+  if (VISTE.indexOf(v) < 0) v = !puoOrdinare() ? "consegna" : (!nDaFare(d) && ordiniInviati(d).length ? "consegna" : "da-fare");
   return v;
 }
 /* LA BARRA DELLE SCHEDE (D-250): resta ferma in alto mentre si scorre (come i riquadri di Fatture, sotto la barra del periodo) e ogni scheda ha la sua icona:
@@ -378,16 +377,15 @@ function vistaCorrente(d) {
 const SVG = (d, extra) => "<svg viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'" + (extra || "") + ">" + d + "</svg>";
 const ICONE = {
   "da-fare": SVG("<path d='M3 21V9l6 3V9l6 3V5h4v16z'/><path d='M7 21v-4M11 21v-4M15 21v-4'/>"),                 // il fornitore (un magazzino)
-  transito: SVG("<path d='M2 6h11v10H2z'/><path d='M13 9h4l3 3v4h-7z'/><circle cx='6.5' cy='18' r='1.8'/><circle cx='16.5' cy='18' r='1.8'/>"),   // il furgone in viaggio
   consegna: SVG("<path d='M21 8l-9-5-9 5v8l9 5 9-5z'/><path d='M3.3 7.5L12 12l8.7-4.5M12 12v9'/><path d='M8.5 14.5l2 2 3.5-3.5' stroke-width='2.2'/>"),   // il pacco arrivato (spunta)
   archivio: SVG("<rect x='3' y='4' width='18' height='4' rx='1'/><path d='M5 8v11h14V8M10 12h4'/>"),
 };
 function tabsHtml(d, vista) {
-  const nTransito = ordiniInviati(d).length, nCons = consegneDaVedere(d);
+  const nCons = ordiniInviati(d).length;
   const b = (k, testo, n, cl) => "<button type='button' role='tab' aria-selected='" + (vista === k ? "true" : "false") + "'" + (vista === k ? " class='on'" : "") + " data-or-a='vista' data-v='" + k + "'>"
     + "<span class='or-ic'>" + ICONE[k] + "</span><span class='or-tt'>" + testo + "</span>" + (n ? "<span class='or-vn" + (cl ? " " + cl : "") + "'>" + n + "</span>" : "") + "</button>";
-  return "<div class='or-tabsbar'><div class='seg or-vista' role='tablist' aria-label='Ordini: ordini, in transito, consegne, archivio'>"
-    + b("da-fare", "Ordini", nDaFare(d)) + b("transito", "In transito", nTransito) + b("consegna", "Consegne", nCons) + b("archivio", "Archivio", 0) + "</div></div>";
+  return "<div class='or-tabsbar'><div class='seg or-vista' role='tablist' aria-label='Ordini: ordini, consegne, archivio'>"
+    + b("da-fare", "Ordini", nDaFare(d)) + b("consegna", "Consegne", nCons) + b("archivio", "Archivio", 0) + "</div></div>";
 }
 /* quanti prodotti sono arrivati e da guardare: gli arrivi (anche parziali) degli ordini ancora aperti e di quelli finiti da poco */
 function consegneDaVedere(d) {
@@ -422,20 +420,20 @@ function testaOrdine(o, avanzamento) {
 const ggRitardo = d => (d && Number.isInteger(d.giorni_ritardo) ? d.giorni_ritardo : 3);
 const inRitardo = (d, o) => { const g = ggRitardo(d); return g > 0 && giorniDa(d, o) >= g; };
 function giorniDa(d, o) { const g = (Date.parse(d.oggi) - Date.parse(giornoRoma(o.inviato_il) || String(o.creato).slice(0, 10))) / 864e5; return isFinite(g) ? Math.round(g) : 0; }
-function transitoHtml(d) {
+function daRicevereHtml(d) {
   const inv = ordiniInviati(d), puo = puoConsegnare();
   const nParz = inv.filter(parzialmenteConsegnato).length, nRit = inv.filter(o => inRitardo(d, o) && !parzialmenteConsegnato(o)).length;
   const nProd = inv.reduce((t, o) => t + riepilogoOrdine(o).prodotti.filter(p => p.manca > TOL).length, 0);
-  const top = "<div class='or-top'><span class='or-top-t'><span class='or-ic big'>" + ICONE.transito + "</span><b>" + (inv.length ? nProd + (nProd === 1 ? " prodotto in transito" : " prodotti in transito") : "Niente in transito") + "</b>"
-    + (nParz ? " <span class='or-chip y'>" + nParz + (nParz === 1 ? " parziale" : " parziali") + "</span>" : "") + (nRit ? " <span class='or-chip r'>" + nRit + (nRit === 1 ? " in ritardo" : " in ritardo") + "</span>" : "")
+  const top = "<div class='or-top'><span class='or-top-t'><span class='or-ic big'>" + ICONE.consegna + "</span><b>" + (inv.length ? nProd + (nProd === 1 ? " prodotto da ricevere" : " prodotti da ricevere") : "Niente da ricevere") + "</b>"
+    + (nParz ? " <span class='or-chip y'>" + nParz + (nParz === 1 ? " parziale" : " parziali") + "</span>" : "") + (nRit ? " <span class='or-chip r'>" + nRit + " in ritardo</span>" : "")
     + "</span>" + infoBtn("arr") + "</div>" + infoBox("arr");
-  if (!inv.length) return top + "<div class='or-vuoto'><b>Tutto a posto.</b><div class='fl'>Un ordine inviato compare qui finché non è arrivato tutto; poi passa alle Consegne.</div></div>";
+  if (!inv.length) return top + "<div class='or-vuoto'><b>Tutto a posto.</b><div class='fl'>Un ordine inviato compare qui finché non è arrivato tutto; poi resta nell'Archivio.</div></div>";
   const parz = inv.filter(parzialmenteConsegnato), attesa = inv.filter(o => !parzialmenteConsegnato(o));
   const sez = (titolo, lista) => lista.length ? "<div class='or-sez'><h3>" + titolo + " <span class='or-vn'>" + lista.length + "</span></h3><div class='or-trs'>" + lista.map(o => cardConsegna(d, o, puo)).join("") + "</div></div>" : "";
-  return top + sez("Arrivati in parte — restano qui finché non arriva il resto", parz) + sez("In attesa di merce", attesa);
+  return top + sez("Arrivati in parte — restano qui finché non arriva il resto", parz) + sez("Non ancora arrivati", attesa);
 }
 /* CONSEGNE (D-250): lo stesso scheletro della scheda Ordini, quattro quadranti 2 × 2, uno per centro. Ogni prodotto e' colorato per stato: verde arrivato, giallo arrivato in parte,
-   blu in transito, rosso in ritardo. Sono righe d'ordine inviato, per centro: quello che e' ancora in viaggio sta anche in «In transito». */
+   blu non ancora arrivato, rosso in ritardo. Sono righe d'ordine inviato, per centro. */
 function righeConsegne(d) {
   const out = [];
   for (const o of d.ordini.concat(d.recenti || [])) {
@@ -449,12 +447,12 @@ function righeConsegne(d) {
   }
   return out;
 }
-const ST_CONS = { g: ["✓ Arrivato", "g"], y: ["◐ Parziale", "y"], b: ["In transito", "b"], r: ["⚠ In ritardo", "r"] };
+const ST_CONS = { g: ["✓ Arrivato", "g"], y: ["◐ Parziale", "y"], b: ["Non ancora arrivato", "b"], r: ["⚠ In ritardo", "r"] };
 function consegnePaginaHtml(d) {
   const att = centri(), rr = righeConsegne(d);
-  const legenda = "<div class='or-leg'><span><i class='g'></i>Arrivato</span><span><i class='y'></i>Parziale</span><span><i class='b'></i>In transito</span><span><i class='r'></i>In ritardo</span>" + infoBtn("arr") + "</div>" + infoBox("arr");
-  if (!rr.length) return legenda + "<div class='or-vuoto'><b>Nessuna consegna da vedere.</b><div class='fl'>Quando un ordine viene inviato, i suoi prodotti compaiono qui, nel quadrante del centro che li ha chiesti.</div></div>";
-  return legenda + "<div class='or-quads'>" + att.map(r => {
+  const legenda = "<div class='or-leg'><span><i class='g'></i>Arrivato (totale)</span><span><i class='y'></i>Parziale</span><span><i class='b'></i>Non ancora arrivato</span><span><i class='r'></i>In ritardo</span></div>";
+  if (!rr.length) return daRicevereHtml(d) + "<div class='or-vuoto'><b>Nessuna consegna da vedere.</b><div class='fl'>Quando un ordine viene inviato, i suoi prodotti compaiono qui, nel quadrante del centro che li ha chiesti.</div></div>";
+  return daRicevereHtml(d) + legenda + "<div class='or-quads'>" + att.map(r => {
     const mie = rr.filter(x => x.r.reparto === r.id).sort((x, y) => "gybr".indexOf(x.st) - "gybr".indexOf(y.st) || x.r.descrizione.localeCompare(y.r.descrizione, "it"));
     const n = k => mie.filter(x => x.st === k).length;
     return "<div class='card or-q4' style='--rp:var(--rp-" + r.colore + ")'><div class='or-q4-h'><div class='or-q4-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b></div>"
@@ -879,6 +877,8 @@ function ordineHtml(d, o, dettagli) {
   const link = c && c.wa ? RC.linkWa(c.wa, testoNow || "") : null;
   const mancano = ri.prodotti.filter(p => p.manca > TOL);
   const attesa = o.stato === "parziale" || o.stato === "aperto";
+  /* un ordine creato ma NON ancora inviato (e senza consegne) si puo' ancora cambiare o cancellare (19/11) */
+  const modificabile = puoOrdinare() && !dettagli && !o.inviato_il && !o.consegne.length;
   return "<details class='" + (dettagli ? "or-ord or-ord-in" : "card or-ord") + "' data-or-k='" + k + "'" + (aperto ? " open" : "") + "><summary>"
     + (dettagli ? "<span class='fl'>Dettagli · messaggio al fornitore, consegne registrate, DDT</span>"
       : (numOrd(o) ? "<b class='or-num'>" + esc(numOrd(o)) + "</b> · " : "") + "<b>" + esc(o.fornitore) + "</b> <span class='pill " + st[1] + "'>" + st[0] + "</span> "
@@ -887,12 +887,17 @@ function ordineHtml(d, o, dettagli) {
     + (attesa && mancano.length && o.consegne.length ? " · mancano " + mancano.length : "") + "</span> " + valoreHtml(o.righe)) + "</summary>"
     /* per centro: chi ha chiesto cosa. Fra gli ordini in consegna la tabella non serve: i prodotti sono gia' nella scheda sopra */
     + (dettagli ? "" : ""
+    + (modificabile ? "<div class='sm fl' style='margin:6px 0'>Non ancora inviato: puoi cambiare le quantità (si salva da sola) o togliere un prodotto con ✕; senza prodotti l'ordine sparisce.</div>" : "")
     + "<table class='rp-tb or-tb'><thead><tr><th>Prodotto</th><th class='num'>Ordinato</th><th class='num'>Arrivato</th><th class='num'>Manca</th><th>Per centro</th></tr></thead><tbody>"
     + ri.prodotti.map(p => {
       const arr = arrivatoPerRiga(o);
       const per = p.righe.map(r => { const rp = rep(r.reparto); return "<span class='or-pc'>" + dotRep(rp) + esc(rp.nome) + " " + itn(r.quantita) + (arr.get(r.id) ? " <span class='fl'>(arrivati " + itn(arr.get(r.id)) + ")</span>" : "") + "</span>"; }).join("");
       const sem = p.manca <= TOL ? "<span class='up'>✓ tutto</span>" : p.arrivata > TOL ? "<span class='wr'>⚠ " + itn(p.manca) + "</span>" : (o.consegne.length ? "<span class='dn'>▲ " + itn(p.manca) + "</span>" : "<span class='fl'>—</span>");
-      return "<tr><td><b>" + esc(p.descrizione) + "</b></td><td class='num'>" + itn(p.ordinata) + " " + esc(p.unita || "") + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td><td class='num'>" + sem + "</td><td>" + per + "</td></tr>";
+      const ordCell = modificabile
+        ? p.righe.map(r => "<span class='or-oq'><input type='text' inputmode='decimal' class='or-qi' data-or-oq='" + r.id + "' value='" + escA(itn(r.quantita)) + "' aria-label='Quantità di " + escA(p.descrizione) + (p.righe.length > 1 ? " per " + escA(rep(r.reparto).nome) : "") + "'>"
+          + "<button type='button' class='or-x' data-or-a='ordine-riga-togli' data-id='" + r.id + "' title='Togli dall’ordine' aria-label='Togli " + escA(p.descrizione) + " dall’ordine'>✕</button></span>").join(" ") + " " + esc(p.unita || "")
+        : itn(p.ordinata) + " " + esc(p.unita || "");
+      return "<tr><td><b>" + esc(p.descrizione) + "</b></td><td class='num'>" + ordCell + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td><td class='num'>" + sem + "</td><td>" + per + "</td></tr>";
     }).join("")
     + "</tbody></table>"
     + (ri.extra.length ? "<div class='sm' style='margin:6px 0'><b>Arrivato e non ordinato:</b> " + ri.extra.map(r => esc(r.descrizione) + " " + itn(r.quantita) + " (" + esc(rep(r.reparto).nome) + ")").join("; ") + "</div>" : ""))
@@ -1047,6 +1052,11 @@ function aggancia(root) {
     if (t.dataset.orArc !== undefined) { U.arch[t.dataset.orArc] = t.value; U.arch.pagina = 1; return void caricaArchivio(); }
     if (t.dataset.orBmese !== undefined) { U.meseBud = t.value; U.budget = null; U.aperti.add("budget"); return dipingi(); }
     if (t.dataset.orBgr !== undefined && U.budget && U.budget.prod) { U.budget.prod.grandezza = t.value; return dipingi(); }
+    if (t.dataset.orOq) {
+      const v = numDa(t.value);
+      if (!(v >= 0)) { S.ui.msg = { ok: false, testo: "Scrivi una quantità." }; return dipingi(); }
+      return azioneSrv({ azione: "ordine-riga", id: Number(t.dataset.orOq), quantita: v });
+    }
     if (t.dataset.orU) return azioneSrv({ azione: "riga-modifica", id: Number(t.dataset.orU), unita: t.value || null }, true);
     if (t.dataset.orQ) {
       const id = Number(t.dataset.orQ), v = numDa(t.value);
@@ -1057,7 +1067,7 @@ function aggancia(root) {
       const sped = t.checked;
       return azioneSrv({ azione: "ordine-inviato", id: Number(t.dataset.orInv), inviato: sped }, true).then(() => {
         if (U.msg && !U.msg.ok) return;
-        U.msg = { ok: true, testo: sped ? "Ordine segnato come inviato: ora è in «In consegna», dove verifichi cosa arriva, e in «Archivio»." : "Rimesso fra gli ordini da ordinare." };
+        U.msg = { ok: true, testo: sped ? "Ordine segnato come inviato: ora è in «Consegne», dove verifichi cosa arriva, e in «Archivio»." : "Rimesso fra gli ordini da ordinare." };
         dipingi();
       });
     }
@@ -1171,6 +1181,7 @@ function azione(a, b) {
     return azioneSrv({ azione: "riga-modifica", id, quantita: Math.max(0, nuova) });
   }
   if (a === "riga-togli") return azioneSrv({ azione: "riga-togli", id });
+  if (a === "ordine-riga-togli") { if (!confirm("Togliere questo prodotto dall’ordine? Se era l’ultimo, l’ordine sparisce.")) return; return azioneSrv({ azione: "ordine-riga", id, togli: true }); }
   if (a === "ordine-crea") {
     const f = b.dataset.f, righe = d.lista.filter(l => chiaveForn(l.fornitore) === chiaveForn(f) && (b.dataset.solo !== "1" || l.preparata));
     U.occupato = true; dipingi();
@@ -1187,7 +1198,7 @@ function azione(a, b) {
           if (!modo) return ok("Ordine " + numOrd(nuovo) + " a " + f + " pronto: controlla il messaggio e aprilo in WhatsApp.");
           /* dalla preparazione l'ordine nasce GIA' inviato: si apre l'app e si va in transito (si toglie la spunta da «In transito» se non e' partito) */
           const nuovoAgg = Object.assign({}, nuovo, { testo: t2 }), esito = aprireApp(S.srv.dati, nuovoAgg, modo);
-          return posta({ azione: "ordine-inviato", id: nuovo.id, inviato: true }).then(() => ok("Ordine " + numOrd(nuovo) + " a " + f + ": " + esito + ". Ora è in «In transito»."));
+          return posta({ azione: "ordine-inviato", id: nuovo.id, inviato: true }).then(() => ok("Ordine " + numOrd(nuovo) + " a " + f + ": " + esito + ". Ora è in «Consegne»."));
         });
       })
       .then(undefined, e => {
@@ -1372,7 +1383,7 @@ function inviaTutti() {
     const ok_ = esiti.filter(x => x.ok).length, ko_ = esiti.filter(x => !x.ok);
     U.occupato = false;
     U.msg = ko_.length ? { ok: false, testo: ok_ + " ordini inviati, " + ko_.length + " no: " + ko_.map(x => x.f + " (" + x.m + ")").join("; ") + ". Quelli non inviati restano in preparazione." }
-      : { ok: true, testo: ok_ + (ok_ === 1 ? " ordine inviato" : " ordini inviati") + ": ora sono in «In transito». Il messaggio di ognuno si apre da lì." };
+      : { ok: true, testo: ok_ + (ok_ === 1 ? " ordine inviato" : " ordini inviati") + ": ora sono in «Consegne». Il messaggio di ognuno si apre da lì." };
     dipingi();
   });
 }

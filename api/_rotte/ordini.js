@@ -24,6 +24,7 @@
  *        ordine-chiudi     { id, motivo? }                    chiude con le mancanze: non arriveranno
  *        ordine-riapri     { id }
  *        ordine-elimina    { id }                             solo se non ha consegne
+ *        ordine-riga       { id, quantita? , togli? }         cambia la quantita' (o toglie, con `togli` o quantita 0) di una riga di un ordine NON ancora inviato; se l'ordine resta senza righe, si elimina (19/11)
  *        consegna          { ordine, data?, ddt?, nota?, righe: [{ ordine_riga?, reparto, descrizione?, unita?, quantita }] }
  *                          la merce ARRIVATA, divisa per centro (D-191); una riga senza `ordine_riga` e' merce non ordinata
  *        consegna-elimina  { id }
@@ -270,7 +271,7 @@ module.exports = async function ordini(req, res) {
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
   const AZ = { contatto, "riga-aggiungi": rigaAggiungi, "riga-modifica": rigaModifica, "riga-togli": rigaTogli, "riga-prepara": rigaPrepara, ritardo, "ordine-crea": ordineCrea,
     "ordine-testo": ordineTesto, "ordine-inviato": ordineInviato, "ordine-chiudi": ordineChiudi, "ordine-riapri": ordineRiapri,
-    "ordine-elimina": ordineElimina, "budget-imposta": budgetImposta, consegna: consegnaAzione, "consegna-elimina": consegnaElimina };
+    "ordine-elimina": ordineElimina, "ordine-riga": ordineRiga, "budget-imposta": budgetImposta, consegna: consegnaAzione, "consegna-elimina": consegnaElimina };
   const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
   if (!fn) return male(400, "azione non riconosciuta");
   /* chi puo' solo consegnare scrive soltanto consegne; chi puo' solo ordinare scrive tutto tranne le consegne. I budget restano del livello 1 (lo dice l'azione stessa). */
@@ -435,6 +436,35 @@ async function rigaModifica(cli, tenant, sess, c) {
   if (!diff) return;
   await cli.query("UPDATE lista_riga SET quantita=$3, nota=$4, fornitore=$5, unita=$7, chi=$6, quando=now() WHERE tenant_id=$1 AND id=$2", [tenant, id, quantita, nota, forn, sess.utente, unita]);
   await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "lista_riga", chiave: id, etichetta, campi: diff });
+}
+
+/* Una riga di un ordine gia' creato ma NON ancora inviato (19/11: «possibilita' di cambiare/cancellare un ordine prima dell'invio finale»). Dopo l'invio non si tocca:
+   il fornitore ha gia' il messaggio. Se l'ultima riga viene tolta, l'ordine sparisce. */
+async function ordineRiga(cli, tenant, sess, c) {
+  const id = idPositivo(c.id, "riga");
+  const cur = (await cli.query("SELECT r.ordine_id, r.descrizione, r.quantita, o.fornitore, o.inviato_il FROM ordine_riga r JOIN ordine o ON o.tenant_id=r.tenant_id AND o.id=r.ordine_id WHERE r.tenant_id=$1 AND r.id=$2 FOR UPDATE OF r", [tenant, id])).rows[0];
+  if (!cur) rifiuta(404, "riga d'ordine non trovata");
+  const o = await ordineBloccato(cli, tenant, Number(cur.ordine_id));
+  if (o.inviato_il) rifiuta(409, "l'ordine è già stato inviato: non si modifica più");
+  const nCons = (await cli.query("SELECT count(*)::int AS n FROM consegna WHERE tenant_id=$1 AND ordine_id=$2", [tenant, o.id])).rows[0].n;
+  if (nCons) rifiuta(409, "l'ordine ha delle consegne registrate: non si modifica");
+  const etichetta = "Ordine a " + cur.fornitore + " · " + cur.descrizione;
+  const togli = c.togli === true || c.quantita === 0;
+  if (togli) {
+    await cli.query("DELETE FROM ordine_riga WHERE tenant_id=$1 AND id=$2", [tenant, id]);
+    await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "ordine_riga", chiave: id, etichetta, campi: { quantita: { da: Number(cur.quantita), a: null } } });
+    const resto = (await cli.query("SELECT count(*)::int AS n FROM ordine_riga WHERE tenant_id=$1 AND ordine_id=$2", [tenant, o.id])).rows[0].n;
+    if (!resto) {
+      await cli.query("DELETE FROM ordine WHERE tenant_id=$1 AND id=$2", [tenant, o.id]);
+      await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "ordine", chiave: o.id, etichetta: "Ordine a " + cur.fornitore + " (senza righe)", campi: null });
+    }
+    return;
+  }
+  if (!quantitaOk(c.quantita)) rifiuta(400, "quantità: un numero maggiore di zero (0 toglie la riga)");
+  const q = q3(c.quantita);
+  if (q === Number(cur.quantita)) return;
+  await cli.query("UPDATE ordine_riga SET quantita=$3 WHERE tenant_id=$1 AND id=$2", [tenant, id, q]);
+  await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine_riga", chiave: id, etichetta, campi: { quantita: { da: Number(cur.quantita), a: q } } });
 }
 
 async function rigaTogli(cli, tenant, sess, c) {
