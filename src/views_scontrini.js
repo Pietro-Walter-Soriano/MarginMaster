@@ -62,7 +62,7 @@ const S = {
   srv: { dati: null, chiave: "", errore: null, caricando: false },
   det: new Map(),                 // id scontrino -> { dati, errore, caricando }
   sel: null,                      // l'id dello scontrino aperto
-  q: "", fascia: "", servizio: "", sala: "",
+  q: "", fascia: "", servizio: "", sala: "", cam: "",
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
   aperto: false,                  // sul telefono lo scontrino si apre sopra la pagina
 };
@@ -149,7 +149,7 @@ const nomi = (d, k, id, prefisso) => {
 
 /* ------------------------------------------------------------------ elenco, filtri, ordine */
 function haystack(s) {
-  if (!s._h) s._h = piega([s.num, s.id, s.tav ? s.tav.tavolo : "", s.pz || ""].join(" "));
+  if (!s._h) { const d = datiOra(); s._h = piega([s.num, s.id, s.tav ? s.tav.tavolo : "", s.pz || "", s.cam != null && d && d.nomi && d.nomi.operatore ? d.nomi.operatore[s.cam] || "" : ""].join(" ")); }
   return s._h;
 }
 function filtrati(d) {
@@ -158,6 +158,7 @@ function filtrati(d) {
     if (S.fascia !== "" && String(s.fascia) !== S.fascia) return false;
     if (S.servizio !== "" && String(s.servizio) !== S.servizio) return false;
     if (S.sala !== "" && String(s.tav ? s.tav.sala : "") !== S.sala) return false;
+    if (S.cam !== "" && String(s.cam == null ? "-" : s.cam) !== S.cam) return false;
     if (parole.length) { const h = haystack(s); if (!parole.every(w => h.includes(w))) return false; }
     return true;
   });
@@ -171,8 +172,8 @@ function ordinati(lista) {
     return (x < y ? -1 : x > y ? 1 : 0) * dir || (a.d < b.d ? 1 : a.d > b.d ? -1 : b.id - a.id);
   });
 }
-const filtroAttivo = () => !!(S.q || S.fascia !== "" || S.servizio !== "" || S.sala !== "");
-const vuota = () => { S.q = ""; S.fascia = ""; S.servizio = ""; S.sala = ""; S.sel = null; S.aperto = false; S.mostra = PAGINA; const q = el("sc-q"); if (q) q.value = ""; };
+const filtroAttivo = () => !!(S.q || S.fascia !== "" || S.servizio !== "" || S.sala !== "" || S.cam !== "");
+const vuota = () => { S.q = ""; S.fascia = ""; S.servizio = ""; S.sala = ""; S.cam = ""; S.sel = null; S.aperto = false; S.mostra = PAGINA; const q = el("sc-q"); if (q) q.value = ""; };
 
 /* ------------------------------------------------------------------ pagina */
 V.scontrini = function () {
@@ -221,10 +222,12 @@ function dipingiFiltri() {
   /* le tendine di fascia, servizio e sala offrono solo cio' che c'e' nel periodo */
   const valori = f => d ? [...new Set(d.scontrini.map(f).filter(v => v != null))].sort((a, b) => (a < b ? -1 : 1)) : [];
   const fasce = valori(s => s.fascia), servizi = valori(s => s.servizio), sale = valori(s => (s.tav ? s.tav.sala : null));
+  const cams = valori(s => (s.cam == null ? "-" : s.cam)).sort((a, b) => (a === "-" ? 1 : b === "-" ? -1 : String(nomi(d, "operatore", a, "operatore")).localeCompare(String(nomi(d, "operatore", b, "operatore")), "it")));
   box.innerHTML =
     lab("Pranzo / cena", "<select id='sc-fascia'>" + opt("", "Tutti", S.fascia) + fasce.map(v => opt(v, nomi(d, "fascia", v, "fascia"), S.fascia)).join("") + "</select>")
     + lab("Servizio", "<select id='sc-servizio'>" + opt("", "Tutti", S.servizio) + servizi.map(v => opt(v, nomi(d, "servizio", v, "servizio"), S.servizio)).join("") + "</select>")
     + lab("Sala", "<select id='sc-sala'>" + opt("", "Tutte", S.sala) + sale.map(v => opt(v, nomi(d, "sala", v, "sala"), S.sala)).join("") + "</select>")
+    + lab("Cameriere", "<select id='sc-cam'>" + opt("", "Tutti", S.cam) + cams.map(v => opt(v, v === "-" ? "Senza cameriere" : nomi(d, "operatore", v, "operatore"), S.cam)).join("") + "</select>")
     + (filtroAttivo() ? "<button type='button' class='btn pv-mini sc-azz' data-sc='azzera' title='Togli i filtri e la ricerca'>✕ Togli i filtri</button>" : "")
     + "<button type='button' class='btn pv-mini sc-azz' data-st='apri' title='Statistiche del periodo: piatti, tavoli, giorni, abbinamenti'>📊 Stats</button>";
   if (fuoco && el(fuoco) && el(fuoco).tagName === "SELECT") el(fuoco).focus();
@@ -303,6 +306,7 @@ function dipingiLista() {
     return "<tr tabindex='0' role='button' aria-pressed='" + (on ? "true" : "false") + "' class='sc-tr" + (on ? " ft-on sc-on" : "") + "' data-sc-sel='" + s.id + "'>"
       + "<td data-lab='Quando'><b>" + ora(s.d) + "</b><div class='sm'>" + esc(dataBreve(s.g)) + (dopoMezzanotte ? " · dopo mezzanotte" : "") + "</div></td>"
       + "<td data-lab='Tavolo'><b>" + tav + "</b>" + (s.tav && s.tav.sala != null ? "<div class='sm'>" + esc(nomi(d, "sala", s.tav.sala, "sala")) + "</div>" : "")
+      + (s.cam != null ? "<div class='sm'>" + esc(nomi(d, "operatore", s.cam, "operatore")) + "</div>" : "")
       + (s.parte != null ? "<div class='sm'><span class='pill m'>conto diviso " + s.parte + "/" + s.parti + "</span></div>" : "") + "</td>"
       + "<td data-lab='Servizio'>" + esc(nomi(d, "servizio", s.servizio, "servizio")) + "<div class='sm'>" + esc(nomi(d, "fascia", s.fascia, "fascia").toLowerCase()) + "</div></td>"
       + "<td data-lab='Coperti'>" + (s.cop ? M.num(s.cop) : "—") + "</td>"
@@ -369,7 +373,8 @@ function dettagli(s, d, lista) {
   const altre = lista.parte != null ? tutti.filter(x => x.num === lista.num && x.g === lista.g && x.id !== lista.id).sort((a, b) => a.parte - b.parte) : [];
   const quadra = Math.abs(rp.diff) < 0.011;
   return "<div class='card sc-det'><h3>Dettagli dello scontrino</h3>"
-    + riga("Battuto da", esc(nomi(d, "operatore", s.op, "operatore")))
+    + riga("Cameriere", s.cam != null ? esc(nomi(d, "operatore", s.cam, "operatore")) : "—")
+    + riga("Conto battuto da", esc(nomi(d, "operatore", s.op, "operatore")))
     + riga("Cassa", s.cassa != null ? "n. " + esc(s.cassa) : "—")
     + riga("Pranzo / cena", esc(nomi(d, "fascia", s.fascia, "fascia")))
     + riga("Servizio", esc(nomi(d, "servizio", s.servizio, "servizio")))
@@ -430,7 +435,7 @@ function aggancia(root) {
   root.addEventListener("input", e => { if (e.target.id === "sc-q") { S.q = e.target.value; S.sel = null; S.mostra = PAGINA; dipingiKpi(); dipingiLista(); dipingiLato(); dipingiFiltri(); } });
   root.addEventListener("change", e => {
     const t = e.target;
-    const campo = { "sc-fascia": "fascia", "sc-servizio": "servizio", "sc-sala": "sala" }[t.id];
+    const campo = { "sc-fascia": "fascia", "sc-servizio": "servizio", "sc-sala": "sala", "sc-cam": "cam" }[t.id];
     if (campo) { S[campo] = t.value; S.sel = null; S.mostra = PAGINA; dipingiFiltri(); dipingiResto(); }
   });
   root.addEventListener("click", e => {
@@ -473,7 +478,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto &
    I conti divisi sono fuori dai calcoli per coperto perche' i loro coperti non si sommano (vedi sopra). */
 const ST = { aperto: false, sez: "panoramica", grp: "tav", senza: false, q: "", ord: {}, nCop: 25, info: false, dati: null, chiave: "", errore: null, caricando: false };
 const SEZ_ST = [["panoramica", "Panoramica"], ["portate", "Portate"], ["gruppi", "Chi prende cosa"], ["giorni", "Giorni"], ["insieme", "Abbinamenti"]];
-const GRP_ST = [["tav", "Per coperti"], ["fascia", "Pranzo / cena"], ["servizio", "Servizio"], ["sala", "Sala"], ["op", "Operatore"]];
+const GRP_ST = [["tav", "Per coperti"], ["fascia", "Pranzo / cena"], ["servizio", "Servizio"], ["sala", "Sala"], ["cam", "Cameriere"], ["op", "Chi batte il conto"]];
 const GG_ORD = [1, 2, 3, 4, 5, 6, 0];                      // da lunedi' a domenica
 const CORTI = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
 const DEF_ORD = { portate: { k: "q", dir: -1 }, gruppi: { k: "k", dir: 1 }, giorni: { k: "ord", dir: 1 }, hm: { k: "tot", dir: -1 }, coppie: { k: "q", dir: -1 } };
@@ -513,7 +518,7 @@ const thS = (tab, k, lab, sx) => {
 const barra = (pct, max) => "<span class='sc-bar'><i style='width:" + Math.max(1, Math.min(100, max ? pct / max * 100 : 0)).toFixed(1) + "%'></i></span>";
 const minTxt = m => (m == null ? "—" : durata(m));
 const nGruppo = (d, k) => ST.grp === "tav" ? (k >= 7 ? "Tavolo da 7+" : k === 1 ? "Una persona" : "Tavolo da " + k)
-  : nomi(d, { fascia: "fascia", servizio: "servizio", sala: "sala", op: "operatore" }[ST.grp], k, ST.grp);
+  : nomi(d, { fascia: "fascia", servizio: "servizio", sala: "sala", cam: "operatore", op: "operatore" }[ST.grp], k, ST.grp);
 
 /* ---- Panoramica: i numeri d'insieme, l'ora di punta e quanto si spende a persona */
 function stPanoramica(s) {

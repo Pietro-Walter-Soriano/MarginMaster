@@ -1,7 +1,7 @@
 /* MEDUZA · /api/vendite — gli scontrini della cassa, ricomposti dai dati grezzi di ZMenu (D-219).
  *
  *   GET ?da=AAAA-MM-GG&a=AAAA-MM-GG   → { ok, schema_ok, locale, oggi, nomi, da, a, primo, ultimo, troncato,
- *                                          scontrini: [ {id, lotto, num, parte, parti, d, g, tot, cop, cassa, op, fascia, servizio, causale, nr, sc, pz,
+ *                                          scontrini: [ {id, lotto, num, parte, parti, d, g, tot, cop, cassa, op, cam, fascia, servizio, causale, nr, sc, pz,
  *                                                        tav: {sala, tavolo}} ] }
  *        l'ELENCO dell'intervallo, leggero (niente righe): `nr` righe, `sc` sconti, `pz` i piatti (per la ricerca). `primo` e `ultimo` sono la prima e
  *        l'ultima giornata di cassa che hanno scontrini, comunque sia l'intervallo; `troncato` dice che ce n'erano piu' di MAX_LISTA.
@@ -78,7 +78,7 @@ function testata(t, lotto) {
   return {
     id: t.id, lotto, num: t.trans_num != null ? t.trans_num : null, parte: null, parti: 1,
     d: t.trans_date || "", g: giornata(t, lotto),
-    tot: r2(t.total_amount), cop: num(t.guests_num), cassa: t.till_id != null ? t.till_id : null, op: t.operator_id != null ? t.operator_id : null,
+    tot: r2(t.total_amount), cop: num(t.guests_num), cassa: t.till_id != null ? t.till_id : null, op: t.operator_id != null ? t.operator_id : null, cam: t.table_operator_id != null ? t.table_operator_id : null,
     fascia: t.foxmenu_time_slot_id != null ? t.foxmenu_time_slot_id : null, servizio: t.foxmenu_service_type_id != null ? t.foxmenu_service_type_id : null,
     causale: t.transaction_causal_id != null ? t.transaction_causal_id : null, split: t.split_num != null ? num(t.split_num) : null,
   };
@@ -131,7 +131,7 @@ function calcolaStats(scont, righe, opz) {
   for (const s of scont) {
     const k = s.g + "|" + (s.num != null ? s.num : "id" + s.id);
     let c = conti.get(k);
-    if (!c) conti.set(k, c = { g: s.g, d: s.d || "", tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, sala: s.tav ? s.tav.sala : null, min: null, ids: [], piatti: new Map() });
+    if (!c) conti.set(k, c = { g: s.g, d: s.d || "", tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, cam: s.cam, sala: s.tav ? s.tav.sala : null, min: null, ids: [], piatti: new Map() });
     c.tot += s.tot; c.cop = Math.max(c.cop, s.cop || 0); c.ids.push(s.id);
     if (s.d && s.d > c.d) c.d = s.d;
     if (s.min != null && c.min == null) c.min = s.min;
@@ -176,7 +176,7 @@ function calcolaStats(scont, righe, opz) {
   };
   const copTav = c => (c.parti > 1 || !c.cop ? null : c.cop >= 7 ? 7 : c.cop);
   const divisi = lista.filter(c => c.parti > 1).length;
-  const gruppi = { tav: gruppo(copTav), fascia: gruppo(c => c.fascia), servizio: gruppo(c => c.servizio), sala: gruppo(c => c.sala), op: gruppo(c => c.op) };
+  const gruppi = { tav: gruppo(copTav), fascia: gruppo(c => c.fascia), servizio: gruppo(c => c.servizio), sala: gruppo(c => c.sala), op: gruppo(c => c.op), cam: gruppo(c => c.cam) };
 
   /* giorno della settimana: per ogni portata la QUOTA sulle portate vendute quel giorno contro la quota su tutto il periodo (indice 1 = nella media) */
   const gg = Array.from({ length: 7 }, () => ({ giornate: new Set(), conti: 0, inc: 0, piatti: 0 }));

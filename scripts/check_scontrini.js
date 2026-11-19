@@ -27,7 +27,7 @@ const dIT = s => s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4);
    g1 e g2 sono giorni di calendario CONSECUTIVI (g2 = g1 + 1): lo scontrino 201 e' battuto alle 00:10 di g2 ma appartiene alla serata di g1. g0 e' piu' indietro. */
 function fixture(g1, g2, g0) {
   const T = (id, num, split, giorno, ora, tot, cop, extra) => Object.assign({ id, trans_num: num, split_num: split, trans_date: giorno + "T" + ora, bookkeeping_date: giorno + "T00:00:00",
-    total_amount: tot, guests_num: cop, till_id: 12, operator_id: 7, foxmenu_time_slot_id: 3, foxmenu_service_type_id: 3, transaction_causal_id: split ? 3 : undefined }, extra || {});
+    total_amount: tot, guests_num: cop, till_id: 12, operator_id: 7, table_operator_id: id === 100 ? 8 : (id === 101 ? null : 9), foxmenu_time_slot_id: 3, foxmenu_service_type_id: 3, transaction_causal_id: split ? 3 : undefined }, extra || {});
   const RG = (tid, giorno, h, art, q, p, extra) => Object.assign({ transaction_id: tid, hash_code: h, article_id: art, qty_weight: q, price: p, vat_percent: 10,
     input_timestamp: giorno + "T21:50:00", foxmenu_order_time: giorno + "T21:50:00.100000", foxmenu_call_time: giorno + "T22:05:00" }, extra || {});
   const TV = (tid, sala, tavolo, ap) => ({ transaction_id: tid, hall_num: sala, table_num: tavolo, opening_time: ap });
@@ -59,10 +59,10 @@ const nomiAna = {
   foxmenu_time_slots: [{ id: 2, description: "PRANZO" }, { id: 3, description: "CENA" }],
   foxmenu_service_types: [{ id: 1, description: "BAR" }, { id: 3, description: "TAVOLI" }],
   transaction_causals: [{ id: 3, code: 2, description: "LUNCH TIME" }],
-  operators: [{ id: 7, code: "1703", description: "ALBERTO" }],
+  operators: [{ id: 7, code: "1703", description: "ALBERTO" }, { id: 8, code: "1704", description: "ILARIA" }, { id: 9, code: "1705", description: "DENNIS" }],
   restaurant_halls: [{ id: 1, code: 1, description: "SALA PRINCIPALE" }, { id: 3, code: 3, description: "SALA ESTERNA" }],
 };
-const nomiPagina = { fascia: { 2: "PRANZO", 3: "CENA" }, servizio: { 1: "BAR", 3: "TAVOLI" }, causale: { 3: "LUNCH TIME" }, operatore: { 7: "ALBERTO" }, sala: { 1: "SALA PRINCIPALE", 3: "SALA ESTERNA" } };
+const nomiPagina = { fascia: { 2: "PRANZO", 3: "CENA" }, servizio: { 1: "BAR", 3: "TAVOLI" }, causale: { 3: "LUNCH TIME" }, operatore: { 7: "ALBERTO", 8: "ILARIA", 9: "DENNIS" }, sala: { 1: "SALA PRINCIPALE", 3: "SALA ESTERNA" } };
 
 /* ============================================================ 1. l'API su Postgres vero */
 async function provaApi() {
@@ -331,7 +331,7 @@ async function provaPagina() {
   ok(/IVA 10%/.test(txt(carta)), "l'IVA per aliquota in fondo");
   ok(/non valida ai fini fiscali/.test(txt(carta)), "e dice che e' una copia di consultazione");
   const det = txt($(".sc-det"));
-  ok(/Battuto da\s*Alberto/.test(det) && /Cassa\s*n\. 12/.test(det) && /Pranzo \/ cena\s*Cena/.test(det) && /Servizio\s*Tavoli/.test(det), "i dettagli (fuori dalla carta): chi, cassa, cena, servizio, con i nomi");
+  ok(/Cameriere\s*Ilaria/.test(det) && /Conto battuto da\s*Alberto/.test(det) && /Cassa\s*n\. 12/.test(det) && /Pranzo \/ cena\s*Cena/.test(det) && /Servizio\s*Tavoli/.test(det), "i dettagli (fuori dalla carta): chi, cassa, cena, servizio, con i nomi");
   ok(/Tavolo aperto alle\s*21:42/.test(det) && /Conto chiuso alle\s*22:51/.test(det) && /Tempo al tavolo\s*1 h 09 min/.test(det), "...gli orari e il tempo al tavolo (21:42 -> 22:51 = 1 h 09 min)");
   ok(/Numero interno ZMenu\s*100/.test(det), "...il numero interno");
   ok(!/Quello che non sta sulla carta/.test(det) && /Dettagli dello scontrino/.test(txt($(".sc-det h3"))), "sotto il titolo «Dettagli dello scontrino» non c'e' la frase «Quello che non sta sulla carta»");
