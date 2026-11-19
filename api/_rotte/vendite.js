@@ -28,7 +28,7 @@ const zlib = require("zlib");
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 
-const MAX_LISTA = 6000;
+const MAX_LISTA = 40000;   // D-271: era 6000 e tagliava in silenzio il periodo (incasso identico a 6 e 12 mesi)
 const GIORNO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const manca = e => !!e && (e.code === "42P01" || /relation .* does not exist/i.test(String(e.message || "")));
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -291,14 +291,21 @@ module.exports = async function vendite(req, res) {
       const ids = lista.map(s => String(s.id));
       const lotti = [...new Set(lista.map(s => s.lotto))];
       const agg = new Map(), tav = new Map();
+      const nomeArt = new Map();
+      if (ids.length) for (const x of (await pz.query("SELECT chiave, dati->>'description' AS d FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica'", [tenant])).rows) if (x.d != null) nomeArt.set(String(x.chiave), x.d);
       if (ids.length) {
+        /* SENZA JOIN con le anagrafiche (D-271): con la somma degli sconti Postgres sceglieva un piano da 12 s su 15.000 scontrini (misurato 19/11);
+           senza join la stessa query fa meno di 1 s. I nomi degli articoli sono 753: si abbinano qui. */
         for (const x of (await pz.query(
           `SELECT ta.dati->>'transaction_id' AS tid, count(*)::int AS nr,
                   coalesce(sum(CASE WHEN ta.dati->>'discount' ~ '^-?[0-9.]+$' THEN (ta.dati->>'discount')::numeric END), 0)::float8 AS sc,
-                  string_agg(DISTINCT a.dati->>'description', '|') AS pz
-             FROM zmenu_dato ta LEFT JOIN zmenu_dato a ON a.tenant_id = ta.tenant_id AND a.tabella = 'articles' AND a.lotto = 'anagrafica' AND a.chiave = ta.dati->>'article_id'
+                  array_agg(DISTINCT ta.dati->>'article_id') AS aids
+             FROM zmenu_dato ta
             WHERE ta.tenant_id = $1 AND ta.tabella = 'trans_articles' AND ta.lotto = ANY($2::text[]) AND ta.dati->>'transaction_id' = ANY($3::text[])
-            GROUP BY 1`, [tenant, lotti, ids])).rows) agg.set(x.tid, x);
+            GROUP BY 1`, [tenant, lotti, ids])).rows) {
+          x.pz = [...new Set((x.aids || []).map(a => nomeArt.get(String(a))).filter(Boolean))].sort().join("|");
+          agg.set(x.tid, x);
+        }
         for (const x of (await pz.query(
           `SELECT DISTINCT ON (dati->>'transaction_id') dati->>'transaction_id' AS tid, dati FROM zmenu_dato
             WHERE tenant_id = $1 AND tabella = 'trans_tables' AND lotto = ANY($2::text[]) AND dati->>'transaction_id' = ANY($3::text[])
@@ -315,11 +322,11 @@ module.exports = async function vendite(req, res) {
       if (sp.get("stats") !== null) {
         /* le statistiche: stesso periodo dell'elenco, con le righe di tutti gli scontrini (le varianti si riconoscono da owner_hash_code) */
         const rr = ids.length ? (await pz.query(
-          `SELECT ta.dati->>'transaction_id' AS tid, a.dati->>'description' AS n, ta.dati->>'article_id' AS aid, ta.dati->>'qty_weight' AS q, ta.dati->>'price' AS p,
+          `SELECT ta.dati->>'transaction_id' AS tid, ta.dati->>'article_id' AS aid, ta.dati->>'qty_weight' AS q, ta.dati->>'price' AS p,
                   ta.dati->>'discount' AS s, (coalesce(ta.dati->>'owner_hash_code', '') <> '') AS v
-             FROM zmenu_dato ta LEFT JOIN zmenu_dato a ON a.tenant_id = ta.tenant_id AND a.tabella = 'articles' AND a.lotto = 'anagrafica' AND a.chiave = ta.dati->>'article_id'
+             FROM zmenu_dato ta
             WHERE ta.tenant_id = $1 AND ta.tabella = 'trans_articles' AND ta.lotto = ANY($2::text[]) AND ta.dati->>'transaction_id' = ANY($3::text[])`, [tenant, lotti, ids])).rows : [];
-        const righeS = rr.map(x => ({ tid: x.tid, n: x.n ? String(x.n).trim() : "Articolo n. " + x.aid, q: num(x.q), p: num(x.p), s: num(x.s), v: !!x.v }));
+        const righeS = rr.map(x => ({ tid: x.tid, n: nomeArt.get(String(x.aid)) ? String(nomeArt.get(String(x.aid))).trim() : "Articolo n. " + x.aid, q: num(x.q), p: num(x.p), s: num(x.s), v: !!x.v }));
         res.statusCode = 200;
         return res.end(JSON.stringify({ ok: true, schema_ok: true, locale, da, a, troncato, nomi, stats: calcolaStats(lista, righeS, { senzaAcqua: sp.get("senza") === "acqua" }) }));
       }
