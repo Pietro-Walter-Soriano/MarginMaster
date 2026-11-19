@@ -874,7 +874,7 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 /* ---------------------------------------------------------- FATTURE (D-141)
    L'archivio: barra di ricerca, griglia di filtri, riquadri dei totali (cliccabili: filtrano lo
    stato), tabella che sotto gli 860px diventa schedine come tutte le altre (`table.rsp`). */
-#zm-root input[type=search],#sc-root input[type=search],#sc-root select,#st-root input[type=search],#st-root input[type=text],#st-root select,#fo-root input[type=search],#fo-root input[type=date],#fo-root input[type=text],#fo-root input[type=file],#fo-root select,#fo-root textarea,#ft-root input[type=search],#ft-root input[type=date],#co-root input[type=search],#co-root input[type=text],#co-root input[type=date],#co-root input[type=number],#co-root select,#co-root textarea{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+#zm-root input[type=search],#sc-root input[type=search],#sc-root select,#st-root input[type=search],#st-root input[type=text],#st-root select,#fo-root input[type=search],#fo-root input[type=date],#fo-root input[type=text],#fo-root input[type=file],#fo-root select,#fo-root textarea,#ft-root input[type=search],#ft-root input[type=date]{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
   border-radius:7px;padding:7px 10px;font:inherit;font-size:14px;min-width:0}
 :root[data-tema="chiaro"] #ft-root input[type=date]{color-scheme:light}
 :root[data-tema="chiaro"] #fo-root input[type=date]{color-scheme:light}
@@ -892,7 +892,6 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .ft-barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .fo-c{display:flex;flex-direction:column;gap:3px;min-width:0}.fo-c input,.fo-c select,.fo-c textarea{width:100%;box-sizing:border-box}
 .ft-barra>#fo-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
-.ft-barra>#co-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#ft-q{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 .ft-barra>#or-cerca{flex:4 1 420px;font-size:16px!important;padding:12px 14px!important;border-radius:9px!important}
 /* Acquisti per gruppo: l'albero di un fornitore (categoria > sottocategoria > gruppo > prodotto) */
@@ -1213,7 +1212,7 @@ a.ft-forn:hover{color:var(--acc);text-decoration:underline}
 .co-altre>summary{cursor:pointer;color:var(--tx2);font-size:13.5px}
 .co-avviso{margin-top:8px;padding:8px 10px;border-left:3px solid var(--warn);background:var(--panel2);border-radius:6px;font-size:13px;color:var(--tx2)}
 .co-az{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.co-az .ft-del{margin-left:auto}
-#co-root a{color:var(--acc)}#co-root a:hover{text-decoration:underline}.co-doc{margin:3px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#nf-pan a{color:var(--acc)}#nf-pan a:hover{text-decoration:underline}.co-doc{margin:3px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ft-xml{color:var(--tx3);font-size:12.5px;text-decoration:none}
 .ft-t td.ft-ap{padding-right:2px}
 .ft-xml:hover{color:var(--acc)}
@@ -2958,7 +2957,6 @@ table.rsp.sc-t td:first-child{min-width:0}
 <section id="s-reparti"></section>
 <section id="s-ordini"></section>
 <section id="s-fornitori"></section>
-<section id="s-costiextra"></section>
 <section id="s-noteart"></section>
 <section id="s-servizio"></section>
 <section id="s-setup"></section>

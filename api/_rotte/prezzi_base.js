@@ -268,7 +268,8 @@ module.exports = async function prezzi_base(req, res) {
     let costi_extra = [], costi_extra_ok = true;
     try {
       const r = await p.query(
-        `SELECT id, descrizione, importo, frequenza, to_char(inizio,'YYYY-MM-DD') AS inizio, to_char(fine,'YYYY-MM-DD') AS fine, giorno, tipo, sottocategoria, voce, natura, fornitore, nota
+        `SELECT id, descrizione, importo, frequenza, to_char(inizio,'YYYY-MM-DD') AS inizio, to_char(fine,'YYYY-MM-DD') AS fine, giorno, tipo, sottocategoria, voce, natura, fornitore, nota,
+                (SELECT array_agg(to_char(d,'YYYY-MM-DD') ORDER BY d) FROM unnest(date_rate) AS d) AS date
            FROM costo_extra WHERE tenant_id=$1 ORDER BY inizio DESC, id DESC`, [tenant]);
       costi_extra = r.rows.map(x => Object.assign({}, x, { id: Number(x.id), importo: Number(x.importo), giorno: x.giorno == null ? null : Number(x.giorno) }));
     } catch (e) {

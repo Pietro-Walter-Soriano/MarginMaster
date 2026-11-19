@@ -846,7 +846,12 @@ async function provaPagina() {
   ok(!!$(".or-ord") && /ROSSI SRL/.test(txt($(".or-ord summary"))) && /da ricevere/.test(txt($(".or-ord summary"))) && /non inviato/.test(txt($(".or-ord summary"))), "l'ordine appare «da ricevere» e «non inviato»");
   const wa = $(".or-wa");
   ok(wa && /^https:\/\/wa\.me\/393331234567\?text=/.test(wa.getAttribute("href")) && /POMODORO%20PELATO/.test(wa.getAttribute("href")), "«Apri WhatsApp» apre wa.me col numero salvato (con il 39) e il testo dell'ordine");
-  ok(/Pizzeria 10/.test(txt($(".or-tb"))) && /Cucina 10/.test(txt($(".or-tb"))) && /20 CT/.test(txt($(".or-tb"))), "la tabella dice 20 pelati in tutto e 10 + 10 per centro");
+  /* 19/11: l'ordine NON ancora inviato ha le quantita' modificabili (una casella per centro, con la X per togliere la riga) */
+  ok($$(".or-tb input[data-or-oq]").length === 2 && $$(".or-tb input[data-or-oq]").every(i => i.value === "10") && /20 CT in tutto/.test(txt($(".or-tb"))) && /Pizzeria/.test(txt($(".or-tb"))) && /Cucina/.test(txt($(".or-tb"))),
+    "la tabella dice 20 pelati in tutto e 10 + 10 per centro, in due caselle modificabili (l'ordine non e' inviato)");
+  ok($$(".or-tb [data-or-a='ordine-riga-togli']").length === 2, "ogni riga ha la X per toglierla dall'ordine non inviato");
+  { const n0 = posts.length; const inp = $(".or-tb input[data-or-oq]"); inp.value = "12"; inp.dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(40);
+    ok(posts.length === n0 + 1 && posts[n0].azione === "ordine-riga" && posts[n0].id === 11 && posts[n0].quantita === 12, "cambiando la quantita' parte ordine-riga con la riga e il nuovo valore"); }
   const ta = $("textarea[data-or-testo]");
   ta.value = "Buongiorno, ne servono 20 per domani."; ta.dispatchEvent(new w.Event("input", { bubbles: true }));
   ok(/Buongiorno%2C%20ne%20servono%2020/.test($(".or-wa").getAttribute("href")), "modificando il testo il link di WhatsApp si aggiorna subito, senza ricaricare");
@@ -1229,7 +1234,7 @@ async function provaUnSoloPermesso() {
   ok(P1.$("[data-or-a='vista'].on") && P1.$("[data-or-a='vista'].on").dataset.v === "consegna", "...e la pagina si apre sulle «Consegne»");
   P1.$("[data-or-a='vista'][data-v='da-fare']").click(); await attendi(30);
   ok(!P1.$("[data-or-a='riga-piu']") && !P1.$("[data-or-a='invia']") && /sola lettura/.test(P1.txt(P1.$(".or-agg"))), "...in «Ordini» vede la lista della spesa, ma in sola lettura: niente «Invia →»");
-  P1.$("[data-or-a='vista'][data-v='transito']").click(); await attendi(30);
+  P1.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
   ok(!!P1.$("[data-or-a='cons-apri']") && !!P1.$("[data-or-a='arr-set']"), "...e puo' registrare la consegna (verifica e dettagli)");
   ok(!P1.$("[data-or-testo]") && !P1.$("[data-or-a='ordine-elimina']"), "...ma non vede il messaggio al fornitore ne' «Elimina l'ordine»");
   ok(!/€/.test(P1.txt(P1.$("#or-body"))) && !P1.$(".or-val"), "...e non vede i prezzi: nessun valore dell'ordine (il server non glieli manda)");
@@ -1238,19 +1243,19 @@ async function provaUnSoloPermesso() {
   let P2 = await apri({ ordini_crea: true });
   ok(/creare gli ordini/.test(P2.txt(P2.$(".or-ruolo"))), "chi ha solo «Ordini» legge cosa puo' fare");
   ok(!!P2.$("[data-or-a='aggiungi-in']") && !!P2.$("[data-or-a='invia']") && !!P2.$("[data-or-a='invia-tutto']"), "...compila la lista e ha «Invia →» e «Invia tutto» (in «Ordini»)");
-  P2.$("[data-or-a='vista'][data-v='transito']").click(); await attendi(30);
+  P2.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
   ok(!P2.$("[data-or-a='cons-apri']") && !P2.$("[data-or-a='arr-set']") && !!P2.$(".or-pr"), "...ma non registra la consegna: in transito vede i prodotti ma niente scelte ne' «Registra la consegna»");
   ok(/12,50|12,5/.test(P2.txt(P2.$(".or-val"))), "...e vede il valore dell'ordine (10 × 1,25 € = 12,50 €): " + P2.txt(P2.$(".or-val")));
   ok(!P2.errori.length, "...senza errori JavaScript (" + P2.errori.slice(0, 2).join(" | ") + ")");
   /* tutti e due: nessuna riga di avviso */
   let P3 = await apri({ ordini_crea: true, ordini_consegna: true });
   ok(!P3.$(".or-ruolo") && !!P3.$("[data-or-a='aggiungi-in']"), "con entrambi non c'e' nessuna restrizione ne' avviso");
-  P3.$("[data-or-a='vista'][data-v='transito']").click(); await attendi(30);
+  P3.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
   ok(!!P3.$("[data-or-a='cons-apri']") && !!P3.$("[data-or-a='arr-set']"), "...e in transito verifica l'arrivo e registra la consegna");
   /* tutto («reparti») */
   let P4 = await apri({ reparti: true });
   ok(!P4.$(".or-ruolo") && !!P4.$("[data-or-a='aggiungi-in']"), "chi ha «Centri di costo e ordini — tutto» ha la pagina completa");
-  P4.$("[data-or-a='vista'][data-v='transito']").click(); await attendi(30);
+  P4.$("[data-or-a='vista'][data-v='consegna']").click(); await attendi(30);
   ok(!!P4.$("[data-or-a='cons-apri']") && !!P4.$("[data-or-a='arr-set']"), "...anche in transito: verifica e consegna");
 }
 
@@ -1299,11 +1304,11 @@ async function provaArrivoEArchivio() {
   /* DUE VISTE (07/11): «Ordini da fare» (lista, pronti, non ancora inviati) e «Ordini inviati» (spunte di cosa e' arrivato).
      L'ordine di prova e' gia' inviato: si apre sugli inviati? No: c'e' la lista da ordinare, quindi parte da «da fare». */
   const tab = k => $("[data-or-a='vista'][data-v='" + k + "']");
-  ok(!!tab("da-fare") && !!tab("transito") && !!tab("consegna") && !!tab("archivio") && /Ordini/.test(txt(tab("da-fare"))) && /In transito/.test(txt(tab("transito"))) && /Consegne/.test(txt(tab("consegna"))) && /Archivio/.test(txt(tab("archivio"))),
-    "in cima ci sono le QUATTRO schede: «Ordini», «In transito», «Consegne», «Archivio»");
-  ok(!!$(".or-tabsbar") && !!tab("transito").querySelector("svg") && !!tab("da-fare").querySelector("svg") && !!tab("consegna").querySelector("svg"), "...fisse in alto (barra .or-tabsbar), ognuna con la sua icona (fornitore, in viaggio, arrivati)");
+  ok(!!tab("da-fare") && !tab("transito") && !!tab("consegna") && !!tab("archivio") && /Ordini/.test(txt(tab("da-fare"))) && !/In transito/.test(txt($(".or-vista"))) && /Consegne/.test(txt(tab("consegna"))) && /Archivio/.test(txt(tab("archivio"))),
+    "in cima ci sono le TRE schede: «Ordini», «Consegne», «Archivio» (19/11: «In transito» non esiste piu')");
+  ok(!!$(".or-tabsbar") && !!tab("da-fare").querySelector("svg") && !!tab("consegna").querySelector("svg"), "...fisse in alto (barra .or-tabsbar), ognuna con la sua icona (fornitore, in viaggio, arrivati)");
   ok(tab("da-fare").classList.contains("on") && !!$(".or-quads") && $$(".or-q4").length === 2 && !$(".or-card"), "...di partenza si vede «Ordini»: i quadranti dei centri (2) e non gli ordini in attesa di merce");
-  ok(/1/.test(txt(tab("transito").querySelector(".or-vn"))), "...e il numero su «In transito» dice quanti ordini inviati aspettano merce (1)");
+  ok(/1/.test(txt(tab("consegna").querySelector(".or-vn"))), "...e il numero su «In transito» dice quanti ordini inviati aspettano merce (1)");
   /* 09/11 · nella lista della spesa si scrive solo la quantita': l'unita' e' una tendina (KG, LT, PZ, CT piu' quelle della fattura) */
   const selU = $("select[data-or-u]");
   if (selU) {
@@ -1318,10 +1323,10 @@ async function provaArrivoEArchivio() {
     ok(spedite.length === 1 && spedite[0].azione === "riga-modifica" && spedite[0].id === idRiga && spedite[0].unita === nuova && spedite[0].quantita === undefined,
       "...e sceglierne un'altra manda al server solo il cambio d'unita' (" + unPrima + " -> " + nuova + "): " + JSON.stringify(spedite));
   } else ok(false, "09/11 · la lista della spesa ha le righe con la tendina dell'unita'");
-  tab("transito").click(); await attendi(40);
+  tab("consegna").click(); await attendi(40);
   const cards = () => $$(".or-card");
-  ok(cards().length === 1 && /In transito/.test(txt(tab("transito"))) && /prodott. in transito/.test(txt($("#or-body"))), "«In transito» mostra l'ordine inviato, con la scheda con le scelte (verde / giallo / rosso)");
-  ok(!$(".or-agg") && !$(".or-quads") && !$(".or-fo"), "...e non porta con se' i quadranti ne' la preparazione dei fornitori (e' un'altra scheda)");
+  ok(cards().length === 1 && /Consegne/.test(txt(tab("consegna"))) && /prodott. da ricevere/.test(txt($("#or-body"))), "«Consegne» mostra l'ordine inviato (da ricevere), con la scheda con le scelte (verde / giallo / rosso)");
+  ok(!$(".or-agg") && !$(".or-fo"), "...e non porta con se' la preparazione dei fornitori (e' un'altra scheda); i quadranti per centro stanno sotto (19/11: uniti a «In transito»)");
   ok(/dettagli/i.test(txt($(".or-ord-in"))) && !$(".or-ord-in").open, "...i dettagli (messaggio, consegne, DDT) restano chiusi sotto");
   const c0 = txt(cards()[0]);
   ok(/ROSSI SRL/.test(c0) && /n\. 4\/2026/.test(c0) && /0 su 2 prodotti arrivati/.test(c0), "...mostra il numero dell'ordine, il fornitore e quanti prodotti sono arrivati");
@@ -1381,7 +1386,7 @@ async function provaArrivoEArchivio() {
   ok(prod()[1].classList.contains("s-y") && /mancano 5/.test(txt(prod()[1])) && /Consegna incompleta/.test(txt($(".or-anom"))), "...l'olio resta GIALLO con «mancano 5» e l'avviso resta");
   /* il resto: «Arrivato» e l'ordine esce */
   set(1, "tutto"); await attendi(150);
-  ok(!$(".or-card") && /Niente in transito/.test(txt($("#or-body"))), "arrivato tutto: l'ordine ESCE da «In transito», che torna vuota");
+  ok(!$(".or-card") && /Niente da ricevere/.test(txt($("#or-body"))), "arrivato tutto: l'ordine ESCE dalla parte «da ricevere» di Consegne, che torna vuota");
   ok(/in archivio/.test(txt($(".ft-msg"))), "...e il messaggio dice che e' in archivio");
   ok(!$$(".or-ord").length, "...e non c'e' piu' nessun ordine aperto fra le schede");
   /* l'archivio */
@@ -1439,12 +1444,12 @@ async function provaViste() {
   const OR = w.MEDUZA_ORDINI, tab = k => $("[data-or-a='vista'][data-v='" + k + "']");
 
   /* --- le due viste: l'ordine non ancora mandato e' in «da fare», quello mandato in «inviati» --- */
-  ok(!!tab("da-fare") && !!tab("transito") && !!tab("consegna") && !!tab("archivio"), "ci sono le quattro schede «Ordini», «In transito», «Consegne», «Archivio»");
+  ok(!!tab("da-fare") && !tab("transito") && !!tab("consegna") && !!tab("archivio"), "ci sono le tre schede «Ordini», «Consegne», «Archivio»");
   ok(tab("da-fare").classList.contains("on") && /ROSSI SRL/.test(txt($("#or-body"))) && !/BIANCHI SRL/.test(txt($(".or-ord"))), "«Ordini» mostra l'ordine preparato e NON mandato (Rossi), non quello inviato");
-  ok(/1/.test(txt(tab("da-fare").querySelector(".or-vn"))) && /1/.test(txt(tab("transito").querySelector(".or-vn"))), "i numeri sulle etichette: 1 da ordinare, 1 in transito");
-  tab("transito").click(); await attendi(30);
+  ok(/1/.test(txt(tab("da-fare").querySelector(".or-vn"))) && /1/.test(txt(tab("consegna").querySelector(".or-vn"))), "i numeri sulle etichette: 1 da ordinare, 1 in transito");
+  tab("consegna").click(); await attendi(30);
   ok(/BIANCHI SRL/.test(txt($("#or-body"))) && !/ROSSI SRL/.test(txt($("#or-body"))) && !!$("[data-or-a='arr-set']"), "«In transito» mostra solo quello mandato (Bianchi), con le scelte «Arrivato / Parziale / Non arrivato»");
-  ok(tab("transito").classList.contains("on") && tab("transito").getAttribute("aria-selected") === "true", "...e la scheda scelta e' segnata (accessibile)");
+  ok(tab("consegna").classList.contains("on") && tab("consegna").getAttribute("aria-selected") === "true", "...e la scheda scelta e' segnata (accessibile)");
   tab("da-fare").click(); await attendi(30);
 
   /* --- «inviato» sposta l'ordine da una vista all'altra --- */
@@ -1452,9 +1457,9 @@ async function provaViste() {
   ok(!!inv && !inv.checked, "nell'ordine da fare c'e' la spunta «inviato»");
   inv.checked = true; inv.dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(80);
   ok(posts.some(p => p.azione === "ordine-inviato" && p.id === 1 && p.inviato === true), "spuntarla manda «inviato» al server");
-  ok(!$$(".or-ord").some(o => /ROSSI SRL/.test(txt(o))) && /In consegna|In transito/.test(txt($(".ft-msg"))), "...l'ordine esce da «Ordini» e un messaggio dice dov'e' andato");
-  ok(/2/.test(txt(tab("transito").querySelector(".or-vn"))), "...e quelli in transito diventano 2");
-  tab("transito").click(); await attendi(30);
+  ok(!$$(".or-ord").some(o => /ROSSI SRL/.test(txt(o))) && /In consegna|Consegne/.test(txt($(".ft-msg"))), "...l'ordine esce da «Ordini» e un messaggio dice dov'e' andato");
+  ok(/2/.test(txt(tab("consegna").querySelector(".or-vn"))), "...e quelli in transito diventano 2");
+  tab("consegna").click(); await attendi(30);
   ok(/ROSSI SRL/.test(txt($("#or-body"))) && /BIANCHI SRL/.test(txt($("#or-body"))), "...ora Rossi e Bianchi sono tutti e due in transito");
 
   /* --- «Tutto arrivato» + conferma, e l'arrivo che va nel centro --- */
@@ -1492,7 +1497,7 @@ async function provaViste() {
   ok(!!rc && /10/.test(txt(rc.querySelector(".rp-ordv-v"))), "...la Cucina vede il SUO valore, 5 × 2 € = 10 €: " + txt(rc));
   /* una volta arrivato tutto, il centro torna normale */
   D.querySelector("#nav button[data-t='ordini']").click(); await attendi(60);
-  tab("transito").click(); await attendi(30);
+  tab("consegna").click(); await attendi(30);
   $("[data-or-ord='1'] .or-sg.g").click(); await attendi(150);
   D.querySelector("#nav button[data-t='reparti']").click(); await attendi(80);
   ok(!cP().querySelector(".rp-ordv") && !cP().classList.contains("rp-inv"), "arrivata tutta la merce, il riquadro della Pizzeria torna normale (l'ordine e' in «Merce arrivata»)");
@@ -1577,7 +1582,7 @@ async function provaQuadranti() {
   await OR.carica(true); await attendi(40);
   /* --- le quattro schede: fisse e con le icone --- */
   const barra = $(".or-tabsbar");
-  ok(!!barra && $$(".or-vista button").length === 4 && ["da-fare", "transito", "consegna", "archivio"].every(k => !!tab(k) && !!tab(k).querySelector("svg")), "quattro schede in una barra, ognuna con la sua icona (SVG, non emoji)");
+  ok(!!barra && $$(".or-vista button").length === 3 && ["da-fare", "consegna", "archivio"].every(k => !!tab(k) && !!tab(k).querySelector("svg")), "tre schede in una barra, ognuna con la sua icona (SVG, non emoji)");
   ok(!!barra && barra.closest("#or-body") !== null && D.querySelector("#or-body").firstElementChild === barra, "...la barra e' la PRIMA cosa della pagina (sta ferma in alto: `position:sticky` nel CSS)");
   ok(/position:sticky/.test(D.querySelector("style") ? [...D.querySelectorAll("style")].map(x => x.textContent).join("").match(/\.or-tabsbar\{[^}]*\}/)[0] : ""), "...e la regola .or-tabsbar e' davvero `position:sticky` sotto la barra del periodo");
   /* --- ORDINI: quattro quadranti, due per riga --- */
@@ -1631,11 +1636,12 @@ async function provaQuadranti() {
   ok(oc && oc.solo_preparati === true && oc.fornitore === "MOLINO ROSSI", "«Invia questo ordine» crea l'ordine col solo che e' in preparazione (`solo_preparati`)");
   ok(posts.slice(p0).some(p => p.azione === "ordine-inviato" && p.inviato === true), "...e lo segna INVIATO subito (va in transito)");
   /* --- IN TRANSITO --- */
-  tab("transito").click(); await attendi(40);
-  ok(tab("transito").classList.contains("on") && /prodott. in transito/.test(txt($(".or-top"))) && /1 parziale/.test(txt($(".or-top"))), "«In transito» dice quanti prodotti sono in viaggio e quanti parziali");
+  tab("consegna").click(); await attendi(40);
+  ok(tab("consegna").classList.contains("on") && /prodott. da ricevere/.test(txt($(".or-top"))) && /1 parziale/.test(txt($(".or-top"))), "«In transito» dice quanti prodotti sono in viaggio e quanti parziali");
   ok(/Arrivati in parte/.test(txt($(".or-sez>h3"))) && /MOLINO ROSSI/.test(txt($(".or-sez .or-card"))), "...il parziale (Molino Rossi: 4 su 6) RESTA qui, in una sezione sua");
   ok(!!$(".or-anom") && /Consegna incompleta/.test(txt($(".or-anom"))) && /Segnala anomalia|inserisci il numero/.test(txt($(".or-anom"))), "...col pulsante «Segnala al fornitore» (o, senza numero, per inserirlo)");
-  ok(/MACELLO SRL/.test(txt($$(".or-sez")[1])) && !/ACQUA/.test(txt($("#or-body"))), "...e in «In attesa di merce» c'e' il macello; l'ordine gia' arrivato tutto (acqua) NON c'e'");
+  /* 19/11: in «Consegne» i quadranti per centro stanno SOTTO le schede e mostrano anche cio' che e' gia' arrivato (verde): l'ordine arrivato tutto non e' fra le schede da ricevere */
+  ok(/MACELLO SRL/.test(txt($$(".or-sez")[1])) && !$$(".or-sez .or-card").some(c => /ACQUA/.test(txt(c))), "...e in «Non ancora arrivati» c'e' il macello; l'ordine gia' arrivato tutto (acqua) NON e' fra le schede da ricevere");
   /* --- CONSEGNE --- */
   tab("consegna").click(); await attendi(40);
   ok($$(".or-q4").length === 4, "«Consegne»: lo STESSO scheletro, quattro quadranti");
@@ -1710,7 +1716,7 @@ async function provaEmailERitardo() {
   ok(stCostata() === "s-b", "con soglia 7 giorni lo stesso ordine (5 giorni) e' ancora «in transito» (blu)");
   stato.giorni = 0; await OR.carica(true); await attendi(40);
   ok(stCostata() === "s-b" && !$$(".or-cr").some(x => x.classList.contains("s-r")), "con 0 NESSUN prodotto e' mai in ritardo: resta blu anche a 5 giorni");
-  tab("transito").click(); await attendi(40);
+  tab("consegna").click(); await attendi(40);
   ok(!/in ritardo/.test(txt($(".or-top"))), "...e «In transito» non conta ritardi");
   stato.giorni = 3; await OR.carica(true); await attendi(40);
   ok(/1 in ritardo/.test(txt($(".or-top"))), "rimessa a 3, «In transito» conta 1 in ritardo");

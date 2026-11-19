@@ -43,7 +43,7 @@ function leggiBody(req) {
 async function leggiStato(db, tenant) {
   const r = await db.query(
     `SELECT id, descrizione, importo, frequenza, to_char(inizio,'YYYY-MM-DD') AS inizio, to_char(fine,'YYYY-MM-DD') AS fine, giorno, tipo, sottocategoria, voce, natura,
-            fornitore, nota, chi, quando FROM costo_extra WHERE tenant_id=$1 ORDER BY inizio DESC, id DESC`, [tenant]);
+            fornitore, nota, chi, quando, (SELECT array_agg(to_char(d,'YYYY-MM-DD') ORDER BY d) FROM unnest(date_rate) AS d) AS date FROM costo_extra WHERE tenant_id=$1 ORDER BY inizio DESC, id DESC`, [tenant]);
   let docs = new Map();
   try {
     const d = await db.query("SELECT id, costo_id, nome, mime, dimensione, chi, quando FROM costo_extra_documento WHERE tenant_id=$1 ORDER BY id", [tenant]);
@@ -64,14 +64,14 @@ async function costo(cli, tenant, sess, c) {
     fornitore = String(c.fornitore).trim().replace(/\s+/g, " ");
     if (fornitore.length > 300 || CTRL.test(fornitore)) throw new DB.Rifiuto(400, "fornitore: al massimo 300 caratteri");
   }
-  const campi = [x.descrizione, x.importo, x.frequenza, x.inizio, x.fine, x.giorno, x.tipo, x.voce, x.natura, fornitore, x.nota, x.sottocategoria];
+  const campi = [x.descrizione, x.importo, x.frequenza, x.inizio, x.fine, x.giorno, x.tipo, x.voce, x.natura, fornitore, x.nota, x.sottocategoria, x.date || null];
   const nuove = x.sottocategoria ? await sottocategoriaNuova(cli, tenant, sess, x.sottocategoria) : [];
   if (c.id == null) {
     const n = Number((await cli.query("SELECT count(*)::int AS n FROM costo_extra WHERE tenant_id=$1", [tenant])).rows[0].n);
     if (n >= MAX_COSTI) throw new DB.Rifiuto(400, "troppi costi registrati (al massimo " + MAX_COSTI + ")");
     const r = await cli.query(
-      `INSERT INTO costo_extra (tenant_id, descrizione, importo, frequenza, inizio, fine, giorno, tipo, voce, natura, fornitore, nota, sottocategoria, chi)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, [tenant].concat(campi, [sess.utente || "?"]));
+      `INSERT INTO costo_extra (tenant_id, descrizione, importo, frequenza, inizio, fine, giorno, tipo, voce, natura, fornitore, nota, sottocategoria, date_rate, chi)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [tenant].concat(campi, [sess.utente || "?"]));
     const id = Number(r.rows[0].id);
     await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "costo_extra", chiave: String(id), etichetta: x.descrizione,
       campi: { costo: { da: null, a: leggibile(Object.assign({}, x, { importo: x.importo })) } } });
@@ -83,7 +83,7 @@ async function costo(cli, tenant, sess, c) {
     `SELECT descrizione, importo, frequenza, to_char(inizio,'YYYY-MM-DD') AS inizio, to_char(fine,'YYYY-MM-DD') AS fine, sottocategoria FROM costo_extra WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [tenant, id])).rows[0];
   if (!prima) throw new DB.Rifiuto(404, "costo non trovato");
   await cli.query(
-    `UPDATE costo_extra SET descrizione=$3, importo=$4, frequenza=$5, inizio=$6, fine=$7, giorno=$8, tipo=$9, voce=$10, natura=$11, fornitore=$12, nota=$13, sottocategoria=$14, chi=$15, quando=now()
+    `UPDATE costo_extra SET descrizione=$3, importo=$4, frequenza=$5, inizio=$6, fine=$7, giorno=$8, tipo=$9, voce=$10, natura=$11, fornitore=$12, nota=$13, sottocategoria=$14, date_rate=$15, chi=$16, quando=now()
       WHERE tenant_id=$1 AND id=$2`, [tenant, id].concat(campi, [sess.utente || "?"]));
   const da = leggibile(prima), a = leggibile(x);
   const campiAud = { costo: { da, a } };

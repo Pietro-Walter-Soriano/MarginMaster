@@ -895,7 +895,7 @@ function ordineHtml(d, o, dettagli) {
       const sem = p.manca <= TOL ? "<span class='up'>✓ tutto</span>" : p.arrivata > TOL ? "<span class='wr'>⚠ " + itn(p.manca) + "</span>" : (o.consegne.length ? "<span class='dn'>▲ " + itn(p.manca) + "</span>" : "<span class='fl'>—</span>");
       const ordCell = modificabile
         ? p.righe.map(r => "<span class='or-oq'><input type='text' inputmode='decimal' class='or-qi' data-or-oq='" + r.id + "' value='" + escA(itn(r.quantita)) + "' aria-label='Quantità di " + escA(p.descrizione) + (p.righe.length > 1 ? " per " + escA(rep(r.reparto).nome) : "") + "'>"
-          + "<button type='button' class='or-x' data-or-a='ordine-riga-togli' data-id='" + r.id + "' title='Togli dall’ordine' aria-label='Togli " + escA(p.descrizione) + " dall’ordine'>✕</button></span>").join(" ") + " " + esc(p.unita || "")
+          + "<button type='button' class='or-x' data-or-a='ordine-riga-togli' data-id='" + r.id + "' title='Togli dall’ordine' aria-label='Togli " + escA(p.descrizione) + " dall’ordine'>✕</button></span>").join(" ") + " " + esc(p.unita || "") + (p.righe.length > 1 ? " <span class='fl'>= " + itn(p.ordinata) + " " + esc(p.unita || "") + " in tutto</span>" : "")
         : itn(p.ordinata) + " " + esc(p.unita || "");
       return "<tr><td><b>" + esc(p.descrizione) + "</b></td><td class='num'>" + ordCell + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td><td class='num'>" + sem + "</td><td>" + per + "</td></tr>";
     }).join("")

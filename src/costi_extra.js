@@ -20,8 +20,11 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const FREQUENZE = ["una_volta", "mensile", "trimestrale", "semestrale", "annuale"];
-  const NOME_FREQ = { una_volta: "una volta", mensile: "ogni mese", trimestrale: "ogni 3 mesi", semestrale: "ogni 6 mesi", annuale: "ogni anno" };
+  /* «date» (19/11, Walter: «permettere scelta anche da calendario per rateizzare inserendo la data di scadenza»): l'importo cade in OGNUNA delle date scelte a mano
+     (rate), tutte uguali. `inizio` e' la prima, `fine` l'ultima, `date` l'elenco. */
+  const FREQUENZE = ["una_volta", "mensile", "trimestrale", "semestrale", "annuale", "date"];
+  const NOME_FREQ = { una_volta: "una volta", mensile: "ogni mese", trimestrale: "ogni 3 mesi", semestrale: "ogni 6 mesi", annuale: "ogni anno", date: "a date scelte (rate)" };
+  const MAX_DATE = 60;
   const OGNI = { mensile: 1, trimestrale: 3, semestrale: 6, annuale: 12 };
   /* Le voci tipiche, per la tendina: il resto si scrive. `natura` decide dove va nel Conto economico (come D.fissi_class: Struttura, Servizi,
      Personale, Tassazione su lavoro, Ammortamenti). */
@@ -47,8 +50,9 @@
     if (!c || !ISO.test(c.inizio || "") || !ISO.test(da) || !ISO.test(a) || a < da) return [];
     const fine = c.fine && ISO.test(c.fine) ? c.fine : "9999-12-31";
     const lim = fine < a ? fine : a;
-    if (c.inizio > lim) return [];
+    if (c.inizio > lim && c.frequenza !== "date") return [];
     if (c.frequenza === "una_volta") return c.inizio >= da && c.inizio <= lim ? [c.inizio] : [];
+    if (c.frequenza === "date") return (Array.isArray(c.date) ? c.date : []).filter(d => ISO.test(d || "") && d >= da && d <= a && d >= c.inizio).sort();
     const passo = OGNI[c.frequenza];
     if (!passo) return [];
     const g0 = c.giorno >= 1 && c.giorno <= 31 ? c.giorno : +c.inizio.slice(8, 10);
@@ -118,10 +122,19 @@
     if (/[\u0000-\u001f\u007f]/.test(descr)) return e("descrizione: caratteri non ammessi");
     if (typeof x.importo !== "number" || !isFinite(x.importo) || x.importo <= 0 || x.importo > 10000000) return e("importo: un numero maggiore di zero (fino a 10.000.000 €)");
     const importo = Math.round(x.importo * 100) / 100;
-    if (FREQUENZE.indexOf(x.frequenza) < 0) return e("frequenza: una volta, mensile, trimestrale, semestrale o annuale");
-    if (!ISO.test(x.inizio || "") || isNaN(T(x.inizio)) || new Date(T(x.inizio)).toISOString().slice(0, 10) !== x.inizio || x.inizio < "2000-01-01" || x.inizio > "2100-12-31") return e("data di inizio: AAAA-MM-GG");
+    if (FREQUENZE.indexOf(x.frequenza) < 0) return e("frequenza: una volta, mensile, trimestrale, semestrale, annuale o a date scelte");
+    if (x.frequenza !== "date" && (!ISO.test(x.inizio || "") || isNaN(T(x.inizio)) || new Date(T(x.inizio)).toISOString().slice(0, 10) !== x.inizio || x.inizio < "2000-01-01" || x.inizio > "2100-12-31")) return e("data di inizio: AAAA-MM-GG");
+    /* le rate a date scelte: da 2 a 60 date valide e diverse; la prima e' l'inizio, l'ultima la fine */
+    let date = null;
+    if (x.frequenza === "date") {
+      const l = Array.isArray(x.date) ? x.date : [];
+      if (l.length < 1 || l.length > MAX_DATE) return e("rate: da 1 a " + MAX_DATE + " date");
+      for (const d of l) if (!ISO.test(d || "") || isNaN(T(d)) || new Date(T(d)).toISOString().slice(0, 10) !== d || d < "2000-01-01" || d > "2100-12-31") return e("rate: ogni data va scritta AAAA-MM-GG");
+      date = [...new Set(l)].sort();
+    } else if (x.date != null && !(Array.isArray(x.date) && !x.date.length)) return e("le date a scelta valgono solo per la frequenza «a date scelte»");
     let fine = null;
-    if (x.fine != null && x.fine !== "") {
+    if (date) { x = Object.assign({}, x, { inizio: date[0], fine: date[date.length - 1] }); }
+    if (x.fine != null && x.fine !== "" && !date) {
       if (x.frequenza === "una_volta") return e("un costo «una volta» non ha una data di fine");
       if (!ISO.test(x.fine) || new Date(T(x.fine)).toISOString().slice(0, 10) !== x.fine || x.fine > "2100-12-31") return e("data di fine: AAAA-MM-GG");
       if (x.fine < x.inizio) return e("la data di fine è prima di quella di inizio");
@@ -153,7 +166,8 @@
       nota = String(x.nota).trim();
       if (nota.length > 400 || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(nota)) return e("nota: al massimo 400 caratteri");
     }
-    return { costo: { descrizione: descr, importo, frequenza: x.frequenza, inizio: x.inizio, fine, giorno, tipo, sottocategoria: sotto, voce, natura, nota } };
+    if (date) fine = date[date.length - 1];
+    return { costo: { descrizione: descr, importo, frequenza: x.frequenza, inizio: x.inizio, fine, giorno, tipo, sottocategoria: sotto, voce, natura, nota, date } };
   }
 
   return { FREQUENZE, NOME_FREQ, TIPI, NATURE, CATEGORIA, scadenze, importoIn, annuoA, perVoce, tipoDi, voceDi, sottoDi, sottocategorie, tipoDaSotto, naturaDi, valida };

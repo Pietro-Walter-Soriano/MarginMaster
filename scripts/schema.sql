@@ -1198,6 +1198,15 @@ CREATE INDEX IF NOT EXISTS costo_extra_inizio_idx ON costo_extra (tenant_id, ini
 -- D-260 (Walter, 16/11): le spese fuori fattura stanno in «Servizi» (macro FORNITURE GENERALI) e hanno una SOTTOCATEGORIA scelta o creata da chi le scrive
 -- (Assicurazioni, POS, Carte di credito, ...). Il nome e' quello della sottocategoria di Servizi: le create nascono anche in `voce_creata` e compaiono in Setup e in Articoli.
 ALTER TABLE costo_extra ADD COLUMN IF NOT EXISTS sottocategoria text;
+-- D-273 (Walter, 19/11): «ogni quanto» anche da calendario, per rateizzare: la frequenza «date» e l'elenco delle date di scadenza (una per rata).
+ALTER TABLE costo_extra ADD COLUMN IF NOT EXISTS date_rate date[];
+DO $$ DECLARE v text; BEGIN
+  FOR v IN SELECT conname FROM pg_constraint WHERE conrelid = 'costo_extra'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%frequenza%' LOOP
+    EXECUTE 'ALTER TABLE costo_extra DROP CONSTRAINT ' || quote_ident(v);
+  END LOOP;
+  ALTER TABLE costo_extra ADD CONSTRAINT costo_extra_frequenza_chk CHECK (frequenza IN ('una_volta','mensile','trimestrale','semestrale','annuale','date'));
+EXCEPTION WHEN OTHERS THEN RAISE WARNING 'vincolo frequenza di costo_extra NON aggiornato (%): %', SQLSTATE, SQLERRM;
+END $$;
 -- I FILE ALLEGATI A UN COSTO (D-260): la polizza, la ricevuta, la fattura estera in PDF o una foto. Il file sta qui, come bytea (tetto 3 MB, lo fa rispettare l'API).
 -- Il costo che si elimina porta via i suoi file. NON ha il trigger del ripristino (come fornitore_documento): il registro dice chi ha caricato o tolto cosa.
 CREATE TABLE IF NOT EXISTS costo_extra_documento (

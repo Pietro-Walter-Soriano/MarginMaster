@@ -24,7 +24,7 @@ const AF = window.MEDUZA_AFFID;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, mostra: 40, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, ordP: { k: "cambi", dir: -1 }, prodMostra: 15, aumOrd: { k: "eur", dir: -1 }, aumCerca: "", aumMostra: 25, aumOpen: false, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, alb: new Set() },
+  ui: { forn: null, mostra: 40, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, ordP: { k: "cambi", dir: -1 }, prodMostra: 15, aumOrd: { k: "eur", dir: -1 }, aumCerca: "", aumMostra: 25, aumOpen: false, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, alb: new Set(), nuovo: null, costo: null },
 };
 
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
@@ -93,8 +93,37 @@ function cache() {
 }
 function elenco() {
   const c = cache();
-  if (!c.tutti) { c.tutti = elencoCalcola(); for (const f of c.tutti) { f._p = piega(f.nome); f._pr = piega([...f.prod].join(" ")); f._ct = piega([...f.cat].join(" ")); f.prod = f.cat = null; } }
+  if (!c.tutti) {
+    c.tutti = elencoCalcola();
+    /* I FORNITORI FUORI FATTURA (19/11): chi ha una scheda propria o dei costi scritti a mano ma nessuna fattura nel periodo sta nell'elenco lo stesso (assicurazione, fitto, banca…) */
+    const ci = new Set(c.tutti.map(f => f.k));
+    const aggiungi = (nome, extra) => { const k = chiaveForn(nome); if (!k || ci.has(k)) return; ci.add(k); c.tutti.push(Object.assign({ k, nomi: new Map([[nome, 1]]), nome, tot: 0, n: 0, prod: new Set(), cat: new Set(), fuori: true }, extra || {})); };
+    for (const x of costiLista()) if (x.fornitore) aggiungi(x.fornitore);
+    if (S.srv.dati) for (const sc of S.srv.dati.schede.values()) aggiungi(sc.fornitore);
+    for (const f of c.tutti) { f._p = piega(f.nome); f._pr = piega([...f.prod].join(" ")); f._ct = piega([...f.cat].join(" ")); f.prod = f.cat = null; }
+  }
   return c.tutti;
+}
+/* ---- I COSTI FUORI FATTURA DENTRO IL FORNITORE (19/11, Walter: «la sezione Altri costi si puo' eliminare e spostare tutto in fornitore»).
+   Un costo e' legato al fornitore dal nome (stessa chiave normalizzata). Le regole sono in src/costi_extra.js (window.MEDUZA_COSTI), le stesse del server. */
+const CE = window.MEDUZA_COSTI;
+const costiLista = () => (Array.isArray(window.COSTI_EXTRA_DB) ? window.COSTI_EXTRA_DB : []);
+const costiDi = k => costiLista().filter(c => c.fornitore && chiaveForn(c.fornitore) === k);
+const costiOk = () => window.COSTI_EXTRA_OK !== false;
+const puoCosti = () => !!M.puo("costi_extra") && costiOk();
+const API_C = "/api/costi_extra";
+function apiC(corpo) {
+  return fetch(API_C, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(corpo) }).then(r => {
+    if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+    return r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status); return j; });
+  });
+}
+/* dopo ogni scrittura la memoria segue cio' che il server ha scritto davvero e tutta l'app ricalcola (Conto economico, KPI, Budget, Articoli) */
+function applicaC(j) {
+  window.COSTI_EXTRA_DB = j.costi || [];
+  if (j.create_nuove && j.create_nuove.length && M.creaScritte) M.creaScritte(j.create_nuove.map(n => ({ azione: "crea", livello: "sottocategoria", padre: CE.CATEGORIA, voce: n, macro: null })));
+  if (M.rileggiScelte) M.rileggiScelte({ cestino: M.cestinoChiavi ? M.cestinoChiavi() : [] });
+  _cache = null;
 }
 function elencoCalcola() {
   const per = new Map();
@@ -438,13 +467,15 @@ function corpo() {
   const tutti = elenco();
   const f = S.ui.forn && tutti.find(x => x.k === S.ui.forn);
   return msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
-    + aumentiSezioneHtml() + elencoHtml() + (f ? schedaHtml(f) : "");
+    + aumentiSezioneHtml() + elencoHtml() + (f ? schedaHtml(f) : "") + nuovoHtml();
 }
 const FILTRO_SCHEDA = [["", "Tutti"], ["si", "Scheda compilata"], ["no", "Scheda da compilare"]];
 const optS = (lista, v) => lista.map(([k, t]) => "<option value='" + k + "'" + (k === v ? " selected" : "") + ">" + esc(t) + "</option>").join("");
 function elencoHtml() {
   const U = S.ui;
-  return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'></div>"
+  const puoNuovo = !!M.puo("accessi") && S.srv.dati.schema_ok;
+  return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'>"
+    + (puoNuovo ? "<button type='button' class='btn' data-fo='nuovo-fc' title='Crea un fornitore (anche senza fatture) e, se vuoi, il suo costo'>+ Fornitore / costo</button>" : "") + "</div>"
     + "<div class='ft-griglia'>"
     + "<label class='fo-c'><span class='fl'>Scheda</span><select id='fo-f-sch'>" + optS(FILTRO_SCHEDA, U.fScheda) + "</select></label>"
     + "<label class='fo-c'><span class='fl'>Spesa minima nel periodo (€)</span><input type='text' id='fo-f-min' inputmode='decimal' placeholder='es. 1000' autocomplete='off' value='" + escA(U.fMin) + "'></label>"
@@ -499,7 +530,7 @@ function elencoRisultati() {
     + "</div>";
 }
 function schedaHtml(f) {
-  const sez = [["gruppi", "Acquisti per gruppo"], ["variazioni", "Variazione prezzi"], ["anagrafica", "Anagrafica"], ["omaggi", "Omaggi"]];
+  const sez = [["gruppi", "Acquisti per gruppo"], ["variazioni", "Variazione prezzi"], ["anagrafica", "Anagrafica"], ["omaggi", "Omaggi"]].concat(costiOk() && (costiDi(f.k).length || f.fuori) ? [["costi", "Costi fuori fattura"]] : []);
   /* Una finestra sopra l'elenco, come la scheda prodotto (overlay `sa-ov` + pannello `sa-pan`): gli obiettivi con il raggiungimento stanno subito in cima */
   const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
   const ob = S.srv.dati.obiettivi.filter(o => o.chiave === f.k);
@@ -509,7 +540,7 @@ function schedaHtml(f) {
     + "<button type='button' class='btn pv-mini' data-fo='chiudi'>✕ Chiudi</button></div>"
     + obTop
     + "<div class='pv-chips' style='margin-bottom:12px'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
-    + ({ gruppi: gruppiHtml, variazioni: variazioniHtml, anagrafica: anagraficaHtml, omaggi: omaggiHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
+    + ({ gruppi: gruppiHtml, variazioni: variazioniHtml, anagrafica: anagraficaHtml, omaggi: omaggiHtml, costi: costiHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
 }
 
 /* ---- acquisti per gruppo: un albero che si apre un livello alla volta (categoria > sottocategoria > gruppo > prodotti) */
@@ -686,6 +717,152 @@ function formObiettivo(F, gruppi) {
     + "<div style='margin-top:10px;display:flex;gap:8px'><button type='button' class='btn' data-fo='salva-ob'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button><button type='button' class='btn pv-mini' data-fo='annulla-ob'>Annulla</button></div></div>";
 }
 
+/* ---- la sezione «Costi fuori fattura» di un fornitore: elenco dei suoi costi, con la matita per cambiarli */
+function costiHtml(f) {
+  const l = costiDi(f.k), w = M.range(0), scrive = puoCosti();
+  const tot = l.reduce((t, c) => t + CE.importoIn(c, w.from, w.to), 0);
+  return "<div class='sd'>I costi che questo fornitore non manda come fattura elettronica (fitto, polizza, canone, rate…). Quello che cade nel periodo scelto in alto entra nel <b>Conto economico</b> "
+    + "(nei «Costi fissi e struttura»), nell'EBITDA e nel Budget, e in <b>Articoli</b> sotto Servizi. Una bolletta che arriva già come fattura <b>non va ripetuta</b> qui.</div>"
+    + (l.length ? "<div class='sd' style='margin:6px 0'>Nel periodo: <b>" + eur2(tot) + "</b></div>"
+      + "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Costo'>Costo</th><th data-lab='Importo'>Importo</th><th data-lab='Quando'>Quando</th><th data-lab='Nel periodo'>Nel periodo</th><th></th></tr></thead><tbody>"
+      + l.map(c => {
+        const imp = CE.importoIn(c, w.from, w.to), ns = CE.scadenze(c, w.from, w.to).length;
+        const quando = c.frequenza === "date" ? (c.date || []).map(d => esc(M.dIT(d))).join(", ") : esc(CE.NOME_FREQ[c.frequenza]) + (c.frequenza !== "una_volta" ? " dal " + esc(M.dIT(c.inizio)) : " · " + esc(M.dIT(c.inizio))) + (c.fine && c.frequenza !== "una_volta" ? " al " + esc(M.dIT(c.fine)) : "");
+        return "<tr><td data-lab='Costo'><b>" + esc(c.descrizione) + "</b><div class='p sm'>" + esc(CE.sottoDi(c)) + (c.nota ? " · " + esc(c.nota) : "") + "</div></td>"
+          + "<td data-lab='Importo'><b>" + eur2(c.importo) + "</b></td><td data-lab='Quando'>" + quando + "</td>"
+          + "<td data-lab='Nel periodo'>" + (imp > 0 ? "<b>" + eur2(imp) + "</b>" + (ns > 1 ? " <span class='p sm'>(" + ns + " volte)</span>" : "") : "<span class='fl'>—</span>") + "</td>"
+          + "<td>" + (scrive ? "<button type='button' class='btn pv-mini' data-fo-cmod='" + c.id + "' title='Modifica' aria-label='Modifica'>✏️</button>" : "") + "</td></tr>";
+      }).join("") + "</tbody></table></div>" : "<div class='fl' style='margin:8px 0'>Nessun costo registrato per questo fornitore.</div>")
+    + (scrive ? "<div style='margin-top:10px'><button type='button' class='btn' data-fo-cnuovo='" + escA(f.nome) + "'>+ Nuovo costo</button></div>" : "");
+}
+
+/* ---- LA FINESTRA UNICA «+ Fornitore / costo» (19/11): anagrafica e dati economici nello stesso modulo. Si apre per un fornitore nuovo, o per un costo di un fornitore che c'e' gia'. */
+const NUOVA = "__nuova__";
+function sottoOpz(F) {
+  const ora = F.sotto && F.sotto !== NUOVA ? F.sotto : "";
+  const nomi = CE.sottocategorie(costiLista().concat(ora ? [{ sottocategoria: ora }] : []));
+  return nomi.map(n => "<option value='" + escA(n) + "'" + (piega(ora) === piega(n) ? " selected" : "") + ">" + esc(n) + "</option>").join("")
+    + "<option value='" + NUOVA + "'" + (F.sotto === NUOVA ? " selected" : "") + ">+ Crea una sottocategoria nuova…</option>";
+}
+/* le voci del Conto economico fra cui scegliere: le nature di base e quelle gia' usate dai costi (19/11: «altre voci in dove va nel centro economico») */
+function vociCE() {
+  const m = new Map();
+  for (const n of CE.NATURE) m.set(piega(n), n);
+  for (const c of costiLista()) { const v = c.voce && String(c.voce).trim(); if (v && !m.has(piega(v))) m.set(piega(v), v); }
+  return [...m.values()];
+}
+const numDaF = t => { const v = String(t == null ? "" : t).trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return v !== "" && isFinite(v) ? Number(v) : NaN; };
+const cmp = (id, lab, v, extra) => "<label class='fo-c'><span class='fl'>" + esc(lab) + "</span><input type='text' id='nf-" + id + "' value='" + escA(v == null ? "" : v) + "' autocomplete='off'" + (extra || "") + "></label>";
+function nuovoHtml() {
+  const F = S.ui.nuovo;
+  if (!F) return "";
+  const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const solo = !!F.soloCosto;
+  const dateList = F.date || [];
+  const freq = F.frequenza || "mensile";
+  const voci = vociCE();
+  return "<div class='sa-ov' id='nf-ov'><div class='sa-pan' id='nf-pan' role='dialog' aria-modal='true' style='animation:none'>"
+    + "<div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start'><div><div class='lab'>" + (F.idCosto ? "Modifica il costo" : solo ? "Nuovo costo" : "Nuovo fornitore / costo") + "</div>"
+    + "<h3 style='margin:2px 0 8px'>" + (solo ? esc(F.nome) : "Fornitore e costo insieme") + "</h3></div><button type='button' class='btn pv-mini' data-fo='nf-chiudi'>✕ Chiudi</button></div>"
+    + (solo ? "" : "<h4 style='margin:10px 0 6px'>🏢 Anagrafica</h4><div class='ft-griglia'>"
+      + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nome del fornitore</span><input type='text' id='nf-nome' list='nf-forn-l' maxlength='300' value='" + escA(F.nome || "") + "' autocomplete='off' placeholder='nuovo, o scegli uno che c’è già'>"
+      + "<datalist id='nf-forn-l'>" + elenco().map(f => "<option value='" + escA(f.nome) + "'>").join("") + "</datalist></label>"
+      + CAMPI.map(([k, l]) => cmp(k, l, F[k])).join("") + BANCA.map(([k, l]) => cmp(k, l, F[k])).join("")
+      + "<label class='fo-c'><span class='fl'>Paga a (giorni)</span><input type='text' id='nf-pag_giorni' inputmode='numeric' maxlength='3' value='" + escA(F.pag_giorni == null ? "" : F.pag_giorni) + "' autocomplete='off'></label></div>")
+    + "<h4 style='margin:16px 0 6px'>💶 Costo " + (solo ? "" : "<span class='p sm'>(facoltativo: lascia vuoto l’importo per creare solo il fornitore)</span>") + "</h4>"
+    + "<div class='ft-griglia'>"
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Che tipo di spesa è? <span class='p sm'>(finisce in Servizi, e la ritrovi in Articoli)</span></span><select id='nf-sotto'>" + sottoOpz(F) + "</select></label>"
+    + (F.sotto === NUOVA ? "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nome del nuovo tipo (es. «Leasing», «Abbonamenti»)</span><input type='text' id='nf-sotto-nuova' value='" + escA(F.sottoNuova || "") + "' maxlength='80' autocomplete='off'></label>" : "")
+    + cmp("descrizione", "Descrizione (es. «Polizza incendio»)", F.descrizione, " maxlength='200'")
+    + cmp("importo", "Importo (€)" + (freq === "date" ? " di ogni rata" : ""), F.importo, " inputmode='decimal' placeholder='es. 1200,00'")
+    + "<label class='fo-c'><span class='fl'>Ogni quanto</span><select id='nf-freq'>" + CE.FREQUENZE.map(f => "<option value='" + f + "'" + (freq === f ? " selected" : "") + ">" + esc(CE.NOME_FREQ[f]) + "</option>").join("") + "</select></label>"
+    + (freq === "date" ? "" : "<label class='fo-c'><span class='fl'>" + (freq === "una_volta" ? "Data" : "A partire dal") + "</span><input type='date' id='nf-inizio' value='" + escA(F.inizio || oggi) + "'></label>")
+    + (freq === "date" ? "<div style='grid-column:1/-1'><div class='fl'>Date di scadenza delle rate <span class='p sm'>(scegli dal calendario e premi «Aggiungi»)</span></div>"
+      + "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0'><input type='date' id='nf-nuovadata' value=''><button type='button' class='btn pv-mini' data-fo='nf-adddata'>+ Aggiungi la data</button></div>"
+      + (dateList.length ? "<div class='pv-chips'>" + dateList.slice().sort().map(d => "<span class='pill m'>" + esc(M.dIT(d)) + " <button type='button' class='or-x' data-fo-nf-deldata='" + escA(d) + "' title='Togli questa data' aria-label='Togli la data'>✕</button></span>").join(" ") + "</div>"
+        + "<div class='p sm' style='margin-top:4px'>" + dateList.length + (dateList.length === 1 ? " rata" : " rate") + (numDaF(F.importo) > 0 ? " da " + eur2(numDaF(F.importo)) + " = " + eur2(numDaF(F.importo) * dateList.length) + " in tutto" : "") + "</div>" : "<div class='fl'>Nessuna data ancora.</div>") + "</div>" : "")
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nota (facoltativa)</span><input type='text' id='nf-nota' value='" + escA(F.nota || "") + "' maxlength='400' autocomplete='off'></label>"
+    + "<details class='co-altre' style='grid-column:1/-1'" + (F.fine || F.giorno || F.voce || F.natura ? " open" : "") + "><summary>Altre opzioni <span class='p sm'>fine, giorno del mese, conto economico</span></summary><div class='ft-griglia' style='margin-top:8px'>"
+    + (freq === "una_volta" || freq === "date" ? "" : "<label class='fo-c'><span class='fl'>Finisce il (vuoto = non finisce)</span><input type='date' id='nf-fine' value='" + escA(F.fine || "") + "'></label>"
+      + cmp("giorno", "Giorno del mese (vuoto = come la data)", F.giorno, " inputmode='numeric' maxlength='2' placeholder='es. 5'"))
+    + "<label class='fo-c'><span class='fl'>Dove va nel Conto economico</span><select id='nf-natura'><option value=''>Come la voce (" + esc(CE.tipoDi({ tipo: CE.tipoDaSotto(F.sotto && F.sotto !== NUOVA ? F.sotto : (F.sottoNuova || "")) }).natura) + ")</option>"
+    + voci.map(n => "<option value='" + escA(n) + "'" + (F.natura === n ? " selected" : "") + ">" + esc(n) + "</option>").join("") + "<option value='" + NUOVA + "'" + (F.natura === NUOVA ? " selected" : "") + ">+ Nuova voce…</option></select></label>"
+    + (F.natura === NUOVA ? cmp("natura-nuova", "Nome della nuova voce", F.naturaNuova, " maxlength='80'") : "")
+    + cmp("voce", "Nome della riga nel Conto economico", F.voce, " maxlength='80' placeholder='vuoto = come il tipo di spesa'")
+    + "</div></details></div>"
+    + fileCostoHtml(F)
+    + "<div class='co-avviso' style='margin-top:10px'>⚠ Se arriva anche come fattura elettronica (una bolletta) <b>non scriverlo qui</b>: sarebbe contato due volte.</div>"
+    + "<div style='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap'><button type='button' class='btn' data-fo='nf-salva'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
+    + "<button type='button' class='btn pv-mini' data-fo='nf-chiudi'>Annulla</button>"
+    + (F.idCosto ? "<button type='button' class='btn pv-mini fc-rosso' data-fo='nf-elimina'>Elimina questo costo</button>" : "") + "</div>"
+    + "<div class='p sm' id='nf-esito' role='status'>" + esc(F.errore || "") + "</div></div></div>";
+}
+/* i file di un costo (polizza, ricevuta, fattura estera): si aggiungono dopo aver salvato il costo */
+const kbC = n => (n >= 1048576 ? numIT(n / 1048576, 1) + " MB" : numIT(Math.max(1, Math.round(n / 1024)), 0) + " KB");
+function fileCostoHtml(F) {
+  if (!F.idCosto) return "<div class='p sm' style='margin-top:10px'>I file (polizza, ricevuta, fattura estera) si aggiungono dopo aver salvato il costo.</div>";
+  const c = costiLista().find(x => x.id === F.idCosto), docs = (c && c.documenti) || [];
+  return "<div style='margin-top:10px'><div class='fl'>File del costo</div>"
+    + (docs.length ? docs.map(d => "<div class='co-doc'><a href='" + escA(API_C + "?documento=" + d.id) + "' target='_blank' rel='noopener noreferrer'><b>📎 " + esc(d.nome) + "</b></a> <span class='p sm'>" + kbC(d.dimensione) + "</span>"
+      + " <button type='button' class='btn pv-mini' data-fo-nf-docdel='" + d.id + "'>Togli</button></div>").join("") : "<div class='fl'>Nessun file.</div>")
+    + "<div style='margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'><input type='file' id='nf-file' accept='application/pdf,image/png,image/jpeg'>"
+    + "<button type='button' class='btn pv-mini' data-fo='nf-doc'" + (S.ui.occupato ? " disabled" : "") + ">Carica il file</button></div><div class='p sm'>PDF, PNG o JPG, fino a 3 MB.</div></div>";
+}
+/* legge i campi del modulo e li rimette nello stato (cosi' un ridisegno non perde cio' che e' stato scritto) */
+function leggiNuovo() {
+  const F = S.ui.nuovo, v = id => { const e = el("nf-" + id); return e ? e.value : undefined; };
+  const campi = ["nome", "descrizione", "importo", "nota", "giorno", "fine", "inizio", "voce", "sotto-nuova", "natura-nuova", "pag_giorni"].concat(CAMPI.map(c => c[0]), BANCA.map(c => c[0]));
+  for (const k of campi) { const x = v(k); if (x !== undefined) F[k === "sotto-nuova" ? "sottoNuova" : k === "natura-nuova" ? "naturaNuova" : k] = x; }
+  const sf = v("sotto"), fr = v("freq"), na = v("natura");
+  if (sf !== undefined) F.sotto = sf; if (fr !== undefined) F.frequenza = fr; if (na !== undefined) F.natura = na;
+  return F;
+}
+function salvaNuovo() {
+  const F = leggiNuovo(), solo = !!F.soloCosto;
+  const ko = m => { F.errore = "⚠ " + m; dipingi(); };
+  const nome = String(F.nome || "").trim().replace(/\s+/g, " ");
+  if (!nome) return ko("scrivi il nome del fornitore");
+  if (!chiaveForn(nome)) return ko("il nome deve avere lettere o cifre");
+  const haImporto = String(F.importo || "").trim() !== "";
+  if (solo && !haImporto) return ko("scrivi l’importo");
+  /* le voci di Conto economico nuove: il nome scritto diventa la voce della riga */
+  let natura = F.natura, voce = String(F.voce || "").trim();
+  if (natura === NUOVA) { const nn = String(F.naturaNuova || "").trim(); if (!nn) return ko("scrivi il nome della nuova voce"); voce = voce || nn; natura = ""; }
+  let corpoC = null;
+  if (haImporto) {
+    const imp = numDaF(F.importo);
+    const nomeSotto = F.sotto === NUOVA ? String(F.sottoNuova || "").trim() : F.sotto;
+    if (F.sotto === NUOVA && !nomeSotto) return ko("scrivi il nome della nuova sottocategoria");
+    const g = String(F.giorno == null ? "" : F.giorno).trim(), fr = F.frequenza || "mensile";
+    const x = { descrizione: F.descrizione, importo: isNaN(imp) ? NaN : imp, frequenza: fr, inizio: fr === "date" ? undefined : F.inizio, fine: fr === "una_volta" || fr === "date" ? "" : (F.fine || ""),
+      giorno: fr === "una_volta" || fr === "date" || g === "" ? null : Number(g), sottocategoria: nomeSotto, voce, natura: natura || "", nota: F.nota, date: fr === "date" ? (F.date || []) : undefined };
+    const v = CE.valida(x);
+    if (v.errore) return ko(v.errore);
+    corpoC = Object.assign({ azione: "costo", id: F.idCosto || undefined, fornitore: nome }, v.costo);
+  }
+  const giorni = String(F.pag_giorni == null ? "" : F.pag_giorni).trim();
+  if (giorni !== "" && (!/^\d+$/.test(giorni) || Number(giorni) > 365)) return ko("i giorni di pagamento sono un numero da 0 a 365");
+  S.ui.occupato = true; F.errore = "salvo…"; dipingi();
+  /* prima l'anagrafica (solo se non e' «solo costo»), poi il costo: se il costo e' sbagliato il fornitore resta comunque creato */
+  const prima = solo || !S.srv.dati.schema_ok ? Promise.resolve() : (() => {
+    const c = { azione: "scheda", fornitore: nome };
+    const esist = S.srv.dati.schede.get(chiaveForn(nome)) || {};
+    for (const [k] of CAMPI.concat(BANCA)) { const nuovo = String(F[k] == null ? "" : F[k]).trim(); c[k] = nuovo !== "" ? nuovo : (esist[k] == null ? "" : esist[k]); }
+    c.note = esist.note || "";
+    if (giorni !== "") { c.pag_giorni = Number(giorni); c.pag_fine_mese = true; c.pag_sempre = !!esist.pag_sempre; c.pag_nota = esist.pag_nota || ""; }
+    else if (esist.pag_giorni != null) { c.pag_giorni = esist.pag_giorni; c.pag_fine_mese = true; c.pag_sempre = !!esist.pag_sempre; c.pag_nota = esist.pag_nota || ""; }
+    return posta(c);
+  })();
+  return prima.then(() => corpoC ? apiC(corpoC).then(j => { applicaC(j); return j; }) : null)
+    .then(j => {
+      S.ui.nuovo = null;
+      S.ui.forn = chiaveForn(nome); S.ui.sez = corpoC ? "costi" : "anagrafica"; S.ui.anima = true;
+      S.ui.msg = { ok: true, testo: (solo ? "" : "Fornitore «" + nome + "» salvato. ") + (corpoC ? "Costo salvato." : "") + (j && j.create_nuove && j.create_nuove.length ? " Nuova sottocategoria in Servizi: «" + j.create_nuove.join("», «") + "»." : "") };
+    })
+    .catch(e => { F.errore = "⚠ non salvato: " + ((e && e.message) || e); })
+    .then(() => { S.ui.occupato = false; _cache = null; dipingi(); });
+}
+
 /* ------------------------------------------------------------------ azioni */
 const val = id => { const e = el("fo-" + id); return e ? e.value : ""; };
 const nomeSel = () => { const f = elenco().find(x => x.k === S.ui.forn); return f ? f.nome : null; };
@@ -727,6 +904,13 @@ function aggancia(root) {
   root.addEventListener("change", e => {
     const id = e.target && e.target.id;
     if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
+    /* cambiando frequenza, tipo di spesa o voce il modulo si ridisegna tenendo cio' che e' stato scritto */
+    if (S.ui.nuovo && (id === "nf-freq" || id === "nf-sotto" || id === "nf-natura")) { leggiNuovo(); S.ui.nuovo.errore = ""; dipingi(); return; }
+    /* scegliendo un fornitore che c'e' gia', i suoi dati si riportano nel modulo */
+    if (S.ui.nuovo && id === "nf-nome" && !S.ui.nuovo.soloCosto) {
+      const k = chiaveForn(e.target.value), sc = S.srv.dati.schede.get(k);
+      if (sc) { const F = leggiNuovo(); for (const [c] of CAMPI.concat(BANCA)) if (!String(F[c] || "").trim() && sc[c]) F[c] = sc[c]; if (F.pag_giorni == null || F.pag_giorni === "") F.pag_giorni = sc.pag_giorni; dipingi(); }
+    }
 
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && S.ui.forn && el("fo-ov") && !(e.target && e.target.closest && e.target.closest("input,textarea,select"))) { S.ui.forn = null; S.ui.msg = null; dipingi(); } });
@@ -743,6 +927,20 @@ function aggancia(root) {
       S.ui.aumMostra = 25; return void rifaAum();
     }
     if (b.dataset.fo === "aum-altri") { S.ui.aumMostra += 25; return void rifaAum(); }
+    if (b.dataset.foCnuovo) { S.ui.nuovo = { soloCosto: true, nome: b.dataset.foCnuovo, sotto: "Altro", frequenza: "mensile", errore: "" }; dipingi(); return; }
+    if (b.dataset.foCmod) {
+      const c = costiLista().find(x => x.id === Number(b.dataset.foCmod)); if (!c) return;
+      S.ui.nuovo = { soloCosto: true, idCosto: c.id, nome: c.fornitore, sotto: CE.sottoDi(c), descrizione: c.descrizione, importo: String(c.importo).replace(".", ","), frequenza: c.frequenza,
+        inizio: c.inizio, fine: c.fine || "", giorno: c.giorno == null ? "" : String(c.giorno), nota: c.nota || "", voce: c.voce || "", natura: c.natura || "", date: (c.date || []).slice(), errore: "" };
+      dipingi(); return;
+    }
+    if (b.dataset.foNfDocdel) {
+      const F = S.ui.nuovo; if (!F || S.ui.occupato || !confirm("Togliere questo file?")) return;
+      leggiNuovo(); S.ui.occupato = true;
+      return void apiC({ azione: "documento-elimina", id: Number(b.dataset.foNfDocdel) }).then(j => { applicaC(j); F.errore = "File tolto."; })
+        .catch(e => { F.errore = "⚠ non tolto: " + e.message; }).then(() => { S.ui.occupato = false; dipingi(); });
+    }
+    if (b.dataset.foNfDeldata) { leggiNuovo(); S.ui.nuovo.date = (S.ui.nuovo.date || []).filter(d => d !== b.dataset.foNfDeldata); dipingi(); return; }
     if (b.dataset.foApri) { S.ui.forn = b.dataset.foApri; S.ui.sez = "gruppi"; S.ui.msg = null; S.ui.formObb = null; S.ui.anima = true; dipingi(); return; }
     if (b.dataset.foSez) { S.ui.sez = b.dataset.foSez; S.ui.msg = null; dipingi(); return; }
     if (b.dataset.foForma) { S.ui.forma = b.dataset.foForma; S.ui.anima = true; dipingi(); return; }
@@ -755,6 +953,31 @@ function aggancia(root) {
     if (az === "info-rinc") { S.ui.infoRincari = !S.ui.infoRincari; return void rifaEl(); }
     if (az === "altri") { S.ui.mostra += 40; return void rifaEl(); }
     if (az === "chiudi") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
+    if (az === "nuovo-fc") { S.ui.nuovo = { nome: "", sotto: "Altro", frequenza: "mensile", errore: "" }; S.ui.msg = null; return void dipingi(); }
+    if (az === "nf-chiudi") { S.ui.nuovo = null; return void dipingi(); }
+    if (az === "nf-adddata") {
+      const F = leggiNuovo(), i = el("nf-nuovadata"), d = i && i.value;
+      if (!d) { F.errore = "⚠ scegli una data dal calendario"; return void dipingi(); }
+      if ((F.date || []).indexOf(d) >= 0) { F.errore = "⚠ questa data c’è già"; return void dipingi(); }
+      F.date = (F.date || []).concat([d]).sort(); F.errore = ""; return void dipingi();
+    }
+    if (az === "nf-doc") {
+      const F = S.ui.nuovo, fi = el("nf-file"), file = fi && fi.files && fi.files[0];
+      if (!F || !F.idCosto || S.ui.occupato) return;
+      if (!file) { F.errore = "⚠ scegli un file"; return void dipingi(); }
+      if (file.size > 3 * 1024 * 1024) { F.errore = "⚠ il file supera i 3 MB"; return void dipingi(); }
+      leggiNuovo(); S.ui.occupato = true; F.errore = "carico il file…"; dipingi();
+      const leggi = new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ko(new Error("file non leggibile")); r.readAsDataURL(file); });
+      return void leggi.then(b64 => apiC({ azione: "documento", costo: F.idCosto, nome: file.name, mime: file.type, base64: b64 })).then(j => { applicaC(j); F.errore = "File caricato."; })
+        .catch(e => { F.errore = "⚠ non caricato: " + e.message; }).then(() => { S.ui.occupato = false; dipingi(); });
+    }
+    if (az === "nf-salva") { if (S.ui.occupato) return; return void salvaNuovo(); }
+    if (az === "nf-elimina") {
+      const F = S.ui.nuovo; if (!F || !F.idCosto || S.ui.occupato || !confirm("Eliminare questo costo? Sparisce dal Conto economico.")) return;
+      S.ui.occupato = true;
+      return void apiC({ azione: "costo-elimina", id: F.idCosto }).then(j => { applicaC(j); S.ui.nuovo = null; S.ui.msg = { ok: true, testo: "Costo eliminato." }; })
+        .catch(e => { F.errore = "⚠ non eliminato: " + e.message; }).then(() => { S.ui.occupato = false; dipingi(); });
+    }
     if (S.ui.occupato || !nome) return;
     if (az === "nuovo-ob") { S.ui.formObb = { grandezza: "quantita" }; return void dipingi(); }
     if (az === "annulla-ob") { S.ui.formObb = null; return void dipingi(); }

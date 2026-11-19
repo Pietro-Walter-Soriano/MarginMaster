@@ -218,8 +218,6 @@ const TABS = [
   ["ordini", "Ordini", "s-ordini"],
   /* Fornitori (D-193): la scheda del fornitore, con dati bancari e contratti: solo il livello 1 (permesso «accessi»). */
   ["fornitori", "Fornitori", "s-fornitori"],
-  /* Costi fuori fattura (D-242): fitto, assicurazioni, commissioni POS, imposte, rimborsi km: i costi che il cassetto fiscale non vede. Si vede con i contabili, si scrive con «costi_extra». */
-  ["costiextra", "Altri costi di gestione", "s-costiextra"],
   /* Note articoli (D-246): gli articoli segnalati con 🚩 dalla scheda, con i commenti. Si legge con i contabili, si scrive con «promemoria». */
   ["noteart", "Note articoli", "s-noteart"],
   ["alert", "Monitoraggio statistico", "s-alert"],
@@ -252,7 +250,7 @@ const TABS = [
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
   ["Panoramica", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
-  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "costiextra", "noteart", "alert", "preventivi"]],
+  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "noteart", "alert", "preventivi"]],
   ["Cucina e magazzino", ["servizio", "magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
@@ -272,7 +270,6 @@ const DOMANDA = {
   reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
   fornitori: "Anagrafica, dati bancari, contratti e obiettivi di ogni fornitore, e quanto compri da lui per gruppo.",
   servizio: "I menu delle feste: cosa ha scelto il cliente, quante persone, la lista della spesa e, per il livello 1, quanto vale la festa.",
-  costiextra: "Fitto, assicurazioni, commissioni POS, imposte, rimborsi: i costi che non arrivano come fattura elettronica e che finiscono nel Conto economico.",
   noteart: "Gli articoli segnalati con 🚩 e i commenti su ciascuno: cerca per articolo, archivia quelli risolti.",
   ordini: "La lista della spesa di ogni centro, l'ordine ai fornitori e la merce arrivata.",
   alert: "Quali prezzi sono cambiati, di quanto, e quanto ti costa.",

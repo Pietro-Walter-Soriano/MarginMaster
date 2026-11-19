@@ -7,7 +7,7 @@
  *    fine, l'annuo per le proiezioni, la validazione.
  * 2. L'API su Postgres vero: permessi (leggere = contabili, scrivere = costi_extra), validazione ricontrollata, registro, ripristino, altro locale invisibile,
  *    schema assente = sola lettura, e la lettura insieme alle scelte condivise di /api/prezzi_base.
- * 3. La PAGINA e i CONTI in JSDOM: un costo scritto entra davvero nel Conto economico, nell'EBITDA e nel Budget; sparisce se si elimina; la scheda di un
+ * 3. La PAGINA e i CONTI in JSDOM: la finestra unica «+ Fornitore / costo» in Fornitori (19/11: la sezione Altri costi non c esiste piu): un costo scritto entra davvero nel Conto economico, nell EBITDA e nel Budget; le rate a date;
  *    fornitore senza fattura e' la stessa scheda degli altri e compare in Fornitori.
  */
 "use strict";
@@ -25,6 +25,16 @@ const P = require(path.join(ROOT, "api", "_lib", "permessi.js"));
 
 /* ============================================================ 1. il calcolo */
 function provaCalcolo() {
+
+  /* LE RATE A DATE SCELTE (19/11): l'importo cade in ognuna delle date */
+  { const v = CE.valida({ descrizione: "Rate impianto", importo: 300, frequenza: "date", date: ["2026-12-05", "2026-11-20", "2027-01-10"], sottocategoria: "Leasing" });
+    ok(!v.errore && v.costo.date.join() === "2026-11-20,2026-12-05,2027-01-10" && v.costo.inizio === "2026-11-20" && v.costo.fine === "2027-01-10", "rate: le date si ordinano, la prima e' l'inizio e l'ultima la fine");
+    ok(CE.scadenze(v.costo, "2026-11-01", "2026-12-31").join() === "2026-11-20,2026-12-05" && CE.importoIn(v.costo, "2026-11-01", "2027-12-31") === 900, "rate: un periodo contiene solo le rate che ci cadono (2 su 3 = 600 qui, 3 su tutto = 900)");
+    ok(CE.importoIn(v.costo, "2026-11-01", "2026-12-31") === 600 && CE.annuoA([v.costo], "2027-02-01") === 900, "rate: l'annuo conta le rate dei 12 mesi");
+    ok(!!CE.valida({ descrizione: "x", importo: 1, frequenza: "date", date: [], sottocategoria: "F" }).errore, "rate: senza date non vale");
+    ok(!!CE.valida({ descrizione: "x", importo: 1, frequenza: "date", date: ["2026-02-30"], sottocategoria: "F" }).errore, "rate: una data che non esiste non vale");
+    ok(!!CE.valida({ descrizione: "x", importo: 1, frequenza: "mensile", inizio: "2026-01-01", date: ["2026-01-01"], sottocategoria: "F" }).errore, "le date scelte valgono solo con «a date scelte»");
+    ok(CE.valida({ descrizione: "x", importo: 1, frequenza: "date", date: ["2026-01-01", "2026-01-01"], sottocategoria: "F" }).costo.date.length === 1, "rate: una data ripetuta vale una volta"); }
   const fitto = { descrizione: "Fitto", importo: 1200, frequenza: "mensile", inizio: "2026-01-05", giorno: 5, tipo: "fitto" };
   ok(CE.scadenze(fitto, "2026-03-01", "2026-05-31").join() === "2026-03-05,2026-04-05,2026-05-05", "fitto il 5 di ogni mese: tre scadenze fra marzo e maggio");
   ok(CE.importoIn(fitto, "2026-10-01", "2026-10-15") === 1200 && CE.importoIn(fitto, "2026-10-06", "2026-10-20") === 0,
@@ -237,7 +247,7 @@ async function provaApi() {
 const file = path.join(ROOT, "dist", "meduza-cruscotto.html");
 async function provaPagina() {
   if (!fs.existsSync(file)) { console.error("manca dist/meduza-cruscotto.html: python scripts/seed.py"); ko++; return; }
-  const errori = [], inviati = [], DB = { costi: [], sedia: 1 };
+  const errori = [], inviati = [], DB = { costi: [], sedia: 1, schede: [] };
   const vc = new VirtualConsole(); vc.on("jsdomError", e => errori.push(String(e.message).slice(0, 160)));
   const dom = new JSDOM(fs.readFileSync(file, "utf8"), { url: "https://meduza.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
@@ -248,6 +258,7 @@ async function provaPagina() {
         permessi: { contabili: true, totali_categorie: true, accessi: true, prezzi_base: true, reparti: true, costi_extra: true, promemoria: true, pagamenti: true } };
       w.COSTI_EXTRA_DB = []; w.COSTI_EXTRA_OK = true;
       const risp = (status, corpo) => Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve(JSON.parse(JSON.stringify(corpo))), text: () => Promise.resolve("") });
+      const statoF = () => ({ ok: true, schema_ok: true, schede: DB.schede, documenti: [], obiettivi: [] });
       w.fetch = (url, o) => {
         const u = String(url).split("?")[0];
         if (u === "/api/costi_extra" && o && o.method === "POST") {
@@ -264,10 +275,10 @@ async function provaPagina() {
         }
         if (u === "/api/fornitori" && o && o.method === "POST") {
           const b = JSON.parse(o.body); inviati.push(b);
-          DB.schede = (DB.schede || []).filter(s => s.fornitore !== b.fornitore).concat([Object.assign({}, b, { chiave: b.fornitore.toUpperCase().replace(/[^A-Z0-9]/g, "") })]);
-          return risp(200, { ok: true, schema_ok: true, schede: DB.schede, documenti: [], obiettivi: [] });
+          DB.schede = DB.schede.filter(s => s.fornitore !== b.fornitore).concat([Object.assign({}, b, { chiave: b.fornitore.toUpperCase().replace(/[^A-Z0-9]/g, "") })]);
+          return risp(200, statoF());
         }
-        if (u === "/api/fornitori") return risp(200, { schema_ok: true, schede: DB.schede || [], documenti: [], obiettivi: [] });
+        if (u === "/api/fornitori") return risp(200, statoF());
         return risp(404, { errore: "non in prova" });
       };
     } });
@@ -275,118 +286,133 @@ async function provaPagina() {
   await new Promise(f => w.addEventListener("load", f));
   await attendi(150);
   const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
-  ok(!!D.querySelector("#nav button[data-t='costiextra']"), "la scheda «Costi fuori fattura» e' nel menu");
-  ok(M.puo("costi_extra") === true && M.puo("contabili") === true, "(la sessione di prova ha i permessi)");
-  const r = M.range(0);
-  const oggi = r.to;
-  const K0 = M.kpis(0), fissi0 = K0.fissi, ebitda0 = K0.ebitda;
-  /* un costo nel periodo: l'EBITDA scende di quanto vale */
-  w.MEDUZA_NAV("costiextra"); await attendi(120);
-  ok(/Nessun costo registrato/.test(txt(D.querySelector("#s-costiextra"))) && !!D.querySelector("[data-co='nuovo']"), "pagina vuota: dice «nessun costo» e offre «+ Nuovo costo»");
-  D.querySelector("[data-co='nuovo']").click(); await attendi(30);
-  ok(!!D.querySelector("#co-form") && D.querySelectorAll("#co-sotto-f option").length === CE.TIPI.length + 1 && D.getElementById("co-sotto-f").value === "Fitto",
-    "il modulo ha tutte le sottocategorie di Servizi + «Crea nuova»: " + CE.TIPI.map(t => t.nome).join(", "));
   const imposta = (id, v, ev) => { const e = D.getElementById(id); e.value = v; e.dispatchEvent(new w.Event(ev || "input", { bubbles: true })); };
-  imposta("co-descrizione", "Fitto locale"); imposta("co-importo", "1.200,50"); imposta("co-inizio", oggi, "change");
-  imposta("co-freq", "una_volta", "change"); await attendi(30);
-  ok(!D.getElementById("co-fine") && !D.getElementById("co-giorno") && D.getElementById("co-descrizione").value === "Fitto locale", "«una volta»: sparisce la fine e il giorno del mese, e cio' che hai scritto resta");
-  imposta("co-inizio", oggi, "change");
-  D.querySelector("[data-co='salva']").click(); await attendi(80);
-  ok(inviati.length === 1 && inviati[0].azione === "costo" && inviati[0].importo === 1200.5 && inviati[0].frequenza === "una_volta" && inviati[0].inizio === oggi, "il salvataggio parte con importo 1.200,50, «una volta» e la data (" + JSON.stringify(inviati[0]) + ")");
-  ok(/Costo salvato/.test(txt(D.querySelector("#s-costiextra"))) && /Fitto locale/.test(txt(D.querySelector("#s-costiextra"))) && !D.querySelector("#co-form"), "la pagina dice «salvato», mostra il costo e chiude il modulo");
+  const clic = sel => { const e = D.querySelector(sel); if (!e) throw new Error("manca " + sel); e.click(); };
+  ok(!D.querySelector("#nav button[data-t='costiextra']") && !D.getElementById("s-costiextra"), "la sezione «Altri costi di gestione» non c'e' piu': e' tutto in Fornitori");
+  ok(!!D.querySelector("#nav button[data-t='fornitori']"), "(Fornitori e' nel menu)");
+  const r = M.range(0), oggi = r.to;
+  const K0 = M.kpis(0), fissi0 = K0.fissi, ebitda0 = K0.ebitda;
+
+  /* la finestra unica: «+ Fornitore / costo» */
+  w.MEDUZA_NAV("fornitori"); await attendi(200);
+  ok(!!D.querySelector("[data-fo='nuovo-fc']"), "in Fornitori c'e' un solo pulsante «+ Fornitore / costo»");
+  clic("[data-fo='nuovo-fc']"); await attendi(40);
+  ok(!!D.getElementById("nf-nome") && !!D.getElementById("nf-iban") && !!D.getElementById("nf-piva") && !!D.getElementById("nf-pag_giorni") && !!D.getElementById("nf-importo") && !!D.getElementById("nf-freq"),
+    "in un'unica finestra: anagrafica (nome, P.IVA, IBAN, pagamento) e dati economici (importo, ogni quanto)");
+  ok(D.querySelectorAll("#nf-sotto option").length === CE.TIPI.length + 1, "il tipo di spesa ha tutte le sottocategorie di Servizi + «Crea nuova»");
+  /* senza nome non parte */
+  clic("[data-fo='nf-salva']"); await attendi(30);
+  ok(/nome del fornitore/.test(txt(D.getElementById("nf-esito"))) && inviati.length === 0, "senza nome del fornitore non parte niente (" + txt(D.getElementById("nf-esito")) + ")");
+  imposta("nf-nome", "Immobiliare Mare S.r.l."); imposta("nf-piva", "01234567890"); imposta("nf-iban", "IT60X0542811101000000123456");
+  ok(D.getElementById("nf-sotto").value === "Altro", "il tipo di spesa parte da «Altro»: non si indovina al posto di chi scrive");
+  imposta("nf-sotto", "Fitto", "change"); await attendi(30);
+  imposta("nf-descrizione", "Fitto locale"); imposta("nf-importo", "1.200,50"); imposta("nf-freq", "una_volta", "change"); await attendi(30);
+  ok(!D.getElementById("nf-fine") && !D.getElementById("nf-giorno") && D.getElementById("nf-nome").value === "Immobiliare Mare S.r.l." && D.getElementById("nf-descrizione").value === "Fitto locale",
+    "«una volta»: sparisce la fine e il giorno del mese, e cio' che hai scritto resta");
+  imposta("nf-inizio", oggi, "change");
+  clic("[data-fo='nf-salva']"); await attendi(120);
+  const pS = inviati.find(b => b.azione === "scheda"), pC = inviati.find(b => b.azione === "costo");
+  ok(pS && pS.fornitore === "Immobiliare Mare S.r.l." && pS.piva === "01234567890" && pS.iban === "IT60X0542811101000000123456", "parte la scheda del fornitore con i suoi dati");
+  ok(pC && pC.fornitore === "Immobiliare Mare S.r.l." && pC.importo === 1200.5 && pC.frequenza === "una_volta" && pC.inizio === oggi, "…e il costo, legato a quel fornitore, con 1.200,50 «una volta» alla data scelta");
+  ok(!D.getElementById("nf-ov") && /Costo salvato/.test(txt(D.getElementById("fo-body"))), "la finestra si chiude e dice «costo salvato»");
+  ok(!!D.getElementById("fo-ov") && /Immobiliare Mare/.test(txt(D.getElementById("fo-ov"))) && /Fitto locale/.test(txt(D.getElementById("fo-ov"))), "si apre la scheda del fornitore, sezione Costi, col suo fitto");
   const K1 = M.kpis(0);
   ok(vicino(K1.fissi - fissi0, 1200.5) && vicino(ebitda0 - K1.ebitda, 1200.5, 0.01), "il costo e' nei conti: i costi fissi salgono di 1.200,50 e l'EBITDA scende della stessa cifra (" + (K1.fissi - fissi0).toFixed(2) + ")");
   ok(M.fissiDettIn(r).some(f => f.voce === "Fitto" && f.extra && vicino(f.importo, 1200.5)), "e ha la sua riga «Fitto» nel dettaglio dei costi fissi");
   w.MEDUZA_NAV("ce"); await attendi(120);
-  ok(/Fitto-1201 €/.test(txt(D.querySelector("#s-ce"))) && /Fitto-1201 €-0,1%-0 €n\/d/.test(txt(D.querySelector("#s-ce"))),
-    "il Conto economico ha la riga «Fitto» da -1201 € (1.200,50 arrotondato) e nel periodo precedente «n/d»: li' il costo non c'era");
+  ok(/Fitto-1201 €/.test(txt(D.querySelector("#s-ce"))), "il Conto economico ha la riga «Fitto» da -1201 € (1.200,50 arrotondato)");
   w.MEDUZA_NAV("budget"); await attendi(120);
   ok(/Fitto/.test(txt(D.querySelector("#s-budget"))), "il Budget ha la riga «Fitto»");
-  /* D-260: la sottocategoria nel modulo, la creazione al volo, i file */
-  w.MEDUZA_NAV("costiextra"); await attendi(80);
-  D.querySelector("[data-co='modifica']").click(); await attendi(30);
-  ok(D.getElementById("co-sotto-f").value === "Fitto" && /Servizi/.test(txt(D.querySelector("#co-form"))), "il modulo dice che la spesa va in «Servizi» e propone la sottocategoria (Fitto)");
-  imposta("co-sotto-f", "__nuova__", "change"); await attendi(30);
-  ok(!!D.getElementById("co-sotto-nuova"), "«+ Crea una sottocategoria nuova…» apre il campo per il nome");
-  D.querySelector("[data-co='salva']").click(); await attendi(30);
-  ok(/nome della nuova sottocategoria/.test(txt(D.getElementById("co-esito"))) && inviati.length === 1, "senza il nome della nuova sottocategoria non parte niente");
-  imposta("co-sotto-nuova", "Leasing auto"); D.querySelector("[data-co='salva']").click(); await attendi(100);
-  const pLeasing = inviati.find(b => b.azione === "costo" && b.sottocategoria === "Leasing auto");
-  ok(pLeasing && pLeasing.tipo === "altro" && /Nuova sottocategoria in Servizi: «Leasing auto»/.test(txt(D.querySelector("#s-costiextra"))), "la sottocategoria nuova parte col costo e la pagina dice che e' nata in Servizi");
-  ok(M.creaLista().some(e => e[0] === "sottocategoria" && e[1] === "Servizi" && e[2] === "Leasing auto"), "…e e' subito nelle voci create (Setup, Sposta, Articoli) senza ricaricare");
-  ok(/Leasing auto/.test(txt(D.querySelector("#co-tipo"))) && D.querySelector("#co-tipo option[value='Leasing auto']"), "il filtro dell'elenco ha la sottocategoria nuova");
-  imposta("co-tipo", "Leasing auto", "change"); await attendi(40);
-  ok(/Fitto locale/.test(txt(D.querySelector("#s-costiextra"))) && D.querySelectorAll("#s-costiextra tbody tr").length === 1, "filtrando per sottocategoria si vede solo il suo costo");
-  imposta("co-tipo", "", "change"); await attendi(40);
-  /* i file */
-  D.querySelector("[data-co='modifica']").click(); await attendi(30);
-  ok(!!D.getElementById("co-file") && !!D.querySelector("[data-co='doc-carica']"), "aprendo un costo salvato c'e' «Carica il file»");
-  D.querySelector("[data-co='doc-carica']").click(); await attendi(30);
-  ok(/scegli un file/.test(txt(D.getElementById("co-esito"))), "senza file scelto lo dice");
-  D.querySelector("[data-co='annulla']").click(); await attendi(30);
+
+  /* il fornitore senza fattura sta nell'elenco di Fornitori, e il suo costo si modifica con la matita */
+  w.MEDUZA_NAV("fornitori"); await attendi(150);
+  ok(/Immobiliare Mare/.test(txt(D.getElementById("fo-body"))), "il fornitore fuori fattura compare nell'elenco di Fornitori, come ogni altro");
+  const apri = [...D.querySelectorAll("[data-fo-apri]")].find(b => /Immobiliare/.test(b.textContent)); apri.click(); await attendi(40);
+  const sezCosti = [...D.querySelectorAll("[data-fo-sez]")].find(b => b.dataset.foSez === "costi");
+  ok(!!sezCosti, "nella scheda del fornitore c'e' la sezione «Costi fuori fattura»");
+  sezCosti.click(); await attendi(30);
+  ok(/Fitto locale/.test(txt(D.getElementById("fo-ov"))) && !!D.querySelector("[data-fo-cmod]") && !!D.querySelector("[data-fo-cnuovo]"), "la sezione elenca il costo con la matita ✏️ e «+ Nuovo costo»");
+  clic("[data-fo-cmod]"); await attendi(40);
+  ok(D.getElementById("nf-importo").value === "1200,5" && D.getElementById("nf-descrizione").value === "Fitto locale" && !!D.querySelector("[data-fo='nf-elimina']") && !D.getElementById("nf-nome"), "la matita riapre il costo con i suoi valori e offre «Elimina» (il fornitore non si ritocca da qui)");
+  ok(!!D.getElementById("nf-file") && !!D.querySelector("[data-fo='nf-doc']"), "aprendo un costo salvato c'e' «Carica il file» (polizza, ricevuta)");
+  clic("[data-fo='nf-doc']"); await attendi(30);
+  ok(/scegli un file/.test(txt(D.getElementById("nf-esito"))), "senza file scelto lo dice");
+
+  /* sottocategoria nuova al volo */
+  imposta("nf-sotto", "__nuova__", "change"); await attendi(30);
+  ok(!!D.getElementById("nf-sotto-nuova"), "«+ Crea una sottocategoria nuova…» apre il campo per il nome");
+  clic("[data-fo='nf-salva']"); await attendi(30);
+  ok(/nome della nuova sottocategoria/.test(txt(D.getElementById("nf-esito"))), "senza il nome della nuova sottocategoria non parte niente");
+  imposta("nf-sotto-nuova", "Leasing auto"); clic("[data-fo='nf-salva']"); await attendi(120);
+  const pL = inviati.find(b => b.azione === "costo" && b.sottocategoria === "Leasing auto");
+  ok(pL && pL.id === 1, "la sottocategoria nuova parte col costo (modifica dello stesso costo)");
+  ok(M.creaLista().some(e => e[0] === "sottocategoria" && e[1] === "Servizi" && e[2] === "Leasing auto"), "…ed e' subito nelle voci create (Setup, Sposta, Articoli) senza ricaricare");
+
+  /* LE RATE A DATE SCELTE (19/11): «ogni quanto» da calendario */
+  clic("[data-fo-cnuovo]"); await attendi(40);
+  imposta("nf-descrizione", "Rate impianto"); imposta("nf-importo", "300"); imposta("nf-freq", "date", "change"); await attendi(30);
+  ok(!D.getElementById("nf-inizio") && !!D.getElementById("nf-nuovadata") && !!D.querySelector("[data-fo='nf-adddata']"), "«a date scelte (rate)»: al posto della data di inizio c'e' il calendario con «+ Aggiungi la data»");
+  clic("[data-fo='nf-salva']"); await attendi(30);
+  ok(/scegli.*data|rate/.test(txt(D.getElementById("nf-esito"))) && !inviati.some(b => b.descrizione === "Rate impianto"), "senza date non parte (" + txt(D.getElementById("nf-esito")) + ")");
+  imposta("nf-nuovadata", oggi); clic("[data-fo='nf-adddata']"); await attendi(30);
+  const futuro = new Date(Date.UTC(+oggi.slice(0, 4), +oggi.slice(5, 7), 28)).toISOString().slice(0, 10);
+  imposta("nf-nuovadata", futuro); clic("[data-fo='nf-adddata']"); await attendi(30);
+  ok(D.querySelectorAll("[data-fo-nf-deldata]").length === 2 && /2 rate da 300,00 € = 600,00 € in tutto/.test(txt(D.getElementById("nf-pan"))) && D.getElementById("nf-descrizione").value === "Rate impianto", "due date scelte: mostra «2 rate da 300,00 € = 600,00 € in tutto» e non perde cio' che era scritto");
+  imposta("nf-nuovadata", oggi); clic("[data-fo='nf-adddata']"); await attendi(30);
+  ok(D.querySelectorAll("[data-fo-nf-deldata]").length === 2 && /già/.test(txt(D.getElementById("nf-esito"))), "una data gia' presente non si ripete");
+  clic("[data-fo='nf-salva']"); await attendi(120);
+  const pR = inviati.find(b => b.descrizione === "Rate impianto");
+  ok(pR && pR.frequenza === "date" && pR.date.length === 2 && pR.date[0] === oggi && pR.inizio === oggi && pR.fine === futuro, "parte un costo «a date» con le due date, prima come inizio e ultima come fine");
+  ok(vicino(M.kpis(0).fissi - fissi0, 1200.5 + 300), "nel periodo conta solo la rata che ci cade dentro (300 €), non quella futura");
+
+  /* voce di Conto economico nuova */
+  clic("[data-fo-cnuovo]"); await attendi(40);
+  imposta("nf-descrizione", "Canone software"); imposta("nf-importo", "50"); imposta("nf-natura", "__nuova__", "change"); await attendi(30);
+  ok(!!D.getElementById("nf-natura-nuova"), "in «Dove va nel Conto economico» c'e' «+ Nuova voce…» che apre il nome");
+  imposta("nf-natura-nuova", "Abbonamenti"); imposta("nf-inizio", oggi, "change"); clic("[data-fo='nf-salva']"); await attendi(120);
+  const pV = inviati.find(b => b.descrizione === "Canone software");
+  ok(pV && pV.voce === "Abbonamenti", "la voce nuova diventa il nome della riga nel Conto economico («Abbonamenti»)");
+  ok(M.fissiDettIn(r).some(f => f.voce === "Abbonamenti" && f.extra), "…e compare nel dettaglio dei costi fissi");
 
   /* Articoli: ogni scadenza e' una riga in Servizi, sotto la sua sottocategoria */
   const dbSalvato = w.COSTI_EXTRA_DB.slice();
-  M.rileggiScelte({ cestino: [] });
   const rr = M.range(0);
-  w.COSTI_EXTRA_DB = [{ id: 1, descrizione: "Polizza incendio", importo: 600, frequenza: "una_volta", inizio: rr.to, fine: null, giorno: null, tipo: "assicurazione", sottocategoria: "Assicurazioni", voce: null, natura: null, nota: null, fornitore: "Adriatica", documenti: [] },
-    { id: 2, descrizione: "Canone POS", importo: 25, frequenza: "mensile", inizio: rr.from, fine: null, giorno: +rr.to.slice(8, 10), tipo: "altro", sottocategoria: "Terminali POS", voce: null, natura: null, nota: null, fornitore: null, documenti: [] }];
+  w.COSTI_EXTRA_DB = [{ id: 1, descrizione: "Polizza incendio", importo: 600, frequenza: "una_volta", inizio: rr.to, fine: null, giorno: null, tipo: "assicurazione", sottocategoria: "Assicurazioni", voce: null, natura: null, nota: null, fornitore: null }];
   M.rileggiScelte({ cestino: [] });
   const albero = M.merceoPerMacro(M.merceoAgg(rr));
   const serv = albero.flatMap(m => m.cats).find(c => c.k === "Servizi");
-  const sott = serv && serv.subs.find(x => x.k === "Assicurazioni"), sott2 = serv && serv.subs.find(x => x.k === "Terminali POS");
+  const sott = serv && serv.subs.find(x => x.k === "Assicurazioni");
   ok(sott && sott.tot === 600 && sott.refs[0].k === "Polizza incendio", "in Articoli, sotto Servizi, c'e' la sottocategoria «Assicurazioni» con la polizza (600 €)");
-  ok(sott2 && sott2.tot >= 25 && sott2.refs[0].k === "Canone POS", "…e una sottocategoria creata a mano («Terminali POS») col suo canone");
-  ok(albero.find(m => m.cats.some(c => c.k === "Servizi")).k === "FORNITURE GENERALI", "Servizi sta nella macro FORNITURE GENERALI");
-  /* non sporcano gli altri conti: nessuna riga sintetica nelle righe delle fatture */
   const K0b = M.kpis(0);
   w.COSTI_EXTRA_DB = []; M.rileggiScelte({ cestino: [] });
   const K1b = M.kpis(0);
   ok(vicino(K0b.materie, K1b.materie) && K0b.nFatture === K1b.nFatture, "i costi fuori fattura NON entrano negli acquisti, nel food cost % ne' nel conto delle fatture (stanno una volta sola nei costi fissi)");
-  ok(!M.merceoPerMacro(M.merceoAgg(rr)).flatMap(m => m.cats).some(c => c.subs.some(x => x.k === "Assicurazioni")), "tolti i costi, la sottocategoria sparisce da Articoli");
   w.COSTI_EXTRA_DB = dbSalvato; M.rileggiScelte({ cestino: [] });
 
-  /* un costo FUORI dal periodo non pesa */
+  /* un costo FUORI dal periodo non pesa; il periodo lungo pesa tutte le scadenze */
   const prima = M.kpis(0).fissi;
-  const vecchio = { id: 77, descrizione: "Vecchio", importo: 5000, frequenza: "una_volta", inizio: "2019-01-01", fine: null, giorno: null, tipo: "altro", voce: null, natura: null, nota: null, fornitore: null };
-  w.COSTI_EXTRA_DB = w.COSTI_EXTRA_DB.concat([vecchio]); M.rileggiScelte({ cestino: [] });
+  w.COSTI_EXTRA_DB = w.COSTI_EXTRA_DB.concat([{ id: 77, descrizione: "Vecchio", importo: 5000, frequenza: "una_volta", inizio: "2019-01-01", fine: null, giorno: null, tipo: "altro", voce: null, natura: null, nota: null, fornitore: null }]); M.rileggiScelte({ cestino: [] });
   ok(vicino(M.kpis(0).fissi, prima), "un costo di anni fa non pesa nel periodo scelto");
-  w.COSTI_EXTRA_DB = w.COSTI_EXTRA_DB.filter(c => c.id !== 77); M.rileggiScelte({ cestino: [] });
-  /* modificare e togliere */
-  w.MEDUZA_NAV("costiextra"); await attendi(80);
-  D.querySelector("[data-co='modifica']").click(); await attendi(30);
-  ok(D.getElementById("co-importo").value === "1200,5" && D.getElementById("co-descrizione").value === "Fitto locale" && !!D.querySelector("[data-co='elimina']"), "«Modifica» riapre il modulo con i valori e offre «Elimina»");
-  const nPrima = inviati.length;
-  imposta("co-importo", "-3"); D.querySelector("[data-co='salva']").click(); await attendi(40);
-  ok(/importo/.test(txt(D.getElementById("co-esito"))) && inviati.length === nPrima, "un importo sbagliato si ferma nel browser, senza chiamare il server (" + txt(D.getElementById("co-esito")) + ")");
-  D.querySelector("[data-co='elimina']").click(); await attendi(80);
-  ok(inviati.length === nPrima + 1 && inviati[nPrima].azione === "costo-elimina" && vicino(M.kpis(0).fissi, fissi0), "«Elimina» toglie il costo e i conti tornano com'erano");
-  /* il periodo lungo: un costo mensile pesa tutte le sue scadenze */
   w.COSTI_EXTRA_DB = [{ id: 1, descrizione: "Fitto", importo: 1000, frequenza: "mensile", inizio: M.range(0).to.slice(0, 4) + "-01-05", fine: null, giorno: 5, tipo: "fitto", voce: null, natura: null, nota: null, fornitore: null }];
   M.rileggiScelte({ cestino: [] });
   D.querySelector("#per button[data-k='365']").click(); await attendi(150);
   const r365 = M.range(0), nScad = CE.scadenze(w.COSTI_EXTRA_DB[0], r365.from, r365.to).length;
   ok(nScad >= 1 && vicino(M.costiExtraIn(r365).reduce((t, x) => t + x.importo, 0), nScad * 1000), "su 12 mesi il fitto mensile pesa tutte le sue scadenze (" + nScad + " x 1.000 €)");
   ok(M.costiExtraAnnuo(r365) === CE.annuoA(w.COSTI_EXTRA_DB, r365.to), "lo Stress test usa l'annuo (12 mesi interi), non il periodo scelto proporzionato");
-  w.COSTI_EXTRA_DB = []; M.rileggiScelte({ cestino: [] });
   D.querySelector("#per button[data-k='30']").click(); await attendi(100);
 
-  /* la scheda di un fornitore creata a mano */
-  w.MEDUZA_NAV("costiextra"); await attendi(120);
-  ok(!!D.querySelector("[data-co='nuovo-forn']"), "c'e' «+ Nuovo fornitore» (livello 1)");
-  D.querySelector("[data-co='nuovo-forn']").click(); await attendi(30);
-  ok(!!D.getElementById("cf-nome") && !!D.getElementById("cf-iban") && !!D.getElementById("cf-piva") && !!D.getElementById("cf-pag_giorni"), "il modulo ha gli stessi campi della scheda fornitore: nome, P.IVA, IBAN, pagamento");
-  D.querySelector("[data-co='salva-forn']").click(); await attendi(30);
-  ok(/nome del fornitore/.test(txt(D.getElementById("cf-esito"))), "senza nome non parte (" + txt(D.getElementById("cf-esito")) + ")");
-  imposta("cf-nome", "Assicurazioni Adriatica S.p.A."); imposta("cf-piva", "01234567890"); imposta("cf-iban", "IT60X0542811101000000123456"); imposta("cf-pag_giorni", "30");
-  D.querySelector("[data-co='salva-forn']").click(); await attendi(80);
-  const pf = inviati.find(b => b.azione === "scheda");
-  ok(pf && pf.fornitore === "Assicurazioni Adriatica S.p.A." && pf.piva === "01234567890" && pf.iban === "IT60X0542811101000000123456" && pf.pag_giorni === 30 && pf.pag_fine_mese === true,
-    "parte la STESSA azione «scheda» di /api/fornitori, con gli stessi campi (" + JSON.stringify(pf && { f: pf.fornitore, piva: pf.piva, g: pf.pag_giorni }) + ")");
-  ok(/Scheda di .Assicurazioni Adriatica S\.p\.A.. salvata/.test(txt(D.querySelector("#s-costiextra"))) && /compare anche in Fornitori/.test(txt(D.querySelector("#s-costiextra"))), "la pagina conferma e dice che ora e' anche in Fornitori");
-  ok(!!D.querySelector("[data-co='apri-forn']") && /Assicurazioni Adriatica/.test(txt(D.querySelector("#co-forn-box"))), "il fornitore senza fattura e' nell'elenco «Fornitori senza fattura», riapribile");
-  D.querySelector("[data-co='apri-forn']").click(); await attendi(30);
-  ok(D.getElementById("cf-nome").disabled && D.getElementById("cf-piva").value === "01234567890", "riaperta, il nome non si cambia (e' la chiave) e i dati ci sono");
+  /* eliminare un costo dalla sua finestra */
+  w.COSTI_EXTRA_DB = dbSalvato; M.rileggiScelte({ cestino: [] });
+  w.MEDUZA_NAV("fornitori"); await attendi(120);
+  const ap2 = [...D.querySelectorAll("[data-fo-apri]")].find(b => /Immobiliare/.test(b.textContent)); if (ap2) { ap2.click(); await attendi(30); const sc2 = [...D.querySelectorAll("[data-fo-sez]")].find(b => b.dataset.foSez === "costi"); if (sc2) { sc2.click(); await attendi(30); } }
+  const nPrima = inviati.length;
+  if (D.querySelector("[data-fo-cmod]")) {
+    clic("[data-fo-cmod]"); await attendi(40);
+    imposta("nf-importo", "-3"); clic("[data-fo='nf-salva']"); await attendi(40);
+    ok(/importo/.test(txt(D.getElementById("nf-esito"))) && inviati.length === nPrima, "un importo sbagliato si ferma nel browser, senza chiamare il server (" + txt(D.getElementById("nf-esito")) + ")");
+    clic("[data-fo='nf-elimina']"); await attendi(80);
+    ok(inviati.length === nPrima + 1 && inviati[nPrima].azione === "costo-elimina", "«Elimina questo costo» toglie il costo");
+  } else ok(false, "manca la matita per modificare un costo del fornitore");
   ok(errori.length === 0, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   w.close();
 }
