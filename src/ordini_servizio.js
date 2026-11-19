@@ -53,6 +53,27 @@
       cliente = pulito(x.cliente);
       if (cliente.length > 160 || CTRL.test(cliente)) return e("cliente: al massimo 160 caratteri");
     }
+    /* l'anagrafica del cliente (D-274): solo il livello 1 la scrive, come il prezzo; senza `opz.prezzo` non entra mai */
+    const anag = {};
+    if (opz && opz.prezzo) {
+      const T = (k, max, lab) => {
+        if (x[k] == null || String(x[k]).trim() === "") return null;
+        const v = pulito(x[k]);
+        if (v.length > max || CTRL.test(v)) return { errore: lab + ": al massimo " + max + " caratteri" };
+        return v;
+      };
+      for (const [k, max, lab] of [["cliente_email", 120, "e-mail del cliente"], ["cliente_telefono", 40, "telefono del cliente"], ["cliente_indirizzo", 200, "indirizzo del cliente"]]) {
+        const v = T(k, max, lab);
+        if (v && v.errore) return v;
+        anag[k] = v;
+      }
+      if (anag.cliente_email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(anag.cliente_email)) return e("e-mail del cliente: l'indirizzo non sembra valido");
+      if (anag.cliente_telefono && !/^[0-9+()\-./ ]{5,40}$/.test(anag.cliente_telefono)) return e("telefono del cliente: solo cifre, spazi e + ( ) - . /");
+      if (x.acconto != null && x.acconto !== "") {
+        if (typeof x.acconto !== "number" || !isFinite(x.acconto) || x.acconto < 0 || x.acconto > MAX_PREZZO * MAX_OSPITI) return e("acconto: un importo da 0 in su");
+        anag.acconto = r2(x.acconto) > 0 ? r2(x.acconto) : null;
+      } else anag.acconto = null;
+    }
     const stato = x.stato == null || x.stato === "" ? "confermata" : x.stato;
     if (STATI.indexOf(stato) < 0) return e("stato: " + STATI.join(", "));
     const ospC = x.ospiti_contratto;
@@ -98,7 +119,8 @@
         menu.push({ sez, nome, distinta, q: r3(q), um });
       }
     }
-    return { ordine: { data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota } };
+    if (anag.acconto != null && prezzo != null && anag.acconto > r2(prezzo * Math.max(ospC, ospiti))) return e("acconto: non puo' superare il totale della festa (" + r2(prezzo * Math.max(ospC, ospiti)) + " €)");
+    return { ordine: Object.assign({ data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota }, anag) };
   }
 
   /** I conti di una festa. Senza prezzo i soldi sono null (non zero: un numero che non c'e' non si inventa). */

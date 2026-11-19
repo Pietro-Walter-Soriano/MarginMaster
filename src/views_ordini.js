@@ -504,7 +504,10 @@ function fasciaBudgetHtml(d) {
   });
   const prod = (B.prodotti || []).filter(x => x.budget > 0 && (x.ordinato + x.in_lista) / x.budget >= 0.85).length;
   if (!pill.length) return "";
-  return "<div class='or-fb' role='status' aria-label='Budget del mese'><span class='fl'>Budget di " + esc(meseTxt(B.mese)) + "</span> " + pill.join("")
+  /* il totale rimanente di tutti i centri con un budget (19/11, livelli 1 e 2) */
+  const conB = B.centri.filter(c => c.budget != null), totB = conB.reduce((t, c) => t + c.budget, 0), totU = conB.reduce((t, c) => t + c.ordinato + c.in_lista, 0), totR = totB - totU;
+  const pTot = conB.length > 1 ? "<span class='or-fb-p " + (totR < 0 ? "a" : totU / totB >= 0.85 ? "m" : "g") + "' title='Somma dei budget dei centri con un limite, meno ordinato e lista'><b>Totale</b> " + (totR >= 0 ? "restano <b>" + eur(totR) + "</b>" : "<b>oltre di " + eur(-totR) + "</b>") + " <span class='fl'>su " + eur(totB) + "</span></span>" : "";
+  return "<div class='or-fb' role='status' aria-label='Budget del mese'><span class='fl'>Budget di " + esc(meseTxt(B.mese)) + "</span> " + pill.join("") + pTot
     + (prod ? " <button type='button' class='or-fb-p m' data-or-a='budget-vai'>" + prod + (prod === 1 ? " prodotto vicino al limite" : " prodotti vicini al limite") + "</button>" : "") + "</div>";
 }
 

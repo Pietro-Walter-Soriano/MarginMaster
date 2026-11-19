@@ -526,6 +526,8 @@ async function provaPagina() {
     n_righe: 3, n_confermate: 3, n_senza_costo: 0, speso: 600, lista_tot: 600, n_senza_prezzo: 0, n_in_ordini: 0, extra: [{ descrizione: "Ghiaccio", importo: 40 }], extra_tot: 40, spesa_ospiti: 30, spesa_il: null, modificato: null, modificato_da: null };
   const man = (nome, p, g) => ({ t: "man", nome, um: "KG", p: String(p), q: String(g), u: "g" });
   const penne = { id: 3, nome: "Penne al sugo", sezione: "Primi", prezzo: 12, iva: 10, resa: 1, resa_um: "PORZ", versione: 1, righe: [man("Penne", 3, 100), man("Sugo", 5, 150)] };
+  const risotto = { id: 4, nome: "Risotto ai funghi", sezione: "Primi", prezzo: 14, iva: 10, resa: 1, resa_um: "PORZ", versione: 1, righe: [man("Riso", 4, 80), man("Funghi", 9, 60)] };
+  const tiramisu = { id: 5, nome: "Tiramisù", sezione: "Dolci", prezzo: 6, iva: 10, resa: 1, resa_um: "PORZ", versione: 1, righe: [man("Mascarpone", 8, 60)] };
   const txt = el => el ? el.textContent.replace(/\s+/g, " ").trim() : "";
   const imposta = (D, w, id, v, ev) => { const e = D.getElementById(id); e.value = v; e.dispatchEvent(new w.Event(ev || "input", { bubbles: true })); };
 
@@ -553,13 +555,15 @@ async function provaPagina() {
 
   /* --- IL LIVELLO 1: tutto, coi conti --- */
   const perm1 = { contabili: true, foodcost: true, accessi: true, servizio: true, servizio_modifica: true, servizio_spesa: true };
-  let P2 = nuovaPagina({ permessi: perm1, ordini: [Object.assign({}, festaA), Object.assign({}, festaB)], distinte: [penne] });
+  let P2 = nuovaPagina({ permessi: perm1, ordini: [Object.assign({}, festaA), Object.assign({}, festaB)], distinte: [penne, risotto, tiramisu] });
   w = P2.dom.window; D = w.document;
   await new Promise(f => w.addEventListener("load", f)); await attendi(150);
   w.MEDUZA_NAV("servizio"); await attendi(250);
   s = txt(D.querySelector("#s-servizio"));
-  ok(/Cruscotto feste private/.test(s) && /Feste fatte/.test(s) && /Scontrino medio/.test(s), "il livello 1 vede in cima il cruscotto delle feste private, a caselle");
-  ok(/Incassato1\.?800,00 €/.test(s) && /Feste fatte1/.test(s) && /in media 1\.?800,00 € a festa/.test(s) && /Scontrino medio60,00 €/.test(s), "una festa svolta (30 x 60 €): incassato 1.800 €, scontrino medio 60 € a persona");
+  ok(/Cruscotto feste private/.test(s) && /Feste \(tutte\)/.test(s) && /Scontrino medio/.test(s), "il livello 1 vede in cima il cruscotto delle feste private, a caselle (di partenza «Tutte»)");
+  ok(/Incassato4\.?150,00 €/.test(s) && /Feste \(tutte\)2/.test(s), "«Tutte» conta svolte e da svolgere insieme: 2 feste, 1.800 + 2.350 = 4.150 €");
+  { const sel = D.getElementById("sv-quali"); sel.value = "svolte"; sel.dispatchEvent(new w.Event("change", { bubbles: true })); await attendi(60); s = txt(D.querySelector("#s-servizio")); }
+  ok(/Incassato1\.?800,00 €/.test(s) && /Feste svolte1/.test(s) && /in media 1\.?800,00 € a festa/.test(s) && /Scontrino medio60,00 €/.test(s), "scegliendo «Svolte»: una festa (30 x 60 €), incassato 1.800 €, scontrino medio 60 € a persona");
   ok(/Food cost35,6 %/.test(s) && /640,00 € su 1 festa/.test(s) && /Margine sulla materia prima1\.?160,00 €/.test(s), "il cruscotto ha il food cost: 600 € di spesa + 40 € di extra = 640 € su 1.800 € incassati = 35,6 %, restano 1.160 €");
   ok(D.querySelectorAll("#sv-stat button.sv-cas").length === 7 && !D.querySelector(".sv-dett"), "le caselle principali sono 7 e il dettaglio e' chiuso: prima i numeri, poi si approfondisce");
   D.querySelector("button.sv-cas[data-k='fc']").click(); await attendi(60);
@@ -633,22 +637,34 @@ async function provaPagina() {
   ok(P2.inviati.some(b => b.azione === "ordine-stato" && b.stato === "svolta") && /Svolta/.test(txt(D.querySelector(".sv-testa"))), "«Segna come svolta» cambia lo stato");
   D.querySelector("[data-sv='elenco']").click(); await attendi(100);
   s = txt(D.querySelector("#s-servizio"));
-  ok(/Feste fatte2/.test(s) && /Incassato4\.?150,00 €/.test(s), "tornando all'elenco la festa svolta entra nei numeri: 2 feste, 1.800 + 2.350 = 4.150 €");
+  ok(/Feste svolte2/.test(s) && /Incassato4\.?150,00 €/.test(s), "tornando all'elenco la festa svolta entra nei numeri (restando su «Svolte»): 2 feste, 1.800 + 2.350 = 4.150 €");
   /* una festa nuova, scritta dal modulo */
   D.querySelector("[data-sv='nuovo']").click(); await attendi(100);
-  ok(!!D.querySelector("#sv-form") && !!D.querySelector("#sv-prezzo") && D.querySelectorAll("#sv-m-0-dist option").length === 2, "«+ Nuova festa»: il modulo ha il costo a persona e le distinte del Food cost da scegliere");
+  ok(!!D.querySelector("#sv-form") && !!D.querySelector("#sv-prezzo") && !!D.getElementById("sv-pick") && D.querySelectorAll("#sv-pick-l option").length >= 2, "«+ Nuova festa»: il modulo ha il costo a persona e UNA tendina con tutte le distinte del Food cost");
+  ok(!D.getElementById("sv-stato") && !D.querySelector("[data-sv='aggiungi-riga']") && !D.getElementById("sv-m-0-nome"), "19/11: niente tendina «Stato» e niente riga per scrivere il piatto a mano");
+  ok(!!D.getElementById("sv-cliente_email") && !!D.getElementById("sv-cliente_telefono") && !!D.getElementById("sv-cliente_indirizzo") && !!D.getElementById("sv-acconto"), "19/11 (livello 1): il cliente ha e-mail, telefono, indirizzo e l'acconto");
   imposta(D, w, "sv-data", "2026-09-12", "change"); imposta(D, w, "sv-titolo", "Matrimonio Verdi"); imposta(D, w, "sv-oc", "80"); imposta(D, w, "sv-op", "86"); imposta(D, w, "sv-prezzo", "70,50");
   await attendi(30);
   ok(/Totale6\.?063,00 €/.test(txt(D.querySelector("#sv-tot"))) && /Extra 6 persone423,00 €/.test(txt(D.querySelector("#sv-tot"))), "mentre scrivi il totale si calcola da solo: 86 x 70,50 = 6.063 € (80 da contratto 5.640 + 6 extra 423)");
-  imposta(D, w, "sv-m-0-sez", "Primi"); imposta(D, w, "sv-m-0-nome", "Penne al sugo");
-  imposta(D, w, "sv-m-0-dist", "3", "change"); await attendi(60);
-  ok(D.getElementById("sv-m-0-dist").value === "3" && D.getElementById("sv-m-0-nome").value === "Penne al sugo" && !!D.getElementById("sv-m-0-q"), "scelta una distinta, resta cio' che avevi scritto e compare la quantita' a testa");
-  D.querySelector("[data-sv='aggiungi-riga']").click(); await attendi(40);
-  imposta(D, w, "sv-m-1-nome", "Tiramisù"); imposta(D, w, "sv-nota", "una torta con i fuochi");
+  imposta(D, w, "sv-cliente", "Mario Verdi"); imposta(D, w, "sv-cliente_telefono", "333 1234567"); imposta(D, w, "sv-cliente_email", "mario@verdi.it"); imposta(D, w, "sv-cliente_indirizzo", "Via Roma 1, Bisceglie"); imposta(D, w, "sv-acconto", "500");
+  imposta(D, w, "sv-pick", "Primi · Penne al sugo", "change"); await attendi(60);
+  ok(!!D.getElementById("sv-m-0-sez") && D.getElementById("sv-m-0-sez").value === "Primi" && /Penne al sugo/.test(txt(D.querySelector(".sv-menu"))) && !!D.getElementById("sv-m-0-q"), "scelta una distinta dalla tendina: il piatto entra nel menu con la sezione e la quantita' a testa");
+  ok(D.getElementById("sv-cliente_email").value === "mario@verdi.it" && D.getElementById("sv-titolo").value === "Matrimonio Verdi", "...e cio' che era scritto resta");
+  imposta(D, w, "sv-pick", "Primi · Penne al sugo", "change"); await attendi(40);
+  ok(D.querySelectorAll(".sv-riga").length === 1 && /c'è già/.test(txt(D.getElementById("sv-esito"))), "lo stesso piatto scelto due volte non si duplica");
+  /* IL MENU INTERO: un gruppo del Food cost; scelto, compila tutte le sue portate (le gia' presenti non si ripetono) */
+  ok([...D.querySelectorAll("#sv-pick-l option")].some(o => /MENÙ · Primi \(2 portate\)/.test(o.value)) && [...D.querySelectorAll("#sv-pick-l option")].some(o => /MENÙ · Dolci \(1 portata\)/.test(o.value)), "la tendina offre anche i MENU INTERI (i gruppi del Food cost), con quante portate hanno");
+  imposta(D, w, "sv-pick", "🍽 MENÙ · Primi (2 portate)", "change"); await attendi(60);
+  ok(D.querySelectorAll(".sv-riga").length === 2 && /Risotto ai funghi/.test(txt(D.querySelector(".sv-menu"))) && /1 portata aggiunta \(1 c'erano già\)/.test(txt(D.getElementById("sv-esito"))), "scelto un menu intero compila le portate che mancano (2 in tutto) e dice quante c'erano gia'");
+  imposta(D, w, "sv-pick", "Dolci · Tiramisù", "change"); await attendi(40);
+  imposta(D, w, "sv-pick", "non esiste", "change"); await attendi(40);
+  ok(/scegli una voce della lista/.test(txt(D.getElementById("sv-esito"))) && D.querySelectorAll(".sv-riga").length === 3, "un testo che non e' una distinta non entra nel menu (niente piatti scritti a mano)");
+  imposta(D, w, "sv-nota", "una torta con i fuochi");
   D.querySelector("[data-sv='salva']").click(); await attendi(200);
   const ps = P2.inviati.filter(b => b.azione === "ordine").pop();
-  ok(ps && ps.titolo === "Matrimonio Verdi" && ps.ospiti_contratto === 80 && ps.ospiti === 86 && ps.prezzo_persona === 70.5 && ps.menu.length === 2 && ps.menu[0].distinta === 3 && ps.menu[1].nome === "Tiramisù" && ps.nota === "una torta con i fuochi",
-    "il salvataggio parte con data, 80 + 86 persone, 70,50 €, due piatti (uno collegato alla distinta 3) e la nota");
+  ok(ps && ps.titolo === "Matrimonio Verdi" && ps.ospiti_contratto === 80 && ps.ospiti === 86 && ps.prezzo_persona === 70.5 && ps.menu.length === 3 && ps.menu[0].distinta === 3 && ps.menu[1].distinta === 4 && ps.menu[2].nome === "Tiramisù" && ps.menu.every(r => r.distinta) && ps.nota === "una torta con i fuochi"
+    && ps.cliente === "Mario Verdi" && ps.cliente_email === "mario@verdi.it" && ps.cliente_telefono === "333 1234567" && ps.cliente_indirizzo === "Via Roma 1, Bisceglie" && ps.acconto === 500,
+    "il salvataggio parte con data, 80 + 86 persone, 70,50 €, tre piatti (tutti collegati a una distinta), la nota, il cliente con e-mail e telefono, e l'acconto");
   ok(/Festa salvata/.test(txt(D.querySelector("#s-servizio"))) && /Matrimonio Verdi/.test(txt(D.querySelector("#s-servizio"))), "la pagina dice «salvata» e apre la festa");
   D.querySelector("[data-sv='modifica']").click(); await attendi(60);
   imposta(D, w, "sv-prezzo", "-3"); D.querySelector("[data-sv='salva']").click(); await attendi(60);
@@ -663,11 +679,12 @@ async function provaPagina() {
   w.MEDUZA_NAV("servizio"); await attendi(200);
   D.querySelector("[data-sv='nuovo']").click(); await attendi(80);
   ok(!D.querySelector("#sv-prezzo") && !D.querySelector("#sv-tot"), "chi compila (non livello 1) non ha il campo del costo a persona ne' il totale");
-  ok(D.querySelectorAll("#sv-m-0-dist").length === 0 && /serve il permesso «Food cost/.test(txt(D.querySelector("#sv-form"))), "senza il permesso del Food cost il piatto si scrive a mano e la pagina dice perche' non c'e' il collegamento");
-  imposta(D, w, "sv-data", "2026-10-01", "change"); imposta(D, w, "sv-titolo", "Battesimo"); imposta(D, w, "sv-oc", "25"); imposta(D, w, "sv-m-0-nome", "Gnocchi");
+  ok(!D.getElementById("sv-pick") && /serve il permesso «Food cost/.test(txt(D.querySelector("#sv-form"))), "senza il permesso del Food cost non c'e' la tendina dei piatti (il menu si compone solo dalle distinte) e la pagina dice perche'");
+  ok(!D.getElementById("sv-cliente_email") && !D.getElementById("sv-acconto"), "chi compila (non livello 1) non vede e-mail, telefono, indirizzo e acconto del cliente");
+  imposta(D, w, "sv-data", "2026-10-01", "change"); imposta(D, w, "sv-titolo", "Battesimo"); imposta(D, w, "sv-oc", "25");
   D.querySelector("[data-sv='salva']").click(); await attendi(150);
   const p3 = P3.inviati.find(b => b.azione === "ordine");
-  ok(p3 && p3.ospiti === 25 && !("prezzo_persona" in p3) && p3.menu[0].nome === "Gnocchi", "il salvataggio non porta il prezzo; senza «partecipanti» valgono quelli del contratto (25)");
+  ok(p3 && p3.ospiti === 25 && !("prezzo_persona" in p3) && !("acconto" in p3) && !("cliente_email" in p3), "il salvataggio non porta il prezzo, l'acconto ne' l'anagrafica; senza «partecipanti» valgono quelli del contratto (25)");
   /* finestra lasciata aperta: process.exit la chiude, e JSDOM con pretendToBeVisual cade se si chiude con un rAF in coda */
 }
 

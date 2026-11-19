@@ -550,7 +550,7 @@ async function provaVista() {
   $("[data-ft='ed-salva']").click();
   await attendi(20);
   const post = SRV.viste.filter(v => v.m === "POST");
-  ok(post.length === 1 && JSON.stringify(post[0].corpo) === JSON.stringify({ azione: "versamento", sdi: "A3", il: "2026-09-02", nota: "bonifico", metodo: null }), "D-265: il POST porta un pagamento: fattura, data e nota (importo vuoto = saldo, metodo non indicato) (" + JSON.stringify(post[0] && post[0].corpo) + ")");
+  ok(post.length === 1 && JSON.stringify(post[0].corpo) === JSON.stringify({ azione: "versamento", sdi: "A3", il: "2026-09-02", nota: "bonifico", metodo: "bonifico" }), "D-265: il POST porta un pagamento: fattura, data e nota (importo vuoto = saldo, metodo «bonifico» di partenza, 19/11) (" + JSON.stringify(post[0] && post[0].corpo) + ")");
   ok(righe().length === 0 && /Nessuna fattura/.test(txt($("#ft-lista"))), "pagata: esce dalle scadute");
   scegli($("#ft-stato"), "tutte");
   const a3b = righe().find(tr => /P-3/.test(txt(tr)));
@@ -603,7 +603,7 @@ async function provaVista() {
   ok(!$("#ft-lista .ft-ed-d"), "su una fattura senza pagamenti non ci sono azioni distruttive");
   scrivi($("#ft-lista [data-fe='il']"), "2026-10-01"); scrivi($("#ft-lista [data-fe='importo']"), "40"); scrivi($("#ft-lista [data-fe='nota']"), "acconto");
   $("[data-ft='ed-salva']").click(); await attendi(20);
-  ok(JSON.stringify(postUlt()) === JSON.stringify({ azione: "versamento", sdi: "A1", il: "2026-10-01", importo: 40, nota: "acconto", metodo: null }), "il POST porta un pagamento da 40 € il 01/10 (" + JSON.stringify(postUlt()) + ")");
+  ok(JSON.stringify(postUlt()) === JSON.stringify({ azione: "versamento", sdi: "A1", il: "2026-10-01", importo: 40, nota: "acconto", metodo: "bonifico" }), "il POST porta un pagamento da 40 € il 01/10 (" + JSON.stringify(postUlt()) + ")");
   ok(/Pagata in parte/.test(statoDi("FT/12")) && /40,00/.test(statoDi("FT/12")) && /122,00/.test(statoDi("FT/12")) && /mancano 82,00/.test(statoDi("FT/12")), "FT/12: «Pagata in parte · 40,00 € su 122,00 €», mancano 82,00 € (" + statoDi("FT/12") + ")");
   ok(/01\/10\/2026/.test(statoDi("FT/12")) && /acconto/.test(statoDi("FT/12")), "l'elenco dei pagamenti dice data, importo e nota");
   ok(!cellaDi("FT/12").classList.contains("ft-pagata"), "una fattura pagata in parte NON e' verde (non e' pagata)");
@@ -667,7 +667,7 @@ async function provaVista() {
   $("[data-ft='sel-pagate']").click(); await attendi(20);
   ok(postUlt().pagate[0].il === "2026-10-03" && postUlt().pagate[0].metodo === "bonifico", "segnata pagata il 03/10 con bonifico");
   selezione(["P-3"]);
-  ok($("#ft-sel-il").value === "2026-10-15" && $("#ft-sel-metodo").value === "", "D-265: per le operazioni SUCCESSIVE la data torna a OGGI e il metodo vuoto: il 03/10 non e' rimasto (" + $("#ft-sel-il").value + ")");
+  ok($("#ft-sel-il").value === "2026-10-15" && $("#ft-sel-metodo").value === "bonifico", "D-265: per le operazioni SUCCESSIVE la data torna a OGGI e il metodo a «bonifico»: il 03/10 non e' rimasto (" + $("#ft-sel-il").value + ")");
   scrivi($("#ft-sel-il"), "2026-10-09");
   selezione([]);
   selezione(["P-3"]);

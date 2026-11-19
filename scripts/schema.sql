@@ -1317,6 +1317,12 @@ CREATE TABLE IF NOT EXISTS budget_spesa (
 -- D-260 (Walter, 16/11). EXTRA della festa: spese di materia prima fuori dal menu, scritte a mano con una cifra e un'etichetta («50 cocktail in piu' rispetto al preventivo»):
 -- [{descrizione, importo}]. Si sommano al food cost della festa. Le scrive chi ha «servizio_spesa».
 ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '[]'::jsonb;
+-- D-274 (Walter, 19/11): il CLIENTE di una festa e' un'anagrafica da stampare e far firmare: e-mail, telefono, indirizzo e ACCONTO. Come il prezzo a persona sono del solo
+-- livello 1 (il server non li manda agli altri e non li scrive se chi salva non lo e').
+ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS cliente_email text;
+ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS cliente_telefono text;
+ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS cliente_indirizzo text;
+ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS acconto numeric(10,2);
 -- La quantita' di una riga della lista si corregge a mano (il costo la segue): `manuale` = scritta da una persona, rigenerare la lista non la tocca.
 -- `in_ordini_il` = la riga e' stata mandata alla lista della spesa del centro di costo «Feste private» (Ordini): da li' segue la strada degli ordini ai fornitori.
 ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS manuale boolean NOT NULL DEFAULT false;

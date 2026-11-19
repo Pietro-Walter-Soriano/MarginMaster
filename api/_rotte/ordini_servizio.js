@@ -56,6 +56,7 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
   const w = chi(sess);
   const r = await db.query(
     `SELECT o.id, to_char(o.data,'YYYY-MM-DD') AS data, o.titolo, o.cliente, o.stato, o.ospiti_contratto, o.ospiti, o.prezzo_persona, o.menu, o.nota,
+            o.cliente_email, o.cliente_telefono, o.cliente_indirizzo, o.acconto,
             o.spesa_ospiti, o.spesa_il, o.modificato, o.modificato_da, o.creato_da,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id) AS n_righe,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata) AS n_confermate,
@@ -69,7 +70,12 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
   const ordini = r.rows.map(x => {
     const o = { id: Number(x.id), data: x.data, titolo: x.titolo, cliente: x.cliente, stato: x.stato, ospiti_contratto: Number(x.ospiti_contratto), ospiti: Number(x.ospiti),
       menu: Array.isArray(x.menu) ? x.menu : [], nota: x.nota, modificato: x.modificato, modificato_da: x.modificato_da };
-    if (w.economia) o.prezzo_persona = x.prezzo_persona == null ? null : Number(x.prezzo_persona);
+    if (w.economia) {
+      o.prezzo_persona = x.prezzo_persona == null ? null : Number(x.prezzo_persona);
+      /* l'anagrafica del cliente e l'acconto sono del solo livello 1, come il prezzo */
+      o.cliente_email = x.cliente_email || ""; o.cliente_telefono = x.cliente_telefono || ""; o.cliente_indirizzo = x.cliente_indirizzo || "";
+      o.acconto = x.acconto == null ? null : Number(x.acconto);
+    }
     if (w.spesa) {
       o.spesa_ospiti = x.spesa_ospiti == null ? null : Number(x.spesa_ospiti); o.spesa_il = x.spesa_il;
       o.n_righe = Number(x.n_righe); o.n_confermate = Number(x.n_confermate); o.n_senza_costo = Number(x.n_senza_costo); o.speso = SV.r2(Number(x.speso));
@@ -95,16 +101,21 @@ const etichettaDi = o => o.titolo + " · " + dIT(o.data);
 const comeScritto = (o, economia) => {
   const x = { data: dIT(o.data), titolo: o.titolo, cliente: o.cliente, stato: SV.NOME_STATO[o.stato] || o.stato, contratto: o.ospiti_contratto, partecipanti: o.ospiti,
     menu: SV.menuTesto(o.menu), note: o.nota };
-  if (economia) x.prezzo = o.prezzo_persona == null ? null : eur(o.prezzo_persona);
+  if (economia) {
+    x.prezzo = o.prezzo_persona == null ? null : eur(o.prezzo_persona);
+    x.email = o.cliente_email || null; x.telefono = o.cliente_telefono || null; x.indirizzo = o.cliente_indirizzo || null;
+    x.acconto = o.acconto == null ? null : eur(o.acconto);
+  }
   return x;
 };
 async function carica(cli, tenant, id, blocca) {
   const r = (await cli.query(
-    `SELECT id, to_char(data,'YYYY-MM-DD') AS data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, spesa_ospiti, extra
+    `SELECT id, to_char(data,'YYYY-MM-DD') AS data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, spesa_ospiti, extra,
+            cliente_email, cliente_telefono, cliente_indirizzo, acconto
        FROM ordine_servizio WHERE tenant_id = $1 AND id = $2${blocca ? " FOR UPDATE" : ""}`, [tenant, id])).rows[0];
   if (!r) throw new DB.Rifiuto(404, "ordine di servizio non trovato");
   return Object.assign({}, r, { id: Number(r.id), ospiti_contratto: Number(r.ospiti_contratto), ospiti: Number(r.ospiti), spesa_ospiti: r.spesa_ospiti == null ? null : Number(r.spesa_ospiti),
-    prezzo_persona: r.prezzo_persona == null ? null : Number(r.prezzo_persona), menu: Array.isArray(r.menu) ? r.menu : [], extra: Array.isArray(r.extra) ? r.extra : [] });
+    prezzo_persona: r.prezzo_persona == null ? null : Number(r.prezzo_persona), acconto: r.acconto == null ? null : Number(r.acconto), menu: Array.isArray(r.menu) ? r.menu : [], extra: Array.isArray(r.extra) ? r.extra : [] });
 }
 const idValido = v => { const n = Number(v); if (!Number.isInteger(n) || n < 1) throw new DB.Rifiuto(400, "ordine non valido"); return n; };
 
@@ -117,9 +128,11 @@ async function ordine(cli, tenant, sess, c, w) {
     const n = Number((await cli.query("SELECT count(*)::int AS n FROM ordine_servizio WHERE tenant_id=$1", [tenant])).rows[0].n);
     if (n >= MAX_ORDINI) throw new DB.Rifiuto(400, "troppi ordini di servizio (al massimo " + MAX_ORDINI + "): elimina i più vecchi");
     const r = await cli.query(
-      `INSERT INTO ordine_servizio (tenant_id, data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, creato_da, modificato_da)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$11) RETURNING id`,
-      [tenant, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, x.prezzo_persona, JSON.stringify(x.menu), x.nota, sess.utente || "?"]);
+      `INSERT INTO ordine_servizio (tenant_id, data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, creato_da, modificato_da,
+                                    cliente_email, cliente_telefono, cliente_indirizzo, acconto)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$11,$12,$13,$14,$15) RETURNING id`,
+      [tenant, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, x.prezzo_persona, JSON.stringify(x.menu), x.nota, sess.utente || "?",
+        x.cliente_email || null, x.cliente_telefono || null, x.cliente_indirizzo || null, x.acconto == null ? null : x.acconto]);
     const id = Number(r.rows[0].id), nuovo = comeScritto(x, w.economia), campi = {};
     for (const k of Object.keys(nuovo)) if (nuovo[k] != null && nuovo[k] !== "") campi[k] = { da: null, a: nuovo[k] };
     await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(x), campi });
@@ -128,11 +141,14 @@ async function ordine(cli, tenant, sess, c, w) {
   const id = idValido(c.id), prima = await carica(cli, tenant, id, true);
   /* il prezzo e' del livello 1: chi non lo e' non lo cambia (resta quello che c'era) */
   const prezzo = w.economia ? x.prezzo_persona : prima.prezzo_persona;
+  /* l'anagrafica del cliente e l'acconto: del livello 1; chi non lo e' lascia com'erano */
+  const an = w.economia ? { cliente_email: x.cliente_email || null, cliente_telefono: x.cliente_telefono || null, cliente_indirizzo: x.cliente_indirizzo || null, acconto: x.acconto == null ? null : x.acconto }
+    : { cliente_email: prima.cliente_email || null, cliente_telefono: prima.cliente_telefono || null, cliente_indirizzo: prima.cliente_indirizzo || null, acconto: prima.acconto };
   await cli.query(
     `UPDATE ordine_servizio SET data=$3, titolo=$4, cliente=$5, stato=$6, ospiti_contratto=$7, ospiti=$8, prezzo_persona=$9, menu=$10::jsonb, nota=$11,
-            modificato=now(), modificato_da=$12 WHERE tenant_id=$1 AND id=$2`,
-    [tenant, id, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, prezzo, JSON.stringify(x.menu), x.nota, sess.utente || "?"]);
-  const dopo = Object.assign({}, x, { prezzo_persona: prezzo });
+            cliente_email=$13, cliente_telefono=$14, cliente_indirizzo=$15, acconto=$16, modificato=now(), modificato_da=$12 WHERE tenant_id=$1 AND id=$2`,
+    [tenant, id, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, prezzo, JSON.stringify(x.menu), x.nota, sess.utente || "?", an.cliente_email, an.cliente_telefono, an.cliente_indirizzo, an.acconto]);
+  const dopo = Object.assign({}, x, { prezzo_persona: prezzo }, an);
   const campi = AUD.delta(comeScritto(prima, w.economia), comeScritto(dopo, w.economia));
   if (campi) await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(dopo), campi });
   return id;

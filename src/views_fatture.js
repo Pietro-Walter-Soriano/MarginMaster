@@ -408,6 +408,8 @@ function dipingiAzioni(ff) {
       + (S.selParz && sel.length === 1 ? "<span class='ft-paga ft-parz'><label class='ft-inl'>importo € <input type='text' inputmode='decimal' id='ft-sel-imp' placeholder='"
         + (sel[0].residuo != null ? "residuo " + String(sel[0].residuo).replace(".", ",") : "quanto paghi") + "' value='" + esc(S.selImp) + "'></label>"
         + "<button type='button' class='btn' data-ft='sel-parz-ok'" + (S.occupato ? " disabled" : "") + ">Registra</button></span>" : "")
+      /* 19/11: se fra le selezionate ce n'e' qualcuna gia' pagata (anche in parte) si puo' riportarla su «da pagare» */
+      + (sel.some(x => x.pag || (x.vers && x.vers.length)) ? "<button type='button' class='btn pv-mini' data-ft='sel-da'" + (S.occupato ? " disabled" : "") + " title='Toglie i pagamenti registrati sulle fatture scelte: tornano da pagare'>↩ Riporta su «da pagare»</button>" : "")
       + "<button type='button' class='btn pv-mini' data-ft='sel-via'>Deseleziona</button></div>";
   }
   box.innerHTML = h;
@@ -740,7 +742,11 @@ function aggancia(root) {
     if (a === "sel-tutte") { for (const x of filtrate()) S.sel.add(x.s); S.msg = null; return dipingiResto(); }
     if (a === "sel-via") { S.sel.clear(); return dipingiResto(); }
     if (a === "sel-pagate") { const i = el("ft-sel-il"); return salvaSel((i && i.value) || S.srv.dati.oggi, S.selMetodo); }
-    if (a === "sel-da") return salvaSel(null);
+    if (a === "sel-da") {
+      const R = S.srv.dati, n = [...S.sel].map(x => R.per.get(x)).filter(x => x && (x.pag || (x.vers && x.vers.length))).length;
+      if (!n || !confirm("Riportare su «da pagare» " + n + (n === 1 ? " fattura" : " fatture") + "? I pagamenti registrati su " + (n === 1 ? "di essa" : "di esse") + " vengono tolti.")) return;
+      return salvaSel(null);
+    }
     if (a === "sel-parz") { S.selParz = !S.selParz; return dipingiAzioni(filtrate()); }
     if (a === "sel-parz-ok") return salvaParziale();
     if (a === "ed-salva") return salvaEdit(false);

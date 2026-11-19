@@ -215,6 +215,10 @@ function perCentri(stato, ok) {
   return Object.assign({}, stato, { lista: stato.lista.filter(mio), ordini, recenti, budget });
 }
 
+/* IL BUDGET RIMANENTE si vede solo ai livelli 1 e 2 (19/11, Walter): al livello 3 la fascia «restano X su Y» e i limiti non partono dal server. L'account di emergenza conta come livello 1. */
+const vedeBudget = sess => !!sess && (sess.fonte === "env" || sess.livello === 1 || sess.livello === 2);
+const senzaBudget = (stato, sess) => (vedeBudget(sess) || !stato || !stato.budget ? stato : Object.assign({}, stato, { budget: null }));
+
 module.exports = async function ordini(req, res) {
   A.headerBase(res);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -262,7 +266,7 @@ module.exports = async function ordini(req, res) {
     if (t2 - t0 > 3000) console.warn("ordini GET lento: stato " + (t1 - t0) + " ms, centri " + (t2 - t1) + " ms, ordini " + (stato.ordini || []).length + ", lista " + (stato.lista || []).length);
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify(perCentri(stato, centri)));
+    return res.end(JSON.stringify(senzaBudget(perCentri(stato, centri), acc.sess)));
   }
 
   if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return male(415, "serve Content-Type: application/json");
@@ -295,7 +299,7 @@ module.exports = async function ordini(req, res) {
     return male(502, "salvataggio non riuscito: non è stato cambiato nulla");
   }
   res.statusCode = 200;
-  return res.end(JSON.stringify(Object.assign({ ok: true }, stato)));
+  return res.end(JSON.stringify(Object.assign({ ok: true }, senzaBudget(stato, acc.sess))));
 };
 
 /* ------------------------------------------------------------------ utilita' */

@@ -349,6 +349,18 @@ async function provaApi() {
   r = await O("POST", { azione: "budget-imposta", reparto: ID.Pizzeria, mese: meseOra, importo: 99999 });
   ok(r.status === 403, "e non puo' nemmeno alzare il budget");
   A.accesso = vecchioB;
+  /* 19/11: il budget rimanente lo vedono solo i livelli 1 e 2 */
+  { const v0 = A.accesso;
+    A.accesso = async () => ({ sess: { utente: "mario", livello: 2, locale: "meduza", fonte: "db", permessi: { reparti: true } } });
+    let g = await O("GET");
+    ok(g.status === 200 && g.json.budget && Array.isArray(g.json.budget.centri) && g.json.budget.centri.length > 0, "livello 2: il server manda il budget (restano X su Y)");
+    A.accesso = async () => ({ sess: { utente: "luca", livello: 3, locale: "meduza", fonte: "db", permessi: { reparti: true } } });
+    g = await O("GET");
+    ok(g.status === 200 && g.json.budget === null && !JSON.stringify(g.json).includes('"in_lista"'), "livello 3: il budget non parte dal server (niente limiti, niente ordinato)");
+    g = await O("POST", { azione: "riga-aggiungi", reparto: ID.Cucina, descrizione: "PROVA LIVELLO3", fornitore: "X SRL", unita: "KG", quantita: 1 });
+    ok(g.status === 200 && g.json.budget === null, "livello 3: anche la risposta di una scrittura non porta il budget");
+    await O("POST", { azione: "riga-togli", id: (g.json.lista.find(l => l.descrizione === "PROVA LIVELLO3") || {}).id });
+    A.accesso = v0; }
   /* il livello 1 forza, e resta scritto */
   r = await O("POST", { azione: "ordine-crea", fornitore: "CASEIFICIO SRL", testo: "x", forza: true });
   ok(r.status === 200 && r.json.ordini.filter(x => x.fornitore === "CASEIFICIO SRL").length === 2, "il livello 1 forza e l'ordine parte");
