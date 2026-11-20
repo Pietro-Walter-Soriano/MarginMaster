@@ -1,0 +1,53 @@
+# MarginMaster — Caddy: l'UNICA porta pubblica (80/443). Installato in /etc/caddy/Caddyfile.
+# Il dominio sta in /etc/caddy/marginmaster.env  (MM_DOMAIN=app.esempio.it). Con un dominio vero Caddy prende e rinnova
+# da solo il certificato HTTPS (Let's Encrypt) e reindirizza http -> https.
+{
+	email {$MM_ACME_EMAIL}
+}
+
+{$MM_DOMAIN} {
+	encode zstd gzip
+
+	# file statici (loghi, firme, robots.txt): serviti direttamente, SOLO se esistono in static/. Caddy normalizza il
+	# percorso: un `..` non esce da questa cartella.
+	root * /opt/marginmaster/current/static
+	@statico file
+	handle @statico {
+		file_server
+		header Cache-Control "public, max-age=3600"
+	}
+
+	# tutto il resto (pagine, /app.js, /api/*, login) passa dall'applicazione
+	handle {
+		reverse_proxy 127.0.0.1:3000 {
+			# connessioni che durano (aggiornamenti live, SSE): niente buffer, nessun timeout di lettura
+			flush_interval -1
+			transport http {
+				keepalive 90s
+				read_timeout 120s
+			}
+			health_uri /healthz
+			health_interval 15s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+
+	request_body {
+		max_size 10MB
+	}
+
+	log {
+		output file /var/log/caddy/marginmaster.log {
+			roll_size 20MiB
+			roll_keep 10
+		}
+		format json
+	}
+}

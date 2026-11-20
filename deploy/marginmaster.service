@@ -1,0 +1,43 @@
+# MarginMaster — il server applicativo (Node). Installato in /etc/systemd/system/marginmaster.service
+[Unit]
+Description=MarginMaster (gestionale) - server applicativo
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=marginmaster
+Group=marginmaster
+WorkingDirectory=/opt/marginmaster/current
+EnvironmentFile=/etc/marginmaster/env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=2
+# 5 riavvii in 60 s = qualcosa e' rotto davvero: ci si ferma e si guarda il log, non si martella
+StartLimitIntervalSec=60
+StartLimitBurst=5
+TimeoutStopSec=25
+KillSignal=SIGTERM
+
+# --- confinamento: il processo vede solo cio' che gli serve ---
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+MemoryMax=2G
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -29,7 +29,7 @@ function creaPool(chiave, u, nome) {
   if (!globalThis[chiave]) {
     globalThis[chiave] = new Pool({
       connectionString: u,
-      max: 1,
+      max: Number(process.env.PG_POOL_MAX) || 1,   // serverless: 1 per istanza. Server (VPS, D-275): server/index.js lo alza
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 8000,
       application_name: nome,
