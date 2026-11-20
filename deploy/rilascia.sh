@@ -20,7 +20,9 @@ SHA="$(git rev-parse --short=10 "$REF")"
 REL="/opt/marginmaster/releases/$SHA"
 echo "== rilascio $SHA su $HOST"
 
-git diff --quiet "$REF" -- . 2>/dev/null || [ "$REF" != "HEAD" ] || { echo "STOP: albero sporco, si rilascia solo cio' che e' committato"; exit 1; }
+if [ "$REF" = "HEAD" ] && ! git diff --quiet HEAD -- api src server scripts config deploy static package.json package-lock.json; then
+  echo "STOP: ci sono modifiche non committate nel codice: si rilascia solo cio' che e' committato"; exit 1
+fi
 
 echo "== 1/5 carico"
 git archive --format=tar "$REF" | ssh -o BatchMode=yes "$HOST" "rm -rf '$REL' && mkdir -p '$REL' && tar -x -C '$REL'"
