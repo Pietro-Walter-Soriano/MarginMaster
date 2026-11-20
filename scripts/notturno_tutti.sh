@@ -19,7 +19,11 @@ for a in "$@"; do case "$a" in --solo=*) SOLO="${a#*=}" ;; *) ARGS+=("$a") ;; es
 TENANTS=()
 for d in data/*/; do
   id="$(basename "$d")"
-  [ -f "$d/aruba/credenziali.json" ] || continue
+  if printf '%s\n' "${ARGS[@]:-}" | grep -qx -- '--senza-scarico'; then
+    [ -f "$d/tenant.json" ] && [ -d "$d/reale/xml" ] || continue     # server (D-276): niente credenziali Aruba, solo XML portati dal Pi
+  else
+    [ -f "$d/aruba/credenziali.json" ] || continue
+  fi
   [[ "$id" =~ ^[a-z][a-z0-9_-]{1,31}$ ]] || continue
   [ -n "$SOLO" ] && [ "$SOLO" != "$id" ] && continue
   TENANTS+=("$id")

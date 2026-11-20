@@ -54,11 +54,12 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 export PATH="/usr/local/bin:/usr/bin:/bin"
 
-FORZA=0; LOCALE=0; GIORNI=30; TENANT=""
+FORZA=0; LOCALE=0; GIORNI=30; TENANT=""; SENZA=0
 for a in "$@"; do case "$a" in
   --tenant=*)   TENANT="${a#*=}" ;;
   --forza)      FORZA=1 ;;
   --locale)     LOCALE=1 ;;
+  --senza-scarico) SENZA=1 ;;   # sul SERVER (D-276): gli XML li ha gia' portati il Pi, che e' l'unico a parlare con Aruba
   --giorni=*)   GIORNI="${a#*=}" ;;
   *) echo "argomento sconosciuto: $a" >&2; exit 64 ;;
 esac; done
@@ -67,6 +68,13 @@ esac; done
 # Con --tenant=<id>: data/<id>/reale e tmp/notturno.<id>.* — un lock, un log e uno stato PER tenant,
 # cosi' due passate di tenant diversi non si bloccano a vicenda e un guasto non copre l'altro.
 # L'elenco dei tenant e il loop stanno in notturno_tutti.sh; questo script ne fa uno solo.
+# URL del database: l'ambiente prima (sul server lo da' systemd da /etc/marginmaster/env), poi .env.local (Pi, storico).
+url_db() {
+  local v
+  if [ "$LOCALE" = "1" ]; then v=$(sed -n 's/^DATABASE_URL_LOCAL=//p' .env.local 2>/dev/null | tr -d "\"'")
+  else v="${DATABASE_URL_UNPOOLED:-}"; [ -z "$v" ] && v=$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env.local 2>/dev/null | tr -d "\"'"); fi
+  printf '%s' "$v"
+}
 if [ -n "$TENANT" ]; then
   case "$TENANT" in *[!a-z0-9_-]*|"") echo "tenant non valido: $TENANT" >&2; exit 64 ;; esac
   REALE="data/$TENANT/reale"; SUF=".$TENANT"; TARG="--tenant=$TENANT"
@@ -123,7 +131,9 @@ NUOVE=null
 DERIVA=""
 CONTR_PI=$(node -p 'require("./config/contratto.js").versione()' 2>/dev/null || echo "?")
 CONTR_GH="?"
-if git fetch -q origin main 2>/dev/null; then
+if [ ! -e .git ]; then
+  echo "   release del server (senza git): il codice e' quello rilasciato con deploy/rilascia.sh, nessun confronto con origin"
+elif git fetch -q origin main 2>/dev/null; then
   CONTR_GH=$(git show origin/main:api/_lib/contratto.json 2>/dev/null \
     | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).versione||"?"))}catch(e){process.stdout.write("?")}})' 2>/dev/null || echo "?")
   if [ "$CONTR_PI" != "?" ] && [ "$CONTR_GH" != "?" ] && [ "$CONTR_PI" != "$CONTR_GH" ]; then
@@ -144,10 +154,14 @@ fi
 echo "── 1/5 scarico incrementale (finestra $GIORNI giorni sulla data di ricezione)"
 # ⚠️ IL CODICE D'USCITA SI CATTURA SULLA RIGA DEL COMANDO, MAI DENTRO `if ! cmd`.
 # Vedi la nota lunga allo stadio 3: `if ! cmd; then CODE=$?` scrive SEMPRE 0.
-node scripts/scarica_xml.js --giorni="$GIORNI" $TARG; CODE=$?
-if [ "$CODE" -ne 0 ]; then
-  stato "fallito" "scarico" "scarica_xml.js uscito $CODE: database lasciato invariato"
-  exit 1
+if [ "$SENZA" = "1" ]; then
+  echo "   saltato: gli XML li ha portati il Pi (unico a parlare con Aruba)"
+else
+  node scripts/scarica_xml.js --giorni="$GIORNI" $TARG; CODE=$?
+  if [ "$CODE" -ne 0 ]; then
+    stato "fallito" "scarico" "scarica_xml.js uscito $CODE: database lasciato invariato"
+    exit 1
+  fi
 fi
 
 # Quante ne ha portate a casa: lo dichiara `indice.json`, non lo indovino dal log.
@@ -187,11 +201,7 @@ fi
 # XML sul disco e una query: i file con lo stesso sha256 non si ricaricano.
 # Non blocca la passata: una fattura che non si apre dal sito e' meno grave di numeri vecchi.
 echo "── 2b documenti originali (XML senza allegati) → database"
-if [ "$LOCALE" = "1" ]; then
-  D_URL=$(sed -n 's/^DATABASE_URL_LOCAL=//p' .env.local | tr -d '"'"'"'')
-else
-  D_URL=$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env.local | tr -d '"'"'"'')
-fi
+D_URL=$(url_db)
 if [ -z "$D_URL" ]; then
   echo "   ⚠ manca l'URL del database in .env.local: documenti non caricati"
   DOC_KO=1
@@ -217,11 +227,7 @@ if [ "$NUOVE" = "0" ] && [ "$FORZA" = "0" ]; then
     # l'ora vera dei numeri.
     # NON blocca la passata: un timbro di freschezza mancato e' meno grave di dati veri
     # non pubblicati, e il salto non ha comunque niente da pubblicare.
-    if [ "$LOCALE" = "1" ]; then
-      V_URL=$(sed -n 's/^DATABASE_URL_LOCAL=//p' .env.local | tr -d '"'"'"'')
-    else
-      V_URL=$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env.local | tr -d '"'"'"'')
-    fi
+    V_URL=$(url_db)
     node scripts/tocca_verifica.js "--url=$V_URL" $TARG; CODE=$?
     [ "$CODE" -ne 0 ] && echo "   ⚠ tocca_verifica.js uscito $CODE: il salto e' legittimo ma il database non lo sa; se si ripete, il cruscotto mostrera' un avviso di guasto falso"
     stato "ok" "salto" "nessuna fattura nuova in $GIORNI giorni e nessuna regola modificata: niente da ricalcolare${BACKUP_KO:+ (⚠ backup correzione fallito)}${DOC_KO:+ (⚠ documenti non caricati)}"
@@ -258,11 +264,7 @@ fi
 # cioe' esattamente il mestiere per cui il pooler e' lo strumento sbagliato.
 # Le virgolette vanno via qui: `vercel env pull` scrive i valori quotati, e `pg` prende la
 # virgoletta per un pezzo di hostname e muore con `getaddrinfo ENOTFOUND base`.
-if [ "$LOCALE" = "1" ]; then
-  DEST="--url=$(sed -n 's/^DATABASE_URL_LOCAL=//p' .env.local | tr -d '"'"'"'')"
-else
-  DEST="--url=$(sed -n 's/^DATABASE_URL_UNPOOLED=//p' .env.local | tr -d '"'"'"'')"
-fi
+DEST="--url=$(url_db)"
 if [ "$DEST" = "--url=" ]; then
   stato "fallito" "config" "manca l'URL del database in .env.local (locale=$LOCALE): dati classificati ma non pubblicati"
   exit 1

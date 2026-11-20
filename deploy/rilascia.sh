@@ -31,6 +31,7 @@ echo "== 2-3/5 dipendenze, guscio, cancello"
 ssh -o BatchMode=yes "$HOST" "set -euo pipefail; cd '$REL';
   npm ci --omit=dev --no-audit --no-fund --loglevel=error;
   node scripts/web_guscio.js >/dev/null;
+  ln -sfn /var/lib/marginmaster/data '$REL/data'; ln -sfn /var/lib/marginmaster/tmp '$REL/tmp';
   chmod -R a+rX '$REL'" 
 # i controlli leggono il database: girano come l'utente del servizio, che e' l'unico a poter leggere /etc/marginmaster/env
 ssh -o BatchMode=yes "$HOST" "sudo -u marginmaster bash -c 'set -euo pipefail; set -a; . /etc/marginmaster/env; set +a; cd $REL;

@@ -1,0 +1,19 @@
+[Unit]
+Description=MarginMaster - passata notturna sul server (XML gia' portati dal Pi -> lettura -> classificazione -> database)
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=marginmaster
+Group=marginmaster
+WorkingDirectory=/opt/marginmaster/current
+EnvironmentFile=/etc/marginmaster/env
+Environment=NODE_ENV=production
+ExecStart=/bin/bash /opt/marginmaster/current/scripts/notturno_tutti.sh --senza-scarico
+TimeoutStartSec=45min
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
