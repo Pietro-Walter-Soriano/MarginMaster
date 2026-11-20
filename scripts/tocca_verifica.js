@@ -61,6 +61,7 @@ const morte = m => { console.error("✗ " + m); process.exit(1); };
  * virgoletta per un pezzo di hostname, morendo con `getaddrinfo ENOTFOUND base`. Quarto
  * punto del progetto che deve saperlo (sync.js, backup_correzione.js, notturno.sh). */
 function env(k) {
+  if (process.env[k]) return process.env[k].trim().replace(/^["']|["']$/g, "");   /* sul server (D-276) le variabili le da' systemd, non c'e' .env.local */
   const f = path.join(__dirname, "..", ".env.local");
   if (!fs.existsSync(f)) return null;
   const m = fs.readFileSync(f, "utf8").match(new RegExp("^" + k + "=(.*)$", "m"));

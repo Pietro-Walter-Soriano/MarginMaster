@@ -51,6 +51,7 @@ const morte = m => { console.error("✗ " + m); process.exit(1); };
  * scrive i valori quotati e `pg` prende la virgoletta per un pezzo di hostname, morendo
  * con `getaddrinfo ENOTFOUND base`. Terzo punto del progetto che deve saperlo. */
 function env(k) {
+  if (process.env[k]) return process.env[k].trim().replace(/^["']|["']$/g, "");   /* sul server (D-276) le variabili le da' systemd, non c'e' .env.local */
   const f = path.join(__dirname, "..", ".env.local");
   if (!fs.existsSync(f)) return null;
   const m = fs.readFileSync(f, "utf8").match(new RegExp("^" + k + "=(.*)$", "m"));
