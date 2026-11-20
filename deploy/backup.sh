@@ -9,7 +9,7 @@ umask 077
 for db in meduza meduza_zmenu; do
   sudo -u postgres pg_dump -Fc -Z 6 "$db" > "$DEST/$db-$DATA.dump.tmp"
   # un dump che non si riesce a leggere non e' un backup
-  sudo -u postgres pg_restore -l "$DEST/$db-$DATA.dump.tmp" >/dev/null
+  pg_restore -l "$DEST/$db-$DATA.dump.tmp" >/dev/null
   mv "$DEST/$db-$DATA.dump.tmp" "$DEST/$db-$DATA.dump"
 done
 find "$DEST" -name '*.dump' -mtime +14 -delete
