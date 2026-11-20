@@ -1,5 +1,5 @@
 # MarginMaster — Caddy: l'UNICA porta pubblica (80/443). Installato in /etc/caddy/Caddyfile.
-# Il dominio sta in /etc/marginmaster/caddy.env  (MM_DOMAIN=app.esempio.it). Con un dominio vero Caddy prende e rinnova
+# Il dominio sta in /etc/caddy/marginmaster.env  (MM_DOMAIN=app.esempio.it). Con un dominio vero Caddy prende e rinnova
 # da solo il certificato HTTPS (Let's Encrypt) e reindirizza http -> https.
 {
 	email {$MM_ACME_EMAIL}
