@@ -4284,3 +4284,10 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 - **Perché.** I dati delle fatture devono stare sul server (utenti live, un solo database); il Pi resta solo dove serve per forza (IP italiano).
 - **Alternativa scartata.** Pi come ponte che scrive nel database del server: lo tiene collegato al gestionale; un IP italiano dedicato: costo e tempo, ancora da verificare se Aruba lo accetta.
 - **Rischio.** Se il Pi è spento alle 03:15 niente fatture nuove (`Persistent=true` recupera all'accensione). Una passata nuova sul server riscrive le finestre `payload_cache`: se si cambia il contratto serve prima `rilascia.sh`.
+
+## D-277 · 2026-11-20 · Scontrini: «Tipo documento» (Scontrino / Conto / Fattura / Nota di credito)
+- **Decisione.** Il «Tipo Doc» del report ZMenu «Incassi e Pagamenti» non è una colonna: lo ricaviamo dai campi fiscali della testata `transactions` (già scaricati, nessuna modifica a plugin o schema). `api/_rotte/vendite.js` `tipoDoc()`: `fiscal_credit_note` → Nota di credito; `fiscal_invoice` → Fattura; `fiscal_bill`/`fiscal_receipt` → Scontrino; nessuno dei quattro → **Conto**. Vista Scontrini: tendina «Documento» (solo se nel periodo ce n'è più d'uno), etichetta sulla riga e titolo della carta («CONTO n. …»).
+- **Perché.** Walter voleva il valore «Conto» visto nel report ZMenu.
+- **Verifica.** 19/11: i 4 scontrini dello screenshot (14740, 14741, 14742, 14744) hanno `fiscal_bill`; il conto 14743 no. Il 19/11 ha 74 transazioni con `fiscal_bill` e 8 senza.
+- **Ipotesi dichiarata.** «Senza campi fiscali = Conto» è provata su un solo giorno e su un solo conto del report; un preconto mai incassato finirebbe tra i Conti. 14748 e 14749 del report non erano ancora scaricati: da riverificare col prossimo invio.
+- **Alternativa scartata.** Scaricare la tabella Pagamenti per decidere con certezza: più peso sul DB ZMenu, rimandato finché la regola regge.

@@ -73,6 +73,16 @@ async function tuttiNomi(pz, tenant) {
   return out;
 }
 
+/* «Tipo Doc» del report ZMenu Incassi e Pagamenti (D-277): ZMenu non lo salva in una colonna, si legge dai campi fiscali della testata.
+   Battuto fiscalmente = Scontrino (fiscal_bill/fiscal_receipt), fattura e nota di credito hanno il loro campo; senza nessuno dei quattro
+   e' un Conto (non battuto fiscalmente: ipotesi verificata sui conti del 19/11, non su tutta la storia). */
+function tipoDoc(t) {
+  const v = k => t[k] != null && t[k] !== "";
+  if (v("fiscal_credit_note")) return "Nota di credito";
+  if (v("fiscal_invoice")) return "Fattura";
+  if (v("fiscal_bill") || v("fiscal_receipt")) return "Scontrino";
+  return "Conto";
+}
 /* La testata di uno scontrino, nella forma che il browser usa sia per l'elenco sia per lo scontrino aperto. */
 function testata(t, lotto) {
   return {
@@ -81,6 +91,7 @@ function testata(t, lotto) {
     tot: r2(t.total_amount), cop: num(t.guests_num), cassa: t.till_id != null ? t.till_id : null, op: t.operator_id != null ? t.operator_id : null, cam: t.table_operator_id != null ? t.table_operator_id : null,
     fascia: t.foxmenu_time_slot_id != null ? t.foxmenu_time_slot_id : null, servizio: t.foxmenu_service_type_id != null ? t.foxmenu_service_type_id : null,
     causale: t.transaction_causal_id != null ? t.transaction_causal_id : null, split: t.split_num != null ? num(t.split_num) : null,
+    doc: tipoDoc(t),
   };
 }
 const tavoloDi = tv => (tv ? { sala: tv.hall_num != null ? tv.hall_num : null, tavolo: tv.table_num != null ? String(tv.table_num) : "", aperto: tv.opening_time || null } : null);
@@ -349,6 +360,7 @@ module.exports = async function vendite(req, res) {
   return res.end(corpo);
 };
 
+module.exports.tipoDoc = tipoDoc;
 module.exports.costruisciGiorno = costruisciGiorno;
 module.exports.giornata = giornata;
 module.exports.calcolaStats = calcolaStats;

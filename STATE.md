@@ -62,6 +62,8 @@
 - **Accessi:** LV1 dirigente, LV2/LV3 con permessi + eccezioni per persona. **Walter entra con `meduza`.** Tony NON è su Neon. «Da chiamare» ancora sbagliato in `alertAlti` e nella spia del cockpit (D-077).
 - **Notturno:** `meduza-notturno.timer` (03:15), esito in `tmp/notturno.stato.json`; >26 h → cartello rosso.
 
+- **D-277 (20/11, solo codice):** Scontrini ha il «Tipo documento» (Scontrino/Conto/Fattura/Nota di credito) ricavato da `fiscal_*`; «Conto» = nessun campo fiscale, provato solo sul 19/11. Da riverificare coi conti 14748/14749 quando arrivano.
+
 ## Come si tocca la produzione
 ```
 cd /home/pi/.openclaw/workspace-meduza
