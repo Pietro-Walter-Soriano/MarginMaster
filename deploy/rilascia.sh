@@ -30,11 +30,13 @@ git archive --format=tar "$REF" | ssh -o BatchMode=yes "$HOST" "rm -rf '$REL' &&
 echo "== 2-3/5 dipendenze, guscio, cancello"
 ssh -o BatchMode=yes "$HOST" "set -euo pipefail; cd '$REL';
   npm ci --omit=dev --no-audit --no-fund --loglevel=error;
-  set -a; . /etc/marginmaster/env; set +a;
   node scripts/web_guscio.js >/dev/null;
+  chmod -R a+rX '$REL'" 
+# i controlli leggono il database: girano come l'utente del servizio, che e' l'unico a poter leggere /etc/marginmaster/env
+ssh -o BatchMode=yes "$HOST" "sudo -u marginmaster bash -c 'set -euo pipefail; set -a; . /etc/marginmaster/env; set +a; cd $REL;
   node scripts/check_carico.js --silenzio;
   node scripts/check_schema_db.js;
-  node scripts/check_contratto.js" || { echo "STOP: il cancello non passa. Online resta la versione di prima."; exit 1; }
+  node scripts/check_contratto.js'" || { echo "STOP: il cancello non passa. Online resta la versione di prima."; exit 1; }
 
 echo "== 4/5 attivazione"
 PREC="$(ssh -o BatchMode=yes "$HOST" "readlink -f /opt/marginmaster/current || true")"
