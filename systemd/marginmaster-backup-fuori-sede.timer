@@ -1,0 +1,8 @@
+[Unit]
+Description=MarginMaster: copia fuori sede dei backup alle 04:10 (dopo il dump delle 02:30 UTC)
+[Timer]
+OnCalendar=*-*-* 04:10:00
+Persistent=true
+RandomizedDelaySec=5min
+[Install]
+WantedBy=timers.target

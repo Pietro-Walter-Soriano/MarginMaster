@@ -1,6 +1,6 @@
 [Unit]
-Description=Meduza: passata notturna Aruba -> XML -> classificazione -> database
-Documentation=file:///home/pi/.openclaw/workspace-meduza/scripts/notturno_tutti.sh
+Description=Meduza: scarico notturno da Aruba e invio degli XML al server (D-276)
+Documentation=file:///home/pi/.openclaw/workspace-meduza/scripts/notturno_pi.sh
 # `network-online.target` nella sessione UTENTE non garantisce quasi niente (systemd-networkd-
 # wait-online e' un servizio di sistema), quindi la rete si aspetta davvero in ExecStartPre.
 # Qui resta come suggerimento di ordinamento, non come garanzia.
@@ -32,7 +32,7 @@ WorkingDirectory=/home/pi/.openclaw/workspace-meduza
 ExecStartPre=/usr/bin/env bash -c 'for i in $(seq 1 60); do [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ] && exit 0; sleep 5; done; echo "ATTENZIONE: orologio non sincronizzato dopo 300s, parto comunque" >&2'
 ExecStartPre=/usr/bin/env bash -c 'for i in $(seq 1 30); do getent hosts auth.fatturazioneelettronica.aruba.it >/dev/null 2>&1 && exit 0; sleep 5; done; echo "ATTENZIONE: aruba non risolve dopo 150s, parto comunque" >&2'
 
-ExecStart=/usr/bin/env bash /home/pi/.openclaw/workspace-meduza/scripts/notturno_tutti.sh
+ExecStart=/usr/bin/env bash /home/pi/.openclaw/workspace-meduza/scripts/notturno_pi.sh
 
 # La passata piena misurata sta sotto i 2 minuti (92s il 23/09) e il solo `sync.js` ne usa
 # 54. Il tetto e' largo perche' il collo di bottiglia e' Aruba, non il Pi: dopo giorni di

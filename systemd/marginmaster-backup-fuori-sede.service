@@ -1,0 +1,6 @@
+[Unit]
+Description=MarginMaster: copia sul Pi dei backup del server (fuori sede)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash /home/pi/.openclaw/workspace-meduza/deploy/backup_fuori_sede.sh
+Nice=10
