@@ -1,0 +1,7 @@
+[Unit]
+Description=MarginMaster - backup dei database
+[Service]
+Type=oneshot
+ExecStart=/opt/marginmaster/current/deploy/backup.sh
+Nice=10
+IOSchedulingClass=idle
