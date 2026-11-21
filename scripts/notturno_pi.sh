@@ -40,6 +40,12 @@ if [ "$AVVIA" = 1 ]; then
   [ "$CS" -ne 0 ] && KO=1; case "$SRV" in ok:*) ;; *) KO=1 ;; esac
   echo "   server: $SRV"
 fi
+# Neon (copia letta da Vercel, finche' il sito vero e' li): stessa passata, dagli XML appena scaricati. Salta da sola se non c'e' niente di nuovo.
+if [ "$AVVIA" = 1 ]; then
+  echo "──── Neon/Vercel: lettura, classificazione, sync (notturno_tutti --senza-scarico)"
+  bash scripts/notturno_tutti.sh --senza-scarico; CN=$?
+  if [ "$CN" -ne 0 ]; then KO=1; SRV="$SRV · NEON FALLITO (exit $CN)"; echo "   ✗ Neon: exit $CN"; fi
+fi
 python3 - "$KO" "$NUOVE" "$SRV" "$(( $(date +%s) - T0 ))" "$(for k in "${!ESITO[@]}"; do echo "$k=${ESITO[$k]}"; done)" <<'PY'
 import json, sys, datetime
 ko, nuove, srv, dur, righe = sys.argv[1:6]
