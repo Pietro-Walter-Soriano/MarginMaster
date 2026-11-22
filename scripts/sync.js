@@ -33,7 +33,8 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const { execFileSync } = require("child_process");
+const { execFile } = require("child_process");
+const os = require("os");
 const { Client } = require("pg");
 
 const ROOT = path.join(__dirname, "..");
@@ -107,6 +108,29 @@ const PARZIALE = CONTRATTO.FINESTRE.filter(f => !FINESTRE.includes(f));
 
 const nz = v => (v === undefined || v === "" || Number.isNaN(v) ? null : v);
 const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
+
+/* Lancia build_reale.js per ogni finestra, al piu' N alla volta. Un errore ferma tutto come
+ * prima (execFileSync lanciava): nessun payload a meta' finisce nel database. */
+function calcolaPayload(finestre, comando) {
+  const forzato = Number(process.env.SYNC_PARALLELO);
+  const perMemoria = Math.floor(os.freemem() / (400 * 1048576));
+  const n = Math.max(1, Math.min(finestre.length, forzato > 0 ? forzato : Math.min(4, perMemoria, os.cpus().length)));
+  const fatti = {};
+  let i = 0;
+  const lavoratore = async () => {
+    while (i < finestre.length) {
+      const fin = finestre[i++];
+      const { out, args } = comando(fin);
+      await new Promise((ok, ko) => {
+        const c = execFile(process.execPath, args, { cwd: ROOT, maxBuffer: 64 * 1048576 }, e =>
+          e ? ko(new Error(`build_reale.js per la finestra ${fin} fallito: ${e.message.split("\n")[0]}`)) : ok());
+        c.stderr.pipe(process.stderr);
+      });
+      fatti[fin] = out;
+    }
+  };
+  return Promise.all(Array.from({ length: n }, lavoratore)).then(() => fatti);
+}
 
 /* ------------------------------------------------------------------- main */
 (async function main() {
@@ -404,15 +428,23 @@ const d = s => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(
     console.log("  ⚠ riga_esclusa non letta (" + String(e.message).split("\n")[0] + "): nessuna riga esclusa dai prezzi");
   }
   console.log(`  righe escluse dai prezzi: ${nRigheEsc}`);
-  for (const fin of FINESTRE) {
+  for (const fin of FINESTRE)
     if (!(fin in MESI_DI)) morte(`finestra sconosciuta: ${fin} (ammesse: ${Object.keys(MESI_DI).join(", ")})`);
+  /* I PAYLOAD SI CALCOLANO IN PARALLELO (22/11). Le finestre sono indipendenti: stessi file di
+   * ingresso, uscite diverse. In fila costavano ~2,2 s l'una (8-9 s per quattro, sul Pi); in
+   * parallelo ~5 s in tutto. Ogni build_reale.js occupa ~280 MB: quanti insieme lo decide la
+   * memoria libera (SYNC_PARALLELO forza il numero, 1 = come prima). La scrittura nel database
+   * resta in fila e nell'ordine delle finestre, dentro la stessa transazione. */
+  const pronti = await calcolaPayload(FINESTRE, fin => {
     const out = path.join(tmp, `payload-${fin}.json`);
     const args = ["scripts/build_reale.js", `--payload=${path.relative(ROOT, out)}`, `--escluse=${path.relative(ROOT, fileEscluse)}`,
       `--righe-escluse=${path.relative(ROOT, fileRighe)}`];
     if (MESI_DI[fin]) args.push(`--mesi=${MESI_DI[fin]}`);
     if (opz("tenant")) args.push(`--tenant=${opz("tenant")}`);   // D-165: i dati di QUEL locale, non data/reale
-    execFileSync(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] });
-
+    return { out, args };
+  });
+  for (const fin of FINESTRE) {
+    const out = pronti[fin];
     const json = fs.readFileSync(out);
     const p = JSON.parse(json);
     /* GUARDIA DEL CONTRATTO (D-049): il payload deve dichiarare la versione che questo

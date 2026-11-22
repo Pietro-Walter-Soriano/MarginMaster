@@ -70,16 +70,64 @@ module.exports = async function prezzi_base(req, res) {
 
   /* ---- GET ---- */
   if (req.method === "GET" || req.method === "HEAD") {
-    let rows;
-    try {
-      const r = await p.query(
-        "SELECT chiave, prezzo, unita, note, massimo, chi, aggiornato FROM prezzi_base WHERE tenant_id=$1 ORDER BY chiave",
-        [tenant]);
-      rows = r.rows;
-    } catch (e) {
-      console.error("prezzi_base GET:", e && e.message);
-      return male(502, "database non raggiungibile");
-    }
+    /* TUTTE LE LETTURE INSIEME (22/11). Erano 17 query in fila: sul VPS, con il pool a 10
+     * connessioni, ogni richiesta pagava 17 viaggi uno dopo l'altro, e questa rotta la chiama
+     * il boot e ogni giro della sincronia fra computer. Ora partono insieme: il tempo e' quello
+     * della query piu' lenta. Su Vercel (pool a 1) il driver le mette in coda sulla stessa
+     * connessione: nessun peggioramento. Le regole non cambiano: prezzi_base e' obbligatoria
+     * (502 se fallisce), ogni altra tabella e' tollerante e il suo `*_ok` dice se c'e'
+     * (schema non ancora applicato = tasto spento, non errore). */
+    const leggi = (nome, sql) => p.query(sql, [tenant]).then(r => r.rows, e => {
+      console.error("prezzi_base GET " + nome + ":", e && e.message);
+      return null;
+    });
+    const base = p.query(
+      "SELECT chiave, prezzo, unita, note, massimo, chi, aggiornato FROM prezzi_base WHERE tenant_id=$1 ORDER BY chiave",
+      [tenant]).then(r => r.rows, e => { console.error("prezzi_base GET:", e && e.message); return null; });
+    const [rows, rUnitaRif, rZoneMan, rZoneVoci, rNomi, rEmoji, rCreate, rElim, rCestino, rUnitaMan, rPeso, rScarti,
+      rSottoprodotti, rClassi, rFattEsc, rRigaEsc, rBench, rCosti, rBudget] = await Promise.all([
+      base,
+      /* Eccezioni dell'unita' di riferimento (D-064), [descrizione, fornitore, unita] */
+      leggi("unita_riferimento", "SELECT descrizione, fornitore, unita FROM unita_riferimento WHERE tenant_id=$1"),
+      /* Zone assegnate a mano (D-090), [gruppo, descrizione, fornitore, zona] */
+      leggi("zona_manuale", "SELECT gruppo, descrizione, fornitore, zona FROM zona_manuale WHERE tenant_id=$1"),
+      /* Sottogruppi creati dal cliente (D-200), [gruppo, zona] */
+      leggi("zona_voce", "SELECT gruppo, zona FROM zona_voce WHERE tenant_id=$1 ORDER BY quando, zona"),
+      /* Nomi scelti dal cliente (D-207), [livello, padre, voce, nome] */
+      leggi("nome_voce", "SELECT livello, padre, voce, nome FROM nome_voce WHERE tenant_id=$1 ORDER BY livello, padre, voce"),
+      /* Emoji (D-209), [livello, voce, emoji] */
+      leggi("voce_emoji", "SELECT livello, voce, emoji FROM voce_emoji WHERE tenant_id=$1 ORDER BY livello, voce"),
+      /* Voci create dal cliente (D-214), [livello, padre, voce, macro|null, comporta|null] */
+      leggi("voce_creata", "SELECT livello, padre, voce, macro, comporta FROM voce_creata WHERE tenant_id=$1 ORDER BY quando, voce"),
+      /* Voci eliminate (D-209): la regola di rinvio verso la destinazione scelta */
+      leggi("voce_eliminata", "SELECT livello, padre, voce, dest_cat, dest_sub, dest_grp, dest_macro FROM voce_eliminata WHERE tenant_id=$1 ORDER BY livello, padre, voce"),
+      /* Cestino dei prodotti (D-209): dopo 30 giorni la voce resta ma non si ripristina (lo dice il client dalla data) */
+      leggi("prodotto_cestinato", "SELECT descrizione, fornitore, prodotto, categoria, quando FROM prodotto_cestinato WHERE tenant_id=$1 ORDER BY quando DESC"),
+      /* Unita' di misura a mano (D-093) */
+      leggi("unita_manuale", "SELECT descrizione, fornitore, unita FROM unita_manuale WHERE tenant_id=$1"),
+      /* Peso di un cibo a mano (D-114/D-136) */
+      leggi("peso_manuale", "SELECT descrizione, fornitore, unita, kg, a_unita FROM peso_manuale WHERE tenant_id=$1"),
+      /* Scarto % ricordato dal Food cost: dal piu' vecchio al piu' recente, sulla stessa chiave vale l'ultima */
+      leggi("scarto_prodotto", "SELECT descrizione, fornitore, scarto FROM scarto_prodotto WHERE tenant_id=$1 ORDER BY quando, descrizione"),
+      /* Sottoprodotti (D-232) */
+      leggi("sottoprodotto", "SELECT descrizione, fornitore, nome, resa, valore, ordine FROM sottoprodotto WHERE tenant_id=$1 ORDER BY descrizione, fornitore, ordine, nome"),
+      /* Classificazione a mano (D-144) */
+      leggi("classe_manuale", "SELECT descrizione, fornitore, categoria, sottocategoria, gruppo, macro FROM classe_manuale WHERE tenant_id=$1"),
+      /* Fatture escluse dai prezzi (D-154) */
+      leggi("fattura_esclusa", "SELECT id_sdi, motivo FROM fattura_esclusa WHERE tenant_id=$1"),
+      /* Righe escluse (D-175) */
+      leggi("riga_esclusa", "SELECT id_sdi, descrizione, totale_cent, motivo FROM riga_esclusa WHERE tenant_id=$1"),
+      /* Benchmark scelti a mano (D-180) */
+      leggi("benchmark_scelto", "SELECT chiave, descrizione, fornitore FROM benchmark_scelto WHERE tenant_id=$1"),
+      /* Costi fuori fattura (D-242): entrano nel Conto economico di chiunque lo veda */
+      leggi("costo_extra",
+        `SELECT id, descrizione, importo, frequenza, to_char(inizio,'YYYY-MM-DD') AS inizio, to_char(fine,'YYYY-MM-DD') AS fine, giorno, tipo, sottocategoria, voce, natura, fornitore, nota,
+                (SELECT array_agg(to_char(d,'YYYY-MM-DD') ORDER BY d) FROM unnest(date_rate) AS d) AS date
+           FROM costo_extra WHERE tenant_id=$1 ORDER BY inizio DESC, id DESC`),
+      /* Budget di spesa (D-263) */
+      leggi("budget_spesa", "SELECT livello, voce, importo FROM budget_spesa WHERE tenant_id=$1 ORDER BY livello, voce"),
+    ]);
+    if (!rows) return male(502, "database non raggiungibile");
     const prezzi = {};
     const unita  = {};
     const note   = {};
@@ -94,197 +142,27 @@ module.exports = async function prezzi_base(req, res) {
       if (Number(r.massimo) > 0) massimi[r.chiave] = Number(r.massimo);
       if (r.chi || r.aggiornato) firma[r.chiave] = { chi: r.chi || null, quando: r.aggiornato || null };
     });
-    /* Eccezioni dell'unita' di riferimento (D-064), righe [descrizione, fornitore, unita].
-     * Viaggiano qui perche' il boot chiama gia' questa API: zero richieste in piu'.
-     * Query a parte e tollerante: finche' il Pi non applica lo schema la tabella non
-     * esiste, e un'aggiunta non deve spegnere i prezzi di riferimento. */
-    let unita_rif = [];
-    try {
-      const r = await p.query(
-        "SELECT descrizione, fornitore, unita FROM unita_riferimento WHERE tenant_id=$1",
-        [tenant]);
-      unita_rif = r.rows.map(x => [x.descrizione, x.fornitore, x.unita]);
-    } catch (e) {
-      console.error("prezzi_base GET unita_riferimento:", e && e.message);
-    }
-    /* Zone assegnate a mano (D-090), righe [gruppo, descrizione, fornitore, zona]. Stessa
-     * tolleranza: prima che il Pi applichi lo schema la tabella non c'e'. */
-    let zone_man = [];
-    try {
-      const r = await p.query(
-        "SELECT gruppo, descrizione, fornitore, zona FROM zona_manuale WHERE tenant_id=$1",
-        [tenant]);
-      zone_man = r.rows.map(x => [x.gruppo, x.descrizione, x.fornitore, x.zona]);
-    } catch (e) {
-      console.error("prezzi_base GET zona_manuale:", e && e.message);
-    }
-    /* I sottogruppi creati dal cliente (D-200), righe [gruppo, zona]; `zone_voci_ok` false = la tabella non c'e'
-     * ancora (schema non applicato dal Pi) e il tasto «Sottogruppi» resta spento. */
-    let zone_voci = [], zone_voci_ok = true;
-    try {
-      const r = await p.query("SELECT gruppo, zona FROM zona_voce WHERE tenant_id=$1 ORDER BY quando, zona", [tenant]);
-      zone_voci = r.rows.map(x => [x.gruppo, x.zona]);
-    } catch (e) {
-      zone_voci_ok = false;
-      console.error("prezzi_base GET zona_voce:", e && e.message);
-    }
-    /* I nomi scelti dal cliente (D-207), righe [livello, padre, voce, nome]; `nomi_ok` false = la tabella non c'e' ancora
-     * (schema non applicato dal Pi) e il tasto «Rinomina» resta spento. */
-    let nomi = [], nomi_ok = true;
-    try {
-      const r = await p.query("SELECT livello, padre, voce, nome FROM nome_voce WHERE tenant_id=$1 ORDER BY livello, padre, voce", [tenant]);
-      nomi = r.rows.map(x => [x.livello, x.padre, x.voce, x.nome]);
-    } catch (e) {
-      nomi_ok = false;
-      console.error("prezzi_base GET nome_voce:", e && e.message);
-    }
-    /* Emoji scelte dal cliente (D-209), righe [livello, voce, emoji]; `emoji_ok` false = la tabella non c'e' ancora. */
-    let emoji = [], emoji_ok = true;
-    try {
-      const r = await p.query("SELECT livello, voce, emoji FROM voce_emoji WHERE tenant_id=$1 ORDER BY livello, voce", [tenant]);
-      emoji = r.rows.map(x => [x.livello, x.voce, x.emoji]);
-    } catch (e) {
-      emoji_ok = false;
-      console.error("prezzi_base GET voce_emoji:", e && e.message);
-    }
-    /* Le voci create dal cliente (D-214), righe [livello, padre, voce, macro|null]; create_ok false = la tabella non c'e' ancora. */
-    let create = [], create_ok = true;
-    try {
-      const r = await p.query("SELECT livello, padre, voce, macro, comporta FROM voce_creata WHERE tenant_id=$1 ORDER BY quando, voce", [tenant]);
-      create = r.rows.map(x => [x.livello, x.padre, x.voce, x.macro || null, x.comporta || null]);
-    } catch (e) {
-      create_ok = false;
-      console.error("prezzi_base GET voce_creata:", e && e.message);
-    }
-    /* Categorie, sottocategorie e gruppi eliminati (D-209), righe [livello, padre, voce, categoria, sottocategoria, gruppo|null, macro|null]:
-     * la regola di rinvio verso la destinazione scelta. `eliminate_ok` false = la tabella non c'e' ancora. */
-    let eliminate = [], eliminate_ok = true;
-    try {
-      const r = await p.query("SELECT livello, padre, voce, dest_cat, dest_sub, dest_grp, dest_macro FROM voce_eliminata WHERE tenant_id=$1 ORDER BY livello, padre, voce", [tenant]);
-      eliminate = r.rows.map(x => [x.livello, x.padre, x.voce, x.dest_cat, x.dest_sub, x.dest_grp || null, x.dest_macro || null]);
-    } catch (e) {
-      eliminate_ok = false;
-      console.error("prezzi_base GET voce_eliminata:", e && e.message);
-    }
-    /* Il cestino dei prodotti (D-209), righe [descrizione, fornitore, prodotto, categoria, quando ISO]. Dopo 30 giorni la voce resta (e'
-     * l'esclusione stessa) ma non si ripristina piu': lo dice il client dalla data. */
-    let cestino = [], cestino_ok = true;
-    try {
-      const r = await p.query("SELECT descrizione, fornitore, prodotto, categoria, quando FROM prodotto_cestinato WHERE tenant_id=$1 ORDER BY quando DESC", [tenant]);
-      cestino = r.rows.map(x => [x.descrizione, x.fornitore, x.prodotto || null, x.categoria || null, new Date(x.quando).toISOString()]);
-    } catch (e) {
-      cestino_ok = false;
-      console.error("prezzi_base GET prodotto_cestinato:", e && e.message);
-    }
-    /* Unita' di misura assegnate a mano (D-093), righe [descrizione, fornitore, unita].
-     * Stessa tolleranza delle due query sopra. */
-    let unita_man = [];
-    try {
-      const r = await p.query(
-        "SELECT descrizione, fornitore, unita FROM unita_manuale WHERE tenant_id=$1",
-        [tenant]);
-      unita_man = r.rows.map(x => [x.descrizione, x.fornitore, x.unita]);
-    } catch (e) {
-      console.error("prezzi_base GET unita_manuale:", e && e.message);
-    }
-    /* Il peso di un cibo scelto a mano (D-114), righe [descrizione, fornitore, unita, kg | "fattura"].
-     * Stessa tolleranza; `peso_man_ok` dice al client se la tabella c'e' (prima che il Pi applichi lo
-     * schema non c'e', e i tasti della scelta restano spenti invece di fallire al clic). */
-    let peso_man = [], peso_man_ok = true;
-    try {
-      const r = await p.query(
-        "SELECT descrizione, fornitore, unita, kg, a_unita FROM peso_manuale WHERE tenant_id=$1",
-        [tenant]);
-      /* il quinto campo solo se si conta in un'altra unita' (D-136): in KG la riga resta com'era */
-      peso_man = r.rows.map(x => [x.descrizione, x.fornitore, x.unita, x.kg == null ? "fattura" : Number(x.kg)]
-        .concat(x.kg != null && x.a_unita ? [x.a_unita] : []));
-    } catch (e) {
-      peso_man_ok = false;
-      console.error("prezzi_base GET peso_manuale:", e && e.message);
-    }
-    /* Lo scarto % di un prodotto, ricordato dal Food cost (09/11), righe [descrizione, fornitore, scarto]: dal piu' vecchio al piu' recente, cosi' se due
-     * scritture diverse finiscono sulla stessa chiave normalizzata vale l'ultima. `scarti_ok` false = la tabella non c'e' ancora (schema non applicato). */
-    let scarti = [], scarti_ok = true;
-    try {
-      const r = await p.query("SELECT descrizione, fornitore, scarto FROM scarto_prodotto WHERE tenant_id=$1 ORDER BY quando, descrizione", [tenant]);
-      scarti = r.rows.map(x => [x.descrizione, x.fornitore, Number(x.scarto)]);
-    } catch (e) {
-      scarti_ok = false;
-      console.error("prezzi_base GET scarto_prodotto:", e && e.message);
-    }
-    /* I sottoprodotti di un prodotto (D-232), righe [descrizione, fornitore, nome, resa %, valore, ordine]. Stessa tolleranza: `sottoprodotti_ok`
-     * false = la tabella non c'e' ancora (schema non applicato dal Pi) e il blocco «Dividi in sottoprodotti» resta spento. */
-    let sottoprodotti = [], sottoprodotti_ok = true;
-    try {
-      const r = await p.query("SELECT descrizione, fornitore, nome, resa, valore, ordine FROM sottoprodotto WHERE tenant_id=$1 ORDER BY descrizione, fornitore, ordine, nome", [tenant]);
-      sottoprodotti = r.rows.map(x => [x.descrizione, x.fornitore, x.nome, Number(x.resa), Number(x.valore), Number(x.ordine)]);
-    } catch (e) {
-      sottoprodotti_ok = false;
-      console.error("prezzi_base GET sottoprodotto:", e && e.message);
-    }
-    /* La classificazione scelta a mano (D-144), stessa tolleranza: `classi_man_ok` false = la tabella
-     * non c'e' ancora (schema non applicato dal Pi) e lo «Sposta» della scheda resta spento. */
-    let classi_man = [], classi_man_ok = true;
-    try {
-      const r = await p.query(
-        "SELECT descrizione, fornitore, categoria, sottocategoria, gruppo, macro FROM classe_manuale WHERE tenant_id=$1",
-        [tenant]);
-      classi_man = r.rows.map(x => [x.descrizione, x.fornitore, x.categoria, x.sottocategoria, x.gruppo || null, x.macro || null]);
-    } catch (e) {
-      classi_man_ok = false;
-      console.error("prezzi_base GET classe_manuale:", e && e.message);
-    }
-    /* Le fatture escluse dai prezzi (D-154), righe [id SdI, motivo|null]. Stessa tolleranza: `fatt_escluse_ok`
-     * false = la tabella non c'e' ancora (schema non applicato dal Pi) e i tasti «Escludi» restano spenti. */
-    let fatt_escluse = [], fatt_escluse_ok = true;
-    try {
-      const r = await p.query("SELECT id_sdi, motivo FROM fattura_esclusa WHERE tenant_id=$1", [tenant]);
-      fatt_escluse = r.rows.map(x => [x.id_sdi, x.motivo || null]);
-    } catch (e) {
-      fatt_escluse_ok = false;
-      console.error("prezzi_base GET fattura_esclusa:", e && e.message);
-    }
-    /* Le singole righe escluse (D-175), [id SdI, descrizione, centesimi, motivo|null]. Stessa tolleranza. */
-    let riga_escluse = [], riga_escluse_ok = true;
-    try {
-      const r = await p.query("SELECT id_sdi, descrizione, totale_cent, motivo FROM riga_esclusa WHERE tenant_id=$1", [tenant]);
-      riga_escluse = r.rows.map(x => [x.id_sdi, x.descrizione, Number(x.totale_cent), x.motivo || null]);
-    } catch (e) {
-      riga_escluse_ok = false;
-      console.error("prezzi_base GET riga_esclusa:", e && e.message);
-    }
-    /* I benchmark scelti a mano (D-180), [chiave del confronto, descrizione, fornitore]. Stessa tolleranza: `bench_scelti_ok`
-     * false = la tabella non c'e' ancora (schema non applicato dal Pi) e il tasto «Scegli benchmark» resta spento. */
-    let bench_scelti = [], bench_scelti_ok = true;
-    try {
-      const r = await p.query("SELECT chiave, descrizione, fornitore FROM benchmark_scelto WHERE tenant_id=$1", [tenant]);
-      bench_scelti = r.rows.map(x => [x.chiave, x.descrizione, x.fornitore]);
-    } catch (e) {
-      bench_scelti_ok = false;
-      console.error("prezzi_base GET benchmark_scelto:", e && e.message);
-    }
-    /* I costi fuori fattura (D-242): entrano nel Conto economico di chiunque lo veda, quindi viaggiano col resto delle scelte condivise e la sincronia fra computer
-     * li rilegge da sola. `costi_extra_ok` false = la tabella non c'e' ancora (schema non applicato dal Pi) e la pagina si apre in sola lettura. */
-    let costi_extra = [], costi_extra_ok = true;
-    try {
-      const r = await p.query(
-        `SELECT id, descrizione, importo, frequenza, to_char(inizio,'YYYY-MM-DD') AS inizio, to_char(fine,'YYYY-MM-DD') AS fine, giorno, tipo, sottocategoria, voce, natura, fornitore, nota,
-                (SELECT array_agg(to_char(d,'YYYY-MM-DD') ORDER BY d) FROM unnest(date_rate) AS d) AS date
-           FROM costo_extra WHERE tenant_id=$1 ORDER BY inizio DESC, id DESC`, [tenant]);
-      costi_extra = r.rows.map(x => Object.assign({}, x, { id: Number(x.id), importo: Number(x.importo), giorno: x.giorno == null ? null : Number(x.giorno) }));
-    } catch (e) {
-      costi_extra_ok = false;
-      console.error("prezzi_base GET costo_extra:", e && e.message);
-    }
-    /* I budget di spesa (D-263): righe {livello, voce, importo}. Stessa tolleranza: `budget_spesa_ok` false = la tabella non c'e' ancora (schema non applicato dal Pi). */
-    let budget_spesa = [], budget_spesa_ok = true;
-    try {
-      const r = await p.query("SELECT livello, voce, importo FROM budget_spesa WHERE tenant_id=$1 ORDER BY livello, voce", [tenant]);
-      budget_spesa = r.rows.map(x => ({ livello: x.livello, voce: x.voce, importo: Number(x.importo) }));
-    } catch (e) {
-      budget_spesa_ok = false;
-      console.error("prezzi_base GET budget_spesa:", e && e.message);
-    }
+    const m = (righe, fn) => (righe || []).map(fn);
+    const unita_rif = m(rUnitaRif, x => [x.descrizione, x.fornitore, x.unita]);
+    const zone_man = m(rZoneMan, x => [x.gruppo, x.descrizione, x.fornitore, x.zona]);
+    const zone_voci = m(rZoneVoci, x => [x.gruppo, x.zona]), zone_voci_ok = !!rZoneVoci;
+    const nomi = m(rNomi, x => [x.livello, x.padre, x.voce, x.nome]), nomi_ok = !!rNomi;
+    const emoji = m(rEmoji, x => [x.livello, x.voce, x.emoji]), emoji_ok = !!rEmoji;
+    const create = m(rCreate, x => [x.livello, x.padre, x.voce, x.macro || null, x.comporta || null]), create_ok = !!rCreate;
+    const eliminate = m(rElim, x => [x.livello, x.padre, x.voce, x.dest_cat, x.dest_sub, x.dest_grp || null, x.dest_macro || null]), eliminate_ok = !!rElim;
+    const cestino = m(rCestino, x => [x.descrizione, x.fornitore, x.prodotto || null, x.categoria || null, new Date(x.quando).toISOString()]), cestino_ok = !!rCestino;
+    const unita_man = m(rUnitaMan, x => [x.descrizione, x.fornitore, x.unita]);
+    /* il quinto campo solo se si conta in un'altra unita' (D-136): in KG la riga resta com'era */
+    const peso_man = m(rPeso, x => [x.descrizione, x.fornitore, x.unita, x.kg == null ? "fattura" : Number(x.kg)]
+      .concat(x.kg != null && x.a_unita ? [x.a_unita] : [])), peso_man_ok = !!rPeso;
+    const scarti = m(rScarti, x => [x.descrizione, x.fornitore, Number(x.scarto)]), scarti_ok = !!rScarti;
+    const sottoprodotti = m(rSottoprodotti, x => [x.descrizione, x.fornitore, x.nome, Number(x.resa), Number(x.valore), Number(x.ordine)]), sottoprodotti_ok = !!rSottoprodotti;
+    const classi_man = m(rClassi, x => [x.descrizione, x.fornitore, x.categoria, x.sottocategoria, x.gruppo || null, x.macro || null]), classi_man_ok = !!rClassi;
+    const fatt_escluse = m(rFattEsc, x => [x.id_sdi, x.motivo || null]), fatt_escluse_ok = !!rFattEsc;
+    const riga_escluse = m(rRigaEsc, x => [x.id_sdi, x.descrizione, Number(x.totale_cent), x.motivo || null]), riga_escluse_ok = !!rRigaEsc;
+    const bench_scelti = m(rBench, x => [x.chiave, x.descrizione, x.fornitore]), bench_scelti_ok = !!rBench;
+    const costi_extra = m(rCosti, x => Object.assign({}, x, { id: Number(x.id), importo: Number(x.importo), giorno: x.giorno == null ? null : Number(x.giorno) })), costi_extra_ok = !!rCosti;
+    const budget_spesa = m(rBudget, x => ({ livello: x.livello, voce: x.voce, importo: Number(x.importo) })), budget_spesa_ok = !!rBudget;
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
