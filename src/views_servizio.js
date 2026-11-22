@@ -241,7 +241,7 @@ const CSS_FOGLIO = "*{box-sizing:border-box}html,body{margin:0;background:#fff;c
   + "@media print{.barra{display:none}body{padding:0}@page{margin:14mm}}";
 function stampaFoglio(o, cliente) {
   const html = "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + esc(o.titolo + " · " + dIT(o.data)) + "</title><style>" + CSS_FOGLIO + (cliente ? CSS_CLIENTE : "") + "</style></head><body>"
-    + "<div class='barra'><button class='p' onclick='window.print()'>Stampa</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")'>Chiudi</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o)) + "</body></html>";
+    + "<div class='barra'><button class='p' onclick='window.print()'>Stampa</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")' aria-label='Chiudi' title='Chiudi'>✕</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o)) + "</body></html>";
   const vel = document.createElement("div");
   vel.id = "sv-vel-foglio";
   vel.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:#e5e7eb";

@@ -373,7 +373,7 @@ function schedaPermessi(d) {
     + "<b>Permessi di " + esc(u.nome) + "</b><span class='mod'>" + esc(NOMI_LIV[u.livello]) + "</span>"
     + "<span style='flex:1'></span>"
     + (Object.keys(pers).length ? "<button class='btn' id='acc-pp-reset'" + dis + ">↺ Tutto come il livello " + u.livello + "</button>" : "")
-    + "<button class='btn' id='acc-pp-chiudi' type='button'>Chiudi</button></div>"
+    + "<button class='btn' id='acc-pp-chiudi' type='button' aria-label='Chiudi' title='Chiudi'>✕</button></div>"
     + "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Partono da quelli del livello " + u.livello
     + ". Una casella cambiata vale solo per " + esc(u.nome) + " e si salva al clic; riportata come il livello, "
     + "torna a seguirlo.</div><div class='tw'><table class='rsp'><thead><tr><th>Permesso</th>"

@@ -544,7 +544,7 @@ function schedaHtml(f) {
   const obTop = ob.length && S.ui.sez !== "anagrafica" ? "<div style='margin:0 0 12px'><div class='lab' style='margin-bottom:6px'>Obiettivi</div>" + ob.map(o => cardObiettivo(o, f.k, oggi, false)).join("") + "</div>" : "";
   return "<div class='sa-ov' id='fo-ov'><div class='sa-pan" + (S.ui.anima ? "" : "' style='animation:none") + "' id='fo-scheda' role='dialog' aria-modal='true'><div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap'>"
     + "<div><div class='lab'>Scheda fornitore</div><h3 style='margin:2px 0 8px'>" + esc(f.nome) + "</h3></div>"
-    + "<button type='button' class='btn pv-mini' data-fo='chiudi'>✕ Chiudi</button></div>"
+    + "<button type='button' class='btn pv-mini' data-fo='chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + obTop
     + "<div class='pv-chips' style='margin-bottom:12px'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
     + ({ gruppi: gruppiHtml, variazioni: variazioniHtml, anagrafica: anagraficaHtml, omaggi: omaggiHtml, costi: costiHtml, resi: resiHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
@@ -838,7 +838,7 @@ function nuovoHtml() {
   const voci = vociCE();
   return "<div class='sa-ov' id='nf-ov'><div class='sa-pan' id='nf-pan' role='dialog' aria-modal='true' style='animation:none'>"
     + "<div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start'><div><div class='lab'>" + (F.idCosto ? "Modifica il costo" : solo ? "Nuovo costo" : "Nuovo fornitore / costo") + "</div>"
-    + "<h3 style='margin:2px 0 8px'>" + (solo ? esc(F.nome) : "Fornitore e costo insieme") + "</h3></div><button type='button' class='btn pv-mini' data-fo='nf-chiudi'>✕ Chiudi</button></div>"
+    + "<h3 style='margin:2px 0 8px'>" + (solo ? esc(F.nome) : "Fornitore e costo insieme") + "</h3></div><button type='button' class='btn pv-mini' data-fo='nf-chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + (solo ? "" : "<h4 style='margin:10px 0 6px'>🏢 Anagrafica</h4><div class='ft-griglia'>"
       + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nome del fornitore</span><input type='text' id='nf-nome' list='nf-forn-l' maxlength='300' value='" + escA(F.nome || "") + "' autocomplete='off' placeholder='nuovo, o scegli uno che c’è già'>"
       + "<datalist id='nf-forn-l'>" + elenco().map(f => "<option value='" + escA(f.nome) + "'>").join("") + "</datalist></label>"

@@ -1491,7 +1491,7 @@ function stampaAbbattimento(dal0, al0) {
     + "<label>Al<input type='date' id='ab-al' value='" + esc(al) + "'></label>"
     + "<button id='ab-riga'>+ Aggiungi riga</button>"
     + "<button id='ab-stampa' class='primario'>Stampa</button>"
-    + "<button id='ab-chiudi'>Chiudi</button>"
+    + "<button id='ab-chiudi' aria-label='Chiudi' title='Chiudi'>✕</button>"
     + "<span class='stato' id='ab-stato'></span>"
     + "<div class='nota'>Spunta le righe da stampare (la spunta in testa le mette o le toglie tutte). "
     + "Clic su una cella per scriverla o correggerla. Pezzi o peso, ora di inizio e data e ora di fine "
@@ -1924,7 +1924,7 @@ function stampaEtichetta(id) {
         p.textContent = "Errore con l'etichetta: " + ((e && e.message) || e);
         win.document.body.appendChild(p);
         var bc = win.document.createElement("button");
-        bc.textContent = "Chiudi"; bc.style.cssText = "margin:0 24px;font:inherit;padding:8px 16px";
+        bc.textContent = "✕"; bc.title = "Chiudi"; bc.setAttribute("aria-label", "Chiudi"); bc.style.cssText = "margin:0 24px;font:inherit;padding:8px 16px";
         bc.onclick = chiudi;
         win.document.body.appendChild(bc);
       } catch (x) { chiudi(); alert("Errore caricamento scheda: " + ((e && e.message) || e)); }
@@ -2024,7 +2024,7 @@ function scriviEtichetta(win, sc, chiudi) {
     +   ".anteprima{display:block;padding:0;overflow:visible}.et{margin:0;box-shadow:none}.ed{text-decoration:none}.ed:hover{outline:none}}"
     + "</style></head><body>"
     + "<div class='top'><div class='tit'><b>Etichetta</b><span>" + esc(sc.nome) + "</span></div>"
-    + "<button id='b-chiudi' type='button' aria-label='Chiudi la pagina dell’etichetta'>✕ Chiudi</button></div>"
+    + "<button id='b-chiudi' type='button' aria-label='Chiudi la pagina dell’etichetta' title='Chiudi (Esc)'>✕</button></div>"
     + "<div class='avviso' id='avviso' hidden>Il testo non entra nell'etichetta nemmeno al carattere minimo: controlla l'anteprima prima di stampare.</div>"
     + "<div class='anteprima' id='anteprima'><div class='cap'>Anteprima · tocca una data per correggerla</div>"
     + "<div class='et' id='et'>"

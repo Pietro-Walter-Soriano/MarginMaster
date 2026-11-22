@@ -412,7 +412,7 @@ function dipingiLato() {
     + "<div class='sc-nav'><button type='button' class='btn pv-mini' data-sc='su'" + (i <= 0 ? " disabled" : "") + " aria-label='Lo scontrino prima'>↑ prima</button>"
     + "<span class='sm'>" + (i + 1) + " di " + gg.length + "</span>"
     + "<button type='button' class='btn pv-mini' data-sc='giu'" + (i < 0 || i >= gg.length - 1 ? " disabled" : "") + " aria-label='Lo scontrino dopo'>dopo ↓</button>"
-    + "<button type='button' class='btn pv-mini sc-chiudi' data-sc='chiudi'>✕ Chiudi</button></div>"
+    + "<button type='button' class='btn pv-mini sc-chiudi' data-sc='chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + corpo + "</div>";
 }
 
@@ -649,7 +649,7 @@ function guscioStats() {
   ov.innerHTML = "<div class='sa-pan st-pan' role='dialog' aria-modal='true' aria-label='Statistiche degli scontrini'>"
     + "<div class='st-top'><div><div class='lab'>Statistiche della cassa</div><h3 style='margin:2px 0 2px'>Stats</h3><div class='sm' id='st-sub'></div></div>"
     + "<div class='st-az'><button type='button' id='st-acq' class='btn pv-mini st-acq' data-st='acqua' title='Toglie l’acqua da portate, giorni, gruppi e abbinamenti'></button>"
-    + "<button type='button' class='btn pv-mini' data-st='chiudi'>✕ Chiudi</button></div></div>"
+    + "<button type='button' class='btn pv-mini' data-st='chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div></div>"
     + "<div class='st-corpo' id='st-corpo'><div class='pv-chips st-sez' id='st-tabs' hidden>" + SEZ_ST.map(([k, t]) => "<button type='button' class='btn pv-mini' data-st-sez='" + k + "' aria-pressed='false'>" + t + "</button>").join(" ") + "</div>"
     + "<div id='st-avvisi'></div><div id='st-vista'></div></div></div>";
   return ov;
