@@ -233,7 +233,14 @@ function aumentiRisultati() {
   const lista = ordinaPer(q.length ? tutti.filter(x => q.every(w => piega(x.fornitore).indexOf(w) >= 0)) : tutti, COL_A, o);
   const tot = lista.reduce((t, x) => ({ e: t.e + x.aum.extra, r: t.r + x.aum.ribasso, b: t.b + x.aum.base }), { e: 0, r: 0, b: 0 });
   const W = righeAff();
-  return "<div class='sd sm' style='margin:6px 0'>" + numIT(lista.length, 0) + " fornitori con almeno un prodotto acquistato due volte nel periodo · in tutto <b>" + eur0(tot.e) + "</b> pagati in più"
+  const ORD = [["fornitore:1", "Fornitore (A → Z)"], ["fornitore:-1", "Fornitore (Z → A)"], ["pct:-1", "Aumento % (dal più alto)"], ["pct:1", "Aumento % (dal più basso)"],
+    ["eur:-1", "Aumenti € (dal più alto)"], ["eur:1", "Aumenti € (dal più basso)"], ["data:-1", "Ultimo aumento (dal più recente)"], ["data:1", "Ultimo aumento (dal più vecchio)"],
+    ["saliti:-1", "Prodotti saliti (più prima)"], ["diff:-1", "Differenza (dalla più alta)"]];
+  const cur = o.k + ":" + o.dir;
+  const barraOrd = "<div class='fo-aum-ord'><label class='fo-c'><span class='fl'>Ordina per</span><select id='fo-aum-ord'>"
+    + (ORD.some(x => x[0] === cur) ? "" : "<option value='" + cur + "' selected>" + esc(o.k) + "</option>")
+    + ORD.map(([v, t]) => "<option value='" + v + "'" + (v === cur ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label></div>";
+  return barraOrd + "<div class='sd sm' style='margin:6px 0'>" + numIT(lista.length, 0) + " fornitori con almeno un prodotto acquistato due volte nel periodo · in tutto <b>" + eur0(tot.e) + "</b> pagati in più"
     + (tot.b > 0 ? " (<b>" + numIT(tot.e / tot.b * 100, 1) + "%</b> sulla spesa a prezzo fermo)" : "") + (tot.r > 0.005 ? ", " + eur0(tot.r) + " risparmiati sui ribassi" : "") + ".</div>"
     + "<div class='tw'><table class='rsp tal'><thead><tr>" + thAum("fornitore", "Fornitore", o) + thAum("pct", "Aumento %", o) + thAum("eur", "Aumenti €", o) + thAum("ribasso", "Ribassi", o)
     + thAum("saliti", "Prodotti saliti", o) + thAum("data", "Ultimo aumento", o) + thAum("diff", "Differenza", o) + "</tr></thead><tbody>"
@@ -904,6 +911,7 @@ function aggancia(root) {
   root.addEventListener("change", e => {
     const id = e.target && e.target.id;
     if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
+    if (id === "fo-aum-ord") { const [k, d] = e.target.value.split(":"); if (COL_A[k]) { S.ui.aumOrd = { k, dir: Number(d) === 1 ? 1 : -1 }; S.ui.aumMostra = 25; rifaAum(); } return; }
     /* cambiando frequenza, tipo di spesa o voce il modulo si ridisegna tenendo cio' che e' stato scritto */
     if (S.ui.nuovo && (id === "nf-freq" || id === "nf-sotto" || id === "nf-natura")) { leggiNuovo(); S.ui.nuovo.errore = ""; dipingi(); return; }
     /* scegliendo un fornitore che c'e' gia', i suoi dati si riportano nel modulo */
