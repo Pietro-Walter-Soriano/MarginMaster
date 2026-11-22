@@ -196,8 +196,12 @@ console.log("\n[4] cosa sale davvero sul server, e cosa il sito puo' servire sen
   const dir = prepara();
   const wr = path.join(dir, vj.outputDirectory || ".");
   const dentro = fs.existsSync(wr) ? fs.readdirSync(wr).sort() : [];
-  JSON.stringify(dentro) === JSON.stringify(["robots.txt"])
-    ? ok("web root = [robots.txt]: elenco chiuso di cio' che si legge senza password")
+  /* Elenco chiuso, lo stesso di check_web.js: robots.txt, i loghi della pagina di login e le
+     firme del responsabile HACCP (D-267, 18/11: le serve il gate dentro la scheda di tracciabilita').
+     Un file in piu' qui deve far rumore. */
+  const NOTI = ["firma-simone.png", "firma-stefania.png", "logo-meduza.png", "logo-tuka.png", "robots.txt"];
+  JSON.stringify(dentro) === JSON.stringify(NOTI)
+    ? ok("web root = [" + NOTI.join(", ") + "]: elenco chiuso di cio' che si legge senza password")
     : fail("la web root contiene [" + dentro.join(", ") + "]: " +
         "ogni file qui e' servito senza passare dal gate");
 

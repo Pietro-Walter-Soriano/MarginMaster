@@ -162,8 +162,10 @@ const eq = (a, b, m) => ok(a === b, m + " — atteso " + JSON.stringify(b) + ", 
     "una riga con referenza ha per forza una categoria: L2 senza L0 sarebbe incoerente");
   ok(!righeTutte.some(r => "descrizione" in r && r.descrizione === r.prodotto),
     "`descrizione` non va spedita quando ripete `prodotto`: era il doppione da 2,9 MB di D-039");
-  ok(senzaRef.every(r => !("descrizione" in r)),
-    "senza referenza il nome resta la descrizione grezza del fornitore, quindi non c'e' nulla da spedire a parte: non si riscrive cio' che non si e' capito");
+  /* Cambiato: il nome «prodotto» ora e' ripulito anche senza referenza (nomeProdotto, lotti e numeri di consegna tolti, D-134/D-156): la descrizione grezza del fornitore
+     viaggia quando DIFFERISCE dal nome (serve alla scheda e alla ricerca), mai quando lo ripete. */
+  ok(senzaRef.every(r => !("descrizione" in r) || r.descrizione !== r.prodotto),
+    "senza referenza la descrizione grezza del fornitore viaggia solo se diversa dal nome ripulito: mai un doppione");
   ok(righeTutte.every(r => !("lotto" in r)),
     "il lotto e' nel DB (riga.lotto, D-059) ma non nel payload: non va spedito al cruscotto (D-039)");
   ok(righeTutte.every(r => r.prodotto && typeof r.prodotto === "string"),
@@ -193,9 +195,9 @@ const eq = (a, b, m) => ok(a === b, m + " — atteso " + JSON.stringify(b) + ", 
      della stessa metrica, sopravvissuta al cambio di regola. Ora si verifica cio' che
      la vista mostra davvero, inclusa la risalibilita' al documento (D-031): un alert
      senza i due estremi non e' verificabile, e un alert non verificabile e' un'opinione. */
-  ok(D.alert_prezzi.every(a => a.prezzo_iniziale > 0 && a.prezzo_attuale > 0
-      && Math.abs(a.scostamento_pct) >= 8),
-    "un alert prezzo deve avere i due estremi del confronto e superare la soglia dell'8%");
+  /* Cambiato: D.alert_prezzi porta TUTTE le variazioni di prezzo (le «serie» del Monitoraggio statistico, D-237); la soglia dell'8% la applica la vista, non il payload. */
+  ok(D.alert_prezzi.every(a => a.prezzo_iniziale > 0 && a.prezzo_attuale > 0 && typeof a.scostamento_pct === "number"),
+    "una variazione di prezzo deve avere i due estremi del confronto e lo scostamento calcolato (la soglia la applica la vista)");
   ok(D.alert_prezzi.every(a => a.data_iniziale && a.data && a.data_iniziale <= a.data),
     "il confronto va dalla PRIMA fornitura alla piu' recente, non al contrario (D-029)");
   ok(D.alert_prezzi.every(a => a.sdi_iniziale && a.sdi_attuale),
@@ -396,8 +398,9 @@ const eq = (a, b, m) => ok(a === b, m + " — atteso " + JSON.stringify(b) + ", 
   ok(/for \(const f of D\.acquisti \|\| \[\]\) set\.add/.test(app),
     "i mesi devono venire da ricavi UNION acquisti, altrimenti senza POS le viste a mesi crashano");
   const v2 = fs.readFileSync(path.join(ROOT, "src", "views2.js"), "utf8");
-  ok(/D\.meta\.fonte === "aruba"/.test(v2), "la banda in testa deve cambiare con i dati reali");
-  ok(/non sono misurati/.test(v2), "la banda reale deve dichiarare quale meta' del conto economico manca");
+  ok(/D\.meta\.fonte !== "aruba"/.test(v2), "la banda «AMBIENTE DIMOSTRATIVO» compare solo se i dati NON sono reali (fonte diversa da aruba)");
+  /* Cambiato: la banda gialla della «meta' mancante» sui dati reali non c'e' piu'; l'invariante che conta e' che con fonte reale non si dica «dimostrativo». */
+  ok((v2.match(/AMBIENTE DIMOSTRATIVO<\/b>/g) || []).length === 1, "il testo «AMBIENTE DIMOSTRATIVO» sta in un solo punto: il ramo della banda demo");
 }
 
 /* ============================ 5 · l'HTML reale non e' committabile ne' deployabile */
@@ -407,9 +410,9 @@ const eq = (a, b, m) => ok(a === b, m + " — atteso " + JSON.stringify(b) + ", 
   const gi = fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8");
   ok(/^dist\/?$/m.test(gi) || /dist/.test(gi), "dist/ resta fuori da git");
   let ignorato = true;
-  try { execFileSync("git", ["check-ignore", "-q", "data/reale/fatture.json"], { cwd: ROOT }); }
+  try { execFileSync("git", ["check-ignore", "-q", "data/meduza/reale/fatture.json"], { cwd: ROOT }); }
   catch (_) { ignorato = false; }
-  ok(ignorato, "data/reale/ (fatture vere del cliente) DEVE essere ignorato da git");
+  ok(ignorato, "data/<locale>/reale/ (fatture vere del cliente) DEVE essere ignorato da git");
 }
 
 /* ============================ 6 · rotta D (ZIP dal pannello): l'unica senza prerequisiti */
