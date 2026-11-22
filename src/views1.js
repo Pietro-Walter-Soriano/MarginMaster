@@ -914,6 +914,8 @@ function alertAvviso(permesso) {
     b.onclick = () => { const al = alertDelGiorno(); if (al) alSegna(al.d); b.remove(); window.MEDUZA_ALERT_VAI(); };
     /* l'avviso e' dentro la barra del periodo: se compare con la scheda aperta, la barra cambia altezza e il pannello va riposizionato */
     if (window.MEDUZA_SCHEDA_RIALLINEA) requestAnimationFrame(window.MEDUZA_SCHEDA_RIALLINEA);
+    /* nato mentre una finestra e' aperta: si nasconde subito, senza aspettare il prossimo giro dell'osservatore */
+    if (window.MEDUZA_AVVISO_AGGIORNA) window.MEDUZA_AVVISO_AGGIORNA();
   }
   b.className = "al-banner" + (nAlta ? " alta" : "");
   b.innerHTML = "<svg viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"

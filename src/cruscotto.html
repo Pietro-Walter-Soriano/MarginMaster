@@ -519,7 +519,9 @@ details[open]>.mt::before{transform:rotate(90deg)}
 /* scheda aperta (D-135): la barra del periodo sta SOPRA la finestra, nitida e cliccabile, e il
    pannello comincia sotto di lei (--sa-top la misura views3.js all'apertura) */
 .mdz-scheda .perbar{z-index:9100}
-.mdz-scheda .al-banner{display:none}
+/* L'AVVISO DELL'ALERT NON COPRE MAI UNA FINESTRA (22/11): con QUALUNQUE finestra aperta (.sa-ov: scheda prodotto, scheda fornitore, nuovo fornitore/costo, Accessi, Stats degli
+   scontrini) la striscia sparisce, cosi' la ✕ di chiusura e la testata restano libere. Non dipende da `mdz-scheda`, che solo alcune finestre attivano. */
+.mdz-scheda .al-banner,.mdz-finestra .al-banner{display:none}
 .mdz-scheda .sa-pan{margin-top:calc(var(--sa-top,0px) + 16px)}
 @media(max-width:640px){.mdz-scheda .sa-pan{margin-top:var(--sa-top,0px)}}
 /* ridisegnata coi dati nuovi (D-134): ferma, nessun ingresso */

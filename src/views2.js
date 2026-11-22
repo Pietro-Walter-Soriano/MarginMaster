@@ -908,6 +908,28 @@ render();
   });
   aggiornaIndietro();
 })();
+/* L'avviso dell'alert (la striscia nella barra del periodo) si nasconde finche' c'e' una finestra aperta, di QUALUNQUE sezione (22/11, Walter: «in Fornitori la X e' coperta
+   dall'alert, controlla in tutte le sezioni»). Una finestra e' un `.sa-ov` visibile. Un solo osservatore del DOM; ogni volta che qualcosa compare o sparisce si ricontrolla. */
+(function () {
+  const finestraVisibile = () => {
+    for (const o of document.querySelectorAll(".sa-ov")) {
+      if (!o.isConnected) continue;
+      const st = window.getComputedStyle ? window.getComputedStyle(o) : o.style;
+      if (st.display !== "none" && st.visibility !== "hidden") return true;
+    }
+    return false;
+  };
+  let t = 0;
+  const aggiorna = () => {
+    t = 0;
+    /* la classe sta sull'<html>, non sul banner: il banner si riscrive (className) a ogni giro e la perderebbe */
+    document.documentElement.classList.toggle("mdz-finestra", finestraVisibile());
+  };
+  const pianifica = () => { if (!t) t = requestAnimationFrame(aggiorna); };
+  new MutationObserver(pianifica).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+  window.MEDUZA_AVVISO_AGGIORNA = aggiorna;
+  pianifica();
+})();
 let _lastWidth = window.innerWidth;
 window.addEventListener("resize", () => {
   if (window.innerWidth !== _lastWidth) {

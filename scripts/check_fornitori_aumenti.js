@@ -141,7 +141,7 @@ const w = dom.window;
 
   /* ---- 4. l'avviso dell'alert non copre la scheda (22/11) ---- */
   const css2 = [...D.querySelectorAll("style")].map(s => s.textContent).join("");
-  ok(/\.mdz-scheda \.al-banner\{display:none\}/.test(css2), "con una scheda aperta l'avviso dell'alert sparisce: non copre la ✕ di chiusura");
+  ok(/\.mdz-finestra \.al-banner\{display:none\}/.test(css2), "con una finestra aperta (qualunque) l'avviso dell'alert sparisce: non copre la ✕ di chiusura (la prova su ogni sezione e' in check_avviso_finestre)");
   ok(/\.al-banner\{[^}]*padding:3px 12px/.test(css2) && /box-shadow:none/.test(css2.match(/\.al-banner\{[^}]*\}/)[0]), "e fuori dalla scheda e' una striscia sottile (3 px di margine interno, niente ombra)");
   ok(errori.length === 0, "nessun errore JS" + (errori.length ? ": " + errori.slice(0, 3).join(" | ") : ""));
   console.log(ko ? "\nFORNITORI-AUMENTI KO — " + ko + "/" + n : "\nFORNITORI-AUMENTI OK — " + n + " asserzioni");
