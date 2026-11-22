@@ -24,7 +24,7 @@ const AF = window.MEDUZA_AFFID;
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
-  ui: { forn: null, mostra: 40, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, ordP: { k: "cambi", dir: -1 }, prodMostra: 15, aumOrd: { k: "eur", dir: -1 }, aumCerca: "", aumMostra: 25, aumOpen: false, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, alb: new Set(), nuovo: null, costo: null },
+  ui: { forn: null, mostra: 40, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, ordP: { k: "cambi", dir: -1 }, prodMostra: 15, aumOrd: { k: "eur", dir: -1 }, aumCerca: "", aumMostra: 25, aumOpen: false, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, formReso: null, soloAperti: false, alb: new Set(), nuovo: null, costo: null },
 };
 
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
@@ -62,7 +62,7 @@ function api(metodo, corpo, query) {
 function applica(j) {
   const schede = new Map();
   for (const s of j.schede || []) schede.set(s.chiave, s);
-  S.srv.dati = { schema_ok: j.schema_ok !== false, schede, documenti: j.documenti || [], obiettivi: j.obiettivi || [] };
+  S.srv.dati = { schema_ok: j.schema_ok !== false, schede, documenti: j.documenti || [], obiettivi: j.obiettivi || [], resi: j.resi || [], resi_ok: j.resi_ok !== false };
 }
 function carica(forza) {
   const R = S.srv;
@@ -482,8 +482,8 @@ function elencoHtml() {
   const U = S.ui;
   const puoNuovo = !!M.puo("accessi") && S.srv.dati.schema_ok;
   return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'>"
-    + (puoNuovo ? "<button type='button' class='btn' data-fo='nuovo-fc' title='Crea un fornitore (anche senza fatture) e, se vuoi, il suo costo'>+ Fornitore / costo</button>" : "") + "</div>"
-    + "<div class='ft-griglia'>"
+    + (puoNuovo ? "<button type='button' class='btn ok' data-fo='nuovo-fc' title='Crea un fornitore (anche senza fatture) e, se vuoi, il suo costo'>+ Fornitore / costo</button>" : "") + "</div>"
+    + "<div class='ft-griglia fo-filtri-g'>"
     + "<label class='fo-c'><span class='fl'>Scheda</span><select id='fo-f-sch'>" + optS(FILTRO_SCHEDA, U.fScheda) + "</select></label>"
     + "<label class='fo-c'><span class='fl'>Spesa minima nel periodo (€)</span><input type='text' id='fo-f-min' inputmode='decimal' placeholder='es. 1000' autocomplete='off' value='" + escA(U.fMin) + "'></label>"
     + "</div></div>"
@@ -537,7 +537,7 @@ function elencoRisultati() {
     + "</div>";
 }
 function schedaHtml(f) {
-  const sez = [["gruppi", "Acquisti per gruppo"], ["variazioni", "Variazione prezzi"], ["anagrafica", "Anagrafica"], ["omaggi", "Omaggi"]].concat(costiOk() && (costiDi(f.k).length || f.fuori) ? [["costi", "Costi fuori fattura"]] : []);
+  const sez = [["gruppi", "Acquisti per gruppo"], ["variazioni", "Variazione prezzi"], ["anagrafica", "Anagrafica"], ["omaggi", "Omaggi"], ["resi", "Resi" + (resiAperti(f.k) ? " (" + resiAperti(f.k) + ")" : "")]].concat(costiOk() && (costiDi(f.k).length || f.fuori) ? [["costi", "Costi fuori fattura"]] : []);
   /* Una finestra sopra l'elenco, come la scheda prodotto (overlay `sa-ov` + pannello `sa-pan`): gli obiettivi con il raggiungimento stanno subito in cima */
   const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
   const ob = S.srv.dati.obiettivi.filter(o => o.chiave === f.k);
@@ -547,7 +547,7 @@ function schedaHtml(f) {
     + "<button type='button' class='btn pv-mini' data-fo='chiudi'>✕ Chiudi</button></div>"
     + obTop
     + "<div class='pv-chips' style='margin-bottom:12px'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
-    + ({ gruppi: gruppiHtml, variazioni: variazioniHtml, anagrafica: anagraficaHtml, omaggi: omaggiHtml, costi: costiHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
+    + ({ gruppi: gruppiHtml, variazioni: variazioniHtml, anagrafica: anagraficaHtml, omaggi: omaggiHtml, costi: costiHtml, resi: resiHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
 }
 
 /* ---- acquisti per gruppo: un albero che si apre un livello alla volta (categoria > sottocategoria > gruppo > prodotti) */
@@ -722,6 +722,74 @@ function formObiettivo(F, gruppi) {
     + "<label class='fo-c'><span class='fl'>Dal</span><input type='date' id='fo-ob-da' value='" + escA(F.da || oggi.slice(0, 4) + "-01-01") + "'></label>"
     + "<label class='fo-c'><span class='fl'>Al</span><input type='date' id='fo-ob-a' value='" + escA(F.a || oggi.slice(0, 4) + "-12-31") + "'></label></div>"
     + "<div style='margin-top:10px;display:flex;gap:8px'><button type='button' class='btn' data-fo='salva-ob'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button><button type='button' class='btn pv-mini' data-fo='annulla-ob'>Annulla</button></div></div>";
+}
+
+/* ---- I RESI AL FORNITORE (22/11, Walter: «prevedere per il fornitore la possibilita' di gestire i resi, ad esempio la mozzarella»).
+   Un reso si registra quando si decide di restituire la merce e si segue fino all'accredito: da ritirare -> reso -> accreditato. Il totale «da recuperare» e' quanto si
+   aspetta di riavere (importo atteso) dei resi non ancora accreditati. Solo livello 1, come la scheda. */
+const STATO_RESO = { da_ritirare: ["Da ritirare", "a"], reso: ["Reso, in attesa di accredito", "m"], accreditato: ["Accreditato", "g"] };
+const SUCCESSIVO = { da_ritirare: "reso", reso: "accreditato" };
+const resiDi = k => (S.srv.dati && S.srv.dati.resi ? S.srv.dati.resi : []).filter(r => r.chiave === k);
+const resiAperti = k => resiDi(k).filter(r => r.stato !== "accreditato").length;
+function resiHtml(f) {
+  const D = S.srv.dati, ok = D.schema_ok && D.resi_ok;
+  const tutti = resiDi(f.k), U = S.ui, l = U.soloAperti ? tutti.filter(r => r.stato !== "accreditato") : tutti;
+  const daRecuperare = tutti.filter(r => r.stato !== "accreditato").reduce((t, r) => t + (r.importo || 0), 0);
+  const accreditato = tutti.filter(r => r.stato === "accreditato").reduce((t, r) => t + (r.credito || 0), 0);
+  const F = U.formReso;
+  return "<div class='sd'>I resi di merce non conforme (la mozzarella arrivata calda, una cassa rotta): si registrano quando decidi di restituirla e si seguono fino alla nota di credito. "
+    + "Quando la nota arriva in fattura la ritrovi anche nelle «Note di credito» del prodotto.</div>"
+    + (!ok ? "<div class='note'>⚠️ I resi non sono ancora attivi su questo database: manca lo schema (lo applica il server con «sync.js --schema»).</div>" : "")
+    + (tutti.length ? "<div class='ft-griglia' style='margin:8px 0'><div class='card' style='padding:10px 12px'><span class='fl'>Da recuperare</span><div><b>" + eur2(daRecuperare) + "</b></div><div class='p sm'>"
+      + resiAperti(f.k) + (resiAperti(f.k) === 1 ? " reso aperto" : " resi aperti") + "</div></div>"
+      + "<div class='card' style='padding:10px 12px'><span class='fl'>Già accreditato</span><div><b>" + eur2(accreditato) + "</b></div><div class='p sm'>"
+      + tutti.filter(r => r.stato === "accreditato").length + " chiusi</div></div></div>"
+      + "<label class='ft-inl' style='margin:4px 0'><input type='checkbox' id='fo-reso-aperti'" + (U.soloAperti ? " checked" : "") + "> mostra solo quelli ancora aperti</label>" : "")
+    + (l.length ? "<div class='tw'><table class='rsp tal'><thead><tr><th data-lab='Data'>Data</th><th data-lab='Prodotto'>Prodotto</th><th data-lab='Quantità'>Quantità</th><th data-lab='Atteso'>Atteso</th><th data-lab='Stato'>Stato</th><th></th></tr></thead><tbody>"
+      + l.map(r => {
+        const st = STATO_RESO[r.stato] || [r.stato, "m"], prox = SUCCESSIVO[r.stato];
+        return "<tr><td data-lab='Data'>" + esc(M.dIT(r.data)) + "</td>"
+          + "<td data-lab='Prodotto'><b>" + esc(r.prodotto) + "</b>" + (r.motivo ? "<div class='p sm'>" + esc(r.motivo) + "</div>" : "") + (r.nota ? "<div class='p sm fl'>" + esc(r.nota) + "</div>" : "") + "</td>"
+          + "<td data-lab='Quantità'>" + (r.quantita != null ? numIT(r.quantita, r.quantita < 10 ? 2 : 0) + " " + esc(String(r.unita || "").toLowerCase()) : "<span class='fl'>—</span>") + "</td>"
+          + "<td data-lab='Atteso'>" + (r.importo != null ? eur2(r.importo) : "<span class='fl'>—</span>") + (r.stato === "accreditato" && r.credito != null ? "<div class='p sm up'>accreditati " + eur2(r.credito) + "</div>" : "") + "</td>"
+          + "<td data-lab='Stato'><span class='pill " + st[1] + "'>" + esc(st[0]) + "</span></td>"
+          + "<td>" + (ok ? (prox ? "<button type='button' class='btn pv-mini' data-fo-reso-avanza='" + r.id + "' title='Passa a: " + esc(STATO_RESO[prox][0]) + "'>→ " + esc(STATO_RESO[prox][0].split(",")[0]) + "</button> " : "")
+            + "<button type='button' class='btn pv-mini' data-fo-reso-mod='" + r.id + "' title='Modifica' aria-label='Modifica'>✏️</button>" : "") + "</td></tr>";
+      }).join("") + "</tbody></table></div>" : "<div class='fl' style='margin:8px 0'>" + (tutti.length ? "Nessun reso aperto." : "Nessun reso registrato per questo fornitore.") + "</div>")
+    + (ok ? (F ? formResoHtml(F, f) : "<div style='margin-top:10px'><button type='button' class='btn ok' data-fo='nuovo-reso'>+ Registra un reso</button></div>") : "");
+}
+function formResoHtml(F, f) {
+  const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const prodotti = [...new Set(righeAff().righe.filter(r => chiaveForn(r.fornitore) === f.k).map(r => r.prodotto).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
+  const c = (id, lab, v, extra) => "<label class='fo-c'><span class='fl'>" + esc(lab) + "</span><input type='text' id='fo-rs-" + id + "' value='" + escA(v == null ? "" : v) + "' autocomplete='off'" + (extra || "") + "></label>";
+  return "<div class='card' style='padding:12px 14px;margin-top:8px'><b>" + (F.id ? "Modifica il reso" : "Nuovo reso") + "</b><div class='ft-griglia' style='margin-top:8px'>"
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Prodotto (scegli fra quelli di questo fornitore o scrivilo)</span><input type='text' id='fo-rs-prodotto' list='fo-rs-l' value='" + escA(F.prodotto || "") + "' maxlength='200' autocomplete='off' placeholder='es. Mozzarella fior di latte'>"
+    + "<datalist id='fo-rs-l'>" + prodotti.map(p => "<option value='" + escA(p) + "'>").join("") + "</datalist></label>"
+    + c("quantita", "Quantità", F.quantita, " inputmode='decimal' placeholder='es. 5'") + c("unita", "Unità (KG, PZ…)", F.unita, " maxlength='20'")
+    + "<label class='fo-c'><span class='fl'>Data</span><input type='date' id='fo-rs-data' value='" + escA(F.data || oggi) + "' max='" + oggi + "'></label>"
+    + c("importo", "Importo atteso (€)", F.importo, " inputmode='decimal' placeholder='quanto pensi di riavere'")
+    + "<label class='fo-c'><span class='fl'>Stato</span><select id='fo-rs-stato'>" + Object.keys(STATO_RESO).map(k => "<option value='" + k + "'" + ((F.stato || "da_ritirare") === k ? " selected" : "") + ">" + esc(STATO_RESO[k][0]) + "</option>").join("") + "</select></label>"
+    + ((F.stato || "") === "accreditato" ? c("credito", "Importo accreditato (€) — vuoto = come l'atteso", F.credito, " inputmode='decimal'") : "")
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Motivo</span><input type='text' id='fo-rs-motivo' value='" + escA(F.motivo || "") + "' maxlength='300' autocomplete='off' placeholder='es. arrivata calda, confezione aperta'></label>"
+    + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Nota (facoltativa)</span><input type='text' id='fo-rs-nota' value='" + escA(F.nota || "") + "' maxlength='400' autocomplete='off'></label></div>"
+    + "<div style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap'><button type='button' class='btn' data-fo='salva-reso'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
+    + "<button type='button' class='btn pv-mini' data-fo='annulla-reso'>Annulla</button>"
+    + (F.id ? "<button type='button' class='btn pv-mini fc-rosso' data-fo='elimina-reso'>Elimina questo reso</button>" : "") + "</div>"
+    + "<div class='p sm' id='fo-rs-esito' role='status'>" + esc(F.errore || "") + "</div></div>";
+}
+function leggiReso() {
+  const F = S.ui.formReso, v = id => { const e = el("fo-rs-" + id); return e ? e.value : undefined; };
+  for (const k of ["prodotto", "quantita", "unita", "data", "importo", "stato", "credito", "motivo", "nota"]) { const x = v(k); if (x !== undefined) F[k] = x; }
+  return F;
+}
+function corpoReso(nome) {
+  const F = leggiReso(), q = String(F.quantita == null ? "" : F.quantita).trim(), im = String(F.importo == null ? "" : F.importo).trim(), cr = String(F.credito == null ? "" : F.credito).trim();
+  const n = t => (t === "" ? null : numDaF(t));
+  const quantita = n(q), importo = n(im), credito = n(cr);
+  if (!String(F.prodotto || "").trim()) return { errore: "scrivi il prodotto" };
+  if ((q !== "" && !(quantita > 0)) || (im !== "" && !(importo >= 0)) || (cr !== "" && !(credito >= 0))) return { errore: "quantità e importi: numeri validi (importi da 0 in su, quantità maggiore di zero)" };
+  return { corpo: { azione: "reso", id: F.id || undefined, fornitore: nome, prodotto: F.prodotto, quantita, unita: F.unita || null, data: F.data, motivo: F.motivo || null,
+    importo, stato: F.stato || "da_ritirare", credito, nota: F.nota || null } };
 }
 
 /* ---- la sezione «Costi fuori fattura» di un fornitore: elenco dei suoi costi, con la matita per cambiarli */
@@ -910,6 +978,8 @@ function aggancia(root) {
   }, true);
   root.addEventListener("change", e => {
     const id = e.target && e.target.id;
+    if (S.ui.formReso && id === "fo-rs-stato") { leggiReso(); S.ui.formReso.errore = ""; dipingi(); return; }
+    if (id === "fo-reso-aperti") { S.ui.soloAperti = e.target.checked; dipingi(); return; }
     if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
     if (id === "fo-aum-ord") { const [k, d] = e.target.value.split(":"); if (COL_A[k]) { S.ui.aumOrd = { k, dir: Number(d) === 1 ? 1 : -1 }; S.ui.aumMostra = 25; rifaAum(); } return; }
     /* cambiando frequenza, tipo di spesa o voce il modulo si ridisegna tenendo cio' che e' stato scritto */
@@ -935,6 +1005,13 @@ function aggancia(root) {
       S.ui.aumMostra = 25; return void rifaAum();
     }
     if (b.dataset.fo === "aum-altri") { S.ui.aumMostra += 25; return void rifaAum(); }
+    if (b.dataset.foResoMod) { const r = (D.resi || []).find(x => x.id === Number(b.dataset.foResoMod)); if (r) { S.ui.formReso = Object.assign({}, r, { quantita: r.quantita == null ? "" : String(r.quantita).replace(".", ","), importo: r.importo == null ? "" : String(r.importo).replace(".", ","), credito: r.credito == null ? "" : String(r.credito).replace(".", ","), errore: "" }); dipingi(); } return; }
+    if (b.dataset.foResoAvanza) {
+      const r = (D.resi || []).find(x => x.id === Number(b.dataset.foResoAvanza)); if (!r || S.ui.occupato || !SUCCESSIVO[r.stato]) return;
+      const st = SUCCESSIVO[r.stato];
+      return void conferma(posta({ azione: "reso", id: r.id, fornitore: nome || r.chiave, prodotto: r.prodotto, quantita: r.quantita, unita: r.unita, data: r.data, motivo: r.motivo, importo: r.importo, stato: st, credito: st === "accreditato" ? (r.importo != null ? r.importo : null) : null, nota: r.nota }),
+        () => "Reso di «" + r.prodotto + "»: " + STATO_RESO[st][0].toLowerCase() + ".");
+    }
     if (b.dataset.foCnuovo) { S.ui.nuovo = { soloCosto: true, nome: b.dataset.foCnuovo, sotto: "Altro", frequenza: "mensile", errore: "" }; dipingi(); return; }
     if (b.dataset.foCmod) {
       const c = costiLista().find(x => x.id === Number(b.dataset.foCmod)); if (!c) return;
@@ -987,6 +1064,16 @@ function aggancia(root) {
         .catch(e => { F.errore = "⚠ non eliminato: " + e.message; }).then(() => { S.ui.occupato = false; dipingi(); });
     }
     if (S.ui.occupato || !nome) return;
+    if (az === "nuovo-reso") { S.ui.formReso = { stato: "da_ritirare", errore: "" }; return void dipingi(); }
+    if (az === "annulla-reso") { S.ui.formReso = null; return void dipingi(); }
+    if (az === "salva-reso") {
+      const r = corpoReso(nome); if (r.errore) { S.ui.formReso.errore = "⚠ " + r.errore; return void dipingi(); }
+      return void conferma(posta(r.corpo), () => { S.ui.formReso = null; return "Reso salvato."; });
+    }
+    if (az === "elimina-reso") {
+      const F = S.ui.formReso; if (!F || !F.id || !confirm("Eliminare questo reso?")) return;
+      return void conferma(posta({ azione: "reso-elimina", id: F.id }), () => { S.ui.formReso = null; return "Reso eliminato."; });
+    }
     if (az === "nuovo-ob") { S.ui.formObb = { grandezza: "quantita" }; return void dipingi(); }
     if (az === "annulla-ob") { S.ui.formObb = null; return void dipingi(); }
     if (az === "salva-scheda") {

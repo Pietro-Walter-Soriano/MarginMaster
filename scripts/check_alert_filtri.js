@@ -238,15 +238,15 @@ w.addEventListener("load", async () => {
       imposta("ea-minp", "2");
       ok(righe().length > 0 && righe().length < tuttiN && quote().every(v => v >= 1.9), "quota minima 2%: restano i prodotti che pesano almeno il 2% (" + righe().length + ")");
       imposta("ea-minp", "");
-      /* il CSV */
-      /* il Blob lo costruisce la pagina: per leggerne il testo lo si sostituisce con un finto che tiene i pezzi (JSDOM non ha Blob.text) */
-      let csvPezzi = null; const BlobVero = w.Blob, crea = w.URL.createObjectURL, rev = w.URL.revokeObjectURL, click0 = w.HTMLAnchorElement.prototype.click;
-      w.Blob = function (pezzi) { csvPezzi = pezzi; return new BlobVero(pezzi); };
-      w.URL.createObjectURL = () => "blob:prova"; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
-      elenco.querySelector("[data-ea-csv]").click(); await pausa(1100);
-      w.Blob = BlobVero; w.URL.createObjectURL = crea; w.URL.revokeObjectURL = rev; w.HTMLAnchorElement.prototype.click = click0;
-      const testoCsv = csvPezzi ? csvPezzi.join("") : "";
-      ok(testoCsv.indexOf("Prodotto;Macro;Categoria;Fornitori;Unità;Quantità;Più basso;Più alto;Medio;Spesa;% del totale;% cumulata") === 1 && testoCsv.split("\r\n").length === tuttiN + 1, "il CSV ha le colonne (con le quote) e una riga per prodotto (" + (testoCsv.split("\r\n").length - 1) + ")");
+      /* la STAMPA (18/11: al posto del CSV): si apre un foglio con tutte le colonne, in ordine, una riga per prodotto */
+      let foglio = null; const apri0 = w.open;
+      w.open = () => ({ document: { write(h) { foglio = (foglio || "") + h; }, close() {} }, focus() {}, print() {} });
+      ok(!elenco.querySelector("[data-ea-csv]") && !!elenco.querySelector("[data-ea-stampa]"), "al posto del CSV c'e' «Stampa»");
+      elenco.querySelector("[data-ea-stampa]").click(); await pausa(600);
+      w.open = apri0;
+      const colonne = ["Prodotto", "Macro", "Categoria", "Fornitori", "Unità", "Quantità", "Più basso", "Più alto", "Medio", "Spesa", "% del totale", "% cumulata"];
+      const righeStampa = foglio ? (foglio.split("<tbody>")[1] || "").split("</tbody>")[0].split("<tr>").length - 1 : 0;
+      ok(!!foglio && colonne.every(c => foglio.indexOf(c) >= 0) && righeStampa === tuttiN, "la stampa ha tutte le colonne (con le quote) e una riga per prodotto (" + righeStampa + " su " + tuttiN + ")");
       imposta("ea-q", ""); imposta("ea-taglio", ""); imposta("ea-minp", "");
       ok(righe().length === tuttiN, "tolti i filtri tornano tutti i prodotti");
     }

@@ -2537,7 +2537,9 @@ function schedaArticolo(x, K, fermo) {
      finestra (cruscotto.html) e il pannello parte sotto il suo bordo, misurato qui. Cambiare periodo
      rifa' la pagina e la scheda si riapre coi dati nuovi (D-134). */
   const barra = document.getElementById("mdz-barra");
-  document.documentElement.style.setProperty("--sa-top", (barra ? Math.max(0, Math.round(barra.getBoundingClientRect().bottom)) : 0) + "px");
+  const riallinea = () => { const b2 = document.getElementById("mdz-barra"); document.documentElement.style.setProperty("--sa-top", (b2 ? Math.max(0, Math.round(b2.getBoundingClientRect().bottom)) : 0) + "px"); };
+  riallinea();
+  window.MEDUZA_SCHEDA_RIALLINEA = riallinea;
   document.documentElement.classList.add("mdz-scheda");
   /* Si chiude con la ✕ (D-134, richiesta del cliente): il clic fuori dal pannello non chiude piu'.
      Esc chiude, ma non mentre si scrive in un campo. La scheda si ridisegna nello stesso contenitore

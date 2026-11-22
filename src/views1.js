@@ -903,7 +903,6 @@ function alertAvviso(permesso) {
   const a = permesso ? alertDelGiorno() : null;
   if (!a || alVisto() >= a.d) { if (b) b.remove(); return; }
   const nAlta = a.lista.filter(x => x.pct >= 18).length, nMedia = a.lista.filter(x => x.pct >= 5 && x.pct < 18).length;
-  const top = a.lista.slice(0, 3).map(x => esc(x.nome) + " <b>+" + num(x.pct, 1) + "%</b>").join(" · ") + (a.lista.length > 3 ? " · …" : "");
   if (!b) {
     /* DENTRO la barra del periodo (che resta ferma in alto): la sua altezza e' gia' quella da cui dipendono intestazioni di tabella,
        titoli di sezione e menu (--mdz-barra), quindi l'avviso le sposta tutte sotto di se' senza coprirle */
@@ -913,14 +912,18 @@ function alertAvviso(permesso) {
     b.type = "button"; b.id = "al-banner";
     bar.appendChild(b);
     b.onclick = () => { const al = alertDelGiorno(); if (al) alSegna(al.d); b.remove(); window.MEDUZA_ALERT_VAI(); };
+    /* l'avviso e' dentro la barra del periodo: se compare con la scheda aperta, la barra cambia altezza e il pannello va riposizionato */
+    if (window.MEDUZA_SCHEDA_RIALLINEA) requestAnimationFrame(window.MEDUZA_SCHEDA_RIALLINEA);
   }
   b.className = "al-banner" + (nAlta ? " alta" : "");
-  b.innerHTML = "<svg viewBox='0 0 24 24' width='22' height='22' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+  b.innerHTML = "<svg viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
     + "<path d='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'/></svg>"
-    + "<span class='al-b-t'><b>Monitoraggio statistico del " + esc(dIT(a.d)) + "</b>: " + num(a.lista.length) + (a.lista.length === 1 ? " prodotto" : " prodotti") + " in aumento"
-    + " (" + num(nAlta) + " alta, " + num(nMedia) + " media, " + num(a.lista.length - nAlta - nMedia) + " lieve) · " + top + "</span>"
+    + "<span class='al-b-t'><b>" + num(a.lista.length) + (a.lista.length === 1 ? " prodotto" : " prodotti") + " in aumento</b>"
+    + (nAlta ? " · " + num(nAlta) + (nAlta === 1 ? " di rilievo" : " di rilievo") : "") + "</span>"
     + "<span class='al-b-go'>Apri ›</span>";
-  b.title = "Apre gli alert di prezzo";
+  /* il dettaglio (data, ripartizione, i primi prodotti) sta nel suggerimento: l'avviso resta una riga breve */
+  b.title = "Monitoraggio statistico del " + dIT(a.d) + ": " + a.lista.length + " in aumento (" + nAlta + " alta, " + nMedia + " media, " + (a.lista.length - nAlta - nMedia) + " lieve) · "
+    + a.lista.slice(0, 3).map(x => x.nome + " +" + num(x.pct, 1) + "%").join(" · ") + (a.lista.length > 3 ? " · …" : "") + ". Apre il monitoraggio.";
 }
 window.MEDUZA_ALERT_AVVISO = alertAvviso;
 /* dall'avviso: la pagina Alert, la sezione aperta, e giu' fino a lei */

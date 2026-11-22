@@ -3,7 +3,8 @@
  *   GET                    → { schema_ok, schede: [ {chiave, fornitore, piva, cf, indirizzo, telefono, email, pec, sito, referente,
  *                              referente_tel, note, iban, banca, intestatario, bic, pag_giorni, pag_fine_mese, pag_sempre, pag_nota} ],
  *                              documenti: [ {id, chiave, nome, tipo, mime, dimensione, scade, chi, quando} ],     (senza il file)
- *                              obiettivi: [ {id, chiave, descrizione, grandezza, unita, gruppo, valore, da, a} ] }
+ *                              obiettivi: [ {id, chiave, descrizione, grandezza, unita, gruppo, valore, da, a} ],
+ *                              resi: [ {id, chiave, prodotto, quantita, unita, data, motivo, importo, stato, credito, nota, chi, quando} ] }
  *   GET ?documento=<id>    → il file, in download
  *   POST {azione, …}       → { ok, …lo stato di GET }
  *        scheda            { fornitore, …campi }          crea o aggiorna la scheda (campo vuoto = toglie)
@@ -11,6 +12,8 @@
  *        documento-elimina { id }
  *        obiettivo         { id?, fornitore, descrizione, grandezza, unita?, gruppo?, valore, da, a }
  *        obiettivo-elimina { id }
+ *        reso              { id?, fornitore, prodotto, quantita?, unita?, data, motivo?, importo?, stato?, credito?, nota? }   un RESO al fornitore (D-278): da_ritirare -> reso -> accreditato
+ *        reso-elimina      { id }
  *        applica-scadenze  { fornitore, rifai? }          mette sulle fatture del fornitore la scadenza concordata (vedi sotto)
  *
  * LA SCADENZA CONCORDATA. Il fornitore ha «paga a N giorni» (data fattura + N, oppure fine mese + N). `applica-scadenze` la scrive
@@ -27,7 +30,8 @@ const AUD = require("../_lib/audit.js");
 const { chiaveForn } = require("../_lib/fornitore_chiave.js");
 
 const MAX_DOC = 3 * 1024 * 1024;
-const MAX_DOCUMENTI = 40, MAX_OBIETTIVI = 60;
+const MAX_DOCUMENTI = 40, MAX_OBIETTIVI = 60, MAX_RESI = 500;
+const STATI_RESO = ["da_ritirare", "reso", "accreditato"];
 const CTRL = /[\u0000-\u001f\u007f]/;
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIPI = new Set(["contratto", "listino", "altro"]);
@@ -75,8 +79,14 @@ async function leggiStato(db, tenant) {
     FROM fornitore_documento WHERE tenant_id=$1 ORDER BY id DESC`, [tenant]);
   const o = await db.query(`SELECT id, chiave, descrizione, grandezza, unita, gruppo, valore, to_char(da,'YYYY-MM-DD') AS da, to_char(a,'YYYY-MM-DD') AS a
     FROM fornitore_obiettivo WHERE tenant_id=$1 ORDER BY a DESC, id DESC`, [tenant]);
+  let resi = [], resi_ok = true;
+  try {
+    const r = await db.query(`SELECT id, chiave, prodotto, quantita, unita, to_char(data,'YYYY-MM-DD') AS data, motivo, importo, stato, credito, nota, chi, quando
+      FROM fornitore_reso WHERE tenant_id=$1 ORDER BY data DESC, id DESC`, [tenant]);
+    resi = r.rows.map(x => Object.assign({}, x, { id: Number(x.id), quantita: x.quantita == null ? null : Number(x.quantita), importo: x.importo == null ? null : Number(x.importo), credito: x.credito == null ? null : Number(x.credito) }));
+  } catch (e) { if (!manca(e)) throw e; resi_ok = false; }
   return {
-    schema_ok: true,
+    schema_ok: true, resi_ok, resi,
     schede: s.rows.map(x => Object.assign({}, x, { pag_giorni: x.pag_giorni == null ? null : Number(x.pag_giorni) })),
     documenti: d.rows.map(x => Object.assign({}, x, { id: Number(x.id), dimensione: Number(x.dimensione) })),
     obiettivi: o.rows.map(x => Object.assign({}, x, { id: Number(x.id), valore: Number(x.valore) })),
@@ -126,7 +136,7 @@ module.exports = async function fornitori(req, res) {
   let c;
   try { c = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
-  const AZ = { scheda, documento, "documento-elimina": documentoElimina, obiettivo, "obiettivo-elimina": obiettivoElimina, "applica-scadenze": applicaScadenze };
+  const AZ = { scheda, documento, "documento-elimina": documentoElimina, obiettivo, "obiettivo-elimina": obiettivoElimina, reso, "reso-elimina": resoElimina, "applica-scadenze": applicaScadenze };
   const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
   if (!fn) return male(400, "azione non riconosciuta");
   let stato, extra = {};
@@ -229,6 +239,54 @@ async function obiettivo(cli, tenant, sess, c) {
   const r = await cli.query(`INSERT INTO fornitore_obiettivo (tenant_id, chiave, descrizione, grandezza, unita, gruppo, valore, da, a, chi) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
     [tenant, chiave, ...dati, sess.utente || "?"]);
   await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "fornitore_obiettivo", chiave: String(r.rows[0].id), etichetta: nome + " · " + descr, campi: null });
+}
+/* I RESI AL FORNITORE (D-278). Si crea con lo stato «da ritirare»; ogni cambio di stato resta nel registro. «Accreditato» chiede l'importo accreditato (o, se vuoto, usa quello atteso). */
+const numOpz = (v, nome, max) => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > max) rifiuta(400, nome + ": un numero da 0 a " + max);
+  return n;
+};
+async function reso(cli, tenant, sess, c) {
+  const nome = nomeOk(c.fornitore), chiave = chiaveForn(nome);
+  const prodotto = testo(c.prodotto, 200, "prodotto");
+  if (!prodotto) rifiuta(400, "prodotto: serve (ad esempio «Mozzarella fior di latte»)");
+  const quantita = numOpz(c.quantita, "quantità", 1e7);
+  if (quantita === 0) rifiuta(400, "quantità: maggiore di zero (o vuota)");
+  const unita = testo(c.unita, 20, "unità");
+  const data = dataOk(c.data, "data", true);
+  const motivo = testo(c.motivo, 300, "motivo"), nota = testo(c.nota, 400, "nota");
+  const importo = numOpz(c.importo, "importo atteso", 1e7);
+  const stato = c.stato == null || c.stato === "" ? "da_ritirare" : c.stato;
+  if (STATI_RESO.indexOf(stato) < 0) rifiuta(400, "stato: " + STATI_RESO.join(", "));
+  let credito = numOpz(c.credito, "importo accreditato", 1e7);
+  if (stato === "accreditato" && credito == null) credito = importo;
+  if (stato !== "accreditato") credito = null;
+  const dati = [prodotto, quantita, unita, data, motivo, importo, stato, credito, nota];
+  const desc = nome + " · " + prodotto;
+  if (c.id != null) {
+    const id = Number(c.id);
+    if (!Number.isInteger(id) || id < 1) rifiuta(400, "reso non valido");
+    const prima = (await cli.query("SELECT stato, credito FROM fornitore_reso WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [tenant, id])).rows[0];
+    if (!prima) rifiuta(404, "reso non trovato");
+    await cli.query(`UPDATE fornitore_reso SET chiave=$3, prodotto=$4, quantita=$5, unita=$6, data=$7, motivo=$8, importo=$9, stato=$10, credito=$11, nota=$12, chi=$13, quando=now()
+      WHERE tenant_id=$1 AND id=$2`, [tenant, id, chiave, ...dati, sess.utente || "?"]);
+    await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "fornitore_reso", chiave: String(id), etichetta: desc,
+      campi: prima.stato !== stato ? { stato: { da: prima.stato, a: stato } } : null });
+    return;
+  }
+  const n = Number((await cli.query("SELECT count(*)::int AS n FROM fornitore_reso WHERE tenant_id=$1", [tenant])).rows[0].n);
+  if (n >= MAX_RESI) rifiuta(409, "troppi resi registrati (" + MAX_RESI + "): elimina i più vecchi già accreditati");
+  const r = await cli.query(`INSERT INTO fornitore_reso (tenant_id, chiave, prodotto, quantita, unita, data, motivo, importo, stato, credito, nota, chi)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [tenant, chiave, ...dati, sess.utente || "?"]);
+  await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "fornitore_reso", chiave: String(r.rows[0].id), etichetta: desc, campi: { stato: { da: null, a: stato } } });
+}
+async function resoElimina(cli, tenant, sess, c) {
+  const id = Number(c.id);
+  if (!Number.isInteger(id) || id < 1) rifiuta(400, "reso non valido");
+  const r = await cli.query("DELETE FROM fornitore_reso WHERE tenant_id=$1 AND id=$2 RETURNING prodotto", [tenant, id]);
+  if (!r.rowCount) rifiuta(404, "reso non trovato: forse è già stato tolto");
+  await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "fornitore_reso", chiave: String(id), etichetta: r.rows[0].prodotto, campi: null });
 }
 async function obiettivoElimina(cli, tenant, sess, c) {
   const id = Number(c.id);

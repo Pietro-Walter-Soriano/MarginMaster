@@ -557,7 +557,7 @@ const NOMI_ENT = {
   benchmark_scelto: "Prodotto scelto come benchmark",
   zmenu_scelta: "Dato ZMenu: serve o no", costo_extra: "Costo fuori fattura (di un fornitore)", budget_spesa: "Budget di spesa", nota_articolo: "Nota su un articolo (segnalato)", nota_articolo_commento: "Commento a una nota di articolo", ordine_servizio: "Ordine di servizio (festa)", servizio_spesa: "Lista della spesa di una festa", foodcost_gruppo: "Gruppo del food cost", reparto: "Centro di costo", reparto_regola: "Divisione di una categoria tra i centri",
   reparto_articolo: "Divisione di un prodotto tra i centri", reparto_budget: "Budget di un centro",
-  reparto_accesso: "Centri di costo di una persona", lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
+  reparto_accesso: "Centri di costo di una persona", lista_riga: "Lista della spesa", ordine: "Ordine a un fornitore", consegna: "Consegna di merce", fornitore_reso: "Reso a un fornitore", fornitore_contatto: "Numero WhatsApp di un fornitore", fornitore_scheda: "Scheda fornitore", fornitore_documento: "Documento di un fornitore", fornitore_obiettivo: "Obiettivo di acquisto di un fornitore",
 };
 const CAMPI_IT = {
   nome: "Nome", data_prep: "Data preparazione", lotto_interno: "Lotto interno", note: "Note",

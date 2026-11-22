@@ -1145,6 +1145,28 @@ CREATE TABLE IF NOT EXISTS fornitore_obiettivo (
 );
 CREATE INDEX IF NOT EXISTS fornitore_obiettivo_forn_idx ON fornitore_obiettivo (tenant_id, chiave);
 
+-- D-278 (Walter, 22/11): I RESI AL FORNITORE (la mozzarella non conforme, una cassa rotta). Un reso si registra quando si decide di restituire la merce e si segue fino
+-- all'accredito: «da ritirare» (il fornitore deve passare) -> «reso» (la merce e' uscita) -> «accreditato» (e' arrivata la nota di credito). `importo` e' quanto si aspetta di
+-- recuperare; `credito` quanto e' stato davvero accreditato. Sono dati del fornitore, solo livello 1 come la scheda (permesso «accessi»).
+CREATE TABLE IF NOT EXISTS fornitore_reso (
+  tenant_id   text          NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          bigserial     NOT NULL,
+  chiave      text          NOT NULL,
+  prodotto    text          NOT NULL,
+  quantita    numeric(14,3) CHECK (quantita IS NULL OR quantita > 0),
+  unita       text,
+  data        date          NOT NULL,
+  motivo      text,
+  importo     numeric(12,2) CHECK (importo IS NULL OR importo >= 0),
+  stato       text          NOT NULL DEFAULT 'da_ritirare' CHECK (stato IN ('da_ritirare','reso','accreditato')),
+  credito     numeric(12,2) CHECK (credito IS NULL OR credito >= 0),
+  nota        text,
+  chi         text,
+  quando      timestamptz   NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS fornitore_reso_forn_idx ON fornitore_reso (tenant_id, chiave, data);
+
 -- NUMERO DELL'ORDINE (D-196): progressivo per locale e per ANNO (n. 12/2026), assegnato dal server alla creazione; la data e' `creato`.
 -- Gli ordini gia' esistenti ricevono il numero in ordine di creazione. Idempotente: tocca solo le righe senza numero.
 ALTER TABLE ordine ADD COLUMN IF NOT EXISTS anno smallint;
@@ -1379,7 +1401,7 @@ BEGIN
     ('unita_manuale', ''), ('peso_manuale', ''), ('scarto_prodotto', ''), ('sottoprodotto', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('fattura_versamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
-    ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
+    ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('fornitore_reso', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
     ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('budget_spesa', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', '')

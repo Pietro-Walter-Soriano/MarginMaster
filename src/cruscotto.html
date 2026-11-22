@@ -340,14 +340,14 @@ th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
 .pill.sv-l{background:var(--panel2);color:var(--tx2);border:1px solid var(--line)}
 
 /* L'AVVISO FISSO DEGLI ALERT DI PREZZO (05/11): una striscia dentro la barra del periodo (ferma in alto), in ogni pagina, finche' non si apre. */
-.al-banner{grid-column:1/-1;display:flex;align-items:center;gap:12px;width:100%;margin:6px 0 0;padding:8px 14px;
+.al-banner{grid-column:1/-1;display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 0;padding:3px 12px;font-size:13px;
   font:inherit;text-align:left;cursor:pointer;color:var(--tx);background:color-mix(in srgb,var(--warn) 18%,var(--panel));
   border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));border-left:4px solid var(--warn);border-radius:var(--r);
-  box-shadow:0 6px 18px -8px rgba(0,0,0,.6)}
+  box-shadow:none}
 .al-banner.alta{background:color-mix(in srgb,var(--bad) 18%,var(--panel));border-color:color-mix(in srgb,var(--bad) 55%,var(--line));border-left-color:var(--bad)}
 .al-banner:hover{filter:brightness(1.12)}
 .al-banner:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.al-banner svg{flex:none;color:var(--warn);animation:al-suona 2.4s ease-in-out infinite;transform-origin:50% 0}
+.al-banner svg{flex:none;width:16px;height:16px;color:var(--warn);transform-origin:50% 0}
 .al-banner.alta svg{color:var(--bad)}
 .al-b-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .al-b-go{flex:none;font-weight:700;color:var(--acc)}
@@ -519,6 +519,7 @@ details[open]>.mt::before{transform:rotate(90deg)}
 /* scheda aperta (D-135): la barra del periodo sta SOPRA la finestra, nitida e cliccabile, e il
    pannello comincia sotto di lei (--sa-top la misura views3.js all'apertura) */
 .mdz-scheda .perbar{z-index:9100}
+.mdz-scheda .al-banner{display:none}
 .mdz-scheda .sa-pan{margin-top:calc(var(--sa-top,0px) + 16px)}
 @media(max-width:640px){.mdz-scheda .sa-pan{margin-top:var(--sa-top,0px)}}
 /* ridisegnata coi dati nuovi (D-134): ferma, nessun ingresso */
@@ -1139,6 +1140,8 @@ details.card[open]>summary::before{transform:rotate(90deg)}
 .fo-aum .sa-k{padding:10px 10px;min-width:0}.fo-aum .sa-kv{font-size:19px;letter-spacing:-.3px;overflow-wrap:anywhere}.fo-aum .sa-kl{font-size:11.5px}.fo-aum .sa-ks{font-size:12px}
 @media(max-width:860px){.fo-aum .sa-px{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.fo-aum .sa-px{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* i filtri dell'elenco Fornitori: l'etichetta sta su una riga sola, «(€)» compreso (22/11) */
+.fo-filtri-g{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.fo-filtri-g .fl{white-space:nowrap}
 .fo-aum-ord{margin:0 0 8px}.fo-aum-ord select{max-width:320px}
 .fo-info li{margin:3px 0}
 .ft-msg{padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:14px;border:1px solid var(--line)}
