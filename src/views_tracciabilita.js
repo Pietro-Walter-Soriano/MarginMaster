@@ -100,6 +100,7 @@ const isoD = window.MEDUZA && window.MEDUZA.isoD ? window.MEDUZA.isoD : function
 /* ------------------------------------------------------------------ helper */
 function apiFetch(url, opts) {
   return fetch(url, Object.assign({ credentials: "same-origin" }, opts || {}))
+    .catch(function() { throw new Error("Connessione non riuscita, riprova tra poco."); })
     .then(function(r) {
       if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
       if (!r.ok) return r.json().then(function(j) {
@@ -264,7 +265,7 @@ V.tracciabilita = function () {
     h += "<div class='card' style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>";
     h += "<div style='flex:1;min-width:160px'><label style='font-size:13.5px;color:var(--tx2)'>Cerca prodotto</label><br>"
       + "<input type='text' id='tr-q' value='" + esc(s.q) + "' placeholder='es. Brodo' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'></div>";
-    h += "<div style='display:flex;gap:6px;padding-bottom:1px'>"
+    h += "<div style='display:flex;flex-wrap:wrap;gap:6px;padding-bottom:1px'>"
       + "<button id='tr-cerca' style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 14px;background:var(--panel2);color:var(--tx);cursor:pointer'>Cerca</button>"
       + "<button id='tr-doc' title='Schede di ricevimento, rintracciabilità prodotti e controllo infestanti' style='font:inherit;border:1px solid var(--acc);border-radius:6px;padding:6px 14px;background:rgba(88,166,255,.08);color:var(--acc);cursor:pointer'>📁 Documentazione</button>"
       + "<button id='tr-abbatt' title='Scheda di controllo prodotti abbattuti e stoccati, da stampare' style='font:inherit;border:1px solid var(--acc);border-radius:6px;padding:6px 14px;background:rgba(88,166,255,.08);color:var(--acc);cursor:pointer'>🧊 Scheda abbattimento</button>"

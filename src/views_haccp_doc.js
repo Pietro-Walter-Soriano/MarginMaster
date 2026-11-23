@@ -34,7 +34,7 @@ const STATO_COL = { da_confermare: "var(--warn,#d29922)", compilata: "var(--ok,#
 function api(url, corpo) {
   const opt = { method: corpo ? "POST" : "GET", credentials: "same-origin", headers: { Accept: "application/json" } };
   if (corpo) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(corpo); }
-  return fetch(url, opt).then(r => {
+  return fetch(url, opt).catch(() => { throw new Error("connessione non riuscita, riprova tra poco"); }).then(r => {
     if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
     return r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j && j.errore ? j.errore : "il server ha risposto " + r.status); return j; });
   });
@@ -61,7 +61,15 @@ function stile() {
     + ".hd-t{width:100%;border-collapse:collapse}.hd-t th{font-size:13px;color:var(--tx2);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}"
     + ".hd-t td{padding:8px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:middle}.hd-t tr[data-hd-apri]{cursor:pointer}.hd-t tr[data-hd-apri]:hover{background:var(--hov)}"
     + ".hd-msg{font-size:13.5px;color:var(--tx2);margin-top:8px;min-height:1em}.hd-msg.ko{color:var(--bad,#f85149)}"
-    + ".hd-inf td{padding:4px}.hd-inf input[type=text],.hd-inf input[type=date]{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--panel);color:var(--tx)}";
+    + ".hd-inf td{padding:4px}.hd-inf input[type=text],.hd-inf input[type=date]{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--panel);color:var(--tx)}"
+    /* telefono: i fogli da compilare a schedina (niente colonne tagliate fuori a destra) */
+    + "@media(max-width:640px){.hd-ctl thead,.hd-inf thead{display:none}"
+    + ".hd-ctl tr{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:8px 0;border-bottom:1px solid var(--line)}"
+    + ".hd-ctl td{border:0;padding:0}.hd-ctl td:nth-child(3){grid-column:1/3}"
+    + ".hd-inf tr{display:grid;grid-template-columns:34px 1fr 1fr;gap:5px 6px;padding:7px 0;border-bottom:1px solid var(--line)}"
+    + ".hd-inf td{border:0;padding:0;align-self:center;background:none!important}.hd-inf tr>td:first-child{grid-row:1/3;font-weight:650}"
+    + ".hd-inf tr>td:nth-child(2){grid-column:2/4}"
+    + ".hd-inf tr.hd-lamp{grid-template-columns:96px 1fr}.hd-inf tr.hd-lamp>td:first-child{grid-row:auto;width:auto!important}.hd-inf tr.hd-lamp>td:nth-child(2){grid-column:2}}";
   document.head.appendChild(s);
 }
 const btn = (attr, testo, prim, extra) => "<button type='button' class='sa-btn' " + attr
@@ -150,7 +158,7 @@ function formRicevimento(r, locale, fatto) {
     + "<option value='non_refrigerato'" + (r.trasporto === "non_refrigerato" ? " selected" : "") + ">Non refrigerato</option></select>"
     + "<table class='hd-ctl'><thead><tr><th>Tipo di controllo</th><th>Regolarità</th><th>Note in caso di irregolarità</th></tr></thead><tbody>"
     + CONTROLLI.map(([k, lab]) => { const x = c[k] || {}; return "<tr><td>" + esc(lab) + "</td><td>" + sn(k, x.v) + "</td><td><input type='text' data-nota='" + k
-      + "' maxlength='500' value='" + esc(x.nota || "") + "'" + ro + " style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px 7px;background:var(--panel);color:var(--tx)'></td></tr>"; }).join("")
+      + "' maxlength='500' placeholder='Nota se irregolare' value='" + esc(x.nota || "") + "'" + ro + " style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px 7px;background:var(--panel);color:var(--tx)'></td></tr>"; }).join("")
     + "</tbody></table>"
     + "<label>Regolarità documenti</label>" + sn("doc", r.doc_regolari === true ? "si" : r.doc_regolari === false ? "no" : null)
     + "<label>Provvedimenti adottati in caso di irregolarità</label><textarea data-k='provvedimenti' maxlength='2000'" + ro + ">" + esc(r.provvedimenti || "") + "</textarea>"
@@ -203,10 +211,11 @@ function formRicevimento(r, locale, fatto) {
 /* righe dell'elenco, uguali nella scheda articolo e in Documentazione */
 function righeRic(lista, conProdotto) {
   if (!lista.length) return "<div class='p' style='padding:14px 4px'>Nessuna scheda di ricevimento.</div>";
-  return "<div class='tw'><table class='hd-t'><thead><tr><th>Data</th>" + (conProdotto ? "<th>Prodotto</th>" : "") + "<th>Fornitore</th><th>Lotto</th><th>Fattura / DDT</th><th>Stato</th></tr></thead><tbody>"
-    + lista.map(r => "<tr data-hd-apri='" + r.id + "'><td style='white-space:nowrap'>" + esc(dIT(r.data_ricevimento)) + "</td>"
-      + (conProdotto ? "<td><b>" + esc(r.prodotto) + "</b></td>" : "") + "<td>" + esc(r.fornitore) + "</td><td><code>" + esc(r.lotto || "—") + "</code></td>"
-      + "<td class='p sm'>" + esc(r.rif_documento || "") + "</td><td>" + pill(r.stato) + (r.automatica ? " <span class='p sm' title='Nata dalla fattura dell’ordine'>⚙</span>" : "") + "</td></tr>").join("")
+  return "<div class='tw'><table class='hd-t rsp'><thead><tr>" + (conProdotto ? "<th data-lab='Prodotto'>Prodotto</th>" : "") + "<th>Data</th><th data-lab='Fornitore'>Fornitore</th><th>Lotto</th><th>Fattura / DDT</th><th>Stato</th></tr></thead><tbody>"
+    + lista.map(r => "<tr data-hd-apri='" + r.id + "'>" + (conProdotto ? "<td data-lab='Prodotto'><b>" + esc(r.prodotto) + "</b></td>" : "")
+      + "<td data-lab='Data' style='white-space:nowrap'>" + esc(dIT(r.data_ricevimento)) + "</td>"
+      + "<td data-lab='Fornitore'>" + esc(r.fornitore) + "</td><td data-lab='Lotto'><code>" + esc(r.lotto || "—") + "</code></td>"
+      + "<td data-lab='Fattura / DDT'>" + esc(r.rif_documento || "—") + "</td><td data-lab='Stato'>" + pill(r.stato) + (r.automatica ? " <span style='color:var(--tx3);font-size:12.5px' title='Nata dalla fattura dell’ordine'>dalla fattura</span>" : "") + "</td></tr>").join("")
     + "</tbody></table></div>";
 }
 
@@ -286,7 +295,8 @@ function foglioInfestanti(doc, locale) {
 }
 function formInfestanti(doc, fatto) {
   const scr = puoScrivere(), ro = scr ? "" : " disabled", d = normFoglio(doc.dati);
-  const inp = (sez, i, k, v) => "<input type='text' data-s='" + sez + "' data-i='" + i + "' data-c='" + k + "' maxlength='300' value='" + esc(v) + "'" + ro + ">";
+  const PH = { tipo: "Tipo di trappola", esito: "Esito", note: "Note" };
+  const inp = (sez, i, k, v, ph) => "<input type='text' data-s='" + sez + "' data-i='" + i + "' data-c='" + k + "' maxlength='300' placeholder='" + esc(ph || PH[k] || "") + "' value='" + esc(v) + "'" + ro + ">";
   const html = "<div class='sa-h'><div class='sa-h-t'><div class='sd'>HACCP · Documentazione</div><div class='sa-nome'>Scheda controllo infestanti</div></div>"
     + "<button type='button' class='sa-x' data-hd-x aria-label='Chiudi'>✕</button></div>"
     + "<div class='hd-g2'><div><label>Data verifica</label><input type='date' data-k='data' value='" + esc(doc.data || oggi()) + "'" + ro + "></div>"
@@ -296,9 +306,9 @@ function formInfestanti(doc, fatto) {
     + "</tbody></table></div><div class='sh' style='margin-top:14px;font-size:15px'>Trappole insetti striscianti</div><div class='tw'><table class='hd-t hd-inf'><thead><tr><th>Post.</th><th>Tipo</th><th>Specie e N°</th><th>Note</th></tr></thead><tbody>"
     + d.striscianti.map((r, i) => "<tr><td>" + esc(r.n) + "</td><td><select data-s='striscianti' data-i='" + i + "' data-c='tipo'" + ro + " style='font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--panel);color:var(--tx)'><option value=''>—</option>"
       + TIPI_STRISC.map(([k, l]) => "<option value='" + k + "'" + (r.tipo === k ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select></td><td>"
-      + inp("striscianti", i, "esito", r.esito) + "</td><td>" + inp("striscianti", i, "note", r.note) + "</td></tr>").join("")
+      + inp("striscianti", i, "esito", r.esito, "Specie e N°") + "</td><td>" + inp("striscianti", i, "note", r.note) + "</td></tr>").join("")
     + "</tbody></table></div><div class='sh' style='margin-top:14px;font-size:15px'>Lampade cattura insetti volanti</div><div class='tw'><table class='hd-t hd-inf'><tbody>"
-    + d.lampade.map((l, i) => "<tr><td style='width:110px'>Lampada " + esc(l.n) + "</td><td>" + inp("lampade", i, "esito", l.esito) + "</td></tr>").join("")
+    + d.lampade.map((l, i) => "<tr class='hd-lamp'><td style='width:110px'>Lampada " + esc(l.n) + "</td><td>" + inp("lampade", i, "esito", l.esito, "Esito verifica") + "</td></tr>").join("")
     + "</tbody></table></div><div style='display:flex;flex-wrap:wrap;gap:8px;margin-top:16px'>"
     + (scr ? btn("data-hd-salva", "Salva", true) : "") + btn("data-hd-stampa", "🖨 Stampa")
     + (scr && doc.id ? btn("data-hd-elimina", "Elimina", false, "color:var(--bad);border-color:var(--bad)") : "") + "</div><div class='hd-msg' data-hd-msg></div>";
@@ -340,28 +350,29 @@ function htmlDoc() {
     h += "<div class='sd'>Un foglio per ogni giro di verifica: trappole roditori, trappole per insetti striscianti, lampade per insetti volanti.</div>"
       + "<div style='display:flex;gap:8px;margin:10px 0'>" + (puoScrivere() ? btn("data-hd-inf-nuovo", "+ Nuovo foglio", true) : "") + "</div>";
     if (!D.doc.length) return h + "<div class='p' style='padding:14px 4px'>Nessun foglio compilato.</div>";
-    return h + "<div class='tw'><table class='hd-t'><thead><tr><th>Data verifica</th><th>Operatore</th><th>Modificato da</th><th></th></tr></thead><tbody>"
-      + D.doc.map(d => "<tr data-hd-inf='" + d.id + "'><td>" + esc(dIT(d.data)) + "</td><td>" + esc((d.dati && d.dati.operatore) || "") + "</td><td class='p sm'>" + esc(d.modificato_da || d.chi || "")
+    return h + "<div class='tw'><table class='hd-t'><thead><tr><th>Data verifica</th><th>Operatore</th><th></th></tr></thead><tbody>"
+      + D.doc.map(d => "<tr data-hd-inf='" + d.id + "' style='cursor:pointer'><td>" + esc(dIT(d.data)) + "</td><td>" + esc((d.dati && d.dati.operatore) || "—")
         + "</td><td>" + btn("data-hd-inf-st='" + d.id + "'", "🖨 Stampa") + "</td></tr>").join("") + "</tbody></table></div>";
   }
   if (!D.ric) return h + "<div class='p'>Carico…</div>";
   const nDa = D.ric.filter(r => r.stato === "da_confermare").length, lista = filtrati();
-  h += "<div class='card' style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'><div style='flex:1;min-width:180px'><label style='font-size:13.5px;color:var(--tx2)'>Cerca prodotto, fornitore o lotto</label><br>"
-    + "<input type='text' data-hd-q value='" + esc(D.q) + "' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'></div>"
+  h += "<div class='card' style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'><div style='flex:1;min-width:180px'><label style='font-size:13.5px;color:var(--tx2)'>Cerca</label><br>"
+    + "<input type='text' data-hd-q placeholder='prodotto, fornitore o lotto' value='" + esc(D.q) + "' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'></div>"
     + "<div><label style='font-size:13.5px;color:var(--tx2)'>Stato</label><br><select data-hd-stato style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'>"
     + [["", "Tutte"], ["da_confermare", "Da confermare"], ["compilata", "Compilate"], ["annullata", "Annullate"]].map(([k, l]) => "<option value='" + k + "'" + (D.stato === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>"
-    + btn("data-hd-stampa-tutte", "🖨 Stampa " + (D.tab === "rintracciabilita" ? "scheda" : "schede") + " (" + lista.length + ")") + "</div>";
+    + btn("data-hd-stampa-tutte" + (lista.length ? "" : " disabled") + " title='" + (D.tab === "rintracciabilita" ? "Un foglio con le righe in elenco" : "Una scheda per ogni riga in elenco") + "'", "🖨 Stampa (" + lista.length + ")") + "</div>";
   if (D.tab === "ricevimento") {
-    h += "<div class='sd'>Una scheda per ogni arrivo di un prodotto. Quando arriva la fattura di un ordine inviato da Ordini la scheda nasce da sola (⚙): resta «da confermare» finché chi ha ricevuto la merce non risponde ai controlli. "
+    h += "<div class='sd'>Una scheda per ogni arrivo di un prodotto. Quando arriva la fattura di un ordine inviato da Ordini la scheda nasce da sola («dalla fattura»): resta «da confermare» finché chi ha ricevuto la merce non risponde ai controlli. "
       + "Una scheda nuova a mano si crea dalla scheda del prodotto in Articoli (📋 Ricevimento)." + (nDa ? " <b style='color:var(--warn,#d29922)'>" + nDa + " da confermare.</b>" : "") + "</div>";
     return h + righeRic(lista, true);
   }
   h += "<div class='sd'>Ricavata dalle schede di ricevimento del periodo: data, fornitore, materia prima e lotto, regolarità dei documenti, esito dei controlli, fattura o DDT.</div>";
-  return h + "<div class='tw'><table class='hd-t'><thead><tr><th>Data</th><th>Fornitore</th><th>Materia prima · lotto</th><th>Documenti</th><th>Controllo</th><th>Fattura / DDT</th></tr></thead><tbody>"
+  return h + "<div class='tw'><table class='hd-t rsp'><thead><tr><th data-lab='Prodotto'>Materia prima · lotto</th><th>Data</th><th data-lab='Fornitore'>Fornitore</th><th>Documenti</th><th>Controllo</th><th>Fattura / DDT</th></tr></thead><tbody>"
     + lista.map(r => { const c = r.controlli || {}, vs = CONTROLLI.map(([k]) => c[k] && c[k].v), ko = vs.includes("no"), tutti = vs.every(Boolean);
-      return "<tr data-hd-apri='" + r.id + "'><td>" + esc(dIT(r.data_ricevimento)) + "</td><td>" + esc(r.fornitore) + "</td><td><b>" + esc(r.prodotto) + "</b>" + (r.lotto ? " · <code>" + esc(r.lotto) + "</code>" : "") + "</td>"
-        + "<td>" + (r.doc_regolari === true ? "Sì" : r.doc_regolari === false ? "<b style='color:var(--bad)'>No</b>" : "—") + "</td>"
-        + "<td>" + (ko ? "<b style='color:var(--bad)'>non conforme</b>" : tutti ? "conforme" : "<span class='p sm'>da compilare</span>") + "</td><td class='p sm'>" + esc(r.rif_documento || "") + "</td></tr>"; }).join("")
+      return "<tr data-hd-apri='" + r.id + "'><td data-lab='Prodotto'><b>" + esc(r.prodotto) + "</b>" + (r.lotto ? " · <code>" + esc(r.lotto) + "</code>" : "") + "</td>"
+        + "<td data-lab='Data'>" + esc(dIT(r.data_ricevimento)) + "</td><td data-lab='Fornitore'>" + esc(r.fornitore) + "</td>"
+        + "<td data-lab='Documenti'>" + (r.doc_regolari === true ? "Sì" : r.doc_regolari === false ? "<b style='color:var(--bad)'>No</b>" : "—") + "</td>"
+        + "<td data-lab='Controllo'>" + (ko ? "<b style='color:var(--bad)'>non conforme</b>" : tutti ? "conforme" : "<span style='color:var(--tx3)'>da compilare</span>") + "</td><td data-lab='Fattura / DDT'>" + esc(r.rif_documento || "—") + "</td></tr>"; }).join("")
     + "</tbody></table></div>";
 }
 function caricaDoc(el, range) {
