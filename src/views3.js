@@ -2596,6 +2596,8 @@ function schedaArticolo(x, K, fermo) {
       + "<button type='button' class='sa-btn' data-prev-apri" + (PV.ha(x) ? "" : " hidden") + ">↗ Apri Preventivi</button>" : "")
     /* «🚩 Segnala» (D-246): l'articolo va fra le Note articoli, dove si aggiungono i commenti */
     + (NA ? notaBottone(x) : "")
+    /* «📋 Ricevimento» (D-280): le schede HACCP di ricevimento materie prime di questo prodotto (crea, modifica, stampa) */
+    + (window.MEDUZA_RICEVIMENTO && window.MEDUZA_RICEVIMENTO.puo() ? "<button type='button' class='sa-btn' data-ric-apri title='Schede di ricevimento materie prime (HACCP)'>📋 Ricevimento</button>" : "")
     + spBtn
     + (PUO_BASE && window.CESTINO_OK !== false && x.descForn
       ? "<button type='button' class='sa-btn' data-cest-apri title='Metti il prodotto nel cestino: esce da Articoli, prezzi e alert. Per 30 giorni si ripristina'>🗑 Cestina</button>" : "")
@@ -2847,6 +2849,9 @@ function schedaArticolo(x, K, fermo) {
     };
     if (btnNaApri) btnNaApri.onclick = function () { chiudiModale(); if (window.MEDUZA_NAV) window.MEDUZA_NAV("noteart"); };
   }
+
+  const btnRic = K.inner.querySelector("[data-ric-apri]");
+  if (btnRic && window.MEDUZA_RICEVIMENTO) btnRic.onclick = function () { window.MEDUZA_RICEVIMENTO.apri(x); };
 
   /* «+ Preventivo»: un clic la mette nella lista, un altro la toglie; «Apri Preventivi» porta alla scheda */
   const btnPrev = K.inner.querySelector("[data-prev-add]"), btnPrevApri = K.inner.querySelector("[data-prev-apri]");

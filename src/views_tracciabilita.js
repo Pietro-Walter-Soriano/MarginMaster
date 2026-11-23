@@ -250,6 +250,12 @@ V.tracciabilita = function () {
     if (s.vistaForm) {
       return formScheda(s.idForm);
     }
+    /* Documentazione HACCP (D-280): ricevimento materie prime, rintracciabilita' prodotti, controllo infestanti (src/views_haccp_doc.js) */
+    if (s.vistaDoc) {
+      return "<div class='sh'>Documentazione HACCP<span class='mod'>Allegati al manuale di autocontrollo</span></div>"
+        + "<div style='margin:6px 0 10px'><button id='tr-doc-esci' style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 14px;background:var(--panel2);color:var(--tx);cursor:pointer'>← Registro tracciabilità</button></div>"
+        + "<div id='hd-root'></div>";
+    }
 
     var h = "<div class='sh'>Registro tracciabilità<span class='mod'>HACCP · Mod 9.01</span></div>";
     h += "<div class='sd'>Schede di preparazione con materie prime e lotti fornitore.</div>";
@@ -260,6 +266,7 @@ V.tracciabilita = function () {
       + "<input type='text' id='tr-q' value='" + esc(s.q) + "' placeholder='es. Brodo' style='width:100%;box-sizing:border-box;font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--panel);color:var(--tx)'></div>";
     h += "<div style='display:flex;gap:6px;padding-bottom:1px'>"
       + "<button id='tr-cerca' style='font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 14px;background:var(--panel2);color:var(--tx);cursor:pointer'>Cerca</button>"
+      + "<button id='tr-doc' title='Schede di ricevimento, rintracciabilità prodotti e controllo infestanti' style='font:inherit;border:1px solid var(--acc);border-radius:6px;padding:6px 14px;background:rgba(88,166,255,.08);color:var(--acc);cursor:pointer'>📁 Documentazione</button>"
       + "<button id='tr-abbatt' title='Scheda di controllo prodotti abbattuti e stoccati, da stampare' style='font:inherit;border:1px solid var(--acc);border-radius:6px;padding:6px 14px;background:rgba(88,166,255,.08);color:var(--acc);cursor:pointer'>🧊 Scheda abbattimento</button>"
       + (SCRIVE ? "<button id='tr-nuova' style='font:inherit;border:0;border-radius:6px;padding:6px 14px;background:var(--acc);color:var(--su-acc,#06101d);font-weight:600;cursor:pointer'>+ Nuova scheda</button>" : "")
       + "</div>";
@@ -408,6 +415,12 @@ V.tracciabilita = function () {
     after: function() {
       var sec = document.getElementById("s-tracciabilita");
       if (!sec) return;
+      if (V._trStato.vistaDoc) {
+        var esci = document.getElementById("tr-doc-esci");
+        if (esci) esci.onclick = function() { V._trStato.vistaDoc = false; sec.innerHTML = contenuto(); V.tracciabilita().after(); };
+        if (window.MEDUZA_HACCP_DOC) window.MEDUZA_HACCP_DOC.render(document.getElementById("hd-root"), { dal: V._trStato.dal || "", al: V._trStato.al || "" });
+        return;
+      }
 
       function ridisegna() {
         sec.innerHTML = contenuto();
@@ -494,6 +507,8 @@ V.tracciabilita = function () {
 
         /* Il foglio parte dagli ultimi 7 giorni: è un registro di cucina, non un archivio.
            Il periodo si cambia nel foglio stesso. */
+        var btnDoc = document.getElementById("tr-doc");
+        if (btnDoc) btnDoc.onclick = function() { V._trStato.vistaDoc = true; sec.innerHTML = contenuto(); V.tracciabilita().after(); };
         var btnAbb = document.getElementById("tr-abbatt");
         if (btnAbb) btnAbb.onclick = function() { stampaAbbattimento(); };
 

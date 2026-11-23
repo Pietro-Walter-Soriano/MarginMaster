@@ -1275,6 +1275,59 @@ CREATE TABLE IF NOT EXISTS nota_articolo_commento (
 );
 CREATE INDEX IF NOT EXISTS nota_articolo_commento_nota_idx ON nota_articolo_commento (tenant_id, nota_id, id);
 
+-- SCHEDA RICEVIMENTO MATERIE PRIME (D-280, Walter 23/11): una scheda per ogni arrivo di un prodotto, come l'allegato cartaceo del manuale HACCP
+-- (fornitore, data, tipo di merce, trasporto refrigerato o no, 5 controlli Si/No con note, provvedimenti, addetto). `automatica` = nata da sola quando
+-- la fattura di un ordine inviato dalla sezione Ordini e' arrivata (`ordine_id`, `ordine_riga_id`, `id_sdi`, `n_riga` dicono da dove): il gestionale compila
+-- quello che SA (fornitore, data, merce, lotto, riferimento fattura) e lascia i controlli vuoti: `stato` = 'da_confermare' finche' l'addetto non ha risposto
+-- a tutti i controlli. Una scheda automatica non si cancella, si 'annulla' (cosi' il notturno non la ricrea). Niente chiavi esterne verso ordini e fatture:
+-- le fatture sono cache rigenerabile, la scheda HACCP no. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS ricevimento (
+  tenant_id        text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id               bigserial   NOT NULL,
+  prodotto         text        NOT NULL,
+  fornitore        text        NOT NULL DEFAULT '',
+  data_ricevimento date        NOT NULL,
+  tipo_merce       text        NOT NULL DEFAULT '',
+  trasporto        text        CHECK (trasporto IN ('refrigerato', 'non_refrigerato')),
+  controlli        jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  doc_regolari     boolean,
+  lotto            text,
+  rif_documento    text,
+  provvedimenti    text,
+  addetto          text,
+  stato            text        NOT NULL DEFAULT 'da_confermare' CHECK (stato IN ('da_confermare', 'compilata', 'annullata')),
+  automatica       boolean     NOT NULL DEFAULT false,
+  ordine_id        bigint,
+  ordine_riga_id   bigint,
+  id_sdi           text,
+  n_riga           integer,
+  chi              text,
+  creato           timestamptz NOT NULL DEFAULT now(),
+  modificato       timestamptz NOT NULL DEFAULT now(),
+  modificato_da    text,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ricevimento_fattura_uq ON ricevimento (tenant_id, id_sdi, n_riga) WHERE id_sdi IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ricevimento_data_idx ON ricevimento (tenant_id, data_ricevimento);
+CREATE INDEX IF NOT EXISTS ricevimento_riga_idx ON ricevimento (tenant_id, ordine_riga_id);
+
+-- DOCUMENTAZIONE HACCP (D-280): i fogli compilati che non nascono da una fattura. Oggi uno solo, `tipo = 'infestanti'` (scheda controllo infestanti: trappole
+-- roditori, trappole insetti striscianti, lampade a cattura per insetti volanti). Una riga = un foglio di una data; il contenuto sta in `dati` (jsonb) perche'
+-- le postazioni cambiano da locale a locale. INPUT UMANO NON RIGENERABILE.
+CREATE TABLE IF NOT EXISTS haccp_documento (
+  tenant_id     text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id            bigserial   NOT NULL,
+  tipo          text        NOT NULL,
+  data          date        NOT NULL,
+  dati          jsonb       NOT NULL DEFAULT '{}'::jsonb,
+  chi           text,
+  creato        timestamptz NOT NULL DEFAULT now(),
+  modificato    timestamptz NOT NULL DEFAULT now(),
+  modificato_da text,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS haccp_documento_tipo_idx ON haccp_documento (tenant_id, tipo, data);
+
 -- ORDINI DI SERVIZIO (D-243): i menu delle feste contrattualizzate, letti dalla cucina. Una riga = una festa: data, occasione, cliente, quante persone da contratto e
 -- quante partecipano, il menu (jsonb: [{sez, nome, distinta, q}], `distinta` = id di una distinta del Food cost, `q` = quantita' a persona) e una nota.
 -- `prezzo_persona` e' il costo a persona del contratto: lo vede e lo scrive SOLO il livello 1 (lo impone api/_rotte/ordini_servizio.js). `spesa_ospiti`/`spesa_il` =
@@ -1404,7 +1457,7 @@ BEGIN
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('fornitore_reso', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
     ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
-    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('budget_spesa', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', '')
+    ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('budget_spesa', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', ''), ('ricevimento', ''), ('haccp_documento', '')
   ) AS v(tabella, esclusi) LOOP
     IF to_regclass(t.tabella) IS NULL THEN CONTINUE; END IF;
     EXECUTE format('DROP TRIGGER IF EXISTS zz_mdz_istantanea ON %I', t.tabella);
