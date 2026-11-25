@@ -3,6 +3,9 @@
  * Walter, 07/11: «2 persone da 2 pc diversi devono vedere sempre i dati aggiornati live anche dell'altro computer: se A modifica il
  * benchmark dei pomodori, anche B deve vederlo, subito, senza aggiornare».
  *
+ * IN DIRETTA (D-281). Sul server del gestionale le modifiche arrivano da sole, appena salvate: vedi `diretta()` sotto. Il giro qui descritto resta
+ * la riserva (Vercel, connessione in diretta caduta).
+ *
  * IL GIRO. Ogni ~5 secondi il browser chiede a /api/sync UN numero (`v`, l'ultima riga del registro delle modifiche). Se e' lo stesso di prima:
  * niente. Se e' salito, qualcuno ha cambiato qualcosa: si rilegge /api/prezzi_base (tutte le scelte condivise: benchmark, zone, unita', pesi,
  * classi, nomi, emoji, categorie create ed eliminate, cestino, fatture e righe escluse, promemoria) e il modulo che si sta guardando
@@ -40,7 +43,8 @@ const CAMPI = [
 const stabile = x => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Array.isArray(v)
   ? Object.keys(v).sort().reduce((o, c) => { o[c] = v[c]; return o; }, {}) : v));
 
-const S = { daRicaricare: false, v: null, ultimo: Date.now(), timer: 0, inCorso: false, ripresa: false, firma: null, aspetta: false };
+const S = { daRicaricare: false, v: null, ultimo: Date.now(), timer: 0, inCorso: false, ripresa: false, firma: null, aspetta: false,
+  es: null, diretta: false, coda: null };
 
 /* ------------------------------------------------------------------ cosa si puo' ridisegnare adesso */
 function staScrivendo() {
@@ -136,24 +140,61 @@ async function rileggi(chi, cosa) {
   if (cambiato) ridisegna();
   return cambiato;
 }
+/* un nuovo stato dal server (dal flusso in diretta o dal giro): se e' diverso dall'ultimo visto, si rilegge */
+async function nuovoStato(j) {
+  const nuovo = j.v + "|" + (j.d || "");
+  if (S.v === null) { S.v = nuovo; return; }
+  if (nuovo === S.v) return;
+  S.v = nuovo;
+  /* niente avvisi a schermo (Walter, 10/11): la pagina si aggiorna in silenzio. Le fatture nuove dal Pi (24 MB) e un prodotto tolto dal
+     cestino da un altro computer si vedono al prossimo caricamento della pagina; S.daRicaricare resta segnato per chi ne ha bisogno. */
+  if (document.hidden) { S.aspetta = true; return; }        // a scheda nascosta non si rilegge: lo si fa appena torna visibile
+  await rileggi(j.chi, j.cosa);
+}
 async function giro(forza) {
   if (S.inCorso) return;
   if (document.hidden) return;
-  if (!forza && Date.now() - S.ultimo > SPENTO_DOPO_MS) { S.ripresa = true; return; }   // nessuno tocca la pagina da un po': a riposo
   S.inCorso = true;
   try {
-    /* qualcosa era in sospeso perche' stavi scrivendo: se ora ti sei fermato, si fa */
+    /* qualcosa era in sospeso perche' stavi scrivendo (o la scheda era nascosta): se ora ti sei fermato, si fa */
     if (S.aspetta && !inModifica()) { S.aspetta = false; await rileggi(); }
-    const j = await leggi("/api/sync");
-    const nuovo = j.v + "|" + (j.d || "");
-    if (S.v === null) { S.v = nuovo; return; }
-    if (nuovo === S.v) return;
-    S.v = nuovo;
-    /* niente avvisi a schermo (Walter, 10/11): la pagina si aggiorna in silenzio. Le fatture nuove dal Pi (24 MB) e un prodotto tolto dal
-       cestino da un altro computer si vedono al prossimo caricamento della pagina; S.daRicaricare resta segnato per chi ne ha bisogno. */
-    await rileggi(j.chi, j.cosa);
+    if (S.diretta) return;                                    // in diretta il numero arriva da solo: nessuna domanda al server
+    if (!forza && Date.now() - S.ultimo > SPENTO_DOPO_MS) { S.ripresa = true; return; }   // nessuno tocca la pagina da un po': a riposo
+    await nuovoStato(await leggi("/api/sync"));
   } catch (e) { /* di notte, senza rete o col server giu': si riprova al giro dopo */ }
   finally { S.inCorso = false; }
+}
+
+/* ------------------------------------------------------------------ in diretta (D-281)
+   Sul server (VPS) GET /api/live e' un flusso Server-Sent Events: il database avvisa il server a ogni modifica salvata (NOTIFY), il server
+   manda il nuovo numero a tutti i browser dello stesso locale. Nessuna domanda ogni 5 secondi: la modifica di un collega arriva appena e'
+   salvata. Il browser tiene UNA connessione, che EventSource riapre da solo se cade; a ogni riapertura il server manda subito lo stato
+   attuale, quindi un buco di rete non fa perdere niente. Su Vercel /api/live non c'e' (404): si resta al giro di /api/sync, come prima. */
+function diretta() {
+  if (!window.EventSource || S.es) return;
+  let aperta = false;
+  const es = new EventSource("/api/live");
+  S.es = es;
+  es.addEventListener("open", () => { aperta = true; S.diretta = true; });
+  es.addEventListener("v", ev => {
+    let j; try { j = JSON.parse(ev.data); } catch (e) { return; }
+    S.diretta = true;
+    if (S.inCorso) { S.coda = j; return; }
+    S.inCorso = true;
+    nuovoStato(j).catch(() => {}).finally(() => {
+      S.inCorso = false;
+      if (S.coda) { const q = S.coda; S.coda = null; es.dispatchEvent(new MessageEvent("v", { data: JSON.stringify(q) })); }
+    });
+  });
+  /* il server chiude il flusso a chi non e' piu' autorizzato: /api/sync dice se la sessione e' scaduta (e rimanda al login) */
+  es.addEventListener("fine", () => { es.close(); S.es = null; S.diretta = false; giro(true); });
+  es.addEventListener("error", () => {
+    if (es.readyState !== 2) { S.diretta = false; return; }   // si sta riconnettendo da solo: intanto il giro fa da riserva
+    S.es = null; S.diretta = false;
+    if (!aperta) return;                                      // mai aperta (Vercel, 404): si resta al giro
+    setTimeout(diretta, 5000);                                // chiusa dal server (riavvio): si riapre
+    giro(true);
+  });
 }
 
 /* ------------------------------------------------------------------ avvio */
@@ -164,12 +205,12 @@ function movimento() {
 function avvia() {
   if (S.timer) return;
   /* il giro parte dopo il boot, quando il resto si e' calmato; il primo giro serve solo a sapere da dove si parte */
-  setTimeout(() => giro(true), 1500);
-  S.timer = setInterval(() => giro(false), GIRO_MS);
+  setTimeout(() => { diretta(); giro(true); }, 1500);
+  S.timer = setInterval(() => giro(false), GIRO_MS);   // in diretta non chiede niente al server: svolge solo cio' che era in sospeso
   for (const ev of ["mousemove", "keydown", "click", "touchstart", "scroll"]) window.addEventListener(ev, movimento, { passive: true, capture: true });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.ultimo = Date.now(); giro(true); } });
   window.addEventListener("focus", () => giro(true));
 }
-window.MEDUZA_SYNC = { giro, rileggi, avvia, _stato: S, _scelteCambiate: scelteCambiate, _applica: applicaScelte, GIRO_MS };
+window.MEDUZA_SYNC = { giro, rileggi, avvia, diretta, _stato: S, _scelteCambiate: scelteCambiate, _applica: applicaScelte, GIRO_MS };
 avvia();
 })();

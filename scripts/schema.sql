@@ -1566,4 +1566,26 @@ EXCEPTION WHEN OTHERS THEN
 END
 $$;
 
+
+-- DATI IN DIRETTA (D-281). Ogni riga del registro (`audit`, scritta nella stessa transazione del dato, D-074) e ogni payload rigenerato
+-- dal notturno avvisano il server con NOTIFY: il server (server/live.js) ascolta con UNA connessione e lo inoltra ai browser collegati.
+-- Il NOTIFY parte solo al COMMIT (una transazione annullata non avvisa) e i doppioni della stessa transazione Postgres li scarta: cento
+-- righe di registro con un clic = un avviso. Testo: «<locale>:<cosa>». Senza nessuno in ascolto (Vercel, Neon) costa praticamente zero.
+CREATE OR REPLACE FUNCTION mdz_live_avvisa() RETURNS trigger AS $f$
+BEGIN
+  PERFORM pg_notify('mdz_live', left(NEW.tenant_id || ':' || CASE WHEN TG_TABLE_NAME = 'audit' THEN NEW.entita ELSE 'fatture' END, 200));
+  RETURN NULL;
+END
+$f$ LANGUAGE plpgsql;
+DO $$
+BEGIN
+  DROP TRIGGER IF EXISTS mdz_live ON audit;
+  CREATE TRIGGER mdz_live AFTER INSERT ON audit FOR EACH ROW EXECUTE FUNCTION mdz_live_avvisa();
+  DROP TRIGGER IF EXISTS mdz_live ON payload_cache;
+  CREATE TRIGGER mdz_live AFTER INSERT OR UPDATE OF generato ON payload_cache FOR EACH ROW EXECUTE FUNCTION mdz_live_avvisa();
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'avvisi in diretta NON creati (%): %', SQLSTATE, SQLERRM;
+END
+$$;
+
 COMMIT;

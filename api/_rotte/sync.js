@@ -89,3 +89,5 @@ module.exports = async function sync(req, res) {
   return res.end(JSON.stringify(Object.assign({ locale, utente: acc.sess.utente || null }, esito)));
 };
 module.exports._azzera = () => memo.clear();
+/* la stessa lettura, per il flusso in diretta del server (server/live.js, D-281) */
+module.exports.leggi = leggi;

@@ -22,6 +22,7 @@
 const http = require("http");
 const C = require("./config.js");
 const log = require("./log.js");
+const live = require("./live.js");
 
 function creaServer(gate, DB, cfg) {
   const tetto = cfg.corpoMaxMb * 1024 * 1024;
@@ -48,7 +49,7 @@ function creaServer(gate, DB, cfg) {
     try {
       if (percorso === "/healthz") {                                   // vivo? (nessun accesso al database)
         res.writeHead(inChiusura ? 503 : 200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        return res.end(JSON.stringify({ ok: !inChiusura, versione: cfg.versione }));
+        return res.end(JSON.stringify({ ok: !inChiusura, versione: cfg.versione, live: live.stato() }));
       }
       if (percorso === "/readyz") {                                    // pronto a servire? (il database risponde)
         const r = await pronto();
@@ -61,6 +62,8 @@ function creaServer(gate, DB, cfg) {
         return res.end(JSON.stringify({ errore: "richiesta troppo grande" }));
       }
       if (inChiusura) { res.writeHead(503, { "Retry-After": "5", Connection: "close" }); return res.end(); }
+      /* dati in diretta (D-281): solo qui, dove il processo vive; su Vercel /api/live non esiste e il browser usa /api/sync */
+      if (percorso === "/api/live") return await live.gestisci(req, res);
       await gate(req, res);
     } catch (e) {
       log.error("errore non gestito", { percorso, errore: e && e.message });
@@ -97,6 +100,7 @@ function avvia() {
     if (chiuso) return; chiuso = true;
     log.info("chiusura ordinata", { segnale });
     server.setInterrupt();
+    live.chiudi();                                                   // i flussi aperti terrebbero su server.close() per sempre
     server.close(async () => {
       try { const p = DB.pool(); if (p) await p.end(); } catch (e) { /* gia' chiuso */ }
       log.info("chiuso"); process.exit(0);
