@@ -5,7 +5,9 @@
 	email {$MM_ACME_EMAIL}
 }
 
-{$MM_DOMAIN} {
+# Il secondo indirizzo e' l'ingresso dal Cloudflare Tunnel (HTTP su localhost:80, il TLS lo fa Cloudflare):
+# passa da qui perche' i loghi/firme in static/ li serve Caddy, non l'applicazione.
+{$MM_DOMAIN}, http://app.tukameduzasuite.it {
 	encode zstd gzip
 
 	# file statici (loghi, firme, robots.txt): serviti direttamente, SOLO se esistono in static/. Caddy normalizza il
