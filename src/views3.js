@@ -3401,6 +3401,25 @@ window.MEDUZA_RIAPRI_SCHEDA = function () {
     setTimeout(function () { if (st.textContent === a.msg) st.textContent = ""; }, 2500);
   }
 };
+/* Per la sincronia (src/sync.js, D-282): la scheda articolo aperta non deve fermare l'aggiornamento live (si riapre da sola coi dati nuovi), a meno
+   che dentro ci sia qualcosa di non salvato. OV = il suo contenitore (se visibile), SPORCA = null senza scheda aperta, altrimenti true/false. */
+window.MEDUZA_SCHEDA_OV = function () {
+  const a = _aperta;
+  return a && a.K && a.K.res && a.K.res.isConnected && a.K.res.style.display === "block" ? a.K.res : null;
+};
+window.MEDUZA_SCHEDA_SPORCA = function () {
+  const ov = window.MEDUZA_SCHEDA_OV();
+  if (!ov) return null;
+  const inn = _aperta.K.inner;
+  for (const el of inn.querySelectorAll("input[type=text], input:not([type]), textarea")) if (el.value !== el.defaultValue) return true;
+  for (const el of inn.querySelectorAll("select")) {
+    const o0 = Array.prototype.findIndex.call(el.options, o => o.defaultSelected);
+    if (el.selectedIndex !== (o0 < 0 ? 0 : o0)) return true;
+  }
+  for (const f of inn.querySelectorAll("[id$='-form']")) if (f.style.display !== "none") return true;          // modulo del promemoria aperto
+  if (inn.querySelector("[data-bsc-host]:not([hidden])")) return true;                                          // scelta del prodotto-benchmark in corso
+  return false;
+};
 function contestoScheda() {
   if (_ctxScheda && _ctxScheda.res.isConnected) return _ctxScheda;
   const id = "mdz-scheda-art";

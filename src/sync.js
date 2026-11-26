@@ -51,18 +51,24 @@ function staScrivendo() {
   const a = document.activeElement;
   return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && a.type !== "radio" && a.type !== "button" && a.type !== "date");
 }
-/* una scheda aperta in modifica (articolo, distinta, ordine in compilazione…): il ridisegno la butterebbe via */
+/* una scheda aperta in modifica (articolo, distinta, ordine in compilazione…): il ridisegno la butterebbe via.
+   ECCEZIONE, la scheda articolo (D-282): si riapre da sola coi dati nuovi dopo ogni ridisegno (D-134), con sezioni aperte e scroll al loro posto. Fino
+   al 26/11 il solo fatto che fosse aperta bloccava la sincronia: il benchmark cambiato da un collega (o da un'altra finestra) non compariva nella
+   pillola finche' non la si chiudeva. Ora la scheda non blocca, a meno che non ci sia qualcosa di non salvato dentro (`MEDUZA_SCHEDA_SPORCA`). */
 function inModifica() {
   if (staScrivendo()) return true;
+  const sporca = window.MEDUZA_SCHEDA_SPORCA ? window.MEDUZA_SCHEDA_SPORCA() : null;   // null = nessuna scheda articolo aperta
+  if (sporca) return true;
   const d = document.documentElement;
-  if (d.classList.contains("mdz-scheda")) return true;       // la scheda articolo e' aperta sopra la pagina
-  if (finestraAperta()) return true;                         // qualunque finestra sopra la pagina (fornitore, scontrini, articolo…)
+  if (d.classList.contains("mdz-scheda") && sporca === null) return true;                // scheda aperta ma non e' quella dell'articolo
+  if (finestraAperta()) return true;                         // qualunque altra finestra sopra la pagina (fornitore, scontrini…)
   return !!document.querySelector("#s-foodcost #fc-stato, .sa-ov [data-esc-form], .or-form, .or-ct-ed");
 }
-/* una finestra (.sa-ov) davvero visibile: quelle create a priori ma nascoste (display:none) non contano */
+/* una finestra (.sa-ov) davvero visibile: quelle create a priori ma nascoste (display:none) non contano; la scheda articolo non conta (vedi sopra) */
 function finestraAperta() {
+  const scheda = window.MEDUZA_SCHEDA_OV ? window.MEDUZA_SCHEDA_OV() : null;
   for (const o of document.querySelectorAll(".sa-ov")) {
-    if (!o.isConnected) continue;
+    if (!o.isConnected || o === scheda) continue;
     const st = window.getComputedStyle ? window.getComputedStyle(o) : o.style;
     if (st.display !== "none" && st.visibility !== "hidden") return true;
   }
