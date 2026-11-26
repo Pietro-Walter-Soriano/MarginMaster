@@ -1067,7 +1067,28 @@ function assicuraDistinte() {
   if (R.lista && Date.now() - R.quando < 30000) return Promise.resolve(true);
   return api("GET").then(j => { R.lista = Array.isArray(j.distinte) ? j.distinte : []; R.pronto = j.pronto !== false; R.quando = Date.now(); return R.pronto; }).catch(() => false);
 }
-window.MEDUZA_FOODCOST = { rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
+/* SINCRONIA LIVE (D-282). `inModifica`: null = nessuna distinta aperta; true = c'e' qualcosa di non salvato o una ricerca d'ingrediente in corso (il ridisegno la
+   butterebbe via); false = distinta aperta ma «pulita» (salvata, nessun campo toccato): si puo' ridisegnare. Fino al 26/11 bastava la distinta aperta
+   per fermare ogni aggiornamento di un collega (scarto %, benchmark, prezzi). `dopoScelte`: ridisegnando, le righe della distinta APERTA tengono il valore del
+   loro campo (`scartoEff`): si portano al valore ricordato sul server e si riallinea la firma, cosi' la distinta non risulta modificata. */
+function sincInModifica() {
+  if (!(S.vista === "distinta" && S.ed)) return null;
+  if (S.stato.fase !== "pulita" && S.stato.fase !== "ok") return true;
+  return !!(S.cerca.aperto || S.cerca.per != null);
+}
+function sincDopoScelte() {
+  const ed = S.ed;
+  if (!(S.vista === "distinta" && ed) || sincInModifica() !== false) return;
+  let toccato = false;
+  for (const r of ed.righe || []) {
+    if (r.t !== "acq" || !r.forn || !r.desc) continue;
+    const v = M.scartoProdotto(r.desc, r.forn);
+    const nuovo = v == null ? "" : inCampo(v);
+    if (v != null && String(r.scarto || "") !== nuovo) { r.scarto = nuovo; toccato = true; }
+  }
+  if (toccato) ed._firma = firma(ed);
+}
+window.MEDUZA_FOODCOST = { rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 /* Lasciando il Food cost per un'altra scheda: ricerca azzerata e TUTTI i gruppi richiusi (12/11): ogni visita riparte con i gruppi chiusi. */
 window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; S.aperti.clear(); S.chiusiQ = new Set(); };

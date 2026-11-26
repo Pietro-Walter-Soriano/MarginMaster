@@ -62,7 +62,10 @@ function inModifica() {
   const d = document.documentElement;
   if (d.classList.contains("mdz-scheda") && sporca === null) return true;                // scheda aperta ma non e' quella dell'articolo
   if (finestraAperta()) return true;                         // qualunque altra finestra sopra la pagina (fornitore, scontrini…)
-  return !!document.querySelector("#s-foodcost #fc-stato, .sa-ov [data-esc-form], .or-form, .or-ct-ed");
+  /* Food cost (D-282): una distinta aperta ma pulita non blocca; blocca solo con qualcosa di non salvato (il modulo lo sa) */
+  const fc = window.MEDUZA_FOODCOST && window.MEDUZA_FOODCOST.inModifica ? window.MEDUZA_FOODCOST.inModifica() : undefined;
+  if (fc === true) return true;
+  return !!document.querySelector((fc === undefined ? "#s-foodcost #fc-stato, " : "") + ".sa-ov [data-esc-form], .or-form, .or-ct-ed");
 }
 /* una finestra (.sa-ov) davvero visibile: quelle create a priori ma nascoste (display:none) non contano; la scheda articolo non conta (vedi sopra) */
 function finestraAperta() {
@@ -105,6 +108,7 @@ function applicaScelte(pb) {
 
 /* ------------------------------------------------------------------ il giro */
 function ridisegna() {
+  try { if (window.MEDUZA_FOODCOST && window.MEDUZA_FOODCOST.dopoScelte) window.MEDUZA_FOODCOST.dopoScelte(); } catch (e) { /* il ridisegno parte comunque */ }
   /* tiene sezioni aperte e scroll; i moduli con dati propri si rileggono da soli (sotto) */
   (window.MEDUZA_RENDER_TIENI || window.MEDUZA_RENDER || function () {})();
 }
