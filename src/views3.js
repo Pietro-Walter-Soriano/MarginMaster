@@ -3413,6 +3413,7 @@ window.MEDUZA_SCHEDA_SPORCA = function () {
   const inn = _aperta.K.inner;
   for (const el of inn.querySelectorAll("input[type=text], input:not([type]), textarea")) if (el.value !== el.defaultValue) return true;
   for (const el of inn.querySelectorAll("select")) {
+    if (!el.options.length || el.selectedIndex < 0) continue;      // tendina vuota o senza scelta: non c'e' niente di scritto
     const o0 = Array.prototype.findIndex.call(el.options, o => o.defaultSelected);
     if (el.selectedIndex !== (o0 < 0 ? 0 : o0)) return true;
   }
