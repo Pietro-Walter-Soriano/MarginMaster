@@ -1572,8 +1572,12 @@ $$;
 -- Il NOTIFY parte solo al COMMIT (una transazione annullata non avvisa) e i doppioni della stessa transazione Postgres li scarta: cento
 -- righe di registro con un clic = un avviso. Testo: «<locale>:<cosa>». Senza nessuno in ascolto (Vercel, Neon) costa praticamente zero.
 CREATE OR REPLACE FUNCTION mdz_live_avvisa() RETURNS trigger AS $f$
+DECLARE cosa text := 'fatture';
 BEGIN
-  PERFORM pg_notify('mdz_live', left(NEW.tenant_id || ':' || CASE WHEN TG_TABLE_NAME = 'audit' THEN NEW.entita ELSE 'fatture' END, 200));
+  -- NEW.entita esiste solo su audit: plpgsql risolve i campi del record anche nel ramo non preso di un CASE
+  -- (su payload_cache dava «record "new" has no field "entita"» e fermava il sync). Va letto in un IF separato.
+  IF TG_TABLE_NAME = 'audit' THEN cosa := NEW.entita; END IF;
+  PERFORM pg_notify('mdz_live', left(NEW.tenant_id || ':' || coalesce(cosa, ''), 200));
   RETURN NULL;
 END
 $f$ LANGUAGE plpgsql;
