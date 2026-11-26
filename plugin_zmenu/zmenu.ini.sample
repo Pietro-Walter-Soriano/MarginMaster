@@ -1,0 +1,10 @@
+; Destinazioni MarginMaster del plugin. Una chiave per locale (la stessa vale per Vercel e per il server).
+[zmenu]
+; Vercel (il sito di oggi)
+url = https://gestionale-meduza.vercel.app
+chiave =
+
+[server]
+; Il server nuovo. Senza "chiave" usa quella di [zmenu].
+url = https://app.tukameduzasuite.it
+chiave =

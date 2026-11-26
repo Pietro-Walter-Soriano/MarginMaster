@@ -57,6 +57,8 @@ LOG_PATH = SCRIPT_DIR / "service.log"
 STATE_PATH = SCRIPT_DIR / "last_sync.txt"                    # iammi (nome storico, non si cambia)
 ZMENU_PATH = SCRIPT_DIR / "zmenu.ini"                         # MarginMaster: indirizzo e chiave (facoltativo)
 STATE_ZM_PATH = SCRIPT_DIR / "last_sync_zmenu.txt"
+STATE_SERVER_PATH = SCRIPT_DIR / "last_sync_server.txt"      # seconda destinazione MarginMaster (il server nuovo): stato suo
+USER_AGENT = "MarginMaster-ZMenu-Plugin/2"                     # Cloudflare (davanti al server) rifiuta "Python-urllib" con un 403 (errore 1010)
 STORICO_RICHIESTO_PATH = SCRIPT_DIR / "storico_richiesto.txt"       # c'e' = lo storico va recuperato di notte; lo toglie il servizio quando ha finito
 STORICO_ORE_NOTTE = 3                                              # al massimo 3 ore per notte, dopo lo scarico di ieri; il giorno dopo riprende
 STATE_STORICO_PATH = SCRIPT_DIR / "last_sync_storico.txt"       # il recupero dello storico ha il suo stato: non tocca l'invio di ogni giorno
@@ -86,6 +88,9 @@ def carica_config() -> dict:
         "password": cfg.get("iammi", "password", fallback=""),
         "zm_url": zm.get("zmenu", "url", fallback="").strip(),
         "zm_key": zm.get("zmenu", "chiave", fallback="").strip(),
+        # [server]: seconda destinazione (es. il server nuovo). Senza chiave usa quella di [zmenu].
+        "srv_url": zm.get("server", "url", fallback="").strip(),
+        "srv_key": (zm.get("server", "chiave", fallback="").strip() or zm.get("zmenu", "chiave", fallback="").strip()),
         "zm_extra": [t.strip() for t in zm.get("zmenu", "tabelle_extra", fallback="").split(",") if t.strip()],
         "zm_giorni": int(zm.get("zmenu", "giorni_iniziali", fallback="30")),
         "zm_max_righe": int(zm.get("zmenu", "max_righe_anagrafica", fallback="20000")),
@@ -644,6 +649,7 @@ class ZMenuClient:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
         req = urllib.request.Request(f"{self._base}/api/zmenu{query}", data=data, method=method)
         req.add_header("Authorization", f"Bearer {self._chiave}")
+        req.add_header("User-Agent", USER_AGENT)
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
@@ -723,6 +729,14 @@ def destinazioni(config: dict) -> list[Destinazione]:
     out: list[Destinazione] = []
     if config.get("zm_url") and config.get("zm_key"):
         out.append(Destinazione("zmenu", STATE_ZM_PATH, ZMenuClient(config["zm_url"], config["zm_key"])))
+    if config.get("srv_url") and config.get("srv_key"):
+        # Prima volta del server: parte da dove e' arrivata l'altra destinazione (lo storico lo ha gia'), non da 30 giorni fa.
+        if not STATE_SERVER_PATH.exists() and STATE_ZM_PATH.exists():
+            try:
+                STATE_SERVER_PATH.write_text(STATE_ZM_PATH.read_text())
+            except OSError:
+                pass
+        out.append(Destinazione("server", STATE_SERVER_PATH, ZMenuClient(config["srv_url"], config["srv_key"])))
     if config.get("ristorante_id") and config.get("password"):
         out.append(Destinazione("iammi", STATE_PATH, IammiClient(config["ristorante_id"], config["password"], config["base_url"])))
     return out
@@ -1012,21 +1026,28 @@ def _cmd_test_api(config: dict) -> None:
 
 
 def _cmd_zmenu_ora(config: dict) -> None:
-    """Invia subito struttura, anagrafiche e ieri a MarginMaster, poi mostra cosa ha ricevuto."""
+    """Invia subito struttura, anagrafiche e ieri a OGNI destinazione MarginMaster (Vercel e server), poi mostra cosa ha ricevuto."""
     setup_logging(config)
-    dest = next((d for d in destinazioni(config) if isinstance(d.client, ZMenuClient)), None)
-    if dest is None:
+    tutte = [d for d in destinazioni(config) if isinstance(d.client, ZMenuClient)]
+    if not tutte:
         print("ERRORE: zmenu.ini mancante o senza url/chiave")
         sys.exit(1)
-    ok = invia_struttura_e_anagrafica(config, dest)
     ieri = date.today() - timedelta(days=1)
-    ok = esegui_scarico_zmenu(config, ieri, dest) and ok
-    print()
-    print("Cosa ha ricevuto MarginMaster:")
-    for t in dest.client.riepilogo():
-        print(f"  {t['tabella']:<24} {t['righe']:>7} righe in {t['lotti']} lotti ({t['primo']} .. {t['ultimo']})")
-    print("INVIO COMPLETATO" if ok else "INVIO CON ERRORI: vedi sopra / service.log")
-    if not ok:
+    ok_tutte = True
+    for dest in tutte:
+        print(f"\n--- {dest.nome}: {dest.client._base}")
+        try:
+            ok = invia_struttura_e_anagrafica(config, dest)
+            ok = esegui_scarico_zmenu(config, ieri, dest) and ok
+            print("Cosa ha ricevuto:")
+            for t in dest.client.riepilogo():
+                print(f"  {t['tabella']:<24} {t['righe']:>7} righe in {t['lotti']} lotti ({t['primo']} .. {t['ultimo']})")
+        except Exception as exc:
+            ok = False
+            print(f"ERRORE: {exc}")
+        print(f"{dest.nome}: " + ("INVIO COMPLETATO" if ok else "INVIO CON ERRORI: vedi sopra / service.log"))
+        ok_tutte = ok_tutte and ok
+    if not ok_tutte:
         sys.exit(1)
 
 
