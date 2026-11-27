@@ -123,6 +123,6 @@ function sql(p, lato, N, V) {
     cp.execSync(`scp -q ${f} meduza-server-cf:/var/tmp/allinea_server.sql && ssh -o BatchMode=yes meduza-server-cf 'chmod 644 /var/tmp/allinea_server.sql; sudo -n -u postgres psql -v ON_ERROR_STOP=1 -1 -q -d meduza -f /var/tmp/allinea_server.sql; rm -f /var/tmp/allinea_server.sql'`, { stdio: "inherit" });
     fs.unlinkSync(f);
   }
-  fs.writeFileSync(STATO, inicio + "\n");
+  fs.writeFileSync(STATO, inizio + "\n");
   console.log("APPLICATO: Neon " + sn.length + " istruzioni, server " + ss.length + ". Stato salvato in data/allinea/ultimo.txt.");
 })().catch(x => { console.error("ERRORE:", x.message); process.exit(1); });
