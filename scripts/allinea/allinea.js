@@ -11,9 +11,11 @@
 const fs = require("fs"), path = require("path"), cp = require("child_process");
 const { Client } = require("pg");
 const ROOT = path.resolve(__dirname, "../..");
+const SUL_SERVER = !!process.env.ALLINEA_NEON_URL;       // girando sul server: Neon da ALLINEA_NEON_URL, database locale da DATABASE_URL, niente ssh
+const DIR = process.env.ALLINEA_DIR || path.join(ROOT, "data/allinea");
 const AUTO = process.argv.includes("--auto");              // da cron: applica da solo, ma si ferma se il piano ha qualcosa di insolito
 const APPLICA = process.argv.includes("--applica") || AUTO;
-const STATO = path.join(ROOT, "data/allinea/ultimo.txt");
+const STATO = path.join(DIR, "ultimo.txt");
 const INIZIO = "2026-11-19T02:00:00Z";                 // la copia di Neon sul server e' del 19/11 03:00
 const DA = fs.existsSync(STATO) ? fs.readFileSync(STATO, "utf8").trim() : INIZIO;
 const FUORI = new Set(["utente", "permesso_utente", "accesso_locale"]);
@@ -25,13 +27,18 @@ const RANGO = ["reparto", "ordine_servizio", "servizio_spesa", "ordine", "ordine
 const rango = t => { const i = RANGO.indexOf(t); return i < 0 ? -1 : i; };
 
 function env() {
+  if (SUL_SERVER) return { DATABASE_URL_UNPOOLED: process.env.ALLINEA_NEON_URL };
   const e = {};
   for (const l of fs.readFileSync(path.join(ROOT, ".env.local"), "utf8").split("\n")) { const m = l.match(/^([A-Z0-9_]+)=(.*)$/); if (m) e[m[1]] = m[2].replace(/^["']|["']$/g, ""); }
   return e;
 }
 async function leggiNeon(e) {
   const c = new Client({ connectionString: e.DATABASE_URL_UNPOOLED, ssl: { rejectUnauthorized: false } });
-  await c.connect(); await c.query("SET default_transaction_read_only = on");
+  await c.connect();
+  try { return await leggiDa(c); } finally { await c.end(); }
+}
+async function leggiDa(c) {
+  await c.query("SET default_transaction_read_only = on");
   const tabs = (await c.query("select event_object_table t from information_schema.triggers where trigger_name='zz_mdz_istantanea' group by 1 order by 1")).rows.map(r => r.t);
   const out = { tabelle: {}, cancellate: [] };
   for (const n of tabs) {
@@ -39,9 +46,10 @@ async function leggiNeon(e) {
     out.tabelle[n] = { pk, righe: (await c.query(`select to_jsonb(t) j from "${n}" t`)).rows.map(r => r.j) };
   }
   out.cancellate = (await c.query("select tabella, quando, prima from audit_istantanea where op='D' and quando >= $1", [DA])).rows;
-  await c.end(); return out;
+  return out;
 }
-function leggiServer() {
+async function leggiServer() {
+  if (SUL_SERVER) { const c = new Client({ connectionString: process.env.DATABASE_URL }); await c.connect(); try { return await leggiDa(c); } finally { await c.end(); } }
   cp.execSync(`scp -q ${__dirname}/leggi.js meduza-server-cf:/var/tmp/leggi.js`);
   const r = cp.execSync(`ssh -o BatchMode=yes meduza-server-cf 'chmod 644 /var/tmp/leggi.js; sudo -u marginmaster bash -c "set -a; . /etc/marginmaster/env; set +a; export DATABASE_URL_UNPOOLED=\\"\\$DATABASE_URL\\"; node /var/tmp/leggi.js /opt/marginmaster/current ${DA}"; rm -f /var/tmp/leggi.js'`, { maxBuffer: 1 << 29, encoding: "utf8" });
   return JSON.parse(r);
@@ -106,10 +114,10 @@ function sql(p, lato, N, V) {
 }
 (async () => {
   const e = env(), inizio = new Date(Date.now() - 5000).toISOString();   // preso PRIMA di leggere: le cancellazioni fatte mentre si legge si vedono al giro dopo
-  const N = await leggiNeon(e), V = leggiServer();
+  const N = await leggiNeon(e), V = await leggiServer();
   const p = piano(N, V);
-  fs.mkdirSync(path.join(ROOT, "data/allinea"), { recursive: true });
-  fs.writeFileSync(path.join(ROOT, "data/allinea/anteprima.json"), JSON.stringify({ quando: new Date().toISOString(), da: DA, p }, null, 1));
+  fs.mkdirSync(DIR, { recursive: true });
+  fs.writeFileSync(path.join(DIR, "anteprima.json"), JSON.stringify({ quando: new Date().toISOString(), da: DA, p }, null, 1));
   console.log("Dati letti: Neon " + Object.values(N.tabelle).reduce((s, t) => s + t.righe.length, 0) + " righe, server " + Object.values(V.tabelle).reduce((s, t) => s + t.righe.length, 0) + ". Cancellazioni considerate dal " + DA + ".");
   stampa(p);
   if (!APPLICA) { console.log("\nANTEPRIMA: non ho scritto niente."); return; }
@@ -118,7 +126,10 @@ function sql(p, lato, N, V) {
   if (!nTot) { fs.writeFileSync(STATO, inizio + "\n"); console.log("Gia' allineati."); return; }
   const sn = sql(p, "neon", N, V), ss = sql(p, "server", N, V);
   if (sn.length) { const c = new Client({ connectionString: e.DATABASE_URL_UNPOOLED, ssl: { rejectUnauthorized: false } }); await c.connect(); try { await c.query("BEGIN"); for (const s of sn) await c.query(s); await c.query("COMMIT"); } catch (x) { await c.query("ROLLBACK"); throw x; } await c.end(); }
-  if (ss.length) {
+  if (ss.length && SUL_SERVER) {
+    const c = new Client({ connectionString: process.env.DATABASE_URL }); await c.connect();
+    try { await c.query("BEGIN"); for (const x of ss) await c.query(x); await c.query("COMMIT"); } catch (x) { await c.query("ROLLBACK"); throw x; } await c.end();
+  } else if (ss.length) {
     const f = "/tmp/allinea_server.sql"; fs.writeFileSync(f, ss.join("\n") + "\n");
     cp.execSync(`scp -q ${f} meduza-server-cf:/var/tmp/allinea_server.sql && ssh -o BatchMode=yes meduza-server-cf 'chmod 644 /var/tmp/allinea_server.sql; sudo -n -u postgres psql -v ON_ERROR_STOP=1 -1 -q -d meduza -f /var/tmp/allinea_server.sql; rm -f /var/tmp/allinea_server.sql'`, { stdio: "inherit" });
     fs.unlinkSync(f);

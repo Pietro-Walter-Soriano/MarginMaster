@@ -1,0 +1,8 @@
+[Unit]
+Description=MarginMaster - allineamento ogni 10 minuti
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+AccuracySec=30s
+[Install]
+WantedBy=timers.target

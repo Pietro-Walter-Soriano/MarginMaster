@@ -1,0 +1,21 @@
+[Unit]
+Description=MarginMaster - allineamento Neon <-> server delle tabelle di input manuale (D-284)
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=marginmaster
+Group=marginmaster
+WorkingDirectory=/opt/marginmaster/current
+EnvironmentFile=/etc/marginmaster/env
+EnvironmentFile=/etc/marginmaster/allinea.env
+Environment=NODE_ENV=production
+Environment=ALLINEA_DIR=/var/lib/marginmaster-allinea
+StateDirectory=marginmaster-allinea
+ExecStart=/usr/bin/node scripts/allinea/allinea.js --auto
+TimeoutStartSec=5min
+Nice=10
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
