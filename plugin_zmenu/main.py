@@ -807,6 +807,28 @@ def esegui_scarico(config: dict, giorno: date, dest: Destinazione) -> bool:
 
 
 def esegui_backfill(config: dict, dest: Destinazione) -> None:
+    """I giorni mancanti fino a ieri, poi le ore gia' battute di OGGI (vedi `invia_oggi_parziale`)."""
+    _backfill_giorni(config, dest)
+    invia_oggi_parziale(config, dest)
+
+
+def invia_oggi_parziale(config: dict, dest: Destinazione) -> None:
+    """
+    Gli scontrini dopo mezzanotte appartengono alla serata di IERI ma hanno la data di OGGI (es. 00:05 del 27 = cena del 26):
+    mandando solo «ieri» alle 05:00 il server li avrebbe solo il giorno dopo. Qui si manda anche oggi, fino all'ora corrente.
+    Non tocca lo stato: i giorni gia' inviati non si rimandano, e domani «oggi» tornera' intero come «ieri» (le righe hanno chiave, si aggiornano, niente doppioni).
+    Un errore qui non ferma nulla: il giorno intero arriva comunque il giorno dopo.
+    """
+    if not isinstance(dest.client, ZMenuClient):
+        return
+    try:
+        if esegui_scarico_zmenu(config, date.today(), dest):
+            logging.info("[%s] Inviate anche le ore gia' battute di oggi (scontrini dopo mezzanotte).", dest.nome)
+    except Exception:
+        logging.warning("[%s] Invio parziale di oggi non riuscito (si recupera domani):\n%s", dest.nome, traceback.format_exc().strip())
+
+
+def _backfill_giorni(config: dict, dest: Destinazione) -> None:
     """
     Scarica per `dest` tutti i giorni mancanti fino a ieri.
 
@@ -1039,6 +1061,7 @@ def _cmd_zmenu_ora(config: dict) -> None:
         try:
             ok = invia_struttura_e_anagrafica(config, dest)
             ok = esegui_scarico_zmenu(config, ieri, dest) and ok
+            ok = esegui_scarico_zmenu(config, date.today(), dest) and ok      # le ore gia' battute di oggi: gli scontrini dopo mezzanotte
             print("Cosa ha ricevuto:")
             for t in dest.client.riepilogo():
                 print(f"  {t['tabella']:<24} {t['righe']:>7} righe in {t['lotti']} lotti ({t['primo']} .. {t['ultimo']})")
