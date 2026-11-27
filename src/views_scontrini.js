@@ -15,7 +15,7 @@
  * gia' aperti restano in memoria. Sola lettura: niente si scrive da qui.
  *
  * LA GIORNATA DI CASSA. Una serata finisce dopo mezzanotte: uno scontrino delle 00:10 di domenica e' ancora la serata di sabato. Il periodo si applica
- * alla data contabile della cassa (`bookkeeping_date`), non al giorno di calendario; sull'elenco gli scontrini dopo mezzanotte lo dicono.
+ * alla data contabile della cassa (`bookkeeping_date`), non al giorno di calendario; sull'elenco gli scontrini dopo mezzanotte portano la giornata della serata («cena mer 25/11»); cercando il 26 si vedono quelli battuti a inizio 27, cercando il solo 27 non si vede nulla di quella serata.
  *
  * COSA STA SULLA CARTA E COSA FUORI. Sulla carta quello che c'e' su uno scontrino vero: il locale, il numero, la data e l'ora, il tavolo e i
  * coperti, le righe (con le varianti sotto il piatto e gli sconti sotto la riga), il totale e l'IVA per aliquota. Fuori, nel modo classico
@@ -306,7 +306,7 @@ function dipingiLista() {
     const tav = s.tav ? esc(s.tav.tavolo) : "—";
     const dopoMezzanotte = String(s.d).slice(0, 10) !== s.g;
     return "<tr tabindex='0' role='button' aria-pressed='" + (on ? "true" : "false") + "' class='sc-tr" + (on ? " ft-on sc-on" : "") + "' data-sc-sel='" + s.id + "'>"
-      + "<td data-lab='Quando'><b>" + ora(s.d) + "</b><div class='sm'>" + esc(dataBreve(s.g)) + (dopoMezzanotte ? " · dopo mezzanotte" : "") + "</div></td>"
+      + "<td data-lab='Quando'><b>" + ora(s.d) + "</b><div class='sm'>" + esc((dopoMezzanotte ? "cena " : "") + dataBreve(s.g)) + "</div></td>"
       + "<td data-lab='Tavolo'><b>" + tav + "</b>" + (s.tav && s.tav.sala != null ? "<div class='sm'>" + esc(nomi(d, "sala", s.tav.sala, "sala")) + "</div>" : "")
       + (s.cam != null ? "<div class='sm'>" + esc(nomi(d, "operatore", s.cam, "operatore")) + "</div>" : "")
       + (s.doc && s.doc !== "Scontrino" ? "<div class='sm'><span class='pill m'>" + esc(s.doc.toLowerCase()) + "</span></div>" : "")
