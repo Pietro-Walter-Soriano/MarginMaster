@@ -11,7 +11,8 @@
 const fs = require("fs"), path = require("path"), cp = require("child_process");
 const { Client } = require("pg");
 const ROOT = path.resolve(__dirname, "../..");
-const APPLICA = process.argv.includes("--applica");
+const AUTO = process.argv.includes("--auto");              // da cron: applica da solo, ma si ferma se il piano ha qualcosa di insolito
+const APPLICA = process.argv.includes("--applica") || AUTO;
 const STATO = path.join(ROOT, "data/allinea/ultimo.txt");
 const INIZIO = "2026-11-19T02:00:00Z";                 // la copia di Neon sul server e' del 19/11 03:00
 const DA = fs.existsSync(STATO) ? fs.readFileSync(STATO, "utf8").trim() : INIZIO;
@@ -51,12 +52,14 @@ const ts = r => { let m = null; for (const k of TS) if (r[k]) { const t = Date.p
 const chi = r => r.modificato_da || r.aggiornato_da || r.chi || r.creato_da || "";
 
 function piano(N, V) {
+  const ADESSO = Date.now(), RECENTE = r => { const t = ts(r); return t != null && ADESSO - t < 60000; };   // qualcuno sta ancora scrivendo: al giro dopo
   const p = { copia: { neon: [], server: [] }, cancella: { neon: [], server: [] }, aggiorna: { neon: [], server: [] }, conflitti: [] };
   const canc = (D, t, k, pk) => (D.cancellate || []).filter(x => x.tabella === t && chiave(x.prima || {}, pk) === k).map(x => Date.parse(x.quando)).sort((a, b) => b - a)[0];
   for (const t of Object.keys(N.tabelle)) {
     if (FUORI.has(t) || !V.tabelle[t]) continue;
     const pk = N.tabelle[t].pk, mn = new Map(N.tabelle[t].righe.map(r => [chiave(r, pk), r])), mv = new Map(V.tabelle[t].righe.map(r => [chiave(r, pk), r]));
     for (const [k, r] of mn) {
+      if (RECENTE(r) || (mv.has(k) && RECENTE(mv.get(k)))) continue;
       if (!mv.has(k)) {
         const dc = canc(V, t, k, pk);                        // cancellata sul server?
         if (dc) { const tr = ts(r); if (tr && tr > dc) p.copia.server.push({ t, pk, r, nota: "ricreata dopo la cancellazione" }); else p.cancella.neon.push({ t, pk, r }); }
@@ -68,6 +71,7 @@ function piano(N, V) {
       }
     }
     for (const [k, r] of mv) if (!mn.has(k)) {
+      if (RECENTE(r)) continue;
       const dc = canc(N, t, k, pk);                          // cancellata su Neon?
       if (dc) { const tr = ts(r); if (tr && tr > dc) p.copia.neon.push({ t, pk, r, nota: "ricreata dopo la cancellazione" }); else p.cancella.server.push({ t, pk, r }); }
       else p.copia.neon.push({ t, pk, r });
@@ -101,7 +105,7 @@ function sql(p, lato, N, V) {
   return righe;
 }
 (async () => {
-  const e = env();
+  const e = env(), inizio = new Date(Date.now() - 5000).toISOString();   // preso PRIMA di leggere: le cancellazioni fatte mentre si legge si vedono al giro dopo
   const N = await leggiNeon(e), V = leggiServer();
   const p = piano(N, V);
   fs.mkdirSync(path.join(ROOT, "data/allinea"), { recursive: true });
@@ -109,7 +113,9 @@ function sql(p, lato, N, V) {
   console.log("Dati letti: Neon " + Object.values(N.tabelle).reduce((s, t) => s + t.righe.length, 0) + " righe, server " + Object.values(V.tabelle).reduce((s, t) => s + t.righe.length, 0) + ". Cancellazioni considerate dal " + DA + ".");
   stampa(p);
   if (!APPLICA) { console.log("\nANTEPRIMA: non ho scritto niente."); return; }
-  const inizio = new Date().toISOString();
+  const nCanc = p.cancella.neon.length + p.cancella.server.length, nTot = ["copia", "aggiorna", "cancella"].reduce((s, k) => s + p[k].neon.length + p[k].server.length, 0);
+  if (AUTO && (p.conflitti.length || nCanc > 5 || nTot > 60)) { console.log("SOSPESO (modalita' automatica): conflitti " + p.conflitti.length + ", cancellazioni " + nCanc + ", operazioni " + nTot + ". Non ho scritto niente: lo guarda una persona con l'anteprima."); process.exit(3); }
+  if (!nTot) { fs.writeFileSync(STATO, inizio + "\n"); console.log("Gia' allineati."); return; }
   const sn = sql(p, "neon", N, V), ss = sql(p, "server", N, V);
   if (sn.length) { const c = new Client({ connectionString: e.DATABASE_URL_UNPOOLED, ssl: { rejectUnauthorized: false } }); await c.connect(); try { await c.query("BEGIN"); for (const s of sn) await c.query(s); await c.query("COMMIT"); } catch (x) { await c.query("ROLLBACK"); throw x; } await c.end(); }
   if (ss.length) {
