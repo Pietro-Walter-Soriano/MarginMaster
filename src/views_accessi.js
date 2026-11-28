@@ -270,7 +270,25 @@ function scaricoBtn(u, dis) {
 }
 /* il menu delle durate: uno solo per pagina, ancorato al pulsante; si chiude con Esc, un clic fuori o la scelta */
 let _menuScarico = null;
-function chiudiMenuScarico() { if (_menuScarico) { const b = _menuScarico._da; _menuScarico.remove(); _menuScarico = null; if (b) b.setAttribute("aria-expanded", "false"); } }
+function chiudiMenuScarico() {
+  if (!_menuScarico) return;
+  const b = _menuScarico._da;
+  window.removeEventListener("scroll", seguiMenuScarico, true); window.removeEventListener("resize", seguiMenuScarico);
+  _menuScarico.remove(); _menuScarico = null;
+  if (b) b.setAttribute("aria-expanded", "false");
+}
+/* il menu e' fisso nello schermo ma ANCORATO al pulsante: a ogni scorrimento (della pagina o di un contenitore) o ridimensionamento si rimette sotto di lui;
+   se non c'e' spazio sotto si apre sopra; se il pulsante esce dallo schermo il menu si chiude invece di restare appeso a mezz'aria. */
+function posizionaMenuScarico() {
+  const m = _menuScarico; if (!m) return;
+  const btn = m._da, r = btn.getBoundingClientRect(), vh = window.innerHeight, vw = window.innerWidth;
+  if (!btn.isConnected || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return chiudiMenuScarico();
+  const h = m.offsetHeight, w = m.offsetWidth;
+  const sotto = r.bottom + 4, sopra = r.top - 4 - h;
+  m.style.top = Math.round(sotto + h <= vh - 8 || sopra < 8 ? sotto : sopra) + "px";
+  m.style.left = Math.max(8, Math.min(Math.round(r.right - w >= 8 ? r.right - w : r.left), vw - w - 8)) + "px";
+}
+function seguiMenuScarico() { posizionaMenuScarico(); }
 function apriMenuScarico(btn, u) {
   chiudiMenuScarico();
   const acceso = !!(u.scarico && u.scarico.valido);
@@ -280,11 +298,10 @@ function apriMenuScarico(btn, u) {
     + SCARICO_DURATE.map(([k, t]) => "<button type='button' role='menuitem' data-d='" + k + "'>" + esc(t) + "</button>").join("")
     + (acceso ? "<button type='button' role='menuitem' class='acc-sm-off' data-d='spegni'>Spegni</button>" : "");
   document.body.appendChild(m);
-  const r = btn.getBoundingClientRect();
-  m.style.top = Math.round(r.bottom + 4) + "px";
-  m.style.left = Math.max(8, Math.min(Math.round(r.left), window.innerWidth - m.offsetWidth - 8)) + "px";
   btn.setAttribute("aria-expanded", "true");
   _menuScarico = m;
+  posizionaMenuScarico();
+  window.addEventListener("scroll", seguiMenuScarico, true); window.addEventListener("resize", seguiMenuScarico);
   const primo = m.querySelector("button"); if (primo) primo.focus();
   m.addEventListener("click", e => {
     const o = e.target.closest("button[data-d]"); if (!o) return;
