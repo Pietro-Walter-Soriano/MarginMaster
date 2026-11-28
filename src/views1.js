@@ -979,7 +979,7 @@ function variazioniPerGruppo(w) {
       aumentoTot: x.aumento / x.pesoTot, sc: AF.score(x.serie, GV_SOGLIE) });
   }).filter(x => x.cambi > 0).sort((a, b) => b.impatto - a.impatto || b.cambi - a.cambi);
 }
-const BANDA_PILL = { "stabile": "g", "da tenere d'occhio": "m", "sale spesso": "a", "dati insufficienti": "m" };
+const BANDA_PILL = { "stabile": "g", "monitorare": "m", "sale spesso": "a", "dati insufficienti": "m" };
 const GV_LIM = 25;
 /* La tabella «Per gruppo» si ordina cliccando l'intestazione di una colonna (un secondo clic inverte); di base impatto, dal piu' alto.
    Lo stato resta cambiando periodo. Lo score mancante va sempre in fondo. */
@@ -2251,8 +2251,7 @@ V.alert = function () {
         + "quanto ci hai speso" + dalAl + ". È quanto in meno costerebbero gli stessi acquisti al prezzo di oggi: "
         + "<b>una stima, non denaro già risparmiato</b>." + filtro)
     + "</div>";
-  let h = kpiH + "<div class='sh'>Variazioni di prezzo per prodotto<span class='mod'>M3</span></div>"
-    + "<div class='sd'>Prezzo alla <b>prima</b> fornitura contro la <b>pi\u00f9 recente</b>, per ogni prodotto "
+  let h = kpiH + "<div class='sh'>Variazioni di prezzo per prodotto<span class='mod'>M3</span><details class='sd-i'><summary title='Cosa indica' aria-label='Cosa indica'>i</summary><div class='sd-i-t'>Prezzo alla <b>prima</b> fornitura contro la <b>pi\u00f9 recente</b>, per ogni prodotto "
     + "di ogni fornitore, con <b>tutte le tappe intermedie</b>. <b>Ogni variazione</b>, da un centesimo; severit\u00e0 alta \u226518%. "
     + "Ordinati per <b>impatto in euro</b>: un +60% su 30 \u20ac non merita una telefonata, un +9% su "
     + "12.000 \u20ac s\u00ec.</div>";
@@ -2432,12 +2431,12 @@ V.alert = function () {
     /* i gruppi si calcolano UNA volta qui; il "Mostra tutti" li ridisegna dagli stessi dati */
     const gv = variazioniPerGruppo(wVar);
     return { lunga: { id: "al-var", lista: varVis, col: VAR_COL, riga: rigaV, head: headV, cls: "al-var-t", meta }, gv,
-      html: "<div class='sd'>Ogni prodotto di ogni fornitore il cui prezzo è cambiato almeno una volta, <b>anche di un "
+      html: "<details class='sd-i'><summary title='Cosa indica' aria-label='Cosa indica'>i</summary><div class='sd-i-t'>Ogni prodotto di ogni fornitore il cui prezzo è cambiato almeno una volta, <b>anche di un "
       + "centesimo</b>, <b>nel periodo scelto in alto</b>" + dalAlV + ": primo prezzo del periodo contro l'ultimo, con "
       + "le tappe in mezzo (passa sopra per date e fatture) e le fatture dei due estremi. Nessuna soglia e nessuna "
       + "esclusione; cambiando periodo l'elenco si rifà. "
       + "<b>Impatto</b> = variazione in % × quanto ci hai speso nel periodo, mai più della spesa. Ordinati per impatto: clic sul "
-      + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div>"
+      + "nome di una colonna per ordinare, di nuovo per invertire. Conta il filtro Attivi / Non più attivi / Tutti in alto.</div></details>"
       + (lista.length ? "" : "<div class='sd'><b>Nessun prezzo cambiato nel periodo scelto.</b> Allarga il periodo in alto "
         + "per vedere le variazioni di prima.</div>")
       + "<div data-gv-corpo>" + gruppiVarHtml(gv, false) + "</div>"

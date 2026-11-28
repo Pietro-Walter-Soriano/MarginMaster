@@ -106,7 +106,7 @@ const isto = (a, lim) => lim.map((l, i) => ({ da: i ? lim[i - 1] : -Infinity, a:
   for (const [a, b] of [[2, 4], [3, 6], [4, 8], [5, 10]]) console.log("   ≥" + a + " serie e ≥" + b + " passaggi: " + copre(a, b) + " fornitori");
 
   /* 5. bande */
-  console.log("\n5) BANDE. Oggi (≥80 stabile, 55-79 da tenere d'occhio, <55 sale spesso): " + AF.BANDE.map(b => b[1] + " " + conScore.filter(f => f.banda === b[1]).length).join(" | "));
+  console.log("\n5) BANDE. Oggi (≥80 stabile, 55-79 monitorare, <55 sale spesso): " + AF.BANDE.map(b => b[1] + " " + conScore.filter(f => f.banda === b[1]).length).join(" | "));
   if (sc.length >= 8) console.log("   a percentili (top 50% / 30% / ultimo 20%): soglie " + percentile(sc, 50) + " e " + percentile(sc, 20) + " → serve decidere se le bande devono essere assolute o relative.");
 
   /* 6. stabilita' nel tempo: primo contro secondo semestre */

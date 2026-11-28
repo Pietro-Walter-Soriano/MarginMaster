@@ -410,7 +410,7 @@ function dipingiAzioni(ff) {
         + "<button type='button' class='btn' data-ft='sel-parz-ok'" + (S.occupato ? " disabled" : "") + ">Registra</button></span>" : "")
       /* 19/11: se fra le selezionate ce n'e' qualcuna gia' pagata (anche in parte) si puo' riportarla su «da pagare» */
       + (sel.some(x => x.pag || (x.vers && x.vers.length)) ? "<button type='button' class='btn pv-mini' data-ft='sel-da'" + (S.occupato ? " disabled" : "") + " title='Toglie i pagamenti registrati sulle fatture scelte: tornano da pagare'>↩ Riporta su «da pagare»</button>" : "")
-      + "<button type='button' class='btn pv-mini' data-ft='sel-via'>Deseleziona</button></div>";
+      + "<button type='button' class='btn pv-mini' data-ft='sel-via' title='Deseleziona' aria-label='Deseleziona'>✕</button></div>";
   }
   box.innerHTML = h;
   /* la barra delle selezionate resta sotto i riquadri fissi: si misura la loro altezza */

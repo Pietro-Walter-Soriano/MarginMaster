@@ -200,18 +200,14 @@ function ordinaPer(lista, def, o) {
 const thAff = (tab, k, lab, o, nome) => "<th data-lab='" + lab + "'" + (nome ? " title='" + nome + "'" : "") + "><button type='button' class='ft-th" + (o.k === k ? " on" : "") + "' data-fo-aord='" + tab + ":" + k
   + "' title='Ordina per " + lab.toLowerCase() + "'>" + lab + (o.k === k ? (o.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
 const pcS = v => (v > 0 ? "+" : v < 0 ? "−" : "") + numIT(Math.abs(v), 1) + "%";
-const COL_BANDA = { "stabile": "g", "da tenere d'occhio": "m", "sale spesso": "a", "dati insufficienti": "m" };
+const COL_BANDA = { "stabile": "g", "monitorare": "m", "sale spesso": "a", "dati insufficienti": "m" };
 /* La spiegazione dietro la «i» del rincaro medio (D-237): dove si leggono i rincari, come si calcolano il punteggio e il giudizio. */
 function infoRincari() {
   const W = righeAff();
   return "<div class='fo-info' role='note'><b>Come si leggono i rincari</b> · nel periodo scelto in alto, dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>: "
     + "i fornitori senza acquisti in questo periodo non hanno cifre."
     + "<ul><li><b>Rincaro medio</b>: di quanto sale in media ogni rincaro (un acquisto più caro del precedente, sullo stesso prodotto), contando di più i prodotti su cui spendi di più. Il segno + è un aumento.</li>"
-    + "<li><b>Punteggio</b>, da 0 a 100: parte da 100 e scende quanto più spesso il fornitore rincara un prodotto fra un acquisto e il successivo (peso 60) e di quanto rincara in media (peso 40, pieno a +20%).</li>"
-    + "<li><b>Giudizio</b>: da 80 «stabile», 55-79 «da tenere d’occhio», sotto 55 «sale spesso». Soglie fisse, uguali per tutti e in ogni periodo.</li>"
-    + "<li>Un cambio sotto l’1% è arrotondamento di fattura e non conta; i ribassi non alzano il punteggio. Servono almeno 3 prodotti con 3 acquisti ciascuno nel periodo: con un periodo corto molti fornitori restano senza cifra, allarga il periodo.</li>"
-    + "<li>Cauzioni, diritti, manodopera, servizi, trasporti e canoni non sono merce e non contano.</li>"
-    + "<li>Sotto il rincaro medio, in piccolo, la frequenza: quanti passaggi hanno rincarato e quanti prodotti sono saliti. I prodotti che cambiano prezzo più spesso sono in <b>Alert prezzi</b>.</li></ul></div>";
+    + "</ul></div>";
 }
 /* GLI AUMENTI IN % E IN SOLDI (D-241, Walter 13/11, punto 19): «sulla scheda fornitore, nell'anagrafica, la situazione in % ed in soldi degli aumenti effettuati nel corso di
    un determinato periodo; lo stesso dato per tutti i fornitori in un elenco filtrabile per ordine alfabetico, %, soldi e data». Il PERIODO e' quello della barra in alto, come
@@ -482,7 +478,7 @@ function elencoHtml() {
   const U = S.ui;
   const puoNuovo = !!M.puo("accessi") && S.srv.dati.schema_ok;
   return "<div class='card ft-filtri'><div class='ft-barra'><input type='search' id='fo-q' placeholder='Cerca fornitore…' autocomplete='off' value='" + escA(U.cerca) + "'>"
-    + (puoNuovo ? "<button type='button' class='btn ok' data-fo='nuovo-fc' title='Crea un fornitore (anche senza fatture) e, se vuoi, il suo costo'>+ Fornitore / costo</button>" : "") + "</div>"
+    + (puoNuovo ? "<button type='button' class='btn ok' data-fo='nuovo-fc' title='Crea un fornitore (anche senza fatture) e, se vuoi, il suo costo'>Crea fornitore</button>" : "") + "</div>"
     + "<div class='ft-griglia fo-filtri-g'>"
     + "<label class='fo-c'><span class='fl'>Scheda</span><select id='fo-f-sch'>" + optS(FILTRO_SCHEDA, U.fScheda) + "</select></label>"
     + "<label class='fo-c'><span class='fl'>Spesa minima nel periodo (€)</span><input type='text' id='fo-f-min' inputmode='decimal' placeholder='es. 1000' autocomplete='off' value='" + escA(U.fMin) + "'></label>"
@@ -529,15 +525,16 @@ function elencoRisultati() {
     + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
       + "<td data-lab='Punteggio'>" + cifra(f, a => !a || a.score == null ? "<span class='fl' title='Servono almeno 3 prodotti con 3 acquisti nel periodo'>—</span>" : "<b>" + a.score + "</b><span class='p sm'> / 100</span>") + "</td>"
       + "<td data-lab='Giudizio'>" + cifra(f, a => !a || a.score == null ? "<span class='fl'>dati insufficienti</span>" : "<span class='pill " + (COL_BANDA[a.banda] || "m") + "'>" + esc(a.banda) + "</span>") + "</td>"
-      + "<td data-lab='Rincaro medio'>" + cifra(f, a => !a || a.score == null ? "—" : "<span class='" + (a.rincaroMedio > 0 ? "dn" : "") + "'>" + pcS(a.rincaroMedio) + "</span>"
-        + "<div class='p sm' title='Passaggi in cui il prezzo di un prodotto è salito, sul totale dei passaggi; prodotti saliti sul totale dei prodotti valutati'>" + numIT(a.frequenza, 0) + "% dei passaggi · " + numIT(a.saliti, 0) + " prodotti su " + numIT(a.serie, 0) + "</div>") + "</td>"
+      + "<td data-lab='Rincaro medio'>" + cifra(f, a => !a || a.score == null ? "—" : "<span class='" + (a.rincaroMedio > 0 ? "dn" : "") + "'>" + pcS(a.rincaroMedio) + "</span>") + "</td>"
       + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='% acquisti'>" + (totAcq > 0 ? numIT(f.tot / totAcq * 100, 1) + "%" : "—") + "</td></tr>").join("")
     + (vis.length ? "" : "<tr><td colspan='6' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
     + (vis.length > parte.length ? "<button type='button' class='btn pv-mini ft-altre' data-fo='altri'>Mostra altri " + numIT(Math.min(40, vis.length - parte.length), 0) + " (ne restano " + numIT(vis.length - parte.length, 0) + ")</button>" : "")
     + "</div>";
 }
 function schedaHtml(f) {
-  const sez = [["gruppi", "Acquisti per gruppo"], ["variazioni", "Variazione prezzi"], ["anagrafica", "Anagrafica"], ["omaggi", "Omaggi"], ["resi", "Resi" + (resiAperti(f.k) ? " (" + resiAperti(f.k) + ")" : "")]].concat(costiOk() && (costiDi(f.k).length || f.fuori) ? [["costi", "Costi fuori fattura"]] : []);
+  const sez = [["anagrafica", "Anagrafica"], ["variazioni", "Prezzi"], ["gruppi", "Acquisti per gruppo"], ["omaggi", "Omaggi"], ["resi", "Resi" + (resiAperti(f.k) ? " (" + resiAperti(f.k) + ")" : "")]];
+  if (S.ui.sez === "costi") S.ui.sez = "anagrafica";   // «Costi fuori fattura» non e' piu' una scheda: i costi stanno sotto l'anagrafica, il tasto verde ne aggiunge uno
+  const aggCosto = costiOk() && puoCosti() ? "<button type='button' class='btn ok' data-fo-cnuovo='" + escA(f.nome) + "' title='Aggiungi un costo fuori fattura di questo fornitore'>+ Aggiungi costo</button> " : "";
   /* Una finestra sopra l'elenco, come la scheda prodotto (overlay `sa-ov` + pannello `sa-pan`): gli obiettivi con il raggiungimento stanno subito in cima */
   const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
   const ob = S.srv.dati.obiettivi.filter(o => o.chiave === f.k);
@@ -546,7 +543,7 @@ function schedaHtml(f) {
     + "<div><div class='lab'>Scheda fornitore</div><h3 style='margin:2px 0 8px'>" + esc(f.nome) + "</h3></div>"
     + "<button type='button' class='btn pv-mini' data-fo='chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + obTop
-    + "<div class='pv-chips' style='margin-bottom:12px'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
+    + "<div class='pv-chips' style='margin-bottom:12px'>" + aggCosto + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
     + ({ gruppi: gruppiHtml, variazioni: variazioniHtml, anagrafica: anagraficaHtml, omaggi: omaggiHtml, costi: costiHtml, resi: resiHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
 }
 
@@ -605,7 +602,8 @@ function anagraficaHtml(f) {
     /* D-259 (Walter, 16/11): pagamento, documenti e obiettivi stanno nell'anagrafica, uno sotto l'altro */
     + "<h4 style='margin:22px 0 6px'>💳 Pagamento</h4>" + pagamentoHtml(f)
     + "<h4 style='margin:22px 0 6px'>📎 Documenti</h4>" + documentiHtml(f)
-    + "<h4 style='margin:22px 0 6px'>🎯 Obiettivi</h4>" + obiettiviHtml(f);
+    + "<h4 style='margin:22px 0 6px'>🎯 Obiettivi</h4>" + obiettiviHtml(f)
+    + (costiOk() && (costiDi(f.k).length || f.fuori) ? "<h4 style='margin:22px 0 6px'>💶 Costi fuori fattura</h4>" + costiHtml(f) : "");
 }
 /* la «Variazione prezzi» e' una scheda a se' (D-259): non fa parte dell'anagrafica */
 function variazioniHtml(f) { return aumentiSchedaHtml(f) || "<div class='sd'>Dati non disponibili.</div>"; }
@@ -844,6 +842,9 @@ function nuovoHtml() {
       + "<datalist id='nf-forn-l'>" + elenco().map(f => "<option value='" + escA(f.nome) + "'>").join("") + "</datalist></label>"
       + CAMPI.map(([k, l]) => cmp(k, l, F[k])).join("") + BANCA.map(([k, l]) => cmp(k, l, F[k])).join("")
       + "<label class='fo-c'><span class='fl'>Paga a (giorni)</span><input type='text' id='nf-pag_giorni' inputmode='numeric' maxlength='3' value='" + escA(F.pag_giorni == null ? "" : F.pag_giorni) + "' autocomplete='off'></label></div>")
+    + (solo ? "" : "<h4 style='margin:16px 0 6px'>📎 Documento <span class='p sm'>(facoltativo: contratto, listino… PDF o immagine, fino a 3 MB; gli altri li aggiungi dalla scheda appena creata)</span></h4>"
+      + "<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end'><label class='fo-c'><span class='fl'>File</span><input type='file' id='nf-docfile' accept='application/pdf,image/png,image/jpeg'></label>"
+      + "<label class='fo-c'><span class='fl'>Tipo</span><select id='nf-doctipo'><option value='contratto'>Contratto</option><option value='listino'>Listino</option><option value='altro'>Altro</option></select></label></div>")
     + "<h4 style='margin:16px 0 6px'>💶 Costo " + (solo ? "" : "<span class='p sm'>(facoltativo: lascia vuoto l’importo per creare solo il fornitore)</span>") + "</h4>"
     + "<div class='ft-griglia'>"
     + "<label class='fo-c' style='grid-column:1/-1'><span class='fl'>Che tipo di spesa è? <span class='p sm'>(finisce in Servizi, e la ritrovi in Articoli)</span></span><select id='nf-sotto'>" + sottoOpz(F) + "</select></label>"
@@ -928,10 +929,14 @@ function salvaNuovo() {
     else if (esist.pag_giorni != null) { c.pag_giorni = esist.pag_giorni; c.pag_fine_mese = true; c.pag_sempre = !!esist.pag_sempre; c.pag_nota = esist.pag_nota || ""; }
     return posta(c);
   })();
-  return prima.then(() => corpoC ? apiC(corpoC).then(j => { applicaC(j); return j; }) : null)
+  const fd = !solo && el("nf-docfile") && el("nf-docfile").files && el("nf-docfile").files[0];
+  if (fd && fd.size > 3 * 1024 * 1024) return ko("il documento supera i 3 MB");
+  const doc = fd ? new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => no(new Error("file non leggibile")); r.readAsDataURL(fd); })
+    .then(b64 => posta({ azione: "documento", fornitore: nome, nome: fd.name, tipo: (el("nf-doctipo") || {}).value || "altro", mime: fd.type, base64: b64 })) : null;
+  return prima.then(() => doc).then(() => corpoC ? apiC(corpoC).then(j => { applicaC(j); return j; }) : null)
     .then(j => {
       S.ui.nuovo = null;
-      S.ui.forn = chiaveForn(nome); S.ui.sez = corpoC ? "costi" : "anagrafica"; S.ui.anima = true;
+      S.ui.forn = chiaveForn(nome); S.ui.sez = "anagrafica"; S.ui.anima = true;
       S.ui.msg = { ok: true, testo: (solo ? "" : "Fornitore «" + nome + "» salvato. ") + (corpoC ? "Costo salvato." : "") + (j && j.create_nuove && j.create_nuove.length ? " Nuova sottocategoria in Servizi: «" + j.create_nuove.join("», «") + "»." : "") };
     })
     .catch(e => { F.errore = "⚠ non salvato: " + ((e && e.message) || e); })

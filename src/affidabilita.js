@@ -16,7 +16,7 @@
      (rincarare in ogni passaggio vale −60; un rincaro medio del 20% o più vale −40). I ribassi non rialzano lo score: un
      fornitore che tiene fermo il prezzo e un fornitore che lo cala sono entrambi «affidabili»; il ribasso si legge a parte.
    · Sotto MIN_SERIE serie valutabili, o MIN_PASSAGGI passaggi in tutto, lo score è null («dati insufficienti»): niente cifra
-     inventata. Le bande (≥80 stabile, 55-79 da tenere d'occhio, <55 sale spesso) sono un'IPOTESI da tarare con Walter.
+     inventata. Le bande (≥80 stabile, 55-79 monitorare, <55 sale spesso) sono un'IPOTESI da tarare con Walter.
    · Per i PRODOTTI: quante volte hanno cambiato prezzo, quante volte in su, di quanto in media, e quanto è salito in tutto
      fra il primo e l'ultimo prezzo del periodo.
    Le note di credito, gli omaggi e le righe escluse non entrano (lo decide chi chiama passando solo righe con un prezzo). */
@@ -31,7 +31,7 @@
   const MIN_SERIE = 3;        // serie valutabili per dare uno score a un fornitore
   const MIN_PASSAGGI = 6;     // passaggi acquisto→acquisto in tutto
   const PESO_FREQ = 60, PESO_ENTITA = 40, RINCARO_PIENO = 20;
-  const BANDE = [[80, "stabile"], [55, "da tenere d'occhio"], [-1, "sale spesso"]];
+  const BANDE = [[80, "stabile"], [55, "monitorare"], [-1, "sale spesso"]];
 
   /* VOCI CHE NON SONO UN PREZZO DI MERCE (D-212). Cauzioni, vuoti a rendere, diritti SIAE, manodopera, servizi e trasporti sono importi che
      cambiano a ogni fattura senza che il fornitore abbia «rincarato» niente: letti come serie di prezzi davano rincari del 400-2.400% (cauzioni

@@ -1131,9 +1131,7 @@ function dipingi() {
 /* ------------------------------------------------------------------ elenco */
 function htmlElenco() {
   const R = S.srv, dd = attive();
-  let h = "<div class='sd'>Il costo di ogni piatto dalla sua distinta, con i conti del tuo foglio: costo unitario × quantità, "
-    + "più lo scarto sul netto. I prodotti presi dalle fatture usano <b>l'ultimo prezzo pagato</b>, che puoi correggere a mano; "
-    + "il periodo in alto serve solo per i <b>rincari</b>; l'andamento di ogni distinta parte da quando l'hai creata.</div>";
+  let h = "";
   if (!R.pronto) h += "<div class='note'>Il salvataggio delle distinte si attiva con l'aggiornamento del database. "
     + "Intanto il calcolo funziona: la distinta che scrivi resta in questo browser.</div>";
   if (R.errore) h += "<div class='note'>✗ Le distinte salvate non si leggono: " + esc(R.errore)
@@ -1185,7 +1183,7 @@ function kpiHtml() {
   const card = V._card;
   return (sel.length ? "<div class='fc-sub fc-kpi-sel'>I riquadri contano solo i gruppi spuntati: <b>" + nomiG.map(esc).join(", ") + "</b> "
       + "<button type='button' class='fc-link' data-fc='lista-svuota'>mostra tutti</button></div>" : "")
-    + "<div class='grid fc-k5'>"
+    + "<div class='grid fc-k5 fc-k5-mini'>"
     + card("Distinte", M.num(vis.length), "<span class='fl'>" + M.num(mm.n) + " con prezzo di vendita"
       + (filtrato ? " · su " + M.num(dd.length) + " in tutto" : nGr ? " · " + M.num(nGr) + (nGr === 1 ? " gruppo" : " gruppi") : "") + "</span>")
     + card("Food cost medio", mm.valore == null ? "—" : M.pct(mm.valore, 2),
@@ -1198,7 +1196,7 @@ function kpiHtml() {
 /* Ridisegna solo i riquadri in alto (un flag «lista» e' cambiato): niente ridisegno dell'elenco, il cursore e le righe aperte restano */
 function dipingiKpi() {
   const box = el("fc-kpi");
-  if (box) box.innerHTML = kpiHtml();
+  if (box) { box.innerHTML = kpiHtml(); misuraFisso(); }
 }
 /* L'altezza della barra ferma: i nomi delle colonne si agganciano subito sotto di lei (`--fc-barra-h`, come `--ft-kpi-h` in Fatture).
    Sotto gli 860px la barra non e' ferma e le colonne non si vedono (schedine): 0. */
@@ -1207,6 +1205,10 @@ function misuraFisso() {
   const largo = window.matchMedia ? window.matchMedia("(min-width:861px)").matches : false;
   const px = f && largo ? f.offsetHeight + "px" : "0px";
   if (document.documentElement.style.getPropertyValue("--fc-barra-h") !== px) document.documentElement.style.setProperty("--fc-barra-h", px);
+  /* i 5 riquadri della home restano fermi in alto: la barra di ricerca e le colonne si agganciano sotto di loro */
+  const kp = document.getElementById("fc-kpi");
+  const kh = kp && largo ? kp.offsetHeight + "px" : "0px";
+  if (document.documentElement.style.getPropertyValue("--fc-kpi-h") !== kh) document.documentElement.style.setProperty("--fc-kpi-h", kh);
 }
 /* Una distinta da completare: senza ingredienti, o con un ingrediente senza costo o senza quantità (D-185: la lista si apre da qui) */
 const daCompletare = x => x.c.incompleta || !x.d.righe.length;
@@ -1622,13 +1624,13 @@ function htmlEditor() {
     /* i conti del foglio, nello stesso ordine: costo ricetta, prezzo vendita, prezzo netto, moltiplicatore, food cost */
     + "<div class='fc-kpi'>"
     + "<div class='card fc-k'><div class='lab'>Costo ricetta</div><span class='fc-ini' id='fc-k-costo-ini'></span><div class='v' id='fc-k-costo'>—</div><div class='s' id='fc-k-costo-s'></div></div>"
-    + "<div class='card fc-k'><div class='lab'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
-    + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div></div>"
-    + "<div class='card fc-k'><div class='lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div></div>"
     + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div></div>"
     + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost <button type='button' class='fo-i fc-i" + (S.infoFc ? " on" : "") + "' data-fc='info-fc' aria-expanded='" + (S.infoFc ? "true" : "false") + "' aria-controls='fc-k-info' title='Distanza dal benchmark, margine e media del periodo'>i</button></div><span class='fc-ini' id='fc-k-ini'></span><div class='v' id='fc-k-fc'>—</div>"
     /* LE DUE RIGHE LUNGHE STANNO DIETRO LA «i» (Walter, 16/11): distanza dal benchmark e margine, media del periodo */
     + "<div class='fc-info' id='fc-k-info'" + (S.infoFc ? "" : " hidden") + "><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div></div>"
+    + "<div class='card fc-k'><div class='lab'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
+    + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div></div>"
+    + "<div class='card fc-k'><div class='lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div></div>"
     + "</div>"
 
     + "<div class='card fc-blocco'><h3>Ingredienti</h3>"

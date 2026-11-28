@@ -547,11 +547,17 @@ details[open]>.mt::before{transform:rotate(90deg)}
 .sa-btn.on{border-color:color-mix(in srgb,var(--ok) 60%,transparent);color:var(--ok)}
 .sa-btn[hidden]{display:none}
 /* i prezzi */
+.sa-px5{grid-template-columns:repeat(5,minmax(0,1fr))!important}
 .sa-px{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 10px}
 .sa-k{min-width:0;padding:11px 13px 10px;border:1px solid var(--line);border-radius:12px;background:var(--sa-k);
   transition:border-color .2s,box-shadow .2s;animation:dz-su .45s cubic-bezier(.2,.8,.2,1) both}
-.sa-k:nth-child(2){animation-delay:.04s}.sa-k:nth-child(3){animation-delay:.08s}.sa-k:nth-child(4){animation-delay:.12s}
+.sa-k:nth-child(5){animation-delay:.16s}.sa-k:nth-child(2){animation-delay:.04s}.sa-k:nth-child(3){animation-delay:.08s}.sa-k:nth-child(4){animation-delay:.12s}
 .sa-k.sa-k-w{grid-column:span 2}
+.sa-k.sa-ult{position:relative}
+.sa-k .sa-bn{display:inline-block;margin-top:5px;vertical-align:top}
+.sa-k .sa-bn[open]{position:absolute;left:8px;right:8px;top:100%;z-index:6;margin-top:-4px;box-shadow:0 8px 24px rgba(0,0,0,.35);background:var(--panel2);border-radius:12px;padding:0 12px 10px}
+.sa-k .sa-bn>summary{height:26px;gap:5px}.sa-k .sa-bn>summary .sa-kl{font-size:11px}.sa-k .sa-bn .sa-bn-val{font-size:13px}.sa-k .sa-bn>summary .sa-bn-u{font-size:11.5px}
+.sa-k.sa-scarto .sa-kl{margin-bottom:2px}
 .sa-k.sa-ult{border-color:color-mix(in srgb,var(--sa-linea) 38%,var(--line));
   background:linear-gradient(160deg,color-mix(in srgb,var(--sa-linea) 13%,transparent),transparent 72%),var(--sa-k)}
 .sa-k[data-sa-pt]:hover{border-color:color-mix(in srgb,var(--sa-linea) 65%,transparent);
@@ -689,6 +695,11 @@ details[open]>.mt::before{transform:rotate(90deg)}
   text-align:center;cursor:pointer;list-style:none;user-select:none}
 .kinfo>summary::-webkit-details-marker{display:none}
 .kinfo>summary:hover,.kinfo[open]>summary{background:var(--acc);color:var(--su-acc,#06101d)}
+.sd-i{margin:2px 0 10px}.sd-i>summary{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--acc);color:var(--acc);
+  font:italic 700 14px/20px Georgia,'Times New Roman',serif;cursor:pointer;list-style:none;user-select:none}
+.sd-i>summary::-webkit-details-marker{display:none}.sd-i>summary:hover,.sd-i[open]>summary{background:var(--acc);color:var(--su-acc,#06101d)}
+.sd-i-t{margin-top:8px;font-size:13.5px;line-height:1.5;color:var(--tx2)}
+.sh .sd-i{display:inline-block;vertical-align:middle;margin:0 0 0 8px}.sh .sd-i[open]{display:block;margin:6px 0 0}
 .kinfo-t{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13.5px;line-height:1.5;color:var(--tx2)}
 .gapb{background:#1c1114;border:1px solid #4a1f24;border-left:3px solid var(--bad);
   border-radius:8px;padding:12px 14px;font-size:14px;color:#f0c8c5;margin-bottom:14px}
@@ -1893,10 +1904,13 @@ button.fc-grp-t:focus-visible{outline:2px solid var(--acc);outline-offset:3px;bo
 /* D-186: ferme in alto restano solo la barra di ricerca e i nomi delle colonne (i riquadri scorrono). La barra sta sotto la barra del
    periodo, con il fondo pieno (le righe che scorrono sotto non si leggono attraverso); i nomi delle colonne si agganciano subito sotto,
    all'altezza che views2/views_foodcost.js misura in `--fc-barra-h`. */
-.fc-fisso{position:sticky;top:var(--mdz-barra,0px);z-index:9;margin:14px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);
+.fc-fisso{position:sticky;top:calc(var(--mdz-barra,0px) + var(--fc-kpi-h,0px));z-index:9;margin:14px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);
   background:linear-gradient(var(--panel),var(--panel)),var(--bg);box-shadow:0 8px 14px -12px rgba(0,0,0,.6)}
 .fc-fisso .fc-barra{margin-bottom:0}
-#fc-root .tw-ferma table.rsp thead th{top:calc(var(--th-top,0px) + var(--fc-barra-h,0px))}
+#fc-root .tw-ferma table.rsp thead th{top:calc(var(--th-top,0px) + var(--fc-kpi-h,0px) + var(--fc-barra-h,0px))}
+#fc-kpi{position:sticky;top:var(--mdz-barra,0px);z-index:10;background:var(--bg);padding:6px 0 2px}
+.fc-k5-mini{gap:8px}.fc-k5-mini .card.kpi{padding:7px 10px}.fc-k5-mini .lab{font-size:11.5px}.fc-k5-mini .val{font-size:19px;margin:2px 0 0}.fc-k5-mini .dl{display:none}
+@media(max-width:860px){#fc-kpi{position:static}}
 button.fc-completa{border-color:var(--warn);border-style:solid}
 button.fc-completa:hover:not(:disabled){border-color:var(--acc)}
 button.fc-completa-on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--panel))}

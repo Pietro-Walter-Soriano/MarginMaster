@@ -126,7 +126,7 @@ function msBarraHtml() {
   if (!msOn()) return "";
   return "<div class='ms-barra' data-ms hidden role='region' aria-label='Articoli selezionati'>"
     + "<div class='ms-r1'><b data-ms-n></b><span class='p sm' data-ms-nasc></span>"
-    + "<button type='button' class='sa-btn on' data-ms-apri>📂 Sposta in un’altra categoria…</button>"
+    + "<button type='button' class='sa-btn on' data-ms-apri>🗂 Organizza…</button>"
     + ((window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo()) ? "<button type='button' class='sa-btn' data-ms-centri>📊 Assegna ai centri…</button>" : "")
     + "<button type='button' class='sa-btn' data-ms-no>Deseleziona</button></div>"
     + "<div class='ms-pan' data-ms-cpan hidden></div>"
@@ -2053,7 +2053,7 @@ function spostaHtml(x, cl, dentro) {
   const d = dentro || {};
   return "<div class='sa-sp' data-sp" + (d.aperto ? "" : " hidden") + " style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
-    + "<div style='font-size:13.5px;margin-bottom:8px'><div><b>Sposta il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
+    + "<div style='font-size:13.5px;margin-bottom:8px'><div><b>Organizza il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
     + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
     + "</div></div>"
     + "<div class='ed-r'><div class='ed-c'>" + tendineHtml("") + "</div>"
@@ -2408,21 +2408,21 @@ function schedaArticolo(x, K, fermo) {
       + esc(M.nfmt(baseRif, 2, 2)) + " €" + umPx + "'>" + (d > 0 ? "+" : "−") + num(Math.abs(d), 1) + "%</span>";
   };
   const quando = q => esc(dIT(q.d)) + (piuForn ? " · " + esc(q.f) : "");
-  const tessera = (pt, et, p, sotto, cls) => "<div class='sa-k" + (cls || "") + "'" + (pt ? " data-sa-pt='" + pt + "'" : "") + ">"
+  const tessera = (pt, et, p, sotto, cls, extra) => "<div class='sa-k" + (cls || "") + "'" + (pt ? " data-sa-pt='" + pt + "'" : "") + ">"
     + "<div class='sa-kl'><span>" + et + "</span>" + scarto(p) + "</div>"
     + "<div class='sa-kv'>" + esc(M.nfmt(p, 2, 2)) + "<small> €" + umPx + "</small></div>"
-    + "<div class='sa-ks'>" + sotto + "</div></div>";
+    + "<div class='sa-ks'>" + sotto + "</div>" + (extra || "") + "</div>";
   const nR = n => num(n) + (n === 1 ? " riga" : " righe");
   /* prezzo sempre uguale: un riquadro solo, quattro uguali sarebbero rumore */
   const piatto = px && stessoPx(px.max.p, px.min.p);
   const pxHtml = !px ? "<div class='sa-nota'>Nel periodo nessuna riga con un prezzo per unità.</div>"
     : "<div class='sa-px'>"
-      + (piatto ? tessera("ult", "Prezzo pagato", px.ult.p, "sempre lo stesso · " + nR(px.n), " sa-ult sa-k-w")
-        : tessera("ult", "Ultimo", px.ult.p, quando(px.ult), " sa-ult")
+      + (piatto ? tessera("ult", "Prezzo pagato", px.ult.p, "sempre lo stesso · " + nR(px.n), " sa-ult sa-k-w", "<!--BN-->")
+        : tessera("ult", "Ultimo", px.ult.p, quando(px.ult), " sa-ult", "<!--BN-->")
           + tessera("", "Medio", px.medio, "su " + nR(px.n))
           + tessera("min", "Minimo", px.min.p, quando(px.min))
           + tessera("max", "Massimo", px.max.p, quando(px.max)))
-      + "</div>"
+      + "<!--SC--></div>"
       + (PX.length > 1 ? "<div class='sa-nota'>Fuori dal confronto, in un’altra unità: " + PX.slice(1).map(b => nR(b.n) + " in "
           + (b.unita === M.UM_ND ? "UM n.d." : esc(b.unita))).join(", ") + ".</div>" : "");
   /* Il benchmark (D-098): il valore, e da dove viene l'automatico. La riga del minimo si apre con un
@@ -2450,8 +2450,7 @@ function schedaArticolo(x, K, fermo) {
       if (s != null) voci.push({ d, f, s });
     }
     if (!voci.length) return "";
-    return "<details class='sa-mc sa-scarto' data-mc='scarto'" + (mcAperto("scarto") ? " open" : "") + "><summary><span class='sa-kl'><span>Scarto</span></span>"
-      + "<b class='sa-bn-val'>" + esc(M.nfmt(voci[0].s, 0, 2)) + "%</b>" + (voci.length > 1 ? "<span class='fl'>+" + (voci.length - 1) + "</span>" : "") + "</summary><div class='sa-mc-body'>" + voci.map(v => {
+    return "<div class='sa-k sa-scarto'><div class='sa-kl'><span>Scarto</span></div><div class='sa-mc-body'>" + voci.map(v => {
       const reale = px ? M.prezzoNettoScarto(px.ult.p, v.s) : null;
       const FCm = window.MEDUZA_FOODCOST, mod = !!(FCm && FCm.puo()) && window.SCARTO_OK !== false;
       return "<div class='sa-scarto-r' data-sc-r data-sc-d='" + esc(v.d) + "' data-sc-f='" + esc(v.f) + "' data-sc-p='" + (px ? px.ult.p : "") + "' data-sc-u='" + esc(umPx) + "'>"
@@ -2460,7 +2459,7 @@ function schedaArticolo(x, K, fermo) {
         + (px ? " · prezzo netto <b data-sc-n>" + (reale != null ? esc(M.nfmt(reale, 2, 2)) + " €" + umPx : "—") + "</b>" : "")
         + (voci.length > 1 || (x.fornitori && x.fornitori.length > 1) ? " <span class='fl'>· " + esc(v.d) + " · " + esc(v.f) + "</span>" : "")
         + " <span class='fl' data-sc-st></span></div>";
-    }).join("") + "</div></details>";
+    }).join("") + "</div></div>";
   })();
   /* I SOTTOPRODOTTI (Walter, 10/11, D-232): una pistola o una mezzena si compra intera e si divide in tagli scelti dalla persona (60% lombata,
      40% polpa, picanha…). Il blocco compare per i prodotti il cui nome dice «pistola» o «mezzena», qualunque sia la loro sottocategoria. I nomi sono liberi;
@@ -2571,7 +2570,7 @@ function schedaArticolo(x, K, fermo) {
     + (PUO_BASE && spOk ? " title='Sposta in un’altra categoria, sottocategoria o gruppo, anche nuovi'"
       : " disabled title='" + (PUO_BASE ? "Non ancora disponibile: manca la tabella sul database"
         : "Sola lettura per il tuo livello") + "'")
-    + ">📂 Sposta" + (cl.man ? " · a mano" : "") + "</button><span class='p sm' data-sp-msg></span>";
+    + ">🗂 Organizza" + (cl.man ? " · a mano" : "") + "</button><span class='p sm' data-sp-msg></span>";
 
   /* D-133: testata (percorso, nome, fornitore · quantita' · spesa, azioni), poi i prezzi con il
      benchmark, il grafico e subito sotto le sue fatture (un clic su un punto le apre), infine
@@ -2615,9 +2614,9 @@ function schedaArticolo(x, K, fermo) {
       + (sgOn(x) ? sgPannello(aperta.sg) : ""))
     + (dentroSp ? "" : uqPannello(x, umc, pk, aperta.uq))
     + (RP ? RP.pannelloHtml() : "")
-    + pxHtml
+    + pxHtml.replace("<div class='sa-px'>", scartiHtml && !piatto ? "<div class='sa-px sa-px5'>" : "<div class='sa-px'>").replace("<!--SC-->", scartiHtml).replace("<!--BN-->", bnHtml)
     /* Le micro sezioni in una riga ordinata sopra il grafico: benchmark (D-262), budget di spesa (D-263), scarto, sottoprodotti */
-    + "<div class='sa-mcs'>" + bnHtml + bdgBlocco(x) + scartiHtml + sottoHtml + "</div>"
+    + "<div class='sa-mcs'>" + (px ? "" : bnHtml) + bdgBlocco(x) + (px ? "" : scartiHtml) + sottoHtml + "</div>"
     + "<div class='sa-ch'>"
     + "<div class='sa-ch-h'><span class='sa-ch-t'>Storico prezzi</span><span class='sa-ch-s'>€" + umPx
     + (serie.length ? " · " + num(serie.length) + (serie.length === 1 ? " data" : " date") + " · " + esc(dIT(d0))
