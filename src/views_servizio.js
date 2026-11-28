@@ -86,7 +86,7 @@ function filtrati() {
 const pillStato = o => {
   if (o.stato === "svolta") return "<span class='pill g'>Svolta</span>";
   if (o.stato === "annullata") return "<span class='pill a'>Annullata</span>";
-  return o.data < oggi() ? "<span class='pill m' title='La data è passata: segnala la festa come svolta o annullata'>Da chiudere</span>" : "<span class='pill sv-l'>Confermata</span>";
+  return o.data < oggi() ? "<span class='pill m' title='La data è passata: segnala la festa come svolta o annullata'>Da definire</span>" : "<span class='pill sv-l'>Confermata</span>";
 };
 const personeTxt = o => {
   const e = SV.economia(o);
