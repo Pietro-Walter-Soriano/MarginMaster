@@ -1584,6 +1584,13 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-servizio .sv-conti td:last-child{text-align:right;padding-right:0}
 #s-servizio .sv-tot-r td{border-top:1px solid var(--line);font-size:16px}
 #s-servizio .sv-menu{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+/* Stessa superficie del campo di ricerca per tutti i campi di Ordini di servizio. */
+#s-servizio :is(input[type=text],input[type=search],input[type=date],input[type=number],select,textarea){
+  background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--tx);
+  padding:7px 10px;font:inherit;font-size:14px;min-width:0}
+#s-servizio textarea{resize:vertical}
+#s-servizio textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+:root:not([data-tema="chiaro"]) #s-servizio :is(input,select,textarea){color-scheme:dark}
 #s-servizio .sv-riga{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) minmax(0,145px) minmax(0,165px) auto;gap:8px;align-items:center}
 #s-servizio .sv-blocco{min-width:0;margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:10px}
 #s-servizio .sv-blocco legend{padding:0 6px;font-weight:650;color:var(--tx)}
