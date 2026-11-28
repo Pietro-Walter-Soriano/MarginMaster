@@ -1835,6 +1835,39 @@ function merceoAfter(mb) {
   };
   const eRecente = x => { const u = ultimoAcq(x); return !sogliaRecenti || !u || u >= sogliaRecenti; };
   let vecchiAperti = false;
+  /* «nota credito [prodotto]»: l'elenco e' fatto di NOTE, non di prodotti: data, fornitore, numero, prodotto e importo di ogni nota di credito dei
+     prodotti che rispondono al resto del testo. Si aggiorna mentre si scrive; un clic apre il prodotto con la sua sezione «Note di credito» aperta. */
+  const NOTE_MAX = 40;
+  function elencoNote(prodotti) {
+    const note = [];
+    for (const x of prodotti) for (const r of x.righeAll || []) if (r.nc || r.totale < 0) note.push({ x, r });
+    note.sort((a, b) => (a.r.data < b.r.data ? 1 : a.r.data > b.r.data ? -1 : 0));
+    if (!note.length) {
+      sug.innerHTML = "<div style='padding:10px 12px;font-size:14px;color:var(--tx2)'>Nessuna nota di credito trovata" + (leggiQ(inp.value).ql ? " per «" + esc(leggiQ(inp.value).ql) + "»" : "") + ".</div>";
+      sug._hits = []; sug._liv = []; sug._note = [];
+      sug.style.display = "block"; sug.scrollTop = 0;
+      return;
+    }
+    const mostrate = note.slice(0, NOTE_MAX);
+    sug.innerHTML = "<div style='padding:7px 12px;font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:var(--acc,#58a6ff);border-bottom:1px solid var(--bd,#e5e7eb)'>Note di credito · "
+      + num(note.length) + (note.length > NOTE_MAX ? " (le ultime " + NOTE_MAX + ": scrivi il prodotto per restringere)" : "") + "</div>"
+      + mostrate.map((o, i) => "<div data-n='" + i + "' style='padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--bd,#e5e7eb)'>"
+        + "<div style='display:flex;justify-content:space-between;gap:10px;align-items:baseline'><b style='font-size:14.5px'>" + esc(o.x.nome) + "</b>"
+        + "<b class='dn' style='white-space:nowrap'>" + esc(num(o.r.totale, 2)) + " €</b></div>"
+        + "<div style='font-size:13px;color:var(--tx2);margin-top:2px'>Nota " + esc(o.r.num || "n/d") + " · " + esc(dIT(o.r.data)) + " · " + esc(o.r.fornitore || "")
+        + (o.r.qty ? " · " + esc(num(o.r.qty, 2)) + (o.x.unita ? " " + esc(o.x.unita) : "") : "") + "</div></div>").join("");
+    sug.style.display = "block"; sug.scrollTop = 0;
+    sug._hits = []; sug._liv = []; sug._note = mostrate;
+    sug.querySelectorAll("[data-n]").forEach(el => {
+      el.onmousedown = e => {
+        e.preventDefault();
+        const o = sug._note[+el.dataset.n];
+        mostra(o.x);
+        const dnc = resInner && resInner.querySelector("details[id$='-nc']");
+        if (dnc) { dnc.open = true; dnc.scrollIntoView({ block: "center" }); }
+      };
+    });
+  }
   function aggiornaSug(q) {
     const selVal = catSel ? catSel.value : "";
     if (!q) { sug.style.display = "none"; vecchiAperti = false; return; }
@@ -1842,6 +1875,7 @@ function merceoAfter(mb) {
     const nVecchi = tuttiHits.filter(x => !eRecente(x)).length;
     const hits = tuttiHits.filter(eRecente).concat(tuttiHits.filter(x => !eRecente(x)));
     const nRec = hits.length - nVecchi;
+    if (leggiQ(q).nc) return elencoNote(tuttiHits);
     const liv = calcLivelli(q);
     if (!hits.length && !liv.length) { sug.style.display = "none"; return; }
     const pm = (e, t) => (e ? e + " " : "") + esc(t);
@@ -2092,8 +2126,8 @@ function spostaHtml(x, cl, dentro) {
     + "<span class='p sm' data-sp-st></span></div>"
     + "<div class='p sm' style='margin-top:6px'>Vale per le " + "fatture di questo prodotto, anche quelle che arriveranno, "
     + "per tutti i dispositivi.</div>"
-    + (d.sgBtn || d.uqBtn ? "<div data-sp-altri style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)'>"
-      + (d.sgBtn || "") + (d.uqBtn || "") + "</div>" + (d.sgPan || "") + (d.uqPan || "") : "")
+    + (d.sgBtn || d.uqBtn || d.ceBtn ? "<div data-sp-altri style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)'>"
+      + (d.sgBtn || "") + (d.uqBtn || "") + (d.ceBtn || "") + "</div>" + (d.sgPan || "") + (d.uqPan || "") : "")
     + "</div>";
 }
 /* Dà vita alle tendine di `box`. `ora` = { c, s, g } da cui partire, oppure null (selezione multipla: nessun punto di
@@ -2595,6 +2629,9 @@ function schedaArticolo(x, K, fermo) {
   const rigaCl = PX.reduce((t, p) => t || (p.righe && p.righe[0]) || null, null) || (x.rr && x.rr[0]) || null;
   const cl = M.classeDi ? M.classeDi(rigaCl) : null;
   const spOk = window.CLASSI_MAN_OK !== false;
+  /* «🗑 Cestina» sta dentro «Organizza» (Walter, 28/11); fuori resta solo dove Organizza non si puo' aprire */
+  const ceBtn = PUO_BASE && window.CESTINO_OK !== false && x.descForn
+    ? "<button type='button' class='sa-btn' data-cest-apri title='Metti il prodotto nel cestino: esce da Articoli, prezzi e alert. Per 30 giorni si ripristina'>🗑 Cestina</button>" : "";
   const dentroSp = !!cl && PUO_BASE && spOk;     // D-237: «Sottogruppo» e «Unità e quantità» stanno dentro il pannello Sposta, quando c'e'
   const spBtn = !cl ? "" : "<button type='button' class='sa-btn' data-sp-apri"
     + (PUO_BASE && spOk ? " title='Sposta in un’altra categoria, sottocategoria o gruppo, anche nuovi'"
@@ -2628,8 +2665,7 @@ function schedaArticolo(x, K, fermo) {
     /* «📋 Ricevimento» (D-280): le schede HACCP di ricevimento materie prime di questo prodotto (crea, modifica, stampa) */
     + (window.MEDUZA_RICEVIMENTO && window.MEDUZA_RICEVIMENTO.puo() ? "<button type='button' class='sa-btn' data-ric-apri title='Schede di ricevimento materie prime (HACCP)'>📋 Ricevimento</button>" : "")
     + spBtn
-    + (PUO_BASE && window.CESTINO_OK !== false && x.descForn
-      ? "<button type='button' class='sa-btn' data-cest-apri title='Metti il prodotto nel cestino: esce da Articoli, prezzi e alert. Per 30 giorni si ripristina'>🗑 Cestina</button>" : "")
+    + (dentroSp ? "" : ceBtn)
     /* «📊 Centri» (D-190): a quale centro di costo va la spesa del prodotto, accanto allo «Sposta» */
     + (RP ? RP.bottoneHtml() : "")
     /* Dove lo «Sposta» non si puo' aprire (sola lettura, tabella mancante, prodotto senza righe) i due tasti restano fuori, come prima:
@@ -2640,7 +2676,7 @@ function schedaArticolo(x, K, fermo) {
     + (x._ampio ? "<div class='sa-nota'>Nel periodo scelto questo articolo non è stato comprato: la scheda mostra gli ultimi 12 mesi, dal "
       + esc(dIT(x._ampio.from)) + " al " + esc(dIT(x._ampio.to)) + ", gli stessi su cui si calcola il benchmark.</div>" : "")
     + (dentroSp ? spostaHtml(x, cl, { aperto: aperta.sg || aperta.uq, sgBtn: sgOn(x) ? sgBottone(x, aperta.sg) : "", sgPan: sgOn(x) ? sgPannello(aperta.sg) : "",
-      uqBtn: uqBottone(aperta.uq), uqPan: uqPannello(x, umc, pk, aperta.uq) }) : (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
+      uqBtn: uqBottone(aperta.uq), uqPan: uqPannello(x, umc, pk, aperta.uq), ceBtn }) : (PUO_BASE && spOk ? spostaHtml(x, cl) : "")
       + (sgOn(x) ? sgPannello(aperta.sg) : ""))
     + (dentroSp ? "" : uqPannello(x, umc, pk, aperta.uq))
     + (RP ? RP.pannelloHtml() : "")
