@@ -339,21 +339,16 @@ th[data-lab="Giorni"],td[data-lab="Giorni"]{text-align:center}
 .pill.g{background:#0f2e17;color:#7ee394}
 .pill.sv-l{background:var(--panel2);color:var(--tx2);border:1px solid var(--line)}
 
-/* L'AVVISO FISSO DEGLI ALERT DI PREZZO (05/11): una striscia dentro la barra del periodo (ferma in alto), in ogni pagina, finche' non si apre. */
-.al-banner{grid-column:1/-1;display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 0;padding:3px 12px;font-size:13px;
-  font:inherit;text-align:left;cursor:pointer;color:var(--tx);background:color-mix(in srgb,var(--warn) 18%,var(--panel));
-  border:1px solid color-mix(in srgb,var(--warn) 55%,var(--line));border-left:4px solid var(--warn);border-radius:var(--r);
-  box-shadow:none}
-.al-banner.alta{background:color-mix(in srgb,var(--bad) 18%,var(--panel));border-color:color-mix(in srgb,var(--bad) 55%,var(--line));border-left-color:var(--bad)}
-.al-banner:hover{filter:brightness(1.12)}
-.al-banner:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.al-banner svg{flex:none;width:16px;height:16px;color:var(--warn);transform-origin:50% 0}
-.al-banner.alta svg{color:var(--bad)}
-.al-b-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.al-b-go{flex:none;font-weight:700;color:var(--acc)}
-@keyframes al-suona{0%,70%,100%{transform:rotate(0)}74%{transform:rotate(14deg)}80%{transform:rotate(-12deg)}86%{transform:rotate(8deg)}92%{transform:rotate(-4deg)}}
-@media(prefers-reduced-motion:reduce){.al-banner svg{animation:none}}
-@media(max-width:640px){.al-b-t{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}}
+/* Notifica prezzi: campanella e contatore, senza aggiungere una riga alla barra. */
+.al-notifica{--al-colore:var(--warn);display:flex;align-items:center;justify-content:center;gap:5px;
+  width:100%;min-height:40px;padding:0 5px;cursor:pointer;color:var(--tx);background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;font:inherit;font-variant-numeric:tabular-nums}
+.al-notifica.alta{--al-colore:var(--bad)}
+.al-notifica:hover{border-color:var(--al-colore);background:var(--panel2)}
+.al-notifica:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.al-notifica svg{flex:none;width:18px;height:18px;color:var(--al-colore)}
+.al-notifica-n{padding:2px 4px;border-radius:6px;color:var(--al-colore);background:color-mix(in srgb,var(--al-colore) 14%,var(--panel));
+  font-size:12px;font-weight:700;line-height:1.15;white-space:nowrap}
 /* Alert: una riga per prodotto, tutto su una linea */
 table.al-aum-t td,table.al-aum-t th{white-space:nowrap}
 table.al-aum-t td:first-child{white-space:normal;min-width:180px;max-width:300px}
@@ -521,7 +516,7 @@ details[open]>.mt::before{transform:rotate(90deg)}
 .mdz-scheda .perbar{z-index:9100}
 /* L'AVVISO DELL'ALERT NON COPRE MAI UNA FINESTRA (22/11): con QUALUNQUE finestra aperta (.sa-ov: scheda prodotto, scheda fornitore, nuovo fornitore/costo, Accessi, Stats degli
    scontrini) la striscia sparisce, cosi' la ✕ di chiusura e la testata restano libere. Non dipende da `mdz-scheda`, che solo alcune finestre attivano. */
-.mdz-scheda .al-banner,.mdz-finestra .al-banner{display:none}
+.mdz-scheda .al-notifica,.mdz-finestra .al-notifica{display:none}
 .mdz-scheda .sa-pan{margin-top:calc(var(--sa-top,0px) + 16px)}
 @media(max-width:640px){.mdz-scheda .sa-pan{margin-top:var(--sa-top,0px)}}
 /* ridisegnata coi dati nuovi (D-134): ferma, nessun ingresso */
@@ -2720,7 +2715,10 @@ header{margin-bottom:0;padding-bottom:12px}
 /* 24/10: niente riquadro attorno alla riga (richiesta del cliente): resta uno sfondo pieno del colore della pagina,
    altrimenti scorrendo le righe passerebbero sotto i bottoni. La riga sta a destra, al margine finale della pagina
    (stesso .wrap di testata e .app, niente sbordo). */
-.perbar #perbox{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+/* Lo slot resta fermo anche quando la notifica viene letta o nascosta da una finestra. */
+.perbar #perbox{display:grid;grid-template-columns:minmax(0,1fr) 64px;column-gap:10px;align-items:start;min-width:0}
+.per-corpo{grid-column:1;grid-row:1;min-width:0}
+#al-notifiche{grid-column:2;grid-row:1;min-height:40px}
 .perbar .perrow{justify-content:flex-start}
 .perbar #pernota{text-align:left}
 /* D-184 (richiesta del cliente 26/10): niente rettangolo nero dietro la barra. I pulsanti sono pieni da soli (le righe che
@@ -2766,14 +2764,15 @@ header{margin-bottom:0;padding-bottom:12px}
 @media(max-width:640px){.perbar{margin:0 0 12px;padding:6px 0}}
 @media(max-width:860px){
   .perbar{padding-top:6px;padding-bottom:6px}
-  .per-sint{display:flex;align-items:center;gap:8px;width:100%;background:var(--panel);border:1px solid var(--line);
-    border-radius:12px;padding:9px 12px;color:var(--tx);font:inherit;font-size:15px;cursor:pointer;text-align:left;min-height:40px}
+  .per-sint{grid-column:1;grid-row:1;display:flex;align-items:center;gap:8px;width:100%;min-width:0;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:9px 12px;color:var(--tx);font:inherit;font-size:15px;cursor:pointer;text-align:left;min-height:44px}
+  .al-notifica{min-height:44px}
   .per-sint-l{color:var(--tx3);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px;flex:none}
   .per-sint b{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   .per-sint-f{width:8px;height:8px;border-right:2px solid var(--tx2);border-bottom:2px solid var(--tx2);
     transform:rotate(45deg);transition:transform .15s;margin:0 4px 4px 0;flex:none}
   .perbar.aperto .per-sint-f{transform:rotate(-135deg);margin:4px 4px 0 0}
-  .per-corpo{display:none}
+  .per-corpo{display:none;grid-column:1/-1;grid-row:2}
   .perbar.aperto .per-corpo{display:block;padding-top:8px;max-height:calc(100vh - 80px);overflow:auto}
   .per-lab{display:none}
   .perbar .seg button{padding:8px 6px;font-size:14px}
@@ -3005,6 +3004,7 @@ table.rsp.sc-t td:first-child{min-width:0}
     <button type="button" id="per-sint" class="per-sint" aria-expanded="false" aria-controls="per-corpo">
       <span class="per-sint-l">Periodo</span><b id="per-sint-t">—</b><span class="per-sint-f" aria-hidden="true"></span>
     </button>
+    <div id="al-notifiche"></div>
     <div id="per-corpo" class="per-corpo">
       <label class="fl2 per-lab">Periodo di analisi</label>
       <div class="perrow">

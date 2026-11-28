@@ -897,33 +897,29 @@ function aumentiHtml(ev) {
           + "border-radius:5px;background:none;color:var(--acc);cursor:pointer'>" + (AUM.tutti ? "Mostra solo i primi " + LIM : "Mostra tutti i " + num(lista.length)) + "</button></div>" : "")
       : "<div class='sd'><b>Nessun aumento di prezzo nel periodo scelto</b> (dal " + esc(dIT(da)) + " al " + esc(dIT(a)) + ").</div>");
 }
-/* L'AVVISO FISSO: una striscia dentro la barra del periodo, in ogni pagina, finche' l'alert del giorno non e' stato aperto. */
+/* La notifica resta in alto a destra finché l'alert del giorno non viene aperto. */
 function alertAvviso(permesso) {
-  let b = document.getElementById("al-banner");
+  let b = document.getElementById("al-notifica");
   const a = permesso ? alertDelGiorno() : null;
   if (!a || alVisto() >= a.d) { if (b) b.remove(); return; }
   const nAlta = a.lista.filter(x => x.pct >= 18).length, nMedia = a.lista.filter(x => x.pct >= 5 && x.pct < 18).length;
   if (!b) {
-    /* DENTRO la barra del periodo (che resta ferma in alto): la sua altezza e' gia' quella da cui dipendono intestazioni di tabella,
-       titoli di sezione e menu (--mdz-barra), quindi l'avviso le sposta tutte sotto di se' senza coprirle */
-    const bar = document.getElementById("mdz-barra");
-    if (!bar) return;
+    const slot = document.getElementById("al-notifiche");
+    if (!slot) return;
     b = document.createElement("button");
-    b.type = "button"; b.id = "al-banner";
-    bar.appendChild(b);
+    b.type = "button"; b.id = "al-notifica";
+    slot.appendChild(b);
     b.onclick = () => { const al = alertDelGiorno(); if (al) alSegna(al.d); b.remove(); window.MEDUZA_ALERT_VAI(); };
-    /* l'avviso e' dentro la barra del periodo: se compare con la scheda aperta, la barra cambia altezza e il pannello va riposizionato */
-    if (window.MEDUZA_SCHEDA_RIALLINEA) requestAnimationFrame(window.MEDUZA_SCHEDA_RIALLINEA);
     /* nato mentre una finestra e' aperta: si nasconde subito, senza aspettare il prossimo giro dell'osservatore */
     if (window.MEDUZA_AVVISO_AGGIORNA) window.MEDUZA_AVVISO_AGGIORNA();
   }
-  b.className = "al-banner" + (nAlta ? " alta" : "");
-  b.innerHTML = "<svg viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+  const n = a.lista.length;
+  b.className = "al-notifica" + (nAlta ? " alta" : "");
+  b.setAttribute("aria-label", "Apri il monitoraggio prezzi: " + num(n) + (n === 1 ? " prodotto" : " prodotti") + " in aumento" + (nAlta ? ", " + num(nAlta) + " di rilievo" : ""));
+  b.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
     + "<path d='M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'/></svg>"
-    + "<span class='al-b-t'><b>" + num(a.lista.length) + (a.lista.length === 1 ? " prodotto" : " prodotti") + " in aumento</b>"
-    + (nAlta ? " · " + num(nAlta) + (nAlta === 1 ? " di rilievo" : " di rilievo") : "") + "</span>"
-    + "<span class='al-b-go'>Apri ›</span>";
-  /* il dettaglio (data, ripartizione, i primi prodotti) sta nel suggerimento: l'avviso resta una riga breve */
+    + "<span class='al-notifica-n' aria-hidden='true'>" + (n > 99 ? "99+" : num(n)) + "</span>";
+  /* Data, gravità e primi prodotti restano nel tooltip. */
   b.title = "Monitoraggio statistico del " + dIT(a.d) + ": " + a.lista.length + " in aumento (" + nAlta + " alta, " + nMedia + " media, " + (a.lista.length - nAlta - nMedia) + " lieve) · "
     + a.lista.slice(0, 3).map(x => x.nome + " +" + num(x.pct, 1) + "%").join(" · ") + (a.lista.length > 3 ? " · …" : "") + ". Apre il monitoraggio.";
 }
@@ -936,7 +932,8 @@ window.MEDUZA_ALERT_VAI = function () {
     if (!s) return;
     s.open = true; SEZ_STATO.set("al-aum");
     if (s._carica) s._carica();
-    s.scrollIntoView({ behavior: "smooth", block: "start" });
+    s.querySelector("summary")?.focus({ preventScroll: true });
+    s.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth", block: "start" });
   });
 };
 /* LE VARIAZIONI PER GRUPPO (Walter, 01/11): i prodotti dello stesso gruppo piu' piccolo si leggono insieme (i pomodori tutti insieme, non

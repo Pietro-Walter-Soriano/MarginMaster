@@ -908,7 +908,7 @@ render();
   });
   aggiornaIndietro();
 })();
-/* L'avviso dell'alert (la striscia nella barra del periodo) si nasconde finche' c'e' una finestra aperta, di QUALUNQUE sezione (22/11, Walter: «in Fornitori la X e' coperta
+/* La notifica prezzi si nasconde finche' c'e' una finestra aperta, di QUALUNQUE sezione (22/11, Walter: «in Fornitori la X e' coperta
    dall'alert, controlla in tutte le sezioni»). Una finestra e' un `.sa-ov` visibile. Un solo osservatore del DOM; ogni volta che qualcosa compare o sparisce si ricontrolla. */
 (function () {
   const finestraVisibile = () => {
