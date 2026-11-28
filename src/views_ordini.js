@@ -88,7 +88,7 @@ function api(metodo, corpo) {
 function applica(j) {
   const contatti = new Map();
   for (const [f, wa, note, email] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note, email: email || "" });
-  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, giorni_ritardo: Number.isInteger(j.giorni_ritardo) ? j.giorni_ritardo : 3, lista: j.lista || [], ordini: j.ordini || [], recenti: j.recenti || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [], anteprima: [] }, j.budget) : null };
+  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, giorni_ritardo: Number.isInteger(j.giorni_ritardo) ? j.giorni_ritardo : 3, scarico: !!j.scarico, lista: j.lista || [], ordini: j.ordini || [], recenti: j.recenti || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [], anteprima: [] }, j.budget) : null };
 }
 function carica(forza) {
   const R = S.srv;
@@ -369,6 +369,8 @@ function vistaCorrente(d) {
   if (!v) { try { v = localStorage.getItem(K_VISTA); } catch (e) { v = null; } }
   if (v === "inviati" || v === "transito") v = "consegna";     // «In transito» non esiste piu' (19/11): le sue schede sono in Consegne
   if (VISTE.indexOf(v) < 0) v = !puoOrdinare() ? "consegna" : (!nDaFare(d) && ordiniInviati(d).length ? "consegna" : "da-fare");
+  /* Consegne vuota non si mostra: chi non ordina va all'archivio, chi ordina alla lista. Succede anche quando l'ultimo ordine in attesa arriva. */
+  if (v === "consegna" && !consegneUtili(d)) v = puoOrdinare() ? "da-fare" : "archivio";
   return v;
 }
 /* LA BARRA DELLE SCHEDE (D-250): resta ferma in alto mentre si scorre (come i riquadri di Fatture, sotto la barra del periodo) e ogni scheda ha la sua icona:
@@ -380,12 +382,15 @@ const ICONE = {
   consegna: SVG("<path d='M21 8l-9-5-9 5v8l9 5 9-5z'/><path d='M3.3 7.5L12 12l8.7-4.5M12 12v9'/><path d='M8.5 14.5l2 2 3.5-3.5' stroke-width='2.2'/>"),   // il pacco arrivato (spunta)
   archivio: SVG("<rect x='3' y='4' width='18' height='4' rx='1'/><path d='M5 8v11h14V8M10 12h4'/>"),
 };
+/* LA SCHEDA «CONSEGNE» SI MOSTRA SOLO SE C'E' QUALCOSA (Walter, 28/11: «se non c'e' nulla, non lo mostrare»): ordini inviati che aspettano la merce. Vuota sparisce dalla
+   barra; se e' proprio quella aperta (la persona ci era gia') resta, per non far sparire la pagina sotto i piedi. */
+const consegneUtili = d => ordiniInviati(d).length > 0;
 function tabsHtml(d, vista) {
   const nCons = ordiniInviati(d).length;
   const b = (k, testo, n, cl) => "<button type='button' role='tab' aria-selected='" + (vista === k ? "true" : "false") + "'" + (vista === k ? " class='on'" : "") + " data-or-a='vista' data-v='" + k + "'>"
     + "<span class='or-ic'>" + ICONE[k] + "</span><span class='or-tt'>" + testo + "</span>" + (n ? "<span class='or-vn" + (cl ? " " + cl : "") + "'>" + n + "</span>" : "") + "</button>";
   return "<div class='or-tabsbar'><div class='seg or-vista' role='tablist' aria-label='Ordini: ordini, consegne, archivio'>"
-    + b("da-fare", "Ordini", nDaFare(d)) + b("consegna", "Consegne", nCons) + b("archivio", "Archivio", 0) + "</div></div>";
+    + b("da-fare", "Ordini", nDaFare(d)) + (consegneUtili(d) || vista === "consegna" ? b("consegna", "Consegne", nCons) : "") + b("archivio", "Archivio", 0) + "</div></div>";
 }
 /* quanti prodotti sono arrivati e da guardare: gli arrivi (anche parziali) degli ordini ancora aperti e di quelli finiti da poco */
 function consegneDaVedere(d) {
@@ -468,6 +473,8 @@ const parzialmenteConsegnato = o => o.consegne.length > 0 && riepilogoOrdine(o).
 
 /* Una riga, in cima, che dice con quale permesso si sta lavorando: chi ha solo una delle due metà non deve chiedersi perche' mancano dei pulsanti. */
 function avvisoRuoloHtml() {
+  if (S.srv.dati && S.srv.dati.scarico) return "<div class='note' role='status'>🔓 Hai il <b>permesso scarico</b>: vedi tutti i centri di costo e tutti gli ordini. Registri le consegne solo se hai anche «Consegne — registrare».</div>"
+    + (puoOrdinare() && puoConsegnare() ? "" : "");
   if (puoOrdinare() && puoConsegnare()) return "";
   return "<div class='or-ruolo sd'>" + (puoOrdinare()
     ? "Puoi <b>creare gli ordini</b> ma non registrare le consegne: quelle le fa chi ha il permesso «Consegne — registrare»."

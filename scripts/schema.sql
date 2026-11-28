@@ -1192,6 +1192,20 @@ CREATE TABLE IF NOT EXISTS reparto_accesso (
   FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
 );
 
+-- PERMESSO SCARICO (D-290, Walter 28/11): per chi e' limitato ad alcuni centri (reparto_accesso), il livello 1 puo' accendere in Accessi un permesso a
+-- tempo che gli fa vedere in Ordini (Consegne) TUTTI i centri e tutti gli ordini, finche' non scade. `scade` NULL = mai; altrimenti l'istante dopo
+-- il quale non vale piu' (il server lo confronta con now() a ogni lettura: nessun job che lo spegne). Una riga per persona: riaccenderlo la sostituisce.
+-- INPUT UMANO (lo scrive il pannello Accessi), va nei backup e nel registro modifiche.
+CREATE TABLE IF NOT EXISTS permesso_scarico (
+  tenant_id  text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  username   text        NOT NULL,
+  scade      timestamptz,
+  chi        text,
+  quando     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, username),
+  FOREIGN KEY (tenant_id, username) REFERENCES utente (tenant_id, username) ON UPDATE CASCADE ON DELETE CASCADE
+);
+
 -- COSTI FUORI FATTURA (D-242): i costi che il cassetto fiscale non vede (assicurazioni, commissioni POS, fatture estere, carte di credito, fitto,
 -- imposte e tasse, rimborsi km...). Una riga = un costo con importo, data di inizio e FREQUENZA (una volta, mensile, trimestrale, semestrale,
 -- annuale): il costo di un periodo e' la somma degli importi che cadono dentro (src/costi_extra.js). `fornitore` e' il nome COME SCRITTO: lo
@@ -1455,7 +1469,7 @@ BEGIN
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('fattura_versamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('fornitore_reso', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
-    ('reparto_budget', ''), ('reparto_accesso', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
+    ('reparto_budget', ''), ('reparto_accesso', ''), ('permesso_scarico', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
     ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('budget_spesa', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', ''), ('ricevimento', ''), ('haccp_documento', '')
   ) AS v(tabella, esclusi) LOOP

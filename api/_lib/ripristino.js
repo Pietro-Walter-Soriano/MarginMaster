@@ -23,7 +23,7 @@ const DB = require("./db.js");
 const TABELLE = new Set(["prezzi_base", "unita_riferimento", "zona_manuale", "zona_voce", "nome_voce", "voce_emoji", "voce_creata", "voce_eliminata", "prodotto_cestinato", "classe_manuale", "unita_manuale",
   "peso_manuale", "scarto_prodotto", "sottoprodotto", "fattura_esclusa", "riga_esclusa", "benchmark_scelto", "foodcost_benchmark", "distinta", "fattura_pagamento", "fattura_versamento",
   "permesso_livello", "permesso_utente", "accesso_locale", "utente", "fornitore_scheda", "fornitore_contatto",
-  "fornitore_obiettivo", "fornitore_reso", "reparto", "reparto_regola", "reparto_articolo", "reparto_budget", "reparto_accesso", "preparazione",
+  "fornitore_obiettivo", "fornitore_reso", "reparto", "reparto_regola", "reparto_articolo", "reparto_budget", "reparto_accesso", "permesso_scarico", "preparazione",
   "preparazione_ingrediente", "abbattimento_riga", "preventivo_fornitore", "preventivo_richiesta", "preventivo_invio",
   "lista_riga", "ordine", "ordine_riga", "consegna", "consegna_riga", "zmenu_scelta", "foodcost_gruppo", "costo_extra", "budget_spesa", "ordine_servizio", "servizio_spesa", "ordini_impostazione", "nota_articolo", "nota_articolo_commento", "ricevimento", "haccp_documento"]);
 const IDENT = /^[a-z_][a-z0-9_]*$/;

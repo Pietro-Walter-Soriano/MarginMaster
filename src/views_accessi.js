@@ -186,7 +186,8 @@ function tabellaUtenti(d, io) {
       + "<div class='sm' title='Ultima modifica dell’account'><span class='acc-et'>modificato</span> "
       + (u.aggiornato_da ? esc(u.aggiornato_da) + (u.aggiornato ? " · " + esc(dtIT(String(u.aggiornato))) : "") : "—") + "</div>";
     h += "<tr" + (u.attivo ? "" : " style='opacity:.6'") + ">"
-      + "<td data-lab=''>" + esc(u.nome) + (io_ ? " <span class='mod'>sei tu</span>" : "") + "</td>"
+      + "<td data-lab=''>" + esc(u.nome) + (io_ ? " <span class='mod'>sei tu</span>" : "")
+        + (u.scarico && u.scarico.valido ? " <span class='pill g' title='Permesso scarico attivo: " + (u.scarico.scade ? "fino al " + esc(dtIT(String(u.scarico.scade))) : "non scade") + "'>🔓 scarico</span>" : "") + "</td>"
       + "<td data-lab='Utente'><span class='mono'>" + esc(u.username) + "</span></td>"
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
@@ -245,6 +246,26 @@ function cellaAccesso(u, locali, centri, dis, multi) {
   return "<div class='acc-acc'>" + blocchi.join("") + "</div>";
 }
 
+/* IL PERMESSO SCARICO (D-290, Walter 28/11): per chi e' limitato ad alcuni centri, un flag temporaneo che in Ordini gli fa vedere TUTTI i centri e tutti gli ordini.
+   Si accende qui con un clic, scegliendo quanto dura: 12 ore (predefinita), fino a fine giornata di domani, oppure mai. Si cambia la durata riaccendendolo. */
+const SCARICO_DURATE = [["12h", "12 ore"], ["domani", "fino a domani sera"], ["mai", "mai (finché non lo tolgo)"]];
+function scaricoStato(sc) {
+  if (!sc) return "<span class='fl'>spento</span>";
+  if (!sc.valido) return "<span class='pill a'>scaduto</span> <span class='fl'>il " + esc(dtIT(String(sc.scade))) + "</span>";
+  return "<span class='pill g'>attivo</span> <span class='fl'>" + (sc.scade ? "fino al " + esc(dtIT(String(sc.scade))) : "non scade") + "</span>";
+}
+function scaricoHtml(u, dis) {
+  const sc = u.scarico, acceso = !!(sc && sc.valido);
+  const scelta = (S.scarico && S.scarico[u.username]) || "12h";
+  return "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Per chi usa solo alcuni centri: con il permesso scarico vede in Ordini <b>tutti i centri e tutti gli ordini</b>, anche quelli di altri. "
+    + "Poi torna com'era da solo. Registrare le consegne resta del permesso «Consegne — registrare».</div>"
+    + "<div class='acc-sc-r' style='display:flex;flex-wrap:wrap;gap:10px;align-items:center'>"
+    + "<label class='acc-chip' style='cursor:pointer'><input type='checkbox' data-acc-scarico='" + esc(u.username) + "'" + (acceso ? " checked" : "") + dis + "><span>Permesso scarico</span></label>"
+    + "<label class='sm'>Dura <select data-acc-scarico-dura='" + esc(u.username) + "'" + dis + ">"
+    + SCARICO_DURATE.map(([k, t]) => "<option value='" + k + "'" + (scelta === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>"
+    + "<span data-acc-scarico-st='" + esc(u.username) + "'>" + scaricoStato(sc) + "</span></div>";
+}
+
 function finestraPersona(d, io) {
   if (!S.edit && !S.perm) return "";
   const nome = S.edit ? S.edit.username : S.perm;
@@ -258,6 +279,7 @@ function finestraPersona(d, io) {
     + "<button type='button' class='btn' id='acc-m-chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + (S.msg ? "<div class='card' role='status' style='margin:0 0 12px;border-left:3px solid " + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>" : "")
     + (S.edit ? schedaModifica(d, io) : "")
+    + (u.livello === 1 ? "" : sez("acc-scarico-box", "Permesso scarico", scaricoHtml(u, dis)))
     + (multi || centri.length ? sez("acc-centri-box", "Locali e centri di costo",
       "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Un riquadro per locale: accendi il locale in cui può entrare e, sotto, i centri di costo che usa lì. "
       + "Nessun centro acceso = in quel locale li usa tutti. Si salva al clic.</div>" + cellaAccesso(u, locali, centri, dis, multi)) : "")
@@ -960,6 +982,20 @@ function aggancia() {
       esc(u.nome) + " ora accede a: " + esc(nomi) + ".");
   });
 
+  /* il permesso scarico: la casella lo accende/spegne con la durata scelta nella tendina; cambiare la durata di uno acceso lo riaccende con la durata nuova */
+  const mandaScarico = nome => {
+    const cb = s.querySelector("[data-acc-scarico='" + nome + "']"), sel = s.querySelector("[data-acc-scarico-dura='" + nome + "']");
+    if (!cb || !sel) return;
+    (S.scarico = S.scarico || {})[nome] = sel.value;
+    posta({ azione: "scarico_utente", username: nome, attivo: cb.checked, scade: sel.value },
+      cb.checked ? "Permesso scarico attivo" : "Permesso scarico tolto");
+  };
+  s.querySelectorAll("[data-acc-scarico]").forEach(el => el.onchange = () => mandaScarico(el.dataset.accScarico));
+  s.querySelectorAll("[data-acc-scarico-dura]").forEach(el => el.onchange = () => {
+    (S.scarico = S.scarico || {})[el.dataset.accScaricoDura] = el.value;
+    const cb = s.querySelector("[data-acc-scarico='" + el.dataset.accScaricoDura + "']");
+    if (cb && cb.checked) mandaScarico(el.dataset.accScaricoDura);
+  });
   s.querySelectorAll("[data-acc-cen]").forEach(el => el.onchange = () => {
     const nome = el.dataset.accCen;
     const u = (S.dati.utenti || []).find(x => x.username === nome);

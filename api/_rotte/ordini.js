@@ -55,6 +55,15 @@ async function centriDi(db, tenant, sess) {
     return r.rows.length ? new Set(r.rows.map(x => Number(x.reparto_id))) : null;
   } catch (e) { if (!manca(e)) console.error("ordini accesso:", e && e.message); return null; }
 }
+/* IL PERMESSO SCARICO (D-290): vale finche' `scade` non e' passata (NULL = mai). Si controlla a ogni lettura contro l'ora del database: non c'e' niente
+   da spegnere, scaduto e' scaduto. Tollerante: senza la tabella (schema non ancora applicato) non c'e' nessun permesso. */
+async function scaricoValido(db, tenant, sess) {
+  if (!sess || sess.livello === 1 || sess.fonte === "env") return false;
+  try {
+    const r = await db.query("SELECT 1 FROM permesso_scarico WHERE tenant_id=$1 AND username=$2 AND (scade IS NULL OR scade > now())", [tenant, sess.utente]);
+    return r.rows.length > 0;
+  } catch (e) { if (!manca(e)) console.error("ordini scarico:", e && e.message); return false; }
+}
 
 const MAX_RIGHE = 400, MAX_CONSEGNA = 300, ARCH_PAGINA = 25, ARCH_MAX = 100;
 const CTRL = /[\u0000-\u001f\u007f]/;
@@ -240,7 +249,7 @@ module.exports = async function ordini(req, res) {
 
   if ((req.method === "GET" || req.method === "HEAD") && /[?&]archivio=1\b/.test(String(req.url || ""))) {
     let ar;
-    try { ar = await leggiArchivio(p, tenant, new URL(req.url, "http://x").searchParams, await centriDi(p, tenant, acc.sess), ordP); }
+    try { ar = await leggiArchivio(p, tenant, new URL(req.url, "http://x").searchParams, (await scaricoValido(p, tenant, acc.sess)) ? null : await centriDi(p, tenant, acc.sess), ordP); }
     catch (e) {
       if (manca(e)) { res.statusCode = 200; return res.end(JSON.stringify({ schema_ok: false, ordini: [], totale: 0, pagina: 1, pagine: 1 })); }
       if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
@@ -261,12 +270,14 @@ module.exports = async function ordini(req, res) {
       stato = { schema_ok: false, oggi: oggi(), locale: "", contatti: [], lista: [], ordini: [] };
     }
     const t1 = Date.now();
-    const centri = await centriDi(p, tenant, acc.sess), t2 = Date.now();
+    const scarico = await scaricoValido(p, tenant, acc.sess);
+    /* con il permesso scarico la persona vede tutti i centri e tutti gli ordini (Consegne); le scritture restano quelle del suo permesso e dei suoi centri */
+    const centri = scarico ? null : await centriDi(p, tenant, acc.sess), t2 = Date.now();
     res.setHeader("Server-Timing", "stato;dur=" + (t1 - t0) + ", centri;dur=" + (t2 - t1) + ", totale;dur=" + (t2 - t0));
     if (t2 - t0 > 3000) console.warn("ordini GET lento: stato " + (t1 - t0) + " ms, centri " + (t2 - t1) + " ms, ordini " + (stato.ordini || []).length + ", lista " + (stato.lista || []).length);
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify(senzaBudget(perCentri(stato, centri), acc.sess)));
+    return res.end(JSON.stringify(Object.assign(senzaBudget(perCentri(stato, centri), acc.sess), scarico ? { scarico: true } : {})));
   }
 
   if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return male(415, "serve Content-Type: application/json");

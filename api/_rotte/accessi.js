@@ -8,6 +8,7 @@
  *   POST {azione:"password", username, password}
  *   POST {azione:"permessi", livello, permessi:{id: bool}}
  *        `id` = un permesso del catalogo, oppure «cat:<categoria>» (D-167): true = la categoria si vede, false = nascosta.
+ *   POST {azione:"scarico_utente", username, attivo, scade}   il PERMESSO SCARICO (D-290): vede tutti i centri in Ordini/Consegne. scade = "12h" | "domani" | "mai"
  *   POST {azione:"permessi_utente", username, permessi:{id: bool|null}}
  *        eccezioni di una persona sopra il suo livello (D-148); null = torna a seguire il livello.
  * Ogni POST risponde con lo stato riletto dal database, non con cio' che il browser ha
@@ -108,6 +109,16 @@ async function stato(p, tenant, io, cfg) {
   } catch (e) {
     if (!(e && (e.code === "42P01" || /does not exist/i.test(String(e.message))))) console.error("accessi centri:", e && e.message);
     centri = []; for (const u of utenti) u.centri = [];
+  }
+  /* D-290: il permesso scarico di ogni persona. `scarico` = null (spento) | { scade: ISO|null, valido: bool }; la scadenza passata non lo toglie dalla tabella,
+     lo rende solo non valido: il pannello lo mostra «scaduto» e si riaccende con un clic. */
+  try {
+    const rs = await p.query("SELECT username, scade, (scade IS NULL OR scade > now()) AS valido FROM permesso_scarico WHERE tenant_id=$1", [tenant]);
+    const mS = new Map(rs.rows.map(r => [r.username, { scade: r.scade ? new Date(r.scade).toISOString() : null, valido: !!r.valido }]));
+    for (const u of utenti) u.scarico = mS.get(u.username) || null;
+  } catch (e) {
+    if (!(e && (e.code === "42P01" || /does not exist/i.test(String(e.message))))) console.error("accessi scarico:", e && e.message);
+    for (const u of utenti) u.scarico = null;
   }
   return {
     centri,
@@ -327,6 +338,31 @@ module.exports = async function accessi(req, res) {
         if (Object.keys(diff).length)
           await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "permesso_utente",
             chiave: "utente:" + username, etichetta: u.nome + " (livello " + u.livello + ")", campi: diff });
+      });
+
+    } else if (d.azione === "scarico_utente") {
+      /* D-290 (Walter, 28/11): flag temporaneo per le persone limitate ad alcuni centri. «12h» = 12 ore da adesso (predefinita: attivandolo il 24 scade
+         il 24 a fine giornata o dopo 12 ore, vale quanto si sceglie); «domani» = fino a fine del giorno dopo (ora di Roma); «mai» = finche' non lo si toglie.
+         La scadenza si decide qui, in SQL, con l'ora del database: il browser non manda mai un istante. */
+      if (typeof d.attivo !== "boolean") return male(400, "attivo: vero o falso");
+      const SCADE = { "12h": "now() + interval '12 hours'", domani: "((date_trunc('day', now() AT TIME ZONE 'Europe/Rome') + interval '2 days') AT TIME ZONE 'Europe/Rome')", mai: "NULL" };
+      if (d.attivo && !Object.prototype.hasOwnProperty.call(SCADE, d.scade)) return male(400, "scade: 12h, domani o mai");
+      await DB.transazione(p, async cli => {
+        const u = await U.uno(cli, tenant, username);
+        if (!u) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        if (u.livello === 1) throw new DB.Rifiuto(400, "il livello 1 vede già tutti i centri");
+        const prima = (await cli.query("SELECT scade FROM permesso_scarico WHERE tenant_id=$1 AND username=$2 FOR UPDATE", [tenant, username])).rows[0];
+        const txt = v => v === undefined ? "spento" : v === null ? "attivo, non scade" : "attivo fino al " + new Date(v).toLocaleString("it-IT", { timeZone: "Europe/Rome" });
+        if (!d.attivo) {
+          await cli.query("DELETE FROM permesso_scarico WHERE tenant_id=$1 AND username=$2", [tenant, username]);
+          if (prima) await AUD.scrivi(cli, tenant, io, { azione: "modifica", entita: "permesso_scarico", chiave: username, etichetta: u.nome, campi: { permesso_scarico: { da: txt(prima.scade), a: "spento" } } });
+          return;
+        }
+        const r = (await cli.query(
+          `INSERT INTO permesso_scarico (tenant_id, username, scade, chi) VALUES ($1,$2,${SCADE[d.scade]},$3)
+             ON CONFLICT (tenant_id, username) DO UPDATE SET scade = EXCLUDED.scade, chi = EXCLUDED.chi, quando = now() RETURNING scade`, [tenant, username, chi])).rows[0];
+        await AUD.scrivi(cli, tenant, io, { azione: prima ? "modifica" : "crea", entita: "permesso_scarico", chiave: username, etichetta: u.nome,
+          campi: { permesso_scarico: { da: prima ? txt(prima.scade) : "spento", a: txt(r.scade) } } });
       });
 
     } else if (d.azione === "centri_utente") {
