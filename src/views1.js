@@ -2254,7 +2254,7 @@ V.alert = function () {
   let h = kpiH + "<div class='sh'>Variazioni di prezzo per prodotto<span class='mod'>M3</span><details class='sd-i'><summary title='Cosa indica' aria-label='Cosa indica'>i</summary><div class='sd-i-t'>Prezzo alla <b>prima</b> fornitura contro la <b>pi\u00f9 recente</b>, per ogni prodotto "
     + "di ogni fornitore, con <b>tutte le tappe intermedie</b>. <b>Ogni variazione</b>, da un centesimo; severit\u00e0 alta \u226518%. "
     + "Ordinati per <b>impatto in euro</b>: un +60% su 30 \u20ac non merita una telefonata, un +9% su "
-    + "12.000 \u20ac s\u00ec.</div>";
+    + "12.000 \u20ac s\u00ec.</div></details></div>";
 
   /* Il periodo degli alert e' quello del NOTTURNO, non quello del selettore: le serie di
    * prezzo sono ricostruite a monte sull'intera finestra. Se il cliente ha scelto un
