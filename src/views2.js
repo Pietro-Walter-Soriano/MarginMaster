@@ -264,7 +264,6 @@ const DOMANDA = {
   overview: "Ricavi, costi e margine per centro di lavoro.",
   ce: "Il conto economico del periodo scelto.",
   ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
-  scontrini: "Documenti registrati in cassa, con dettaglio di vendite, tavoli e coperti.",
   fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
   fornitori: "Anagrafica, dati bancari, contratti e obiettivi di ogni fornitore, e quanto compri da lui per gruppo.",
