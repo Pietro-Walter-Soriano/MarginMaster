@@ -893,9 +893,12 @@ async function modoLocale() {
         "Accessi: un clic sulla casella salva sul server e il pannello si ridisegna dalla risposta");
       ok(pg.chiamate.some(c => c === "POST /api/accessi") && /concesso/.test(sez.textContent), "Accessi: l'esito e' scritto a schermo");
       /* D-148: la flag-list personale dal pannello */
-      ok(!pg.D.querySelector("#s-accessi [data-acc-pp='tony']") && pg.D.querySelector("#s-accessi [data-acc-pp='zoe']"),
-        "Accessi: «Permessi» personali per LV2/LV3, non per il LV1");
-      pg.D.querySelector("#s-accessi [data-acc-pp='zoe']").click();
+      sez.querySelector("[data-acc-mod='tony']").click();
+      ok(!sez.querySelector("#acc-modale #acc-pp-card") && !sez.querySelector("#acc-modale [data-acc-att]"),
+        "Accessi: la matitina del proprio LV1 non mostra Permessi personali né Disattiva");
+      sez.querySelector("#acc-m-chiudi").click();
+      ok(!sez.querySelector(".acc-ut [data-acc-pp],.acc-ut [data-acc-att]"), "Accessi: nessun pulsante Permessi o Disattiva nella tabella");
+      sez.querySelector("[data-acc-mod='zoe']").click();
       const cbZ = pg.D.querySelector("#acc-pp-card [data-acc-pu='prezzi_base']");
       ok(cbZ && !cbZ.disabled && !cbZ.checked && pg.D.querySelectorAll("#acc-pp-card [data-acc-pu]").length === P.CATALOGO.length,
         "Accessi: la scheda di Zoe ha una casella per permesso, partendo dal livello");

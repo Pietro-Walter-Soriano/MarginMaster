@@ -158,7 +158,7 @@ function tabellaUtenti(d, io) {
   /* D-152. La tabella sta nella larghezza dello schermo, senza scorrere di lato: il nome e l'utente vanno a capo
      dove serve (`.acc-ut`, in cruscotto.html), l'ultimo accesso e l'ultima modifica sono una cella sola a due
      righe, lo stato e' un pallino colorato con la parola per esteso solo per gli utenti disattivati, la
-     password e' una riga con l'occhio, e le azioni sono tre pulsanti piccoli. */
+     password e' una riga con l'occhio; nella colonna azioni restano solo Scarico e Modifica. */
   h += "<div class='card'><table class='rsp acc-ut'><thead><tr>"
     + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
     + "<th>Livello</th>" + (multi || centri.length ? "<th>" + (multi ? "Locali e centri di costo" : "Centri di costo") + "</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
@@ -170,15 +170,9 @@ function tabellaUtenti(d, io) {
       + [1, 2, 3].map(l => "<option value='" + l + "'" + (u.livello === l ? " selected" : "") + ">"
         + esc(NOMI_LIV_BREVI[l]) + "</option>").join("") + "</select>";
     const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivato</span>";
-    const nPers = Object.keys(u.personali || {}).length;
     const azioni = "<span class='acc-az'>"
       + (u.livello === 1 ? "" : scaricoBtn(u, dis))
-      + "<button class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + " title='Modifica' aria-label='Modifica'>✏️</button>"
-      + (u.livello === 1 ? "" : "<button class='btn' data-acc-pp='" + esc(u.username) + "'" + dis
-        + " title='Permessi di questa persona, sopra quelli del suo livello'>Permessi"
-        + (nPers ? " <span class='pill a'>" + nPers + "</span>" : "") + "</button>")
-      + (io_ ? "" : "<button class='btn' data-acc-att='" + esc(u.username) + "' data-v='" + (u.attivo ? "0" : "1")
-        + "'" + dis + ">" + (u.attivo ? "Disattiva" : "Riattiva") + "</button>")
+      + "<button type='button' class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + " title='Modifica' aria-label='Modifica'>✏️</button>"
       + "</span>";
     /* Chi ha toccato per ultimo questo account (D-074). `aggiornato_da` e' vuoto sugli
        account creati prima che la colonna esistesse: si dice, non si inventa. */
@@ -200,8 +194,8 @@ function tabellaUtenti(d, io) {
   return h + "</tbody></table></div>";
 }
 
-/* LA FINESTRA DI UNA PERSONA (14/11). «Modifica», «Permessi» e «Cambia centri» aprono la STESSA finestra sopra la pagina, senza portarti in fondo:
-   accesso (nome, utente, password, Telegram), locali e centri di costo, permessi. Tutto nello stesso punto. Si chiude con Annulla, X, Esc o un clic fuori. */
+/* LA FINESTRA DI UNA PERSONA. La matitina apre Modifica sopra la pagina:
+   accesso (nome, utente, password, Telegram), stato, locali e centri di costo, permessi. Si chiude con Annulla, X, Esc o un clic fuori. */
 function riassuntoAccesso(u, locali, centri, dis, multi) {
   const mio = new Set(u.centri || []), ok = new Set(u.locali || []);
   const righe = locali.map(l => {
@@ -326,11 +320,15 @@ function finestraPersona(d, io) {
   const dis = S.occupato ? " disabled" : "";
   const locali = d.locali || [], centri = d.centri || [], multi = locali.length > 1;
   const sez = (id, titolo, corpo) => "<div class='acc-fs' id='" + id + "'><div class='acc-fs-t'>" + titolo + "</div>" + corpo + "</div>";
+  const proprio = io.fonte === "db" && u.username === io.utente;
   return "<div class='sa-ov' id='acc-modale' role='dialog' aria-modal='true' aria-label='Modifica persona'><div class='sa-pan acc-pan'>"
     + "<div class='acc-pan-t'><div><b style='font-size:18px'>" + esc(u.nome) + "</b> <span class='mod'>" + esc(NOMI_LIV[u.livello]) + "</span></div>"
     + "<button type='button' class='btn' id='acc-m-chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + (S.msg ? "<div class='card' role='status' style='margin:0 0 12px;border-left:3px solid " + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>" : "")
     + (S.edit ? schedaModifica(d, io) : "")
+    + (proprio ? "" : sez("acc-stato-box", "Stato account",
+      "<button type='button' class='btn' data-acc-att='" + esc(u.username) + "' data-v='" + (u.attivo ? "0" : "1")
+      + "'" + dis + ">" + (u.attivo ? "Disattiva" : "Riattiva") + "</button>"))
     + (multi || centri.length ? sez("acc-centri-box", "Locali e centri di costo",
       "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Un riquadro per locale: accendi il locale in cui può entrare e, sotto, i centri di costo che usa lì. "
       + "Nessun centro acceso = in quel locale li usa tutti. Si salva al clic.</div>" + cellaAccesso(u, locali, centri, dis, multi)) : "")
@@ -412,7 +410,7 @@ function categoriePerLivello(d) {
   return "<details data-acc-det='cat'" + (S.aperte.cat ? " open" : "") + " class='acc-det'><summary class='sh'>Categorie visibili per livello</summary>"
     + "<div class='sd'>Togli la spunta a una categoria per nasconderla al livello: sparisce da Articoli, Alert, "
     + "Confronto e Conto economico, con le sue fatture e i suoi totali. È una maschera di lettura, come "
-    + "i totali per categoria: il livello 1 vede sempre tutto. Per una sola persona: «Permessi» nella sua riga.</div>"
+    + "i totali per categoria: il livello 1 vede sempre tutto. Per una sola persona: matitina «Modifica» → «Permessi».</div>"
     + "<div class='card'>" + tabellaCategorie(d, colonne, dis) + "</div></details>";
 }
 /* la stessa tabella dentro la scheda «Permessi» di una persona: il livello (sola lettura) e lei */
@@ -570,7 +568,7 @@ function matricePermessi(d) {
   const dis = S.occupato ? " disabled" : "";
   let h = "<details data-acc-det='mat'" + (S.aperte.mat ? " open" : "") + " class='acc-det'><summary class='sh'>Cosa vede ogni livello</summary>"
     + "<div class='sd'>Il livello 1 ha sempre tutto e non si può limitare. Le caselle dei livelli 2 e 3 "
-    + "si salvano al clic. Per una sola persona: «Permessi» nella sua riga.</div>"
+    + "si salvano al clic. Per una sola persona: matitina «Modifica» → «Permessi».</div>"
     + "<div class='card'><div class='tw'><table class='rsp'><thead><tr><th>Permesso</th>"
     + "<th style='text-align:center'>Livello 1</th>"
     + "<th style='text-align:center'>Livello 2 <span class='sm'>(" + quanti(2) + " attivi)</span></th>"
@@ -1067,7 +1065,7 @@ function aggancia() {
     dipingi();
   });
 
-  /* una finestra sola per «Modifica», «Permessi» e «Cambia centri» (14/11): accesso, locali e centri, permessi, tutto nello stesso punto */
+  /* La matitina apre la finestra con tutti i comandi della persona, tranne Scarico. */
   const apri = (nome, dove) => {
     const u = (S.dati.utenti || []).find(x => x.username === nome);
     if (!u) return;
@@ -1141,7 +1139,6 @@ function aggancia() {
   };
 
   /* D-148: la flag-list personale */
-  s.querySelectorAll("[data-acc-pp]").forEach(el => el.onclick = () => apri(el.dataset.accPp, "acc-pp-card"));
   const ppChiudi = document.getElementById("acc-pp-chiudi");
   if (ppChiudi) ppChiudi.onclick = chiudiFinestra;
   const utPerm = () => (S.dati.utenti || []).find(x => x.username === S.perm);

@@ -42,7 +42,7 @@ async function apri(locali, centri) {
       w.MEDUZA_SESSIONE = { utente: "walter", livello: 1, locale: "meduza", locali: locali.map(l => l.id), nascoste: [], permessi: { contabili: true, accessi: true } };
       const stato = { utenti: utenti(), centri };
       const risp = (j) => Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(j))), text: () => Promise.resolve("") });
-      const vista = () => ({ centri: stato.centri, io: { utente: "walter", nome: "Walter", livello: 1, fonte: "db" }, locali, utenti: stato.utenti, catalogo: [], default: {}, livelli: { 2: { salvati: {} }, 3: { salvati: {} } }, min_password: 10 });
+      const vista = () => ({ centri: stato.centri, io: { utente: "walter", nome: "Walter", livello: 1, fonte: "db" }, locali, utenti: stato.utenti, catalogo: [{ id: "promemoria", nome: "Promemoria" }], default: {}, livelli: { 2: { salvati: {} }, 3: { salvati: {} } }, min_password: 10 });
       w.fetch = (url, o) => {
         const u = String(url).split("?")[0];
         if (u === "/api/accessi") {
@@ -51,6 +51,11 @@ async function apri(locali, centri) {
             const x = stato.utenti.find(y => y.username === b.username);
             if (b.azione === "centri_utente") x.centri = b.reparti.slice();
             if (b.azione === "locali_utente") x.locali = b.locali.slice();
+            if (b.azione === "modifica" && typeof b.attivo === "boolean") x.attivo = b.attivo;
+            if (b.azione === "permessi_utente") {
+              x.personali = { ...x.personali, ...b.permessi };
+              x.effettivi = { ...x.effettivi, ...b.permessi };
+            }
             return risp(Object.assign({ ok: true }, vista()));
           }
           return risp(vista());
@@ -74,6 +79,13 @@ async function apri(locali, centri) {
   const a = riga("anna"), ra = P.txt(a.querySelector(".acc-acc"));
   ok(/Tuka — Bisceglie 🍳 Cucina/.test(ra) && /Meduza Sala/.test(ra), "nella tabella Anna e' riassunta: «Tuka: Cucina», «Meduza: Sala» (il caso di Walter) — " + ra);
   ok(!a.querySelector("[data-acc-centri]") && !!a.querySelector("[data-acc-mod]"), "…senza il pulsante «Clicca per cambiare» (c'e' gia' «Modifica»)");
+  const az = a.querySelectorAll(".acc-az button");
+  ok(az.length === 2 && az[0].hasAttribute("data-acc-scarico") && az[1].hasAttribute("data-acc-mod")
+    && !D.querySelector(".acc-ut [data-acc-pp],.acc-ut [data-acc-att]"), "in riga solo Scarico e matitina, senza Permessi e Disattiva");
+  ok(riga("walter").querySelectorAll(".acc-az button").length === 1 && !riga("walter").querySelector("[data-acc-scarico]"), "livello 1: in riga solo la matitina");
+  az[0].click();
+  ok(!!D.querySelector("[role='menu'] [data-d='12h']") && !D.getElementById("acc-modale"), "Scarico apre il menu, non la finestra Modifica");
+  az[0].click();
   ok(!/Da sapere|Chi entra nel gestionale/.test(P.txt(D.getElementById("s-accessi"))), "niente «Da sapere» ne' il sottotitolo");
   ok(!!D.getElementById("acc-n-apri") && D.getElementById("acc-n-apri").classList.contains("ok") && /\+ Utente/.test(P.txt(D.getElementById("acc-n-apri"))) && !D.getElementById("acc-n-nome"), "«+ Utente» verde, e il modulo non e' in pagina");
   D.getElementById("acc-n-apri").click(); await attendi(100);
@@ -121,12 +133,28 @@ async function apri(locali, centri) {
   ok(!!D.getElementById("acc-modale") && !!D.getElementById("acc-e-pw") && !!D.getElementById("acc-pp-card"), "«Modifica» apre la STESSA finestra, con password, centri e permessi");
   D.dispatchEvent(new P.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await attendi(100);
   ok(!D.getElementById("acc-modale"), "Esc la chiude");
-  riga("anna").querySelector("[data-acc-pp]").click(); await attendi(100);
-  ok(!!D.getElementById("acc-modale") && !!D.getElementById("acc-centri-box"), "«Permessi» apre la stessa finestra");
+  riga("anna").querySelector("[data-acc-mod]").click(); await attendi(100);
+  const permBtn = () => D.querySelector("#acc-modale #acc-pp-card [data-acc-pu='promemoria']");
+  permBtn().click(); await attendi(100);
+  ok(P.posts.at(-1)?.azione === "permessi_utente" && P.posts.at(-1)?.username === "anna"
+    && P.posts.at(-1)?.permessi.promemoria === true && permBtn().checked, "un permesso si salva dalla matitina e resta spuntato");
+  const statoBtn = () => D.querySelector("#acc-modale #acc-stato-box [data-acc-att='anna']");
+  ok(P.txt(statoBtn()) === "Disattiva", "Disattiva sta nella finestra Modifica");
+  const primaStato = P.posts.length;
+  P.w.confirm = () => false;
+  statoBtn().click();
+  ok(P.posts.length === primaStato && P.txt(statoBtn()) === "Disattiva", "annullare la conferma non disattiva");
+  P.w.confirm = () => true;
+  statoBtn().click(); await attendi(100);
+  ok(P.posts.at(-1)?.azione === "modifica" && P.posts.at(-1)?.username === "anna" && P.posts.at(-1)?.attivo === false
+    && P.txt(statoBtn()) === "Riattiva" && /disattivato/.test(P.txt(riga("anna"))), "Disattiva salva e mostra Riattiva senza chiudere la finestra");
+  statoBtn().click(); await attendi(100);
+  ok(P.posts.at(-1)?.attivo === true && P.txt(statoBtn()) === "Disattiva" && !/disattivato/.test(P.txt(riga("anna"))), "Riattiva ripristina lo stato");
   D.getElementById("acc-modale").dispatchEvent(new P.w.MouseEvent("mousedown", { bubbles: true })); await attendi(100);
   ok(!D.getElementById("acc-modale"), "un clic fuori dal pannello la chiude");
   riga("walter").querySelector("[data-acc-mod]").click(); await attendi(100);
   ok(!!D.getElementById("acc-e-pw") && !D.getElementById("acc-pp-card") && /tutti i centri/.test(P.txt(D.getElementById("acc-centri-box"))), "il livello 1: finestra con la password, senza permessi, centri «tutti»");
+  ok(!D.querySelector("#acc-modale [data-acc-att]"), "non puoi disattivare il tuo account dalla matitina");
   ok(!P.errori.length, "nessun errore JS" + (P.errori.length ? ": " + P.errori.slice(0, 2).join(" | ") : ""));
 
   /* un locale solo: niente casella del locale, restano i centri */
