@@ -186,7 +186,7 @@ function distintaDa(c) {
   const e2 = prezzo.errore || iva.errore || resa.errore;
   if (e2) return { errore: e2 };
   const resa_um = c.resa_um == null ? "PORZ" : c.resa_um;
-  if (!RESA_UM.has(resa_um)) return { errore: "ricetta per: porzioni, kg o litri" };
+  if (!RESA_UM.has(resa_um)) return { errore: "ricetta per: persone, kg o litri" };
   const rr = righeDa(c.righe);
   if (rr.errore) return { errore: rr.errore };
   return { nome, sezione: sezione || null, prezzo: prezzo.v, iva: iva.v, resa: resa.v, resa_um, righe: rr.righe };

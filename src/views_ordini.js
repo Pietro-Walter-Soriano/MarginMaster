@@ -39,6 +39,9 @@ const chiaveForn = s => M.urChiave("", s);
 const dataIT = s => (s ? M.dIT(String(s).slice(0, 10)) : "—");
 /* il numero dell'ordine (28/10): «n. 12/2026», assegnato dal server alla creazione; gli ordini senza numero (database non ancora aggiornato) non lo mostrano */
 const numOrd = o => (o && o.numero != null && o.anno != null ? "n. " + o.numero + "/" + o.anno : "");
+/* Le note di servizio accompagnano la merce internamente; il messaggio al fornitore resta sulle quantità d'acquisto. */
+const noteRighe = righe => [...new Set(righe.map(r => r.nota).filter(Boolean))]
+  .map(n => "<div class='or-nota-riga sm fl'>" + esc(n) + "</div>").join("");
 
 /* L'UNITA' SI SCEGLIE, NON SI SCRIVE (Walter, 28/10: «inserire manualmente solo la quantita'; kg, lt, pz, ct con una tendina, prendendo le
    modalita' d'acquisto dalla fattura»). La tendina offre KG, LT, PZ, CT; se il prodotto in fattura e' contato in altro (CF, NR, BT…) quella
@@ -464,7 +467,7 @@ function consegnePaginaHtml(d) {
     return "<div class='card or-q4' style='--rp:var(--rp-" + r.colore + ")'><div class='or-q4-h'><div class='or-q4-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b></div>"
       + "<div class='or-conta'>" + ["g", "y", "b", "r"].filter(k => n(k)).map(k => "<span class='or-chip " + k + "'>" + n(k) + " " + { g: "✓", y: "◐", b: "🚚", r: "⚠" }[k] + "</span>").join("") + "</div></div>"
       + (mie.length ? mie.map(x => "<div class='or-cr s-" + x.st + "'><i class='or-cb'></i><div class='or-r-d'><b>" + esc(x.r.descrizione) + "</b><div class='sm fl'>" + esc(x.o.fornitore) + " · " + itn(x.r.quantita) + " " + esc(x.r.unita || "")
-          + (x.st === "y" ? " · arrivati " + itn(x.a) : "") + "</div></div><span class='or-chip " + x.st + "'>" + (x.st === "y" ? "◐ " + itn(x.a) + " su " + itn(x.r.quantita) : ST_CONS[x.st][0]) + "</span></div>").join("")
+          + (x.st === "y" ? " · arrivati " + itn(x.a) : "") + "</div>" + noteRighe([x.r]) + "</div><span class='or-chip " + x.st + "'>" + (x.st === "y" ? "◐ " + itn(x.a) + " su " + itn(x.r.quantita) : ST_CONS[x.st][0]) + "</span></div>").join("")
         : "<div class='fl or-vuota'>Niente per questo centro</div>") + "</div>";
   }).join("") + "</div>";
 }
@@ -730,7 +733,7 @@ function rigaProdotto(o, p, bozza, puo) {
     ? "<div class='or-pq'><label>Quanti ne sono arrivati? <input type='text' inputmode='decimal' id='or-pq-" + o.id + "-" + k.replace(/,/g, "_") + "' data-or-arrq='" + o.id + "|" + escA(k) + "' value='" + escA(s.q) + "' placeholder='0' aria-label='Quantità arrivata di " + escA(p.descrizione) + "'></label>"
       + "<button type='button' class='btn pri pv-mini' data-or-a='arr-parte' data-id='" + o.id + "' data-k='" + escA(k) + "'" + (S.ui.occupato ? " disabled" : "") + ">Registra</button>"
       + "<span class='fl'>su " + itn(p.manca) + um + " ancora attesi</span></div>" : "";
-  return "<div class='or-pr s-" + st + (compl ? " done" : "") + "'><div class='or-pr-d'><b>" + esc(p.descrizione) + "</b><span class='fl'>" + itn(p.ordinata) + um + " ordinati" + sub + "</span></div>"
+  return "<div class='or-pr s-" + st + (compl ? " done" : "") + "'><div class='or-pr-d'><b>" + esc(p.descrizione) + "</b><span class='fl'>" + itn(p.ordinata) + um + " ordinati" + sub + "</span>" + noteRighe(p.righe) + "</div>"
     + "<div class='or-pr-a'>" + az + "</div>" + quanti + "</div>";
 }
 function cardConsegna(d, o, puo) {
@@ -791,7 +794,7 @@ function archivioHtml(d) {
         + (man.length ? " · <span class='wr'>" + man.length + (man.length === 1 ? " non arrivato" : " non arrivati") + "</span>" : "") + "</span> " + valoreHtml(o.righe) + "</summary>"
         + "<table class='rp-tb or-tb'><thead><tr><th>Prodotto</th><th class='num'>Ordinato</th><th class='num'>Arrivato</th><th class='num'>Manca</th><th>Per centro</th></tr></thead><tbody>"
         + ri.prodotti.map(p => { const arr = arrivatoPerRiga(o);
-          return "<tr><td><b>" + esc(p.descrizione) + "</b></td><td class='num'>" + itn(p.ordinata) + " " + esc(p.unita || "") + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td>"
+          return "<tr><td><b>" + esc(p.descrizione) + "</b>" + noteRighe(p.righe) + "</td><td class='num'>" + itn(p.ordinata) + " " + esc(p.unita || "") + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td>"
             + "<td class='num'>" + (p.manca > TOL ? "<span class='dn'>" + itn(p.manca) + "</span>" : "<span class='up'>✓</span>") + "</td><td>"
             + p.righe.map(r => { const rp = rep(r.reparto); return "<span class='or-pc'>" + dotRep(rp) + esc(rp.nome) + " " + itn(r.quantita) + (arr.get(r.id) ? " <span class='fl'>(arrivati " + itn(arr.get(r.id)) + ")</span>" : "") + "</span>"; }).join(" ") + "</td></tr>"; }).join("")
         + "</tbody></table>"
@@ -861,8 +864,12 @@ function preparazioneHtml(d) {
       + (an && an.valore > 0 ? "<div class='or-an'>Vale circa <b>" + M.eur(an.valore, 2) + "</b>" + (an.senza_prezzo ? "<span class='fl'>" + an.senza_prezzo + (an.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + "</span>" : "") + "</div>" : "") + "</div>"
       + (sfora ? "<div class='or-ban r' role='alert'>⚠ <span>Supera il budget: " + esc(sforoTxt) + "</span></div>" : "")
       + (senzaC ? "<div class='or-ban y'>Mancano WhatsApp ed e-mail di questo fornitore: aggiungili per poter inviare.</div>" : "")
-      + "<div class='or-fo-r'>" + tot.map(t => "<div class='or-fo-p'><span class='or-fo-d'>" + esc(t.descrizione) + "</span><span class='or-fo-q'>" + itn(t.quantita) + " " + esc(t.unita || "") + "</span><span class='or-cd'>"
-        + x.righe.filter(l => l.descrizione === t.descrizione && (l.unita || "") === (t.unita || "")).map(l => dotRep(rep(l.reparto))).join("") + "</span></div>").join("") + "</div>"
+       + "<div class='or-fo-r'>" + tot.map(t => {
+         const uguali = (a, b) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
+         const righe = x.righe.filter(l => uguali(l.descrizione, t.descrizione) && uguali(l.unita, t.unita));
+         return "<div class='or-fo-p'><div class='or-fo-d'>" + esc(t.descrizione) + noteRighe(righe) + "</div><span class='or-fo-q'>" + itn(t.quantita) + " " + esc(t.unita || "") + "</span><span class='or-cd'>"
+           + righe.map(l => dotRep(rep(l.reparto))).join("") + "</span></div>";
+       }).join("") + "</div>"
       + "<details class='or-fo-m' data-or-k='msg:" + escA(kf) + "'" + (aperto ? " open" : "") + "><summary>Messaggio al fornitore <span class='fl'>· tocca per leggerlo</span></summary>"
       + "<textarea readonly rows='" + Math.min(10, testo.split("\n").length + 1) + "' aria-label='Messaggio a " + escA(x.f) + "'>" + esc(testo) + "</textarea><div class='sm fl'>Si scrive da sé dai prodotti; dopo «Invia» resta modificabile nell’ordine.</div></details>"
       + "<div class='or-fo-a'>"
@@ -906,7 +913,7 @@ function ordineHtml(d, o, dettagli) {
         ? p.righe.map(r => "<span class='or-oq'><input type='text' inputmode='decimal' class='or-qi' data-or-oq='" + r.id + "' value='" + escA(itn(r.quantita)) + "' aria-label='Quantità di " + escA(p.descrizione) + (p.righe.length > 1 ? " per " + escA(rep(r.reparto).nome) : "") + "'>"
           + "<button type='button' class='or-x' data-or-a='ordine-riga-togli' data-id='" + r.id + "' title='Togli dall’ordine' aria-label='Togli " + escA(p.descrizione) + " dall’ordine'>✕</button></span>").join(" ") + " " + esc(p.unita || "") + (p.righe.length > 1 ? " <span class='fl'>= " + itn(p.ordinata) + " " + esc(p.unita || "") + " in tutto</span>" : "")
         : itn(p.ordinata) + " " + esc(p.unita || "");
-      return "<tr><td><b>" + esc(p.descrizione) + "</b></td><td class='num'>" + ordCell + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td><td class='num'>" + sem + "</td><td>" + per + "</td></tr>";
+      return "<tr><td><b>" + esc(p.descrizione) + "</b>" + noteRighe(p.righe) + "</td><td class='num'>" + ordCell + "</td><td class='num'>" + (p.arrivata ? itn(p.arrivata) : "—") + "</td><td class='num'>" + sem + "</td><td>" + per + "</td></tr>";
     }).join("")
     + "</tbody></table>"
     + (ri.extra.length ? "<div class='sm' style='margin:6px 0'><b>Arrivato e non ordinato:</b> " + ri.extra.map(r => esc(r.descrizione) + " " + itn(r.quantita) + " (" + esc(rep(r.reparto).nome) + ")").join("; ") + "</div>" : ""))

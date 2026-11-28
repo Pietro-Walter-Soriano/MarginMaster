@@ -282,6 +282,8 @@ async function spesaOrdini(cli, tenant, sess, c, w) {
   if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
   const id = idValido(c.id), o = await carica(cli, tenant, id, true);
   if (o.stato === "annullata") throw new DB.Rifiuto(409, "L'ordine è annullato: non si manda niente agli Ordini.");
+  if (o.spesa_ospiti != null && o.spesa_ospiti !== o.ospiti)
+    throw new DB.Rifiuto(409, "I partecipanti sono cambiati: rigenera la lista della spesa prima di mandarla agli Ordini.");
   let ids = null;
   if (c.tutte !== true) {
     if (!Array.isArray(c.righe) || !c.righe.length || c.righe.length > 400 || c.righe.some(n => !Number.isInteger(n) || n < 1)) throw new DB.Rifiuto(400, "righe non valide");
@@ -314,17 +316,23 @@ async function spesaOrdini(cli, tenant, sess, c, w) {
     if (acc.length && !acc.some(x => Number(x.reparto_id) === rep.id)) throw new DB.Rifiuto(403, "non autorizzato: il tuo accesso è limitato ad alcuni centri e «" + CENTRO_FESTE + "» non è fra i tuoi");
   }
   const nLista = Number((await cli.query("SELECT count(*)::int AS n FROM lista_riga WHERE tenant_id=$1", [tenant])).rows[0].n);
-  const nota = ("Festa «" + o.titolo + "» " + dIT(o.data)).slice(0, 280);
+  const nPers = o.spesa_ospiti;
+  const contesto = "Festa «" + o.titolo + "» " + dIT(o.data)
+    + (nPers != null ? " (lista per " + nPers + (nPers === 1 ? " persona)" : " persone)") : "");
   let inviate = 0, perUnita = 0, nuoveRighe = 0;
   const fatte = [];
   for (const r of buone) {
     const cur = (await cli.query("SELECT id, quantita, unita, nota FROM lista_riga WHERE tenant_id=$1 AND reparto_id=$2 AND descrizione=$3 AND fornitore=$4 FOR UPDATE", [tenant, rep.id, r.descrizione, r.fornitore])).rows[0];
     const um = String(r.unita || "").trim();
+    const quota = nPers > 0 ? Number(r.quantita) / nPers : null;
+    const nota = contesto + (quota == null ? "" : " · quota inviata: "
+      + (quota > 0 && quota < 0.001 ? "<0,001" : String(SV.r3(quota)).replace(".", ",")) + (um ? " " + um : "") + "/persona");
     if (cur) {
       const umCur = String(cur.unita || "").trim();
       if (umCur && um && umCur.toLowerCase() !== um.toLowerCase()) { perUnita++; continue; }                // «kg» in lista e «pz» qui: non si sommano
       const nuovaQ = SV.r3(Number(cur.quantita) + Number(r.quantita));
-      const nt = cur.nota && cur.nota.indexOf(nota) >= 0 ? cur.nota : ((cur.nota ? cur.nota + " · " : "") + nota).slice(0, 300);
+      // Il limite dell'input manuale non si applica ai riferimenti automatici: non perdere le note delle feste già in lista.
+      const nt = cur.nota?.includes(nota) ? cur.nota : [cur.nota, nota].filter(Boolean).join(" · ");
       await cli.query("UPDATE lista_riga SET quantita=$3, unita=coalesce(nullif($4,''), unita), nota=$5, chi=$6, quando=now() WHERE tenant_id=$1 AND id=$2", [tenant, cur.id, nuovaQ, um, nt, sess.utente || "?"]);
     } else {
       if (nLista + nuoveRighe >= MAX_LISTA) throw new DB.Rifiuto(400, "la lista della spesa dei centri ha troppe righe (al massimo " + MAX_LISTA + "): crea gli ordini in Ordini e riprova");

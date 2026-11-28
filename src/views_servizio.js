@@ -35,7 +35,8 @@ const inCampo = n => (n == null || !isFinite(n) ? "" : String(Math.round(n * 100
 const oggi = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 const dIT = s => (s ? M.dIT(s) : "");
 const giornoDi = iso => { try { return new Date(iso + "T12:00:00").toLocaleDateString("it-IT", { weekday: "long" }); } catch (e) { return ""; } };
-const UM_TXT = { PORZ: "porzioni", KG: "kg", LT: "lt" };
+const UM_TXT = { PORZ: "persone", KG: "kg", LT: "lt" };
+const quotaMenu = r => (r.um || "PORZ") === "PORZ" ? inCampo(r.q) + " × quota per persona" : inCampo(r.q) + " " + UM_TXT[r.um] + " a persona";
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
@@ -204,6 +205,9 @@ function foglioHtml(o) {
   const persone = M.num(o.ospiti, 0) + (o.ospiti !== o.ospiti_contratto ? " <small>(contratto " + M.num(o.ospiti_contratto, 0) + (e.extra > 0 ? ", " + M.num(e.extra, 0) + " in più" : "") + ")</small>" : "");
   return "<div class='fg'><div class='fg-testa'><div class='fg-data'>" + esc(giornoDi(o.data)) + " " + esc(dIT(o.data)) + "</div><h1>" + esc(o.titolo) + "</h1>" + (o.cliente ? "<div class='fg-cl'>" + esc(o.cliente) + "</div>" : "") + "</div>"
     + "<div class='fg-pers'><span>Persone</span><b>" + persone + "</b></div>"
+    + "<div class='fg-riparto'><label>Menù mare <input id='fg-mare' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-mare-carta' class='fg-riparto-carta'></span></label>"
+    + "<label>Menù terra <input id='fg-terra' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-terra-carta' class='fg-riparto-carta'></span></label></div>"
+    + "<div id='fg-riparto-msg' role='status'>Indica un numero: l’altro si completa sul totale. Puoi anche lasciare entrambi vuoti e compilarli a penna.</div>"
     + "<h2>Menù</h2>"
     + (g.length ? g.map(x => "<div class='fg-sez'>" + (x.sez ? "<h3>" + esc(x.sez) + "</h3>" : "") + "<ul>" + x.righe.map(r => "<li>" + esc(r.nome) + qFoglio(r) + "</li>").join("") + "</ul></div>").join("") : "<p class='fg-vuoto'>Il menù non è stato scritto.</p>")
     + (o.nota ? "<h2>Note per la cucina</h2><div class='fg-nota'>" + esc(o.nota) + "</div>" : "")
@@ -230,18 +234,37 @@ const CSS_CLIENTE = ".fg-t{width:100%;border-collapse:collapse;margin:4px 0 6px}
   + ".fg-t td{font-size:15pt;padding:7px 8px;border:1px solid #666}.vuoto{display:inline-block;min-width:60%}"
   + ".fg-firma{display:flex;justify-content:space-between;gap:30mm;margin-top:34mm;font-size:12pt}.fg-firma>div{flex:1}.fg-linea{border-bottom:1.5px solid #000;height:14mm;margin-bottom:4px}"
   + "li{font-size:15pt}";
-const qFoglio = r => (r.distinta && (r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? " <small>(" + inCampo(r.q) + " " + UM_TXT[r.um || "PORZ"] + " a testa)</small>" : "");
+const qFoglio = r => (r.distinta && (r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? " <small>(" + esc(quotaMenu(r)) + ")</small>" : "");
 const CSS_FOGLIO = "*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000}body{font-family:Arial,Helvetica,sans-serif;font-size:16pt;line-height:1.35;padding:18mm 16mm}"
   + ".fg-testa{border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:10px}.fg-data{font-size:14pt;text-transform:capitalize}h1{font-size:28pt;margin:2px 0}.fg-cl{font-size:15pt}"
   + ".fg-pers{display:flex;align-items:baseline;gap:12px;margin:8px 0 14px}.fg-pers span{font-size:14pt;text-transform:uppercase;letter-spacing:1px}.fg-pers b{font-size:34pt}.fg-pers small,li small{font-size:12pt;font-weight:400}"
+  + ".fg-riparto{display:flex;flex-wrap:wrap;gap:8px 24px;break-inside:avoid}.fg-riparto label{display:flex;align-items:baseline;gap:8px;font-weight:600}.fg-riparto input,.fg-riparto-carta{font:inherit;width:5ch;min-width:60px;padding:2px 4px;border:0;border-bottom:1px solid #333;background:#fff;color:#000;border-radius:0}.fg-riparto-carta{display:none}#fg-riparto-msg{font-size:11pt;color:#444;margin-top:5px}.fg-riparto input:invalid{border-color:#a00}"
   + "h2{font-size:13pt;text-transform:uppercase;letter-spacing:1.5px;border-bottom:1px solid #000;padding-bottom:3px;margin:18px 0 8px}h3{font-size:13pt;text-transform:uppercase;letter-spacing:1px;margin:12px 0 2px}"
   + "ul{margin:0 0 6px;padding-left:22px}li{font-size:18pt;padding:2px 0}.fg-nota{white-space:pre-wrap;border:2px solid #000;padding:10px 12px;font-size:16pt}.fg-vuoto{font-style:italic}"
   + ".fg-pie{margin-top:26px;font-size:10pt;color:#444;border-top:1px solid #999;padding-top:6px}.barra{position:sticky;top:0;background:#e5e7eb;padding:8px 12px;display:flex;gap:8px;margin:-18mm -16mm 14px}"
   + ".barra button{font:inherit;font-size:14px;padding:8px 14px;border:1px solid #666;border-radius:6px;background:#fff;cursor:pointer}.barra .p{background:#111;color:#fff}"
-  + "@media print{.barra{display:none}body{padding:0}@page{margin:14mm}}";
+  + "@media print{.barra,#fg-riparto-msg,.fg-riparto input{display:none}.fg-riparto-carta{display:inline-block;min-height:1.5em}body{padding:0}@page{margin:14mm}}";
+
+function agganciaRipartoStampa(doc, totale) {
+  const mare = doc.getElementById("fg-mare"), terra = doc.getElementById("fg-terra"), msg = doc.getElementById("fg-riparto-msg");
+  if (!mare || !terra || !msg) return;
+  const aggiorna = (campo, altro) => {
+    const n = campo.valueAsNumber;
+    if (campo.value === "" && !campo.validity.badInput) altro.value = "";
+    else if (Number.isInteger(n) && n >= 0 && n <= totale) altro.value = String(totale - n);
+    const vuoti = [mare, terra].every(e => e.value === "" && !e.validity.badInput);
+    const ok = vuoti || [mare, terra].every(e => e.validity.valid && e.value !== "") && mare.valueAsNumber + terra.valueAsNumber === totale;
+    doc.getElementById("fg-stampa").disabled = !ok;
+    for (const e of [mare, terra]) doc.getElementById(e.id + "-carta").textContent = ok ? e.value : "";
+    msg.textContent = !ok ? "Inserisci un numero intero da 0 a " + totale + "."
+      : vuoti ? "Indica un numero o lascia entrambi vuoti per compilarli a penna." : "Ripartizione completa: " + totale + " persone.";
+  };
+  mare.addEventListener("input", () => aggiorna(mare, terra));
+  terra.addEventListener("input", () => aggiorna(terra, mare));
+}
 function stampaFoglio(o, cliente) {
   const html = "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + esc(o.titolo + " · " + dIT(o.data)) + "</title><style>" + CSS_FOGLIO + (cliente ? CSS_CLIENTE : "") + "</style></head><body>"
-    + "<div class='barra'><button class='p' onclick='window.print()'>Stampa</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")' aria-label='Chiudi' title='Chiudi'>✕</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o)) + "</body></html>";
+    + "<div class='barra'><button id='fg-stampa' class='p' onclick='window.print()'>Stampa</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")' aria-label='Chiudi' title='Chiudi'>✕</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o)) + "</body></html>";
   const vel = document.createElement("div");
   vel.id = "sv-vel-foglio";
   vel.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:#e5e7eb";
@@ -253,7 +276,8 @@ function stampaFoglio(o, cliente) {
   const chiudi = () => { window.removeEventListener("message", sentinella); if (vel.parentNode) vel.parentNode.removeChild(vel); };
   const sentinella = e => { if (e.data === "chiudi-foglio") chiudi(); };
   window.addEventListener("message", sentinella);
-  try { fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close(); } catch (e) { chiudi(); alert("Non riesco ad aprire il foglio: " + e.message); }
+  try { fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close(); if (!cliente) agganciaRipartoStampa(fr.contentDocument, o.ospiti); }
+  catch (e) { chiudi(); alert("Non riesco ad aprire il foglio: " + e.message); }
   return fr;
 }
 
@@ -264,7 +288,7 @@ function menuRaggruppato(menu) {
   const chiavi = [...gruppi.keys()].sort((a, b) => { const ia = ordine.indexOf(a), ib = ordine.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || 0; });
   return chiavi.map(k => ({ sez: k, righe: gruppi.get(k) }));
 }
-const qTxt = r => (r.distinta && (r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? " <span class='p sm'>" + inCampo(r.q) + " " + UM_TXT[r.um || "PORZ"] + " a testa</span>" : "");
+const qTxt = r => (r.distinta && (r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? " <span class='p sm'>" + esc(quotaMenu(r)) + "</span>" : "");
 function dettaglioHtml(o) {
   const e = SV.economia(o), eco = puo("economia");
   let h = "<div style='margin:0 0 10px'><button type='button' class='btn' data-sv='elenco'>← Tutte le feste</button></div>";
@@ -325,7 +349,7 @@ function spesaHtml(o) {
   if (cambiati) h += "<div class='note'>La lista è stata calcolata per <b>" + M.num(o.spesa_ospiti, 0) + "</b> persone e ora partecipano <b>" + M.num(o.ospiti, 0) + "</b>: rigenera. Quello che hai già confermato (o scritto a mano) resta, e si aggiunge solo la differenza.</div>";
   if (scrive) h += "<div class='sv-azioni' style='margin:6px 0'><button type='button' class='btn' data-sv='genera'" + (U.generando ? " disabled" : "") + ">Rigenera per " + M.num(o.ospiti, 0) + " persone</button>"
     + (da.length ? "<button type='button' class='btn' data-sv='conferma-tutto'>Conferma tutto</button>" : "") + (conf.length ? "<button type='button' class='btn' data-sv='togli-tutto'>Togli tutte le conferme</button>" : "")
-    + (daOrd.length ? "<button type='button' class='btn' data-sv='ordini-tutto' title='Manda i prodotti con un fornitore alla lista della spesa del centro «Feste private», in Ordini'>→ Manda agli Ordini (" + daOrd.length + ")</button>" : "") + "</div>";
+    + (!cambiati && daOrd.length ? "<button type='button' class='btn' data-sv='ordini-tutto' title='Manda i prodotti con un fornitore alla lista della spesa del centro «Feste private», in Ordini'>→ Manda agli Ordini (" + daOrd.length + ")</button>" : "") + "</div>";
   if (inOrd.length) h += "<div class='p sm' style='margin:0 0 6px'>" + inOrd.length + (inOrd.length === 1 ? " prodotto è già" : " prodotti sono già") + " nella lista di <b>Feste private</b> in <a href='#' data-sv='vai-ordini'>Ordini</a>: da lì si compone l'ordine al fornitore.</div>";
   h += "<div class='tw'><table class='rsp tal'><thead><tr><th></th><th>Prodotto</th><th>Quantità</th><th>Costo</th><th>Per</th></tr></thead><tbody>";
   let forn = null;
@@ -335,7 +359,7 @@ function spesaHtml(o) {
       const g = righe.filter(x => x.fornitore === forn), gd = g.filter(x => !x.confermata), go = g.filter(x => !x.in_ordini_il);
       h += "<tr class='sv-forn'><td colspan='5'><b>" + esc(forn || "Senza fornitore (ingredienti scritti a mano)") + "</b> <span class='p sm'>" + g.length + (g.length === 1 ? " riga" : " righe") + " · " + eur2(somma(g)) + "</span>"
         + (scrive && gd.length ? " <button type='button' class='btn pv-mini' data-sv='conferma-forn' data-f='" + escA(forn) + "'>Conferma questo fornitore</button>" : "")
-        + (scrive && forn && go.length ? " <button type='button' class='btn pv-mini' data-sv='ordini-forn' data-f='" + escA(forn) + "' title='Manda queste righe alla lista di «Feste private» in Ordini'>→ Ordini</button>" : "") + "</td></tr>";
+        + (scrive && !cambiati && forn && go.length ? " <button type='button' class='btn pv-mini' data-sv='ordini-forn' data-f='" + escA(forn) + "' title='Manda queste righe alla lista di «Feste private» in Ordini'>→ Ordini</button>" : "") + "</td></tr>";
     }
     const qMod = scrive && !r.in_ordini_il;
     h += "<tr class='" + (r.confermata ? "sv-ok" : "") + "'><td data-lab='Comprato'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (scrive ? "" : " disabled") + " aria-label='Comprato'></td>"
@@ -530,7 +554,7 @@ function formHtml() {
     const gia = r.distinta && dd.some(d => d.id === r.distinta);
     return "<div class='sv-riga'><input type='text' id='sv-m-" + i + "-sez' list='sv-sez-l' value='" + escA(r.sez) + "' placeholder='Sezione' maxlength='60' autocomplete='off' aria-label='Sezione'>"
       + "<span class='sv-piatto'><b>" + esc(r.nome) + "</b>" + (r.distinta ? (gia ? "" : " <span class='fl'>(distinta non più disponibile)</span>") : "") + "</span>"
-      + (r.distinta ? "<label class='sv-q'><input type='text' id='sv-m-" + i + "-q' value='" + escA(r.q) + "' inputmode='decimal' maxlength='8' aria-label='Quantità a persona'><span>" + esc(UM_TXT[r.um || "PORZ"]) + " a testa</span></label>" : "")
+      + (r.distinta ? "<label class='sv-q'><input type='text' id='sv-m-" + i + "-q' value='" + escA(r.q) + "' inputmode='decimal' maxlength='8' aria-label='Quantità a persona'><span>" + esc((r.um || "PORZ") === "PORZ" ? "× quota per persona" : UM_TXT[r.um] + " a persona") + "</span></label>" : "")
       + "<button type='button' class='btn pv-mini' data-sv='togli-riga' data-i='" + i + "' title='Togli questo piatto' aria-label='Togli questo piatto'>✕</button></div>";
   }).join("") : "<div class='fl'>Nessun piatto ancora: cercalo qui sopra.</div>") + "</div>";
   h += "<datalist id='sv-sez-l'>" + SV.SEZIONI.map(s => "<option value='" + escA(s) + "'>").join("") + "</datalist>";
