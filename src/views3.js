@@ -2371,7 +2371,7 @@ function agganciaBudget(K, x, aperta) {
 
 function schedaArticolo(x, K, fermo) {
   /* il budget si ricorda aperto solo mentre la stessa scheda si ridisegna (fermo): aprendo un altro prodotto parte sempre chiuso (Walter, 28/11) */
-  if (!fermo && window.MEDUZA_MC) window.MEDUZA_MC.bdg = false;
+  if (!fermo && window.MEDUZA_MC) { window.MEDUZA_MC.bdg = false; window.MEDUZA_MC.bn = false; }
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const RP = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? window.MEDUZA_REPARTI : null;
   const NA = window.MEDUZA_NOTE_ART && window.MEDUZA_NOTE_ART.puo() ? window.MEDUZA_NOTE_ART : null;
@@ -2472,17 +2472,24 @@ function schedaArticolo(x, K, fermo) {
       + esc(M.nfmt(baseRif, 2, 2)) + " €" + umPx + "'>" + (d > 0 ? "+" : "−") + num(Math.abs(d), 1) + "%</span>";
   };
   const quando = q => esc(dIT(q.d)) + (piuForn ? " · " + esc(q.f) : "");
-  const tessera = (pt, et, p, sotto, cls, extra) => "<div class='sa-k" + (cls || "") + "'" + (pt ? " data-sa-pt='" + pt + "'" : "") + ">"
-    + "<div class='sa-kl'><span>" + et + "</span>" + scarto(p) + "</div>"
-    + "<div class='sa-kv'>" + esc(M.nfmt(p, 2, 2)) + "<small> €" + umPx + "</small></div>"
-    + "<div class='sa-ks'>" + sotto + "</div>" + (extra || "") + "</div>";
+  const tessera = (pt, et, p, sotto, cls, flip) => {
+    const fronte = "<div class='sa-kl'><span>" + et + "</span>" + scarto(p) + "</div>"
+      + "<div class='sa-kv'>" + esc(M.nfmt(p, 2, 2)) + "<small> €" + umPx + "</small></div>"
+      + "<div class='sa-ks'>" + sotto + "</div>";
+    /* UN RIQUADRO CHE SI GIRA (Walter, 28/11): il benchmark sta dietro «Ultimo»; un clic sul riquadro lo gira, «‹ Ultimo» lo rigira. Le due facce stanno
+       nella stessa cella: il riquadro e' alto quanto la piu' alta. I segnaposto li riempie il disegno della scheda, dopo che il benchmark e' stato calcolato. */
+    if (!flip) return "<div class='sa-k" + (cls || "") + "'" + (pt ? " data-sa-pt='" + pt + "'" : "") + ">" + fronte + "</div>";
+    return "<div class='sa-k sa-flip" + (cls || "") + "'" + (pt ? " data-sa-pt='" + pt + "'" : "") + " data-flip" + (mcAperto("bn") ? " data-giro='1'" : "") + "><div class='sa-flip-in'>"
+      + "<div class='sa-f sa-f-fr' role='button' tabindex='0' data-flip-vai aria-label='Mostra il benchmark' title='Clic: il benchmark'>" + fronte + "<!--BNH--></div>"
+      + "<div class='sa-f sa-f-bk'><!--BNB--></div></div></div>";
+  };
   const nR = n => num(n) + (n === 1 ? " riga" : " righe");
   /* prezzo sempre uguale: un riquadro solo, quattro uguali sarebbero rumore */
   const piatto = px && stessoPx(px.max.p, px.min.p);
   const pxHtml = !px ? "<div class='sa-nota'>Nel periodo nessuna riga con un prezzo per unità.</div>"
     : "<div class='sa-px'>"
-      + (piatto ? tessera("ult", "Prezzo pagato", px.ult.p, "sempre lo stesso · " + nR(px.n), " sa-ult sa-k-w", "<!--BN-->")
-        : tessera("ult", "Ultimo", px.ult.p, quando(px.ult), " sa-ult", "<!--BN-->")
+      + (piatto ? tessera("ult", "Prezzo pagato", px.ult.p, "sempre lo stesso · " + nR(px.n), " sa-ult sa-k-w", true)
+        : tessera("ult", "Ultimo", px.ult.p, quando(px.ult), " sa-ult", true)
           + tessera("", "Medio", px.medio, "su " + nR(px.n))
           + tessera("min", "Minimo", px.min.p, quando(px.min))
           + tessera("max", "Massimo", px.max.p, quando(px.max)))
@@ -2556,11 +2563,10 @@ function schedaArticolo(x, K, fermo) {
   /* Il benchmark e' un riquadro piccolo e chiuso: in vista solo il valore; con un clic si apre e mostra il campo, la fonte e la scelta del prodotto.
      Resta aperto o chiuso anche quando la scheda si ridisegna (dopo un salvataggio). */
   const bnVista = baseNum > 0 ? baseVal : (autoInp ? num(autoInp.p, 2) : "—");
-  const bnHtml = "<details class='sa-mc sa-bn' data-mc='bn' data-bn-det" + (mcAperto("bn") ? " open" : "") + ">"
-    + "<summary><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
+  const bnTesta = "<i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span>"
     + "<b class='sa-bn-val'>" + esc(bnVista) + "</b><span class='sa-bn-u'>€" + (um0 ? "/" + esc(um0) : "") + "</span>"
-    + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></summary>"
-    + "<div class='sa-mc-body'><div class='sa-bn-v'>"
+    + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span>";
+  const bnCorpo = "<div class='sa-mc-body'><div class='sa-bn-v'>"
     + "<input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
     + (PUO_BASE ? " title='" + (autoInp ? "Vuoto vale l’automatico. " : "") + "Scrivi un prezzo per cambiarlo.'"
       : " title='Sola lettura per il tuo livello'")
@@ -2575,7 +2581,12 @@ function schedaArticolo(x, K, fermo) {
       + (cu.a === "KG" ? "il peso" : "il conteggio") + " vale " + esc(baseVal) + " €/" + esc(cu.a) + ".</div>" : "")
     + (auto && auto.sceltoNo ? "<div class='sa-bn-src'>⚠️ Il prodotto scelto come benchmark non è stato comprato negli ultimi 12 mesi: vale il più basso.</div>" : "")
     + (auto && auto.k ? "<div class='sa-bn-sc'>" + bsTasto(auto.k) + "<div class='bsc' data-bsc-host hidden></div></div>" : "")
-    + "</div></details>";
+    + "</div>";
+  /* senza prezzi non c'e' il riquadro «Ultimo»: il benchmark resta la pillola di prima */
+  const bnHtml = "<details class='sa-mc sa-bn' data-mc='bn' data-bn-det" + (mcAperto("bn") ? " open" : "") + "><summary>" + bnTesta + "</summary>" + bnCorpo + "</details>";
+  const bnHint = "<div class='sa-bn-hint' title='Clic sul riquadro: il benchmark'><i class='sa-sw-bn'></i>Benchmark <b>" + esc(bnVista) + "</b> €" + (um0 ? "/" + esc(um0) : "") + " <span aria-hidden='true'>↻</span></div>";
+  const bnRetro = "<div class='sa-bn-top'><button type='button' class='sa-bn-ret' data-flip-ret aria-label='Torna a Ultimo'>‹ Ultimo</button>"
+    + "<span class='sa-bn-tt'>" + bnTesta + "</span></div>" + bnCorpo;
   const d0 = serie.length ? serie[0].d : "", d1 = serie.length ? serie[serie.length - 1].d : "";
   /* ⚖️ come si conta il cibo (D-114): una voce per descrizione + fornitore + unita' della fattura */
   const pk = coppiePeso(x);
@@ -2680,7 +2691,7 @@ function schedaArticolo(x, K, fermo) {
       + (sgOn(x) ? sgPannello(aperta.sg) : ""))
     + (dentroSp ? "" : uqPannello(x, umc, pk, aperta.uq))
     + (RP ? RP.pannelloHtml() : "")
-    + pxHtml.replace("<div class='sa-px'>", scartiHtml && !piatto ? "<div class='sa-px sa-px5'>" : "<div class='sa-px'>").replace("<!--SC-->", scartiHtml).replace("<!--BN-->", bnHtml)
+    + pxHtml.replace("<div class='sa-px'>", scartiHtml && !piatto ? "<div class='sa-px sa-px5'>" : "<div class='sa-px'>").replace("<!--SC-->", scartiHtml).replace("<!--BNH-->", bnHint).replace("<!--BNB-->", bnRetro)
     /* Le micro sezioni in una riga ordinata sopra il grafico: benchmark (D-262), budget di spesa (D-263), scarto, sottoprodotti */
     + "<div class='sa-mcs'>" + (px ? "" : bnHtml) + bdgBlocco(x) + (px ? "" : scartiHtml) + sottoHtml + "</div>"
     + "<div class='sa-ch'>"
@@ -2976,6 +2987,23 @@ function schedaArticolo(x, K, fermo) {
     };
     inp.addEventListener("change", salva);
     inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
+  });
+  K.inner.querySelectorAll("[data-flip]").forEach(function (fl) {
+    const gira = su => {
+      fl.dataset.giro = su ? "1" : "";
+      (window.MEDUZA_MC = window.MEDUZA_MC || {}).bn = !!su;
+      fl.querySelector(".sa-f-fr").setAttribute("aria-hidden", su ? "true" : "false");
+      fl.querySelector(".sa-f-bk").setAttribute("aria-hidden", su ? "false" : "true");
+      /* facce nascoste fuori dal tab: non si arriva con la tastiera a un campo che non si vede */
+      fl.querySelectorAll(".sa-f-bk input,.sa-f-bk button").forEach(e => { e.tabIndex = su ? 0 : -1; });
+      const fr = fl.querySelector(".sa-f-fr"); fr.tabIndex = su ? -1 : 0;
+      if (!su) { const h = fl.querySelector("[data-bsc-host]"); if (h) h.hidden = true; }      // rigirando si richiude la scelta del prodotto
+    };
+    gira(fl.dataset.giro === "1");
+    fl.querySelector("[data-flip-vai]").addEventListener("click", () => gira(true));
+    fl.querySelector("[data-flip-vai]").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gira(true); } });
+    fl.querySelector("[data-flip-ret]").addEventListener("click", () => gira(false));
+    fl.addEventListener("keydown", e => { if (e.key === "Escape" && fl.dataset.giro === "1") { e.stopPropagation(); gira(false); } });
   });
   K.inner.querySelectorAll("details[data-mc]").forEach(function (d) {
     d.addEventListener("toggle", function () { (window.MEDUZA_MC = window.MEDUZA_MC || {})[d.dataset.mc] = d.open; });
