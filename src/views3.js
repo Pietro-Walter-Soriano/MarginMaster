@@ -2510,6 +2510,13 @@ function schedaArticolo(x, K, fermo) {
       : "<button type='button' class='sa-link' data-sa-min title='Apri la scheda di questo articolo'>"
         + esc(auto.desc) + " · " + esc(auto.f) + " · " + esc(dIT(auto.d))
         + (auto.conv ? " · " + esc(M.convTxt(auto.conv.kg, auto.conv.a)) + " per " + esc(auto.conv.da) : "") + " ↗</button>");
+  /* IL RETRO DEL RIQUADRO (Walter, 28/11: «asciuga la descrizione e riordinala»): da dove viene il valore in una riga corta, il prodotto che lo fa in un'altra
+     (una riga sola, troncata, con il testo intero al passaggio del mouse), e lo scarto fra automatico e scritto a mano solo quando c'e'. */
+  const bnMeta = !auto ? "" : auto.scelto ? "Scelto a mano" + (auto.gruppo ? " · «" + esc(auto.nome) + "»" : "")
+    : "Minimo 12 mesi" + (auto.gruppo ? " · " + nF(auto.nForn) + " · «" + esc(auto.nome) + "»" : auto.nForn > 1 ? " · " + nF(auto.nForn) : "");
+  const bnProd = !auto ? "" : minQui ? "<span class='sa-bn-pr' title='Il prezzo più basso è di questo articolo'>Questo articolo · " + esc(dIT(auto.d)) + "</span>"
+    : "<button type='button' class='sa-bn-pr sa-link' data-sa-min title='" + escA(auto.desc + " · " + auto.f + " · " + dIT(auto.d)
+      + (auto.conv ? " · " + M.convTxt(auto.conv.kg, auto.conv.a) + " per " + auto.conv.da : "") + " — apri la scheda") + "'><span>" + esc(auto.desc) + "</span><em>" + esc(auto.f) + " · " + esc(dIT(auto.d)) + "</em> ↗</button>";
   /* LO SCARTO E IL PREZZO REALE (Walter, 09/11: «nell'anagrafica del prodotto la sua % di scarto e il relativo prezzo reale d'acquisto al netto dello
      scarto»). Lo scarto lo scrive chi compone la distinta nel Food cost e qui si legge, per ogni descrizione + fornitore dell'articolo che ne ha uno:
      la % e il prezzo dell'ultima fattura portato al netto (10 €/kg con il 10% di scarto = 11,00 €/kg utilizzabili, la formula delle distinte).
@@ -2585,8 +2592,19 @@ function schedaArticolo(x, K, fermo) {
   /* senza prezzi non c'e' il riquadro «Ultimo»: il benchmark resta la pillola di prima */
   const bnHtml = "<details class='sa-mc sa-bn' data-mc='bn' data-bn-det" + (mcAperto("bn") ? " open" : "") + "><summary>" + bnTesta + "</summary>" + bnCorpo + "</details>";
   const bnHint = "<div class='sa-bn-hint' title='Clic sul riquadro: il benchmark'><i class='sa-sw-bn'></i>Benchmark <b>" + esc(bnVista) + "</b> €" + (um0 ? "/" + esc(um0) : "") + " <span aria-hidden='true'>↻</span></div>";
-  const bnRetro = "<div class='sa-bn-top'><button type='button' class='sa-bn-ret' data-flip-ret aria-label='Torna a Ultimo'>‹ Ultimo</button>"
-    + "<span class='sa-bn-tt'>" + bnTesta + "</span></div>" + bnCorpo;
+  const bnTag = baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto ? "<span class='sa-tag" + (auto.scelto ? " on" : "") + "'>" + (auto.scelto ? "scelto" : "auto") + "</span>" : "";
+  const bnRetro = "<div class='sa-bn-top'><button type='button' class='sa-bn-ret' data-flip-ret aria-label='Torna a Ultimo' title='Torna a Ultimo (o tocca un punto libero)'>‹ Ultimo</button>"
+    + "<span class='sa-bn-tt'><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span></span>" + bnTag + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></div>"
+    + "<div class='sa-bn-main'><input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
+    + (PUO_BASE ? " title='" + (autoInp ? "Vuoto vale l’automatico. " : "") + "Scrivi un prezzo per cambiarlo.'" : " title='Sola lettura per il tuo livello'")
+    + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "' placeholder='" + (autoInp ? num(autoInp.p, 2) : "—") + "' aria-label='Benchmark in euro'>"
+    + "<span class='sa-bn-u'>€" + (um0 ? "/" + esc(um0) : "") + "</span></div>"
+    + (bnMeta ? "<div class='sa-bn-meta'>" + bnMeta + (baseNum > 0 ? " · automatico <b>" + esc(M.nfmt(auto.p, 2, 2)) + " €" + umPx + "</b>" : "") + "</div>" : "")
+    + bnProd
+    + (!auto && !(baseNum > 0) ? "<div class='sa-bn-meta'>Nessun prezzo di riferimento negli ultimi 12 mesi" + (PUO_BASE ? ": scrivine uno nel campo." : ".") + "</div>" : "")
+    + (baseDa ? "<div class='sa-bn-meta'>Scritto in €/" + esc(baseDa.u) + " (" + esc(baseDa.v) + "): vale " + esc(baseVal) + " €/" + esc(cu.a) + ".</div>" : "")
+    + (auto && auto.sceltoNo ? "<div class='sa-bn-meta sa-bn-avv'>⚠️ Il prodotto scelto non è stato comprato negli ultimi 12 mesi: vale il più basso.</div>" : "")
+    + (auto && auto.k ? "<div class='sa-bn-sc'>" + bsTasto(auto.k) + "<div class='bsc' data-bsc-host hidden></div></div>" : "");
   const d0 = serie.length ? serie[0].d : "", d1 = serie.length ? serie[serie.length - 1].d : "";
   /* ⚖️ come si conta il cibo (D-114): una voce per descrizione + fornitore + unita' della fattura */
   const pk = coppiePeso(x);
@@ -3000,9 +3018,15 @@ function schedaArticolo(x, K, fermo) {
       if (!su) { const h = fl.querySelector("[data-bsc-host]"); if (h) h.hidden = true; }      // rigirando si richiude la scelta del prodotto
     };
     gira(fl.dataset.giro === "1");
-    fl.querySelector("[data-flip-vai]").addEventListener("click", () => gira(true));
+    /* un clic su un punto libero lo gira, davanti e dietro, quante volte si vuole; campi, pulsanti e link fanno il loro mestiere e non lo girano */
+    const vivo = "input,textarea,select,button,a,label,[data-bsc-host],.bsc";
+    fl.addEventListener("click", e => {
+      const t = e.target;
+      if (t.closest("[data-flip-ret]")) return gira(false);
+      if (t.closest(vivo)) return;
+      gira(fl.dataset.giro !== "1");
+    });
     fl.querySelector("[data-flip-vai]").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); gira(true); } });
-    fl.querySelector("[data-flip-ret]").addEventListener("click", () => gira(false));
     fl.addEventListener("keydown", e => { if (e.key === "Escape" && fl.dataset.giro === "1") { e.stopPropagation(); gira(false); } });
   });
   K.inner.querySelectorAll("details[data-mc]").forEach(function (d) {
