@@ -78,6 +78,7 @@ async function apri(locali, centri) {
   let P = await apri(LOCALI, CENTRI);
   const D = P.D, riga = nome => [...D.querySelectorAll("table.acc-ut tbody tr")].find(r => r.querySelector("td .mono") && r.querySelector("td .mono").textContent === nome);
   const th = [...D.querySelectorAll("table.acc-ut thead th")].map(x => x.textContent.trim());
+  ok(!!D.querySelector(".acc-ut-pannello > table.acc-ut[aria-label='Utenti'] th.acc-ut-azioni") && th.includes("Azioni"), "la tabella ha un pannello responsive e una colonna Azioni nominata");
   ok(th.includes("Locali e centri di costo") && !th.includes("Locali") && !th.includes("Centri di costo"), "una colonna sola «Locali e centri di costo» (visto: " + th.join(" | ") + ")");
 
   /* LA TABELLA: un riassunto leggibile e il pulsante per cambiare */
@@ -87,6 +88,7 @@ async function apri(locali, centri) {
   const az = a.querySelectorAll(".acc-az button");
   ok(az.length === 2 && az[0].hasAttribute("data-acc-scarico") && az[1].hasAttribute("data-acc-mod")
     && !D.querySelector(".acc-ut [data-acc-pp],.acc-ut [data-acc-att]"), "in riga solo Scarico e matitina, senza Permessi e Disattiva");
+  ok(az[1].getAttribute("aria-label") === "Modifica Anna" && az[1].closest("td").classList.contains("acc-ut-azioni"), "la matitina identifica la persona per chi usa un lettore di schermo");
   ok(riga("walter").querySelectorAll(".acc-az button").length === 1 && !riga("walter").querySelector("[data-acc-scarico]"), "livello 1: in riga solo la matitina");
   az[0].click();
   ok(!!D.querySelector("[role='menu'] [data-d='12h']") && !D.getElementById("acc-modale"), "Scarico apre il menu, non la finestra Modifica");

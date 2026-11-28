@@ -160,9 +160,9 @@ function tabellaUtenti(d, io) {
      dove serve (`.acc-ut`, in cruscotto.html), l'ultimo accesso e l'ultima modifica sono una cella sola a due
      righe, lo stato e' un pallino colorato con la parola per esteso solo per gli utenti disattivati, la
      password e' una riga con l'occhio; nella colonna azioni restano solo Scarico e Modifica. */
-  h += "<div class='card'><table class='rsp acc-ut'><thead><tr>"
+  h += "<div class='card acc-ut-pannello'><table class='rsp acc-ut' aria-label='Utenti'><thead><tr>"
     + "<th>Nome</th><th>Utente</th>" + (env ? "<th>Password</th>" : "")
-    + "<th>Livello</th>" + (multi || centri.length ? "<th>" + (multi ? "Locali e centri di costo" : "Centri di costo") + "</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th></th>"
+    + "<th>Livello</th>" + (multi || centri.length ? "<th class='acc-ut-centri'>" + (multi ? "Locali e centri di costo" : "Centri di costo") + "</th>" : "") + "<th>Stato</th><th>Accesso e modifica</th><th class='acc-ut-azioni'>Azioni</th>"
     + "</tr></thead><tbody>";
   for (const u of ut) {
     const io_ = io.fonte === "db" && u.username === io.utente;
@@ -173,7 +173,7 @@ function tabellaUtenti(d, io) {
     const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivato</span>";
     const azioni = "<span class='acc-az'>"
       + (u.livello === 1 ? "" : scaricoBtn(u, dis))
-      + "<button type='button' class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + " title='Modifica' aria-label='Modifica'>✏️</button>"
+      + "<button type='button' class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + " title='Modifica' aria-label='Modifica " + esc(u.nome) + "'>✏️</button>"
       + "</span>";
     /* Chi ha toccato per ultimo questo account (D-074). `aggiornato_da` e' vuoto sugli
        account creati prima che la colonna esistesse: si dice, non si inventa. */
@@ -187,10 +187,10 @@ function tabellaUtenti(d, io) {
       + "<td data-lab='Utente'><span class='mono'>" + esc(u.username) + "</span></td>"
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
-      + (multi || centri.length ? "<td data-lab='" + (multi ? "Locali e centri di costo" : "Centri di costo") + "'>" + riassuntoAccesso(u, locali, centri, dis, multi) + "</td>" : "")
+      + (multi || centri.length ? "<td class='acc-ut-centri' data-lab='" + (multi ? "Locali e centri di costo" : "Centri di costo") + "'>" + riassuntoAccesso(u, locali, centri, dis, multi) + "</td>" : "")
       + "<td data-lab='Stato'>" + stato + "</td>"
       + "<td data-lab='Accesso e modifica'>" + quando + "</td>"
-      + "<td data-lab=''>" + azioni + "</td></tr>";
+      + "<td class='acc-ut-azioni' data-lab=''>" + azioni + "</td></tr>";
   }
   return h + "</tbody></table></div>";
 }
