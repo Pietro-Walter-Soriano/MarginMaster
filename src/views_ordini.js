@@ -66,7 +66,7 @@ function unitaSelect(attrs, scelta, vuota, altre) {
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0, firma: "" },
-  ui: { vista: null, modo: {}, msg: null, occupato: false, aggiungendo: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
+  ui: { vista: null, modo: {}, scelta: null, msg: null, occupato: false, aggiungendo: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
     aperti: new Set(), info: new Set(), arrParte: null, cons: null, contatto: null, testo: new Map(), budget: null, meseBud: null, arr: new Map(), arch: { q: "", stato: "", dal: "", al: "", pagina: 1, dati: null, caricando: false, errore: "" } },
 };
 let _prodotti = null, _prodottiVer = "", _prodMappa = null;
@@ -390,7 +390,7 @@ function tabsHtml(d, vista) {
 /* quanti prodotti sono arrivati e da guardare: gli arrivi (anche parziali) degli ordini ancora aperti e di quelli finiti da poco */
 function consegneDaVedere(d) {
   let n = 0;
-  for (const o of d.ordini.concat(d.recenti || [])) { if (!inviato(o)) continue; for (const p of riepilogoOrdine(o).prodotti) if (p.arrivata > TOL) n++; }
+  for (const o of ordiniInviati(d)) for (const p of riepilogoOrdine(o).prodotti) if (p.arrivata > TOL) n++;
   return n;
 }
 
@@ -408,10 +408,11 @@ function valoreHtml(righe) {
     + (v.senza ? " <span class='fl' title='Prodotti mai fatturati: non hanno un prezzo e non sono nel totale'>+ " + v.senza + " senza prezzo</span>" : "");
 }
 /* La testata di un ordine, uguale ovunque: id, fornitore, DATA DI INVIO (verde se inviato), valore. */
-function testaOrdine(o, avanzamento) {
+function testaOrdine(o, avanzamento, opz) {
+  opz = opz || {};
   return "<header class='or-th'><div class='or-th-1'><b class='or-num'>" + esc(numOrd(o) || "ordine " + o.id) + "</b><span class='or-fn'>" + esc(o.fornitore) + "</span>"
     + (o.inviato_il ? "<span class='pill g'>Inviato il " + esc(dataInvio(o)) + "</span>" : "<span class='pill m'>Non inviato</span>") + "</div>"
-    + "<div class='or-th-2'>" + valoreHtml(o.righe) + (avanzamento ? "<span class='fl'>" + avanzamento + "</span>" : "") + "</div></header>";
+    + "<div class='or-th-2'>" + (opz.senzaValore ? "" : valoreHtml(o.righe)) + (avanzamento ? (opz.html ? avanzamento : "<span class='fl'>" + avanzamento + "</span>") : "") + "</div></header>";
 }
 /* IN TRANSITO (D-250): gli ordini INVIATI che aspettano ancora merce, per fornitore. Ogni prodotto non ancora arrivato ha il suo stato: in attesa (blu), arrivato in parte (giallo,
    con quanto manca), in ritardo (rosso: l'ordine e' di piu' di 3 giorni). I parziali RESTANO qui finche' non arriva il resto, con «Segnala al fornitore». Chi puo' registrare le
@@ -436,8 +437,8 @@ function daRicevereHtml(d) {
    blu non ancora arrivato, rosso in ritardo. Sono righe d'ordine inviato, per centro. */
 function righeConsegne(d) {
   const out = [];
-  for (const o of d.ordini.concat(d.recenti || [])) {
-    if (!inviato(o)) continue;
+  /* gli ordini arrivati per intero non compaiono mai in Consegne: appena arriva qualcosa l'ordine e' «parziale», e quando arriva tutto va nell'Archivio */
+  for (const o of ordiniInviati(d)) {
     const arr = arrivatoPerRiga(o), rit = inRitardo(d, o);
     for (const r of o.righe) {
       const a = arr.get(r.id) || 0, manca = Math.max(0, r.quantita - a);
@@ -602,7 +603,8 @@ function quadranteHtml(d, r) {
         + "<button type='button' class='or-pm' data-or-a='riga-piu' data-id='" + l.id + "' aria-label='Una in più'>+</button>"
         + unitaSelect("class='or-un-s' data-or-u='" + l.id + "'" + (puo ? "" : " disabled"), l.unita, "unità", unitaAcquisto(l.descrizione, l.fornitore)) + "</div>"
         + "<div class='or-r4-a'>" + (l.preparata
-          ? "<button type='button' class='or-chip g or-chipb' data-or-a='riga-ritira' data-id='" + l.id + "' title='Rimetti in lista: non andrà nell’ordine' aria-label='Rimetti in lista " + escA(l.descrizione) + "'>✓ In preparazione</button>"
+          ? "<button type='button' class='or-chip g or-chipb' data-or-a='conferma' data-f='" + escA(l.fornitore) + "' title='Conferma l’ordine a " + escA(l.fornitore) + " e invialo' aria-label='Conferma l’ordine a " + escA(l.fornitore) + "'>✓ Conferma</button>"
+          + "<button type='button' class='or-x' data-or-a='riga-ritira' data-id='" + l.id + "' title='Rimetti in lista: non andrà nell’ordine' aria-label='Rimetti in lista " + escA(l.descrizione) + "'>↺</button>"
           : "<button type='button' class='btn or-invia1' data-or-a='invia' data-id='" + l.id + "' aria-label='Invia " + escA(l.descrizione) + " alla preparazione'" + (S.ui.occupato ? " disabled" : "") + ">Invia →</button>")
         + "<button type='button' class='or-x' data-or-a='riga-togli' data-id='" + l.id + "' title='Togli dalla lista' aria-label='Togli " + escA(l.descrizione) + "'>✕</button></div></div>").join("")
       : "<div class='fl or-vuota'>Lista vuota</div>")
@@ -735,7 +737,9 @@ function cardConsegna(d, o, puo) {
   const anomalia = parzialmenteConsegnato(o)
     ? "<div class='or-anom'><span><b>⚠ Consegna incompleta.</b> <span class='fl'>" + [gialli.length ? gialli.length + (gialli.length === 1 ? " prodotto arrivato in parte" : " prodotti arrivati in parte") : "", rossi.length ? rossi.length + (rossi.length === 1 ? " non arrivato" : " non arrivati") : ""].filter(Boolean).join(" · ") + "</span></span>" + anomaliaBtn(d, o) + "</div>" : "";
   return "<article class='or-card sent' data-or-ord='" + o.id + "'>"
-    + testaOrdine(o, fatti + " su " + tot + (tot === 1 ? " prodotto arrivato" : " prodotti arrivati") + (isFinite(sc) && sc >= 1 ? " · ordine di " + Math.round(sc) + (Math.round(sc) === 1 ? " giorno fa" : " giorni fa") : ""))
+    + testaOrdine(o, "<span class='or-nums' aria-label='Stato dei prodotti'>"
+      + [["g", fatti, "arrivati", "arrivato"], ["y", gialli.length, "in parte", "in parte"], ["r", rossi.length, "non arrivati", "non arrivato"]].filter(x => x[1]).map(x => "<span class='or-chip " + x[0] + "'><b>" + x[1] + "</b> " + (x[1] === 1 ? x[3] : x[2]) + "</span>").join("")
+      + "</span>" + (isFinite(sc) && sc >= 1 ? "<span class='fl'>ordine di " + Math.round(sc) + (Math.round(sc) === 1 ? " giorno fa" : " giorni fa") + "</span>" : ""), { senzaValore: true, html: true })
     + "<div class='or-prog' aria-hidden='true'><i style='width:" + (tot ? Math.round(fatti / tot * 100) : 0) + "%'></i></div>"
     + "<div class='or-prs'>" + ri.prodotti.map(p => rigaProdotto(o, p, bozza, puo)).join("") + "</div>"
     + extra + anomalia + az + ordineHtml(d, o, true) + "</article>";
@@ -817,7 +821,6 @@ function caricaArchivio() {
 /* LA PREPARAZIONE DEGLI ORDINI (D-250): sotto i quadranti, un riquadro per fornitore con i prodotti «inviati» dai centri. Il messaggio c'e' ma e' CHIUSO (si apre dal ▸ e
    si modifica); la modalita' d'invio si sceglie con tre pulsanti: WhatsApp, e-mail, copia testo. Il gestionale non spedisce niente (D-108): apre l'app e lo manda la persona.
    «Invia questo ordine» crea l'ordine (con solo i prodotti inviati) e lo mette in transito; «Invia tutti gli ordini» lo fa per ogni fornitore con un invio possibile. */
-const MODI = [["wa", "WhatsApp"], ["mail", "E-mail"], ["copia", "Copia testo"]];
 const modoDi = (d, f) => { const c = d.contatti.get(chiaveForn(f)); const m = S.ui.modo[chiaveForn(f)]; return m || (c && c.wa ? "wa" : c && c.email ? "mail" : "copia"); };
 function preparazioneHtml(d) {
   const perForn = new Map();
@@ -845,6 +848,7 @@ function preparazioneHtml(d) {
     const testo = RC.messaggioOrdine({ fornitore: x.f, locale: d.locale, righe: tot });
     const senzaC = !(c && (c.wa || c.email));
     const stato = sfora ? " fo-r" : senzaC ? " fo-y" : "";
+    const scelta = S.ui.scelta === kf && !!(c && c.wa && c.email);
     const sforoTxt = sfora ? an.sforo.map(z => z.nome + (z.prodotto ? " · " + z.prodotto : "") + " oltre di " + (z.um === "EUR" ? M.eur(z.oltre, 2) : M.num(z.oltre, 2) + " " + String(z.um).toLowerCase())).join("; ") : "";
     return "<div class='card or-fo" + stato + "' data-or-forn='" + escA(kf) + "'><div class='or-fo-h'><div class='or-fo-t'><b class='or-fo-n'>" + esc(x.f) + "</b> <span class='fl'>" + tot.length + (tot.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
       + (an && an.valore > 0 ? "<div class='or-an'>Vale circa <b>" + M.eur(an.valore, 2) + "</b>" + (an.senza_prezzo ? "<span class='fl'>" + an.senza_prezzo + (an.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + "</span>" : "") + "</div>" : "") + "</div>"
@@ -854,22 +858,17 @@ function preparazioneHtml(d) {
         + x.righe.filter(l => l.descrizione === t.descrizione && (l.unita || "") === (t.unita || "")).map(l => dotRep(rep(l.reparto))).join("") + "</span></div>").join("") + "</div>"
       + "<details class='or-fo-m' data-or-k='msg:" + escA(kf) + "'" + (aperto ? " open" : "") + "><summary>Messaggio al fornitore <span class='fl'>· tocca per leggerlo</span></summary>"
       + "<textarea readonly rows='" + Math.min(10, testo.split("\n").length + 1) + "' aria-label='Messaggio a " + escA(x.f) + "'>" + esc(testo) + "</textarea><div class='sm fl'>Si scrive da sé dai prodotti; dopo «Invia» resta modificabile nell’ordine.</div></details>"
-      + "<div class='or-fo-a'><div class='or-fo-via'><span class='or-fo-l'>Invia con</span>" + modoSeg(x.f, modo, c) + "</div>"
-      + "<button type='button' class='btn " + (sfora ? "pri" : "ok") + " or-fo-go' data-or-a='ordine-crea' data-f='" + escA(x.f) + "' data-solo='1'" + (S.ui.occupato ? " disabled" : "")
-      + (sfora ? " title='Supera il budget: " + (livello1() ? "puoi forzarlo dopo una conferma" : "solo il livello 1 può forzarlo") + "'" : "") + ">" + (sfora ? (livello1() ? "Invia (oltre il budget)…" : "Oltre il budget") : "Invia questo ordine →") + "</button>"
+      + "<div class='or-fo-a'>"
+      + (scelta ? "<div class='or-fo-via'><span class='or-fo-l'>Come lo invii?</span>"
+        + "<button type='button' class='btn ok or-fo-go' data-or-a='ordine-crea' data-f='" + escA(x.f) + "' data-solo='1' data-m='wa'" + (S.ui.occupato ? " disabled" : "") + ">WhatsApp</button>"
+        + "<button type='button' class='btn ok or-fo-go' data-or-a='ordine-crea' data-f='" + escA(x.f) + "' data-solo='1' data-m='mail'" + (S.ui.occupato ? " disabled" : "") + ">E-mail</button>"
+        + "<button type='button' class='btn pv-mini' data-or-a='conferma-annulla'>Annulla</button></div>"
+        : "<button type='button' class='btn " + (sfora ? "pri" : "ok") + " or-fo-go' data-or-a='conferma' data-f='" + escA(x.f) + "'" + (S.ui.occupato ? " disabled" : "")
+          + (sfora ? " title='Supera il budget: " + (livello1() ? "puoi forzarlo dopo una conferma" : "solo il livello 1 può forzarlo") + "'" : (c && c.wa && c.email ? " title='Poi scegli: WhatsApp o e-mail'" : "")) + ">" + (sfora ? (livello1() ? "Conferma (oltre il budget)…" : "Oltre il budget") : "Conferma") + "</button>")
       + "<button type='button' class='btn or-fo-rm' data-or-a='riporta' data-f='" + escA(x.f) + "' title='Rimetti questi prodotti nella lista dei centri'>↺ Rimetti in lista</button></div></div>";
   }).join("");
   h += ap.map(o => ordineHtml(d, o)).join("");
   return h + "</details>";
-}
-/* la modalita' d'invio di un fornitore: tre pulsanti; senza numero WhatsApp quel pulsante e' spento e dice perche' */
-function modoSeg(f, modo, c) {
-  const kf = chiaveForn(f), senzaWa = !(c && c.wa), senzaMail = !(c && c.email);
-  const manca = k => (k === "wa" && senzaWa ? "Manca il numero WhatsApp di questo fornitore" : k === "mail" && senzaMail ? "Manca l’indirizzo e-mail di questo fornitore: si apre la posta senza destinatario" : "");
-  return "<span class='or-modo' role='group' aria-label='Come inviare'>" + MODI.map(([k, t]) => "<button type='button' class='" + (modo === k ? "on" : "") + (manca(k) ? " off" : "") + "' data-or-a='modo' data-f='" + escA(kf) + "' data-m='" + k + "' aria-pressed='" + (modo === k ? "true" : "false") + "'"
-    + (manca(k) ? " title='" + escA(manca(k)) + "'" : "") + ">" + t + "</button>").join("") + "</span>"
-    + (modo === "mail" && senzaMail ? "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>+ Aggiungi l’e-mail</button>" : "")
-    + (modo === "wa" && senzaWa ? "<button type='button' class='btn pv-mini' data-or-a='contatto-apri' data-f='" + escA(f) + "'>+ Aggiungi il numero</button>" : "");
 }
 function ordineHtml(d, o, dettagli) {
   const c = d.contatti.get(chiaveForn(o.fornitore)), st = STATI[o.stato] || [o.stato, "m"];
@@ -1145,6 +1144,14 @@ function azione(a, b) {
   }
   if (a === "numeri") { U.aperti.add("contatti"); dipingi(); const bx = document.querySelector("[data-or-k='contatti']"); if (bx) { bx.open = true; bx.scrollIntoView({ block: "start", behavior: "smooth" }); } return; }
   if (a === "modo") { U.modo[b.dataset.f] = b.dataset.m; return dipingi(); }
+  /* «Conferma» (Walter, 28/11): con il solo WhatsApp (o la sola e-mail) salvato parte subito l'invio; con tutti e due chiede quale. Senza contatti si copia il testo. */
+  if (a === "conferma-annulla") { U.scelta = null; return dipingi(); }
+  if (a === "conferma") {
+    const f = b.dataset.f, c = d.contatti.get(chiaveForn(f));
+    if (c && c.wa && c.email) { U.scelta = chiaveForn(f); U.aperti.add("prep"); return dipingi(); }
+    U.scelta = null;
+    return azione("ordine-crea", { dataset: { f, solo: "1" } });
+  }
   if (a === "invia-tutti-ordini") return inviaTutti();
   if (a === "vista") {
     U.vista = VISTE.indexOf(b.dataset.v) >= 0 ? b.dataset.v : "da-fare"; U.msg = null;
@@ -1196,7 +1203,7 @@ function azione(a, b) {
         const nuovo = (j.ordini || []).filter(o => chiaveForn(o.fornitore) === chiaveForn(f) && o.numero != null).sort((x, y) => y.id - x.id)[0];
         if (!nuovo) return;
         const t2 = RC.messaggioOrdine({ fornitore: nuovo.fornitore, locale: d.locale, numero: numOrd(nuovo), data: dataIT(nuovo.creato), righe: RC.sommaPerProdotto(nuovo.righe) });
-        const modo = b.dataset.solo === "1" ? modoDi(d, f) : null;
+        const modo = b.dataset.solo === "1" ? (b.dataset.m || modoDi(d, f)) : null;
         return posta({ azione: "ordine-testo", id: nuovo.id, testo: t2 }).then(() => {
           if (!modo) return ok("Ordine " + numOrd(nuovo) + " a " + f + " pronto: controlla il messaggio e aprilo in WhatsApp.");
           /* dalla preparazione l'ordine nasce GIA' inviato: si apre l'app e si va in transito (si toglie la spunta da «In transito» se non e' partito) */

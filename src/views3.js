@@ -1362,7 +1362,7 @@ function centraVoce(d, sm) {
 /* I filtri di Articoli sopravvivono al ridisegno (07/10, richiesta del cliente): cambiare il
    periodo rifa' la vista da capo, e prima ricerca, categoria, fornitore e A→Z tornavano vuoti.
    Vivono qui, fuori dalla vista, finche' la pagina non si ricarica (come AL_FILTRI e CFR_SEL). */
-const MERC_STATO = { q: "", cat: "", forn: "", az: false };
+const MERC_STATO = { q: "", cat: "", forn: "", az: false, col: null };   // col: { k, dir } = ordine scelto dal nome di una colonna
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.referenze = () => { MERC_STATO.q = ""; };
 function merceoAfter(mb) {
@@ -1442,7 +1442,15 @@ function merceoAfter(mb) {
     function ordinaRighe() {
       tbodies.forEach(tb => {
         const ord = tb._righeDefault.slice();
-        if (MERC_STATO.az) ord.sort((a, b) => chiaveAz(nomeDi(a)).localeCompare(chiaveAz(nomeDi(b)), "it", { numeric: true }));
+        if (MERC_STATO.col) {
+          const C = MERC_STATO.col, at = "data-sort-" + C.k, txt = C.k === "forn";
+          const v = tr => { const t = tr.getAttribute(at); return txt ? String(t || "") : (t === null || t === "" ? null : Number(t)); };
+          ord.sort((a, b) => {
+            const x = v(a), y = v(b);
+            if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;      // le celle vuote stanno sempre in fondo
+            return C.dir * (txt ? chiaveAz(x).localeCompare(chiaveAz(y), "it", { numeric: true }) : x - y);
+          });
+        } else if (MERC_STATO.az) ord.sort((a, b) => chiaveAz(nomeDi(a)).localeCompare(chiaveAz(nomeDi(b)), "it", { numeric: true }));
         ord.forEach(tr => { tb.appendChild(tr); });
       });
       ordinaRami();
@@ -1457,11 +1465,24 @@ function merceoAfter(mb) {
     document.body.appendChild(menuOrd);
     function segnaOrdine() {
       menuOrd.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String((b.dataset.ord === "az") === !!MERC_STATO.az)));
-      card.querySelectorAll("[data-merc-ord]").forEach(b => { b.classList.toggle("on", !!MERC_STATO.az); });
+      card.querySelectorAll("[data-merc-ord]").forEach(b => { b.classList.toggle("on", !!MERC_STATO.az && !MERC_STATO.col); });
+      card.querySelectorAll("[data-merc-col]").forEach(b => {
+        const on = !!MERC_STATO.col && MERC_STATO.col.k === b.dataset.mercCol;
+        b.classList.toggle("on", on); b.dataset.dir = on ? (MERC_STATO.col.dir > 0 ? "su" : "giu") : "";
+      });
       const bz = card.querySelector("[data-merc-sort='nome']");
       if (bz) { coloraBtn(bz, !!MERC_STATO.az); bz.title = MERC_STATO.az ? "Torna all'ordine di default (spesa)" : "Ordine alfabetico"; }
     }
     const chiudiOrd = () => { menuOrd.hidden = true; };
+    /* il nome di una colonna ordina le righe di ogni tabella: un clic in un verso, il secondo nell'altro, il terzo torna all'ordine di prima */
+    card.addEventListener("click", function (e) {
+      const b = e.target.closest && e.target.closest("[data-merc-col]");
+      if (!b || !card.contains(b)) return;
+      e.stopPropagation();
+      const k = b.dataset.mercCol, txt = k === "forn", C = MERC_STATO.col;
+      MERC_STATO.col = !C || C.k !== k ? { k, dir: txt ? 1 : -1 } : C.dir === (txt ? 1 : -1) ? { k, dir: -C.dir } : null;
+      ordinaRighe();
+    });
     card.addEventListener("click", function (e) {
       const b = e.target.closest && e.target.closest("[data-merc-ord]");
       if (!b) return;
@@ -1476,7 +1497,7 @@ function merceoAfter(mb) {
     menuOrd.addEventListener("click", function (e) {
       const o = e.target.closest("button[data-ord]");
       if (!o) return;
-      MERC_STATO.az = o.dataset.ord === "az";
+      MERC_STATO.az = o.dataset.ord === "az"; MERC_STATO.col = null;
       chiudiOrd(); ordinaRighe();
     });
     document.addEventListener("click", function fuoriOrd(e) {
@@ -1558,7 +1579,7 @@ function merceoAfter(mb) {
     const sortNomeBtn = card.querySelector("[data-merc-sort='nome']");
     if (sortNomeBtn) {
       sortNomeBtn.addEventListener("click", function () {
-        MERC_STATO.az = !MERC_STATO.az;
+        MERC_STATO.az = !MERC_STATO.az; MERC_STATO.col = null;
         coloraBtn(sortNomeBtn, MERC_STATO.az);
         sortNomeBtn.title = MERC_STATO.az ? "Torna all'ordine di default (spesa)" : "Ordine alfabetico";
         ordinaRighe();
@@ -1616,7 +1637,7 @@ function merceoAfter(mb) {
         coloraBtn(sortNomeBtn, true);
         sortNomeBtn.title = "Torna all'ordine di default (spesa)";
         ordinaRighe();
-      }
+      } else if (MERC_STATO.col) ordinaRighe();
     };
   }
 
@@ -1721,8 +1742,8 @@ function merceoAfter(mb) {
   }
   const ORD_LIV = { macro: 0, cat: 1, sub: 2, grp: 3 };
   function calcLivelli(q) {
-    const ql = nrm(q).trim();
-    if (!ql) return [];
+    const L = leggiQ(q), ql = L.ql;
+    if (!ql || L.nc) return [];
     /* risponde se lo dice il nome mostrato o quello di sistema; vale il voto migliore dei due */
     const migliore = v => { const a = voto(v.vis || v.nome, ql), b = voto(v.nome, ql); return a < 0 ? b : b < 0 ? a : Math.min(a, b); };
     return livelliDi().map(v => ({ v, s: migliore(v) })).filter(o => o.s >= 0)
@@ -1770,10 +1791,17 @@ function merceoAfter(mb) {
       || (x.nMacro && nrm(x.nMacro).includes(ql))
       || (x.zona != null && nrm(x.zona).includes(ql));
   }
+  /* LE NOTE DI CREDITO NON SONO NELLA RICERCA NORMALE (Walter, 28/11). Un articolo fatto solo di righe negative non compare; le note di un prodotto si
+     cercano scrivendo «nota credito», «nota di credito» (o «note…») prima o dopo il nome: «nota di credito mozzarella», «mozzarella nota credito».
+     Allora restano gli articoli che hanno almeno una nota, cercati per il resto del testo. */
+  const RX_NC = /\bnot[ae]\s+(?:di\s+)?credit[oi]\b/;
+  const leggiQ = q => { const n = nrm(q), nc = RX_NC.test(n); return { nc, ql: (nc ? n.replace(RX_NC, " ") : n).replace(/\s+/g, " ").trim() }; };
+  const soloNC = x => { const rr = x.rr || []; return rr.length > 0 && rr.every(r => r.nc || r.totale < 0); };
   function calcHits(q, selVal) {
-    const ql = nrm(q);
+    const L = leggiQ(q), ql = L.ql;
     const hits = idx.filter(x => {
       if (!delForn(x)) return false;
+      if (L.nc ? !(x.ncN > 0) : soloNC(x)) return false;
       const matchQ = rispondeA(x, ql);
       let matchSel = true;
       if (selVal && selVal.startsWith("cat:")) {
@@ -1953,7 +1981,7 @@ function merceoAfter(mb) {
      aveva aperto dentro. Solo chiude: non apre rami (per saltare a un livello c'e' la tendina dei suggerimenti) e a campo vuoto non
      tocca niente (cancellando il testo l'albero resta com'e'). */
   function seguiRicerca(q) {
-    const ql = nrm(q).trim();
+    const ql = leggiQ(q).ql;
     if (!ql || !card) return;
     const testa = d => {
       const sp = d.querySelector(":scope > summary > span");
@@ -2308,6 +2336,8 @@ function agganciaBudget(K, x, aperta) {
 }
 
 function schedaArticolo(x, K, fermo) {
+  /* il budget si ricorda aperto solo mentre la stessa scheda si ridisegna (fermo): aprendo un altro prodotto parte sempre chiuso (Walter, 28/11) */
+  if (!fermo && window.MEDUZA_MC) window.MEDUZA_MC.bdg = false;
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const RP = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? window.MEDUZA_REPARTI : null;
   const NA = window.MEDUZA_NOTE_ART && window.MEDUZA_NOTE_ART.puo() ? window.MEDUZA_NOTE_ART : null;
@@ -3890,6 +3920,9 @@ function refTbl(refs, zc) {
       rowAttr: "data-sort-nome='" + esc(x.k.toUpperCase()) + "'"
         + " data-sort-forn='" + esc(forn.toUpperCase()) + "'"
         + " data-sort-spesa='" + (x.tot || 0) + "'"
+        + " data-sort-quota='" + (x.tot || 0) + "'"
+        + " data-sort-prezzo='" + (px && px.ult && px.unita !== M.UM_ND && px.unita !== "FATTURA" ? px.ult.p : "") + "'"
+        + " data-sort-bench='" + (() => { const n = parseFloat(String(val || "").replace(",", ".")); return n > 0 ? n : auto ? auto.p : ""; })() + "'"
         + (x._i != null ? " data-i='" + x._i + "'" : ""),
       c: [
         (msOn() ? "<input type='checkbox' class='ms-chk' data-sel-k='" + esc(k) + "' aria-label='Seleziona " + escA(x.k)
@@ -3911,7 +3944,10 @@ function refTbl(refs, zc) {
   return tbl([(msOn() ? "<input type='checkbox' class='ms-chk' data-sel-tutti aria-label='Seleziona tutti gli articoli di questa tabella'"
       + " title='Seleziona tutti gli articoli di questa tabella (quelli che si vedono)'> " : "")
     + "<button type='button' class='mt-ord' data-merc-ord aria-haspopup='true' title='Scegli l\u2019ordine: per spesa o alfabetico'>Articolo</button>",
-    "Fornitore", "% macro", "Prezzo <span class='fo-i fo-i-s' role='img' tabindex='0' title='Ultimo prezzo registrato' aria-label='Ultimo prezzo registrato'></span>", "Benchmark \u20ac"], rows);
+    "<button type='button' class='mt-col' data-merc-col='forn' title='Ordina per fornitore'>Fornitore</button>",
+    "<button type='button' class='mt-col' data-merc-col='quota' title='Ordina per quota di spesa sulla macro'>% macro</button>",
+    "<button type='button' class='mt-col' data-merc-col='prezzo' title='Ordina per ultimo prezzo'>Prezzo</button> <span class='fo-i fo-i-s' role='img' tabindex='0' title='Ultimo prezzo registrato' aria-label='Ultimo prezzo registrato'></span>",
+    "<button type='button' class='mt-col' data-merc-col='bench' title='Ordina per benchmark'>" + "Benchmark \u20ac" + "</button>"], rows);
 }
 
 /* Aggancia il click sulle referenze [data-ref-k] nel container: apre il pannello

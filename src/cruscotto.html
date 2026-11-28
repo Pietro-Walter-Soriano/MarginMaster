@@ -1737,6 +1737,7 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .or-cr.s-b{background:color-mix(in srgb,var(--acc) 6%,transparent)}.or-cr.s-r{background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .or-chip.b{color:#79b8ff;border-color:color-mix(in srgb,var(--acc) 55%,var(--line))}
 .or-chip.y,.or-chip.g,.or-chip.r,.or-chip.b{white-space:nowrap}
+.or-nums{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}.or-nums .or-chip{font-size:13.5px;padding:3px 11px}.or-nums .or-chip b{font-size:15px;font-weight:800}
 .or-sg{min-height:42px;padding:0 14px;font-size:14px}
 .or-sg.g.on,.or-sg.y.on,.or-sg.r.on{color:#06101d;font-weight:700}
 .or-conf{min-height:44px;color:#06101d}.or-conf:disabled{color:var(--tx3)}
@@ -2575,6 +2576,8 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
 .mt-ord{font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;background:none;border:0;padding:2px 4px;margin:-2px -4px;border-radius:6px;cursor:pointer}
 .mt-ord::after{content:" \25BE";font-size:1.05em}
 .mt-ord:hover,.mt-ord.on{color:var(--acc)}
+.mt-col{font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;background:none;border:0;padding:2px 4px;margin:-2px -4px;border-radius:6px;cursor:pointer}
+.mt-col:hover,.mt-col.on{color:var(--acc)}.mt-col[data-dir=su]::after{content:" \2191"}.mt-col[data-dir=giu]::after{content:" \2193"}
 .mt-ord:focus-visible{outline:2px solid color-mix(in srgb,var(--acc) 60%,transparent)}
 .mt-ord-menu{position:fixed;z-index:9500;min-width:230px;padding:5px;border-radius:10px;border:1px solid var(--line);
   background:linear-gradient(var(--panel2),var(--panel2)),var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.4)}
