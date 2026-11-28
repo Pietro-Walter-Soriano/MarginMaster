@@ -1471,8 +1471,7 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-in2{display:inline-flex;gap:4px;align-items:center;min-width:0}
 .fc-in2 input{width:72px;min-width:0;text-align:right}
 #fc-resa{width:60px}
-.fc-kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) repeat(2,minmax(0,1fr)) minmax(0,1.5fr);gap:14px;margin-top:14px}
-@media(max-width:1500px) and (min-width:1081px){.fc-kpi{grid-template-columns:repeat(4,minmax(0,1fr))}.fc-k-fc{grid-column:1/-1;order:-1}}
+.fc-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:14px}
 .fc-k .lab{color:var(--tx3);font-size:13px;text-transform:uppercase;letter-spacing:.6px}
 .fc-k .v{font-size:26.5px;font-weight:650;letter-spacing:-.5px;margin:6px 0 2px;font-variant-numeric:tabular-nums}
 .fc-k .s{font-size:13.5px;color:var(--tx3)}
@@ -1807,11 +1806,11 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-info{display:inline-block;margin-left:4px;cursor:help;color:var(--tx3);text-transform:none;letter-spacing:0;font-size:14px}.fc-info:hover,.fc-info:focus{color:var(--acc)}
 .fc-k-in input{width:96px;font-size:21px!important;font-weight:650;text-align:right;padding:4px 8px!important}
 .fc-k .s select{padding:2px 4px;font-size:13.5px}
-.fc-k-fc{border-left:4px solid var(--line)}
-.fc-k-fc .v{font-size:34px}
-.fc-k-fc.fc-g{border-left-color:var(--ok)}.fc-k-fc.fc-g .v{color:var(--ok)}
-.fc-k-fc.fc-m{border-left-color:var(--warn)}.fc-k-fc.fc-m .v{color:var(--warn)}
-.fc-k-fc.fc-a{border-left-color:var(--bad)}.fc-k-fc.fc-a .v{color:var(--bad)}
+/* il food cost e' un riquadro come gli altri quattro (stessa struttura e misura); cambia solo il valore: grassetto, verde o rosso */
+.fc-k-fc .v{font-weight:800}
+.fc-k-fc.fc-g .v{color:var(--ok)}
+.fc-k-fc.fc-m .v{color:var(--warn)}
+.fc-k-fc.fc-a .v{color:var(--bad)}
 /* gli ingredienti, colonne come nel foglio */
 .fc-righe{display:flex;flex-direction:column}
 .fc-riga{display:grid;grid-template-columns:minmax(190px,2.2fr) minmax(150px,1.2fr) 104px minmax(150px,1.1fr) minmax(86px,.7fr) minmax(110px,.9fr) 32px;
@@ -1967,7 +1966,8 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
   .fc-grp-r{padding:0;align-items:flex-start}
   .fc-grp-t .fc-sub{display:block;margin-left:0}
 }
-@media(max-width:1080px){.fc-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.fc-k-fc{grid-column:1/-1;order:-1}}
+@media(max-width:1080px){.fc-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.fc-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){
   .fc-vie{grid-template-columns:1fr}
   .fc-th{display:none}
@@ -2350,6 +2350,14 @@ tr.evid-riga .rb-nome{font-weight:600;color:var(--tx)}
 @keyframes evid-lampo{0%{background:color-mix(in srgb,var(--acc) 45%,transparent)}100%{background:color-mix(in srgb,var(--acc) 20%,transparent)}}
 @media(prefers-reduced-motion:reduce){tr.evid-riga>td{animation:none}}
 /* chi applica il benchmark proposto: sotto il campo, il prodotto, il fornitore, il giorno e il prezzo per unita' */
+.fo-i-s{display:inline-block;cursor:help}.fo-i-s::after{content:'i'}
+details.rb-ref{margin-top:3px;font-size:12.5px;color:var(--tx2)}
+details.rb-ref>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:5px;color:var(--tx2)}
+details.rb-ref>summary::-webkit-details-marker{display:none}
+details.rb-ref>summary::before{content:"\25B8";color:var(--acc);font-size:1.1em;transition:transform .15s}
+details.rb-ref[open]>summary::before{transform:rotate(90deg)}
+.rb-pz{white-space:nowrap;font-variant-numeric:tabular-nums}
+.rb-pz small{color:var(--tx3)}
 .rb-chi{display:block;margin-top:3px;max-width:290px;font-size:12.5px;line-height:1.35;color:var(--tx2);text-align:left;white-space:normal}
 .rb-chi b{color:var(--tx);font-variant-numeric:tabular-nums}
 button.rb-chi{cursor:pointer;text-decoration:none}

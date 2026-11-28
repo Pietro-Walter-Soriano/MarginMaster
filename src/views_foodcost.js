@@ -915,6 +915,13 @@ const benchmarkMenu = () => (S.srv.bench && S.srv.bench.fc > 0 ? r2(S.srv.bench.
 const benchmarkGruppo = k => { const b = k && S.srv.benchG ? S.srv.benchG[k] : null; return b && b.fc > 0 ? r2(b.fc) : null; };
 const benchmark = k => { const g = benchmarkGruppo(k); return g != null ? g : benchmarkMenu(); };
 const fascia = (fc, b) => (fc == null || b == null ? "" : r2(fc) > b ? "a" : "g");
+/* Il metro del colore nel riquadro del food cost della distinta (Walter, 28/11): la MEDIA del food cost del suo gruppo (la distinta stessa compresa).
+   Verde se e' pari o sotto, rosso se sopra. Se il gruppo ha una distinta sola la media non dice niente: vale il benchmark (`b`), se c'e'. */
+function rifGruppo(ed, b) {
+  const k = chiaveGruppo(ed.sezione), g = attive().filter(d => chiaveGruppo(d.sezione) === k);
+  const m = g.length > 1 ? mediaMenu(g).valore : null;
+  return m == null ? b : r2(m);
+}
 const pillFc = (fc, b) => (fc == null ? "<span class='fl'>—</span>"
   : "<span class='pill " + fascia(fc, b) + "'>" + M.pct(fc, 2) + "</span>");
 /* la distanza dal benchmark, in punti, a due decimali: «+1,23 punti», «−0,50 punti», «uguale» */
@@ -1794,7 +1801,7 @@ function dipingiCalcoli() {
   set("fc-k-costo-ini", c0 ? partenza(eur2(c0.c.unita), "Costo della ricetta") : "");
   set("fc-k-ini", c0 && c0.c.fc != null ? partenza(M.pct(c0.c.fc, 2), "Food cost") : "");
   const k = el("fc-k-fc-c");
-  const fa = fascia(c.fc, b);
+  const fa = fascia(c.fc, rifGruppo(ed, b));
   if (k) k.className = "card fc-k fc-k-fc" + (fa ? " fc-" + fa : "");
   set("fc-th-q", esc(etichettaQ()));
   c.righe.forEach((x, i) => {

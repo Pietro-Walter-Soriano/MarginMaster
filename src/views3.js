@@ -3732,8 +3732,11 @@ function chiBench(a, px) {
   const suo = (px.righe || []).indexOf(a.r) >= 0, um = a.r && a.r.unita;
   /* D-180: un bottone, non un testo: «il benchmark deve essere sempre cliccabile». Apre la scheda del prodotto che lo fa, anche se
      nel periodo scelto non e' stato comprato (la scheda si apre sui 12 mesi del benchmark). */
-  return "<button type='button' class='sa-link rb-chi' " + dtBench(a, um) + " title='Apri la scheda: il prezzo più basso pagato negli ultimi 12 mesi: "
-    + escA(nome) + " · " + escA(a.f || "") + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 2) + " €" + (um ? "/" + esc(um) : "") + "</b> ↗</button>";
+  /* Walter, 28/11: il prodotto da cui deriva il benchmark non sta in vista subito: una freccetta «riferimento benchmark» lo apre */
+  return "<details class='rb-ref'><summary>riferimento benchmark</summary>"
+    + "<button type='button' class='sa-link rb-chi' " + dtBench(a, um) + " title='Apri la scheda: il prezzo più basso pagato negli ultimi 12 mesi: "
+    + escA(nome) + " · " + escA(a.f || "") + " · " + escA(dIT(a.d)) + "'><b>" + num(a.p, 2) + " €" + (um ? "/" + esc(um) : "") + "</b> · "
+    + esc(nome) + " · " + esc(a.f || "n/d") + " · " + esc(dIT(a.d)) + " ↗</button></details>";
 }
 /* gli attributi che dicono quale prodotto apre un benchmark: nome della referenza, descrizione in fattura, fornitore, unita' */
 function dtBench(a, um) {
@@ -3815,8 +3818,9 @@ function bnBarra(refs, c, s, g, z) {
     h += "<div class='rb-bg' data-bn-cat='" + escA(c.k) + "' data-bn-sub='" + escA(s.k) + "' data-bn-grp='" + escA(g.k == null ? "" : g.k)
       + "' data-bn-zona='" + escA(z ? z.k : "") + "'>"
       + "<span class='rb-bg-t'>Benchmark</span> <b>" + num(a.p, 2) + " €" + (um ? "/" + esc(um) : "") + "</b> "
+      + "<details class='rb-ref' style='display:inline-block;vertical-align:top'><summary>riferimento benchmark</summary>"
       + "<button type='button' class='sa-link' " + dtBench(a, um) + " title='Apri la scheda di questo prodotto'>" + esc(a.desc) + " · " + esc(a.f || "n/d")
-      + " · " + esc(dIT(a.d)) + " ↗</button> "
+      + " · " + esc(dIT(a.d)) + " ↗</button></details> "
       + "<span class='sa-tag" + (a.scelto ? " on" : "") + "'>" + (a.scelto ? "scelto" : "il più basso") + "</span> " + bsTasto(k)
       + (a.sceltoNo ? "<div class='p sm'>⚠️ Il prodotto scelto non è stato comprato negli ultimi 12 mesi: vale il più basso.</div>" : "")
       + "<div class='bsc' data-bsc-host hidden></div></div>";
@@ -3848,6 +3852,12 @@ function quotaMacroCella(x) {
   if (!(REF_MTOT > 0) || !(x.tot > 0)) return "<span class='fl'>—</span>";
   const q = x.tot / REF_MTOT * 100;
   return "<span class='p sm' title='" + escA(num(q, 2) + "% degli acquisti della macro nel periodo") + "'>" + (q < 0.1 ? "<0,1" : num(q, 1)) + "%</span>";
+}
+/* La colonna «Prezzo» (Walter, 28/11): l'ultimo prezzo registrato dell'articolo, nell'unita' dei prezzi; la «i» nell'intestazione lo dice */
+function prezzoCella(px, um) {
+  if (!px || !px.ult || px.unita === M.UM_ND || px.unita === "FATTURA") return "<span class='fl'>n/d</span>";
+  return "<span class='rb-pz' title='" + escA("Ultimo prezzo registrato: " + dIT(px.ult.d) + (px.ult.f ? " · " + px.ult.f : "")) + "'><b>" + num(px.ult.p, 2)
+    + "</b> <small>€/" + esc(px.unita) + "</small></span>";
 }
 function refTbl(refs, zc) {
   const B = window._MEDUZA_BASE;
@@ -3893,6 +3903,7 @@ function refTbl(refs, zc) {
         forn ? "<span class='p' style='font-size:13.5px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",
         quotaMacroCella(x),
+        prezzoCella(px, um),
         baseInp,
       ],
     };
@@ -3901,7 +3912,7 @@ function refTbl(refs, zc) {
   return tbl([(msOn() ? "<input type='checkbox' class='ms-chk' data-sel-tutti aria-label='Seleziona tutti gli articoli di questa tabella'"
       + " title='Seleziona tutti gli articoli di questa tabella (quelli che si vedono)'> " : "")
     + "<button type='button' class='mt-ord' data-merc-ord aria-haspopup='true' title='Scegli l\u2019ordine: per spesa o alfabetico'>Articolo</button>",
-    "Fornitore", "% macro", "Benchmark \u20ac"], rows);
+    "Fornitore", "% macro", "Prezzo <span class='fo-i fo-i-s' role='img' tabindex='0' title='Ultimo prezzo registrato' aria-label='Ultimo prezzo registrato'></span>", "Benchmark \u20ac"], rows);
 }
 
 /* Aggancia il click sulle referenze [data-ref-k] nel container: apre il pannello
