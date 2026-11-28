@@ -179,7 +179,7 @@ const vuota = () => { S.q = ""; S.fascia = ""; S.servizio = ""; S.sala = ""; S.c
 /* ------------------------------------------------------------------ pagina */
 V.scontrini = function () {
   const h = "<div id='sc-root'>"
-    + "<div class='sh'>Scontrini<span class='mod'>dalla cassa</span></div>"
+    + "<div class='sh'>Documenti di cassa</div>"
     + "<div class='sd'>Gli scontrini battuti in cassa nel periodo scelto in alto. Una serata resta nella sua giornata anche dopo mezzanotte. Scegli lo scontrino dall’elenco e si apre come su carta; "
     + "i dati che non stanno sullo scontrino (chi l’ha battuto, i tempi, la quadratura) sono sotto, nei dettagli.</div>"
     /* DUE RIGHE FERME IN ALTO scorrendo (Walter, 05/11): sulla prima, tutta su una riga, la ricerca e i filtri (pranzo/cena, servizio, sala); sulla seconda i

@@ -211,7 +211,7 @@ const TABS = [
   /* Fatture (D-141): l'archivio delle fatture, coi dati propri da /api/fatture. */
   ["fatture", "Fatture", "s-fatture"],
   /* Scontrini (D-219): gli scontrini della cassa (ZMenu), letti come su carta. Permesso proprio, «cassa»: non dipende dai dati contabili. */
-  ["scontrini", "Scontrini", "s-scontrini"],
+  ["scontrini", "Registro di cassa", "s-scontrini"],
   /* Centri di costo (D-190/D-191): spesa e budget per reparto, con un solo permesso, «reparti». */
   ["reparti", "Centri di costo", "s-reparti"],
   /* Ordini e consegne (D-191): lista della spesa per centro, ordini ai fornitori su WhatsApp, merce arrivata. Stesso permesso dei centri. */
@@ -249,7 +249,7 @@ const TABS = [
  * soltanto di disegnare cio' che il server rifiuterebbe. */
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
-  ["Panoramica", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
+  ["Entrate", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
   ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "noteart", "alert", "preventivi"]],
   ["Cucina e magazzino", ["servizio", "magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
@@ -264,7 +264,7 @@ const DOMANDA = {
   overview: "Ricavi, costi e margine per centro di lavoro.",
   ce: "Il conto economico del periodo scelto.",
   ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
-  scontrini: "Cosa è stato battuto in cassa, scontrino per scontrino, come lo leggeresti su carta.",
+  scontrini: "Documenti registrati in cassa, con dettaglio di vendite, tavoli e coperti.",
   fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
   fornitori: "Anagrafica, dati bancari, contratti e obiettivi di ogni fornitore, e quanto compri da lui per gruppo.",
