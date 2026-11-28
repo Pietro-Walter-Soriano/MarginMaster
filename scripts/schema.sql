@@ -1412,6 +1412,8 @@ ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS cliente_email text;
 ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS cliente_telefono text;
 ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS cliente_indirizzo text;
 ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS acconto numeric(10,2);
+-- D-293: scheda operativa e dati riservati, filtrati dall'API; nessuna riscrittura delle feste storiche.
+ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS sala jsonb NOT NULL DEFAULT '{}'::jsonb;
 -- La quantita' di una riga della lista si corregge a mano (il costo la segue): `manuale` = scritta da una persona, rigenerare la lista non la tocca.
 -- `in_ordini_il` = la riga e' stata mandata alla lista della spesa del centro di costo «Feste private» (Ordini): da li' segue la strada degli ordini ai fornitori.
 ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS manuale boolean NOT NULL DEFAULT false;

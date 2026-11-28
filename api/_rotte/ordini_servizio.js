@@ -65,11 +65,12 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
             (SELECT COALESCE(sum(s.costo), 0) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id) AS lista_tot,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.costo IS NULL) AS n_senza_prezzo,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.in_ordini_il IS NOT NULL) AS n_in_ordini,
-            o.extra
+            o.extra, o.sala
        FROM ordine_servizio o WHERE o.tenant_id = $1 ORDER BY o.data DESC, o.id DESC LIMIT ${MAX_ORDINI}`, [tenant]);
   const ordini = r.rows.map(x => {
     const o = { id: Number(x.id), data: x.data, titolo: x.titolo, cliente: x.cliente, stato: x.stato, ospiti_contratto: Number(x.ospiti_contratto), ospiti: Number(x.ospiti),
-      menu: Array.isArray(x.menu) ? x.menu : [], nota: x.nota, modificato: x.modificato, modificato_da: x.modificato_da };
+      menu: Array.isArray(x.menu) ? x.menu : [], nota: x.nota, modificato: x.modificato, modificato_da: x.modificato_da,
+      sala: SV.datiSala(x.sala, w.economia) };
     if (w.economia) {
       o.prezzo_persona = x.prezzo_persona == null ? null : Number(x.prezzo_persona);
       /* l'anagrafica del cliente e l'acconto sono del solo livello 1, come il prezzo */
@@ -78,6 +79,7 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
     }
     if (w.spesa) {
       o.spesa_ospiti = x.spesa_ospiti == null ? null : Number(x.spesa_ospiti); o.spesa_il = x.spesa_il;
+      o.spesa_da_rigenerare = spesaObsoleta(o);
       o.n_righe = Number(x.n_righe); o.n_confermate = Number(x.n_confermate); o.n_senza_costo = Number(x.n_senza_costo); o.speso = SV.r2(Number(x.speso));
       o.lista_tot = SV.r2(Number(x.lista_tot)); o.n_senza_prezzo = Number(x.n_senza_prezzo); o.n_in_ordini = Number(x.n_in_ordini);
       o.extra = Array.isArray(x.extra) ? x.extra : []; o.extra_tot = SV.sommaExtra(o.extra);
@@ -97,21 +99,24 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
 }
 
 const etichettaDi = o => o.titolo + " · " + dIT(o.data);
+const spesaObsoleta = o => (o.spesa_il != null || o.spesa_ospiti != null) && o.spesa_ospiti !== o.ospiti;
 /* l'ordine com'e' scritto, per il registro: i soli campi che si leggono */
 const comeScritto = (o, economia) => {
   const x = { data: dIT(o.data), titolo: o.titolo, cliente: o.cliente, stato: SV.NOME_STATO[o.stato] || o.stato, contratto: o.ospiti_contratto, partecipanti: o.ospiti,
-    menu: SV.menuTesto(o.menu), note: o.nota };
+    menu: SV.menuTesto(o.menu), note: o.nota, sala: JSON.stringify(SV.datiSala(o.sala, false)) };
   if (economia) {
     x.prezzo = o.prezzo_persona == null ? null : eur(o.prezzo_persona);
     x.email = o.cliente_email || null; x.telefono = o.cliente_telefono || null; x.indirizzo = o.cliente_indirizzo || null;
     x.acconto = o.acconto == null ? null : eur(o.acconto);
+    // Non duplicare contatti, importi o metodi nella cronologia descrittiva.
+    x.sala_riservata = o.sala_riservata_modificata ? "Dati riservati aggiornati" : null;
   }
   return x;
 };
 async function carica(cli, tenant, id, blocca) {
   const r = (await cli.query(
     `SELECT id, to_char(data,'YYYY-MM-DD') AS data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, spesa_ospiti, extra,
-            cliente_email, cliente_telefono, cliente_indirizzo, acconto
+            cliente_email, cliente_telefono, cliente_indirizzo, acconto, sala, spesa_il
        FROM ordine_servizio WHERE tenant_id = $1 AND id = $2${blocca ? " FOR UPDATE" : ""}`, [tenant, id])).rows[0];
   if (!r) throw new DB.Rifiuto(404, "ordine di servizio non trovato");
   return Object.assign({}, r, { id: Number(r.id), ospiti_contratto: Number(r.ospiti_contratto), ospiti: Number(r.ospiti), spesa_ospiti: r.spesa_ospiti == null ? null : Number(r.spesa_ospiti),
@@ -121,7 +126,10 @@ const idValido = v => { const n = Number(v); if (!Number.isInteger(n) || n < 1) 
 
 async function ordine(cli, tenant, sess, c, w) {
   if (!w.modifica) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — compilare»");
-  const v = SV.valida(c, { prezzo: w.economia });
+  const prima = c.id == null ? null : await carica(cli, tenant, idValido(c.id), true);
+  // Una scheda rimasta aperta con il vecchio bundle non conosce i tipi delle portate.
+  if (c.sala === undefined && prima?.menu.some(r => r.tipo)) throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù dedicati.");
+  const v = SV.valida({ ...c, sala: c.sala === undefined ? SV.datiSala(prima?.sala, w.economia) : c.sala }, { prezzo: w.economia });
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const x = v.ordine;
   if (c.id == null) {
@@ -129,26 +137,29 @@ async function ordine(cli, tenant, sess, c, w) {
     if (n >= MAX_ORDINI) throw new DB.Rifiuto(400, "troppi ordini di servizio (al massimo " + MAX_ORDINI + "): elimina i più vecchi");
     const r = await cli.query(
       `INSERT INTO ordine_servizio (tenant_id, data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, creato_da, modificato_da,
-                                    cliente_email, cliente_telefono, cliente_indirizzo, acconto)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$11,$12,$13,$14,$15) RETURNING id`,
+                                    cliente_email, cliente_telefono, cliente_indirizzo, acconto, sala)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$11,$12,$13,$14,$15,$16::jsonb) RETURNING id`,
       [tenant, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, x.prezzo_persona, JSON.stringify(x.menu), x.nota, sess.utente || "?",
-        x.cliente_email || null, x.cliente_telefono || null, x.cliente_indirizzo || null, x.acconto == null ? null : x.acconto]);
+        x.cliente_email || null, x.cliente_telefono || null, x.cliente_indirizzo || null, x.acconto == null ? null : x.acconto, JSON.stringify(x.sala)]);
     const id = Number(r.rows[0].id), nuovo = comeScritto(x, w.economia), campi = {};
     for (const k of Object.keys(nuovo)) if (nuovo[k] != null && nuovo[k] !== "") campi[k] = { da: null, a: nuovo[k] };
     await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(x), campi });
     return id;
   }
-  const id = idValido(c.id), prima = await carica(cli, tenant, id, true);
+  const id = prima.id;
   /* il prezzo e' del livello 1: chi non lo e' non lo cambia (resta quello che c'era) */
   const prezzo = w.economia ? x.prezzo_persona : prima.prezzo_persona;
   /* l'anagrafica del cliente e l'acconto: del livello 1; chi non lo e' lascia com'erano */
   const an = w.economia ? { cliente_email: x.cliente_email || null, cliente_telefono: x.cliente_telefono || null, cliente_indirizzo: x.cliente_indirizzo || null, acconto: x.acconto == null ? null : x.acconto }
     : { cliente_email: prima.cliente_email || null, cliente_telefono: prima.cliente_telefono || null, cliente_indirizzo: prima.cliente_indirizzo || null, acconto: prima.acconto };
+  const sala = { ...x.sala, riservati: w.economia ? x.sala.riservati : SV.datiSala(prima.sala, true).riservati };
+  const cambiaSpesa = prima.ospiti !== x.ospiti || SV.firmaMenu(prima) !== SV.firmaMenu({ ...x, sala });
   await cli.query(
     `UPDATE ordine_servizio SET data=$3, titolo=$4, cliente=$5, stato=$6, ospiti_contratto=$7, ospiti=$8, prezzo_persona=$9, menu=$10::jsonb, nota=$11,
-            cliente_email=$13, cliente_telefono=$14, cliente_indirizzo=$15, acconto=$16, modificato=now(), modificato_da=$12 WHERE tenant_id=$1 AND id=$2`,
-    [tenant, id, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, prezzo, JSON.stringify(x.menu), x.nota, sess.utente || "?", an.cliente_email, an.cliente_telefono, an.cliente_indirizzo, an.acconto]);
-  const dopo = Object.assign({}, x, { prezzo_persona: prezzo }, an);
+            cliente_email=$13, cliente_telefono=$14, cliente_indirizzo=$15, acconto=$16, sala=$17::jsonb,
+            spesa_ospiti=CASE WHEN $18 THEN NULL ELSE spesa_ospiti END, modificato=now(), modificato_da=$12 WHERE tenant_id=$1 AND id=$2`,
+    [tenant, id, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, prezzo, JSON.stringify(x.menu), x.nota, sess.utente || "?", an.cliente_email, an.cliente_telefono, an.cliente_indirizzo, an.acconto, JSON.stringify(sala), cambiaSpesa]);
+  const dopo = Object.assign({}, x, { prezzo_persona: prezzo, sala, sala_riservata_modificata: JSON.stringify(sala.riservati) !== JSON.stringify(SV.datiSala(prima.sala, true).riservati) }, an);
   const campi = AUD.delta(comeScritto(prima, w.economia), comeScritto(dopo, w.economia));
   if (campi) await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(dopo), campi });
   return id;
@@ -184,8 +195,8 @@ async function spesaGenera(cli, tenant, sess, c, w) {
   const id = idValido(c.id), o = await carica(cli, tenant, id, true);
   if (o.stato === "annullata") throw new DB.Rifiuto(409, "L'ordine è annullato: la lista della spesa non si genera.");
   /* la lista e' stata calcolata per un certo numero di persone: se nel frattempo e' cambiato (un altro dispositivo) si ferma, invece di comprare per i numeri vecchi */
-  if (!Number.isInteger(c.ospiti) || c.ospiti !== o.ospiti)
-    throw new DB.Rifiuto(409, "I partecipanti sono cambiati (ora " + o.ospiti + "): ricarica la pagina e rigenera la lista.");
+  if (!Number.isInteger(c.ospiti) || c.ospiti !== o.ospiti || ((c.menu_firma != null || o.menu.some(r => r.tipo)) && c.menu_firma !== SV.firmaMenu(o)))
+    throw new DB.Rifiuto(409, "I coperti o il menù sono cambiati: ricarica la pagina e rigenera la lista.");
   const v = SV.validaSpesa(c.righe);
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const prima = (await cli.query(
@@ -282,8 +293,8 @@ async function spesaOrdini(cli, tenant, sess, c, w) {
   if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
   const id = idValido(c.id), o = await carica(cli, tenant, id, true);
   if (o.stato === "annullata") throw new DB.Rifiuto(409, "L'ordine è annullato: non si manda niente agli Ordini.");
-  if (o.spesa_ospiti != null && o.spesa_ospiti !== o.ospiti)
-    throw new DB.Rifiuto(409, "I partecipanti sono cambiati: rigenera la lista della spesa prima di mandarla agli Ordini.");
+  if (spesaObsoleta(o))
+    throw new DB.Rifiuto(409, "I coperti o il menù sono cambiati: rigenera la lista della spesa prima di mandarla agli Ordini.");
   let ids = null;
   if (c.tutte !== true) {
     if (!Array.isArray(c.righe) || !c.righe.length || c.righe.length > 400 || c.righe.some(n => !Number.isInteger(n) || n < 1)) throw new DB.Rifiuto(400, "righe non valide");

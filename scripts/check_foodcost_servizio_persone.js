@@ -13,14 +13,27 @@ const distinta = { id: 7, nome: "Ricetta di prova", sezione: "Menù prova", vers
 const o = { id: 8, titolo: "Festa prova", cliente: "Cliente prova", data: "2026-11-28", stato: "confermata", ospiti: 25, ospiti_contratto: 30, prezzo_persona: 123.45,
   menu: [{ sez: "Primi", distinta: 7, nome: distinta.nome, q: 1, um: "PORZ" }] };
 const errori = [];
-let generata, lista = [], inviate = [];
+let generata, lista = [], inviate = [], festa = { ...o };
 /* Si esegue il vero handler, sostituendo solo sessione e database. I valori salvati nella
    lista Ordini vengono poi letti dalle viste: il mock non inventa la quota a persona. */
-async function passaAgliOrdini(corpo, spesaOspiti) {
+async function passaAgliOrdini(corpo, spesaOspiti, economia = true) {
   const [config, accesso, pool, transazione, scrivi] = [A.config, A.accesso, DB.pool, DB.transazione, AUD.scrivi];
   const cli = { async query(sql, p) {
     let rows = [];
-    if (sql.includes("FROM ordine_servizio")) rows = [{ ...o, spesa_ospiti: spesaOspiti }];
+    if (sql.startsWith("SELECT count(*)::int AS n FROM ordine_servizio")) rows = [{ n: 0 }];
+    else if (sql.includes("FROM ordine_servizio")) rows = [{ ...festa, spesa_ospiti: spesaOspiti }];
+    else if (sql.startsWith("INSERT INTO ordine_servizio")) {
+      const [, data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, , cliente_email, cliente_telefono, cliente_indirizzo, acconto, sala] = p;
+      festa = { id: 9, data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu: JSON.parse(menu), nota,
+        cliente_email, cliente_telefono, cliente_indirizzo, acconto, sala: JSON.parse(sala) };
+      rows = [{ id: festa.id }];
+    }
+    else if (sql.startsWith("UPDATE ordine_servizio SET data=")) {
+      const [, , data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, , cliente_email, cliente_telefono, cliente_indirizzo, acconto, sala, cambiaSpesa] = p;
+      festa = { ...festa, data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu: JSON.parse(menu), nota,
+        cliente_email, cliente_telefono, cliente_indirizzo, acconto, sala: JSON.parse(sala), spesa_ospiti: cambiaSpesa ? null : spesaOspiti };
+      spesaOspiti = festa.spesa_ospiti;
+    }
     else if (sql.startsWith("SELECT id, descrizione, fornitore, unita, quantita, costo,")) rows = lista;
     else if (sql.includes("FROM reparto WHERE")) rows = [{ id: 3, nome: "Feste private", attivo: true, colore: 0 }];
     else if (sql.includes("count(*)::int AS n FROM lista_riga")) rows = [{ n: inviate.length }];
@@ -36,7 +49,7 @@ async function passaAgliOrdini(corpo, spesaOspiti) {
   } };
   try {
     A.config = () => ({});
-    A.accesso = async () => ({ sess: { locale: "meduza", utente: "test", livello: 1, permessi: { servizio: true, servizio_spesa: true, accessi: true } } });
+    A.accesso = async () => ({ sess: { locale: "meduza", utente: "test", livello: economia ? 1 : 2, permessi: { servizio: true, servizio_modifica: true, servizio_spesa: true, accessi: economia } } });
     DB.pool = () => cli;
     DB.transazione = async (p, fn) => fn(p);
     AUD.scrivi = async () => {};
@@ -66,11 +79,14 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
       else if (rotta === "/api/ordini_servizio") {
         if (corpo?.azione === "spesa-genera") {
           generata = corpo;
+          festa.spesa_il = o.data;
+          festa.spesa_ospiti = corpo.ospiti;
           lista = SV.validaSpesa(corpo.righe).righe.map((r, i) => ({ ...r, id: i + 1 }));
         }
-        j = { puo: { spesa: true, modifica: true, economia: true }, ordini: [{ ...o, spesa_ospiti: generata ? o.ospiti : null }],
+        j = { puo: { spesa: true, modifica: true, economia: true }, ordini: [festa],
           spesa: { id: o.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
+        if (corpo?.azione === "ordine") ({ status, j } = await passaAgliOrdini(corpo, festa.spesa_ospiti));
       } else if (rotta === "/api/ordini") {
         j = { oggi: o.data, lista: inviate, ordini: inviate.length ? [{ id: 12, stato: "aperto", creato: o.data, inviato_il: o.data + "T11:00:00Z",
           fornitore: distinta.righe[0].forn, righe: inviate, consegne: [] }] : [] };
@@ -122,7 +138,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   scrivi(terra, "0"); assert.equal(mare.value, "25");
   assert.equal(fd.getElementById("fg-stampa").disabled, false);
   assert.doesNotMatch(fd.body.textContent, /123[,.]45|€/);
-  w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio" }));
+  w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: fd.defaultView }));
 
   const obsoleta = await passaAgliOrdini({ azione: "spesa-ordini", id: o.id, tutte: true }, 24);
   assert.equal(obsoleta.status, 409, "non invia una lista calcolata per un numero diverso di presenti");
@@ -138,6 +154,50 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   await clic("[data-or-a='vista'][data-v='consegna']");
   assert.match(el("or-body").querySelector(".or-nota-riga").textContent, /0,11 kg\/persona/);
   assert.match(el("or-body").textContent, /2,75 kg/);
+
+  await clic("[data-or-a='vai-sala']");
+  await clic("#sv-root button[data-sv='apri']"); await clic("[data-sv='modifica']");
+  const imposta = (id, valore) => { el("sv-" + id).value = valore; };
+  for (const [k, v] of Object.entries({ tavoli: "4", "cop-terra": "10", "cop-mare": "12", "cop-baby": "3", "m-0-tipo": "mare",
+    acconto: "150,50", acconto_data: "2026-11-20", acconto_modalita: "Bonifico", festeggiato: "Festeggiata prova",
+    festeggiato_email: "festeggiata@example.test", "all-fiori": "Centrotavola blu", "priv-dj-costo": "220", "priv-dj-modalita": "Carta/POS", "priv-cocktail-costo": "70" })) imposta(k, v);
+  el("sv-serv-dj-attivo").checked = true;
+  el("sv-serv-video-attivo").checked = true;
+  await clic("[data-sv='campo-aggiungi']"); imposta("campo-0-titolo", "Ingresso"); imposta("campo-0-nota", "Dal giardino");
+  await clic("[data-sv='ref-aggiungi']"); imposta("ref-0-nome", "Genitore prova"); imposta("ref-0-ruolo", "Madre"); imposta("ref-0-email", "genitore@example.test");
+  await clic("[data-sv='salva']");
+  await attendi(() => el("sv-msg")?.textContent.includes("Festa salvata"), "salvataggio scheda sala");
+  assert.equal(festa.sala.tavoli, 4);
+  assert.deepEqual(festa.sala.coperti, { terra: 10, mare: 12, baby: 3 });
+  assert.equal(festa.sala.riservati.acconto_data, "2026-11-20");
+  assert.equal(festa.sala.riservati.acconto_modalita, "Bonifico");
+  assert.equal(festa.acconto, 150.5);
+  assert.equal(festa.spesa_ospiti, null, "cambiare il menù a parità di presenti invalida la lista");
+  const vecchia = await passaAgliOrdini({ azione: "spesa-genera", id: o.id, ospiti: 25, menu_firma: g.menu_firma, righe: g.righe }, null);
+  assert.equal(vecchia.status, 409, "un calcolo partito con la vecchia ripartizione non si salva");
+  const invalida = SV.valida({ ...festa, sala: { coperti: { mare: 12 } } }, { prezzo: true });
+  assert.match(invalida.errore, /somma dei coperti/);
+  const staff = await passaAgliOrdini({ ...festa, azione: "ordine", sala: { ...festa.sala, tavoli: 5, riservati: { festeggiato: "alterato" } } }, null, false);
+  assert.equal(staff.status, 200);
+  assert.equal(staff.j.ordini[0].sala.riservati, undefined);
+  assert.equal(staff.j.ordini[0].acconto, undefined);
+  assert.equal(festa.sala.riservati.referenti[0].email, "genitore@example.test", "il personale non sovrascrive i dati riservati");
+  assert.equal(festa.sala.riservati.festeggiato, "Festeggiata prova");
+  await clic("#sv-root [data-sv='genera']");
+  await attendi(() => generata !== g, "nuovo calcolo per menù Mare");
+  assert.ok(Math.abs(generata.righe[0].quantita - 1.32) < 1e-9, "si ordina per 12 coperti Mare, non per 25");
+  await clic("#sv-root [data-sv='stampa']");
+  const carta = el("sv-foglio-fr").contentDocument.body.textContent;
+  assert.match(carta, /Terra: 10.*Mare: 12.*Baby: 3/);
+  assert.match(carta, /Centrotavola blu/);
+  assert.match(carta, /Dal giardino/);
+  assert.doesNotMatch(carta, /Bonifico|Genitore prova|example\.test|220|€/);
+  const prima = festa;
+  const nuova = await passaAgliOrdini({ ...prima, id: undefined, azione: "ordine", titolo: "Nuova festa prova" }, null);
+  assert.equal(nuova.status, 200);
+  assert.equal(nuova.j.id, 9);
+  assert.equal(nuova.j.ordini[0].sala.riservati.acconto_data, "2026-11-20");
+  assert.equal(nuova.j.ordini[0].sala.tavoli, 5);
   assert.deepEqual(errori, []);
-  console.log("FOOD COST/SERVIZIO OK — evidenza, netto a persona, fabbisogno, Ordini/Consegne, ripartizione di stampa");
+  console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });

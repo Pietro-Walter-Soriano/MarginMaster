@@ -39,6 +39,78 @@
     return y >= 2000 && y <= 2100 && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
   }
   const pulito = s => String(s).trim().replace(/\s+/g, " ");
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const TELEFONO = /^[0-9+()\-./ ]{5,40}$/;
+
+  const TIPI_MENU = [["terra", "Terra"], ["mare", "Mare"], ["baby", "Baby"]];
+  const ALLESTIMENTO = [["fiori", "Fiori"], ["runner", "Runner"], ["runner_rete", "Runner di rete"]];
+  const SERVIZI = [["siae", "Permesso SIAE"], ["dj", "Prestazione musicale DJ"], ["video", "Videoproiezione"], ["torta", "Torta scenica"], ["cocktail", "Cocktail"], ["open_bar", "Open bar"]];
+  const RISERVATI = [["dj", "DJ"], ["cocktail", "Cocktail"]];
+  const doc = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+  const datiSala = (s, economia) => {
+    const { tavoli, coperti, allestimento, servizi, campi, riservati } = doc(s);
+    return { tavoli: tavoli ?? null, coperti: coperti ?? null, allestimento: allestimento || {}, servizi: servizi || {}, campi: campi || [],
+      ...(economia ? { riservati: riservati || {} } : {}) };
+  };
+  const copertiPer = (o, tipo) => tipo ? (o.sala?.coperti?.[tipo] ?? 0) : o.ospiti;
+  const firmaMenu = o => JSON.stringify((o.menu || []).filter(r => r.distinta).map(r => [r.distinta, r.q, r.um, r.tipo || "", copertiPer(o, r.tipo)]));
+
+  function validaSala(raw, ospiti, acconto, economia) {
+    const s = doc(raw), out = datiSala(null, economia);
+    const testo = (v, max, nome, multilinea = false) => {
+      if (v == null || v === "") return "";
+      if (typeof v !== "string" || v.length > max || (multilinea ? CTRL_NOTA : CTRL).test(v)) throw new Error(nome + ": testo non valido (max " + max + " caratteri)");
+      return multilinea ? v.trim() : pulito(v);
+    };
+    const intero = (n, nome) => {
+      if (!Number.isInteger(n) || n < 0 || n > MAX_OSPITI) throw new Error(nome + ": un intero da 0 a " + MAX_OSPITI);
+      return n;
+    };
+    try {
+      if (s.tavoli != null) out.tavoli = intero(s.tavoli, "Tavoli");
+      if (s.coperti != null) {
+        out.coperti = Object.fromEntries(TIPI_MENU.map(([k, lab]) => [k, intero(doc(s.coperti)[k] ?? 0, "Coperti " + lab)]));
+        if (Object.values(out.coperti).reduce((a, b) => a + b, 0) !== ospiti) throw new Error("La somma dei coperti Terra, Mare e Baby deve essere " + ospiti + ".");
+      }
+      for (const [k, lab] of ALLESTIMENTO) out.allestimento[k] = testo(doc(s.allestimento)[k], 400, lab, true);
+      for (const [k, lab] of SERVIZI) {
+        const a = doc(doc(s.servizi)[k]);
+        out.servizi[k] = { attivo: a.attivo === true, nota: testo(a.nota, 400, lab, true) };
+      }
+      if (s.campi != null && (!Array.isArray(s.campi) || s.campi.length > 24)) throw new Error("Al massimo 24 campi personalizzati per festa.");
+      out.campi = (s.campi || []).map((r, i) => {
+        const nome = testo(doc(r).titolo, 80, "Titolo del campo " + (i + 1));
+        if (!nome || !["flag", "nota"].includes(r.tipo)) throw new Error("Completa titolo e tipo del campo personalizzato " + (i + 1) + ".");
+        return { titolo: nome, tipo: r.tipo, attivo: r.tipo === "flag" && r.attivo === true, nota: testo(r.nota, 600, nome, true) };
+      });
+      if (economia) {
+        const p = doc(s.riservati), r = out.riservati;
+        r.festeggiato = testo(p.festeggiato, 160, "Festeggiato");
+        r.festeggiato_telefono = testo(p.festeggiato_telefono, 40, "Telefono del festeggiato");
+        r.festeggiato_email = testo(p.festeggiato_email, 120, "E-mail del festeggiato");
+        if (r.festeggiato_telefono && !TELEFONO.test(r.festeggiato_telefono)) throw new Error("Telefono del festeggiato non valido.");
+        if (r.festeggiato_email && !EMAIL.test(r.festeggiato_email)) throw new Error("E-mail del festeggiato non valida.");
+        r.acconto_data = acconto ? testo(p.acconto_data, 10, "Data acconto") : "";
+        if (r.acconto_data && !dataOk(r.acconto_data)) throw new Error("Data acconto non valida.");
+        r.acconto_modalita = acconto ? testo(p.acconto_modalita, 60, "Modalità acconto") : "";
+        if (p.referenti != null && (!Array.isArray(p.referenti) || p.referenti.length > 8)) throw new Error("Al massimo 8 referenti per festa.");
+        r.referenti = (p.referenti || []).map(a => {
+          const x = doc(a), tel = testo(x.telefono, 40, "Telefono referente"), email = testo(x.email, 120, "E-mail referente");
+          if (tel && !TELEFONO.test(tel)) throw new Error("Telefono referente non valido.");
+          if (email && !EMAIL.test(email)) throw new Error("E-mail referente non valida.");
+          const nome = testo(x.nome, 160, "Nome referente");
+          if (!nome) throw new Error("Scrivi il nome di ogni genitore o referente.");
+          return { nome, ruolo: testo(x.ruolo, 60, "Ruolo referente"), telefono: tel, email, indirizzo: testo(x.indirizzo, 200, "Indirizzo referente") };
+        });
+        for (const [k, lab] of RISERVATI) {
+          const x = doc(p[k]);
+          if (x.costo != null && (typeof x.costo !== "number" || !Number.isFinite(x.costo) || x.costo < 0 || x.costo > MAX_PREZZO)) throw new Error("Costo " + lab + " non valido.");
+          r[k] = { costo: x.costo == null ? null : r2(x.costo), modalita: testo(x.modalita, 60, "Pagamento " + lab) };
+        }
+      }
+      return { sala: out };
+    } catch (e) { return { errore: e.message }; }
+  }
 
   /** Un ordine di servizio ripulito, o { errore }. `opz.prezzo` = chi scrive puo' decidere il prezzo (livello 1): senza, `prezzo_persona` non entra mai. */
   function valida(x, opz) {
@@ -67,10 +139,10 @@
         if (v && v.errore) return v;
         anag[k] = v;
       }
-      if (anag.cliente_email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(anag.cliente_email)) return e("e-mail del cliente: l'indirizzo non sembra valido");
-      if (anag.cliente_telefono && !/^[0-9+()\-./ ]{5,40}$/.test(anag.cliente_telefono)) return e("telefono del cliente: solo cifre, spazi e + ( ) - . /");
+      if (anag.cliente_email && !EMAIL.test(anag.cliente_email)) return e("e-mail del cliente: l'indirizzo non sembra valido");
+      if (anag.cliente_telefono && !TELEFONO.test(anag.cliente_telefono)) return e("telefono del cliente: solo cifre, spazi e + ( ) - . /");
       if (x.acconto != null && x.acconto !== "") {
-        if (typeof x.acconto !== "number" || !isFinite(x.acconto) || x.acconto < 0 || x.acconto > MAX_PREZZO * MAX_OSPITI) return e("acconto: un importo da 0 in su");
+        if (typeof x.acconto !== "number" || !isFinite(x.acconto) || x.acconto < 0 || r2(x.acconto) > 99999999.99) return e("acconto: importo non valido");
         anag.acconto = r2(x.acconto) > 0 ? r2(x.acconto) : null;
       } else anag.acconto = null;
     }
@@ -116,11 +188,16 @@
         /* l'unita' della quantita' (porzioni, kg, lt) si ricorda nella riga: la cucina la legge anche senza i permessi del Food cost */
         const um = r.um == null || r.um === "" ? "PORZ" : r.um;
         if (UM_MENU.indexOf(um) < 0) return e(n + "unità: " + UM_MENU.join(", "));
-        menu.push({ sez, nome, distinta, q: r3(q), um });
+        const tipo = r.tipo ?? "";
+        if (tipo !== "" && !TIPI_MENU.some(([k]) => k === tipo)) return e(n + "tipo di menù non valido");
+        menu.push({ sez, nome, distinta, q: r3(q), um, ...(tipo ? { tipo } : {}) });
       }
     }
     if (anag.acconto != null && prezzo != null && anag.acconto > r2(prezzo * Math.max(ospC, ospiti))) return e("acconto: non puo' superare il totale della festa (" + r2(prezzo * Math.max(ospC, ospiti)) + " €)");
-    return { ordine: Object.assign({ data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota }, anag) };
+    const sale = x.sala === undefined ? {} : validaSala(x.sala, ospiti, anag.acconto, !!opz?.prezzo);
+    if (sale.errore) return sale;
+    if (sale.sala && !sale.sala.coperti && menu.some(r => r.tipo)) return e("Imposta i coperti Terra, Mare e Baby per usare portate dedicate.");
+    return { ordine: Object.assign({ data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota }, anag, sale) };
   }
 
   /** I conti di una festa. Senza prezzo i soldi sono null (non zero: un numero che non c'e' non si inventa). */
@@ -187,7 +264,10 @@
   function menuTesto(menu) {
     const l = Array.isArray(menu) ? menu : [];
     if (!l.length) return "(menu vuoto)";
-    return l.length + (l.length === 1 ? " piatto: " : " piatti: ") + l.map(r => (r.sez ? r.sez + ": " : "") + r.nome + (r.q !== 1 ? " (" + String(r.q).replace(".", ",") + " a testa)" : "")).join(" · ");
+    return l.length + (l.length === 1 ? " piatto: " : " piatti: ") + l.map(r => {
+      const et = [TIPI_MENU.find(([k]) => k === r.tipo)?.[1], r.sez].filter(Boolean).join(" / ");
+      return (et ? et + ": " : "") + r.nome + (r.q !== 1 ? " (" + String(r.q).replace(".", ",") + " a testa)" : "");
+    }).join(" · ");
   }
 
   /** La chiave di un prodotto della lista della spesa: descrizione + fornitore + unita', senza maiuscole ne' spazi doppi. */
@@ -281,5 +361,5 @@
     };
   }
 
-  return { STATI, NOME_STATO, SEZIONI, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
+  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, datiSala, copertiPer, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
 });

@@ -335,7 +335,7 @@ function corpo() {
     return "<div class='card' style='padding:18px'><b>Gli ordini non sono ancora attivi su questo database.</b><br>"
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
   if (!window.MEDUZA_REPARTI || !window.MEDUZA_REPARTI.schemaOk() || !centri().length)
-    return "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
+    return salaBtn() + "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
   const vista = vistaCorrente(d);
   return tabsHtml(d, vista) + msgHtml() + avvisoRuoloHtml()
     + (vista === "consegna" ? consegnePaginaHtml(d) + scostamentiHtml()
@@ -388,12 +388,14 @@ const ICONE = {
 /* LA SCHEDA «CONSEGNE» SI MOSTRA SOLO SE C'E' QUALCOSA (Walter, 28/11: «se non c'e' nulla, non lo mostrare»): ordini inviati che aspettano la merce. Vuota sparisce dalla
    barra; se e' proprio quella aperta (la persona ci era gia') resta, per non far sparire la pagina sotto i piedi. */
 const consegneUtili = d => ordiniInviati(d).length > 0;
+const salaBtn = () => M.puo("servizio") ? "<button type='button' class='btn or-sala-link' data-or-a='vai-sala'>Ordini di sala</button>" : "";
 function tabsHtml(d, vista) {
   const nCons = ordiniInviati(d).length;
   const b = (k, testo, n, cl) => "<button type='button' role='tab' aria-selected='" + (vista === k ? "true" : "false") + "'" + (vista === k ? " class='on'" : "") + " data-or-a='vista' data-v='" + k + "'>"
     + "<span class='or-ic'>" + ICONE[k] + "</span><span class='or-tt'>" + testo + "</span>" + (n ? "<span class='or-vn" + (cl ? " " + cl : "") + "'>" + n + "</span>" : "") + "</button>";
   return "<div class='or-tabsbar'><div class='seg or-vista' role='tablist' aria-label='Ordini: ordini, consegne, archivio'>"
-    + b("da-fare", "Ordini", nDaFare(d)) + (consegneUtili(d) || vista === "consegna" ? b("consegna", "Consegne", nCons) : "") + b("archivio", "Archivio", 0) + "</div></div>";
+    + b("da-fare", "Ordini", nDaFare(d)) + (consegneUtili(d) || vista === "consegna" ? b("consegna", "Consegne", nCons) : "") + b("archivio", "Archivio", 0)
+    + "</div>" + salaBtn() + "</div>";
 }
 /* quanti prodotti sono arrivati e da guardare: gli arrivi (anche parziali) degli ordini ancora aperti e di quelli finiti da poco */
 function consegneDaVedere(d) {
@@ -1122,6 +1124,7 @@ function azione(a, b) {
   const d = S.srv.dati, U = S.ui;
   if (a === "ricarica") return carica(true);
   if (a === "vai-centri") { if (window.MEDUZA_NAV) window.MEDUZA_NAV("reparti"); return; }
+  if (a === "vai-sala") { if (M.puo("servizio")) window.MEDUZA_NAV?.("servizio"); return; }
   if (!d) return;
   if (a === "info") {
     const k = b.dataset.k;
