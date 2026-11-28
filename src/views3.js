@@ -2390,12 +2390,11 @@ function schedaArticolo(x, K, fermo) {
   const e2 = v => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "\u00a0\u20ac";
   const qtyStr = qf(nettoZero ? 0 : x.qty) + (um0 ? "\u00a0" + um0 : "");
   /* Le note di credito e i resi hanno una SEZIONE LORO, come l'elenco delle fatture (`noteCreditoArticolo`): qui resta il riepilogo. */
-  const ncTxt = x.ncN ? "<div class='sd' style='margin:2px 0 6px'>Al netto di " + num(x.ncN)
-    + (x.ncN === 1 ? " nota di credito o reso" : " note di credito o resi") + " (" + esc(qf(x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
-    + " \u00b7 " + esc(e2(x.ncTot)) + "). Prima dei resi: " + esc(qf(x.qty - x.ncQty)) + (um0 ? "\u00a0" + esc(um0) : "")
-    + " \u00b7 " + esc(e2(x.tot - x.ncTot)) + "."
-    + (nettoZero ? " <b>Nel periodo l\u2019acquisto \u00e8 stato stornato per intero: quantit\u00e0 e spesa nette sono zero.</b>" : "")
-    + (resid ? " I " + esc(e2(Math.abs(resid))) + " di differenza sono l\u2019arrotondamento tra fattura e nota di credito, non spesa." : "")
+  /* Walter, 28/11: la frase «Al netto di N note di credito o resi (…). Prima dei resi: …» non c'e' piu' in nessuna scheda (le note stanno nella loro sezione).
+     Resta solo l'avviso quando l'acquisto e' stato stornato per intero, perche' spiega i numeri a zero. */
+  const ncTxt = x.ncN && (nettoZero || resid) ? "<div class='sd' style='margin:2px 0 6px'>"
+    + (nettoZero ? "<b>Nel periodo l’acquisto è stato stornato per intero: quantità e spesa nette sono zero.</b>" : "")
+    + (resid ? " I " + esc(e2(Math.abs(resid))) + " di differenza sono l’arrotondamento tra fattura e nota di credito, non spesa." : "")
     + "</div>" : "";
 
   /* Prezzi pagati nel periodo (D-065), sull'unita' con la spesa piu' alta e con i filtri
@@ -2592,9 +2591,9 @@ function schedaArticolo(x, K, fermo) {
   /* senza prezzi non c'e' il riquadro «Ultimo»: il benchmark resta la pillola di prima */
   const bnHtml = "<details class='sa-mc sa-bn' data-mc='bn' data-bn-det" + (mcAperto("bn") ? " open" : "") + "><summary>" + bnTesta + "</summary>" + bnCorpo + "</details>";
   const bnHint = "<div class='sa-bn-hint' title='Clic sul riquadro: il benchmark'><i class='sa-sw-bn'></i>Benchmark <b>" + esc(bnVista) + "</b> €" + (um0 ? "/" + esc(um0) : "") + " <span aria-hidden='true'>↻</span></div>";
-  const bnTag = baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto ? "<span class='sa-tag" + (auto.scelto ? " on" : "") + "'>" + (auto.scelto ? "scelto" : "auto") + "</span>" : "";
-  const bnRetro = "<div class='sa-bn-top'><button type='button' class='sa-bn-ret' data-flip-ret aria-label='Torna a Ultimo' title='Torna a Ultimo (o tocca un punto libero)'>‹ Ultimo</button>"
-    + "<span class='sa-bn-tt'><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span></span>" + bnTag + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></div>"
+  const bnTag = baseNum > 0 ? "<span class='sa-tag on'>a mano</span>" : auto && auto.scelto ? "<span class='sa-tag on'>scelto</span>" : "";
+  const bnRetro = "<div class='sa-bn-top'>"
+    + "<span class='sa-bn-tt' title='Tocca un punto libero per tornare a Ultimo'><i class='sa-sw-bn'></i><span class='sa-kl'><span>Benchmark</span></span></span>" + bnTag + "<span id='" + inpId2 + "-st' class='sa-bn-st'></span></div>"
     + "<div class='sa-bn-main'><input type='text' inputmode='decimal' id='" + inpId2 + "'" + RO_BASE
     + (PUO_BASE ? " title='" + (autoInp ? "Vuoto vale l’automatico. " : "") + "Scrivi un prezzo per cambiarlo.'" : " title='Sola lettura per il tuo livello'")
     + " data-base-k='" + esc(baseK) + "' value='" + esc(baseVal) + "' placeholder='" + (autoInp ? num(autoInp.p, 2) : "—") + "' aria-label='Benchmark in euro'>"
@@ -3876,9 +3875,9 @@ function apriBench(el) {
 const bsOk = () => PUO_BASE && window.BENCH_SCELTI_OK !== false;
 function bsTasto(bk) {
   return "<button type='button' class='sa-btn' data-bn-sc='" + escA(M.benchSceltaChiave(bk)) + "'"
-    + (bsOk() ? " title='Scegli quale prodotto fa da benchmark fra quelli di questo confronto'"
+    + (bsOk() ? " title='Modifica il riferimento: scegli quale prodotto fa da benchmark fra quelli di questo confronto'"
       : " disabled title='" + (PUO_BASE ? "Non ancora disponibile: manca la tabella sul database" : "Sola lettura per il tuo livello") + "'")
-    + ">Scegli benchmark</button>";
+    + ">Modifica riferimento</button>";
 }
 /* Il pannello con i prodotti del confronto (il piu' basso per primo); un clic salva. `ch` e' la chiave del confronto col separatore «¦». */
 function bsPannello(host, ch, dopo) {
