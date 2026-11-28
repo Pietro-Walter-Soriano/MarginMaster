@@ -69,7 +69,7 @@ function unitaSelect(attrs, scelta, vuota, altre) {
 /* ------------------------------------------------------------------ stato */
 const S = {
   srv: { dati: null, errore: null, caricando: false, quando: 0, firma: "" },
-  ui: { vista: null, modo: {}, scelta: null, msg: null, occupato: false, aggiungendo: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
+  ui: { vista: null, apriFeste: false, modo: {}, scelta: null, msg: null, occupato: false, aggiungendo: false, cerca: "", agg: { rep: null, forn: "", q: "", unita: "", k: null }, sugg: false,
     aperti: new Set(), info: new Set(), arrParte: null, cons: null, contatto: null, testo: new Map(), budget: null, meseBud: null, arr: new Map(), arch: { q: "", stato: "", dal: "", al: "", pagina: 1, dati: null, caricando: false, errore: "" } },
 };
 let _prodotti = null, _prodottiVer = "", _prodMappa = null;
@@ -95,13 +95,16 @@ function applica(j) {
 }
 function carica(forza) {
   const R = S.srv;
+  if (R.richiesta) return R.richiesta;
   if (R.caricando || (!forza && R.dati && Date.now() - R.quando < 60000)) return Promise.resolve();
   R.caricando = true; R.errore = null;
   let p;
   try { p = api("GET"); } catch (e) { p = Promise.reject(e); }
-  return p.then(j => { applica(j); R.quando = Date.now(); R.firma = JSON.stringify(j); })
+  R.richiesta = p.then(j => { applica(j); R.quando = Date.now(); R.firma = JSON.stringify(j); })
     .catch(e => { R.errore = (e && e.message) || String(e); })
-    .then(() => { R.caricando = false; dipingi(); avvisa(); });
+    .finally(() => { R.caricando = false; R.richiesta = null; })
+    .then(() => { dipingi(); avvisa(); });
+  return R.richiesta;
 }
 /* AGGIORNAMENTO AUTOMATICO (Walter, 07/11: «non bisogna aggiornare ogni volta la pagina per vedere i dati aggiornati»). Una lista aggiunta dalla cucina
    sul telefono, un ordine segnato inviato da un altro dispositivo: la pagina li rilegge da sola, ogni 30 secondi e appena si torna sulla scheda.
@@ -121,7 +124,7 @@ function sincronizza(subito) {
   R.caricando = true;
   let p;
   try { p = api("GET"); } catch (e) { p = Promise.reject(e); }
-  return p.then(j => {
+  R.richiesta = p.then(j => {
     R.quando = Date.now();
     const f = JSON.stringify(j);
     if (f === R.firma) return false;
@@ -132,7 +135,8 @@ function sincronizza(subito) {
     if (!staScrivendo()) dipingi();
     avvisa();
     return true;
-  }).catch(() => false).then(cambiato => { R.caricando = false; return cambiato; });
+  }).catch(() => false).finally(() => { R.caricando = false; R.richiesta = null; });
+  return R.richiesta;
 }
 function posta(corpo) {
   return api("POST", corpo).then(j => {
@@ -151,6 +155,14 @@ const puoConsegnare = () => !!(M.puo("reparti") || M.puo("ordini_consegna"));
 const centri = () => (window.MEDUZA_REPARTI ? window.MEDUZA_REPARTI.centri() : []);
 const nomeRep = r => (r.emoji ? r.emoji + " " : "") + r.nome;
 const dotRep = r => "<i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>";
+const centroFeste = r => r.nome.trim().toLowerCase() === "feste private";
+const puoAprireListaFeste = () => puoOrdinare() || puoConsegnare();
+function apriListaFeste() {
+  if (!puoAprireListaFeste() || !window.MEDUZA_NAV) return;
+  S.ui.apriFeste = true;
+  S.ui.vista = "da-fare";
+  window.MEDUZA_NAV("ordini");
+}
 
 /* ------------------------------------------------------------------ i prodotti che si possono ordinare */
 /* Dagli ultimi 12 mesi di acquisti: per ogni prodotto il fornitore abituale (quello da cui si compra di piu'), l'unita' e il
@@ -307,9 +319,27 @@ V.ordini = function () {
     const root = el("or-root");
     if (!root) return;
     aggancia(root);
+    const feste = S.ui.apriFeste;
+    S.ui.apriFeste = false;
     dipingi();
-    if (window.MEDUZA_REPARTI) window.MEDUZA_REPARTI.carica(false).then(dipingi);
-    carica(false);
+    const centriPronti = window.MEDUZA_REPARTI?.carica(feste).then(dipingi);
+    const listaPronta = carica(feste);
+    if (feste) Promise.all([centriPronti, listaPronta]).then(() => {
+      if (!root.isConnected || !root.closest("section.on") || S.ui.vista !== "da-fare") return;
+      if (S.srv.errore) {
+        S.ui.msg = { ok: false, testo: "Non riesco a ricaricare gli Ordini: riprova." };
+        dipingi();
+        return;
+      }
+      const centro = root.querySelector("[data-or-feste]");
+      if (centro) {
+        centro.focus({ preventScroll: true });
+        centro.scrollIntoView?.({ block: "start" });
+      } else {
+        S.ui.msg = { ok: false, testo: "Feste private non è tra i centri disponibili per questo locale e accesso." };
+        dipingi();
+      }
+    });
     /* Il rinfresco da solo lo fa il giro unico di src/sync.js (D-224/D-225): un controllo leggero ogni ~5 s, e si rilegge la pagina solo se qualcuno ha
        cambiato qualcosa. Il timer che questa pagina aveva (ogni 30 s, D-223) faceva richieste in piu' per lo stesso risultato: tolto. */
   }};
@@ -335,7 +365,7 @@ function corpo() {
     return "<div class='card' style='padding:18px'><b>Gli ordini non sono ancora attivi su questo database.</b><br>"
       + "<span class='fl'>Manca lo schema delle tabelle: lo applica il server (Pi) con «sync.js --schema».</span></div>";
   if (!window.MEDUZA_REPARTI || !window.MEDUZA_REPARTI.schemaOk() || !centri().length)
-    return salaBtn() + "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
+    return msgHtml() + salaBtn() + "<div class='card' style='padding:18px'><b>Prima servono i centri.</b> La lista della spesa è per centro: creali in <a href='#' data-or-a='vai-centri'>Centri di costo</a>.</div>";
   const vista = vistaCorrente(d);
   return tabsHtml(d, vista) + msgHtml() + avvisoRuoloHtml()
     + (vista === "consegna" ? consegnePaginaHtml(d) + scostamentiHtml()
@@ -488,11 +518,11 @@ function avvisoRuoloHtml() {
 /* La lista della spesa di ogni centro, senza i controlli per cambiarla: serve a chi riceve la merce per sapere cosa e' in arrivo. */
 function listaSolaLetturaHtml(d) {
   const att = centri();
-  if (!d.lista.length) return "";
+  if (!d.lista.length && !att.some(centroFeste)) return "";
   return "<div class='card or-agg'><b>Lista della spesa</b> <span class='fl'>sola lettura</span></div>"
     + "<div class='or-cols'>" + att.map(r => {
       const rr = d.lista.filter(l => l.reparto === r.id);
-      return "<div class='card or-col' style='--rp:var(--rp-" + r.colore + ")'><div class='or-col-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='fl'>" + rr.length + (rr.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
+      return "<div class='card or-col'" + (centroFeste(r) ? " data-or-feste tabindex='-1'" : "") + " style='--rp:var(--rp-" + r.colore + ")'><div class='or-col-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='fl'>" + rr.length + (rr.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
         + (rr.length ? rr.map(l => "<div class='or-riga'><div class='or-r-d'><b>" + esc(l.descrizione) + "</b><div class='sm fl'>" + esc(l.fornitore) + "</div></div><div class='or-q'><b>" + esc(itn(l.quantita)) + "</b> <span class='sm fl'>" + esc(l.unita || "") + "</span></div></div>").join("")
           : "<div class='fl or-vuota'>Lista vuota</div>") + "</div>";
     }).join("") + "</div>";
@@ -606,7 +636,7 @@ function formProdotto(r, mese, ed) {
 function quadranteHtml(d, r) {
   const rr = d.lista.filter(l => l.reparto === r.id), da = rr.filter(l => !l.preparata), pre = rr.length - da.length;
   const puo = puoOrdinare();
-  return "<div class='card or-q4' style='--rp:var(--rp-" + r.colore + ")'><div class='or-q4-h'><div class='or-q4-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='fl'>" + rr.length + (rr.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
+  return "<div class='card or-q4'" + (centroFeste(r) ? " data-or-feste tabindex='-1'" : "") + " style='--rp:var(--rp-" + r.colore + ")'><div class='or-q4-h'><div class='or-q4-t'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> <span class='fl'>" + rr.length + (rr.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
     + (!rr.length ? "" : da.length ? "<button type='button' class='btn pri or-invia' data-or-a='invia-tutto' data-r='" + r.id + "'" + (S.ui.occupato ? " disabled" : "") + ">Invia tutto (" + da.length + ") →</button>"
       : "<span class='or-chip g'>✓ Tutto inviato</span>") + "</div>"
     + (rr.length ? rr.map(l => "<div class='or-riga or-r4" + (l.preparata ? " sent" : "") + "'><div class='or-r-d'><b>" + esc(l.descrizione) + "</b><div class='sm fl'>" + esc(l.fornitore) + (l.nota ? " · " + esc(l.nota) : "") + "</div></div>"
@@ -1617,6 +1647,7 @@ function inviatiDiCentro(repId) {
 }
 
 window.MEDUZA_ORDINI = {
+  apriListaFeste, puoAprireListaFeste,
   carica, sincronizza, osserva, inviatiDiCentro, giornoRoma, _stato: S, _prodotti: prodotti, _suggeriti: suggeriti, _scostamenti: scostamenti,
   apriCarrello, chiudiCarrello, segna, segnaTutti, _perDescrizione: perDescrizione, _unitaAcquisto: unitaAcquisto, _inListaDi: inListaDi,
 };

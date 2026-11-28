@@ -1578,6 +1578,7 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-servizio .sv-piatto{font-size:17px;padding:3px 0}
 #s-servizio .sv-nota{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:10px 12px;margin-top:4px;font-size:15px}
 #s-servizio .sv-azioni{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#s-servizio .sv-passaggio-ordini{align-items:center;margin:6px 0 10px}
 #s-servizio .sv-festa,#s-servizio .card{margin-bottom:12px}
 #s-servizio .sv-conti{border-collapse:collapse;margin-top:6px;min-width:280px}
 #s-servizio .sv-conti td{padding:5px 18px 5px 0;font-variant-numeric:tabular-nums}
@@ -1735,6 +1736,8 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 /* i quattro quadranti: due per riga */
 .or-quads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:10px 0 16px;align-items:start}
 .or-q4{padding:0;overflow:hidden;border-top:3px solid var(--rp)}
+#s-ordini [data-or-feste]{scroll-margin-top:calc(var(--mdz-barra,0px) + 150px)}
+#s-ordini [data-or-feste]:focus{outline:2px solid var(--acc);outline-offset:3px}
 .or-q4-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;padding:12px 16px}
 .or-q4-t{display:flex;align-items:center;gap:6px;font-size:17px}
 .or-q4-t .rp-dot{width:13px;height:13px;background:var(--rp)}

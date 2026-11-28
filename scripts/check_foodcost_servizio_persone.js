@@ -13,7 +13,7 @@ const distinta = { id: 7, nome: "Ricetta di prova", sezione: "Menù prova", vers
 const o = { id: 8, titolo: "Festa prova", cliente: "Cliente prova", data: "2026-11-28", stato: "confermata", ospiti: 25, ospiti_contratto: 30, prezzo_persona: 123.45,
   menu: [{ sez: "Primi", distinta: 7, nome: distinta.nome, q: 1, um: "PORZ" }] };
 const errori = [];
-let generata, lista = [], inviate = [], festa = { ...o };
+let generata, lista = [], inviate = [], festa = { ...o }, lettureCentri = 0;
 /* Si esegue il vero handler, sostituendo solo sessione e database. I valori salvati nella
    lista Ordini vengono poi letti dalle viste: il mock non inventa la quota a persona. */
 async function passaAgliOrdini(corpo, spesaOspiti, economia = true) {
@@ -90,7 +90,11 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
       } else if (rotta === "/api/ordini") {
         j = { oggi: o.data, lista: inviate, ordini: inviate.length ? [{ id: 12, stato: "aperto", creato: o.data, inviato_il: o.data + "T11:00:00Z",
           fornitore: distinta.righe[0].forn, righe: inviate, consegne: [] }] : [] };
-      } else if (rotta !== "/api/reparti") status = 404;
+      } else if (rotta === "/api/reparti") {
+        lettureCentri++;
+        j = { reparti: [{ id: 2, nome: "Sala", attivo: true, colore: 0 },
+          ...(inviate.length ? [{ id: 3, nome: "Feste private", attivo: true, colore: 1 }] : [])] };
+      } else status = 404;
       return { status, ok: status === 200, json: async () => j, text: async () => "" };
     };
   } });
@@ -143,14 +147,22 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   const obsoleta = await passaAgliOrdini({ azione: "spesa-ordini", id: o.id, tutte: true }, 24);
   assert.equal(obsoleta.status, 409, "non invia una lista calcolata per un numero diverso di presenti");
   assert.equal(inviate.length, 0);
+  // Reparti era già stato aperto prima che il centro Feste private comparisse.
+  await w.MEDUZA_REPARTI.carica(true);
+  assert.ok(!w.MEDUZA_REPARTI.centri().some(r => r.id === 3));
+  const letturePrima = lettureCentri;
   await clic("#sv-root [data-sv='ordini-tutto']");
   await attendi(() => inviate.length && el("sv-msg")?.textContent.includes("mandato"), "passaggio agli Ordini");
   assert.equal(inviate[0].quantita, 2.75);
   assert.match(inviate[0].nota, /lista per 25 persone.*0,11 kg\/persona/);
-  Object.assign(w.MEDUZA_REPARTI, { centri: () => [{ id: 3, nome: "Feste private", colore: 0, attivo: true }], carica: async () => {}, schemaOk: () => true });
-  w.MEDUZA_NAV("ordini");
-  await clic("[data-or-a='vista'][data-v='da-fare']");
-  assert.match(el("or-body").textContent, /lista per 25 persone/i);
+  w.localStorage.setItem("meduza.ordini.vista", "consegna");
+  const apriLista = await attendi(() => d.querySelector("#sv-root button[data-sv='vai-ordini'].pri"), "pulsante visibile per aprire gli Ordini");
+  apriLista.click();
+  const quadrante = await attendi(() => d.activeElement?.matches("[data-or-feste]") && d.activeElement, "focus al quadrante Feste private");
+  assert.equal(d.querySelector("[data-or-a='vista'][aria-selected='true']")?.dataset.v, "da-fare");
+  assert.ok(lettureCentri > letturePrima, "il collegamento rilegge i centri senza aspettare la scadenza della cache");
+  assert.match(quadrante.textContent, /lista per 25 persone/i);
+  assert.equal(inviate.length, 1, "aprire la lista non reinvia i prodotti");
   await clic("[data-or-a='vista'][data-v='consegna']");
   assert.match(el("or-body").querySelector(".or-nota-riga").textContent, /0,11 kg\/persona/);
   assert.match(el("or-body").textContent, /2,75 kg/);

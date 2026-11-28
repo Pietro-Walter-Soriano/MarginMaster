@@ -386,7 +386,8 @@ function spesaHtml(o) {
   if (scrive) h += "<div class='sv-azioni' style='margin:6px 0'><button type='button' class='btn' data-sv='genera'" + (U.generando ? " disabled" : "") + ">Rigenera per " + M.num(o.ospiti, 0) + " persone</button>"
     + (da.length ? "<button type='button' class='btn' data-sv='conferma-tutto'>Conferma tutto</button>" : "") + (conf.length ? "<button type='button' class='btn' data-sv='togli-tutto'>Togli tutte le conferme</button>" : "")
     + (!cambiati && daOrd.length ? "<button type='button' class='btn' data-sv='ordini-tutto' title='Manda i prodotti con un fornitore alla lista della spesa del centro «Feste private», in Ordini'>→ Manda agli Ordini (" + daOrd.length + ")</button>" : "") + "</div>";
-  if (inOrd.length) h += "<div class='p sm' style='margin:0 0 6px'>" + inOrd.length + (inOrd.length === 1 ? " prodotto è già" : " prodotti sono già") + " nella lista di <b>Feste private</b> in <a href='#' data-sv='vai-ordini'>Ordini</a>: da lì si compone l'ordine al fornitore.</div>";
+  if (inOrd.length) h += "<div class='sv-azioni sv-passaggio-ordini'><span class='p sm'>" + inOrd.length + (inOrd.length === 1 ? " prodotto mandato" : " prodotti mandati") + " a <b>Feste private</b>.</span>"
+    + (window.MEDUZA_ORDINI?.puoAprireListaFeste() ? "<button type='button' class='btn pri' data-sv='vai-ordini'>Apri la lista in Ordini →</button>" : "<span class='p sm'>Per vedere la lista serve l’accesso a Ordini.</span>") + "</div>";
   h += "<div class='tw'><table class='rsp tal'><thead><tr><th></th><th>Prodotto</th><th>Quantità</th><th>Costo</th><th>Per</th></tr></thead><tbody>";
   let forn = null;
   for (const r of righe) {
@@ -762,7 +763,7 @@ function aggancia(root) {
     if (a === "cas") { U.dettaglio = U.dettaglio === t2.dataset.k ? null : t2.dataset.k; return ridisegna(); }
     if (a === "stampa") { const o = ordineDi(U.sel); if (o) stampaFoglio(o); return; }
     if (a === "stampa-cliente") { const o = ordineDi(U.sel); if (o && puo("economia")) stampaFoglio(o, true); return; }
-    if (a === "vai-ordini") { e.preventDefault(); if (window.MEDUZA_NAV) window.MEDUZA_NAV("ordini"); return; }
+    if (a === "vai-ordini") return window.MEDUZA_ORDINI?.apriListaFeste();
     if (a === "ordini-tutto") return agliOrdini(null, true);
     if (a === "ordini-forn") {
       const sp = U.spesa && U.spesa.id === U.sel ? U.spesa : null; if (!sp) return;
