@@ -827,12 +827,12 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
    Utenti e registro nella larghezza dello schermo: niente scorrimento laterale. Le celle vanno a capo (il
    `nowrap` globale di `td` e' la causa dell'allungamento), il padding si stringe, e i pulsanti sono piccoli. */
 .acc-ut-pannello{container:utenti-accessi / inline-size;min-width:0}
-table.acc-ut{--acc-scarico-w:212.5px;--acc-mod-w:42px;--acc-az-gap:8px;--acc-az-h:36px;table-layout:auto}
+table.acc-ut{--acc-az-size:36px;--acc-az-gap:8px;--acc-az-w:calc(2 * var(--acc-az-size) + var(--acc-az-gap));table-layout:auto}
 table.acc-ut :is(th,td){padding-inline:8px;white-space:normal;vertical-align:middle;overflow-wrap:anywhere}
 table.acc-ut :is(th,td):first-child{min-width:7rem;position:static;text-align:left}
 table.acc-ut .acc-ut-centri{text-align:left;min-width:9rem}
 table.acc-ut td{font-size:14px;line-height:1.35}
-table.acc-ut td.acc-ut-azioni{width:calc(var(--acc-scarico-w) + var(--acc-az-gap) + var(--acc-mod-w) + 20px);min-width:calc(var(--acc-scarico-w) + var(--acc-az-gap) + var(--acc-mod-w) + 20px)}
+table.acc-ut td.acc-ut-azioni{width:calc(var(--acc-az-w) + 20px);min-width:calc(var(--acc-az-w) + 20px)}
 .acc-ut .acc-ut-centri .acc-acc{min-width:0}
 .acc-ut select{max-width:min(100%,116px);font-size:13.5px;padding:4px 6px}
 /* accesso per locale (14/11): un riquadro per locale, i centri come pulsanti */
@@ -866,17 +866,16 @@ table.acc-ut td.acc-ut-azioni{width:calc(var(--acc-scarico-w) + var(--acc-az-gap
 .acc-pan .acc-acc{max-width:none;flex-direction:row;flex-wrap:wrap}
 .acc-pan .acc-sc{flex:1 1 280px}
 .acc-pan .tw{max-height:none}
-.acc-az{display:grid;grid-template-columns:minmax(0,1fr) var(--acc-mod-w);gap:var(--acc-az-gap);align-items:center;
-  inline-size:min(100%,calc(var(--acc-scarico-w) + var(--acc-az-gap) + var(--acc-mod-w)));margin-inline-start:auto}
-.acc-az .btn[data-acc-mod]{grid-column:2;grid-row:1;display:grid;place-items:center;min-width:0;padding:0;block-size:var(--acc-az-h)}
+.acc-az{display:grid;grid-template-columns:repeat(2,var(--acc-az-size));gap:var(--acc-az-gap);align-items:center;
+  inline-size:var(--acc-az-w);margin-inline-start:auto}
+.acc-az .btn{grid-row:1;display:grid;place-items:center;inline-size:var(--acc-az-size);block-size:var(--acc-az-size);padding:0}
+.acc-az .btn[data-acc-mod]{grid-column:2}
 .acc-az .btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-/* Permesso scarico (D-290): un pulsante. Spento = rosso, acceso = verde; la scadenza e' scritta dentro. Pillola piccola, un pallino e due parole. */
-/* Stesso ingombro per «spento» e «fino a domani 23:59»: non sposta la matitina né le colonne. */
-.btn.acc-scarico{grid-column:1;grid-row:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 9px;block-size:var(--acc-az-h);box-sizing:border-box;width:100%;min-width:0}
-.btn.acc-scarico i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
-.btn.acc-scarico span{font-weight:500;opacity:.85;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.btn.acc-scarico.off{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line));background:color-mix(in srgb,var(--bad) 9%,transparent)}
-.btn.acc-scarico.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 12%,transparent)}
+/* L'illustrazione non cambia tra gli stati: lo stato colora solo il pulsante. */
+.btn.acc-scarico{grid-column:1}
+.acc-scarico-icona{display:block;width:27px;height:27px}
+.btn.acc-scarico.off{border-color:color-mix(in srgb,var(--bad) 75%,var(--line));background:color-mix(in srgb,var(--bad) 22%,var(--panel2))}
+.btn.acc-scarico.on{border-color:color-mix(in srgb,var(--ok) 75%,var(--line));background:color-mix(in srgb,var(--ok) 23%,var(--panel2))}
 .btn.acc-scarico:hover:not(:disabled){filter:brightness(1.15)}
 .acc-scarico-menu{position:fixed;z-index:9500;min-width:210px;padding:5px;border-radius:10px;border:1px solid var(--line);background:var(--bg);box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .acc-sm-t{padding:5px 10px 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--tx3)}
@@ -901,7 +900,7 @@ table.acc-ut td.acc-ut-azioni{width:calc(var(--acc-scarico-w) + var(--acc-az-gap
 /* Conta lo spazio rimasto nel pannello dopo il menu laterale, non la larghezza dello schermo.
    Se le colonne non respirano, ogni utente diventa una scheda con la stessa barra azioni. */
 @container utenti-accessi (max-width:940px){
-  table.acc-ut{--acc-mod-w:44px;--acc-az-h:44px}
+  table.acc-ut{--acc-az-size:44px}
   table.acc-ut thead{display:none}
   table.acc-ut,table.acc-ut tbody{display:block}
   table.acc-ut tbody{display:grid;gap:10px}
@@ -919,10 +918,6 @@ table.acc-ut td.acc-ut-azioni{width:calc(var(--acc-scarico-w) + var(--acc-az-gap
 }
 @container utenti-accessi (max-width:560px){
   table.acc-ut tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:12px}
-}
-@container utenti-accessi (max-width:320px){
-  .btn.acc-scarico{padding-inline:6px;gap:4px}
-  .btn.acc-scarico span{white-space:normal;line-height:1.15;text-align:left}
 }
 /* Registro modifiche (D-153, D-157): filtri e intestazione della tabella restano FERMI in alto, uno sotto l'altro, per
    tutto lo scorrimento della pagina (la lista non ha piu' un suo scorrimento interno, che faceva uscire l'intestazione

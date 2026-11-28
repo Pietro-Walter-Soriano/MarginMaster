@@ -90,8 +90,12 @@ async function apri(locali, centri) {
     && !D.querySelector(".acc-ut [data-acc-pp],.acc-ut [data-acc-att]"), "in riga solo Scarico e matitina, senza Permessi e Disattiva");
   ok(az[1].getAttribute("aria-label") === "Modifica Anna" && az[1].closest("td").classList.contains("acc-ut-azioni"), "la matitina identifica la persona per chi usa un lettore di schermo");
   ok(riga("walter").querySelectorAll(".acc-az button").length === 1 && !riga("walter").querySelector("[data-acc-scarico]"), "livello 1: in riga solo la matitina");
+  const icona = az[0].querySelector("svg.acc-scarico-icona[aria-hidden='true']");
+  ok(!!icona && !P.txt(az[0]) && az[0].getAttribute("aria-label") === "Scarico per Anna: spento" && /spento/.test(az[0].title),
+    "Scarico usa solo l'icona; persona e stato sono nell'etichetta accessibile e nel tooltip");
   az[0].click();
-  ok(!!D.querySelector("[role='menu'] [data-d='12h']") && !D.getElementById("acc-modale"), "Scarico apre il menu, non la finestra Modifica");
+  const durate = () => [...D.querySelectorAll(".acc-scarico-menu [role='menuitem']")].map(el => el.dataset.d).join(",");
+  ok(durate() === "12h,domani,mai" && !D.getElementById("acc-modale"), "Scarico apre il menu con le tre durate, non la finestra Modifica");
   az[0].click();
   const scarico = az[0], tabella = a.closest("table"), avvisoInPagina = () => D.querySelector("#s-accessi [role='status']");
   const scegliScarico = durata => { scarico.click(); D.querySelector(".acc-scarico-menu [data-d='" + durata + "']").click(); };
@@ -99,16 +103,19 @@ async function apri(locali, centri) {
   ok(scarico.classList.contains("off") && scarico.getAttribute("aria-disabled") === "true" && D.activeElement === scarico,
     "in attesa della conferma il pulsante resta spento e riprende il focus senza ridisegno");
   await attendi(80);
-  ok(scarico.classList.contains("on") && /non scade/.test(P.txt(scarico)) && !scarico.hasAttribute("aria-disabled"),
-    "Scarico mostra lo stato confermato dal server");
+  ok(scarico.classList.contains("on") && /attivo, non scade/.test(scarico.getAttribute("aria-label")) && /non scade/.test(scarico.title) && !scarico.hasAttribute("aria-disabled"),
+    "Scarico aggiorna colore, tooltip e nome accessibile dopo la conferma");
+  scarico.click();
+  ok(durate() === "12h,domani,mai,spegni", "con Scarico attivo il menu mantiene anche Spegni");
+  scarico.click();
   scegliScarico("domani"); await attendi(80);
-  ok(/fino a domani/.test(P.txt(scarico)) && P.posts.at(-1)?.scade === "domani", "se il POST non rilegge lo stato, un GET aggiorna la scadenza");
+  ok(/fino a domani/.test(scarico.getAttribute("aria-label")) && /fino a domani/.test(scarico.title) && P.posts.at(-1)?.scade === "domani", "se il POST non rilegge lo stato, un GET aggiorna la scadenza");
   scegliScarico("spegni"); await attendi(80);
-  ok(scarico.classList.contains("off") && /spento/.test(P.txt(scarico)) && P.posts.at(-1)?.attivo === false, "Spegni aggiorna lo stesso pulsante");
+  ok(scarico.classList.contains("off") && /spento/.test(scarico.getAttribute("aria-label")) && P.posts.at(-1)?.attivo === false, "Spegni aggiorna lo stesso pulsante");
   scegliScarico("12h"); await attendi(80);
   ok(scarico.classList.contains("off") && !scarico.hasAttribute("aria-disabled") && /non salvato/.test(P.avvisi.at(-1) || ""), "un errore non cambia lo stato e consente di riprovare");
   ok(riga("anna") === a && scarico === a.querySelector("[data-acc-scarico]") && D.querySelector("table.acc-ut") === tabella
-    && !avvisoInPagina(), "accensione, cambio durata e spegnimento non sostituiscono la tabella e non aggiungono banner");
+    && scarico.querySelector("svg") === icona && !P.txt(scarico) && !avvisoInPagina(), "accensione, cambio durata e spegnimento lasciano in sede icona e tabella, senza banner");
   ok(!/Da sapere|Chi entra nel gestionale/.test(P.txt(D.getElementById("s-accessi"))), "niente «Da sapere» ne' il sottotitolo");
   ok(!!D.getElementById("acc-n-apri") && D.getElementById("acc-n-apri").classList.contains("ok") && /\+ Utente/.test(P.txt(D.getElementById("acc-n-apri"))) && !D.getElementById("acc-n-nome"), "«+ Utente» verde, e il modulo non e' in pagina");
   D.getElementById("acc-n-apri").click(); await attendi(100);

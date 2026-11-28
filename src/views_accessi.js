@@ -242,10 +242,24 @@ function cellaAccesso(u, locali, centri, dis, multi) {
   return "<div class='acc-acc'>" + blocchi.join("") + "</div>";
 }
 
-/* IL PERMESSO SCARICO (D-290; ridotto a UN PULSANTE il 28/11). Per chi e' limitato ad alcuni centri: acceso, in Ordini vede TUTTI i centri e tutti gli ordini.
-   Un pulsante nella riga della persona: ROSSO = spento, VERDE = acceso, con la scadenza scritta dentro («fino alle 22:40», «fino a domani», «non scade»).
-   Il clic apre un piccolo menu: 12 ore · fino a domani sera · mai, e «Spegni» se e' acceso. Niente finestre, niente tendine, niente caselle. */
+/* IL PERMESSO SCARICO (D-290). Da acceso la persona vede tutti i centri in Ordini.
+   Il camion resta uguale: rosso = spento o scaduto, verde = attivo. Stato e scadenza sono nel tooltip e nel nome accessibile.
+   Il menu resta 12 ore · fino a domani sera · mai, con «Spegni» se attivo. */
 const SCARICO_DURATE = [["12h", "12 ore"], ["domani", "Fino a domani sera"], ["mai", "Mai (finché non lo tolgo)"]];
+/* Una mini illustrazione a campiture piene: cabina blu, vano aperto, portellone alzato e pacco sul retro.
+   SVG statico, senza ID ripetuti o dipendenze da font/emoji di sistema. */
+const ICONA_SCARICO = "<svg class='acc-scarico-icona' viewBox='0 0 32 32' aria-hidden='true' focusable='false'>"
+  + "<ellipse cx='15.5' cy='26.5' rx='13.5' ry='1.8' fill='#17233b' opacity='.3'/>"
+  + "<path d='M2 17l2.7-5.3A2 2 0 0 1 6.5 10.5H11v12H3a1.5 1.5 0 0 1-1.5-1.5v-2.8c0-.4.2-.9.5-1.2Z' fill='#478ce9'/>"
+  + "<path d='M4 16.6l2-4h3.2v4Z' fill='#c4edff'/><path d='M1.5 19h3.2v1.8H1.5z' fill='#ffe39a'/>"
+  + "<path d='M10 8.5A1.5 1.5 0 0 1 11.5 7h10.4v15.5H10Z' fill='#76c9fb'/>"
+  + "<path d='M10 19h11.9v3.5H10Z' fill='#3d83d3'/><path d='M12 9h6.5v1.6H12z' fill='#bceaff'/>"
+  + "<path d='M18.3 10h3.9v10h-3.9z' fill='#203e66'/><path d='M20.8 7.1 26.5 3.5l2 1.4-6.2 4.7-2.1-.5Z' fill='#a9e1ff'/>"
+  + "<path d='M3.4 21h18.8v2.2H3.4z' fill='#254367'/><circle cx='7.3' cy='23.1' r='3.2' fill='#1b2d49'/><circle cx='18.1' cy='23.1' r='3.2' fill='#1b2d49'/>"
+  + "<circle cx='7.3' cy='23.1' r='1.3' fill='#adc2d7'/><circle cx='18.1' cy='23.1' r='1.3' fill='#adc2d7'/>"
+  + "<path d='m21 14 4.5-2.5 5 2.5-4.7 2.6Z' fill='#ffdc98'/><path d='m21 14 4.8 2.6v6.1L21 20.1Z' fill='#eba759'/>"
+  + "<path d='m25.8 16.6 4.7-2.6v6.1l-4.7 2.6Z' fill='#c87b36'/><path d='m23 12.9 4.8 2.5 1.2-.7-4.8-2.5Z' fill='#fff1cf'/>"
+  + "</svg>";
 function scaricoEtichetta(sc) {
   if (!sc || !sc.valido) return sc ? "scaduto" : "spento";
   if (!sc.scade) return "non scade";
@@ -259,14 +273,15 @@ function scaricoEtichetta(sc) {
 }
 function statoScarico(u) {
   const sc = u.scarico, acceso = !!(sc && sc.valido), et = scaricoEtichetta(sc);
-  const titolo = acceso ? "Permesso scarico attivo: vede tutti i centri in Ordini. Clic per cambiare la durata o spegnerlo." : "Permesso scarico spento. Clic per accenderlo: vede tutti i centri in Ordini.";
-  return { acceso, et, titolo };
+  const etichetta = "Scarico per " + u.nome + ": " + (acceso ? "attivo, " + et : et);
+  const titolo = etichetta + (acceso ? ". Vede tutti i centri in Ordini. Cambia durata o spegni." : ". Apri per attivarlo.");
+  return { acceso, etichetta, titolo };
 }
 function scaricoBtn(u, dis) {
-  const { acceso, et, titolo } = statoScarico(u);
+  const { acceso, etichetta, titolo } = statoScarico(u);
   return "<button type='button' class='btn acc-scarico " + (acceso ? "on" : "off") + "' data-acc-scarico='" + esc(u.username) + "' aria-haspopup='menu' aria-expanded='false'" + dis
-    + (S.scaricoInCorso === u.username ? " aria-disabled='true'" : "") + " title='" + esc(titolo) + "'>"
-    + "<i aria-hidden='true'></i>Scarico <span>" + esc(et) + "</span></button>";
+    + (S.scaricoInCorso === u.username ? " aria-disabled='true'" : "") + " aria-label='" + esc(etichetta) + "' title='" + esc(titolo) + "'>"
+    + ICONA_SCARICO + "</button>";
 }
 /* Scarico non passa da posta(): nessun ridisegno né banner sopra la tabella.
    Lo stato e la scadenza arrivano sempre dal server, anche se serve una rilettura a parte. */
@@ -288,10 +303,10 @@ async function salvaScarico(btn, u, durata) {
     if (corrente) corrente.scarico = aggiornato.scarico;
     const el = pulsante();
     if (el) {
-      const { acceso, et, titolo } = statoScarico(aggiornato);
+      const { acceso, etichetta, titolo } = statoScarico(aggiornato);
       el.classList.toggle("on", acceso);
       el.classList.toggle("off", !acceso);
-      el.querySelector("span").textContent = et;
+      el.setAttribute("aria-label", etichetta);
       el.title = titolo;
     }
   } catch (e) {
