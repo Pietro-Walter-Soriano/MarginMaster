@@ -177,9 +177,9 @@ async function apri(locali, centri) {
   P.w.confirm = () => true;
   statoBtn().click(); await attendi(100);
   ok(P.posts.at(-1)?.azione === "modifica" && P.posts.at(-1)?.username === "anna" && P.posts.at(-1)?.attivo === false
-    && P.txt(statoBtn()) === "Riattiva" && /disattivato/.test(P.txt(riga("anna"))), "Disattiva salva e mostra Riattiva senza chiudere la finestra");
+    && P.txt(statoBtn()) === "Riattiva" && P.txt(riga("anna").querySelector("[data-lab='Stato']")) === "disattivo", "Disattiva salva, mostra disattivo e lascia aperta la finestra con Riattiva");
   statoBtn().click(); await attendi(100);
-  ok(P.posts.at(-1)?.attivo === true && P.txt(statoBtn()) === "Disattiva" && !/disattivato/.test(P.txt(riga("anna"))), "Riattiva ripristina lo stato");
+  ok(P.posts.at(-1)?.attivo === true && P.txt(statoBtn()) === "Disattiva" && P.txt(riga("anna").querySelector("[data-lab='Stato']")) === "attivo", "Riattiva ripristina lo stato attivo");
   D.getElementById("acc-modale").dispatchEvent(new P.w.MouseEvent("mousedown", { bubbles: true })); await attendi(100);
   ok(!D.getElementById("acc-modale"), "un clic fuori dal pannello la chiude");
   riga("walter").querySelector("[data-acc-mod]").click(); await attendi(100);

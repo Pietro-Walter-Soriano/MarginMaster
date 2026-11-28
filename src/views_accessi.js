@@ -170,7 +170,7 @@ function tabellaUtenti(d, io) {
       + (io_ ? " disabled title='Non puoi cambiare il tuo livello'" : "") + ">"
       + [1, 2, 3].map(l => "<option value='" + l + "'" + (u.livello === l ? " selected" : "") + ">"
         + esc(NOMI_LIV_BREVI[l]) + "</option>").join("") + "</select>";
-    const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivato</span>";
+    const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivo</span>";
     const azioni = "<span class='acc-az'>"
       + (u.livello === 1 ? "" : scaricoBtn(u, dis))
       + "<button type='button' class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + " title='Modifica' aria-label='Modifica " + esc(u.nome) + "'>✏️</button>"
@@ -1112,7 +1112,7 @@ function aggancia() {
     const attiva = el.dataset.v === "1";
     if (!attiva && !confirm("Disattivare " + u.nome + "? Esce subito dal gestionale e non può rientrare finché non lo riattivi.")) return;
     posta({ azione: "modifica", username: u.username, attivo: attiva },
-      esc(u.nome) + (attiva ? " è di nuovo attivo." : " è disattivato: le sue sessioni sono chiuse."));
+      esc(u.nome) + (attiva ? " è di nuovo attivo." : " è disattivo: le sue sessioni sono chiuse."));
   });
 
   s.querySelectorAll("[data-acc-vedi]").forEach(el => el.onclick = () => {
