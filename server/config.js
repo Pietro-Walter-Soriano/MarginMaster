@@ -9,6 +9,10 @@
 
 const OBBLIGATORIE = ["DATABASE_URL", "MEDUZA_USER", "MEDUZA_PASS_HASH", "MEDUZA_COOKIE_SECRET"];
 
+function leggiRelease() {
+  try { return require("fs").readFileSync(require("path").join(__dirname, "..", "RELEASE"), "utf8").trim().slice(0, 40) || ""; } catch (e) { return ""; }
+}
+
 function leggi(env = process.env) {
   const mancano = OBBLIGATORIE.filter(k => !env[k]);
   const porta = Number(env.PORT || 3000);
@@ -26,7 +30,9 @@ function leggi(env = process.env) {
     poolMax: Number(env.PG_POOL_MAX) || 10,
     /* corpi piu' grandi di cosi' si rifiutano prima di leggerli (Vercel: 4,5 MB) */
     corpoMaxMb: Number(env.MAX_BODY_MB) || 8,
-    versione: env.MM_RELEASE || "dev",
+    /* la release in corso: MM_RELEASE se c'e', altrimenti il file RELEASE che deploy/rilascia.sh scrive nella cartella della release
+       (lo sha del commit) prima di riavviare; senza nessuno dei due "dev". Si vede in /healthz. */
+    versione: env.MM_RELEASE || leggiRelease() || "dev",
   };
 }
 
