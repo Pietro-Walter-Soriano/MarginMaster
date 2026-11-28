@@ -172,6 +172,7 @@ function tabellaUtenti(d, io) {
     const stato = u.attivo ? "<span class='pill g'>attivo</span>" : "<span class='pill a'>disattivato</span>";
     const nPers = Object.keys(u.personali || {}).length;
     const azioni = "<span class='acc-az'>"
+      + (u.livello === 1 ? "" : scaricoBtn(u, dis))
       + "<button class='btn' data-acc-mod='" + esc(u.username) + "'" + dis + " title='Modifica' aria-label='Modifica'>✏️</button>"
       + (u.livello === 1 ? "" : "<button class='btn' data-acc-pp='" + esc(u.username) + "'" + dis
         + " title='Permessi di questa persona, sopra quelli del suo livello'>Permessi"
@@ -187,7 +188,7 @@ function tabellaUtenti(d, io) {
       + (u.aggiornato_da ? esc(u.aggiornato_da) + (u.aggiornato ? " · " + esc(dtIT(String(u.aggiornato))) : "") : "—") + "</div>";
     h += "<tr" + (u.attivo ? "" : " style='opacity:.6'") + ">"
       + "<td data-lab=''>" + esc(u.nome) + (io_ ? " <span class='mod'>sei tu</span>" : "")
-        + (u.scarico && u.scarico.valido ? " <span class='pill g' title='Permesso scarico attivo: " + (u.scarico.scade ? "fino al " + esc(dtIT(String(u.scarico.scade))) : "non scade") + "'>🔓 scarico</span>" : "") + "</td>"
+        + "</td>"
       + "<td data-lab='Utente'><span class='mono'>" + esc(u.username) + "</span></td>"
       + (env ? "<td data-lab='Password'>" + cellaPassword(u) + "</td>" : "")
       + "<td data-lab='Livello'>" + liv + "</td>"
@@ -246,24 +247,58 @@ function cellaAccesso(u, locali, centri, dis, multi) {
   return "<div class='acc-acc'>" + blocchi.join("") + "</div>";
 }
 
-/* IL PERMESSO SCARICO (D-290, Walter 28/11): per chi e' limitato ad alcuni centri, un flag temporaneo che in Ordini gli fa vedere TUTTI i centri e tutti gli ordini.
-   Si accende qui con un clic, scegliendo quanto dura: 12 ore (predefinita), fino a fine giornata di domani, oppure mai. Si cambia la durata riaccendendolo. */
-const SCARICO_DURATE = [["12h", "12 ore"], ["domani", "fino a domani sera"], ["mai", "mai (finché non lo tolgo)"]];
-function scaricoStato(sc) {
-  if (!sc) return "<span class='fl'>spento</span>";
-  if (!sc.valido) return "<span class='pill a'>scaduto</span> <span class='fl'>il " + esc(dtIT(String(sc.scade))) + "</span>";
-  return "<span class='pill g'>attivo</span> <span class='fl'>" + (sc.scade ? "fino al " + esc(dtIT(String(sc.scade))) : "non scade") + "</span>";
+/* IL PERMESSO SCARICO (D-290; ridotto a UN PULSANTE il 28/11). Per chi e' limitato ad alcuni centri: acceso, in Ordini vede TUTTI i centri e tutti gli ordini.
+   Un pulsante nella riga della persona: ROSSO = spento, VERDE = acceso, con la scadenza scritta dentro («fino alle 22:40», «fino a domani», «non scade»).
+   Il clic apre un piccolo menu: 12 ore · fino a domani sera · mai, e «Spegni» se e' acceso. Niente finestre, niente tendine, niente caselle. */
+const SCARICO_DURATE = [["12h", "12 ore"], ["domani", "Fino a domani sera"], ["mai", "Mai (finché non lo tolgo)"]];
+function scaricoEtichetta(sc) {
+  if (!sc || !sc.valido) return sc ? "scaduto" : "spento";
+  if (!sc.scade) return "non scade";
+  const d = new Date(sc.scade), oggi = new Date();
+  const ora = d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+  const giorno = x => x.toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const dom = new Date(oggi.getTime() + 864e5);
+  if (giorno(d) === giorno(oggi)) return "fino alle " + ora;
+  if (giorno(d) === giorno(dom)) return "fino a domani " + ora;
+  return "fino al " + d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", timeZone: "Europe/Rome" });
 }
-function scaricoHtml(u, dis) {
-  const sc = u.scarico, acceso = !!(sc && sc.valido);
-  const scelta = (S.scarico && S.scarico[u.username]) || "12h";
-  return "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Per chi usa solo alcuni centri: con il permesso scarico vede in Ordini <b>tutti i centri e tutti gli ordini</b>, anche quelli di altri. "
-    + "Poi torna com'era da solo. Registrare le consegne resta del permesso «Consegne — registrare».</div>"
-    + "<div class='acc-sc-r' style='display:flex;flex-wrap:wrap;gap:10px;align-items:center'>"
-    + "<label class='acc-chip' style='cursor:pointer'><input type='checkbox' data-acc-scarico='" + esc(u.username) + "'" + (acceso ? " checked" : "") + dis + "><span>Permesso scarico</span></label>"
-    + "<label class='sm'>Dura <select data-acc-scarico-dura='" + esc(u.username) + "'" + dis + ">"
-    + SCARICO_DURATE.map(([k, t]) => "<option value='" + k + "'" + (scelta === k ? " selected" : "") + ">" + esc(t) + "</option>").join("") + "</select></label>"
-    + "<span data-acc-scarico-st='" + esc(u.username) + "'>" + scaricoStato(sc) + "</span></div>";
+function scaricoBtn(u, dis) {
+  const sc = u.scarico, acceso = !!(sc && sc.valido), et = scaricoEtichetta(sc);
+  return "<button type='button' class='btn acc-scarico " + (acceso ? "on" : "off") + "' data-acc-scarico='" + esc(u.username) + "' aria-haspopup='menu' aria-expanded='false'" + dis
+    + " title='" + (acceso ? "Permesso scarico attivo: vede tutti i centri in Ordini. Clic per cambiare la durata o spegnerlo." : "Permesso scarico spento. Clic per accenderlo: vede tutti i centri in Ordini.") + "'>"
+    + "<i aria-hidden='true'></i>Scarico <span>" + esc(et) + "</span></button>";
+}
+/* il menu delle durate: uno solo per pagina, ancorato al pulsante; si chiude con Esc, un clic fuori o la scelta */
+let _menuScarico = null;
+function chiudiMenuScarico() { if (_menuScarico) { const b = _menuScarico._da; _menuScarico.remove(); _menuScarico = null; if (b) b.setAttribute("aria-expanded", "false"); } }
+function apriMenuScarico(btn, u) {
+  chiudiMenuScarico();
+  const acceso = !!(u.scarico && u.scarico.valido);
+  const m = document.createElement("div");
+  m.className = "acc-scarico-menu"; m.setAttribute("role", "menu"); m._da = btn;
+  m.innerHTML = "<div class='acc-sm-t'>Vede tutti i centri in Ordini</div>"
+    + SCARICO_DURATE.map(([k, t]) => "<button type='button' role='menuitem' data-d='" + k + "'>" + esc(t) + "</button>").join("")
+    + (acceso ? "<button type='button' role='menuitem' class='acc-sm-off' data-d='spegni'>Spegni</button>" : "");
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  m.style.top = Math.round(r.bottom + 4) + "px";
+  m.style.left = Math.max(8, Math.min(Math.round(r.left), window.innerWidth - m.offsetWidth - 8)) + "px";
+  btn.setAttribute("aria-expanded", "true");
+  _menuScarico = m;
+  const primo = m.querySelector("button"); if (primo) primo.focus();
+  m.addEventListener("click", e => {
+    const o = e.target.closest("button[data-d]"); if (!o) return;
+    const d = o.dataset.d;
+    chiudiMenuScarico();
+    posta({ azione: "scarico_utente", username: u.username, attivo: d !== "spegni", scade: d === "spegni" ? "mai" : d },
+      d === "spegni" ? esc(u.nome) + ": permesso scarico spento." : esc(u.nome) + ": permesso scarico acceso (" + esc(SCARICO_DURATE.find(x => x[0] === d)[1].toLowerCase()) + ").");
+  });
+  m.addEventListener("keydown", e => {
+    const bb = [...m.querySelectorAll("button")], i = bb.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); bb[(i + 1) % bb.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); bb[(i - 1 + bb.length) % bb.length].focus(); }
+    else if (e.key === "Escape") { e.stopPropagation(); chiudiMenuScarico(); btn.focus(); }
+  });
 }
 
 function finestraPersona(d, io) {
@@ -279,7 +314,6 @@ function finestraPersona(d, io) {
     + "<button type='button' class='btn' id='acc-m-chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + (S.msg ? "<div class='card' role='status' style='margin:0 0 12px;border-left:3px solid " + (S.msg.ok ? "var(--ok)" : "var(--bad)") + "'>" + S.msg.html + "</div>" : "")
     + (S.edit ? schedaModifica(d, io) : "")
-    + (u.livello === 1 ? "" : sez("acc-scarico-box", "Permesso scarico", scaricoHtml(u, dis)))
     + (multi || centri.length ? sez("acc-centri-box", "Locali e centri di costo",
       "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Un riquadro per locale: accendi il locale in cui può entrare e, sotto, i centri di costo che usa lì. "
       + "Nessun centro acceso = in quel locale li usa tutti. Si salva al clic.</div>" + cellaAccesso(u, locali, centri, dis, multi)) : "")
@@ -888,7 +922,9 @@ function caricaRegistro() {
 }
 
 /* ------------------------------------------------------------------ azioni */
+document.addEventListener("click", e => { if (_menuScarico && !_menuScarico.contains(e.target)) chiudiMenuScarico(); });
 function aggancia() {
+  chiudiMenuScarico();
   const s = sezione();
   if (!s) return;
   const reg = document.getElementById("acc-reg-t");
@@ -982,19 +1018,12 @@ function aggancia() {
       esc(u.nome) + " ora accede a: " + esc(nomi) + ".");
   });
 
-  /* il permesso scarico: la casella lo accende/spegne con la durata scelta nella tendina; cambiare la durata di uno acceso lo riaccende con la durata nuova */
-  const mandaScarico = nome => {
-    const cb = s.querySelector("[data-acc-scarico='" + nome + "']"), sel = s.querySelector("[data-acc-scarico-dura='" + nome + "']");
-    if (!cb || !sel) return;
-    (S.scarico = S.scarico || {})[nome] = sel.value;
-    posta({ azione: "scarico_utente", username: nome, attivo: cb.checked, scade: sel.value },
-      cb.checked ? "Permesso scarico attivo" : "Permesso scarico tolto");
-  };
-  s.querySelectorAll("[data-acc-scarico]").forEach(el => el.onchange = () => mandaScarico(el.dataset.accScarico));
-  s.querySelectorAll("[data-acc-scarico-dura]").forEach(el => el.onchange = () => {
-    (S.scarico = S.scarico || {})[el.dataset.accScaricoDura] = el.value;
-    const cb = s.querySelector("[data-acc-scarico='" + el.dataset.accScaricoDura + "']");
-    if (cb && cb.checked) mandaScarico(el.dataset.accScaricoDura);
+  /* il permesso scarico: un clic sul pulsante apre il menu delle durate (si chiude con un clic fuori, con Esc o scegliendo) */
+  s.querySelectorAll("[data-acc-scarico]").forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    if (_menuScarico && _menuScarico._da === el) return chiudiMenuScarico();
+    const u = (S.dati.utenti || []).find(x => x.username === el.dataset.accScarico);
+    if (u) apriMenuScarico(el, u);
   });
   s.querySelectorAll("[data-acc-cen]").forEach(el => el.onchange = () => {
     const nome = el.dataset.accCen;
