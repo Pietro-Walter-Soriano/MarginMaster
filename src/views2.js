@@ -456,7 +456,7 @@ function vistaPrima(sec) {
 }
 /* Piu' passate, dopo i «toggle»: certe tendine disegnano il contenuto solo quando si aprono (D-094), e
    quelle dentro esistono solo dopo. */
-function vistaDopo(sec, v) {
+function vistaDopo(sec, v, dopoApertura) {
   const resto = new Set(v.aperte);
   const passa = () => {
     if (!resto.size) return;
@@ -468,6 +468,8 @@ function vistaDopo(sec, v) {
   /* si torna dove si era solo se ci si era mossi (e dove lo scroll non c'e', come nei test, non si chiede) */
   const torna = () => { if (v.y > 0 && (window.scrollY || 0) !== v.y) window.scrollTo(0, v.y); };
   passa();
+  /* Articoli: ricostruisce i soli contenuti riaperti prima di misurare la posizione. */
+  if (v.y > 0) dopoApertura?.();
   torna();
   let giri = 0;
   const ancora = () => { passa(); torna(); if (resto.size && ++giri < 6) setTimeout(ancora, 0); };
@@ -512,22 +514,24 @@ function periodoDellaSezione(tab) {
     NOTA = "";
   }
 }
-function vaiA(tab, { indietro = false, y = 0 } = {}) {
+function vaiA(tab, { indietro = false, y = 0, vista = null } = {}) {
   if (tab !== TAB) svuotaRicerca(TAB);
   periodoDellaSezione(tab);
   if (!indietro && tab !== TAB) {
-    PILA.push({ tab: TAB, y: window.scrollY || 0 });
+    const articoli = TAB === "referenze" && document.getElementById("s-referenze");
+    PILA.push({ tab: TAB, y: window.scrollY || 0, vista: articoli ? vistaPrima(articoli) : null });
     if (PILA.length > PILA_MAX) PILA.shift();
   }
   TAB = tab;
-  render();
-  if (indietro) window.scrollTo(0, y || 0);
+  render(vista);
+  if (indietro && !vista) window.scrollTo(0, y || 0);
+  else if (indietro && !y) window.scrollTo(0, 0);
 }
 function tornaIndietro() {
   /* si salta quello che non c'e' piu' (una scheda non permessa nel locale cambiato) e quello che coincide con la scheda in cui si e' */
   while (PILA.length) {
     const v = PILA.pop();
-    if (v.tab !== TAB && (TABS_ON.find(t => t[0] === v.tab) || TABS_OK.find(t => t[0] === v.tab))) return vaiA(v.tab, { indietro: true, y: v.y });
+    if (v.tab !== TAB && (TABS_ON.find(t => t[0] === v.tab) || TABS_OK.find(t => t[0] === v.tab))) return vaiA(v.tab, { ...v, indietro: true });
   }
 }
 /* il bottone e' fisso fuori da ogni scheda (non si ridisegna con loro): qui si tiene solo acceso o spento, con l'etichetta della scheda di arrivo */
@@ -542,7 +546,7 @@ function aggiornaIndietro() {
   b.setAttribute("aria-label", b.title);
 }
 
-function render() {
+function render(vistaIndietro) {
   dipingiPeriodo();
   const tieni = TIENI_VISTA;
   TIENI_VISTA = false;
@@ -665,7 +669,7 @@ function render() {
       + (WIP[tab[0]] ? " <span class='nb'>" + esc(WIP[tab[0]]) + "</span>" : "") + "</h2>"
       + (DOMANDA[tab[0]] ? "<p>" + DOMANDA[tab[0]] + "</p>" : "");
   }
-  const vista = tieni ? vistaPrima(sec) : null;
+  const vista = TAB === "referenze" && vistaIndietro?.aperte ? vistaIndietro : tieni ? vistaPrima(sec) : null;
   const out = V[TAB]();
   sec.innerHTML = out.html;
 
@@ -676,7 +680,7 @@ function render() {
   if (out.after) out.after();
   /* l'avviso fisso degli aumenti di prezzo (views1.js): in ogni pagina, per chi ha la scheda Alert, finche' non lo si apre */
   if (window.MEDUZA_ALERT_AVVISO) { try { window.MEDUZA_ALERT_AVVISO(TABS_ON.some(t => t[0] === "alert")); } catch (e) { /* un guasto dell'avviso non ferma la pagina */ } }
-  if (vista) vistaDopo(sec, vista);
+  if (vista) vistaDopo(sec, vista, out.dopoRipristino);
   /* la scheda dell'articolo aperta si riapre coi dati nuovi (D-134, views3.js) */
   if (window.MEDUZA_RIAPRI_SCHEDA) window.MEDUZA_RIAPRI_SCHEDA();
   aggiornaIndietro();

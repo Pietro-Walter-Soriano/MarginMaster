@@ -848,12 +848,19 @@ async function modoLocale() {
     if (!DATA) console.log("skip DOM LV1/LV2: manca dist/meduza-cruscotto.html (payload locale)");
     else {
       /* LV2: vede i numeri, i prezzi base in sola lettura */
-      const baseInputs = pg => { pg.vai("referenze"); return [...pg.D.querySelectorAll("input[data-base-k]")]; };
+      const baseInputs = async pg => {
+        pg.vai("referenze");
+        const host = pg.D.querySelector("#s-referenze [data-merc-tab]");
+        if (!host) return [];
+        for (let p = host; p && p.id !== "s-referenze"; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+        await attendi(() => host.querySelector("input[data-base-k]"), 3000);
+        return [...host.querySelectorAll("input[data-base-k]")];
+      };
       pg = await apri(lA3.cookie, true);
       ok(pg.partita && !pg.errori.length, "LV2: l'app parte senza errori" + (pg.errori.length ? " — " + pg.errori.slice(0, 3).join(" | ") : ""));
       ok(pg.nav().includes("cockpit") && pg.nav().includes("tracciabilita") && !pg.nav().includes("accessi"),
         "LV2: schede contabili e Tracciabilita', niente Accessi");
-      let bi = baseInputs(pg);
+      let bi = await baseInputs(pg);
       ok(bi.length > 0 && bi.every(el => el.readOnly), "LV2: i " + bi.length + " campi prezzo base di Referenze sono in sola lettura");
       pg.vai("promemoria");
       ok(!!pg.D.getElementById("prm-add-btn"), "LV2 con 'promemoria': il bottone Aggiungi c'e'");
@@ -871,7 +878,7 @@ async function modoLocale() {
       pg = await apri(T2, true);
       ok(pg.partita && !pg.errori.length, "LV1: l'app parte senza errori" + (pg.errori.length ? " — " + pg.errori.slice(0, 3).join(" | ") : ""));
       ok(pg.nav().includes("accessi") && pg.nav().includes("cockpit") && pg.nav().includes("tracciabilita"), "LV1: c'e' la scheda Accessi");
-      bi = baseInputs(pg);
+      bi = await baseInputs(pg);
       ok(bi.length > 0 && bi.every(el => !el.readOnly), "LV1: i campi prezzo base sono scrivibili");
       pg.vai("accessi");
       const pronto = await attendi(() => pg.D.querySelectorAll("#s-accessi [data-acc-perm]").length, 3000);

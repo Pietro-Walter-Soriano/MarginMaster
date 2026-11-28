@@ -73,38 +73,38 @@ Object.defineProperty(V, "_sp", { configurable: true, get: () => ({ tendineHtml,
 V.referenze = function () {
   const r = M.range(0);
   const mb = merceoBlock(r);
-  const h = mb.html || "";
+  if (!mb) { window._MEDUZA_INDICE = []; return { html: "" }; }
+  const h = mb.html;
 
   /* Esponi l'indice piatto globalmente: V.promemoria lo usa per recuperare cat/sub */
   window._MEDUZA_INDICE = mb.indice;
 
-  return { html: h, after: function () {
+  let montaAperti;
+  return { html: h, dopoRipristino: () => montaAperti?.(), after: function () {
     const mba = merceoAfter(mb);
     /* Aggancia salvataggio base + click dettaglio su tutti gli elementi della card merceologia */
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
     if (merceoCard) {
       if (V._pz) V._pz.aggancia(merceoCard);
-      merceoCard.querySelectorAll("details").forEach(el => { el.open = false; });
-      if (mba && mba.ripristina) mba.ripristina();
       riapriZona(merceoCard);
       riapriUnita(merceoCard, mb.coppieUnita);
       riapriPeso(merceoCard, mb.coppiePk);
       agganciaZebra(merceoCard);
       agganciaFisarmonica(merceoCard);
-      agganciaBaseInputs(merceoCard);
       /* il cestino delle note: clic sulla riga = apre la fattura */
       merceoCard.querySelectorAll("#ar-cestino tr[data-ff-url]").forEach(function (tr) {
         tr.addEventListener("click", function () { window.open(tr.getAttribute("data-ff-url"), "_blank", "noopener,noreferrer"); });
       });
-      agganciaSelezione(merceoCard, mb.indice);
+      const selezione = agganciaSelezione(merceoCard, mb.indice, mba.rigaVisibile);
       agganciaZone(merceoCard, mb.coppieZona);
       agganciaCestino(merceoCard);
       agganciaUnita(merceoCard, mb.coppieUnita);
       agganciaPesoLista(merceoCard, mb.coppiePk);
       agganciaBench(merceoCard);
-      if (mba && mba.apriDettaglio) {
-        agganciaRefClick(merceoCard, mb.indice, mba.apriDettaglio);
-      }
+      agganciaRefClick(merceoCard, mb.indice, mba.apriDettaglio);
+      mba.avvia(selezione);
+      mba.ripristina();
+      montaAperti = mba.montaAperti;
     }
   }};
 };
@@ -122,6 +122,7 @@ const MS_BLOCCO = 40;
 let _msMsg = null;               // l'esito dell'ultimo spostamento, mostrato dalla barra dopo il ridisegno
 let _msTimer = 0;
 const msOn = () => PUO_BASE && window.CLASSI_MAN_OK !== false;
+const chiaveSelezione = (nome, forn = "", unita = "") => nome + "|" + forn + "|" + unita;
 function msBarraHtml() {
   if (!msOn()) return "";
   return "<div class='ms-barra' data-ms hidden role='region' aria-label='Articoli selezionati'>"
@@ -139,7 +140,7 @@ function msBarraHtml() {
     + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questi articoli, anche quelle che arriveranno, "
     + "per tutti i dispositivi.</div></div></div>";
 }
-function agganciaSelezione(card, indice) {
+function agganciaSelezione(card, indice, rigaVisibile) {
   /* La barra nasce dentro la sezione, ma una sezione ha `backdrop-filter` (cruscotto.html, «vetro»): un filtro fa da
      contenitore anche per i figli `position:fixed`, che restavano ancorati al fondo della sezione e non si vedevano (D-170).
      Si sposta nel <body>, fuori da ogni filtro, e si toglie la copia del disegno precedente. */
@@ -156,17 +157,16 @@ function agganciaSelezione(card, indice) {
     for (let p = tr; p && p !== card; p = p.parentElement) if (p.hidden || (p.style && p.style.display === "none")) return false;
     return true;
   };
-  /* ripristino dopo un ridisegno: gli articoli ancora presenti restano spuntati, gli altri escono dalla selezione */
-  const presenti = new Set();
-  for (const c of tutte()) {
-    presenti.add(c.dataset.selK);
-    if (MS_SEL.has(c.dataset.selK)) { c.checked = true; c.closest("tr").classList.add("ms-on"); }
+  /* L'indice, non il DOM: la selezione sopravvive anche se la tabella non è stata ancora montata. */
+  const chiave = x => chiaveSelezione(x.nome, x.fornitori[0] || "", x.unita);
+  if (MS_SEL.size) {
+    const presenti = new Set(indice.map(chiave));
+    for (const k of MS_SEL) if (!presenti.has(k)) MS_SEL.delete(k);
   }
-  for (const k of [...MS_SEL]) if (!presenti.has(k)) MS_SEL.delete(k);
+  const selezionati = (soloVisibili) => MS_SEL.size ? indice.filter((x, i) => MS_SEL.has(chiave(x)) && (!soloVisibili || rigaVisibile(i))) : [];
 
   function aggiorna(soloTab) {
-    const sp = Array.from(card.querySelectorAll("input[data-sel-k]:checked")).map(c => ({ c, tr: c.closest("tr") }));
-    const vis = sp.filter(r => visibile(r.tr));
+    const sp = selezionati(false), vis = selezionati(true);
     const nasc = sp.length - vis.length;
     const n = q("[data-ms-n]");
     /* fuori da Articoli (altra scheda, o la scheda e' stata ridisegnata) la barra non si vede: sta nel body, non piu' nella sezione */
@@ -225,7 +225,7 @@ function agganciaSelezione(card, indice) {
     const cpan = q("[data-ms-cpan]");
     if (!cpan.hidden) { cpan.hidden = true; return; }
     pan.hidden = true; cpan.hidden = false;
-    const scelti = tutte().filter(c => c.checked && visibile(c.closest("tr"))).map(c => indice[+c.closest("tr").dataset.i]).filter(Boolean);
+    const scelti = selezionati(true);
     const coppie = [], viste = new Set();
     for (const x of scelti) for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) {
       const k = M.urChiave(d, f);
@@ -235,13 +235,13 @@ function agganciaSelezione(card, indice) {
     window.MEDUZA_REPARTI.assegnaGruppo(nuovo, coppie, function (t) { _msMsg = t; nuovo.hidden = true; aggiorna(); });
     nuovo.hidden = false;
   };
-  q("[data-ms-no]").onclick = function () { for (const c of tutte()) if (c.checked) segna(c, false); aggiorna(); };
+  q("[data-ms-no]").onclick = function () { MS_SEL.clear(); for (const c of tutte()) if (c.checked) segna(c, false); aggiorna(); };
 
   q("[data-ms-ok]").onclick = function () {
     if (!T) return;
     const v = T.leggi();
     if (v.errore) { st.textContent = "⚠ " + v.errore; return; }
-    const scelti = tutte().filter(c => c.checked && visibile(c.closest("tr"))).map(c => indice[+c.closest("tr").dataset.i]).filter(Boolean);
+    const scelti = selezionati(true);
     const coppie = [], viste = new Set();
     for (const x of scelti) for (const [f, ds] of Object.entries(x.descForn || {})) for (const d of ds) {
       const k = M.urChiave(d, f);
@@ -277,15 +277,12 @@ function agganciaSelezione(card, indice) {
       /* un articolo e' spostato solo se lo sono tutte le sue coppie */
       const interi = new Set(scelti.filter(x => Object.entries(x.descForn || {}).every(([f, ds]) => ds.every(d => fatte.has(M.urChiave(d, f))))));
       const nOk = interi.size;
-      for (const c of tutte()) {
-        const x = indice[+c.closest("tr").dataset.i];
-        if (x && interi.has(x)) MS_SEL.delete(c.dataset.selK);
-      }
+      for (const x of interi) MS_SEL.delete(chiave(x));
       _msMsg = errore
         ? "⚠ spostati " + nOk + " articoli su " + scelti.length + " in " + dove + ": " + errore + ". Gli altri restano selezionati."
         : "✓ " + (nOk === 1 ? "1 articolo spostato" : nOk + " articoli spostati") + " in " + dove;
       clearTimeout(_msTimer);
-      _msTimer = setTimeout(function () { _msMsg = null; const b = document.querySelector("[data-ms]"); if (b && !document.querySelector("input[data-sel-k]:checked")) b.hidden = true; }, 9000);
+      _msTimer = setTimeout(function () { _msMsg = null; const b = document.querySelector("[data-ms]"); if (b && !MS_SEL.size) b.hidden = true; }, 9000);
       if (scritti.length) window.MEDUZA_RENDER_TIENI();
       else {
         barra.querySelectorAll("button,select,input").forEach(e => { e.disabled = false; });
@@ -296,6 +293,13 @@ function agganciaSelezione(card, indice) {
       .then(function () { esito(null); }, function (err) { esito(err && err.message ? err.message : "errore"); });
   };
   aggiorna();
+  return function (host) {
+    for (const c of host.querySelectorAll("input[data-sel-k]")) {
+      c.checked = MS_SEL.has(c.dataset.selK);
+      c.closest("tr").classList.toggle("ms-on", c.checked);
+    }
+    if (MS_SEL.size) aggiorna(host);
+  };
 }
 
 /* ======================================== ZONA ASSEGNATA A MANO (D-090, D-102) */
@@ -1049,6 +1053,14 @@ function merceoBlock(r) {
 
   /* Indice piatto di tutte le referenze con posizione gerarchica + emoji */
   const indice = indiceArticoli(macro);
+  /* Le intestazioni sono leggere e restano indirizzabili dai filtri. Le tabelle e i loro
+     benchmark si costruiscono solo quando il ramo foglia diventa visibile. */
+  const tabelle = [];
+  const tabella = (refs, totaleMacro, c, s, g, z) => {
+    if (!refs.length) return "";
+    const i = tabelle.push({ refs, totaleMacro, c, s, g, z }) - 1;
+    return "<div data-merc-tab='" + i + "'></div>";
+  };
   /* Le coppie descrizione + fornitore con una tendina di zona (D-090), per indice */
   const coppieZona = [];
   /* ...e quelle con una tendina dell'unita' di misura (D-093) */
@@ -1157,7 +1169,7 @@ function merceoBlock(r) {
   h += "<div class='macro-grid'>";
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
-    REF_MTOT = ncM ? 0 : m.tot;
+    const totaleMacro = ncM ? 0 : m.tot;
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
        della riga e, su uno schermo largo, l'occhio saltava di riga: ogni riga ha il suo bordo e
        le righe VISIBILI hanno colori alterni (zebraAlbero, 03/10, richiesta del cliente). */
@@ -1194,7 +1206,7 @@ function merceoBlock(r) {
         /* Sottocategoria senza dettaglio (`grps` = un solo gruppo con `k === null`):
            tabella referenze diretta, senza livello gruppo. */
         const senzaDett = s.grps.length === 1 && s.grps[0].k == null;
-        if (senzaDett) { h += refTbl(s.refs) + "</details>"; continue; }
+        if (senzaDett) { h += tabella(s.refs, totaleMacro) + "</details>"; continue; }
 
         for (const g of s.grps) {
           const nome = g.k == null ? "(senza gruppo)" : g.k;
@@ -1206,13 +1218,13 @@ function merceoBlock(r) {
             + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
-          if (!g.zone.length) { h += bnBarra(g.refs, c, s, g) + refTbl(g.refs) + "</details>"; continue; }
+          if (!g.zone.length) { h += tabella(g.refs, totaleMacro, c, s, g) + "</details>"; continue; }
           for (const z of g.zone) {
             h += "<details class='lv lv-z' data-zona='" + esc(z.k) + "'>"
               + "<summary class='mt mt-z'>"
               + "<span" + (z.nd ? " style='color:var(--tx2)'" : "") + ">" + (z.nd ? "❔ " : z.altro ? "➕ " : "🔹 ") + esc(z.k) + "</span>"
               + cifreMt(z.qta, z.tot, g.tot, "del gruppo") + "</summary>"
-              + bnBarra(z.refs, c, s, g, z) + refTbl(z.refs, { z, g, s, c, coppie: coppieZona }) + "</details>";
+              + tabella(z.refs, totaleMacro, c, s, g, z) + "</details>";
           }
           h += "</details>";
         }
@@ -1253,7 +1265,7 @@ function merceoBlock(r) {
           c: ["<span class='p' style='white-space:nowrap'>" + esc(dIT(n.data)) + "</span>", "<span class='p'>" + esc(n.fornitore || "") + "</span>",
             "<span class='p sm'>" + esc(n.num || "n/d") + "</span>", "<span class='p'>" + esc(n.descrizione || n.prodotto || "") + "</span>"] }))) : "")
       + "</div></details>" : "";
-  return { html: h + "</div>" + cestino + V._sezFissaChiude + modale, indice, catList, sid, sugId, resId, catId, coppieZona, coppieUnita, coppiePk };
+  return { html: h + "</div>" + cestino + V._sezFissaChiude + modale, indice, tabelle, r, catList, sid, sugId, resId, catId, coppieZona, coppieUnita, coppiePk };
 }
 
 /* I prodotti nel cestino (Walter, 31/10): uscito un prodotto da Articoli, prezzi e alert, qui si vede con i giorni che restano per
@@ -1382,8 +1394,29 @@ function merceoAfter(mb) {
   let ripristinaBarra = null;
   let azzeraFornitoreVista = null;      // la imposta il blocco del filtro fornitore, piu' sotto
 
-  /* ---- A→Z e filtro fornitore referenze ---- */
   const card = inp.closest(".sez, .card");
+  const perArticolo = [], perRamo = new Map();
+  const hostVisibile = (host, controllaApertura) => {
+    for (let p = host; p && p !== card; p = p.parentElement) {
+      if (p.hidden || p.style.display === "none" || (controllaApertura && p.tagName === "DETAILS" && !p.open)) return false;
+    }
+    return !!host;
+  };
+  const ospiti = card ? [...card.querySelectorAll("[data-merc-tab]")] : [];
+  for (const host of ospiti) {
+    const tab = mb.tabelle[+host.dataset.mercTab];
+    for (const rf of tab.refs) perArticolo[rf._i] = host;
+    for (let d = host.closest("details.lv"); d; d = d.parentElement.closest("details.lv")) {
+      let r = perRamo.get(d);
+      if (!r) perRamo.set(d, r = []);
+      r.push(host);
+    }
+  }
+  const rispondeNelRamo = (d, fn) => (perRamo.get(d) || []).some(host => mb.tabelle[+host.dataset.mercTab].refs.some(rf => fn(idx[rf._i])));
+  const rigaVisibile = i => hostVisibile(perArticolo[i], false) && delForn(idx[i]);
+  let monta = () => {}, avvia = () => {}, dopoFiltro = () => {};
+
+  /* ---- A→Z e filtro fornitore referenze ---- */
   if (card) {
     const fornBtn = document.getElementById("merc-forn-btn");
     const fornPop = document.getElementById("merc-forn-pop");
@@ -1395,12 +1428,8 @@ function merceoAfter(mb) {
     idx.forEach(x => { (x.fornitori || []).forEach(f => { if (f) fornSet.add(f); }); });
     const tuttiFornitori = Array.from(fornSet).sort((a, b) => a.localeCompare(b));
 
-    /* Righe e rami fotografati adesso, prima di qualunque riordino: l'ordine di render
-       (spesa decrescente) e' il default a cui A→Z spento deve tornare esatto. Il modale
-       di dettaglio sta dentro la card ma non e' albero: resta fuori dal filtro. */
-    const righe = Array.from(card.querySelectorAll("tr[data-i]"));
-    const tbodies = Array.from(new Set(righe.map(tr => tr.parentElement)));
-    tbodies.forEach(tb => { tb._righeDefault = Array.from(tb.querySelectorAll("tr[data-i]")); });
+    /* L'ordine originale di ogni tabella si registra al montaggio. */
+    const tbodies = new Map();
     const albero = Array.from(card.querySelectorAll("details")).filter(d => !res.contains(d));
     const apertiDalFiltro = new Set();
 
@@ -1439,20 +1468,21 @@ function merceoAfter(mb) {
         ord.forEach((d, i) => { segni[i].replaceWith(d); });
       });
     }
+    function ordinaTabella(def, tb) {
+      const ord = def.slice();
+      if (MERC_STATO.col) {
+        const C = MERC_STATO.col, at = "data-sort-" + C.k, txt = C.k === "forn";
+        const v = tr => { const t = tr.getAttribute(at); return txt ? String(t || "") : (t === null || t === "" ? null : Number(t)); };
+        ord.sort((a, b) => {
+          const x = v(a), y = v(b);
+          if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+          return C.dir * (txt ? chiaveAz(x).localeCompare(chiaveAz(y), "it", { numeric: true }) : x - y);
+        });
+      } else if (MERC_STATO.az) ord.sort((a, b) => chiaveAz(nomeDi(a)).localeCompare(chiaveAz(nomeDi(b)), "it", { numeric: true }));
+      if (ord.some((tr, i) => tb.children[i] !== tr)) for (const tr of ord) tb.appendChild(tr);
+    }
     function ordinaRighe() {
-      tbodies.forEach(tb => {
-        const ord = tb._righeDefault.slice();
-        if (MERC_STATO.col) {
-          const C = MERC_STATO.col, at = "data-sort-" + C.k, txt = C.k === "forn";
-          const v = tr => { const t = tr.getAttribute(at); return txt ? String(t || "") : (t === null || t === "" ? null : Number(t)); };
-          ord.sort((a, b) => {
-            const x = v(a), y = v(b);
-            if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;      // le celle vuote stanno sempre in fondo
-            return C.dir * (txt ? chiaveAz(x).localeCompare(chiaveAz(y), "it", { numeric: true }) : x - y);
-          });
-        } else if (MERC_STATO.az) ord.sort((a, b) => chiaveAz(nomeDi(a)).localeCompare(chiaveAz(nomeDi(b)), "it", { numeric: true }));
-        ord.forEach(tr => { tb.appendChild(tr); });
-      });
+      tbodies.forEach(ordinaTabella);
       ordinaRami();
       segnaOrdine();
       zebraAlbero(card);
@@ -1463,10 +1493,10 @@ function merceoAfter(mb) {
     menuOrd.innerHTML = "<button type='button' role='menuitemradio' data-ord='spesa'>Per spesa <small>la più alta prima</small></button>"
       + "<button type='button' role='menuitemradio' data-ord='az'>Alfabetico <small>A→Z, anche categorie e gruppi</small></button>";
     document.body.appendChild(menuOrd);
-    function segnaOrdine() {
+    function segnaOrdine(root = card) {
       menuOrd.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String((b.dataset.ord === "az") === !!MERC_STATO.az)));
-      card.querySelectorAll("[data-merc-ord]").forEach(b => { b.classList.toggle("on", !!MERC_STATO.az && !MERC_STATO.col); });
-      card.querySelectorAll("[data-merc-col]").forEach(b => {
+      root.querySelectorAll("[data-merc-ord]").forEach(b => { b.classList.toggle("on", !!MERC_STATO.az && !MERC_STATO.col); });
+      root.querySelectorAll("[data-merc-col]").forEach(b => {
         const on = !!MERC_STATO.col && MERC_STATO.col.k === b.dataset.mercCol;
         b.classList.toggle("on", on); b.dataset.dir = on ? (MERC_STATO.col.dir > 0 ? "su" : "giu") : "";
       });
@@ -1520,20 +1550,81 @@ function merceoAfter(mb) {
     function filtraFornitore() {
       const F = MERC_STATO.forn.toUpperCase();
       const conRighe = new Set();
-      righe.forEach(tr => {
-        const x = idx[+tr.dataset.i];
-        tr.hidden = !!F && !(x && (x.fornitori || []).some(f => String(f).toUpperCase() === F));
-        if (!F || tr.hidden) return;
-        for (let p = tr.parentElement; p && p !== card; p = p.parentElement)
-          if (p.tagName === "DETAILS") conRighe.add(p);
-      });
+      if (F) for (const d of perRamo.keys()) if (rispondeNelRamo(d, delForn)) conRighe.add(d);
+      tbodies.forEach(rows => rows.forEach(tr => { tr.hidden = !delForn(idx[+tr.dataset.i]); }));
       albero.forEach(d => {
         d.hidden = !!F && !conRighe.has(d);
         if (F && !d.hidden && !d.open) { d.open = true; apertiDalFiltro.add(d); }
       });
       /* Tolto il filtro si richiude solo cio' che il filtro aveva aperto. */
-      if (!F) { apertiDalFiltro.forEach(d => { d.open = false; }); apertiDalFiltro.clear(); }
+      if (!F) { apertiDalFiltro.forEach(d => { d.open = d.classList.contains("lv-uno"); }); apertiDalFiltro.clear(); }
+      pianificaVisibili();
     }
+
+    let selezione = null, carrelloPronto = false;
+    monta = host => {
+      if (!host || host.firstElementChild || !card.isConnected || !hostVisibile(host, true)) return;
+      const { refs, totaleMacro, c, s, g, z } = mb.tabelle[+host.dataset.mercTab];
+      host.innerHTML = (g ? bnBarra(refs, c, s, g, z, mb.r) : "")
+        + refTbl(refs, z ? { z, g, s, c, coppie: mb.coppieZona } : null, totaleMacro, mb.r);
+      const tb = host.querySelector("tbody"), rows = [...tb.rows];
+      tbodies.set(tb, rows);
+      if (MERC_STATO.forn) rows.forEach(tr => { tr.hidden = !delForn(idx[+tr.dataset.i]); });
+      if (MERC_STATO.az || MERC_STATO.col) { ordinaTabella(rows, tb); segnaOrdine(host); }
+      agganciaBaseInputs(host);
+      if (selezione) selezione(host);
+      if (host.querySelector("button[data-cart]")) {
+        const OR = window.MEDUZA_ORDINI;
+        if (OR?.segna) {
+          if (carrelloPronto) OR.segna(host, idx, false);
+          else {
+            OR.segna(card, idx, true);
+            if (OR.carica) OR.carica(false).then(() => { if (card.isConnected) OR.segna(card, idx, false); });
+          }
+          carrelloPronto = true;
+        }
+      }
+    };
+
+    /* Il clic su una foglia monta la tabella nello stesso evento: il primo disegno
+       del ramo aperto contiene già i prodotti. Filtri e ripristini (toggle) usano la coda. */
+    const pendenti = new Set();
+    let frame = 0;
+    const svuota = () => {
+      frame = 0;
+      if (!card.isConnected || !card.closest("section.on")) { pendenti.clear(); return; }
+      const inizio = performance.now();
+      for (const host of pendenti) {
+        pendenti.delete(host); monta(host);
+        if (performance.now() - inizio >= 8) break;
+      }
+      if (pendenti.size) frame = requestAnimationFrame(svuota);
+    };
+    function pianifica(insieme) {
+      for (const host of insieme) if (!host.firstElementChild && hostVisibile(host, true)) pendenti.add(host);
+      if (pendenti.size && !frame) frame = requestAnimationFrame(svuota);
+    }
+    const pianificaVisibili = () => pianifica(ospiti);
+    dopoFiltro = pianificaVisibili;
+    avvia = riprendiSelezione => {
+      selezione = riprendiSelezione;
+      card.addEventListener("click", e => {
+        const sm = e.target.closest?.("summary.mt");
+        const d = sm?.parentElement;
+        if (!d || d.open || e.defaultPrevented || e.target.closest("a,button,input,select,textarea")) return;
+        const host = d.querySelector(":scope > [data-merc-tab]");
+        if (!host || host.firstElementChild) return;
+        // Dopo i gestori del clic (inclusa la fisarmonica), ma prima del prossimo disegno.
+        e.preventDefault();
+        d.open = true;
+        monta(host);
+      });
+      card.addEventListener("toggle", e => {
+        const d = e.target;
+        if (!d.open || !d.classList.contains("lv") || !hostVisibile(d, true)) return;
+        pianifica(perRamo.get(d) || []);
+      }, true);
+    };
 
     function renderFornList(filtro) {
       if (!fornListEl) return;
@@ -1660,13 +1751,16 @@ function merceoAfter(mb) {
     if (!card) return null;
     togliEvidenza();
     const i = idx.indexOf(x);
-    const tr = i < 0 ? null : card.querySelector("tr[data-i='" + i + "']");
-    if (!tr) return null;
+    const host = perArticolo[i];
+    if (!host) return null;
     const lv = [];
-    for (let p = tr.parentElement; p && p !== card; p = p.parentElement) {
+    for (let p = host; p && p !== card; p = p.parentElement) {
       if (p.hidden || (p.style && p.style.display === "none")) p.style.display = "";
       if (p.tagName === "DETAILS") { p.open = true; if (p.classList.contains("lv") || p.hasAttribute("data-grp")) lv.push(p); }
     }
+    monta(host);
+    const tr = host.querySelector("tr[data-i='" + i + "']");
+    if (!tr) return null;
     lv.forEach((d, n) => d.classList.add(n === 0 ? "evid-fine" : "evid", "evid"));
     tr.classList.add("evid-riga");
     card._evidRow = tr;
@@ -1931,6 +2025,7 @@ function merceoAfter(mb) {
     if (!val) {
       card.querySelectorAll("[data-cat]").forEach(el => { el.style.display = ""; });
       card.querySelectorAll("[data-sub]").forEach(el => { el.style.display = ""; });
+      dopoFiltro();
       return;
     }
     /* Apre la macro parent di un [data-cat]: risale l'albero DOM fino al primo <details>
@@ -1985,6 +2080,7 @@ function merceoAfter(mb) {
         }
       });
     }
+    dopoFiltro();
   }
 
   function chiudiOverlay() {
@@ -2027,10 +2123,15 @@ function merceoAfter(mb) {
        (o il cui nome contiene «pat») terrebbe aperto qualunque gruppo in cui ha una riga, anche se il prodotto cercato e' un altro. */
     /* ...a meno che nessun nome (prodotto o ramo) risponda da nessuna parte: allora si sta cercando un fornitore e contano i fornitori */
     const senzaForn = idx.some(x => rispondeA(x, ql, true));
-    const conRisposta = d => Array.from(d.querySelectorAll("tr[data-i]")).some(tr => { const x = idx[+tr.dataset.i]; return x && rispondeA(x, ql, senzaForn); });
+    const conRisposta = d => rispondeNelRamo(d, x => x && rispondeA(x, ql, senzaForn));
     const passa = d => {
       if (testa(d).includes(ql)) return;                       // il suo nome risponde: tutto il suo ramo e' pertinente
-      if (!conRisposta(d)) { d.querySelectorAll("details[open]").forEach(f => { f.open = false; }); d.open = false; return; }
+      if (!conRisposta(d)) {
+        d.querySelectorAll("details[open]:not(.lv-uno)").forEach(f => { f.open = false; });
+        if (!d.classList.contains("lv-uno")) d.open = false;
+        else rami(d).forEach(passa);
+        return;
+      }
       rami(d).forEach(passa);                                  // qualcosa dentro risponde: si guarda ramo per ramo
     };
     Array.from(card.querySelectorAll("details.lv-m")).filter(d => d.open && !res.contains(d)).forEach(passa);
@@ -2062,7 +2163,8 @@ function merceoAfter(mb) {
     segnaCat();
     if (ripristinaBarra) ripristinaBarra();
   }
-  return { apriDettaglio: _mostraPannello, ripristina };
+  return { apriDettaglio: _mostraPannello, ripristina, rigaVisibile, avvia,
+    montaAperti: () => { for (const host of ospiti) monta(host); } };
 }
 
 /* =========================================================== SCHEDA DELL'ARTICOLO
@@ -3920,8 +4022,8 @@ function bsPannello(host, ch, dopo) {
 }
 /* Sopra un gruppo (o una sua zona): il benchmark di quel confronto, da dove viene e il tasto. Una barra per ogni confronto «di gruppo»
    (chi ha il gruppo in KG o LT): la chiave si legge dalla prima riga di ogni articolo. */
-function bnBarra(refs, c, s, g, z) {
-  const R = M.range(0), chiavi = new Set();
+function bnBarra(refs, c, s, g, z, R) {
+  const chiavi = new Set();
   for (const rf of refs) for (const b of rf.prezzi || []) {
     const r = b.righe && b.righe[0], k = r ? M.benchChiave(r) : null;
     if (k && k.charAt(0) === "G") chiavi.add(k);
@@ -3962,11 +4064,9 @@ function agganciaBench(card) {
     });
   });
 }
-/* il totale della macro che si sta disegnando (lo imposta V.referenze prima di ogni macro): ogni prodotto mostra la sua quota di spesa */
-let REF_MTOT = 0;
-function quotaMacroCella(x) {
-  if (!(REF_MTOT > 0) || !(x.tot > 0)) return "<span class='fl'>—</span>";
-  const q = x.tot / REF_MTOT * 100;
+function quotaMacroCella(x, totaleMacro) {
+  if (!(totaleMacro > 0) || !(x.tot > 0)) return "<span class='fl'>—</span>";
+  const q = x.tot / totaleMacro * 100;
   return "<span class='p sm' title='" + escA(num(q, 2) + "% degli acquisti della macro nel periodo") + "'>" + (q < 0.1 ? "<0,1" : num(q, 1)) + "%</span>";
 }
 /* La colonna «Prezzo» (Walter, 28/11): l'ultimo prezzo registrato dell'articolo, nell'unita' dei prezzi; la «i» nell'intestazione lo dice */
@@ -3975,15 +4075,14 @@ function prezzoCella(px, um) {
   return "<span class='rb-pz' title='" + escA("Ultimo prezzo registrato: " + dIT(px.ult.d) + (px.ult.f ? " · " + px.ult.f : "")) + "'><b>" + num(px.ult.p, 2)
     + "</b> <small>€/" + esc(px.unita) + "</small></span>";
 }
-function refTbl(refs, zc) {
+function refTbl(refs, zc, totaleMacro, R) {
   const B = window._MEDUZA_BASE;
-  const R = M.range(0);
   /* data-sort-nome / data-sort-forn / data-sort-spesa su ogni <tr>
      consentono il riordinamento lato client senza ricostruire l'HTML */
   const rows = refs.map(x => {
     const forn  = x.fornitori && x.fornitori.length ? x.fornitori[0] : "";
     const um    = x.unita || "";
-    const k     = x.k + "|" + forn + "|" + um;
+    const k     = chiaveSelezione(x.k, forn, um);
     const val   = B ? B.get(k) : "";
     const inpId = "rb-" + k.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 80);
     /* Vuoto, il campo propone il benchmark automatico (D-098): il prezzo piu' basso fra i
@@ -4021,7 +4120,7 @@ function refTbl(refs, zc) {
           + escA(x.k) + "'>🛒</button>" : ""),
         forn ? "<span class='p' style='font-size:13.5px'>" + esc(forn) + "</span>"
              : "<span class='fl'>n/d</span>",
-        quotaMacroCella(x),
+        quotaMacroCella(x, totaleMacro),
         prezzoCella(px, um),
         baseInp,
       ],
@@ -4040,10 +4139,6 @@ function refTbl(refs, zc) {
 /* Aggancia il click sulle referenze [data-ref-k] nel container: apre il pannello
    di dettaglio cercando il match nell'indice passato e chiamando openFn(x). */
 function agganciaRefClick(container, indice, openFn) {
-  /* il carrello accanto al nome (D-191): un pannello leggero, senza aprire la scheda dell'articolo. views_ordini.js sta DOPO questo file
-     nel bundle: lo si trova a runtime. */
-  const OR = window.MEDUZA_ORDINI;
-  if (OR && OR.segna) { OR.segna(container, indice, true); if (OR.carica) OR.carica(false).then(() => OR.segna(container, indice, false)); }
   container.addEventListener("click", function (e) {
     const cart = e.target.closest && e.target.closest("button[data-cart]");
     if (cart && container.contains(cart)) {
