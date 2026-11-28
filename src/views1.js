@@ -99,9 +99,10 @@ const SEZ_CHIUDE = "</div></details>";
    lascerebbe la pagina vuota. Stesse classi, cosi' ricerca e intestazioni ferme la trattano
    come una sezione aperta. */
 function sezFissa(titolo, meta, id) {
-  return "<div class='sez sez-fissa'" + (id ? " id='" + id + "'" : "") + "><div class='sez-h'>"
-    + "<span class='sez-t'>" + titolo + "</span>"
-    + (meta ? "<span class='sez-m'>" + meta + "</span>" : "") + "</div><div class='sez-b'>";
+  const testa = titolo || meta ? "<div class='sez-h'>"
+    + (titolo ? "<span class='sez-t'>" + titolo + "</span>" : "")
+    + (meta ? "<span class='sez-m'>" + meta + "</span>" : "") + "</div>" : "";
+  return "<div class='sez sez-fissa'" + (id ? " id='" + id + "'" : "") + ">" + testa + "<div class='sez-b'>";
 }
 V._sezApre = sezApre; V._sezChiude = SEZ_CHIUDE;
 V._sezFissa = sezFissa; V._sezFissaChiude = "</div></div>";

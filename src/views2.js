@@ -265,7 +265,6 @@ const DOMANDA = {
   ce: "Il conto economico del periodo scelto.",
   ricavi: "Quanto incassa ogni centro, per giorno e per coperto.",
   scontrini: "Cosa è stato battuto in cassa, scontrino per scontrino, come lo leggeresti su carta.",
-  referenze: "Cosa compri e quanto spendi, dalla macro-categoria al singolo articolo.",
   fatture: "Cercale, filtrale, aprile come sono nell'XML e segna quelle pagate.",
   reparti: "Quanto spende ogni reparto, a cosa serve e quanto manca al suo budget.",
   fornitori: "Anagrafica, dati bancari, contratti e obiettivi di ogni fornitore, e quanto compri da lui per gruppo.",

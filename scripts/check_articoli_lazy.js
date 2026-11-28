@@ -48,6 +48,9 @@ async function attendi(fn) {
   w.MEDUZA_NAV("overview"); await pausa(30);
   const da = richieste.length;
   w.MEDUZA_NAV("referenze"); await pausa(70);
+  assert.equal(d.querySelector("#phead h2")?.textContent, "Articoli", "il titolo di pagina resta");
+  assert.equal(d.querySelector("#phead p"), null, "nessun sottotitolo in Articoli");
+  assert.ok(sec.querySelector("#ar-merc > .sez-b > .art-fisso") && !sec.querySelector("#ar-merc > .sez-h"), "i filtri iniziano subito, senza intestazione interna");
   assert.ok(host().length > 1);
   assert.equal(righe().length, 0, "niente righe o controlli articolo all'ingresso");
   assert.ok(!richieste.slice(da).some(([url]) => /\/api\/(dati|ordini)(\?|$)/.test(url)), "niente download al cambio sezione");

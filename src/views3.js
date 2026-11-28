@@ -1093,8 +1093,8 @@ function merceoBlock(r) {
     if (pesoDaFare) nc.subs.push({ k: SUB_PK, n: SUB_PK, emo: "⚖️", grps: [] });
   }
 
-  /* Unica sezione della scheda: sempre aperta, senza freccia (06/10, richiesta del cliente) */
-  let h = V._sezFissa("Acquisti per merceologia · macro › categoria › sottocategoria › gruppo", "", "ar-merc")
+  /* Sotto il titolo Articoli si parte subito dai filtri. */
+  let h = V._sezFissa("", "", "ar-merc")
     /* D-159: tutta la barra dei filtri (ordine, fornitore, ricerca, categoria) resta ferma in alto sotto la barra del
        periodo e il titolo della scheda, come il registro di Accessi: `data-fisso` e' il segno che views1.js legge per
        darle il `top` giusto (barra + titolo), `.art-fisso` e' lo sfondo opaco. */
