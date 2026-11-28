@@ -868,9 +868,10 @@ footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
 .acc-pan .tw{max-height:none}
 .acc-az{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 /* Permesso scarico (D-290): un pulsante. Spento = rosso, acceso = verde; la scadenza e' scritta dentro. Pillola piccola, un pallino e due parole. */
-.btn.acc-scarico{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 11px;min-height:28px}
+/* Stesso ingombro per «spento» e «fino a domani 23:59»: non sposta la matitina né le colonne. */
+.btn.acc-scarico{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 11px;min-height:28px;box-sizing:border-box;width:17em;max-width:100%}
 .btn.acc-scarico i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
-.btn.acc-scarico span{font-weight:500;opacity:.85}
+.btn.acc-scarico span{font-weight:500;opacity:.85;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .btn.acc-scarico.off{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line));background:color-mix(in srgb,var(--bad) 9%,transparent)}
 .btn.acc-scarico.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 12%,transparent)}
 .btn.acc-scarico:hover:not(:disabled){filter:brightness(1.15)}

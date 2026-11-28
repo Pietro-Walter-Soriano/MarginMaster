@@ -32,13 +32,13 @@ const utenti = () => [
 ];
 
 async function apri(locali, centri) {
-  const errori = [], posts = [];
+  const errori = [], posts = [], avvisi = [];
   const vc = new VirtualConsole(); vc.on("jsdomError", e => errori.push(String(e.message).slice(0, 160)));
   const dom = new JSDOM(fs.readFileSync(file, "utf8"), { url: "https://meduza.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       const noop = () => {};
       w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(String(k)) ? () => ({ addColorStop: noop }) : noop });
-      w.Element.prototype.scrollIntoView = noop; w.confirm = () => true; w.alert = noop; w.scrollTo = noop;
+      w.Element.prototype.scrollIntoView = noop; w.confirm = () => true; w.alert = msg => avvisi.push(msg); w.scrollTo = noop;
       w.MEDUZA_SESSIONE = { utente: "walter", livello: 1, locale: "meduza", locali: locali.map(l => l.id), nascoste: [], permessi: { contabili: true, accessi: true } };
       const stato = { utenti: utenti(), centri };
       const risp = (j) => Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(j))), text: () => Promise.resolve("") });
@@ -56,6 +56,11 @@ async function apri(locali, centri) {
               x.personali = { ...x.personali, ...b.permessi };
               x.effettivi = { ...x.effettivi, ...b.permessi };
             }
+            if (b.azione === "scarico_utente") {
+              if (b.scade === "12h") return Promise.resolve({ status: 502, ok: false, json: () => Promise.resolve({ errore: "prova fallita" }) });
+              x.scarico = b.attivo ? { valido: true, scade: b.scade === "mai" ? null : new Date(Date.now() + 864e5).toISOString() } : null;
+              if (b.scade === "domani") return risp({ ok: true, rilettura_fallita: true });
+            }
             return risp(Object.assign({ ok: true }, vista()));
           }
           return risp(vista());
@@ -66,7 +71,7 @@ async function apri(locali, centri) {
   const w = dom.window;
   await new Promise(f => w.addEventListener("load", f)); await attendi(150);
   w.MEDUZA_NAV("accessi"); await attendi(500);
-  return { w, D: w.document, errori, posts, txt: el => el ? el.textContent.replace(/\s+/g, " ").trim() : "" };
+  return { w, D: w.document, errori, posts, avvisi, txt: el => el ? el.textContent.replace(/\s+/g, " ").trim() : "" };
 }
 
 (async () => {
@@ -86,6 +91,22 @@ async function apri(locali, centri) {
   az[0].click();
   ok(!!D.querySelector("[role='menu'] [data-d='12h']") && !D.getElementById("acc-modale"), "Scarico apre il menu, non la finestra Modifica");
   az[0].click();
+  const scarico = az[0], tabella = a.closest("table"), avvisoInPagina = () => D.querySelector("#s-accessi [role='status']");
+  const scegliScarico = durata => { scarico.click(); D.querySelector(".acc-scarico-menu [data-d='" + durata + "']").click(); };
+  scegliScarico("mai");
+  ok(scarico.classList.contains("off") && scarico.getAttribute("aria-disabled") === "true" && D.activeElement === scarico,
+    "in attesa della conferma il pulsante resta spento e riprende il focus senza ridisegno");
+  await attendi(80);
+  ok(scarico.classList.contains("on") && /non scade/.test(P.txt(scarico)) && !scarico.hasAttribute("aria-disabled"),
+    "Scarico mostra lo stato confermato dal server");
+  scegliScarico("domani"); await attendi(80);
+  ok(/fino a domani/.test(P.txt(scarico)) && P.posts.at(-1)?.scade === "domani", "se il POST non rilegge lo stato, un GET aggiorna la scadenza");
+  scegliScarico("spegni"); await attendi(80);
+  ok(scarico.classList.contains("off") && /spento/.test(P.txt(scarico)) && P.posts.at(-1)?.attivo === false, "Spegni aggiorna lo stesso pulsante");
+  scegliScarico("12h"); await attendi(80);
+  ok(scarico.classList.contains("off") && !scarico.hasAttribute("aria-disabled") && /non salvato/.test(P.avvisi.at(-1) || ""), "un errore non cambia lo stato e consente di riprovare");
+  ok(riga("anna") === a && scarico === a.querySelector("[data-acc-scarico]") && D.querySelector("table.acc-ut") === tabella
+    && !avvisoInPagina(), "accensione, cambio durata e spegnimento non sostituiscono la tabella e non aggiungono banner");
   ok(!/Da sapere|Chi entra nel gestionale/.test(P.txt(D.getElementById("s-accessi"))), "niente «Da sapere» ne' il sottotitolo");
   ok(!!D.getElementById("acc-n-apri") && D.getElementById("acc-n-apri").classList.contains("ok") && /\+ Utente/.test(P.txt(D.getElementById("acc-n-apri"))) && !D.getElementById("acc-n-nome"), "«+ Utente» verde, e il modulo non e' in pagina");
   D.getElementById("acc-n-apri").click(); await attendi(100);

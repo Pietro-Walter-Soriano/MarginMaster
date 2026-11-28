@@ -4,7 +4,7 @@
  *   GET  — utenti, catalogo dei permessi, matrice per livello
  *   POST — crea / modifica / password / permessi / permessi_utente (D-148)
  *
- * OGNI SALVATAGGIO RIDISEGNA DALLA RISPOSTA DEL SERVER, non da cio' che si e' cliccato:
+ * OGNI SALVATAGGIO AGGIORNA DALLA RISPOSTA DEL SERVER, non da cio' che si e' cliccato:
  * l'API restituisce lo stato riletto dal database. Se il salvataggio non va, la casella
  * torna com'era e il motivo resta scritto; una casella spuntata che il database non ha
  * sarebbe un permesso che Tony crede tolto e che invece c'e' ancora.
@@ -24,6 +24,7 @@ const dtIT = M && M.dtIT ? M.dtIT : s => String(s || "");
 
 const S = {
   dati: null, errore: null, caricando: false, occupato: false,
+  scaricoInCorso: null,      // username del pulsante che aspetta la conferma del server
   msg: null,                 // { ok, html } ultimo esito, a schermo finche' non se ne produce un altro
   form: { nome: "", username: "", livello: "3", password: "", usernameAMano: false },
   nuovo: false,              // la finestra «+ Utente» e' aperta
@@ -256,11 +257,49 @@ function scaricoEtichetta(sc) {
   if (giorno(d) === giorno(dom)) return "fino a domani " + ora;
   return "fino al " + d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", timeZone: "Europe/Rome" });
 }
-function scaricoBtn(u, dis) {
+function statoScarico(u) {
   const sc = u.scarico, acceso = !!(sc && sc.valido), et = scaricoEtichetta(sc);
+  const titolo = acceso ? "Permesso scarico attivo: vede tutti i centri in Ordini. Clic per cambiare la durata o spegnerlo." : "Permesso scarico spento. Clic per accenderlo: vede tutti i centri in Ordini.";
+  return { acceso, et, titolo };
+}
+function scaricoBtn(u, dis) {
+  const { acceso, et, titolo } = statoScarico(u);
   return "<button type='button' class='btn acc-scarico " + (acceso ? "on" : "off") + "' data-acc-scarico='" + esc(u.username) + "' aria-haspopup='menu' aria-expanded='false'" + dis
-    + " title='" + (acceso ? "Permesso scarico attivo: vede tutti i centri in Ordini. Clic per cambiare la durata o spegnerlo." : "Permesso scarico spento. Clic per accenderlo: vede tutti i centri in Ordini.") + "'>"
+    + (S.scaricoInCorso === u.username ? " aria-disabled='true'" : "") + " title='" + esc(titolo) + "'>"
     + "<i aria-hidden='true'></i>Scarico <span>" + esc(et) + "</span></button>";
+}
+/* Scarico non passa da posta(): nessun ridisegno né banner sopra la tabella.
+   Lo stato e la scadenza arrivano sempre dal server, anche se serve una rilettura a parte. */
+async function salvaScarico(btn, u, durata) {
+  if (S.occupato || S.scaricoInCorso) return;
+  const nome = u.username, attivo = durata !== "spegni";
+  const pulsante = () => [...(sezione()?.querySelectorAll("[data-acc-scarico]") || [])].find(el => el.dataset.accScarico === nome);
+  S.scaricoInCorso = nome;
+  btn.setAttribute("aria-disabled", "true");
+  btn.focus({ preventScroll: true });
+  let salvato = false;
+  try {
+    let dati = await api("POST", { azione: "scarico_utente", username: nome, attivo, scade: attivo ? durata : "mai" });
+    salvato = true;
+    if (dati.rilettura_fallita) dati = await api("GET");
+    const aggiornato = dati.utenti?.find(x => x.username === nome);
+    if (!aggiornato || !Object.prototype.hasOwnProperty.call(aggiornato, "scarico")) throw new Error("stato Scarico non disponibile");
+    const corrente = S.dati?.utenti?.find(x => x.username === nome);
+    if (corrente) corrente.scarico = aggiornato.scarico;
+    const el = pulsante();
+    if (el) {
+      const { acceso, et, titolo } = statoScarico(aggiornato);
+      el.classList.toggle("on", acceso);
+      el.classList.toggle("off", !acceso);
+      el.querySelector("span").textContent = et;
+      el.title = titolo;
+    }
+  } catch (e) {
+    if (visibile()) alert((salvato ? "Scarico salvato, ma non ho potuto verificare lo stato. Ricarica la pagina. " : "Scarico non salvato. ") + e.message);
+  } finally {
+    S.scaricoInCorso = null;
+    pulsante()?.removeAttribute("aria-disabled");
+  }
 }
 /* il menu delle durate: uno solo per pagina, ancorato al pulsante; si chiude con Esc, un clic fuori o la scelta */
 let _menuScarico = null;
@@ -295,20 +334,20 @@ function apriMenuScarico(btn, u) {
   btn.setAttribute("aria-expanded", "true");
   _menuScarico = m;
   posizionaMenuScarico();
+  if (_menuScarico !== m) return;
   window.addEventListener("scroll", seguiMenuScarico, true); window.addEventListener("resize", seguiMenuScarico);
-  const primo = m.querySelector("button"); if (primo) primo.focus();
+  const primo = m.querySelector("button"); if (primo) primo.focus({ preventScroll: true });
   m.addEventListener("click", e => {
     const o = e.target.closest("button[data-d]"); if (!o) return;
     const d = o.dataset.d;
     chiudiMenuScarico();
-    posta({ azione: "scarico_utente", username: u.username, attivo: d !== "spegni", scade: d === "spegni" ? "mai" : d },
-      d === "spegni" ? esc(u.nome) + ": permesso scarico spento." : esc(u.nome) + ": permesso scarico acceso (" + esc(SCARICO_DURATE.find(x => x[0] === d)[1].toLowerCase()) + ").");
+    salvaScarico(btn, u, d);
   });
   m.addEventListener("keydown", e => {
     const bb = [...m.querySelectorAll("button")], i = bb.indexOf(document.activeElement);
-    if (e.key === "ArrowDown") { e.preventDefault(); bb[(i + 1) % bb.length].focus(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); bb[(i - 1 + bb.length) % bb.length].focus(); }
-    else if (e.key === "Escape") { e.stopPropagation(); chiudiMenuScarico(); btn.focus(); }
+    if (e.key === "ArrowDown") { e.preventDefault(); bb[(i + 1) % bb.length].focus({ preventScroll: true }); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); bb[(i - 1 + bb.length) % bb.length].focus({ preventScroll: true }); }
+    else if (e.key === "Escape") { e.stopPropagation(); chiudiMenuScarico(); btn.focus({ preventScroll: true }); }
   });
 }
 
@@ -1036,6 +1075,7 @@ function aggancia() {
   /* il permesso scarico: un clic sul pulsante apre il menu delle durate (si chiude con un clic fuori, con Esc o scegliendo) */
   s.querySelectorAll("[data-acc-scarico]").forEach(el => el.onclick = e => {
     e.stopPropagation();
+    if (S.scaricoInCorso) return;
     if (_menuScarico && _menuScarico._da === el) return chiudiMenuScarico();
     const u = (S.dati.utenti || []).find(x => x.username === el.dataset.accScarico);
     if (u) apriMenuScarico(el, u);
