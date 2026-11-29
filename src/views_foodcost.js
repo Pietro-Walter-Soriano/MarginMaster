@@ -1635,8 +1635,8 @@ function htmlEditor() {
 
     /* D-170: l'andamento del food cost sta SOPRA i numeri */
     + "<div class='card fc-blocco' id='fc-storico'></div>"
-    /* i conti del foglio, nello stesso ordine: costo ricetta, prezzo vendita, prezzo netto, moltiplicatore, food cost */
-    + "<div class='fc-kpi'>"
+    /* I cinque riquadri della distinta seguono lo scorrimento degli ingredienti. */
+    + "<div class='fc-kpi fc-kpi-distinta' role='region' aria-label='Riepilogo della distinta'>"
     + "<div class='card fc-k'><div class='lab'>Costo ricetta</div><span class='fc-ini' id='fc-k-costo-ini'></span><div class='v' id='fc-k-costo'>—</div><div class='s' id='fc-k-costo-s'></div></div>"
     + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div></div>"
     + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost <button type='button' class='fo-i fc-i" + (S.infoFc ? " on" : "") + "' data-fc='info-fc' aria-expanded='" + (S.infoFc ? "true" : "false") + "' aria-controls='fc-k-info' title='Distanza dal benchmark, margine e media del periodo'>i</button></div><span class='fc-ini' id='fc-k-ini'></span><div class='v' id='fc-k-fc'>—</div>"

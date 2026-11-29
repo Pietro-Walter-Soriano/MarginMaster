@@ -1986,6 +1986,8 @@ button.fc-grp-t:focus-visible{outline:2px solid var(--acc);outline-offset:3px;bo
 .fc-fisso .fc-barra{margin-bottom:0}
 #fc-root .tw-ferma table.rsp thead th{top:calc(var(--th-top,0px) + var(--fc-kpi-h,0px) + var(--fc-barra-h,0px))}
 #fc-kpi{position:sticky;top:var(--mdz-barra,0px);z-index:10;background:var(--bg);padding:6px 0 2px}
+/* Solo nella distinta: i valori restano sotto la barra superiore mentre scorrono gli ingredienti. */
+.fc-kpi-distinta{position:sticky;top:var(--mdz-barra,0px);z-index:10;background:var(--bg);padding:6px 0 8px}
 .fc-k5-mini{gap:8px}.fc-k5-mini .card.kpi{padding:7px 10px}.fc-k5-mini .lab{font-size:11.5px}.fc-k5-mini .val{font-size:19px;margin:2px 0 0}.fc-k5-mini .dl{display:none}
 @media(max-width:860px){#fc-kpi{position:static}}
 button.fc-completa{border-color:var(--warn);border-style:solid}
@@ -2059,6 +2061,15 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
 }
 @media(max-width:1080px){.fc-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.fc-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){
+  .fc-kpi.fc-kpi-distinta{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .fc-kpi-distinta .fc-k{min-width:0;padding:6px 8px;overflow-wrap:anywhere}
+  .fc-kpi-distinta .fc-k .lab{font-size:11px;letter-spacing:0}
+  .fc-kpi-distinta .fc-k .v{font-size:17px;margin:3px 0 1px}
+  .fc-kpi-distinta .fc-k .s,.fc-kpi-distinta .fc-ini,.fc-kpi-distinta .fc-ini b{font-size:11px}
+  .fc-kpi-distinta .fc-ini{margin-top:3px;white-space:normal}
+  .fc-kpi-distinta .fc-k-in input{width:min(58px,70%);font-size:16px!important;padding:2px 4px!important}
+}
 @media(max-width:760px){
   .fc-vie{grid-template-columns:1fr}
   .fc-th{display:none}
