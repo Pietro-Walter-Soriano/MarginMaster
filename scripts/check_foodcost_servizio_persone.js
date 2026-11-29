@@ -143,7 +143,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   w.MEDUZA_NAV("foodcost");
   await clic("#fc-root [data-fc='gruppo-apri']"); await clic("#fc-root tr[data-id='7']");
   assert.equal(el("fc-resa-um").value, "PORZ", "si mantiene la scelta delle distinte già salvate");
-  assert.equal(el("fc-campo-persone").firstElementChild.textContent, "Persone");
+  assert.equal(el("fc-campo-persone").firstElementChild.textContent, "Quantità");
   assert.equal(el("fc-persone").value, "1");
   assert.equal(d.querySelector(".fc-resa-tecnica").open, false);
   assert.equal(el("fc-th-q").textContent, "Netto per persona");
@@ -240,7 +240,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   await clic("[data-fc='indietro']");
   await clic("#fc-crea summary"); await clic("#fc-crea [data-fc='nuova']");
   assert.deepEqual(Array.from(el("fc-resa-um").options, opt => opt.value), ["", "PORZ", "G", "KG", "LT", "PZ"]);
-  assert.match(el("fc-resa-um").options[1].textContent, /PAX/);
+  assert.equal(el("fc-resa-um").options[1].textContent, "PAX");
   assert.equal(el("fc-resa-um").value, "", "nessuna unità preimpostata");
   assert.equal(el("fc-campo-persone").hidden, true);
   assert.equal(el("fc-campo-resa").hidden, true);

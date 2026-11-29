@@ -147,7 +147,7 @@ const fattoreQ = (u, um) => (A_PESO(um) ? (G_DI[u] != null ? G_DI[u] : null) : (
 const qTxt = (v, u) => M.nfmt(v, 0, u === "kg" || u === "l" ? 3 : 1) + " " + uTxt(u);
 /* La resa tecnica si usa anche quando la distinta è un ingrediente. La condivisione è distinta. */
 const RESE = [["PORZ", "porzione", "porzioni"], ["KG", "kg", "kg"], ["LT", "litro", "litri"], ["PZ", "pezzo", "pezzi"]];
-const UNITA_RICETTA = [["PORZ", "PAX (persone)"], ["G", "Grammi (g)"], ["KG", "Chilogrammi (kg)"], ["LT", "Litri (l)"], ["PZ", "Pezzi (pz)"]];
+const UNITA_RICETTA = [["PORZ", "PAX"], ["G", "Grammi (g)"], ["KG", "Chilogrammi (kg)"], ["LT", "Litri (l)"], ["PZ", "Pezzi (pz)"]];
 // I grammi sono un'unità d'immissione. Il server e le sotto-distinte continuano a usare i kg.
 const inUnitaBase = (v, um) => { const n = numIt(v); return n == null || um !== "G" ? n : n / 1000; };
 const resaValore = d => inUnitaBase(d.resa, d.resa_um);
@@ -1676,7 +1676,7 @@ function htmlEditor() {
     + UNITA_RICETTA.map(([um, nome]) => "<option value='" + um + "'" + (um === ed.resa_um ? " selected" : "") + ">" + nome + "</option>").join("") + "</select></label>"
     + "<label class='fc-campo' id='fc-campo-resa'" + (fisica ? "" : " hidden") + "><span id='fc-resa-fisica-lab'>Quantità da calcolare</span>"
     + "<input type='text' id='fc-resa-fisica' inputmode='decimal' value='" + esc(fisica ? ed.quantita_calcolo : "") + "'></label>"
-    + "<label class='fc-campo' id='fc-campo-persone'" + (porzioni ? "" : " hidden") + "><span>Persone</span>"
+    + "<label class='fc-campo' id='fc-campo-persone'" + (porzioni ? "" : " hidden") + "><span>Quantità</span>"
     + "<input type='number' id='fc-persone' min='1' max='5000' step='1' inputmode='numeric' required aria-describedby='fc-persone-aiuto' value='" + esc(ed.persone_per_porzione ?? "1") + "'>"
     + "<span class='fc-sub' id='fc-persone-aiuto'>Che condividono una porzione</span></label>"
     + "</div>"
