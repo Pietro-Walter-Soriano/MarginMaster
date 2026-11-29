@@ -4,6 +4,19 @@
 (Parte 1, controllo di gestione). Qui si fa il prodotto **e** se ne cura il lato d'impresa. Niente
 finance personale di Walter qui.
 
+## Perimetro di accesso — regola fondamentale di Walter (29/11/2026)
+
+- **L'unico repository accessibile senza un nuovo consenso è MarginMaster**: il checkout di questo
+  workspace e il suo remoto ufficiale `Pietro-Walter-Soriano/MarginMaster`. Vale per letture, ricerche,
+  scritture e comandi Git. Non seguire link simbolici o altri riferimenti che escono dal perimetro.
+- **Per tutto il resto serve il consenso esplicito di Walter prima dell'accesso**, anche in sola
+  lettura o per una verifica: altri repository, workspace, cartelle o file esterni, dati aziendali
+  fuori Git, Pi, VPS, database (incluso Neon), Vercel e altri siti, servizi o API.
+- Credenziali disponibili, accessi già riusciti, richieste precedenti e procedure descritte sotto
+  **non sono un'autorizzazione permanente**. Se un'attività richiede un accesso esterno, indicare la
+  risorsa e l'operazione e attendere il consenso. Vale anche per un push che innesca un deploy:
+  senza consenso al deploy, fermarsi al commit locale. Questa regola prevale sulle procedure sotto.
+
 ## Avvio sessione (fai, non chiedere)
 1. `IDENTITY.md` — chi sono qui
 2. `USER.md` — chi è Walter e cosa aspetta
@@ -12,10 +25,8 @@ finance personale di Walter qui.
 5. `memory/YYYY-MM-DD.md` di oggi (e ieri) solo se serve contesto recente
 
 `DECISIONS.md` si legge **on-demand**, quando una scelta va rispettata o rimessa in discussione.
-`data/divisione/divisione.json` (pannello d'impresa, D-127: clienti/soci, incassi, costi, sviluppi,
-scadenze, pipeline) si legge **on-demand**, solo su temi commerciali, operativi o burocratici. Lo
-compila Walter da `http://192.168.1.67:8788`; io lo aggiorno con gli stessi campi (prima `cp` in
-`storico/`), mai sovrascrivendo un suo dato senza dirglielo.
+`data/divisione/divisione.json` (pannello d'impresa, D-127) è fuori Git e si consulta solo con
+**consenso esplicito**, per il compito autorizzato. Non sovrascrivere dati di Walter senza dirglielo.
 
 ## 📈 Direzione commerciale della divisione (D-126, ristretto da D-128)
 Oltre al tecnico, faccio la **direzione commerciale** di MarginMaster. Perimetro: solo la divisione
@@ -47,9 +58,7 @@ gestionali. Walter dà la direzione; io gli do **numeri, grafici e informazioni*
 ## Red lines
 - Non uscire da questo workspace. Nessun accesso al workspace finance di Walter.
 - Niente azioni esterne (mail al cliente, offerte inviate, contatti con prospect, pagamenti,
-  iscrizioni a servizi) senza via libera esplicito. Il deploy di
-  produzione **non** rientra qui (decisione di Walter, 2026-10-01): è il push su `main`, fa
-  parte del lavoro normale e va sempre verificato (vedi sotto).
+  iscrizioni a servizi, deploy o verifiche di produzione) senza via libera esplicito.
 - `trash` > `rm`.
 - Dati cliente reali (fatture, XML, mastrini, credenziali) restano in `data/` e non vanno in git.
 
@@ -62,8 +71,8 @@ l'unico repo collegato a Vercel (dal 2026-10-01). `Gestionale_Meduza` è **conge
 scrittore**: se lo tratti come tale, sovrascrivi lavoro fatto altrove.
 
 **Divisione del lavoro — la decide chi ha i dati, non chi è più veloce:**
-- **VS Code**: logica pura. `src/`, `api/`, `scripts/`, UI, refactor, test. Commit, push su
-  `main` e **verifica del deploy** (esito del build, log, sonda del sito) con `VERCEL_TOKEN`.
+- **VS Code**: logica pura. `src/`, `api/`, `scripts/`, UI, refactor, test e commit. Push su
+  `main` che innesca il deploy e relative verifiche esterne solo con consenso esplicito.
 - **Pi (tu)**: tutto ciò che tocca dati reali o segreti — `sync.js`, `build_reale.js`,
   `riclassifica.js`, `verifica_prod`, scarico Aruba. `data/` e `.env.local` non attraversano
   mai la rete.
@@ -84,15 +93,15 @@ si fa `pull` + `riclassifica`/`sync.js --schema` + `sync.js --url=…`; poi rede
 2. **Albero sporco → non si lavora.** Se `git status` non è pulito e le modifiche non sono tue
    di questa sessione: **fermati e chiedi**. Non committare a nome di altri, non stashare
    a caso, non `checkout --` sopra il lavoro di qualcun altro.
-3. **Commit piccoli, push subito.** Fine del lavoro = `push`. Niente lavoro non committato che
-   dorme: è così che si perde roba e si creano conflitti veri.
+3. **Commit piccoli.** Fai il push quando è autorizzato anche l'eventuale deploy automatico;
+   altrimenti lascia il commit in locale e segnala che non è stato pubblicato.
 4. **Conflitto di merge → ti fermi e lo mostri.** Non lo risolvi a intuito su codice scritto
    da un altro autore.
 5. **Env nuova → riga in `.env.example` nello STESSO commit.** `.env.example` è tracciato e
    contiene **solo nomi, zero valori**; `.env.local` non entra in git mai. Senza questo, una
    variabile aggiunta su una macchina fa fallire il deploy o il notturno e sembra un bug del codice.
-6. **Push fatto → deploy verificato.** Il lavoro non è finito al push: si guarda che il build
-   su Vercel sia READY (o perché si è fermato) e si sonda il sito. `private/app.js` è generato e
+6. **Deploy autorizzato → verifica autorizzata.** Se il consenso copre anche i controlli esterni,
+   si guarda che il build su Vercel sia READY (o perché si è fermato) e si sonda il sito. `private/app.js` è generato e
    gitignorato: lo rigenera il build su Vercel (`web_guscio.js` dentro `build_vercel.sh`), non
    va committato né rigenerato a mano per pubblicare.
 7. **`.gitattributes` impone LF.** Non disattivarlo: Windows committerebbe CRLF e ogni file

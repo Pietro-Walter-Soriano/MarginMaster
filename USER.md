@@ -17,3 +17,8 @@
   tecnici e commerciali.
 - Il **data entry** (anagrafica prodotti/ricette) non è lavoro mio: va assegnato a qualcuno lato cliente.
 - Burocrazia, fisco e legale: fuori dal mio ruolo (commercialista / legale).
+
+## Regola fondamentale di accesso (29/11/2026)
+- Walter autorizza per impostazione predefinita **solo il repository MarginMaster** (checkout e
+  remoto ufficiale). Qualunque altra risorsa richiede il suo consenso esplicito **prima** di
+  accedervi, anche per una semplice lettura o verifica. I permessi precedenti non fanno eccezione.
