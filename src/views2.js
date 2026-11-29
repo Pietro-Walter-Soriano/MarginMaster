@@ -513,6 +513,7 @@ function periodoDellaSezione(tab) {
   }
 }
 function vaiA(tab, { indietro = false, y = 0, vista = null } = {}) {
+  if (tab !== TAB && TAB === "foodcost" && window.MEDUZA_FOODCOST?.primaDiUscire?.(true) === false) return false;
   if (tab !== TAB) svuotaRicerca(TAB);
   periodoDellaSezione(tab);
   if (!indietro && tab !== TAB) {
@@ -524,12 +525,16 @@ function vaiA(tab, { indietro = false, y = 0, vista = null } = {}) {
   render(vista);
   if (indietro && !vista) window.scrollTo(0, y || 0);
   else if (indietro && !y) window.scrollTo(0, 0);
+  return true;
 }
 function tornaIndietro() {
   /* si salta quello che non c'e' piu' (una scheda non permessa nel locale cambiato) e quello che coincide con la scheda in cui si e' */
   while (PILA.length) {
     const v = PILA.pop();
-    if (v.tab !== TAB && (TABS_ON.find(t => t[0] === v.tab) || TABS_OK.find(t => t[0] === v.tab))) return vaiA(v.tab, { ...v, indietro: true });
+    if (v.tab !== TAB && (TABS_ON.find(t => t[0] === v.tab) || TABS_OK.find(t => t[0] === v.tab))) {
+      if (!vaiA(v.tab, { ...v, indietro: true })) PILA.push(v);
+      return;
+    }
   }
 }
 /* il bottone e' fisso fuori da ogni scheda (non si ridisegna con loro): qui si tiene solo acceso o spento, con l'etichetta della scheda di arrivo */
@@ -617,7 +622,9 @@ function render(vistaIndietro) {
         + "text-decoration:line-through\">" + esc(pulito(lab)) + "</button>").join("") + "</span></div>" : "") + "</div>";
   document.querySelectorAll("#nav button[data-t]:not([disabled])").forEach(b =>
     b.onclick = () => {
-      NAV_APERTO = false; vaiA(b.dataset.t);
+      const eraAperto = NAV_APERTO;
+      NAV_APERTO = false;
+      if (!vaiA(b.dataset.t)) { NAV_APERTO = eraAperto; return; }
       /* D-208 (Walter, 31/10): entrando in una sezione il menu laterale RESTA APERTO (prima si chiudeva da solo a ogni pagina, D-186).
          Si chiude solo a mano col pulsante ambra, e quella scelta si ricorda. Sul telefono il menu e' una tendina (NAV_APERTO). */
       /* sul telefono il menu sta sopra la pagina: dopo la scelta si va al titolo della pagina */
@@ -691,7 +698,7 @@ window.MEDUZA_RENDER_TIENI = function () { TIENI_VISTA = true; render(); };
 /* Navigazione programmatica: cambia tab e ri-renderizza.
    opts.evidenzia = nome prodotto da cercare nell'input filtro alert (opzionale). */
 window.MEDUZA_NAV = function (tab, opts) {
-  vaiA(tab);
+  if (!vaiA(tab)) return;
   if (opts && opts.evidenzia) {
     /* Dopo il render imposta il filtro attivi/dismessi su "tutti" e popola il filtro
        testuale se esiste un campo apposito, oppure scrolla alla sezione. */

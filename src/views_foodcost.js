@@ -53,7 +53,8 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c =>
 const dIT = M.dIT, dtIT = M.dtIT || (s => String(s || ""));
 const PUO = M.puo("foodcost");
 const API = "/api/foodcost";
-const K_BOZZA = "meduza.foodcost.bozza";
+const K_BOZZA = "meduza.foodcost.bozza" + (window.MEDUZA_SESSIONE
+  ? ":" + JSON.stringify([window.MEDUZA_SESSIONE.locale, window.MEDUZA_SESSIONE.utente]) : "");
 /* NESSUNA SOGLIA SCRITTA QUI (D-120). Walter, 12/10: «non inventarti numeri di soglie: come soglia usa la
    media attuale». Il metro e' il food cost medio dei piatti che hanno il prezzo di vendita: sopra la media
    rosso, alla media o sotto verde, e il prezzo che servirebbe per tornarci. Con meno di due piatti col
@@ -91,7 +92,6 @@ function numIt(v) {
 const inCampo = n => (n == null || !isFinite(n) ? "" : String(M.r2(n)).replace(".", ","));
 const eur2 = v => (v == null ? "—" : M.eur(v, v > 0 && v < 0.01 ? 3 : 2));
 /* grammi a schermo: interi se lo sono, se no un decimale («111,1 g») */
-const gTxt = g => M.num(g, Math.abs(g - Math.round(g)) < 0.05 ? 0 : 1) + " g";
 const umTxt = um => ({ KG: "kg", LT: "lt", PORZ: "porzione" }[canUm(um)] || String(um || "").replace(/[.\s]+$/, "").toLowerCase());
 const eurU = (p, um) => (p == null ? "—" : M.eur(p, 2) + "/" + esc(umTxt(um)));
 
@@ -144,7 +144,6 @@ const paxValido = n => Number.isInteger(n) && n >= 1 && n <= 5000;
 /* quanti grammi (peso/volume) o 1 (conteggio) vale un'unita' di quantita' per questo prezzo; null = non si converte */
 const fattoreQ = (u, um) => (A_PESO(um) ? (G_DI[u] != null ? G_DI[u] : null) : (u === contaTxt(um) ? 1 : null));
 /* una quantita' a schermo: «110 g», «0,5 kg», «2 pz» */
-const qTxt = (v, u) => M.nfmt(v, 0, u === "kg" || u === "l" ? 3 : 1) + " " + uTxt(u);
 /* La resa tecnica si usa anche quando la distinta è un ingrediente. La condivisione è distinta. */
 const RESE = [["PORZ", "porzione", "porzioni"], ["KG", "kg", "kg"], ["LT", "litro", "litri"], ["PZ", "pezzo", "pezzi"]];
 const UNITA_RICETTA = [["PORZ", "PAX"], ["G", "Grammi (g)"], ["KG", "Chilogrammi (kg)"], ["LT", "Litri (l)"], ["PZ", "Pezzi (pz)"]];
@@ -297,7 +296,7 @@ const S = {
   ultimaDistinta: null,
   ingredienteAttivo: null,
   stato: { fase: "pulita" }, // pulita | sporca | salvo | ok | ko | nome | schema
-  timer: null, coda: Promise.resolve(),
+  base: null, baseServer: null, nomeSbloccato: false, coda: Promise.resolve(),
   rincariTutti: false,       // l'elenco dei rincari: le prime 8 o tutte
   rincariApri: false,        // i rincari si vedono solo a richiesta (Walter, 09/11): all'apertura della sezione sono nascosti
   sposta: null,              // la distinta che si sta spostando in un altro gruppo: { id, g, nuovo, errore, corso }
@@ -380,8 +379,22 @@ function perServer(ed) {
       return o;
     }) };
 }
-/* Cosa conta per dire «gia' salvata»: tutto tranne id e versione. */
-const firma = ed => { const c = perServer(ed); delete c.id; delete c.versione; return JSON.stringify(c); };
+const CAMPI_BLOCCO = {
+  testata: ["nome", "sezione", "resa", "resa_um", "quantita_calcolo", "persone_per_porzione"],
+  prezzi: ["prezzo", "iva"],
+  ingredienti: ["righe"],
+};
+const copia = v => JSON.parse(JSON.stringify(v));
+const campiBlocco = (ed, blocco) => Object.fromEntries(CAMPI_BLOCCO[blocco].map(k => [k, ed[k]]));
+const baseEditor = () => S.base || vuota();
+const bloccoSporco = (blocco, ed = S.ed) => !!ed && JSON.stringify(campiBlocco(ed, blocco)) !== JSON.stringify(campiBlocco(baseEditor(), blocco));
+const bozzaSporca = () => Object.keys(CAMPI_BLOCCO).some(k => bloccoSporco(k));
+function mettiInEditor(d) {
+  S.baseServer = d ? copia(d) : null;
+  S.base = d ? inEditor(d) : null;
+  S.ed = d ? copia(S.base) : vuota();
+  S.nomeSbloccato = false;
+}
 
 function leggiBozza() {
   try {
@@ -428,7 +441,9 @@ function carica(forza) {
     const firmaJ = JSON.stringify(j);
     if (R.lista && firmaJ === R.firma) { uguale = true; R.quando = Date.now(); return; }
     R.firma = firmaJ;
-    R.lista = Array.isArray(j.distinte) ? j.distinte : [];
+    // Una lettura partita prima di Salva non può riportare indietro la versione.
+    R.lista = (Array.isArray(j.distinte) ? j.distinte : []).map(d => S.base?.id === d.id && S.base.versione > d.versione
+      ? (R.lista || []).find(x => x.id === d.id && x.versione === S.base.versione) || d : d);
     R.pronto = j.pronto !== false;
     R.bench = j.benchmark && j.benchmark.fc > 0 ? j.benchmark : null;
     R.benchPronto = j.benchmark_pronto !== false;
@@ -439,17 +454,18 @@ function carica(forza) {
     R.quando = Date.now();
     /* la distinta aperta e non toccata, salvata nel frattempo altrove: si prende quella */
     const ed = S.ed;
-    if (ed && ed.id && (S.stato.fase === "pulita" || S.stato.fase === "ok")) {
+    if (ed && ed.id) {
       const d = R.lista.find(x => x.id === ed.id);
-      if (d && d.versione > ed.versione) { S.ed = inEditor(d); S.ed._firma = firma(S.ed); }
+      if (d && !S.base) { S.base = inEditor(d); S.baseServer = copia(d); } // la bozza mantiene la sua versione per il controllo conflitti
+      else if (d && d.versione > ed.versione && sincInModifica() === false) mettiInEditor(d);
     }
-    recuperaScarti();
   }).catch(e => { R.errore = e.message || String(e); })
     .then(() => {
       R.caricando = false;
-      if (!(uguale && !eraErrore && !R.errore)) dipingi();
-      /* una bozza rimasta nel browser riparte appena si sa che il server c'e' */
-      if (S.ed && S.stato.fase === "sporca" && !R.errore) salva();
+      if (!(uguale && !eraErrore && !R.errore)) {
+        if (S.ed && el("fc-k-costo") && sincInModifica()) { dipingiCalcoli(); dipingiStato(); }
+        else dipingi();
+      }
     });
 }
 const lista = () => S.srv.lista || [];
@@ -459,10 +475,8 @@ const lista = () => S.srv.lista || [];
    confronto col benchmark, nei suggerimenti e nella ricerca degli ingredienti. */
 const attive = () => lista().filter(d => !d.archiviata);
 const inArchivio = () => lista().filter(d => d.archiviata);
-/* Una distinta per id: quella aperta e' la copia di lavoro (il costo segue cio' che si sta scrivendo),
-   le altre come le ha il server. */
+/* I riferimenti tra distinte e gli acquisti leggono solo ricette confermate. */
 function distintaDi(id) {
-  if (S.ed && S.ed.id === id) return S.ed;
   return lista().find(d => d.id === id) || null;
 }
 function aggiornaLista(d) {
@@ -482,10 +496,10 @@ function personeDi(d) {
 /* LO SCARTO DEL PRODOTTO E' UNO SOLO (Walter, 12/11: «% scarto automatico su tutte le distinte per il prodotto, che avra' sempre la stessa % su ogni distinta»).
    Un prodotto comprato (descrizione + fornitore) ha la sua percentuale, ricordata sul server; ogni distinta che lo usa la applica, anche quella dove
    era stata scritta diversa: cambiarla in una distinta la cambia in tutte. Fa eccezione la riga della distinta APERTA mentre la si scrive: vale quello
-   che c'e' nel campo (il server lo riceve a pausa dalla digitazione e da li' in poi vale per tutte). Senza uno scarto ricordato vale quello della riga. */
+   che c'e' nel campo (vale per tutte solo dopo Salva ingredienti). Senza uno scarto ricordato vale quello della riga. */
 const inEditorRiga = rg => !!(S.ed && S.ed.righe && S.ed.righe.indexOf(rg) >= 0);
 function scartoEff(rg) {
-  if (rg && rg.t === "acq" && rg.forn && rg.desc && !inEditorRiga(rg)) {
+  if (rg && rg.t === "acq" && rg.forn && rg.desc && !inEditorRiga(rg) && !S.base?.righe.includes(rg)) {
     const v = M.scartoProdotto(rg.desc, rg.forn);
     if (v != null) return v;
   }
@@ -561,7 +575,6 @@ function costoRiga(rg, visti, al) {
   if (!o.problema && (sc < 0 || sc >= 100)) o.problema = "lo scarto va da 0 a 99%";
   /* LORDO (D-123, rivisto in D-149). La quantita' scritta e' quella che va nel piatto (netta); lo scarto e' una percentuale
      SUL NETTO e si aggiunge: lordo = netto × (1 + scarto%). Walter, 19/10: «quando modifico lo scarto, il lordo fa netto +
-     scarto in % sul netto»: 100 g di mozzarella con lo scarto del 10% sono 110 g presi dal magazzino, 10 g di scarto.
      Prima era netto / (1 − scarto%), la formula del foglio Excel (111,1 g): un foglio importato con scarto torna ora un poco
      sotto il suo totale, e l'anteprima lo dice. */
   if (qn != null && gu != null && sc >= 0 && sc < 100) { o.netto = qn; o.lordo = qn * (1 + sc / 100); }
@@ -863,22 +876,15 @@ function graficoIncassi(w, bk, per, gg) {
   };
   legaTip(svg, W, pick, draw, bk.map((b, i) => ({ i })));
 }
-let T_ST = null;
-/* Mentre si scrive nei campi il grafico si rifa' dopo una breve pausa (ogni variazione e' un calcolo intero della distinta);
-   la prima volta, a riquadro vuoto, subito. */
-function pianificaStorico() {
-  const box = el("fc-storico");
-  clearTimeout(T_ST);
-  if (box && !box.firstChild) dipingiStorico(); else T_ST = setTimeout(dipingiStorico, 150);
-}
+/* Lo storico si ridisegna alla conferma o quando si apre la distinta, non durante l'anteprima. */
 function dipingiStorico() {
-  const box = el("fc-storico"), ed = S.ed;
-  if (!box || !ed) return;
+  const box = el("fc-storico"), ed = S.base;
+  if (!box) return;
   /* la media del periodo nel riquadro del food cost: si riempie qui, dove il calcolo dei giorni c'e' gia' (e a pausa dalla digitazione) */
   const media = t => { const m = el("fc-k-media"); if (m) m.innerHTML = t; };
   media("");
   const per = periodoStorico(ed);
-  if (!per || !ed.righe.length) { box.innerHTML = ""; return; }
+  if (!ed || !per || !ed.righe.length) { box.innerHTML = ""; return; }
   const k = confronto(ed, per);
   if (!k) { box.innerHTML = ""; return; }
   const gg = Math.max(0, giorniTra(per.da, per.a));
@@ -1025,42 +1031,58 @@ function contiene(d, id, visti) {
 }
 
 /* ------------------------------------------------------------------ salvataggio */
-/* Ogni modifica salva da sola. I campi di testo salvano quando li si lascia (un nome a meta' non
-   diventa una distinta), i numeri dopo una pausa, righe aggiunte e tolte subito. */
-function cambiato(subito) {
+/* La bozza vive nel browser. Solo il pulsante del blocco conferma i suoi campi al server. */
+function cambiato() {
   if (!S.ed) return;
-  S.stato = { fase: "sporca" };
-  salvaBozza();
+  const sporca = bozzaSporca();
+  if (S.stato.fase !== "salvo") S.stato = { fase: sporca ? "sporca" : "pulita" };
+  if (sporca) salvaBozza(); else togliBozza();
+  dipingiConfronto();
   dipingiStato();
-  clearTimeout(S.timer);
-  S.timer = setTimeout(salva, subito ? 0 : 900);
 }
-function salva() {
-  clearTimeout(S.timer); S.timer = null;
+function salva(blocco) {
   const ed = S.ed;
-  if (!ed) return S.coda;
-  if (!ed.nome.trim()) { S.stato = { fase: "nome" }; dipingiStato(); return S.coda; }
+  if (!ed || !Object.hasOwn(CAMPI_BLOCCO, blocco) || S.stato.fase === "salvo" || !bloccoSporco(blocco)) return S.coda;
+  if (S.srv.caricando || (ed.id && !S.base)) return S.coda;
+  if (!ed.id && blocco !== "testata") return S.coda;
+  const invio = copia({ ...baseEditor(), ...campiBlocco(ed, blocco), id: ed.id, versione: ed.versione });
+  if (!invio.nome.trim()) { S.stato = { fase: "nome" }; dipingiStato(); return S.coda; }
+  const errore = erroreResa(invio);
+  if (errore) { S.stato = { fase: "resa", msg: errore }; dipingiStato(); return S.coda; }
   if (!S.srv.pronto) { S.stato = { fase: "schema" }; dipingiStato(); return S.coda; }
+  const corpo = perServer(invio);
+  if (S.baseServer) for (const k of Object.keys(CAMPI_BLOCCO)) {
+    if (k !== blocco) for (const campo of CAMPI_BLOCCO[k]) corpo[campo] = S.baseServer[campo];
+  }
+  // Non pubblicare gli scarti di bozze di altri blocchi, né quelli non toccati qui.
+  if (blocco === "ingredienti" && window.SCARTO_OK !== false) {
+    const precedenti = new Map(baseEditor().righe.filter(r => r.t === "acq").map(r => [chiaveProd(r.forn, r.desc), numIt(r.scarto) || 0]));
+    corpo.scarti = corpo.righe.filter(r => r.t === "acq" && (r.scarto || 0) !== (precedenti.get(chiaveProd(r.forn, r.desc)) ?? M.scartoProdotto(r.desc, r.forn) ?? 0))
+      .map(r => [r.desc, r.forn, r.scarto || 0]);
+  }
+  S.stato = { fase: "salvo", blocco };
+  dipingiStato();
   S.coda = S.coda.then(() => {
-    const errore = erroreResa(ed);
-    if (errore) { if (S.ed === ed) { S.stato = { fase: "resa", msg: errore }; dipingiStato(); } return; }
-    const f = firma(ed);
-    if (ed._firma === f && ed.id) { if (S.ed === ed) { S.stato = { fase: "ok" }; togliBozza(); dipingiStato(); } return; }
-    if (S.ed === ed) { S.stato = { fase: "salvo" }; dipingiStato(); }
-    return api("POST", "", perServer(ed)).then(j => {
+    return api("POST", "", corpo).then(j => {
       const d = j.distinta;
-      ed.id = d.id; ed.versione = d.versione; ed.creato = d.creato || ed.creato || null; ed.modificato = d.modificato; ed.modificato_da = d.modificato_da;
-      ed._firma = f;
+      for (const r of j.scarti_scritti || []) M.scartoScritto(r);
       aggiornaLista(d);
-      if (S.ed === ed && firma(ed) === f) { S.stato = { fase: "ok" }; togliBozza(); }
+      if (S.ed !== ed) return;
+      // Mantieni le unità mostrate (g/kg) e gli altri blocchi ancora in bozza.
+      ed.id = d.id; ed.versione = d.versione; ed.creato = d.creato || ed.creato || null; ed.modificato = d.modificato; ed.modificato_da = d.modificato_da;
+      S.baseServer = copia(d);
+      S.base = { ...invio, id: ed.id, versione: ed.versione, creato: ed.creato };
+      if (blocco === "testata" && ed.nome === invio.nome) {
+        ed.nome = S.base.nome = d.nome;
+        S.nomeSbloccato = false;
+        const nome = el("fc-nome");
+        if (nome) { nome.value = ed.nome; nome.readOnly = true; nome.tabIndex = -1; }
+      }
+      S.stato = { fase: bozzaSporca() ? "sporca" : "ok", salvato: blocco };
+      if (bozzaSporca()) salvaBozza(); else togliBozza();
     }).catch(e => {
-      /* tolta da un altro dispositivo mentre la si scriveva: il lavoro non si butta, rinasce nuova */
-      if (e.status === 404 && ed.id) { ed.id = null; ed.versione = null; if (S.ed === ed) { S.stato = { fase: "sporca" }; S.timer = setTimeout(salva, 0); } return; }
-      if (e.status === 503 && /tabella/.test(e.message)) S.srv.pronto = false;
-      if (S.ed === ed) { S.stato = { fase: e.status === 503 && !S.srv.pronto ? "schema" : "ko", msg: e.message, conflitto: e.status === 409 && /salvata/.test(e.message) }; salvaBozza(); }
-      /* chiusa mentre si salvava: lo si dice nell'elenco, e la bozza la riapre alla prossima visita */
-      else { salvaBozza(ed); S.msg = { ok: false, testo: "«" + ed.nome + "» non è stata salvata: " + e.message + ". La ritrovi riaprendo il Food cost." }; }
-    }).then(() => { dipingiStato(); if (S.vista === "elenco") dipingiLista(); });
+      if (S.ed === ed) { S.stato = { fase: "ko", msg: e.message, conflitto: e.status === 409 && /salvata/.test(e.message) }; salvaBozza(); }
+    }).then(() => { if (S.ed === ed) { dipingiCalcoli(); dipingiStorico(); dipingiStato(); } });
   });
   return S.coda;
 }
@@ -1137,7 +1159,7 @@ function assicuraDistinte() {
    loro campo (`scartoEff`): si portano al valore ricordato sul server e si riallinea la firma, cosi' la distinta non risulta modificata. */
 function sincInModifica() {
   if (!(S.vista === "distinta" && S.ed)) return null;
-  if (S.stato.fase !== "pulita" && S.stato.fase !== "ok") return true;
+  if (S.stato.fase === "salvo" || bozzaSporca() || S.nomeSbloccato) return true;
   return !!(S.cerca.aperto || S.cerca.per != null);
 }
 function sincDopoScelte() {
@@ -1150,9 +1172,9 @@ function sincDopoScelte() {
     const nuovo = v == null ? "" : inCampo(v);
     if (v != null && String(r.scarto || "") !== nuovo) { r.scarto = nuovo; toccato = true; }
   }
-  if (toccato) ed._firma = firma(ed);
+  if (toccato && S.base) S.base.righe = copia(ed.righe);
 }
-window.MEDUZA_FOODCOST = { rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
+window.MEDUZA_FOODCOST = { rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 /* Lasciando il Food cost per un'altra scheda: ricerca azzerata e TUTTI i gruppi richiusi (12/11): ogni visita riparte con i gruppi chiusi. */
 window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; S.aperti.clear(); S.chiusiQ = new Set(); };
@@ -1180,8 +1202,8 @@ function dipingi() {
   const pb = document.getElementById("perbox");
   if (pb) pb.style.display = S.vista === "distinta" && S.ed ? "none" : "";
   root.innerHTML = S.vista === "distinta" && S.ed ? htmlEditor() : htmlElenco();
-  if (S.vista === "distinta" && S.ed) { dipingiRighe(); dipingiCalcoli(); dipingiStato(); dipingiSug(); }
-  else { dipingiRincari(); dipingiKpi(); dipingiLista(); dipingiImporta(); dipingiArchivio(); }
+  if (S.vista === "distinta" && S.ed) { dipingiRighe(); dipingiCalcoli(); dipingiStorico(); dipingiStato(); dipingiSug(); }
+  else { window.removeEventListener("beforeunload", avvisaChiusura); dipingiRincari(); dipingiKpi(); dipingiLista(); dipingiImporta(); dipingiArchivio(); }
   misuraFisso();
 }
 
@@ -1310,7 +1332,7 @@ function cardBenchmark(mm) {
   if (E) return "<div class='card kpi fc-bench fc-bench-on'><div class='lab'>Benchmark</div>"
     + "<div class='fc-bench-f'><input type='text' id='fc-bench-in' inputmode='decimal' autocomplete='off' placeholder='es. 28,00'"
     + " aria-label='Benchmark del food cost, in percentuale' value='" + esc(E.testo) + "'> %</div>"
-    + "<div class='fc-bench-az'><button type='button' class='btn fc-pri fc-mini' data-fc='bench-salva'" + (E.corso ? " disabled" : "") + ">"
+    + "<div class='fc-bench-az'><button type='button' class='btn fc-salva' data-fc='bench-salva'" + (E.corso ? " disabled" : "") + ">"
     + (E.corso ? "Salvo…" : "Salva") + "</button>"
     + (mm.valore != null ? "<button type='button' class='btn fc-mini' data-fc='bench-media' title='Scrive nel campo la media di oggi; si salva con «Salva»'>"
       + "la media: " + M.pct(r2(mm.valore), 2) + "</button>" : "")
@@ -1429,7 +1451,7 @@ function benchGruppoHtml(k, proprio, effettivo) {
   const E = S.bg && S.bg.k === k ? S.bg : null, R = S.srv;
   if (E) return "<div class='fc-bg fc-bg-on'><label for='fc-bg-in'>Benchmark del gruppo</label>"
     + "<input type='text' id='fc-bg-in' inputmode='decimal' autocomplete='off' placeholder='es. 28,00' aria-label='Benchmark del food cost di questo gruppo, in percentuale' value='" + esc(E.testo) + "'> %"
-    + "<button type='button' class='btn fc-pri fc-mini' data-fc='bg-salva'" + (E.corso ? " disabled" : "") + ">" + (E.corso ? "Salvo…" : "Salva") + "</button>"
+    + "<button type='button' class='btn fc-salva' data-fc='bg-salva'" + (E.corso ? " disabled" : "") + ">" + (E.corso ? "Salvo…" : "Salva") + "</button>"
     + (proprio != null ? "<button type='button' class='btn fc-mini' data-fc='bg-togli' title='Il gruppo torna a usare il benchmark di tutto il menu'>Togli</button>" : "")
     + "<button type='button' class='btn fc-mini' data-fc='bg-annulla'>Annulla</button>"
     + (E.errore ? "<span class='fc-sub dn'>✗ " + esc(E.errore) + "</span>" : "") + "</div>";
@@ -1608,7 +1630,7 @@ function formGruppo() {
   return "<div class='fc-rin'><div class='fc-rin-r'>"
     + "<span class='fc-rin-e' aria-hidden='true'>" + esc(R.emoji || "·") + "</span>"
     + "<input type='text' id='fc-rin-n' maxlength='118' autocomplete='off' placeholder='Nome del gruppo (es. Pizze)' value='" + esc(R.nome) + "'>"
-    + "<button type='button' class='btn fc-pri fc-mini' data-fc='rin-salva'" + (R.corso ? " disabled" : "") + ">" + (R.corso ? "Salvo…" : "Salva") + "</button>"
+    + "<button type='button' class='btn fc-salva' data-fc='rin-salva'" + (R.corso ? " disabled" : "") + ">" + (R.corso ? "Salvo…" : "Salva") + "</button>"
     + "<button type='button' class='btn fc-mini' data-fc='rin-annulla'>Annulla</button></div>"
     + "<div class='fc-emo' role='group' aria-label='Emoji del gruppo'>"
     + "<button type='button' class='fc-emo-b" + (R.emoji ? "" : " on") + "' data-fc='emoji' data-e='' title='Nessuna emoji'>—</button>"
@@ -1659,17 +1681,20 @@ function eliminaGruppo(nome) {
 }
 
 /* ------------------------------------------------------------------ editor */
+const NOMI_BLOCCO = { testata: "dati della distinta", prezzi: "prezzo e IVA", ingredienti: "ingredienti" };
+const pulsanteSalva = blocco => "<button type='button' class='btn fc-salva' data-fc='salva-blocco' data-blocco='" + blocco
+  + "' aria-label='Salva " + NOMI_BLOCCO[blocco] + "' disabled>Salva</button>";
 function htmlEditor() {
   const ed = S.ed;
   const sezioni = [...new Set(lista().map(d => gruppoCanonico(d.sezione)).filter(Boolean))].sort((a, b) => nomeGruppo(a).localeCompare(nomeGruppo(b), "it"));
   const porzioni = ed.resa_um === "PORZ", fisica = !!ed.resa_um && !porzioni;
   return "<div class='fc-nav'><button type='button' class='btn fc-mini' data-fc='indietro'>← Tutte le distinte</button>"
-    + "<span id='fc-stato' class='fc-stato'></span></div>"
+    + "<span id='fc-stato' class='fc-stato' role='status'></span></div>"
     + (ed.archiviata ? "<div class='note fc-arch-n'>In archivio: non conta nell'elenco, nei riquadri né nel confronto col benchmark. <button type='button' class='btn fc-mini fc-pri' data-fc='riattiva'>Riattiva</button></div>" : "")
     + "<div class='card fc-testa'>"
     + "<div class='fc-campo fc-testa-nome'><label class='fc-campo-lab' for='fc-nome'>Nome</label>"
-    + "<div class='fc-nome-r'><input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'>"
-    + "<button type='button' class='fc-ico fc-nome-modifica' data-fc='modifica-nome' aria-controls='fc-nome' aria-label='Modifica nome della distinta' title='Modifica nome della distinta'>" + MATITA + "</button></div></div>"
+    + "<div class='fc-nome-r'><input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'" + (S.nomeSbloccato ? "" : " readonly tabindex='-1'") + ">"
+    + "<button type='button' id='fc-nome-matita' class='fc-ico fc-nome-modifica' data-fc='modifica-nome' aria-controls='fc-nome' aria-label='Modifica nome della distinta' title='Modifica nome della distinta'>" + MATITA + "</button></div></div>"
     + "<div class='fc-testa-r'>"
     + "<label class='fc-campo'><span>Gruppo</span><input type='text' id='fc-sez' list='fc-sezioni' maxlength='120' autocomplete='off' placeholder='es. Pizze' value='" + esc(ed.sezione) + "'></label>"
     + "<datalist id='fc-sezioni'>" + sezioni.map(s => "<option value='" + esc(s) + "'>").join("") + "</datalist>"
@@ -1681,7 +1706,7 @@ function htmlEditor() {
     + "<label class='fc-campo' id='fc-campo-persone'" + (porzioni ? "" : " hidden") + "><span>Quantità</span>"
     + "<input type='number' id='fc-persone' min='1' max='5000' step='1' inputmode='numeric' required aria-describedby='fc-persone-aiuto' value='" + esc(ed.persone_per_porzione ?? "1") + "'>"
     + "<span class='fc-sub' id='fc-persone-aiuto'>Che condividono una porzione</span></label>"
-    + "</div>"
+    + "</div><div class='fc-salva-testata'>" + pulsanteSalva("testata") + "</div>"
     + "<details class='fc-resa-tecnica'" + (ed.resa_um ? "" : " hidden") + "><summary>Resa tecnica della preparazione</summary>"
     + "<div class='fc-resa-form'><label class='fc-campo'><span id='fc-resa-lab'>Quantità prodotta</span><input type='text' id='fc-resa' inputmode='decimal' value='" + esc(ed.resa) + "'></label></div>"
     + "<span class='fc-sub'>Serve anche quando usi questa preparazione come ingrediente in un’altra distinta.</span></details></div>"
@@ -1690,17 +1715,18 @@ function htmlEditor() {
     + "<div class='card fc-blocco' id='fc-storico'></div>"
     /* I cinque riquadri della distinta seguono lo scorrimento degli ingredienti. */
     + "<div class='fc-kpi fc-kpi-distinta' role='region' aria-label='Riepilogo della distinta'>"
-    + "<div class='card fc-k'><div class='lab'>Costo ricetta</div><span class='fc-ini' id='fc-k-costo-ini'></span><div class='v' id='fc-k-costo'>—</div><div class='s' id='fc-k-costo-s'></div></div>"
-    + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div></div>"
+    + "<div class='card fc-k'><div class='lab'>Costo ricetta</div><span class='fc-ini' id='fc-k-costo-ini'></span><div class='v' id='fc-k-costo'>—</div><div class='s' id='fc-k-costo-s'></div><div class='fc-k-salvato' id='fc-k-costo-base'></div></div>"
+    + "<div class='card fc-k'><div class='lab'>Moltiplicatore</div><div class='v' id='fc-k-molt'>—</div><div class='fc-k-salvato' id='fc-k-molt-base'></div></div>"
     + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost <button type='button' class='fo-i fc-i" + (S.infoFc ? " on" : "") + "' data-fc='info-fc' aria-expanded='" + (S.infoFc ? "true" : "false") + "' aria-controls='fc-k-info' title='Distanza dal benchmark, margine e media del periodo'>i</button></div><span class='fc-ini' id='fc-k-ini'></span><div class='v' id='fc-k-fc'>—</div>"
     /* LE DUE RIGHE LUNGHE STANNO DIETRO LA «i» (Walter, 16/11): distanza dal benchmark e margine, media del periodo */
-    + "<div class='fc-info' id='fc-k-info'" + (S.infoFc ? "" : " hidden") + "><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div></div>"
+    + "<div class='fc-k-salvato' id='fc-k-fc-base'></div><div class='fc-info' id='fc-k-info'" + (S.infoFc ? "" : " hidden") + "><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div></div>"
     + "<div class='card fc-k'><div class='lab' id='fc-k-prezzo-lab'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' aria-labelledby='fc-k-prezzo-lab' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
-    + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div></div>"
-    + "<div class='card fc-k'><div class='lab' id='fc-k-netto-lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div></div>"
+    + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div>"
+    + "<div class='fc-k-salvato' id='fc-k-prezzo-base'></div><div class='fc-k-salva'>" + pulsanteSalva("prezzi") + "</div></div>"
+    + "<div class='card fc-k'><div class='lab' id='fc-k-netto-lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div><div class='fc-k-salvato' id='fc-k-netto-base'></div></div>"
     + "</div>"
 
-    + "<div class='card fc-blocco'><h3>Ingredienti</h3>"
+    + "<div class='card fc-blocco'><div class='fc-blocco-testa'><h3>Ingredienti</h3>" + pulsanteSalva("ingredienti") + "</div>"
     + "<div class='fc-righe' id='fc-righe'></div>"
     + "<div class='fc-agg'><div class='fc-cerca'>"
     + "<input type='text' id='fc-cerca' role='combobox' aria-autocomplete='list' aria-expanded='false' aria-controls='fc-sug'"
@@ -1740,10 +1766,10 @@ function dipingiRighe() {
     return;
   }
   box.innerHTML = "<div class='fc-riga fc-th'><span>Ingrediente</span><span>Costo unitario</span><span>Scarto %</span>"
-    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span title='Netto + scarto % sul netto: la quantità totale che esce dal magazzino'>Lordo ricetta</span>"
+    + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span>"
     + "<span id='fc-th-costo'>Costo " + esc(baseCalcolo(ed)) + "</span><span></span></div>"
     + ed.righe.map((rg, i) => rigaHtml(rg, i)).join("")
-    + "<div class='fc-riga fc-tot'><span id='fc-tot-lab'>Costo ricetta intera</span><span></span><span></span><span></span><span id='fc-tot-l'></span><span id='fc-tot'></span><span></span></div>";
+    + "<div class='fc-riga fc-tot'><span id='fc-tot-lab'>Costo ricetta intera</span><span id='fc-tot'></span></div>";
 }
 function rigaHtml(rg, i) {
   const c = costoRiga(rg, new Set(S.ed.id ? [S.ed.id] : []));
@@ -1766,7 +1792,7 @@ function rigaHtml(rg, i) {
         + "<span class='fc-sub'>prezzo scritto a mano" + (c.pAuto != null ? " · " + eurU(c.pAuto, um) + " del " + fattura : "") + "</span>"
         + "<button type='button' class='fc-link' data-fc='prezzo-auto'" + da + ">torna all’ultima fattura</button>" + litri;
     } else prezzo = c.p == null ? "<span class='fl'>—</span>"
-      : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>" + fattura + "</span>" + litri
+      : "<b>" + eur2(c.p) + "</b><span class='fc-sub'>" + fattura + "</span>" + litri
         + "<button type='button' class='fc-link' data-fc='prezzo-man'" + da + ">modifica prezzo</button>"
         /* un prodotto a conteggio (cartoni, pezzi…): quanto pesa o quanti ml contiene si indica nella scheda dell'articolo (D-188) */
         + (!A_PESO(um) ? "<button type='button' class='fc-link' data-fc='apri-art'" + da + " title='Apre la scheda dell’articolo: ⚖️ Scegli unità e quantità'>quanto pesa un " + esc(contaTxt(um)) + "?</button>" : "");
@@ -1775,7 +1801,7 @@ function rigaHtml(rg, i) {
       + "<button type='button' class='fc-link' data-fc='apri-art' data-r='" + i + "' title='Apre la scheda dell’articolo: lì si dividono i sottoprodotti'>cambia la divisione</button>";
     const fattura = c.r ? M.linkFattura(c.r.sdi, c.r.descrizione || c.r.prodotto, esc(dIT(c.d))) : (c.d ? esc(dIT(c.d)) : "");
     prezzo = c.p == null ? "<span class='fl'>—</span>"
-      : "<b>" + eurU(c.p, "KG") + "</b><span class='fc-sub'>" + (c.taglioDi ? M.nfmt(c.taglioDi.resa, 0, 2) + "% dell’intero a " + eurU(c.taglioDi.intero, "KG") + (fattura ? " · " + fattura : "") : "") + "</span>";
+      : "<b>" + eur2(c.p) + "</b><span class='fc-sub'>" + (c.taglioDi ? M.nfmt(c.taglioDi.resa, 0, 2) + "% dell’intero a " + eurU(c.taglioDi.intero, "KG") + (fattura ? " · " + fattura : "") : "") + "</span>";
   } else if (rg.t === "man") {
     nome = "<input type='text' data-fc-in='nome'" + da + " maxlength='200' placeholder='Nome dell’ingrediente' value='" + esc(rg.nome) + "'>"
       + "<span class='fc-sub'>costo scritto a mano</span><span class='fc-sugg' id='fc-s-" + i + "'>" + suggerimento(rg, i) + "</span>";
@@ -1791,7 +1817,7 @@ function rigaHtml(rg, i) {
     nome = "<b>" + esc(d ? d.nome : rg.nome || "Distinta") + "</b><span class='fc-sub'>distinta"
       + (d ? " · ricetta per " + esc(resaTxt(resaDi(d), umResa(d))) : "") + "</span>"
       + (d && d !== S.ed ? "<button type='button' class='fc-link' data-fc='apri-dis' data-id='" + d.id + "'>apri</button>" : "");
-    prezzo = c.p == null ? "<span class='fl'>—</span>" : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>dalla distinta</span>" + litri;
+    prezzo = c.p == null ? "<span class='fl'>—</span>" : "<b>" + eur2(c.p) + "</b><span class='fc-sub'>dalla distinta</span>" + litri;
   }
   const preparato = rg.t === "dis", pax = paxRiga(rg), uC = rg.u || uDefault(um);
   const opzQ = preparato ? [...new Set(["pax", "porz", "kg", "l", uDefault(um)].filter(Boolean))] : unitaQ(um);
@@ -1809,10 +1835,9 @@ function rigaHtml(rg, i) {
     + "<span class='fc-c-nome' data-lab='Ingrediente'>" + nome + "</span>"
     + "<span data-lab='Costo unitario'>" + prezzo + "</span>"
     + "<span data-lab='Scarto %'><input type='text' data-fc-in='scarto'" + da + " inputmode='decimal' placeholder='0' value='" + esc(rg.scarto) + "'"
-      + (rg.t === "acq" ? " title='Lo scarto è del prodotto: cambiandolo, cambia in tutte le distinte che lo usano'" : "") + ">"
-      + (rg.t === "acq" ? "<span class='fc-sub fc-sc-t'>uguale in tutte le distinte</span>" : "") + "</span>"
+      + (rg.t === "acq" ? " title='Dopo Salva ingredienti, lo scarto vale anche nelle altre distinte che usano questo prodotto'" : "") + ">"
+      + (rg.t === "acq" ? "<span class='fc-sub fc-sc-t'>Condiviso dopo il salvataggio</span>" : "") + "</span>"
     + "<span data-fc-netto data-lab='" + esc(etichettaQ()) + "'>" + qta + "</span>"
-    + "<span data-lab='Lordo' id='fc-l-" + i + "' class='fc-lordo'></span>"
     + "<span data-lab='Costo " + esc(baseCalcolo(S.ed)) + "' id='fc-c-" + i + "' class='fc-costo'></span>"
     + "<button type='button' class='fc-x' data-fc='togli'" + da + " aria-label='Togli " + esc(rg.nome || rg.desc || "ingrediente") + "' title='Togli'>✕</button>"
     + "</div>";
@@ -1872,8 +1897,8 @@ function dipingiCalcoli() {
   /* LA PARTENZA (Walter, 09/11): in alto a destra del riquadro del food cost la percentuale che la distinta aveva al giorno della creazione, e
      in quello del costo il costo di allora. Solo per una distinta con la sua data di creazione: senza, «partenza» non vorrebbe dire niente. */
   const c0 = (() => {
-    const per = ed.righe.length && ed.creato ? periodoStorico(ed) : null;
-    const x = per ? calcola(ed, null, per.da) : null;
+    const base = S.base, per = base?.righe.length && base.creato ? periodoStorico(base) : null;
+    const x = per ? calcola(base, null, per.da) : null;
     return x && x.unita != null ? { c: x, da: per.da } : null;
   })();
   const partenza = (v, lab) => v == null ? "" : "<span title='" + esc(lab + " al giorno della creazione, " + dIT(c0.da)) + "'>iniziale <b>" + esc(v) + "</b></span>";
@@ -1902,19 +1927,21 @@ function dipingiCalcoli() {
         + (x.convProblema && ed.righe[i].t === "acq" ? "<button type='button' class='fc-link' data-fc='apri-art' data-r='" + i + "'>apri l’articolo e indica quanto pesa</button>" : "")
       : "<b>" + eur2(fattore == null ? null : x.costo * fattore) + "</b><span class='fc-bar' title='" + M.pct(quota, 0) + "% del costo'><i style='width:" + Math.min(100, quota).toFixed(1) + "%'></i></span>"
         + (x.avviso ? "<span class='fc-prob'>" + esc(x.avviso) + "</span>" : ""));
-    /* il lordo (D-123): quello che esce dal magazzino, scarto compreso, nell'unita' della riga (D-187) */
-    set("fc-l-" + i, x.lordo == null ? "<span class='fl'>—</span>" : "<b>" + esc(qTxt(x.lordo, x.uq)) + "</b>"
-      + (numIt(ed.righe[i].scarto) ? "<span class='fc-sub'>scarto " + esc(qTxt(x.lordo - x.netto, x.uq)) + "</span>" : "")
-      + (x.incrocio ? "<span class='fc-sub' title='Un peso contato in volume (o il contrario): 1 ml vale 1 g'>1 ml = 1 g</span>" : ""));
+    if (x.incrocio) el("fc-q-unit-" + i).title = "Conversione peso/volume: 1 ml = 1 g";
+    else el("fc-q-unit-" + i).removeAttribute("title");
   });
   set("fc-tot-lab", "Costo totale " + esc(perU));
   set("fc-tot", "<b>" + eur2(c.costoCalcolato) + "</b>" + (fattore !== 1 && c.righe.length ? "<span class='fc-sub'>Ricetta intera: " + eur2(c.tot) + "</span>" : "")
     + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
-  /* il peso lordo della ricetta: solo le righe al peso o al volume (1 ml = 1 g); i pezzi non si sommano ai grammi */
-  const lordi = c.righe.filter(x => x.lordo != null && A_PESO(x.um)).map(x => ({ lordo: x.lordo * x.gu }));
-  const aPezzi = c.righe.filter(x => x.lordo != null && !A_PESO(x.um)).length;
-  pianificaStorico();
-  set("fc-tot-l", lordi.length ? "<b>" + esc(gTxt(lordi.reduce((s, x) => s + x.lordo, 0))) + "</b><span class='fc-sub'>peso lordo" + (aPezzi ? " (esclusi " + M.num(aPezzi) + (aPezzi === 1 ? " ingrediente a conteggio)" : " ingredienti a conteggio)") : "") + "</span>" : "");
+  dipingiConfronto();
+}
+function dipingiConfronto() {
+  const c = S.base && bozzaSporca() ? calcola(S.base) : null;
+  const valori = c ? [eur2(c.costoCalcolato), M.num(c.molt, 2), M.pct(c.fc, 2), eur2(c.prezzo) + " · IVA " + c.iva + "%", eur2(c.netto)] : [];
+  ["costo", "molt", "fc", "prezzo", "netto"].forEach((k, i) => {
+    const box = el("fc-k-" + k + "-base"), testo = c ? "Salvato: " + valori[i] : "";
+    if (box && box.textContent !== testo) box.textContent = testo;
+  });
 }
 /* IL COSTO CHE MANCA, SUGGERITO DAL GRUPPO (D-121). Walter, 12/10: «se olio in una pizza manca, si vede
    la media di quel nome prodotto (o similari) nel resto del gruppo e si suggerisce il valore, ma di default
@@ -1964,15 +1991,28 @@ function dipingiStato() {
   if (!box || !ed) return;
   const f = S.stato.fase;
   box.className = "fc-stato" + (f === "ko" || f === "schema" ? " dn" : f === "ok" ? " up" : "");
-  box.innerHTML = f === "salvo" ? "Salvataggio…"
-    : f === "sporca" ? "Modifiche in corso…"
-    : f === "nome" ? "Scrivi il nome del piatto per salvarla"
+  const sporca = bozzaSporca();
+  const msg = f === "salvo" ? "Salvataggio…"
+    : f === "sporca" ? (S.stato.salvato ? "Blocco salvato · altre modifiche in anteprima" : "Anteprima · modifiche non salvate")
+    : f === "nome" ? "Usa la matitina e scrivi il nome della distinta"
     : f === "resa" ? esc(S.stato.msg) + " per salvare la distinta"
     : f === "schema" ? "Non si salva ancora: il database va aggiornato. La distinta resta in questo browser."
-    : f === "ko" ? "✗ Non salvata: " + esc(S.stato.msg || "") + " <button type='button' class='btn fc-mini' data-fc='riprova'>Riprova</button>"
+    : f === "ko" ? "Salvataggio non riuscito: " + esc(S.stato.msg || "")
       + (S.stato.conflitto ? " <button type='button' class='btn fc-mini' data-fc='rileggi'>Prendi la versione salvata</button>" : "")
     : ed.id ? "✓ Salvata"
-    : "";
+    : "Nuova distinta · salva prima i dati della distinta";
+  if (box._messaggio !== msg) { box.innerHTML = msg; box._messaggio = msg; }
+  for (const b of el("fc-root").querySelectorAll("[data-fc='salva-blocco']")) {
+    const k = b.dataset.blocco;
+    b.disabled = f === "salvo" || S.srv.caricando || !S.srv.pronto || (ed.id ? !S.base : k !== "testata") || !bloccoSporco(k);
+    b.textContent = f === "salvo" && S.stato.blocco === k ? "Salvo…" : "Salva";
+    b.title = !ed.id && k !== "testata" ? "Salva prima i dati della distinta" : "Salva " + NOMI_BLOCCO[k];
+  }
+  window[sporca || f === "salvo" ? "addEventListener" : "removeEventListener"]("beforeunload", avvisaChiusura);
+}
+function avvisaChiusura(e) {
+  if (!bozzaSporca() && S.stato.fase !== "salvo") return;
+  e.preventDefault(); e.returnValue = true;
 }
 
 /* ------------------------------------------------------------------ ricerca dell'ingrediente */
@@ -2061,55 +2101,9 @@ function dipingiSug() {
   const on = box.querySelector(".fc-opt.on");
   if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
 }
-/* La scelta dalla lista: una riga nuova, o la sostituzione di quella in cambio (stessa quantita' e
-   stesso scarto, e il nome del foglio resta come etichetta). */
-/* LO SCARTO RICORDATO (Walter, 09/11): la % scritta una volta per un prodotto (descrizione + fornitore) si ripropone ogni volta che il prodotto entra in una
-   distinta. Solo i prodotti comprati con fattura (`acq`): hanno una chiave. Una proposta, non un obbligo: nella riga si puo' cambiare o azzerare. */
+/* Scelta di un ingrediente: aggiunge o sostituisce una riga nella bozza. */
 function scartoRicordato(r) {
-  if (!r || r.t !== "acq") return "";
-  const v = M.scartoProdotto(r.desc, r.forn);
-  return v == null ? "" : inCampo(v);
-}
-/* ...e si ricorda quando la persona lo scrive: parte a pausa dalla digitazione e solo se e' cambiato rispetto a quello gia' ricordato. */
-/* IL RECUPERO (Walter, 09/11: «devi farlo anche per i prodotti che gia' stavano nel food cost, non solo sui nuovi scarti»). Gli scarti scritti nelle distinte
-   PRIMA che il Food cost li ricordasse per prodotto non sono mai stati salvati: la scheda dell'articolo non li vede. Aprendo il Food cost, se c'e' una riga
-   comprata con uno scarto che il browser non conosce, si chiede al server di recuperarli tutti (una volta per caricamento; il server non sovrascrive mai
-   uno scarto gia' ricordato, ed e' idempotente). Se non c'e' niente da recuperare la richiesta non parte. */
-let _recuperoFatto = false;
-function recuperaScarti() {
-  if (_recuperoFatto || !PUO || window.SCARTO_OK === false || !S.srv.pronto) return;
-  const manca = lista().some(d => (d.righe || []).some(r => r && r.t === "acq" && r.forn && r.desc && numIt(r.scarto) > 0 && numIt(r.scarto) < 100
-    && M.scartoProdotto(r.desc, r.forn) == null));
-  if (!manca) return;
-  _recuperoFatto = true;
-  api("POST", "", { azione: "scarti-da-distinte" })
-    .then(j => {
-      for (const e of j.scritti || []) M.scartoScritto(e);
-      const n = (j.scritti || []).length, cf = j.conflitti || [];
-      if (!n) return;
-      /* lo si dice: sono dati scritti al posto di chi ha compilato le distinte, e dove due distinte non erano d'accordo si elenca il caso */
-      S.msg = { ok: true, testo: "Recuperati " + n + (n === 1 ? " scarto" : " scarti") + " già scritti nelle distinte: ora sono ricordati per prodotto e li trovi nella scheda dell'articolo."
-        + (cf.length ? " " + cf.length + (cf.length === 1 ? " prodotto aveva" : " prodotti avevano") + " scarti diversi in distinte diverse, ho preso quello della distinta modificata per ultima: "
-          + cf.slice(0, 5).map(c => c.desc + " " + String(c.scelto).replace(".", ",") + "% (anche " + c.altri.map(v => String(v).replace(".", ",") + "%").join(", ") + ")").join("; ")
-          + (cf.length > 5 ? "…" : "") + "." : "") };
-      if (S.vista === "elenco") dipingi();
-    })
-    .catch(e => { _recuperoFatto = e.status !== 503 && e.status !== 502 ? true : false; if (e.status === 503) window.SCARTO_OK = false; });
-}
-const _scInvio = new Map();
-function ricordaScarto(rg) {
-  if (!rg || rg.t !== "acq" || !rg.forn || !rg.desc || !S.srv.pronto) return;
-  const v = numIt(rg.scarto), nuovo = v != null && v > 0 && v < 100 ? Math.round(v * 100) / 100 : null;
-  const gia = M.scartoProdotto(rg.desc, rg.forn);
-  if ((gia == null ? null : gia) === nuovo) return;
-  if (window.SCARTO_OK === false) return;              // la tabella non c'e' ancora: lo scarto resta nella distinta, ma non si ricorda
-  const k = chiaveProd(rg.forn, rg.desc);
-  clearTimeout(_scInvio.get(k));
-  _scInvio.set(k, setTimeout(() => {
-    api("POST", "", { azione: "scarto", forn: senzaCtrl(rg.forn), desc: senzaCtrl(rg.desc), scarto: nuovo })
-      .then(j => { M.scartoScritto(j.scritto); if (S.vista === "elenco") { dipingiRincari(); dipingiKpi(); dipingiLista(); } else dipingiCalcoli(); })
-      .catch(e => { if (e.status === 503) window.SCARTO_OK = false; });
-  }, 700));
+  return r.t === "acq" ? inCampo(M.scartoProdotto(r.desc, r.forn)) : "";
 }
 function scegli(x) {
   const ed = S.ed;
@@ -2144,7 +2138,7 @@ function scegli(x) {
   const inp = el("fc-cerca");
   if (inp) { inp.value = ""; inp.placeholder = phCerca(); }
   dipingiAgg(); dipingiRighe(); dipingiCalcoli(); dipingiSug();
-  cambiato(true);
+  cambiato();
   /* il prossimo gesto e' scrivere la quantita' (o il nome, per una riga a mano senza nome) */
   const q = document.querySelector("[data-fc-in='" + (nuova.t === "man" && !nuova.nome ? "nome" : nuova.t === "man" && !nuova.p ? "p" : "q") + "'][data-r='" + dove + "']");
   if (q) q.focus();
@@ -2171,9 +2165,9 @@ function evidenziaIngrediente(el) {
 }
 function apri(id) {
   const d = lista().find(x => x.id === id);
-  if (!d) return;
+  if (!d || !consentiUscita()) return;
   S.ultimaDistinta = id; S.ingredienteAttivo = null;
-  S.ed = inEditor(d); S.ed._firma = firma(S.ed);
+  mettiInEditor(d); togliBozza();
   S.stato = { fase: "pulita" }; S.vista = "distinta"; S.msg = null; S.graficoApri = false;
   S.cerca = { q: "", aperto: false, ev: 0, per: null };
   dipingi();
@@ -2181,27 +2175,30 @@ function apri(id) {
   if (r && r.scrollIntoView) r.scrollIntoView({ block: "start" });
 }
 function nuova(nome) {
-  if (S.ed) salva();
-  S.ed = vuota(); S.ed.nome = nome || "";
+  if (!consentiUscita()) return;
+  mettiInEditor(null); togliBozza(); S.ed.nome = nome || "";
   S.ingredienteAttivo = null;
   /* se si sta guardando un gruppo, la distinta nuova nasce li' (si cambia dal campo «Gruppo») */
   if (S.dove !== "*") { const g = gruppiElenco().find(x => x.k === S.dove); if (g && g.nome) S.ed.sezione = g.nome; }
   S.stato = { fase: "nome" }; S.vista = "distinta"; S.msg = null; S.imp = null; S.graficoApri = false;
   S.cerca = { q: "", aperto: false, ev: 0, per: null };
   dipingi();
-  const n = el(nome ? "fc-cerca" : "fc-nome");
+  const n = nome ? el("fc-cerca") : el("fc-nome-matita");
   if (n) n.focus();
 }
-/* Tornare all'elenco: cio' che non e' salvato si salva adesso. Se non si puo' salvare (manca il nome,
-   il server ha detto no) lo si dice, perche' la bozza vale per una distinta sola. */
+function consentiUscita(conserva) {
+  if (!S.ed) return true;
+  if (S.stato.fase === "salvo") return false;
+  if (!bozzaSporca()) return true;
+  return window.confirm(conserva === true
+    ? "Hai modifiche non salvate. Uscire e tenere la bozza solo in questo browser?"
+    : "Hai modifiche non salvate. Vuoi scartarle e continuare?");
+}
 function esci() {
-  const ed = S.ed, f = S.stato.fase;
-  if (ed && (f === "ko" || f === "schema" || (ed.nome.trim() && erroreResa(ed)) || (f === "nome" && ed.righe.length))) {
-    if (!window.confirm("«" + (ed.nome || "Senza nome") + "» non è salvata. Se torni all'elenco le modifiche si perdono. Tornare lo stesso?")) return;
-    togliBozza();
-  } else if (ed && f === "nome") togliBozza();
-  else if (ed) salva();
-  S.ed = null; S.vista = "elenco"; S.stato = { fase: "pulita" };
+  if (!consentiUscita()) return;
+  togliBozza();
+  S.ed = S.base = S.baseServer = null; S.nomeSbloccato = false; S.vista = "elenco"; S.stato = { fase: "pulita" };
+  window.removeEventListener("beforeunload", avvisaChiusura);
   S.cerca = { q: "", aperto: false, ev: 0, per: null };
   dipingi();
 }
@@ -2213,28 +2210,26 @@ function nomeLibero(base) {
 }
 function duplica() {
   const ed = S.ed;
-  if (!ed || !ed.nome.trim()) return;
-  salva();
-  const c = JSON.parse(JSON.stringify(ed));
-  c.id = null; c.versione = null; c.creato = null; c.modificato = c.modificato_da = null; delete c._firma;
-  c.nome = nomeLibero(ed.nome.trim());
-  S.ed = c; S.msg = null;
+  if (!ed || !ed.nome.trim() || !consentiUscita()) return;
+  const c = copia(S.base || ed);
+  c.id = null; c.versione = null; c.creato = null; c.modificato = c.modificato_da = null;
+  c.archiviata = c.archiviata_da = null;
+  c.nome = nomeLibero(c.nome.trim());
+  S.ed = c; S.base = S.baseServer = null; S.nomeSbloccato = false; S.msg = null;
   dipingi();
-  cambiato(true);
-  const n = el("fc-nome");
-  if (n) { n.focus(); if (n.select) n.select(); }
+  cambiato();
+  el("fc-nome-matita")?.focus();
 }
 function elimina() {
   const ed = S.ed;
-  if (!ed) return;
+  if (!ed || S.stato.fase === "salvo") return;
   if (!window.confirm("Eliminare la distinta «" + (ed.nome || "senza nome") + "»? Non si torna indietro.")) return;
-  clearTimeout(S.timer);
   togliBozza();
-  if (!ed.id) { S.ed = null; S.vista = "elenco"; S.stato = { fase: "pulita" }; dipingi(); return; }
+  if (!ed.id) { S.ed = S.base = S.baseServer = null; S.vista = "elenco"; S.stato = { fase: "pulita" }; dipingi(); return; }
   S.coda = S.coda.then(() => api("DELETE", "?id=" + ed.id).then(() => {
     S.srv.lista = lista().filter(d => d.id !== ed.id);
     S.msg = { ok: true, testo: "«" + ed.nome + "» eliminata." };
-    if (S.ed === ed) { S.ed = null; S.vista = "elenco"; S.stato = { fase: "pulita" }; }
+    if (S.ed === ed) { S.ed = S.base = S.baseServer = null; S.vista = "elenco"; S.stato = { fase: "pulita" }; }
   }).catch(e => {
     if (S.ed === ed) S.stato = { fase: "ko", msg: e.message };
   }).then(() => dipingi()));
@@ -2242,13 +2237,13 @@ function elimina() {
 /* Il server ha una versione piu' nuova (salvata da un altro dispositivo): si prende quella. */
 function rileggi() {
   const ed = S.ed;
-  if (!ed || !ed.id) return;
+  if (!ed || !ed.id || !consentiUscita()) return;
   api("GET").then(j => {
     S.srv.lista = j.distinte || [];
     const d = S.srv.lista.find(x => x.id === ed.id);
     togliBozza();
-    if (d) { S.ed = inEditor(d); S.ed._firma = firma(S.ed); S.stato = { fase: "pulita" }; }
-    else { S.ed.id = null; S.ed.versione = null; S.ed.creato = null; S.stato = { fase: "sporca" }; }
+    if (d) { mettiInEditor(d); S.stato = { fase: "pulita" }; }
+    else { S.ed.id = null; S.base = S.baseServer = null; S.ed.versione = null; S.ed.creato = null; cambiato(); }
     dipingi();
   }).catch(e => { S.stato = { fase: "ko", msg: e.message }; dipingiStato(); });
 }
@@ -2273,18 +2268,21 @@ function aggancia(root) {
     else if (az === "nuova") { const cr = el("fc-crea"); if (cr) cr.open = false; nuova(); }
     else if (az === "importa") { S.imp = { testo: "", gruppo: "", blocchi: null, errore: null, file: null, corso: false }; S.msg = null; dipingi(); const t = el("fc-imp-t"); if (t) t.focus(); }
     else if (az === "indietro") esci();
-    else if (az === "modifica-nome" && ed) { const n = el("fc-nome"); if (n) { n.focus(); n.select(); } }
+    else if (az === "modifica-nome" && ed) {
+      const n = el("fc-nome");
+      if (n) { S.nomeSbloccato = true; n.readOnly = false; n.tabIndex = 0; n.focus(); n.select(); }
+    }
+    else if (az === "salva-blocco") salva(b.dataset.blocco);
     else if (az === "ricarica") carica(true);
-    else if (az === "riprova") { S.stato = { fase: "sporca" }; salva(); }
     else if (az === "rileggi") rileggi();
     else if (az === "duplica") duplica();
     else if (az === "elimina") elimina();
-    else if (az === "apri-dis") { const id = Number(b.dataset.id); if (S.ed) salva(); apri(id); }
+    else if (az === "apri-dis") apri(Number(b.dataset.id));
     else if (az === "togli" && ed && ed.righe[i]) {
       ed.righe.splice(i, 1);
       S.ingredienteAttivo = null;
       if (S.cerca.per === i) S.cerca.per = null; else if (S.cerca.per > i) S.cerca.per--;
-      dipingiAgg(); dipingiRighe(); dipingiCalcoli(); cambiato(true);
+      dipingiAgg(); dipingiRighe(); dipingiCalcoli(); cambiato();
     } else if (az === "cambia" && ed && ed.righe[i]) {
       const rg = ed.righe[i];
       S.cerca = { q: rg.nome || (rg.desc ? String(rg.desc).split(/\s+/).slice(0, 2).join(" ") : ""), aperto: true, ev: 0, per: i };
@@ -2306,7 +2304,7 @@ function aggancia(root) {
       const rg = ed.righe[i];
       if (az === "prezzo-man") { const c = costoRiga(rg, new Set(ed.id ? [ed.id] : [])); rg.p = inCampo(c.pAuto != null ? M.r2(c.pAuto) : 0); }
       else delete rg.p;
-      dipingiRighe(); dipingiCalcoli(); cambiato(true);
+      dipingiRighe(); dipingiCalcoli(); cambiato();
       const inp = document.querySelector("[data-fc-in='p'][data-r='" + i + "']");
       if (inp && az === "prezzo-man") { inp.focus(); if (inp.select) inp.select(); }
     } else if (az === "usa-media" && ed && ed.righe[i] && ed.righe[i].t === "man") {
@@ -2317,7 +2315,7 @@ function aggancia(root) {
       const inp = document.querySelector("[data-fc-in='p'][data-r='" + i + "']");
       if (inp) inp.value = rg.p;
       dipingiCalcoli();
-      cambiato(true);
+      cambiato();
     } else if (az === "apri-art" && ed && ed.righe[i] && window.MEDUZA_APRI_ARTICOLO) {
       const rg = ed.righe[i], sv = indice().per.get(chiaveProd(rg.forn, rg.desc));
       if (!(sv && window.MEDUZA_APRI_ARTICOLO({ prodotto: sv.prodotto, fornitore: rg.forn })) && !window.MEDUZA_APRI_ARTICOLO({ prodotto: rg.desc, fornitore: rg.forn })) b.title = "Questo articolo non si trova negli ultimi acquisti";
@@ -2393,7 +2391,18 @@ function aggancia(root) {
       else if (e.key === "Escape") { S.cerca.aperto = false; dipingiSug(); }
       return;
     }
-    if (e.key === "Enter" && e.target.id === "fc-nome") { e.target.blur(); const c = el("fc-cerca"); if (c) c.focus(); return; }
+    if (e.target.id === "fc-nome" && S.nomeSbloccato) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.target.value = S.ed.nome = baseEditor().nome;
+        S.nomeSbloccato = false;
+        e.target.readOnly = true; e.target.tabIndex = -1;
+        cambiato(); el("fc-nome-matita")?.focus();
+      } else if (e.key === "Enter") {
+        e.preventDefault(); el("fc-root").querySelector("[data-blocco='testata']:enabled")?.focus();
+      }
+      return;
+    }
     if (e.target.id === "fc-bench-in") {
       if (e.key === "Enter") { e.preventDefault(); salvaBenchmark(); }
       else if (e.key === "Escape") { S.bed = null; dipingi(); }
@@ -2446,8 +2455,8 @@ function aggancia(root) {
     }
     if (t.id === "fc-imp-t") { S.imp.testo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(leggiTesto, 250); return; }
     if (!ed) return;
-    if (t.id === "fc-nome") { ed.nome = t.value; S.stato = { fase: ed.nome.trim() ? "sporca" : "nome" }; salvaBozza(); dipingiStato(); return; }
-    if (t.id === "fc-sez") { ed.sezione = t.value; salvaBozza(); return; }
+    if (t.id === "fc-nome") { if (S.nomeSbloccato) { ed.nome = t.value; cambiato(); } return; }
+    if (t.id === "fc-sez") { ed.sezione = t.value; dipingiCalcoli(); cambiato(); return; }
     if (t.id === "fc-prezzo") { ed.prezzo = t.value; dipingiCalcoli(); cambiato(); return; }
     if (t.id === "fc-persone") {
       ed.persone_per_porzione = t.validity.badInput ? "0" : t.value;
@@ -2460,12 +2469,11 @@ function aggancia(root) {
     const campo = t.dataset && t.dataset.fcIn, i = Number(t.dataset && t.dataset.r);
     if (!campo || !ed.righe[i] || t.tagName === "SELECT") return;
     ed.righe[i][campo] = t.value;
-    if (campo === "scarto") ricordaScarto(ed.righe[i]);
     dipingiCalcoli();
     if (campo === "nome") {
       clearTimeout(T_SUGG);
       T_SUGG = setTimeout(() => { const s = el("fc-s-" + i); if (s && S.ed === ed && ed.righe[i]) s.innerHTML = suggerimento(ed.righe[i], i); }, 120);
-      salvaBozza();
+      cambiato();
       return;
     }
     cambiato();
@@ -2489,11 +2497,12 @@ function aggancia(root) {
     if (t.dataset && t.dataset.imp != null && S.imp && S.imp.blocchi) { S.imp.blocchi[Number(t.dataset.imp)].scegli = t.checked; dipingiImporta(); return; }
     if (!ed) return;
     /* il valore si rilegge anche qui: il riempimento automatico del browser non sempre manda «input» */
-    if (t.id === "fc-nome") { ed.nome = t.value; cambiato(true); return; }
-    if (t.id === "fc-sez") { ed.sezione = t.value; cambiato(true); return; }
-    if (t.id === "fc-iva") { ed.iva = Number(t.value); dipingiCalcoli(); cambiato(true); return; }
-    if (t.id === "fc-persone") { ed.persone_per_porzione = t.validity.badInput ? "0" : t.value; dipingiCalcoli(); cambiato(true); return; }
-    if (t.id === "fc-resa" || t.id === "fc-resa-fisica") { ed[t.id === "fc-resa" ? "resa" : "quantita_calcolo"] = t.value; dipingiCalcoli(); cambiato(true); return; }
+    if (t.id === "fc-nome") { if (S.nomeSbloccato) { ed.nome = t.value; cambiato(); } return; }
+    if (t.id === "fc-sez") { ed.sezione = t.value; dipingiCalcoli(); cambiato(); return; }
+    if (t.id === "fc-prezzo") { ed.prezzo = t.value; dipingiCalcoli(); cambiato(); return; }
+    if (t.id === "fc-iva") { ed.iva = Number(t.value); dipingiCalcoli(); cambiato(); return; }
+    if (t.id === "fc-persone") { ed.persone_per_porzione = t.validity.badInput ? "0" : t.value; dipingiCalcoli(); cambiato(); return; }
+    if (t.id === "fc-resa" || t.id === "fc-resa-fisica") { ed[t.id === "fc-resa" ? "resa" : "quantita_calcolo"] = t.value; dipingiCalcoli(); cambiato(); return; }
     if (t.id === "fc-resa-um" && UNITA_RICETTA.some(([um]) => um === t.value)) {
       const prima = ed.resa_um, valore = resaValore(ed), quantita = inUnitaBase(ed.quantita_calcolo, prima);
       const stessoPeso = ["G", "KG"].includes(prima) && ["G", "KG"].includes(t.value);
@@ -2503,11 +2512,11 @@ function aggancia(root) {
       ed.quantita_calcolo = stessoPeso ? converti(quantita) : "";
       el("fc-resa").value = ed.resa;
       el("fc-resa-fisica").value = ed.quantita_calcolo;
-      dipingiCalcoli(); cambiato(true); return;
+      dipingiCalcoli(); cambiato(); return;
     }
     const campo = t.dataset && t.dataset.fcIn, i = Number(t.dataset && t.dataset.r);
     if (!campo || !ed.righe[i]) return;
-    if (campo === "nome") cambiato(true);
+    if (t.tagName === "INPUT") { ed.righe[i][campo] = t.value; dipingiCalcoli(); cambiato(); }
     /* D-187: l'unita' della quantita' (g/kg, ml/cl/l, conteggio) e quella del costo di una riga a mano (€/kg, €/l, €/pz) */
     else if (campo === "u" && t.value) {
       const rg = ed.righe[i];
@@ -2521,13 +2530,13 @@ function aggancia(root) {
         }
         // Non ricostruire il menu mentre lo si usa con la tastiera.
       } else dipingiRighe();
-      dipingiCalcoli(); cambiato(true);
+      dipingiCalcoli(); cambiato();
     }
     else if (campo === "um" && t.value) {
       const r = ed.righe[i];
       r.um = t.value;
       if (famU(r.u) !== famUm(r.um) && contaTxt(r.um) !== r.u) r.u = uDefault(r.um);     // cambia la famiglia: la quantita' riparte dall'unita' logica
-      dipingiRighe(); dipingiCalcoli(); cambiato(true);
+      dipingiRighe(); dipingiCalcoli(); cambiato();
     }
   });
 }
@@ -2901,12 +2910,15 @@ function dipingiImporta() {
 /* Disattiva o riattiva. Dall'editor: disattivata, si torna all'elenco e si dice dove ritrovarla. */
 function archivia(d, si) {
   const ed = S.ed && S.ed.id === d.id ? S.ed : null;
-  if (ed) salva();
+  if (ed && !consentiUscita()) return;
   return S.coda.then(() => api("POST", "", { azione: "archivia", id: d.id, archivia: si })).then(j => {
     aggiornaLista(j.distinta);
-    if (ed && S.ed === ed) { ed.archiviata = j.distinta.archiviata; ed.archiviata_da = j.distinta.archiviata_da; }
+    if (ed && S.ed === ed) {
+      togliBozza(); S.stato = { fase: "pulita" };
+      if (si) { S.ed = S.base = S.baseServer = null; S.vista = "elenco"; }
+      else mettiInEditor(j.distinta);
+    }
     S.msg = { ok: true, testo: si ? "«" + d.nome + "» è in archivio: la ritrovi in fondo, in «Archivio»." : "«" + d.nome + "» è di nuovo attiva." };
-    if (si && ed && S.ed === ed) { togliBozza(); S.ed = null; S.vista = "elenco"; S.stato = { fase: "pulita" }; }
   }).catch(e => { S.msg = { ok: false, testo: "«" + d.nome + "» non " + (si ? "disattivata" : "riattivata") + ": " + e.message }; })
     .then(() => dipingi());
 }

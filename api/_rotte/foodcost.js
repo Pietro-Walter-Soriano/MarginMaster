@@ -83,6 +83,18 @@ async function haArchivio(db) {
 const colonne = arch => COL + (arch ? ", archiviata, archiviata_da" : "");
 /* 42P01 = tabella inesistente: lo schema nuovo non e' ancora stato applicato dal Pi (D-063). */
 const SENZA_TABELLA = e => e && e.code === "42P01";
+async function scriviScarto(cli, tenant, sess, [desc, forn, sc]) {
+  const k = [tenant, desc, forn];
+  const cur = await cli.query("SELECT scarto FROM scarto_prodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 FOR UPDATE", k);
+  const prima = cur.rowCount ? Number(cur.rows[0].scarto) : null;
+  if (prima === sc) return;
+  if (sc === null) await cli.query("DELETE FROM scarto_prodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3", k);
+  else await cli.query(
+    `INSERT INTO scarto_prodotto (tenant_id, descrizione, fornitore, scarto, chi, quando) VALUES ($1,$2,$3,$4,$5,now())
+     ON CONFLICT (tenant_id, descrizione, fornitore) DO UPDATE SET scarto=EXCLUDED.scarto, chi=EXCLUDED.chi, quando=now()`, k.concat([sc, sess.utente]));
+  await AUD.scrivi(cli, tenant, sess, { azione: prima === null ? "crea" : sc === null ? "cancella" : "modifica", entita: "scarto_prodotto",
+    chiave: desc + "|" + forn, etichetta: desc + " (" + forn + ")", campi: AUD.delta({ scarto: prima }, { scarto: sc }) });
+}
 /* La tabella dei gruppi vuoti c'e'? In Postgres una SELECT su una tabella inesistente ABORTA la transazione (un catch dopo non basta): si chiede prima. */
 const haTabella = async (db, nome) => !!(await db.query("SELECT to_regclass($1) IS NOT NULL AS ok", [nome])).rows[0].ok;
 const MSG_SCHEMA = "le distinte non si salvano ancora: manca la tabella nel database "
@@ -496,19 +508,8 @@ module.exports = async function foodcost(req, res) {
     if (v !== null && v !== undefined && !(typeof v === "number" && isFinite(v) && v >= 0 && v < 100))
       return male(400, "lo scarto è una percentuale da 0 a 99,99, o vuoto per toglierlo");
     const sc = v == null || v === 0 ? null : Math.round(v * 100) / 100;
-    const k = [tenant, corpo.desc, corpo.forn];
     try {
-      await DB.transazione(p, async (cli) => {
-        const cur = await cli.query("SELECT scarto FROM scarto_prodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3 FOR UPDATE", k);
-        const prima = cur.rowCount ? Number(cur.rows[0].scarto) : null;
-        if (prima === sc) return;
-        if (sc === null) await cli.query("DELETE FROM scarto_prodotto WHERE tenant_id=$1 AND descrizione=$2 AND fornitore=$3", k);
-        else await cli.query(
-          `INSERT INTO scarto_prodotto (tenant_id, descrizione, fornitore, scarto, chi, quando) VALUES ($1,$2,$3,$4,$5,now())
-           ON CONFLICT (tenant_id, descrizione, fornitore) DO UPDATE SET scarto=EXCLUDED.scarto, chi=EXCLUDED.chi, quando=now()`, k.concat([sc, acc.sess.utente]));
-        await AUD.scrivi(cli, tenant, acc.sess, { azione: prima === null ? "crea" : sc === null ? "cancella" : "modifica", entita: "scarto_prodotto",
-          chiave: corpo.desc + "|" + corpo.forn, etichetta: corpo.desc + " (" + corpo.forn + ")", campi: AUD.delta({ scarto: prima }, { scarto: sc }) });
-      });
+      await DB.transazione(p, cli => scriviScarto(cli, tenant, acc.sess, [corpo.desc, corpo.forn, sc]));
     } catch (err) {
       if (SENZA_TABELLA(err)) return male(503, "lo scarto non si ricorda ancora: manca la tabella nel database (va creata dal Pi con sync.js --schema)");
       console.error("foodcost POST scarto:", err && err.message);
@@ -595,6 +596,20 @@ module.exports = async function foodcost(req, res) {
   const d = distintaDa(corpo);
   if (d.errore) return male(400, d.errore);
   if (id && d.righe.some(r => r.t === "dis" && r.id === id)) return male(400, "una distinta non può essere ingrediente di sé stessa");
+  const scarti = new Map();
+  if (corpo.scarti !== undefined) {
+    if (!Array.isArray(corpo.scarti) || corpo.scarti.length > MAX_RIGHE) return male(400, "Scarti non validi");
+    for (const s of corpo.scarti) {
+      if (!Array.isArray(s) || s.length !== 3) return male(400, "Scarto non valido");
+      const [desc, forn, valore] = s;
+      if (!d.righe.some(r => r.t === "acq" && r.desc === desc && r.forn === forn && (r.scarto || 0) === valore))
+        return male(400, "Lo scarto deve corrispondere a un ingrediente della distinta");
+      const k = JSON.stringify([desc, forn]);
+      const sc = Math.round(valore * 100) / 100 || null;
+      if (scarti.has(k) && scarti.get(k)[2] !== sc) return male(400, "Lo stesso prodotto ha due scarti diversi");
+      scarti.set(k, [desc, forn, sc]);
+    }
+  }
 
   let riga;
   try {
@@ -627,6 +642,7 @@ module.exports = async function foodcost(req, res) {
       if (diff || !id)
         await AUD.scrivi(cli, tenant, acc.sess, { azione: id ? "modifica" : "crea", entita: "distinta",
           chiave: "distinta:" + x.id, etichetta: d.nome, campi: diff });
+      for (const k of [...scarti.keys()].sort()) await scriviScarto(cli, tenant, acc.sess, scarti.get(k));
       return x;
     });
   } catch (e) {
@@ -639,7 +655,7 @@ module.exports = async function foodcost(req, res) {
     return male(502, "salvataggio non riuscito: la distinta salvata è quella di prima");
   }
   res.statusCode = 200;
-  return res.end(JSON.stringify({ ok: true, distinta: distOut(riga) }));
+  return res.end(JSON.stringify({ ok: true, distinta: distOut(riga), scarti_scritti: [...scarti.values()] }));
 };
 
 function leggiBody(req) {

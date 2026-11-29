@@ -23,6 +23,7 @@ const perUnita = [
     righe: [{ t: "dis", id: 11, nome: "Preparato al kg", q: 1, u: "kg" }, { t: "dis", id: 12, nome: "Preparato al litro", q: 1, u: "l" }] },
 ];
 let salvataggiFc = 0;
+let scrittureFc = [];
 const o = { id: 8, titolo: "Festa prova", cliente: "Cliente prova", data: "2026-11-28", stato: "confermata", ospiti: 25, ospiti_contratto: 30, prezzo_persona: 123.45,
   menu: [{ sez: "Primi", distinta: 7, nome: distinta.nome, q: 1, um: "PORZ" }] };
 const errori = [];
@@ -89,6 +90,7 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
       const rotta = String(url).split("?")[0], corpo = opt?.body && JSON.parse(opt.body);
       let j = {}, status = 200;
       if (rotta === "/api/foodcost") {
+        if (corpo) scrittureFc.push(corpo);
         j = { pronto: true, distinte: distinte.concat(perUnita) };
         if (corpo?.azione === "salva") {
           salvataggiFc++;
@@ -99,7 +101,7 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
             assert.ok(bersaglio);
             Object.assign(bersaglio, v, { versione: bersaglio.versione + 1 });
             if (!corpo.id) distinte.push(bersaglio);
-            j = { ok: true, distinta: bersaglio };
+            j = { ok: true, distinta: bersaglio, scarti_scritti: corpo.scarti || [] };
           }
         }
       }
@@ -137,6 +139,7 @@ async function attendi(fn, messaggio) {
   assert.fail(messaggio);
 }
 const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s), messaggio)).click();
+const salvaFc = blocco => clic("[data-fc='salva-blocco'][data-blocco='" + blocco + "']:enabled");
 
 (async () => {
   if (d.readyState !== "complete") await new Promise(r => w.addEventListener("load", r, { once: true }));
@@ -144,20 +147,57 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   await clic("#fc-root [data-fc='gruppo-apri']"); await clic("#fc-root tr[data-id='7']");
   const matita = d.querySelector("[data-fc='modifica-nome']");
   assert.equal(matita.getAttribute("aria-controls"), "fc-nome");
+  el("fc-nome").click();
+  assert.equal(el("fc-nome").readOnly, true);
   matita.click();
+  assert.equal(el("fc-nome").readOnly, false);
   assert.equal(d.activeElement, el("fc-nome"));
   assert.equal(el("fc-nome").selectionStart, 0);
   assert.equal(el("fc-nome").selectionEnd, distinta.nome.length);
   const nomePrima = distinta.nome;
   scriviFc("fc-nome", "Ricetta rinominata", "change");
-  await attendi(() => distinta.nome === "Ricetta rinominata" && el("fc-stato").textContent.includes("Salvata"), "salvataggio del nome dalla matitina");
+  scriviFc("fc-prezzo", "22");
+  scriviFc("fc-sez", distinta.sezione, "change");
+  const scarto = d.querySelector("[data-fc-in='scarto']");
+  scarto.value = "20"; scarto.dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.match(el("fc-k-costo").textContent, /1,20/);
+  assert.match(el("fc-k-costo-base").textContent, /Salvato: 1,10/);
+  assert.match(el("fc-k-netto").textContent, /20,00/);
+  assert.match(el("fc-k-netto-base").textContent, /Salvato: 10,00/);
+  await pausa(1000);
+  assert.equal(scrittureFc.length, 0, "apertura, digitazione e blur non scrivono sul server");
+  await salvaFc("testata");
+  await attendi(() => distinta.nome === "Ricetta rinominata" && el("fc-stato").textContent.includes("Blocco salvato"), "salvataggio del nome dalla matitina");
+  assert.equal(distinta.prezzo, 11);
+  assert.equal(distinta.righe[0].scarto, 10);
+  assert.equal(el("fc-nome").readOnly, true);
+  await salvaFc("ingredienti");
+  await attendi(() => distinta.righe[0].scarto === 20 && el("fc-stato").textContent.includes("Blocco salvato"), "salvataggio scarto con gli ingredienti");
+  assert.deepEqual(scrittureFc.at(-1).scarti, [["Ingrediente prova", "Fornitore prova", 20]]);
+  assert.equal(distinta.prezzo, 11);
+  scarto.value = "10"; scarto.dispatchEvent(new w.Event("input", { bubbles: true }));
+  await salvaFc("ingredienti");
+  await attendi(() => distinta.righe[0].scarto === 10, "ripristino scarto della fixture");
+  await salvaFc("prezzi");
+  await attendi(() => distinta.prezzo === 22 && el("fc-stato").textContent.includes("Salvata"), "salvataggio del prezzo");
+  w.confirm = () => false;
+  scriviFc("fc-prezzo", "11");
+  w.MEDUZA_NAV("servizio");
+  assert.ok(el("fc-nome"), "annullare l'uscita conserva la distinta aperta");
+  assert.equal(distinta.prezzo, 22);
+  await salvaFc("prezzi");
+  await attendi(() => distinta.prezzo === 11 && el("fc-stato").textContent === "✓ Salvata" && !el("fc-k-netto-base").textContent, "ripristino prezzo della fixture e fine anteprima");
+  assert.equal(el("fc-k-netto-base").textContent, "");
+  matita.click();
   scriviFc("fc-nome", nomePrima, "change");
-  await attendi(() => distinta.nome === nomePrima && el("fc-stato").textContent.includes("Salvata"), "ripristino del nome della fixture");
+  await salvaFc("testata");
+  await attendi(() => distinta.nome === nomePrima && el("fc-stato").textContent === "✓ Salvata", "ripristino del nome della fixture");
   assert.equal(el("fc-resa-um").value, "PORZ", "si mantiene la scelta delle distinte già salvate");
   assert.equal(el("fc-campo-persone").firstElementChild.textContent, "Quantità");
   assert.equal(el("fc-persone").value, "1");
   assert.equal(d.querySelector(".fc-resa-tecnica").open, false);
   assert.equal(el("fc-th-q").textContent, "Netto per persona");
+  assert.doesNotMatch(el("fc-righe").textContent, /Lordo ricetta/i);
   assert.equal(el("fc-q-unit-0").textContent, "100 g");
   assert.match(el("fc-k-costo").textContent, /1,10/);
   assert.match(el("fc-k-netto").textContent, /10,00/);
@@ -175,6 +215,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
 
   await clic("#fc-root tr[data-id='9']");
   assert.match(el("fc-k-costo").textContent, /3,00/, "la pasta usa soltanto 1/10 del sugo, non tutta la preparazione");
+  assert.match(d.querySelector(".fc-riga[data-r='0'] [data-lab='Costo unitario'] b").textContent, /^1,10\s*€$/);
   assert.match(el("fc-k-fc").textContent, /^10,00\s*%$/);
   const prezzo = el("fc-prezzo").value, netto = el("fc-k-netto").textContent;
   scriviFc("fc-persone", "2");
@@ -190,7 +231,8 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.match(el("fc-tot").textContent, /1,00.*Ricetta intera: 3,00/, "il totale della ricetta resta distinto dalla quota");
   assert.equal(el("fc-q-unit-0").textContent, "0,33 porz.");
   assert.equal(d.querySelector("[data-fc-in='q']").value, "1", "la quantità tecnica resta una porzione di sugo");
-  await attendi(() => pasta.persone_per_porzione === 3 && el("fc-stato").textContent.includes("Salvata"), "salvataggio persone per porzione");
+  await salvaFc("testata");
+  await attendi(() => pasta.persone_per_porzione === 3 && el("fc-stato").textContent === "✓ Salvata", "salvataggio persone per porzione");
   const FC = w.MEDUZA_FOODCOST;
   const qtaSugo = righe => righe.find(r => r.fornitore === "Fornitore prova").quantita;
   assert.ok(Math.abs(qtaSugo(FC.fabbisogno(9, 1).righe) - 0.11) < 1e-9, "1 porzione tecnica usa 0,11 kg lordi di sugo");
@@ -204,6 +246,8 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
 
   // La tendina è nella riga del sugo. Non è la scelta di resa in testa alla pasta.
   scriviFc("fc-persone", "1", "change");
+  await salvaFc("testata");
+  await attendi(() => pasta.persone_per_porzione === 1 && el("fc-stato").textContent === "✓ Salvata", "salvataggio quantità della testata");
   const qSugo = d.querySelector("[data-fc-in='q'][data-r='0']");
   const uSugo = d.querySelector("[data-fc-in='u'][data-r='0']");
   assert.deepEqual(Array.from(uSugo.options, opt => opt.textContent), ["PAX", "Porzioni", "kg", "l"]);
@@ -222,7 +266,8 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(el("fc-q-unit-0").textContent, "0,5 porz.");
   assert.match(el("fc-c-0").querySelector("b").textContent, /0,55/, "2 PAX: 1,10 € ÷ 2");
   assert.match(el("fc-k-fc").textContent, /^8,17\s*%$/);
-  await attendi(() => pasta.righe[0].u === "pax" && pasta.righe[0].q === 2 && el("fc-stato").textContent.includes("Salvata"), "salvataggio PAX della riga");
+  await salvaFc("ingredienti");
+  await attendi(() => pasta.righe[0].u === "pax" && pasta.righe[0].q === 2 && el("fc-stato").textContent === "✓ Salvata", "salvataggio PAX della riga");
   assert.ok(Math.abs(qtaSugo(FC.fabbisogno(9, 1).righe) - 0.055) < 1e-9, "gli acquisti usano metà porzione, non due porzioni");
   await clic("[data-fc='indietro']"); await clic("#fc-root tr[data-id='9']");
   const rigaSalvata = c => d.querySelector("[data-fc-in='" + c + "'][data-r='0']");
@@ -235,7 +280,11 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   cambiaSugo(rigaSalvata("q"), "1", "input");
   cambiaSugo(rigaSalvata("u"), "porz", "change");
   scriviFc("fc-persone", "3", "change");
-  await attendi(() => pasta.persone_per_porzione === 3 && pasta.righe[0].u === "porz" && el("fc-stato").textContent.includes("Salvata"), "ripristino fixture per Ordini di servizio");
+  await salvaFc("testata");
+  await attendi(() => pasta.persone_per_porzione === 3 && el("fc-stato").textContent.includes("Blocco salvato"), "testata salvata con ingredienti ancora in bozza");
+  assert.equal(pasta.righe[0].u, "pax");
+  await salvaFc("ingredienti");
+  await attendi(() => pasta.persone_per_porzione === 3 && pasta.righe[0].u === "porz" && el("fc-stato").textContent === "✓ Salvata", "ripristino fixture per Ordini di servizio");
 
   await clic("[data-fc='indietro']"); await clic("#fc-root tr[data-id='13']");
   for (const [i, um, incompatibile, costo] of [[0, "kg", "l", "16,00"], [1, "l", "kg", "12,00"]]) {
@@ -245,7 +294,8 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
     cambiaSugo(campo("q"), "2", "input");
     assert.ok(el("fc-c-" + i).querySelector("b").textContent.includes(costo), "2 " + um + " moltiplicano il costo unitario");
   }
-  await attendi(() => perUnita[2].righe.every(r => r.q === 2) && el("fc-stato").textContent.includes("Salvata"), "salvataggio kg e litri nella riga");
+  await salvaFc("ingredienti");
+  await attendi(() => perUnita[2].righe.every(r => r.q === 2) && el("fc-stato").textContent === "✓ Salvata", "salvataggio kg e litri nella riga");
   assert.deepEqual(Array.from(FC.fabbisogno(13, 1).righe, r => [r.unita, r.quantita]), [["kg", 2], ["lt", 2]]);
 
   await clic("[data-fc='indietro']");
@@ -256,7 +306,9 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(el("fc-campo-persone").hidden, true);
   assert.equal(el("fc-campo-resa").hidden, true);
   const primaFc = salvataggiFc;
+  await clic("[data-fc='modifica-nome']");
   scriviFc("fc-nome", "Semilavorato di prova", "change");
+  await salvaFc("testata");
   await attendi(() => el("fc-stato").textContent.includes("Scegli l’unità"), "richiesta esplicita dell'unità della resa");
   assert.equal(salvataggiFc, primaFc, "senza unità non si invia una resa implicita al server");
   scriviFc("fc-resa-um", "G", "change");
@@ -292,7 +344,14 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   scriviFc("fc-resa-um", "KG", "change");
   scriviFc("fc-resa-um", "G", "change");
   assert.equal(el("fc-resa-fisica").value, "125");
-  await attendi(() => distinte[2]?.resa === 0.125 && distinte[2].quantita_calcolo === 0.125 && distinte[2].righe[0]?.q === 0.125 && el("fc-stato").textContent.includes("Salvata"), "salvataggio dei grammi come kg");
+  await salvaFc("testata");
+  await attendi(() => distinte[2]?.resa === 0.125 && el("fc-stato").textContent.includes("Blocco salvato"), "creazione della testata");
+  assert.equal(distinte[2].righe.length, 0);
+  assert.equal(distinte[2].prezzo, null);
+  await salvaFc("prezzi");
+  await attendi(() => distinte[2].prezzo === 11 && el("fc-stato").textContent.includes("Blocco salvato"), "prezzo della nuova distinta");
+  await salvaFc("ingredienti");
+  await attendi(() => distinte[2]?.resa === 0.125 && distinte[2].quantita_calcolo === 0.125 && distinte[2].righe[0]?.q === 0.125 && el("fc-stato").textContent === "✓ Salvata", "salvataggio dei grammi come kg");
   assert.equal(distinte[2].resa_um, "KG");
   await clic("[data-fc='indietro']");
   const apriNuova = async () => {
@@ -316,7 +375,8 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(el("fc-th-q").textContent, "Netto per 0,5 l");
   scriviFc("fc-resa-fisica", "2", "change");
   assert.match(el("fc-k-costo").textContent, /2,00/);
-  await attendi(() => distinte[2]?.resa_um === "LT" && distinte[2].resa === 1 && distinte[2].quantita_calcolo === 2 && el("fc-stato").textContent.includes("Salvata"), "salvataggio in litri");
+  await salvaFc("testata");
+  await attendi(() => distinte[2]?.resa_um === "LT" && distinte[2].resa === 1 && distinte[2].quantita_calcolo === 2 && el("fc-stato").textContent === "✓ Salvata", "salvataggio in litri");
   await clic("[data-fc='indietro']"); await apriNuova();
   assert.equal(el("fc-resa-um").value, "LT");
   assert.equal(el("fc-resa-fisica").value, "2");
@@ -324,7 +384,8 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   scriviFc("fc-resa-fisica", "3", "change");
   assert.match(el("fc-k-costo").textContent, /3,00/);
   assert.equal(el("fc-th-q").textContent, "Netto per 3 pz");
-  await attendi(() => distinte[2]?.resa_um === "PZ" && distinte[2].quantita_calcolo === 3 && el("fc-stato").textContent.includes("Salvata"), "salvataggio in pezzi");
+  await salvaFc("testata");
+  await attendi(() => distinte[2]?.resa_um === "PZ" && distinte[2].quantita_calcolo === 3 && el("fc-stato").textContent === "✓ Salvata", "salvataggio in pezzi");
   assert.equal(FC.fabbisogno(10, 4).righe[0].quantita, 0.5, "il fabbisogno usa i pezzi richiesti, non il lotto di calcolo");
   assert.match(distintaDa({ ...distinte[2], quantita_calcolo: 1.5 }).errore, /intero/);
 

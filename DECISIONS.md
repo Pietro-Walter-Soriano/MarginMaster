@@ -4422,3 +4422,7 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 ## D-298 — PAX nella riga del preparato (29/11/2026)
 - **Decisione.** Nella colonna del netto, il campo numerico e la tendina della sotto-distinta offrono PAX, Porzioni, kg e l (oltre all'unità nativa o storica se diversa). `N PAX` usa `1/N` di una porzione o unità tecnica; con le altre unità, `N` indica la quantità usata e moltiplica il costo unitario. Le unità incompatibili non sono selezionabili senza una resa corrispondente.
 - **Perché così.** Lo stesso menù può usare una porzione condivisa di un preparato e due porzioni di un altro. La testata regola l'intera distinta, non questa scelta di riga. Netto, costo e fabbisogno condividono il calcolo della quantità effettiva. PAX si salva nelle righe JSON esistenti, senza migrazione.
+
+## D-299 — Distinta: anteprima e salvataggio per blocco (29/11/2026)
+- **Decisione.** Dati della distinta, prezzo/IVA e ingredienti si confermano separatamente con «Salva». I riquadri mostrano l'anteprima accanto all'ultimo valore salvato; storico e fabbisogno non leggono la bozza. Il nome si sblocca solo dalla matita. Lordo rimosso dalla vista, non dai calcoli.
+- **Perché così.** Il salvataggio automatico o unico pubblicherebbe anche prove che l'utente non vuole confermare. Gli scarti modificati si scrivono nella stessa transazione degli ingredienti; si conserva il controllo versione esistente. Nessuna migrazione.
