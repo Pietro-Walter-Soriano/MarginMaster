@@ -1032,10 +1032,10 @@ function contiene(d, id, visti) {
 
 /* ------------------------------------------------------------------ salvataggio */
 /* La bozza vive nel browser. Solo il pulsante del blocco conferma i suoi campi al server. */
-function cambiato() {
+function cambiato(annullato) {
   if (!S.ed) return;
   const sporca = bozzaSporca();
-  if (S.stato.fase !== "salvo") S.stato = { fase: sporca ? "sporca" : "pulita" };
+  if (S.stato.fase !== "salvo") S.stato = { fase: sporca ? "sporca" : "pulita", annullato };
   if (sporca) salvaBozza(); else togliBozza();
   dipingiConfronto();
   dipingiStato();
@@ -1085,6 +1085,42 @@ function salva(blocco) {
     }).then(() => { if (S.ed === ed) { dipingiCalcoli(); dipingiStorico(); dipingiStato(); } });
   });
   return S.coda;
+}
+
+function puoAnnullare(blocco) {
+  return !!S.ed && S.stato.fase !== "salvo" && (!S.ed.id || !!S.base)
+    && (bloccoSporco(blocco) || (blocco === "testata" && S.nomeSbloccato));
+}
+function annullaBlocco(blocco) {
+  if (!Object.hasOwn(CAMPI_BLOCCO, blocco) || !puoAnnullare(blocco)) return;
+  const ed = S.ed;
+  Object.assign(ed, copia(campiBlocco(baseEditor(), blocco)));
+  let focus;
+  if (blocco === "testata") {
+    S.nomeSbloccato = false;
+    const nome = el("fc-nome");
+    nome.value = ed.nome; nome.readOnly = true; nome.tabIndex = -1;
+    el("fc-sez").value = ed.sezione;
+    el("fc-resa-um").value = ed.resa_um;
+    el("fc-resa").value = ed.resa;
+    el("fc-persone").value = ed.persone_per_porzione;
+    el("fc-resa-fisica").value = ed.resa_um && ed.resa_um !== "PORZ" ? ed.quantita_calcolo : "";
+    focus = el("fc-nome-matita");
+  } else if (blocco === "prezzi") {
+    el("fc-prezzo").value = ed.prezzo;
+    el("fc-iva").value = ed.iva;
+    focus = el("fc-k-prezzo-lab");
+  } else {
+    clearTimeout(T_SUGG);
+    S.ingredienteAttivo = null;
+    S.cerca = { q: "", aperto: false, ev: 0, per: null };
+    el("fc-cerca").value = "";
+    dipingiAgg(); dipingiRighe(); dipingiSug();
+    focus = el("fc-ingredienti-titolo");
+  }
+  dipingiCalcoli();
+  cambiato(blocco);
+  focus?.focus({ preventScroll: true });
 }
 
 /* ================================================================== VISTA */
@@ -1682,8 +1718,11 @@ function eliminaGruppo(nome) {
 
 /* ------------------------------------------------------------------ editor */
 const NOMI_BLOCCO = { testata: "dati della distinta", prezzi: "prezzo e IVA", ingredienti: "ingredienti" };
-const pulsanteSalva = blocco => "<button type='button' class='btn fc-salva' data-fc='salva-blocco' data-blocco='" + blocco
-  + "' aria-label='Salva " + NOMI_BLOCCO[blocco] + "' disabled>Salva</button>";
+const azioniBlocco = blocco => "<div class='fc-azioni-blocco'>"
+  + "<button type='button' class='btn fc-annulla' data-fc='annulla-blocco' data-blocco='" + blocco
+  + "' aria-label='Annulla modifiche: " + NOMI_BLOCCO[blocco] + "' disabled>Annulla</button>"
+  + "<button type='button' class='btn fc-salva' data-fc='salva-blocco' data-blocco='" + blocco
+  + "' aria-label='Salva " + NOMI_BLOCCO[blocco] + "' disabled>Salva</button></div>";
 function htmlEditor() {
   const ed = S.ed;
   const sezioni = [...new Set(lista().map(d => gruppoCanonico(d.sezione)).filter(Boolean))].sort((a, b) => nomeGruppo(a).localeCompare(nomeGruppo(b), "it"));
@@ -1706,7 +1745,7 @@ function htmlEditor() {
     + "<label class='fc-campo' id='fc-campo-persone'" + (porzioni ? "" : " hidden") + "><span>Quantità</span>"
     + "<input type='number' id='fc-persone' min='1' max='5000' step='1' inputmode='numeric' required aria-describedby='fc-persone-aiuto' value='" + esc(ed.persone_per_porzione ?? "1") + "'>"
     + "<span class='fc-sub' id='fc-persone-aiuto'>Che condividono una porzione</span></label>"
-    + "</div><div class='fc-salva-testata'>" + pulsanteSalva("testata") + "</div>"
+    + "</div><div class='fc-salva-testata'>" + azioniBlocco("testata") + "</div>"
     + "<details class='fc-resa-tecnica'" + (ed.resa_um ? "" : " hidden") + "><summary>Resa tecnica della preparazione</summary>"
     + "<div class='fc-resa-form'><label class='fc-campo'><span id='fc-resa-lab'>Quantità prodotta</span><input type='text' id='fc-resa' inputmode='decimal' value='" + esc(ed.resa) + "'></label></div>"
     + "<span class='fc-sub'>Serve anche quando usi questa preparazione come ingrediente in un’altra distinta.</span></details></div>"
@@ -1720,13 +1759,13 @@ function htmlEditor() {
     + "<div class='card fc-k fc-k-fc' id='fc-k-fc-c'><div class='lab'>Food cost <button type='button' class='fo-i fc-i" + (S.infoFc ? " on" : "") + "' data-fc='info-fc' aria-expanded='" + (S.infoFc ? "true" : "false") + "' aria-controls='fc-k-info' title='Distanza dal benchmark, margine e media del periodo'>i</button></div><span class='fc-ini' id='fc-k-ini'></span><div class='v' id='fc-k-fc'>—</div>"
     /* LE DUE RIGHE LUNGHE STANNO DIETRO LA «i» (Walter, 16/11): distanza dal benchmark e margine, media del periodo */
     + "<div class='fc-k-salvato' id='fc-k-fc-base'></div><div class='fc-info' id='fc-k-info'" + (S.infoFc ? "" : " hidden") + "><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div></div>"
-    + "<div class='card fc-k'><div class='lab' id='fc-k-prezzo-lab'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' aria-labelledby='fc-k-prezzo-lab' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
+    + "<div class='card fc-k'><div class='lab' id='fc-k-prezzo-lab' tabindex='-1'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' aria-labelledby='fc-k-prezzo-lab' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
     + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div>"
-    + "<div class='fc-k-salvato' id='fc-k-prezzo-base'></div><div class='fc-k-salva'>" + pulsanteSalva("prezzi") + "</div></div>"
+    + "<div class='fc-k-salvato' id='fc-k-prezzo-base'></div><div class='fc-k-salva'>" + azioniBlocco("prezzi") + "</div></div>"
     + "<div class='card fc-k'><div class='lab' id='fc-k-netto-lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div><div class='fc-k-salvato' id='fc-k-netto-base'></div></div>"
     + "</div>"
 
-    + "<div class='card fc-blocco'><div class='fc-blocco-testa'><h3>Ingredienti</h3>" + pulsanteSalva("ingredienti") + "</div>"
+    + "<div class='card fc-blocco'><div class='fc-blocco-testa'><h3 id='fc-ingredienti-titolo' tabindex='-1'>Ingredienti</h3>" + azioniBlocco("ingredienti") + "</div>"
     + "<div class='fc-righe' id='fc-righe'></div>"
     + "<div class='fc-agg'><div class='fc-cerca'>"
     + "<input type='text' id='fc-cerca' role='combobox' aria-autocomplete='list' aria-expanded='false' aria-controls='fc-sug'"
@@ -1993,6 +2032,7 @@ function dipingiStato() {
   box.className = "fc-stato" + (f === "ko" || f === "schema" ? " dn" : f === "ok" ? " up" : "");
   const sporca = bozzaSporca();
   const msg = f === "salvo" ? "Salvataggio…"
+    : S.stato.annullato ? "Modifiche annullate: " + NOMI_BLOCCO[S.stato.annullato] + (sporca ? " · altre modifiche in anteprima" : "")
     : f === "sporca" ? (S.stato.salvato ? "Blocco salvato · altre modifiche in anteprima" : "Anteprima · modifiche non salvate")
     : f === "nome" ? "Usa la matitina e scrivi il nome della distinta"
     : f === "resa" ? esc(S.stato.msg) + " per salvare la distinta"
@@ -2008,6 +2048,7 @@ function dipingiStato() {
     b.textContent = f === "salvo" && S.stato.blocco === k ? "Salvo…" : "Salva";
     b.title = !ed.id && k !== "testata" ? "Salva prima i dati della distinta" : "Salva " + NOMI_BLOCCO[k];
   }
+  for (const b of el("fc-root").querySelectorAll("[data-fc='annulla-blocco']")) b.disabled = !puoAnnullare(b.dataset.blocco);
   window[sporca || f === "salvo" ? "addEventListener" : "removeEventListener"]("beforeunload", avvisaChiusura);
 }
 function avvisaChiusura(e) {
@@ -2270,9 +2311,10 @@ function aggancia(root) {
     else if (az === "indietro") esci();
     else if (az === "modifica-nome" && ed) {
       const n = el("fc-nome");
-      if (n) { S.nomeSbloccato = true; n.readOnly = false; n.tabIndex = 0; n.focus(); n.select(); }
+      if (n) { S.nomeSbloccato = true; n.readOnly = false; n.tabIndex = 0; n.focus(); n.select(); dipingiStato(); }
     }
     else if (az === "salva-blocco") salva(b.dataset.blocco);
+    else if (az === "annulla-blocco") annullaBlocco(b.dataset.blocco);
     else if (az === "ricarica") carica(true);
     else if (az === "rileggi") rileggi();
     else if (az === "duplica") duplica();
