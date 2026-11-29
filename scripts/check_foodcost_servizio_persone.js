@@ -142,6 +142,17 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   if (d.readyState !== "complete") await new Promise(r => w.addEventListener("load", r, { once: true }));
   w.MEDUZA_NAV("foodcost");
   await clic("#fc-root [data-fc='gruppo-apri']"); await clic("#fc-root tr[data-id='7']");
+  const matita = d.querySelector("[data-fc='modifica-nome']");
+  assert.equal(matita.getAttribute("aria-controls"), "fc-nome");
+  matita.click();
+  assert.equal(d.activeElement, el("fc-nome"));
+  assert.equal(el("fc-nome").selectionStart, 0);
+  assert.equal(el("fc-nome").selectionEnd, distinta.nome.length);
+  const nomePrima = distinta.nome;
+  scriviFc("fc-nome", "Ricetta rinominata", "change");
+  await attendi(() => distinta.nome === "Ricetta rinominata" && el("fc-stato").textContent.includes("Salvata"), "salvataggio del nome dalla matitina");
+  scriviFc("fc-nome", nomePrima, "change");
+  await attendi(() => distinta.nome === nomePrima && el("fc-stato").textContent.includes("Salvata"), "ripristino del nome della fixture");
   assert.equal(el("fc-resa-um").value, "PORZ", "si mantiene la scelta delle distinte già salvate");
   assert.equal(el("fc-campo-persone").firstElementChild.textContent, "Quantità");
   assert.equal(el("fc-persone").value, "1");

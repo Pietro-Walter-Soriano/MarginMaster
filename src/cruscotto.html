@@ -1526,11 +1526,14 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 /* l'editor */
 .fc-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .fc-stato{font-size:14px;color:var(--tx3)}
-.fc-testa{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
-.fc-nome{flex:1 1 320px;min-width:0;font-size:21px!important;font-weight:650;padding:10px 12px!important}
-.fc-testa-r{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.fc-testa{--fc-testa-h:42px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.fc-testa-nome{flex:1 1 240px;min-width:0}
+.fc-nome-r{display:flex;gap:6px;align-items:center;min-width:0}
+.fc-nome{flex:1 1 0;min-width:0;font-size:19px;font-weight:650}
+.fc-testa-r{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;min-width:0;max-width:100%}
 .fc-campo{display:flex;flex-direction:column;gap:4px}
-.fc-campo>span:first-child{color:var(--tx3);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px}
+.fc-campo>span:first-child,.fc-campo-lab{color:var(--tx3);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px}
+.fc-testa :is(.fc-nome,.fc-testa-r input,.fc-testa-r select){box-sizing:border-box;height:var(--fc-testa-h);max-width:100%}
 .fc-campo input#fc-sez{width:190px}
 .fc-in2{display:inline-flex;gap:4px;align-items:center;min-width:0}
 .fc-in2 input{width:72px;min-width:0;text-align:right}
@@ -2039,6 +2042,9 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
   display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .fc-ico svg{width:15px;height:15px}
 .fc-ico:hover{color:var(--acc);border-color:var(--acc)}
+.fc-ico.fc-nome-modifica{flex:0 0 var(--fc-testa-h);width:var(--fc-testa-h);height:var(--fc-testa-h);border-radius:10px;background:var(--panel2);color:var(--tx2)}
+.fc-ico.fc-nome-modifica:is(:hover,:focus-visible){color:var(--acc);border-color:var(--acc)}
+.fc-nome-modifica svg{width:17px;height:17px}
 .fc-cestino:hover{color:var(--bad);border-color:var(--bad)}
 .fc-sposta{width:26px;height:24px;margin-left:8px;vertical-align:middle;font-size:13px;opacity:.6}
 .fc-apri:hover .fc-sposta,.fc-sposta:focus-visible{opacity:1}

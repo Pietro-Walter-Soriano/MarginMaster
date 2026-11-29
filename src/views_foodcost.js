@@ -1667,7 +1667,9 @@ function htmlEditor() {
     + "<span id='fc-stato' class='fc-stato'></span></div>"
     + (ed.archiviata ? "<div class='note fc-arch-n'>In archivio: non conta nell'elenco, nei riquadri né nel confronto col benchmark. <button type='button' class='btn fc-mini fc-pri' data-fc='riattiva'>Riattiva</button></div>" : "")
     + "<div class='card fc-testa'>"
-    + "<input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'>"
+    + "<div class='fc-campo fc-testa-nome'><label class='fc-campo-lab' for='fc-nome'>Nome</label>"
+    + "<div class='fc-nome-r'><input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'>"
+    + "<button type='button' class='fc-ico fc-nome-modifica' data-fc='modifica-nome' aria-controls='fc-nome' aria-label='Modifica nome della distinta' title='Modifica nome della distinta'>" + MATITA + "</button></div></div>"
     + "<div class='fc-testa-r'>"
     + "<label class='fc-campo'><span>Gruppo</span><input type='text' id='fc-sez' list='fc-sezioni' maxlength='120' autocomplete='off' placeholder='es. Pizze' value='" + esc(ed.sezione) + "'></label>"
     + "<datalist id='fc-sezioni'>" + sezioni.map(s => "<option value='" + esc(s) + "'>").join("") + "</datalist>"
@@ -2271,6 +2273,7 @@ function aggancia(root) {
     else if (az === "nuova") { const cr = el("fc-crea"); if (cr) cr.open = false; nuova(); }
     else if (az === "importa") { S.imp = { testo: "", gruppo: "", blocchi: null, errore: null, file: null, corso: false }; S.msg = null; dipingi(); const t = el("fc-imp-t"); if (t) t.focus(); }
     else if (az === "indietro") esci();
+    else if (az === "modifica-nome" && ed) { const n = el("fc-nome"); if (n) { n.focus(); n.select(); } }
     else if (az === "ricarica") carica(true);
     else if (az === "riprova") { S.stato = { fase: "sporca" }; salva(); }
     else if (az === "rileggi") rileggi();
