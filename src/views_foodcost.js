@@ -145,8 +145,24 @@ const fattoreQ = (u, um) => (A_PESO(um) ? (G_DI[u] != null ? G_DI[u] : null) : (
 const qTxt = (v, u) => M.nfmt(v, 0, u === "kg" || u === "l" ? 3 : 1) + " " + uTxt(u);
 /* La resa tecnica si usa anche quando la distinta è un ingrediente. La condivisione è distinta. */
 const RESE = [["PORZ", "porzione", "porzioni"], ["KG", "kg", "kg"], ["LT", "litro", "litri"]];
-const resaDi = d => { const n = numIt(d.resa); return n > 0 ? n : 1; };
-const resaTxt = (n, um) => { const r = RESE.find(x => x[0] === um) || RESE[0]; return inCampo(n) + " " + (n === 1 ? r[1] : r[2]); };
+const UNITA_RICETTA = [["PORZ", "Persone"], ["G", "Grammi (g)"], ["KG", "Chilogrammi (kg)"], ["LT", "Litri (l)"]];
+// I grammi sono un'unità d'immissione. Il server e le sotto-distinte continuano a usare i kg.
+const resaValore = d => { const n = numIt(d.resa); return n == null || d.resa_um !== "G" ? n : n / 1000; };
+const resaDi = d => { const n = resaValore(d); return n > 0 ? n : 1; };
+const quantitaNelCampo = n => n == null ? "" : Number(n).toLocaleString("it-IT", { useGrouping: false, maximumFractionDigits: 20 });
+const resaTxt = (n, um) => {
+  if (um === "KG" && n > 0 && n < 1) return M.nfmt(n * 1000, 0, 0) + " g";
+  const r = RESE.find(x => x[0] === um) || RESE[0];
+  return quantitaNelCampo(n) + " " + (n === 1 ? r[1] : r[2]);
+};
+function erroreResa(d) {
+  if (!UNITA_RICETTA.some(([um]) => um === d.resa_um)) return "Scegli l’unità della ricetta";
+  const n = resaValore(d);
+  if (n == null || n < 0.001 || n > 1e6) return "Indica una quantità di resa valida";
+  if (Math.abs(n - Math.round(n * 1000) / 1000) > 1e-10)
+    return d.resa_um === "G" ? "Inserisci la resa in grammi interi" : "Usa al massimo tre decimali per la resa";
+  return "";
+}
 
 /* ------------------------------------------------------------------ prodotti comprati */
 /* Ogni prodotto di ogni fornitore (descrizione come in fattura + fornitore), con il prezzo
@@ -306,12 +322,14 @@ const S = {
     return { k: "fc", dir: -1 };
   })(),
 };
-const vuota = () => ({ id: null, versione: null, nome: "", sezione: "", prezzo: "", iva: 10, resa: "1", resa_um: "PORZ", persone_per_porzione: "1", righe: [] });
+const vuota = () => ({ id: null, versione: null, nome: "", sezione: "", prezzo: "", iva: 10, resa: "", resa_um: "", persone_per_porzione: "1", righe: [] });
 /* Dal server alla copia di lavoro: i numeri diventano testo nel formato dei campi. */
 function inEditor(d) {
+  const resa = d.resa == null ? 1 : d.resa;
+  const inGrammi = d.resa_um === "KG" && resa > 0 && resa < 1;
   return { id: d.id || null, versione: d.versione || null, nome: d.nome || "", sezione: d.sezione || "",
-    prezzo: inCampo(d.prezzo), iva: d.iva == null ? 10 : Number(d.iva), resa: inCampo(d.resa == null ? 1 : d.resa),
-    resa_um: d.resa_um || "PORZ", persone_per_porzione: String(personeDi(d)), creato: d.creato || null, modificato: d.modificato || null, modificato_da: d.modificato_da || null,
+    prezzo: inCampo(d.prezzo), iva: d.iva == null ? 10 : Number(d.iva), resa: quantitaNelCampo(inGrammi ? Math.round(resa * 1000) : resa),
+    resa_um: inGrammi ? "G" : d.resa_um || "PORZ", persone_per_porzione: String(personeDi(d)), creato: d.creato || null, modificato: d.modificato || null, modificato_da: d.modificato_da || null,
     archiviata: d.archiviata || null, archiviata_da: d.archiviata_da || null,
     righe: (d.righe || []).map(r => {
       /* l'unita' della quantita' e' della famiglia del prezzo (D-187): g/kg al kg, ml/cl/l al litro, il conteggio altrimenti.
@@ -323,7 +341,8 @@ function inEditor(d) {
       /* le distinte di D-119 avevano TUTTO in grammi (1 ml = 1 g): un liquido salvato «5 g» si riapre «5 ml», stesso numero e stesso
          costo, cosi' non si legge mai «OLIO 5 g»; un solido salvato in ml, in g. Le unita' del peso giusto non si toccano. */
       if (A_PESO(um) && u && G_DI[u] != null && famU(u) !== famUm(um)) { const g = aGrammi(q, u); if (g != null) { q = g; u = canUm(um) === "LT" ? "ml" : "g"; } }
-      return Object.assign({}, r, { q: inCampo(q), u: u || uDefault(um),
+      // Non arrotondare 0,125 kg a 0,13: cambierebbero il costo e il fabbisogno alla riapertura.
+      return Object.assign({}, r, { q: quantitaNelCampo(q), u: u || uDefault(um),
         scarto: (() => { const v = r.t === "acq" && r.forn && r.desc ? M.scartoProdotto(r.desc, r.forn) : null; return v != null ? inCampo(v) : r.scarto ? inCampo(r.scarto) : ""; })(), p: r.t === "man" || (r.t === "acq" && r.p != null) ? inCampo(r.p) : undefined });
     }) };
 }
@@ -333,7 +352,7 @@ const senzaCtrl = s => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f]
 function perServer(ed) {
   const n = v => { const x = numIt(v); return x == null ? null : x; };
   return { azione: "salva", id: ed.id, versione: ed.versione, nome: ed.nome.trim(), sezione: gruppoCanonico(ed.sezione, ed.id),
-    prezzo: n(ed.prezzo), iva: Number(ed.iva), resa: n(ed.resa) || 1, resa_um: ed.resa_um,
+    prezzo: n(ed.prezzo), iva: Number(ed.iva), resa: resaValore(ed), resa_um: umResa(ed),
     persone_per_porzione: ed.resa_um === "PORZ" && String(ed.persone_per_porzione ?? "").trim() !== "" ? n(ed.persone_per_porzione) ?? 0 : 1,
     righe: ed.righe.map(r => {
       const o = { t: r.t };
@@ -438,7 +457,7 @@ function aggiornaLista(d) {
 }
 
 /* ------------------------------------------------------------------ calcolo */
-const umResa = d => (d.resa_um === "KG" ? "KG" : d.resa_um === "LT" ? "LT" : "PORZ");
+const umResa = d => (d.resa_um === "KG" || d.resa_um === "G" ? "KG" : d.resa_um === "LT" ? "LT" : "PORZ");
 function personeDi(d) {
   const n = numIt(d.persone_per_porzione);
   return umResa(d) === "PORZ" && Number.isInteger(n) && n >= 1 && n <= 5000 ? n : 1;
@@ -540,8 +559,9 @@ function calcola(d, visti, al) {
   const netto = prezzo != null && prezzo > 0 ? prezzo / (1 + iva / 100) : null;
   const persone = personeDi(d);
   // La resa tecnica serve alle sotto-distinte; solo il costo venduto a persona si divide ancora.
-  const aPersona = unita == null ? null : unita / persone;
-  return { righe, tot, resa, unita, persone, aPersona, prezzo: prezzo > 0 ? prezzo : null, iva, netto,
+  const divisore = d === S.ed && erroreResa(d) ? null : resa * persone;
+  const aPersona = unita == null || divisore == null ? null : unita / persone;
+  return { righe, tot, resa, unita, persone, divisore, aPersona, prezzo: prezzo > 0 ? prezzo : null, iva, netto,
     fc: netto && aPersona != null ? aPersona / netto * 100 : null,
     molt: prezzo > 0 && aPersona > 0 ? prezzo / aPersona : null,
     margine: netto && aPersona != null ? netto - aPersona : null,
@@ -582,7 +602,7 @@ const pctS = v => segno(v) + M.pct(Math.abs(v), 1);
 function confronto(d, per) {
   const c0 = calcola(d, null, per.da), c1 = calcola(d, null, per.a);
   if (c0.aPersona == null || c1.aPersona == null || !(c0.aPersona > 0)) return null;
-  const dE = c1.aPersona - c0.aPersona, divisore = c1.resa * c1.persone;
+  const dE = c1.aPersona - c0.aPersona, divisore = c1.divisore;
   const ing = [];
   c1.righe.forEach((x, i) => {
     const y = c0.righe[i];
@@ -1001,6 +1021,8 @@ function salva() {
   if (!ed.nome.trim()) { S.stato = { fase: "nome" }; dipingiStato(); return S.coda; }
   if (!S.srv.pronto) { S.stato = { fase: "schema" }; dipingiStato(); return S.coda; }
   S.coda = S.coda.then(() => {
+    const errore = erroreResa(ed);
+    if (errore) { if (S.ed === ed) { S.stato = { fase: "resa", msg: errore }; dipingiStato(); } return; }
     const f = firma(ed);
     if (ed._firma === f && ed.id) { if (S.ed === ed) { S.stato = { fase: "ok" }; togliBozza(); dipingiStato(); } return; }
     if (S.ed === ed) { S.stato = { fase: "salvo" }; dipingiStato(); }
@@ -1619,7 +1641,7 @@ function eliminaGruppo(nome) {
 function htmlEditor() {
   const ed = S.ed;
   const sezioni = [...new Set(lista().map(d => gruppoCanonico(d.sezione)).filter(Boolean))].sort((a, b) => nomeGruppo(a).localeCompare(nomeGruppo(b), "it"));
-  const porzioni = umResa(ed) === "PORZ";
+  const porzioni = ed.resa_um === "PORZ", fisica = !!ed.resa_um && !porzioni;
   return "<div class='fc-nav'><button type='button' class='btn fc-mini' data-fc='indietro'>← Tutte le distinte</button>"
     + "<span id='fc-stato' class='fc-stato'></span></div>"
     + (ed.archiviata ? "<div class='note fc-arch-n'>In archivio: non conta nell'elenco, nei riquadri né nel confronto col benchmark. <button type='button' class='btn fc-mini fc-pri' data-fc='riattiva'>Riattiva</button></div>" : "")
@@ -1628,14 +1650,18 @@ function htmlEditor() {
     + "<div class='fc-testa-r'>"
     + "<label class='fc-campo'><span>Gruppo</span><input type='text' id='fc-sez' list='fc-sezioni' maxlength='120' autocomplete='off' placeholder='es. Pizze' value='" + esc(ed.sezione) + "'></label>"
     + "<datalist id='fc-sezioni'>" + sezioni.map(s => "<option value='" + esc(s) + "'>").join("") + "</datalist>"
+    + "<label class='fc-campo'><span>Unità della ricetta</span><select id='fc-resa-um' required>"
+    + "<option value='' disabled" + (!ed.resa_um ? " selected" : "") + ">Scegli unità</option>"
+    + UNITA_RICETTA.map(([um, nome]) => "<option value='" + um + "'" + (um === ed.resa_um ? " selected" : "") + ">" + nome + "</option>").join("") + "</select></label>"
+    + "<label class='fc-campo' id='fc-campo-resa'" + (fisica ? "" : " hidden") + "><span id='fc-resa-fisica-lab'>Quantità prodotta</span>"
+    + "<input type='text' id='fc-resa-fisica' inputmode='decimal' value='" + esc(fisica ? ed.resa : "") + "'></label>"
     + "<label class='fc-campo' id='fc-campo-persone'" + (porzioni ? "" : " hidden") + "><span>Persone</span>"
     + "<input type='number' id='fc-persone' min='1' max='5000' step='1' inputmode='numeric' required aria-describedby='fc-persone-aiuto' value='" + esc(ed.persone_per_porzione ?? "1") + "'>"
     + "<span class='fc-sub' id='fc-persone-aiuto'>Che condividono una porzione</span></label>"
     + "</div>"
-    + "<details class='fc-resa-tecnica'" + (porzioni ? "" : " open") + "><summary>Resa tecnica della preparazione</summary>"
-    + "<div class='fc-resa-form'><label class='fc-campo'><span>Quantità prodotta</span><input type='text' id='fc-resa' inputmode='decimal' value='" + esc(ed.resa) + "'></label>"
-    + "<fieldset><legend>Unità di resa</legend>" + RESE.map(([um, , plurale]) => "<label><input type='radio' name='fc-resa-um' value='" + um + "'" + (um === umResa(ed) ? " checked" : "") + ">" + esc(plurale) + "</label>").join("") + "</fieldset></div>"
-    + "<span class='fc-sub'>È la resa dell’intera preparazione, usata anche quando la aggiungi come ingrediente a un’altra distinta.</span></details></div>"
+    + "<details class='fc-resa-tecnica'" + (porzioni ? "" : " hidden") + "><summary>Resa tecnica della preparazione</summary>"
+    + "<div class='fc-resa-form'><label class='fc-campo'><span>Porzioni prodotte</span><input type='text' id='fc-resa' inputmode='decimal' value='" + esc(porzioni ? ed.resa : "1") + "'></label></div>"
+    + "<span class='fc-sub'>Serve anche quando usi questa preparazione come ingrediente in un’altra distinta.</span></details></div>"
 
     /* D-170: l'andamento del food cost sta SOPRA i numeri */
     + "<div class='card fc-blocco' id='fc-storico'></div>"
@@ -1673,8 +1699,8 @@ function phCerca() {
     : "+ Aggiungi ingrediente: cerca fra i prodotti arrivati negli ultimi 30 giorni (nome o fornitore)…";
 }
 const perResa = ed => "per " + umTxt(umResa(ed));
-const perPersona = d => umResa(d) === "PORZ" ? "per persona" : perResa(d);
-const etichettaQ = () => "Netto " + perPersona(S.ed);
+const perPersona = d => !d.resa_um ? "" : umResa(d) === "PORZ" ? "per persona" : perResa(d);
+const etichettaQ = () => ("Netto " + perPersona(S.ed)).trim();
 
 function dipingiRighe() {
   const box = el("fc-righe"), ed = S.ed;
@@ -1796,7 +1822,7 @@ function dipingiCalcoli() {
   if (!ed || !el("fc-k-costo")) return;
   const c = calcola(ed);
   const set = (id, h) => { const x = el(id); if (x) x.innerHTML = h; };
-  const perU = perPersona(ed), divisore = c.resa * c.persone;
+  const perU = perPersona(ed), divisore = c.divisore;
   set("fc-k-costo", c.aPersona == null ? "—" : eur2(c.aPersona));
   set("fc-k-costo-s", esc(perU));
   set("fc-k-netto", c.netto == null ? "—" : eur2(c.netto));
@@ -1827,17 +1853,21 @@ function dipingiCalcoli() {
   set("fc-th-q", esc(etichettaQ()));
   set("fc-th-costo", "Costo " + esc(perU));
   el("fc-righe").querySelectorAll("[data-fc-netto]").forEach(e => { e.dataset.lab = etichettaQ(); });
-  el("fc-campo-persone").hidden = umResa(ed) !== "PORZ";
+  const perPersone = ed.resa_um === "PORZ";
+  el("fc-campo-persone").hidden = !perPersone;
+  el("fc-campo-resa").hidden = !ed.resa_um || perPersone;
+  el("fc-resa-fisica-lab").textContent = "Quantità prodotta" + ({ G: " (g)", KG: " (kg)", LT: " (l)" }[ed.resa_um] || "");
+  el("fc-resa").closest("details").hidden = !perPersone;
   c.righe.forEach((x, i) => {
     const q = numIt(ed.righe[i].q);
-    const netto = q == null ? null : q / divisore;
+    const netto = q == null || divisore == null ? null : q / divisore;
     set("fc-q-unit-" + i, netto == null ? "—" : esc((netto > 0 && netto < 0.01 ? "<0,01" : M.nfmt(netto, 0, 2)) + " " + uTxt(x.uq)));
     const quota = x.costo != null && c.tot > 0 ? x.costo / c.tot * 100 : 0;
     el("fc-c-" + i).dataset.lab = "Costo " + perU;
     set("fc-c-" + i, x.problema ? "<span class='fc-prob'>" + esc(x.problema) + "</span>"
         + (x.problema === "manca il costo" ? suggerisciCosto(ed.righe[i], i) : "")
         + (x.convProblema && ed.righe[i].t === "acq" ? "<button type='button' class='fc-link' data-fc='apri-art' data-r='" + i + "'>apri l’articolo e indica quanto pesa</button>" : "")
-      : "<b>" + eur2(x.costo / divisore) + "</b><span class='fc-bar' title='" + M.pct(quota, 0) + " del costo'><i style='width:" + Math.min(100, quota).toFixed(1) + "%'></i></span>"
+      : "<b>" + eur2(divisore == null ? null : x.costo / divisore) + "</b><span class='fc-bar' title='" + M.pct(quota, 0) + " del costo'><i style='width:" + Math.min(100, quota).toFixed(1) + "%'></i></span>"
         + (x.avviso ? "<span class='fc-prob'>" + esc(x.avviso) + "</span>" : ""));
     /* il lordo (D-123): quello che esce dal magazzino, scarto compreso, nell'unita' della riga (D-187) */
     set("fc-l-" + i, x.lordo == null ? "<span class='fl'>—</span>" : "<b>" + esc(qTxt(x.lordo, x.uq)) + "</b>"
@@ -1845,7 +1875,7 @@ function dipingiCalcoli() {
       + (x.incrocio ? "<span class='fc-sub' title='Un peso contato in volume (o il contrario): 1 ml vale 1 g'>1 ml = 1 g</span>" : ""));
   });
   set("fc-tot-lab", "Costo totale " + esc(perU));
-  set("fc-tot", "<b>" + eur2(c.aPersona) + "</b>" + (divisore !== 1 ? "<span class='fc-sub'>Ricetta intera: " + eur2(c.tot) + "</span>" : "")
+  set("fc-tot", "<b>" + eur2(c.aPersona) + "</b>" + (divisore !== 1 && c.righe.length ? "<span class='fc-sub'>Ricetta intera: " + eur2(c.tot) + "</span>" : "")
     + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
   /* il peso lordo della ricetta: solo le righe al peso o al volume (1 ml = 1 g); i pezzi non si sommano ai grammi */
   const lordi = c.righe.filter(x => x.lordo != null && A_PESO(x.um)).map(x => ({ lordo: x.lordo * x.gu }));
@@ -1904,6 +1934,7 @@ function dipingiStato() {
   box.innerHTML = f === "salvo" ? "Salvataggio…"
     : f === "sporca" ? "Modifiche in corso…"
     : f === "nome" ? "Scrivi il nome del piatto per salvarla"
+    : f === "resa" ? esc(S.stato.msg) + " per salvare la distinta"
     : f === "schema" ? "Non si salva ancora: il database va aggiornato. La distinta resta in questo browser."
     : f === "ko" ? "✗ Non salvata: " + esc(S.stato.msg || "") + " <button type='button' class='btn fc-mini' data-fc='riprova'>Riprova</button>"
       + (S.stato.conflitto ? " <button type='button' class='btn fc-mini' data-fc='rileggi'>Prendi la versione salvata</button>" : "")
@@ -2132,7 +2163,7 @@ function nuova(nome) {
    il server ha detto no) lo si dice, perche' la bozza vale per una distinta sola. */
 function esci() {
   const ed = S.ed, f = S.stato.fase;
-  if (ed && (f === "ko" || f === "schema" || (f === "nome" && ed.righe.length))) {
+  if (ed && (f === "ko" || f === "schema" || (ed.nome.trim() && erroreResa(ed)) || (f === "nome" && ed.righe.length))) {
     if (!window.confirm("«" + (ed.nome || "Senza nome") + "» non è salvata. Se torni all'elenco le modifiche si perdono. Tornare lo stesso?")) return;
     togliBozza();
   } else if (ed && f === "nome") togliBozza();
@@ -2388,7 +2419,7 @@ function aggancia(root) {
       ed.persone_per_porzione = t.validity.badInput ? "0" : t.value;
       dipingiCalcoli(); cambiato(); return;
     }
-    if (t.id === "fc-resa") {
+    if (t.id === "fc-resa" || t.id === "fc-resa-fisica") {
       ed.resa = t.value;
       dipingiCalcoli(); cambiato(); return;
     }
@@ -2428,7 +2459,19 @@ function aggancia(root) {
     if (t.id === "fc-sez") { ed.sezione = t.value; cambiato(true); return; }
     if (t.id === "fc-iva") { ed.iva = Number(t.value); dipingiCalcoli(); cambiato(true); return; }
     if (t.id === "fc-persone") { ed.persone_per_porzione = t.validity.badInput ? "0" : t.value; dipingiCalcoli(); cambiato(true); return; }
-    if (t.name === "fc-resa-um" && t.checked) { ed.resa_um = t.value; dipingiCalcoli(); cambiato(true); return; }
+    if (t.id === "fc-resa" || t.id === "fc-resa-fisica") { ed.resa = t.value; dipingiCalcoli(); cambiato(true); return; }
+    if (t.id === "fc-resa-um" && UNITA_RICETTA.some(([um]) => um === t.value)) {
+      const prima = ed.resa_um, valore = resaValore(ed);
+      const errorePrima = erroreResa(ed);
+      ed.resa_um = t.value;
+      if (t.value === "PORZ") ed.resa = el("fc-resa").value;
+      else {
+        const stessoPeso = ["G", "KG"].includes(prima) && ["G", "KG"].includes(t.value);
+        ed.resa = stessoPeso && !errorePrima ? quantitaNelCampo(t.value === "G" ? Math.round(valore * 1000) : valore) : "";
+        el("fc-resa-fisica").value = ed.resa;
+      }
+      dipingiCalcoli(); cambiato(true); return;
+    }
     const campo = t.dataset && t.dataset.fcIn, i = Number(t.dataset && t.dataset.r);
     if (!campo || !ed.righe[i]) return;
     if (campo === "nome") cambiato(true);

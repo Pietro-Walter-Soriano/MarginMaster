@@ -1528,21 +1528,18 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-stato{font-size:14px;color:var(--tx3)}
 .fc-testa{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
 .fc-nome{flex:1 1 320px;min-width:0;font-size:21px!important;font-weight:650;padding:10px 12px!important}
-.fc-testa-r{display:flex;gap:12px;flex-wrap:wrap}
+.fc-testa-r{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
 .fc-campo{display:flex;flex-direction:column;gap:4px}
 .fc-campo>span:first-child{color:var(--tx3);font-size:12.5px;text-transform:uppercase;letter-spacing:.5px}
 .fc-campo input#fc-sez{width:190px}
 .fc-in2{display:inline-flex;gap:4px;align-items:center;min-width:0}
 .fc-in2 input{width:72px;min-width:0;text-align:right}
-#fc-campo-persone[hidden]{display:none}
-#fc-persone,#fc-resa{width:90px;max-width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--tx);padding:7px 10px;font:inherit}
+#fc-campo-persone[hidden],#fc-campo-resa[hidden]{display:none}
+#fc-persone,#fc-resa,#fc-resa-fisica,#fc-resa-um{box-sizing:border-box;max-width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--tx);padding:7px 10px;font:inherit}
+#fc-persone,#fc-resa,#fc-resa-fisica{width:110px}
 .fc-resa-tecnica{flex:0 0 100%;min-width:0;border-top:1px solid var(--line);padding-top:8px}
 .fc-resa-tecnica summary{width:fit-content;color:var(--tx2);cursor:pointer;font-size:13px}
-.fc-resa-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
-.fc-resa-form fieldset{min-width:0;margin:0;padding:4px 8px 6px;border:1px solid var(--line);border-radius:6px;color:var(--tx2)}
-.fc-resa-form legend{font-size:12.5px}
-.fc-resa-form fieldset label{display:inline-flex;align-items:center;gap:4px;margin:3px 8px 3px 0;font-size:14px}
-.fc-resa-form fieldset label:last-child{margin-right:0}
+.fc-resa-form{display:flex;margin:8px 0}
 .fc-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:14px}
 .fc-k .lab{color:var(--tx3);font-size:13px;text-transform:uppercase;letter-spacing:.6px}
 .fc-k .v{font-size:26.5px;font-weight:650;letter-spacing:-.5px;margin:6px 0 2px;font-variant-numeric:tabular-nums}
