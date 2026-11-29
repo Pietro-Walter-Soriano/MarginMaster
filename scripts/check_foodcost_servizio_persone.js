@@ -185,7 +185,8 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
 
   await clic("[data-fc='indietro']");
   await clic("#fc-crea summary"); await clic("#fc-crea [data-fc='nuova']");
-  assert.deepEqual(Array.from(el("fc-resa-um").options, opt => opt.value), ["", "PORZ", "G", "KG", "LT"]);
+  assert.deepEqual(Array.from(el("fc-resa-um").options, opt => opt.value), ["", "PORZ", "G", "KG", "LT", "PZ"]);
+  assert.match(el("fc-resa-um").options[1].textContent, /PAX/);
   assert.equal(el("fc-resa-um").value, "", "nessuna unità preimpostata");
   assert.equal(el("fc-campo-persone").hidden, true);
   assert.equal(el("fc-campo-resa").hidden, true);
@@ -197,6 +198,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(el("fc-campo-resa").hidden, false);
   assert.equal(el("fc-campo-persone").hidden, true);
   scriviFc("fc-resa-fisica", "125", "change");
+  scriviFc("fc-resa", "125", "change");
   scriviFc("fc-cerca", "Ingrediente semilavorato");
   await clic("#fc-root [data-fc='a-mano']");
   const scriviRiga = (campo, valore) => {
@@ -205,11 +207,19 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
     input.dispatchEvent(new w.Event("input", { bubbles: true }));
   };
   scriviRiga("p", "8"); scriviRiga("q", "0,125");
-  assert.match(el("fc-k-costo").textContent, /8,00/, "125 g prodotti da 1 € di ingredienti costano 8 €/kg");
-  assert.equal(el("fc-th-q").textContent, "Netto per kg");
+  scriviFc("fc-prezzo", "11");
+  assert.match(el("fc-k-costo").textContent, /1,00/, "125 g a 8 €/kg costano 1 €");
+  assert.equal(el("fc-th-q").textContent, "Netto per 125 g");
+  assert.match(el("fc-k-fc").textContent, /^10,00\s*%$/);
+  scriviFc("fc-resa-fisica", "250");
+  assert.match(el("fc-tot").firstElementChild.textContent, /2,00/);
+  assert.match(el("fc-c-0").querySelector("b").textContent, /2,00/);
+  assert.match(el("fc-k-fc").textContent, /^20,00\s*%$/);
+  assert.equal(el("fc-resa").value, "125", "la quantità da calcolare non cambia la resa tecnica");
+  scriviFc("fc-resa-fisica", "125");
   scriviFc("fc-resa-um", "KG", "change");
   assert.equal(el("fc-resa-fisica").value, "0,125");
-  assert.match(el("fc-k-costo").textContent, /8,00/, "passare da g a kg non cambia il costo");
+  assert.match(el("fc-k-costo").textContent, /1,00/, "passare da g a kg non cambia il costo");
   scriviFc("fc-resa-fisica", "1,001");
   scriviFc("fc-resa-um", "G", "change");
   assert.equal(el("fc-resa-fisica").value, "1001", "la conversione non espone artefatti in virgola mobile");
@@ -217,7 +227,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   scriviFc("fc-resa-um", "KG", "change");
   scriviFc("fc-resa-um", "G", "change");
   assert.equal(el("fc-resa-fisica").value, "125");
-  await attendi(() => distinte[2]?.resa === 0.125 && distinte[2].righe[0]?.q === 0.125 && el("fc-stato").textContent.includes("Salvata"), "salvataggio dei grammi come kg");
+  await attendi(() => distinte[2]?.resa === 0.125 && distinte[2].quantita_calcolo === 0.125 && distinte[2].righe[0]?.q === 0.125 && el("fc-stato").textContent.includes("Salvata"), "salvataggio dei grammi come kg");
   assert.equal(distinte[2].resa_um, "KG");
   await clic("[data-fc='indietro']");
   const apriNuova = async () => {
@@ -231,18 +241,27 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(el("fc-resa-um").value, "G");
   assert.equal(el("fc-resa-fisica").value, "125");
   assert.equal(d.querySelector("[data-fc-in='q']").value, "0,125", "la quantità non si arrotonda riaprendo la distinta");
-  assert.match(el("fc-k-costo").textContent, /8,00/);
+  assert.match(el("fc-k-costo").textContent, /1,00/);
   assert.equal(FC.fabbisogno(10, 0.25).righe[0].quantita, 0.25, "250 g richiesti usano due preparazioni da 125 g");
   scriviFc("fc-resa-um", "LT", "change");
   assert.equal(el("fc-resa-fisica").value, "", "un peso non diventa automaticamente un volume");
   assert.equal(el("fc-k-costo").textContent, "—");
   scriviFc("fc-resa-fisica", "0,5", "change");
+  assert.match(el("fc-k-costo").textContent, /0,50/);
+  assert.equal(el("fc-th-q").textContent, "Netto per 0,5 l");
+  scriviFc("fc-resa-fisica", "2", "change");
   assert.match(el("fc-k-costo").textContent, /2,00/);
-  assert.equal(el("fc-th-q").textContent, "Netto per lt");
-  await attendi(() => distinte[2]?.resa_um === "LT" && distinte[2].resa === 0.5 && el("fc-stato").textContent.includes("Salvata"), "salvataggio in litri");
+  await attendi(() => distinte[2]?.resa_um === "LT" && distinte[2].resa === 1 && distinte[2].quantita_calcolo === 2 && el("fc-stato").textContent.includes("Salvata"), "salvataggio in litri");
   await clic("[data-fc='indietro']"); await apriNuova();
   assert.equal(el("fc-resa-um").value, "LT");
-  assert.equal(el("fc-resa-fisica").value, "0,5");
+  assert.equal(el("fc-resa-fisica").value, "2");
+  scriviFc("fc-resa-um", "PZ", "change");
+  scriviFc("fc-resa-fisica", "3", "change");
+  assert.match(el("fc-k-costo").textContent, /3,00/);
+  assert.equal(el("fc-th-q").textContent, "Netto per 3 pz");
+  await attendi(() => distinte[2]?.resa_um === "PZ" && distinte[2].quantita_calcolo === 3 && el("fc-stato").textContent.includes("Salvata"), "salvataggio in pezzi");
+  assert.equal(FC.fabbisogno(10, 4).righe[0].quantita, 0.5, "il fabbisogno usa i pezzi richiesti, non il lotto di calcolo");
+  assert.match(distintaDa({ ...distinte[2], quantita_calcolo: 1.5 }).errore, /intero/);
 
   w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
   await clic("#sv-root [data-sv='genera']");
@@ -339,6 +358,14 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   await clic("#sv-root [data-sv='genera']");
   await attendi(() => generata !== calcoloPrima, "generazione menù Mare condiviso");
   assert.ok(Math.abs(qtaSugo(generata.righe) - 0.44) < 1e-9, "12 coperti Mare richiedono 4 porzioni di pasta, ognuna con 1/10 del sugo");
+  const aPezzi = await passaAgliOrdini({ ...festa, azione: "ordine", menu: [{ ...festa.menu[0], distinta: 10, nome: distinte[2].nome, q: 2, um: "PZ" }] }, null);
+  assert.equal(aPezzi.status, 200);
+  assert.equal(aPezzi.j.ordini[0].menu[0].um, "PZ");
+  const calcoloPzPrima = generata;
+  w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
+  await clic("#sv-root [data-sv='genera']");
+  await attendi(() => generata !== calcoloPzPrima, "generazione menù in pezzi");
+  assert.equal(generata.righe[0].quantita, 3, "12 coperti × 2 pezzi × 0,125 kg: il lotto di prezzo non moltiplica nuovamente gli acquisti");
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });

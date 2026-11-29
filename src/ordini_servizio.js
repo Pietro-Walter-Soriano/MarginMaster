@@ -25,7 +25,7 @@
   const NOME_STATO = { confermata: "Confermata", svolta: "Svolta", annullata: "Annullata" };
   /* le sezioni di un menu, per la tendina: il resto si scrive */
   const SEZIONI = ["Antipasti", "Primi", "Secondi", "Contorni", "Dolci", "Bevande", "Altro"];
-  const UM_MENU = ["PORZ", "KG", "LT"];
+  const UM_MENU = ["PORZ", "KG", "LT", "PZ"];
   const MAX_OSPITI = 5000, MAX_RIGHE_MENU = 80, MAX_PREZZO = 100000, MAX_RIGHE_SPESA = 300;
 
   const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -185,7 +185,7 @@
         }
         const q = r.q == null || r.q === "" ? 1 : r.q;
         if (typeof q !== "number" || !isFinite(q) || q <= 0 || q > 1000) return e(n + "quantità a persona: un numero maggiore di zero");
-        /* l'unita' della quantita' (porzioni, kg, lt) si ricorda nella riga: la cucina la legge anche senza i permessi del Food cost */
+        /* L'unità si ricorda nella riga: la cucina la legge anche senza i permessi del Food cost. */
         const um = r.um == null || r.um === "" ? "PORZ" : r.um;
         if (UM_MENU.indexOf(um) < 0) return e(n + "unità: " + UM_MENU.join(", "));
         const tipo = r.tipo ?? "";

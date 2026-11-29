@@ -35,7 +35,7 @@ const inCampo = n => (n == null || !isFinite(n) ? "" : String(Math.round(n * 100
 const oggi = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
 const dIT = s => (s ? M.dIT(s) : "");
 const giornoDi = iso => { try { return new Date(iso + "T12:00:00").toLocaleDateString("it-IT", { weekday: "long" }); } catch (e) { return ""; } };
-const UM_TXT = { PORZ: "persone", KG: "kg", LT: "lt" };
+const UM_TXT = { PORZ: "persone", KG: "kg", LT: "lt", PZ: "pz" };
 const quotaMenu = r => (r.um || "PORZ") === "PORZ" ? inCampo(r.q) + " × quota per persona" : inCampo(r.q) + " " + UM_TXT[r.um] + " a persona";
 
 const S = {

@@ -788,6 +788,10 @@ ALTER TABLE distinta ADD COLUMN IF NOT EXISTS archiviata timestamptz;
 ALTER TABLE distinta ADD COLUMN IF NOT EXISTS archiviata_da text;
 -- D-294: una porzione può essere condivisa, indipendentemente dalla resa tecnica.
 ALTER TABLE distinta ADD COLUMN IF NOT EXISTS persone_per_porzione integer NOT NULL DEFAULT 1 CHECK (persone_per_porzione BETWEEN 1 AND 5000);
+-- D-297: lotto da valorizzare; NULL mantiene il prezzo/costo per unità delle distinte storiche.
+ALTER TABLE distinta ADD COLUMN IF NOT EXISTS quantita_calcolo numeric(12,3) CHECK (quantita_calcolo BETWEEN 0.001 AND 1000000);
+ALTER TABLE distinta DROP CONSTRAINT IF EXISTS distinta_resa_um_check;
+ALTER TABLE distinta ADD CONSTRAINT distinta_resa_um_check CHECK (resa_um IN ('PORZ', 'KG', 'LT', 'PZ'));
 
 -- IL BENCHMARK DEL FOOD COST (D-123), scelto a mano: il food cost % con cui si confronta ogni piatto
 -- (sopra = rosso), a due decimali. `gruppo` = la chiave del gruppo (nome senza emoji, minuscolo) a cui
