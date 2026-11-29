@@ -116,6 +116,10 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
 const w = dom.window, d = w.document;
 const el = id => d.getElementById(id);
 const pausa = ms => new Promise(r => setTimeout(r, ms));
+const scriviFc = (id, valore, evento = "input") => {
+  el(id).value = valore;
+  el(id).dispatchEvent(new w.Event(evento, { bubbles: true }));
+};
 async function attendi(fn, messaggio) {
   for (let i = 0; i < 70; i++) { const v = fn(); if (v) return v; await pausa(20); }
   assert.fail(messaggio);
@@ -126,27 +130,40 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   if (d.readyState !== "complete") await new Promise(r => w.addEventListener("load", r, { once: true }));
   w.MEDUZA_NAV("foodcost");
   await clic("#fc-root [data-fc='gruppo-apri']"); await clic("#fc-root tr[data-id='7']");
-  assert.equal(el("fc-resa-um").selectedOptions[0].textContent, "porzioni");
+  assert.equal(d.querySelector(".fc-testa select"), null);
+  assert.equal(el("fc-campo-persone").firstElementChild.textContent, "Persone");
+  assert.equal(el("fc-persone").value, "1");
+  assert.equal(d.querySelector(".fc-resa-tecnica").open, false);
+  assert.equal(d.querySelector("[name='fc-resa-um']:checked").value, "PORZ");
   assert.equal(el("fc-th-q").textContent, "Netto per persona");
   assert.equal(el("fc-q-unit-0").textContent, "100 g");
   assert.match(el("fc-k-costo").textContent, /1,10/);
   assert.match(el("fc-k-netto").textContent, /10,00/);
   el("fc-righe").querySelector(".fc-riga[data-r='0']").click();
   assert.ok(el("fc-righe").querySelector(".fc-riga-attiva"));
-  const resa = el("fc-resa"); resa.value = "20"; resa.dispatchEvent(new w.Event("input", { bubbles: true }));
+  scriviFc("fc-persone", "2");
   assert.equal(el("fc-q-unit-0").textContent, "50 g", "il netto si divide in diretta senza cambiare la ricetta");
-  resa.value = "10"; resa.dispatchEvent(new w.Event("input", { bubbles: true }));
+  assert.match(el("fc-tot").firstElementChild.textContent, /0,55/);
+  assert.match(el("fc-k-fc").textContent, /^5,50\s*%$/);
+  assert.equal(el("fc-resa").value, "10", "la resa del sugo non segue il numero di commensali");
+  scriviFc("fc-persone", "1");
   assert.equal(d.querySelector("[data-fc-in='q']").value, "1000");
   await clic("[data-fc='indietro']");
   assert.ok(d.querySelector("tr.fc-distinta-attiva[data-id='7']"));
 
   await clic("#fc-root tr[data-id='9']");
   assert.match(el("fc-k-costo").textContent, /3,00/, "la pasta usa soltanto 1/10 del sugo, non tutta la preparazione");
-  const persone = el("fc-persone");
-  persone.value = "3"; persone.dispatchEvent(new w.Event("input", { bubbles: true }));
-  persone.dispatchEvent(new w.Event("change", { bubbles: true }));
+  assert.match(el("fc-k-fc").textContent, /^10,00\s*%$/);
+  const prezzo = el("fc-prezzo").value, netto = el("fc-k-netto").textContent;
+  scriviFc("fc-persone", "2");
+  assert.match(el("fc-k-costo").textContent, /1,50/);
+  assert.match(el("fc-k-fc").textContent, /^5,00\s*%$/);
+  scriviFc("fc-persone", "3", "change");
   assert.match(el("fc-k-costo").textContent, /1,00/, "una porzione da 3 € condivisa tra tre persone costa 1 € a testa");
-  assert.match(el("fc-k-netto").textContent, /10,00/, "anche il prezzo senza IVA è ripartito per persona");
+  assert.match(el("fc-k-fc").textContent, /^3,33\s*%$/);
+  assert.equal(el("fc-prezzo").value, prezzo);
+  assert.equal(el("fc-k-netto").textContent, netto, "il prezzo netto a persona non cambia con i coperti");
+  assert.match(el("fc-c-0").querySelector("b").textContent, /0,37/, "anche il costo della singola riga si divide");
   assert.equal(el("fc-tot-lab").textContent, "Costo totale per persona");
   assert.match(el("fc-tot").textContent, /1,00.*Ricetta intera: 3,00/, "il totale della ricetta resta distinto dalla quota");
   assert.equal(el("fc-q-unit-0").textContent, "0,33 porz.");
@@ -161,6 +178,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(distintaDa({ ...pasta, resa_um: "KG" }).persone_per_porzione, 1);
   await clic("[data-fc='indietro']"); await clic("#fc-root tr[data-id='9']");
   assert.equal(el("fc-persone").value, "3");
+  assert.match(el("fc-k-fc").textContent, /^3,33\s*%$/);
 
   w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
   await clic("#sv-root [data-sv='genera']");

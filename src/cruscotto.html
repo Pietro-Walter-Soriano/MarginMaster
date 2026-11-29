@@ -1534,9 +1534,15 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-campo input#fc-sez{width:190px}
 .fc-in2{display:inline-flex;gap:4px;align-items:center;min-width:0}
 .fc-in2 input{width:72px;min-width:0;text-align:right}
-#fc-condivisione{flex-wrap:wrap;margin:0 0 8px;color:var(--tx2)}
-#fc-persone{background:var(--panel2);border:1px solid var(--line);color:var(--tx);padding:7px 10px;font:inherit}
-#fc-resa{width:60px}
+#fc-campo-persone[hidden]{display:none}
+#fc-persone,#fc-resa{width:90px;max-width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--tx);padding:7px 10px;font:inherit}
+.fc-resa-tecnica{flex:0 0 100%;min-width:0;border-top:1px solid var(--line);padding-top:8px}
+.fc-resa-tecnica summary{width:fit-content;color:var(--tx2);cursor:pointer;font-size:13px}
+.fc-resa-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
+.fc-resa-form fieldset{min-width:0;margin:0;padding:4px 8px 6px;border:1px solid var(--line);border-radius:6px;color:var(--tx2)}
+.fc-resa-form legend{font-size:12.5px}
+.fc-resa-form fieldset label{display:inline-flex;align-items:center;gap:4px;margin:3px 8px 3px 0;font-size:14px}
+.fc-resa-form fieldset label:last-child{margin-right:0}
 .fc-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:14px}
 .fc-k .lab{color:var(--tx3);font-size:13px;text-transform:uppercase;letter-spacing:.6px}
 .fc-k .v{font-size:26.5px;font-weight:650;letter-spacing:-.5px;margin:6px 0 2px;font-variant-numeric:tabular-nums}
@@ -2084,7 +2090,7 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
   .fc-riga>span[data-fc-netto]{grid-column:2/4;order:2}
   .fc-riga>span[data-lab="Scarto %"]{grid-column:1;order:3}
   .fc-riga>span[data-lab="Lordo"]{grid-column:2/4;order:4}
-  .fc-riga>span[data-lab="Costo tot."]{grid-column:1/4;order:5}
+  .fc-riga>.fc-costo{grid-column:1/4;order:5}
   .fc-riga>span[data-lab="Scarto %"] input{max-width:90px}
   .fc-riga .fc-link{align-self:flex-start}
   .fc-tot{grid-template-columns:1fr auto}
