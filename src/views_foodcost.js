@@ -139,6 +139,8 @@ const unitaQ = um => {
 };
 const uTxt = u => (u === "l" ? "lt" : u === "porz" ? "porz." : u);
 const famU = u => (u === "g" || u === "kg" ? "KG" : u === "ml" || u === "cl" || u === "l" ? "LT" : "N");
+const paxRiga = rg => rg.t === "dis" && rg.u === "pax";
+const paxValido = n => Number.isInteger(n) && n >= 1 && n <= 5000;
 /* quanti grammi (peso/volume) o 1 (conteggio) vale un'unita' di quantita' per questo prezzo; null = non si converte */
 const fattoreQ = (u, um) => (A_PESO(um) ? (G_DI[u] != null ? G_DI[u] : null) : (u === contaTxt(um) ? 1 : null));
 /* una quantita' a schermo: «110 g», «0,5 kg», «2 pz» */
@@ -538,8 +540,13 @@ function costoRiga(rg, visti, al) {
   }
   /* LA QUANTITA' E L'UNITA' DEL PREZZO (D-187): al kg si conta a g o kg, al litro a ml, cl o l, il resto a conteggio (pz, ct, cf…).
      `lordo` e `netto` restano nell'unita' scritta (`uq`); `gu` = grammi per unita' (peso/volume), 1 per il conteggio. */
-  const sc = scartoEff(rg), uq = rg.u || uDefault(o.um), gu = fattoreQ(uq, o.um), qn = numIt(rg.q);
+  const pax = paxRiga(rg), n = numIt(rg.q);
+  // PAX ripartisce una porzione (o unità tecnica) del preparato, non il suo intero lotto.
+  // Da qui in avanti costo, netto, lordo e fabbisogno usano la stessa quantità effettiva.
+  const sc = scartoEff(rg), uq = pax ? uDefault(o.um) : rg.u || uDefault(o.um), gu = fattoreQ(uq, o.um);
+  const qn = pax ? (paxValido(n) ? 1 / n : null) : n;
   o.uq = uq; o.gu = gu;
+  if (!o.problema && pax && qn == null) o.problema = "Indica un numero intero da 1 a 5000 PAX";
   if (!o.problema && qn == null) o.problema = "manca la quantità";
   if (!o.problema && gu == null) {
     /* D-189: ogni unita' delle fatture si puo' scegliere, ma pz, cf, ct… non si convertono in peso (o fra loro) senza sapere quanto
@@ -1784,15 +1791,18 @@ function rigaHtml(rg, i) {
       + (d && d !== S.ed ? "<button type='button' class='fc-link' data-fc='apri-dis' data-id='" + d.id + "'>apri</button>" : "");
     prezzo = c.p == null ? "<span class='fl'>—</span>" : "<b>" + eurU(c.p, um) + "</b><span class='fc-sub'>dalla distinta</span>" + litri;
   }
-  /* l'unita' della quantita' (D-188): il menu c'e' SEMPRE, con tutte le unita'; la prima proposta e' la piu' logica per il prodotto
-     (g al kg, lt al litro, il conteggio della fattura a pezzi, cartoni, confezioni). Se quella salvata non c'entra, «— unità —». */
-  const opzQ = unitaQ(um), uC = rg.u || uDefault(um);
+  const preparato = rg.t === "dis", pax = paxRiga(rg), uC = rg.u || uDefault(um);
+  const opzQ = preparato ? [...new Set(["pax", "porz", "kg", "l", uDefault(um)].filter(Boolean))] : unitaQ(um);
   if (rg.u && opzQ.indexOf(rg.u) < 0) opzQ.push(rg.u);   // una distinta salvata in g, ml… non cambia di nascosto
   const uOk = opzQ.indexOf(uC) >= 0;
-  const qta = "<b class='fc-netto-persona' id='fc-q-unit-" + i + "'>—</b><span class='fc-sub'>Totale ricetta</span>"
-    + "<span class='fc-in2'><input type='text' data-fc-in='q'" + da + " inputmode='decimal' aria-label='Quantità netta totale della ricetta' placeholder='0' value='" + esc(rg.q) + "'>"
-    + "<select data-fc-in='u'" + da + " aria-label='Unità della quantità' title='Scegli l’unità in cui scrivi la quantità'>" + (uOk ? "" : "<option value='' selected>— unità —</option>")
-    + opzQ.map(x => "<option value='" + esc(x) + "'" + (x === uC ? " selected" : "") + ">" + esc(uTxt(x)) + "</option>").join("") + "</select></span>";
+  const qLab = pax ? "Persone che condividono" : preparato ? "Quantità usata" : "Totale ricetta";
+  const qta = "<b class='fc-netto-persona' id='fc-q-unit-" + i + "'>—</b><span class='fc-sub' id='fc-q-lab-" + i + "'>" + qLab + "</span>"
+    + "<span class='fc-in2" + (preparato ? " fc-q-preparato" : "") + "'><input type='text' data-fc-in='q'" + da + " inputmode='" + (pax ? "numeric" : "decimal") + "' aria-labelledby='fc-q-lab-" + i + "' placeholder='" + (pax ? "1" : "0") + "' value='" + esc(rg.q) + "'>"
+    + "<select data-fc-in='u'" + da + " aria-label='Unità della quantità' title='" + (preparato ? "PAX divide una porzione o unità del preparato; le altre unità indicano quanta preparazione usare" : "Scegli l’unità in cui scrivi la quantità") + "'>" + (uOk ? "" : "<option value='' selected>— unità —</option>")
+    + opzQ.map(x => {
+      const compatibile = !preparato || x === "pax" || x === uC || (fattoreQ(x, um) != null && (!A_PESO(um) || famU(x) === famUm(um)));
+      return "<option value='" + esc(x) + "'" + (x === uC ? " selected" : "") + (compatibile ? "" : " disabled") + ">" + esc(x === "pax" ? "PAX" : preparato && x === "porz" ? "Porzioni" : preparato && x === "l" ? "l" : uTxt(x)) + "</option>";
+    }).join("") + "</select></span>";
   return "<div class='fc-riga" + (S.cerca.per === i ? " fc-cambio" : "") + (S.ingredienteAttivo === i ? " fc-riga-attiva" : "") + "'" + da + ">"
     + "<span class='fc-c-nome' data-lab='Ingrediente'>" + nome + "</span>"
     + "<span data-lab='Costo unitario'>" + prezzo + "</span>"
@@ -1881,8 +1891,7 @@ function dipingiCalcoli() {
   el("fc-resa-lab").textContent = perPersone ? "Porzioni prodotte" : "Quantità prodotta" + suffisso;
   el("fc-resa").closest("details").hidden = !ed.resa_um;
   c.righe.forEach((x, i) => {
-    const q = numIt(ed.righe[i].q);
-    const netto = q == null || fattore == null ? null : q * fattore;
+    const netto = x.netto == null || fattore == null ? null : x.netto * fattore;
     set("fc-q-unit-" + i, netto == null ? "—" : esc((netto > 0 && netto < 0.01 ? "<0,01" : M.nfmt(netto, 0, 2)) + " " + uTxt(x.uq)));
     const quota = x.costo != null && c.tot > 0 ? x.costo / c.tot * 100 : 0;
     el("fc-c-" + i).dataset.lab = "Costo " + perU;
@@ -2497,7 +2506,20 @@ function aggancia(root) {
     if (!campo || !ed.righe[i]) return;
     if (campo === "nome") cambiato(true);
     /* D-187: l'unita' della quantita' (g/kg, ml/cl/l, conteggio) e quella del costo di una riga a mano (€/kg, €/l, €/pz) */
-    else if (campo === "u" && t.value) { ed.righe[i].u = t.value; dipingiRighe(); dipingiCalcoli(); cambiato(true); }
+    else if (campo === "u" && t.value) {
+      const rg = ed.righe[i];
+      rg.u = t.value;
+      if (rg.t === "dis") {
+        const pax = paxRiga(rg), input = root.querySelector("[data-fc-in='q'][data-r='" + i + "']");
+        el("fc-q-lab-" + i).textContent = pax ? "Persone che condividono" : "Quantità usata";
+        if (input) {
+          input.inputMode = pax ? "numeric" : "decimal";
+          input.placeholder = pax ? "1" : "0";
+        }
+        // Non ricostruire il menu mentre lo si usa con la tastiera.
+      } else dipingiRighe();
+      dipingiCalcoli(); cambiato(true);
+    }
     else if (campo === "um" && t.value) {
       const r = ed.righe[i];
       r.um = t.value;

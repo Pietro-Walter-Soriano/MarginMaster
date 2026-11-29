@@ -14,6 +14,14 @@ const distinta = { id: 7, nome: "Ricetta di prova", sezione: "Menù prova", vers
 const pasta = { id: 9, nome: "Pasta al sugo da condividere", sezione: "Menù prova", versione: 1, resa: 1, resa_um: "PORZ", prezzo: 33, iva: 10,
   righe: [{ t: "dis", id: 7, nome: "Sugo", q: 1, u: "porz" }, { t: "man", nome: "Pasta", q: 1, u: "pz", um: "PZ", p: 1.9 }] };
 const distinte = [distinta, pasta];
+const perUnita = [
+  { id: 11, nome: "Preparato al kg", sezione: "Menù prova", versione: 1, resa: 2, resa_um: "KG",
+    righe: [{ t: "man", nome: "Base a peso", q: 2, u: "kg", um: "KG", p: 8 }] },
+  { id: 12, nome: "Preparato al litro", sezione: "Menù prova", versione: 1, resa: 2, resa_um: "LT",
+    righe: [{ t: "man", nome: "Base liquida", q: 2, u: "l", um: "LT", p: 6 }] },
+  { id: 13, nome: "Piatto con preparati fisici", sezione: "Menù prova", versione: 1, resa: 1, resa_um: "PORZ",
+    righe: [{ t: "dis", id: 11, nome: "Preparato al kg", q: 1, u: "kg" }, { t: "dis", id: 12, nome: "Preparato al litro", q: 1, u: "l" }] },
+];
 let salvataggiFc = 0;
 const o = { id: 8, titolo: "Festa prova", cliente: "Cliente prova", data: "2026-11-28", stato: "confermata", ospiti: 25, ospiti_contratto: 30, prezzo_persona: 123.45,
   menu: [{ sez: "Primi", distinta: 7, nome: distinta.nome, q: 1, um: "PORZ" }] };
@@ -81,13 +89,13 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
       const rotta = String(url).split("?")[0], corpo = opt?.body && JSON.parse(opt.body);
       let j = {}, status = 200;
       if (rotta === "/api/foodcost") {
-        j = { pronto: true, distinte: distinte.slice() };
+        j = { pronto: true, distinte: distinte.concat(perUnita) };
         if (corpo?.azione === "salva") {
           salvataggiFc++;
           const v = distintaDa(corpo);
           if (v.errore) { status = 400; j = v; }
           else {
-            const bersaglio = corpo.id ? distinte.find(x => x.id === corpo.id) : { id: 10, versione: 0 };
+            const bersaglio = corpo.id ? j.distinte.find(x => x.id === corpo.id) : { id: 10, versione: 0 };
             assert.ok(bersaglio);
             Object.assign(bersaglio, v, { versione: bersaglio.versione + 1 });
             if (!corpo.id) distinte.push(bersaglio);
@@ -182,6 +190,52 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   await clic("[data-fc='indietro']"); await clic("#fc-root tr[data-id='9']");
   assert.equal(el("fc-persone").value, "3");
   assert.match(el("fc-k-fc").textContent, /^3,33\s*%$/);
+
+  // La tendina è nella riga del sugo. Non è la scelta di resa in testa alla pasta.
+  scriviFc("fc-persone", "1", "change");
+  const qSugo = d.querySelector("[data-fc-in='q'][data-r='0']");
+  const uSugo = d.querySelector("[data-fc-in='u'][data-r='0']");
+  assert.deepEqual(Array.from(uSugo.options, opt => opt.textContent), ["PAX", "Porzioni", "kg", "l"]);
+  assert.equal(uSugo.querySelector("[value='kg']").disabled, true, "una porzione non si converte in kg senza una resa in peso");
+  const cambiaSugo = (campo, valore, evento) => {
+    campo.value = valore;
+    campo.dispatchEvent(new w.Event(evento, { bubbles: true }));
+  };
+  cambiaSugo(qSugo, "2", "input");
+  assert.match(el("fc-c-0").querySelector("b").textContent, /2,20/, "2 porzioni: 1,10 € × 2");
+  assert.match(el("fc-k-fc").textContent, /^13,67\s*%$/);
+  cambiaSugo(uSugo, "pax", "change");
+  assert.equal(qSugo.value, "2");
+  assert.equal(qSugo.inputMode, "numeric");
+  assert.equal(el("fc-q-lab-0").textContent, "Persone che condividono");
+  assert.equal(el("fc-q-unit-0").textContent, "0,5 porz.");
+  assert.match(el("fc-c-0").querySelector("b").textContent, /0,55/, "2 PAX: 1,10 € ÷ 2");
+  assert.match(el("fc-k-fc").textContent, /^8,17\s*%$/);
+  await attendi(() => pasta.righe[0].u === "pax" && pasta.righe[0].q === 2 && el("fc-stato").textContent.includes("Salvata"), "salvataggio PAX della riga");
+  assert.ok(Math.abs(qtaSugo(FC.fabbisogno(9, 1).righe) - 0.055) < 1e-9, "gli acquisti usano metà porzione, non due porzioni");
+  await clic("[data-fc='indietro']"); await clic("#fc-root tr[data-id='9']");
+  const rigaSalvata = c => d.querySelector("[data-fc-in='" + c + "'][data-r='0']");
+  assert.equal(rigaSalvata("u").value, "pax");
+  assert.equal(rigaSalvata("q").value, "2");
+  assert.match(el("fc-c-0").querySelector("b").textContent, /0,55/);
+  cambiaSugo(rigaSalvata("q"), "1,5", "input");
+  assert.match(el("fc-c-0").textContent, /numero intero/);
+  assert.match(distintaDa({ ...pasta, righe: [{ ...pasta.righe[0], q: 1.5 }] }).errore, /numero intero/);
+  cambiaSugo(rigaSalvata("q"), "1", "input");
+  cambiaSugo(rigaSalvata("u"), "porz", "change");
+  scriviFc("fc-persone", "3", "change");
+  await attendi(() => pasta.persone_per_porzione === 3 && pasta.righe[0].u === "porz" && el("fc-stato").textContent.includes("Salvata"), "ripristino fixture per Ordini di servizio");
+
+  await clic("[data-fc='indietro']"); await clic("#fc-root tr[data-id='13']");
+  for (const [i, um, incompatibile, costo] of [[0, "kg", "l", "16,00"], [1, "l", "kg", "12,00"]]) {
+    const campo = c => d.querySelector("[data-fc-in='" + c + "'][data-r='" + i + "']");
+    assert.equal(campo("u").value, um);
+    assert.equal(campo("u").querySelector("[value='" + incompatibile + "']").disabled, true);
+    cambiaSugo(campo("q"), "2", "input");
+    assert.ok(el("fc-c-" + i).querySelector("b").textContent.includes(costo), "2 " + um + " moltiplicano il costo unitario");
+  }
+  await attendi(() => perUnita[2].righe.every(r => r.q === 2) && el("fc-stato").textContent.includes("Salvata"), "salvataggio kg e litri nella riga");
+  assert.deepEqual(Array.from(FC.fabbisogno(13, 1).righe, r => [r.unita, r.quantita]), [["kg", 2], ["lt", 2]]);
 
   await clic("[data-fc='indietro']");
   await clic("#fc-crea summary"); await clic("#fc-crea [data-fc='nuova']");

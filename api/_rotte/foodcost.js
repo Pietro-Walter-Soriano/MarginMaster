@@ -137,6 +137,8 @@ function righeDa(rr) {
     const e = q.errore || sc.errore || testo(r.u, "unità della quantità", 10, false)
       || testo(r.nome, "nome", 200, r.t !== "acq" && r.t !== "sot");
     if (e) return { errore: n + e };
+    if (r.u === "pax" && (r.t !== "dis" || !Number.isInteger(q.v) || q.v < 1 || q.v > 5000))
+      return { errore: n + "PAX solo per un preparato: indica un numero intero da 1 a 5000" };
     const x = { t: r.t };
     if (r.nome && r.nome.trim()) x.nome = r.nome.trim();
     if (r.t === "acq") {
