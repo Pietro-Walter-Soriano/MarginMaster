@@ -1534,6 +1534,8 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 .fc-campo input#fc-sez{width:190px}
 .fc-in2{display:inline-flex;gap:4px;align-items:center;min-width:0}
 .fc-in2 input{width:72px;min-width:0;text-align:right}
+#fc-condivisione{flex-wrap:wrap;margin:0 0 8px;color:var(--tx2)}
+#fc-persone{background:var(--panel2);border:1px solid var(--line);color:var(--tx);padding:7px 10px;font:inherit}
 #fc-resa{width:60px}
 .fc-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:14px}
 .fc-k .lab{color:var(--tx3);font-size:13px;text-transform:uppercase;letter-spacing:.6px}
@@ -2068,7 +2070,7 @@ button.fc-bench:disabled{cursor:not-allowed;opacity:.7}
   /* colonne esplicite: lasciate al posizionamento automatico, la quantita' finiva nei 32 px del ✕.
      Prima riga costo al kg e grammi netti (si scrivono), poi scarto e grammi lordi, poi il costo. */
   .fc-riga>span[data-lab="Costo unitario"]{grid-column:1;order:1}
-  .fc-riga>span[data-lab="Netto"]{grid-column:2/4;order:2}
+  .fc-riga>span[data-fc-netto]{grid-column:2/4;order:2}
   .fc-riga>span[data-lab="Scarto %"]{grid-column:1;order:3}
   .fc-riga>span[data-lab="Lordo"]{grid-column:2/4;order:4}
   .fc-riga>span[data-lab="Costo tot."]{grid-column:1/4;order:5}

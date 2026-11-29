@@ -67,7 +67,7 @@ const CTRL_TUTTI = /[\u0000-\u001f\u007f]/g;
 const TIPI = new Set(["acq", "man", "dis", "sot"]);
 const RESA_UM = new Set(["PORZ", "KG", "LT"]);
 /* Le colonne che escono: una sola lista, per GET e per le risposte di POST. */
-const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, creato, modificato, modificato_da";
+const COL = "id, nome, sezione, prezzo, iva, resa, resa_um, righe, versione, creato, modificato, modificato_da, persone_per_porzione";
 /* L'ARCHIVIO (D-125) e' una colonna nuova: finche' il Pi non applica lo schema non c'e', e tutto il resto
    deve funzionare lo stesso. Si guarda una volta per istanza se c'e'; finche' non c'e' si riguarda a ogni
    richiesta (il Pi puo' aggiungerla in qualunque momento). */
@@ -186,16 +186,21 @@ function distintaDa(c) {
   const e2 = prezzo.errore || iva.errore || resa.errore;
   if (e2) return { errore: e2 };
   const resa_um = c.resa_um == null ? "PORZ" : c.resa_um;
-  if (!RESA_UM.has(resa_um)) return { errore: "ricetta per: persone, kg o litri" };
+  if (!RESA_UM.has(resa_um)) return { errore: "ricetta per: porzioni, kg o litri" };
+  const persone = c.persone_per_porzione;
+  if (persone != null && (!Number.isInteger(persone) || persone < 1 || persone > 5000))
+    return { errore: "Persone per porzione: scrivi un intero da 1 a 5000" };
   const rr = righeDa(c.righe);
   if (rr.errore) return { errore: rr.errore };
-  return { nome, sezione: sezione || null, prezzo: prezzo.v, iva: iva.v, resa: resa.v, resa_um, righe: rr.righe };
+  return { nome, sezione: sezione || null, prezzo: prezzo.v, iva: iva.v, resa: resa.v, resa_um,
+    persone_per_porzione: resa_um === "PORZ" ? persone ?? null : 1, righe: rr.righe };
 }
 
 const idDi = v => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
 const numOut = v => (v == null ? null : Number(v));
 const distOut = x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, prezzo: numOut(x.prezzo),
   iva: numOut(x.iva), resa: numOut(x.resa), resa_um: x.resa_um, righe: Array.isArray(x.righe) ? x.righe : [],
+  persone_per_porzione: Number(x.persone_per_porzione) || 1,
   versione: Number(x.versione), creato: x.creato || null, modificato: x.modificato, modificato_da: x.modificato_da,
   archiviata: x.archiviata || null, archiviata_da: x.archiviata_da || null });
 /* La composizione nell'audit: leggibile da una riga («MOZZARELLA 100 g, OLIO 5 ml»), tagliata da AUD
@@ -203,7 +208,7 @@ const distOut = x => ({ id: Number(x.id), nome: x.nome, sezione: x.sezione, prez
 const composizione = rr => rr.map(r => (r.nome || (r.t === "sot" ? r.taglio + " di " + r.desc : r.desc) || "?") + (r.q != null ? " " + r.q + (r.u ? " " + r.u : "") : "")
   + (r.scarto ? " (scarto " + r.scarto + "%)" : "") + (r.p != null && r.t !== "dis" ? " a " + r.p + " €/" + r.um : "")).join(", ");
 const perAudit = d => ({ nome: d.nome, sezione: d.sezione, prezzo: d.prezzo, iva: d.iva,
-  resa: d.resa + " " + d.resa_um, composizione: composizione(d.righe) });
+  resa: d.resa + " " + d.resa_um, persone_per_porzione: d.persone_per_porzione, composizione: composizione(d.righe) });
 
 module.exports = async function foodcost(req, res) {
   A.headerBase(res);
@@ -590,7 +595,7 @@ module.exports = async function foodcost(req, res) {
         [tenant, d.nome, id]);
       if (doppio.rowCount) throw new DB.Rifiuto(409, "c'è già una distinta che si chiama così"
         + (doppio.rows[0].archiviata ? " (è in archivio: riattivala o cambia nome)" : ""));
-      const vals = [d.nome, d.sezione, d.prezzo, d.iva, d.resa, d.resa_um, JSON.stringify(d.righe), acc.sess.utente];
+      const vals = [d.nome, d.sezione, d.prezzo, d.iva, d.resa, d.resa_um, JSON.stringify(d.righe), acc.sess.utente, d.persone_per_porzione];
       let prima = null, x;
       if (id) {
         const cur = await cli.query(`SELECT ${COLX} FROM distinta WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [tenant, id]);
@@ -601,14 +606,14 @@ module.exports = async function foodcost(req, res) {
             + ": ricarica la distinta per vedere la versione salvata");
         x = (await cli.query(
           `UPDATE distinta SET nome=$3, sezione=$4, prezzo=$5, iva=$6, resa=$7, resa_um=$8, righe=$9::jsonb,
-                  versione=versione+1, modificato=clock_timestamp(), modificato_da=$10
+                   versione=versione+1, modificato=clock_timestamp(), modificato_da=$10, persone_per_porzione=COALESCE($11, persone_per_porzione)
             WHERE tenant_id=$1 AND id=$2 RETURNING ${COLX}`, [tenant, id].concat(vals))).rows[0];
       } else {
         x = (await cli.query(
-          `INSERT INTO distinta (tenant_id, nome, sezione, prezzo, iva, resa, resa_um, righe, creato_da, modificato_da)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9) RETURNING ${COLX}`, [tenant].concat(vals))).rows[0];
+          `INSERT INTO distinta (tenant_id, nome, sezione, prezzo, iva, resa, resa_um, righe, creato_da, modificato_da, persone_per_porzione)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $9, COALESCE($10, 1)) RETURNING ${COLX}`, [tenant].concat(vals))).rows[0];
       }
-      const diff = AUD.delta(prima ? perAudit(prima) : null, perAudit(d));
+      const diff = AUD.delta(prima ? perAudit(prima) : null, perAudit(distOut(x)));
       if (diff || !id)
         await AUD.scrivi(cli, tenant, acc.sess, { azione: id ? "modifica" : "crea", entita: "distinta",
           chiave: "distinta:" + x.id, etichetta: d.nome, campi: diff });

@@ -92,7 +92,7 @@ const inCampo = n => (n == null || !isFinite(n) ? "" : String(M.r2(n)).replace("
 const eur2 = v => (v == null ? "—" : M.eur(v, v > 0 && v < 0.01 ? 3 : 2));
 /* grammi a schermo: interi se lo sono, se no un decimale («111,1 g») */
 const gTxt = g => M.num(g, Math.abs(g - Math.round(g)) < 0.05 ? 0 : 1) + " g";
-const umTxt = um => ({ KG: "kg", LT: "lt", PORZ: "persona" }[canUm(um)] || String(um || "").replace(/[.\s]+$/, "").toLowerCase());
+const umTxt = um => ({ KG: "kg", LT: "lt", PORZ: "porzione" }[canUm(um)] || String(um || "").replace(/[.\s]+$/, "").toLowerCase());
 const eurU = (p, um) => (p == null ? "—" : M.eur(p, 2) + "/" + esc(umTxt(um)));
 
 /* ------------------------------------------------------------------ unita' (D-119, D-187) */
@@ -137,14 +137,14 @@ const unitaQ = um => {
   for (const u of ["kg", "l", "pz"]) if (out.indexOf(u) < 0) out.push(u);
   return out;
 };
-const uTxt = u => (u === "l" ? "lt" : u === "porz" ? "pers." : u);
+const uTxt = u => (u === "l" ? "lt" : u === "porz" ? "porz." : u);
 const famU = u => (u === "g" || u === "kg" ? "KG" : u === "ml" || u === "cl" || u === "l" ? "LT" : "N");
 /* quanti grammi (peso/volume) o 1 (conteggio) vale un'unita' di quantita' per questo prezzo; null = non si converte */
 const fattoreQ = (u, um) => (A_PESO(um) ? (G_DI[u] != null ? G_DI[u] : null) : (u === contaTxt(um) ? 1 : null));
 /* una quantita' a schermo: «110 g», «0,5 kg», «2 pz» */
 const qTxt = (v, u) => M.nfmt(v, 0, u === "kg" || u === "l" ? 3 : 1) + " " + uTxt(u);
-/* PORZ resta il codice salvato: una quota di resa vale una persona. */
-const RESE = [["PORZ", "persona", "persone"], ["KG", "kg", "kg"], ["LT", "litro", "litri"]];
+/* La resa tecnica si usa anche quando la distinta è un ingrediente. La condivisione è distinta. */
+const RESE = [["PORZ", "porzione", "porzioni"], ["KG", "kg", "kg"], ["LT", "litro", "litri"]];
 const resaDi = d => { const n = numIt(d.resa); return n > 0 ? n : 1; };
 const resaTxt = (n, um) => { const r = RESE.find(x => x[0] === um) || RESE[0]; return inCampo(n) + " " + (n === 1 ? r[1] : r[2]); };
 
@@ -306,12 +306,12 @@ const S = {
     return { k: "fc", dir: -1 };
   })(),
 };
-const vuota = () => ({ id: null, versione: null, nome: "", sezione: "", prezzo: "", iva: 10, resa: "1", resa_um: "PORZ", righe: [] });
+const vuota = () => ({ id: null, versione: null, nome: "", sezione: "", prezzo: "", iva: 10, resa: "1", resa_um: "PORZ", persone_per_porzione: "1", righe: [] });
 /* Dal server alla copia di lavoro: i numeri diventano testo nel formato dei campi. */
 function inEditor(d) {
   return { id: d.id || null, versione: d.versione || null, nome: d.nome || "", sezione: d.sezione || "",
     prezzo: inCampo(d.prezzo), iva: d.iva == null ? 10 : Number(d.iva), resa: inCampo(d.resa == null ? 1 : d.resa),
-    resa_um: d.resa_um || "PORZ", creato: d.creato || null, modificato: d.modificato || null, modificato_da: d.modificato_da || null,
+    resa_um: d.resa_um || "PORZ", persone_per_porzione: String(personeDi(d)), creato: d.creato || null, modificato: d.modificato || null, modificato_da: d.modificato_da || null,
     archiviata: d.archiviata || null, archiviata_da: d.archiviata_da || null,
     righe: (d.righe || []).map(r => {
       /* l'unita' della quantita' e' della famiglia del prezzo (D-187): g/kg al kg, ml/cl/l al litro, il conteggio altrimenti.
@@ -334,6 +334,7 @@ function perServer(ed) {
   const n = v => { const x = numIt(v); return x == null ? null : x; };
   return { azione: "salva", id: ed.id, versione: ed.versione, nome: ed.nome.trim(), sezione: gruppoCanonico(ed.sezione, ed.id),
     prezzo: n(ed.prezzo), iva: Number(ed.iva), resa: n(ed.resa) || 1, resa_um: ed.resa_um,
+    persone_per_porzione: ed.resa_um === "PORZ" && String(ed.persone_per_porzione ?? "").trim() !== "" ? n(ed.persone_per_porzione) ?? 0 : 1,
     righe: ed.righe.map(r => {
       const o = { t: r.t };
       if (r.nome && String(r.nome).trim()) o.nome = String(r.nome).trim();
@@ -438,6 +439,10 @@ function aggiornaLista(d) {
 
 /* ------------------------------------------------------------------ calcolo */
 const umResa = d => (d.resa_um === "KG" ? "KG" : d.resa_um === "LT" ? "LT" : "PORZ");
+function personeDi(d) {
+  const n = numIt(d.persone_per_porzione);
+  return umResa(d) === "PORZ" && Number.isInteger(n) && n >= 1 && n <= 5000 ? n : 1;
+}
 /* LO SCARTO DEL PRODOTTO E' UNO SOLO (Walter, 12/11: «% scarto automatico su tutte le distinte per il prodotto, che avra' sempre la stessa % su ogni distinta»).
    Un prodotto comprato (descrizione + fornitore) ha la sua percentuale, ricordata sul server; ogni distinta che lo usa la applica, anche quella dove
    era stata scritta diversa: cambiarla in una distinta la cambia in tutte. Fa eccezione la riga della distinta APERTA mentre la si scrive: vale quello
@@ -533,7 +538,9 @@ function calcola(d, visti, al) {
   const unita = righe.length ? tot / resa : null;
   const prezzo = numIt(d.prezzo), iva = d.iva == null ? 10 : Number(d.iva);
   const netto = prezzo != null && prezzo > 0 ? prezzo / (1 + iva / 100) : null;
-  return { righe, tot, resa, unita, prezzo: prezzo > 0 ? prezzo : null, iva, netto,
+  const persone = personeDi(d);
+  return { righe, tot, resa, unita, persone, aPersona: unita == null ? null : unita / persone,
+    nettoPersona: netto == null ? null : netto / persone, prezzo: prezzo > 0 ? prezzo : null, iva, netto,
     fc: netto && unita != null ? unita / netto * 100 : null,
     molt: prezzo > 0 && unita > 0 ? prezzo / unita : null,
     margine: netto && unita != null ? netto - unita : null,
@@ -1059,12 +1066,13 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
   }
 }
 /** La lista della spesa di `porzioni` porzioni (o kg, lt) della distinta `id`, aggiunta ad `acc` ({ righe, problemi, avvisi }). */
-function fabbisogno(id, porzioni, per, acc) {
+function fabbisogno(id, porzioni, per, acc, { perPersone = false } = {}) {
   acc = acc || { righe: [], problemi: [], avvisi: [] };
   const d = (lista() || []).find(x => x.id === id);
   if (!d) { acc.problemi.push("la distinta " + id + " non c'è più"); return acc; }
   if (!(porzioni > 0)) return acc;
-  fabbisognoDi(d, porzioni, new Set(), acc, per || d.nome, 0);
+  // I coperti vengono convertiti solo alla radice. Le sotto-distinte ricevono unità tecniche.
+  fabbisognoDi(d, perPersone ? porzioni / personeDi(d) : porzioni, new Set(), acc, per || d.nome, 0);
   return acc;
 }
 /* I prezzi delle fatture: una unita' o un peso scelti a mano in Articoli dopo l'ultima apertura cambierebbero la lista, quindi l'indice si rifa' a ogni generazione. */
@@ -1463,7 +1471,8 @@ function dipingiLista() {
         + "<span class='fc-sub'>" + M.num(d.righe.length) + (d.righe.length === 1 ? " ingrediente" : " ingredienti")
         + (d.resa !== 1 || d.resa_um !== "PORZ" ? " · ricetta per " + esc(resaTxt(d.resa, d.resa_um)) : "") + "</span>"
         + (S.sposta && S.sposta.id === d.id ? formSposta() : "") + "</td>"
-        + "<td data-lab='Costo ricetta'>" + (c.unita == null ? "—" : eur2(c.unita) + (d.resa_um !== "PORZ" ? "/" + esc(umTxt(d.resa_um)) : "")) + "</td>"
+        + "<td data-lab='Costo ricetta'>" + (c.unita == null ? "—" : eur2(c.unita) + "/" + esc(umTxt(umResa(d)))
+          + (c.persone > 1 ? "<span class='fc-sub'>" + eur2(c.aPersona) + " a persona</span>" : "")) + "</td>"
         + "<td data-lab='Prezzo vendita'>" + (c.prezzo == null ? "<span class='fl'>—</span>" : eur2(c.prezzo)) + "</td>"
         + "<td data-lab='Moltiplicatore'>" + (c.molt == null ? "—" : M.num(c.molt, 2)) + "</td>"
         + "<td data-lab='Food cost %'>" + pillFc(c.fc, bEff) + "</td></tr>";
@@ -1639,6 +1648,8 @@ function htmlEditor() {
     + "</div>"
 
     + "<div class='card fc-blocco'><h3>Ingredienti</h3>"
+    + "<label class='fc-in2' id='fc-condivisione'" + (umResa(ed) === "PORZ" ? "" : " hidden") + "><span>Una porzione si divide tra</span>"
+    + "<input type='number' id='fc-persone' aria-label='Persone per porzione' min='1' max='5000' step='1' inputmode='numeric' value='" + esc(ed.persone_per_porzione ?? "1") + "'><span>persone</span></label>"
     + "<div class='fc-righe' id='fc-righe'></div>"
     + "<div class='fc-agg'><div class='fc-cerca'>"
     + "<input type='text' id='fc-cerca' role='combobox' aria-autocomplete='list' aria-expanded='false' aria-controls='fc-sug'"
@@ -1660,7 +1671,8 @@ function phCerca() {
     : "+ Aggiungi ingrediente: cerca fra i prodotti arrivati negli ultimi 30 giorni (nome o fornitore)…";
 }
 const perResa = ed => "per " + umTxt(umResa(ed));
-const etichettaQ = () => "Netto " + perResa(S.ed);
+const perPersona = d => umResa(d) === "PORZ" ? "per persona" : perResa(d);
+const etichettaQ = () => "Netto " + perPersona(S.ed);
 
 function dipingiRighe() {
   const box = el("fc-righe"), ed = S.ed;
@@ -1674,7 +1686,7 @@ function dipingiRighe() {
     + "<span id='fc-th-q'>" + esc(etichettaQ()) + "</span><span title='Netto + scarto % sul netto: la quantità totale che esce dal magazzino'>Lordo ricetta</span>"
     + "<span>Costo tot.</span><span></span></div>"
     + ed.righe.map((rg, i) => rigaHtml(rg, i)).join("")
-    + "<div class='fc-riga fc-tot'><span>Costo ricetta</span><span></span><span></span><span></span><span id='fc-tot-l'></span><span id='fc-tot'></span><span></span></div>";
+    + "<div class='fc-riga fc-tot'><span id='fc-tot-lab'>Costo ricetta intera</span><span></span><span></span><span></span><span id='fc-tot-l'></span><span id='fc-tot'></span><span></span></div>";
 }
 function rigaHtml(rg, i) {
   const c = costoRiga(rg, new Set(S.ed.id ? [S.ed.id] : []));
@@ -1739,7 +1751,7 @@ function rigaHtml(rg, i) {
     + "<span data-lab='Scarto %'><input type='text' data-fc-in='scarto'" + da + " inputmode='decimal' placeholder='0' value='" + esc(rg.scarto) + "'"
       + (rg.t === "acq" ? " title='Lo scarto è del prodotto: cambiandolo, cambia in tutte le distinte che lo usano'" : "") + ">"
       + (rg.t === "acq" ? "<span class='fc-sub fc-sc-t'>uguale in tutte le distinte</span>" : "") + "</span>"
-    + "<span data-lab='Netto'>" + qta + "</span>"
+    + "<span data-fc-netto data-lab='" + esc(etichettaQ()) + "'>" + qta + "</span>"
     + "<span data-lab='Lordo' id='fc-l-" + i + "' class='fc-lordo'></span>"
     + "<span data-lab='Costo tot.' id='fc-c-" + i + "' class='fc-costo'></span>"
     + "<button type='button' class='fc-x' data-fc='togli'" + da + " aria-label='Togli " + esc(rg.nome || rg.desc || "ingrediente") + "' title='Togli'>✕</button>"
@@ -1783,10 +1795,12 @@ function dipingiCalcoli() {
   const c = calcola(ed);
   const set = (id, h) => { const x = el(id); if (x) x.innerHTML = h; };
   const perU = perResa(ed);
-  set("fc-k-costo", c.unita == null ? "—" : eur2(c.unita));
-  set("fc-k-costo-s", c.resa !== 1 ? perU + " · ricetta intera " + eur2(c.tot) : perU);
-  set("fc-k-netto", c.netto == null ? "—" : eur2(c.netto));
-  set("fc-k-netto-lab", "Prezzo netto " + esc(perU));
+  set("fc-k-costo", c.aPersona == null ? "—" : eur2(c.aPersona));
+  set("fc-k-costo-s", esc(perPersona(ed))
+    + (c.persone > 1 && c.unita != null ? " · " + eur2(c.unita) + " per porzione" : "")
+    + (c.resa !== 1 && c.unita != null ? " · ricetta intera " + eur2(c.tot) : ""));
+  set("fc-k-netto", c.nettoPersona == null ? "—" : eur2(c.nettoPersona));
+  set("fc-k-netto-lab", "Prezzo netto " + esc(perPersona(ed)));
   set("fc-k-prezzo-lab", "Prezzo vendita " + esc(perU));
   set("fc-k-molt", c.molt == null ? "—" : M.num(c.molt, 2));
   set("fc-k-fc", c.fc == null ? "—" : M.pct(c.fc, 2));
@@ -1805,15 +1819,17 @@ function dipingiCalcoli() {
     return x && x.unita != null ? { c: x, da: per.da } : null;
   })();
   const partenza = (v, lab) => v == null ? "" : "<span title='" + esc(lab + " al giorno della creazione, " + dIT(c0.da)) + "'>iniziale <b>" + esc(v) + "</b></span>";
-  set("fc-k-costo-ini", c0 ? partenza(eur2(c0.c.unita), "Costo della ricetta") : "");
+  set("fc-k-costo-ini", c0 ? partenza(eur2(c0.c.aPersona), "Costo della ricetta " + perPersona(ed)) : "");
   set("fc-k-ini", c0 && c0.c.fc != null ? partenza(M.pct(c0.c.fc, 2), "Food cost") : "");
   const k = el("fc-k-fc-c");
   const fa = fascia(c.fc, rifGruppo(ed, b));
   if (k) k.className = "card fc-k fc-k-fc" + (fa ? " fc-" + fa : "");
   set("fc-th-q", esc(etichettaQ()));
+  el("fc-righe").querySelectorAll("[data-fc-netto]").forEach(e => { e.dataset.lab = etichettaQ(); });
+  el("fc-condivisione").hidden = umResa(ed) !== "PORZ";
   c.righe.forEach((x, i) => {
     const q = numIt(ed.righe[i].q);
-    const netto = q == null ? null : q / c.resa;
+    const netto = q == null ? null : q / c.resa / c.persone;
     set("fc-q-unit-" + i, netto == null ? "—" : esc((netto > 0 && netto < 0.01 ? "<0,01" : M.nfmt(netto, 0, 2)) + " " + uTxt(x.uq)));
     const quota = x.costo != null && c.tot > 0 ? x.costo / c.tot * 100 : 0;
     set("fc-c-" + i, x.problema ? "<span class='fc-prob'>" + esc(x.problema) + "</span>"
@@ -1826,7 +1842,10 @@ function dipingiCalcoli() {
       + (numIt(ed.righe[i].scarto) ? "<span class='fc-sub'>scarto " + esc(qTxt(x.lordo - x.netto, x.uq)) + "</span>" : "")
       + (x.incrocio ? "<span class='fc-sub' title='Un peso contato in volume (o il contrario): 1 ml vale 1 g'>1 ml = 1 g</span>" : ""));
   });
-  set("fc-tot", "<b>" + eur2(c.tot) + "</b>" + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
+  const condivisa = c.persone > 1 && c.aPersona != null;
+  set("fc-tot-lab", condivisa ? "Costo totale per persona" : "Costo ricetta intera");
+  set("fc-tot", "<b>" + eur2(condivisa ? c.aPersona : c.tot) + "</b>" + (condivisa ? "<span class='fc-sub'>Ricetta intera: " + eur2(c.tot) + "</span>" : "")
+    + (c.problemi ? "<span class='fc-prob'>" + c.problemi + (c.problemi === 1 ? " ingrediente" : " ingredienti") + " senza costo: il totale è incompleto</span>" : ""));
   /* il peso lordo della ricetta: solo le righe al peso o al volume (1 ml = 1 g); i pezzi non si sommano ai grammi */
   const lordi = c.righe.filter(x => x.lordo != null && A_PESO(x.um)).map(x => ({ lordo: x.lordo * x.gu }));
   const aPezzi = c.righe.filter(x => x.lordo != null && !A_PESO(x.um)).length;
@@ -1946,7 +1965,7 @@ function dipingiSug() {
       const c = calcola(x.d);
       h += "<div class='fc-opt" + on + "' role='option' data-opt='" + i + "'><span><b>" + esc(x.d.nome) + "</b>"
         + "<span class='fc-sub'>distinta · ricetta per " + esc(resaTxt(x.d.resa, x.d.resa_um))
-        + (umResa(x.d) === "PORZ" ? " · la quantità indica per quante persone serve" : "") + "</span></span>"
+        + (umResa(x.d) === "PORZ" ? " · inserisci quante porzioni usi" : "") + "</span></span>"
         + "<span class='fc-opt-p'>" + (c.unita == null ? "—" : eurU(c.unita, umResa(x.d))) + "</span></div>";
     } else if (x.tipo === "sot") {
       const px = prezzoDi(x.s, "KG"), k = px ? M.costoSottoprodotti(M.sottoprodotti(x.s.desc, x.s.forn), px.p).find(y => piega(y.nome) === piega(x.t.nome)) : null;
@@ -2364,6 +2383,10 @@ function aggancia(root) {
     if (t.id === "fc-nome") { ed.nome = t.value; S.stato = { fase: ed.nome.trim() ? "sporca" : "nome" }; salvaBozza(); dipingiStato(); return; }
     if (t.id === "fc-sez") { ed.sezione = t.value; salvaBozza(); return; }
     if (t.id === "fc-prezzo") { ed.prezzo = t.value; dipingiCalcoli(); cambiato(); return; }
+    if (t.id === "fc-persone") {
+      ed.persone_per_porzione = t.validity.badInput ? "0" : t.value;
+      dipingiCalcoli(); cambiato(); return;
+    }
     if (t.id === "fc-resa") {
       ed.resa = t.value;
       const sel = el("fc-resa-um");
@@ -2405,6 +2428,7 @@ function aggancia(root) {
     if (t.id === "fc-nome") { ed.nome = t.value; cambiato(true); return; }
     if (t.id === "fc-sez") { ed.sezione = t.value; cambiato(true); return; }
     if (t.id === "fc-iva") { ed.iva = Number(t.value); dipingiCalcoli(); cambiato(true); return; }
+    if (t.id === "fc-persone") { ed.persone_per_porzione = t.validity.badInput ? "0" : t.value; dipingiCalcoli(); cambiato(true); return; }
     if (t.id === "fc-resa-um") { ed.resa_um = t.value; dipingiCalcoli(); cambiato(true); return; }
     const campo = t.dataset && t.dataset.fcIn, i = Number(t.dataset && t.dataset.r);
     if (!campo || !ed.righe[i]) return;

@@ -786,6 +786,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS distinta_nome_uq ON distinta (tenant_id, lower
 -- ma non conta nell'elenco, nei riquadri, nel food cost medio e nel confronto col benchmark.
 ALTER TABLE distinta ADD COLUMN IF NOT EXISTS archiviata timestamptz;
 ALTER TABLE distinta ADD COLUMN IF NOT EXISTS archiviata_da text;
+-- D-294: una porzione può essere condivisa, indipendentemente dalla resa tecnica.
+ALTER TABLE distinta ADD COLUMN IF NOT EXISTS persone_per_porzione integer NOT NULL DEFAULT 1 CHECK (persone_per_porzione BETWEEN 1 AND 5000);
 
 -- IL BENCHMARK DEL FOOD COST (D-123), scelto a mano: il food cost % con cui si confronta ogni piatto
 -- (sopra = rosso), a due decimali. `gruppo` = la chiave del gruppo (nome senza emoji, minuscolo) a cui

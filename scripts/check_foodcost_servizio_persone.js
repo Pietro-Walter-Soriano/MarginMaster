@@ -5,11 +5,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const SV = require("../src/ordini_servizio.js");
+const { distintaDa } = require("../api/_rotte/foodcost.js");
 const servizio = require("../api/_rotte/ordini_servizio.js");
 const A = require("../api/_lib/auth.js"), DB = require("../api/_lib/db.js"), AUD = require("../api/_lib/audit.js");
 
 const distinta = { id: 7, nome: "Ricetta di prova", sezione: "Menù prova", versione: 1, resa: 10, resa_um: "PORZ", prezzo: 11, iva: 10,
   righe: [{ t: "acq", nome: "Ingrediente prova", desc: "Ingrediente prova", forn: "Fornitore prova", q: 1000, u: "g", um: "KG", p: 10, scarto: 10 }] };
+const pasta = { id: 9, nome: "Pasta al sugo da condividere", sezione: "Menù prova", versione: 1, resa: 1, resa_um: "PORZ", prezzo: 33, iva: 10,
+  righe: [{ t: "dis", id: 7, nome: "Sugo", q: 1, u: "porz" }, { t: "man", nome: "Pasta", q: 1, u: "pz", um: "PZ", p: 1.9 }] };
 const o = { id: 8, titolo: "Festa prova", cliente: "Cliente prova", data: "2026-11-28", stato: "confermata", ospiti: 25, ospiti_contratto: 30, prezzo_persona: 123.45,
   menu: [{ sez: "Primi", distinta: 7, nome: distinta.nome, q: 1, um: "PORZ" }] };
 const errori = [];
@@ -75,7 +78,19 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
     w.fetch = async (url, opt) => {
       const rotta = String(url).split("?")[0], corpo = opt?.body && JSON.parse(opt.body);
       let j = {}, status = 200;
-      if (rotta === "/api/foodcost") j = { pronto: true, distinte: [distinta] };
+      if (rotta === "/api/foodcost") {
+        j = { pronto: true, distinte: [distinta, pasta] };
+        if (corpo?.azione === "salva") {
+          const v = distintaDa(corpo);
+          if (v.errore) { status = 400; j = v; }
+          else {
+            const bersaglio = [distinta, pasta].find(x => x.id === corpo.id);
+            assert.ok(bersaglio);
+            Object.assign(bersaglio, v, { versione: bersaglio.versione + 1 });
+            j = { ok: true, distinta: bersaglio };
+          }
+        }
+      }
       else if (rotta === "/api/ordini_servizio") {
         if (corpo?.azione === "spesa-genera") {
           generata = corpo;
@@ -111,7 +126,7 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   if (d.readyState !== "complete") await new Promise(r => w.addEventListener("load", r, { once: true }));
   w.MEDUZA_NAV("foodcost");
   await clic("#fc-root [data-fc='gruppo-apri']"); await clic("#fc-root tr[data-id='7']");
-  assert.equal(el("fc-resa-um").selectedOptions[0].textContent, "persone");
+  assert.equal(el("fc-resa-um").selectedOptions[0].textContent, "porzioni");
   assert.equal(el("fc-th-q").textContent, "Netto per persona");
   assert.equal(el("fc-q-unit-0").textContent, "100 g");
   assert.match(el("fc-k-costo").textContent, /1,10/);
@@ -124,6 +139,28 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(d.querySelector("[data-fc-in='q']").value, "1000");
   await clic("[data-fc='indietro']");
   assert.ok(d.querySelector("tr.fc-distinta-attiva[data-id='7']"));
+
+  await clic("#fc-root tr[data-id='9']");
+  assert.match(el("fc-k-costo").textContent, /3,00/, "la pasta usa soltanto 1/10 del sugo, non tutta la preparazione");
+  const persone = el("fc-persone");
+  persone.value = "3"; persone.dispatchEvent(new w.Event("input", { bubbles: true }));
+  persone.dispatchEvent(new w.Event("change", { bubbles: true }));
+  assert.match(el("fc-k-costo").textContent, /1,00/, "una porzione da 3 € condivisa tra tre persone costa 1 € a testa");
+  assert.match(el("fc-k-netto").textContent, /10,00/, "anche il prezzo senza IVA è ripartito per persona");
+  assert.equal(el("fc-tot-lab").textContent, "Costo totale per persona");
+  assert.match(el("fc-tot").textContent, /1,00.*Ricetta intera: 3,00/, "il totale della ricetta resta distinto dalla quota");
+  assert.equal(el("fc-q-unit-0").textContent, "0,33 porz.");
+  assert.equal(d.querySelector("[data-fc-in='q']").value, "1", "la quantità tecnica resta una porzione di sugo");
+  await attendi(() => pasta.persone_per_porzione === 3 && el("fc-stato").textContent.includes("Salvata"), "salvataggio persone per porzione");
+  const FC = w.MEDUZA_FOODCOST;
+  const qtaSugo = righe => righe.find(r => r.fornitore === "Fornitore prova").quantita;
+  assert.ok(Math.abs(qtaSugo(FC.fabbisogno(9, 1).righe) - 0.11) < 1e-9, "1 porzione tecnica usa 0,11 kg lordi di sugo");
+  assert.ok(Math.abs(qtaSugo(FC.fabbisogno(9, 6, null, null, { perPersone: true }).righe) - 0.22) < 1e-9, "6 coperti richiedono 2 porzioni condivise");
+  assert.match(distintaDa({ ...pasta, persone_per_porzione: 2.5 }).errore, /intero/);
+  assert.match(distintaDa({ ...pasta, persone_per_porzione: 0 }).errore, /intero/);
+  assert.equal(distintaDa({ ...pasta, resa_um: "KG" }).persone_per_porzione, 1);
+  await clic("[data-fc='indietro']"); await clic("#fc-root tr[data-id='9']");
+  assert.equal(el("fc-persone").value, "3");
 
   w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
   await clic("#sv-root [data-sv='genera']");
@@ -210,6 +247,16 @@ const clic = async (s, messaggio = s) => (await attendi(() => d.querySelector(s)
   assert.equal(nuova.j.id, 9);
   assert.equal(nuova.j.ordini[0].sala.riservati.acconto_data, "2026-11-20");
   assert.equal(nuova.j.ordini[0].sala.tavoli, 5);
+
+  // La portata Mare per 12 coperti è ora una pasta condivisa tra 3:
+  // 4 piatti × 1 porzione di sugo × 0,11 kg. La resa del sugo non cambia.
+  const condivisa = await passaAgliOrdini({ ...festa, azione: "ordine", menu: [{ ...festa.menu[0], distinta: pasta.id, nome: pasta.nome }] }, null);
+  assert.equal(condivisa.status, 200);
+  const calcoloPrima = generata;
+  w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
+  await clic("#sv-root [data-sv='genera']");
+  await attendi(() => generata !== calcoloPrima, "generazione menù Mare condiviso");
+  assert.ok(Math.abs(qtaSugo(generata.righe) - 0.44) < 1e-9, "12 coperti Mare richiedono 4 porzioni di pasta, ognuna con 1/10 del sugo");
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });

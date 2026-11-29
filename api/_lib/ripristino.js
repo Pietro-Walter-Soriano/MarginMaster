@@ -108,10 +108,10 @@ async function ripristina(cli, { tx, tenanti, sess }) {
     } else {                                    // cancellata -> si rimette
       const c = await corrente(s.prima);
       if (c) throw cambiata();
-      // Le istantanee anteriori a D-293 non contengono la nuova colonna NOT NULL.
-      // Senza di essa nell'INSERT, Postgres applica il default senza alterare l'istantanea.
-      const colonne = s.tabella === "ordine_servizio" && st.col.includes("sala") && !Object.prototype.hasOwnProperty.call(s.prima, "sala")
-        ? st.col.filter(k => k !== "sala").map(k => `"${k}"`).join(", ") : null;
+      // Le vecchie istantanee non contengono queste nuove colonne NOT NULL: si applica il default.
+      const nuova = s.tabella === "ordine_servizio" ? "sala" : s.tabella === "distinta" ? "persone_per_porzione" : null;
+      const colonne = nuova && st.col.includes(nuova) && !Object.prototype.hasOwnProperty.call(s.prima, nuova)
+        ? st.col.filter(k => k !== nuova).map(k => `"${k}"`).join(", ") : null;
       await cli.query(`INSERT INTO ${tab}${colonne ? ` (${colonne})` : ""} SELECT ${colonne || "*"} FROM jsonb_populate_record(NULL::${tab}, $1::jsonb)`, [JSON.stringify(s.prima)]);
     }
     n++;

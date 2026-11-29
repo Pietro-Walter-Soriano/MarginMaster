@@ -452,7 +452,7 @@ function genera(o) {
     const acc = { righe: [], problemi: [], avvisi: [] };
     for (const r of o.menu || []) {
       const n = SV.copertiPer(o, r.tipo);
-      if (r.distinta && n > 0) FC.fabbisogno(r.distinta, (r.q || 1) * n, r.nome + (r.tipo ? " · " + nomeMenu(r.tipo) : ""), acc);
+      if (r.distinta && n > 0) FC.fabbisogno(r.distinta, (r.q || 1) * n, r.nome + (r.tipo ? " · " + nomeMenu(r.tipo) : ""), acc, { perPersone: true });
     }
     if (!acc.righe.length) { U.problemi = acc.problemi.concat(acc.avvisi); if (!U.problemi.length) U.problemi = ["Nessun ingrediente da comprare: le distinte scelte sono vuote."]; return null; }
     const righe = acc.righe.map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore || "", unita: r.unita || "", quantita: r.quantita, costo: r.costo == null || !isFinite(r.costo) ? null : r.costo, per: r.per }));
