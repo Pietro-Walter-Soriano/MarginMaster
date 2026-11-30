@@ -96,11 +96,12 @@ function testata(t, lotto) {
 }
 const tavoloDi = tv => (tv ? { sala: tv.hall_num != null ? tv.hall_num : null, tavolo: tv.table_num != null ? String(tv.table_num) : "", aperto: tv.opening_time || null } : null);
 /* Il conto diviso: piu' scontrini con lo stesso numero di conto nella stessa giornata di cassa sono le parti di UN conto. */
+const chiaveConto = s => s.g + "|" + (s.num != null ? "num:" + s.num : "id:" + s.lotto + "|" + s.id);
 function segnaParti(lista) {
   const conta = new Map();
-  for (const s of lista) { const k = s.g + "|" + s.num; conta.set(k, (conta.get(k) || 0) + 1); }
+  for (const s of lista) { const k = chiaveConto(s); conta.set(k, (conta.get(k) || 0) + 1); }
   for (const s of lista) {
-    const n = conta.get(s.g + "|" + s.num) || 1;
+    const n = conta.get(chiaveConto(s)) || 1;
     s.parti = n;
     s.parte = n > 1 && s.split != null ? s.split : null;
     delete s.split;
@@ -140,10 +141,11 @@ function calcolaStats(scont, righe, opz) {
   const senza = !!(opz && opz.senzaAcqua);
   const conti = new Map();
   for (const s of scont) {
-    const k = s.g + "|" + (s.num != null ? s.num : "id" + s.id);
+    const k = chiaveConto(s);
     let c = conti.get(k);
     if (!c) conti.set(k, c = { g: s.g, d: s.d || "", tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, cam: s.cam, sala: s.tav ? s.tav.sala : null, min: null, ids: [], piatti: new Map() });
     c.tot += s.tot; c.cop = Math.max(c.cop, s.cop || 0); c.ids.push(s.id);
+    c.parti = Math.max(c.parti, s.parti || 1, c.ids.length);
     if (s.d && s.d > c.d) c.d = s.d;
     if (s.min != null && c.min == null) c.min = s.min;
   }
@@ -224,8 +226,9 @@ function calcolaStats(scont, righe, opz) {
 
   const nPortate = lista.reduce((t, c) => t + [...c.piatti.values()].reduce((u, x) => u + x.q, 0), 0);
   const inc = lista.reduce((t, c) => t + c.tot, 0), giornate = new Set(lista.map(c => c.g)).size;
-  const kpi = { medio: N ? r2(inc / N) : 0, perCop: pers.length ? r2(pers.reduce((t, c) => t + c.tot, 0) / pers.reduce((t, c) => t + c.cop, 0)) : null,
-    copMedi: pers.length ? r2(pers.reduce((t, c) => t + c.cop, 0) / pers.length) : null, portateConto: N ? r2(nPortate / N) : 0,
+  const coperti = pers.reduce((t, c) => t + c.cop, 0);
+  const kpi = { coperti: pers.length ? coperti : null, medio: N ? r2(inc / N) : 0, perCop: pers.length ? r2(pers.reduce((t, c) => t + c.tot, 0) / coperti) : null,
+    copMedi: pers.length ? r2(coperti / pers.length) : null, portateConto: N ? r2(nPortate / N) : 0,
     durata: (() => { const m = lista.filter(c => c.parti === 1 && c.min != null).map(c => c.min); return m.length >= 3 ? Math.round(media(m)) : null; })(),
     giornate, incGg: giornate ? r2(inc / giornate) : 0, contiGg: giornate ? r2(N / giornate) : 0, senzaCoperti: pers.length };
 
