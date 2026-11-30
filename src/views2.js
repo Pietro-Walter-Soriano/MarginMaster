@@ -212,6 +212,7 @@ const TABS = [
   ["fatture", "Fatture", "s-fatture"],
   /* Scontrini (D-219): gli scontrini della cassa (ZMenu), letti come su carta. Permesso proprio, «cassa»: non dipende dai dati contabili. */
   ["scontrini", "Registro di cassa", "s-scontrini"],
+  ["camerieri", "Performance camerieri", "s-camerieri"],
   /* Centri di costo (D-190/D-191): spesa e budget per reparto, con un solo permesso, «reparti». */
   ["reparti", "Centri di costo", "s-reparti"],
   /* Ordini e consegne (D-191): lista della spesa per centro, ordini ai fornitori su WhatsApp, merce arrivata. Stesso permesso dei centri. */
@@ -249,7 +250,7 @@ const TABS = [
  * soltanto di disegnare cio' che il server rifiuterebbe. */
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
-  ["Entrate", ["cockpit", "overview", "ce", "ricavi", "scontrini"]],
+  ["Entrate", ["cockpit", "overview", "ce", "ricavi", "scontrini", "camerieri"]],
   ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "noteart", "alert", "preventivi"]],
   ["Cucina e magazzino", ["servizio", "magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
@@ -284,7 +285,8 @@ const DOMANDA = {
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : k === "scontrini" ? "cassa" : k === "servizio" ? "servizio" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
+const schedaCassa = k => k === "scontrini" || k === "camerieri";
+const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : schedaCassa(k) ? "cassa" : k === "servizio" ? "servizio" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
 /* Ordini e consegne (D-217): si apre con «tutto» (reparti), con «Ordini — creare» o con «Consegne — registrare». Gli altri permessi restano uno solo. */
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna")) : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));
@@ -346,7 +348,7 @@ function dipingiPeriodo() {
        raccontare a un cruscotto. Si spengono e dichiarano chi comanda. */
     + (cust ? " class='off'" : (M.getPer() === p.k ? " class='on'" : "")) + ">" + p.lab + "</button>").join("");
   document.querySelectorAll("#per button").forEach(b => b.onclick = () => {
-    M.setCustom(null); NOTA = ""; M.setPer(b.dataset.k); perChiudi(); TIENI_VISTA = true; render();
+    M.setCustom(null); NOTA = ""; M.setPer(b.dataset.k); perChiudi(); renderPeriodo();
   });
 
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
@@ -387,8 +389,7 @@ function applicaCal(chiudi) {
   const msg = M.setCustom({ from: da.value, to: a.value });
   NOTA = msg || "";
   if (!msg && chiudi === true) perChiudi();
-  TIENI_VISTA = true;
-  render();
+  renderPeriodo();
 }
 
 function dipingiLato() {
@@ -492,18 +493,18 @@ function svuotaRicerca(tab) {
 /* IL PERIODO DI PARTENZA DI UNA SEZIONE (Walter, 04/11: «in quella sezione il default del tempo deve essere 15 giorni»). Entrando in una sezione che ne ha
    uno, la barra in alto passa a quel periodo; uscendone torna quello che c'era prima, cosi' le altre schermate restano sul loro. Dentro la sezione la barra
    si usa come sempre. Si ricorda UNA volta sola: passare da una sezione con default a un'altra con default non perde il periodo originale. */
-const PER_SEZIONE = { scontrini: "15" };
+const PER_SEZIONE = { scontrini: "15", camerieri: "15" };
 /* ...e dove FINISCE: di norma all'ultima fattura, ma una sezione con una fonte sua (la cassa) finisce sul suo ultimo giorno di dati (Walter, 04/11: «gli ultimi
    veri 15 giorni disponibili di scontrini»). Se l'ultimo giorno non e' ancora noto (prima richiesta) si parte dalle fatture e la sezione, appena lo sa,
    ridisegna la barra (window.MEDUZA_RENDER). Vale solo dentro la sezione: uscendone la fine torna quella di sempre. */
-const FINE_SEZIONE = { scontrini: () => (window.MEDUZA_SCONTRINI && window.MEDUZA_SCONTRINI.fine ? window.MEDUZA_SCONTRINI.fine() : null) };
 let PER_PRIMA = null;                   // { per, custom } di prima di entrare in una sezione con un periodo suo
 function periodoDellaSezione(tab) {
   if (tab === TAB) return;
+  if (schedaCassa(tab) && schedaCassa(TAB)) return;
   /* la fine dei preset che la sezione aveva spostato sui suoi dati si toglie SUBITO uscendo, prima di rimettere il periodo di prima */
   if (PER_SEZIONE[TAB] && !PER_SEZIONE[tab]) M.setFineSezione(null);
   const nuovo = PER_SEZIONE[tab];
-  if (nuovo && FINE_SEZIONE[tab]) M.setFineSezione(FINE_SEZIONE[tab]());
+  if (nuovo) M.setFineSezione(window.MEDUZA_SCONTRINI?.fine?.());
   if (nuovo && !PER_PRIMA) PER_PRIMA = { per: M.getPer(), custom: M.getCustom() };
   if (nuovo) { M.setCustom(null); M.setPer(nuovo); NOTA = ""; return; }
   if (PER_PRIMA) {
@@ -549,10 +550,14 @@ function aggiornaIndietro() {
   b.setAttribute("aria-label", b.title);
 }
 
-function render(vistaIndietro) {
+function renderPeriodo() { TIENI_VISTA = true; render(undefined, true); }
+function render(vistaIndietro, soloPeriodo = false) {
   dipingiPeriodo();
   const tieni = TIENI_VISTA;
   TIENI_VISTA = false;
+  // Le viste della cassa aggiornano il periodo senza scollegare il guscio.
+  if (schedaCassa(TAB) && TABS_ON.some(t => t[0] === TAB) && document.getElementById("s-" + TAB)?.classList.contains("on")
+    && (TAB === "scontrini" ? window.MEDUZA_SCONTRINI?.aggiornaPeriodo?.(soloPeriodo) : window.MEDUZA_SCONTRINI?.aggiornaCamerieri?.(soloPeriodo))) return;
 
   /* Il Cruscotto ha quadranti a finestra fissa (giorno/settimana/mese/anno) e prima il
      selettore era NASCOSTO qui, perche' non filtrava niente. Con l'intervallo a
@@ -728,7 +733,7 @@ window.MEDUZA_NAV = function (tab, opts) {
   /* «Applica», Invio e ✕ richiudono la barra sul telefono (D-124); la data scelta dal calendario no:
      dopo «Da» si sceglie ancora «a» */
   if (go) go.onclick = () => applicaCal(true);
-  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; perChiudi(); TIENI_VISTA = true; render(); };
+  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; perChiudi(); renderPeriodo(); };
   /* Invio applica: chi scrive una data a mano si aspetta che Invio confermi, e senza
      questo il valore resta nell'input dando l'idea di un filtro attivo che non lo e'. */
   [da, a].forEach(el => el && el.addEventListener("keydown", e => { if (e.key === "Enter") applicaCal(true); }));

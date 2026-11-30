@@ -1,6 +1,6 @@
 /* MEDUZA · /api/vendite — gli scontrini della cassa, ricomposti dai dati grezzi di ZMenu (D-219).
  *
- *   GET ?da=AAAA-MM-GG&a=AAAA-MM-GG   → { ok, schema_ok, locale, oggi, nomi, da, a, primo, ultimo, troncato,
+ *   GET ?da=AAAA-MM-GG&a=AAAA-MM-GG   → { ok, schema_ok, locale, oggi, nomi, da, a, primo, ultimo, troncato, dashboard,
  *                                          scontrini: [ {id, lotto, num, parte, parti, d, g, tot, cop, cassa, op, cam, fascia, servizio, causale, nr, sc, pz,
  *                                                        tav: {sala, tavolo}} ] }
  *        l'ELENCO dell'intervallo, leggero (niente righe): `nr` righe, `sc` sconti, `pz` i piatti (per la ricerca). `primo` e `ultimo` sono la prima e
@@ -137,18 +137,122 @@ const NO_PIATTO = /^\s*coperto/i;
 const ACQUA = /^\s*acqua\b(?!\s+tonica)/i;
 const minutiTra = (a, b) => { const m = Math.round((new Date(b) - new Date(a)) / 60000); return Number.isFinite(m) && m > 0 && m < 600 ? m : null; };
 const media = v => (v.length ? r2(v.reduce((t, x) => t + x, 0) / v.length) : null);
-function calcolaStats(scont, righe, opz) {
-  const senza = !!(opz && opz.senzaAcqua);
+function raggruppaConti(scont, dettagli = false) {
   const conti = new Map();
   for (const s of scont) {
     const k = chiaveConto(s);
     let c = conti.get(k);
-    if (!c) conti.set(k, c = { g: s.g, d: s.d || "", tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, cam: s.cam, sala: s.tav ? s.tav.sala : null, min: null, ids: [], piatti: new Map() });
-    c.tot += s.tot; c.cop = Math.max(c.cop, s.cop || 0); c.ids.push(s.id);
-    c.parti = Math.max(c.parti, s.parti || 1, c.ids.length);
+    if (!c) conti.set(k, c = { g: s.g, d: s.d || "", tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, cam: s.cam, sala: s.tav ? s.tav.sala : null, min: null, n: 0,
+      ...(dettagli ? { ids: [], piatti: new Map() } : {}) });
+    c.tot += s.tot; c.cop = Math.max(c.cop, s.cop || 0); c.n++;
+    if (dettagli) c.ids.push(s.id);
+    c.parti = Math.max(c.parti, s.parti || 1, c.n);
     if (s.d && s.d > c.d) c.d = s.d;
     if (s.min != null && c.min == null) c.min = s.min;
   }
+  for (const c of conti.values()) c.tot = r2(c.tot);
+  return conti;
+}
+/* Le metriche iniziali leggono solo le testate dell'elenco. Le analisi sulle portate
+   possono riusare il riepilogo dopo aver applicato il proprio filtro acqua. */
+function riepilogoCassa(lista) {
+  const oreV = Array.from({ length: 24 }, (_, h) => ({ h, conti: 0, inc: 0 }));
+  const edges = [0, 10, 15, 20, 25, 30, 40, 60], spesa = Array(edges.length).fill(0);
+  const gg = Array.from({ length: 7 }, () => ({ giornate: new Set(), conti: 0, inc: 0 }));
+  const fasce = new Map();
+  let n = 0, inc = 0, coperti = 0, divisi = 0, scontrini = 0, contiCoperti = 0, incCoperti = 0;
+  for (const c of lista) {
+    n++; inc += c.tot; scontrini += c.n;
+    const w = gg[wd(c.g)];
+    if (w) { w.giornate.add(c.g); w.conti++; w.inc += c.tot; }
+    if (c.fascia != null) fasce.set(c.fascia, (fasce.get(c.fascia) || 0) + 1);
+    const h = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):/.exec(c.d);
+    const o = h && oreV[Number(h[1])];
+    if (o) { o.conti++; o.inc += c.tot; }
+    if (c.parti > 1) divisi++;
+    else if (c.cop > 0) {
+      coperti += c.cop; contiCoperti++; incCoperti += c.tot;
+      const v = c.tot / c.cop;
+      let i = edges.length - 1; while (i > 0 && v < edges[i]) i--;
+      spesa[i]++;
+    }
+  }
+  const giorni = gg.map((w, i) => ({ wd: i, giornate: w.giornate.size, conti: w.conti, inc: r2(w.inc), contiGg: w.giornate.size ? r2(w.conti / w.giornate.size) : 0, incGg: w.giornate.size ? r2(w.inc / w.giornate.size) : 0 }));
+  const giornate = giorni.reduce((tot, g) => tot + g.giornate, 0);
+  return { conti: n, scontrini, divisi, incasso: r2(inc), fasce: [...fasce].map(([k, conti]) => ({ k, conti })), giorni,
+    kpi: { coperti: contiCoperti ? coperti : null, medio: n ? r2(inc / n) : 0, perCop: contiCoperti ? r2(incCoperti / coperti) : null,
+      copMedi: contiCoperti ? r2(coperti / contiCoperti) : null, giornate, incGg: giornate ? r2(inc / giornate) : 0,
+      contiGg: giornate ? r2(n / giornate) : 0, senzaCoperti: contiCoperti },
+    ore: oreV.filter(o => o.conti).map(o => ({ ...o, inc: r2(o.inc), medio: r2(o.inc / o.conti) })), spesa: { edges, n: spesa } };
+}
+/* Serie cronologica dalle testate già lette. Le date senza documenti restano lacune,
+   e la media del conto è ricalcolata sui conti, non come media delle medie giornaliere. */
+function andamentoCassa(conti) {
+  const giorni = [...new Set([...conti.values()].map(c => c.g).filter(g => /^\d{4}-\d{2}-\d{2}$/.test(g)))].sort();
+  if (!giorni.length) return { passo: "giorno", punti: [] };
+  const da = new Date(giorni[0] + "T00:00:00Z"), a = new Date(giorni.at(-1) + "T00:00:00Z");
+  if (!Number.isFinite(+da) || !Number.isFinite(+a)) return { passo: "giorno", punti: [] };
+  const mesi = (a.getUTCFullYear() - da.getUTCFullYear()) * 12 + a.getUTCMonth() - da.getUTCMonth();
+  const durata = (a - da) / 86400000;
+  const passo = durata <= 20 ? "giorno" : durata <= 111 ? "settimana" : mesi < 24 ? "mese" : mesi < 72 ? "trimestre" : "anno";
+  const inizio = d => {
+    const x = new Date(d);
+    if (passo === "settimana") x.setUTCDate(x.getUTCDate() - (x.getUTCDay() + 6) % 7);
+    if (["mese", "trimestre", "anno"].includes(passo)) x.setUTCDate(1);
+    if (passo === "trimestre") x.setUTCMonth(Math.floor(x.getUTCMonth() / 3) * 3);
+    if (passo === "anno") x.setUTCMonth(0);
+    return x;
+  };
+  const dopo = d => {
+    const x = new Date(d);
+    if (passo === "giorno" || passo === "settimana") x.setUTCDate(x.getUTCDate() + (passo === "giorno" ? 1 : 7));
+    else x.setUTCMonth(x.getUTCMonth() + (passo === "mese" ? 1 : passo === "trimestre" ? 3 : 12));
+    return x;
+  };
+  const iso = d => d.toISOString().slice(0, 10);
+  const punti = new Map();
+  for (let d = inizio(da); d <= a; d = dopo(d)) {
+    const fine = new Date(+dopo(d) - 86400000);
+    const p = { da: iso(d < da ? da : d), a: iso(fine > a ? a : fine), conti: 0, coperti: null, inc: 0 };
+    punti.set(iso(d), p);
+  }
+  for (const c of conti.values()) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(c.g)) continue;
+    const giorno = inizio(c.g + "T00:00:00Z");
+    const p = Number.isFinite(+giorno) && punti.get(iso(giorno));
+    if (!p) continue;
+    p.conti++; p.inc += c.tot;
+    if (c.parti === 1 && c.cop > 0) p.coperti = (p.coperti || 0) + c.cop;
+  }
+  return { passo, punti: [...punti.values()].map(p => ({ ...p, inc: p.conti ? r2(p.inc) : null, medio: p.conti ? r2(p.inc / p.conti) : null })) };
+}
+function calcolaDashboard(scont) {
+  const conti = raggruppaConti(scont);
+  return { ...riepilogoCassa(conti.values()), andamento: andamentoCassa(conti) };
+}
+function calcolaCamerieri(scont) {
+  const assegnati = new Map();
+  for (const s of scont) {
+    const k = chiaveConto(s), cam = s.cam == null || String(s.cam).trim() === "" ? null : String(s.cam);
+    if (!assegnati.has(k)) assegnati.set(k, cam);
+    else if (assegnati.get(k) !== cam) assegnati.set(k, null);
+  }
+  const gruppi = new Map();
+  for (const [k, c] of raggruppaConti(scont)) {
+    const id = assegnati.get(k);
+    if (!gruppi.has(id)) gruppi.set(id, { id, inc: 0, conti: 0, documenti: 0, cop: 0, incCop: 0, min: 0, nMin: 0, giorni: new Set() });
+    const g = gruppi.get(id);
+    g.inc += c.tot; g.conti++; g.documenti += c.n;
+    if (c.g) g.giorni.add(c.g);
+    if (c.parti === 1 && c.cop > 0) { g.cop += c.cop; g.incCop += c.tot; }
+    if (c.parti === 1 && c.min != null) { g.min += c.min; g.nMin++; }
+  }
+  return [...gruppi.values()].map(g => ({ id: g.id, conti: g.conti, documenti: g.documenti, giornate: g.giorni.size,
+    inc: r2(g.inc), coperti: g.cop || null, medio: r2(g.inc / g.conti), perCop: g.cop ? r2(g.incCop / g.cop) : null,
+    durata: g.nMin >= 3 ? Math.round(g.min / g.nMin) : null, campioniDurata: g.nMin }));
+}
+function calcolaStats(scont, righe, opz) {
+  const senza = !!(opz && opz.senzaAcqua), conti = raggruppaConti(scont, true);
   const di = new Map();
   for (const c of conti.values()) for (const id of c.ids) di.set(String(id), c);
   const piatti = new Map(), varianti = new Map(), esclusi = new Map();
@@ -166,7 +270,7 @@ function calcolaStats(scont, righe, opz) {
   /* un conto fatto solo di acqua (e coperti) senza l'acqua non c'e' piu': esce dal conteggio, non resta un conto da 0 euro */
   if (senza) for (const [k, c] of conti) if (c.acqua && !c.piatti.size) conti.delete(k);
   for (const c of conti.values()) { c.tot = Math.round(c.tot * 100) / 100; for (const n of c.piatti.keys()) piatti.get(n).conti++; }
-  const N = conti.size, lista = [...conti.values()], nScontrini = lista.reduce((t, c) => t + c.ids.length, 0);
+  const N = conti.size, lista = [...conti.values()], { fasce, giorni, kpi, ...dash } = riepilogoCassa(lista);
   const top = (arr, k) => arr.slice().sort((a, b) => b.q - a.q).slice(0, k);
   const classifica = top([...piatti.values()], 80).map(x => ({ n: x.n, q: r2(x.q), inc: r2(x.inc), medio: x.q ? r2(x.inc / x.q) : 0, conti: x.conti, pct: N ? Math.round(x.conti / N * 1000) / 10 : 0 }));
 
@@ -177,23 +281,24 @@ function calcolaStats(scont, righe, opz) {
       const k = f(c);
       if (k == null) continue;
       let g = m.get(k);
-      if (!g) m.set(k, g = { k, conti: 0, inc: 0, cop: 0, min: [], per: new Map() });
+      if (!g) m.set(k, g = { k, conti: 0, inc: 0, cop: 0, incCop: 0, per: new Map() });
       g.conti++; g.inc += c.tot;
-      if (c.parti === 1 && c.cop) g.cop += c.cop;
-      if (c.parti === 1 && c.min != null) g.min.push(c.min);
-      for (const n of c.piatti.keys()) g.per.set(n, (g.per.get(n) || 0) + 1);
+      if (c.parti === 1 && c.cop > 0) { g.cop += c.cop; g.incCop += c.tot; }
+      for (const [n, p] of c.piatti) {
+        const x = g.per.get(n) || { conti: 0, inc: 0 };
+        x.conti++; x.inc += p.p; g.per.set(n, x);
+      }
     }
-    return [...m.values()].map(g => ({ k: g.k, conti: g.conti, medio: r2(g.inc / g.conti), perCop: g.cop ? r2(g.inc / g.cop) : null, durata: g.min.length >= 3 ? Math.round(media(g.min)) : null,
-      top: [...g.per.entries()].map(([n, c]) => ({ n, pct: Math.round(c / g.conti * 1000) / 10, base: Math.round((piatti.get(n).conti / N) * 1000) / 10, conti: c }))
+    return [...m.values()].map(g => ({ k: g.k, conti: g.conti, medio: r2(g.inc / g.conti), perCop: g.cop ? r2(g.incCop / g.cop) : null,
+      top: [...g.per.entries()].map(([n, x]) => ({ n, pct: Math.round(x.conti / g.conti * 1000) / 10, base: Math.round((piatti.get(n).conti / N) * 1000) / 10, conti: x.conti, inc: r2(x.inc) }))
         .filter(x => x.conti >= 2).sort((a, b) => b.conti - a.conti).slice(0, 8) })).sort((a, b) => (a.k < b.k ? -1 : 1));
   };
   const copTav = c => (c.parti > 1 || !c.cop ? null : c.cop >= 7 ? 7 : c.cop);
-  const divisi = lista.filter(c => c.parti > 1).length;
-  const gruppi = { tav: gruppo(copTav), fascia: gruppo(c => c.fascia), servizio: gruppo(c => c.servizio), sala: gruppo(c => c.sala), op: gruppo(c => c.op), cam: gruppo(c => c.cam) };
+  const gruppi = { tav: gruppo(copTav), fascia: gruppo(c => c.fascia), servizio: gruppo(c => c.servizio), sala: gruppo(c => c.sala) };
 
   /* giorno della settimana: per ogni portata la QUOTA sulle portate vendute quel giorno contro la quota su tutto il periodo (indice 1 = nella media) */
-  const gg = Array.from({ length: 7 }, () => ({ giornate: new Set(), conti: 0, inc: 0, piatti: 0 }));
-  for (const c of lista) { const w = gg[wd(c.g)]; w.giornate.add(c.g); w.conti++; w.inc += c.tot; for (const x of c.piatti.values()) w.piatti += x.q; }
+  const gg = Array.from({ length: 7 }, () => ({ piatti: 0 }));
+  for (const c of lista) { const w = gg[wd(c.g)]; if (w) for (const x of c.piatti.values()) w.piatti += x.q; }
   const totPiatti = gg.reduce((t, w) => t + w.piatti, 0);
   const perWd = new Map();
   for (const c of lista) { const w = wd(c.g); for (const [n, x] of c.piatti) { let a = perWd.get(n); if (!a) perWd.set(n, a = Array(7).fill(0)); a[w] += x.q; } }
@@ -203,7 +308,6 @@ function calcolaStats(scont, righe, opz) {
     let best = -1; idx.forEach((v, i) => { if (v != null && (best < 0 || v > idx[best])) best = i; });
     return { n: t.n, tot: r2(tot), q: a.map(r2), idx: idx.map(v => (v == null ? null : Math.round(v * 100) / 100)), picco: best };
   });
-  const giorni = gg.map((w, i) => ({ wd: i, giornate: w.giornate.size, conti: w.conti, inc: r2(w.inc), contiGg: w.giornate.size ? r2(w.conti / w.giornate.size) : 0, incGg: w.giornate.size ? r2(w.inc / w.giornate.size) : 0 }));
 
   /* portate che stanno insieme nello stesso conto: quante volte e quanto piu' spesso del caso (lift = P(A e B) / (P(A) P(B))) */
   const fs = new Set(top([...piatti.values()].map(x => ({ n: x.n, q: x.conti })), 40).map(x => x.n)), coppie = new Map();
@@ -216,25 +320,12 @@ function calcolaStats(scont, righe, opz) {
     return { a, b, n, ca: piatti.get(a).conti, cb: piatti.get(b).conti, lift: Math.round(n * N / (piatti.get(a).conti * piatti.get(b).conti) * 100) / 100 };
   }).sort((x, y) => y.n - x.n).slice(0, 400);
 
-  /* a che ora si chiudono i conti, e quanto si spende a persona (solo conti non divisi, con i coperti) */
-  const oreV = Array.from({ length: 24 }, (_, h) => ({ h, conti: 0, inc: 0 }));
-  for (const c of lista) { const h = +String(c.d).slice(11, 13); if (h >= 0 && h < 24) { oreV[h].conti++; oreV[h].inc += c.tot; } }
-  const ore = oreV.filter(o => o.conti).map(o => ({ h: o.h, conti: o.conti, inc: r2(o.inc), medio: r2(o.inc / o.conti) }));
-  const EDGES = [0, 10, 15, 20, 25, 30, 40, 60], spN = Array(EDGES.length).fill(0);
-  const pers = lista.filter(c => c.parti === 1 && c.cop > 0);
-  for (const c of pers) { const v = c.tot / c.cop; let i = EDGES.length - 1; while (i > 0 && v < EDGES[i]) i--; spN[i]++; }
-
   const nPortate = lista.reduce((t, c) => t + [...c.piatti.values()].reduce((u, x) => u + x.q, 0), 0);
-  const inc = lista.reduce((t, c) => t + c.tot, 0), giornate = new Set(lista.map(c => c.g)).size;
-  const coperti = pers.reduce((t, c) => t + c.cop, 0);
-  const kpi = { coperti: pers.length ? coperti : null, medio: N ? r2(inc / N) : 0, perCop: pers.length ? r2(pers.reduce((t, c) => t + c.tot, 0) / coperti) : null,
-    copMedi: pers.length ? r2(coperti / pers.length) : null, portateConto: N ? r2(nPortate / N) : 0,
-    durata: (() => { const m = lista.filter(c => c.parti === 1 && c.min != null).map(c => c.min); return m.length >= 3 ? Math.round(media(m)) : null; })(),
-    giornate, incGg: giornate ? r2(inc / giornate) : 0, contiGg: giornate ? r2(N / giornate) : 0, senzaCoperti: pers.length };
-
-  return { conti: N, scontrini: nScontrini, scontriniTotali: scont.length, divisi, incasso: r2(inc), senzaAcqua: senza, valoreAcqua: r2(valoreAcqua), esclusi: [...esclusi.entries()].map(([n, q]) => ({ n, q: r2(q) })).sort((a, b) => b.q - a.q),
-    kpi, classifica, varianti: top([...varianti.values()], 12).map(x => ({ n: x.n, q: r2(x.q) })), gruppi, settimana: { giorni, piatti: settimanaPiatti }, insieme,
-    ore, spesa: { edges: EDGES, n: spN } };
+  const validiMinuti = lista.filter(c => c.parti === 1 && c.min != null).map(c => c.min);
+  kpi.portateConto = N ? r2(nPortate / N) : 0;
+  kpi.durata = validiMinuti.length >= 3 ? Math.round(media(validiMinuti)) : null;
+  return { ...dash, scontriniTotali: scont.length, senzaAcqua: senza, valoreAcqua: r2(valoreAcqua), esclusi: [...esclusi.entries()].map(([n, q]) => ({ n, q: r2(q) })).sort((a, b) => b.q - a.q),
+    kpi, classifica, varianti: top([...varianti.values()], 12).map(x => ({ n: x.n, q: r2(x.q) })), gruppi, settimana: { giorni, piatti: settimanaPiatti }, insieme };
 }
 
 module.exports = async function vendite(req, res) {
@@ -292,7 +383,8 @@ module.exports = async function vendite(req, res) {
       delete s.parte; delete s.parti;               // il conto diviso lo conosce l'elenco, che vede le altre parti
       fuori = { ok: true, schema_ok: true, scontrino: s };
     } else {
-      const nomi = await tuttiNomi(pz, tenant);
+      const camerieri = sp.has("camerieri");
+      const nomi = camerieri ? { operatore: await nomiDi(pz, tenant, NOMI.operatore) } : await tuttiNomi(pz, tenant);
       /* la giornata di cassa X sta nel lotto X o nel lotto X+1: si leggono i lotti da `da` a `a`+1 e si tengono le giornate dell'intervallo */
       const l1 = da === "0001-01-01" ? "0001-01-01" : da, l2 = a === "9999-12-31" ? a : piuGiorni(a, 1);
       const r = await pz.query(
@@ -302,12 +394,13 @@ module.exports = async function vendite(req, res) {
       const troncato = r.rows.length > MAX_LISTA;
       const righe = r.rows.slice(0, MAX_LISTA);
       const lista = righe.map(x => testata(x.dati, x.lotto));
+      segnaParti(lista);
       const ids = lista.map(s => String(s.id));
       const lotti = [...new Set(lista.map(s => s.lotto))];
       const agg = new Map(), tav = new Map();
       const nomeArt = new Map();
-      if (ids.length) for (const x of (await pz.query("SELECT chiave, dati->>'description' AS d FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica'", [tenant])).rows) if (x.d != null) nomeArt.set(String(x.chiave), x.d);
-      if (ids.length) {
+      if (!camerieri && ids.length) for (const x of (await pz.query("SELECT chiave, dati->>'description' AS d FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica'", [tenant])).rows) if (x.d != null) nomeArt.set(String(x.chiave), x.d);
+      if (!camerieri && ids.length) {
         /* SENZA JOIN con le anagrafiche (D-271): con la somma degli sconti Postgres sceglieva un piano da 12 s su 15.000 scontrini (misurato 19/11);
            senza join la stessa query fa meno di 1 s. I nomi degli articoli sono 753: si abbinano qui. */
         for (const x of (await pz.query(
@@ -320,6 +413,8 @@ module.exports = async function vendite(req, res) {
           x.pz = [...new Set((x.aids || []).map(a => nomeArt.get(String(a))).filter(Boolean))].sort().join("|");
           agg.set(x.tid, x);
         }
+      }
+      if (ids.length) {
         for (const x of (await pz.query(
           `SELECT DISTINCT ON (dati->>'transaction_id') dati->>'transaction_id' AS tid, dati FROM zmenu_dato
             WHERE tenant_id = $1 AND tabella = 'trans_tables' AND lotto = ANY($2::text[]) AND dati->>'transaction_id' = ANY($3::text[])
@@ -332,8 +427,9 @@ module.exports = async function vendite(req, res) {
         s.tav = tv ? { sala: tv.sala, tavolo: tv.tavolo } : null;
         if (tv && tv.aperto) { const m = minutiTra(tv.aperto, s.d); if (m != null) s.min = m; }
       }
-      segnaParti(lista);
-      if (sp.get("stats") !== null) {
+      if (camerieri) {
+        fuori = { ok: true, schema_ok: true, da, a, troncato, nomi, camerieri: calcolaCamerieri(lista) };
+      } else if (sp.get("stats") !== null) {
         /* le statistiche: stesso periodo dell'elenco, con le righe di tutti gli scontrini (le varianti si riconoscono da owner_hash_code) */
         const rr = ids.length ? (await pz.query(
           `SELECT ta.dati->>'transaction_id' AS tid, ta.dati->>'article_id' AS aid, ta.dati->>'qty_weight' AS q, ta.dati->>'price' AS p,
@@ -343,10 +439,11 @@ module.exports = async function vendite(req, res) {
         const righeS = rr.map(x => ({ tid: x.tid, n: nomeArt.get(String(x.aid)) ? String(nomeArt.get(String(x.aid))).trim() : "Articolo n. " + x.aid, q: num(x.q), p: num(x.p), s: num(x.s), v: !!x.v }));
         res.statusCode = 200;
         return res.end(JSON.stringify({ ok: true, schema_ok: true, locale, da, a, troncato, nomi, stats: calcolaStats(lista, righeS, { senzaAcqua: sp.get("senza") === "acqua" }) }));
+      } else {
+        const lim = await pz.query(
+          `SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
+        fuori = { ok: true, schema_ok: true, locale, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista, dashboard: calcolaDashboard(lista) };
       }
-      const lim = await pz.query(
-        `SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
-      fuori = { ok: true, schema_ok: true, locale, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista };
     }
   } catch (e) {
     if (manca(e)) { res.statusCode = 200; return res.end(JSON.stringify({ ok: true, schema_ok: false, scontrini: [], nomi: {} })); }
@@ -367,3 +464,5 @@ module.exports.tipoDoc = tipoDoc;
 module.exports.costruisciGiorno = costruisciGiorno;
 module.exports.giornata = giornata;
 module.exports.calcolaStats = calcolaStats;
+module.exports.calcolaDashboard = calcolaDashboard;
+module.exports.calcolaCamerieri = calcolaCamerieri;

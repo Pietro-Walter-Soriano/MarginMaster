@@ -331,7 +331,8 @@ const S = {
     return { k: "fc", dir: -1 };
   })(),
 };
-const vuota = () => ({ id: null, versione: null, nome: "", sezione: "", prezzo: "", iva: 10, resa: "", resa_um: "", quantita_calcolo: "", persone_per_porzione: "1", righe: [] });
+const vuota = () => ({ id: null, versione: null, nome: "", sezione: "", prezzo: "", iva: 10, resa: "1", resa_um: "PORZ", quantita_calcolo: "", persone_per_porzione: "1", righe: [] });
+const nomeModificabile = ed => !ed.id || S.nomeSbloccato;
 /* Dal server alla copia di lavoro: i numeri diventano testo nel formato dei campi. */
 function inEditor(d) {
   const resa = d.resa == null ? 1 : d.resa;
@@ -401,6 +402,7 @@ function leggiBozza() {
     const b = JSON.parse(localStorage.getItem(K_BOZZA) || "null");
     if (b && b.ed && typeof b.ed.nome === "string" && Array.isArray(b.ed.righe)) {
       const ed = b.ed;
+      if (!ed.id && !ed.resa_um) { ed.resa_um = "PORZ"; ed.resa = "1"; }
       if (ed.quantita_calcolo == null && ed.resa_um && ed.resa_um !== "PORZ") ed.quantita_calcolo = ed.resa_um === "G" ? "1000" : "1";
       return ed;
     }
@@ -1031,7 +1033,7 @@ function contiene(d, id, visti) {
 }
 
 /* ------------------------------------------------------------------ salvataggio */
-/* La bozza vive nel browser. Solo il pulsante del blocco conferma i suoi campi al server. */
+/* La bozza vive nel browser. Salva conferma tutta la distinta in una richiesta. */
 function cambiato(annullato) {
   if (!S.ed) return;
   const sporca = bozzaSporca();
@@ -1040,27 +1042,29 @@ function cambiato(annullato) {
   dipingiConfronto();
   dipingiStato();
 }
-function salva(blocco) {
+function puoSalvare() {
   const ed = S.ed;
-  if (!ed || !Object.hasOwn(CAMPI_BLOCCO, blocco) || S.stato.fase === "salvo" || !bloccoSporco(blocco)) return S.coda;
-  if (S.srv.caricando || (ed.id && !S.base)) return S.coda;
-  if (!ed.id && blocco !== "testata") return S.coda;
-  const invio = copia({ ...baseEditor(), ...campiBlocco(ed, blocco), id: ed.id, versione: ed.versione });
+  return !!ed && S.stato.fase !== "salvo" && S.srv.pronto && !S.srv.caricando && (!ed.id || !!S.base) && bozzaSporca();
+}
+function salva() {
+  const ed = S.ed;
+  if (!puoSalvare()) return S.coda;
+  const invio = copia(ed);
   if (!invio.nome.trim()) { S.stato = { fase: "nome" }; dipingiStato(); return S.coda; }
   const errore = erroreResa(invio);
   if (errore) { S.stato = { fase: "resa", msg: errore }; dipingiStato(); return S.coda; }
-  if (!S.srv.pronto) { S.stato = { fase: "schema" }; dipingiStato(); return S.coda; }
   const corpo = perServer(invio);
-  if (S.baseServer) for (const k of Object.keys(CAMPI_BLOCCO)) {
-    if (k !== blocco) for (const campo of CAMPI_BLOCCO[k]) corpo[campo] = S.baseServer[campo];
+  const ingredientiModificati = bloccoSporco("ingredienti", invio);
+  // Conserva i valori originali dei blocchi non toccati (es. unità storiche e scarti).
+  if (S.baseServer && S.baseServer.versione === invio.versione) for (const [k, campi] of Object.entries(CAMPI_BLOCCO)) {
+    if (!bloccoSporco(k, invio)) for (const campo of campi) corpo[campo] = S.baseServer[campo];
   }
-  // Non pubblicare gli scarti di bozze di altri blocchi, né quelli non toccati qui.
-  if (blocco === "ingredienti" && window.SCARTO_OK !== false) {
+  if (ingredientiModificati && window.SCARTO_OK !== false) {
     const precedenti = new Map(baseEditor().righe.filter(r => r.t === "acq").map(r => [chiaveProd(r.forn, r.desc), numIt(r.scarto) || 0]));
     corpo.scarti = corpo.righe.filter(r => r.t === "acq" && (r.scarto || 0) !== (precedenti.get(chiaveProd(r.forn, r.desc)) ?? M.scartoProdotto(r.desc, r.forn) ?? 0))
       .map(r => [r.desc, r.forn, r.scarto || 0]);
   }
-  S.stato = { fase: "salvo", blocco };
+  S.stato = { fase: "salvo" };
   dipingiStato();
   S.coda = S.coda.then(() => {
     return api("POST", "", corpo).then(j => {
@@ -1068,17 +1072,17 @@ function salva(blocco) {
       for (const r of j.scarti_scritti || []) M.scartoScritto(r);
       aggiornaLista(d);
       if (S.ed !== ed) return;
-      // Mantieni le unità mostrate (g/kg) e gli altri blocchi ancora in bozza.
+      // Allinea la base allo snapshot inviato, senza perdere modifiche fatte durante l'attesa.
       ed.id = d.id; ed.versione = d.versione; ed.creato = d.creato || ed.creato || null; ed.modificato = d.modificato; ed.modificato_da = d.modificato_da;
       S.baseServer = copia(d);
-      S.base = { ...invio, id: ed.id, versione: ed.versione, creato: ed.creato };
-      if (blocco === "testata" && ed.nome === invio.nome) {
-        ed.nome = S.base.nome = d.nome;
-        S.nomeSbloccato = false;
+      S.base = { ...invio, id: ed.id, versione: ed.versione, creato: ed.creato, nome: d.nome };
+      S.nomeSbloccato = ed.nome !== invio.nome;
+      if (!S.nomeSbloccato) {
+        ed.nome = d.nome;
         const nome = el("fc-nome");
-        if (nome) { nome.value = ed.nome; nome.readOnly = true; nome.tabIndex = -1; }
+        if (nome) nome.value = ed.nome;
       }
-      S.stato = { fase: bozzaSporca() ? "sporca" : "ok", salvato: blocco };
+      S.stato = { fase: bozzaSporca() ? "sporca" : "ok" };
       if (bozzaSporca()) salvaBozza(); else togliBozza();
     }).catch(e => {
       if (S.ed === ed) { S.stato = { fase: "ko", msg: e.message, conflitto: e.status === 409 && /salvata/.test(e.message) }; salvaBozza(); }
@@ -1099,13 +1103,13 @@ function annullaBlocco(blocco) {
   if (blocco === "testata") {
     S.nomeSbloccato = false;
     const nome = el("fc-nome");
-    nome.value = ed.nome; nome.readOnly = true; nome.tabIndex = -1;
+    nome.value = ed.nome;
     el("fc-sez").value = ed.sezione;
     el("fc-resa-um").value = ed.resa_um;
     el("fc-resa").value = ed.resa;
     el("fc-persone").value = ed.persone_per_porzione;
     el("fc-resa-fisica").value = ed.resa_um && ed.resa_um !== "PORZ" ? ed.quantita_calcolo : "";
-    focus = el("fc-nome-matita");
+    focus = ed.id ? el("fc-nome-matita") : nome;
   } else if (blocco === "prezzi") {
     el("fc-prezzo").value = ed.prezzo;
     el("fc-iva").value = ed.iva;
@@ -1731,22 +1735,20 @@ function eliminaGruppo(nome) {
 
 /* ------------------------------------------------------------------ editor */
 const NOMI_BLOCCO = { testata: "dati della distinta", prezzi: "prezzo e IVA", ingredienti: "ingredienti" };
-const azioniBlocco = blocco => "<div class='fc-azioni-blocco'>"
-  + "<button type='button' class='btn fc-annulla' data-fc='annulla-blocco' data-blocco='" + blocco
-  + "' aria-label='Annulla modifiche: " + NOMI_BLOCCO[blocco] + "' disabled>Annulla</button>"
-  + "<button type='button' class='btn fc-salva' data-fc='salva-blocco' data-blocco='" + blocco
-  + "' aria-label='Salva " + NOMI_BLOCCO[blocco] + "' disabled>Salva</button></div>";
+const annullaHtml = blocco => "<button type='button' class='btn fc-annulla' data-fc='annulla-blocco' data-blocco='" + blocco
+  + "' aria-label='Annulla modifiche: " + NOMI_BLOCCO[blocco] + "' disabled>Annulla</button>";
 function htmlEditor() {
   const ed = S.ed;
   const sezioni = [...new Set(lista().map(d => gruppoCanonico(d.sezione)).filter(Boolean))].sort((a, b) => nomeGruppo(a).localeCompare(nomeGruppo(b), "it"));
   const porzioni = ed.resa_um === "PORZ", fisica = !!ed.resa_um && !porzioni;
   return "<div class='fc-nav'><button type='button' class='btn fc-mini' data-fc='indietro'>← Tutte le distinte</button>"
-    + "<span id='fc-stato' class='fc-stato' role='status'></span></div>"
+    + "<span id='fc-stato' class='fc-stato' role='status'></span>"
+    + "<button type='button' class='btn fc-salva' id='fc-salva-distinta' data-fc='salva-distinta' aria-label='Salva tutta la distinta' disabled>Salva</button></div>"
     + (ed.archiviata ? "<div class='note fc-arch-n'>In archivio: non conta nell'elenco, nei riquadri né nel confronto col benchmark. <button type='button' class='btn fc-mini fc-pri' data-fc='riattiva'>Riattiva</button></div>" : "")
     + "<div class='card fc-testa'>"
     + "<div class='fc-campo fc-testa-nome'><label class='fc-campo-lab' for='fc-nome'>Nome</label>"
-    + "<div class='fc-nome-r'><input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'" + (S.nomeSbloccato ? "" : " readonly tabindex='-1'") + ">"
-    + "<button type='button' id='fc-nome-matita' class='fc-ico fc-nome-modifica' data-fc='modifica-nome' aria-controls='fc-nome' aria-label='Modifica nome della distinta' title='Modifica nome della distinta'>" + MATITA + "</button></div></div>"
+    + "<div class='fc-nome-r'><input type='text' id='fc-nome' class='fc-nome' maxlength='120' autocomplete='off' placeholder='Nome del piatto (es. Pizza margherita)' value='" + esc(ed.nome) + "'" + (nomeModificabile(ed) ? "" : " readonly tabindex='-1'") + ">"
+    + "<button type='button' id='fc-nome-matita' class='fc-ico fc-nome-modifica' data-fc='modifica-nome' aria-controls='fc-nome' aria-label='Modifica nome della distinta' title='Modifica nome della distinta'" + (ed.id ? "" : " hidden") + ">" + MATITA + "</button></div></div>"
     + "<div class='fc-testa-r'>"
     + "<label class='fc-campo'><span>Gruppo</span><input type='text' id='fc-sez' list='fc-sezioni' maxlength='120' autocomplete='off' placeholder='es. Pizze' value='" + esc(ed.sezione) + "'></label>"
     + "<datalist id='fc-sezioni'>" + sezioni.map(s => "<option value='" + esc(s) + "'>").join("") + "</datalist>"
@@ -1758,7 +1760,7 @@ function htmlEditor() {
     + "<label class='fc-campo' id='fc-campo-persone'" + (porzioni ? "" : " hidden") + "><span>Quantità</span>"
     + "<input type='number' id='fc-persone' min='1' max='5000' step='1' inputmode='numeric' required aria-describedby='fc-persone-aiuto' value='" + esc(ed.persone_per_porzione ?? "1") + "'>"
     + "<span class='fc-sub' id='fc-persone-aiuto'>Che condividono una porzione</span></label>"
-    + "</div><div class='fc-salva-testata'>" + azioniBlocco("testata") + "</div>"
+    + "</div><div class='fc-annulla-testata'>" + annullaHtml("testata") + "</div>"
     + "<details class='fc-resa-tecnica'" + (ed.resa_um ? "" : " hidden") + "><summary>Resa tecnica della preparazione</summary>"
     + "<div class='fc-resa-form'><label class='fc-campo'><span id='fc-resa-lab'>Quantità prodotta</span><input type='text' id='fc-resa' inputmode='decimal' value='" + esc(ed.resa) + "'></label></div>"
     + "<span class='fc-sub'>Serve anche quando usi questa preparazione come ingrediente in un’altra distinta.</span></details></div>"
@@ -1774,11 +1776,11 @@ function htmlEditor() {
     + "<div class='fc-k-salvato' id='fc-k-fc-base'></div><div class='fc-info' id='fc-k-info'" + (S.infoFc ? "" : " hidden") + "><div class='s' id='fc-k-fc-s'></div><div class='s fc-media' id='fc-k-media'></div></div></div>"
     + "<div class='card fc-k'><div class='lab' id='fc-k-prezzo-lab' tabindex='-1'>Prezzo vendita</div><div class='v fc-k-in'><input type='text' id='fc-prezzo' inputmode='decimal' aria-labelledby='fc-k-prezzo-lab' placeholder='0,00' value='" + esc(ed.prezzo) + "'> €</div>"
     + "<div class='s'>IVA <select id='fc-iva' aria-label='IVA inclusa nel prezzo'>" + IVE.map(v => "<option value='" + v + "'" + (Number(ed.iva) === v ? " selected" : "") + ">" + v + "%</option>").join("") + "</select> inclusa</div>"
-    + "<div class='fc-k-salvato' id='fc-k-prezzo-base'></div><div class='fc-k-salva'>" + azioniBlocco("prezzi") + "</div></div>"
+    + "<div class='fc-k-salvato' id='fc-k-prezzo-base'></div><div class='fc-k-annulla'>" + annullaHtml("prezzi") + "</div></div>"
     + "<div class='card fc-k'><div class='lab' id='fc-k-netto-lab'>Prezzo netto</div><div class='v' id='fc-k-netto'>—</div><div class='s'>senza IVA</div><div class='fc-k-salvato' id='fc-k-netto-base'></div></div>"
     + "</div>"
 
-    + "<div class='card fc-blocco'><div class='fc-blocco-testa'><h3 id='fc-ingredienti-titolo' tabindex='-1'>Ingredienti</h3>" + azioniBlocco("ingredienti") + "</div>"
+    + "<div class='card fc-blocco'><div class='fc-blocco-testa'><h3 id='fc-ingredienti-titolo' tabindex='-1'>Ingredienti</h3>" + annullaHtml("ingredienti") + "</div>"
     + "<div class='fc-righe' id='fc-righe'></div>"
     + "<div class='fc-agg'><div class='fc-cerca'>"
     + "<input type='text' id='fc-cerca' role='combobox' aria-autocomplete='list' aria-expanded='false' aria-controls='fc-sug'"
@@ -2046,21 +2048,21 @@ function dipingiStato() {
   const sporca = bozzaSporca();
   const msg = f === "salvo" ? "Salvataggio…"
     : S.stato.annullato ? "Modifiche annullate: " + NOMI_BLOCCO[S.stato.annullato] + (sporca ? " · altre modifiche in anteprima" : "")
-    : f === "sporca" ? (S.stato.salvato ? "Blocco salvato · altre modifiche in anteprima" : "Anteprima · modifiche non salvate")
-    : f === "nome" ? "Usa la matitina e scrivi il nome della distinta"
+    : f === "sporca" ? "Anteprima · modifiche non salvate"
+    : f === "nome" ? (nomeModificabile(ed) ? "Scrivi il nome della distinta" : "Usa la matitina e scrivi il nome della distinta")
     : f === "resa" ? esc(S.stato.msg) + " per salvare la distinta"
     : f === "schema" ? "Non si salva ancora: il database va aggiornato. La distinta resta in questo browser."
     : f === "ko" ? "Salvataggio non riuscito: " + esc(S.stato.msg || "")
       + (S.stato.conflitto ? " <button type='button' class='btn fc-mini' data-fc='rileggi'>Prendi la versione salvata</button>" : "")
     : ed.id ? "✓ Salvata"
-    : "Nuova distinta · salva prima i dati della distinta";
+    : "Nuova distinta";
   if (box._messaggio !== msg) { box.innerHTML = msg; box._messaggio = msg; }
-  for (const b of el("fc-root").querySelectorAll("[data-fc='salva-blocco']")) {
-    const k = b.dataset.blocco;
-    b.disabled = f === "salvo" || S.srv.caricando || !S.srv.pronto || (ed.id ? !S.base : k !== "testata") || !bloccoSporco(k);
-    b.textContent = f === "salvo" && S.stato.blocco === k ? "Salvo…" : "Salva";
-    b.title = !ed.id && k !== "testata" ? "Salva prima i dati della distinta" : "Salva " + NOMI_BLOCCO[k];
-  }
+  const nome = el("fc-nome"), matita = el("fc-nome-matita");
+  if (nome) { nome.readOnly = !nomeModificabile(ed); nome.tabIndex = nome.readOnly ? -1 : 0; }
+  if (matita) matita.hidden = !ed.id;
+  const salvaTutto = el("fc-salva-distinta");
+  salvaTutto.disabled = !puoSalvare();
+  salvaTutto.textContent = f === "salvo" ? "Salvo…" : "Salva";
   for (const b of el("fc-root").querySelectorAll("[data-fc='annulla-blocco']")) b.disabled = !puoAnnullare(b.dataset.blocco);
   window[sporca || f === "salvo" ? "addEventListener" : "removeEventListener"]("beforeunload", avvisaChiusura);
 }
@@ -2237,7 +2239,7 @@ function nuova(nome) {
   S.stato = { fase: "nome" }; S.vista = "distinta"; S.msg = null; S.imp = null; S.graficoApri = false;
   S.cerca = { q: "", aperto: false, ev: 0, per: null };
   dipingi();
-  const n = nome ? el("fc-cerca") : el("fc-nome-matita");
+  const n = nome ? el("fc-cerca") : el("fc-nome");
   if (n) n.focus();
 }
 function consentiUscita(conserva) {
@@ -2272,7 +2274,8 @@ function duplica() {
   S.ed = c; S.base = S.baseServer = null; S.nomeSbloccato = false; S.msg = null;
   dipingi();
   cambiato();
-  el("fc-nome-matita")?.focus();
+  const nome = el("fc-nome");
+  nome?.focus(); nome?.select();
 }
 function elimina() {
   const ed = S.ed;
@@ -2322,11 +2325,11 @@ function aggancia(root) {
     else if (az === "nuova") { const cr = el("fc-crea"); if (cr) cr.open = false; nuova(); }
     else if (az === "importa") { S.imp = { testo: "", gruppo: "", blocchi: null, errore: null, file: null, corso: false }; S.msg = null; dipingi(); const t = el("fc-imp-t"); if (t) t.focus(); }
     else if (az === "indietro") esci();
-    else if (az === "modifica-nome" && ed) {
+    else if (az === "modifica-nome" && ed?.id) {
       const n = el("fc-nome");
       if (n) { S.nomeSbloccato = true; n.readOnly = false; n.tabIndex = 0; n.focus(); n.select(); dipingiStato(); }
     }
-    else if (az === "salva-blocco") salva(b.dataset.blocco);
+    else if (az === "salva-distinta") salva();
     else if (az === "annulla-blocco") annullaBlocco(b.dataset.blocco);
     else if (az === "ricarica") carica(true);
     else if (az === "rileggi") rileggi();
@@ -2446,15 +2449,15 @@ function aggancia(root) {
       else if (e.key === "Escape") { S.cerca.aperto = false; dipingiSug(); }
       return;
     }
-    if (e.target.id === "fc-nome" && S.nomeSbloccato) {
+    if (e.target.id === "fc-nome" && S.ed && nomeModificabile(S.ed)) {
       if (e.key === "Escape") {
         e.preventDefault();
         e.target.value = S.ed.nome = baseEditor().nome;
         S.nomeSbloccato = false;
-        e.target.readOnly = true; e.target.tabIndex = -1;
-        cambiato(); el("fc-nome-matita")?.focus();
+        cambiato();
+        if (S.ed.id) el("fc-nome-matita")?.focus();
       } else if (e.key === "Enter") {
-        e.preventDefault(); el("fc-root").querySelector("[data-blocco='testata']:enabled")?.focus();
+        e.preventDefault(); const b = el("fc-salva-distinta"); if (b && !b.disabled) b.focus();
       }
       return;
     }
@@ -2510,7 +2513,7 @@ function aggancia(root) {
     }
     if (t.id === "fc-imp-t") { S.imp.testo = t.value; clearTimeout(T_SUGG); T_SUGG = setTimeout(leggiTesto, 250); return; }
     if (!ed) return;
-    if (t.id === "fc-nome") { if (S.nomeSbloccato) { ed.nome = t.value; cambiato(); } return; }
+    if (t.id === "fc-nome") { if (nomeModificabile(ed)) { ed.nome = t.value; cambiato(); } return; }
     if (t.id === "fc-sez") { ed.sezione = t.value; dipingiCalcoli(); cambiato(); return; }
     if (t.id === "fc-prezzo") { ed.prezzo = t.value; dipingiCalcoli(); cambiato(); return; }
     if (t.id === "fc-persone") {
@@ -2552,7 +2555,7 @@ function aggancia(root) {
     if (t.dataset && t.dataset.imp != null && S.imp && S.imp.blocchi) { S.imp.blocchi[Number(t.dataset.imp)].scegli = t.checked; dipingiImporta(); return; }
     if (!ed) return;
     /* il valore si rilegge anche qui: il riempimento automatico del browser non sempre manda «input» */
-    if (t.id === "fc-nome") { if (S.nomeSbloccato) { ed.nome = t.value; cambiato(); } return; }
+    if (t.id === "fc-nome") { if (nomeModificabile(ed)) { ed.nome = t.value; cambiato(); } return; }
     if (t.id === "fc-sez") { ed.sezione = t.value; dipingiCalcoli(); cambiato(); return; }
     if (t.id === "fc-prezzo") { ed.prezzo = t.value; dipingiCalcoli(); cambiato(); return; }
     if (t.id === "fc-iva") { ed.iva = Number(t.value); dipingiCalcoli(); cambiato(); return; }

@@ -4430,3 +4430,23 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 ## D-300 — Dashboard delle statistiche di cassa (30/11/2026)
 - **Decisione.** La vista iniziale delle Stats mostra la tabella Coperti, Fatturato e Scontrino medio, una ciambella dei conti per fascia e barre del fatturato per giorno della settimana. La media conta una volta i conti divisi; i loro coperti non si sommano. Sotto, i documenti originali del periodo si consultano in un registro espandibile con ricerca, 30 righe per pagina e dettaglio caricato alla richiesta. Le altre analisi rimangono disponibili.
 - **Perché così.** Si separano i dati analitici, modificabili dal filtro acqua, dagli importi originali dei documenti. Si riusa l'elenco già disponibile, invece di scaricare tutte le righe di ogni documento o di montare tutto il periodo nel DOM. Si conserva il limite dell'API e lo si segnala se il periodo è troncato. Nessuna migrazione, nessuna dipendenza aggiuntiva.
+
+## D-301 — Registro di cassa: dashboard in apertura (30/11/2026)
+- **Decisione.** In apertura si vedono direttamente Coperti, Fatturato e Scontrino medio e quattro grafici: fatturato per giorno della settimana, conti per fascia di servizio, conti per fascia oraria e distribuzione della spesa a persona. Sotto resta l'elenco originale con i suoi filtri e lo scontrino su carta. Entrambi seguono il periodo in alto; i filtri dell'elenco non cambiano la dashboard.
+- **Perché così.** Non servono né un clic su Stats né un secondo elenco. La risposta dell'elenco include il riepilogo calcolato dalle stesse testate; portate, abbinamenti e filtro acqua restano nel pannello Analisi avanzate, caricato solo a richiesta. Nessuna migrazione.
+
+## D-302 — Registro di cassa: cambio periodo senza svuotare la vista (30/11/2026)
+- **Decisione.** Al cambio periodo il Registro resta montato. I dati già visibili sono etichettati col periodo a cui appartengono; un avviso discreto indica l'aggiornamento. Riepilogo, grafici ed elenco passano insieme alla risposta più recente. In caso di errore restano i dati precedenti con «Riprova». Le barre esistenti cambiano misura con una breve transizione, disattivata con movimento ridotto.
+- **Perché così.** Ricostruire la pagina o azzerare il risultato in attesa della risposta creava un'interruzione visiva e faceva perdere il contesto. Lo stato del periodo mostrato resta separato da quello richiesto; le risposte superate non si applicano. Nessuna modifica ad API o schema.
+
+## D-303 — Registro di cassa: quattro grafici per il controllo del periodo (30/11/2026)
+- **Decisione.** Tabella con Coperti, Fatturato e Scontrino medio, poi andamento cronologico con selettore della metrica e tabella di valori esatti, ciambella per fascia, colonne per orario con fascia di punta e barre della spesa a persona. Il layout segue la larghezza effettiva del pannello; periodo, elenco e analisi a richiesta restano come prima.
+- **Perché così.** Il totale per giorno della settimana non mostra la crescita o il calo tra date. La nuova serie usa le testate già lette, scala l'aggregazione alla durata e non inventa zeri nei periodi senza documenti. La media è ponderata sui conti; i coperti dei conti divisi restano esclusi. Scartate una seconda richiesta iniziale e una libreria grafica aggiuntiva. Nessuna migrazione.
+
+## D-304 — Performance camerieri sotto Entrate (30/11/2026)
+- **Decisione.** La scheda con permesso `cassa` usa lo stesso periodo del Registro. Ciambella dei conti, confronto a barre per metrica e tabella con tutti i camerieri. «Chi prende cosa» mantiene spesa e incassi per portata e raggruppamento, senza personale né durata.
+- **Perché così.** L'endpoint restituisce aggregati da testate e tempi tavolo, senza scaricare righe articolo o duplicare l'elenco. Usa il cameriere del tavolo, non l'operatore di cassa. I conti divisi valgono una volta, con coperti e durata esclusi; se le parti non concordano il conto non è attribuito. La durata è descrittiva e si mostra da tre rilevazioni, le giornate non rappresentano turni. Nessuna migrazione.
+
+## D-305 — Distinta: un solo Salva per l’intera ricetta (30/11/2026)
+- **Decisione.** Un solo «Salva» in alto a destra invia dati della distinta, prezzo, IVA e ingredienti insieme. Restano il confronto in anteprima, «Annulla» per blocco e la protezione del nome dopo il primo salvataggio.
+- **Perché così.** Una ricetta si conferma come un insieme: i salvataggi separati potevano lasciare una versione incompleta pubblicata. Si riusa la transazione esistente, inclusi gli scarti condivisi modificati e il controllo della versione. Nessuna migrazione.
