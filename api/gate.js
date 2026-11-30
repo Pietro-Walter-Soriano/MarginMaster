@@ -110,26 +110,10 @@ const ETICHETTA = FONTE_REALE
   : { piede: "Dati dimostrativi generati, non contabili.",
       barra: "Demo Meduza — dati generati, non contabili" };
 
-/* Freno anti-forza-bruta, best effort. In serverless la memoria non e' condivisa
- * fra istanze ne' garantita fra invocazioni: NON e' una difesa forte, e non la
- * spaccio per tale. Serve a rendere non praticabile il tentativo automatico
- * banale. La difesa vera e' che la password non e' indovinabile. */
-const tentativi = new Map();
-const FINESTRA = 15 * 60 * 1000, MAX = 8;
-
+/* Nessun blocco dei tentativi (D-306, Walter 30/11): chi sbaglia puo' riprovare quante volte vuole. Resta solo la
+ * pausa di mezzo secondo su ogni errore (sotto) e la password lunga almeno 10 caratteri. */
 function ip(req) {
   return String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "?";
-}
-function troppiTentativi(k) {
-  const t = tentativi.get(k);
-  if (!t || Date.now() - t.t0 > FINESTRA) return false;
-  return t.n >= MAX;
-}
-function segnaFallimento(k) {
-  const t = tentativi.get(k);
-  if (!t || Date.now() - t.t0 > FINESTRA) tentativi.set(k, { n: 1, t0: Date.now() });
-  else t.n++;
-  if (tentativi.size > 500) tentativi.clear();      // niente crescita illimitata
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c =>
@@ -233,13 +217,6 @@ module.exports = async function gate(req, res) {
 
   /* ---- POST: tentativo di login ---- */
   if (req.method === "POST") {
-    const chiave = ip(req);
-    if (troppiTentativi(chiave)) {
-      res.statusCode = 429;
-      res.setHeader("Retry-After", "900");
-      res.setHeader("Content-Type", "text/html; charset=utf-8");
-      return res.end(paginaLogin("Troppi tentativi. Riprova fra qualche minuto."));
-    }
     let f;
     try { f = campi(await leggiBody(req)); }
     catch { res.statusCode = 413; return res.end("richiesta troppo grande"); }
@@ -277,16 +254,14 @@ module.exports = async function gate(req, res) {
       await new Promise(r => setTimeout(r, 400 + Math.floor(Math.random() * 300)));
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       /* Database giu': non e' un tentativo sbagliato, e dirlo "password errata" farebbe
-         riprovare la persona fino al blocco dei tentativi. */
+         riprovare la persona. */
       if (dbGiu) {
         res.statusCode = 503;
         return res.end(paginaLogin("Accesso momentaneamente non disponibile: il database non risponde. Riprova fra un minuto."));
       }
-      segnaFallimento(chiave);
       res.statusCode = 401;
       return res.end(paginaLogin("Utente o password non validi."));
     }
-    tentativi.delete(chiave);
     A.setCookie(res, cookie, https);
     res.statusCode = 303;                            // 303: il refresh non ripete il POST
     res.setHeader("Location", "/");

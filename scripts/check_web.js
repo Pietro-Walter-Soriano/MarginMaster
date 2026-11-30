@@ -174,14 +174,14 @@ const CRUSCOTTO = '<nav id="nav"';   // marcatore del cruscotto: la pagina di lo
   corto.status === 503 ? ok("segreto piu' corto di 32 caratteri -> 503") : fail("segreto corto accettato");
   process.env.MEDUZA_COOKIE_SECRET = salvaS;
 
-  /* --- 8. freno sui tentativi ripetuti --- */
+  /* --- 8. nessun blocco sui tentativi ripetuti (D-306) --- */
   let visto429 = false;
   for (let i = 0; i < 12; i++) {
-    const r = await post("utente=meduza&password=tentativo-numero-" + i);
+    const r = await post("utente=meduza&password=***" + i);
     if (r.status === 429) { visto429 = true; break; }
   }
-  visto429 ? ok("dopo 8 tentativi falliti: 429 (freno best-effort, non e' la difesa principale)")
-           : fail("nessun freno sui tentativi ripetuti");
+  !visto429 ? ok("dopo 12 tentativi falliti nessun 429: il login non si blocca piu'")
+            : fail("il login si blocca ancora dopo troppi tentativi");
 
   /* --- 9. il deploy non deve portare la knowledge base --- */
   /* Riscritto DUE volte il 17/09, e la seconda volta e' il punto.

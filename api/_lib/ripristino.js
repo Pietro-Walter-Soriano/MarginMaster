@@ -85,7 +85,7 @@ async function ripristina(cli, { tx, tenanti, sess }) {
       `SELECT to_jsonb(t) AS r FROM ${tab} t WHERE ${doveChiave(st.pk)} FOR UPDATE`, [soloChiave(st.pk, chiave)])).rows[0];
 
     if (s.tabella === "utente") {
-      if (s.op === "I" || s.op === "D") throw rifiuto(400, "La creazione di un utente non si ripristina: un utente non si cancella, si disattiva.");
+      if (s.op === "I" || s.op === "D") throw rifiuto(400, "La creazione o l'eliminazione di un utente non si ripristina: va rifatta dal pannello degli utenti.");
       if (s.dopo.username !== s.prima.username) throw rifiuto(400, "Il cambio di username non si ripristina: va rifatto dal pannello degli utenti.");
       if (rec.username === sess.utente) throw rifiuto(400, "Non puoi ripristinare una modifica fatta a te stesso: chiedilo a un altro livello 1.");
     }

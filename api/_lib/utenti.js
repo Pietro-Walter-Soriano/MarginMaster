@@ -251,11 +251,20 @@ async function impostaAccessoLocale(db, tenant, username, locale, consentito, ch
     [tenant, username, locale, chi]);
 }
 
+/** Elimina l'utente per sempre (D-306). I figli con chiave esterna (permessi personali, locali, scarico) vanno via da soli
+ *  (ON DELETE CASCADE); `reparto_accesso` non ha chiave esterna, si toglie qui. false = l'utente non c'era. */
+async function elimina(db, tenant, username) {
+  const r = await db.query("DELETE FROM utente WHERE tenant_id = $1 AND username = $2", [tenant, username]);
+  if (!r.rowCount) return false;
+  await db.query("DELETE FROM reparto_accesso WHERE username = $1", [username]);
+  return true;
+}
+
 async function segnaAccesso(db, tenant, username) {
   await db.query("UPDATE utente SET ultimo_accesso = now() WHERE tenant_id = $1 AND username = $2",
     [tenant, username]);
 }
 
 module.exports = { perLogin, perSessione, perTelegram, uno, lista, righePermessi, crea, modifica, impostaPassword,
-  rinomina, segreti, impostaPermesso, righePermessiUtente, impostaPermessoUtente, segnaAccesso,
+  rinomina, elimina, segreti, impostaPermesso, righePermessiUtente, impostaPermessoUtente, segnaAccesso,
   locali, localiConsentiti, righeAccessoLocale, impostaAccessoLocale };

@@ -382,7 +382,9 @@ function finestraPersona(d, io) {
     + (S.edit ? schedaModifica(d, io) : "")
     + (proprio ? "" : sez("acc-stato-box", "Stato account",
       "<button type='button' class='btn' data-acc-att='" + esc(u.username) + "' data-v='" + (u.attivo ? "0" : "1")
-      + "'" + dis + ">" + (u.attivo ? "Disattiva" : "Riattiva") + "</button>"))
+      + "'" + dis + ">" + (u.attivo ? "Disattiva" : "Riattiva") + "</button>"
+      + " <button type='button' class='btn' data-acc-del='" + esc(u.username) + "'" + dis
+      + " style='color:var(--bad)' title='Elimina questo utente per sempre'>Elimina utente</button>"))
     + (multi || centri.length ? sez("acc-centri-box", "Locali e centri di costo",
       "<div class='sm' style='color:var(--tx3);margin-bottom:8px'>Un riquadro per locale: accendi il locale in cui può entrare e, sotto, i centri di costo che usa lì. "
       + "Nessun centro acceso = in quel locale li usa tutti. Si salva al clic.</div>" + cellaAccesso(u, locali, centri, dis, multi)) : "")
@@ -1050,7 +1052,7 @@ function aggancia() {
     const env = S.dati.io && S.dati.io.fonte === "env";
     const esito = "Creato <b>" + esc(f.nome.trim()) + "</b> (" + esc(NOMI_LIV[l]) + "). Entra con utente "
       + "<b class='mono'>" + esc(username) + "</b> e password <b class='mono'>" + esc(pass) + "</b> "
-      + (env ? "— la ritrovi nella colonna Password." : "— comunicala di persona, qui non si rivedrà.");
+      + (env ? "— la ritrovi nella colonna Password." : "— la rivedi dalla matita (Modifica).");
     posta({ azione: "crea", nome: f.nome.trim(), username, livello: l, password: pass }, esito).then(ok => {
       if (!ok) return;
       S.form = { nome: "", username: "", livello: f.livello, password: "", usernameAMano: false };
@@ -1115,6 +1117,15 @@ function aggancia() {
       esc(u.nome) + (attiva ? " è di nuovo attivo." : " è disattivo: le sue sessioni sono chiuse."));
   });
 
+  /* D-306: eliminazione definitiva, con una conferma che dice cosa succede. */
+  s.querySelectorAll("[data-acc-del]").forEach(el => el.onclick = () => {
+    const u = (S.dati.utenti || []).find(x => x.username === el.dataset.accDel);
+    if (!u) return;
+    if (!confirm("Eliminare " + u.nome + " (" + u.username + ") per sempre? Non potrà più entrare e i suoi permessi personali spariscono. "
+      + "Non si può annullare: per rimetterlo dovrai crearlo da capo.")) return;
+    posta({ azione: "elimina", username: u.username }, esc(u.nome) + " è stato eliminato.").then(ok => { if (ok) { S.edit = null; S.perm = null; dipingi(); } });
+  });
+
   s.querySelectorAll("[data-acc-vedi]").forEach(el => el.onclick = () => {
     S.vedi[el.dataset.accVedi] = !S.vedi[el.dataset.accVedi];
     dipingi();
@@ -1124,7 +1135,7 @@ function aggancia() {
   const apri = (nome, dove) => {
     const u = (S.dati.utenti || []).find(x => x.username === nome);
     if (!u) return;
-    const pw = u.password != null ? u.password : "";
+    const pw = u.password != null ? u.password : "";     // D-306: ogni livello 1 la vede qui (null = copia non disponibile)
     S.edit = { username: u.username, nome: u.nome, nuovo: u.username, password: pw, pwOrig: pw, tg: u.telegram_id || "" };
     S.perm = u.livello === 1 ? null : u.username;
     S.msg = null;
@@ -1189,7 +1200,7 @@ function aggancia() {
       + (corpo.nuovo_username || corpo.password
         ? (se ? " Le tue sessioni sugli altri dispositivi sono chiuse." : " Le sue sessioni aperte sono chiuse: rientra con i dati nuovi.")
         : "")
-      + (corpo.password ? (io.fonte === "env" ? " La password resta nella colonna Password." : " Comunicala di persona: qui non si rivedrà.") : "");
+      + (corpo.password ? (io.fonte === "env" ? " La password resta nella colonna Password." : " La rivedi dalla matita (Modifica).") : "");
     posta(corpo, esito).then(ok => { if (ok) { S.edit = null; S.perm = null; dipingi(); } });
   };
 

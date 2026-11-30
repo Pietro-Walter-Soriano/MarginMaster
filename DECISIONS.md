@@ -4450,3 +4450,8 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 ## D-305 — Distinta: un solo Salva per l’intera ricetta (30/11/2026)
 - **Decisione.** Un solo «Salva» in alto a destra invia dati della distinta, prezzo, IVA e ingredienti insieme. Restano il confronto in anteprima, «Annulla» per blocco e la protezione del nome dopo il primo salvataggio.
 - **Perché così.** Una ricetta si conferma come un insieme: i salvataggi separati potevano lasciare una versione incompleta pubblicata. Si riusa la transazione esistente, inclusi gli scarti condivisi modificati e il controllo della versione. Nessuna migrazione.
+
+## D-306 — Accessi: password dalla matita, Elimina utente, login senza blocco (30/11/2026)
+- **Decisione.** Ogni livello 1 (non solo l'account di emergenza) riceve le password rileggibili e le vede aprendo la matita (Modifica). Nella finestra della persona c'è «Elimina utente»: cancellazione definitiva, con conferma, non su se stessi, con riga di audit «cancella». Il login non blocca più dopo troppi tentativi (tolto il 429 da `api/gate.js`; resta la pausa di 0,4–0,7 s su ogni errore).
+- **Perché così.** Richiesta di Walter (30/11). La copia cifrata (D-073) esisteva già, bastava non limitarla all'emergenza. L'eliminazione porta via con sé permessi personali, locali e scarico (ON DELETE CASCADE) e i centri (`reparto_accesso`); le schede firmate restano, perché `preparazione.chi` è testo. Un'eliminazione non si ripristina dal registro.
+- **Scartato.** Tenere il freno solo per l'IP: Walter lo ha chiesto tolto. Rischio accettato: senza freno la difesa è solo la password di almeno 10 caratteri.

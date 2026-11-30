@@ -6,6 +6,7 @@
  *   POST {azione:"modifica", username, nome?, livello?, attivo?, nuovo_username?, password?, telegram_id?}
  *        telegram_id: il codice numerico Telegram per il bot (D-147); "" lo toglie.
  *   POST {azione:"password", username, password}
+ *   POST {azione:"elimina", username}   elimina l'utente per sempre (permessi personali, locali, scarico e centri compresi)
  *   POST {azione:"permessi", livello, permessi:{id: bool}}
  *        `id` = un permesso del catalogo, oppure «cat:<categoria>» (D-167): true = la categoria si vede, false = nascosta.
  *   POST {azione:"scarico_utente", username, attivo, scade}   il PERMESSO SCARICO (D-290): vede tutti i centri in Ordini/Consegne. scade = "12h" | "domani" | "mai"
@@ -19,15 +20,15 @@
  *   chiudersi fuori con un clic (l'account di emergenza riapre, ma serve Walter);
  * - lo username dell'account di emergenza non si puo' registrare nella tabella: il login
  *   lo prova per primo, e un omonimo nel database sarebbe un utente che non entra mai;
- * - password di almeno 10 caratteri: il freno ai tentativi del gate e' per istanza e
- *   best effort (vedi gate.js), quindi la difesa vera resta una password non indovinabile.
+ * - password di almeno 10 caratteri: il login non ha piu' il blocco dei tentativi (D-306),
+ *   quindi la difesa resta una password non indovinabile.
  * - nessuno cambia il PROPRIO username: e' una sessione che si chiude sotto le mani, e il
  *   cookie da riemettere col nome nuovo non vale la complicazione (lo fa un altro LV1);
- * - le password in chiaro (D-073) le riceve SOLO l'account di emergenza: il LV1 del
- *   database vede il pannello di sempre, senza colonna Password.
- * Nessuna cancellazione di utenti: si disattivano. Il nome resta scritto nelle schede di
- * tracciabilita' che ha compilato (`preparazione.chi`), e un utente sparito lascerebbe
- * schede firmate da nessuno.
+ * - le password in chiaro (D-073) le riceve OGNI livello 1 (D-306: prima solo l'account di
+ *   emergenza); si vedono dalla matita (Modifica), la colonna Password resta all'emergenza.
+ * - l'eliminazione (D-306) e' definitiva e solo per un altro utente: non te stesso. Il nome
+ *   resta scritto nelle schede di tracciabilita' gia' compilate (`preparazione.chi` e' testo,
+ *   non una chiave esterna): le schede non cambiano. Nell'audit resta la riga «cancella».
  *
  * Content-Type JSON obbligatorio sui POST: un form di un altro sito non puo' mandarlo
  * senza un preflight CORS che qui non passa. Col cookie SameSite=Lax e' una seconda
@@ -44,7 +45,8 @@ const MIN_PASS = 10, MAX_PASS = 200, MAX_NOME = 60;
 
 async function stato(p, tenant, io, cfg) {
   const utenti = await U.lista(p, tenant);
-  if (io.fonte === "env") {
+  /* D-306: le password rileggibili le vede ogni livello 1 (account di emergenza e LV1 del database), non il bot Telegram. */
+  if (io.fonte === "env" || io.fonte === "db") {
     const seg = new Map((await U.segreti(p, tenant)).map(r => [r.username, r.segreto]));
     for (const u of utenti) u.password = A.leggiPassword(seg.get(u.username), cfg.secret);
   }
@@ -283,6 +285,17 @@ module.exports = async function accessi(req, res) {
       });
       if (v == null) return male(404, `utente "${username}" non trovato`);
       if (stessoUtente) nuovaSessione = v;
+
+    } else if (d.azione === "elimina") {
+      if (!username) return male(400, "username mancante");
+      if (stessoUtente) return male(400, "non puoi eliminare te stesso: chiedilo a un altro livello 1");
+      await DB.transazione(p, async cli => {
+        const prima = await U.uno(cli, tenant, username);
+        if (!prima) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        if (!(await U.elimina(cli, tenant, username))) throw new DB.Rifiuto(404, `utente "${username}" non trovato`);
+        await AUD.scrivi(cli, tenant, io, { azione: "cancella", entita: "utente", chiave: username, etichetta: prima.nome,
+          campi: { nome: { da: prima.nome, a: null }, livello: { da: prima.livello, a: null } } });
+      });
 
     } else if (d.azione === "permessi") {
       if (!P.LIVELLI_STAFF.includes(d.livello))

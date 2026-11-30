@@ -266,6 +266,13 @@ async function modoLocale() {
       MEM.utenti.set(K(t, nuovo), u);
       return pub(u);
     },
+    async elimina(db, t, username) {
+      tocca(t); if (!MEM.utenti.has(K(t, username))) return false;
+      MEM.utenti.delete(K(t, username));
+      for (const [k, r] of [...MEM.permU]) if (r.tenant === t && r.username === username) MEM.permU.delete(k);   // ON DELETE CASCADE
+      for (const [k, r] of [...MEM.accLoc]) if (r.tenant === t && r.username === username) MEM.accLoc.delete(k);
+      return true;
+    },
     async segreti(db, t) {
       tocca(t);
       return [...MEM.utenti.values()].filter(u => u.tenant === t).map(u => ({ username: u.username, segreto: u.segreto }));
@@ -693,8 +700,8 @@ async function modoLocale() {
     ok(MEM.utenti.get("meduza|tony").livello === 1 && MEM.utenti.get("meduza|tony").attivo, "...e infatti resta LV1 attivo");
     r = await mod(T, "tony", { nome: "Tony Meduza" });
     ok(r.status === 200 && r.json.io.nome === "Tony Meduza" || r.status === 200, "Tony puo' cambiare il proprio nome");
-    ok(r.json && r.json.utenti.length && !r.json.utenti.some(u => "password" in u),
-      "la risposta a Tony (LV1 del database) non porta nessuna password");
+    ok(r.json && r.json.utenti.length && r.json.utenti.every(u => "password" in u),
+      "D-306: la risposta a Tony (LV1 del database) porta le password rileggibili");
     ok(MEM.utenti.get("meduza|tony").nome === "Tony Meduza", "...e il nome e' salvato");
     ok(errore(await mod(T, "fantasma", { nome: "x" }), 404), "modifica di un utente inesistente -> 404");
     ok(errore(await mod(T, "cuoco", {}), 400) && errore(await mod(T, "cuoco", { attivo: "no" }), 400),
@@ -703,7 +710,7 @@ async function modoLocale() {
     ok(errore(await perm(T, 2, { tutto: true }), 400) && errore(await perm(T, 2, { contabili: "si" }), 400) && errore(await perm(T, 2, {}), 400),
       "permesso sconosciuto, valore non booleano o oggetto vuoto -> 400");
     ok(!MEM.perm.has("meduza|2|contabili"), "...e nessuna di quelle richieste ha scritto qualcosa");
-    ok(errore(await acc(T, "POST", { azione: "cancella", username: "cuoco" }), 400), "azione sconosciuta (non esiste la cancellazione) -> 400");
+    ok(errore(await acc(T, "POST", { azione: "cancella", username: "cuoco" }), 400), "azione sconosciuta -> 400");
     ok(errore(await acc(T, "PUT", { azione: "crea" }), 405), "PUT -> 405");
     ok(errore(await acc(AN, "GET"), 403) && errore(await acc(AN, "POST", undefined, "", { "Content-Type": "text/plain" }), 403),
       "un LV2 riceve 403 dal pannello, prima di qualunque altro controllo");
@@ -713,7 +720,15 @@ async function modoLocale() {
       "l'account di emergenza legge il pannello");
     const pwDi = (r, u) => { const x = r.json && r.json.utenti.find(y => y.username === u); return x ? x.password : undefined; };
     ok(pwDi(r, "tony") === PW.tony && pwDi(r, "cuoco") === PW.cuoco, "l'account di emergenza rilegge le password di tutti, LV1 compresi");
-    ok(!(await acc(T, "GET")).json.utenti.some(u => "password" in u), "Tony (LV1 del database) non riceve nessuna password");
+    ok(pwDi(await acc(T, "GET"), "cuoco") === PW.cuoco, "D-306: Tony (LV1 del database) rilegge la password di Cuoco dalla matita");
+    ok(errore(await acc(AN, "POST", { azione: "elimina", username: "cuoco" }), 403), "D-306: un LV2 non puo' eliminare");
+    ok(errore(await acc(T, "POST", { azione: "elimina", username: "tony" }), 400), "D-306: nessuno elimina se stesso");
+    ok(errore(await acc(T, "POST", { azione: "elimina", username: "fantasma" }), 404), "D-306: eliminare un utente inesistente -> 404");
+    ok((await crea(T, "da.eliminare", "Da Eliminare", 3, PW.valida)).status === 200 && MEM.utenti.has("meduza|da.eliminare"), "D-306: utente di prova creato");
+    r = await acc(T, "POST", { azione: "elimina", username: "da.eliminare" });
+    ok(r.status === 200 && !MEM.utenti.has("meduza|da.eliminare") && !r.json.utenti.some(u => u.username === "da.eliminare"), "D-306: Elimina cancella l'utente per sempre");
+    ok(MEM.audit.some(a => a.azione === "cancella" && a.entita === "utente" && a.chiave === "da.eliminare"), "D-306: l'eliminazione lascia la riga di audit «cancella»");
+    ok((await login("da.eliminare", PW.valida)).status === 401, "D-306: l'utente eliminato non entra piu'");
     const segCuoco = MEM.utenti.get("meduza|cuoco").segreto;
     MEM.utenti.get("meduza|cuoco").segreto = null;
     ok(pwDi(await acc(envCookie, "GET"), "cuoco") === null, "password impostata prima del D-073 (copia assente) -> null, non un errore");
@@ -1029,8 +1044,9 @@ async function modoLocale() {
       ok(sz.querySelector("[data-acc-mod='tony']") && !conTh(sz, "Password") && !sz.querySelector("[data-acc-vedi]"),
         "Accessi (LV1 del database): nessuna colonna Password");
       sz.querySelector("[data-acc-mod='tony']").click();
-      ok(pg.D.getElementById("acc-e-pw").value === "" && pg.D.getElementById("acc-e-user").disabled,
-        "Modifica di se stesso (Tony): password vuota = non cambiarla, utente bloccato");
+      ok(pg.D.getElementById("acc-e-pw").value === PW.tony3 && pg.D.getElementById("acc-e-user").disabled,
+        "D-306 Modifica di se stesso (Tony, LV1): la matita mostra la password attiva, utente bloccato");
+      ok(!pg.D.querySelector("[data-acc-del]"), "D-306: sulla propria scheda non c'e' «Elimina utente»");
       ok(!pg.errori.length, "Modifica (Tony): nessun errore" + (pg.errori.length ? " — " + pg.errori.slice(0, 3).join(" | ") : ""));
       pg.chiudi();
     }

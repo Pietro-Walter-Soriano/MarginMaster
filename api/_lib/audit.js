@@ -115,12 +115,12 @@ async function scriviMolte(cli, tenant, sess, voci) {
 /* RIPRISTINO (D-202). `tx` e' la transazione che ha scritto la riga: le copie "prima/dopo" delle righe di dati che ha toccato
  * (tabella `audit_istantanea`, scritta da trigger) hanno lo stesso numero. Una riga del registro e' ripristinabile se quelle
  * copie ci sono ancora (dopo `GIORNI_RIPRISTINO` giorni si cancellano, la riga del registro resta) e non si tratta della
- * creazione di un utente (un utente non si cancella, si disattiva). Il calcolo sta in SQL per non portare le copie nel browser. */
+ * creazione o eliminazione di un utente. Il calcolo sta in SQL per non portare le copie nel browser. */
 const GIORNI_RIPRISTINO = 15;
 const COL_RIPRISTINO = `audit.tx::text AS tx,
        (audit.tx IS NOT NULL
         AND EXISTS (SELECT 1 FROM audit_istantanea s WHERE s.tx = audit.tx AND s.quando > now() - interval '${GIORNI_RIPRISTINO} days')
-        AND NOT EXISTS (SELECT 1 FROM audit_istantanea s WHERE s.tx = audit.tx AND s.tabella = 'utente' AND s.op = 'I')) AS ripristinabile`;
+        AND NOT EXISTS (SELECT 1 FROM audit_istantanea s WHERE s.tx = audit.tx AND s.tabella = 'utente' AND s.op IN ('I', 'D'))) AS ripristinabile`;
 
 /** Cancella le copie piu' vecchie di 15 giorni. Al piu' una volta l'ora per istanza; un errore non ferma la lettura del registro. */
 async function pulisciIstantanee(db) {
