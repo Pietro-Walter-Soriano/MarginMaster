@@ -1210,7 +1210,20 @@ function sincDopoScelte() {
   }
   if (toccato && S.base) S.base.righe = copia(ed.righe);
 }
-window.MEDUZA_FOODCOST = { rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
+/** Per l'agente vocale (sola lettura): ogni distinta attiva ricalcolata esattamente come la scheda (stessi prezzi, scarti, unita', distinte annidate),
+ *  con gli ingredienti. Nessun calcolo qui dentro: e' `calcola`/`costoRiga` della scheda, letti e basta. */
+function riepilogoAgente() {
+  const distinte = attive().map(d0 => {
+    const d = distintaDi(d0.id), c = calcola(d);
+    return { id: d.id, nome: d.nome, sezione: d.sezione || "", prezzo: c.prezzo, iva: c.iva, resa: c.resa, um: umResa(d), persone: personeDi(d),
+      costo: c.costoCalcolato, fc: c.fc, margine: c.margine, incompleta: !!c.incompleta, problemi: c.problemi,
+      righe: c.righe.map((r, i) => { const rg = d.righe[i] || {};
+        return { nome: rg.nome || rg.desc || (r.dist && r.dist.nome) || "ingrediente", q: numIt(rg.q), u: r.uq || rg.u || null, scarto: scartoEff(rg), p: r.p, um: r.um,
+          data: r.d || null, manuale: !!r.manuale, costo: r.costo, problema: r.problema || null, avviso: r.avviso || null }; }) };
+  });
+  return { distinte, media: mediaMenu() };
+}
+window.MEDUZA_FOODCOST = { riepilogoAgente, rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 /* Lasciando il Food cost per un'altra scheda: ricerca azzerata e TUTTI i gruppi richiusi (12/11): ogni visita riparte con i gruppi chiusi. */
 window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; S.aperti.clear(); S.chiusiQ = new Set(); };
