@@ -34,6 +34,7 @@ const hashFinto = () => HASH_FINTO || (HASH_FINTO = A.hashPassword("utente-inesi
 const ROTTE = {
   abbattimento:    () => require("./_rotte/abbattimento.js"),
   accessi:         () => require("./_rotte/accessi.js"),
+  articolo:        () => require("./_rotte/articolo.js"),
   audit:           () => require("./_rotte/audit.js"),
   dati:            () => require("./_rotte/dati.js"),
   fattura:         () => require("./_rotte/fattura.js"),
