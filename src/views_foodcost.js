@@ -2172,7 +2172,8 @@ function scegli(x) {
   const per = S.cerca.per;
   /* l'unita' della quantita' la sceglie il programma dal prodotto (D-187): g al kg, ml al litro, il conteggio della fattura a
      pezzi, cartoni, confezioni; una distinta per porzioni si conta in porzioni */
-  nuova.u = uDefault(nuova.t === "dis" ? umResa(x.d) : nuova.um);
+  /* Walter, 03/12: un INGREDIENTE parte nella sua unita' (kg, l, pz…); un PREPARATO (un'altra distinta) parte in PAX */
+  nuova.u = nuova.t === "dis" ? "pax" : uDefault(nuova.um);
   if (per != null && ed.righe[per]) {
     const vecchia = ed.righe[per];
     /* sostituendo un prodotto la quantita' resta solo se l'unita' e' la stessa: 100 g d'olio non diventano 100 ml di altro */
