@@ -2192,18 +2192,21 @@ const _spSel = "font:inherit;font-size:13.5px;padding:4px 6px;border-radius:5px;
 /* Le tre tendine a cascata (categoria › sottocategoria › gruppo, ognuna con «➕ Nuova…»): le usa lo «Sposta» della scheda
    di un articolo e la barra della selezione multipla (D-167). Gli attributi `data-sp-*` si cercano dentro il riquadro che le
    contiene, quindi due riquadri nella stessa pagina non si disturbano. */
-function tendineHtml(extra) {
+function tendineHtml(extra, opz) {
   const campo = (id, ph) => "<input type='text' data-sp-" + id + " maxlength='120' placeholder='" + escA(ph) + "' hidden"
     + " style='" + _spSel + ";min-width:180px'>"
     /* l'emoji della voce nuova (Walter, 31/10): facoltativa, accanto al nome */
     + "<input type='text' data-sp-" + id.replace(/-n$/, "-e") + " maxlength='8' placeholder='😀' hidden title='Emoji della voce nuova (facoltativa)' aria-label='Emoji'"
     + " style='" + _spSel + ";width:52px;text-align:center'>";
   const etich = t => "<span style='font-size:11px;letter-spacing:.04em;color:var(--tx2);display:block;margin-bottom:2px'>" + t + "</span>";
-  return "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end'>"
+  const conSg = !!(opz && opz.sg);
+  /* una sola riga (classe sp-riga: sotto i 640 px di larghezza torna a capo, altrimenti le tendine diventano illeggibili) */
+  return "<div class='sp-riga'>"
     + "<label>" + etich("CATEGORIA") + "<select data-sp-cat style='" + _spSel + "'></select> " + campo("cat-n", "nome della categoria nuova")
     + " <select data-sp-macro hidden style='" + _spSel + "' title='La macro della categoria nuova'></select></label>"
     + "<label>" + etich("SOTTOCATEGORIA") + "<select data-sp-sub style='" + _spSel + "'></select> " + campo("sub-n", "nome della sottocategoria nuova") + "</label>"
     + "<label>" + etich("GRUPPO") + "<select data-sp-grp style='" + _spSel + "'></select> " + campo("grp-n", "nome del gruppo nuovo") + "</label>"
+    + (conSg ? "<label>" + etich("SOTTOGRUPPO") + "<select data-sp-sg style='" + _spSel + "'></select> " + campo("sg-n", "nome del sottogruppo nuovo") + "</label>" : "")
     + (extra || "")
     + "</div>";
 }
@@ -2220,7 +2223,7 @@ function spostaHtml(x, cl, dentro) {
     + "<div style='font-size:13.5px;margin-bottom:8px'><div><b>Organizza il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
     + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
     + "</div></div>"
-    + "<div class='ed-r'><div class='ed-c'>" + tendineHtml("") + "</div>"
+    + "<div class='ed-r'><div class='ed-c'>" + tendineHtml("", { sg: window.ZONE_VOCI_OK !== false }) + "</div>"
     + "<div class='ed-az'><button type='button' class='sa-btn on' data-sp-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
     + "<button type='button' class='sa-btn' data-sp-no>Annulla</button></div></div>"
     + "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px'>"
@@ -2239,6 +2242,8 @@ function agganciaTendine(box, ora) {
   const sCat = q("[data-sp-cat]"), sSub = q("[data-sp-sub]"), sGrp = q("[data-sp-grp]"), sMac = q("[data-sp-macro]");
   const iCat = q("[data-sp-cat-n]"), iSub = q("[data-sp-sub-n]"), iGrp = q("[data-sp-grp-n]");
   const eCat = q("[data-sp-cat-e]"), eSub = q("[data-sp-sub-e]"), eGrp = q("[data-sp-grp-e]");
+  const sSg = q("[data-sp-sg]"), iSg = q("[data-sp-sg-n]"), eSg = q("[data-sp-sg-e]");
+  if (eSg) eSg.remove();      // il sottogruppo non ha l'emoji
   const A = M.alberoClassi();
   const opt = (v, t, sel) => "<option value='" + escA(v) + "'" + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
   /* le categorie per macro, nell'ordine delle macro */
@@ -2267,17 +2272,33 @@ function agganciaTendine(box, ora) {
     mostra(iSub, sSub.value === SP_NUOVA, eSub);
     grp(ora && scelta === ora.s ? ora.g : null);
   }
-  function grp(scelta) {
+  function grp(scelta) { grp0(scelta); sg(null, true); }
+  /* SOTTOGRUPPO: «nessun sottogruppo» e' sempre la voce di partenza; il primo della lista NON si sceglie da solo.
+     Parte da quello attuale solo se categoria, sottocategoria e gruppo sono ancora quelli del prodotto. */
+  function sg(scelta, daGruppo) {
+    if (!sSg) return;
+    const gv = sGrp.value;
+    const ok = !senzaCat() && sCat.value !== SP_NUOVA && sSub.value !== SP_NESSUNO && sSub.value !== SP_NUOVA && gv && gv !== SP_NESSUNO && gv !== SP_NUOVA;
+    if (!ok) { sSg.innerHTML = opt(SP_NESSUNO, "— nessun sottogruppo —", true); sSg.disabled = true; iSg.hidden = true; return; }
+    sSg.disabled = false;
+    const lista = M.zoneGruppo(gv);
+    const attuale = ora && ora.z && sCat.value === ora.c && sSub.value === ora.s && gv === ora.g ? ora.z : null;
+    const vuole = daGruppo ? attuale : scelta;
+    sSg.innerHTML = opt(SP_NESSUNO, "— nessun sottogruppo —") + lista.map(z => opt(z, "🔹 " + z)).join("") + opt(SP_NUOVA, "➕ Nuovo sottogruppo…");
+    sSg.value = vuole && lista.indexOf(vuole) >= 0 ? vuole : SP_NESSUNO;
+    iSg.hidden = sSg.value !== SP_NUOVA;
+  }
+  function grp0(scelta) {
     if (senzaCat()) { sGrp.innerHTML = opt("", "—", true); mostra(iGrp, false, eGrp); return; }
     const c = sCat.value === SP_NUOVA ? null : nodo(sCat.value);
     /* un gruppo vive dentro una sottocategoria: senza sottocategoria c'e' solo «senza gruppo» */
     if (sSub.value === SP_NESSUNO) { sGrp.innerHTML = opt(SP_NESSUNO, "— senza gruppo —", true); mostra(iGrp, false, eGrp); return; }
     const s = c && sSub.value !== SP_NUOVA ? c.subs.find(y => y.s === sSub.value) : null;
     const gg = s ? s.gruppi : [];
-    sGrp.innerHTML = opt(SP_NESSUNO, "— senza gruppo —", scelta == null && !gg.length)
+    sGrp.innerHTML = opt(SP_NESSUNO, "— senza gruppo —", scelta == null)
       + gg.map(g => opt(g, (M.emoGrp(g) ? M.emoGrp(g) + " " : "") + nm("gruppo", g), g === scelta)).join("")
       + opt(SP_NUOVA, "➕ Nuovo gruppo…");
-    if (scelta == null && gg.length) sGrp.value = gg[0];
+    /* nessun gruppo preselezionato: «senza gruppo» resta finche' non lo scegli tu */
     mostra(iGrp, sGrp.value === SP_NUOVA, eGrp);
   }
   sCat.onchange = function () {
@@ -2286,7 +2307,8 @@ function agganciaTendine(box, ora) {
     subs(nuova || senzaCat() ? null : ora && sCat.value === ora.c ? ora.s : null);
   };
   sSub.onchange = function () { mostra(iSub, sSub.value === SP_NUOVA, eSub); grp(null); };
-  sGrp.onchange = function () { mostra(iGrp, sGrp.value === SP_NUOVA, eGrp); };
+  sGrp.onchange = function () { mostra(iGrp, sGrp.value === SP_NUOVA, eGrp); sg(null, true); };
+  if (sSg) sSg.onchange = function () { mostra(iSg, sSg.value === SP_NUOVA, null); };
   subs(ora ? ora.s : null);
   const pulito = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
   return {
@@ -2308,7 +2330,12 @@ function agganciaTendine(box, ora) {
         if (/[A-Za-z0-9\s]/.test(v) || v.length > 16) return { errore: "l’emoji è solo un’icona, senza lettere o numeri" };
         emo.push({ livello, voce, emoji: v });
       }
-      return { c, s, g, macro: nC ? sMac.value : M.macroDiCat(c), emo };
+      /* il sottogruppo: null = nessuno; se e' nuovo (zNuovo) si crea prima */
+      const nZ = !!sSg && !sSg.disabled && sSg.value === SP_NUOVA;
+      const z = !sSg || sSg.disabled || sSg.value === SP_NESSUNO ? null : nZ ? pulito(iSg.value) : sSg.value;
+      if (nZ && !z) return { errore: "scrivi il nome del sottogruppo" };
+      if (z && z.length > 80) return { errore: "il sottogruppo: al massimo 80 caratteri" };
+      return { c, s, g, z, zNuovo: nZ, macro: nC ? sMac.value : M.macroDiCat(c), emo };
     },
   };
 }
@@ -2328,7 +2355,8 @@ function agganciaSposta(K, x, cl, apri) {
   if (!box || !btn || !cl) return;
   const q = s => box.querySelector(s);
   const st = q("[data-sp-st]");
-  const T = agganciaTendine(box, cl.ora);
+  const zOra = sgOra(x) || null;
+  const T = agganciaTendine(box, Object.assign({}, cl.ora, { z: zOra }));
   btn.onclick = function () { box.hidden = !box.hidden; if (!box.hidden) T.fuoco(); };
   q("[data-sp-no]").onclick = function () { box.hidden = true; };
   const coppie = [];
@@ -2355,11 +2383,42 @@ function agganciaSposta(K, x, cl, apri) {
         st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore");
       });
   }
+  const posta = corpo => fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corpo) }).then(function (r) {
+      if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); }
+      return r.json().then(function (j) { return { ok: r.ok && j && j.ok, j: j }; });
+    }).then(function (e) { if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito"); return e.j; });
   q("[data-sp-ok]").onclick = function () {
     const v = T.leggi();
     if (v.errore) { st.textContent = "⚠ " + v.errore; return; }
-    if (v.c === cl.ora.c && v.s === (cl.ora.s || SENZA_SUB) && v.g === cl.ora.g) { st.textContent = "è già qui"; return; }
-    manda({ categoria: v.c, sottocategoria: v.s, gruppo: v.g, macro: v.macro }, "✓ spostato in " + viaTesto(v.c, v.s, v.g), v.emo);
+    const stessa = v.c === cl.ora.c && v.s === (cl.ora.s || SENZA_SUB) && v.g === cl.ora.g;
+    const zNew = v.z || null;
+    if (stessa && zNew === zOra) { st.textContent = "è già qui"; return; }
+    if (!PUO_BASE) { st.textContent = "sola lettura per il tuo livello"; return; }
+    if (!coppie.length) { st.textContent = "⚠ nessuna fattura di questo prodotto nel periodo"; return; }
+    /* il sottogruppo si riscrive se cambia nello stesso gruppo; se il gruppo e' un altro, solo se ne ha uno scelto o se ce n'e' uno vecchio da togliere */
+    const cambiaSg = v.g != null && (stessa || v.g === cl.ora.g ? zNew !== zOra
+      : zNew != null || (M.zoneGruppo(v.g).length > 0 && coppie.some(c => M.zonaManuale(v.g, c.descrizione, c.fornitore))));
+    box.querySelectorAll("button,select,input").forEach(e => { e.disabled = true; });
+    st.textContent = "salvo…";
+    let p = Promise.resolve();
+    if (!stessa) p = p.then(() => posta({ classi_man: coppie.map(c => Object.assign({}, c, { categoria: v.c, sottocategoria: v.s, gruppo: v.g, macro: v.macro })) }))
+      .then(j => { M.classiManualiScritte(j.scritto); return salvaEmojiNuove(v.emo); });
+    if (cambiaSg) p = p
+      .then(() => v.zNuovo && M.zoneGruppo(v.g).indexOf(v.z) < 0 ? posta({ zone_voci: [{ gruppo: v.g, azione: "crea", zona: v.z }] }).then(j => { M.zoneVociScritte(j.scritto); }) : null)
+      .then(() => posta({ zone: coppie.map(c => ({ gruppo: v.g, descrizione: c.descrizione, fornitore: c.fornitore, zona: zNew })) }))
+      .then(j => { M.zonaManualeScritta(j.scritto); });
+    p.then(function () {
+      if (apri) {
+        apri.msg = stessa ? (zNew ? "✓ in «" + zNew + "»" : "✓ tolto dal sottogruppo")
+          : "✓ spostato in " + viaTesto(v.c, v.s, v.g) + (zNew ? " › " + zNew : "");
+        apri.msgSel = "[data-sp-msg]";
+      }
+      window.MEDUZA_RENDER_TIENI();
+    }).catch(function (err) {
+      box.querySelectorAll("button,select,input").forEach(e => { e.disabled = false; });
+      st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore");
+    });
   };
   const bAuto = q("[data-sp-auto]");
   if (bAuto) bAuto.onclick = function () { manda({ categoria: null }, "✓ tornato nella classificazione automatica"); };

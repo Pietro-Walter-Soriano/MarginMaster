@@ -2423,7 +2423,7 @@ summary.mt-z{font-size:14px;color:var(--tx2)}
 .mt-m>span:first-child::after{content:"macro"}
 .mt-s>span:first-child::after{content:"sottocategoria"}
 .mt-g>span:first-child::after{content:"gruppo"}
-.mt-z>span:first-child::after{content:"zona"}
+.mt-z>span:first-child::after{content:"sottogruppo"}
 details.lv-c>summary.mt-c>span:first-child::after{content:"categoria";font-size:10.5px;font-weight:700;letter-spacing:.08em;
   text-transform:uppercase;color:var(--tx3);margin-left:10px}
 /* zebra solo sulle righe dei livelli bassi: macro e categoria hanno gia' la loro superficie */
@@ -2500,6 +2500,11 @@ button.rb-chi:hover{text-decoration:underline}
 .uq .pk{margin:0 0 8px;background:transparent}
 /* D-206: Salva / Annulla stanno a DESTRA del campo che si modifica, non sotto. Sul telefono (schermo stretto) vanno sotto: a destra non c'e' posto. */
 .ed-r{display:flex;gap:10px 14px;align-items:flex-end}
+/* «Organizza il prodotto»: categoria, sottocategoria, gruppo e sottogruppo su UNA riga, senza andare a capo */
+.sp-riga{display:flex;flex-wrap:nowrap;gap:10px;align-items:flex-start}
+.sp-riga>label{flex:1 1 0;min-width:0}
+.sp-riga select,.sp-riga input[type=text]{width:100%;box-sizing:border-box;min-width:0!important}
+@media(max-width:480px){.sp-riga{flex-wrap:wrap}.sp-riga>label{flex:1 1 140px}}
 .ed-r>.ed-c{flex:1 1 auto;min-width:0}
 .ed-az{flex:none;display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .ed-az>button{white-space:nowrap}
