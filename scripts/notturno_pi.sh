@@ -6,7 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="/usr/local/bin:/usr/bin:/bin"
-HOST="${MM_HOST:-meduza-server}"; DEST="/var/lib/marginmaster/data"
+HOST="${MM_HOST:-meduza-server-cf}"; DEST="/var/lib/marginmaster/data"
 GIORNI=30; SOLO=""; AVVIA=1
 for a in "$@"; do case "$a" in --giorni=*) GIORNI="${a#*=}" ;; --solo=*) SOLO="${a#*=}" ;; --senza-server) AVVIA=0 ;; *) echo "argomento sconosciuto: $a" >&2; exit 64 ;; esac; done
 mkdir -p tmp; LOG=tmp/notturno_pi.log; STATO=tmp/notturno_pi.stato.json
