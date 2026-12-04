@@ -119,7 +119,10 @@ module.exports = async function fornitori(req, res) {
       const f = r.rows[0];
       res.statusCode = 200;
       res.setHeader("Content-Type", f.mime);
-      res.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(f.nome));
+      /* inline: il PDF o l'immagine si apre nella scheda nuova e si legge dal browser, non si scarica al clic.
+         Sono solo PDF/PNG/JPG, controllati sui primi byte in caricamento; nosniff impedisce di reinterpretarli. */
+      res.setHeader("Content-Disposition", "inline; filename*=UTF-8''" + encodeURIComponent(f.nome));
+      res.setHeader("X-Content-Type-Options", "nosniff");
       return req.method === "HEAD" ? res.end() : res.end(f.contenuto);
     }
     let stato;
