@@ -2,6 +2,8 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07)
+- **D-313 (07/12):** Ordini: «budget esaurito» in evidenza (fascia + «dopo l'ordine restano X» per ogni ordine, dal server) e permessi di invio spiegati prima del clic (LV2 oltre budget; accesso limitato ad alcuni centri → `limitato`). Test: `check_budget_evidenza`, `check_ordini_budget_ui`. Non provato su dati reali.
+
 - **D-312 (07/12):** Setup solo livello 1 (server + browser); Fatture: `fatture_fb` (solo cibo e bevande, acceso al LV2, non richiede i contabili) e `fatture_tutte` (archivio completo, richiede i contabili) nella tabella permessi; taglio sul server (`famiglie_fb.js`, stesso filtro del Food cost). Limite: chi ha anche i contabili riceve `/api/dati` intero. Test: `check_fatture_fb`. Non provato su dati reali.
 
 - **D-311 (07/12, fix PAX/ingredienti/Ordini):** PAX per piatto al posto di «quota per persona», tendina Ingredienti (fino all'ingrediente) nella scheda festa, spesa per persone di ogni menù, testata Ordini senza riepilogo se un solo fornitore su un solo centro. Non provata con dati reali; la testata Ordini non ha test.

@@ -272,12 +272,12 @@ module.exports = async function ordini(req, res) {
     const t1 = Date.now();
     const scarico = await scaricoValido(p, tenant, acc.sess);
     /* con il permesso scarico la persona vede tutti i centri e tutti gli ordini (Consegne); le scritture restano quelle del suo permesso e dei suoi centri */
-    const centri = scarico ? null : await centriDi(p, tenant, acc.sess), t2 = Date.now();
+    const elenco = await centriDi(p, tenant, acc.sess), centri = scarico ? null : elenco, t2 = Date.now();
     res.setHeader("Server-Timing", "stato;dur=" + (t1 - t0) + ", centri;dur=" + (t2 - t1) + ", totale;dur=" + (t2 - t0));
     if (t2 - t0 > 3000) console.warn("ordini GET lento: stato " + (t1 - t0) + " ms, centri " + (t2 - t1) + " ms, ordini " + (stato.ordini || []).length + ", lista " + (stato.lista || []).length);
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify(Object.assign(senzaBudget(perCentri(stato, centri), acc.sess), scarico ? { scarico: true } : {})));
+    return res.end(JSON.stringify(Object.assign(senzaBudget(perCentri(stato, centri), acc.sess), scarico ? { scarico: true } : {}, { limitato: !!elenco })));
   }
 
   if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return male(415, "serve Content-Type: application/json");
@@ -310,8 +310,9 @@ module.exports = async function ordini(req, res) {
     return male(502, "salvataggio non riuscito: non è stato cambiato nulla");
   }
   res.statusCode = 200;
-  return res.end(JSON.stringify(Object.assign({ ok: true }, senzaBudget(stato, acc.sess))));
+  return res.end(JSON.stringify(Object.assign({ ok: true, limitato: !!mioElenco }, senzaBudget(stato, acc.sess))));
 };
+module.exports.effettoBudget = effettoBudget;
 
 /* ------------------------------------------------------------------ utilita' */
 /* Chi usa solo alcuni centri: ogni centro nominato nella richiesta (o proprietario della riga toccata) deve essere uno dei suoi. Gli ordini
@@ -606,6 +607,23 @@ function statoBudgetCon(ctx, reparti, lista) {
   }
   return out;
 }
+/* D-313 (Walter, 07/12: «dare evidenza di quando finisce il budget»): per ogni centro con un limite, cosa resta DOPO questo ordine. Stessi conti di
+   `sforamentiCon` (gia' ordinato nel mese + righe dell'ordine), ma per TUTTI i centri toccati, non solo per chi sfora: la pagina dice «il budget finisce con
+   questo ordine» prima del clic, non l'errore dopo. Solo il limite del centro (voce vuota), in euro. */
+function effettoBudget(ctx, righe) {
+  const perCentro = new Map();
+  for (const r of righe) { const k = Number(r.reparto_id); if (!perCentro.has(k)) perCentro.set(k, []); perCentro.get(k).push(r); }
+  const out = [];
+  for (const b of ctx.budget) {
+    if (b.voce !== "") continue;
+    const rep = Number(b.reparto_id), nuove = perCentro.get(rep);
+    if (!nuove) continue;
+    const og = valoreRighe(dellaRep(ctx.gia, rep), ctx.prezzi), nu = valoreRighe(nuove, ctx.prezzi), limite = Number(b.importo);
+    const dopo = Math.round((og.tot + nu.tot) * 100) / 100;
+    out.push({ reparto: rep, nome: ctx.nomi.get(rep) || ("centro " + rep), budget: limite, dopo, resta: Math.round((limite - dopo) * 100) / 100, senza_prezzo: og.senza + nu.senza });
+  }
+  return out;
+}
 /* Per ogni fornitore della lista, cosa succederebbe se si preparasse l'ordine ADESSO: quanto vale e se sfora un limite. La pagina lo mostra
    prima del clic (il pulsante cambia, l'avviso c'e' gia'); `ids` sono le righe della lista, per agganciarlo al gruppo che la pagina disegna. */
 function anteprimaOrdini(ctx, lista) {
@@ -613,7 +631,7 @@ function anteprimaOrdini(ctx, lista) {
   for (const l of lista) { const k = normForn(l.fornitore); let g = gruppi.get(k); if (!g) gruppi.set(k, g = { fornitore: l.fornitore, righe: [] }); g.righe.push(l); }
   return [...gruppi.values()].map(g => {
     const v = valoreRighe(g.righe, ctx.prezzi);
-    return { fornitore: g.fornitore, ids: g.righe.map(l => Number(l.id)), valore: v.tot, senza_prezzo: v.senza, sforo: sforamentiCon(ctx, g.righe) };
+    return { fornitore: g.fornitore, ids: g.righe.map(l => Number(l.id)), valore: v.tot, senza_prezzo: v.senza, sforo: sforamentiCon(ctx, g.righe), effetto: effettoBudget(ctx, g.righe) };
   });
 }
 
@@ -867,3 +885,4 @@ function leggiBody(req) {
     req.on("error", ko);
   });
 }
+module.exports.normForn = normForn;

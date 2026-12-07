@@ -91,7 +91,7 @@ function api(metodo, corpo) {
 function applica(j) {
   const contatti = new Map();
   for (const [f, wa, note, email] of j.contatti || []) contatti.set(chiaveForn(f), { f, wa, note, email: email || "" });
-  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, giorni_ritardo: Number.isInteger(j.giorni_ritardo) ? j.giorni_ritardo : 3, scarico: !!j.scarico, lista: j.lista || [], ordini: j.ordini || [], recenti: j.recenti || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [], anteprima: [] }, j.budget) : null };
+  S.srv.dati = { schema_ok: j.schema_ok !== false, oggi: j.oggi, locale: j.locale || "", contatti, giorni_ritardo: Number.isInteger(j.giorni_ritardo) ? j.giorni_ritardo : 3, scarico: !!j.scarico, limitato: !!j.limitato, lista: j.lista || [], ordini: j.ordini || [], recenti: j.recenti || [], budget: j.budget ? Object.assign({ voci: [], prodotti: [], anteprima: [] }, j.budget) : null };
 }
 function carica(forza) {
   const R = S.srv;
@@ -152,6 +152,9 @@ const rep = id => { const l = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.tut
 /* D-217: cosa puo' fare chi guarda la pagina. «reparti» (tutto) fa tutto; altrimenti ordinare e consegnare sono due cose separate. */
 const puoOrdinare = () => !!(M.puo("reparti") || M.puo("ordini_crea"));
 const puoConsegnare = () => !!(M.puo("reparti") || M.puo("ordini_consegna"));
+/* D-313: gli ordini ai fornitori raccolgono i prodotti di TUTTI i centri: chi usa solo alcuni centri li prepara ma non li invia (il server risponderebbe 403).
+   Lo dice la pagina, prima del clic, invece dell'errore dopo. */
+const puoInviareOrdini = () => puoOrdinare() && !(S.srv.dati && S.srv.dati.limitato);
 const centri = () => (window.MEDUZA_REPARTI ? window.MEDUZA_REPARTI.centri() : []);
 const nomeRep = r => (r.emoji ? r.emoji + " " : "") + r.nome;
 const dotRep = r => "<i class='rp-dot' style='--rp:var(--rp-" + r.colore + ")'></i>";
@@ -543,14 +546,18 @@ function fasciaBudgetHtml(d) {
     const r = rep(c.reparto), usato = c.ordinato + c.in_lista, pct = c.budget > 0 ? usato / c.budget * 100 : (usato > 0 ? 101 : 0);
     const cl = pct > 100 ? "a" : pct >= 85 ? "m" : "g", resta = c.budget - usato;
     return "<button type='button' class='or-fb-p " + cl + "' data-or-a='budget-vai' title='" + escA(nomeRep(r) + ": ordinato " + M.eur(c.ordinato, 2) + (c.in_lista ? " + in lista " + M.eur(c.in_lista, 2) : "") + " su " + M.eur(c.budget, 2)) + "'>"
-      + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> " + (resta >= 0 ? "restano <b>" + eur(resta) + "</b>" : "<b>oltre di " + eur(-resta) + "</b>") + " <span class='fl'>su " + eur(c.budget) + "</span></button>";
+      + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> " + (resta >= 0.5 ? "restano <b>" + eur(resta) + "</b>" : resta > -0.5 ? "<b>budget esaurito</b>" : "<b>oltre di " + eur(-resta) + "</b>") + " <span class='fl'>su " + eur(c.budget) + "</span></button>";
   });
   const prod = (B.prodotti || []).filter(x => x.budget > 0 && (x.ordinato + x.in_lista) / x.budget >= 0.85).length;
   if (!pill.length) return "";
   /* il totale rimanente di tutti i centri con un budget (19/11, livelli 1 e 2) */
   const conB = B.centri.filter(c => c.budget != null), totB = conB.reduce((t, c) => t + c.budget, 0), totU = conB.reduce((t, c) => t + c.ordinato + c.in_lista, 0), totR = totB - totU;
   const pTot = conB.length > 1 ? "<span class='or-fb-p " + (totR < 0 ? "a" : totU / totB >= 0.85 ? "m" : "g") + "' title='Somma dei budget dei centri con un limite, meno ordinato e lista'><b>Totale</b> " + (totR >= 0 ? "restano <b>" + eur(totR) + "</b>" : "<b>oltre di " + eur(-totR) + "</b>") + " <span class='fl'>su " + eur(totB) + "</span></span>" : "";
-  return "<div class='or-fb' role='status' aria-label='Budget del mese'><span class='fl'>Budget di " + esc(meseTxt(B.mese)) + "</span> " + pill.join("") + pTot
+  const finiti = conB.filter(c => c.budget - (c.ordinato + c.in_lista) < 0.5);
+  const avviso = finiti.length ? "<span class='or-fb-al' role='alert'>⚠ " + (finiti.length === 1 ? "Budget esaurito: " : "Budget esaurito per " + finiti.length + " centri: ")
+    + finiti.map(c => esc(nomeRep(rep(c.reparto))) + (c.budget - (c.ordinato + c.in_lista) < -0.5 ? " (oltre di " + eur(c.ordinato + c.in_lista - c.budget) + ")" : "")).join(", ")
+    + ". " + (livello1() ? "Un nuovo ordine oltre il limite va forzato." : "Un nuovo ordine oltre il limite non parte: lo forza il livello 1.") + "</span>" : "";
+  return "<div class='or-fb' role='status' aria-label='Budget del mese'>" + avviso + "<span class='fl'>Budget di " + esc(meseTxt(B.mese)) + "</span> " + pill.join("") + pTot
     + (prod ? " <button type='button' class='or-fb-p m' data-or-a='budget-vai'>" + prod + (prod === 1 ? " prodotto vicino al limite" : " prodotti vicini al limite") + "</button>" : "") + "</div>";
 }
 
@@ -645,7 +652,13 @@ function quadranteHtml(d, r) {
         + "<button type='button' class='or-pm' data-or-a='riga-piu' data-id='" + l.id + "' aria-label='Una in più'>+</button>"
         + unitaSelect("class='or-un-s' data-or-u='" + l.id + "'" + (puo ? "" : " disabled"), l.unita, "unità", unitaAcquisto(l.descrizione, l.fornitore)) + "</div>"
         + "<div class='or-r4-a'>" + (l.preparata
-          ? "<button type='button' class='or-chip g or-chipb' data-or-a='conferma' data-f='" + escA(l.fornitore) + "' title='Conferma l’ordine a " + escA(l.fornitore) + " e invialo' aria-label='Conferma l’ordine a " + escA(l.fornitore) + "'>✓ Conferma</button>"
+          ? (() => {
+            /* stesso controllo del pulsante in «Preparazione ordini» (D-313): se l'ordine non puo' partire lo si dice qui, invece di mostrare l'errore dopo il clic */
+            const an = anteprimaDi(d, d.lista.filter(x => x.preparata && chiaveForn(x.fornitore) === chiaveForn(l.fornitore)));
+            const blocco = !puoInviareOrdini() ? "Il tuo accesso è limitato ad alcuni centri: gli ordini ai fornitori li invia chi li usa tutti"
+              : an && an.sforo.length && !livello1() ? "Supera il budget: solo il livello 1 può forzare l’ordine" : "";
+            return "<button type='button' class='or-chip " + (blocco ? "m" : "g") + " or-chipb' data-or-a='conferma' data-f='" + escA(l.fornitore) + "'" + (blocco ? " disabled" : "") + " title='" + (blocco ? escA(blocco) : "Conferma l’ordine a " + escA(l.fornitore) + " e invialo") + "' aria-label='Conferma l’ordine a " + escA(l.fornitore) + "'>" + (blocco ? "🔒 Non consentito" : "✓ Conferma") + "</button>";
+          })()
           + "<button type='button' class='or-x' data-or-a='riga-ritira' data-id='" + l.id + "' title='Rimetti in lista: non andrà nell’ordine' aria-label='Rimetti in lista " + escA(l.descrizione) + "'>↺</button>"
           : "<button type='button' class='btn or-invia1' data-or-a='invia' data-id='" + l.id + "' aria-label='Invia " + escA(l.descrizione) + " alla preparazione'" + (S.ui.occupato ? " disabled" : "") + ">Invia →</button>")
         + "<button type='button' class='or-x' data-or-a='riga-togli' data-id='" + l.id + "' title='Togli dalla lista' aria-label='Togli " + escA(l.descrizione) + "'>✕</button></div></div>").join("")
@@ -689,6 +702,17 @@ function suggeritiHtml(sug) {
       + (r.fra < 0 ? "in ritardo di " + (-r.fra) + " gg" : r.fra === 0 ? "atteso oggi" : "tra " + r.fra + " gg") + "</span></button>").join("") + "</div>";
 }
 
+/* D-313: «dopo questo ordine restano X» per ogni centro con un limite toccato dall'ordine; «il budget finisce» se arriva a zero; «oltre» se sfora */
+function effettoHtml(an) {
+  const e = an && an.effetto;
+  if (!e || !e.length) return "";
+  const eur = v => M.eur(v, 0);
+  return "<div class='or-eff' aria-label='Budget dopo questo ordine'>" + e.map(z => {
+    const r = rep(z.reparto), sfora = z.resta < -0.5, fine = !sfora && z.resta < 0.5, cl = sfora ? "a" : fine || (z.budget > 0 && z.dopo / z.budget >= 0.85) ? "m" : "g";
+    return "<span class='or-fb-p " + cl + "' title='" + escA(nomeRep(r) + ": già ordinato nel mese + questo ordine = " + M.eur(z.dopo, 2) + " su " + M.eur(z.budget, 2)) + "'>" + dotRep(r) + "<b>" + esc(nomeRep(r)) + "</b> "
+      + (sfora ? "oltre di <b>" + eur(-z.resta) + "</b>" : fine ? "il budget <b>finisce</b> con questo ordine" : "dopo l’ordine restano <b>" + eur(z.resta) + "</b>") + " <span class='fl'>su " + eur(z.budget) + "</span></span>";
+  }).join("") + "</div>";
+}
 /* l'anteprima del server per il gruppo di righe di un fornitore (lo stesso conto del blocco): null se il server non l'ha mandata */
 function anteprimaDi(d, righe) {
   const A = d.budget && d.budget.anteprima;
@@ -883,7 +907,7 @@ function preparazioneHtml(d) {
   let h = "<details class='or-prep' data-or-k='prep'" + (S.ui.aperti.has("prep") ? " open" : "") + "><summary class='or-prepH'><span class='or-prepT'><span class='or-prepC' aria-hidden='true'></span><h3>Preparazione ordini</h3>"
     + (tutti && !unico ? "<span class='or-vn b'>" + tutti + (tutti === 1 ? " fornitore" : " fornitori") + " · " + nProd + (nProd === 1 ? " prodotto" : " prodotti") + "</span>" : "") + "</span>"
     + (valoreTot > 0 && !unico ? "<span class='or-prepV'>circa <b>" + M.eur(valoreTot, 2) + "</b></span>" : "") + "</summary>"
-    + (tutti > 1 ? "<div class='or-prepB'><span class='fl'>Hai " + tutti + " ordini pronti: mandali uno per uno, o tutti insieme.</span><button type='button' class='btn ok' data-or-a='invia-tutti-ordini'" + (S.ui.occupato ? " disabled" : "") + ">Invia tutti gli ordini (" + tutti + ") →</button></div>" : "");
+    + (tutti > 1 ? "<div class='or-prepB'><span class='fl'>Hai " + tutti + " ordini pronti: mandali uno per uno, o tutti insieme.</span><button type='button' class='btn ok' data-or-a='invia-tutti-ordini'" + (S.ui.occupato || !puoInviareOrdini() ? " disabled" : "") + ">Invia tutti gli ordini (" + tutti + ") →</button></div>" : "");
   if (!tutti) return h + "<div class='or-vuoto'><b>Niente in preparazione.</b><div class='fl'>Premi «Invia →» su un prodotto, o «Invia tutto» su un centro: qui compare l’ordine per ogni fornitore.</div></div></details>";
   h += daFare.map(x => {
     const tot = RC.sommaPerProdotto(x.righe), c = d.contatti.get(chiaveForn(x.f));
@@ -896,7 +920,9 @@ function preparazioneHtml(d) {
     const sforoTxt = sfora ? an.sforo.map(z => z.nome + (z.prodotto ? " · " + z.prodotto : "") + " oltre di " + (z.um === "EUR" ? M.eur(z.oltre, 2) : M.num(z.oltre, 2) + " " + String(z.um).toLowerCase())).join("; ") : "";
     return "<div class='card or-fo" + stato + "' data-or-forn='" + escA(kf) + "'><div class='or-fo-h'><div class='or-fo-t'><b class='or-fo-n'>" + esc(x.f) + "</b> <span class='fl'>" + tot.length + (tot.length === 1 ? " prodotto" : " prodotti") + "</span></div>"
       + (an && an.valore > 0 ? "<div class='or-an'>Vale circa <b>" + M.eur(an.valore, 2) + "</b>" + (an.senza_prezzo ? "<span class='fl'>" + an.senza_prezzo + (an.senza_prezzo === 1 ? " riga senza prezzo" : " righe senza prezzo") + "</span>" : "") + "</div>" : "") + "</div>"
-      + (sfora ? "<div class='or-ban r' role='alert'>⚠ <span>Supera il budget: " + esc(sforoTxt) + "</span></div>" : "")
+      + effettoHtml(an)
+      + (sfora ? "<div class='or-ban r' role='alert'>⚠ <span>Supera il budget: " + esc(sforoTxt) + (livello1() ? "" : ". <b>Solo il livello 1 può forzare l’ordine.</b>") + "</span></div>" : "")
+      + (!puoInviareOrdini() ? "<div class='or-ban y' role='status'>🔒 <span>Il tuo accesso è limitato ad alcuni centri: l’ordine a questo fornitore raccoglie i prodotti di tutti i centri, quindi lo invia chi li usa tutti.</span></div>" : "")
       + (senzaC ? "<div class='or-ban y'>Mancano WhatsApp ed e-mail di questo fornitore: aggiungili per poter inviare.</div>" : "")
        + "<div class='or-fo-r'>" + tot.map(t => {
          const uguali = (a, b) => String(a || "").trim().toUpperCase() === String(b || "").trim().toUpperCase();
@@ -911,8 +937,9 @@ function preparazioneHtml(d) {
         + "<button type='button' class='btn ok or-fo-go' data-or-a='ordine-crea' data-f='" + escA(x.f) + "' data-solo='1' data-m='wa'" + (S.ui.occupato ? " disabled" : "") + ">WhatsApp</button>"
         + "<button type='button' class='btn ok or-fo-go' data-or-a='ordine-crea' data-f='" + escA(x.f) + "' data-solo='1' data-m='mail'" + (S.ui.occupato ? " disabled" : "") + ">E-mail</button>"
         + "<button type='button' class='btn pv-mini' data-or-a='conferma-annulla'>Annulla</button></div>"
-        : "<button type='button' class='btn " + (sfora ? "pri" : "ok") + " or-fo-go' data-or-a='conferma' data-f='" + escA(x.f) + "'" + (S.ui.occupato ? " disabled" : "")
-          + (sfora ? " title='Supera il budget: " + (livello1() ? "puoi forzarlo dopo una conferma" : "solo il livello 1 può forzarlo") + "'" : (c && c.wa && c.email ? " title='Poi scegli: WhatsApp o e-mail'" : "")) + ">" + (sfora ? (livello1() ? "Conferma (oltre il budget)…" : "Oltre il budget") : "Conferma") + "</button>")
+        : "<button type='button' class='btn " + (sfora ? "pri" : "ok") + " or-fo-go' data-or-a='conferma' data-f='" + escA(x.f) + "'" + (S.ui.occupato || !puoInviareOrdini() || (sfora && !livello1()) ? " disabled" : "")
+          + (!puoInviareOrdini() ? " title='Il tuo accesso è limitato ad alcuni centri: gli ordini ai fornitori li invia chi li usa tutti'" : sfora ? " title='Supera il budget: " + (livello1() ? "puoi forzarlo dopo una conferma" : "solo il livello 1 può forzarlo") + "'" : (c && c.wa && c.email ? " title='Poi scegli: WhatsApp o e-mail'" : ""))
+          + ">" + (!puoInviareOrdini() ? "Invio non consentito" : sfora ? (livello1() ? "Conferma (oltre il budget)…" : "Oltre il budget: non parte") : "Conferma") + "</button>")
       + "<button type='button' class='btn or-fo-rm' data-or-a='riporta' data-f='" + escA(x.f) + "' title='Rimetti questi prodotti nella lista dei centri'>↺ Rimetti in lista</button></div></div>";
   }).join("");
   h += ap.map(o => ordineHtml(d, o)).join("");
