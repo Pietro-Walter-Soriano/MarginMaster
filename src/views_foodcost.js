@@ -1160,6 +1160,7 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
     if (rg.t === "sot") {
       if (!c.taglioDi) { acc.problemi.push(nome + dove + ": " + (c.problema || "il taglio non si calcola")); continue; }
       const kgTaglio = c.lordo * c.gu / 1000 * f, kgIntero = kgTaglio / (c.taglioDi.resa / 100);
+      if (!(kgIntero > 0) || !isFinite(kgIntero)) { acc.problemi.push(nome + dove + ": quantità zero o mancante nella distinta, non è nella lista"); continue; }
       acc.righe.push({ descrizione: rg.desc, fornitore: rg.forn, unita: "kg", quantita: kgIntero, costo: kgIntero * c.taglioDi.intero, per: per + " · taglio «" + rg.taglio + "»" });
       continue;
     }
@@ -1167,6 +1168,8 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
     const q = peso ? c.lordo * c.gu / 1000 * f : c.lordo * f;
     const unita = peso ? (canUm(c.um) === "LT" ? "lt" : "kg") : contaTxt(c.um);
     if (c.problema) acc.avvisi.push(nome + dove + ": " + c.problema);
+    /* una quantita' a zero (ingrediente senza quantita' scritta) o non numerica non e' una riga da comprare: il server rifiuterebbe TUTTA la lista per colpa sua */
+    if (!(q > 0) || !isFinite(q)) { acc.problemi.push(nome + dove + ": quantità zero o mancante nella distinta, non è nella lista"); continue; }
     acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: q,
       costo: c.costo == null ? null : c.costo * f, per });
   }
