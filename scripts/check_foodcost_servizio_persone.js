@@ -76,9 +76,17 @@ async function passaAgliOrdini(corpo, spesaOspiti, economia = true) {
   }
 }
 const vc = new VirtualConsole(); vc.on("jsdomError", e => errori.push(e.message));
-const html = fs.readFileSync(path.join(__dirname, "../dist/meduza-cruscotto.html"), "utf8");
+const bevanda = "Bevanda prova PAX", fornitoreBevanda = "Fornitore prova bevande";
+const html = fs.readFileSync(path.join(__dirname, "../dist/meduza-cruscotto.html"), "utf8")
+  .replace(/var DATA = (\{.*\});\s*$/m, (_, json) => {
+    const dati = JSON.parse(json);
+    dati.acquisti.push({ idSdi: "BEV-PAX", data: dati.meta.periodo.a, fornitore: fornitoreBevanda, totale: 8,
+      righe: [{ descrizione: bevanda, prodotto: bevanda, categoria: "Bevande prova", qty: 2, unita: "LT", totale: 8 }] });
+    return "var DATA = " + JSON.stringify(dati) + ";\n";
+  });
 const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
   beforeParse(w) {
+    w.CREATE_DB = [["categoria", "", "Bevande prova", "BEVERAGE"]];
     const noop = () => {};
     w.scrollTo = w.scrollBy = w.Element.prototype.scrollIntoView = noop;
     w.requestAnimationFrame = cb => w.setTimeout(() => cb(w.performance.now()), 16);
@@ -591,6 +599,22 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(el("fc-nome-matita").hidden, false);
   el("fc-nome").click();
   assert.equal(el("fc-nome").readOnly, true, "dopo il primo Salva serve la matitina");
+  scriviFc("fc-cerca", bevanda);
+  await (await attendi(() => [...d.querySelectorAll("#fc-root [data-opt]")].find(x => x.textContent.includes(fornitoreBevanda)), "bevanda dalle fatture")).click();
+  const uBevanda = d.querySelector("[data-fc-in='u'][data-r='0']"), qBevanda = d.querySelector("[data-fc-in='q'][data-r='0']");
+  assert.equal(uBevanda.value, "pax");
+  assert.equal(qBevanda.value, "1");
+  assert.match(el("fc-c-0").textContent, /4,00/);
+  cambiaSugo(qBevanda, "4", "input");
+  assert.match(el("fc-c-0").textContent, /1,00/, "un litro a 4 € condiviso fra 4 persone");
+  cambiaSugo(uBevanda, "l", "change");
+  cambiaSugo(qBevanda, "0,5", "input");
+  assert.match(el("fc-c-0").textContent, /2,00/, "resta possibile indicare la quantità fisica");
+  cambiaSugo(uBevanda, "pax", "change");
+  cambiaSugo(qBevanda, "4", "input");
+  await salvaFc();
+  await attendi(() => pax.righe[0]?.u === "pax" && el("fc-stato").textContent === "✓ Salvata", "salvataggio PAX della bevanda");
+  assert.equal(FC.fabbisogno(14, 4).righe[0].quantita, 1, "nei fabbisogni 4 porzioni richiedono 1 litro, non 4");
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });

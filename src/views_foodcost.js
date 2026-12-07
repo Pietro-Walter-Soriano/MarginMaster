@@ -139,7 +139,8 @@ const unitaQ = um => {
 };
 const uTxt = u => (u === "l" ? "lt" : u === "porz" ? "porz." : u);
 const famU = u => (u === "g" || u === "kg" ? "KG" : u === "ml" || u === "cl" || u === "l" ? "LT" : "N");
-const paxRiga = rg => rg.t === "dis" && rg.u === "pax";
+const paxRiga = rg => rg.u === "pax";
+const puoUsarePax = (rg, prodotto) => rg.t === "dis" || (rg.t === "acq" && M.famMacro(prodotto?.macro) === "BEVERAGE");
 const paxValido = n => Number.isInteger(n) && n >= 1 && n <= 5000;
 /* quanti grammi (peso/volume) o 1 (conteggio) vale un'unita' di quantita' per questo prezzo; null = non si converte */
 const fattoreQ = (u, um) => (A_PESO(um) ? (G_DI[u] != null ? G_DI[u] : null) : (u === contaTxt(um) ? 1 : null));
@@ -557,7 +558,7 @@ function costoRiga(rg, visti, al) {
   /* LA QUANTITA' E L'UNITA' DEL PREZZO (D-187): al kg si conta a g o kg, al litro a ml, cl o l, il resto a conteggio (pz, ct, cf…).
      `lordo` e `netto` restano nell'unita' scritta (`uq`); `gu` = grammi per unita' (peso/volume), 1 per il conteggio. */
   const pax = paxRiga(rg), n = numIt(rg.q);
-  // PAX ripartisce una porzione (o unità tecnica) del preparato, non il suo intero lotto.
+  // PAX ripartisce una porzione del preparato o un'unità del prezzo della bevanda.
   // Da qui in avanti costo, netto, lordo e fabbisogno usano la stessa quantità effettiva.
   const sc = scartoEff(rg), uq = pax ? uDefault(o.um) : rg.u || uDefault(o.um), gu = fattoreQ(uq, o.um);
   const qn = pax ? (paxValido(n) ? 1 / n : null) : n;
@@ -1895,14 +1896,14 @@ function rigaHtml(rg, i) {
       + (d && d !== S.ed ? "<button type='button' class='fc-link' data-fc='apri-dis' data-id='" + d.id + "'>apri</button>" : "");
     prezzo = c.p == null ? "<span class='fl'>—</span>" : "<b>" + eur2(c.p) + "</b><span class='fc-sub'>dalla distinta</span>" + litri;
   }
-  const preparato = rg.t === "dis", pax = paxRiga(rg), uC = rg.u || uDefault(um);
-  const opzQ = preparato ? [...new Set(["pax", "porz", "kg", "l", uDefault(um)].filter(Boolean))] : unitaQ(um);
+  const preparato = rg.t === "dis", pax = paxRiga(rg), conPax = puoUsarePax(rg, c.s) || pax, uC = rg.u || uDefault(um);
+  const opzQ = preparato ? [...new Set(["pax", "porz", "kg", "l", uDefault(um)].filter(Boolean))] : [...(conPax ? ["pax"] : []), ...unitaQ(um)];
   if (rg.u && opzQ.indexOf(rg.u) < 0) opzQ.push(rg.u);   // una distinta salvata in g, ml… non cambia di nascosto
   const uOk = opzQ.indexOf(uC) >= 0;
   const qLab = pax ? "Persone che condividono" : preparato ? "Quantità usata" : "Totale ricetta";
   const qta = "<b class='fc-netto-persona' id='fc-q-unit-" + i + "'>—</b><span class='fc-sub' id='fc-q-lab-" + i + "'>" + qLab + "</span>"
-    + "<span class='fc-in2" + (preparato ? " fc-q-preparato" : "") + "'><input type='text' data-fc-in='q'" + da + " inputmode='" + (pax ? "numeric" : "decimal") + "' aria-labelledby='fc-q-lab-" + i + "' placeholder='" + (pax ? "1" : "0") + "' value='" + esc(rg.q) + "'>"
-    + "<select data-fc-in='u'" + da + " aria-label='Unità della quantità' title='" + (preparato ? "PAX divide una porzione o unità del preparato; le altre unità indicano quanta preparazione usare" : "Scegli l’unità in cui scrivi la quantità") + "'>" + (uOk ? "" : "<option value='' selected>— unità —</option>")
+    + "<span class='fc-in2" + (conPax ? " fc-q-preparato" : "") + "'><input type='text' data-fc-in='q'" + da + " inputmode='" + (pax ? "numeric" : "decimal") + "' aria-labelledby='fc-q-lab-" + i + "' placeholder='" + (pax ? "1" : "0") + "' value='" + esc(rg.q) + "'>"
+    + "<select data-fc-in='u'" + da + " aria-label='Unità della quantità' title='" + (preparato ? "PAX divide una porzione o unità del preparato" : conPax ? "PAX divide un’unità di acquisto (es. un litro o un pezzo) fra più persone" : "Scegli l’unità in cui scrivi la quantità") + "'>" + (uOk ? "" : "<option value='' selected>— unità —</option>")
     + opzQ.map(x => {
       const compatibile = !preparato || x === "pax" || x === uC || (fattoreQ(x, um) != null && (!A_PESO(um) || famU(x) === famUm(um)));
       return "<option value='" + esc(x) + "'" + (x === uC ? " selected" : "") + (compatibile ? "" : " disabled") + ">" + esc(x === "pax" ? "PAX" : preparato && x === "porz" ? "Porzioni" : preparato && x === "l" ? "l" : uTxt(x)) + "</option>";
@@ -2192,24 +2193,22 @@ function scegli(x) {
   else if (x.tipo === "dis") nuova = { t: "dis", id: x.d.id, nome: x.d.nome };
   else nuova = { t: "man", nome: x.nome, um: "KG", p: "" };
   const per = S.cerca.per;
-  /* l'unita' della quantita' la sceglie il programma dal prodotto (D-187): g al kg, ml al litro, il conteggio della fattura a
-     pezzi, cartoni, confezioni; una distinta per porzioni si conta in porzioni */
-  /* Walter, 03/12: un INGREDIENTE parte nella sua unita' (kg, l, pz…); un PREPARATO (un'altra distinta) parte in PAX */
-  nuova.u = nuova.t === "dis" ? "pax" : uDefault(nuova.um);
+  /* D-314: PAX per preparati e bevande; gli altri ingredienti partono nell'unità di acquisto. */
+  nuova.u = puoUsarePax(nuova, x.s) ? "pax" : uDefault(nuova.um);
   if (per != null && ed.righe[per]) {
     const vecchia = ed.righe[per];
     /* sostituendo un prodotto la quantita' resta solo se l'unita' e' la stessa: 100 g d'olio non diventano 100 ml di altro */
     /* …o se e' della stessa famiglia del nuovo prezzo (g o kg al kg; ml, cl o lt al litro): la riga del foglio in «100 g» tiene i suoi
        100 g anche se l'unita' proposta da sola ora e' il kg (28/10) */
-    if (vecchia.u && vecchia.u !== nuova.u && fattoreQ(vecchia.u, nuova.um || "KG") != null && famU(vecchia.u) === famU(nuova.u)) nuova.u = vecchia.u;
-    nuova.q = vecchia.u === nuova.u ? vecchia.q : ""; nuova.scarto = vecchia.scarto;
+    if (nuova.u !== "pax" && vecchia.u && vecchia.u !== nuova.u && fattoreQ(vecchia.u, nuova.um || "KG") != null && famU(vecchia.u) === famU(nuova.u)) nuova.u = vecchia.u;
+    nuova.q = vecchia.u === nuova.u ? vecchia.q : nuova.t === "acq" && nuova.u === "pax" ? "1" : ""; nuova.scarto = vecchia.scarto;
     /* sostituendo il prodotto lo scarto della riga resta se c'e'; se la riga non ne aveva, si propone quello ricordato per il NUOVO prodotto */
     if (!nuova.scarto) nuova.scarto = scartoRicordato(nuova);
     if (vecchia.nome && x.tipo === "acq") nuova.nome = vecchia.nome;
     ed.righe[per] = nuova;
   } else {
     if (ed.righe.length >= MAX_RIGHE) return;
-    nuova.q = ""; nuova.scarto = scartoRicordato(nuova);
+    nuova.q = nuova.t === "acq" && nuova.u === "pax" ? "1" : ""; nuova.scarto = scartoRicordato(nuova);
     ed.righe.push(nuova);
   }
   const dove = per != null ? per : ed.righe.length - 1;
@@ -2602,9 +2601,9 @@ function aggancia(root) {
     else if (campo === "u" && t.value) {
       const rg = ed.righe[i];
       rg.u = t.value;
-      if (rg.t === "dis") {
+      if (rg.t === "dis" || (rg.t === "acq" && t.querySelector("option[value='pax']"))) {
         const pax = paxRiga(rg), input = root.querySelector("[data-fc-in='q'][data-r='" + i + "']");
-        el("fc-q-lab-" + i).textContent = pax ? "Persone che condividono" : "Quantità usata";
+        el("fc-q-lab-" + i).textContent = pax ? "Persone che condividono" : rg.t === "dis" ? "Quantità usata" : "Totale ricetta";
         if (input) {
           input.inputMode = pax ? "numeric" : "decimal";
           input.placeholder = pax ? "1" : "0";
