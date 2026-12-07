@@ -88,7 +88,10 @@ function avviaApp() {
    numeri si apre — views2.js le toglie dal menu — e la banda "dimostrativo" non compare.
    Senza MEDUZA_SESSIONE (vecchio gate, file singolo) si resta sul percorso di sempre. */
 const SESS = window.MEDUZA_SESSIONE || null;
-if (SESS && !(SESS.permessi && SESS.permessi.contabili === true)) {
+/* SOLO FOOD COST (D-308): chi ha il Food cost ma non i dati contabili riceve da /api/dati_foodcost le sole righe di acquisto di cibo e bevande. Nessuna scheda contabile
+   si apre (views2.js le toglie dal menu, come per chi non ha niente) e le scelte condivise partono lo stesso, ma filtrate dal server. */
+const SOLO_FC = !!(SESS && SESS.permessi && SESS.permessi.contabili !== true && SESS.permessi.foodcost === true);
+if (SESS && !SOLO_FC && !(SESS.permessi && SESS.permessi.contabili === true)) {
   /* Il periodo qui non descrive dati (non ce ne sono): e' il dominio del selettore di
      periodo, che per questo livello filtra solo le schede di Tracciabilita'. Con da = a = oggi
      il periodo di default (12 mesi) si ridurrebbe a "solo oggi", e le schede di ieri sparirebbero.
@@ -113,7 +116,7 @@ const prezziBase = fetch("/api/prezzi_base", { credentials: "same-origin" })
   .then(function (r) { return r.ok ? r.json() : null; })
   .catch(function () { return null; });
 
-fetch("/api/dati?finestra=" + encodeURIComponent(FIN), {
+fetch((SOLO_FC ? "/api/dati_foodcost" : "/api/dati") + "?finestra=" + encodeURIComponent(FIN), {
   credentials: "same-origin",
   headers: { "Accept": "application/json" },
 }).then(function (r) {

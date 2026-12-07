@@ -60,8 +60,13 @@ module.exports = async function prezzi_base(req, res) {
 
   const cfg = A.config(process.env);
   if (cfg.errore) return male(503, cfg.errore);
-  const acc = await A.accesso(req, cfg, "contabili");
+  /* D-308: chi ha il Food cost senza i dati contabili legge qui solo le scelte che servono al calcolo dei costi (scarti, pesi, unita', sottoprodotti, classi a mano),
+     MAI benchmark, costi fuori fattura o budget: sono numeri dell'azienda. Scrivere resta dei contabili (e dei permessi propri di ogni azione). */
+  const acc = await A.accesso(req, cfg, null);
   if (!acc.sess) return male(acc.codice, acc.errore);
+  const conContabili = P.puo(acc.sess, "contabili");
+  const soloFoodcost = !conContabili && P.puo(acc.sess, "foodcost") && (req.method === "GET" || req.method === "HEAD");
+  if (!conContabili && !soloFoodcost) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
 
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
@@ -165,6 +170,12 @@ module.exports = async function prezzi_base(req, res) {
     const budget_spesa = m(rBudget, x => ({ livello: x.livello, voce: x.voce, importo: Number(x.importo) })), budget_spesa_ok = !!rBudget;
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
+    if (soloFoodcost) {
+      /* solo cio' che serve a calcolare i costi delle distinte: niente benchmark, promemoria, costi extra, budget, fatture escluse */
+      return res.end(JSON.stringify({ prezzi: {}, unita: {}, note: {}, massimi: {}, firma: {}, unita_rif, zone_man: [], zone_voci: [], zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok,
+        cestino: [], cestino_ok, unita_man, peso_man, peso_man_ok, scarti, scarti_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
+        bench_scelti: [], bench_scelti_ok, sottoprodotti, sottoprodotti_ok, costi_extra: [], costi_extra_ok: false, budget_spesa: [], budget_spesa_ok: false }));
+    }
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
       peso_man, peso_man_ok, scarti, scarti_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
       bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok, costi_extra, costi_extra_ok, budget_spesa, budget_spesa_ok }));

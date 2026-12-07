@@ -511,7 +511,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const vecchia = await passaAgliOrdini({ azione: "spesa-genera", id: o.id, ospiti: 25, menu_firma: g.menu_firma, righe: g.righe }, null);
   assert.equal(vecchia.status, 409, "un calcolo partito con la vecchia ripartizione non si salva");
   const invalida = SV.valida({ ...festa, sala: { coperti: { mare: 12 } } }, { prezzo: true });
-  assert.match(invalida.errore, /somma dei coperti/);
+  assert.match(invalida.errore, /devono essere 25 in tutto/);
   const staff = await passaAgliOrdini({ ...festa, azione: "ordine", sala: { ...festa.sala, tavoli: 5, riservati: { festeggiato: "alterato" } } }, null, false);
   assert.equal(staff.status, 200);
   assert.equal(staff.j.ordini[0].sala.riservati, undefined);

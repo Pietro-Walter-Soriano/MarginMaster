@@ -48,10 +48,14 @@ const CATALOGO = [
     desc: "Rubrica dei fornitori a cui chiedere un prezzo e invio della lista dei prodotti via "
       + "WhatsApp o e-mail (Preventivi, e «+ Preventivo» nella scheda di un articolo).",
     dipende: "contabili" },
+  /* D-308 (Walter, 07/12): «si puo' dare accesso solo a food-cost, senza "Dati contabili"». Il Food cost NON dipende piu' dai contabili: chi lo ha
+     senza di loro riceve da /api/dati_foodcost (api/_rotte/dati_foodcost.js) solo le righe di acquisto di cibo e bevande (prodotto, fornitore, unita',
+     quantita', importo di riga), mai fatturato, costi, margini, totali per categoria o merce non alimentare. Il server decide cosa parte, non il browser. */
   { id: "foodcost", nome: "Food cost — distinte",
     desc: "Creare, modificare, importare e cancellare le distinte base dei piatti e vederne il "
-      + "costo dai prezzi pagati (Food cost).",
-    dipende: "contabili" },
+      + "costo dai prezzi pagati (Food cost). Non richiede i dati contabili: senza, vede solo i prezzi "
+      + "di cibo e bevande che servono alle distinte, non fatturato, costi o margini.",
+    dipende: null },
   /* D-141: le fatture si VEDONO con i contabili (sono la stessa fonte); segnarle pagate cambia
      lo stato che leggono tutti, quindi e' un permesso a parte, come i benchmark. */
   { id: "pagamenti", nome: "Fatture — segnare pagate",
@@ -96,6 +100,12 @@ const CATALOGO = [
   { id: "servizio", nome: "Ordini di servizio — vedere",
     desc: "Vedere gli ordini di servizio delle feste: data, occasione, menu scelto, quante persone e le note per la cucina. Non mostra prezzi. Non richiede i dati contabili.",
     dipende: null },
+  /* D-309 (Walter, 07/12): «telefono cliente ecc. presenti di default al livello 2». I CONTATTI della festa (telefono, e-mail e indirizzo del cliente, il festeggiato e i
+     referenti) si vedono e si scrivono con questo permesso; prezzo, acconto e costi riservati restano del solo livello 1. Aperto di partenza al LV2, quindi gli utenti di
+     quel livello lo hanno da subito (nessuna riga nel database: vale il default). */
+  { id: "servizio_cliente", nome: "Ordini di servizio — contatti del cliente",
+    desc: "Vedere (e, con «compilare», scrivere) telefono, e-mail e indirizzo del cliente, il festeggiato e i referenti di una festa. Non mostra prezzi, acconti o costi.",
+    dipende: "servizio" },
   { id: "servizio_modifica", nome: "Ordini di servizio — compilare",
     desc: "Creare, modificare, annullare ed eliminare gli ordini di servizio (menu, persone, note). Non mostra prezzi.",
     dipende: "servizio" },
@@ -128,12 +138,12 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * ma i benchmark — che cambiano gli alert per tutti — restano al dirigente. Il LV3 e' la
  * cucina: tracciabilita' completa, niente contabilita'. I preventivi (D-108) vanno con chi fa
  * gli acquisti in ufficio: il LV2 si', la cucina no. Il food cost (D-118) legge i prezzi pagati,
- * quindi va con i contabili: il LV2 si', la cucina no finche' il dirigente non lo apre. I totali per
+ * quindi il LV2 lo ha e la cucina no finche' il dirigente non lo apre (dal D-308 non richiede piu' i contabili). I totali per
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: false, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
