@@ -67,6 +67,10 @@ const CATALOGO = [
     desc: "L'archivio Fatture limitato alle fatture che hanno almeno una riga di cibo o bevande (FOOD, BEVERAGE), con il loro XML. Le altre (affitti, utenze, consulenze…) non compaiono. "
       + "Non richiede i dati contabili. Con «Fatture — archivio completo» si vedono tutte.",
     dipende: null },
+  { id: "fatture_riepilogo", nome: "Fatture — vedere il riepilogo",
+    desc: "Mostra i cinque riquadri: Ricevute, Da pagare, Pagate, Scadute e non pagate, Periodo precedente. "
+      + "Richiede i dati contabili e non dà accesso all’archivio: elenco, documenti e filtri seguono i loro permessi.",
+    dipende: "contabili" },
   /* D-141: segnare una fattura pagata cambia lo stato che leggono tutti, quindi e' un permesso a parte, come i benchmark. */
   { id: "pagamenti", nome: "Fatture — segnare pagate",
     desc: "Segnare una fattura pagata (con la data) o di nuovo da pagare, nell'archivio Fatture.",
@@ -152,8 +156,8 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, fatture_tutte: false, fatture_fb: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, fatture_tutte: false, fatture_fb: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: false, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, fatture_tutte: false, fatture_fb: true, fatture_riepilogo: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, fatture_tutte: false, fatture_fb: false, fatture_riepilogo: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: false, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);

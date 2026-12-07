@@ -120,7 +120,8 @@ function carica(forza) {
     const pag = new Map((j.pagate || []).map(p => [String(p.s), p]));          // s -> { s, il (se pagata per intero), vers: [pagamenti] }
     const ff = (j.fatture || []).map(x => prepara(x, pag.get(String(x.s)) || null, j.oggi));
     R.dati = { fatture: ff, per: new Map(ff.map(x => [x.s, x])), pag_ok: j.pag_ok !== false,
-      puo: !!j.puo_segnare, oggi: j.oggi || M.isoD(new Date()), soloFb: !!j.solo_fb, fbOk: j.fb_ok !== false };
+      puo: !!j.puo_segnare, oggi: j.oggi || M.isoD(new Date()), soloFb: !!j.solo_fb, fbOk: j.fb_ok !== false,
+      riepilogo: j.puo_riepilogo === true };
     R.quando = Date.now();
     for (const s of [...S.sel]) if (!R.dati.per.has(s)) S.sel.delete(s);
   }).catch(e => { R.errore = e.message || String(e); })
@@ -261,7 +262,7 @@ V.fatture = function () {
     + "</div>"
     + "<div id='ft-sel-f' class='ft-griglia'></div>"
     + "</div>"
-    + "<div id='ft-kpi' class='ft-kpi'></div>"
+    + "<div id='ft-kpi' class='ft-kpi' hidden></div>"
     + "<div id='ft-azioni'></div>"
     + "<div id='ft-lista'></div>"
     + "</div>";
@@ -357,9 +358,14 @@ function riquadroVariazione(ff, iv) {
     + "<span class='dl'>" + nF(fp.length) + "</span>" + per + "</div>";
 }
 function dipingiKpi(ff) {
-  const box = el("ft-kpi"), R = S.srv.dati;
-  if (!box) return;
-  if (!R) { box.innerHTML = ""; return; }
+  const box = el("ft-kpi"), root = el("ft-root"), R = S.srv.dati;
+  if (!box || !root) return;
+  box.hidden = !R?.riepilogo;
+  if (box.hidden) {
+    box.replaceChildren();
+    root.style.setProperty("--ft-kpi-h", "0px");
+    return;
+  }
   const iv = intervallo();
   /* D-168: sotto l'importo c'e' il periodo (dal ... al ...), non il numero di fatture, che sta gia' sopra l'elenco. Con «Tutto»
      (nessun intervallo) si dice «Tutto l'archivio». */
@@ -384,7 +390,7 @@ function dipingiKpi(ff) {
     + k("scadute", "Scadute e non pagate", scadute.length, somma(scadute, "res"), "", scadute.length ? "dn" : "")
     + riquadroVariazione(ff, iv);
   /* le intestazioni della tabella ripartono sotto questa striscia */
-  document.documentElement.style.setProperty("--ft-kpi-h", box.offsetHeight ? box.offsetHeight + "px" : "0px");
+  root.style.setProperty("--ft-kpi-h", box.offsetHeight + "px");
 }
 
 function dipingiAzioni(ff) {
@@ -416,9 +422,6 @@ function dipingiAzioni(ff) {
       + "<button type='button' class='btn pv-mini' data-ft='sel-via' title='Deseleziona' aria-label='Deseleziona'>✕</button></div>";
   }
   box.innerHTML = h;
-  /* la barra delle selezionate resta sotto i riquadri fissi: si misura la loro altezza */
-  const kpi = el("ft-kpi"), root = el("ft-root");
-  if (kpi && root) root.style.setProperty("--ft-kpi-h", kpi.offsetHeight + "px");
 }
 
 /* LA CELLA DELLO STATO (D-265). Fuori dalla modifica: la pillola (da pagare / in parte / pagata) e, se ci sono pagamenti, l'elenco con data e importo. Dentro la modifica

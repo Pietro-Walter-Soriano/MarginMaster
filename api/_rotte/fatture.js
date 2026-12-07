@@ -139,7 +139,7 @@ module.exports = async function fatture(req, res) {
         im: n2(x.imp), iv: n2(x.iva), nr: x.n || 0, doc: !!x.doc, al: Number(x.al) || 0,
       })),
       pagate: soloFb ? pagate.filter(x => visibili.has(String(x.s))) : pagate, pag_ok, puo_segnare: P.puo(acc.sess, "pagamenti"), oggi: oggi(),
-      solo_fb: soloFb, fb_ok: fbOk,
+      solo_fb: soloFb, fb_ok: fbOk, puo_riepilogo: P.puo(acc.sess, "fatture_riepilogo"),
     };
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();

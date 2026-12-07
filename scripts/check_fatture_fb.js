@@ -1,7 +1,10 @@
 /* node scripts/check_fatture_fb.js
- * D-312: il livello 2 vede le fatture SOLO di cibo e bevande (permesso «fatture_fb»); Setup e' solo del livello 1. Nessun database vero: pool finto. */
+ * D-312/D-316: filtro cibo e bevande, Setup LV1 e permesso dei cinque riquadri. DB finto, vista Fatture reale in jsdom. */
 "use strict";
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { JSDOM } = require("jsdom");
 const zlib = require("node:zlib");
 const P = require("../api/_lib/permessi.js");
 const FB = require("../api/_lib/famiglie_fb.js");
@@ -19,6 +22,11 @@ assert.equal(P.effettivi(2, { contabili: false }).fatture_fb, true, "solo cibo e
 assert.equal(P.effettivi(3, { fatture_fb: true }).fatture_fb, true, "si puo' dare anche a un LV3");
 assert.equal(P.effettivi(3, {}, { fatture_fb: true }).contabili, false, "...senza aprire i dati contabili");
 assert.ok(P.CATALOGO.find(x => x.id === "fatture_fb") && P.CATALOGO.find(x => x.id === "fatture_tutte"), "entrambi sono nella tabella «chi vede cosa»");
+assert.equal(P.CATALOGO.find(x => x.id === "fatture_riepilogo")?.nome, "Fatture — vedere il riepilogo");
+assert.deepEqual([e1.fatture_riepilogo, e2.fatture_riepilogo, e3.fatture_riepilogo], [true, false, false]);
+assert.equal(P.effettivi(2, { fatture_tutte: true }).fatture_riepilogo, false, "l'archivio completo non abilita i riquadri");
+assert.equal(P.effettivi(2, { contabili: false, fatture_riepilogo: true }).fatture_riepilogo, false);
+assert.equal(P.effettivi(2, {}, { fatture_riepilogo: true }).fatture_riepilogo, true, "delegabile anche a una persona");
 assert.equal(P.effettivi(2, {}).accessi, false);
 
 /* ---- Setup: solo il livello 1 (o l'emergenza) */
@@ -42,6 +50,38 @@ const payload = { acquisti: [
 const set = FB.fattureFB(payload, mappa, scelte);
 assert.deepEqual([...set].sort(), ["1", "3", "5", "6"], "cibo, bevande (anche misto), categoria creata da Setup e prodotto spostato a mano; non affitto ne' sola attrezzatura");
 
+async function provaRiquadri(lv2, conRiepilogo, lv1) {
+  const dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only", url: "https://meduza.test" });
+  const w = dom.window, d = w.document;
+  const q = s => d.querySelector(s);
+  const script = readFileSync(join(__dirname, "../src/views_fatture.js"), "utf8");
+  const rispondi = (j, stato = 200) => { w.fetch = async () => ({ ok: stato === 200, status: stato, json: async () => structuredClone(j) }); };
+  const carica = async j => { rispondi(j); w.MEDUZA_FATTURE.carica(true); await new Promise(r => setImmediate(r)); };
+  w.MEDUZA = { D: { acquisti: [] }, getCustom: () => null, getPer: () => "365",
+    range: () => ({ from: "2026-01-01", to: "2026-12-31" }), num: String, eur: (v) => v + " €", dIT: String,
+    fatturaEsclusa: () => null, urlFattura: s => "/api/fattura?sdi=" + s };
+  try {
+    rispondi(lv2);
+    w.eval(script);
+    const vista = w.VIEWS.fatture();
+    d.body.innerHTML = vista.html;
+    vista.after();
+    await new Promise(r => setImmediate(r));
+    assert.equal(q("#ft-kpi").hidden, true);
+    assert.equal(q("#ft-kpi").childElementCount, 0);
+    assert.equal(q("#ft-root").style.getPropertyValue("--ft-kpi-h"), "0px");
+    assert.equal(d.querySelectorAll("#ft-lista tbody tr").length, lv2.fatture.length);
+    assert.ok(q("#ft-stato") && q("#ft-q") && q("#ft-lista .ft-forn[href]"), "filtri e documenti restano disponibili");
+    await carica(conRiepilogo);
+    assert.equal(q("#ft-kpi").hidden, false);
+    assert.equal(q("#ft-kpi").childElementCount, 5);
+    await carica(lv2);
+    assert.equal(q("#ft-kpi").childElementCount, 0, "togliere il permesso rimuove i riquadri al nuovo caricamento");
+    await carica(lv1);
+    assert.equal(q("#ft-kpi").childElementCount, 5);
+  } finally { w.close(); }
+}
+
 /* ---- il server: /api/fatture e /api/fattura per un LV2 con «solo cibo e bevande» */
 (async () => {
   const gz = zlib.gzipSync(JSON.stringify(payload));
@@ -56,7 +96,6 @@ assert.deepEqual([...set].sort(), ["1", "3", "5", "6"], "cibo, bevande (anche mi
   } };
   DB.pool = () => pool;
   FB._azzera();
-  const mk = (permessi, livello = 2) => async (req) => ({ sess: { utente: "u", livello, locale: "meduza", permessi } });
   const origAccesso = A.accesso;
   const chiama = async (modulo, permessi, url, metodo = "GET") => {
     A.accesso = async (req, cfg, perm) => { const sess = { utente: "u", livello: 2, locale: "meduza", permessi }; return perm && !P.puo(sess, perm) ? { codice: 403, errore: "no" } : { sess }; };
@@ -72,10 +111,19 @@ assert.deepEqual([...set].sort(), ["1", "3", "5", "6"], "cibo, bevande (anche mi
     let j = JSON.parse(r.body);
     assert.deepEqual(j.fatture.map(f => f.s).sort(), ["1", "3", "5", "6"], "il LV2 riceve SOLO le fatture di cibo e bevande: le altre non partono dal server");
     assert.equal(j.solo_fb, true); assert.equal(j.fb_ok, true);
+    assert.equal(j.puo_riepilogo, false);
+    const datiLv2 = j;
     assert.ok(!r.body.includes("Canone") && !JSON.stringify(j).includes('"s":"2"'), "nessuna traccia dell'affitto");
     r = await chiama("../api/_rotte/fatture.js", tutte, "/api/fatture");
     j = JSON.parse(r.body);
     assert.equal(j.fatture.length, 6, "con l'archivio completo le vede tutte"); assert.equal(j.solo_fb, false);
+    assert.equal(j.puo_riepilogo, false);
+    const conRiepilogo = JSON.parse((await chiama("../api/_rotte/fatture.js", P.effettivi(2, { fatture_riepilogo: true }), "/api/fatture")).body);
+    assert.equal(conRiepilogo.puo_riepilogo, true);
+    assert.deepEqual(conRiepilogo.fatture, datiLv2.fatture, "dare il riepilogo non amplia il perimetro delle fatture");
+    const datiLv1 = JSON.parse((await chiama("../api/_rotte/fatture.js", e1, "/api/fatture")).body);
+    assert.equal(datiLv1.puo_riepilogo, true);
+    await provaRiquadri(datiLv2, conRiepilogo, datiLv1);
     r = await chiama("../api/_rotte/fatture.js", nessuna, "/api/fatture");
     assert.equal(r.statusCode, 403, "senza nessuno dei due permessi: 403");
     /* l'XML di una fattura che non e' di cibo: 403 anche indovinando l'id */
@@ -90,5 +138,5 @@ assert.deepEqual([...set].sort(), ["1", "3", "5", "6"], "cibo, bevande (anche mi
     j = JSON.parse(r.body);
     assert.equal(j.fatture.length, 0, "senza payload il LV2 non vede niente (mai «tutte»)"); assert.equal(j.fb_ok, false);
   } finally { A.accesso = origAccesso; }
-  console.log("FATTURE CIBO E BEVANDE + SETUP LIVELLO 1 — OK");
+  console.log("FATTURE CIBO E BEVANDE + PERMESSO RIEPILOGO + SETUP LIVELLO 1 — OK");
 })().catch(e => { console.error(e); process.exit(1); });
