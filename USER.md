@@ -19,6 +19,8 @@
 - Burocrazia, fisco e legale: fuori dal mio ruolo (commercialista / legale).
 
 ## Regola fondamentale di accesso (29/11/2026)
-- Walter autorizza per impostazione predefinita **solo il repository MarginMaster** (checkout e
-  remoto ufficiale). Qualunque altra risorsa richiede il suo consenso esplicito **prima** di
-  accedervi, anche per una semplice lettura o verifica. I permessi precedenti non fanno eccezione.
+- Walter autorizza il repository **MarginMaster** (checkout e remoto ufficiale) e, dal 30/11,
+  il **rilascio immediato sul VPS di MarginMaster (`meduza-server`) dopo ogni modifica collaudata**,
+  inclusa la verifica del servizio. Non serve chiedere di nuovo per il rilascio ordinario.
+- Qualunque altro accesso, anche in sola lettura, richiede consenso esplicito. Il via libera al
+  VPS non si estende a Pi, Neon, altri database o Vercel, incluso il push che ne attiva il deploy.
