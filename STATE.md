@@ -2,13 +2,13 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/08)
-- **Vercel (08/12):** `main` remoto `e6c2992`, deploy production `READY` e `PROMOTED`; risposta senza login `401`. Include D-317–319 e D-321–322. D-315 (Omaggi) e D-320 (Ricevimento HACCP) non pubblicati su Vercel: richiedono migrazioni Neon, non eseguite. Il `main` locale conserva entrambe le modifiche; diverge dal ramo pubblicato e il merge di prova segnala conflitto in `src/views3.js`. Nessun merge avviato.
+- **Vercel (08/12):** `main` remoto `ae831cd`, deploy production `READY` e `PROMOTED`; risposta senza login `401`. Include anche D-315 (Omaggi) e D-320 (Ricevimento HACCP). Migrazioni mirate approvate e applicate su Neon, verificati colonna, indice, trigger e privilegi; nessun dato di prova scritto. Il `main` locale è stato riallineato al remoto; la cronologia precedente è conservata in `backup/main-prima-vercel-completo-2026-12-08`.
 
 - **D-322 (08/12), VPS `498a0ea3bf` e Vercel:** Fornitori: scheda attiva evidenziata e «Torna a tutti i prodotti» sopra le variazioni del singolo articolo; ripristina ricerca, filtri, ordine e posizione. Test `check_fornitori_prezzi`.
 
 - **D-321, VPS `8dec99dd87` e Vercel:** barra periodo senza il pulsante «15 giorni»; il calendario Da/A parte chiuso e applica le date su conferma. Default interno della cassa invariato. Test `check_barra_periodo`, `check_stats_cassa`.
 
-- **D-320, in attesa di migrazione:** HACCP: bozza per prodotto e consegna appena registrata in Ordini, anche parziale. Cinque controlli e documenti a «Sì» da verificare, addetto vuoto. Conferma esplicita e stato di bozza anche in stampa. Test `check_ricevimento_automatico`; nuova colonna e indice su `ricevimento` da autorizzare sul VPS. Nessun push.
+- **D-320, attivo su Vercel; VPS invariato:** HACCP: bozza per prodotto e consegna appena registrata in Ordini, anche parziale. Cinque controlli e documenti a «Sì» da verificare, addetto vuoto. Conferma esplicita e stato di bozza anche in stampa. Test `check_ricevimento_automatico`; nuova colonna e indice su `ricevimento` applicati su Neon, non sul VPS.
 
 - **D-319, VPS `29a63b8dbf` e Vercel:** Ordini: conferma singola e multipla per i centri consentiti, anche con accesso limitato. Anteprima, budget e creazione usano lo stesso perimetro. Scarico non amplia gli acquisti. Test `check_ordini_centri` e `check_ordini_budget_ui`.
 
@@ -18,7 +18,7 @@
 
 - **D-316 (07/12), VPS e GitHub `main`:** Accessi → «Fatture — vedere il riepilogo»: cinque riquadri accesi per LV1 e spenti di default per LV2/LV3, indipendenti dall'archivio. Test `check_fatture_fb`. Push fino a `6e35f10`; Vercel non verificato.
 
-- **D-315 (07/12), VPS `51a73e2ea9`, `/healthz` e `/readyz` OK:** Omaggi manuali nella scheda prodotto: quantità ricevuta e media per unità nel periodo, valore zero; fatture/benchmark invariati. Creata la sola tabella `omaggio_articolo` con trigger e permessi dopo approvazione. Test `check_omaggi_articolo` con dati sintetici; nessun omaggio di prova inserito in produzione. Nessun push di D-315.
+- **D-315, attivo su VPS e Vercel:** Omaggi manuali nella scheda prodotto: quantità ricevuta e media per unità nel periodo, valore zero; fatture/benchmark invariati. Tabella `omaggio_articolo` e trigger presenti in entrambi gli ambienti. Test `check_omaggi_articolo` con dati sintetici; nessun omaggio di prova inserito in produzione.
 
 - **D-314 (07/12), VPS e GitHub `main`:** Food cost: nuove bevande in distinta a 1 PAX di default; N PAX dividono un'unità di acquisto fra N persone. Unità modificabile; ricette esistenti invariate. Test: `check_foodcost_servizio_persone`. Vercel non verificato.
 
