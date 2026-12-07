@@ -18,7 +18,7 @@
  *        riga-modifica     { id, quantita?, unita?, nota?, fornitore? }                   (quantita 0 = toglie; unita null = nessuna)
  *        riga-togli        { id }
  *        riga-prepara      { id[] | reparto, prepara: bool }  «Invia →» (D-250): mette in preparazione (o rimette in lista) i prodotti indicati, o tutti quelli di un centro
- *        ordine-crea       { fornitore, solo_preparati? }     raccoglie le righe di quel fornitore di TUTTI i centri in un ordine (con `solo_preparati`: solo quelle in preparazione, D-250)
+ *        ordine-crea       { fornitore, solo_preparati? }     raccoglie le righe del fornitore nei centri abilitati a ordinare
  *        ordine-testo      { id, testo }                      il messaggio, come lo ha scritto chi lo manda
  *        ordine-inviato    { id, inviato: bool }              «inviato» lo segna a mano chi ha mandato davvero il messaggio (D-109)
  *        ordine-chiudi     { id, motivo? }                    chiude con le mancanze: non arriveranno
@@ -53,7 +53,7 @@ async function centriDi(db, tenant, sess) {
   try {
     const r = await db.query("SELECT reparto_id FROM reparto_accesso WHERE tenant_id=$1 AND username=$2", [tenant, sess.utente]);
     return r.rows.length ? new Set(r.rows.map(x => Number(x.reparto_id))) : null;
-  } catch (e) { if (!manca(e)) console.error("ordini accesso:", e && e.message); return null; }
+  } catch (e) { if (manca(e)) return null; throw e; }
 }
 /* IL PERMESSO SCARICO (D-290): vale finche' `scade` non e' passata (NULL = mai). Si controlla a ogni lettura contro l'ora del database: non c'e' niente
    da spegnere, scaduto e' scaduto. Tollerante: senza la tabella (schema non ancora applicato) non c'e' nessun permesso. */
@@ -131,7 +131,7 @@ async function caricaOrdini(db, tenant, rows, conPrezzi) {
     righe: rgPer.get(Number(x.id)) || [], consegne: csPer.get(Number(x.id)) || [] }));
 }
 
-async function leggiStato(db, tenant, conPrezzi) {
+async function leggiStato(db, tenant, conPrezzi, centriOrdine) {
   const t = await db.query("SELECT nome FROM tenant WHERE tenant_id=$1", [tenant]);
   /* l'e-mail e il ritardo (D-251) sono colonne/tabelle piu' recenti: se lo schema non e' ancora aggiornato si legge come prima, senza rompere la pagina */
   let c, ritardo = 3;
@@ -151,7 +151,7 @@ async function leggiStato(db, tenant, conPrezzi) {
       WHERE tenant_id=$1 AND stato IN ('consegnato','chiuso') AND creato > now() - interval '30 days'
       ORDER BY id DESC LIMIT 80`, [tenant]);
   const recentiOut = await caricaOrdini(db, tenant, rc.rows, conPrezzi);
-  const budget = (await haBudget(db)) ? await leggiBudget(db, tenant) : null;
+  const budget = (await haBudget(db)) ? await leggiBudget(db, tenant, centriOrdine) : null;
   return {
     schema_ok: true, oggi: oggi(), locale: t.rows.length ? t.rows[0].nome : "", budget,
     contatti: c.rows.map(x => [x.fornitore, x.whatsapp || "", x.note || "", x.email || ""]), giorni_ritardo: ritardo,
@@ -163,7 +163,7 @@ async function leggiStato(db, tenant, conPrezzi) {
 const haBudget = async db => !!(await db.query("SELECT to_regclass('budget_ordini') IS NOT NULL AS ok")).rows[0].ok;
 /* Per la pagina: i limiti scritti (centro, mese, importo), per ogni centro attivo quanto ha gia' ordinato nel mese corrente e quanto vale la lista di adesso,
    e per ogni fornitore della lista l'ANTEPRIMA di «Prepara l'ordine» (valore e eventuale sforamento), cosi' l'avviso c'e' prima del clic. */
-async function leggiBudget(db, tenant) {
+async function leggiBudget(db, tenant, centriOrdine) {
   const mese = meseDi(oggi());
   const lista = (await db.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, in_prep FROM lista_riga WHERE tenant_id=$1", [tenant])).rows;
   const righe = (await db.query("SELECT reparto_id, mese, importo FROM budget_ordini WHERE tenant_id=$1 AND voce='' ORDER BY mese, reparto_id", [tenant])).rows;
@@ -172,13 +172,13 @@ async function leggiBudget(db, tenant) {
   const ctx = await contestoBudget(db, tenant, mese, lista);
   const corrente = statoBudgetCon(ctx, reparti, lista);
   return { mese, righe: righe.map(x => [Number(x.reparto_id), x.mese, Number(x.importo)]), centri: corrente.centri, prodotti: corrente.prodotti,
-    voci: voci.map(x => [Number(x.reparto_id), x.mese, x.voce, Number(x.importo)]), anteprima: anteprimaOrdini(ctx, lista.filter(x => x.in_prep === true)) };
+    voci: voci.map(x => [Number(x.reparto_id), x.mese, x.voce, Number(x.importo)]), anteprima: anteprimaOrdini(ctx, lista.filter(x => x.in_prep === true && (!centriOrdine || centriOrdine.has(Number(x.reparto_id))))) };
 }
 
 /* L'ARCHIVIO DI TUTTI GLI ORDINI (03/11): gli ordini conclusi (consegnati o chiusi) di sempre, a pagine di ARCH_PAGINA, dal piu' recente. Filtri: `q`
    (fornitore, numero o prodotto), `stato` (consegnato | chiuso), `dal`/`al` (data di creazione). Chi usa solo alcuni centri vede solo gli ordini che li riguardano
    e solo le loro righe, come nello stato di lavoro. Non si carica insieme alla pagina: lo chiede il browser quando si apre la sezione. */
-async function leggiArchivio(db, tenant, sp, ok, conPrezzi) {
+async function leggiArchivio(db, tenant, sp, ok, conPrezzi, centriOrdine) {
   const q = String(sp.get("q") || "").trim().slice(0, 100), stato = sp.get("stato"), dal = sp.get("dal"), al = sp.get("al");
   if (stato && stato !== "attesa" && stato !== "consegnato" && stato !== "chiuso") throw new DB.Rifiuto(400, "stato: attesa, consegnato o chiuso");
   for (const d of [dal, al]) if (d && !ISO.test(d)) throw new DB.Rifiuto(400, "data non valida (AAAA-MM-GG)");
@@ -207,21 +207,29 @@ async function leggiArchivio(db, tenant, sp, ok, conPrezzi) {
     `SELECT o.id, o.anno, o.numero, o.fornitore, o.stato, o.testo, o.creato, o.creato_da, o.inviato_il, o.inviato_da, o.chiuso_il, o.motivo_chiusura FROM ordine o
       WHERE ${dove} ORDER BY o.id DESC LIMIT ${ARCH_PAGINA} OFFSET ${(pg - 1) * ARCH_PAGINA}`, par)).rows;
   const ordini = await caricaOrdini(db, tenant, righe, conPrezzi);
-  const filtrati = ok ? perCentri({ lista: [], ordini }, ok).ordini : ordini;
+  const filtrati = perCentri({ lista: [], ordini }, ok, centriOrdine).ordini;
   return { schema_ok: true, ordini: filtrati, totale: tot, pagina: pg, pagine, per_pagina: ARCH_PAGINA };
 }
 
 /* chi usa solo alcuni centri vede le righe di quei centri (lista, righe d'ordine, merce arrivata) e gli ordini che li riguardano */
-function perCentri(stato, ok) {
-  if (!ok || !stato.lista) return stato;
-  const mio = x => ok.has(x.reparto);
-  const soloMiei = lista => (lista || []).map(o => Object.assign({}, o, {
-    righe: o.righe.filter(mio),
-    consegne: o.consegne.map(c => Object.assign({}, c, { righe: c.righe.filter(mio) })).filter(c => c.righe.length),
-  })).filter(o => o.righe.length);
+function perCentri(stato, ok, centriOrdine = ok) {
+  if (!ok && !centriOrdine) return stato;
+  const mio = x => !ok || ok.has(x.reparto);
+  const ordinabile = x => !centriOrdine || centriOrdine.has(x.reparto);
+  const soloMiei = lista => (lista || []).map(o => {
+    const gestibile = o.righe.length > 0 && o.righe.every(ordinabile);
+    return Object.assign({}, o, {
+      testo: gestibile ? o.testo : "", gestibile,
+      righe: o.righe.filter(mio),
+      consegne: o.consegne.map(c => Object.assign({}, c, { righe: c.righe.filter(mio) })).filter(c => c.righe.length),
+    });
+  }).filter(o => o.righe.length);
   const ordini = soloMiei(stato.ordini), recenti = soloMiei(stato.recenti);
-  const budget = stato.budget ? Object.assign({}, stato.budget, { righe: stato.budget.righe.filter(x => ok.has(x[0])), centri: stato.budget.centri.filter(x => ok.has(x.reparto)), prodotti: stato.budget.prodotti.filter(x => ok.has(x.reparto)), voci: stato.budget.voci.filter(x => ok.has(x[0])), anteprima: [] }) : stato.budget;
-  return Object.assign({}, stato, { lista: stato.lista.filter(mio), ordini, recenti, budget });
+  const budget = stato.budget && centriOrdine ? Object.assign({}, stato.budget, {
+    righe: stato.budget.righe.filter(x => centriOrdine.has(x[0])), centri: stato.budget.centri.filter(ordinabile),
+    prodotti: stato.budget.prodotti.filter(ordinabile), voci: stato.budget.voci.filter(x => centriOrdine.has(x[0])),
+  }) : stato.budget;
+  return Object.assign({}, stato, { lista: stato.lista.filter(ordinabile), ordini, recenti, budget });
 }
 
 /* IL BUDGET RIMANENTE si vede solo ai livelli 1 e 2 (19/11, Walter): al livello 3 la fascia «restano X su Y» e i limiti non partono dal server. L'account di emergenza conta come livello 1. */
@@ -249,7 +257,10 @@ module.exports = async function ordini(req, res) {
 
   if ((req.method === "GET" || req.method === "HEAD") && /[?&]archivio=1\b/.test(String(req.url || ""))) {
     let ar;
-    try { ar = await leggiArchivio(p, tenant, new URL(req.url, "http://x").searchParams, (await scaricoValido(p, tenant, acc.sess)) ? null : await centriDi(p, tenant, acc.sess), ordP); }
+    try {
+      const centriOrdine = await centriDi(p, tenant, acc.sess), scarico = await scaricoValido(p, tenant, acc.sess);
+      ar = await leggiArchivio(p, tenant, new URL(req.url, "http://x").searchParams, scarico ? null : centriOrdine, ordP, centriOrdine);
+    }
     catch (e) {
       if (manca(e)) { res.statusCode = 200; return res.end(JSON.stringify({ schema_ok: false, ordini: [], totale: 0, pagina: 1, pagine: 1 })); }
       if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
@@ -260,24 +271,28 @@ module.exports = async function ordini(req, res) {
     return res.end(JSON.stringify(ar));
   }
   if (req.method === "GET" || req.method === "HEAD") {
-    let stato;
+    let stato, elenco, scarico, t1;
     /* I TEMPI, visibili in DevTools > Network > /api/ordini > Timing > «Server Timing» (14/11: «la sezione Ordini e' lenta»): stato = le query degli ordini,
        centri = l'elenco dei centri della persona. Nessun dato, solo millisecondi. */
     const t0 = Date.now();
-    try { stato = await leggiStato(p, tenant, ordP); }
+    try {
+      elenco = await centriDi(p, tenant, acc.sess);
+      scarico = await scaricoValido(p, tenant, acc.sess);
+      t1 = Date.now();
+      stato = await leggiStato(p, tenant, ordP, elenco);
+    }
     catch (e) {
       if (!manca(e)) { console.error("ordini GET:", e && e.message); return male(502, "database non raggiungibile"); }
       stato = { schema_ok: false, oggi: oggi(), locale: "", contatti: [], lista: [], ordini: [] };
     }
-    const t1 = Date.now();
-    const scarico = await scaricoValido(p, tenant, acc.sess);
+    t1 = t1 || Date.now();
     /* con il permesso scarico la persona vede tutti i centri e tutti gli ordini (Consegne); le scritture restano quelle del suo permesso e dei suoi centri */
-    const elenco = await centriDi(p, tenant, acc.sess), centri = scarico ? null : elenco, t2 = Date.now();
-    res.setHeader("Server-Timing", "stato;dur=" + (t1 - t0) + ", centri;dur=" + (t2 - t1) + ", totale;dur=" + (t2 - t0));
-    if (t2 - t0 > 3000) console.warn("ordini GET lento: stato " + (t1 - t0) + " ms, centri " + (t2 - t1) + " ms, ordini " + (stato.ordini || []).length + ", lista " + (stato.lista || []).length);
+    const centri = scarico ? null : elenco, t2 = Date.now();
+    res.setHeader("Server-Timing", "stato;dur=" + (t2 - t1) + ", centri;dur=" + (t1 - t0) + ", totale;dur=" + (t2 - t0));
+    if (t2 - t0 > 3000) console.warn("ordini GET lento: stato " + (t2 - t1) + " ms, centri " + (t1 - t0) + " ms, ordini " + (stato.ordini || []).length + ", lista " + (stato.lista || []).length);
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
-    return res.end(JSON.stringify(Object.assign(senzaBudget(perCentri(stato, centri), acc.sess), scarico ? { scarico: true } : {}, { limitato: !!elenco })));
+    return res.end(JSON.stringify(Object.assign(senzaBudget(perCentri(stato, centri, elenco), acc.sess), { scarico, centri_ordine: elenco ? [...elenco] : null })));
   }
 
   if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return male(415, "serve Content-Type: application/json");
@@ -295,13 +310,14 @@ module.exports = async function ordini(req, res) {
   else if (!ordP && !conP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   else if (eConsegna ? !conP : !ordP)
     return male(403, eConsegna ? "non autorizzato: serve il permesso «Consegne — registrare»" : "non autorizzato: serve il permesso «Ordini — creare»");
-  const mioElenco = await centriDi(p, tenant, acc.sess);
-  let stato;
+  let stato, mioElenco, nuovoId, scarico;
   try {
+    mioElenco = await centriDi(p, tenant, acc.sess);
+    scarico = await scaricoValido(p, tenant, acc.sess);
     stato = await DB.transazione(p, async (cli) => {
       if (mioElenco) await controllaCentri(cli, tenant, mioElenco, c);
-      await fn(cli, tenant, acc.sess, c);
-      return perCentri(await leggiStato(cli, tenant, ordP), mioElenco);
+      nuovoId = await fn(cli, tenant, acc.sess, c, mioElenco);
+      return perCentri(await leggiStato(cli, tenant, ordP, mioElenco), scarico ? null : mioElenco, mioElenco);
     });
   } catch (e) {
     if (e instanceof DB.Rifiuto) return male(e.codice, e.message, e.extra);
@@ -310,17 +326,17 @@ module.exports = async function ordini(req, res) {
     return male(502, "salvataggio non riuscito: non è stato cambiato nulla");
   }
   res.statusCode = 200;
-  return res.end(JSON.stringify(Object.assign({ ok: true, limitato: !!mioElenco }, senzaBudget(stato, acc.sess))));
+  return res.end(JSON.stringify(Object.assign({ ok: true, scarico, centri_ordine: mioElenco ? [...mioElenco] : null,
+    ...(c.azione === "ordine-crea" ? { ordine_id: nuovoId } : {}) }, senzaBudget(stato, acc.sess))));
 };
 module.exports.effettoBudget = effettoBudget;
 
 /* ------------------------------------------------------------------ utilita' */
-/* Chi usa solo alcuni centri: ogni centro nominato nella richiesta (o proprietario della riga toccata) deve essere uno dei suoi. Gli ordini
-   si preparano e si chiudono per fornitore (raccolgono le liste di TUTTI i centri): non sono suoi. I numeri dei fornitori sono di tutti. */
+/* Le righe d'acquisto sono limitate ai centri della persona. Creazione e invio verificano il perimetro sotto lock. */
 async function controllaCentri(cli, tenant, ok, c) {
   const no = () => { throw new DB.Rifiuto(403, "non autorizzato: il tuo accesso è limitato ad alcuni centri e questo non è fra i tuoi"); };
   const az = c.azione;
-  if (az === "contatto") return;
+  if (az === "contatto" || az === "ordine-crea" || az === "ordine-testo" || az === "ordine-inviato") return;
   if (az === "budget-imposta" || az === "ritardo") no();
   if (az === "riga-aggiungi") { if (!ok.has(Number(c.reparto))) no(); return; }
   if (az === "riga-prepara") {
@@ -341,7 +357,7 @@ async function controllaCentri(cli, tenant, ok, c) {
     for (const x of Array.isArray(c.righe) ? c.righe : []) if (!ok.has(Number(x.reparto))) no();
     return;
   }
-  throw new DB.Rifiuto(403, "non autorizzato: il tuo accesso è limitato ad alcuni centri e gli ordini ai fornitori li prepara chi li usa tutti");
+  no();
 }
 const rifiuta = (cod, msg) => { throw new DB.Rifiuto(cod, msg); };
 async function repAttivo(cli, tenant, id) {
@@ -357,6 +373,11 @@ async function ordineBloccato(cli, tenant, id) {
   const o = (await cli.query("SELECT id, fornitore, stato, testo, inviato_il FROM ordine WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [tenant, id])).rows[0];
   if (!o) rifiuta(404, "ordine non trovato");
   return o;
+}
+async function verificaInvioCentri(cli, tenant, id, centri) {
+  if (!centri) return;
+  const { rows } = await cli.query("SELECT DISTINCT reparto_id FROM ordine_riga WHERE tenant_id=$1 AND ordine_id=$2", [tenant, id]);
+  if (!rows.length || rows.some(r => !centri.has(Number(r.reparto_id)))) rifiuta(403, "Puoi inviare solo ordini composti interamente dai tuoi centri di costo.");
 }
 /* Lo stato dell'ordine dalle consegne, PER PRODOTTO e non per riga di centro: chi riceve la merce puo' dare ai centri quantita'
    diverse da quelle ordinate (ne ordinano 10+10, ne arrivano 12+3), e cio' che conta e' che del prodotto sia arrivato tutto. */
@@ -691,9 +712,9 @@ async function budgetImposta(cli, tenant, sess, c) {
   await scriviLimite(cli, tenant, sess, rep, c.mese, voce, nomeVoce, c.importo);
 }
 
-/* Un ordine per fornitore: raccoglie le righe di TUTTI i centri. Il testo lo fa il client (ha i nomi dei centri e il locale);
+/* Un ordine per fornitore: raccoglie le righe dei soli centri della persona. Il testo lo fa il client (ha i nomi dei centri e il locale);
    qui nasce vuoto e il client lo scrive con `ordine-testo`, cosi' resta modificabile e il server non conosce il formato. */
-async function ordineCrea(cli, tenant, sess, c) {
+async function ordineCrea(cli, tenant, sess, c, centri) {
   const forn = riga(c.fornitore, 300, true);
   if (!forn) rifiuta(400, "fornitore non indicato");
   /* il fornitore e' uno solo anche se nelle fatture e' scritto in modi diversi («ACME SRL», «Acme S.R.L.»): il client li raggruppa
@@ -702,7 +723,7 @@ async function ordineCrea(cli, tenant, sess, c) {
   const k = normForn(forn);
   const tutte = (await cli.query("SELECT id, reparto_id, descrizione, fornitore, unita, quantita, nota, in_prep FROM lista_riga WHERE tenant_id=$1 ORDER BY id FOR UPDATE", [tenant])).rows;
   /* `solo_preparati` (D-250): l'ordine raccoglie SOLO i prodotti che sono stati «inviati» alla preparazione; gli altri restano nella lista del loro centro */
-  const righe = tutte.filter(x => normForn(x.fornitore) === k && (c.solo_preparati !== true || x.in_prep === true));
+  const righe = tutte.filter(x => (!centri || centri.has(Number(x.reparto_id))) && normForn(x.fornitore) === k && (c.solo_preparati !== true || x.in_prep === true));
   if (!righe.length) rifiuta(400, c.solo_preparati === true ? "per questo fornitore non c'è niente in preparazione" : "nella lista non c'è niente da ordinare a questo fornitore");
   const testo = c.testo == null ? "" : String(c.testo);
   if (testo.length > 4000 || CTRL_RIGHE.test(testo)) rifiuta(400, "testo del messaggio non valido (al massimo 4000 caratteri)");
@@ -734,6 +755,7 @@ async function ordineCrea(cli, tenant, sess, c) {
   await cli.query("DELETE FROM lista_riga WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, ids]);
   const tot = righe.length;
   await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ordine", chiave: oid, etichetta: "Ordine n. " + numero + "/" + anno + " a " + forn, campi: { numero: { da: null, a: numero + "/" + anno }, righe: { da: null, a: tot } } });
+  return oid;
 }
 
 /* DOPO QUANTI GIORNI UN PRODOTTO E' «IN RITARDO» (D-251, Walter 15/11): si imposta da Setup. 0 = nessun prodotto e' mai in ritardo. Uno per locale. */
@@ -772,20 +794,22 @@ async function rigaPrepara(cli, tenant, sess, c) {
     campi: { preparazione: { da: c.prepara ? "in lista" : "in preparazione", a: c.prepara ? "in preparazione" : "in lista" } } })));
 }
 
-async function ordineTesto(cli, tenant, sess, c) {
+async function ordineTesto(cli, tenant, sess, c, centri) {
   const id = idPositivo(c.id, "ordine");
   const testo = c.testo == null ? "" : String(c.testo);
   if (testo.length > 4000 || CTRL_RIGHE.test(testo)) rifiuta(400, "testo del messaggio non valido (al massimo 4000 caratteri)");
   const o = await ordineBloccato(cli, tenant, id);
+  await verificaInvioCentri(cli, tenant, id, centri);
   if (o.testo === testo) return;
   await cli.query("UPDATE ordine SET testo=$3 WHERE tenant_id=$1 AND id=$2", [tenant, id, testo]);
   await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine", chiave: id, etichetta: "Ordine a " + o.fornitore, campi: { testo: { da: o.testo, a: testo } } });
 }
 
-async function ordineInviato(cli, tenant, sess, c) {
+async function ordineInviato(cli, tenant, sess, c, centri) {
   const id = idPositivo(c.id, "ordine");
   if (typeof c.inviato !== "boolean") rifiuta(400, "inviato: vero o falso");
   const o = await ordineBloccato(cli, tenant, id);
+  await verificaInvioCentri(cli, tenant, id, centri);
   if (!!o.inviato_il === c.inviato) return;
   if (c.inviato) await cli.query("UPDATE ordine SET inviato_il=now(), inviato_da=$3 WHERE tenant_id=$1 AND id=$2", [tenant, id, sess.utente]);
   else await cli.query("UPDATE ordine SET inviato_il=NULL, inviato_da=NULL WHERE tenant_id=$1 AND id=$2", [tenant, id]);

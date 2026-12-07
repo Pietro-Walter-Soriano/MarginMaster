@@ -172,12 +172,18 @@ h1 .dot{width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow
   padding:5px 10px;font:inherit;font-size:13.5px;cursor:pointer}
 .cal button:hover{border-color:var(--acc);color:var(--tx)}
 .cal button.ghost{padding:5px 8px;color:var(--tx3)}
+.cal-campo{display:flex;align-items:center;gap:6px;min-width:0}
+.cal-toggle{display:inline-grid;place-items:center;min-width:40px;min-height:40px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--tx2);cursor:pointer}
+.cal-toggle:hover,.cal-toggle[aria-expanded="true"]{color:var(--tx);border-color:var(--acc)}
+.cal-toggle.on{color:var(--acc);border-color:var(--acc)}
+.cal-toggle:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #pernota{margin-top:5px;font-size:13px;color:var(--warn);min-height:0}
 #pernota:empty{display:none}
 /* Sotto i 640px il selettore di periodo sforava la viewport (misurato: 458px di contenuto
    su 390px di schermo) e faceva scorrere IN ORIZZONTALE l'intera pagina. Una tabella resa
    a schedine non serve a niente se e' la pagina intera a scorrere di lato. */
-@media(max-width:640px){.cal{width:100%;justify-content:space-between}
+@media(max-width:640px){.cal{width:100%;box-sizing:border-box;flex-wrap:wrap}
+  .cal-campo{flex:1 1 130px}
   .cal input[type=date]{flex:1;min-width:0}
   #perbox{width:100%}
   .seg{flex-wrap:wrap}
@@ -1191,23 +1197,36 @@ details.card[open]>summary::before{transform:rotate(90deg)}
 .ft-sub{color:var(--tx3);font-size:13.5px}
 .ft-netto{font-size:17px;color:var(--tx)}.ft-netto b{font-size:20px;font-weight:800;letter-spacing:-.3px}
 .ft-inl{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--tx2)}
-/* la «i» accanto al titolo «Rincaro medio» dell'elenco Fornitori (D-237) e la spiegazione che apre sopra la tabella */
+/* Pulsanti di aiuto sugli indicatori. */
 .fo-i{margin-left:6px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--acc);background:none;color:var(--acc);
   font:italic 700 13px/17px Georgia,'Times New Roman',serif;text-align:center;cursor:pointer;padding:0;vertical-align:middle}
 .fo-i:hover,.fo-i.on{background:var(--acc);color:var(--su-acc,#06101d)}
 .fo-info{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;background:var(--sa-k,var(--panel));
   font-size:13.5px;line-height:1.5;color:var(--tx2)}
-.fo-info ul{margin:6px 0 0;padding-left:18px}
 .fo-aum{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sa-k,var(--panel))}
-/* 22/11: nella scheda del fornitore i riquadri della variazione prezzi sono CINQUE in una riga (Aumento, Aumenti €, Ribassi, Differenza, Prodotti saliti) */
-.fo-aum .sa-px{margin-top:8px;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.fo-aum .sa-k{padding:10px 10px;min-width:0}.fo-aum .sa-kv{font-size:19px;letter-spacing:-.3px;overflow-wrap:anywhere}.fo-aum .sa-kl{font-size:11.5px}.fo-aum .sa-ks{font-size:12px}
-@media(max-width:860px){.fo-aum .sa-px{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:560px){.fo-aum .sa-px{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fo-aum h4,.fo-prezzi-dettaglio h4{margin:0 0 5px}
+.fo-aum .sa-px{margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.fo-aum .sa-k{padding:10px;min-width:0}.fo-aum .sa-kv{font-size:19px;letter-spacing:-.3px;white-space:normal;overflow-wrap:anywhere}.fo-aum .sa-kl{font-size:11.5px}.fo-aum .sa-ks{font-size:12px}
+.fo-scheda-nav{margin-bottom:12px}
+#fo-scheda :is([data-fo-sez],[data-fo-px-vista])[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--su-acc,#06101d);font-weight:700}
+#fo-scheda :is([data-fo-sez],[data-fo-px-vista],.fo-px-indietro):focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.fo-px-testa{display:grid;justify-items:start;gap:8px;margin:0 0 12px}
+#fo-scheda .fo-px-indietro{min-height:40px;border-color:var(--acc);color:var(--acc);font-weight:700;text-align:left}
+#fo-scheda .fo-px-indietro:hover{background:var(--acc);color:var(--su-acc,#06101d)}
+.fo-scheda-prezzi{max-width:1000px}
+.fo-prezzi-guida{margin:0 0 12px}
+.fo-lettura summary{cursor:pointer;color:var(--acc);width:fit-content;padding:6px 0}
+.fo-info p{margin:0 0 6px}.fo-info p:last-child{margin-bottom:0}
+.fo-prezzi-conti{display:flex;flex-wrap:wrap;gap:8px 20px;margin:12px 0;font-size:13px}
+.fo-prezzi-conti dt{color:var(--tx2)}.fo-prezzi-conti dd{margin:2px 0 0;font-weight:700;font-variant-numeric:tabular-nums}
+.fo-prezzi-filtri{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.fo-prezzi-filtri>*{min-width:0}.fo-prezzi-filtri select,.fo-prezzi-filtri input{width:100%;min-width:0;box-sizing:border-box}
+.fo-prezzi-dettaglio .tw{margin-top:6px}.fo-prezzi-dettaglio td{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+@media(max-width:860px){.fo-aum .sa-px{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.fo-prezzi-filtri{grid-template-columns:minmax(0,1fr)}.fo-prezzi-dettaglio .pv-chips{flex-wrap:wrap}}
 /* i filtri dell'elenco Fornitori: l'etichetta sta su una riga sola, «(€)» compreso (22/11) */
 .fo-filtri-g{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.fo-filtri-g .fl{white-space:nowrap}
 .fo-aum-ord{margin:0 0 8px}.fo-aum-ord select{max-width:320px}
-.fo-info li{margin:3px 0}
 .ft-msg{padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:14px;border:1px solid var(--line)}
 .ft-msg.ok{border-color:var(--ok);color:var(--ok)}
 .ft-msg.ko{border-color:var(--bad);color:var(--bad)}
@@ -3209,13 +3228,14 @@ table.rsp.sc-t td:first-child{min-width:0}
       <label class="fl2 per-lab">Periodo di analisi</label>
       <div class="perrow">
         <div class="seg" id="per"></div>
-        <div class="cal" id="cal">
-          <label for="d-da">Da</label>
-          <input type="date" id="d-da">
-          <label for="d-a">a</label>
-          <input type="date" id="d-a">
-          <button id="d-go" title="Applica l'intervallo scelto">Applica</button>
-          <button id="d-clr" class="ghost" title="Torna ai periodi predefiniti">✕</button>
+        <button type="button" class="cal-toggle" id="cal-toggle" aria-label="Intervallo di date Da/A" aria-expanded="false" aria-controls="cal" title="Intervallo di date Da/A">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+        </button>
+        <div class="cal" id="cal" role="group" aria-label="Intervallo di date" hidden>
+          <div class="cal-campo"><label for="d-da">Da</label><input type="date" id="d-da" required></div>
+          <div class="cal-campo"><label for="d-a">A</label><input type="date" id="d-a" required></div>
+          <button type="button" id="d-go" title="Applica l'intervallo scelto">Applica</button>
+          <button type="button" id="d-clr" class="ghost" aria-label="Torna ai periodi predefiniti" title="Torna ai periodi predefiniti">✕</button>
         </div>
       </div>
       <div id="pernota"></div>

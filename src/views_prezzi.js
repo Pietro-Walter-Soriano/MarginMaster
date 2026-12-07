@@ -23,7 +23,7 @@ const { esc, escA, num, eur, dIT } = M;
 
 /* Solo le macro della merce: un canone o una bolletta non hanno «un prezzo piu' alto» nello stesso senso (D-098) */
 const eleggibile = macro => M.MACRO_BENCH.has(M.famMacro(macro));
-const prep = () => M.pvPrepara(M.range(0), M.range(1));
+const prep = () => M.pvPrepara(M.range(0), M.range(1), true);
 
 /* D-263 (Walter, 17/11): sotto lo 0,5% una variazione non si mostra: e' rumore, non un movimento di prezzo. Vale per il segno nella riga, il numero grosso, i punti del
    grafico (a 0%, con il valore vero nel suggerimento) e gli elenchi «Pesano di piu'» e «Variazioni prodotti». */

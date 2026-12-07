@@ -1,6 +1,5 @@
 /* node scripts/check_ordini_budget_ui.js   (serve dist/meduza-cruscotto.html: python scripts/seed.py)
- * D-313: la pagina Ordini dice quando il budget finisce («Budget esaurito» in cima, «dopo l'ordine restano X» per ogni ordine) e, per chi usa solo alcuni centri,
- * spiega prima del clic che l'invio dell'ordine ai fornitori non e' suo (invece del 403). jsdom, nessun database. */
+ * D-313/D-319: budget in evidenza e invio consentito anche a chi usa solo alcuni centri. jsdom, nessun database. */
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -18,9 +17,14 @@ async function prova({ livello, limitato, esaurito, sforo }) {
     anteprima: [{ fornitore: "Pescheria", ids: [11], valore: 30, senza_prezzo: 0,
       sforo: sforo ? [{ reparto: 1, nome: "Cucina", prodotto: null, um: "EUR", budget: 100, gia: 100, nuovo: 5, totale: 105, oltre: 5 }] : [],
       effetto: [{ reparto: 1, nome: "Cucina", budget: 100, dopo: sforo ? 105 : esaurito ? 100 : 90, resta: sforo ? -5 : esaurito ? 0 : 10, senza_prezzo: 0 }] }] };
-  const stato = { schema_ok: true, oggi: "2026-12-07", locale: "Meduza", contatti: [["Pescheria", "393331234567", "", ""]], limitato,
+  const stato = { schema_ok: true, oggi: "2026-12-07", locale: "Meduza", contatti: [["Pescheria", "393331234567", "", ""]], centri_ordine: limitato ? [1] : null, scarico: limitato,
     lista: [{ id: 11, reparto: 1, descrizione: "Orata", fornitore: "Pescheria", unita: "kg", quantita: 3, nota: "", preparata: true }], ordini: [], recenti: [], budget };
   const permessi = { ordini_crea: true, ordini_consegna: false, reparti: false, contabili: true, accessi: livello === 1 };
+  const richieste = [];
+  let aperto;
+  if (limitato) stato.lista.push(
+    { id: 12, reparto: 1, descrizione: "Pane", fornitore: "Forno", unita: "kg", quantita: 1, nota: "", preparata: true },
+    { id: 13, reparto: 1, descrizione: "Latte", fornitore: "Caseificio", unita: "lt", quantita: 1, nota: "", preparata: true });
   const dom = new JSDOM(html.replace("<script>", "<script>window.MEDUZA_SESSIONE=" + JSON.stringify({ utente: "t", nome: "T", livello, locale: "meduza", permessi, nascoste: [], locali: [] }) + ";</script><script>"), {
     url: "https://m.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
@@ -28,11 +32,25 @@ async function prova({ livello, limitato, esaurito, sforo }) {
       w.scrollTo = w.scrollBy = w.Element.prototype.scrollIntoView = noop;
       w.requestAnimationFrame = cb => w.setTimeout(() => cb(16), 16);
       w.HTMLCanvasElement.prototype.getContext = () => new Proxy({ measureText: () => ({ width: 10 }) }, { get: (t, k) => k in t ? t[k] : noop });
-      w.fetch = async (url) => {
+      w.open = (link) => { aperto = link; };
+      w.fetch = async (url, opt) => {
         const u = String(url).split("?")[0];
         const resp = j => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => j, text: async () => "" });
-        if (u === "/api/ordini") return resp(stato);
-        if (u === "/api/reparti") return resp({ schema_ok: true, reparti: [{ id: 1, nome: "Cucina", attivo: true, colore: 0, emoji: "" }] });
+        if (u === "/api/ordini") {
+          let ordine_id;
+          if (opt?.method === "POST") {
+            const c = JSON.parse(opt.body); richieste.push(c);
+            if (c.azione === "ordine-crea") {
+              ordine_id = 101 + stato.ordini.length;
+              const righe = stato.lista.filter(r => r.fornitore === c.fornitore);
+              stato.lista = stato.lista.filter(r => r.fornitore !== c.fornitore);
+              stato.ordini.push({ id: ordine_id, numero: ordine_id, anno: 2026, fornitore: c.fornitore, stato: "aperto", creato: stato.oggi, righe, consegne: [] });
+            } else if (c.azione === "ordine-testo") stato.ordini.find(o => o.id === c.id).testo = c.testo;
+            else if (c.azione === "ordine-inviato") stato.ordini.find(o => o.id === c.id).inviato_il = stato.oggi;
+          }
+          return resp({ ...stato, ordine_id });
+        }
+        if (u === "/api/reparti") return resp({ schema_ok: true, reparti: [{ id: 1, nome: "Cucina", attivo: true, colore: 0, emoji: "" }, { id: 2, nome: "Bar non ordinabile", attivo: true, colore: 0, emoji: "" }] });
         return resp({});
       };
     } });
@@ -50,6 +68,21 @@ async function prova({ livello, limitato, esaurito, sforo }) {
   const copia = { ...risultato, fasciaTesto: risultato.fascia ? risultato.fascia.textContent : "", effTesto: risultato.eff ? risultato.eff.textContent : "", alTesto: risultato.al ? risultato.al.textContent : "",
     chipDis: risultato.chip ? risultato.chip.disabled : null, chipTesto: risultato.chip ? risultato.chip.textContent : "",
     confermaDis: risultato.conferma ? risultato.conferma.disabled : null, confermaTesto: risultato.conferma ? risultato.conferma.textContent : "" };
+  if (limitato && !sforo) {
+    assert.doesNotMatch(testo, /Bar non ordinabile/);
+    assert.equal(risultato.tutti?.disabled, false);
+    risultato.chip.click();
+    for (let i = 0; i < 30 && !aperto; i++) await pausa(20);
+    assert.match(decodeURIComponent(aperto || ""), /Orata/);
+    assert.deepEqual(richieste.map(c => c.azione), ["ordine-crea", "ordine-testo", "ordine-inviato"]);
+    assert.deepEqual(richieste.slice(1).map(c => c.id), [101, 101]);
+    assert.match(richieste[1].testo, /Orata/);
+    assert.doesNotMatch(richieste[1].testo, /Pane/);
+    radice.querySelector("[data-or-a='invia-tutti-ordini']").click();
+    for (let i = 0; i < 30 && richieste.length < 9; i++) await pausa(20);
+    assert.deepEqual(richieste.filter(c => c.azione === "ordine-crea").map(c => c.fornitore).sort(), ["Caseificio", "Forno", "Pescheria"]);
+    assert.deepEqual(richieste.filter(c => c.azione === "ordine-inviato").map(c => c.id), [101, 102, 103]);
+  }
   w.close();
   return copia;
 }
@@ -75,13 +108,12 @@ async function prova({ livello, limitato, esaurito, sforo }) {
   /* 4. il livello 1 invece puo' forzare */
   r = await prova({ livello: 1, limitato: false, esaurito: true, sforo: true });
   assert.equal(r.confermaDis, false); assert.match(r.confermaTesto, /oltre il budget/);
-  /* 5. accesso limitato ad alcuni centri: spiegato PRIMA, pulsante spento, niente 403 */
+  /* 5. accesso limitato ad alcuni centri: conferma e invio multiplo disponibili */
   r = await prova({ livello: 2, limitato: true, esaurito: false, sforo: false });
-  assert.equal(r.confermaDis, true, "con accesso limitato l'invio e' spento");
-  assert.equal(r.chipDis, true, "...anche sulla riga del centro");
-  assert.match(r.confermaTesto, /non consentito/);
-  assert.match(r.testo, /accesso è limitato ad alcuni centri/, "lo dice la pagina");
-  assert.equal(r.tutti, null, "«Invia tutti» compare solo con piu' ordini: qui ce n' e' uno");
+  assert.equal(r.confermaDis, false);
+  assert.equal(r.chipDis, false);
+  assert.match(r.confermaTesto, /Conferma/);
+  assert.doesNotMatch(r.testo, /accesso è limitato ad alcuni centri/);
   assert.deepEqual(errori, []);
   console.log("ORDINI: BUDGET E PERMESSI IN EVIDENZA — OK");
   process.exit(0);

@@ -1,5 +1,5 @@
 /* node scripts/check_budget_evidenza.js
- * D-313: il server dice, per ogni centro con un limite, cosa resta DOPO l'ordine («il budget finisce», «oltre»); un utente con accesso limitato ad alcuni centri riceve `limitato`.
+ * D-313: il server dice, per ogni centro con un limite, cosa resta DOPO l'ordine («il budget finisce», «oltre»).
  * Nessun database. */
 "use strict";
 const assert = require("node:assert/strict");

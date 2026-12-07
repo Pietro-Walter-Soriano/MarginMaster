@@ -21,11 +21,14 @@ const API = "/api/fornitori";
 const el = id => document.getElementById(id);
 const TORTA_MAX = 7;
 const AF = window.MEDUZA_AFFID;
+const PAG_PREZZI = 25;
+const nuoviFiltriPrezzi = () => ({ vista: "prodotti", q: "", tipo: "", prodotto: null, ord: "impatto", mostra: PAG_PREZZI, ritorno: null });
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
   ui: { forn: null, mostra: 40, anima: false, fScheda: "", fMin: "", ord: { k: "spesa", dir: -1 }, ordP: { k: "cambi", dir: -1 }, prodMostra: 15, aumOrd: { k: "eur", dir: -1 }, aumCerca: "", aumMostra: 25, aumOpen: false, soloRincari: true, affCerca: "", cerca: "", sez: "gruppi", forma: "torta", msg: null, occupato: false, formObb: null, formReso: null, soloAperti: false, alb: new Set(), nuovo: null, costo: null },
 };
+S.ui.prezzi = nuoviFiltriPrezzi();
 
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.fornitori = () => { S.ui.cerca = ""; S.ui.affCerca = ""; S.ui.aumCerca = ""; S.ui.mostra = 40; S.ui.prodMostra = 15; S.ui.aumMostra = 25; };
@@ -63,6 +66,7 @@ function applica(j) {
   const schede = new Map();
   for (const s of j.schede || []) schede.set(s.chiave, s);
   S.srv.dati = { schema_ok: j.schema_ok !== false, schede, documenti: j.documenti || [], obiettivi: j.obiettivi || [], resi: j.resi || [], resi_ok: j.resi_ok !== false };
+  if (_cache) _cache.tutti = null;
 }
 function carica(forza) {
   const R = S.srv;
@@ -88,7 +92,7 @@ function posta(corpo) {
 let _cache = null;
 function cache() {
   const w = M.range(0), k = w.from + "|" + w.to;
-  if (!_cache || _cache.k !== k) _cache = { k, tutti: null, aff: null, prodInst: null, albero: null };
+  if (!_cache || _cache.k !== k) _cache = { k, tutti: null, aff: null, righeAff: null, prezzi: null, prodInst: null, albero: null };
   return _cache;
 }
 function elenco() {
@@ -147,6 +151,8 @@ function elencoCalcola() {
    di prodotti che non seguisse il periodo mostrerebbe cose che nel periodo non ci sono. Solo righe con un prezzo vero (note di credito, omaggi e
    righe escluse restano fuori, lo decide prezzoRiga). Fornitore col nome accorpato. */
 function righeAff() {
+  const c = cache();
+  if (c.righeAff) return c.righeAff;
   const w = M.range(0), out = [], nomi = new Map();
   for (const r of M.righeIn(w)) {
     const p = M.prezzoRiga(r);
@@ -156,9 +162,9 @@ function righeAff() {
     if (!nomi.has(k)) nomi.set(k, r.fornitore);
     /* il nome SENZA lotto ne' progressivo (D-208, `prodotto` della riga): la stessa merce con un lotto diverso a ogni fattura e' una serie sola,
        come nell'analisi sui dati veri. La descrizione grezza la spezzerebbe in tante serie da un acquisto. */
-    out.push({ fornitore: nomi.get(k), prodotto: r.prodotto || r.descrizione, unita: M.umNorm(r.unita), data: r.data, p, t: Number(r.totale) || 0 });
+    out.push({ fornitore: nomi.get(k), prodotto: r.prodotto || r.descrizione, unita: M.umNorm(r.unita), data: r.data, p, t: Number(r.totale) || 0, sdi: r.sdi, desc: r.descrizione });
   }
-  return { righe: out, da: w.from, a: w.to };
+  return (c.righeAff = { righe: out, da: w.from, a: w.to });
 }
 /* L'AFFIDABILITA' DI OGNI FORNITORE sta nell'elenco principale (D-237, Walter 13/11: «spostare l'indice di affidabilita' sulla schermata iniziale
    dove e' presente tutto l'elenco: punteggio, giudizio, rincaro medio, spesa, percentuale di acquisto»). Si calcola una volta per periodo e si
@@ -203,11 +209,10 @@ const pcS = v => (v > 0 ? "+" : v < 0 ? "−" : "") + numIT(Math.abs(v), 1) + "%
 const COL_BANDA = { "stabile": "g", "monitorare": "m", "sale spesso": "a", "dati insufficienti": "m" };
 /* La spiegazione dietro la «i» del rincaro medio (D-237): dove si leggono i rincari, come si calcolano il punteggio e il giudizio. */
 function infoRincari() {
-  const W = righeAff();
-  return "<div class='fo-info' role='note'><b>Come si leggono i rincari</b> · nel periodo scelto in alto, dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>: "
-    + "i fornitori senza acquisti in questo periodo non hanno cifre."
-    + "<ul><li><b>Rincaro medio</b>: di quanto sale in media ogni rincaro (un acquisto più caro del precedente, sullo stesso prodotto), contando di più i prodotti su cui spendi di più. Il segno + è un aumento.</li>"
-    + "</ul></div>";
+  return "<details class='fo-lettura'><summary>Come leggere i numeri</summary><div class='fo-info'>"
+    + "<p><b>Rincaro medio:</b> confronta acquisti successivi dello stesso prodotto e unità. Usa le serie con almeno tre giorni d’acquisto, pesate per spesa. Le serie senza rincari valgono zero. Il numero entra nel punteggio.</p>"
+    + "<p><b>Impatto netto sulla spesa:</b> è quanto hai pagato in più o in meno a parità di quantità rispetto al primo prezzo del periodo. Somma i maggiori costi e sottrae i risparmi. Bastano due giorni d’acquisto per la stessa serie.</p>"
+    + "<p>I due indicatori rispondono a domande diverse. I cambi sotto l’1% non contano; resi, omaggi, righe escluse e voci come cauzioni, servizi e trasporto restano fuori dai confronti di prezzo.</p></div></details>";
 }
 /* GLI AUMENTI IN % E IN SOLDI (D-241, Walter 13/11, punto 19): «sulla scheda fornitore, nell'anagrafica, la situazione in % ed in soldi degli aumenti effettuati nel corso di
    un determinato periodo; lo stesso dato per tutti i fornitori in un elenco filtrabile per ordine alfabetico, %, soldi e data». Il PERIODO e' quello della barra in alto, come
@@ -219,7 +224,16 @@ const thAum = (k, lab, o) => "<th data-lab='" + lab + "'><button type='button' c
   + lab + (o.k === k ? (o.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
 const eurS = v => (v > 0.005 ? "+" : v < -0.005 ? "−" : "") + eur2(Math.abs(v));
 /* LA DIFFERENZA (Walter, 16/11): aumenti meno ribassi = quanto e' costato in piu' (o in meno) il cambio dei prezzi nel periodo. Rosso se si e' pagato di piu', verde se di meno. */
-const diffHtml = a => { const d = (a.extra || 0) - (a.ribasso || 0); return Math.abs(d) < 0.005 ? "<span class='fl'>—</span>" : "<b class='" + (d > 0 ? "dn" : "up") + "'>" + eurS(d) + "</b>"; };
+const senzaDato = (motivo = "Dati insufficienti") => "<span class='fl' title='" + escA(motivo) + "' aria-label='" + escA(motivo) + "'>—</span>";
+const segnoClasse = d => (d > 0 ? "dn" : d < 0 ? "up" : "");
+const diffHtml = a => a ? "<b class='" + (Math.abs(a.netto) < 0.005 ? "" : segnoClasse(a.netto)) + "'>" + eurS(a.netto) + "</b>" : senzaDato("Serve almeno un prodotto acquistato in due giorni diversi");
+const rincaroHtml = a => a?.rincaroMedio == null ? senzaDato() : "<b class='" + segnoClasse(a.rincaroMedio) + "'>" + pcS(a.rincaroMedio) + "</b>";
+const punteggioHtml = a => a?.score == null ? senzaDato() : "<b>" + a.score + "</b><span class='p sm'> / 100</span>";
+const giudizioHtml = a => a?.score == null ? "<span class='fl'>Dati insufficienti</span>" : "<span class='pill " + (COL_BANDA[a.banda] || "m") + "'>" + esc(a.banda) + "</span>";
+const quotaHtml = (f, totale) => totale > 0 ? numIT(f.tot / totale * 100, 1) + "%" : senzaDato("Nessuna spesa da confrontare");
+const spesaAcquisti = () => elenco().reduce((t, f) => t + f.tot, 0);
+const impattoDi = a => a?.aum?.serie ? a.aum : null;
+const periodoPrezzi = () => { const W = M.range(0); return "dal " + esc(M.dIT(W.from)) + " al " + esc(M.dIT(W.to)); };
 function aumentiRighe() {
   return [...affFornitori().values()].filter(x => x.aum && x.aum.serie > 0);
 }
@@ -229,65 +243,106 @@ function aumentiRisultati() {
   const lista = ordinaPer(q.length ? tutti.filter(x => q.every(w => piega(x.fornitore).indexOf(w) >= 0)) : tutti, COL_A, o);
   const tot = lista.reduce((t, x) => ({ e: t.e + x.aum.extra, r: t.r + x.aum.ribasso, b: t.b + x.aum.base }), { e: 0, r: 0, b: 0 });
   const W = righeAff();
-  const ORD = [["fornitore:1", "Fornitore (A → Z)"], ["fornitore:-1", "Fornitore (Z → A)"], ["pct:-1", "Aumento % (dal più alto)"], ["pct:1", "Aumento % (dal più basso)"],
-    ["eur:-1", "Aumenti € (dal più alto)"], ["eur:1", "Aumenti € (dal più basso)"], ["data:-1", "Ultimo aumento (dal più recente)"], ["data:1", "Ultimo aumento (dal più vecchio)"],
-    ["saliti:-1", "Prodotti saliti (più prima)"], ["diff:-1", "Differenza (dalla più alta)"]];
+  const ORD = [["fornitore:1", "Fornitore (A → Z)"], ["fornitore:-1", "Fornitore (Z → A)"], ["pct:-1", "Maggior costo % (dal più alto)"], ["pct:1", "Maggior costo % (dal più basso)"],
+    ["eur:-1", "Maggior costo € (dal più alto)"], ["eur:1", "Maggior costo € (dal più basso)"], ["data:-1", "Ultimo rincaro (dal più recente)"], ["data:1", "Ultimo rincaro (dal più vecchio)"],
+    ["saliti:-1", "Serie con rincari (dal numero più alto)"], ["diff:-1", "Impatto netto (dal più alto)"]];
   const cur = o.k + ":" + o.dir;
   const barraOrd = "<div class='fo-aum-ord'><label class='fo-c'><span class='fl'>Ordina per</span><select id='fo-aum-ord'>"
     + (ORD.some(x => x[0] === cur) ? "" : "<option value='" + cur + "' selected>" + esc(o.k) + "</option>")
     + ORD.map(([v, t]) => "<option value='" + v + "'" + (v === cur ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label></div>";
   return barraOrd + "<div class='sd sm' style='margin:6px 0'>" + numIT(lista.length, 0) + " fornitori con almeno un prodotto acquistato due volte nel periodo · in tutto <b>" + eur0(tot.e) + "</b> pagati in più"
     + (tot.b > 0 ? " (<b>" + numIT(tot.e / tot.b * 100, 1) + "%</b> sulla spesa a prezzo fermo)" : "") + (tot.r > 0.005 ? ", " + eur0(tot.r) + " risparmiati sui ribassi" : "") + ".</div>"
-    + "<div class='tw'><table class='rsp tal'><thead><tr>" + thAum("fornitore", "Fornitore", o) + thAum("pct", "Aumento %", o) + thAum("eur", "Aumenti €", o) + thAum("ribasso", "Ribassi", o)
-    + thAum("saliti", "Prodotti saliti", o) + thAum("data", "Ultimo aumento", o) + thAum("diff", "Differenza", o) + "</tr></thead><tbody>"
+    + "<div class='tw'><table class='rsp tal'><thead><tr>" + thAum("fornitore", "Fornitore", o) + thAum("pct", "Maggior costo %", o) + thAum("eur", "Maggior costo €", o) + thAum("ribasso", "Risparmio", o)
+    + thAum("saliti", "Serie con rincari", o) + thAum("data", "Ultimo rincaro", o) + thAum("diff", "Impatto netto sulla spesa", o) + "</tr></thead><tbody>"
     + lista.slice(0, U.aumMostra).map(x => {
       const a = x.aum;
       return "<tr><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-aum-apri='" + escA(chiaveForn(x.fornitore)) + "' title='Apri la scheda: variazione prezzi'><b>" + esc(x.fornitore) + "</b></button></td>"
-        + "<td data-lab='Aumento %'>" + (a.extra > 0.005 ? "<b class='dn'>" + pcS(a.pct) + "</b>" : "<span class='fl'>0%</span>") + "</td>"
-        + "<td data-lab='Aumenti €'>" + (a.extra > 0.005 ? "<b class='dn'>" + eurS(a.extra) + "</b>" : "<span class='fl'>—</span>") + "</td>"
-        + "<td data-lab='Ribassi'>" + (a.ribasso > 0.005 ? "<span class='up'>" + eurS(-a.ribasso) + "</span> <span class='p sm'>" + pcS(-a.pctRibasso) + "</span>" : "<span class='fl'>—</span>") + "</td>"
-        + "<td data-lab='Prodotti saliti'>" + numIT(a.saliti, 0) + " <span class='p sm'>su " + numIT(a.serie, 0) + "</span></td>"
-        + "<td data-lab='Ultimo aumento'>" + (a.ultimo ? esc(M.dIT(a.ultimo)) : "<span class='fl'>—</span>") + "</td>"
-        + "<td data-lab='Differenza'>" + diffHtml(a) + "</td></tr>";
+        + "<td data-lab='Maggior costo %'>" + pcS(a.pct) + "</td>"
+        + "<td data-lab='Maggior costo €'>" + eurS(a.extra) + "</td>"
+        + "<td data-lab='Risparmio'>" + eurS(-a.ribasso) + "</td>"
+        + "<td data-lab='Serie con rincari'>" + numIT(a.saliti, 0) + " <span class='p sm'>su " + numIT(a.serie, 0) + "</span></td>"
+        + "<td data-lab='Ultimo rincaro'>" + (a.ultimo ? esc(M.dIT(a.ultimo)) : "<span class='fl'>—</span>") + "</td>"
+        + "<td data-lab='Impatto netto sulla spesa'>" + diffHtml(a) + "</td></tr>";
     }).join("")
     + (lista.length ? "" : "<tr><td colspan='7' class='p'>Nessun fornitore corrisponde" + (tutti.length ? "." : ": nel periodo scelto nessun prodotto è stato acquistato due volte.") + "</td></tr>") + "</tbody></table></div>"
     + (lista.length > U.aumMostra ? "<button type='button' class='btn pv-mini ft-altre' data-fo='aum-altri'>Mostra altri " + numIT(Math.min(25, lista.length - U.aumMostra), 0) + " (ne restano " + numIT(lista.length - U.aumMostra, 0) + ")</button>" : "")
-    + "<div class='p sm' style='margin-top:6px'>Periodo: dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b> (si cambia dalla barra in alto). «Aumenti €» = quanto è stato pagato in più rispetto al primo prezzo del periodo, "
-    + "acquisto per acquisto; «%» = quei soldi sulla spesa che ci sarebbe stata a prezzo fermo; «Differenza» = aumenti meno ribassi, cioè quanto è costato davvero in più (o in meno, se negativa) il cambio dei prezzi. Un cambio sotto l’1% è arrotondamento di fattura e non conta; cauzioni, servizi e trasporti non sono merce.</div>";
+    + "<div class='p sm' style='margin-top:6px'>Periodo: dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>. Il maggior costo % è calcolato sulla spesa al primo prezzo; l’impatto netto sottrae anche il risparmio. Una serie confronta lo stesso prodotto nella stessa unità.</div>";
 }
 function aumentiSezioneHtml() {
   if (!AF) return "";
-  return "<details class='sez' id='fo-aum'" + (S.ui.aumOpen ? " open" : "") + "><summary><span class='sez-f' aria-hidden='true'></span><span class='sez-t'>Aumenti per fornitore</span>"
-    + "<span class='sez-m'>% e soldi pagati in più, per ogni fornitore · nel periodo scelto</span></summary>"
+  return "<details class='sez' id='fo-aum'" + (S.ui.aumOpen ? " open" : "") + "><summary><span class='sez-f' aria-hidden='true'></span><span class='sez-t'>Impatto prezzi per fornitore</span>"
+    + "<span class='sez-m'>Maggior costo e risparmio nel periodo scelto</span></summary>"
     + "<div class='sez-b'><div class='ft-barra'><input type='search' id='fo-aum-q' placeholder='Cerca un fornitore…' autocomplete='off' value='" + escA(S.ui.aumCerca) + "'></div>"
     + "<div id='fo-aum-r'>" + (S.ui.aumOpen ? aumentiRisultati() : "") + "</div></div></details>";
 }
-/* il blocco in cima all'anagrafica del fornitore */
-function aumentiSchedaHtml(f) {
-  if (!AF) return "";
-  const x = affFornitori().get(f.k), W = righeAff();
-  const per = "dal <b>" + esc(M.dIT(W.da)) + "</b> al <b>" + esc(M.dIT(W.a)) + "</b>";
-  if (!x || !x.aum || !x.aum.serie)
-    return "<div class='fo-aum'><div class='lab'>📈 Variazione prezzi</div><div class='p sm'>Nel periodo " + per + " nessun prodotto di questo fornitore è stato acquistato due volte: non c’è un prezzo di partenza con cui confrontare. Allarga il periodo dalla barra in alto.</div></div>";
-  const a = x.aum;
-  const sali = x.prodotti.filter(s => s.extra > 0.005).sort((p, q) => q.extra - p.extra);
-  const k = (lab, v, sotto, cls) => "<div class='sa-k'><div class='sa-kl'><span>" + lab + "</span></div><div class='sa-kv " + (cls || "") + "'>" + v + "</div><div class='sa-ks'>" + (sotto || "") + "</div></div>";
-  return "<div class='fo-aum'><div class='lab'>📈 Variazione prezzi <span class='fl'>" + per + "</span></div>"
-    + "<div class='sa-px'>"
-    + k("Aumento", a.extra > 0.005 ? pcS(a.pct) : "0%", "sulla spesa a prezzo fermo", a.extra > 0.005 ? "dn" : "")
-    + k("Aumenti €", a.extra > 0.005 ? eurS(a.extra) : "—", "pagati rispetto al primo prezzo", a.extra > 0.005 ? "dn" : "")
-    + k("Ribassi", a.ribasso > 0.005 ? eurS(-a.ribasso) : "—", a.ribasso > 0.005 ? pcS(-a.pctRibasso) + " risparmiati" : "nessun prodotto sceso", a.ribasso > 0.005 ? "up" : "")
-    + k("Differenza", Math.abs(a.extra - a.ribasso) < 0.005 ? "—" : eurS(a.extra - a.ribasso), "aumenti meno ribassi", a.extra - a.ribasso > 0.005 ? "dn" : a.extra - a.ribasso < -0.005 ? "up" : "")
-    + k("Prodotti saliti", numIT(a.saliti, 0) + " su " + numIT(a.serie, 0), a.ultimo ? "ultimo aumento il " + esc(M.dIT(a.ultimo)) : "nessun aumento")
-    + "</div>"
-    + (sali.length ? "<div class='tw' style='margin-top:8px'><table class='rsp tal'><thead><tr><th>Prodotto che è salito</th><th>Prezzo</th><th>Aumento</th><th>Aumenti €</th></tr></thead><tbody>"
-      + sali.slice(0, 8).map(s => "<tr><td data-lab='Prodotto'><b>" + esc(s.prodotto) + "</b> <span class='p sm'>" + esc(String(s.unita || "").toLowerCase() || "unità n.d.") + "</span></td>"
-        + "<td data-lab='Prezzo'>" + eur2(s.primo) + " → " + eur2(s.ultimo) + "</td>"
-        + "<td data-lab='Aumento'><span class='dn'>" + pcS(s.totale) + "</span></td>"
-        + "<td data-lab='Aumenti €'><b class='dn'>" + eurS(s.extra) + "</b></td></tr>").join("")
-      + "</tbody></table></div>" + (sali.length > 8 ? "<div class='p sm'>…e altri " + (sali.length - 8) + " prodotti saliti.</div>" : "") : "")
-    + "<div class='p sm' style='margin-top:6px'>Il periodo è quello della barra in alto. «Aumenti €» = quanto hai pagato in più rispetto al primo prezzo del periodo, acquisto per acquisto: non è una stima; «Differenza» = aumenti meno ribassi. "
-    + "Sotto l’1% è arrotondamento di fattura e non conta. Il confronto fra tutti i fornitori è nella sezione «Aumenti per fornitore» della pagina Fornitori.</div></div>";
+/* La scheda e l'elenco leggono la stessa scheda numerica, non ricalcolano indicatori diversi. */
+function riepilogoPrezzi(f) {
+  const x = affFornitori().get(f.k), a = impattoDi(x);
+  const k = (id, lab, v, sotto) => "<div class='sa-k' data-fo-kpi='" + id + "'><div class='sa-kl'>" + lab + "</div><div class='sa-kv'>" + v + "</div><div class='sa-ks'>" + sotto + "</div></div>";
+  const copertura = x?.score == null ? "Servono almeno 3 serie con 3 giorni d’acquisto" : numIT(x.serie, 0) + " serie valutate";
+  return "<div class='fo-aum'><h4>Riepilogo del periodo</h4><p class='sd'>" + periodoPrezzi() + " · stesso periodo dell’elenco</p><div class='sa-px'>"
+    + k("rincaro", "Rincaro medio", rincaroHtml(x), "Tra acquisti successivi")
+    + k("impatto", "Impatto netto sulla spesa", diffHtml(a), a ? "Rispetto al primo prezzo" + (a.base > 0 ? " · " + pcS(a.netto / a.base * 100) : "") : "Servono due giorni d’acquisto per lo stesso prodotto e unità")
+    + k("punteggio", "Punteggio", punteggioHtml(x), giudizioHtml(x))
+    + k("spesa", "Spesa", eur0(f.tot), quotaHtml(f, spesaAcquisti()) + " degli acquisti") + "</div>"
+    + "<p class='sd'>" + copertura + "." + (a ? " Confronto di spesa su " + numIT(a.serie, 0) + " serie prodotto–unità." : "") + "</p>"
+    + (a ? "<dl class='fo-prezzi-conti'><div><dt>Spesa al primo prezzo</dt><dd>" + eur2(a.base) + "</dd></div><div><dt>Maggior costo</dt><dd>" + eurS(a.extra)
+      + "</dd></div><div><dt>Risparmio</dt><dd>" + eurS(-a.ribasso) + "</dd></div></dl>" : "") + infoRincari() + "</div>";
+}
+
+function dettaglioPrezzi(f) {
+  const c = cache();
+  if (c.prezzi?.k === f.k) return c.prezzi;
+  const serie = AF ? AF.serie(righeAff().righe.filter(r => chiaveForn(r.fornitore) === f.k), true) : [];
+  serie.forEach((s, i) => { s.i = i; s.key = JSON.stringify([s.prodotto, s.unita]); s.q = piega(s.prodotto + " " + s.unita); });
+  const variazioni = serie.flatMap(s => s.variazioni.map(v => ({ s, ...v }))).sort((a, b) => b.a.localeCompare(a.a) || a.s.prodotto.localeCompare(b.s.prodotto, "it"));
+  const rincari = variazioni.reduce((n, v) => n + (v.pc > 0), 0);
+  return (c.prezzi = { k: f.k, serie, variazioni, rincari, ribassi: variazioni.length - rincari });
+}
+const pxUM = u => !u || u === M.UM_ND ? "unità n.d." : u;
+const labelSerie = s => esc(s.prodotto) + " <span class='p sm'>· " + esc(pxUM(s.unita)) + "</span>";
+const prezzoPassaggio = (p, sdi, desc) => sdi && M.puo("fatture_tutte") ? M.linkFattura(sdi, desc, eur2(p)) : eur2(p);
+function prezziRisultati(f) {
+  const W = dettaglioPrezzi(f), U = S.ui.prezzi, parole = piega(U.q).trim().split(/\s+/).filter(Boolean);
+  const match = s => (!U.prodotto || s.key === U.prodotto) && parole.every(p => s.q.includes(p));
+  const storico = U.vista === "storico";
+  const dati = storico ? W.variazioni.filter(v => match(v.s) && (U.tipo === "su" ? v.pc > 0 : U.tipo === "giu" ? v.pc < 0 : true))
+    : W.serie.filter(s => match(s) && (U.tipo === "su" ? s.rincari : U.tipo === "giu" ? s.ribassi : true));
+  if (storico && U.ord === "variazione") dati.sort((a, b) => Math.abs(b.pc) - Math.abs(a.pc));
+  if (!storico) dati.sort((a, b) => (U.ord === "nome" ? 0 : U.ord === "cambi" ? b.variazioni.length - a.variazioni.length
+    : Math.abs(b.extra - b.ribasso) - Math.abs(a.extra - a.ribasso)) || a.prodotto.localeCompare(b.prodotto, "it"));
+  const cols = storico ? ["Data", "Prodotto / unità", "Prezzo prima", "Prezzo dopo", "Variazione"]
+    : ["Prodotto / unità", "Primo prezzo", "Ultimo prezzo", "Dal primo all’ultimo", "Variazioni", "Impatto netto"];
+  const cella = (i, v) => "<td data-lab='" + escA(cols[i]) + "'>" + v + "</td>";
+  const righe = dati.slice(0, U.mostra).map(v => {
+    if (storico) return "<tr>" + cella(0, "<b>" + esc(M.dIT(v.a)) + "</b>") + cella(1, labelSerie(v.s))
+      + cella(2, prezzoPassaggio(v.prima, v.sdiPrima, v.descPrima) + " <small class='fl'>" + esc(M.dIT(v.da)) + "</small>")
+      + cella(3, prezzoPassaggio(v.dopo, v.sdiDopo, v.descDopo)) + cella(4, "<b class='" + segnoClasse(v.pc) + "'>" + pcS(v.pc) + "</b> <span class='sm'>" + (v.pc > 0 ? "Rincaro" : "Ribasso") + "</span>") + "</tr>";
+    const confrontabile = v.passaggi > 0;
+    const cambi = v.rincari + " rincari · " + v.ribassi + " ribassi";
+    return "<tr>" + cella(0, "<b>" + labelSerie(v) + "</b><div class='p sm'>" + v.acquisti + (v.acquisti === 1 ? " giorno d’acquisto" : " giorni d’acquisto") + "</div>")
+      + cella(1, eur2(v.primo)) + cella(2, eur2(v.ultimo)) + cella(3, confrontabile ? "<b class='" + segnoClasse(v.totale) + "'>" + pcS(v.totale) + "</b>" : senzaDato("Un solo giorno d’acquisto"))
+      + cella(4, v.variazioni.length ? "<button type='button' class='sa-link' data-fo-px-prodotto='" + v.i + "' aria-label='Variazioni di " + escA(v.prodotto + " · " + pxUM(v.unita)) + "'>" + cambi + "</button>" : confrontabile ? "Nessuna" : senzaDato("Un solo giorno d’acquisto"))
+      + cella(5, diffHtml(confrontabile ? { netto: v.extra - v.ribasso } : null)) + "</tr>";
+  }).join("");
+  return "<p class='sd' role='status'>" + Math.min(dati.length, U.mostra) + " di " + dati.length + (storico ? " variazioni" : " serie prodotto–unità") + "</p>"
+    + (righe ? "<div class='tw'><table class='rsp tal' aria-label='" + (storico ? "Storico variazioni di prezzo" : "Prezzi aggregati per prodotto") + "'><thead><tr>" + cols.map(l => "<th scope='col'>" + l + "</th>").join("") + "</tr></thead><tbody>" + righe + "</tbody></table></div>"
+      : "<p class='fo-info'>" + (U.q || U.tipo || U.prodotto ? "Nessun risultato con questi filtri." : storico ? "Nessun rincaro o ribasso di almeno l’1% nel periodo." : "Nessun prezzo di acquisto disponibile nel periodo.") + "</p>")
+    + (dati.length > U.mostra ? "<button type='button' class='btn ft-altre' data-fo='px-altri'>Mostra altre " + Math.min(PAG_PREZZI, dati.length - U.mostra) + " righe</button>" : "");
+}
+function variazioniHtml(f) {
+  const W = dettaglioPrezzi(f), U = S.ui.prezzi;
+  if (U.prodotto && !W.serie.some(s => s.key === U.prodotto)) Object.assign(U, nuoviFiltriPrezzi(), U.ritorno?.filtri);
+  const storico = U.vista === "storico", s = W.serie.find(s => s.key === U.prodotto);
+  const testa = s ? "<div class='fo-px-testa' id='fo-px-testa'><button type='button' class='btn fo-px-indietro' data-fo='px-tutti' id='fo-px-indietro'><span aria-hidden='true'>←</span> Torna a tutti i prodotti</button>"
+    + "<h4 id='fo-px-titolo' tabindex='-1'>Variazioni di " + labelSerie(s) + "</h4></div>"
+    : "<h4>Dettaglio prezzi</h4><p class='sd'>Nel periodo: " + W.rincari + " rincari · " + W.ribassi + " ribassi. Prezzi confrontati per prodotto e unità, su giorni d’acquisto diversi.</p>"
+      + "<div class='pv-chips' role='group' aria-label='Vista del dettaglio prezzi'>" + [["prodotti", "Per prodotto"], ["storico", "Tutte le variazioni"]].map(([k, l]) => "<button type='button' class='btn" + (U.vista === k ? " on" : "") + "' id='fo-px-" + k + "' data-fo-px-vista='" + k + "' aria-pressed='" + (U.vista === k) + "'>" + l + "</button>").join(" ") + "</div>";
+  return riepilogoPrezzi(f) + "<div class='fo-prezzi-dettaglio'>" + testa
+    + "<div class='fo-prezzi-filtri'>" + (s ? "" : "<label class='fo-c'><span>Cerca prodotto o unità</span><input type='search' id='fo-px-q' value='" + escA(U.q) + "' placeholder='Es. polpo kg'></label>")
+    + "<label class='fo-c'><span>Tipo di variazione</span><select id='fo-px-tipo'>" + optS([["", "Tutti"], ["su", "Rincari"], ["giu", "Ribassi"]], U.tipo) + "</select></label>"
+    + "<label class='fo-c'><span>Ordina per</span><select id='fo-px-ord'>" + optS(storico ? [["data", "Data più recente"], ["variazione", "Variazione maggiore"]] : [["impatto", "Impatto maggiore"], ["cambi", "Più variazioni"], ["nome", "Prodotto A–Z"]], U.ord) + "</select></label></div>"
+    + "<div id='fo-px-r'>" + prezziRisultati(f) + "</div></div>";
 }
 
 /* I PRODOTTI CHE CAMBIANO PREZZO PIU' SPESSO, per Alert prezzi: la tabella con la ricerca e «solo saliti». */
@@ -456,7 +511,7 @@ function dipingi() {
   const ov0 = el("fo-ov"), yo = ov0 ? ov0.scrollTop : 0;
   box.innerHTML = corpo();
   /* la finestra della scheda: la pagina sotto non scorre, e la finestra resta dov'era quando si ridisegna */
-  document.body.style.overflow = S.ui.forn ? "hidden" : "";
+  document.body.style.overflow = el("fo-ov") ? "hidden" : "";
   const ov1 = el("fo-ov"); if (ov1 && yo) ov1.scrollTop = yo;
   S.ui.anima = false;
   if (f && el(f) && el(f).tagName === "INPUT" && el(f).type === "search") { const i = el(f); i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { /* senza cursore */ } }
@@ -469,8 +524,8 @@ function corpo() {
     : "<div class='card' style='padding:18px'>Carico le schede…</div>";
   const tutti = elenco();
   const f = S.ui.forn && tutti.find(x => x.k === S.ui.forn);
-  return msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
-    + aumentiSezioneHtml() + elencoHtml() + (f ? schedaHtml(f) : "") + nuovoHtml();
+  return "<div" + (f ? " inert" : "") + ">" + msgHtml() + (R.dati.schema_ok ? "" : "<div class='note'>⚠️ Anagrafica, contratti e obiettivi non sono ancora attivi: manca lo schema sul database (lo applica il server con «sync.js --schema»). Gli acquisti per gruppo funzionano lo stesso.</div>")
+    + elencoHtml() + aumentiSezioneHtml() + "</div>" + (f ? schedaHtml(f) : "") + nuovoHtml();
 }
 const FILTRO_SCHEDA = [["", "Tutti"], ["si", "Scheda compilata"], ["no", "Scheda da compilare"]];
 const optS = (lista, v) => lista.map(([k, t]) => "<option value='" + k + "'" + (k === v ? " selected" : "") + ">" + esc(t) + "</option>").join("");
@@ -482,13 +537,11 @@ function elencoHtml() {
     + "<div class='ft-griglia fo-filtri-g'>"
     + "<label class='fo-c'><span class='fl'>Scheda</span><select id='fo-f-sch'>" + optS(FILTRO_SCHEDA, U.fScheda) + "</select></label>"
     + "<label class='fo-c'><span class='fl'>Spesa minima nel periodo (€)</span><input type='text' id='fo-f-min' inputmode='decimal' placeholder='es. 1000' autocomplete='off' value='" + escA(U.fMin) + "'></label>"
-    + "</div></div>"
+    + "</div></div><div class='fo-prezzi-guida'><p class='sd'>Periodo: " + periodoPrezzi() + ". <b>Rincaro medio</b> confronta acquisti successivi; <b>impatto netto</b> misura quanto hai pagato in più o in meno rispetto al primo prezzo. Apri il fornitore per il dettaglio.</p>" + infoRincari() + "</div>"
     + "<div id='fo-el-r'>" + elencoRisultati() + "</div>";
 }
-/* Solo l'elenco: e' l'unica parte che cambia scrivendo nel campo (il campo non si ridisegna, quindi non perde il cursore e non lagga).
-   D-237: l'elenco porta anche l'affidabilita' (punteggio, giudizio, rincaro medio con la sua «i»). Le cifre si calcolano un attimo dopo il primo
-   disegno, cosi' l'elenco compare subito. */
-const COL_EL = { punteggio: a => (a && a.score != null ? a.score : null), giudizio: a => (a && a.score != null ? a.score : null), rincaro: a => (a && a.score != null ? a.rincaroMedio : null) };
+/* Scrivendo nella ricerca si ridisegna solo l'elenco. Gli indicatori si calcolano dopo il primo disegno. */
+const COL_EL = { punteggio: a => a?.score, giudizio: a => a?.score, rincaro: a => a?.rincaroMedio, impatto: a => impattoDi(a)?.netto };
 function elencoRisultati() {
   const tutti = elenco(), D = S.srv.dati;
   const U = S.ui, q = piega(U.cerca).split(/\s+/).filter(Boolean), min = numDa(U.fMin) || 0;
@@ -497,7 +550,7 @@ function elencoRisultati() {
   const aff = pronta ? affFornitori() : new Map();
   /* Si cerca ovunque (31/10: via «Cerca in»): nome, prodotti, categorie e gruppi insieme; ogni parola deve esserci */
   const dove = f => f._p + " " + f._pr + " " + f._ct;
-  const totAcq = tutti.reduce((t, f) => t + f.tot, 0);
+  const totAcq = spesaAcquisti();
   let vis = tutti.filter(f => (!q.length || q.every(w => dove(f).indexOf(w) >= 0)) && f.tot >= min
     && (U.fScheda === "si" ? D.schede.has(f.k) : U.fScheda === "no" ? !D.schede.has(f.k) : true));
   /* l'ordine si sceglie cliccando l'intestazione di una colonna: un secondo clic lo inverte. Un valore che manca (fornitore senza punteggio) va
@@ -514,20 +567,18 @@ function elencoRisultati() {
     return (o.k === "az" ? a.nome.localeCompare(b.nome, "it") * dir : o.k === "quota" ? (a.tot - b.tot) * dir : o.k === "righe" ? (a.n - b.n) * dir
       : o.k === "scheda" ? ((D.schede.has(a.k) ? 1 : 0) - (D.schede.has(b.k) ? 1 : 0)) * dir : (a.tot - b.tot) * dir) || b.tot - a.tot || a.nome.localeCompare(b.nome, "it");
   });
-  const th = (k, lab, extra) => "<th data-lab='" + lab + "'><button type='button' class='ft-th" + (o.k === k ? " on" : "") + "' data-fo-ord='" + k + "' title='Ordina per " + lab.toLowerCase() + "'>"
-    + lab + (o.k === k ? (dir > 0 ? " ↑" : " ↓") : "") + "</button>" + (extra || "") + "</th>";
-  /* la «i» del rincaro medio: apre sotto la tabella la spiegazione dei rincari */
-  const iRinc = "<button type='button' class='fo-i" + (U.infoRincari ? " on" : "") + "' data-fo='info-rinc' aria-expanded='" + (U.infoRincari ? "true" : "false") + "' title='Come si leggono i rincari'>i</button>";
+  const th = (k, lab) => "<th scope='col' data-lab='" + lab + "'" + (o.k === k ? " aria-sort='" + (dir > 0 ? "ascending" : "descending") + "'" : "") + "><button type='button' class='ft-th" + (o.k === k ? " on" : "") + "' data-fo-ord='" + k + "' title='Ordina per " + lab.toLowerCase() + "'>"
+    + lab + (o.k === k ? (dir > 0 ? " ↑" : " ↓") : "") + "</button></th>";
   const parte = vis.slice(0, U.mostra);
   const cifra = (f, fn) => { const a = aff.get(f.k); return !pronta ? "<span class='fl'>…</span>" : fn(a); };
-  return "<div class='card ft-card'>" + (U.infoRincari ? infoRincari() : "") + "<div class='tw'><table class='rsp tal'><thead><tr>" + th("az", "Fornitore") + th("punteggio", "Punteggio") + th("giudizio", "Giudizio")
-    + th("rincaro", "Rincaro medio", iRinc) + th("spesa", "Spesa") + th("quota", "% acquisti") + "</tr></thead><tbody>"
-    + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "'><b>" + esc(f.nome) + "</b></button></td>"
-      + "<td data-lab='Punteggio'>" + cifra(f, a => !a || a.score == null ? "<span class='fl' title='Servono almeno 3 prodotti con 3 acquisti nel periodo'>—</span>" : "<b>" + a.score + "</b><span class='p sm'> / 100</span>") + "</td>"
-      + "<td data-lab='Giudizio'>" + cifra(f, a => !a || a.score == null ? "<span class='fl'>dati insufficienti</span>" : "<span class='pill " + (COL_BANDA[a.banda] || "m") + "'>" + esc(a.banda) + "</span>") + "</td>"
-      + "<td data-lab='Rincaro medio'>" + cifra(f, a => !a || a.score == null ? "—" : "<span class='" + (a.rincaroMedio > 0 ? "dn" : "") + "'>" + pcS(a.rincaroMedio) + "</span>") + "</td>"
-      + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='% acquisti'>" + (totAcq > 0 ? numIT(f.tot / totAcq * 100, 1) + "%" : "—") + "</td></tr>").join("")
-    + (vis.length ? "" : "<tr><td colspan='6' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
+  return "<div class='card ft-card'><div class='tw'><table class='rsp tal' aria-label='Confronto fornitori'><thead><tr>" + th("az", "Fornitore")
+    + th("rincaro", "Rincaro medio") + th("impatto", "Impatto netto sulla spesa") + th("punteggio", "Punteggio") + th("giudizio", "Giudizio") + th("spesa", "Spesa") + th("quota", "% acquisti") + "</tr></thead><tbody>"
+    + parte.map(f => "<tr" + (S.ui.forn === f.k ? " class='ft-on'" : "") + "><td data-lab='Fornitore'><button type='button' class='sa-link' data-fo-apri='" + escA(f.k) + "' aria-label='Apri prezzi di " + escA(f.nome) + "'><b>" + esc(f.nome) + "</b></button></td>"
+      + "<td data-lab='Rincaro medio'>" + cifra(f, rincaroHtml) + "</td>"
+      + "<td data-lab='Impatto netto sulla spesa'>" + cifra(f, a => diffHtml(impattoDi(a))) + "</td>"
+      + "<td data-lab='Punteggio'>" + cifra(f, punteggioHtml) + "</td><td data-lab='Giudizio'>" + cifra(f, giudizioHtml) + "</td>"
+      + "<td data-lab='Spesa'>" + eur0(f.tot) + "</td><td data-lab='% acquisti'>" + quotaHtml(f, totAcq) + "</td></tr>").join("")
+    + (vis.length ? "" : "<tr><td colspan='7' class='p'>Nessun fornitore corrisponde.</td></tr>") + "</tbody></table></div>"
     + (vis.length > parte.length ? "<button type='button' class='btn pv-mini ft-altre' data-fo='altri'>Mostra altri " + numIT(Math.min(40, vis.length - parte.length), 0) + " (ne restano " + numIT(vis.length - parte.length, 0) + ")</button>" : "")
     + "</div>";
 }
@@ -538,12 +589,12 @@ function schedaHtml(f) {
   /* Una finestra sopra l'elenco, come la scheda prodotto (overlay `sa-ov` + pannello `sa-pan`): gli obiettivi con il raggiungimento stanno subito in cima */
   const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
   const ob = S.srv.dati.obiettivi.filter(o => o.chiave === f.k);
-  const obTop = ob.length && S.ui.sez !== "anagrafica" ? "<div style='margin:0 0 12px'><div class='lab' style='margin-bottom:6px'>Obiettivi</div>" + ob.map(o => cardObiettivo(o, f.k, oggi, false)).join("") + "</div>" : "";
-  return "<div class='sa-ov' id='fo-ov'><div class='sa-pan" + (S.ui.anima ? "" : "' style='animation:none") + "' id='fo-scheda' role='dialog' aria-modal='true'><div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap'>"
-    + "<div><div class='lab'>Scheda fornitore</div><h3 style='margin:2px 0 8px'>" + esc(f.nome) + "</h3></div>"
+  const obTop = ob.length && S.ui.sez === "gruppi" ? "<div style='margin:0 0 12px'><div class='lab' style='margin-bottom:6px'>Obiettivi</div>" + ob.map(o => cardObiettivo(o, f.k, oggi, false)).join("") + "</div>" : "";
+  return "<div class='sa-ov' id='fo-ov'><div class='sa-pan" + (S.ui.sez === "variazioni" ? " fo-scheda-prezzi" : "") + (S.ui.anima ? "" : "' style='animation:none") + "' id='fo-scheda' role='dialog' aria-modal='true' aria-labelledby='fo-scheda-titolo'><div style='display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap'>"
+    + "<div><div class='lab'>Scheda fornitore</div><h3 id='fo-scheda-titolo' tabindex='-1' style='margin:2px 0 8px'>" + esc(f.nome) + "</h3></div>"
     + "<button type='button' class='btn pv-mini' data-fo='chiudi' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button></div>"
     + obTop
-    + "<div class='pv-chips' style='margin-bottom:12px'>" + aggCosto + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' data-fo-sez='" + k + "'>" + t + "</button>").join(" ") + "</div>"
+    + "<div class='pv-chips fo-scheda-nav' role='group' aria-label='Sezioni del fornitore'>" + sez.map(([k, t]) => "<button type='button' class='btn pv-mini" + (S.ui.sez === k ? " on" : "") + "' id='fo-sez-" + k + "' data-fo-sez='" + k + "' aria-pressed='" + (S.ui.sez === k) + "'>" + t + "</button>").join(" ") + (S.ui.sez === "anagrafica" ? " " + aggCosto : "") + "</div>"
     + ({ gruppi: gruppiHtml, variazioni: variazioniHtml, anagrafica: anagraficaHtml, omaggi: omaggiHtml, costi: costiHtml, resi: resiHtml }[S.ui.sez] || gruppiHtml)(f) + "</div></div>";
 }
 
@@ -605,8 +656,6 @@ function anagraficaHtml(f) {
     + "<h4 style='margin:22px 0 6px'>🎯 Obiettivi</h4>" + obiettiviHtml(f)
     + (costiOk() && (costiDi(f.k).length || f.fuori) ? "<h4 style='margin:22px 0 6px'>💶 Costi fuori fattura</h4>" + costiHtml(f) : "");
 }
-/* la «Variazione prezzi» e' una scheda a se' (D-259): non fa parte dell'anagrafica */
-function variazioniHtml(f) { return aumentiSchedaHtml(f) || "<div class='sd'>Dati non disponibili.</div>"; }
 
 /* ---- pagamento concordato */
 function pagamentoHtml(f) {
@@ -961,14 +1010,36 @@ function corpoScheda(nome, campi) {
 }
 function aggancia(root) {
   /* scrivendo si ridisegna SOLO la tabella dei risultati, e solo quando si smette per un attimo: il campo non si tocca (niente cursore perso) */
-  let tEl = 0, tAum = 0;
+  let tEl = 0, tAum = 0, tPrezzi = 0, sorgente = null;
   const rifaAum = () => { const r = el("fo-aum-r"); if (r) r.innerHTML = aumentiRisultati(); };
   const rifaEl = () => { const r = el("fo-el-r"); if (r) r.innerHTML = elencoRisultati(); };
+  const rifaPrezzi = () => { const r = el("fo-px-r"), f = r && elenco().find(x => x.k === S.ui.forn); if (f) r.innerHTML = prezziRisultati(f); };
+  const apriPrezzi = (k, b) => {
+    sorgente = { k, attr: b.hasAttribute("data-fo-apri") ? "data-fo-apri" : "data-fo-aum-apri" };
+    Object.assign(S.ui, { forn: k, sez: "variazioni", msg: null, formObb: null, anima: true, prezzi: nuoviFiltriPrezzi() });
+    dipingi(); el("fo-scheda-titolo")?.focus({ preventScroll: true });
+  };
+  const chiudi = () => {
+    S.ui.forn = null; S.ui.msg = null; dipingi();
+    if (sorgente) [...root.querySelectorAll("[" + sorgente.attr + "]")].find(b => b.getAttribute(sorgente.attr) === sorgente.k)?.focus({ preventScroll: true });
+    sorgente = null;
+  };
+  const cambiaVistaPrezzi = (vista, prodotto = null) => {
+    clearTimeout(tPrezzi);
+    const U = S.ui.prezzi;
+    Object.assign(U, { vista, prodotto, mostra: PAG_PREZZI, ord: vista === "storico" ? "data" : "impatto" });
+    dipingi();
+    if (prodotto) {
+      el("fo-px-testa")?.scrollIntoView({ block: "start" });
+      el("fo-px-titolo")?.focus({ preventScroll: true });
+    } else el("fo-px-" + vista)?.focus({ preventScroll: true });
+  };
   root.addEventListener("input", e => {
     const id = e.target && e.target.id;
     if (id === "fo-aum-q") { S.ui.aumCerca = e.target.value; S.ui.aumMostra = 25; clearTimeout(tAum); tAum = setTimeout(rifaAum, 120); }
     else if (id === "fo-f-min") { S.ui.fMin = e.target.value; S.ui.mostra = 40; clearTimeout(tEl); tEl = setTimeout(rifaEl, 120); }
     else if (id === "fo-q") { S.ui.cerca = e.target.value; S.ui.mostra = 40; clearTimeout(tEl); tEl = setTimeout(rifaEl, 120); }
+    else if (id === "fo-px-q") { S.ui.prezzi.q = e.target.value; S.ui.prezzi.mostra = PAG_PREZZI; clearTimeout(tPrezzi); tPrezzi = setTimeout(rifaPrezzi, 120); }
   });
   /* aprire o chiudere la sezione NON ridisegna la pagina: ricreare un <details> gia' aperto rilancia «toggle» e si girava a vuoto */
   root.addEventListener("toggle", e => {
@@ -986,6 +1057,10 @@ function aggancia(root) {
     if (S.ui.formReso && id === "fo-rs-stato") { leggiReso(); S.ui.formReso.errore = ""; dipingi(); return; }
     if (id === "fo-reso-aperti") { S.ui.soloAperti = e.target.checked; dipingi(); return; }
     if (id === "fo-f-sch") { S.ui.fScheda = e.target.value; S.ui.mostra = 40; rifaEl(); }
+    if (id === "fo-px-tipo" || id === "fo-px-ord") {
+      S.ui.prezzi[id === "fo-px-tipo" ? "tipo" : "ord"] = e.target.value;
+      S.ui.prezzi.mostra = PAG_PREZZI; clearTimeout(tPrezzi); rifaPrezzi(); return;
+    }
     if (id === "fo-aum-ord") { const [k, d] = e.target.value.split(":"); if (COL_A[k]) { S.ui.aumOrd = { k, dir: Number(d) === 1 ? 1 : -1 }; S.ui.aumMostra = 25; rifaAum(); } return; }
     /* cambiando frequenza, tipo di spesa o voce il modulo si ridisegna tenendo cio' che e' stato scritto */
     if (S.ui.nuovo && (id === "nf-freq" || id === "nf-sotto" || id === "nf-natura")) { leggiNuovo(); S.ui.nuovo.errore = ""; dipingi(); return; }
@@ -996,13 +1071,40 @@ function aggancia(root) {
     }
 
   });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && S.ui.forn && el("fo-ov") && !(e.target && e.target.closest && e.target.closest("input,textarea,select"))) { S.ui.forn = null; S.ui.msg = null; dipingi(); } });
+  root.addEventListener("keydown", e => {
+    const dialog = el("fo-scheda");
+    if (!dialog || S.ui.nuovo) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); chiudi(); return; }
+    if (e.key !== "Tab") return;
+    const f = [...dialog.querySelectorAll("button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary")]
+      .filter(n => !n.closest("[hidden]") && [...dialog.querySelectorAll("details:not([open])")].every(d => !d.contains(n) || d.firstElementChild === n));
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (i === -1 || (e.shiftKey ? i === 0 : i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+  });
   root.addEventListener("click", e => {
-    if (e.target && e.target.id === "fo-ov") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
+    if (e.target && e.target.id === "fo-ov") return void chiudi();
     const b = e.target.closest("button"); if (!b) return;
     const D = S.srv.dati, nome = nomeSel();
-    if (b.dataset.foOrd) { const k = b.dataset.foOrd, o = S.ui.ord; S.ui.ord = o.k === k ? { k, dir: -o.dir } : { k, dir: k === "az" || k === "punteggio" || k === "giudizio" ? 1 : -1 }; S.ui.mostra = 40; rifaEl(); return; }
-    if (b.dataset.foAumApri) { S.ui.forn = b.dataset.foAumApri; S.ui.sez = "variazioni"; S.ui.msg = null; S.ui.formObb = null; S.ui.anima = true; dipingi(); return; }
+    if (b.dataset.foOrd) {
+      const k = b.dataset.foOrd, o = S.ui.ord;
+      S.ui.ord = o.k === k ? { k, dir: -o.dir } : { k, dir: k === "az" || k === "punteggio" || k === "giudizio" ? 1 : -1 };
+      S.ui.mostra = 40; rifaEl();
+      [...root.querySelectorAll("[data-fo-ord]")].find(e => e.dataset.foOrd === k)?.focus({ preventScroll: true });
+      return;
+    }
+    if (b.dataset.foAumApri || b.dataset.foApri) return void apriPrezzi(b.dataset.foAumApri || b.dataset.foApri, b);
+    if (b.dataset.foPxVista) return void cambiaVistaPrezzi(b.dataset.foPxVista);
+    if (b.dataset.foPxProdotto !== undefined) {
+      const f = elenco().find(x => x.k === S.ui.forn), s = f && dettaglioPrezzi(f).serie[Number(b.dataset.foPxProdotto)];
+      if (s) {
+        const U = S.ui.prezzi;
+        U.ritorno = { filtri: { q: U.q, tipo: U.tipo, ord: U.ord, mostra: U.mostra }, prodotto: s.key, y: el("fo-ov")?.scrollTop || 0 };
+        U.q = ""; U.tipo = "";
+        cambiaVistaPrezzi("storico", s.key);
+      }
+      return;
+    }
     if (b.dataset.foAumord) {
       const k = b.dataset.foAumord, o = S.ui.aumOrd;
       if (!COL_A[k]) return;
@@ -1031,8 +1133,7 @@ function aggancia(root) {
         .catch(e => { F.errore = "⚠ non tolto: " + e.message; }).then(() => { S.ui.occupato = false; dipingi(); });
     }
     if (b.dataset.foNfDeldata) { leggiNuovo(); S.ui.nuovo.date = (S.ui.nuovo.date || []).filter(d => d !== b.dataset.foNfDeldata); dipingi(); return; }
-    if (b.dataset.foApri) { S.ui.forn = b.dataset.foApri; S.ui.sez = "gruppi"; S.ui.msg = null; S.ui.formObb = null; S.ui.anima = true; dipingi(); return; }
-    if (b.dataset.foSez) { S.ui.sez = b.dataset.foSez; S.ui.msg = null; dipingi(); return; }
+    if (b.dataset.foSez) { S.ui.sez = b.dataset.foSez; S.ui.msg = null; dipingi(); if (el("fo-ov")) el("fo-ov").scrollTop = 0; el("fo-sez-" + b.dataset.foSez)?.focus({ preventScroll: true }); return; }
     if (b.dataset.foForma) { S.ui.forma = b.dataset.foForma; S.ui.anima = true; dipingi(); return; }
     if (b.dataset.foDocDel) { if (confirm("Eliminare il documento?")) conferma(posta({ azione: "documento-elimina", id: Number(b.dataset.foDocDel) }), () => "Documento eliminato."); return; }
     if (b.dataset.foObDel) { if (confirm("Eliminare l’obiettivo?")) conferma(posta({ azione: "obiettivo-elimina", id: Number(b.dataset.foObDel) }), () => "Obiettivo eliminato."); return; }
@@ -1040,9 +1141,26 @@ function aggancia(root) {
     const az = b.dataset.fo;
     if (!az) return;
     if (az === "ricarica") return void carica(true);
-    if (az === "info-rinc") { S.ui.infoRincari = !S.ui.infoRincari; return void rifaEl(); }
+    if (az === "px-tutti") {
+      clearTimeout(tPrezzi);
+      const R = S.ui.prezzi.ritorno;
+      S.ui.prezzi = Object.assign(nuoviFiltriPrezzi(), R?.filtri);
+      dipingi();
+      const ov = el("fo-ov"), f = elenco().find(x => x.k === S.ui.forn);
+      if (ov && R) ov.scrollTop = R.y;
+      const s = f && dettaglioPrezzi(f).serie.find(x => x.key === R?.prodotto);
+      (s && ov?.querySelector("[data-fo-px-prodotto='" + s.i + "']") || el("fo-px-prodotti"))?.focus({ preventScroll: !!s });
+      return;
+    }
+    if (az === "px-altri") {
+      const i = S.ui.prezzi.mostra;
+      S.ui.prezzi.mostra += PAG_PREZZI; rifaPrezzi();
+      const riga = el("fo-px-r")?.querySelectorAll("tbody tr")[i];
+      if (riga) { riga.tabIndex = -1; riga.focus(); }
+      return;
+    }
     if (az === "altri") { S.ui.mostra += 40; return void rifaEl(); }
-    if (az === "chiudi") { S.ui.forn = null; S.ui.msg = null; return void dipingi(); }
+    if (az === "chiudi") return void chiudi();
     if (az === "nuovo-fc") { S.ui.nuovo = { nome: "", sotto: "Altro", frequenza: "mensile", errore: "" }; S.ui.msg = null; return void dipingi(); }
     if (az === "nf-chiudi") { S.ui.nuovo = null; return void dipingi(); }
     if (az === "nf-adddata") {

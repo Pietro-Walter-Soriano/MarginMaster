@@ -346,7 +346,8 @@ function dipingiPeriodo() {
   limiteCalendario();
   let cust = M.getCustom();
   if (cust && cust.to > M.LIMITI.a) { NOTA = M.setCustom({ from: cust.from, to: cust.to }) || ""; cust = M.getCustom(); }
-  document.getElementById("per").innerHTML = M.PERIODI.map(p =>
+  // Il periodo breve resta il default interno di Scontrini e Camerieri, non un pulsante della barra.
+  document.getElementById("per").innerHTML = M.PERIODI.filter(p => p.k !== "15").map(p =>
     "<button data-k='" + p.k + "'"
     /* Con un intervallo a calendario attivo i preset NON restano accesi: mostrare
        "30 giorni" illuminato mentre si guarda agosto e' la bugia piu' facile da
@@ -357,14 +358,15 @@ function dipingiPeriodo() {
   });
 
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
-  const cal = document.getElementById("cal");
+  const cal = document.getElementById("cal"), tastoCal = document.getElementById("cal-toggle");
   if (da && a) {
     /* `min`/`max` sugli input: il calendario del browser non offre giorni che il
        database non ha. Meglio impedire la domanda che rispondere "nessun dato". */
     da.min = a.min = M.LIMITI.da; da.max = a.max = M.LIMITI.a;
     const r = cust || M.range(0);
     da.value = r.from; a.value = r.to;
-    if (cal) cal.className = cust ? "cal on" : "cal";
+    if (cal) cal.classList.toggle("on", !!cust);
+    if (tastoCal) tastoCal.classList.toggle("on", !!cust);
   }
   const nota = document.getElementById("pernota");
   if (nota) {
@@ -381,20 +383,40 @@ function dipingiPeriodo() {
       : (p ? p.lab + " \u00b7 " : "") + dIT(r.from) + " \u2192 " + dIT(r.to));
   }
 }
+function mostraCal(apri, tornaAlTasto = false) {
+  const cal = document.getElementById("cal"), tasto = document.getElementById("cal-toggle");
+  if (!cal || !tasto || cal.hidden === !apri) return;
+  cal.hidden = !apri;
+  tasto.setAttribute("aria-expanded", String(apri));
+  if (apri) {
+    const r = M.getCustom() || M.range(0), da = document.getElementById("d-da"), a = document.getElementById("d-a");
+    da.value = r.from; a.value = r.to;
+    da.focus({ preventScroll: true });
+  } else if (tornaAlTasto) tasto.focus({ preventScroll: true });
+  V._aggiornaFissi?.();
+}
 /* Aperta/chiusa sul telefono (D-124): si apre col tocco sulla riga, si richiude dopo la scelta. */
 function perChiudi() {
   const b = document.getElementById("mdz-barra"), s = document.getElementById("per-sint");
+  mostraCal(false);
   if (b) b.classList.remove("aperto");
   if (s) s.setAttribute("aria-expanded", "false");
 }
 
-function applicaCal(chiudi) {
+function applicaCal() {
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
   if (!da || !a) return;
+  if (!da.value) { da.reportValidity(); return; }
+  if (!a.value) { a.reportValidity(); return; }
   const msg = M.setCustom({ from: da.value, to: a.value });
   NOTA = msg || "";
-  if (!msg && chiudi === true) perChiudi();
+  if (!msg) chiudiCalApplicato();
   renderPeriodo();
+}
+
+function chiudiCalApplicato() {
+  perChiudi();
+  document.getElementById(window.matchMedia?.("(max-width: 860px)")?.matches ? "per-sint" : "cal-toggle")?.focus({ preventScroll: true });
 }
 
 function dipingiLato() {
@@ -735,16 +757,11 @@ window.MEDUZA_NAV = function (tab, opts) {
 (function () {
   const go = document.getElementById("d-go"), clr = document.getElementById("d-clr");
   const da = document.getElementById("d-da"), a = document.getElementById("d-a");
-  /* «Applica», Invio e ✕ richiudono la barra sul telefono (D-124); la data scelta dal calendario no:
-     dopo «Da» si sceglie ancora «a» */
-  if (go) go.onclick = () => applicaCal(true);
-  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; perChiudi(); renderPeriodo(); };
-  /* Invio applica: chi scrive una data a mano si aspetta che Invio confermi, e senza
-     questo il valore resta nell'input dando l'idea di un filtro attivo che non lo e'. */
-  [da, a].forEach(el => el && el.addEventListener("keydown", e => { if (e.key === "Enter") applicaCal(true); }));
-  /* `change` scatta quando si sceglie dal calendario nativo: applica solo se entrambe
-     le date sono piene, altrimenti a metà selezione partirebbe un render inutile. */
-  [da, a].forEach(el => el && el.addEventListener("change", () => { if (da.value && a.value) applicaCal(false); }));
+  const cal = document.getElementById("cal"), tastoCal = document.getElementById("cal-toggle");
+  if (tastoCal && cal) tastoCal.onclick = () => mostraCal(cal.hidden);
+  if (go) go.onclick = applicaCal;
+  if (clr) clr.onclick = () => { M.setCustom(null); NOTA = ""; chiudiCalApplicato(); renderPeriodo(); };
+  [da, a].forEach(el => el?.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applicaCal(); } }));
 
   /* LA BARRA DEL PERIODO (D-124). Sul telefono la riga si apre e si chiude col tocco; un tocco fuori
      la richiude. Ferma in alto prende la classe `fisso` e si stringe: si guarda dove sta rispetto alla
@@ -754,8 +771,15 @@ window.MEDUZA_NAV = function (tab, opts) {
     const on = !barra.classList.contains("aperto");
     barra.classList.toggle("aperto", on);
     sint.setAttribute("aria-expanded", on ? "true" : "false");
+    if (!on) mostraCal(false);
   };
-  document.addEventListener("click", e => { if (barra && barra.classList.contains("aperto") && !barra.contains(e.target)) perChiudi(); });
+  barra?.addEventListener("keydown", e => {
+    if (e.key === "Escape" && cal && !cal.hidden) { e.preventDefault(); e.stopPropagation(); mostraCal(false, true); }
+  });
+  document.addEventListener("click", e => {
+    if (barra?.classList.contains("aperto") && !barra.contains(e.target)) perChiudi();
+    else if (cal && !cal.hidden && !cal.contains(e.target) && !tastoCal?.contains(e.target)) mostraCal(false);
+  });
   let inCoda = false;
   /* L'AGGANCIO IN ALTO SENZA SALTI (Walter, 05/11: «la barra non si aggancia bene al bordo superiore, lag e perdita di fluidita', specialmente nello
      scorrimento lento»). Misurato in Chrome, un pixel alla volta, c'erano tre difetti:

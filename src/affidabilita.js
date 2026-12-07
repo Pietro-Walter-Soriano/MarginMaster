@@ -49,31 +49,34 @@
     for (const x of punti) { const a = g.get(x.d); if (a) a.push(x); else g.set(x.d, [x]); }
     return [...g.keys()].sort().map(d => {
       const a = g.get(d).slice().sort((x, y) => x.p - y.p);
-      return { d, p: a[Math.floor((a.length - 1) / 2)].p, t: a.reduce((s, x) => s + x.t, 0) };
+      const m = a[Math.floor((a.length - 1) / 2)];
+      return { d, p: m.p, t: a.reduce((s, x) => s + x.t, 0), ...(m.sdi ? { sdi: m.sdi, desc: m.desc } : {}) };
     });
   }
   /* i passaggi di una serie: [{ da, a, pc }] con pc = variazione in % fra due prezzi del giorno consecutivi */
-  function passaggi(serie) {
+  function passaggi(serie, dettaglio = false) {
     const out = [];
     for (let i = 1; i < serie.length; i++) {
       const pc = (serie[i].p - serie[i - 1].p) / serie[i - 1].p * 100;
-      out.push({ da: serie[i - 1].d, a: serie[i].d, pc: Math.abs(pc) < TOL_PCT ? 0 : pc });
+      const prima = serie[i - 1], dopo = serie[i];
+      out.push({ da: prima.d, a: dopo.d, pc: Math.abs(pc) < TOL_PCT ? 0 : pc,
+        ...(dettaglio ? { prima: prima.p, dopo: dopo.p, sdiPrima: prima.sdi, sdiDopo: dopo.sdi, descPrima: prima.desc, descDopo: dopo.desc } : {}) });
     }
     return out;
   }
   /* righe: [{ fornitore, prodotto, unita, data, p, t }] (p = prezzo unitario, t = totale della riga). Raggruppa per serie. */
-  function serie(righe) {
+  function serie(righe, dettaglio = false) {
     const S = new Map();
     for (const r of righe) {
       if (!(r.p > 0) || !r.fornitore || !r.data || !eMerce(r.prodotto)) continue;
       const k = r.fornitore + "\u0000" + r.prodotto + "\u0000" + (r.unita || "");
       let s = S.get(k);
       if (!s) S.set(k, s = { fornitore: r.fornitore, prodotto: r.prodotto, unita: r.unita || "", punti: [], tot: 0 });
-      s.punti.push({ d: r.data, p: r.p, t: Number(r.t) || 0 });
+      s.punti.push({ d: r.data, p: r.p, t: Number(r.t) || 0, ...(dettaglio && r.sdi ? { sdi: r.sdi, desc: r.desc } : {}) });
       s.tot += Number(r.t) || 0;
     }
     return [...S.values()].map(s => {
-      const pg = prezziGiorno(s.punti), pas = passaggi(pg);
+      const pg = prezziGiorno(s.punti), pas = passaggi(pg, dettaglio);
       const su = pas.filter(x => x.pc > 0), giu = pas.filter(x => x.pc < 0);
       /* I SOLDI (D-241, Walter 13/11: «la situazione in % ed in soldi degli aumenti»). Non una stima: quanto e' stato PAGATO in piu' rispetto al primo prezzo
          del periodo, acquisto per acquisto. Una riga da `t` euro a prezzo `p` ha quantita' t/p; al primo prezzo `p0` quella quantita' sarebbe costata t·p0/p.
@@ -99,6 +102,7 @@
         totale: pg.length > 1 ? (pg[pg.length - 1].p - pg[0].p) / pg[0].p * 100 : 0,
         da: pg[0] ? pg[0].d : null, a: pg.length ? pg[pg.length - 1].d : null,
         valutabile: pg.length >= MIN_ACQUISTI,
+        ...(dettaglio ? { variazioni: pas.filter(x => x.pc !== 0) } : {}),
       };
     });
   }

@@ -18,6 +18,19 @@ const RO_BASE = PUO_BASE ? "" : " readonly";
 const RO_PRM = PUO_PRM ? "" : " readonly";
 /* NOMI SCELTI DAL CLIENTE (D-207): `nm` traduce il nome di sistema nel nome mostrato; le chiavi (data-*, filtri, API) restano di sistema */
 const nm = (liv, voce, padre) => M.nomeVoce(liv, voce, padre);
+const categoriaVisibile = (c, m) => M.categoriaArticoliVisibile(c, m);
+const rigaVisibileArticoli = r => categoriaVisibile(r.categoria);
+const categorieArticoli = r => M.merceoAgg(r).filter(c => categoriaVisibile(c.k, c.macro));
+function macroArticoli(cats) {
+  // merceoPerMacro aggiunge anche le voci create in Setup, comprese quelle vuote.
+  return M.merceoPerMacro(cats).flatMap(m => {
+    if (!M.voceArticoliVisibile("macro", m.k)) return [];
+    const visibili = m.cats.filter(c => categoriaVisibile(c.k, m.k));
+    if (m.cats.length && !visibili.length) return [];
+    return visibili.length === m.cats.length ? [m] : [{ ...m, cats: visibili, tot: sum(visibili, c => c.tot), n: sum(visibili, c => c.n) }];
+  });
+}
+const cestinoArticoli = () => M.cestinoVoci().filter(v => !v.scaduto && rigaVisibileArticoli(v));
 /* Una richiesta a /api/prezzi_base: la risposta se va bene, un errore con la frase del server se no (401 = sessione scaduta) */
 function postPb(corpo) {
   return fetch("/api/prezzi_base", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) })
@@ -622,7 +635,7 @@ function caricaUnita(card, coppie) {
   corpo.dataset.fatto = "1";
   coppie.length = 0;
   /* il periodo della barra (D-140): cambiarlo aggiorna l'elenco e lo lascia aperto (D-138) */
-  const lista = M.senzaUnita(M.range(0));
+  const lista = M.senzaUnita(M.range(0), true);
   const daFare = lista.filter(x => x.unita == null), fatte = lista.filter(x => x.unita != null);
   const riga = x => {
     const i = coppie.length;
@@ -890,7 +903,7 @@ function caricaPeso(card, coppie) {
   coppie.length = 0;
   /* il periodo della barra in alto (D-137), come il resto di Articoli: cambiarlo rifa' la pagina */
   const w = M.range(0);
-  const lista = M.pesoDaScegliere(w);
+  const lista = M.pesoDaScegliere(w, true);
   lista.forEach(x => coppie.push(x));
   const daFare = lista.filter(x => x.man === undefined), fatte = lista.filter(x => x.man !== undefined);
   /* la data dell'ultimo acquisto (D-137), le righe e la spesa (D-139) non ci sono: si leggono aprendo la scheda */
@@ -1046,10 +1059,9 @@ function statCategoria(c, badge, venduto) {
     + (badge || "") + "</span>";
 }
 function merceoBlock(r) {
-  const cats = M.merceoAgg(r);
+  const cats = categorieArticoli(r);
   const tot = sum(cats, c => c.tot);
-  if (!cats.length) return "";
-  const macro = M.merceoPerMacro(cats);
+  const macro = macroArticoli(cats);
 
   /* Indice piatto di tutte le referenze con posizione gerarchica + emoji */
   const indice = indiceArticoli(macro);
@@ -1065,10 +1077,10 @@ function merceoBlock(r) {
   const coppieZona = [];
   /* ...e quelle con una tendina dell'unita' di misura (D-093) */
   const coppieUnita = [];
-  const senzaUm = M.haSenzaUnita ? M.haSenzaUnita(r) : false;
+  const senzaUm = M.haSenzaUnita ? M.haSenzaUnita(r, true) : false;
   /* ...e i cibi col peso da scegliere (D-114) */
   const coppiePk = [];
-  const pesoDaFare = M.haPesoDaScegliere ? M.haPesoDaScegliere(r) : false;
+  const pesoDaFare = M.haPesoDaScegliere ? M.haPesoDaScegliere(r, true) : false;
 
   const sid   = "merc-srch-" + (Math.random() * 1e9 | 0);
   const sugId = sid + "-sug";
@@ -1250,8 +1262,8 @@ function merceoBlock(r) {
      delle macro dell'albero qui sopra, con gli stessi numeri. */
   /* IL CESTINO (richiesta del cliente 26/10): le «Note» di fattura (righe a 0 € con un promemoria del fornitore) non sono articoli e
      non stanno nell'albero; qui sotto, chiuso, si vedono con la fattura da cui vengono. */
-  const note = M.noteCestino ? M.noteCestino(r) : [];
-  const pCest = M.cestinoVoci ? M.cestinoVoci().filter(v => !v.scaduto) : [];
+  const note = M.noteCestino ? M.noteCestino(r).filter(rigaVisibileArticoli) : [];
+  const pCest = M.cestinoVoci ? cestinoArticoli() : [];
   const titoloCest = [pCest.length ? num(pCest.length) + (pCest.length === 1 ? " prodotto" : " prodotti") : "",
     note.length ? num(note.length) + (note.length === 1 ? " nota di fattura" : " note di fattura") : ""].filter(Boolean).join(" · ");
   const cestino = note.length || pCest.length
@@ -1290,7 +1302,7 @@ function agganciaCestino(card) {
   card.addEventListener("click", function (e) {
     const b = e.target.closest && e.target.closest("button[data-cest-rip]");
     if (!b || !card.contains(b) || b.disabled) return;
-    const voci = M.cestinoVoci().filter(v => !v.scaduto);
+    const voci = cestinoArticoli();
     const per = new Map();
     for (const v of voci) { const k = v.prodotto + "|" + v.quando.slice(0, 16); if (!per.has(k)) per.set(k, []); per.get(k).push(v); }
     const g = [...per.values()][+b.dataset.cestRip];
@@ -2221,7 +2233,7 @@ function spostaHtml(x, cl, dentro) {
   return "<div class='sa-sp' data-sp" + (d.aperto ? "" : " hidden") + " style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);"
     + "border-radius:8px;background:var(--sa-k)'>"
     + "<div style='font-size:13.5px;margin-bottom:8px'><div><b>Organizza il prodotto</b> · ora in " + via(ora.c, ora.s, ora.g)
-    + (cl.man ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
+    + (cl.man && categoriaVisibile(auto.c) ? " <span class='p sm'>(spostato a mano; l'automatica lo metterebbe in " + via(auto.c, auto.s, auto.g) + ")</span>" : "")
     + "</div></div>"
     + "<div class='ed-r'><div class='ed-c'>" + tendineHtml("", { sg: window.ZONE_VOCI_OK !== false }) + "</div>"
     + "<div class='ed-az'><button type='button' class='sa-btn on' data-sp-ok style='background:#238636;border-color:#238636;color:#fff'>Salva</button>"
@@ -2244,7 +2256,7 @@ function agganciaTendine(box, ora) {
   const eCat = q("[data-sp-cat-e]"), eSub = q("[data-sp-sub-e]"), eGrp = q("[data-sp-grp-e]");
   const sSg = q("[data-sp-sg]"), iSg = q("[data-sp-sg-n]"), eSg = q("[data-sp-sg-e]");
   if (eSg) eSg.remove();      // il sottogruppo non ha l'emoji
-  const A = M.alberoClassi();
+  const A = M.alberoClassi().filter(c => categoriaVisibile(c.c, c.macro));
   const opt = (v, t, sel) => "<option value='" + escA(v) + "'" + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
   /* le categorie per macro, nell'ordine delle macro */
   const perM = new Map();
@@ -2253,7 +2265,7 @@ function agganciaTendine(box, ora) {
     + [...perM.entries()].map(([m, cs]) => "<optgroup label='" + escA((M.emoMacro(m) ? M.emoMacro(m) + " " : "") + nm("macro", m)) + "'>"
       + cs.map(c => opt(c.c, (M.emoCat(c.c) ? M.emoCat(c.c) + " " : "") + nm("categoria", c.c), !!ora && c.c === ora.c)).join("") + "</optgroup>").join("")
     + opt(SP_NUOVA, "➕ Nuova categoria…");
-  sMac.innerHTML = (M.MACRO_ORDINE || []).filter(m => m !== M.MACRO_NC).map(m => opt(m, m, !!ora && m === M.macroDiCat(ora.c))).join("");
+  sMac.innerHTML = (M.MACRO_ORDINE || []).filter(m => m !== M.MACRO_NC && M.voceArticoliVisibile("macro", m)).map(m => opt(m, m, !!ora && m === M.macroDiCat(ora.c))).join("");
   const nodo = c => A.find(y => y.c === c) || null;
   const mostra = (i, si, e) => { i.hidden = !si; if (e) e.hidden = !si; if (si) i.focus(); };
   const senzaCat = () => sCat.value === "";
@@ -2445,7 +2457,7 @@ const bdgDi = (liv, voce) => bdgLista().find(b => b.livello === liv && b.voce ==
 function bdgSpese(R) {
   const sp = { macro: new Map(), categoria: new Map(), sottocategoria: new Map(), gruppo: new Map(), prodotto: new Map() };
   const somma = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
-  for (const c of M.merceoAgg(R)) {
+  for (const c of categorieArticoli(R)) {
     if (c.k === "Non classificato" && !c.subs.length) continue;
     somma(sp.macro, c.macro, c.tot); somma(sp.categoria, c.k, c.tot);
     for (const sb of c.subs) {
@@ -2531,6 +2543,7 @@ function agganciaBudget(K, x, aperta) {
 }
 
 function schedaArticolo(x, K, fermo) {
+  if (!categoriaVisibile(x.cat, x.macro)) { K.chiudi(); _aperta = null; return; }
   /* il budget si ricorda aperto solo mentre la stessa scheda si ridisegna (fermo): aprendo un altro prodotto parte sempre chiuso (Walter, 28/11) */
   if (!fermo && window.MEDUZA_MC) { window.MEDUZA_MC.bdg = false; window.MEDUZA_MC.bn = false; }
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
@@ -2577,7 +2590,7 @@ function schedaArticolo(x, K, fermo) {
   const macroX = M.macroDiCat(x.cat != null ? x.cat : x.categoria);
   let quotaMacro = null;
   if (macroX !== M.MACRO_NC) try {
-    const totM = M.merceoAgg(R).filter(c => c.macro === macroX).reduce((t, c) => t + c.tot, 0);
+    const totM = categorieArticoli(R).filter(c => c.macro === macroX).reduce((t, c) => t + c.tot, 0);
     if (totM > 0 && x.tot > 0) quotaMacro = x.tot / totM * 100;
   } catch (e) { /* senza la macro non si mostra la quota */ }
 
@@ -2612,7 +2625,7 @@ function schedaArticolo(x, K, fermo) {
      proposta e i prezzi ci si confrontano; non si salva in prezzi_base: e' un calcolo del periodo,
      non una scelta del cliente. Quello scritto a mano vince. Senza unita' niente benchmark: il
      minimo potrebbe essere un prezzo al pezzo contro dei chili. */
-  const auto = px && px.unita !== M.UM_ND && M.benchDi ? M.benchDi(px.righe || [], R) : null;
+  const auto = px && px.unita !== M.UM_ND && M.benchDi ? M.benchDi(px.righe || [], R, true) : null;
   const piuForn = x.fornitori && x.fornitori.length > 1;
   const umPx = px ? (px.unita === "FATTURA" ? "" : "/" + (px.unita === M.UM_ND ? "UM n.d." : esc(px.unita))) : "";
   /* il benchmark e' scritto nell'unita' della referenza: vale sui prezzi solo se e' quella dei prezzi */
@@ -3666,10 +3679,11 @@ window.MEDUZA_RIAPRI_SCHEDA = function () {
   if (!a) return;
   /* chiusa da un'altra strada (la ricerca di Articoli la chiude scrivendo): non si riapre */
   if (a.K.res.style.display !== "block") { _aperta = null; return; }
-  const x2 = trovaArticolo(a.q, a.q.ampio) || Object.assign({}, a.x, { tot: 0, qty: 0, prezzi: [] });
+  const x2 = trovaArticolo(a.q, a.q.ampio);
+  if (!x2 && (!categoriaVisibile(a.x.cat, a.x.macro) || (a.x.rr || []).some(r => !rigaVisibileArticoli(r)))) { a.K.chiudi(); _aperta = null; return; }
   let K2 = a.K;
   if (!a.K.res.isConnected) { a.K.chiudi(); K2 = contestoScheda(); }
-  schedaArticolo(x2, K2, true);
+  schedaArticolo(x2 || Object.assign({}, a.x, { tot: 0, qty: 0, prezzi: [] }), K2, true);
   K2.res.scrollTop = a.y;
   const st = a.msg && K2.inner.querySelector(a.msgSel || ".sa-bn-st");
   a.msgSel = null;
@@ -3723,7 +3737,7 @@ function trovaArticolo(q, ampio) {
   const F = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
   const del = r => (r.fornitori || []).some(f => F(f) === F(q.fornitore));
   const cerca = w => {
-    const ind = indiceArticoli(M.merceoPerMacro(M.merceoAgg(w)));
+    const ind = indiceArticoli(macroArticoli(categorieArticoli(w)));
     return ind.find(r => N(r.nome) === N(q.prodotto) && del(r) && M.umNorm(r.unita) === M.umNorm(q.unita))
       || ind.find(r => N(r.nome) === N(q.prodotto) && del(r))
       || ind.find(r => N(r.nome) === N(q.prodotto)) || null;
@@ -4042,7 +4056,7 @@ function bsTasto(bk) {
 }
 /* Il pannello con i prodotti del confronto (il piu' basso per primo); un clic salva. `ch` e' la chiave del confronto col separatore «¦». */
 function bsPannello(host, ch, dopo) {
-  const c = M.benchCandidati(M.benchChiaveDa(ch), M.range(0));
+  const c = M.benchCandidati(M.benchChiaveDa(ch), M.range(0), true);
   host.hidden = false;
   if (!c || !c.lista.length) { host.innerHTML = "<div class='p sm'>Nessun prodotto da scegliere in questo confronto, negli ultimi 12 mesi.</div>"; return; }
   const um = c.unita ? "/" + c.unita : "";
@@ -4089,7 +4103,7 @@ function bnBarra(refs, c, s, g, z, R) {
   }
   let h = "";
   for (const k of chiavi) {
-    const a = M.benchPuntoDi(k, R);
+    const a = M.benchPuntoDi(k, R, true);
     if (!a) continue;
     const um = a.r && a.r.unita;
     h += "<div class='rb-bg' data-bn-cat='" + escA(c.k) + "' data-bn-sub='" + escA(s.k) + "' data-bn-grp='" + escA(g.k == null ? "" : g.k)
@@ -4148,7 +4162,7 @@ function refTbl(refs, zc, totaleMacro, R) {
        fornitori negli ultimi 12 mesi (D-142), nella stessa unita' del campo. Non si salva: e' una proposta. */
     const px = x.prezzi && x.prezzi[0];
     const auto = !val && px && px.unita !== M.UM_ND && M.umNorm(um) === px.unita && M.benchDi
-      ? M.benchDi(px.righe, R) : null;
+      ? M.benchDi(px.righe, R, true) : null;
     const baseInp = "<input type='text' inputmode='decimal' id='" + inpId + "'" + RO_BASE
       + " data-base-k='" + esc(k) + "' value='" + esc(val) + "' placeholder='"
       + (auto ? "min " + num(auto.p, 2) : PUO_BASE ? "es. 3,50" : "") + "'"

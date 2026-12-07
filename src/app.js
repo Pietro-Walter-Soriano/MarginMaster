@@ -954,6 +954,22 @@ function nomeVoce(liv, voce, padre) {
   if (voce == null || voce === "") return voce;
   return nomiMappa().get(_nk(liv, padre, voce)) || voce;
 }
+/* D-318: filtro della sola vista Articoli. Riconosce anche le voci rinominate in Setup;
+   non confonde «Grandi attrezzature e impianti» con tutta la macro Attrezzature e materiali. */
+const ARTICOLI_RISERVATE = new Set(["forniture generali", "grandi attrezzature e impianti"]);
+const artNome = v => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+let _artNomi, _artRiservate = new Map();
+function voceArticoliVisibile(liv, voce) {
+  if (!SESS || SESS.livello === 1) return true;
+  const nomi = nomiMappa(), k = _nk(liv, "", voce);
+  if (_artNomi !== nomi) { _artNomi = nomi; _artRiservate = new Map(); }
+  if (!_artRiservate.has(k)) _artRiservate.set(k, ARTICOLI_RISERVATE.has(artNome(voce)) || ARTICOLI_RISERVATE.has(artNome(nomi.get(k))));
+  return !_artRiservate.get(k);
+}
+function categoriaArticoliVisibile(c, m = macroDiCat(c)) {
+  return voceArticoliVisibile("categoria", c) && voceArticoliVisibile("macro", m);
+}
+const rigaArticoliVisibile = r => categoriaArticoliVisibile(r.categoria);
 /* Dopo un salvataggio la memoria segue `scritto` ([{ livello, padre, voce, nome|null }]), mai cio' che sperava. */
 function nomiScritti(scritto) {
   if (!Array.isArray(window.NOMI_DB)) window.NOMI_DB = [];
@@ -964,6 +980,7 @@ function nomiScritti(scritto) {
     if (o.nome) db.push([o.livello, o.livello === "sottocategoria" ? (o.padre || "") : "", o.voce, o.nome]);
   }
   _nomiIdx = null;
+  _biVer++;                        // anche una rinomina può cambiare le voci visibili in Articoli
 }
 /* Dopo un salvataggio dei sottogruppi la memoria del browser segue cio' che il server dice di aver scritto
    (`scritto`, [{ gruppo, zona, azione, nuovo }]): rinominare porta con se' le assegnazioni, toglierle le cancella,
@@ -1808,12 +1825,12 @@ const _pkDaContare = r => famMacro(macroDiCat(r.categoria)) === "FOOD" && !!(r.d
 /* Basta sapere se ce n'e' uno, per disegnare la voce: si ferma al primo, e si ricorda finche' una scelta a
    mano non cambia qualcosa (Articoli la chiede a ogni ridisegno). */
 let _hpk = null, _hpkVer = "";
-function haPesoDaScegliere(w) {
-  const ver = _biVer + "|" + w.from + "|" + w.to;
+function haPesoDaScegliere(w, soloArticoli = false) {
+  const ver = _biVer + "|" + w.from + "|" + w.to + "|" + soloArticoli;
   if (_hpkVer === ver) return _hpk;
   _hpkVer = ver; _hpk = false;
   for (const r of righeIn(w)) {
-    if (!_pkDaContare(r)) continue;
+    if (!_pkDaContare(r) || (soloArticoli && !rigaArticoliVisibile(r))) continue;
     const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);
     if (u === UM_ND || u === "KG") continue;
     if (r.pesoMan || pesoPer(r.descrizione || r.prodotto, u).stato === "ambiguo") return (_hpk = true);
@@ -1833,10 +1850,10 @@ function convUnica(righe) {
   }
   return da === null ? null : { da, grezza, kg, a };
 }
-function pesoDaScegliere(w) {
+function pesoDaScegliere(w, soloArticoli = false) {
   const m = new Map(), conti = { auto: new Set(), assenti: new Set() };
   for (const r of righeIn(w)) {
-    if (!_pkDaContare(r)) continue;
+    if (!_pkDaContare(r) || (soloArticoli && !rigaArticoliVisibile(r))) continue;
     const u = umNorm(r.umConv !== undefined ? r.umConv : r.unita);
     if (u === UM_ND || u === "KG") continue;
     const desc = r.descrizione || r.prodotto, k = urChiave(desc, r.fornitore) + "|" + u;
@@ -1865,11 +1882,14 @@ function pesoDaScegliere(w) {
 const _umDaElencare = r => r.umFatt !== undefined && !r.umGruppo && !!(r.descrizione || r.prodotto)
   && MACRO_FB.indexOf(famMacro(macroDiCat(r.categoria))) >= 0;
 /* D-140: sul periodo `w` della barra, come «Peso da scegliere» (D-137); senza `w`, tutte le fatture */
-function haSenzaUnita(w) {
-  for (const r of (w ? righeIn(w) : _RIGHE)) if (_umDaElencare(r)) return true;
+function haSenzaUnita(w, soloArticoli = false) {
+  for (const r of (w ? righeIn(w) : _RIGHE)) if (_umDaElencare(r) && (!soloArticoli || rigaArticoliVisibile(r))) return true;
   return false;
 }
-function senzaUnita(w) { return senzaUnitaDi(w ? righeIn(w) : _RIGHE); }
+function senzaUnita(w, soloArticoli = false) {
+  const righe = w ? righeIn(w) : _RIGHE;
+  return senzaUnitaDi(soloArticoli ? righe.filter(rigaArticoliVisibile) : righe);
+}
 /* Lo stesso elenco su un insieme di righe qualunque: la scheda di un articolo (D-180) lo chiede sulle sue */
 function senzaUnitaDi(righe, tutte) {
   const m = new Map();
@@ -2079,7 +2099,7 @@ const chiaveSerie = (desc, forn, um) => _normD(forn) + "|" + _normD(desc) + "|" 
    nessun benchmark automatico (senza unita', o fuori dalle macro della merce). Ricordata per riga
    (Articoli la chiede per ogni referenza a ogni ridisegno) in una WeakMap, non sulla riga: il
    payload non si sporca. Si butta quando una zona o un'unita' scritte a mano cambiano. */
-let _biVer = 0, _biCache = null, _bkVer = 0, _bk = new WeakMap();
+let _biVer = 0, _biCache = null, _biArt = null, _bkVer = 0, _bk = new WeakMap();
 function chiaveBench(r) {
   if (_bkVer !== _biVer) { _bk = new WeakMap(); _bkVer = _biVer; }
   let k = _bk.get(r);
@@ -2108,13 +2128,16 @@ const benchFin = w => {
 };
 /* Il minimo di ogni confronto nei 12 mesi. Una passata sulle righe, ricordata finche' non cambiano
    fine del periodo, zona o unita' scritte a mano: Alert e Articoli la chiedono nello stesso ridisegno. */
-function benchIdx(w) {
+function benchIdx(w, soloArticoli = false) {
+  soloArticoli = soloArticoli && !!SESS && SESS.livello !== 1;
   const f = benchFin(w);
   const ck = f.from + "|" + f.to + "|" + _biVer;
-  if (_biCache && _biCache.ck === ck) return _biCache.idx;
+  const cache = soloArticoli ? _biArt : _biCache;
+  if (cache && cache.ck === ck) return cache.idx;
   const idx = new Map();
   const da6 = isoD(meseIndietro(dparse(w.to), BENCH_MESI_FORN));
   for (const r of righeIn(f)) {
+    if (soloArticoli && !rigaArticoliVisibile(r)) continue;
     const p = prezzoRiga(r);
     if (p == null) continue;
     const k = chiaveBench(r);
@@ -2146,7 +2169,7 @@ function benchIdx(w) {
     if (!b) continue;
     if (sr) { b.p = sr.p; b.r = sr.r; b.scelto = true; } else b.sceltoNo = true;
   }
-  _biCache = { ck, idx };
+  if (soloArticoli) _biArt = { ck, idx }; else _biCache = { ck, idx };
   return idx;
 }
 /* ------------- il benchmark scelto a mano (D-180) */
@@ -2178,8 +2201,8 @@ function benchScelteScritte(righe) {
   _biVer++;
 }
 /* I prodotti fra cui si sceglie, per un confronto: il piu' basso per primo. `attuale` e' quello che oggi fa da benchmark. */
-function benchCandidati(bk, w) {
-  const b = benchIdx(w).get(bk);
+function benchCandidati(bk, w, soloArticoli = false) {
+  const b = benchIdx(w, soloArticoli).get(bk);
   if (!b) return null;
   const lista = [...b.serie.values()].map(s => ({ p: s.p, d: s.r.data, f: s.r.fornitore, desc: s.r.descrizione || s.r.prodotto,
     n: s.n, r: s.r, attuale: s.r === b.r }))
@@ -2187,11 +2210,11 @@ function benchCandidati(bk, w) {
   return { lista, scelto: !!b.scelto, sceltoNo: !!b.sceltoNo, nome: b.nome, unita: b.unita, gruppo: b.gruppo };
 }
 /* Il benchmark di un confronto (quello che sta scritto accanto al prezzo), dalla sua chiave */
-function benchPuntoDi(bk, w) { const b = benchIdx(w).get(bk); return b ? benchPunto(b) : null; }
+function benchPuntoDi(bk, w, soloArticoli = false) { const b = benchIdx(w, soloArticoli).get(bk); return b ? benchPunto(b) : null; }
 /* Il benchmark automatico di un insieme di righe nella stessa unita' (la referenza aperta in
    Articoli, che puo' avere piu' descrizioni): il piu' basso dei loro confronti. */
-function benchDi(righe, w) {
-  const idx = benchIdx(w), viste = new Set();
+function benchDi(righe, w, soloArticoli = false) {
+  const idx = benchIdx(w, soloArticoli), viste = new Set();
   let best = null;
   for (const r of righe || []) {
     const k = chiaveBench(r);
@@ -2351,19 +2374,22 @@ function merceoPerMacro(cats) {
    non c'e' e lo si dice. La preparazione e' una passata sulle righe dei due periodi, ricordata finche' non cambiano
    periodo o scelte a mano (`_biVer`); la categoria si calcola su richiesta. */
 const PV_BUCKET = 12;
-let _pvC = null;
+let _pvC = null, _pvArt = null;
 const _giorniPiu = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const _gN = d => Math.round(d.getTime() / 864e5);          // il giorno come numero intero (l'ora legale non lo sposta)
-function pvPrepara(w, wp) {
+function pvPrepara(w, wp, soloArticoli = false) {
   if (!wp || !(wp.gg > 0) || !(w.gg > 0)) return null;
+  soloArticoli = soloArticoli && !!SESS && SESS.livello !== 1;
   const ck = w.from + "|" + w.to + "|" + wp.from + "|" + wp.to + "|" + _biVer;
-  if (_pvC && _pvC.ck === ck) return _pvC.v;
+  const cache = soloArticoli ? _pvArt : _pvC;
+  if (cache && cache.ck === ck) return cache.v;
   /* durata nominale: la distanza fra le due fini. I periodi si allineano dall'inizio nominale, anche se uno dei due
      e' stato accorciato dall'inizio dei dati: i primi intervalli restano vuoti, non si spostano gli altri */
   const ggN = Math.round((dparse(w.to) - dparse(wp.to)) / 864e5);
   if (!(ggN > 0)) return null;
   const arts = new Map();
   for (const r of righeIn(w)) {
+    if (soloArticoli && !rigaArticoliVisibile(r)) continue;
     if (prezzoRiga(r) == null) continue;
     const um = umNorm(r.unita);
     if (um === UM_ND) continue;
@@ -2374,6 +2400,7 @@ function pvPrepara(w, wp) {
     a.nT += r.totale; a.nQ += r.qty; a.rn.push(r);
   }
   for (const r of righeIn(wp)) {
+    if (soloArticoli && !rigaArticoliVisibile(r)) continue;
     if (prezzoRiga(r) == null) continue;
     const um = umNorm(r.unita);
     if (um === UM_ND) continue;
@@ -2385,7 +2412,7 @@ function pvPrepara(w, wp) {
   const a0 = _giorniPiu(dparse(w.to), -(ggN - 1)), p0 = _giorniPiu(dparse(wp.to), -(ggN - 1));
   const v = { arts, ggN, larg, nb: Math.ceil(ggN / larg), w, wp, a0, p0, a0n: _gN(a0), p0n: _gN(p0), gi: new Map(),
     rc: new Map(), rm: new Map() };
-  _pvC = { ck, v };
+  if (soloArticoli) _pvArt = { ck, v }; else _pvC = { ck, v };
   return v;
 }
 /* Il confronto di un insieme di articoli (`filtro(a)`): il numero grosso, la copertura e, con `grafico`, gli intervalli
@@ -2518,6 +2545,7 @@ function rileggiScelte(prima) {
 const cestinoChiavi = () => (Array.isArray(window.CESTINO_DB) ? window.CESTINO_DB : []).filter(e => e && e[0] && e[1]).map(e => urChiave(e[0], e[1]));
 
 window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, TOT_MASCHERA, NASCOSTE, categorieElenco, eur, num, nfmt, pct, kEur, esc, escA, urlFattura, linkFattura, sum, byDesc, delta, dlHtml, chart, colTema, legend, bar,
+  voceArticoliVisibile, categoriaArticoliVisibile,
   range, inR, ricaviIn, acquistiIn, righeIn, noteCestino, fissiIn, fissiDettIn, fissiTot, costiExtraIn, costiExtraAnnuo, kpis, mesi, serieMese,
   ymsIn, ymWindow, referenzeIn, aggWindow, ymOverlap, ymRevOverlap,
   refAgg, costiCat, START, merceoAgg, merceoPerMacro, ASSENTI, manca, haRicavi,
