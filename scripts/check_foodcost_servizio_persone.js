@@ -448,7 +448,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(FC.fabbisogno(10, 4).righe[0].quantita, 0.5, "il fabbisogno usa i pezzi richiesti, non il lotto di calcolo");
   { const zero = distinte.find(x => x.id === 7), qVecchia = zero.righe[0].q; zero.righe[0].q = 0; FC.rifaiIndice();
     const r0 = FC.fabbisogno(7, 5); zero.righe[0].q = qVecchia; FC.rifaiIndice();
-    assert.equal(r0.righe.length, 0, "una quantità zero non entra nella lista della spesa"); assert.match(r0.problemi.join(" "), /quantità zero o mancante/); }
+    assert.equal(r0.righe.length, 1, "una quantità zero resta in lista, segnata"); assert.equal(r0.righe[0].mancante, true); assert.match(r0.problemi.join(" "), /quantità mancante/); }
   assert.match(distintaDa({ ...distinte[2], quantita_calcolo: 1.5 }).errore, /intero/);
 
   w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");

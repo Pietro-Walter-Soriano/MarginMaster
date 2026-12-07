@@ -1169,7 +1169,12 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
     const unita = peso ? (canUm(c.um) === "LT" ? "lt" : "kg") : contaTxt(c.um);
     if (c.problema) acc.avvisi.push(nome + dove + ": " + c.problema);
     /* una quantita' a zero (ingrediente senza quantita' scritta) o non numerica non e' una riga da comprare: il server rifiuterebbe TUTTA la lista per colpa sua */
-    if (!(q > 0) || !isFinite(q)) { acc.problemi.push(nome + dove + ": quantità zero o mancante nella distinta, non è nella lista"); continue; }
+    if (!(q > 0) || !isFinite(q)) {
+      /* la riga RESTA in lista, evidenziata, con la quantita' da compilare (minimo scrivibile 0,001, vedi genera() in views_servizio.js) */
+      acc.problemi.push(nome + dove + ": quantità mancante nella distinta. È in lista, in giallo: scrivi tu la quantità");
+      acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: 0, costo: null, per: per + dove + " · ⚠ quantità mancante nella distinta", mancante: true });
+      continue;
+    }
     acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: q,
       costo: c.costo == null ? null : c.costo * f, per });
   }

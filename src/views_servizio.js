@@ -370,7 +370,7 @@ function spesaHtml(o) {
   h += "<div class='sd' style='margin:4px 0 8px'>Calcolata dalle distinte del <b>Food cost</b> di ogni piatto, per le persone che partecipano. Spunta ciò che è stato comprato, in tutto o in parte; "
     + "la <b>quantità</b> si può correggere a mano e il costo la segue. Ciò che confermi è la materia prima spesa per questa festa.</div>";
   if (U.esito) h += "<div class='ok-msg'>" + esc(U.esito) + "</div>";
-  if (U.problemi && U.problemi.length) h += "<div class='note'><b>Da controllare</b> (non sono nella lista, o vanno verificati):<ul style='margin:4px 0 0 18px;padding:0'>" + U.problemi.slice(0, 12).map(p => "<li>" + esc(p) + "</li>").join("") + (U.problemi.length > 12 ? "<li>… e altri " + (U.problemi.length - 12) + "</li>" : "") + "</ul></div>";
+  if (U.problemi && U.problemi.length) h += "<div class='note'><b>Da controllare</b> (vanno verificati; le righe senza quantità sono in lista, in giallo):<ul style='margin:4px 0 0 18px;padding:0'>" + U.problemi.slice(0, 12).map(p => "<li>" + esc(p) + "</li>").join("") + (U.problemi.length > 12 ? "<li>… e altri " + (U.problemi.length - 12) + "</li>" : "") + "</ul></div>";
   const righe = sp ? sp.righe : [];
   h += foodCostHtml(o, righe, scrive);
   if (!colleg && !righe.length) return h + "<div class='note'>Nessun piatto del menù è collegato a una distinta del Food cost: la lista nasce solo da quelle. Modifica la festa e scegli la distinta di ogni piatto. Gli extra si scrivono lo stesso.</div></div>";
@@ -402,11 +402,13 @@ function spesaHtml(o) {
         + (scrive && !cambiati && forn && go.length ? " <button type='button' class='btn pv-mini' data-sv='ordini-forn' data-f='" + escA(forn) + "' title='Manda queste righe alla lista di «Feste private» in Ordini'>→ Ordini</button>" : "") + "</td></tr>";
     }
     const qMod = scrive && !r.in_ordini_il;
-    h += "<tr class='" + (r.confermata ? "sv-ok" : "") + "'><td data-lab='Comprato'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (scrive ? "" : " disabled") + " aria-label='Comprato'></td>"
+    const manca = !r.confermata && r.quantita <= 0.001 && /quantità mancante nella distinta/.test(r.per || ""); /* ingrediente senza quantita' nella distinta: salvato al minimo, da compilare */
+    h += "<tr class='" + (r.confermata ? "sv-ok" : manca ? "sv-manca" : "") + "'><td data-lab='Comprato'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (scrive ? "" : " disabled") + " aria-label='Comprato'></td>"
       + "<td data-lab='Prodotto'><b>" + esc(r.descrizione) + "</b>" + (r.confermata && r.confermata_da ? "<div class='p sm'>preso il " + esc(M.dtIT ? M.dtIT(r.confermata_il) : "") + "</div>" : "")
-      + (r.in_ordini_il ? "<div class='p sm'><span class='pill sv-l'>negli Ordini</span></div>" : "") + "</td>"
-      + "<td data-lab='Quantità'>" + (qMod ? "<span class='sv-qm'><input type='text' inputmode='decimal' class='sv-qin' data-sv-q='" + r.id + "' value='" + escA(inCampo(r.quantita)) + "' maxlength='10' aria-label='Quantità di " + escA(r.descrizione) + "'> " + esc(r.unita) + "</span>"
-        : M.num(r.quantita, 2) + " " + esc(r.unita)) + (r.manuale ? " <span class='p sm' title='Quantità scritta a mano: rigenerare non la cambia'>✎</span>" : "") + "</td>"
+      + (r.in_ordini_il ? "<div class='p sm'><span class='pill sv-l'>negli Ordini</span></div>" : "")
+      + (manca ? "<div class='sv-manca-nota'>⚠ Quantità mancante nella distinta: scrivila qui" + (qMod ? "" : " (serve il permesso di modifica)") + "</div>" : "") + "</td>"
+      + "<td data-lab='Quantità'>" + (qMod ? "<span class='sv-qm'><input type='text' inputmode='decimal' class='sv-qin' data-sv-q='" + r.id + "' value='" + (manca ? "" : escA(inCampo(r.quantita))) + "' placeholder='quanto?' maxlength='10' aria-label='Quantità di " + escA(r.descrizione) + "'> " + esc(r.unita) + "</span>"
+        : manca ? "<b>da inserire</b> " + esc(r.unita) : M.num(r.quantita, 2) + " " + esc(r.unita)) + (r.manuale ? " <span class='p sm' title='Quantità scritta a mano: rigenerare non la cambia'>✎</span>" : "") + "</td>"
       + "<td data-lab='Costo'>" + (r.costo != null ? eur2(r.costo) : "<span class='fl' title='Nessun prezzo di fattura per questo prodotto'>senza prezzo</span>") + "</td>"
       + "<td data-lab='Per' class='p sm'>" + esc(r.per || "") + "</td></tr>";
   }
@@ -458,7 +460,7 @@ function genera(o) {
       if (r.distinta && n > 0) FC.fabbisogno(r.distinta, (r.q || 1) * n, r.nome + (r.tipo ? " · " + nomeMenu(r.tipo) : ""), acc, { perPersone: true });
     }
     if (!acc.righe.length) { U.problemi = acc.problemi.concat(acc.avvisi); if (!U.problemi.length) U.problemi = ["Nessun ingrediente da comprare: le distinte scelte sono vuote."]; return null; }
-    const righe = acc.righe.map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore || "", unita: r.unita || "", quantita: r.quantita, costo: r.costo == null || !isFinite(r.costo) ? null : r.costo, per: r.per }));
+    const righe = acc.righe.map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore || "", unita: r.unita || "", quantita: r.mancante ? 0.001 : r.quantita, costo: r.mancante || r.costo == null || !isFinite(r.costo) ? null : r.costo, per: r.per }));
     return posta({ azione: "spesa-genera", id: o.id, ospiti: o.ospiti, menu_firma: SV.firmaMenu(o), righe }).then(j => {
       const e = j.esito || {};
       U.esito = "Lista calcolata per " + M.num(o.ospiti, 0) + " persone: " + M.num((e.nuove || 0) + (e.integrazioni || 0), 0) + " righe da comprare"
