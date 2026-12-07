@@ -42,7 +42,7 @@ const CATALOGO = [
     dipende: "contabili" },
   { id: "prezzi_base", nome: "Benchmark — modificare",
     desc: "Scrivere a mano il benchmark e la sua unità (Articoli), e la zona dei prodotti "
-      + "che la fattura non dice.",
+      + "che la fattura non dice. Setup (categorie, emoji, cestino, centri…) non dipende da qui: è solo del livello 1.",
     dipende: "contabili" },
   { id: "preventivi", nome: "Preventivi — chiedere ai fornitori",
     desc: "Rubrica dei fornitori a cui chiedere un prezzo e invio della lista dei prodotti via "
@@ -56,8 +56,18 @@ const CATALOGO = [
       + "costo dai prezzi pagati (Food cost). Non richiede i dati contabili: senza, vede solo i prezzi "
       + "di cibo e bevande che servono alle distinte, non fatturato, costi o margini.",
     dipende: null },
-  /* D-141: le fatture si VEDONO con i contabili (sono la stessa fonte); segnarle pagate cambia
-     lo stato che leggono tutti, quindi e' un permesso a parte, come i benchmark. */
+  /* D-312 (Walter, 07/12: «il liv 2 deve vedere si le fatture MA solo quelle di food&beverage»). L'ARCHIVIO FATTURE ha due permessi a scala. «Tutte» (con i contabili: sono la
+     stessa fonte, D-141) e «solo cibo e bevande»: le fatture con almeno una riga di FOOD o BEVERAGE (api/_lib/famiglie_fb.js, la stessa regola del Food cost), con l'XML
+     di quelle sole; il filtro lo fa il SERVER su /api/fatture e /api/fattura. NON dipende dai contabili: si puo' dare a chi vede il Food cost e nient'altro. Attenzione:
+     chi ha anche i dati contabili riceve comunque il payload intero (vedi la nota in testa), quindi per lui il taglio vale per la pagina Fatture, non per le altre schede. */
+  { id: "fatture_tutte", nome: "Fatture — archivio completo",
+    desc: "Tutte le fatture dei fornitori, di ogni genere (affitti, utenze, consulenze…), con l'XML. Richiede i dati contabili.",
+    dipende: "contabili" },
+  { id: "fatture_fb", nome: "Fatture — solo cibo e bevande",
+    desc: "L'archivio Fatture limitato alle fatture che hanno almeno una riga di cibo o bevande (FOOD, BEVERAGE), con il loro XML. Le altre (affitti, utenze, consulenze…) non compaiono. "
+      + "Non richiede i dati contabili. Con «Fatture — archivio completo» si vedono tutte.",
+    dipende: null },
+  /* D-141: segnare una fattura pagata cambia lo stato che leggono tutti, quindi e' un permesso a parte, come i benchmark. */
   { id: "pagamenti", nome: "Fatture — segnare pagate",
     desc: "Segnare una fattura pagata (con la data) o di nuovo da pagare, nell'archivio Fatture.",
     dipende: "contabili" },
@@ -142,8 +152,8 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: false, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, fatture_tutte: false, fatture_fb: true, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, fatture_tutte: false, fatture_fb: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: false, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -200,10 +210,13 @@ function nascoste(livello, salvati, personali) {
   return out.sort((a, b) => a.localeCompare(b, "it"));
 }
 
+/** Il livello 1 (o l'accesso d'emergenza): Setup e le sue scritture non sono un permesso assegnabile (D-312, Walter 07/12: «setup accessibile solo a livello 1»). */
+function eLivello1(sess) { return !!sess && (sess.livello === 1 || sess.fonte === "env"); }
+
 /** La sessione puo' `permesso`? Una sessione senza permessi non puo' niente. */
 function puo(sess, permesso) {
   return !!(sess && sess.permessi && sess.permessi[permesso] === true);
 }
 
 module.exports = { CATALOGO, IDS, LIVELLI_STAFF, DEFAULT, PREFISSO_CAT, validoId, eCategoria, predefinito, nascoste,
-  tutti, effettivi, puo };
+  tutti, effettivi, puo, eLivello1 };

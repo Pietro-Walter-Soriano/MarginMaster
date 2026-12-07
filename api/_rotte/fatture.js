@@ -32,6 +32,7 @@ const A = require("../_lib/auth.js");
 const P = require("../_lib/permessi.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
+const FB = require("../_lib/famiglie_fb.js");
 
 const SDI = /^[A-Za-z0-9_.-]{1,64}$/;            // come /api/fattura
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -62,8 +63,11 @@ module.exports = async function fatture(req, res) {
   if (!metodi.includes(req.method)) { res.setHeader("Allow", metodi.join(", ")); return male(405, "metodo non consentito"); }
   const cfg = A.config(process.env);
   if (cfg.errore) return male(503, cfg.errore);
-  const acc = await A.accesso(req, cfg, "contabili");
+  /* D-312: l'archivio si apre con «Fatture — archivio completo» (tutte) o «Fatture — solo cibo e bevande» (solo quelle con una riga di FOOD/BEVERAGE) */
+  const acc = await A.accesso(req, cfg, null);
   if (!acc.sess) return male(acc.codice, acc.errore);
+  const tutte = P.puo(acc.sess, "fatture_tutte"), soloFb = !tutte && P.puo(acc.sess, "fatture_fb");
+  if (!tutte && !soloFb) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = acc.sess.locale;   // locale attivo della sessione (D-165), mai la query
@@ -93,6 +97,13 @@ module.exports = async function fatture(req, res) {
       console.error("fatture GET:", e && e.message);
       return male(502, "database non raggiungibile");
     }
+    /* solo cibo e bevande: le altre non partono dal server. Senza payload non si puo' decidere: niente, e lo dice (`fb_ok`). */
+    let fbOk = true;
+    if (soloFb) {
+      const ammesse = await FB.insiemeFatture(p, tenant);
+      fbOk = !!ammesse;
+      righe = ammesse ? righe.filter(x => ammesse.has(String(x.id_sdi))) : [];
+    }
     /* I segni «pagata» a parte e tolleranti: finche' il Pi non applica lo schema la tabella non
        c'e', e l'archivio si deve vedere lo stesso (senza segni, e lo dice). */
     let pagate = [], pag_ok = true;
@@ -118,6 +129,7 @@ module.exports = async function fatture(req, res) {
       console.error("fatture GET fattura_pagamento:", e && e.message);
       pag_ok = false;
     }
+    const visibili = new Set(righe.map(x => String(x.id_sdi)));
     const fuori = {
       fatture: righe.map(x => ({
         s: x.id_sdi, n: x.numero || null, d: x.data, r: x.ricevuta || null, t: x.tipo_documento || null,
@@ -126,7 +138,8 @@ module.exports = async function fatture(req, res) {
         c: x.causale || null, sc: x.scadenza || null,
         im: n2(x.imp), iv: n2(x.iva), nr: x.n || 0, doc: !!x.doc, al: Number(x.al) || 0,
       })),
-      pagate, pag_ok, puo_segnare: P.puo(acc.sess, "pagamenti"), oggi: oggi(),
+      pagate: soloFb ? pagate.filter(x => visibili.has(String(x.s))) : pagate, pag_ok, puo_segnare: P.puo(acc.sess, "pagamenti"), oggi: oggi(),
+      solo_fb: soloFb, fb_ok: fbOk,
     };
     res.statusCode = 200;
     if (req.method === "HEAD") return res.end();
@@ -141,6 +154,13 @@ module.exports = async function fatture(req, res) {
   /* ---- POST: segnare pagate o di nuovo da pagare; registrare, correggere o togliere un pagamento (anche PARZIALE) ---- */
   if (!P.puo(acc.sess, "pagamenti"))
     return male(403, "non autorizzato: il tuo livello non puo' segnare le fatture pagate");
+  /* chi vede solo cibo e bevande non puo' toccare le altre fatture, nemmeno indovinandone l'id */
+  let ammesseFb = null;
+  if (soloFb) {
+    ammesseFb = await FB.insiemeFatture(p, tenant);
+    if (!ammesseFb) return male(409, "le fatture di cibo e bevande non sono ancora classificabili: riprova dopo la sincronizzazione");
+  }
+  const fuoriFb = ids => (ammesseFb ? ids.filter(s => !ammesseFb.has(String(s))) : []);
   /* JSON obbligatorio, come le altre scritture: un form di un altro sito non lo manda senza un
      preflight che il server non concede. */
   if (!/^application\/json\b/i.test(String(req.headers["content-type"] || "")))
@@ -153,6 +173,7 @@ module.exports = async function fatture(req, res) {
   if (corpo.azione !== undefined) {
     if (!AZIONI_VERSAMENTO.has(corpo.azione)) return male(400, "azione non riconosciuta");
     if (typeof corpo.sdi !== "string" || !SDI.test(corpo.sdi)) return male(400, "fattura non indicata o non valida");
+    if (fuoriFb([corpo.sdi]).length) return male(403, "non autorizzato: questa fattura non e' di cibo o bevande");
     let v;
     try { v = leggiVersamento(corpo); } catch (e) { return male(400, e.message); }
     let scritte;
@@ -242,6 +263,7 @@ module.exports = async function fatture(req, res) {
     op.set(x.sdi, { il: x.il, nota: x.il === null ? null : nota, metodo: x.il === null ? null : metodo });
   }
   const ids = [...op.keys()];
+  if (fuoriFb(ids).length) return male(403, "non autorizzato: " + fuoriFb(ids).slice(0, 3).join(", ") + " non e' di cibo o bevande");
   let scritte;
   try {
     scritte = await DB.transazione(p, async (cli) => {

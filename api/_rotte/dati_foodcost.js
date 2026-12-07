@@ -20,36 +20,15 @@ const DB = require("../_lib/db.js");
 let MANIFEST = null;
 try { MANIFEST = require("../_lib/contratto.json"); } catch (e) { console.error("api/_lib/contratto.json assente: il controllo di versione del payload e' DISATTIVO"); }
 const FINESTRE = new Set((MANIFEST && MANIFEST.finestre) || ["tutto", "24m", "12m", "9m"]);
-const FAMIGLIE = new Set(["FOOD", "BEVERAGE"]);
+const { FAMIGLIE, k, mappaConfig, sceltePerFamiglia, rigaBuona } = require("../_lib/famiglie_fb.js");   // la definizione di «cibo e bevande» e' una sola (D-312)
 const TTL = 300e3, CACHE = new Map();       // `${tenant}|${finestra}` -> { t, generato, corpo }
 const CAMPI_RIGA = ["prodotto", "descrizione", "categoria", "sottocategoria", "gruppo", "zona", "unita", "qty", "totale", "pu"];
-const k = (d, f) => String(d || "").trim().toLowerCase() + "|" + String(f || "").trim().toLowerCase();
-
-function mappaConfig() {
-  try { return (require("../../config/merceologia.json").macro || {}).mappa || {}; } catch (e) { return {}; }
-}
-/* le categorie che il cliente ha creato da Setup con una macro di cibo/bevande, e i prodotti spostati a mano */
-async function sceltePerFamiglia(p, tenant, mappa) {
-  const cat = new Set(), prod = new Set();
-  const lancia = (sql) => p.query(sql, [tenant]).then(r => r.rows, () => []);
-  const [create, classi] = await Promise.all([
-    lancia("SELECT livello, voce, macro, comporta FROM voce_creata WHERE tenant_id=$1"),
-    lancia("SELECT descrizione, fornitore, categoria, macro FROM classe_manuale WHERE tenant_id=$1"),
-  ]);
-  const famMacro = m => { const c = create.find(x => x.livello === "macro" && x.voce === m); return (c && c.comporta) || m; };
-  for (const x of create) if (x.livello === "categoria" && x.macro && FAMIGLIE.has(famMacro(x.macro))) cat.add(x.voce);
-  const buona = c => (mappa[c] && FAMIGLIE.has(mappa[c])) || cat.has(c);
-  for (const x of classi) if (buona(x.categoria) || (x.macro && FAMIGLIE.has(famMacro(x.macro)))) prod.add(k(x.descrizione, x.fornitore));
-  return { cat, prod };
-}
-
 function filtra(payload, mappa, scelte) {
-  const buona = r => { const c = r.categoria; return (c && ((mappa[c] && FAMIGLIE.has(mappa[c])) || scelte.cat.has(c))) || scelte.prod.has(k(r.descrizione || r.prodotto, null)) || false; };
   const out = [];
   for (const f of payload.acquisti || []) {
     const righe = [];
     for (const r of f.righe || []) {
-      if (!(buona(r) || scelte.prod.has(k(r.descrizione || r.prodotto, f.fornitore)))) continue;
+      if (!rigaBuona(r, f.fornitore, mappa, scelte)) continue;
       const o = {};
       for (const c of CAMPI_RIGA) if (r[c] !== undefined && r[c] !== null) o[c] = r[c];
       righe.push(o);

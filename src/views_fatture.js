@@ -120,7 +120,7 @@ function carica(forza) {
     const pag = new Map((j.pagate || []).map(p => [String(p.s), p]));          // s -> { s, il (se pagata per intero), vers: [pagamenti] }
     const ff = (j.fatture || []).map(x => prepara(x, pag.get(String(x.s)) || null, j.oggi));
     R.dati = { fatture: ff, per: new Map(ff.map(x => [x.s, x])), pag_ok: j.pag_ok !== false,
-      puo: !!j.puo_segnare, oggi: j.oggi || M.isoD(new Date()) };
+      puo: !!j.puo_segnare, oggi: j.oggi || M.isoD(new Date()), soloFb: !!j.solo_fb, fbOk: j.fb_ok !== false };
     R.quando = Date.now();
     for (const s of [...S.sel]) if (!R.dati.per.has(s)) S.sel.delete(s);
   }).catch(e => { R.errore = e.message || String(e); })
@@ -392,6 +392,9 @@ function dipingiAzioni(ff) {
   if (!box) return;
   if (!R) { box.innerHTML = ""; return; }
   let h = "";
+  /* D-312: chi vede solo cibo e bevande lo deve sapere, altrimenti un'assenza sembra un errore */
+  if (R.soloFb) h += "<div class='note' id='ft-fb'><b>Solo cibo e bevande.</b> Vedi le fatture che hanno almeno una riga di cibo o bevande; le altre (affitti, utenze, consulenze…) non compaiono"
+    + (R.fbOk ? "." : ". <b>Al momento non riesco a classificarle</b> (i dati non sono ancora stati sincronizzati): riprova più tardi.") + "</div>";
   if (!R.pag_ok) h += "<div class='note'>⚠️ Il segno «pagata» non è ancora disponibile: il database non ha la tabella dei pagamenti. "
     + "Va aggiornato dal server del gestionale (<span class='mono'>sync.js --schema</span>).</div>";
   if (S.msg) h += "<div class='ft-msg " + (S.msg.ok ? "ok" : "ko") + "'>" + esc(S.msg.testo) + "</div>";

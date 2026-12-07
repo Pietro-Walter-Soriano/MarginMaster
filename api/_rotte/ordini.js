@@ -241,7 +241,7 @@ module.exports = async function ordini(req, res) {
   if (!acc.sess) return male(acc.codice, acc.errore);
   const ordP = PER.puo(acc.sess, "reparti") || PER.puo(acc.sess, "ordini_crea"), conP = PER.puo(acc.sess, "reparti") || PER.puo(acc.sess, "ordini_consegna");
   /* chi ha il permesso di Setup (benchmark) puo' scrivere i giorni di ritardo anche senza poter ordinare: e' un'impostazione, non un ordine (D-251) */
-  const setupP = PER.puo(acc.sess, "prezzi_base") || acc.sess.livello === 1 || acc.sess.fonte === "env";
+  const setupP = PER.eLivello1(acc.sess);          // D-312: Setup e' solo del livello 1
   if (!ordP && !conP && !setupP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
@@ -291,7 +291,7 @@ module.exports = async function ordini(req, res) {
   if (!fn) return male(400, "azione non riconosciuta");
   /* chi puo' solo consegnare scrive soltanto consegne; chi puo' solo ordinare scrive tutto tranne le consegne. I budget restano del livello 1 (lo dice l'azione stessa). */
   const eConsegna = c.azione === "consegna" || c.azione === "consegna-elimina";
-  if (c.azione === "ritardo") { if (!setupP) return male(403, "non autorizzato: il ritardo si imposta da Setup, con il permesso dei benchmark"); }
+  if (c.azione === "ritardo") { if (!setupP) return male(403, "non autorizzato: il ritardo si imposta da Setup, che e' solo del livello 1"); }
   else if (!ordP && !conP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   else if (eConsegna ? !conP : !ordP)
     return male(403, eConsegna ? "non autorizzato: serve il permesso «Consegne — registrare»" : "non autorizzato: serve il permesso «Ordini — creare»");
@@ -720,7 +720,7 @@ async function ordineCrea(cli, tenant, sess, c) {
 
 /* DOPO QUANTI GIORNI UN PRODOTTO E' «IN RITARDO» (D-251, Walter 15/11): si imposta da Setup. 0 = nessun prodotto e' mai in ritardo. Uno per locale. */
 async function ritardo(cli, tenant, sess, c) {
-  if (!(PER.puo(sess, "prezzi_base") || sess.livello === 1 || sess.fonte === "env")) rifiuta(403, "non autorizzato: il ritardo si imposta da Setup, con il permesso dei benchmark");
+  if (!PER.eLivello1(sess)) rifiuta(403, "non autorizzato: il ritardo si imposta da Setup, che e' solo del livello 1");
   const g = c.giorni;
   if (!(Number.isInteger(g) && g >= 0 && g <= 60)) rifiuta(400, "giorni: un numero intero da 0 a 60 (0 = nessun ritardo)");
   const prima = (await cli.query("SELECT giorni_ritardo FROM ordini_impostazione WHERE tenant_id=$1 FOR UPDATE", [tenant])).rows[0];

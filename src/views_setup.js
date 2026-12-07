@@ -18,7 +18,7 @@
 const M = window.MEDUZA;
 const V = window.VIEWS = window.VIEWS || {};
 const { esc, escA } = M;
-const PUO = M.puo ? M.puo("prezzi_base") : true;
+const PUO = (() => { const s = window.MEDUZA_SESSIONE; return !s || s.livello === 1; })();      // D-312: Setup solo livello 1
 const el = id => document.getElementById(id);
 const nm = (liv, voce, padre) => M.nomeVoce(liv, voce, padre);
 const piega = s => String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");

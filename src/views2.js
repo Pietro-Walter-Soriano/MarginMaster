@@ -286,9 +286,14 @@ const DOMANDA = {
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
 const schedaCassa = k => k === "scontrini" || k === "camerieri";
-const permessoDi = k => k === "setup" ? "prezzi_base" : k === "fornitori" ? "accessi" : schedaCassa(k) ? "cassa" : k === "servizio" ? "servizio" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
+/* D-312 (Walter, 07/12): Setup e' solo del livello 1 (non e' un permesso assegnabile). Senza sessione (file singolo) resta aperto come sempre. */
+const eLivello1 = () => { const s = window.MEDUZA_SESSIONE; return !s || s.livello === 1; };
+const permessoDi = k => k === "setup" ? "accessi" : k === "fornitori" ? "accessi" : schedaCassa(k) ? "cassa" : k === "servizio" ? "servizio" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
 /* Ordini e consegne (D-217): si apre con «tutto» (reparti), con «Ordini — creare» o con «Consegne — registrare». Gli altri permessi restano uno solo. */
-const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna")) : M.puo(permessoDi(k));
+const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna"))
+  : k === "setup" ? eLivello1()
+  : k === "fatture" ? (M.puo("fatture_tutte") || M.puo("fatture_fb"))           // D-312: archivio completo, o solo cibo e bevande
+  : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));
 /* payload vuoto di boot.js per chi non ha i dati contabili: niente banda. Il selettore di
    periodo invece resta: e' lui che filtra le schede della Tracciabilita'. */

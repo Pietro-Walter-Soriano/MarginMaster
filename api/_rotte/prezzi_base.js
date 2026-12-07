@@ -509,8 +509,8 @@ async function salvaZoneVoci(lista, acc, tenant, p, male, res) {
  * → { ok, scritto: [{ livello, padre, voce, nome | null }] } */
 const LIV_NOMI = ["macro", "categoria", "sottocategoria", "gruppo"];
 async function salvaNomi(lista, acc, tenant, p, male, res) {
-  if (!P.puo(acc.sess, "prezzi_base"))
-    return male(403, "non autorizzato: il tuo livello non puo' rinominare le categorie");
+  if (!P.eLivello1(acc.sess))
+    return male(403, "non autorizzato: Setup e' solo del livello 1 (D-312)");
   if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'nomi' non valido");
   if (lista.length > 100) return male(400, "troppi nomi in una sola richiesta");
   const op = [], viste = new Set();
@@ -660,8 +660,8 @@ async function voceVuota(cli, tenant, o) {
   return !(await uno("SELECT 1 FROM voce_eliminata WHERE tenant_id=$1 AND dest_sub=$2 AND dest_grp=$3", [tenant, o.padre, o.voce]));
 }
 async function salvaEliminate(lista, acc, tenant, p, male, res) {
-  if (!P.puo(acc.sess, "prezzi_base"))
-    return male(403, "non autorizzato: il tuo livello non puo' eliminare le categorie");
+  if (!P.eLivello1(acc.sess))
+    return male(403, "non autorizzato: Setup e' solo del livello 1 (D-312)");
   if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'voci_elim' non valido");
   if (lista.length > 50) return male(400, "troppe voci in una sola richiesta");
   const C0 = classiCfg();
@@ -1083,8 +1083,8 @@ const FAMIGLIE = new Set(["FOOD", "BEVERAGE", "ATTREZZATURE E MATERIALI"]);
 const LIV_NUOVE = ["macro", "categoria", "sottocategoria", "gruppo"];
 const chiaveNome = s => String(s == null ? "" : s).toLowerCase().replace(/\s+/g, " ").trim();
 async function salvaNuove(lista, acc, tenant, p, male, res) {
-  if (!P.puo(acc.sess, "prezzi_base"))
-    return male(403, "non autorizzato: il tuo livello non puo' creare macro, categorie o gruppi");
+  if (!P.eLivello1(acc.sess))
+    return male(403, "non autorizzato: Setup e' solo del livello 1 (D-312)");
   if (!Array.isArray(lista) || !lista.length) return male(400, "campo 'voci_nuove' non valido");
   if (lista.length > 50) return male(400, "troppe voci in una sola richiesta");
   const C0 = classiCfg();

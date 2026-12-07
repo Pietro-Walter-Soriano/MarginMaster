@@ -544,6 +544,10 @@ async function modoLocale() {
       ["GET", "/api/impatto_reale", undefined, "contabili"],
       ["GET", "/api/prezzi_base", undefined, "contabili"],
       ["POST", "/api/prezzi_base", { prezzi: { "X|F|KG": 5 } }, "prezzi_base"],
+      ["POST", "/api/prezzi_base", { emoji: [{ livello: "macro", voce: "FOOD", emoji: "x" }] }, "setup_lv1"],
+      ["POST", "/api/prezzi_base", { nomi: [{ livello: "macro", voce: "FOOD", nome: "x" }] }, "setup_lv1"],
+      ["POST", "/api/prezzi_base", { voci_nuove: [{ azione: "crea", livello: "macro", voce: "ZZ" }] }, "setup_lv1"],
+      ["POST", "/api/prezzi_base", { voci_elim: [{ azione: "cestina", livello: "macro", voce: "ZZ" }] }, "setup_lv1"],
       ["POST", "/api/prezzi_base", { unita: { "X|F|KG": "KG" } }, "prezzi_base"],
       ["POST", "/api/prezzi_base", { fatt_escluse: [{ sdi: "1", esclusa: true }] }, "prezzi_base"],
       ["POST", "/api/prezzi_base", { riga_escluse: [{ sdi: "1", descrizione: "X", cent: 100, esclusa: true }] }, "prezzi_base"],
@@ -564,7 +568,7 @@ async function modoLocale() {
       ["GET", "/api/foodcost", undefined, "foodcost"],
       ["POST", "/api/foodcost", { azione: "salva", nome: "Margherita" }, "foodcost"],
       ["DELETE", "/api/foodcost?id=1", undefined, "foodcost"],
-      ["GET", "/api/fatture", undefined, "contabili"],
+      ["GET", "/api/fatture", undefined, "fatture_qualsiasi"],
       ["POST", "/api/fatture", { pagate: [{ sdi: "1", il: null }] }, "pagamenti"],
       ["GET", "/api/reparti", undefined, "reparti"],
       ["POST", "/api/reparti", { azione: "reparto", nome: "Pizzeria" }, "reparti"],
@@ -577,7 +581,7 @@ async function modoLocale() {
       const sbagli = [];
       for (const [m, p, corpo, serve] of EP) {
         const r = await api(cookie, m, p, corpo);
-        const ok3 = serve === "ordini_qualsiasi" ? (perm.reparti || perm.ordini_crea || perm.ordini_consegna) : (perm[serve] || ((serve === "ordini_crea" || serve === "ordini_consegna") && perm.reparti));
+        const ok3 = serve === "setup_lv1" ? !!perm.accessi : serve === "fatture_qualsiasi" ? (perm.fatture_tutte || perm.fatture_fb) : serve === "ordini_qualsiasi" ? (perm.reparti || perm.ordini_crea || perm.ordini_consegna) : (perm[serve] || ((serve === "ordini_crea" || serve === "ordini_consegna") && perm.reparti));
         const atteso = !cookie ? "401" : ok3 ? "passa" : "403";
         const visto = r.status === 401 ? "401" : r.status === 403 ? "403" : "passa";
         if (atteso !== visto) sbagli.push(m + " " + p.split("?")[0] + (corpo ? " " + Object.keys(corpo)[0] : "") + ": atteso " + atteso + ", visto " + r.status);

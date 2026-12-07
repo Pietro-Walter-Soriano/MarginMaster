@@ -19,6 +19,8 @@ const zlib = require("zlib");
 const crypto = require("crypto");
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
+const P = require("../_lib/permessi.js");
+const FB = require("../_lib/famiglie_fb.js");
 const FPA = require("../../src/fatturapa.js");
 const H = require("../_lib/fattura_html.js");
 
@@ -27,7 +29,7 @@ const SDI = /^[A-Za-z0-9_.-]{1,64}$/;
 
 const MSG = {
   401: ["Sessione scaduta", "Rientra dal gestionale e riapri la fattura."],
-  403: ["Non autorizzato", "Il tuo livello non vede i dati contabili, quindi nemmeno le fatture dei fornitori."],
+  403: ["Non autorizzato", "Il tuo livello non vede le fatture dei fornitori (o questa non è di cibo o bevande)."],
 };
 
 module.exports = async function fattura(req, res) {
@@ -50,11 +52,14 @@ module.exports = async function fattura(req, res) {
   }
   const cfg = A.config(process.env);
   if (cfg.errore) return pagina(503, "Servizio non configurato", cfg.errore);
-  const acc = await A.accesso(req, cfg, "contabili");
+  const acc = await A.accesso(req, cfg, null);
   if (!acc.sess) {
     const m = MSG[acc.codice] || ["Errore", acc.errore];
     return pagina(acc.codice, m[0], m[1]);
   }
+  /* D-312: «archivio completo» le apre tutte; «solo cibo e bevande» solo quelle con una riga di FOOD/BEVERAGE */
+  const tutte = P.puo(acc.sess, "fatture_tutte"), soloFb = !tutte && P.puo(acc.sess, "fatture_fb");
+  if (!tutte && !soloFb) return pagina(403, MSG[403][0], MSG[403][1]);
 
   const u = new URL(req.url, "http://x");
   const sdi = u.searchParams.get("sdi") || "";
@@ -62,6 +67,11 @@ module.exports = async function fattura(req, res) {
   const p = DB.pool();
   if (!p) return pagina(503, "Database non configurato", "Manca DATABASE_URL.");
 
+  if (soloFb) {
+    const dbp = DB.pool();
+    const ammesse = dbp ? await FB.insiemeFatture(dbp, acc.sess.locale) : null;
+    if (!ammesse || !ammesse.has(sdi)) return pagina(403, MSG[403][0], MSG[403][1]);
+  }
   let row;
   try {
     /* to_char e non la data nuda: `pg` trasforma un `date` in un Date a mezzanotte locale,
