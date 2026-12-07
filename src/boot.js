@@ -223,6 +223,7 @@ fetch((SOLO_FC ? "/api/dati_foodcost" : "/api/dati") + "?finestra=" + encodeURIC
       /* i budget di spesa (D-263): importo al mese di un prodotto o di una voce dell'albero, letti da views3.js (scheda articolo); `budget_spesa_ok` false = tabella non ancora creata */
       if (pb && Array.isArray(pb.budget_spesa)) window.BUDGET_SPESA_DB = pb.budget_spesa;
       if (pb && typeof pb.budget_spesa_ok === "boolean") window.BUDGET_SPESA_OK = pb.budget_spesa_ok;
+      if (pb && Array.isArray(pb.omaggi_articolo)) window.OMAGGI_ARTICOLO_DB = pb.omaggi_articolo;
       /* prodotti spostati a mano in un'altra categoria (D-144), letti da app.js `applicaClassi` */
       if (pb && Array.isArray(pb.classi_man)) window.CLASSI_MAN_DB = pb.classi_man;
       if (pb && typeof pb.classi_man_ok === "boolean") window.CLASSI_MAN_OK = pb.classi_man_ok;

@@ -45,6 +45,7 @@
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
+const RIC = require("../_lib/ricevimento.js");
 const PER = require("../_lib/permessi.js");
 
 /* QUALE PERSONA USA QUALE CENTRO (D-196): lo stesso elenco di /api/reparti. Null = tutti i centri. Tollerante: senza tabella, tutti. */
@@ -885,6 +886,7 @@ async function consegnaAzione(cli, tenant, sess, c) {
   for (const x of out)
     await cli.query("INSERT INTO consegna_riga (tenant_id, consegna_id, ordine_riga_id, reparto_id, descrizione, fornitore, unita, quantita) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
       [tenant, cid, x.rid, x.rep, x.desc, o.fornitore, x.unita, x.q]);
+  await RIC.daConsegna(cli, tenant, sess, { id: cid, ordine: oid, fornitore: o.fornitore, data, ddt, righe: out });
   await ricalcolaStato(cli, tenant, oid);
   const sommario = out.map(x => it(x.q) + " " + x.desc + " → " + nomi.get(x.rep)).slice(0, 8).join("; ") + (out.length > 8 ? "; …" : "");
   await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "consegna", chiave: cid, etichetta: "Consegna di " + o.fornitore + " del " + data.split("-").reverse().join("/"),
@@ -895,6 +897,7 @@ async function consegnaElimina(cli, tenant, sess, c) {
   const id = idPositivo(c.id, "consegna");
   const cs = (await cli.query("SELECT c.ordine_id, to_char(c.data,'YYYY-MM-DD') AS data, o.fornitore FROM consegna c JOIN ordine o ON o.tenant_id=c.tenant_id AND o.id=c.ordine_id WHERE c.tenant_id=$1 AND c.id=$2 FOR UPDATE OF c", [tenant, id])).rows[0];
   if (!cs) rifiuta(404, "consegna non trovata");
+  await RIC.annullaConsegna(cli, tenant, sess, id);
   await cli.query("DELETE FROM consegna WHERE tenant_id=$1 AND id=$2", [tenant, id]);
   await ricalcolaStato(cli, tenant, Number(cs.ordine_id));
   await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "consegna", chiave: id, etichetta: "Consegna di " + cs.fornitore + " del " + cs.data.split("-").reverse().join("/"), campi: null });

@@ -106,6 +106,7 @@ const box = on => "<span class='box'>" + (on ? "✕" : "&nbsp;") + "</span>";
 function foglioRicevimento(r, locale) {
   const c = r.controlli || {};
   return "<div class='pag'>" + testata(locale, "SCHEDA RICEVIMENTO MATERIE PRIME")
+    + (r.stato === "annullata" ? "<p><b>SCHEDA ANNULLATA</b></p>" : r.stato !== "compilata" ? "<p><b>BOZZA — controlli non ancora confermati.</b></p>" : "")
     + "<div class='campo'><b>FORNITORE:</b> " + esc(r.fornitore) + "</div>"
     + "<div class='campo'><b>DATA RICEVIMENTO:</b> " + esc(dIT(r.data_ricevimento)) + "</div>"
     + "<div class='campo' style='min-height:40px'><b>TIPO DI MERCE IN ARRIVO:</b> " + esc(r.tipo_merce || r.prodotto)
@@ -115,7 +116,7 @@ function foglioRicevimento(r, locale) {
     + "<table><thead><tr><th style='width:38%'>TIPO DI CONTROLLO</th><th style='width:24%'>REGOLARITA'</th><th>NOTE IN CASO DI IRREGOLARITA'</th></tr></thead><tbody>"
     + CONTROLLI.map(([k, lab]) => { const x = c[k] || {}; return "<tr><td style='text-align:center;padding:12px'>" + esc(lab) + "</td><td style='text-align:center;padding:12px'>Si "
       + box(x.v === "si") + " &nbsp; No " + box(x.v === "no") + "</td><td>" + esc(x.nota || "") + "</td></tr>"; }).join("")
-    + "</tbody></table>"
+    + "<tr><td>Regolarità documenti</td><td>Sì " + box(r.doc_regolari === true) + " &nbsp; No " + box(r.doc_regolari === false) + "</td><td></td></tr></tbody></table>"
     + "<div style='margin-top:14px'><b>Provvedimenti adottati in caso di riscontro di irregolarità:</b><div style='min-height:60px;border-bottom:1px dotted #333;padding:4px 0'>"
     + esc(r.provvedimenti || "").replace(/\n/g, "<br>") + "</div></div>"
     + "<div class='firma'>L'addetto al ricevimento: <b>" + esc(r.addetto || "") + "</b> ______________________</div></div>";
@@ -146,7 +147,8 @@ function formRicevimento(r, locale, fatto) {
     + (v === o ? " class='on'" : "") + ">" + (o === "si" ? "Sì" : "No") + "</button>").join("") + "</span>";
   const html = "<div class='sa-h'><div class='sa-h-t'><div class='sd'>HACCP · Scheda ricevimento materie prime " + (r.id ? pill(r.stato) : "") + "</div>"
     + "<div class='sa-nome'>" + esc(r.prodotto) + "</div>"
-    + (r.automatica ? "<div class='sd' style='margin-top:4px'>Nata da sola dalla fattura dell'ordine: fornitore, data, merce, lotto e fattura li ha scritti il gestionale. Rispondi ai controlli.</div>" : "")
+    + (r.automatica ? "<div class='sd' style='margin-top:4px'>Scheda generata " + (r.consegna_id ? "dalla consegna registrata" : "dalla fattura dell’ordine")
+      + (r.stato === "da_confermare" ? ". I Sì precompilati sono proposte: verifica gli esiti, indica il trasporto e inserisci l’addetto prima di confermare." : ".") + "</div>" : "")
     + "</div><button type='button' class='sa-x' data-hd-x aria-label='Chiudi'>✕</button></div>"
     + "<div class='hd-g2'><div><label>Fornitore</label><input type='text' data-k='fornitore' maxlength='300' value='" + esc(r.fornitore || "") + "'" + ro + "></div>"
     + "<div><label>Data ricevimento</label><input type='date' data-k='data_ricevimento' value='" + esc(r.data_ricevimento || oggi()) + "'" + ro + "></div></div>"
@@ -162,9 +164,10 @@ function formRicevimento(r, locale, fatto) {
     + "</tbody></table>"
     + "<label>Regolarità documenti</label>" + sn("doc", r.doc_regolari === true ? "si" : r.doc_regolari === false ? "no" : null)
     + "<label>Provvedimenti adottati in caso di irregolarità</label><textarea data-k='provvedimenti' maxlength='2000'" + ro + ">" + esc(r.provvedimenti || "") + "</textarea>"
-    + "<label>Addetto al ricevimento</label><input type='text' data-k='addetto' maxlength='200' value='" + esc(r.addetto || "") + "'" + ro + ">"
+    + "<label for='hd-addetto'>Addetto al ricevimento</label><input id='hd-addetto' type='text' data-k='addetto' maxlength='200' value='" + esc(r.addetto || "") + "'" + ro + ">"
+    + (scr && r.automatica ? "<label class='hd-conferma'><input type='checkbox' data-hd-verificata" + (r.stato === "compilata" ? " checked" : "") + "> Ho verificato gli esiti riportati nella scheda</label>" : "")
     + "<div style='display:flex;flex-wrap:wrap;gap:8px;margin-top:16px'>"
-    + (scr ? btn("data-hd-salva", "Salva", true) : "")
+    + (scr ? btn("data-hd-salva", r.automatica && r.stato === "da_confermare" ? "Salva bozza" : "Salva", true) : "")
     + btn("data-hd-stampa", "🖨 Stampa")
     + (puoScrivere() && r.id && r.stato !== "annullata" ? btn("data-hd-elimina", r.automatica ? "Annulla scheda" : "Elimina", false, "color:var(--bad);border-color:var(--bad)") : "")
     + (puoScrivere() && r.stato === "annullata" ? btn("data-hd-ripristina", "Ripristina") : "")
@@ -187,14 +190,20 @@ function formRicevimento(r, locale, fatto) {
       rif_documento: v("rif_documento"), trasporto: v("trasporto") || null, controlli: ctl, doc_regolari: d == null ? null : d === "si",
       provvedimenti: v("provvedimenti"), addetto: v("addetto") };
   };
-  const b = s => q(s);
+  const b = s => q(s), verifica = b("[data-hd-verificata]");
+  if (verifica) verifica.onchange = () => { b("[data-hd-salva]").textContent = verifica.checked ? "Conferma e salva" : "Salva bozza"; };
   if (b("[data-hd-salva]")) b("[data-hd-salva]").onclick = function () {
+    const dati = leggi(), conferma = verifica?.checked === true;
+    if (conferma && (!dati.addetto.trim() || !dati.trasporto || dati.doc_regolari == null || Object.values(dati.controlli).some(c => !c.v))) {
+      dillo("Per confermare, indica addetto, trasporto e l’esito di tutti i controlli.", true);
+      return;
+    }
     this.disabled = true; dillo("salvo…");
-    api(API, Object.assign({ azione: "ricevimento-salva", id: r.id || undefined }, leggi()))
+    api(API, { azione: "ricevimento-salva", id: r.id || undefined, ...dati, conferma })
       .then(j => { r.id = j.id; dillo("✓ salvata"); chiudiOv(ov); if (fatto) fatto(); })
       .catch(e => { this.disabled = false; dillo("non salvata: " + e.message, true); });
   };
-  b("[data-hd-stampa]").onclick = () => stampaRicevimenti([Object.assign({}, r, scr ? leggi() : {})], locale);
+  b("[data-hd-stampa]").onclick = () => stampaRicevimenti([r.id ? r : { ...r, ...(scr ? leggi() : {}), stato: "da_confermare" }], locale);
   if (b("[data-hd-elimina]")) b("[data-hd-elimina]").onclick = function () {
     if (!confirm(r.automatica ? "Annullare la scheda? Resta nel registro come annullata e non viene ricreata." : "Eliminare la scheda?")) return;
     this.disabled = true;
@@ -215,7 +224,7 @@ function righeRic(lista, conProdotto) {
     + lista.map(r => "<tr data-hd-apri='" + r.id + "'>" + (conProdotto ? "<td data-lab='Prodotto'><b>" + esc(r.prodotto) + "</b></td>" : "")
       + "<td data-lab='Data' style='white-space:nowrap'>" + esc(dIT(r.data_ricevimento)) + "</td>"
       + "<td data-lab='Fornitore'>" + esc(r.fornitore) + "</td><td data-lab='Lotto'><code>" + esc(r.lotto || "—") + "</code></td>"
-      + "<td data-lab='Fattura / DDT'>" + esc(r.rif_documento || "—") + "</td><td data-lab='Stato'>" + pill(r.stato) + (r.automatica ? " <span style='color:var(--tx3);font-size:12.5px' title='Nata dalla fattura dell’ordine'>dalla fattura</span>" : "") + "</td></tr>").join("")
+      + "<td data-lab='Fattura / DDT'>" + esc(r.rif_documento || "—") + "</td><td data-lab='Stato'>" + pill(r.stato) + (r.automatica ? " <span style='color:var(--tx3);font-size:12.5px'>" + (r.consegna_id ? "dalla consegna" : "dalla fattura") + "</span>" : "") + "</td></tr>").join("")
     + "</tbody></table></div>";
 }
 
@@ -268,14 +277,21 @@ function normFoglio(d) {
   v.operatore = x.operatore || "";
   return v;
 }
+/* I valori proposti non diventano esiti nella rintracciabilità, neppure in stampa. */
+const esitoRic = r => {
+  if (r.stato === "annullata") return "Annullata";
+  if (r.stato !== "compilata") return "Da confermare";
+  const vs = CONTROLLI.map(([k]) => r.controlli?.[k]?.v);
+  return vs.includes("no") || r.doc_regolari === false ? "Non conforme" : vs.every(Boolean) ? "Conforme" : "Da compilare";
+};
 /* la rintracciabilità si ricava dalle schede di ricevimento: una riga per arrivo */
 function foglioRintracciabilita(lista, locale) {
   return "<div class='pag'>" + testata(locale, "SCHEDA RINTRACCIABILITÀ PRODOTTI")
     + "<table><thead><tr><th>DATA</th><th>FORNITORE</th><th>MATERIA PRIMA<br>LOTTO</th><th>REGOLARITA'<br>DOCUMENTI*</th><th>CONTROLLO</th><th>RIFERIMENTO<br>FATTURA O DDT</th></tr></thead><tbody>"
-    + lista.map(r => { const c = r.controlli || {}, vs = CONTROLLI.map(([k]) => c[k] && c[k].v), ko = vs.includes("no"), tutti = vs.every(Boolean);
+    + lista.map(r => { const doc = r.stato === "compilata" ? r.doc_regolari : null;
       return "<tr><td>" + esc(dIT(r.data_ricevimento)) + "</td><td>" + esc(r.fornitore) + "</td><td>" + esc(r.prodotto) + (r.lotto ? "<br><i>lotto " + esc(r.lotto) + "</i>" : "") + "</td>"
-        + "<td style='white-space:nowrap'>SI " + box(r.doc_regolari === true) + " NO " + box(r.doc_regolari === false) + "</td>"
-        + "<td>" + (ko ? "NON CONFORME" : tutti ? "CONFORME" : "") + "</td><td>" + esc(r.rif_documento || "") + "</td></tr>"; }).join("")
+        + "<td style='white-space:nowrap'>SI " + box(doc === true) + " NO " + box(doc === false) + "</td>"
+        + "<td>" + esc(esitoRic(r).toUpperCase()) + "</td><td>" + esc(r.rif_documento || "") + "</td></tr>"; }).join("")
     + "</tbody></table><div style='font-size:10px;margin-top:6px'>* Regolarità dei documenti di accompagnamento (fattura, DDT, etichettatura).</div></div>";
 }
 function foglioInfestanti(doc, locale) {
@@ -362,17 +378,17 @@ function htmlDoc() {
     + [["", "Tutte"], ["da_confermare", "Da confermare"], ["compilata", "Compilate"], ["annullata", "Annullate"]].map(([k, l]) => "<option value='" + k + "'" + (D.stato === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div>"
     + btn("data-hd-stampa-tutte" + (lista.length ? "" : " disabled") + " title='" + (D.tab === "rintracciabilita" ? "Un foglio con le righe in elenco" : "Una scheda per ogni riga in elenco") + "'", "🖨 Stampa (" + lista.length + ")") + "</div>";
   if (D.tab === "ricevimento") {
-    h += "<div class='sd'>Una scheda per ogni arrivo di un prodotto. Quando arriva la fattura di un ordine inviato da Ordini la scheda nasce da sola («dalla fattura»): resta «da confermare» finché chi ha ricevuto la merce non risponde ai controlli. "
+    h += "<div class='sd'>Una scheda per prodotto a ogni consegna registrata in Ordini. I controlli partono da Sì, ma restano da verificare; il nome dell’addetto si inserisce a mano. "
       + "Una scheda nuova a mano si crea dalla scheda del prodotto in Articoli (📋 Ricevimento)." + (nDa ? " <b style='color:var(--warn,#d29922)'>" + nDa + " da confermare.</b>" : "") + "</div>";
     return h + righeRic(lista, true);
   }
   h += "<div class='sd'>Ricavata dalle schede di ricevimento del periodo: data, fornitore, materia prima e lotto, regolarità dei documenti, esito dei controlli, fattura o DDT.</div>";
   return h + "<div class='tw'><table class='hd-t rsp'><thead><tr><th data-lab='Prodotto'>Materia prima · lotto</th><th>Data</th><th data-lab='Fornitore'>Fornitore</th><th>Documenti</th><th>Controllo</th><th>Fattura / DDT</th></tr></thead><tbody>"
-    + lista.map(r => { const c = r.controlli || {}, vs = CONTROLLI.map(([k]) => c[k] && c[k].v), ko = vs.includes("no"), tutti = vs.every(Boolean);
+    + lista.map(r => { const doc = r.stato === "compilata" ? r.doc_regolari : null, esito = esitoRic(r);
       return "<tr data-hd-apri='" + r.id + "'><td data-lab='Prodotto'><b>" + esc(r.prodotto) + "</b>" + (r.lotto ? " · <code>" + esc(r.lotto) + "</code>" : "") + "</td>"
         + "<td data-lab='Data'>" + esc(dIT(r.data_ricevimento)) + "</td><td data-lab='Fornitore'>" + esc(r.fornitore) + "</td>"
-        + "<td data-lab='Documenti'>" + (r.doc_regolari === true ? "Sì" : r.doc_regolari === false ? "<b style='color:var(--bad)'>No</b>" : "—") + "</td>"
-        + "<td data-lab='Controllo'>" + (ko ? "<b style='color:var(--bad)'>non conforme</b>" : tutti ? "conforme" : "<span style='color:var(--tx3)'>da compilare</span>") + "</td><td data-lab='Fattura / DDT'>" + esc(r.rif_documento || "—") + "</td></tr>"; }).join("")
+        + "<td data-lab='Documenti'>" + (doc === true ? "Sì" : doc === false ? "<b style='color:var(--bad)'>No</b>" : "—") + "</td>"
+        + "<td data-lab='Controllo'>" + (esito === "Non conforme" ? "<b style='color:var(--bad)'>Non conforme</b>" : esc(esito)) + "</td><td data-lab='Fattura / DDT'>" + esc(r.rif_documento || "—") + "</td></tr>"; }).join("")
     + "</tbody></table></div>";
 }
 function caricaDoc(el, range) {

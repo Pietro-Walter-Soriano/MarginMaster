@@ -337,6 +337,12 @@ let NOTA = "";                     // avviso dell'ultima validazione (es. interv
    un intervallo scelto che andava oltre i dati si stringe di nuovo ai dati, come ha sempre fatto il calendario. */
 const CALENDARIO_AVANTI = { fatture: 730 };
 function limiteCalendario() {
+  if (TAB === "referenze") {
+    const ultima = (window.OMAGGI_ARTICOLO_DB || []).reduce((d, o) => o.data > d ? o.data : d, D.meta.periodo.a);
+    M.setFineSezione(ultima);
+    M.setLimiteA(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" }));
+    return;
+  }
   const gg = CALENDARIO_AVANTI[TAB];
   if (!gg) { M.setLimiteA(null); return; }
   const d = new Date(); d.setDate(d.getDate() + gg);
@@ -529,7 +535,7 @@ function periodoDellaSezione(tab) {
   if (tab === TAB) return;
   if (schedaCassa(tab) && schedaCassa(TAB)) return;
   /* la fine dei preset che la sezione aveva spostato sui suoi dati si toglie SUBITO uscendo, prima di rimettere il periodo di prima */
-  if (PER_SEZIONE[TAB] && !PER_SEZIONE[tab]) M.setFineSezione(null);
+  if ((PER_SEZIONE[TAB] && !PER_SEZIONE[tab]) || TAB === "referenze") M.setFineSezione(null);
   const nuovo = PER_SEZIONE[tab];
   if (nuovo) M.setFineSezione(window.MEDUZA_SCONTRINI?.fine?.());
   if (nuovo && !PER_PRIMA) PER_PRIMA = { per: M.getPer(), custom: M.getCustom() };

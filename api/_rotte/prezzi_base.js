@@ -39,6 +39,7 @@ const A = require("../_lib/auth.js");
 const P = require("../_lib/permessi.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
+const omaggi = require("./omaggi_articolo.js");
 
 
 /* Nessun DDL qui: prezzi_base e' definita in scripts/schema.sql (D-051 §2c:
@@ -90,7 +91,7 @@ module.exports = async function prezzi_base(req, res) {
       "SELECT chiave, prezzo, unita, note, massimo, chi, aggiornato FROM prezzi_base WHERE tenant_id=$1 ORDER BY chiave",
       [tenant]).then(r => r.rows, e => { console.error("prezzi_base GET:", e && e.message); return null; });
     const [rows, rUnitaRif, rZoneMan, rZoneVoci, rNomi, rEmoji, rCreate, rElim, rCestino, rUnitaMan, rPeso, rScarti,
-      rSottoprodotti, rClassi, rFattEsc, rRigaEsc, rBench, rCosti, rBudget] = await Promise.all([
+      rSottoprodotti, rClassi, rFattEsc, rRigaEsc, rBench, rCosti, rBudget, omaggi_articolo] = await Promise.all([
       base,
       /* Eccezioni dell'unita' di riferimento (D-064), [descrizione, fornitore, unita] */
       leggi("unita_riferimento", "SELECT descrizione, fornitore, unita FROM unita_riferimento WHERE tenant_id=$1"),
@@ -131,6 +132,10 @@ module.exports = async function prezzi_base(req, res) {
            FROM costo_extra WHERE tenant_id=$1 ORDER BY inizio DESC, id DESC`),
       /* Budget di spesa (D-263) */
       leggi("budget_spesa", "SELECT livello, voce, importo FROM budget_spesa WHERE tenant_id=$1 ORDER BY livello, voce"),
+      conContabili ? omaggi.leggi(p, tenant).catch(e => {
+        if (e.code !== "42P01") console.error("prezzi_base GET omaggi:", e.message);
+        return null;
+      }) : null,
     ]);
     if (!rows) return male(502, "database non raggiungibile");
     const prezzi = {};
@@ -178,7 +183,7 @@ module.exports = async function prezzi_base(req, res) {
     }
     return res.end(JSON.stringify({ prezzi, unita, note, massimi, firma, unita_rif, zone_man, zone_voci, zone_voci_ok, nomi, nomi_ok, emoji, emoji_ok, create, create_ok, eliminate, eliminate_ok, cestino, cestino_ok, unita_man,
       peso_man, peso_man_ok, scarti, scarti_ok, classi_man, classi_man_ok, fatt_escluse, fatt_escluse_ok, riga_escluse, riga_escluse_ok,
-      bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok, costi_extra, costi_extra_ok, budget_spesa, budget_spesa_ok }));
+      bench_scelti, bench_scelti_ok, sottoprodotti, sottoprodotti_ok, costi_extra, costi_extra_ok, budget_spesa, budget_spesa_ok, omaggi_articolo }));
   }
 
   /* ---- POST ---- */

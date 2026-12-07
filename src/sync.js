@@ -33,6 +33,7 @@ const GIRO_MS = 5000;               // ogni quanto si chiede se e' cambiato qual
 const SPENTO_DOPO_MS = 2 * 60 * 1000;
 /* le variabili globali che portano le scelte condivise: [campo della risposta di /api/prezzi_base, variabile, "lista"|"oggetto"|"bool"] */
 const CAMPI = [
+  ["omaggi_articolo", "OMAGGI_ARTICOLO_DB", "lista"],
   ["prezzi", "PREZZI_BASE_DB", "oggetto"], ["unita", "PREZZI_BASE_UM", "oggetto"], ["note", "PREZZI_BASE_NOTE", "oggetto"],
   ["unita_rif", "UNITA_RIF_DB", "lista"], ["zone_man", "ZONE_MAN_DB", "lista"], ["zone_voci", "ZONE_VOCI_DB", "lista"],
   ["nomi", "NOMI_DB", "lista"], ["emoji", "EMOJI_DB", "lista"], ["create", "CREATE_DB", "lista"], ["eliminate", "ELIMINATE_DB", "lista"],

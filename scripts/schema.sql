@@ -1330,6 +1330,9 @@ CREATE TABLE IF NOT EXISTS ricevimento (
 CREATE UNIQUE INDEX IF NOT EXISTS ricevimento_fattura_uq ON ricevimento (tenant_id, id_sdi, n_riga) WHERE id_sdi IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ricevimento_data_idx ON ricevimento (tenant_id, data_ricevimento);
 CREATE INDEX IF NOT EXISTS ricevimento_riga_idx ON ricevimento (tenant_id, ordine_riga_id);
+-- D-320: una scheda per prodotto e consegna, anche con consegne parziali. Il riferimento resta se la consegna è annullata.
+ALTER TABLE ricevimento ADD COLUMN IF NOT EXISTS consegna_id bigint;
+CREATE UNIQUE INDEX IF NOT EXISTS ricevimento_consegna_uq ON ricevimento (tenant_id, consegna_id, prodotto) WHERE consegna_id IS NOT NULL;
 
 -- DOCUMENTAZIONE HACCP (D-280): i fogli compilati che non nascono da una fattura. Oggi uno solo, `tipo = 'infestanti'` (scheda controllo infestanti: trappole
 -- roditori, trappole insetti striscianti, lampade a cattura per insetti volanti). Una riga = un foglio di una data; il contenuto sta in `dati` (jsonb) perche'
@@ -1409,6 +1412,18 @@ CREATE TABLE IF NOT EXISTS budget_spesa (
   PRIMARY KEY (tenant_id, livello, voce)
 );
 
+-- D-315: merce ricevuta gratis, separata dalle fatture. Il valore è sempre zero.
+CREATE TABLE IF NOT EXISTS omaggio_articolo (
+  tenant_id   text NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id          serial NOT NULL,
+  descrizione text NOT NULL,
+  fornitore   text NOT NULL,
+  data        date NOT NULL,
+  unita       text NOT NULL,
+  quantita    numeric(11,4) NOT NULL CHECK (quantita > 0 AND quantita <= 1000000),
+  PRIMARY KEY (tenant_id, id)
+);
+
 -- D-260 (Walter, 16/11). EXTRA della festa: spese di materia prima fuori dal menu, scritte a mano con una cifra e un'etichetta («50 cocktail in piu' rispetto al preventivo»):
 -- [{descrizione, importo}]. Si sommano al food cost della festa. Le scrive chi ha «servizio_spesa».
 ALTER TABLE ordine_servizio ADD COLUMN IF NOT EXISTS extra jsonb NOT NULL DEFAULT '[]'::jsonb;
@@ -1472,6 +1487,7 @@ DECLARE
   t record;
 BEGIN
   FOR t IN SELECT * FROM (VALUES
+    ('omaggio_articolo', ''),
     ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_creata', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
     ('unita_manuale', ''), ('peso_manuale', ''), ('scarto_prodotto', ''), ('sottoprodotto', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('fattura_versamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),

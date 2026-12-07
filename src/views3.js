@@ -2542,10 +2542,104 @@ function agganciaBudget(K, x, aperta) {
   box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset && e.target.dataset.bsI) { e.preventDefault(); const b = box.querySelector("[data-bs-ok='" + e.target.dataset.bsI + "']"); if (b) b.click(); } });
 }
 
+/* D-315: gli omaggi non sono fatture né prezzi pagati. Solo quantità ricevuta e media li includono. */
+const omaggiTutti = () => window.OMAGGI_ARTICOLO_DB || [];
+const chiaveOmaggio = (d, f) => JSON.stringify([d, f]);
+const unitaOmaggio = u => u && u !== M.UM_ND && u !== "FATTURA";
+function omaggiScheda(x, R) {
+  const coppie = Object.entries(x.descForn || {}).flatMap(([f, ds]) => ds.map(d => ({ d, f })));
+  const chiavi = new Set(coppie.map(c => chiaveOmaggio(c.d, c.f)));
+  const tutti = omaggiTutti().filter(o => chiavi.has(chiaveOmaggio(o.descrizione, o.fornitore)));
+  const periodo = tutti.filter(o => o.data >= R.from && o.data <= R.to);
+  const qOmaggi = new Map(), qFatture = new Map();
+  for (const o of periodo) qOmaggi.set(o.unita, (qOmaggi.get(o.unita) || 0) + o.quantita);
+  const perCoppia = new Map(coppie.map(c => [chiaveOmaggio(c.d, c.f), c]));
+  for (const r of x.rr || []) {
+    const u = M.umNorm(r.unita);
+    qFatture.set(u, (qFatture.get(u) || 0) + (r.qty || 0));
+    const c = perCoppia.get(chiaveOmaggio(r.descrizione || r.prodotto, r.fornitore));
+    if (c && unitaOmaggio(u)) (c.unita ||= new Set()).add(u);
+  }
+  const media = u => {
+    const p = (x.prezzi || []).find(b => b.unita === u), q = qOmaggi.get(u) || 0;
+    return q ? (p?.tot || 0) / ((p?.qty || 0) + q) : p?.medio ?? null;
+  };
+  return { coppie, tutti, periodo, qOmaggi, qFatture, media };
+}
+const unitaDellaCoppia = c => [...new Set([...(c.unita || []), "KG", "LT", "PZ"])];
+function omaggiHtml(O, um) {
+  const disponibile = Array.isArray(window.OMAGGI_ARTICOLO_DB);
+  if (!disponibile && !PUO_BASE) return "";
+  if (!O.coppie.length) return "";
+  const primo = O.coppie[0];
+  const opts = c => unitaDellaCoppia(c).map(u => "<option" + (u === um && (!c.unita?.size || c.unita.has(u)) ? " selected" : "") + ">" + esc(u) + "</option>").join("");
+  const oggi = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const qtxt = q => Number(q).toLocaleString("it-IT", { maximumFractionDigits: 4 });
+  return "<details class='sa-mc' data-mc='omaggi'" + (mcAperto("omaggi") ? " open" : "") + "><summary><span class='sa-kl'>Omaggi ricevuti</span>"
+    + (O.periodo.length ? " <span class='pill'>" + O.periodo.length + " nel periodo</span>" : "") + "</summary><div class='sa-mc-body'>"
+    + "<p class='sd'>Gli omaggi valgono 0 €: aumentano la quantità ricevuta e incidono sulla media della stessa unità di misura. Non modificano fatture, ultimo prezzo o benchmark.</p>"
+    + (!disponibile ? "<p class='sd'>Omaggi non disponibili: verifica che il database sia aggiornato.</p>" : "")
+    + [...O.qOmaggi].filter(([u]) => u !== um).map(([u, q]) => "<p class='sd'>" + esc(qtxt(q) + " " + u) + " in omaggio · prezzo medio: <b>" + esc(eur(O.media(u), 2) + "/" + u) + "</b></p>").join("")
+    + (O.tutti.length ? "<ul class='sa-omaggi-lista'>" + O.tutti.map(o => "<li>" + esc(dIT(o.data) + " · " + qtxt(o.quantita) + " " + o.unita + " · 0 € · " + o.fornitore)
+      + (O.periodo.includes(o) ? "" : " <span class='fl'>(fuori periodo)</span>")
+      + (PUO_BASE ? " <button class='sa-btn' type='button' data-omaggio-togli='" + o.id + "' aria-label='Togli omaggio del " + escA(dIT(o.data)) + "'>Togli</button>" : "") + "</li>").join("") + "</ul>" : disponibile ? "<p class='sd'>Nessun omaggio registrato.</p>" : "")
+    + (PUO_BASE && disponibile ? "<button class='sa-btn' type='button' data-omaggio-apri>+ Aggiungi omaggio</button>"
+      + "<form data-omaggio-form hidden><div class='sa-omaggio-campi'>"
+      + "<label>Articolo e fornitore<select name='coppia'>" + O.coppie.map((c, i) => "<option value='" + i + "'>" + esc(c.d + " · " + c.f) + "</option>").join("") + "</select></label>"
+      + "<label>Data di ricezione<input type='date' name='data' value='" + oggi + "' max='" + oggi + "' required></label>"
+      + "<label>Quantità<input type='text' name='quantita' inputmode='decimal' placeholder='es. 10' required></label>"
+      + "<label>Unità<select name='unita'>" + opts(primo) + "</select></label></div>"
+      + "<button class='sa-btn on' type='submit'>Salva omaggio a 0 €</button> <button class='sa-btn' type='button' data-omaggio-annulla>Annulla</button></form>" : "")
+    + "<div class='sd' data-omaggio-msg role='status'></div></div></details>";
+}
+function agganciaOmaggi(K, O, aperta) {
+  const box = K.inner.querySelector("[data-mc='omaggi']");
+  if (!box || !PUO_BASE) return;
+  const form = box.querySelector("[data-omaggio-form]"), st = box.querySelector("[data-omaggio-msg]");
+  const apri = box.querySelector("[data-omaggio-apri]");
+  const campo = k => form.elements.namedItem(k);
+  async function scrivi(c) {
+    if (box.hasAttribute("aria-busy")) return;
+    box.setAttribute("aria-busy", "true");
+    box.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    st.textContent = "Salvataggio…";
+    try {
+      const r = await fetch("/api/omaggi_articolo", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(c) });
+      if (r.status === 401) { location.href = "/"; return; }
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.errore || "Salvataggio non riuscito");
+      window.OMAGGI_ARTICOLO_DB = j.omaggio ? [j.omaggio, ...omaggiTutti()].sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id)
+        : omaggiTutti().filter(o => o.id !== j.tolto);
+      (window.MEDUZA_MC ||= {}).omaggi = true;
+      aperta.msg = j.omaggio ? "Omaggio registrato" : "Omaggio tolto";
+      aperta.msgSel = "[data-omaggio-msg]";
+      window.MEDUZA_RENDER_TIENI();
+    } catch (e) { st.textContent = e.message || "Salvataggio non riuscito"; }
+    finally { box.removeAttribute("aria-busy"); box.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
+  }
+  if (form) {
+    apri.onclick = () => { form.hidden = false; apri.hidden = true; st.textContent = ""; campo("quantita").focus(); };
+    form.querySelector("[data-omaggio-annulla]").onclick = () => { form.reset(); form.hidden = true; apri.hidden = false; st.textContent = ""; apri.focus(); };
+    campo("coppia").onchange = () => {
+      const u = campo("unita");
+      u.replaceChildren(...unitaDellaCoppia(O.coppie[campo("coppia").value]).map(v => new Option(v, v)));
+    };
+    form.onsubmit = e => {
+      e.preventDefault();
+      const c = O.coppie[campo("coppia").value], q = campo("quantita").value.trim();
+      if (!/^\d+(?:[,.]\d{1,4})?$/.test(q) || !(Number(q.replace(",", ".")) > 0)) { st.textContent = "Indica una quantità positiva, con al massimo quattro decimali."; return; }
+      scrivi({ azione: "crea", descrizione: c.d, fornitore: c.f, data: campo("data").value, unita: campo("unita").value, quantita: Number(q.replace(",", ".")) });
+    };
+  }
+  box.querySelectorAll("[data-omaggio-togli]").forEach(b => { b.onclick = () => {
+    if (window.confirm("Togliere questo omaggio dal calcolo di quantità e prezzo medio?")) scrivi({ azione: "togli", id: Number(b.dataset.omaggioTogli) });
+  }; });
+}
+
 function schedaArticolo(x, K, fermo) {
   if (!categoriaVisibile(x.cat, x.macro)) { K.chiudi(); _aperta = null; return; }
   /* il budget si ricorda aperto solo mentre la stessa scheda si ridisegna (fermo): aprendo un altro prodotto parte sempre chiuso (Walter, 28/11) */
-  if (!fermo && window.MEDUZA_MC) { window.MEDUZA_MC.bdg = false; window.MEDUZA_MC.bn = false; }
+  if (!fermo && window.MEDUZA_MC) { window.MEDUZA_MC.bdg = false; window.MEDUZA_MC.bn = false; window.MEDUZA_MC.omaggi = false; }
   const PV = window.MEDUZA_PREVENTIVI && window.MEDUZA_PREVENTIVI.puo() ? window.MEDUZA_PREVENTIVI : null;
   const RP = window.MEDUZA_REPARTI && window.MEDUZA_REPARTI.puo() ? window.MEDUZA_REPARTI : null;
   const NA = window.MEDUZA_NOTE_ART && window.MEDUZA_NOTE_ART.puo() ? window.MEDUZA_NOTE_ART : null;
@@ -2575,6 +2669,11 @@ function schedaArticolo(x, K, fermo) {
      delle serie del notturno (resi, omaggi e righe senza quantita' fuori). */
   const PX = x.prezzi || [];
   const px = PX[0] || null;
+  const R = M.range(0), O = omaggiScheda(x, x._ampio || R);
+  const umMedia = px?.unita || (O.qOmaggi.has(M.umNorm(um0)) ? M.umNorm(um0) : O.qOmaggi.keys().next().value || M.umNorm(um0));
+  const omaggiInMedia = O.qOmaggi.get(umMedia) || 0;
+  const qtyConOmaggi = new Map(O.qFatture);
+  for (const [u, q] of O.qOmaggi) qtyConOmaggi.set(u, (qtyConOmaggi.get(u) || 0) + q);
   /* Storico prezzi (D-066): le STESSE righe dei quattro prezzi, quindi il periodo scelto,
      la stessa unita' e tutti i fornitori della referenza. Prima leggeva tutta la storia da
      D.acquisti, del solo primo fornitore e con le note di credito dentro: il grafico non
@@ -2583,9 +2682,8 @@ function schedaArticolo(x, K, fermo) {
      La serie del grafico si arrotonda qui, una volta, cosi' punti, gradini, estremi del giorno e variazioni parlano la lingua dell'asse. */
   const serie = px ? M.prezziPerGiorno(px.righe || []).map(s => Object.assign({}, s, { p: M.r2(s.p), lo: M.r2(s.lo), hi: M.r2(s.hi) })) : [];
   const stessoPx = (a, b) => Math.round(a * 100) === Math.round(b * 100);
-  const R = M.range(0);
   /* prezzo unitario medio (spesa / quantita' netta) e peso del prodotto sulla sua macrocategoria nel periodo (richiesta del cliente, 28/10) */
-  const prezzoMedio = !nettoZero && x.qty > 0 && x.tot > 0 ? x.tot / x.qty : null;
+  const prezzoMedio = O.periodo.length ? O.media(umMedia) : !nettoZero && x.qty > 0 && x.tot > 0 ? x.tot / x.qty : null;
   /* l'indice articoli porta la categoria in `cat` (non `categoria`); per «Non classificato» la quota non serve */
   const macroX = M.macroDiCat(x.cat != null ? x.cat : x.categoria);
   let quotaMacro = null;
@@ -2658,12 +2756,12 @@ function schedaArticolo(x, K, fermo) {
   };
   const nR = n => num(n) + (n === 1 ? " riga" : " righe");
   /* prezzo sempre uguale: un riquadro solo, quattro uguali sarebbero rumore */
-  const piatto = px && stessoPx(px.max.p, px.min.p);
+  const piatto = px && !omaggiInMedia && stessoPx(px.max.p, px.min.p);
   const pxHtml = !px ? "<div class='sa-nota'>Nel periodo nessuna riga con un prezzo per unità.</div>"
     : "<div class='sa-px'>"
       + (piatto ? tessera("ult", "Prezzo pagato", px.ult.p, "sempre lo stesso · " + nR(px.n), " sa-ult sa-k-w", true)
         : tessera("ult", "Ultimo", px.ult.p, quando(px.ult), " sa-ult", true)
-          + tessera("", "Medio", px.medio, "su " + nR(px.n))
+          + tessera("", "Medio", O.media(px.unita), "su " + nR(px.n) + (omaggiInMedia ? " + " + esc(qf(omaggiInMedia)) + " " + esc(px.unita) + " in omaggio" : ""))
           + tessera("min", "Minimo", px.min.p, quando(px.min))
           + tessera("max", "Massimo", px.max.p, quando(px.max)))
       + "<!--SC--></div>"
@@ -2850,8 +2948,9 @@ function schedaArticolo(x, K, fermo) {
     + "<button type='button' id='" + K.id + "-close' class='sa-x' aria-label='Chiudi' title='Chiudi (Esc)'>✕</button>"
     + "</div>"
     + "<div class='sa-meta'><div class='sa-fatti'><span><b>" + esc(forn) + "</b></span>"
-    + "<span>" + esc(qtyStr) + " acquistati</span><span><b>" + esc(totStr) + "</b> di spesa</span>"
-    + (prezzoMedio != null ? "<span><b>" + esc(e2(prezzoMedio)) + "</b> a " + esc(um0 ? um0.toLowerCase() : "unità") + " (medio)</span>" : "")
+    + (O.periodo.length ? "<span data-omaggi-quantita>" + esc([...qtyConOmaggi].map(([u, q]) => M.nfmt(q, 0, 4) + (u === M.UM_ND ? " senza unità" : " " + u)).join(" · ")) + " ricevuti (omaggi inclusi)</span>"
+      : "<span>" + esc(qtyStr) + " acquistati</span>") + "<span><b>" + esc(totStr) + "</b> di spesa</span>"
+    + (prezzoMedio != null ? "<span data-sa-medio><b>" + esc(e2(prezzoMedio)) + "</b> a " + esc(O.periodo.length && unitaOmaggio(umMedia) ? umMedia.toLowerCase() : um0 ? um0.toLowerCase() : "unità") + (omaggiInMedia ? " (medio, omaggi inclusi)" : " (medio)") + "</span>" : "")
     + (quotaMacro != null ? "<span><b>" + esc(num(quotaMacro, 1)) + "%</b> degli acquisti di " + esc(macroX) + "</span>" : "")
     + "</div>"
     + "<div class='sa-az'>"
@@ -2884,7 +2983,7 @@ function schedaArticolo(x, K, fermo) {
     + (RP ? RP.pannelloHtml() : "")
     + pxHtml.replace("<div class='sa-px'>", scartiHtml && !piatto ? "<div class='sa-px sa-px5'>" : "<div class='sa-px'>").replace("<!--SC-->", scartiHtml).replace("<!--BNH-->", bnHint).replace("<!--BNB-->", bnRetro)
     /* Le micro sezioni in una riga ordinata sopra il grafico: benchmark (D-262), budget di spesa (D-263), scarto, sottoprodotti */
-    + "<div class='sa-mcs'>" + (px ? "" : bnHtml) + bdgBlocco(x) + (px ? "" : scartiHtml) + sottoHtml + "</div>"
+    + "<div class='sa-mcs'>" + (px ? "" : bnHtml) + bdgBlocco(x) + (px ? "" : scartiHtml) + sottoHtml + omaggiHtml(O, umMedia) + "</div>"
     + "<div class='sa-ch'>"
     + "<div class='sa-ch-h'><span class='sa-ch-t'>Storico prezzi</span><span class='sa-ch-s'>€" + umPx
     + (serie.length ? " · " + num(serie.length) + (serie.length === 1 ? " data" : " date") + " · " + esc(dIT(d0))
@@ -3145,6 +3244,7 @@ function schedaArticolo(x, K, fermo) {
     K.inner.classList.remove("sa-anim"); void K.inner.offsetWidth; K.inner.classList.add("sa-anim");
   };
   agganciaBudget(K, x, aperta);
+  agganciaOmaggi(K, O, aperta);
   K.inner.querySelectorAll("[data-sc-r]").forEach(function (r) {
     const inp = r.querySelector("[data-sc-i]"), st = r.querySelector("[data-sc-st]"), nn = r.querySelector("[data-sc-n]");
     if (!inp || inp.readOnly) return;
@@ -3683,7 +3783,7 @@ window.MEDUZA_RIAPRI_SCHEDA = function () {
   if (!x2 && (!categoriaVisibile(a.x.cat, a.x.macro) || (a.x.rr || []).some(r => !rigaVisibileArticoli(r)))) { a.K.chiudi(); _aperta = null; return; }
   let K2 = a.K;
   if (!a.K.res.isConnected) { a.K.chiudi(); K2 = contestoScheda(); }
-  schedaArticolo(x2 || Object.assign({}, a.x, { tot: 0, qty: 0, prezzi: [] }), K2, true);
+  schedaArticolo(x2 || senzaAcquisti(a.x), K2, true);
   K2.res.scrollTop = a.y;
   const st = a.msg && K2.inner.querySelector(a.msgSel || ".sa-bn-st");
   a.msgSel = null;
@@ -3710,6 +3810,7 @@ window.MEDUZA_SCHEDA_SPORCA = function () {
   }
   for (const f of inn.querySelectorAll("[id$='-form']")) if (f.style.display !== "none") return true;          // modulo del promemoria aperto
   if (inn.querySelector("[data-bsc-host]:not([hidden])")) return true;                                          // scelta del prodotto-benchmark in corso
+  if (inn.querySelector("[data-omaggio-form]:not([hidden]), [data-mc='omaggi'][aria-busy]")) return true;
   return false;
 };
 function contestoScheda() {
@@ -3730,6 +3831,7 @@ function contestoScheda() {
    segue zone, unita' e pesi scritti a mano; l'indice e' una passata sulle referenze. false =
    l'articolo nel periodo non c'e'. `trovaArticolo` la usa anche la scheda, per aprire la riga del
    minimo al posto di se stessa (D-133). */
+const senzaAcquisti = x => ({ ...x, _ampio: null, tot: 0, qty: 0, ncN: 0, ncTot: 0, ncQty: 0, rr: [], righeAll: [], prezzi: [], escluse: [] });
 function trovaArticolo(q, ampio) {
   if (!q || !q.prodotto) return null;
   /* spazi e a-capo ripiegati: il nome passato da un attributo HTML non ha gli stessi a-capo di quello in fattura */
@@ -3747,8 +3849,9 @@ function trovaArticolo(q, ampio) {
   /* D-180: il benchmark e' il minimo degli ULTIMI 12 MESI (D-142), e il prodotto che lo fa puo' non essere stato comprato nel
      periodo scelto: «a volte clico e non si apre». Allora la scheda si apre sui 12 mesi del benchmark, e lo dice. */
   const w = M.benchFin(R);
-  if (!(w.from < R.from)) return null;
-  const x2 = cerca(w);
+  const x2 = w.from < R.from ? cerca(w) : null;
+  const storico = x2 || (omaggiTutti().some(o => o.data >= R.from && o.data <= R.to) ? cerca({ from: "0000-01-01", to: "9999-12-31" }) : null);
+  if (storico && omaggiScheda(storico, R).periodo.length) return senzaAcquisti(storico);
   if (x2) x2._ampio = w;
   return x2;
 }
