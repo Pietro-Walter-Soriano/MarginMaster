@@ -1141,6 +1141,8 @@ function annullaBlocco(blocco) {
 const LISTA_PROF_MAX = 6;
 function fabbisognoDi(d, porz, visti, acc, per, prof) {
   const f = porz / resaDi(d);
+  /* `acc.albero` (facoltativo): la stessa discesa, ma ricordata come albero «piatto → preparato → ingrediente» con le quantita' per QUESTA festa (D-311) */
+  const nodo = n => { if (acc.albero) acc.albero.push(n); return n; };
   const v = new Set(visti); if (d.id) v.add(d.id);
   for (const rg of d.righe || []) {
     const c = costoRiga(rg, v);
@@ -1148,20 +1150,24 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
     const dove = d.nome === per ? "" : " (in «" + d.nome + "»)";
     if (rg.t === "dis") {
       const sub = c.dist || distintaDi(rg.id);
-      if (!sub) { acc.problemi.push(nome + dove + ": la distinta non c'è più"); continue; }
+      if (!sub) { acc.problemi.push(nome + dove + ": la distinta non c'è più"); nodo({ nome, problema: "la distinta non c'è più" }); continue; }
       if (v.has(sub.id) || prof >= LISTA_PROF_MAX) { acc.problemi.push("«" + sub.nome + "»" + dove + ": " + (v.has(sub.id) ? "giro fra distinte" : "distinte dentro distinte troppo in fondo")); continue; }
       if (c.lordo == null || c.gu == null) { acc.problemi.push("«" + sub.nome + "»" + dove + ": " + (c.problema || "quantità non calcolabile")); continue; }
       /* quanto serve della sotto-distinta, nella sua unita' di resa: porzioni, kg o lt */
       const serve = A_PESO(umResa(sub)) ? c.lordo * c.gu / 1000 * f : c.lordo * f;
+      const nd = nodo({ nome: sub.nome, preparato: true, q: serve, unita: A_PESO(umResa(sub)) ? (canUm(umResa(sub)) === "LT" ? "lt" : "kg") : "porz.", figli: [] });
+      const prima = acc.albero; if (acc.albero) acc.albero = nd.figli;
       fabbisognoDi(sub, serve, v, acc, per, prof + 1);
+      acc.albero = prima;
       continue;
     }
-    if (c.lordo == null || c.gu == null) { acc.problemi.push(nome + dove + ": " + (c.problema || "quantità non calcolabile")); continue; }
+    if (c.lordo == null || c.gu == null) { acc.problemi.push(nome + dove + ": " + (c.problema || "quantità non calcolabile")); nodo({ nome, problema: c.problema || "quantità non calcolabile" }); continue; }
     if (rg.t === "sot") {
       if (!c.taglioDi) { acc.problemi.push(nome + dove + ": " + (c.problema || "il taglio non si calcola")); continue; }
       const kgTaglio = c.lordo * c.gu / 1000 * f, kgIntero = kgTaglio / (c.taglioDi.resa / 100);
       if (!(kgIntero > 0) || !isFinite(kgIntero)) { acc.problemi.push(nome + dove + ": quantità zero o mancante nella distinta, non è nella lista"); continue; }
       acc.righe.push({ descrizione: rg.desc, fornitore: rg.forn, unita: "kg", quantita: kgIntero, costo: kgIntero * c.taglioDi.intero, per: per + " · taglio «" + rg.taglio + "»" });
+      nodo({ nome: rg.desc, fornitore: rg.forn, q: kgIntero, unita: "kg", nota: "taglio «" + rg.taglio + "»" });
       continue;
     }
     const peso = A_PESO(c.um);
@@ -1173,10 +1179,12 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
       /* la riga RESTA in lista, evidenziata, con la quantita' da compilare (minimo scrivibile 0,001, vedi genera() in views_servizio.js) */
       acc.problemi.push(nome + dove + ": quantità mancante nella distinta. È in lista, in giallo: scrivi tu la quantità");
       acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: 0, costo: null, per: per + dove + " · ⚠ quantità mancante nella distinta", mancante: true });
+      nodo({ nome: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", q: 0, unita, problema: "quantità mancante nella distinta" });
       continue;
     }
     acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: q,
       costo: c.costo == null ? null : c.costo * f, per });
+    nodo({ nome: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", q, unita, costo: c.costo == null ? null : c.costo * f });
   }
 }
 /** La lista della spesa di `porzioni` porzioni (o kg, lt) della distinta `id`, aggiunta ad `acc` ({ righe, problemi, avvisi }). */
@@ -1189,10 +1197,16 @@ function fabbisogno(id, porzioni, per, acc, { perPersone = false } = {}) {
   fabbisognoDi(d, perPersone ? porzioni / personeDi(d) : porzioni, new Set(), acc, per || d.nome, 0);
   return acc;
 }
+/** L'albero degli ingredienti di `porzioni` porzioni della distinta `id`: [{ nome, preparato, q, unita, fornitore, costo, problema, figli }], fino all'ingrediente (D-311). */
+function ingredienti(id, porzioni, { perPersone = false } = {}) {
+  const acc = { righe: [], problemi: [], avvisi: [], albero: [] };
+  fabbisogno(id, porzioni, null, acc, { perPersone });
+  return acc.albero;
+}
 /* I prezzi delle fatture: una unita' o un peso scelti a mano in Articoli dopo l'ultima apertura cambierebbero la lista, quindi l'indice si rifa' a ogni generazione. */
 const rifaiIndice = () => { IDX = null; };
 /** Le distinte che si possono mettere in un menu: attive, per gruppo e nome. `pronto` = le ha lette dal server (serve il permesso del Food cost). */
-const distinteDelMenu = () => attive().map(d => ({ id: d.id, nome: d.nome, sezione: d.sezione || "", resa: numIt(d.resa) || 1, resa_um: umResa(d) }))
+const distinteDelMenu = () => attive().map(d => ({ id: d.id, nome: d.nome, sezione: d.sezione || "", resa: numIt(d.resa) || 1, resa_um: umResa(d), persone: personeDi(d) }))
   .sort((a, b) => (a.sezione || "~").localeCompare(b.sezione || "~", "it") || a.nome.localeCompare(b.nome, "it"));
 /** Le distinte lette dal server, una volta (e rilette dopo 30 s): ritorna una promessa. Senza il permesso del Food cost non c'e' niente da leggere. */
 function assicuraDistinte() {
@@ -1235,7 +1249,7 @@ function riepilogoAgente() {
   });
   return { distinte, media: mediaMenu() };
 }
-window.MEDUZA_FOODCOST = { riepilogoAgente, rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
+window.MEDUZA_FOODCOST = { riepilogoAgente, ingredienti, personeDi: id => { const d = (lista() || []).find(x => x.id === id); return d ? personeDi(d) : 1; }, rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 /* Lasciando il Food cost per un'altra scheda: ricerca azzerata e TUTTI i gruppi richiusi (12/11): ogni visita riparte con i gruppi chiusi. */
 window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; S.aperti.clear(); S.chiusiQ = new Set(); };

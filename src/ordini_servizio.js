@@ -57,7 +57,7 @@
       ...(economia ? { prezzi: prezzi ?? null } : {}), ...(economia || contatti ? { riservati: parte } : {}) };
   };
   const copertiPer = (o, tipo) => tipo ? (o.sala?.coperti?.[tipo] ?? 0) : o.ospiti;
-  const firmaMenu = o => JSON.stringify((o.menu || []).filter(r => r.distinta).map(r => [r.distinta, r.q, r.um, r.tipo || "", copertiPer(o, r.tipo)]));
+  const firmaMenu = o => JSON.stringify((o.menu || []).filter(r => r.distinta).map(r => [r.distinta, r.q, r.um, r.tipo || "", copertiPer(o, r.tipo), r.pax || null]));
 
   function validaSala(raw, ospiti, acconto, economia, contatti) {
     const s = doc(raw), out = datiSala(null, economia, contatti);
@@ -214,7 +214,14 @@
         if (UM_MENU.indexOf(um) < 0) return e(n + "unità: " + UM_MENU.join(", "));
         const tipo = r.tipo ?? "";
         if (tipo !== "" && !TIPI_MENU.some(([k]) => k === tipo)) return e(n + "tipo di menù non valido");
-        menu.push({ sez, nome, distinta, q: r3(q), um, ...(tipo ? { tipo } : {}) });
+        /* D-311: PAX come nel Food cost: quante persone condividono UNA porzione (1 = una a testa, 4 = una ogni quattro). Solo per i piatti a porzioni. */
+        let pax = null;
+        if (r.pax != null && r.pax !== "") {
+          if (um !== "PORZ" || !distinta) return e(n + "PAX: solo per i piatti a porzioni collegati a una distinta");
+          if (!Number.isInteger(r.pax) || r.pax < 1 || r.pax > 5000) return e(n + "PAX: un numero intero da 1 a 5000");
+          pax = r.pax;
+        }
+        menu.push({ sez, nome, distinta, q: pax ? r3(1 / pax) : r3(q), um, ...(pax ? { pax } : {}), ...(tipo ? { tipo } : {}) });
       }
     }
     if (anag.acconto != null && prezzo != null && anag.acconto > r2(prezzo * Math.max(ospC, ospiti))) return e("acconto: non puo' superare il totale della festa (" + r2(prezzo * Math.max(ospC, ospiti)) + " €)");
@@ -297,7 +304,7 @@
     if (!l.length) return "(menu vuoto)";
     return l.length + (l.length === 1 ? " piatto: " : " piatti: ") + l.map(r => {
       const et = [TIPI_MENU.find(([k]) => k === r.tipo)?.[1], r.sez].filter(Boolean).join(" / ");
-      return (et ? et + ": " : "") + r.nome + (r.q !== 1 ? " (" + String(r.q).replace(".", ",") + " a testa)" : "");
+      return (et ? et + ": " : "") + r.nome + (r.pax > 1 ? " (PAX " + r.pax + ")" : r.q !== 1 ? " (" + String(r.q).replace(".", ",") + " a testa)" : "");
     }).join(" · ");
   }
 

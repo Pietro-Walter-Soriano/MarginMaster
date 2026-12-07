@@ -877,10 +877,12 @@ function preparazioneHtml(d) {
   const ap = ordiniDaInviare(d);
   const nProd = daFare.reduce((t, x) => t + RC.sommaPerProdotto(x.righe).length, 0) + ap.reduce((t, o) => t + riepilogoOrdine(o).prodotti.length, 0);
   const tutti = daFare.length + ap.length;
+  /* un solo fornitore su un solo centro: il riepilogo aggregato in testata ripeterebbe quello che c'e' gia' nel centro e nella scheda sotto (Walter, 07/12) */
+  const unico = daFare.length === 1 && !ap.length && new Set(daFare[0].righe.map(l => l.reparto)).size === 1;
   const valoreTot = daFare.reduce((t, x) => { const an = anteprimaDi(d, x.righe); return t + (an && an.valore > 0 ? an.valore : 0); }, 0);
   let h = "<details class='or-prep' data-or-k='prep'" + (S.ui.aperti.has("prep") ? " open" : "") + "><summary class='or-prepH'><span class='or-prepT'><span class='or-prepC' aria-hidden='true'></span><h3>Preparazione ordini</h3>"
-    + (tutti ? "<span class='or-vn b'>" + tutti + (tutti === 1 ? " fornitore" : " fornitori") + " · " + nProd + (nProd === 1 ? " prodotto" : " prodotti") + "</span>" : "") + "</span>"
-    + (valoreTot > 0 ? "<span class='or-prepV'>circa <b>" + M.eur(valoreTot, 2) + "</b></span>" : "") + "</summary>"
+    + (tutti && !unico ? "<span class='or-vn b'>" + tutti + (tutti === 1 ? " fornitore" : " fornitori") + " · " + nProd + (nProd === 1 ? " prodotto" : " prodotti") + "</span>" : "") + "</span>"
+    + (valoreTot > 0 && !unico ? "<span class='or-prepV'>circa <b>" + M.eur(valoreTot, 2) + "</b></span>" : "") + "</summary>"
     + (tutti > 1 ? "<div class='or-prepB'><span class='fl'>Hai " + tutti + " ordini pronti: mandali uno per uno, o tutti insieme.</span><button type='button' class='btn ok' data-or-a='invia-tutti-ordini'" + (S.ui.occupato ? " disabled" : "") + ">Invia tutti gli ordini (" + tutti + ") →</button></div>" : "");
   if (!tutti) return h + "<div class='or-vuoto'><b>Niente in preparazione.</b><div class='fl'>Premi «Invia →» su un prodotto, o «Invia tutto» su un centro: qui compare l’ordine per ogni fornitore.</div></div></details>";
   h += daFare.map(x => {

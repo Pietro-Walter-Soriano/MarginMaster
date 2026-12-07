@@ -555,6 +555,31 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await attendi(() => generata !== calcoloPzPrima, "generazione menù in pezzi");
   assert.equal(generata.righe[0].quantita, 3, "12 coperti × 2 pezzi × 0,125 kg: il lotto di prezzo non moltiplica nuovamente gli acquisti");
 
+  /* D-311: PAX per piatto e ingredienti visibili. 12 coperti Mare, pasta (id 9: sugo 1 porzione) con PAX 3 → 4 porzioni; 1 porzione di pasta = 1/10 di sugo da 0,11 kg */
+  const conPax = await passaAgliOrdini({ ...festa, azione: "ordine", menu: [{ ...festa.menu[0], distinta: pasta.id, nome: pasta.nome, um: "PORZ", q: 1, pax: 3 }] }, null);
+  assert.equal(conPax.status, 200, JSON.stringify(conPax.j));
+  assert.equal(conPax.j.ordini[0].menu[0].pax, 3);
+  assert.ok(Math.abs(conPax.j.ordini[0].menu[0].q - 1 / 3) < 0.001, "q segue il PAX");
+  const senzaPax = SV.valida({ ...festa, menu: [{ ...festa.menu[0], distinta: 10, um: "PZ", pax: 2 }] }, { prezzo: true });
+  assert.match(senzaPax.errore, /PAX: solo per i piatti a porzioni/);
+  assert.match(SV.valida({ ...festa, menu: [{ ...festa.menu[0], um: "PORZ", distinta: 7, pax: 0 }] }, { prezzo: true }).errore, /PAX: un numero intero/);
+  const prePax = generata;
+  w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
+  await attendi(() => d.querySelector("#sv-root details.sv-ing"), "ingredienti del piatto nella scheda festa");
+  const ing = d.querySelector("#sv-root details.sv-ing");
+  assert.match(ing.textContent, /Ingredienti · \d+ prodott. per 12 persone · PAX 3/);
+  assert.match(ing.textContent, /preparato/, "il preparato (Sugo) si vede come tale");
+  assert.match(ing.textContent, /Ingrediente prova/, "e scende fino all'ingrediente");
+  assert.ok(ing.querySelector("ul ul"), "livello annidato");
+  await clic("#sv-root [data-sv='genera']");
+  await attendi(() => generata !== prePax, "generazione con PAX");
+  assert.ok(Math.abs(qtaSugo(generata.righe) - 0.44) < 1e-9, "PAX 3 su 12 coperti = 4 porzioni, come prima");
+  await clic("#sv-root [data-sv='modifica']");
+  assert.ok(el("sv-m-0-pax"), "il campo PAX sta nella riga del piatto");
+  assert.equal(el("sv-m-0-pax").value, "3");
+  assert.equal(d.querySelector("#sv-root .sv-q span").textContent, "PAX");
+  await clic("[data-sv='annulla']");
+
   w.MEDUZA_NAV("foodcost");
   await clic("[data-fc='indietro']");
   await clic("#fc-crea summary"); await clic("#fc-crea [data-fc='nuova']");

@@ -2,6 +2,8 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07)
+- **D-311 (07/12, fix PAX/ingredienti/Ordini):** PAX per piatto al posto di «quota per persona», tendina Ingredienti (fino all'ingrediente) nella scheda festa, spesa per persone di ogni menù, testata Ordini senza riepilogo se un solo fornitore su un solo centro. Non provata con dati reali; la testata Ordini non ha test.
+
 - **D-308/D-309/D-310 (07/12, commit `848158c`, VPS verificato `/readyz` ok, NON pushato su GitHub/Vercel):** **Food cost senza «Dati contabili»** (`/api/dati_foodcost`: solo righe di cibo e bevande, nessun fatturato né P.IVA); **Ordini di servizio**: permesso `servizio_cliente` (telefono/e-mail/indirizzo cliente, festeggiato, referenti) acceso di default al livello 2, tendina «Persone per menù» (adulti Terra/Mare + baby, con costo a persona al livello 1), lista della spesa senza quantità a zero. Nessuna migrazione. Test: `scripts/check_foodcost_senza_contabili.js`. 🔴 `check_accessi.js` ha 1 FAIL già presente prima («nome ostile escapato nel pannello»). 🔴 Il `main` locale ha 10 commit divergenti da `origin/main` (storia riscritta): lavoro fatto in worktree `.claude/worktrees/fix-accessi-ordini` su `origin/main`.
 
 ## Stato (2026-11-23, precedente)
