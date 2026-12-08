@@ -71,6 +71,7 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
     const o = { id: Number(x.id), data: x.data, titolo: x.titolo, cliente: x.cliente, stato: x.stato, ospiti_contratto: Number(x.ospiti_contratto), ospiti: Number(x.ospiti),
       menu: Array.isArray(x.menu) ? x.menu : [], nota: x.nota, modificato: x.modificato, modificato_da: x.modificato_da,
       sala: SV.datiSala(x.sala, w.economia, w.cliente) };
+    if (SV.alphaInUso(x.sala, o.menu)) o.alpha_storico = true;
     if (w.economia) {
       o.prezzo_persona = x.prezzo_persona == null ? null : Number(x.prezzo_persona);
       /* l'acconto e' del solo livello 1, come il prezzo */
@@ -126,7 +127,7 @@ const comeScritto = (o, economia, cliente = economia) => {
   if (economia) {
     x.prezzo = o.prezzo_persona == null ? null : eur(o.prezzo_persona);
     x.acconto = o.acconto == null ? null : eur(o.acconto);
-    if (o.sala && o.sala.prezzi) x.prezzi_menu = SV.tipiMenu(o.sala).filter(([k]) => o.sala.prezzi[k] != null).map(([k, l]) => (SV.nomeSceltoMenu(o, k) || l) + " " + eur(o.sala.prezzi[k])).join(" · ") || null;
+    if (o.sala && o.sala.prezzi) x.prezzi_menu = SV.tipiMenu(o.sala, o.menu).filter(([k]) => o.sala.prezzi[k] != null).map(([k, l]) => (SV.nomeSceltoMenu(o, k) || l) + " " + eur(o.sala.prezzi[k])).join(" · ") || null;
     // Non duplicare contatti, importi o metodi nella cronologia descrittiva.
     x.sala_riservata = o.sala_riservata_modificata ? "Dati riservati aggiornati" : null;
   }
@@ -155,7 +156,8 @@ async function ordine(cli, tenant, sess, c, w) {
   const salaDaValidare = c.sala === undefined ? SV.datiSala(prima?.sala, w.economia, w.cliente) : c.sala;
   if (prima?.sala?.coperti?.alpha > 0 && !Object.hasOwn(salaDaValidare?.coperti || {}, "alpha") && !Object.hasOwn(salaDaValidare || {}, "nomi_menu"))
     throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con il menù Alpha.");
-  const v = SV.valida({ ...c, sala: salaDaValidare }, { prezzo: w.economia, cliente: w.cliente });
+  const alphaConPrezzo = !w.economia && prima?.sala?.prezzi?.alpha > 0;
+  const v = SV.valida({ ...c, sala: salaDaValidare }, { prezzo: w.economia, cliente: w.cliente, alphaConPrezzo });
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const x = v.ordine;
   if (c.id == null) {
@@ -182,7 +184,7 @@ async function ordine(cli, tenant, sess, c, w) {
   const sala = { ...x.sala, riservati: { ...prec.riservati, ...x.sala.riservati } };
   if (!Object.hasOwn(sala, "nomi_menu") && prec.nomi_menu) sala.nomi_menu = prec.nomi_menu;
   if (w.economia) sala.prezzi = x.sala.prezzi ?? null;
-  else if (prec.prezzi) sala.prezzi = Object.fromEntries(SV.tipiMenu(sala).filter(([k]) => Object.hasOwn(prec.prezzi, k)).map(([k]) => [k, prec.prezzi[k]]));
+  else if (prec.prezzi) sala.prezzi = Object.fromEntries(SV.tipiMenu(sala, x.menu, alphaConPrezzo).filter(([k]) => Object.hasOwn(prec.prezzi, k)).map(([k]) => [k, prec.prezzi[k]]));
   const cambiaSpesa = prima.ospiti !== x.ospiti || SV.firmaMenu(prima) !== SV.firmaMenu({ ...x, sala });
   await cli.query(
     `UPDATE ordine_servizio SET data=$3, titolo=$4, cliente=$5, stato=$6, ospiti_contratto=$7, ospiti=$8, prezzo_persona=$9, menu=$10::jsonb, nota=$11,

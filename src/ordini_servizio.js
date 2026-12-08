@@ -42,24 +42,29 @@
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const TELEFONO = /^[0-9+()\-./ ]{5,40}$/;
 
-  const TIPI_MENU = [["terra", "Terra"], ["mare", "Mare"], ["baby", "Baby"], ["alpha", "Alpha"]];
+  const TIPI_MENU = [["terra", "Terra"], ["mare", "Mare"], ["baby", "Baby"]];
+  // Alpha non è un modello: questa chiave serve soltanto per le feste già compilate.
+  const ALPHA_STORICO = ["alpha", "Alpha"], TIPI_MENU_NOTI = [...TIPI_MENU, ALPHA_STORICO];
   const ALLESTIMENTO = [["fiori", "Fiori"], ["runner", "Runner"], ["runner_rete", "Runner di rete"]];
   const SERVIZI = [["siae", "Permesso SIAE"], ["dj", "Prestazione musicale DJ"], ["video", "Videoproiezione"], ["torta", "Torta scenica"], ["cocktail", "Cocktail"], ["open_bar", "Open bar"]];
   const RISERVATI = [["dj", "DJ"], ["cocktail", "Cocktail"]];
   const doc = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
   const MAX_MENU_PERSONALIZZATI = 12;
   const menuPersonalizzato = k => typeof k === "string" && /^extra-[a-f0-9]{12}$/.test(k);
-  const TIPI_MENU_RIMOVIBILI = [...TIPI_MENU.map(([k]) => k), "comune"];
+  const TIPI_MENU_RIMOVIBILI = [...TIPI_MENU_NOTI.map(([k]) => k), "comune"];
   const menuRimosso = (sala, k) => Array.isArray(sala?.menu_rimossi) && sala.menu_rimossi.includes(k);
   const normalizzaNomeMenu = v => typeof v === "string" && !CTRL.test(v) && v.length <= 80 ? pulito(v) : "";
   const chiaveNomeMenu = v => v.toLocaleLowerCase("it");
-  function tipiMenu(sala) {
-    return TIPI_MENU.filter(([k]) => !menuRimosso(sala, k)).concat(Object.entries(doc(sala?.nomi_menu))
+  const alphaInUso = (sala, menu = []) => !menuRimosso(sala, "alpha") && !!(normalizzaNomeMenu(sala?.nomi_menu?.alpha)
+    || sala?.coperti?.alpha > 0 || sala?.prezzi?.alpha > 0 || menu?.some(r => r.tipo === "alpha"));
+  function tipiMenu(sala, menu, mantieniAlpha = false) {
+    return (alphaInUso(sala, menu) || (mantieniAlpha && !menuRimosso(sala, "alpha")) ? TIPI_MENU_NOTI : TIPI_MENU)
+      .filter(([k]) => !menuRimosso(sala, k)).concat(Object.entries(doc(sala?.nomi_menu))
       .filter(([k]) => menuPersonalizzato(k))
       .map(([k, v]) => [k, normalizzaNomeMenu(v) || "Menù personalizzato"])
       .sort((a, b) => a[1].localeCompare(b[1], "it")));
   }
-  const nomiMenuRiservati = () => [...TIPI_MENU.map(([, l]) => l), "Portate per tutti", "Tutti i coperti"];
+  const nomiMenuRiservati = (alpha = false) => [...(alpha ? TIPI_MENU_NOTI : TIPI_MENU).map(([, l]) => l), "Portate per tutti", "Tutti i coperti"];
   /* I dati riservati di una festa sono di DUE tipi (D-309). I CONTATTI (festeggiato, referenti) li vede e li scrive chi ha «Ordini di servizio — contatti del cliente»,
      di partenza anche il livello 2; i SOLDI (acconto, costi DJ e cocktail, costo a persona dei menù) restano del solo livello 1. */
   const RISERVATI_CONTATTI = ["festeggiato", "festeggiato_telefono", "festeggiato_email", "referenti"];
@@ -80,7 +85,7 @@
     return [r.distinta, r.q, r.um, r.tipo || "", copertiPer(o, r.tipo), r.pax || null, ...(nome ? [nome] : [])];
   }));
 
-  function validaSala(raw, ospiti, acconto, economia, contatti) {
+  function validaSala(raw, ospiti, acconto, economia, contatti, menu, alphaConPrezzo) {
     const s = doc(raw), out = datiSala(null, economia, contatti);
     const testo = (v, max, nome, multilinea = false) => {
       if (v == null || v === "") return "";
@@ -99,10 +104,12 @@
         out.menu_rimossi = TIPI_MENU_RIMOVIBILI.filter(k => s.menu_rimossi.includes(k));
       }
       if (Object.hasOwn(s, "nomi_menu")) {
-        const nomi = doc(s.nomi_menu), altri = Object.entries(nomi).filter(([k]) => !TIPI_MENU.some(([id]) => id === k));
+        const nomi = doc(s.nomi_menu), altri = Object.entries(nomi).filter(([k]) => !TIPI_MENU_NOTI.some(([id]) => id === k));
         if (altri.length > MAX_MENU_PERSONALIZZATI) throw new Error("Al massimo " + MAX_MENU_PERSONALIZZATI + " menù personalizzati per festa.");
-        out.nomi_menu = Object.fromEntries(TIPI_MENU.filter(([k]) => !menuRimosso(out, k)).map(([k, l]) => [k, testo(nomi[k], 80, "Nome menù " + l)]).filter(([, v]) => v));
-        const usati = new Set([...nomiMenuRiservati(), ...Object.values(out.nomi_menu)].map(chiaveNomeMenu));
+        out.nomi_menu = Object.fromEntries(TIPI_MENU_NOTI.filter(([k]) => !menuRimosso(out, k)).map(([k, l]) => [k, testo(nomi[k], 80, "Nome menù " + l)]).filter(([, v]) => v));
+        const alpha = alphaInUso({ ...out, coperti: s.coperti, prezzi: economia ? s.prezzi : null }, menu)
+          || (alphaConPrezzo && !menuRimosso(out, "alpha"));
+        const usati = new Set([...nomiMenuRiservati(alpha), ...Object.values(out.nomi_menu)].map(chiaveNomeMenu));
         for (const [k, v] of altri) {
           const nome = normalizzaNomeMenu(v), chiave = chiaveNomeMenu(nome);
           if (!menuPersonalizzato(k) || !nome) throw new Error("Ogni menù personalizzato richiede un nome valido (max 80 caratteri).");
@@ -110,10 +117,12 @@
           usati.add(chiave); out.nomi_menu[k] = nome;
         }
       }
-      const tipi = tipiMenu(out);
+      const tipi = tipiMenu({ ...out, coperti: s.coperti, prezzi: economia ? s.prezzi : null }, menu, alphaConPrezzo);
       if (s.coperti != null) {
         const cp = doc(s.coperti);
-        if (Object.keys(cp).some(k => !tipi.some(([id]) => id === k))) throw new Error("I coperti fanno riferimento a un menù non presente.");
+        // Gli editor precedenti potevano salvare Alpha a zero anche quando non era usato.
+        if (Object.keys(cp).some(k => !tipi.some(([id]) => id === k) && !(k === "alpha" && cp[k] === 0 && !menuRimosso(out, k))))
+          throw new Error("I coperti fanno riferimento a un menù non presente.");
         out.coperti = Object.fromEntries(tipi.filter(([k]) => (k !== "alpha" && !menuPersonalizzato(k)) || Object.hasOwn(cp, k)).map(([k, lab]) => [k, intero(cp[k] ?? 0, "Coperti " + lab)]));
         if (Object.values(out.coperti).reduce((a, b) => a + b, 0) !== ospiti) throw new Error("I coperti dei menù devono essere " + ospiti + " in tutto.");
       }
@@ -253,7 +262,7 @@
         const um = r.um == null || r.um === "" ? "PORZ" : r.um;
         if (UM_MENU.indexOf(um) < 0) return e(n + "unità: " + UM_MENU.join(", "));
         const tipo = r.tipo ?? "";
-        if (tipo !== "" && !TIPI_MENU.some(([k]) => k === tipo) && !menuPersonalizzato(tipo)) return e(n + "tipo di menù non valido");
+        if (tipo !== "" && !TIPI_MENU_NOTI.some(([k]) => k === tipo) && !menuPersonalizzato(tipo)) return e(n + "tipo di menù non valido");
         /* D-311: PAX come nel Food cost: quante persone condividono UNA porzione (1 = una a testa, 4 = una ogni quattro). Solo per i piatti a porzioni. */
         let pax = null;
         if (r.pax != null && r.pax !== "") {
@@ -266,9 +275,9 @@
       }
     }
     if (anag.acconto != null && prezzo != null && anag.acconto > r2(prezzo * Math.max(ospC, ospiti))) return e("acconto: non puo' superare il totale della festa (" + r2(prezzo * Math.max(ospC, ospiti)) + " €)");
-    const sale = x.sala === undefined ? {} : validaSala(x.sala, ospiti, anag.acconto, !!opz?.prezzo, !!(opz?.prezzo || opz?.cliente));
+    const sale = x.sala === undefined ? {} : validaSala(x.sala, ospiti, anag.acconto, !!opz?.prezzo, !!(opz?.prezzo || opz?.cliente), menu, opz?.alphaConPrezzo);
     if (sale.errore) return sale;
-    const tipiValidi = new Set(tipiMenu(sale.sala).map(([k]) => k));
+    const tipiValidi = new Set(tipiMenu(sale.sala, menu).map(([k]) => k));
     if (menu.some(r => r.tipo ? !tipiValidi.has(r.tipo) : menuRimosso(sale.sala, "comune"))) return e("Una portata è assegnata a un menù non presente.");
     if (sale.sala && !sale.sala.coperti && menu.some(r => r.tipo)) return e("Imposta i coperti nei pannelli dei menù per usare portate dedicate.");
     return { ordine: Object.assign({ data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota }, anag, sale) };
@@ -279,7 +288,7 @@
     const c = Number(o.ospiti_contratto) || 0, p = Number(o.ospiti) || 0;
     /* D-309: se la festa ha piu' menu con un costo a persona ciascuno (adulti 1, adulti 2, baby), il totale e' la somma persone × costo di ogni menu */
     const pm = o.sala && o.sala.prezzi, cp = o.sala && o.sala.coperti;
-    const tipi = tipiMenu(o.sala);
+    const tipi = tipiMenu(o.sala, o.menu);
     if (pm && cp && tipi.some(([k]) => pm[k] > 0)) {
       const base = r2(tipi.reduce((t, [k]) => t + (Number(cp[k]) || 0) * (Number(pm[k]) || 0), 0)), n = tipi.reduce((t, [k]) => t + (Number(cp[k]) || 0), 0);
       const extra = Math.max(0, p - c), pagati = Math.max(c, p), medio = n > 0 ? r2(base / n) : null;
@@ -346,7 +355,7 @@
   function menuTesto(menu, sala) {
     const l = Array.isArray(menu) ? menu : [];
     if (!l.length) return "(menu vuoto)";
-    const tipi = new Map(tipiMenu(sala));
+    const tipi = new Map(tipiMenu(sala, l));
     return l.length + (l.length === 1 ? " piatto: " : " piatti: ") + l.map(r => {
       const et = [nomeSceltoMenu({ sala }, r.tipo) || tipi.get(r.tipo), r.sez].filter(Boolean).join(" / ");
       return (et ? et + ": " : "") + r.nome + (r.pax > 1 ? " (PAX " + r.pax + ")" : r.q !== 1 ? " (" + String(r.q).replace(".", ",") + " a testa)" : "");
@@ -455,5 +464,5 @@
     };
   }
 
-  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, tipiMenu, menuRimosso, menuPersonalizzato, normalizzaNomeMenu, chiaveNomeMenu, nomiMenuRiservati, MAX_MENU_PERSONALIZZATI, datiSala, copertiPer, nomeSceltoMenu, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, quantitaMancante, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
+  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, tipiMenu, alphaInUso, menuRimosso, menuPersonalizzato, normalizzaNomeMenu, chiaveNomeMenu, nomiMenuRiservati, MAX_MENU_PERSONALIZZATI, datiSala, copertiPer, nomeSceltoMenu, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, quantitaMancante, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
 });

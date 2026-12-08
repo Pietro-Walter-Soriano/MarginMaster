@@ -89,12 +89,30 @@ const ridotta = SV.valida({ ...base, sala: salaRidotta });
 assert.ok(!ridotta.errore, ridotta.errore);
 assert.deepEqual(ridotta.ordine.sala.menu_rimossi, ["mare", "comune"]);
 assert.deepEqual(SV.datiSala(ridotta.ordine.sala, false).menu_rimossi, ["mare", "comune"]);
-assert.deepEqual(SV.tipiMenu(ridotta.ordine.sala).map(([k]) => k), ["terra", "baby", "alpha"]);
-assert.equal(SV.tipiMenu({}).length, 4, "i pannelli preimpostati restano per le altre feste");
+assert.deepEqual(SV.tipiMenu(ridotta.ordine.sala).map(([k]) => k), ["terra", "baby"]);
+assert.deepEqual(SV.tipiMenu({}).map(([k]) => k), ["terra", "mare", "baby"]);
 assert.match(SV.valida({ ...base, sala: { ...salaRidotta, coperti: { mare: 17 } } }).errore, /menù non presente/);
 for (const tipo of ["mare", ""]) assert.match(SV.valida({ ...base, sala: salaRidotta, menu: [{ nome: "Piatto orfano", tipo }] }).errore, /menù non presente/);
 assert.match(SV.valida({ ...base, sala: { menu_rimossi: [custom] } }).errore, /Elenco dei menù rimossi non valido/);
 assert.ok(!SV.valida({ ...base, sala: { menu_rimossi: ["terra", "mare", "baby", "alpha", "comune"], coperti: null } }).errore, "si può salvare la festa senza alcun menù");
+
+/* D-332: Alpha è un nome libero. La chiave storica resta solo se il menù era compilato. */
+const alphaVuoto = { coperti: { terra: 17, alpha: 0 }, prezzi: { terra: 40, alpha: null } };
+const salvaVuoto = SV.valida({ ...base, sala: alphaVuoto }, { prezzo: true });
+assert.ok(!salvaVuoto.errore, salvaVuoto.errore);
+assert.ok(!Object.hasOwn(salvaVuoto.ordine.sala.coperti, "alpha"));
+assert.ok(!SV.tipiMenu(alphaVuoto).some(([k]) => k === "alpha"));
+assert.ok(!SV.valida({ ...base, sala: { ...salaExtra, nomi_menu: { [custom]: "Alpha" } }, menu: menuExtra }).errore);
+const alphaStorico = { coperti: { terra: 17, alpha: 0 }, prezzi: { alpha: 30 } };
+assert.ok(SV.tipiMenu(alphaStorico).some(([k]) => k === "alpha"));
+assert.ok(SV.tipiMenu({ nomi_menu: { alpha: "Su misura" } }).some(([k]) => k === "alpha"));
+const legatoAlpha = [{ nome: "Portata storica", distinta: 7, tipo: "alpha" }];
+assert.ok(!SV.valida({ ...base, sala: { coperti: { terra: 17 } }, menu: legatoAlpha }).errore);
+assert.match(SV.valida({ ...base, sala: { menu_rimossi: ["alpha"], coperti: { terra: 17 } }, menu: legatoAlpha }).errore, /menù non presente/);
+const alphaRiservato = SV.valida({ ...base, sala: { coperti: alphaStorico.coperti } }, { alphaConPrezzo: true });
+assert.ok(!alphaRiservato.errore, alphaRiservato.errore);
+assert.equal(alphaRiservato.ordine.sala.coperti.alpha, 0);
+assert.equal(alphaRiservato.ordine.sala.prezzi, undefined);
 
 /* ---- lista della spesa: una spezia da 0,4 g non fa saltare tutta la lista (D-310) */
 const ls = SV.validaSpesa([{ descrizione: "Pepe", fornitore: "X", unita: "kg", quantita: 0.0004, costo: 0.01 }, { descrizione: "Sale", fornitore: "X", unita: "kg", quantita: 2, costo: 1 }]);

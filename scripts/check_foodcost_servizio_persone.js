@@ -750,11 +750,12 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(FC.misuraServizio(distinta.id, 10, { q: 1 }).fattore, 1, "non si perde la resa tecnica delle ricette esistenti");
   w.MEDUZA_NAV("servizio"); await clic("#sv-root [data-sv='nuovo']");
   const pannello = k => d.querySelector("[data-sv-menu-form='" + k + "']");
-  for (const k of ["terra", "mare", "baby", "alpha"]) {
+  assert.equal(pannello("alpha"), null, "Alpha non è un pannello preimpostato");
+  for (const k of ["terra", "mare", "baby"]) {
     assert.equal(pannello(k).open, false);
     assert.match(pannello(k).querySelector("summary").textContent, /Vuoto/);
   }
-  for (const k of ["terra", "mare", "baby", "alpha", "comune"]) {
+  for (const k of ["terra", "mare", "baby", "comune"]) {
     const croce = el("sv-rimuovi-menu-" + k);
     assert.equal(croce.textContent, "×");
     assert.equal(croce.parentElement, pannello(k).parentElement, "la × resta accessibile a pannello chiuso");
@@ -773,32 +774,35 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   scriviFc("sv-cop-terra", "40");
   assert.match(pannello("terra").querySelector(".sv-misura").textContent, /2× ricetta per 40 PAX/);
   scriviFc("sv-cop-terra", "20");
-  pannello("alpha").open = true;
-  scriviFc("sv-cop-alpha", "1"); scriviFc("sv-nome-menu-alpha", "Menù speciale");
+  await clic("#sv-aggiungi-menu"); scriviFc("sv-nuovo-menu-nome", "Alpha");
+  await clic("[data-sv='conferma-nuovo-menu']");
+  const alpha = d.querySelector("[data-sv-menu-form^='extra-']").dataset.svMenuForm;
+  assert.ok(pannello(alpha).open);
+  scriviFc("sv-cop-" + alpha, "1");
   const gruppo = [...el("sv-pick-l").options].find(x => x.value.includes("MENÙ · Festa 14/12"));
   assert.ok(gruppo);
-  imposta("pick-alpha", gruppo.value);
-  el("sv-pick-alpha").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  assert.match(pannello("alpha").querySelector(".sv-misura").textContent, /0,05× ricetta per 1 PAX/);
+  imposta("pick-" + alpha, gruppo.value);
+  el("sv-pick-" + alpha).dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  assert.match(pannello(alpha).querySelector(".sv-misura").textContent, /0,05× ricetta per 1 PAX/);
   assert.equal(pannello("terra").querySelectorAll(".sv-riga").length, 1);
   assert.match(el("sv-mp-stato").textContent, /mancano 1/);
   scriviFc("sv-cop-baby", "1");
   assert.match(el("sv-mp-stato").textContent, /22 di 22/);
   await clic("#sv-form [data-sv='salva']");
   await attendi(() => festa.titolo === "Festa pannelli" && el("sv-msg")?.textContent.includes("Festa salvata"), "salvataggio menù con Alpha");
-  assert.deepEqual(festa.sala.coperti, { terra: 20, mare: 0, baby: 1, alpha: 1 });
-  assert.deepEqual(festa.menu.map(r => [r.tipo, r.distinta, r.pax]), [["terra", 20, undefined], ["alpha", 20, undefined]]);
+  assert.deepEqual(festa.sala.coperti, { terra: 20, mare: 0, baby: 1, [alpha]: 1 });
+  assert.deepEqual(festa.menu.map(r => [r.tipo, r.distinta, r.pax]), [["terra", 20, undefined], [alpha, 20, undefined]]);
   const vecchioClient = await passaAgliOrdini({ ...festa, azione: "ordine", sala: { coperti: { terra: 21, mare: 0, baby: 1 } } }, null);
   assert.equal(vecchioClient.status, 409, "un client vecchio non sovrascrive i coperti Alpha");
   await clic("[data-sv='apri-spesa']");
   await attendi(() => generata.id === festa.id && el("sv-seleziona-tutti"), "lista della nuova festa");
-  const sugoTerra = generata.righe.find(r => r.per.includes("Menu del 14 dicembre")), sugoAlpha = generata.righe.find(r => r.per.includes("Menù speciale"));
+  const sugoTerra = generata.righe.find(r => r.per.includes("Menu del 14 dicembre")), sugoAlpha = generata.righe.find(r => r.per.includes("Alpha"));
   assert.ok(Math.abs(sugoTerra.quantita - 1.1) < 1e-9, "20 coperti per 20 PAX: le quantità della distinta restano quelle del lotto");
   assert.ok(Math.abs(sugoAlpha.quantita - 0.055) < 1e-9, "Alpha a un coperto usa solo un ventesimo del lotto");
   await clic("#sv-stampa"); await clic("[data-sv='stampa-cucina']");
   const foglioPannelli = await attendi(() => el("sv-foglio-fr"));
   const tabellaPannelli = [...foglioPannelli.contentDocument.querySelectorAll(".fg-menu")];
-  assert.deepEqual(tabellaPannelli.map(g => g.querySelector("h2").textContent), ["Menù Terra · Menu del 14 dicembre 20 coperti", "Menù Alpha · Menù speciale 1 coperto"]);
+  assert.deepEqual(tabellaPannelli.map(g => g.querySelector("h2").textContent), ["Menù Terra · Menu del 14 dicembre 20 coperti", "Menù Alpha 1 coperto"]);
   assert.deepEqual(tabellaPannelli.map(g => g.querySelector(".fg-sotto tbody td:nth-child(2)").textContent), ["1000", "50"]);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioPannelli.contentWindow }));
 
@@ -812,12 +816,13 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.match(el("sv-nuovo-menu-errore").textContent, /già in uso/);
   scriviFc("sv-nuovo-menu-nome", " Vegetariano ");
   el("sv-nuovo-menu-nome").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  const personalizzato = d.querySelector("[data-sv-menu-form^='extra-']").dataset.svMenuForm;
+  const extraDiversiDaAlpha = () => [...d.querySelectorAll("[data-sv-menu-form^='extra-']")].map(p => p.dataset.svMenuForm).filter(k => k !== alpha);
+  const [personalizzato] = extraDiversiDaAlpha();
   assert.equal(pannello(personalizzato).open, true);
   assert.equal(d.activeElement, el("sv-cop-" + personalizzato));
   assert.equal(pannello(personalizzato).querySelector("summary b").textContent, "Vegetariano");
   scriviFc("sv-cop-baby", "0"); scriviFc("sv-cop-" + personalizzato, "1");
-  scriviFc("sv-mp-terra", "40"); scriviFc("sv-mp-alpha", "25"); scriviFc("sv-mp-" + personalizzato, "27");
+  scriviFc("sv-mp-terra", "40"); scriviFc("sv-mp-" + alpha, "25"); scriviFc("sv-mp-" + personalizzato, "27");
   imposta("pick-" + personalizzato, "Festa 14/12 · Preparato 20 PAX");
   await clic("[data-sv='aggiungi-menu'][data-k='" + personalizzato + "']");
   assert.match(pannello(personalizzato).querySelector(".sv-misura").textContent, /0,05× ricetta per 1 PAX/);
@@ -829,7 +834,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.ok(pannello(personalizzato), "annullare la conferma mantiene il menù");
   await clic("#sv-aggiungi-menu"); scriviFc("sv-nuovo-menu-nome", "Bozza da rimuovere");
   await clic("[data-sv='conferma-nuovo-menu']");
-  const bozzaMenu = [...d.querySelectorAll("[data-sv-menu-form^='extra-']")].find(p => p.dataset.svMenuForm !== personalizzato).dataset.svMenuForm;
+  const bozzaMenu = extraDiversiDaAlpha().find(k => k !== personalizzato);
   await clic("#sv-rimuovi-menu-" + bozzaMenu);
   assert.equal(pannello(bozzaMenu), null);
   scriviFc("sv-nome-menu-" + personalizzato, "Vegetariano speciale");
@@ -891,14 +896,14 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.ok(pannello("mare").open);
   assert.equal(el("sv-cop-mare").value, "");
   assert.match(pannello("mare").querySelector("summary").textContent, /Vuoto/);
-  await clic("#sv-rimuovi-menu-alpha");
+  await clic("#sv-rimuovi-menu-" + alpha);
   assert.match(confermaMenu, /Alpha[\s\S]*1 portata, 1 coperto assegnato/);
-  assert.equal(pannello("alpha"), null);
+  assert.equal(pannello(alpha), null);
   scriviFc("sv-cop-terra", "22");
   const primaRimozioneAlpha = generata;
   await clic("[data-sv='salva']");
   await attendi(() => el("sv-msg")?.textContent.includes("Festa salvata") && generata !== primaRimozioneAlpha, "rimozione del pannello con portate");
-  assert.deepEqual(festa.sala.menu_rimossi, ["alpha", "comune"]);
+  assert.deepEqual(festa.sala.menu_rimossi, ["comune"]);
   assert.deepEqual(festa.menu.map(r => r.tipo), ["terra"]);
   if (el("sv-scelta-stampa").hidden) await clic("#sv-stampa");
   await clic("[data-sv='stampa-cucina']");
@@ -945,6 +950,42 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(festa.sala.coperti.terra, 24);
   assert.ok(Math.abs(qtaSugo(generata.righe) - 1.32) < 1e-9);
   assert.equal(salvataggiFesta, primaScorciatoia + 2);
+
+  // Un Alpha compilato prima della correzione conserva tutte le informazioni e resta modificabile.
+  festa.sala.coperti = { ...festa.sala.coperti, terra: 23, alpha: 1 };
+  festa.sala.nomi_menu = { ...festa.sala.nomi_menu, alpha: "Storico" };
+  festa.sala.prezzi = { ...festa.sala.prezzi, alpha: 30 };
+  festa.menu.push({ nome: lotto.nome, distinta: lotto.id, tipo: "alpha", um: "PORZ", q: 1 });
+  await clic("[data-sv='modifica']");
+  assert.equal(el("sv-cop-alpha").value, "1");
+  assert.equal(el("sv-mp-alpha").value, "30");
+  assert.equal(el("sv-nome-menu-alpha").value, "Storico");
+  assert.match(pannello("alpha").querySelector(".sv-misura").textContent, /0,05× ricetta per 1 PAX/);
+  const leggibileDalloStaff = await passaAgliOrdini(null, festa.spesa_ospiti, false);
+  assert.equal(leggibileDalloStaff.j.ordini[0].alpha_storico, true);
+  assert.equal(leggibileDalloStaff.j.ordini[0].sala.prezzi, undefined);
+  const firmaStorica = SV.firmaMenu(festa), salvaStorico = salvataggiFesta;
+  await clic("[data-sv='salva']");
+  await attendi(() => salvataggiFesta > salvaStorico && el("sv-msg")?.textContent.includes("Festa salvata") && !w.MEDUZA_SERVIZIO_UI._stato.ui.generando, "salvataggio festa con Alpha storico");
+  assert.equal(SV.firmaMenu(festa), firmaStorica);
+  assert.equal(festa.sala.prezzi.alpha, 30);
+  assert.ok(Math.abs(generata.righe.find(r => r.per.includes("Alpha · Storico")).quantita - 0.055) < 1e-9);
+  await clic("[data-sv='modifica']");
+  await clic("#sv-rimuovi-menu-alpha");
+  assert.equal(pannello("alpha"), null);
+  assert.equal(el("sv-ripristina-menu-alpha"), null, "Alpha storico non torna tra i pannelli da ripristinare");
+
+  // Anche se resta solo il prezzo privato, una modifica dello staff non lo azzera.
+  festa.menu = festa.menu.filter(r => r.tipo !== "alpha");
+  delete festa.sala.nomi_menu.alpha;
+  festa.sala.coperti = { ...festa.sala.coperti, terra: 24, alpha: 0 };
+  const soloPrezzo = await passaAgliOrdini(null, festa.spesa_ospiti, false);
+  const salaStaff = soloPrezzo.j.ordini[0].sala;
+  assert.equal(soloPrezzo.j.ordini[0].alpha_storico, true);
+  assert.equal(salaStaff.prezzi, undefined);
+  const staffSalva = await passaAgliOrdini({ ...festa, azione: "ordine", sala: salaStaff, menu_personalizzati: true }, festa.spesa_ospiti, false);
+  assert.equal(staffSalva.status, 200);
+  assert.equal(festa.sala.prezzi.alpha, 30);
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });
