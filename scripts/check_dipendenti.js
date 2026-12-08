@@ -9,8 +9,8 @@ const persone = [], file = [], blocchi = [], turni = [], audit = [], query = [];
 const sequenza = xs => Math.max(0, ...xs.map(x => Number(x.id))) + 1;
 const personaBase = { nome: "Anna", cognome: "Prova", attivo: true, qualifica: "Cuoca", reparto: "Cucina", mansioni: "Preparare <impasti>", email: "anna@example.test" };
 const fd = (p, id, versione) => {
-  const [tenant_id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il,attivo] = p;
-  return { tenant_id,id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il,attivo,versione };
+  const [tenant_id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il,attivo,paga_centesimi] = p;
+  return { tenant_id,id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il,attivo,versione,paga_centesimi };
 };
 function cancellaFile(f) { if (!f) return; file.splice(file.indexOf(f), 1); for (let i = blocchi.length - 1; i >= 0; i--) if (blocchi[i].tenant_id === f.tenant_id && blocchi[i].file_id === f.id) blocchi.splice(i, 1); }
 const db = { async query(sql, p) {
@@ -24,10 +24,12 @@ const db = { async query(sql, p) {
   if (sql.startsWith("SELECT id,nome,cognome")) rows = tP().map(dp);
   else if (sql.startsWith("SELECT attivo,versione")) rows = tP().filter(o => o.id === v);
   else if (sql.startsWith("INSERT INTO dipendente (")) { const o = fd(p, sequenza(persone), 1); persone.push(o); rows = [dp(o)]; }
-  else if (sql.startsWith("UPDATE dipendente SET nome=")) { const o = tP().find(o => o.id === p[10] && o.versione === p[11]); if (o) { Object.assign(o, fd(p, o.id, o.versione + 1)); rows = [dp(o)]; } }
+  else if (sql.startsWith("UPDATE dipendente SET nome=")) { const o = tP().find(o => o.id === p[10] && o.versione === p[11]); if (o) { Object.assign(o, fd([...p.slice(0, 10), p[13] ? p[12] : o.paga_centesimi], o.id, o.versione + 1)); rows = [dp(o)]; } }
+  else if (sql.startsWith("SELECT EXISTS (SELECT 1 FROM dipendente_file")) rows = [{ ha_storico: [...tF(), ...tT()].some(o => o.dipendente_id === v) }];
+  else if (sql.startsWith("DELETE FROM dipendente WHERE")) { const i = persone.findIndex(o => o.tenant_id === tenant_id && o.id === v); assert.ok(i >= 0); persone.splice(i, 1); }
   else if (sql.startsWith("SELECT 1 FROM dipendente_turno")) rows = tT().filter(o => { const delta = date(o.giorno) - date(w); return o.dipendente_id === v && o.id !== z && Math.abs(delta) <= 1 && delta * 1440 + o.inizio < y && delta * 1440 + o.fine > x; });
-  else if (sql.startsWith("INSERT INTO dipendente_turno")) { const o = { tenant_id, id: sequenza(turni), dipendente_id: v, giorno: w, inizio: x, fine: y, reparto: z, versione: 1 }; turni.push(o); rows = [{ id: o.id }]; }
-  else if (sql.startsWith("UPDATE dipendente_turno")) { const o = tT().find(o => o.dipendente_id === v && o.giorno === w && o.id === p[6] && o.versione === p[7]); if (o) { Object.assign(o, { inizio: x, fine: y, reparto: z, versione: o.versione + 1 }); rows = [{ id: o.id }]; } }
+  else if (sql.startsWith("INSERT INTO dipendente_turno")) { const o = { tenant_id, id: sequenza(turni), dipendente_id: v, giorno: w, inizio: x, fine: y, reparto: z, versione: 1, lavorati_min: p[6], paga_centesimi: p[7] }; turni.push(o); rows = [{ id: o.id }]; }
+  else if (sql.startsWith("UPDATE dipendente_turno")) { const o = tT().find(o => o.dipendente_id === v && o.giorno === w && o.id === p[6] && o.versione === p[7]); if (o) { Object.assign(o, { inizio: x, fine: y, reparto: z, versione: o.versione + 1 }); if (p[10]) { o.lavorati_min = p[8]; if (p[8] > 0) o.paga_centesimi ??= p[9]; } rows = [{ id: o.id }]; } }
   else if (sql.startsWith("DELETE FROM dipendente_turno")) { const o = tT().find(o => o.dipendente_id === v && o.giorno === w && o.id === x && o.versione === y); if (o) { turni.splice(turni.indexOf(o), 1); rows = [{ id: o.id }]; } }
   else if (sql.startsWith("SELECT id,dipendente_id,giorno")) rows = tT().filter(o => date(o.giorno) >= date(v) && date(o.giorno) < date(v) + 7).map(dp);
   else if (sql.startsWith("SELECT count(*)::int AS n,coalesce(sum(dimensione)")) { const fs = tF().filter(o => o.dipendente_id === v); rows = [{ n: fs.length, byte: fs.reduce((a,o) => a + o.dimensione, 0) }]; }
@@ -62,13 +64,16 @@ async function attendi(fn) { for (let i = 0; i < 100; i++) { const ok = fn(); if
     const status = h["x-test-ruolo"] === "" ? 401 : 403;
     for (const q of ["", "?file=1", "?scarica=1", "?settimana=2026-12-07"]) assert.equal((await chiama(q, null, h)).status, status);
     assert.equal((await chiama("", { azione: "persona", ...personaBase }, h)).status, status);
+    assert.equal((await chiama("", { azione: "persona-elimina", id: 1, versione: 1 }, h)).status, status);
     assert.equal((await chiama("?scarica=1", null, h, "HEAD")).status, status);
   }
   assert.equal(query.length, 0, "i non amministratori non interrogano il DB del modulo");
-  const aggiungi = { azione: "persona", ...personaBase };
+  const aggiungi = { azione: "persona", ...personaBase, paga_oraria: "12,50" };
   assert.equal((await chiama("", { ...aggiungi, assunto_il: "2026-02-30" })).status, 400);
+  for (const paga_oraria of ["0", "-12", "12,555", "1e3", "10000,01"]) assert.equal((await chiama("", { ...aggiungi, paga_oraria })).status, 400);
   const { persona: anna } = await (await chiama("", aggiungi)).json();
   assert.equal(anna.qualifica, "Cuoca");
+  assert.equal(anna.paga_centesimi, 1250);
   assert.deepEqual(await (await chiama("", null, { "x-test-locale": "beta" })).json(), { persone: [] });
   const contesto = { azione: "turno", dipendente: anna.id, reparto: "Cucina", giorno: "2026-12-07", inizio: "21:30", fine: "01:15" };
   const { id: turno } = await (await chiama("", contesto)).json();
@@ -78,7 +83,12 @@ async function attendi(fn) { for (let i = 0; i < 100; i++) { const ok = fn(); if
   assert.equal((await chiama("?settimana=2026-12-08")).status, 400);
   const { turni: ts } = await (await chiama("?settimana=2026-12-07")).json();
   assert.equal(ts[0].fine - ts[0].inizio, 225);
-  assert.equal((await chiama("", { ...contesto, id: turno, versione: 1, fine: "00:30" })).status, 200);
+  assert.equal(ts[0].lavorati_min, null, "i turni previsti non contano come ore lavorate");
+  assert.equal((await chiama("", { ...contesto, id: turno, versione: 1, ore_lavorate: "3:60" })).status, 400);
+  assert.equal((await chiama("", { ...contesto, id: turno, versione: 1, fine: "00:30", ore_lavorate: "2:45" })).status, 200);
+  assert.equal(turni[0].lavorati_min, 165);
+  assert.equal(turni[0].paga_centesimi, 1250);
+  assert.equal((await chiama("", { azione: "persona-elimina", id: anna.id, versione: 1 })).status, 409, "preserva il conteggio ore e lo storico dei turni");
   assert.equal((await chiama("", { ...contesto, azione: "turno-elimina", id: turno, versione: 1 })).status, 409);
   assert.equal((await chiama("", { ...contesto, azione: "turno-elimina", id: turno, versione: 2 })).status, 200);
   assert.equal((await chiama("", { ...contesto, azione: "turno-elimina", giorno: ts[1].giorno, id: ts[1].id, versione: 1 })).status, 200);
@@ -115,6 +125,10 @@ async function attendi(fn) { for (let i = 0; i < 100; i++) { const ok = fn(); if
   const errRange = await chiama("?scarica=" + vid, null, { Range: "bytes=98765432-" });
   assert.equal(errRange.status, 416); assert.equal(errRange.headers.get("content-range"), "bytes */" + video.length);
   assert.doesNotMatch(JSON.stringify(audit), /Cedolino|Video\.mp4|anna@|impasti/i);
+  assert.equal((await chiama("", { azione: "persona-elimina", id: anna.id, versione: 3 })).status, 409, "preserva i documenti");
+  const { persona: bozza } = await (await chiama("", { ...aggiungi, nome: "Bozza" })).json();
+  assert.equal((await chiama("", { azione: "persona-elimina", id: bozza.id, versione: 1 }, { "x-test-locale": "beta" })).status, 404);
+  assert.equal((await chiama("", { azione: "persona-elimina", id: bozza.id, versione: 2 })).status, 409);
 
   const html = fs.readFileSync(path.join(__dirname, "../dist/meduza-cruscotto.html"), "utf8"), vc = new VirtualConsole();
   vc.on("jsdomError", e => DOM_ERR.push(e.message));
@@ -139,6 +153,16 @@ async function attendi(fn) { for (let i = 0; i < 100; i++) { const ok = fn(); if
         return d.querySelector(".dip-persona");
       });
       assert.ok(d.querySelector(".dip-persona").textContent.includes("Preparare <impasti>"));
+      assert.match(d.querySelector(".dip-persona").textContent, /12,50\s*€/);
+      d.querySelector(`[data-dip='persona'][data-id='${bozza.id}']`).click();
+      assert.equal(d.querySelector("[name='paga_oraria']").value, "12,50");
+      w.confirm = () => false;
+      d.querySelector("[data-dip='elimina-persona']").click();
+      assert.ok(persone.some(p => p.id === bozza.id));
+      w.confirm = () => true;
+      d.querySelector("[data-dip='elimina-persona']").click();
+      await attendi(() => d.getElementById("dip-esito")?.textContent === "Dipendente eliminato." && d.querySelector(".dip-persona"));
+      assert.ok(!persone.some(p => p.id === bozza.id));
       d.querySelector("[data-dip='apri-file']").click();
       await attendi(() => d.querySelector(".dip-files"));
       assert.equal(d.querySelectorAll(".dip-files a[download]").length, 2);
@@ -152,11 +176,46 @@ async function attendi(fn) { for (let i = 0; i < 100; i++) { const ok = fn(); if
       assert.equal(d.querySelector("[data-dip-form='turno']"), form, "un aggiornamento generale non svuota il modulo in uso");
       form.requestSubmit();
       await attendi(() => d.querySelector(".dip-turno")?.textContent.includes("11:00–13:30"));
-      assert.match(d.querySelector(".dip-turni").textContent, /2 h 30 m/);
+      assert.match(d.querySelector(".dip-totali").textContent, /Pianificate: 2 h 30 m.*Paga: —/);
+      d.querySelector(".dip-turno").click();
+      const consuntivo = d.querySelector("[data-dip-form='turno']");
+      consuntivo.elements.ore_lavorate.value = "1:45";
+      consuntivo.requestSubmit();
+      await attendi(() => /21,88/.test(d.querySelector(".dip-totali")?.textContent || ""));
+      assert.match(d.querySelector(".dip-totali").textContent, /Lavorate: 1 h 45 m.*Paga: 21,88/);
+      d.querySelector("[data-tab='persone']").click();
+      await attendi(() => d.querySelector("[data-dip='persona']")).then(b => b.click());
+      const modifica = d.querySelector("[data-dip-form='persona']");
+      modifica.elements.paga_oraria.value = "14";
+      modifica.requestSubmit();
+      await attendi(() => /14,00/.test(d.querySelector(".dip-persona")?.textContent || ""));
+      d.querySelector("[data-tab='turni']").click();
+      await attendi(() => d.querySelector(".dip-turno")).then(b => b.click());
+      const corretto = d.querySelector("[data-dip-form='turno']");
+      assert.match(corretto.textContent, /Tariffa del turno: 12,50/);
+      corretto.elements.ore_lavorate.value = "2:00";
+      corretto.requestSubmit();
+      await attendi(() => /25,00/.test(d.querySelector(".dip-totali")?.textContent || ""));
+      assert.equal(turni[0].paga_centesimi, 1250, "la modifica della tariffa non aggiorna il consuntivo storico");
+      d.querySelectorAll("[data-dip='nuovo-turno']")[1].click();
+      const nuovo = d.querySelector("[data-dip-form='turno']");
+      nuovo.elements.inizio.value = "12:00";
+      nuovo.elements.fine.value = "14:00";
+      nuovo.elements.ore_lavorate.value = "0:00";
+      nuovo.requestSubmit();
+      await attendi(() => d.querySelectorAll(".dip-turno").length === 2);
+      assert.match(d.querySelectorAll(".dip-turno")[1].textContent, /Non lavorato/);
+      assert.match(d.querySelector(".dip-totali").textContent, /Lavorate: 2 h.*Paga: 25,00/);
+      d.querySelectorAll(".dip-turno")[1].click();
+      const nuoveOre = d.querySelector("[data-dip-form='turno']");
+      nuoveOre.elements.ore_lavorate.value = "0:30";
+      nuoveOre.requestSubmit();
+      await attendi(() => /Paga: 32,00/.test(d.querySelector(".dip-totali")?.textContent || ""));
+      assert.equal(turni[1].paga_centesimi, 1400, "il nuovo consuntivo usa la tariffa corrente");
       w.MEDUZA_NAV("servizio");
       assert.equal(d.getElementById("dip-root"), null, "la scheda riservata viene rimossa dal DOM quando si esce");
     } finally { w.close(); }
   }
   assert.deepEqual(DOM_ERR, []);
-  console.log("DIPENDENTI OK — anagrafiche, solo livello 1, locali isolati, file privati e turni anche notturni");
+  console.log("DIPENDENTI OK — accessi, file, archivio, eliminazione protetta, turni e paga sulle ore lavorate");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => srv.close());

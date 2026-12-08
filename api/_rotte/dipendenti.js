@@ -20,8 +20,22 @@ const giorno = v => {
   return v;
 };
 const minuti = v => { if (typeof v !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v)) fail(400, "Orario non valido."); return Number(v.slice(0, 2)) * 60 + Number(v.slice(3)); };
+// La tariffa è un intero in centesimi; accetta la virgola italiana senza arrotondare l'input.
+function paga(v) {
+  if (v == null || v === "") return null;
+  const m = typeof v === "string" && /^(\d{1,5})(?:[,.](\d{1,2}))?$/.exec(v.trim());
+  const n = m ? Number(m[1]) * 100 + Number((m[2] || "").padEnd(2, "0")) : 0;
+  if (n < 1 || n > 1000000) fail(400, "Paga oraria: inserisci un importo tra 0,01 e 10.000,00 € con al massimo due decimali.");
+  return n;
+}
+function lavorati(v) {
+  if (v == null || v === "") return null;
+  const m = typeof v === "string" && /^(\d{1,2}):([0-5]\d)$/.exec(v.trim());
+  if (!m || Number(m[1]) > 23) fail(400, "Ore lavorate: usa ore e minuti, ad esempio 7:30 (0:00 se non lavorato).");
+  return Number(m[1]) * 60 + Number(m[2]);
+}
 const traccia = (db, t, sess, azione, entita, id) => AUD.scrivi(db, t, sess, { azione, entita, chiave: String(id), etichetta: "Gestione dipendenti", campi: null });
-const colPersona = "id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il::text AS assunto_il,attivo,versione";
+const colPersona = "id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il::text AS assunto_il,attivo,versione,paga_centesimi";
 const colFile = "id,tipo,nome,mime,periodo,dimensione,caricato_il";
 
 async function body(req) {
@@ -39,7 +53,7 @@ async function body(req) {
   return c;
 }
 async function bloccaPersona(db, t, id) {
-  const r = (await db.query("SELECT attivo,versione FROM dipendente WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [t, id])).rows[0];
+  const r = (await db.query("SELECT attivo,versione,paga_centesimi FROM dipendente WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [t, id])).rows[0];
   if (!r) fail(404, "Dipendente non trovato.");
   return r;
 }
@@ -49,16 +63,28 @@ async function persona(db, t, s, c) {
   if (x[2] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x[2])) fail(400, "E-mail non valida.");
   if (typeof c.attivo !== "boolean") fail(400, "Indica lo stato del dipendente.");
   const id = c.id == null ? null : idDi(c.id);
+  const tariffa = paga(c.paga_oraria);
   let r;
-  if (id == null) r = (await db.query(`INSERT INTO dipendente (tenant_id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il,attivo)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${colPersona}`, [t, ...x, c.attivo])).rows[0];
+  if (id == null) r = (await db.query(`INSERT INTO dipendente (tenant_id,nome,cognome,email,telefono,reparto,qualifica,mansioni,assunto_il,attivo,paga_centesimi)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${colPersona}`, [t, ...x, c.attivo, tariffa])).rows[0];
   else {
-    r = (await db.query(`UPDATE dipendente SET nome=$2,cognome=$3,email=$4,telefono=$5,reparto=$6,qualifica=$7,mansioni=$8,assunto_il=$9,attivo=$10,versione=versione+1
-      WHERE tenant_id=$1 AND id=$11 AND versione=$12 RETURNING ${colPersona}`, [t, ...x, c.attivo, id, idDi(c.versione)])).rows[0];
+    r = (await db.query(`UPDATE dipendente SET nome=$2,cognome=$3,email=$4,telefono=$5,reparto=$6,qualifica=$7,mansioni=$8,assunto_il=$9,attivo=$10,
+      paga_centesimi=CASE WHEN $14 THEN $13 ELSE paga_centesimi END,versione=versione+1
+      WHERE tenant_id=$1 AND id=$11 AND versione=$12 RETURNING ${colPersona}`, [t, ...x, c.attivo, id, idDi(c.versione), tariffa, Object.hasOwn(c, "paga_oraria")])).rows[0];
     if (!r) fail(409, "Scheda cambiata o non disponibile. Riaprila prima di salvare.");
   }
   await traccia(db, t, s, id == null ? "crea" : "modifica", "dipendente", r.id);
   return { persona: r };
+}
+async function eliminaPersona(db, t, s, c) {
+  const id = idDi(c.id), p = await bloccaPersona(db, t, id);
+  if (p.versione !== idDi(c.versione)) fail(409, "Scheda cambiata. Riaprila prima di eliminare.");
+  const { rows: [r] } = await db.query(`SELECT EXISTS (SELECT 1 FROM dipendente_file WHERE tenant_id=$1 AND dipendente_id=$2)
+    OR EXISTS (SELECT 1 FROM dipendente_turno WHERE tenant_id=$1 AND dipendente_id=$2) AS ha_storico`, [t, id]);
+  if (r.ha_storico) fail(409, "Non puoi eliminare un dipendente con documenti o turni. Imposta lo stato su Archiviato per rimuoverlo dall’elenco attivo senza perdere lo storico.");
+  await db.query("DELETE FROM dipendente WHERE tenant_id=$1 AND id=$2", [t, id]);
+  await traccia(db, t, s, "cancella", "dipendente", id);
+  return { id };
 }
 async function turno(db, t, s, c) {
   const dip = idDi(c.dipendente), data = giorno(c.giorno), id = c.id == null ? null : idDi(c.id);
@@ -73,11 +99,16 @@ async function turno(db, t, s, c) {
   const da = minuti(c.inizio), a = minuti(c.fine), reparto = testo(c.reparto, 100, "Reparto del turno");
   if (a === da) fail(400, "Inizio e fine non possono coincidere.");
   const fine = a < da ? a + 1440 : a;
+  const lavoro = lavorati(c.ore_lavorate), aggiornaOre = Object.hasOwn(c, "ore_lavorate");
   const incrocio = await db.query(`SELECT 1 FROM dipendente_turno WHERE tenant_id=$1 AND dipendente_id=$2 AND giorno BETWEEN $3::date-1 AND $3::date+1
     AND ($6::bigint IS NULL OR id<>$6) AND ((giorno-$3::date)*1440+inizio)<$5 AND ((giorno-$3::date)*1440+fine)>$4 LIMIT 1`, [t, dip, data, da, fine, id]);
   if (incrocio.rows.length) fail(409, "Il turno si sovrappone a un altro turno della stessa persona.");
-  const r = id == null ? await db.query("INSERT INTO dipendente_turno (tenant_id,dipendente_id,giorno,inizio,fine,reparto) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [t, dip, data, da, fine, reparto])
-    : await db.query("UPDATE dipendente_turno SET inizio=$4,fine=$5,reparto=$6,versione=versione+1 WHERE tenant_id=$1 AND dipendente_id=$2 AND giorno=$3 AND id=$7 AND versione=$8 RETURNING id", [t, dip, data, da, fine, reparto, id, idDi(c.versione)]);
+  const tariffa = lavoro > 0 ? p.paga_centesimi : null;
+  const r = id == null ? await db.query("INSERT INTO dipendente_turno (tenant_id,dipendente_id,giorno,inizio,fine,reparto,lavorati_min,paga_centesimi) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id", [t, dip, data, da, fine, reparto, lavoro, tariffa])
+    : await db.query(`UPDATE dipendente_turno SET inizio=$4,fine=$5,reparto=$6,versione=versione+1,
+       lavorati_min=CASE WHEN $11 THEN $9 ELSE lavorati_min END,
+       paga_centesimi=CASE WHEN $11 AND $9>0 THEN coalesce(paga_centesimi,$10) ELSE paga_centesimi END
+       WHERE tenant_id=$1 AND dipendente_id=$2 AND giorno=$3 AND id=$7 AND versione=$8 RETURNING id`, [t, dip, data, da, fine, reparto, id, idDi(c.versione), lavoro, tariffa, aggiornaOre]);
   if (!r.rows.length) fail(409, "Turno cambiato o non disponibile.");
   await traccia(db, t, s, id == null ? "crea" : "modifica", "dipendente_turno", r.rows[0].id);
   return { id: r.rows[0].id };
@@ -174,7 +205,7 @@ module.exports = async function dipendenti(req, res) {
       if (q.has("settimana")) {
         const da = giorno(q.get("settimana"));
         if (new Date(da + "T00:00:00Z").getUTCDay() !== 1) fail(400, "Scegli il lunedì della settimana.");
-        return json(200, { turni: (await p.query("SELECT id,dipendente_id,giorno::text AS giorno,inizio,fine,reparto,versione FROM dipendente_turno WHERE tenant_id=$1 AND giorno>=$2::date AND giorno<$2::date+7 ORDER BY giorno,inizio,id", [t, da])).rows });
+        return json(200, { turni: (await p.query("SELECT id,dipendente_id,giorno::text AS giorno,inizio,fine,reparto,versione,lavorati_min,paga_centesimi FROM dipendente_turno WHERE tenant_id=$1 AND giorno>=$2::date AND giorno<$2::date+7 ORDER BY giorno,inizio,id", [t, da])).rows });
       }
       return json(200, { persone: (await p.query(`SELECT ${colPersona} FROM dipendente WHERE tenant_id=$1 ORDER BY cognome,nome,id`, [t])).rows });
     }
@@ -182,6 +213,7 @@ module.exports = async function dipendenti(req, res) {
     const out = await DB.transazione(p, db => {
       switch (c.azione) {
         case "persona": return persona(db, t, s, c);
+        case "persona-elimina": return eliminaPersona(db, t, s, c);
         case "turno": case "turno-elimina": return turno(db, t, s, c);
         case "file-inizia": return apriFile(db, t, c);
         case "file-blocco": case "file-elimina": return scriviFile(db, t, s, c);
@@ -194,7 +226,7 @@ module.exports = async function dipendenti(req, res) {
     res.removeHeader("Content-Length"); res.removeHeader("Content-Disposition");
     if (!(e instanceof DB.Rifiuto && e.codice === 416)) res.removeHeader("Content-Range");
     if (e instanceof DB.Rifiuto) return json(e.codice, { errore: e.message });
-    if (e.code === "42P01") return json(503, { errore: "Gestione dipendenti non è ancora attiva su questo database." });
+    if (["42P01", "42703"].includes(e.code)) return json(503, { errore: "Gestione dipendenti richiede l’aggiornamento del database." });
     console.error("dipendenti:", e.code || e.name);
     return json(500, { errore: "Non è stato possibile completare l’operazione." });
   }

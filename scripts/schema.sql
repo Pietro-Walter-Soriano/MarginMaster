@@ -1565,6 +1565,12 @@ CREATE TABLE IF NOT EXISTS dipendente_turno (
 CREATE INDEX IF NOT EXISTS dipendente_turno_giorno_idx ON dipendente_turno(tenant_id, giorno, dipendente_id);
 -- FINE MIGRAZIONE DIPENDENTI
 
+-- INIZIO MIGRAZIONE PAGA DIPENDENTI (D-327)
+ALTER TABLE dipendente ADD COLUMN IF NOT EXISTS paga_centesimi integer CHECK (paga_centesimi BETWEEN 1 AND 1000000);
+ALTER TABLE dipendente_turno ADD COLUMN IF NOT EXISTS lavorati_min integer CHECK (lavorati_min BETWEEN 0 AND 1439);
+ALTER TABLE dipendente_turno ADD COLUMN IF NOT EXISTS paga_centesimi integer CHECK (paga_centesimi BETWEEN 1 AND 1000000);
+-- FINE MIGRAZIONE PAGA DIPENDENTI
+
 -- «DROGHERIA» DIVENTA «DISPENSA» (Walter, 29/10/2026). Il nome sta nel config (la classificazione) ma anche come DATO nelle scelte gia'
 -- fatte dal cliente: regole e budget dei centri di costo (percorso con « › »), categorie spostate a mano, permessi «categoria visibile»
 -- e le correzioni di categoria. Si riallineano qui, una volta: idempotente (una seconda volta non trova piu' niente da cambiare) e
