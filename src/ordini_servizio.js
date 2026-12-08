@@ -358,7 +358,8 @@
    *  ({descrizione, fornitore, unita, quantita}). Ritorna le righe da inserire. */
   function integra(nuove, confermate) {
     const conf = new Map();
-    for (const c of confermate || []) conf.set(chiaveRiga(c), (conf.get(chiaveRiga(c)) || 0) + Number(c.quantita));
+    // Le vecchie righe bloccate con quantità mancante sono storico, non merce già coperta: 0,001 era un segnaposto.
+    for (const c of confermate || []) if (!quantitaMancante(c) || Number(c.quantita) > 0.001) conf.set(chiaveRiga(c), (conf.get(chiaveRiga(c)) || 0) + Number(c.quantita));
     const out = [];
     for (const r of nuove) {
       const c = conf.get(chiaveRiga(r)) || 0, resto = r3(r.quantita - c);

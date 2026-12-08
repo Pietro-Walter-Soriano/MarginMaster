@@ -45,7 +45,15 @@ async function invoca(c) {
   assert.equal((await invoca({ ...ordine, righe: [4] })).statusCode, 409, "non riordina il pane già comprato");
   const mancante = { ...r("Polpo", 0.001), per: "⚠ quantità mancante nella distinta" };
   assert.equal(SV.quantitaMancante(SV.validaSpesa([{ ...r("Polpo", 1), per: "x".repeat(300) }, mancante]).righe[0]), true);
+  lista.push({ ...mancante, id: ++ultimo, costo: null, in_ordini_il: "2026-12-08" });
+  const storico = ultimo;
+  assert.equal((await invoca({ ...corpo, righe: [mancante] })).statusCode, 200);
+  assert.equal(lista.find(x => x.id === 1).quantita, 0.001);
+  assert.equal((await invoca(ordine)).statusCode, 409, "la riga aperta senza quantità non è inviabile");
+  assert.equal((await invoca({ ...corpo, righe: [r("Polpo", 0.5)] })).statusCode, 200);
+  assert.equal(lista.find(x => x.id === 1).quantita, 0.5, "il vecchio segnaposto non si sottrae dal fabbisogno");
+  assert.equal(lista.find(x => x.id === storico).quantita, 0.001);
   assert.equal((await invoca({ ...corpo, righe: [] })).statusCode, 200);
-  assert.deepEqual(lista.map(x => x.id), [2, 3, 4], "menù vuoto: non resta la spesa automatica vecchia");
+  assert.deepEqual(lista.map(x => x.id), [2, 3, 4, storico], "menù vuoto: resta solo lo storico, non la spesa automatica vecchia");
   console.log("SPESA LIVE OK — ID stabili, quantità manuali, integrazioni e blocco invii obsoleti");
 })().catch(err => { console.error(err); process.exitCode = 1; });

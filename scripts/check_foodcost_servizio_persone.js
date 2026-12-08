@@ -56,6 +56,8 @@ async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/
       spesaOspiti = festa.spesa_ospiti;
     }
     else if (sql.startsWith("SELECT id, descrizione, fornitore, unita, quantita, costo,")) rows = lista;
+    else if (sql.startsWith("SELECT id, descrizione, unita, quantita, costo,")) rows = lista.filter(r => r.id === p[2]);
+    else if (sql.startsWith("UPDATE servizio_spesa SET quantita=")) Object.assign(lista.find(r => r.id === p[2]), { quantita: p[3], costo: p[4], manuale: true });
     else if (sql.includes("FROM reparto WHERE")) rows = [{ id: 3, nome: "Feste private", attivo: true, colore: 0 }];
     else if (sql.includes("count(*)::int AS n FROM lista_riga")) rows = [{ n: inviate.length }];
     else if (sql.startsWith("SELECT id, quantita, unita, nota FROM lista_riga")) rows = [];
@@ -133,6 +135,7 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
           spesa: { id: o.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
         if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, false, String(url)));
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
+        if (corpo?.azione === "spesa-quantita") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "ordine") ({ status, j } = await passaAgliOrdini(corpo, festa.spesa_ospiti));
       } else if (rotta === "/api/ordini") {
         j = { oggi: o.data, lista: inviate, ordini: inviate.length ? [{ id: 12, stato: "aperto", creato: o.data, inviato_il: o.data + "T11:00:00Z",
@@ -492,7 +495,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   scrivi(terra, "0"); assert.equal(mare.value, "25");
   assert.equal(fd.getElementById("fg-stampa").disabled, false);
   assert.doesNotMatch(fd.body.textContent, /123[,.]45|€/);
-  assert.match(fd.body.textContent, /Distinta: Ricetta di prova.*Ingrediente prova/);
+  assert.match(fd.querySelector(".fg-menu").textContent, /Menù comune.*Menù prova.*Ricetta di prova.*Ingrediente prova/);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: fd.defaultView }));
 
   const obsoleta = await passaAgliOrdini({ azione: "spesa-ordini", id: o.id, tutte: true }, 24);
@@ -617,8 +620,16 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await clic("#sv-root [data-sv='stampa']");
   await clic("[data-sv='stampa-cucina']");
   const foglioPax = await attendi(() => el("sv-foglio-fr"));
-  assert.match(foglioPax.contentDocument.body.textContent, /12 persone · 4 porzioni.*Preparato: Ricetta di prova.*Ingrediente prova/);
-  assert.ok(foglioPax.contentDocument.querySelector("ul.fg-ingredienti ul.fg-ingredienti"));
+  const docPax = foglioPax.contentDocument;
+  assert.match(docPax.querySelector(".fg-menu h2").textContent, /Menù Mare.*12 coperti/);
+  assert.match(docPax.querySelector(".fg-resa").textContent, /4 porzioni · PAX 3/);
+  assert.deepEqual([...docPax.querySelectorAll("table.fg-ingredienti")].map(t => t.querySelector(".fg-distinta-riga strong").textContent), [pasta.nome, distinta.nome]);
+  const sotto = docPax.querySelector(".fg-sotto table");
+  assert.match(sotto.querySelector(".fg-distinta-contesto").textContent, /Preparato per Pasta al sugo/);
+  assert.deepEqual([...sotto.querySelectorAll("th[scope='col']")].map(t => t.textContent), ["Ingrediente", "Quantità", "Unità"]);
+  assert.deepEqual([...sotto.querySelectorAll("tbody td")].map(t => t.textContent), ["Ingrediente prova", "400", "g"]);
+  assert.equal(docPax.querySelectorAll(".fg-checklist input[type='checkbox']").length, 4);
+  assert.match(docPax.querySelector("#fg-stampa").textContent, /Salva PDF/);
   const cucina = await passaAgliOrdini(null, festa.spesa_ospiti, false, "/api/ordini_servizio?id=8&ricette=1");
   assert.equal(cucina.status, 200);
   assert.deepEqual(cucina.j.ricette.map(x => x.id), [7, 9]);
@@ -645,6 +656,36 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await w.MEDUZA_SERVIZIO_UI.sincronizza();
   assert.equal(generata.righe.find(r => r.descrizione === "Base a peso").quantita, 0.4, "la lista aperta segue una modifica della distinta");
   perUnita[0].righe[0].q = 2;
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
+  const manc = { descrizione: "Lievito prova", fornitore: distinta.righe[0].forn, unita: "kg", quantita: 0.001, costo: null,
+    per: "Pasta · ⚠ quantità mancante nella distinta" };
+  lista.push({ ...manc, id: 87, in_ordini_il: o.data }, { ...manc, id: 88, per: "⚠ quantità mancante nella distinta · Pasta" });
+  // Un rendering della festa con la risposta reale del backend sul salvataggio non deve duplicare il vecchio segnaposto.
+  const sServ = w.MEDUZA_SERVIZIO_UI._stato;
+  sServ.ui.spesa = { id: festa.id, righe: lista };
+  await clic("[data-sv='stampa']");
+  const lievito = () => [...d.querySelectorAll(".sv-spesa-tab td[data-lab='Prodotto']")].filter(td => td.textContent.includes(manc.descrizione));
+  assert.equal(lievito().length, 1);
+  const giallo = lievito()[0].closest("tr.sv-manca");
+  assert.match(giallo.textContent, /Invio precedente/);
+  assert.doesNotMatch(giallo.textContent, /quantità mancante nella distinta/);
+  const qLievito = giallo.querySelector("[data-sv-q]");
+  assert.equal(qLievito.dataset.svQ, "88");
+  assert.equal(qLievito.value, "");
+  assert.ok(giallo.querySelector("[data-sv-sel]").disabled);
+  qLievito.value = "0,25";
+  qLievito.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await attendi(() => lievito().length === 1 && !lievito()[0].closest("tr").classList.contains("sv-manca"), "quantità salvata nella stessa riga");
+  assert.equal(lista.find(r => r.id === 88).quantita, 0.25);
+  assert.equal(lista.find(r => r.id === 87).quantita, 0.001, "storico non modificato");
+  assert.ok(!lievito()[0].closest("tr").querySelector("[data-sv-sel]").disabled, "dopo la correzione è selezionabile solo la riga corrente");
+  if (el("sv-scelta-stampa").hidden) await clic("#sv-stampa");
+  await clic("[data-sv='stampa-cucina']");
+  const foglioMisto = await attendi(() => el("sv-foglio-fr"));
+  const gruppiStampa = [...foglioMisto.contentDocument.querySelectorAll(".fg-menu")];
+  assert.deepEqual(gruppiStampa.map(g => [g.querySelector("h2").textContent, g.querySelector(".fg-resa").textContent]),
+    [["Menù Terra 10 coperti", "Da preparare: 5 porzioni · PAX 2"], ["Menù Baby 1 coperto", "Da preparare: 0,2 kg"]]);
+  w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioMisto.contentWindow }));
   if (el("sv-scelta-stampa").hidden) await clic("#sv-stampa");
   await clic("[data-sv='stampa-cliente']");
   const foglioCliente = await attendi(() => el("sv-foglio-fr"));

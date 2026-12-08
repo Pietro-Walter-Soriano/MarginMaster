@@ -239,39 +239,74 @@ function ingredientiHtml(o, r) {
   return "<details class='sv-ing' data-sv-ing='" + escA(k) + "'" + (S.ui.ingAperti.has(k) ? " open" : "") + "><summary>Ingredienti · " + conta + (conta === 1 ? " prodotto" : " prodotti") + " per " + M.num(n, 0) + (n === 1 ? " persona" : " persone")
     + (r.pax ? " · PAX " + r.pax : "") + "</summary>" + (albero.length ? lista(albero, 0) : "<div class='p sm'>La distinta è vuota.</div>") + "</details>";
 }
-function distintaStampata(o, r, ricette) {
-  if (!r.distinta) return "<small> — distinta non collegata</small>";
-  const d = ricette.get(r.distinta), FC = window.MEDUZA_FOODCOST;
-  if (!d) return "<small> — distinta non disponibile</small>";
-  const { n, porz, perPersone } = porzioniMenu(o, r);
-  if (!(n > 0)) return "<small> — nessun coperto assegnato</small>";
-  const albero = FC.ingredienti(r.distinta, porz, { perPersone, ricette });
-  const lista = nodi => "<ul class='fg-ingredienti'>" + nodi.map(x => "<li>" + (x.preparato ? "<b>Preparato: " + esc(x.nome) + "</b>" : esc(x.nome))
-    + (x.q > 0 ? " — " + esc(qRicetta(x.q) + " " + (x.unita || "")) : " — quantità da verificare") + (x.nota ? " · " + esc(x.nota) : "")
-    + (x.problema ? " <small>(" + esc(x.problema) + ")</small>" : "") + (x.figli?.length ? lista(x.figli) : x.preparato ? " <small>(distinta vuota)</small>" : "") + "</li>").join("") + "</ul>";
+const copertiCarta = n => M.num(n, 0) + (n === 1 ? " coperto" : " coperti");
+const umCarta = (u, q) => u === "porz." || u === "porzioni" ? (q === 1 ? "porzione" : "porzioni") : u === "lt" ? "l" : u || "";
+const qCarta = (q, u) => esc([qRicetta(q), umCarta(u, q)].filter(Boolean).join(" "));
+function schedaPreparato(nome, contesto, totale, nodi, etichetta) {
+  const errore = typeof nodi === "string" ? nodi : !nodi.length ? "Distinta senza ingredienti." : "";
+  return "<table class='fg-ingredienti'><thead><tr><th colspan='3' class='fg-distinta-testa'>"
+    + "<div class='fg-distinta-contesto'>" + esc(contesto) + "</div><div class='fg-distinta-riga'><strong>" + esc(nome) + "</strong>"
+    + (totale ? "<span class='fg-resa'>" + totale + "</span>" : "") + "</div></th></tr>"
+    + (errore ? "" : "<tr><th scope='col'>Ingrediente</th><th scope='col' class='fg-num'>Quantità</th><th scope='col' class='fg-num'>Unità</th></tr>") + "</thead><tbody>"
+    + (errore ? "<tr><td colspan='3' class='fg-da-verificare'>" + esc(errore) + "</td></tr>" : nodi.map(x => "<tr><td><b>" + esc(x.nome) + "</b>"
+      + (x.preparato ? " <span class='fg-tag'>Preparato · vedi sotto</span>" : "") + (x.nota ? " <small>· " + esc(x.nota) + "</small>" : "")
+      + (x.problema ? " <small class='fg-da-verificare'>· " + esc(x.problema) + "</small>" : "") + "</td>"
+      + "<td class='fg-num'>" + (x.q > 0 ? "<b>" + esc(qRicetta(x.q)) + "</b>" : "<span class='fg-da-verificare'>Da verificare</span>") + "</td>"
+      + "<td class='fg-num'>" + esc(umCarta(x.unita, x.q)) + "</td></tr>").join(""))
+    + "</tbody></table>" + (errore ? "" : "<div class='fg-checklist' role='group' aria-label='Checklist di " + escA(nome) + "'>"
+      + ["Ingredienti dosati", "Preparazione completata"].map(s => "<label><input type='checkbox' aria-label='" + escA(s + ": " + etichetta) + "'><span aria-hidden='true' class='fg-casella'></span>" + s + "</label>").join("") + "</div>");
+}
+function distintaStampata(o, r, ricette, contesto) {
+  const d = ricette.get(r.distinta), { n, porz, perPersone } = porzioniMenu(o, r);
+  const err = !r.distinta ? "Distinta non collegata." : !d ? "Distinta non disponibile." : !(n > 0) ? "Nessun coperto assegnato." : "";
+  if (err) return "<div class='fg-distinta'>" + schedaPreparato(r.nome, contesto, "", err) + "</div>";
   const um = { PORZ: "porzioni", KG: "kg", G: "kg", LT: "l", PZ: "pz" }[d.resa_um] || "porzioni";
-  const tot = perPersone && um === "porzioni" ? porz / (d.persone_per_porzione || 1) : porz;
-  return "<div class='fg-ricetta'><b>Distinta: " + esc(d.nome) + "</b> · " + n + (n === 1 ? " persona" : " persone") + " · " + esc(qRicetta(tot) + " " + um)
-    + (albero.length ? lista(albero) : "<p>Distinta senza ingredienti.</p>") + "</div>";
+  const pax = um === "porzioni" ? r.pax || d.persone_per_porzione || 1 : null;
+  const tot = perPersone && pax ? porz / pax : porz;
+  const albero = window.MEDUZA_FOODCOST.ingredienti(r.distinta, porz, { perPersone, ricette });
+  const sotto = (nodi, percorso) => nodi.filter(x => x.preparato).map(x => {
+    const nome = percorso + " › " + x.nome;
+    return "<div class='fg-distinta fg-sotto'>" + schedaPreparato(x.nome, contesto + " · Preparato per " + percorso, "Da preparare: " + qCarta(x.q, x.unita), x.figli || [], nome) + "</div>"
+      + sotto(x.figli || [], nome);
+  }).join("");
+  return "<div class='fg-distinta'>" + schedaPreparato(r.nome, contesto + (r.nome === d.nome ? "" : " · Distinta: " + d.nome),
+    "Da preparare: " + qCarta(tot, um) + (pax ? " · PAX " + esc(pax) : ""), albero, r.nome) + "</div>" + sotto(albero, r.nome);
+}
+function menuCucinaHtml(o, ricette) {
+  const tipi = new Map();
+  for (const { tipo, sez, righe } of menuRaggruppato(o.menu)) {
+    if (!tipi.has(tipo)) tipi.set(tipo, new Map());
+    const gruppi = tipi.get(tipo);
+    for (const r of righe) {
+      const nome = ricette.get(r.distinta)?.sezione || "";
+      if (!gruppi.has(nome)) gruppi.set(nome, []);
+      gruppi.get(nome).push({ r, sez });
+    }
+  }
+  return [...tipi].map(([tipo, gruppi]) => {
+    const menu = tipo ? "Menù " + nomeMenu(tipo) : "Menù comune";
+    return "<div class='fg-menu'><h2>" + esc(menu) + " <span>" + esc(copertiCarta(SV.copertiPer(o, tipo))) + "</span></h2>"
+      + [...gruppi].map(([nome, righe]) => (nome ? "<h3>" + esc(nome) + "</h3>" : "")
+        + righe.map(({ r, sez }) => distintaStampata(o, r, ricette, [menu, nome, sez].filter(Boolean).join(" · "))).join("")).join("") + "</div>";
+  }).join("");
 }
 function foglioHtml(o, ricette) {
-  const e = SV.economia(o), g = menuRaggruppato(o.menu);
-  const persone = M.num(o.ospiti, 0) + (o.ospiti !== o.ospiti_contratto ? " <small>(contratto " + M.num(o.ospiti_contratto, 0) + (e.extra > 0 ? ", " + M.num(e.extra, 0) + " in più" : "") + ")</small>" : "");
-  return "<div class='fg'><div class='fg-testa'><div class='fg-data'>" + esc(giornoDi(o.data)) + " " + esc(dIT(o.data)) + "</div><h1>" + esc(o.titolo) + "</h1>" + (o.cliente ? "<div class='fg-cl'>" + esc(o.cliente) + "</div>" : "") + "</div>"
-    + "<div class='fg-pers'><span>Coperti</span><b>" + persone + "</b></div>"
-    + (o.sala?.tavoli != null ? "<p><b>Tavoli:</b> " + M.num(o.sala.tavoli, 0) + "</p>" : "")
-    + (riparto(o) ? "<p class='fg-riparto'><b>" + esc(riparto(o)) + "</b></p>" : "<div class='fg-riparto'><label>Menù mare <input id='fg-mare' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-mare-carta' class='fg-riparto-carta'></span></label>"
+  const divisione = riparto(o);
+  const assegnato = o.menu?.some(r => r.tipo);
+  return "<div class='fg'><div class='fg-testa'><div class='fg-data'>Scheda cucina · " + esc(giornoDi(o.data)) + " " + esc(dIT(o.data)) + "</div><h1>" + esc(o.titolo) + "</h1></div>"
+    + "<div class='fg-riepilogo'><strong>" + esc(copertiCarta(o.ospiti)) + "</strong>" + (divisione ? "<span>" + esc(divisione) + "</span>" : "")
+    + (o.sala?.tavoli != null ? "<span>Tavoli: <b>" + M.num(o.sala.tavoli, 0) + "</b></span>" : "") + "</div>"
+    + (divisione ? "" : assegnato ? "<p class='fg-da-verificare'>Coperti per menù non impostati: completali nella scheda della festa per calcolare le quantità.</p>"
+      : "<div class='fg-riparto'><label>Menù mare <input id='fg-mare' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-mare-carta' class='fg-riparto-carta'></span></label>"
     + "<label>Menù terra <input id='fg-terra' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-terra-carta' class='fg-riparto-carta'></span></label></div>"
     + "<div id='fg-riparto-msg' role='status'>Indica un numero: l’altro si completa sul totale. Puoi anche lasciare entrambi vuoti e compilarli a penna.</div>")
-    + "<h2>Menù</h2>"
-    + (g.length ? g.map(x => "<div class='fg-sez'>" + (intestazioneMenu(x) ? "<h3>" + esc(intestazioneMenu(x)) + "</h3>" : "") + "<ul>" + x.righe.map(r => "<li>" + esc(r.nome) + qFoglio(r) + distintaStampata(o, r, ricette) + "</li>").join("") + "</ul></div>").join("") : "<p class='fg-vuoto'>Il menù non è stato scritto.</p>")
-    + dettagliSala(o, true)
     + (o.nota ? "<h2>Note per la cucina</h2><div class='fg-nota'>" + esc(o.nota) + "</div>" : "")
+    + (menuCucinaHtml(o, ricette) || "<p class='fg-vuoto'>Il menù non è stato scritto.</p>")
+    + dettagliSala(o, true)
     + "<div class='fg-pie'>Ordine di servizio · stampato il " + esc(dIT(oggi())) + "</div></div>";
 }
-/* la quantita' a testa si scrive sul foglio solo se non e' la porzione normale (es. «0,5 kg a testa») */
 /* LA SCHEDA PER IL CLIENTE (19/11, Walter): si stampa e si fa firmare. Anagrafica, festa, menu, importi (totale, acconto, saldo) e una riga di firma. Ha dei SOLDI e dei dati
-   personali: solo il livello 1. Il foglio di cucina qui sopra resta quello senza prezzi, e non cambia. */
+   personali: solo il livello 1. Il foglio di cucina resta senza prezzi. */
 function schedaClienteHtml(o) {
   const e = SV.economia(o), g = menuRaggruppato(o.menu), acc = o.acconto != null ? Number(o.acconto) : null, saldo = e.totale != null && acc != null ? Math.max(0, SV.r2(e.totale - acc)) : null;
   const p = o.sala?.riservati || {};
@@ -292,7 +327,29 @@ const CSS_CLIENTE = ".fg-t{width:100%;border-collapse:collapse;margin:4px 0 6px}
   + ".fg-t td{font-size:15pt;padding:7px 8px;border:1px solid #666}.vuoto{display:inline-block;min-width:60%}"
   + ".fg-firma{display:flex;justify-content:space-between;gap:30mm;margin-top:34mm;font-size:12pt}.fg-firma>div{flex:1}.fg-linea{border-bottom:1.5px solid #000;height:14mm;margin-bottom:4px}"
   + "li{font-size:15pt}";
-const qFoglio = r => (r.distinta && (r.pax || r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? " <small>(" + esc(quotaMenu(r)) + ")</small>" : "");
+const CSS_CUCINA = `
+body{font-size:11pt;line-height:1.35;padding:0 14mm 12mm;color:#141920}
+.fg{max-width:182mm;margin:auto;overflow-wrap:anywhere}.barra{margin:0 -14mm 8mm;z-index:1}
+.fg-testa{border-bottom:2px solid #141920;margin-bottom:3mm}.fg-data{font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+h1{font-size:23pt;margin:1mm 0}.fg-riepilogo{display:flex;gap:2mm 6mm;flex-wrap:wrap;align-items:baseline;border:1px solid #64717e;padding:2mm 3mm;margin-bottom:3mm}
+.fg-riepilogo strong{font-size:18pt}.fg-riepilogo span{font-weight:600}.fg-nota{font-size:11pt;padding:2mm 3mm;border-width:1px;white-space:pre-wrap}
+.fg-menu{margin:6mm 0}.fg-menu h2{display:flex;gap:2mm 4mm;flex-wrap:wrap;justify-content:space-between;align-items:baseline;border-bottom:2px solid #172b40;font-size:14pt;letter-spacing:0;margin:0 0 2mm}
+.fg-menu h2 span{font-size:11pt;text-transform:none}.fg-menu h3{font-size:11pt;margin:2mm 0;text-transform:none;letter-spacing:0}
+.fg-distinta{margin:0 0 3.5mm}.fg-sotto{margin-left:3mm;padding-left:2mm;border-left:2px solid #83909c}.fg-ingredienti{width:100%;border-collapse:collapse;font-size:10.5pt;font-variant-numeric:tabular-nums}
+.fg-ingredienti th,.fg-ingredienti td{border:1px solid #a5aeb8;text-align:left;vertical-align:top;padding:1.35mm 2mm}.fg-ingredienti th{background:#eef2f6;font-size:9.5pt}
+.fg-ingredienti .fg-distinta-testa{background:#dce7f1}.fg-distinta-contesto{font-size:8.5pt;color:#394957}.fg-distinta-riga{display:flex;justify-content:space-between;gap:1mm 4mm;flex-wrap:wrap;align-items:baseline}
+.fg-distinta-riga strong{font-size:12pt}.fg-resa{font-size:10.5pt}.fg-ingredienti .fg-num{text-align:right;white-space:nowrap;width:1%}
+.fg-da-verificare{font-weight:700}.fg-tag,.fg-ingredienti small{font-size:9pt;color:#394957}.fg-tag{font-style:italic}
+.fg-checklist{display:flex;flex-wrap:wrap;gap:1mm 6mm;padding:1.6mm 2mm;border:1px solid #a5aeb8;border-top:0;font-size:9.5pt}
+.fg-checklist label{display:inline-flex;align-items:center;gap:1.5mm}.fg-checklist input{margin:0;accent-color:#172b40}.fg-casella{display:none}
+@media screen and (max-width:560px){body{padding:0 10px 16px}.barra{margin:0 -10px 12px;flex-wrap:wrap}.fg-sotto{margin-left:1mm}.fg-ingredienti th,.fg-ingredienti td{padding:1.2mm}.fg-ingredienti .fg-num{white-space:normal}}
+@media print{
+  @page{size:A4 portrait;margin:12mm 13mm}body{padding:0}.fg{max-width:none}
+  .fg-distinta-testa{break-after:avoid}.fg-ingredienti thead{display:table-header-group}.fg-ingredienti tr,.fg-checklist,.fg-testa,.fg-riepilogo{break-inside:avoid}
+  .fg-checklist{break-before:avoid}.fg-distinta-testa,.fg-ingredienti th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .fg-checklist input{display:none}.fg-casella{display:inline-grid;place-items:center;width:3.4mm;height:3.4mm;border:1px solid #141920;font-size:9pt;line-height:1}
+  .fg-checklist input:checked + .fg-casella::before{content:'✓'}
+}`;
 const CSS_FOGLIO = "*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000}body{font-family:Arial,Helvetica,sans-serif;font-size:16pt;line-height:1.35;padding:18mm 16mm}"
   + ".fg-testa{border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:10px}.fg-data{font-size:14pt;text-transform:capitalize}h1{font-size:28pt;margin:2px 0}.fg-cl{font-size:15pt}"
   + ".fg-pers{display:flex;align-items:baseline;gap:12px;margin:8px 0 14px}.fg-pers span{font-size:14pt;text-transform:uppercase;letter-spacing:1px}.fg-pers b{font-size:34pt}.fg-pers small,li small{font-size:12pt;font-weight:400}"
@@ -300,7 +357,7 @@ const CSS_FOGLIO = "*{box-sizing:border-box}html,body{margin:0;background:#fff;c
   + "h2{font-size:13pt;text-transform:uppercase;letter-spacing:1.5px;border-bottom:1px solid #000;padding-bottom:3px;margin:18px 0 8px}h3{font-size:13pt;text-transform:uppercase;letter-spacing:1px;margin:12px 0 2px}"
   + "ul{margin:0 0 6px;padding-left:22px}li{font-size:18pt;padding:2px 0}.fg-nota{white-space:pre-wrap;border:2px solid #000;padding:10px 12px;font-size:16pt}.fg-vuoto{font-style:italic}"
   + ".sv-sala-dati div{break-inside:avoid;margin-bottom:5px}.sv-sala-dati dt{font-weight:bold}.sv-sala-dati dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}"
-  + ".fg-ricetta{font-size:12pt;margin:4px 0 10px}.fg-ingredienti{padding-left:20px;margin:4px 0}.fg-ingredienti li{font-size:12pt;overflow-wrap:anywhere}h2,h3{break-after:avoid}"
+  + "h2,h3{break-after:avoid}"
   + ".fg-pie{margin-top:26px;font-size:10pt;color:#444;border-top:1px solid #999;padding-top:6px}.barra{position:sticky;top:0;background:#e5e7eb;padding:8px 12px;display:flex;gap:8px;margin:-18mm -16mm 14px}"
   + ".barra button{font:inherit;font-size:14px;padding:8px 14px;border:1px solid #666;border-radius:6px;background:#fff;cursor:pointer}.barra .p{background:#111;color:#fff}"
   + "@media print{.barra,#fg-riparto-msg,.fg-riparto input{display:none}.fg-riparto-carta{display:inline-block;min-height:1.5em}body{padding:0}@page{margin:14mm}}";
@@ -324,8 +381,8 @@ function agganciaRipartoStampa(doc, totale) {
 }
 function stampaFoglio(o, cliente, ricette = new Map()) {
   const origine = document.activeElement;
-  const html = "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + esc(o.titolo + " · " + dIT(o.data)) + "</title><style>" + CSS_FOGLIO + (cliente ? CSS_CLIENTE : "") + "</style></head><body>"
-    + "<div class='barra'><button id='fg-stampa' class='p' onclick='window.print()'>Stampa</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")' aria-label='Chiudi' title='Chiudi'>✕</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o, ricette)) + "</body></html>";
+  const html = "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + esc((cliente ? "" : "Scheda cucina · ") + o.titolo + " · " + dIT(o.data)) + "</title><style>" + CSS_FOGLIO + (cliente ? CSS_CLIENTE : CSS_CUCINA) + "</style></head><body>"
+    + "<div class='barra'><button id='fg-stampa' class='p' onclick='window.print()'>" + (cliente ? "Stampa" : "Stampa / Salva PDF") + "</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")' aria-label='Chiudi' title='Chiudi'>✕</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o, ricette)) + "</body></html>";
   const vel = document.createElement("div");
   vel.id = "sv-vel-foglio";
   vel.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:#e5e7eb";
@@ -418,6 +475,21 @@ function totaleHtml(e, o) {
 const ordinabile = r => !!r.fornitore?.trim() && !r.confermata && !r.in_ordini_il && !SV.quantitaMancante(r);
 const mandaSelezione = n => "Manda agli Ordini (" + n + ")";
 const mandaFornitore = n => "Manda selezione (" + n + ")";
+const rigaStoricaSenzaQ = r => (r.confermata || r.in_ordini_il) && SV.quantitaMancante(r);
+const contestoSpesa = r => (r.per || "").replace(/(?:Quantità da verificare: |⚠\s*)?quantità mancante nella distinta\s*(?:[·,;]\s*)?/gi, "").replace(/[\s·,;]+$/, "");
+function righeSpesaVisibili(righe) {
+  const correnti = new Map(), storico = new Map();
+  for (const r of righe) {
+    const k = SV.chiaveRiga(r);
+    if (rigaStoricaSenzaQ(r)) {
+      if (!storico.has(k)) storico.set(k, { id: r.id, inviato: false });
+      const s = storico.get(k);
+      s.inviato ||= !!r.in_ordini_il;
+    } else if (!correnti.has(k) || (!r.in_ordini_il && !r.confermata)) correnti.set(k, r.id);
+  }
+  const perRiga = new Map([...storico].map(([k, s]) => [correnti.get(k) ?? s.id, s]));
+  return { visibili: righe.filter(r => !rigaStoricaSenzaQ(r) || perRiga.has(r.id)), perRiga };
+}
 function spesaHtml(o) {
   const sp = S.ui.spesa && S.ui.spesa.id === o.id ? S.ui.spesa : null, U = S.ui, scrive = puo("spesa") && o.stato !== "annullata";
   const colleg = (o.menu || []).filter(r => r.distinta).length;
@@ -427,16 +499,18 @@ function spesaHtml(o) {
   if (U.generando && !sp) return h + "<p role='status'>Calcolo della spesa…</p></div>";
   if (U.erroreSpesa) h += "<p class='note' role='status'>" + esc(U.erroreSpesa) + " <button type='button' class='btn pv-mini' data-sv='riprova-spesa'>Riprova</button></p>";
   if (U.esito) h += "<div class='ok-msg'>" + esc(U.esito) + "</div>";
-  if (U.problemi && U.problemi.length) h += "<div class='note'><b>Da controllare</b> (vanno verificati; le righe senza quantità sono in lista, in giallo):<ul style='margin:4px 0 0 18px;padding:0'>" + U.problemi.slice(0, 12).map(p => "<li>" + esc(p) + "</li>").join("") + (U.problemi.length > 12 ? "<li>… e altri " + (U.problemi.length - 12) + "</li>" : "") + "</ul></div>";
   const righe = sp ? sp.righe : [];
-  const conti = () => foodCostHtml(o, righe, scrive);
+  const problemi = [...new Set(U.problemi || [])].filter(p => !p.includes("È in lista, in giallo:"));
+  if (problemi.length) h += "<details class='note'><summary><b>Da controllare · " + problemi.length + (problemi.length === 1 ? " avviso" : " avvisi") + "</b></summary><ul>" + problemi.slice(0, 12).map(p => "<li>" + esc(p) + "</li>").join("") + (problemi.length > 12 ? "<li>… e altri " + (problemi.length - 12) + "</li>" : "") + "</ul></details>";
+  const { visibili, perRiga } = righeSpesaVisibili(righe);
+  const conti = () => foodCostHtml(o, visibili, scrive);
   if (!colleg && !righe.length) return h + "<div class='note'>Nessun piatto del menù è collegato a una distinta del Food cost: la lista nasce solo da quelle. Modifica la festa e scegli la distinta di ogni piatto. Gli extra si scrivono lo stesso.</div>" + conti() + "</div>";
   const cambiati = o.spesa_da_rigenerare === true || (o.spesa_ospiti != null && o.spesa_ospiti !== o.ospiti);
   h += "<h5 class='sv-lista-titolo' id='sv-lista-titolo'>Lista della spesa</h5>";
   if (!righe.length) return h + "<p class='p fl'>Nessun prodotto da mostrare.</p>" + conti() + "</div>";
-  const conf = righe.filter(r => r.confermata), da = righe.filter(r => !r.confermata);
+  const conf = visibili.filter(r => r.confermata), da = visibili.filter(r => !r.confermata);
   const somma = l => l.reduce((t, r) => t + (r.costo || 0), 0), senza = l => l.filter(r => r.costo == null).length;
-  const inOrd = righe.filter(r => r.in_ordini_il), daOrd = righe.filter(ordinabile);
+  const inOrd = visibili.filter(r => r.in_ordini_il || perRiga.get(r.id)?.inviato), daOrd = visibili.filter(ordinabile);
   const selezionate = daOrd.filter(r => U.selezione.has(r.id)).length;
   const bloccato = cambiati || U.generando || U.occupato || !!U.erroreSpesa;
   h += "<div class='sv-spesa-barra'><div class='sv-tot-spesa'><div><div class='lab'>Da comprare</div><b>" + da.length + (da.length === 1 ? " riga" : " righe") + "</b> · " + eur2(somma(da)) + (senza(da) ? " <span class='p sm'>+ " + senza(da) + " senza prezzo</span>" : "") + "</div>"
@@ -451,24 +525,25 @@ function spesaHtml(o) {
   h += "<div class='sv-spesa-scroll' role='region' aria-labelledby='sv-lista-titolo' tabindex='0'><table class='sv-spesa-tab' aria-labelledby='sv-lista-titolo'><thead><tr>" + (scrive ? "<th scope='col' class='sv-spesa-check'><label><input type='checkbox' id='sv-seleziona-tutti'" + (daOrd.length && selezionate === daOrd.length ? " checked" : "") + (!daOrd.length || bloccato ? " disabled" : "") + "> Seleziona tutti</label></th>" : "")
     + "<th scope='col' data-lab='Prodotto'>Prodotto</th><th scope='col' data-lab='Quantità'>Quantità</th><th scope='col' data-lab='Costo'>Costo</th><th scope='col' data-lab='Per'>Per</th><th scope='col' class='sv-spesa-check'>Comprato</th></tr></thead><tbody>";
   let forn = null;
-  for (const r of righe) {
+  for (const r of visibili) {
     if (r.fornitore !== forn) {
       forn = r.fornitore;
-      const g = righe.filter(x => x.fornitore === forn);
+      const g = visibili.filter(x => x.fornitore === forn);
       const pronte = g.filter(ordinabile), nSel = pronte.filter(r => U.selezione.has(r.id)).length;
       h += "<tr class='sv-forn'><td colspan='" + (scrive ? 6 : 5) + "'><div class='sv-forn-barra'><div><b>" + esc(forn || "Senza fornitore (ingredienti scritti a mano)") + "</b> <span class='p sm'>" + g.length + (g.length === 1 ? " riga" : " righe") + " · " + eur2(somma(g)) + "</span></div>"
         + (scrive && pronte.length ? "<button type='button' class='btn out' data-sv='ordini-fornitore' data-f='" + escA(forn) + "'" + (!nSel ? " hidden" : "") + (!nSel || bloccato ? " disabled" : "") + " title='Manda la selezione di " + escA(forn) + " agli Ordini'>" + mandaFornitore(nSel) + "</button>" : "") + "</div></td></tr>";
     }
     const qMod = scrive && !r.in_ordini_il && !r.confermata;
     const manca = SV.quantitaMancante(r);
-    h += "<tr class='" + (r.confermata ? "sv-ok" : manca ? "sv-manca" : "") + "'>" + (scrive ? "<td class='sv-spesa-check'><input type='checkbox' data-sv-sel='" + r.id + "'" + (ordinabile(r) && U.selezione.has(r.id) ? " checked" : "") + (!ordinabile(r) || bloccato ? " disabled" : "") + " aria-label='Seleziona per Ordini: " + escA(r.descrizione) + "'></td>" : "")
+    const storico = perRiga.get(r.id);
+    h += "<tr class='" + (manca ? "sv-manca" : r.confermata ? "sv-ok" : "") + "'>" + (scrive ? "<td class='sv-spesa-check'><input type='checkbox' data-sv-sel='" + r.id + "'" + (ordinabile(r) && U.selezione.has(r.id) ? " checked" : "") + (!ordinabile(r) || bloccato ? " disabled" : "") + " aria-label='Seleziona per Ordini: " + escA(r.descrizione) + "'></td>" : "")
       + "<td data-lab='Prodotto'><b>" + esc(r.descrizione) + "</b>" + (r.confermata && r.confermata_da ? "<div class='p sm'>preso il " + esc(M.dtIT ? M.dtIT(r.confermata_il) : "") + "</div>" : "")
-      + (r.in_ordini_il ? "<div class='p sm'><span class='pill sv-l'>negli Ordini</span></div>" : "")
-      + (manca ? "<div class='sv-manca-nota'>⚠ Quantità mancante nella distinta: scrivila qui" + (qMod ? "" : " (serve il permesso di modifica)") + "</div>" : "") + "</td>"
-      + "<td data-lab='Quantità'>" + (qMod ? "<span class='sv-qm'><input type='text' inputmode='decimal' class='sv-qin' data-sv-q='" + r.id + "' value='" + (manca ? "" : escA(inCampo(r.quantita))) + "' placeholder='quanto?' maxlength='10' aria-label='Quantità di " + escA(r.descrizione) + "'" + (U.occupato || U.generando ? " disabled" : "") + "> " + esc(r.unita) + "</span>"
-        : manca ? "<b>da inserire</b> " + esc(r.unita) : M.num(r.quantita, 2) + " " + esc(r.unita)) + (r.manuale ? " <span class='p sm' title='Quantità scritta a mano: rigenerare non la cambia'>✎</span>" : "") + "</td>"
-      + "<td data-lab='Costo'>" + (r.costo != null ? eur2(r.costo) : "<span class='fl' title='Nessun prezzo di fattura per questo prodotto'>senza prezzo</span>") + "</td>"
-      + "<td data-lab='Per' class='p sm'>" + esc(r.per || "") + "</td>"
+      + (r.in_ordini_il && !manca ? " <span class='pill sv-l'>negli Ordini</span>" : "")
+      + (storico ? " <span class='sv-storico p sm'>" + (storico.inviato ? "Invio precedente da verificare" : "Acquisto precedente da verificare") + "</span>" : "") + "</td>"
+      + "<td data-lab='Quantità'>" + (qMod ? "<span class='sv-qm'><input type='text' inputmode='decimal' class='sv-qin' data-sv-q='" + r.id + "' value='" + (manca ? "" : escA(inCampo(r.quantita))) + "' placeholder='" + (manca ? "Inserisci" : "quanto?") + "' maxlength='10' aria-label='" + (manca ? "Inserisci quantità di " : "Quantità di ") + escA(r.descrizione) + "'" + (U.occupato || U.generando ? " disabled" : "") + "> " + esc(r.unita) + "</span>"
+        : manca ? "Da verificare" : esc(inCampo(r.quantita)) + " " + esc(r.unita)) + (r.manuale ? " <span class='p sm' title='Quantità scritta a mano: resta invariata negli aggiornamenti'>✎</span>" : "") + "</td>"
+      + "<td data-lab='Costo'>" + (manca ? "—" : r.costo != null ? eur2(r.costo) : "<span class='fl' title='Costo non disponibile per questo prodotto'>senza prezzo</span>") + "</td>"
+      + "<td data-lab='Per' class='p sm'>" + esc(contestoSpesa(r)) + "</td>"
       + "<td class='sv-spesa-check'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (!scrive || bloccato || manca ? " disabled" : "") + " aria-label='Comprato: " + escA(r.descrizione) + "'></td></tr>";
   }
   return h + "</tbody></table></div>"
@@ -866,6 +941,7 @@ function aggancia(root) {
     if (!document.hidden) sincronizzaServizio();
   }, 15000);
   root.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.isComposing && e.target.matches("[data-sv-q]")) { e.preventDefault(); e.target.blur(); return; }
     if (e.key === "Escape" && S.ui.stampaAperta && e.target.closest("#sv-scelta-stampa, #sv-stampa")) {
       e.stopPropagation(); S.ui.stampaAperta = false; ridisegna(); el("sv-stampa")?.focus();
     }

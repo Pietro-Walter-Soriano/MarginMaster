@@ -109,11 +109,11 @@ async function ricetteCucina(db, tenant, id) {
     UNION
     SELECT (r->>'id')::bigint FROM ricette x JOIN distinta d ON d.tenant_id=$1 AND d.id=x.id
       CROSS JOIN LATERAL jsonb_array_elements(d.righe) r WHERE r->>'t'='dis' AND r->>'id' ~ '^[0-9]{1,16}$'
-  ) SELECT d.id,d.nome,d.resa,d.resa_um,d.persone_per_porzione,d.righe FROM ricette x JOIN distinta d ON d.tenant_id=$1 AND d.id=x.id ORDER BY d.id`,
+  ) SELECT d.id,d.nome,d.sezione,d.resa,d.resa_um,d.persone_per_porzione,d.righe FROM ricette x JOIN distinta d ON d.tenant_id=$1 AND d.id=x.id ORDER BY d.id`,
   [tenant, o.menu.map(r => r.distinta).filter(Number.isSafeInteger)]);
   return {
     ospiti: o.ospiti, menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })), coperti: o.sala?.coperti || null,
-    ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
+    ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, sezione: d.sezione, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
       righe: (d.righe || []).map(({ t, id, nome, desc, taglio, um, q, u, scarto }) => ({ t, id, nome, desc, taglio, um, q, u, scarto })) })),
   };
 }
@@ -223,7 +223,7 @@ async function spesaGenera(cli, tenant, sess, c, w) {
     `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, manuale, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 ORDER BY id FOR UPDATE`, [tenant, id])).rows;
   /* restano com'erano le righe CONFERMATE, quelle con la quantita' scritta a mano e quelle gia' mandate agli Ordini (D-260): sono scelte di una persona o ordini gia' partiti */
   const tieni = r => r.confermata || r.manuale || r.in_ordini_il != null;
-  const conf = prima.filter(tieni).map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore, unita: r.unita, quantita: Number(r.quantita) }));
+  const conf = prima.filter(tieni);
   const manuali = new Set(prima.filter(r => r.manuale && !r.confermata && !r.in_ordini_il).map(SV.chiaveRiga));
   const daInserire = SV.integra(v.righe.filter(r => !manuali.has(SV.chiaveRiga(r))), conf);
   const integrazioni = daInserire.filter(r => r.integrazione).length;
