@@ -428,6 +428,10 @@ function dettaglioMenuHtml(o) {
         + x.righe.map(r => "<div class='sv-piatto'>" + esc(r.nome) + qTxt(r) + ingredientiHtml(o, r) + "</div>").join("") + "</div>").join("") || "<p class='p sm sv-menu-vuoto'>Nessuna pietanza inserita.</p>") + "</div></details>";
   }).join("");
 }
+function pulsanteSpesa(id, azione, dis) {
+  const apreQui = azione === "apri-spesa" ? " aria-controls='sv-spesa' aria-expanded='" + S.ui.spesaAperta + "'" : "";
+  return "<button type='button' class='btn' id='" + id + "' data-sv='" + azione + "'" + apreQui + dis + ">" + titoloSpesa + "</button>";
+}
 function dettaglioHtml(o) {
   const e = SV.economia(o), eco = puo("economia");
   let h = "<div style='margin:0 0 10px'><button type='button' class='btn' data-sv='elenco'>← Tutte le feste</button></div>";
@@ -436,7 +440,7 @@ function dettaglioHtml(o) {
   const U = S.ui, dis = U.occupato || U.generando ? " disabled" : "";
   h += "<div class='sv-azioni sv-azioni-festa' role='group' aria-label='Azioni della festa'>"
     + "<button type='button' class='btn pri' id='sv-stampa' data-sv='stampa' aria-controls='sv-scelta-stampa' aria-expanded='" + U.stampaAperta + "'" + dis + ">Stampa ▾</button>"
-    + (puo("spesa") ? "<button type='button' class='btn' id='sv-apri-spesa' data-sv='apri-spesa' aria-controls='sv-spesa' aria-expanded='" + U.spesaAperta + "'" + dis + ">" + titoloSpesa + "</button>" : "")
+    + (puo("spesa") ? pulsanteSpesa("sv-apri-spesa", "apri-spesa", dis) : "")
     + (puo("modifica") ? "<button type='button' class='btn' data-sv='modifica' title='Modifica la festa' aria-label='Modifica la festa'" + dis + ">✎ Modifica</button>"
       + (o.stato === "confermata" ? "<button type='button' class='btn sv-stato-ok' data-sv='stato' data-s='svolta'" + dis + ">Segna come svolta</button><button type='button' class='btn sv-stato-no' data-sv='stato' data-s='annullata'" + dis + ">Annulla festa</button>"
         : "<button type='button' class='btn' data-sv='stato' data-s='confermata'" + dis + ">Riapri la festa</button>") : "") + "</div>"
@@ -912,6 +916,7 @@ function menuPersoneHtml(F, dd, FC, eco) {
   const s = F.sala, tipi = SV.tipiMenu(s), raggiunto = tipi.filter(([k]) => SV.menuPersonalizzato(k)).length >= SV.MAX_MENU_PERSONALIZZATI;
   return "<div class='sv-menu-editor'><div class='sv-menu-intro'><h4>Menù della festa</h4><span id='sv-mp-stato' class='sv-mp-stato' role='status'></span>"
     + "<button type='button' id='sv-aggiungi-menu' class='btn' data-sv='nuovo-menu'" + (raggiunto || F.pannelli.aggiunta ? " disabled" : "") + ">+ Aggiungi menù</button></div>"
+    + (puo("spesa") ? "<div class='sv-azioni sv-menu-spesa'>" + pulsanteSpesa("sv-menu-spesa", "menu-spesa", S.ui.occupato ? " disabled" : "") + "</div>" : "")
     + (raggiunto ? "<p class='p sm'>Puoi aggiungere fino a " + SV.MAX_MENU_PERSONALIZZATI + " menù personalizzati per festa.</p>" : "")
     + (F.pannelli.aggiunta ? "<div class='sv-menu-nuovo'><div class='sv-menu-cerca'><label class='fo-c'>Nome del nuovo menù<input type='text' id='sv-nuovo-menu-nome' maxlength='80' value='" + escA(F.pannelli.aggiunta.nome) + "' placeholder='Es. Vegetariano' aria-describedby='sv-nuovo-menu-errore' autocomplete='off'></label>"
       + "<button type='button' class='btn pri' data-sv='conferma-nuovo-menu'>Crea menù</button><button type='button' class='btn' data-sv='annulla-nuovo-menu'>Annulla</button></div><div id='sv-nuovo-menu-errore' class='p sm' role='alert'></div></div>" : "")
@@ -999,7 +1004,7 @@ function formHtml() {
     + "<div style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'><button type='button' class='btn' data-sv='salva'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
     + "<button type='button' class='btn' data-sv='annulla'>Annulla</button>"
     + (F.id ? "<button type='button' class='btn' data-sv='elimina' style='margin-left:auto'>Elimina</button>" : "") + "</div>"
-    + "<div class='p sm' id='sv-esito' role='status'>" + esc(F.errore || "") + "</div></div>";
+    + "<div class='p sm' id='sv-esito' role='status' tabindex='-1'>" + esc(F.errore || "") + "</div></div>";
   return h;
 }
 /* i conti che si vedono mentre si scrive (solo livello 1) */
@@ -1036,6 +1041,15 @@ function sincronizzaServizio() {
   const U = S.ui;
   if (!el("sv-root") || window.MEDUZA_TAB?.() !== "servizio" || U.form || U.extra || U.occupato || spesaInModifica() || el("sv-vel-foglio")) return;
   if (U.spesaAperta) return aggiornaSpesa();
+}
+async function apriListaSpesa({ scorri = false } = {}) {
+  const U = S.ui, id = U.sel;
+  U.spesaAperta = true;
+  await aggiornaSpesa({ apertura: true });
+  if (U.sel !== id || !U.spesaAperta || U.form) return;
+  const titolo = el("sv-spesa-titolo");
+  titolo?.focus({ preventScroll: true });
+  if (scorri) titolo?.scrollIntoView?.({ block: "start" });
 }
 function ridisegna() {
   const box = el("sv-corpo"); if (!box) return;
@@ -1158,10 +1172,8 @@ function aggancia(root) {
     }
     if (a === "apri-spesa" || a === "riprova-spesa") {
       if (!puo("spesa") || U.occupato || U.generando) return;
-      U.spesaAperta = a === "riprova-spesa" || !U.spesaAperta;
-      if (!U.spesaAperta) { ridisegna(); el("sv-apri-spesa")?.focus(); return; }
-      const id = U.sel;
-      return aggiornaSpesa({ apertura: true }).then(() => { if (U.sel === id && U.spesaAperta) el("sv-spesa-titolo")?.focus({ preventScroll: true }); });
+      if (a === "apri-spesa" && U.spesaAperta) { U.spesaAperta = false; ridisegna(); el("sv-apri-spesa")?.focus(); return; }
+      return apriListaSpesa();
     }
     if (a === "vai-ordini") return window.MEDUZA_ORDINI?.apriListaFeste();
     if (a === "ordini-selezionati") return agliOrdini();
@@ -1182,7 +1194,14 @@ function aggancia(root) {
     }
     if (a === "elenco") { azzeraFesta(); U.msg = null; return ridisegna(); }
     if (a === "nuovo") { azzeraFesta(); U.form = vuoto(); U.msg = null; return ridisegna(); }
-    if (a === "modifica") { const o = ordineDi(U.sel); if (o && !U.occupato && !U.generando) { U.form = daOrdine(o); U.msg = null; ridisegna(); } return; }
+    if (a === "modifica") {
+      const o = ordineDi(U.sel);
+      if (o && !U.occupato && !U.generando) {
+        U.form = daOrdine(o); U.msg = null; ridisegna();
+        U.form.firmaIniziale = JSON.stringify(daForm(U.form));
+      }
+      return;
+    }
     if (a === "annulla") { U.form = null; return ridisegna(); }
     if (["campo-aggiungi", "campo-togli", "ref-aggiungi", "ref-togli"].includes(a) && U.form) {
       const ref = a.startsWith("ref-");
@@ -1209,20 +1228,31 @@ function aggancia(root) {
       if (r) F.pannelli.opzioniAperte.delete(r);
       return ridisegna();
     }
-    if (a === "salva" && U.form) {
-      if (U.occupato) return;
+    if ((a === "salva" || a === "menu-spesa") && U.form) {
+      const apriSpesa = a === "menu-spesa";
+      if (U.occupato || (apriSpesa && (!puo("spesa") || U.generando))) return;
       const F = leggiForm();
       if (F.pannelli.aggiunta) {
         el("sv-nuovo-menu-errore").textContent = "Crea il nuovo menù o annulla prima di salvare la festa.";
         el("sv-nuovo-menu-nome").focus(); return;
       }
-      const x = daForm(F), v = SV.valida(x, { prezzo: puo("economia") });
-      if (v.errore) { F.errore = "⚠ " + v.errore; return ridisegna(); }
+      const x = daForm(F);
+      if (apriSpesa && F.id && JSON.stringify(x) === F.firmaIniziale) {
+        U.form = null;
+        return apriListaSpesa({ scorri: true });
+      }
+      const v = SV.valida(x, { prezzo: puo("economia") });
+      if (v.errore) { F.errore = "⚠ " + v.errore; ridisegna(); if (apriSpesa) el("sv-esito")?.focus(); return; }
+      if (apriSpesa && !window.confirm("Salvare la festa e aprire la lista della spesa aggiornata?")) return;
       U.occupato = true; F.errore = "salvo…"; ridisegna();
       const corpoP = Object.assign({ azione: "ordine", id: F.id || undefined, menu_personalizzati: true }, v.ordine);
       if (!puo("economia")) delete corpoP.prezzo_persona;
       return posta(corpoP).then(j => { U.form = null; U.sel = j.id || F.id || null; U.msg = { ok: true, testo: "Festa salvata." }; if (U.sel && puo("spesa")) return carica(U.sel); })
-        .catch(err => { F.errore = "⚠ non salvata: " + err.message; }).then(() => { U.occupato = false; ridisegna(); if (!U.form && U.spesaAperta) return aggiornaSpesa({ apertura: true }); });
+        .catch(err => { F.errore = "⚠ non salvata: " + err.message; }).then(() => {
+          U.occupato = false; ridisegna();
+          if (apriSpesa) { if (!U.form && U.sel && puo("spesa")) return apriListaSpesa({ scorri: true }); el("sv-esito")?.focus(); }
+          if (!U.form && U.spesaAperta) return aggiornaSpesa({ apertura: true });
+        });
     }
     if (a === "elimina" && U.form && U.form.id) {
       if (U.occupato || !confirm("Eliminare questa festa e la sua lista della spesa? Non si può rifare (si può annullare dal Registro modifiche per 15 giorni).")) return;

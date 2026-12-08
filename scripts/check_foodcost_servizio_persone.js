@@ -28,7 +28,8 @@ let rifiutaSalvataggioFc = false;
 const o = { id: 8, titolo: "Festa prova", cliente: "Cliente prova", data: "2026-11-28", stato: "confermata", ospiti: 25, ospiti_contratto: 30, prezzo_persona: 123.45,
   menu: [{ sez: "Primi", distinta: 7, nome: distinta.nome, q: 1, um: "PORZ" }] };
 const errori = [];
-let generata, lista = [], inviate = [], festa = { ...o }, lettureCentri = 0;
+let generata, lista = [], inviate = [], festa = { ...o }, lettureCentri = 0, salvataggiFesta = 0;
+let rifiutaSalvataggioFesta = false;
 /* Si esegue il vero handler, sostituendo solo sessione e database. I valori salvati nella
    lista Ordini vengono poi letti dalle viste: il mock non inventa la quota a persona. */
 async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/ordini_servizio") {
@@ -136,7 +137,11 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
         if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, false, String(url)));
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "spesa-quantita") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
-        if (corpo?.azione === "ordine") ({ status, j } = await passaAgliOrdini(corpo, festa.spesa_ospiti));
+        if (corpo?.azione === "ordine") {
+          salvataggiFesta++;
+          if (rifiutaSalvataggioFesta) { status = 409; j = { errore: "Salvataggio rifiutato nella prova" }; }
+          else ({ status, j } = await passaAgliOrdini(corpo, festa.spesa_ospiti));
+        }
       } else if (rotta === "/api/ordini") {
         j = { oggi: o.data, lista: inviate, ordini: inviate.length ? [{ id: 12, stato: "aperto", creato: o.data, inviato_il: o.data + "T11:00:00Z",
           fornitore: distinta.righe[0].forn, righe: inviate, consegne: [] }] : [] };
@@ -900,6 +905,46 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const foglioRidotto = await attendi(() => el("sv-foglio-fr"));
   assert.deepEqual([...foglioRidotto.contentDocument.querySelectorAll(".fg-menu h2")].map(h => h.textContent), ["Menù Terra · Menu del 14 dicembre 22 coperti"]);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioRidotto.contentWindow }));
+
+  // La scorciatoia nel menù apre la stessa spesa, senza salvare un modulo invariato.
+  await clic("#sv-apri-spesa");
+  const spesaInTesta = el("sv-apri-spesa").innerHTML;
+  await clic("[data-sv='modifica']");
+  assert.equal(el("sv-menu-spesa").innerHTML, spesaInTesta);
+  assert.ok(el("sv-menu-spesa").closest(".sv-menu-editor"));
+  const primaScorciatoia = salvataggiFesta;
+  w.confirm = () => { assert.fail("Un modulo invariato non chiede conferma"); };
+  await clic("#sv-menu-spesa");
+  await attendi(() => d.activeElement?.id === "sv-spesa-titolo" && el("sv-lista-titolo"), "la scorciatoia apre la lista esistente");
+  assert.equal(salvataggiFesta, primaScorciatoia);
+  assert.equal(el("sv-apri-spesa").getAttribute("aria-expanded"), "true");
+
+  await clic("[data-sv='modifica']");
+  scriviFc("sv-op", "24");
+  await clic("#sv-menu-spesa");
+  assert.match(el("sv-esito").textContent, /devono essere 24/);
+  assert.equal(d.activeElement.id, "sv-esito");
+  scriviFc("sv-cop-terra", "24");
+  const spesaPrimaDelSalvataggio = generata;
+  let confermaSpesa;
+  w.confirm = testo => { confermaSpesa = testo; return false; };
+  await clic("#sv-menu-spesa");
+  assert.match(confermaSpesa, /Salvare la festa e aprire la lista/);
+  assert.equal(el("sv-cop-terra").value, "24", "annullando restano i dati non salvati");
+  assert.equal(salvataggiFesta, primaScorciatoia);
+  assert.equal(generata, spesaPrimaDelSalvataggio);
+  w.confirm = () => true;
+  rifiutaSalvataggioFesta = true;
+  await clic("#sv-menu-spesa");
+  await attendi(() => el("sv-esito")?.textContent.includes("Salvataggio rifiutato"), "errore di salvataggio in modifica");
+  assert.equal(el("sv-cop-terra").value, "24");
+  assert.equal(generata, spesaPrimaDelSalvataggio);
+  rifiutaSalvataggioFesta = false;
+  await clic("#sv-menu-spesa");
+  await attendi(() => d.activeElement?.id === "sv-spesa-titolo" && generata.ospiti === 24, "la scorciatoia apre la lista aggiornata dopo il salvataggio");
+  assert.equal(festa.sala.coperti.terra, 24);
+  assert.ok(Math.abs(qtaSugo(generata.righe) - 1.32) < 1e-9);
+  assert.equal(salvataggiFesta, primaScorciatoia + 2);
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });
