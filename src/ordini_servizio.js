@@ -47,6 +47,17 @@
   const SERVIZI = [["siae", "Permesso SIAE"], ["dj", "Prestazione musicale DJ"], ["video", "Videoproiezione"], ["torta", "Torta scenica"], ["cocktail", "Cocktail"], ["open_bar", "Open bar"]];
   const RISERVATI = [["dj", "DJ"], ["cocktail", "Cocktail"]];
   const doc = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+  const MAX_MENU_PERSONALIZZATI = 12;
+  const menuPersonalizzato = k => typeof k === "string" && /^extra-[a-f0-9]{12}$/.test(k);
+  const normalizzaNomeMenu = v => typeof v === "string" && !CTRL.test(v) && v.length <= 80 ? pulito(v) : "";
+  const chiaveNomeMenu = v => v.toLocaleLowerCase("it");
+  function tipiMenu(sala) {
+    return TIPI_MENU.concat(Object.entries(doc(sala?.nomi_menu))
+      .filter(([k]) => menuPersonalizzato(k))
+      .map(([k, v]) => [k, normalizzaNomeMenu(v) || "Menù personalizzato"])
+      .sort((a, b) => a[1].localeCompare(b[1], "it")));
+  }
+  const nomiMenuRiservati = () => [...TIPI_MENU.map(([, l]) => l), "Portate per tutti", "Tutti i coperti"];
   /* I dati riservati di una festa sono di DUE tipi (D-309). I CONTATTI (festeggiato, referenti) li vede e li scrive chi ha «Ordini di servizio — contatti del cliente»,
      di partenza anche il livello 2; i SOLDI (acconto, costi DJ e cocktail, costo a persona dei menù) restano del solo livello 1. */
   const RISERVATI_CONTATTI = ["festeggiato", "festeggiato_telefono", "festeggiato_email", "referenti"];
@@ -56,8 +67,11 @@
     return { tavoli: tavoli ?? null, coperti: coperti ?? null, ...(nomi_menu ? { nomi_menu } : {}), allestimento: allestimento || {}, servizi: servizi || {}, campi: campi || [],
       ...(economia ? { prezzi: prezzi ?? null } : {}), ...(economia || contatti ? { riservati: parte } : {}) };
   };
-  const copertiPer = (o, tipo) => tipo ? (o.sala?.coperti?.[tipo] ?? 0) : o.ospiti;
-  const nomeSceltoMenu = (o, tipo) => tipo ? doc(o?.sala?.nomi_menu)[tipo] || "" : "";
+  const copertiPer = (o, tipo) => tipo ? (Object.hasOwn(doc(o.sala?.coperti), tipo) ? o.sala.coperti[tipo] ?? 0 : 0) : o.ospiti;
+  const nomeSceltoMenu = (o, tipo) => {
+    const nomi = doc(o?.sala?.nomi_menu);
+    return tipo && Object.hasOwn(nomi, tipo) ? nomi[tipo] || "" : "";
+  };
   const firmaMenu = o => JSON.stringify((o.menu || []).filter(r => r.distinta).map(r => {
     const nome = nomeSceltoMenu(o, r.tipo);
     return [r.distinta, r.q, r.um, r.tipo || "", copertiPer(o, r.tipo), r.pax || null, ...(nome ? [nome] : [])];
@@ -77,17 +91,28 @@
     try {
       if (s.tavoli != null) out.tavoli = intero(s.tavoli, "Tavoli");
       if (Object.hasOwn(s, "nomi_menu")) {
-        out.nomi_menu = Object.fromEntries(TIPI_MENU.map(([k, l]) => [k, testo(doc(s.nomi_menu)[k], 80, "Nome menù " + l)]).filter(([, v]) => v));
+        const nomi = doc(s.nomi_menu), altri = Object.entries(nomi).filter(([k]) => !TIPI_MENU.some(([id]) => id === k));
+        if (altri.length > MAX_MENU_PERSONALIZZATI) throw new Error("Al massimo " + MAX_MENU_PERSONALIZZATI + " menù personalizzati per festa.");
+        out.nomi_menu = Object.fromEntries(TIPI_MENU.map(([k, l]) => [k, testo(nomi[k], 80, "Nome menù " + l)]).filter(([, v]) => v));
+        const usati = new Set([...nomiMenuRiservati(), ...Object.values(out.nomi_menu)].map(chiaveNomeMenu));
+        for (const [k, v] of altri) {
+          const nome = normalizzaNomeMenu(v), chiave = chiaveNomeMenu(nome);
+          if (!menuPersonalizzato(k) || !nome) throw new Error("Ogni menù personalizzato richiede un nome valido (max 80 caratteri).");
+          if (usati.has(chiave)) throw new Error("Il nome del menù «" + nome + "» è già in uso.");
+          usati.add(chiave); out.nomi_menu[k] = nome;
+        }
       }
+      const tipi = tipiMenu(out);
       if (s.coperti != null) {
         const cp = doc(s.coperti);
-        out.coperti = Object.fromEntries(TIPI_MENU.filter(([k]) => k !== "alpha" || Object.hasOwn(cp, k)).map(([k, lab]) => [k, intero(cp[k] ?? 0, "Coperti " + lab)]));
+        if (Object.keys(cp).some(k => !tipi.some(([id]) => id === k))) throw new Error("I coperti fanno riferimento a un menù non presente.");
+        out.coperti = Object.fromEntries(tipi.filter(([k]) => (k !== "alpha" && !menuPersonalizzato(k)) || Object.hasOwn(cp, k)).map(([k, lab]) => [k, intero(cp[k] ?? 0, "Coperti " + lab)]));
         if (Object.values(out.coperti).reduce((a, b) => a + b, 0) !== ospiti) throw new Error("I coperti dei menù devono essere " + ospiti + " in tutto.");
       }
       /* il costo a persona di ciascun menù: dei soldi, quindi del solo livello 1 */
       if (economia && s.prezzi != null) {
         const pz = doc(s.prezzi), prezzi = {};
-        for (const [k, lab] of TIPI_MENU.filter(([k]) => k !== "alpha" || Object.hasOwn(pz, k))) {
+        for (const [k, lab] of tipi.filter(([k]) => (k !== "alpha" && !menuPersonalizzato(k)) || Object.hasOwn(pz, k))) {
           const v = pz[k];
           if (v == null || v === "") { prezzi[k] = null; continue; }
           if (typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > MAX_PREZZO) throw new Error("Costo a persona del menù " + lab + ": un importo maggiore di zero.");
@@ -220,7 +245,7 @@
         const um = r.um == null || r.um === "" ? "PORZ" : r.um;
         if (UM_MENU.indexOf(um) < 0) return e(n + "unità: " + UM_MENU.join(", "));
         const tipo = r.tipo ?? "";
-        if (tipo !== "" && !TIPI_MENU.some(([k]) => k === tipo)) return e(n + "tipo di menù non valido");
+        if (tipo !== "" && !TIPI_MENU.some(([k]) => k === tipo) && !menuPersonalizzato(tipo)) return e(n + "tipo di menù non valido");
         /* D-311: PAX come nel Food cost: quante persone condividono UNA porzione (1 = una a testa, 4 = una ogni quattro). Solo per i piatti a porzioni. */
         let pax = null;
         if (r.pax != null && r.pax !== "") {
@@ -235,6 +260,8 @@
     if (anag.acconto != null && prezzo != null && anag.acconto > r2(prezzo * Math.max(ospC, ospiti))) return e("acconto: non puo' superare il totale della festa (" + r2(prezzo * Math.max(ospC, ospiti)) + " €)");
     const sale = x.sala === undefined ? {} : validaSala(x.sala, ospiti, anag.acconto, !!opz?.prezzo, !!(opz?.prezzo || opz?.cliente));
     if (sale.errore) return sale;
+    const tipiValidi = new Set(tipiMenu(sale.sala).map(([k]) => k));
+    if (menu.some(r => r.tipo && !tipiValidi.has(r.tipo))) return e("Una portata è assegnata a un menù non presente.");
     if (sale.sala && !sale.sala.coperti && menu.some(r => r.tipo)) return e("Imposta i coperti nei pannelli dei menù per usare portate dedicate.");
     return { ordine: Object.assign({ data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota }, anag, sale) };
   }
@@ -244,8 +271,9 @@
     const c = Number(o.ospiti_contratto) || 0, p = Number(o.ospiti) || 0;
     /* D-309: se la festa ha piu' menu con un costo a persona ciascuno (adulti 1, adulti 2, baby), il totale e' la somma persone × costo di ogni menu */
     const pm = o.sala && o.sala.prezzi, cp = o.sala && o.sala.coperti;
-    if (pm && cp && TIPI_MENU.some(([k]) => pm[k] > 0)) {
-      const base = r2(TIPI_MENU.reduce((t, [k]) => t + (Number(cp[k]) || 0) * (Number(pm[k]) || 0), 0)), n = TIPI_MENU.reduce((t, [k]) => t + (Number(cp[k]) || 0), 0);
+    const tipi = tipiMenu(o.sala);
+    if (pm && cp && tipi.some(([k]) => pm[k] > 0)) {
+      const base = r2(tipi.reduce((t, [k]) => t + (Number(cp[k]) || 0) * (Number(pm[k]) || 0), 0)), n = tipi.reduce((t, [k]) => t + (Number(cp[k]) || 0), 0);
       const extra = Math.max(0, p - c), pagati = Math.max(c, p), medio = n > 0 ? r2(base / n) : null;
       return { pagati, extra, prezzo: medio, base, extraTot: medio != null ? r2(medio * extra) : null, totale: medio != null ? r2(base + medio * extra) : null, perMenu: true };
     }
@@ -307,11 +335,12 @@
   }
 
   /** Il menu in una riga di testo, per il registro modifiche e per le anteprime: «Antipasti: Bruschetta · Primi: Tagliolini ai frutti di mare (0,5)…» */
-  function menuTesto(menu) {
+  function menuTesto(menu, sala) {
     const l = Array.isArray(menu) ? menu : [];
     if (!l.length) return "(menu vuoto)";
+    const tipi = new Map(tipiMenu(sala));
     return l.length + (l.length === 1 ? " piatto: " : " piatti: ") + l.map(r => {
-      const et = [TIPI_MENU.find(([k]) => k === r.tipo)?.[1], r.sez].filter(Boolean).join(" / ");
+      const et = [nomeSceltoMenu({ sala }, r.tipo) || tipi.get(r.tipo), r.sez].filter(Boolean).join(" / ");
       return (et ? et + ": " : "") + r.nome + (r.pax > 1 ? " (PAX " + r.pax + ")" : r.q !== 1 ? " (" + String(r.q).replace(".", ",") + " a testa)" : "");
     }).join(" · ");
   }
@@ -418,5 +447,5 @@
     };
   }
 
-  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, datiSala, copertiPer, nomeSceltoMenu, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, quantitaMancante, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
+  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, tipiMenu, menuPersonalizzato, normalizzaNomeMenu, chiaveNomeMenu, nomiMenuRiservati, MAX_MENU_PERSONALIZZATI, datiSala, copertiPer, nomeSceltoMenu, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, quantitaMancante, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
 });

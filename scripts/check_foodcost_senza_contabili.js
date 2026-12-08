@@ -66,6 +66,23 @@ assert.equal(e.base, 690); assert.equal(e.extra, 2); assert.equal(e.totale, SV.r
 e = SV.economia({ ospiti_contratto: 20, ospiti: 20, prezzo_persona: 45 });
 assert.equal(e.totale, 900, "senza prezzi per menu' vale il costo a persona di sempre");
 
+/* D-329: una chiave stabile distingue il menù personalizzato dal suo nome. */
+const custom = "extra-1234abcdef00", custom2 = "extra-0000abcdef00";
+const salaExtra = { nomi_menu: { [custom]: " Vegetariano " }, coperti: { terra: 12, [custom]: 5 }, prezzi: { terra: 40, [custom]: 30 } };
+const menuExtra = [{ nome: "Piatto verde", tipo: custom, distinta: 7, q: 1 }];
+const salvaExtra = SV.valida({ ...base, sala: salaExtra, menu: menuExtra }, { prezzo: true });
+assert.ok(!salvaExtra.errore, salvaExtra.errore);
+assert.equal(salvaExtra.ordine.sala.nomi_menu[custom], "Vegetariano");
+assert.equal(SV.copertiPer(salvaExtra.ordine, custom), 5);
+assert.equal(SV.economia(salvaExtra.ordine).totale, 630);
+assert.match(SV.menuTesto(menuExtra, salaExtra), /Vegetariano/);
+assert.notEqual(SV.firmaMenu(salvaExtra.ordine), SV.firmaMenu({ ...salvaExtra.ordine, sala: { ...salaExtra, nomi_menu: { [custom]: "Verde" } } }));
+assert.match(SV.valida({ ...base, sala: { coperti: { terra: 17 } }, menu: menuExtra }).errore, /menù non presente/);
+assert.match(SV.valida({ ...base, sala: { nomi_menu: { [custom]: "Baby" } } }).errore, /già in uso/);
+assert.match(SV.valida({ ...base, sala: { nomi_menu: { [custom]: "Verde", [custom2]: " verde " } } }).errore, /già in uso/);
+assert.match(SV.valida({ ...base, sala: { nomi_menu: JSON.parse('{"__proto__":"X"}') } }).errore, /nome valido/);
+assert.match(SV.valida({ ...base, sala: { coperti: { terra: 16, [custom2]: 1 } } }).errore, /menù non presente/);
+
 /* ---- lista della spesa: una spezia da 0,4 g non fa saltare tutta la lista (D-310) */
 const ls = SV.validaSpesa([{ descrizione: "Pepe", fornitore: "X", unita: "kg", quantita: 0.0004, costo: 0.01 }, { descrizione: "Sale", fornitore: "X", unita: "kg", quantita: 2, costo: 1 }]);
 assert.ok(!ls.errore); assert.ok(ls.righe.every(r => r.quantita > 0), "nessuna quantita' a zero: il database la rifiuterebbe");

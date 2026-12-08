@@ -121,12 +121,12 @@ async function ricetteCucina(db, tenant, id) {
 /* l'ordine com'e' scritto, per il registro: i soli campi che si leggono */
 const comeScritto = (o, economia, cliente = economia) => {
   const x = { data: dIT(o.data), titolo: o.titolo, cliente: o.cliente, stato: SV.NOME_STATO[o.stato] || o.stato, contratto: o.ospiti_contratto, partecipanti: o.ospiti,
-    menu: SV.menuTesto(o.menu), note: o.nota, sala: JSON.stringify(SV.datiSala(o.sala, false)) };
+    menu: SV.menuTesto(o.menu, o.sala), note: o.nota, sala: JSON.stringify(SV.datiSala(o.sala, false)) };
   if (cliente) { x.email = o.cliente_email || null; x.telefono = o.cliente_telefono || null; x.indirizzo = o.cliente_indirizzo || null; }
   if (economia) {
     x.prezzo = o.prezzo_persona == null ? null : eur(o.prezzo_persona);
     x.acconto = o.acconto == null ? null : eur(o.acconto);
-    if (o.sala && o.sala.prezzi) x.prezzi_menu = SV.TIPI_MENU.filter(([k]) => o.sala.prezzi[k] != null).map(([k, l]) => l + " " + eur(o.sala.prezzi[k])).join(" · ") || null;
+    if (o.sala && o.sala.prezzi) x.prezzi_menu = SV.tipiMenu(o.sala).filter(([k]) => o.sala.prezzi[k] != null).map(([k, l]) => (SV.nomeSceltoMenu(o, k) || l) + " " + eur(o.sala.prezzi[k])).join(" · ") || null;
     // Non duplicare contatti, importi o metodi nella cronologia descrittiva.
     x.sala_riservata = o.sala_riservata_modificata ? "Dati riservati aggiornati" : null;
   }
@@ -146,6 +146,8 @@ const idValido = v => { const n = Number(v); if (!Number.isInteger(n) || n < 1) 
 async function ordine(cli, tenant, sess, c, w) {
   if (!w.modifica) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — compilare»");
   const prima = c.id == null ? null : await carica(cli, tenant, idValido(c.id), true);
+  if (SV.tipiMenu(prima?.sala).some(([k]) => SV.menuPersonalizzato(k)) && c.menu_personalizzati !== true)
+    throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù personalizzati.");
   // Una scheda rimasta aperta con il vecchio bundle non conosce i tipi delle portate.
   if (c.sala === undefined && prima?.menu.some(r => r.tipo)) throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù dedicati.");
   const salaDaValidare = c.sala === undefined ? SV.datiSala(prima?.sala, w.economia, w.cliente) : c.sala;
@@ -177,7 +179,8 @@ async function ordine(cli, tenant, sess, c, w) {
   const prec = SV.datiSala(prima.sala, true, true);
   const sala = { ...x.sala, riservati: { ...prec.riservati, ...x.sala.riservati } };
   if (!Object.hasOwn(sala, "nomi_menu") && prec.nomi_menu) sala.nomi_menu = prec.nomi_menu;
-  if (w.economia) sala.prezzi = x.sala.prezzi ?? null; else if (prec.prezzi) sala.prezzi = prec.prezzi;
+  if (w.economia) sala.prezzi = x.sala.prezzi ?? null;
+  else if (prec.prezzi) sala.prezzi = Object.fromEntries(SV.tipiMenu(sala).filter(([k]) => Object.hasOwn(prec.prezzi, k)).map(([k]) => [k, prec.prezzi[k]]));
   const cambiaSpesa = prima.ospiti !== x.ospiti || SV.firmaMenu(prima) !== SV.firmaMenu({ ...x, sala });
   await cli.query(
     `UPDATE ordine_servizio SET data=$3, titolo=$4, cliente=$5, stato=$6, ospiti_contratto=$7, ospiti=$8, prezzo_persona=$9, menu=$10::jsonb, nota=$11,
