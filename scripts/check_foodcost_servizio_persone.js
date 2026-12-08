@@ -31,11 +31,17 @@ const errori = [];
 let generata, lista = [], inviate = [], festa = { ...o }, lettureCentri = 0;
 /* Si esegue il vero handler, sostituendo solo sessione e database. I valori salvati nella
    lista Ordini vengono poi letti dalle viste: il mock non inventa la quota a persona. */
-async function passaAgliOrdini(corpo, spesaOspiti, economia = true) {
+async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/ordini_servizio") {
   const [config, accesso, pool, transazione, scrivi] = [A.config, A.accesso, DB.pool, DB.transazione, AUD.scrivi];
   const cli = { async query(sql, p) {
     let rows = [];
-    if (sql.startsWith("SELECT count(*)::int AS n FROM ordine_servizio")) rows = [{ n: 0 }];
+    if (sql.startsWith("WITH RECURSIVE ricette")) {
+      assert.equal(p[0], "meduza");
+      const ids = new Set(p[1]);
+      for (const id of ids) for (const r of [...distinte, ...perUnita].find(d => d.id === id)?.righe || []) if (r.t === "dis") ids.add(r.id);
+      rows = [...distinte, ...perUnita].filter(d => ids.has(d.id));
+    }
+    else if (sql.startsWith("SELECT count(*)::int AS n FROM ordine_servizio")) rows = [{ n: 0 }];
     else if (sql.includes("FROM ordine_servizio")) rows = [{ ...festa, spesa_ospiti: spesaOspiti }];
     else if (sql.startsWith("INSERT INTO ordine_servizio")) {
       const [, data, titolo, cliente, stato, ospiti_contratto, ospiti, prezzo_persona, menu, nota, , cliente_email, cliente_telefono, cliente_indirizzo, acconto, sala] = p;
@@ -69,7 +75,7 @@ async function passaAgliOrdini(corpo, spesaOspiti, economia = true) {
     DB.transazione = async (p, fn) => fn(p);
     AUD.scrivi = async () => {};
     const res = { setHeader() {}, end(data) { this.data = JSON.parse(data); } };
-    await servizio({ method: "POST", url: "/api/ordini_servizio", headers: { "content-type": "application/json" }, body: corpo }, res);
+    await servizio({ method: corpo ? "POST" : "GET", url, headers: { "content-type": "application/json" }, body: corpo }, res);
     return { status: res.statusCode, j: res.data };
   } finally {
     [A.config, A.accesso, DB.pool, DB.transazione, AUD.scrivi] = [config, accesso, pool, transazione, scrivi];
@@ -122,8 +128,10 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
           festa.spesa_ospiti = corpo.ospiti;
           lista = SV.validaSpesa(corpo.righe).righe.map((r, i) => ({ ...r, id: i + 1 }));
         }
+        if (corpo?.azione === "ordine-stato") festa = { ...festa, stato: corpo.stato };
         j = { puo: { spesa: true, modifica: true, economia: true }, ordini: [festa],
           spesa: { id: o.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
+        if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, false, String(url)));
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "ordine") ({ status, j } = await passaAgliOrdini(corpo, festa.spesa_ospiti));
       } else if (rotta === "/api/ordini") {
@@ -460,14 +468,19 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.match(distintaDa({ ...distinte[2], quantita_calcolo: 1.5 }).errore, /intero/);
 
   w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
-  await clic("#sv-root [data-sv='genera']");
+  assert.equal(generata, undefined, "aprire la festa non riscrive la lista");
+  assert.equal(el("sv-spesa").hidden, true);
+  assert.ok(d.querySelector(".sv-azioni-festa .sv-stato-ok") && d.querySelector(".sv-azioni-festa .sv-stato-no"));
+  await clic("#sv-root [data-sv='apri-spesa']");
   const g = await attendi(() => generata, "generazione lista");
   assert.equal(g.ospiti, 25, "si usano i presenti, non le persone da contratto");
   assert.equal(g.righe[0].unita, "kg");
   assert.equal(g.righe[0].quantita, 2.75, "1 kg netto per 10 × 1,10 scarto × 25/10 = 2,75 kg");
   assert.equal(g.righe[0].costo, 27.5);
   await clic("#sv-root [data-sv='stampa']");
-  const fd = el("sv-foglio-fr").contentDocument;
+  assert.equal(el("sv-scelta-stampa").hidden, false);
+  await clic("[data-sv='stampa-cucina']");
+  const fd = (await attendi(() => el("sv-foglio-fr"))).contentDocument;
   const mare = fd.getElementById("fg-mare"), terra = fd.getElementById("fg-terra");
   const scrivi = (campo, valore) => { campo.value = valore; campo.dispatchEvent(new fd.defaultView.Event("input")); };
   scrivi(mare, "15"); assert.equal(terra.value, "10");
@@ -476,6 +489,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   scrivi(terra, "0"); assert.equal(mare.value, "25");
   assert.equal(fd.getElementById("fg-stampa").disabled, false);
   assert.doesNotMatch(fd.body.textContent, /123[,.]45|€/);
+  assert.match(fd.body.textContent, /Distinta: Ricetta di prova.*Ingrediente prova/);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: fd.defaultView }));
 
   const obsoleta = await passaAgliOrdini({ azione: "spesa-ordini", id: o.id, tutte: true }, 24);
@@ -485,7 +499,10 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await w.MEDUZA_REPARTI.carica(true);
   assert.ok(!w.MEDUZA_REPARTI.centri().some(r => r.id === 3));
   const letturePrima = lettureCentri;
-  await clic("#sv-root [data-sv='ordini-tutto']");
+  assert.ok(d.querySelector("[data-sv='ordini-selezionati']").disabled);
+  await clic("#sv-seleziona-tutti");
+  assert.equal(d.querySelector("[data-sv-chk]").checked, false, "selezionare non segna il prodotto come comprato");
+  await clic("#sv-root [data-sv='ordini-selezionati']:enabled");
   await attendi(() => inviate.length && el("sv-msg")?.textContent.includes("mandato"), "passaggio agli Ordini");
   assert.equal(inviate[0].quantita, 2.75);
   assert.match(inviate[0].nota, /lista per 25 persone.*0,11 kg\/persona/);
@@ -529,37 +546,39 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(staff.j.ordini[0].acconto, undefined);
   assert.equal(festa.sala.riservati.referenti[0].email, "genitore@example.test", "il personale non sovrascrive i dati riservati");
   assert.equal(festa.sala.riservati.festeggiato, "Festeggiata prova");
-  await clic("#sv-root [data-sv='genera']");
+  await clic("#sv-root [data-sv='apri-spesa']");
   await attendi(() => generata !== g, "nuovo calcolo per menù Mare");
   assert.ok(Math.abs(generata.righe[0].quantita - 1.32) < 1e-9, "si ordina per 12 coperti Mare, non per 25");
   await clic("#sv-root [data-sv='stampa']");
-  const carta = el("sv-foglio-fr").contentDocument.body.textContent;
+  await clic("[data-sv='stampa-cucina']");
+  const foglio = await attendi(() => el("sv-foglio-fr"));
+  const carta = foglio.contentDocument.body.textContent;
   assert.match(carta, /Terra: 10.*Mare: 12.*Baby: 3/);
   assert.match(carta, /Centrotavola blu/);
   assert.match(carta, /Dal giardino/);
   assert.doesNotMatch(carta, /Bonifico|Genitore prova|example\.test|220|€/);
+  w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglio.contentWindow }));
   const prima = festa;
   const nuova = await passaAgliOrdini({ ...prima, id: undefined, azione: "ordine", titolo: "Nuova festa prova" }, null);
   assert.equal(nuova.status, 200);
   assert.equal(nuova.j.id, 9);
   assert.equal(nuova.j.ordini[0].sala.riservati.acconto_data, "2026-11-20");
   assert.equal(nuova.j.ordini[0].sala.tavoli, 5);
+  festa = prima; // la verifica della creazione non sostituisce la festa che il browser sta mostrando
 
   // La portata Mare per 12 coperti è ora una pasta condivisa tra 3:
   // 4 piatti × 1 porzione di sugo × 0,11 kg. La resa del sugo non cambia.
   const condivisa = await passaAgliOrdini({ ...festa, azione: "ordine", menu: [{ ...festa.menu[0], distinta: pasta.id, nome: pasta.nome }] }, null);
   assert.equal(condivisa.status, 200);
   const calcoloPrima = generata;
-  w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
-  await clic("#sv-root [data-sv='genera']");
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
   await attendi(() => generata !== calcoloPrima, "generazione menù Mare condiviso");
   assert.ok(Math.abs(qtaSugo(generata.righe) - 0.44) < 1e-9, "12 coperti Mare richiedono 4 porzioni di pasta, ognuna con 1/10 del sugo");
   const aPezzi = await passaAgliOrdini({ ...festa, azione: "ordine", menu: [{ ...festa.menu[0], distinta: 10, nome: distinte[2].nome, q: 2, um: "PZ" }] }, null);
   assert.equal(aPezzi.status, 200);
   assert.equal(aPezzi.j.ordini[0].menu[0].um, "PZ");
   const calcoloPzPrima = generata;
-  w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
-  await clic("#sv-root [data-sv='genera']");
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
   await attendi(() => generata !== calcoloPzPrima, "generazione menù in pezzi");
   assert.equal(generata.righe[0].quantita, 3, "12 coperti × 2 pezzi × 0,125 kg: il lotto di prezzo non moltiplica nuovamente gli acquisti");
 
@@ -572,21 +591,63 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.match(senzaPax.errore, /PAX: solo per i piatti a porzioni/);
   assert.match(SV.valida({ ...festa, menu: [{ ...festa.menu[0], um: "PORZ", distinta: 7, pax: 0 }] }, { prezzo: true }).errore, /PAX: un numero intero/);
   const prePax = generata;
-  w.MEDUZA_NAV("servizio"); await clic("#sv-root button[data-sv='apri']");
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
   await attendi(() => d.querySelector("#sv-root details.sv-ing"), "ingredienti del piatto nella scheda festa");
   const ing = d.querySelector("#sv-root details.sv-ing");
   assert.match(ing.textContent, /Ingredienti · \d+ prodott. per 12 persone · PAX 3/);
   assert.match(ing.textContent, /preparato/, "il preparato (Sugo) si vede come tale");
   assert.match(ing.textContent, /Ingrediente prova/, "e scende fino all'ingrediente");
   assert.ok(ing.querySelector("ul ul"), "livello annidato");
-  await clic("#sv-root [data-sv='genera']");
   await attendi(() => generata !== prePax, "generazione con PAX");
   assert.ok(Math.abs(qtaSugo(generata.righe) - 0.44) < 1e-9, "PAX 3 su 12 coperti = 4 porzioni, come prima");
+  await clic("#sv-root [data-sv='stampa']");
+  await clic("[data-sv='stampa-cucina']");
+  const foglioPax = await attendi(() => el("sv-foglio-fr"));
+  assert.match(foglioPax.contentDocument.body.textContent, /12 persone · 4 porzioni.*Preparato: Ricetta di prova.*Ingrediente prova/);
+  assert.ok(foglioPax.contentDocument.querySelector("ul.fg-ingredienti ul.fg-ingredienti"));
+  const cucina = await passaAgliOrdini(null, festa.spesa_ospiti, false, "/api/ordini_servizio?id=8&ricette=1");
+  assert.equal(cucina.status, 200);
+  assert.deepEqual(cucina.j.ricette.map(x => x.id), [7, 9]);
+  assert.doesNotMatch(JSON.stringify(cucina.j), /"prezzo"|"p":|Fornitore prova|cliente|acconto/);
+  w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioPax.contentWindow }));
   await clic("#sv-root [data-sv='modifica']");
   assert.ok(el("sv-m-0-pax"), "il campo PAX sta nella riga del piatto");
   assert.equal(el("sv-m-0-pax").value, "3");
   assert.equal(d.querySelector("#sv-root .sv-q span").textContent, "PAX");
   await clic("[data-sv='annulla']");
+
+  const mixed = await passaAgliOrdini({ ...festa, azione: "ordine", ospiti: 11, sala: { ...festa.sala, coperti: { terra: 10, mare: 0, baby: 1 } }, menu: [
+    { distinta: pasta.id, nome: pasta.nome, tipo: "terra", um: "PORZ", pax: 2, q: 1 },
+    { distinta: perUnita[0].id, nome: perUnita[0].nome, tipo: "baby", um: "KG", q: 0.2 },
+  ] }, null);
+  assert.equal(mixed.status, 200);
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
+  assert.ok(Math.abs(qtaSugo(generata.righe) - 0.55) < 1e-9, "10 Terra / PAX 2 = 5 porzioni");
+  assert.equal(generata.righe.find(r => r.descrizione === "Base a peso").quantita, 0.2, "un solo Baby richiede la sua quota");
+  const primaLive = generata;
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
+  assert.equal(generata, primaLive, "un aggiornamento senza modifiche non riscrive la lista");
+  perUnita[0].righe[0].q = 4;
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
+  assert.equal(generata.righe.find(r => r.descrizione === "Base a peso").quantita, 0.4, "la lista aperta segue una modifica della distinta");
+  perUnita[0].righe[0].q = 2;
+  if (el("sv-scelta-stampa").hidden) await clic("#sv-stampa");
+  await clic("[data-sv='stampa-cliente']");
+  const foglioCliente = await attendi(() => el("sv-foglio-fr"));
+  assert.match(foglioCliente.contentDocument.body.textContent, /Conferma di prenotazione/);
+  assert.equal(foglioCliente.contentDocument.querySelector(".fg-ingredienti"), null);
+  w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioCliente.contentWindow }));
+  await clic("[data-sv='stato'][data-s='svolta']");
+  await attendi(() => festa.stato === "svolta" && d.querySelector("[data-sv='stato'][data-s='confermata']:enabled"));
+  await clic("[data-sv='stato'][data-s='confermata']");
+  await attendi(() => festa.stato === "confermata" && d.querySelector("[data-sv='stato'][data-s='annullata']:enabled"));
+  w.confirm = () => false;
+  await clic("[data-sv='stato'][data-s='annullata']");
+  assert.equal(festa.stato, "confermata");
+  w.confirm = () => true;
+  await clic("[data-sv='stato'][data-s='annullata']");
+  await attendi(() => festa.stato === "annullata" && el("sv-msg")?.textContent.includes("annullata"));
+  assert.equal(d.querySelector("[data-sv='ordini-selezionati']"), null);
 
   w.MEDUZA_NAV("foodcost");
   await clic("[data-fc='indietro']");

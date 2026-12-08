@@ -101,6 +101,22 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
 
 const etichettaDi = o => o.titolo + " · " + dIT(o.data);
 const spesaObsoleta = o => (o.spesa_il != null || o.spesa_ospiti != null) && o.spesa_ospiti !== o.ospiti;
+/* La cucina legge soltanto le distinte usate dalla festa e i loro preparati, mai prezzi o fornitori. */
+async function ricetteCucina(db, tenant, id) {
+  const o = await carica(db, tenant, id, false);
+  const { rows } = await db.query(`WITH RECURSIVE ricette(id) AS (
+    SELECT unnest($2::bigint[])
+    UNION
+    SELECT (r->>'id')::bigint FROM ricette x JOIN distinta d ON d.tenant_id=$1 AND d.id=x.id
+      CROSS JOIN LATERAL jsonb_array_elements(d.righe) r WHERE r->>'t'='dis' AND r->>'id' ~ '^[0-9]{1,16}$'
+  ) SELECT d.id,d.nome,d.resa,d.resa_um,d.persone_per_porzione,d.righe FROM ricette x JOIN distinta d ON d.tenant_id=$1 AND d.id=x.id ORDER BY d.id`,
+  [tenant, o.menu.map(r => r.distinta).filter(Number.isSafeInteger)]);
+  return {
+    ospiti: o.ospiti, menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })), coperti: o.sala?.coperti || null,
+    ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
+      righe: (d.righe || []).map(({ t, id, nome, desc, taglio, um, q, u, scarto }) => ({ t, id, nome, desc, taglio, um, q, u, scarto })) })),
+  };
+}
 /* l'ordine com'e' scritto, per il registro: i soli campi che si leggono */
 const comeScritto = (o, economia, cliente = economia) => {
   const x = { data: dIT(o.data), titolo: o.titolo, cliente: o.cliente, stato: SV.NOME_STATO[o.stato] || o.stato, contratto: o.ospiti_contratto, partecipanti: o.ospiti,
@@ -200,27 +216,45 @@ async function spesaGenera(cli, tenant, sess, c, w) {
   if (o.stato === "annullata") throw new DB.Rifiuto(409, "L'ordine è annullato: la lista della spesa non si genera.");
   /* la lista e' stata calcolata per un certo numero di persone: se nel frattempo e' cambiato (un altro dispositivo) si ferma, invece di comprare per i numeri vecchi */
   if (!Number.isInteger(c.ospiti) || c.ospiti !== o.ospiti || ((c.menu_firma != null || o.menu.some(r => r.tipo)) && c.menu_firma !== SV.firmaMenu(o)))
-    throw new DB.Rifiuto(409, "I coperti o il menù sono cambiati: ricarica la pagina e rigenera la lista.");
-  const v = SV.validaSpesa(c.righe);
+    throw new DB.Rifiuto(409, "Coperti o menù cambiati. La lista verrà aggiornata automaticamente.");
+  const v = SV.validaSpesa(c.righe, { vuota: true });
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const prima = (await cli.query(
-    `SELECT descrizione, fornitore, unita, quantita, costo, confermata, manuale, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 FOR UPDATE`, [tenant, id])).rows;
+    `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, manuale, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 ORDER BY id FOR UPDATE`, [tenant, id])).rows;
   /* restano com'erano le righe CONFERMATE, quelle con la quantita' scritta a mano e quelle gia' mandate agli Ordini (D-260): sono scelte di una persona o ordini gia' partiti */
   const tieni = r => r.confermata || r.manuale || r.in_ordini_il != null;
   const conf = prima.filter(tieni).map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore, unita: r.unita, quantita: Number(r.quantita) }));
-  const daInserire = SV.integra(v.righe, conf);
+  const manuali = new Set(prima.filter(r => r.manuale && !r.confermata && !r.in_ordini_il).map(SV.chiaveRiga));
+  const daInserire = SV.integra(v.righe.filter(r => !manuali.has(SV.chiaveRiga(r))), conf);
   const integrazioni = daInserire.filter(r => r.integrazione).length;
   const eccedenti = v.righe.length - daInserire.length;
-  await cli.query("DELETE FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND NOT confermata AND NOT manuale AND in_ordini_il IS NULL", [tenant, id]);
+  const vecchie = prima.filter(r => !tieni(r)), perChiave = new Map();
+  for (const r of vecchie) if (!perChiave.has(SV.chiaveRiga(r))) perChiave.set(SV.chiaveRiga(r), r);
+  const resta = new Set();
+  let cambiato = false;
   for (const r of daInserire) {
-    const per = r.integrazione ? ("aggiunta (" + (r.per ? r.per + "; " : "") + "il resto è già confermato)").slice(0, 300) : r.per;
+    const per = r.integrazione && !SV.quantitaMancante(r) ? ("aggiunta (" + (r.per ? r.per + "; " : "") + "il resto è già confermato)").slice(0, 300) : r.per;
+    const cur = perChiave.get(SV.chiaveRiga(r));
+    if (cur) {
+      resta.add(cur.id);
+      if (Number(cur.quantita) === r.quantita && (cur.costo == null ? null : Number(cur.costo)) === r.costo && cur.per === per) continue;
+      await cli.query("UPDATE servizio_spesa SET quantita=$4, costo=$5, per=$6 WHERE tenant_id=$1 AND servizio_id=$2 AND id=$3", [tenant, id, cur.id, r.quantita, r.costo, per]);
+      cambiato = true;
+      continue;
+    }
+    cambiato = true;
     await cli.query(
       `INSERT INTO servizio_spesa (tenant_id, servizio_id, descrizione, fornitore, unita, quantita, costo, per) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [tenant, id, r.descrizione, r.fornitore, r.unita, r.quantita, r.costo, per]);
   }
-  await cli.query("UPDATE ordine_servizio SET spesa_ospiti=$3, spesa_il=now() WHERE tenant_id=$1 AND id=$2", [tenant, id, o.ospiti]);
+  const tolte = vecchie.filter(r => !resta.has(r.id)).map(r => r.id);
+  if (tolte.length) {
+    await cli.query("DELETE FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND id=ANY($3::bigint[])", [tenant, id, tolte]);
+    cambiato = true;
+  }
+  if (cambiato || o.spesa_ospiti !== o.ospiti || !o.spesa_il) await cli.query("UPDATE ordine_servizio SET spesa_ospiti=$3, spesa_il=now() WHERE tenant_id=$1 AND id=$2", [tenant, id, o.ospiti]);
   const daPrima = prima.length - conf.length;
-  await AUD.scrivi(cli, tenant, sess, { azione: prima.length ? "modifica" : "crea", entita: "servizio_spesa", chiave: String(id), etichetta: etichettaDi(o),
+  if (cambiato) await AUD.scrivi(cli, tenant, sess, { azione: prima.length ? "modifica" : "crea", entita: "servizio_spesa", chiave: String(id), etichetta: etichettaDi(o),
     campi: { lista: { da: prima.length ? daPrima + " da comprare, " + conf.length + " confermate" : null, a: daInserire.length + " da comprare per " + o.ospiti + " persone, " + conf.length + " già confermate" } } });
   return { id, esito: { nuove: daInserire.length - integrazioni, integrazioni, eccedenti, confermate: prima.filter(r => r.confermata).length, mantenute: conf.length } };
 }
@@ -228,6 +262,7 @@ async function spesaGenera(cli, tenant, sess, c, w) {
 async function spesaFlag(cli, tenant, sess, c, w) {
   if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
   const id = idValido(c.id), o = await carica(cli, tenant, id, true);
+  if (o.stato === "annullata") throw new DB.Rifiuto(409, "La festa è annullata: non si confermano acquisti.");
   if (typeof c.confermata !== "boolean") throw new DB.Rifiuto(400, "confermata: sì o no");
   let ids = null;
   if (c.tutte === true) ids = null;
@@ -259,12 +294,14 @@ async function spesaQuantita(cli, tenant, sess, c, w) {
   if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
   const id = idValido(c.id), o = await carica(cli, tenant, id, true), rid = Number(c.riga);
   if (!Number.isInteger(rid) || rid < 1) throw new DB.Rifiuto(400, "riga non valida");
-  const r = (await cli.query("SELECT id, descrizione, unita, quantita, costo, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND id=$3 FOR UPDATE", [tenant, id, rid])).rows[0];
+  if (o.stato === "annullata") throw new DB.Rifiuto(409, "La festa è annullata: la quantità non si modifica.");
+  const r = (await cli.query("SELECT id, descrizione, unita, quantita, costo, in_ordini_il, confermata, manuale, per FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND id=$3 FOR UPDATE", [tenant, id, rid])).rows[0];
   if (!r) throw new DB.Rifiuto(404, "riga non trovata: ricarica la pagina");
   if (r.in_ordini_il) throw new DB.Rifiuto(409, "Questa riga è già negli Ordini di «Feste private»: la quantità si cambia lì.");
   const n = SV.quantitaNuova({ quantita: Number(r.quantita), costo: r.costo == null ? null : Number(r.costo) }, c.quantita);
   if (n.errore) throw new DB.Rifiuto(400, n.errore);
-  if (n.quantita === Number(r.quantita)) return { id };
+  if (r.confermata) throw new DB.Rifiuto(409, "Questa riga è già comprata: togli la conferma prima di cambiare la quantità.");
+  if (n.quantita === Number(r.quantita) && !SV.quantitaMancante(r)) return { id };
   await cli.query("UPDATE servizio_spesa SET quantita=$4, costo=$5, manuale=true WHERE tenant_id=$1 AND servizio_id=$2 AND id=$3", [tenant, id, rid, n.quantita, n.costo]);
   await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "servizio_spesa", chiave: String(rid), etichetta: etichettaDi(o) + " · " + r.descrizione,
     campi: { quantita: { da: String(Number(r.quantita)).replace(".", ",") + " " + r.unita, a: String(n.quantita).replace(".", ",") + " " + r.unita },
@@ -298,17 +335,23 @@ async function spesaOrdini(cli, tenant, sess, c, w) {
   const id = idValido(c.id), o = await carica(cli, tenant, id, true);
   if (o.stato === "annullata") throw new DB.Rifiuto(409, "L'ordine è annullato: non si manda niente agli Ordini.");
   if (spesaObsoleta(o))
-    throw new DB.Rifiuto(409, "I coperti o il menù sono cambiati: rigenera la lista della spesa prima di mandarla agli Ordini.");
+    throw new DB.Rifiuto(409, "Coperti o menù cambiati. Attendi l’aggiornamento della spesa prima dell’invio.");
+  if (c.menu_firma != null && c.menu_firma !== SV.firmaMenu(o)) throw new DB.Rifiuto(409, "Il menù è cambiato. Ricontrolla la lista prima dell’invio.");
   let ids = null;
   if (c.tutte !== true) {
     if (!Array.isArray(c.righe) || !c.righe.length || c.righe.length > 400 || c.righe.some(n => !Number.isInteger(n) || n < 1)) throw new DB.Rifiuto(400, "righe non valide");
     ids = c.righe;
   }
   const rr = (await cli.query(
-    `SELECT id, descrizione, fornitore, unita, quantita, costo, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 ${ids ? "AND id = ANY($3::bigint[])" : ""} ORDER BY id FOR UPDATE`,
+    `SELECT id, descrizione, fornitore, unita, quantita, costo, in_ordini_il, confermata, manuale, per FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 ${ids ? "AND id = ANY($3::bigint[])" : ""} ORDER BY id FOR UPDATE`,
     ids ? [tenant, id, ids] : [tenant, id])).rows;
   if (ids && rr.length !== new Set(ids).size) throw new DB.Rifiuto(404, "qualche riga non c'è più: ricarica la pagina");
+  if (c.attese != null && (!Array.isArray(c.attese) || c.attese.length !== rr.length || rr.some(r => !c.attese.some(a =>
+    a?.id === Number(r.id) && a.quantita === Number(r.quantita) && a.unita === (r.unita || "") && !r.in_ordini_il))))
+    throw new DB.Rifiuto(409, "La lista è cambiata. Ricontrolla le quantità prima dell’invio.");
   const da = rr.filter(r => !r.in_ordini_il), gia = rr.length - da.length;
+  if (da.some(SV.quantitaMancante)) throw new DB.Rifiuto(409, "Compila le quantità mancanti prima di inviare le righe selezionate.");
+  if (da.some(r => r.confermata)) throw new DB.Rifiuto(409, "Alcuni prodotti sono già segnati come comprati: non vengono ordinati di nuovo.");
   const senzaForn = da.filter(r => !String(r.fornitore || "").trim()), buone = da.filter(r => String(r.fornitore || "").trim());
   if (!buone.length) throw new DB.Rifiuto(409, gia && !senzaForn.length ? "Queste righe sono già negli Ordini." : senzaForn.length ? "Le righe senza fornitore (ingredienti scritti a mano) non si possono ordinare: scegli un prodotto da fattura nella distinta." : "Non c'è niente da mandare agli Ordini.");
   /* il centro «Feste private» */
@@ -380,11 +423,17 @@ module.exports = async function ordiniServizio(req, res) {
 
   if (req.method === "GET" || req.method === "HEAD") {
     let id = null;
-    const q = new URL(req.url || "/", "http://x").searchParams.get("id");
+    const params = new URL(req.url || "/", "http://x").searchParams, q = params.get("id");
     if (q != null) { id = Number(q); if (!Number.isInteger(id) || id < 1) return male(400, "ordine non valido"); }
     let stato;
-    try { stato = await leggiStato(p, tenant, acc.sess, id); }
+    try {
+      if (params.get("ricette") === "1") {
+        if (!id) return male(400, "ordine non valido");
+        stato = await ricetteCucina(p, tenant, id);
+      } else stato = await leggiStato(p, tenant, acc.sess, id);
+    }
     catch (e) {
+      if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
       if (!manca(e)) { console.error("ordini_servizio GET:", e && e.message); return male(502, "database non raggiungibile"); }
       stato = { schema_ok: false, puo: w, ordini: [] };
     }

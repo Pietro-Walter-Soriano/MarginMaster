@@ -312,9 +312,10 @@
   const chiaveRiga = r => [r.descrizione, r.fornitore || "", r.unita || ""].map(s => String(s).trim().replace(/\s+/g, " ").toLowerCase()).join("|");
 
   /** Le righe della lista della spesa ripulite (stesso schema per browser e server), o { errore }. Righe con la stessa chiave si sommano. */
-  function validaSpesa(rr) {
+  const quantitaMancante = r => !r.manuale && /quantità mancante nella distinta/.test(r.per || "");
+  function validaSpesa(rr, { vuota = false } = {}) {
     const e = m => ({ errore: m });
-    if (!Array.isArray(rr) || !rr.length) return e("la lista della spesa è vuota");
+    if (!Array.isArray(rr) || (!rr.length && !vuota)) return e("la lista della spesa è vuota");
     if (rr.length > MAX_RIGHE_SPESA * 2) return e("troppi prodotti nella lista");
     const per = new Map();
     for (let i = 0; i < rr.length; i++) {
@@ -340,7 +341,13 @@
       const riga = { descrizione: desc, fornitore: forn, unita, quantita: Math.max(0.001, r3(r.quantita)), costo, per: perTxt };
       const k = chiaveRiga(riga), x = per.get(k);
       if (!x) per.set(k, riga);
-      else { x.quantita = r3(x.quantita + riga.quantita); x.costo = x.costo == null && riga.costo == null ? null : r2((x.costo || 0) + (riga.costo || 0)); if (riga.per && (!x.per || x.per.indexOf(riga.per) < 0)) x.per = ((x.per ? x.per + ", " : "") + riga.per).slice(0, 300); }
+      else {
+        const manca = quantitaMancante(x) || quantitaMancante(riga);
+        x.quantita = r3(x.quantita + riga.quantita);
+        x.costo = manca || (x.costo == null && riga.costo == null) ? null : r2((x.costo || 0) + (riga.costo || 0));
+        if (riga.per && (!x.per || x.per.indexOf(riga.per) < 0)) x.per = ((x.per ? x.per + ", " : "") + riga.per).slice(0, 300);
+        if (manca && !quantitaMancante(x)) x.per = ("Quantità da verificare: quantità mancante nella distinta · " + (x.per || "")).slice(0, 300);
+      }
     }
     if (per.size > MAX_RIGHE_SPESA) return e("troppi prodotti nella lista (al massimo " + MAX_RIGHE_SPESA + ")");
     return { righe: [...per.values()] };
@@ -355,7 +362,8 @@
     const out = [];
     for (const r of nuove) {
       const c = conf.get(chiaveRiga(r)) || 0, resto = r3(r.quantita - c);
-      if (resto <= 0) continue;
+      if (resto <= 0 && !quantitaMancante(r)) continue;
+      if (quantitaMancante(r)) { out.push({ ...r, quantita: Math.max(0.001, resto), costo: null, integrazione: c > 0 }); continue; }
       out.push(Object.assign({}, r, { quantita: resto, costo: r.costo == null ? null : r2(r.costo * resto / r.quantita), integrazione: c > 0 }));
     }
     return out;
@@ -401,5 +409,5 @@
     };
   }
 
-  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, datiSala, copertiPer, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
+  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, datiSala, copertiPer, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, quantitaMancante, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
 });

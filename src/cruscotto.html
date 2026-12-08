@@ -1626,6 +1626,16 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-servizio .sv-piatto{font-size:17px;padding:3px 0}
 #s-servizio .sv-nota{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:10px 12px;margin-top:4px;font-size:15px}
 #s-servizio .sv-azioni{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#s-servizio .sv-azioni-festa{align-items:center;margin:12px 0}
+#s-servizio .sv-azioni-festa .btn,#s-servizio #sv-scelta-stampa .btn{min-height:42px}
+#s-servizio .sv-stato-ok{color:var(--ok);border-color:var(--ok);font-weight:650}
+#s-servizio .sv-stato-no{color:var(--bad);border-color:var(--bad);font-weight:650}
+#s-servizio .sv-stato-ok:hover{background:color-mix(in srgb,var(--ok) 15%,var(--panel))}
+#s-servizio .sv-stato-no:hover{background:color-mix(in srgb,var(--bad) 15%,var(--panel))}
+#s-servizio #sv-scelta-stampa,#s-servizio .sv-spesa-pannello{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;background:var(--panel2)}
+#s-servizio #sv-spesa-titolo{margin:0 0 6px}
+#s-servizio #sv-spesa th label{display:inline-flex;align-items:center;gap:5px}
+@media(max-width:640px){#s-servizio #sv-spesa table.rsp thead:has(#sv-seleziona-tutti){display:block}#s-servizio #sv-spesa table.rsp thead:has(#sv-seleziona-tutti) th:not(:first-child){display:none}}
 #s-servizio .sv-passaggio-ordini{align-items:center;margin:6px 0 10px}
 #s-servizio .sv-festa,#s-servizio .card{margin-bottom:12px}
 #s-servizio .sv-conti{border-collapse:collapse;margin-top:6px;min-width:280px}

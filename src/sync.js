@@ -66,6 +66,7 @@ function inModifica() {
   /* Food cost (D-282): una distinta aperta ma pulita non blocca; blocca solo con qualcosa di non salvato (il modulo lo sa) */
   const fc = window.MEDUZA_FOODCOST && window.MEDUZA_FOODCOST.inModifica ? window.MEDUZA_FOODCOST.inModifica() : undefined;
   if (fc === true) return true;
+  if (window.MEDUZA_SERVIZIO_UI?.inModifica()) return true;
   return !!document.querySelector((fc === undefined ? "#s-foodcost #fc-stato, " : "") + ".sa-ov [data-esc-form], .or-form, .or-ct-ed");
 }
 /* una finestra (.sa-ov) davvero visibile: quelle create a priori ma nascoste (display:none) non contano; la scheda articolo non conta (vedi sopra) */
@@ -123,6 +124,7 @@ const MODULI = {
   fornitori: [["MEDUZA_FORNITORI", F => F.carica && F.carica(true)]],
   preventivi: [["MEDUZA_PREVENTIVI", P => P.rileggi && P.rileggi()]],
   foodcost: [["MEDUZA_FOODCOST", F => F.rileggi && F.rileggi()]],
+  servizio: [["MEDUZA_SERVIZIO_UI", S => S.sincronizza()]],
 };
 function rileggiModuli() {
   const tab = window.MEDUZA_TAB ? window.MEDUZA_TAB() : null;

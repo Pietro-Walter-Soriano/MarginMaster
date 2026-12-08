@@ -548,6 +548,7 @@ function periodoDellaSezione(tab) {
 }
 function vaiA(tab, { indietro = false, y = 0, vista = null } = {}) {
   if (tab !== TAB && TAB === "foodcost" && window.MEDUZA_FOODCOST?.primaDiUscire?.(true) === false) return false;
+  if (tab !== TAB && TAB === "servizio") window.MEDUZA_SERVIZIO_UI?.esci();
   if (tab !== TAB) svuotaRicerca(TAB);
   periodoDellaSezione(tab);
   if (!indietro && tab !== TAB) {

@@ -509,9 +509,12 @@ function scartoEff(rg) {
   return numIt(rg && rg.scarto) || 0;
 }
 /* Il costo di una riga: prezzo per unita', costo, e il perche' se non si calcola. */
-function costoRiga(rg, visti, al) {
+function costoRiga(rg, visti, al, ricette) {
   const o = { p: null, um: rg.um, costo: null, problema: null, avviso: null };
-  if (rg.t === "acq") {
+  if (ricette) {
+    if (rg.t === "dis") { o.dist = ricette.get(rg.id); if (o.dist) o.um = umResa(o.dist); }
+    if (rg.t === "sot") o.um = "KG";
+  } else if (rg.t === "acq") {
     const s = indice().per.get(chiaveProd(rg.forn, rg.desc));
     /* il prezzo scritto a mano (D-149) vince sull'ultima fattura, e vale a qualunque data */
     const pm = numIt(rg.p);
@@ -1146,17 +1149,17 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
   const nodo = n => { if (acc.albero) acc.albero.push(n); return n; };
   const v = new Set(visti); if (d.id) v.add(d.id);
   for (const rg of d.righe || []) {
-    const c = costoRiga(rg, v);
+    const c = costoRiga(rg, v, null, acc.ricette);
     const nome = rg.nome || rg.desc || (c.dist && c.dist.nome) || "ingrediente";
     const dove = d.nome === per ? "" : " (in «" + d.nome + "»)";
     if (rg.t === "dis") {
-      const sub = c.dist || distintaDi(rg.id);
+      const sub = c.dist || (!acc.ricette && distintaDi(rg.id));
       if (!sub) { acc.problemi.push(nome + dove + ": la distinta non c'è più"); nodo({ nome, problema: "la distinta non c'è più" }); continue; }
-      if (v.has(sub.id) || prof >= LISTA_PROF_MAX) { acc.problemi.push("«" + sub.nome + "»" + dove + ": " + (v.has(sub.id) ? "giro fra distinte" : "distinte dentro distinte troppo in fondo")); continue; }
-      if (c.lordo == null || c.gu == null) { acc.problemi.push("«" + sub.nome + "»" + dove + ": " + (c.problema || "quantità non calcolabile")); continue; }
+      if (v.has(sub.id) || prof >= LISTA_PROF_MAX) { const problema = v.has(sub.id) ? "giro fra distinte" : "distinte dentro distinte troppo in fondo"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, problema }); continue; }
+      if (c.lordo == null || c.gu == null) { const problema = c.problema || "quantità non calcolabile"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, problema }); continue; }
       /* quanto serve della sotto-distinta, nella sua unita' di resa: porzioni, kg o lt */
       const serve = A_PESO(umResa(sub)) ? c.lordo * c.gu / 1000 * f : c.lordo * f;
-      const nd = nodo({ nome: sub.nome, preparato: true, q: serve, unita: A_PESO(umResa(sub)) ? (canUm(umResa(sub)) === "LT" ? "lt" : "kg") : "porz.", figli: [] });
+      const nd = nodo({ nome: sub.nome, preparato: true, q: serve, unita: uTxt(uDefault(umResa(sub))), figli: [] });
       const prima = acc.albero; if (acc.albero) acc.albero = nd.figli;
       fabbisognoDi(sub, serve, v, acc, per, prof + 1);
       acc.albero = prima;
@@ -1164,6 +1167,7 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
     }
     if (c.lordo == null || c.gu == null) { acc.problemi.push(nome + dove + ": " + (c.problema || "quantità non calcolabile")); nodo({ nome, problema: c.problema || "quantità non calcolabile" }); continue; }
     if (rg.t === "sot") {
+      if (acc.ricette) { nodo({ nome: rg.taglio || nome, q: c.netto * c.gu / 1000 * f, unita: "kg", nota: rg.desc }); continue; }
       if (!c.taglioDi) { acc.problemi.push(nome + dove + ": " + (c.problema || "il taglio non si calcola")); continue; }
       const kgTaglio = c.lordo * c.gu / 1000 * f, kgIntero = kgTaglio / (c.taglioDi.resa / 100);
       if (!(kgIntero > 0) || !isFinite(kgIntero)) { acc.problemi.push(nome + dove + ": quantità zero o mancante nella distinta, non è nella lista"); continue; }
@@ -1179,19 +1183,20 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
     if (!(q > 0) || !isFinite(q)) {
       /* la riga RESTA in lista, evidenziata, con la quantita' da compilare (minimo scrivibile 0,001, vedi genera() in views_servizio.js) */
       acc.problemi.push(nome + dove + ": quantità mancante nella distinta. È in lista, in giallo: scrivi tu la quantità");
-      acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: 0, costo: null, per: per + dove + " · ⚠ quantità mancante nella distinta", mancante: true });
+      acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: 0, costo: null, per: "⚠ quantità mancante nella distinta · " + per + dove, mancante: true });
       nodo({ nome: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", q: 0, unita, problema: "quantità mancante nella distinta" });
       continue;
     }
     acc.righe.push({ descrizione: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", unita, quantita: q,
       costo: c.costo == null ? null : c.costo * f, per });
-    nodo({ nome: rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", q, unita, costo: c.costo == null ? null : c.costo * f });
+    nodo({ nome: acc.ricette ? nome : rg.t === "acq" ? rg.desc : (rg.nome || nome), fornitore: rg.t === "acq" ? rg.forn : "", q: acc.ricette ? c.netto * f : q,
+      unita: acc.ricette ? uTxt(c.uq) : unita, costo: c.costo == null ? null : c.costo * f });
   }
 }
 /** La lista della spesa di `porzioni` porzioni (o kg, lt) della distinta `id`, aggiunta ad `acc` ({ righe, problemi, avvisi }). */
 function fabbisogno(id, porzioni, per, acc, { perPersone = false } = {}) {
   acc = acc || { righe: [], problemi: [], avvisi: [] };
-  const d = (lista() || []).find(x => x.id === id);
+  const d = acc.ricette ? acc.ricette.get(id) : distintaDi(id);
   if (!d) { acc.problemi.push("la distinta " + id + " non c'è più"); return acc; }
   if (!(porzioni > 0)) return acc;
   // I coperti vengono convertiti solo alla radice. Le sotto-distinte ricevono unità tecniche.
@@ -1199,8 +1204,8 @@ function fabbisogno(id, porzioni, per, acc, { perPersone = false } = {}) {
   return acc;
 }
 /** L'albero degli ingredienti di `porzioni` porzioni della distinta `id`: [{ nome, preparato, q, unita, fornitore, costo, problema, figli }], fino all'ingrediente (D-311). */
-function ingredienti(id, porzioni, { perPersone = false } = {}) {
-  const acc = { righe: [], problemi: [], avvisi: [], albero: [] };
+function ingredienti(id, porzioni, { perPersone = false, ricette = null } = {}) {
+  const acc = { righe: [], problemi: [], avvisi: [], albero: [], ricette };
   fabbisogno(id, porzioni, null, acc, { perPersone });
   return acc.albero;
 }
@@ -1210,10 +1215,10 @@ const rifaiIndice = () => { IDX = null; };
 const distinteDelMenu = () => attive().map(d => ({ id: d.id, nome: d.nome, sezione: d.sezione || "", resa: numIt(d.resa) || 1, resa_um: umResa(d), persone: personeDi(d) }))
   .sort((a, b) => (a.sezione || "~").localeCompare(b.sezione || "~", "it") || a.nome.localeCompare(b.nome, "it"));
 /** Le distinte lette dal server, una volta (e rilette dopo 30 s): ritorna una promessa. Senza il permesso del Food cost non c'e' niente da leggere. */
-function assicuraDistinte() {
+function assicuraDistinte(forza = false) {
   if (!PUO) return Promise.resolve(false);
   const R = S.srv;
-  if (R.lista && Date.now() - R.quando < 30000) return Promise.resolve(true);
+  if (!forza && R.lista && Date.now() - R.quando < 30000) return Promise.resolve(R.pronto !== false);
   return api("GET").then(j => { R.lista = Array.isArray(j.distinte) ? j.distinte : []; R.pronto = j.pronto !== false; R.quando = Date.now(); return R.pronto; }).catch(() => false);
 }
 /* SINCRONIA LIVE (D-282). `inModifica`: null = nessuna distinta aperta; true = c'e' qualcosa di non salvato o una ricerca d'ingrediente in corso (il ridisegno la
