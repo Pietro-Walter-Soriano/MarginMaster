@@ -2,7 +2,7 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/08)
-- **D-326, solo codice:** Gestione dipendenti riservata al livello 1: anagrafica, mansioni, buste paga/contratti/mansionari PDF, video, matrice turni settimanali. Test sintetico `check_dipendenti`. Migrazione di quattro tabelle da approvare; nessun dato reale, deploy o push.
+- **D-326, VPS `61d6bb299c`:** Gestione dipendenti riservata al livello 1, con anagrafica, mansioni, documenti PDF, video e turni. Quattro tabelle create con consenso, privilegi verificati, archivio iniziale vuoto; `/readyz` OK e API/download senza sessione `401`. Backup locali riservati a root; copia sul Pi non verificata. HACCP e Vercel invariati.
 
 - **D-323–325, VPS `8209f24d2b`, revisione e `/readyz` verificate:** Ordini di servizio: spesa live per menù/PAX; una sola riga operativa per il prodotto con quantità mancante e vecchio segnaposto, storico preservato. Stampa cucina A4 con tabelle per menù e preparato, quantità e checklist; cliente invariato. Test `check_foodcost_servizio_persone`, `check_servizio_spesa_live` e PDF multipagina Chromium con dati sintetici. Nessuna migrazione né push Vercel; rilasciato senza D-320.
 
