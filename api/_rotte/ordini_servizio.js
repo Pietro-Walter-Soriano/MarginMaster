@@ -113,7 +113,7 @@ async function ricetteCucina(db, tenant, id) {
   [tenant, o.menu.map(r => r.distinta).filter(Number.isSafeInteger)]);
   return {
     ospiti: o.ospiti, menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })), coperti: o.sala?.coperti || null,
-    nomi_menu: o.sala?.nomi_menu || null,
+    nomi_menu: o.sala?.nomi_menu || null, menu_rimossi: o.sala?.menu_rimossi || [],
     ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, sezione: d.sezione, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
       righe: (d.righe || []).map(({ t, id, nome, desc, taglio, um, q, u, scarto }) => ({ t, id, nome, desc, taglio, um, q, u, scarto })) })),
   };
@@ -148,6 +148,8 @@ async function ordine(cli, tenant, sess, c, w) {
   const prima = c.id == null ? null : await carica(cli, tenant, idValido(c.id), true);
   if (SV.tipiMenu(prima?.sala).some(([k]) => SV.menuPersonalizzato(k)) && c.menu_personalizzati !== true)
     throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù personalizzati.");
+  if (prima?.sala?.menu_rimossi?.length && !Object.hasOwn(c.sala || {}, "menu_rimossi"))
+    throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù rimossi.");
   // Una scheda rimasta aperta con il vecchio bundle non conosce i tipi delle portate.
   if (c.sala === undefined && prima?.menu.some(r => r.tipo)) throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù dedicati.");
   const salaDaValidare = c.sala === undefined ? SV.datiSala(prima?.sala, w.economia, w.cliente) : c.sala;

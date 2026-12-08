@@ -49,10 +49,12 @@
   const doc = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
   const MAX_MENU_PERSONALIZZATI = 12;
   const menuPersonalizzato = k => typeof k === "string" && /^extra-[a-f0-9]{12}$/.test(k);
+  const TIPI_MENU_RIMOVIBILI = [...TIPI_MENU.map(([k]) => k), "comune"];
+  const menuRimosso = (sala, k) => Array.isArray(sala?.menu_rimossi) && sala.menu_rimossi.includes(k);
   const normalizzaNomeMenu = v => typeof v === "string" && !CTRL.test(v) && v.length <= 80 ? pulito(v) : "";
   const chiaveNomeMenu = v => v.toLocaleLowerCase("it");
   function tipiMenu(sala) {
-    return TIPI_MENU.concat(Object.entries(doc(sala?.nomi_menu))
+    return TIPI_MENU.filter(([k]) => !menuRimosso(sala, k)).concat(Object.entries(doc(sala?.nomi_menu))
       .filter(([k]) => menuPersonalizzato(k))
       .map(([k, v]) => [k, normalizzaNomeMenu(v) || "Menù personalizzato"])
       .sort((a, b) => a[1].localeCompare(b[1], "it")));
@@ -62,9 +64,10 @@
      di partenza anche il livello 2; i SOLDI (acconto, costi DJ e cocktail, costo a persona dei menù) restano del solo livello 1. */
   const RISERVATI_CONTATTI = ["festeggiato", "festeggiato_telefono", "festeggiato_email", "referenti"];
   const datiSala = (s, economia, contatti = economia) => {
-    const { tavoli, coperti, nomi_menu, prezzi, allestimento, servizi, campi, riservati } = doc(s), r = doc(riservati), parte = {};
+    const { tavoli, coperti, nomi_menu, menu_rimossi, prezzi, allestimento, servizi, campi, riservati } = doc(s), r = doc(riservati), parte = {};
     for (const k of Object.keys(r)) if (RISERVATI_CONTATTI.includes(k) ? contatti : economia) parte[k] = r[k];
-    return { tavoli: tavoli ?? null, coperti: coperti ?? null, ...(nomi_menu ? { nomi_menu } : {}), allestimento: allestimento || {}, servizi: servizi || {}, campi: campi || [],
+    return { tavoli: tavoli ?? null, coperti: coperti ?? null, ...(nomi_menu ? { nomi_menu } : {}), ...(Array.isArray(menu_rimossi) ? { menu_rimossi } : {}),
+      allestimento: allestimento || {}, servizi: servizi || {}, campi: campi || [],
       ...(economia ? { prezzi: prezzi ?? null } : {}), ...(economia || contatti ? { riservati: parte } : {}) };
   };
   const copertiPer = (o, tipo) => tipo ? (Object.hasOwn(doc(o.sala?.coperti), tipo) ? o.sala.coperti[tipo] ?? 0 : 0) : o.ospiti;
@@ -90,10 +93,15 @@
     };
     try {
       if (s.tavoli != null) out.tavoli = intero(s.tavoli, "Tavoli");
+      if (Object.hasOwn(s, "menu_rimossi")) {
+        if (!Array.isArray(s.menu_rimossi) || s.menu_rimossi.length > TIPI_MENU_RIMOVIBILI.length || s.menu_rimossi.some(k => !TIPI_MENU_RIMOVIBILI.includes(k)))
+          throw new Error("Elenco dei menù rimossi non valido.");
+        out.menu_rimossi = TIPI_MENU_RIMOVIBILI.filter(k => s.menu_rimossi.includes(k));
+      }
       if (Object.hasOwn(s, "nomi_menu")) {
         const nomi = doc(s.nomi_menu), altri = Object.entries(nomi).filter(([k]) => !TIPI_MENU.some(([id]) => id === k));
         if (altri.length > MAX_MENU_PERSONALIZZATI) throw new Error("Al massimo " + MAX_MENU_PERSONALIZZATI + " menù personalizzati per festa.");
-        out.nomi_menu = Object.fromEntries(TIPI_MENU.map(([k, l]) => [k, testo(nomi[k], 80, "Nome menù " + l)]).filter(([, v]) => v));
+        out.nomi_menu = Object.fromEntries(TIPI_MENU.filter(([k]) => !menuRimosso(out, k)).map(([k, l]) => [k, testo(nomi[k], 80, "Nome menù " + l)]).filter(([, v]) => v));
         const usati = new Set([...nomiMenuRiservati(), ...Object.values(out.nomi_menu)].map(chiaveNomeMenu));
         for (const [k, v] of altri) {
           const nome = normalizzaNomeMenu(v), chiave = chiaveNomeMenu(nome);
@@ -261,7 +269,7 @@
     const sale = x.sala === undefined ? {} : validaSala(x.sala, ospiti, anag.acconto, !!opz?.prezzo, !!(opz?.prezzo || opz?.cliente));
     if (sale.errore) return sale;
     const tipiValidi = new Set(tipiMenu(sale.sala).map(([k]) => k));
-    if (menu.some(r => r.tipo && !tipiValidi.has(r.tipo))) return e("Una portata è assegnata a un menù non presente.");
+    if (menu.some(r => r.tipo ? !tipiValidi.has(r.tipo) : menuRimosso(sale.sala, "comune"))) return e("Una portata è assegnata a un menù non presente.");
     if (sale.sala && !sale.sala.coperti && menu.some(r => r.tipo)) return e("Imposta i coperti nei pannelli dei menù per usare portate dedicate.");
     return { ordine: Object.assign({ data: x.data, titolo, cliente, stato, ospiti_contratto: ospC, ospiti, prezzo_persona: prezzo, menu, nota }, anag, sale) };
   }
@@ -447,5 +455,5 @@
     };
   }
 
-  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, tipiMenu, menuPersonalizzato, normalizzaNomeMenu, chiaveNomeMenu, nomiMenuRiservati, MAX_MENU_PERSONALIZZATI, datiSala, copertiPer, nomeSceltoMenu, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, quantitaMancante, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
+  return { STATI, NOME_STATO, SEZIONI, TIPI_MENU, ALLESTIMENTO, SERVIZI, RISERVATI, tipiMenu, menuRimosso, menuPersonalizzato, normalizzaNomeMenu, chiaveNomeMenu, nomiMenuRiservati, MAX_MENU_PERSONALIZZATI, datiSala, copertiPer, nomeSceltoMenu, firmaMenu, MAX_OSPITI, MAX_RIGHE_MENU, MAX_RIGHE_SPESA, MAX_EXTRA, dataOk, valida, validaSpesa, validaExtra, sommaExtra, quantitaNuova, quantitaMancante, foodCost, integra, chiaveRiga, menuTesto, economia, speso, statistiche, r2, r3 };
 });

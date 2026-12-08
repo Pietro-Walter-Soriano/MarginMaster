@@ -83,6 +83,19 @@ assert.match(SV.valida({ ...base, sala: { nomi_menu: { [custom]: "Verde", [custo
 assert.match(SV.valida({ ...base, sala: { nomi_menu: JSON.parse('{"__proto__":"X"}') } }).errore, /nome valido/);
 assert.match(SV.valida({ ...base, sala: { coperti: { terra: 16, [custom2]: 1 } } }).errore, /menù non presente/);
 
+/* D-330: la rimozione del pannello è per festa e non lascia coperti o portate orfani. */
+const salaRidotta = { menu_rimossi: ["mare", "comune"], coperti: { terra: 17 } };
+const ridotta = SV.valida({ ...base, sala: salaRidotta });
+assert.ok(!ridotta.errore, ridotta.errore);
+assert.deepEqual(ridotta.ordine.sala.menu_rimossi, ["mare", "comune"]);
+assert.deepEqual(SV.datiSala(ridotta.ordine.sala, false).menu_rimossi, ["mare", "comune"]);
+assert.deepEqual(SV.tipiMenu(ridotta.ordine.sala).map(([k]) => k), ["terra", "baby", "alpha"]);
+assert.equal(SV.tipiMenu({}).length, 4, "i pannelli preimpostati restano per le altre feste");
+assert.match(SV.valida({ ...base, sala: { ...salaRidotta, coperti: { mare: 17 } } }).errore, /menù non presente/);
+for (const tipo of ["mare", ""]) assert.match(SV.valida({ ...base, sala: salaRidotta, menu: [{ nome: "Piatto orfano", tipo }] }).errore, /menù non presente/);
+assert.match(SV.valida({ ...base, sala: { menu_rimossi: [custom] } }).errore, /Elenco dei menù rimossi non valido/);
+assert.ok(!SV.valida({ ...base, sala: { menu_rimossi: ["terra", "mare", "baby", "alpha", "comune"], coperti: null } }).errore, "si può salvare la festa senza alcun menù");
+
 /* ---- lista della spesa: una spezia da 0,4 g non fa saltare tutta la lista (D-310) */
 const ls = SV.validaSpesa([{ descrizione: "Pepe", fornitore: "X", unita: "kg", quantita: 0.0004, costo: 0.01 }, { descrizione: "Sale", fornitore: "X", unita: "kg", quantita: 2, costo: 1 }]);
 assert.ok(!ls.errore); assert.ok(ls.righe.every(r => r.quantita > 0), "nessuna quantita' a zero: il database la rifiuterebbe");

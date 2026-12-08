@@ -295,6 +295,7 @@ function foglioHtml(o, ricette) {
     + "<div class='fg-riepilogo'><strong>" + esc(copertiCarta(o.ospiti)) + "</strong>" + (divisione ? "<span>" + esc(divisione) + "</span>" : "")
     + (o.sala?.tavoli != null ? "<span>Tavoli: <b>" + M.num(o.sala.tavoli, 0) + "</b></span>" : "") + "</div>"
     + (divisione ? "" : assegnato ? "<p class='fg-da-verificare'>Coperti per menù non impostati: completali nella scheda della festa per calcolare le quantità.</p>"
+      : SV.menuRimosso(o.sala, "terra") || SV.menuRimosso(o.sala, "mare") ? ""
       : "<div class='fg-riparto'><label>Menù mare <input id='fg-mare' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-mare-carta' class='fg-riparto-carta'></span></label>"
     + "<label>Menù terra <input id='fg-terra' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-terra-carta' class='fg-riparto-carta'></span></label></div>"
     + "<div id='fg-riparto-msg' role='status'>Indica un numero: l’altro si completa sul totale. Puoi anche lasciare entrambi vuoti e compilarli a penna.</div>")
@@ -685,7 +686,7 @@ function flag(righe, tutte, confermata) {
 /* ------------------------------------------------------------------ il modulo di una festa */
 const salaForm = s => {
   const a = SV.datiSala(s, true), r = a.riservati;
-  return { tavoli: a.tavoli ?? "", coperti: { ...a.coperti }, nomi_menu: { ...a.nomi_menu }, prezzi: Object.fromEntries(SV.tipiMenu(a).map(([k]) => [k, inCampo(a.prezzi?.[k])])), allestimento: { ...a.allestimento },
+  return { tavoli: a.tavoli ?? "", coperti: { ...a.coperti }, nomi_menu: { ...a.nomi_menu }, menu_rimossi: [...(a.menu_rimossi || [])], prezzi: Object.fromEntries(SV.tipiMenu(a).map(([k]) => [k, inCampo(a.prezzi?.[k])])), allestimento: { ...a.allestimento },
     servizi: Object.fromEntries(SV.SERVIZI.map(([k]) => [k, { ...a.servizi[k] }])), campi: a.campi.map(c => ({ ...c })),
     riservati: { ...r, referenti: (r.referenti || []).map(x => ({ ...x })), ...Object.fromEntries(SV.RISERVATI.map(([k]) => [k, { ...r[k], costo: inCampo(r[k]?.costo) }])) } };
 };
@@ -733,8 +734,8 @@ function daForm(F) {
   const menu = F.menu.filter(r => String(r.nome || "").trim() !== "" || r.distinta).map(r => ({ sez: r.sez || "", nome: String(r.nome || "").trim() || distNome(r.distinta), distinta: r.distinta || null,
     q: String(r.q).trim() === "" ? 1 : numDa(r.q), ...((r.um || "PORZ") === "PORZ" && r.distinta && String(r.pax || "").trim() !== "" ? { pax: intDa(r.pax) } : {}), um: r.um || "PORZ", tipo: r.tipo || "" }));
   const s = F.sala, tipi = SV.tipiMenu(s), coperti = tipi.map(([k]) => String(s.coperti[k] ?? "").trim());
-  const sala = { tavoli: s.tavoli === "" ? null : intDa(s.tavoli), allestimento: s.allestimento, servizi: s.servizi, campi: s.campi, nomi_menu: s.nomi_menu,
-    coperti: coperti.some(Boolean) ? Object.fromEntries(tipi.flatMap(([k], i) => (k === "alpha" || SV.menuPersonalizzato(k)) && !coperti[i] ? [] : [[k, coperti[i] === "" ? 0 : intDa(coperti[i])]])) : null };
+  const sala = { tavoli: s.tavoli === "" ? null : intDa(s.tavoli), allestimento: s.allestimento, servizi: s.servizi, campi: s.campi, nomi_menu: s.nomi_menu, menu_rimossi: s.menu_rimossi,
+    coperti: ripartizionePresente(menu, coperti) ? Object.fromEntries(tipi.flatMap(([k], i) => (k === "alpha" || SV.menuPersonalizzato(k)) && !coperti[i] ? [] : [[k, coperti[i] === "" ? 0 : intDa(coperti[i])]])) : null };
   const x = { data: F.data, titolo: F.titolo, cliente: F.cliente, stato: F.stato, ospiti_contratto: oc, ospiti: op, menu, nota: F.nota, sala };
   if (puo("cliente")) {
     x.cliente_email = F.cliente_email || null; x.cliente_telefono = F.cliente_telefono || null; x.cliente_indirizzo = F.cliente_indirizzo || null;
@@ -774,7 +775,8 @@ const nomeMenu = (tipo, o) => {
   return nome && piega(nome) !== piega(base) ? base + " · " + nome : base;
 };
 const opzioni = (v, valori) => valori.map(([k, nome]) => "<option value='" + escA(k) + "'" + (k === v ? " selected" : "") + ">" + esc(nome) + "</option>").join("");
-const tipiForm = F => [["", "Tutti i coperti"], ...SV.tipiMenu(F.sala).map(([k, l]) => [k, SV.menuPersonalizzato(k) ? l : nomeMenu(k, F)])];
+const tipiForm = F => [...(SV.menuRimosso(F.sala, "comune") ? [] : [["", "Tutti i coperti"]]),
+  ...SV.tipiMenu(F.sala).map(([k, l]) => [k, SV.menuPersonalizzato(k) ? l : nomeMenu(k, F)])];
 /* il testo scelto nella tendina -> aggiunge una portata o l'intero menu; null se non e' una voce della lista */
 function aggiungiDaTesto(testo, tipo) {
   const U = S.ui, dd = distinte(), t = String(testo || "").trim();
@@ -825,17 +827,34 @@ function confermaNuovoMenu() {
   ridisegna(); el("sv-cop-" + k)?.focus();
 }
 function rimuoviMenu(k) {
-  const F = leggiForm();
-  if (!F || !SV.menuPersonalizzato(k) || !Object.hasOwn(F.sala.nomi_menu, k) || S.ui.occupato) return;
-  if (F.menu.some(r => r.tipo === k) || Number(F.sala.coperti[k]) > 0) {
-    F.pannelli.messaggi[k] = "Prima di rimuovere il menù, sposta o togli le portate e riassegna i coperti.";
-    ridisegna(); el("sv-rimuovi-menu-" + k)?.focus({ preventScroll: true }); return;
+  if (S.ui.occupato) return;
+  const F = leggiForm(); if (!F) return;
+  const tipo = k === "comune" ? "" : k, tipi = tipiForm(F);
+  if (!tipi.some(([id]) => id === tipo)) return;
+  const nome = k === "comune" ? NOMI_PANNELLI.comune : nomeMenu(tipo, F);
+  const portate = F.menu.filter(r => (r.tipo || "") === tipo), coperti = tipo ? intDa(F.sala.coperti[k]) || 0 : 0;
+  if (portate.length || coperti || String(F.sala.prezzi[k] || "").trim()) {
+    const effetti = [portate.length ? portate.length + (portate.length === 1 ? " portata" : " portate") : "", coperti ? copertiCarta(coperti) + (coperti === 1 ? " assegnato" : " assegnati") : "", F.sala.prezzi[k] ? "il prezzo del menù" : ""].filter(Boolean);
+    if (!window.confirm("Rimuovere «" + nome + "» da questa festa?\n\nVerranno rimossi: " + effetti.join(", ") + "." + (coperti ? " Riassegna i coperti rimasti senza menù prima di salvare, se usi ancora menù dedicati." : "") + "\n\nLe modifiche si applicano al salvataggio. Gli ordini già inviati restano invariati.")) return;
   }
-  const nome = F.sala.nomi_menu[k];
+  const cancellate = new Set(portate);
+  F.menu = F.menu.filter(r => !cancellate.has(r));
+  for (const r of portate) F.pannelli.opzioniAperte.delete(r);
   for (const m of [F.sala.nomi_menu, F.sala.coperti, F.sala.prezzi, F.pannelli.cerca, F.pannelli.messaggi]) delete m[k];
+  if (!SV.menuPersonalizzato(k)) F.sala.menu_rimossi.push(k);
   F.pannelli.aperti.delete(k);
-  F.pannelli.avviso = "Menù «" + nome + "» rimosso dalla bozza.";
-  ridisegna(); el("sv-aggiungi-menu")?.focus({ preventScroll: true });
+  F.pannelli.avviso = "«" + nome + "» rimosso dalla bozza. Salva la festa per confermare.";
+  const ordine = tipi.map(([id]) => id || "comune"), i = ordine.indexOf(k);
+  const vicino = ordine[i + 1] || ordine[i - 1];
+  ridisegna(); (el("sv-rimuovi-menu-" + vicino) || el("sv-aggiungi-menu") || el("sv-menu-ripristina")?.querySelector("summary"))?.focus({ preventScroll: true });
+}
+function ripristinaMenu(k) {
+  const F = leggiForm();
+  if (!F || S.ui.occupato || !SV.menuRimosso(F.sala, k)) return;
+  F.sala.menu_rimossi = F.sala.menu_rimossi.filter(id => id !== k);
+  F.pannelli.aperti.add(k);
+  F.pannelli.avviso = "«" + NOMI_PANNELLI[k] + "» ripristinato come pannello vuoto.";
+  ridisegna(); (el("sv-cop-" + k) || el("sv-rimuovi-menu-" + k))?.focus();
 }
 function annullaNuovoMenu() {
   const F = leggiForm(); if (!F) return;
@@ -899,7 +918,7 @@ function menuPersoneHtml(F, dd, FC, eco) {
     + "<div class='p sm' role='status'>" + esc(F.pannelli.avviso) + "</div>"
     + "<p class='p sm'>Apri un menù, indica i suoi coperti e aggiungi le pietanze. Le quantità seguono i PAX delle distinte del Food cost.</p>"
     + (!FC ? "<p class='note'>Per aggiungere pietanze serve il permesso «Food cost — distinte».</p>" : "")
-    + [...tipi, ["", "Tutti i coperti"]].map(([tipo]) => {
+    + [...tipi, ...(SV.menuRimosso(s, "comune") ? [] : [[""]])].map(([tipo]) => {
       const k = tipo || "comune", personalizzato = SV.menuPersonalizzato(k);
       const righe = F.menu.map((r, i) => [r, i]).filter(([r]) => (r.tipo || "") === tipo);
       const campi = tipo ? "<div class='sv-menu-campi'><label class='fo-c'>Nome del menù<input type='text' id='sv-nome-menu-" + k + "' value='" + escA(s.nomi_menu[k] || "") + "' maxlength='80' placeholder='Es. Menù 14/12' autocomplete='off'></label>"
@@ -908,19 +927,22 @@ function menuPersoneHtml(F, dd, FC, eco) {
         : "<p class='p sm'>Solo per portate servite a tutti o per una festa con un unico menù. I coperti sono quelli dell’intera festa.</p>";
       const cerca = FC ? "<div class='sv-menu-cerca'><label class='fo-c'>Cerca pietanza o menù intero<input type='text' id='sv-pick-" + k + "' data-sv-pick='" + k + "' list='sv-pick-l' autocomplete='off' value='" + escA(F.pannelli.cerca[k] || "") + "' placeholder='Cerca nel Food cost…'></label>"
         + "<button type='button' class='btn' data-sv='aggiungi-menu' data-k='" + k + "'>Aggiungi portate</button></div>" : "";
-      return "<details class='sv-menu-pannello' data-sv-menu-form='" + k + "'" + (F.pannelli.aperti.has(k) ? " open" : "") + "><summary><b id='sv-tipo-badge-" + k + "'>" + esc(personalizzato ? s.nomi_menu[k] : NOMI_PANNELLI[k]) + "</b>"
+      return "<div class='sv-menu-riga'><details class='sv-menu-pannello' data-sv-menu-form='" + k + "'" + (F.pannelli.aperti.has(k) ? " open" : "") + "><summary><b id='sv-tipo-badge-" + k + "'>" + esc(personalizzato ? s.nomi_menu[k] : NOMI_PANNELLI[k]) + "</b>"
         + (personalizzato ? "" : "<span class='sv-menu-nome' id='sv-nome-badge-" + k + "'></span>") + "<span class='sv-menu-badge' id='sv-cop-badge-" + k + "'></span><span class='sv-menu-badge'>" + (righe.length ? righe.length + (righe.length === 1 ? " portata" : " portate") : "Vuoto") + "</span></summary>"
         + "<div class='sv-menu-corpo'>" + campi + cerca + "<div class='p sm' role='status'>" + esc(F.pannelli.messaggi[k] || "") + "</div>"
-        + (righe.length ? "<div class='sv-menu'>" + righe.map(([r, i]) => rigaMenuHtml(r, i, dd, F)).join("") + "</div>" : "<p class='p sm sv-menu-vuoto'>Nessuna pietanza inserita.</p>")
-        + (personalizzato ? "<button type='button' class='btn pv-mini sv-menu-rimuovi' id='sv-rimuovi-menu-" + k + "' data-sv='rimuovi-menu' data-k='" + k + "'>Rimuovi menù</button>" : "") + "</div></details>";
+        + (righe.length ? "<div class='sv-menu'>" + righe.map(([r, i]) => rigaMenuHtml(r, i, dd, F)).join("") + "</div>" : "<p class='p sm sv-menu-vuoto'>Nessuna pietanza inserita.</p>") + "</div></details>"
+        + "<button type='button' class='btn sv-menu-rimuovi' id='sv-rimuovi-menu-" + k + "' data-sv='rimuovi-menu' data-k='" + k + "' title='Rimuovi da questa festa' aria-label='Rimuovi " + escA(tipo ? nomeMenu(tipo, F) : NOMI_PANNELLI.comune) + " da questa festa'" + (S.ui.occupato ? " disabled" : "") + ">×</button></div>";
     }).join("")
+    + (s.menu_rimossi.length ? "<details class='sv-menu-ripristina' id='sv-menu-ripristina'><summary>Ripristina pannelli preimpostati</summary><div>"
+      + s.menu_rimossi.map(k => "<button type='button' id='sv-ripristina-menu-" + k + "' class='btn pv-mini' data-sv='ripristina-menu' data-k='" + k + "'>" + esc(NOMI_PANNELLI[k]) + "</button>").join("") + "</div></details>" : "")
     + (FC ? "<datalist id='sv-pick-l'>" + pickOpzioni(dd) + "</datalist>" : "")
     + "<datalist id='sv-sez-l'>" + SV.SEZIONI.map(s => "<option value='" + escA(s) + "'>").join("") + "</datalist></div>";
 }
+const ripartizionePresente = (menu, coperti) => coperti.some(x => x && intDa(x) !== 0) || (coperti.some(Boolean) && menu.some(r => r.tipo));
 function aggiornaMenuPersone() {
   const st = el("sv-mp-stato"); if (!st || !S.ui.form) return;
   const F = leggiForm(), oc = intDa(F.ospiti_contratto), op = String(F.ospiti).trim() === "" ? oc : intDa(F.ospiti);
-  const tipi = SV.tipiMenu(F.sala), n = tipi.map(([k]) => String(F.sala.coperti[k] ?? "").trim()), ins = n.some(Boolean);
+  const tipi = SV.tipiMenu(F.sala), n = tipi.map(([k]) => String(F.sala.coperti[k] ?? "").trim()), ins = ripartizionePresente(F.menu, n);
   const somma = n.reduce((t, x) => t + (intDa(x) || 0), 0), tot = isFinite(op) ? op : null;
   let testo = "", cls = "";
   if (!ins) testo = "Coperti per menù non assegnati";
@@ -929,10 +951,11 @@ function aggiornaMenuPersone() {
   else if (somma === tot) { testo = "✓ " + M.num(somma, 0) + " di " + M.num(tot, 0) + " persone assegnate"; cls = "ok"; }
   else { testo = (somma < tot ? "mancano " + M.num(tot - somma, 0) : M.num(somma - tot, 0) + " in più") + " · " + M.num(somma, 0) + " di " + M.num(tot, 0); cls = "no"; }
   st.textContent = testo; st.className = "sv-mp-stato " + cls;
-  for (const [k] of [...tipi, ["comune"]]) {
+  for (const [k] of [...tipi, ...(SV.menuRimosso(F.sala, "comune") ? [] : [["comune"]])]) {
     const nome = String(F.sala.nomi_menu[k] || "").trim(), badge = el("sv-nome-badge-" + k);
     if (badge) badge.textContent = nome;
     else el("sv-tipo-badge-" + k).textContent = nome || "Menù personalizzato";
+    el("sv-rimuovi-menu-" + k)?.setAttribute("aria-label", "Rimuovi " + (k === "comune" ? NOMI_PANNELLI.comune : nomeMenu(k, F)) + " da questa festa");
     const raw = String(F.sala.coperti[k] ?? "").trim(), q = k === "comune" ? tot : intDa(raw);
     el("sv-cop-badge-" + k).textContent = q != null && q <= SV.MAX_OSPITI ? M.num(q, 0) + " PAX" : raw ? "PAX non validi" : "PAX da indicare";
   }
@@ -1129,7 +1152,7 @@ function aggancia(root) {
       U.occupato = true; t2.disabled = true;
       return api(API + "?id=" + o.id + "&ricette=1", "GET").then(j => {
         if (!Array.isArray(j.ricette)) throw new Error("Distinte non disponibili.");
-        if (U.sel === o.id && el("sv-root") === root) stampaFoglio({ ...o, ospiti: j.ospiti, menu: j.menu, sala: { ...o.sala, coperti: j.coperti, nomi_menu: j.nomi_menu } }, false, new Map(j.ricette.map(r => [r.id, r])));
+        if (U.sel === o.id && el("sv-root") === root) stampaFoglio({ ...o, ospiti: j.ospiti, menu: j.menu, sala: { ...o.sala, coperti: j.coperti, nomi_menu: j.nomi_menu, menu_rimossi: j.menu_rimossi } }, false, new Map(j.ricette.map(r => [r.id, r])));
       }).catch(err => { U.msg = { ok: false, testo: "Stampa cucina: " + err.message }; ridisegna(); })
         .finally(() => { U.occupato = false; t2.disabled = false; });
     }
@@ -1179,6 +1202,7 @@ function aggancia(root) {
     if (a === "annulla-nuovo-menu" && U.form) return annullaNuovoMenu();
     if (a === "conferma-nuovo-menu" && U.form) return confermaNuovoMenu();
     if (a === "rimuovi-menu" && U.form) return rimuoviMenu(t2.dataset.k);
+    if (a === "ripristina-menu" && U.form) return ripristinaMenu(t2.dataset.k);
     if (a === "aggiungi-menu" && U.form) return aggiungiAlPannello(t2.dataset.k);
     if (a === "togli-riga" && U.form) {
       const F = leggiForm(), [r] = F.menu.splice(Number(t2.dataset.i), 1);
