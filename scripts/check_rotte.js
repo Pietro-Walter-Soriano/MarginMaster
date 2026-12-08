@@ -60,7 +60,7 @@ const chiama = (url, method) => new Promise(fatto => {
 (async () => {
   const sbagli = [];
   for (const k of file) {
-    const r = await chiama("/api/" + k + (k === "fattura" ? "?sdi=X1" : ""));
+    const r = await chiama("/api/" + k + (k === "fattura" ? "?sdi=X1" : ""), k === "omaggi_articolo" ? "POST" : "GET");
     const json = /application\/json/.test(r.tipo);
     /* la fattura risponde con una PAGINA anche per il 401 (si apre in una scheda nuova, D-075) */
     const atteso = k === "fattura" ? r.status === 401 && /text\/html/.test(r.tipo) && /Sessione scaduta/.test(r.corpo)

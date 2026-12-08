@@ -1722,6 +1722,32 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-servizio .sv-cas.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
 #s-servizio .sv-cas-grid{gap:10px}
 #s-servizio .sv-dett{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+#dip-root{min-width:0}
+#dip-root .dip-comandi{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+#dip-root .dip-schede{margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+#dip-root [aria-pressed=true]{color:var(--acc);border-color:var(--acc);font-weight:700;background:color-mix(in srgb,var(--acc) 12%,var(--panel))}
+#dip-root .dip-carte,#dip-root .dip-campi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}
+#dip-root .dip-carte{margin-top:12px}
+#dip-root h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+#dip-root .dip-persona p{margin:8px 0;overflow-wrap:anywhere}
+#dip-root .dip-mansioni{white-space:pre-wrap}
+#dip-root .dip-form{margin:12px 0;display:grid;gap:12px}
+#dip-root label{display:grid;gap:4px;color:var(--tx2);font-size:14px;min-width:0}
+#dip-root :is(input,select,textarea){font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--tx);max-width:100%;min-width:0}
+#dip-root a.btn{display:inline-block;text-decoration:none}
+#dip-root .btn:disabled{opacity:.55;cursor:wait}
+#dip-errore:not(:empty),#dip-esito:not(:empty){margin:8px 0;padding:8px 12px;border-left:3px solid var(--bad);background:var(--panel2)}
+#dip-esito:not(:empty){border-color:var(--ok)}
+#dip-root .dip-files{list-style:none;padding:0;margin:12px 0}
+#dip-root .dip-files li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#dip-root .dip-scroll{max-width:100%;overflow-x:auto;margin-top:12px;border:1px solid var(--line);border-radius:8px}
+#dip-root .dip-turni{min-width:800px}
+#dip-root .dip-turni :is(th,td){font-size:13px;min-width:0;text-align:center;padding:6px;border-right:1px solid var(--line);vertical-align:top}
+#dip-root .dip-turni th{background:var(--panel2);white-space:nowrap}
+#dip-root .dip-turni th:first-child{position:sticky;left:0;min-width:125px;text-align:left;white-space:normal;z-index:1}
+#dip-root .dip-turni small{display:block;color:var(--tx3);white-space:normal;overflow-wrap:anywhere}
+#dip-root .dip-turno,#dip-root .dip-add{display:block;width:100%;padding:4px 6px;margin-bottom:4px;font-size:13px}
+#dip-root .dip-add{color:var(--acc)}
 @media(max-width:860px){#s-servizio .sv-ex-r{grid-template-columns:1fr 92px auto}#s-servizio .sv-cas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1100px){#s-servizio .sv-riga{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;padding:8px 0;border-top:1px solid var(--line)}#s-servizio .sv-riga>.sv-piatto{grid-column:1/3;grid-row:1}#s-servizio .sv-riga>button{grid-column:3;grid-row:1}#s-servizio .sv-riga>.sv-q{grid-column:1/-1}}
 /* Crea ▸ Distinta | Gruppo (12/11) */
@@ -3313,6 +3339,7 @@ table.rsp.sc-t td:first-child{min-width:0}
 <section id="s-stress"></section>
 <section id="s-tracciabilita"></section>
 <section id="s-accessi"></section>
+<section id="s-dipendenti"></section>
 </main>
 </div>
 

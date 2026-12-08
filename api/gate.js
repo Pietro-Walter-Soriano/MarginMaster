@@ -38,6 +38,7 @@ const ROTTE = {
   audit:           () => require("./_rotte/audit.js"),
   dati:            () => require("./_rotte/dati.js"),
   dati_foodcost:   () => require("./_rotte/dati_foodcost.js"),
+  dipendenti:      () => require("./_rotte/dipendenti.js"),
   fattura:         () => require("./_rotte/fattura.js"),
   fatture:         () => require("./_rotte/fatture.js"),
   foodcost:        () => require("./_rotte/foodcost.js"),

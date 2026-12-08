@@ -1507,6 +1507,64 @@ EXCEPTION WHEN OTHERS THEN
 END
 $$;
 
+-- D-326: personale riservato. Niente istantanee nell'audit generale.
+-- INIZIO MIGRAZIONE DIPENDENTI
+CREATE TABLE IF NOT EXISTS dipendente (
+  tenant_id text NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  id bigserial NOT NULL,
+  nome text NOT NULL,
+  cognome text NOT NULL,
+  email text NOT NULL DEFAULT '',
+  telefono text NOT NULL DEFAULT '',
+  reparto text NOT NULL DEFAULT '',
+  qualifica text NOT NULL DEFAULT '',
+  mansioni text NOT NULL DEFAULT '',
+  assunto_il date,
+  attivo boolean NOT NULL DEFAULT true,
+  versione integer NOT NULL DEFAULT 1,
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS dipendente_file (
+  tenant_id text NOT NULL,
+  id bigserial NOT NULL,
+  dipendente_id bigint NOT NULL,
+  tipo text NOT NULL CHECK (tipo IN ('busta_paga','contratto','mansionario','video')),
+  nome text NOT NULL,
+  mime text NOT NULL,
+  periodo text,
+  dimensione integer NOT NULL CHECK (dimensione BETWEEN 1 AND 33554432),
+  ricevuti integer NOT NULL DEFAULT 0 CHECK (ricevuti BETWEEN 0 AND dimensione),
+  caricato_il timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, dipendente_id) REFERENCES dipendente(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS dipendente_file_persona_idx ON dipendente_file(tenant_id, dipendente_id, id);
+
+CREATE TABLE IF NOT EXISTS dipendente_file_blocco (
+  tenant_id text NOT NULL,
+  file_id bigint NOT NULL,
+  posizione integer NOT NULL CHECK (posizione >= 0),
+  contenuto bytea NOT NULL CHECK (octet_length(contenuto) BETWEEN 1 AND 1048576),
+  PRIMARY KEY (tenant_id, file_id, posizione),
+  FOREIGN KEY (tenant_id, file_id) REFERENCES dipendente_file(tenant_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS dipendente_turno (
+  tenant_id text NOT NULL,
+  id bigserial NOT NULL,
+  dipendente_id bigint NOT NULL,
+  giorno date NOT NULL,
+  inizio integer NOT NULL CHECK (inizio BETWEEN 0 AND 1439),
+  fine integer NOT NULL CHECK (fine > inizio AND fine < inizio + 1440),
+  reparto text NOT NULL DEFAULT '',
+  versione integer NOT NULL DEFAULT 1,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, dipendente_id) REFERENCES dipendente(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS dipendente_turno_giorno_idx ON dipendente_turno(tenant_id, giorno, dipendente_id);
+-- FINE MIGRAZIONE DIPENDENTI
+
 -- «DROGHERIA» DIVENTA «DISPENSA» (Walter, 29/10/2026). Il nome sta nel config (la classificazione) ma anche come DATO nelle scelte gia'
 -- fatte dal cliente: regole e budget dei centri di costo (percorso con « › »), categorie spostate a mano, permessi «categoria visibile»
 -- e le correzioni di categoria. Si riallineano qui, una volta: idempotente (una seconda volta non trova piu' niente da cambiare) e

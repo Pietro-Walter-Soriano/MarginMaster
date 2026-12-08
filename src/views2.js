@@ -239,6 +239,7 @@ const TABS = [
   /* Gestione accessi (D-072): la vede solo il livello 1. */
   /* Ordini di servizio (D-243): i menu delle feste contrattualizzate, letti dalla cucina. Permesso proprio, «servizio»; non dipende dai dati contabili. */
   ["servizio", "Ordini di servizio", "s-servizio"],
+  ["dipendenti", "Gestione dipendenti", "s-dipendenti"],
   ["accessi", "\uD83D\uDD11 Accessi", "s-accessi"],
 ];
 /* ------------------------------------------------------- schede per permesso (D-072)
@@ -255,7 +256,7 @@ const GRUPPI = [
   ["Cucina e magazzino", ["servizio", "magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
-  ["Amministrazione", ["setup", "accessi"]],
+  ["Amministrazione", ["dipendenti", "setup", "accessi"]],
 ];
 /* Le schede con il badge: chiave -> testo (il CSS `.nb` lo mette in maiuscolo). Magazzino e' un lavoro in corso (D-232). */
 const WIP = { magazzino: "Lavori in corso" };
@@ -281,6 +282,7 @@ const DOMANDA = {
   tracciabilita: "Registro HACCP della merce in arrivo.",
   promemoria: "I prezzi che hai annotato, prodotto per prodotto.",
   accessi: "",
+  dipendenti: "Anagrafiche, mansioni, documenti privati e turni settimanali.",
   setup: "Modifica nomi, emoji, categorie, cestino e tutte le scelte fatte a mano: valgono anche per le fatture che arriveranno.",
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
@@ -292,6 +294,7 @@ const permessoDi = k => k === "setup" ? "accessi" : k === "fornitori" ? "accessi
 /* Ordini e consegne (D-217): si apre con «tutto» (reparti), con «Ordini — creare» o con «Consegne — registrare». Gli altri permessi restano uno solo. */
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna"))
   : k === "setup" ? eLivello1()
+  : k === "dipendenti" ? window.MEDUZA_SESSIONE?.livello === 1
   : k === "fatture" ? (M.puo("fatture_tutte") || M.puo("fatture_fb"))           // D-312: archivio completo, o solo cibo e bevande
   : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));
@@ -547,6 +550,7 @@ function periodoDellaSezione(tab) {
   }
 }
 function vaiA(tab, { indietro = false, y = 0, vista = null } = {}) {
+  if (tab !== TAB && TAB === "dipendenti" && window.MEDUZA_DIPENDENTI?.esci() === false) return false;
   if (tab !== TAB && TAB === "foodcost" && window.MEDUZA_FOODCOST?.primaDiUscire?.(true) === false) return false;
   if (tab !== TAB && TAB === "servizio") window.MEDUZA_SERVIZIO_UI?.esci();
   if (tab !== TAB) svuotaRicerca(TAB);
@@ -702,6 +706,7 @@ function render(vistaIndietro, soloPeriodo = false) {
      ripiega sulla prima permessa invece di aprirla. */
   let tab = TABS_ON.find(t => t[0] === TAB) || TABS_OK.find(t => t[0] === TAB);
   if (!tab) { tab = TABS_ON[0]; TAB = tab[0]; }
+  if (pbox && TAB === "dipendenti") pbox.style.display = "none"; // la matrice ha il suo selettore settimanale
   try { sessionStorage.setItem("mdz-tab", TAB); } catch (e) { /* senza memoria si riparte dalla scheda di default */ }
   const sec = document.getElementById(tab[2]);
   sec.className = "on";
@@ -714,17 +719,18 @@ function render(vistaIndietro, soloPeriodo = false) {
       + (DOMANDA[tab[0]] ? "<p>" + DOMANDA[tab[0]] + "</p>" : "");
   }
   const vista = TAB === "referenze" && vistaIndietro?.aperte ? vistaIndietro : tieni ? vistaPrima(sec) : null;
-  const out = V[TAB]();
-  sec.innerHTML = out.html;
+  // Le riletture contabili non devono cancellare un campo del personale o un file selezionato.
+  const out = TAB === "dipendenti" && sec.querySelector("#dip-root") ? null : V[TAB]();
+  if (out) sec.innerHTML = out.html;
 
   /* Mostra il filtro prodotti nell'header solo sulla tab alert. */
   const attBox = document.getElementById("al-att-box");
   if (attBox) attBox.style.display = TAB === "alert" ? "" : "none";
 
-  if (out.after) out.after();
+  if (out?.after) out.after();
   /* l'avviso fisso degli aumenti di prezzo (views1.js): in ogni pagina, per chi ha la scheda Alert, finche' non lo si apre */
   if (window.MEDUZA_ALERT_AVVISO) { try { window.MEDUZA_ALERT_AVVISO(TABS_ON.some(t => t[0] === "alert")); } catch (e) { /* un guasto dell'avviso non ferma la pagina */ } }
-  if (vista) vistaDopo(sec, vista, out.dopoRipristino);
+  if (vista) vistaDopo(sec, vista, out?.dopoRipristino);
   /* la scheda dell'articolo aperta si riapre coi dati nuovi (D-134, views3.js) */
   if (window.MEDUZA_RIAPRI_SCHEDA) window.MEDUZA_RIAPRI_SCHEDA();
   aggiornaIndietro();
