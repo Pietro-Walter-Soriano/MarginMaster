@@ -56,7 +56,8 @@ async function attendi(fn) { for (let i = 0; i < 100; i++) { const ok = fn(); if
 (async () => {
   await new Promise(r => srv.listen(0, "127.0.0.1", r));
   const indirizzo = `http://127.0.0.1:${srv.address().port}/api/dipendenti`;
-  const chiama = (q = "", c, h = {}, metodo) => fetch(indirizzo + q, { method: metodo || (c ? "POST" : "GET"), headers: { "content-type": "application/json", "x-test-ruolo": "1", ...h }, body: c ? JSON.stringify(c) : undefined });
+  // I test consumano solo alcuni corpi: non riusare connessioni inattive tra HTTP e JSDOM.
+  const chiama = (q = "", c, h = {}, metodo) => fetch(indirizzo + q, { method: metodo || (c ? "POST" : "GET"), headers: { connection: "close", "content-type": "application/json", "x-test-ruolo": "1", ...h }, body: c ? JSON.stringify(c) : undefined });
   for (const h of [{ "x-test-ruolo": "" }, { "x-test-ruolo": "2" }, { "x-test-ruolo": "3" }, { "x-test-fonte": "chat" }, { "sec-fetch-site": "cross-site" }]) {
     const status = h["x-test-ruolo"] === "" ? 401 : 403;
     for (const q of ["", "?file=1", "?scarica=1", "?settimana=2026-12-07"]) assert.equal((await chiama(q, null, h)).status, status);
