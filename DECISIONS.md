@@ -4529,3 +4529,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-330 — Ordini di servizio: rimozione dei menù dalla singola festa (08/12/2026)
 **Decisione:** una × sulla testata di ogni pannello, anche chiuso, rimuove il menù dalla bozza della festa. Per un menù compilato si chiede conferma indicando cosa viene rimosso. Il salvataggio controlla i coperti e fa ricalcolare la lista senza ritirare gli ordini già inviati. I pannelli preimpostati si possono ripristinare vuoti; restano disponibili nelle altre feste. **Perché:** non mostrare menù inutilizzati e permettere la rimozione senza svuotare a mano le portate. **Scartati:** rimozione immediata dal server e cancellazione dei modelli o delle distinte Food cost. Lo stato dei pannelli è nel campo `sala` esistente, senza migrazione.
+
+## D-331 — Ordini di servizio: scorciatoia alla spesa dal menù (08/12/2026)
+**Decisione:** sotto «Menù della festa» il carrellino apre la stessa lista della spesa del dettaglio. Da un modulo invariato si accede senza risalvare la festa; da uno nuovo o modificato, si valida e si chiede conferma del salvataggio prima del ricalcolo. **Perché:** raggiungere la lista dal punto in cui si compone il menù, senza perdere modifiche. **Scartati:** una seconda lista e l'apertura su quantità obsolete mentre la bozza non è salvata.
