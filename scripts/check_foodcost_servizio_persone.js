@@ -471,8 +471,11 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(generata, undefined, "aprire la festa non riscrive la lista");
   assert.equal(el("sv-spesa").hidden, true);
   assert.ok(d.querySelector(".sv-azioni-festa .sv-stato-ok") && d.querySelector(".sv-azioni-festa .sv-stato-no"));
+  assert.equal(el("sv-apri-spesa").textContent, "🛒 Spesa materie prime");
+  assert.equal(el("sv-apri-spesa").querySelector("[aria-hidden='true']").textContent, "🛒");
   await clic("#sv-root [data-sv='apri-spesa']");
   const g = await attendi(() => generata, "generazione lista");
+  assert.equal(el("sv-spesa-titolo").textContent, "🛒 Spesa materie prime");
   assert.equal(g.ospiti, 25, "si usano i presenti, non le persone da contratto");
   assert.equal(g.righe[0].unita, "kg");
   assert.equal(g.righe[0].quantita, 2.75, "1 kg netto per 10 × 1,10 scarto × 25/10 = 2,75 kg");

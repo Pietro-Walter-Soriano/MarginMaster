@@ -28,6 +28,7 @@ const SV = window.MEDUZA_SERVIZIO;
 const API = "/api/ordini_servizio";
 const el = id => document.getElementById(id);
 const eur2 = v => M.eur(v, 2);
+const titoloSpesa = "<span aria-hidden='true'>🛒</span> Spesa materie prime";
 const numDa = s => { const t = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); return t !== "" && isFinite(t) ? Number(t) : NaN; };
 const intDa = s => { const t = String(s == null ? "" : s).trim(); return /^\d+$/.test(t) ? Number(t) : NaN; };
 const piega = s => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -363,7 +364,7 @@ function dettaglioHtml(o) {
   const U = S.ui, dis = U.occupato || U.generando ? " disabled" : "";
   h += "<div class='sv-azioni sv-azioni-festa' role='group' aria-label='Azioni della festa'>"
     + "<button type='button' class='btn pri' id='sv-stampa' data-sv='stampa' aria-controls='sv-scelta-stampa' aria-expanded='" + U.stampaAperta + "'" + dis + ">Stampa ▾</button>"
-    + (puo("spesa") ? "<button type='button' class='btn' id='sv-apri-spesa' data-sv='apri-spesa' aria-controls='sv-spesa' aria-expanded='" + U.spesaAperta + "'" + dis + ">Spesa materie prime</button>" : "")
+    + (puo("spesa") ? "<button type='button' class='btn' id='sv-apri-spesa' data-sv='apri-spesa' aria-controls='sv-spesa' aria-expanded='" + U.spesaAperta + "'" + dis + ">" + titoloSpesa + "</button>" : "")
     + (puo("modifica") ? "<button type='button' class='btn' data-sv='modifica' title='Modifica la festa' aria-label='Modifica la festa'" + dis + ">✎ Modifica</button>"
       + (o.stato === "confermata" ? "<button type='button' class='btn sv-stato-ok' data-sv='stato' data-s='svolta'" + dis + ">Segna come svolta</button><button type='button' class='btn sv-stato-no' data-sv='stato' data-s='annullata'" + dis + ">Annulla festa</button>"
         : "<button type='button' class='btn' data-sv='stato' data-s='confermata'" + dis + ">Riapri la festa</button>") : "") + "</div>"
@@ -420,7 +421,7 @@ const mandaFornitore = n => "Manda selezione (" + n + ")";
 function spesaHtml(o) {
   const sp = S.ui.spesa && S.ui.spesa.id === o.id ? S.ui.spesa : null, U = S.ui, scrive = puo("spesa") && o.stato !== "annullata";
   const colleg = (o.menu || []).filter(r => r.distinta).length;
-  let h = "<div class='sv-spesa-pannello'><h4 id='sv-spesa-titolo' tabindex='-1'>Spesa materie prime</h4>";
+  let h = "<div class='sv-spesa-pannello'><h4 id='sv-spesa-titolo' tabindex='-1'>" + titoloSpesa + "</h4>";
   h += "<p class='sd'>Quantità calcolate dalle distinte per i coperti di ciascun menù.</p>";
   if (riparto(o)) h += "<p class='sd'><b>Coperti:</b> " + esc(riparto(o)) + "</p>";
   if (U.generando && !sp) return h + "<p role='status'>Calcolo della spesa…</p></div>";
