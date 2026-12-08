@@ -415,58 +415,63 @@ function totaleHtml(e, o) {
 
 /* ------------------------------------------------------------------ la lista della spesa */
 const ordinabile = r => !!r.fornitore?.trim() && !r.confermata && !r.in_ordini_il && !SV.quantitaMancante(r);
+const mandaSelezione = n => "Manda agli Ordini (" + n + ")";
+const mandaFornitore = n => "Manda selezione (" + n + ")";
 function spesaHtml(o) {
   const sp = S.ui.spesa && S.ui.spesa.id === o.id ? S.ui.spesa : null, U = S.ui, scrive = puo("spesa") && o.stato !== "annullata";
   const colleg = (o.menu || []).filter(r => r.distinta).length;
   let h = "<div class='sv-spesa-pannello'><h4 id='sv-spesa-titolo' tabindex='-1'>Spesa materie prime</h4>";
-  h += "<p class='sd'>Calcolata dalle distinte, per i coperti di ciascun menù. Seleziona i prodotti da mandare a Ordini; la spunta «Comprato» è separata.</p>";
+  h += "<p class='sd'>Quantità calcolate dalle distinte per i coperti di ciascun menù.</p>";
   if (riparto(o)) h += "<p class='sd'><b>Coperti:</b> " + esc(riparto(o)) + "</p>";
   if (U.generando && !sp) return h + "<p role='status'>Calcolo della spesa…</p></div>";
   if (U.erroreSpesa) h += "<p class='note' role='status'>" + esc(U.erroreSpesa) + " <button type='button' class='btn pv-mini' data-sv='riprova-spesa'>Riprova</button></p>";
   if (U.esito) h += "<div class='ok-msg'>" + esc(U.esito) + "</div>";
   if (U.problemi && U.problemi.length) h += "<div class='note'><b>Da controllare</b> (vanno verificati; le righe senza quantità sono in lista, in giallo):<ul style='margin:4px 0 0 18px;padding:0'>" + U.problemi.slice(0, 12).map(p => "<li>" + esc(p) + "</li>").join("") + (U.problemi.length > 12 ? "<li>… e altri " + (U.problemi.length - 12) + "</li>" : "") + "</ul></div>";
   const righe = sp ? sp.righe : [];
-  h += foodCostHtml(o, righe, scrive);
-  if (!colleg && !righe.length) return h + "<div class='note'>Nessun piatto del menù è collegato a una distinta del Food cost: la lista nasce solo da quelle. Modifica la festa e scegli la distinta di ogni piatto. Gli extra si scrivono lo stesso.</div></div>";
+  const conti = () => foodCostHtml(o, righe, scrive);
+  if (!colleg && !righe.length) return h + "<div class='note'>Nessun piatto del menù è collegato a una distinta del Food cost: la lista nasce solo da quelle. Modifica la festa e scegli la distinta di ogni piatto. Gli extra si scrivono lo stesso.</div>" + conti() + "</div>";
   const cambiati = o.spesa_da_rigenerare === true || (o.spesa_ospiti != null && o.spesa_ospiti !== o.ospiti);
-  h += "<div class='lab' style='margin-top:14px'>Lista della spesa</div>";
-  if (!righe.length) return h + "<p class='p fl'>Nessun prodotto da mostrare.</p></div>";
+  h += "<h5 class='sv-lista-titolo' id='sv-lista-titolo'>Lista della spesa</h5>";
+  if (!righe.length) return h + "<p class='p fl'>Nessun prodotto da mostrare.</p>" + conti() + "</div>";
   const conf = righe.filter(r => r.confermata), da = righe.filter(r => !r.confermata);
   const somma = l => l.reduce((t, r) => t + (r.costo || 0), 0), senza = l => l.filter(r => r.costo == null).length;
   const inOrd = righe.filter(r => r.in_ordini_il), daOrd = righe.filter(ordinabile);
   const selezionate = daOrd.filter(r => U.selezione.has(r.id)).length;
   const bloccato = cambiati || U.generando || U.occupato || !!U.erroreSpesa;
-  h += "<div class='sv-tot-spesa'><div><div class='lab'>Da comprare</div><b>" + da.length + (da.length === 1 ? " riga" : " righe") + "</b> · " + eur2(somma(da)) + (senza(da) ? " <span class='p sm'>+ " + senza(da) + " senza prezzo</span>" : "") + "</div>"
-    + "<div><div class='lab'>Confermato · speso</div><b>" + conf.length + (conf.length === 1 ? " riga" : " righe") + "</b> · <b class='up'>" + eur2(somma(conf)) + "</b>" + (senza(conf) ? " <span class='p sm'>+ " + senza(conf) + " senza prezzo</span>" : "") + "</div></div>";
+  h += "<div class='sv-spesa-barra'><div class='sv-tot-spesa'><div><div class='lab'>Da comprare</div><b>" + da.length + (da.length === 1 ? " riga" : " righe") + "</b> · " + eur2(somma(da)) + (senza(da) ? " <span class='p sm'>+ " + senza(da) + " senza prezzo</span>" : "") + "</div>"
+    + "<div><div class='lab'>Confermato · speso</div><b>" + conf.length + (conf.length === 1 ? " riga" : " righe") + "</b> · <b class='up'>" + eur2(somma(conf)) + "</b>" + (senza(conf) ? " <span class='p sm'>+ " + senza(conf) + " senza prezzo</span>" : "") + "</div>"
+    + (inOrd.length ? "<div class='sv-passaggio-ordini p sm'>" + inOrd.length + (inOrd.length === 1 ? " prodotto già in Ordini" : " prodotti già in Ordini") + " · Feste private</div>" : "") + "</div>";
+  const apriLista = inOrd.length && window.MEDUZA_ORDINI?.puoAprireListaFeste();
+  if (scrive || apriLista) h += "<div class='sv-spesa-azioni' role='group' aria-label='Azioni lista della spesa'>"
+    + (apriLista ? "<button type='button' class='btn out' data-sv='vai-ordini'>Apri lista in Ordini →</button>" : "")
+    + (scrive ? "<button type='button' class='btn pri' data-sv='ordini-selezionati'" + (!selezionate || bloccato ? " disabled" : "") + ">" + mandaSelezione(selezionate) + "</button>" : "") + "</div>";
+  h += "</div>";
   if (cambiati && !U.erroreSpesa) h += "<p class='sd' role='status'>Aggiornamento della lista in corso. Le righe manuali, comprate o già inviate restano invariate.</p>";
-  if (scrive) h += "<div class='sv-azioni'><button type='button' class='btn pri' data-sv='ordini-selezionati'" + (!selezionate || bloccato ? " disabled" : "") + ">Manda selezionati agli Ordini (" + selezionate + ")</button></div>";
-  if (inOrd.length) h += "<div class='sv-azioni sv-passaggio-ordini'><span class='p sm'>" + inOrd.length + (inOrd.length === 1 ? " prodotto mandato" : " prodotti mandati") + " a <b>Feste private</b>.</span>"
-    + (window.MEDUZA_ORDINI?.puoAprireListaFeste() ? "<button type='button' class='btn pri' data-sv='vai-ordini'>Apri la lista in Ordini →</button>" : "<span class='p sm'>Per vedere la lista serve l’accesso a Ordini.</span>") + "</div>";
-  h += "<div class='tw'><table class='rsp tal'><thead><tr>" + (scrive ? "<th scope='col'><label><input type='checkbox' id='sv-seleziona-tutti'" + (daOrd.length && selezionate === daOrd.length ? " checked" : "") + (!daOrd.length || bloccato ? " disabled" : "") + "> Seleziona tutti</label></th>" : "")
-    + "<th>Comprato</th><th>Prodotto</th><th>Quantità</th><th>Costo</th><th>Per</th></tr></thead><tbody>";
+  h += "<div class='sv-spesa-scroll' role='region' aria-labelledby='sv-lista-titolo' tabindex='0'><table class='sv-spesa-tab' aria-labelledby='sv-lista-titolo'><thead><tr>" + (scrive ? "<th scope='col' class='sv-spesa-check'><label><input type='checkbox' id='sv-seleziona-tutti'" + (daOrd.length && selezionate === daOrd.length ? " checked" : "") + (!daOrd.length || bloccato ? " disabled" : "") + "> Seleziona tutti</label></th>" : "")
+    + "<th scope='col' data-lab='Prodotto'>Prodotto</th><th scope='col' data-lab='Quantità'>Quantità</th><th scope='col' data-lab='Costo'>Costo</th><th scope='col' data-lab='Per'>Per</th><th scope='col' class='sv-spesa-check'>Comprato</th></tr></thead><tbody>";
   let forn = null;
   for (const r of righe) {
     if (r.fornitore !== forn) {
       forn = r.fornitore;
       const g = righe.filter(x => x.fornitore === forn);
       const pronte = g.filter(ordinabile), nSel = pronte.filter(r => U.selezione.has(r.id)).length;
-      h += "<tr class='sv-forn'><td colspan='" + (scrive ? 6 : 5) + "'><b>" + esc(forn || "Senza fornitore (ingredienti scritti a mano)") + "</b> <span class='p sm'>" + g.length + (g.length === 1 ? " riga" : " righe") + " · " + eur2(somma(g)) + "</span>"
-        + (scrive && pronte.length ? " <button type='button' class='btn pv-mini' data-sv='ordini-fornitore' data-f='" + escA(forn) + "'" + (!nSel || bloccato ? " disabled" : "") + ">Manda selezionati di questo fornitore (" + nSel + ")</button>" : "") + "</td></tr>";
+      h += "<tr class='sv-forn'><td colspan='" + (scrive ? 6 : 5) + "'><div class='sv-forn-barra'><div><b>" + esc(forn || "Senza fornitore (ingredienti scritti a mano)") + "</b> <span class='p sm'>" + g.length + (g.length === 1 ? " riga" : " righe") + " · " + eur2(somma(g)) + "</span></div>"
+        + (scrive && pronte.length ? "<button type='button' class='btn out' data-sv='ordini-fornitore' data-f='" + escA(forn) + "'" + (!nSel ? " hidden" : "") + (!nSel || bloccato ? " disabled" : "") + " title='Manda la selezione di " + escA(forn) + " agli Ordini'>" + mandaFornitore(nSel) + "</button>" : "") + "</div></td></tr>";
     }
     const qMod = scrive && !r.in_ordini_il && !r.confermata;
     const manca = SV.quantitaMancante(r);
-    h += "<tr class='" + (r.confermata ? "sv-ok" : manca ? "sv-manca" : "") + "'>" + (scrive ? "<td data-lab='Seleziona'><input type='checkbox' data-sv-sel='" + r.id + "'" + (ordinabile(r) && U.selezione.has(r.id) ? " checked" : "") + (!ordinabile(r) || bloccato ? " disabled" : "") + " aria-label='Seleziona per Ordini: " + escA(r.descrizione) + "'></td>" : "")
-      + "<td data-lab='Comprato'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (!scrive || bloccato || manca ? " disabled" : "") + " aria-label='Comprato: " + escA(r.descrizione) + "'></td>"
+    h += "<tr class='" + (r.confermata ? "sv-ok" : manca ? "sv-manca" : "") + "'>" + (scrive ? "<td class='sv-spesa-check'><input type='checkbox' data-sv-sel='" + r.id + "'" + (ordinabile(r) && U.selezione.has(r.id) ? " checked" : "") + (!ordinabile(r) || bloccato ? " disabled" : "") + " aria-label='Seleziona per Ordini: " + escA(r.descrizione) + "'></td>" : "")
       + "<td data-lab='Prodotto'><b>" + esc(r.descrizione) + "</b>" + (r.confermata && r.confermata_da ? "<div class='p sm'>preso il " + esc(M.dtIT ? M.dtIT(r.confermata_il) : "") + "</div>" : "")
       + (r.in_ordini_il ? "<div class='p sm'><span class='pill sv-l'>negli Ordini</span></div>" : "")
       + (manca ? "<div class='sv-manca-nota'>⚠ Quantità mancante nella distinta: scrivila qui" + (qMod ? "" : " (serve il permesso di modifica)") + "</div>" : "") + "</td>"
       + "<td data-lab='Quantità'>" + (qMod ? "<span class='sv-qm'><input type='text' inputmode='decimal' class='sv-qin' data-sv-q='" + r.id + "' value='" + (manca ? "" : escA(inCampo(r.quantita))) + "' placeholder='quanto?' maxlength='10' aria-label='Quantità di " + escA(r.descrizione) + "'" + (U.occupato || U.generando ? " disabled" : "") + "> " + esc(r.unita) + "</span>"
         : manca ? "<b>da inserire</b> " + esc(r.unita) : M.num(r.quantita, 2) + " " + esc(r.unita)) + (r.manuale ? " <span class='p sm' title='Quantità scritta a mano: rigenerare non la cambia'>✎</span>" : "") + "</td>"
       + "<td data-lab='Costo'>" + (r.costo != null ? eur2(r.costo) : "<span class='fl' title='Nessun prezzo di fattura per questo prodotto'>senza prezzo</span>") + "</td>"
-      + "<td data-lab='Per' class='p sm'>" + esc(r.per || "") + "</td></tr>";
+      + "<td data-lab='Per' class='p sm'>" + esc(r.per || "") + "</td>"
+      + "<td class='sv-spesa-check'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (!scrive || bloccato || manca ? " disabled" : "") + " aria-label='Comprato: " + escA(r.descrizione) + "'></td></tr>";
   }
   return h + "</tbody></table></div>"
-    + (o.spesa_il ? "<div class='p sm' style='margin-top:6px'>Ultimo calcolo: " + esc(M.dtIT ? M.dtIT(o.spesa_il) : "") + " per " + M.num(o.spesa_ospiti, 0) + " persone. I costi sono ai prezzi dell'ultima fattura di quel momento.</div>" : "") + "</div>";
+    + (o.spesa_il ? "<div class='p sm' style='margin-top:6px'>Ultimo calcolo: " + esc(M.dtIT ? M.dtIT(o.spesa_il) : "") + " per " + M.num(o.spesa_ospiti, 0) + " persone. I costi sono ai prezzi dell'ultima fattura di quel momento.</div>" : "") + conti() + "</div>";
 }
 
 /* IL FOOD COST DELL'INTERA FESTA (D-260): la lista della spesa (da comprare + comprata) piu' gli EXTRA scritti a mano. Con il costo a persona (livello 1) anche la
@@ -828,7 +833,10 @@ function ridisegna() {
   const box = el("sv-corpo"); if (!box) return;
   const y = window.scrollY || 0, attivo = document.activeElement, f = attivo?.id;
   const selezioneRiga = attivo?.dataset?.svSel;
+  const x = box.querySelector(".sv-spesa-scroll")?.scrollLeft || 0;
   box.innerHTML = corpo();
+  const scroll = box.querySelector(".sv-spesa-scroll");
+  if (scroll) { scroll.scrollLeft = x; if (attivo?.classList.contains("sv-spesa-scroll")) scroll.focus({ preventScroll: true }); }
   const seleziona = el("sv-seleziona-tutti");
   if (seleziona) seleziona.indeterminate = !seleziona.checked && (S.ui.spesa?.righe || []).some(r => ordinabile(r) && S.ui.selezione.has(r.id));
   if (S.ui.form) { aggiornaTot(); aggiornaMenuPersone(); }
@@ -886,11 +894,12 @@ function aggancia(root) {
       const blocco = U.occupato || U.generando || !!U.erroreSpesa || !!ordineDi(U.sel)?.spesa_da_rigenerare;
       const b = root.querySelector("[data-sv='ordini-selezionati']");
       b.disabled = !U.selezione.size || blocco;
-      b.textContent = "Manda selezionati agli Ordini (" + U.selezione.size + ")";
+      b.textContent = mandaSelezione(U.selezione.size);
       for (const b of root.querySelectorAll("[data-sv='ordini-fornitore']")) {
         const n = (U.spesa?.righe || []).filter(r => r.fornitore === b.dataset.f && ordinabile(r) && U.selezione.has(r.id)).length;
+        b.hidden = !n;
         b.disabled = !n || blocco;
-        b.textContent = "Manda selezionati di questo fornitore (" + n + ")";
+        b.textContent = mandaFornitore(n);
       }
       return;
     }
