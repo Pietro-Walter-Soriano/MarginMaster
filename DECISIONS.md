@@ -4532,3 +4532,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-331 — Ordini di servizio: scorciatoia alla spesa dal menù (08/12/2026)
 **Decisione:** sotto «Menù della festa» il carrellino apre la stessa lista della spesa del dettaglio. Da un modulo invariato si accede senza risalvare la festa; da uno nuovo o modificato, si valida e si chiede conferma del salvataggio prima del ricalcolo. **Perché:** raggiungere la lista dal punto in cui si compone il menù, senza perdere modifiche. **Scartati:** una seconda lista e l'apertura su quantità obsolete mentre la bozza non è salvata.
+
+## D-332 — Ordini di servizio: Alpha non è preimpostato (08/12/2026)
+**Decisione:** i menù dedicati preimpostati sono Terra, Mare e Baby. «Alpha» era un esempio e si può usare come nome libero in «Aggiungi menù». Il pannello Alpha precedente resta solo nelle feste in cui era compilato. **Perché:** non aggiungere un menù d'esempio a tutte le feste. **Scartata:** la cancellazione degli Alpha già compilati, che farebbe perdere portate, coperti o prezzi. Nessuna migrazione.
