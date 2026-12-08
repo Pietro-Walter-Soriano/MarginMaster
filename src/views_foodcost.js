@@ -1211,6 +1211,15 @@ function ingredienti(id, porzioni, { perPersone = false, ricette = null } = {}) 
 }
 /* I prezzi delle fatture: una unita' o un peso scelti a mano in Articoli dopo l'ultima apertura cambierebbero la lista, quindi l'indice si rifa' a ogni generazione. */
 const rifaiIndice = () => { IDX = null; };
+/* Una sola conversione per anteprima, spesa e stampa. Per le portate a porzioni il
+ * lotto della ricetta copre resa tecnica × PAX per porzione; per kg/l/pz vale la quota per coperto. */
+function misuraServizio(id, coperti, r, ricette) {
+  const d = ricette ? ricette.get(id) : distintaDi(id);
+  if (!d) return null;
+  const um = umResa(d), resa = resaDi(d), pax = um === "PORZ" ? (r.pax || personeDi(d)) : null;
+  const q = pax ? (r.pax ? 1 : r.q || 1) * coperti / pax : (r.q || 1) * coperti;
+  return { q, um, pax, resa, fattore: q / resa };
+}
 /** Le distinte che si possono mettere in un menu: attive, per gruppo e nome. `pronto` = le ha lette dal server (serve il permesso del Food cost). */
 const distinteDelMenu = () => attive().map(d => ({ id: d.id, nome: d.nome, sezione: d.sezione || "", resa: numIt(d.resa) || 1, resa_um: umResa(d), persone: personeDi(d) }))
   .sort((a, b) => (a.sezione || "~").localeCompare(b.sezione || "~", "it") || a.nome.localeCompare(b.nome, "it"));
@@ -1255,7 +1264,7 @@ function riepilogoAgente() {
   });
   return { distinte, media: mediaMenu() };
 }
-window.MEDUZA_FOODCOST = { riepilogoAgente, ingredienti, personeDi: id => { const d = (lista() || []).find(x => x.id === id); return d ? personeDi(d) : 1; }, rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
+window.MEDUZA_FOODCOST = { riepilogoAgente, ingredienti, misuraServizio, personeDi: id => { const d = (lista() || []).find(x => x.id === id); return d ? personeDi(d) : 1; }, rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 /* Lasciando il Food cost per un'altra scheda: ricerca azzerata e TUTTI i gruppi richiusi (12/11): ogni visita riparte con i gruppi chiusi. */
 window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; S.aperti.clear(); S.chiusiQ = new Set(); };

@@ -38,13 +38,14 @@ const oggi = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Ro
 const dIT = s => (s ? M.dIT(s) : "");
 const giornoDi = iso => { try { return new Date(iso + "T12:00:00").toLocaleDateString("it-IT", { weekday: "long" }); } catch (e) { return ""; } };
 const UM_TXT = { PORZ: "persone", KG: "kg", LT: "lt", PZ: "pz" };
+const UNITA_MENU = { PORZ: "porzioni", KG: "kg", LT: "l", PZ: "pz" };
 const quotaMenu = r => r.pax ? "PAX " + r.pax + " · una porzione ogni " + r.pax + " persone" : (r.um || "PORZ") === "PORZ" ? inCampo(r.q) + " × porzione a persona" : inCampo(r.q) + " " + UM_TXT[r.um] + " a persona";
 
 const S = {
   srv: { dati: null, errore: null, caricando: false },
   ui: { filtro: "tutte", cerca: "", sel: null, form: null, msg: null, occupato: false, anno: null, statAperto: true, spesa: null, esito: null, problemi: null, generando: false, vista: "feste", dettaglio: null, extra: null, ingAperti: new Set() },
 };
-Object.assign(S.ui, { spesaAperta: false, stampaAperta: false, selezione: new Set(), erroreSpesa: null, firmaSpesa: null });
+Object.assign(S.ui, { spesaAperta: false, stampaAperta: false, selezione: new Set(), erroreSpesa: null, firmaSpesa: null, menuChiusi: new Set() });
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 window.MEDUZA_RICERCHE.servizio = () => { S.ui.cerca = ""; };
 
@@ -203,7 +204,7 @@ const meseIT = ym => MESI_IT[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4);
 /* Foglio cucina: data, occasione, persone, menù, distinte e note. MAI un prezzo o un costo: il foglio si appende in cucina, e lo stesso
    foglio esce uguale per chiunque lo stampi (anche il livello 1: i soldi non sono nel foglio, si vedono a schermo). Si disegna in un riquadro a tutto schermo
    DENTRO la pagina (funziona anche su telefono e in Bluefy, dove window.open non da' una finestra), e la stampa vera la fa il browser (window.print su quel riquadro). */
-const riparto = o => o.sala?.coperti ? SV.TIPI_MENU.map(([k, nome]) => nome + ": " + M.num(o.sala.coperti[k], 0)).join(" · ") : "";
+const riparto = o => o.sala?.coperti ? SV.TIPI_MENU.filter(([k]) => o.sala.coperti[k] > 0).map(([k]) => nomeMenu(k, o) + ": " + M.num(o.sala.coperti[k], 0)).join(" · ") : "";
 function dettagliSala(o, stampa = false) {
   const s = SV.datiSala(o.sala, false);
   const righe = [
@@ -214,20 +215,19 @@ function dettagliSala(o, stampa = false) {
   return righe.length ? (stampa ? "<h2>Allestimento e servizi</h2>" : "<div class='lab' style='margin-top:14px'>Allestimento e servizi</div>")
     + "<dl class='sv-sala-dati'>" + righe.map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join("") + "</dl>" : "";
 }
-const intestazioneMenu = x => [x.tipo ? nomeMenu(x.tipo) : "", x.sez].filter(Boolean).join(" · ");
-/* D-311: quante persone mangiano un piatto (quelle del suo menù: 25 mare, 10 terra, 5 baby; senza menù dedicato, tutte) e quante porzioni/kg/lt ne servono.
-   PAX come nel Food cost: «una porzione ogni N persone». Senza PAX vale quello della distinta (persone per porzione). */
+const intestazioneMenu = (x, o) => [x.tipo ? nomeMenu(x.tipo, o) : "", x.sez].filter(Boolean).join(" · ");
+/* D-328: lo stesso ridimensionamento del Food cost alimenta anteprima, ingredienti, spesa e stampa. */
 const personeMenu = (o, r) => SV.copertiPer(o, r.tipo);
-function porzioniMenu(o, r) {
+function porzioniMenu(o, r, ricette) {
   const n = personeMenu(o, r);
-  return r.pax ? { n, porz: n / r.pax, perPersone: false } : { n, porz: (r.q || 1) * n, perPersone: true };
+  return { n, misura: r.distinta ? window.MEDUZA_FOODCOST?.misuraServizio(r.distinta, n, r, ricette) : null };
 }
 function ingredientiHtml(o, r) {
   const FC = window.MEDUZA_FOODCOST;
   if (!r.distinta || !FC || !FC.puo()) return "";
-  const { n, porz, perPersone } = porzioniMenu(o, r);
-  if (!(n > 0)) return "<div class='p sm'>Nessuna persona per questo menù: scrivi quante sono in «Persone per menù».</div>";
-  let albero; try { albero = FC.ingredienti(r.distinta, porz, { perPersone }); } catch (e) { albero = null; }
+  const { n, misura } = porzioniMenu(o, r);
+  if (!(n > 0)) return "<div class='p sm'>Nessuna persona assegnata a questo menù.</div>";
+  let albero; try { albero = misura && FC.ingredienti(r.distinta, misura.q); } catch (e) { albero = null; }
   if (!albero) return "";
   const q = x => x.q > 0 ? M.num(x.q, x.q < 1 ? 3 : 2) + " " + esc(x.unita || "") : "<b>da inserire</b>";
   const lista = (nodi, liv) => "<ul class='sv-ing-l'>" + nodi.map(x => "<li class='" + (x.preparato ? "sv-ing-prep" : "") + (x.problema ? " sv-ing-no" : "") + "'><span class='sv-ing-n'>" + (x.preparato ? "▸ " : "") + esc(x.nome)
@@ -237,7 +237,7 @@ function ingredientiHtml(o, r) {
   const conta = function f(l) { return l.reduce((t, x) => t + (x.preparato ? f(x.figli || []) : 1), 0); }(albero);
   const k = "ing-" + r.distinta + "-" + (r.tipo || "");
   return "<details class='sv-ing' data-sv-ing='" + escA(k) + "'" + (S.ui.ingAperti.has(k) ? " open" : "") + "><summary>Ingredienti · " + conta + (conta === 1 ? " prodotto" : " prodotti") + " per " + M.num(n, 0) + (n === 1 ? " persona" : " persone")
-    + (r.pax ? " · PAX " + r.pax : "") + "</summary>" + (albero.length ? lista(albero, 0) : "<div class='p sm'>La distinta è vuota.</div>") + "</details>";
+    + (misura.pax ? " · PAX " + misura.pax : "") + "</summary>" + (albero.length ? lista(albero, 0) : "<div class='p sm'>La distinta è vuota.</div>") + "</details>";
 }
 const copertiCarta = n => M.num(n, 0) + (n === 1 ? " coperto" : " coperti");
 const umCarta = (u, q) => u === "porz." || u === "porzioni" ? (q === 1 ? "porzione" : "porzioni") : u === "lt" ? "l" : u || "";
@@ -257,20 +257,18 @@ function schedaPreparato(nome, contesto, totale, nodi, etichetta) {
       + ["Ingredienti dosati", "Preparazione completata"].map(s => "<label><input type='checkbox' aria-label='" + escA(s + ": " + etichetta) + "'><span aria-hidden='true' class='fg-casella'></span>" + s + "</label>").join("") + "</div>");
 }
 function distintaStampata(o, r, ricette, contesto) {
-  const d = ricette.get(r.distinta), { n, porz, perPersone } = porzioniMenu(o, r);
-  const err = !r.distinta ? "Distinta non collegata." : !d ? "Distinta non disponibile." : !(n > 0) ? "Nessun coperto assegnato." : "";
+  const d = ricette.get(r.distinta), { n, misura } = porzioniMenu(o, r, ricette);
+  const err = !r.distinta ? "Distinta non collegata." : !misura ? "Distinta non disponibile." : !(n > 0) ? "Nessun coperto assegnato." : "";
   if (err) return "<div class='fg-distinta'>" + schedaPreparato(r.nome, contesto, "", err) + "</div>";
-  const um = { PORZ: "porzioni", KG: "kg", G: "kg", LT: "l", PZ: "pz" }[d.resa_um] || "porzioni";
-  const pax = um === "porzioni" ? r.pax || d.persone_per_porzione || 1 : null;
-  const tot = perPersone && pax ? porz / pax : porz;
-  const albero = window.MEDUZA_FOODCOST.ingredienti(r.distinta, porz, { perPersone, ricette });
+  const { q, pax, um } = misura;
+  const albero = window.MEDUZA_FOODCOST.ingredienti(r.distinta, q, { ricette });
   const sotto = (nodi, percorso) => nodi.filter(x => x.preparato).map(x => {
     const nome = percorso + " › " + x.nome;
     return "<div class='fg-distinta fg-sotto'>" + schedaPreparato(x.nome, contesto + " · Preparato per " + percorso, "Da preparare: " + qCarta(x.q, x.unita), x.figli || [], nome) + "</div>"
       + sotto(x.figli || [], nome);
   }).join("");
   return "<div class='fg-distinta'>" + schedaPreparato(r.nome, contesto + (r.nome === d.nome ? "" : " · Distinta: " + d.nome),
-    "Da preparare: " + qCarta(tot, um) + (pax ? " · PAX " + esc(pax) : ""), albero, r.nome) + "</div>" + sotto(albero, r.nome);
+    "Da preparare: " + qCarta(q, UNITA_MENU[um]) + (pax ? " · PAX " + esc(pax) : ""), albero, r.nome) + "</div>" + sotto(albero, r.nome);
 }
 function menuCucinaHtml(o, ricette) {
   const tipi = new Map();
@@ -284,7 +282,7 @@ function menuCucinaHtml(o, ricette) {
     }
   }
   return [...tipi].map(([tipo, gruppi]) => {
-    const menu = tipo ? "Menù " + nomeMenu(tipo) : "Menù comune";
+    const menu = tipo ? "Menù " + nomeMenu(tipo, o) : "Menù comune";
     return "<div class='fg-menu'><h2>" + esc(menu) + " <span>" + esc(copertiCarta(SV.copertiPer(o, tipo))) + "</span></h2>"
       + [...gruppi].map(([nome, righe]) => (nome ? "<h3>" + esc(nome) + "</h3>" : "")
         + righe.map(({ r, sez }) => distintaStampata(o, r, ricette, [menu, nome, sez].filter(Boolean).join(" · "))).join("")).join("") + "</div>";
@@ -316,7 +314,7 @@ function schedaClienteHtml(o) {
     + "<h2>La festa</h2><table class='fg-t'>" + rg("Data", giornoDi(o.data) + " " + dIT(o.data)) + rg("Occasione", o.titolo)
     + rg("Persone da contratto", M.num(o.ospiti_contratto, 0)) + (p.festeggiato ? rg("Festeggiato", p.festeggiato) : "")
     + (riparto(o) ? rg("Coperti per menù", riparto(o)) : "") + "</table>"
-    + "<h2>Menù</h2>" + (g.length ? g.map(x => "<div class='fg-sez'>" + (intestazioneMenu(x) ? "<h3>" + esc(intestazioneMenu(x)) + "</h3>" : "") + "<ul>" + x.righe.map(r => "<li>" + esc(r.nome) + "</li>").join("") + "</ul></div>").join("") : "<p class='fg-vuoto'>Menù da definire.</p>")
+    + "<h2>Menù</h2>" + (g.length ? g.map(x => "<div class='fg-sez'>" + (intestazioneMenu(x, o) ? "<h3>" + esc(intestazioneMenu(x, o)) + "</h3>" : "") + "<ul>" + x.righe.map(r => "<li>" + esc(r.nome) + "</li>").join("") + "</ul></div>").join("") : "<p class='fg-vuoto'>Menù da definire.</p>")
     + (o.nota ? "<h2>Note</h2><div class='fg-nota'>" + esc(o.nota) + "</div>" : "")
     + "<h2>Importi</h2><table class='fg-t'>" + rg("Costo a persona", e.prezzo != null ? eur2(e.prezzo) : "") + rg("Totale", e.totale != null ? eur2(e.totale) : "")
     + rg("Acconto versato", acc != null ? [eur2(acc), p.acconto_data ? dIT(p.acconto_data) : "", p.acconto_modalita].filter(Boolean).join(" · ") : "") + rg("Saldo da versare", saldo != null ? eur2(saldo) : "") + "</table>"
@@ -413,6 +411,21 @@ function menuRaggruppato(menu) {
   return [...gruppi.values()].sort((a, b) => pos(tipi, a.tipo) - pos(tipi, b.tipo) || pos(ordine, a.sez) - pos(ordine, b.sez));
 }
 const qTxt = r => (r.distinta && (r.pax || r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? " <span class='p sm'>" + esc(quotaMenu(r)) + "</span>" : "");
+function dettaglioMenuHtml(o) {
+  const gruppi = new Map();
+  for (const x of menuRaggruppato(o.menu)) {
+    if (!gruppi.has(x.tipo)) gruppi.set(x.tipo, []);
+    gruppi.get(x.tipo).push(x);
+  }
+  return [...gruppi].map(([tipo, sezioni]) => {
+    const k = tipo || "comune", n = sezioni.reduce((t, x) => t + x.righe.length, 0);
+    return "<details class='sv-menu-pannello' data-sv-menu-vista='" + escA(k) + "'" + (S.ui.menuChiusi.has(k) ? "" : " open") + "><summary><b>"
+      + esc(tipo ? nomeMenu(tipo, o) : NOMI_PANNELLI.comune) + "</b><span class='sv-menu-badge'>" + esc(copertiCarta(SV.copertiPer(o, tipo))) + "</span>"
+      + "<span class='sv-menu-badge'>" + n + (n === 1 ? " portata" : " portate") + "</span></summary><div class='sv-menu-corpo'>"
+      + sezioni.map(x => "<div class='sv-sez'>" + (x.sez ? "<div class='sv-sez-t'>" + esc(x.sez) + "</div>" : "")
+        + x.righe.map(r => "<div class='sv-piatto'>" + esc(r.nome) + qTxt(r) + ingredientiHtml(o, r) + "</div>").join("") + "</div>").join("") + "</div></details>";
+  }).join("");
+}
 function dettaglioHtml(o) {
   const e = SV.economia(o), eco = puo("economia");
   let h = "<div style='margin:0 0 10px'><button type='button' class='btn' data-sv='elenco'>← Tutte le feste</button></div>";
@@ -432,11 +445,8 @@ function dettaglioHtml(o) {
   h += "<div class='sv-pers'><div class='sv-n'><b>" + M.num(o.ospiti, 0) + "</b><span>persone</span></div>"
     + "<div class='p sm'>da contratto " + M.num(o.ospiti_contratto, 0) + (e.extra > 0 ? " · <b>" + M.num(e.extra, 0) + " in più</b>" : o.ospiti < o.ospiti_contratto ? " · " + M.num(o.ospiti_contratto - o.ospiti, 0) + " in meno" : "") + "</div></div>";
   if (o.sala?.tavoli != null || riparto(o)) h += "<div class='p'>" + esc([o.sala?.tavoli != null ? "Tavoli: " + M.num(o.sala.tavoli, 0) : "", riparto(o)].filter(Boolean).join(" · ")) + "</div>";
-  const g = menuRaggruppato(o.menu);
   h += "<div class='lab' style='margin-top:14px'>Menù</div>";
-  h += g.length ? g.map(x => "<div class='sv-sez'>" + (intestazioneMenu(x) ? "<div class='sv-sez-t'>" + esc(intestazioneMenu(x)) + (x.tipo ? " <span class='p sm'>· " + M.num(personeMenu(o, x), 0) + " persone</span>" : "") + "</div>" : "")
-    + x.righe.map(r => "<div class='sv-piatto'>" + esc(r.nome) + qTxt(r) + ingredientiHtml(o, r) + "</div>").join("") + "</div>").join("")
-    : "<div class='p fl'>Il menù non è ancora stato scritto.</div>";
+  h += dettaglioMenuHtml(o) || "<div class='p fl'>Il menù non è ancora stato scritto.</div>";
   if (o.nota) h += "<div class='lab' style='margin-top:14px'>Note per la cucina</div><div class='sv-nota'>" + esc(o.nota) + "</div>";
   h += dettagliSala(o);
   h += "</div>";
@@ -463,7 +473,7 @@ function contiHtml(o, e) {
 }
 function totaleHtml(e, o) {
   const pm = o && o.sala && o.sala.prezzi, cp = o && o.sala && o.sala.coperti;
-  const menu = e.perMenu && pm && cp ? SV.TIPI_MENU.filter(([k]) => cp[k] > 0 && pm[k] > 0).map(([k]) => "<tr><td>" + esc(NOME_ADULTI[k]) + " <span class='p sm'>" + M.num(cp[k], 0) + " × " + eur2(pm[k]) + "</span></td><td>" + eur2(cp[k] * pm[k]) + "</td></tr>").join("") : "";
+  const menu = e.perMenu && pm && cp ? SV.TIPI_MENU.filter(([k]) => cp[k] > 0 && pm[k] > 0).map(([k]) => "<tr><td>" + esc(nomeMenu(k, o)) + " <span class='p sm'>" + M.num(cp[k], 0) + " × " + eur2(pm[k]) + "</span></td><td>" + eur2(cp[k] * pm[k]) + "</td></tr>").join("") : "";
   return "<table class='sv-conti'><tbody>"
     + (menu || "<tr><td>Costo a persona</td><td>" + eur2(e.prezzo) + "</td></tr>")
     + "<tr><td>Da contratto <span class='p sm'>" + M.num(e.pagati - e.extra, 0) + " persone</span></td><td>" + eur2(e.base) + "</td></tr>"
@@ -600,9 +610,10 @@ async function aggiornaSpesa({ apertura = false } = {}) {
     FC.rifaiIndice();
     const acc = { righe: [], problemi: [], avvisi: [] };
     for (const r of o.menu || []) {
-      const { n, porz, perPersone } = porzioniMenu(o, r);
-      if (r.distinta && n > 0) FC.fabbisogno(r.distinta, porz, r.nome + (r.tipo ? " · " + nomeMenu(r.tipo) : ""), acc, { perPersone });
-      else if (!r.distinta && n > 0) acc.problemi.push(r.nome + ": distinta non collegata.");
+      const { n, misura } = porzioniMenu(o, r);
+      if (!(n > 0)) continue;
+      if (misura) FC.fabbisogno(r.distinta, misura.q, r.nome + (r.tipo ? " · " + nomeMenu(r.tipo, o) : ""), acc);
+      else acc.problemi.push(r.nome + (r.distinta ? ": distinta non disponibile." : ": distinta non collegata."));
     }
     const righe = acc.righe.map(r => ({ descrizione: r.descrizione, fornitore: r.fornitore || "", unita: r.unita || "", quantita: r.mancante ? 0.001 : r.quantita, costo: r.mancante || r.costo == null || !isFinite(r.costo) ? null : r.costo, per: r.per }));
     const corpo = { azione: "spesa-genera", id, ospiti: o.ospiti, menu_firma: SV.firmaMenu(o), righe };
@@ -673,14 +684,15 @@ function flag(righe, tutte, confermata) {
 /* ------------------------------------------------------------------ il modulo di una festa */
 const salaForm = s => {
   const a = SV.datiSala(s, true), r = a.riservati;
-  return { tavoli: a.tavoli ?? "", coperti: { ...a.coperti }, prezzi: Object.fromEntries(SV.TIPI_MENU.map(([k]) => [k, inCampo(a.prezzi?.[k])])), allestimento: { ...a.allestimento },
+  return { tavoli: a.tavoli ?? "", coperti: { ...a.coperti }, nomi_menu: { ...a.nomi_menu }, prezzi: Object.fromEntries(SV.TIPI_MENU.map(([k]) => [k, inCampo(a.prezzi?.[k])])), allestimento: { ...a.allestimento },
     servizi: Object.fromEntries(SV.SERVIZI.map(([k]) => [k, { ...a.servizi[k] }])), campi: a.campi.map(c => ({ ...c })),
     riservati: { ...r, referenti: (r.referenti || []).map(x => ({ ...x })), ...Object.fromEntries(SV.RISERVATI.map(([k]) => [k, { ...r[k], costo: inCampo(r[k]?.costo) }])) } };
 };
-const vuoto = () => ({ id: null, data: "", titolo: "", cliente: "", cliente_email: "", cliente_telefono: "", cliente_indirizzo: "", acconto: "", stato: "confermata", ospiti_contratto: "", ospiti: "", prezzo: "", nota: "", menu: [], tipoScelta: "", sala: salaForm(), errore: "" });
+const statoMenu = () => ({ aperti: new Set(), opzioniAperte: new Set(), cerca: {}, messaggi: {} });
+const vuoto = () => ({ id: null, data: "", titolo: "", cliente: "", cliente_email: "", cliente_telefono: "", cliente_indirizzo: "", acconto: "", stato: "confermata", ospiti_contratto: "", ospiti: "", prezzo: "", nota: "", menu: [], pannelli: statoMenu(), sala: salaForm(), errore: "" });
 const daOrdine = o => ({ id: o.id, data: o.data, titolo: o.titolo, cliente: o.cliente || "", stato: o.stato, ospiti_contratto: String(o.ospiti_contratto), ospiti: String(o.ospiti),
   prezzo: o.prezzo_persona != null ? inCampo(o.prezzo_persona) : "", cliente_email: o.cliente_email || "", cliente_telefono: o.cliente_telefono || "", cliente_indirizzo: o.cliente_indirizzo || "",
-  acconto: o.acconto != null ? inCampo(o.acconto) : "", nota: o.nota || "", menu: (o.menu || []).map(r => ({ sez: r.sez || "", nome: r.nome, distinta: r.distinta || null, q: inCampo(r.q), pax: r.pax ? String(r.pax) : "", um: r.um || "PORZ", tipo: r.tipo || "" })), tipoScelta: "", sala: salaForm(o.sala), errore: "" });
+  acconto: o.acconto != null ? inCampo(o.acconto) : "", nota: o.nota || "", menu: (o.menu || []).map(r => ({ sez: r.sez || "", nome: r.nome, distinta: r.distinta || null, q: inCampo(r.q), pax: r.pax ? String(r.pax) : "", um: r.um || "PORZ", tipo: r.tipo || "" })), pannelli: statoMenu(), sala: salaForm(o.sala), errore: "" });
 const distinte = () => { const FC = window.MEDUZA_FOODCOST; try { return FC && FC.puo() ? FC.distinteDelMenu() : []; } catch (e) { return []; } };
 const distNome = id => { const d = distinte().find(x => x.id === id); return d ? d.nome : ""; };
 function leggiForm() {
@@ -689,12 +701,23 @@ function leggiForm() {
   for (const k of ["data", "titolo", "cliente", "cliente_email", "cliente_telefono", "cliente_indirizzo", "acconto", "stato", "nota"]) { const x = v(k); if (x != null) F[k] = x; }
   const oc = v("oc"), op = v("op"), pr = v("prezzo");
   if (oc != null) F.ospiti_contratto = oc; if (op != null) F.ospiti = op; if (pr != null) F.prezzo = pr;
-  F.menu.forEach((r, i) => { for (const k of ["sez", "nome", "q", "pax", "tipo"]) { const x = v("m-" + i + "-" + k); if (x != null) r[k] = x; } });
-  F.tipoScelta = v("tipo-scelta") || "";
+  F.menu.forEach((r, i) => {
+    if (v("m-" + i + "-pax") === "" && r.pax) r.q = "1";
+    for (const k of ["sez", "q", "pax", "tipo"]) { const x = v("m-" + i + "-" + k); if (x != null) r[k] = x; }
+  });
+  for (const e of document.querySelectorAll("#sv-form [data-sv-menu-form]")) {
+    const k = e.dataset.svMenuForm;
+    e.open ? F.pannelli.aperti.add(k) : F.pannelli.aperti.delete(k);
+    const txt = v("pick-" + k); if (txt != null) F.pannelli.cerca[k] = txt;
+  }
+  for (const e of document.querySelectorAll("#sv-form [data-sv-portata-opzioni]")) {
+    const r = F.menu[Number(e.dataset.svPortataOpzioni)];
+    if (r) e.open ? F.pannelli.opzioniAperte.add(r) : F.pannelli.opzioniAperte.delete(r);
+  }
   const s = F.sala, p = s.riservati;
   const leggi = (obj, k, id) => { const x = el("sv-" + id); if (x) obj[k] = x.type === "checkbox" ? x.checked : x.value; };
   leggi(s, "tavoli", "tavoli");
-  for (const [k] of SV.TIPI_MENU) { leggi(s.coperti, k, "cop-" + k); leggi(s.prezzi, k, "mp-" + k); }
+  for (const [k] of SV.TIPI_MENU) { leggi(s.coperti, k, "cop-" + k); leggi(s.prezzi, k, "mp-" + k); leggi(s.nomi_menu, k, "nome-menu-" + k); }
   for (const [k] of SV.ALLESTIMENTO) leggi(s.allestimento, k, "all-" + k);
   for (const [k] of SV.SERVIZI) for (const f of ["attivo", "nota"]) leggi(s.servizi[k], f, "serv-" + k + "-" + f);
   s.campi.forEach((r, i) => { for (const f of ["titolo", "tipo", "attivo", "nota"]) leggi(r, f, "campo-" + i + "-" + f); });
@@ -708,8 +731,8 @@ function daForm(F) {
   const menu = F.menu.filter(r => String(r.nome || "").trim() !== "" || r.distinta).map(r => ({ sez: r.sez || "", nome: String(r.nome || "").trim() || distNome(r.distinta), distinta: r.distinta || null,
     q: String(r.q).trim() === "" ? 1 : numDa(r.q), ...((r.um || "PORZ") === "PORZ" && r.distinta && String(r.pax || "").trim() !== "" ? { pax: intDa(r.pax) } : {}), um: r.um || "PORZ", tipo: r.tipo || "" }));
   const s = F.sala, coperti = SV.TIPI_MENU.map(([k]) => String(s.coperti[k] ?? "").trim());
-  const sala = { tavoli: s.tavoli === "" ? null : intDa(s.tavoli), allestimento: s.allestimento, servizi: s.servizi, campi: s.campi,
-    coperti: coperti.some(Boolean) ? Object.fromEntries(SV.TIPI_MENU.map(([k], i) => [k, coperti[i] === "" ? 0 : intDa(coperti[i])])) : null };
+  const sala = { tavoli: s.tavoli === "" ? null : intDa(s.tavoli), allestimento: s.allestimento, servizi: s.servizi, campi: s.campi, nomi_menu: s.nomi_menu,
+    coperti: coperti.some(Boolean) ? Object.fromEntries(SV.TIPI_MENU.flatMap(([k], i) => k === "alpha" && !coperti[i] ? [] : [[k, coperti[i] === "" ? 0 : intDa(coperti[i])]])) : null };
   const x = { data: F.data, titolo: F.titolo, cliente: F.cliente, stato: F.stato, ospiti_contratto: oc, ospiti: op, menu, nota: F.nota, sala };
   if (puo("cliente")) {
     x.cliente_email = F.cliente_email || null; x.cliente_telefono = F.cliente_telefono || null; x.cliente_indirizzo = F.cliente_indirizzo || null;
@@ -724,7 +747,7 @@ function daForm(F) {
   }
   return x;
 }
-/* LA TENDINA DEL MENU: prima i MENU INTERI (i gruppi del Food cost con piu' di una distinta), poi tutti i piatti. Il valore e' «M:<chiave gruppo>» o «D:<id>»; il testo che si legge e' quello che si cerca. */
+/* Ogni pannello cerca nella stessa lista Food cost: gruppi interi oppure singole distinte. */
 const NOME_MENU = g => g.nome || "(senza gruppo)";
 function gruppiMenu(dd) {
   const m = new Map();
@@ -743,28 +766,40 @@ function sezioneDi(d) {
   return dalNome || "";
 }
 const rigaDa = (d, tipo) => ({ sez: sezioneDi(d), nome: d.nome, distinta: d.id, q: "1", pax: "", um: d.resa_um || "PORZ", tipo });
-const nomeMenu = tipo => SV.TIPI_MENU.find(([k]) => k === tipo)?.[1] || "Tutti i coperti";
+const nomeMenu = (tipo, o) => {
+  const base = SV.TIPI_MENU.find(([k]) => k === tipo)?.[1] || "Tutti i coperti", nome = SV.nomeSceltoMenu(o, tipo);
+  return nome && piega(nome) !== piega(base) ? base + " · " + nome : base;
+};
 const opzioni = (v, valori) => valori.map(([k, nome]) => "<option value='" + escA(k) + "'" + (k === v ? " selected" : "") + ">" + esc(nome) + "</option>").join("");
 const tipiMenu = [["", "Tutti i coperti"], ...SV.TIPI_MENU];
 /* il testo scelto nella tendina -> aggiunge una portata o l'intero menu; null se non e' una voce della lista */
-function aggiungiDaTesto(testo) {
+function aggiungiDaTesto(testo, tipo) {
   const U = S.ui, dd = distinte(), t = String(testo || "").trim();
-  if (!t || !U.form) return null;
+  if (!t || !U.form || !tipiMenu.some(([k]) => k === tipo)) return null;
   const gm = gruppiMenu(dd).find(g => etMenu(g) === t);
-  const tipo = U.form.tipoScelta;
-  const righeVuote = r => !String(r.nome || "").trim() && !r.distinta;
-  U.form.menu = U.form.menu.filter(r => !righeVuote(r));
   if (gm) {
     const gia = new Set(U.form.menu.filter(r => (r.tipo || "") === tipo).map(r => r.distinta).filter(Boolean));
     const nuove = gm.dist.filter(d => !gia.has(d.id)).map(d => rigaDa(d, tipo));
+    if (U.form.menu.length + nuove.length > SV.MAX_RIGHE_MENU) return { errore: "La festa può contenere al massimo " + SV.MAX_RIGHE_MENU + " portate." };
     U.form.menu.push.apply(U.form.menu, nuove);
     return { tipo: "menu", n: nuove.length, saltate: gm.dist.length - nuove.length, nome: NOME_MENU(gm) };
   }
   const d = dd.find(x => etPiatto(x) === t) || dd.find(x => piega(x.nome) === piega(t));
   if (!d) return null;
   if (U.form.menu.some(r => r.distinta === d.id && (r.tipo || "") === tipo)) return { tipo: "piatto", n: 0, saltate: 1, nome: d.nome };
+  if (U.form.menu.length >= SV.MAX_RIGHE_MENU) return { errore: "La festa può contenere al massimo " + SV.MAX_RIGHE_MENU + " portate." };
   U.form.menu.push(rigaDa(d, tipo));
   return { tipo: "piatto", n: 1, saltate: 0, nome: d.nome };
+}
+function aggiungiAlPannello(k) {
+  if (S.ui.occupato || !el("sv-pick-" + k)) return;
+  const F = leggiForm(); if (!F) return;
+  const r = aggiungiDaTesto(F.pannelli.cerca[k], k === "comune" ? "" : k);
+  F.pannelli.messaggi[k] = r?.errore || (!r ? "Scegli una pietanza o un menù dall’elenco Food cost."
+    : r.tipo === "menu" ? r.n + (r.n === 1 ? " portata aggiunta" : " portate aggiunte") + " da «" + r.nome + "»" + (r.saltate ? " · " + r.saltate + " già presenti" : "")
+      : r.n ? "Aggiunto: " + r.nome : "«" + r.nome + "» è già in questo menù.");
+  if (r && !r.errore) F.pannelli.cerca[k] = "";
+  ridisegna(); el("sv-pick-" + k)?.focus({ preventScroll: true });
 }
 function pannelliSala(F, eco, campo) {
   const s = F.sala, p = s.riservati;
@@ -799,18 +834,41 @@ function pannelliSala(F, eco, campo) {
         + campo(id + "email", "E-mail", a.email, " inputmode='email' maxlength='120'") + campo(id + "indirizzo", "Indirizzo", a.indirizzo, " maxlength='200'") + "</div>" + del("ref-togli", i, "referente") + "</div>";
     }).join("") + (p.referenti.length < 8 ? "<button type='button' class='btn pv-mini' data-sv='ref-aggiungi'>+ Aggiungi genitore o referente</button>" : "") + "</fieldset>";
 }
-/* LA TENDINA «PERSONE PER MENÙ» (D-309, Walter 07/12): due menù adulti diversi (Terra e Mare) più il menù baby; per ognuno quante persone e, al livello 1, il costo a persona.
-   Sta subito sotto «Persone da contratto». Il riepilogo accanto al titolo si aggiorna mentre si scrive e dice se i conti tornano. */
-const NOME_ADULTI = { terra: "Menù adulti 1 · Terra", mare: "Menù adulti 2 · Mare", baby: "Menù baby" };
-function menuPersoneHtml(F, eco) {
-  const s = F.sala, aperto = SV.TIPI_MENU.some(([k]) => String(s.coperti[k] ?? "").trim() !== "") ? " open" : "";
-  const riga = ([k]) => "<div class='sv-mp-r'><label class='fo-c'><span class='fl'>" + esc(NOME_ADULTI[k]) + " · persone</span>"
-    + "<input type='text' id='sv-cop-" + k + "' value='" + escA(s.coperti[k] ?? "") + "' inputmode='numeric' maxlength='4' placeholder='0' autocomplete='off'></label>"
-    + (eco ? "<label class='fo-c'><span class='fl'>Costo a persona (€)</span><input type='text' id='sv-mp-" + k + "' value='" + escA(s.prezzi[k] ?? "") + "' inputmode='decimal' maxlength='9' placeholder='es. 45,00' autocomplete='off'></label>" : "")
-    + "</div>";
-  return "<details class='sv-mp' id='sv-mp'" + aperto + "><summary><b>Persone per menù</b><span class='sv-mp-stato' id='sv-mp-stato' role='status'></span></summary>"
-    + "<div class='p sm' style='margin:8px 0'>Quante persone mangiano ciascun menù" + (eco ? " e a quanto" : "") + ". La somma deve coincidere con i coperti presenti. Lascia vuoto se la festa ha un menù solo.</div>"
-    + SV.TIPI_MENU.map(riga).join("") + (eco ? "<div class='p sm' id='sv-mp-tot' style='margin-top:6px'></div>" : "") + "</details>";
+const NOMI_PANNELLI = { terra: "Adulti 1 · Terra", mare: "Adulti 2 · Mare", baby: "Baby", alpha: "Alpha", comune: "Portate per tutti" };
+function rigaMenuHtml(r, i, dd, F) {
+  const distinta = dd.find(d => d.id === r.distinta), id = "sv-m-" + i;
+  const quota = r.distinta && ((r.um || "PORZ") === "PORZ"
+    ? "<label class='fo-c'>PAX per porzione (eccezione per questa festa)<input type='text' id='" + id + "-pax' value='" + escA(r.pax || "") + "' inputmode='numeric' maxlength='4' placeholder='" + (distinta?.persone || 1) + "'><span class='p sm'>Se vuoto, usa i PAX della distinta.</span></label>"
+    : "<label class='fo-c'>Quantità a persona (" + esc(UNITA_MENU[r.um]) + ")<input type='text' id='" + id + "-q' value='" + escA(r.q) + "' inputmode='decimal' maxlength='8'></label>");
+  return "<div class='sv-riga'><div class='sv-portata-testa'><div class='sv-piatto'><b>" + esc(r.nome) + "</b>"
+    + "<div class='sv-misura' id='" + id + "-misura'>" + (r.distinta ? "" : "Distinta non collegata") + "</div></div>"
+    + "<button type='button' class='btn pv-mini' data-sv='togli-riga' data-i='" + i + "' aria-label='Togli " + escA(r.nome) + "'>✕</button></div>"
+    + "<details class='sv-portata-opzioni' data-sv-portata-opzioni='" + i + "'" + (F.pannelli.opzioniAperte.has(r) ? " open" : "") + "><summary>Opzioni portata</summary><div class='sv-menu-campi'>"
+    + "<label class='fo-c'>Sezione<input type='text' id='" + id + "-sez' list='sv-sez-l' value='" + escA(r.sez) + "' placeholder='Es. Primi' maxlength='60' autocomplete='off'></label>"
+    + "<label class='fo-c'>Sposta in<select id='" + id + "-tipo' data-sv-sposta-portata='" + i + "'>" + opzioni(r.tipo || "", tipiMenu) + "</select></label>"
+    + (quota || "") + "</div></details></div>";
+}
+function menuPersoneHtml(F, dd, FC, eco) {
+  const s = F.sala;
+  return "<div class='sv-menu-editor'><div class='sv-menu-intro'><h4>Menù della festa</h4><span id='sv-mp-stato' class='sv-mp-stato' role='status'></span></div>"
+    + "<p class='p sm'>Apri un menù, indica i suoi coperti e aggiungi le pietanze. Le quantità seguono i PAX delle distinte del Food cost.</p>"
+    + (!FC ? "<p class='note'>Per aggiungere pietanze serve il permesso «Food cost — distinte».</p>" : "")
+    + [...SV.TIPI_MENU, ["", "Tutti i coperti"]].map(([tipo]) => {
+      const k = tipo || "comune", lab = NOMI_PANNELLI[k];
+      const righe = F.menu.map((r, i) => [r, i]).filter(([r]) => (r.tipo || "") === tipo);
+      const campi = tipo ? "<div class='sv-menu-campi'><label class='fo-c'>Nome del menù<input type='text' id='sv-nome-menu-" + k + "' value='" + escA(s.nomi_menu[k] || "") + "' maxlength='80' placeholder='Es. Menù 14/12' autocomplete='off'></label>"
+        + "<label class='fo-c'>Coperti (PAX)<input type='text' id='sv-cop-" + k + "' value='" + escA(s.coperti[k] ?? "") + "' inputmode='numeric' maxlength='4' placeholder='0' autocomplete='off'></label>"
+        + (eco ? "<label class='fo-c'>Costo a persona (€)<input type='text' id='sv-mp-" + k + "' value='" + escA(s.prezzi[k] ?? "") + "' inputmode='decimal' maxlength='9' placeholder='Es. 45,00' autocomplete='off'></label>" : "") + "</div>"
+        : "<p class='p sm'>Solo per portate servite a tutti o per una festa con un unico menù. I coperti sono quelli dell’intera festa.</p>";
+      const cerca = FC ? "<div class='sv-menu-cerca'><label class='fo-c'>Cerca pietanza o menù intero<input type='text' id='sv-pick-" + k + "' data-sv-pick='" + k + "' list='sv-pick-l' autocomplete='off' value='" + escA(F.pannelli.cerca[k] || "") + "' placeholder='Cerca nel Food cost…'></label>"
+        + "<button type='button' class='btn' data-sv='aggiungi-menu' data-k='" + k + "'>Aggiungi</button></div>" : "";
+      return "<details class='sv-menu-pannello' data-sv-menu-form='" + k + "'" + (F.pannelli.aperti.has(k) ? " open" : "") + "><summary><b>" + esc(lab) + "</b>"
+        + "<span class='sv-menu-nome' id='sv-nome-badge-" + k + "'></span><span class='sv-menu-badge' id='sv-cop-badge-" + k + "'></span><span class='sv-menu-badge'>" + (righe.length ? righe.length + (righe.length === 1 ? " portata" : " portate") : "Vuoto") + "</span></summary>"
+        + "<div class='sv-menu-corpo'>" + campi + cerca + "<div class='p sm' role='status'>" + esc(F.pannelli.messaggi[k] || "") + "</div>"
+        + (righe.length ? "<div class='sv-menu'>" + righe.map(([r, i]) => rigaMenuHtml(r, i, dd, F)).join("") + "</div>" : "<p class='p sm sv-menu-vuoto'>Nessuna pietanza inserita.</p>") + "</div></details>";
+    }).join("")
+    + (FC ? "<datalist id='sv-pick-l'>" + pickOpzioni(dd) + "</datalist>" : "")
+    + "<datalist id='sv-sez-l'>" + SV.SEZIONI.map(s => "<option value='" + escA(s) + "'>").join("") + "</datalist></div>";
 }
 function aggiornaMenuPersone() {
   const st = el("sv-mp-stato"); if (!st || !S.ui.form) return;
@@ -818,14 +876,30 @@ function aggiornaMenuPersone() {
   const n = SV.TIPI_MENU.map(([k]) => String(F.sala.coperti[k] ?? "").trim()), ins = n.some(Boolean);
   const somma = n.reduce((t, x) => t + (intDa(x) || 0), 0), tot = isFinite(op) ? op : null;
   let testo = "", cls = "";
-  if (!ins) testo = "non compilato · menù unico";
+  if (!ins) testo = "Coperti per menù non assegnati";
+  else if (n.some(x => x && !(intDa(x) <= SV.MAX_OSPITI))) { testo = "Verifica i coperti dei menù"; cls = "no"; }
   else if (tot == null) testo = M.num(somma, 0) + " persone assegnate";
   else if (somma === tot) { testo = "✓ " + M.num(somma, 0) + " di " + M.num(tot, 0) + " persone assegnate"; cls = "ok"; }
   else { testo = (somma < tot ? "mancano " + M.num(tot - somma, 0) : M.num(somma - tot, 0) + " in più") + " · " + M.num(somma, 0) + " di " + M.num(tot, 0); cls = "no"; }
   st.textContent = testo; st.className = "sv-mp-stato " + cls;
-  const box = el("sv-mp-tot"); if (!box) return;
-  const parti = SV.TIPI_MENU.map(([k], i) => { const q = intDa(n[i]) || 0, p = numDa(F.sala.prezzi[k]); return q > 0 && p > 0 ? [NOME_ADULTI[k], q, p] : null; }).filter(Boolean);
-  box.innerHTML = parti.length ? parti.map(([nm, q, p]) => esc(nm) + ": " + M.num(q, 0) + " × " + eur2(p) + " = <b>" + eur2(q * p) + "</b>").join(" · ") + " — totale <b>" + eur2(parti.reduce((t, x) => t + x[1] * x[2], 0)) + "</b>" : "";
+  for (const [k] of [...SV.TIPI_MENU, ["comune"]]) {
+    el("sv-nome-badge-" + k).textContent = String(F.sala.nomi_menu[k] || "").trim();
+    const raw = String(F.sala.coperti[k] ?? "").trim(), q = k === "comune" ? tot : intDa(raw);
+    el("sv-cop-badge-" + k).textContent = q != null && q <= SV.MAX_OSPITI ? M.num(q, 0) + " PAX" : raw ? "PAX non validi" : "PAX da indicare";
+  }
+  const x = { ospiti: tot || 0, sala: { coperti: Object.fromEntries(SV.TIPI_MENU.map(([k], i) => [k, intDa(n[i]) || 0])) } };
+  F.menu.forEach((r, i) => {
+    if (!r.distinta) return;
+    const campo = el("sv-m-" + i + "-misura"), pax = r.pax ? intDa(r.pax) : null, q = numDa(r.q);
+    if (!campo) return;
+    if (r.pax && !(pax >= 1 && pax <= SV.MAX_OSPITI)) { campo.textContent = "PAX non validi"; return; }
+    if (!pax && !(q > 0)) { campo.textContent = "Quantità a persona non valida"; return; }
+    const { n: coperti, misura } = porzioniMenu(x, { ...r, q, pax });
+    if (!misura) { campo.textContent = "Distinta non disponibile"; return; }
+    const base = misura.pax ? (pax ? "PAX impostati: " : "PAX per porzione: ") + misura.pax
+      + (misura.resa > 1 ? " · Ricetta per " + qRicetta(misura.pax * misura.resa) + " PAX" : "") : "Quota per persona: " + inCampo(q) + " " + UNITA_MENU[misura.um];
+    campo.textContent = base + (coperti > 0 ? " · " + qRicetta(misura.fattore) + "× ricetta per " + coperti + " PAX" : " · In attesa dei coperti");
+  });
 }
 function formHtml() {
   const F = S.ui.form, eco = puo("economia"), dd = distinte(), FC = window.MEDUZA_FOODCOST && window.MEDUZA_FOODCOST.puo();
@@ -839,30 +913,11 @@ function formHtml() {
       + campo("cliente_indirizzo", "Indirizzo del cliente", F.cliente_indirizzo, " maxlength='200'") : "")
     + campo("oc", "Persone da contratto", F.ospiti_contratto, " inputmode='numeric' maxlength='4'")
     + campo("op", "Coperti presenti (vuoto = come da contratto)", F.ospiti, " inputmode='numeric' maxlength='4'")
-    + "</div>" + menuPersoneHtml(F, eco) + "<div class='ft-griglia' style='margin-top:10px'>"
+    + "</div><div class='ft-griglia' style='margin-top:10px'>"
     + campo("tavoli", "Numero di tavoli", F.sala.tavoli, " inputmode='numeric' maxlength='4'")
     + (eco ? campo("prezzo", "Costo a persona (€) · solo livello 1", F.prezzo, " inputmode='decimal' placeholder='es. 45,00'") : "") + "</div>";
   if (eco) h += "<div class='sv-live' id='sv-tot'></div>";
-  h += "<div class='lab' style='margin-top:14px'>Menù</div>";
-  if (!FC) h += "<div class='note' style='margin:6px 0'>Per scegliere i piatti serve il permesso «Food cost — distinte»: il menù si compone solo dalle distinte del Food cost.</div>";
-  else {
-    /* UNA tendina sola, sempre con TUTTA la lista (19/11): si scrive per cercare, si sceglie un piatto (una distinta) o un MENU INTERO (un gruppo del Food cost) */
-    h += "<div class='sv-scelta'><label class='fo-c'><span class='fl'>Assegna i prossimi piatti a</span><select id='sv-tipo-scelta'>" + opzioni(F.tipoScelta, tipiMenu) + "</select></label><label class='fo-c'><span class='fl'>Cerca un piatto o un menù intero tra le distinte del Food cost</span>"
-      + "<input type='text' id='sv-pick' list='sv-pick-l' autocomplete='off' placeholder='scrivi per cercare, o scegli dalla lista…' value=''></label>"
-      + "<datalist id='sv-pick-l'>" + pickOpzioni(dd) + "</datalist>"
-      + "<div class='p sm'>Scegliendo un <b>menù intero</b> si compilano da sole tutte le sue portate (con la sezione); scegliendo un piatto si aggiunge quello solo.</div></div>";
-  }
-  h += "<div class='sv-menu'>" + (F.menu.length ? F.menu.map((r, i) => {
-    const gia = r.distinta && dd.some(d => d.id === r.distinta), dist = r.distinta ? dd.find(d => d.id === r.distinta) : null;
-    return "<div class='sv-riga'><input type='text' id='sv-m-" + i + "-sez' list='sv-sez-l' value='" + escA(r.sez) + "' placeholder='Sezione' maxlength='60' autocomplete='off' aria-label='Sezione'>"
-      + "<span class='sv-piatto'><b>" + esc(r.nome) + "</b>" + (r.distinta ? (gia ? "" : " <span class='fl'>(distinta non più disponibile)</span>") : "") + "</span>"
-      + "<select id='sv-m-" + i + "-tipo' aria-label='Tipo di menù per " + escA(r.nome) + "'>" + opzioni(r.tipo || "", tipiMenu) + "</select>"
-      + (r.distinta ? ((r.um || "PORZ") === "PORZ"
-        ? "<label class='sv-q' title='PAX: quante persone condividono UNA porzione, come nel Food cost. Vuoto = come scritto nella distinta (" + (dist ? dist.persone : 1) + ").'><input type='text' id='sv-m-" + i + "-pax' value='" + escA(r.pax || "") + "' inputmode='numeric' maxlength='4' placeholder='" + (dist ? dist.persone : 1) + "' aria-label='PAX: persone che condividono una porzione di " + escA(r.nome) + "'><span>PAX</span></label>"
-        : "<label class='sv-q'><input type='text' id='sv-m-" + i + "-q' value='" + escA(r.q) + "' inputmode='decimal' maxlength='8' aria-label='Quantità a persona'><span>" + esc(UM_TXT[r.um] + " a persona") + "</span></label>") : "")
-      + "<button type='button' class='btn pv-mini' data-sv='togli-riga' data-i='" + i + "' title='Togli questo piatto' aria-label='Togli questo piatto'>✕</button></div>";
-  }).join("") : "<div class='fl'>Nessun piatto ancora: cercalo qui sopra.</div>") + "</div>";
-  h += "<datalist id='sv-sez-l'>" + SV.SEZIONI.map(s => "<option value='" + escA(s) + "'>").join("") + "</datalist>";
+  h += menuPersoneHtml(F, dd, FC, eco);
   h += pannelliSala(F, eco, campo);
   h += "<label class='fo-c' style='margin-top:10px'><span class='fl'>Note per la cucina</span><textarea id='sv-nota' rows='4' maxlength='2000'>" + esc(F.nota) + "</textarea></label>"
     + "<div style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center'><button type='button' class='btn' data-sv='salva'" + (S.ui.occupato ? " disabled" : "") + ">Salva</button>"
@@ -876,7 +931,7 @@ function aggiornaTot() {
   const box = el("sv-tot"); if (!box || !S.ui.form) return;
   const F = leggiForm(), oc = intDa(F.ospiti_contratto), op = String(F.ospiti).trim() === "" ? oc : intDa(F.ospiti), pr = numDa(F.prezzo);
   if (!(oc >= 1) || isNaN(op)) { box.innerHTML = ""; return; }
-  const sala = { coperti: Object.fromEntries(SV.TIPI_MENU.map(([k]) => [k, intDa(F.sala.coperti[k]) || 0])), prezzi: Object.fromEntries(SV.TIPI_MENU.map(([k]) => [k, numDa(F.sala.prezzi[k]) || null])) };
+  const sala = { nomi_menu: F.sala.nomi_menu, coperti: Object.fromEntries(SV.TIPI_MENU.map(([k]) => [k, intDa(F.sala.coperti[k]) || 0])), prezzi: Object.fromEntries(SV.TIPI_MENU.map(([k]) => [k, numDa(F.sala.prezzi[k]) || null])) };
   const e = SV.economia({ ospiti_contratto: oc, ospiti: op, prezzo_persona: pr > 0 ? pr : null, sala });
   box.innerHTML = e.prezzo == null ? "<div class='p sm'>Scrivi il costo a persona per vedere il totale.</div>"
     : totaleHtml(e, { sala }) + (op < oc ? "<div class='p sm'>Partecipano meno persone del contratto: si fattura il contratto (" + M.num(oc, 0) + ").</div>" : "");
@@ -898,7 +953,7 @@ function corpo() {
 const spesaInModifica = () => !!document.activeElement?.matches("#sv-spesa input[type='text'], #sv-spesa textarea, #sv-spesa select");
 function azzeraFesta() {
   Object.assign(S.ui, { sel: null, form: null, spesa: null, spesaAperta: false, stampaAperta: false, firmaSpesa: null, erroreSpesa: null,
-    selezione: new Set(), esito: null, problemi: null, extra: null, ingAperti: new Set() });
+    selezione: new Set(), esito: null, problemi: null, extra: null, ingAperti: new Set(), menuChiusi: new Set() });
 }
 function sincronizzaServizio() {
   const U = S.ui;
@@ -942,6 +997,7 @@ function aggancia(root) {
   }, 15000);
   root.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.isComposing && e.target.matches("[data-sv-q]")) { e.preventDefault(); e.target.blur(); return; }
+    if (e.key === "Enter" && !e.isComposing && e.target.dataset?.svPick) { e.preventDefault(); aggiungiAlPannello(e.target.dataset.svPick); return; }
     if (e.key === "Escape" && S.ui.stampaAperta && e.target.closest("#sv-scelta-stampa, #sv-stampa")) {
       e.stopPropagation(); S.ui.stampaAperta = false; ridisegna(); el("sv-stampa")?.focus();
     }
@@ -952,11 +1008,12 @@ function aggancia(root) {
     /* gli extra si scrivono nella memoria della pagina: il salvataggio parte da «Salva gli extra» */
     if (e.target.dataset && e.target.dataset.svEx && S.ui.extra) { const x = S.ui.extra.righe[Number(e.target.dataset.i)]; if (x) x[e.target.dataset.svEx === "d" ? "descrizione" : "importo"] = e.target.value; return; }
     if (id === "sv-q") { S.ui.cerca = e.target.value; clearTimeout(t); t = setTimeout(ridisegna, 150); return; }
-    if (S.ui.form && (id === "sv-oc" || id === "sv-op" || id === "sv-prezzo")) { aggiornaTot(); aggiornaMenuPersone(); }
-    if (S.ui.form && /^sv-(cop|mp)-/.test(id || "")) aggiornaMenuPersone();
+    if (S.ui.form && /^(sv-(oc|op|prezzo)$|sv-(cop|mp|nome-menu)-|sv-m-\d+-(pax|q)$)/.test(id || "")) { aggiornaTot(); aggiornaMenuPersone(); }
   });
   root.addEventListener("toggle", e => { if (e.target.id === "sv-stat") S.ui.statAperto = e.target.open;
-    if (e.target.dataset && e.target.dataset.svIng) { e.target.open ? S.ui.ingAperti.add(e.target.dataset.svIng) : S.ui.ingAperti.delete(e.target.dataset.svIng); } }, true);
+    if (e.target.dataset?.svIng) e.target.open ? S.ui.ingAperti.add(e.target.dataset.svIng) : S.ui.ingAperti.delete(e.target.dataset.svIng);
+    if (e.target.dataset?.svMenuVista) e.target.open ? S.ui.menuChiusi.delete(e.target.dataset.svMenuVista) : S.ui.menuChiusi.add(e.target.dataset.svMenuVista);
+  }, true);
   root.addEventListener("change", e => {
     const id = e.target.id, U = S.ui;
     if (id === "sv-quali") { U.quali = e.target.value; return ridisegna(); }
@@ -983,20 +1040,13 @@ function aggancia(root) {
     if (e.target.dataset && e.target.dataset.svChk != null) { return flag([Number(e.target.dataset.svChk)], false, e.target.checked); }
     if (e.target.dataset && e.target.dataset.svQ != null) { return cambiaQuantita(Number(e.target.dataset.svQ), e.target.value); }
     if (e.target.hasAttribute("data-sv-tipo-campo") && U.form) { leggiForm(); return ridisegna(); }
-    if (id === "sv-pick" && U.form) {
-      leggiForm();
-      const r = aggiungiDaTesto(e.target.value);
-      if (!r) { U.form.errore = e.target.value.trim() ? "⚠ scegli una voce della lista: il piatto non c'è fra le distinte del Food cost" : ""; return ridisegna(); }
-      U.form.errore = r.tipo === "menu" ? "Menù «" + r.nome + "»: " + r.n + (r.n === 1 ? " portata aggiunta" : " portate aggiunte") + (r.saltate ? " (" + r.saltate + " c'erano già)" : "") + "."
-        : r.n ? "Aggiunto: " + r.nome + "." : "«" + r.nome + "» c'è già nel menù.";
-      return ridisegna();
-    }
-    if (e.target.dataset && e.target.dataset.svDist != null && U.form) {
-      leggiForm();
-      const i = Number(e.target.dataset.svDist), r = U.form.menu[i], d = distinte().find(x => x.id === Number(e.target.value));
-      if (!d) { r.distinta = null; r.um = "PORZ"; }
-      else { r.distinta = d.id; r.um = d.resa_um; if (!String(r.nome).trim()) r.nome = d.nome; if (String(r.q).trim() === "") r.q = "1"; }
-      return ridisegna();
+    if (e.target.dataset?.svSpostaPortata != null && U.form) {
+      const F = leggiForm(), r = F.menu[Number(e.target.dataset.svSpostaPortata)];
+      if (!r) return;
+      const k = r.tipo || "comune";
+      F.pannelli.aperti.add(k);
+      ridisegna();
+      el(id)?.focus();
     }
   });
   root.addEventListener("click", e => {
@@ -1020,7 +1070,7 @@ function aggancia(root) {
       U.occupato = true; t2.disabled = true;
       return api(API + "?id=" + o.id + "&ricette=1", "GET").then(j => {
         if (!Array.isArray(j.ricette)) throw new Error("Distinte non disponibili.");
-        if (U.sel === o.id && el("sv-root") === root) stampaFoglio({ ...o, ospiti: j.ospiti, menu: j.menu, sala: { ...o.sala, coperti: j.coperti } }, false, new Map(j.ricette.map(r => [r.id, r])));
+        if (U.sel === o.id && el("sv-root") === root) stampaFoglio({ ...o, ospiti: j.ospiti, menu: j.menu, sala: { ...o.sala, coperti: j.coperti, nomi_menu: j.nomi_menu } }, false, new Map(j.ricette.map(r => [r.id, r])));
       }).catch(err => { U.msg = { ok: false, testo: "Stampa cucina: " + err.message }; ridisegna(); })
         .finally(() => { U.occupato = false; t2.disabled = false; });
     }
@@ -1062,7 +1112,12 @@ function aggancia(root) {
       if (a.endsWith("aggiungi")) el("sv-" + (ref ? "ref-" : "campo-") + (l.length - 1) + (ref ? "-nome" : "-titolo"))?.focus();
       return;
     }
-    if (a === "togli-riga" && U.form) { leggiForm(); U.form.menu.splice(Number(t2.dataset.i), 1); return ridisegna(); }
+    if (a === "aggiungi-menu" && U.form) return aggiungiAlPannello(t2.dataset.k);
+    if (a === "togli-riga" && U.form) {
+      const F = leggiForm(), [r] = F.menu.splice(Number(t2.dataset.i), 1);
+      if (r) F.pannelli.opzioniAperte.delete(r);
+      return ridisegna();
+    }
     if (a === "salva" && U.form) {
       if (U.occupato) return;
       const F = leggiForm(), x = daForm(F), v = SV.valida(x, { prezzo: puo("economia") });

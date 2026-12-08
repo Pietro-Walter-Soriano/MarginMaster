@@ -132,7 +132,7 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
         }
         if (corpo?.azione === "ordine-stato") festa = { ...festa, stato: corpo.stato };
         j = { puo: { spesa: true, modifica: true, economia: true }, ordini: [festa],
-          spesa: { id: o.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
+          spesa: { id: festa.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
         if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, false, String(url)));
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "spesa-quantita") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
@@ -538,9 +538,11 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await clic("[data-or-a='vai-sala']");
   await clic("#sv-root button[data-sv='apri']"); await clic("[data-sv='modifica']");
   const imposta = (id, valore) => { el("sv-" + id).value = valore; };
-  for (const [k, v] of Object.entries({ tavoli: "4", "cop-terra": "10", "cop-mare": "12", "cop-baby": "3", "m-0-tipo": "mare",
+  for (const [k, v] of Object.entries({ tavoli: "4", "cop-terra": "10", "cop-mare": "12", "cop-baby": "3",
     acconto: "150,50", acconto_data: "2026-11-20", acconto_modalita: "Bonifico", festeggiato: "Festeggiata prova",
     festeggiato_email: "festeggiata@example.test", "all-fiori": "Centrotavola blu", "priv-dj-costo": "220", "priv-dj-modalita": "Carta/POS", "priv-cocktail-costo": "70" })) imposta(k, v);
+  scriviFc("sv-m-0-tipo", "mare", "change");
+  assert.ok(d.querySelector("[data-sv-menu-form='mare'][open] #sv-m-0-tipo"), "si può spostare una portata preesistente senza ricrearla");
   el("sv-serv-dj-attivo").checked = true;
   el("sv-serv-video-attivo").checked = true;
   await clic("[data-sv='campo-aggiungi']"); imposta("campo-0-titolo", "Ingresso"); imposta("campo-0-nota", "Dal giardino");
@@ -638,7 +640,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await clic("#sv-root [data-sv='modifica']");
   assert.ok(el("sv-m-0-pax"), "il campo PAX sta nella riga del piatto");
   assert.equal(el("sv-m-0-pax").value, "3");
-  assert.equal(d.querySelector("#sv-root .sv-q span").textContent, "PAX");
+  assert.match(d.querySelector("#sv-m-0-misura").textContent, /PAX impostati: 3.*4× ricetta/);
   await clic("[data-sv='annulla']");
 
   const mixed = await passaAgliOrdini({ ...festa, azione: "ordine", ospiti: 11, sala: { ...festa.sala, coperti: { terra: 10, mare: 0, baby: 1 } }, menu: [
@@ -731,6 +733,63 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await salvaFc();
   await attendi(() => pax.righe[0]?.u === "pax" && el("fc-stato").textContent === "✓ Salvata", "salvataggio PAX della bevanda");
   assert.equal(FC.fabbisogno(14, 4).righe[0].quantita, 1, "nei fabbisogni 4 porzioni richiedono 1 litro, non 4");
+
+  // D-328: la stessa distinta può servire gruppi diversi; gli ingredienti restano proporzionati al menù di ciascuno.
+  const lotto = { id: 20, nome: "Preparato 20 PAX", sezione: "Festa 14/12", versione: 1, resa: 1, resa_um: "PORZ", persone_per_porzione: 20,
+    righe: [{ t: "dis", id: distinta.id, nome: "Sugo", q: 10, u: "porz" }] };
+  distinte.push(lotto);
+  await FC.assicuraDistinte(true);
+  assert.equal(FC.misuraServizio(lotto.id, 20, { q: 1 }).fattore, 1);
+  assert.equal(FC.misuraServizio(lotto.id, 40, { q: 1 }).fattore, 2);
+  assert.equal(FC.misuraServizio(lotto.id, 1, { q: 1 }).fattore, 0.05);
+  assert.equal(FC.misuraServizio(distinta.id, 10, { q: 1 }).fattore, 1, "non si perde la resa tecnica delle ricette esistenti");
+  w.MEDUZA_NAV("servizio"); await clic("#sv-root [data-sv='nuovo']");
+  const pannello = k => d.querySelector("[data-sv-menu-form='" + k + "']");
+  for (const k of ["terra", "mare", "baby", "alpha"]) {
+    assert.equal(pannello(k).open, false);
+    assert.match(pannello(k).querySelector("summary").textContent, /Vuoto/);
+  }
+  assert.equal(el("sv-tipo-scelta"), null);
+  imposta("data", "2026-12-14"); imposta("titolo", "Festa pannelli");
+  scriviFc("sv-oc", "22"); scriviFc("sv-op", "22");
+  pannello("terra").open = true;
+  scriviFc("sv-nome-menu-terra", "Menu del 14 dicembre"); scriviFc("sv-cop-terra", "20");
+  imposta("pick-terra", "Festa 14/12 · Preparato 20 PAX");
+  await clic("[data-sv='aggiungi-menu'][data-k='terra']");
+  assert.equal(pannello("terra").open, true);
+  assert.match(pannello("terra").querySelector("summary").textContent, /Menu del 14 dicembre.*20 PAX.*1 portata/);
+  assert.match(pannello("terra").querySelector(".sv-misura").textContent, /20 · 1× ricetta per 20 PAX/);
+  scriviFc("sv-cop-terra", "40");
+  assert.match(pannello("terra").querySelector(".sv-misura").textContent, /2× ricetta per 40 PAX/);
+  scriviFc("sv-cop-terra", "20");
+  pannello("alpha").open = true;
+  scriviFc("sv-cop-alpha", "1"); scriviFc("sv-nome-menu-alpha", "Menù speciale");
+  const gruppo = [...el("sv-pick-l").options].find(x => x.value.includes("MENÙ · Festa 14/12"));
+  assert.ok(gruppo);
+  imposta("pick-alpha", gruppo.value);
+  el("sv-pick-alpha").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  assert.match(pannello("alpha").querySelector(".sv-misura").textContent, /0,05× ricetta per 1 PAX/);
+  assert.equal(pannello("terra").querySelectorAll(".sv-riga").length, 1);
+  assert.match(el("sv-mp-stato").textContent, /mancano 1/);
+  scriviFc("sv-cop-baby", "1");
+  assert.match(el("sv-mp-stato").textContent, /22 di 22/);
+  await clic("#sv-form [data-sv='salva']");
+  await attendi(() => festa.titolo === "Festa pannelli" && el("sv-msg")?.textContent.includes("Festa salvata"), "salvataggio menù con Alpha");
+  assert.deepEqual(festa.sala.coperti, { terra: 20, mare: 0, baby: 1, alpha: 1 });
+  assert.deepEqual(festa.menu.map(r => [r.tipo, r.distinta, r.pax]), [["terra", 20, undefined], ["alpha", 20, undefined]]);
+  const vecchioClient = await passaAgliOrdini({ ...festa, azione: "ordine", sala: { coperti: { terra: 21, mare: 0, baby: 1 } } }, null);
+  assert.equal(vecchioClient.status, 409, "un client vecchio non sovrascrive i coperti Alpha");
+  await clic("[data-sv='apri-spesa']");
+  await attendi(() => generata.id === festa.id && el("sv-seleziona-tutti"), "lista della nuova festa");
+  const sugoTerra = generata.righe.find(r => r.per.includes("Menu del 14 dicembre")), sugoAlpha = generata.righe.find(r => r.per.includes("Menù speciale"));
+  assert.ok(Math.abs(sugoTerra.quantita - 1.1) < 1e-9, "20 coperti per 20 PAX: le quantità della distinta restano quelle del lotto");
+  assert.ok(Math.abs(sugoAlpha.quantita - 0.055) < 1e-9, "Alpha a un coperto usa solo un ventesimo del lotto");
+  await clic("#sv-stampa"); await clic("[data-sv='stampa-cucina']");
+  const foglioPannelli = await attendi(() => el("sv-foglio-fr"));
+  const tabellaPannelli = [...foglioPannelli.contentDocument.querySelectorAll(".fg-menu")];
+  assert.deepEqual(tabellaPannelli.map(g => g.querySelector("h2").textContent), ["Menù Terra · Menu del 14 dicembre 20 coperti", "Menù Alpha · Menù speciale 1 coperto"]);
+  assert.deepEqual(tabellaPannelli.map(g => g.querySelector(".fg-sotto tbody td:nth-child(2)").textContent), ["1000", "50"]);
+  w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioPannelli.contentWindow }));
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });

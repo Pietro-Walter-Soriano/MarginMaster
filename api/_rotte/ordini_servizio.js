@@ -113,6 +113,7 @@ async function ricetteCucina(db, tenant, id) {
   [tenant, o.menu.map(r => r.distinta).filter(Number.isSafeInteger)]);
   return {
     ospiti: o.ospiti, menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })), coperti: o.sala?.coperti || null,
+    nomi_menu: o.sala?.nomi_menu || null,
     ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, sezione: d.sezione, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
       righe: (d.righe || []).map(({ t, id, nome, desc, taglio, um, q, u, scarto }) => ({ t, id, nome, desc, taglio, um, q, u, scarto })) })),
   };
@@ -147,7 +148,10 @@ async function ordine(cli, tenant, sess, c, w) {
   const prima = c.id == null ? null : await carica(cli, tenant, idValido(c.id), true);
   // Una scheda rimasta aperta con il vecchio bundle non conosce i tipi delle portate.
   if (c.sala === undefined && prima?.menu.some(r => r.tipo)) throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù dedicati.");
-  const v = SV.valida({ ...c, sala: c.sala === undefined ? SV.datiSala(prima?.sala, w.economia, w.cliente) : c.sala }, { prezzo: w.economia, cliente: w.cliente });
+  const salaDaValidare = c.sala === undefined ? SV.datiSala(prima?.sala, w.economia, w.cliente) : c.sala;
+  if (prima?.sala?.coperti?.alpha > 0 && !Object.hasOwn(salaDaValidare?.coperti || {}, "alpha") && !Object.hasOwn(salaDaValidare || {}, "nomi_menu"))
+    throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con il menù Alpha.");
+  const v = SV.valida({ ...c, sala: salaDaValidare }, { prezzo: w.economia, cliente: w.cliente });
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const x = v.ordine;
   if (c.id == null) {
@@ -172,6 +176,7 @@ async function ordine(cli, tenant, sess, c, w) {
     : { cliente_email: prima.cliente_email || null, cliente_telefono: prima.cliente_telefono || null, cliente_indirizzo: prima.cliente_indirizzo || null, acconto: prima.acconto };
   const prec = SV.datiSala(prima.sala, true, true);
   const sala = { ...x.sala, riservati: { ...prec.riservati, ...x.sala.riservati } };
+  if (!Object.hasOwn(sala, "nomi_menu") && prec.nomi_menu) sala.nomi_menu = prec.nomi_menu;
   if (w.economia) sala.prezzi = x.sala.prezzi ?? null; else if (prec.prezzi) sala.prezzi = prec.prezzi;
   const cambiaSpesa = prima.ospiti !== x.ospiti || SV.firmaMenu(prima) !== SV.firmaMenu({ ...x, sala });
   await cli.query(
