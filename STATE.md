@@ -2,7 +2,7 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/08)
-- **D-323, VPS `21b9dece70`, revisione e `/readyz` verificate:** Ordini di servizio: azioni in testa, stampe separate con ingredienti e preparati per la cucina, spesa live per menù/PAX con selezione invio distinta da «Comprato». Test `check_foodcost_servizio_persone` e `check_servizio_spesa_live`. Nessuna migrazione né push Vercel. Rilasciato senza D-320.
+- **D-323/324, VPS `158e0c562b`, revisione e `/readyz` verificate:** Ordini di servizio: stampe separate con distinte per la cucina, spesa live per menù/PAX. Lista prima di conti ed extra, intestazioni su una riga, azioni raccolte e «Comprato» lontano dalla selezione. Test `check_foodcost_servizio_persone`, `check_servizio_spesa_live` e layout Chromium con dati sintetici. Nessuna migrazione né push Vercel. Rilasciato senza D-320.
 
 - **Vercel (08/12):** `main` remoto `ae831cd`, deploy production `READY` e `PROMOTED`; risposta senza login `401`. Include anche D-315 (Omaggi) e D-320 (Ricevimento HACCP). Migrazioni mirate approvate e applicate su Neon, verificati colonna, indice, trigger e privilegi; nessun dato di prova scritto. Il `main` locale è stato riallineato al remoto; la cronologia precedente è conservata in `backup/main-prima-vercel-completo-2026-12-08`.
 
