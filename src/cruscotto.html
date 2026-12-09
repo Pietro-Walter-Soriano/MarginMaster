@@ -1634,9 +1634,11 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-confronto_locali [data-cl-articolo]{cursor:pointer}
 #s-confronto_locali [data-cl-articolo]:hover>:is(th,td),#s-confronto_locali [data-cl-articolo]:focus-within>:is(th,td){background:var(--panel2)}
 #s-confronto_locali .cl-articolo{background:none;border:0;color:var(--acc);font:inherit;text-align:left;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
-#s-confronto_locali .cl-dettaglio{width:min(950px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--tx);overscroll-behavior:contain}
-#s-confronto_locali .cl-dettaglio::backdrop{background:rgba(0,0,0,.63)}
-#s-confronto_locali .cl-dettaglio>header{position:sticky;top:0;z-index:1;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:start;justify-content:space-between;gap:12px;padding:12px 16px}
+/* Il tema scuro usa un --panel traslucido: il dettaglio e la sua testata devono essere coprenti. */
+#s-confronto_locali .cl-dettaglio{--cl-superficie:#111827;width:min(950px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line);border-radius:12px;background:var(--cl-superficie);color:var(--tx);overscroll-behavior:contain}
+:root[data-tema="chiaro"] #s-confronto_locali .cl-dettaglio{--cl-superficie:#fff}
+#s-confronto_locali .cl-dettaglio::backdrop{background:rgba(0,0,0,.88)}
+#s-confronto_locali .cl-dettaglio>header{position:sticky;top:0;z-index:1;background:var(--cl-superficie);border-bottom:1px solid var(--line);display:flex;align-items:start;justify-content:space-between;gap:12px;padding:12px 16px}
 #s-confronto_locali .cl-dettaglio h3,#s-confronto_locali .cl-dettaglio header p{margin:0;overflow-wrap:anywhere}
 #s-confronto_locali .cl-dettaglio header p{color:var(--tx2);font-size:13px}
 #s-confronto_locali .cl-dettaglio-corpo{padding:14px 16px}
