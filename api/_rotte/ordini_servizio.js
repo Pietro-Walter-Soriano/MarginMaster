@@ -32,6 +32,7 @@ const A = require("../_lib/auth.js");
 const P = require("../_lib/permessi.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
+const { bloccaPassaggio } = require("../_lib/spesa_ordini.js");
 const SV = require("../../src/ordini_servizio.js");
 
 const MAX_ORDINI = 3000;
@@ -344,6 +345,7 @@ async function spesaExtra(cli, tenant, sess, c, w) {
 const CENTRO_FESTE = "Feste private", MAX_LISTA = 400, MAX_CENTRI = 8;
 async function spesaOrdini(cli, tenant, sess, c, w) {
   if (!w.spesa) throw new DB.Rifiuto(403, "non autorizzato: serve il permesso «Ordini di servizio — lista della spesa»");
+  await bloccaPassaggio(cli, tenant);
   const id = idValido(c.id), o = await carica(cli, tenant, id, true);
   if (o.stato === "annullata") throw new DB.Rifiuto(409, "L'ordine è annullato: non si manda niente agli Ordini.");
   if (spesaObsoleta(o))
@@ -403,11 +405,11 @@ async function spesaOrdini(cli, tenant, sess, c, w) {
       const nuovaQ = SV.r3(Number(cur.quantita) + Number(r.quantita));
       // Il limite dell'input manuale non si applica ai riferimenti automatici: non perdere le note delle feste già in lista.
       const nt = cur.nota?.includes(nota) ? cur.nota : [cur.nota, nota].filter(Boolean).join(" · ");
-      await cli.query("UPDATE lista_riga SET quantita=$3, unita=coalesce(nullif($4,''), unita), nota=$5, chi=$6, quando=now() WHERE tenant_id=$1 AND id=$2", [tenant, cur.id, nuovaQ, um, nt, sess.utente || "?"]);
+      await cli.query("UPDATE lista_riga SET quantita=$3, unita=coalesce(nullif($4,''), unita), nota=$5, chi=$6, quando=now(), servizio_spesa_ids=array_append(servizio_spesa_ids,$7::bigint) WHERE tenant_id=$1 AND id=$2", [tenant, cur.id, nuovaQ, um, nt, sess.utente || "?", r.id]);
     } else {
       if (nLista + nuoveRighe >= MAX_LISTA) throw new DB.Rifiuto(400, "la lista della spesa dei centri ha troppe righe (al massimo " + MAX_LISTA + "): crea gli ordini in Ordini e riprova");
-      await cli.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, unita, quantita, nota, chi) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        [tenant, rep.id, r.descrizione, r.fornitore, um || null, SV.r3(Number(r.quantita)), nota, sess.utente || "?"]);
+      await cli.query("INSERT INTO lista_riga (tenant_id, reparto_id, descrizione, fornitore, unita, quantita, nota, chi, servizio_spesa_ids) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,ARRAY[$9::bigint])",
+        [tenant, rep.id, r.descrizione, r.fornitore, um || null, SV.r3(Number(r.quantita)), nota, sess.utente || "?", r.id]);
       nuoveRighe++;
     }
     fatte.push(Number(r.id)); inviate++;

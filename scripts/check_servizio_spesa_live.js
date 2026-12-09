@@ -14,7 +14,8 @@ let ultimo = 5;
 const db = { async query(sql, p) {
   assert.equal(p[0], "test");
   let rows = [];
-  if (sql.includes("FROM ordine_servizio")) rows = [festa];
+  if (sql.startsWith("SELECT pg_advisory_xact_lock")) rows = [];
+  else if (sql.includes("FROM ordine_servizio")) rows = [festa];
   else if (sql.startsWith("SELECT id, descrizione") && sql.includes("FROM servizio_spesa")) rows = sql.includes("AND id = ANY") ? lista.filter(r => p[2].includes(r.id)) : lista;
   else if (sql.startsWith("UPDATE servizio_spesa SET quantita")) { Object.assign(lista.find(r => r.id === p[2]), { quantita: p[3], costo: p[4], per: p[5] }); scritture.push("modifica " + p[2]); }
   else if (sql.startsWith("INSERT INTO servizio_spesa")) { lista.push({ id: ++ultimo, descrizione: p[2], fornitore: p[3], unita: p[4], quantita: p[5], costo: p[6], per: p[7] }); scritture.push("crea " + ultimo); }

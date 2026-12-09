@@ -45,6 +45,7 @@
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
+const { bloccaPassaggio, liberaSpesa } = require("../_lib/spesa_ordini.js");
 const RIC = require("../_lib/ricevimento.js");
 const PER = require("../_lib/permessi.js");
 
@@ -311,13 +312,13 @@ module.exports = async function ordini(req, res) {
   else if (!ordP && !conP) return male(403, "non autorizzato: il tuo livello non ha questo permesso");
   else if (eConsegna ? !conP : !ordP)
     return male(403, eConsegna ? "non autorizzato: serve il permesso «Consegne — registrare»" : "non autorizzato: serve il permesso «Ordini — creare»");
-  let stato, mioElenco, nuovoId, scarico;
+  let stato, mioElenco, esito, scarico;
   try {
     mioElenco = await centriDi(p, tenant, acc.sess);
     scarico = await scaricoValido(p, tenant, acc.sess);
     stato = await DB.transazione(p, async (cli) => {
       if (mioElenco) await controllaCentri(cli, tenant, mioElenco, c);
-      nuovoId = await fn(cli, tenant, acc.sess, c, mioElenco);
+      esito = await fn(cli, tenant, acc.sess, c, mioElenco);
       return perCentri(await leggiStato(cli, tenant, ordP, mioElenco), scarico ? null : mioElenco, mioElenco);
     });
   } catch (e) {
@@ -328,7 +329,7 @@ module.exports = async function ordini(req, res) {
   }
   res.statusCode = 200;
   return res.end(JSON.stringify(Object.assign({ ok: true, scarico, centri_ordine: mioElenco ? [...mioElenco] : null,
-    ...(c.azione === "ordine-crea" ? { ordine_id: nuovoId } : {}) }, senzaBudget(stato, acc.sess))));
+    ...(c.azione === "ordine-crea" ? { ordine_id: esito } : esito?.spesa_liberata ? esito : {}) }, senzaBudget(stato, acc.sess))));
 };
 module.exports.effettoBudget = effettoBudget;
 
@@ -452,15 +453,11 @@ async function rigaAggiungi(cli, tenant, sess, c) {
 }
 
 async function rigaModifica(cli, tenant, sess, c) {
+  if (c.quantita === 0) return rigaTogli(cli, tenant, sess, c);
   const id = idPositivo(c.id, "riga");
   const cur = (await cli.query("SELECT l.reparto_id, l.descrizione, l.fornitore, l.unita, l.quantita, l.nota, r.nome FROM lista_riga l JOIN reparto r ON r.tenant_id=l.tenant_id AND r.id=l.reparto_id WHERE l.tenant_id=$1 AND l.id=$2 FOR UPDATE", [tenant, id])).rows[0];
   if (!cur) rifiuta(404, "riga non trovata");
   const etichetta = cur.nome + " · " + cur.descrizione;
-  if (c.quantita !== undefined && c.quantita === 0) {
-    await cli.query("DELETE FROM lista_riga WHERE tenant_id=$1 AND id=$2", [tenant, id]);
-    await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "lista_riga", chiave: id, etichetta, campi: { quantita: { da: Number(cur.quantita), a: null } } });
-    return;
-  }
   let quantita = Number(cur.quantita), nota = cur.nota || null, forn = cur.fornitore, unita = cur.unita || null;
   if (c.unita !== undefined) { const u = riga(c.unita, 20, false); if (u === null) rifiuta(400, "unità: al massimo 20 caratteri"); unita = u || null; }
   if (c.quantita !== undefined) { if (!quantitaOk(c.quantita)) rifiuta(400, "quantità: un numero maggiore di zero (0 la toglie)"); quantita = q3(c.quantita); }
@@ -480,23 +477,27 @@ async function rigaModifica(cli, tenant, sess, c) {
    il fornitore ha gia' il messaggio. Se l'ultima riga viene tolta, l'ordine sparisce. */
 async function ordineRiga(cli, tenant, sess, c) {
   const id = idPositivo(c.id, "riga");
-  const cur = (await cli.query("SELECT r.ordine_id, r.descrizione, r.quantita, o.fornitore, o.inviato_il FROM ordine_riga r JOIN ordine o ON o.tenant_id=r.tenant_id AND o.id=r.ordine_id WHERE r.tenant_id=$1 AND r.id=$2 FOR UPDATE OF r", [tenant, id])).rows[0];
+  const togli = c.togli === true || c.quantita === 0;
+  if (togli) await bloccaPassaggio(cli, tenant);
+  const riferimento = (await cli.query("SELECT ordine_id FROM ordine_riga WHERE tenant_id=$1 AND id=$2", [tenant, id])).rows[0];
+  if (!riferimento) rifiuta(404, "riga d'ordine non trovata");
+  const o = await ordineBloccato(cli, tenant, Number(riferimento.ordine_id));
+  const cur = (await cli.query("SELECT descrizione, quantita, servizio_spesa_ids FROM ordine_riga WHERE tenant_id=$1 AND id=$2 AND ordine_id=$3 FOR UPDATE", [tenant, id, o.id])).rows[0];
   if (!cur) rifiuta(404, "riga d'ordine non trovata");
-  const o = await ordineBloccato(cli, tenant, Number(cur.ordine_id));
   if (o.inviato_il) rifiuta(409, "l'ordine è già stato inviato: non si modifica più");
   const nCons = (await cli.query("SELECT count(*)::int AS n FROM consegna WHERE tenant_id=$1 AND ordine_id=$2", [tenant, o.id])).rows[0].n;
   if (nCons) rifiuta(409, "l'ordine ha delle consegne registrate: non si modifica");
-  const etichetta = "Ordine a " + cur.fornitore + " · " + cur.descrizione;
-  const togli = c.togli === true || c.quantita === 0;
+  const etichetta = "Ordine a " + o.fornitore + " · " + cur.descrizione;
   if (togli) {
     await cli.query("DELETE FROM ordine_riga WHERE tenant_id=$1 AND id=$2", [tenant, id]);
+    const spesa_liberata = await liberaSpesa(cli, tenant, [cur]);
     await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "ordine_riga", chiave: id, etichetta, campi: { quantita: { da: Number(cur.quantita), a: null } } });
     const resto = (await cli.query("SELECT count(*)::int AS n FROM ordine_riga WHERE tenant_id=$1 AND ordine_id=$2", [tenant, o.id])).rows[0].n;
     if (!resto) {
       await cli.query("DELETE FROM ordine WHERE tenant_id=$1 AND id=$2", [tenant, o.id]);
-      await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "ordine", chiave: o.id, etichetta: "Ordine a " + cur.fornitore + " (senza righe)", campi: null });
+      await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "ordine", chiave: o.id, etichetta: "Ordine a " + o.fornitore + " (senza righe)", campi: null });
     }
-    return;
+    return { spesa_liberata };
   }
   if (!quantitaOk(c.quantita)) rifiuta(400, "quantità: un numero maggiore di zero (0 toglie la riga)");
   const q = q3(c.quantita);
@@ -507,10 +508,13 @@ async function ordineRiga(cli, tenant, sess, c) {
 
 async function rigaTogli(cli, tenant, sess, c) {
   const id = idPositivo(c.id, "riga");
-  const cur = (await cli.query("SELECT l.descrizione, l.quantita, r.nome FROM lista_riga l JOIN reparto r ON r.tenant_id=l.tenant_id AND r.id=l.reparto_id WHERE l.tenant_id=$1 AND l.id=$2 FOR UPDATE", [tenant, id])).rows[0];
+  await bloccaPassaggio(cli, tenant);
+  const cur = (await cli.query("SELECT l.descrizione, l.quantita, l.servizio_spesa_ids, r.nome FROM lista_riga l JOIN reparto r ON r.tenant_id=l.tenant_id AND r.id=l.reparto_id WHERE l.tenant_id=$1 AND l.id=$2 FOR UPDATE OF l", [tenant, id])).rows[0];
   if (!cur) rifiuta(404, "riga non trovata");
   await cli.query("DELETE FROM lista_riga WHERE tenant_id=$1 AND id=$2", [tenant, id]);
+  const spesa_liberata = await liberaSpesa(cli, tenant, [cur]);
   await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "lista_riga", chiave: id, etichetta: cur.nome + " · " + cur.descrizione, campi: { quantita: { da: Number(cur.quantita), a: null } } });
+  return { spesa_liberata };
 }
 
 /* ------------------------------------------------------------------ BUDGET DEGLI ORDINI (03/11/2026)
@@ -751,8 +755,8 @@ async function ordineCrea(cli, tenant, sess, c, centri) {
   }
   const ids = righe.map(x => Number(x.id));
   await cli.query(
-    `INSERT INTO ordine_riga (tenant_id, ordine_id, reparto_id, descrizione, fornitore, unita, quantita, nota)
-     SELECT $1, $2, l.reparto_id, l.descrizione, l.fornitore, l.unita, l.quantita, l.nota FROM lista_riga l WHERE l.tenant_id=$1 AND l.id = ANY($3::bigint[]) ORDER BY l.id`, [tenant, oid, ids]);
+    `INSERT INTO ordine_riga (tenant_id, ordine_id, reparto_id, descrizione, fornitore, unita, quantita, nota, servizio_spesa_ids)
+     SELECT $1, $2, l.reparto_id, l.descrizione, l.fornitore, l.unita, l.quantita, l.nota, l.servizio_spesa_ids FROM lista_riga l WHERE l.tenant_id=$1 AND l.id = ANY($3::bigint[]) ORDER BY l.id`, [tenant, oid, ids]);
   await cli.query("DELETE FROM lista_riga WHERE tenant_id=$1 AND id = ANY($2::bigint[])", [tenant, ids]);
   const tot = righe.length;
   await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ordine", chiave: oid, etichetta: "Ordine n. " + numero + "/" + anno + " a " + forn, campi: { numero: { da: null, a: numero + "/" + anno }, righe: { da: null, a: tot } } });
@@ -838,11 +842,15 @@ async function ordineRiapri(cli, tenant, sess, c) {
 
 async function ordineElimina(cli, tenant, sess, c) {
   const id = idPositivo(c.id, "ordine");
+  await bloccaPassaggio(cli, tenant);
   const o = await ordineBloccato(cli, tenant, id);
   const n = (await cli.query("SELECT count(*)::int AS n FROM consegna WHERE tenant_id=$1 AND ordine_id=$2", [tenant, id])).rows[0].n;
   if (n) rifiuta(409, "l'ordine ha delle consegne registrate: non si elimina (si può chiudere)");
+  const origini = o.inviato_il ? [] : (await cli.query("SELECT servizio_spesa_ids FROM ordine_riga WHERE tenant_id=$1 AND ordine_id=$2", [tenant, id])).rows;
   await cli.query("DELETE FROM ordine WHERE tenant_id=$1 AND id=$2", [tenant, id]);
+  const spesa_liberata = await liberaSpesa(cli, tenant, origini);
   await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "ordine", chiave: id, etichetta: "Ordine a " + o.fornitore, campi: null });
+  return { spesa_liberata };
 }
 
 /* La merce arrivata, divisa per centro. Ogni riga dice a quale riga d'ordine appartiene (o nessuna: non ordinata) e a quale centro. */

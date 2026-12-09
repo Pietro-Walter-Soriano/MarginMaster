@@ -59,6 +59,7 @@ async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/
     else if (sql.startsWith("SELECT id, descrizione, fornitore, unita, quantita, costo,")) rows = lista;
     else if (sql.startsWith("SELECT id, descrizione, unita, quantita, costo,")) rows = lista.filter(r => r.id === p[2]);
     else if (sql.startsWith("UPDATE servizio_spesa SET quantita=")) Object.assign(lista.find(r => r.id === p[2]), { quantita: p[3], costo: p[4], manuale: true });
+    else if (sql.startsWith("SELECT pg_advisory_xact_lock")) assert.deepEqual(p, ["meduza"]);
     else if (sql.includes("FROM reparto WHERE")) rows = [{ id: 3, nome: "Feste private", attivo: true, colore: 0 }];
     else if (sql.includes("count(*)::int AS n FROM lista_riga")) rows = [{ n: inviate.length }];
     else if (sql.startsWith("SELECT id, quantita, unita, nota FROM lista_riga")) rows = [];

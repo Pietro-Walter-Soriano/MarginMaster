@@ -1441,6 +1441,12 @@ ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS manuale boolean NOT NULL DEF
 ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS in_ordini_il timestamptz;
 ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS in_ordini_da text;
 
+-- INIZIO MIGRAZIONE ORIGINE SPESA NEGLI ORDINI (D-338)
+-- Una riga di acquisto può sommare il fabbisogno di più feste. La bozza conserva gli stessi ID.
+ALTER TABLE lista_riga ADD COLUMN IF NOT EXISTS servizio_spesa_ids bigint[] NOT NULL DEFAULT '{}';
+ALTER TABLE ordine_riga ADD COLUMN IF NOT EXISTS servizio_spesa_ids bigint[] NOT NULL DEFAULT '{}';
+-- FINE MIGRAZIONE ORIGINE SPESA NEGLI ORDINI
+
 -- RIPRISTINO DELLE MODIFICHE (D-202): dal Registro modifiche di Accessi, l'icona ↩ riporta i dati com'erano prima di
 -- quella operazione. Il registro (`audit`) dice COSA e' cambiato; per tornare indietro serve lo stato intero delle righe,
 -- che l'audit non tiene (tronca i valori lunghi e non registra le password). Lo tiene questa tabella: un trigger per ogni

@@ -1176,7 +1176,10 @@ function rinfresca() { clearTimeout(_t); _t = setTimeout(dipingi, 120); }
 const ok = testo => { S.ui.msg = { ok: true, testo }; S.ui.occupato = false; };
 const ko = e => { S.ui.msg = { ok: false, testo: "Non salvato: " + ((e && e.message) || e) }; S.ui.occupato = false; };
 function azioneSrv(corpo, silenziosa) {
-  return posta(corpo).then(() => { if (!silenziosa) S.ui.msg = null; S.ui.occupato = false; }, ko).then(dipingi);
+  return posta(corpo).then(j => {
+    if (j.spesa_liberata) ok(j.spesa_liberata === 1 ? "Prodotto di nuovo selezionabile in Spesa materie prime." : "Prodotti di nuovo selezionabili in Spesa materie prime.");
+    else { if (!silenziosa) S.ui.msg = null; S.ui.occupato = false; }
+  }, ko).then(dipingi);
 }
 
 function azione(a, b) {
@@ -1397,7 +1400,7 @@ function azione(a, b) {
     return azioneSrv({ azione: "ordine-chiudi", id, motivo: m || null });
   }
   if (a === "ordine-riapri") return azioneSrv({ azione: "ordine-riapri", id });
-  if (a === "ordine-elimina") { if (!confirm("Eliminare questo ordine? Le righe non tornano nella lista.")) return; return azioneSrv({ azione: "ordine-elimina", id }); }
+  if (a === "ordine-elimina") { if (!confirm("Eliminare questo ordine? Se non è stato inviato, i prodotti collegati alla Spesa materie prime tornano selezionabili lì.")) return; return azioneSrv({ azione: "ordine-elimina", id }); }
   if (a === "consegna-elimina") { if (!confirm("Eliminare questa consegna? L’ordine torna a mancare quella merce.")) return; return azioneSrv({ azione: "consegna-elimina", id }); }
   /* ---- consegna */
   if (a === "cons-apri") {

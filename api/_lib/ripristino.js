@@ -109,7 +109,8 @@ async function ripristina(cli, { tx, tenanti, sess }) {
       const c = await corrente(s.prima);
       if (c) throw cambiata();
       // Le vecchie istantanee non contengono queste nuove colonne NOT NULL: si applica il default.
-      const nuova = s.tabella === "ordine_servizio" ? "sala" : s.tabella === "distinta" ? "persone_per_porzione" : null;
+      const nuova = s.tabella === "ordine_servizio" ? "sala" : s.tabella === "distinta" ? "persone_per_porzione"
+        : s.tabella === "lista_riga" || s.tabella === "ordine_riga" ? "servizio_spesa_ids" : null;
       const colonne = nuova && st.col.includes(nuova) && !Object.prototype.hasOwnProperty.call(s.prima, nuova)
         ? st.col.filter(k => k !== nuova).map(k => `"${k}"`).join(", ") : null;
       await cli.query(`INSERT INTO ${tab}${colonne ? ` (${colonne})` : ""} SELECT ${colonne || "*"} FROM jsonb_populate_record(NULL::${tab}, $1::jsonb)`, [JSON.stringify(s.prima)]);
