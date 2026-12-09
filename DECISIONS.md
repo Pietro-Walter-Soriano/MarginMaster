@@ -4544,3 +4544,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-335 — Dettaglio confronto prezzi e fatture su richiesta (09/12/2026)
 **Decisione:** al clic, aprire una finestra con serie giornaliere ponderate, fatture per locale e statistiche, sugli stessi acquisti del confronto. I link ai documenti verificano accesso a entrambi i locali e permessi Fatture senza cambiare il locale della sessione. **Perché:** spiegare il divario partendo dagli acquisti che lo generano. **Scartato:** includere documenti e serie nella risposta della lista. Nessuna migrazione.
+
+## D-336 — Sfondo coprente nel dettaglio confronto (09/12/2026)
+**Decisione:** finestra e testata con superficie piena nei due temi e velo nero all’88%. **Perché:** la superficie semitrasparente del tema scuro lasciava intravedere la tabella. **Scartato:** aumentare solo il velo, lasciando la finestra traslucida.
