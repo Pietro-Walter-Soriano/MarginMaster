@@ -83,20 +83,26 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = [], manuali
     }
     return abbinamenti.get(aid);
   };
+  // La scelta fatta a mano sulla riga stessa vince sul piatto a cui e' collegata (D-348): +X spostata in una categoria resta li'.
+  const propria = aid => {
+    const art = anagrafica.get(aid), g = manuali.get(chiaveCassa(art?.d)) || manuali.get(chiaveCassa(art?.breve));
+    return g && cat.gruppi.has(g) ? { gruppo: g, id: null, manuale: true } : null;
+  };
   let battuto = 0;
   for (const { lotto, tid, aid, padre, variante, inc } of righe) {
     const importo = centesimi(inc);
     battuto += importo;
     // Le aggiunte collegate seguono la portata. Se il padre non è riconosciuto, le sue varianti non lo riclassificano.
-    const m = padre != null ? abbina(padre) : abbina(aid);
-    const riconosciuta = m && (!variante || padre != null || m.gruppo === EXTRA);
+    const own = propria(aid);
+    const m = own || (padre != null ? abbina(padre) : abbina(aid));
+    const riconosciuta = m && (own || !variante || padre != null || m.gruppo === EXTRA);
     const gruppo = riconosciuta ? m.gruppo : FUORI;
     const doc = chiaveDoc(lotto, tid);
     registra(gruppiVenduti, gruppo, importo, doc);
     if (riconosciuta && m.id != null) registra(vociVendute, m.id, importo, doc);
     else {
       if (!altreVoci.has(gruppo)) altreVoci.set(gruppo, new Map());
-      const articolo = riconosciuta ? padre ?? aid : aid;
+      const articolo = own || !riconosciuta ? aid : padre ?? aid;
       const nome = anagrafica.get(articolo)?.d || "Articolo n. " + (articolo ?? "sconosciuto");
       registra(altreVoci.get(gruppo), nome, importo, doc);
     }

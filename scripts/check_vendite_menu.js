@@ -72,6 +72,15 @@ assert.equal(gm("Antipasti").inc, 10, "la scelta manuale vince sul lessico");
 assert.equal(gm("Pizze").inc, 0);
 assert.ok(man.modificabile && man.scelta.includes("Supplementi") && !man.scelta.includes("Coperto"));
 assert.ok(gm("Dolci").voci.find(v => v.spostabile && v.manuale), "la voce spostata resta ripristinabile");
+// Una +X spostata a mano resta nella categoria scelta, anche se il suo piatto non e' riconosciuto o e' orfana (segnalato da Walter, 10/12).
+const varMan = aggregaMenu("meduza", [{ aid: "4", inc: 4 }, { aid: "6", padre: "4", variante: true, inc: 1 }, { aid: "22", variante: true, inc: 2 }],
+  new Map([["4", { d: "PIATTO VECCHIO" }], ["6", { d: "+ SALSA" }], ["22", { d: "+CAPPERI" }]]), 7, [],
+  new Map([[chiaveCassa("+ SALSA"), "Pizze"], [chiaveCassa("+CAPPERI"), "Dolci"]]), true);
+const gv = n => varMan.gruppi.find(g => g.nome === n);
+assert.equal(gv("Pizze").inc, 1, "variante con piatto non riconosciuto: segue la sua scelta");
+assert.equal(gv("Dolci").inc, 2, "variante orfana spostata fuori da Supplementi");
+assert.equal(gv("Non abbinate al menù").inc, 4, "restano fuori solo le righe non spostate");
+assert.ok(!gv("Non abbinate al menù").voci.some(v => v.manuale));
 const senza = aggregaMenu("meduza", [{ aid: "23", inc: 7 }], new Map([["23", { d: "NOME MAI VISTO" }]]), 7);
 assert.equal(senza.modificabile, undefined, "solo il livello 1 vede lo spostamento");
 assert.ok(senza.gruppi.find(g => g.nome === "Non abbinate al menù").voci[0].spostabile);
