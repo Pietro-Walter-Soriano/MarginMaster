@@ -27,8 +27,11 @@ module.exports = async function confrontoLocali(req, res) {
   if (req.method === "HEAD") return rispondi(200);
   try {
     const { rows } = await p.query(`
-      SELECT f.tenant_id, f.fornitore, f.piva, r.descrizione, r.unita, r.codice_articolo, r.qty, r.totale
+      SELECT f.tenant_id, f.fornitore, f.piva, r.descrizione, r.unita, r.codice_articolo, r.qty, r.totale,
+             COALESCE(m.categoria, r.categoria) AS categoria, COALESCE(m.sottocategoria, r.sottocategoria) AS sottocategoria,
+             m.categoria IS NOT NULL AS classe_manuale, m.gruppo
         FROM fattura f JOIN riga r ON (r.tenant_id, r.id_sdi) = (f.tenant_id, f.id_sdi)
+        LEFT JOIN classe_manuale m ON (m.tenant_id, m.descrizione, m.fornitore) = (r.tenant_id, r.descrizione, f.fornitore)
        WHERE f.tenant_id = ANY($1::text[]) AND f.data BETWEEN $2::date AND $3::date
          AND NOT f.e_nota_credito AND r.classe IN ('merce', 'nonfood') AND r.qty > 0 AND r.totale > 0.05
          AND NULLIF(trim(r.unita), '') IS NOT NULL
