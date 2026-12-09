@@ -4,7 +4,7 @@
  *   node scripts/genera_lessico_cassa.js [esiti.json] [--soglia=0.75] [--modello=claude-haiku-5-5] */
 "use strict";
 const fs = require("fs"), path = require("path");
-const { normalizza } = require("../api/_lib/vendite_menu.js");
+const { chiaveCassa } = require("../api/_lib/vendite_menu.js");
 const menu = require("../config/menu_meduza.json");
 const arg = (k, d) => (process.argv.find(a => a.startsWith("--" + k + "=")) || "").split("=")[1] || d;
 const SOGLIA = Number(arg("soglia", 0.75)), MODELLO = arg("modello", "claude-haiku-5-5");
@@ -13,12 +13,21 @@ const AMMESSE = new Set([...menu.sezioni.map(s => s.gruppo), "Supplementi"]);
 const voci = {}, conflitti = new Set();
 for (const e of JSON.parse(fs.readFileSync(file, "utf8"))) {
   if (!e.categoria || !AMMESSE.has(e.categoria) || !(e.confidenza >= SOGLIA)) continue;
-  const k = normalizza(e.nome);
+  const k = chiaveCassa(e.nome);
   if (!k) continue;
   if (voci[k] && voci[k].gruppo !== e.categoria) { conflitti.add(k); continue; }
   voci[k] = { gruppo: e.categoria, nome: e.nome, confidenza: e.confidenza, perche: String(e.perche || "").slice(0, 90) };
 }
 for (const k of conflitti) delete voci[k];
+// Correzioni di Walter: vincono sul modello (config/lessico_cassa_correzioni_meduza.json: nome -> gruppo, null = lascia fuori).
+const corr = require("../config/lessico_cassa_correzioni_meduza.json");
+for (const [nome, gruppo] of Object.entries(corr)) {
+  if (nome.startsWith("_")) continue;
+  const k = chiaveCassa(nome);
+  if (gruppo == null) { delete voci[k]; continue; }
+  if (!AMMESSE.has(gruppo)) throw new Error("gruppo sconosciuto nelle correzioni: " + gruppo);
+  voci[k] = { gruppo, nome, confidenza: 1, perche: "indicato da Walter" };
+}
 fs.writeFileSync(path.join(__dirname, "..", "config", "lessico_cassa_meduza.json"), JSON.stringify({
   nota: "Corrispondenza ESATTA sul nome normalizzato dell'articolo di cassa; si applica solo quando il listino non riconosce la voce. Per correggere un errore basta togliere la chiave.",
   modello: MODELLO, soglia: SOGLIA, aggiornato: new Date().toISOString().slice(0, 10), voci }, null, 1) + "\n");

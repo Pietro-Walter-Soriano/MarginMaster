@@ -4,6 +4,8 @@ const MENU_PER_LOCALE = new Map([["meduza", require("../../config/menu_meduza.js
 const FUORI = "Non abbinate al menù", QUADRATURA = "Differenza di quadratura", EXTRA = "Supplementi";
 const normalizza = n => String(n ?? "").replace(/½/g, " 1/2 ").normalize("NFD").replace(/\p{M}/gu, "")
   .toLowerCase().replace(/[’'`]/g, "").replace(/&/g, " e ").replace(/[^a-z0-9]+/g, " ").trim();
+// Chiave del lessico di cassa: come normalizza, ma il segno iniziale resta («+ NORCIA» aggiunta ≠ «NORCIA» pizza).
+const chiaveCassa = n => { const t = String(n ?? "").trim(); return (/^[+-]/.test(t) ? t[0] : "") + normalizza(t); };
 const centesimi = euro => Math.round((Number(euro) || 0) * 100);
 const collatore = new Intl.Collator("it", { numeric: true });
 const chiaveDoc = (lotto, id) => lotto + "|" + id;
@@ -73,7 +75,7 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
         ? { gruppo, id: candidati.length === 1 ? candidati[0].id : null } : null;
       // Solo se il listino non conosce affatto la voce: lessico a corrispondenza esatta (D-347). Mai su nomi discordanti.
       if (!esito && !candidati.length && !(a && b)) {
-        const l = cat.lessico.get(n) || cat.lessico.get(breve);
+        const l = cat.lessico.get(chiaveCassa(art?.d)) || cat.lessico.get(chiaveCassa(art?.breve));
         if (l && cat.gruppi.has(l)) esito = { gruppo: l, id: null };
       }
       abbinamenti.set(aid, esito);
@@ -137,4 +139,4 @@ async function leggiMenu(pz, tenant, documenti, anagrafica, incasso) {
   return aggregaMenu(tenant, righe, anagrafica, incasso, documenti);
 }
 
-module.exports = { normalizza, haMenu: locale => CATALOGHI.has(locale), aggregaMenu, leggiMenu };
+module.exports = { normalizza, chiaveCassa, haMenu: locale => CATALOGHI.has(locale), aggregaMenu, leggiMenu };

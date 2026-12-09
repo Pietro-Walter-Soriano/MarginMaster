@@ -53,11 +53,12 @@ const vini = omonimo.gruppi.find(g => g.nome === "Vini").voci;
 assert.ok(vini.filter(v => v.prezzi).every(v => v.inc == null));
 assert.equal(vini.find(v => !v.prezzi).inc, 20, "l'omonimia resta visibile come riga di cassa senza scegliere un formato");
 
-const lex = aggregaMenu("meduza", [{ aid: "21", inc: 10 }, { aid: "22", variante: true, inc: 0 }, { aid: "23", inc: 7 }, { aid: "7", inc: 3 }, { aid: "8", inc: 18 }],
-  new Map([["21", { d: "PUGLIESE" }], ["22", { d: "+CAPPERI" }], ["23", { d: "NOME MAI VISTO" }], ["7", { d: "Acqua naturale" }], ["8", { d: "IBERICO", breve: "1/2 Tagliere Iberico" }]]), 38);
+const lex = aggregaMenu("meduza", [{ aid: "21", inc: 10 }, { aid: "22", variante: true, inc: 0 }, { aid: "23", inc: 7 }, { aid: "24", inc: 8 }, { aid: "25", variante: true, inc: 1 }, { aid: "7", inc: 3 }, { aid: "8", inc: 18 }],
+  new Map([["21", { d: "PUGLIESE" }], ["22", { d: "+CAPPERI" }], ["24", { d: "NORCIA" }], ["25", { d: "+ NORCIA" }], ["23", { d: "NOME MAI VISTO" }], ["7", { d: "Acqua naturale" }], ["8", { d: "IBERICO", breve: "1/2 Tagliere Iberico" }]]), 47);
 const gl = n => lex.gruppi.find(g => g.nome === n);
-assert.equal(gl("Pizze").inc, 10, "lessico: nome di pizza non nel listino");
-assert.equal(gl("Supplementi").inc, 0, "lessico: aggiunta orfana");
+assert.equal(gl("Pizze").inc, 18, "lessico: NORCIA pizza, distinta da + NORCIA");
+assert.equal(gl("Supplementi").inc, 1);
+assert.equal(gl("Pizze").inc, 18, "lessico: nome di pizza non nel listino");
 assert.equal(gl("Non abbinate al menù").inc, 10, "voci ignote restano fuori; l'acqua non e' nel lessico di prova");
 assert.equal(gl("Taglieri").inc, 18, "il listino ha la precedenza e non cambia");
 

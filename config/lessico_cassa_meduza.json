@@ -190,6 +190,12 @@
    "confidenza": 0.95,
    "perche": "Corrisponde a Verdure al Josper del menù"
   },
+  "norcia": {
+   "gruppo": "Pizze",
+   "nome": "NORCIA",
+   "confidenza": 1,
+   "perche": "indicato da Walter"
+  },
   "torta": {
    "gruppo": "Dolci",
    "nome": "TORTA",
@@ -844,7 +850,7 @@
    "confidenza": 0.9,
    "perche": "La Hechicera: rum riserva presente nel menu"
   },
-  "senza lattosio": {
+  "+senza lattosio": {
    "gruppo": "Supplementi",
    "nome": "+SENZA LATTOSIO",
    "confidenza": 0.97,
@@ -868,7 +874,7 @@
    "confidenza": 0.9,
    "perche": "Birra Mahou senza glutine"
   },
-  "crudo": {
+  "+crudo": {
    "gruppo": "Supplementi",
    "nome": "+CRUDO",
    "confidenza": 0.98,
@@ -886,11 +892,11 @@
    "confidenza": 0.8,
    "perche": "Askos Susu, Masseria Li Veli: vino"
   },
-  "senza glutine": {
+  "+senza glutine": {
    "gruppo": "Supplementi",
-   "nome": "SENZA GLUTINE",
-   "confidenza": 0.9,
-   "perche": "Modifica: senza glutine"
+   "nome": "+SENZA GLUTINE",
+   "confidenza": 0.97,
+   "perche": "Voce che inizia con +: aggiunta senza glutine"
   },
   "patanegra mezzo": {
    "gruppo": "Taglieri",
@@ -1036,7 +1042,7 @@
    "confidenza": 0.8,
    "perche": "Chicken wings: sfizioso da antipasto"
   },
-  "bufala": {
+  "+bufala": {
    "gruppo": "Supplementi",
    "nome": "+ BUFALA",
    "confidenza": 0.95,
@@ -1084,11 +1090,11 @@
    "confidenza": 0.9,
    "perche": "Aglianico: vino rosso"
   },
-  "funghi": {
+  "+funghi": {
    "gruppo": "Supplementi",
-   "nome": "-FUNGHI",
+   "nome": "+FUNGHI",
    "confidenza": 0.95,
-   "perche": "Inizia con '-': modifica a pizza/portata"
+   "perche": "Inizia con + : aggiunta a pizza/portata"
   },
   "hibu trhibu american ipa": {
    "gruppo": "Birre",
@@ -1318,7 +1324,7 @@
    "confidenza": 0.85,
    "perche": "Talisker, whisky: non rum, va in Amari"
   },
-  "patate fritte": {
+  "+patate fritte": {
    "gruppo": "Supplementi",
    "nome": "+PATATE FRITTE",
    "confidenza": 0.95,
@@ -1348,7 +1354,7 @@
    "confidenza": 0.75,
    "perche": "Kwak, birra belga"
   },
-  "salame picc": {
+  "+salame picc": {
    "gruppo": "Supplementi",
    "nome": "+SALAME PICC.",
    "confidenza": 0.95,
@@ -1396,7 +1402,7 @@
    "confidenza": 0.9,
    "perche": "Liquore Disaronno (amaretto)"
   },
-  "stracciatella": {
+  "+stracciatella": {
    "gruppo": "Supplementi",
    "nome": "+ STRACCIATELLA",
    "confidenza": 0.95,
@@ -1414,7 +1420,7 @@
    "confidenza": 0.9,
    "perche": "Ginger beer, bibita analcolica"
   },
-  "pomidoro confit": {
+  "+pomidoro confit": {
    "gruppo": "Supplementi",
    "nome": "+POMIDORO CONFIT",
    "confidenza": 0.95,
@@ -1438,7 +1444,7 @@
    "confidenza": 0.85,
    "perche": "Spumante Edmond Dantès"
   },
-  "chips di zucchine": {
+  "+chips di zucchine": {
    "gruppo": "Supplementi",
    "nome": "+CHIPS DI ZUCCHINE",
    "confidenza": 0.95,
@@ -1450,7 +1456,7 @@
    "confidenza": 0.9,
    "perche": "Vino rosato Lagrein"
   },
-  "patate al forno": {
+  "+patate al forno": {
    "gruppo": "Supplementi",
    "nome": "+PATATE AL FORNO",
    "confidenza": 0.95,
@@ -1498,7 +1504,7 @@
    "confidenza": 0.85,
    "perche": "Whiskey Jack Daniel's, non rum"
   },
-  "alici": {
+  "+alici": {
    "gruppo": "Supplementi",
    "nome": "+ALICI",
    "confidenza": 0.95,
@@ -1510,17 +1516,23 @@
    "confidenza": 0.9,
    "perche": "Caraffa di Coca Cola"
   },
-  "mozzarella": {
+  "+norcia": {
    "gruppo": "Supplementi",
-   "nome": "-MOZZARELLA",
-   "confidenza": 0.95,
-   "perche": "Voce con - : modifica"
+   "nome": "+ NORCIA",
+   "confidenza": 0.9,
+   "perche": "Voce con + : aggiunta a pizza o portata"
   },
-  "grana": {
+  "+mozzarella": {
    "gruppo": "Supplementi",
-   "nome": "-GRANA",
+   "nome": "+MOZZARELLA",
    "confidenza": 0.95,
-   "perche": "Inizia con '-': modifica a pizza/portata"
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "+grana": {
+   "gruppo": "Supplementi",
+   "nome": "+GRANA",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
   },
   "li veli chardonnay le contrade": {
    "gruppo": "Vini",
@@ -1534,7 +1546,7 @@
    "confidenza": 0.9,
    "perche": "Prosecco Serenello, vino spumante"
   },
-  "prosciutto": {
+  "+prosciutto": {
    "gruppo": "Supplementi",
    "nome": "+PROSCIUTTO",
    "confidenza": 0.95,
@@ -1564,11 +1576,11 @@
    "confidenza": 0.95,
    "perche": "Tagliata di carne"
   },
-  "gorgonzola": {
+  "+gorgonzola": {
    "gruppo": "Supplementi",
-   "nome": "-GORGONZOLA",
+   "nome": "+GORGONZOLA",
    "confidenza": 0.98,
-   "perche": "Voce con - : modifica"
+   "perche": "Voce con + : aggiunta"
   },
   "tagliata di scottona": {
    "gruppo": "Carni",
@@ -1576,19 +1588,19 @@
    "confidenza": 0.95,
    "perche": "Tagliata di carne"
   },
-  "capocollo": {
+  "+capocollo": {
    "gruppo": "Supplementi",
    "nome": "+CAPOCOLLO",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "tonno": {
+  "+tonno": {
    "gruppo": "Supplementi",
    "nome": "+TONNO",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "formaggio francese": {
+  "+formaggio francese": {
    "gruppo": "Supplementi",
    "nome": "+FORMAGGIO FRANCESE",
    "confidenza": 0.98,
@@ -1606,7 +1618,7 @@
    "confidenza": 0.8,
    "perche": "Tris di bombette, come Bombette Martinesi"
   },
-  "cipolla caramellata": {
+  "+cipolla caramellata": {
    "gruppo": "Supplementi",
    "nome": "+CIPOLLA CARAMELLATA",
    "confidenza": 0.98,
@@ -1630,7 +1642,7 @@
    "confidenza": 0.9,
    "perche": "Lonza marinata: taglio di carne"
   },
-  "pomodoro fresco": {
+  "+pomodoro fresco": {
    "gruppo": "Supplementi",
    "nome": "+POMODORO FRESCO",
    "confidenza": 0.98,
@@ -1642,23 +1654,23 @@
    "confidenza": 0.85,
    "perche": "Purea di patate al Josper, contorno"
   },
-  "verdure grill": {
+  "+verdure grill": {
    "gruppo": "Supplementi",
    "nome": "+verdure grill",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "wurstel": {
+  "+wurstel": {
    "gruppo": "Supplementi",
    "nome": "+WURSTEL",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "rucola": {
+  "+rucola": {
    "gruppo": "Supplementi",
-   "nome": "-RUCOLA",
-   "confidenza": 0.95,
-   "perche": "Inizia con '-': modifica a pizza/portata"
+   "nome": "+RUCOLA",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
   },
   "sambuca": {
    "gruppo": "Amari",
@@ -1666,19 +1678,19 @@
    "confidenza": 0.9,
    "perche": "Sambuca: liquore"
   },
-  "bacon": {
+  "+bacon": {
    "gruppo": "Supplementi",
    "nome": "+BACON",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "carciofi": {
+  "+carciofi": {
    "gruppo": "Supplementi",
-   "nome": "-CARCIOFI",
-   "confidenza": 0.95,
-   "perche": "Inizia con '-': modifica a pizza/portata"
+   "nome": "+CARCIOFI",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
   },
-  "polvere olive": {
+  "+polvere olive": {
    "gruppo": "Supplementi",
    "nome": "+POLVERE OLIVE",
    "confidenza": 0.98,
@@ -1690,25 +1702,31 @@
    "confidenza": 0.95,
    "perche": "Modifica pizza: senza lattosio"
   },
-  "bresaola": {
+  "-mozzarella": {
+   "gruppo": "Supplementi",
+   "nome": "-MOZZARELLA",
+   "confidenza": 0.95,
+   "perche": "Voce con - : modifica"
+  },
+  "+bresaola": {
    "gruppo": "Supplementi",
    "nome": "+BRESAOLA",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "mozzarella bufala": {
+  "+mozzarella bufala": {
    "gruppo": "Supplementi",
    "nome": "+MOZZARELLA BUFALA",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "speck": {
+  "+speck": {
    "gruppo": "Supplementi",
    "nome": "+SPECK",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "stracchino": {
+  "+stracchino": {
    "gruppo": "Supplementi",
    "nome": "+STRACCHINO",
    "confidenza": 0.98,
@@ -1720,7 +1738,13 @@
    "confidenza": 0.95,
    "perche": "Red Bull: bevanda energetica"
   },
-  "granella pistacchio": {
+  "senza glutine": {
+   "gruppo": "Supplementi",
+   "nome": "SENZA GLUTINE",
+   "confidenza": 0.9,
+   "perche": "Modifica: senza glutine"
+  },
+  "+granella pistacchio": {
    "gruppo": "Supplementi",
    "nome": "+granella pistacchio",
    "confidenza": 0.98,
@@ -1732,75 +1756,123 @@
    "confidenza": 0.8,
    "perche": "San Bitter: bibita amara analcolica"
   },
-  "cacioricotta": {
+  "-gorgonzola": {
+   "gruppo": "Supplementi",
+   "nome": "-GORGONZOLA",
+   "confidenza": 0.98,
+   "perche": "Voce con - : modifica"
+  },
+  "+cacioricotta": {
    "gruppo": "Supplementi",
    "nome": "+CACIORICOTTA",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "mandorle": {
+  "+mandorle": {
    "gruppo": "Supplementi",
    "nome": "+MANDORLE",
    "confidenza": 0.98,
    "perche": "Voce con + : aggiunta"
   },
-  "acciughe": {
+  "-acciughe": {
    "gruppo": "Supplementi",
    "nome": "-ACCIUGHE",
    "confidenza": 0.98,
    "perche": "Voce con - : modifica"
   },
-  "basilico": {
+  "-basilico": {
    "gruppo": "Supplementi",
-   "nome": "+BASILICO",
-   "confidenza": 0.95,
-   "perche": "Inizia con '+': aggiunta a pizza/portata"
+   "nome": "-BASILICO",
+   "confidenza": 0.98,
+   "perche": "Voce con - : modifica"
   },
-  "fagioli": {
+  "-carciofi": {
+   "gruppo": "Supplementi",
+   "nome": "-CARCIOFI",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "-fagioli": {
    "gruppo": "Supplementi",
    "nome": "-FAGIOLI",
    "confidenza": 0.95,
    "perche": "Inizia con '-': modifica a pizza/portata"
   },
-  "melanzane": {
+  "-funghi": {
+   "gruppo": "Supplementi",
+   "nome": "-FUNGHI",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "-grana": {
+   "gruppo": "Supplementi",
+   "nome": "-GRANA",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "-melanzane": {
    "gruppo": "Supplementi",
    "nome": "-MELANZANE",
    "confidenza": 0.95,
    "perche": "Inizia con '-': modifica a pizza/portata"
   },
-  "origano": {
+  "-origano": {
    "gruppo": "Supplementi",
-   "nome": "+ORIGANO",
+   "nome": "-ORIGANO",
    "confidenza": 0.95,
-   "perche": "Inizia con '+': aggiunta a pizza/portata"
+   "perche": "Inizia con '-': modifica a pizza/portata"
   },
-  "patatine fritte": {
+  "-patatine fritte": {
    "gruppo": "Supplementi",
    "nome": "-PATATINE FRITTE",
    "confidenza": 0.9,
    "perche": "Inizia con '-': modifica a pizza/portata"
   },
-  "pomodoro": {
+  "-pomodoro": {
    "gruppo": "Supplementi",
-   "nome": "+POMODORO",
+   "nome": "-POMODORO",
    "confidenza": 0.95,
-   "perche": "Inizia con '+': aggiunta a pizza/portata"
+   "perche": "Inizia con '-': modifica a pizza/portata"
   },
-  "zucchine": {
+  "-rucola": {
+   "gruppo": "Supplementi",
+   "nome": "-RUCOLA",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "-zucchine": {
    "gruppo": "Supplementi",
    "nome": "-ZUCCHINE",
    "confidenza": 0.95,
    "perche": "Inizia con '-': modifica a pizza/portata"
   },
-  "aggiunta": {
+  "+aggiunta": {
    "gruppo": "Supplementi",
    "nome": "+ AGGIUNTA",
    "confidenza": 0.95,
    "perche": "'+ AGGIUNTA': aggiunta a pizza/portata"
   },
-  "capperi": {
+  "+basilico": {
+   "gruppo": "Supplementi",
+   "nome": "+BASILICO",
+   "confidenza": 0.95,
+   "perche": "Inizia con '+': aggiunta a pizza/portata"
+  },
+  "+capperi": {
    "gruppo": "Supplementi",
    "nome": "+CAPPERI",
+   "confidenza": 0.95,
+   "perche": "Inizia con '+': aggiunta a pizza/portata"
+  },
+  "+origano": {
+   "gruppo": "Supplementi",
+   "nome": "+ORIGANO",
+   "confidenza": 0.95,
+   "perche": "Inizia con '+': aggiunta a pizza/portata"
+  },
+  "+pomodoro": {
+   "gruppo": "Supplementi",
+   "nome": "+POMODORO",
    "confidenza": 0.95,
    "perche": "Inizia con '+': aggiunta a pizza/portata"
   },
@@ -1815,6 +1887,24 @@
    "nome": "TAGLIATA",
    "confidenza": 0.85,
    "perche": "Tagliata è un taglio di carne"
+  },
+  "fa vola": {
+   "gruppo": "Pizze",
+   "nome": "FA VOLA",
+   "confidenza": 1,
+   "perche": "indicato da Walter"
+  },
+  "bacon e fr": {
+   "gruppo": "Pizze",
+   "nome": "BACON & FR",
+   "confidenza": 1,
+   "perche": "indicato da Walter"
+  },
+  "panino croccante americano": {
+   "gruppo": "Carni",
+   "nome": "Panino Croccante Americano",
+   "confidenza": 1,
+   "perche": "indicato da Walter"
   }
  }
 }
