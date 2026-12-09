@@ -1609,6 +1609,22 @@ tr.fc-apri:focus-visible td{outline:2px solid var(--acc);outline-offset:-2px}
 #s-noteart .na-form textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--tx)}
 #s-noteart .na-fa{display:flex;gap:8px;margin-top:6px}
 #s-noteart .ok-msg{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--ok);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:13.5px}
+#s-confronto_locali .cl-riepilogo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin:10px 0}
+#s-confronto_locali .cl-riepilogo .card{margin:0}
+#s-confronto_locali .cl-riepilogo strong{font-size:24px}
+#s-confronto_locali .cl-metodo{margin:12px 0;color:var(--tx2)}
+#s-confronto_locali .cl-metodo summary,#s-confronto_locali .cl-tabella summary{cursor:pointer}
+#s-confronto_locali .cl-filtri,#s-confronto_locali .cl-pagine{display:flex;align-items:end;gap:8px 14px;flex-wrap:wrap;margin:12px 0}
+#s-confronto_locali .cl-filtri label{display:grid;gap:4px;min-width:0}
+#s-confronto_locali .cl-filtri label:first-child{flex:1 1 215px}
+#s-confronto_locali .cl-filtri :is(input,select){width:100%;min-width:0;font:inherit;color:var(--tx);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+#s-confronto_locali .cl-scroll{overflow-x:auto}
+#s-confronto_locali .cl-tabella{min-width:570px}
+#s-confronto_locali .cl-tabella :is(th,td){padding:9px;text-align:right;vertical-align:top}
+#s-confronto_locali .cl-tabella th:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:130px;max-width:260px}
+#s-confronto_locali .cl-tabella :is(small,details){display:block;font-size:12px;color:var(--tx2);white-space:normal;overflow-wrap:anywhere}
+#s-confronto_locali .cl-tabella ul{list-style:none;margin:4px 0 0;padding:0}
+#s-confronto_locali .cl-pagine{align-items:center}
 #s-servizio .sv-tabs{display:flex;gap:8px;flex-wrap:wrap}
 #s-servizio .sv-r{cursor:pointer}
 #s-servizio .sv-r:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
@@ -3351,6 +3367,7 @@ table.rsp.sc-t td:first-child{min-width:0}
 <section id="s-ce"></section>
 <section id="s-ricavi"></section>
 <section id="s-referenze"></section>
+<section id="s-confronto_locali"></section>
 <section id="s-fatture"></section>
 <section id="s-scontrini"></section>
 <section id="s-camerieri"></section>

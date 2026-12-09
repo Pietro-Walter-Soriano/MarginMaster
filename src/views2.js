@@ -208,6 +208,7 @@ const TABS = [
   ["ce", "Conto economico", "s-ce"],
   ["ricavi", "Ricavi e sala", "s-ricavi"],
   ["referenze", "Articoli", "s-referenze"],
+  ["confronto_locali", "Prezzi Tuka vs Meduza", "s-confronto_locali"],
   /* Fatture (D-141): l'archivio delle fatture, coi dati propri da /api/fatture. */
   ["fatture", "Fatture", "s-fatture"],
   /* Scontrini (D-219): gli scontrini della cassa (ZMenu), letti come su carta. Permesso proprio, «cassa»: non dipende dai dati contabili. */
@@ -252,7 +253,7 @@ const TABS = [
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
   ["Entrate", ["cockpit", "overview", "ce", "ricavi", "scontrini", "camerieri"]],
-  ["Acquisti e prezzi", ["referenze", "fatture", "reparti", "ordini", "fornitori", "noteart", "alert", "preventivi"]],
+  ["Acquisti e prezzi", ["referenze", "confronto_locali", "fatture", "reparti", "ordini", "fornitori", "noteart", "alert", "preventivi"]],
   ["Cucina e magazzino", ["servizio", "magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
   ["Operativit\u00e0", ["tracciabilita", "promemoria"]],
@@ -277,6 +278,7 @@ const DOMANDA = {
   magazzino: "Cosa è arrivato in cucina e, a lavori finiti, quanto ne resta.",
   foodcost: "Quanto costa ogni piatto, dai prezzi che paghi, e quanto pesa sul prezzo di vendita.",
   confronto: "Due periodi a confronto, voce per voce.",
+  confronto_locali: "Quali articoli acquistati in entrambi i locali costano di più a Tuka o a Meduza?",
   budget: "Obiettivi contro risultato.",
   stress: "Cosa succede al margine se cambiano prezzi o volumi.",
   tracciabilita: "Registro HACCP della merce in arrivo.",
@@ -295,6 +297,7 @@ const permessoDi = k => k === "setup" ? "accessi" : k === "fornitori" ? "accessi
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna"))
   : k === "setup" ? eLivello1()
   : k === "dipendenti" ? window.MEDUZA_SESSIONE?.livello === 1
+  : k === "confronto_locali" ? window.MEDUZA_SESSIONE?.livello === 1 && M.puo("contabili") && ["tuka", "meduza"].every(id => window.MEDUZA_SESSIONE.locali?.some(l => l.id === id))
   : k === "fatture" ? (M.puo("fatture_tutte") || M.puo("fatture_fb"))           // D-312: archivio completo, o solo cibo e bevande
   : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));
