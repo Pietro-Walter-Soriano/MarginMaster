@@ -210,7 +210,7 @@ function pagina(o) {
   const parti = fatture.map((f, i) => documento(f, i, fatture.length, ev));
   const trovate = parti.reduce((s, p) => s + p.trovate, 0);
   const allegati = Array.isArray(o.allegati) ? o.allegati : [];
-  const xmlUrl = "/api/fattura?sdi=" + encodeURIComponent(sdi) + "&formato=xml";
+  const xmlUrl = "/api/fattura?sdi=" + encodeURIComponent(sdi) + "&formato=xml" + (o.locale ? "&locale=" + encodeURIComponent(o.locale) : "");
 
   const barra = "<div class='barra'><button class='pri' id='stampa' type='button'>Salva PDF</button>"
     /* Con allegati, l'XML sul database non ha il loro contenuto (D-075): il pulsante lo dice. */

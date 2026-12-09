@@ -16,6 +16,7 @@ const percorsi = r => {
 };
 const unita = u => ({ KG: "kg", LT: "l", PZ: "pz" })[u] || u;
 const prezzo = (n, u) => M.nfmt(n, 2, 4) + " € / " + unita(u);
+const soldi = n => M.nfmt(n, 2, 2) + " €";
 const ricerca = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("it").trim();
 const opzione = (v, t, scelto) => `<option value='${escA(v)}'${v === scelto ? " selected" : ""}>${esc(t)}</option>`;
 const codice = (p, i) => JSON.stringify(p.slice(0, i + 1));
@@ -38,6 +39,79 @@ function latoHtml(x, u) {
   const forn = x.fornitori;
   return `<strong>${esc(prezzo(x.medio, u))}</strong><small>${esc(M.nfmt(x.qty, 0, 4) + " " + unita(u))} · ${x.righe} ${x.righe === 1 ? "riga" : "righe"}</small>`
     + (forn.length === 1 ? `<small>${esc(forn[0])}</small>` : forn.length ? `<details><summary>${forn.length} fornitori</summary><ul>${forn.map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>` : "");
+}
+
+function grafico(a, dal, al) {
+  const lati = ["tuka", "meduza"], dataMs = d => Date.parse(d + "T00:00:00Z");
+  const da = dataMs(dal), giorni = dataMs(al) - da;
+  let minimo = Infinity, massimo = -Infinity;
+  for (const id of lati) for (const p of a[id].serie) { minimo = Math.min(minimo, p.medio); massimo = Math.max(massimo, p.medio); }
+  if (!Number.isFinite(minimo)) return "<p>Nessun prezzo da rappresentare.</p>";
+  const margine = (massimo - minimo || massimo || 1) * 0.10;
+  const giu = Math.max(0, minimo - margine), su = massimo + margine;
+  const sx = 65, dx = 642, alto = 14, basso = 177;
+  const x = d => giorni ? sx + (dx - sx) * (dataMs(d) - da) / giorni : (sx + dx) / 2;
+  const y = p => basso - (basso - alto) * (p - giu) / (su - giu);
+  const tacche = [0, 1, 2, 3, 4].map(i => {
+    const prezzo = giu + (su - giu) * i / 4, yy = y(prezzo);
+    return `<line class='cl-asse' x1='${sx}' y1='${yy}' x2='${dx}' y2='${yy}'/><text x='59' y='${yy + 4}' text-anchor='end'>${esc(M.nfmt(prezzo, 2, 4))}</text>`;
+  }).join("");
+  const date = giorni ? [dal, al] : [dal];
+  const asseDate = date.map(d => `<text x='${x(d)}' y='200' text-anchor='${giorni ? d === dal ? "start" : "end" : "middle"}'>${esc(M.dIT(d))}</text>`).join("");
+  const linee = lati.map(id => {
+    const serie = a[id].serie, punti = serie.map(p => `${x(p.data)},${y(p.medio)}`).join(" ");
+    return `<g class='cl-${id}'><polyline points='${punti}'/>${serie.map(p => `<circle cx='${x(p.data)}' cy='${y(p.medio)}' r='3.6'><title>${esc(nomi[id] + " · " + M.dIT(p.data) + " · " + prezzo(p.medio, a.unita))}</title></circle>`).join("")}</g>`;
+  }).join("");
+  return `<h3>Andamento prezzi</h3><div class='cl-legenda'><span class='cl-tuka'>Tuka</span><span class='cl-meduza'>Meduza</span><span>${esc("€ / " + unita(a.unita))}</span></div>
+    <svg class='cl-grafico' viewBox='0 0 650 210' role='img' aria-label='Andamento dei prezzi medi giornalieri per Tuka e Meduza'>${tacche}${asseDate}${linee}</svg>
+    <p class='p sm'>Ogni punto è la media ponderata del giorno di acquisto. Le linee collegano le osservazioni, non indicano prezzi nei giorni senza acquisti.</p>`;
+}
+
+function statistiche(a) {
+  const p = n => prezzo(n, a.unita), q = n => M.nfmt(n, 0, 4) + " " + unita(a.unita), intero = n => M.num(n, 0);
+  const indicatori = [["medio", "Prezzo medio ponderato", p], ["minimo", "Prezzo minimo", p], ["massimo", "Prezzo massimo", p], ["mediana", "Prezzo mediano", p],
+    ["ultimo", "Media dell’ultimo giorno", p], ["qty", "Quantità acquistata", q], ["spesa", "Spesa netta dell’articolo", soldi], ["righe", "Righe di fattura", intero], ["fatture", "Fatture", intero]];
+  const cella = (v, fmt) => v == null ? "—" : esc(fmt(v));
+  return `<h3>Statistiche del periodo</h3><div class='tw cl-stat-scroll' role='region' aria-label='Statistiche a confronto' tabindex='0'><table class='cl-stat'><thead><tr><th scope='col'>Indicatore</th><th scope='col'>Tuka</th><th scope='col'>Meduza</th><th scope='col'>Meduza − Tuka</th></tr></thead><tbody>${indicatori.map(([k, label, fmt]) => {
+    const t = k === "fatture" ? a.tuka.fatture.length : a.tuka[k], m = k === "fatture" ? a.meduza.fatture.length : a.meduza[k];
+    const delta = t == null || m == null ? null : Math.round((m - t) * 10000) / 10000;
+    return `<tr><th scope='row'>${label}</th><td>${cella(t, fmt)}</td><td>${cella(m, fmt)}</td><td>${delta > 0 ? "+" : ""}${cella(delta, fmt)}</td></tr>`;
+  }).join("")}</tbody></table></div><p class='p sm'>Minimo, massimo e mediana sono calcolati sui prezzi unitari delle singole righe. La spesa considera solo l’articolo selezionato, non il totale delle fatture.</p>`;
+}
+
+function fattureHtml(id, a) {
+  return `<div class='cl-fatture-lato'><h4 class='cl-${id}'>${nomi[id]} · ${a[id].fatture.length}</h4><ul>${a[id].fatture.map(f => {
+    const q = new URLSearchParams({ sdi: f.sdi, locale: id, evid: a.nome });
+    return `<li><div><a href='/api/fattura?${escA(q.toString())}' target='_blank' rel='noopener noreferrer'>${esc("Fattura " + (f.numero || f.sdi))}</a> <span class='p sm'>· ${esc(M.dIT(f.data))}</span></div><div>${esc(f.fornitore || "Fornitore non indicato")}</div><strong>${esc(prezzo(f.medio, a.unita))}</strong><small>${esc(M.nfmt(f.qty, 0, 4) + " " + unita(a.unita) + " · " + soldi(f.spesa))} netti per l’articolo</small></li>`;
+  }).join("")}</ul></div>`;
+}
+
+function apriDettaglio(root, dati, r, origine) {
+  if (!r || root.querySelector(".cl-dettaglio[open]")) return;
+  const dialog = document.createElement("dialog"); dialog.className = "cl-dettaglio"; dialog.setAttribute("aria-labelledby", "cl-dettaglio-titolo");
+  dialog.innerHTML = `<header><div><h3 id='cl-dettaglio-titolo'>${esc(r.nome)}</h3><p>${esc(M.dIT(dati.dal) + " – " + M.dIT(dati.al) + " · " + unita(r.unita))}</p></div><button class='btn' type='button' data-cl-chiudi autofocus>Chiudi</button></header><div class='cl-dettaglio-corpo'></div>`;
+  root.appendChild(dialog);
+  const abort = new AbortController(), corpo = dialog.querySelector(".cl-dettaglio-corpo");
+  dialog.querySelector("[data-cl-chiudi]").onclick = () => dialog.close();
+  dialog.addEventListener("close", () => { abort.abort(); dialog.remove(); if (origine?.isConnected) origine.focus({ preventScroll: true }); }, { once: true });
+  dialog.showModal();
+  async function carica() {
+    corpo.innerHTML = "<p role='status'>Caricamento di prezzi e fatture…</p>";
+    try {
+      const q = new URLSearchParams({ dal: dati.dal, al: dati.al, articolo: r.nome, unita: r.unita });
+      const res = await fetch("/api/confronto_locali?" + q, { credentials: "same-origin", cache: "no-store", signal: abort.signal });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.errore || "Dettaglio non disponibile.");
+      if (!dialog.isConnected || !dialog.open) return;
+      const a = j.articolo;
+      corpo.innerHTML = grafico(a, dati.dal, dati.al) + `<h3>Fatture del confronto</h3><p class='p sm'>Sono incluse solo le fatture con righe dell’articolo usate nel calcolo.</p><div class='cl-fatture'>${fattureHtml("tuka", a)}${fattureHtml("meduza", a)}</div>` + statistiche(a);
+    } catch (e) {
+      if (!dialog.isConnected || !dialog.open) return;
+      corpo.innerHTML = `<p class='note' role='alert'>${esc(e.message)}</p><button class='btn' type='button'>Riprova</button>`;
+      corpo.querySelector("button").onclick = carica;
+    }
+  }
+  carica();
 }
 
 function confronti(root, dati) {
@@ -77,7 +151,7 @@ function confronti(root, dati) {
       const t = r.tuka.classe, m = r.meduza.classe, diverso = t && m && JSON.stringify(t) !== JSON.stringify(m);
       const nota = diverso ? `<small>Tuka: ${esc(percorsoTxt(t))}</small><small>Meduza: ${esc(percorsoTxt(m))}</small>`
         : `<small>${esc(percorsoTxt(t || m || [""]))}</small>`;
-      return `<tr data-cl-articolo><th scope='row'>${esc(r.nome)}${nota}</th><td>${latoHtml(r.tuka, r.unita)}</td><td>${latoHtml(r.meduza, r.unita)}</td><td><strong>${esc(prezzo(r.delta, r.unita))}</strong></td><td>${r.percentuale == null ? "—" : esc(M.nfmt(r.percentuale, 0, 2)) + "%"}</td><td><b>${nomi[r.conviene]}</b></td></tr>`;
+      return `<tr data-cl-articolo data-cl-nome='${escA(r.nome)}' data-cl-unita='${escA(r.unita)}'><th scope='row'><button type='button' class='cl-articolo' aria-haspopup='dialog'>${esc(r.nome)}</button>${nota}</th><td>${latoHtml(r.tuka, r.unita)}</td><td>${latoHtml(r.meduza, r.unita)}</td><td><strong>${esc(prezzo(r.delta, r.unita))}</strong></td><td>${r.percentuale == null ? "—" : esc(M.nfmt(r.percentuale, 0, 2)) + "%"}</td><td><b>${nomi[r.conviene]}</b></td></tr>`;
     }).join("")}</tbody>`;
   }).join("");
   root.querySelector("#cl-risultati").innerHTML = `<p class='p sm' role='status'>${righe.length} di ${tutti.length} confronti</p>`
@@ -99,7 +173,7 @@ function presenta(root, dati) {
     <label>Costa meno a <select id='cl-locale'>${opzione("", "Entrambi", S.conviene)}${opzione("tuka", "Tuka", S.conviene)}${opzione("meduza", "Meduza", S.conviene)}</select></label>
     <label>Raggruppa per <select id='cl-raggruppa'>${opzione("0", "Nessun raggruppamento", S.raggruppa)}${livelli.map((l, i) => opzione(String(i + 1), l, S.raggruppa)).join("")}</select></label></div>
     <div class='cl-filtri cl-classi'>${livelli.map((l, i) => `<label>${l}<select id='cl-classe-${i}'></select></label>`).join("")}</div>
-    <p class='p sm'>Clicca sulle intestazioni per ordinare. Con il raggruppamento, l’ordine vale dentro ogni sezione. I filtri cercano nella classificazione più frequente per ciascun locale; se i percorsi differiscono, li vedi entrambi.</p>
+    <p class='p sm'>Clicca una riga per vedere grafico, fatture e statistiche. Clicca sulle intestazioni per ordinare. Con il raggruppamento, l’ordine vale dentro ogni sezione. Se la classificazione prevalente differisce tra i locali, vedi entrambi i percorsi.</p>
     <div id='cl-risultati'></div>`;
   const aggiorna = () => { S.pagina = 0; confronti(root, dati); };
   root.querySelector("#cl-cerca").oninput = e => { S.cerca = e.target.value; aggiorna(); };
@@ -109,6 +183,11 @@ function presenta(root, dati) {
     S.percorso[i] = e.target.value; S.percorso.fill("", i + 1); filtriClassi(root, dati); aggiorna();
   }; });
   root.onclick = e => {
+    const riga = e.target.closest("tr[data-cl-articolo]");
+    if (riga && !e.target.closest("details, a, input, select")) {
+      const { clNome, clUnita } = riga.dataset;
+      return apriDettaglio(root, dati, dati.articoli.find(a => a.nome === clNome && a.unita === clUnita), riga.querySelector(".cl-articolo"));
+    }
     const ord = e.target.closest("button[data-cl-ordina]");
     if (ord) {
       const id = ord.dataset.clOrdina, c = colonne.find(([k]) => k === id);

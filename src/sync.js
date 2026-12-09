@@ -62,7 +62,7 @@ function inModifica() {
   if (sporca) return true;
   const d = document.documentElement;
   if (d.classList.contains("mdz-scheda") && sporca === null) return true;                // scheda aperta ma non e' quella dell'articolo
-  if (finestraAperta()) return true;                         // qualunque altra finestra sopra la pagina (fornitore, scontrini…)
+  if (finestraAperta() || document.querySelector("dialog.cl-dettaglio[open]")) return true; // non perdere il dettaglio durante il ridisegno
   /* Food cost (D-282): una distinta aperta ma pulita non blocca; blocca solo con qualcosa di non salvato (il modulo lo sa) */
   const fc = window.MEDUZA_FOODCOST && window.MEDUZA_FOODCOST.inModifica ? window.MEDUZA_FOODCOST.inModifica() : undefined;
   if (fc === true) return true;

@@ -36,22 +36,45 @@ function classePrevalente(classi) {
   return chiave ? JSON.parse(chiave) : null;
 }
 
-function confronta(righe) {
+function riepilogoDettaglio(lato) {
+  const prezzi = lato.prezzi.sort((a, b) => a - b), n = prezzi.length;
+  const aggrega = ({ cent, ...v }) => ({ ...v, spesa: cent / 100, medio: a4(cent / 100 / v.qty) });
+  const serie = [...lato.giorni.values()].sort((a, b) => a.data.localeCompare(b.data)).map(aggrega);
+  const fatture = [...lato.fatture.values()].sort((a, b) => b.data.localeCompare(a.data) || a.sdi.localeCompare(b.sdi)).map(aggrega);
+  return { minimo: a4(prezzi[0]), massimo: a4(prezzi[n - 1]), mediana: a4((prezzi[Math.floor((n - 1) / 2)] + prezzi[Math.floor(n / 2)]) / 2),
+    ultimo: serie.at(-1)?.medio ?? null, spesa: lato.cent / 100, serie, fatture };
+}
+
+function registraDettaglio(lato, r, qty, cent, fornitore) {
+  lato.prezzi.push(cent / 100 / qty);
+  const data = r.data, sdi = String(r.id_sdi);
+  if (!lato.giorni.has(data)) lato.giorni.set(data, { data, qty: 0, cent: 0 });
+  if (!lato.fatture.has(sdi)) lato.fatture.set(sdi, { sdi, data, numero: r.numero, fornitore, qty: 0, cent: 0 });
+  for (const v of [lato.giorni.get(data), lato.fatture.get(sdi)]) { v.qty += qty; v.cent += cent; }
+}
+
+function confronta(righe, dettaglio = null) {
   const gruppi = new Map(), cacheClassi = new Map();
+  const nomeScelto = dettaglio && norm(dettaglio.nome), unitaScelta = dettaglio && norm(dettaglio.unita);
   for (const r of righe) {
     if (!LOCALI.includes(r.tenant_id)) continue;
     const nome = norm(r.descrizione), u = norm(r.unita), totale = Number(r.totale);
+    if (dettaglio && nome !== nomeScelto) continue;
     if (nome.length < 3 || !u || ignota.test(u)) continue;
     const [unita, fattore] = UNITA.get(u) || [u, 1], qty = Number(r.qty) * fattore;
     if (!(qty > 0 && totale > 0.05 && Number.isFinite(totale / qty))) continue;
+    if (dettaglio && unita !== unitaScelta) continue;
     const chiave = JSON.stringify([nome, unita]);
     if (!gruppi.has(chiave)) gruppi.set(chiave, { nome, unita, locali: new Map(), codici: new Map() });
     const g = gruppi.get(chiave);
-    if (!g.locali.has(r.tenant_id)) g.locali.set(r.tenant_id, { qty: 0, cent: 0, righe: 0, fornitori: new Map(), classi: new Map() });
+    if (!g.locali.has(r.tenant_id)) g.locali.set(r.tenant_id, { qty: 0, cent: 0, righe: 0, fornitori: new Map(), classi: new Map(),
+      ...(dettaglio ? { prezzi: [], giorni: new Map(), fatture: new Map() } : {}) });
     const lato = g.locali.get(r.tenant_id);
-    lato.qty += qty; lato.cent += Math.round(totale * 100); lato.righe++;
+    const centRiga = Math.round(totale * 100);
+    lato.qty += qty; lato.cent += centRiga; lato.righe++;
     aggiungiClasse(lato, r, cacheClassi);
     const fornitore = String(r.fornitore || "").trim(), idForn = norm(r.piva) ? `iva:${norm(r.piva)}` : fornitore ? `nome:${norm(fornitore)}` : "";
+    if (dettaglio) registraDettaglio(lato, r, qty, centRiga, fornitore);
     if (idForn && fornitore && !lato.fornitori.has(idForn)) lato.fornitori.set(idForn, fornitore);
     // I codici di fornitori diversi non sono confrontabili. Se lo stesso fornitore
     // usa più codici per questa descrizione e unità, scartiamo l'intero abbinamento.
@@ -66,8 +89,9 @@ function confronta(righe) {
     if (g.locali.size !== 2) continue;
     if ([...g.codici.values()].some(c => c.size > 1)) { ambigui++; continue; }
     const [tuka, meduza] = LOCALI.map(id => {
-      const { qty, cent, righe, fornitori, classi } = g.locali.get(id);
-      return { qty, medio: a4(cent / 100 / qty), righe, fornitori: [...fornitori.values()].sort((a, b) => a.localeCompare(b, "it")), classe: classePrevalente(classi) };
+      const lato = g.locali.get(id), { qty, cent, righe, fornitori, classi } = lato;
+      return { qty, medio: a4(cent / 100 / qty), righe, fornitori: [...fornitori.values()].sort((a, b) => a.localeCompare(b, "it")), classe: classePrevalente(classi),
+        ...(dettaglio ? riepilogoDettaglio(lato) : {}) };
     });
     const delta = a4(Math.abs(tuka.medio - meduza.medio));
     if (!delta) { uguali++; continue; }
