@@ -27,6 +27,7 @@
 const zlib = require("zlib");
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
+const { haMenu, leggiMenu } = require("../_lib/vendite_menu.js");
 
 const MAX_LISTA = 40000;   // D-271: era 6000 e tagliava in silenzio il periodo (incasso identico a 6 e 12 mesi)
 const GIORNO = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -399,7 +400,12 @@ module.exports = async function vendite(req, res) {
       const lotti = [...new Set(lista.map(s => s.lotto))];
       const agg = new Map(), tav = new Map();
       const nomeArt = new Map();
-      if (!camerieri && ids.length) for (const x of (await pz.query("SELECT chiave, dati->>'description' AS d FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica'", [tenant])).rows) if (x.d != null) nomeArt.set(String(x.chiave), x.d);
+      const menu = !camerieri && !sp.has("stats") && haMenu(tenant);
+      const articoli = new Map();
+      if (!camerieri && ids.length) for (const x of (await pz.query("SELECT chiave, dati->>'description' AS d" + (menu ? ", dati->>'short_description' AS breve" : "") + " FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica'", [tenant])).rows) {
+        if (x.d != null) nomeArt.set(String(x.chiave), x.d);
+        if (menu) articoli.set(String(x.chiave), x);
+      }
       if (!camerieri && ids.length) {
         /* SENZA JOIN con le anagrafiche (D-271): con la somma degli sconti Postgres sceglieva un piano da 12 s su 15.000 scontrini (misurato 19/11);
            senza join la stessa query fa meno di 1 s. I nomi degli articoli sono 753: si abbinano qui. */
@@ -442,7 +448,9 @@ module.exports = async function vendite(req, res) {
       } else {
         const lim = await pz.query(
           `SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
-        fuori = { ok: true, schema_ok: true, locale, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista, dashboard: calcolaDashboard(lista) };
+        const dashboard = calcolaDashboard(lista);
+        if (menu && lista.length) dashboard.menu = await leggiMenu(pz, tenant, lista, articoli, dashboard.incasso);
+        fuori = { ok: true, schema_ok: true, locale, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista, dashboard };
       }
     }
   } catch (e) {

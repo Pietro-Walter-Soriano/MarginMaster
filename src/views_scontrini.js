@@ -264,7 +264,7 @@ function dipingiDashboard() {
 function aggiornaDashboard(box, d) {
   const nuovo = document.createElement("template");
   nuovo.innerHTML = htmlDashboard(d.dashboard, d);
-  const parti = [".st-riepilogo tbody", ".sc-dashboard-nota", ".st-torta", ".st-legenda", "[data-sc-trend]", "[data-sc-serie='ore']", "[data-sc-serie='spesa']"];
+  const parti = [".st-riepilogo tbody", ".sc-dashboard-nota", "#sc-menu", ".st-torta", ".st-legenda", "[data-sc-trend]", "[data-sc-serie='ore']", "[data-sc-serie='spesa']"];
   const coppie = parti.map(sel => [box.querySelector(sel), nuovo.content.querySelector(sel)]);
   if (coppie.some(([a, b]) => !a || !b)) { box.replaceChildren(nuovo.content); return; }
   for (const [a, b] of coppie) {
@@ -278,6 +278,15 @@ function aggiornaDashboard(box, d) {
       continue;
     }
     if (a.dataset.scSerie === "spesa" && aggiornaBarreDashboard(a, b)) continue;
+    if (a.id === "sc-menu") {
+      if (a.dataset.periodo !== b.dataset.periodo || a.innerHTML !== b.innerHTML) {
+        const aperti = [...a.querySelectorAll("details[open]")].map(x => x.dataset.menuGruppo);
+        b.querySelectorAll("details").forEach(x => { x.open = aperti.includes(x.dataset.menuGruppo); });
+        if (a.innerHTML !== b.innerHTML) a.replaceChildren(...b.childNodes);
+        a.dataset.periodo = b.dataset.periodo;
+      }
+      continue;
+    }
     if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
   }
 }
@@ -795,6 +804,23 @@ function stDistribuzione(voci, k) {
       "<li><span>" + esc(lab) + "</span><span class='st-traccia' aria-hidden='true'><i style='width:" + n / max * 100 + "%'></i></span><b>" + M.num(n) + "</b></li>").join("") + "</ul>"
       : "<p class='st-dato-assente'>Nessun conto con coperti utilizzabili nel periodo.</p>") + "</div></figure>";
 }
+function stMenu(menu, totale) {
+  const periodo = escA(S.srv.chiaveDati);
+  if (!menu) return "<div id='sc-menu' data-periodo='" + periodo + "' hidden></div>";
+  const prezzo = prezzi => prezzi.map(([p, unita]) => eur(p / 100) + (unita === "/etto" ? " / etto" : unita ? " · " + esc(unita) : "")).join(" / ");
+  const quota = inc => totale > 0 ? M.pct(inc / totale * 100, 1) : "—";
+  const righe = menu.gruppi.map(g => {
+    const voci = g.voci ? g.voci.map(v => "<li><b>" + esc(v.nome) + "</b>"
+      + "<span>" + [v.sezione && esc(v.sezione), v.dettaglio && esc(v.dettaglio), v.prezzi && "Listino: " + prezzo(v.prezzi), v.inc != null && "Cassa: " + eur(v.inc)].filter(Boolean).join(" · ") + "</span></li>").join("") : "";
+    const nome = voci ? "<details data-menu-gruppo='" + escA(g.nome) + "'><summary>" + esc(g.nome) + "</summary><ul>" + voci + "</ul></details>" : esc(g.nome);
+    return "<tr><th scope='row'>" + nome + "</th><td class='n'>" + eur(g.inc) + "</td><td class='n'>" + quota(g.inc) + "</td></tr>";
+  }).join("");
+  return "<div id='sc-menu' data-periodo='" + periodo + "' class='card sc-menu'><h4 id='sc-menu-titolo'>Fatturato per categoria</h4>"
+    + "<p class='sm'>Importi battuti in ZMenu, al netto degli sconti di riga. Apri una categoria per vedere le voci e i prezzi del <a href='" + escA(menu.fonte) + "' target='_blank' rel='noopener noreferrer'>menù ufficiale Meduza</a>. Il listino non riscrive gli incassi storici.</p>"
+    + "<table class='st-t' aria-labelledby='sc-menu-titolo'><thead><tr><th scope='col'>Categoria</th><th scope='col' class='n'>Fatturato</th><th scope='col' class='n'>% del totale</th></tr></thead>"
+    + "<tbody>" + righe + "</tbody><tfoot><tr><th scope='row'>Totale registro</th><td class='n'>" + eur(totale) + "</td><td class='n'>" + quota(totale) + "</td></tr></tfoot></table>"
+    + "<p class='sm'>Le voci senza corrispondenza restano separate; quelle omonime nella stessa categoria contano solo nel suo totale. La differenza di quadratura è lo scarto tra il totale di cassa e la somma delle righe.</p></div>";
+}
 function htmlDashboard(s, d) {
   const k = s.kpi, cop = k.coperti;
   const intestazioni = ["Coperti", "Fatturato", "Scontrino medio"];
@@ -810,6 +836,7 @@ function htmlDashboard(s, d) {
     + "</tr></thead><tbody><tr>" + celle.map(([val, lab]) => "<td><strong>" + val + "</strong><small>" + lab + "</small></td>").join("") + "</tr></tbody></table>"
     + "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p></div>"
     + "<p class='note sc-dashboard-nota'" + (d.troncato ? "" : " hidden") + ">Dashboard parziale: restringi il periodo per includere tutti i documenti dell’intervallo.</p>"
+    + stMenu(s.menu, s.incasso)
     + "<div class='st-grafici'>" + stTrend(s) + stTorta(s, d) + stOre(ore) + stDistribuzione(spesa, k) + "</div>";
 }
 

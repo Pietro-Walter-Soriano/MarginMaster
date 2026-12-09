@@ -1,0 +1,270 @@
+{
+  "fonte": "https://meduzabisceglie.it/menu-meduza/",
+  "sezioni": [
+    {"id": "c01", "nome": "Antipasti", "gruppo": "Antipasti", "voci": [
+      ["d0101","Polpettine iberiche su vellutata di zucca al Josper",[[900]]],
+      ["d0102","Polpettine cacio e pepe",[[800]]],
+      ["d0103","Bruschetta Pulled Pork",[[1000]]],
+      ["d0104","Bruschetta d’Angus",[[1200]]],
+      ["d0105","Bombette Martinesi",[[1000]]],
+      ["d0106","La Regina",[[900]]],
+      ["d0107","Pan Bao croccante al pulled pork",[[800]]],
+      ["d0108","Charlottina di melanzana",[[700]]],
+      ["d0109","Terrina del contadino",[[800]]],
+      ["d0110","Provoleta al Josper",[[800]]],
+      ["d0111","Sweet potatoes",[[600]]],
+      ["d0112","Patatine dippers",[[500]]],
+      ["d0113","Cacio dippers",[[800]]],
+      ["d0114","Ciccio pane",[[300]]]
+    ]},
+    {"id": "c02", "nome": "Taglieri", "gruppo": "Taglieri", "voci": [
+      ["d0201","Tagliere di Formaggi “Compagni di calice”",[[1600]]],
+      ["d0202","Tagliere crudo di Parma",[[1600]]],
+      ["d0203","Tagliere Iberico",[[2600,"1 tagliere"],[1500,"½ tagliere"]]],
+      ["d0204","Patanegra 100% iberico de bellota alla morsa",[[3600,"1 tagliere"],[2000,"½ tagliere"]]]
+    ]},
+    {"id": "c03", "nome": "Carpacci e Tartare", "gruppo": "Carpacci e Tartare", "voci": [
+      ["d0302","Tartare di Black Angus Meduza",[[1500]]],
+      ["d0301","Tartare di Black Angus",[[1200]]],
+      ["d0303","Carpaccio di Black Angus",[[1200]]],
+      ["d0304","Carpaccio di Black Angus Meduza",[[1500]]]
+    ]},
+    {"id": "c04", "nome": "Primi", "gruppo": "Primi", "voci": [
+      ["d0401","Mezza manica Meduza",[[2200]]],
+      ["d0402","Pappardella Wagyu",[[1800]]],
+      ["d0403","Strascinati Baresi",[[1600]]],
+      ["d0404","Spaghetti all’Assassina",[[1300]]]
+    ]},
+    {"id": "c05", "nome": "Dalla Brace", "gruppo": "Carni", "voci": [
+      ["d0511","Meduza Steak",[[3200]]],
+      ["d0501","Filetto di Picanha premium",[[2200]]],
+      ["d0502","Filetto di manzo premium alla brace",[[2600]]],
+      ["d0503","Filetto Premium Boscaiolo",[[2800]]],
+      ["d0504","Entrecote Angus",[[2400]]],
+      ["d0505","Tagliata di Entrecote Boscaiola",[[2600]]],
+      ["d0506","Tagliata di Manzo",[[1800]]],
+      ["d0507","Tagliata di Pollo",[[1400]]],
+      ["d0508","Diaframma di Angus Canadese",[[3500]]],
+      ["d0509","Gran Arrosto Meduza",[[1800]]],
+      ["d0510","Zampina home made Meduza",[[1000]]]
+    ]},
+    {"id": "c06", "nome": "Tagli con osso", "gruppo": "Carni", "voci": [
+      ["d0606","Tomahawk di Irish Angus",[[900,"/etto"]]],
+      ["d0601","Wagyu A5 Japan",[[3000,"/etto"]]],
+      ["d0602","Wagyu Sudtirol",[[1500,"/etto"]]],
+      ["d0603","Wagyu Steak",[[7500]]],
+      ["d0604","Rubia Gallega",[[1000,"/etto"]]],
+      ["d0605","Black Angus",[[900,"/etto"]]],
+      ["d0607","Yugena Ungherese",[[800,"/etto"]]],
+      ["d0608","Swamy Danese",[[800,"/etto"]]],
+      ["d0609","Bruna Alpina",[[700,"/etto"]]],
+      ["d0610","Chianina IGP",[[700,"/etto"]]],
+      ["d0611","Lombata del Grill Master",[[600,"/etto"]]]
+    ]},
+    {"id": "c07", "nome": "Burger", "gruppo": "Carni", "voci": [
+      ["d0701","Croccante americano",[[1300]]],
+      ["d0702","Pulled Pork",[[1300]]],
+      ["d0703","Porcino",[[1400]]],
+      ["d0704","Wagyu Burger",[[2000]]]
+    ]},
+    {"id": "c08", "nome": "Contorni", "gruppo": "Contorni", "voci": [
+      ["d0801","Patate burro e rosmarino",[[500]]],
+      ["d0802","Verdure al Josper",[[800]]],
+      ["d0805","Funghi gratin",[[600]]],
+      ["d0806","Insalata mista",[[500]]]
+    ]},
+    {"id": "c09", "nome": "Wagyu Experience", "gruppo": "Carni", "voci": [
+      ["d0901","Wagyu Experience",[[3500]]],
+      ["d0902","Carpaccio di Wagyu (Kagoshima)",[[3000]]],
+      ["d0903","Carpaccio di Wagyu (Sudtirol)",[[3000]]],
+      ["d0904","Tartare di Wagyu (Sudtirol) con Caviale Calvisius",[[3500]]],
+      ["d0905","Tartare di Wagyu (Sudtirol) con Tartufo",[[3500]]],
+      ["d0906","Picanha di Wagyu",[[3500]]],
+      ["d0907","Truffle burger",[[2500]]]
+    ]},
+    {"id": "c10", "nome": "Dolci", "gruppo": "Dolci", "voci": [
+      ["d1007","Semifreddo all’arancia",[[700]]],
+      ["d1001","Catalana",[[700]]],
+      ["d1002","Cheesecake home made",[[600]]],
+      ["d1003","Delizia al limone “Sal de Riso”",[[700]]],
+      ["d1004","Mousse pralinato al cioccolato fondente",[[700]]],
+      ["d1005","Tiramisù al caffè",[[600]]],
+      ["d1006","Babà al rum",[[600]]]
+    ]},
+    {"id": "c11", "nome": "I Ripieni", "gruppo": "Pizze", "voci": [
+      ["d1101","Martinese",[[1500]]],
+      ["d1102","Bologna",[[1200]]],
+      ["d1103","Pork",[[1400]]]
+    ]},
+    {"id": "c12", "nome": "Le Croccanti", "gruppo": "Pizze", "voci": [
+      ["d1201","Bufala e Reggiano",[[1200]]],
+      ["d1202","La Cetara",[[1500]]],
+      ["d1203","Parma e Bufala",[[1600]]]
+    ]},
+    {"id": "c13", "nome": "Le Margherite", "gruppo": "Pizze", "voci": [
+      ["d1301","Margherita",[[700]]],
+      ["d1302","Margherita gialla",[[800]]],
+      ["d1303","Bufalina",[[1000]]],
+      ["d1304","La Campana",[[1200]]]
+    ]},
+    {"id": "c14", "nome": "Le Rosse", "gruppo": "Pizze", "voci": [
+      ["d1401","Parma e Burrata",[[1200]]],
+      ["d1402","Fumè",[[1000]]],
+      ["d1403","Napoli",[[1000]]],
+      ["d1404","Bacon & Formaggio alle erbe",[[1100]]],
+      ["d1405","Diavola",[[900]]],
+      ["d1406","Cotto",[[900]]],
+      ["d1407","Tedesca",[[800]]],
+      ["d1408","Salsiccia & Formaggio alle erbe",[[1100]]],
+      ["d1409","Diavola e Gorgonzola",[[1100]]]
+    ]},
+    {"id": "c15", "nome": "Le Bianche", "gruppo": "Pizze", "voci": [
+      ["d1501","La Pugliese",[[1400]]],
+      ["d1502","Ariccia",[[1300]]],
+      ["d1503","Favola",[[1300]]],
+      ["d1505","Ortolana",[[1300]]],
+      ["d1506","Salsiccia e Patate",[[1000]]],
+      ["d1508","Zuccosa",[[1400]]],
+      ["d1509","Scarola & Alici",[[1300]]],
+      ["d8hg8tw02","Quattro formaggi",[[1300]]]
+    ]},
+    {"id": "c16", "nome": "Le Creative", "gruppo": "Pizze", "voci": [
+      ["d1602","Umami",[[2200]]],
+      ["d1601","Tonno e Cipolla",[[1500]]],
+      ["d1603","Gamberosa",[[1800]]],
+      ["d1604","La Galiziana",[[1600]]],
+      ["d1605","Capricciosa contemporanea",[[1500]]],
+      ["d1606","Zucca & Blu",[[1400]]]
+    ]},
+    {"id": "c17", "nome": "Calici", "gruppo": "Vini", "voci": [
+      ["d1701","Chardonnay",[[500]]],
+      ["d1702","Negramaro rosato",[[500]]],
+      ["d1703","Primitivo rosso",[[500]]]
+    ]},
+    {"id": "c18", "nome": "Bianchi", "gruppo": "Vini", "voci": [
+      ["d1801","Domodo - Cantine San Marzano",[[2000]],"100% Chardonnay - 12% vol."],
+      ["d1802","Iava - Vignamadre - Cantine di Carlo",[[2500]]],
+      ["d1803","Grillo - Patrì",[[2800]]],
+      ["d1804","Aicholz - Cantine Kellerei",[[2800]]],
+      ["d1805","Bianco Puglia - Cantina Vinflora",[[2800]]],
+      ["d1806","Nobu 1830 - Cantina G. Di Carlo",[[3000]]],
+      ["d1807","Chablis A.C.G. Saint Pierre - 2023",[[5500]]]
+    ]},
+    {"id": "c19", "nome": "Rosati", "gruppo": "Vini", "voci": [
+      ["d1901","Domodo - Cantine San Marzano",[[2000]],"Negroamaro rosato - 12% vol."],
+      ["d1902","Tramarì - Cantine San Marzano",[[2400]]],
+      ["d1903","Iava - Cantine Di Carlo",[[2500]]],
+      ["d1904","Amai - Cantine San Marzano",[[2800]]],
+      ["d1905","Kimia - Tenute Chiaromonte",[[3200]]],
+      ["d1906","Alie - Cantine Frescobaldi",[[3000]]],
+      ["d1907","Tradition - Cantina Terlan",[[3800]]]
+    ]},
+    {"id": "c20", "nome": "Frizzanti", "gruppo": "Vini", "voci": [
+      ["d2001","Il Pumo - Cantine San Marzano",[[2000]],"Bianco - 12% vol."],
+      ["d2002","Il Pumo - Cantine San Marzano",[[2000]],"Rosato - 12,5% vol."]
+    ]},
+    {"id": "c21", "nome": "Rossi", "gruppo": "Vini", "voci": [
+      ["d2101","Domodo - Cantine San Marzano",[[2000]],"Primitivo - 13,5% vol."],
+      ["d2102","Talò - Cantine San Marzano",[[2400]]],
+      ["d2103","Syrah - Cantine Sampietrana",[[2300]]],
+      ["d2104","Lo Scongiuro - Patrì",[[2300]]],
+      ["d2105","Iava - Vigna Madre",[[2500]]],
+      ["d2106","Motta de Lupo - Cantina Petrilli",[[2600]]],
+      ["d2107","Messer Oto - Cantina Madonna delle Grazie",[[2800]]],
+      ["d2108","Sumaest - Cantine Sampietrana",[[2800]]],
+      ["d2109","El Hijo Pródigo - Selección La Consulta",[[3000]]],
+      ["d2110","Monasterio de Yuso - Rioja",[[3000]]],
+      ["d2111","Punset",[[3000]]],
+      ["d2112","Carmenere Più - S. Inama",[[3500]]],
+      ["d2113","Peppoli - Cantine Antinori",[[3600]]],
+      ["d2114","Pian delle Vigne - Cantine Antinori",[[4000]]],
+      ["d2115","Muro Sant’Angelo - Tenuta Chiaromonte",[[5500]]],
+      ["d2116","Amarone della Valpolicella - Cantine Tommasi",[[6000]]],
+      ["d2117","Prunotto",[[6000]]],
+      ["d2118","Zinfandel - Cantine Felline",[[3500]]],
+      ["d2119","Primitivo 60 Anni - Cantina San Marzano",[[5000]]],
+      ["d2120","Bourgogne 2022 - Cantina Georges Joillot",[[6000]]],
+      ["d2121","Graticciaia 2020 I.G.T. - Agricole Vallone",[[7000]]],
+      ["d2122","Tignanello 2021 - Cantine Marchesi Antinori",[[15000]]],
+      ["d2123","Quintarelli DOC 2018 - Cantine Giuseppe Quintarelli",[[14000]]],
+      ["d2124","Luce 2021 - Cantine Frescobaldi",[[16000]]]
+    ]},
+    {"id": "c22", "nome": "Bollicine", "gruppo": "Vini", "voci": [
+      ["d2201","Serena - Prosecco DOC",[[2500]]],
+      ["d2202","Serenello - Gran Cuvée",[[2200]]],
+      ["d2203","Heritage Patriarche - Brut",[[2500]]],
+      ["d2204","Heritage Patriarche - Rosé",[[2500]]],
+      ["d2205","Equipe 5 - Cuvée n.60 - Brut",[[3500]]],
+      ["d2206","Edmond Dantes - Le Felline",[[3500]]],
+      ["d2207","Montenisa - M. Antinori - Franciacorta",[[5000]]],
+      ["d2208","Ferrari Maximum",[[5000]]],
+      ["d2209","Ca’ del Bosco - Franciacorta",[[6500]]],
+      ["d2210","Champagne JM Rosé - Gobillard",[[6500]]],
+      ["d2211","Champagne Veuve Clicquot - Cuvée St. Petersbourg",[[9000]]],
+      ["d2212","Dom Pérignon - Champagne Vintage 2015",[[45000]]]
+    ]},
+    {"id": "c8efjthup", "nome": "Birre in bottiglia", "gruppo": "Birre", "voci": [
+      ["d989lztof","Budweiser Budvar",[[500]]],
+      ["dv174mmb1","Birra Dolomiti - Rossa",[[600]]],
+      ["dafxrosfh","Mahou - Cinco Estrellas",[[600]]],
+      ["dhihpdmlo","Estrellas Inedito - Dam 1876",[[550]]],
+      ["d1hdp5srr","Birra Dam - Complot Ipa",[[600]]]
+    ]},
+    {"id": "coucgdqpj", "nome": "Birre alla Spina", "gruppo": "Birre", "voci": [
+      ["dm0i1ykrs","Cristal 0.25 cl",[[450]]],
+      ["d8y3d1xac","Cristal 0.50 cl",[[700]]],
+      ["dg3vntt7f","Riegele Weisse 0.30 cl.",[[450]]],
+      ["d5xagzk9s","Riegele Weisse 0.50 cl",[[750]]],
+      ["doxnt62sz","Bulldog 0.20 cl",[[450]]],
+      ["dkhsvnz1s","Bulldog 0.40 cl",[[700]]],
+      ["d1nyzp8pa","Kwak 0.25 cl.",[[550]]],
+      ["dhap6hqys","Flebo Cristal 3.5 L",[[4000]]],
+      ["d3diz3njk","Flebo Bulldog 3.5 L",[[5000]]]
+    ]},
+    {"id": "cd3fj2cfv", "nome": "Analcolici", "gruppo": "Analcolici", "voci": [
+      ["deylts3jq","Coca cola",[[300]]],
+      ["dcskcku5o","Coca cola 0",[[300]]],
+      ["dqip8gq1k","Fanta",[[300]]],
+      ["d1jbm76y9","Sprite",[[300]]],
+      ["dkp2tjuim","Lemon tonica",[[300]]]
+    ]},
+    {"id": "cbgn2ygdd", "nome": "Amari", "gruppo": "Amari", "voci": [
+      ["ddazppl21","Bomba Carta - L' amaro Sardo",[[500]]],
+      ["d45odfalv","Montenegro",[[400]]],
+      ["dpn126iid","Amaro Locale",[[500]]],
+      ["dr8475p0h","Amaro del Capo",[[400]]],
+      ["ds1gjvx59","Jagermaister",[[400]]],
+      ["djylyc8sg","Fernet Branca",[[400]]],
+      ["d2i17t0vg","Unicum",[[400]]],
+      ["drha6uodu","Di Saronno",[[500]]],
+      ["dp7vsd2cq","Jefferson",[[600]]],
+      ["d4q2b9wne","Grappa Bianca",[[400]]],
+      ["dra5oy2lf","Grappa Barricata",[[500]]],
+      ["d6taxh79r","Elisir Farmacia Camboa",[[600]]]
+    ]},
+    {"id": "czg1bofc7", "nome": "Rum Experience", "gruppo": "Rum Experience", "voci": [
+      ["d33044k39","BumBu Cream",[[700]]],
+      ["dgku32vgu","La Hechicera Riserva Familiar",[[1000]]],
+      ["d1deptwwe","Minoki Mixunara Cask finished Coral powder",[[1000]]],
+      ["d6ryzpcz1","Demon's Share \"Riserva del diavolo\"",[[1000]]],
+      ["d97eoz511","Old Fashioned",[[1000]]],
+      ["dnxsvkv6b","Zacapa",[[900]]]
+    ]},
+    {"id": "cti1cp9xk", "nome": "Cocktail", "gruppo": "Cocktail", "voci": [
+      ["dpveavk1j","Spritz",[[700]]],
+      ["ddfbvbjq8","Hugo",[[1000]]],
+      ["disv2y6bi","Americano",[[1000]]],
+      ["d0hrpupww","Negroni",[[1000]]],
+      ["dq2qf1cbt","Negroni sbagliato",[[1000]]],
+      ["dd0nu9424","Moscow mule",[[1000]]],
+      ["dtd263b3o","Mojito",[[1000]]],
+      ["dgsitzmu8","Long island",[[1000]]],
+      ["dqpmp3kwa","Gin tonic base",[[1000]]],
+      ["dzoz8799g","Gin tonic Premium",[[1200]]],
+      ["d1s7fmt28","Vodka tonic base",[[1000]]],
+      ["djomms1we","Caipirinha",[[1000]]],
+      ["d3enbdv46","Margarita",[[1000]]]
+    ]}
+  ],
+  "supplementi": [["Coperto",250],["Aggiunte",150],["Impasto senza glutine",400]]
+}

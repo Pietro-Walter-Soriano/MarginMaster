@@ -3133,6 +3133,20 @@ header{margin-bottom:0;padding-bottom:12px}
 .st-riepilogo strong{display:block;font-size:clamp(16px,3.4cqi,34px);font-weight:760;letter-spacing:-.04em;line-height:1.15;margin:3px 0}
 .st-riepilogo small,.st-legenda small{color:var(--tx2)}
 .st-riepilogo-nota{color:var(--tx2);border-top:1px solid var(--line);margin:0;padding:8px clamp(8px,2vw,20px)}
+.sc-menu{margin:12px 0;padding:clamp(10px,2cqi,20px)}
+.sc-menu[hidden]{display:none}
+.sc-menu h4{margin:0 0 4px;font-size:16px}
+.sc-menu p{margin:4px 0 10px;color:var(--tx2)}
+.sc-menu p:last-child{margin:10px 0 0}
+.sc-menu .st-t :is(th,td){vertical-align:top}
+.sc-menu .st-t :is(td.n,th.n){white-space:nowrap;padding-inline:clamp(4px,1cqi,10px)}
+.sc-menu .st-t :is(tbody,tfoot) th{font-size:inherit;white-space:normal;text-transform:none;letter-spacing:normal;color:var(--tx);padding-block:7px}
+.sc-menu .st-t tbody th{font-weight:500}
+.sc-menu tfoot td{font-weight:750}
+.sc-menu summary{cursor:pointer;min-height:24px}
+.sc-menu ul{margin:4px 0 4px 4px;padding:0 0 0 10px;border-left:1px solid var(--line);list-style:none}
+.sc-menu li+li{margin-top:6px}
+.sc-menu li span{display:block;color:var(--tx2);font-size:12px}
 .st-grafici{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
 .st-grafico{--st-accent:var(--sc-blue);margin:0;min-width:0;border-radius:16px;
   background:radial-gradient(ellipse at top left,color-mix(in srgb,var(--st-accent) 10%,transparent),transparent 70%),var(--panel);

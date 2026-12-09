@@ -1,0 +1,112 @@
+/* Controllo del listino e della rotta con ZMenu sintetico, senza database. */
+"use strict";
+const assert = require("node:assert/strict");
+const menu = require("../config/menu_meduza.json");
+const { aggregaMenu } = require("../api/_lib/vendite_menu.js");
+const A = require("../api/_lib/auth.js"), DB = require("../api/_lib/db.js");
+const vendite = require("../api/_rotte/vendite.js");
+
+const voci = menu.sezioni.flatMap(s => s.voci);
+assert.equal(menu.sezioni.length, 28);
+assert.equal(new Set(voci.map(v => v[0])).size, 208);
+assert.equal(voci.flatMap(v => v[2]).length, 210);
+assert.equal(voci.filter(v => v[2][0][1] === "/etto").length, 10);
+assert.equal(new Set(voci.filter(v => v[1].startsWith("Il Pumo")).map(v => v[3])).size, 2);
+assert.deepEqual(voci.find(v => v[0] === "d0203")[2], [[2600, "1 tagliere"], [1500, "½ tagliere"]]);
+assert.deepEqual(voci.find(v => v[0] === "d0204")[2], [[3600, "1 tagliere"], [2000, "½ tagliere"]]);
+assert.deepEqual(menu.supplementi, [["Coperto", 250], ["Aggiunte", 150], ["Impasto senza glutine", 400]]);
+
+const articoli = new Map([
+  ["1", { d: " Pizza MARGHERITA " }], ["2", { d: "Spaghetti all'Assassina" }],
+  ["3", { d: "TOMAHAWK DI IRISH ANGUS" }], ["4", { d: "PIATTO VECCHIO" }],
+  ["5", { d: "COPERTI" }], ["6", { d: "+ SALSA" }], ["7", { d: "Acqua naturale" }],
+  ["8", { d: "IBERICO", breve: "1/2 Tagliere Iberico" }], ["9", { d: "Pork", breve: "Pulled Pork" }],
+  ["10", { d: "Impasto senza glutine" }],
+]);
+const righe = [
+  { aid: "1", inc: "7.50" }, { aid: "2", inc: 13 }, { aid: "3", inc: 48 },
+  { aid: "4", inc: 4 }, { aid: "5", inc: 5 }, { aid: "6", padre: "1", variante: true, inc: 2 },
+  { aid: "7", inc: 3 }, { aid: "1", inc: -1.50 }, { aid: "8", inc: 18 },
+  { aid: "9", inc: 9 }, { aid: "6", padre: "4", variante: true, inc: 1 },
+  { aid: "1", variante: true, inc: 0.5 }, { aid: "10", variante: true, inc: 4 }, { aid: "99", inc: 0.25 },
+];
+const totale = 113.25;
+const test = aggregaMenu("meduza", righe, articoli, totale);
+const gruppo = n => test.gruppi.find(g => g.nome === n);
+assert.equal(aggregaMenu("tuka", righe, articoli, totale), null);
+assert.equal(test.gruppi.reduce((s, g) => s + Math.round(g.inc * 100), 0) / 100, totale);
+assert.equal(gruppo("Primi").inc, 13);
+assert.equal(gruppo("Carni").inc, 48);
+assert.deepEqual(gruppo("Carni").voci.find(v => v.nome.startsWith("Tomahawk")).prezzi, [[900, "/etto"]]);
+assert.equal(gruppo("Pizze").inc, 8, "sconti/rimborsi e varianti collegate restano nella categoria della pizza");
+assert.equal(gruppo("Pizze").voci.find(v => v.nome === "Margherita").inc, 8);
+assert.equal(gruppo("Dolci").inc, 0);
+assert.equal(gruppo("Dolci").voci[0].inc, null);
+assert.equal(gruppo("Taglieri").inc, 18);
+assert.equal(gruppo("Coperto").inc, 5);
+assert.equal(gruppo("Supplementi").inc, 4);
+assert.equal(gruppo("Non abbinate al menù").inc, 17.75, "acqua non pubblicata, nomi discordanti e varianti orfane non vengono assegnati per ipotesi");
+assert.equal(gruppo("Differenza di quadratura").inc, -0.50);
+const omonimo = aggregaMenu("meduza", [{ aid: "11", inc: 20 }], new Map([["11", { d: "DOMODO - CANTINE SAN MARZANO" }]]), 20);
+assert.equal(omonimo.gruppi.find(g => g.nome === "Vini").inc, 20);
+assert.ok(omonimo.gruppi.find(g => g.nome === "Vini").voci.every(v => v.inc == null));
+
+async function provaRotta() {
+  const { config, accesso } = A, { pool, poolZmenu } = DB;
+  const giorno = "2026-12-08", dopoMezzanotte = "2026-12-09";
+  let locale = "meduza", consenti = false, query = 0, queryMenu = 0;
+  const doc = (id, lotto, total_amount) => ({ lotto, dati: { id, trans_num: 9, total_amount,
+    bookkeeping_date: giorno, trans_date: lotto + "T00:15:00" } });
+  async function interroga(sql, p) {
+    query++;
+    assert.equal(p[0], locale);
+    if (sql.includes("FROM tenant")) return { rows: [{ nome: "Locale prova" }] };
+    if (sql.includes("tabella = $2")) return { rows: [] };
+    if (sql.includes("GROUP BY 1")) return { rows: [] };
+    if (sql.includes("FROM t WHERE")) {
+      assert.deepEqual(p.slice(1), [giorno, dopoMezzanotte, giorno, giorno]);
+      return { rows: [doc(2, dopoMezzanotte, 53.25), doc(1, giorno, 60)] };
+    }
+    if (sql.includes("'articles'")) return { rows: [...articoli].map(([chiave, a]) => ({ chiave, ...a })) };
+    if (sql.includes("'trans_tables'")) return { rows: [] };
+    if (sql.startsWith("SELECT min(g)")) return { rows: [{ primo: giorno, ultimo: giorno }] };
+    if (sql.startsWith("WITH selezione")) {
+      queryMenu++;
+      assert.equal(locale, "meduza");
+      assert.deepEqual(p.slice(1), [[dopoMezzanotte, giorno], ["2", "1"], [dopoMezzanotte, giorno]]);
+      assert.match(sql, /s\.lotto = z\.lotto AND s\.tid = z\.dati->>'transaction_id'/);
+      assert.match(sql, /pa\.lotto = r\.lotto AND pa\.tid = r\.tid AND pa\.h = r\.o/);
+      return { rows: righe };
+    }
+    if (sql.includes("AS v")) return { rows: [] }; // Analisi avanzate, che resta indipendente.
+    assert.fail(sql);
+  }
+  try {
+    A.config = () => ({});
+    A.accesso = async (_req, _cfg, permesso) => {
+      assert.equal(permesso, "cassa");
+      return consenti ? { sess: { locale } } : { codice: 403, errore: "Non consentito" };
+    };
+    DB.pool = DB.poolZmenu = () => ({ query: interroga });
+    const leggi = async (extra = "") => {
+      const res = { setHeader() {}, end(corpo) { this.corpo = JSON.parse(corpo); } };
+      await vendite({ method: "GET", url: `/api/vendite?tenant=meduza&da=${giorno}&a=${giorno}${extra}`, headers: {} }, res);
+      return res;
+    };
+    assert.equal((await leggi()).statusCode, 403);
+    assert.equal(query, 0);
+    consenti = true;
+    const r = await leggi();
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.corpo.dashboard.conti, 1);
+    assert.equal(r.corpo.dashboard.incasso, totale);
+    assert.deepEqual(r.corpo.dashboard.menu, test);
+    assert.equal((await leggi("&stats=1")).statusCode, 200);
+    locale = "tuka";
+    const t = await leggi();
+    assert.equal(t.statusCode, 200);
+    assert.equal(t.corpo.dashboard.menu, undefined);
+    assert.equal(queryMenu, 1);
+  } finally { Object.assign(A, { config, accesso }); Object.assign(DB, { pool, poolZmenu }); }
+}
+provaRotta().then(() => console.log("MENU CASSA OK — listino, importi, quadratura, tenant e permessi")).catch(e => { console.error(e); process.exitCode = 1; });
