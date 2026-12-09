@@ -50,7 +50,7 @@ const db = { async query(sql, p = []) {
   else if (sql.startsWith("SELECT id FROM ordine WHERE")) rows = [ordine];
   else if (sql.startsWith("SELECT count(*)::int AS n FROM ricevimento")) rows = [{ n: ricevimenti.filter(r => r.stato === "da_confermare").length }];
   else if (sql.startsWith("SELECT prodotto, stato, consegna_id FROM ricevimento") || (sql.includes("FROM ricevimento WHERE tenant_id=$1 AND id=$2 FOR UPDATE"))) rows = ricevimenti.filter(r => r.id === p[1]);
-  else if (sql.startsWith("UPDATE ricevimento SET prodotto")) Object.assign(ricevimenti.find(r => r.id === p[1]), { trasporto: p[6], controlli: JSON.parse(p[7]), doc_regolari: p[8], addetto: p[12], stato: p[13] });
+  else if (sql.startsWith("UPDATE ricevimento SET prodotto")) Object.assign(ricevimenti.find(r => r.id === p[1]), { trasporto: p[6], controlli: JSON.parse(p[7]), doc_regolari: p[8], stato: p[12] });
   else if (sql.includes("FROM ricevimento WHERE tenant_id = $1")) rows = ricevimenti.filter(r => r.stato !== "annullata");
   else if (/FROM (?:fornitore_contatto|ordini_impostazione|lista_riga|ordine|consegna_riga|classe_manuale|voce_creata)\b/.test(sql) || sql.includes("to_regclass('budget_ordini')")) {
     if (sql.includes("to_regclass")) rows = [{ ok: false }];
@@ -78,7 +78,7 @@ async function verificaVista(r) {
     await new Promise(r => setImmediate(r));
     d.querySelector("[data-hd-apri]").click();
     assert.equal(d.querySelectorAll("[data-sn] [data-v='si'].on").length, 6);
-    assert.equal(d.querySelector("[data-k='addetto']").value, "");
+    assert.equal(d.querySelector("[data-k='addetto']"), null);
     assert.equal(d.querySelector("[data-hd-verificata]").checked, false);
     d.querySelector("[data-hd-stampa]").click(); assert.match(stampa, /BOZZA/);
     d.querySelector("[data-hd-x]").click();
@@ -105,10 +105,10 @@ async function verificaVista(r) {
   assert.equal((await api("ordini", { ...arrivo, ddt: "TEST 02", righe: arrivo.righe.slice(0, 1) })).status, 200);
   assert.equal(ricevimenti.filter(r => r.prodotto === "Orata").length, 2, "nuova consegna parziale, nuova scheda");
   const conferma = { ...primo, azione: "ricevimento-salva", conferma: true, trasporto: "refrigerato" };
-  assert.equal((await api("haccp_doc", conferma)).status, 400, "non si conferma un controllo senza addetto");
-  assert.equal((await api("haccp_doc", { ...conferma, addetto: "Addetto prova", conferma: false })).status, 200);
+  assert.equal((await api("haccp_doc", { ...conferma, trasporto: null })).status, 400, "non si conferma un controllo senza trasporto");
+  assert.equal((await api("haccp_doc", { ...conferma, conferma: false })).status, 200);
   assert.equal(r.stato, "da_confermare");
-  assert.equal((await api("haccp_doc", { ...conferma, addetto: "Addetto prova" })).status, 200);
+  assert.equal((await api("haccp_doc", conferma)).status, 200, "conferma senza addetto");
   assert.equal(r.stato, "compilata");
   assert.equal((await api("ordini", { azione: "consegna-elimina", id: primo.consegna_id })).status, 200);
   assert.equal(r.stato, "annullata");

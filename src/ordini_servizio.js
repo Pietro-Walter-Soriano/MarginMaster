@@ -64,7 +64,7 @@
       .map(([k, v]) => [k, normalizzaNomeMenu(v) || "Menù personalizzato"])
       .sort((a, b) => a[1].localeCompare(b[1], "it")));
   }
-  const nomiMenuRiservati = (alpha = false) => [...(alpha ? TIPI_MENU_NOTI : TIPI_MENU).map(([, l]) => l), "Portate per tutti", "Tutti i coperti"];
+  const nomiMenuRiservati = (alpha = false) => [...(alpha ? TIPI_MENU_NOTI : TIPI_MENU).map(([, l]) => l), "Menù unico", "Menu unico", "Portate per tutti", "Tutti i coperti"];
   /* I dati riservati di una festa sono di DUE tipi (D-309). I CONTATTI (festeggiato, referenti) li vede e li scrive chi ha «Ordini di servizio — contatti del cliente»,
      di partenza anche il livello 2; i SOLDI (acconto, costi DJ e cocktail, costo a persona dei menù) restano del solo livello 1. */
   const RISERVATI_CONTATTI = ["festeggiato", "festeggiato_telefono", "festeggiato_email", "referenti"];
@@ -144,13 +144,13 @@
         for (const [k, lab] of ALLESTIMENTO) out.allestimento[k] = testo(doc(s.allestimento)[k], 400, lab, true);
         for (const [k, lab] of SERVIZI) {
           const a = doc(doc(s.servizi)[k]);
-          out.servizi[k] = { attivo: a.attivo === true, nota: testo(a.nota, 400, lab, true) };
+          out.servizi[k] = { attivo: a.attivo === true, nota: a.attivo === true ? testo(a.nota, 400, lab, true) : "" };
         }
         if (s.campi != null && (!Array.isArray(s.campi) || s.campi.length > 24)) throw new Error("Al massimo 24 campi personalizzati per festa.");
         out.campi = (s.campi || []).map((r, i) => {
           const nome = testo(doc(r).titolo, 80, "Titolo del campo " + (i + 1));
           if (!nome || !["flag", "nota"].includes(r.tipo)) throw new Error("Completa titolo e tipo del campo personalizzato " + (i + 1) + ".");
-          return { titolo: nome, tipo: r.tipo, attivo: r.tipo === "flag" && r.attivo === true, nota: testo(r.nota, 600, nome, true) };
+          return { titolo: nome, tipo: r.tipo, attivo: r.tipo === "flag" && r.attivo === true, nota: r.tipo === "nota" || r.attivo === true ? testo(r.nota, 600, nome, true) : "" };
         });
       }
       if (contatti || economia) {

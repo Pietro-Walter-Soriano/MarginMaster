@@ -37,6 +37,11 @@ assert.equal(lv1.riservati.dj.costo, 300); assert.deepEqual(lv1.prezzi, sala.pre
 
 /* ---- il LV2 scrive i contatti ma non puo' scrivere ne' leggere i soldi */
 const base = { data: "2026-12-20", titolo: "Compleanno", ospiti_contratto: 17, ospiti: 17, menu: [] };
+const note = SV.valida({ ...base, sala: { servizi: { dj: { attivo: true, nota: "Attivo" }, video: { attivo: false, nota: "Ignorata" } }, campi: [
+  { titolo: "Flag spento", tipo: "flag", attivo: false, nota: "Ignorata" }, { titolo: "Nota libera", tipo: "nota", nota: "Visibile" },
+] } }, { allestimento: true });
+assert.ok(!note.errore, note.errore);
+assert.deepEqual([note.ordine.sala.servizi.dj.nota, note.ordine.sala.servizi.video.nota, ...note.ordine.sala.campi.map(c => c.nota)], ["Attivo", "", "", "Visibile"]);
 let v = SV.valida({ ...base, cliente_telefono: "080 123456", cliente_email: "a@b.it", sala: { coperti: { terra: 10, mare: 5, baby: 2 }, riservati: { festeggiato: "Anna", dj: { costo: 99 }, acconto_modalita: "x" }, prezzi: { terra: 40 } } }, { cliente: true });
 assert.ok(!v.errore, v.errore);
 assert.equal(v.ordine.cliente_telefono, "080 123456");

@@ -243,7 +243,7 @@ function ingredientiHtml(o, r) {
 const copertiCarta = n => M.num(n, 0) + (n === 1 ? " coperto" : " coperti");
 const umCarta = (u, q) => u === "porz." || u === "porzioni" ? (q === 1 ? "porzione" : "porzioni") : u === "lt" ? "l" : u || "";
 const qCarta = (q, u) => esc([qRicetta(q), umCarta(u, q)].filter(Boolean).join(" "));
-function schedaPreparato(nome, contesto, totale, nodi, etichetta) {
+function schedaPreparato(nome, contesto, totale, nodi) {
   const errore = typeof nodi === "string" ? nodi : !nodi.length ? "Distinta senza ingredienti." : "";
   return "<table class='fg-ingredienti'><thead><tr><th colspan='3' class='fg-distinta-testa'>"
     + "<div class='fg-distinta-contesto'>" + esc(contesto) + "</div><div class='fg-distinta-riga'><strong>" + esc(nome) + "</strong>"
@@ -254,8 +254,7 @@ function schedaPreparato(nome, contesto, totale, nodi, etichetta) {
       + (x.problema ? " <small class='fg-da-verificare'>· " + esc(x.problema) + "</small>" : "") + "</td>"
       + "<td class='fg-num'>" + (x.q > 0 ? "<b>" + esc(qRicetta(x.q)) + "</b>" : "<span class='fg-da-verificare'>Da verificare</span>") + "</td>"
       + "<td class='fg-num'>" + esc(umCarta(x.unita, x.q)) + "</td></tr>").join(""))
-    + "</tbody></table>" + (errore ? "" : "<div class='fg-checklist' role='group' aria-label='Checklist di " + escA(nome) + "'>"
-      + ["Ingredienti dosati", "Preparazione completata"].map(s => "<label><input type='checkbox' aria-label='" + escA(s + ": " + etichetta) + "'><span aria-hidden='true' class='fg-casella'></span>" + s + "</label>").join("") + "</div>");
+    + "</tbody></table>";
 }
 function distintaStampata(o, r, ricette, contesto) {
   const d = ricette.get(r.distinta), { n, misura } = porzioniMenu(o, r, ricette);
@@ -265,11 +264,11 @@ function distintaStampata(o, r, ricette, contesto) {
   const albero = window.MEDUZA_FOODCOST.ingredienti(r.distinta, q, { ricette });
   const sotto = (nodi, percorso) => nodi.filter(x => x.preparato).map(x => {
     const nome = percorso + " › " + x.nome;
-    return "<div class='fg-distinta fg-sotto'>" + schedaPreparato(x.nome, contesto + " · Preparato per " + percorso, "Da preparare: " + qCarta(x.q, x.unita), x.figli || [], nome) + "</div>"
+    return "<div class='fg-distinta fg-sotto'>" + schedaPreparato(x.nome, contesto + " · Preparato per " + percorso, "Da preparare: " + qCarta(x.q, x.unita), x.figli || []) + "</div>"
       + sotto(x.figli || [], nome);
   }).join("");
   return "<div class='fg-distinta'>" + schedaPreparato(r.nome, contesto + (r.nome === d.nome ? "" : " · Distinta: " + d.nome),
-    "Da preparare: " + qCarta(q, UNITA_MENU[um]) + (pax ? " · PAX " + esc(pax) : ""), albero, r.nome) + "</div>" + sotto(albero, r.nome);
+    "Da preparare: " + qCarta(q, UNITA_MENU[um]) + (pax ? " · PAX " + esc(pax) : ""), albero) + "</div>" + sotto(albero, r.nome);
 }
 function menuCucinaHtml(o, ricette) {
   const tipi = new Map();
@@ -283,7 +282,7 @@ function menuCucinaHtml(o, ricette) {
     }
   }
   return [...tipi].map(([tipo, gruppi]) => {
-    const menu = tipo ? "Menù " + nomeMenu(tipo, o) : "Menù comune";
+    const menu = tipo ? "Menù " + nomeMenu(tipo, o) : NOMI_PANNELLI.comune;
     return "<div class='fg-menu'><h2>" + esc(menu) + " <span>" + esc(copertiCarta(SV.copertiPer(o, tipo))) + "</span></h2>"
       + [...gruppi].map(([nome, righe]) => (nome ? "<h3>" + esc(nome) + "</h3>" : "")
         + righe.map(({ r, sez }) => distintaStampata(o, r, ricette, [menu, nome, sez].filter(Boolean).join(" · "))).join("")).join("") + "</div>";
@@ -340,15 +339,11 @@ h1{font-size:23pt;margin:1mm 0}.fg-riepilogo{display:flex;gap:2mm 6mm;flex-wrap:
 .fg-ingredienti .fg-distinta-testa{background:#dce7f1}.fg-distinta-contesto{font-size:8.5pt;color:#394957}.fg-distinta-riga{display:flex;justify-content:space-between;gap:1mm 4mm;flex-wrap:wrap;align-items:baseline}
 .fg-distinta-riga strong{font-size:12pt}.fg-resa{font-size:10.5pt}.fg-ingredienti .fg-num{text-align:right;white-space:nowrap;width:1%}
 .fg-da-verificare{font-weight:700}.fg-tag,.fg-ingredienti small{font-size:9pt;color:#394957}.fg-tag{font-style:italic}
-.fg-checklist{display:flex;flex-wrap:wrap;gap:1mm 6mm;padding:1.6mm 2mm;border:1px solid #a5aeb8;border-top:0;font-size:9.5pt}
-.fg-checklist label{display:inline-flex;align-items:center;gap:1.5mm}.fg-checklist input{margin:0;accent-color:#172b40}.fg-casella{display:none}
 @media screen and (max-width:560px){body{padding:0 10px 16px}.barra{margin:0 -10px 12px;flex-wrap:wrap}.fg-sotto{margin-left:1mm}.fg-ingredienti th,.fg-ingredienti td{padding:1.2mm}.fg-ingredienti .fg-num{white-space:normal}}
 @media print{
   @page{size:A4 portrait;margin:12mm 13mm}body{padding:0}.fg{max-width:none}
-  .fg-distinta-testa{break-after:avoid}.fg-ingredienti thead{display:table-header-group}.fg-ingredienti tr,.fg-checklist,.fg-testa,.fg-riepilogo{break-inside:avoid}
-  .fg-checklist{break-before:avoid}.fg-distinta-testa,.fg-ingredienti th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  .fg-checklist input{display:none}.fg-casella{display:inline-grid;place-items:center;width:3.4mm;height:3.4mm;border:1px solid #141920;font-size:9pt;line-height:1}
-  .fg-checklist input:checked + .fg-casella::before{content:'✓'}
+  .fg-distinta-testa{break-after:avoid}.fg-ingredienti thead{display:table-header-group}.fg-ingredienti tr,.fg-testa,.fg-riepilogo{break-inside:avoid}
+  .fg-distinta-testa,.fg-ingredienti th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }`;
 const CSS_FOGLIO = "*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000}body{font-family:Arial,Helvetica,sans-serif;font-size:16pt;line-height:1.35;padding:18mm 16mm}"
   + ".fg-testa{border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:10px}.fg-data{font-size:14pt;text-transform:capitalize}h1{font-size:28pt;margin:2px 0}.fg-cl{font-size:15pt}"
@@ -805,7 +800,7 @@ const nomeMenu = (tipo, o) => {
   return nome && piega(nome) !== piega(base) ? base + " · " + nome : base;
 };
 const opzioni = (v, valori) => valori.map(([k, nome]) => "<option value='" + escA(k) + "'" + (k === v ? " selected" : "") + ">" + esc(nome) + "</option>").join("");
-const tipiForm = F => [...(SV.menuRimosso(F.sala, "comune") ? [] : [["", "Tutti i coperti"]]),
+const tipiForm = F => [...(SV.menuRimosso(F.sala, "comune") ? [] : [["", NOMI_PANNELLI.comune]]),
   ...menuDelForm(F).map(([k, l]) => [k, SV.menuPersonalizzato(k) ? l : nomeMenu(k, F)])];
 /* il testo scelto nella tendina -> aggiunge una portata o l'intero menu; null se non e' una voce della lista */
 function aggiungiDaTesto(testo, tipo) {
@@ -893,19 +888,19 @@ function annullaNuovoMenu() {
 }
 function pannelliSala(F, eco, campo) {
   const s = F.sala, p = s.riservati;
-  const area = (id, titolo, val, max = 400) => "<label class='fo-c'><span class='fl'>" + esc(titolo) + "</span><textarea id='sv-" + id + "' rows='2' maxlength='" + max + "'>" + esc(val || "") + "</textarea></label>";
-  const flag = (id, titolo, val) => "<label><input type='checkbox' id='sv-" + id + "'" + (val ? " checked" : "") + "> " + esc(titolo) + "</label>";
+  const area = (id, titolo, val, max = 400, dis = false) => "<label class='fo-c'><span class='fl'>" + esc(titolo) + "</span><textarea id='sv-" + id + "' rows='2' maxlength='" + max + "'" + (dis ? " disabled placeholder='Spunta per scrivere la nota'" : "") + ">" + esc(val || "") + "</textarea></label>";
+  const flag = (id, titolo, val, nota) => "<label><input type='checkbox' id='sv-" + id + "' data-sv-nota-flag='sv-" + nota + "' aria-controls='sv-" + nota + "'" + (val ? " checked" : "") + "> " + esc(titolo) + "</label>";
   const del = (azione, i, nome) => "<button type='button' class='btn pv-mini' data-sv='" + azione + "' data-i='" + i + "' aria-label='Rimuovi " + nome + "'>✕</button>";
   let h = "";
   if (puo("allestimento")) {
   h += "<fieldset class='sv-blocco'><legend>Allestimento</legend><div class='ft-griglia'>" + SV.ALLESTIMENTO.map(([k, l]) => area("all-" + k, l, s.allestimento[k])).join("") + "</div></fieldset>";
-  h += "<fieldset class='sv-blocco'><legend>Musica e servizi</legend><div class='ft-griglia'>" + SV.SERVIZI.map(([k, l]) => "<div>" + flag("serv-" + k + "-attivo", l, s.servizi[k].attivo) + area("serv-" + k + "-nota", "Dettagli · " + l, s.servizi[k].nota) + "</div>").join("") + "</div></fieldset>";
+  h += "<fieldset class='sv-blocco'><legend>Musica e servizi</legend><div class='ft-griglia'>" + SV.SERVIZI.map(([k, l]) => "<div>" + flag("serv-" + k + "-attivo", l, s.servizi[k].attivo, "serv-" + k + "-nota") + area("serv-" + k + "-nota", "Dettagli · " + l, s.servizi[k].nota, 400, !s.servizi[k].attivo) + "</div>").join("") + "</div></fieldset>";
   h += "<fieldset class='sv-blocco'><legend>Campi personalizzati</legend><div class='p sm'>Aggiungi un flag o una nota con titolo per questa festa.</div>"
     + s.campi.map((r, i) => {
       const id = "campo-" + i + "-";
       return "<div class='sv-sottoblocco'><div class='ft-griglia'>" + campo(id + "titolo", "Titolo", r.titolo, " maxlength='80'")
         + "<label class='fo-c'><span class='fl'>Tipo</span><select id='sv-" + id + "tipo' data-sv-tipo-campo>" + opzioni(r.tipo, [["flag", "Flag"], ["nota", "Nota titolata"]]) + "</select></label></div>"
-        + (r.tipo === "flag" ? flag(id + "attivo", "Attivo", r.attivo) : "") + area(id + "nota", r.tipo === "flag" ? "Dettagli (facoltativi)" : "Nota", r.nota, 600) + del("campo-togli", i, "campo") + "</div>";
+        + (r.tipo === "flag" ? flag(id + "attivo", "Attivo", r.attivo, id + "nota") : "") + area(id + "nota", r.tipo === "flag" ? "Dettagli (facoltativi)" : "Nota", r.nota, 600, r.tipo === "flag" && !r.attivo) + del("campo-togli", i, "campo") + "</div>";
     }).join("") + (s.campi.length < 24 ? "<button type='button' class='btn pv-mini' data-sv='campo-aggiungi'>+ Aggiungi campo</button>" : "") + "</fieldset>";
   }
   const metodo = " list='sv-metodi' maxlength='60'";
@@ -927,7 +922,7 @@ function pannelliSala(F, eco, campo) {
         + campo(id + "email", "E-mail", a.email, " inputmode='email' maxlength='120'") + campo(id + "indirizzo", "Indirizzo", a.indirizzo, " maxlength='200'") + "</div>" + del("ref-togli", i, "referente") + "</div>";
     }).join("") + (p.referenti.length < 8 ? "<button type='button' class='btn pv-mini' data-sv='ref-aggiungi'>+ Aggiungi genitore o referente</button>" : "") + "</fieldset>";
 }
-const NOMI_PANNELLI = { terra: "Adulti 1 · Terra", mare: "Adulti 2 · Mare", baby: "Baby", alpha: "Alpha", comune: "Portate per tutti" };
+const NOMI_PANNELLI = { terra: "Menù Terra", mare: "Menù Mare", baby: "Menù Baby", alpha: "Alpha", comune: "Menù unico" };
 function rigaMenuHtml(r, i, dd, F) {
   const distinta = dd.find(d => d.id === r.distinta), id = "sv-m-" + i;
   const quota = r.distinta && ((r.um || "PORZ") === "PORZ"
@@ -1164,6 +1159,11 @@ function aggancia(root) {
     }
     if (e.target.dataset && e.target.dataset.svChk != null) { return flag([Number(e.target.dataset.svChk)], false, e.target.checked); }
     if (e.target.dataset && e.target.dataset.svQ != null) { return cambiaQuantita(Number(e.target.dataset.svQ), e.target.value); }
+    if (e.target.dataset?.svNotaFlag && U.form) {
+      const nota = el(e.target.dataset.svNotaFlag);
+      if (nota) { nota.disabled = !e.target.checked; nota.placeholder = nota.disabled ? "Spunta per scrivere la nota" : ""; }
+      return;
+    }
     if (e.target.hasAttribute("data-sv-tipo-campo") && U.form) { leggiForm(); return ridisegna(); }
     if (e.target.dataset?.svSpostaPortata != null && U.form) {
       const F = leggiForm(), r = F.menu[Number(e.target.dataset.svSpostaPortata)];

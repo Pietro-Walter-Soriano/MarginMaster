@@ -3,15 +3,15 @@
  *
  *   GET ?cosa=ricevimenti [&nome=…&nome=…] [&stato=da_confermare|compilata|annullata] [&dal=AAAA-MM-GG&al=AAAA-MM-GG] [&id=N]
  *        → { schema_ok, puo_scrivere, locale, da_confermare, ricevimenti: [ {id, prodotto, fornitore, data_ricevimento, tipo_merce, trasporto, controlli,
- *            doc_regolari, lotto, rif_documento, provvedimenti, addetto, stato, automatica, ordine_id, id_sdi, n_riga, …} ] }
+ *            doc_regolari, lotto, rif_documento, provvedimenti, stato, automatica, ordine_id, id_sdi, n_riga, …} ] }
  *   GET ?cosa=documenti&tipo=infestanti → { schema_ok, puo_scrivere, locale, documenti: [ {id, tipo, data, dati, chi, modificato, modificato_da} ] }
- *   POST { azione: "ricevimento-salva", id?, prodotto, fornitore, data_ricevimento, tipo_merce, trasporto, controlli, doc_regolari, lotto, rif_documento, provvedimenti, addetto }
+ *   POST { azione: "ricevimento-salva", id?, prodotto, fornitore, data_ricevimento, tipo_merce, trasporto, controlli, doc_regolari, lotto, rif_documento, provvedimenti }
  *   POST { azione: "ricevimento-elimina", id }    una scheda nata dalla fattura si ANNULLA (resta, cosi' non la ricrea); una scritta a mano si cancella
  *   POST { azione: "ricevimento-ripristina", id } una annullata torna da confermare
  *   POST { azione: "documento-salva", id?, tipo, data, dati }      |   POST { azione: "documento-elimina", id }
  *
  * D-320: la scheda nasce alla registrazione di una consegna. Se manca una consegna, resta il ripiego dalla fattura di un ordine inviato (D-280).
- * I «Sì» iniziali sono proposte in una bozza `da_confermare`, non controlli verificati. Non si inventano trasporto, lotto o addetto.
+ * I «Sì» iniziali sono proposte in una bozza `da_confermare`, non controlli verificati. Non si inventano trasporto o lotto.
  *
  * Permessi: leggere = «tracciabilita», scrivere = «tracciabilita_modifica» (gli stessi del registro HACCP). Ogni scrittura ha la sua riga di registro nella STESSA
  * transazione e la copia per il ripristino dal trigger. Il tenant e' quello della sessione. Senza le tabelle GET risponde 200 `schema_ok:false`.
@@ -65,14 +65,14 @@ function controlli(c) {
     const x = c[k] || {};
     if (typeof x !== "object" || Array.isArray(x)) throw new DB.Rifiuto(400, "controllo non valido: " + k);
     if (x.v != null && x.v !== "si" && x.v !== "no") throw new DB.Rifiuto(400, "controllo non valido: " + k);
-    out[k] = { v: x.v || null, nota: testo(x.nota, "note", 500, false) };
+    out[k] = { v: x.v || null, nota: x.v === "no" ? testo(x.nota, "note", 500, false) : null };
   }
   return out;
 }
 const completa = (ctl, trasporto) => !!trasporto && CONTROLLI.every(k => ctl[k] && ctl[k].v);
 
 const COL = `id, prodotto, fornitore, to_char(data_ricevimento,'YYYY-MM-DD') AS data_ricevimento, tipo_merce, trasporto, controlli, doc_regolari, lotto, rif_documento,
-  provvedimenti, addetto, stato, automatica, ordine_id, ordine_riga_id, consegna_id, id_sdi, n_riga, chi, creato, modificato, modificato_da`;
+  provvedimenti, stato, automatica, ordine_id, ordine_riga_id, consegna_id, id_sdi, n_riga, chi, creato, modificato, modificato_da`;
 const rigaRic = x => Object.assign({}, x, { id: Number(x.id), ordine_id: x.ordine_id == null ? null : Number(x.ordine_id),
   ordine_riga_id: x.ordine_riga_id == null ? null : Number(x.ordine_riga_id), consegna_id: x.consegna_id == null ? null : Number(x.consegna_id) });
 
@@ -176,7 +176,6 @@ async function ricevimentoSalva(cli, tenant, sess, c) {
     lotto: testo(c.lotto, "lotto", 200, false),
     rif_documento: testo(c.rif_documento, "riferimento fattura o DDT", 300, false),
     provvedimenti: testo(c.provvedimenti, "provvedimenti", 2000, false),
-    addetto: testo(c.addetto, "addetto", 200, false),
   };
   if (v.trasporto != null && v.trasporto !== "refrigerato" && v.trasporto !== "non_refrigerato") throw new DB.Rifiuto(400, "condizioni di trasporto non valide");
   let stato = completa(v.controlli, v.trasporto) ? "compilata" : "da_confermare";
@@ -185,9 +184,9 @@ async function ricevimentoSalva(cli, tenant, sess, c) {
     const n = Number((await cli.query("SELECT count(*)::int AS n FROM ricevimento WHERE tenant_id=$1", [tenant])).rows[0].n);
     if (n >= 50000) throw new DB.Rifiuto(400, "troppe schede");
     const r = await cli.query(
-      `INSERT INTO ricevimento (tenant_id, prodotto, fornitore, data_ricevimento, tipo_merce, trasporto, controlli, doc_regolari, lotto, rif_documento, provvedimenti, addetto, stato, chi, modificato_da)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$14) RETURNING id`,
-      [tenant, v.prodotto, v.fornitore, v.data_ricevimento, v.tipo_merce, v.trasporto, JSON.stringify(v.controlli), v.doc_regolari, v.lotto, v.rif_documento, v.provvedimenti, v.addetto, stato, chi]);
+      `INSERT INTO ricevimento (tenant_id, prodotto, fornitore, data_ricevimento, tipo_merce, trasporto, controlli, doc_regolari, lotto, rif_documento, provvedimenti, stato, chi, modificato_da)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$13) RETURNING id`,
+      [tenant, v.prodotto, v.fornitore, v.data_ricevimento, v.tipo_merce, v.trasporto, JSON.stringify(v.controlli), v.doc_regolari, v.lotto, v.rif_documento, v.provvedimenti, stato, chi]);
     await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ricevimento", chiave: String(r.rows[0].id), etichetta: v.prodotto,
       campi: { scheda: { da: null, a: v.fornitore + " · " + v.data_ricevimento } } });
     return Number(r.rows[0].id);
@@ -197,14 +196,14 @@ async function ricevimentoSalva(cli, tenant, sess, c) {
   if (!prima) throw new DB.Rifiuto(404, "scheda non trovata");
   if (prima.stato === "annullata") throw new DB.Rifiuto(409, "la scheda è annullata: ripristinala prima di modificarla");
   if (prima.automatica) {
-    if (c.conferma === true && (stato !== "compilata" || !v.addetto || v.doc_regolari == null))
-      throw new DB.Rifiuto(400, "Per confermare, indica addetto, trasporto e l’esito di tutti i controlli.");
+    if (c.conferma === true && (stato !== "compilata" || v.doc_regolari == null))
+      throw new DB.Rifiuto(400, "Per confermare, indica il trasporto e l’esito di tutti i controlli, inclusi i documenti.");
     if (c.conferma !== true) stato = "da_confermare";
   }
   await cli.query(
     `UPDATE ricevimento SET prodotto=$3, fornitore=$4, data_ricevimento=$5, tipo_merce=$6, trasporto=$7, controlli=$8::jsonb, doc_regolari=$9, lotto=$10, rif_documento=$11,
-            provvedimenti=$12, addetto=$13, stato=$14, modificato=now(), modificato_da=$15 WHERE tenant_id=$1 AND id=$2`,
-    [tenant, id, v.prodotto, v.fornitore, v.data_ricevimento, v.tipo_merce, v.trasporto, JSON.stringify(v.controlli), v.doc_regolari, v.lotto, v.rif_documento, v.provvedimenti, v.addetto, stato, chi]);
+            provvedimenti=$12, stato=$13, modificato=now(), modificato_da=$14 WHERE tenant_id=$1 AND id=$2`,
+    [tenant, id, v.prodotto, v.fornitore, v.data_ricevimento, v.tipo_merce, v.trasporto, JSON.stringify(v.controlli), v.doc_regolari, v.lotto, v.rif_documento, v.provvedimenti, stato, chi]);
   const d = AUD.delta(prima, Object.assign({}, v, { stato }));
   if (d) await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ricevimento", chiave: String(id), etichetta: v.prodotto, campi: d });
   return id;

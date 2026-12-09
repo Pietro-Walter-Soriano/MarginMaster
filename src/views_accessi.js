@@ -696,7 +696,7 @@ const CAMPI_IT = {
   allergeni: "Allergeni", conservazione: "Conservazione", ingredienti: "Numero di ingredienti",
   password: "Password", livello: "Livello", attivo: "Attivo", username: "Utente",
   prezzo: "Prezzo", benchmark: "Benchmark scelto", unita: "Unità", nota: "Promemoria", massimo: "Prezzo massimo", zona: "Sottogruppo", kg: "Come si conta",
-  contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark", fatture_tutte: "Fatture — archivio completo", fatture_fb: "Fatture — solo cibo e bevande",
+  contabili: "Dati contabili", confronto_locali: "Prezzi Tuka vs Meduza — vedere", promemoria: "Promemoria", prezzi_base: "Benchmark", fatture_tutte: "Fatture — archivio completo", fatture_fb: "Fatture — solo cibo e bevande",
   fatture_riepilogo: "Fatture — vedere il riepilogo",
   tracciabilita: "HACCP — vedere", tracciabilita_modifica: "HACCP — compilare",
   servizio: "Ordini di servizio — vedere", servizio_cliente: "Ordini di servizio — contatti del cliente", servizio_modifica: "Ordini di servizio — compilare", servizio_allestimento: "Ordini di servizio — allestimento e servizi", servizio_spesa: "Ordini di servizio — lista della spesa",

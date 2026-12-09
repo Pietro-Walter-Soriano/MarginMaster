@@ -1,5 +1,6 @@
 "use strict";
 const A = require("../_lib/auth.js"), DB = require("../_lib/db.js");
+const P = require("../_lib/permessi.js");
 const { LOCALI, confronta } = require("../_lib/confronto_locali.js");
 
 function dataOk(s) {
@@ -17,8 +18,8 @@ module.exports = async function confrontoLocali(req, res) {
   if (!["GET", "HEAD"].includes(req.method)) { res.setHeader("Allow", "GET, HEAD"); return errore(405, "Metodo non consentito."); }
   const { sess, codice, errore: motivo } = await A.accesso(req, A.config(process.env), "contabili");
   if (!sess) return errore(codice, motivo);
-  if (sess.livello !== 1 || sess.fonte === "chat" || !LOCALI.every(id => sess.locali?.some(l => l.id === id)))
-    return errore(403, "Il confronto richiede il livello 1 e l’accesso a entrambi i locali.");
+  if (!P.puo(sess, "confronto_locali") || sess.fonte === "chat" || !LOCALI.every(id => sess.locali?.some(l => l.id === id)))
+    return errore(403, "Il confronto richiede il relativo permesso e l’accesso a entrambi i locali.");
 
   const q = new URL(req.url, "http://locale").searchParams, dal = q.get("dal"), al = q.get("al");
   if (!dataOk(dal) || !dataOk(al) || dal > al) return errore(400, "Intervallo non valido.");

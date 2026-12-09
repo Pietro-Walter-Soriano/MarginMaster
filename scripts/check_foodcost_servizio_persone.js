@@ -504,7 +504,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   scrivi(terra, "0"); assert.equal(mare.value, "25");
   assert.equal(fd.getElementById("fg-stampa").disabled, false);
   assert.doesNotMatch(fd.body.textContent, /123[,.]45|€/);
-  assert.match(fd.querySelector(".fg-menu").textContent, /Menù comune.*Menù prova.*Ricetta di prova.*Ingrediente prova/);
+  assert.match(fd.querySelector(".fg-menu").textContent, /Menù unico.*Menù prova.*Ricetta di prova.*Ingrediente prova/);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: fd.defaultView }));
 
   const obsoleta = await passaAgliOrdini({ azione: "spesa-ordini", id: o.id, tutte: true }, 24);
@@ -564,7 +564,13 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
     festeggiato_email: "festeggiata@example.test", "all-fiori": "Centrotavola blu", "priv-dj-costo": "220", "priv-dj-modalita": "Carta/POS", "priv-cocktail-costo": "70" })) imposta(k, v);
   scriviFc("sv-m-0-tipo", "mare", "change");
   assert.ok(d.querySelector("[data-sv-menu-form='mare'][open] #sv-m-0-tipo"), "si può spostare una portata preesistente senza ricrearla");
-  el("sv-serv-dj-attivo").checked = true;
+  assert.ok(el("sv-serv-dj-nota").disabled);
+  el("sv-serv-dj-attivo").click();
+  assert.equal(el("sv-serv-dj-nota").disabled, false);
+  imposta("serv-dj-nota", "Dettaglio musicale");
+  el("sv-serv-dj-attivo").click();
+  assert.ok(el("sv-serv-dj-nota").disabled);
+  el("sv-serv-dj-attivo").click();
   el("sv-serv-video-attivo").checked = true;
   await clic("[data-sv='campo-aggiungi']"); imposta("campo-0-titolo", "Ingresso"); imposta("campo-0-nota", "Dal giardino");
   await clic("[data-sv='ref-aggiungi']"); imposta("ref-0-nome", "Genitore prova"); imposta("ref-0-ruolo", "Madre"); imposta("ref-0-email", "genitore@example.test");
@@ -655,7 +661,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.match(sotto.querySelector(".fg-distinta-contesto").textContent, /Preparato per Pasta al sugo/);
   assert.deepEqual([...sotto.querySelectorAll("th[scope='col']")].map(t => t.textContent), ["Ingrediente", "Quantità", "Unità"]);
   assert.deepEqual([...sotto.querySelectorAll("tbody td")].map(t => t.textContent), ["Ingrediente prova", "400", "g"]);
-  assert.equal(docPax.querySelectorAll(".fg-checklist input[type='checkbox']").length, 4);
+  assert.doesNotMatch(docPax.body.textContent, /Ingredienti dosati|Preparazione completata/);
   assert.match(docPax.querySelector("#fg-stampa").textContent, /Salva PDF/);
   const cucina = await passaAgliOrdini(null, festa.spesa_ospiti, false, "/api/ordini_servizio?id=8&ricette=1");
   assert.equal(cucina.status, 200);
@@ -770,6 +776,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(FC.misuraServizio(distinta.id, 10, { q: 1 }).fattore, 1, "non si perde la resa tecnica delle ricette esistenti");
   w.MEDUZA_NAV("servizio"); await clic("#sv-root [data-sv='nuovo']");
   const pannello = k => d.querySelector("[data-sv-menu-form='" + k + "']");
+  assert.deepEqual([...d.querySelectorAll("[data-sv-menu-form] summary > b")].map(x => x.textContent), ["Menù Terra", "Menù Mare", "Menù Baby", "Menù unico"]);
   assert.equal(pannello("alpha"), null, "Alpha non è un pannello preimpostato");
   for (const k of ["terra", "mare", "baby"]) {
     assert.equal(pannello(k).open, false);

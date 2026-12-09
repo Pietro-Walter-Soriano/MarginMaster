@@ -2,6 +2,8 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/09)
+- **D-342, VPS `3764179f4b`, `/readyz` verificato:** note dei flag solo se attivi, note ricevimento solo per «No», stampa cucina senza checklist, quattro menù preimpostati Terra/Mare/Baby/unico. Confronto attivo di default per LV2 con entrambi i locali; archivio fatture non ampliato. Addetto rimosso dalla scheda e dalla stampa. Nessuna migrazione né push; D-320 escluso dal VPS.
+
 - **D-340/341, VPS `a57833cf8d`, `/readyz` verificato:** sotto il menù composto si vedono subito portate collegate, PAX della ricetta e quantità per i coperti del menù, senza duplicare gli acquisti. Feste in sola lettura per lo staff; permessi personali distinti per compilazione e allestimento, anche in API e stampa. Test `check_foodcost_servizio_persone` e `check_accessi_feste`. Nessuna migrazione o push.
 
 - **D-338/339, attivi sul VPS `b8fd7b5f23`, `/readyz` verificato:** la × prima dell’invio riabilita la selezione; la consegna completa spunta «Comprato» in Spesa materie prime. Annullare una consegna non tocca la spunta manuale. Applicate solo le tre colonne additive approvate, senza ricollegare lo storico. Test `check_spesa_ordini_rimozione` e `check_foodcost_servizio_persone`. HACCP automatico, Neon e Vercel invariati.

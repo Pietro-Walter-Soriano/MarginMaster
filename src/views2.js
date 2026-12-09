@@ -297,7 +297,7 @@ const permessoDi = k => k === "setup" ? "accessi" : k === "fornitori" ? "accessi
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna"))
   : k === "setup" ? eLivello1()
   : k === "dipendenti" ? window.MEDUZA_SESSIONE?.livello === 1
-  : k === "confronto_locali" ? window.MEDUZA_SESSIONE?.livello === 1 && M.puo("contabili") && ["tuka", "meduza"].every(id => window.MEDUZA_SESSIONE.locali?.some(l => l.id === id))
+  : k === "confronto_locali" ? !!window.MEDUZA_SESSIONE && window.MEDUZA_SESSIONE.fonte !== "chat" && M.puo("confronto_locali") && ["tuka", "meduza"].every(id => window.MEDUZA_SESSIONE.locali?.some(l => l.id === id))
   : k === "fatture" ? (M.puo("fatture_tutte") || M.puo("fatture_fb"))           // D-312: archivio completo, o solo cibo e bevande
   : M.puo(permessoDi(k));
 const TABS_OK = TABS.filter(t => puoVedere(t[0]));

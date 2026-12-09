@@ -4,6 +4,7 @@ const assert = require("node:assert/strict"), fs = require("node:fs"), path = re
 const { gzipSync } = require("node:zlib");
 const { JSDOM } = require("jsdom");
 const A = require("../api/_lib/auth.js"), DB = require("../api/_lib/db.js");
+const P = require("../api/_lib/permessi.js");
 const { confronta } = require("../api/_lib/confronto_locali.js");
 const handler = require("../api/_rotte/confronto_locali.js");
 const fattura = require("../api/_rotte/fattura.js");
@@ -71,12 +72,14 @@ async function provaApi() {
   try {
     const locali = [{ id: "tuka" }, { id: "meduza" }];
     assert.equal((await chiama()).statusCode, 401);
-    for (const s of [{ livello: 2, locali }, { livello: 1, locali: [{ id: "meduza" }] }, { livello: 1, locali, fonte: "chat" }]) {
+    for (const s of [{ livello: 2, locali, permessi: P.effettivi(2, { confronto_locali: false }) },
+      { livello: 3, locali, permessi: P.effettivi(3) }, { livello: 2, locali: [{ id: "meduza" }], permessi: P.effettivi(2) },
+      { livello: 1, locali, fonte: "chat", permessi: P.tutti() }]) {
       sess = s;
       assert.equal((await chiama()).statusCode, 403);
       assert.equal((await chiama("?dal=2026-11-01&al=2026-11-30&articolo=CAFF%C3%88+GRANI&unita=KG")).statusCode, 403);
     }
-    sess = { livello: 1, locali, fonte: "db" };
+    sess = { livello: 2, locali, fonte: "db", permessi: P.effettivi(2) };
     assert.equal((await chiama("?dal=2026-02-30&al=2026-11-30")).statusCode, 400);
     assert.equal((await chiama("?dal=2026-12-01&al=2026-11-30")).statusCode, 400);
     assert.equal((await chiama("?dal=2026-11-01&al=2026-11-30&articolo=CAFF%C3%88+GRANI")).statusCode, 400);
@@ -148,6 +151,7 @@ async function provaVista() {
       getCustom: () => null, getPer: () => "30", rangePreset: k => ({ from: k === "all" ? "2025-01-01" : k === "90" ? "2026-08-30" : dal, to: al }),
       nfmt: (n, min, max) => n.toLocaleString("it-IT", { minimumFractionDigits: min, maximumFractionDigits: max }) };
     const richieste = [];
+    w.MEDUZA_SESSIONE = { livello: 1 };
     w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     w.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new w.Event("close")); };
     const esito = j => ({ ok: true, json: async () => j });
@@ -266,6 +270,13 @@ async function provaVista() {
     await new Promise(r => setImmediate(r));
     assert.equal(d.querySelector("dialog"), null);
     assert.equal(d.activeElement.className, "cl-articolo");
+    w.MEDUZA_SESSIONE.livello = 2;
+    articoli()[0].querySelector(".cl-articolo").click();
+    await new Promise(r => setImmediate(r));
+    const staff = d.querySelector("dialog[open]");
+    assert.equal(staff.querySelectorAll(".cl-fatture a").length, 0);
+    assert.equal(staff.querySelectorAll(".cl-fatture li").length, 2);
+    staff.querySelector("[data-cl-chiudi]").click();
     cerca.value = "latticini panna"; cerca.dispatchEvent(new w.Event("input"));
     assert.deepEqual(nomi(), ["LATTE INTERO"]);
     cerca.value = ""; cerca.dispatchEvent(new w.Event("input"));

@@ -83,7 +83,9 @@ function fattureHtml(id, a) {
   const fatture = a[id].fatture;
   const lista = fatture.length ? `<ul>${fatture.map(f => {
     const q = new URLSearchParams({ sdi: f.sdi, locale: id, evid: a.nome });
-    return `<li><div><a href='/api/fattura?${escA(q.toString())}' target='_blank' rel='noopener noreferrer'>${esc("Fattura " + (f.numero || f.sdi))}</a> <span class='p sm'>· ${esc(M.dIT(f.data))}</span></div><div>${esc(f.fornitore || "Fornitore non indicato")}</div><strong>${esc(prezzo(f.medio, a.unita))}</strong><small>${esc(M.nfmt(f.qty, 0, 4) + " " + unita(a.unita) + " · " + soldi(f.spesa))} netti per l’articolo</small></li>`;
+    const riferimento = esc("Fattura " + (f.numero || f.sdi));
+    const documento = window.MEDUZA_SESSIONE?.livello === 1 ? `<a href='/api/fattura?${escA(q.toString())}' target='_blank' rel='noopener noreferrer'>${riferimento}</a>` : `<b>${riferimento}</b>`;
+    return `<li><div>${documento} <span class='p sm'>· ${esc(M.dIT(f.data))}</span></div><div>${esc(f.fornitore || "Fornitore non indicato")}</div><strong>${esc(prezzo(f.medio, a.unita))}</strong><small>${esc(M.nfmt(f.qty, 0, 4) + " " + unita(a.unita) + " · " + soldi(f.spesa))} netti per l’articolo</small></li>`;
   }).join("")}</ul>` : "<p class='p sm'>Nessun acquisto nel periodo.</p>";
   return `<div class='cl-fatture-lato'><h4 class='cl-${id}'>${nomi[id]} · ${fatture.length}</h4>${lista}</div>`;
 }
@@ -158,7 +160,7 @@ function apriDettaglio(root, dati, r, origine) {
       if (!attiva()) return;
       const a = j.articolo;
       corpo.innerHTML = a
-        ? grafico(a, dal, al) + `<h3>Fatture del confronto</h3><p class='p sm'>Sono incluse solo le fatture con righe dell’articolo usate nel calcolo.</p><div class='cl-fatture'>${fattureHtml("tuka", a)}${fattureHtml("meduza", a)}</div>` + statistiche(a)
+        ? grafico(a, dal, al) + `<h3>Fatture del confronto</h3><p class='p sm'>Sono incluse solo le fatture con righe dell’articolo usate nel calcolo.${window.MEDUZA_SESSIONE?.livello === 1 ? "" : " Qui trovi i riferimenti; i documenti consultabili restano nella sezione Fatture."}</p><div class='cl-fatture'>${fattureHtml("tuka", a)}${fattureHtml("meduza", a)}</div>` + statistiche(a)
         : "<p role='status'>Nessun acquisto confrontabile per questo articolo nel periodo scelto.</p>";
     } catch (e) {
       if (!attiva()) return;
