@@ -2,7 +2,7 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/09)
-- **D-333, VPS `f66a62d38b`:** Acquisti e prezzi → Prezzi Tuka vs Meduza, per livello 1 abilitato a entrambi i locali. Stesso periodo, descrizione e unità equivalente; prezzi medi netti ponderati e differenze. Test `check_confronto_locali` con dati sintetici; revisione, `/readyz` e `401` senza sessione verificati. Nessuna migrazione o push.
+- **D-333/334, VPS `df8ad8355a`:** Acquisti e prezzi → Prezzi Tuka vs Meduza, per livello 1 con accesso a entrambi i locali. Prezzi medi netti ponderati nello stesso periodo; ordinamento per colonna, ricerca, filtri e raggruppamento per categoria/sottocategoria/gruppo. Test `check_confronto_locali` con dati sintetici; revisione, `/readyz` e `401` senza sessione verificati. Nessuna migrazione o push.
 
 - **D-326/327, VPS `27bdcfd9ca`:** Gestione dipendenti riservata al livello 1, con anagrafica, mansioni, documenti, video e turni. Eliminazione protetta e paga oraria sulle ore lavorate registrate attive: applicate le tre colonne approvate senza valorizzazione retroattiva. Test `check_dipendenti` con dati sintetici, `/readyz` OK e API senza sessione `401`. Backup locali riservati a root; copia sul Pi non verificata. HACCP e Vercel invariati.
 
