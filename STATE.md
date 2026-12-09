@@ -2,7 +2,7 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/09)
-- **VPS attuale `7db1164bfd`, D-344, `/readyz` verificato:** Registro di cassa Meduza: fatturato aggregato per categoria da ZMenu, dettaglio listino, non abbinati e quadratura separati. Confronto integrale col sito e hash del catalogo in produzione verificati: 28 sezioni, 208 voci, 210 prezzi e 3 tariffe in nota. Test su dati sintetici. Tuka invariato, nessuna migrazione né push; D-320 escluso dal VPS.
+- **VPS attuale `916165c40a`, D-344/345, `/readyz` verificato:** Registro di cassa Meduza: una tabella con i tre totali e ripartizione per categoria (coperti sui conti che la includono, fatturato e contributo allo scontrino medio). Listino verificato: 28 sezioni, 208 voci, 210 prezzi e 3 tariffe in nota. Non abbinati e quadratura separati; test su dati sintetici. Tuka invariato; nessuna migrazione né push; D-320 escluso dal VPS.
 
 - **D-343, incluso:** dopo il salvataggio la scheda apre il menù con le portate; «Ingredienti» si espande per portata, anche senza Food cost. PDF cucina: nome pulito e soli grammi in linea, niente colonne quantità/unità, riferimenti DDT/scadenza/lotto o flag dei servizi. Spesa e stampa cliente invariate.
 
