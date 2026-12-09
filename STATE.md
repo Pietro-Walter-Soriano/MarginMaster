@@ -1,7 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
-## Stato (2026-12-07/08)
+## Stato (2026-12-07/09)
+- **D-333, VPS `f66a62d38b`:** Acquisti e prezzi → Prezzi Tuka vs Meduza, per livello 1 abilitato a entrambi i locali. Stesso periodo, descrizione e unità equivalente; prezzi medi netti ponderati e differenze. Test `check_confronto_locali` con dati sintetici; revisione, `/readyz` e `401` senza sessione verificati. Nessuna migrazione o push.
+
 - **D-326/327, VPS `27bdcfd9ca`:** Gestione dipendenti riservata al livello 1, con anagrafica, mansioni, documenti, video e turni. Eliminazione protetta e paga oraria sulle ore lavorate registrate attive: applicate le tre colonne approvate senza valorizzazione retroattiva. Test `check_dipendenti` con dati sintetici, `/readyz` OK e API senza sessione `401`. Backup locali riservati a root; copia sul Pi non verificata. HACCP e Vercel invariati.
 
 - **D-323–325/328–332, VPS `57fc0dc512`, revisione e `/readyz` verificate:** Ordini di servizio: Terra/Mare/Baby preimpostati, Alpha solo come nome libero o dove già compilato. Pannelli personalizzati, rimozione per festa e scorciatoia 🛒 alla spesa, con conferma di salvataggio se ci sono modifiche. Quantità per PAX, stampa cucina A4 e ordini già inviati invariati. Test `check_foodcost_servizio_persone`, `check_foodcost_senza_contabili` e `check_servizio_spesa_live`. Nessuna migrazione né push Vercel; rilasciato senza D-320.

@@ -4535,3 +4535,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-332 — Ordini di servizio: Alpha non è preimpostato (08/12/2026)
 **Decisione:** i menù dedicati preimpostati sono Terra, Mare e Baby. «Alpha» era un esempio e si può usare come nome libero in «Aggiungi menù». Il pannello Alpha precedente resta solo nelle feste in cui era compilato. **Perché:** non aggiungere un menù d'esempio a tutte le feste. **Scartata:** la cancellazione degli Alpha già compilati, che farebbe perdere portate, coperti o prezzi. Nessuna migrazione.
+
+## D-333 — Prezzi degli articoli: Tuka vs Meduza (09/12/2026)
+**Decisione:** mostrare in Acquisti e prezzi, solo al livello 1 con dati contabili e accesso a entrambi i locali, i confronti dello stesso periodo per descrizione normalizzata e unità equivalente. Il prezzo è la media ponderata (totale netto delle righe diviso quantità), con differenza in euro per unità e percentuale sul prezzo minore. Si escludono omaggi, note di credito e righe escluse; si scartano gli abbinamenti con codici discordanti dello stesso fornitore. **Perché:** rendere visibili i divari senza confondere unità, confezioni o descrizioni simili. **Scartati:** la media non ponderata, il confronto approssimato per nome e l'esposizione delle fatture dei due locali al client. Nessuna migrazione.
