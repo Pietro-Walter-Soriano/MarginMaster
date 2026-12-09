@@ -3133,7 +3133,13 @@ header{margin-bottom:0;padding-bottom:12px}
 .st-riepilogo strong{display:block;font-size:clamp(16px,3.4cqi,34px);font-weight:760;letter-spacing:-.04em;line-height:1.15;margin:3px 0}
 .st-riepilogo small,.st-legenda small{color:var(--tx2)}
 .st-riepilogo-nota{color:var(--tx2);border-top:1px solid var(--line);margin:0;padding:8px clamp(8px,2vw,20px)}
-.sc-menu-scroll{overflow-x:auto;background:var(--panel)}
+.sc-menu-scroll{overflow-x:auto;overflow-y:auto;max-height:min(72vh,680px);background:var(--panel)}
+.sc-menu-filtri{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.sc-menu-filtri :is(input,select){min-height:36px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--tx);font:inherit;font-size:14px}
+.sc-menu-filtri input[type=search]{flex:1 1 220px;min-width:0}
+.sc-menu-filtri select{flex:0 1 auto;max-width:100%}
+.sc-menu-filtri :is(input,select,button):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.sc-menu-esito{flex:1 0 100%;min-height:1.2em;margin:0}
 .sc-menu-scroll:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .sc-menu-indizio{display:none;margin:0;padding:7px 12px;color:var(--tx2);border-top:1px solid var(--line)}
 .sc-menu{min-width:600px;--sc-menu-indent:clamp(10px,2cqi,24px)}
@@ -3141,7 +3147,10 @@ header{margin-bottom:0;padding-bottom:12px}
 .st-riepilogo .sc-menu :is(th,td){padding:9px var(--sc-menu-indent);border-left:0;vertical-align:middle}
 .sc-menu :is(thead th:not(:first-child),tbody td){text-align:right}
 .sc-menu thead tr{--sc-menu-riga:var(--bg);background:var(--sc-menu-riga)}
-.sc-menu thead th{font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.sc-menu thead th{position:sticky;top:0;z-index:2;background:var(--sc-menu-riga);box-shadow:0 1px 0 var(--line);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.st-riepilogo .sc-menu thead th:first-child{z-index:4}
+.sc-menu thead .ft-th{min-height:30px;padding:0 2px}
+.sc-menu thead th[aria-sort] .ft-th{color:var(--acc)}
 .sc-menu-tot{background:color-mix(in srgb,var(--sc-blue) 10%,var(--panel))}
 .sc-menu .sc-menu-tot th{color:var(--tx);font-size:14px}
 .st-riepilogo .sc-menu-tot :is(th,td){padding-block:12px}

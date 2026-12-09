@@ -64,12 +64,13 @@ const S = {
   sel: null,                      // l'id dello scontrino aperto
   q: "", fascia: "", servizio: "", sala: "", cam: "", doc: "",
   ord: { k: "d", dir: -1 }, mostra: PAGINA,
+  menuQ: "", menuCat: "", menuMostra: "", menuOrd: null,   // tabella per categoria e voce: ricerca, filtri e ordinamento (D-349)
   metrica: "inc",
   punto: null, paginaPunto: 0,   // dettaglio del grafico, indipendente dall'elenco
   aperto: false,                  // sul telefono lo scontrino si apre sopra la pagina
 };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
-window.MEDUZA_RICERCHE.scontrini = () => { S.q = ""; };
+window.MEDUZA_RICERCHE.scontrini = () => { S.q = ""; S.menuQ = ""; };
 
 /* L'ULTIMO GIORNO DI CASSA (Walter, 04/11: «gli ultimi veri 15 giorni disponibili di scontrini»). La barra del periodo di norma finisce all'ultima FATTURA, che puo'
    essere indietro rispetto alla cassa (fatture fino al 2/11, scontrini fino al 3/11). In questa sezione i preset finiscono sull'ultimo giorno che ha scontrini:
@@ -303,16 +304,19 @@ function apriGruppoMenu(b, aperto) {
 function aggiornaRiepilogo(a, b) {
   const accessi = box => [...box.querySelectorAll("[data-menu-gruppo]")];
   const aperti = new Set(accessi(a).filter(x => x.getAttribute("aria-expanded") === "true").map(x => x.dataset.menuGruppo));
-  for (const x of accessi(b)) apriGruppoMenu(x, aperti.has(x.dataset.menuGruppo));
+  if (!(S.menuQ.trim() || S.menuCat || S.menuMostra)) for (const x of accessi(b)) apriGruppoMenu(x, aperti.has(x.dataset.menuGruppo));
   if (a.innerHTML !== b.innerHTML) {
     const scorrimento = a.querySelector(".sc-menu-scroll"), sinistra = scorrimento?.scrollLeft || 0;
     const attivo = document.activeElement;
     const focus = a.contains(attivo) ? attivo.dataset.menuGruppo : null;
+    const campoId = a.contains(attivo) && /^sc-menu-(q|cat|mostra)$/.test(attivo.id || "") ? attivo.id : null;
     a.replaceChildren(...b.childNodes);
     const nuovo = a.querySelector(".sc-menu-scroll");
     if (nuovo) nuovo.scrollLeft = sinistra;
     const target = attivo === scorrimento ? nuovo : focus != null ? accessi(a).find(x => x.dataset.menuGruppo === focus) : null;
     target?.focus({ preventScroll: true });
+    const campo = campoId && el(campoId);
+    if (campo) { campo.focus({ preventScroll: true }); if (campo.setSelectionRange && campo.type !== "search") campo.setSelectionRange(campo.value.length, campo.value.length); }
   }
 }
 function aggiornaBarreDashboard(attuale, nuovo) {
@@ -563,14 +567,32 @@ function aggancia(root) {
   root.addEventListener("focusout", e => {
     if (e.target.matches?.("[data-sc-punto]")) ripristinaTooltip(false);
   });
-  root.addEventListener("input", e => { if (e.target.id === "sc-q") { S.q = e.target.value; S.sel = null; S.mostra = PAGINA; dipingiKpi(); dipingiLista(); dipingiLato(); dipingiFiltri(); } });
+  root.addEventListener("input", e => {
+    if (e.target.id === "sc-menu-q") { S.menuQ = e.target.value; return dipingiMenuTabella(); }
+    if (e.target.id === "sc-q") { S.q = e.target.value; S.sel = null; S.mostra = PAGINA; dipingiKpi(); dipingiLista(); dipingiLato(); dipingiFiltri(); }
+  });
   root.addEventListener("change", e => {
     const t = e.target;
     if (t.matches?.("select[data-menu-sposta]")) return spostaVoceMenu(t);
+    if (t.id === "sc-menu-cat" || t.id === "sc-menu-mostra") { S[t.id === "sc-menu-cat" ? "menuCat" : "menuMostra"] = t.value; return dipingiMenuTabella(); }
     const campo = { "sc-fascia": "fascia", "sc-servizio": "servizio", "sc-sala": "sala", "sc-cam": "cam", "sc-doc": "doc" }[t.id];
     if (campo) { S[campo] = t.value; S.sel = null; S.mostra = PAGINA; dipingiFiltri(); dipingiResto(); }
   });
   root.addEventListener("click", e => {
+    const ordMenu = e.target.closest?.("button[data-menu-ord]");
+    if (ordMenu) {
+      const k = ordMenu.dataset.menuOrd, primo = k === "n" ? 1 : -1, o = S.menuOrd;
+      S.menuOrd = !o || o.k !== k ? { k, dir: primo } : o.dir === primo ? { k, dir: -primo } : null;   // terzo clic: torna all'ordine del menù
+      dipingiMenuTabella();
+      el("sc-menu")?.querySelector("button[data-menu-ord='" + k + "']")?.focus({ preventScroll: true });
+      return;
+    }
+    if (e.target.closest?.("[data-menu-azzera]")) {
+      S.menuQ = ""; S.menuCat = ""; S.menuMostra = ""; S.menuOrd = null;
+      for (const id of ["sc-menu-q", "sc-menu-cat", "sc-menu-mostra"]) { const c = el(id); if (c) c.value = ""; }
+      dipingiMenuTabella();
+      return el("sc-menu-q")?.focus({ preventScroll: true });
+    }
     const gruppoMenu = e.target.closest?.("button[data-menu-gruppo]");
     if (gruppoMenu) return apriGruppoMenu(gruppoMenu, gruppoMenu.getAttribute("aria-expanded") !== "true");
     const bPunto = e.target.closest && e.target.closest("[data-sc-punto]");
@@ -833,7 +855,77 @@ function stDistribuzione(voci, k) {
       : "<p class='st-dato-assente'>Nessun conto con coperti utilizzabili nel periodo.</p>") + "</div></figure>";
 }
 const MENU_RIPRISTINA = "__ripristina__";
-function stMenu(menu, totale, conti) {
+/* D-349 — ricerca, filtri e ordinamento della tabella per categoria e voce. Lavorano sui dati gia' arrivati: totali e quadratura non cambiano. */
+const MENU_NON = "Non abbinate al menù", MENU_QUAD = "Differenza di quadratura";
+function menuTesta() {
+  const th = (k, lab) => { const on = S.menuOrd?.k === k;
+    return "<th scope='col'" + (on ? " aria-sort='" + (S.menuOrd.dir > 0 ? "ascending" : "descending") + "'" : "") + "><button type='button' class='ft-th" + (on ? " on" : "") + "' data-menu-ord='" + k + "'>"
+      + esc(lab) + (on ? (S.menuOrd.dir > 0 ? " ↑" : " ↓") : "") + "</button></th>"; };
+  return "<tr>" + th("n", "Categoria / voce") + th("l", "Listino") + th("c", "Coperti") + th("f", "Fatturato") + th("m", "Scontrino medio") + "</tr>";
+}
+function menuOrdina(lista, valore) {
+  const o = S.menuOrd;
+  if (!o) return lista;
+  const col = new Intl.Collator("it", { numeric: true });
+  return lista.map((x, i) => [x, i]).sort(([a, i], [b, j]) => {
+    const va = valore(a), vb = valore(b);
+    if (va == null || vb == null) return va == null && vb == null ? i - j : va == null ? 1 : -1;   // senza valore: sempre in fondo
+    return (typeof va === "string" ? col.compare(va, vb) : va - vb) * o.dir || i - j;
+  }).map(x => x[0]);
+}
+function menuTabella(menu, totale, conti) {
+  const par = piega(S.menuQ).split(/[^a-z0-9]+/).filter(Boolean), corr = t => par.every(w => piega(t).includes(w));
+  const filtro = S.menuMostra, cat = S.menuCat, attivo = !!(par.length || filtro || cat);
+  const k = S.menuOrd?.k, prezzoMin = v => v.prezzi?.length ? Math.min(...v.prezzi.map(p => p[0])) : null;
+  const val = x => k === "n" ? x.nome : k === "l" ? prezzoMin(x) : k === "c" ? x.coperti : k ? x.inc : null;
+  let totali = 0, mostrate = 0;
+  const gruppi = [];
+  for (const g of menu.gruppi) {
+    totali += (g.voci || []).length;
+    if (cat && g.nome !== cat) continue;
+    const gOk = par.length > 0 && corr(g.nome);
+    const voci = (g.voci || []).filter(v => {
+      if (par.length && !gOk && !corr(v.nome + " " + (v.sezione || "") + " " + (v.dettaglio || ""))) return false;
+      if (filtro === "vendite") return v.inc != null;
+      if (filtro === "senza") return v.inc == null;
+      if (filtro === "assegnare") return g.nome === MENU_NON;
+      if (filtro === "manuali") return !!v.manuale;
+      return true;
+    });
+    if ((par.length || filtro) && !voci.length && !(gOk && !filtro)) continue;
+    mostrate += voci.length;
+    gruppi.push({ ...g, voci: menuOrdina(voci, val) });
+  }
+  const fissi = x => x.nome === MENU_NON || x.nome === MENU_QUAD;
+  const ordinati = [...menuOrdina(gruppi.filter(x => !fissi(x)), k === "l" ? () => null : val), ...gruppi.filter(fissi)];   // «Non abbinate» e quadratura restano in fondo
+  return { html: stMenu({ ...menu, gruppi: ordinati }, totale, conti, attivo), attivo, mostrate, totali };
+}
+const menuEsito = r => r.attivo ? (r.mostrate === 0 ? "Nessuna voce corrisponde" : r.mostrate + (r.mostrate === 1 ? " voce" : " voci") + " su " + r.totali) : "";
+function menuFiltri(menu, r) {
+  const opt = (v, lab, sel) => "<option value='" + escA(v) + "'" + (sel === v ? " selected" : "") + ">" + esc(lab) + "</option>";
+  return "<div class='sc-menu-filtri' role='search' aria-label='Cerca e filtra la tabella per categoria e voce'>"
+    + "<input id='sc-menu-q' type='search' value='" + escA(S.menuQ) + "' placeholder='Cerca una voce o una categoria…' aria-label='Cerca una voce o una categoria' autocomplete='off'>"
+    + "<select id='sc-menu-cat' aria-label='Filtra per categoria'>" + opt("", "Tutte le categorie", S.menuCat) + menu.gruppi.filter(g => g.nome !== MENU_QUAD).map(g => opt(g.nome, g.nome, S.menuCat)).join("") + "</select>"
+    + "<select id='sc-menu-mostra' aria-label='Filtra le voci'>" + opt("", "Tutte le voci", S.menuMostra) + opt("vendite", "Con vendite nel periodo", S.menuMostra) + opt("senza", "Senza vendite", S.menuMostra)
+    + opt("assegnare", "Da assegnare (non abbinate)", S.menuMostra) + opt("manuali", "Scelte a mano", S.menuMostra) + "</select>"
+    + "<button type='button' class='btn pv-mini' data-menu-azzera" + (r.attivo || S.menuOrd ? "" : " hidden") + ">Azzera</button>"
+    + "<span id='sc-menu-esito' class='sm sc-menu-esito' role='status' aria-live='polite'>" + esc(menuEsito(r)) + "</span></div>";
+}
+function dipingiMenuTabella() {
+  const t = el("sc-menu"), s = datiOra()?.dashboard;
+  if (!t || !s?.menu) return;
+  const aperti = new Set([...t.querySelectorAll("button[data-menu-gruppo][aria-expanded='true']")].map(x => x.dataset.menuGruppo));
+  const scorrimento = t.closest(".sc-menu-scroll"), sinistra = scorrimento?.scrollLeft || 0;
+  const r = menuTabella(s.menu, s.incasso, s.conti);
+  t.tHead.innerHTML = menuTesta();
+  for (const b of [...t.tBodies]) if (b.classList.contains("sc-menu-gruppo")) b.remove();
+  t.insertAdjacentHTML("beforeend", r.html);
+  if (!r.attivo) for (const x of t.querySelectorAll("button[data-menu-gruppo]")) apriGruppoMenu(x, aperti.has(x.dataset.menuGruppo));
+  if (scorrimento) { scorrimento.scrollLeft = sinistra; if (r.attivo || S.menuOrd) scorrimento.scrollTop = 0; }
+  const esito = el("sc-menu-esito"); if (esito) esito.textContent = menuEsito(r);
+  const az = t.closest(".st-riepilogo")?.querySelector("[data-menu-azzera]"); if (az) az.hidden = !(r.attivo || S.menuOrd);
+}
+function stMenu(menu, totale, conti, aperte = false) {
   if (!menu) return "";
   const nd = "<span class='sc-menu-nd'>—</span>";
   const prezzi = v => v.prezzi?.map(([p, unita]) => "<span class='sc-menu-prezzo'>" + eur(p / 100)
@@ -846,7 +938,7 @@ function stMenu(menu, totale, conti) {
       + "<td>" + importo(conti > 0 && v.inc != null ? v.inc / conti : null) + "</td>";
   };
   return menu.gruppi.map(g => {
-    const nome = g.voci?.length ? "<button type='button' data-menu-gruppo='" + escA(g.nome) + "' aria-expanded='false'>"
+    const nome = g.voci?.length ? "<button type='button' data-menu-gruppo='" + escA(g.nome) + "' aria-expanded='" + aperte + "'>"
       + "<span class='sc-menu-freccia' aria-hidden='true'></span><span>" + esc(g.nome) + "</span></button>" : esc(g.nome);
     const righe = (g.voci || []).map(v => {
       const nota = [v.sezione !== g.nome && v.sezione, v.dettaglio].filter(Boolean).map(esc).join(" · ");
@@ -854,7 +946,7 @@ function stMenu(menu, totale, conti) {
         + "<option value=''>" + (g.nome === "Non abbinate al menù" ? "Assegna a una categoria…" : "Sposta in…") + "</option>"
         + menu.scelta.filter(x => x !== g.nome).map(x => "<option value='" + escA(x) + "'>" + esc(x) + "</option>").join("")
         + (v.manuale ? "<option value='" + MENU_RIPRISTINA + "'>↩ Togli la scelta manuale</option>" : "") + "</select>" : "";
-      return "<tr class='sc-menu-voce' hidden><th scope='row'>" + esc(v.nome) + (v.manuale ? " <small class='sc-menu-manuale'>scelta a mano</small>" : "") + (nota ? "<small>" + nota + "</small>" : "") + sposta
+      return "<tr class='sc-menu-voce'" + (aperte ? "" : " hidden") + "><th scope='row'>" + esc(v.nome) + (v.manuale ? " <small class='sc-menu-manuale'>scelta a mano</small>" : "") + (nota ? "<small>" + nota + "</small>" : "") + sposta
         + "</th><td>" + prezzi(v) + "</td>" + numeri(v) + "</tr>";
     }).join("");
     return "<tbody class='sc-menu-gruppo'><tr class='sc-menu-categoria'><th scope='row'>" + nome + "</th><td>" + nd + "</td>"
@@ -872,14 +964,14 @@ function htmlDashboard(s, d) {
   const ore = turni.map((n, i) => ({ lab: hh(6 + 3 * i) + "–" + hh(9 + 3 * i), n }));
   const spesa = s.spesa.n.map((n, i) => ({ n, lab: i === 0 ? "< " + s.spesa.edges[1] + " €"
     : i === s.spesa.edges.length - 1 ? s.spesa.edges[i] + "+ €" : s.spesa.edges[i] + "–" + s.spesa.edges[i + 1] + " €" }));
-  const menu = s.menu;
-  return "<div class='card st-riepilogo'>" + (menu ? "<div class='sc-menu-scroll' tabindex='0' role='region' aria-label='Incassi per categoria e voce del menù'>" : "")
+  const menu = s.menu, mt = menu ? menuTabella(menu, s.incasso, s.conti) : null;
+  return "<div class='card st-riepilogo'>" + (menu ? menuFiltri(menu, mt) : "") + (menu ? "<div class='sc-menu-scroll' tabindex='0' role='region' aria-label='Incassi per categoria e voce del menù'>" : "")
     + "<table" + (menu ? " id='sc-menu' class='sc-menu' aria-describedby='sc-menu-metodo'" : "") + " aria-label='Riepilogo del periodo'>"
     + (menu ? "<colgroup><col><col><col><col><col></colgroup>" : "")
-    + "<thead><tr>" + (menu ? "<th scope='col'>Categoria / voce</th><th scope='col'>Listino</th>" : "") + intestazioni.map(x => "<th scope='col'>" + x + "</th>").join("")
-    + "</tr></thead><tbody><tr" + (menu ? " class='sc-menu-tot'><th scope='row' colspan='2'>Totale</th>" : ">")
+    + "<thead>" + (menu ? menuTesta() : "<tr>" + intestazioni.map(x => "<th scope='col'>" + x + "</th>").join("") + "</tr>")
+    + "</thead><tbody><tr" + (menu ? " class='sc-menu-tot'><th scope='row' colspan='2'>Totale</th>" : ">")
     + celle.map(([val, lab]) => "<td><strong>" + val + "</strong><small>" + lab + "</small></td>").join("") + "</tr></tbody>"
-    + stMenu(menu, s.incasso, s.conti) + "</table>" + (menu ? "</div><p class='sm sc-menu-indizio'>Scorri la tabella per vedere tutte le colonne →</p>" : "")
+    + (menu ? mt.html : "") + "</table>" + (menu ? "</div><p class='sm sc-menu-indizio'>Scorri la tabella per vedere tutte le colonne →</p>" : "")
     + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> persone registrate sui conti che includono la categoria o la voce; non sono sommabili tra righe. <b>Fatturato:</b> importo ZMenu al netto degli sconti di riga. <b>Scontrino medio:</b> contributo calcolato su tutti i conti del periodo. I conti divisi contano una volta nella media e sono esclusi dai coperti.</p>"
       + "<p class='sm st-riepilogo-nota'>Apri una categoria per vedere le voci e i prezzi del <a href='" + escA(menu.fonte) + "' target='_blank' rel='noopener noreferrer'>menù ufficiale Meduza</a>. Le voci non abbinate e l’eventuale scarto tra le righe e il totale di cassa restano separati.</p>"
       : "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p>") + "</div>"
