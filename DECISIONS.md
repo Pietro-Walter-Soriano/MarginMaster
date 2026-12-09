@@ -4541,3 +4541,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-334 — Confronto tra locali: ordinamento e classificazione (09/12/2026)
 **Decisione:** ordinamento bidirezionale dalle intestazioni; ricerca e filtri a cascata per categoria, sottocategoria e gruppo; raggruppamento selezionabile, disattivabile per ordinare l'intera lista. Si usa il percorso più frequente di ogni locale nel periodo, includendo le assegnazioni manuali esatte; il gruppo automatico deriva dalle regole del notturno. Se i percorsi differiscono, si mostrano entrambi e il confronto compare una sola volta sotto un percorso corrispondente ai filtri. **Perché:** trovare i divari per famiglia senza duplicare o alterare i confronti. **Scartati:** una classificazione unica imposta ai due locali e la duplicazione di un articolo in più sezioni. Nessuna migrazione.
+
+## D-335 — Dettaglio confronto prezzi e fatture su richiesta (09/12/2026)
+**Decisione:** al clic, aprire una finestra con serie giornaliere ponderate, fatture per locale e statistiche, sugli stessi acquisti del confronto. I link ai documenti verificano accesso a entrambi i locali e permessi Fatture senza cambiare il locale della sessione. **Perché:** spiegare il divario partendo dagli acquisti che lo generano. **Scartato:** includere documenti e serie nella risposta della lista. Nessuna migrazione.
