@@ -1,0 +1,1820 @@
+{
+ "nota": "Corrispondenza ESATTA sul nome normalizzato dell'articolo di cassa; si applica solo quando il listino non riconosce la voce. Per correggere un errore basta togliere la chiave.",
+ "modello": "claude-haiku-5-5",
+ "soglia": 0.75,
+ "aggiornato": "2026-12-09",
+ "voci": {
+  "pugliese": {
+   "gruppo": "Pizze",
+   "nome": "PUGLIESE",
+   "confidenza": 0.95,
+   "perche": "Nome di pizza"
+  },
+  "cristal 0 50": {
+   "gruppo": "Birre",
+   "nome": "CRISTAL 0,50",
+   "confidenza": 0.95,
+   "perche": "Cristal 0.50 cl, birra"
+  },
+  "acqua naturale 1lt": {
+   "gruppo": "Analcolici",
+   "nome": "ACQUA NATURALE 1LT",
+   "confidenza": 0.95,
+   "perche": "Acqua naturale, bevanda analcolica"
+  },
+  "entrecote angus con patate": {
+   "gruppo": "Carni",
+   "nome": "Entrecote Angus CON PATATE",
+   "confidenza": 0.9,
+   "perche": "Entrecote Angus con contorno di patate"
+  },
+  "alt bufal reggian": {
+   "gruppo": "Pizze",
+   "nome": "ALT BUFAL REGGIAN",
+   "confidenza": 0.85,
+   "perche": "ALT = alternativa pizza, bufala e reggiano"
+  },
+  "tagliere prosciutto crudo": {
+   "gruppo": "Taglieri",
+   "nome": "Tagliere Prosciutto crudo",
+   "confidenza": 0.97,
+   "perche": "Tagliere di prosciutto crudo"
+  },
+  "cristal 0 25": {
+   "gruppo": "Birre",
+   "nome": "CRISTAL 0,25",
+   "confidenza": 0.95,
+   "perche": "Cristal 0.25 cl, birra"
+  },
+  "acqua frizzante 1lt": {
+   "gruppo": "Analcolici",
+   "nome": "ACQUA FRIZZANTE 1LT",
+   "confidenza": 0.95,
+   "perche": "Acqua frizzante, bevanda analcolica"
+  },
+  "coca 0": {
+   "gruppo": "Analcolici",
+   "nome": "COCA 0",
+   "confidenza": 0.97,
+   "perche": "Coca cola zero"
+  },
+  "filetto di picanha": {
+   "gruppo": "Carni",
+   "nome": "Filetto di picanha",
+   "confidenza": 0.95,
+   "perche": "Filetto di picanha, taglio di carne"
+  },
+  "capricciosa": {
+   "gruppo": "Pizze",
+   "nome": "CAPRICCIOSA",
+   "confidenza": 0.97,
+   "perche": "Nome di pizza"
+  },
+  "bruschetta pulled bbq": {
+   "gruppo": "Antipasti",
+   "nome": "BRUSCHETTA PULLED BBQ",
+   "confidenza": 0.95,
+   "perche": "Bruschetta pulled pork"
+  },
+  "parma verde": {
+   "gruppo": "Pizze",
+   "nome": "Parma verde",
+   "confidenza": 0.75,
+   "perche": "Probabile pizza con parma, come Parma e Bufala"
+  },
+  "valtellina": {
+   "gruppo": "Pizze",
+   "nome": "VALTELLINA",
+   "confidenza": 0.95,
+   "perche": "Nome di pizza"
+  },
+  "tiramisu": {
+   "gruppo": "Dolci",
+   "nome": "TIRAMISU",
+   "confidenza": 0.98,
+   "perche": "Tiramisù"
+  },
+  "filetto di manzo con patate": {
+   "gruppo": "Carni",
+   "nome": "Filetto di manzo CON PATATE",
+   "confidenza": 0.92,
+   "perche": "Filetto di manzo con patate"
+  },
+  "kwak 0 25": {
+   "gruppo": "Birre",
+   "nome": "KWAK 0,25",
+   "confidenza": 0.9,
+   "perche": "Kwak 0.25, birra belga"
+  },
+  "marinara 2 0": {
+   "gruppo": "Pizze",
+   "nome": "MARINARA 2.0",
+   "confidenza": 0.8,
+   "perche": "Marinara, tipologia di pizza"
+  },
+  "cheesecake": {
+   "gruppo": "Dolci",
+   "nome": "CHEESECAKE",
+   "confidenza": 0.97,
+   "perche": "Cheesecake"
+  },
+  "weiss 0 50": {
+   "gruppo": "Birre",
+   "nome": "WEISS 0,50",
+   "confidenza": 0.9,
+   "perche": "Weiss 0.50, birra di frumento"
+  },
+  "bruschette del contadino": {
+   "gruppo": "Antipasti",
+   "nome": "Bruschette del contadino",
+   "confidenza": 0.9,
+   "perche": "Bruschette, antipasto"
+  },
+  "cocktail premium": {
+   "gruppo": "Cocktail",
+   "nome": "COCKTAIL PREMIUM",
+   "confidenza": 0.75,
+   "perche": "Cocktail premium, generico ma da bar"
+  },
+  "bulldog 0 40": {
+   "gruppo": "Birre",
+   "nome": "BULLDOG 0,40",
+   "confidenza": 0.8,
+   "perche": "Bulldog 0.40, birra"
+  },
+  "romagnola": {
+   "gruppo": "Pizze",
+   "nome": "ROMAGNOLA",
+   "confidenza": 0.95,
+   "perche": "Nome di pizza"
+  },
+  "polpettine iberiche": {
+   "gruppo": "Antipasti",
+   "nome": "POLPETTINE IBERICHE",
+   "confidenza": 0.97,
+   "perche": "Polpettine iberiche"
+  },
+  "chianina italia igp": {
+   "gruppo": "Carni",
+   "nome": "Chianina Italia IGP",
+   "confidenza": 0.85,
+   "perche": "Chianina IGP, carne bovina"
+  },
+  "delizia al limone": {
+   "gruppo": "Dolci",
+   "nome": "Delizia al limone",
+   "confidenza": 0.95,
+   "perche": "Delizia al limone, dessert"
+  },
+  "tartare di angus meduza": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "Tartare di Angus MEDUZA",
+   "confidenza": 0.95,
+   "perche": "Tartare di Angus"
+  },
+  "tagliata di pollo tricolore": {
+   "gruppo": "Carni",
+   "nome": "Tagliata di pollo tricolore",
+   "confidenza": 0.95,
+   "perche": "Tagliata di pollo"
+  },
+  "panino porcino": {
+   "gruppo": "Carni",
+   "nome": "PANINO PORCINO",
+   "confidenza": 0.75,
+   "perche": "Panino di carne (porcino), rientra nei panini di carne"
+  },
+  "vedure al josper": {
+   "gruppo": "Contorni",
+   "nome": "VEDURE AL JOSPER",
+   "confidenza": 0.95,
+   "perche": "Corrisponde a Verdure al Josper del menù"
+  },
+  "torta": {
+   "gruppo": "Dolci",
+   "nome": "TORTA",
+   "confidenza": 0.75,
+   "perche": "Torta: dessert"
+  },
+  "campana": {
+   "gruppo": "Pizze",
+   "nome": "CAMPANA",
+   "confidenza": 0.95,
+   "perche": "Nome di pizza (CAMPANA)"
+  },
+  "calice rosso": {
+   "gruppo": "Vini",
+   "nome": "CALICE ROSSO",
+   "confidenza": 0.9,
+   "perche": "Calice di vino rosso"
+  },
+  "diavola e gorg": {
+   "gruppo": "Pizze",
+   "nome": "DIAVOLA E GORG",
+   "confidenza": 0.8,
+   "perche": "Pizza Diavola (variante con gorgonzola)"
+  },
+  "salsiccia e fr": {
+   "gruppo": "Pizze",
+   "nome": "SALSICCIA & FR",
+   "confidenza": 0.8,
+   "perche": "Pizza salsiccia e friarielli"
+  },
+  "carpaccio angus meduza": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "CARPACCIO ANGUS MEDUZA",
+   "confidenza": 0.95,
+   "perche": "Carpaccio di Black Angus Meduza"
+  },
+  "meduzas steack": {
+   "gruppo": "Carni",
+   "nome": "MEDUZA'S STEACK",
+   "confidenza": 0.85,
+   "perche": "Meduza Steak, taglio di carne"
+  },
+  "carpaccio di angus": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "Carpaccio di angus",
+   "confidenza": 0.95,
+   "perche": "Carpaccio di Black Angus"
+  },
+  "amai rosato susumaniello": {
+   "gruppo": "Vini",
+   "nome": "AMAI ROSATO SUSUMANIELLO",
+   "confidenza": 0.85,
+   "perche": "Vino rosato (Susumaniello, uva pugliese)"
+  },
+  "calice rosato": {
+   "gruppo": "Vini",
+   "nome": "CALICE ROSATO",
+   "confidenza": 0.9,
+   "perche": "Calice di vino rosato"
+  },
+  "tagliere di formaggi": {
+   "gruppo": "Taglieri",
+   "nome": "Tagliere di formaggi",
+   "confidenza": 0.95,
+   "perche": "Tagliere di formaggi"
+  },
+  "souffle crema bayles": {
+   "gruppo": "Dolci",
+   "nome": "SOUFFLE CREMA BAYLES",
+   "confidenza": 0.75,
+   "perche": "Soufflé alla crema (Bayles): dessert"
+  },
+  "hb 0 50": {
+   "gruppo": "Birre",
+   "nome": "HB 0,50",
+   "confidenza": 0.85,
+   "perche": "Birra alla spina da 0,50"
+  },
+  "ripieno krudo": {
+   "gruppo": "Pizze",
+   "nome": "RIPIENO KRUDO",
+   "confidenza": 0.9,
+   "perche": "Pizza con RIPIENO, per regola pizze"
+  },
+  "grigliata mista": {
+   "gruppo": "Carni",
+   "nome": "Grigliata mista",
+   "confidenza": 0.85,
+   "perche": "Grigliata mista di carni"
+  },
+  "tartare black angus": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "TARTARE BLACK ANGUS",
+   "confidenza": 0.97,
+   "perche": "Tartare di Black Angus"
+  },
+  "talo primitivo di manduria": {
+   "gruppo": "Vini",
+   "nome": "TALO' PRIMITIVO DI MANDURIA",
+   "confidenza": 0.9,
+   "perche": "Vino Primitivo di Manduria"
+  },
+  "baba": {
+   "gruppo": "Dolci",
+   "nome": "BABA",
+   "confidenza": 0.9,
+   "perche": "Babà, dessert (Babà al rum)"
+  },
+  "tagliata pugliesina": {
+   "gruppo": "Carni",
+   "nome": "TAGLIATA PUGLIESINA",
+   "confidenza": 0.95,
+   "perche": "Tagliata pugliese: taglio di carne"
+  },
+  "carpaccio wagyu kagoshima": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "CARPACCIO WAGYU KAGOSHIMA",
+   "confidenza": 0.97,
+   "perche": "Carpaccio di Wagyu"
+  },
+  "weiss 0 30": {
+   "gruppo": "Birre",
+   "nome": "WEISS 0,30",
+   "confidenza": 0.9,
+   "perche": "Birra Weiss (Riegele) 0,30"
+  },
+  "pane bao al pulled": {
+   "gruppo": "Antipasti",
+   "nome": "PANE BAO AL PULLED",
+   "confidenza": 0.9,
+   "perche": "Pan Bao al pulled pork, come da menù"
+  },
+  "tag entrecote pugliesina": {
+   "gruppo": "Carni",
+   "nome": "Tag.entrecote PUGLIESINA",
+   "confidenza": 0.85,
+   "perche": "Tagliata di entrecote (Tag.)"
+  },
+  "fosters 0 50": {
+   "gruppo": "Birre",
+   "nome": "FOSTER'S 0,50",
+   "confidenza": 0.9,
+   "perche": "Birra Foster's 0,50"
+  },
+  "domodo negramaro s marzano": {
+   "gruppo": "Vini",
+   "nome": "DOMODO NEGRAMARO S.MARZANO",
+   "confidenza": 0.95,
+   "perche": "Vino Negramaro Domodo, Cantine San Marzano"
+  },
+  "cotto e funghi": {
+   "gruppo": "Pizze",
+   "nome": "COTTO E FUNGHI",
+   "confidenza": 0.9,
+   "perche": "Pizza cotto e funghi"
+  },
+  "charlottina di melanzane": {
+   "gruppo": "Antipasti",
+   "nome": "CHARLOTTINA DI MELANZANE",
+   "confidenza": 0.95,
+   "perche": "Charlottina di melanzana, come da esempi Antipasti"
+  },
+  "cerasuolo yava di carlo": {
+   "gruppo": "Vini",
+   "nome": "CERASUOLO YAVA DI CARLO",
+   "confidenza": 0.85,
+   "perche": "Cerasuolo di Cantina di Carlo, vino come Iava-Cantine di Carlo"
+  },
+  "panino pulled pork": {
+   "gruppo": "Carni",
+   "nome": "Panino Pulled pork",
+   "confidenza": 0.8,
+   "perche": "Panino di carne (pulled pork) = Carni"
+  },
+  "ottakringer 0 50": {
+   "gruppo": "Birre",
+   "nome": "OTTAKRINGER 0,50",
+   "confidenza": 0.95,
+   "perche": "Birra Ottakringer 0,50"
+  },
+  "tomahawk di red danisch": {
+   "gruppo": "Carni",
+   "nome": "Tomahawk di Red Danisch",
+   "confidenza": 0.95,
+   "perche": "Tomahawk, taglio di carne"
+  },
+  "filetto boscaiolo": {
+   "gruppo": "Carni",
+   "nome": "FILETTO BOSCAIOLO",
+   "confidenza": 0.95,
+   "perche": "Filetto Premium Boscaiolo"
+  },
+  "pinna gialla": {
+   "gruppo": "Birre",
+   "nome": "PINNA GIALLA",
+   "confidenza": 0.8,
+   "perche": "Pinna Gialla, birra artigianale"
+  },
+  "kimia pinot chiaromonte": {
+   "gruppo": "Vini",
+   "nome": "KIMIA -PINOT- CHIAROMONTE",
+   "confidenza": 0.75,
+   "perche": "Pinot, probabile vino Chiaromonte"
+  },
+  "patanegra intero": {
+   "gruppo": "Taglieri",
+   "nome": "PATANEGRA INTERO",
+   "confidenza": 0.85,
+   "perche": "Patanegra intero alla morsa, come da esempi Taglieri"
+  },
+  "dolomiti rossa": {
+   "gruppo": "Birre",
+   "nome": "DOLOMITI ROSSA",
+   "confidenza": 0.92,
+   "perche": "Birra Dolomiti Rossa"
+  },
+  "sumaest susumaniello": {
+   "gruppo": "Vini",
+   "nome": "SUMAEST SUSUMANIELLO",
+   "confidenza": 0.8,
+   "perche": "Susumaniello, vitigno pugliese: vino"
+  },
+  "flebo stronglager": {
+   "gruppo": "Birre",
+   "nome": "FLEBO STRONGLAGER",
+   "confidenza": 0.75,
+   "perche": "Strong lager: birra, marchio Flebo non noto"
+  },
+  "domodo primitivo s marzano": {
+   "gruppo": "Vini",
+   "nome": "DOMODO PRIMITIVO S.MARZANO",
+   "confidenza": 0.95,
+   "perche": "Primitivo Domodo Cantine San Marzano"
+  },
+  "ripieno pork": {
+   "gruppo": "Pizze",
+   "nome": "RIPIENO PORK",
+   "confidenza": 0.9,
+   "perche": "RIPIENO ... = pizza, come da regole"
+  },
+  "inedit estrella blanche": {
+   "gruppo": "Birre",
+   "nome": "INEDIT ESTRELLA BLANCHE",
+   "confidenza": 0.9,
+   "perche": "Estrellas Inedito / Estrella Blanche, birra"
+  },
+  "amatriciana gialla": {
+   "gruppo": "Pizze",
+   "nome": "AMATRICIANA GIALLA",
+   "confidenza": 0.75,
+   "perche": "Nome pizza con suffisso GIALLA (es. Margherita gialla)"
+  },
+  "hb 0 25": {
+   "gruppo": "Birre",
+   "nome": "HB 0,25",
+   "confidenza": 0.75,
+   "perche": "HB 0,25: birra alla spina formato 0,25"
+  },
+  "mezzamanica martina": {
+   "gruppo": "Primi",
+   "nome": "MEZZAMANICA MARTINA",
+   "confidenza": 0.9,
+   "perche": "Mezzamanica, pasta come Mezza manica Meduza"
+  },
+  "syrah sanpietrana": {
+   "gruppo": "Vini",
+   "nome": "SYRAH SANPIETRANA",
+   "confidenza": 0.9,
+   "perche": "Syrah, vino rosso"
+  },
+  "bue dolomitico": {
+   "gruppo": "Carni",
+   "nome": "BUE DOLOMITICO",
+   "confidenza": 0.75,
+   "perche": "Bue, taglio di carne bovina"
+  },
+  "carbonara": {
+   "gruppo": "Primi",
+   "nome": "CARBONARA",
+   "confidenza": 0.95,
+   "perche": "Carbonara, pasta"
+  },
+  "mezza manica caccio e pepe": {
+   "gruppo": "Primi",
+   "nome": "Mezza manica caccio e pepe",
+   "confidenza": 0.95,
+   "perche": "Mezza manica cacio e pepe, pasta"
+  },
+  "calice bianco": {
+   "gruppo": "Vini",
+   "nome": "CALICE BIANCO",
+   "confidenza": 0.9,
+   "perche": "Calice di vino bianco"
+  },
+  "semifreddo arancia": {
+   "gruppo": "Dolci",
+   "nome": "SEMIFREDDO ARANCIA",
+   "confidenza": 0.95,
+   "perche": "Semifreddo all'arancia, dessert"
+  },
+  "tagliere chicken wings bocconcini di p": {
+   "gruppo": "Taglieri",
+   "nome": "Tagliere Chicken wings, bocconcini di p",
+   "confidenza": 0.95,
+   "perche": "Tagliere di chicken wings e bocconcini"
+  },
+  "carpaccio wagyu sudtirol": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "CARPACCIO WAGYU SUDTIROL",
+   "confidenza": 0.95,
+   "perche": "Carpaccio di Wagyu"
+  },
+  "ripieno bologna": {
+   "gruppo": "Pizze",
+   "nome": "RIPIENO BOLOGNA",
+   "confidenza": 0.95,
+   "perche": "RIPIENO ... = pizza, come da regole"
+  },
+  "pumo rosato friz s marzano": {
+   "gruppo": "Vini",
+   "nome": "PUMO ROSATO FRIZ. S.MARZANO",
+   "confidenza": 0.95,
+   "perche": "Pumo rosato, Cantine San Marzano"
+  },
+  "diaframma angus gr 400": {
+   "gruppo": "Carni",
+   "nome": "DIAFRAMMA ANGUS GR 400",
+   "confidenza": 0.95,
+   "perche": "Diaframma Angus, taglio di carne"
+  },
+  "tartare capri": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "TARTARE CAPRI",
+   "confidenza": 0.95,
+   "perche": "Tartare di Capri"
+  },
+  "selezione salumi iberici": {
+   "gruppo": "Taglieri",
+   "nome": "SELEZIONE SALUMI IBERICI",
+   "confidenza": 0.85,
+   "perche": "Selezione di salumi iberici, tagliere"
+  },
+  "brut heritage patriarche": {
+   "gruppo": "Vini",
+   "nome": "BRUT HERITAGE PATRIARCHE",
+   "confidenza": 0.8,
+   "perche": "Brut, vino spumante/Champagne"
+  },
+  "cassatina artigianale": {
+   "gruppo": "Dolci",
+   "nome": "CASSATINA ARTIGIANALE",
+   "confidenza": 0.95,
+   "perche": "Cassatina artigianale, dolce"
+  },
+  "filetto cardoncello": {
+   "gruppo": "Carni",
+   "nome": "FILETTO CARDONCELLO",
+   "confidenza": 0.9,
+   "perche": "Filetto: taglio di carne"
+  },
+  "limoncello": {
+   "gruppo": "Amari",
+   "nome": "LIMONCELLO",
+   "confidenza": 0.85,
+   "perche": "Liquore al limone"
+  },
+  "forster 0 50": {
+   "gruppo": "Birre",
+   "nome": "FORSTER 0,50",
+   "confidenza": 0.95,
+   "perche": "Birra Forster 0,50"
+  },
+  "talo primitivo di manduria s marzano": {
+   "gruppo": "Vini",
+   "nome": "TALO PRIMITIVO DI MANDURIA S.MARZANO",
+   "confidenza": 0.95,
+   "perche": "Primitivo di Manduria, vino"
+  },
+  "4cheese": {
+   "gruppo": "Pizze",
+   "nome": "4CHEESE",
+   "confidenza": 0.95,
+   "perche": "Pizza 4 formaggi"
+  },
+  "versante negromaro rosato": {
+   "gruppo": "Vini",
+   "nome": "VERSANTE NEGROMARO ROSATO",
+   "confidenza": 0.95,
+   "perche": "Negroamaro rosato, vino"
+  },
+  "crema catalana frolla": {
+   "gruppo": "Dolci",
+   "nome": "CREMA CATALANA FROLLA",
+   "confidenza": 0.9,
+   "perche": "Crema catalana, dessert"
+  },
+  "demons share": {
+   "gruppo": "Rum Experience",
+   "nome": "DEMON'S SHARE",
+   "confidenza": 0.95,
+   "perche": "Demon's Share, rum premium"
+  },
+  "bulld0g 0 20": {
+   "gruppo": "Birre",
+   "nome": "BULLD0G 0,20",
+   "confidenza": 0.9,
+   "perche": "Birra Bulldog 0,20"
+  },
+  "jager": {
+   "gruppo": "Amari",
+   "nome": "JAGER",
+   "confidenza": 0.95,
+   "perche": "Jägermeister, liquore"
+  },
+  "fosters 0 25": {
+   "gruppo": "Birre",
+   "nome": "FOSTER'S 0,25",
+   "confidenza": 0.95,
+   "perche": "Birra Foster's 0,25"
+  },
+  "ripieno tonnaria": {
+   "gruppo": "Pizze",
+   "nome": "RIPIENO TONNARIA",
+   "confidenza": 0.9,
+   "perche": "RIPIENO: pizza ripiena"
+  },
+  "damm complot ipa": {
+   "gruppo": "Birre",
+   "nome": "DAMM COMPLOT IPA",
+   "confidenza": 0.95,
+   "perche": "Birra Damm Complot IPA"
+  },
+  "pumo rosato frizzante san marzano": {
+   "gruppo": "Vini",
+   "nome": "PUMO ROSATO FRIZZANTE SAN MARZANO",
+   "confidenza": 0.95,
+   "perche": "Rosato frizzante, vino"
+  },
+  "pasta baby": {
+   "gruppo": "Primi",
+   "nome": "Pasta baby",
+   "confidenza": 0.85,
+   "perche": "Pasta per bambini"
+  },
+  "ottakringer 0 25": {
+   "gruppo": "Birre",
+   "nome": "OTTAKRINGER 0,25",
+   "confidenza": 0.95,
+   "perche": "Birra Ottakringer 0,25"
+  },
+  "mez man meduza": {
+   "gruppo": "Primi",
+   "nome": "MEZ.MAN. MEDUZA",
+   "confidenza": 0.9,
+   "perche": "Mezza manica Meduza, pasta"
+  },
+  "cockatail super premium": {
+   "gruppo": "Cocktail",
+   "nome": "COCKATAIL SUPER PREMIUM",
+   "confidenza": 0.85,
+   "perche": "Cocktail super premium"
+  },
+  "ca del bosco": {
+   "gruppo": "Vini",
+   "nome": "CA DEL BOSCO",
+   "confidenza": 0.9,
+   "perche": "Ca' del Bosco, produttore di vini"
+  },
+  "rose heritage patriarche": {
+   "gruppo": "Vini",
+   "nome": "ROSE' HERITAGE PATRIARCHE",
+   "confidenza": 0.9,
+   "perche": "Rosé Champagne Patriarche"
+  },
+  "sorbetto": {
+   "gruppo": "Dolci",
+   "nome": "SORBETTO",
+   "confidenza": 0.85,
+   "perche": "Sorbetto, dessert"
+  },
+  "muro santangelo chiaromonte": {
+   "gruppo": "Vini",
+   "nome": "MURO SANT'ANGELO CHIAROMONTE",
+   "confidenza": 0.9,
+   "perche": "Aglianico Chiaromonte, vino"
+  },
+  "augustiner 0 50": {
+   "gruppo": "Birre",
+   "nome": "AUGUSTINER 0,50",
+   "confidenza": 0.95,
+   "perche": "Birra Augustiner 0,50"
+  },
+  "clicquot": {
+   "gruppo": "Vini",
+   "nome": "CLICQUOT",
+   "confidenza": 0.9,
+   "perche": "Veuve Clicquot, champagne"
+  },
+  "tagliata entrecote boscaiola": {
+   "gruppo": "Carni",
+   "nome": "TAGLIATA ENTRECOTE BOSCAIOLA",
+   "confidenza": 0.95,
+   "perche": "Tagliata entrecote boscaiola"
+  },
+  "arg tempranillo selecion la consulta": {
+   "gruppo": "Vini",
+   "nome": "ARG-TEMPRANILLO SELECION LA CONSULTA",
+   "confidenza": 0.9,
+   "perche": "Tempranillo, vino rosso"
+  },
+  "picanha wagyu": {
+   "gruppo": "Carni",
+   "nome": "PICANHA WAGYU",
+   "confidenza": 0.85,
+   "perche": "Picanha wagyu, taglio di carne"
+  },
+  "bomba carta": {
+   "gruppo": "Amari",
+   "nome": "BOMBA CARTA",
+   "confidenza": 0.9,
+   "perche": "Bomba Carta, amaro sardo"
+  },
+  "versante primitivo rosso": {
+   "gruppo": "Vini",
+   "nome": "VERSANTE PRIMITIVO ROSSO",
+   "confidenza": 0.95,
+   "perche": "Primitivo rosso, vino"
+  },
+  "norcia e friarielli": {
+   "gruppo": "Pizze",
+   "nome": "NORCIA E FRIARIELLI",
+   "confidenza": 0.95,
+   "perche": "NORCIA: nome pizza"
+  },
+  "gelato cocco": {
+   "gruppo": "Dolci",
+   "nome": "GELATO COCCO",
+   "confidenza": 0.85,
+   "perche": "Gelato al cocco, dessert"
+  },
+  "carmenere piu": {
+   "gruppo": "Vini",
+   "nome": "CARMENERE PIU'",
+   "confidenza": 0.9,
+   "perche": "Carmenère, vino"
+  },
+  "caffe": {
+   "gruppo": "Analcolici",
+   "nome": "CAFFE",
+   "confidenza": 0.9,
+   "perche": "Caffè: Analcolici per regola"
+  },
+  "messer oto aglianico 100 mad graz": {
+   "gruppo": "Vini",
+   "nome": "MESSER OTO AGLIANICO 100% MAD.GRAZ.",
+   "confidenza": 0.9,
+   "perche": "Aglianico 100%, vino"
+  },
+  "zinfandel": {
+   "gruppo": "Vini",
+   "nome": "ZINFANDEL",
+   "confidenza": 0.85,
+   "perche": "Zinfandel: vino rosso varietale"
+  },
+  "tignanello": {
+   "gruppo": "Vini",
+   "nome": "TIGNANELLO",
+   "confidenza": 0.9,
+   "perche": "Tignanello: vino rosso toscano noto"
+  },
+  "minoki": {
+   "gruppo": "Rum Experience",
+   "nome": "MINOKI",
+   "confidenza": 0.75,
+   "perche": "Minoki: presente nel menu come rum cask finished"
+  },
+  "paleta patanegra": {
+   "gruppo": "Taglieri",
+   "nome": "Paleta Patanegra",
+   "confidenza": 0.8,
+   "perche": "Paleta Patanegra: salumi iberici, come Patanegra in Taglieri"
+  },
+  "chardonnay domodo s marzano": {
+   "gruppo": "Vini",
+   "nome": "CHARDONNAY - DOMODO' S.MARZANO",
+   "confidenza": 0.9,
+   "perche": "Chardonnay Domodo: vino, corrisponde alla voce Vini"
+  },
+  "chianti classico frescobaldi": {
+   "gruppo": "Vini",
+   "nome": "CHIANTI CLASSICO FRESCOBALDI",
+   "confidenza": 0.92,
+   "perche": "Chianti Classico: vino rosso"
+  },
+  "amarone valpolicella cant tommasi": {
+   "gruppo": "Vini",
+   "nome": "AMARONE VALPOLICELLA CANT.TOMMASI",
+   "confidenza": 0.92,
+   "perche": "Amarone della Valpolicella: vino rosso"
+  },
+  "fusillone cacio e pepe": {
+   "gruppo": "Primi",
+   "nome": "FUSILLONE CACIO E PEPE",
+   "confidenza": 0.9,
+   "perche": "Fusillone cacio e pepe: pasta"
+  },
+  "barbera dalba punset": {
+   "gruppo": "Vini",
+   "nome": "BARBERA D'ALBA PUNSET",
+   "confidenza": 0.92,
+   "perche": "Barbera d'Alba: vino rosso"
+  },
+  "mez man cacio pepe tartare": {
+   "gruppo": "Primi",
+   "nome": "MEZ.MAN. CACIO PEPE TARTARE",
+   "confidenza": 0.8,
+   "perche": "Mezza manica cacio e pepe: pasta, 'tartare' ambiguo"
+  },
+  "fusillone wagyu": {
+   "gruppo": "Primi",
+   "nome": "FUSILLONE WAGYU",
+   "confidenza": 0.9,
+   "perche": "Fusillone Wagyu: pasta con Wagyu"
+  },
+  "primitivo 60 anni": {
+   "gruppo": "Vini",
+   "nome": "PRIMITIVO 60 ANNI",
+   "confidenza": 0.85,
+   "perche": "Primitivo: vino rosso pugliese"
+  },
+  "gewurztraminer aicholz": {
+   "gruppo": "Vini",
+   "nome": "Gewurztraminer AICHOLZ",
+   "confidenza": 0.92,
+   "perche": "Gewurztraminer Aicholz: vino bianco"
+  },
+  "prosecco base": {
+   "gruppo": "Vini",
+   "nome": "PROSECCO BASE",
+   "confidenza": 0.9,
+   "perche": "Prosecco: vino spumante"
+  },
+  "orecchietta cime di rapa e limone": {
+   "gruppo": "Primi",
+   "nome": "Orecchietta cime di rapa e limone",
+   "confidenza": 0.9,
+   "perche": "Orecchiette cime di rapa: pasta"
+  },
+  "la hechicera": {
+   "gruppo": "Rum Experience",
+   "nome": "LA HECHICERA",
+   "confidenza": 0.9,
+   "perche": "La Hechicera: rum riserva presente nel menu"
+  },
+  "senza lattosio": {
+   "gruppo": "Supplementi",
+   "nome": "+SENZA LATTOSIO",
+   "confidenza": 0.97,
+   "perche": "Voce che inizia con +: aggiunta"
+  },
+  "kentucky steaks": {
+   "gruppo": "Carni",
+   "nome": "KENTUCKY STEAKS",
+   "confidenza": 0.8,
+   "perche": "Kentucky Steaks: taglio di carne"
+  },
+  "talo salice salentino s marzano": {
+   "gruppo": "Vini",
+   "nome": "TALO SALICE SALENTINO S.MARZANO",
+   "confidenza": 0.92,
+   "perche": "Salice Salentino: vino rosso pugliese"
+  },
+  "birra mahou no glutine": {
+   "gruppo": "Birre",
+   "nome": "BIRRA MAHOU NO GLUTINE",
+   "confidenza": 0.9,
+   "perche": "Birra Mahou senza glutine"
+  },
+  "crudo": {
+   "gruppo": "Supplementi",
+   "nome": "+CRUDO",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "4 valli starlight brut": {
+   "gruppo": "Vini",
+   "nome": "4 VALLI STARLIGHT - BRUT",
+   "confidenza": 0.85,
+   "perche": "Brut: vino spumante"
+  },
+  "askos susu masseria li veli": {
+   "gruppo": "Vini",
+   "nome": "ASKOS SUSU MASSERIA LI VELI",
+   "confidenza": 0.8,
+   "perche": "Askos Susu, Masseria Li Veli: vino"
+  },
+  "senza glutine": {
+   "gruppo": "Supplementi",
+   "nome": "SENZA GLUTINE",
+   "confidenza": 0.9,
+   "perche": "Modifica: senza glutine"
+  },
+  "patanegra mezzo": {
+   "gruppo": "Taglieri",
+   "nome": "PATANEGRA MEZZO",
+   "confidenza": 0.8,
+   "perche": "Patanegra: prodotto iberico da tagliere"
+  },
+  "cerasuolo jasci e marchesani": {
+   "gruppo": "Vini",
+   "nome": "CERASUOLO JASCI & MARCHESANI",
+   "confidenza": 0.9,
+   "perche": "Cerasuolo: vino rosato abruzzese"
+  },
+  "tartare di wagyu sudtirol": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "TARTARE DI WAGYU SUDTIROL",
+   "confidenza": 0.95,
+   "perche": "Tartare di Wagyu"
+  },
+  "ravioletto barese": {
+   "gruppo": "Primi",
+   "nome": "RAVIOLETTO BARESE",
+   "confidenza": 0.85,
+   "perche": "Ravioletto barese: pasta ripiena"
+  },
+  "chardonnay vallone versante": {
+   "gruppo": "Vini",
+   "nome": "Chardonnay Vallone Versante",
+   "confidenza": 0.92,
+   "perche": "Chardonnay: vino bianco"
+  },
+  "montepulciano iava": {
+   "gruppo": "Vini",
+   "nome": "MONTEPULCIANO-IAVA",
+   "confidenza": 0.92,
+   "perche": "Montepulciano Iava: vino rosso"
+  },
+  "motta del lupo cacce mitte": {
+   "gruppo": "Vini",
+   "nome": "MOTTA DEL LUPO-CACC'E MITTE",
+   "confidenza": 0.9,
+   "perche": "Motta del Lupo Cacc'e Mitte: vino pugliese"
+  },
+  "luce brunello montalcino frescobaldi": {
+   "gruppo": "Vini",
+   "nome": "LUCE - BRUNELLO MONTALCINO - FRESCOBALDI",
+   "confidenza": 0.95,
+   "perche": "Brunello di Montalcino: vino rosso"
+  },
+  "attanasio primitivo di manduria": {
+   "gruppo": "Vini",
+   "nome": "ATTANASIO PRIMITIVO DI MANDURIA",
+   "confidenza": 0.92,
+   "perche": "Primitivo di Manduria: vino rosso"
+  },
+  "pecorino iava": {
+   "gruppo": "Vini",
+   "nome": "PECORINO IAVA",
+   "confidenza": 0.9,
+   "perche": "Pecorino Iava: vino bianco"
+  },
+  "bruschetta alla melanzana": {
+   "gruppo": "Antipasti",
+   "nome": "Bruschetta alla melanzana",
+   "confidenza": 0.9,
+   "perche": "Bruschetta alla melanzana: antipasto"
+  },
+  "uniqum": {
+   "gruppo": "Amari",
+   "nome": "UNIQUM",
+   "confidenza": 0.9,
+   "perche": "Unicum (refuso): amaro"
+  },
+  "forsters 0 25": {
+   "gruppo": "Birre",
+   "nome": "FORSTERS 0,25",
+   "confidenza": 0.9,
+   "perche": "Forster 0,25: birra"
+  },
+  "calice prosecco": {
+   "gruppo": "Vini",
+   "nome": "CALICE PROSECCO",
+   "confidenza": 0.9,
+   "perche": "Calice di prosecco: vino spumante al calice"
+  },
+  "lo scongiuro nero davola": {
+   "gruppo": "Vini",
+   "nome": "LO SCONGIURO NERO D'AVOLA",
+   "confidenza": 0.85,
+   "perche": "Nero d'Avola: vino rosso"
+  },
+  "bayles": {
+   "gruppo": "Amari",
+   "nome": "BAYLES",
+   "confidenza": 0.75,
+   "perche": "Baileys: liquore crema, non rum"
+  },
+  "elisir camboa": {
+   "gruppo": "Amari",
+   "nome": "ELISIR CAMBOA",
+   "confidenza": 0.8,
+   "perche": "Elisir: liquore"
+  },
+  "degustazione rum": {
+   "gruppo": "Rum Experience",
+   "nome": "DEGUSTAZIONE RUM",
+   "confidenza": 0.9,
+   "perche": "Degustazione di rum"
+  },
+  "spagna tempranillo rioja": {
+   "gruppo": "Vini",
+   "nome": "SPAGNA -TEMPRANILLO RIOJA",
+   "confidenza": 0.9,
+   "perche": "Tempranillo Rioja: vino rosso spagnolo"
+  },
+  "spritz campari": {
+   "gruppo": "Cocktail",
+   "nome": "SPRITZ CAMPARI",
+   "confidenza": 0.9,
+   "perche": "Spritz con Campari"
+  },
+  "ferrari maximum rose": {
+   "gruppo": "Vini",
+   "nome": "FERRARI MAXIMUM ROSE",
+   "confidenza": 0.85,
+   "perche": "Ferrari Maximum Rosé: spumante rosé"
+  },
+  "alt parm bufal": {
+   "gruppo": "Pizze",
+   "nome": "ALT PARM BUFAL",
+   "confidenza": 0.85,
+   "perche": "ALT = alternativa pizza (parmigiana bufala)"
+  },
+  "diplomatico": {
+   "gruppo": "Rum Experience",
+   "nome": "DIPLOMATICO",
+   "confidenza": 0.75,
+   "perche": "Diplomatico: marchio di rum"
+  },
+  "chicken wings": {
+   "gruppo": "Antipasti",
+   "nome": "Chicken wings",
+   "confidenza": 0.8,
+   "perche": "Chicken wings: sfizioso da antipasto"
+  },
+  "bufala": {
+   "gruppo": "Supplementi",
+   "nome": "+ BUFALA",
+   "confidenza": 0.95,
+   "perche": "Inizia con + : aggiunta a pizza"
+  },
+  "riegele augustus 8": {
+   "gruppo": "Birre",
+   "nome": "RIEGELE AUGUSTUS 8",
+   "confidenza": 0.9,
+   "perche": "Riegele Augustus: birra"
+  },
+  "borgogne pinot noir": {
+   "gruppo": "Vini",
+   "nome": "BORGOGNE PINOT NOIR",
+   "confidenza": 0.95,
+   "perche": "Borgogne Pinot Noir: vino rosso"
+  },
+  "augustiner 0 25": {
+   "gruppo": "Birre",
+   "nome": "AUGUSTINER 0,25",
+   "confidenza": 0.95,
+   "perche": "Augustiner 0,25: birra"
+  },
+  "mille ceppi nero di troia biancardi": {
+   "gruppo": "Vini",
+   "nome": "MILLE CEPPI NERO DI TROIA BIANCARDI",
+   "confidenza": 0.95,
+   "perche": "Nero di Troia: vino rosso"
+  },
+  "liveli negroamaro le contrade": {
+   "gruppo": "Vini",
+   "nome": "LIVELI NEGROAMARO LE CONTRADE",
+   "confidenza": 0.95,
+   "perche": "Negroamaro: vino rosso"
+  },
+  "rose montenisa": {
+   "gruppo": "Vini",
+   "nome": "ROSE' MONTENISA",
+   "confidenza": 0.9,
+   "perche": "Rosé Montenisa: vino spumante rosé"
+  },
+  "la capranera aglianico": {
+   "gruppo": "Vini",
+   "nome": "LA CAPRANERA-AGLIANICO",
+   "confidenza": 0.9,
+   "perche": "Aglianico: vino rosso"
+  },
+  "funghi": {
+   "gruppo": "Supplementi",
+   "nome": "-FUNGHI",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "hibu trhibu american ipa": {
+   "gruppo": "Birre",
+   "nome": "HIBU TRHIBU AMERICAN IPA",
+   "confidenza": 0.85,
+   "perche": "American IPA: birra"
+  },
+  "ca rugate valpolicella sup docg": {
+   "gruppo": "Vini",
+   "nome": "CA RUGATE VALPOLICELLA SUP DOCG",
+   "confidenza": 0.95,
+   "perche": "Valpolicella Superiore DOCG: vino rosso"
+  },
+  "agg crud buf ali cap": {
+   "gruppo": "Supplementi",
+   "nome": "AGG.CRUD, BUF,ALI,CAP",
+   "confidenza": 0.95,
+   "perche": "AGG. = aggiunta a pizza"
+  },
+  "mojito passion red fruit": {
+   "gruppo": "Cocktail",
+   "nome": "MOJITO PASSION RED FRUIT",
+   "confidenza": 0.95,
+   "perche": "Mojito: cocktail"
+  },
+  "cuvee royale montenisa": {
+   "gruppo": "Vini",
+   "nome": "CUVEE ROYALE MONTENISA",
+   "confidenza": 0.85,
+   "perche": "Cuvée Royale: spumante"
+  },
+  "tartare di manzo": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "Tartare di manzo",
+   "confidenza": 0.95,
+   "perche": "Tartare di manzo"
+  },
+  "tort ricotta e pera": {
+   "gruppo": "Dolci",
+   "nome": "TORT RICOTTA E PERA",
+   "confidenza": 0.9,
+   "perche": "Torta ricotta e pera: dessert"
+  },
+  "tartelleta bayleis": {
+   "gruppo": "Dolci",
+   "nome": "TARTELLETA BAYLEIS",
+   "confidenza": 0.85,
+   "perche": "Tartelletta: dolce"
+  },
+  "aggiunta pizza": {
+   "gruppo": "Supplementi",
+   "nome": "AGGIUNTA PIZZA",
+   "confidenza": 0.95,
+   "perche": "AGGIUNTA PIZZA: supplemento"
+  },
+  "tartellea frutti di bosco": {
+   "gruppo": "Dolci",
+   "nome": "TARTELLEA FRUTTI DI BOSCO",
+   "confidenza": 0.9,
+   "perche": "Tartelletta ai frutti di bosco: dolce"
+  },
+  "equipe 5 rose brut": {
+   "gruppo": "Vini",
+   "nome": "EQUIPE 5 ROSE' BRUT",
+   "confidenza": 0.85,
+   "perche": "Rosé Brut: spumante"
+  },
+  "bulleit bourbon": {
+   "gruppo": "Amari",
+   "nome": "BULLEIT BOURBON",
+   "confidenza": 0.8,
+   "perche": "Bourbon whiskey, non è rum: va in Amari"
+  },
+  "riegel privat": {
+   "gruppo": "Birre",
+   "nome": "RIEGEL PRIVAT",
+   "confidenza": 0.85,
+   "perche": "Riegele, birra tedesca"
+  },
+  "cocktail super premium": {
+   "gruppo": "Cocktail",
+   "nome": "COCKTAIL SUPER PREMIUM",
+   "confidenza": 0.75,
+   "perche": "Cocktail generico super premium"
+  },
+  "rosso di montalcino antinori": {
+   "gruppo": "Vini",
+   "nome": "ROSSO DI MONTALCINO ANTINORI",
+   "confidenza": 0.95,
+   "perche": "Rosso di Montalcino: vino"
+  },
+  "carpaccio di manzo": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "Carpaccio di manzo",
+   "confidenza": 0.95,
+   "perche": "Carpaccio di manzo"
+  },
+  "fernet": {
+   "gruppo": "Amari",
+   "nome": "FERNET",
+   "confidenza": 0.95,
+   "perche": "Fernet Branca, amaro"
+  },
+  "caraffa birra": {
+   "gruppo": "Birre",
+   "nome": "CARAFFA BIRRA",
+   "confidenza": 0.85,
+   "perche": "Caraffa di birra"
+  },
+  "blanche de silly": {
+   "gruppo": "Birre",
+   "nome": "blanche de Silly",
+   "confidenza": 0.95,
+   "perche": "Blanche de Silly, birra belga"
+  },
+  "lasagna al ragu": {
+   "gruppo": "Primi",
+   "nome": "LASAGNA AL RAGU'",
+   "confidenza": 0.95,
+   "perche": "Lasagna al ragù: pasta"
+  },
+  "calice di vino": {
+   "gruppo": "Vini",
+   "nome": "CALICE DI VINO",
+   "confidenza": 0.95,
+   "perche": "Calice di vino"
+  },
+  "birra ioi gluten free": {
+   "gruppo": "Birre",
+   "nome": "BIRRA IoI GLUTEN FREE",
+   "confidenza": 0.9,
+   "perche": "Birra gluten free"
+  },
+  "alt cetara": {
+   "gruppo": "Pizze",
+   "nome": "ALT CETARA",
+   "confidenza": 0.9,
+   "perche": "ALT = alternativa pizza, Cetara"
+  },
+  "pumo bianco frizzante san marzano": {
+   "gruppo": "Vini",
+   "nome": "PUMO BIANCO FRIZZANTE SAN MARZANO",
+   "confidenza": 0.9,
+   "perche": "Pumo bianco frizzante, vino"
+  },
+  "ruinart champagne": {
+   "gruppo": "Vini",
+   "nome": "RUINART CHAMPAGNE",
+   "confidenza": 0.9,
+   "perche": "Champagne Ruinart, vino spumante"
+  },
+  "montepulciano dabruzzo bio doc jasc": {
+   "gruppo": "Vini",
+   "nome": "MONTEPULCIANO D'ABRUZZO BIO - DOC - JASC",
+   "confidenza": 0.95,
+   "perche": "Montepulciano d'Abruzzo DOC, vino"
+  },
+  "prosecco rose doc brut treviso": {
+   "gruppo": "Vini",
+   "nome": "PROSECCO ROSE' DOC BRUT TREVISO",
+   "confidenza": 0.95,
+   "perche": "Prosecco rosé DOC, vino spumante"
+  },
+  "torta ai 3 cioccolati": {
+   "gruppo": "Dolci",
+   "nome": "Torta ai 3 cioccolati",
+   "confidenza": 0.95,
+   "perche": "Torta ai 3 cioccolati: dessert"
+  },
+  "barbera dalba pelisa": {
+   "gruppo": "Vini",
+   "nome": "BARBERA DALBA PELISA",
+   "confidenza": 0.95,
+   "perche": "Barbera d'Alba, vino"
+  },
+  "bottiglia di vino": {
+   "gruppo": "Vini",
+   "nome": "BOTTIGLIA DI VINO",
+   "confidenza": 0.85,
+   "perche": "Bottiglia di vino generica"
+  },
+  "tomawak irish angus": {
+   "gruppo": "Carni",
+   "nome": "Tomawak irish Angus",
+   "confidenza": 0.85,
+   "perche": "Tomahawk Angus: taglio di carne"
+  },
+  "filetto premium pugliesini": {
+   "gruppo": "Carni",
+   "nome": "FILETTO PREMIUM PUGLIESINI",
+   "confidenza": 0.9,
+   "perche": "Filetto premium: taglio di carne"
+  },
+  "kentucky steack": {
+   "gruppo": "Carni",
+   "nome": "KENTUCKY STEACK",
+   "confidenza": 0.85,
+   "perche": "Kentucky steak: taglio di carne"
+  },
+  "riegele privat": {
+   "gruppo": "Birre",
+   "nome": "RIEGELE PRIVAT",
+   "confidenza": 0.85,
+   "perche": "Riegele Privat, birra (variante di Riegele)"
+  },
+  "don papa": {
+   "gruppo": "Rum Experience",
+   "nome": "DON PAPA",
+   "confidenza": 0.9,
+   "perche": "Don Papa, rum"
+  },
+  "the bio limone": {
+   "gruppo": "Analcolici",
+   "nome": "THE BIO LIMONE",
+   "confidenza": 0.75,
+   "perche": "Bevanda al limone, analcolica"
+  },
+  "li veli primitivo rosso le contrade": {
+   "gruppo": "Vini",
+   "nome": "LI VELI PRIMITIVO ROSSO LE CONTRADE",
+   "confidenza": 0.95,
+   "perche": "Primitivo rosso, vino"
+  },
+  "talisker": {
+   "gruppo": "Amari",
+   "nome": "TALISKER",
+   "confidenza": 0.85,
+   "perche": "Talisker, whisky: non rum, va in Amari"
+  },
+  "patate fritte": {
+   "gruppo": "Supplementi",
+   "nome": "+PATATE FRITTE",
+   "confidenza": 0.95,
+   "perche": "Inizia con +: aggiunta a portata"
+  },
+  "graticciaia": {
+   "gruppo": "Vini",
+   "nome": "GRATICCIAIA",
+   "confidenza": 0.8,
+   "perche": "Graticciaia, vino toscano"
+  },
+  "versante negramaro rosso": {
+   "gruppo": "Vini",
+   "nome": "VERSANTE NEGRAMARO ROSSO",
+   "confidenza": 0.9,
+   "perche": "Negramaro rosso, vino"
+  },
+  "tonica": {
+   "gruppo": "Analcolici",
+   "nome": "TONICA",
+   "confidenza": 0.95,
+   "perche": "Tonica: analcolico"
+  },
+  "flebo kwak": {
+   "gruppo": "Birre",
+   "nome": "FLEBO KWAK",
+   "confidenza": 0.75,
+   "perche": "Kwak, birra belga"
+  },
+  "salame picc": {
+   "gruppo": "Supplementi",
+   "nome": "+SALAME PICC.",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "birra": {
+   "gruppo": "Birre",
+   "nome": "BIRRA",
+   "confidenza": 0.85,
+   "perche": "Birra generica alla spina o in bottiglia"
+  },
+  "cocktail margarita": {
+   "gruppo": "Cocktail",
+   "nome": "COCKTAIL MARGARITA",
+   "confidenza": 0.9,
+   "perche": "Cocktail Margarita"
+  },
+  "champagne jm gobillard rose": {
+   "gruppo": "Vini",
+   "nome": "CHAMPAGNE JM GOBILLARD ROSE'",
+   "confidenza": 0.85,
+   "perche": "Champagne rosé, vino spumante"
+  },
+  "champagne jm gobillard brut tradition": {
+   "gruppo": "Vini",
+   "nome": "CHAMPAGNE JM GOBILLARD BRUT TRADITION",
+   "confidenza": 0.85,
+   "perche": "Champagne Brut, vino spumante"
+  },
+  "bianco puglia trebbiano": {
+   "gruppo": "Vini",
+   "nome": "BIANCO PUGLIA-TREBBIANO",
+   "confidenza": 0.9,
+   "perche": "Vino bianco Puglia Trebbiano"
+  },
+  "ferrari blanc": {
+   "gruppo": "Vini",
+   "nome": "FERRARI BLANC",
+   "confidenza": 0.85,
+   "perche": "Ferrari Blanc de Blancs, spumante"
+  },
+  "disaronno": {
+   "gruppo": "Amari",
+   "nome": "DISARONNO",
+   "confidenza": 0.9,
+   "perche": "Liquore Disaronno (amaretto)"
+  },
+  "stracciatella": {
+   "gruppo": "Supplementi",
+   "nome": "+ STRACCIATELLA",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "buccia nera malv nero": {
+   "gruppo": "Vini",
+   "nome": "BUCCIA NERA MALV+NERO",
+   "confidenza": 0.8,
+   "perche": "Vino rosso Malvasia Nera (Buccia Nera)"
+  },
+  "ginger beer": {
+   "gruppo": "Analcolici",
+   "nome": "GINGER BEER",
+   "confidenza": 0.9,
+   "perche": "Ginger beer, bibita analcolica"
+  },
+  "pomidoro confit": {
+   "gruppo": "Supplementi",
+   "nome": "+POMIDORO CONFIT",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "braulio": {
+   "gruppo": "Amari",
+   "nome": "BRAULIO",
+   "confidenza": 0.9,
+   "perche": "Amaro Braulio"
+  },
+  "ipa fiera birra delleremo": {
+   "gruppo": "Birre",
+   "nome": "IPA FIERA - BIRRA DELL'EREMO",
+   "confidenza": 0.95,
+   "perche": "Birra IPA dell'Eremo"
+  },
+  "edmond dantes spumante": {
+   "gruppo": "Vini",
+   "nome": "EDMOND DANTES SPUMANTE",
+   "confidenza": 0.85,
+   "perche": "Spumante Edmond Dantès"
+  },
+  "chips di zucchine": {
+   "gruppo": "Supplementi",
+   "nome": "+CHIPS DI ZUCCHINE",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "lagrein rose": {
+   "gruppo": "Vini",
+   "nome": "LAGREIN ROSE",
+   "confidenza": 0.9,
+   "perche": "Vino rosato Lagrein"
+  },
+  "patate al forno": {
+   "gruppo": "Supplementi",
+   "nome": "+PATATE AL FORNO",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "streussel al caffe e cacao con musse": {
+   "gruppo": "Dolci",
+   "nome": "Streussel al caffe e cacao con musse",
+   "confidenza": 0.95,
+   "perche": "Dessert con caffè, cacao e mousse"
+  },
+  "torta ricotta e pera": {
+   "gruppo": "Dolci",
+   "nome": "Torta ricotta e pera",
+   "confidenza": 0.95,
+   "perche": "Torta di ricotta e pera, dessert"
+  },
+  "grigliata mista meduza": {
+   "gruppo": "Carni",
+   "nome": "Grigliata mista meduza",
+   "confidenza": 0.85,
+   "perche": "Grigliata mista di carne"
+  },
+  "tartare e tartufo": {
+   "gruppo": "Carpacci e Tartare",
+   "nome": "TARTARE E TARTUFO",
+   "confidenza": 0.95,
+   "perche": "Tartare con tartufo"
+  },
+  "capirinha": {
+   "gruppo": "Cocktail",
+   "nome": "CAPIRINHA",
+   "confidenza": 0.95,
+   "perche": "Caipirinha, cocktail"
+  },
+  "nikka whisky": {
+   "gruppo": "Amari",
+   "nome": "NIKKA WHISKY",
+   "confidenza": 0.85,
+   "perche": "Whisky, non rum: categoria Amari"
+  },
+  "jack daniel": {
+   "gruppo": "Amari",
+   "nome": "JACK DANIEL",
+   "confidenza": 0.85,
+   "perche": "Whiskey Jack Daniel's, non rum"
+  },
+  "alici": {
+   "gruppo": "Supplementi",
+   "nome": "+ALICI",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "caraffa coca": {
+   "gruppo": "Analcolici",
+   "nome": "CARAFFA COCA",
+   "confidenza": 0.9,
+   "perche": "Caraffa di Coca Cola"
+  },
+  "mozzarella": {
+   "gruppo": "Supplementi",
+   "nome": "-MOZZARELLA",
+   "confidenza": 0.95,
+   "perche": "Voce con - : modifica"
+  },
+  "grana": {
+   "gruppo": "Supplementi",
+   "nome": "-GRANA",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "li veli chardonnay le contrade": {
+   "gruppo": "Vini",
+   "nome": "LI VELI CHARDONNAY LE CONTRADE",
+   "confidenza": 0.95,
+   "perche": "Chardonnay Li Veli, vino bianco"
+  },
+  "serenello prosecco": {
+   "gruppo": "Vini",
+   "nome": "SERENELLO PROSECCO",
+   "confidenza": 0.9,
+   "perche": "Prosecco Serenello, vino spumante"
+  },
+  "prosciutto": {
+   "gruppo": "Supplementi",
+   "nome": "+PROSCIUTTO",
+   "confidenza": 0.95,
+   "perche": "Voce con + : aggiunta a pizza o portata"
+  },
+  "cedrata bio": {
+   "gruppo": "Analcolici",
+   "nome": "CEDRATA BIO",
+   "confidenza": 0.9,
+   "perche": "Cedrata bio, bibita analcolica"
+  },
+  "filetto al pepe verde": {
+   "gruppo": "Carni",
+   "nome": "Filetto al pepe verde",
+   "confidenza": 0.9,
+   "perche": "Filetto con pepe verde, piatto di carne"
+  },
+  "favetta e cicoria": {
+   "gruppo": "Contorni",
+   "nome": "FAVETTA E CICORIA",
+   "confidenza": 0.75,
+   "perche": "Favetta e cicoria, contorno tipico pugliese"
+  },
+  "tagliata di scottona allarancia": {
+   "gruppo": "Carni",
+   "nome": "Tagliata di scottona all'arancia",
+   "confidenza": 0.95,
+   "perche": "Tagliata di carne"
+  },
+  "gorgonzola": {
+   "gruppo": "Supplementi",
+   "nome": "-GORGONZOLA",
+   "confidenza": 0.98,
+   "perche": "Voce con - : modifica"
+  },
+  "tagliata di scottona": {
+   "gruppo": "Carni",
+   "nome": "Tagliata di scottona",
+   "confidenza": 0.95,
+   "perche": "Tagliata di carne"
+  },
+  "capocollo": {
+   "gruppo": "Supplementi",
+   "nome": "+CAPOCOLLO",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "tonno": {
+   "gruppo": "Supplementi",
+   "nome": "+TONNO",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "formaggio francese": {
+   "gruppo": "Supplementi",
+   "nome": "+FORMAGGIO FRANCESE",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "cicoriella ripassata aop": {
+   "gruppo": "Contorni",
+   "nome": "CICORIELLA RIPASSATA AOP",
+   "confidenza": 0.85,
+   "perche": "Verdura ripassata, contorno"
+  },
+  "tris bombette": {
+   "gruppo": "Antipasti",
+   "nome": "TRIS BOMBETTE",
+   "confidenza": 0.8,
+   "perche": "Tris di bombette, come Bombette Martinesi"
+  },
+  "cipolla caramellata": {
+   "gruppo": "Supplementi",
+   "nome": "+CIPOLLA CARAMELLATA",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "grappa tignanello": {
+   "gruppo": "Amari",
+   "nome": "GRAPPA TIGNANELLO",
+   "confidenza": 0.9,
+   "perche": "Grappa: liquore/grappa"
+  },
+  "crodino": {
+   "gruppo": "Analcolici",
+   "nome": "CRODINO",
+   "confidenza": 0.85,
+   "perche": "Crodino: bibita analcolica"
+  },
+  "lonza marinata alla barabietola": {
+   "gruppo": "Carni",
+   "nome": "Lonza marinata alla barabietola",
+   "confidenza": 0.9,
+   "perche": "Lonza marinata: taglio di carne"
+  },
+  "pomodoro fresco": {
+   "gruppo": "Supplementi",
+   "nome": "+POMODORO FRESCO",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "pure al josper": {
+   "gruppo": "Contorni",
+   "nome": "PURE AL JOSPER",
+   "confidenza": 0.85,
+   "perche": "Purea di patate al Josper, contorno"
+  },
+  "verdure grill": {
+   "gruppo": "Supplementi",
+   "nome": "+verdure grill",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "wurstel": {
+   "gruppo": "Supplementi",
+   "nome": "+WURSTEL",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "rucola": {
+   "gruppo": "Supplementi",
+   "nome": "-RUCOLA",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "sambuca": {
+   "gruppo": "Amari",
+   "nome": "SAMBUCA",
+   "confidenza": 0.9,
+   "perche": "Sambuca: liquore"
+  },
+  "bacon": {
+   "gruppo": "Supplementi",
+   "nome": "+BACON",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "carciofi": {
+   "gruppo": "Supplementi",
+   "nome": "-CARCIOFI",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "polvere olive": {
+   "gruppo": "Supplementi",
+   "nome": "+POLVERE OLIVE",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "mozz senza lattosio": {
+   "gruppo": "Supplementi",
+   "nome": "MOZZ SENZA LATTOSIO",
+   "confidenza": 0.95,
+   "perche": "Modifica pizza: senza lattosio"
+  },
+  "bresaola": {
+   "gruppo": "Supplementi",
+   "nome": "+BRESAOLA",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "mozzarella bufala": {
+   "gruppo": "Supplementi",
+   "nome": "+MOZZARELLA BUFALA",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "speck": {
+   "gruppo": "Supplementi",
+   "nome": "+SPECK",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "stracchino": {
+   "gruppo": "Supplementi",
+   "nome": "+STRACCHINO",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "red bull": {
+   "gruppo": "Analcolici",
+   "nome": "RED BULL",
+   "confidenza": 0.95,
+   "perche": "Red Bull: bevanda energetica"
+  },
+  "granella pistacchio": {
+   "gruppo": "Supplementi",
+   "nome": "+granella pistacchio",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "san bitter rossa": {
+   "gruppo": "Analcolici",
+   "nome": "SAN BITTER ROSSA",
+   "confidenza": 0.8,
+   "perche": "San Bitter: bibita amara analcolica"
+  },
+  "cacioricotta": {
+   "gruppo": "Supplementi",
+   "nome": "+CACIORICOTTA",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "mandorle": {
+   "gruppo": "Supplementi",
+   "nome": "+MANDORLE",
+   "confidenza": 0.98,
+   "perche": "Voce con + : aggiunta"
+  },
+  "acciughe": {
+   "gruppo": "Supplementi",
+   "nome": "-ACCIUGHE",
+   "confidenza": 0.98,
+   "perche": "Voce con - : modifica"
+  },
+  "basilico": {
+   "gruppo": "Supplementi",
+   "nome": "+BASILICO",
+   "confidenza": 0.95,
+   "perche": "Inizia con '+': aggiunta a pizza/portata"
+  },
+  "fagioli": {
+   "gruppo": "Supplementi",
+   "nome": "-FAGIOLI",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "melanzane": {
+   "gruppo": "Supplementi",
+   "nome": "-MELANZANE",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "origano": {
+   "gruppo": "Supplementi",
+   "nome": "+ORIGANO",
+   "confidenza": 0.95,
+   "perche": "Inizia con '+': aggiunta a pizza/portata"
+  },
+  "patatine fritte": {
+   "gruppo": "Supplementi",
+   "nome": "-PATATINE FRITTE",
+   "confidenza": 0.9,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "pomodoro": {
+   "gruppo": "Supplementi",
+   "nome": "+POMODORO",
+   "confidenza": 0.95,
+   "perche": "Inizia con '+': aggiunta a pizza/portata"
+  },
+  "zucchine": {
+   "gruppo": "Supplementi",
+   "nome": "-ZUCCHINE",
+   "confidenza": 0.95,
+   "perche": "Inizia con '-': modifica a pizza/portata"
+  },
+  "aggiunta": {
+   "gruppo": "Supplementi",
+   "nome": "+ AGGIUNTA",
+   "confidenza": 0.95,
+   "perche": "'+ AGGIUNTA': aggiunta a pizza/portata"
+  },
+  "capperi": {
+   "gruppo": "Supplementi",
+   "nome": "+CAPPERI",
+   "confidenza": 0.95,
+   "perche": "Inizia con '+': aggiunta a pizza/portata"
+  },
+  "poca mozzarella": {
+   "gruppo": "Supplementi",
+   "nome": "POCA MOZZARELLA",
+   "confidenza": 0.85,
+   "perche": "Modifica alla quantità di mozzarella su pizza"
+  },
+  "tagliata": {
+   "gruppo": "Carni",
+   "nome": "TAGLIATA",
+   "confidenza": 0.85,
+   "perche": "Tagliata è un taglio di carne"
+  }
+ }
+}

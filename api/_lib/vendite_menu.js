@@ -37,9 +37,14 @@ function prepara(menu) {
     const gruppo = nome === "Coperto" ? nome : EXTRA;
     registra(gruppo, { id: nome, nome, sezione: gruppo, prezzi: [[prezzo]] }, nome === "Coperto" ? [nome, "Coperti"] : [nome]);
   }
-  return { fonte: menu.fonte, gruppi, indice };
+  return { fonte: menu.fonte, gruppi, indice, lessico: new Map() };
 }
 const CATALOGHI = new Map([...MENU_PER_LOCALE].map(([locale, menu]) => [locale, prepara(menu)]));
+// Lessico delle voci di cassa non presenti nel listino, per locale (scripts/genera_lessico_cassa.js).
+for (const [locale, file] of [["meduza", "../../config/lessico_cassa_meduza.json"]]) {
+  let l; try { l = require(file); } catch { continue; }
+  for (const [k, v] of Object.entries(l.voci || {})) CATALOGHI.get(locale).lessico.set(k, v.gruppo);
+}
 
 function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
   const cat = CATALOGHI.get(locale);
@@ -64,8 +69,14 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
       // gruppo danno il fatturato di categoria, senza attribuirlo a un formato arbitrario.
       const candidati = a && b ? a.filter(x => b.some(y => y.id === x.id)) : a || b || [];
       const gruppo = candidati[0]?.gruppo;
-      abbinamenti.set(aid, gruppo && candidati.every(x => x.gruppo === gruppo)
-        ? { gruppo, id: candidati.length === 1 ? candidati[0].id : null } : null);
+      let esito = gruppo && candidati.every(x => x.gruppo === gruppo)
+        ? { gruppo, id: candidati.length === 1 ? candidati[0].id : null } : null;
+      // Solo se il listino non conosce affatto la voce: lessico a corrispondenza esatta (D-347). Mai su nomi discordanti.
+      if (!esito && !candidati.length && !(a && b)) {
+        const l = cat.lessico.get(n) || cat.lessico.get(breve);
+        if (l && cat.gruppi.has(l)) esito = { gruppo: l, id: null };
+      }
+      abbinamenti.set(aid, esito);
     }
     return abbinamenti.get(aid);
   };
@@ -126,4 +137,4 @@ async function leggiMenu(pz, tenant, documenti, anagrafica, incasso) {
   return aggregaMenu(tenant, righe, anagrafica, incasso, documenti);
 }
 
-module.exports = { haMenu: locale => CATALOGHI.has(locale), aggregaMenu, leggiMenu };
+module.exports = { normalizza, haMenu: locale => CATALOGHI.has(locale), aggregaMenu, leggiMenu };

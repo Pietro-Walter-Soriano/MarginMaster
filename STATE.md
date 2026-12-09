@@ -1,7 +1,9 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
-## Stato (2026-12-07/09)
+## Stato (2026-12-07/10)
+- **D-347 (10/12):** Registro di cassa Meduza: lessico di 302 voci (haiku 5.5, confidenza ≥0,75) che assegna alle categorie del listino le voci non abbinate, aggiunte «+X» in Supplementi. Solo se il listino non riconosce la voce; quadratura invariata. Fuori le voci incerte (menù fissi, nomi opachi, NORCIA). Test `check_vendite_menu`. Nessuna migrazione.
+
 - **VPS attuale `6b5ef791d8`, D-344/346, `/readyz` verificato:** Registro di cassa Meduza: totali, categorie espandibili e singole voci nella stessa tabella, con listino, coperti, fatturato e contributo allo scontrino medio. Colonna dei nomi fissa su schermi stretti. Catalogo completo (28 sezioni, 208 voci, 210 prezzi e 3 tariffe); non abbinati e quadratura separati. Collaudo sintetico e Chrome. Tuka invariato; nessuna migrazione né push; D-320 escluso dal VPS.
 
 - **D-343, incluso:** dopo il salvataggio la scheda apre il menù con le portate; «Ingredienti» si espande per portata, anche senza Food cost. PDF cucina: nome pulito e soli grammi in linea, niente colonne quantità/unità, riferimenti DDT/scadenza/lotto o flag dei servizi. Spesa e stampa cliente invariate.
