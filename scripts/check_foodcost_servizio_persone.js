@@ -136,7 +136,7 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
         if (corpo?.azione === "ordine-stato") festa = { ...festa, stato: corpo.stato };
         j = { puo: { spesa: true, modifica: true, economia: true }, ordini: [festa],
           spesa: { id: festa.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
-        if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, false, String(url)));
+        if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, true, String(url)));
         else if (provaConsegnaLive) j.spesa = (await servizio.leggiStato({ query: async sql => ({ rows: sql.includes("FROM ordine_servizio") ? [festa] : lista }) }, "meduza",
           { livello: 1, permessi: { servizio_spesa: true } }, festa.id)).spesa;
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
@@ -580,9 +580,13 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.equal(vecchia.status, 409, "un calcolo partito con la vecchia ripartizione non si salva");
   const invalida = SV.valida({ ...festa, sala: { coperti: { mare: 12 } } }, { prezzo: true });
   assert.match(invalida.errore, /devono essere 25 in tutto/);
-  const staff = await passaAgliOrdini({ ...festa, azione: "ordine", sala: { ...festa.sala, tavoli: 5, riservati: { festeggiato: "alterato" } } }, null, false);
+  const staff = await passaAgliOrdini({ ...festa, azione: "ordine", sala: { ...festa.sala, tavoli: 5, allestimento: { fiori: "alterato" }, servizi: {}, campi: [], riservati: { festeggiato: "alterato" } } }, null, false);
   assert.equal(staff.status, 200);
   assert.equal(staff.j.ordini[0].sala.riservati, undefined);
+  for (const k of ["allestimento", "servizi", "campi"]) assert.equal(Object.hasOwn(staff.j.ordini[0].sala, k), false);
+  assert.equal(festa.sala.allestimento.fiori, "Centrotavola blu", "la modifica autorizzata non sovrascrive l'allestimento nascosto");
+  assert.equal(festa.sala.servizi.dj.attivo, true);
+  assert.equal(festa.sala.campi[0].nota, "Dal giardino");
   assert.equal(staff.j.ordini[0].acconto, undefined);
   assert.equal(festa.sala.riservati.referenti[0].email, "genitore@example.test", "il personale non sovrascrive i dati riservati");
   assert.equal(festa.sala.riservati.festeggiato, "Festeggiata prova");

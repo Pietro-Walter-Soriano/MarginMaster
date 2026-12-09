@@ -68,11 +68,11 @@
   /* I dati riservati di una festa sono di DUE tipi (D-309). I CONTATTI (festeggiato, referenti) li vede e li scrive chi ha «Ordini di servizio — contatti del cliente»,
      di partenza anche il livello 2; i SOLDI (acconto, costi DJ e cocktail, costo a persona dei menù) restano del solo livello 1. */
   const RISERVATI_CONTATTI = ["festeggiato", "festeggiato_telefono", "festeggiato_email", "referenti"];
-  const datiSala = (s, economia, contatti = economia) => {
+  const datiSala = (s, economia, contatti = economia, vedeAllestimento = economia) => {
     const { tavoli, coperti, nomi_menu, menu_rimossi, prezzi, allestimento, servizi, campi, riservati } = doc(s), r = doc(riservati), parte = {};
     for (const k of Object.keys(r)) if (RISERVATI_CONTATTI.includes(k) ? contatti : economia) parte[k] = r[k];
     return { tavoli: tavoli ?? null, coperti: coperti ?? null, ...(nomi_menu ? { nomi_menu } : {}), ...(Array.isArray(menu_rimossi) ? { menu_rimossi } : {}),
-      allestimento: allestimento || {}, servizi: servizi || {}, campi: campi || [],
+      ...(vedeAllestimento ? { allestimento: allestimento || {}, servizi: servizi || {}, campi: campi || [] } : {}),
       ...(economia ? { prezzi: prezzi ?? null } : {}), ...(economia || contatti ? { riservati: parte } : {}) };
   };
   const copertiPer = (o, tipo) => tipo ? (Object.hasOwn(doc(o.sala?.coperti), tipo) ? o.sala.coperti[tipo] ?? 0 : 0) : o.ospiti;
@@ -85,8 +85,8 @@
     return [r.distinta, r.q, r.um, r.tipo || "", copertiPer(o, r.tipo), r.pax || null, ...(nome ? [nome] : [])];
   }));
 
-  function validaSala(raw, ospiti, acconto, economia, contatti, menu, alphaConPrezzo) {
-    const s = doc(raw), out = datiSala(null, economia, contatti);
+  function validaSala(raw, ospiti, acconto, economia, contatti, menu, alphaConPrezzo, allestimento) {
+    const s = doc(raw), out = datiSala(null, economia, contatti, allestimento);
     const testo = (v, max, nome, multilinea = false) => {
       if (v == null || v === "") return "";
       if (typeof v !== "string" || v.length > max || (multilinea ? CTRL_NOTA : CTRL).test(v)) throw new Error(nome + ": testo non valido (max " + max + " caratteri)");
@@ -140,17 +140,19 @@
           out.prezzi = prezzi;
         }
       }
-      for (const [k, lab] of ALLESTIMENTO) out.allestimento[k] = testo(doc(s.allestimento)[k], 400, lab, true);
-      for (const [k, lab] of SERVIZI) {
-        const a = doc(doc(s.servizi)[k]);
-        out.servizi[k] = { attivo: a.attivo === true, nota: testo(a.nota, 400, lab, true) };
+      if (allestimento) {
+        for (const [k, lab] of ALLESTIMENTO) out.allestimento[k] = testo(doc(s.allestimento)[k], 400, lab, true);
+        for (const [k, lab] of SERVIZI) {
+          const a = doc(doc(s.servizi)[k]);
+          out.servizi[k] = { attivo: a.attivo === true, nota: testo(a.nota, 400, lab, true) };
+        }
+        if (s.campi != null && (!Array.isArray(s.campi) || s.campi.length > 24)) throw new Error("Al massimo 24 campi personalizzati per festa.");
+        out.campi = (s.campi || []).map((r, i) => {
+          const nome = testo(doc(r).titolo, 80, "Titolo del campo " + (i + 1));
+          if (!nome || !["flag", "nota"].includes(r.tipo)) throw new Error("Completa titolo e tipo del campo personalizzato " + (i + 1) + ".");
+          return { titolo: nome, tipo: r.tipo, attivo: r.tipo === "flag" && r.attivo === true, nota: testo(r.nota, 600, nome, true) };
+        });
       }
-      if (s.campi != null && (!Array.isArray(s.campi) || s.campi.length > 24)) throw new Error("Al massimo 24 campi personalizzati per festa.");
-      out.campi = (s.campi || []).map((r, i) => {
-        const nome = testo(doc(r).titolo, 80, "Titolo del campo " + (i + 1));
-        if (!nome || !["flag", "nota"].includes(r.tipo)) throw new Error("Completa titolo e tipo del campo personalizzato " + (i + 1) + ".");
-        return { titolo: nome, tipo: r.tipo, attivo: r.tipo === "flag" && r.attivo === true, nota: testo(r.nota, 600, nome, true) };
-      });
       if (contatti || economia) {
         const p = doc(s.riservati), r = out.riservati;
         if (contatti) {
@@ -275,7 +277,7 @@
       }
     }
     if (anag.acconto != null && prezzo != null && anag.acconto > r2(prezzo * Math.max(ospC, ospiti))) return e("acconto: non puo' superare il totale della festa (" + r2(prezzo * Math.max(ospC, ospiti)) + " €)");
-    const sale = x.sala === undefined ? {} : validaSala(x.sala, ospiti, anag.acconto, !!opz?.prezzo, !!(opz?.prezzo || opz?.cliente), menu, opz?.alphaConPrezzo);
+    const sale = x.sala === undefined ? {} : validaSala(x.sala, ospiti, anag.acconto, !!opz?.prezzo, !!(opz?.prezzo || opz?.cliente), menu, opz?.alphaConPrezzo, opz?.allestimento ?? !!opz?.prezzo);
     if (sale.errore) return sale;
     const tipiValidi = new Set(tipiMenu(sale.sala, menu).map(([k]) => k));
     if (menu.some(r => r.tipo ? !tipiValidi.has(r.tipo) : menuRimosso(sale.sala, "comune"))) return e("Una portata è assegnata a un menù non presente.");

@@ -121,8 +121,11 @@ const CATALOGO = [
     desc: "Vedere (e, con «compilare», scrivere) telefono, e-mail e indirizzo del cliente, il festeggiato e i referenti di una festa. Non mostra prezzi, acconti o costi.",
     dipende: "servizio" },
   { id: "servizio_modifica", nome: "Ordini di servizio — compilare",
-    desc: "Creare, modificare, annullare ed eliminare gli ordini di servizio (menu, persone, note). Non mostra prezzi.",
-    dipende: "servizio" },
+    desc: "Creare, modificare, annullare ed eliminare le feste. Per il personale si concede solo dalla scheda Permessi della singola persona.",
+    dipende: "servizio", soloPersonale: true },
+  { id: "servizio_allestimento", nome: "Ordini di servizio — allestimento e servizi",
+    desc: "Vedere allestimento, musica, servizi e campi personalizzati, anche in stampa. Per modificarli serve anche «compilare». Per il personale si concede solo alla singola persona.",
+    dipende: "servizio", soloPersonale: true },
   { id: "servizio_spesa", nome: "Ordini di servizio — lista della spesa",
     desc: "Generare la lista della spesa di una festa dalle distinte del Food cost, vedere quanto costa la materia prima e confermare gli acquisti. Richiede «Food cost — distinte».",
     dipende: "foodcost" },
@@ -156,8 +159,8 @@ const eCategoria = id => typeof id === "string" && id.startsWith(PREFISSO_CAT);
  * categoria (D-129) partono mascherati: li apre il dirigente. Il segno «pagata» (D-141) resta al
  * dirigente finche' non lo apre: e' lo stato dei debiti verso i fornitori, non una nota di lavoro. */
 const DEFAULT = {
-  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, fatture_tutte: false, fatture_fb: true, fatture_riepilogo: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: true, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
-  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, fatture_tutte: false, fatture_fb: false, fatture_riepilogo: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: false, servizio_modifica: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  2: { contabili: true, totali_categorie: false, promemoria: true, prezzi_base: false, preventivi: true, foodcost: true, fatture_tutte: false, fatture_fb: true, fatture_riepilogo: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: true, servizio_modifica: false, servizio_allestimento: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
+  3: { contabili: false, totali_categorie: false, promemoria: false, prezzi_base: false, preventivi: false, foodcost: false, fatture_tutte: false, fatture_fb: false, fatture_riepilogo: false, pagamenti: false, reparti: false, ordini_crea: false, ordini_consegna: false, cassa: false, costi_extra: false, servizio: true, servizio_cliente: false, servizio_modifica: false, servizio_allestimento: false, servizio_spesa: false, tracciabilita: true, tracciabilita_modifica: true },
 };
 
 const ha = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -181,7 +184,7 @@ function effettivi(livello, salvati, personali) {
   if (!base) return {};                         // livello sconosciuto: niente, non "come LV3"
   const grezzo = {};
   for (const p of CATALOGO) {
-    const v = ha(personali, p.id) ? personali[p.id] : ha(salvati, p.id) ? salvati[p.id] : base[p.id];
+    const v = ha(personali, p.id) ? personali[p.id] : p.soloPersonale ? false : ha(salvati, p.id) ? salvati[p.id] : base[p.id];
     grezzo[p.id] = v === true;
   }
   /* La dipendenza si guarda sul valore EFFETTIVO della dipendenza, non su quello grezzo: con una catena (D-190:

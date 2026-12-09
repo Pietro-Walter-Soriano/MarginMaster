@@ -306,6 +306,7 @@ module.exports = async function accessi(req, res) {
       for (const [k, v] of Object.entries(m)) {
         if (!P.validoId(k)) return male(400, `permesso sconosciuto: ${k}`);
         if (typeof v !== "boolean") return male(400, `valore non valido per ${k}`);
+        if (P.CATALOGO.some(p => p.id === k && p.soloPersonale)) return male(400, "Questo permesso si assegna dalla scheda Permessi della singola persona.");
       }
       await DB.transazione(p, async cli => {
         /* Lo stato di prima dei soli permessi toccati: `impostaPermesso` non scrive se il

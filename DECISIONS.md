@@ -4556,3 +4556,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-339 — Comprato dalle consegne di Ordini (09/12/2026)
 **Decisione:** per le righe collegate da D-338, una consegna completa per prodotto e centro attiva «Comprato» e confluisce nel riepilogo con il costo già stimato. La data automatica è separata dalla conferma manuale; cancellare una consegna ricalcola l’automatismo nella stessa transazione. **Perché:** una consegna parziale di una riga aggregata non indica quale festa ha ricevuto la sua quota. **Scartati:** spuntare all’invio o al primo arrivo parziale, cambiare le spunte manuali e associare le consegne storiche per somiglianza.
+
+## D-340 — Permessi personali per compilazione e allestimento delle feste (09/12/2026)
+**Decisione:** i livelli 2 e 3 consultano la festa senza modifiche per impostazione predefinita; «compilare» si concede per persona. Allestimento, musica, servizi e campi personalizzati sono nascosti senza un permesso personale distinto; per modificarli servono entrambi. API e stampa applicano la stessa regola e i salvataggi non cancellano dati non visibili. Tavoli, coperti e contatti già autorizzati restano consultabili. **Perché:** delegare solo a chi serve. **Scartati:** una spunta per tutto il livello e un filtro solo grafico.

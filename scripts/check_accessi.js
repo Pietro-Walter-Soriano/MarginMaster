@@ -624,6 +624,14 @@ async function modoLocale() {
     /* ============================================ 7b. permessi della singola persona (D-148) */
     const erroreU = (r, cod) => r.status === cod && r.json && typeof r.json.errore === "string";
     const permU = (cookie, username, permessi) => acc(cookie, "POST", { azione: "permessi_utente", username, permessi });
+    const permFesta = { servizio_modifica: true, servizio_allestimento: true };
+    ok(erroreU(await perm(T, 2, permFesta), 400), "Accessi: nessuna abilitazione alla festa per tutto il livello");
+    ok(!P.effettivi(2, permFesta).servizio_modifica && !P.effettivi(2, permFesta).servizio_allestimento,
+      "vecchie spunte del livello non concedono compilazione o allestimento");
+    const personalizzata = await permU(T, "zoe", permFesta);
+    ok(personalizzata.status === 200 && Object.keys(permFesta).every(k => personalizzata.json.utenti.find(u => u.username === "zoe")?.effettivi[k]),
+      "Accessi: livello 1 può concedere separatamente compilazione e allestimento a una persona");
+    await permU(T, "zoe", { servizio_modifica: null, servizio_allestimento: null });
     r = await permU(T, "cuoco", { contabili: true });
     let uc = r.json && r.json.utenti.find(u => u.username === "cuoco");
     ok(r.status === 200 && uc && uc.personali.contabili === true && uc.effettivi.contabili === true
@@ -902,8 +910,11 @@ async function modoLocale() {
       pg.vai("accessi");
       const pronto = await attendi(() => pg.D.querySelectorAll("#s-accessi [data-acc-perm]").length, 3000);
       const sez = pg.D.getElementById("s-accessi");
-      ok(pronto && sez.querySelectorAll("[data-acc-perm]").length === P.CATALOGO.length * 2,
-        "Accessi: la matrice ha " + P.CATALOGO.length + " permessi x 2 livelli");
+      const permessiPerLivello = P.CATALOGO.filter(p => !p.soloPersonale);
+      ok(pronto && sez.querySelectorAll("[data-acc-perm]").length === permessiPerLivello.length * 2,
+        "Accessi: la matrice ha " + permessiPerLivello.length + " permessi assegnabili x 2 livelli");
+      ok(!sez.querySelector("[data-acc-perm='servizio_modifica'],[data-acc-perm='servizio_allestimento']"),
+        "Accessi: compilazione e allestimento della festa si assegnano solo per persona");
       ok(sez.querySelectorAll("[data-acc-liv]").length === 4 && /sei tu/.test(sez.textContent),
         "Accessi: 4 utenti in tabella, Tony riconosciuto come 'sei tu'");
       const selTony = sez.querySelector("[data-acc-liv='tony']");
@@ -925,6 +936,8 @@ async function modoLocale() {
       sez.querySelector("#acc-m-chiudi").click();
       ok(!sez.querySelector(".acc-ut [data-acc-pp],.acc-ut [data-acc-att]"), "Accessi: nessun pulsante Permessi o Disattiva nella tabella");
       sez.querySelector("[data-acc-mod='zoe']").click();
+      ok(["servizio_modifica", "servizio_allestimento"].every(k => sez.querySelector(`#acc-pp-card [data-acc-pu='${k}']`)?.checked === false),
+        "Accessi: compilazione e allestimento partono spenti nella scheda personale");
       const cbZ = pg.D.querySelector("#acc-pp-card [data-acc-pu='prezzi_base']");
       ok(cbZ && !cbZ.disabled && !cbZ.checked && pg.D.querySelectorAll("#acc-pp-card [data-acc-pu]").length === P.CATALOGO.length,
         "Accessi: la scheda di Zoe ha una casella per permesso, partendo dal livello");

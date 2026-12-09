@@ -54,7 +54,7 @@ const dati = () => S.srv.dati || { schema_ok: true, puo: {}, ordini: [] };
 const ordini = () => dati().ordini || [];
 const schemaOk = () => dati().schema_ok !== false;
 /* i permessi li decide il server (`puo` nella risposta); prima della risposta valgono quelli della sessione */
-const puo = k => { const d = S.srv.dati; if (d && d.puo && k in d.puo) return !!d.puo[k]; return k === "modifica" ? !!M.puo("servizio_modifica") : k === "spesa" ? !!M.puo("servizio_spesa") : k === "economia" ? !!M.puo("accessi") : k === "cliente" ? !!(M.puo("servizio_cliente") || M.puo("accessi")) : false; };
+const puo = k => { const d = S.srv.dati; if (d && d.puo && k in d.puo) return !!d.puo[k]; return k === "modifica" ? !!M.puo("servizio_modifica") : k === "spesa" ? !!M.puo("servizio_spesa") : k === "economia" ? !!M.puo("accessi") : k === "cliente" ? !!(M.puo("servizio_cliente") || M.puo("accessi")) : k === "allestimento" ? !!(M.puo("servizio_allestimento") || M.puo("accessi")) : false; };
 const ordineDi = id => ordini().find(o => o.id === id) || null;
 
 function api(url, metodo, corpo) {
@@ -206,7 +206,8 @@ const meseIT = ym => MESI_IT[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4);
    DENTRO la pagina (funziona anche su telefono e in Bluefy, dove window.open non da' una finestra), e la stampa vera la fa il browser (window.print su quel riquadro). */
 const riparto = o => o.sala?.coperti ? SV.tipiMenu(o.sala, o.menu).filter(([k]) => o.sala.coperti[k] > 0).map(([k]) => nomeMenu(k, o) + ": " + M.num(o.sala.coperti[k], 0)).join(" · ") : "";
 function dettagliSala(o, stampa = false) {
-  const s = SV.datiSala(o.sala, false);
+  if (!puo("allestimento")) return "";
+  const s = SV.datiSala(o.sala, false, false, true);
   const righe = [
     ...SV.ALLESTIMENTO.filter(([k]) => s.allestimento[k]).map(([k, l]) => [l, s.allestimento[k]]),
     ...SV.SERVIZI.filter(([k]) => s.servizi[k]?.attivo || s.servizi[k]?.nota).map(([k, l]) => [l, [s.servizi[k].attivo ? "Sì" : "No", s.servizi[k].nota].filter(Boolean).join(" · ")]),
@@ -740,7 +741,7 @@ function daForm(F) {
   const menu = F.menu.filter(r => String(r.nome || "").trim() !== "" || r.distinta).map(r => ({ sez: r.sez || "", nome: String(r.nome || "").trim() || distNome(r.distinta), distinta: r.distinta || null,
     q: String(r.q).trim() === "" ? 1 : numDa(r.q), ...((r.um || "PORZ") === "PORZ" && r.distinta && String(r.pax || "").trim() !== "" ? { pax: intDa(r.pax) } : {}), um: r.um || "PORZ", tipo: r.tipo || "" }));
   const s = F.sala, tipi = menuDelForm(F), coperti = tipi.map(([k]) => String(s.coperti[k] ?? "").trim());
-  const sala = { tavoli: s.tavoli === "" ? null : intDa(s.tavoli), allestimento: s.allestimento, servizi: s.servizi, campi: s.campi, nomi_menu: s.nomi_menu, menu_rimossi: s.menu_rimossi,
+  const sala = { tavoli: s.tavoli === "" ? null : intDa(s.tavoli), ...(puo("allestimento") ? { allestimento: s.allestimento, servizi: s.servizi, campi: s.campi } : {}), nomi_menu: s.nomi_menu, menu_rimossi: s.menu_rimossi,
     coperti: ripartizionePresente(menu, coperti) ? Object.fromEntries(tipi.flatMap(([k], i) => (k === "alpha" || SV.menuPersonalizzato(k)) && !coperti[i] ? [] : [[k, coperti[i] === "" ? 0 : intDa(coperti[i])]])) : null };
   const x = { data: F.data, titolo: F.titolo, cliente: F.cliente, stato: F.stato, ospiti_contratto: oc, ospiti: op, menu, nota: F.nota, sala };
   if (puo("cliente")) {
@@ -872,25 +873,28 @@ function pannelliSala(F, eco, campo) {
   const area = (id, titolo, val, max = 400) => "<label class='fo-c'><span class='fl'>" + esc(titolo) + "</span><textarea id='sv-" + id + "' rows='2' maxlength='" + max + "'>" + esc(val || "") + "</textarea></label>";
   const flag = (id, titolo, val) => "<label><input type='checkbox' id='sv-" + id + "'" + (val ? " checked" : "") + "> " + esc(titolo) + "</label>";
   const del = (azione, i, nome) => "<button type='button' class='btn pv-mini' data-sv='" + azione + "' data-i='" + i + "' aria-label='Rimuovi " + nome + "'>✕</button>";
-  let h = "<fieldset class='sv-blocco'><legend>Allestimento</legend><div class='ft-griglia'>" + SV.ALLESTIMENTO.map(([k, l]) => area("all-" + k, l, s.allestimento[k])).join("") + "</div></fieldset>";
+  let h = "";
+  if (puo("allestimento")) {
+  h += "<fieldset class='sv-blocco'><legend>Allestimento</legend><div class='ft-griglia'>" + SV.ALLESTIMENTO.map(([k, l]) => area("all-" + k, l, s.allestimento[k])).join("") + "</div></fieldset>";
   h += "<fieldset class='sv-blocco'><legend>Musica e servizi</legend><div class='ft-griglia'>" + SV.SERVIZI.map(([k, l]) => "<div>" + flag("serv-" + k + "-attivo", l, s.servizi[k].attivo) + area("serv-" + k + "-nota", "Dettagli · " + l, s.servizi[k].nota) + "</div>").join("") + "</div></fieldset>";
-  h += "<fieldset class='sv-blocco'><legend>Campi personalizzati</legend><div class='p sm'>Aggiungi un flag o una nota con titolo per questa festa. Questi campi sono operativi, non riservati.</div>"
+  h += "<fieldset class='sv-blocco'><legend>Campi personalizzati</legend><div class='p sm'>Aggiungi un flag o una nota con titolo per questa festa.</div>"
     + s.campi.map((r, i) => {
       const id = "campo-" + i + "-";
       return "<div class='sv-sottoblocco'><div class='ft-griglia'>" + campo(id + "titolo", "Titolo", r.titolo, " maxlength='80'")
         + "<label class='fo-c'><span class='fl'>Tipo</span><select id='sv-" + id + "tipo' data-sv-tipo-campo>" + opzioni(r.tipo, [["flag", "Flag"], ["nota", "Nota titolata"]]) + "</select></label></div>"
         + (r.tipo === "flag" ? flag(id + "attivo", "Attivo", r.attivo) : "") + area(id + "nota", r.tipo === "flag" ? "Dettagli (facoltativi)" : "Nota", r.nota, 600) + del("campo-togli", i, "campo") + "</div>";
     }).join("") + (s.campi.length < 24 ? "<button type='button' class='btn pv-mini' data-sv='campo-aggiungi'>+ Aggiungi campo</button>" : "") + "</fieldset>";
-  if (!eco) return h;
+  }
   const metodo = " list='sv-metodi' maxlength='60'";
-  return h + "<datalist id='sv-metodi'><option value='Contanti'><option value='Carta/POS'><option value='Bonifico'><option value='Assegno'><option value='Altro'></datalist>"
+  if (eco) h += "<datalist id='sv-metodi'><option value='Contanti'><option value='Carta/POS'><option value='Bonifico'><option value='Assegno'><option value='Altro'></datalist>"
     + "<fieldset class='sv-blocco'><legend>Acconto e costi riservati · livello 1</legend><div class='ft-griglia'>"
     + campo("acconto", "Acconto versato (€)", F.acconto, " inputmode='decimal' placeholder='es. 200,00'")
     + "<label class='fo-c'><span class='fl'>Data acconto</span><input type='date' id='sv-acconto_data' value='" + escA(p.acconto_data || "") + "'></label>"
     + campo("acconto_modalita", "Modalità di pagamento acconto", p.acconto_modalita, metodo)
     + SV.RISERVATI.map(([k, l]) => campo("priv-" + k + "-costo", "Costo " + l + " (€)", p[k].costo, " inputmode='decimal'") + campo("priv-" + k + "-modalita", "Pagamento " + l, p[k].modalita, metodo)).join("")
-    + "</div><div class='p sm'>I costi di DJ e cocktail sono informazioni interne, non modificano il prezzo del contratto.</div></fieldset>"
-    + "<fieldset class='sv-blocco'><legend>Festeggiato e referenti · livello 1</legend><div class='ft-griglia'>" + campo("festeggiato", "Nome del festeggiato", p.festeggiato, " maxlength='160'")
+    + "</div><div class='p sm'>I costi di DJ e cocktail sono informazioni interne, non modificano il prezzo del contratto.</div></fieldset>";
+  if (!puo("cliente")) return h;
+  return h + "<fieldset class='sv-blocco'><legend>Festeggiato e referenti</legend><div class='ft-griglia'>" + campo("festeggiato", "Nome del festeggiato", p.festeggiato, " maxlength='160'")
     + campo("festeggiato_telefono", "Telefono del festeggiato", p.festeggiato_telefono, " inputmode='tel' maxlength='40'")
     + campo("festeggiato_email", "E-mail del festeggiato", p.festeggiato_email, " inputmode='email' maxlength='120'") + "</div>"
     + p.referenti.map((a, i) => {
@@ -1028,7 +1032,7 @@ function corpo() {
   let h = "";
   if (S.srv.errore) h += "<div class='note'>⚠️ " + esc(S.srv.errore) + "</div>";
   if (U.msg) h += "<div id='sv-msg' role='status'><div class='" + (U.msg.ok ? "ok-msg" : "note") + "'>" + esc(U.msg.testo) + "</div></div>";
-  if (U.form) return h + formHtml();
+  if (U.form && puo("modifica")) return h + formHtml();
   const o = U.sel != null ? ordineDi(U.sel) : null;
   if (o) return h + dettaglioHtml(o);
   if (puo("modifica")) h += "<div style='margin:0 0 10px'><button type='button' class='btn' data-sv='nuovo'>+ Nuova festa</button></div>";
@@ -1168,7 +1172,8 @@ function aggancia(root) {
       U.occupato = true; t2.disabled = true;
       return api(API + "?id=" + o.id + "&ricette=1", "GET").then(j => {
         if (!Array.isArray(j.ricette)) throw new Error("Distinte non disponibili.");
-        if (U.sel === o.id && el("sv-root") === root) stampaFoglio({ ...o, ospiti: j.ospiti, menu: j.menu, sala: { ...o.sala, coperti: j.coperti, nomi_menu: j.nomi_menu, menu_rimossi: j.menu_rimossi } }, false, new Map(j.ricette.map(r => [r.id, r])));
+        if (U.sel === o.id && el("sv-root") === root) stampaFoglio({ ...o, ospiti: j.ospiti, menu: j.menu,
+          sala: { tavoli: o.sala?.tavoli, coperti: j.coperti, nomi_menu: j.nomi_menu, menu_rimossi: j.menu_rimossi, ...j.dati_allestimento } }, false, new Map(j.ricette.map(r => [r.id, r])));
       }).catch(err => { U.msg = { ok: false, testo: "Stampa cucina: " + err.message }; ridisegna(); })
         .finally(() => { U.occupato = false; t2.disabled = false; });
     }
@@ -1195,6 +1200,7 @@ function aggancia(root) {
         .catch(err => { if (U.extra) U.extra.errore = "⚠ non salvati: " + err.message; }).then(() => carica(o.id)).then(() => { U.occupato = false; ridisegna(); });
     }
     if (a === "elenco") { azzeraFesta(); U.msg = null; return ridisegna(); }
+    if (["nuovo", "modifica", "salva", "menu-spesa", "elimina", "stato"].includes(a) && !puo("modifica")) return;
     if (a === "nuovo") { azzeraFesta(); U.form = vuoto(); U.msg = null; return ridisegna(); }
     if (a === "modifica") {
       const o = ordineDi(U.sel);
@@ -1207,7 +1213,7 @@ function aggancia(root) {
     if (a === "annulla") { U.form = null; return ridisegna(); }
     if (["campo-aggiungi", "campo-togli", "ref-aggiungi", "ref-togli"].includes(a) && U.form) {
       const ref = a.startsWith("ref-");
-      if (ref && !puo("economia")) return;
+      if (!(ref ? puo("cliente") : puo("allestimento"))) return;
       const s = leggiForm().sala, l = ref ? s.riservati.referenti : s.campi;
       if (a.endsWith("togli")) l.splice(Number(t2.dataset.i), 1);
       else if (l.length < (ref ? 8 : 24)) l.push(ref ? { nome: "", ruolo: "" } : { titolo: "", tipo: "nota", attivo: false, nota: "" });
@@ -1243,7 +1249,7 @@ function aggancia(root) {
         U.form = null;
         return apriListaSpesa({ scorri: true });
       }
-      const v = SV.valida(x, { prezzo: puo("economia") });
+      const v = SV.valida(x, { prezzo: puo("economia"), cliente: puo("cliente"), allestimento: puo("allestimento"), alphaConPrezzo: F.alphaStorico });
       if (v.errore) { F.errore = "⚠ " + v.errore; ridisegna(); if (apriSpesa) el("sv-esito")?.focus(); return; }
       if (apriSpesa && !window.confirm("Salvare la festa e aprire la lista della spesa aggiornata?")) return;
       U.occupato = true; F.errore = "salvo…"; ridisegna();

@@ -51,7 +51,8 @@ function leggiBody(req) {
 }
 
 /* cosa puo' fare chi chiede: tutto si decide qui, dal permesso, mai da cio' che il browser dichiara */
-const chi = sess => ({ modifica: P.puo(sess, "servizio_modifica"), spesa: P.puo(sess, "servizio_spesa"), economia: P.puo(sess, "accessi"), cliente: P.puo(sess, "servizio_cliente") || P.puo(sess, "accessi") });
+const chi = sess => ({ modifica: P.puo(sess, "servizio_modifica"), spesa: P.puo(sess, "servizio_spesa"), economia: P.puo(sess, "accessi"), cliente: P.puo(sess, "servizio_cliente") || P.puo(sess, "accessi"),
+  allestimento: P.eLivello1(sess) || P.puo(sess, "servizio_allestimento") });
 
 async function leggiStato(db, tenant, sess, idDettaglio) {
   const w = chi(sess);
@@ -71,7 +72,7 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
   const ordini = r.rows.map(x => {
     const o = { id: Number(x.id), data: x.data, titolo: x.titolo, cliente: x.cliente, stato: x.stato, ospiti_contratto: Number(x.ospiti_contratto), ospiti: Number(x.ospiti),
       menu: Array.isArray(x.menu) ? x.menu : [], nota: x.nota, modificato: x.modificato, modificato_da: x.modificato_da,
-      sala: SV.datiSala(x.sala, w.economia, w.cliente) };
+      sala: SV.datiSala(x.sala, w.economia, w.cliente, w.allestimento) };
     if (SV.alphaInUso(x.sala, o.menu)) o.alpha_storico = true;
     if (w.economia) {
       o.prezzo_persona = x.prezzo_persona == null ? null : Number(x.prezzo_persona);
@@ -105,8 +106,9 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
 const etichettaDi = o => o.titolo + " · " + dIT(o.data);
 const spesaObsoleta = o => (o.spesa_il != null || o.spesa_ospiti != null) && o.spesa_ospiti !== o.ospiti;
 /* La cucina legge soltanto le distinte usate dalla festa e i loro preparati, mai prezzi o fornitori. */
-async function ricetteCucina(db, tenant, id) {
+async function ricetteCucina(db, tenant, id, w) {
   const o = await carica(db, tenant, id, false);
+  const { allestimento, servizi, campi } = SV.datiSala(o.sala, false, false, w.allestimento);
   const { rows } = await db.query(`WITH RECURSIVE ricette(id) AS (
     SELECT unnest($2::bigint[])
     UNION
@@ -117,14 +119,15 @@ async function ricetteCucina(db, tenant, id) {
   return {
     ospiti: o.ospiti, menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })), coperti: o.sala?.coperti || null,
     nomi_menu: o.sala?.nomi_menu || null, menu_rimossi: o.sala?.menu_rimossi || [],
+    ...(w.allestimento ? { dati_allestimento: { allestimento, servizi, campi } } : {}),
     ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, sezione: d.sezione, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
       righe: (d.righe || []).map(({ t, id, nome, desc, taglio, um, q, u, scarto }) => ({ t, id, nome, desc, taglio, um, q, u, scarto })) })),
   };
 }
 /* l'ordine com'e' scritto, per il registro: i soli campi che si leggono */
-const comeScritto = (o, economia, cliente = economia) => {
+const comeScritto = (o, economia, cliente, allestimento) => {
   const x = { data: dIT(o.data), titolo: o.titolo, cliente: o.cliente, stato: SV.NOME_STATO[o.stato] || o.stato, contratto: o.ospiti_contratto, partecipanti: o.ospiti,
-    menu: SV.menuTesto(o.menu, o.sala), note: o.nota, sala: JSON.stringify(SV.datiSala(o.sala, false)) };
+    menu: SV.menuTesto(o.menu, o.sala), note: o.nota, sala: JSON.stringify(SV.datiSala(o.sala, false, false, allestimento)) };
   if (cliente) { x.email = o.cliente_email || null; x.telefono = o.cliente_telefono || null; x.indirizzo = o.cliente_indirizzo || null; }
   if (economia) {
     x.prezzo = o.prezzo_persona == null ? null : eur(o.prezzo_persona);
@@ -155,11 +158,11 @@ async function ordine(cli, tenant, sess, c, w) {
     throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù rimossi.");
   // Una scheda rimasta aperta con il vecchio bundle non conosce i tipi delle portate.
   if (c.sala === undefined && prima?.menu.some(r => r.tipo)) throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con menù dedicati.");
-  const salaDaValidare = c.sala === undefined ? SV.datiSala(prima?.sala, w.economia, w.cliente) : c.sala;
+  const salaDaValidare = c.sala === undefined ? SV.datiSala(prima?.sala, w.economia, w.cliente, w.allestimento) : c.sala;
   if (prima?.sala?.coperti?.alpha > 0 && !Object.hasOwn(salaDaValidare?.coperti || {}, "alpha") && !Object.hasOwn(salaDaValidare || {}, "nomi_menu"))
     throw new DB.Rifiuto(409, "Ricarica la pagina prima di modificare una festa con il menù Alpha.");
   const alphaConPrezzo = !w.economia && prima?.sala?.prezzi?.alpha > 0;
-  const v = SV.valida({ ...c, sala: salaDaValidare }, { prezzo: w.economia, cliente: w.cliente, alphaConPrezzo });
+  const v = SV.valida({ ...c, sala: salaDaValidare }, { prezzo: w.economia, cliente: w.cliente, allestimento: w.allestimento, alphaConPrezzo });
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const x = v.ordine;
   if (c.id == null) {
@@ -171,7 +174,7 @@ async function ordine(cli, tenant, sess, c, w) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$11,$12,$13,$14,$15,$16::jsonb) RETURNING id`,
       [tenant, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, x.prezzo_persona, JSON.stringify(x.menu), x.nota, sess.utente || "?",
         x.cliente_email || null, x.cliente_telefono || null, x.cliente_indirizzo || null, x.acconto == null ? null : x.acconto, JSON.stringify(x.sala)]);
-    const id = Number(r.rows[0].id), nuovo = comeScritto(x, w.economia, w.cliente), campi = {};
+    const id = Number(r.rows[0].id), nuovo = comeScritto(x, w.economia, w.cliente, w.allestimento), campi = {};
     for (const k of Object.keys(nuovo)) if (nuovo[k] != null && nuovo[k] !== "") campi[k] = { da: null, a: nuovo[k] };
     await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(x), campi });
     return id;
@@ -184,6 +187,12 @@ async function ordine(cli, tenant, sess, c, w) {
     : { cliente_email: prima.cliente_email || null, cliente_telefono: prima.cliente_telefono || null, cliente_indirizzo: prima.cliente_indirizzo || null, acconto: prima.acconto };
   const prec = SV.datiSala(prima.sala, true, true);
   const sala = { ...x.sala, riservati: { ...prec.riservati, ...x.sala.riservati } };
+  for (const k of ["allestimento", "servizi", "campi"]) {
+    if (!w.allestimento || !Object.hasOwn(salaDaValidare || {}, k)) {
+      if (Object.hasOwn(prima.sala || {}, k)) sala[k] = prima.sala[k];
+      else delete sala[k];
+    }
+  }
   if (!Object.hasOwn(sala, "nomi_menu") && prec.nomi_menu) sala.nomi_menu = prec.nomi_menu;
   if (w.economia) sala.prezzi = x.sala.prezzi ?? null;
   else if (prec.prezzi) sala.prezzi = Object.fromEntries(SV.tipiMenu(sala, x.menu, alphaConPrezzo).filter(([k]) => Object.hasOwn(prec.prezzi, k)).map(([k]) => [k, prec.prezzi[k]]));
@@ -194,7 +203,7 @@ async function ordine(cli, tenant, sess, c, w) {
             spesa_ospiti=CASE WHEN $18 THEN NULL ELSE spesa_ospiti END, modificato=now(), modificato_da=$12 WHERE tenant_id=$1 AND id=$2`,
     [tenant, id, x.data, x.titolo, x.cliente, x.stato, x.ospiti_contratto, x.ospiti, prezzo, JSON.stringify(x.menu), x.nota, sess.utente || "?", an.cliente_email, an.cliente_telefono, an.cliente_indirizzo, an.acconto, JSON.stringify(sala), cambiaSpesa]);
   const dopo = Object.assign({}, x, { prezzo_persona: prezzo, sala, sala_riservata_modificata: JSON.stringify(sala.riservati) !== JSON.stringify(SV.datiSala(prima.sala, true).riservati) }, an);
-  const campi = AUD.delta(comeScritto(prima, w.economia, w.cliente), comeScritto(dopo, w.economia, w.cliente));
+  const campi = AUD.delta(comeScritto(prima, w.economia, w.cliente, w.allestimento), comeScritto(dopo, w.economia, w.cliente, w.allestimento));
   if (campi) await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(dopo), campi });
   return id;
 }
@@ -444,7 +453,7 @@ module.exports = async function ordiniServizio(req, res) {
     try {
       if (params.get("ricette") === "1") {
         if (!id) return male(400, "ordine non valido");
-        stato = await ricetteCucina(p, tenant, id);
+        stato = await ricetteCucina(p, tenant, id, w);
       } else stato = await leggiStato(p, tenant, acc.sess, id);
     }
     catch (e) {

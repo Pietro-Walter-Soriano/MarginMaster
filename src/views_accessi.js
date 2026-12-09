@@ -397,6 +397,7 @@ function finestraPersona(d, io) {
    un'eccezione al suo livello, e riportarla al valore del livello la toglie (la persona torna a
    seguire il livello, anche quando il livello cambiera'). Le dipendenze restano quelle del server. */
 function valoreLivello(d, livello, id) {
+  if (d.catalogo?.some(p => p.id === id && p.soloPersonale)) return false;
   const L = (d.livelli || {})[livello] || { salvati: {} };
   if (L.salvati && Object.prototype.hasOwnProperty.call(L.salvati, id)) return L.salvati[id] === true;
   if (id.indexOf(PREF_CAT) === 0) return true;          // una categoria si vede finche' non la si toglie (D-167)
@@ -636,6 +637,10 @@ function matricePermessi(d) {
       + "<td data-lab='Livello 1' style='text-align:center'><input type='checkbox' checked disabled "
       + "title='Il livello 1 ha sempre tutto'></td>";
     for (const l of [2, 3]) {
+      if (p.soloPersonale) {
+        h += "<td data-lab='Livello " + l + "' style='text-align:center'><span class='sm'>Solo per persona</span></td>";
+        continue;
+      }
       const L = liv[l] || { effettivi: {}, salvati: {}, dettagli: {} };
       const eff = !!(L.effettivi && L.effettivi[p.id]);
       const bloccato = p.dipende && !(L.effettivi && L.effettivi[p.dipende]);
@@ -694,7 +699,7 @@ const CAMPI_IT = {
   contabili: "Dati contabili", promemoria: "Promemoria", prezzi_base: "Benchmark", fatture_tutte: "Fatture — archivio completo", fatture_fb: "Fatture — solo cibo e bevande",
   fatture_riepilogo: "Fatture — vedere il riepilogo",
   tracciabilita: "HACCP — vedere", tracciabilita_modifica: "HACCP — compilare",
-  servizio: "Ordini di servizio — vedere", servizio_cliente: "Ordini di servizio — contatti del cliente", servizio_modifica: "Ordini di servizio — compilare", servizio_spesa: "Ordini di servizio — lista della spesa",
+  servizio: "Ordini di servizio — vedere", servizio_cliente: "Ordini di servizio — contatti del cliente", servizio_modifica: "Ordini di servizio — compilare", servizio_allestimento: "Ordini di servizio — allestimento e servizi", servizio_spesa: "Ordini di servizio — lista della spesa",
   /* le celle della scheda di abbattimento (D-106) */
   ab_tipo: "Tipo di prodotto", ab_ident: "Identificazione", ab_pezzi: "N° pezzi o peso",
   ab_scad: "Scadenza del prodotto abbattuto", ab_abb: "Data abbattimento", ab_ini: "Ora inizio abbattimento",

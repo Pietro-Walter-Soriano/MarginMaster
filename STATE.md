@@ -2,6 +2,8 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/09)
+- **D-340, VPS `0fa098a563`, `/readyz` verificato:** feste in sola lettura per lo staff di default. «Compilare» e «Allestimento e servizi» assegnabili per persona da Accessi. Allestimento, servizi e campi personalizzati filtrati anche in API e stampa. Test `check_accessi_feste`. Nessuna migrazione o push.
+
 - **D-338/339, collaudati in locale, attendono migrazione VPS:** rimozione prima dell’invio riabilita la selezione; consegna completa spunta «Comprato» in Spesa materie prime. Annullare una consegna non tocca la spunta manuale. Tre colonne additive, nessun ricollegamento storico. Test `check_spesa_ordini_rimozione`. Nessun rilascio o push.
 
 - **D-333–337, VPS `a8c197d4f9`:** Prezzi Tuka vs Meduza per livello 1 con entrambi i locali. Ordinamento, filtri, raggruppamento e dettaglio coprente con periodo modificabile in finestra: grafico, fatture e statistiche si aggiornano senza toccare la tabella. Test `check_confronto_locali`, `check_barra_periodo` e Chromium su dati sintetici. Revisione e `/readyz` verificati; nessuna migrazione o push.
