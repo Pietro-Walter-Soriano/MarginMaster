@@ -287,16 +287,21 @@ function aggiornaDashboard(box, d) {
 }
 function apriGruppoMenu(b, aperto) {
   b.setAttribute("aria-expanded", String(aperto));
-  b.closest("tr").nextElementSibling.hidden = !aperto;
+  for (const r of b.closest("tbody").rows) if (r.classList.contains("sc-menu-voce")) r.hidden = !aperto;
 }
 function aggiornaRiepilogo(a, b) {
   const accessi = box => [...box.querySelectorAll("[data-menu-gruppo]")];
   const aperti = new Set(accessi(a).filter(x => x.getAttribute("aria-expanded") === "true").map(x => x.dataset.menuGruppo));
-  const focus = a.contains(document.activeElement) ? document.activeElement.dataset.menuGruppo : null;
   for (const x of accessi(b)) apriGruppoMenu(x, aperti.has(x.dataset.menuGruppo));
   if (a.innerHTML !== b.innerHTML) {
+    const scorrimento = a.querySelector(".sc-menu-scroll"), sinistra = scorrimento?.scrollLeft || 0;
+    const attivo = document.activeElement;
+    const focus = a.contains(attivo) ? attivo.dataset.menuGruppo : null;
     a.replaceChildren(...b.childNodes);
-    if (focus != null) accessi(a).find(x => x.dataset.menuGruppo === focus)?.focus({ preventScroll: true });
+    const nuovo = a.querySelector(".sc-menu-scroll");
+    if (nuovo) nuovo.scrollLeft = sinistra;
+    const target = attivo === scorrimento ? nuovo : focus != null ? accessi(a).find(x => x.dataset.menuGruppo === focus) : null;
+    target?.focus({ preventScroll: true });
   }
 }
 function aggiornaBarreDashboard(attuale, nuovo) {
@@ -817,18 +822,27 @@ function stDistribuzione(voci, k) {
 }
 function stMenu(menu, totale, conti) {
   if (!menu) return "";
-  const prezzo = prezzi => prezzi.map(([p, unita]) => eur(p / 100) + (unita === "/etto" ? " / etto" : unita ? " · " + esc(unita) : "")).join(" / ");
-  const quota = inc => totale > 0 ? M.pct(inc / totale * 100, 1) : "—";
-  return "<tbody id='sc-menu' class='sc-menu-categorie'>" + menu.gruppi.map((g, i) => {
-    const voci = g.voci ? g.voci.map(v => "<li><b>" + esc(v.nome) + "</b>"
-      + "<span>" + [v.sezione && esc(v.sezione), v.dettaglio && esc(v.dettaglio), v.prezzi && "Listino: " + prezzo(v.prezzi), v.inc != null && "Cassa: " + eur(v.inc)].filter(Boolean).join(" · ") + "</span></li>").join("") : "";
-    const id = "sc-menu-detail-" + i;
-    const nome = voci ? "<button type='button' data-menu-gruppo='" + escA(g.nome) + "' aria-expanded='false' aria-controls='" + id + "'>" + esc(g.nome) + "</button>" : esc(g.nome);
-    return "<tr><th scope='row'>" + nome + "</th><td>" + (g.coperti == null ? "—" : M.num(g.coperti)) + "</td>"
-      + "<td><b>" + quota(g.inc) + "</b><small>" + eur(g.inc) + "</small></td>"
-      + "<td><b>" + quota(g.inc) + "</b><small>" + (conti > 0 ? eur(g.inc / conti) : "—") + "</small></td></tr>"
-      + (voci ? "<tr id='" + id + "' class='sc-menu-detail' hidden><td colspan='4'><ul>" + voci + "</ul></td></tr>" : "");
-  }).join("") + "</tbody>";
+  const nd = "<span class='sc-menu-nd'>—</span>";
+  const prezzi = v => v.prezzi?.map(([p, unita]) => "<span class='sc-menu-prezzo'>" + eur(p / 100)
+    + (unita ? "<small>" + esc(unita === "/etto" ? "/ etto" : unita) + "</small>" : "") + "</span>").join("") || nd;
+  const numeri = v => {
+    const quota = v.inc != null && totale > 0 ? M.pct(v.inc / totale * 100, 1) : null;
+    const importo = n => n == null ? nd : "<span class='sc-menu-euro'>" + eur(n) + "</span>"
+      + (quota == null ? "" : "<small class='sc-menu-quota'>" + quota + "</small>");
+    return "<td>" + (v.coperti == null ? nd : M.num(v.coperti)) + "</td><td>" + importo(v.inc) + "</td>"
+      + "<td>" + importo(conti > 0 && v.inc != null ? v.inc / conti : null) + "</td>";
+  };
+  return menu.gruppi.map(g => {
+    const nome = g.voci?.length ? "<button type='button' data-menu-gruppo='" + escA(g.nome) + "' aria-expanded='false'>"
+      + "<span class='sc-menu-freccia' aria-hidden='true'></span><span>" + esc(g.nome) + "</span></button>" : esc(g.nome);
+    const righe = (g.voci || []).map(v => {
+      const nota = [v.sezione !== g.nome && v.sezione, v.dettaglio].filter(Boolean).map(esc).join(" · ");
+      return "<tr class='sc-menu-voce' hidden><th scope='row'>" + esc(v.nome) + (nota ? "<small>" + nota + "</small>" : "")
+        + "</th><td>" + prezzi(v) + "</td>" + numeri(v) + "</tr>";
+    }).join("");
+    return "<tbody class='sc-menu-gruppo'><tr class='sc-menu-categoria'><th scope='row'>" + nome + "</th><td>" + nd + "</td>"
+      + numeri(g) + "</tr>" + righe + "</tbody>";
+  }).join("");
 }
 function htmlDashboard(s, d) {
   const k = s.kpi, cop = k.coperti;
@@ -842,13 +856,14 @@ function htmlDashboard(s, d) {
   const spesa = s.spesa.n.map((n, i) => ({ n, lab: i === 0 ? "< " + s.spesa.edges[1] + " €"
     : i === s.spesa.edges.length - 1 ? s.spesa.edges[i] + "+ €" : s.spesa.edges[i] + "–" + s.spesa.edges[i + 1] + " €" }));
   const menu = s.menu;
-  return "<div class='card st-riepilogo'><table" + (menu ? " class='sc-menu' aria-describedby='sc-menu-metodo'" : "") + " aria-label='Riepilogo del periodo'>"
-    + (menu ? "<colgroup><col><col><col><col></colgroup>" : "")
-    + "<thead><tr>" + (menu ? "<th scope='col'>Categoria</th>" : "") + intestazioni.map(x => "<th scope='col'>" + x + "</th>").join("")
-    + "</tr></thead><tbody><tr" + (menu ? " class='sc-menu-tot'><th scope='row'>Totale</th>" : ">")
+  return "<div class='card st-riepilogo'>" + (menu ? "<div class='sc-menu-scroll' tabindex='0' role='region' aria-label='Incassi per categoria e voce del menù'>" : "")
+    + "<table" + (menu ? " id='sc-menu' class='sc-menu' aria-describedby='sc-menu-metodo'" : "") + " aria-label='Riepilogo del periodo'>"
+    + (menu ? "<colgroup><col><col><col><col><col></colgroup>" : "")
+    + "<thead><tr>" + (menu ? "<th scope='col'>Categoria / voce</th><th scope='col'>Listino</th>" : "") + intestazioni.map(x => "<th scope='col'>" + x + "</th>").join("")
+    + "</tr></thead><tbody><tr" + (menu ? " class='sc-menu-tot'><th scope='row' colspan='2'>Totale</th>" : ">")
     + celle.map(([val, lab]) => "<td><strong>" + val + "</strong><small>" + lab + "</small></td>").join("") + "</tr></tbody>"
-    + stMenu(menu, s.incasso, s.conti) + "</table>"
-    + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> coperti registrati sui conti che includono la categoria. Uno stesso conto può comparire in più categorie; i conti divisi sono esclusi dal conteggio dei coperti. <b>Fatturato:</b> quota e importo battuto in ZMenu, al netto degli sconti di riga. <b>Scontrino medio:</b> quota e spesa della categoria distribuita su tutti i conti del periodo; i conti divisi contano una volta.</p>"
+    + stMenu(menu, s.incasso, s.conti) + "</table>" + (menu ? "</div><p class='sm sc-menu-indizio'>Scorri la tabella per vedere tutte le colonne →</p>" : "")
+    + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> persone registrate sui conti che includono la categoria o la voce; non sono sommabili tra righe. <b>Fatturato:</b> importo ZMenu al netto degli sconti di riga. <b>Scontrino medio:</b> contributo calcolato su tutti i conti del periodo. I conti divisi contano una volta nella media e sono esclusi dai coperti.</p>"
       + "<p class='sm st-riepilogo-nota'>Apri una categoria per vedere le voci e i prezzi del <a href='" + escA(menu.fonte) + "' target='_blank' rel='noopener noreferrer'>menù ufficiale Meduza</a>. Le voci non abbinate e l’eventuale scarto tra le righe e il totale di cassa restano separati.</p>"
       : "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p>") + "</div>"
     + "<p class='note sc-dashboard-nota'" + (d.troncato ? "" : " hidden") + ">Dashboard parziale: restringi il periodo per includere tutti i documenti dell’intervallo.</p>"

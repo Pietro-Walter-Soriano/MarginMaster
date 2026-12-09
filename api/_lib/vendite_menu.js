@@ -44,11 +44,18 @@ const CATALOGHI = new Map([...MENU_PER_LOCALE].map(([locale, menu]) => [locale, 
 function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
   const cat = CATALOGHI.get(locale);
   if (!cat) return null;
-  const importi = new Map(), incGruppi = new Map(), fuori = new Map(), abbinamenti = new Map();
+  const vociVendute = new Map(), gruppiVenduti = new Map(), altreVoci = new Map(), abbinamenti = new Map();
   // Identico perimetro del KPI Coperti: i conti divisi e quelli senza coperti non danno una misura per persona.
   const copDocumenti = new Map(documenti.filter(s => (s.parti || 1) === 1 && s.cop > 0).map(s => [chiaveDoc(s.lotto, s.id), s.cop]));
-  const copGruppi = new Map(), presenze = new Map();
-  const aggiungi = (m, k, importo) => m.set(k, (m.get(k) || 0) + importo);
+  function registra(mappa, k, importo, doc) {
+    if (!mappa.has(k)) mappa.set(k, { inc: 0, coperti: null, docs: new Set() });
+    const x = mappa.get(k);
+    x.inc += importo;
+    if (copDocumenti.has(doc) && !x.docs.has(doc)) {
+      x.docs.add(doc);
+      x.coperti = (x.coperti || 0) + copDocumenti.get(doc);
+    }
+  }
   const abbina = aid => {
     if (!abbinamenti.has(aid)) {
       const art = anagrafica.get(aid), n = normalizza(art?.d), breve = normalizza(art?.breve);
@@ -70,27 +77,26 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
     const m = padre != null ? abbina(padre) : abbina(aid);
     const riconosciuta = m && (!variante || padre != null || m.gruppo === EXTRA);
     const gruppo = riconosciuta ? m.gruppo : FUORI;
-    if (riconosciuta) {
-      if (m.id != null) aggiungi(importi, m.id, importo);
-      aggiungi(incGruppi, m.gruppo, importo);
-    }
-    else aggiungi(fuori, anagrafica.get(aid)?.d || "Articolo n. " + (aid ?? "sconosciuto"), importo);
-    if (!presenze.has(gruppo)) presenze.set(gruppo, new Set());
-    const chiave = chiaveDoc(lotto, tid), presenti = presenze.get(gruppo);
-    if (copDocumenti.has(chiave) && !presenti.has(chiave)) {
-      presenti.add(chiave);
-      aggiungi(copGruppi, gruppo, copDocumenti.get(chiave));
+    const doc = chiaveDoc(lotto, tid);
+    registra(gruppiVenduti, gruppo, importo, doc);
+    if (riconosciuta && m.id != null) registra(vociVendute, m.id, importo, doc);
+    else {
+      if (!altreVoci.has(gruppo)) altreVoci.set(gruppo, new Map());
+      const articolo = riconosciuta ? padre ?? aid : aid;
+      const nome = anagrafica.get(articolo)?.d || "Articolo n. " + (articolo ?? "sconosciuto");
+      registra(altreVoci.get(gruppo), nome, importo, doc);
     }
   }
 
-  const coperti = nome => copGruppi.get(nome) ?? (copDocumenti.size && !presenze.has(nome) ? 0 : null);
-  const gruppi = [...cat.gruppi].map(([nome, voci]) => ({ nome, inc: (incGruppi.get(nome) || 0) / 100, coperti: coperti(nome),
-    voci: voci.map(({ id, ...voce }) => ({ ...voce, inc: importi.has(id) ? importi.get(id) / 100 : null })) }));
-  if (fuori.size) {
-    const voci = [...fuori].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || collatore.compare(a[0], b[0]));
-    gruppi.push({ nome: FUORI, inc: voci.reduce((s, v) => s + v[1], 0) / 100, coperti: coperti(FUORI),
-      voci: voci.map(([nome, inc]) => ({ nome, inc: inc / 100 })) });
+  const metriche = (x, vuoto = null) => x ? { inc: x.inc / 100, coperti: x.coperti } : { inc: vuoto, coperti: vuoto };
+  function altre(nome) {
+    return [...(altreVoci.get(nome) || [])].sort((a, b) => Math.abs(b[1].inc) - Math.abs(a[1].inc) || collatore.compare(a[0], b[0]))
+      .map(([n, x]) => ({ nome: n, ...(nome === FUORI ? {} : { dettaglio: "Voce di cassa: formato non identificato" }), ...metriche(x) }));
   }
+  const gruppi = [...cat.gruppi].map(([nome, voci]) => ({ nome, inc: (gruppiVenduti.get(nome)?.inc || 0) / 100,
+    coperti: gruppiVenduti.has(nome) ? gruppiVenduti.get(nome).coperti : copDocumenti.size ? 0 : null,
+    voci: [...voci.map(({ id, ...voce }) => ({ ...voce, ...metriche(vociVendute.get(id)) })), ...altre(nome)] }));
+  if (gruppiVenduti.has(FUORI)) gruppi.push({ nome: FUORI, ...metriche(gruppiVenduti.get(FUORI)), voci: altre(FUORI) });
   const diff = centesimi(incasso) - battuto;
   if (diff) gruppi.push({ nome: QUADRATURA, inc: diff / 100, coperti: null });
   return { fonte: cat.fonte, gruppi };

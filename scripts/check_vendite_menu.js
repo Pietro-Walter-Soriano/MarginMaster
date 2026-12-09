@@ -49,7 +49,9 @@ assert.equal(gruppo("Non abbinate al menù").inc, 17.75, "acqua non pubblicata, 
 assert.equal(gruppo("Differenza di quadratura").inc, -0.50);
 const omonimo = aggregaMenu("meduza", [{ aid: "11", inc: 20 }], new Map([["11", { d: "DOMODO - CANTINE SAN MARZANO" }]]), 20);
 assert.equal(omonimo.gruppi.find(g => g.nome === "Vini").inc, 20);
-assert.ok(omonimo.gruppi.find(g => g.nome === "Vini").voci.every(v => v.inc == null));
+const vini = omonimo.gruppi.find(g => g.nome === "Vini").voci;
+assert.ok(vini.filter(v => v.prezzi).every(v => v.inc == null));
+assert.equal(vini.find(v => !v.prezzi).inc, 20, "l'omonimia resta visibile come riga di cassa senza scegliere un formato");
 
 const lotto = "2026-12-08", dopo = "2026-12-09";
 const docsCop = [{ lotto, id: 1, cop: 4, parti: 1 }, { lotto: dopo, id: 1, cop: 2, parti: 1 },
@@ -62,7 +64,11 @@ const menuCop = aggregaMenu("meduza", [
 const gCop = n => menuCop.gruppi.find(x => x.nome === n);
 assert.equal(gCop("Pizze").coperti, 4, "un solo conteggio per categoria, niente coperti del conto diviso");
 assert.equal(gCop("Pizze").inc, 22, "il conto diviso continua a contare nel fatturato");
+assert.equal(gCop("Pizze").voci.find(v => v.nome === "Margherita").coperti, 4, "la variante non raddoppia i coperti della portata");
+assert.equal(gCop("Pizze").voci.find(v => v.nome === "Margherita").inc, 22);
+assert.equal(gCop("Pizze").voci.find(v => v.nome === "Bufalina").inc, null);
 assert.equal(gCop("Carni").coperti, 6, "stesso documento con categorie sovrapposte; stesso id su due lotti distinti");
+assert.equal(gCop("Carni").voci.find(v => v.nome.startsWith("Tomahawk")).coperti, 6);
 assert.equal(gCop("Primi").coperti, null, "categoria presente ma coperti non rilevati");
 assert.equal(gCop("Dolci").coperti, 0, "categoria assente con coperti disponibili nel periodo");
 
