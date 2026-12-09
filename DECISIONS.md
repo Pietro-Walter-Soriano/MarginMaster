@@ -4559,3 +4559,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-340 — Permessi personali per compilazione e allestimento delle feste (09/12/2026)
 **Decisione:** i livelli 2 e 3 consultano la festa senza modifiche per impostazione predefinita; «compilare» si concede per persona. Allestimento, musica, servizi e campi personalizzati sono nascosti senza un permesso personale distinto; per modificarli servono entrambi. API e stampa applicano la stessa regola e i salvataggi non cancellano dati non visibili. Tavoli, coperti e contatti già autorizzati restano consultabili. **Perché:** delegare solo a chi serve. **Scartati:** una spunta per tutto il livello e un filtro solo grafico.
+
+## D-341 — Portate e PAX visibili sotto il menù composto (09/12/2026)
+**Decisione:** mostrare subito le distinte direttamente collegate al menù composto, sia nell’editor sia nella scheda della festa, con PAX della ricetta, PAX impostati nella riga del Food cost se presenti e quantità per i coperti assegnati. L’anteprima usa la stessa conversione del fabbisogno. **Perché:** capire cosa preparare senza aprire le opzioni. **Scartata:** duplicazione delle portate come nuove righe della festa, che altererebbe la spesa.
