@@ -60,9 +60,9 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
             o.cliente_email, o.cliente_telefono, o.cliente_indirizzo, o.acconto,
             o.spesa_ospiti, o.spesa_il, o.modificato, o.modificato_da, o.creato_da,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id) AS n_righe,
-            (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata) AS n_confermate,
-            (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata AND s.costo IS NULL) AS n_senza_costo,
-            (SELECT COALESCE(sum(s.costo), 0) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.confermata) AS speso,
+            (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND (s.confermata OR s.ricevuta_il IS NOT NULL)) AS n_confermate,
+            (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND (s.confermata OR s.ricevuta_il IS NOT NULL) AND s.costo IS NULL) AS n_senza_costo,
+            (SELECT COALESCE(sum(s.costo), 0) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND (s.confermata OR s.ricevuta_il IS NOT NULL)) AS speso,
             (SELECT COALESCE(sum(s.costo), 0) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id) AS lista_tot,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.costo IS NULL) AS n_senza_prezzo,
             (SELECT count(*) FROM servizio_spesa s WHERE s.tenant_id = o.tenant_id AND s.servizio_id = o.id AND s.in_ordini_il IS NOT NULL) AS n_in_ordini,
@@ -92,10 +92,11 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
   const out = { schema_ok: true, puo: w, ordini };
   if (w.spesa && idDettaglio != null) {
     const s = await db.query(
-      `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, confermata_il, confermata_da, manuale, in_ordini_il, in_ordini_da
+      `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, confermata_il, confermata_da, manuale, in_ordini_il, in_ordini_da,
+              to_char(ricevuta_il,'YYYY-MM-DD') AS ricevuta_il
          FROM servizio_spesa WHERE tenant_id = $1 AND servizio_id = $2 ORDER BY fornitore, descrizione, id`, [tenant, idDettaglio]);
     out.spesa = { id: Number(idDettaglio), righe: s.rows.map(x => ({ id: Number(x.id), descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, quantita: Number(x.quantita),
-      costo: x.costo == null ? null : Number(x.costo), per: x.per, confermata: x.confermata === true, confermata_il: x.confermata_il, confermata_da: x.confermata_da,
+      costo: x.costo == null ? null : Number(x.costo), per: x.per, confermata: x.confermata === true || !!x.ricevuta_il, confermata_il: x.confermata_il, confermata_da: x.confermata_da, ricevuta_il: x.ricevuta_il || null,
       manuale: x.manuale === true, in_ordini_il: x.in_ordini_il || null, in_ordini_da: x.in_ordini_da || null })) };
   }
   return out;
@@ -233,9 +234,9 @@ async function spesaGenera(cli, tenant, sess, c, w) {
   const v = SV.validaSpesa(c.righe, { vuota: true });
   if (v.errore) throw new DB.Rifiuto(400, v.errore);
   const prima = (await cli.query(
-    `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, manuale, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 ORDER BY id FOR UPDATE`, [tenant, id])).rows;
+    `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, ricevuta_il, manuale, in_ordini_il FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 ORDER BY id FOR UPDATE`, [tenant, id])).rows;
   /* restano com'erano le righe CONFERMATE, quelle con la quantita' scritta a mano e quelle gia' mandate agli Ordini (D-260): sono scelte di una persona o ordini gia' partiti */
-  const tieni = r => r.confermata || r.manuale || r.in_ordini_il != null;
+  const tieni = r => r.confermata || r.ricevuta_il || r.manuale || r.in_ordini_il != null;
   const conf = prima.filter(tieni);
   const manuali = new Set(prima.filter(r => r.manuale && !r.confermata && !r.in_ordini_il).map(SV.chiaveRiga));
   const daInserire = SV.integra(v.righe.filter(r => !manuali.has(SV.chiaveRiga(r))), conf);
@@ -269,7 +270,7 @@ async function spesaGenera(cli, tenant, sess, c, w) {
   const daPrima = prima.length - conf.length;
   if (cambiato) await AUD.scrivi(cli, tenant, sess, { azione: prima.length ? "modifica" : "crea", entita: "servizio_spesa", chiave: String(id), etichetta: etichettaDi(o),
     campi: { lista: { da: prima.length ? daPrima + " da comprare, " + conf.length + " confermate" : null, a: daInserire.length + " da comprare per " + o.ospiti + " persone, " + conf.length + " già confermate" } } });
-  return { id, esito: { nuove: daInserire.length - integrazioni, integrazioni, eccedenti, confermate: prima.filter(r => r.confermata).length, mantenute: conf.length } };
+  return { id, esito: { nuove: daInserire.length - integrazioni, integrazioni, eccedenti, confermate: prima.filter(r => r.confermata || r.ricevuta_il).length, mantenute: conf.length } };
 }
 
 async function spesaFlag(cli, tenant, sess, c, w) {
@@ -288,7 +289,7 @@ async function spesaFlag(cli, tenant, sess, c, w) {
   const prima = await somma();
   const r = await cli.query(
     `UPDATE servizio_spesa SET confermata=$3, confermata_il=CASE WHEN $3 THEN now() ELSE NULL END, confermata_da=CASE WHEN $3 THEN $4 ELSE NULL END
-      WHERE tenant_id=$1 AND servizio_id=$2 AND confermata <> $3 ${ids ? "AND id = ANY($5::bigint[])" : ""}`,
+      WHERE tenant_id=$1 AND servizio_id=$2 AND confermata <> $3 AND ricevuta_il IS NULL ${ids ? "AND id = ANY($5::bigint[])" : ""}`,
     ids ? [tenant, id, c.confermata, sess.utente || "?", ids] : [tenant, id, c.confermata, sess.utente || "?"]);
   if (ids) {
     const esistono = Number((await cli.query("SELECT count(*)::int AS n FROM servizio_spesa WHERE tenant_id=$1 AND servizio_id=$2 AND id = ANY($3::bigint[])", [tenant, id, ids])).rows[0].n);

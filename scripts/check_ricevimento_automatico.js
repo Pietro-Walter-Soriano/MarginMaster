@@ -33,6 +33,8 @@ const db = { async query(sql, p = []) {
   } else if (sql.startsWith("SELECT stato FROM ordine")) rows = [ordine];
   else if (sql.startsWith("SELECT upper(r.descrizione)")) rows = [{ ordinata: 10, arrivata: 2 }];
   else if (sql.startsWith("UPDATE ordine SET stato")) {}
+  else if (sql.includes("UPDATE servizio_spesa s SET ricevuta_il")) {} // nessuna riga di festa in questo scenario
+  else if (sql.startsWith("SELECT ordine_id FROM consegna WHERE")) rows = consegne.filter(c => c.id === p[1]);
   else if (sql.startsWith("SELECT c.ordine_id")) rows = consegne.filter(c => c.id === p[1]).map(c => ({ ...c, fornitore: ordine.fornitore }));
   else if (sql.startsWith("DELETE FROM consegna")) consegne.splice(consegne.findIndex(c => c.id === p[1]), 1);
   else if (sql.startsWith("WITH prima AS")) {

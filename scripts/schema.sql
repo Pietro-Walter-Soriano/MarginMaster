@@ -1447,6 +1447,9 @@ ALTER TABLE lista_riga ADD COLUMN IF NOT EXISTS servizio_spesa_ids bigint[] NOT 
 ALTER TABLE ordine_riga ADD COLUMN IF NOT EXISTS servizio_spesa_ids bigint[] NOT NULL DEFAULT '{}';
 -- FINE MIGRAZIONE ORIGINE SPESA NEGLI ORDINI
 
+-- D-339: esito delle consegne Ordini, separato dalla spunta manuale `confermata`.
+ALTER TABLE servizio_spesa ADD COLUMN IF NOT EXISTS ricevuta_il date;
+
 -- RIPRISTINO DELLE MODIFICHE (D-202): dal Registro modifiche di Accessi, l'icona ↩ riporta i dati com'erano prima di
 -- quella operazione. Il registro (`audit`) dice COSA e' cambiato; per tornare indietro serve lo stato intero delle righe,
 -- che l'audit non tiene (tronca i valori lunghi e non registra le password). Lo tiene questa tabella: un trigger per ogni

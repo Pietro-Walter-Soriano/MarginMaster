@@ -30,6 +30,7 @@ const o = { id: 8, titolo: "Festa prova", cliente: "Cliente prova", data: "2026-
 const errori = [];
 let generata, lista = [], inviate = [], festa = { ...o }, lettureCentri = 0, salvataggiFesta = 0;
 let rifiutaSalvataggioFesta = false;
+let provaConsegnaLive = false;
 /* Si esegue il vero handler, sostituendo solo sessione e database. I valori salvati nella
    lista Ordini vengono poi letti dalle viste: il mock non inventa la quota a persona. */
 async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/ordini_servizio") {
@@ -126,7 +127,7 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
         }
       }
       else if (rotta === "/api/ordini_servizio") {
-        if (corpo?.azione === "spesa-genera") {
+        if (corpo?.azione === "spesa-genera" && !provaConsegnaLive) {
           generata = corpo;
           festa.spesa_il = o.data;
           festa.spesa_ospiti = corpo.ospiti;
@@ -136,6 +137,8 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
         j = { puo: { spesa: true, modifica: true, economia: true }, ordini: [festa],
           spesa: { id: festa.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
         if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, false, String(url)));
+        else if (provaConsegnaLive) j.spesa = (await servizio.leggiStato({ query: async sql => ({ rows: sql.includes("FROM ordine_servizio") ? [festa] : lista }) }, "meduza",
+          { livello: 1, permessi: { servizio_spesa: true } }, festa.id)).spesa;
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "spesa-quantita") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "ordine") {
@@ -529,6 +532,18 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await attendi(() => inviate.length && el("sv-msg")?.textContent.includes("mandato"), "passaggio agli Ordini");
   assert.equal(inviate[0].quantita, 2.75);
   assert.match(inviate[0].nota, /lista per 25 persone.*0,11 kg\/persona/);
+  assert.equal(d.querySelector("[data-sv-chk]").checked, false, "mandare agli Ordini non è una consegna");
+  provaConsegnaLive = true;
+  const acquistata = lista.find(r => r.in_ordini_il);
+  acquistata.ricevuta_il = "2026-11-28";
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
+  const spuntaConsegna = d.querySelector("[data-sv-chk='" + acquistata.id + "']");
+  assert.ok(spuntaConsegna.checked && spuntaConsegna.disabled);
+  assert.match(spuntaConsegna.closest("tr").textContent, /Ricevuto in Ordini/);
+  acquistata.ricevuta_il = null;
+  await w.MEDUZA_SERVIZIO_UI.sincronizza();
+  assert.equal(d.querySelector("[data-sv-chk='" + acquistata.id + "']").checked, false);
+  provaConsegnaLive = false;
   w.localStorage.setItem("meduza.ordini.vista", "consegna");
   const apriLista = await attendi(() => d.querySelector(".sv-spesa-azioni button[data-sv='vai-ordini'].out"), "azione secondaria visibile nella barra per aprire gli Ordini");
   apriLista.click();

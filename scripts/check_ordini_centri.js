@@ -19,7 +19,8 @@ function ambiente({ scarico = false, soglia = 100, livello = 2, puo = true } = {
   const db = { async query(sql, p) {
     if (sql.includes("tenant_id=$1") || sql.includes("tenant_id = $1")) assert.equal(p[0], "meduza", "tenant scelto dalla sessione");
     let out;
-    if (sql.includes("FROM reparto_accesso")) out = [{ reparto_id: 1 }, { reparto_id: 3 }];
+    if (sql.startsWith("SELECT pg_advisory_xact_lock")) { assert.deepEqual(p, ["meduza"]); out = []; }
+    else if (sql.includes("FROM reparto_accesso")) out = [{ reparto_id: 1 }, { reparto_id: 3 }];
     else if (sql.includes("FROM permesso_scarico")) out = scarico ? [{}] : [];
     else if (sql.includes("FROM tenant")) out = [{ nome: "Meduza" }];
     else if (sql.includes("FROM fornitore_contatto") || sql.includes("FROM ordini_impostazione") || sql.includes("FROM consegna")) out = [];

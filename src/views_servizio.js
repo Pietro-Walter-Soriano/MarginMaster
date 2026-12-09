@@ -553,14 +553,14 @@ function spesaHtml(o) {
     const manca = SV.quantitaMancante(r);
     const storico = perRiga.get(r.id);
     h += "<tr class='" + (manca ? "sv-manca" : r.confermata ? "sv-ok" : "") + "'>" + (scrive ? "<td class='sv-spesa-check'><input type='checkbox' data-sv-sel='" + r.id + "'" + (ordinabile(r) && U.selezione.has(r.id) ? " checked" : "") + (!ordinabile(r) || bloccato ? " disabled" : "") + " aria-label='Seleziona per Ordini: " + escA(r.descrizione) + "'></td>" : "")
-      + "<td data-lab='Prodotto'><b>" + esc(r.descrizione) + "</b>" + (r.confermata && r.confermata_da ? "<div class='p sm'>preso il " + esc(M.dtIT ? M.dtIT(r.confermata_il) : "") + "</div>" : "")
-      + (r.in_ordini_il && !manca ? " <span class='pill sv-l'>negli Ordini</span>" : "")
+      + "<td data-lab='Prodotto'><b>" + esc(r.descrizione) + "</b>" + (r.ricevuta_il ? " <span class='pill sv-l'>Ricevuto in Ordini · " + esc(dIT(r.ricevuta_il)) + "</span>"
+        : (r.confermata && r.confermata_da ? "<div class='p sm'>preso il " + esc(M.dtIT ? M.dtIT(r.confermata_il) : "") + "</div>" : "") + (r.in_ordini_il && !manca ? " <span class='pill sv-l'>negli Ordini</span>" : ""))
       + (storico ? " <span class='sv-storico p sm'>" + (storico.inviato ? "Invio precedente da verificare" : "Acquisto precedente da verificare") + "</span>" : "") + "</td>"
       + "<td data-lab='Quantità'>" + (qMod ? "<span class='sv-qm'><input type='text' inputmode='decimal' class='sv-qin' data-sv-q='" + r.id + "' value='" + (manca ? "" : escA(inCampo(r.quantita))) + "' placeholder='" + (manca ? "Inserisci" : "quanto?") + "' maxlength='10' aria-label='" + (manca ? "Inserisci quantità di " : "Quantità di ") + escA(r.descrizione) + "'" + (U.occupato || U.generando ? " disabled" : "") + "> " + esc(r.unita) + "</span>"
         : manca ? "Da verificare" : esc(inCampo(r.quantita)) + " " + esc(r.unita)) + (r.manuale ? " <span class='p sm' title='Quantità scritta a mano: resta invariata negli aggiornamenti'>✎</span>" : "") + "</td>"
       + "<td data-lab='Costo'>" + (manca ? "—" : r.costo != null ? eur2(r.costo) : "<span class='fl' title='Costo non disponibile per questo prodotto'>senza prezzo</span>") + "</td>"
       + "<td data-lab='Per' class='p sm'>" + esc(contestoSpesa(r)) + "</td>"
-      + "<td class='sv-spesa-check'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (!scrive || bloccato || manca ? " disabled" : "") + " aria-label='Comprato: " + escA(r.descrizione) + "'></td></tr>";
+      + "<td class='sv-spesa-check'><input type='checkbox' data-sv-chk='" + r.id + "'" + (r.confermata ? " checked" : "") + (!scrive || bloccato || manca || r.ricevuta_il ? " disabled" : "") + " aria-label='Comprato: " + escA(r.descrizione) + (r.ricevuta_il ? " (consegna registrata in Ordini)" : "") + "'></td></tr>";
   }
   return h + "</tbody></table></div>"
     + (o.spesa_il ? "<div class='p sm' style='margin-top:6px'>Ultimo calcolo: " + esc(M.dtIT ? M.dtIT(o.spesa_il) : "") + " per " + M.num(o.spesa_ospiti, 0) + " persone. I costi sono ai prezzi dell'ultima fattura di quel momento.</div>" : "") + conti() + "</div>";

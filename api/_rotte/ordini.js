@@ -45,7 +45,7 @@
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 const AUD = require("../_lib/audit.js");
-const { bloccaPassaggio, liberaSpesa } = require("../_lib/spesa_ordini.js");
+const { bloccaPassaggio, liberaSpesa, aggiornaRicevute } = require("../_lib/spesa_ordini.js");
 const RIC = require("../_lib/ricevimento.js");
 const PER = require("../_lib/permessi.js");
 
@@ -722,6 +722,8 @@ async function budgetImposta(cli, tenant, sess, c) {
 async function ordineCrea(cli, tenant, sess, c, centri) {
   const forn = riga(c.fornitore, 300, true);
   if (!forn) rifiuta(400, "fornitore non indicato");
+  // Evita il ciclo di lock fra origini della festa, lista e ordine in consegna.
+  await bloccaPassaggio(cli, tenant);
   /* il fornitore e' uno solo anche se nelle fatture e' scritto in modi diversi («ACME SRL», «Acme S.R.L.»): il client li raggruppa
      cosi' e il messaggio contiene i prodotti di tutte le grafie. Anche qui, altrimenti l'ordine registrato non coincide col testo
      inviato e le righe dell'altra grafia restano in lista e si riordinano due volte. */
@@ -896,6 +898,7 @@ async function consegnaAzione(cli, tenant, sess, c) {
       [tenant, cid, x.rid, x.rep, x.desc, o.fornitore, x.unita, x.q]);
   await RIC.daConsegna(cli, tenant, sess, { id: cid, ordine: oid, fornitore: o.fornitore, data, ddt, righe: out });
   await ricalcolaStato(cli, tenant, oid);
+  await aggiornaRicevute(cli, tenant, oid);
   const sommario = out.map(x => it(x.q) + " " + x.desc + " → " + nomi.get(x.rep)).slice(0, 8).join("; ") + (out.length > 8 ? "; …" : "");
   await AUD.scrivi(cli, tenant, sess, { azione: "crea", entita: "consegna", chiave: cid, etichetta: "Consegna di " + o.fornitore + " del " + data.split("-").reverse().join("/"),
     campi: { righe: { da: null, a: out.length }, merce: { da: null, a: sommario } } });
@@ -903,11 +906,15 @@ async function consegnaAzione(cli, tenant, sess, c) {
 
 async function consegnaElimina(cli, tenant, sess, c) {
   const id = idPositivo(c.id, "consegna");
+  const riferimento = (await cli.query("SELECT ordine_id FROM consegna WHERE tenant_id=$1 AND id=$2", [tenant, id])).rows[0];
+  if (!riferimento) rifiuta(404, "consegna non trovata");
+  await ordineBloccato(cli, tenant, Number(riferimento.ordine_id));
   const cs = (await cli.query("SELECT c.ordine_id, to_char(c.data,'YYYY-MM-DD') AS data, o.fornitore FROM consegna c JOIN ordine o ON o.tenant_id=c.tenant_id AND o.id=c.ordine_id WHERE c.tenant_id=$1 AND c.id=$2 FOR UPDATE OF c", [tenant, id])).rows[0];
   if (!cs) rifiuta(404, "consegna non trovata");
   await RIC.annullaConsegna(cli, tenant, sess, id);
   await cli.query("DELETE FROM consegna WHERE tenant_id=$1 AND id=$2", [tenant, id]);
   await ricalcolaStato(cli, tenant, Number(cs.ordine_id));
+  await aggiornaRicevute(cli, tenant, Number(cs.ordine_id));
   await AUD.scrivi(cli, tenant, sess, { azione: "cancella", entita: "consegna", chiave: id, etichetta: "Consegna di " + cs.fornitore + " del " + cs.data.split("-").reverse().join("/"), campi: null });
 }
 

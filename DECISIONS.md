@@ -4553,3 +4553,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-338 — Rimozione da Ordini e ritorno alla spesa della festa (09/12/2026)
 **Decisione:** conservare gli ID delle righe d’origine nella lista Ordini e nella bozza al fornitore. La rimozione prima dell’invio libera soltanto le origini collegate, nella stessa transazione; gli acquisti confermati restano tali. Servono due colonne additive. **Perché:** una riga può aggregare più feste, e lo stesso articolo può essere già stato inviato in un altro ordine. **Scartato:** ricostruire i collegamenti dallo storico usando descrizione e fornitore o le note modificabili; non sarebbe sicuro riaprire quelle righe.
+
+## D-339 — Comprato dalle consegne di Ordini (09/12/2026)
+**Decisione:** per le righe collegate da D-338, una consegna completa per prodotto e centro attiva «Comprato» e confluisce nel riepilogo con il costo già stimato. La data automatica è separata dalla conferma manuale; cancellare una consegna ricalcola l’automatismo nella stessa transazione. **Perché:** una consegna parziale di una riga aggregata non indica quale festa ha ricevuto la sua quota. **Scartati:** spuntare all’invio o al primo arrivo parziale, cambiare le spunte manuali e associare le consegne storiche per somiglianza.
