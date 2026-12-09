@@ -264,7 +264,7 @@ function dipingiDashboard() {
 function aggiornaDashboard(box, d) {
   const nuovo = document.createElement("template");
   nuovo.innerHTML = htmlDashboard(d.dashboard, d);
-  const parti = [".st-riepilogo tbody", ".sc-dashboard-nota", "#sc-menu", ".st-torta", ".st-legenda", "[data-sc-trend]", "[data-sc-serie='ore']", "[data-sc-serie='spesa']"];
+  const parti = [".st-riepilogo", ".sc-dashboard-nota", ".st-torta", ".st-legenda", "[data-sc-trend]", "[data-sc-serie='ore']", "[data-sc-serie='spesa']"];
   const coppie = parti.map(sel => [box.querySelector(sel), nuovo.content.querySelector(sel)]);
   if (coppie.some(([a, b]) => !a || !b)) { box.replaceChildren(nuovo.content); return; }
   for (const [a, b] of coppie) {
@@ -278,16 +278,25 @@ function aggiornaDashboard(box, d) {
       continue;
     }
     if (a.dataset.scSerie === "spesa" && aggiornaBarreDashboard(a, b)) continue;
-    if (a.id === "sc-menu") {
-      if (a.dataset.periodo !== b.dataset.periodo || a.innerHTML !== b.innerHTML) {
-        const aperti = [...a.querySelectorAll("details[open]")].map(x => x.dataset.menuGruppo);
-        b.querySelectorAll("details").forEach(x => { x.open = aperti.includes(x.dataset.menuGruppo); });
-        if (a.innerHTML !== b.innerHTML) a.replaceChildren(...b.childNodes);
-        a.dataset.periodo = b.dataset.periodo;
-      }
+    if (a.classList.contains("st-riepilogo")) {
+      aggiornaRiepilogo(a, b);
       continue;
     }
     if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
+  }
+}
+function apriGruppoMenu(b, aperto) {
+  b.setAttribute("aria-expanded", String(aperto));
+  b.closest("tr").nextElementSibling.hidden = !aperto;
+}
+function aggiornaRiepilogo(a, b) {
+  const accessi = box => [...box.querySelectorAll("[data-menu-gruppo]")];
+  const aperti = new Set(accessi(a).filter(x => x.getAttribute("aria-expanded") === "true").map(x => x.dataset.menuGruppo));
+  const focus = a.contains(document.activeElement) ? document.activeElement.dataset.menuGruppo : null;
+  for (const x of accessi(b)) apriGruppoMenu(x, aperti.has(x.dataset.menuGruppo));
+  if (a.innerHTML !== b.innerHTML) {
+    a.replaceChildren(...b.childNodes);
+    if (focus != null) accessi(a).find(x => x.dataset.menuGruppo === focus)?.focus({ preventScroll: true });
   }
 }
 function aggiornaBarreDashboard(attuale, nuovo) {
@@ -545,6 +554,8 @@ function aggancia(root) {
     if (campo) { S[campo] = t.value; S.sel = null; S.mostra = PAGINA; dipingiFiltri(); dipingiResto(); }
   });
   root.addEventListener("click", e => {
+    const gruppoMenu = e.target.closest?.("button[data-menu-gruppo]");
+    if (gruppoMenu) return apriGruppoMenu(gruppoMenu, gruppoMenu.getAttribute("aria-expanded") !== "true");
     const bPunto = e.target.closest && e.target.closest("[data-sc-punto]");
     if (bPunto) {
       const k = bPunto.dataset.scPunto;
@@ -804,22 +815,20 @@ function stDistribuzione(voci, k) {
       "<li><span>" + esc(lab) + "</span><span class='st-traccia' aria-hidden='true'><i style='width:" + n / max * 100 + "%'></i></span><b>" + M.num(n) + "</b></li>").join("") + "</ul>"
       : "<p class='st-dato-assente'>Nessun conto con coperti utilizzabili nel periodo.</p>") + "</div></figure>";
 }
-function stMenu(menu, totale) {
-  const periodo = escA(S.srv.chiaveDati);
-  if (!menu) return "<div id='sc-menu' data-periodo='" + periodo + "' hidden></div>";
+function stMenu(menu, totale, conti) {
+  if (!menu) return "";
   const prezzo = prezzi => prezzi.map(([p, unita]) => eur(p / 100) + (unita === "/etto" ? " / etto" : unita ? " · " + esc(unita) : "")).join(" / ");
   const quota = inc => totale > 0 ? M.pct(inc / totale * 100, 1) : "—";
-  const righe = menu.gruppi.map(g => {
+  return "<tbody id='sc-menu' class='sc-menu-categorie'>" + menu.gruppi.map((g, i) => {
     const voci = g.voci ? g.voci.map(v => "<li><b>" + esc(v.nome) + "</b>"
       + "<span>" + [v.sezione && esc(v.sezione), v.dettaglio && esc(v.dettaglio), v.prezzi && "Listino: " + prezzo(v.prezzi), v.inc != null && "Cassa: " + eur(v.inc)].filter(Boolean).join(" · ") + "</span></li>").join("") : "";
-    const nome = voci ? "<details data-menu-gruppo='" + escA(g.nome) + "'><summary>" + esc(g.nome) + "</summary><ul>" + voci + "</ul></details>" : esc(g.nome);
-    return "<tr><th scope='row'>" + nome + "</th><td class='n'>" + eur(g.inc) + "</td><td class='n'>" + quota(g.inc) + "</td></tr>";
-  }).join("");
-  return "<div id='sc-menu' data-periodo='" + periodo + "' class='card sc-menu'><h4 id='sc-menu-titolo'>Fatturato per categoria</h4>"
-    + "<p class='sm'>Importi battuti in ZMenu, al netto degli sconti di riga. Apri una categoria per vedere le voci e i prezzi del <a href='" + escA(menu.fonte) + "' target='_blank' rel='noopener noreferrer'>menù ufficiale Meduza</a>. Il listino non riscrive gli incassi storici.</p>"
-    + "<table class='st-t' aria-labelledby='sc-menu-titolo'><thead><tr><th scope='col'>Categoria</th><th scope='col' class='n'>Fatturato</th><th scope='col' class='n'>% del totale</th></tr></thead>"
-    + "<tbody>" + righe + "</tbody><tfoot><tr><th scope='row'>Totale registro</th><td class='n'>" + eur(totale) + "</td><td class='n'>" + quota(totale) + "</td></tr></tfoot></table>"
-    + "<p class='sm'>Le voci senza corrispondenza restano separate; quelle omonime nella stessa categoria contano solo nel suo totale. La differenza di quadratura è lo scarto tra il totale di cassa e la somma delle righe.</p></div>";
+    const id = "sc-menu-detail-" + i;
+    const nome = voci ? "<button type='button' data-menu-gruppo='" + escA(g.nome) + "' aria-expanded='false' aria-controls='" + id + "'>" + esc(g.nome) + "</button>" : esc(g.nome);
+    return "<tr><th scope='row'>" + nome + "</th><td>" + (g.coperti == null ? "—" : M.num(g.coperti)) + "</td>"
+      + "<td><b>" + quota(g.inc) + "</b><small>" + eur(g.inc) + "</small></td>"
+      + "<td><b>" + quota(g.inc) + "</b><small>" + (conti > 0 ? eur(g.inc / conti) : "—") + "</small></td></tr>"
+      + (voci ? "<tr id='" + id + "' class='sc-menu-detail' hidden><td colspan='4'><ul>" + voci + "</ul></td></tr>" : "");
+  }).join("") + "</tbody>";
 }
 function htmlDashboard(s, d) {
   const k = s.kpi, cop = k.coperti;
@@ -832,11 +841,17 @@ function htmlDashboard(s, d) {
   const ore = turni.map((n, i) => ({ lab: hh(6 + 3 * i) + "–" + hh(9 + 3 * i), n }));
   const spesa = s.spesa.n.map((n, i) => ({ n, lab: i === 0 ? "< " + s.spesa.edges[1] + " €"
     : i === s.spesa.edges.length - 1 ? s.spesa.edges[i] + "+ €" : s.spesa.edges[i] + "–" + s.spesa.edges[i + 1] + " €" }));
-  return "<div class='card st-riepilogo'><table aria-label='Riepilogo del periodo'><thead><tr>" + intestazioni.map(x => "<th scope='col'>" + x + "</th>").join("")
-    + "</tr></thead><tbody><tr>" + celle.map(([val, lab]) => "<td><strong>" + val + "</strong><small>" + lab + "</small></td>").join("") + "</tr></tbody></table>"
-    + "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p></div>"
+  const menu = s.menu;
+  return "<div class='card st-riepilogo'><table" + (menu ? " class='sc-menu' aria-describedby='sc-menu-metodo'" : "") + " aria-label='Riepilogo del periodo'>"
+    + (menu ? "<colgroup><col><col><col><col></colgroup>" : "")
+    + "<thead><tr>" + (menu ? "<th scope='col'>Categoria</th>" : "") + intestazioni.map(x => "<th scope='col'>" + x + "</th>").join("")
+    + "</tr></thead><tbody><tr" + (menu ? " class='sc-menu-tot'><th scope='row'>Totale</th>" : ">")
+    + celle.map(([val, lab]) => "<td><strong>" + val + "</strong><small>" + lab + "</small></td>").join("") + "</tr></tbody>"
+    + stMenu(menu, s.incasso, s.conti) + "</table>"
+    + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> coperti registrati sui conti che includono la categoria. Uno stesso conto può comparire in più categorie; i conti divisi sono esclusi dal conteggio dei coperti. <b>Fatturato:</b> quota e importo battuto in ZMenu, al netto degli sconti di riga. <b>Scontrino medio:</b> quota e spesa della categoria distribuita su tutti i conti del periodo; i conti divisi contano una volta.</p>"
+      + "<p class='sm st-riepilogo-nota'>Apri una categoria per vedere le voci e i prezzi del <a href='" + escA(menu.fonte) + "' target='_blank' rel='noopener noreferrer'>menù ufficiale Meduza</a>. Le voci non abbinate e l’eventuale scarto tra le righe e il totale di cassa restano separati.</p>"
+      : "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p>") + "</div>"
     + "<p class='note sc-dashboard-nota'" + (d.troncato ? "" : " hidden") + ">Dashboard parziale: restringi il periodo per includere tutti i documenti dell’intervallo.</p>"
-    + stMenu(s.menu, s.incasso)
     + "<div class='st-grafici'>" + stTrend(s) + stTorta(s, d) + stOre(ore) + stDistribuzione(spesa, k) + "</div>";
 }
 

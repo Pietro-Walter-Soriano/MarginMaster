@@ -6,6 +6,7 @@ const normalizza = n => String(n ?? "").replace(/½/g, " 1/2 ").normalize("NFD")
   .toLowerCase().replace(/[’'`]/g, "").replace(/&/g, " e ").replace(/[^a-z0-9]+/g, " ").trim();
 const centesimi = euro => Math.round((Number(euro) || 0) * 100);
 const collatore = new Intl.Collator("it", { numeric: true });
+const chiaveDoc = (lotto, id) => lotto + "|" + id;
 
 function prepara(menu) {
   const gruppi = new Map(), indice = new Map();
@@ -40,10 +41,13 @@ function prepara(menu) {
 }
 const CATALOGHI = new Map([...MENU_PER_LOCALE].map(([locale, menu]) => [locale, prepara(menu)]));
 
-function aggregaMenu(locale, righe, anagrafica, incasso) {
+function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
   const cat = CATALOGHI.get(locale);
   if (!cat) return null;
   const importi = new Map(), incGruppi = new Map(), fuori = new Map(), abbinamenti = new Map();
+  // Identico perimetro del KPI Coperti: i conti divisi e quelli senza coperti non danno una misura per persona.
+  const copDocumenti = new Map(documenti.filter(s => (s.parti || 1) === 1 && s.cop > 0).map(s => [chiaveDoc(s.lotto, s.id), s.cop]));
+  const copGruppi = new Map(), presenze = new Map();
   const aggiungi = (m, k, importo) => m.set(k, (m.get(k) || 0) + importo);
   const abbina = aid => {
     if (!abbinamenti.has(aid)) {
@@ -59,33 +63,43 @@ function aggregaMenu(locale, righe, anagrafica, incasso) {
     return abbinamenti.get(aid);
   };
   let battuto = 0;
-  for (const { aid, padre, variante, inc } of righe) {
+  for (const { lotto, tid, aid, padre, variante, inc } of righe) {
     const importo = centesimi(inc);
     battuto += importo;
     // Le aggiunte collegate seguono la portata. Se il padre non è riconosciuto, le sue varianti non lo riclassificano.
     const m = padre != null ? abbina(padre) : abbina(aid);
-    if (m && (!variante || padre != null || m.gruppo === EXTRA)) {
+    const riconosciuta = m && (!variante || padre != null || m.gruppo === EXTRA);
+    const gruppo = riconosciuta ? m.gruppo : FUORI;
+    if (riconosciuta) {
       if (m.id != null) aggiungi(importi, m.id, importo);
       aggiungi(incGruppi, m.gruppo, importo);
     }
     else aggiungi(fuori, anagrafica.get(aid)?.d || "Articolo n. " + (aid ?? "sconosciuto"), importo);
+    if (!presenze.has(gruppo)) presenze.set(gruppo, new Set());
+    const chiave = chiaveDoc(lotto, tid), presenti = presenze.get(gruppo);
+    if (copDocumenti.has(chiave) && !presenti.has(chiave)) {
+      presenti.add(chiave);
+      aggiungi(copGruppi, gruppo, copDocumenti.get(chiave));
+    }
   }
 
-  const gruppi = [...cat.gruppi].map(([nome, voci]) => ({ nome, inc: (incGruppi.get(nome) || 0) / 100,
+  const coperti = nome => copGruppi.get(nome) ?? (copDocumenti.size && !presenze.has(nome) ? 0 : null);
+  const gruppi = [...cat.gruppi].map(([nome, voci]) => ({ nome, inc: (incGruppi.get(nome) || 0) / 100, coperti: coperti(nome),
     voci: voci.map(({ id, ...voce }) => ({ ...voce, inc: importi.has(id) ? importi.get(id) / 100 : null })) }));
   if (fuori.size) {
     const voci = [...fuori].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || collatore.compare(a[0], b[0]));
-    gruppi.push({ nome: FUORI, inc: voci.reduce((s, v) => s + v[1], 0) / 100,
+    gruppi.push({ nome: FUORI, inc: voci.reduce((s, v) => s + v[1], 0) / 100, coperti: coperti(FUORI),
       voci: voci.map(([nome, inc]) => ({ nome, inc: inc / 100 })) });
   }
   const diff = centesimi(incasso) - battuto;
-  if (diff) gruppi.push({ nome: QUADRATURA, inc: diff / 100 });
+  if (diff) gruppi.push({ nome: QUADRATURA, inc: diff / 100, coperti: null });
   return { fonte: cat.fonte, gruppi };
 }
 
 async function leggiMenu(pz, tenant, documenti, anagrafica, incasso) {
   // Stesse testate della dashboard, inclusi i lotti dopo mezzanotte. Il join usa la coppia esatta,
-  // non il prodotto cartesiano delle liste di lotti e id. Dal DB tornano solo somme per articolo/padre.
+  // non il prodotto cartesiano delle liste di lotti e id. Le somme restano per documento/articolo/padre
+  // per poter contare i coperti una sola volta per categoria. Nessuna riga grezza viene inviata al browser.
   const righe = documenti.length ? (await pz.query(
     `WITH selezione AS (
        SELECT DISTINCT lotto, tid FROM unnest($2::text[], $3::text[]) AS s(lotto, tid)
@@ -98,12 +112,12 @@ async function leggiMenu(pz, tenant, documenti, anagrafica, incasso) {
        SELECT lotto, tid, h, min(aid) AS aid FROM righe WHERE h IS NOT NULL AND o IS NULL
         GROUP BY lotto, tid, h HAVING count(*) = 1
      )
-     SELECT r.aid, pa.aid AS padre, r.o IS NOT NULL AS variante,
+     SELECT r.lotto, r.tid, r.aid, pa.aid AS padre, r.o IS NOT NULL AS variante,
             sum(coalesce(CASE WHEN r.p ~ '^[+-]?[0-9]+([.][0-9]+)?$' THEN r.p::numeric END, 0)
               + coalesce(CASE WHEN r.d ~ '^[+-]?[0-9]+([.][0-9]+)?$' THEN r.d::numeric END, 0)) AS inc
        FROM righe r LEFT JOIN padri pa ON pa.lotto = r.lotto AND pa.tid = r.tid AND pa.h = r.o
-      GROUP BY r.aid, pa.aid, (r.o IS NOT NULL)`, [tenant, documenti.map(s => s.lotto), documenti.map(s => String(s.id)), [...new Set(documenti.map(s => s.lotto))]])).rows : [];
-  return aggregaMenu(tenant, righe, anagrafica, incasso);
+      GROUP BY r.lotto, r.tid, r.aid, pa.aid, (r.o IS NOT NULL)`, [tenant, documenti.map(s => s.lotto), documenti.map(s => String(s.id)), [...new Set(documenti.map(s => s.lotto))]])).rows : [];
+  return aggregaMenu(tenant, righe, anagrafica, incasso, documenti);
 }
 
 module.exports = { haMenu: locale => CATALOGHI.has(locale), aggregaMenu, leggiMenu };

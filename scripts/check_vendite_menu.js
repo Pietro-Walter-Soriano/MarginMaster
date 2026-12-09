@@ -51,11 +51,26 @@ const omonimo = aggregaMenu("meduza", [{ aid: "11", inc: 20 }], new Map([["11", 
 assert.equal(omonimo.gruppi.find(g => g.nome === "Vini").inc, 20);
 assert.ok(omonimo.gruppi.find(g => g.nome === "Vini").voci.every(v => v.inc == null));
 
+const lotto = "2026-12-08", dopo = "2026-12-09";
+const docsCop = [{ lotto, id: 1, cop: 4, parti: 1 }, { lotto: dopo, id: 1, cop: 2, parti: 1 },
+  { lotto, id: 3, cop: 8, parti: 2 }, { lotto, id: 4, cop: 0, parti: 1 }];
+const menuCop = aggregaMenu("meduza", [
+  { lotto, tid: "1", aid: "1", inc: 14 }, { lotto, tid: "1", aid: "6", padre: "1", variante: true, inc: 1 },
+  { lotto, tid: "1", aid: "3", inc: 25 }, { lotto: dopo, tid: "1", aid: "3", inc: 30 },
+  { lotto, tid: "3", aid: "1", inc: 7 }, { lotto, tid: "4", aid: "2", inc: 13 },
+], articoli, 90, docsCop);
+const gCop = n => menuCop.gruppi.find(x => x.nome === n);
+assert.equal(gCop("Pizze").coperti, 4, "un solo conteggio per categoria, niente coperti del conto diviso");
+assert.equal(gCop("Pizze").inc, 22, "il conto diviso continua a contare nel fatturato");
+assert.equal(gCop("Carni").coperti, 6, "stesso documento con categorie sovrapposte; stesso id su due lotti distinti");
+assert.equal(gCop("Primi").coperti, null, "categoria presente ma coperti non rilevati");
+assert.equal(gCop("Dolci").coperti, 0, "categoria assente con coperti disponibili nel periodo");
+
 async function provaRotta() {
   const { config, accesso } = A, { pool, poolZmenu } = DB;
   const giorno = "2026-12-08", dopoMezzanotte = "2026-12-09";
   let locale = "meduza", consenti = false, query = 0, queryMenu = 0;
-  const doc = (id, lotto, total_amount) => ({ lotto, dati: { id, trans_num: 9, total_amount,
+  const doc = (id, lotto, total_amount, trans_num = 9, guests_num = 8) => ({ lotto, dati: { id, trans_num, total_amount, guests_num,
     bookkeeping_date: giorno, trans_date: lotto + "T00:15:00" } });
   async function interroga(sql, p) {
     query++;
@@ -65,7 +80,7 @@ async function provaRotta() {
     if (sql.includes("GROUP BY 1")) return { rows: [] };
     if (sql.includes("FROM t WHERE")) {
       assert.deepEqual(p.slice(1), [giorno, dopoMezzanotte, giorno, giorno]);
-      return { rows: [doc(2, dopoMezzanotte, 53.25), doc(1, giorno, 60)] };
+      return { rows: [doc(2, dopoMezzanotte, 53.25), doc(1, giorno, 60), doc(3, giorno, 0, 10, 2)] };
     }
     if (sql.includes("'articles'")) return { rows: [...articoli].map(([chiave, a]) => ({ chiave, ...a })) };
     if (sql.includes("'trans_tables'")) return { rows: [] };
@@ -73,10 +88,11 @@ async function provaRotta() {
     if (sql.startsWith("WITH selezione")) {
       queryMenu++;
       assert.equal(locale, "meduza");
-      assert.deepEqual(p.slice(1), [[dopoMezzanotte, giorno], ["2", "1"], [dopoMezzanotte, giorno]]);
+      assert.deepEqual(p.slice(1), [[dopoMezzanotte, giorno, giorno], ["2", "1", "3"], [dopoMezzanotte, giorno]]);
       assert.match(sql, /s\.lotto = z\.lotto AND s\.tid = z\.dati->>'transaction_id'/);
       assert.match(sql, /pa\.lotto = r\.lotto AND pa\.tid = r\.tid AND pa\.h = r\.o/);
-      return { rows: righe };
+      assert.match(sql, /GROUP BY r\.lotto, r\.tid, r\.aid/);
+      return { rows: [...righe.map(r => ({ ...r, lotto: dopoMezzanotte, tid: "2" })), { lotto: giorno, tid: "3", aid: "2", inc: 0 }] };
     }
     if (sql.includes("AS v")) return { rows: [] }; // Analisi avanzate, che resta indipendente.
     assert.fail(sql);
@@ -98,9 +114,12 @@ async function provaRotta() {
     consenti = true;
     const r = await leggi();
     assert.equal(r.statusCode, 200);
-    assert.equal(r.corpo.dashboard.conti, 1);
+    assert.equal(r.corpo.dashboard.conti, 2);
     assert.equal(r.corpo.dashboard.incasso, totale);
-    assert.deepEqual(r.corpo.dashboard.menu, test);
+    assert.equal(r.corpo.dashboard.kpi.coperti, 2);
+    assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Primi").coperti, 2);
+    assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Pizze").coperti, null);
+    assert.deepEqual(r.corpo.dashboard.menu.gruppi.map(g => [g.nome, g.inc]), test.gruppi.map(g => [g.nome, g.inc]));
     assert.equal((await leggi("&stats=1")).statusCode, 200);
     locale = "tuka";
     const t = await leggi();
