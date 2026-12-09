@@ -1006,6 +1006,43 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const staffSalva = await passaAgliOrdini({ ...festa, azione: "ordine", sala: salaStaff, menu_personalizzati: true }, festa.spesa_ospiti, false);
   assert.equal(staffSalva.status, 200);
   assert.equal(festa.sala.prezzi.alpha, 30);
+
+  // D-341: una distinta composta rimane un solo elemento nella festa, ma espone
+  // le sue portate, ciascuna con il proprio PAX e le quantità già scalate.
+  const antipasto = { id: 80, nome: "Antipasto prova", sezione: "Portate prova", resa: 1, resa_um: "PORZ", persone_per_porzione: 4, righe: [] };
+  const primo = { id: 81, nome: "Primo prova", sezione: "Portate prova", resa: 2, resa_um: "PORZ", persone_per_porzione: 3, righe: [] };
+  const composto = { id: 82, nome: "Menù aziendale prova", sezione: "Menù composti prova", resa: 1, resa_um: "PORZ", persone_per_porzione: 1,
+    righe: [{ t: "dis", id: antipasto.id, nome: antipasto.nome, q: 4, u: "pax" }, { t: "dis", id: primo.id, nome: primo.nome, q: 0.25, u: "porz" },
+      { t: "man", nome: "Sale di prova", q: 1, u: "g", um: "KG" }] };
+  distinte.push(antipasto, primo, composto);
+  await FC.assicuraDistinte(true);
+  const scala = FC.misuraServizio(composto.id, 12, { q: 1 });
+  const portate = FC.portateServizio(composto.id, scala.fattore);
+  assert.deepEqual(Array.from(portate, p => [p.paxRicetta, p.paxRiga, p.q]), [[4, 4, 3], [6, null, 3]]);
+  assert.deepEqual(Array.from(portate, p => p.q), Array.from(FC.ingredienti(composto.id, scala.q).filter(p => p.preparato), p => p.q));
+  await clic("[data-sv='annulla']");
+  await clic("[data-sv='elenco']");
+  await clic("[data-sv='nuovo']");
+  imposta("data", "2026-12-14"); imposta("titolo", "Festa con menù composto");
+  scriviFc("sv-oc", "12"); scriviFc("sv-op", "12");
+  pannello("terra").open = true;
+  scriviFc("sv-cop-terra", "12");
+  imposta("pick-terra", "Menù composti prova · Menù aziendale prova");
+  await clic("[data-sv='aggiungi-menu'][data-k='terra']");
+  const portateVisibili = () => [...d.querySelectorAll(".sv-portate-collegate > li")];
+  assert.equal(pannello("terra").querySelectorAll(".sv-riga").length, 1);
+  assert.ok(!pannello("terra").querySelector(".sv-portata-opzioni").open);
+  assert.equal(portateVisibili().length, 2);
+  assert.match(portateVisibili()[0].textContent, /Antipasto prova.*Ricetta per 4 PAX.*PAX per unità nel menù Food cost: 4.*3 porzioni/);
+  assert.match(portateVisibili()[1].textContent, /Primo prova.*Ricetta per 6 PAX.*3 porzioni/);
+  scriviFc("sv-cop-terra", "8");
+  assert.ok(portateVisibili().every(li => /Da preparare: 2 porzioni per 8 PAX del menù/.test(li.textContent)));
+  scriviFc("sv-cop-terra", "12");
+  await clic("[data-sv='salva']");
+  await attendi(() => festa.titolo === "Festa con menù composto" && !el("sv-form"), "salvataggio della festa con menù composto");
+  assert.deepEqual(festa.menu.map(r => r.distinta), [composto.id]);
+  assert.equal(portateVisibili().length, 2);
+  assert.ok(portateVisibili().every(li => /Da preparare: 3 porzioni per 12 PAX del menù/.test(li.textContent)));
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });

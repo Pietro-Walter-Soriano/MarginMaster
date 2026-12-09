@@ -412,7 +412,30 @@ function menuRaggruppato(o) {
   const tipi = ["", ...SV.tipiMenu(o.sala, o.menu).map(([k]) => k)];
   return [...gruppi.values()].sort((a, b) => pos(tipi, a.tipo) - pos(tipi, b.tipo) || pos(ordine, a.sez) - pos(ordine, b.sez));
 }
-const qTxt = r => (r.distinta && (r.pax || r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? " <span class='p sm'>" + esc(quotaMenu(r)) + "</span>" : "");
+function misuraPortata(r, coperti, misura) {
+  const base = misura.pax ? (r.pax ? "PAX impostati: " : "PAX per porzione: ") + misura.pax
+    + (misura.resa !== 1 ? " · Ricetta per " + qRicetta(misura.pax * misura.resa) + " PAX" : "")
+    : "Quota per persona: " + inCampo(r.q) + " " + UNITA_MENU[misura.um];
+  return base + (coperti > 0 ? " · " + qRicetta(misura.fattore) + "× ricetta per " + coperti + " PAX" : " · In attesa dei coperti");
+}
+function portateCollegateHtml(r, misura, coperti) {
+  if (!misura || !window.MEDUZA_FOODCOST?.puo()) return "";
+  const portate = window.MEDUZA_FOODCOST.portateServizio?.(r.distinta, misura.fattore) || [];
+  if (!portate.length) return "";
+  return "<ul class='sv-portate-collegate' aria-label='Portate di " + escA(r.nome) + "'>" + portate.map(p => {
+    const info = [p.pax ? "Ricetta per " + qRicetta(p.paxRicetta) + " PAX · " + p.pax + " PAX per porzione" : "",
+      p.paxRiga ? "PAX per unità nel menù Food cost: " + p.paxRiga : "",
+      p.q > 0 ? "Da preparare: " + qRicetta(p.q) + " " + umCarta(UNITA_MENU[p.um], p.q) + " per " + coperti + " PAX del menù" : "",
+      p.problema].filter(Boolean).join(" · ");
+    return "<li><strong>" + esc(p.nome) + "</strong>" + (info ? "<div class='sv-misura'>" + esc(info) + "</div>" : "") + "</li>";
+  }).join("") + "</ul>";
+}
+function portataDettaglioHtml(o, r) {
+  const { n, misura } = window.MEDUZA_FOODCOST?.puo() ? porzioniMenu(o, r) : { n: personeMenu(o, r) };
+  const testo = misura ? misuraPortata(r, n, misura) : [n + " PAX serviti", r.distinta && (r.pax || r.q !== 1 || (r.um || "PORZ") !== "PORZ") ? quotaMenu(r) : ""].filter(Boolean).join(" · ");
+  return "<div class='sv-piatto'><b>" + esc(r.nome) + "</b><div class='sv-misura'>" + esc(testo) + "</div>"
+    + portateCollegateHtml(r, misura, n) + ingredientiHtml(o, r) + "</div>";
+}
 function dettaglioMenuHtml(o) {
   const gruppi = new Map();
   for (const x of menuRaggruppato(o)) {
@@ -426,7 +449,7 @@ function dettaglioMenuHtml(o) {
       + esc(tipo ? nomeMenu(tipo, o) : NOMI_PANNELLI.comune) + "</b><span class='sv-menu-badge'>" + esc(copertiCarta(SV.copertiPer(o, tipo))) + "</span>"
       + "<span class='sv-menu-badge'>" + (n ? n + (n === 1 ? " portata" : " portate") : "Vuoto") + "</span></summary><div class='sv-menu-corpo'>"
       + (sezioni.map(x => "<div class='sv-sez'>" + (x.sez ? "<div class='sv-sez-t'>" + esc(x.sez) + "</div>" : "")
-        + x.righe.map(r => "<div class='sv-piatto'>" + esc(r.nome) + qTxt(r) + ingredientiHtml(o, r) + "</div>").join("") + "</div>").join("") || "<p class='p sm sv-menu-vuoto'>Nessuna pietanza inserita.</p>") + "</div></details>";
+        + x.righe.map(r => portataDettaglioHtml(o, r)).join("") + "</div>").join("") || "<p class='p sm sv-menu-vuoto'>Nessuna pietanza inserita.</p>") + "</div></details>";
   }).join("");
 }
 function pulsanteSpesa(id, azione, dis) {
@@ -913,6 +936,7 @@ function rigaMenuHtml(r, i, dd, F) {
   return "<div class='sv-riga'><div class='sv-portata-testa'><div class='sv-piatto'><b>" + esc(r.nome) + "</b>"
     + "<div class='sv-misura' id='" + id + "-misura'>" + (r.distinta ? "" : "Distinta non collegata") + "</div></div>"
     + "<button type='button' class='btn pv-mini' data-sv='togli-riga' data-i='" + i + "' aria-label='Togli " + escA(r.nome) + "'>✕</button></div>"
+    + "<div class='sv-portate-anteprima' id='" + id + "-portate'></div>"
     + "<details class='sv-portata-opzioni' data-sv-portata-opzioni='" + i + "'" + (F.pannelli.opzioniAperte.has(r) ? " open" : "") + "><summary>Opzioni portata</summary><div class='sv-menu-campi'>"
     + "<label class='fo-c'>Sezione<input type='text' id='" + id + "-sez' list='sv-sez-l' value='" + escA(r.sez) + "' placeholder='Es. Primi' maxlength='60' autocomplete='off'></label>"
     + "<label class='fo-c'>Sposta in<select id='" + id + "-tipo' data-sv-sposta-portata='" + i + "'>" + opzioni(r.tipo || "", tipiForm(F)) + "</select></label>"
@@ -974,18 +998,17 @@ function aggiornaMenuPersone() {
   for (const option of document.querySelectorAll("#sv-form [data-sv-sposta-portata] option")) {
     const t = etichette.get(option.value); if (t && option.textContent !== t) option.textContent = t;
   }
-  const x = { ospiti: tot || 0, sala: { coperti: Object.fromEntries(tipi.map(([k], i) => [k, intDa(n[i]) || 0])) } };
+  const copertiValidi = v => Number.isInteger(v) && v >= 0 && v <= SV.MAX_OSPITI ? v : 0;
+  const x = { ospiti: copertiValidi(tot), sala: { coperti: Object.fromEntries(tipi.map(([k], i) => [k, copertiValidi(intDa(n[i]))])) } };
   F.menu.forEach((r, i) => {
     if (!r.distinta) return;
-    const campo = el("sv-m-" + i + "-misura"), pax = r.pax ? intDa(r.pax) : null, q = numDa(r.q);
+    const campo = el("sv-m-" + i + "-misura"), sotto = el("sv-m-" + i + "-portate"), pax = r.pax ? intDa(r.pax) : null, q = numDa(r.q);
     if (!campo) return;
-    if (r.pax && !(pax >= 1 && pax <= SV.MAX_OSPITI)) { campo.textContent = "PAX non validi"; return; }
-    if (!pax && !(q > 0)) { campo.textContent = "Quantità a persona non valida"; return; }
-    const { n: coperti, misura } = porzioniMenu(x, { ...r, q, pax });
-    if (!misura) { campo.textContent = "Distinta non disponibile"; return; }
-    const base = misura.pax ? (pax ? "PAX impostati: " : "PAX per porzione: ") + misura.pax
-      + (misura.resa > 1 ? " · Ricetta per " + qRicetta(misura.pax * misura.resa) + " PAX" : "") : "Quota per persona: " + inCampo(q) + " " + UNITA_MENU[misura.um];
-    campo.textContent = base + (coperti > 0 ? " · " + qRicetta(misura.fattore) + "× ricetta per " + coperti + " PAX" : " · In attesa dei coperti");
+    const errore = r.pax && !(pax >= 1 && pax <= SV.MAX_OSPITI) ? "PAX non validi" : !pax && !(q > 0) ? "Quantità a persona non valida" : "";
+    const portata = { ...r, q: errore ? 1 : q, pax: errore ? null : pax };
+    const { n: coperti, misura } = porzioniMenu(x, portata);
+    campo.textContent = errore || (misura ? misuraPortata(portata, coperti, misura) : "Distinta non disponibile");
+    sotto.innerHTML = portateCollegateHtml(r, errore && misura ? { ...misura, fattore: 0 } : misura, coperti);
   });
 }
 function formHtml() {

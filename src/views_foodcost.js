@@ -1143,6 +1143,7 @@ function annullaBlocco(blocco) {
      un ingrediente scritto a mano (senza fornitore) → compare con il suo nome e senza fornitore: la cucina lo vede, ma non ha un prezzo di fattura da cui comprare
    Cio' che non si calcola (quantita' mancante, prodotto che non si compra piu' a quell'unita', giro fra distinte) non sparisce: finisce in `problemi`, col nome. */
 const LISTA_PROF_MAX = 6;
+const quantitaPreparato = (sub, lordo, gu, fattore) => A_PESO(umResa(sub)) ? lordo * gu / 1000 * fattore : lordo * fattore;
 function fabbisognoDi(d, porz, visti, acc, per, prof) {
   const f = porz / resaDi(d);
   /* `acc.albero` (facoltativo): la stessa discesa, ma ricordata come albero «piatto → preparato → ingrediente» con le quantita' per QUESTA festa (D-311) */
@@ -1158,7 +1159,7 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
       if (v.has(sub.id) || prof >= LISTA_PROF_MAX) { const problema = v.has(sub.id) ? "giro fra distinte" : "distinte dentro distinte troppo in fondo"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, problema }); continue; }
       if (c.lordo == null || c.gu == null) { const problema = c.problema || "quantità non calcolabile"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, problema }); continue; }
       /* quanto serve della sotto-distinta, nella sua unita' di resa: porzioni, kg o lt */
-      const serve = A_PESO(umResa(sub)) ? c.lordo * c.gu / 1000 * f : c.lordo * f;
+      const serve = quantitaPreparato(sub, c.lordo, c.gu, f);
       const nd = nodo({ nome: sub.nome, preparato: true, q: serve, unita: uTxt(uDefault(umResa(sub))), figli: [] });
       const prima = acc.albero; if (acc.albero) acc.albero = nd.figli;
       fabbisognoDi(sub, serve, v, acc, per, prof + 1);
@@ -1220,6 +1221,22 @@ function misuraServizio(id, coperti, r, ricette) {
   const q = pax ? (r.pax ? 1 : r.q || 1) * coperti / pax : (r.q || 1) * coperti;
   return { q, um, pax, resa, fattore: q / resa };
 }
+/* Solo i riferimenti diretti a distinte: gli ingredienti non sono portate e non
+ * vanno mostrati qui. Nessuna nuova riga d'ordine: la composizione resta nella ricetta. */
+function portateServizio(id, fattore) {
+  const d = distintaDi(id);
+  const visti = new Set([id]);
+  return (d?.righe || []).filter(r => r.t === "dis").map(r => {
+    const sub = distintaDi(r.id), nome = r.nome || sub?.nome || "Distinta collegata";
+    if (!sub || visti.has(r.id)) return { nome, problema: !sub ? "Distinta non disponibile" : "Riferimento circolare" };
+    const c = costoRiga(r, visti, null, new Map([[sub.id, sub]]));
+    const um = umResa(sub), pax = um === "PORZ" ? personeDi(sub) : null;
+    const paxRigaImpostati = paxRiga(r) && paxValido(numIt(r.q)) ? numIt(r.q) : null;
+    return { nome, um, pax, paxRicetta: pax ? pax * resaDi(sub) : null, paxRiga: paxRigaImpostati,
+      q: c.lordo > 0 && c.gu != null ? quantitaPreparato(sub, c.lordo, c.gu, fattore) : null,
+      problema: c.lordo > 0 && c.gu != null ? null : c.problema || "Quantità da verificare" };
+  });
+}
 /** Le distinte che si possono mettere in un menu: attive, per gruppo e nome. `pronto` = le ha lette dal server (serve il permesso del Food cost). */
 const distinteDelMenu = () => attive().map(d => ({ id: d.id, nome: d.nome, sezione: d.sezione || "", resa: numIt(d.resa) || 1, resa_um: umResa(d), persone: personeDi(d) }))
   .sort((a, b) => (a.sezione || "~").localeCompare(b.sezione || "~", "it") || a.nome.localeCompare(b.nome, "it"));
@@ -1264,7 +1281,7 @@ function riepilogoAgente() {
   });
   return { distinte, media: mediaMenu() };
 }
-window.MEDUZA_FOODCOST = { riepilogoAgente, ingredienti, misuraServizio, personeDi: id => { const d = (lista() || []).find(x => x.id === id); return d ? personeDi(d) : 1; }, rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
+window.MEDUZA_FOODCOST = { riepilogoAgente, ingredienti, misuraServizio, portateServizio, personeDi: id => { const d = (lista() || []).find(x => x.id === id); return d ? personeDi(d) : 1; }, rileggi: () => { if (el("fc-root")) carica(true); }, fabbisogno, rifaiIndice, inModifica: sincInModifica, dopoScelte: sincDopoScelte, primaDiUscire: consentiUscita, distinteDelMenu, assicuraDistinte, puo: () => !!PUO };
 window.MEDUZA_RICERCHE = window.MEDUZA_RICERCHE || {};
 /* Lasciando il Food cost per un'altra scheda: ricerca azzerata e TUTTI i gruppi richiusi (12/11): ogni visita riparte con i gruppi chiusi. */
 window.MEDUZA_RICERCHE.foodcost = () => { S.q = ""; S.cerca.q = ""; S.aperti.clear(); S.chiusiQ = new Set(); };
