@@ -182,13 +182,12 @@ function meseIndietro(d, n) {
    giorni: range(), Alert e Tracciabilita' leggono tutti da qui, quindi restano sullo
    stesso intervallo. Il periodo precedente ha la STESSA durata in giorni (range(1)):
    con mesi di lunghezza diversa il delta confronterebbe 93 giorni con 90. */
-const perGg = () => {
-  if (CUSTOM) return CUSTOM.gg;
-  const p = PERIODI.find(x => x.k === PER);
+function giorniPreset(k, to) {
+  const p = PERIODI.find(x => x.k === k);
   if (!p.mesi) return p.gg;
-  const to = ancora();
   return Math.round((to - meseIndietro(to, p.mesi)) / 864e5) + 1;
-};
+}
+const perGg = () => CUSTOM ? CUSTOM.gg : giorniPreset(PER, ancora());
 /* Fine del periodo osservato: la data "a" scelta, altrimenti l'ultimo giorno di dati.
  * Il cockpit la usa per ancorare i suoi quadranti (D-044). */
 const ancora = () => (CUSTOM ? dparse(CUSTOM.to) : FINE_SEZ ? dparse(FINE_SEZ) : END);
@@ -235,9 +234,8 @@ function setCustom(v) {
     ? "intervallo ristretto ai dati disponibili: " + clFrom + " \u2192 " + clTo : null;
 }
 
-function range(offset) { // offset 0 = periodo corrente, 1 = precedente
-  const gg = perGg();
-  const to = new Date(ancora()); to.setDate(to.getDate() - gg * offset);
+function intervallo(fine, gg, offset) {
+  const to = new Date(fine); to.setDate(to.getDate() - gg * offset);
   // "Tutto" vale 99999 gg: senza questo clamp i costi fissi verrebbero riproporzionati
   // su 99999/30 mesi e l'EBITDA del tab "Tutto" sarebbe -118 milioni.
   if (to < START) return { from: "9999-12-31", to: "9999-12-31", gg: 0 };
@@ -246,6 +244,8 @@ function range(offset) { // offset 0 = periodo corrente, 1 = precedente
   const ggEff = Math.round((to - from) / 864e5) + 1;
   return { from: isoD(from), to: isoD(to), gg: ggEff };
 }
+const range = offset => intervallo(ancora(), perGg(), offset); // 0 = corrente, 1 = precedente
+const rangePreset = k => { const fine = FINE_SEZ ? dparse(FINE_SEZ) : END; return intervallo(fine, giorniPreset(k, fine), 0); };
 const inR = (d, r) => d >= r.from && d <= r.to;
 
 /* Il periodo con cui si confronta, scritto come lo si legge: «al trimestre precedente», «ai 30 giorni precedenti».
@@ -2563,6 +2563,6 @@ window.MEDUZA = { rileggiScelte, cestinoChiavi, D, SESS, puo, VEDE_TOT, totCat, 
   CENTRO_COL, CAT_COL, PERIODI, dLabel, ymLabel, END, dparse, isoD, dIT, dtIT,
   getPer: () => PER, setPer: v => { PER = v; }, nomePrec,
   getCustom: () => (CUSTOM ? { from: CUSTOM.from, to: CUSTOM.to, gg: CUSTOM.gg } : null),
-  setCustom, ancora, setFineSezione, setLimiteA, LIMITI: LIM,
+  setCustom, ancora, setFineSezione, setLimiteA, LIMITI: LIM, rangePreset,
   perGg };
 })();

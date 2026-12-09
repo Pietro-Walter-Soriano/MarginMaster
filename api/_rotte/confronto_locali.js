@@ -48,7 +48,8 @@ module.exports = async function confrontoLocali(req, res) {
     const esito = confronta(rows, dettaglio);
     if (dettaglio) {
       const [articolo] = esito.articoli;
-      return articolo ? rispondi(200, { dal, al, articolo }) : errore(404, "Confronto non più disponibile per questo articolo e periodo. Aggiorna la lista.");
+      if (esito.ambigui) return errore(409, "Nel periodo scelto lo stesso fornitore usa codici diversi per questo articolo: i prezzi non sono confrontabili.");
+      return rispondi(200, { dal, al, articolo: articolo ?? null });
     }
     return rispondi(200, { dal, al, ...esito });
   } catch (e) {

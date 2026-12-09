@@ -59,9 +59,9 @@ async function provaApi() {
   };
   DB.pool = () => ({ query: async (sql, params) => {
     chiamate++;
-    assert.deepEqual(params, [["tuka", "meduza"], "2026-11-01", "2026-11-30"]);
+    assert.deepEqual(params[0], ["tuka", "meduza"]);
     for (const filtro of ["fattura_esclusa", "riga_esclusa", "prodotto_cestinato", "NOT f.e_nota_credito", "r.classe IN ('merce', 'nonfood')", "LEFT JOIN classe_manuale", "COALESCE(m.sottocategoria, r.sottocategoria)"]) assert.ok(sql.includes(filtro));
-    return { rows: /f\.id_sdi, f\.numero/.test(sql) ? conDocumenti : righe };
+    return { rows: /f\.id_sdi, f\.numero/.test(sql) ? conDocumenti.filter(r => r.data >= params[1] && r.data <= params[2]) : righe };
   } });
   const chiama = async (q = "?dal=2026-11-01&al=2026-11-30", method = "GET") => {
     const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(v) { this.data = v && JSON.parse(v); } };
@@ -90,11 +90,25 @@ async function provaApi() {
     const singolo = await chiama("?dal=2026-11-01&al=2026-11-30&articolo=CAFF%C3%88+GRANI&unita=KG");
     assert.equal(singolo.statusCode, 200);
     assert.deepEqual(singolo.data, { dal, al, articolo: dettaglio });
-    assert.equal((await chiama("?dal=2026-11-01&al=2026-11-30&articolo=CAFF%C3%88+GRANI&unita=CF")).statusCode, 404);
+    const c = "&articolo=CAFF%C3%88+GRANI&unita=KG";
+    const soloTuka = await chiama("?dal=2026-11-07&al=2026-11-07" + c);
+    assert.equal(soloTuka.statusCode, 200);
+    assert.equal(soloTuka.data.articolo.tuka.medio, 9);
+    assert.equal(soloTuka.data.articolo.meduza.medio, null);
+    assert.deepEqual(soloTuka.data.articolo.meduza.fatture, []);
+    assert.equal(soloTuka.data.articolo.delta, null);
+    const nessuno = await chiama("?dal=2026-11-09&al=2026-11-10" + c);
+    assert.equal(nessuno.statusCode, 200);
+    assert.equal(nessuno.data.articolo, null);
+    const stesso = await chiama("?dal=2026-11-01&al=2026-11-30&articolo=ACQUA&unita=LT");
+    assert.equal(stesso.statusCode, 200);
+    assert.equal(stesso.data.articolo.delta, 0);
+    assert.equal(stesso.data.articolo.conviene, null);
+    assert.equal((await chiama("?dal=2026-11-01&al=2026-11-30&articolo=Articolo+ambiguo&unita=PZ")).statusCode, 409);
     const head = await chiama(undefined, "HEAD");
     assert.equal(head.statusCode, 200);
     assert.equal(head.data, undefined);
-    assert.equal(chiamate, 3);
+    assert.equal(chiamate, 6);
   } finally { [A.config, A.accesso, DB.pool] = originali; }
 }
 
@@ -130,11 +144,22 @@ async function provaVista() {
   try {
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     w.MEDUZA = { esc, escA: esc, num: String, dIT: s => s, range: () => ({ from: dal, to: al }),
+      PERIODI: [{ k: "15", lab: "15 giorni" }, { k: "30", lab: "30 giorni" }, { k: "90", lab: "Trimestre" }, { k: "all", lab: "Tutto" }],
+      getCustom: () => null, getPer: () => "30", rangePreset: k => ({ from: k === "all" ? "2025-01-01" : k === "90" ? "2026-08-30" : dal, to: al }),
       nfmt: (n, min, max) => n.toLocaleString("it-IT", { minimumFractionDigits: min, maximumFractionDigits: max }) };
     const richieste = [];
     w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     w.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new w.Event("close")); };
-    w.fetch = async (url, opt) => { richieste.push([url, opt]); return { ok: true, json: async () => url.includes("articolo=") ? { dal, al, articolo: dettaglio } : { dal, al, ...risultati } }; };
+    const esito = j => ({ ok: true, json: async () => j });
+    let rispondiLenta;
+    w.fetch = async (url, opt) => {
+      richieste.push([url, opt]);
+      const q = new URL(url, "http://locale").searchParams, d = q.get("dal"), a = q.get("al");
+      if (!q.has("articolo")) return esito({ dal, al, ...risultati });
+      if (d === "2026-08-30") return new Promise(resolve => { rispondiLenta = resolve; });
+      const singolo = confronta(conDocumenti.filter(r => r.data >= d && r.data <= a), { nome: q.get("articolo"), unita: q.get("unita") }).articoli[0];
+      return esito({ dal: d, al: a, articolo: singolo ?? null });
+    };
     w.eval(fs.readFileSync(path.join(__dirname, "../src/views_confronto_locali.js"), "utf8"));
     const vista = w.VIEWS.confronto_locali();
     w.document.querySelector("section").innerHTML = vista.html;
@@ -195,7 +220,50 @@ async function provaVista() {
     assert.match(dialog.querySelector(".cl-stat").textContent, /Prezzo minimo.*8,00.*12,00.*\+4,00/);
     assert.deepEqual([...dialog.querySelectorAll(".cl-fatture a")].map(a => new URL(a.href, "http://locale").searchParams.get("locale")), ["tuka", "meduza"]);
     assert.ok(dialog.querySelector(".cl-grafico").compareDocumentPosition(dialog.querySelector(".cl-fatture")) & w.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.equal(dialog.querySelector("[data-cl-periodo='15']"), null);
+    assert.equal(dialog.querySelector("[data-cl-periodo][aria-pressed='true']").dataset.clPeriodo, "30");
+    const cal = dialog.querySelector("[data-cl-cal]"), form = dialog.querySelector("form");
+    assert.ok(form.hidden);
+    dialog.querySelector("[data-cl-periodo='90']").click();
+    const signalLenta = richieste.at(-1)[1].signal;
+    assert.match(richieste.at(-1)[0], /dal=2026-08-30/);
+    assert.match(dialog.querySelector(".cl-dettaglio-corpo").textContent, /Caricamento/);
+    cal.click();
+    const [dDa, dA] = form.querySelectorAll("input");
+    assert.deepEqual([dDa.value, dA.value, form.hidden], ["2026-08-30", al, false]);
+    dDa.value = "2026-12-01";
+    form.requestSubmit();
+    assert.equal(richieste.length, 3, "il periodo invertito non genera richieste");
+    assert.equal(dA.validity.customError, true);
+    dDa.value = dA.value = "2026-11-07";
+    dA.dispatchEvent(new w.Event("input", { bubbles: true }));
+    form.requestSubmit();
+    assert.ok(signalLenta.aborted);
+    await new Promise(r => setImmediate(r));
+    assert.equal(d.querySelector("dialog[open]"), dialog);
+    assert.equal(form.hidden, true);
+    assert.match(dialog.querySelector("#cl-periodo-attivo").textContent, /2026-11-07 – 2026-11-07/);
+    assert.equal(dialog.querySelectorAll("svg.cl-grafico circle").length, 1);
+    assert.equal(dialog.querySelectorAll(".cl-fatture a").length, 1);
+    assert.match(dialog.querySelector(".cl-fatture-lato:last-child").textContent, /Meduza · 0.*Nessun acquisto/);
+    assert.match(dialog.querySelector(".cl-stat tbody tr").textContent, /9,00.*——/);
+    rispondiLenta(esito({ dal, al, articolo: dettaglio }));
+    await new Promise(r => setImmediate(r));
+    assert.equal(dialog.querySelectorAll(".cl-fatture a").length, 1, "una risposta obsoleta non sovrascrive il nuovo periodo");
+    cal.click();
+    assert.equal(dialog.dispatchEvent(new w.Event("cancel", { cancelable: true })), false);
+    assert.ok(form.hidden);
+    assert.equal(d.activeElement, cal);
+    cal.click();
+    dDa.value = dA.value = "2026-11-10";
+    form.requestSubmit();
+    await new Promise(r => setImmediate(r));
+    assert.match(dialog.querySelector(".cl-dettaglio-corpo").textContent, /Nessun acquisto confrontabile/);
+    dialog.querySelector("[data-cl-periodo='all']").click();
+    assert.match(richieste.at(-1)[0], /dal=2025-01-01/);
     dialog.querySelector("[data-cl-chiudi]").click();
+    assert.ok(richieste.at(-1)[1].signal.aborted);
+    await new Promise(r => setImmediate(r));
     assert.equal(d.querySelector("dialog"), null);
     assert.equal(d.activeElement.className, "cl-articolo");
     cerca.value = "latticini panna"; cerca.dispatchEvent(new w.Event("input"));
@@ -212,5 +280,5 @@ async function provaVista() {
   await provaApi();
   await provaDocumento();
   await provaVista();
-  console.log("CONFRONTO LOCALI OK — prezzi, filtri, statistiche, dettaglio su richiesta e permessi fatture");
+  console.log("CONFRONTO LOCALI OK — prezzi, filtri, dettaglio con periodo live e permessi fatture");
 })().catch(e => { console.error(e); process.exitCode = 1; });

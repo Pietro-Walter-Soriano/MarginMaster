@@ -49,6 +49,12 @@ async function prova(telefono) {
     periodoVisibile(false);
     assert.equal(M.getCustom().from, data);
     assert.equal(M.getCustom().to, data);
+    const ultimoPreset = JSON.stringify(M.rangePreset("30"));
+    const giornoStorico = M.LIMITI.da;
+    M.setCustom({ from: giornoStorico, to: giornoStorico });
+    assert.equal(JSON.stringify(M.rangePreset("30")), ultimoPreset, "il preset in finestra non usa l'ancora Da/A globale");
+    assert.equal(M.getCustom().to, giornoStorico, "il preset in finestra non modifica lo stato globale");
+    M.setCustom({ from: data, to: data });
     assert.ok(toggle.classList.contains("on"));
     assert.equal(d.activeElement, telefono ? sint : toggle);
     if (telefono) { assert.equal(sint.getAttribute("aria-expanded"), "false"); sint.click(); }
@@ -72,6 +78,7 @@ async function prova(telefono) {
     tastoPeriodo("30").click();
     assert.equal(M.getCustom(), null);
     assert.equal(M.getPer(), "30");
+    assert.equal(JSON.stringify(M.rangePreset("30")), JSON.stringify(M.range(0)));
     // Il preset non è in barra, ma i moduli della cassa possono ancora usarlo come default interno.
     M.setPer("15");
     assert.equal(M.range(0).gg, 15);

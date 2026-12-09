@@ -37,6 +37,7 @@ function classePrevalente(classi) {
 }
 
 function riepilogoDettaglio(lato) {
+  if (!lato) return { minimo: null, massimo: null, mediana: null, ultimo: null, spesa: 0, serie: [], fatture: [] };
   const prezzi = lato.prezzi.sort((a, b) => a - b), n = prezzi.length;
   const aggrega = ({ cent, ...v }) => ({ ...v, spesa: cent / 100, medio: a4(cent / 100 / v.qty) });
   const serie = [...lato.giorni.values()].sort((a, b) => a.data.localeCompare(b.data)).map(aggrega);
@@ -86,18 +87,21 @@ function confronta(righe, dettaglio = null) {
   const articoli = [];
   let uguali = 0, ambigui = 0;
   for (const g of gruppi.values()) {
-    if (g.locali.size !== 2) continue;
+    if (!dettaglio && g.locali.size !== 2) continue;
     if ([...g.codici.values()].some(c => c.size > 1)) { ambigui++; continue; }
     const [tuka, meduza] = LOCALI.map(id => {
-      const lato = g.locali.get(id), { qty, cent, righe, fornitori, classi } = lato;
+      const lato = g.locali.get(id);
+      if (!lato) return { qty: 0, medio: null, righe: 0, fornitori: [], classe: null, ...riepilogoDettaglio(null) };
+      const { qty, cent, righe, fornitori, classi } = lato;
       return { qty, medio: a4(cent / 100 / qty), righe, fornitori: [...fornitori.values()].sort((a, b) => a.localeCompare(b, "it")), classe: classePrevalente(classi),
         ...(dettaglio ? riepilogoDettaglio(lato) : {}) };
     });
-    const delta = a4(Math.abs(tuka.medio - meduza.medio));
-    if (!delta) { uguali++; continue; }
-    const minimo = Math.min(tuka.medio, meduza.medio);
+    const entrambi = tuka.medio != null && meduza.medio != null;
+    const delta = entrambi ? a4(Math.abs(tuka.medio - meduza.medio)) : null;
+    if (delta === 0) { uguali++; if (!dettaglio) continue; }
+    const minimo = entrambi ? Math.min(tuka.medio, meduza.medio) : null;
     articoli.push({ nome: g.nome, unita: g.unita, tuka, meduza, delta, percentuale: minimo > 0 ? delta / minimo * 100 : null,
-      conviene: tuka.medio < meduza.medio ? "tuka" : "meduza" });
+      conviene: delta ? tuka.medio < meduza.medio ? "tuka" : "meduza" : null });
   }
   return { articoli, uguali, ambigui };
 }

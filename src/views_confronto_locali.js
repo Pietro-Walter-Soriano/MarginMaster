@@ -80,38 +80,93 @@ function statistiche(a) {
 }
 
 function fattureHtml(id, a) {
-  return `<div class='cl-fatture-lato'><h4 class='cl-${id}'>${nomi[id]} · ${a[id].fatture.length}</h4><ul>${a[id].fatture.map(f => {
+  const fatture = a[id].fatture;
+  const lista = fatture.length ? `<ul>${fatture.map(f => {
     const q = new URLSearchParams({ sdi: f.sdi, locale: id, evid: a.nome });
     return `<li><div><a href='/api/fattura?${escA(q.toString())}' target='_blank' rel='noopener noreferrer'>${esc("Fattura " + (f.numero || f.sdi))}</a> <span class='p sm'>· ${esc(M.dIT(f.data))}</span></div><div>${esc(f.fornitore || "Fornitore non indicato")}</div><strong>${esc(prezzo(f.medio, a.unita))}</strong><small>${esc(M.nfmt(f.qty, 0, 4) + " " + unita(a.unita) + " · " + soldi(f.spesa))} netti per l’articolo</small></li>`;
-  }).join("")}</ul></div>`;
+  }).join("")}</ul>` : "<p class='p sm'>Nessun acquisto nel periodo.</p>";
+  return `<div class='cl-fatture-lato'><h4 class='cl-${id}'>${nomi[id]} · ${fatture.length}</h4>${lista}</div>`;
 }
 
 function apriDettaglio(root, dati, r, origine) {
   if (!r || root.querySelector(".cl-dettaglio[open]")) return;
+  let periodo = { dal: dati.dal, al: dati.al };
+  let preset = M.getCustom() ? "" : M.getPer(), richiesta;
   const dialog = document.createElement("dialog"); dialog.className = "cl-dettaglio"; dialog.setAttribute("aria-labelledby", "cl-dettaglio-titolo");
-  dialog.innerHTML = `<header><div><h3 id='cl-dettaglio-titolo'>${esc(r.nome)}</h3><p>${esc(M.dIT(dati.dal) + " – " + M.dIT(dati.al) + " · " + unita(r.unita))}</p></div><button class='btn' type='button' data-cl-chiudi autofocus>Chiudi</button></header><div class='cl-dettaglio-corpo'></div>`;
+  dialog.innerHTML = `<header><div class='cl-dettaglio-testata'><div><h3 id='cl-dettaglio-titolo'>${esc(r.nome)}</h3><p id='cl-periodo-attivo' aria-live='polite'></p></div><button class='btn' type='button' data-cl-chiudi autofocus>Chiudi</button></div>
+    <div class='cl-periodo perrow' role='group' aria-label='Periodo del dettaglio'>
+      <div class='seg'>${M.PERIODI.filter(p => p.k !== "15").map(p => `<button type='button' data-cl-periodo='${p.k}'>${esc(p.lab)}</button>`).join("")}</div>
+      <button class='cal-toggle' type='button' aria-label='Scegli le date Da/A' aria-expanded='false' aria-controls='cl-dettaglio-date' data-cl-cal>
+        <svg viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='currentColor' stroke-width='1.7' aria-hidden='true'><rect x='3' y='5' width='18' height='16' rx='2'/><path d='M7 3v5m10-5v5M3 10h18'/></svg>
+      </button>
+      <form class='cal' id='cl-dettaglio-date' hidden>
+        <label class='cal-campo'>Da <input type='date' name='dal' min='2000-01-01' max='2099-12-31' required></label>
+        <label class='cal-campo'>A <input type='date' name='al' min='2000-01-01' max='2099-12-31' required></label>
+        <button type='submit'>Applica</button>
+      </form>
+    </div></header><div class='cl-dettaglio-corpo'></div>`;
   root.appendChild(dialog);
-  const abort = new AbortController(), corpo = dialog.querySelector(".cl-dettaglio-corpo");
+  const corpo = dialog.querySelector(".cl-dettaglio-corpo"), calendario = dialog.querySelector("form"), tastoCal = dialog.querySelector("[data-cl-cal]");
+  const dalCampo = calendario.elements.namedItem("dal"), alCampo = calendario.elements.namedItem("al");
+  const tasti = [...dialog.querySelectorAll("[data-cl-periodo]")];
+  function mostraCal(aperto) {
+    calendario.hidden = !aperto;
+    tastoCal.setAttribute("aria-expanded", String(aperto));
+    if (aperto) { dalCampo.value = periodo.dal; alCampo.value = periodo.al; alCampo.setCustomValidity(""); dalCampo.focus(); }
+  }
+  function mostraPeriodo() {
+    dialog.querySelector("#cl-periodo-attivo").textContent = M.dIT(periodo.dal) + " – " + M.dIT(periodo.al) + " · " + unita(r.unita);
+    for (const b of tasti) {
+      const attivo = b.dataset.clPeriodo === preset;
+      b.classList.toggle("on", attivo); b.setAttribute("aria-pressed", String(attivo));
+    }
+    tastoCal.classList.toggle("on", !preset);
+  }
+  function cambiaPeriodo(dal, al, k) {
+    const cambiato = dal !== periodo.dal || al !== periodo.al;
+    periodo = { dal, al }; preset = k; mostraPeriodo();
+    if (cambiato) { dialog.scrollTop = 0; carica(); }
+  }
+  for (const b of tasti) b.onclick = () => {
+    const k = b.dataset.clPeriodo, { from, to } = M.rangePreset(k);
+    mostraCal(false); cambiaPeriodo(from, to, k);
+  };
+  tastoCal.onclick = () => mostraCal(calendario.hidden);
+  calendario.oninput = () => alCampo.setCustomValidity("");
+  calendario.onsubmit = e => {
+    e.preventDefault();
+    if (dalCampo.value > alCampo.value) {
+      alCampo.setCustomValidity("La data finale deve essere uguale o successiva a quella iniziale.");
+      alCampo.reportValidity(); return;
+    }
+    cambiaPeriodo(dalCampo.value, alCampo.value, ""); mostraCal(false); tastoCal.focus();
+  };
   dialog.querySelector("[data-cl-chiudi]").onclick = () => dialog.close();
-  dialog.addEventListener("close", () => { abort.abort(); dialog.remove(); if (origine?.isConnected) origine.focus({ preventScroll: true }); }, { once: true });
+  dialog.addEventListener("cancel", e => { if (!calendario.hidden) { e.preventDefault(); mostraCal(false); tastoCal.focus(); } });
+  dialog.addEventListener("close", () => { richiesta?.abort(); dialog.remove(); if (origine?.isConnected) origine.focus({ preventScroll: true }); }, { once: true });
   dialog.showModal();
   async function carica() {
+    richiesta?.abort();
+    const abort = richiesta = new AbortController(), { dal, al } = periodo;
+    const attiva = () => dialog.isConnected && dialog.open && !abort.signal.aborted;
     corpo.innerHTML = "<p role='status'>Caricamento di prezzi e fatture…</p>";
     try {
-      const q = new URLSearchParams({ dal: dati.dal, al: dati.al, articolo: r.nome, unita: r.unita });
+      const q = new URLSearchParams({ dal, al, articolo: r.nome, unita: r.unita });
       const res = await fetch("/api/confronto_locali?" + q, { credentials: "same-origin", cache: "no-store", signal: abort.signal });
       const j = await res.json();
       if (!res.ok) throw new Error(j.errore || "Dettaglio non disponibile.");
-      if (!dialog.isConnected || !dialog.open) return;
+      if (!attiva()) return;
       const a = j.articolo;
-      corpo.innerHTML = grafico(a, dati.dal, dati.al) + `<h3>Fatture del confronto</h3><p class='p sm'>Sono incluse solo le fatture con righe dell’articolo usate nel calcolo.</p><div class='cl-fatture'>${fattureHtml("tuka", a)}${fattureHtml("meduza", a)}</div>` + statistiche(a);
+      corpo.innerHTML = a
+        ? grafico(a, dal, al) + `<h3>Fatture del confronto</h3><p class='p sm'>Sono incluse solo le fatture con righe dell’articolo usate nel calcolo.</p><div class='cl-fatture'>${fattureHtml("tuka", a)}${fattureHtml("meduza", a)}</div>` + statistiche(a)
+        : "<p role='status'>Nessun acquisto confrontabile per questo articolo nel periodo scelto.</p>";
     } catch (e) {
-      if (!dialog.isConnected || !dialog.open) return;
+      if (!attiva()) return;
       corpo.innerHTML = `<p class='note' role='alert'>${esc(e.message)}</p><button class='btn' type='button'>Riprova</button>`;
       corpo.querySelector("button").onclick = carica;
     }
   }
-  carica();
+  mostraPeriodo(); carica();
 }
 
 function confronti(root, dati) {
