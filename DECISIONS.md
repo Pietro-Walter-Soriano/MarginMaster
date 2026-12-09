@@ -4547,3 +4547,6 @@ Otto controlli erano rossi da giorni o settimane. Per ognuno ho cercato la causa
 
 ## D-336 — Sfondo coprente nel dettaglio confronto (09/12/2026)
 **Decisione:** finestra e testata con superficie piena nei due temi e velo nero all’88%. **Perché:** la superficie semitrasparente del tema scuro lasciava intravedere la tabella. **Scartato:** aumentare solo il velo, lasciando la finestra traslucida.
+
+## D-337 — Periodo interattivo nel dettaglio confronto (09/12/2026)
+**Decisione:** la finestra parte dal periodo della tabella, mostra i preset e il calendario Da/A chiuso, e ricarica subito grafico, fatture e statistiche dopo la scelta. I preset riusano il calcolo del cruscotto senza cambiarne lo stato; una risposta superata non ridisegna il dettaglio. Il dettaglio continua a mostrare gli acquisti con medie uguali o di un solo locale, senza differenza di prezzo se manca un lato. La lista resta quella dei divari tra entrambi i locali. **Perché:** esplorare la storia dell’articolo senza perdere il punto di partenza. **Scartato:** cambiare il periodo globale e ridisegnare la lista sotto la finestra.
