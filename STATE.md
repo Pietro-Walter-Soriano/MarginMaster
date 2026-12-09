@@ -2,6 +2,7 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/10)
+- **D-348 (10/12):** Registro di cassa Meduza: menù «Sposta in…» sulle voci non abbinate o dal lessico (solo LV1), salvato in `cassa_voce_gruppo` con registro e ripristino. 🔴 **Schema nuovo (tabella additiva):** va applicato con `sync.js --schema` prima del rilascio. Test `check_vendite_gruppo`.
 - **D-347 (10/12):** Registro di cassa Meduza: lessico di 317 voci (con correzioni di Walter, segno +/- nella chiave) (haiku 5.5, confidenza ≥0,75) che assegna alle categorie del listino le voci non abbinate, aggiunte «+X» in Supplementi. Solo se il listino non riconosce la voce; quadratura invariata. Fuori le voci incerte (menù fissi, nomi opachi). Test `check_vendite_menu`. Nessuna migrazione.
 
 - **VPS attuale `6b5ef791d8`, D-344/346, `/readyz` verificato:** Registro di cassa Meduza: totali, categorie espandibili e singole voci nella stessa tabella, con listino, coperti, fatturato e contributo allo scontrino medio. Colonna dei nomi fissa su schermi stretti. Catalogo completo (28 sezioni, 208 voci, 210 prezzi e 3 tariffe); non abbinati e quadratura separati. Collaudo sintetico e Chrome. Tuka invariato; nessuna migrazione né push; D-320 escluso dal VPS.

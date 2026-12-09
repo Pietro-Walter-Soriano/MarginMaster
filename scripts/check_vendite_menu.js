@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const menu = require("../config/menu_meduza.json");
-const { aggregaMenu } = require("../api/_lib/vendite_menu.js");
+const { aggregaMenu, chiaveCassa } = require("../api/_lib/vendite_menu.js");
 const A = require("../api/_lib/auth.js"), DB = require("../api/_lib/db.js");
 const vendite = require("../api/_rotte/vendite.js");
 
@@ -62,6 +62,20 @@ assert.equal(gl("Pizze").inc, 18, "lessico: nome di pizza non nel listino");
 assert.equal(gl("Non abbinate al menù").inc, 10, "voci ignote restano fuori; l'acqua non e' nel lessico di prova");
 assert.equal(gl("Taglieri").inc, 18, "il listino ha la precedenza e non cambia");
 
+
+// D-348: scelta manuale (vince su listino e lessico) e flag per l'interfaccia.
+const man = aggregaMenu("meduza", [{ aid: "21", inc: 10 }, { aid: "23", inc: 7 }],
+  new Map([["21", { d: "PUGLIESE" }], ["23", { d: "NOME MAI VISTO" }]]), 17, [], new Map([[chiaveCassa("NOME MAI VISTO"), "Dolci"], [chiaveCassa("PUGLIESE"), "Antipasti"]]), true);
+const gm = n => man.gruppi.find(g => g.nome === n);
+assert.equal(gm("Dolci").inc, 7, "la scelta manuale assegna una voce ignota");
+assert.equal(gm("Antipasti").inc, 10, "la scelta manuale vince sul lessico");
+assert.equal(gm("Pizze").inc, 0);
+assert.ok(man.modificabile && man.scelta.includes("Supplementi") && !man.scelta.includes("Coperto"));
+assert.ok(gm("Dolci").voci.find(v => v.spostabile && v.manuale), "la voce spostata resta ripristinabile");
+const senza = aggregaMenu("meduza", [{ aid: "23", inc: 7 }], new Map([["23", { d: "NOME MAI VISTO" }]]), 7);
+assert.equal(senza.modificabile, undefined, "solo il livello 1 vede lo spostamento");
+assert.ok(senza.gruppi.find(g => g.nome === "Non abbinate al menù").voci[0].spostabile);
+
 const lotto = "2026-12-08", dopo = "2026-12-09";
 const docsCop = [{ lotto, id: 1, cop: 4, parti: 1 }, { lotto: dopo, id: 1, cop: 2, parti: 1 },
   { lotto, id: 3, cop: 8, parti: 2 }, { lotto, id: 4, cop: 0, parti: 1 }];
@@ -84,13 +98,14 @@ assert.equal(gCop("Dolci").coperti, 0, "categoria assente con coperti disponibil
 async function provaRotta() {
   const { config, accesso } = A, { pool, poolZmenu } = DB;
   const giorno = "2026-12-08", dopoMezzanotte = "2026-12-09";
-  let locale = "meduza", consenti = false, query = 0, queryMenu = 0;
+  let locale = "meduza", consenti = false, tabellaManuali = false, livello = 1, query = 0, queryMenu = 0;
   const doc = (id, lotto, total_amount, trans_num = 9, guests_num = 8) => ({ lotto, dati: { id, trans_num, total_amount, guests_num,
     bookkeeping_date: giorno, trans_date: lotto + "T00:15:00" } });
   async function interroga(sql, p) {
     query++;
     assert.equal(p[0], locale);
     if (sql.includes("FROM tenant")) return { rows: [{ nome: "Locale prova" }] };
+    if (sql.includes("FROM cassa_voce_gruppo")) { if (!tabellaManuali) throw Object.assign(new Error("relation \"cassa_voce_gruppo\" does not exist"), { code: "42P01" }); return { rows: [{ chiave: chiaveCassa("PIATTO VECCHIO"), gruppo: "Dolci" }] }; }
     if (sql.includes("tabella = $2")) return { rows: [] };
     if (sql.includes("GROUP BY 1")) return { rows: [] };
     if (sql.includes("FROM t WHERE")) {
@@ -116,7 +131,7 @@ async function provaRotta() {
     A.config = () => ({});
     A.accesso = async (_req, _cfg, permesso) => {
       assert.equal(permesso, "cassa");
-      return consenti ? { sess: { locale } } : { codice: 403, errore: "Non consentito" };
+      return consenti ? { sess: { locale, livello, utente: "walter" } } : { codice: 403, errore: "Non consentito" };
     };
     DB.pool = DB.poolZmenu = () => ({ query: interroga });
     const leggi = async (extra = "") => {
@@ -135,12 +150,20 @@ async function provaRotta() {
     assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Primi").coperti, 2);
     assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Pizze").coperti, null);
     assert.deepEqual(r.corpo.dashboard.menu.gruppi.map(g => [g.nome, g.inc]), test.gruppi.map(g => [g.nome, g.inc]));
+    assert.equal(r.corpo.dashboard.menu.modificabile, true, "il livello 1 puo' spostare le voci");
+    tabellaManuali = true;
+    const m2 = await leggi();
+    assert.equal(m2.statusCode, 200);
+    assert.equal(m2.corpo.dashboard.menu.gruppi.find(g => g.nome === "Dolci").inc, 5, "PIATTO VECCHIO (4) e la sua variante (1) spostati a mano in Dolci");
+    livello = 2;
+    assert.equal((await leggi()).corpo.dashboard.menu.modificabile, undefined, "il livello 2 non vede lo spostamento");
+    livello = 1; tabellaManuali = false;
     assert.equal((await leggi("&stats=1")).statusCode, 200);
     locale = "tuka";
     const t = await leggi();
     assert.equal(t.statusCode, 200);
     assert.equal(t.corpo.dashboard.menu, undefined);
-    assert.equal(queryMenu, 1);
+    assert.equal(queryMenu, 3, "una lettura del listino per ogni dashboard del locale con menu, nessuna per Tuka");
   } finally { Object.assign(A, { config, accesso }); Object.assign(DB, { pool, poolZmenu }); }
 }
 provaRotta().then(() => console.log("MENU CASSA OK — listino, importi, quadratura, tenant e permessi")).catch(e => { console.error(e); process.exitCode = 1; });

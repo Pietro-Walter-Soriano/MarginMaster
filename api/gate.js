@@ -57,6 +57,7 @@ const ROTTE = {
   ordini:          () => require("./_rotte/ordini.js"),
   ordini_servizio: () => require("./_rotte/ordini_servizio.js"),
   zmenu:           () => require("./_rotte/zmenu.js"),
+  vendite_gruppo:  () => require("./_rotte/vendite_gruppo.js"),
   preparazione:    () => require("./_rotte/preparazione.js"),
   preparazioni:    () => require("./_rotte/preparazioni.js"),
   prezzi_base:     () => require("./_rotte/prezzi_base.js"),

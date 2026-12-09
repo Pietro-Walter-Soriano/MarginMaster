@@ -48,7 +48,7 @@ for (const [locale, file] of [["meduza", "../../config/lessico_cassa_meduza.json
   for (const [k, v] of Object.entries(l.voci || {})) CATALOGHI.get(locale).lessico.set(k, v.gruppo);
 }
 
-function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
+function aggregaMenu(locale, righe, anagrafica, incasso, documenti = [], manuali = new Map(), modificabile = false) {
   const cat = CATALOGHI.get(locale);
   if (!cat) return null;
   const vociVendute = new Map(), gruppiVenduti = new Map(), altreVoci = new Map(), abbinamenti = new Map();
@@ -71,7 +71,8 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
       // gruppo danno il fatturato di categoria, senza attribuirlo a un formato arbitrario.
       const candidati = a && b ? a.filter(x => b.some(y => y.id === x.id)) : a || b || [];
       const gruppo = candidati[0]?.gruppo;
-      let esito = gruppo && candidati.every(x => x.gruppo === gruppo)
+      const scelto = manuali.get(chiaveCassa(art?.d)) || manuali.get(chiaveCassa(art?.breve));
+      let esito = scelto && cat.gruppi.has(scelto) ? { gruppo: scelto, id: null, manuale: true } : gruppo && candidati.every(x => x.gruppo === gruppo)
         ? { gruppo, id: candidati.length === 1 ? candidati[0].id : null } : null;
       // Solo se il listino non conosce affatto la voce: lessico a corrispondenza esatta (D-347). Mai su nomi discordanti.
       if (!esito && !candidati.length && !(a && b)) {
@@ -104,7 +105,7 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
   const metriche = (x, vuoto = null) => x ? { inc: x.inc / 100, coperti: x.coperti } : { inc: vuoto, coperti: vuoto };
   function altre(nome) {
     return [...(altreVoci.get(nome) || [])].sort((a, b) => Math.abs(b[1].inc) - Math.abs(a[1].inc) || collatore.compare(a[0], b[0]))
-      .map(([n, x]) => ({ nome: n, ...(nome === FUORI ? {} : { dettaglio: "Voce di cassa: formato non identificato" }), ...metriche(x) }));
+      .map(([n, x]) => ({ nome: n, ...(nome === FUORI ? {} : { dettaglio: "Voce di cassa: formato non identificato" }), spostabile: true, ...(manuali.has(chiaveCassa(n)) ? { manuale: true } : {}), ...metriche(x) }));
   }
   const gruppi = [...cat.gruppi].map(([nome, voci]) => ({ nome, inc: (gruppiVenduti.get(nome)?.inc || 0) / 100,
     coperti: gruppiVenduti.has(nome) ? gruppiVenduti.get(nome).coperti : copDocumenti.size ? 0 : null,
@@ -112,10 +113,11 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = []) {
   if (gruppiVenduti.has(FUORI)) gruppi.push({ nome: FUORI, ...metriche(gruppiVenduti.get(FUORI)), voci: altre(FUORI) });
   const diff = centesimi(incasso) - battuto;
   if (diff) gruppi.push({ nome: QUADRATURA, inc: diff / 100, coperti: null });
-  return { fonte: cat.fonte, gruppi };
+  const scelta = [...cat.gruppi.keys()].filter(g => g !== "Coperto");
+  return { fonte: cat.fonte, gruppi, ...(modificabile ? { modificabile: true, scelta } : {}) };
 }
 
-async function leggiMenu(pz, tenant, documenti, anagrafica, incasso) {
+async function leggiMenu(pz, tenant, documenti, anagrafica, incasso, manuali, modificabile) {
   // Stesse testate della dashboard, inclusi i lotti dopo mezzanotte. Il join usa la coppia esatta,
   // non il prodotto cartesiano delle liste di lotti e id. Le somme restano per documento/articolo/padre
   // per poter contare i coperti una sola volta per categoria. Nessuna riga grezza viene inviata al browser.
@@ -136,7 +138,7 @@ async function leggiMenu(pz, tenant, documenti, anagrafica, incasso) {
               + coalesce(CASE WHEN r.d ~ '^[+-]?[0-9]+([.][0-9]+)?$' THEN r.d::numeric END, 0)) AS inc
        FROM righe r LEFT JOIN padri pa ON pa.lotto = r.lotto AND pa.tid = r.tid AND pa.h = r.o
       GROUP BY r.lotto, r.tid, r.aid, pa.aid, (r.o IS NOT NULL)`, [tenant, documenti.map(s => s.lotto), documenti.map(s => String(s.id)), [...new Set(documenti.map(s => s.lotto))]])).rows : [];
-  return aggregaMenu(tenant, righe, anagrafica, incasso, documenti);
+  return aggregaMenu(tenant, righe, anagrafica, incasso, documenti, manuali, modificabile);
 }
 
-module.exports = { normalizza, chiaveCassa, haMenu: locale => CATALOGHI.has(locale), aggregaMenu, leggiMenu };
+module.exports = { normalizza, chiaveCassa, gruppiScelta: locale => [...(CATALOGHI.get(locale)?.gruppi.keys() || [])].filter(g => g !== "Coperto"), haMenu: locale => CATALOGHI.has(locale), aggregaMenu, leggiMenu };

@@ -1412,6 +1412,18 @@ CREATE TABLE IF NOT EXISTS budget_spesa (
   PRIMARY KEY (tenant_id, livello, voce)
 );
 
+-- D-348 (Walter, 10/12): categoria scelta a mano per una voce di cassa (nome dell'articolo ZMenu) nel Registro di cassa. Vince sul listino-lessico.
+-- `chiave` = nome normalizzato col segno iniziale (+/-); `gruppo` = un gruppo del listino o «Supplementi». INPUT UMANO: backup e ripristino.
+CREATE TABLE IF NOT EXISTS cassa_voce_gruppo (
+  tenant_id text        NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  chiave    text        NOT NULL,
+  nome      text        NOT NULL,
+  gruppo    text        NOT NULL,
+  chi       text,
+  quando    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, chiave)
+);
+
 -- D-315: merce ricevuta gratis, separata dalle fatture. Il valore è sempre zero.
 CREATE TABLE IF NOT EXISTS omaggio_articolo (
   tenant_id   text NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
@@ -1496,7 +1508,7 @@ DECLARE
   t record;
 BEGIN
   FOR t IN SELECT * FROM (VALUES
-    ('omaggio_articolo', ''),
+    ('omaggio_articolo', ''), ('cassa_voce_gruppo', ''),
     ('prezzi_base', ''), ('unita_riferimento', ''), ('zona_manuale', ''), ('zona_voce', ''), ('nome_voce', ''), ('voce_emoji', ''), ('voce_creata', ''), ('voce_eliminata', ''), ('prodotto_cestinato', ''), ('classe_manuale', ''),
     ('unita_manuale', ''), ('peso_manuale', ''), ('scarto_prodotto', ''), ('sottoprodotto', ''), ('fattura_esclusa', ''), ('riga_esclusa', ''), ('benchmark_scelto', ''),
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('fattura_versamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),

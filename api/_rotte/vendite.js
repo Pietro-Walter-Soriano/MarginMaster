@@ -449,7 +449,12 @@ module.exports = async function vendite(req, res) {
         const lim = await pz.query(
           `SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
         const dashboard = calcolaDashboard(lista);
-        if (menu && lista.length) dashboard.menu = await leggiMenu(pz, tenant, lista, articoli, dashboard.incasso);
+        if (menu && lista.length) {
+          const manuali = new Map();
+          try { for (const x of (await p.query("SELECT chiave, gruppo FROM cassa_voce_gruppo WHERE tenant_id = $1", [tenant])).rows) manuali.set(x.chiave, x.gruppo); }
+          catch (e) { if (!manca(e)) throw e; }   // tabella non ancora creata: nessuna scelta manuale
+          dashboard.menu = await leggiMenu(pz, tenant, lista, articoli, dashboard.incasso, manuali, acc.sess.livello === 1 && acc.sess.fonte !== "chat");
+        }
         fuori = { ok: true, schema_ok: true, locale, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista, dashboard };
       }
     }

@@ -285,6 +285,17 @@ function aggiornaDashboard(box, d) {
     if (a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
   }
 }
+/* D-348 — categoria scelta a mano per una voce di cassa (solo livello 1). Si salva sul server e si ricarica la dashboard, mantenendo i gruppi aperti. */
+function spostaVoceMenu(sel) {
+  const nome = sel.dataset.menuSposta, valore = sel.value;
+  if (!valore) return;
+  const corpo = valore === MENU_RIPRISTINA ? { azione: "ripristina", nome } : { azione: "sposta", nome, gruppo: valore };
+  sel.disabled = true;
+  fetch("/api/vendite_gruppo", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(corpo) })
+    .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok) throw new Error(j.errore || "il server ha risposto " + r.status); }))
+    .then(() => carica(true))
+    .catch(e => { sel.disabled = false; sel.value = ""; alert("Non riesco a spostare la voce: " + ((e && e.message) || e)); });
+}
 function apriGruppoMenu(b, aperto) {
   b.setAttribute("aria-expanded", String(aperto));
   for (const r of b.closest("tbody").rows) if (r.classList.contains("sc-menu-voce")) r.hidden = !aperto;
@@ -555,6 +566,7 @@ function aggancia(root) {
   root.addEventListener("input", e => { if (e.target.id === "sc-q") { S.q = e.target.value; S.sel = null; S.mostra = PAGINA; dipingiKpi(); dipingiLista(); dipingiLato(); dipingiFiltri(); } });
   root.addEventListener("change", e => {
     const t = e.target;
+    if (t.matches?.("select[data-menu-sposta]")) return spostaVoceMenu(t);
     const campo = { "sc-fascia": "fascia", "sc-servizio": "servizio", "sc-sala": "sala", "sc-cam": "cam", "sc-doc": "doc" }[t.id];
     if (campo) { S[campo] = t.value; S.sel = null; S.mostra = PAGINA; dipingiFiltri(); dipingiResto(); }
   });
@@ -820,6 +832,7 @@ function stDistribuzione(voci, k) {
       "<li><span>" + esc(lab) + "</span><span class='st-traccia' aria-hidden='true'><i style='width:" + n / max * 100 + "%'></i></span><b>" + M.num(n) + "</b></li>").join("") + "</ul>"
       : "<p class='st-dato-assente'>Nessun conto con coperti utilizzabili nel periodo.</p>") + "</div></figure>";
 }
+const MENU_RIPRISTINA = "__ripristina__";
 function stMenu(menu, totale, conti) {
   if (!menu) return "";
   const nd = "<span class='sc-menu-nd'>—</span>";
@@ -837,7 +850,11 @@ function stMenu(menu, totale, conti) {
       + "<span class='sc-menu-freccia' aria-hidden='true'></span><span>" + esc(g.nome) + "</span></button>" : esc(g.nome);
     const righe = (g.voci || []).map(v => {
       const nota = [v.sezione !== g.nome && v.sezione, v.dettaglio].filter(Boolean).map(esc).join(" · ");
-      return "<tr class='sc-menu-voce' hidden><th scope='row'>" + esc(v.nome) + (nota ? "<small>" + nota + "</small>" : "")
+      const sposta = menu.modificabile && v.spostabile ? "<select class='sc-menu-sposta' data-menu-sposta='" + escA(v.nome) + "' aria-label='Sposta «" + escA(v.nome) + "» in un’altra categoria'>"
+        + "<option value=''>" + (g.nome === "Non abbinate al menù" ? "Assegna a una categoria…" : "Sposta in…") + "</option>"
+        + menu.scelta.filter(x => x !== g.nome).map(x => "<option value='" + escA(x) + "'>" + esc(x) + "</option>").join("")
+        + (v.manuale ? "<option value='" + MENU_RIPRISTINA + "'>↩ Togli la scelta manuale</option>" : "") + "</select>" : "";
+      return "<tr class='sc-menu-voce' hidden><th scope='row'>" + esc(v.nome) + (v.manuale ? " <small class='sc-menu-manuale'>scelta a mano</small>" : "") + (nota ? "<small>" + nota + "</small>" : "") + sposta
         + "</th><td>" + prezzi(v) + "</td>" + numeri(v) + "</tr>";
     }).join("");
     return "<tbody class='sc-menu-gruppo'><tr class='sc-menu-categoria'><th scope='row'>" + nome + "</th><td>" + nd + "</td>"
