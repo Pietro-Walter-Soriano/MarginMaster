@@ -1155,9 +1155,9 @@ function fabbisognoDi(d, porz, visti, acc, per, prof) {
     const dove = d.nome === per ? "" : " (in «" + d.nome + "»)";
     if (rg.t === "dis") {
       const sub = c.dist || (!acc.ricette && distintaDi(rg.id));
-      if (!sub) { acc.problemi.push(nome + dove + ": la distinta non c'è più"); nodo({ nome, problema: "la distinta non c'è più" }); continue; }
-      if (v.has(sub.id) || prof >= LISTA_PROF_MAX) { const problema = v.has(sub.id) ? "giro fra distinte" : "distinte dentro distinte troppo in fondo"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, problema }); continue; }
-      if (c.lordo == null || c.gu == null) { const problema = c.problema || "quantità non calcolabile"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, problema }); continue; }
+      if (!sub) { acc.problemi.push(nome + dove + ": la distinta non c'è più"); nodo({ nome, distinta: true, problema: "la distinta non c'è più" }); continue; }
+      if (v.has(sub.id) || prof >= LISTA_PROF_MAX) { const problema = v.has(sub.id) ? "giro fra distinte" : "distinte dentro distinte troppo in fondo"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, distinta: true, problema }); continue; }
+      if (c.lordo == null || c.gu == null) { const problema = c.problema || "quantità non calcolabile"; acc.problemi.push("«" + sub.nome + "»" + dove + ": " + problema); nodo({ nome: sub.nome, distinta: true, problema }); continue; }
       /* quanto serve della sotto-distinta, nella sua unita' di resa: porzioni, kg o lt */
       const serve = quantitaPreparato(sub, c.lordo, c.gu, f);
       const nd = nodo({ nome: sub.nome, preparato: true, q: serve, unita: uTxt(uDefault(umResa(sub))), figli: [] });
@@ -1223,16 +1223,17 @@ function misuraServizio(id, coperti, r, ricette) {
 }
 /* Solo i riferimenti diretti a distinte: gli ingredienti non sono portate e non
  * vanno mostrati qui. Nessuna nuova riga d'ordine: la composizione resta nella ricetta. */
-function portateServizio(id, fattore) {
-  const d = distintaDi(id);
+function portateServizio(id, fattore, ricette) {
+  const leggi = ricette ? k => ricette.get(Number(k)) : distintaDi;
+  const d = leggi(id);
   const visti = new Set([id]);
   return (d?.righe || []).filter(r => r.t === "dis").map(r => {
-    const sub = distintaDi(r.id), nome = r.nome || sub?.nome || "Distinta collegata";
-    if (!sub || visti.has(r.id)) return { nome, problema: !sub ? "Distinta non disponibile" : "Riferimento circolare" };
+    const sub = leggi(r.id), nome = r.nome || sub?.nome || "Distinta collegata";
+    if (!sub || visti.has(sub.id)) return { nome, problema: !sub ? "Distinta non disponibile" : "Riferimento circolare" };
     const c = costoRiga(r, visti, null, new Map([[sub.id, sub]]));
     const um = umResa(sub), pax = um === "PORZ" ? personeDi(sub) : null;
     const paxRigaImpostati = paxRiga(r) && paxValido(numIt(r.q)) ? numIt(r.q) : null;
-    return { nome, um, pax, paxRicetta: pax ? pax * resaDi(sub) : null, paxRiga: paxRigaImpostati,
+    return { id: sub.id, nome, um, resa: resaDi(sub), pax, paxRicetta: pax ? pax * resaDi(sub) : null, paxRiga: paxRigaImpostati,
       q: c.lordo > 0 && c.gu != null ? quantitaPreparato(sub, c.lordo, c.gu, fattore) : null,
       problema: c.lordo > 0 && c.gu != null ? null : c.problema || "Quantità da verificare" };
   });

@@ -572,6 +572,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.ok(el("sv-serv-dj-nota").disabled);
   el("sv-serv-dj-attivo").click();
   el("sv-serv-video-attivo").checked = true;
+  el("sv-serv-siae-attivo").click(); el("sv-serv-open_bar-attivo").click();
   await clic("[data-sv='campo-aggiungi']"); imposta("campo-0-titolo", "Ingresso"); imposta("campo-0-nota", "Dal giardino");
   await clic("[data-sv='ref-aggiungi']"); imposta("ref-0-nome", "Genitore prova"); imposta("ref-0-ruolo", "Madre"); imposta("ref-0-email", "genitore@example.test");
   await clic("[data-sv='salva']");
@@ -607,6 +608,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.match(carta, /Centrotavola blu/);
   assert.match(carta, /Dal giardino/);
   assert.doesNotMatch(carta, /Bonifico|Genitore prova|example\.test|220|€/);
+  assert.doesNotMatch(carta, /SIAE|Open bar|Videoproiezione|Prestazione musicale DJ|Dettaglio musicale/i);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglio.contentWindow }));
   const prima = festa;
   const nuova = await passaAgliOrdini({ ...prima, id: undefined, azione: "ordine", titolo: "Nuova festa prova" }, null);
@@ -644,10 +646,9 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await w.MEDUZA_SERVIZIO_UI.sincronizza();
   await attendi(() => d.querySelector("#sv-root details.sv-ing"), "ingredienti del piatto nella scheda festa");
   const ing = d.querySelector("#sv-root details.sv-ing");
-  assert.match(ing.textContent, /Ingredienti · \d+ prodott. per 12 persone · PAX 3/);
-  assert.match(ing.textContent, /preparato/, "il preparato (Sugo) si vede come tale");
+  assert.match(ing.textContent, /Ingredienti · \d+ prodott. per 12 persone/);
+  assert.match(ing.closest(".sv-portate-collegate > li").querySelector("strong").textContent, /Sugo/i);
   assert.match(ing.textContent, /Ingrediente prova/, "e scende fino all'ingrediente");
-  assert.ok(ing.querySelector("ul ul"), "livello annidato");
   await attendi(() => generata !== prePax, "generazione con PAX");
   assert.ok(Math.abs(qtaSugo(generata.righe) - 0.44) < 1e-9, "PAX 3 su 12 coperti = 4 porzioni, come prima");
   await clic("#sv-root [data-sv='stampa']");
@@ -659,8 +660,9 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.deepEqual([...docPax.querySelectorAll("table.fg-ingredienti")].map(t => t.querySelector(".fg-distinta-riga strong").textContent), [pasta.nome, distinta.nome]);
   const sotto = docPax.querySelector(".fg-sotto table");
   assert.match(sotto.querySelector(".fg-distinta-contesto").textContent, /Preparato per Pasta al sugo/);
-  assert.deepEqual([...sotto.querySelectorAll("th[scope='col']")].map(t => t.textContent), ["Ingrediente", "Quantità", "Unità"]);
-  assert.deepEqual([...sotto.querySelectorAll("tbody td")].map(t => t.textContent), ["Ingrediente prova", "400", "g"]);
+  assert.deepEqual([...sotto.querySelectorAll("th[scope='col']")].map(t => t.textContent), ["Ingrediente"]);
+  assert.deepEqual([...sotto.querySelectorAll("tbody td")].map(t => t.textContent), ["Ingrediente prova 400 g"]);
+  assert.equal(docPax.querySelector(".fg-menu table tbody tr:nth-child(2) td").textContent, "Pasta");
   assert.doesNotMatch(docPax.body.textContent, /Ingredienti dosati|Preparazione completata/);
   assert.match(docPax.querySelector("#fg-stampa").textContent, /Salva PDF/);
   const cucina = await passaAgliOrdini(null, festa.spesa_ospiti, false, "/api/ordini_servizio?id=8&ricette=1");
@@ -830,7 +832,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const foglioPannelli = await attendi(() => el("sv-foglio-fr"));
   const tabellaPannelli = [...foglioPannelli.contentDocument.querySelectorAll(".fg-menu")];
   assert.deepEqual(tabellaPannelli.map(g => g.querySelector("h2").textContent), ["Menù Terra · Menu del 14 dicembre 20 coperti", "Menù Alpha 1 coperto"]);
-  assert.deepEqual(tabellaPannelli.map(g => g.querySelector(".fg-sotto tbody td:nth-child(2)").textContent), ["1000", "50"]);
+  assert.deepEqual(tabellaPannelli.map(g => g.querySelector(".fg-sotto tbody .fg-grammi").textContent), ["1000 g", "50 g"]);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioPannelli.contentWindow }));
 
   await clic("[data-sv='modifica']");
@@ -885,7 +887,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const foglioExtra = await attendi(() => el("sv-foglio-fr"));
   const extraStampato = [...foglioExtra.contentDocument.querySelectorAll(".fg-menu")].find(g => g.querySelector("h2").textContent === "Menù Vegetariano speciale 1 coperto");
   assert.ok(extraStampato);
-  assert.equal(extraStampato.querySelector(".fg-sotto tbody td:nth-child(2)").textContent, "50");
+  assert.equal(extraStampato.querySelector(".fg-sotto tbody .fg-grammi").textContent, "50 g");
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioExtra.contentWindow }));
   await clic("[data-sv='modifica']");
   assert.equal(el("sv-nome-menu-" + personalizzato).value, "Vegetariano speciale");
@@ -1016,8 +1018,10 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
 
   // D-341: una distinta composta rimane un solo elemento nella festa, ma espone
   // le sue portate, ciascuna con il proprio PAX e le quantità già scalate.
-  const antipasto = { id: 80, nome: "Antipasto prova", sezione: "Portate prova", resa: 1, resa_um: "PORZ", persone_per_porzione: 4, righe: [] };
-  const primo = { id: 81, nome: "Primo prova", sezione: "Portate prova", resa: 2, resa_um: "PORZ", persone_per_porzione: 3, righe: [] };
+  const antipasto = { id: 80, nome: "Antipasto prova", sezione: "Portate prova", resa: 1, resa_um: "PORZ", persone_per_porzione: 4,
+    righe: [{ t: "man", nome: "Pomodori G 250\nRid DDT n. 14", q: 40, u: "g", um: "KG" }] };
+  const primo = { id: 81, nome: "Primo prova", sezione: "Portate prova", resa: 2, resa_um: "PORZ", persone_per_porzione: 3,
+    righe: [{ t: "man", nome: "Riso Scadenza 01/01/2027", q: 0.1, u: "kg", um: "KG" }] };
   const composto = { id: 82, nome: "Menù aziendale prova", sezione: "Menù composti prova", resa: 1, resa_um: "PORZ", persone_per_porzione: 1,
     righe: [{ t: "dis", id: antipasto.id, nome: antipasto.nome, q: 4, u: "pax" }, { t: "dis", id: primo.id, nome: primo.nome, q: 0.25, u: "porz" },
       { t: "man", nome: "Sale di prova", q: 1, u: "g", um: "KG" }] };
@@ -1050,6 +1054,21 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.deepEqual(festa.menu.map(r => r.distinta), [composto.id]);
   assert.equal(portateVisibili().length, 2);
   assert.ok(portateVisibili().every(li => /Da preparare: 3 porzioni per 12 PAX del menù/.test(li.textContent)));
+  const attiva = await attendi(() => d.activeElement === el("sv-menu-titolo") && d.activeElement, "focus sul menù salvato");
+  assert.equal(attiva.textContent, "Menù");
+  const ingPortate = portateVisibili().map(li => li.querySelector("details.sv-ing"));
+  assert.ok(ingPortate.every(e => e && !e.open));
+  ingPortate[0].querySelector("summary").click();
+  assert.ok(ingPortate[0].open && !ingPortate[1].open);
+  assert.match(ingPortate[0].querySelector("ul").textContent, /Pomodori/);
+  assert.doesNotMatch(ingPortate[0].querySelector("ul").textContent, /Riso/);
+  ingPortate[1].querySelector("summary").click();
+  assert.match(ingPortate[1].querySelector("ul").textContent, /Riso/);
+  await clic("#sv-stampa"); await clic("[data-sv='stampa-cucina']");
+  const docMenu = (await attendi(() => el("sv-foglio-fr"))).contentDocument;
+  assert.doesNotMatch(docMenu.body.textContent, /Rid DDT|Scadenza|Quantità|Unità/i);
+  assert.match(docMenu.body.textContent, /Pomodori G 250 120 g/);
+  assert.match(docMenu.body.textContent, /Riso 150 g/);
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });

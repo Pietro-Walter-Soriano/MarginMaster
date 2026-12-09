@@ -108,7 +108,7 @@ const spesaObsoleta = o => (o.spesa_il != null || o.spesa_ospiti != null) && o.s
 /* La cucina legge soltanto le distinte usate dalla festa e i loro preparati, mai prezzi o fornitori. */
 async function ricetteCucina(db, tenant, id, w) {
   const o = await carica(db, tenant, id, false);
-  const { allestimento, servizi, campi } = SV.datiSala(o.sala, false, false, w.allestimento);
+  const { allestimento, campi } = SV.datiSala(o.sala, false, false, w.allestimento);
   const { rows } = await db.query(`WITH RECURSIVE ricette(id) AS (
     SELECT unnest($2::bigint[])
     UNION
@@ -119,7 +119,7 @@ async function ricetteCucina(db, tenant, id, w) {
   return {
     ospiti: o.ospiti, menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })), coperti: o.sala?.coperti || null,
     nomi_menu: o.sala?.nomi_menu || null, menu_rimossi: o.sala?.menu_rimossi || [],
-    ...(w.allestimento ? { dati_allestimento: { allestimento, servizi, campi } } : {}),
+    ...(w.allestimento ? { dati_allestimento: { allestimento, campi: campi.filter(c => c.tipo === "nota") } } : {}),
     ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, sezione: d.sezione, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
       righe: (d.righe || []).map(({ t, id, nome, desc, taglio, um, q, u, scarto }) => ({ t, id, nome, desc, taglio, um, q, u, scarto })) })),
   };
