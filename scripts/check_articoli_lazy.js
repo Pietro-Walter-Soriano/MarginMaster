@@ -9,10 +9,10 @@ const html = fs.readFileSync(path.join(__dirname, "../dist/meduza-cruscotto.html
   .replace(/var DATA = (\{.*\});\s*$/m, (_, json) => {
     const dati = JSON.parse(json), f = dati.acquisti.at(-1), r = f.righe[0];
     dati.acquisti.push({ ...f, numero: "NC-PROVA", idSdi: "NC-PROVA", e_nota_credito: true, totale: -1,
-      righe: [{ ...r, qty: -0.01, totale: -1 }] });
+      righe: [{ ...r, gruppo: "Gruppo prova", qty: -0.01, totale: -1 }] });
     return "var DATA = " + JSON.stringify(dati) + ";\n";
   });
-const errori = [], richieste = [];
+const errori = [], richieste = [], budget = [];
 const vc = new VirtualConsole();
 vc.on("jsdomError", e => errori.push(e.message));
 const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
@@ -27,6 +27,13 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
     };
     w.fetch = async (url, opt) => {
       richieste.push([String(url), opt?.method || "GET"]);
+      if (url === "/api/budget_spesa" && opt?.method === "POST") {
+        const { livello, voce, importo } = JSON.parse(opt.body);
+        const i = budget.findIndex(b => b.livello === livello && b.voce === voce);
+        if (i >= 0) budget.splice(i, 1);
+        if (importo != null) budget.push({ livello, voce, importo });
+        return { status: 200, ok: true, json: async () => ({ ok: true, budget: budget.slice() }) };
+      }
       return { status: 404, ok: false, json: async () => ({}), text: async () => "" };
     };
   } });
@@ -80,6 +87,10 @@ async function attendi(fn) {
   const check = riga.querySelector("input[data-sel-k]");
   check.click();
   assert.match(d.querySelector("[data-ms-n]").textContent, /1 articolo selezionato/);
+  riga.querySelector("[data-ref-k]").click();
+  const prodotto = await attendi(() => d.querySelector("details[data-bs]"));
+  assert.deepEqual([...prodotto.querySelectorAll("[data-bs-i]")].map(x => x.dataset.bsI), ["prodotto"]);
+  d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   leaf.open = false; await pausa(40); leaf.open = true; await pausa(40);
   assert.equal(primo.querySelector("tr.evid-riga"), riga, "riapertura riusa la stessa tabella");
 
@@ -124,6 +135,26 @@ async function attendi(fn) {
   assert.equal(ord.dataset.dir, "giu");
   for (const h of host()) apri(h);
   await pausa(120);
+  assert.equal(sec.querySelector(".mt-s .mt-livello").textContent, "Sottocategoria");
+  assert.equal(sec.querySelector(".mt-g .mt-livello").textContent, "Gruppo");
+  for (const livello of ["macro", "categoria", "sottocategoria"]) {
+    const editor = sec.querySelector(`.bs-albero-card[data-bs-liv='${livello}']`);
+    assert.ok(editor.hidden && !editor.children.length, "editor montato solo al clic");
+    const voce = editor.dataset.bsVoce;
+    const btn = editor.previousElementSibling.querySelector("[data-bs-apri]");
+    for (let p = editor.parentElement; p !== sec; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+    btn.click();
+    assert.equal(btn.getAttribute("aria-expanded"), "true");
+    assert.equal(editor.hidden, false);
+    const input = editor.querySelector("[data-bs-i]");
+    assert.equal(d.activeElement, input);
+    input.value = "1.250,50";
+    input.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await attendi(() => !editor.isConnected);
+    assert.deepEqual(budget.find(b => b.livello === livello), { livello, voce, importo: 1250.5 });
+    const aggiornato = [...sec.querySelectorAll(".bs-albero-card")].find(x => x.dataset.bsLiv === livello && x.dataset.bsVoce === voce);
+    assert.match(aggiornato.previousElementSibling.querySelector("[data-bs-apri]").textContent, /1\.?250,50/);
+  }
   assert.deepEqual(errori, []);
   console.log("ARTICOLI LAZY OK — ingresso, ricerca, note di credito, filtri, benchmark, selezione, ripristino e ordinamento");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(50); w.close(); });

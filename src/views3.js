@@ -99,6 +99,7 @@ V.referenze = function () {
     const merceoCard = document.getElementById(mb.sid) && document.getElementById(mb.sid).closest(".sez, .card");
     if (merceoCard) {
       if (V._pz) V._pz.aggancia(merceoCard);
+      agganciaBudgetAlbero(merceoCard);
       riapriZona(merceoCard);
       riapriUnita(merceoCard, mb.coppieUnita);
       riapriPeso(merceoCard, mb.coppiePk);
@@ -1182,6 +1183,7 @@ function merceoBlock(r) {
   for (const m of macro) {
     const ncM = m.k === M.MACRO_NC;
     const totaleMacro = ncM ? 0 : m.tot;
+    const bm = budgetAlbero("macro", m.k, nm("macro", m.k), m.tot, r);
     /* Righe dell'albero: classe `mt` (cruscotto.html). Etichetta e importo stanno ai due capi
        della riga e, su uno schermo largo, l'occhio saltava di riga: ogni riga ha il suo bordo e
        le righe VISIBILI hanno colori alterni (zebraAlbero, 03/10, richiesta del cliente). */
@@ -1190,7 +1192,7 @@ function merceoBlock(r) {
       + "<span><b" + (ncM ? " style='color:var(--bad)'" : "") + ">"
       + esc((M.emoMacro(m.k) ? M.emoMacro(m.k) + " " : "") + (ncM ? m.k : nm("macro", m.k))) + "</b></span>"
       + cifreMt(null, m.tot, tot, "del totale", V._pz && V._pz.eleggibile(m.k) ? V._pz.badge("m", m.k) : "")
-      + sparkMacro(sp, m) + statMacro(m, venduto) + "</summary>"
+      + sparkMacro(sp, m) + statMacro(m, venduto) + bm.pillola + "</summary>" + bm.editor
       /* il confronto dei prezzi col periodo precedente (D-154): si riempie all'apertura del riquadro */
       + (V._pz && V._pz.eleggibile(m.k) ? V._pz.segnaposto("m", m.k) : "");
 
@@ -1199,21 +1201,25 @@ function merceoBlock(r) {
       const nc = c.k === "Non classificato";
       /* una sola categoria nella macro: il suo riquadro non si vede (resta solo il contenitore, sempre aperto), le sottocategorie escono come tutte le altre */
       const uno = m.cats.length === 1 && !nc;
-      h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + (uno ? " lv-uno" : "") + "' data-cat='" + esc(c.k) + "'" + (uno ? " open" : "") + ">"
+      const bc = budgetAlbero("categoria", c.k, nm("categoria", c.k), c.tot, r);
+      h += "<details class='lv lv-c" + (nc ? " lv-nc" : "") + (uno && !bc.pillola ? " lv-uno" : "") + "' data-cat='" + esc(c.k) + "'" + (uno ? " open" : "") + ">"
         + "<summary class='mt mt-c'>"
         + "<span><b" + (nc ? " style='color:var(--bad)'" : "") + ">"
         + esc((M.emoCat(c.k) ? M.emoCat(c.k) + " " : "") + (nc ? c.k : nm("categoria", c.k))) + "</b></span>"
         + cifreMt(c.qta, c.tot, m.tot, "della macro")
         + sparkCategoria(sp, c.k)
-        + statCategoria(c, V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.badge("c", c.k) : "", venduto) + "</summary>"
+        + statCategoria(c, V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.badge("c", c.k) : "", venduto) + bc.pillola + "</summary>" + bc.editor
         + (V._pz && V._pz.eleggibile(m.k) && !nc ? V._pz.segnaposto("c", c.k) : "");
 
       for (const s of c.subs) {
+        const nomeSub = nc || s.k === "—" ? s.k : nm("sottocategoria", s.k, c.k);
+        const percorso = BDG?.percorsi({ cat: c.k, sub: s.k });
+        const bs = budgetAlbero("sottocategoria", percorso?.sottocategoria, nomeSub, s.tot, r);
         h += "<details class='lv lv-s' data-sub='" + esc(s.k) + "' data-sub-cat='" + esc(c.k) + "'>"
           + "<summary class='mt mt-s'>"
-          + "<span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + (nc || s.k === "—" ? s.k : nm("sottocategoria", s.k, c.k)))
+          + "<span><span class='mt-livello'>Sottocategoria</span>" + esc((M.emoSub(s.k) ? M.emoSub(s.k) + " " : "") + nomeSub)
           + "</span>"
-          + cifreMt(s.qta, s.tot, c.tot, "della categoria") + "</summary>";
+          + cifreMt(s.qta, s.tot, c.tot, "della categoria") + bs.pillola + "</summary>" + bs.editor;
 
         /* Sottocategoria senza dettaglio (`grps` = un solo gruppo con `k === null`):
            tabella referenze diretta, senza livello gruppo. */
@@ -1223,11 +1229,13 @@ function merceoBlock(r) {
         for (const g of s.grps) {
           const nome = g.k == null ? "(senza gruppo)" : g.k;
           const em = g.k == null ? "❓" : M.emoGrp(g.k);
+          const nomeGruppo = g.k == null ? nome : nm("gruppo", g.k);
+          const bg = budgetAlbero("gruppo", BDG?.percorsi({ cat: c.k, sub: s.k, grp: g.k }).gruppo, nomeGruppo, g.tot, r);
           h += "<details data-grp='" + esc(nome) + "' data-grp-sub='" + esc(s.k) + "' data-grp-cat='" + esc(c.k) + "'"
             + " class='lv lv-g'>"
             + "<summary class='mt mt-g'>"
-            + "<span>" + esc((em ? em + " " : "") + (g.k == null ? nome : nm("gruppo", g.k))) + "</span>"
-            + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + "</summary>";
+            + "<span><span class='mt-livello'>Gruppo</span>" + esc((em ? em + " " : "") + nomeGruppo) + "</span>"
+            + cifreMt(g.qta, g.tot, s.tot, "della sottocategoria") + bg.pillola + "</summary>" + bg.editor;
           /* QUINTO LIVELLO (D-089): il gruppo diviso per zona (Polpo › Senegal). Il totale del
              gruppo resta sopra, intero: «quanti polpi ho comprato» si legge li', «da dove» qui. */
           if (!g.zone.length) { h += tabella(g.refs, totaleMacro, c, s, g) + "</details>"; continue; }
@@ -2453,26 +2461,17 @@ const BDG = window.MEDUZA_BUDGET_SPESA;
 const bdgLista = () => (Array.isArray(window.BUDGET_SPESA_DB) ? window.BUDGET_SPESA_DB : []);
 const bdgOk = () => !!BDG && window.BUDGET_SPESA_OK !== false;
 const bdgDi = (liv, voce) => bdgLista().find(b => b.livello === liv && b.voce === BDG.chiaveVoce(liv, voce)) || null;
-/* la spesa di ogni voce dell'albero nel periodo: una passata sulle categorie di `merceoAgg` (gia' in cache), sommando verso l'alto */
-function bdgSpese(R) {
-  const sp = { macro: new Map(), categoria: new Map(), sottocategoria: new Map(), gruppo: new Map(), prodotto: new Map() };
-  const somma = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+function bdgSpesaProdotto(R, voce) {
+  let spesa = 0;
   for (const c of categorieArticoli(R)) {
-    if (c.k === "Non classificato" && !c.subs.length) continue;
-    somma(sp.macro, c.macro, c.tot); somma(sp.categoria, c.k, c.tot);
-    for (const sb of c.subs) {
-      if (sb.k !== "—") somma(sp.sottocategoria, c.k + BDG.SEP + sb.k, sb.tot);
-      for (const g of sb.grps) {
-        if (sb.k !== "—" && g.k != null) somma(sp.gruppo, c.k + BDG.SEP + sb.k + BDG.SEP + g.k, g.tot);
-        for (const rf of g.refs) somma(sp.prodotto, String(rf.k).toUpperCase(), rf.tot);
-      }
-    }
+    for (const sb of c.subs) for (const g of sb.grps) for (const rf of g.refs)
+      if (BDG.chiaveVoce("prodotto", rf.k) === voce) spesa += rf.tot;
   }
-  return sp;
+  return spesa;
 }
 /* una barra: etichetta, spesa / disponibile, percentuale, colore. `voce` e' null per un livello senza budget (resta l'invito a scriverlo) */
-function bdgRigaHtml(liv, voce, nome, spesa, R) {
-  const b = bdgDi(liv, voce), id = "bs-" + liv;
+function bdgRigaHtml(liv, voce, nome, spesa, R, id = "bs-" + liv) {
+  const b = bdgDi(liv, voce);
   const c = b ? BDG.confronto(spesa, b.importo, R.gg) : null;
   const colore = c && c.stato ? c.stato : "nd";
   const barra = c && c.stato ? "<div class='bs-bar'><i class='bs-" + c.stato + "' style='width:" + Math.min(100, Math.max(2, c.quota * 100)).toFixed(1) + "%'></i>"
@@ -2489,8 +2488,43 @@ function bdgRigaHtml(liv, voce, nome, spesa, R) {
       + "<span class='p sm' data-bs-st='" + liv + "'></span></div>" : "")
     + "</div>";
 }
-/* il blocco completo: una barra per il prodotto e per ogni livello sopra di lui (gruppo, sottocategoria, categoria, macro) che ha un budget; i livelli senza budget
-   restano piegati sotto «Altri livelli», cosi' un budget di «Carne» si imposta da qualunque prodotto di carne senza riempire la scheda */
+let bdgId = 0;
+function budgetAlbero(liv, voce, nome, spesa, R) {
+  const b = voce && bdgOk() && M.VEDE_TOT ? bdgDi(liv, voce) : null;
+  if (!voce || !bdgOk() || !M.VEDE_TOT || (!b && (!PUO_BASE || liv === "gruppo"))) return { pillola: "", editor: "" };
+  const id = "bs-albero-" + (++bdgId), stato = b && BDG.confronto(spesa, b.importo, R.gg).stato;
+  return {
+    pillola: "<button type='button' class='pill bs bs-albero-pill" + (stato ? " bs-pill-" + stato : "") + "' data-bs-apri='" + id
+      + "' aria-expanded='false' aria-controls='" + id + "' aria-label='Budget: " + escA(nome) + "'>" + (b ? "Budget · " + esc(eur(b.importo, 2)) + "/mese" : "+ Budget") + "</button>",
+    editor: "<div class='bs bs-albero-card' id='" + id + "' data-bs-liv='" + liv + "' data-bs-voce='" + escA(voce)
+      + "' data-bs-nome='" + escA(nome) + "' data-bs-spesa='" + (Number(spesa) || 0) + "' data-bs-gg='" + (Number(R.gg) || 0) + "' hidden></div>",
+  };
+}
+function agganciaBudgetAlbero(card) {
+  card.addEventListener("click", e => {
+    const pulsante = e.target.closest("[data-bs-apri]");
+    const box = pulsante ? document.getElementById(pulsante.dataset.bsApri) : e.target.closest(".bs-albero-card");
+    if (!box || (!pulsante && !e.target.closest("[data-bs-chiudi]"))) return;
+    e.preventDefault();
+    const btn = pulsante || box.previousElementSibling.querySelector("[data-bs-apri]");
+    const apri = box.hidden;
+    if (apri && !box.dataset.bsPronto) {
+      const { bsLiv, bsVoce, bsNome, bsSpesa, bsGg } = box.dataset;
+      box.innerHTML = "<button type='button' class='sa-btn' data-bs-chiudi>Chiudi budget</button>"
+        + bdgRigaHtml(bsLiv, bsVoce, bsNome, Number(bsSpesa), { gg: Number(bsGg) }, box.id);
+      box.dataset.bsPronto = "1";
+      agganciaEditorBudget(box, bsLiv, bsVoce, () => {
+        window.MEDUZA_RENDER_TIENI();
+        const stesso = [...document.querySelectorAll(".bs-albero-card")].find(el => el.dataset.bsLiv === bsLiv && el.dataset.bsVoce === bsVoce);
+        stesso?.previousElementSibling.querySelector("[data-bs-apri]")?.focus({ preventScroll: true });
+      });
+    }
+    if (apri) box.parentElement.open = true;
+    box.hidden = !apri;
+    btn.setAttribute("aria-expanded", String(apri));
+    (apri ? (box.querySelector("input") || box.querySelector("[data-bs-chiudi]")) : btn)?.focus();
+  });
+}
 /* la categoria unica di una macro e' sempre aperta (il suo riquadro e' nascosto, v. .lv-uno): se un filtro la chiude, si riapre */
 document.addEventListener("toggle", e => { const d = e.target; if (d && d.classList && d.classList.contains("lv-uno") && !d.open) d.open = true; }, true);
 /* Le micro sezioni della scheda (benchmark, budget, scarto, sottoprodotti): chiuse, con solo il titolo e il dato; un clic le apre.
@@ -2498,35 +2532,30 @@ document.addEventListener("toggle", e => { const d = e.target; if (d && d.classL
 const mcAperto = k => !!(window.MEDUZA_MC && window.MEDUZA_MC[k]);
 function bdgBlocco(x) {
   if (!bdgOk() || !M.VEDE_TOT) return "";
-  const R = M.range(0), sp = bdgSpese(R), perc = BDG.percorsi(x);
-  const nomeDi = { macro: x.nMacro || x.macro, categoria: x.nCat || x.cat, sottocategoria: x.nSub || x.sub, gruppo: x.nGrp || x.grp };
-  const righe = [["prodotto", String(x.nome).toUpperCase(), x.nome, sp.prodotto.get(String(x.nome).toUpperCase()) || 0]];
-  for (const liv of ["gruppo", "sottocategoria", "categoria", "macro"]) if (perc[liv]) righe.push([liv, perc[liv], nomeDi[liv], sp[liv].get(perc[liv]) || 0]);
-  const con = righe.filter(r => bdgDi(r[0], r[1])), senza = righe.filter(r => !bdgDi(r[0], r[1]));
-  const tutte = r => bdgRigaHtml(r[0], r[1], r[2], r[3], R);
-  const stato = con.reduce((p, r) => { const c = BDG.confronto(r[3], bdgDi(r[0], r[1]).importo, R.gg).stato; return c === "rosso" || p === "rosso" ? "rosso" : c === "giallo" || p === "giallo" ? "giallo" : c || p; }, null);
+  const R = M.range(0), voce = BDG.chiaveVoce("prodotto", x.nome), spesa = bdgSpesaProdotto(R, voce);
+  const b = bdgDi("prodotto", voce), stato = b && BDG.confronto(spesa, b.importo, R.gg).stato;
   return "<details class='sa-mc bs' data-mc='bdg' data-bs" + (mcAperto("bdg") ? " open" : "") + (stato ? " data-bs-stato='" + stato + "'" : "") + "><summary><span class='sa-kl'><span>Budget di spesa</span></span>" + (stato ? " <span class='pill bs-pill-" + stato + "'>" + esc(BDG.NOME_STATO[stato]) + "</span>" : "") + "</summary><div class='sa-mc-body'>"
-    + (con.length ? con.map(tutte).join("") : "<div class='p sm fl'>Nessun budget su questo prodotto né sulle sue voci" + (PUO_BASE ? ": scrivine uno qui sotto" : "") + ".</div>")
-    + (senza.length && PUO_BASE ? "<details class='bs-altri'" + (con.length ? "" : " open") + "><summary>" + (con.length ? "Altri livelli (" + senza.length + ")" : "Imposta un budget") + "</summary>" + senza.map(tutte).join("") + "</details>" : "")
-    + "</div></details>";
+    + "<div class='sm' data-bs-msg></div>" + bdgRigaHtml("prodotto", voce, x.nome, spesa, R) + "</div></details>";
 }
 function agganciaBudget(K, x, aperta) {
-  const box = K.inner.querySelector("[data-bs]");
+  agganciaEditorBudget(K.inner.querySelector("[data-bs]"), "prodotto", x.nome, importo => {
+    aperta.msg = importo == null ? "✓ budget tolto" : "✓ budget salvato"; aperta.msgSel = "[data-bs-msg]";
+    window.MEDUZA_RENDER_TIENI();
+  });
+}
+function agganciaEditorBudget(box, livello, voce, fatto) {
   if (!box || !PUO_BASE) return;
-  const R = M.range(0), perc = BDG.percorsi(x);
-  const voceDi = liv => liv === "prodotto" ? String(x.nome).toUpperCase() : perc[liv];
   const scrivi = (liv, importo) => {
     const st = box.querySelector("[data-bs-st='" + liv + "']");
     box.querySelectorAll("button,input").forEach(e => { e.disabled = true; });
     if (st) st.textContent = "salvo…";
     fetch("/api/budget_spesa", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ azione: "budget", livello: liv, voce: voceDi(liv), importo }) })
+      body: JSON.stringify({ azione: "budget", livello, voce, importo }) })
       .then(r => { if (r.status === 401) { location.href = "/"; throw new Error("sessione scaduta"); } return r.json().then(j => ({ ok: r.ok && j && j.ok, j })); })
       .then(e => {
         if (!e.ok) throw new Error((e.j && e.j.errore) || "salvataggio non riuscito");
         window.BUDGET_SPESA_DB = e.j.budget || [];
-        aperta.msg = importo == null ? "✓ budget tolto" : "✓ budget salvato"; aperta.msgSel = "[data-bs-msg]";
-        window.MEDUZA_RENDER_TIENI();
+        fatto(importo);
       })
       .catch(err => { box.querySelectorAll("button,input").forEach(e => { e.disabled = false; }); if (st) st.textContent = "⚠ non salvato: " + (err && err.message ? err.message : "errore"); });
   };

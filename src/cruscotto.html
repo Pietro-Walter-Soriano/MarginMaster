@@ -2667,6 +2667,12 @@ details.lv-c>summary.mt-c>span:first-child b::before{background:var(--br-c)}
 details.lv-c>details.lv-s.lv>summary.mt-s>span:first-child::after{color:var(--br-s)}
 details.lv-s>details.lv-g.lv>summary.mt-g>span:first-child::after{color:var(--br-g)}
 details.lv-g>details.lv-z.lv>summary.mt-z>span:first-child::after{color:var(--br-z)}
+.mt-s>span:first-child:has(.mt-livello)::after,.mt-g>span:first-child:has(.mt-livello)::after{content:none}
+.mt .mt-livello{display:block;font-size:10px;font-weight:760;text-transform:uppercase;letter-spacing:.09em;color:var(--br);margin-bottom:3px}
+details.lv-c>details.lv-s.lv{border-inline-start:4px solid var(--br-s)}
+details.lv-c>details.lv-s.lv>summary.mt-s{background:color-mix(in srgb,var(--br-s) 11%,var(--panel));font-size:16px;font-weight:720}
+details.lv-s>details.lv-g.lv{margin-inline-start:clamp(16px,3vw,34px);border-radius:5px 9px 9px 5px;border-inline-start:2px solid var(--br-g);background:var(--panel)}
+details.lv-s>details.lv-g.lv>summary.mt-g{color:var(--tx);font-size:14px;font-weight:550}
 /* DOVE STA L'ARTICOLO (24/10): cercato o cliccato un articolo, i rami che lo contengono prendono un riquadro colorato e la riga
    si accende un attimo; la scheda ci sta davanti, chiudendola si ritrova la riga al centro. Si toglie alla ricerca dopo. */
 /* 26/10: niente anelli azzurri. I livelli che contengono l'articolo restano del LORO colore ma piu' pieni e con il filo piu' netto, il nome
@@ -2807,7 +2813,14 @@ details.lv-c>.pz{--pz-bg:var(--panel)}
 .bs-pill-giallo{background:color-mix(in srgb,var(--bs-g) 22%,transparent);color:var(--bs-g)}
 .bs-pill-rosso{background:color-mix(in srgb,var(--bs-r) 22%,transparent);color:var(--bs-r)}
 .bs-e{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}.bs-e input{width:130px;text-align:right}
-.bs-altri{margin-top:8px}.bs-altri>summary{cursor:pointer;color:var(--tx2);font-size:13.5px}
+.bs-albero-pill{align-self:flex-start;white-space:nowrap;cursor:pointer;font:inherit;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:5px 10px;background-color:var(--panel);color:var(--tx)}
+.bs-albero-pill:is(.bs-pill-verde,.bs-pill-giallo,.bs-pill-rosso){border-color:currentColor}
+.bs-albero-pill.bs-pill-verde{color:var(--bs-v)}.bs-albero-pill.bs-pill-giallo{color:var(--bs-g)}.bs-albero-pill.bs-pill-rosso{color:var(--bs-r)}
+.bs-albero-pill:hover,.bs-albero-pill:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bs-albero-card{margin:8px 12px 12px;padding:12px 14px;border:1px solid var(--bordo-h);border-radius:10px;background:var(--panel2);transform-origin:center;animation:bs-gira .28s ease-out}
+.bs-albero-card[hidden]{display:none}
+@keyframes bs-gira{from{transform:perspective(800px) rotateY(-85deg);opacity:.45}to{transform:perspective(800px) rotateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.bs-albero-card{animation:none}}
 /* D-261: il pulsante che apre il confronto prezzi (il grafico e le variazioni compaiono solo al clic) */
 .pz-apri{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;width:100%;margin:0;padding:0;background:none;border:0;font:inherit;text-align:left;color:inherit;cursor:pointer}
 .pz-apri::before{content:"▸";color:var(--tx3);align-self:center}
