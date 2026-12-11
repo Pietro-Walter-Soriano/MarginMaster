@@ -213,6 +213,7 @@ const TABS = [
   ["fatture", "Fatture", "s-fatture"],
   /* Scontrini (D-219): gli scontrini della cassa (ZMenu), letti come su carta. Permesso proprio, «cassa»: non dipende dai dati contabili. */
   ["scontrini", "Registro di cassa", "s-scontrini"],
+  ["centri-ricavo", "Centri di ricavo", "s-centri-ricavo"],
   ["camerieri", "Performance camerieri", "s-camerieri"],
   /* Centri di costo (D-190/D-191): spesa e budget per reparto, con un solo permesso, «reparti». */
   ["reparti", "Centri di costo", "s-reparti"],
@@ -252,7 +253,7 @@ const TABS = [
  * soltanto di disegnare cio' che il server rifiuterebbe. */
 /* Aree del menu (D-111). L'ordine qui e' l'ordine a schermo. */
 const GRUPPI = [
-  ["Entrate", ["cockpit", "overview", "ce", "ricavi", "scontrini", "camerieri"]],
+  ["Entrate", ["cockpit", "overview", "ce", "ricavi", "scontrini", "centri-ricavo", "camerieri"]],
   ["Acquisti e prezzi", ["referenze", "confronto_locali", "fatture", "reparti", "ordini", "fornitori", "noteart", "alert", "preventivi"]],
   ["Cucina e magazzino", ["servizio", "magazzino", "foodcost"]],
   ["Analisi", ["confronto", "budget", "stress"]],
@@ -289,7 +290,7 @@ const DOMANDA = {
 };
 /* nome a schermo: senza emoji iniziale ne' "— WIP" finale */
 const pulito = lab => String(lab).replace(/^[^A-Za-z\u00C0-\u017F]+/, "").replace(/\s*\u2014\s*WIP$/, "");
-const schedaCassa = k => k === "scontrini" || k === "camerieri";
+const schedaCassa = k => k === "scontrini" || k === "camerieri" || k === "centri-ricavo";
 /* D-312 (Walter, 07/12): Setup e' solo del livello 1 (non e' un permesso assegnabile). Senza sessione (file singolo) resta aperto come sempre. */
 const eLivello1 = () => { const s = window.MEDUZA_SESSIONE; return !s || s.livello === 1; };
 const permessoDi = k => k === "setup" ? "accessi" : k === "fornitori" ? "accessi" : schedaCassa(k) ? "cassa" : k === "servizio" ? "servizio" : (k === "tracciabilita" || k === "accessi" || k === "preventivi" || k === "foodcost" || k === "reparti") ? k : (k === "ordini" ? "reparti" : "contabili");
@@ -297,6 +298,7 @@ const permessoDi = k => k === "setup" ? "accessi" : k === "fornitori" ? "accessi
 const puoVedere = k => k === "ordini" ? (M.puo("reparti") || M.puo("ordini_crea") || M.puo("ordini_consegna"))
   : k === "setup" ? eLivello1()
   : k === "dipendenti" ? window.MEDUZA_SESSIONE?.livello === 1
+  : k === "centri-ricavo" ? M.puo("cassa") && (!window.MEDUZA_SESSIONE || window.MEDUZA_SESSIONE.locale === "meduza")
   : k === "confronto_locali" ? !!window.MEDUZA_SESSIONE && window.MEDUZA_SESSIONE.fonte !== "chat" && M.puo("confronto_locali") && ["tuka", "meduza"].every(id => window.MEDUZA_SESSIONE.locali?.some(l => l.id === id))
   : k === "fatture" ? (M.puo("fatture_tutte") || M.puo("fatture_fb"))           // D-312: archivio completo, o solo cibo e bevande
   : M.puo(permessoDi(k));
@@ -532,7 +534,7 @@ function svuotaRicerca(tab) {
 /* IL PERIODO DI PARTENZA DI UNA SEZIONE (Walter, 04/11: «in quella sezione il default del tempo deve essere 15 giorni»). Entrando in una sezione che ne ha
    uno, la barra in alto passa a quel periodo; uscendone torna quello che c'era prima, cosi' le altre schermate restano sul loro. Dentro la sezione la barra
    si usa come sempre. Si ricorda UNA volta sola: passare da una sezione con default a un'altra con default non perde il periodo originale. */
-const PER_SEZIONE = { scontrini: "15", camerieri: "15" };
+const PER_SEZIONE = { scontrini: "15", camerieri: "15", "centri-ricavo": "15" };
 /* ...e dove FINISCE: di norma all'ultima fattura, ma una sezione con una fonte sua (la cassa) finisce sul suo ultimo giorno di dati (Walter, 04/11: «gli ultimi
    veri 15 giorni disponibili di scontrini»). Se l'ultimo giorno non e' ancora noto (prima richiesta) si parte dalle fatture e la sezione, appena lo sa,
    ridisegna la barra (window.MEDUZA_RENDER). Vale solo dentro la sezione: uscendone la fine torna quella di sempre. */
@@ -598,7 +600,9 @@ function render(vistaIndietro, soloPeriodo = false) {
   TIENI_VISTA = false;
   // Le viste della cassa aggiornano il periodo senza scollegare il guscio.
   if (schedaCassa(TAB) && TABS_ON.some(t => t[0] === TAB) && document.getElementById("s-" + TAB)?.classList.contains("on")
-    && (TAB === "scontrini" ? window.MEDUZA_SCONTRINI?.aggiornaPeriodo?.(soloPeriodo) : window.MEDUZA_SCONTRINI?.aggiornaCamerieri?.(soloPeriodo))) return;
+    && (TAB === "scontrini" ? window.MEDUZA_SCONTRINI?.aggiornaPeriodo?.(soloPeriodo)
+      : TAB === "centri-ricavo" ? window.MEDUZA_SCONTRINI?.aggiornaCentri?.(soloPeriodo)
+      : window.MEDUZA_SCONTRINI?.aggiornaCamerieri?.(soloPeriodo))) return;
 
   /* Il Cruscotto ha quadranti a finestra fissa (giorno/settimana/mese/anno) e prima il
      selettore era NASCOSTO qui, perche' non filtrava niente. Con l'intervallo a

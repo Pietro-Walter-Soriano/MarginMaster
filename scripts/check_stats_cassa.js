@@ -6,6 +6,7 @@ const path = require("node:path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const vendite = require("../api/_rotte/vendite.js");
 const { aggregaMenu } = require("../api/_lib/vendite_menu.js");
+const { aggregaCentri } = require("../api/_lib/vendite_centri.js");
 const { calcolaDashboard, calcolaStats, calcolaCamerieri, costruisciGiorno } = vendite;
 
 const g = "2026-11-26", giornoDopo = "2026-11-27";
@@ -120,6 +121,7 @@ const giornoSingolo = "2026-11-25", senzaDocumenti = "2026-11-24";
 const unico = doc(80, 100, { cop: 5, g: giornoSingolo, lotto: giornoSingolo, d: giornoSingolo + "T12:30:00", pz: "Pasta" });
 const statsUnico = calcolaStats([unico], []), statsVuote = calcolaStats([], []);
 const richiesteInAttesa = new Map();
+const richiesteCentri = new Map();
 let trattieniElenco = false;
 const dom = new JSDOM(fs.readFileSync(path.join(__dirname, "../dist/meduza-cruscotto.html"), "utf8"), {
   url: "https://meduza.test/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc,
@@ -145,6 +147,14 @@ const dom = new JSDOM(fs.readFileSync(path.join(__dirname, "../dist/meduza-crusc
         return ok({ scontrino: { ...s, righe: [{ h: 1, n: s.pz, q: 1, p: s.tot, s: 0, iva: 10 }] } });
       }
       const a = p.get("a");
+      if (p.has("centri_ricavo")) {
+        assert.ok(!p.has("camerieri") && !p.has("stats"));
+        return new Promise(resolve => richiesteCentri.set(a, somma => {
+          const documenti = somma == null ? 0 : 3;
+          resolve(ok({ documenti, da: p.get("da"), a, troncato: a === g,
+            ricavi: aggregaCentri("meduza", { gruppi: documenti ? [{ nome: "Pizze", inc: somma - 7 }, { nome: "Non abbinate al menù", inc: 5 }] : [] }, somma || 0) }));
+        }));
+      }
       if (p.has("camerieri")) {
         richiesteCam.push(a);
         return ok({ nomi, camerieri: a === senzaDocumenti ? [] : cam });
@@ -425,6 +435,34 @@ const clic = async sel => (await attendi(() => d.querySelector(sel))).click();
   assert.ok(cr.querySelector(".cam-barre"));
   await attendi(() => cr.textContent.includes("Nessun conto nel periodo"));
   assert.deepEqual(richiesteCam, [giornoSingolo, senzaDocumenti]);
+  scegliData(g);
+  await attendi(() => richiesteCam.at(-1) === g);
+  const voceCentri = d.querySelector("#nav [data-t='centri-ricavo']");
+  assert.equal(voceCentri.closest(".ng").querySelector(".ng-t").textContent, "Entrate");
+  voceCentri.click();
+  const centri = el("sc-centri-ricavo");
+  assert.deepEqual([el("d-da").value, el("d-a").value], [g, g], "il passaggio mantiene il periodo personalizzato della cassa");
+  richiesteCentri.get(g)(107);
+  const pizza = () => centri.querySelector("[data-cr-centro='pizzeria']");
+  await attendi(pizza);
+  assert.match(pizza().querySelector("summary").textContent, /Pizzeria.*100,00.*93,5%/);
+  assert.match(centri.querySelector(".cr-verifica").textContent, /Differenza di quadratura.*2,00/);
+  assert.match(centri.textContent, /Riepilogo parziale/);
+  pizza().querySelector("summary").click();
+  assert.ok(pizza().open);
+  assert.equal(pizza().querySelector("tbody th").textContent, "Pizze");
+  scegliData(senzaDocumenti);
+  scegliData(giornoSingolo);
+  richiesteCentri.get(senzaDocumenti)(null);
+  assert.equal(centri.querySelector(".cr-corpo").getAttribute("aria-busy"), "true");
+  assert.match(pizza().textContent, /100,00/);
+  richiesteCentri.get(giornoSingolo)(57);
+  await attendi(() => pizza().textContent.includes("50,00"));
+  assert.equal(el("sc-centri-ricavo"), centri);
+  assert.ok(pizza().open);
+  scegliData(senzaDocumenti);
+  richiesteCentri.get(senzaDocumenti)(null);
+  await attendi(() => centri.textContent.includes("Nessun documento di cassa"));
   assert.deepEqual(errori, []);
   console.log("STATS CASSA OK — dashboard, registro, performance camerieri, permessi e cambio periodo");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => w.close());

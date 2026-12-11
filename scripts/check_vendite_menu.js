@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const menu = require("../config/menu_meduza.json");
 const { aggregaMenu, chiaveCassa } = require("../api/_lib/vendite_menu.js");
+const { aggregaCentri } = require("../api/_lib/vendite_centri.js");
 const A = require("../api/_lib/auth.js"), DB = require("../api/_lib/db.js");
 const vendite = require("../api/_rotte/vendite.js");
 
@@ -32,6 +33,19 @@ const righe = [
 ];
 const totale = 113.25;
 const test = aggregaMenu("meduza", righe, articoli, totale);
+const perCentro = aggregaCentri("meduza", test, totale);
+assert.deepEqual(perCentro.centri.slice(0, 5).map(c => [c.nome, c.inc]), [
+  ["Cucina", 31], ["Braceria", 48], ["Pizzeria", 8], ["Bar / Drink", 0], ["Ricavi comuni", 9],
+]);
+assert.equal(perCentro.nonAttribuiti, 17.75);
+assert.equal(perCentro.quadratura, -0.5);
+assert.equal(perCentro.totale, 113.25);
+assert.equal(perCentro.attribuiti, 96);
+const gruppiListino = new Set(menu.sezioni.map(s => s.gruppo));
+assert.deepEqual(new Set(perCentro.centri.flatMap(c => c.categorie.map(x => x.nome)).filter(n => gruppiListino.has(n))), gruppiListino);
+assert.ok(perCentro.centri.at(-1).categorie.every(x => !gruppiListino.has(x.nome)), "tutte le categorie del menù hanno un centro");
+assert.equal(aggregaCentri("tuka", test, totale), null);
+assert.equal(aggregaCentri("meduza", { gruppi: [{ nome: "Categoria nuova", inc: -0.15 }] }, -0.2).quadratura, -0.05);
 const gruppo = n => test.gruppi.find(g => g.nome === n);
 assert.equal(aggregaMenu("tuka", righe, articoli, totale), null);
 assert.equal(test.gruppi.reduce((s, g) => s + Math.round(g.inc * 100), 0) / 100, totale);
@@ -107,7 +121,7 @@ assert.equal(gCop("Dolci").coperti, 0, "categoria assente con coperti disponibil
 async function provaRotta() {
   const { config, accesso } = A, { pool, poolZmenu } = DB;
   const giorno = "2026-12-08", dopoMezzanotte = "2026-12-09";
-  let locale = "meduza", consenti = false, tabellaManuali = false, livello = 1, query = 0, queryMenu = 0;
+  let locale = "meduza", consenti = false, tabellaManuali = false, livello = 1, query = 0, queryMenu = 0, soloCentri = false;
   const doc = (id, lotto, total_amount, trans_num = 9, guests_num = 8) => ({ lotto, g: giorno, dati: { id, trans_num, total_amount, guests_num,
     bookkeeping_date: lotto, trans_date: lotto + (lotto === giorno ? "T19:30:00" : "T03:00:00") } });
   const fascia = sql => {
@@ -118,6 +132,7 @@ async function provaRotta() {
   async function interroga(sql, p) {
     query++;
     assert.equal(p[0], locale);
+    if (soloCentri) assert.doesNotMatch(sql, /trans_tables|GROUP BY 1|tabella = \$2/);
     if (sql.includes("FROM tenant")) return { rows: [{ nome: "Locale prova" }] };
     if (sql.includes("FROM cassa_voce_gruppo")) { if (!tabellaManuali) throw Object.assign(new Error("relation \"cassa_voce_gruppo\" does not exist"), { code: "42P01" }); return { rows: [{ chiave: chiaveCassa("PIATTO VECCHIO"), gruppo: "Dolci" }] }; }
     if (sql.includes("tabella = $2")) return { rows: [] };
@@ -163,10 +178,13 @@ async function provaRotta() {
     DB.pool = DB.poolZmenu = () => ({ query: interroga });
     const leggi = async (extra = "") => {
       const res = { setHeader() {}, end(corpo) { this.corpo = JSON.parse(corpo); } };
-      await vendite({ method: "GET", url: `/api/vendite?tenant=meduza&da=${giorno}&a=${giorno}${extra}`, headers: {} }, res);
+      soloCentri = extra.includes("centri_ricavo");
+      try { await vendite({ method: "GET", url: `/api/vendite?tenant=meduza&da=${giorno}&a=${giorno}${extra}`, headers: {} }, res); }
+      finally { soloCentri = false; }
       return res;
     };
     assert.equal((await leggi()).statusCode, 403);
+    assert.equal((await leggi("&centri_ricavo=1")).statusCode, 403);
     assert.equal(query, 0);
     consenti = true;
     const r = await leggi();
@@ -190,6 +208,11 @@ async function provaRotta() {
     const m2 = await leggi();
     assert.equal(m2.statusCode, 200);
     assert.equal(m2.corpo.dashboard.menu.gruppi.find(g => g.nome === "Dolci").inc, 5, "PIATTO VECCHIO (4) e la sua variante (1) spostati a mano in Dolci");
+    const centri = await leggi("&centri_ricavo=1");
+    assert.equal(centri.statusCode, 200);
+    assert.equal(centri.corpo.documenti, 3, "conti e parti fiscalizzate usano la stessa selezione del Registro");
+    assert.deepEqual(centri.corpo.ricavi, aggregaCentri("meduza", m2.corpo.dashboard.menu, m2.corpo.dashboard.incasso));
+    for (const k of ["scontrini", "nomi", "dashboard"]) assert.equal(centri.corpo[k], undefined);
     livello = 2;
     assert.equal((await leggi()).corpo.dashboard.menu.modificabile, undefined, "il livello 2 non vede lo spostamento");
     livello = 1; tabellaManuali = false;
@@ -199,7 +222,10 @@ async function provaRotta() {
     assert.equal(t.statusCode, 200);
     assert.equal(t.corpo.dashboard.menu, undefined);
     assert.equal(t.corpo.dashboard.kpi.coperti, 2, "Tuka mantiene il criterio precedente");
-    assert.equal(queryMenu, 3, "una lettura del listino per ogni dashboard del locale con menu, nessuna per Tuka");
+    const q = query;
+    assert.equal((await leggi("&centri_ricavo=1")).statusCode, 404);
+    assert.equal(query, q, "il parametro tenant non sblocca la lettura per Tuka");
+    assert.equal(queryMenu, 4, "una lettura del listino per ogni dashboard/centri del locale con menu, nessuna per Tuka");
   } finally { Object.assign(A, { config, accesso }); Object.assign(DB, { pool, poolZmenu }); }
 }
 provaRotta().then(() => console.log("MENU CASSA OK — listino, importi, quadratura, tenant e permessi")).catch(e => { console.error(e); process.exitCode = 1; });

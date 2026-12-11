@@ -3269,6 +3269,23 @@ header{margin-bottom:0;padding-bottom:12px}
 .cam-kpi{margin:0 0 14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;font-variant-numeric:tabular-nums}
 .cam-kpi .card{min-width:0;padding:12px;border-radius:14px;background:linear-gradient(120deg,color-mix(in srgb,var(--sc-blue) 8%,var(--panel)),var(--panel) 74%);overflow-wrap:anywhere}
 .cam-kpi dt{color:var(--tx2);font-size:12px}.cam-kpi dd{margin:4px 0 0;font-size:clamp(18px,2.7cqi,30px);letter-spacing:-.03em;font-weight:750}
+.cr-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cr-centri{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+.cr-centro{padding:0;min-width:0;border-radius:14px;overflow:hidden;font-variant-numeric:tabular-nums}
+.cr-centro>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 10px;list-style:none;cursor:pointer;padding:12px 14px}
+.cr-centro>summary::-webkit-details-marker{display:none}
+.cr-centro>summary::before{content:'▸';color:var(--sc-blue)}
+.cr-centro[open]>summary::before{transform:rotate(90deg)}
+.cr-centro>summary:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
+.cr-nome{min-width:0;overflow-wrap:anywhere}.cr-importo{margin-left:auto;text-align:right;white-space:nowrap}
+.cr-importo b{font-size:clamp(16px,2.2cqi,24px)}
+.cr-centro small{display:block;color:var(--tx2);font-size:12px}
+.cr-traccia{display:block;flex:1 0 100%;margin:0}.cr-traccia i{background:var(--sc-blue)}
+.cr-centro .st-t{border-top:1px solid var(--line);width:100%}
+.cr-centro .st-t tbody th{font-weight:500;text-transform:none;letter-spacing:normal;color:var(--tx);white-space:normal;padding:8px 14px;font-size:13px}
+.cr-centro .st-t .n{white-space:nowrap;padding-right:14px}
+.cr-verifica{margin-top:18px}.cr-verifica h3{margin-bottom:8px}
+.cr-metodo,.cr-vuoto{margin:12px 0;color:var(--tx2)}.cr-vuoto{padding:0 14px}
 .cam-grafici{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:start}
 .cam-barre{list-style:none;padding:0;margin:0;display:grid;gap:9px}
 .cam-barre li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px 10px;font-size:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -3282,6 +3299,7 @@ header{margin-bottom:0;padding-bottom:12px}
 .cam-tabella .ft-th{min-height:38px}.cam-tabella :is(.tw,.ft-th):focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .cam-nota{color:var(--tx2);line-height:1.5;margin:12px 0}
 @container sc-dashboard (max-width:640px){.cam-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.cam-grafici{grid-template-columns:minmax(0,1fr)}}
+@container sc-dashboard (max-width:460px){.cr-kpi>.card:first-child{grid-column:1/-1}}
 @media(max-width:640px){.st-r{grid-template-columns:1fr 70px 40px 36px;gap:6px}.st-pan{width:calc(100% - 16px);padding:14px 12px}.st-riepilogo small{font-size:11px}.st-grafico{padding:12px}}
 @media(prefers-reduced-motion:reduce){.st-pan{animation:none}.st-pan .btn.pv-mini,#st-vista{transition:none}}
 /* Scontrini (D-219): a sinistra l'elenco del giorno (stessa tabella e stessi riquadri di Fatture), a destra lo scontrino su carta e i dettagli.
@@ -3476,6 +3494,7 @@ table.rsp.sc-t td:first-child{min-width:0}
 <section id="s-confronto_locali"></section>
 <section id="s-fatture"></section>
 <section id="s-scontrini"></section>
+<section id="s-centri-ricavo"></section>
 <section id="s-camerieri"></section>
 <section id="s-reparti"></section>
 <section id="s-ordini"></section>

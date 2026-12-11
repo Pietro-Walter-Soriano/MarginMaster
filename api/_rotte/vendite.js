@@ -28,6 +28,7 @@ const zlib = require("zlib");
 const A = require("../_lib/auth.js");
 const DB = require("../_lib/db.js");
 const { haMenu, leggiMenu } = require("../_lib/vendite_menu.js");
+const { haCentri, aggregaCentri } = require("../_lib/vendite_centri.js");
 
 const MAX_LISTA = 40000;   // D-271: era 6000 e tagliava in silenzio il periodo (incasso identico a 6 e 12 mesi)
 const GIORNO = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -358,6 +359,7 @@ module.exports = async function vendite(req, res) {
   const serata = tenant === "meduza", sqlGiorno = serata ? SQL_SERATA : SQL_GIORNATA;
   const limiti = () => pz.query(`SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${sqlGiorno} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
   const sp = new URL(req.url || "/", "http://x").searchParams;
+  const centriRicavo = sp.has("centri_ricavo");
   const id = sp.get("id"), lotto = sp.get("lotto");
   let da = sp.get("da"), a = sp.get("a");
   /* ?limiti=1: solo la prima e l'ultima giornata di cassa che hanno scontrini. Serve alla pagina PRIMA di disegnare la barra del periodo (che in questa
@@ -380,6 +382,8 @@ module.exports = async function vendite(req, res) {
     if (!giornoOk(da) && da !== "0001-01-01" || !giornoOk(a) && a !== "9999-12-31") return male(400, "serve ?da=AAAA-MM-GG&a=AAAA-MM-GG");
     if (da > a) { const t = da; da = a; a = t; }          // invertite: si raddrizzano, non si rifiutano
   }
+  if (centriRicavo && (id !== null || sp.has("stats") || sp.has("camerieri"))) return male(400, "richiesta centri di ricavo non valida");
+  if (centriRicavo && (!haCentri(tenant) || !haMenu(tenant))) return male(404, "Centri di ricavo non configurati per questo locale");
 
   let fuori;
   try {
@@ -400,7 +404,7 @@ module.exports = async function vendite(req, res) {
       fuori = { ok: true, schema_ok: true, scontrino: s };
     } else {
       const camerieri = sp.has("camerieri");
-      const nomi = camerieri ? { operatore: await nomiDi(pz, tenant, NOMI.operatore) } : await tuttiNomi(pz, tenant);
+      const nomi = centriRicavo ? {} : camerieri ? { operatore: await nomiDi(pz, tenant, NOMI.operatore) } : await tuttiNomi(pz, tenant);
       /* la giornata di cassa X sta nel lotto X o nel lotto X+1: si leggono i lotti da `da` a `a`+1 e si tengono le giornate dell'intervallo */
       const l1 = da === "0001-01-01" ? "0001-01-01" : da, l2 = a === "9999-12-31" ? a : piuGiorni(a, 1);
       const r = await pz.query(
@@ -418,10 +422,10 @@ module.exports = async function vendite(req, res) {
       const menu = !camerieri && !sp.has("stats") && haMenu(tenant);
       const articoli = new Map();
       if (!camerieri && ids.length) for (const x of (await pz.query("SELECT chiave, dati->>'description' AS d" + (menu ? ", dati->>'short_description' AS breve" : "") + " FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica'", [tenant])).rows) {
-        if (x.d != null) nomeArt.set(String(x.chiave), x.d);
+        if (!centriRicavo && x.d != null) nomeArt.set(String(x.chiave), x.d);
         if (menu) articoli.set(String(x.chiave), x);
       }
-      if (!camerieri && ids.length) {
+      if (!centriRicavo && !camerieri && ids.length) {
         /* SENZA JOIN con le anagrafiche (D-271): con la somma degli sconti Postgres sceglieva un piano da 12 s su 15.000 scontrini (misurato 19/11);
            senza join la stessa query fa meno di 1 s. I nomi degli articoli sono 753: si abbinano qui. */
         for (const x of (await pz.query(
@@ -435,7 +439,7 @@ module.exports = async function vendite(req, res) {
           agg.set(x.tid, x);
         }
       }
-      if (ids.length) {
+      if (!centriRicavo && ids.length) {
         for (const x of (await pz.query(
           `SELECT DISTINCT ON (dati->>'transaction_id') dati->>'transaction_id' AS tid, dati FROM zmenu_dato
             WHERE tenant_id = $1 AND tabella = 'trans_tables' AND lotto = ANY($2::text[]) AND dati->>'transaction_id' = ANY($3::text[])
@@ -448,7 +452,11 @@ module.exports = async function vendite(req, res) {
         s.tav = tv ? { sala: tv.sala, tavolo: tv.tavolo } : null;
         if (tv && tv.aperto) { const m = minutiTra(tv.aperto, s.d); if (m != null) s.min = m; }
       }
-      if (camerieri) {
+      if (centriRicavo) {
+        const incasso = r2(lista.reduce((t, s) => t + s.tot, 0));
+        const catalogo = await leggiMenu(pz, tenant, lista, articoli, incasso, await classiCassa(p, tenant), false);
+        fuori = { ok: true, schema_ok: true, da, a, troncato, documenti: lista.length, ricavi: aggregaCentri(tenant, catalogo, incasso) };
+      } else if (camerieri) {
         fuori = { ok: true, schema_ok: true, da, a, troncato, nomi, camerieri: calcolaCamerieri(lista) };
       } else if (sp.get("stats") !== null) {
         /* le statistiche: stesso periodo dell'elenco, con le righe di tutti gli scontrini (le varianti si riconoscono da owner_hash_code) */
@@ -464,10 +472,7 @@ module.exports = async function vendite(req, res) {
         const lim = await limiti();
         const dashboard = calcolaDashboard(lista, serata);
         if (menu && lista.length) {
-          const manuali = new Map();
-          try { for (const x of (await p.query("SELECT chiave, gruppo FROM cassa_voce_gruppo WHERE tenant_id = $1", [tenant])).rows) manuali.set(x.chiave, x.gruppo); }
-          catch (e) { if (!manca(e)) throw e; }   // tabella non ancora creata: nessuna scelta manuale
-          dashboard.menu = await leggiMenu(pz, tenant, lista, articoli, dashboard.incasso, manuali, acc.sess.livello === 1 && acc.sess.fonte !== "chat");
+          dashboard.menu = await leggiMenu(pz, tenant, lista, articoli, dashboard.incasso, await classiCassa(p, tenant), acc.sess.livello === 1 && acc.sess.fonte !== "chat");
         }
         fuori = { ok: true, schema_ok: true, locale, serata, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista, dashboard };
       }
@@ -486,6 +491,16 @@ module.exports = async function vendite(req, res) {
   }
   return res.end(corpo);
 };
+
+async function classiCassa(p, tenant) {
+  try {
+    const r = await p.query("SELECT chiave, gruppo FROM cassa_voce_gruppo WHERE tenant_id = $1", [tenant]);
+    return new Map(r.rows.map(x => [x.chiave, x.gruppo]));
+  } catch (e) {
+    if (!manca(e)) throw e;
+    return new Map(); // tabella non ancora creata: nessuna scelta manuale
+  }
+}
 
 module.exports.tipoDoc = tipoDoc;
 module.exports.costruisciGiorno = costruisciGiorno;

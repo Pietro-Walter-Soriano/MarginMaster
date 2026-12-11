@@ -87,7 +87,7 @@ function chiediLimiti() {
       if (!j || !j.ultimo) { LIMITI.chiesto = false; return; }
       LIMITI.primo = j.primo; LIMITI.ultimo = j.ultimo;
       /* se ci si trova gia' dentro la sezione con la fine vecchia, la si sposta e si ridisegna la barra e l'elenco */
-      if (document.querySelector("#s-scontrini.on,#s-camerieri.on") && M.setFineSezione && window.MEDUZA_RENDER && !M.getCustom()) { M.setFineSezione(j.ultimo); window.MEDUZA_RENDER(); }
+      if (document.querySelector("#s-scontrini.on,#s-camerieri.on,#s-centri-ricavo.on") && M.setFineSezione && window.MEDUZA_RENDER && !M.getCustom()) { M.setFineSezione(j.ultimo); window.MEDUZA_RENDER(); }
     })
     .catch(() => { LIMITI.chiesto = false; });
 }
@@ -1307,5 +1307,80 @@ V.camerieri = () => ({ html: "<div id='sc-camerieri' class='sc-dashboard'><div c
   });
   caricaCamerieri(); dipingiCamerieri(root);
 } });
-window.MEDUZA_SCONTRINI = { carica, aggiornaPeriodo, aggiornaCamerieri, fine: () => LIMITI.ultimo, _limiti: LIMITI, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo, _stats: ST, apriStats };
+/* Centri di ricavo: stessi documenti del Registro, solo aggregati. */
+const CR = { richiesta: null, chiave: null, dati: null, periodo: null, errore: false };
+const centriRoot = () => document.querySelector("#s-centri-ricavo.on #sc-centri-ricavo");
+function statoCentri(root) {
+  const testo = CR.dati ? camPeriodo(CR.periodo) + " · Serate 19:30–03:00"
+    + (CR.richiesta ? " · Aggiornamento in corso…" : CR.errore ? " · Aggiornamento non riuscito. Restano i dati del periodo indicato." : "")
+    : CR.errore ? "Ricavi non caricati." : "Caricamento dei ricavi…";
+  const stato = root.querySelector("[role=status]");
+  if (stato.textContent !== testo) stato.textContent = testo;
+  root.querySelector("[data-cr-riprova]").hidden = !CR.errore;
+  root.querySelector(".cr-corpo").setAttribute("aria-busy", String(!!CR.richiesta));
+}
+function disegnaCentri(root) {
+  statoCentri(root);
+  const box = root.querySelector(".cr-corpo"), d = CR.dati;
+  if (!d) return;
+  if (d.schema_ok === false || !d.documenti) {
+    box.innerHTML = "<p class='card'>" + (d.schema_ok === false ? "Dati di cassa non disponibili." : "Nessun documento di cassa nel periodo selezionato.") + "</p>";
+    return;
+  }
+  const { totale, attribuiti, nonAttribuiti, quadratura, centri } = d.ricavi;
+  const aperti = new Set([...box.querySelectorAll("details[open][data-cr-centro]")].map(e => e.dataset.crCentro));
+  const focus = box.contains(document.activeElement) ? document.activeElement.closest("[data-cr-centro]")?.dataset.crCentro : null;
+  const quota = inc => totale > 0 ? M.pct(inc / totale * 100, 1) : "—";
+  const contaCategorie = n => M.num(n) + (n === 1 ? " categoria" : " categorie");
+  const non = centri.find(c => c.id === "non-attribuito");
+  const ordinati = centri.filter(c => c !== non).sort((a, b) => b.inc - a.inc || a.nome.localeCompare(b.nome, "it"));
+  const scheda = c => {
+    const id = escA(c.id), nome = esc(c.nome), inc = eur(c.inc), pct = quota(c.inc);
+    const corpo = c.categorie.length ? "<table class='st-t' aria-label='Categorie: " + escA(c.nome) + "'><thead><tr><th scope='col'>Categoria</th><th scope='col' class='n'>Ricavi</th></tr></thead><tbody>"
+      + c.categorie.slice().sort((a, b) => b.inc - a.inc || a.nome.localeCompare(b.nome, "it")).map(x => "<tr><th scope='row'>" + esc(x.nome) + "</th><td class='n'>" + eur(x.inc) + "</td></tr>").join("") + "</tbody></table>"
+      : "<p class='sm cr-vuoto'>Nessuna categoria con dati nel periodo.</p>";
+    const barra = totale > 0 ? "<span class='st-traccia cr-traccia' aria-hidden='true'><i style='width:" + Math.min(100, Math.max(0, c.inc / totale * 100)).toFixed(1) + "%'></i></span>" : "";
+    return "<details class='card cr-centro' data-cr-centro='" + id + "'" + (aperti.has(c.id) ? " open" : "") + "><summary>"
+      + "<span class='cr-nome'><b>" + nome + "</b><small>" + contaCategorie(c.categorie.length) + "</small></span>"
+      + "<span class='cr-importo'><b>" + inc + "</b><small>" + (pct === "—" ? "Quota non calcolabile" : pct + " del totale") + "</small></span>" + barra + "</summary>" + corpo + "</details>";
+  };
+  const metriche = [["Totale di cassa", eur(totale)], ["Ricavi attribuiti", eur(attribuiti)], ["Non attribuiti", eur(nonAttribuiti)]];
+  box.innerHTML = (d.troncato ? "<p class='note'>Riepilogo parziale: restringi il periodo per includere tutti i documenti.</p>" : "")
+    + "<dl class='cam-kpi cr-kpi'>" + metriche.map(([lab, val]) => "<div class='card'><dt>" + lab + "</dt><dd>" + val + "</dd></div>").join("") + "</dl>"
+    + "<div class='cr-centri' aria-label='Ricavi per reparto'>" + ordinati.map(scheda).join("") + "</div>"
+    + ((non?.categorie.length || quadratura) ? "<div class='cr-verifica'><h3>Da verificare</h3>"
+      + (non?.categorie.length ? scheda(non) : "")
+      + (quadratura ? "<p class='note'>Differenza di quadratura: <b>" + eur(quadratura) + "</b>. È lo scarto fra testate e righe dei documenti, non assegnato a un centro.</p>" : "") + "</div>" : "")
+    + "<p class='sm cr-metodo'>Importi di conti e scontrini ZMenu, al netto degli sconti registrati sulle righe. Apri un centro per vedere le categorie. Coperto e supplementi generici restano nei «Ricavi comuni»; le voci senza attribuzione non vengono ripartite.</p>";
+  if (focus) [...box.querySelectorAll("[data-cr-centro]")].find(e => e.dataset.crCentro === focus)?.querySelector("summary").focus({ preventScroll: true });
+}
+function caricaCentri() {
+  const iv = intervallo(), k = chiaveIv(iv);
+  if (CR.richiesta && CR.chiave === k) return;
+  CR.chiave = k; CR.errore = false;
+  const richiesta = CR.richiesta = {};
+  const root = centriRoot(); if (root) statoCentri(root);
+  api("centri_ricavo=1" + (iv ? "&da=" + iv.da + "&a=" + iv.a : "")).then(j => {
+    if (CR.richiesta !== richiesta) return;
+    if (j.schema_ok !== false && !Array.isArray(j.ricavi?.centri)) throw Error("Ricavi non disponibili");
+    CR.dati = j; CR.periodo = iv;
+  }).catch(() => { if (CR.richiesta === richiesta) CR.errore = true; }).finally(() => {
+    if (CR.richiesta !== richiesta) return;
+    CR.richiesta = null;
+    const r = centriRoot(); if (r) CR.errore ? statoCentri(r) : disegnaCentri(r);
+  });
+}
+function aggiornaCentri(soloPeriodo) {
+  if (!centriRoot() || (!soloPeriodo && CR.chiave === chiaveIv(intervallo()))) return false;
+  caricaCentri(); return true;
+}
+V["centri-ricavo"] = () => ({ html: "<div id='sc-centri-ricavo' class='sc-dashboard'><div class='cam-stato'><p class='sm sc-aggiornamento' role='status'></p>"
+  + "<button type='button' class='btn pv-mini cr-registro'>Apri il Registro di cassa</button>"
+  + "<button type='button' class='btn pv-mini' data-cr-riprova hidden>Riprova</button></div><div class='cr-corpo'></div></div>", after() {
+    const root = centriRoot(); if (!root) return;
+    root.querySelector(".cr-registro").addEventListener("click", () => window.MEDUZA_NAV("scontrini"));
+    root.querySelector("[data-cr-riprova]").addEventListener("click", caricaCentri);
+    disegnaCentri(root); caricaCentri();
+  } });
+window.MEDUZA_SCONTRINI = { carica, aggiornaPeriodo, aggiornaCamerieri, aggiornaCentri, fine: () => LIMITI.ultimo, _limiti: LIMITI, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo, _stats: ST, apriStats };
 })();
