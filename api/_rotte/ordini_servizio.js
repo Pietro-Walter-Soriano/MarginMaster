@@ -106,7 +106,7 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
 const etichettaDi = o => o.titolo + " · " + dIT(o.data);
 const spesaObsoleta = o => (o.spesa_il != null || o.spesa_ospiti != null) && o.spesa_ospiti !== o.ospiti;
 /* La cucina legge soltanto le distinte usate dalla festa e i loro preparati, mai prezzi o fornitori. */
-async function ricetteCucina(db, tenant, id, w) {
+async function ricetteCucina(db, tenant, id, w, soloMenu = false) {
   const o = await carica(db, tenant, id, false);
   const { allestimento, campi } = SV.datiSala(o.sala, false, false, w.allestimento);
   const { rows } = await db.query(`WITH RECURSIVE ricette(id) AS (
@@ -116,10 +116,24 @@ async function ricetteCucina(db, tenant, id, w) {
       CROSS JOIN LATERAL jsonb_array_elements(d.righe) r WHERE r->>'t'='dis' AND r->>'id' ~ '^[0-9]{1,16}$'
   ) SELECT d.id,d.nome,d.sezione,d.resa,d.resa_um,d.persone_per_porzione,d.righe FROM ricette x JOIN distinta d ON d.tenant_id=$1 AND d.id=x.id ORDER BY d.id`,
   [tenant, o.menu.map(r => r.distinta).filter(Number.isSafeInteger)]);
-  return {
-    ospiti: o.ospiti, menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })), coperti: o.sala?.coperti || null,
+  const base = {
+    ospiti: o.ospiti, coperti: o.sala?.coperti || null,
     nomi_menu: o.sala?.nomi_menu || null, menu_rimossi: o.sala?.menu_rimossi || [],
     ...(w.allestimento ? { dati_allestimento: { allestimento, campi: campi.filter(c => c.tipo === "nota") } } : {}),
+  };
+  if (soloMenu) {
+    const distinte = new Map(rows.map(d => [Number(d.id), d]));
+    return { ...base, menu: o.menu.map(({ sez, nome, distinta, tipo }) => {
+      const d = distinte.get(distinta);
+      // Non basta un riferimento a una distinta: anche un piatto può avere un sugo come preparato.
+      const composto = d && (/^men[uù](?:\s|[·:–-]|$)/i.test(d.nome.trim()) || /^men[uù]\s+compost[oi]\b/i.test(String(d.sezione || "").trim()));
+      const portate = composto ? (d.righe || []).filter(r => r.t === "dis" && Number(r.id) !== distinta)
+        .map(r => r.nome || distinte.get(Number(r.id))?.nome).filter(Boolean) : [];
+      return { sez, nome, tipo, gruppo: d?.sezione || "", portate };
+    }) };
+  }
+  return { ...base,
+    menu: o.menu.map(({ sez, nome, distinta, q, um, tipo, pax }) => ({ sez, nome, distinta, q, um, tipo, pax })),
     ricette: rows.map(d => ({ id: Number(d.id), nome: d.nome, sezione: d.sezione, resa: Number(d.resa), resa_um: d.resa_um, persone_per_porzione: d.persone_per_porzione,
       righe: (d.righe || []).map(({ t, id, nome, desc, taglio, um, q, u, scarto }) => ({ t, id, nome, desc, taglio, um, q, u, scarto })) })),
   };
@@ -453,7 +467,7 @@ module.exports = async function ordiniServizio(req, res) {
     try {
       if (params.get("ricette") === "1") {
         if (!id) return male(400, "ordine non valido");
-        stato = await ricetteCucina(p, tenant, id, w);
+        stato = await ricetteCucina(p, tenant, id, w, params.get("stampa") === "1");
       } else stato = await leggiStato(p, tenant, acc.sess, id);
     }
     catch (e) {

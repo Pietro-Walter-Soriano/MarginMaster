@@ -31,9 +31,9 @@ DB.pool = () => ({ async query(sql, p) {
   assert.fail(sql);
 } });
 const usa = (livello, personali) => { sess = { livello, locale: "test", utente: "prova", permessi: P.effettivi(livello, { ...m, ...a }, personali) }; };
-async function api(body, ricette = false) {
+async function api(body, ricette = false, stampa = false) {
   const res = { setHeader() {}, end(s) { this.j = JSON.parse(s); } };
-  await servizio({ method: body ? "POST" : "GET", url: "/api/ordini_servizio?id=8" + (ricette ? "&ricette=1" : ""), body, headers: { "content-type": "application/json" } }, res);
+  await servizio({ method: body ? "POST" : "GET", url: "/api/ordini_servizio?id=8" + (ricette ? "&ricette=1" : "") + (stampa ? "&stampa=1" : ""), body, headers: { "content-type": "application/json" } }, res);
   return res;
 }
 async function vista({ modifica, allestimento }) {
@@ -43,7 +43,7 @@ async function vista({ modifica, allestimento }) {
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     w.MEDUZA = { D: {}, esc, escA: esc, num: String, nfmt: String, eur: String, dIT: String, oggi: () => base.data, puo: k => !!sess.permessi[k] };
     w.MEDUZA_TAB = () => "servizio"; w.scrollTo = () => {};
-    w.fetch = async url => { assert.match(url, /^\/api\/ordini_servizio/); const res = await api(null, url.includes("ricette=1")); return { ok: res.statusCode === 200, json: async () => res.j }; };
+    w.fetch = async url => { assert.match(url, /^\/api\/ordini_servizio/); const res = await api(null, url.includes("ricette=1"), url.includes("stampa=1")); return { ok: res.statusCode === 200, json: async () => res.j }; };
     for (const f of ["ordini_servizio", ...(sess.livello === 3 ? ["views_foodcost"] : []), "views_servizio"]) w.eval(fs.readFileSync(path.join(__dirname, `../src/${f}.js`), "utf8"));
     const v = w.VIEWS.servizio(); el("section").innerHTML = v.html; v.after(); await tick();
     assert.equal(!!el("[data-sv='nuovo']"), modifica);
@@ -66,6 +66,8 @@ async function vista({ modifica, allestimento }) {
     assert.equal(testoRiservato.test(frame.contentDocument.body.textContent), allestimento);
     assert.doesNotMatch(frame.contentDocument.body.textContent, /Musica riservata|Prestazione musicale DJ|Servizio personale/i);
     assert.match(frame.contentDocument.body.textContent, /Nota cucina prova/);
+    assert.deepEqual([...frame.contentDocument.querySelectorAll(".fg-portate li li")].map(li => li.textContent), ["Portata prova"]);
+    assert.doesNotMatch(frame.contentDocument.body.textContent, /Ingrediente della portata|20 g|Cliente prova/);
     w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: frame.contentWindow }));
     if (modifica) {
       el("[data-sv='modifica']").click();
@@ -86,6 +88,11 @@ async function vista({ modifica, allestimento }) {
     assert.equal(leggi.ordini[0].cliente_telefono, livello === 2 ? base.cliente_telefono : undefined);
     for (const k of ["allestimento", "servizi", "campi"]) assert.equal(Object.hasOwn(leggi.ordini[0].sala, k), false);
     assert.equal((await api(null, true)).j.dati_allestimento, undefined);
+    const pdf = (await api(null, true, true)).j;
+    assert.equal(pdf.dati_allestimento, undefined);
+    assert.equal(pdf.ricette, undefined);
+    assert.deepEqual(pdf.menu, [{ nome: "Menù prova", gruppo: "", portate: ["Portata prova"] }]);
+    assert.doesNotMatch(JSON.stringify(pdf), /Ingrediente della portata|"q"|"pax"/);
     for (const body of [edit, { azione: "ordine-stato", id: 8, stato: "svolta" }, { azione: "ordine-elimina", id: 8 }]) assert.equal((await api(body)).statusCode, 403);
   }
   assert.equal(scritture, 0);

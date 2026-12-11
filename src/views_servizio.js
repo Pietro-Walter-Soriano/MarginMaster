@@ -217,7 +217,7 @@ function dettagliSala(o, stampa = false) {
     + "<dl class='sv-sala-dati'>" + righe.map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join("") + "</dl>" : "";
 }
 const intestazioneMenu = (x, o) => [x.tipo ? nomeMenu(x.tipo, o) : "", x.sez].filter(Boolean).join(" · ");
-/* D-328: lo stesso ridimensionamento del Food cost alimenta anteprima, ingredienti, spesa e stampa. */
+/* Lo stesso ridimensionamento del Food cost alimenta anteprima, ingredienti e spesa. */
 const personeMenu = (o, r) => SV.copertiPer(o, r.tipo);
 function porzioniMenu(o, r, ricette) {
   const n = personeMenu(o, r);
@@ -237,72 +237,43 @@ function ingredientiHtml(albero, n, k, pax, titolo, soloNomi = false) {
 }
 const copertiCarta = n => M.num(n, 0) + (n === 1 ? " coperto" : " coperti");
 const umCarta = (u, q) => u === "porz." || u === "porzioni" ? (q === 1 ? "porzione" : "porzioni") : u === "lt" ? "l" : u || "";
-const qCarta = (q, u) => esc([qRicetta(q), umCarta(u, q)].filter(Boolean).join(" "));
 function nomeCarta(nome) {
   const s = String(nome).replace(/\s+/g, " ").trim();
   // Conserva il nome e i formati (es. «G 250»); non riprodurre gli estremi della fattura.
   return s.replace(/[\s,;:–—/(-]+\b(?:(?:ri[fd]\.?(?:\s+ns\.?)?\s*)?d\.?\s*d\.?\s*t\b|scadenza\b|scad[.\s:]*(?=\d)|(?:n\.?\s+)?lotto\b).*$/i, "").trim() || s;
 }
-function grammiCarta(x) {
-  if (x.preparato || !(x.q > 0)) return "";
-  const u = String(x.unita || "").toLowerCase();
-  const g = u === "kg" ? x.q * 1000 : u === "g" ? x.q : 0;
-  return g > 0 ? " <span class='fg-grammi'>" + qCarta(g, "g") + "</span>" : "";
-}
-function schedaPreparato(nome, contesto, totale, nodi) {
-  const errore = typeof nodi === "string" ? nodi : !nodi.length ? "Distinta senza ingredienti." : "";
-  return "<table class='fg-ingredienti'><thead><tr><th class='fg-distinta-testa'>"
-    + "<div class='fg-distinta-contesto'>" + esc(contesto) + "</div><div class='fg-distinta-riga'><strong>" + esc(nomeCarta(nome)) + "</strong>"
-    + (totale ? "<span class='fg-resa'>" + totale + "</span>" : "") + "</div></th></tr>"
-    + (errore ? "" : "<tr><th scope='col'>Ingrediente</th></tr>") + "</thead><tbody>"
-    + (errore ? "<tr><td class='fg-da-verificare'>" + esc(errore) + "</td></tr>" : nodi.map(x => "<tr><td><b>" + esc(nomeCarta(x.nome)) + "</b>" + grammiCarta(x) + "</td></tr>").join(""))
-    + "</tbody></table>";
-}
-function distintaStampata(o, r, ricette, contesto) {
-  const d = ricette.get(r.distinta), { n, misura } = porzioniMenu(o, r, ricette);
-  const err = !r.distinta ? "Distinta non collegata." : !misura ? "Distinta non disponibile." : !(n > 0) ? "Nessun coperto assegnato." : "";
-  if (err) return "<div class='fg-distinta'>" + schedaPreparato(r.nome, contesto, "", err) + "</div>";
-  const { q, pax, um } = misura;
-  const albero = window.MEDUZA_FOODCOST.ingredienti(r.distinta, q, { ricette });
-  const sotto = (nodi, percorso) => nodi.filter(x => x.preparato).map(x => {
-    const nome = percorso + " › " + nomeCarta(x.nome);
-    return "<div class='fg-distinta fg-sotto'>" + schedaPreparato(x.nome, contesto + " · Preparato per " + percorso, "Da preparare: " + qCarta(x.q, x.unita), x.figli || []) + "</div>"
-      + sotto(x.figli || [], nome);
-  }).join("");
-  return "<div class='fg-distinta'>" + schedaPreparato(r.nome, contesto + (r.nome === d.nome ? "" : " · Distinta: " + nomeCarta(d.nome)),
-    "Da preparare: " + qCarta(q, UNITA_MENU[um]) + (pax ? " · PAX " + esc(pax) : ""), albero) + "</div>" + sotto(albero, nomeCarta(r.nome));
-}
-function menuCucinaHtml(o, ricette) {
+function menuCucinaHtml(o) {
   const tipi = new Map();
   for (const { tipo, sez, righe } of menuRaggruppato(o)) {
     if (!tipi.has(tipo)) tipi.set(tipo, new Map());
     const gruppi = tipi.get(tipo);
     for (const r of righe) {
-      const nome = ricette.get(r.distinta)?.sezione || "";
+      const nome = sez || r.gruppo || "";
       if (!gruppi.has(nome)) gruppi.set(nome, []);
-      gruppi.get(nome).push({ r, sez });
+      gruppi.get(nome).push(r);
     }
   }
   return [...tipi].map(([tipo, gruppi]) => {
     const menu = tipo ? "Menù " + nomeMenu(tipo, o) : NOMI_PANNELLI.comune;
     return "<div class='fg-menu'><h2>" + esc(menu) + " <span>" + esc(copertiCarta(SV.copertiPer(o, tipo))) + "</span></h2>"
       + [...gruppi].map(([nome, righe]) => (nome ? "<h3>" + esc(nome) + "</h3>" : "")
-        + righe.map(({ r, sez }) => distintaStampata(o, r, ricette, [menu, nome, sez].filter(Boolean).join(" · "))).join("")).join("") + "</div>";
+        + "<ul class='fg-portate'>" + righe.map(r => "<li><strong>" + esc(nomeCarta(r.nome)) + "</strong>"
+          + (r.portate?.length ? "<ul>" + r.portate.map(p => "<li>" + esc(nomeCarta(p)) + "</li>").join("") + "</ul>" : "") + "</li>").join("") + "</ul>").join("") + "</div>";
   }).join("");
 }
-function foglioHtml(o, ricette) {
+function foglioHtml(o) {
   const divisione = riparto(o);
   const assegnato = o.menu?.some(r => r.tipo);
   return "<div class='fg'><div class='fg-testa'><div class='fg-data'>Scheda cucina · " + esc(giornoDi(o.data)) + " " + esc(dIT(o.data)) + "</div><h1>" + esc(o.titolo) + "</h1></div>"
     + "<div class='fg-riepilogo'><strong>" + esc(copertiCarta(o.ospiti)) + "</strong>" + (divisione ? "<span>" + esc(divisione) + "</span>" : "")
     + (o.sala?.tavoli != null ? "<span>Tavoli: <b>" + M.num(o.sala.tavoli, 0) + "</b></span>" : "") + "</div>"
-    + (divisione ? "" : assegnato ? "<p class='fg-da-verificare'>Coperti per menù non impostati: completali nella scheda della festa per calcolare le quantità.</p>"
+    + (divisione ? "" : assegnato ? "<p class='fg-da-verificare'>Coperti per menù non impostati: completali nella scheda della festa.</p>"
       : SV.menuRimosso(o.sala, "terra") || SV.menuRimosso(o.sala, "mare") ? ""
       : "<div class='fg-riparto'><label>Menù mare <input id='fg-mare' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-mare-carta' class='fg-riparto-carta'></span></label>"
     + "<label>Menù terra <input id='fg-terra' type='number' min='0' max='" + o.ospiti + "' step='1' inputmode='numeric'><span id='fg-terra-carta' class='fg-riparto-carta'></span></label></div>"
     + "<div id='fg-riparto-msg' role='status'>Indica un numero: l’altro si completa sul totale. Puoi anche lasciare entrambi vuoti e compilarli a penna.</div>")
     + (o.nota ? "<h2>Note per la cucina</h2><div class='fg-nota'>" + esc(o.nota) + "</div>" : "")
-    + (menuCucinaHtml(o, ricette) || "<p class='fg-vuoto'>Il menù non è stato scritto.</p>")
+    + (menuCucinaHtml(o) || "<p class='fg-vuoto'>Il menù non è stato scritto.</p>")
     + dettagliSala(o, true)
     + "<div class='fg-pie'>Ordine di servizio · stampato il " + esc(dIT(oggi())) + "</div></div>";
 }
@@ -336,16 +307,12 @@ h1{font-size:23pt;margin:1mm 0}.fg-riepilogo{display:flex;gap:2mm 6mm;flex-wrap:
 .fg-riepilogo strong{font-size:18pt}.fg-riepilogo span{font-weight:600}.fg-nota{font-size:11pt;padding:2mm 3mm;border-width:1px;white-space:pre-wrap}
 .fg-menu{margin:6mm 0}.fg-menu h2{display:flex;gap:2mm 4mm;flex-wrap:wrap;justify-content:space-between;align-items:baseline;border-bottom:2px solid #172b40;font-size:14pt;letter-spacing:0;margin:0 0 2mm}
 .fg-menu h2 span{font-size:11pt;text-transform:none}.fg-menu h3{font-size:11pt;margin:2mm 0;text-transform:none;letter-spacing:0}
-.fg-distinta{margin:0 0 3.5mm}.fg-sotto{margin-left:3mm;padding-left:2mm;border-left:2px solid #83909c}.fg-ingredienti{width:100%;border-collapse:collapse;font-size:10.5pt;font-variant-numeric:tabular-nums}
-.fg-ingredienti th,.fg-ingredienti td{border:1px solid #a5aeb8;text-align:left;vertical-align:top;padding:1.35mm 2mm}.fg-ingredienti th{background:#eef2f6;font-size:9.5pt}
-.fg-ingredienti .fg-distinta-testa{background:#dce7f1}.fg-distinta-contesto{font-size:8.5pt;color:#394957}.fg-distinta-riga{display:flex;justify-content:space-between;gap:1mm 4mm;flex-wrap:wrap;align-items:baseline}
-.fg-distinta-riga strong{font-size:12pt}.fg-resa{font-size:10.5pt}.fg-grammi{margin-inline-start:.5em;white-space:nowrap}
+.fg-portate,.fg-portate ul{margin:0 0 2mm;padding-left:5mm}.fg-portate li{font-size:11pt;padding:.5mm 0}.fg-portate li:has(>ul)>strong{display:block;break-after:avoid}
 .fg-da-verificare{font-weight:700}
-@media screen and (max-width:560px){body{padding:0 10px 16px}.barra{margin:0 -10px 12px;flex-wrap:wrap}.fg-sotto{margin-left:1mm}.fg-ingredienti th,.fg-ingredienti td{padding:1.2mm}}
+@media screen and (max-width:560px){body{padding:0 10px 16px}.barra{margin:0 -10px 12px;flex-wrap:wrap}}
 @media print{
   @page{size:A4 portrait;margin:12mm 13mm}body{padding:0}.fg{max-width:none}
-  .fg-distinta-testa{break-after:avoid}.fg-ingredienti thead{display:table-header-group}.fg-ingredienti tr,.fg-testa,.fg-riepilogo{break-inside:avoid}
-  .fg-distinta-testa,.fg-ingredienti th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .fg-portate li:not(:has(ul)),.fg-testa,.fg-riepilogo{break-inside:avoid}
 }`;
 const CSS_FOGLIO = "*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000}body{font-family:Arial,Helvetica,sans-serif;font-size:16pt;line-height:1.35;padding:18mm 16mm}"
   + ".fg-testa{border-bottom:3px solid #000;padding-bottom:8px;margin-bottom:10px}.fg-data{font-size:14pt;text-transform:capitalize}h1{font-size:28pt;margin:2px 0}.fg-cl{font-size:15pt}"
@@ -376,10 +343,10 @@ function agganciaRipartoStampa(doc, totale) {
   mare.addEventListener("input", () => aggiorna(mare, terra));
   terra.addEventListener("input", () => aggiorna(terra, mare));
 }
-function stampaFoglio(o, cliente, ricette = new Map()) {
+function stampaFoglio(o, cliente) {
   const origine = document.activeElement;
   const html = "<!DOCTYPE html><html lang='it'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + esc((cliente ? "" : "Scheda cucina · ") + o.titolo + " · " + dIT(o.data)) + "</title><style>" + CSS_FOGLIO + (cliente ? CSS_CLIENTE : CSS_CUCINA) + "</style></head><body>"
-    + "<div class='barra'><button id='fg-stampa' class='p' onclick='window.print()'>" + (cliente ? "Stampa" : "Stampa / Salva PDF") + "</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")' aria-label='Chiudi' title='Chiudi'>✕</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o, ricette)) + "</body></html>";
+    + "<div class='barra'><button id='fg-stampa' class='p' onclick='window.print()'>" + (cliente ? "Stampa" : "Stampa / Salva PDF") + "</button><button onclick='parent.postMessage(\"chiudi-foglio\",\"*\")' aria-label='Chiudi' title='Chiudi'>✕</button></div>" + (cliente ? schedaClienteHtml(o) : foglioHtml(o)) + "</body></html>";
   const vel = document.createElement("div");
   vel.id = "sv-vel-foglio";
   vel.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;background:#e5e7eb";
@@ -474,7 +441,7 @@ function dettaglioHtml(o) {
       + (o.stato === "confermata" ? "<button type='button' class='btn sv-stato-ok' data-sv='stato' data-s='svolta'" + dis + ">Segna come svolta</button><button type='button' class='btn sv-stato-no' data-sv='stato' data-s='annullata'" + dis + ">Annulla festa</button>"
         : "<button type='button' class='btn' data-sv='stato' data-s='confermata'" + dis + ">Riapri la festa</button>") : "") + "</div>"
     + "<div id='sv-scelta-stampa' class='sv-azioni' role='group' aria-label='Scegli il documento da stampare'" + (U.stampaAperta ? "" : " hidden") + ">"
-    + "<button type='button' class='btn' data-sv='stampa-cucina'" + dis + ">Per la cucina · menù e distinte</button>"
+    + "<button type='button' class='btn' data-sv='stampa-cucina'" + dis + ">Per la cucina · composizione dei menù</button>"
     + (eco ? "<button type='button' class='btn' data-sv='stampa-cliente'" + dis + ">Per il cliente · conferma di prenotazione</button>" : "") + "</div>";
   if (puo("spesa")) h += "<div id='sv-spesa'" + (U.spesaAperta ? "" : " hidden") + ">" + (U.spesaAperta ? spesaHtml(o) : "") + "</div>";
   h += "<div class='sv-pers'><div class='sv-n'><b>" + M.num(o.ospiti, 0) + "</b><span>persone</span></div>"
@@ -1222,10 +1189,10 @@ function aggancia(root) {
     if (a === "stampa-cucina") {
       const o = ordineDi(U.sel); if (!o || U.occupato || U.generando || el("sv-vel-foglio")) return;
       U.occupato = true; t2.disabled = true;
-      return api(API + "?id=" + o.id + "&ricette=1", "GET").then(j => {
-        if (!Array.isArray(j.ricette)) throw new Error("Distinte non disponibili.");
+      return api(API + "?id=" + o.id + "&ricette=1&stampa=1", "GET").then(j => {
+        if (!Array.isArray(j.menu)) throw new Error("Composizione dei menù non disponibile.");
         if (U.sel === o.id && el("sv-root") === root) stampaFoglio({ ...o, ospiti: j.ospiti, menu: j.menu,
-          sala: { tavoli: o.sala?.tavoli, coperti: j.coperti, nomi_menu: j.nomi_menu, menu_rimossi: j.menu_rimossi, ...j.dati_allestimento } }, false, new Map(j.ricette.map(r => [r.id, r])));
+          sala: { tavoli: o.sala?.tavoli, coperti: j.coperti, nomi_menu: j.nomi_menu, menu_rimossi: j.menu_rimossi, ...j.dati_allestimento } }, false);
       }).catch(err => { U.msg = { ok: false, testo: "Stampa cucina: " + err.message }; ridisegna(); })
         .finally(() => { U.occupato = false; t2.disabled = false; });
     }

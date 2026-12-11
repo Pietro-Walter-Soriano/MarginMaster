@@ -504,7 +504,8 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   scrivi(terra, "0"); assert.equal(mare.value, "25");
   assert.equal(fd.getElementById("fg-stampa").disabled, false);
   assert.doesNotMatch(fd.body.textContent, /123[,.]45|€/);
-  assert.match(fd.querySelector(".fg-menu").textContent, /Menù unico.*Menù prova.*Ricetta di prova.*Ingrediente prova/);
+  assert.match(fd.querySelector(".fg-menu").textContent, /Menù unico.*Primi.*Ricetta di prova/);
+  assert.doesNotMatch(fd.body.textContent, /Ingrediente prova|Fornitore prova/);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: fd.defaultView }));
 
   const obsoleta = await passaAgliOrdini({ azione: "spesa-ordini", id: o.id, tutte: true }, 24);
@@ -656,14 +657,9 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const foglioPax = await attendi(() => el("sv-foglio-fr"));
   const docPax = foglioPax.contentDocument;
   assert.match(docPax.querySelector(".fg-menu h2").textContent, /Menù Mare.*12 coperti/);
-  assert.match(docPax.querySelector(".fg-resa").textContent, /4 porzioni · PAX 3/);
-  assert.deepEqual([...docPax.querySelectorAll("table.fg-ingredienti")].map(t => t.querySelector(".fg-distinta-riga strong").textContent), [pasta.nome, distinta.nome]);
-  const sotto = docPax.querySelector(".fg-sotto table");
-  assert.match(sotto.querySelector(".fg-distinta-contesto").textContent, /Preparato per Pasta al sugo/);
-  assert.deepEqual([...sotto.querySelectorAll("th[scope='col']")].map(t => t.textContent), ["Ingrediente"]);
-  assert.deepEqual([...sotto.querySelectorAll("tbody td")].map(t => t.textContent), ["Ingrediente prova 400 g"]);
-  assert.equal(docPax.querySelector(".fg-menu table tbody tr:nth-child(2) td").textContent, "Pasta");
-  assert.doesNotMatch(docPax.body.textContent, /Ingredienti dosati|Preparazione completata/);
+  assert.deepEqual([...docPax.querySelectorAll(".fg-portate > li")].map(li => li.textContent), [pasta.nome]);
+  assert.equal(docPax.querySelector(".fg-portate ul, .fg-ingredienti"), null, "il sugo collegato a un piatto non è una portata");
+  assert.doesNotMatch(docPax.body.textContent, /Ingrediente prova|Ricetta di prova|400 g|Da preparare|PAX 3|Preparazione completata/);
   assert.match(docPax.querySelector("#fg-stampa").textContent, /Salva PDF/);
   const cucina = await passaAgliOrdini(null, festa.spesa_ospiti, false, "/api/ordini_servizio?id=8&ricette=1");
   assert.equal(cucina.status, 200);
@@ -718,8 +714,9 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   await clic("[data-sv='stampa-cucina']");
   const foglioMisto = await attendi(() => el("sv-foglio-fr"));
   const gruppiStampa = [...foglioMisto.contentDocument.querySelectorAll(".fg-menu")];
-  assert.deepEqual(gruppiStampa.map(g => [g.querySelector("h2").textContent, g.querySelector(".fg-resa").textContent]),
-    [["Menù Terra 10 coperti", "Da preparare: 5 porzioni · PAX 2"], ["Menù Baby 1 coperto", "Da preparare: 0,2 kg"]]);
+  assert.deepEqual(gruppiStampa.map(g => [g.querySelector("h2").textContent, g.querySelector(".fg-portate li").textContent]),
+    [["Menù Terra 10 coperti", pasta.nome], ["Menù Baby 1 coperto", perUnita[0].nome]]);
+  assert.doesNotMatch(foglioMisto.contentDocument.body.textContent, /Base a peso|Ingrediente prova|Da preparare/);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioMisto.contentWindow }));
   if (el("sv-scelta-stampa").hidden) await clic("#sv-stampa");
   await clic("[data-sv='stampa-cliente']");
@@ -832,7 +829,8 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const foglioPannelli = await attendi(() => el("sv-foglio-fr"));
   const tabellaPannelli = [...foglioPannelli.contentDocument.querySelectorAll(".fg-menu")];
   assert.deepEqual(tabellaPannelli.map(g => g.querySelector("h2").textContent), ["Menù Terra · Menu del 14 dicembre 20 coperti", "Menù Alpha 1 coperto"]);
-  assert.deepEqual(tabellaPannelli.map(g => g.querySelector(".fg-sotto tbody .fg-grammi").textContent), ["1000 g", "50 g"]);
+  assert.deepEqual(tabellaPannelli.map(g => g.querySelector(".fg-portate li").textContent), [lotto.nome, lotto.nome]);
+  assert.doesNotMatch(foglioPannelli.contentDocument.body.textContent, /Ingrediente prova|1000 g|50 g/);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioPannelli.contentWindow }));
 
   await clic("[data-sv='modifica']");
@@ -887,7 +885,7 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   const foglioExtra = await attendi(() => el("sv-foglio-fr"));
   const extraStampato = [...foglioExtra.contentDocument.querySelectorAll(".fg-menu")].find(g => g.querySelector("h2").textContent === "Menù Vegetariano speciale 1 coperto");
   assert.ok(extraStampato);
-  assert.equal(extraStampato.querySelector(".fg-sotto tbody .fg-grammi").textContent, "50 g");
+  assert.equal(extraStampato.querySelector(".fg-portate li").textContent, lotto.nome);
   w.dispatchEvent(new w.MessageEvent("message", { data: "chiudi-foglio", source: foglioExtra.contentWindow }));
   await clic("[data-sv='modifica']");
   assert.equal(el("sv-nome-menu-" + personalizzato).value, "Vegetariano speciale");
@@ -1066,9 +1064,9 @@ const annullaFc = blocco => d.querySelector("[data-fc='annulla-blocco'][data-blo
   assert.match(ingPortate[1].querySelector("ul").textContent, /Riso/);
   await clic("#sv-stampa"); await clic("[data-sv='stampa-cucina']");
   const docMenu = (await attendi(() => el("sv-foglio-fr"))).contentDocument;
-  assert.doesNotMatch(docMenu.body.textContent, /Rid DDT|Scadenza|Quantità|Unità/i);
-  assert.match(docMenu.body.textContent, /Pomodori G 250 120 g/);
-  assert.match(docMenu.body.textContent, /Riso 150 g/);
+  assert.deepEqual([...docMenu.querySelectorAll(".fg-portate ul > li")].map(li => li.textContent), [antipasto.nome, primo.nome]);
+  assert.doesNotMatch(docMenu.body.textContent, /Pomodori|Riso|Sale di prova|Rid DDT|Scadenza|Quantità|Unità|Da preparare/i);
+  assert.equal(docMenu.querySelector(".fg-ingredienti, .fg-sotto"), null);
   assert.deepEqual(errori, []);
   console.log("FOOD COST/SALA OK — creazione, modifica, coperti e fabbisogno per menù, Ordini/Consegne, riservatezza e stampa");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => { await pausa(100); w.close(); });
