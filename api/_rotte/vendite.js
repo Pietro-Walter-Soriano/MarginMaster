@@ -137,21 +137,23 @@ function costruisciGiorno({ tr, ta, tt, art, lotti, giorno }) {
 /* ---------------------------------------------------------------- STATISTICHE (finestra «Stats»)
  * Pura (nessun database). `scont` = le testate dell'elenco (con tav), `righe` = [{tid, n, q, p, s, v}] (v = e' una variante di un piatto).
  * Il CONTO e' l'unita': le parti di un conto diviso (stessa giornata e stesso numero) si ricompongono in uno e i loro piatti si sommano (le quote 1/3 tornano intere).
- * I COPERTI delle parti non si sommano (D-219: la regola della cassa non e' verificata): i conti divisi restano FUORI da ogni calcolo per coperto e si contano a parte. */
+ * A Meduza il Registro somma i COPERTI registrati nelle singole testate, anche nei conti divisi. Il numero di conti resta deduplicato.
+ * Negli altri locali e in Performance camerieri resta il criterio D-219 (coperti dei conti divisi esclusi). */
 const wd = g => new Date(g + "T12:00:00Z").getUTCDay();
 const NO_PIATTO = /^\s*coperto/i;
 /* «Escludi acqua»: ogni voce che comincia per «Acqua» (naturale, frizzante, minerale…), non l'acqua tonica che e' un mixer */
 const ACQUA = /^\s*acqua\b(?!\s+tonica)/i;
 const minutiTra = (a, b) => { const m = Math.round((new Date(b) - new Date(a)) / 60000); return Number.isFinite(m) && m > 0 && m < 600 ? m : null; };
 const media = v => (v.length ? r2(v.reduce((t, x) => t + x, 0) / v.length) : null);
-function raggruppaConti(scont, dettagli = false) {
+function raggruppaConti(scont, dettagli = false, sommaCoperti = false) {
   const conti = new Map();
   for (const s of scont) {
     const k = chiaveConto(s);
     let c = conti.get(k);
     if (!c) conti.set(k, c = { g: s.g, d: s.d || "", tot: 0, cop: 0, parti: s.parti || 1, fascia: s.fascia, servizio: s.servizio, op: s.op, cam: s.cam, sala: s.tav ? s.tav.sala : null, min: null, n: 0,
       ...(dettagli ? { ids: [], piatti: new Map() } : {}) });
-    c.tot += s.tot; c.cop = Math.max(c.cop, s.cop || 0); c.n++;
+    const cop = s.cop > 0 ? s.cop : 0;
+    c.tot += s.tot; c.cop = sommaCoperti ? c.cop + cop : Math.max(c.cop, cop); c.n++;
     if (dettagli) c.ids.push(s.id);
     c.parti = Math.max(c.parti, s.parti || 1, c.n);
     if (s.d && s.d > c.d) c.d = s.d;
@@ -162,6 +164,7 @@ function raggruppaConti(scont, dettagli = false) {
 }
 /* Le metriche iniziali leggono solo le testate dell'elenco. Le analisi sulle portate
    possono riusare il riepilogo dopo aver applicato il proprio filtro acqua. */
+const haCoperti = (c, perPersona) => c.cop > 0 && (perPersona || c.parti === 1);
 function riepilogoCassa(lista, perPersona = false) {
   const oreV = Array.from({ length: 24 }, (_, h) => ({ h, conti: 0, inc: 0 }));
   const edges = [0, 10, 15, 20, 25, 30, 40, 60], spesa = Array(edges.length).fill(0);
@@ -177,7 +180,7 @@ function riepilogoCassa(lista, perPersona = false) {
     const o = h && oreV[Number(h[1])];
     if (o) { o.conti++; o.inc += c.tot; }
     if (c.parti > 1) divisi++;
-    else if (c.cop > 0) {
+    if (haCoperti(c, perPersona)) {
       coperti += c.cop; contiCoperti++; incCoperti += c.tot;
       const v = c.tot / c.cop;
       let i = edges.length - 1; while (i > 0 && v < edges[i]) i--;
@@ -229,7 +232,7 @@ function andamentoCassa(conti, perPersona) {
     const p = Number.isFinite(+giorno) && punti.get(iso(giorno));
     if (!p) continue;
     p.conti++; p.inc += c.tot;
-    if (c.parti === 1 && c.cop > 0) p.coperti = (p.coperti || 0) + c.cop;
+    if (haCoperti(c, perPersona)) p.coperti = (p.coperti || 0) + c.cop;
   }
   return { passo, punti: [...punti.values()].map(p => {
     const base = perPersona ? p.coperti : p.conti;
@@ -237,7 +240,7 @@ function andamentoCassa(conti, perPersona) {
   }) };
 }
 function calcolaDashboard(scont, perPersona = false) {
-  const conti = raggruppaConti(scont);
+  const conti = raggruppaConti(scont, false, perPersona);
   return { ...riepilogoCassa(conti.values(), perPersona), andamento: andamentoCassa(conti, perPersona) };
 }
 function calcolaCamerieri(scont) {
@@ -262,7 +265,7 @@ function calcolaCamerieri(scont) {
     durata: g.nMin >= 3 ? Math.round(g.min / g.nMin) : null, campioniDurata: g.nMin }));
 }
 function calcolaStats(scont, righe, opz) {
-  const senza = !!(opz && opz.senzaAcqua), conti = raggruppaConti(scont, true);
+  const senza = !!opz?.senzaAcqua, perPersona = !!opz?.perPersona, conti = raggruppaConti(scont, true, perPersona);
   const di = new Map();
   for (const c of conti.values()) for (const id of c.ids) di.set(String(id), c);
   const piatti = new Map(), varianti = new Map(), esclusi = new Map();
@@ -280,7 +283,7 @@ function calcolaStats(scont, righe, opz) {
   /* un conto fatto solo di acqua (e coperti) senza l'acqua non c'e' piu': esce dal conteggio, non resta un conto da 0 euro */
   if (senza) for (const [k, c] of conti) if (c.acqua && !c.piatti.size) conti.delete(k);
   for (const c of conti.values()) { c.tot = Math.round(c.tot * 100) / 100; for (const n of c.piatti.keys()) piatti.get(n).conti++; }
-  const N = conti.size, lista = [...conti.values()], { fasce, giorni, kpi, ...dash } = riepilogoCassa(lista, opz?.perPersona);
+  const N = conti.size, lista = [...conti.values()], { fasce, giorni, kpi, ...dash } = riepilogoCassa(lista, perPersona);
   const top = (arr, k) => arr.slice().sort((a, b) => b.q - a.q).slice(0, k);
   const classifica = top([...piatti.values()], 80).map(x => ({ n: x.n, q: r2(x.q), inc: r2(x.inc), medio: x.q ? r2(x.inc / x.q) : 0, conti: x.conti, pct: N ? Math.round(x.conti / N * 1000) / 10 : 0 }));
 
@@ -293,7 +296,7 @@ function calcolaStats(scont, righe, opz) {
       let g = m.get(k);
       if (!g) m.set(k, g = { k, conti: 0, inc: 0, cop: 0, incCop: 0, per: new Map() });
       g.conti++; g.inc += c.tot;
-      if (c.parti === 1 && c.cop > 0) { g.cop += c.cop; g.incCop += c.tot; }
+      if (haCoperti(c, perPersona)) { g.cop += c.cop; g.incCop += c.tot; }
       for (const [n, p] of c.piatti) {
         const x = g.per.get(n) || { conti: 0, inc: 0 };
         x.conti++; x.inc += p.p; g.per.set(n, x);
@@ -303,7 +306,7 @@ function calcolaStats(scont, righe, opz) {
       top: [...g.per.entries()].map(([n, x]) => ({ n, pct: Math.round(x.conti / g.conti * 1000) / 10, base: Math.round((piatti.get(n).conti / N) * 1000) / 10, conti: x.conti, inc: r2(x.inc) }))
         .filter(x => x.conti >= 2).sort((a, b) => b.conti - a.conti).slice(0, 8) })).sort((a, b) => (a.k < b.k ? -1 : 1));
   };
-  const copTav = c => (c.parti > 1 || !c.cop ? null : c.cop >= 7 ? 7 : c.cop);
+  const copTav = c => (haCoperti(c, perPersona) ? Math.min(c.cop, 7) : null);
   const gruppi = { tav: gruppo(copTav), fascia: gruppo(c => c.fascia), servizio: gruppo(c => c.servizio), sala: gruppo(c => c.sala) };
 
   /* giorno della settimana: per ogni portata la QUOTA sulle portate vendute quel giorno contro la quota su tutto il periodo (indice 1 = nella media) */

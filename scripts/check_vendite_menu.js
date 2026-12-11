@@ -94,9 +94,9 @@ const menuCop = aggregaMenu("meduza", [
   { lotto, tid: "3", aid: "1", inc: 7 }, { lotto, tid: "4", aid: "2", inc: 13 },
 ], articoli, 90, docsCop);
 const gCop = n => menuCop.gruppi.find(x => x.nome === n);
-assert.equal(gCop("Pizze").coperti, 4, "un solo conteggio per categoria, niente coperti del conto diviso");
+assert.equal(gCop("Pizze").coperti, 12, "una volta per documento nella categoria, anche se il conto è diviso");
 assert.equal(gCop("Pizze").inc, 22, "il conto diviso continua a contare nel fatturato");
-assert.equal(gCop("Pizze").voci.find(v => v.nome === "Margherita").coperti, 4, "la variante non raddoppia i coperti della portata");
+assert.equal(gCop("Pizze").voci.find(v => v.nome === "Margherita").coperti, 12, "la variante non raddoppia i coperti della portata");
 assert.equal(gCop("Pizze").voci.find(v => v.nome === "Margherita").inc, 22);
 assert.equal(gCop("Pizze").voci.find(v => v.nome === "Bufalina").inc, null);
 assert.equal(gCop("Carni").coperti, 6, "stesso documento con categorie sovrapposte; stesso id su due lotti distinti");
@@ -173,16 +173,17 @@ async function provaRotta() {
     assert.equal(r.statusCode, 200);
     assert.equal(r.corpo.dashboard.conti, 2);
     assert.equal(r.corpo.dashboard.incasso, totale);
-    assert.equal(r.corpo.dashboard.kpi.coperti, 2);
-    assert.equal(r.corpo.dashboard.kpi.medio, 56.63);
+    assert.equal(r.corpo.dashboard.kpi.coperti, 18);
+    assert.equal(r.corpo.dashboard.kpi.medio, 6.29);
+    assert.equal(r.corpo.dashboard.andamento.punti[0].coperti, 18);
     assert.equal(r.corpo.scontrini[0].g, giorno, "l'ora notturna prevale sulla data contabile");
     assert.equal((await leggi("&limiti=1")).corpo.ultimo, giorno);
     const det = await leggi("&id=2&lotto=" + dopoMezzanotte);
     assert.equal(det.corpo.scontrino.g, giorno);
     assert.equal(det.corpo.scontrino.lotto, dopoMezzanotte, "il lotto originale serve a trovare le righe");
     assert.equal((await leggi("&id=4&lotto=" + dopoMezzanotte)).statusCode, 404);
-    assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Primi").coperti, 2);
-    assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Pizze").coperti, null);
+    assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Primi").coperti, 10);
+    assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Pizze").coperti, 8);
     assert.deepEqual(r.corpo.dashboard.menu.gruppi.map(g => [g.nome, g.inc]), test.gruppi.map(g => [g.nome, g.inc]));
     assert.equal(r.corpo.dashboard.menu.modificabile, true, "il livello 1 puo' spostare le voci");
     tabellaManuali = true;
@@ -197,6 +198,7 @@ async function provaRotta() {
     const t = await leggi();
     assert.equal(t.statusCode, 200);
     assert.equal(t.corpo.dashboard.menu, undefined);
+    assert.equal(t.corpo.dashboard.kpi.coperti, 2, "Tuka mantiene il criterio precedente");
     assert.equal(queryMenu, 3, "una lettura del listino per ogni dashboard del locale con menu, nessuna per Tuka");
   } finally { Object.assign(A, { config, accesso }); Object.assign(DB, { pool, poolZmenu }); }
 }

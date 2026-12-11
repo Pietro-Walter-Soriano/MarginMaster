@@ -24,8 +24,7 @@
  *
  * IL CONTO DIVISO. In ZMenu un conto diviso in tre e' tre scontrini veri, uno per persona, con la stessa riga in quota (1/3 di ogni piatto):
  * si leggono come scontrini separati e si dice quale parte sono («parte 2 di 3»). I totali delle parti SI SOMMANO (ognuna e' la sua quota: 19 + 19 + 19
- * = il conto di 57); i COPERTI invece no, e per questo non c'e' un totale dei coperti: nelle parti di uno stesso conto a volte sono uguali, a volte
- * diversi (2/1/1/1/1/1), e non ho verificato quale sia la regola della cassa. Meglio nessun numero che un numero che potrebbe essere sbagliato.
+ * = il conto di 57). Il Registro Meduza somma anche i coperti registrati sulle parti; altrove resta il criterio precedente (conti divisi esclusi dai coperti).
  */
 (function () {
 "use strict";
@@ -389,8 +388,8 @@ function dipingiKpi() {
   box.hidden = false;
   const ff = filtrati(d);
   const tot = ff.reduce((t, s) => t + s.tot, 0);
-  const conti = new Set(ff.map(s => (s.g || "") + "|" + (s.num != null ? s.num : "id" + s.id))).size;
-  const coperti = d.serata ? ff.reduce((n, s) => n + ((s.parti || 1) === 1 && s.cop > 0 ? s.cop : 0), 0) : null;
+  const conti = new Set(ff.map(s => (s.g || "") + "|" + (s.num != null ? "num:" + s.num : "id:" + s.lotto + "|" + s.id))).size;
+  const coperti = d.serata ? ff.reduce((n, s) => n + (s.cop > 0 ? s.cop : 0), 0) : null;
   const sconti = ff.reduce((t, s) => t + (s.sc || 0), 0);
   const divisi = ff.filter(s => s.parte != null).length;
   const iv = S.srv.periodoDati;
@@ -661,7 +660,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && S.aperto &
    - La barra del periodo resta SOPRA la finestra e si usa (come nella scheda articolo, D-135): cambiare periodo rifa' la pagina e le statistiche si rileggono da sole.
    - «Escludi acqua» e' un interruttore sempre in vista: toglie l'acqua da portate, abbinamenti, giorni e gruppi (il server la esclude, non il browser).
    - Ogni tabella si ordina cliccando sul nome della colonna (di nuovo = inverte).
-   I conti divisi sono fuori dai calcoli per coperto perche' i loro coperti non si sommano (vedi sopra). */
+   A Meduza i conti divisi contribuiscono con i coperti registrati nelle loro parti. */
 const ST = { aperto: false, sez: "portate", grp: "tav", senza: false, q: "", ord: {}, nCop: 25, info: false, dati: null, chiave: "", errore: null, caricando: false };
 const SEZ_ST = [["portate", "Portate"], ["gruppi", "Chi prende cosa"], ["giorni", "Giorni"], ["insieme", "Abbinamenti"]];
 const GRP_ST = [["tav", "Per coperti"], ["fascia", "Pranzo / cena"], ["servizio", "Servizio"], ["sala", "Sala"]];
@@ -976,9 +975,10 @@ function htmlDashboard(s, d) {
     + "</thead><tbody><tr" + (menu ? " class='sc-menu-tot'><th scope='row' colspan='2'>Totale</th>" : ">")
     + celle.map(([val, lab]) => "<td><strong>" + val + "</strong><small>" + lab + "</small></td>").join("") + "</tr></tbody>"
     + (menu ? mt.html : "") + "</table>" + (menu ? "</div><p class='sm sc-menu-indizio'>Scorri la tabella per vedere tutte le colonne →</p>" : "")
-    + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> persone registrate sui conti che includono la categoria o la voce; non sono sommabili tra righe. I coperti dei conti divisi non vengono conteggiati. <b>Scontrino medio:</b> fatturato ÷ coperti della riga; senza coperti non viene calcolato.</p>"
+    + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> coperti registrati sui documenti, incluse le parti dei conti divisi. Le categorie e le voci possono sovrapporsi. <b>Scontrino medio:</b> fatturato ÷ coperti della riga; senza coperti non viene calcolato.</p>"
       + "<p class='sm st-riepilogo-nota'>Apri una categoria per vedere le voci e i prezzi del <a href='" + escA(menu.fonte) + "' target='_blank' rel='noopener noreferrer'>menù ufficiale Meduza</a>. Le voci non abbinate e l’eventuale scarto tra le righe e il totale di cassa restano separati.</p>"
-      : "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p>") + "</div>"
+      : d.serata ? "<p class='sm st-riepilogo-nota'>Il totale somma i coperti registrati sui documenti, incluse le parti dei conti divisi.</p>"
+        : "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p>") + "</div>"
     + "<p class='note sc-dashboard-nota'" + (d.troncato ? "" : " hidden") + ">Dashboard parziale: restringi il periodo per includere tutti i documenti dell’intervallo.</p>"
     + "<div class='st-grafici'>" + stTrend(s) + stTorta(s, d) + stOre(ore) + stDistribuzione(spesa, k) + "</div>";
 }
@@ -1010,7 +1010,7 @@ function stGruppiCorpo(s, d) {
   if (!lista.length) return "<p class='sm'>Nessun dato per questa divisione nel periodo.</p>";
   const get = { k: x => (ST.grp === "tav" ? x.k : x.nome), conti: x => x.conti, medio: x => x.medio, perCop: x => x.perCop };
   const l = ordina(lista, "gruppi", get);
-  const nota = ST.grp === "tav" ? " I conti divisi (" + M.num(s.divisi) + ") non entrano: i loro coperti non si sommano." : "";
+  const nota = ST.grp === "tav" ? (d.serata ? " I conti divisi sono raggruppati e i loro coperti registrati si sommano." : " I conti divisi (" + M.num(s.divisi) + ") non entrano: i loro coperti non si sommano.") : "";
   return "<div class='sm st-nota'>Spesa e portate più ordinate per gruppo. Per ogni portata: incasso delle righe al netto degli sconti, quota di conti e differenza in punti rispetto alla quota complessiva." + nota + "</div>"
     + "<div class='tw'><table class='st-t'><thead><tr>" + thS("gruppi", "k", "Gruppo", true) + thS("gruppi", "conti", "Conti") + thS("gruppi", "medio", d.serata ? "Media per conto" : "Scontrino medio") + thS("gruppi", "perCop", "A persona") + "<th>Più ordinata</th></tr></thead><tbody>"
     + l.map(g => "<tr><td><b>" + esc(g.nome) + "</b></td><td class='n'>" + M.num(g.conti) + "</td><td class='n'>" + eur(g.medio) + "</td><td class='n'>" + (g.perCop != null ? eur(g.perCop) : "—") + "</td><td>" + (g.top[0] ? esc(g.top[0].n) : "—") + "</td></tr>").join("")

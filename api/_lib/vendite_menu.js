@@ -52,8 +52,8 @@ function aggregaMenu(locale, righe, anagrafica, incasso, documenti = [], manuali
   const cat = CATALOGHI.get(locale);
   if (!cat) return null;
   const vociVendute = new Map(), gruppiVenduti = new Map(), altreVoci = new Map(), abbinamenti = new Map();
-  // Identico perimetro del KPI Coperti: i conti divisi e quelli senza coperti non danno una misura per persona.
-  const copDocumenti = new Map(documenti.filter(s => (s.parti || 1) === 1 && s.cop > 0).map(s => [chiaveDoc(s.lotto, s.id), s.cop]));
+  // Come nel Registro Meduza: coperti positivi per documento, anche sulle parti dei conti divisi.
+  const copDocumenti = new Map(documenti.filter(s => s.cop > 0 && (locale === "meduza" || (s.parti || 1) === 1)).map(s => [chiaveDoc(s.lotto, s.id), s.cop]));
   function registra(mappa, k, importo, doc) {
     if (!mappa.has(k)) mappa.set(k, { inc: 0, coperti: null, docs: new Set() });
     const x = mappa.get(k);
