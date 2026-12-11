@@ -108,8 +108,13 @@ async function provaRotta() {
   const { config, accesso } = A, { pool, poolZmenu } = DB;
   const giorno = "2026-12-08", dopoMezzanotte = "2026-12-09";
   let locale = "meduza", consenti = false, tabellaManuali = false, livello = 1, query = 0, queryMenu = 0;
-  const doc = (id, lotto, total_amount, trans_num = 9, guests_num = 8) => ({ lotto, dati: { id, trans_num, total_amount, guests_num,
-    bookkeeping_date: giorno, trans_date: lotto + "T00:15:00" } });
+  const doc = (id, lotto, total_amount, trans_num = 9, guests_num = 8) => ({ lotto, g: giorno, dati: { id, trans_num, total_amount, guests_num,
+    bookkeeping_date: lotto, trans_date: lotto + (lotto === giorno ? "T19:30:00" : "T03:00:00") } });
+  const fascia = sql => {
+    assert.doesNotMatch(sql, /bookkeeping_date/);
+    assert.match(sql, />= '19:30' THEN lotto/);
+    assert.match(sql, /< '03:00' OR substring\(dati->>'trans_date' from 12\) ~ '\^03:00\(:00\(\[\.\]0\+\)\?\)\?\$' THEN to_char\(lotto::date - 1/);
+  };
   async function interroga(sql, p) {
     query++;
     assert.equal(p[0], locale);
@@ -119,11 +124,24 @@ async function provaRotta() {
     if (sql.includes("GROUP BY 1")) return { rows: [] };
     if (sql.includes("FROM t WHERE")) {
       assert.deepEqual(p.slice(1), [giorno, dopoMezzanotte, giorno, giorno]);
+      if (locale === "meduza") fascia(sql);
+      else assert.match(sql, /bookkeeping_date/);
       return { rows: [doc(2, dopoMezzanotte, 53.25), doc(1, giorno, 60), doc(3, giorno, 0, 10, 2)] };
     }
+    if (sql.includes("'transactions'") && sql.includes("chiave = $3")) {
+      fascia(sql);
+      assert.equal(p[1], dopoMezzanotte);
+      const t = doc(Number(p[2]), dopoMezzanotte, 53.25);
+      if (p[2] === "4") { t.g = null; t.dati.trans_date = dopoMezzanotte + "T03:00:01"; }
+      return { rows: [t] };
+    }
     if (sql.includes("'articles'")) return { rows: [...articoli].map(([chiave, a]) => ({ chiave, ...a })) };
+    if (sql.includes("'trans_articles'") && sql.includes("ORDER BY chiave")) return { rows: [] };
     if (sql.includes("'trans_tables'")) return { rows: [] };
-    if (sql.startsWith("SELECT min(g)")) return { rows: [{ primo: giorno, ultimo: giorno }] };
+    if (sql.startsWith("SELECT min(g)")) {
+      if (locale === "meduza") fascia(sql);
+      return { rows: [{ primo: giorno, ultimo: giorno }] };
+    }
     if (sql.startsWith("WITH selezione")) {
       queryMenu++;
       assert.equal(locale, "meduza");
@@ -156,6 +174,13 @@ async function provaRotta() {
     assert.equal(r.corpo.dashboard.conti, 2);
     assert.equal(r.corpo.dashboard.incasso, totale);
     assert.equal(r.corpo.dashboard.kpi.coperti, 2);
+    assert.equal(r.corpo.dashboard.kpi.medio, 56.63);
+    assert.equal(r.corpo.scontrini[0].g, giorno, "l'ora notturna prevale sulla data contabile");
+    assert.equal((await leggi("&limiti=1")).corpo.ultimo, giorno);
+    const det = await leggi("&id=2&lotto=" + dopoMezzanotte);
+    assert.equal(det.corpo.scontrino.g, giorno);
+    assert.equal(det.corpo.scontrino.lotto, dopoMezzanotte, "il lotto originale serve a trovare le righe");
+    assert.equal((await leggi("&id=4&lotto=" + dopoMezzanotte)).statusCode, 404);
     assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Primi").coperti, 2);
     assert.equal(r.corpo.dashboard.menu.gruppi.find(g => g.nome === "Pizze").coperti, null);
     assert.deepEqual(r.corpo.dashboard.menu.gruppi.map(g => [g.nome, g.inc]), test.gruppi.map(g => [g.nome, g.inc]));

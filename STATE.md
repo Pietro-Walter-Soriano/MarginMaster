@@ -1,7 +1,8 @@
 # MEDUZA — STATE (≤5K, sempre caricato. Riscritto, non appeso)
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
-## Stato (2026-12-07/10)
+## Stato (2026-12-07/11)
+- **D-350 (11/12), collaudato in locale, non rilasciato:** Registro Meduza: scontrino medio = fatturato/coperti per totale, riga e grafico; periodo per serata 19:30–03:00. Test sintetici e di rotta superati; SSH verso il VPS non raggiungibile. Nessuna migrazione o push.
 - **VPS `f2f28d7025`+ (10/12):** schema applicato (`cassa_voce_gruppo`, e con lui la colonna di D-320: ora presente anche sul VPS).
 - **D-349 (10/12):** tabella di cassa Meduza con intestazioni fisse, ricerca, filtri (categoria, con/senza vendite, da assegnare, scelte a mano) e ordinamento a tre stati; i totali non cambiano. Solo interfaccia.
 - **D-348 (10/12):** Registro di cassa Meduza: menù «Sposta in…» sulle voci non abbinate o dal lessico (solo LV1), salvato in `cassa_voce_gruppo` con registro e ripristino. 🔴 **Schema nuovo (tabella additiva):** va applicato con `sync.js --schema` prima del rilascio. Test `check_vendite_gruppo`.

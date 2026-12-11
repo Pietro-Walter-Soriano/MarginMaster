@@ -15,7 +15,7 @@
  * da 2,50 sono `qty_weight` 2 e `price` 5), `discount` e' negativo e si somma, e somma dei prezzi + sconti = `total_amount` dello scontrino
  * (1.257 scontrini su 1.279). `owner_hash_code` lega una variante («+CHIPS DI ZUCCHINE») al suo piatto. Una quantita' come 0,334 e' una QUOTA
  * di un conto diviso fra tre; `split_num` e `trans_num` dicono quale parte del conto.
- * LA GIORNATA DI CASSA e' la data contabile (`bookkeeping_date`), non il giorno di calendario: lo scontrino delle 00:10 di domenica e' ancora la serata
+ * LA GIORNATA DI CASSA a Meduza segue l'orario 19:30–03:00, negli altri locali la data contabile (`bookkeeping_date`): lo scontrino delle 00:10 di domenica e' ancora la serata
  * di sabato. Uno scontrino della giornata X puo' stare nel lotto X o nel lotto X+1 (il plugin scarica per giorno di calendario): per questo si leggono due lotti.
  * I nomi (fascia, servizio, causale, operatore, sala) arrivano dalle anagrafiche; se l'anagrafica intera non e' ancora arrivata si usano le righe di
  * esempio della struttura, che per le tabelle piccole (fasce, servizi, causali) sono gia' tutte. Quello che non si sa resta un numero.
@@ -48,6 +48,12 @@ const giornata = (t, lotto) => (/^\d{4}-\d{2}-\d{2}/.test(String(t.bookkeeping_d
 /* la stessa regola, in SQL */
 const SQL_GIORNATA = `CASE WHEN dati->>'bookkeeping_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN left(dati->>'bookkeeping_date', 10) ELSE lotto END`;
 const SQL_LOTTO = `lotto ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`;
+// ZMenu esporta trans_date in ora locale e lotti per data di calendario di trans_date.
+// A Meduza il giorno è quello di apertura della serata. Fuori fascia (o senza ora) non si indovina la giornata.
+const SQL_ORA = `substring(dati->>'trans_date' from 12 for 5)`;
+const SQL_SERATA = `CASE WHEN dati->>'trans_date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.][0-9]+)?)?$' THEN
+  CASE WHEN ${SQL_ORA} >= '19:30' THEN lotto
+       WHEN ${SQL_ORA} < '03:00' OR substring(dati->>'trans_date' from 12) ~ '^03:00(:00([.]0+)?)?$' THEN to_char(lotto::date - 1, 'YYYY-MM-DD') END END`;
 
 /* Le tabelle di decodifica: [tabella, campo dell'id, campo del nome]. La sala si lega per `code`, non per `id` (trans_tables.hall_num). */
 const NOMI = {
@@ -85,10 +91,10 @@ function tipoDoc(t) {
   return "Conto";
 }
 /* La testata di uno scontrino, nella forma che il browser usa sia per l'elenco sia per lo scontrino aperto. */
-function testata(t, lotto) {
+function testata(t, lotto, g = giornata(t, lotto)) {
   return {
     id: t.id, lotto, num: t.trans_num != null ? t.trans_num : null, parte: null, parti: 1,
-    d: t.trans_date || "", g: giornata(t, lotto),
+    d: t.trans_date || "", g,
     tot: r2(t.total_amount), cop: num(t.guests_num), cassa: t.till_id != null ? t.till_id : null, op: t.operator_id != null ? t.operator_id : null, cam: t.table_operator_id != null ? t.table_operator_id : null,
     fascia: t.foxmenu_time_slot_id != null ? t.foxmenu_time_slot_id : null, servizio: t.foxmenu_service_type_id != null ? t.foxmenu_service_type_id : null,
     causale: t.transaction_causal_id != null ? t.transaction_causal_id : null, split: t.split_num != null ? num(t.split_num) : null,
@@ -110,11 +116,11 @@ function segnaParti(lista) {
 }
 
 /* Rimette insieme gli scontrini con le loro righe. Pura (nessun database): e' la parte che si prova con i dati veri. */
-function costruisciGiorno({ tr, ta, tt, art, lotti }) {
+function costruisciGiorno({ tr, ta, tt, art, lotti, giorno }) {
   const per = (lista, chiave) => { const m = new Map(); for (const x of lista) { const k = x[chiave]; if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
   const righe = per(ta, "transaction_id"), tavoli = per(tt, "transaction_id");
   const scontrini = tr.map(t => {
-    const s = testata(t, lotti && lotti.get(t.id) || (t.trans_date ? String(t.trans_date).slice(0, 10) : ""));
+    const s = testata(t, lotti && lotti.get(t.id) || (t.trans_date ? String(t.trans_date).slice(0, 10) : ""), giorno);
     s.tav = tavoloDi((tavoli.get(t.id) || [])[0]);
     s.righe = (righe.get(t.id) || []).map(x => ({
       h: x.hash_code, o: x.owner_hash_code || null, a: x.article_id,
@@ -156,7 +162,7 @@ function raggruppaConti(scont, dettagli = false) {
 }
 /* Le metriche iniziali leggono solo le testate dell'elenco. Le analisi sulle portate
    possono riusare il riepilogo dopo aver applicato il proprio filtro acqua. */
-function riepilogoCassa(lista) {
+function riepilogoCassa(lista, perPersona = false) {
   const oreV = Array.from({ length: 24 }, (_, h) => ({ h, conti: 0, inc: 0 }));
   const edges = [0, 10, 15, 20, 25, 30, 40, 60], spesa = Array(edges.length).fill(0);
   const gg = Array.from({ length: 7 }, () => ({ giornate: new Set(), conti: 0, inc: 0 }));
@@ -181,14 +187,14 @@ function riepilogoCassa(lista) {
   const giorni = gg.map((w, i) => ({ wd: i, giornate: w.giornate.size, conti: w.conti, inc: r2(w.inc), contiGg: w.giornate.size ? r2(w.conti / w.giornate.size) : 0, incGg: w.giornate.size ? r2(w.inc / w.giornate.size) : 0 }));
   const giornate = giorni.reduce((tot, g) => tot + g.giornate, 0);
   return { conti: n, scontrini, divisi, incasso: r2(inc), fasce: [...fasce].map(([k, conti]) => ({ k, conti })), giorni,
-    kpi: { coperti: contiCoperti ? coperti : null, medio: n ? r2(inc / n) : 0, perCop: contiCoperti ? r2(incCoperti / coperti) : null,
+    kpi: { coperti: contiCoperti ? coperti : null, medio: perPersona ? (coperti ? r2(inc / coperti) : null) : n ? r2(inc / n) : 0, perCop: contiCoperti ? r2(incCoperti / coperti) : null,
       copMedi: contiCoperti ? r2(coperti / contiCoperti) : null, giornate, incGg: giornate ? r2(inc / giornate) : 0,
       contiGg: giornate ? r2(n / giornate) : 0, senzaCoperti: contiCoperti },
     ore: oreV.filter(o => o.conti).map(o => ({ ...o, inc: r2(o.inc), medio: r2(o.inc / o.conti) })), spesa: { edges, n: spesa } };
 }
 /* Serie cronologica dalle testate già lette. Le date senza documenti restano lacune,
-   e la media del conto è ricalcolata sui conti, non come media delle medie giornaliere. */
-function andamentoCassa(conti) {
+   e la media è ricalcolata dal fatturato sul denominatore del punto, non sulle medie giornaliere. */
+function andamentoCassa(conti, perPersona) {
   const giorni = [...new Set([...conti.values()].map(c => c.g).filter(g => /^\d{4}-\d{2}-\d{2}$/.test(g)))].sort();
   if (!giorni.length) return { passo: "giorno", punti: [] };
   const da = new Date(giorni[0] + "T00:00:00Z"), a = new Date(giorni.at(-1) + "T00:00:00Z");
@@ -225,11 +231,14 @@ function andamentoCassa(conti) {
     p.conti++; p.inc += c.tot;
     if (c.parti === 1 && c.cop > 0) p.coperti = (p.coperti || 0) + c.cop;
   }
-  return { passo, punti: [...punti.values()].map(p => ({ ...p, inc: p.conti ? r2(p.inc) : null, medio: p.conti ? r2(p.inc / p.conti) : null })) };
+  return { passo, punti: [...punti.values()].map(p => {
+    const base = perPersona ? p.coperti : p.conti;
+    return { ...p, inc: p.conti ? r2(p.inc) : null, medio: base ? r2(p.inc / base) : null };
+  }) };
 }
-function calcolaDashboard(scont) {
+function calcolaDashboard(scont, perPersona = false) {
   const conti = raggruppaConti(scont);
-  return { ...riepilogoCassa(conti.values()), andamento: andamentoCassa(conti) };
+  return { ...riepilogoCassa(conti.values(), perPersona), andamento: andamentoCassa(conti, perPersona) };
 }
 function calcolaCamerieri(scont) {
   const assegnati = new Map();
@@ -271,7 +280,7 @@ function calcolaStats(scont, righe, opz) {
   /* un conto fatto solo di acqua (e coperti) senza l'acqua non c'e' piu': esce dal conteggio, non resta un conto da 0 euro */
   if (senza) for (const [k, c] of conti) if (c.acqua && !c.piatti.size) conti.delete(k);
   for (const c of conti.values()) { c.tot = Math.round(c.tot * 100) / 100; for (const n of c.piatti.keys()) piatti.get(n).conti++; }
-  const N = conti.size, lista = [...conti.values()], { fasce, giorni, kpi, ...dash } = riepilogoCassa(lista);
+  const N = conti.size, lista = [...conti.values()], { fasce, giorni, kpi, ...dash } = riepilogoCassa(lista, opz?.perPersona);
   const top = (arr, k) => arr.slice().sort((a, b) => b.q - a.q).slice(0, k);
   const classifica = top([...piatti.values()], 80).map(x => ({ n: x.n, q: r2(x.q), inc: r2(x.inc), medio: x.q ? r2(x.inc / x.q) : 0, conti: x.conti, pct: N ? Math.round(x.conti / N * 1000) / 10 : 0 }));
 
@@ -343,6 +352,8 @@ module.exports = async function vendite(req, res) {
   const pz = DB.poolZmenu();     // la cassa (D-269): stesso database se ZMENU_DATABASE_URL non c'e'
   if (!p || !pz) return male(503, "database non configurato: manca DATABASE_URL");
   const tenant = acc.sess.locale;
+  const serata = tenant === "meduza", sqlGiorno = serata ? SQL_SERATA : SQL_GIORNATA;
+  const limiti = () => pz.query(`SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${sqlGiorno} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
   const sp = new URL(req.url || "/", "http://x").searchParams;
   const id = sp.get("id"), lotto = sp.get("lotto");
   let da = sp.get("da"), a = sp.get("a");
@@ -350,7 +361,7 @@ module.exports = async function vendite(req, res) {
      sezione finisce sull'ultimo giorno di cassa, non sull'ultima fattura), senza scaricare l'elenco. */
   if (sp.get("limiti") !== null) {
     try {
-      const lim = await pz.query(`SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
+      const lim = await limiti();
       res.statusCode = 200;
       return res.end(JSON.stringify({ ok: true, schema_ok: true, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null }));
     } catch (e) {
@@ -373,14 +384,15 @@ module.exports = async function vendite(req, res) {
     const locale = (loc.rows[0] && loc.rows[0].nome) || tenant;
     if (id !== null) {
       /* UNO scontrino, per intero */
-      const t = (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND lotto = $2 AND chiave = $3", [tenant, lotto, id])).rows[0];
+      const t = (await pz.query(`SELECT dati, ${sqlGiorno} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND lotto = $2 AND chiave = $3`, [tenant, lotto, id])).rows[0];
       if (!t) return male(404, "scontrino non trovato");
+      if (serata && t.g == null) return male(404, "scontrino fuori dalla fascia di cassa");
       const ta = (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'trans_articles' AND lotto = $2 AND dati->>'transaction_id' = $3 ORDER BY chiave", [tenant, lotto, id])).rows.map(x => x.dati);
       const tt = (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'trans_tables' AND lotto = $2 AND dati->>'transaction_id' = $3", [tenant, lotto, id])).rows.map(x => x.dati);
       const aid = [...new Set(ta.map(x => String(x.article_id)))];
       const art = {};
       if (aid.length) for (const x of (await pz.query("SELECT dati FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'articles' AND lotto = 'anagrafica' AND chiave = ANY($2::text[])", [tenant, aid])).rows) art[x.dati.id] = x.dati;
-      const s = costruisciGiorno({ tr: [t.dati], ta, tt, art, lotti: new Map([[t.dati.id, lotto]]) })[0];
+      const s = costruisciGiorno({ tr: [t.dati], ta, tt, art, lotti: new Map([[t.dati.id, lotto]]), giorno: t.g })[0];
       delete s.parte; delete s.parti;               // il conto diviso lo conosce l'elenco, che vede le altre parti
       fuori = { ok: true, schema_ok: true, scontrino: s };
     } else {
@@ -389,12 +401,12 @@ module.exports = async function vendite(req, res) {
       /* la giornata di cassa X sta nel lotto X o nel lotto X+1: si leggono i lotti da `da` a `a`+1 e si tengono le giornate dell'intervallo */
       const l1 = da === "0001-01-01" ? "0001-01-01" : da, l2 = a === "9999-12-31" ? a : piuGiorni(a, 1);
       const r = await pz.query(
-        `WITH t AS (SELECT lotto, chiave, dati, ${SQL_GIORNATA} AS g FROM zmenu_dato
+        `WITH t AS (SELECT lotto, chiave, dati, ${sqlGiorno} AS g FROM zmenu_dato
                      WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO} AND lotto >= $2 AND lotto <= $3)
-         SELECT lotto, dati FROM t WHERE g >= $4 AND g <= $5 ORDER BY dati->>'trans_date' DESC, chiave DESC LIMIT ${MAX_LISTA + 1}`, [tenant, l1, l2, da, a]);
+         SELECT lotto, dati, g FROM t WHERE g >= $4 AND g <= $5 ORDER BY dati->>'trans_date' DESC, chiave DESC LIMIT ${MAX_LISTA + 1}`, [tenant, l1, l2, da, a]);
       const troncato = r.rows.length > MAX_LISTA;
       const righe = r.rows.slice(0, MAX_LISTA);
-      const lista = righe.map(x => testata(x.dati, x.lotto));
+      const lista = righe.map(x => testata(x.dati, x.lotto, x.g));
       segnaParti(lista);
       const ids = lista.map(s => String(s.id));
       const lotti = [...new Set(lista.map(s => s.lotto))];
@@ -444,18 +456,17 @@ module.exports = async function vendite(req, res) {
             WHERE ta.tenant_id = $1 AND ta.tabella = 'trans_articles' AND ta.lotto = ANY($2::text[]) AND ta.dati->>'transaction_id' = ANY($3::text[])`, [tenant, lotti, ids])).rows : [];
         const righeS = rr.map(x => ({ tid: x.tid, n: nomeArt.get(String(x.aid)) ? String(nomeArt.get(String(x.aid))).trim() : "Articolo n. " + x.aid, q: num(x.q), p: num(x.p), s: num(x.s), v: !!x.v }));
         res.statusCode = 200;
-        return res.end(JSON.stringify({ ok: true, schema_ok: true, locale, da, a, troncato, nomi, stats: calcolaStats(lista, righeS, { senzaAcqua: sp.get("senza") === "acqua" }) }));
+        return res.end(JSON.stringify({ ok: true, schema_ok: true, locale, serata, da, a, troncato, nomi, stats: calcolaStats(lista, righeS, { senzaAcqua: sp.get("senza") === "acqua", perPersona: serata }) }));
       } else {
-        const lim = await pz.query(
-          `SELECT min(g) AS primo, max(g) AS ultimo FROM (SELECT ${SQL_GIORNATA} AS g FROM zmenu_dato WHERE tenant_id = $1 AND tabella = 'transactions' AND ${SQL_LOTTO}) x`, [tenant]);
-        const dashboard = calcolaDashboard(lista);
+        const lim = await limiti();
+        const dashboard = calcolaDashboard(lista, serata);
         if (menu && lista.length) {
           const manuali = new Map();
           try { for (const x of (await p.query("SELECT chiave, gruppo FROM cassa_voce_gruppo WHERE tenant_id = $1", [tenant])).rows) manuali.set(x.chiave, x.gruppo); }
           catch (e) { if (!manca(e)) throw e; }   // tabella non ancora creata: nessuna scelta manuale
           dashboard.menu = await leggiMenu(pz, tenant, lista, articoli, dashboard.incasso, manuali, acc.sess.livello === 1 && acc.sess.fonte !== "chat");
         }
-        fuori = { ok: true, schema_ok: true, locale, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista, dashboard };
+        fuori = { ok: true, schema_ok: true, locale, serata, oggi: oggi(), nomi, da, a, primo: lim.rows[0].primo || null, ultimo: lim.rows[0].ultimo || null, troncato, scontrini: lista, dashboard };
       }
     }
   } catch (e) {

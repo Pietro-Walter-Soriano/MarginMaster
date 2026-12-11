@@ -15,7 +15,7 @@
  * gia' aperti restano in memoria. Sola lettura: niente si scrive da qui.
  *
  * LA GIORNATA DI CASSA. Una serata finisce dopo mezzanotte: uno scontrino delle 00:10 di domenica e' ancora la serata di sabato. Il periodo si applica
- * alla data contabile della cassa (`bookkeeping_date`), non al giorno di calendario; sull'elenco gli scontrini dopo mezzanotte portano la giornata della serata (nessuna scritta in più: si vede solo la data della serata, es. «mer 25/11»); cercando il 26 si vedono quelli battuti a inizio 27, cercando il solo 27 non si vede nulla di quella serata.
+ * alla giornata restituita dall'API: a Meduza 19:30–03:00 del giorno successivo, negli altri locali data contabile ZMenu.
  *
  * COSA STA SULLA CARTA E COSA FUORI. Sulla carta quello che c'e' su uno scontrino vero: il locale, il numero, la data e l'ora, il tavolo e i
  * coperti, le righe (con le varianti sotto il piatto e gli sconti sotto la riga), il totale e l'IVA per aliquota. Fuori, nel modo classico
@@ -46,6 +46,8 @@ const ora = s => (s && String(s).length >= 16 ? String(s).slice(11, 16) : "—")
 /* gli orari della cassa sono gia' ora italiana, senza fuso: si leggono come stanno (dtIT li tratterebbe da UTC) */
 const dataOra = s => (s && String(s).length >= 16 ? M.dIT(String(s).slice(0, 10)) + " " + String(s).slice(11, 16) : "—");
 const eur = n => M.eur(n, 2);
+const eurSeNoto = n => n == null ? "—" : eur(n);
+const mediaCoperti = (inc, cop) => inc != null && cop > 0 ? inc / cop : null;
 const segno = n => (n < 0 ? "−" : "") + M.eur(Math.abs(n), 2);
 const minuti = (a, b) => { const x = new Date(a), y = new Date(b); const m = Math.round((y - x) / 60000); return isFinite(m) ? m : null; };
 const durata = m => (m == null || m < 0 ? "—" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min");
@@ -240,7 +242,7 @@ function dipingiAggiornamento() {
   const iv = R.periodoDati;
   const periodo = R.dati ? (iv ? "Dati dal " + M.dIT(iv.da) + " al " + M.dIT(iv.a) : "Dati di tutto l’archivio") : "";
   const avviso = R.caricando ? "Aggiornamento in corso…" : R.errore && R.dati ? "Aggiornamento non riuscito: restano i dati precedenti" : "";
-  const testo = [periodo, avviso].filter(Boolean).join(" · ");
+  const testo = [periodo, R.dati?.serata ? "Fascia serale: 19:30–03:00 del giorno dopo" : "", avviso].filter(Boolean).join(" · ");
   const riprova = R.errore && R.dati ? " <button type='button' class='btn pv-mini' data-sc='riprova'>Riprova</button>" : "";
   if (p.dataset.stato !== testo) { p.innerHTML = esc(testo) + riprova; p.dataset.stato = testo; }
   corpo.setAttribute("aria-busy", String(R.caricando));
@@ -388,6 +390,7 @@ function dipingiKpi() {
   const ff = filtrati(d);
   const tot = ff.reduce((t, s) => t + s.tot, 0);
   const conti = new Set(ff.map(s => (s.g || "") + "|" + (s.num != null ? s.num : "id" + s.id))).size;
+  const coperti = d.serata ? ff.reduce((n, s) => n + ((s.parti || 1) === 1 && s.cop > 0 ? s.cop : 0), 0) : null;
   const sconti = ff.reduce((t, s) => t + (s.sc || 0), 0);
   const divisi = ff.filter(s => s.parte != null).length;
   const iv = S.srv.periodoDati;
@@ -397,7 +400,8 @@ function dipingiKpi() {
   box.innerHTML =
     k("Incasso", eur(tot), quando)
     + k("Scontrini", M.num(ff.length), divisi ? M.num(conti) + " conti · " + M.num(divisi) + " parti di conti divisi" : M.num(conti) + (conti === 1 ? " conto" : " conti"))
-    + k("Scontrino medio", conti ? eur(tot / conti) : "—", "per conto, i conti divisi contano una volta")
+    + k("Scontrino medio", d.serata ? eurSeNoto(mediaCoperti(tot, coperti)) : conti ? eur(tot / conti) : "—",
+      d.serata ? (coperti ? "per coperto · " + M.num(coperti) + " coperti rilevati" : "nessun coperto rilevato") : "per conto, i conti divisi contano una volta")
     + k("Sconti", sconti ? segno(sconti) : eur(0), sconti ? "applicati sulle righe" : "nessuno");
   /* ricerca e quadranti stanno su una riga sola, ferma in alto: se ne misura l'altezza e sotto di lei si ferma il resto */
   misuraFisso();
@@ -757,7 +761,7 @@ function dipingiPunto(focusPagina = false) {
   const ultima = Math.max(0, Math.ceil(righe.length / ST_PAGINA) - 1);
   S.paginaPunto = Math.max(0, Math.min(ultima, S.paginaPunto));
   const da = S.paginaPunto * ST_PAGINA, a = Math.min(da + ST_PAGINA, righe.length);
-  const valori = [["Fatturato", eur(p.inc)], ["Coperti rilevati", p.coperti == null ? "—" : M.num(p.coperti)], ["Scontrino medio", eur(p.medio)]];
+  const valori = [["Fatturato", eur(p.inc)], ["Coperti rilevati", p.coperti == null ? "—" : M.num(p.coperti)], ["Scontrino medio", eurSeNoto(p.medio)]];
   const prima = S.paginaPunto === 0 ? " disabled" : "", dopo = S.paginaPunto === ultima ? " disabled" : "";
   const html = "<div class='st-punto-testa'><div><h5 id='sc-punto-titolo'>" + esc(stIntervallo(p)) + "</h5>"
     + "<p>" + M.num(righe.length) + (righe.length === 1 ? " documento" : " documenti") + " · " + M.num(p.conti) + (p.conti === 1 ? " conto" : " conti") + "</p></div>"
@@ -873,11 +877,11 @@ function menuOrdina(lista, valore) {
     return (typeof va === "string" ? col.compare(va, vb) : va - vb) * o.dir || i - j;
   }).map(x => x[0]);
 }
-function menuTabella(menu, totale, conti) {
+function menuTabella(menu, totale) {
   const par = piega(S.menuQ).split(/[^a-z0-9]+/).filter(Boolean), corr = t => par.every(w => piega(t).includes(w));
   const filtro = S.menuMostra, cat = S.menuCat, attivo = !!(par.length || filtro || cat);
   const k = S.menuOrd?.k, prezzoMin = v => v.prezzi?.length ? Math.min(...v.prezzi.map(p => p[0])) : null;
-  const val = x => k === "n" ? x.nome : k === "l" ? prezzoMin(x) : k === "c" ? x.coperti : k ? x.inc : null;
+  const val = x => k === "n" ? x.nome : k === "l" ? prezzoMin(x) : k === "c" ? x.coperti : k === "m" ? mediaCoperti(x.inc, x.coperti) : k ? x.inc : null;
   let totali = 0, mostrate = 0;
   const gruppi = [];
   for (const g of menu.gruppi) {
@@ -898,7 +902,7 @@ function menuTabella(menu, totale, conti) {
   }
   const fissi = x => x.nome === MENU_NON || x.nome === MENU_QUAD;
   const ordinati = [...menuOrdina(gruppi.filter(x => !fissi(x)), k === "l" ? () => null : val), ...gruppi.filter(fissi)];   // «Non abbinate» e quadratura restano in fondo
-  return { html: stMenu({ ...menu, gruppi: ordinati }, totale, conti, attivo), attivo, mostrate, totali };
+  return { html: stMenu({ ...menu, gruppi: ordinati }, totale, attivo), attivo, mostrate, totali };
 }
 const menuEsito = r => r.attivo ? (r.mostrate === 0 ? "Nessuna voce corrisponde" : r.mostrate + (r.mostrate === 1 ? " voce" : " voci") + " su " + r.totali) : "";
 function menuFiltri(menu, r) {
@@ -916,7 +920,7 @@ function dipingiMenuTabella() {
   if (!t || !s?.menu) return;
   const aperti = new Set([...t.querySelectorAll("button[data-menu-gruppo][aria-expanded='true']")].map(x => x.dataset.menuGruppo));
   const scorrimento = t.closest(".sc-menu-scroll"), sinistra = scorrimento?.scrollLeft || 0;
-  const r = menuTabella(s.menu, s.incasso, s.conti);
+  const r = menuTabella(s.menu, s.incasso);
   t.tHead.innerHTML = menuTesta();
   for (const b of [...t.tBodies]) if (b.classList.contains("sc-menu-gruppo")) b.remove();
   t.insertAdjacentHTML("beforeend", r.html);
@@ -925,17 +929,17 @@ function dipingiMenuTabella() {
   const esito = el("sc-menu-esito"); if (esito) esito.textContent = menuEsito(r);
   const az = t.closest(".st-riepilogo")?.querySelector("[data-menu-azzera]"); if (az) az.hidden = !(r.attivo || S.menuOrd);
 }
-function stMenu(menu, totale, conti, aperte = false) {
+function stMenu(menu, totale, aperte = false) {
   if (!menu) return "";
   const nd = "<span class='sc-menu-nd'>—</span>";
   const prezzi = v => v.prezzi?.map(([p, unita]) => "<span class='sc-menu-prezzo'>" + eur(p / 100)
     + (unita ? "<small>" + esc(unita === "/etto" ? "/ etto" : unita) + "</small>" : "") + "</span>").join("") || nd;
   const numeri = v => {
     const quota = v.inc != null && totale > 0 ? M.pct(v.inc / totale * 100, 1) : null;
-    const importo = n => n == null ? nd : "<span class='sc-menu-euro'>" + eur(n) + "</span>"
-      + (quota == null ? "" : "<small class='sc-menu-quota'>" + quota + "</small>");
-    return "<td>" + (v.coperti == null ? nd : M.num(v.coperti)) + "</td><td>" + importo(v.inc) + "</td>"
-      + "<td>" + importo(conti > 0 && v.inc != null ? v.inc / conti : null) + "</td>";
+    const importo = n => n == null ? nd : "<span class='sc-menu-euro'>" + eur(n) + "</span>";
+    return "<td>" + (v.coperti == null ? nd : M.num(v.coperti)) + "</td><td>" + importo(v.inc)
+      + (quota == null ? "" : "<small class='sc-menu-quota'>" + quota + "</small>") + "</td>"
+      + "<td>" + importo(mediaCoperti(v.inc, v.coperti)) + "</td>";
   };
   return menu.gruppi.map(g => {
     const nome = g.voci?.length ? "<button type='button' data-menu-gruppo='" + escA(g.nome) + "' aria-expanded='" + aperte + "'>"
@@ -957,14 +961,14 @@ function htmlDashboard(s, d) {
   const k = s.kpi, cop = k.coperti;
   const intestazioni = ["Coperti", "Fatturato", "Scontrino medio"];
   const celle = [[cop == null ? "—" : M.num(cop), cop == null ? "Dati non disponibili" : "Coperti rilevati"],
-    [eur(s.incasso), "Totali di cassa"], [eur(k.medio), "Per conto · " + M.num(s.conti) + (s.conti === 1 ? " conto" : " conti")]];
+    [eur(s.incasso), "Totali di cassa"], [eurSeNoto(k.medio), d.serata ? "Fatturato ÷ coperti" : "Per conto · " + M.num(s.conti) + (s.conti === 1 ? " conto" : " conti")]];
   const turni = Array(8).fill(0);
   for (const o of s.ore) turni[Math.floor(((o.h + 18) % 24) / 3)] += o.conti;
   const hh = h => String(h % 24).padStart(2, "0");
   const ore = turni.map((n, i) => ({ lab: hh(6 + 3 * i) + "–" + hh(9 + 3 * i), n }));
   const spesa = s.spesa.n.map((n, i) => ({ n, lab: i === 0 ? "< " + s.spesa.edges[1] + " €"
     : i === s.spesa.edges.length - 1 ? s.spesa.edges[i] + "+ €" : s.spesa.edges[i] + "–" + s.spesa.edges[i + 1] + " €" }));
-  const menu = s.menu, mt = menu ? menuTabella(menu, s.incasso, s.conti) : null;
+  const menu = s.menu, mt = menu ? menuTabella(menu, s.incasso) : null;
   return "<div class='card st-riepilogo'>" + (menu ? menuFiltri(menu, mt) : "") + (menu ? "<div class='sc-menu-scroll' tabindex='0' role='region' aria-label='Incassi per categoria e voce del menù'>" : "")
     + "<table" + (menu ? " id='sc-menu' class='sc-menu' aria-describedby='sc-menu-metodo'" : "") + " aria-label='Riepilogo del periodo'>"
     + (menu ? "<colgroup><col><col><col><col><col></colgroup>" : "")
@@ -972,7 +976,7 @@ function htmlDashboard(s, d) {
     + "</thead><tbody><tr" + (menu ? " class='sc-menu-tot'><th scope='row' colspan='2'>Totale</th>" : ">")
     + celle.map(([val, lab]) => "<td><strong>" + val + "</strong><small>" + lab + "</small></td>").join("") + "</tr></tbody>"
     + (menu ? mt.html : "") + "</table>" + (menu ? "</div><p class='sm sc-menu-indizio'>Scorri la tabella per vedere tutte le colonne →</p>" : "")
-    + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> persone registrate sui conti che includono la categoria o la voce; non sono sommabili tra righe. <b>Fatturato:</b> importo ZMenu al netto degli sconti di riga. <b>Scontrino medio:</b> contributo calcolato su tutti i conti del periodo. I conti divisi contano una volta nella media e sono esclusi dai coperti.</p>"
+    + (menu ? "<p class='sm st-riepilogo-nota' id='sc-menu-metodo'><b>Coperti:</b> persone registrate sui conti che includono la categoria o la voce; non sono sommabili tra righe. I coperti dei conti divisi non vengono conteggiati. <b>Scontrino medio:</b> fatturato ÷ coperti della riga; senza coperti non viene calcolato.</p>"
       + "<p class='sm st-riepilogo-nota'>Apri una categoria per vedere le voci e i prezzi del <a href='" + escA(menu.fonte) + "' target='_blank' rel='noopener noreferrer'>menù ufficiale Meduza</a>. Le voci non abbinate e l’eventuale scarto tra le righe e il totale di cassa restano separati.</p>"
       : "<p class='sm st-riepilogo-nota'>I conti divisi contano una volta nella media. Il dato sui coperti include solo i conti non divisi con coperti registrati.</p>") + "</div>"
     + "<p class='note sc-dashboard-nota'" + (d.troncato ? "" : " hidden") + ">Dashboard parziale: restringi il periodo per includere tutti i documenti dell’intervallo.</p>"
@@ -1008,7 +1012,7 @@ function stGruppiCorpo(s, d) {
   const l = ordina(lista, "gruppi", get);
   const nota = ST.grp === "tav" ? " I conti divisi (" + M.num(s.divisi) + ") non entrano: i loro coperti non si sommano." : "";
   return "<div class='sm st-nota'>Spesa e portate più ordinate per gruppo. Per ogni portata: incasso delle righe al netto degli sconti, quota di conti e differenza in punti rispetto alla quota complessiva." + nota + "</div>"
-    + "<div class='tw'><table class='st-t'><thead><tr>" + thS("gruppi", "k", "Gruppo", true) + thS("gruppi", "conti", "Conti") + thS("gruppi", "medio", "Scontrino medio") + thS("gruppi", "perCop", "A persona") + "<th>Più ordinata</th></tr></thead><tbody>"
+    + "<div class='tw'><table class='st-t'><thead><tr>" + thS("gruppi", "k", "Gruppo", true) + thS("gruppi", "conti", "Conti") + thS("gruppi", "medio", d.serata ? "Media per conto" : "Scontrino medio") + thS("gruppi", "perCop", "A persona") + "<th>Più ordinata</th></tr></thead><tbody>"
     + l.map(g => "<tr><td><b>" + esc(g.nome) + "</b></td><td class='n'>" + M.num(g.conti) + "</td><td class='n'>" + eur(g.medio) + "</td><td class='n'>" + (g.perCop != null ? eur(g.perCop) : "—") + "</td><td>" + (g.top[0] ? esc(g.top[0].n) : "—") + "</td></tr>").join("")
     + "</tbody></table></div><h4>Cosa ordina ogni gruppo</h4>"
     + l.map(g => "<div class='card st-g'><div class='st-gh'><b>" + esc(g.nome) + "</b><span class='sm'>" + M.num(g.conti) + " conti</span></div>"

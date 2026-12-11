@@ -33,6 +33,11 @@ assert.equal(stats.kpi.coperti, 4, "non sommare i coperti dei conti divisi o man
 assert.equal(stats.incasso, 404);
 assert.equal(stats.conti, 33);
 assert.equal(stats.kpi.medio, 12.24);
+const perPersona = calcolaDashboard(documenti, true);
+assert.equal(perPersona.kpi.medio, 101, "fatturato totale / coperti rilevati, non numero di conti");
+assert.equal(perPersona.andamento.punti.at(-1).medio, 96);
+assert.equal(perPersona.andamento.punti[0].medio, null, "senza coperti non c'è uno scontrino medio");
+assert.equal(calcolaStats(documenti, righe, { senzaAcqua: true, perPersona: true }).kpi.medio, 133.33);
 assert.equal(stats.settimana.giorni[4].inc, 384, "dopo mezzanotte vale ancora la giornata di cassa");
 assert.deepEqual(dashboard.andamento.punti.map(p => [p.da, p.inc, p.coperti, p.medio]), [
   ["2026-11-22", 10, null, 10], ["2026-11-23", 10, null, 10], ["2026-11-24", null, null, null],
@@ -143,13 +148,13 @@ const dom = new JSDOM(fs.readFileSync(path.join(__dirname, "../dist/meduza-crusc
           stats: a === giornoSingolo ? statsUnico : a === senzaDocumenti ? statsVuote : p.has("senza") ? senza : stats });
       }
       const scontrini = a === giornoSingolo ? [unico] : a === senzaDocumenti ? [] : documenti;
-      const dashboard = calcolaDashboard(scontrini);
+      const dashboard = calcolaDashboard(scontrini, true);
       if (scontrini.length) {
         const [s] = scontrini;
         dashboard.menu = aggregaMenu("meduza", [{ lotto: s.lotto, tid: s.id, aid: "1", inc: a === giornoSingolo ? 10 : 72 }],
           new Map([["1", { d: "Margherita" }]]), dashboard.incasso, scontrini);
       }
-      const risposta = ok({ nomi, troncato: a === giornoSingolo, scontrini, dashboard,
+      const risposta = ok({ nomi, serata: true, troncato: a === giornoSingolo, scontrini, dashboard,
         locale: "Locale demo", primo: senzaDocumenti, ultimo: g });
       if (!trattieniElenco) return risposta;
       return new Promise(resolve => richiesteInAttesa.set(a, esito => resolve(esito === "errore"
@@ -178,7 +183,9 @@ const clic = async sel => (await attendi(() => d.querySelector(sel))).click();
   assert.ok(dash.compareDocumentPosition(elenco) & w.Node.DOCUMENT_POSITION_FOLLOWING);
   assert.equal(dash.querySelectorAll(".st-grafico").length, 4);
   assert.deepEqual([...d.querySelectorAll(".st-riepilogo thead th")].map(e => e.textContent), ["Categoria / voce", "Listino", "Coperti", "Fatturato", "Scontrino medio"]);
-  assert.deepEqual([...d.querySelectorAll(".st-riepilogo strong")].map(e => e.textContent.replace(/\s/g, "")), ["4", "404,00€", "12,24€"]);
+  assert.deepEqual([...d.querySelectorAll(".st-riepilogo strong")].map(e => e.textContent.replace(/\s/g, "")), ["4", "404,00€", "101,00€"]);
+  assert.match(el("sc-aggiornamento").textContent, /19:30–03:00/);
+  assert.match(el("sc-kpi").textContent, /101,00/);
   const riepilogo = dash.querySelector(".st-riepilogo"), pizze = () => el("sc-menu").querySelector("button[data-menu-gruppo='Pizze']");
   const vociPizza = () => [...pizze().closest("tbody").querySelectorAll("tr.sc-menu-voce")];
   const margherita = () => vociPizza().find(r => r.cells[0].childNodes[0].textContent === "Margherita");
@@ -187,11 +194,11 @@ const clic = async sel => (await attendi(() => d.querySelector(sel))).click();
   const tMenu = el("sc-menu");
   assert.equal(riepilogo.querySelectorAll("table").length, 1);
   assert.equal(tMenu.tBodies[0].rows[0].cells[0].textContent, "Totale");
-  assert.deepEqual(valoriPizza(), ["—", "3", "72,00€17,8%", "2,18€17,8%"]);
+  assert.deepEqual(valoriPizza(), ["—", "3", "72,00€17,8%", "24,00€"]);
   assert.match(tMenu.textContent, /½ tagliere/);
   assert.match(tMenu.textContent, /\/ etto/);
   assert.equal(vociPizza().length, 33);
-  assert.deepEqual(valori(margherita()), ["7,00€", "3", "72,00€17,8%", "2,18€17,8%"]);
+  assert.deepEqual(valori(margherita()), ["7,00€", "3", "72,00€17,8%", "24,00€"]);
   assert.deepEqual(valori(vociPizza().find(r => r.cells[0].childNodes[0].textContent === "Bufalina")), ["10,00€", "—", "—", "—"]);
   assert.ok(vociPizza().every(r => r.hidden && r.cells.length === 5));
   pizze().click();
@@ -250,12 +257,12 @@ const clic = async sel => (await attendi(() => d.querySelector(sel))).click();
   assert.equal(d.activeElement, metrica);
   assert.equal(metrica.getAttribute("aria-pressed"), "true");
   const punto = giorno => dash.querySelector(`[data-sc-punto='${giorno}|${giorno}']`);
-  assert.match(punto(g).getAttribute("aria-label"), /Scontrino medio: 12,39/);
+  assert.match(punto(g).getAttribute("aria-label"), /Scontrino medio: 96,00/);
   const tooltip = () => dash.querySelector(".st-tooltip");
   assert.equal(tooltip().hidden, true);
   punto(g).focus();
   assert.equal(tooltip().hidden, false);
-  assert.match(tooltip().textContent, /12,39/);
+  assert.match(tooltip().textContent, /96,00/);
   // JSDOM non calcola il layout: simuliamo i confini del riquadro per il test del posizionamento.
   const schedaTrend = punto(g).closest(".st-trend");
   const cartaTrend = punto(g).closest(".st-trend-carta");
@@ -292,10 +299,9 @@ const clic = async sel => (await attendi(() => d.querySelector(sel))).click();
   assert.equal(q.value, "Acqua naturale", "la ricerca dell’elenco non viene toccata");
   assert.deepEqual([el("d-da").value, el("d-a").value], globale);
   assert.equal(punto(g).getAttribute("aria-expanded"), "true");
-  muoviPuntatore(punto("2026-11-22"), 20);
-  assert.match(tooltip().textContent, /10,00/);
-  punto("2026-11-22").dispatchEvent(new w.MouseEvent("pointerout", { bubbles: true, relatedTarget: dettaglio }));
-  assert.match(tooltip().textContent, /12,39/, "uscendo dal grafico l’etichetta torna al punto selezionato");
+  assert.equal(punto("2026-11-22"), null, "nessun punto della media senza coperti");
+  punto(g).dispatchEvent(new w.MouseEvent("pointerout", { bubbles: true, relatedTarget: dettaglio }));
+  assert.match(tooltip().textContent, /96,00/, "uscendo dal grafico l’etichetta torna al punto selezionato");
   assert.equal(dettaglio.hidden, false);
   assert.match(dettaglio.textContent, /32 documenti · 31 conti/);
   assert.match(dettaglio.textContent, /384,00/);
@@ -369,15 +375,15 @@ const clic = async sel => (await attendi(() => d.querySelector(sel))).click();
   assert.equal(dash.querySelector("[data-sc-serie='spesa'] .st-traccia i"), barra);
   assert.equal(dash.querySelector(".st-riepilogo"), riepilogo);
   assert.equal(pizze().getAttribute("aria-expanded"), "true");
-  assert.deepEqual(valoriPizza(), ["—", "5", "10,00€10,0%", "10,00€10,0%"]);
-  assert.deepEqual(valori(margherita()), ["7,00€", "5", "10,00€10,0%", "10,00€10,0%"]);
+  assert.deepEqual(valoriPizza(), ["—", "5", "10,00€10,0%", "2,00€"]);
+  assert.deepEqual(valori(margherita()), ["7,00€", "5", "10,00€10,0%", "2,00€"]);
   assert.equal(margherita().hidden, false);
   assert.match(riepilogo.querySelector(".sc-menu-tot").textContent, /100,00/);
   assert.match(dash.querySelector(".st-spesa .st-picco").textContent, /20,00/, "anche la media per coperto cambia");
   assert.equal(dettaglio.hidden, true, "un nuovo periodo riuscito chiude il dettaglio del punto");
   assert.equal(metrica.getAttribute("aria-pressed"), "true");
   punto(giornoSingolo).focus();
-  assert.match(tooltip().textContent, /100,00/);
+  assert.match(tooltip().textContent, /20,00/);
   assert.equal(dash.getAttribute("aria-busy"), "false");
   assert.ok(el("sc-lista").querySelector("[data-sc-sel='80']"));
   assert.equal(el("sc-lista").querySelectorAll("tr[data-sc-sel]").length, 1);
