@@ -2,8 +2,9 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/11)
-- **VPS attuale `ca7c0ae62c` (11/12), D-352:** budget su macro, categoria e sottocategoria; in scheda resta solo quello dell’articolo. Sottocategorie e gruppi più distinti. Test Articoli e `/readyz` verificati, senza migrazione né push.
-- **D-353, collaudato in locale, da rilasciare:** «Nessun centro» persistente e rimappatura manuale prevalente sulle proposte. Serve il via libera per la tabella additiva `reparto_articolo_escluso` sul VPS; nessuna migrazione eseguita.
+- **VPS attuale `f2a2f558e1` (11/12), D-353:** «Nessun centro» persistente e rimappatura manuale prevalente sulle proposte. Applicate solo la tabella nuova, il trigger di audit e i relativi permessi, senza toccare le assegnazioni esistenti. Test mirati e revisione e `/readyz` pubblici verificati, nessun push.
+- **Coperti Meduza:** verifica aggregata della copia ZMenu sul VPS, 26/11–10/12: 1.292 nel Registro contro 1.594 sommando le testate serali, e 1.603 per data contabile. Il Registro esclude i conti raggruppati come divisi. Per confermare la regola del report ZMenu servono nome, periodo, filtri e totale del report; nessun cambio di formula.
+- **D-352, incluso:** budget su macro, categoria e sottocategoria; in scheda resta solo quello dell’articolo. Sottocategorie e gruppi più distinti.
 - **D-351, incluso:** il PDF cucina mostra composizione, coperti e note autorizzate, senza ingredienti o dosi. Dettaglio in scheda, spesa e stampa cliente invariati.
 - **D-350, incluso:** Registro Meduza: scontrino medio = fatturato/coperti per totale, riga e grafico; periodo per serata 19:30–03:00.
 - **VPS (10/12):** schema applicato (`cassa_voce_gruppo`, e con lui la colonna di D-320: ora presente anche sul VPS).
