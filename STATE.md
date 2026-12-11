@@ -2,8 +2,8 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/11)
-- **VPS attuale `f2a2f558e1` (11/12), D-353:** «Nessun centro» persistente e rimappatura manuale prevalente sulle proposte. Applicate solo la tabella nuova, il trigger di audit e i relativi permessi, senza toccare le assegnazioni esistenti. Test mirati e revisione e `/readyz` pubblici verificati, nessun push.
-- **Coperti Meduza:** verifica aggregata della copia ZMenu sul VPS, 26/11–10/12: 1.292 nel Registro contro 1.594 sommando le testate serali, e 1.603 per data contabile. Il Registro esclude i conti raggruppati come divisi. Per confermare la regola del report ZMenu servono nome, periodo, filtri e totale del report; nessun cambio di formula.
+- **VPS attuale `f108d16778` (11/12), D-354:** il Registro Meduza include i coperti delle parti dei conti divisi, senza duplicare il numero di conti. Il 02/12, sui dati aggregati già verificati, la formula passa da 181 a 262: restano 4 rispetto ai 266 del report ZMenu, da riconciliare separatamente. Test Registro/rotte e `/readyz` pubblico verificati; nessuna migrazione né push.
+- **D-353, incluso:** «Nessun centro» persistente e rimappatura manuale prevalente sulle proposte. Applicate solo la tabella nuova, il trigger di audit e i relativi permessi, senza toccare le assegnazioni esistenti.
 - **D-352, incluso:** budget su macro, categoria e sottocategoria; in scheda resta solo quello dell’articolo. Sottocategorie e gruppi più distinti.
 - **D-351, incluso:** il PDF cucina mostra composizione, coperti e note autorizzate, senza ingredienti o dosi. Dettaglio in scheda, spesa e stampa cliente invariati.
 - **D-350, incluso:** Registro Meduza: scontrino medio = fatturato/coperti per totale, riga e grafico; periodo per serata 19:30–03:00.
