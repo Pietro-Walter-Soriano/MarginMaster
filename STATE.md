@@ -2,7 +2,8 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/11)
-- **VPS attuale `fe01027a37` (11/12), D-350:** Registro Meduza: scontrino medio = fatturato/coperti per totale, riga e grafico; periodo per serata 19:30–03:00. Test sintetici e di rotta superati; revisione e `/readyz` pubblici verificati. Nessuna migrazione o push.
+- **VPS attuale `12c59072c9` (11/12), D-351:** il PDF cucina mostra menù, portate, coperti e note autorizzate, senza ingredienti, preparati delle portate o dosi. Dettaglio in scheda, spesa e stampa cliente invariati. Test sintetici superati; revisione e `/readyz` pubblici verificati. Nessuna migrazione o push.
+- **D-350, incluso:** Registro Meduza: scontrino medio = fatturato/coperti per totale, riga e grafico; periodo per serata 19:30–03:00.
 - **VPS (10/12):** schema applicato (`cassa_voce_gruppo`, e con lui la colonna di D-320: ora presente anche sul VPS).
 - **D-349 (10/12):** tabella di cassa Meduza con intestazioni fisse, ricerca, filtri (categoria, con/senza vendite, da assegnare, scelte a mano) e ordinamento a tre stati; i totali non cambiano. Solo interfaccia.
 - **D-348 (10/12):** Registro di cassa Meduza: menù «Sposta in…» sulle voci non abbinate o dal lessico (solo LV1), salvato in `cassa_voce_gruppo` con registro e ripristino. 🔴 **Schema nuovo (tabella additiva):** va applicato con `sync.js --schema` prima del rilascio. Test `check_vendite_gruppo`.
@@ -10,7 +11,7 @@
 
 - **D-344/346, inclusi:** Registro di cassa Meduza: totali, categorie espandibili e singole voci nella stessa tabella. Colonna dei nomi fissa su schermi stretti. Catalogo completo (28 sezioni, 208 voci, 210 prezzi e 3 tariffe); non abbinati e quadratura separati. Collaudo sintetico e Chrome. Tuka invariato.
 
-- **D-343, incluso:** dopo il salvataggio la scheda apre il menù con le portate; «Ingredienti» si espande per portata, anche senza Food cost. PDF cucina: nome pulito e soli grammi in linea, niente colonne quantità/unità, riferimenti DDT/scadenza/lotto o flag dei servizi. Spesa e stampa cliente invariate.
+- **D-343, incluso nella scheda:** dopo il salvataggio la scheda apre il menù con le portate; «Ingredienti» si espande per portata, anche senza Food cost. La stampa è aggiornata da D-351.
 
 - **D-342, incluso:** note dei flag solo se attivi, note ricevimento solo per «No», stampa cucina senza checklist, quattro menù preimpostati. Confronto di default per LV2 con entrambi i locali senza ampliare l’archivio fatture. Addetto rimosso da scheda e stampa.
 
