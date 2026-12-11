@@ -2,7 +2,8 @@
 **Cosa è:** gestionale + cruscotto di controllo per Meduza (Bisceglie), multi-tenant dal giorno zero. Solo **Parte 1 — Controllo di gestione**. Il *perché* sta in `DECISIONS.md` (259 voci), il perimetro in `SCOPE.md`.
 
 ## Stato (2026-12-07/11)
-- **VPS attuale `f108d16778` (11/12), D-354:** il Registro Meduza include i coperti delle parti dei conti divisi, senza duplicare il numero di conti. Il 02/12, sui dati aggregati già verificati, la formula passa da 181 a 262: restano 4 rispetto ai 266 del report ZMenu, da riconciliare separatamente. Test Registro/rotte e `/readyz` pubblico verificati; nessuna migrazione né push.
+- **VPS attuale `814f946653` (11/12), D-355:** Entrate → Centri di ricavo per Meduza: ricavi ZMenu per centro, quota, categorie espandibili, comuni e non attribuiti separati, stesso periodo del Registro. Test sintetici e `/readyz` pubblico verificati; nessuna migrazione né push.
+- **D-354, incluso:** il Registro Meduza include i coperti delle parti dei conti divisi, senza duplicare il numero di conti. Il 02/12, sui dati aggregati già verificati, la formula passa da 181 a 262: restano 4 rispetto ai 266 del report ZMenu, da riconciliare separatamente.
 - **D-353, incluso:** «Nessun centro» persistente e rimappatura manuale prevalente sulle proposte. Applicate solo la tabella nuova, il trigger di audit e i relativi permessi, senza toccare le assegnazioni esistenti.
 - **D-352, incluso:** budget su macro, categoria e sottocategoria; in scheda resta solo quello dell’articolo. Sottocategorie e gruppi più distinti.
 - **D-351, incluso:** il PDF cucina mostra composizione, coperti e note autorizzate, senza ingredienti o dosi. Dettaglio in scheda, spesa e stampa cliente invariati.
