@@ -4,10 +4,12 @@
  *            reparti:  [ {id, nome, emoji, colore, attivo}, … ],
  *            regole:   [ [livello, voce, reparto, quota], … ],            livello = categoria | sottocategoria | gruppo
  *            articoli: [ [descrizione, fornitore, reparto, quota], … ],
+ *            articoli_esclusi: [ [descrizione, fornitore], … ],
  *            budget:   [ [reparto, livello, voce, modo, valore], … ] }    modo = euro (al mese) | var_pct
  *   POST body { azione: "reparto", id?, nome?, emoji?, attivo? }                       crea (senza id) o modifica un centro
  *        body { azione: "regola", livello, voce, quote: [{reparto, quota}] }           la divisione di una voce; quote [] = toglie la regola
- *        body { azione: "articolo", articoli: [{descrizione, fornitore}], quote: […] } la divisione di uno o piu' prodotti; quote [] = torna all'automatica
+ *        body { azione: "articolo", articoli: [{descrizione, fornitore}], quote: […], senza_centri?: boolean }
+ *          quote [] + senza_centri true = nessun centro; quote [] senza flag = torna all'automatica
  *        body { azione: "budget", reparto, livello, voce, modo|null, valore }          un budget scritto a mano; modo null = torna all'automatico
  *        → { ok, …lo stato di GET } (il client si riallinea su quello, come in Accessi)
  *
@@ -86,12 +88,14 @@ async function leggiStato(db, tenant) {
   const r = await db.query("SELECT id, nome, emoji, colore, attivo FROM reparto WHERE tenant_id=$1 ORDER BY id", [tenant]);
   const g = await db.query("SELECT livello, valore, reparto_id, quota FROM reparto_regola WHERE tenant_id=$1 ORDER BY livello, valore, reparto_id", [tenant]);
   const a = await db.query("SELECT descrizione, fornitore, reparto_id, quota FROM reparto_articolo WHERE tenant_id=$1 ORDER BY descrizione, fornitore, reparto_id", [tenant]);
+  const e = await db.query("SELECT descrizione, fornitore FROM reparto_articolo_escluso WHERE tenant_id=$1 ORDER BY descrizione, fornitore", [tenant]);
   const b = await db.query("SELECT reparto_id, livello, voce, modo, valore FROM reparto_budget WHERE tenant_id=$1 ORDER BY reparto_id, livello, voce", [tenant]);
   return {
     schema_ok: true,
     reparti: r.rows.map(x => ({ id: Number(x.id), nome: x.nome, emoji: x.emoji || "", colore: Number(x.colore) || 0, attivo: !!x.attivo })),
     regole: g.rows.map(x => [x.livello, x.valore, Number(x.reparto_id), Number(x.quota)]),
     articoli: a.rows.map(x => [x.descrizione, x.fornitore, Number(x.reparto_id), Number(x.quota)]),
+    articoli_esclusi: e.rows.map(x => [x.descrizione, x.fornitore]),
     budget: b.rows.map(x => [Number(x.reparto_id), x.livello, x.voce, x.modo, Number(x.valore)]),
   };
 }
@@ -126,7 +130,7 @@ function perChi(stato, consentiti) {
   const ok = new Set(consentiti);
   return Object.assign({}, stato, {
     reparti: stato.reparti.filter(x => ok.has(x.id)),
-    regole: stato.regole.filter(x => ok.has(x[2])), articoli: stato.articoli.filter(x => ok.has(x[2])), budget: stato.budget.filter(x => ok.has(x[0])),
+    regole: stato.regole.filter(x => ok.has(x[2])), articoli: stato.articoli.filter(x => ok.has(x[2])), articoli_esclusi: [], budget: stato.budget.filter(x => ok.has(x[0])),
     consegne: (stato.consegne || []).filter(x => ok.has(x[3])), ordini: (stato.ordini || []).filter(x => ok.has(x[3])), lista: (stato.lista || []).filter(x => ok.has(x[2])),
   });
 }
@@ -185,6 +189,7 @@ module.exports = async function reparti(req, res) {
     if (req.method === "HEAD") return res.end();
     const consentiti = await centriConsentiti(p, tenant, acc.sess);
     const fuori = Object.assign({ puo_modificare: puoMod && !consentiti, consegne, ordini, lista }, stato);
+    if (!pieno) fuori.articoli_esclusi = [];
     return res.end(JSON.stringify(consentiti ? perChi(fuori, consentiti) : fuori));
   }
 
@@ -312,6 +317,10 @@ async function azioneArticolo(cli, tenant, sess, c) {
   }
   const q = quoteValide(c.quote);
   if (q.errore) throw new DB.Rifiuto(400, q.errore);
+  if ((c.senza_centri !== undefined && typeof c.senza_centri !== "boolean") || (c.senza_centri && q.quote.length))
+    throw new DB.Rifiuto(400, "scegli i centri oppure Nessun centro, non entrambi");
+  // Due assegnazioni concorrenti non possono lasciare insieme un'esclusione e delle quote.
+  await cli.query("SELECT pg_advisory_xact_lock(hashtext('marginmaster:reparto_articolo'), hashtext($1))", [tenant]);
   await controllaAttivi(cli, tenant, q.quote);
   const lista = [...chiavi.values()], ds = lista.map(x => x.d), fs = lista.map(x => x.f);
   const nomi = await nomiDi(cli, tenant);
@@ -321,10 +330,17 @@ async function azioneArticolo(cli, tenant, sess, c) {
       ORDER BY reparto_id FOR UPDATE`, [tenant, ds, fs])).rows;
   const prima = new Map();
   for (const x of pr) { const k = x.descrizione + "\u0000" + x.fornitore; if (!prima.has(k)) prima.set(k, []); prima.get(k).push(x); }
-  const a = testoQuoteNuove(q.quote.slice().sort((x, y) => x.reparto - y.reparto), nomi);
+  const filtro = "tenant_id=$1 AND (descrizione, fornitore) IN (SELECT * FROM unnest($2::text[], $3::text[]))";
+  const esclusi = new Set((await cli.query("SELECT descrizione, fornitore FROM reparto_articolo_escluso WHERE " + filtro, [tenant, ds, fs]))
+    .rows.map(x => x.descrizione + "\u0000" + x.fornitore));
+  const a = c.senza_centri ? "nessun centro" : testoQuoteNuove(q.quote.slice().sort((x, y) => x.reparto - y.reparto), nomi);
   await cli.query(
     "DELETE FROM reparto_articolo WHERE tenant_id=$1 AND (descrizione, fornitore) IN (SELECT * FROM unnest($2::text[], $3::text[]))",
     [tenant, ds, fs]);
+  if (c.senza_centri) await cli.query(
+    `INSERT INTO reparto_articolo_escluso (tenant_id, descrizione, fornitore)
+     SELECT $1::text, d, f FROM unnest($2::text[], $3::text[]) AS u(d,f) ON CONFLICT DO NOTHING`, [tenant, ds, fs]);
+  else await cli.query("DELETE FROM reparto_articolo_escluso WHERE " + filtro, [tenant, ds, fs]);
   for (const x of q.quote)
     await cli.query(
       `INSERT INTO reparto_articolo (tenant_id, descrizione, fornitore, reparto_id, quota, chi)
@@ -333,9 +349,9 @@ async function azioneArticolo(cli, tenant, sess, c) {
   const tracce = [];
   for (const [k, v] of chiavi) {
     const pre = prima.get(k) || [];
-    const da = testoQuote(pre, nomi);
+    const da = esclusi.has(k) ? "nessun centro" : testoQuote(pre, nomi);
     if (da === a) continue;
-    tracce.push({ azione: !pre.length ? "crea" : (!q.quote.length ? "cancella" : "modifica"), entita: "reparto_articolo",
+    tracce.push({ azione: da === "automatica" ? "crea" : (a === "automatica" ? "cancella" : "modifica"), entita: "reparto_articolo",
       chiave: v.d + "|" + v.f, etichetta: v.d + " (" + v.f + ")", campi: { divisione: { da, a } } });
   }
   await AUD.scriviMolte(cli, tenant, sess, tracce);

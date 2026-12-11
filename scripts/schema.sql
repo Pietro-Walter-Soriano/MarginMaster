@@ -932,6 +932,14 @@ CREATE TABLE IF NOT EXISTS reparto_articolo (
   FOREIGN KEY (tenant_id, reparto_id) REFERENCES reparto (tenant_id, id) ON DELETE CASCADE
 );
 
+-- Esclusione esplicita: nessuna quota e nessun centro fittizio, distinta dal ritorno all'automatica.
+CREATE TABLE IF NOT EXISTS reparto_articolo_escluso (
+  tenant_id   text NOT NULL REFERENCES tenant(tenant_id) ON DELETE CASCADE,
+  descrizione text NOT NULL,
+  fornitore   text NOT NULL,
+  PRIMARY KEY (tenant_id, descrizione, fornitore)
+);
+
 -- BUDGET DI UN REPARTO. Di base NON c'e' nessuna riga: il budget di una voce e' la spesa dello stesso reparto nel
 -- periodo precedente (storico). Una riga e' un'eccezione scelta a mano: `modo` = 'euro' (importo AL MESE, riportato
 -- ai giorni del periodo a schermo), 'var_pct' (variazione in % sulla spesa del periodo di confronto) oppure, dal D-191,
@@ -1514,7 +1522,7 @@ BEGIN
     ('foodcost_benchmark', ''), ('distinta', ''), ('fattura_pagamento', ''), ('fattura_versamento', ''), ('permesso_livello', ''), ('permesso_utente', ''),
     ('accesso_locale', ''), ('utente', 'hash,segreto,sessione,ultimo_accesso'), ('fornitore_scheda', ''),
     ('fornitore_contatto', ''), ('fornitore_obiettivo', ''), ('fornitore_reso', ''), ('reparto', ''), ('reparto_regola', ''), ('reparto_articolo', ''),
-    ('reparto_budget', ''), ('reparto_accesso', ''), ('permesso_scarico', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
+    ('reparto_articolo_escluso', ''), ('reparto_budget', ''), ('reparto_accesso', ''), ('permesso_scarico', ''), ('preparazione', ''), ('preparazione_ingrediente', ''),
     ('abbattimento_riga', ''), ('preventivo_fornitore', ''), ('preventivo_richiesta', ''), ('preventivo_invio', ''),
     ('lista_riga', ''), ('ordine', ''), ('ordine_riga', ''), ('consegna', ''), ('consegna_riga', ''), ('budget_ordini', ''), ('zmenu_scelta', ''), ('foodcost_gruppo', ''), ('costo_extra', ''), ('budget_spesa', ''), ('ordine_servizio', ''), ('servizio_spesa', ''), ('ordini_impostazione', ''), ('nota_articolo', ''), ('nota_articolo_commento', ''), ('ricevimento', ''), ('haccp_documento', '')
   ) AS v(tabella, esclusi) LOOP

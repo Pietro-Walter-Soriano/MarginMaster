@@ -183,13 +183,18 @@ function applica(j) {
   S.srv.dati = {
     schema_ok: j.schema_ok !== false, puoMod: j.puo_modificare !== false, reparti,
     perId: new Map(reparti.map(r => [r.id, r])), regole, artic, budget, nArtic: grezzo.size,
-    cons: indiceFlusso(j.consegne), ord: indiceFlusso(j.ordini), appr: new Map(), lista: indiceLista(j.lista), ordinato: indiceOrdinato(j.ordini),
+    esclusi: new Set((j.articoli_esclusi || []).map(([d, f]) => M.urChiave(d, f))),
+    // Il POST non rilegge i flussi: non azzerarli al salvataggio di un'assegnazione.
+    cons: j.consegne ? indiceFlusso(j.consegne) : S.srv.dati?.cons || new Map(),
+    ord: j.ordini ? indiceFlusso(j.ordini) : S.srv.dati?.ord || new Map(), appr: new Map(),
+    lista: j.lista ? indiceLista(j.lista) : S.srv.dati?.lista || new Map(),
+    ordinato: j.ordini ? indiceOrdinato(j.ordini) : S.srv.dati?.ordinato || new Map(),
   };
   S.ver++;
   S.calc = calcola();
 }
 function posta(corpo) {
-  return api("POST", corpo).then(j => { applica(j); S.srv.quando = Date.now(); return j; });
+  return api("POST", corpo).then(j => { applica(j); S.srv.firma = null; S.srv.quando = Date.now(); return j; });
 }
 const repAttivi = () => (S.srv.dati ? S.srv.dati.reparti.filter(r => r.attivo) : []);
 
@@ -237,6 +242,9 @@ const chiaveRiga = r => (r._rk !== undefined ? r._rk : (r._rk = M.urChiave(r.des
 /* { q: [[reparto, %]…], f: da dove viene, v: la voce che l'ha decisa } oppure null (= non ripartita) */
 function quoteDi(r, I) {
   const k = chiaveRiga(r);
+  if (I.esclusi?.has(k)) return null;
+  const manuale = I.artic.get(k);
+  if (manuale) return { q: manuale.q, f: "articolo", v: null };
   /* il prodotto e' nella lista della spesa adesso: la divisione e' quella delle quantita' scritte nella lista (live) */
   const li = I.lista && I.lista.get(k);
   if (li) return { q: li, f: "lista", v: null };
@@ -245,10 +253,6 @@ function quoteDi(r, I) {
     if (c) return { q: c, f: "consegna", v: null };
     const o = dalFlusso(I.ord.get(k), r.data);
     if (o) return { q: o, f: "ordine", v: null };
-  }
-  if (I.artic.size) {
-    const a = I.artic.get(k);
-    if (a) return { q: a.q, f: "articolo", v: null };
   }
   /* D-240 (Walter, 13/11, punto 18): «se viene ordinata la farina da un centro di costo lo stesso articolo si posiziona automaticamente in quel centro». Gli
      ordini ricordano il centro anche quando la fattura arriva mesi dopo (i flussi di sopra guardano solo i giorni intorno alla fattura): il prodotto va nei
@@ -394,7 +398,7 @@ const testoBudgetMano = b => b.modo === "euro" ? itn(b.valore) + " € al mese" 
 
 /* ------------------------------------------------------------------ editor delle quote (pagina e scheda articolo) */
 /* `model.quote`: Map(reparto → testo della percentuale). Il modello e' lo stato dell'editor: si ridisegna da lui. */
-const nuovoModello = (quote) => ({ quote: new Map(quote || []) });
+const nuovoModello = (quote, manuale = false) => ({ quote: new Map(quote || []), manuale });
 function quoteDaRegola(q) { return (q || []).map(([id, p]) => [id, itn(p)]); }
 function uguali(model) {
   const ids = [...model.quote.keys()], n = ids.length;
@@ -443,7 +447,9 @@ function gestisciEditor(e, model, wrap) {
   if (e.type === "change" && t.matches("[data-rp-qc]")) {
     const id = Number(t.dataset.rpQc);
     if (t.checked) model.quote.set(id, ""); else model.quote.delete(id);
-    uguali(model); rifai();
+    if (!model.manuale) uguali(model);
+    rifai();
+    w.querySelector(`[data-rp-qc='${id}']`)?.focus();
     return true;
   }
   if (e.type === "input" && t.matches("[data-rp-qv]")) {
@@ -974,7 +980,7 @@ function infoArticolo(riga, d) {
   const k = chiaveRiga(riga);
   const manuale = d.artic.get(k) || null, regola = dallaRegola(riga, d);
   const ap = appreso(d, k), nc = d.cons.has(k) ? new Set(d.cons.get(k).map(x => x.oid)).size : 0;
-  return { manuale, regola, ap, nc, ordinato: (d.ordinato && d.ordinato.get(k)) || null };
+  return { manuale, escluso: d.esclusi.has(k), regola, ap, nc, ordinato: (d.ordinato && d.ordinato.get(k)) || null };
 }
 function pannelloHtml() {
   return "<div class='sa-sp' data-rp hidden style='margin:10px 0;padding:10px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--sa-k)'></div>";
@@ -996,25 +1002,24 @@ function agganciaArticolo(K, x, riga) {
     else if (!d.schema_ok) h = "<div class='sm'>Non ancora disponibile: manca lo schema delle tabelle sul database (lo applica il server).</div>";
     else {
       const I = infoArticolo(riga, d), laLista = d.lista.get(chiaveRiga(riga)) || null;
-      /* IL CENTRO SI IMPOSTA DA SOLO DALLA LISTA DELLA SPESA (Walter, 07/11): se il prodotto e' nella lista, le percentuali partono da quelle delle quantita' scritte li'
-         (la stessa divisione che i numeri dei centri gia' usano), non da una vecchia scelta a mano o da una regola. Resta modificabile e salvabile come prima. */
-      if (!model) model = nuovoModello(quoteDaRegola((laLista || (I.manuale || I.regola || { q: [] }).q)));
+      if (!model) model = nuovoModello(quoteDaRegola(I.escluso ? [] : I.manuale?.q), true);
       const righe = [];
-      righe.push("<b>Lista della spesa:</b> " + (laLista ? testoQuote(laLista, d) + " <span class='fl'>(compilata da sola nei campi qui sotto; vale finché il prodotto è nella lista)</span>" : "<span class='fl'>il prodotto non è nella lista</span>"));
-      righe.push("<b>Scelta a mano:</b> " + (I.manuale ? testoQuote(I.manuale.q, d) : "nessuna"));
+      righe.push("<b>Assegnazione:</b> " + (I.escluso ? "Nessun centro" : I.manuale ? testoQuote(I.manuale.q, d) : "Automatica"));
+      righe.push("<b>Lista della spesa:</b> " + (laLista ? testoQuote(laLista, d) : "<span class='fl'>il prodotto non è nella lista</span>"));
       righe.push("<b>Ordinato da:</b> " + (I.ordinato ? testoQuote(I.ordinato.quote, d) + " <span class='fl'>(" + I.ordinato.n + (I.ordinato.n === 1 ? " ordine" : " ordini") + "; vale da solo, senza regole)</span>" : "<span class='fl'>nessun centro lo ha ancora ordinato</span>"));
       righe.push("<b>Regola di categoria:</b> " + (I.regola ? esc(I.regola.v) + " → " + testoQuote(I.regola.q, d) : "nessuna"));
       righe.push("<b>Abitudine appresa:</b> " + (I.ap ? testoQuote(I.ap.quote, d) + " <span class='fl'>(su " + I.ap.n + " consegne)</span>"
         : I.nc ? "<span class='fl'>ancora poche consegne (" + I.nc + "): ne servono almeno 3</span>" : "<span class='fl'>nessuna consegna ancora</span>"));
       h = "<div style='font-size:13.5px;margin-bottom:6px'><b>Centri di costo</b></div>"
         + "<div class='rp-info'>" + righe.map(t => "<div>" + t + "</div>").join("") + "</div>"
-        + "<div class='p sm' style='margin:4px 0 8px'>Vale in ordine: la lista della spesa (se il prodotto c’è), poi le consegne e gli ordini vicini alla fattura, poi la tua scelta, poi il centro che lo ordina, poi l’abitudine, poi la regola di categoria. Il centro si assegna da solo appena un centro ordina il prodotto; puoi sempre cambiarlo qui sotto e la tua scelta vince.</div>"
-        + "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div>"
+        + "<div class='p sm' style='margin:4px 0 8px'>Una scelta manuale prevale sulle proposte automatiche. Se salvi senza centri, la spesa resta in «Non ripartito». Gli ordini e le consegne già registrati non cambiano.</div>"
+        + (!d.puoMod ? "<div class='sm'>Assegnazione in sola lettura.</div>" : "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div>"
         + "<div class='ed-az'>"
         + "<button type='button' class='sa-btn on' data-rp-ok" + (occupato ? " disabled" : "") + ">Salva</button>"
+        + "<button type='button' class='sa-btn' data-rp-nessuno" + (occupato ? " disabled" : "") + ">Nessun centro</button>"
         + "<button type='button' class='sa-btn' data-rp-no>Annulla</button>"
-        + (I.manuale ? "<button type='button' class='sa-btn' data-rp-auto" + (occupato ? " disabled" : "") + ">Torna all'automatica</button>" : "")
-        + "<span class='ed-st' data-rp-st>" + esc(errTxt) + "</span></div></div>"
+        + (I.manuale || I.escluso ? "<button type='button' class='sa-btn' data-rp-auto" + (occupato ? " disabled" : "") + ">Torna all'automatica</button>" : "")
+        + "<span class='ed-st' role='status' data-rp-st>" + esc(errTxt) + "</span></div></div>")
         + "<div class='p sm' style='margin-top:6px'>Vale per le fatture di questo prodotto, anche quelle che arriveranno, per tutti i dispositivi.</div>";
     }
     box.innerHTML = h;
@@ -1025,10 +1030,11 @@ function agganciaArticolo(K, x, riga) {
     box.hidden = !box.hidden;
     if (!box.hidden) { model = null; errTxt = ""; carica(false); disegna(); }
   };
-  const salva = (quote, fattoTxt) => {
+  const salva = (quote, fattoTxt, senza_centri = false) => {
+    if (occupato || !S.srv.dati?.puoMod) return;
     if (!coppie.length) { errTxt = "⚠ nessuna fattura di questo prodotto nel periodo"; return disegna(); }
     occupato = true; errTxt = "salvo…"; disegna();
-    posta({ azione: "articolo", articoli: coppie, quote }).then(() => {
+    posta({ azione: "articolo", articoli: coppie, quote, senza_centri }).then(() => {
       occupato = false; errTxt = ""; model = null;
       const m = K.inner.querySelector("[data-rp-msg]"); if (m) m.textContent = fattoTxt;
       ripaint();
@@ -1040,10 +1046,11 @@ function agganciaArticolo(K, x, riga) {
     if (model && gestisciEditor(e, model, box)) return;
     if (e.target.closest("[data-rp-no]")) { box.hidden = true; return; }
     if (e.target.closest("[data-rp-auto]")) return salva([], "✓ tornato alla divisione automatica");
+    if (e.target.closest("[data-rp-nessuno]")) return salva([], "✓ prodotto senza centri", true);
     if (e.target.closest("[data-rp-ok]")) {
       const L = leggiModello(model);
       if (L.errore) { errTxt = "⚠ " + L.errore; return disegna(); }
-      salva(L.quote, L.quote.length ? "✓ divisione salvata" : "✓ tornato alla divisione automatica");
+      salva(L.quote, L.quote.length ? "✓ divisione salvata" : "✓ prodotto senza centri", !L.quote.length);
     }
   });
 }
@@ -1104,29 +1111,31 @@ function propostaProdotto(rep, mese, descrizione, fornitore) {
    Disegna l'editor delle percentuali e salva con la stessa azione «articolo» del pannello della scheda (a blocchi). */
 function assegnaGruppo(host, coppie, fatto) {
   if (!host || !coppie.length) return;
-  let model = nuovoModello([]), occupato = false, msg = "";
+  let model = nuovoModello([], true), occupato = false, msg = "";
   const disegna = () => {
     const d = S.srv.dati;
     if (!d) { host.innerHTML = "<div class='sm'>Carico i centri…</div>"; return; }
     if (!d.schema_ok) { host.innerHTML = "<div class='sm'>Non ancora disponibile: manca lo schema dei centri sul database.</div>"; return; }
-    host.innerHTML = "<div class='p sm' style='margin-bottom:6px'>Divisione per tutti i prodotti scelti (" + coppie.length + " voci di fattura). Nessun centro scelto = torna all’automatica.</div>"
+    host.innerHTML = "<div class='p sm' style='margin-bottom:6px'>Divisione per tutti i prodotti scelti (" + coppie.length + " voci di fattura). Senza centri selezionati i prodotti restano in «Non ripartito».</div>"
       + "<div class='ed-r'><div class='ed-c' data-rp-qwrap>" + editorHtml(model) + "</div><div class='ed-az'>"
       + "<button type='button' class='sa-btn on' data-rp-gok" + (occupato ? " disabled" : "") + ">Assegna</button>"
+      + "<button type='button' class='sa-btn' data-rp-gauto" + (occupato ? " disabled" : "") + ">Torna all’automatica</button>"
       + "<span class='ed-st'>" + esc(msg) + "</span></div></div>"
-      + "<div class='p sm' style='margin-top:6px'>Se un prodotto è nella lista della spesa, per lui vale la lista.</div>";
+      + "<div class='p sm' style='margin-top:6px'>La scelta manuale prevale sulle assegnazioni automatiche.</div>";
   };
   host.addEventListener("input", e => gestisciEditor(e, model, host));
   host.addEventListener("change", e => gestisciEditor(e, model, host));
   host.addEventListener("click", e => {
     if (gestisciEditor(e, model, host)) return;
-    if (!e.target.closest("[data-rp-gok]") || occupato) return;
-    const L = leggiModello(model);
+    const automatica = !!e.target.closest("[data-rp-gauto]");
+    if ((!automatica && !e.target.closest("[data-rp-gok]")) || occupato || !S.srv.dati?.puoMod) return;
+    const L = automatica ? { quote: [] } : leggiModello(model);
     if (L.errore) { msg = "⚠ " + L.errore; return disegna(); }
     occupato = true; msg = "salvo…"; disegna();
     let da = 0;
     const passo = () => da >= coppie.length ? Promise.resolve()
-      : posta({ azione: "articolo", articoli: coppie.slice(da, da + 400), quote: L.quote }).then(() => { da += 400; return passo(); });
-    passo().then(() => { occupato = false; msg = ""; ripaint(); fatto(L.quote.length ? "✓ prodotti assegnati ai centri" : "✓ tornati alla divisione automatica"); },
+      : posta({ azione: "articolo", articoli: coppie.slice(da, da + 400), quote: L.quote, senza_centri: !automatica && !L.quote.length }).then(() => { da += 400; return passo(); });
+    passo().then(() => { occupato = false; msg = ""; ripaint(); fatto(automatica ? "✓ tornati alla divisione automatica" : L.quote.length ? "✓ prodotti assegnati ai centri" : "✓ prodotti senza centri"); },
       err => { occupato = false; msg = "⚠ non salvato: " + ((err && err.message) || "errore"); disegna(); });
   });
   carica(false).then(disegna); disegna();
