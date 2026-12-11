@@ -54,8 +54,13 @@ function leggiBody(req) {
 const chi = sess => ({ modifica: P.puo(sess, "servizio_modifica"), spesa: P.puo(sess, "servizio_spesa"), economia: P.puo(sess, "accessi"), cliente: P.puo(sess, "servizio_cliente") || P.puo(sess, "accessi"),
   allestimento: P.eLivello1(sess) || P.puo(sess, "servizio_allestimento") });
 
-async function leggiStato(db, tenant, sess, idDettaglio) {
+const puoEconomiaFeste = sess => sess.locale === "meduza" && sess.fonte !== "chat" && P.eLivello1(sess) && P.puo(sess, "cassa") && P.puo(sess, "accessi");
+const accessoVista = (sess, economica) => {
   const w = chi(sess);
+  return { ...w, economia: sess.locale === "meduza" ? economica && puoEconomiaFeste(sess) : w.economia };
+};
+async function leggiStato(db, tenant, sess, idDettaglio, economica = false) {
+  const w = accessoVista(sess, economica), vedeCosti = tenant !== "meduza" || w.economia;
   const r = await db.query(
     `SELECT o.id, to_char(o.data,'YYYY-MM-DD') AS data, o.titolo, o.cliente, o.stato, o.ospiti_contratto, o.ospiti, o.prezzo_persona, o.menu, o.nota,
             o.cliente_email, o.cliente_telefono, o.cliente_indirizzo, o.acconto,
@@ -81,23 +86,26 @@ async function leggiStato(db, tenant, sess, idDettaglio) {
     }
     /* i contatti del cliente (D-309): con «Ordini di servizio — contatti del cliente» (di partenza anche il livello 2) */
     if (w.cliente) { o.cliente_email = x.cliente_email || ""; o.cliente_telefono = x.cliente_telefono || ""; o.cliente_indirizzo = x.cliente_indirizzo || ""; }
-    if (w.spesa) {
+    if (w.spesa || w.economia) {
       o.spesa_ospiti = x.spesa_ospiti == null ? null : Number(x.spesa_ospiti); o.spesa_il = x.spesa_il;
       o.spesa_da_rigenerare = spesaObsoleta(o);
-      o.n_righe = Number(x.n_righe); o.n_confermate = Number(x.n_confermate); o.n_senza_costo = Number(x.n_senza_costo); o.speso = SV.r2(Number(x.speso));
-      o.lista_tot = SV.r2(Number(x.lista_tot)); o.n_senza_prezzo = Number(x.n_senza_prezzo); o.n_in_ordini = Number(x.n_in_ordini);
-      o.extra = Array.isArray(x.extra) ? x.extra : []; o.extra_tot = SV.sommaExtra(o.extra);
+      o.n_righe = Number(x.n_righe); o.n_confermate = Number(x.n_confermate); o.n_in_ordini = Number(x.n_in_ordini);
+      if (vedeCosti) {
+        o.n_senza_costo = Number(x.n_senza_costo); o.speso = SV.r2(Number(x.speso));
+        o.lista_tot = SV.r2(Number(x.lista_tot)); o.n_senza_prezzo = Number(x.n_senza_prezzo);
+        o.extra = Array.isArray(x.extra) ? x.extra : []; o.extra_tot = SV.sommaExtra(o.extra);
+      }
     }
     return o;
   });
-  const out = { schema_ok: true, puo: w, ordini };
+  const out = { schema_ok: true, economia_separata: tenant === "meduza", puo: w, ordini };
   if (w.spesa && idDettaglio != null) {
     const s = await db.query(
       `SELECT id, descrizione, fornitore, unita, quantita, costo, per, confermata, confermata_il, confermata_da, manuale, in_ordini_il, in_ordini_da,
               to_char(ricevuta_il,'YYYY-MM-DD') AS ricevuta_il
          FROM servizio_spesa WHERE tenant_id = $1 AND servizio_id = $2 ORDER BY fornitore, descrizione, id`, [tenant, idDettaglio]);
     out.spesa = { id: Number(idDettaglio), righe: s.rows.map(x => ({ id: Number(x.id), descrizione: x.descrizione, fornitore: x.fornitore, unita: x.unita, quantita: Number(x.quantita),
-      costo: x.costo == null ? null : Number(x.costo), per: x.per, confermata: x.confermata === true || !!x.ricevuta_il, confermata_il: x.confermata_il, confermata_da: x.confermata_da, ricevuta_il: x.ricevuta_il || null,
+      ...(vedeCosti ? { costo: x.costo == null ? null : Number(x.costo) } : {}), per: x.per, confermata: x.confermata === true || !!x.ricevuta_il, confermata_il: x.confermata_il, confermata_da: x.confermata_da, ricevuta_il: x.ricevuta_il || null,
       manuale: x.manuale === true, in_ordini_il: x.in_ordini_il || null, in_ordini_da: x.in_ordini_da || null })) };
   }
   return out;
@@ -209,7 +217,8 @@ async function ordine(cli, tenant, sess, c, w) {
   }
   if (!Object.hasOwn(sala, "nomi_menu") && prec.nomi_menu) sala.nomi_menu = prec.nomi_menu;
   if (w.economia) sala.prezzi = x.sala.prezzi ?? null;
-  else if (prec.prezzi) sala.prezzi = Object.fromEntries(SV.tipiMenu(sala, x.menu, alphaConPrezzo).filter(([k]) => Object.hasOwn(prec.prezzi, k)).map(([k]) => [k, prec.prezzi[k]]));
+  else if (prec.prezzi) sala.prezzi = tenant === "meduza" ? prec.prezzi
+    : Object.fromEntries(SV.tipiMenu(sala, x.menu, alphaConPrezzo).filter(([k]) => Object.hasOwn(prec.prezzi, k)).map(([k]) => [k, prec.prezzi[k]]));
   const cambiaSpesa = prima.ospiti !== x.ospiti || SV.firmaMenu(prima) !== SV.firmaMenu({ ...x, sala });
   await cli.query(
     `UPDATE ordine_servizio SET data=$3, titolo=$4, cliente=$5, stato=$6, ospiti_contratto=$7, ospiti=$8, prezzo_persona=$9, menu=$10::jsonb, nota=$11,
@@ -362,6 +371,34 @@ async function spesaExtra(cli, tenant, sess, c, w) {
   return { id };
 }
 
+// Il contratto economico può cambiare senza rieseguire il salvataggio operativo.
+async function salvaEconomia(cli, tenant, sess, c) {
+  const id = idValido(c.id), o = await carica(cli, tenant, id, true);
+  const p = c.prezzi;
+  if (!p || typeof p !== "object" || Array.isArray(p)) throw new DB.Rifiuto(400, "Prezzi dei menù non validi.");
+  const tipi = new Set(SV.tipiMenu(o.sala, o.menu).map(([k]) => k));
+  if (Object.keys(p).some(k => !tipi.has(k))) throw new DB.Rifiuto(409, "I menù sono cambiati. Riapri la festa.");
+  const riservati = { ...(o.sala?.riservati || {}) };
+  for (const k of ["acconto_data", "acconto_modalita", ...SV.RISERVATI.map(([k]) => k)]) riservati[k] = c.riservati?.[k];
+  const salaInput = { ...o.sala, prezzi: p, riservati };
+  const v = SV.valida({ ...o, prezzo_persona: c.prezzo_persona, acconto: c.acconto, sala: salaInput }, { prezzo: true, cliente: true, allestimento: false });
+  if (v.errore) throw new DB.Rifiuto(400, v.errore);
+  const { prezzo_persona, acconto, sala: validata } = v.ordine;
+  const sala = { ...o.sala, prezzi: validata.prezzi ?? null, riservati: { ...o.sala?.riservati } };
+  for (const k of ["acconto_data", "acconto_modalita", ...SV.RISERVATI.map(([k]) => k)]) sala.riservati[k] = validata.riservati[k];
+  const ex = SV.validaExtra(c.extra);
+  if (ex.errore) throw new DB.Rifiuto(400, ex.errore);
+  await cli.query(
+    `UPDATE ordine_servizio SET prezzo_persona=$3, acconto=$4, sala=$5::jsonb, extra=$6::jsonb,
+       modificato=now(), modificato_da=$7 WHERE tenant_id=$1 AND id=$2`,
+    [tenant, id, prezzo_persona, acconto, JSON.stringify(sala), JSON.stringify(ex.extra), sess.utente || "?"]);
+  const txt = x => ({ ...comeScritto(x, true, false, false), extra: JSON.stringify(x.extra),
+    pagamenti: JSON.stringify(Object.fromEntries(["acconto_data", "acconto_modalita", ...SV.RISERVATI.map(([k]) => k)].map(k => [k, x.sala?.riservati?.[k]]))) });
+  const campi = AUD.delta(txt(o), txt({ ...o, prezzo_persona, acconto, sala, extra: ex.extra }));
+  if (campi) await AUD.scrivi(cli, tenant, sess, { azione: "modifica", entita: "ordine_servizio", chiave: String(id), etichetta: etichettaDi(o), campi });
+  return id;
+}
+
 /* D-260. La lista della festa va al centro di costo «Feste private»: ogni riga con un fornitore diventa una riga della sua lista della spesa (Ordini), dove si compone
    l'ordine al fornitore e i prezzi sono quelli dell'ultima fattura (la descrizione e il fornitore sono quelli della fattura). Una riga gia' mandata non si rimanda
    (raddoppierebbe l'ordine); una senza fornitore (ingrediente scritto a mano) o con un'unita' diversa da quella gia' in lista si salta e si dichiara. Il centro
@@ -453,22 +490,25 @@ module.exports = async function ordiniServizio(req, res) {
   if (!metodi.includes(req.method)) { res.setHeader("Allow", metodi.join(", ")); return male(405, "metodo non consentito"); }
   const cfg = A.config(process.env);
   if (cfg.errore) return male(503, cfg.errore);
-  const acc = await A.accesso(req, cfg, "servizio");
+  const params = new URL(req.url || "/", "http://x").searchParams, economica = params.get("economia") === "1";
+  const acc = await A.accesso(req, cfg, economica ? "cassa" : "servizio");
   if (!acc.sess) return male(acc.codice, acc.errore);
+  if (economica && !puoEconomiaFeste(acc.sess)) return male(403, "Non autorizzato alla gestione economica delle feste.");
   const p = DB.pool();
   if (!p) return male(503, "database non configurato: manca DATABASE_URL");
-  const tenant = acc.sess.locale, w = chi(acc.sess);
+  const tenant = acc.sess.locale, w = accessoVista(acc.sess, economica);
 
   if (req.method === "GET" || req.method === "HEAD") {
     let id = null;
-    const params = new URL(req.url || "/", "http://x").searchParams, q = params.get("id");
+    const q = params.get("id");
     if (q != null) { id = Number(q); if (!Number.isInteger(id) || id < 1) return male(400, "ordine non valido"); }
     let stato;
     try {
       if (params.get("ricette") === "1") {
+        if (economica) return male(400, "Richiesta non valida per la vista economica.");
         if (!id) return male(400, "ordine non valido");
         stato = await ricetteCucina(p, tenant, id, w, params.get("stampa") === "1");
-      } else stato = await leggiStato(p, tenant, acc.sess, id);
+      } else stato = await leggiStato(p, tenant, acc.sess, id, economica);
     }
     catch (e) {
       if (e instanceof DB.Rifiuto) return male(e.codice, e.message);
@@ -483,8 +523,10 @@ module.exports = async function ordiniServizio(req, res) {
   let c;
   try { c = JSON.parse(await leggiBody(req)); } catch { return male(400, "JSON non valido o troppo grande"); }
   if (!c || typeof c !== "object" || Array.isArray(c)) return male(400, "body non valido");
+  if ((economica && c.azione !== "salva-economia") || (!economica && c.azione === "salva-economia") || (tenant === "meduza" && c.azione === "spesa-extra"))
+    return male(403, "Azione non disponibile in questa vista.");
   const AZ = { ordine, "ordine-stato": ordineStato, "ordine-elimina": ordineElimina, "spesa-genera": spesaGenera, "spesa-flag": spesaFlag, "spesa-quantita": spesaQuantita, "spesa-extra": spesaExtra, "spesa-ordini": spesaOrdini };
-  const fn = Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
+  const fn = economica ? salvaEconomia : Object.prototype.hasOwnProperty.call(AZ, c.azione) ? AZ[c.azione] : null;
   if (!fn) return male(400, "azione non riconosciuta");
   let stato, extra = {};
   try {
@@ -494,7 +536,7 @@ module.exports = async function ordiniServizio(req, res) {
       if (r && typeof r === "object" && r.esito) extra.esito = r.esito;
       if (Number.isInteger(id) && c.azione !== "ordine-elimina") extra.id = id;       // l'ordine appena creato o toccato: la pagina lo apre
       /* dopo una scrittura la risposta porta anche la lista della spesa dell'ordine toccato, cosi' la pagina non deve richiederla */
-      return leggiStato(cli, tenant, acc.sess, c.azione === "ordine-elimina" ? null : id);
+      return leggiStato(cli, tenant, acc.sess, economica || c.azione === "ordine-elimina" ? null : id, economica);
     });
   } catch (e) {
     if (e instanceof DB.Rifiuto) return male(e.codice, e.message);

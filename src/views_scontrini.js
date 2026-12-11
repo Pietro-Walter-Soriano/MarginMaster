@@ -1351,7 +1351,7 @@ function disegnaCentri(root) {
     + ((non?.categorie.length || quadratura) ? "<div class='cr-verifica'><h3>Da verificare</h3>"
       + (non?.categorie.length ? scheda(non) : "")
       + (quadratura ? "<p class='note'>Differenza di quadratura: <b>" + eur(quadratura) + "</b>. È lo scarto fra testate e righe dei documenti, non assegnato a un centro.</p>" : "") + "</div>" : "")
-    + "<p class='sm cr-metodo'>Importi di conti e scontrini ZMenu, al netto degli sconti registrati sulle righe. Apri un centro per vedere le categorie. Coperto e supplementi generici restano nei «Ricavi comuni»; le voci senza attribuzione non vengono ripartite.</p>";
+    + "<p class='sm cr-metodo'>Importi di conti e scontrini ZMenu, al netto degli sconti registrati sulle righe. Sala comprende solo gli addebiti di coperto. I supplementi generici restano nei «Ricavi comuni»; le voci senza attribuzione non vengono ripartite.</p>";
   if (focus) [...box.querySelectorAll("[data-cr-centro]")].find(e => e.dataset.crCentro === focus)?.querySelector("summary").focus({ preventScroll: true });
 }
 function caricaCentri() {
@@ -1376,11 +1376,12 @@ function aggiornaCentri(soloPeriodo) {
 }
 V["centri-ricavo"] = () => ({ html: "<div id='sc-centri-ricavo' class='sc-dashboard'><div class='cam-stato'><p class='sm sc-aggiornamento' role='status'></p>"
   + "<button type='button' class='btn pv-mini cr-registro'>Apri il Registro di cassa</button>"
-  + "<button type='button' class='btn pv-mini' data-cr-riprova hidden>Riprova</button></div><div class='cr-corpo'></div></div>", after() {
+  + "<button type='button' class='btn pv-mini' data-cr-riprova hidden>Riprova</button></div><div class='cr-corpo'></div><div class='cr-feste-host'></div></div>", after() {
     const root = centriRoot(); if (!root) return;
     root.querySelector(".cr-registro").addEventListener("click", () => window.MEDUZA_NAV("scontrini"));
     root.querySelector("[data-cr-riprova]").addEventListener("click", caricaCentri);
     disegnaCentri(root); caricaCentri();
+    window.MEDUZA_FESTE_RICAVI?.monta(root.querySelector(".cr-feste-host"));
   } });
 window.MEDUZA_SCONTRINI = { carica, aggiornaPeriodo, aggiornaCamerieri, aggiornaCentri, fine: () => LIMITI.ultimo, _limiti: LIMITI, _stato: S, _quantita: quantita, _riepilogo: riepilogo, _intervallo: intervallo, _stats: ST, apriStats };
 })();

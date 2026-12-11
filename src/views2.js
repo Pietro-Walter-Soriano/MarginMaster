@@ -555,6 +555,8 @@ function periodoDellaSezione(tab) {
   }
 }
 function vaiA(tab, { indietro = false, y = 0, vista = null } = {}) {
+  if (tab === TAB && TAB === "centri-ricavo" && window.MEDUZA_FESTE_RICAVI?.inModifica()) return true;
+  if (tab !== TAB && TAB === "centri-ricavo" && window.MEDUZA_FESTE_RICAVI?.esci() === false) return false;
   if (tab !== TAB && TAB === "dipendenti" && window.MEDUZA_DIPENDENTI?.esci() === false) return false;
   if (tab !== TAB && TAB === "foodcost" && window.MEDUZA_FOODCOST?.primaDiUscire?.(true) === false) return false;
   if (tab !== TAB && TAB === "servizio") window.MEDUZA_SERVIZIO_UI?.esci();

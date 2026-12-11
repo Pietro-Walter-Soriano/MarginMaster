@@ -67,6 +67,7 @@ function inModifica() {
   const fc = window.MEDUZA_FOODCOST && window.MEDUZA_FOODCOST.inModifica ? window.MEDUZA_FOODCOST.inModifica() : undefined;
   if (fc === true) return true;
   if (window.MEDUZA_SERVIZIO_UI?.inModifica()) return true;
+  if (window.MEDUZA_FESTE_RICAVI?.inModifica()) return true;
   return !!document.querySelector((fc === undefined ? "#s-foodcost #fc-stato, " : "") + ".sa-ov [data-esc-form], .or-form, .or-ct-ed");
 }
 /* una finestra (.sa-ov) davvero visibile: quelle create a priori ma nascoste (display:none) non contano; la scheda articolo non conta (vedi sopra) */

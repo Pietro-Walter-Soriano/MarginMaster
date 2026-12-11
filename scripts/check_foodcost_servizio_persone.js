@@ -38,7 +38,7 @@ async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/
   const cli = { async query(sql, p) {
     let rows = [];
     if (sql.startsWith("WITH RECURSIVE ricette")) {
-      assert.equal(p[0], "meduza");
+      assert.equal(p[0], "tuka");
       const ids = new Set(p[1]);
       for (const id of ids) for (const r of [...distinte, ...perUnita].find(d => d.id === id)?.righe || []) if (r.t === "dis") ids.add(r.id);
       rows = [...distinte, ...perUnita].filter(d => ids.has(d.id));
@@ -60,7 +60,7 @@ async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/
     else if (sql.startsWith("SELECT id, descrizione, fornitore, unita, quantita, costo,")) rows = lista;
     else if (sql.startsWith("SELECT id, descrizione, unita, quantita, costo,")) rows = lista.filter(r => r.id === p[2]);
     else if (sql.startsWith("UPDATE servizio_spesa SET quantita=")) Object.assign(lista.find(r => r.id === p[2]), { quantita: p[3], costo: p[4], manuale: true });
-    else if (sql.startsWith("SELECT pg_advisory_xact_lock")) assert.deepEqual(p, ["meduza"]);
+    else if (sql.startsWith("SELECT pg_advisory_xact_lock")) assert.deepEqual(p, ["tuka"]);
     else if (sql.includes("FROM reparto WHERE")) rows = [{ id: 3, nome: "Feste private", attivo: true, colore: 0 }];
     else if (sql.includes("count(*)::int AS n FROM lista_riga")) rows = [{ n: inviate.length }];
     else if (sql.startsWith("SELECT id, quantita, unita, nota FROM lista_riga")) rows = [];
@@ -75,7 +75,8 @@ async function passaAgliOrdini(corpo, spesaOspiti, economia = true, url = "/api/
   } };
   try {
     A.config = () => ({});
-    A.accesso = async () => ({ sess: { locale: "meduza", utente: "test", livello: economia ? 1 : 2, permessi: { servizio: true, servizio_modifica: true, servizio_spesa: true, accessi: economia } } });
+    // Il flusso integrato precedente (prezzi nella stessa scheda) resta su Tuka.
+    A.accesso = async () => ({ sess: { locale: "tuka", utente: "test", livello: economia ? 1 : 2, permessi: { servizio: true, servizio_modifica: true, servizio_spesa: true, accessi: economia } } });
     DB.pool = () => cli;
     DB.transazione = async (p, fn) => fn(p);
     AUD.scrivi = async () => {};
@@ -137,8 +138,8 @@ const dom = new JSDOM(html, { url: "https://meduza.test/", runScripts: "dangerou
         j = { puo: { spesa: true, modifica: true, economia: true }, ordini: [festa],
           spesa: { id: festa.id, righe: lista }, esito: { nuove: lista.length, inviate: lista.length } };
         if (String(url).includes("ricette=1")) ({ status, j } = await passaAgliOrdini(null, festa.spesa_ospiti, true, String(url)));
-        else if (provaConsegnaLive) j.spesa = (await servizio.leggiStato({ query: async sql => ({ rows: sql.includes("FROM ordine_servizio") ? [festa] : lista }) }, "meduza",
-          { livello: 1, permessi: { servizio_spesa: true } }, festa.id)).spesa;
+        else if (provaConsegnaLive) j.spesa = (await servizio.leggiStato({ query: async sql => ({ rows: sql.includes("FROM ordine_servizio") ? [festa] : lista }) }, "tuka",
+          { locale: "tuka", livello: 1, permessi: { servizio_spesa: true } }, festa.id)).spesa;
         if (corpo?.azione === "spesa-ordini") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "spesa-quantita") ({ status, j } = await passaAgliOrdini(corpo, generata.ospiti));
         if (corpo?.azione === "ordine") {

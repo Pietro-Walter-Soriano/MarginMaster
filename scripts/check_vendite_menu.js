@@ -34,9 +34,10 @@ const righe = [
 const totale = 113.25;
 const test = aggregaMenu("meduza", righe, articoli, totale);
 const perCentro = aggregaCentri("meduza", test, totale);
-assert.deepEqual(perCentro.centri.slice(0, 5).map(c => [c.nome, c.inc]), [
-  ["Cucina", 31], ["Braceria", 48], ["Pizzeria", 8], ["Bar / Drink", 0], ["Ricavi comuni", 9],
+assert.deepEqual(perCentro.centri.slice(0, 6).map(c => [c.nome, c.inc]), [
+  ["Cucina", 31], ["Braceria", 48], ["Pizzeria", 8], ["Bar / Drink", 0], ["Sala", 5], ["Ricavi comuni", 4],
 ]);
+assert.deepEqual(perCentro.centri.find(c => c.id === "sala").categorie, [{ nome: "Coperto", inc: 5 }]);
 assert.equal(perCentro.nonAttribuiti, 17.75);
 assert.equal(perCentro.quadratura, -0.5);
 assert.equal(perCentro.totale, 113.25);

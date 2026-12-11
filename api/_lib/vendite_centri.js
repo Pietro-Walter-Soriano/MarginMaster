@@ -7,7 +7,8 @@ const MAPPE = new Map([["meduza", [
   ["braceria", "Braceria", ["Carni"]],
   ["pizzeria", "Pizzeria", ["Pizze"]],
   ["drink", "Bar / Drink", ["Vini", "Birre", "Analcolici", "Amari", "Rum Experience", "Cocktail"]],
-  ["comuni", "Ricavi comuni", ["Coperto", "Supplementi"]],
+  ["sala", "Sala", ["Coperto"]],
+  ["comuni", "Ricavi comuni", ["Supplementi"]],
 ]]]);
 const centesimi = n => Math.round(n * 100);
 
