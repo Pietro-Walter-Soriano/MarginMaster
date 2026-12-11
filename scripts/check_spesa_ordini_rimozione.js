@@ -176,7 +176,9 @@ const bloccato = id => !!origine.find(r => r.id === id).in_ordini_il;
     const j = await spesaLive(f), r = j.spesa.righe.find(x => x.id === id);
     assert.equal(r.confermata, true);
     assert.match(r.ricevuta_il, /^20\d{2}-\d{2}-\d{2}$/);
-    assert.deepEqual(j.ordini.filter(x => x.id === f).map(x => [x.n_confermate, x.speso]), [[1, 10]]);
+    assert.deepEqual(j.ordini.filter(x => x.id === f).map(x => x.n_confermate), [1]);
+    assert.equal(j.ordini.find(x => x.id === f).speso, undefined, "Ordini di servizio Meduza non espone gli importi");
+    assert.equal(r.costo, undefined, "il costo della riga resta nella vista economica");
   }
   assert.equal((await letta(9, 3)).confermata, false, "non spunta gli altri prodotti dell'ordine");
   assert.equal((await letta(8, 4)).confermata, false, "non spunta una vecchia riga senza collegamento");
